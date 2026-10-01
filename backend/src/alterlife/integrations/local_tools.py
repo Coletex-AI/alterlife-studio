@@ -273,16 +273,22 @@ def _module_for(name: str, folder: Path) -> tuple[str | None, str]:
     return find_function_module(folder, "transcribe_audio"), "transcribe_audio"
 
 
-def _model_dirs(folder: Path, extra: Path | None = None) -> list[str]:
-    """Onde os modelos do Whisper costumam ficar: a pasta do TVideo, os caches do openai-whisper e do Hugging Face
-    (inclusive os indicados por variáveis de ambiente) e a pasta extra do ``alterlife.toml``."""
+def default_model_caches() -> list[Path]:
+    """Caches de modelos do usuário: openai-whisper e Hugging Face (inclusive os indicados por variáveis)."""
     home = Path.home()
-    dirs = [folder, home / ".cache" / "whisper", home / ".cache" / "huggingface" / "hub"]
+    dirs = [home / ".cache" / "whisper", home / ".cache" / "huggingface" / "hub"]
     for variable, sub in (("XDG_CACHE_HOME", "whisper"), ("HF_HOME", "hub"), ("HF_HUB_CACHE", None),
                           ("HUGGINGFACE_HUB_CACHE", None)):  # fmt: skip
         value = os.environ.get(variable)
         if value:
             dirs.append(Path(value) / sub if sub else Path(value))
+    return dirs
+
+
+def _model_dirs(folder: Path, extra: Path | None = None, caches: tuple[Path, ...] | None = None) -> list[str]:
+    """Onde os modelos do Whisper costumam ficar: a pasta do TVideo, os caches do usuário (``caches``; None = os
+    padrões, () = nenhum, como nos testes) e a pasta extra do ``alterlife.toml``."""
+    dirs = [folder, *(default_model_caches() if caches is None else caches)]
     if extra is not None:
         dirs.append(extra)
     unique = dict.fromkeys(str(d) for d in dirs if d.is_dir())
@@ -540,7 +546,9 @@ def probe_tool(settings: Settings, name: str, *, run: bool = True) -> ToolReport
                 "action": "probe",
                 "module": module,
                 "function": function,
-                "model_dirs": _model_dirs(location.folder, settings.tvideo_models_dir)
+                "model_dirs": _model_dirs(
+                    location.folder, settings.tvideo_models_dir, settings.model_cache_dirs
+                )
                 if name == "tvideo"
                 else [],
                 "detect_devices": name == "tvideo",
@@ -575,7 +583,7 @@ def probe_tool(settings: Settings, name: str, *, run: bool = True) -> ToolReport
     if name == "vtower" and "yt-dlp" not in report.versions:
         report.versions["yt-dlp"] = "não encontrado neste ambiente"
     if name == "tvideo":
-        dirs = _model_dirs(location.folder, settings.tvideo_models_dir)
+        dirs = _model_dirs(location.folder, settings.tvideo_models_dir, settings.model_cache_dirs)
         report.profiles = _tvideo_profiles(settings, report.capabilities, report.config_model, dirs)
     return report
 
@@ -587,7 +595,7 @@ def probe_tool_cached(settings: Settings, name: str, *, run: bool = True, max_ag
     """Diagnóstico de uma ferramenta, reaproveitado por ``max_age_s`` segundos (0 = sempre de novo)."""
     key = (name, settings.vtower_dir, settings.vtower_python, settings.tvideo_dir, settings.tvideo_python,
            settings.tool_search_dirs, settings.tvideo_model, settings.tvideo_model_precise,
-           settings.tvideo_models_dir, run)  # fmt: skip
+           settings.tvideo_models_dir, settings.model_cache_dirs, run)  # fmt: skip
     cached = _probe_cache.get(key)
     if cached and max_age_s > 0 and time.time() - cached[0] < max_age_s:
         return cached[1]
@@ -923,7 +931,7 @@ def run_tvideo_transcribe(
     caps = report.capabilities
     chosen_profile = next((p for p in report.profiles if p.profile == profile), None)
     assert location.folder is not None
-    dirs = _model_dirs(location.folder, settings.tvideo_models_dir)
+    dirs = _model_dirs(location.folder, settings.tvideo_models_dir, settings.model_cache_dirs)
     if caps.get("model"):
         chosen = model or (chosen_profile.model if chosen_profile else None)
         if chosen is None:

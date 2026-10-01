@@ -88,6 +88,13 @@ def _registrar(dados):
         Path(alvo).write_text(json.dumps(dados), encoding="utf-8")
 
 
+def _contar(nome):
+    alvo = os.environ.get("ALTERLIFE_TESTE_CHAMADAS")
+    if alvo:
+        with open(alvo, "a", encoding="utf-8") as handle:
+            handle.write(nome + "\\n")
+
+
 def baixar(url: str, destino: Path, formato: str = FORMATO_PADRAO,
            *, cookiefile: Path | None = None, referer: str | None = None,
            on_progress=None, ydl_factory=None) -> ResultadoDownload:
@@ -107,6 +114,7 @@ def baixar(url: str, destino: Path, formato: str = FORMATO_PADRAO,
         linhas = Path(cookiefile).read_text(encoding="utf-8").splitlines()
         registro["cookies_no_arquivo"] = len([l for l in linhas if l.strip() and not l.startswith("#")])
     _registrar(registro)
+    _contar("vtower")
     if "login" in url:
         raise RuntimeError("ERROR: [TikTok] 123: This video requires login. Use --cookies for the authentication.")
     if "lento" in url:
@@ -135,6 +143,8 @@ def fake_vtower(root: Path, source: Path | None = None, title: str = "Vídeo de 
 
 
 TVIDEO_RECORD_ENV = "ALTERLIFE_TESTE_TVIDEO_REGISTRO"
+# Uma linha por chamada ("vtower" / "tvideo"): prova de que retomar não baixa nem transcreve de novo.
+CALLS_ENV = "ALTERLIFE_TESTE_CHAMADAS"
 
 TVIDEO_REAL_CONTRACT = '''
 """TVideo SIMULADO com o CONTRATO REAL do TVideo instalado (revisão Windows de 7509e66, tvideo/core/transcriber.py):
@@ -178,6 +188,10 @@ def transcribe_audio(audio_path: Union[str, Path], language: Optional[str] = Non
     model_size = getattr(config, "whisper_model", "base")
     if not Path(audio_path).exists():
         raise FileNotFoundError(str(audio_path))
+    contagem = os.environ.get("ALTERLIFE_TESTE_CHAMADAS")
+    if contagem:
+        with open(contagem, "a", encoding="utf-8") as handle:
+            handle.write("tvideo\\n")
     alvo = os.environ.get("ALTERLIFE_TESTE_TVIDEO_REGISTRO")
     if alvo:
         Path(alvo).write_text(json.dumps({"tipo_audio": type(audio_path).__name__, "modelo": model_size,

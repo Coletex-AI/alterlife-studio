@@ -85,6 +85,33 @@ export function speechSummary(run: AnalysisRunView): string {
   return parts.filter(Boolean).join(" · ");
 }
 
+/** A comparação das falas em frases completas: o que foi comparado, o que a diferença mede e o desvio de tempo. */
+export function speechComparisonText(speech: ComparisonReport["speech"]): string[] {
+  if (!speech.compared) return [speech.reason ?? "As falas não foram comparadas."];
+  const method = speech.method ?? {};
+  const model = method.model ? ` · Whisper ${String(method.model)}${method.model_source === "configuração do TVideo" ? " (configuração do TVideo)" : ""}` : "";
+  const against = speech.reference_human ? "as falas aprovadas por você" : "as falas atuais do projeto (nem todas aprovadas)";
+  const rate = n1((speech.word_difference_rate ?? 0) * 100);
+  const lines = [
+    `Transcrição desta análise (${String(method.tool ?? "ferramenta")}${model}) comparada com ${against}.`,
+    `${speech.word_difference ?? 0} palavra(s) de diferença — trocadas, a mais ou a menos — para ${speech.reference_words ?? 0} palavras da referência (${rate}%).`,
+  ];
+  const matched = speech.matched_segments ?? 0;
+  const total = speech.reference_segments;
+  if (matched === 0 || speech.median_start_delta_us == null || speech.median_end_delta_us == null) {
+    lines.push("Nenhuma fala da referência tem uma fala desta análise no mesmo intervalo: o desvio de tempo não foi medido.");
+  } else {
+    lines.push(
+      `${matched}${total !== undefined ? ` de ${total}` : ""} falas da referência têm uma fala desta análise no mesmo intervalo; nelas, a mediana da diferença é ${formatSeconds(speech.median_start_delta_us)} s no início e ${formatSeconds(speech.median_end_delta_us)} s no fim.`,
+    );
+  }
+  return lines;
+}
+
+function n1(value: number): string {
+  return value.toFixed(1).replace(".", ",");
+}
+
 /** Resumo de uma frase da comparação dos limites. */
 export function boundarySummary(report: ComparisonReport): string {
   const b = report.boundaries;

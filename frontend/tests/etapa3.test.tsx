@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import { api } from "../src/api/client";
 import { AnalysisOptions, DEFAULT_CHOICE, adjustChoice } from "../src/components/AnalysisOptions";
 import { JobProgress } from "../src/components/JobProgress";
-import { blockAt, boundarySummary, describeBoundary, describeEvidence, speechSummary } from "../src/lib/analysis";
+import { blockAt, boundarySummary, describeBoundary, describeEvidence, speechComparisonText, speechSummary } from "../src/lib/analysis";
 import { nextStep } from "../src/lib/nextStep";
 import { parseHash, paths } from "../src/navigation";
 import { AnalysisPage } from "../src/pages/analysis/AnalysisPage";
@@ -110,6 +110,39 @@ describe("progresso de tarefa", () => {
     expect(await screen.findByText("Interrompida num passo que usa a internet.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Retomar" })).toBeInTheDocument();
     expect(screen.getByText("Baixar o vídeo pelo vTower")).toBeInTheDocument();
+  });
+});
+
+describe("texto da comparação de falas", () => {
+  const base = {
+    compared: true,
+    reference_words: 150,
+    analysis_words: 148,
+    word_difference: 6,
+    word_difference_rate: 0.04,
+    reference_segments: 31,
+    note: "Referência: as falas aprovadas por você.",
+    method: { tool: "TVideo", model: "base", model_source: "configuração do TVideo" },
+  };
+
+  it("diz o que foi comparado, o que a diferença mede e de quantas falas", () => {
+    const lines = speechComparisonText({ ...base, reference_human: true, matched_segments: 29, median_start_delta_us: 120_000, median_end_delta_us: 80_000 });
+    expect(lines[0]).toBe("Transcrição desta análise (TVideo · Whisper base (configuração do TVideo)) comparada com as falas aprovadas por você.");
+    expect(lines[1]).toBe("6 palavra(s) de diferença — trocadas, a mais ou a menos — para 150 palavras da referência (4,0%).");
+    expect(lines[2]).toBe("29 de 31 falas da referência têm uma fala desta análise no mesmo intervalo; nelas, a mediana da diferença é 0,12 s no início e 0,08 s no fim.");
+  });
+
+  it("sem fala pareada não mostra desvio zero; referência automática é dita", () => {
+    const lines = speechComparisonText({ ...base, reference_human: false, matched_segments: 0, median_start_delta_us: null, median_end_delta_us: null });
+    expect(lines[0]).toContain("as falas atuais do projeto (nem todas aprovadas)");
+    expect(lines[2]).toBe("Nenhuma fala da referência tem uma fala desta análise no mesmo intervalo: o desvio de tempo não foi medido.");
+    expect(lines.join(" ")).not.toContain("0,00 s");
+  });
+
+  it("falas mantidas: o motivo, sem sugerir um perfil que pode não existir", () => {
+    const reason = "Esta análise manteve as falas do projeto: não há transcrição nova para comparar. Para medir a transcrição, analise de novo com um perfil de transcrição disponível (veja Ambiente › Ferramentas locais).";
+    expect(speechComparisonText({ compared: false, reason })).toEqual([reason]);
+    expect(reason).not.toContain("preciso");
   });
 });
 

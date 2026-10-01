@@ -19,7 +19,7 @@ from ..domain.jobs import JobView
 from ..integrations import local_tools
 from ..jobs.worker import Step, StepContext, StepUnavailable
 from ..media.compat import media_file
-from ..media.probe import find_ffmpeg, probe_media
+from ..media.probe import find_ffmpeg, find_ffprobe, probe_media
 from ..projects.service import get_workspace
 from . import audio, boundaries, compare, frames, points, store, visual
 
@@ -239,7 +239,16 @@ def analysis_steps(handlers: Handlers, job: JobView, *, from_register: bool) -> 
         scan_result = visual.VisualScan.from_json(ctx.outputs["scan"])
         plan = boundaries.BlockPlan.from_json(ctx.outputs["blocks"])
         interval = int(params.sample_interval_s * 1_000_000) if params.sample_interval_s else None
-        selection = frames.select_frames(scan_result, plan, prep["duration_us"], interval_us=interval)
+        # Onde há quadro de fato: o último quadro decodificável, não o fim (exclusivo) do contêiner. Calculado aqui,
+        # e não no preparo, para uma tarefa antiga retomar daqui sem refazer os passos anteriores.
+        ctx.progress(0.05, "Conferindo o último quadro do vídeo…", force=True)
+        timeline = visual.video_timeline(
+            find_ffprobe(settings), Path(prep["media_path"]), duration_us=prep["duration_us"], fps=prep["fps"]
+        )
+        selection = frames.select_frames(
+            scan_result, plan, prep["duration_us"], interval_us=interval, last_frame_us=timeline.last_us
+        )
+        selection.params["frame_timeline"] = timeline.to_json()
         target_dir = work_dir(ctx) / "frames"
         if target_dir.exists():
             shutil.rmtree(target_dir)
@@ -251,12 +260,13 @@ def analysis_steps(handlers: Handlers, job: JobView, *, from_register: bool) -> 
             target_dir,
             fps=prep["fps"],
             cancel=ctx.cancelled,
+            timeline=timeline,
         )
         by_time = {e.time_us: e for e in extracted}
         project_dir = media_store.project_dir(target(ctx)[0])  # type: ignore[arg-type]
         merged: dict[int, dict[str, Any]] = {}
         for c in selection.candidates:
-            t = visual.snap_to_frame(c.time_us, prep["fps"])
+            t = timeline.snap(c.time_us)  # o mesmo arredondamento da extração: o instante do quadro extraído
             e = by_time[t]
             if t in merged:
                 item = merged[t]

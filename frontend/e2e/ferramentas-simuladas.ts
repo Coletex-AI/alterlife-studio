@@ -111,6 +111,7 @@ export function prepareSimulatedTools(dataDir: string, python: string): string {
       "# Só para o E2E: ferramentas SIMULADAS.",
       "[ferramentas]",
       "procurar_na_area_de_trabalho = false",
+      "procurar_modelos_nos_caches = false",
       `vtower = ${literal(vtower)}`,
       `vtower_python = ${literal(pythonPath)}`,
       `tvideo = ${literal(tvideo)}`,

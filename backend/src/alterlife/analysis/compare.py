@@ -17,6 +17,15 @@ WORD_RE = re.compile(r"[\w$']+", re.UNICODE)
 LAUGH_RE = re.compile(r"\b(?:h[aeiu]){2,}h?\b|\brisos?\b|\blaugh", re.IGNORECASE)
 
 
+# Mesmos rótulos da interface (METHOD_LABELS): o texto do relatório nunca mostra o nome interno do método.
+METHOD_TEXT = {
+    "visual_change": "mudança visual",
+    "speech_gap": "intervalo entre falas",
+    "pause": "pausa no áudio",
+    "regular_split": "divisão regular, sem pista",
+}
+
+
 def _s(us: int) -> str:
     return f"{us / 1_000_000:.2f}".replace(".", ",")
 
@@ -136,7 +145,8 @@ def compare(
         speech_report = {
             "compared": False,
             "reason": "Esta análise manteve as falas do projeto: não há transcrição nova para comparar. Para medir a "
-            "transcrição, analise de novo com o perfil básico ou o preciso.",
+            "transcrição, analise de novo com um perfil de transcrição disponível (veja Ambiente › Ferramentas "
+            "locais).",
         }
     elif not reference_segments:
         speech_report = {"compared": False, "reason": "O projeto não tem falas para comparar."}
@@ -160,6 +170,8 @@ def compare(
                 ends.append(abs(best["end_us"] - seg["end_us"]))
         speech_report = {
             "compared": True,
+            "reference_segments": len(ref_ordered),
+            "reference_human": reference["kind"] == "human",
             "reference_words": len(ref_words),
             "analysis_words": len(new_words),
             "word_difference": edits,
@@ -167,10 +179,15 @@ def compare(
             "matched_segments": len(starts),
             "median_start_delta_us": int(statistics.median(starts)) if starts else None,
             "median_end_delta_us": int(statistics.median(ends)) if ends else None,
+            "measure": (
+                "distância de edição em palavras (trocas, palavras a mais e a menos) sobre o texto inteiro, em "
+                "minúsculas e sem pontuação; falas pareadas pela maior sobreposição de tempo"
+            ),
             "note": (
-                "Taxa de diferença de palavras contra falas aprovadas por humano."
+                "Referência: as falas aprovadas por você. A medida não separa fala inteligível de ruído nem omissões "
+                "de trocas; confira ouvindo antes de concluir."
                 if reference["kind"] == "human"
-                else "Diferença de palavras contra as falas atuais do projeto (não são todas aprovadas): não é taxa "
+                else "Referência: as falas atuais do projeto, que não estão todas aprovadas. A diferença não é taxa "
                 "de erro."
             ),
             "method": speech.get("method", {}),
@@ -198,7 +215,8 @@ def compare(
             )
             finding = (
                 f"Referência em 16,50 s; limite sugerido mais perto em {_s(nearest['time_us'])} s "
-                f"({nearest['method']}{extra}), diferença de {_s(abs(nearest['time_us'] - target))} s. Confirme "
+                f"({METHOD_TEXT.get(nearest['method'], nearest['method'])}{extra}), diferença de "
+                f"{_s(abs(nearest['time_us'] - target))} s. Confirme "
                 "assistindo: a análise não decide sozinha onde o bloco deve começar."
             )
         inspection.append(

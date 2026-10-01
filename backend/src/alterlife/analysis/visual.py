@@ -122,6 +122,9 @@ class ExtractedFrame:
     size_bytes: int
 
 
+NTSC_BASES = (24, 30, 48, 60, 120, 240)
+
+
 def fps_fraction(fps: str | None) -> Fraction | None:
     if not fps:
         return None
@@ -131,7 +134,11 @@ def fps_fraction(fps: str | None) -> Fraction | None:
         return None
     if value <= 0:
         return None
-    # "29.97" → 30000/1001; "30" → 30
+    # Taxas NTSC chegam arredondadas ("29.97", "23.976"): o quadro real é k·1001/30000 s, não k/29,97 s.
+    for base in NTSC_BASES:
+        ntsc = Fraction(base * 1000, 1001)
+        if abs(value - ntsc) < Fraction(1, 2000):
+            return ntsc
     return value.limit_denominator(1001)
 
 
@@ -142,6 +149,118 @@ def snap_to_frame(time_us: int, fps: str | None) -> int:
         return time_us
     index = round(Fraction(time_us, 1_000_000) * rate)
     return round(Fraction(index) / rate * 1_000_000)
+
+
+# ------------------------------------------------------------------ onde há quadro de vídeo
+
+# Quanto do fim do vídeo o ffprobe decodifica para achar o último quadro (segundos); se não achar, uma 2.ª tentativa.
+TAIL_WINDOWS_S = (3.0, 30.0)
+
+
+@dataclass(frozen=True)
+class FrameTimeline:
+    """Onde existem quadros de vídeo: do primeiro ao ÚLTIMO QUADRO DECODIFICÁVEL (não a duração do contêiner).
+
+    A duração do contêiner é um fim exclusivo e pode ser maior que a imagem (áudio mais longo). Pedir um quadro ali
+    não devolve nada; por isso todo instante pedido é levado ao quadro mais próximo DENTRO deste intervalo.
+    """
+
+    first_us: int
+    last_us: int
+    rate: Fraction | None
+    source: str  # "quadros decodificados" | "metadados da trilha de vídeo" | "duração do contêiner"
+
+    def snap(self, time_us: int) -> int:
+        """Início do quadro mais próximo, sem passar do primeiro nem do último quadro."""
+        t = min(max(time_us, self.first_us), self.last_us)
+        if self.rate is None:
+            return t
+        last_index = round(Fraction(self.last_us - self.first_us, 1_000_000) * self.rate)
+        index = min(max(round(Fraction(t - self.first_us, 1_000_000) * self.rate), 0), last_index)
+        return self.first_us + round(Fraction(index) / self.rate * 1_000_000)
+
+    def to_json(self) -> dict[str, Any]:
+        return {
+            "first_us": self.first_us,
+            "last_us": self.last_us,
+            "rate": str(self.rate) if self.rate is not None else None,
+            "source": self.source,
+        }
+
+
+def _us(text: Any) -> int | None:
+    try:
+        value = Fraction(str(text).strip())
+    except (ValueError, ZeroDivisionError):
+        return None
+    return round(value * 1_000_000)
+
+
+def _ffprobe_for(ffmpeg: str) -> str | None:
+    sibling = Path(ffmpeg).with_name("ffprobe.exe" if ffmpeg.lower().endswith(".exe") else "ffprobe")
+    if sibling.is_file():
+        return str(sibling)
+    import shutil  # noqa: PLC0415
+
+    return shutil.which("ffprobe")
+
+
+def video_timeline(
+    ffprobe: str | None, path: Path, *, duration_us: int | None, fps: str | None, timeout_s: float = 120
+) -> FrameTimeline:
+    """Primeiro e último quadro da trilha de vídeo. O último vem dos quadros DECODIFICADOS no fim do vídeo (o que o
+    FFmpeg consegue extrair de fato); só se isso falhar, dos metadados da trilha (início, duração, nº de quadros)."""
+    rate = fps_fraction(fps)
+    stream: dict[str, Any] = {}
+    if ffprobe:
+        run = run_process(
+            [ffprobe, "-v", "error", "-select_streams", "v:0", "-show_entries",
+             "stream=start_time,duration,nb_frames", "-of", "default=noprint_wrappers=1", str(path)],
+            timeout_s=timeout_s,
+        )  # fmt: skip
+        if run.returncode == 0:
+            for line in run.stdout_tail.splitlines():
+                key, _, value = line.partition("=")
+                if value and value != "N/A":
+                    stream[key.strip()] = value.strip()
+    first_us = max(0, _us(stream.get("start_time")) or 0)
+    stream_end_us = None
+    if stream.get("duration") and _us(stream["duration"]):
+        stream_end_us = first_us + (_us(stream["duration"]) or 0)
+    known = [d for d in (duration_us, stream_end_us) if d]
+    end_us = min(known) if known else None
+    if ffprobe:
+        for window in TAIL_WINDOWS_S if end_us else (None,):
+            start_s = max(0.0, end_us / 1_000_000 - window) if end_us and window else 0.0
+            run = run_process(
+                [ffprobe, "-v", "error", "-select_streams", "v:0", "-read_intervals", f"{start_s:.6f}%",
+                 "-show_entries", "frame=best_effort_timestamp_time", "-of", "csv=p=0", str(path)],
+                timeout_s=timeout_s,
+            )  # fmt: skip
+            lines = [line for line in run.stdout_tail.splitlines() if line.strip()]  # "378.166667," (csv)
+            # Só o final da saída volta: a primeira linha pode estar cortada ao meio ("66667" de "378.166667").
+            ceiling = max(known) + 2_000_000 if known else None
+            decoded = [
+                t
+                for t in (_us(line.split(",")[0]) for line in (lines[1:] if len(lines) > 1 else lines))
+                if t is not None and t >= first_us and (ceiling is None or t <= ceiling)
+            ]
+            if run.returncode == 0 and decoded:
+                last = max(decoded)
+                return FrameTimeline(first_us, max(first_us, last), rate, "quadros decodificados")
+    frames = int(stream["nb_frames"]) if str(stream.get("nb_frames", "")).isdigit() else None
+    if rate is not None and frames:
+        last = first_us + round(Fraction(frames - 1) / rate * 1_000_000)
+        return FrameTimeline(first_us, last, rate, "metadados da trilha de vídeo")
+    if end_us is None:
+        raise ToolFailed("Não foi possível saber onde termina a imagem do vídeo.", code="video_end_unknown")
+    if rate is not None:
+        # O último quadro começa ANTES do fim exclusivo: o maior índice k com início < fim.
+        index = math.ceil(Fraction(end_us - first_us, 1_000_000) * rate) - 1
+        last = first_us + round(Fraction(max(index, 0)) / rate * 1_000_000)
+        source = "metadados da trilha de vídeo" if stream_end_us else "duração do contêiner"
+        return FrameTimeline(first_us, last, rate, source)
+    return FrameTimeline(first_us, max(first_us, end_us - 1), None, "duração do contêiner")
 
 
 def analysis_fps_for(duration_us: int) -> float:
@@ -567,10 +686,16 @@ def extract_frames(
     fps: str | None,
     cancel: Callable[[], bool] | None = None,
     timeout_s: float = 900,
+    timeline: FrameTimeline | None = None,
+    duration_us: int | None = None,
 ) -> list[ExtractedFrame]:
-    """Extrai em JPEG os quadros nos instantes pedidos (ajustados ao início do quadro), numa só leitura."""
+    """Extrai em JPEG os quadros nos instantes pedidos, numa só leitura. Cada instante vai ao início do quadro mais
+    próximo DENTRO do vídeo (``timeline``): nunca ao fim exclusivo nem depois do último quadro decodificável. O
+    instante devolvido é o do quadro extraído."""
     out_dir.mkdir(parents=True, exist_ok=True)
-    times = sorted({snap_to_frame(t, fps) for t in times_us})
+    if timeline is None:
+        timeline = video_timeline(_ffprobe_for(ffmpeg), path, duration_us=duration_us, fps=fps)
+    times = sorted({timeline.snap(t) for t in times_us})
     if not times:
         return []
     work = out_dir / ".extraindo"
@@ -645,8 +770,14 @@ def extract_frames(
                 cancel=cancel,
             )
             if run.returncode != 0 or not target.is_file():
+                # Dentro do intervalo de quadros: é falha real de decodificação, não fim do vídeo. Não troca por
+                # outra imagem.
+                detail = (run.stderr_tail or "").strip()[-400:]
                 raise ToolFailed(
-                    f"O FFmpeg não extraiu o frame de {t / 1_000_000:.3f} s.", code="ffmpeg_failed"
+                    f"O FFmpeg não decodificou o quadro de {t / 1_000_000:.3f} s, que está dentro do vídeo (último "
+                    f"quadro em {timeline.last_us / 1_000_000:.3f} s, por {timeline.source}). "
+                    f"{detail or f'Código de saída {run.returncode}.'}",
+                    code="frame_not_decoded",
                 )
             paths.append(target)
     frames = _finish(paths, times, out_dir)

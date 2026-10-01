@@ -53,10 +53,13 @@ def _view(conn: sqlite3.Connection, row: sqlite3.Row, with_steps: bool = True) -
                 "SELECT * FROM job_steps WHERE job_id = ? ORDER BY position", (row["id"],)
             )
         ]
+    outputs = json.loads(row["outputs_json"])
     return JobView(
         id=row["id"],
         kind=row["kind"],
-        project_id=row["project_id"],
+        # Tarefa de link: nasce sem projeto e o cria no passo "register". Tarefas antigas (até 885f8c4) não gravavam
+        # o vínculo; ele vem do resultado guardado (leitura apenas).
+        project_id=row["project_id"] or outputs.get("project_id") or _registered_project(conn, row["id"]),
         idempotency_key=row["idempotency_key"],
         input_revision=row["input_revision"],
         params=json.loads(row["params_json"]),
@@ -69,7 +72,7 @@ def _view(conn: sqlite3.Connection, row: sqlite3.Row, with_steps: bool = True) -
         lease_until=row["lease_until"],
         cancel_requested=bool(row["cancel_requested"]),
         needs_confirmation=bool(row["needs_confirmation"]),
-        outputs=json.loads(row["outputs_json"]),
+        outputs=outputs,
         error_code=row["error_code"],
         error_detail=row["error_detail"],
         created_at=row["created_at"],
@@ -127,6 +130,23 @@ def enqueue_job(
         return _view(conn, _row(conn, job_id)), True
 
 
+def _registered_project(conn: sqlite3.Connection, job_id: str) -> str | None:
+    found = conn.execute(
+        "SELECT json_extract(output_json, '$.project_id') AS project_id FROM job_steps "
+        "WHERE job_id = ? AND step = 'register' AND status = 'done'",
+        (job_id,),
+    ).fetchone()
+    return found["project_id"] if found else None
+
+
+def attach_project(db: Database, job_id: str, project_id: str) -> None:
+    """Liga a tarefa ao projeto que ela registrou (tarefa de link), se ainda não estiver ligada."""
+    with db.transaction() as conn:
+        conn.execute(
+            "UPDATE jobs SET project_id = ? WHERE id = ? AND project_id IS NULL", (project_id, job_id)
+        )
+
+
 def get_job(db: Database, job_id: str) -> JobView:
     with db.read() as conn:
         return _view(conn, _row(conn, job_id))
@@ -137,8 +157,13 @@ def list_jobs(
 ) -> list[JobView]:
     clauses, args = [], []
     if project_id is not None:
-        clauses.append("project_id = ?")
-        args.append(project_id)
+        # Também as tarefas de link sem o vínculo gravado (até 885f8c4), pelo resultado do passo "register".
+        clauses.append(
+            "(project_id = ? OR (project_id IS NULL AND (json_extract(outputs_json, '$.project_id') = ? OR id IN "
+            "(SELECT job_id FROM job_steps WHERE step = 'register' AND status = 'done' "
+            "AND json_extract(output_json, '$.project_id') = ?))))"
+        )
+        args.extend([project_id, project_id, project_id])
     if kinds:
         clauses.append(f"kind IN ({', '.join('?' for _ in kinds)})")
         args.extend(kinds)

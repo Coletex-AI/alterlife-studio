@@ -114,6 +114,7 @@ class Worker:
         self.on_finish = on_finish
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
+        self._attached: set[tuple[str, str]] = set()
 
     # ------------------------------------------------------------ ciclo
 
@@ -158,6 +159,14 @@ class Worker:
             except Exception:  # noqa: BLE001
                 log.exception("não foi possível renovar o lease do job %s", job_id)
 
+    def _attach_project(self, job: JobView, ctx: StepContext) -> None:
+        """Grava o vínculo tarefa → projeto assim que um passo o produz (ou é reaproveitado). A visão da tarefa pode
+        já mostrar o projeto pelo resultado guardado; a coluna é conferida no banco (UPDATE só se estiver vazia)."""
+        project_id = ctx.result.get("project_id")
+        if isinstance(project_id, str) and (job.id, project_id) not in self._attached:
+            service.attach_project(self.db, job.id, project_id)
+            self._attached.add((job.id, project_id))
+
     def _execute(self, job: JobView) -> None:
         handler = self.handlers.get(job.kind)
         if handler is None:
@@ -193,6 +202,7 @@ class Worker:
             ):
                 ctx.outputs[step.name] = previous.output
                 ctx.result.update(previous.output.get("_result", {}))
+                self._attach_project(job, ctx)
                 done += step.weight
                 service.set_progress(self.db, job.id, done / total)
                 continue
@@ -262,6 +272,7 @@ class Worker:
                     duration_ms=int((time.monotonic() - started) * 1000),
                 )
                 ctx.outputs[step.name] = stored
+                self._attach_project(job, ctx)
             done += step.weight
             service.set_progress(self.db, job.id, done / total)
         service.complete_job(self.db, job.id, ctx.result, message="Concluída.")

@@ -218,6 +218,10 @@ def test_reanalise_de_projeto_revisado_e_proposta_e_nao_toca_no_trabalho_humano(
     assert comparison["speech"]["compared"] is True
     assert comparison["speech"]["word_difference"] == 1
     assert "não é taxa de erro" in comparison["speech"]["note"]
+    assert (
+        comparison["speech"]["reference_segments"] == 3 and comparison["speech"]["reference_human"] is False
+    )
+    assert "distância de edição em palavras" in comparison["speech"]["measure"]
     history = client.get(f"/api/projects/{project}/history").json()
     assert any(h["event_kind"] == "analysis_proposal" for h in history)
 
@@ -295,6 +299,9 @@ def test_reanalise_do_piloto_compara_com_a_referencia_e_os_pontos_conhecidos(set
     inspection = {item["id"]: item for item in comparison["inspection"]}
     assert set(inspection) == {"riso_16s", "limite_02_03"}
     assert "16,50" in inspection["limite_02_03"]["finding"]
+    assert (
+        "visual_change" not in inspection["limite_02_03"]["finding"]
+    )  # rótulo em português, não o nome interno
     assert comparison["frames"]["reference_blocks"] == 12
     # Falas mantidas não são comparadas com elas mesmas.
     assert comparison["speech"]["compared"] is False

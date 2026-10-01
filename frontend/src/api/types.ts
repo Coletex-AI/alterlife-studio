@@ -858,7 +858,13 @@ export interface ComparisonReport {
     matched_segments?: number;
     median_start_delta_us?: number | null;
     median_end_delta_us?: number | null;
+    /** Falas da referência (para dizer "N de M pareadas"). */
+    reference_segments?: number;
+    reference_human?: boolean;
+    /** O que a diferença mede, por extenso. */
+    measure?: string;
     note?: string;
+    method?: Record<string, unknown>;
   };
   inspection: { id: string; title: string; finding: string }[];
   proposed_blocks: number;

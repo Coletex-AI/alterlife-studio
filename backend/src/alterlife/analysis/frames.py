@@ -60,6 +60,9 @@ class FrameSelection:
         )
 
 
+LAST_FRAME_REASON = "último quadro do vídeo"
+
+
 def auto_interval_us(duration_us: int) -> int:
     return max(MIN_INTERVAL_US, -(-duration_us // MAX_REGULAR))
 
@@ -105,24 +108,33 @@ def _signature_diff(a: str, b: str) -> float:
 
 
 def select_frames(
-    scan: VisualScan, plan: BlockPlan, duration_us: int, *, interval_us: int | None = None
+    scan: VisualScan,
+    plan: BlockPlan,
+    duration_us: int,
+    *,
+    interval_us: int | None = None,
+    last_frame_us: int | None = None,
 ) -> FrameSelection:
+    """``last_frame_us``: início do último quadro decodificável. Nenhum candidato passa dele (a duração é um fim
+    exclusivo e pode incluir áudio depois da imagem). Sem ele, o limite é ``duration_us - 1``."""
     interval = interval_us or auto_interval_us(duration_us)
+    limit = min(duration_us - 1, last_frame_us) if last_frame_us is not None else duration_us - 1
     sharp_values = sorted(m.sharpness for m in scan.metrics if not m.dark)
     sharp_median = sharp_values[len(sharp_values) // 2] if sharp_values else 0.0
     found: dict[int, FrameCandidate] = {}
 
     def add(t: int, reason: str, block: int | None = None) -> None:
-        t = max(0, min(duration_us - 1, t))
+        # Pedido depois do último quadro (ex.: logo após uma mudança no fim): vai para o último quadro, e isso é dito.
+        reasons = [reason, LAST_FRAME_REASON] if t > limit else [reason]
+        t = max(0, min(limit, t))
         close = next((k for k in found if abs(k - t) <= MERGE_US), None)
         if close is not None:
             item = found[close]
-            if reason not in item.reasons:
-                item.reasons.append(reason)
+            item.reasons += [r for r in reasons if r not in item.reasons]
             if block is not None:
                 item.block_position = block
             return
-        found[t] = FrameCandidate(time_us=t, reasons=[reason], measures=_measures(scan, _nearest(scan, t), sharp_median),
+        found[t] = FrameCandidate(time_us=t, reasons=reasons, measures=_measures(scan, _nearest(scan, t), sharp_median),
                                   block_position=block)  # fmt: skip
 
     for count, t in enumerate(range(0, duration_us, interval)):
@@ -175,6 +187,7 @@ def select_frames(
             "interval_us": interval,
             "max_regular": MAX_REGULAR,
             "around_change_us": AROUND_CHANGE_US,
+            "last_frame_us": limit,
             "group_signature_diff": GROUP_DIFF,
             "representative_rule": "nitidez relativa − (escuro 1 + transição 1 + pouco nítido 0,6) + 0,3·centralidade",
         },

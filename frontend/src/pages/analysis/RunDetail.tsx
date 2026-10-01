@@ -12,6 +12,7 @@ import {
   blockAt,
   boundarySummary,
   describeBoundary,
+  speechComparisonText,
   speechSummary,
 } from "../../lib/analysis";
 import { formatDateTime, formatRange, formatSeconds } from "../../lib/time";
@@ -371,14 +372,18 @@ function ComparisonSection({ run }: { run: AnalysisRunView }) {
         </p>
         <h4 className="subhead">Falas</h4>
         {report.speech.compared ? (
-          <p>
-            Diferença de {report.speech.word_difference} palavra(s) em {report.speech.reference_words} (
-            {n((report.speech.word_difference_rate ?? 0) * 100, 1)}%); {report.speech.matched_segments} falas pareadas, mediana do
-            desvio de início {formatSeconds(report.speech.median_start_delta_us ?? 0)} s e de fim{" "}
-            {formatSeconds(report.speech.median_end_delta_us ?? 0)} s. <span className="muted">{report.speech.note}</span>
-          </p>
+          <div data-testid="speech-comparison">
+            {speechComparisonText(report.speech).map((line) => (
+              <p key={line}>{line}</p>
+            ))}
+            <p className="small muted">
+              Como foi medido: {report.speech.measure ?? "distância de edição em palavras"}. {report.speech.note}
+            </p>
+          </div>
         ) : (
-          <p className="muted">{report.speech.reason}</p>
+          <p className="muted" data-testid="speech-comparison">
+            {report.speech.reason}
+          </p>
         )}
         {report.inspection.length > 0 && (
           <>

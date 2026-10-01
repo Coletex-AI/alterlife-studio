@@ -57,6 +57,8 @@ class Settings:
     tvideo_model: str = "base"
     tvideo_model_precise: str | None = None
     tvideo_models_dir: Path | None = None
+    # Caches de modelos do usuário (~/.cache/whisper, Hugging Face): None = os padrões; () = nenhum (testes, E2E).
+    model_cache_dirs: tuple[Path, ...] | None = None
     download_timeout_s: int = 1800
     transcription_timeout_s: int = 3600
     tool_probe_timeout_s: int = 120
@@ -167,6 +169,7 @@ def load_settings(env: Mapping[str, str] | None = None, config_file: Path | None
         tvideo_model=str(tools.get("tvideo_modelo") or "base").strip() or "base",
         tvideo_model_precise=str(tools.get("tvideo_modelo_preciso") or "").strip() or None,
         tvideo_models_dir=optional_path("tvideo_pasta_modelos"),
+        model_cache_dirs=None if tools.get("procurar_modelos_nos_caches", True) else (),
         tool_search_dirs=default_tool_search_dirs()
         if tools.get("procurar_na_area_de_trabalho", True)
         else (),

@@ -552,3 +552,30 @@ def test_deteccao_de_dispositivo_nunca_afirma_o_dispositivo_usado() -> None:
     assert "torch não vê CUDA" in (tools._device_text({"torch": {"cuda": False, "device": None}}) or "")
     for phrase in ("roda na CPU", "roda na GPU"):
         assert phrase not in (tools._device_text({"ctranslate2": {"cuda_devices": 0}}) or "")
+
+
+def test_testes_nao_veem_os_caches_de_modelos_do_usuario(
+    tool_settings: Settings, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Pasta pessoal falsa com modelos nos caches (como no computador do usuário): "small" do openai-whisper e
+    # "medium" do faster-whisper no cache do Hugging Face.
+    home = tmp_path / "casa"
+    write(home / ".cache" / "whisper" / "small.pt", "x")
+    (home / "hf" / "hub" / "models--Systran--faster-whisper-medium" / "snapshots" / "a").mkdir(parents=True)
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
+    monkeypatch.setenv("HF_HOME", str(home / "hf"))
+    assert tool_settings.model_cache_dirs == ()  # a fixture dos testes desliga os caches do usuário
+    isolated = tools.probe_local_tools(tool_settings).tool("tvideo")
+    assert [m.name for m in isolated.models] == ["base"]  # só o que o próprio teste criou na pasta do TVideo
+    audio = tmp_path / "audio.wav"
+    audio.write_bytes(b"RIFF")
+    with pytest.raises(ToolUnavailable) as failure:
+        tools.run_tvideo_transcribe(tool_settings, audio, duration_us=10_000_000, model="small")
+    assert failure.value.code == "model_missing"
+    # Com os caches padrão (o estúdio de verdade), os mesmos modelos aparecem.
+    default = tools.probe_local_tools(replace(tool_settings, model_cache_dirs=None)).tool("tvideo")
+    assert {m.name for m in default.models} == {"base", "small", "medium"}
+    config = write(tmp_path / "sem-caches.toml", "[ferramentas]\nprocurar_modelos_nos_caches = false\n")
+    assert load_settings(env={}, config_file=config).model_cache_dirs == ()
+    assert load_settings(env={}, config_file=None).model_cache_dirs is None
