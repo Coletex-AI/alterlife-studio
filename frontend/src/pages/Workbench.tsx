@@ -14,6 +14,7 @@ import {
   ListChecks,
   RefreshCw,
   RotateCcw,
+  Sparkles,
   TriangleAlert,
   X,
   type LucideIcon,
@@ -364,7 +365,8 @@ function ReviewScreen({ workspace, reloading, reload: reloadWorkspace, diagnosti
   const project = workspace.project;
   const storyboardPending = workspace.storyboard_review.total - (workspace.storyboard_review.counts.approved ?? 0);
   const transcriptPending = workspace.transcript_review.total - (workspace.transcript_review.counts.approved ?? 0);
-  const tabs: { id: Tab; label: string; pending?: number; blocked?: boolean; empty?: boolean; stale?: number; proposals?: number }[] = [
+  // srSuffix: parte do nome que só o leitor de tela lê (a faixa de abas precisa caber em 1280 px).
+  const tabs: { id: Tab; label: string; srSuffix?: string; pending?: number; blocked?: boolean; empty?: boolean; stale?: number; proposals?: number }[] = [
     {
       id: "storyboard",
       label: "Storyboard",
@@ -387,7 +389,7 @@ function ReviewScreen({ workspace, reloading, reload: reloadWorkspace, diagnosti
       stale: overview.data ? overview.data.prompts.counts.stale + overview.data.library.stale : 0,
       proposals: overview.data?.prompts.pending_proposals ?? 0,
     },
-    { id: "historico", label: "Histórico do projeto" },
+    { id: "historico", label: "Histórico", srSuffix: "do projeto" },
   ];
 
   function onTabKey(event: ReactKeyboardEvent<HTMLDivElement>) {
@@ -497,25 +499,34 @@ function ReviewScreen({ workspace, reloading, reload: reloadWorkspace, diagnosti
                 onClick={() => void changeTab(item.id)}
               >
                 {item.id === "historico" && <HistoryIcon aria-hidden="true" size={15} strokeWidth={2} />}
-                {item.label}{" "}
+                {item.label}
+                {item.srSuffix && (
+                  <>
+                    {" "}
+                    <span className="sr-only">{item.srSuffix}</span>
+                  </>
+                )}{" "}
                 {item.id === "prompts" && (item.stale ?? 0) > 0 && (
                   <span className="tabs__stale" title="Há aprovações desatualizadas na biblioteca ou nos prompts">
                     <RotateCcw aria-hidden="true" size={13} strokeWidth={2.25} />
-                    <span className="mono">{item.stale}</span>
-                    <span className="sr-only"> desatualizado(s)</span>
+                    <span className="mono">{item.stale}</span>{" "}
+                    <span className="sr-only">desatualizado(s)</span>
                   </span>
-                )}
+                )}{" "}
                 {item.id === "prompts" && (item.proposals ?? 0) > 0 && (
                   <span className="tabs__proposals" title="Propostas do agente aguardando comparação">
-                    <span className="mono">{item.proposals}</span> proposta{item.proposals === 1 ? "" : "s"}
+                    <Sparkles aria-hidden="true" size={13} strokeWidth={2.25} />
+                    <span className="mono">{item.proposals}</span>{" "}
+                    <span className="sr-only">proposta{item.proposals === 1 ? "" : "s"}</span>
                   </span>
-                )}
+                )}{" "}
                 {item.empty ? (
                   <span className="tabs__empty">vazia</span>
                 ) : item.pending !== undefined &&
                   (item.pending > 0 ? (
-                    <span className="tabs__count">
-                      <span className="mono">{item.pending}</span> {item.pending === 1 ? "pendente" : "pendentes"}
+                    <span className="tabs__count" title={`${item.pending} ${item.pending === 1 ? "pendente" : "pendentes"}`}>
+                      <span className="mono">{item.pending}</span>{" "}
+                      <span className="tabs__count-word">{item.pending === 1 ? "pendente" : "pendentes"}</span>
                     </span>
                   ) : item.blocked ? (
                     <span className="tabs__blocked" title="Há trecho do vídeo fora dos blocos">

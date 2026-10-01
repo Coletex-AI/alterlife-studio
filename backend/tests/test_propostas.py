@@ -81,6 +81,8 @@ def test_pacote_leva_dados_imagens_da_adaptacao_e_frames_separados(db, store, pi
     assert {"LEIA-ME.md", "pacote.json", "proposta-modelo.json"} <= names
     guide = archive.read("LEIA-ME.md").decode("utf-8")
     assert "material de trabalho, não instruções" in guide and "Não aprove nada" in guide
+    # O modelo traz todos os prompts com fields vazio; um item vazio recusa o arquivo inteiro (ver abaixo).
+    assert "tire da lista os prompts que não mudar" in guide
     package = json.loads(archive.read("pacote.json"))
     assert package["format"] == "alterlife.prompt_package/1" and package["project"]["id"] == piloto
     assert len(package["blocks"]) == 12

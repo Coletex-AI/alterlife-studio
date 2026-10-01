@@ -667,9 +667,9 @@
 .tabs__tab {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   margin-bottom: -1px;
-  padding: 10px 14px;
+  padding: 10px 11px;
   border: 0;
   border-bottom: 2px solid transparent;
   background: none;
@@ -701,6 +701,18 @@
 .tabs__count .mono {
   color: var(--text);
   font-weight: 700;
+}
+/* Abaixo de 1440 px as cinco abas não cabem com as palavras: o contador mostra só o número
+   (a palavra continua para o leitor de tela e na dica). */
+@media (max-width: 1440px) {
+  .tabs__count-word {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
 }
 .tabs__done {
   display: inline-flex;

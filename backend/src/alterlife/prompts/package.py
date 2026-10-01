@@ -37,7 +37,8 @@ voltar na proposta.
 2. Para os prompts que puder melhorar, proponha novos valores para os campos estruturados:
    `identity`, `style`, `composition`, `action`, `camera`, `continuity`, `negatives` e `planned_duration_us`.
 3. Devolva um arquivo `proposta.json` no formato abaixo. Há um modelo pronto em `proposta-modelo.json`, com
-   o `prompt_id` e a `base_revision` de cada prompt; preencha só os campos que quiser mudar.
+   o `prompt_id` e a `base_revision` de cada prompt; preencha só os campos que quiser mudar e
+   tire da lista os prompts que não mudar (um item com `fields` vazio faz o estúdio recusar o arquivo inteiro).
 
 ## Regras
 

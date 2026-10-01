@@ -167,6 +167,9 @@ describe("abas da etapa 2 no estúdio", () => {
     expect(prompts).toHaveTextContent("1 desatualizado(s)");
     expect(prompts).toHaveTextContent("2 propostas");
     expect(prompts).toHaveTextContent("2 pendentes");
+    // A faixa mostra só números e ícones abaixo de 1440 px; o nome lido pelo leitor de tela continua completo.
+    expect(prompts).toHaveAccessibleName("Prompts 1 desatualizado(s) 2 propostas 2 pendentes");
+    expect(screen.getByRole("tab", { name: "Histórico do projeto" })).toBeInTheDocument();
     await user.click(screen.getByRole("tab", { name: "Biblioteca 3 pendentes" }));
     expect(await screen.findByRole("heading", { name: /6 verde/ })).toBeInTheDocument();
   });
