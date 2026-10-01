@@ -4,9 +4,10 @@ Guia prático para instalar, usar, configurar e diagnosticar o estúdio no Windo
 igual com `scripts/start.sh`.
 
 > O que foi validado onde: tudo abaixo foi executado na nuvem (Linux, Python 3.11–3.14, Node 22,
-> Chromium 141, PowerShell 7.4 para o `start.ps1`). **O Windows PowerShell 5.1, o seu Windows, o seu
-> Chrome/Edge e o FFmpeg do seu computador ainda não foram testados.** Se algo falhar, a mensagem de erro
-> do script costuma dizer o que fazer; a seção [Problemas comuns](#problemas-comuns) cobre os casos previstos.
+> Chromium 141, PowerShell 7.4 para o `start.ps1`). Você já rodou a etapa 1 no seu Windows e o vídeo HEVC
+> tocou no seu navegador. **O refino visual ainda não foi experimentado no seu Windows, e o FFmpeg do seu
+> computador não foi exercitado.** Se algo falhar, a mensagem de erro do script costuma dizer o que fazer;
+> a seção [Problemas comuns](#problemas-comuns) cobre os casos previstos.
 
 ## 1. Instalação (uma vez)
 
@@ -34,41 +35,83 @@ igual com `scripts/start.sh`.
   → inicia `python -m alterlife` e abre o navegador em `http://127.0.0.1:8742`.
 - Encerrar: **Ctrl+C** na janela. Fechar a janela também encerra.
 - Rodar de novo com o estúdio já aberto não cria outra instância: o script avisa e abre o navegador.
+- **Atualizar**: depois de `git pull`, rode o script de novo. Ele recompila a interface se algum arquivo dela
+  mudou e roda `npm ci` se o `package-lock.json` mudou. Os dados em `data\alterlife` são mantidos.
 
 ## 3. Usar
 
-### Importar o piloto
+### Telas
 
-Em **Projetos → Importar pacote** aparecem os pacotes encontrados nas pastas configuradas (padrão:
-`pacote\piloto`). Escolha:
+A barra superior leva às telas; cada uma tem uma tarefa:
 
-- **Copiar para o estúdio** (recomendado): vídeo, frames e JSON vão para `data\alterlife\projects\<id>\source`.
-- **Vincular somente leitura**: o estúdio lê os arquivos no lugar. Se a pasta do pacote mudar, a mídia
-  aparece como **arquivo ausente** (blocos e falas continuam revisáveis).
+| Tela | Para quê |
+|---|---|
+| **Projetos** | escolher um projeto (capa, progresso e próximo passo de cada um) ou começar o primeiro |
+| **Novo projeto** | assistente em etapas para importar um pacote ou criar um projeto vazio |
+| **Estúdio** | revisar e aprovar um projeto (abre pelo botão *Abrir estúdio*) |
+| **Ambiente** | como o estúdio está rodando: servidor, pasta de dados e backup, FFmpeg, pastas de pacotes, revisor |
 
-O resultado mostra o diagnóstico (ex.: "SHA-256 do vídeo confere com o declarado"). Importar o mesmo pacote
-de novo **não duplica**: o estúdio aponta o projeto existente. Para uma cópia independente, marque
-"Criar outro projeto mesmo assim".
+Os três botões ao lado de *Novo projeto* escolhem o tema: **escuro**, **claro** ou **seguir o sistema** (a escolha
+fica guardada neste navegador). Se houver alteração não salva, sair da tela pede confirmação.
 
-Também é possível criar um **projeto vazio** (nome, idioma, proporção) e importar um pacote dentro dele.
+### Importar o piloto (assistente)
 
-### Revisar
+Sem projetos, a tela **Projetos** mostra o pacote encontrado nas pastas configuradas (padrão: `pacote\piloto`)
+e o botão **Importar o piloto**. O assistente tem quatro etapas:
 
-- **Linha do tempo** (topo): blocos proporcionais e falas; laranja = fala que atravessa limite de bloco.
-- **Vídeo** (esquerda): "Tocar bloco" toca só o intervalo selecionado. Abaixo, a fala do instante atual.
-- **Frames observados**: clique para levar o vídeo ao instante; os do bloco selecionado ficam destacados.
-- **Lista de blocos**: clique ou use ↑/↓; o vídeo vai para o início do bloco.
-- **Detalhes do bloco**: tempos (aceita `12,5`, `12.5` ou `0:12,5`; "Usar X s" copia o tempo do player),
-  título, **visual observado** (o que aparece) separado da **leitura narrativa** (interpretação), incertezas,
-  frame candidato, falas do intervalo. Mudar o início/fim também move o limite do bloco vizinho — o aviso
-  amarelo diz qual bloco muda e se a aprovação dele ficará desatualizada.
-- **Dividir/unir**: divide no instante escolhido (o novo bloco nasce como rascunho) ou une ao bloco seguinte.
-  O bloco unido sai do storyboard mas fica no histórico.
-- **Transcrição**: cada fala uma vez; ▶ toca o trecho; editar texto, tempos e "quem fala"; acrescentar fala
-  que o ASR não transcreveu (ex.: `[risos]`); excluir (fica no histórico).
-- **Histórico do projeto**: todas as importações, edições e decisões com data e revisor.
+1. **Origem** — o pacote (com duração, blocos, falas e frames) ou um **projeto vazio**.
+2. **Como importar** —
+   - **Copiar para o estúdio** (recomendado): vídeo, frames e JSON vão para `data\alterlife\projects\<id>\source`.
+   - **Vincular (somente leitura)**: o estúdio lê os arquivos no lugar. Se a pasta do pacote mudar, a mídia
+     aparece como **arquivo ausente** (blocos e falas continuam revisáveis).
+   - e o nome do projeto.
+3. **Confirmar** — resumo do que vai acontecer: o pacote não é alterado, nada é aprovado automaticamente,
+   as etiquetas de incerteza são preservadas, reimportar não duplica.
+4. **Pronto** — o diagnóstico (ex.: "SHA-256 do vídeo confere com o declarado") e **Abrir estúdio**.
 
-Atalhos: ↑/↓ na lista de blocos; Alt+↑/↓ de qualquer lugar; Espaço (fora de campos) toca/pausa; Ctrl+S salva.
+Importar o mesmo pacote de novo **não duplica**: o assistente aponta o projeto existente. Para uma cópia
+independente, marque "Criar outro projeto independente mesmo assim". Um **projeto vazio** (nome, idioma,
+proporção) pode receber um pacote depois: o próprio estúdio oferece "Importar um pacote neste projeto".
+
+### Revisar (estúdio)
+
+- **Cabeçalho**: caminho (*Projetos › nome*), duração e contagens, progresso do storyboard e da transcrição e
+  o menu **Exportar**. Logo abaixo, **Origem e incertezas** (clique para abrir): o que é aproximado/automático.
+- **Guia rápido** (coluna da direita, pode ser ocultado no ✕): escolher bloco → assistir e ajustar → aprovar e
+  seguir para o próximo pendente → repetir nas falas e aprovar o conjunto.
+- **Linha do tempo**: régua em segundos e duas trilhas.
+  - *Blocos*: a cor é o estado de revisão (com número e ícone); o bloco selecionado tem contorno azul.
+  - *Falas*: cápsulas cinza; as do bloco selecionado ficam azuis; **listras = fala que atravessa o limite entre
+    dois blocos** (continua sendo uma fala só, nos dois blocos e no SRT).
+  - Passe o mouse para ver o tempo, o bloco e a fala do ponto; clique para levar o vídeo ao instante. A
+    legenda abaixo explica cada cor.
+- **Vídeo** (coluna da esquerda, acompanha a rolagem): "Tocar bloco" toca só o intervalo selecionado. Abaixo,
+  a fala do instante atual.
+- **Frames observados**: clique para levar o vídeo ao instante; os do bloco selecionado ficam realçados e o
+  candidato tem a estrela.
+- **Aba Storyboard**: no topo, a situação do storyboard inteiro; à esquerda a **lista de blocos** (clique ou
+  ↑/↓; o vídeo vai para o início do bloco). À direita, o **painel do bloco**, nesta ordem:
+  1. **Revisão humana** — estado, quem decidiu e em qual revisão; *Aprovar revisão N*, *Rejeitar…* (com motivo
+     opcional) ou *Retirar aprovação*; e **Próximo pendente** para seguir para o próximo bloco não aprovado.
+  2. **Intervalo** — início e fim (aceita `12,5`, `12.5` ou `0:12,5`; "Usar X s" copia o tempo do vídeo). Mudar
+     um limite também move o do bloco vizinho; o aviso diz qual bloco muda e se a aprovação dele ficará
+     desatualizada.
+  3. **Descrição** — título, **visual observado** (o que aparece), **leitura narrativa** (interpretação, em
+     itálico) e incertezas.
+  4. **Frame candidato** — marque o frame que representa o bloco.
+  5. Barra **Salvar** — aparece fixa no rodapé enquanto houver alteração (*Descartar* desfaz). Decidir só é
+     possível com tudo salvo: a decisão vale para a revisão salva.
+  6. **Falas neste intervalo**, **Dividir ou unir** (com diálogo de confirmação explicando o efeito) e
+     **Histórico deste bloco** (cada revisão com o conteúdo completo).
+- **Aba Transcrição**: cada fala uma vez; filtros por estado (*Precisam revisar*, *Rascunhos*, *Aprovadas*…);
+  ▶ toca o trecho; ✎ edita texto, tempos e "quem fala" (Ctrl+S salva, Esc cancela); *Aprovar*; ✕ rejeita;
+  lixeira exclui (pede confirmação; fica no histórico). "Acrescentar fala que o ASR não transcreveu" cria uma
+  fala manual (ex.: `[risos]`).
+- **Aba Histórico do projeto**: importações, edições e decisões com data, revisor e etiqueta do tipo.
+- Avisos curtos aparecem no canto inferior direito ao salvar, aprovar ou excluir.
+
+Atalhos: ↑/↓ na lista de blocos; Alt+↑/↓ de qualquer lugar; Espaço (fora de campos) toca/pausa; Ctrl+S salva;
+←/→ nos frames e nas abas.
 
 ### Aprovar
 
@@ -83,7 +126,7 @@ Atalhos: ↑/↓ na lista de blocos; Alt+↑/↓ de qualquer lugar; Espaço (for
 
 ### Exportar
 
-Menu **Exportar** na tela de revisão (sempre o estado salvo):
+Menu **Exportar** no cabeçalho do estúdio (sempre o estado salvo):
 
 | Arquivo | Conteúdo |
 |---|---|
@@ -103,7 +146,8 @@ sistema e a placa de vídeo suportam; isso **não foi verificado** no seu comput
   primeiro; **VP9/Opus (WebM)** se o navegador não tiver H.264. A conversão roda no seu computador com FFmpeg
   (cerca de 10–20 s para o piloto na nuvem) e fica em `data\alterlife\projects\<id>\derived\`, registrada com
   origem, hash, versão do FFmpeg, argumentos e o motivo.
-- O original continua sendo a referência e não é alterado. O seletor **Fonte** alterna entre original e cópia.
+- O original continua sendo a referência e não é alterado. Quando há mais de uma versão que toca, o seletor
+  **Fonte do vídeo** alterna entre original e cópia; *Tentar o original de novo* volta ao original.
 
 ## 5. Configuração
 
@@ -156,6 +200,7 @@ pasta-mãe em `[importacao] raizes`: o estúdio lista cada subpasta que tiver `s
 | "Arquivo ausente" | no modo vínculo, o pacote mudou de lugar: reimporte em modo cópia |
 | Conflito de revisão | outra janela salvou antes; recarregue (suas alterações não salvas são descartadas) |
 | Página em branco | rode `scripts\start.ps1 -Reinstalar`; confira se `frontend\dist\index.html` existe |
+| Interface antiga depois de `git pull` | confira se o Node.js está instalado: sem ele o script avisa e usa a interface já compilada |
 
 ## 9. Desenvolvimento
 

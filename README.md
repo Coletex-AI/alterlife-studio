@@ -3,11 +3,14 @@
 Estúdio pessoal para revisar e dirigir vídeos a partir de uma referência. Você dirige, revisa e aprova; o
 estúdio guarda tudo com histórico.
 
-**Etapa atual: 1 — revisar o piloto (entregue, aguardando você experimentar).** O estado detalhado, os
-testes executados e as limitações estão em [`docs/STATUS.md`](docs/STATUS.md).
+**Etapa atual: 1 — revisar o piloto (entregue e experimentada; refino visual entregue, aguardando você
+experimentar).** O estado detalhado, os testes executados e as limitações estão em
+[`docs/STATUS.md`](docs/STATUS.md); a direção visual, em [`docs/design/direcao-visual.md`](docs/design/direcao-visual.md).
 
 ## O que a etapa 1 faz
 
+- Telas separadas por tarefa: **Projetos** (escolher ou começar), **Novo projeto** (assistente em etapas),
+  **Estúdio** (revisar) e **Ambiente** (diagnóstico). Tema escuro ou claro.
 - Importa o pacote do piloto (`pacote/piloto`) copiando para o estúdio ou vinculando somente leitura.
   Caminhos que escapam da pasta são recusados; mídia ausente vira diagnóstico; reimportar não duplica.
 - Mostra o vídeo, a linha do tempo, os **35 frames observados**, os **12 blocos editoriais aproximados** e
@@ -40,15 +43,20 @@ Depois de instalar, abra um terminal novo. Para iniciar:
 1. Dê duplo clique em **`scripts\iniciar.cmd`**
    (ou, no PowerShell: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\start.ps1`).
 2. Na primeira vez o script cria `backend\.venv`, instala as dependências travadas e compila a interface.
-3. O navegador abre em **http://127.0.0.1:8742**. Em *Importar pacote*, clique em **Importar pacote**.
+3. O navegador abre em **http://127.0.0.1:8742**. Em **Projetos**, clique em **Importar o piloto** e siga o
+   assistente (origem → como importar → confirmar). No fim, **Abrir estúdio**.
 4. Para encerrar, use **Ctrl+C** na janela do script.
+
+**Atualizar** (depois de um `git pull`): rode `scripts\iniciar.cmd` de novo. O script percebe que a interface
+mudou, instala as dependências novas (`npm ci`) e recompila sozinho; os dados em `data\alterlife\` são mantidos.
 
 Os dados ficam em `data\alterlife\` (banco SQLite, cópias de mídia e backups), fora do Git. Opções como
 porta, pasta de dados e pastas de pacotes ficam em `alterlife.toml` (copie de `alterlife.example.toml`).
 O passo a passo completo e a solução de problemas estão em [`docs/OPERACAO.md`](docs/OPERACAO.md).
 
 > Validação: os scripts e o app foram executados na nuvem (Linux, com PowerShell 7 para o `start.ps1`).
-> **Nada foi executado no seu Windows ainda.** A reprodução de HEVC no seu Chrome/Edge também não foi verificada.
+> Você já rodou a etapa 1 no seu Windows (o HEVC tocou no seu navegador). **O refino visual ainda não foi
+> experimentado no seu Windows.**
 
 ## Linux ou macOS
 
@@ -59,7 +67,7 @@ scripts/start.sh            # opções: --porta 8750 --sem-navegador --reinstala
 ## Testes
 
 ```bash
-# backend (pytest): 127 testes, inclui conversões reais se o FFmpeg estiver instalado
+# backend (pytest): 128 testes, inclui conversões reais se o FFmpeg estiver instalado
 cd backend
 python -m venv .venv && .venv/bin/python -m pip install --require-hashes -r requirements-dev.lock
 .venv/bin/python -m pytest
@@ -68,9 +76,9 @@ python -m venv .venv && .venv/bin/python -m pip install --require-hashes -r requ
 # interface (Vitest + build)
 cd frontend
 npm ci
-npm run check            # typecheck + 34 testes + build
+npm run check            # typecheck + 50 testes + build
 
-# ponta a ponta (Playwright): servidor real + piloto real
+# ponta a ponta (Playwright): servidor real + piloto real, com auditoria de acessibilidade (axe-core)
 npm run build
 npx playwright test                              # Chromium do Playwright
 ALTERLIFE_E2E_CHANNEL=msedge npx playwright test # ou o Edge/Chrome instalado
@@ -86,7 +94,7 @@ backend/            API FastAPI, domínio, SQLite, importação, exportações, 
   src/alterlife/    código; tests/ testes pytest; requirements*.lock dependências travadas com hash
 frontend/           interface React + TypeScript + Vite; tests/ (Vitest), e2e/ (Playwright)
 scripts/            start.ps1 e iniciar.cmd (Windows), start.sh (Linux/macOS)
-docs/               STATUS.md, OPERACAO.md, capturas/ (capturas reais)
+docs/               STATUS.md, OPERACAO.md, design/ (direção visual), capturas/ (capturas reais)
 pacote/             briefing, especificação, plano e piloto — somente leitura
 data/alterlife/     dados locais (criado na primeira execução, fora do Git)
 ```

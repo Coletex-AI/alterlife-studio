@@ -1,38 +1,37 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { api, ApiError } from "../src/api/client";
 import { PlayerProvider } from "../src/components/player";
 import { BlockDetails, BlockList } from "../src/components/StoryboardEditor";
 import { block, workspace } from "./fixtures";
+import { answerDialog, renderStudio, toastText } from "./render";
 
-function renderDetails(ws = workspace(), index = 0) {
+function renderDetails(ws = workspace(), index = 0, extra: { onGoToBlock?: (id: string) => void } = {}) {
   const onChanged = vi.fn(() => Promise.resolve());
   const onDirtyChange = vi.fn();
-  const announce = vi.fn();
   const target = ws.blocks[index]!;
-  render(
-    <PlayerProvider>
-      <BlockDetails
-        workspace={ws}
-        block={target}
-        onDirtyChange={onDirtyChange}
-        onChanged={onChanged}
-        onOpenSegment={vi.fn()}
-        announce={announce}
-      />
-    </PlayerProvider>,
+  const nextPending = ws.blocks.find((b, i) => i > index && b.review.state !== "approved") ?? null;
+  renderStudio(
+    <BlockDetails
+      workspace={ws}
+      block={target}
+      onDirtyChange={onDirtyChange}
+      onChanged={onChanged}
+      onOpenSegment={vi.fn()}
+      nextPending={nextPending}
+      onGoToBlock={extra.onGoToBlock ?? vi.fn()}
+    />,
   );
-  return { onChanged, onDirtyChange, announce, target };
+  return { onChanged, onDirtyChange, target };
 }
 
-describe("detalhes do bloco", () => {
-  beforeEach(() => {
-    vi.spyOn(window, "confirm").mockReturnValue(true);
-  });
-
-  it("separa visual observado de interpretação e mostra a origem aproximada", () => {
+describe("painel do bloco", () => {
+  it("põe a revisão humana antes da edição e separa observado de interpretação", () => {
     renderDetails();
+    const review = screen.getByRole("region", { name: "Revisão humana" });
+    const form = screen.getByRole("form", { name: "Editar bloco 01" });
+    expect(review.compareDocumentPosition(form) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByLabelText(/Visual observado/)).toHaveValue("Visual 1");
     expect(screen.getByLabelText(/Leitura narrativa/)).toHaveValue("Leitura 1");
     expect(screen.getByText(/interpretação, não observação/)).toBeInTheDocument();
@@ -47,13 +46,15 @@ describe("detalhes do bloco", () => {
     const title = screen.getByLabelText("Título");
     await user.clear(title);
     await user.type(title, "Cartaz na rua");
-    expect(screen.getByText(/Alterações não salvas/)).toBeInTheDocument();
+    expect(screen.getByText("Alterações não salvas")).toBeInTheDocument();
     expect(onDirtyChange).toHaveBeenLastCalledWith(true);
     // Decisões ficam bloqueadas enquanto há edição pendente.
     expect(screen.queryByRole("button", { name: /Aprovar revisão/ })).not.toBeInTheDocument();
+    expect(screen.getByText(/Salve ou descarte as alterações antes de decidir/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /Salvar/ }));
     expect(update).toHaveBeenCalledWith(target.id, 1, { title: "Cartaz na rua" });
     await waitFor(() => expect(onChanged).toHaveBeenCalled());
+    expect(toastText()).toContain("Bloco 01 salvo na revisão 2.");
   });
 
   it("Ctrl+S salva", async () => {
@@ -119,6 +120,28 @@ describe("detalhes do bloco", () => {
       decision: "approved",
       note: undefined,
     });
+    await waitFor(() => expect(toastText()).toContain("Bloco 01 aprovado (revisão 3)."));
+  });
+
+  it("rejeita com motivo opcional", async () => {
+    const user = userEvent.setup();
+    const decide = vi.spyOn(api, "decide").mockResolvedValue({
+      recorded: true,
+      decision: { id: "d", decision: "rejected", subject_revision: 1, actor_kind: "human", actor_name: "Eu", created_at: "x" },
+    });
+    renderDetails();
+    await user.click(screen.getByRole("button", { name: "Rejeitar…" }));
+    await user.type(screen.getByLabelText(/Motivo da rejeição/), "Limite errado");
+    await user.click(screen.getByRole("button", { name: "Confirmar rejeição da revisão 1" }));
+    expect(decide).toHaveBeenCalledWith(expect.objectContaining({ decision: "rejected", note: "Limite errado" }));
+  });
+
+  it("leva ao próximo bloco pendente", async () => {
+    const user = userEvent.setup();
+    const onGoToBlock = vi.fn();
+    renderDetails(workspace(), 0, { onGoToBlock });
+    await user.click(screen.getByRole("button", { name: "Próximo pendente: bloco 02" }));
+    expect(onGoToBlock).toHaveBeenCalledWith("b2");
   });
 
   it("mostra aprovação desatualizada com a revisão aprovada e a atual", () => {
@@ -129,7 +152,7 @@ describe("detalhes do bloco", () => {
     expect(screen.getByText(/a revisão 1 foi aprovada, mas o conteúdo agora está na revisão 2/)).toBeInTheDocument();
   });
 
-  it("divide no instante informado após confirmação", async () => {
+  it("divide no instante informado só depois de confirmar no diálogo", async () => {
     const user = userEvent.setup();
     const split = vi
       .spyOn(api, "splitBlock")
@@ -139,9 +162,29 @@ describe("detalhes do bloco", () => {
     await user.clear(at);
     await user.type(at, "2,5");
     await user.click(screen.getByRole("button", { name: "Dividir bloco" }));
-    expect(window.confirm).toHaveBeenCalled();
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent("Dividir o bloco 01 em 2,50 s?");
+    expect(dialog).toHaveTextContent("Nada é apagado");
+    // Cancelar não divide.
+    await user.click(within(dialog).getByRole("button", { name: "Cancelar" }));
+    expect(split).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Dividir bloco" }));
+    await answerDialog(user, "Dividir bloco");
     expect(split).toHaveBeenCalledWith("b1", 1, 2_500_000);
     await waitFor(() => expect(onChanged).toHaveBeenCalledWith("b1"));
+  });
+
+  it("ponto de divisão fora do bloco é recusado antes de perguntar", async () => {
+    const user = userEvent.setup();
+    const split = vi.spyOn(api, "splitBlock");
+    renderDetails();
+    const at = screen.getByLabelText("Dividir em (s)");
+    await user.clear(at);
+    await user.type(at, "6");
+    await user.click(screen.getByRole("button", { name: "Dividir bloco" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("precisa ficar dentro do bloco");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(split).not.toHaveBeenCalled();
   });
 
   it("une com o bloco seguinte usando as duas revisões", async () => {
@@ -149,6 +192,7 @@ describe("detalhes do bloco", () => {
     const merge = vi.spyOn(api, "mergeWithNext").mockResolvedValue(block(1, 0, 7_000_000));
     renderDetails();
     await user.click(screen.getByRole("button", { name: "Unir com o bloco 02" }));
+    await answerDialog(user, "Unir blocos");
     expect(merge).toHaveBeenCalledWith("b1", 1, "b2", 1);
   });
 
