@@ -1,0 +1,953 @@
+"""Prompts revisáveis por bloco: rascunho determinístico, edição, versões exatas, dependências e aprovação.
+
+Regras:
+- cada revisão do prompt guarda as versões exatas de tudo o que usou (bloco, itens do elenco, variantes e
+  imagens) e o texto montado; o histórico é imutável;
+- a aprovação vale para a revisão exata **enquanto** essas dependências continuarem nas mesmas versões e
+  aprovadas. Se algo de que o prompt depende muda (ou deixa de estar aprovado), a aprovação fica
+  desatualizada — sem apagar nada. Prompts que não usam o que mudou não são afetados;
+- para aprovar, o bloco, cada item, variante e imagem usados precisam estar aprovados e os campos
+  essenciais preenchidos;
+- editar campos não troca as versões usadas: “Atualizar para as versões atuais” é uma ação explícita.
+"""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+import uuid
+from dataclasses import dataclass
+
+from ..domain.errors import InvalidOperation, NotFound, RevisionConflict
+from ..domain.library import KIND_LABELS
+from ..domain.models import BlockView, Decision, DecisionInfo, ReviewInfo, ReviewState, SubjectType
+from ..domain.prompts import (
+    ALL_FIELDS,
+    FIELD_LABELS,
+    REQUIRED_FOR_APPROVAL,
+    ApprovalBlocker,
+    BlockAdaptation,
+    BlockPromptEntry,
+    CastBrief,
+    CastVersion,
+    CastVersionRef,
+    DependencyChange,
+    PromptCreate,
+    PromptDependencies,
+    PromptFields,
+    PromptFieldsPatch,
+    PromptRefresh,
+    PromptRevisionEntry,
+    PromptsBoard,
+    PromptView,
+    ReferenceVersion,
+)
+from ..domain.revisions import check_item_decision, check_revision, derive_item_review, is_repeated_decision
+from ..library.queries import LibraryData, blocks_by_entity, cast_members, load_library
+from ..storage.approvals import decision_summary, insert_decision
+from ..storage.database import Database, dumps, utc_now
+from ..storage.history import record_history
+from ..storyboard.queries import active_blocks, build_state, decisions_by_subject, project_row
+from .template import (
+    TEMPLATE_VERSION,
+    TemplateBlock,
+    TemplateInput,
+    TemplateMember,
+    assemble_text,
+    draft_fields,
+)
+
+STATE_WORDS = {
+    ReviewState.NEEDS_REVIEW: "precisa revisar",
+    ReviewState.DRAFT: "rascunho",
+    ReviewState.APPROVED: "aprovado",
+    ReviewState.REJECTED: "rejeitado",
+    ReviewState.STALE: "aprovação desatualizada",
+}
+
+
+# ------------------------------------------------------------------ contexto de leitura
+
+
+@dataclass
+class _Context:
+    project: sqlite3.Row
+    blocks: list[BlockView]
+    block_by_id: dict[str, BlockView]
+    library: LibraryData
+    frames: dict[str, int]
+    decisions: dict[tuple[str, str], list[DecisionInfo]]
+
+
+def _context(conn: sqlite3.Connection, project_id: str) -> _Context:
+    project = project_row(conn, project_id)
+    decisions = decisions_by_subject(conn, project_id)
+    blocks = build_state(conn, project).blocks
+    library = load_library(conn, project_id, decisions=decisions, blocks=active_blocks(conn, project_id))
+    frames = {
+        row["id"]: row["source_time_us"]
+        for row in conn.execute(
+            "SELECT id, source_time_us FROM assets WHERE project_id = ? AND kind = 'observed_frame'",
+            (project_id,),
+        )
+    }
+    return _Context(
+        project=project,
+        blocks=blocks,
+        block_by_id={b.id: b for b in blocks},
+        library=library,
+        frames=frames,
+        decisions=decisions,
+    )
+
+
+def _current_cast(ctx: _Context, block_id: str) -> list[CastVersion]:
+    return [
+        CastVersion(
+            entity_id=m.entity_id,
+            entity_revision=m.entity_revision,
+            entity_kind=m.kind,
+            entity_name=m.name,
+            variant_id=m.variant_id,
+            variant_revision=m.variant_revision,
+            variant_name=m.variant_name,
+            references=[
+                ReferenceVersion(
+                    reference_id=r.id,
+                    reference_revision=r.revision,
+                    asset_id=r.asset_id,
+                    sha256=ctx.library.assets[r.asset_id]["sha256"],
+                    caption=r.caption,
+                )
+                for r in m.references
+            ],
+        )
+        for m in cast_members(ctx.library, block_id)
+    ]
+
+
+def _dependencies(ctx: _Context, block: BlockView, cast: list[CastVersion]) -> PromptDependencies:
+    return PromptDependencies(
+        block_id=block.id,
+        block_revision=block.revision,
+        block_position=block.position,
+        block_title=block.title,
+        block_start_us=block.source_start_us,
+        block_end_us=block.source_end_us,
+        cast=cast,
+        composition_frame_id=block.frame_asset_ids[0] if block.frame_asset_ids else None,
+    )
+
+
+def _template_input(ctx: _Context, block: BlockView) -> TemplateInput:
+    others = blocks_by_entity(ctx.library)
+    members = []
+    for member in cast_members(ctx.library, block.id):
+        entity = ctx.library.entities[member.entity_id]
+        variant = ctx.library.variants.get(member.variant_id) if member.variant_id else None
+        members.append(
+            TemplateMember(
+                kind=member.kind,
+                name=member.name,
+                identity_spec=entity["identity_spec"],
+                style_spec=entity["style_spec"],
+                variant_name=variant["name"] if variant else None,
+                variant_spec=variant["variant_spec"] if variant else None,
+                other_positions=tuple(p for p in others.get(member.entity_id, []) if p != block.position),
+            )
+        )
+    index = block.position - 1
+    previous = ctx.blocks[index - 1] if index > 0 else None
+    following = ctx.blocks[index + 1] if index + 1 < len(ctx.blocks) else None
+    frame_id = block.frame_asset_ids[0] if block.frame_asset_ids else None
+    return TemplateInput(
+        block=TemplateBlock(
+            position=block.position,
+            title=block.title,
+            start_us=block.source_start_us,
+            end_us=block.source_end_us,
+            observed_visual=block.observed_visual,
+            frame_time_us=ctx.frames.get(frame_id) if frame_id else None,
+        ),
+        aspect_ratio=ctx.project["aspect_ratio"],
+        members=tuple(members),
+        previous=(previous.position, previous.title) if previous else None,
+        following=(following.position, following.title) if following else None,
+    )
+
+
+def _check_cast_versions(given: list[CastVersionRef], current: list[CastVersion]) -> None:
+    def key(entity_id: str, revision: int, variant_id: str | None, variant_revision: int | None):
+        return (entity_id, revision, variant_id or "", variant_revision or 0)
+
+    wanted = sorted(key(g.entity_id, g.entity_revision, g.variant_id, g.variant_revision) for g in given)
+    have = sorted(key(c.entity_id, c.entity_revision, c.variant_id, c.variant_revision) for c in current)
+    if wanted != have:
+        raise RevisionConflict(
+            "O elenco do bloco ou as versões dos itens mudaram desde que a tela foi aberta. Nada foi gravado; "
+            "recarregue para ver as versões atuais.",
+            code="cast_changed",
+        )
+
+
+# ------------------------------------------------------------------ dependências e bloqueios
+
+
+def _entity_label(cast: CastVersion) -> str:
+    return f"{KIND_LABELS[cast.entity_kind]} “{cast.entity_name}”"
+
+
+def _changes(ctx: _Context, deps: PromptDependencies) -> list[DependencyChange]:
+    changes: list[DependencyChange] = []
+    block = ctx.block_by_id.get(deps.block_id)
+    if block is None:
+        changes.append(
+            DependencyChange(
+                kind="block",
+                subject_id=deps.block_id,
+                label=f"Bloco {deps.block_position:02d}",
+                recorded_revision=deps.block_revision,
+                message="o bloco foi unido a outro ou não existe mais no storyboard",
+            )
+        )
+    elif block.revision != deps.block_revision:
+        changes.append(
+            DependencyChange(
+                kind="block",
+                subject_id=block.id,
+                label=f"Bloco {block.position:02d}",
+                recorded_revision=deps.block_revision,
+                current_revision=block.revision,
+                message=f"mudou da revisão {deps.block_revision} para a {block.revision} no storyboard",
+            )
+        )
+    removed_entities: set[str] = set()
+    removed_variants: set[str] = set()
+    library = ctx.library
+    for cast in deps.cast:
+        entity = library.entities.get(cast.entity_id)
+        if entity is None:
+            removed_entities.add(cast.entity_id)
+            changes.append(
+                DependencyChange(
+                    kind="entity",
+                    subject_id=cast.entity_id,
+                    label=_entity_label(cast),
+                    recorded_revision=cast.entity_revision,
+                    message="foi removido da biblioteca",
+                )
+            )
+            continue
+        if entity["revision"] != cast.entity_revision:
+            changes.append(
+                DependencyChange(
+                    kind="entity",
+                    subject_id=cast.entity_id,
+                    label=_entity_label(cast),
+                    recorded_revision=cast.entity_revision,
+                    current_revision=entity["revision"],
+                    message=f"mudou da revisão {cast.entity_revision} para a {entity['revision']}",
+                )
+            )
+        if cast.variant_id:
+            label = f"Variante “{cast.variant_name}” de “{cast.entity_name}”"
+            variant = library.variants.get(cast.variant_id)
+            if variant is None:
+                removed_variants.add(cast.variant_id)
+                changes.append(
+                    DependencyChange(
+                        kind="variant",
+                        subject_id=cast.variant_id,
+                        label=label,
+                        recorded_revision=cast.variant_revision,
+                        message="foi removida",
+                    )
+                )
+            elif variant["revision"] != cast.variant_revision:
+                changes.append(
+                    DependencyChange(
+                        kind="variant",
+                        subject_id=cast.variant_id,
+                        label=label,
+                        recorded_revision=cast.variant_revision,
+                        current_revision=variant["revision"],
+                        message=f"mudou da revisão {cast.variant_revision} para a {variant['revision']}",
+                    )
+                )
+        for ref in cast.references:
+            caption = f" “{ref.caption}”" if ref.caption else ""
+            label = f"Imagem{caption} de “{cast.entity_name}”"
+            row = library.references.get(ref.reference_id)
+            if row is None:
+                changes.append(
+                    DependencyChange(
+                        kind="reference",
+                        subject_id=ref.reference_id,
+                        label=label,
+                        recorded_revision=ref.reference_revision,
+                        message="foi removida",
+                    )
+                )
+            elif row["revision"] != ref.reference_revision:
+                swapped = library.assets.get(row["asset_id"])
+                replaced = swapped is not None and swapped["sha256"] != ref.sha256
+                changes.append(
+                    DependencyChange(
+                        kind="reference",
+                        subject_id=ref.reference_id,
+                        label=label,
+                        recorded_revision=ref.reference_revision,
+                        current_revision=row["revision"],
+                        message=f"mudou da revisão {ref.reference_revision} para a {row['revision']}"
+                        + (" (imagem trocada)" if replaced else ""),
+                    )
+                )
+    if block is not None:
+        recorded = {c.entity_id: c for c in deps.cast if c.entity_id not in removed_entities}
+        current = {m.entity_id: m for m in cast_members(library, block.id)}
+        entered = [current[e].name for e in current if e not in recorded]
+        left = [recorded[e].entity_name for e in recorded if e not in current]
+        switched = [
+            recorded[e].entity_name
+            for e in recorded
+            if e in current
+            and current[e].variant_id != recorded[e].variant_id
+            and recorded[e].variant_id not in removed_variants
+        ]
+        parts = []
+        if entered:
+            parts.append("entrou " + ", ".join(f"“{n}”" for n in entered))
+        if left:
+            parts.append("saiu " + ", ".join(f"“{n}”" for n in left))
+        if switched:
+            parts.append("variante trocada em " + ", ".join(f"“{n}”" for n in switched))
+        if parts:
+            changes.append(
+                DependencyChange(
+                    kind="cast",
+                    subject_id=block.id,
+                    label=f"Elenco do bloco {block.position:02d}",
+                    message="; ".join(parts),
+                )
+            )
+    return changes
+
+
+def _blockers(
+    ctx: _Context, deps: PromptDependencies, fields: PromptFields, changes: list[DependencyChange]
+) -> list[ApprovalBlocker]:
+    blockers: list[ApprovalBlocker] = []
+    if changes:
+        blockers.append(
+            ApprovalBlocker(
+                kind="dependencies",
+                label="Versões usadas",
+                message="Algo que o prompt usa mudou depois desta revisão: atualize-o para as versões atuais antes "
+                "de aprovar.",
+            )
+        )
+    block = ctx.block_by_id.get(deps.block_id)
+    if block is not None and block.review.state != ReviewState.APPROVED:
+        blockers.append(
+            ApprovalBlocker(
+                kind="block",
+                subject_id=block.id,
+                label=f"Bloco {block.position:02d}",
+                message=f"Aprove o bloco {block.position:02d} no estúdio (agora: {STATE_WORDS[block.review.state]}).",
+            )
+        )
+    library = ctx.library
+    for cast in deps.cast:
+        if cast.entity_id in library.entities:
+            state = library.entity_review(cast.entity_id).state
+            if state != ReviewState.APPROVED:
+                blockers.append(
+                    ApprovalBlocker(
+                        kind="entity",
+                        subject_id=cast.entity_id,
+                        label=_entity_label(cast),
+                        message=f"Aprove “{cast.entity_name}” na biblioteca (agora: {STATE_WORDS[state]}).",
+                    )
+                )
+        if cast.variant_id and cast.variant_id in library.variants:
+            state = library.variant_review(cast.variant_id).state
+            if state != ReviewState.APPROVED:
+                blockers.append(
+                    ApprovalBlocker(
+                        kind="variant",
+                        subject_id=cast.variant_id,
+                        label=f"Variante “{cast.variant_name}” de “{cast.entity_name}”",
+                        message=f"Aprove a variante “{cast.variant_name}” na biblioteca (agora: {STATE_WORDS[state]}).",
+                    )
+                )
+        for ref in cast.references:
+            if ref.reference_id in library.references:
+                state = library.reference_review(ref.reference_id).state
+                if state != ReviewState.APPROVED:
+                    caption = f" “{ref.caption}”" if ref.caption else ""
+                    blockers.append(
+                        ApprovalBlocker(
+                            kind="reference",
+                            subject_id=ref.reference_id,
+                            label=f"Imagem{caption} de “{cast.entity_name}”",
+                            message=f"Aprove a imagem{caption} de “{cast.entity_name}” na biblioteca "
+                            f"(agora: {STATE_WORDS[state]}).",
+                        )
+                    )
+    missing = [
+        FIELD_LABELS[name].lower() for name in REQUIRED_FOR_APPROVAL if not getattr(fields, name).strip()
+    ]
+    if missing:
+        blockers.append(
+            ApprovalBlocker(
+                kind="field", label="Campos", message=f"Preencha antes de aprovar: {', '.join(missing)}."
+            )
+        )
+    return blockers
+
+
+def _snapshot(rev_row: sqlite3.Row) -> tuple[PromptFields, str, PromptDependencies]:
+    data = json.loads(rev_row["snapshot_json"])
+    return PromptFields(**data["fields"]), data["text"], PromptDependencies(**data["dependencies"])
+
+
+def _view(ctx: _Context, prompt: sqlite3.Row, rev_row: sqlite3.Row, pending: int) -> PromptView:
+    fields, text, deps = _snapshot(rev_row)
+    changes = _changes(ctx, deps)
+    blockers = _blockers(ctx, deps, fields, changes)
+    review = derive_item_review(
+        prompt["revision"],
+        ReviewState(prompt["base_state"]),
+        ctx.decisions.get((SubjectType.PROMPT.value, prompt["id"]), []),
+    )
+    dependency_trouble = bool(changes) or any(
+        b.kind in ("block", "entity", "variant", "reference") for b in blockers
+    )
+    if review.state == ReviewState.APPROVED and dependency_trouble:
+        review = review.model_copy(update={"state": ReviewState.STALE})
+    return PromptView(
+        id=prompt["id"],
+        project_id=prompt["project_id"],
+        block_id=prompt["block_id"],
+        revision=prompt["revision"],
+        fields=fields,
+        text=text,
+        dependencies=deps,
+        changes=changes,
+        blockers=blockers,
+        can_approve=not blockers,
+        review=review,
+        provenance=json.loads(rev_row["provenance_json"]),
+        pending_proposals=pending,
+        created_at=prompt["created_at"],
+        updated_at=prompt["updated_at"],
+    )
+
+
+def _pending_counts(conn: sqlite3.Connection, project_id: str) -> dict[str, int]:
+    rows = conn.execute(
+        "SELECT prompt_id, COUNT(*) AS n FROM prompt_proposals WHERE project_id = ? AND status = 'pending' "
+        "GROUP BY prompt_id",
+        (project_id,),
+    )
+    return {row["prompt_id"]: row["n"] for row in rows}
+
+
+def _current_revision_row(conn: sqlite3.Connection, prompt: sqlite3.Row) -> sqlite3.Row:
+    return conn.execute(
+        "SELECT * FROM prompt_revisions WHERE prompt_id = ? AND revision = ?",
+        (prompt["id"], prompt["revision"]),
+    ).fetchone()
+
+
+def _prompt_row(conn: sqlite3.Connection, prompt_id: str) -> sqlite3.Row:
+    row = conn.execute("SELECT * FROM prompts WHERE id = ?", (prompt_id,)).fetchone()
+    if row is None:
+        raise NotFound("Prompt não encontrado.", prompt_id=prompt_id)
+    return row
+
+
+def prompt_view_in(conn: sqlite3.Connection, prompt_id: str, ctx: _Context | None = None) -> PromptView:
+    prompt = _prompt_row(conn, prompt_id)
+    ctx = ctx or _context(conn, prompt["project_id"])
+    return _view(
+        ctx,
+        prompt,
+        _current_revision_row(conn, prompt),
+        _pending_counts(conn, prompt["project_id"]).get(prompt_id, 0),
+    )
+
+
+def get_prompt(db: Database, prompt_id: str) -> PromptView:
+    with db.read() as conn:
+        return prompt_view_in(conn, prompt_id)
+
+
+# ------------------------------------------------------------------ escrita
+
+
+def _what(deps: PromptDependencies) -> str:
+    return f"O prompt do bloco {deps.block_position:02d}"
+
+
+def _write_revision(
+    conn: sqlite3.Connection,
+    prompt: sqlite3.Row,
+    fields: PromptFields,
+    deps: PromptDependencies,
+    *,
+    change_kind: str,
+    changed: list[str],
+    provenance: dict,
+    base_state: ReviewState,
+    actor: str,
+    note: str | None,
+    now: str,
+) -> int:
+    revision = prompt["revision"] + 1
+    text = assemble_text(
+        fields, deps.block_position, deps.block_title, deps.block_start_us, deps.block_end_us
+    )
+    cursor = conn.execute(
+        "UPDATE prompts SET revision = ?, base_state = ?, updated_at = ? WHERE id = ? AND revision = ?",
+        (revision, base_state.value, now, prompt["id"], prompt["revision"]),
+    )
+    if cursor.rowcount != 1:
+        raise RevisionConflict("O prompt mudou enquanto era gravado. Nada foi gravado; recarregue.")
+    conn.execute(
+        "INSERT INTO prompt_revisions (prompt_id, revision, change_kind, changed_fields_json, snapshot_json, "
+        "provenance_json, actor, note, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            prompt["id"],
+            revision,
+            change_kind,
+            dumps(changed),
+            dumps(
+                {"fields": fields.model_dump(), "text": text, "dependencies": deps.model_dump(mode="json")}
+            ),
+            dumps(provenance),
+            actor,
+            note,
+            now,
+        ),
+    )
+    conn.execute("UPDATE projects SET updated_at = ? WHERE id = ?", (now, prompt["project_id"]))
+    return revision
+
+
+def _merge_fields(fields: PromptFields, patch: dict) -> PromptFields:
+    try:
+        return PromptFields.model_validate({**fields.model_dump(), **patch})
+    except ValueError as exc:  # pydantic.ValidationError herda de ValueError
+        raise InvalidOperation(f"Campos inválidos: {exc}", code="invalid_fields") from exc
+
+
+def _active_block_view(ctx: _Context, block_id: str) -> BlockView:
+    block = ctx.block_by_id.get(block_id)
+    if block is None:
+        raise NotFound("Bloco não encontrado (pode ter sido unido a outro).", block_id=block_id)
+    return block
+
+
+def create_prompt(
+    db: Database, block_id: str, data: PromptCreate, actor: str = "revisor local"
+) -> PromptView:
+    """create_prompt do plano: rascunho do bloco pelo modelo determinístico, com as versões exatas do elenco."""
+    with db.transaction() as conn:
+        row = conn.execute("SELECT project_id FROM storyboard_blocks WHERE id = ?", (block_id,)).fetchone()
+        if row is None:
+            raise NotFound("Bloco não encontrado.", block_id=block_id)
+        ctx = _context(conn, row["project_id"])
+        block = _active_block_view(ctx, block_id)
+        existing = conn.execute("SELECT id FROM prompts WHERE block_id = ?", (block_id,)).fetchone()
+        if existing is not None:
+            raise InvalidOperation(
+                f"O bloco {block.position:02d} já tem prompt: edite-o ou refaça pelo modelo.",
+                code="prompt_exists",
+                prompt_id=existing["id"],
+            )
+        if data.expected_block_revision != block.revision:
+            raise RevisionConflict(
+                f"O bloco {block.position:02d} está na revisão {block.revision}, não na {data.expected_block_revision}. "
+                "Nada foi gravado; recarregue.",
+                current_revision=block.revision,
+            )
+        cast = _current_cast(ctx, block_id)
+        _check_cast_versions(data.entity_versions, cast)
+        fields = draft_fields(_template_input(ctx, block))
+        human = data.fields.changed_fields() if data.fields else {}
+        if human:
+            fields = _merge_fields(fields, human)
+        deps = _dependencies(ctx, block, cast)
+        text = assemble_text(
+            fields, deps.block_position, deps.block_title, deps.block_start_us, deps.block_end_us
+        )
+        prompt_id = str(uuid.uuid4())
+        now = utc_now()
+        base_state = ReviewState.DRAFT if human else ReviewState.NEEDS_REVIEW
+        conn.execute(
+            "INSERT INTO prompts (id, project_id, block_id, base_state, revision, created_at, updated_at) "
+            "VALUES (?, ?, ?, ?, 1, ?, ?)",
+            (prompt_id, row["project_id"], block_id, base_state.value, now, now),
+        )
+        provenance = {
+            "method": "template",
+            "template_version": TEMPLATE_VERSION,
+            "human_fields": sorted(human),
+        }
+        conn.execute(
+            "INSERT INTO prompt_revisions (prompt_id, revision, change_kind, changed_fields_json, snapshot_json, "
+            "provenance_json, actor, note, created_at) VALUES (?, 1, 'generated', ?, ?, ?, ?, NULL, ?)",
+            (
+                prompt_id,
+                dumps(list(ALL_FIELDS)),
+                dumps(
+                    {
+                        "fields": fields.model_dump(),
+                        "text": text,
+                        "dependencies": deps.model_dump(mode="json"),
+                    }
+                ),
+                dumps(provenance),
+                actor,
+                now,
+            ),
+        )
+        record_history(
+            conn,
+            row["project_id"],
+            "prompt_created",
+            f"Prompt do bloco {block.position:02d} criado pelo modelo determinístico (rascunho, sem aprovação).",
+            actor,
+            subject_type=SubjectType.PROMPT.value,
+            subject_id=prompt_id,
+            subject_revision=1,
+            details={"template_version": TEMPLATE_VERSION, "cast": [c.entity_id for c in cast]},
+            now=now,
+        )
+        conn.execute("UPDATE projects SET updated_at = ? WHERE id = ?", (now, row["project_id"]))
+        return prompt_view_in(conn, prompt_id)
+
+
+def update_prompt(
+    db: Database,
+    prompt_id: str,
+    expected_revision: int,
+    patch: PromptFieldsPatch,
+    actor: str = "revisor local",
+) -> PromptView:
+    """Edita campos e produz nova revisão. As versões usadas continuam as mesmas da revisão anterior."""
+    changes = patch.changed_fields()
+    if not changes:
+        raise InvalidOperation("Nenhuma alteração informada.")
+    with db.transaction() as conn:
+        prompt = _prompt_row(conn, prompt_id)
+        fields, _, deps = _snapshot(_current_revision_row(conn, prompt))
+        if prompt["revision"] != expected_revision:
+            raise RevisionConflict(
+                f"{_what(deps)} foi alterado (revisão atual {prompt['revision']}, esperada {expected_revision}). "
+                "Nada foi gravado; recarregue para ver a versão atual.",
+                current_revision=prompt["revision"],
+            )
+        new = _merge_fields(fields, changes)
+        changed = [name for name in ALL_FIELDS if getattr(new, name) != getattr(fields, name)]
+        if changed:
+            now = utc_now()
+            revision = _write_revision(
+                conn,
+                prompt,
+                new,
+                deps,
+                change_kind="edited",
+                changed=changed,
+                provenance={"method": "human_edit"},
+                base_state=ReviewState.DRAFT,
+                actor=actor,
+                note=None,
+                now=now,
+            )
+            record_history(
+                conn,
+                prompt["project_id"],
+                "prompt_updated",
+                f"Prompt do bloco {deps.block_position:02d} editado: "
+                + ", ".join(FIELD_LABELS[name].lower() for name in changed)
+                + ".",
+                actor,
+                subject_type=SubjectType.PROMPT.value,
+                subject_id=prompt_id,
+                subject_revision=revision,
+                details={"changed": changed},
+                now=now,
+            )
+        return prompt_view_in(conn, prompt_id)
+
+
+def refresh_prompt(
+    db: Database, prompt_id: str, data: PromptRefresh, actor: str = "revisor local"
+) -> PromptView:
+    """Passa a usar as versões atuais do bloco e do elenco (mantendo o texto ou refazendo pelo modelo)."""
+    with db.transaction() as conn:
+        prompt = _prompt_row(conn, prompt_id)
+        fields, _, deps = _snapshot(_current_revision_row(conn, prompt))
+        if prompt["revision"] != data.expected_revision:
+            raise RevisionConflict(
+                f"{_what(deps)} foi alterado (revisão atual {prompt['revision']}, esperada {data.expected_revision}). "
+                "Nada foi gravado; recarregue.",
+                current_revision=prompt["revision"],
+            )
+        ctx = _context(conn, prompt["project_id"])
+        block = ctx.block_by_id.get(prompt["block_id"])
+        if block is None:
+            raise InvalidOperation(
+                "O bloco deste prompt não existe mais no storyboard (foi unido a outro).",
+                code="block_removed",
+            )
+        if data.expected_block_revision != block.revision:
+            raise RevisionConflict(
+                f"O bloco {block.position:02d} está na revisão {block.revision}, não na {data.expected_block_revision}. "
+                "Nada foi gravado; recarregue.",
+                current_revision=block.revision,
+            )
+        cast = _current_cast(ctx, block.id)
+        _check_cast_versions(data.entity_versions, cast)
+        new_deps = _dependencies(ctx, block, cast)
+        new_fields = draft_fields(_template_input(ctx, block)) if data.mode == "regenerate" else fields
+        if new_deps == deps and new_fields == fields:
+            return prompt_view_in(conn, prompt_id, ctx)
+        changed = [name for name in ALL_FIELDS if getattr(new_fields, name) != getattr(fields, name)]
+        now = utc_now()
+        regenerate = data.mode == "regenerate"
+        revision = _write_revision(
+            conn,
+            prompt,
+            new_fields,
+            new_deps,
+            change_kind="regenerated" if regenerate else "refreshed",
+            changed=changed,
+            provenance=(
+                {"method": "template", "template_version": TEMPLATE_VERSION, "regenerated": True}
+                if regenerate
+                else {"method": "refresh"}
+            ),
+            base_state=ReviewState.NEEDS_REVIEW if regenerate else ReviewState.DRAFT,
+            actor=actor,
+            note=None,
+            now=now,
+        )
+        what = "refeito pelo modelo com" if regenerate else "atualizado para"
+        record_history(
+            conn,
+            prompt["project_id"],
+            "prompt_refreshed",
+            f"Prompt do bloco {block.position:02d} {what} as versões atuais do bloco e do elenco.",
+            actor,
+            subject_type=SubjectType.PROMPT.value,
+            subject_id=prompt_id,
+            subject_revision=revision,
+            details={"mode": data.mode, "changed": changed},
+            now=now,
+        )
+        return prompt_view_in(conn, prompt_id, _context(conn, prompt["project_id"]))
+
+
+def write_proposal_revision(
+    conn: sqlite3.Connection,
+    prompt_id: str,
+    expected_revision: int,
+    patch: dict,
+    provenance: dict,
+    actor: str,
+    note: str,
+) -> tuple[int, list[str]]:
+    """Aceitar campos de uma proposta: nova revisão em rascunho, com as mesmas versões. Nunca aprova."""
+    prompt = _prompt_row(conn, prompt_id)
+    fields, _, deps = _snapshot(_current_revision_row(conn, prompt))
+    if prompt["revision"] != expected_revision:
+        raise RevisionConflict(
+            f"{_what(deps)} mudou (revisão atual {prompt['revision']}, a comparação mostrava a {expected_revision}). "
+            "Nada foi gravado; compare de novo com o texto atual.",
+            current_revision=prompt["revision"],
+        )
+    new = _merge_fields(fields, patch)
+    changed = [name for name in ALL_FIELDS if getattr(new, name) != getattr(fields, name)]
+    if not changed:
+        return prompt["revision"], []
+    revision = _write_revision(
+        conn,
+        prompt,
+        new,
+        deps,
+        change_kind="proposal_accepted",
+        changed=changed,
+        provenance=provenance,
+        base_state=ReviewState.DRAFT,
+        actor=actor,
+        note=note,
+        now=utc_now(),
+    )
+    return revision, changed
+
+
+def prompt_revisions(db: Database, prompt_id: str) -> list[PromptRevisionEntry]:
+    with db.read() as conn:
+        _prompt_row(conn, prompt_id)
+        rows = conn.execute(
+            "SELECT * FROM prompt_revisions WHERE prompt_id = ? ORDER BY revision DESC", (prompt_id,)
+        ).fetchall()
+    entries = []
+    for row in rows:
+        fields, text, deps = _snapshot(row)
+        entries.append(
+            PromptRevisionEntry(
+                revision=row["revision"],
+                change_kind=row["change_kind"],
+                changed_fields=json.loads(row["changed_fields_json"]),
+                fields=fields,
+                text=text,
+                dependencies=deps,
+                provenance=json.loads(row["provenance_json"]),
+                actor=row["actor"],
+                note=row["note"],
+                created_at=row["created_at"],
+            )
+        )
+    return entries
+
+
+# ------------------------------------------------------------------ painel
+
+
+def _board(conn: sqlite3.Connection, project_id: str) -> PromptsBoard:
+    ctx = _context(conn, project_id)
+    pending = _pending_counts(conn, project_id)
+    prompts = conn.execute("SELECT * FROM prompts WHERE project_id = ?", (project_id,)).fetchall()
+    by_block = {row["block_id"]: row for row in prompts}
+    counts = {state: 0 for state in ReviewState}
+    entries = []
+    orphans = []
+    for block in ctx.blocks:
+        row = by_block.get(block.id)
+        view = _view(ctx, row, _current_revision_row(conn, row), pending.get(row["id"], 0)) if row else None
+        if view is not None:
+            counts[view.review.state] += 1
+        entries.append(
+            BlockPromptEntry(
+                block_id=block.id,
+                position=block.position,
+                revision=block.revision,
+                cast=cast_members(ctx.library, block.id),
+                prompt=view,
+            )
+        )
+    for row in prompts:
+        if row["block_id"] not in ctx.block_by_id:
+            orphans.append(_view(ctx, row, _current_revision_row(conn, row), pending.get(row["id"], 0)))
+    return PromptsBoard(
+        project_id=project_id,
+        entries=entries,
+        counts=counts,
+        without_prompt=sum(1 for e in entries if e.prompt is None),
+        pending_proposals=sum(pending.values()),
+        orphans=orphans,
+    )
+
+
+def prompts_board(db: Database, project_id: str) -> PromptsBoard:
+    with db.read() as conn:
+        return _board(conn, project_id)
+
+
+def adaptation_summaries(conn: sqlite3.Connection, project_id: str) -> list[BlockAdaptation]:
+    """Elenco e estado do prompt de cada bloco, para mostrar no estúdio."""
+    board = _board(conn, project_id)
+    return [
+        BlockAdaptation(
+            block_id=entry.block_id,
+            cast=[
+                CastBrief(entity_id=m.entity_id, kind=m.kind, name=m.name, variant_name=m.variant_name)
+                for m in entry.cast
+            ],
+            prompt_id=entry.prompt.id if entry.prompt else None,
+            prompt_revision=entry.prompt.revision if entry.prompt else None,
+            prompt_state=entry.prompt.review.state if entry.prompt else None,
+        )
+        for entry in board.entries
+    ]
+
+
+# ------------------------------------------------------------------ decisões humanas
+
+
+@dataclass
+class PromptDecision:
+    project_id: str
+    recorded: bool
+    decision: DecisionInfo
+    review: ReviewInfo
+
+
+def record_prompt_decision(
+    db: Database,
+    prompt_id: str,
+    subject_revision: int,
+    decision: Decision,
+    human_actor: str,
+    note: str | None = None,
+) -> PromptDecision:
+    """Aprovar exige o bloco, o elenco e as imagens usados aprovados, nas versões registradas."""
+    actor = (human_actor or "").strip()
+    if not actor:
+        raise InvalidOperation("Decisões precisam identificar o revisor humano.")
+    note = (note or "").strip() or None
+    with db.transaction() as conn:
+        prompt = _prompt_row(conn, prompt_id)
+        ctx = _context(conn, prompt["project_id"])
+        view = _view(ctx, prompt, _current_revision_row(conn, prompt), 0)
+        what = f"Prompt do bloco {view.dependencies.block_position:02d}"
+        check_revision(subject_revision, prompt["revision"], what)
+        check_item_decision(decision, view.review.state)
+        if decision == Decision.APPROVED and not view.can_approve:
+            raise InvalidOperation(
+                "O prompt ainda não pode ser aprovado: " + " ".join(b.message for b in view.blockers),
+                code="prompt_blocked",
+                blockers=[b.model_dump() for b in view.blockers],
+            )
+        decisions = ctx.decisions.get((SubjectType.PROMPT.value, prompt_id), [])
+        latest = decisions[-1] if decisions else None
+        recorded = not is_repeated_decision(decision, subject_revision, latest)
+        if recorded:
+            now = utc_now()
+            insert_decision(
+                conn,
+                project_id=prompt["project_id"],
+                subject_type=SubjectType.PROMPT.value,
+                subject_id=prompt_id,
+                subject_revision=subject_revision,
+                decision=decision,
+                actor=actor,
+                note=note,
+                summary=decision_summary(what, subject_revision, decision, actor, feminine=False),
+                now=now,
+            )
+            conn.execute("UPDATE projects SET updated_at = ? WHERE id = ?", (now, prompt["project_id"]))
+        view = prompt_view_in(conn, prompt_id)
+        return PromptDecision(
+            project_id=prompt["project_id"],
+            recorded=recorded,
+            decision=view.review.last_decision,
+            review=view.review,
+        )
+
+
+__all__ = [
+    "adaptation_summaries",
+    "create_prompt",
+    "get_prompt",
+    "prompt_revisions",
+    "prompts_board",
+    "record_prompt_decision",
+    "refresh_prompt",
+    "update_prompt",
+    "write_proposal_revision",
+]

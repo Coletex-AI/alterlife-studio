@@ -12,8 +12,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from .library import EntityKind
-from .models import ReviewInfo, _clean_text, _omissible, _reject_null
+from .library import CastMember, EntityKind
+from .models import ReviewInfo, ReviewState, _clean_text, _omissible, _reject_null
 
 TEXT_FIELDS = ("identity", "style", "composition", "action", "camera", "continuity", "negatives")
 ALL_FIELDS = (*TEXT_FIELDS, "planned_duration_us")
@@ -117,6 +117,10 @@ class PromptDependencies(BaseModel):
 
     block_id: str
     block_revision: int
+    block_position: int = Field(description="Posição do bloco quando a revisão foi criada.")
+    block_title: str
+    block_start_us: int
+    block_end_us: int
     cast: list[CastVersion]
     composition_frame_id: str | None = Field(
         default=None, description="Frame observado do vídeo original usado como guia de enquadramento."
@@ -308,3 +312,42 @@ class ProposalAccept(BaseModel):
         if len(set(value)) != len(value):
             raise ValueError("campo repetido")
         return value
+
+
+# ---------------------------------------------------------------- painel de prompts
+
+
+class BlockPromptEntry(BaseModel):
+    block_id: str
+    position: int
+    revision: int = Field(description="Revisão atual do bloco.")
+    cast: list[CastMember] = Field(description="Elenco atual do bloco, com versões e estados de agora.")
+    prompt: PromptView | None = None
+
+
+class PromptsBoard(BaseModel):
+    project_id: str
+    entries: list[BlockPromptEntry]
+    counts: dict[ReviewState, int] = Field(description="Prompts por estado.")
+    without_prompt: int
+    pending_proposals: int
+    orphans: list[PromptView] = Field(
+        description="Prompts de blocos que não existem mais (unidos ou removidos); só leitura."
+    )
+
+
+class CastBrief(BaseModel):
+    entity_id: str
+    kind: EntityKind
+    name: str
+    variant_name: str | None = None
+
+
+class BlockAdaptation(BaseModel):
+    """Resumo da adaptação de um bloco, para o estúdio."""
+
+    block_id: str
+    cast: list[CastBrief]
+    prompt_id: str | None = None
+    prompt_revision: int | None = None
+    prompt_state: ReviewState | None = None

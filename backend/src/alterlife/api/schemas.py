@@ -6,6 +6,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from ..domain.library import EntityPatch, ReferencePatch, VariantPatch
 from ..domain.models import (
     AggregateReview,
     BlockPatch,
@@ -191,3 +192,21 @@ class CompatCopyResult(BaseModel):
 
 def reason_dict(reason: CompatReason) -> dict[str, Any]:
     return reason.model_dump(exclude_none=True)
+
+
+# ---------------------------------------------------------------- etapa 2: biblioteca e prompts
+
+
+class EntityUpdate(_Strict):
+    expected_revision: int = Field(ge=1)
+    patch: EntityPatch
+
+
+class VariantUpdate(_Strict):
+    expected_revision: int = Field(ge=1)
+    patch: VariantPatch
+
+
+class ReferenceUpdate(_Strict):
+    expected_revision: int = Field(ge=1)
+    patch: ReferencePatch

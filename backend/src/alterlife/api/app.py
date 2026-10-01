@@ -12,17 +12,35 @@ import re
 import sqlite3
 import sys
 from typing import Annotated
+from urllib.parse import unquote
 
 from fastapi import FastAPI, Query, Request, Response
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.concurrency import run_in_threadpool
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .. import __version__
 from ..config import Settings, load_settings
-from ..domain.errors import DomainError
+from ..domain.errors import DomainError, InvalidOperation
+from ..domain.library import (
+    BlockCast,
+    BlockCastUpdate,
+    EntityBlocksUpdate,
+    EntityCreate,
+    EntityView,
+    LibraryView,
+    PilotSuggestionsView,
+    ReferenceAttach,
+    ReferenceView,
+    SuggestionsApplied,
+    SuggestionsApply,
+    UploadResult,
+    VariantCreate,
+    VariantView,
+)
 from ..domain.models import (
     BlockView,
     HistoryEntry,
@@ -30,7 +48,20 @@ from ..domain.models import (
     ProjectSummary,
     RevisionEntry,
     SegmentView,
+    SubjectType,
     Workspace,
+)
+from ..domain.prompts import (
+    BlockAdaptation,
+    PromptCreate,
+    PromptRefresh,
+    PromptRevisionEntry,
+    PromptsBoard,
+    PromptUpdate,
+    PromptView,
+    ProposalAccept,
+    ProposalImportResult,
+    ProposalView,
 )
 from ..exports.storyboard import (
     export_names,
@@ -40,9 +71,14 @@ from ..exports.storyboard import (
     storyboard_json_text,
 )
 from ..imports.pilot import discover_packages, import_pilot, resolve_package
+from ..library import service as library
+from ..library.images import MAX_REFERENCE_IMAGE_BYTES
 from ..media.compat import create_compat_copy, frame_file, media_file
 from ..media.ffmpeg import probe_ffmpeg
 from ..projects.service import create_project, get_workspace, list_projects, project_history, update_project
+from ..prompts import proposals as proposals_service
+from ..prompts import service as prompts
+from ..prompts.package import prompt_package_bytes
 from ..storage.database import Database
 from ..storage.media import MediaStore
 from ..storyboard.service import (
@@ -66,6 +102,7 @@ from .schemas import (
     DecisionRequest,
     DecisionResult,
     Diagnostics,
+    EntityUpdate,
     ErrorResponse,
     Health,
     ImportedProjectRef,
@@ -74,13 +111,34 @@ from .schemas import (
     ImportRootInfo,
     PackageView,
     ProjectUpdate,
+    ReferenceUpdate,
     SegmentCreate,
     SegmentUpdate,
     ToolInfo,
+    VariantUpdate,
     reason_dict,
 )
 
 MAX_JSON_BODY_BYTES = 2 * 1024 * 1024
+# Imagens da biblioteca chegam como corpo bruto (sem multipart), com limite próprio.
+MAX_UPLOAD_BODY_BYTES = MAX_REFERENCE_IMAGE_BYTES + 64 * 1024
+_UPLOAD_PATH = re.compile(r"^/api/projects/[^/]+/library/uploads$")
+LIBRARY_SUBJECTS = {SubjectType.LIBRARY_ENTITY, SubjectType.LIBRARY_VARIANT, SubjectType.LIBRARY_REFERENCE}
+IMAGE_BODY = {
+    "required": True,
+    "description": "Bytes da imagem (PNG, JPEG ou WebP). Nome original opcional no cabeçalho X-Nome-Arquivo "
+    "(URL-encoded). O tipo é reconhecido pelo conteúdo.",
+    "content": {
+        mime: {"schema": {"type": "string", "format": "binary"}}
+        for mime in ("image/png", "image/jpeg", "image/webp")
+    },
+}
+PROPOSAL_BODY = {
+    "required": True,
+    "description": "O arquivo proposta.json devolvido pelo agente, como está (formato alterlife.prompt_proposal/1). "
+    "Nome original opcional no cabeçalho X-Nome-Arquivo.",
+    "content": {"application/json": {"schema": {"type": "object"}}},
+}
 _SIMPLE_NAME = re.compile(r"^[A-Za-z0-9_-][A-Za-z0-9._-]{0,100}$")
 UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 CSP = (
@@ -95,13 +153,16 @@ ERRORS = {
 }
 
 DESCRIPTION = """
-API local do AlterLife Studio (etapa 1: revisar o piloto).
+API local do AlterLife Studio (etapa 1: revisar o piloto; etapa 2: biblioteca e prompts revisáveis).
 
 * Tempos em **microssegundos** (inteiros).
 * Toda edição informa a revisão esperada; se o item mudou, a resposta é **409** e nada é gravado.
 * Aprovações são decisões humanas sobre uma **revisão exata**; editar depois deixa a aprovação desatualizada.
-* Mídia e frames são servidos por ID. O navegador nunca envia caminhos de arquivo.
-* Não há geração de mídia, APIs pagas nem integração com Flow/CapCut nesta etapa.
+* Um prompt guarda as versões exatas do bloco, do elenco e das imagens que usou; se algo delas muda (ou deixa
+  de estar aprovado), a aprovação do prompt fica desatualizada. Prompts que não dependem da mudança não mudam.
+* Propostas de agente são só dados: ficam pendentes, nunca aprovam nem substituem texto sem aceite humano.
+* Mídia, frames e imagens são servidos por ID. O navegador nunca envia caminhos de arquivo.
+* Não há geração de mídia, APIs pagas nem integração com Flow/CapCut nestas etapas.
 """
 
 
@@ -152,6 +213,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             {"name": "importação", "description": "Pacotes descobertos nas pastas configuradas."},
             {"name": "storyboard", "description": "Blocos editoriais: editar, dividir, unir, histórico."},
             {"name": "transcrição", "description": "Falas únicas: editar, acrescentar, excluir, histórico."},
+            {
+                "name": "biblioteca",
+                "description": "Personagens, cenários e objetos; variantes; imagens; elenco.",
+            },
+            {
+                "name": "prompts",
+                "description": "Prompts por bloco: rascunho, versões exatas, propostas de agente.",
+            },
             {"name": "aprovação", "description": "Decisões humanas por revisão exata."},
             {"name": "mídia", "description": "Vídeo e frames por ID; cópia de compatibilidade."},
             {"name": "exportação", "description": "JSON, Markdown, SRT e pacote de revisão."},
@@ -174,7 +243,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     content={"detail": {"code": "origin_not_allowed", "message": "Origem não autorizada."}},
                 )
             length = request.headers.get("content-length")
-            if length is not None and length.isdigit() and int(length) > MAX_JSON_BODY_BYTES:
+            limit = MAX_UPLOAD_BODY_BYTES if _UPLOAD_PATH.match(request.url.path) else MAX_JSON_BODY_BYTES
+            if length is not None and length.isdigit() and int(length) > limit:
                 return JSONResponse(
                     status_code=413,
                     content={"detail": {"code": "body_too_large", "message": "Requisição grande demais."}},
@@ -452,6 +522,23 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         summary="approve_subject: decisão humana (aprovar, rejeitar, retirar) sobre uma revisão exata",
     )
     def decide(body: DecisionRequest) -> DecisionResult:
+        if body.subject_type in LIBRARY_SUBJECTS:
+            item = library.record_library_decision(
+                db,
+                store,
+                body.subject_type,
+                body.subject_id,
+                body.subject_revision,
+                body.decision,
+                actor,
+                body.note,
+            )
+            return DecisionResult(recorded=item.recorded, decision=item.decision, review=item.review)
+        if body.subject_type == SubjectType.PROMPT:
+            prompt = prompts.record_prompt_decision(
+                db, body.subject_id, body.subject_revision, body.decision, actor, body.note
+            )
+            return DecisionResult(recorded=prompt.recorded, decision=prompt.decision, review=prompt.review)
         outcome = record_decision(
             db, body.subject_type, body.subject_id, body.subject_revision, body.decision, actor, body.note
         )
@@ -557,6 +644,377 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         ws = get_workspace(db, store, project_id)
         data = review_package_bytes(db, store, project_id, include_media=include_media)
         return Response(data, media_type="application/zip", headers=_attachment(export_names(ws)["zip"]))
+
+    # ------------------------------------------------------------ biblioteca
+
+    @app.get(
+        "/api/projects/{project_id}/library",
+        tags=["biblioteca"],
+        response_model=LibraryView,
+        operation_id="get_library",
+        responses=ERRORS,
+    )
+    def get_library(project_id: str) -> LibraryView:
+        return library.library_view(db, store, project_id)
+
+    @app.post(
+        "/api/projects/{project_id}/library/entities",
+        tags=["biblioteca"],
+        response_model=EntityView,
+        status_code=201,
+        operation_id="create_entity",
+        responses=ERRORS,
+        summary="create_entity: personagem, cenário ou objeto em rascunho (revisão 1)",
+    )
+    def new_entity(project_id: str, body: EntityCreate) -> EntityView:
+        return library.create_entity(db, store, project_id, body, actor)
+
+    @app.get(
+        "/api/library/entities/{entity_id}",
+        tags=["biblioteca"],
+        response_model=EntityView,
+        operation_id="get_entity",
+        responses=ERRORS,
+    )
+    def entity(entity_id: str) -> EntityView:
+        return library.get_entity(db, store, entity_id)
+
+    @app.patch(
+        "/api/library/entities/{entity_id}",
+        tags=["biblioteca"],
+        response_model=EntityView,
+        operation_id="update_entity",
+        responses=ERRORS,
+    )
+    def edit_entity(entity_id: str, body: EntityUpdate) -> EntityView:
+        return library.update_entity(db, store, entity_id, body.expected_revision, body.patch, actor)
+
+    @app.delete(
+        "/api/library/entities/{entity_id}",
+        tags=["biblioteca"],
+        status_code=204,
+        operation_id="delete_entity",
+        responses=ERRORS,
+    )
+    def remove_entity(entity_id: str, expected_revision: Annotated[int, Query(ge=1)]) -> Response:
+        library.delete_entity(db, entity_id, expected_revision, actor)
+        return Response(status_code=204)
+
+    @app.get(
+        "/api/library/entities/{entity_id}/revisions",
+        tags=["biblioteca"],
+        response_model=list[RevisionEntry],
+        operation_id="list_entity_revisions",
+        responses=ERRORS,
+    )
+    def entity_history(entity_id: str) -> list[RevisionEntry]:
+        return library.entity_revisions(db, entity_id)
+
+    @app.post(
+        "/api/library/entities/{entity_id}/variants",
+        tags=["biblioteca"],
+        response_model=VariantView,
+        status_code=201,
+        operation_id="add_entity_variant",
+        responses=ERRORS,
+        summary="add_entity_variant: o mesmo item ganha uma variante (ex.: outro figurino), em rascunho",
+    )
+    def new_variant(entity_id: str, body: VariantCreate) -> VariantView:
+        return library.add_entity_variant(db, store, entity_id, body, actor)
+
+    @app.patch(
+        "/api/library/variants/{variant_id}",
+        tags=["biblioteca"],
+        response_model=VariantView,
+        operation_id="update_variant",
+        responses=ERRORS,
+    )
+    def edit_variant(variant_id: str, body: VariantUpdate) -> VariantView:
+        return library.update_variant(db, store, variant_id, body.expected_revision, body.patch, actor)
+
+    @app.delete(
+        "/api/library/variants/{variant_id}",
+        tags=["biblioteca"],
+        status_code=204,
+        operation_id="delete_variant",
+        responses=ERRORS,
+    )
+    def remove_variant(variant_id: str, expected_revision: Annotated[int, Query(ge=1)]) -> Response:
+        library.delete_variant(db, variant_id, expected_revision, actor)
+        return Response(status_code=204)
+
+    @app.get(
+        "/api/library/variants/{variant_id}/revisions",
+        tags=["biblioteca"],
+        response_model=list[RevisionEntry],
+        operation_id="list_variant_revisions",
+        responses=ERRORS,
+    )
+    def variant_history(variant_id: str) -> list[RevisionEntry]:
+        return library.variant_revisions(db, variant_id)
+
+    @app.post(
+        "/api/projects/{project_id}/library/uploads",
+        tags=["biblioteca"],
+        response_model=UploadResult,
+        status_code=201,
+        operation_id="upload_reference_image",
+        responses={**ERRORS, 413: {"model": ErrorResponse, "description": "Imagem grande demais."}},
+        summary="Carrega uma imagem da adaptação (PNG, JPEG ou WebP), guardada pelo conteúdo",
+        openapi_extra={"requestBody": IMAGE_BODY},
+    )
+    async def upload_image(project_id: str, request: Request, response: Response) -> UploadResult:
+        body = bytearray()
+        async for chunk in request.stream():
+            body.extend(chunk)
+            if len(body) > MAX_REFERENCE_IMAGE_BYTES:
+                limit = MAX_REFERENCE_IMAGE_BYTES // (1024 * 1024)
+                return JSONResponse(  # type: ignore[return-value]
+                    status_code=413,
+                    content={
+                        "detail": {
+                            "code": "image_too_large",
+                            "message": f"A imagem tem mais de {limit} MB. Reduza o tamanho e envie de novo.",
+                        }
+                    },
+                )
+        name = unquote(request.headers.get("x-nome-arquivo", "")) or None
+        result = await run_in_threadpool(
+            library.upload_reference_image, db, store, project_id, bytes(body), name, actor
+        )
+        response.status_code = 201 if result.created else 200
+        return result
+
+    @app.post(
+        "/api/library/entities/{entity_id}/references",
+        tags=["biblioteca"],
+        response_model=ReferenceView,
+        status_code=201,
+        operation_id="attach_reference",
+        responses=ERRORS,
+        summary="attach_reference: liga uma imagem carregada ao item ou a uma variante, em rascunho",
+    )
+    def new_reference(entity_id: str, body: ReferenceAttach) -> ReferenceView:
+        return library.attach_reference(db, store, entity_id, body, actor)
+
+    @app.patch(
+        "/api/library/references/{reference_id}",
+        tags=["biblioteca"],
+        response_model=ReferenceView,
+        operation_id="update_reference",
+        responses=ERRORS,
+    )
+    def edit_reference(reference_id: str, body: ReferenceUpdate) -> ReferenceView:
+        return library.update_reference(db, store, reference_id, body.expected_revision, body.patch, actor)
+
+    @app.delete(
+        "/api/library/references/{reference_id}",
+        tags=["biblioteca"],
+        status_code=204,
+        operation_id="detach_reference",
+        responses=ERRORS,
+    )
+    def remove_reference(reference_id: str, expected_revision: Annotated[int, Query(ge=1)]) -> Response:
+        library.detach_reference(db, reference_id, expected_revision, actor)
+        return Response(status_code=204)
+
+    @app.get(
+        "/api/library/references/{reference_id}/revisions",
+        tags=["biblioteca"],
+        response_model=list[RevisionEntry],
+        operation_id="list_reference_revisions",
+        responses=ERRORS,
+    )
+    def reference_history(reference_id: str) -> list[RevisionEntry]:
+        return library.reference_revisions(db, reference_id)
+
+    @app.put(
+        "/api/blocks/{block_id}/cast",
+        tags=["biblioteca"],
+        response_model=BlockCast,
+        operation_id="set_block_cast",
+        responses=ERRORS,
+        summary="Elenco do bloco (substitui o anterior); não muda a revisão do bloco",
+    )
+    def cast(block_id: str, body: BlockCastUpdate) -> BlockCast:
+        return library.set_block_cast(db, block_id, body, actor)
+
+    @app.put(
+        "/api/library/entities/{entity_id}/blocks",
+        tags=["biblioteca"],
+        response_model=EntityView,
+        operation_id="set_entity_blocks",
+        responses=ERRORS,
+        summary="Blocos em que o item aparece (e com qual variante)",
+    )
+    def entity_blocks(entity_id: str, body: EntityBlocksUpdate) -> EntityView:
+        return library.set_entity_blocks(db, store, entity_id, body, actor)
+
+    @app.get(
+        "/api/projects/{project_id}/library/suggestions",
+        tags=["biblioteca"],
+        response_model=PilotSuggestionsView,
+        operation_id="list_pilot_suggestions",
+        responses=ERRORS,
+    )
+    def suggestions(project_id: str) -> PilotSuggestionsView:
+        return library.pilot_suggestions(db, project_id)
+
+    @app.post(
+        "/api/projects/{project_id}/library/suggestions",
+        tags=["biblioteca"],
+        response_model=SuggestionsApplied,
+        status_code=201,
+        operation_id="apply_pilot_suggestions",
+        responses=ERRORS,
+        summary="Acrescenta as sugestões escolhidas do piloto como rascunho editável",
+    )
+    def apply_suggestions(project_id: str, body: SuggestionsApply) -> SuggestionsApplied:
+        return library.apply_pilot_suggestions(db, store, project_id, body.keys, body.link_blocks, actor)
+
+    # ------------------------------------------------------------ prompts
+
+    @app.get(
+        "/api/projects/{project_id}/prompts",
+        tags=["prompts"],
+        response_model=PromptsBoard,
+        operation_id="list_prompts",
+        responses=ERRORS,
+    )
+    def board(project_id: str) -> PromptsBoard:
+        return prompts.prompts_board(db, project_id)
+
+    @app.get(
+        "/api/projects/{project_id}/adaptation",
+        tags=["prompts"],
+        response_model=list[BlockAdaptation],
+        operation_id="list_block_adaptation",
+        responses=ERRORS,
+        summary="Elenco e estado do prompt de cada bloco (resumo para o estúdio)",
+    )
+    def adaptation(project_id: str) -> list[BlockAdaptation]:
+        with db.read() as conn:
+            return prompts.adaptation_summaries(conn, project_id)
+
+    @app.post(
+        "/api/blocks/{block_id}/prompt",
+        tags=["prompts"],
+        response_model=PromptView,
+        status_code=201,
+        operation_id="create_prompt",
+        responses=ERRORS,
+        summary="create_prompt: rascunho determinístico do bloco com as versões exatas do elenco",
+    )
+    def new_prompt(block_id: str, body: PromptCreate) -> PromptView:
+        return prompts.create_prompt(db, block_id, body, actor)
+
+    @app.get(
+        "/api/prompts/{prompt_id}",
+        tags=["prompts"],
+        response_model=PromptView,
+        operation_id="get_prompt",
+        responses=ERRORS,
+    )
+    def prompt(prompt_id: str) -> PromptView:
+        return prompts.get_prompt(db, prompt_id)
+
+    @app.patch(
+        "/api/prompts/{prompt_id}",
+        tags=["prompts"],
+        response_model=PromptView,
+        operation_id="update_prompt",
+        responses=ERRORS,
+    )
+    def edit_prompt(prompt_id: str, body: PromptUpdate) -> PromptView:
+        return prompts.update_prompt(db, prompt_id, body.expected_revision, body.patch, actor)
+
+    @app.post(
+        "/api/prompts/{prompt_id}/refresh",
+        tags=["prompts"],
+        response_model=PromptView,
+        operation_id="refresh_prompt",
+        responses=ERRORS,
+        summary="Passa a usar as versões atuais do bloco e do elenco (mantém o texto ou refaz pelo modelo)",
+    )
+    def refresh(prompt_id: str, body: PromptRefresh) -> PromptView:
+        return prompts.refresh_prompt(db, prompt_id, body, actor)
+
+    @app.get(
+        "/api/prompts/{prompt_id}/revisions",
+        tags=["prompts"],
+        response_model=list[PromptRevisionEntry],
+        operation_id="list_prompt_revisions",
+        responses=ERRORS,
+    )
+    def prompt_history(prompt_id: str) -> list[PromptRevisionEntry]:
+        return prompts.prompt_revisions(db, prompt_id)
+
+    @app.post(
+        "/api/projects/{project_id}/prompt-proposals",
+        tags=["prompts"],
+        response_model=ProposalImportResult,
+        status_code=201,
+        operation_id="import_prompt_proposal",
+        responses=ERRORS,
+        summary="import_prompt_proposal: guarda a proposta do agente como pendente (não aplica nem aprova)",
+        openapi_extra={"requestBody": PROPOSAL_BODY},
+    )
+    async def import_proposal(project_id: str, request: Request, response: Response) -> ProposalImportResult:
+        raw = await request.body()
+        if not raw:
+            raise InvalidOperation(
+                "Envie o arquivo proposta.json.", code="invalid_proposal", errors=["arquivo: vazio"]
+            )
+        name = unquote(request.headers.get("x-nome-arquivo", "")) or None
+        result = await run_in_threadpool(
+            proposals_service.import_prompt_proposal, db, project_id, raw, name, actor
+        )
+        response.status_code = 201 if result.created else 200
+        return result
+
+    @app.get(
+        "/api/projects/{project_id}/prompt-proposals",
+        tags=["prompts"],
+        response_model=list[ProposalView],
+        operation_id="list_prompt_proposals",
+        responses=ERRORS,
+    )
+    def proposals(
+        project_id: str, status: Annotated[str | None, Query(pattern="^(pending|accepted|discarded)$")] = None
+    ) -> list[ProposalView]:
+        return proposals_service.list_proposals(db, project_id, status)
+
+    @app.post(
+        "/api/prompt-proposals/{proposal_id}/accept",
+        tags=["prompts"],
+        response_model=PromptView,
+        operation_id="accept_prompt_proposal",
+        responses=ERRORS,
+        summary="Aceita os campos escolhidos: nova revisão do prompt em rascunho (nunca aprovada)",
+    )
+    def accept(proposal_id: str, body: ProposalAccept) -> PromptView:
+        return proposals_service.accept_proposal(db, proposal_id, body, actor)
+
+    @app.post(
+        "/api/prompt-proposals/{proposal_id}/discard",
+        tags=["prompts"],
+        response_model=ProposalView,
+        operation_id="discard_prompt_proposal",
+        responses=ERRORS,
+    )
+    def discard(proposal_id: str) -> ProposalView:
+        return proposals_service.discard_proposal(db, proposal_id, actor)
+
+    @app.get(
+        "/api/projects/{project_id}/exports/prompt-package.zip",
+        tags=["exportação"],
+        operation_id="export_prompt_package",
+        responses=ERRORS,
+        summary="Pacote para um agente aprimorar os prompts (dados, imagens e modelo da proposta)",
+    )
+    def export_prompt_package(project_id: str) -> Response:
+        data, filename = prompt_package_bytes(db, store, project_id)
+        return Response(data, media_type="application/zip", headers=_attachment(filename))
 
     # ------------------------------------------------------------ interface
 

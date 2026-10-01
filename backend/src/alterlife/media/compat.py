@@ -264,7 +264,7 @@ def frame_file(db: Database, store: MediaStore, asset_id: str) -> tuple[Path, st
     with db.read() as conn:
         row = conn.execute("SELECT * FROM assets WHERE id = ?", (asset_id,)).fetchone()
         if row is None:
-            raise NotFound("Frame não encontrado.", asset_id=asset_id)
+            raise NotFound("Imagem não encontrada.", asset_id=asset_id)
         roots = {
             r["id"]: r["package_root"]
             for r in conn.execute(

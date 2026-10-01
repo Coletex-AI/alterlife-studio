@@ -586,17 +586,27 @@ def _insert_variant(
     return variant_id
 
 
+def _variant_name_taken(
+    conn: sqlite3.Connection, entity_id: str, name: str, except_id: str | None = None
+) -> bool:
+    """Nomes de variante são únicos no item, sem diferenciar maiúsculas nem espaços nas pontas."""
+    wanted = name.strip().casefold()
+    return any(
+        row["name"].strip().casefold() == wanted
+        for row in conn.execute(
+            "SELECT id, name FROM library_variants WHERE entity_id = ? AND deleted = 0", (entity_id,)
+        )
+        if row["id"] != except_id
+    )
+
+
 def add_entity_variant(
     db: Database, store: MediaStore, entity_id: str, data: VariantCreate, actor: str = "revisor local"
 ) -> VariantView:
     """add_entity_variant do plano: o mesmo item ganha uma variante (ex.: outro figurino), em rascunho."""
     with db.transaction() as conn:
         entity = _entity_row(conn, entity_id)
-        duplicate = conn.execute(
-            "SELECT 1 FROM library_variants WHERE entity_id = ? AND deleted = 0 AND name = ?",
-            (entity_id, data.name),
-        ).fetchone()
-        if duplicate:
+        if _variant_name_taken(conn, entity_id, data.name):
             raise InvalidOperation(
                 f"“{entity['name']}” já tem uma variante chamada “{data.name}”.", code="variant_exists"
             )
@@ -630,13 +640,7 @@ def update_variant(
         new.update(changes)
         changed = [f for f in VARIANT_FIELDS if new[f] != current[f]]
         if changed:
-            if (
-                "name" in changed
-                and conn.execute(
-                    "SELECT 1 FROM library_variants WHERE entity_id = ? AND deleted = 0 AND name = ? AND id != ?",
-                    (row["entity_id"], new["name"], variant_id),
-                ).fetchone()
-            ):
+            if "name" in changed and _variant_name_taken(conn, row["entity_id"], new["name"], variant_id):
                 raise InvalidOperation(
                     f"“{entity['name']}” já tem uma variante chamada “{new['name']}”.", code="variant_exists"
                 )
