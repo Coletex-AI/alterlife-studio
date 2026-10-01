@@ -1,6 +1,7 @@
-import { ArrowRight, BadgeCheck, CircleCheck, Clapperboard, Film, Package, RefreshCw } from "lucide-react";
+import { ArrowRight, BadgeCheck, CircleCheck, Clapperboard, Film, LoaderCircle, Package, RefreshCw } from "lucide-react";
 import { api, errorMessage, urls } from "../api/client";
-import type { PackageView, ProjectSummary } from "../api/types";
+import type { JobView, PackageView, ProjectSummary } from "../api/types";
+import { JobProgress, isActive } from "../components/JobProgress";
 import { NavLink, paths } from "../navigation";
 import { ReviewMeter } from "../components/ReviewStatus";
 import { Button, Callout } from "../components/ui";
@@ -15,7 +16,15 @@ interface Props {
 export function Projects({ onOpen }: Props) {
   const projects = useResource(() => api.listProjects(), "projects");
   const packages = useResource(() => api.listPackages(), "packages");
+  const jobs = useResource(() => api.listJobs({ limit: 20 }), "tarefas");
   const list = projects.data ?? [];
+  // Tarefas para acompanhar: em andamento ou interrompidas/falhas recentes que ainda não viraram projeto.
+  const pending = (jobs.data ?? []).filter(
+    (job) => isActive(job) || ((job.status === "interrupted" || job.status === "failed") && !job.outputs.project_id),
+  );
+  const runningByProject = new Map<string, JobView>(
+    (jobs.data ?? []).filter((job) => isActive(job) && job.project_id).map((job) => [job.project_id!, job]),
+  );
 
   return (
     <div className="page">
@@ -25,6 +34,26 @@ export function Projects({ onOpen }: Props) {
           <p className="page-header__lead">Escolha um projeto para revisar ou comece um novo.</p>
         </div>
       </header>
+
+      {pending.length > 0 && (
+        <section className="tasks" aria-labelledby="tasks-title">
+          <h2 id="tasks-title" className="tasks__title">
+            Tarefas em andamento
+          </h2>
+          <div className="tasks__list">
+            {pending.map((job) => (
+              <JobProgress
+                key={job.id}
+                jobId={job.id}
+                initial={job}
+                compact
+                onOpenProject={onOpen}
+                onSettled={() => void Promise.all([projects.reload(), jobs.reload()])}
+              />
+            ))}
+          </div>
+        </section>
+      )}
 
       {projects.loading && !projects.data ? (
         <div className="project-grid" aria-busy="true">
@@ -47,7 +76,7 @@ export function Projects({ onOpen }: Props) {
       ) : (
         <ul className="project-grid">
           {list.map((project) => (
-            <ProjectCard key={project.id} project={project} onOpen={onOpen} />
+            <ProjectCard key={project.id} project={project} onOpen={onOpen} running={runningByProject.get(project.id)} />
           ))}
         </ul>
       )}
@@ -74,7 +103,8 @@ function Welcome({ packages }: { packages: PackageView[] }) {
         <h2 id="welcome-title">Comece pelo piloto</h2>
         <p>
           Nenhum projeto ainda. O pacote do piloto já está na pasta do estúdio: em três passos você revisa os
-          blocos e as falas do vídeo de referência.
+          blocos e as falas do vídeo de referência. Também dá para começar por um vídeo do computador ou por um link
+          público, em “Novo projeto”.
         </p>
         {pilot?.readable && (
           <p className="welcome__package">
@@ -121,7 +151,7 @@ function Welcome({ packages }: { packages: PackageView[] }) {
   );
 }
 
-function ProjectCard({ project, onOpen }: { project: ProjectSummary; onOpen: (id: string) => void }) {
+function ProjectCard({ project, onOpen, running }: { project: ProjectSummary; onOpen: (id: string) => void; running?: JobView }) {
   const step = nextStep(project);
   const meta = [
     project.duration_us ? `${formatSeconds(project.duration_us, 1)} s` : "sem mídia",
@@ -153,6 +183,12 @@ function ProjectCard({ project, onOpen }: { project: ProjectSummary; onOpen: (id
             <span className="project-card__label">Transcrição</span>
             <ReviewMeter counts={project.transcript_counts} total={project.segment_count} itemLabel="falas" feminine />
           </div>
+        )}
+        {running && (
+          <p className="project-card__running">
+            <LoaderCircle aria-hidden="true" size={14} strokeWidth={2.25} className="spin" /> Análise em andamento ·{" "}
+            <span className="mono">{Math.round(running.progress * 100)}%</span>
+          </p>
         )}
         <p className={`next-step${step.done ? " next-step--done" : ""}`}>
           {step.done ? (

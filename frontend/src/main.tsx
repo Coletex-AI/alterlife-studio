@@ -11,6 +11,7 @@ import "./styles/pages.css";
 import "./styles/studio.css";
 import "./styles/adaptation.css";
 import "./styles/project-pages.css";
+import "./styles/analysis.css";
 
 // Aplica o tema antes do primeiro desenho, para não piscar o tema errado.
 applyTheme(readThemeChoice());

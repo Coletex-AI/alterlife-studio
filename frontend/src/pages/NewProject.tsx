@@ -6,7 +6,9 @@ import {
   Copy,
   Download,
   FolderOpen,
+  FileVideo,
   FolderPlus,
+  Globe,
   Link2,
   Package,
   RefreshCw,
@@ -19,8 +21,9 @@ import { Button, Callout, cx, EmptyState, Stepper } from "../components/ui";
 import { paths, useNavigation } from "../navigation";
 import { formatSeconds } from "../lib/time";
 import { useResource } from "../lib/useResource";
+import { LinkFlow, VideoFlow } from "./newProject/VideoFlows";
 
-type Origin = { kind: "package"; packageId: string } | { kind: "empty" };
+type Origin = { kind: "package"; packageId: string } | { kind: "empty" } | { kind: "video" } | { kind: "link" };
 type Result = { kind: "import"; value: ImportResult } | { kind: "created"; project: ProjectSummary };
 
 interface Props {
@@ -72,7 +75,16 @@ export function NewProject({ targetProjectId, initialPackageId, onOpen }: Props)
   const list = packages.data ?? [];
   const pkg = origin?.kind === "package" ? list.find((item) => item.package_id === origin.packageId) : undefined;
   const already = Boolean(pkg && pkg.imported_projects.length > 0 && !targetProjectId);
-  const steps = origin?.kind === "empty" ? ["Origem", "Dados do projeto", "Pronto"] : ["Origem", "Como importar", "Confirmar", "Pronto"];
+  const tools = useResource(() => api.tools(), "ferramentas");
+  const steps =
+    origin?.kind === "empty"
+      ? ["Origem", "Dados do projeto", "Pronto"]
+      : origin?.kind === "video"
+        ? ["Origem", "Vídeo e análise", "Confirmar", "Acompanhar"]
+        : origin?.kind === "link"
+          ? ["Origem", "Link e análise", "Confirmar", "Acompanhar"]
+          : ["Origem", "Como importar", "Confirmar", "Pronto"];
+  const flow = origin?.kind === "video" || origin?.kind === "link";
   const lastStep = steps.length - 1;
   const projectName = (name ?? pkg?.suggested_name ?? "").trim();
   const targetName = target.data?.project.name;
@@ -133,12 +145,12 @@ export function NewProject({ targetProjectId, initialPackageId, onOpen }: Props)
           <p className="page-header__lead">
             {targetProjectId
               ? "O projeto está vazio. Escolha o pacote que vai preencher este projeto."
-              : "Siga as etapas: escolha a origem, decida como importar e confirme."}
+              : "Siga as etapas: escolha a origem (pacote, vídeo do computador, link público ou projeto vazio) e confirme."}
           </p>
         </div>
       </header>
 
-      <Stepper steps={steps} current={result ? steps.length : step} />
+      <Stepper steps={steps} current={result ? steps.length : flow && step === steps.length - 1 ? steps.length : step} />
 
       <div className="wizard card">
         {step === 0 && (
@@ -211,6 +223,48 @@ export function NewProject({ targetProjectId, initialPackageId, onOpen }: Props)
                   );
                 })}
                 {!targetProjectId && (
+                  <>
+                    <label className={cx("choice", origin?.kind === "video" && "is-selected")}>
+                      <input
+                        type="radio"
+                        name="origem"
+                        className="choice__input"
+                        checked={origin?.kind === "video"}
+                        onChange={() => setOrigin({ kind: "video" })}
+                      />
+                      <span className="choice__icon" aria-hidden="true">
+                        <FileVideo size={20} strokeWidth={1.75} />
+                      </span>
+                      <span className="choice__body">
+                        <span className="choice__title">Vídeo do computador</span>
+                        <span className="choice__text">
+                          Envie um arquivo (MP4, MOV, MKV, WebM…). O original é guardado como está; a análise sugere blocos,
+                          falas e frames para você revisar.
+                        </span>
+                      </span>
+                    </label>
+                    <label className={cx("choice", origin?.kind === "link" && "is-selected")}>
+                      <input
+                        type="radio"
+                        name="origem"
+                        className="choice__input"
+                        checked={origin?.kind === "link"}
+                        onChange={() => setOrigin({ kind: "link" })}
+                      />
+                      <span className="choice__icon" aria-hidden="true">
+                        <Globe size={20} strokeWidth={1.75} />
+                      </span>
+                      <span className="choice__body">
+                        <span className="choice__title">Link público</span>
+                        <span className="choice__text">
+                          Cole o link de um vídeo público. O estúdio baixa pelo vTower do seu computador, sem login nem cookies,
+                          e analisa.
+                        </span>
+                      </span>
+                    </label>
+                  </>
+                )}
+                {!targetProjectId && (
                   <label className={cx("choice", origin?.kind === "empty" && "is-selected")}>
                     <input
                       type="radio"
@@ -225,8 +279,7 @@ export function NewProject({ targetProjectId, initialPackageId, onOpen }: Props)
                     <span className="choice__body">
                       <span className="choice__title">Projeto vazio</span>
                       <span className="choice__text">
-                        Defina agora nome, idioma e proporção; importe um pacote depois. Importar vídeo local ou URL
-                        chega na etapa 3.
+                        Defina agora nome, idioma e proporção; traga um pacote depois. A Biblioteca já pode ser cadastrada.
                       </span>
                     </span>
                   </label>
@@ -247,6 +300,13 @@ export function NewProject({ targetProjectId, initialPackageId, onOpen }: Props)
               </Button>
             </div>
           </section>
+        )}
+
+        {step > 0 && origin?.kind === "video" && (
+          <VideoFlow step={step} setStep={setStep} goBack={goBack} heading={heading} tools={tools.data} onOpen={onOpen} />
+        )}
+        {step > 0 && origin?.kind === "link" && (
+          <LinkFlow step={step} setStep={setStep} goBack={goBack} heading={heading} tools={tools.data} onOpen={onOpen} />
         )}
 
         {step === 1 && origin?.kind === "package" && pkg && (

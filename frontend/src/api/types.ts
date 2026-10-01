@@ -625,3 +625,271 @@ export interface AdaptationOverview {
     pending_proposals: number;
   };
 }
+
+// ---------------------------------------------------------------- etapa 3: tarefas, ferramentas e análise
+
+export type JobStatus = "queued" | "running" | "succeeded" | "failed" | "cancelled" | "interrupted";
+export type StepStatus = "running" | "done" | "failed" | "unavailable" | "interrupted" | "cancelled";
+
+export interface JobStepView {
+  step: string;
+  position: number;
+  label: string;
+  status: StepStatus;
+  message: string | null;
+  attempt: number;
+  network: boolean;
+  output: Record<string, unknown>;
+  started_at: string;
+  finished_at: string | null;
+  duration_ms: number | null;
+}
+
+export interface JobView {
+  id: string;
+  kind: "import_url" | "analyze" | string;
+  project_id: string | null;
+  idempotency_key: string;
+  input_revision: number | null;
+  params: Record<string, unknown>;
+  status: JobStatus;
+  attempt: number;
+  progress: number;
+  step: string | null;
+  step_label: string | null;
+  message: string | null;
+  lease_until: string | null;
+  cancel_requested: boolean;
+  needs_confirmation: boolean;
+  outputs: { project_id?: string; analysis_id?: string } & Record<string, unknown>;
+  error_code: string | null;
+  error_detail: string | null;
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+  updated_at: string;
+  steps: JobStepView[];
+}
+
+export interface ModelFile {
+  name: string;
+  file: string;
+  folder: string;
+  size_bytes: number;
+}
+
+export interface ToolReport {
+  name: "vtower" | "tvideo" | string;
+  label: string;
+  state: "available" | "unavailable" | "not_configured";
+  origin: string | null;
+  folder: string | null;
+  python: string | null;
+  python_version: string | null;
+  module: string | null;
+  function: string | null;
+  signature: string | null;
+  parameters: string[];
+  versions: Record<string, string>;
+  models: ModelFile[];
+  gpu: string | null;
+  problem: string | null;
+  next_action: string | null;
+  elapsed_ms: number | null;
+}
+
+export interface LocalToolsReport {
+  tools: ToolReport[];
+  checked_at: number;
+}
+
+export type TranscriptionProfile = "basic" | "precise" | "none" | "keep";
+
+export interface AnalysisParams {
+  transcription?: TranscriptionProfile;
+  speech_language?: string | null;
+  audio_track?: number;
+  sample_interval_s?: number | null;
+  min_block_s?: number;
+  target_block_s?: number;
+  max_block_s?: number;
+  ocr?: boolean;
+}
+
+export interface VideoImportView {
+  project_id: string;
+  created: boolean;
+  diagnostics: Diagnostic[];
+  job: JobView | null;
+}
+
+export interface AnalysisSegmentView {
+  position: number;
+  start_us: number;
+  end_us: number;
+  text: string;
+  words: { word: string; start_us: number; end_us: number; probability?: number }[] | null;
+  quality: Record<string, number>;
+  segment_id: string | null;
+}
+
+export interface FrameMeasures {
+  exposure: number;
+  contrast: number;
+  sharpness: number;
+  sharpness_relative: number | null;
+  dark: boolean;
+  blurry: boolean;
+  in_transition: boolean;
+  scan_time_us: number;
+}
+
+export interface AnalysisFrameView {
+  id: string;
+  time_us: number;
+  reasons: string[];
+  measures: FrameMeasures;
+  group: number;
+  block_position: number | null;
+  width: number | null;
+  height: number | null;
+  asset_id: string | null;
+}
+
+export interface BoundaryEvidence {
+  kind: "visual_change" | "moved_out_of_speech" | "crosses_speech" | "speech_gap" | "pause" | "regular_split" | string;
+  [key: string]: unknown;
+}
+
+export interface AnalysisBoundaryView {
+  position: number;
+  time_us: number;
+  method: "visual_change" | "speech_gap" | "pause" | "regular_split" | string;
+  crosses_speech: boolean;
+  evidence: BoundaryEvidence[];
+}
+
+export interface AnalysisPointView {
+  position: number;
+  kind: string;
+  level: "attention" | "info";
+  start_us: number;
+  end_us: number;
+  message: string;
+  details: Record<string, unknown>;
+}
+
+export interface AnalysisRunSummary {
+  id: string;
+  project_id: string;
+  job_id: string | null;
+  source_media_id: string;
+  mode: "initial" | "proposal";
+  params: AnalysisParams & Record<string, unknown>;
+  created_at: string;
+  counts: { segments: number; frames: number; boundaries: number; points: number; blocks: number; attention: number };
+  speech_available: boolean;
+  speech_method: Record<string, unknown>;
+  has_comparison: boolean;
+}
+
+export interface AudioTrackInfo {
+  position: number;
+  stream_index: number;
+  codec: string | null;
+  channels: number | null;
+  sample_rate: number | null;
+  language: string | null;
+  title: string | null;
+  default: boolean;
+}
+
+export interface ComparisonReport {
+  reference: { kind: "human" | "partial" | "automatic"; label: string; blocks: number; approved_blocks: number; segments: number; approved_segments: number };
+  boundaries: {
+    reference: { time_us: number; nearest_us: number | null; delta_us: number | null; nearest_method: string | null }[];
+    proposed_count: number;
+    reference_count: number;
+    within_500ms: number;
+    within_1s: number;
+    median_abs_delta_us: number | null;
+    max_abs_delta_us: number | null;
+    unmatched_proposed_us: number[];
+  };
+  frames: {
+    reference_blocks: number;
+    blocks_with_good_frame: number;
+    blocks_without_good_frame: number[];
+    candidates: number;
+    groups: number;
+    similar_extra: number;
+    dark: number;
+    blurry: number;
+    in_transition: number;
+  };
+  speech: {
+    compared: boolean;
+    reason?: string;
+    reference_words?: number;
+    analysis_words?: number;
+    word_difference?: number;
+    word_difference_rate?: number;
+    matched_segments?: number;
+    median_start_delta_us?: number | null;
+    median_end_delta_us?: number | null;
+    note?: string;
+  };
+  inspection: { id: string; title: string; finding: string }[];
+  proposed_blocks: number;
+  notes: string[];
+  timings_ms?: Record<string, number>;
+}
+
+export interface AnalysisRunView extends AnalysisRunSummary {
+  media: {
+    duration_us: number;
+    container: string;
+    width: number | null;
+    height: number | null;
+    fps: string | null;
+    video_codec: string | null;
+    audio_tracks: AudioTrackInfo[];
+    audio_track: number | null;
+  };
+  speech: {
+    available: boolean;
+    reason?: string | null;
+    code?: string | null;
+    profile?: TranscriptionProfile;
+    language?: string | null;
+    language_source?: string;
+    words_available?: boolean;
+    notes?: string[];
+    method?: Record<string, unknown>;
+    elapsed_s?: number;
+    peak_memory_bytes?: number | null;
+  };
+  audio: {
+    available: boolean;
+    reason?: string | null;
+    params: Record<string, unknown>;
+    pauses: { start_us: number; end_us: number; mean_db: number }[];
+    sounds_without_speech: { start_us: number; end_us: number; mean_db: number }[];
+  };
+  visual: {
+    params: Record<string, unknown>;
+    stats: Record<string, number>;
+    changes: { time_us: number; kind: "cut" | "gradual"; window_start_us: number; window_end_us: number; strength: number }[];
+    analysis_fps: number;
+    selection: Record<string, unknown>;
+    weak_blocks: number[];
+  };
+  blocks: [number, number][];
+  limitations: string[];
+  timings: Record<string, number>;
+  comparison: ComparisonReport | null;
+  segments: AnalysisSegmentView[];
+  frames: AnalysisFrameView[];
+  boundaries: AnalysisBoundaryView[];
+  points: AnalysisPointView[];
+}

@@ -1,6 +1,12 @@
 // Cliente da API local. Erros do servidor chegam como { detail: { code, message, ... } }.
 import type {
   AdaptationOverview,
+  AnalysisParams,
+  AnalysisRunSummary,
+  AnalysisRunView,
+  JobView,
+  LocalToolsReport,
+  VideoImportView,
   BlockAdaptation,
   BlockCast,
   BlockPatch,
@@ -259,11 +265,86 @@ export const api = {
       fields,
     }),
   discardProposal: (proposalId: string) => request<ProposalView>("POST", `/api/prompt-proposals/${enc(proposalId)}/discard`),
+
+  // ---------------------------------------------------------------- etapa 3: tarefas, ferramentas e análise
+  tools: (refresh = false) => request<LocalToolsReport>("GET", `/api/tools${refresh ? "?atualizar=true" : ""}`),
+  listJobs: (options: { projectId?: string; kinds?: string[]; limit?: number } = {}) => {
+    const params = new URLSearchParams();
+    if (options.projectId) params.set("project_id", options.projectId);
+    for (const kind of options.kinds ?? []) params.append("tipo", kind);
+    if (options.limit) params.set("limite", String(options.limit));
+    const query = params.toString();
+    return request<JobView[]>("GET", `/api/jobs${query ? `?${query}` : ""}`);
+  },
+  getJob: (jobId: string) => request<JobView>("GET", `/api/jobs/${enc(jobId)}`),
+  cancelJob: (jobId: string) => request<JobView>("POST", `/api/jobs/${enc(jobId)}/cancel`),
+  retryJob: (jobId: string) => request<JobView>("POST", `/api/jobs/${enc(jobId)}/retry`),
+  importUrl: (data: { url: string; name?: string; language?: string; allow_duplicate?: boolean; analysis?: AnalysisParams }) =>
+    request<JobView>("POST", "/api/imports/url", data),
+  analyzeProject: (projectId: string, analysis: AnalysisParams, force = false) =>
+    request<JobView>("POST", `/api/projects/${enc(projectId)}/analyses`, { analysis, force }),
+  listAnalyses: (projectId: string) => request<AnalysisRunSummary[]>("GET", `/api/projects/${enc(projectId)}/analyses`),
+  getAnalysis: (runId: string) => request<AnalysisRunView>("GET", `/api/analyses/${enc(runId)}`),
+  adoptFrames: (runId: string, frameIds: string[]) =>
+    request<AnalysisRunView>("POST", `/api/analyses/${enc(runId)}/frames/adopt`, { frame_ids: frameIds }),
+  /** Envia um vídeo do computador com progresso (ver uploadVideo). */
+  uploadVideo: (file: File, options: VideoUploadOptions, onProgress: (fraction: number) => void, signal?: AbortSignal) =>
+    uploadVideo(file, options, onProgress, signal),
 };
+
+export interface VideoUploadOptions {
+  name?: string;
+  profile: "basico" | "preciso" | "nenhum";
+  speechLanguage?: string | null;
+  allowDuplicate?: boolean;
+}
+
+/** Envia um vídeo do computador (corpo bruto) com progresso; o navegador nunca envia um caminho de arquivo. */
+export function uploadVideo(
+  file: File,
+  options: VideoUploadOptions,
+  onProgress: (fraction: number) => void,
+  signal?: AbortSignal,
+): Promise<VideoImportView> {
+  const params = new URLSearchParams({ arquivo: file.name, perfil: options.profile });
+  if (options.name) params.set("nome", options.name);
+  if (options.speechLanguage) params.set("idioma_fala", options.speechLanguage);
+  if (options.allowDuplicate) params.set("duplicar", "true");
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `/api/imports/video?${params.toString()}`);
+    xhr.setRequestHeader("Content-Type", "application/octet-stream");
+    xhr.setRequestHeader("Accept", "application/json");
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable) onProgress(event.loaded / event.total);
+    };
+    xhr.onload = () => {
+      let data: unknown = null;
+      try {
+        data = xhr.responseText ? JSON.parse(xhr.responseText) : null;
+      } catch {
+        data = null;
+      }
+      if (xhr.status >= 200 && xhr.status < 300) {
+        resolve(data as VideoImportView);
+        return;
+      }
+      const detail = (data as { detail?: Record<string, unknown> } | null)?.detail;
+      const code = typeof detail?.code === "string" ? detail.code : `http_${xhr.status}`;
+      const message = typeof detail?.message === "string" ? detail.message : `O servidor respondeu ${xhr.status}.`;
+      reject(new ApiError(xhr.status, code, message, detail ?? {}));
+    };
+    xhr.onerror = () => reject(new ApiError(0, "network_error", NETWORK_MESSAGE));
+    xhr.onabort = () => reject(new ApiError(0, "aborted", "Envio cancelado."));
+    signal?.addEventListener("abort", () => xhr.abort());
+    xhr.send(file);
+  });
+}
 
 export const urls = {
   media: (mediaId: string) => `/api/media/${encodeURIComponent(mediaId)}/content`,
   asset: (assetId: string) => `/api/assets/${encodeURIComponent(assetId)}/content`,
+  analysisFrame: (frameId: string) => `/api/analysis-frames/${encodeURIComponent(frameId)}/content`,
   export: (
     projectId: string,
     file: "storyboard.json" | "storyboard.md" | "transcript.srt" | "review-package.zip" | "prompt-package.zip",

@@ -5,7 +5,7 @@ import { useConfirm } from "./components/feedback";
 const UUID = "[0-9a-fA-F-]{36}";
 
 /** Áreas de um projeto, cada uma com página própria: revisar o vídeo, cadastrar a biblioteca, preparar prompts. */
-export type ProjectArea = "estudio" | "biblioteca" | "prompts";
+export type ProjectArea = "estudio" | "biblioteca" | "prompts" | "analise";
 export type EntityKindParam = "character" | "setting" | "prop";
 export const LIBRARY_STEPS = ["quem", "aparencia", "imagens", "cenas", "conferir"] as const;
 export type LibraryStep = (typeof LIBRARY_STEPS)[number];
@@ -20,6 +20,10 @@ export type Route =
       area: ProjectArea;
       /** Estúdio e Prompts: cena (bloco) escolhida. */
       blockId?: string;
+      /** Estúdio: instante (µs) para levar o vídeo ao abrir (ex.: "Ir ao trecho" da Análise). */
+      timeUs?: number;
+      /** Análise: execução escolhida. */
+      runId?: string;
       /** Biblioteca: item aberto no percurso, ou "novo" com o tipo. */
       entityId?: string;
       newKind?: EntityKindParam;
@@ -36,7 +40,19 @@ export function parseHash(hash: string): Route {
   const studio = new RegExp(`^#/projeto/(${UUID})(?:\\?(.*))?$`).exec(hash);
   if (studio?.[1]) {
     const params = new URLSearchParams(studio[2] ?? "");
-    return { page: "project", projectId: studio[1], area: "estudio", blockId: uuid(params.get("bloco")) };
+    const t = Number(params.get("t"));
+    return {
+      page: "project",
+      projectId: studio[1],
+      area: "estudio",
+      blockId: uuid(params.get("bloco")),
+      timeUs: params.has("t") && Number.isFinite(t) && t >= 0 ? Math.round(t) : undefined,
+    };
+  }
+  const analysis = new RegExp(`^#/projeto/(${UUID})/analise(?:\\?(.*))?$`).exec(hash);
+  if (analysis?.[1]) {
+    const params = new URLSearchParams(analysis[2] ?? "");
+    return { page: "project", projectId: analysis[1], area: "analise", runId: uuid(params.get("execucao")) };
   }
   const library = new RegExp(`^#/projeto/(${UUID})/biblioteca(?:/(${UUID}|novo))?(?:\\?(.*))?$`).exec(hash);
   if (library?.[1]) {
@@ -73,6 +89,10 @@ export const paths = {
   environment: "#/ambiente",
   /** Estúdio (revisar o vídeo); com o bloco, abre nele. */
   project: (id: string, blockId?: string | null) => `#/projeto/${id}${blockId ? `?bloco=${blockId}` : ""}`,
+  /** Estúdio aberto num instante (e no bloco que o contém, se houver). */
+  projectAt: (id: string, timeUs: number, blockId?: string | null) =>
+    `#/projeto/${id}?${blockId ? `bloco=${blockId}&` : ""}t=${Math.max(0, Math.round(timeUs))}`,
+  analysis: (id: string, runId?: string | null) => `#/projeto/${id}/analise${runId ? `?execucao=${runId}` : ""}`,
   library: (id: string) => `#/projeto/${id}/biblioteca`,
   libraryItem: (id: string, entityId: string, step?: LibraryStep) =>
     `#/projeto/${id}/biblioteca/${entityId}${step ? `?passo=${step}` : ""}`,

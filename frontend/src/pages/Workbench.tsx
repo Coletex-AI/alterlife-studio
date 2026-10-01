@@ -13,6 +13,7 @@ import {
   Keyboard,
   ListChecks,
   RefreshCw,
+  ScanSearch,
   TriangleAlert,
   X,
   type LucideIcon,
@@ -21,6 +22,7 @@ import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent as 
 import { api, errorMessage, urls } from "../api/client";
 import type { AdaptationOverview, Decision, Diagnostics, HistoryEntry, Workspace } from "../api/types";
 import { DiagnosticList } from "../components/Diagnostics";
+import { JobProgress } from "../components/JobProgress";
 import { useConfirm, useToast } from "../components/feedback";
 import { FrameStrip } from "../components/FrameStrip";
 import { PlayerProvider, usePlayer } from "../components/player";
@@ -51,6 +53,8 @@ interface Props {
   projectId: string;
   /** Bloco a abrir (vem do endereço: ao voltar dos Prompts, ou ao recarregar). */
   initialBlockId?: string;
+  /** Instante (µs) para levar o vídeo ao abrir ("Ir ao trecho" da Análise). */
+  initialTimeUs?: number;
 }
 
 export function Workbench(props: Props) {
@@ -61,7 +65,7 @@ export function Workbench(props: Props) {
   );
 }
 
-function WorkbenchScreen({ projectId, initialBlockId }: Props) {
+function WorkbenchScreen({ projectId, initialBlockId, initialTimeUs }: Props) {
   const resource = useResource(() => api.getProject(projectId), projectId);
   const diagnostics = useResource(() => api.diagnostics(), "diagnostics");
   const { navigate } = useNavigation();
@@ -94,10 +98,14 @@ function WorkbenchScreen({ projectId, initialBlockId }: Props) {
   if (workspace.blocks.length === 0 && workspace.media.length === 0) {
     return <EmptyProject workspace={workspace} />;
   }
+  if (workspace.blocks.length === 0) {
+    return <UnanalyzedProject workspace={workspace} reload={resource.reload} />;
+  }
   return (
     <ReviewScreen
       workspace={workspace}
       initialBlockId={initialBlockId}
+      initialTimeUs={initialTimeUs}
       reloading={resource.loading}
       reload={resource.reload}
       diagnostics={diagnostics.data}
@@ -140,10 +148,46 @@ function EmptyProject({ workspace }: { workspace: Workspace }) {
         }
       >
         <p>
-          Ainda não há vídeo, blocos nem falas. Por enquanto o conteúdo entra pela importação de um pacote; importação de
-          vídeo local e de URL chegam na etapa 3. A Biblioteca já pode ser cadastrada: as cenas são ligadas depois.
+          Ainda não há vídeo, blocos nem falas. Este projeto recebe um pacote; para começar por um vídeo do computador ou por um
+          link público, crie um <NavLink to={paths.newProject()}>novo projeto</NavLink>. A Biblioteca já pode ser cadastrada.
         </p>
       </EmptyState>
+    </div>
+  );
+}
+
+/** Projeto com vídeo e ainda sem blocos: a análise está rodando, falhou ou ainda não foi pedida. */
+function UnanalyzedProject({ workspace, reload }: { workspace: Workspace; reload: () => Promise<void> }) {
+  const { navigate } = useNavigation();
+  const jobs = useResource(() => api.listJobs({ projectId: workspace.project.id, limit: 1 }), `${workspace.project.id}:tarefa`);
+  const job = jobs.data?.[0] ?? null;
+  return (
+    <div className="page page--narrow">
+      <Breadcrumbs name={workspace.project.name} />
+      <header className="page-header">
+        <div>
+          <h1>{workspace.project.name}</h1>
+          <p className="page-header__lead">O vídeo está no projeto; os blocos, as falas e os frames vêm da análise.</p>
+        </div>
+      </header>
+      <ProjectNav projectId={workspace.project.id} area="estudio" analysis={{ running: !!job && (job.status === "queued" || job.status === "running") }} />
+      {job && job.status !== "succeeded" ? (
+        <JobProgress jobId={job.id} initial={job} title="Análise do vídeo" onSettled={() => void reload()} />
+      ) : jobs.loading && !jobs.data ? (
+        <p role="status">Carregando…</p>
+      ) : (
+        <EmptyState
+          icon={ScanSearch}
+          title="O vídeo ainda não foi analisado."
+          actions={
+            <Button variant="primary" icon={ScanSearch} onClick={() => void navigate(paths.analysis(workspace.project.id))}>
+              Ir para a Análise
+            </Button>
+          }
+        >
+          <p>Na página Análise você escolhe as opções e acompanha o progresso. Nada é aprovado automaticamente.</p>
+        </EmptyState>
+      )}
     </div>
   );
 }
@@ -247,12 +291,13 @@ function QuickGuide() {
 interface ReviewProps {
   workspace: Workspace;
   initialBlockId?: string;
+  initialTimeUs?: number;
   reloading: boolean;
   reload: () => Promise<void>;
   diagnostics: Diagnostics | null;
 }
 
-function ReviewScreen({ workspace, initialBlockId, reloading, reload: reloadWorkspace, diagnostics }: ReviewProps) {
+function ReviewScreen({ workspace, initialBlockId, initialTimeUs, reloading, reload: reloadWorkspace, diagnostics }: ReviewProps) {
   const player = usePlayer();
   const overview = useResource<AdaptationOverview>(() => api.adaptationOverview(workspace.project.id), workspace.project.id);
   const reloadOverview = overview.reload;
@@ -263,7 +308,12 @@ function ReviewScreen({ workspace, initialBlockId, reloading, reload: reloadWork
   const notify = useToast();
   const confirm = useConfirm();
   const [selectedId, setSelectedId] = useState<string | null>(
-    workspace.blocks.find((b) => b.id === initialBlockId)?.id ?? workspace.blocks[0]?.id ?? null,
+    workspace.blocks.find((b) => b.id === initialBlockId)?.id ??
+      (initialTimeUs !== undefined
+        ? workspace.blocks.find((b) => b.source_start_us <= initialTimeUs && initialTimeUs < b.source_end_us)?.id
+        : undefined) ??
+      workspace.blocks[0]?.id ??
+      null,
   );
   const [tab, setTab] = useState<Tab>("storyboard");
   const [dirty, setDirty] = useState(false);
@@ -295,10 +345,10 @@ function ReviewScreen({ workspace, initialBlockId, reloading, reload: reloadWork
   // A primeira busca do vídeo vai ao bloco aberto pelo endereço (ex.: voltando dos Prompts).
   const firstSeek = useRef(false);
   useEffect(() => {
-    if (firstSeek.current || !selected || selected.id !== initialBlockId) return;
+    if (firstSeek.current || !selected || (selected.id !== initialBlockId && initialTimeUs === undefined)) return;
     firstSeek.current = true;
-    player.seekTo(selected.source_start_us);
-  }, [initialBlockId, player, selected]);
+    player.seekTo(initialTimeUs ?? selected.source_start_us);
+  }, [initialBlockId, initialTimeUs, player, selected]);
 
   const confirmDiscard = useCallback(async () => {
     if (!dirty) return true;
@@ -610,6 +660,10 @@ const EVENT_GROUPS: Record<string, { label: string; tone: string }> = {
   project_created: { label: "Projeto", tone: "neutral" },
   project_updated: { label: "Projeto", tone: "neutral" },
   pilot_imported: { label: "Importação", tone: "accent" },
+  media_imported: { label: "Importação", tone: "accent" },
+  analysis_saved: { label: "Análise", tone: "accent" },
+  analysis_proposal: { label: "Análise", tone: "neutral" },
+  analysis_frames_adopted: { label: "Análise", tone: "draft" },
   block_updated: { label: "Edição", tone: "draft" },
   block_boundary_moved: { label: "Edição", tone: "draft" },
   block_split: { label: "Estrutura", tone: "draft" },

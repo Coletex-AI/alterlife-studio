@@ -1,6 +1,6 @@
-// Navegação entre as páginas de um projeto: Estúdio (revisar o vídeo), Biblioteca e Prompts.
+// Navegação entre as páginas de um projeto: Estúdio (revisar o vídeo), Biblioteca, Prompts e Análise.
 // Os contadores vêm do resumo leve da adaptação; o nome do projeto continua visível em todas.
-import { ChevronRight, Clapperboard, FileText, Library, RotateCcw, Sparkles, type LucideIcon } from "lucide-react";
+import { ChevronRight, Clapperboard, FileText, Library, LoaderCircle, RotateCcw, ScanSearch, Sparkles, type LucideIcon } from "lucide-react";
 import type { AdaptationOverview } from "../api/types";
 import { NavLink, paths, type ProjectArea } from "../navigation";
 import { cx } from "./ui";
@@ -11,6 +11,8 @@ interface Props {
   /** Cena escolhida: passa entre Estúdio e Prompts. */
   blockId?: string | null;
   overview?: AdaptationOverview | null;
+  /** Análise em andamento ou pontos de atenção da última análise. */
+  analysis?: { running?: boolean; attention?: number } | null;
 }
 
 interface Item {
@@ -23,9 +25,11 @@ interface Item {
   empty?: boolean;
   stale?: number;
   proposals?: number;
+  running?: boolean;
+  attention?: number;
 }
 
-export function ProjectNav({ projectId, area, blockId, overview }: Props) {
+export function ProjectNav({ projectId, area, blockId, overview, analysis }: Props) {
   const items: Item[] = [
     { area: "estudio", label: "Estúdio", hint: "revisar o vídeo, os blocos e as falas", Icon: Clapperboard, to: paths.project(projectId, blockId) },
     {
@@ -46,6 +50,15 @@ export function ProjectNav({ projectId, area, blockId, overview }: Props) {
       pending: overview ? overview.prompts.blocks - (overview.prompts.counts.approved ?? 0) : undefined,
       stale: overview ? overview.prompts.counts.stale + overview.library.stale : 0,
       proposals: overview?.prompts.pending_proposals ?? 0,
+    },
+    {
+      area: "analise",
+      label: "Análise",
+      hint: "análise automática do vídeo, pontos de atenção e comparação",
+      Icon: ScanSearch,
+      to: paths.analysis(projectId),
+      running: analysis?.running,
+      attention: analysis?.attention,
     },
   ];
   return (
@@ -70,6 +83,16 @@ export function ProjectNav({ projectId, area, blockId, overview }: Props) {
             <span className="project-nav__badge project-nav__badge--proposal" title="Propostas do agente aguardando comparação">
               <Sparkles aria-hidden="true" size={12} strokeWidth={2.25} />
               <span className="mono">{item.proposals}</span> <span className="sr-only">proposta{item.proposals === 1 ? "" : "s"}</span>
+            </span>
+          )}{" "}
+          {item.running && (
+            <span className="project-nav__badge project-nav__badge--running" title="Análise em andamento">
+              <LoaderCircle aria-hidden="true" size={12} strokeWidth={2.25} className="spin" /> em andamento
+            </span>
+          )}{" "}
+          {!item.running && (item.attention ?? 0) > 0 && (
+            <span className="project-nav__badge" title="Pontos de atenção da última análise">
+              <span className="mono">{item.attention}</span> {item.attention === 1 ? "ponto" : "pontos"}
             </span>
           )}{" "}
           {item.empty ? (

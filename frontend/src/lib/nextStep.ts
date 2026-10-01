@@ -12,6 +12,9 @@ export function nextStep(project: ProjectSummary): NextStep {
   if (!project.has_media && project.block_count === 0) {
     return { text: "Importar um pacote neste projeto", done: false };
   }
+  if (project.block_count === 0) {
+    return { text: "Analisar o vídeo (ou acompanhar a análise em andamento)", done: false };
+  }
   const blocks = project.block_count - project.blocks_approved;
   if (blocks > 0) return { text: `Revisar ${plural(blocks, "bloco pendente", "blocos pendentes")}`, done: false };
   const segments = project.segment_count - project.segments_approved;

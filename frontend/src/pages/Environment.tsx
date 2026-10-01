@@ -1,6 +1,8 @@
-import { CircleCheck, Cpu, Database, Film, FolderSearch, RefreshCw, Server, ShieldCheck, TriangleAlert, type LucideIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { CircleCheck, Cpu, Database, Film, FolderSearch, RefreshCw, Server, ShieldCheck, TriangleAlert, Wrench, type LucideIcon } from "lucide-react";
+import { useState, type ReactNode } from "react";
 import { api, errorMessage } from "../api/client";
+import type { ToolReport } from "../api/types";
+import { megabytes } from "../lib/analysis";
 import { Button, Callout, cx } from "../components/ui";
 import { useResource } from "../lib/useResource";
 
@@ -30,6 +32,118 @@ function EnvCard({
         )}
       </header>
       <div className="env-card__body">{children}</div>
+    </section>
+  );
+}
+
+const TOOL_STATE: Record<ToolReport["state"], { ok: boolean; text: string }> = {
+  available: { ok: true, text: "Disponível" },
+  unavailable: { ok: false, text: "Indisponível" },
+  not_configured: { ok: false, text: "Não configurado" },
+};
+
+const TOOL_USE: Record<string, string> = {
+  vtower: "Baixa links públicos (o estúdio chama vtower.downloader.baixar). Sem login nem cookies.",
+  tvideo: "Transcreve as falas no seu computador (o estúdio chama transcribe_audio, só com modelos já presentes).",
+};
+
+function ToolCard({ tool }: { tool: ToolReport }) {
+  return (
+    <EnvCard icon={Wrench} title={tool.label} status={TOOL_STATE[tool.state]}>
+      <p className="muted">{TOOL_USE[tool.name]}</p>
+      {tool.folder && (
+        <p className="mono break small">
+          {tool.folder}
+          {tool.origin ? ` (${tool.origin})` : ""}
+        </p>
+      )}
+      {tool.problem && (
+        <p className="tool-line tool-line--warn">
+          <TriangleAlert aria-hidden="true" size={14} strokeWidth={2.25} /> {tool.problem}
+        </p>
+      )}
+      {tool.next_action && <p className="small">{tool.next_action}</p>}
+      {(tool.python || tool.signature) && (
+        <dl className="kv">
+          {tool.python && (
+            <div>
+              <dt>Python</dt>
+              <dd className="mono break">
+                {tool.python_version ? `${tool.python_version} · ` : ""}
+                {tool.python}
+              </dd>
+            </div>
+          )}
+          {tool.function && (
+            <div>
+              <dt>Função</dt>
+              <dd className="mono break">
+                {tool.module}.{tool.function}
+                {tool.signature ?? ""}
+              </dd>
+            </div>
+          )}
+          {Object.keys(tool.versions).length > 0 && (
+            <div>
+              <dt>Versões</dt>
+              <dd className="mono break">
+                {Object.entries(tool.versions)
+                  .map(([name, version]) => `${name} ${version}`)
+                  .join(" · ")}
+              </dd>
+            </div>
+          )}
+          {tool.name === "tvideo" && tool.state === "available" && (
+            <div>
+              <dt>Modelos</dt>
+              <dd>
+                {tool.models.length > 0
+                  ? tool.models.map((m) => `${m.name} (${megabytes(m.size_bytes) ?? "?"})`).join(", ")
+                  : "nenhum arquivo de modelo encontrado nas pastas conhecidas (a ferramenta pode guardar em outro lugar)"}
+              </dd>
+            </div>
+          )}
+          {tool.gpu && (
+            <div>
+              <dt>GPU</dt>
+              <dd>{tool.gpu}</dd>
+            </div>
+          )}
+        </dl>
+      )}
+    </EnvCard>
+  );
+}
+
+function LocalTools() {
+  const [round, setRound] = useState(0);
+  const tools = useResource(() => api.tools(round > 0), `ferramentas:${round}`);
+  return (
+    <section className="env-section" aria-labelledby="tools-title">
+      <header className="env-section__header">
+        <h2 id="tools-title">Ferramentas locais</h2>
+        <Button size="sm" icon={RefreshCw} disabled={tools.loading} onClick={() => setRound((n) => n + 1)}>
+          {tools.loading ? "Verificando…" : "Verificar as ferramentas"}
+        </Button>
+      </header>
+      <p className="muted">
+        O estúdio usa as ferramentas que já estão no seu computador, cada uma no próprio ambiente, sem alterá-las. Configure as
+        pastas em <span className="mono">[ferramentas]</span> no <span className="mono">alterlife.toml</span> (veja{" "}
+        <span className="mono">alterlife.example.toml</span>). A análise de vídeo também precisa do FFmpeg.
+      </p>
+      {tools.error ? (
+        <Callout tone="error" title="Não foi possível verificar as ferramentas." role="alert">
+          <p>{errorMessage(tools.error)}</p>
+        </Callout>
+      ) : !tools.data ? (
+        <p role="status">Verificando o vTower e o TVideo (pode levar alguns segundos)…</p>
+      ) : (
+        <div className="env-grid">
+          {tools.data.tools.map((tool) => (
+            <ToolCard key={tool.name} tool={tool} />
+          ))}
+        </div>
+      )}
     </section>
   );
 }
@@ -95,8 +209,8 @@ export function Environment() {
               <p>{data.ffmpeg.problem}</p>
             )}
             <p className="muted">
-              Só é usado para gerar uma cópia de compatibilidade quando o navegador não reproduz o vídeo original. O
-              original nunca é alterado.
+              Usado na análise de vídeo (imagens, áudio e frames, com o ffprobe que vem junto) e para gerar uma cópia de
+              compatibilidade quando o navegador não reproduz o original. O original nunca é alterado.
             </p>
           </EnvCard>
 
@@ -152,6 +266,7 @@ export function Environment() {
           </EnvCard>
         </div>
       )}
+      <LocalTools />
     </div>
   );
 }

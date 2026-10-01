@@ -1,0 +1,92 @@
+// Textos e cálculos da página Análise, separados da tela para serem testados.
+import type { AnalysisBoundaryView, AnalysisRunView, BlockView, BoundaryEvidence, ComparisonReport } from "../api/types";
+import { formatSeconds } from "./time";
+
+export const METHOD_LABELS: Record<string, string> = {
+  visual_change: "Mudança visual",
+  speech_gap: "Intervalo entre falas",
+  pause: "Pausa no áudio",
+  regular_split: "Divisão regular (sem pista)",
+};
+
+export const POINT_LABELS: Record<string, string> = {
+  speech_crosses_boundary: "Fala atravessa o limite",
+  ambiguous_transition: "Transição gradual",
+  no_visual_cue: "Limite sem pista",
+  low_frame_quality: "Frame pouco representativo",
+  sound_without_speech: "Som sem fala transcrita",
+  doubtful_speech: "Fala duvidosa",
+  words_unaligned: "Palavras sem tempo",
+  transcription_unavailable: "Sem transcrição",
+};
+
+const s = (us: unknown) => `${formatSeconds(Number(us))} s`;
+
+/** Uma evidência de limite em português. */
+export function describeEvidence(e: BoundaryEvidence): string {
+  switch (e.kind) {
+    case "visual_change": {
+      const [a, b] = (e.window_us as [number, number]) ?? [0, 0];
+      return e.transition === "gradual"
+        ? `transição gradual de ${formatSeconds(a)} a ${s(b)}`
+        : `corte visual em ${s(e.time_us)}`;
+    }
+    case "moved_out_of_speech":
+      return `levado ${s(Math.abs(Number(e.shift_us)))} ${Number(e.shift_us) >= 0 ? "para depois" : "para antes"} (${String(e.to)}), para não cortar uma fala`;
+    case "crosses_speech": {
+      const [a, b] = (e.speech_us as [number, number]) ?? [0, 0];
+      return `a fala de ${formatSeconds(a)} a ${s(b)} atravessa este limite`;
+    }
+    case "speech_gap": {
+      const [a, b] = (e.gap_us as [number, number]) ?? [0, 0];
+      return `intervalo entre falas (${formatSeconds(a)}–${s(b)})`;
+    }
+    case "pause": {
+      const [a, b] = (e.pause_us as [number, number]) ?? [0, 0];
+      return `pausa no áudio (${formatSeconds(a)}–${s(b)})`;
+    }
+    case "regular_split":
+      return "divisão regular, sem pista visual nem pausa";
+    default:
+      return String(e.kind);
+  }
+}
+
+export function describeBoundary(boundary: AnalysisBoundaryView): string {
+  return boundary.evidence.map(describeEvidence).join("; ");
+}
+
+/** Bloco do projeto que contém o instante (para "Ir ao trecho"). */
+export function blockAt(blocks: BlockView[], timeUs: number): BlockView | undefined {
+  return blocks.find((b) => b.source_start_us <= timeUs && timeUs < b.source_end_us) ?? blocks[blocks.length - 1];
+}
+
+export function megabytes(bytes: number | null | undefined): string | null {
+  if (!bytes) return null;
+  const mb = bytes / (1024 * 1024);
+  return mb >= 1024 ? `${(mb / 1024).toFixed(1).replace(".", ",")} GB` : `${Math.round(mb)} MB`;
+}
+
+/** Como as falas desta análise foram obtidas, em uma frase. */
+export function speechSummary(run: AnalysisRunView): string {
+  const speech = run.speech;
+  if (!speech.available) return speech.reason ? `Sem falas desta análise: ${speech.reason}` : "Sem falas desta análise.";
+  const method = speech.method ?? {};
+  if (speech.profile === "keep") return "Falas atuais do projeto mantidas (nada foi transcrito de novo).";
+  const parts = [
+    `${String(method.tool ?? "TVideo")}${method.model ? ` · Whisper ${String(method.model)}` : " · modelo padrão da ferramenta"}`,
+    speech.language ? `idioma ${speech.language} (${speech.language_source ?? "detectado"})` : null,
+    speech.elapsed_s !== undefined ? `${String(speech.elapsed_s.toFixed(1)).replace(".", ",")} s` : null,
+    megabytes(speech.peak_memory_bytes) ? `pico de memória ${megabytes(speech.peak_memory_bytes)}` : null,
+    speech.words_available ? "com tempo por palavra" : "sem tempo por palavra",
+  ];
+  return parts.filter(Boolean).join(" · ");
+}
+
+/** Resumo de uma frase da comparação dos limites. */
+export function boundarySummary(report: ComparisonReport): string {
+  const b = report.boundaries;
+  if (b.reference_count === 0) return "O projeto tem um bloco só: não há limite para comparar.";
+  const median = b.median_abs_delta_us !== null ? `; mediana da distância ${formatSeconds(b.median_abs_delta_us)} s` : "";
+  return `${b.within_500ms} de ${b.reference_count} limites da referência têm um limite sugerido a até 0,5 s (${b.within_1s} a até 1 s)${median}. Foram sugeridos ${b.proposed_count} limites.`;
+}

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ConfirmProvider, ToastProvider } from "./components/feedback";
 import { cx } from "./components/ui";
 import { useTheme, type ThemeChoice } from "./lib/theme";
+import { AnalysisPage } from "./pages/analysis/AnalysisPage";
 import { Environment } from "./pages/Environment";
 import { LibraryPage } from "./pages/library/LibraryPage";
 import { NewProject } from "./pages/NewProject";
@@ -59,7 +60,7 @@ function Shell() {
       environment: "Ambiente",
       project: "Estúdio",
     };
-    const areas = { estudio: "Estúdio", biblioteca: "Biblioteca", prompts: "Prompts" } as const;
+    const areas = { estudio: "Estúdio", biblioteca: "Biblioteca", prompts: "Prompts", analise: "Análise" } as const;
     document.title = `${route.page === "project" ? areas[route.area] : titles[route.page]} · AlterLife Studio`;
     window.scrollTo(0, 0);
   }, [route]);
@@ -89,8 +90,11 @@ function Shell() {
           </NavLink>
         </nav>
         <div className="topbar__end">
-          <span className="stage-pill" title="Nesta etapa o estúdio revisa, cadastra a biblioteca e prepara prompts; não gera mídia nem usa APIs pagas.">
-            Etapa 2 · biblioteca e prompts
+          <span
+            className="stage-pill"
+            title="Nesta etapa o estúdio importa vídeos (arquivo ou link pelo vTower), analisa com ferramentas locais e sugere blocos, falas e frames para revisar; não gera mídia nem usa APIs pagas."
+          >
+            Etapa 3 · importação e análise
           </span>
           <ThemeToggle />
           {route.page !== "new" && (
@@ -105,10 +109,12 @@ function Shell() {
         {route.page === "project" ? (
           route.area === "biblioteca" ? (
             <LibraryPage key={route.projectId} projectId={route.projectId} entityId={route.entityId} newKind={route.newKind} step={route.step} />
+          ) : route.area === "analise" ? (
+            <AnalysisPage key={route.projectId} projectId={route.projectId} runId={route.runId} />
           ) : route.area === "prompts" ? (
             <PromptsPage key={route.projectId} projectId={route.projectId} blockId={route.blockId} />
           ) : (
-            <Workbench key={route.projectId} projectId={route.projectId} initialBlockId={route.blockId} />
+            <Workbench key={route.projectId} projectId={route.projectId} initialBlockId={route.blockId} initialTimeUs={route.timeUs} />
           )
         ) : route.page === "new" ? (
           <NewProject
