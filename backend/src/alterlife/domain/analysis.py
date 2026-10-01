@@ -68,3 +68,81 @@ class AnalyzeRequest(BaseModel):
     force: bool = Field(
         default=False, description="Analisar de novo mesmo com o mesmo vídeo e os mesmos parâmetros."
     )
+
+
+# ------------------------------------------------------------------ resultados (visões para a interface)
+
+
+class AnalysisSegmentView(BaseModel):
+    position: int
+    start_us: int
+    end_us: int
+    text: str
+    words: list[dict[str, Any]] | None = None
+    quality: dict[str, float] = {}
+    segment_id: str | None = None
+
+
+class AnalysisFrameView(BaseModel):
+    id: str
+    time_us: int
+    reasons: list[str]
+    measures: dict[str, Any]
+    group: int
+    block_position: int | None = None
+    width: int | None = None
+    height: int | None = None
+    asset_id: str | None = None
+
+
+class AnalysisBoundaryView(BaseModel):
+    position: int
+    time_us: int
+    method: str
+    crosses_speech: bool
+    evidence: list[dict[str, Any]]
+
+
+class AnalysisPointView(BaseModel):
+    position: int
+    kind: str
+    level: Literal["attention", "info"]
+    start_us: int
+    end_us: int
+    message: str
+    details: dict[str, Any] = {}
+
+
+class AnalysisRunSummary(BaseModel):
+    id: str
+    project_id: str
+    job_id: str | None = None
+    source_media_id: str
+    mode: Literal["initial", "proposal"]
+    params: dict[str, Any]
+    created_at: str
+    counts: dict[str, int]
+    speech_available: bool
+    speech_method: dict[str, Any] = {}
+    has_comparison: bool
+
+
+class AnalysisRunView(AnalysisRunSummary):
+    media: dict[str, Any]
+    speech: dict[str, Any]
+    audio: dict[str, Any]
+    visual: dict[str, Any]
+    blocks: list[list[int]]
+    limitations: list[str]
+    timings: dict[str, Any]
+    comparison: dict[str, Any] | None = None
+    segments: list[AnalysisSegmentView]
+    frames: list[AnalysisFrameView]
+    boundaries: list[AnalysisBoundaryView]
+    points: list[AnalysisPointView]
+
+
+class FramesAdopt(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    frame_ids: list[str] = Field(min_length=1, max_length=200)

@@ -27,9 +27,17 @@ from starlette.concurrency import run_in_threadpool
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .. import __version__
+from ..analysis import store as analysis_store
 from ..analysis.jobs import Handlers, enqueue_analysis, enqueue_url_import
 from ..config import Settings, load_settings
-from ..domain.analysis import AnalysisParams, UrlImportRequest
+from ..domain.analysis import (
+    AnalysisParams,
+    AnalysisRunSummary,
+    AnalysisRunView,
+    AnalyzeRequest,
+    FramesAdopt,
+    UrlImportRequest,
+)
 from ..domain.errors import DomainError, ImportRejected, InvalidOperation, PayloadTooLarge, ToolUnavailable
 from ..domain.jobs import JobView
 from ..domain.library import (
@@ -1234,6 +1242,81 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             allow_duplicate=data.allow_duplicate,
         )
         return job
+
+    @app.post(
+        "/api/projects/{project_id}/analyses",
+        tags=["análise"],
+        response_model=JobView,
+        status_code=202,
+        operation_id="analyze_project_media",
+        responses=ERRORS,
+        summary="Analisa o vídeo original do projeto (rascunho se o projeto é novo; proposta se já tem conteúdo)",
+    )
+    def analyze_project(project_id: str, data: AnalyzeRequest) -> JobView:
+        workspace = get_workspace(db, store, project_id)
+        original = next((m for m in workspace.media if m.role == "original"), None)
+        if original is None:
+            raise InvalidOperation("O projeto não tem vídeo para analisar.", code="no_media")
+        if original.availability != "available":
+            raise InvalidOperation(
+                "O vídeo original não está disponível no local registrado.", code="file_missing"
+            )
+        mode = "proposal" if workspace.blocks or workspace.segments else "initial"
+        job, _ = enqueue_analysis(
+            db,
+            project_id=project_id,
+            media_id=original.id,
+            media_sha256=original.sha256,
+            mode=mode,
+            analysis=data.analysis,
+            input_revision=workspace.project.storyboard_revision,
+            force=data.force,
+        )
+        return job
+
+    @app.get(
+        "/api/projects/{project_id}/analyses",
+        tags=["análise"],
+        response_model=list[AnalysisRunSummary],
+        operation_id="list_project_analyses",
+        responses=ERRORS,
+    )
+    def project_analyses(project_id: str) -> list[AnalysisRunSummary]:
+        get_workspace(db, store, project_id)
+        return analysis_store.list_runs(db, project_id)
+
+    @app.get(
+        "/api/analyses/{run_id}",
+        tags=["análise"],
+        response_model=AnalysisRunView,
+        operation_id="get_analysis",
+        responses=ERRORS,
+    )
+    def get_analysis(run_id: str) -> AnalysisRunView:
+        return analysis_store.get_run(db, run_id)
+
+    @app.get(
+        "/api/analysis-frames/{frame_id}/content",
+        tags=["análise"],
+        operation_id="get_analysis_frame",
+        responses=ERRORS,
+        summary="Imagem de um frame candidato da análise (observação do vídeo)",
+    )
+    def analysis_frame(frame_id: str) -> FileResponse:
+        path = analysis_store.frame_file(db, store, frame_id)
+        return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=3600"})
+
+    @app.post(
+        "/api/analyses/{run_id}/frames/adopt",
+        tags=["análise"],
+        response_model=AnalysisRunView,
+        operation_id="adopt_analysis_frames",
+        responses=ERRORS,
+        summary="Acrescenta frames de uma análise aos frames observados do projeto (não muda blocos)",
+    )
+    def adopt_frames(run_id: str, data: FramesAdopt) -> AnalysisRunView:
+        analysis_store.adopt_frames(db, run_id, data.frame_ids, actor)
+        return analysis_store.get_run(db, run_id)
 
     # ------------------------------------------------------------ interface
 

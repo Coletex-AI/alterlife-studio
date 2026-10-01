@@ -246,3 +246,21 @@ def test_palavras_sem_alinhamento(words: bool) -> None:
         assert [(p.start_us, p.end_us) for p in unaligned] == [(2 * S, 3 * S)]
     else:
         assert len(unaligned) == 1 and unaligned[0].start_us == 0 and "indisponível" in unaligned[0].message
+
+
+def test_falas_encostadas_o_limite_vai_para_o_encontro_delas() -> None:
+    """Falas que terminam onde a seguinte começa: o encontro é um lugar livre (não corta nenhuma)."""
+    result = plan(10, [change(5.9)], speech=[(2.0, 6.0), (6.0, 9.0)])
+    boundary = result.boundaries[0]
+    assert boundary.time_us == 6 * S and not boundary.crosses_speech
+    moved = next(e for e in boundary.evidence if e["kind"] == "moved_out_of_speech")
+    assert moved["to"] == "encontro de duas falas"
+
+
+def test_comparacao_so_reconhece_riso_por_sinal_de_riso() -> None:
+    from alterlife.analysis.compare import LAUGH_RE
+
+    assert LAUGH_RE.search("hahaha") and LAUGH_RE.search("Hahaha!")
+    assert LAUGH_RE.search("[risos]") and LAUGH_RE.search("(laughs)") and LAUGH_RE.search("hehe")
+    assert not LAUGH_RE.search("That's a lot of serum to lose weight.")
+    assert not LAUGH_RE.search("Shape, same face")

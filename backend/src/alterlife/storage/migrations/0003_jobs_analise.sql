@@ -55,3 +55,82 @@ CREATE TABLE job_steps (
     duration_ms INTEGER,
     PRIMARY KEY (job_id, step)
 );
+
+-- ---------------------------------------------------------------- análise (camadas revisáveis, com proveniência)
+
+-- Uma execução da análise sobre a mídia original de um projeto. "initial": o projeto era novo e recebeu os
+-- blocos, falas e frames como rascunho. "proposal": o projeto já tinha conteúdo; nada dele mudou, a análise fica
+-- só para comparar (e adotar frames, se a pessoa quiser).
+CREATE TABLE analysis_runs (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL REFERENCES projects (id),
+    job_id TEXT REFERENCES jobs (id),
+    source_media_id TEXT NOT NULL REFERENCES source_media (id),
+    mode TEXT NOT NULL CHECK (mode IN ('initial', 'proposal')),
+    params_json TEXT NOT NULL,
+    media_json TEXT NOT NULL,
+    speech_json TEXT NOT NULL,
+    audio_json TEXT NOT NULL,
+    visual_json TEXT NOT NULL,
+    blocks_json TEXT NOT NULL,
+    limitations_json TEXT NOT NULL,
+    comparison_json TEXT,
+    timings_json TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX analysis_runs_by_project ON analysis_runs (project_id, created_at);
+
+-- Falas devolvidas pela transcrição desta análise (com palavras e medidas da ferramenta, quando houver).
+CREATE TABLE analysis_segments (
+    run_id TEXT NOT NULL REFERENCES analysis_runs (id),
+    position INTEGER NOT NULL,
+    start_us INTEGER NOT NULL CHECK (start_us >= 0),
+    end_us INTEGER NOT NULL CHECK (end_us > start_us),
+    text TEXT NOT NULL,
+    words_json TEXT,
+    quality_json TEXT NOT NULL,
+    segment_id TEXT REFERENCES transcript_segments (id),
+    PRIMARY KEY (run_id, position)
+);
+
+-- Frames candidatos (observações do vídeo, não imagens-âncora), com motivos, medidas e grupo de parecidos.
+CREATE TABLE analysis_frames (
+    id TEXT PRIMARY KEY,
+    run_id TEXT NOT NULL REFERENCES analysis_runs (id),
+    time_us INTEGER NOT NULL CHECK (time_us >= 0),
+    reasons_json TEXT NOT NULL,
+    measures_json TEXT NOT NULL,
+    group_index INTEGER NOT NULL,
+    block_position INTEGER,
+    relative_path TEXT NOT NULL,
+    sha256 TEXT NOT NULL,
+    size_bytes INTEGER NOT NULL,
+    width INTEGER,
+    height INTEGER,
+    asset_id TEXT REFERENCES assets (id)
+);
+CREATE INDEX analysis_frames_by_run ON analysis_frames (run_id, time_us);
+
+-- Limites sugeridos entre blocos, com método e evidências.
+CREATE TABLE analysis_boundaries (
+    run_id TEXT NOT NULL REFERENCES analysis_runs (id),
+    position INTEGER NOT NULL,
+    time_us INTEGER NOT NULL CHECK (time_us > 0),
+    method TEXT NOT NULL,
+    crosses_speech INTEGER NOT NULL CHECK (crosses_speech IN (0, 1)),
+    evidence_json TEXT NOT NULL,
+    PRIMARY KEY (run_id, position)
+);
+
+-- Pontos que merecem atenção, com a razão e o intervalo.
+CREATE TABLE analysis_points (
+    run_id TEXT NOT NULL REFERENCES analysis_runs (id),
+    position INTEGER NOT NULL,
+    kind TEXT NOT NULL,
+    level TEXT NOT NULL CHECK (level IN ('attention', 'info')),
+    start_us INTEGER NOT NULL CHECK (start_us >= 0),
+    end_us INTEGER NOT NULL CHECK (end_us >= start_us),
+    message TEXT NOT NULL,
+    details_json TEXT NOT NULL,
+    PRIMARY KEY (run_id, position)
+);

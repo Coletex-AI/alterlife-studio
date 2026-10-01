@@ -99,6 +99,11 @@ def _free_points(
     for (_, end), (start, _) in zip(ordered, ordered[1:], strict=False):
         if start > end:
             found.append(((end + start) // 2, "intervalo entre falas"))
+        elif start == end:
+            found.append((end, "encontro de duas falas"))  # falas encostadas: o limite não corta nenhuma
+    if ordered:
+        found.append((ordered[0][0], "antes da primeira fala"))
+        found.append((ordered[-1][1], "depois da última fala"))
     for pause in pauses:
         middle = (pause.start_us + pause.end_us) // 2
         if 0 < middle < duration_us and _inside_speech(middle, speech) is None:
