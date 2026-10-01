@@ -68,6 +68,32 @@ def _clean_text(value: str | None) -> str | None:
     return value.replace("\r\n", "\n").replace("\r", "\n").strip()
 
 
+# Campos de patch: omitido = não muda; presente = valor obrigatório. null explícito é recusado na
+# validação (422), antes de chegar ao serviço; para limpar um texto, envie "".
+
+
+def _schema_without_null(schema: dict[str, Any]) -> None:
+    """OpenAPI: o campo pode ser omitido, mas não aceita null."""
+    variants = schema.pop("anyOf", None)
+    if variants is not None:
+        kept = [variant for variant in variants if variant.get("type") != "null"]
+        if len(kept) == 1:
+            schema.update(kept[0])
+        else:
+            schema["anyOf"] = kept
+    schema.pop("default", None)
+
+
+def _omissible(**constraints: Any) -> Any:
+    return Field(default=None, json_schema_extra=_schema_without_null, **constraints)
+
+
+def _reject_null(value: Any) -> Any:
+    if value is None:
+        raise ValueError("null não é aceito; omita o campo para mantê-lo como está")
+    return value
+
+
 # ---------------------------------------------------------------- entradas
 
 
@@ -139,17 +165,31 @@ class ProjectPatch(BaseModel):
 
 
 class BlockPatch(BaseModel):
-    """Campos editáveis de um bloco. Campos omitidos não mudam."""
+    """Campos editáveis de um bloco. Campos omitidos não mudam; nenhum aceita null."""
 
     model_config = ConfigDict(extra="forbid")
 
-    title: str | None = Field(default=None, max_length=200)
-    source_start_us: Microseconds | None = None
-    source_end_us: Microseconds | None = None
-    observed_visual: str | None = Field(default=None, max_length=20_000)
-    narrative_inference: str | None = Field(default=None, max_length=20_000)
-    uncertainty_notes: str | None = Field(default=None, max_length=20_000)
-    frame_asset_ids: list[str] | None = Field(default=None, max_length=100)
+    title: str | None = _omissible(max_length=200)
+    source_start_us: Microseconds | None = _omissible()
+    source_end_us: Microseconds | None = _omissible()
+    observed_visual: str | None = _omissible(max_length=20_000)
+    narrative_inference: str | None = _omissible(max_length=20_000)
+    uncertainty_notes: str | None = _omissible(max_length=20_000)
+    frame_asset_ids: list[str] | None = _omissible(max_length=100)
+
+    @field_validator(
+        "title",
+        "source_start_us",
+        "source_end_us",
+        "observed_visual",
+        "narrative_inference",
+        "uncertainty_notes",
+        "frame_asset_ids",
+        mode="before",
+    )
+    @classmethod
+    def _not_null(cls, value: Any) -> Any:
+        return _reject_null(value)
 
     @field_validator("title", "observed_visual", "narrative_inference", "uncertainty_notes")
     @classmethod
@@ -175,14 +215,19 @@ class BlockPatch(BaseModel):
 
 
 class SegmentPatch(BaseModel):
-    """Campos editáveis de uma fala. Campos omitidos não mudam."""
+    """Campos editáveis de uma fala. Campos omitidos não mudam; só `speaker_label` aceita null (limpa)."""
 
     model_config = ConfigDict(extra="forbid")
 
-    start_us: Microseconds | None = None
-    end_us: Microseconds | None = None
-    text: str | None = Field(default=None, max_length=5_000)
-    speaker_label: str | None = Field(default=None, max_length=80)
+    start_us: Microseconds | None = _omissible()
+    end_us: Microseconds | None = _omissible()
+    text: str | None = _omissible(max_length=5_000)
+    speaker_label: str | None = Field(default=None, max_length=80, description="null ou vazio limpa.")
+
+    @field_validator("start_us", "end_us", "text", mode="before")
+    @classmethod
+    def _not_null(cls, value: Any) -> Any:
+        return _reject_null(value)
 
     @field_validator("text")
     @classmethod
