@@ -429,6 +429,59 @@ def test_prompt_pela_api_aprovacao_bloqueada_e_desatualizada_pela_identidade(cli
     assert [r["change_kind"] for r in revisoes] == ["refreshed", "edited", "generated"]
 
 
+def test_resumo_da_adaptacao_conta_pendencias_e_desatualizados(client, piloto):
+    project_id, ws = piloto
+    url = f"/api/projects/{project_id}/adaptation/overview"
+    vazio = client.get(url)
+    assert vazio.status_code == 200
+    vazio = vazio.json()
+    assert vazio["library"] == {
+        "items": 0,
+        "counts": {"draft": 0, "needs_review": 0, "approved": 0, "rejected": 0, "stale": 0},
+        "pending": 0,
+        "stale": 0,
+        "suggestions_available": True,
+    }
+    assert vazio["prompts"]["blocks"] == len(ws["blocks"]) == vazio["prompts"]["without_prompt"]
+    assert vazio["prompts"]["pending_proposals"] == 0
+
+    bloco = ws["blocks"][0]
+    item, _ref = _preparar_bloco(client, project_id, bloco)  # item e imagem aprovados
+    client.post(
+        f"/api/library/entities/{item['id']}/variants", json={"name": "smoking"}
+    )  # variante em rascunho
+    entrada = _entrada(client, project_id, bloco["id"])
+    prompt = client.post(
+        f"/api/blocks/{bloco['id']}/prompt",
+        json={
+            "expected_block_revision": 1,
+            "entity_versions": _versoes_do_bloco(entrada),
+            "fields": ESSENCIAIS,
+        },
+    ).json()
+    assert _decidir(client, "storyboard_block", bloco["id"], 1).status_code == 200
+    assert _decidir(client, "prompt", prompt["id"], prompt["revision"]).status_code == 200
+
+    resumo = client.get(url).json()
+    assert resumo["library"]["items"] == 1 and resumo["library"]["counts"]["approved"] == 1
+    assert resumo["library"]["pending"] == 1 and resumo["library"]["stale"] == 0  # só a variante
+    assert resumo["prompts"]["counts"]["approved"] == 1
+    assert resumo["prompts"]["without_prompt"] == len(ws["blocks"]) - 1
+
+    client.patch(
+        f"/api/library/entities/{item['id']}",
+        json={"expected_revision": 1, "patch": {"identity_spec": "Boneco verde, sem chapéu."}},
+    )
+    depois = client.get(url).json()
+    assert depois["library"]["counts"]["stale"] == 1 and depois["library"]["stale"] == 1
+    assert depois["library"]["pending"] == 2
+    assert depois["prompts"]["counts"]["stale"] == 1 and depois["prompts"]["counts"]["approved"] == 0
+    assert (
+        client.get("/api/projects/00000000-0000-0000-0000-000000000000/adaptation/overview").status_code
+        == 404
+    )
+
+
 def test_prompt_nulo_campo_desconhecido_e_conflito(client, piloto):
     project_id, ws = piloto
     bloco = ws["blocks"][2]

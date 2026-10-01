@@ -343,6 +343,29 @@ class CastBrief(BaseModel):
     variant_name: str | None = None
 
 
+class LibraryOverview(BaseModel):
+    items: int = Field(description="Personagens, cenários e objetos ativos.")
+    counts: dict[ReviewState, int] = Field(description="Itens por estado de revisão.")
+    pending: int = Field(description="Itens, variantes e imagens sem aprovação na revisão atual.")
+    stale: int = Field(description="Itens, variantes e imagens com aprovação desatualizada.")
+    suggestions_available: bool
+
+
+class PromptsOverview(BaseModel):
+    blocks: int
+    counts: dict[ReviewState, int] = Field(description="Prompts por estado.")
+    without_prompt: int
+    pending_proposals: int
+
+
+class AdaptationOverview(BaseModel):
+    """Resumo leve da biblioteca e dos prompts, para a navegação do estúdio."""
+
+    project_id: str
+    library: LibraryOverview
+    prompts: PromptsOverview
+
+
 class BlockAdaptation(BaseModel):
     """Resumo da adaptação de um bloco, para o estúdio."""
 

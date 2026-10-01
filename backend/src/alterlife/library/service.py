@@ -300,6 +300,13 @@ def _added_suggestion_keys(conn: sqlite3.Connection, project_id: str) -> set[str
     return {row["suggestion_key"] for row in rows}
 
 
+def suggestions_available(conn: sqlite3.Connection, project_id: str) -> bool:
+    """Há sugestões do piloto ainda não acrescentadas (só em projeto importado do piloto)."""
+    return _is_pilot_project(conn, project_id) and bool(
+        {s.key for s in SUGGESTIONS} - _added_suggestion_keys(conn, project_id)
+    )
+
+
 def library_view(db: Database, store: MediaStore, project_id: str) -> LibraryView:
     with db.read() as conn:
         project_row(conn, project_id)
@@ -308,9 +315,7 @@ def library_view(db: Database, store: MediaStore, project_id: str) -> LibraryVie
         counts = {state: 0 for state in ReviewState}
         for entity in entities:
             counts[entity.review.state] += 1
-        available = _is_pilot_project(conn, project_id) and bool(
-            {s.key for s in SUGGESTIONS} - _added_suggestion_keys(conn, project_id)
-        )
+        available = suggestions_available(conn, project_id)
         return LibraryView(
             project_id=project_id, entities=entities, counts=counts, suggestions_available=available
         )

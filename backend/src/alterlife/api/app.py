@@ -52,6 +52,7 @@ from ..domain.models import (
     Workspace,
 )
 from ..domain.prompts import (
+    AdaptationOverview,
     BlockAdaptation,
     PromptCreate,
     PromptRefresh,
@@ -895,6 +896,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def adaptation(project_id: str) -> list[BlockAdaptation]:
         with db.read() as conn:
             return prompts.adaptation_summaries(conn, project_id)
+
+    @app.get(
+        "/api/projects/{project_id}/adaptation/overview",
+        tags=["prompts"],
+        response_model=AdaptationOverview,
+        operation_id="get_adaptation_overview",
+        responses=ERRORS,
+        summary="Contagens da biblioteca e dos prompts (pendências, desatualizados, propostas)",
+    )
+    def adaptation_overview(project_id: str) -> AdaptationOverview:
+        with db.read() as conn:
+            return prompts.adaptation_overview(
+                conn, project_id, library.suggestions_available(conn, project_id)
+            )
 
     @app.post(
         "/api/blocks/{block_id}/prompt",

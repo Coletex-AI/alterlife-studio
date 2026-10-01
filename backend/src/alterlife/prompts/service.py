@@ -25,6 +25,7 @@ from ..domain.prompts import (
     ALL_FIELDS,
     FIELD_LABELS,
     REQUIRED_FOR_APPROVAL,
+    AdaptationOverview,
     ApprovalBlocker,
     BlockAdaptation,
     BlockPromptEntry,
@@ -32,6 +33,7 @@ from ..domain.prompts import (
     CastVersion,
     CastVersionRef,
     DependencyChange,
+    LibraryOverview,
     PromptCreate,
     PromptDependencies,
     PromptFields,
@@ -39,6 +41,7 @@ from ..domain.prompts import (
     PromptRefresh,
     PromptRevisionEntry,
     PromptsBoard,
+    PromptsOverview,
     PromptView,
     ReferenceVersion,
 )
@@ -874,6 +877,36 @@ def adaptation_summaries(conn: sqlite3.Connection, project_id: str) -> list[Bloc
         )
         for entry in board.entries
     ]
+
+
+def adaptation_overview(conn: sqlite3.Connection, project_id: str, suggestions: bool) -> AdaptationOverview:
+    """Contagens da biblioteca e dos prompts (sem montar imagens nem textos para a interface)."""
+    board = _board(conn, project_id)
+    library = load_library(conn, project_id)
+    counts = {state: 0 for state in ReviewState}
+    for entity_id in library.entities:
+        counts[library.entity_review(entity_id).state] += 1
+    states = [
+        *(library.entity_review(i).state for i in library.entities),
+        *(library.variant_review(i).state for i in library.variants),
+        *(library.reference_review(i).state for i in library.references),
+    ]
+    return AdaptationOverview(
+        project_id=project_id,
+        library=LibraryOverview(
+            items=len(library.entities),
+            counts=counts,
+            pending=sum(1 for s in states if s != ReviewState.APPROVED),
+            stale=sum(1 for s in states if s == ReviewState.STALE),
+            suggestions_available=suggestions,
+        ),
+        prompts=PromptsOverview(
+            blocks=len(board.entries),
+            counts=board.counts,
+            without_prompt=board.without_prompt,
+            pending_proposals=board.pending_proposals,
+        ),
+    )
 
 
 # ------------------------------------------------------------------ decisões humanas
