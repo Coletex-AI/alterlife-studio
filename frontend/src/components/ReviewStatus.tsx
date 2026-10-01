@@ -1,9 +1,11 @@
-import { BadgeCheck, Undo2 } from "lucide-react";
-import type { ReactNode } from "react";
-import type { AggregateReview, ReviewInfo, ReviewState } from "../api/types";
+import { BadgeCheck, Check, ShieldCheck, TriangleAlert, Undo2, X } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { api, errorMessage } from "../api/client";
+import type { AggregateReview, Decision, ReviewInfo, ReviewState, SubjectType } from "../api/types";
 import { REVIEW_STATES, STATE_ORDER, stateLabel } from "../lib/labels";
 import { formatDateTime } from "../lib/time";
-import { Button } from "./ui";
+import { useToast } from "./feedback";
+import { Button, cx } from "./ui";
 
 interface BadgeProps {
   state: ReviewState;
@@ -146,5 +148,148 @@ export function AggregateStatus({ label, itemLabel, review, busy = false, onAppr
         </p>
       )}
     </div>
+  );
+}
+
+// ------------------------------------------------------------------ cartão de revisão (etapa 2)
+
+interface ReviewCardProps {
+  subjectType: SubjectType;
+  subjectId: string;
+  revision: number;
+  review: ReviewInfo;
+  /** Nome do que está sendo revisado, para os avisos (ex.: “Personagem “6 verde””). */
+  label: string;
+  title?: string;
+  feminine?: boolean;
+  /** Há alterações não salvas: a decisão vale para a revisão salva. */
+  dirty?: boolean;
+  /** Motivos que impedem a aprovação (vazio = pode aprovar). */
+  blockers?: string[];
+  compact?: boolean;
+  children?: ReactNode;
+  onDecided: () => Promise<void> | void;
+}
+
+/** Decisão humana (aprovar, rejeitar, retirar) sobre a revisão exata de qualquer item. */
+export function ReviewCard({
+  subjectType,
+  subjectId,
+  revision,
+  review,
+  label,
+  title = "Revisão humana",
+  feminine = false,
+  dirty = false,
+  blockers = [],
+  compact = false,
+  children,
+  onDecided,
+}: ReviewCardProps) {
+  const notify = useToast();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [rejecting, setRejecting] = useState(false);
+  const [note, setNote] = useState("");
+  const approved = review.state === "approved";
+
+  async function decide(decision: Decision, reason?: string) {
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await api.decide({
+        subject_type: subjectType,
+        subject_id: subjectId,
+        subject_revision: revision,
+        decision,
+        note: reason?.trim() || undefined,
+      });
+      const a = feminine ? "a" : "o";
+      const words = { approved: `aprovad${a}`, rejected: `rejeitad${a}`, revoked: "com aprovação retirada" } as const;
+      notify(`${label} ${words[decision]} (revisão ${result.decision.subject_revision}).`, decision === "rejected" ? "info" : "success");
+      setRejecting(false);
+      setNote("");
+      await onDecided();
+    } catch (failure) {
+      setError(errorMessage(failure));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className={cx("review-card", `review-card--${review.state}`, compact && "review-card--compact")} aria-label={`${title}: ${label}`}>
+      <div className="review-card__head">
+        <h3 className="review-card__title">
+          <ShieldCheck aria-hidden="true" size={16} strokeWidth={2} />
+          {title}
+        </h3>
+        <StatusBadge state={review.state} feminine={feminine} />
+      </div>
+      <p className="review-card__sentence">{decisionSentence(review, revision, feminine)}</p>
+      {children}
+      {blockers.length > 0 && !approved && (
+        <div className="review-card__blockers" data-testid="review-blockers">
+          <p>
+            <strong>Ainda não pode ser aprovad{feminine ? "a" : "o"}:</strong>
+          </p>
+          <ul>
+            {blockers.map((message) => (
+              <li key={message}>{message}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {error && (
+        <p className="review-card__error" role="alert">
+          {error}
+        </p>
+      )}
+      {dirty ? (
+        <p className="review-card__hint">
+          <TriangleAlert aria-hidden="true" size={15} strokeWidth={2} />
+          Salve ou descarte as alterações antes de decidir: a decisão vale para a revisão salva.
+        </p>
+      ) : rejecting ? (
+        <div className="reject-box">
+          <label className="field">
+            <span className="field__label">Motivo da rejeição (opcional)</span>
+            <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} autoFocus />
+          </label>
+          <div className="button-row">
+            <Button variant="danger" icon={X} disabled={busy} onClick={() => void decide("rejected", note)}>
+              Confirmar rejeição da revisão {revision}
+            </Button>
+            <Button variant="ghost" onClick={() => setRejecting(false)}>
+              Cancelar
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <div className="review-card__actions">
+          {approved ? (
+            <Button size={compact ? "sm" : "md"} icon={Undo2} disabled={busy} onClick={() => void decide("revoked")}>
+              Retirar aprovação
+            </Button>
+          ) : (
+            <Button
+              size={compact ? "sm" : "md"}
+              variant="approve"
+              icon={Check}
+              disabled={busy || blockers.length > 0}
+              title={blockers.length > 0 ? blockers.join(" ") : undefined}
+              onClick={() => void decide("approved")}
+            >
+              Aprovar revisão {revision}
+            </Button>
+          )}
+          {review.state !== "rejected" && (
+            <Button size={compact ? "sm" : "md"} variant="ghost" icon={X} disabled={busy} onClick={() => setRejecting(true)}>
+              Rejeitar…
+            </Button>
+          )}
+        </div>
+      )}
+    </section>
   );
 }

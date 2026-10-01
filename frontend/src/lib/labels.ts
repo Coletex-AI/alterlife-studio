@@ -9,7 +9,7 @@ import {
   TriangleAlert,
   type LucideIcon,
 } from "lucide-react";
-import type { BoundaryKind, ReviewState } from "../api/types";
+import type { BoundaryKind, EntityKind, PromptField, ReviewState } from "../api/types";
 
 interface StateText {
   masculine: string;
@@ -88,6 +88,18 @@ export const FIELD_LABELS: Record<string, string> = {
   text: "texto",
   speaker_label: "quem fala",
   deleted: "exclusão",
+  // biblioteca (etapa 2)
+  kind: "tipo",
+  name: "nome",
+  identity_spec: "identidade",
+  style_spec: "estilo",
+  notes: "notas",
+  variant_spec: "o que muda",
+  caption: "legenda",
+  asset_id: "imagem",
+  variant_id: "variante",
+  entity_id: "item",
+  sha256: "SHA-256",
 };
 
 export function fieldList(fields: string[]): string {
@@ -102,3 +114,45 @@ export const DIAGNOSTIC_LEVELS = {
 
 /** Ordem de exibição dos estados em legendas e barras de progresso. */
 export const STATE_ORDER: ReviewState[] = ["approved", "draft", "stale", "rejected", "needs_review"];
+
+// ------------------------------------------------------------------ etapa 2
+
+export const ENTITY_KINDS: Record<EntityKind, { label: string; plural: string }> = {
+  character: { label: "Personagem", plural: "Personagens" },
+  setting: { label: "Cenário", plural: "Cenários" },
+  prop: { label: "Objeto", plural: "Objetos" },
+};
+
+export const ENTITY_KIND_ORDER: EntityKind[] = ["character", "setting", "prop"];
+
+/** Rótulos das revisões de itens, variantes e imagens da biblioteca. */
+export const LIBRARY_CHANGE_KINDS: Record<string, string> = {
+  created: "criado",
+  edited: "editado",
+  deleted: "removido",
+  attached: "imagem ligada",
+  replaced: "imagem trocada",
+  detached: "imagem desligada",
+};
+
+/** Rótulos das revisões de prompt. */
+export const PROMPT_CHANGE_KINDS: Record<string, string> = {
+  generated: "rascunho gerado pelo modelo",
+  edited: "editado",
+  refreshed: "passou a usar as versões atuais",
+  regenerated: "refeito pelo modelo com as versões atuais",
+  proposal_accepted: "proposta do agente aceita",
+};
+
+export const PROMPT_FIELDS: { id: PromptField; label: string; hint: string; required: boolean }[] = [
+  { id: "identity", label: "Identidade", hint: "quem/o que aparece, com a identidade de cada item", required: true },
+  { id: "style", label: "Estilo", hint: "como deve parecer na adaptação", required: true },
+  { id: "composition", label: "Composição", hint: "enquadramento e formato", required: true },
+  { id: "action", label: "Ação", hint: "o que acontece no bloco", required: true },
+  { id: "camera", label: "Câmera", hint: "plano e movimento", required: true },
+  { id: "continuity", label: "Continuidade", hint: "o que precisa ficar igual entre blocos", required: false },
+  { id: "negatives", label: "Evitar", hint: "o que não deve aparecer", required: false },
+  { id: "planned_duration_us", label: "Duração planejada", hint: "em segundos", required: true },
+];
+
+export const PROMPT_FIELD_LABELS: Record<string, string> = Object.fromEntries(PROMPT_FIELDS.map((f) => [f.id, f.label]));

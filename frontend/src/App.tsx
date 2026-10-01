@@ -86,8 +86,8 @@ function Shell() {
           </NavLink>
         </nav>
         <div className="topbar__end">
-          <span className="stage-pill" title="Nesta etapa o estúdio revisa e aprova; não gera mídia nem usa APIs pagas.">
-            Etapa 1 · revisão
+          <span className="stage-pill" title="Nesta etapa o estúdio revisa, cadastra a biblioteca e prepara prompts; não gera mídia nem usa APIs pagas.">
+            Etapa 2 · biblioteca e prompts
           </span>
           <ThemeToggle />
           {route.page !== "new" && (

@@ -3,7 +3,15 @@
 
 export type ReviewState = "draft" | "needs_review" | "approved" | "rejected" | "stale";
 export type Decision = "approved" | "rejected" | "revoked";
-export type SubjectType = "storyboard_block" | "transcript_segment" | "storyboard" | "transcript";
+export type SubjectType =
+  | "storyboard_block"
+  | "transcript_segment"
+  | "storyboard"
+  | "transcript"
+  | "library_entity"
+  | "library_variant"
+  | "library_reference"
+  | "prompt";
 export type BoundaryKind = "approximate_editorial_group" | "human_adjusted";
 export type Availability = "available" | "missing";
 
@@ -264,4 +272,340 @@ export type CompatFormat = "h264_aac_mp4" | "vp9_opus_webm";
 export interface CompatCopyResult {
   media: MediaInfo;
   created: boolean;
+}
+
+// ------------------------------------------------------------------ etapa 2: biblioteca
+// Espelha backend/src/alterlife/domain/library.py.
+
+export type EntityKind = "character" | "setting" | "prop";
+export type LibraryOrigin = "user" | "pilot_suggestion";
+
+export interface ImageAsset {
+  id: string;
+  kind: "reference_image";
+  file_name: string;
+  original_name?: string | null;
+  mime_type: string;
+  sha256: string;
+  size_bytes: number;
+  width?: number | null;
+  height?: number | null;
+  availability: Availability;
+  created_at: string;
+}
+
+export interface UploadResult {
+  asset: ImageAsset;
+  created: boolean;
+}
+
+export interface ReferenceView {
+  id: string;
+  entity_id: string;
+  variant_id?: string | null;
+  caption: string;
+  asset: ImageAsset;
+  revision: number;
+  review: ReviewInfo;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface VariantView {
+  id: string;
+  entity_id: string;
+  name: string;
+  variant_spec: string;
+  notes: string;
+  origin: LibraryOrigin;
+  revision: number;
+  review: ReviewInfo;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface EntityBlock {
+  block_id: string;
+  position: number;
+  title: string;
+  variant_id?: string | null;
+}
+
+export interface EntityView {
+  id: string;
+  project_id: string;
+  kind: EntityKind;
+  name: string;
+  identity_spec: string;
+  style_spec: string;
+  notes: string;
+  origin: LibraryOrigin;
+  suggestion_key?: string | null;
+  revision: number;
+  review: ReviewInfo;
+  variants: VariantView[];
+  references: ReferenceView[];
+  blocks: EntityBlock[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface LibraryView {
+  project_id: string;
+  entities: EntityView[];
+  counts: Record<ReviewState, number>;
+  suggestions_available: boolean;
+}
+
+export interface EntityPatch {
+  kind?: EntityKind;
+  name?: string;
+  identity_spec?: string;
+  style_spec?: string;
+  notes?: string;
+}
+
+export interface VariantPatch {
+  name?: string;
+  variant_spec?: string;
+  notes?: string;
+}
+
+export interface ReferencePatch {
+  asset_id?: string;
+  caption?: string;
+  /** null: a imagem vale para o item todo. */
+  variant_id?: string | null;
+}
+
+export interface ReferenceBrief {
+  id: string;
+  asset_id: string;
+  revision: number;
+  state: ReviewState;
+  caption: string;
+  variant_id?: string | null;
+}
+
+export interface CastMember {
+  entity_id: string;
+  kind: EntityKind;
+  name: string;
+  entity_revision: number;
+  entity_state: ReviewState;
+  variant_id?: string | null;
+  variant_name?: string | null;
+  variant_revision?: number | null;
+  variant_state?: ReviewState | null;
+  references: ReferenceBrief[];
+}
+
+export interface BlockCast {
+  block_id: string;
+  members: CastMember[];
+}
+
+export interface CastLink {
+  entity_id: string;
+  variant_id?: string | null;
+}
+
+export interface SuggestionView {
+  key: string;
+  kind: EntityKind;
+  name: string;
+  identity_spec: string;
+  style_spec: string;
+  notes: string;
+  variants: { key: string; name: string; variant_spec: string }[];
+  block_labels: string[];
+  already_added: boolean;
+}
+
+export interface PilotSuggestionsView {
+  available: boolean;
+  reason?: string | null;
+  items: SuggestionView[];
+}
+
+export interface SuggestionsApplied {
+  created: EntityView[];
+  skipped: string[];
+  links_created: number;
+  missing_block_labels: string[];
+}
+
+// ------------------------------------------------------------------ etapa 2: prompts
+// Espelha backend/src/alterlife/domain/prompts.py.
+
+export type PromptTextField = "identity" | "style" | "composition" | "action" | "camera" | "continuity" | "negatives";
+export type PromptField = PromptTextField | "planned_duration_us";
+
+export interface PromptFields {
+  identity: string;
+  style: string;
+  composition: string;
+  action: string;
+  camera: string;
+  continuity: string;
+  negatives: string;
+  planned_duration_us: number;
+}
+
+export type PromptFieldsPatch = Partial<PromptFields>;
+
+export interface ReferenceVersion {
+  reference_id: string;
+  reference_revision: number;
+  asset_id: string;
+  sha256: string;
+  caption: string;
+}
+
+export interface CastVersion {
+  entity_id: string;
+  entity_revision: number;
+  entity_kind: EntityKind;
+  entity_name: string;
+  variant_id?: string | null;
+  variant_revision?: number | null;
+  variant_name?: string | null;
+  references: ReferenceVersion[];
+}
+
+export interface PromptDependencies {
+  block_id: string;
+  block_revision: number;
+  block_position: number;
+  block_title: string;
+  block_start_us: number;
+  block_end_us: number;
+  cast: CastVersion[];
+  composition_frame_id?: string | null;
+}
+
+export interface DependencyChange {
+  kind: "block" | "entity" | "variant" | "reference" | "cast";
+  subject_id?: string | null;
+  label: string;
+  recorded_revision?: number | null;
+  current_revision?: number | null;
+  message: string;
+}
+
+export interface ApprovalBlocker {
+  kind: "block" | "entity" | "variant" | "reference" | "field" | "dependencies";
+  subject_id?: string | null;
+  label: string;
+  message: string;
+}
+
+export interface PromptView {
+  id: string;
+  project_id: string;
+  block_id: string;
+  revision: number;
+  fields: PromptFields;
+  text: string;
+  dependencies: PromptDependencies;
+  changes: DependencyChange[];
+  blockers: ApprovalBlocker[];
+  can_approve: boolean;
+  review: ReviewInfo;
+  provenance: Record<string, unknown>;
+  pending_proposals: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PromptRevisionEntry {
+  revision: number;
+  change_kind: string;
+  changed_fields: string[];
+  fields: PromptFields;
+  text: string;
+  dependencies: PromptDependencies;
+  provenance: Record<string, unknown>;
+  actor: string;
+  note?: string | null;
+  created_at: string;
+}
+
+export interface CastVersionRef {
+  entity_id: string;
+  entity_revision: number;
+  variant_id?: string | null;
+  variant_revision?: number | null;
+}
+
+export interface BlockPromptEntry {
+  block_id: string;
+  position: number;
+  revision: number;
+  cast: CastMember[];
+  prompt?: PromptView | null;
+}
+
+export interface PromptsBoard {
+  project_id: string;
+  entries: BlockPromptEntry[];
+  counts: Record<ReviewState, number>;
+  without_prompt: number;
+  pending_proposals: number;
+  orphans: PromptView[];
+}
+
+export type ProposalStatus = "pending" | "accepted" | "discarded";
+
+export interface ProposalView {
+  id: string;
+  import_id: string;
+  prompt_id: string;
+  block_id: string;
+  base_revision: number;
+  current_revision: number;
+  based_on_old_revision: boolean;
+  fields: Partial<PromptFields>;
+  differences: string[];
+  rationale?: string | null;
+  status: ProposalStatus;
+  resolved_revision?: number | null;
+  resolved_fields?: string[] | null;
+  resolved_by?: string | null;
+  resolved_at?: string | null;
+  agent?: string | null;
+  file_name?: string | null;
+  imported_at: string;
+}
+
+export interface ProposalImportResult {
+  import_id: string;
+  created: boolean;
+  agent?: string | null;
+  proposals: ProposalView[];
+}
+
+export interface BlockAdaptation {
+  block_id: string;
+  cast: { entity_id: string; kind: EntityKind; name: string; variant_name?: string | null }[];
+  prompt_id?: string | null;
+  prompt_revision?: number | null;
+  prompt_state?: ReviewState | null;
+}
+
+export interface AdaptationOverview {
+  project_id: string;
+  library: {
+    items: number;
+    counts: Record<ReviewState, number>;
+    pending: number;
+    stale: number;
+    suggestions_available: boolean;
+  };
+  prompts: {
+    blocks: number;
+    counts: Record<ReviewState, number>;
+    without_prompt: number;
+    pending_proposals: number;
+  };
 }

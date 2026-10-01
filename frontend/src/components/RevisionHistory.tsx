@@ -21,10 +21,13 @@ interface Props {
   revision: number;
   /** Versão discreta, para usar dentro de linhas de tabela. */
   compact?: boolean;
+  /** Rótulos de tipo de mudança próprios do item (ex.: biblioteca). */
+  changeLabels?: Record<string, string>;
 }
 
 /** Revisões de um bloco ou fala, carregadas ao abrir. Cada revisão guarda o instantâneo completo. */
-export function RevisionHistory({ title, load, revision, compact = false }: Props) {
+export function RevisionHistory({ title, load, revision, compact = false, changeLabels }: Props) {
+  const kinds = changeLabels ? { ...CHANGE_KINDS, ...changeLabels } : CHANGE_KINDS;
   const [entries, setEntries] = useState<RevisionEntry[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loadedFor, setLoadedFor] = useState<number | null>(null);
@@ -59,8 +62,8 @@ export function RevisionHistory({ title, load, revision, compact = false }: Prop
             <li key={entry.revision} className={cx("history__item", entry.revision === revision && "is-current")}>
               <div className="history__line">
                 <span className="history__rev mono">rev {entry.revision}</span>
-                <span>{CHANGE_KINDS[entry.change_kind] ?? entry.change_kind}</span>
-                {entry.changed_fields.length > 0 && entry.change_kind !== "imported" && (
+                <span>{kinds[entry.change_kind] ?? entry.change_kind}</span>
+                {entry.changed_fields.length > 0 && !["imported", "created", "attached"].includes(entry.change_kind) && (
                   <span className="muted"> · {fieldList(entry.changed_fields)}</span>
                 )}
               </div>

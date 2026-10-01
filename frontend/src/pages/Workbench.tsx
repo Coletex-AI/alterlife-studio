@@ -13,13 +13,14 @@ import {
   Keyboard,
   ListChecks,
   RefreshCw,
+  RotateCcw,
   TriangleAlert,
   X,
   type LucideIcon,
 } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { api, errorMessage, urls } from "../api/client";
-import type { Decision, Diagnostics, HistoryEntry, Workspace } from "../api/types";
+import type { AdaptationOverview, Decision, Diagnostics, HistoryEntry, Workspace } from "../api/types";
 import { DiagnosticList } from "../components/Diagnostics";
 import { useConfirm, useToast } from "../components/feedback";
 import { FrameStrip } from "../components/FrameStrip";
@@ -30,11 +31,13 @@ import { Timeline } from "../components/Timeline";
 import { TranscriptEditor } from "../components/TranscriptEditor";
 import { Button, Callout, cx, EmptyState, Kbd } from "../components/ui";
 import { VideoReview } from "../components/VideoReview";
+import { Library } from "./Library";
+import { Prompts } from "./Prompts";
 import { NavLink, paths, useNavigation } from "../navigation";
 import { formatDateTime, formatSeconds } from "../lib/time";
 import { useResource } from "../lib/useResource";
 
-type Tab = "storyboard" | "transcricao" | "historico";
+type Tab = "storyboard" | "transcricao" | "biblioteca" | "prompts" | "historico";
 
 const GUIDE_KEY = "alterlife.guia-estudio";
 
@@ -238,8 +241,14 @@ interface ReviewProps {
   diagnostics: Diagnostics | null;
 }
 
-function ReviewScreen({ workspace, reloading, reload, diagnostics }: ReviewProps) {
+function ReviewScreen({ workspace, reloading, reload: reloadWorkspace, diagnostics }: ReviewProps) {
   const player = usePlayer();
+  const overview = useResource<AdaptationOverview>(() => api.adaptationOverview(workspace.project.id), workspace.project.id);
+  const reloadOverview = overview.reload;
+  // Mudanças no storyboard podem desatualizar prompts: o resumo da adaptação acompanha.
+  const reload = useCallback(async () => {
+    await Promise.all([reloadWorkspace(), reloadOverview()]);
+  }, [reloadWorkspace, reloadOverview]);
   const notify = useToast();
   const confirm = useConfirm();
   const { setGuard } = useNavigation();
@@ -355,7 +364,7 @@ function ReviewScreen({ workspace, reloading, reload, diagnostics }: ReviewProps
   const project = workspace.project;
   const storyboardPending = workspace.storyboard_review.total - (workspace.storyboard_review.counts.approved ?? 0);
   const transcriptPending = workspace.transcript_review.total - (workspace.transcript_review.counts.approved ?? 0);
-  const tabs: { id: Tab; label: string; pending?: number; blocked?: boolean }[] = [
+  const tabs: { id: Tab; label: string; pending?: number; blocked?: boolean; empty?: boolean; stale?: number; proposals?: number }[] = [
     {
       id: "storyboard",
       label: "Storyboard",
@@ -363,6 +372,21 @@ function ReviewScreen({ workspace, reloading, reload, diagnostics }: ReviewProps
       blocked: (workspace.storyboard_review.problems?.length ?? 0) > 0,
     },
     { id: "transcricao", label: "Transcrição", pending: transcriptPending },
+    {
+      id: "biblioteca",
+      label: "Biblioteca",
+      pending: overview.data ? overview.data.library.pending : undefined,
+      empty: overview.data?.library.items === 0,
+    },
+    {
+      id: "prompts",
+      label: "Prompts",
+      pending: overview.data
+        ? overview.data.prompts.blocks - (overview.data.prompts.counts.approved ?? 0)
+        : undefined,
+      stale: overview.data ? overview.data.prompts.counts.stale + overview.data.library.stale : 0,
+      proposals: overview.data?.prompts.pending_proposals ?? 0,
+    },
     { id: "historico", label: "Histórico do projeto" },
   ];
 
@@ -474,7 +498,21 @@ function ReviewScreen({ workspace, reloading, reload, diagnostics }: ReviewProps
               >
                 {item.id === "historico" && <HistoryIcon aria-hidden="true" size={15} strokeWidth={2} />}
                 {item.label}{" "}
-                {item.pending !== undefined &&
+                {item.id === "prompts" && (item.stale ?? 0) > 0 && (
+                  <span className="tabs__stale" title="Há aprovações desatualizadas na biblioteca ou nos prompts">
+                    <RotateCcw aria-hidden="true" size={13} strokeWidth={2.25} />
+                    <span className="mono">{item.stale}</span>
+                    <span className="sr-only"> desatualizado(s)</span>
+                  </span>
+                )}
+                {item.id === "prompts" && (item.proposals ?? 0) > 0 && (
+                  <span className="tabs__proposals" title="Propostas do agente aguardando comparação">
+                    <span className="mono">{item.proposals}</span> proposta{item.proposals === 1 ? "" : "s"}
+                  </span>
+                )}
+                {item.empty ? (
+                  <span className="tabs__empty">vazia</span>
+                ) : item.pending !== undefined &&
                   (item.pending > 0 ? (
                     <span className="tabs__count">
                       <span className="mono">{item.pending}</span> {item.pending === 1 ? "pendente" : "pendentes"}
@@ -555,11 +593,29 @@ function ReviewScreen({ workspace, reloading, reload, diagnostics }: ReviewProps
             </section>
           )}
 
+          {tab === "biblioteca" && (
+            <section id="panel-biblioteca" role="tabpanel" aria-labelledby="tab-biblioteca" className="tabpanel">
+              <Library workspace={workspace} onDirtyChange={setDirty} onChanged={reloadOverview} />
+            </section>
+          )}
+
+          {tab === "prompts" && (
+            <section id="panel-prompts" role="tabpanel" aria-labelledby="tab-prompts" className="tabpanel">
+              <Prompts
+                workspace={workspace}
+                selectedBlockId={selected?.id ?? null}
+                onSelectBlock={(id) => void selectBlock(id)}
+                onDirtyChange={setDirty}
+                onChanged={reloadOverview}
+              />
+            </section>
+          )}
+
           {tab === "historico" && (
             <section id="panel-historico" role="tabpanel" aria-labelledby="tab-historico" className="tabpanel">
               <ProjectHistory
                 projectId={project.id}
-                stamp={`${project.storyboard_revision}-${project.transcript_revision}-${workspace.media.length}-${project.updated_at}`}
+                stamp={`${project.storyboard_revision}-${project.transcript_revision}-${workspace.media.length}-${project.updated_at}-${JSON.stringify(overview.data ?? {})}`}
               />
             </section>
           )}
@@ -583,6 +639,24 @@ const EVENT_GROUPS: Record<string, { label: string; tone: string }> = {
   segment_created: { label: "Edição", tone: "draft" },
   segment_deleted: { label: "Exclusão", tone: "rejected" },
   compat_copy_created: { label: "Mídia", tone: "accent" },
+  library_entity_created: { label: "Biblioteca", tone: "accent" },
+  library_entity_updated: { label: "Biblioteca", tone: "draft" },
+  library_entity_deleted: { label: "Biblioteca", tone: "rejected" },
+  library_variant_created: { label: "Biblioteca", tone: "accent" },
+  library_variant_updated: { label: "Biblioteca", tone: "draft" },
+  library_variant_deleted: { label: "Biblioteca", tone: "rejected" },
+  library_reference_attached: { label: "Imagem", tone: "accent" },
+  library_reference_updated: { label: "Imagem", tone: "draft" },
+  library_reference_detached: { label: "Imagem", tone: "rejected" },
+  reference_image_uploaded: { label: "Imagem", tone: "accent" },
+  block_cast_updated: { label: "Elenco", tone: "draft" },
+  entity_blocks_updated: { label: "Elenco", tone: "draft" },
+  prompt_created: { label: "Prompt", tone: "accent" },
+  prompt_updated: { label: "Prompt", tone: "draft" },
+  prompt_refreshed: { label: "Prompt", tone: "draft" },
+  prompt_proposals_imported: { label: "Proposta", tone: "accent" },
+  prompt_proposal_accepted: { label: "Proposta", tone: "draft" },
+  prompt_proposal_discarded: { label: "Proposta", tone: "neutral" },
 };
 
 function eventGroup(entry: HistoryEntry): { label: string; tone: string } {

@@ -1,6 +1,30 @@
 // Cliente da API local. Erros do servidor chegam como { detail: { code, message, ... } }.
 import type {
+  AdaptationOverview,
+  BlockAdaptation,
+  BlockCast,
   BlockPatch,
+  CastLink,
+  CastVersionRef,
+  EntityKind,
+  EntityPatch,
+  EntityView,
+  LibraryView,
+  PilotSuggestionsView,
+  PromptField,
+  PromptFieldsPatch,
+  PromptRevisionEntry,
+  PromptsBoard,
+  PromptView,
+  ProposalImportResult,
+  ProposalStatus,
+  ProposalView,
+  ReferencePatch,
+  ReferenceView,
+  SuggestionsApplied,
+  UploadResult,
+  VariantPatch,
+  VariantView,
   BlockView,
   CompatCopyResult,
   CompatFormat,
@@ -39,38 +63,53 @@ export class ApiError extends Error {
 const NETWORK_MESSAGE =
   "Não foi possível falar com o servidor local. Confira se a janela do AlterLife Studio continua aberta.";
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+/** Corpo enviado como está (imagem ou arquivo de proposta), com o nome original no cabeçalho. */
+interface RawBody {
+  raw: Blob;
+  contentType: string;
+  fileName?: string;
+}
+
+async function request<T>(method: string, path: string, body?: unknown, rawBody?: RawBody): Promise<T> {
   let response: Response;
+  const headers: Record<string, string> = { Accept: "application/json" };
+  let payload: BodyInit | undefined;
+  if (rawBody) {
+    headers["Content-Type"] = rawBody.contentType;
+    if (rawBody.fileName) headers["X-Nome-Arquivo"] = encodeURIComponent(rawBody.fileName);
+    payload = rawBody.raw;
+  } else if (body !== undefined) {
+    headers["Content-Type"] = "application/json";
+    payload = JSON.stringify(body);
+  }
   try {
-    response = await fetch(path, {
-      method,
-      headers: body === undefined ? { Accept: "application/json" } : { "Content-Type": "application/json", Accept: "application/json" },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
+    response = await fetch(path, { method, headers, body: payload });
   } catch {
     throw new ApiError(0, "network_error", NETWORK_MESSAGE);
   }
   if (response.status === 204) {
     return undefined as T;
   }
-  let payload: unknown = null;
+  let data: unknown = null;
   const text = await response.text();
   if (text) {
     try {
-      payload = JSON.parse(text);
+      data = JSON.parse(text);
     } catch {
-      payload = null;
+      data = null;
     }
   }
   if (!response.ok) {
-    const detail = (payload as { detail?: Record<string, unknown> } | null)?.detail;
+    const detail = (data as { detail?: Record<string, unknown> } | null)?.detail;
     const code = typeof detail?.code === "string" ? detail.code : `http_${response.status}`;
     const message =
       typeof detail?.message === "string" ? detail.message : `O servidor respondeu ${response.status}.`;
     throw new ApiError(response.status, code, message, detail ?? {});
   }
-  return payload as T;
+  return data as T;
 }
+
+const enc = encodeURIComponent;
 
 export const api = {
   diagnostics: () => request<Diagnostics>("GET", "/api/diagnostics"),
@@ -142,13 +181,93 @@ export const api = {
 
   createCompatCopy: (mediaId: string, format: CompatFormat, reason: Record<string, unknown>) =>
     request<CompatCopyResult>("POST", `/api/media/${encodeURIComponent(mediaId)}/compat-copy`, { format, reason }),
+
+  // ---------------------------------------------------------------- biblioteca
+  adaptationOverview: (projectId: string) =>
+    request<AdaptationOverview>("GET", `/api/projects/${enc(projectId)}/adaptation/overview`),
+  adaptation: (projectId: string) => request<BlockAdaptation[]>("GET", `/api/projects/${enc(projectId)}/adaptation`),
+  getLibrary: (projectId: string) => request<LibraryView>("GET", `/api/projects/${enc(projectId)}/library`),
+  createEntity: (
+    projectId: string,
+    data: { kind: EntityKind; name: string; identity_spec?: string; style_spec?: string; notes?: string },
+  ) => request<EntityView>("POST", `/api/projects/${enc(projectId)}/library/entities`, data),
+  updateEntity: (entityId: string, expectedRevision: number, patch: EntityPatch) =>
+    request<EntityView>("PATCH", `/api/library/entities/${enc(entityId)}`, { expected_revision: expectedRevision, patch }),
+  deleteEntity: (entityId: string, expectedRevision: number) =>
+    request<void>("DELETE", `/api/library/entities/${enc(entityId)}?expected_revision=${expectedRevision}`),
+  entityRevisions: (entityId: string) => request<RevisionEntry[]>("GET", `/api/library/entities/${enc(entityId)}/revisions`),
+
+  addVariant: (entityId: string, data: { name: string; variant_spec?: string; notes?: string }) =>
+    request<VariantView>("POST", `/api/library/entities/${enc(entityId)}/variants`, data),
+  updateVariant: (variantId: string, expectedRevision: number, patch: VariantPatch) =>
+    request<VariantView>("PATCH", `/api/library/variants/${enc(variantId)}`, { expected_revision: expectedRevision, patch }),
+  deleteVariant: (variantId: string, expectedRevision: number) =>
+    request<void>("DELETE", `/api/library/variants/${enc(variantId)}?expected_revision=${expectedRevision}`),
+  variantRevisions: (variantId: string) => request<RevisionEntry[]>("GET", `/api/library/variants/${enc(variantId)}/revisions`),
+
+  uploadImage: (projectId: string, file: Blob, fileName?: string) =>
+    request<UploadResult>("POST", `/api/projects/${enc(projectId)}/library/uploads`, undefined, {
+      raw: file,
+      contentType: file.type || "application/octet-stream",
+      fileName,
+    }),
+  attachReference: (entityId: string, data: { asset_id: string; variant_id?: string | null; caption?: string }) =>
+    request<ReferenceView>("POST", `/api/library/entities/${enc(entityId)}/references`, data),
+  updateReference: (referenceId: string, expectedRevision: number, patch: ReferencePatch) =>
+    request<ReferenceView>("PATCH", `/api/library/references/${enc(referenceId)}`, { expected_revision: expectedRevision, patch }),
+  detachReference: (referenceId: string, expectedRevision: number) =>
+    request<void>("DELETE", `/api/library/references/${enc(referenceId)}?expected_revision=${expectedRevision}`),
+  referenceRevisions: (referenceId: string) =>
+    request<RevisionEntry[]>("GET", `/api/library/references/${enc(referenceId)}/revisions`),
+
+  setBlockCast: (blockId: string, links: CastLink[]) => request<BlockCast>("PUT", `/api/blocks/${enc(blockId)}/cast`, { links }),
+  setEntityBlocks: (entityId: string, blocks: { block_id: string; variant_id?: string | null }[]) =>
+    request<EntityView>("PUT", `/api/library/entities/${enc(entityId)}/blocks`, { blocks }),
+
+  pilotSuggestions: (projectId: string) =>
+    request<PilotSuggestionsView>("GET", `/api/projects/${enc(projectId)}/library/suggestions`),
+  applySuggestions: (projectId: string, keys: string[], linkBlocks: boolean) =>
+    request<SuggestionsApplied>("POST", `/api/projects/${enc(projectId)}/library/suggestions`, { keys, link_blocks: linkBlocks }),
+
+  // ---------------------------------------------------------------- prompts
+  promptsBoard: (projectId: string) => request<PromptsBoard>("GET", `/api/projects/${enc(projectId)}/prompts`),
+  createPrompt: (blockId: string, data: { expected_block_revision: number; entity_versions: CastVersionRef[]; fields?: PromptFieldsPatch }) =>
+    request<PromptView>("POST", `/api/blocks/${enc(blockId)}/prompt`, data),
+  getPrompt: (promptId: string) => request<PromptView>("GET", `/api/prompts/${enc(promptId)}`),
+  updatePrompt: (promptId: string, expectedRevision: number, patch: PromptFieldsPatch) =>
+    request<PromptView>("PATCH", `/api/prompts/${enc(promptId)}`, { expected_revision: expectedRevision, patch }),
+  refreshPrompt: (
+    promptId: string,
+    data: { expected_revision: number; expected_block_revision: number; entity_versions: CastVersionRef[]; mode: "keep_fields" | "regenerate" },
+  ) => request<PromptView>("POST", `/api/prompts/${enc(promptId)}/refresh`, data),
+  promptRevisions: (promptId: string) => request<PromptRevisionEntry[]>("GET", `/api/prompts/${enc(promptId)}/revisions`),
+
+  importProposal: (projectId: string, file: Blob, fileName?: string) =>
+    request<ProposalImportResult>("POST", `/api/projects/${enc(projectId)}/prompt-proposals`, undefined, {
+      raw: file,
+      contentType: "application/json",
+      fileName,
+    }),
+  listProposals: (projectId: string, status?: ProposalStatus) =>
+    request<ProposalView[]>(
+      "GET",
+      `/api/projects/${enc(projectId)}/prompt-proposals${status ? `?status=${status}` : ""}`,
+    ),
+  acceptProposal: (proposalId: string, expectedPromptRevision: number, fields: PromptField[]) =>
+    request<PromptView>("POST", `/api/prompt-proposals/${enc(proposalId)}/accept`, {
+      expected_prompt_revision: expectedPromptRevision,
+      fields,
+    }),
+  discardProposal: (proposalId: string) => request<ProposalView>("POST", `/api/prompt-proposals/${enc(proposalId)}/discard`),
 };
 
 export const urls = {
   media: (mediaId: string) => `/api/media/${encodeURIComponent(mediaId)}/content`,
   asset: (assetId: string) => `/api/assets/${encodeURIComponent(assetId)}/content`,
-  export: (projectId: string, file: "storyboard.json" | "storyboard.md" | "transcript.srt" | "review-package.zip") =>
-    `/api/projects/${encodeURIComponent(projectId)}/exports/${file}`,
+  export: (
+    projectId: string,
+    file: "storyboard.json" | "storyboard.md" | "transcript.srt" | "review-package.zip" | "prompt-package.zip",
+  ) => `/api/projects/${encodeURIComponent(projectId)}/exports/${file}`,
 };
 
 export function errorMessage(error: unknown): string {
