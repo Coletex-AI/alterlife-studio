@@ -25,7 +25,7 @@ export interface PlayerApi {
   ready: boolean;
   /** Prévia em curso ou recém-terminada; some ao buscar ou tocar de outro jeito. */
   preview: PreviewState | null;
-  /** Tempo do quadro exibido (requestVideoFrameCallback), quando o navegador informa; null se não. */
+  /** Tempo do quadro na tela com o vídeo parado (requestVideoFrameCallback), quando o navegador informa; null se não. */
   frameUs: number | null;
   seekTo: (us: number) => void;
   /** Toca de `startUs` e pausa sozinho antes de `endUs` (fim exclusivo). */
@@ -48,6 +48,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const previewRef = useRef<PreviewState | null>(null);
   const [preview, setPreviewState] = useState<PreviewState | null>(null);
   const [frameUs, setFrameUs] = useState<number | null>(null);
+  const shownUs = useRef<number | null>(null);
   const setPreview = useCallback((next: PreviewState | null) => {
     previewRef.current = next;
     setPreviewState(next);
@@ -109,6 +110,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         // Tocar pelo controle do vídeo depois de uma prévia: a prévia acabou de vez.
         if (previewRef.current?.status === "ended") setPreview(null);
         setPlaying(true);
+        setFrameUs(null);
         stopLoop();
         frame.current = requestAnimationFrame(loop);
       };
@@ -116,21 +118,29 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         setPlaying(false);
         stopLoop();
         publish(true);
+        setFrameUs(shownUs.current);
       };
       const onTime = () => publish(true);
-      // Tempo do quadro de fato exibido depois de uma busca, quando o navegador informa (Chromium, Safari).
-      const frameCallback = (element as HTMLVideoElement & {
+      // Tempo do quadro de fato posto na tela, quando o navegador informa (Chromium, Safari). O Chromium às vezes
+      // desenha o quadro buscado antes do evento "seeked"; por isso o pedido fica sempre armado, em vez de ser
+      // feito só ao terminar a busca. Busca que não muda de quadro não desenha nada: continua valendo o anterior.
+      const video = element as HTMLVideoElement & {
         requestVideoFrameCallback?: (callback: (now: number, meta: { mediaTime: number }) => void) => number;
-      }).requestVideoFrameCallback;
+        cancelVideoFrameCallback?: (handle: number) => void;
+      };
+      let frameRequest: number | null = null;
+      const onFrame = (_now: number, meta: { mediaTime: number }) => {
+        shownUs.current = Math.round(meta.mediaTime * US_PER_SECOND);
+        if (video.paused) setFrameUs(shownUs.current);
+        frameRequest = video.requestVideoFrameCallback!(onFrame);
+      };
+      if (typeof video.requestVideoFrameCallback === "function") frameRequest = video.requestVideoFrameCallback(onFrame);
       const onSeeked = () => {
         const current = previewRef.current;
         if (current?.status === "ended" && Math.abs(element.currentTime * US_PER_SECOND - (current.restUs ?? -1)) > 1_000) {
           setPreview(null); // a pessoa levou o vídeo a outro instante
         }
         publish(true);
-        if (typeof frameCallback === "function") {
-          frameCallback.call(element, (_now, meta) => setFrameUs(Math.round(meta.mediaTime * US_PER_SECOND)));
-        }
       };
       const onMetadata = () => {
         if (pendingSeek.current !== null) {
@@ -149,6 +159,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       for (const [name, handler] of events) element.addEventListener(name, handler);
       detach.current = () => {
         for (const [name, handler] of events) element.removeEventListener(name, handler);
+        if (frameRequest !== null) video.cancelVideoFrameCallback?.(frameRequest);
+        shownUs.current = null;
+        setFrameUs(null);
       };
     },
     [loop, publish, stopLoop, setPreview],
@@ -156,9 +169,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
   const seekInternal = useCallback((us: number) => {
     const target = Math.max(0, Math.round(us));
-    setCurrentUs(target);
-    setFrameUs(null);
     const video = videoRef.current;
+    setCurrentUs(target);
     if (!video || video.readyState < 1) {
       pendingSeek.current = target;
       return;

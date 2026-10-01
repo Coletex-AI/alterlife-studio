@@ -101,15 +101,20 @@ export async function audit(page: Page, label: string) {
   const blocking = results.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
   const others = results.violations.filter((v) => !blocking.includes(v));
   // Contraste que o axe não conseguiu decidir (ex.: texto sobre degradê) não conta como violação, mas fica registrado.
-  const undecided = results.incomplete
-    .filter((v) => v.id === "color-contrast")
-    .flatMap((v) => v.nodes.map((n) => `${n.target.join(" ")} (${n.any.map((c) => (c.data as { messageKey?: string } | null)?.messageKey ?? "?").join(",")})`));
+  const reasons = new Map<string, number>();
+  for (const v of results.incomplete.filter((item) => item.id === "color-contrast")) {
+    for (const n of v.nodes) {
+      const key = n.any.map((c) => (c.data as { messageKey?: string } | null)?.messageKey ?? "?").join(",");
+      reasons.set(key, (reasons.get(key) ?? 0) + 1);
+    }
+  }
+  const undecided = [...reasons].map(([reason, count]) => `${reason}: ${count}`);
   test.info().annotations.push({
     type: `axe: ${label}`,
     description:
       `${blocking.length} sérias/críticas; ${others.length} menores` +
       (others.length ? ` (${others.map((v) => `${v.id}/${v.impact}`).join(", ")})` : "") +
-      (undecided.length ? `; contraste não decidido pelo axe: ${undecided.join(", ")}` : ""),
+      (undecided.length ? `; contraste não decidido pelo axe (por motivo): ${undecided.join(", ")}` : ""),
   });
   const contrast = blocking.find((v) => v.id === "color-contrast");
   let details: ContrastEvidence[] = [];

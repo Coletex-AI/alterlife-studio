@@ -165,7 +165,8 @@ test("importar o piloto pelo assistente, revisar, aprovar, desatualizar e persis
   await expect(page.getByTestId("segment-row-6")).toContainText("I've got a great idea to become rich.");
 
   // 13. SRT exportado: 31 falas, a que cruza o limite aparece uma vez, com o texto editado.
-  const projectId = new URL(page.url()).hash.split("/").pop() as string;
+  // O endereço do estúdio guarda o bloco aberto (#/projeto/<id>?bloco=<id>).
+  const projectId = /#\/projeto\/([0-9a-f-]{36})/.exec(page.url())![1]!;
   const srt = await (await request.get(`/api/projects/${projectId}/exports/transcript.srt`)).text();
   expect(srt.split(" --> ")).toHaveLength(32);
   expect(srt.split("Skinnier than me.")).toHaveLength(2);

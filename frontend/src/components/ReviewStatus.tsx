@@ -222,7 +222,7 @@ export function ReviewCard({
   }
 
   return (
-    <section className={cx("review-card", `review-card--${review.state}`, compact && "review-card--compact")} aria-label={`${title}: ${label}`}>
+    <section className={cx("review-card", `review-card--${review.state}`, compact && "review-card--compact")} aria-label={title.includes(label) ? title : `${title}: ${label}`}>
       <div className="review-card__head">
         <h3 className="review-card__title">
           <ShieldCheck aria-hidden="true" size={16} strokeWidth={2} />
