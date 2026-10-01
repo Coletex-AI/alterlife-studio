@@ -41,6 +41,15 @@ pelo usuário em 01/10/2026, registrado como foi entregue (bytes exatos, CRLF; S
 O plano original em `pacote/` continua preservado e é a base; o adendo o complementa. `pacote/` e
 `pacote/manifesto-arquivos.json` não foram alterados (o gancho do pytest conferiu os 54 hashes em cada execução).
 
+**Evolução futura da Biblioteca (só direção, não autorizada):**
+[`docs/planejamento/ideia-biblioteca-imagem-reutilizacao-2026-10-01.md`](planejamento/ideia-biblioteca-imagem-reutilizacao-2026-10-01.md)
+(bytes exatos; SHA-256 `c786278a39696098bc399954582657b0099b541bd36f0e0a4cfe5c9c098d9ed1`) — cadastro a partir de
+uma imagem com proposta editável (sem salvar nem aprovar sozinho; só características visíveis), assets reutilizáveis
+entre projetos com identidade separada de aparências, roupas, poses e transformações, sem que a mudança numa história
+altere outra em silêncio, pacotes de exportação/importação com revisão de duplicatas e método de leitura de imagem e
+custo a definir depois, sem serviço pago. Não é dependência da etapa 3. Índice de todos os documentos de planejamento:
+[`docs/planejamento/LEIA-ME.md`](planejamento/LEIA-ME.md).
+
 ## Próxima ação
 
 1. **Usuário: experimentar o refino no Windows** — atualizar pela branch `claude/brave-fermat-zuqffm` e seguir o
