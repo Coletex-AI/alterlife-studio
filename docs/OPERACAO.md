@@ -262,7 +262,9 @@ O Estúdio continua o lugar de corrigir (limites, falas, frame de referência) e
 
 - **Cancelar** encerra o passo em andamento (inclusive o processo do vTower/TVideo) e não grava a análise pela
   metade.
-- **Tentar de novo** depois de uma falha reaproveita os passos que já tinham terminado com a mesma entrada.
+- **Retomar** depois de uma falha reaproveita os passos que já tinham terminado com a mesma entrada (ex.: uma
+  falha nos frames não faz baixar nem transcrever de novo). É a mesma tarefa, na tentativa seguinte. A tarefa de
+  link fica ligada ao projeto que ela criou e aparece na página **Análise** dele.
 - Se o estúdio for fechado no meio, na próxima abertura: um passo **local** (FFmpeg, análise) volta sozinho para a
   fila; um passo de **rede** (download pelo vTower) fica **Interrompido** e espera você clicar em *Retomar* — nada
   de rede se repete sozinho.
@@ -284,12 +286,17 @@ No projeto, **Análise** mostra cada execução da análise automática:
   entre falas, divisão regular dita como tal). Três coisas ficam separadas: o **limite visual**, os **tempos das
   falas** (nunca cortados nem movidos para caber num bloco: o limite vai para uma pausa perto, ou a fala fica
   marcada como atravessando) e o **frame de referência**.
-- **Frames observados** com nitidez (relativa à mediana do próprio vídeo), exposição e o motivo da escolha;
-  parecidos ficam no mesmo grupo sem perder o instante. Com muitos frames, a lista abre só com o representativo de
+- **Frames observados** com nitidez (relativa à mediana do próprio vídeo), exposição e o motivo da escolha. O frame
+  mais tardio possível é o **último quadro decodificável** da imagem, não o fim do arquivo (que é exclusivo e pode
+  ter áudio depois): um pedido depois dele vai para ele, com o motivo "último quadro do vídeo". Parecidos ficam no
+  mesmo grupo sem perder o instante. Com muitos frames, a lista abre só com o representativo de
   cada bloco (*Mostrar todos*). Numa proposta, marque **adotar** e *Acrescentar ao projeto* para levar um frame aos
   frames do projeto, um a um.
 - **Comparação com a referência do projeto** (nas propostas): distância de cada limite da referência para o limite
-  sugerido mais perto, blocos sem frame nítido e, quando a análise transcreveu, a diferença de palavras e de tempos.
+  sugerido mais perto, blocos sem frame nítido e, quando a análise transcreveu, a diferença de palavras (trocadas, a
+  mais ou a menos, no texto inteiro em minúsculas e sem pontuação) e de tempos, dizendo com qual transcrição e contra
+  quais falas (as aprovadas por você ou as atuais do projeto). Sem fala pareada, o desvio de tempo é dito como "não
+  medido".
   A referência é **humana** só se os blocos e as falas do projeto estiverem aprovados por você; senão o relatório
   diz que é parcial ou automática. No piloto, aparecem os **pontos de inspeção conhecidos**: o limite aproximado
   02/03 (16,5 s) e o riso não transcrito (~16 s). Mais frames ou blocos não é sinal de qualidade maior.
@@ -548,6 +555,7 @@ Etapa 3, no `alterlife.toml` (todas opcionais; o exemplo comentado está em `alt
 | `[ferramentas] tvideo_modelo` | modelo do perfil básico (padrão `base`); só vale se a função do TVideo receber o modelo — o TVideo instalado usa o da configuração dele |
 | `[ferramentas] tvideo_modelo_preciso` | modelo do perfil preciso; precisa já estar no computador (sem ele, o perfil fica indisponível) |
 | `[ferramentas] procurar_na_area_de_trabalho` | `false` desliga a busca das pastas na Área de Trabalho (padrão `true`) |
+| `[ferramentas] procurar_modelos_nos_caches` | `false` desliga a busca de modelos nos caches do usuário (`%USERPROFILE%\.cache\whisper`, Hugging Face); padrão `true`. Os testes sempre a desligam |
 | `[ferramentas] tvideo_pasta_modelos` | pasta extra onde procurar os modelos do Whisper, se não estiverem na pasta do TVideo nem em `%USERPROFILE%\.cache\whisper` ou no cache do Hugging Face |
 | `[ferramentas] tempo_limite_download_s`, `tempo_limite_transcricao_s` | tempos limite (padrão 1800 e 3600 s) |
 | `[importacao] tamanho_maximo_video_mb` | limite do vídeo enviado pelo computador (padrão 4096) |

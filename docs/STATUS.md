@@ -1,16 +1,17 @@
 # STATUS — AlterLife Studio
 
-Fonte da verdade para retomada. Atualizado em 01/10/2026 (19h19, horário de Brasília). A **etapa 3 foi
-entregue (`7509e66`), revisada pelo usuário no Windows e NÃO está aceita**. Esta rodada corrige os achados da revisão
-(contrato real do vTower, cookies padrão do vTower, testes que achavam as ferramentas reais, contrato UTF-8 do
-executor, capacidades reais do TVideo) e foi **testada na nuvem com vTower e TVideo simulados nos contratos
-relatados**. OCR, tradução, sons fora da fala exportada, três vídeos de referência e a comparação humana real
-continuam **pendentes**. Parado para nova validação no Windows (regra do `CLAUDE.md`). **Não iniciar a etapa 4.**
+Fonte da verdade para retomada. Atualizado em 01/10/2026 (19h58, horário de Brasília). A **etapa 3 continua
+NÃO aceita**. Esta rodada corrige a **falha real do frame final** relatada com `885f8c4` (o último frame pedido no fim
+exclusivo do vídeo), permite **retomar a mesma tarefa** sem baixar nem transcrever de novo, liga a tarefa de link ao
+projeto e trata as duas pendências mencionadas (isolamento do cache de modelos nos testes e texto da comparação de
+falas — interpretadas, porque a descrição delas não chegou a esta sessão). Testado na nuvem com vídeos sintéticos e
+vTower/TVideo simulados. OCR, tradução, sons fora da fala exportada, três vídeos de referência e a comparação humana
+real continuam **pendentes**. Parado para validação no Windows (regra do `CLAUDE.md`). **Não iniciar a etapa 4.**
 
 > **Branch da entrega: `claude/brave-fermat-zuqffm`** — é por ela que a etapa 3 chega, pelo `baixar-ou-atualizar.bat`
 > (que continua com `set "ALTERLIFE_BRANCH=claude/brave-fermat-zuqffm"`) ou por `git pull`. O trabalho é feito em
 > `claude/determined-hopper-cx0yy3` e `claude/brave-fermat-zuqffm` é **avançada por fast-forward** até o commit deste
-> STATUS, depois de conferir que não há divergência (o remoto estava em `b9a68c9`, ancestral da entrega). Sem force
+> STATUS, depois de conferir que não há divergência (o remoto estava em `885f8c4`, ancestral da entrega). Sem force
 > push e sem reescrever histórico. As duas branches apontam para o mesmo commit.
 
 ## Etapa atual
@@ -25,7 +26,8 @@ continuam **pendentes**. Parado para nova validação no Windows (regra do `CLAU
   [Refino da etapa 2](#refino-da-etapa-2-01102026),
   [Revisão Windows de a7beead](#revisão-windows-de-a7beead-relato-externo--o-que-foi-reproduzido-aqui) e
   [Etapa 2 — entrega](#etapa-2--entrega-01102026).
-- **Etapa 3 — entregue (`7509e66`), revisada pelo usuário no Windows e não aceita.** Correções desta rodada:
+- **Etapa 3 — entregue (`7509e66`), revisada pelo usuário no Windows e não aceita.** Última rodada:
+  [falha do frame final em 885f8c4](#falha-do-frame-final-em-885f8c4-e-correções-01102026). Rodada anterior:
   [Revisão Windows de 7509e66 e correções](#revisão-windows-de-7509e66-e-correções-01102026), com as
   [pendências](#pendências-da-etapa-3-não-aceita). Entrega original: [Etapa 3 — entrega](#etapa-3--entrega-01102026).
   Nenhum download real nem transcrição real foi feito daqui (a transcrição real de 12 s foi feita pelo usuário).
@@ -60,12 +62,14 @@ custo a definir depois, sem serviço pago. Não é dependência da etapa 3. Índ
 
 ## Próxima ação
 
-1. **Usuário: nova validação da etapa 3 no Windows** — atualizar pela branch `claude/brave-fermat-zuqffm` e seguir o
+1. **Usuário: retomar a tarefa que falhou** (projeto Bebe tomate) pelo
+   [roteiro de retomada](#roteiro-de-retomada-no-windows), sem recriá-la.
+2. **Usuário: continuar a validação da etapa 3 no Windows** — atualizar pela branch `claude/brave-fermat-zuqffm` e seguir o
    [roteiro de validação](#roteiro-de-validação-no-windows-etapa-3): testes do backend (os 2 que falharam), Ambiente
    com as capacidades reais, **vídeo local primeiro**, o **piloto completo** com o TVideo real (comparação humana) e
    só depois um link autorizado. **A etapa 4 não começa sem nova autorização.**
-2. ~~Experimentar o refino da etapa 2 no Windows~~ — **feito pelo usuário** (`b9a68c9`; ver *Etapa atual*).
-3. ~~Revisar a correção do código de saída no Windows~~ — **feito pelo usuário**: `tests\test_atualizador.py` →
+3. ~~Experimentar o refino da etapa 2 no Windows~~ — **feito pelo usuário** (`b9a68c9`; ver *Etapa atual*).
+4. ~~Revisar a correção do código de saída no Windows~~ — **feito pelo usuário**: `tests\test_atualizador.py` →
    **38 passaram**, entre eles os 3 `test_cmd_*`, que executam o .bat inteiro por `cmd.exe /d /c` (sucesso = 0 numa
    atualização que troca o próprio .bat; recusa por alteração local = 1; Git sem alcançar o repositório = 2).
 
@@ -89,6 +93,95 @@ do SmartScreen no .bat baixado, estúdio aberto, sem internet e abrir o `iniciar
 6. **Sem internet**: desligar a rede e rodar → "Não consegui falar com o GitHub", código 2, janela aberta.
 7. ~~**Testes automatizados no Windows**~~ — **feito: 38 passaram** (`powershell.exe` 5.1, o `cmd.exe` e o Git do
    computador, em pastas temporárias, sem tocar na sua cópia nem nos seus dados).
+
+## Falha do frame final em 885f8c4 e correções (01/10/2026)
+
+Relatório do usuário guardado em bytes exatos:
+[`falha-frame-final-885f8c4.md`](planejamento/falha-frame-final-885f8c4.md) (SHA-256
+`fbf712b356a9df5275d14b89f3fe1c5ad3dbb3433ffafd49fc3db01b3c6fcdbb`). **A etapa 3 continua não aceita.** A etapa 4 não
+foi iniciada.
+
+### Relato do usuário (Windows, não executado por mim)
+
+Projeto "Bebe tomate" (`339ac3ee-…`), tarefa `50f2b890-…`: download, registro, áudio, transcrição, leitura das imagens
+e blocos concluídos; **frames falhou** com "O FFmpeg não extraiu o frame de 378.200 s." Vídeo H.264, início 0, 30 fps,
+378,200000 s, 11346 quadros (o último em 378,166667 s); áudio de 378,181950 s. A seleção pedia `378199999` µs
+("depois da mudança em 378,10 s", limitada a `duração − 1`), e o arredondamento ao quadro mais próximo dava
+`378200000` µs — **o fim exclusivo**, onde não há quadro. Com `-ss 378.166667`, o mesmo comando gera o JPEG. Também:
+`jobs.project_id` vazio nessa tarefa, embora o passo "register" tenha o `project_id`.
+
+### O que mudou
+
+- **Linha do tempo dos quadros** (`visual.FrameTimeline` / `video_timeline`): o primeiro e o **último quadro
+  decodificável** da trilha de vídeo. O último vem do ffprobe **decodificando os segundos finais** (3 s; se nada, 30 s);
+  só se isso falhar, dos metadados da trilha (início, duração, nº de quadros) e, por último, da duração do contêiner.
+  A duração do contêiner (que pode incluir áudio depois da imagem) **não é mais tratada como lugar de quadro**.
+- **Seleção** (`frames.select_frames(..., last_frame_us=…)`): nenhum candidato passa do último quadro — amostra
+  regular, antes/depois de cada mudança e representativo do bloco. Quando um pedido cai depois dele, o candidato vai
+  para o último quadro e ganha o motivo **"último quadro do vídeo"** (além do motivo original). A linha do tempo fica
+  registrada nos parâmetros da seleção (`frame_timeline`).
+- **Extração** (`extract_frames(..., timeline=…)`): cada instante vai ao início do quadro mais próximo **dentro** do
+  intervalo; o instante gravado é o do quadro extraído (o mesmo arredondamento na seleção, na extração e no
+  registro). Se um quadro **dentro** do vídeo não decodificar, a falha é dita como tal (`frame_not_decoded`, com o
+  último quadro conhecido e a origem dessa informação) e **nenhuma outra imagem é usada no lugar**.
+- **Taxas NTSC**: "29.97", "23.976", "59.94"… viram 30000/1001, 24000/1001, 60000/1001 (antes, 2997/100: o quadro
+  certo era extraído, mas o instante registrado ficava 2 µs fora).
+- **Retomar a mesma tarefa**: a linha do tempo é calculada no passo de frames (não no preparo), e nenhum formato de
+  saída dos passos anteriores mudou; então **Retomar** a tarefa que falhou reaproveita download, registro, áudio,
+  transcrição, leitura das imagens e blocos, e refaz só frames em diante.
+- **Tarefa de link ↔ projeto**: o vínculo é gravado assim que o passo "register" termina (ou é reaproveitado ao
+  retomar). Para tarefas antigas sem o vínculo, a visão e a lista por projeto o leem do resultado do "register"
+  (**só leitura**: nada é regravado ao abrir o estúdio). Assim a tarefa que falhou aparece na página **Análise** do
+  projeto, com **Retomar**.
+
+### Pendências enviadas antes (interpretação)
+
+As descrições de "isolamento do cache de modelos" e "texto da comparação de falas" **não chegaram a esta sessão** (só
+a menção na mensagem). Tratei pelo que o código e a revisão anterior indicam; **se era outra coisa, reenvie**:
+
+- **Isolamento do cache de modelos**: os testes ainda procuravam modelos em `~/.cache/whisper` e no cache do Hugging
+  Face de quem os roda (no seu Windows, o cache real do TVideo mudaria as listas e as verificações de modelo
+  ausente). Agora a fixture dos testes não olha caches do usuário (`model_cache_dirs=()`); chave nova
+  `[ferramentas] procurar_modelos_nos_caches` (padrão `true`; o E2E usa `false`). Teste com uma pasta pessoal falsa
+  que tem `small` e `medium` nos caches: os testes não os veem; o estúdio, com o padrão, vê.
+- **Texto da comparação de falas**: (a) diz o que foi comparado (ferramenta e modelo, inclusive "configuração do
+  TVideo") e contra quê (as suas falas aprovadas, ou as atuais do projeto, nem todas aprovadas); (b) diz o que a
+  diferença mede ("palavras trocadas, a mais ou a menos", texto inteiro em minúsculas e sem pontuação); (c) "N **de M**
+  falas da referência" pareadas; (d) **sem fala pareada não mostra mais "0,00 s"**, diz que o desvio não foi medido;
+  (e) com as falas mantidas, não sugere mais o "perfil preciso" (indisponível com o seu TVideo); (f) o ponto de
+  inspeção do limite 02/03 mostrava o nome interno `visual_change`; agora "mudança visual".
+
+### Commits
+
+| Commit | O que é |
+| --- | --- |
+| `1c861ec` | Último quadro decodificável, seleção e extração limitadas, NTSC exato, retomada e vínculo da tarefa de link, isolamento dos caches de modelos, texto da comparação de falas |
+| commit deste STATUS | Relatório da falha (bytes exatos), STATUS, OPERACAO, exemplo de configuração, captura 46 (texto novo da comparação) |
+
+### Entregue × executado × não validado
+
+| Item | Situação |
+| --- | --- |
+| Correções acima | **Entregue** |
+| **Regressões falhando no código entregue (`885f8c4`)**, numa cópia separada: os 7 testes de `test_frames_fim_do_video.py` (fim exclusivo, linha do tempo, áudio mais longo que a imagem, NTSC, vídeo de um quadro, falha real explícita, seleção limitada) e os 2 de `test_retomar_tarefa.py`. A tarefa inteira com corte de cena perto do fim falhou ali com **"O FFmpeg não extraiu o frame de 2.200 s."** — o mesmo padrão do relato | **Executado na nuvem**: falharam antes da correção e passam depois |
+| `pytest`: **386 passaram**, 35 não executados (32 precisam de PowerShell, 3 do `cmd.exe`); **383 sem `test_atualizador.py`** (eram 373); Ruff (`check` e `format --check`) limpo; 54 hashes do `pacote/` conferidos | **Executado na nuvem, passou** (Python 3.11.15, FFmpeg 6.1.1) |
+| Retomar a mesma tarefa de link depois de uma falha em frames: mesma tarefa (tentativa 2), **vTower e TVideo chamados uma vez só**, os passos anteriores com o mesmo `finished_at`, projeto com as falas e o último quadro | **Executado na nuvem, passou** (`test_retomar_a_mesma_tarefa_sem_baixar_nem_transcrever_de_novo`, falha simulada no passo de frames) |
+| Interface: `tsc`, **108 testes Vitest** e build | **Executado na nuvem, passou** |
+| E2E Playwright, 9 testes | **Executado na nuvem, passou** (9 testes; 28 auditorias axe, 0 violações; rodado 2 vezes, a última com o código final) |
+| **A sua tarefa `50f2b890-…` retomada no seu banco** | **Não validado** (só no seu Windows; ver roteiro) |
+| Vídeo real de 378,2 s | **Não executado aqui** (não tenho o arquivo); o caso foi reproduzido em escala com vídeos sintéticos |
+
+### Roteiro de retomada no Windows
+
+1. Feche o estúdio e atualize pela branch `claude/brave-fermat-zuqffm`. **Não apague nem recrie a tarefa.**
+2. Testes (opcional): `backend\.venv\Scripts\python.exe -m pytest -q --ignore=tests/test_atualizador.py` →
+   **383 coletados**, sem achar as suas ferramentas nem os seus modelos.
+3. Abra o estúdio → projeto **Bebe tomate** → **Análise**: a tarefa que falhou aparece ali (antes não aparecia, por
+   falta do vínculo). Clique em **Retomar**.
+4. Esperado: os passos até "Sugerir blocos" aparecem como já feitos (sem download nem transcrição de novo); o passo
+   "Escolher e extrair os frames" roda (mostra "Conferindo o último quadro do vídeo…" no começo) e a tarefa termina. Em **Frames observados**, o último frame fica em **378,17 s** (não 378,20 s), com os motivos
+   "depois da mudança em 378,10 s" e "último quadro do vídeo".
+5. Se falhar de novo, mande a mensagem inteira do passo (agora diz o último quadro conhecido e de onde veio).
 
 ## Revisão Windows de 7509e66 e correções (01/10/2026)
 
@@ -134,6 +227,7 @@ O vTower e o TVideo simulados (backend e E2E) agora reproduzem **as assinaturas 
 | Anotações de sons fora da fala exportada | **Pendente** |
 | Três vídeos de referência distintos e relatório comparativo | **Pendente** |
 | Etapa 3 inteira no Windows (Edge, caminhos com espaço e acentos, `taskkill` no cancelamento, migração do banco real) | **Não validado** (a migração foi validada por você numa cópia) |
+| Retomar a tarefa real que falhou no frame final (Bebe tomate, `50f2b890-…`) | **Não validado** (correção de `1c861ec`; ver o [roteiro de retomada](#roteiro-de-retomada-no-windows)) |
 
 ### Commits
 
@@ -160,7 +254,7 @@ primeira abertura do estúdio migra o seu banco real de 2 para 3**, com o backup
 validou numa cópia); se preferir, copie antes a pasta `data\alterlife` inteira.
 
 1. **Testes:** `cd backend` e `.venv\Scripts\python.exe -m pytest -q --ignore=tests/test_atualizador.py`. Esperado:
-   **373 coletados**, incluindo os 2 que falharam (`test_link_sem_vtower_configurado_e_indisponivel_e_nada_entra_na_fila`
+   **383 coletados** (eram 373 antes da correção do frame final), incluindo os 2 que falharam (`test_link_sem_vtower_configurado_e_indisponivel_e_nada_entra_na_fila`
    e `test_subprocesso_com_argumentos_separados_e_saida`), sem achar as suas ferramentas.
 2. Abra `scripts\iniciar.cmd`. **Projetos**: o piloto e os outros projetos como estavam.
 3. **Ambiente › Ferramentas locais › Verificar as ferramentas.** Esperado:

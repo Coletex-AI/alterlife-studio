@@ -11,6 +11,7 @@ está em [`docs/STATUS.md`](../STATUS.md).
 | [`refino-etapa2-2026-10-01.md`](refino-etapa2-2026-10-01.md) | Refino de apresentação da etapa 2 e ajuste manual dos limites | Entregue (`b9a68c9`) e validado no Windows |
 | [`revisao-windows-a7beead.md`](revisao-windows-a7beead.md) | Relato externo da revisão no Windows de `a7beead` | Pendências tratadas no refino |
 | [`revisao-windows-7509e66.md`](revisao-windows-7509e66.md) | Revisão no Windows da etapa 3 (`7509e66`): contratos reais do vTower e do TVideo, cookies padrão do vTower, testes que dependiam do computador | **Etapa 3 não aceita**; correções na entrega seguinte |
+| [`falha-frame-final-885f8c4.md`](falha-frame-final-885f8c4.md) | Falha real no Windows com `885f8c4`: o último frame pedido no fim exclusivo do vídeo (378,2 s) | Corrigida na entrega seguinte; **etapa 3 ainda não aceita** |
 | [`ideia-biblioteca-imagem-reutilizacao-2026-10-01.md`](ideia-biblioteca-imagem-reutilizacao-2026-10-01.md) | **Evolução futura da Biblioteca**: cadastro a partir de imagem e reutilização de assets entre projetos | **Só direção registrada; não autorizada para implementação** |
 
 ## Evolução futura da Biblioteca — imagem e reutilização

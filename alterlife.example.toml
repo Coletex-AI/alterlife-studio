@@ -49,6 +49,8 @@ tvideo_modelo = "base"
 # O estúdio só chama o TVideo se achar o arquivo do modelo (na pasta do TVideo, em ~\.cache\whisper ou no cache do
 # Hugging Face): o openai-whisper baixaria sozinho um modelo ausente. Se os seus modelos estão em outra pasta:
 # tvideo_pasta_modelos = 'D:\modelos\whisper'
+# false = não procurar modelos nos caches do usuário (~\.cache\whisper e Hugging Face); só nas pastas acima.
+# procurar_modelos_nos_caches = true
 # false = não procurar as pastas na Área de Trabalho (só as configuradas acima).
 # procurar_na_area_de_trabalho = true
 tempo_limite_download_s = 1800
