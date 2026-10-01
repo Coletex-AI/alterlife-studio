@@ -56,7 +56,7 @@ class Settings:
     tvideo_python: Path | None = None
     tvideo_model: str = "base"
     tvideo_model_precise: str | None = None
-    tesseract_path: str | None = None
+    tvideo_models_dir: Path | None = None
     download_timeout_s: int = 1800
     transcription_timeout_s: int = 3600
     tool_probe_timeout_s: int = 120
@@ -166,7 +166,7 @@ def load_settings(env: Mapping[str, str] | None = None, config_file: Path | None
         tvideo_python=optional_path("tvideo_python"),
         tvideo_model=str(tools.get("tvideo_modelo") or "base").strip() or "base",
         tvideo_model_precise=str(tools.get("tvideo_modelo_preciso") or "").strip() or None,
-        tesseract_path=str(tools.get("tesseract") or "").strip() or None,
+        tvideo_models_dir=optional_path("tvideo_pasta_modelos"),
         download_timeout_s=int(tools.get("tempo_limite_download_s", 1800)),
         transcription_timeout_s=int(tools.get("tempo_limite_transcricao_s", 3600)),
         max_video_upload_bytes=int(video_mb * 1024 * 1024),

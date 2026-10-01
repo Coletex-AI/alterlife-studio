@@ -2,6 +2,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { defineConfig } from "@playwright/test";
+import { prepareSimulatedTools } from "./e2e/ferramentas-simuladas";
 
 // Servidor real (python -m alterlife) com pasta de dados temporária e a interface compilada (npm run build).
 // A variável é fixada no processo principal para os workers herdarem a mesma pasta.
@@ -10,6 +11,8 @@ const port = Number(process.env.ALTERLIFE_E2E_PORT ?? 8795);
 const python =
   process.env.ALTERLIFE_PYTHON ??
   (process.platform === "win32" ? "..\\backend\\.venv\\Scripts\\python.exe" : "../backend/.venv/bin/python");
+// Etapa 3: vTower e TVideo SIMULADOS (pastas falsas na pasta de dados do teste), por um alterlife.toml só do E2E.
+const e2eConfig = prepareSimulatedTools(process.env.ALTERLIFE_E2E_DATA, python);
 
 export default defineConfig({
   testDir: "e2e",
@@ -33,7 +36,7 @@ export default defineConfig({
   webServer: {
     command: `"${python}" -m alterlife --port ${port} --data-dir "${process.env.ALTERLIFE_E2E_DATA}"`,
     cwd: "../backend",
-    env: { PYTHONPATH: "src" },
+    env: { PYTHONPATH: "src", ALTERLIFE_CONFIG: e2eConfig },
     url: `http://127.0.0.1:${port}/api/health`,
     reuseExistingServer: false,
     timeout: 60_000,

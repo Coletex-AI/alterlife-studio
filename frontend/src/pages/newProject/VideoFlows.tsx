@@ -4,7 +4,7 @@ import { ArrowLeft, ArrowRight, CircleCheck, CloudDownload, FileVideo, FolderOpe
 import { useEffect, useId, useRef, useState, type RefObject } from "react";
 import { api, errorMessage } from "../../api/client";
 import type { JobView, LocalToolsReport, VideoImportView } from "../../api/types";
-import { AnalysisOptions, DEFAULT_CHOICE, choiceToParams, choiceToProfile, type AnalysisChoice } from "../../components/AnalysisOptions";
+import { AnalysisOptions, DEFAULT_CHOICE, adjustChoice, choiceToParams, choiceToProfile, type AnalysisChoice } from "../../components/AnalysisOptions";
 import { DiagnosticList } from "../../components/Diagnostics";
 import { JobProgress } from "../../components/JobProgress";
 import { Button, Callout } from "../../components/ui";
@@ -28,11 +28,11 @@ function useChoice(tools: LocalToolsReport | null): [AnalysisChoice, (next: Anal
   const [choice, setChoice] = useState<AnalysisChoice>(DEFAULT_CHOICE);
   const adjusted = useRef(false);
   useEffect(() => {
-    // Sem TVideo, a opção padrão passa a "Sem transcrição" (dita na tela), em vez de uma opção desabilitada marcada.
+    // Sem TVideo (ou sem o modelo do perfil básico), a opção padrão passa a "Sem transcrição" (dita na tela), em vez
+    // de uma opção desabilitada marcada.
     if (!tools || adjusted.current) return;
     adjusted.current = true;
-    const tvideo = tools.tools.find((t) => t.name === "tvideo");
-    if (tvideo?.state !== "available") setChoice((current) => ({ ...current, transcription: "none" }));
+    setChoice((current) => adjustChoice(current, tools));
   }, [tools]);
   return [choice, setChoice];
 }

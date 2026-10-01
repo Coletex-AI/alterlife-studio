@@ -85,9 +85,9 @@ def _diagnostics(probe: MediaProbe, original_name: str) -> list[Diagnostic]:
             level="info",
             code="media_identified",
             message=(
-                f"{original_name}: {probe.duration_us / 1_000_000:.1f} s, {probe.width}×{probe.height}, "
-                f"{probe.fps or '?'} fps, vídeo {probe.video_codec or '?'}."
-            ).replace(".", ",", 1),
+                f"{original_name}: {f'{probe.duration_us / 1_000_000:.1f}'.replace('.', ',')} s, "
+                f"{probe.width}×{probe.height}, {probe.fps or '?'} fps, vídeo {probe.video_codec or '?'}."
+            ),
         )
     ]
     tracks = probe.audio_tracks

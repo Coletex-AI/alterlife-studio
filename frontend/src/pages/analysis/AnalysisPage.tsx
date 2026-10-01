@@ -4,7 +4,7 @@ import { History, Play, RefreshCw, ScanSearch } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { api, errorMessage } from "../../api/client";
 import type { AnalysisRunSummary, JobView, Workspace } from "../../api/types";
-import { AnalysisOptions, DEFAULT_CHOICE, choiceToParams, type AnalysisChoice } from "../../components/AnalysisOptions";
+import { AnalysisOptions, DEFAULT_CHOICE, adjustChoice, choiceToParams, type AnalysisChoice } from "../../components/AnalysisOptions";
 import { JobProgress, isActive } from "../../components/JobProgress";
 import { ProjectCrumbs, ProjectNav } from "../../components/ProjectNav";
 import { useToast } from "../../components/feedback";
@@ -24,6 +24,7 @@ export function AnalysisPage({ projectId, runId }: Props) {
   const runs = useResource(() => api.listAnalyses(projectId), `${projectId}:execucoes`);
   const jobs = useResource(() => api.listJobs({ projectId, limit: 10 }), `${projectId}:tarefas`);
   const [selected, setSelected] = useState<string | null>(runId ?? null);
+  const notify = useToast();
   const list = runs.data ?? [];
   const current = list.find((r) => r.id === selected) ?? list[0] ?? null;
 
@@ -72,7 +73,13 @@ export function AnalysisPage({ projectId, runId }: Props) {
           jobId={showJob.id}
           initial={showJob}
           title="Análise em andamento"
-          onSettled={() => void reloadAll()}
+          onSettled={(finished) => {
+            if (finished.status === "succeeded") {
+              notify("Análise concluída: o resultado está abaixo.", "success");
+              setSelected(finished.outputs.analysis_id ?? null);
+            }
+            void reloadAll();
+          }}
         />
       )}
 
@@ -160,6 +167,11 @@ function Reanalyze({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [repeated, setRepeated] = useState<JobView | null>(null);
+  const toolsReport = tools.data;
+  useEffect(() => {
+    // Ao saber das ferramentas: sem o perfil básico disponível, a escolha inicial vira "Sem transcrição".
+    if (toolsReport) setChoice((current) => adjustChoice(current, toolsReport));
+  }, [toolsReport]);
   const original = workspace.media.find((m) => m.role === "original");
   const tracks = useMemo(() => {
     const probe = (original?.provenance as { probe?: { audio_tracks?: { position: number; language: string | null; codec: string | null }[] } } | undefined)?.probe;

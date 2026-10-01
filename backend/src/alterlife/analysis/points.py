@@ -104,15 +104,16 @@ def attention_points(
         if rep is not None:
             problems += [w for w, flag in (("escuro", rep.measures.get("dark")),
                                            ("em transição", rep.measures.get("in_transition")),
-                                           ("desfocado", rep.measures.get("blurry"))) if flag]  # fmt: skip
+                                           ("pouco nítido", rep.measures.get("blurry"))) if flag]  # fmt: skip
         found.append(
             Point(
                 "low_frame_quality",
                 "attention",
                 start,
                 end,
-                f"Nenhum frame nítido e bem exposto no bloco {position:02d}; o escolhido está "
-                f"{', '.join(problems) or 'abaixo do resto do vídeo'}. Escolha outro no Estúdio, se houver.",
+                f"Nenhum frame nítido, bem exposto e fora de transição no bloco {position:02d}; o escolhido está "
+                f"{', '.join(problems) or 'abaixo do resto do vídeo'} (nitidez medida em relação ao resto do vídeo: "
+                "pode ser desfoque ou só uma cena lisa). Escolha outro no Estúdio, se houver.",
                 {"block_position": position},
             )
         )

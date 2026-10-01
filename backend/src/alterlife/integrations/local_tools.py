@@ -62,6 +62,14 @@ class ModelFile(BaseModel):
     size_bytes: int
 
 
+class ProfileModel(BaseModel):
+    """Modelo de um perfil de transcrição: ``model`` None = perfil não configurado."""
+
+    profile: str  # basic | precise
+    model: str | None
+    present: bool
+
+
 class ToolReport(BaseModel):
     name: str
     label: str
@@ -76,6 +84,7 @@ class ToolReport(BaseModel):
     parameters: list[str] = []
     versions: dict[str, str] = {}
     models: list[ModelFile] = []
+    profiles: list[ProfileModel] = []
     gpu: str | None = None
     problem: str | None = None
     next_action: str | None = None
@@ -247,13 +256,57 @@ def _module_for(name: str, folder: Path) -> tuple[str | None, str]:
     return find_function_module(folder, "transcribe_audio"), "transcribe_audio"
 
 
-def _model_dirs(folder: Path) -> list[str]:
+def _model_dirs(folder: Path, extra: Path | None = None) -> list[str]:
+    """Onde os modelos do Whisper costumam ficar: a pasta do TVideo, os caches do openai-whisper e do Hugging Face
+    (inclusive os indicados por variáveis de ambiente) e a pasta extra do ``alterlife.toml``."""
     home = Path.home()
     dirs = [folder, home / ".cache" / "whisper", home / ".cache" / "huggingface" / "hub"]
-    xdg = os.environ.get("XDG_CACHE_HOME")
-    if xdg:
-        dirs.append(Path(xdg) / "whisper")
-    return [str(d) for d in dirs if d.is_dir()]
+    for variable, sub in (("XDG_CACHE_HOME", "whisper"), ("HF_HOME", "hub"), ("HF_HUB_CACHE", None),
+                          ("HUGGINGFACE_HUB_CACHE", None)):  # fmt: skip
+        value = os.environ.get(variable)
+        if value:
+            dirs.append(Path(value) / sub if sub else Path(value))
+    if extra is not None:
+        dirs.append(extra)
+    unique = dict.fromkeys(str(d) for d in dirs if d.is_dir())
+    return list(unique)
+
+
+# Arquivos do openai-whisper que não têm o nome do modelo.
+_WHISPER_FILE_NAMES = {"large": "large-v3", "turbo": "large-v3-turbo"}
+MODEL_SEARCH_DEPTH = 4
+
+
+def find_model(model: str, dirs: list[str]) -> str | None:
+    """Onde está ``model`` neste computador: arquivo ``<nome>.pt`` do openai-whisper, pasta
+    ``models--…--faster-whisper-<nome>`` (ou ``models--org--nome`` para o id ``org/nome``) do Hugging Face ou um
+    caminho dado diretamente. ``None`` se não achar."""
+    direct = Path(model)
+    if len(direct.parts) > 1 and direct.exists():
+        return str(direct)
+    key = model.strip().lower()
+    names = {key, _WHISPER_FILE_NAMES.get(key, key)}
+    repo_dir = "models--" + key.replace("/", "--") if "/" in key else None  # id do Hugging Face (org/nome)
+    for base in dirs:
+        base_depth = len(Path(base).parts)
+        for root, subdirs, files in os.walk(base):
+            depth = len(Path(root).parts) - base_depth
+            subdirs[:] = (
+                [d for d in subdirs if d not in SKIP_DIRS and not d.startswith(".")]
+                if depth < MODEL_SEARCH_DEPTH
+                else []
+            )
+            for name in files:
+                stem, suffix = os.path.splitext(name)
+                if suffix.lower() in (".pt", ".bin") and stem.lower() in names:
+                    return os.path.join(root, name)
+            for name in subdirs:
+                lowered = name.lower()
+                if lowered == repo_dir or (
+                    lowered.startswith("models--") and any(lowered.endswith(f"whisper-{n}") for n in names)
+                ):
+                    return os.path.join(root, name)
+    return None
 
 
 # ------------------------------------------------------------------ execução do script de apoio
@@ -324,7 +377,7 @@ def _gpu_text(gpu: dict[str, Any] | None) -> str | None:
     if not gpu:
         return None
     if not gpu.get("torch"):
-        return "torch não instalado neste ambiente"
+        return None  # sem torch, o estúdio não sabe dizer se há GPU
     if gpu.get("cuda"):
         return f"GPU com CUDA: {gpu.get('device') or 'disponível'}"
     return "Sem GPU com CUDA: o Whisper roda na CPU (mais lento)."
@@ -362,7 +415,9 @@ def probe_tool(settings: Settings, name: str, *, run: bool = True) -> ToolReport
                 "action": "probe",
                 "module": module,
                 "function": function,
-                "model_dirs": _model_dirs(location.folder) if name == "tvideo" else [],
+                "model_dirs": _model_dirs(location.folder, settings.tvideo_models_dir)
+                if name == "tvideo"
+                else [],
                 "load_torch": name == "tvideo",
             },
             timeout_s=settings.tool_probe_timeout_s,
@@ -391,6 +446,17 @@ def probe_tool(settings: Settings, name: str, *, run: bool = True) -> ToolReport
     report.next_action = None
     if name == "vtower" and "yt-dlp" not in report.versions:
         report.versions["yt-dlp"] = "não encontrado neste ambiente"
+    if name == "tvideo":
+        dirs = _model_dirs(location.folder, settings.tvideo_models_dir)
+        report.profiles = [
+            ProfileModel(
+                profile=profile, model=model, present=bool(model) and find_model(model, dirs) is not None
+            )
+            for profile, model in (
+                ("basic", settings.tvideo_model),
+                ("precise", settings.tvideo_model_precise),
+            )
+        ]
     return report
 
 
@@ -400,7 +466,8 @@ _probe_cache: dict[tuple, tuple[float, LocalToolsReport]] = {}
 def probe_local_tools(settings: Settings, *, run: bool = True, max_age_s: float = 0) -> LocalToolsReport:
     """Diagnóstico do vTower e do TVideo (estado, origem, Python, função, assinatura, versões, modelos)."""
     key = (settings.vtower_dir, settings.vtower_python, settings.tvideo_dir, settings.tvideo_python,
-           settings.tool_search_dirs, run)  # fmt: skip
+           settings.tool_search_dirs, settings.tvideo_model, settings.tvideo_model_precise,
+           settings.tvideo_models_dir, run)  # fmt: skip
     cached = _probe_cache.get(key)
     if cached and max_age_s > 0 and time.time() - cached[0] < max_age_s:
         return cached[1]
@@ -685,6 +752,22 @@ def run_tvideo_transcribe(
     """Transcreve ``audio`` com o ``transcribe_audio`` do TVideo, só com modelos já presentes (modo offline)."""
     location, module, function = _require(settings, "tvideo")
     chosen = model or settings.tvideo_model
+    # O openai-whisper baixa sozinho um modelo ausente (de um endereço próprio; o modo offline do Hugging Face não o
+    # impede). Por isso o estúdio confere antes de chamar e não chama o TVideo sem o modelo no computador.
+    assert location.folder is not None
+    dirs = _model_dirs(location.folder, settings.tvideo_models_dir)
+    if find_model(chosen, dirs) is None:
+        size = WHISPER_SIZES_MB.get(chosen)
+        size_text = f" (≈{size} MB)" if size else ""
+        where = "; ".join(dirs) or "nenhuma pasta de modelos existe"
+        raise ToolUnavailable(
+            f"O modelo “{chosen}”{size_text} não está neste computador, e o estúdio não baixa modelos sozinho. "
+            f"Procurei em: {where}. Use um modelo já presente (veja Ambiente › Ferramentas locais), obtenha este "
+            "pelo próprio TVideo ou, se ele estiver em outra pasta, informe tvideo_pasta_modelos no alterlife.toml.",
+            code="model_missing",
+            tool="tvideo",
+            model=chosen,
+        )
     started = time.time()
     response = _run_runner(
         location,

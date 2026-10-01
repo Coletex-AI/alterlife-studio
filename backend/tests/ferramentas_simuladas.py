@@ -9,7 +9,7 @@ from pathlib import Path
 
 def fake_tvideo(root: Path, segments: list[dict], language: str = "pt") -> Path:
     """TVideo SIMULADO: ``transcribe_audio`` devolve ``segments`` fixos (formato do piloto). Modelo "lento" dorme;
-    modelo "ausente" falha como modelo não encontrado."""
+    modelo "ausente" falha como modelo não encontrado. Traz arquivos falsos dos modelos "base" e "lento"."""
     (root / "app").mkdir(parents=True, exist_ok=True)
     (root / "app" / "__init__.py").write_text("")
     (root / "app" / "transcricao.py").write_text(
@@ -38,4 +38,8 @@ def fake_tvideo(root: Path, segments: list[dict], language: str = "pt") -> Path:
         ),
         encoding="utf-8",
     )
+    # Modelos "presentes" (arquivos falsos): o estúdio só chama o TVideo com o modelo no computador.
+    (root / "models").mkdir(exist_ok=True)
+    for name in ("base", "lento"):
+        (root / "models" / f"{name}.pt").write_bytes(b"modelo simulado")
     return root

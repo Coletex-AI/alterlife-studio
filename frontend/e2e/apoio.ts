@@ -12,6 +12,12 @@ export async function shot(page: Page, name: string, fullPage = false) {
     const side = document.querySelector(".studio-side");
     if (side) side.scrollTop = 0;
   });
+  // Página inteira: imagens com carregamento preguiçoso fora da janela nunca carregariam (sairiam pretas na captura).
+  if (fullPage) {
+    await page.evaluate(() => {
+      for (const img of document.images) if (img.loading === "lazy") img.loading = "eager";
+    });
+  }
   // Espera a busca do vídeo terminar e as miniaturas carregarem, para a captura mostrar o quadro certo.
   await page
     .waitForFunction(() => {

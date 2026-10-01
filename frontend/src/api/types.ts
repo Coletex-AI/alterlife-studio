@@ -692,6 +692,8 @@ export interface ToolReport {
   parameters: string[];
   versions: Record<string, string>;
   models: ModelFile[];
+  /** Modelo de cada perfil de transcrição (só no TVideo disponível): null = perfil não configurado. */
+  profiles?: { profile: "basic" | "precise"; model: string | null; present: boolean }[];
   gpu: string | null;
   problem: string | null;
   next_action: string | null;

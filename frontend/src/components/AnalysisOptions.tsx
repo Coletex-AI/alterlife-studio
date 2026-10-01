@@ -23,7 +23,37 @@ const LANGUAGES = [
 
 function sizeText(bytes: number): string {
   const mb = bytes / (1024 * 1024);
+  if (mb < 1) return "menos de 1 MB";
   return mb >= 1024 ? `${(mb / 1024).toFixed(1).replace(".", ",")} GB` : `${Math.round(mb)} MB`;
+}
+
+export interface ProfileStatus {
+  usable: boolean;
+  model: string | null;
+  /** Por que o perfil não pode rodar (quando o TVideo está disponível). */
+  reason: string | null;
+}
+
+/** Se um perfil de transcrição pode rodar: TVideo disponível, perfil configurado e modelo já no computador. */
+export function profileStatus(tools: LocalToolsReport | null, profile: "basic" | "precise"): ProfileStatus {
+  if (tools === null) return { usable: true, model: null, reason: null }; // ainda verificando
+  const tvideo = tools.tools.find((t) => t.name === "tvideo");
+  if (tvideo?.state !== "available") return { usable: false, model: null, reason: null };
+  const info = tvideo.profiles?.find((p) => p.profile === profile);
+  if (!info) return { usable: true, model: null, reason: null };
+  if (info.model === null) {
+    return { usable: false, model: null, reason: "Não configurado: defina tvideo_modelo_preciso no alterlife.toml com um modelo que já esteja no computador." };
+  }
+  if (!info.present) {
+    return { usable: false, model: info.model, reason: `O modelo “${info.model}” não está no computador, e o estúdio não baixa modelos.` };
+  }
+  return { usable: true, model: info.model, reason: null };
+}
+
+/** Escolha inicial coerente com as ferramentas: sem o perfil básico disponível, "Sem transcrição" (dito na tela). */
+export function adjustChoice(choice: AnalysisChoice, tools: LocalToolsReport): AnalysisChoice {
+  if (choice.transcription === "basic" && !profileStatus(tools, "basic").usable) return { ...choice, transcription: "none" };
+  return choice;
 }
 
 interface Props {
@@ -39,18 +69,29 @@ interface Props {
 export function AnalysisOptions({ value, onChange, tools, canKeep = false, audioTracks = [], idPrefix }: Props) {
   const tvideo = tools?.tools.find((t) => t.name === "tvideo");
   const available = tvideo?.state === "available";
+  const basic = profileStatus(tools, "basic");
+  const precise = profileStatus(tools, "precise");
   const options: { id: TranscriptionProfile; title: string; text: string; disabled?: boolean }[] = [
     {
       id: "basic",
       title: "Transcrever — perfil básico",
-      text: "Whisper base pelo TVideo, a mesma linha de base do piloto. Roda no seu computador, sem custo de API.",
-      disabled: tools !== null && !available,
+      text: [
+        `Whisper ${basic.model ?? "base"} pelo TVideo, a mesma linha de base do piloto. Roda no seu computador, sem custo de API.`,
+        basic.reason,
+      ]
+        .filter(Boolean)
+        .join(" "),
+      disabled: !basic.usable,
     },
     {
       id: "precise",
       title: "Transcrever — perfil preciso",
-      text: "Modelo maior pelo TVideo, só se já estiver no computador (defina tvideo_modelo_preciso no alterlife.toml). Mais lento.",
-      disabled: tools !== null && !available,
+      text:
+        precise.reason ??
+        (precise.model
+          ? `Modelo “${precise.model}” pelo TVideo, já no computador. Mais lento que o básico.`
+          : "Modelo maior pelo TVideo, só se já estiver no computador (defina tvideo_modelo_preciso no alterlife.toml). Mais lento."),
+      disabled: !precise.usable,
     },
     ...(canKeep
       ? [{ id: "keep" as const, title: "Manter as falas atuais", text: "Não transcreve de novo: usa as falas do projeto para sugerir blocos e comparar." }]

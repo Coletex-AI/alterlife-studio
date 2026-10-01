@@ -163,9 +163,9 @@ def test_reanalise_de_projeto_revisado_e_proposta_e_nao_toca_no_trabalho_humano(
     assert edited.status_code == 200, edited.text
     before = client.get(f"/api/projects/{project}").json()
 
-    response = client.post(f"/api/projects/{project}/analyses", json={"analysis": {"transcription": "keep"}})
+    response = client.post(f"/api/projects/{project}/analyses", json={"analysis": {"transcription": "basic"}})
     assert response.status_code == 202, response.text
-    again = client.post(f"/api/projects/{project}/analyses", json={"analysis": {"transcription": "keep"}})
+    again = client.post(f"/api/projects/{project}/analyses", json={"analysis": {"transcription": "basic"}})
     assert again.json()["id"] == response.json()["id"]
     run(app)
     job = client.get(f"/api/jobs/{response.json()['id']}").json()
@@ -183,8 +183,10 @@ def test_reanalise_de_projeto_revisado_e_proposta_e_nao_toca_no_trabalho_humano(
     assert comparison["reference"]["kind"] == "partial"
     assert comparison["reference"]["approved_blocks"] == 1
     assert len(comparison["boundaries"]["reference"]) == len(before["blocks"]) - 1
-    assert comparison["speech"]["compared"] is True  # falas atuais mantidas: diferença zero
-    assert comparison["speech"]["word_difference"] == 0
+    # Transcrição nova contra as falas do projeto: a única diferença é a palavra que a pessoa acrescentou.
+    assert comparison["speech"]["compared"] is True
+    assert comparison["speech"]["word_difference"] == 1
+    assert "não é taxa de erro" in comparison["speech"]["note"]
     history = client.get(f"/api/projects/{project}/history").json()
     assert any(h["event_kind"] == "analysis_proposal" for h in history)
 
@@ -263,3 +265,6 @@ def test_reanalise_do_piloto_compara_com_a_referencia_e_os_pontos_conhecidos(set
     assert set(inspection) == {"riso_16s", "limite_02_03"}
     assert "16,50" in inspection["limite_02_03"]["finding"]
     assert comparison["frames"]["reference_blocks"] == 12
+    # Falas mantidas não são comparadas com elas mesmas.
+    assert comparison["speech"]["compared"] is False
+    assert "manteve as falas do projeto" in comparison["speech"]["reason"]

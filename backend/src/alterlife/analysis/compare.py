@@ -131,6 +131,13 @@ def compare(
             "compared": False,
             "reason": speech.get("reason") or "A análise não transcreveu.",
         }
+    elif speech.get("profile") == "keep":
+        # As falas da análise são as do próprio projeto: compará-las com elas mesmas daria 0 de diferença.
+        speech_report = {
+            "compared": False,
+            "reason": "Esta análise manteve as falas do projeto: não há transcrição nova para comparar. Para medir a "
+            "transcrição, analise de novo com o perfil básico ou o preciso.",
+        }
     elif not reference_segments:
         speech_report = {"compared": False, "reason": "O projeto não tem falas para comparar."}
     else:

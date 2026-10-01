@@ -28,6 +28,9 @@ const STEP_NAMES: Record<string, string> = {
   save: "gravar",
 };
 
+/** Acima disto, a lista de frames abre só com os representativos dos blocos. */
+const COLLAPSE_FRAMES_OVER = 12;
+
 function n(value: number | null | undefined, decimals = 2): string {
   return value === null || value === undefined ? "—" : value.toFixed(decimals).replace(".", ",");
 }
@@ -38,9 +41,10 @@ export function RunDetail({ run, workspace, onChanged }: { run: AnalysisRunView;
   const goTo = (timeUs: number) => void navigate(paths.projectAt(projectId, timeUs, blockAt(workspace.blocks, timeUs)?.id));
   const track = run.media.audio_track !== null ? run.media.audio_tracks.find((t) => t.position === run.media.audio_track) : null;
   const changes = run.visual.changes ?? [];
-  const timings = Object.entries(run.timings)
-    .filter(([step]) => STEP_NAMES[step])
-    .map(([step, ms]) => `${STEP_NAMES[step]} ${n(ms / 1000, 1)} s`)
+  // Na ordem do pipeline, não na ordem em que o JSON chegou.
+  const timings = Object.entries(STEP_NAMES)
+    .filter(([step]) => run.timings[step] !== undefined)
+    .map(([step, name]) => `${name} ${n(run.timings[step]! / 1000, 1)} s`)
     .join(" · ");
   const attention = run.points.filter((p) => p.level === "attention");
   const info = run.points.filter((p) => p.level === "info");
@@ -116,6 +120,8 @@ export function RunDetail({ run, workspace, onChanged }: { run: AnalysisRunView;
           </ul>
         </Callout>
       )}
+
+      {run.mode === "proposal" && run.comparison && <ComparisonSection run={run} />}
 
       <Section icon={CircleAlert} title={`Pontos de atenção (${attention.length})`} hint="Cada ponto diz o motivo; “Ir ao trecho” abre o Estúdio nesse instante.">
         {run.points.length === 0 ? (
@@ -202,14 +208,14 @@ export function RunDetail({ run, workspace, onChanged }: { run: AnalysisRunView;
         </details>
       )}
 
-      {run.comparison && <ComparisonSection run={run} />}
+      {run.mode !== "proposal" && run.comparison && <ComparisonSection run={run} />}
     </article>
   );
 }
 
 function FrameCard({ frame, selectable, checked, onToggle }: { frame: AnalysisFrameView; selectable: boolean; checked: boolean; onToggle: () => void }) {
   const m = frame.measures;
-  const flags = [m.dark && "escuro", m.blurry && "desfocado", m.in_transition && "em transição"].filter(Boolean) as string[];
+  const flags = [m.dark && "escuro", m.blurry && "pouco nítido", m.in_transition && "em transição"].filter(Boolean) as string[];
   return (
     <li className={cx("analysis-frame", flags.length > 0 && "analysis-frame--weak", frame.block_position !== null && "analysis-frame--rep")}>
       <img src={urls.analysisFrame(frame.id)} alt={`Frame observado em ${formatSeconds(frame.time_us)} s`} loading="lazy" width={frame.width ?? undefined} height={frame.height ?? undefined} />
@@ -242,6 +248,10 @@ function FramesSection({ run, onChanged }: { run: AnalysisRunView; onChanged: ()
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const groups = new Set(run.frames.map((f) => f.group)).size;
+  const representatives = run.frames.filter((f) => f.block_position !== null);
+  const canCollapse = run.frames.length > COLLAPSE_FRAMES_OVER && representatives.length > 0;
+  const [showAll, setShowAll] = useState(false);
+  const visible = canCollapse && !showAll ? representatives : run.frames;
 
   async function adopt() {
     setBusy(true);
@@ -276,8 +286,20 @@ function FramesSection({ run, onChanged }: { run: AnalysisRunView; onChanged: ()
           <p>{error}</p>
         </Callout>
       )}
+      {canCollapse && (
+        <div className="frames-toggle">
+          <p className="muted small">
+            {showAll
+              ? `Mostrando os ${run.frames.length} frames.`
+              : `Mostrando o frame representativo de cada bloco (${representatives.length} de ${run.frames.length}).`}
+          </p>
+          <Button size="sm" variant="ghost" aria-expanded={showAll} onClick={() => setShowAll((v) => !v)}>
+            {showAll ? "Mostrar só os representativos" : `Mostrar todos (${run.frames.length})`}
+          </Button>
+        </div>
+      )}
       <ul className="analysis-frames" data-testid="analysis-frames">
-        {run.frames.map((frame) => (
+        {visible.map((frame) => (
           <FrameCard
             key={frame.id}
             frame={frame}
@@ -345,7 +367,7 @@ function ComparisonSection({ run }: { run: AnalysisRunView }) {
           {report.frames.blocks_with_good_frame} de {report.frames.reference_blocks} blocos da referência têm pelo menos um frame
           nítido, bem exposto e fora de transição
           {report.frames.blocks_without_good_frame.length > 0 ? ` (faltam: blocos ${report.frames.blocks_without_good_frame.map((b) => String(b).padStart(2, "0")).join(", ")})` : ""}. {report.frames.candidates} frames em{" "}
-          {report.frames.groups} grupos; {report.frames.dark} escuro(s), {report.frames.blurry} desfocado(s), {report.frames.in_transition} em transição.
+          {report.frames.groups} grupos; {report.frames.dark} escuro(s), {report.frames.blurry} pouco nítido(s), {report.frames.in_transition} em transição.
         </p>
         <h4 className="subhead">Falas</h4>
         {report.speech.compared ? (

@@ -176,6 +176,6 @@ def select_frames(
             "max_regular": MAX_REGULAR,
             "around_change_us": AROUND_CHANGE_US,
             "group_signature_diff": GROUP_DIFF,
-            "representative_rule": "nitidez relativa − (escuro 1 + transição 1 + desfocado 0,6) + 0,3·centralidade",
+            "representative_rule": "nitidez relativa − (escuro 1 + transição 1 + pouco nítido 0,6) + 0,3·centralidade",
         },
     )

@@ -4,7 +4,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { api } from "../src/api/client";
-import { AnalysisOptions, DEFAULT_CHOICE } from "../src/components/AnalysisOptions";
+import { AnalysisOptions, DEFAULT_CHOICE, adjustChoice } from "../src/components/AnalysisOptions";
 import { JobProgress } from "../src/components/JobProgress";
 import { blockAt, boundarySummary, describeBoundary, describeEvidence, speechSummary } from "../src/lib/analysis";
 import { nextStep } from "../src/lib/nextStep";
@@ -126,6 +126,34 @@ describe("opções de análise", () => {
     expect(screen.getByText(/TVideo disponível/)).toHaveTextContent("base (138 MB)");
     expect(screen.getByRole("radio", { name: /Manter as falas atuais/ })).toBeEnabled();
   });
+
+  it("perfil sem modelo no computador ou não configurado fica indisponível, com o motivo", () => {
+    const report = tools({}, {
+      profiles: [
+        { profile: "basic", model: "base", present: true },
+        { profile: "precise", model: null, present: false },
+      ],
+    });
+    const { unmount } = renderApp(<AnalysisOptions value={DEFAULT_CHOICE} onChange={() => undefined} tools={report} idPrefix="t" />);
+    expect(screen.getByRole("radio", { name: /perfil básico/ })).toBeEnabled();
+    expect(screen.getByRole("radio", { name: /perfil preciso/ })).toBeDisabled();
+    expect(screen.getByText(/Não configurado: defina tvideo_modelo_preciso/)).toBeInTheDocument();
+    unmount();
+
+    const missing = tools({}, {
+      profiles: [
+        { profile: "basic", model: "base", present: false },
+        { profile: "precise", model: "small", present: true },
+      ],
+    });
+    expect(adjustChoice(DEFAULT_CHOICE, missing).transcription).toBe("none");
+    expect(adjustChoice({ ...DEFAULT_CHOICE, transcription: "keep" }, missing).transcription).toBe("keep");
+    renderApp(<AnalysisOptions value={adjustChoice(DEFAULT_CHOICE, missing)} onChange={() => undefined} tools={missing} idPrefix="u" />);
+    expect(screen.getByRole("radio", { name: /perfil básico/ })).toBeDisabled();
+    expect(screen.getByText(/O modelo “base” não está no computador, e o estúdio não baixa modelos/)).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /perfil preciso/ })).toBeEnabled();
+    expect(screen.getByText(/Modelo “small” pelo TVideo, já no computador/)).toBeInTheDocument();
+  });
 });
 
 describe("novo projeto por vídeo ou link", () => {
@@ -231,6 +259,38 @@ describe("página Análise", () => {
     await user.click(screen.getByRole("button", { name: "Acrescentar 1 ao projeto" }));
     expect(adopt).toHaveBeenCalledWith(RUN, ["af1"]);
     await waitFor(() => expect(toastText()).toContain("1 frame(s) acrescentado(s)"));
+  });
+
+  it("muitos frames: abre com os representativos dos blocos e mostra todos a pedido; pouco nítido, não desfocado", async () => {
+    const base = run().frames[0]!;
+    const many = Array.from({ length: 20 }, (_, i) => ({
+      ...base,
+      id: `m${i}`,
+      time_us: i * 500_000,
+      block_position: i % 10 === 0 ? i / 10 + 1 : null,
+      measures: { ...base.measures, blurry: i === 0 },
+    }));
+    mockPage();
+    vi.spyOn(api, "getAnalysis").mockResolvedValue(run({ frames: many }));
+    const user = userEvent.setup();
+    renderApp(<AnalysisPage projectId={PROJECT} />);
+    const frames = await screen.findByTestId("analysis-frames");
+    expect(within(frames).getAllByRole("listitem")).toHaveLength(2);
+    expect(frames).toHaveTextContent("pouco nítido");
+    expect(frames).not.toHaveTextContent("desfocado");
+    expect(screen.getByText("Mostrando o frame representativo de cada bloco (2 de 20).")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Mostrar todos (20)" }));
+    expect(within(frames).getAllByRole("listitem")).toHaveLength(20);
+    expect(screen.getByRole("button", { name: "Mostrar só os representativos" })).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("proposta: a comparação vem antes dos pontos de atenção", async () => {
+    mockPage();
+    renderApp(<AnalysisPage projectId={PROJECT} />);
+    const detail = await screen.findByTestId("analysis-run");
+    const comparison = within(detail).getByTestId("comparison");
+    const points = within(detail).getByTestId("analysis-points");
+    expect(comparison.compareDocumentPosition(points) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it("analisar de novo com as falas atuais; mesma análise já feita oferece forçar", async () => {

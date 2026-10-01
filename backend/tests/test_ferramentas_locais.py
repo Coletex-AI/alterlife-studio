@@ -76,6 +76,7 @@ def fake_tvideo(tmp_path: Path) -> Path:
         def transcribe_audio(audio_path, model="base", language=None, word_timestamps=False):
             if not os.path.exists(audio_path):
                 raise FileNotFoundError(audio_path)
+            open(audio_path + ".chamado", "w").close()  # prova de que a função foi chamada (fora da pasta)
             if model == "ausente":
                 raise RuntimeError("LocalEntryNotFoundError: Cannot find the requested files in the local cache")
             if model == "lento":
@@ -194,9 +195,21 @@ def test_diagnostico_mostra_funcao_assinatura_e_modelos(
     assert tvideo.module == "app.transcricao" and tvideo.function == "transcribe_audio"
     assert tvideo.parameters == ["audio_path", "model", "language", "word_timestamps"]
     assert any(m.name == "base" and m.size_bytes == 2048 for m in tvideo.models)
+    # Perfil básico com o modelo no computador; perfil preciso não configurado.
+    assert [(p.profile, p.model, p.present) for p in tvideo.profiles] == [
+        ("basic", "base", True),
+        ("precise", None, False),
+    ]
     assert tvideo.python_version and tvideo.elapsed_ms is not None
     # Nenhum arquivo da ferramenta foi criado ou alterado (nem __pycache__).
     assert (snapshot(fake_vtower), snapshot(fake_tvideo)) == before
+
+
+def test_perfil_preciso_configurado_sem_o_modelo_no_computador(tool_settings: Settings) -> None:
+    report = tools.probe_local_tools(replace(tool_settings, tvideo_model_precise="small"))
+    profiles = {p.profile: p for p in report.tool("tvideo").profiles}
+    assert profiles["precise"].model == "small" and profiles["precise"].present is False
+    assert profiles["basic"].present is True
 
 
 def test_modulo_que_nao_importa_vira_indisponivel_com_o_erro(
@@ -289,18 +302,67 @@ def test_transcricao_simulada_e_conferida(tool_settings: Settings, tmp_path: Pat
     assert snapshot(fake_tvideo) == before
 
 
-def test_modelo_ausente_nao_e_baixado(tool_settings: Settings, tmp_path: Path) -> None:
+def test_modelo_ausente_nao_e_baixado_nem_chamado(tool_settings: Settings, tmp_path: Path) -> None:
+    # O openai-whisper baixaria "small" sozinho: o estúdio confere antes e nem chama o TVideo.
+    audio = tmp_path / "audio.wav"
+    audio.write_bytes(b"RIFF")
+    with pytest.raises(ToolUnavailable) as failure:
+        tools.run_tvideo_transcribe(tool_settings, audio, duration_us=10_000_000, model="small")
+    assert failure.value.code == "model_missing"
+    message = failure.value.message
+    assert "não baixa" in message and "≈466 MB" in message and "Procurei em:" in message
+    assert "tvideo_pasta_modelos" in message
+    assert not (tmp_path / "audio.wav.chamado").exists()
+
+
+def test_modelo_que_a_propria_ferramenta_nao_acha_e_explicado(
+    tool_settings: Settings, tmp_path: Path
+) -> None:
+    assert tool_settings.tvideo_dir is not None
+    write(tool_settings.tvideo_dir / "models" / "ausente.pt", "x")
     audio = tmp_path / "audio.wav"
     audio.write_bytes(b"RIFF")
     with pytest.raises(ToolUnavailable) as failure:
         tools.run_tvideo_transcribe(tool_settings, audio, duration_us=10_000_000, model="ausente")
     assert failure.value.code == "model_missing"
-    assert "não baixa" in failure.value.message
+    assert (tmp_path / "audio.wav.chamado").exists()
+
+
+def test_modelo_em_pasta_extra_configurada(tool_settings: Settings, tmp_path: Path) -> None:
+    write(tmp_path / "modelos" / "small.pt", "x")
+    audio = tmp_path / "audio.wav"
+    audio.write_bytes(b"RIFF")
+    result = tools.run_tvideo_transcribe(
+        replace(tool_settings, tvideo_models_dir=tmp_path / "modelos"),
+        audio,
+        duration_us=10_000_000,
+        model="small",
+    )
+    assert result.method["model"] == "small" and result.segments
+
+
+def test_procura_de_modelos_do_openai_whisper_e_do_faster_whisper(tmp_path: Path) -> None:
+    write(tmp_path / "whisper" / "large-v3-turbo.pt", "x")
+    (tmp_path / "hub" / "models--Systran--faster-whisper-large-v3").mkdir(parents=True)
+    write(tmp_path / "tool" / ".venv" / "Lib" / "medium.pt", "x")  # dentro do ambiente virtual: ignorado
+    dirs = [str(tmp_path / "whisper"), str(tmp_path / "hub"), str(tmp_path / "tool")]
+    assert tools.find_model("turbo", dirs) == str(tmp_path / "whisper" / "large-v3-turbo.pt")
+    assert tools.find_model("large", dirs) == str(
+        tmp_path / "hub" / "models--Systran--faster-whisper-large-v3"
+    )
+    assert tools.find_model("large-v3", dirs) is not None
+    assert tools.find_model("Systran/faster-whisper-large-v3", dirs) is not None  # id do Hugging Face
+    assert tools.find_model("Systran/faster-whisper-small", dirs) is None
+    assert tools.find_model("medium", dirs) is None
+    assert tools.find_model("base", dirs) is None
+    assert tools.find_model(str(tmp_path / "whisper" / "large-v3-turbo.pt"), []) is not None
 
 
 def test_transcricao_com_tempo_esgotado(tool_settings: Settings, tmp_path: Path) -> None:
     audio = tmp_path / "audio.wav"
     audio.write_bytes(b"RIFF")
+    assert tool_settings.tvideo_dir is not None
+    write(tool_settings.tvideo_dir / "models" / "lento.pt", "x")
     with pytest.raises(ToolFailed) as failure:
         tools.run_tvideo_transcribe(
             replace(tool_settings, transcription_timeout_s=1), audio, duration_us=10_000_000, model="lento"

@@ -99,7 +99,22 @@ function ToolCard({ tool }: { tool: ToolReport }) {
               <dd>
                 {tool.models.length > 0
                   ? tool.models.map((m) => `${m.name} (${megabytes(m.size_bytes) ?? "?"})`).join(", ")
-                  : "nenhum arquivo de modelo encontrado nas pastas conhecidas (a ferramenta pode guardar em outro lugar)"}
+                  : "nenhum arquivo de modelo encontrado nas pastas conhecidas; sem o modelo no computador, o estúdio não chama a transcrição. Se os modelos estiverem em outra pasta, informe tvideo_pasta_modelos no alterlife.toml."}
+              </dd>
+            </div>
+          )}
+          {tool.name === "tvideo" && tool.state === "available" && (tool.profiles ?? []).length > 0 && (
+            <div>
+              <dt>Perfis</dt>
+              <dd>
+                {(tool.profiles ?? [])
+                  .map(
+                    (p) =>
+                      `${p.profile === "basic" ? "básico" : "preciso"}: ${
+                        p.model === null ? "não configurado" : `${p.model} (${p.present ? "no computador" : "não encontrado: não será baixado"})`
+                      }`,
+                  )
+                  .join(" · ")}
               </dd>
             </div>
           )}

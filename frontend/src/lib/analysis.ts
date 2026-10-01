@@ -64,6 +64,7 @@ export function blockAt(blocks: BlockView[], timeUs: number): BlockView | undefi
 export function megabytes(bytes: number | null | undefined): string | null {
   if (!bytes) return null;
   const mb = bytes / (1024 * 1024);
+  if (mb < 1) return "menos de 1 MB";
   return mb >= 1024 ? `${(mb / 1024).toFixed(1).replace(".", ",")} GB` : `${Math.round(mb)} MB`;
 }
 
