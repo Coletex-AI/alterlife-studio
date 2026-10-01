@@ -1,10 +1,11 @@
 # STATUS — AlterLife Studio
 
-Fonte da verdade para retomada. Atualizado em 01/10/2026 (18h48, horário de Brasília), com a **etapa 3
-entregue e testada na nuvem** (vídeo do computador ou link público, tarefas em segundo plano, análise e transcrição
-pelas ferramentas locais, blocos sugeridos com evidência, frames observados, pontos de atenção e comparação com o
-piloto), **com vTower e TVideo simulados**: a integração com as ferramentas reais não foi validada. Parado para o
-usuário experimentar (regra do `CLAUDE.md`). **Não iniciar a etapa 4.**
+Fonte da verdade para retomada. Atualizado em 01/10/2026 (19h19, horário de Brasília). A **etapa 3 foi
+entregue (`7509e66`), revisada pelo usuário no Windows e NÃO está aceita**. Esta rodada corrige os achados da revisão
+(contrato real do vTower, cookies padrão do vTower, testes que achavam as ferramentas reais, contrato UTF-8 do
+executor, capacidades reais do TVideo) e foi **testada na nuvem com vTower e TVideo simulados nos contratos
+relatados**. OCR, tradução, sons fora da fala exportada, três vídeos de referência e a comparação humana real
+continuam **pendentes**. Parado para nova validação no Windows (regra do `CLAUDE.md`). **Não iniciar a etapa 4.**
 
 > **Branch da entrega: `claude/brave-fermat-zuqffm`** — é por ela que a etapa 3 chega, pelo `baixar-ou-atualizar.bat`
 > (que continua com `set "ALTERLIFE_BRANCH=claude/brave-fermat-zuqffm"`) ou por `git pull`. O trabalho é feito em
@@ -24,9 +25,10 @@ usuário experimentar (regra do `CLAUDE.md`). **Não iniciar a etapa 4.**
   [Refino da etapa 2](#refino-da-etapa-2-01102026),
   [Revisão Windows de a7beead](#revisão-windows-de-a7beead-relato-externo--o-que-foi-reproduzido-aqui) e
   [Etapa 2 — entrega](#etapa-2--entrega-01102026).
-- **Etapa 3 — entregue e testada na nuvem, ainda não no Windows** (autorizada em 01/10/2026):
-  [Etapa 3 — entrega](#etapa-3--entrega-01102026). vTower e TVideo **simulados** nos testes; nenhuma transcrição
-  real nem download real foi feito daqui.
+- **Etapa 3 — entregue (`7509e66`), revisada pelo usuário no Windows e não aceita.** Correções desta rodada:
+  [Revisão Windows de 7509e66 e correções](#revisão-windows-de-7509e66-e-correções-01102026), com as
+  [pendências](#pendências-da-etapa-3-não-aceita). Entrega original: [Etapa 3 — entrega](#etapa-3--entrega-01102026).
+  Nenhum download real nem transcrição real foi feito daqui (a transcrição real de 12 s foi feita pelo usuário).
 - Etapas 4–6: não autorizadas. **Não iniciar a etapa 4.**
 
 ## Requisitos futuros: documento de continuidade
@@ -58,10 +60,10 @@ custo a definir depois, sem serviço pago. Não é dependência da etapa 3. Índ
 
 ## Próxima ação
 
-1. **Usuário: experimentar a etapa 3 no Windows** — atualizar pela branch `claude/brave-fermat-zuqffm` e seguir o
-   [roteiro de validação](#roteiro-de-validação-no-windows-etapa-3): ferramentas no Ambiente, **um arquivo local
-   primeiro**, cancelar/retomar, o piloto com o TVideo real (comparação contra a sua referência humana) e só depois
-   um link autorizado. Depois, contar o que achou. **A etapa 4 não começa sem nova autorização.**
+1. **Usuário: nova validação da etapa 3 no Windows** — atualizar pela branch `claude/brave-fermat-zuqffm` e seguir o
+   [roteiro de validação](#roteiro-de-validação-no-windows-etapa-3): testes do backend (os 2 que falharam), Ambiente
+   com as capacidades reais, **vídeo local primeiro**, o **piloto completo** com o TVideo real (comparação humana) e
+   só depois um link autorizado. **A etapa 4 não começa sem nova autorização.**
 2. ~~Experimentar o refino da etapa 2 no Windows~~ — **feito pelo usuário** (`b9a68c9`; ver *Etapa atual*).
 3. ~~Revisar a correção do código de saída no Windows~~ — **feito pelo usuário**: `tests\test_atualizador.py` →
    **38 passaram**, entre eles os 3 `test_cmd_*`, que executam o .bat inteiro por `cmd.exe /d /c` (sucesso = 0 numa
@@ -88,7 +90,107 @@ do SmartScreen no .bat baixado, estúdio aberto, sem internet e abrir o `iniciar
 7. ~~**Testes automatizados no Windows**~~ — **feito: 38 passaram** (`powershell.exe` 5.1, o `cmd.exe` e o Git do
    computador, em pastas temporárias, sem tocar na sua cópia nem nos seus dados).
 
+## Revisão Windows de 7509e66 e correções (01/10/2026)
+
+Relatório do usuário guardado em bytes exatos:
+[`revisao-windows-7509e66.md`](planejamento/revisao-windows-7509e66.md) (SHA-256
+`aad97d182000fb9097e5983ba9070969a682e2e27e8bc65459d6690ff208d15d`). **A etapa 3 não está aceita.** A etapa 4 não
+foi iniciada.
+
+### Relato do usuário (executado por ele no Windows, não por mim)
+
+- Atualização real pelo `baixar-ou-atualizar.bat` (via `cmd.exe`), `b9a68c9` → `7509e66`, retorno 0; arquivos de
+  dados e `alterlife.toml` com hashes iguais antes e depois; árvore Git limpa.
+- Backend sem `test_atualizador.py`, com o FFmpeg do Chocolatey: **358 passaram, 2 falharam, 1 pulado** (link
+  simbólico). Ruff passou. Interface: 103 testes, tipos e build. E2E no Edge: 9 fluxos (vTower/TVideo simulados).
+- Migração 2 → 3 numa **cópia** do banco: as 21 tabelas anteriores preservadas e o backup igual ao banco de
+  partida. O banco real continua na versão 2.
+- Diagnóstico real: vTower e TVideo disponíveis. **Transcrição real offline** dos primeiros 12 s do piloto pelo
+  adaptador do estúdio: 4 falas, idioma `en`, ~2,09 s de chamada (não comprova a qualidade da transcrição completa).
+
+### Achados e correções
+
+| Achado da revisão | O que mudou | Prova executada na nuvem |
+| --- | --- | --- |
+| **P1 — vTower real exige `destino: Path` do arquivo final**; o estúdio mandava texto de pasta e falhava antes da rede (`AttributeError: 'str' object has no attribute 'parent'`) | O script de apoio separa os papéis *destino-arquivo* (`destino`, …) e *destino-pasta* (`pasta`, `output_dir`, …) e converte caminhos para `Path` quando a anotação do parâmetro pede. O adaptador passa `<pasta da tarefa>\video.mp4`. Como o vTower renomeia o que baixou para esse nome, a extensão guardada passa a sair do **conteúdo** (ffprobe: MP4, Matroska, WebM…) | **Falha reproduzida antes da correção**, numa cópia de `7509e66`, com a regressão nova: `O vTower falhou: AttributeError 'str' object has no attribute 'parent'`. Depois: `test_download_com_o_contrato_real_do_vtower` (vTower simulado com a assinatura relatada: `destino.parent.mkdir`, `cookiefile` só por palavra-chave, produzido renomeado para o destino) e `test_extensao_vem_do_conteudo_quando_o_nome_nao_corresponde` passam |
+| **P1 — cookies**: sem `cookiefile` (ou `None`), o vTower usa `~/vTower/.vtower/cookies.txt`, que existe no seu computador | O estúdio **sempre** passa um `cookiefile` **vazio** (só o cabeçalho do formato Netscape), criado numa pasta temporária dele e apagado ao fim; o arquivo padrão não é lido, copiado, alterado nem apagado. Se a função não tiver parâmetro de cookies, o estúdio **não a chama** (`cookies_not_controllable`). O Ambiente diz isso | `test_download_nunca_usa_os_cookies_padrao_do_vtower`: pasta pessoal falsa (`HOME`/`USERPROFILE` do teste) **com o arquivo padrão presente**; o vTower simulado registra que recebeu o arquivo vazio do estúdio (0 cookies) e o padrão fica byte a byte igual. Controle: `test_o_vtower_simulado_reproduz_o_fallback_real_de_cookies` (sem `cookiefile`, o simulado usa o padrão, como o real). `test_vtower_sem_parametro_de_cookies_nao_e_chamado` |
+| **P2 — testes acham as ferramentas reais**: `test_link_sem_vtower_configurado…` esperava 503 e recebeu 202 porque achou o seu vTower | A fixture `settings` não procura na Área de Trabalho (`tool_search_dirs=()`). Chave nova `[ferramentas] procurar_na_area_de_trabalho` (padrão `true`); o E2E usa `false` | `test_testes_nunca_procuram_as_ferramentas_reais`. **Não reproduzido aqui** (não há vTower real na nuvem) |
+| **P2 — UTF-8 da saída do processo**: `ol�` em vez de `olá` | Contrato escrito no executor (`jobs/process.py`): a saída é lida como UTF-8 e quem chama faz o filho escrever em UTF-8. O teste passou a rodar o filho com `-X utf8`, como o script de apoio das ferramentas; a resposta delas vem por arquivo JSON (não depende disso) | `test_subprocesso_com_argumentos_separados_e_saida`; reprodução em qualquer sistema (`print(chr(0xE1))` em latin-1 → `U+FFFD`): `test_saida_fora_de_utf8_vira_caractere_de_substituicao`; `test_ferramentas_rodam_com_utf8_explicito` confere `-B -X utf8` e `PYTHONUTF8`/`PYTHONIOENCODING` |
+| **P2 — TVideo real**: `transcribe_audio(audio_path, language=None)`, modelo na configuração dele, sem `model`/`word_timestamps`; lista de modelos com ChromaDB/ONNX; GPU concluída pelo torch | **Capacidades** lidas da assinatura (modelo, idioma, tempos por palavra). Com o TVideo atual: o modelo usado é o da **configuração dele** (`config.whisper_model`, só lido); perfil básico = esse modelo; **perfil preciso indisponível** com o motivo; tempos por palavra **não pedidos**, com o motivo registrado e um ponto de atenção. O registro separa **solicitado × aplicado** (`model_requested`, `model`, `model_source`, `word_timestamps_requested`, `word_timestamps_unavailable`). Lista só de modelos **Whisper** (`<nome>.pt`, `ggml-<nome>.bin`, pastas `*whisper-<nome>` do Hugging Face/CTranslate2). GPU vira **detecção** (CTranslate2; torch só com openai-whisper instalado) e nunca "o dispositivo usado"; `device` fica `null` ("não medido") | `test_tvideo_real_capacidades_perfis_e_modelos` (com `.bin` de ChromaDB e `.onnx` de embeddings na pasta: ficam de fora), `test_tvideo_real_transcreve_com_o_modelo_dele_e_sem_palavras`, `test_tvideo_real_perfil_preciso_nao_e_chamado`, `test_deteccao_de_dispositivo_nunca_afirma_o_dispositivo_usado`, `test_tvideo_com_o_contrato_real_registra_o_modelo_dele_e_a_falta_de_palavras` (job inteiro) e Vitest/E2E do Ambiente e das opções |
+
+O vTower e o TVideo simulados (backend e E2E) agora reproduzem **as assinaturas relatadas**; continuam simulados.
+
+### Pendências da etapa 3 (não aceita)
+
+| Requisito | Situação |
+| --- | --- |
+| Download real pelo vTower com o `cookiefile` vazio; o yt-dlp real recebendo esse arquivo; extensão real do baixado | **Não validado** (aqui não há vTower nem yt-dlp; o comportamento depende de o vTower repassar o `cookiefile` como no trecho relatado). Testar só depois do vídeo local e do piloto completo |
+| Transcrição completa do piloto pelo TVideo real e **comparação humana real** contra as suas falas e blocos aprovados | **Pendente**. A reanálise da nuvem manteve as falas do projeto e os testes usam falas simuladas |
+| Perfil preciso (comparar um modelo maior com o base) | **Indisponível com o TVideo instalado** (ele não recebe o modelo). Exigiria o TVideo aceitar o modelo — decisão sua; o estúdio não altera o TVideo |
+| Tempos por palavra (alinhamento) | **Indisponível com o TVideo instalado**; nenhum alinhador separado avaliado |
+| Dispositivo efetivo (CPU/GPU) da transcrição | **Não medido** |
+| OCR (3D) | **Pendente** (adiado) |
+| Tradução sob pedido | **Pendente** |
+| Anotações de sons fora da fala exportada | **Pendente** |
+| Três vídeos de referência distintos e relatório comparativo | **Pendente** |
+| Etapa 3 inteira no Windows (Edge, caminhos com espaço e acentos, `taskkill` no cancelamento, migração do banco real) | **Não validado** (a migração foi validada por você numa cópia) |
+
+### Commits
+
+| Commit | O que é |
+| --- | --- |
+| `f568816` | Contratos reais do vTower e do TVideo, cookies explícitos, extensão pelo conteúdo, testes isolados e UTF-8 |
+| commit deste STATUS | Relatório da revisão (bytes exatos), STATUS, OPERACAO, exemplo de configuração, capturas 01–47 refeitas |
+
+### Entregue × executado × não validado (esta rodada)
+
+| Item | Situação |
+| --- | --- |
+| Correções acima, docs e capturas | **Entregue** |
+| `pytest`: **376 passaram**, 35 não executados (32 precisam de PowerShell, 3 do `cmd.exe`); **373 sem `test_atualizador.py`** (eram 361 na sua rodada); 105 são da etapa 3; Ruff (`check` e `format --check`) limpo; 54 hashes do `pacote/` conferidos pelo gancho | **Executado na nuvem, passou** (Python 3.11.15, FFmpeg 6.1.1) |
+| Interface: `tsc`, **105 testes Vitest** (8 arquivos; 22 da etapa 3) e build | **Executado na nuvem, passou** (Node 22.22.0) |
+| E2E Playwright, **9 testes**, com vTower/TVideo simulados nos contratos reais; 28 auditorias axe, 0 violações; sem erros de página ou de console | **Executado na nuvem, passou** (Chromium 141; rodado 2 vezes nesta rodada, a última com o código final) |
+| Conferência visual (capturas 41 e 47; corrigido: a linha "TVideo disponível…" longa descia para baixo do ícone) | **Feita** |
+| Seu vTower, seu TVideo, download real, transcrição completa | **Não validado** (ver pendências) |
+
+### Roteiro de validação no Windows (etapa 3)
+
+Feche o estúdio e atualize pela branch `claude/brave-fermat-zuqffm` (`baixar-ou-atualizar.bat` ou `git pull`). **A
+primeira abertura do estúdio migra o seu banco real de 2 para 3**, com o backup `studio-v2-….sqlite3` antes (você já
+validou numa cópia); se preferir, copie antes a pasta `data\alterlife` inteira.
+
+1. **Testes:** `cd backend` e `.venv\Scripts\python.exe -m pytest -q --ignore=tests/test_atualizador.py`. Esperado:
+   **373 coletados**, incluindo os 2 que falharam (`test_link_sem_vtower_configurado_e_indisponivel_e_nada_entra_na_fila`
+   e `test_subprocesso_com_argumentos_separados_e_saida`), sem achar as suas ferramentas.
+2. Abra `scripts\iniciar.cmd`. **Projetos**: o piloto e os outros projetos como estavam.
+3. **Ambiente › Ferramentas locais › Verificar as ferramentas.** Esperado:
+   - vTower — *Aceita*: "destino: arquivo final (Path) · cookies: o estúdio passa um arquivo vazio".
+   - TVideo — *Aceita*: "modelo escolhido pelo estúdio: não · idioma: sim · tempos por palavra: não"; *Modelo usado*:
+     o da configuração do TVideo; *Modelos*: só os de transcrição (sem ChromaDB/ONNX); *Perfis*: básico com o modelo
+     dele, preciso indisponível; *GPU (detecção)*: o que o CTranslate2 vê, dito como detecção.
+   Anote o que vier diferente.
+4. **Vídeo local primeiro:** *Novo projeto › Vídeo do computador* → um vídeo curto seu → *perfil básico* →
+   **Enviar e analisar**. Na **Análise**: "TVideo · Whisper <modelo> (configuração do TVideo) … sem tempo por palavra
+   (a ferramenta não oferece)" e o ponto "Tempos por palavra indisponíveis".
+5. **Piloto completo com o TVideo real:** projeto do piloto › **Análise** → *perfil básico* → **Analisar**. Esperado:
+   *Proposta para comparar*, o Estúdio sem mudança e a comparação contra a sua **referência humana** (diferença de
+   palavras e de tempos, os dois pontos de inspeção). Anote os números e o tempo da transcrição.
+6. **Cancelar e retomar** uma análise; **fechar o estúdio no meio** de outra e abrir de novo.
+7. **Só então, um link autorizado:** *Novo projeto › Link público* → **Baixar e analisar**. Esperado: o download
+   termina e o projeto aparece; se a plataforma pedir login, a tarefa para e explica. Para conferir os cookies sem
+   abrir o arquivo: a data de modificação de `%USERPROFILE%\vTower\.vtower\cookies.txt` igual à de antes.
+8. **Ferramentas intactas:** as pastas `vtower` e `Tvideo` sem arquivos novos ou alterados (`git status` delas, se
+   forem repositórios).
+9. *(Opcional)* E2E no Edge: `cd frontend`, `npm run build`, `$env:ALTERLIFE_E2E_CHANNEL = "msedge"`,
+   `npx playwright test` (9 testes, ferramentas simuladas).
+10. Mande o resultado: textos do Ambiente, números do piloto, tempos e o que falhou ou confundiu.
+
 ## Etapa 3 — entrega (01/10/2026)
+
+> **Entrega original (`7509e66`).** A revisão no Windows achou contratos diferentes nas ferramentas reais; onde esta
+> seção e a [revisão de 7509e66](#revisão-windows-de-7509e66-e-correções-01102026) divergem, vale a revisão (ex.: o
+> vTower recebe o arquivo final e um `cookiefile` vazio; com o TVideo instalado não há perfil preciso nem tempos por
+> palavra).
 
 Autorizada pelo usuário depois de a revisão de `b9a68c9` passar no Windows: "importação de vídeo local ou por URL,
 análise e transcrição, sugestão de blocos e referências visuais revisáveis", preservando a comparação com o piloto e
@@ -182,10 +284,10 @@ abrir. Nenhum dado real foi acessado daqui.
 | E2E Playwright, **9 testes** (4 da etapa 3: vídeo do computador, link pelo vTower, reanálise do piloto, Ambiente) — servidor real, FFmpeg real, piloto real | **Executado na nuvem, passou** (Chromium 141, Playwright 1.56.1; suíte em ~1,9 min; rodada 5 vezes, todas passaram; depois da última só mudou a busca de modelo por id `org/nome` do Hugging Face, coberta pelo pytest) |
 | Axe-core (WCAG 2.2 A/AA): **28 auditorias** (7 novas), 0 violações; nenhum erro de página ou de console nos 9 E2E | **Executado, passou** |
 | Conferência visual: capturas 41–47 novas (`docs/capturas/`); 01–40 refeitas (cabeçalho "Etapa 3", Novo projeto com quatro origens, Ambiente com as ferramentas locais). Corrigido depois dela: texto das opções espremido, decimal com vírgula na mensagem do vídeo, painel da tarefa centralizado, "torch não instalado" (vira silêncio: sem torch não se sabe se há GPU), "desfocado" → "pouco nítido" (a nitidez é relativa: pode ser só uma cena lisa), tempos fora da ordem, proposta com a comparação no fim, frames pretos na captura de página inteira, perfil preciso selecionável sem estar configurado (agora desabilitado com o motivo), modelo pequeno mostrado como "0 MB" | **Feita** |
-| **vTower e TVideo nos testes** | **SIMULADOS** — pastas falsas com a mesma forma de chamada (`vtower.downloader.baixar(url, destino)`, `app.transcricao.transcribe_audio(audio_path, model, language, word_timestamps)`) e respostas fixas |
+| **vTower e TVideo nos testes** | **SIMULADOS** — na entrega original, com assinaturas inferidas do piloto (`baixar(url, destino)` com pasta; `transcribe_audio(audio_path, model, language, word_timestamps)`), que **não eram as reais**; corrigido na revisão |
 | Transcrição real com Whisper (qualquer perfil) | **Não executada**: o TVideo não existe aqui e os modelos Whisper não podem ser baixados (403 pelo proxy) |
 | Download real de link (vTower/yt-dlp) | **Não executado** (o vTower não existe aqui; nenhum download de plataforma foi feito) |
-| Seu vTower e seu TVideo: pastas, `.venv`, **assinaturas reais**, versões, modelos, GPU | **Não validado** — as assinaturas foram inferidas do piloto e o estúdio as inspeciona antes de chamar; se não reconhecer, diz e não chama |
+| Seu vTower e seu TVideo: pastas, `.venv`, **assinaturas reais**, versões, modelos, GPU | Na entrega original, **não validado**; a revisão Windows mostrou os contratos reais (ver a revisão) |
 | Etapa 3 no Windows (Edge, caminhos com espaço e acentos, `taskkill` no cancelamento, migração `0003` no seu banco) | **Não validado** |
 
 ### Reanálise do piloto na nuvem (inspeção, não aceite)
@@ -208,6 +310,8 @@ Projeto do piloto importado (12 blocos e 31 falas **automáticos**, nada aprovad
 
 ### Etapa 3 × adendo de continuidade
 
+Atualizada depois da revisão de `7509e66`. **Nada aqui é aceite**: a etapa 3 não está aceita.
+
 | Item do adendo | Situação |
 | --- | --- |
 | Jobs (tentativa, progresso, lease, outputs, erro), worker único, reconciliação, mesma chave reaproveita | Entregue e testado |
@@ -216,55 +320,21 @@ Projeto do piloto importado (12 blocos e 31 falas **automáticos**, nada aprovad
 | Fluxo visível com progresso por passo, cancelamento, indisponibilidade e próxima ação; rascunho nunca aprovado | Entregue e testado |
 | Testes com adaptadores simulados: indisponível, tempo esgotado, arquivo ausente, cancelamento, retomada | Entregue e testado |
 | 3A: mídia/trilhas/hash preservados; trilhas expostas; idioma da fala ≠ do projeto ≠ de tradução | Entregue (o idioma da fala é escolhido antes; o detectado entra no projeto só se ele estava "indefinido") |
-| 3A: perfil preciso comparado ao base, com modelo, tempo e memória | Perfil e registro entregues; **comparação só no Windows** |
-| 3A: alinhamento por palavra | Pelo próprio Whisper (`word_timestamps`), conferido (monotônico, dentro da fala); **nenhum alinhador separado foi avaliado** |
-| 3A: risos/sons/fala duvidosa para revisão, sem inventar palavras | Pontos "som sem fala" e "fala duvidosa"; **anotações de sons fora da fala exportada: não implementadas** |
-| 3A: tradução sob pedido | **Não implementada** (fora do pedido de início; registrada como fora desta entrega) |
+| 3A: perfil preciso comparado ao base, com modelo, tempo e memória | **Indisponível com o TVideo instalado** (ele não recebe o modelo); registro de modelo/tempo/memória entregue |
+| 3A: alinhamento por palavra | **Indisponível com o TVideo instalado** (não aceita `word_timestamps`; o motivo fica registrado); com uma função que aceite, o estúdio pede e confere; **nenhum alinhador separado foi avaliado** |
+| 3A: risos/sons/fala duvidosa para revisão, sem inventar palavras | Pontos "som sem fala" e "fala duvidosa"; **anotações de sons fora da fala exportada: pendente** |
+| 3A: tradução sob pedido | **Pendente** (fora do pedido de início) |
 | 3B e 3C | Entregues e testados (verificações do adendo cobertas pelos vídeos sintéticos; dividir/unir/ajustar já existiam) |
-| 3D: OCR opcional | **Adiado** |
-| Referência humana no mesmo arquivo do piloto; comparação base × nova | Comparação entregue; **a referência humana é a sua revisão no Windows** (12/12 blocos e 31/31 falas aprovados lá) |
-| Três referências distintas (fala clara, música/ruído, edição rápida com legendas) e relatório comparativo | **Não feito**: depende da transcrição real e de amostras suas; o perfil padrão continua o básico até haver medida |
+| 3D: OCR opcional | **Pendente (adiado)** |
+| Referência humana no mesmo arquivo do piloto; comparação base × nova | Comparação entregue; **a comparação humana real completa está pendente** (a referência é a sua revisão no Windows; na nuvem só houve falas mantidas ou simuladas) |
+| Três referências distintas (fala clara, música/ruído, edição rápida com legendas) e relatório comparativo | **Pendente**: depende da transcrição real e de amostras suas; o perfil padrão continua o básico até haver medida |
 | Interfaces `enqueue_job`, `get_job`, `cancel_job`, `probe_local_tools` | Com esses nomes |
 | `analyze_local_media(source_id)` e `import_public_url(project_id, url)` | Como `enqueue_analysis(project_id, media_id, …)` e `enqueue_url_import(url, …)`; o link cria um **projeto novo** (o plano do pacote começa por vídeo novo) |
 
-### Roteiro de validação no Windows (etapa 3)
+### Roteiro original (substituído)
 
-Feche o estúdio, atualize pela branch `claude/brave-fermat-zuqffm` (`baixar-ou-atualizar.bat` ou `git pull`) e abra
-`scripts\iniciar.cmd`. A primeira abertura aplica a migração `0003` com o backup
-`data\alterlife\backups\studio-v2-….sqlite3` antes; ela só acrescenta tabelas.
-
-1. **Seus dados:** em **Projetos**, o piloto e os outros projetos continuam com blocos, falas, Biblioteca, Prompts e
-   aprovações como estavam.
-2. **Ferramentas:** **Ambiente › Ferramentas locais › Verificar as ferramentas.** Esperado: vTower e TVideo
-   "Disponível" (pasta detectada na Área de Trabalho ou a do `alterlife.toml`), o Python do `.venv` de cada um, a
-   função com a assinatura, versões (yt-dlp, Whisper, torch), os **modelos Whisper** no computador (o `base`, pelo
-   menos) e a GPU. Se algo vier "Indisponível", anote o motivo exato. O FFmpeg/ffprobe precisa estar no PATH (ou em
-   `[ferramentas] ffmpeg`) para a análise.
-3. **Arquivo local primeiro:** **Novo projeto › Vídeo do computador** → um vídeo curto seu (1–3 min, com fala) →
-   *Transcrever — perfil básico* → **Enviar e analisar**. Acompanhe os passos; anote quanto tempo levou
-   "Transcrever as falas (TVideo)". **Abrir o projeto**: blocos, falas e frames como "Precisa revisar". Na
-   **Análise**: "TVideo · Whisper base", pontos de atenção (use *Ir ao trecho*), limites com evidência, frames.
-4. **Cancelar e retomar:** na mesma página, *Analisar de novo* → *Analisar de novo mesmo assim* (se pedir) →
-   **Cancelar** durante a transcrição → "Cancelada", nada muda no projeto → **Retomar** → termina.
-5. **Fechar no meio:** comece outra análise e feche a janela do `iniciar.cmd` durante a leitura das imagens. Abra
-   de novo: a tarefa volta sozinha para a fila e termina (passo local).
-6. **Piloto com o TVideo real:** projeto do piloto › **Análise** → *Transcrever — perfil básico* → **Analisar**.
-   Esperado: **Proposta para comparar**; o Estúdio não muda (aprovações intactas); a comparação diz **Referência
-   humana** (se os 12 blocos e as 31 falas continuarem aprovados), a diferença de palavras contra as suas falas
-   aprovadas, os desvios de tempo e os dois pontos de inspeção. Anote os números. *(Opcional)* com um modelo maior
-   já no computador, defina `tvideo_modelo_preciso` e repita com o perfil preciso para comparar tempo, memória e
-   diferença de palavras.
-7. **Link autorizado, só depois:** **Novo projeto › Link público** → um link que você tem direito de baixar →
-   **Baixar e analisar**. Se a plataforma pedir login, a tarefa falha com a explicação (sem cookies). *(Opcional)*
-   feche o estúdio durante o download: ao abrir, "Interrompida" → **Retomar**.
-8. **Conferir que as ferramentas não mudaram:** a data de modificação das pastas `vtower` e `Tvideo` (e o
-   `git status` delas, se forem repositórios) igual à de antes.
-9. *(Opcional)* E2E no Edge: `cd frontend`, `npm run build`, `$env:ALTERLIFE_E2E_CHANNEL = "msedge"`,
-   `npx playwright test` — 9 testes; os 4 da etapa 3 usam vTower/TVideo **simulados** e precisam do `ffmpeg` no
-   PATH (sem ele, são pulados). Backend: `backend\.venv\Scripts\python.exe -m pytest` (os testes da etapa 3 também
-   usam ferramentas simuladas; os que precisam do FFmpeg são pulados sem ele).
-10. Mande o que achou: o texto de *Ferramentas locais*, mensagens de indisponível ou falha, os tempos e os números
-    da comparação do piloto, e o que ficou confuso.
+O roteiro desta entrega foi seguido em parte pelo usuário na revisão de `7509e66`; o roteiro atual está em
+[Roteiro de validação no Windows (etapa 3)](#roteiro-de-validação-no-windows-etapa-3).
 
 ## Refino da etapa 2 (01/10/2026)
 
@@ -909,6 +979,12 @@ win32-x64). Node ≥ 20.19 para compilar; ≥ 22.13 para os testes.
 32. **"Pouco nítido" em vez de "desfocado"**: a nitidez é medida em relação à mediana do próprio vídeo; uma cena lisa
     (degradê, parede) mede baixo sem estar desfocada.
 33. **OCR (3D) adiado e tradução fora**: opcionais/fora do pedido de início; registrados no design e no adendo.
+34. **Cookies desligados por um `cookiefile` vazio** (revisão de `7509e66`): o único jeito, pelo contrato do vTower,
+    de impedir o fallback para o arquivo padrão sem tocar nele nem no vTower. Trocar `HOME`/`USERPROFILE` do processo
+    foi descartado (implícito e com efeitos em outras configurações). Função sem `cookiefile` → não é chamada.
+35. **Perfis conforme a assinatura do TVideo**: o estúdio não finge escolher o modelo quando a função não o recebe;
+    o modelo da configuração do TVideo é só lido (`config.whisper_model`) e registrado como "configuração do TVideo".
+36. **Extensão pelo conteúdo** no registro do vídeo: o vTower renomeia o baixado para o nome pedido.
 
 ## Observações sobre o piloto (para a revisão humana)
 
@@ -930,7 +1006,9 @@ win32-x64). Node ≥ 20.19 para compilar; ≥ 22.13 para os testes.
   continua fazendo parte do storyboard).
 - No cartão do projeto (tela Projetos), o "próximo passo" de um storyboard com trecho fora dos blocos ainda diz
   "Aprovar o storyboard inteiro"; o motivo real aparece no estúdio. Não foi alterado para não ampliar o pedido.
-- **Etapa 3**: a integração com o seu vTower e o seu TVideo **não foi validada** (só ferramentas simuladas). O riso
+- **Etapa 3 (não aceita)**: as correções para os contratos reais do vTower e do TVideo foram testadas só com
+  ferramentas simuladas que reproduzem as assinaturas relatadas; download real e transcrição completa não foram
+  validados. Com o TVideo instalado não há perfil preciso nem tempos por palavra. O riso
   do piloto (~16 s) não é detectado (fundo sonoro contínuo); trechos sem pista visual nem pausa recebem divisão
   regular (dita como tal). Uma tarefa por vez. Os frames de cada análise ficam em
   `projects\<id>\analysis\<tarefa>\` (sem apagar análises pela interface). OCR e tradução não existem.

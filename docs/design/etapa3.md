@@ -59,6 +59,14 @@ incrementos 3A–3D, comparação). A ideia da Biblioteca por imagem **não** en
 
 ## 4. Ferramentas locais (`integrations/local_tools.py`)
 
+> **Contratos reais (revisão Windows de `7509e66`):** `vtower.downloader.baixar(url: str, destino: Path, formato=…, *,
+> cookiefile: Path | None = None, …)` — `destino` é o **arquivo final**; sem `cookiefile`, o vTower usa
+> `~/vTower/.vtower/cookies.txt`. O estúdio passa `Path` e um `cookiefile` **vazio** dele; sem esse parâmetro, não
+> chama. `tvideo.core.transcriber.transcribe_audio(audio_path, language=None)` — modelo da configuração do TVideo
+> (`config.whisper_model`), sem `model` nem `word_timestamps`: o perfil preciso e os tempos por palavra ficam
+> indisponíveis e isso é registrado. A detecção de GPU é dita como detecção (CTranslate2), nunca como dispositivo
+> usado. As suposições abaixo, anteriores à revisão, valem só onde não conflitam com isso.
+
 - `[ferramentas]` no `alterlife.toml`: `vtower` e `tvideo` (pasta), `vtower_python`/`tvideo_python` (opcional:
   senão procura `.venv`, `venv`, `env`), `tvideo_modelo` (padrão `base`), `tvideo_modelo_preciso` (opcional). Sem
   configuração, procura as pastas de nome conhecido na Área de Trabalho e **diz que detectou**.

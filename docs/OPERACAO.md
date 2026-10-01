@@ -14,11 +14,12 @@ Linux/macOS funcionam igual com `scripts/start.sh`.
 > e fim") ainda não rodou no Windows**: foi testada na nuvem com o piloto real, no Chromium, incluindo o fluxo de
 > ponta a ponta. A versão anterior da etapa 2 (com abas) foi experimentada por você no Windows.
 >
-> **Etapa 3 (vídeo do computador, link público, análise e transcrição): ainda não rodou no Windows.** Na nuvem, a
-> importação, a análise com FFmpeg/ffprobe reais, as tarefas, a página Análise e a comparação com o piloto foram
-> testadas, mas **o vTower e o TVideo eram simulados** (pastas falsas que devolvem respostas fixas): nenhuma
-> transcrição real com Whisper e nenhum download real de link foram feitos daqui. O seu vTower e o seu TVideo só
-> serão exercitados no seu computador ([roteiro no STATUS](STATUS.md#roteiro-de-validação-no-windows-etapa-3)).
+> **Etapa 3 (vídeo do computador, link público, análise e transcrição): entregue, revisada por você no Windows e
+> ainda não aceita.** A revisão de `7509e66` achou contratos diferentes nas ferramentas reais (o `destino` do vTower,
+> o arquivo padrão de cookies dele e o TVideo que escolhe o próprio modelo); esta versão corrige o estúdio para
+> esses contratos, **testados na nuvem com vTower e TVideo simulados que reproduzem as assinaturas relatadas**.
+> Nenhum download real foi feito daqui; a transcrição real só foi exercitada por você (12 s do piloto, offline).
+> Roteiro da próxima validação: [STATUS](STATUS.md#roteiro-de-validação-no-windows-etapa-3).
 
 ## 1. Baixar e atualizar o projeto
 
@@ -225,18 +226,27 @@ Em **Novo projeto**, além do pacote e do projeto vazio, há duas origens:
   `data\alterlife\projects\<id>\source\` com SHA-256, duração, imagem, codecs e **todas as trilhas de áudio**.
   O mesmo vídeo de novo não duplica o projeto (a menos que você peça).
 - **Link público** — pelo **seu vTower**. O estúdio confere o link (só `http`/`https` públicos; recusa endereços
-  locais e links com usuário e senha) e chama o vTower num processo separado. **Se a plataforma pedir login ou
-  cookies, a tarefa para e explica; o estúdio não contorna nem usa cookies.** Use só links que você tem direito de
-  baixar.
+  locais e links com usuário e senha) e chama `vtower.downloader.baixar` num processo separado, com o `destino`
+  como **caminho do arquivo final** (`Path`), como o vTower exige. **Sem cookies, de forma explícita:** o vTower usa
+  sozinho `%USERPROFILE%\vTower\.vtower\cookies.txt` quando não recebe `cookiefile`; por isso o estúdio sempre
+  passa um `cookiefile` **vazio**, criado numa pasta temporária dele e apagado no fim. O arquivo padrão não é lido,
+  copiado, alterado nem apagado pelo estúdio. Se a função do vTower não aceitar `cookiefile`, o estúdio **não a
+  chama**. Se a plataforma pedir login ou cookies, a tarefa para e explica; nada é contornado. Use só links que você
+  tem direito de baixar. A extensão do arquivo guardado sai do **conteúdo** (ffprobe): o vTower renomeia o que
+  baixou para `video.mp4` mesmo quando veio WebM/Matroska.
 
 Em ambos você escolhe as **opções da análise**:
 
-- **Falas:** *perfil básico* (Whisper `base` pelo seu TVideo, a linha de base do piloto), *perfil preciso* (um
-  modelo maior que **já esteja** no computador, definido em `tvideo_modelo_preciso`) ou *sem transcrição*. O
-  estúdio **não baixa modelos**: antes de chamar o TVideo, ele procura o arquivo do modelo (o `openai-whisper`
-  baixaria sozinho um modelo ausente). Um perfil sem modelo no computador (ou o preciso sem configuração) aparece
-  **desabilitado, com o motivo**; se o modelo sumir depois, a transcrição fica indisponível com o tamanho do modelo
-  e onde o estúdio procurou, e a análise continua com imagens e áudio.
+- **Falas:** *perfil básico*, *perfil preciso* ou *sem transcrição*. O que cada perfil faz depende da **função do
+  seu TVideo**, que o diagnóstico inspeciona:
+  - **O TVideo instalado** (`transcribe_audio(audio_path, language=None)`) **não recebe o modelo**: ele usa o da
+    própria configuração (`config.whisper_model`). Então o *perfil básico* = "o modelo da configuração do TVideo"
+    (o estúdio mostra qual é, mas não o escolhe) e o *perfil preciso* fica **indisponível, com o motivo**. Ele também
+    **não oferece tempos por palavra**: a análise guarda só o tempo de cada fala e diz isso nos pontos de atenção.
+  - Um TVideo cuja função recebe `model` (e `word_timestamps`) usaria `tvideo_modelo` / `tvideo_modelo_preciso`.
+  O estúdio **não baixa modelos**: antes de chamar, procura o arquivo do modelo (o `openai-whisper` baixaria sozinho
+  um modelo ausente) e roda o TVideo com o modo offline do Hugging Face. O registro da análise separa o **solicitado**
+  do **aplicado** (modelo e de onde veio, tempos por palavra pedidos ou não, e por quê).
 - **Idioma da fala** (detectar ou escolher) — é o idioma de quem fala, não o do projeto nem o de uma tradução.
 - **Trilha de áudio**, quando o vídeo tem mais de uma (o estúdio não presume que uma delas seja dublagem).
 
@@ -295,13 +305,16 @@ atualiza nem altera nada nas pastas delas, e não baixa modelos.
   (inclusive a do OneDrive) e diz que **detectou**. Para fixar, use `[ferramentas]` no `alterlife.toml`
   ([Configuração](#6-configuração)).
 - **Ambiente › Ferramentas locais** mostra, para cada uma: pasta, Python usado, módulo e **função encontrada com a
-  assinatura**, versões (yt-dlp, Whisper, torch), **modelos Whisper já no computador** (com tamanho), o modelo de
-  cada **perfil** (básico e preciso: configurado? no computador?) e se há GPU.
-  *Verificar as ferramentas* refaz o diagnóstico. Indisponível vem com o motivo e o que fazer.
-- O TVideo é chamado pela função `transcribe_audio(audio, model, language, word_timestamps)`; o vTower, pela
-  função de download que o diagnóstico mostrar. Se a assinatura não for reconhecida, o estúdio **não chama** e diz
+  assinatura**, o que ela **aceita** (vTower: destino como arquivo e `cookiefile`; TVideo: modelo, idioma e tempos
+  por palavra), versões, o **modelo usado** (no TVideo instalado, o da configuração dele), os **modelos de
+  transcrição Whisper** no computador (só eles: `.bin` de ChromaDB e `.onnx` de outras ferramentas não entram) e o
+  que cada **perfil** pode fazer. *Verificar as ferramentas* refaz o diagnóstico.
+- Os parâmetros são reconhecidos pelo papel (link, destino, áudio, modelo, idioma, cookies…) e convertidos para o
+  tipo que a assinatura pede (ex.: `Path`). Se a assinatura não for reconhecida, o estúdio **não chama** e diz
   por quê.
-- Sem GPU com CUDA, o Whisper roda na CPU (mais lento); o diagnóstico diz isso.
+- **GPU (detecção):** o estúdio diz o que a biblioteca de inferência instalada vê (o CTranslate2, usado pelo
+  faster-whisper; o torch, só se o openai-whisper estiver instalado). **Não é o dispositivo usado de fato**: quem
+  decide é o TVideo, na hora, e o estúdio não mede isso.
 
 ### Revisar (estúdio)
 
@@ -532,8 +545,9 @@ Etapa 3, no `alterlife.toml` (todas opcionais; o exemplo comentado está em `alt
 |---|---|
 | `[ferramentas] vtower`, `tvideo` | pasta do vTower e do TVideo (vazio = procurar na Área de Trabalho) |
 | `[ferramentas] vtower_python`, `tvideo_python` | Python de cada uma (vazio = `.venv`, `venv` ou `env` dentro da pasta) |
-| `[ferramentas] tvideo_modelo` | modelo do perfil básico (padrão `base`) |
+| `[ferramentas] tvideo_modelo` | modelo do perfil básico (padrão `base`); só vale se a função do TVideo receber o modelo — o TVideo instalado usa o da configuração dele |
 | `[ferramentas] tvideo_modelo_preciso` | modelo do perfil preciso; precisa já estar no computador (sem ele, o perfil fica indisponível) |
+| `[ferramentas] procurar_na_area_de_trabalho` | `false` desliga a busca das pastas na Área de Trabalho (padrão `true`) |
 | `[ferramentas] tvideo_pasta_modelos` | pasta extra onde procurar os modelos do Whisper, se não estiverem na pasta do TVideo nem em `%USERPROFILE%\.cache\whisper` ou no cache do Hugging Face |
 | `[ferramentas] tempo_limite_download_s`, `tempo_limite_transcricao_s` | tempos limite (padrão 1800 e 3600 s) |
 | `[importacao] tamanho_maximo_video_mb` | limite do vídeo enviado pelo computador (padrão 4096) |
@@ -570,8 +584,9 @@ pasta-mãe em `[importacao] raizes`: o estúdio lista cada subpasta que tiver `s
 - Nenhuma API paga, credencial, Flow, CapCut ou geração de mídia é usada. FFmpeg roda com argumentos
   fixos e tempo limite.
 - Etapa 3: o vídeo do computador chega como conteúdo, nunca como caminho. Links só `http`/`https` públicos (sem
-  usuário/senha, sem endereços locais ou da rede interna). Login ou cookies pedidos pela plataforma param a tarefa
-  com a explicação; o estúdio não os contorna. vTower e TVideo rodam no ambiente deles, com tempo limite, e a
+  usuário/senha, sem endereços locais ou da rede interna). O vTower sempre recebe um `cookiefile` vazio do estúdio,
+  para nunca usar o arquivo padrão de cookies dele (que o estúdio não lê nem altera). Login ou cookies pedidos pela
+  plataforma param a tarefa com a explicação; o estúdio não os contorna. vTower e TVideo rodam no ambiente deles, com tempo limite, e a
   transcrição só é chamada com o modelo já no computador (e com o modo offline do Hugging Face ligado).
 
 ## 9. Problemas comuns
@@ -591,6 +606,8 @@ pasta-mãe em `[importacao] raizes`: o estúdio lista cada subpasta que tiver `s
 | Imagem recusada | só PNG, JPEG ou WebP até 25 MB; o tipo é lido do conteúdo, não da extensão |
 | Página em branco | rode `scripts\start.ps1 -Reinstalar`; confira se `frontend\dist\index.html` existe |
 | Interface antiga depois de atualizar | confira se o Node.js está instalado: sem ele o script avisa e usa a interface já compilada |
+| "… não aceita um arquivo de cookies (cookiefile)" | a função do vTower mudou: o estúdio não consegue garantir um download sem cookies e não a chama. Baixe o vídeo por conta própria e use *Vídeo do computador* |
+| Perfil preciso desabilitado: "o TVideo instalado não recebe o modelo" | esperado com o TVideo atual: ele usa o modelo da própria configuração |
 | "TVideo indisponível" / "vTower indisponível" | abra **Ambiente › Ferramentas locais**: o motivo diz o que falta (pasta, `.venv`, função); ajuste `[ferramentas]` no `alterlife.toml` e clique em *Verificar as ferramentas* |
 | "O modelo … não está neste computador" | o estúdio não baixa modelos: a mensagem diz onde procurou. Baixe-o pelo próprio TVideo, escolha o perfil básico ou, se o modelo estiver em outra pasta, informe `tvideo_pasta_modelos` |
 | "A plataforma pediu login ou cookies" | o estúdio não contorna; baixe o vídeo por conta própria (se tiver direito) e use *Vídeo do computador* |

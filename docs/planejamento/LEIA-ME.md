@@ -6,10 +6,11 @@ está em [`docs/STATUS.md`](../STATUS.md).
 
 | Documento | O que é | Situação |
 | --- | --- | --- |
-| [`continuidade-2026-10-01.md`](continuidade-2026-10-01.md) | Atualizador Windows, requisitos da etapa 2 e **plano atualizado da etapa 3** (jobs, ferramentas locais, incrementos 3A–3D, comparação com o piloto) | Etapa 2 entregue; **etapa 3 autorizada em 01/10/2026** |
+| [`continuidade-2026-10-01.md`](continuidade-2026-10-01.md) | Atualizador Windows, requisitos da etapa 2 e **plano atualizado da etapa 3** (jobs, ferramentas locais, incrementos 3A–3D, comparação com o piloto) | Etapa 2 entregue; **etapa 3 autorizada em 01/10/2026, ainda não aceita** |
 | [`continuacao-etapa2.md`](continuacao-etapa2.md) | Plano de retomada da etapa 2 depois de uma interrupção | Concluído |
 | [`refino-etapa2-2026-10-01.md`](refino-etapa2-2026-10-01.md) | Refino de apresentação da etapa 2 e ajuste manual dos limites | Entregue (`b9a68c9`) e validado no Windows |
 | [`revisao-windows-a7beead.md`](revisao-windows-a7beead.md) | Relato externo da revisão no Windows de `a7beead` | Pendências tratadas no refino |
+| [`revisao-windows-7509e66.md`](revisao-windows-7509e66.md) | Revisão no Windows da etapa 3 (`7509e66`): contratos reais do vTower e do TVideo, cookies padrão do vTower, testes que dependiam do computador | **Etapa 3 não aceita**; correções na entrega seguinte |
 | [`ideia-biblioteca-imagem-reutilizacao-2026-10-01.md`](ideia-biblioteca-imagem-reutilizacao-2026-10-01.md) | **Evolução futura da Biblioteca**: cadastro a partir de imagem e reutilização de assets entre projetos | **Só direção registrada; não autorizada para implementação** |
 
 ## Evolução futura da Biblioteca — imagem e reutilização

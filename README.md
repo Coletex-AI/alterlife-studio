@@ -4,8 +4,9 @@ Estúdio pessoal para revisar e dirigir vídeos a partir de uma referência. Voc
 estúdio guarda tudo com histórico.
 
 **Etapa atual: 3 — importação de vídeo (arquivo do computador ou link público) e análise revisável: transcrição
-pelo seu TVideo, limites sugeridos com evidência, frames observados e pontos de atenção (entregue e testada na
-nuvem com vTower e TVideo simulados; aguardando você experimentar no Windows).** A etapa 1 está concluída e
+pelo seu TVideo, limites sugeridos com evidência, frames observados e pontos de atenção. Entregue, revisada por você
+no Windows e ainda não aceita; as correções da revisão foram testadas na nuvem com vTower e TVideo simulados nos
+contratos reais e aguardam nova validação.** A etapa 1 está concluída e
 validada no seu Windows; a etapa 2 refinada passou na sua revisão no Windows (`b9a68c9`); o atualizador
 `baixar-ou-atualizar.bat` ainda aguarda a validação com a sua cópia real. O estado detalhado, os testes executados e as limitações estão em [`docs/STATUS.md`](docs/STATUS.md);
 os requisitos aprovados para as próximas etapas, em
@@ -70,10 +71,13 @@ visual, em [`docs/design/direcao-visual.md`](docs/design/direcao-visual.md).
   uma **proposta para comparar**, sem mudar nada no Estúdio. A página **Análise** mostra limites, frames, pontos
   de atenção com *Ir ao trecho* e a **comparação com a referência do projeto**, incluindo os pontos de inspeção
   conhecidos do piloto (limite 02/03 em 16,5 s e o riso perto de 16 s).
-- **Ambiente › Ferramentas locais**: onde estão o vTower e o TVideo, a função e a assinatura encontradas, versões,
-  modelos Whisper no computador e GPU. As ferramentas rodam no ambiente delas e nunca são modificadas.
+- **Ambiente › Ferramentas locais**: onde estão o vTower e o TVideo, a função e a assinatura encontradas, o que cada
+  uma aceita (o vTower recebe o arquivo final e um `cookiefile` vazio, para nunca usar o arquivo padrão de cookies
+  dele; o TVideo atual escolhe o próprio modelo e não oferece tempos por palavra), versões, modelos Whisper no
+  computador e a GPU como detecção. As ferramentas rodam no ambiente delas e nunca são modificadas.
 
-Fora destas etapas, de propósito: OCR de texto na imagem (3D, adiado), tradução, MCP, Google Flow, CapCut,
+Pendentes da etapa 3: OCR de texto na imagem (3D), tradução, anotações de sons fora da fala exportada, três vídeos
+de referência e a comparação humana real completa. Fora destas etapas, de propósito: MCP, Google Flow, CapCut,
 geração de mídia e qualquer API paga.
 
 ## Baixar ou atualizar (Windows, dois cliques)
@@ -130,8 +134,8 @@ O passo a passo completo e a solução de problemas estão em [`docs/OPERACAO.md
 > a parte PowerShell do `baixar-ou-atualizar.bat`). Você já rodou no seu Windows a etapa 1, o refino visual e
 > as correções. Os 38 testes do `baixar-ou-atualizar.bat` passaram no seu Windows (inclusive os 3 pelo `cmd.exe`);
 > a atualização da sua cópia real com login do GitHub ainda depende da sua validação. O refino da etapa 2 passou
-> na sua revisão no Windows (`b9a68c9`). **A etapa 3 ainda não rodou no Windows**: na nuvem, o vTower e o TVideo
-> eram **simulados**; o seu vTower, o seu TVideo e uma transcrição real só serão exercitados no seu computador.
+> na sua revisão no Windows (`b9a68c9`). **A etapa 3 foi revisada por você em `7509e66` e não está aceita**; as
+> correções foram testadas na nuvem com vTower e TVideo **simulados** nos contratos reais relatados.
 
 ## Linux ou macOS
 
@@ -142,7 +146,7 @@ scripts/start.sh            # opções: --porta 8750 --sem-navegador --reinstala
 ## Testes
 
 ```bash
-# backend (pytest): 398 testes; inclui conversões e análises reais de vídeo se o FFmpeg estiver instalado,
+# backend (pytest): 411 testes; inclui conversões e análises reais de vídeo se o FFmpeg estiver instalado,
 # vTower e TVideo SIMULADOS (nunca os seus) e, com PowerShell e Git, o baixar-ou-atualizar.bat rodando em
 # repositórios temporários (sem PowerShell, 32 são pulados; os 3 que rodam o .bat inteiro pelo cmd.exe só
 # executam no Windows)
@@ -154,7 +158,7 @@ python -m venv .venv && .venv/bin/python -m pip install --require-hashes -r requ
 # interface (Vitest + build)
 cd frontend
 npm ci
-npm run check            # typecheck + 102 testes + build
+npm run check            # typecheck + 105 testes + build
 
 # ponta a ponta (Playwright): servidor real + piloto real, com auditoria de acessibilidade (axe-core);
 # 9 testes: fluxo da etapa 1 (começa com o estúdio vazio), recusa de caminho externo, dois da etapa 2
