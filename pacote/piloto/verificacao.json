@@ -1,0 +1,11 @@
+{
+  "media_hash_matches": true,
+  "frame_images_readable": 35,
+  "transcript_segments_valid": 31,
+  "editorial_blocks_contiguous": 12,
+  "duration_seconds": 69.4,
+  "visual_grid_files_readable": 3,
+  "audio_review": "pending",
+  "html_browser_rendering": "not_verified",
+  "original_shot_boundaries": "not_verified"
+}

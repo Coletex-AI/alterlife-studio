@@ -1,0 +1,193 @@
+{
+  "segments": [
+    {
+      "text": "$6.7 million.",
+      "start": 0.0,
+      "end": 2.32,
+      "speaker": null
+    },
+    {
+      "text": "She kind of looks like me.",
+      "start": 2.32,
+      "end": 4.2,
+      "speaker": null
+    },
+    {
+      "text": "Skinnier than me.",
+      "start": 4.2,
+      "end": 5.76,
+      "speaker": null
+    },
+    {
+      "text": "Same shape, same face, same number, but skinnier.",
+      "start": 5.76,
+      "end": 9.28,
+      "speaker": null
+    },
+    {
+      "text": "$6.7 million for her?",
+      "start": 9.28,
+      "end": 11.96,
+      "speaker": null
+    },
+    {
+      "text": "I got a great idea to become rich.",
+      "start": 11.96,
+      "end": 14.56,
+      "speaker": null
+    },
+    {
+      "text": "That's a lot of serum to lose weight.",
+      "start": 16.56,
+      "end": 19.56,
+      "speaker": null
+    },
+    {
+      "text": "Mind your own business.",
+      "start": 19.56,
+      "end": 21.76,
+      "speaker": null
+    },
+    {
+      "text": "What did you buy and why so much of it?",
+      "start": 21.76,
+      "end": 25.08,
+      "speaker": null
+    },
+    {
+      "text": "It's nothing.",
+      "start": 25.08,
+      "end": 26.4,
+      "speaker": null
+    },
+    {
+      "text": "Why are you so focused?",
+      "start": 26.4,
+      "end": 28.6,
+      "speaker": null
+    },
+    {
+      "text": "Honey, it's not the time now to speak.",
+      "start": 28.6,
+      "end": 31.28,
+      "speaker": null
+    },
+    {
+      "text": "One drink for $6.7 million.",
+      "start": 31.28,
+      "end": 33.92,
+      "speaker": null
+    },
+    {
+      "text": "And everything changes in my life.",
+      "start": 33.92,
+      "end": 36.72,
+      "speaker": null
+    },
+    {
+      "text": "We'll never struggle again.",
+      "start": 36.72,
+      "end": 38.48,
+      "speaker": null
+    },
+    {
+      "text": "You made this for me?",
+      "start": 38.48,
+      "end": 40.2,
+      "speaker": null
+    },
+    {
+      "text": "Of course.",
+      "start": 40.2,
+      "end": 41.64,
+      "speaker": null
+    },
+    {
+      "text": "You've been acting sweeter lately.",
+      "start": 41.64,
+      "end": 43.76,
+      "speaker": null
+    },
+    {
+      "text": "Did something happen?",
+      "start": 43.76,
+      "end": 45.68,
+      "speaker": null
+    },
+    {
+      "text": "I just want you to help me.",
+      "start": 45.68,
+      "end": 47.76,
+      "speaker": null
+    },
+    {
+      "text": "I know I've gotten bigger.",
+      "start": 47.76,
+      "end": 49.76,
+      "speaker": null
+    },
+    {
+      "text": "What's happening to me?",
+      "start": 49.76,
+      "end": 51.88,
+      "speaker": null
+    },
+    {
+      "text": "Seven?",
+      "start": 51.88,
+      "end": 52.96,
+      "speaker": null
+    },
+    {
+      "text": "Seven come here.",
+      "start": 52.96,
+      "end": 53.92,
+      "speaker": null
+    },
+    {
+      "text": "What happened to me?",
+      "start": 53.92,
+      "end": 55.24,
+      "speaker": null
+    },
+    {
+      "text": "Do you like it, Seven?",
+      "start": 55.24,
+      "end": 57.4,
+      "speaker": null
+    },
+    {
+      "text": "I am skinny and beautiful now.",
+      "start": 57.4,
+      "end": 60.08,
+      "speaker": null
+    },
+    {
+      "text": "Of course I like it.",
+      "start": 60.08,
+      "end": 61.44,
+      "speaker": null
+    },
+    {
+      "text": "Exactly like the poster.",
+      "start": 61.44,
+      "end": 63.24,
+      "speaker": null
+    },
+    {
+      "text": "$6.7 million.",
+      "start": 63.24,
+      "end": 65.24,
+      "speaker": null
+    },
+    {
+      "text": "I will become rich.",
+      "start": 65.24,
+      "end": 66.72,
+      "speaker": null
+    }
+  ],
+  "language": "en",
+  "source": "whisper",
+  "full_text": "$6.7 million. She kind of looks like me. Skinnier than me. Same shape, same face, same number, but skinnier. $6.7 million for her? I got a great idea to become rich. That's a lot of serum to lose weight. Mind your own business. What did you buy and why so much of it? It's nothing. Why are you so focused? Honey, it's not the time now to speak. One drink for $6.7 million. And everything changes in my life. We'll never struggle again. You made this for me? Of course. You've been acting sweeter lately. Did something happen? I just want you to help me. I know I've gotten bigger. What's happening to me? Seven? Seven come here. What happened to me? Do you like it, Seven? I am skinny and beautiful now. Of course I like it. Exactly like the poster. $6.7 million. I will become rich."
+}

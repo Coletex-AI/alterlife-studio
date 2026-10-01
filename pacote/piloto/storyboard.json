@@ -1,0 +1,507 @@
+{
+  "source_url": "https://www.tiktok.com/@watch_dashcam/video/7647297738756967710",
+  "media": {
+    "duration_seconds": 69.4,
+    "width": 576,
+    "height": 1024,
+    "fps": 30.0,
+    "sha256": "bd04c89f9641665e8bf98b05f571cec785e66324c3b0ca9fd2030d1b4f454696",
+    "audio_streams": 1
+  },
+  "method": "35 frames at 2-second intervals visually inspected; local TVideo Whisper base; editorial grouping with approximate boundaries",
+  "original_anchor_images_recovered": false,
+  "scene_count_is_original_shot_count": false,
+  "scenes": [
+    {
+      "id": 1,
+      "start": 0,
+      "end": 5.5,
+      "boundary_status": "approximate_editorial_group",
+      "title": "Cartaz e semelhança",
+      "frame_candidate": {
+        "time": 2.0,
+        "path": "frames/frame_002_002.000.jpg"
+      },
+      "visual_observed": "Na rua de terra, personagem verde em forma de 6, com vestido gasto, aponta para um cartaz WANTED. Um personagem dourado em forma de 7 está ao lado. O cartaz mostra figura verde esguia e recompensa de $6.7 million.",
+      "narrative_inference": "Apresenta a recompensa e a semelhança visual.",
+      "transcript_segments": [
+        {
+          "text": "$6.7 million.",
+          "start": 0.0,
+          "end": 2.32,
+          "speaker": null,
+          "review_status": "automatic_unreviewed"
+        },
+        {
+          "text": "She kind of looks like me.",
+          "start": 2.32,
+          "end": 4.2,
+          "speaker": null,
+          "review_status": "automatic_unreviewed"
+        },
+        {
+          "text": "Skinnier than me.",
+          "start": 4.2,
+          "end": 5.76,
+          "speaker": null,
+          "review_status": "automatic_unreviewed"
+        }
+      ],
+      "uncertainties": "A inscrição e a identidade da figura procurada exigem leitura ampliada; não há prova da identidade.",
+      "approved": false
+    },
+    {
+      "id": 2,
+      "start": 5.5,
+      "end": 16.5,
+      "boundary_status": "approximate_editorial_group",
+      "title": "A ideia do 7",
+      "frame_candidate": {
+        "time": 12.0,
+        "path": "frames/frame_007_012.000.jpg"
+      },
+      "visual_observed": "Close do rosto dourado do 7 diante do cartaz; mão no queixo e expressões progressivamente animadas.",
+      "narrative_inference": "A fala sobre enriquecer sugere um plano motivado pela recompensa.",
+      "transcript_segments": [
+        {
+          "text": "Skinnier than me.",
+          "start": 4.2,
+          "end": 5.76,
+          "speaker": null,
+          "review_status": "automatic_unreviewed"
+        },
+        {
+          "text": "Same shape, same face, same number, but skinnier.",
+          "start": 5.76,
+          "end": 9.28,
+          "speaker": null,
+          "review_status": "automatic_unreviewed"
+        },
+        {
+          "text": "$6.7 million for her?",
+          "start": 9.28,
+          "end": 11.96,
+          "speaker": null,
+          "review_status": "automatic_unreviewed"
+        },
+        {
+          "text": "I got a great idea to become rich.",
+          "start": 11.96,
+          "end": 14.56,
+          "speaker": null,
+          "review_status": "automatic_unreviewed"
+        }
+      ],
+      "uncertainties": "A motivação é inferida das falas; nenhum recebimento de recompensa é mostrado.",
+      "approved": false
+    },
+    {
+      "id": 3,
+      "start": 16.5,
+      "end": 21.5,
+      "boundary_status": "approximate_editorial_group",
+      "title": "Frascos na loja",
+      "frame_candidate": {
+        "time": 18.0,
+        "path": "frames/frame_010_018.000.jpg"
+      },
+      "visual_observed": "Os dois personagens aparecem em um interior com prateleiras de frascos. O 7 segura um recipiente; a personagem verde gesticula.",
+      "narrative_inference": "Introduz o produto associado ao emagrecimento.",
+      "transcript_segments": [
+        {
+          "text": "That's a lot of serum to lose weight.",
+          "start": 16.56,
+          "end": 19.56,
+          "speaker": null,
+          "review_status": "automatic_unreviewed"
+        },
+        {
+          "text": "Mind your own business.",
+          "start": 19.56,
+          "end": 21.76,
+          "speaker": null,
+          "review_status": "automatic_unreviewed"
+        }
+      ],
+      "uncertainties": "Não interpretar o produto fictício como tratamento real; quem atende a loja não foi identificado.",
+      "approved": false
+    },
+    {
+      "id": 4,
+      "start": 21.5,
+      "end": 25,
+      "boundary_status": "approximate_editorial_group",
+      "title": "Transporte dos frascos",
+      "frame_candidate": {
+        "time": 22.0,
+        "path": "frames/frame_012_022.000.jpg"
+      },
+      "visual_observed": "Vista pela frente de um veículo envelhecido: 7 dirige e 6 ocupa o banco ao lado. Há muitos frascos atrás deles.",
+      "narrative_inference": "A quantidade comprada gera perguntas.",
+      "transcript_segments": [
+        {
+          "text": "Mind your own business.",
+          "start": 19.56,
+          "end": 21.76,
+          "speaker": null,
+          "review_status": "automatic_unreviewed"
+        },
+        {
+          "text": "What did you buy and why so much of it?",
+          "start": 21.76,
+          "end": 25.08,
+          "speaker": null,
+          "review_status": "automatic_unreviewed"
+        }
+      ],
+      "uncertainties": "Trecho narrativo agrupado; os limites não são cortes confirmados.",
+      "approved": false
+    },
+    {
+      "id": 5,
+      "start": 25,
+      "end": 31,
+      "boundary_status": "approximate_editorial_group",
+      "title": "Perguntas dentro do carro",
+      "frame_candidate": {
+        "time": 28.0,
+        "path": "frames/frame_015_028.000.jpg"
+      },
+      "visual_observed": "Planos mais próximos dos personagens e do interior do veículo; frascos aparecem também em primeiro plano.",
+      "narrative_inference": "O diálogo reforça o segredo e a evasão do 7.",
+      "transcript_segments": [
+        {
+          "text": "What did you buy and why so much of it?",
+          "start": 21.76,
+          "end": 25.08,
+          "speaker": null,
+          "review_status": "automatic_unreviewed"
+        },
+        {
+          "text": "It's nothing.",
+          "start": 25.08,
+          "end": 26.4,
+          "speaker": null,
+          "review_status": "automatic_unreviewed"
+        },
+        {
+          "text": "Why are you so focused?",
+          "start": 26.4,
+          "end": 28.6,
+          "speaker": null,
+          "review_status": "automatic_unreviewed"
+        },
+        {
+          "text": "Honey, it's not the time now to speak.",
+          "start": 28.6,
+          "end": 31.28,
+          "speaker": null,
+          "review_status": "automatic_unreviewed"
+        }
+      ],
+      "uncertainties": "Mudanças de enquadramento internas não foram segmentadas individualmente.",
+      "approved": false
+    },
+    {
+      "id": 6,
+      "start": 31,
+      "end": 36.7,
+      "boundary_status": "approximate_editorial_group",
+      "title": "Preparo da bebida",
+      "frame_candidate": {
+        "time": 34.0,
+        "path": "frames/frame_018_034.000.jpg"
+      },
+      "visual_observed": "Em mesa de madeira de um interior escuro, o 7 verte conteúdo de frasco em um copo. Os rótulos visíveis dizem WEIGHT LOSS.",
+      "narrative_inference": "Relaciona a bebida ao plano de ganhar dinheiro.",
+      "transcript_segments": [
+        {
+          "text": "Honey, it's not the time now to speak.",
+          "start": 28.6,
+          "end": 31.28,
+          "speaker": null,
+          "review_status": "automatic_unreviewed"
+        },
+        {
+          "text": "One drink for $6.7 million.",
+          "start": 31.28,
+          "end": 33.92,
+          "speaker": null,
+          "review_status": "automatic_unreviewed"
+        },
+        {
+          "text": "And everything changes in my life.",
+          "start": 33.92,
+          "end": 36.72,
+          "speaker": null,
+          "review_status": "automatic_unreviewed"
+        }
+      ],
+      "uncertainties": "Dose, ingredientes e mecanismo não podem ser determinados.",
+      "approved": false
+    },
+    {
+      "id": 7,
+      "start": 36.7,
+      "end": 38.5,
+      "boundary_status": "approximate_editorial_group",
+      "title": "Detalhe do copo",
+      "frame_candidate": {
+        "time": 38.0,
+        "path": "frames/frame_020_038.000.jpg"
+      },
+      "visual_observed": "Close de copo com líquido escuro e bolhas, segurado por mãos douradas.",
+      "narrative_inference": "Destaque visual do objeto que desencadeia a próxima ação.",
+      "transcript_segments": [
+        {
+          "text": "And everything changes in my life.",
+          "start": 33.92,
+          "end": 36.72,
+          "speaker": null,
+          "review_status": "automatic_unreviewed"
+        },
+        {
+          "text": "We'll never struggle again.",
+          "start": 36.72,
+          "end": 38.48,
+          "speaker": null,
+          "review_status": "automatic_unreviewed"
+        },
+        {
+          "text": "You made this for me?",
+          "start": 38.48,
+          "end": 40.2,
+          "speaker": null,
+          "review_status": "automatic_unreviewed"
+        }
+      ],
+      "uncertainties": "A fala atravessa o limite estimado entre planos.",
+      "approved": false
+    },
+    {
+      "id": 8,
+      "start": 38.5,
+      "end": 43.5,
+      "boundary_status": "approximate_editorial_group",
+      "title": "Entrega e confiança",
+      "frame_candidate": {
+        "time": 40.0,
+        "path": "frames/frame_021_040.000.jpg"
+      },
+      "visual_observed": "A personagem verde recebe/segura o copo diante do 7; ambos junto à mesa no mesmo ambiente de madeira.",
+      "narrative_inference": "A oferta da bebida é recebida como gesto de afeto.",
+      "transcript_segments": [
+        {
+          "text": "You made this for me?",
+          "start": 38.48,
+          "end": 40.2,
+          "speaker": null,
+          "review_status": "automatic_unreviewed"
+        },
+        {
+          "text": "Of course.",
+          "start": 40.2,
+          "end": 41.64,
+          "speaker": null,
+          "review_status": "automatic_unreviewed"
+        },
+        {
+          "text": "You've been acting sweeter lately.",
+          "start": 41.64,
+          "end": 43.76,
+          "speaker": null,
+          "review_status": "automatic_unreviewed"
+        }
+      ],
+      "uncertainties": "Atribuição das falas aos personagens é apenas inferível; Whisper não fez diarização.",
+      "approved": false
+    },
+    {
+      "id": 9,
+      "start": 43.5,
+      "end": 49.5,
+      "boundary_status": "approximate_editorial_group",
+      "title": "Bebida antes da mudança",
+      "frame_candidate": {
+        "time": 48.0,
+        "path": "frames/frame_025_048.000.jpg"
+      },
+      "visual_observed": "A personagem verde segura o copo perto da boca; 7 permanece ao fundo. A câmera favorece o rosto dela.",
+      "narrative_inference": "Prepara a transformação que aparece a seguir.",
+      "transcript_segments": [
+        {
+          "text": "You've been acting sweeter lately.",
+          "start": 41.64,
+          "end": 43.76,
+          "speaker": null,
+          "review_status": "automatic_unreviewed"
+        },
+        {
+          "text": "Did something happen?",
+          "start": 43.76,
+          "end": 45.68,
+          "speaker": null,
+          "review_status": "automatic_unreviewed"
+        },
+        {
+          "text": "I just want you to help me.",
+          "start": 45.68,
+          "end": 47.76,
+          "speaker": null,
+          "review_status": "automatic_unreviewed"
+        },
+        {
+          "text": "I know I've gotten bigger.",
+          "start": 47.76,
+          "end": 49.76,
+          "speaker": null,
+          "review_status": "automatic_unreviewed"
+        }
+      ],
+      "uncertainties": "Os frames amostrados não comprovam isoladamente o instante da ingestão nem toda a animação.",
+      "approved": false
+    },
+    {
+      "id": 10,
+      "start": 49.5,
+      "end": 55.2,
+      "boundary_status": "approximate_editorial_group",
+      "title": "Transformação e espelho",
+      "frame_candidate": {
+        "time": 52.0,
+        "path": "frames/frame_027_052.000.jpg"
+      },
+      "visual_observed": "Personagem verde agora esguia, em vestido preto, diante de espelho e de um cartaz WANTED. Gestos no rosto e corpo sugerem surpresa.",
+      "narrative_inference": "A mudança aproxima sua aparência da figura do cartaz.",
+      "transcript_segments": [
+        {
+          "text": "I know I've gotten bigger.",
+          "start": 47.76,
+          "end": 49.76,
+          "speaker": null,
+          "review_status": "automatic_unreviewed"
+        },
+        {
+          "text": "What's happening to me?",
+          "start": 49.76,
+          "end": 51.88,
+          "speaker": null,
+          "review_status": "automatic_unreviewed"
+        },
+        {
+          "text": "Seven?",
+          "start": 51.88,
+          "end": 52.96,
+          "speaker": null,
+          "review_status": "automatic_unreviewed"
+        },
+        {
+          "text": "Seven come here.",
+          "start": 52.96,
+          "end": 53.92,
+          "speaker": null,
+          "review_status": "automatic_unreviewed"
+        },
+        {
+          "text": "What happened to me?",
+          "start": 53.92,
+          "end": 55.24,
+          "speaker": null,
+          "review_status": "automatic_unreviewed"
+        }
+      ],
+      "uncertainties": "Transformação constatada por antes/depois; não foram recuperadas imagens de geração originais.",
+      "approved": false
+    },
+    {
+      "id": 11,
+      "start": 55.2,
+      "end": 63.2,
+      "boundary_status": "approximate_editorial_group",
+      "title": "Revelação ao 7",
+      "frame_candidate": {
+        "time": 58.0,
+        "path": "frames/frame_030_058.000.jpg"
+      },
+      "visual_observed": "Em ambiente com luz quente, a personagem verde de vestido preto se apresenta; o 7 aparece de smoking.",
+      "narrative_inference": "Ela comemora a aparência, enquanto ele menciona o cartaz.",
+      "transcript_segments": [
+        {
+          "text": "What happened to me?",
+          "start": 53.92,
+          "end": 55.24,
+          "speaker": null,
+          "review_status": "automatic_unreviewed"
+        },
+        {
+          "text": "Do you like it, Seven?",
+          "start": 55.24,
+          "end": 57.4,
+          "speaker": null,
+          "review_status": "automatic_unreviewed"
+        },
+        {
+          "text": "I am skinny and beautiful now.",
+          "start": 57.4,
+          "end": 60.08,
+          "speaker": null,
+          "review_status": "automatic_unreviewed"
+        },
+        {
+          "text": "Of course I like it.",
+          "start": 60.08,
+          "end": 61.44,
+          "speaker": null,
+          "review_status": "automatic_unreviewed"
+        },
+        {
+          "text": "Exactly like the poster.",
+          "start": 61.44,
+          "end": 63.24,
+          "speaker": null,
+          "review_status": "automatic_unreviewed"
+        }
+      ],
+      "uncertainties": "O novo figurino e ambiente criam descontinuidade; não há prova visual de mudança de riqueza.",
+      "approved": false
+    },
+    {
+      "id": 12,
+      "start": 63.2,
+      "end": 69.4,
+      "boundary_status": "approximate_editorial_group",
+      "title": "Fecho ganancioso",
+      "frame_candidate": {
+        "time": 66.0,
+        "path": "frames/frame_034_066.000.jpg"
+      },
+      "visual_observed": "Close do 7 de smoking: gesticula, sorri e termina com expressão de riso.",
+      "narrative_inference": "Retoma a recompensa e a intenção de enriquecer.",
+      "transcript_segments": [
+        {
+          "text": "Exactly like the poster.",
+          "start": 61.44,
+          "end": 63.24,
+          "speaker": null,
+          "review_status": "automatic_unreviewed"
+        },
+        {
+          "text": "$6.7 million.",
+          "start": 63.24,
+          "end": 65.24,
+          "speaker": null,
+          "review_status": "automatic_unreviewed"
+        },
+        {
+          "text": "I will become rich.",
+          "start": 65.24,
+          "end": 66.72,
+          "speaker": null,
+          "review_status": "automatic_unreviewed"
+        }
+      ],
+      "uncertainties": "Não mostra denúncia, captura ou pagamento. Risos indicados nas legendas visuais não foram transcritos pelo ASR.",
+      "approved": false
+    }
+  ]
+}

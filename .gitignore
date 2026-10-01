@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.egg-info/
+
+# Node
+node_modules/
+dist/
+.vite/
+
+# Dados locais do estúdio
+*.sqlite
+*.sqlite3
+*.db
+data/
+
+# Segredos e sistema
+.env
+.env.*
+Thumbs.db
+.DS_Store
