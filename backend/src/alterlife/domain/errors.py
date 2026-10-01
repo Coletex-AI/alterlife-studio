@@ -53,3 +53,10 @@ class ToolUnavailable(DomainError):
 
     code = "tool_unavailable"
     http_status = 503
+
+
+class ToolFailed(DomainError):
+    """A ferramenta local rodou e falhou; o erro dela é mostrado, nada é registrado como sucesso."""
+
+    code = "tool_failed"
+    http_status = 502
