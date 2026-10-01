@@ -18,6 +18,17 @@ DEFAULT_PORT = 8742
 LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
 
 
+def default_tool_search_dirs() -> tuple[Path, ...]:
+    """Onde procurar as pastas do vTower e do TVideo quando não configuradas (Área de Trabalho)."""
+    home = Path.home()
+    return (
+        home / "Desktop",
+        home / "OneDrive" / "Desktop",
+        home / "OneDrive" / "Área de Trabalho",
+        home / "Área de Trabalho",
+    )
+
+
 def _default_reviewer() -> str:
     try:
         name = getpass.getuser().strip()
@@ -38,6 +49,19 @@ class Settings:
     max_import_file_bytes: int = 100 * 1024 * 1024
     reviewer_name: str = field(default_factory=_default_reviewer)
     extra_allowed_hosts: tuple[str, ...] = ()
+    # Etapa 3: ferramentas locais do usuário (nunca alteradas pelo estúdio) e importação de vídeo.
+    vtower_dir: Path | None = None
+    vtower_python: Path | None = None
+    tvideo_dir: Path | None = None
+    tvideo_python: Path | None = None
+    tvideo_model: str = "base"
+    tvideo_model_precise: str | None = None
+    tesseract_path: str | None = None
+    download_timeout_s: int = 1800
+    transcription_timeout_s: int = 3600
+    tool_probe_timeout_s: int = 120
+    max_video_upload_bytes: int = 4 * 1024 * 1024 * 1024
+    tool_search_dirs: tuple[Path, ...] = field(default_factory=default_tool_search_dirs)
     dev_origins: tuple[str, ...] = ("http://127.0.0.1:5173", "http://localhost:5173")
     config_file: Path | None = None
 
@@ -117,6 +141,14 @@ def load_settings(env: Mapping[str, str] | None = None, config_file: Path | None
         raise ValueError("importacao.tamanho_maximo_mb deve ser positivo")
 
     ffmpeg = env.get("ALTERLIFE_FFMPEG") or tools.get("ffmpeg") or None
+
+    def optional_path(key: str) -> Path | None:
+        text = str(tools.get(key) or "").strip()
+        return _resolve(text, REPO_ROOT) if text else None
+
+    video_mb = float(imports.get("tamanho_maximo_video_mb", 4096))
+    if video_mb <= 0:
+        raise ValueError("importacao.tamanho_maximo_video_mb deve ser positivo")
     frontend_dist = _resolve(env.get("ALTERLIFE_FRONTEND_DIST") or "frontend/dist", REPO_ROOT)
 
     settings = Settings(
@@ -128,6 +160,16 @@ def load_settings(env: Mapping[str, str] | None = None, config_file: Path | None
         ffmpeg_path=str(ffmpeg) if ffmpeg else None,
         ffmpeg_timeout_s=int(tools.get("tempo_limite_ffmpeg_s", 900)),
         max_import_file_bytes=int(max_mb * 1024 * 1024),
+        vtower_dir=optional_path("vtower"),
+        vtower_python=optional_path("vtower_python"),
+        tvideo_dir=optional_path("tvideo"),
+        tvideo_python=optional_path("tvideo_python"),
+        tvideo_model=str(tools.get("tvideo_modelo") or "base").strip() or "base",
+        tvideo_model_precise=str(tools.get("tvideo_modelo_preciso") or "").strip() or None,
+        tesseract_path=str(tools.get("tesseract") or "").strip() or None,
+        download_timeout_s=int(tools.get("tempo_limite_download_s", 1800)),
+        transcription_timeout_s=int(tools.get("tempo_limite_transcricao_s", 3600)),
+        max_video_upload_bytes=int(video_mb * 1024 * 1024),
         reviewer_name=(env.get("ALTERLIFE_REVIEWER") or reviewer.get("nome") or "").strip()
         or _default_reviewer(),
         config_file=config_file,
