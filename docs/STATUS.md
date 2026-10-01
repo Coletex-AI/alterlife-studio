@@ -1,24 +1,159 @@
 # STATUS — AlterLife Studio
 
-Fonte da verdade para retomada. Atualizado em 01/10/2026, depois das **correções pedidas na revisão de `ec99491`**.
+Fonte da verdade para retomada. Atualizado em 01/10/2026, depois da entrega do **atualizador
+`baixar-ou-atualizar.bat`** (rodada autorizada pelo documento de continuidade).
 
 ## Etapa atual
 
 - **Etapa 0 — concluída.**
-- **Etapa 1 — concluída e experimentada pelo usuário no Windows.** O refino visual (`ec99491`) foi revisado e
-  recebido por ele. Na revisão ele reproduziu **dois defeitos de backend**, agora corrigidos (ver abaixo).
-  **Aguardando a revisão das correções.**
-- Etapas 2–6: **não autorizadas.** A etapa 2 não começa sem pedido explícito.
+- **Etapa 1 — concluída e validada pelo usuário no Windows**, com o refino visual (`ec99491`) e as correções dos
+  dois defeitos (`f501e94`).
+- **Rodada atual — atualizador Windows `baixar-ou-atualizar.bat`: entregue; aguardando a validação do usuário.**
+  Nada das etapas 2 e 3 foi iniciado.
+- **Etapa 2** (biblioteca de personagens e prompts revisáveis): próxima, **só depois** de o usuário validar o
+  atualizador e autorizar. **Etapa 3**: depois da 2 e de nova autorização. Etapas 4–6: não autorizadas.
+
+## Requisitos futuros: documento de continuidade
+
+[`docs/planejamento/continuidade-2026-10-01.md`](planejamento/continuidade-2026-10-01.md) é o complemento aprovado
+pelo usuário em 01/10/2026, registrado como foi entregue (bytes exatos, CRLF; SHA-256
+`fae62bfcedfd04c3999d2a738b103db9058d0a9aa75f1aaea06b076e22197908`; `.gitattributes` mantém os bytes). É a
+**atualização dos requisitos futuros**:
+
+- **etapa 2** — "Próxima etapa prevista, ainda sem execução": arquivos, interfaces, tarefas e aceite da biblioteca
+  de personagens e dos prompts revisáveis;
+- **etapa 3** — "Plano futuro atualizado": jobs, adaptadores locais (vTower/TVideo), importação de arquivo e URL e
+  os **incrementos de qualidade da extração 3A–3D** (áudio, idioma, transcrição e alinhamento; frames
+  representativos; blocos editoriais e revisão orientada; OCR opcional), com a comparação de qualidade e o aceite.
+  **Usar este adendo quando chegar à etapa 3.** Nada disso foi implementado.
+
+O plano original em `pacote/` continua preservado e é a base; o adendo o complementa. `pacote/` e
+`pacote/manifesto-arquivos.json` não foram alterados (o gancho do pytest conferiu os 54 hashes em cada execução).
 
 ## Próxima ação
 
-1. Usuário: revisar os commits `fb0082c` (regressões, falham de propósito), `c48a114` (partição) e `894658f`
-   (null nos patches). Para experimentar: `git pull` e `scripts\iniciar.cmd` (a interface mudou pouco e é
-   recompilada; o banco não mudou: esquema 1, sem migração).
-2. Se o defeito 1 foi reproduzido na pasta de dados real, o projeto afetado agora mostra o aviso "O storyboard
-   não pode ser aprovado assim" com os trechos de fora; basta voltar o início do primeiro bloco para 0 e o fim do
-   último para a duração e reaprovar esses blocos.
-3. Etapa 2 (biblioteca de personagens e prompts) só quando o usuário pedir.
+1. **Usuário: validar o atualizador no Windows** (roteiro abaixo) e informar o resultado.
+2. Depois da validação e da autorização: etapa 2, com os requisitos do documento de continuidade.
+
+### Roteiro sugerido de validação (Windows)
+
+1. **Atualizar a cópia atual** (`C:\Users\Coletex\Desktop\AlterLife Studio\alterlife-studio`): baixar o .bat
+   (*Download raw file*; `docs/OPERACAO.md`, seção 1) para `C:\Users\Coletex\Desktop\AlterLife Studio\` — a
+   pasta de cima, **não dentro da cópia** — e dar dois cliques. Esperado: reconhece a cópia ao lado, confere,
+   lista os commits desta entrega, aplica por avanço e mostra pasta, branch e versão; `data\alterlife` e
+   `alterlife.toml` intactos. Se a cópia não for um clone Git (ZIP) ou tiver outra origem, ele para e explica.
+2. **Sem novidades**: rodar de novo (agora o .bat de dentro da cópia) → "A cópia já estava atualizada".
+3. **Primeira vez em pasta com espaço**: copiar o .bat para uma pasta nova (ex.: `C:\Temp\Teste AlterLife\`), dois
+   cliques, Enter → clone na branch da entrega; conferir o resultado; depois apagar essa pasta de teste.
+4. **Estúdio aberto**: abrir `scripts\iniciar.cmd` e rodar o .bat → deve pedir para fechar (N cancela, código 1).
+5. **Alteração local** (na cópia de teste do passo 3): mudar um arquivo do projeto → o .bat para e lista o arquivo.
+6. **Sem internet**: desligar a rede e rodar → "Não consegui falar com o GitHub", código 2, janela aberta.
+7. **Testes automatizados no Windows**: `cd backend` e `.venv\Scripts\python.exe -m pytest tests\test_atualizador.py`
+   (34 testes com o `powershell.exe` 5.1 — o mesmo do .bat — e o Git do computador, em pastas temporárias, sem
+   configuração do usuário: não abrem login nem tocam na sua cópia ou nos seus dados).
+
+## Atualizador `baixar-ou-atualizar.bat` (01/10/2026)
+
+Pedido no documento de continuidade (não constava de `f501e94`). **Um arquivo só** na raiz: o começo é lote
+(`cmd`), o resto é PowerShell. O trecho de lote (só ASCII, CRLF, sem BOM) define a branch, guarda o caminho do
+próprio .bat e chama o `powershell.exe`, que lê o mesmo arquivo como UTF-8 e executa a parte de baixo. Por isso
+funciona baixado sozinho do GitHub, sem depender de outro arquivo, e a atualização pode trocar o próprio .bat (o
+`cmd` não lê mais nada dele depois do PowerShell: tudo está na mesma linha, `... & exit /b`).
+
+- **Branch**: `set "ALTERLIFE_BRANCH=claude/brave-fermat-zuqffm"`, no começo do arquivo. Branch inexistente →
+  para (`ls-remote --exit-code`), sem procurar outra. Cópia em outra branch → só troca com confirmação (padrão N).
+- **Primeira vez** (fora de uma cópia): reconhece a cópia Git do projeto ao lado do .bat (não baixa outra); senão
+  pergunta a pasta (sugere `<pasta do .bat>\alterlife-studio`) e faz `git clone --branch <branch>`. Pasta não vazia,
+  outro repositório, projeto sem Git (ZIP) ou cópia com outra origem → para e explica.
+- **Atualização** (dentro da cópia): confere, nesta ordem, estúdio aberto (`/api/health` na porta do
+  `alterlife.toml`/`ALTERLIFE_PORT`/8742 **e** processos Python de `backend\.venv` da cópia), operação do Git pela
+  metade, arquivos rastreados alterados ou em conflito, HEAD solto, branch remota; então `git fetch` só da branch,
+  troca de branch (com confirmação), commits locais (divergência → para; só locais → avisa), colisão de arquivos
+  novos com arquivos fora do Git (**inclusive ignorados**), confirmação, `git merge --ff-only` e conferência do
+  resultado. Mostra pasta, branch, commit/data/assunto e versão do estúdio; oferece abrir `scripts\iniciar.cmd`.
+- **Nunca**: `reset --hard`, `clean`, `stash`, rebase, `push`, força, `Remove-Item`, instalar programas, guardar ou
+  mostrar credenciais (endereços com usuário/senha aparecem como `***@`). Preserva `data\alterlife`, `alterlife.toml`
+  e tudo o que está fora do Git.
+- **Janela e código de saída**: pausa no fim também em falha; última linha "Concluído." ou "Não concluído (código
+  N)". 0 concluído; 1 parou antes de alterar; 2 falha do Git, da rede ou de acesso; 3 Git ausente; 4 sem
+  `powershell.exe` (trecho de lote).
+- **Mensagens**: em português, com o que fazer; para classificar a falha o Git roda com mensagens em inglês
+  (`LC_ALL=C`) e as últimas linhas dele aparecem como detalhe.
+
+Arquivos: `baixar-ou-atualizar.bat`, `.gitattributes` (`baixar-ou-atualizar.bat -text`, `docs/planejamento/** -text`),
+`backend/tests/test_atualizador.py`, `README.md`, `docs/OPERACAO.md` (seção 1 nova; as outras foram renumeradas),
+`docs/planejamento/continuidade-2026-10-01.md`, este arquivo.
+
+### Executado na nuvem (Linux, PowerShell 7.4.6, Git 2.43.0)
+
+A parte PowerShell é executada exatamente como o trecho de lote faz (o `-Command` é lido do próprio .bat), em
+**repositórios temporários**: um repositório "GitHub" local (bare) com a forma do projeto, cópias em pastas com
+espaços e acentos, Git isolado (sem configuração do usuário/sistema, sem proxy, sem login). Nunca na cópia real.
+
+| Cenário (`backend/tests/test_atualizador.py`) | Resultado |
+|---|---|
+| Formato: lote ASCII + CRLF sem BOM, uma única linha chama o PowerShell e sai; sem comandos destrutivos nem sintaxe só do PowerShell 7 | passou |
+| Primeira vez: pasta sugerida em `Área de Trabalho\AlterLife Studio`; pasta escolhida; cópia ao lado reconhecida sem baixar outra | passou |
+| Primeira vez recusada: pasta ocupada; outro repositório; projeto sem Git (ZIP) como destino; branch inexistente (nada baixado) | passou |
+| .bat dentro do projeto sem Git (ZIP) ou de cópia com outra origem / sem `origin`: para, sem baixar cópia aninhada | passou |
+| Atualização só por avanço preservando `data/alterlife/studio.sqlite3`, `alterlife.toml` e arquivo não rastreado | passou |
+| Sem novidades; commit local sem novidades (só avisa); commits divergentes (para); arquivo rastreado alterado (para) | passou |
+| Arquivo não rastreado **e** arquivo ignorado (`alterlife.toml`) que a versão nova traria: para e preserva | passou |
+| .bat baixado salvo dentro da cópia antiga: para e preserva; movido para a pasta de cima, atualiza | passou |
+| Atualização que troca o próprio .bat | passou |
+| Cópia em outra branch: recusa sem confirmação; troca com confirmação; branch local mais antiga avança; branch local divergente para **antes** de trocar; cancelar depois da troca diz o que mudou | passou |
+| .bat da cópia editado para outra branch: para e explica o caminho; versão recebida que indica a branch seguinte: avisa, e a troca pede confirmação | passou |
+| Estúdio aberto (servidor `/api/health` falso) e Python de um `backend/.venv` real da cópia em execução: pede para fechar | passou |
+| Sem rede (primeira vez e atualização): código 2, nada alterado | passou |
+| Conexão que cai depois do acesso confirmado (servidor Git falso: lista as branches, 502 ao transferir): código 2, sem "Concluído", clone incompleto apagado | passou |
+| Acesso negado (401): explica o login, **não mostra a senha da URL**, código 2 | passou |
+| Sem Git no PATH: código 3, explica como instalar | passou |
+
+- **34 testes do atualizador passaram** (2 de formato + 32 executando o .bat); com eles a suíte do backend tem
+  **200 testes, todos passaram** (`ruff check` e `ruff format --check` limpos). Sem PowerShell no computador,
+  os 32 dinâmicos são pulados (conferido).
+- **Mutações**: 20 alterações propositais no .bat (ex.: tirar a conferência de colisões, de divergência, do estúdio
+  aberto, da falha do `fetch`; mostrar credenciais; trocar de branch sem perguntar), uma de cada vez numa cópia —
+  **todas fizeram algum teste falhar**; o .bat foi restaurado e conferido byte a byte.
+- **Comportamento do Git verificado antes de decidir**: num fast-forward, o Git recusa sobrescrever arquivo não
+  rastreado, mas **sobrescreve arquivo ignorado sem avisar** (era o caso do `alterlife.toml`); por isso a
+  conferência própria de colisões.
+- **Compatibilidade com o Windows PowerShell 5.1 (análise estática)**: PSScriptAnalyzer 1.23.0 (baixado só para o
+  diretório temporário da sessão) com o perfil "Windows 10 Pro, PowerShell 5.1.17763, .NET Framework 4.x":
+  **0 achados** de sintaxe, comandos ou tipos incompatíveis. Controle positivo: o mesmo analisador acusou as
+  construções exclusivas do PowerShell 7 inseridas de propósito (`??`, `&&`, ternário, `-Parallel`, `Get-Error`,
+  `System.Text.Json`).
+
+**Contra o GitHub real** (depois do push de `e3f728f`; com a autenticação desta sessão na nuvem, não a sua), numa
+pasta temporária `Área de Trabalho/AlterLife Studio/`, executando a parte PowerShell como o .bat faz:
+
+1. **Primeira vez** com o .bat avulso, Enter na pasta sugerida → clonou `alterlife-studio` na branch
+   `claude/brave-fermat-zuqffm`, commit `e3f728f`; o .bat clonado é idêntico ao do repositório (bytes). Código 0.
+2. **Sem novidades** com o .bat de dentro da cópia → "A cópia já estava atualizada". Código 0.
+3. **O seu caso**: a cópia voltada para `f501e94` (sem o .bat dentro), com `data/alterlife/studio.sqlite3` e
+   `alterlife.toml` simulados, e o .bat avulso na pasta de cima → reconheceu a cópia ao lado, listou os 2 commits
+   desta entrega, avançou para `e3f728f`; os dois arquivos de dados ficaram idênticos (SHA-256 conferido). Código 0.
+
+Também rodaram de novo, sem mudanças na interface: **51 testes Vitest + `tsc` + build** e os **2 E2E** (Chromium,
+com axe): passaram.
+
+### Depende de validação no Windows (não executado)
+
+- O trecho de lote no `cmd.exe` (rótulo `<# :`, `%~f0` com espaços e acentos, `where`, `& exit /b`, código de saída).
+- O Windows PowerShell 5.1 de verdade (a análise estática não substitui a execução), acentos no console e leitura
+  das respostas digitadas.
+- Login no repositório privado pelo Git Credential Manager ou pelo GitHub CLI; conta errada salva.
+- Aviso do SmartScreen/"arquivo da internet" e o download pelo botão *Download raw file*.
+- Abrir `scripts\iniciar.cmd` pelo .bat; a detecção do estúdio aberto pelo processo Python no Windows.
+- Clone e atualização a partir do GitHub com a sua conta e a sua cópia real (`C:\Users\Coletex\Desktop\AlterLife Studio`).
+
+## Verificação de `f501e94` no Windows (relato do usuário, 01/10/2026)
+
+No Windows, com Python 3.14.4, a revisão independente executou **165 testes de backend (1 ignorado por privilégio
+de link simbólico), Ruff e 51 testes da interface, tipos e build: passaram**. Reproduções pela API do piloto, em
+banco temporário, confirmaram **422 `partition_edge` nos dois extremos** e **422 `validation_error`** em
+`source_start_us = null` e `text = null`, preservando os dados. **Essa revisão não repetiu o E2E no Windows** —
+não confundir com o E2E executado antes no Windows (sobre `ec99491`) nem com o E2E da nuvem.
 
 ## Revisão de `ec99491` e correções (01/10/2026)
 
@@ -121,7 +256,13 @@ Direção completa em [`docs/design/direcao-visual.md`](design/direcao-visual.md
 | Auditoria axe-core 4.13 (WCAG 2.2 A/AA) em 12 telas/estados, temas escuro e claro, celular | **Executado na nuvem, de novo depois das correções: 0 violações** (nenhuma de qualquer gravidade) |
 | Nenhum erro de console/CSP durante o fluxo E2E | **Executado na nuvem, passou** (o teste falha se houver) |
 | 20 capturas reais em `docs/capturas/` (escuro e claro; 1920×1080, 1366×768, 390×844) | **Geradas pelo E2E e revisadas** |
-| Correções dos dois defeitos no Windows do usuário | **Não validado** (aguardando a revisão dele) |
+| Correções dos dois defeitos (`f501e94`) no Windows do usuário: 165 pytest (1 ignorado: link simbólico), Ruff, 51 Vitest, tipos/build e reproduções pela API (422 `partition_edge` nos dois extremos; 422 `validation_error` com null) | **Validado pelo usuário** (relato, Python 3.14.4). **O E2E não foi repetido no Windows nessa revisão** |
+| `baixar-ou-atualizar.bat`, `tests/test_atualizador.py`, documentação (README, OPERACAO seção 1) e `docs/planejamento/continuidade-2026-10-01.md` | **Entregue** nesta rodada |
+| 34 testes do atualizador (parte PowerShell executada como o .bat faz, em repositórios temporários; PowerShell 7.4.6 e Git 2.43.0 no Linux) | **Executado na nuvem, passou**; 20 mutações do .bat, **todas detectadas** |
+| Suíte completa do backend com o atualizador: 200 testes + ruff, em Python 3.11.15 e 3.14.7 | **Executado na nuvem, passou** |
+| Compatibilidade da parte PowerShell com o Windows PowerShell 5.1 (PSScriptAnalyzer 1.23.0, perfil Windows 10 / .NET Framework 4.x) | **Análise estática executada: 0 achados** (com controle positivo); não substitui a execução |
+| Atualizador contra o GitHub real (autenticação da sessão na nuvem): primeira vez em pasta com espaços e acentos; sem novidades; `f501e94` → `e3f728f` com dados simulados preservados | **Executado na nuvem, passou** |
+| Atualizador no Windows: trecho do `cmd`, Windows PowerShell 5.1, login do GitHub (Git Credential Manager/GitHub CLI), SmartScreen, abertura do `iniciar.cmd`, sua cópia real | **Não validado** (depende do Windows; roteiro em "Próxima ação") |
 | Projeto da pasta de dados real do usuário, se o defeito 1 foi reproduzido nela | **Não verificado** (sem acesso a esses dados); o comportamento esperado está descrito em "Próxima ação" |
 | Atualização pelo `start.ps1` (versão anterior → esta), em clone limpo com espaço no caminho | **Executado com PowerShell 7.4.6 no Linux, passou**: o script rodou `npm ci` (lock mudou) e recompilou a interface |
 | `start.ps1` / `iniciar.cmd` no Windows | **Validado pelo usuário** (atualização de `ec99491`); a versão do PowerShell não foi informada |
@@ -137,6 +278,9 @@ cd frontend && npm run check                                              # tsc 
 cd frontend && npx playwright test                                        # 2 passed (com axe)
 cd frontend && ALTERLIFE_CAPTURAS=../docs/capturas npx playwright test     # gera as 20 capturas
 pwsh -NoProfile -File scripts/start.ps1 -SomentePreparar                   # clone limpo
+# atualizador (rodada de 01/10/2026): PowerShell 7.4.6 baixado para o diretório temporário da sessão
+cd backend && ALTERLIFE_POWERSHELL=<pwsh> .venv/bin/python -m pytest -q    # 200 passed (34 do atualizador)
+cd backend && ALTERLIFE_POWERSHELL=<pwsh> .venv/bin/python -m pytest -q tests/test_atualizador.py   # 34 passed
 ```
 
 ## Critérios de aceite da etapa 1
@@ -216,6 +360,24 @@ win32-x64). Node ≥ 20.19 para compilar; ≥ 22.13 para os testes.
     (fora do pedido): nele null já era ignorado e resulta em 422 "Nenhuma alteração informada", nunca em 500.
 17. **isort do ruff** reconhece `alterlife` como pacote do projeto (`known-first-party`), para que importar um
     módulo novo nos testes não mude a ordem dos imports.
+18. **Atualizador num arquivo só** (lote + PowerShell) em vez de .bat + script de apoio: o .bat avulso não depende
+    de nada que ainda não foi baixado, e a lógica não precisa de cópia. A parte PowerShell é escrita para o
+    Windows PowerShell 5.1 (o que vem no Windows); não exige o PowerShell 7.
+19. **Colisão com arquivo ignorado**: verificado que o fast-forward do Git sobrescreve arquivo ignorado sem avisar
+    (ex.: um `alterlife.toml` que passasse a ser versionado). O atualizador confere antes todos os arquivos que a
+    versão nova acrescenta e para se algum já existir fora do Git.
+20. **Estúdio aberto** detectado por dois sinais: `/api/health` na porta configurada e processos Python de
+    `backend\.venv` da própria cópia (cobre `iniciar.cmd -Porta`).
+21. **Troca de branch só com confirmação** (padrão "não"); a branch inexistente para, sem procurar outra.
+22. **Pasta sem Git (ZIP) ou cópia com outra origem**: o atualizador para e explica; não baixa uma cópia dentro da
+    outra nem copia dados sozinho (a migração de `data\alterlife`/`alterlife.toml` é manual e descrita).
+23. **Branch editada no .bat de dentro da cópia**: vira arquivo do projeto alterado, então o atualizador para e
+    explica o caminho (editar o .bat da pasta de cima). Para entregas futuras em outra branch, basta o .bat da
+    branch atual apontar para a seguinte: depois da atualização ele avisa e a troca pede confirmação.
+    **Ao mudar a branch de entrega**: atualize a linha `ALTERLIFE_BRANCH` do .bat na branch nova e, se possível,
+    também na branch anterior.
+24. `ALTERLIFE_REPO_URL` e `ALTERLIFE_SEM_PAUSA` existem só para os testes automatizados; o endereço oficial fica
+    fixo no .bat. `docs/planejamento/**` guarda bytes exatos (como `pacote/`).
 
 ## Observações sobre o piloto (para a revisão humana)
 
@@ -237,9 +399,15 @@ win32-x64). Node ≥ 20.19 para compilar; ≥ 22.13 para os testes.
   continua fazendo parte do storyboard).
 - No cartão do projeto (tela Projetos), o "próximo passo" de um storyboard com trecho fora dos blocos ainda diz
   "Aprovar o storyboard inteiro"; o motivo real aparece no estúdio. Não foi alterado para não ampliar o pedido.
+- **Atualizador**: não mostra o progresso do `git clone` (a saída do Git é guardada para o diagnóstico), então
+  a primeira vez pode parecer parada por alguns minutos. Precisa do Git para Windows no PATH (o do GitHub Desktop
+  não serve). A detecção do estúdio aberto por processo só reconhece o Python de `backend\.venv` da cópia.
+  Nada dele foi executado no Windows ainda.
 
 ## Ambiente da nuvem (etapa 0, resumido)
 
 Python 3.11/3.12/3.13 (+3.14.7 instalado via uv para teste), Node 22.22.0, FFmpeg 6.1.1, Chromium 141
-headless (Playwright 1.56.1; sem HEVC/H.264/AAC), PowerShell 7.4.6 baixado só para checar o `start.ps1`.
+headless (Playwright 1.56.1; sem HEVC/H.264/AAC), PowerShell 7.4.6 baixado só para checar o `start.ps1` e o
+atualizador, Git 2.43.0. PSScriptAnalyzer 1.23.0 (release do GitHub; a PowerShell Gallery é bloqueada aqui)
+baixado para o diretório temporário da sessão, só para a análise de compatibilidade.
 Sem acesso ao Windows do usuário. Pacote: 54/54 hashes conferem.

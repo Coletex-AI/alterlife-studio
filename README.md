@@ -3,9 +3,12 @@
 Estúdio pessoal para revisar e dirigir vídeos a partir de uma referência. Você dirige, revisa e aprova; o
 estúdio guarda tudo com histórico.
 
-**Etapa atual: 1 — revisar o piloto (entregue e experimentada; refino visual entregue, aguardando você
-experimentar).** O estado detalhado, os testes executados e as limitações estão em
-[`docs/STATUS.md`](docs/STATUS.md); a direção visual, em [`docs/design/direcao-visual.md`](docs/design/direcao-visual.md).
+**Etapa atual: 1 — revisar o piloto (concluída e validada no seu Windows, com o refino visual e as
+correções). Nesta rodada: o atualizador `baixar-ou-atualizar.bat`, aguardando a sua validação; a etapa 2 vem
+depois.** O estado detalhado, os testes executados e as limitações estão em [`docs/STATUS.md`](docs/STATUS.md);
+os requisitos aprovados para as próximas etapas, em
+[`docs/planejamento/continuidade-2026-10-01.md`](docs/planejamento/continuidade-2026-10-01.md); a direção
+visual, em [`docs/design/direcao-visual.md`](docs/design/direcao-visual.md).
 
 ## O que a etapa 1 faz
 
@@ -27,6 +30,28 @@ experimentar).** O estado detalhado, os testes executados e as limitações est�
 Fora desta etapa, de propósito: biblioteca de personagens e prompts, vTower/TVideo, MCP, Google Flow, CapCut,
 geração de mídia e qualquer API paga.
 
+## Baixar ou atualizar (Windows, dois cliques)
+
+Use o **`baixar-ou-atualizar.bat`**, na raiz do repositório. Ele precisa do
+[Git para Windows](https://git-scm.com/download/win) (com o Git Credential Manager, que vem no instalador).
+
+- **Primeira vez**: entre no GitHub pelo navegador com a conta que tem acesso, abra
+  [o arquivo na branch da entrega](https://github.com/Coletex-AI/alterlife-studio/blob/claude/brave-fermat-zuqffm/baixar-ou-atualizar.bat)
+  e clique em **Download raw file**. Salve-o na pasta onde o projeto deve ficar — a pasta **acima** da sua
+  cópia, se ela já existir (ex.: `C:\Users\Coletex\Desktop\AlterLife Studio\`) — e dê dois cliques. Ele
+  reconhece a cópia que estiver ao lado e a atualiza, ou pergunta a pasta e baixa o projeto (`git clone`).
+- **Atualizar**: feche o estúdio e dê dois cliques no `baixar-ou-atualizar.bat` de dentro da pasta do projeto.
+  Ele confere tudo antes (estúdio aberto, arquivos alterados, conflitos, branch, commits locais), mostra o que
+  chegou, aplica **só por avanço** (fast-forward) e oferece abrir `scripts\iniciar.cmd`. Nunca usa
+  `reset --hard`, `clean` nem `stash`; **preserva** `data\alterlife`, o `alterlife.toml` e arquivos fora do Git.
+- **Acesso**: o repositório é privado; o login é o do próprio Git (janela do GitHub aberta pelo Git Credential
+  Manager, ou `gh auth login` + `gh auth setup-git`). Nenhum token vai no .bat.
+- **Branch**: a linha `set "ALTERLIFE_BRANCH=claude/brave-fermat-zuqffm"`, no começo do .bat. Para uma entrega
+  em outra branch, edite essa linha no .bat da pasta de cima (fora da cópia); ele só troca a branch da cópia
+  com a sua confirmação, e para se a branch não existir.
+
+Passo a passo, mensagens e soluções: [`docs/OPERACAO.md`, seção 1](docs/OPERACAO.md#1-baixar-e-atualizar-o-projeto).
+
 ## Como rodar no Windows
 
 Pré-requisitos (uma vez):
@@ -47,16 +72,18 @@ Depois de instalar, abra um terminal novo. Para iniciar:
    assistente (origem → como importar → confirmar). No fim, **Abrir estúdio**.
 4. Para encerrar, use **Ctrl+C** na janela do script.
 
-**Atualizar** (depois de um `git pull`): rode `scripts\iniciar.cmd` de novo. O script percebe que a interface
-mudou, instala as dependências novas (`npm ci`) e recompila sozinho; os dados em `data\alterlife\` são mantidos.
+**Depois de atualizar** (pelo `baixar-ou-atualizar.bat` ou `git pull`): rode `scripts\iniciar.cmd` de novo. O
+script percebe que a interface mudou, instala as dependências novas (`npm ci`) e recompila sozinho; os dados em
+`data\alterlife\` são mantidos.
 
 Os dados ficam em `data\alterlife\` (banco SQLite, cópias de mídia e backups), fora do Git. Opções como
 porta, pasta de dados e pastas de pacotes ficam em `alterlife.toml` (copie de `alterlife.example.toml`).
 O passo a passo completo e a solução de problemas estão em [`docs/OPERACAO.md`](docs/OPERACAO.md).
 
-> Validação: os scripts e o app foram executados na nuvem (Linux, com PowerShell 7 para o `start.ps1`).
-> Você já rodou a etapa 1 no seu Windows (o HEVC tocou no seu navegador). **O refino visual ainda não foi
-> experimentado no seu Windows.**
+> Validação: os scripts e o app foram executados na nuvem (Linux, com PowerShell 7 para o `start.ps1` e para
+> a parte PowerShell do `baixar-ou-atualizar.bat`). Você já rodou no seu Windows a etapa 1, o refino visual e
+> as correções. **O `baixar-ou-atualizar.bat` ainda não rodou no Windows** (cmd, Windows PowerShell 5.1 e login
+> do GitHub dependem da sua validação).
 
 ## Linux ou macOS
 
@@ -67,7 +94,8 @@ scripts/start.sh            # opções: --porta 8750 --sem-navegador --reinstala
 ## Testes
 
 ```bash
-# backend (pytest): 166 testes, inclui conversões reais se o FFmpeg estiver instalado
+# backend (pytest): 200 testes, inclui conversões reais se o FFmpeg estiver instalado e, com PowerShell
+# e Git, o baixar-ou-atualizar.bat rodando em repositórios temporários (sem PowerShell, 32 são pulados)
 cd backend
 python -m venv .venv && .venv/bin/python -m pip install --require-hashes -r requirements-dev.lock
 .venv/bin/python -m pytest
@@ -85,16 +113,20 @@ ALTERLIFE_E2E_CHANNEL=msedge npx playwright test # ou o Edge/Chrome instalado
 ```
 
 No Windows troque `.venv/bin/python` por `.venv\Scripts\python.exe` e defina variáveis com
-`$env:ALTERLIFE_E2E_CHANNEL = "msedge"` no PowerShell.
+`$env:ALTERLIFE_E2E_CHANNEL = "msedge"` no PowerShell. Os testes do atualizador
+(`tests/test_atualizador.py`) usam o `powershell.exe` do Windows (o mesmo do .bat) e o Git do computador,
+isolados das suas configurações: sem login, sem tocar na sua cópia nem nos seus dados.
 
 ## Estrutura
 
 ```text
+baixar-ou-atualizar.bat  baixa (primeira vez) ou atualiza a cópia, com dois cliques (Windows)
 backend/            API FastAPI, domínio, SQLite, importação, exportações, mídia (Python)
   src/alterlife/    código; tests/ testes pytest; requirements*.lock dependências travadas com hash
 frontend/           interface React + TypeScript + Vite; tests/ (Vitest), e2e/ (Playwright)
 scripts/            start.ps1 e iniciar.cmd (Windows), start.sh (Linux/macOS)
-docs/               STATUS.md, OPERACAO.md, design/ (direção visual), capturas/ (capturas reais)
+docs/               STATUS.md, OPERACAO.md, planejamento/ (requisitos aprovados das próximas etapas),
+                    design/ (direção visual), capturas/ (capturas reais)
 pacote/             briefing, especificação, plano e piloto — somente leitura
 data/alterlife/     dados locais (criado na primeira execução, fora do Git)
 ```
