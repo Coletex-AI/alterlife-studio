@@ -1,17 +1,16 @@
 # STATUS — AlterLife Studio
 
-Fonte da verdade para retomada. Atualizado em 01/10/2026 (19h58, horário de Brasília). A **etapa 3 continua
-NÃO aceita**. Esta rodada corrige a **falha real do frame final** relatada com `885f8c4` (o último frame pedido no fim
-exclusivo do vídeo), permite **retomar a mesma tarefa** sem baixar nem transcrever de novo, liga a tarefa de link ao
-projeto e trata as duas pendências mencionadas (isolamento do cache de modelos nos testes e texto da comparação de
-falas — interpretadas, porque a descrição delas não chegou a esta sessão). Testado na nuvem com vídeos sintéticos e
-vTower/TVideo simulados. OCR, tradução, sons fora da fala exportada, três vídeos de referência e a comparação humana
-real continuam **pendentes**. Parado para validação no Windows (regra do `CLAUDE.md`). **Não iniciar a etapa 4.**
+Fonte da verdade para retomada. Atualizado em 01/10/2026 (20h15, horário de Brasília). **O usuário aceitou no
+Windows o fluxo da etapa 3 testado com `7ec44c6`** (tarefa real "Bebe tomate" retomada e concluída: 40 blocos, 94
+falas, 159 frames, conferidos no início, no meio e no fim). Esse aceite **não aprova** blocos nem falas individualmente
+e **não valida os requisitos ainda pendentes**: a **etapa 3 ainda não está encerrada** — falta o que está em
+[O que falta para encerrar a etapa 3](#o-que-falta-para-encerrar-a-etapa-3). O escopo previsto da etapa 4 está
+registrado, mas **ela não foi iniciada e só começa com nova autorização**.
 
 > **Branch da entrega: `claude/brave-fermat-zuqffm`** — é por ela que a etapa 3 chega, pelo `baixar-ou-atualizar.bat`
 > (que continua com `set "ALTERLIFE_BRANCH=claude/brave-fermat-zuqffm"`) ou por `git pull`. O trabalho é feito em
 > `claude/determined-hopper-cx0yy3` e `claude/brave-fermat-zuqffm` é **avançada por fast-forward** até o commit deste
-> STATUS, depois de conferir que não há divergência (o remoto estava em `885f8c4`, ancestral da entrega). Sem force
+> STATUS, depois de conferir que não há divergência (o remoto estava em `7ec44c6`, ancestral da entrega). Sem force
 > push e sem reescrever histórico. As duas branches apontam para o mesmo commit.
 
 ## Etapa atual
@@ -26,12 +25,15 @@ real continuam **pendentes**. Parado para validação no Windows (regra do `CLAU
   [Refino da etapa 2](#refino-da-etapa-2-01102026),
   [Revisão Windows de a7beead](#revisão-windows-de-a7beead-relato-externo--o-que-foi-reproduzido-aqui) e
   [Etapa 2 — entrega](#etapa-2--entrega-01102026).
-- **Etapa 3 — entregue (`7509e66`), revisada pelo usuário no Windows e não aceita.** Última rodada:
-  [falha do frame final em 885f8c4](#falha-do-frame-final-em-885f8c4-e-correções-01102026). Rodada anterior:
+- **Etapa 3 — fluxo testado aceito pelo usuário no Windows (`7ec44c6`); etapa ainda não encerrada.**
+  [Aceite do fluxo testado](#aceite-do-fluxo-testado-no-windows--7ec44c6-01102026) ·
+  [O que falta](#o-que-falta-para-encerrar-a-etapa-3). Rodadas anteriores:
+  [falha do frame final em 885f8c4](#falha-do-frame-final-em-885f8c4-e-correções-01102026),
   [Revisão Windows de 7509e66 e correções](#revisão-windows-de-7509e66-e-correções-01102026), com as
-  [pendências](#pendências-da-etapa-3-não-aceita). Entrega original: [Etapa 3 — entrega](#etapa-3--entrega-01102026).
-  Nenhum download real nem transcrição real foi feito daqui (a transcrição real de 12 s foi feita pelo usuário).
-- Etapas 4–6: não autorizadas. **Não iniciar a etapa 4.**
+  [pendências](#pendências-da-etapa-3-atualizadas-após-o-aceite-do-fluxo). Entrega original: [Etapa 3 — entrega](#etapa-3--entrega-01102026).
+  Nenhum download real nem transcrição real foi feito daqui (os reais foram feitos pelo usuário).
+- **Etapa 4 — escopo previsto registrado ([Etapa 4](#etapa-4--escopo-previsto-não-iniciada)); não iniciada.**
+  Etapas 4–6: não autorizadas. **Não iniciar a etapa 4.**
 
 ## Requisitos futuros: documento de continuidade
 
@@ -62,16 +64,16 @@ custo a definir depois, sem serviço pago. Não é dependência da etapa 3. Índ
 
 ## Próxima ação
 
-1. **Usuário: retomar a tarefa que falhou** (projeto Bebe tomate) pelo
-   [roteiro de retomada](#roteiro-de-retomada-no-windows), sem recriá-la.
-2. **Usuário: continuar a validação da etapa 3 no Windows** — atualizar pela branch `claude/brave-fermat-zuqffm` e seguir o
-   [roteiro de validação](#roteiro-de-validação-no-windows-etapa-3): testes do backend (os 2 que falharam), Ambiente
-   com as capacidades reais, **vídeo local primeiro**, o **piloto completo** com o TVideo real (comparação humana) e
-   só depois um link autorizado. **A etapa 4 não começa sem nova autorização.**
-3. ~~Experimentar o refino da etapa 2 no Windows~~ — **feito pelo usuário** (`b9a68c9`; ver *Etapa atual*).
-4. ~~Revisar a correção do código de saída no Windows~~ — **feito pelo usuário**: `tests\test_atualizador.py` →
-   **38 passaram**, entre eles os 3 `test_cmd_*`, que executam o .bat inteiro por `cmd.exe /d /c` (sucesso = 0 numa
-   atualização que troca o próprio .bat; recusa por alteração local = 1; Git sem alcançar o repositório = 2).
+1. **Usuário: decidir a tabela B** de [O que falta para encerrar a etapa 3](#o-que-falta-para-encerrar-a-etapa-3) —
+   o que entra antes de encerrar (recomendação: relatório comparativo e anotações de sons) e o que fica formalmente
+   adiado (tradução, OCR) ou aceito como limitação do TVideo (perfil preciso, tempos por palavra, dispositivo).
+2. **Usuário: validações A1–A4 no Windows** — piloto completo com o TVideo real e comparação com a sua referência
+   humana; vídeo do computador; cancelar/retomar/fechar no meio; ferramentas e `cookies.txt` intactos.
+3. Depois disso, registrar o encerramento da etapa 3. **A etapa 4 só começa com nova autorização.**
+4. ~~Retomar a tarefa que falhou (Bebe tomate)~~ — **feito pelo usuário com `7ec44c6`** (concluiu).
+5. ~~Experimentar o refino da etapa 2 no Windows~~ — **feito pelo usuário** (`b9a68c9`).
+6. ~~Revisar a correção do código de saída no Windows~~ — **feito pelo usuário**: `tests\test_atualizador.py` →
+   **38 passaram**, entre eles os 3 `test_cmd_*`.
 
 ### Ainda não validado no Windows (atualizador com a sua cópia real)
 
@@ -93,6 +95,95 @@ do SmartScreen no .bat baixado, estúdio aberto, sem internet e abrir o `iniciar
 6. **Sem internet**: desligar a rede e rodar → "Não consegui falar com o GitHub", código 2, janela aberta.
 7. ~~**Testes automatizados no Windows**~~ — **feito: 38 passaram** (`powershell.exe` 5.1, o `cmd.exe` e o Git do
    computador, em pastas temporárias, sem tocar na sua cópia nem nos seus dados).
+
+## Aceite do fluxo testado no Windows — 7ec44c6 (01/10/2026)
+
+**Relato do usuário (executado por ele no Windows, não por mim):** com a entrega `7ec44c6`, ele **retomou a tarefa
+que tinha falhado** no projeto "Bebe tomate" (link público baixado pelo vTower real e transcrito pelo TVideo real, em
+`885f8c4`), e ela **concluiu**: **40 blocos, 94 falas e 159 frames**. Conferiu o primeiro bloco, uma mudança de cena
+no meio e o último bloco: imagem e fala combinam, o limite faz sentido e o vídeo e os frames aparecem até o final.
+Algumas falas precisam de pequenas correções manuais; o resultado ficou bom.
+
+**Aceite registrado:** o usuário **aceitou o fluxo testado** — link público → download pelo vTower real →
+registro → transcrição pelo TVideo real → leitura das imagens → blocos → frames até o último quadro → revisão no
+Estúdio — incluindo **retomar a mesma tarefa depois de uma falha**, num vídeo real de 378,2 s.
+
+**O que este aceite NÃO é:**
+
+- **não é aprovação** dos 40 blocos nem das 94 falas: eles continuam "Precisa revisar" até a aprovação de cada um no
+  Estúdio (e algumas falas precisam de correção manual);
+- **não valida os requisitos ainda pendentes** da etapa 3 (abaixo);
+- **não encerra a etapa 3** nem autoriza a etapa 4.
+
+Também observado a partir do relato (sem conferência específica): o banco real do usuário já está na versão 3 (a
+tarefa está nele). Não foi relatado se a data de `%USERPROFILE%\vTower\.vtower\cookies.txt` ficou igual, nem se as
+pastas `vtower` e `Tvideo` ficaram sem alteração.
+
+## O que falta para encerrar a etapa 3
+
+Situação conferida contra o plano do `pacote/` (etapa 3), o [adendo de continuidade](planejamento/continuidade-2026-10-01.md)
+(3A–3D, comparação e aceite) e as pendências registradas nas rodadas anteriores.
+
+### Já coberto
+
+| Requisito | Onde |
+| --- | --- |
+| Jobs duráveis, worker único, lease, reconciliação, mesma chave reaproveita; cancelamento | Testes na nuvem; **retomada real validada no Windows** (Bebe tomate) |
+| Diagnóstico e chamada do vTower/TVideo reais por subprocesso, sem modificá-los; contratos reais | Revisão de `7509e66` + correções; **download e transcrição reais no Windows** (Bebe tomate) |
+| Link público com `cookiefile` vazio; login/bloqueio explicado sem contornar | Testes na nuvem (simulados); download real feito, sem conferência dos cookies |
+| Fluxo visível, rascunho nunca aprovado, proposta para projeto com trabalho humano | Testes na nuvem; fluxo real aceito |
+| 3B (frames representativos, até o último quadro) e 3C (blocos com evidência, falas nunca cortadas, pontos de atenção) | Testes na nuvem; **frames até o fim e limites conferidos no Windows** |
+| Comparação com a referência do projeto (limites, frames, falas; pontos de inspeção do piloto) | Testes na nuvem; texto revisado em `1c861ec` |
+
+### A. Validações no Windows (sem código novo)
+
+1. **Piloto completo com o TVideo real** (perfil básico) e a **comparação contra a sua referência humana** (12 blocos
+   e 31 falas aprovados): anotar diferença de palavras, desvios de tempo e os dois pontos de inspeção (limite 02/03
+   e o riso). É o núcleo do aceite de qualidade do adendo.
+2. **Vídeo do computador** (envio pelo navegador) com o TVideo real — até aqui o real foi pelo link.
+3. **Cancelar, retomar e fechar o estúdio no meio** de uma análise (encerramento do processo no Windows).
+4. **Ferramentas e cookies intactos:** pastas `vtower` e `Tvideo` sem arquivos novos ou alterados; data do
+   `cookies.txt` padrão do vTower igual à de antes de um download.
+5. *(Opcional)* testes do backend (383 sem o atualizador) e E2E no Edge com `7ec44c6`.
+
+### B. Requisitos do adendo ainda não implementados — decidir: fazer agora ou adiar formalmente
+
+| Requisito | Situação | Recomendação |
+| --- | --- | --- |
+| **Relatório comparativo** (precisão, cobertura visual, tempo, recursos, **ajustes humanos**, falhas) | Só a comparação por execução; não há relatório que junte execuções nem medida do esforço de correção | **Fazer** (pequeno): um relatório por projeto que use as comparações já gravadas e conte as revisões humanas feitas depois da análise |
+| **Anotações de sons** (riso, música…) que não viram fala exportada | Há pontos "som sem fala", mas não uma camada de anotações | **Fazer** (pequeno/médio): anotação no Estúdio, fora do SRT por padrão |
+| **Três vídeos de referência** (fala clara, música/ruído, edição rápida com legendas) | Depende de amostras suas e da transcrição real | **Fazer no Windows** com o relatório acima |
+| **Tradução sob pedido** | Não implementada | **Adiar para depois da etapa 4**: sem tradutor local, o adendo pede proposta revisável sem API paga — o caminho natural é o agente pelo MCP |
+| **OCR (3D)** | Adiado (opcional no adendo) | **Adiar formalmente** (precisa do Tesseract instalado; nenhuma amostra pediu até agora) |
+| **Perfil preciso** e **tempos por palavra** | Indisponíveis com o TVideo instalado (a função não recebe modelo nem `word_timestamps`) | **Aceitar como limitação** do TVideo atual; o estúdio não altera o TVideo |
+| **Dispositivo efetivo** (CPU/GPU) da transcrição | Não medido (o TVideo decide e não informa) | **Aceitar como limitação** |
+
+**Para encerrar a etapa 3:** as validações A1–A4 no Windows e a sua decisão sobre a tabela B (o que entra e o que
+fica formalmente adiado, com registro no STATUS).
+
+## Etapa 4 — escopo previsto (não iniciada)
+
+Do plano do `pacote/` ("Etapa 4 — MCP e direção assistida") e da especificação. **Só começa com nova autorização.**
+
+- **Servidor MCP local** (`mcp/server.py`) pelo **SDK oficial**, como camada fina sobre os serviços que já existem —
+  sem reimplementar regras de domínio. Transporte stdio, logs em stderr.
+- **Ferramentas previstas:** `list_projects`, `get_project`, `get_storyboard`, `get_transcript`, `list_references`,
+  `propose_storyboard_patch`, `propose_prompt_revision`, `get_job`, `export_review_package`.
+- **O agente nunca aprova:** propostas viram revisão em rascunho (como a importação de proposta da etapa 2); não há
+  ferramenta de aprovação. Operações longas devolvem `job_id` e não bloqueiam a sessão.
+- **Proveniência:** o agente lê frames e transcrição e devolve interpretação/proposta dizendo de onde veio; não
+  inventa observação de mídia que não recebeu.
+- **Configuração documentada** para os clientes realmente disponíveis (Claude, Codex e outros CLIs, nos formatos que
+  eles aceitam), sem prometer compatibilidade não testada com conexão real.
+- **Depois do MCP básico: voz** — gravação curta, transcrição local, texto mostrado e editável antes de virar
+  instrução; nada é gerado automaticamente.
+- **Aceite previsto:** um cliente real lê um projeto; uma proposta gera nova revisão em rascunho; o agente não
+  consegue aprovar; a ferramenta de job não bloqueia a sessão; a voz tem transcrição editável e não dispara geração.
+- **Pontos a decidir no desenho da etapa 4:** o servidor MCP chama os serviços direto (mesmo banco, processo à
+  parte) ou a API local do estúdio; a dependência nova (SDK MCP) entra no lockfile e na instalação do Windows; quais
+  clientes você vai usar primeiro. A tradução sob pedido (B) e a leitura de imagens da
+  [ideia da Biblioteca](planejamento/ideia-biblioteca-imagem-reutilizacao-2026-10-01.md) poderiam usar esse canal
+  com o seu próprio cliente, sem API paga — **ainda não decidido**.
 
 ## Falha do frame final em 885f8c4 e correções (01/10/2026)
 
@@ -213,12 +304,12 @@ foi iniciada.
 
 O vTower e o TVideo simulados (backend e E2E) agora reproduzem **as assinaturas relatadas**; continuam simulados.
 
-### Pendências da etapa 3 (não aceita)
+### Pendências da etapa 3 (atualizadas após o aceite do fluxo)
 
 | Requisito | Situação |
 | --- | --- |
-| Download real pelo vTower com o `cookiefile` vazio; o yt-dlp real recebendo esse arquivo; extensão real do baixado | **Não validado** (aqui não há vTower nem yt-dlp; o comportamento depende de o vTower repassar o `cookiefile` como no trecho relatado). Testar só depois do vídeo local e do piloto completo |
-| Transcrição completa do piloto pelo TVideo real e **comparação humana real** contra as suas falas e blocos aprovados | **Pendente**. A reanálise da nuvem manteve as falas do projeto e os testes usam falas simuladas |
+| Download real pelo vTower com o `cookiefile` vazio; o yt-dlp real recebendo esse arquivo; extensão real do baixado | **Download real feito pelo usuário** (Bebe tomate, com `885f8c4`, que já passava o `cookiefile` vazio) e fluxo aceito com `7ec44c6`; **não conferido** que o `cookies.txt` padrão ficou sem uso (data do arquivo) |
+| Transcrição completa do piloto pelo TVideo real e **comparação humana real** contra as suas falas e blocos aprovados | **Pendente** (a transcrição real completa de **outro** vídeo — Bebe tomate, 94 falas — foi feita e aceita como fluxo; a do piloto e a comparação humana, não) |
 | Perfil preciso (comparar um modelo maior com o base) | **Indisponível com o TVideo instalado** (ele não recebe o modelo). Exigiria o TVideo aceitar o modelo — decisão sua; o estúdio não altera o TVideo |
 | Tempos por palavra (alinhamento) | **Indisponível com o TVideo instalado**; nenhum alinhador separado avaliado |
 | Dispositivo efetivo (CPU/GPU) da transcrição | **Não medido** |
@@ -227,7 +318,7 @@ O vTower e o TVideo simulados (backend e E2E) agora reproduzem **as assinaturas 
 | Anotações de sons fora da fala exportada | **Pendente** |
 | Três vídeos de referência distintos e relatório comparativo | **Pendente** |
 | Etapa 3 inteira no Windows (Edge, caminhos com espaço e acentos, `taskkill` no cancelamento, migração do banco real) | **Não validado** (a migração foi validada por você numa cópia) |
-| Retomar a tarefa real que falhou no frame final (Bebe tomate, `50f2b890-…`) | **Não validado** (correção de `1c861ec`; ver o [roteiro de retomada](#roteiro-de-retomada-no-windows)) |
+| Retomar a tarefa real que falhou no frame final (Bebe tomate, `50f2b890-…`) | **Validado pelo usuário com `7ec44c6`**: concluiu com 40 blocos, 94 falas e 159 frames, conferidos no início, no meio e no fim |
 
 ### Commits
 

@@ -4,9 +4,9 @@ Estúdio pessoal para revisar e dirigir vídeos a partir de uma referência. Voc
 estúdio guarda tudo com histórico.
 
 **Etapa atual: 3 — importação de vídeo (arquivo do computador ou link público) e análise revisável: transcrição
-pelo seu TVideo, limites sugeridos com evidência, frames observados e pontos de atenção. Entregue, revisada por você
-no Windows e ainda não aceita; as correções da revisão foram testadas na nuvem com vTower e TVideo simulados nos
-contratos reais e aguardam nova validação.** A etapa 1 está concluída e
+pelo seu TVideo, limites sugeridos com evidência, frames observados e pontos de atenção. O fluxo testado foi aceito
+por você no Windows (`7ec44c6`); a etapa ainda não está encerrada — falta o que o
+[STATUS](docs/STATUS.md#o-que-falta-para-encerrar-a-etapa-3) lista. A etapa 4 não foi iniciada.** A etapa 1 está concluída e
 validada no seu Windows; a etapa 2 refinada passou na sua revisão no Windows (`b9a68c9`); o atualizador
 `baixar-ou-atualizar.bat` ainda aguarda a validação com a sua cópia real. O estado detalhado, os testes executados e as limitações estão em [`docs/STATUS.md`](docs/STATUS.md);
 os requisitos aprovados para as próximas etapas, em
@@ -134,8 +134,8 @@ O passo a passo completo e a solução de problemas estão em [`docs/OPERACAO.md
 > a parte PowerShell do `baixar-ou-atualizar.bat`). Você já rodou no seu Windows a etapa 1, o refino visual e
 > as correções. Os 38 testes do `baixar-ou-atualizar.bat` passaram no seu Windows (inclusive os 3 pelo `cmd.exe`);
 > a atualização da sua cópia real com login do GitHub ainda depende da sua validação. O refino da etapa 2 passou
-> na sua revisão no Windows (`b9a68c9`). **A etapa 3 foi revisada por você em `7509e66` e não está aceita**; as
-> correções foram testadas na nuvem com vTower e TVideo **simulados** nos contratos reais relatados.
+> na sua revisão no Windows (`b9a68c9`). **O fluxo da etapa 3 foi aceito por você no Windows com `7ec44c6`** (tarefa
+> real retomada e concluída); os testes automatizados usam vTower e TVideo **simulados** nos contratos reais.
 
 ## Linux ou macOS
 

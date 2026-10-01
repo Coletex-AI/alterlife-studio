@@ -14,12 +14,13 @@ Linux/macOS funcionam igual com `scripts/start.sh`.
 > e fim") ainda não rodou no Windows**: foi testada na nuvem com o piloto real, no Chromium, incluindo o fluxo de
 > ponta a ponta. A versão anterior da etapa 2 (com abas) foi experimentada por você no Windows.
 >
-> **Etapa 3 (vídeo do computador, link público, análise e transcrição): entregue, revisada por você no Windows e
-> ainda não aceita.** A revisão de `7509e66` achou contratos diferentes nas ferramentas reais (o `destino` do vTower,
+> **Etapa 3 (vídeo do computador, link público, análise e transcrição): o fluxo testado foi aceito por você no
+> Windows com `7ec44c6`** (link real, download e transcrição reais, retomada da tarefa, frames até o fim); a etapa
+> ainda não está encerrada ([o que falta](STATUS.md#o-que-falta-para-encerrar-a-etapa-3)). A revisão de `7509e66` achou contratos diferentes nas ferramentas reais (o `destino` do vTower,
 > o arquivo padrão de cookies dele e o TVideo que escolhe o próprio modelo); esta versão corrige o estúdio para
 > esses contratos, **testados na nuvem com vTower e TVideo simulados que reproduzem as assinaturas relatadas**.
-> Nenhum download real foi feito daqui; a transcrição real só foi exercitada por você (12 s do piloto, offline).
-> Roteiro da próxima validação: [STATUS](STATUS.md#roteiro-de-validação-no-windows-etapa-3).
+> Nenhum download real nem transcrição real foi feito daqui; os reais foram feitos por você.
+> Roteiro de validação: [STATUS](STATUS.md#roteiro-de-validação-no-windows-etapa-3).
 
 ## 1. Baixar e atualizar o projeto
 
