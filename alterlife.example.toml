@@ -1,0 +1,34 @@
+# AlterLife Studio — exemplo de configuração local (sem segredos).
+# Para usar: copie para "alterlife.toml" na raiz do repositório e ajuste. O alterlife.toml fica fora do Git.
+# Tudo é opcional: sem este arquivo, os valores padrão abaixo são usados.
+# Caminhos relativos partem da raiz do repositório. No Windows, use aspas simples (texto literal):
+#   'C:\Users\Coletex\Desktop\AlterLife Studio\pilotos'
+
+[servidor]
+# 127.0.0.1 = só este computador. Não troque sem motivo: o estúdio não tem login.
+host = "127.0.0.1"
+porta = 8742
+
+[dados]
+# Banco SQLite, cópias de mídia e backups. Se a Área de Trabalho for sincronizada pelo OneDrive,
+# prefira uma pasta fora dela, ex.: 'C:\Users\Coletex\AppData\Local\AlterLifeStudio'.
+diretorio = "data/alterlife"
+
+[importacao]
+# Pastas onde o estúdio procura pacotes (a própria pasta e suas subpastas diretas com storyboard.json).
+raizes = [
+  "pacote/piloto",
+  # 'C:\Users\Coletex\Desktop\AlterLife Studio\pilotos',
+]
+# Limite por arquivo do pacote (vídeo, frames, JSON).
+tamanho_maximo_mb = 100
+
+[ferramentas]
+# FFmpeg só é usado para gerar a cópia de compatibilidade quando o navegador não toca o original.
+# Vazio = procurar no PATH. Exemplo: 'C:\ffmpeg\bin\ffmpeg.exe'
+ffmpeg = ""
+tempo_limite_ffmpeg_s = 900
+
+[revisor]
+# Nome gravado nas aprovações. Vazio = usuário do sistema operacional.
+nome = ""
