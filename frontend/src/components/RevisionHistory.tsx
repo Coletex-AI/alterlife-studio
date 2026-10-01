@@ -1,8 +1,10 @@
+import { ChevronDown, History } from "lucide-react";
 import { useState } from "react";
 import { errorMessage } from "../api/client";
 import type { RevisionEntry } from "../api/types";
 import { CHANGE_KINDS, FIELD_LABELS, fieldList } from "../lib/labels";
 import { formatDateTime, formatSeconds } from "../lib/time";
+import { cx } from "./ui";
 
 function snapshotValue(key: string, value: unknown): string {
   if (value === null || value === undefined || value === "") return "—";
@@ -17,10 +19,12 @@ interface Props {
   load: () => Promise<RevisionEntry[]>;
   /** Muda quando o item ganha revisão nova: o histórico aberto é recarregado. */
   revision: number;
+  /** Versão discreta, para usar dentro de linhas de tabela. */
+  compact?: boolean;
 }
 
 /** Revisões de um bloco ou fala, carregadas ao abrir. Cada revisão guarda o instantâneo completo. */
-export function RevisionHistory({ title, load, revision }: Props) {
+export function RevisionHistory({ title, load, revision, compact = false }: Props) {
   const [entries, setEntries] = useState<RevisionEntry[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loadedFor, setLoadedFor] = useState<number | null>(null);
@@ -37,25 +41,30 @@ export function RevisionHistory({ title, load, revision }: Props) {
 
   return (
     <details
-      className="history"
+      className={cx("history", compact && "history--compact")}
       onToggle={(event) => {
         if ((event.currentTarget as HTMLDetailsElement).open && loadedFor !== revision) void fetchEntries();
       }}
     >
-      <summary>{title}</summary>
-      {error && <p className="note note--error">{error}</p>}
-      {!entries && !error && <p className="muted">Carregando histórico…</p>}
+      <summary className="history__summary">
+        {!compact && <History aria-hidden="true" size={16} strokeWidth={2} />}
+        <span>{title}</span>
+        <ChevronDown className="history__chevron" aria-hidden="true" size={14} strokeWidth={2} />
+      </summary>
+      {error && <p className="history__error">{error}</p>}
+      {!entries && !error && <p className="muted small">Carregando histórico…</p>}
       {entries && (
         <ol className="history__list">
-          {entries.map((entry) => (
-            <li key={entry.revision} className="history__item">
-              <div>
-                <strong>rev {entry.revision}</strong> · {CHANGE_KINDS[entry.change_kind] ?? entry.change_kind}
+          {[...entries].reverse().map((entry) => (
+            <li key={entry.revision} className={cx("history__item", entry.revision === revision && "is-current")}>
+              <div className="history__line">
+                <span className="history__rev mono">rev {entry.revision}</span>
+                <span>{CHANGE_KINDS[entry.change_kind] ?? entry.change_kind}</span>
                 {entry.changed_fields.length > 0 && entry.change_kind !== "imported" && (
                   <span className="muted"> · {fieldList(entry.changed_fields)}</span>
                 )}
               </div>
-              <div className="muted small">
+              <div className="history__meta">
                 {formatDateTime(entry.created_at)} · {entry.actor}
                 {entry.note ? ` · ${entry.note}` : ""}
               </div>

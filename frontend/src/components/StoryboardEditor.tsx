@@ -1,18 +1,35 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import {
+  ArrowRight,
+  Check,
+  CircleCheck,
+  Combine,
+  Crosshair,
+  Eye,
+  FileText,
+  Images,
+  Lightbulb,
+  MessageSquareText,
+  Play,
+  Save,
+  Scissors,
+  ShieldCheck,
+  Star,
+  Timer,
+  TriangleAlert,
+  Undo2,
+  X,
+} from "lucide-react";
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { api, ApiError, errorMessage, urls } from "../api/client";
 import type { BlockPatch, BlockView, Decision, Workspace } from "../api/types";
 import { BOUNDARY_LABELS } from "../lib/labels";
-import {
-  formatRange,
-  formatSeconds,
-  formatSecondsInput,
-  parseTimeToUs,
-  roundToMs,
-} from "../lib/time";
 import { revealInContainer } from "../lib/scroll";
+import { formatRange, formatSeconds, formatSecondsInput, parseTimeToUs, roundToMs } from "../lib/time";
+import { useConfirm, useToast } from "./feedback";
 import { usePlayer } from "./player";
 import { RevisionHistory } from "./RevisionHistory";
 import { decisionSentence, StatusBadge } from "./ReviewStatus";
+import { Button, Callout, cx, Kbd, Section } from "./ui";
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
@@ -60,6 +77,7 @@ export function BlockList({ workspace, selectedId, onSelect }: BlockListProps) {
     <ol className="block-list" role="listbox" aria-label="Blocos do storyboard" onKeyDown={move}>
       {workspace.blocks.map((block) => {
         const selected = block.id === selectedId;
+        const playing = playingBlock?.id === block.id;
         const frame = block.frame_asset_ids[0] ? frames.get(block.frame_asset_ids[0]) : undefined;
         return (
           <li
@@ -71,7 +89,7 @@ export function BlockList({ workspace, selectedId, onSelect }: BlockListProps) {
             role="option"
             aria-selected={selected}
             tabIndex={selected || (!selectedId && block.position === 1) ? 0 : -1}
-            className={`block-item${selected ? " is-selected" : ""}${playingBlock?.id === block.id ? " is-playing" : ""}`}
+            className={cx("block-item", `block-item--${block.review.state}`, selected && "is-selected", playing && "is-playing")}
             onClick={() => onSelect(block.id)}
             data-testid={`block-item-${block.position}`}
           >
@@ -84,13 +102,18 @@ export function BlockList({ workspace, selectedId, onSelect }: BlockListProps) {
             </div>
             <div className="block-item__body">
               <div className="block-item__head">
-                <span className="block-item__number">{pad(block.position)}</span>
-                <span className="block-item__range">{formatRange(block.source_start_us, block.source_end_us)}</span>
+                <span className="block-item__number mono">{pad(block.position)}</span>
+                <span className="block-item__range mono">{formatRange(block.source_start_us, block.source_end_us)}</span>
+                {playing && (
+                  <span className="block-item__live" aria-hidden="true" title="O vídeo está neste bloco">
+                    <Play size={10} strokeWidth={2.5} />
+                  </span>
+                )}
               </div>
               <div className="block-item__title">{block.title}</div>
               <div className="block-item__meta">
                 <StatusBadge state={block.review.state} />
-                <span className="muted small">
+                <span className="block-item__counts">
                   rev {block.revision} · {block.transcript_segment_ids.length} falas
                 </span>
               </div>
@@ -99,6 +122,40 @@ export function BlockList({ workspace, selectedId, onSelect }: BlockListProps) {
         );
       })}
     </ol>
+  );
+}
+
+// ------------------------------------------------------------------ campos
+
+interface TimeFieldProps {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  /** Instante atual do vídeo (µs), oferecido como atalho. */
+  nowUs: number;
+}
+
+/** Campo de tempo em segundos com o atalho "Usar o instante atual do vídeo". */
+function TimeField({ label, value, onChange, nowUs }: TimeFieldProps) {
+  const id = useId();
+  return (
+    <div className="field time-field">
+      <label className="field__label" htmlFor={id}>
+        {label}
+      </label>
+      <div className="input-group">
+        <input id={id} className="mono" value={value} onChange={(event) => onChange(event.target.value)} inputMode="decimal" />
+        <button
+          type="button"
+          className="input-group__btn"
+          title="Usar o instante atual do vídeo"
+          onClick={() => onChange(formatSecondsInput(nowUs))}
+        >
+          <Crosshair aria-hidden="true" size={14} strokeWidth={2} />
+          Usar {formatSeconds(nowUs)} s
+        </button>
+      </div>
+    </div>
   );
 }
 
@@ -161,11 +218,27 @@ interface BlockDetailsProps {
   onDirtyChange: (dirty: boolean) => void;
   onChanged: (selectBlockId?: string) => Promise<void>;
   onOpenSegment: (segmentId: string) => void;
-  announce: (message: string) => void;
+  /** Próximo bloco ainda não aprovado (procura depois deste e volta ao início). */
+  nextPending?: BlockView | null;
+  onGoToBlock?: (blockId: string) => void;
 }
 
-export function BlockDetails({ workspace, block, onDirtyChange, onChanged, onOpenSegment, announce }: BlockDetailsProps) {
+/**
+ * Painel do bloco: a decisão humana vem primeiro; depois intervalo, descrição, frame candidato
+ * (um formulário só, com barra de salvar fixa), falas do intervalo, dividir/unir e histórico.
+ */
+export function BlockDetails({
+  workspace,
+  block,
+  onDirtyChange,
+  onChanged,
+  onOpenSegment,
+  nextPending = null,
+  onGoToBlock,
+}: BlockDetailsProps) {
   const player = usePlayer();
+  const notify = useToast();
+  const confirm = useConfirm();
   const [draft, setDraft] = useState<Draft>(() => draftFrom(block));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -179,6 +252,7 @@ export function BlockDetails({ workspace, block, onDirtyChange, onChanged, onOpe
   const next = workspace.blocks[index + 1];
   const { patch, errors } = buildPatch(block, draft);
   const dirty = Object.keys(patch).length > 0 || errors.length > 0;
+  const label = `Bloco ${pad(block.position)}`;
 
   useEffect(() => {
     setDraft(draftFrom(block));
@@ -224,7 +298,7 @@ export function BlockDetails({ workspace, block, onDirtyChange, onChanged, onOpe
     setError(null);
     try {
       const saved = await api.updateBlock(block.id, block.revision, patch);
-      announce(`Bloco ${pad(block.position)} salvo na revisão ${saved.revision}.`);
+      notify(`${label} salvo na revisão ${saved.revision}.`);
       await onChanged();
     } catch (failure) {
       handleFailure(failure);
@@ -245,7 +319,7 @@ export function BlockDetails({ workspace, block, onDirtyChange, onChanged, onOpe
         note: note?.trim() || undefined,
       });
       const words = { approved: "aprovado", rejected: "rejeitado", revoked: "com aprovação retirada" } as const;
-      announce(`Bloco ${pad(block.position)} ${words[decision]} (revisão ${result.decision.subject_revision}).`);
+      notify(`${label} ${words[decision]} (revisão ${result.decision.subject_revision}).`, decision === "rejected" ? "info" : "success");
       setRejecting(false);
       setRejectNote("");
       await onChanged();
@@ -256,24 +330,37 @@ export function BlockDetails({ workspace, block, onDirtyChange, onChanged, onOpe
     }
   }
 
-  async function split() {
+  async function split(event?: FormEvent) {
+    event?.preventDefault();
     const at = parseTimeToUs(splitAt);
     if (at === null) {
       setError("Ponto de divisão inválido: use segundos, ex.: 12,35.");
       return;
     }
-    const message =
-      `Dividir o bloco ${pad(block.position)} em ${formatSeconds(at)} s?\n\n` +
-      `• Este bloco fica com ${formatRange(block.source_start_us, at)}.\n` +
-      `• Um novo bloco “${block.title} (parte 2)” nasce como rascunho com ${formatRange(at, block.source_end_us)}.\n` +
-      (block.review.state === "approved" ? "• A aprovação atual ficará desatualizada.\n" : "") +
-      "Nada é apagado: o histórico guarda a versão anterior.";
-    if (!window.confirm(message)) return;
-    setBusy(true);
+    if (at <= block.source_start_us || at >= block.source_end_us) {
+      setError(`O ponto de divisão precisa ficar dentro do bloco (entre ${formatRange(block.source_start_us, block.source_end_us)}).`);
+      return;
+    }
     setError(null);
+    const ok = await confirm({
+      title: `Dividir o ${label.toLowerCase()} em ${formatSeconds(at)} s?`,
+      body: (
+        <ul className="dialog__list">
+          <li>Este bloco fica com {formatRange(block.source_start_us, at)}.</li>
+          <li>
+            Um novo bloco “{block.title} (parte 2)” nasce como rascunho com {formatRange(at, block.source_end_us)}.
+          </li>
+          {block.review.state === "approved" && <li>A aprovação atual ficará desatualizada.</li>}
+          <li>Nada é apagado: o histórico guarda a versão anterior.</li>
+        </ul>
+      ),
+      confirmLabel: "Dividir bloco",
+    });
+    if (!ok) return;
+    setBusy(true);
     try {
       const result = await api.splitBlock(block.id, block.revision, at);
-      announce(`Bloco ${pad(block.position)} dividido em ${formatSeconds(at)} s.`);
+      notify(`${label} dividido em ${formatSeconds(at)} s.`);
       await onChanged(result.first.id);
     } catch (failure) {
       handleFailure(failure);
@@ -284,17 +371,23 @@ export function BlockDetails({ workspace, block, onDirtyChange, onChanged, onOpe
 
   async function merge() {
     if (!next) return;
-    const message =
-      `Unir o bloco ${pad(block.position)} ao bloco ${pad(next.position)}?\n\n` +
-      `• O resultado cobre ${formatRange(block.source_start_us, next.source_end_us)} e combina os textos.\n` +
-      `• O bloco ${pad(next.position)} sai do storyboard, mas continua no histórico.\n` +
-      "• Aprovações dos dois blocos ficarão desatualizadas.";
-    if (!window.confirm(message)) return;
+    const ok = await confirm({
+      title: `Unir o ${label.toLowerCase()} ao bloco ${pad(next.position)}?`,
+      body: (
+        <ul className="dialog__list">
+          <li>O resultado cobre {formatRange(block.source_start_us, next.source_end_us)} e combina os textos.</li>
+          <li>O bloco {pad(next.position)} sai do storyboard, mas continua no histórico.</li>
+          <li>Aprovações dos dois blocos ficarão desatualizadas.</li>
+        </ul>
+      ),
+      confirmLabel: "Unir blocos",
+    });
+    if (!ok) return;
     setBusy(true);
     setError(null);
     try {
       await api.mergeWithNext(block.id, block.revision, next.id, next.revision);
-      announce(`Blocos ${pad(block.position)} e ${pad(next.position)} unidos.`);
+      notify(`Blocos ${pad(block.position)} e ${pad(next.position)} unidos.`);
       await onChanged(block.id);
     } catch (failure) {
       handleFailure(failure);
@@ -316,250 +409,304 @@ export function BlockDetails({ workspace, block, onDirtyChange, onChanged, onOpe
   const outsideCandidates = draft.frames.filter((id) => !framesInRange.some((f) => f.id === id));
   const segments = workspace.segments.filter((s) => block.transcript_segment_ids.includes(s.id));
   const playerTime = roundToMs(player.currentUs);
+  const approved = block.review.state === "approved";
+  const allApproved = workspace.blocks.every((b) => b.review.state === "approved");
 
   return (
-    <form className="details" onSubmit={(event) => void save(event)} onKeyDown={onKeyDown} aria-label={`Bloco ${pad(block.position)}`}>
-      <header className="details__header">
-        <div>
-          <h2>
-            Bloco {pad(block.position)} <span className="muted">· revisão {block.revision}</span>
+    <section className="block-panel" aria-label={label}>
+      <header className="block-panel__header">
+        <div className="block-panel__heading">
+          <p className="eyebrow">
+            {label} de {pad(workspace.blocks.length)} · <span className="mono">{formatRange(block.source_start_us, block.source_end_us)}</span>
+          </p>
+          <h2 className="block-panel__title">
+            {block.title} <span className="block-panel__rev mono">revisão {block.revision}</span>
           </h2>
-          <p className="muted small">
+          <p className="block-panel__origin">
             {BOUNDARY_LABELS[block.boundary_kind]}
             {block.original_label ? ` · origem: bloco ${block.original_label} do pacote` : " · criado no estúdio"}
           </p>
         </div>
-        <StatusBadge state={block.review.state} />
       </header>
 
-      {conflict && (
-        <div className="note note--error" role="alert">
-          <p>
-            <strong>Conflito de revisão.</strong> {conflict}
-          </p>
-          <button type="button" className="button button--small" onClick={() => void onChanged()}>
-            Recarregar o bloco (descarta o que não foi salvo)
-          </button>
+      <section className={cx("review-card", `review-card--${block.review.state}`)} aria-label="Revisão humana">
+        <div className="review-card__head">
+          <h3 className="review-card__title">
+            <ShieldCheck aria-hidden="true" size={16} strokeWidth={2} />
+            Revisão humana
+          </h3>
+          <StatusBadge state={block.review.state} />
         </div>
-      )}
-      {error && (
-        <p className="note note--error" role="alert">
-          {error}
-        </p>
-      )}
-
-      <div className="field-row">
-        <label className="field">
-          <span>Início (s)</span>
-          <input value={draft.start} onChange={(e) => set("start")(e.target.value)} inputMode="decimal" />
-        </label>
-        <button type="button" className="button button--small button--quiet" onClick={() => set("start")(formatSecondsInput(playerTime))}>
-          Usar {formatSeconds(playerTime)} s
-        </button>
-        <label className="field">
-          <span>Fim (s)</span>
-          <input value={draft.end} onChange={(e) => set("end")(e.target.value)} inputMode="decimal" />
-        </label>
-        <button type="button" className="button button--small button--quiet" onClick={() => set("end")(formatSecondsInput(playerTime))}>
-          Usar {formatSeconds(playerTime)} s
-        </button>
-      </div>
-      {neighborEffects.length > 0 && (
-        <p className="note note--warning">Ao salvar, {neighborEffects.join("; ")}.</p>
-      )}
-
-      <label className="field">
-        <span>Título</span>
-        <input value={draft.title} onChange={(e) => set("title")(e.target.value)} maxLength={200} />
-      </label>
-
-      <label className="field field--observed">
-        <span>
-          <span aria-hidden="true">👁 </span>Visual observado <em className="muted">— o que aparece nos frames</em>
-        </span>
-        <textarea value={draft.observed} onChange={(e) => set("observed")(e.target.value)} rows={4} />
-      </label>
-
-      <label className="field field--inference">
-        <span>
-          <span aria-hidden="true">💭 </span>Leitura narrativa <em className="muted">— interpretação, não observação</em>
-        </span>
-        <textarea value={draft.narrative} onChange={(e) => set("narrative")(e.target.value)} rows={3} />
-      </label>
-
-      <label className="field field--uncertainty">
-        <span>
-          <span aria-hidden="true">⚠ </span>Incertezas / pontos a revisar
-        </span>
-        <textarea value={draft.uncertainty} onChange={(e) => set("uncertainty")(e.target.value)} rows={3} />
-      </label>
-
-      <fieldset className="details__frames">
-        <legend>Frames observados neste intervalo (marque o candidato)</legend>
-        {framesInRange.length === 0 && <p className="muted">Nenhum frame amostrado dentro deste intervalo.</p>}
-        <div className="frame-choices">
-          {framesInRange.map((frame) => {
-            const checked = draft.frames.includes(frame.id);
-            return (
-              <label key={frame.id} className={`frame-choice${checked ? " is-checked" : ""}`}>
-                {frame.availability === "available" ? (
-                  <img src={urls.asset(frame.id)} alt="" loading="lazy" width={63} height={112} />
-                ) : (
-                  <span className="frames__missing">arquivo ausente</span>
-                )}
-                <span>
-                  <input
-                    type="checkbox"
-                    checked={checked}
-                    onChange={() =>
-                      setDraft((current) => ({
-                        ...current,
-                        frames: checked ? current.frames.filter((id) => id !== frame.id) : [...current.frames, frame.id],
-                      }))
-                    }
-                  />{" "}
-                  {formatSeconds(frame.time_us)} s
-                </span>
-              </label>
-            );
-          })}
-        </div>
-        {outsideCandidates.length > 0 && (
-          <p className="note note--warning">
-            {outsideCandidates.length} frame candidato fica fora do intervalo atual.{" "}
-            <button
-              type="button"
-              className="link-button"
-              onClick={() => setDraft((current) => ({ ...current, frames: current.frames.filter((id) => !outsideCandidates.includes(id)) }))}
-            >
-              Remover da seleção
-            </button>
-          </p>
-        )}
-        <p className="muted small">Frames extraídos do vídeo final: não são imagens-âncora originais de geração.</p>
-      </fieldset>
-
-      <div className="details__save" aria-live="polite">
-        {dirty ? <span className="unsaved">● Alterações não salvas</span> : <span className="muted small">Tudo salvo.</span>}
-        <button type="submit" className="button" disabled={busy || !dirty || errors.length > 0}>
-          Salvar (Ctrl+S)
-        </button>
-        <button type="button" className="button button--quiet" disabled={busy || !dirty} onClick={() => setDraft(draftFrom(block))}>
-          Descartar
-        </button>
-      </div>
-      {errors.length > 0 && (
-        <ul className="note note--error">
-          {errors.map((message) => (
-            <li key={message}>{message}</li>
-          ))}
-        </ul>
-      )}
-
-      <section className="details__section" aria-label="Decisão humana">
-        <h3>Revisão humana</h3>
-        <p className="small">{decisionSentence(block.review, block.revision)}</p>
+        <p className="review-card__sentence">{decisionSentence(block.review, block.revision)}</p>
         {dirty ? (
-          <p className="note note--info">Salve ou descarte as alterações antes de decidir: a decisão vale para a revisão salva.</p>
-        ) : (
-          <div className="button-row">
-            {block.review.state === "approved" ? (
-              <button type="button" className="button button--quiet" disabled={busy} onClick={() => void decide("revoked")}>
-                Retirar aprovação
-              </button>
-            ) : (
-              <button type="button" className="button button--approve" disabled={busy} onClick={() => void decide("approved")}>
-                ✓ Aprovar revisão {block.revision}
-              </button>
-            )}
-            {block.review.state !== "rejected" && !rejecting && (
-              <button type="button" className="button button--quiet" disabled={busy} onClick={() => setRejecting(true)}>
-                ✕ Rejeitar…
-              </button>
-            )}
-          </div>
-        )}
-        {rejecting && !dirty && (
+          <p className="review-card__hint">
+            <TriangleAlert aria-hidden="true" size={15} strokeWidth={2} />
+            Salve ou descarte as alterações antes de decidir: a decisão vale para a revisão salva.
+          </p>
+        ) : rejecting ? (
           <div className="reject-box">
             <label className="field">
-              <span>Motivo da rejeição (opcional)</span>
-              <input value={rejectNote} onChange={(e) => setRejectNote(e.target.value)} maxLength={500} />
+              <span className="field__label">Motivo da rejeição (opcional)</span>
+              <input value={rejectNote} onChange={(e) => setRejectNote(e.target.value)} maxLength={500} autoFocus />
             </label>
             <div className="button-row">
-              <button type="button" className="button button--danger" disabled={busy} onClick={() => void decide("rejected", rejectNote)}>
+              <Button variant="danger" icon={X} disabled={busy} onClick={() => void decide("rejected", rejectNote)}>
                 Confirmar rejeição da revisão {block.revision}
-              </button>
-              <button type="button" className="button button--quiet" onClick={() => setRejecting(false)}>
+              </Button>
+              <Button variant="ghost" onClick={() => setRejecting(false)}>
                 Cancelar
-              </button>
+              </Button>
             </div>
           </div>
+        ) : (
+          <div className="review-card__actions">
+            {approved ? (
+              <Button icon={Undo2} disabled={busy} onClick={() => void decide("revoked")}>
+                Retirar aprovação
+              </Button>
+            ) : (
+              <Button variant="approve" icon={Check} disabled={busy} onClick={() => void decide("approved")}>
+                Aprovar revisão {block.revision}
+              </Button>
+            )}
+            {block.review.state !== "rejected" && (
+              <Button variant="ghost" icon={X} disabled={busy} onClick={() => setRejecting(true)}>
+                Rejeitar…
+              </Button>
+            )}
+            {nextPending && onGoToBlock && (
+              <Button
+                variant={approved ? "primary" : "ghost"}
+                trailingIcon={ArrowRight}
+                className="review-card__next"
+                onClick={() => onGoToBlock(nextPending.id)}
+              >
+                Próximo pendente: bloco {pad(nextPending.position)}
+              </Button>
+            )}
+          </div>
+        )}
+        {allApproved && workspace.storyboard_review.state !== "approved" && (
+          <p className="review-card__done">
+            <CircleCheck aria-hidden="true" size={15} strokeWidth={2} />
+            Todos os blocos estão aprovados. Falta aprovar o storyboard inteiro, na barra acima da lista.
+          </p>
         )}
       </section>
 
-      <section className="details__section" aria-label="Falas no intervalo">
-        <h3>Falas neste intervalo ({segments.length})</h3>
-        {segments.length === 0 && <p className="muted">Nenhuma fala se sobrepõe a este bloco.</p>}
-        <ul className="linked-segments">
-          {segments.map((segment) => {
-            const others = segment.block_ids
-              .filter((id) => id !== block.id)
-              .map((id) => workspace.blocks.find((b) => b.id === id)?.position)
-              .filter((n): n is number => n !== undefined);
-            return (
-              <li key={segment.id}>
-                <button type="button" className="link-button" onClick={() => player.seekTo(segment.start_us)}>
-                  {formatRange(segment.start_us, segment.end_us)}
-                </button>{" "}
-                <span className="segment-text">
-                  {segment.speaker_label ? <strong>{segment.speaker_label}: </strong> : null}
-                  {segment.text}
-                </span>{" "}
-                <StatusBadge state={segment.review.state} feminine />
-                {others.length > 0 && <span className="muted small"> · também no bloco {others.map(pad).join(", ")} (mesma fala)</span>}{" "}
-                <button type="button" className="link-button small" onClick={() => onOpenSegment(segment.id)}>
-                  editar na transcrição
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      </section>
+      {conflict && (
+        <Callout tone="error" title="Conflito de revisão." role="alert">
+          <p>{conflict}</p>
+          <Button size="sm" onClick={() => void onChanged()}>
+            Recarregar o bloco (descarta o que não foi salvo)
+          </Button>
+        </Callout>
+      )}
+      {error && (
+        <Callout tone="error" role="alert">
+          <p>{error}</p>
+        </Callout>
+      )}
 
-      <section className="details__section" aria-label="Estrutura do storyboard">
-        <h3>Dividir ou unir</h3>
+      <form className="block-form" onSubmit={(event) => void save(event)} onKeyDown={onKeyDown} aria-label={`Editar ${label.toLowerCase()}`}>
+        <Section icon={Timer} title="Intervalo" hint="Início e fim são compartilhados com os blocos vizinhos: mover um limite ajusta o vizinho.">
+          <div className="time-fields">
+            <TimeField label="Início (s)" value={draft.start} onChange={set("start")} nowUs={playerTime} />
+            <TimeField label="Fim (s)" value={draft.end} onChange={set("end")} nowUs={playerTime} />
+          </div>
+          {neighborEffects.length > 0 && (
+            <Callout tone="warning" className="callout--compact">
+              <p>Ao salvar, {neighborEffects.join("; ")}.</p>
+            </Callout>
+          )}
+        </Section>
+
+        <Section icon={FileText} title="Descrição">
+          <label className="field">
+            <span className="field__label">Título</span>
+            <input value={draft.title} onChange={(e) => set("title")(e.target.value)} maxLength={200} />
+          </label>
+          <label className="field field--observed">
+            <span className="field__label">
+              <Eye aria-hidden="true" size={15} strokeWidth={2} />
+              Visual observado <span className="field__hint">— o que aparece nos frames</span>
+            </span>
+            <textarea value={draft.observed} onChange={(e) => set("observed")(e.target.value)} rows={4} />
+          </label>
+          <label className="field field--inference">
+            <span className="field__label">
+              <Lightbulb aria-hidden="true" size={15} strokeWidth={2} />
+              Leitura narrativa <span className="field__hint">— interpretação, não observação</span>
+            </span>
+            <textarea value={draft.narrative} onChange={(e) => set("narrative")(e.target.value)} rows={3} />
+          </label>
+          <label className="field field--uncertainty">
+            <span className="field__label">
+              <TriangleAlert aria-hidden="true" size={15} strokeWidth={2} />
+              Incertezas / pontos a revisar
+            </span>
+            <textarea value={draft.uncertainty} onChange={(e) => set("uncertainty")(e.target.value)} rows={3} />
+          </label>
+        </Section>
+
+        <Section
+          icon={Images}
+          title="Frame candidato"
+          hint="Marque o frame que melhor representa o bloco. São frames observados no vídeo final, não imagens-âncora de geração."
+        >
+          {framesInRange.length === 0 ? (
+            <p className="muted small">Nenhum frame amostrado dentro deste intervalo.</p>
+          ) : (
+            <fieldset className="frame-choices">
+              <legend className="sr-only">Frames observados neste intervalo (marque o candidato)</legend>
+              {framesInRange.map((frame) => {
+                const checked = draft.frames.includes(frame.id);
+                return (
+                  <label key={frame.id} className={cx("frame-choice", checked && "is-checked")}>
+                    {frame.availability === "available" ? (
+                      <img src={urls.asset(frame.id)} alt="" loading="lazy" width={63} height={112} />
+                    ) : (
+                      <span className="frames__missing">arquivo ausente</span>
+                    )}
+                    <span className="frame-choice__meta">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() =>
+                          setDraft((current) => ({
+                            ...current,
+                            frames: checked ? current.frames.filter((id) => id !== frame.id) : [...current.frames, frame.id],
+                          }))
+                        }
+                      />
+                      <span className="mono">{formatSeconds(frame.time_us)} s</span>
+                    </span>
+                    {checked && (
+                      <span className="frame-choice__star" aria-hidden="true">
+                        <Star size={11} strokeWidth={2.5} />
+                      </span>
+                    )}
+                  </label>
+                );
+              })}
+            </fieldset>
+          )}
+          {outsideCandidates.length > 0 && (
+            <Callout tone="warning" className="callout--compact">
+              <p>
+                {outsideCandidates.length} frame candidato fica fora do intervalo atual.{" "}
+                <button
+                  type="button"
+                  className="link-button"
+                  onClick={() =>
+                    setDraft((current) => ({ ...current, frames: current.frames.filter((id) => !outsideCandidates.includes(id)) }))
+                  }
+                >
+                  Remover da seleção
+                </button>
+              </p>
+            </Callout>
+          )}
+        </Section>
+
+        <div className={cx("savebar", dirty && "savebar--dirty")}>
+          <span className="savebar__status" aria-live="polite">
+            {dirty ? (
+              <>
+                <span className="savebar__dot" aria-hidden="true" />
+                Alterações não salvas
+              </>
+            ) : (
+              <>
+                <Check aria-hidden="true" size={15} strokeWidth={2.25} />
+                Tudo salvo.
+              </>
+            )}
+          </span>
+          <div className="savebar__actions">
+            <Button variant="ghost" disabled={busy || !dirty} onClick={() => setDraft(draftFrom(block))}>
+              Descartar
+            </Button>
+            <Button type="submit" variant="primary" icon={Save} disabled={busy || !dirty || errors.length > 0}>
+              Salvar <Kbd>Ctrl+S</Kbd>
+            </Button>
+          </div>
+          {errors.length > 0 && (
+            <ul className="savebar__errors">
+              {errors.map((message) => (
+                <li key={message}>{message}</li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </form>
+
+      <Section
+        icon={MessageSquareText}
+        title={`Falas neste intervalo (${segments.length})`}
+        hint="Cada fala existe uma vez na transcrição; o bloco apenas a referencia."
+      >
+        {segments.length === 0 ? (
+          <p className="muted small">Nenhuma fala se sobrepõe a este bloco.</p>
+        ) : (
+          <ul className="linked-segments">
+            {segments.map((segment) => {
+              const others = segment.block_ids
+                .filter((id) => id !== block.id)
+                .map((id) => workspace.blocks.find((b) => b.id === id)?.position)
+                .filter((n): n is number => n !== undefined);
+              return (
+                <li key={segment.id} className={cx("linked-segment", others.length > 0 && "is-crossing")}>
+                  <button
+                    type="button"
+                    className="linked-segment__time mono"
+                    title="Levar o vídeo ao início desta fala"
+                    onClick={() => player.seekTo(segment.start_us)}
+                  >
+                    {formatRange(segment.start_us, segment.end_us)}
+                  </button>
+                  <p className="linked-segment__text">
+                    {segment.speaker_label ? <strong>{segment.speaker_label}: </strong> : null}
+                    {segment.text}
+                  </p>
+                  <div className="linked-segment__meta">
+                    <StatusBadge state={segment.review.state} feminine />
+                    {others.length > 0 && (
+                      <span className="crossing-note">
+                        <span className="crossing-swatch" aria-hidden="true" />
+                        também no bloco {others.map(pad).join(", ")} (mesma fala)
+                      </span>
+                    )}
+                    <button type="button" className="link-button" onClick={() => onOpenSegment(segment.id)}>
+                      Editar na transcrição
+                    </button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </Section>
+
+      <Section icon={Scissors} title="Dividir ou unir" hint="Nada é apagado: o histórico guarda a versão anterior.">
         {dirty ? (
           <p className="muted small">Salve ou descarte as alterações antes de dividir ou unir.</p>
         ) : (
-          <>
-            <div className="field-row">
-              <label className="field">
-                <span>Dividir em (s)</span>
-                <input value={splitAt} onChange={(e) => setSplitAt(e.target.value)} inputMode="decimal" />
-              </label>
-              <button
-                type="button"
-                className="button button--small button--quiet"
-                onClick={() => setSplitAt(formatSecondsInput(playerTime))}
-              >
-                Usar {formatSeconds(playerTime)} s
-              </button>
-              <button type="button" className="button button--small" disabled={busy} onClick={() => void split()}>
+          <div className="structure">
+            <form className="structure__split" onSubmit={(event) => void split(event)} aria-label="Dividir bloco">
+              <TimeField label="Dividir em (s)" value={splitAt} onChange={setSplitAt} nowUs={playerTime} />
+              <Button type="submit" icon={Scissors} disabled={busy}>
                 Dividir bloco
-              </button>
-            </div>
-            <button type="button" className="button button--small button--quiet" disabled={busy || !next} onClick={() => void merge()}>
+              </Button>
+            </form>
+            <Button icon={Combine} disabled={busy || !next} onClick={() => void merge()}>
               {next ? `Unir com o bloco ${pad(next.position)}` : "Último bloco: não há seguinte para unir"}
-            </button>
-          </>
+            </Button>
+          </div>
         )}
-      </section>
+      </Section>
 
-      <RevisionHistory
-        title="Histórico deste bloco"
-        revision={block.revision}
-        load={() => api.blockRevisions(block.id)}
-      />
-    </form>
+      <RevisionHistory title="Histórico deste bloco" revision={block.revision} load={() => api.blockRevisions(block.id)} />
+    </section>
   );
 }

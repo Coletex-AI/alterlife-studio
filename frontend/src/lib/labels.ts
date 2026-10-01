@@ -1,9 +1,20 @@
+import {
+  CircleAlert,
+  CircleCheck,
+  CircleDashed,
+  CircleX,
+  Info,
+  RotateCcw,
+  SquarePen,
+  TriangleAlert,
+  type LucideIcon,
+} from "lucide-react";
 import type { BoundaryKind, ReviewState } from "../api/types";
 
 interface StateText {
   masculine: string;
   feminine: string;
-  icon: string;
+  Icon: LucideIcon;
   description: string;
 }
 
@@ -12,31 +23,31 @@ export const REVIEW_STATES: Record<ReviewState, StateText> = {
   needs_review: {
     masculine: "Precisa revisar",
     feminine: "Precisa revisar",
-    icon: "◌",
+    Icon: CircleDashed,
     description: "Conteúdo automático ou importado, ainda sem revisão humana.",
   },
   draft: {
     masculine: "Rascunho",
     feminine: "Rascunho",
-    icon: "✎",
+    Icon: SquarePen,
     description: "Editado no estúdio e ainda sem decisão humana.",
   },
   approved: {
     masculine: "Aprovado",
     feminine: "Aprovada",
-    icon: "✓",
+    Icon: CircleCheck,
     description: "Aprovado nesta revisão exata.",
   },
   rejected: {
     masculine: "Rejeitado",
     feminine: "Rejeitada",
-    icon: "✕",
+    Icon: CircleX,
     description: "Rejeitado nesta revisão. Edite para corrigir.",
   },
   stale: {
     masculine: "Aprovação desatualizada",
     feminine: "Aprovação desatualizada",
-    icon: "⟳",
+    Icon: RotateCcw,
     description: "Foi aprovado, mas mudou depois. Revise e aprove de novo.",
   },
 };
@@ -84,7 +95,10 @@ export function fieldList(fields: string[]): string {
 }
 
 export const DIAGNOSTIC_LEVELS = {
-  info: { label: "Informação", icon: "ℹ" },
-  warning: { label: "Atenção", icon: "⚠" },
-  error: { label: "Erro", icon: "⛔" },
+  info: { label: "Informação", Icon: Info },
+  warning: { label: "Atenção", Icon: TriangleAlert },
+  error: { label: "Erro", Icon: CircleAlert },
 } as const;
+
+/** Ordem de exibição dos estados em legendas e barras de progresso. */
+export const STATE_ORDER: ReviewState[] = ["approved", "draft", "stale", "rejected", "needs_review"];

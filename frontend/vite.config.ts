@@ -17,6 +17,8 @@ export default defineConfig({
     emptyOutDir: true,
     target: "es2022",
     sourcemap: false,
+    // Nada embutido como data: (a CSP do servidor só aceita fontes e imagens do próprio estúdio).
+    assetsInlineLimit: 0,
   },
   test: {
     environment: "jsdom",

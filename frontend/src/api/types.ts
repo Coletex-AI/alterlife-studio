@@ -58,6 +58,11 @@ export interface ProjectSummary {
   segments_approved: number;
   duration_us?: number | null;
   has_media: boolean;
+  storyboard_counts: Record<ReviewState, number>;
+  transcript_counts: Record<ReviewState, number>;
+  storyboard_state?: ReviewState | null;
+  transcript_state?: ReviewState | null;
+  cover_frame_id?: string | null;
 }
 
 export interface MediaInfo {

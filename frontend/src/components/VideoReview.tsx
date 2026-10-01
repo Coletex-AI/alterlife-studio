@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { CircleSlash, FileVideo, Film, Play, RotateCcw, Wand2 } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, errorMessage, urls } from "../api/client";
-import type { BlockView, CompatFormat, Diagnostics, FrameInfo, MediaInfo, SegmentView, Workspace } from "../api/types";
-import { revealInContainer } from "../lib/scroll";
-import { formatClock, formatSeconds } from "../lib/time";
+import type { BlockView, CompatFormat, Diagnostics, MediaInfo, Workspace } from "../api/types";
+import { formatClock } from "../lib/time";
 import { usePlayer, usePlayerInternals } from "./player";
+import { Button, Callout } from "./ui";
 
 const PROBES = {
   h264: 'video/mp4; codecs="avc1.640028, mp4a.40.2"',
@@ -20,12 +21,15 @@ function canPlay(probe: HTMLVideoElement, media: MediaInfo): string {
   return probe.canPlayType(type);
 }
 
+function codecsText(media: MediaInfo): string {
+  return [media.video_codec, media.audio_codec].filter(Boolean).join(" + ").toUpperCase() || "codecs desconhecidos";
+}
+
 function describe(media: MediaInfo): string {
-  const codecs = [media.video_codec, media.audio_codec].filter(Boolean).join("/").toUpperCase() || "codecs desconhecidos";
   const size = media.size_bytes ? ` · ${(media.size_bytes / 1_048_576).toFixed(1).replace(".", ",")} MB` : "";
-  if (media.role === "original") return `Original (${codecs})${size}`;
+  if (media.role === "original") return `Original (${codecsText(media)})${size}`;
   const format = media.provenance.format as CompatFormat | undefined;
-  return `Cópia de compatibilidade ${format ? FORMAT_TEXT[format] : codecs}${size}`;
+  return `Cópia de compatibilidade ${format ? FORMAT_TEXT[format] : codecsText(media)}${size}`;
 }
 
 interface Failure {
@@ -110,10 +114,25 @@ export function VideoReview({ workspace, diagnostics, selectedBlock, onReload }:
     }
   }
 
-  const selectable = playable.length > 1;
+  const retryOriginal = () => {
+    setFailures((current) => current.filter((f) => f.mediaId !== original?.id));
+    setChosenId(original?.id ?? null);
+  };
 
   return (
-    <section className="player" aria-label="Vídeo de referência">
+    <section className="panel player" aria-label="Vídeo de referência">
+      <header className="panel__header">
+        <h2 className="panel__title">
+          <Film aria-hidden="true" size={15} strokeWidth={2} />
+          Vídeo de referência
+        </h2>
+        {active && (
+          <span className={`source-chip${active.role === "compat_copy" ? " source-chip--copy" : ""}`} title={describe(active)}>
+            {active.role === "original" ? "Original" : "Cópia de compatibilidade"}
+          </span>
+        )}
+      </header>
+
       <div className="player__frame">
         {active ? (
           <video
@@ -150,6 +169,7 @@ export function VideoReview({ workspace, diagnostics, selectedBlock, onReload }:
           <div className="player__empty" role="status">
             {original?.availability === "missing" ? (
               <>
+                <FileVideo aria-hidden="true" size={28} strokeWidth={1.5} />
                 <strong>Arquivo ausente.</strong>
                 <span>
                   {original.file_name} não está no local registrado
@@ -159,11 +179,13 @@ export function VideoReview({ workspace, diagnostics, selectedBlock, onReload }:
               </>
             ) : original ? (
               <>
+                <CircleSlash aria-hidden="true" size={28} strokeWidth={1.5} />
                 <strong>Codec sem reprodução.</strong>
                 <span>Este navegador não reproduziu nenhuma das versões disponíveis do vídeo.</span>
               </>
             ) : (
               <>
+                <FileVideo aria-hidden="true" size={28} strokeWidth={1.5} />
                 <strong>Sem vídeo.</strong>
                 <span>Este projeto ainda não tem mídia.</span>
               </>
@@ -172,9 +194,11 @@ export function VideoReview({ workspace, diagnostics, selectedBlock, onReload }:
         )}
       </div>
 
-      {selectable && (
-        <label className="player__source">
-          <span>Fonte</span>
+      <PlayerReadout workspace={workspace} selectedBlock={selectedBlock} />
+
+      {playable.filter((m) => !failedIds.has(m.id)).length > 1 && (
+        <label className="field field--compact">
+          <span>Fonte do vídeo</span>
           <select value={active?.id ?? ""} onChange={(event) => setChosenId(event.target.value)}>
             {playable.map((media) => (
               <option key={media.id} value={media.id} disabled={failedIds.has(media.id)}>
@@ -185,238 +209,98 @@ export function VideoReview({ workspace, diagnostics, selectedBlock, onReload }:
           </select>
         </label>
       )}
+
       {active?.role === "compat_copy" && (
-        <div className="note note--info" data-testid="compat-active">
-          <p>
-            Reproduzindo a <strong>cópia de compatibilidade</strong>{" "}
+        <Callout tone="info" testId="compat-active" className="callout--compact">
+          <p title={originalFailure ? `O original não tocou neste navegador: ${originalFailure.reason}.` : undefined}>
+            Tocando a <strong>cópia de compatibilidade</strong>{" "}
             {FORMAT_TEXT[(active.provenance.format as CompatFormat) ?? "h264_aac_mp4"] ?? ""}. O original
-            {original?.codecs ? ` (${original.codecs})` : ""} foi preservado sem alterações e continua sendo a referência.
+            {original?.video_codec ? ` (${original.video_codec.toUpperCase()})` : ""} continua preservado como referência.
           </p>
-          {originalFailure && <p className="small">O original não tocou neste navegador: {originalFailure.reason}.</p>}
           {original && original.availability === "available" && (
-            <button
-              type="button"
-              className="link-button small"
-              onClick={() => {
-                setFailures((current) => current.filter((f) => f.mediaId !== original.id));
-                setChosenId(original.id);
-              }}
-            >
+            <Button size="sm" variant="ghost" icon={RotateCcw} onClick={retryOriginal}>
               Tentar o original de novo
-            </button>
+            </Button>
           )}
-        </div>
+        </Callout>
       )}
 
       {originalFailure && active?.role !== "compat_copy" && (
-        <div className="codec-panel" role="alert" data-testid="codec-panel">
+        <Callout tone="warning" title="O vídeo original não tocou neste navegador" role="alert" testId="codec-panel">
           <p>
-            <strong>O vídeo original não tocou neste navegador</strong> ({originalFailure.reason}). Codecs do arquivo:{" "}
-            {original?.codecs ?? "desconhecidos"}.
+            Motivo: {originalFailure.reason}. Codecs do arquivo: <span className="mono">{original?.codecs ?? "desconhecidos"}</span>.
           </p>
           {copies.length > 0 ? (
-            <p>Há uma cópia de compatibilidade disponível; use o seletor de fonte acima.</p>
+            <p>Há uma cópia de compatibilidade disponível; escolha-a em “Fonte do vídeo”.</p>
           ) : ffmpeg && !ffmpeg.available ? (
-            <p className="note note--warning">
+            <p>
               <strong>Ferramenta indisponível:</strong> {ffmpeg.problem}
             </p>
           ) : formats.length === 0 ? (
-            <p className="note note--warning">
-              Este navegador não declara suporte a H.264 nem a VP9. Tente abrir o estúdio no Chrome ou no Edge.
-            </p>
+            <p>Este navegador não declara suporte a H.264 nem a VP9. Tente abrir o estúdio no Chrome ou no Edge.</p>
           ) : (
             <>
               <p>
-                Você pode gerar uma cópia de compatibilidade no seu computador, com FFmpeg. O original não é
-                alterado; a cópia fica registrada com a sua origem.
+                Dá para gerar uma cópia de compatibilidade no seu computador, com FFmpeg. O original não é alterado; a
+                cópia fica registrada com a sua origem.
               </p>
-              <div className="button-row">
+              <div className="callout__actions">
                 {formats.map((format, index) => (
-                  <button
+                  <Button
                     key={format}
-                    type="button"
-                    className={index === 0 ? "button" : "button button--quiet"}
+                    size="sm"
+                    variant={index === 0 ? "primary" : "secondary"}
+                    icon={Wand2}
                     disabled={generating !== null || !ffmpeg}
                     onClick={() => void generate(format)}
                   >
                     {generating === format ? "Gerando cópia… (pode levar alguns minutos)" : `Gerar cópia ${FORMAT_TEXT[format]}`}
-                  </button>
+                  </Button>
                 ))}
               </div>
             </>
           )}
-          {compatError && <p className="note note--error">{compatError}</p>}
-          <button
-            type="button"
-            className="link-button"
-            onClick={() => {
-              setFailures((current) => current.filter((f) => f.mediaId !== original?.id));
-              setChosenId(original?.id ?? null);
-            }}
-          >
+          {compatError && <p className="callout__error">{compatError}</p>}
+          <Button size="sm" variant="ghost" icon={RotateCcw} onClick={retryOriginal}>
             Tentar o original de novo
-          </button>
-        </div>
+          </Button>
+        </Callout>
       )}
-
-      <PlayerReadout workspace={workspace} selectedBlock={selectedBlock} />
     </section>
   );
 }
 
-function currentItems(workspace: Workspace, us: number) {
-  const block = workspace.blocks.find((b) => b.source_start_us <= us && us < b.source_end_us) ?? null;
-  const segments = workspace.segments.filter((s) => s.start_us <= us && us < s.end_us);
-  return { block, segments };
-}
-
 function PlayerReadout({ workspace, selectedBlock }: { workspace: Workspace; selectedBlock: BlockView | null }) {
   const player = usePlayer();
-  const { block, segments } = currentItems(workspace, player.currentUs);
+  const block = workspace.blocks.find((b) => b.source_start_us <= player.currentUs && player.currentUs < b.source_end_us) ?? null;
+  const segments = workspace.segments.filter((s) => s.start_us <= player.currentUs && player.currentUs < s.end_us);
   const duration = workspace.project.duration_us ?? 0;
   return (
     <div className="readout">
       <div className="readout__row">
-        <span className="readout__time" aria-label="Tempo atual">
-          {formatClock(player.currentUs)} / {formatClock(duration)}
+        <span className="readout__time mono" aria-label="Tempo atual">
+          {formatClock(player.currentUs)} <span className="muted">/ {formatClock(duration)}</span>
         </span>
         {selectedBlock && (
-          <button
-            type="button"
-            className="button button--small"
+          <Button
+            size="sm"
+            variant="primary"
+            icon={Play}
             disabled={!player.ready}
             onClick={() => player.playRange(selectedBlock.source_start_us, selectedBlock.source_end_us)}
           >
-            ▶ Tocar bloco {String(selectedBlock.position).padStart(2, "0")}
-          </button>
+            Tocar bloco {String(selectedBlock.position).padStart(2, "0")}
+          </Button>
         )}
       </div>
-      <p className="readout__caption" aria-live="off" data-testid="current-caption">
-        {block ? <span className="readout__block">Bloco {String(block.position).padStart(2, "0")}</span> : null}
-        {segments.length > 0 ? segments.map((s) => s.text).join(" / ") : <span className="muted">— sem fala neste instante —</span>}
+      <p className="readout__caption" data-testid="current-caption">
+        {block ? <span className="readout__block mono">Bloco {String(block.position).padStart(2, "0")}</span> : null}
+        {segments.length > 0 ? (
+          <span>{segments.map((s) => s.text).join(" / ")}</span>
+        ) : (
+          <span className="muted">sem fala neste instante</span>
+        )}
       </p>
-    </div>
-  );
-}
-
-interface TimelineProps {
-  workspace: Workspace;
-  selectedBlockId: string | null;
-  onSelectBlock: (blockId: string) => void;
-}
-
-/** Linha do tempo com blocos proporcionais, falas e cursor. Atalho visual; a lista de blocos é o acesso por teclado. */
-export function Timeline({ workspace, selectedBlockId, onSelectBlock }: TimelineProps) {
-  const player = usePlayer();
-  const duration = workspace.project.duration_us ?? workspace.blocks.at(-1)?.source_end_us ?? 0;
-  const ref = useRef<HTMLDivElement>(null);
-  if (!duration) return null;
-  const pct = (us: number) => `${(us / duration) * 100}%`;
-  return (
-    <div className="timeline" aria-hidden="true" data-testid="timeline">
-      <div
-        className="timeline__track"
-        ref={ref}
-        onClick={(event) => {
-          const rect = ref.current?.getBoundingClientRect();
-          if (!rect || rect.width === 0) return;
-          player.seekTo(((event.clientX - rect.left) / rect.width) * duration);
-        }}
-      >
-        {workspace.blocks.map((block) => (
-          <div
-            key={block.id}
-            className={`timeline__block timeline__block--${block.review.state}${block.id === selectedBlockId ? " is-selected" : ""}`}
-            style={{ left: pct(block.source_start_us), width: pct(block.source_end_us - block.source_start_us) }}
-            title={`Bloco ${block.position}: ${block.title}`}
-            onClick={(event) => {
-              event.stopPropagation();
-              onSelectBlock(block.id);
-              player.seekTo(block.source_start_us);
-            }}
-          >
-            {String(block.position).padStart(2, "0")}
-          </div>
-        ))}
-        <div className="timeline__playhead" style={{ left: pct(Math.min(player.currentUs, duration)) }} />
-      </div>
-      <div className="timeline__segments">
-        {workspace.segments.map((segment: SegmentView) => (
-          <span
-            key={segment.id}
-            className={`timeline__segment${segment.crosses_boundary ? " timeline__segment--crossing" : ""}`}
-            style={{ left: pct(segment.start_us), width: pct(segment.end_us - segment.start_us) }}
-          />
-        ))}
-      </div>
-    </div>
-  );
-}
-
-interface FrameStripProps {
-  frames: FrameInfo[];
-  selectedBlock: BlockView | null;
-}
-
-/** Os frames observados, em ordem; setas navegam, Enter busca o instante no vídeo. */
-export function FrameStrip({ frames, selectedBlock }: FrameStripProps) {
-  const player = usePlayer();
-  const [focusIndex, setFocusIndex] = useState(0);
-  const buttons = useRef<(HTMLButtonElement | null)[]>([]);
-  const inBlock = (frame: FrameInfo) =>
-    selectedBlock !== null && selectedBlock.source_start_us <= frame.time_us && frame.time_us < selectedBlock.source_end_us;
-
-  useEffect(() => {
-    if (!selectedBlock) return;
-    const first = frames.findIndex(inBlock);
-    if (first >= 0) {
-      setFocusIndex(first);
-      revealInContainer(buttons.current[first], "x");
-    }
-  }, [selectedBlock?.id, selectedBlock?.source_start_us]); // reage só à troca de bloco
-
-  function onKey(event: KeyboardEvent<HTMLDivElement>) {
-    const delta = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
-    if (!delta) return;
-    event.preventDefault();
-    const next = Math.min(frames.length - 1, Math.max(0, focusIndex + delta));
-    setFocusIndex(next);
-    buttons.current[next]?.focus({ preventScroll: true });
-    revealInContainer(buttons.current[next], "x");
-  }
-
-  if (frames.length === 0) {
-    return <p className="muted">Nenhum frame observado neste projeto.</p>;
-  }
-  return (
-    <div className="frames" role="group" aria-label="Frames observados (setas para navegar)" onKeyDown={onKey}>
-      {frames.map((frame, index) => {
-        const candidate = selectedBlock?.frame_asset_ids.includes(frame.id) ?? false;
-        return (
-          <button
-            key={frame.id}
-            ref={(element) => {
-              buttons.current[index] = element;
-            }}
-            type="button"
-            tabIndex={index === focusIndex ? 0 : -1}
-            className={`frames__item${inBlock(frame) ? " is-in-block" : ""}${candidate ? " is-candidate" : ""}`}
-            onClick={() => {
-              setFocusIndex(index);
-              player.seekTo(frame.time_us);
-            }}
-            aria-label={`Frame em ${formatSeconds(frame.time_us)} s${candidate ? ", candidato do bloco" : ""}${frame.availability === "missing" ? ", arquivo ausente" : ""}`}
-          >
-            {frame.availability === "available" ? (
-              <img src={urls.asset(frame.id)} alt="" loading="lazy" width={72} height={128} />
-            ) : (
-              <span className="frames__missing">arquivo ausente</span>
-            )}
-            <span className="frames__time">{formatSeconds(frame.time_us, 0)} s</span>
-            {candidate && <span className="frames__tag">candidato</span>}
-          </button>
-        );
-      })}
     </div>
   );
 }

@@ -1,12 +1,27 @@
+import { Check, Headphones, Pencil, Play, Plus, Save, Trash2, Undo2, X } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { api, ApiError, errorMessage } from "../api/client";
-import type { Decision, SegmentPatch, SegmentView, Workspace } from "../api/types";
+import type { Decision, ReviewState, SegmentPatch, SegmentView, Workspace } from "../api/types";
+import { REVIEW_STATES, stateLabel } from "../lib/labels";
 import { formatRange, formatSeconds, formatSecondsInput, parseTimeToUs, roundToMs } from "../lib/time";
+import { useConfirm, useToast } from "./feedback";
 import { usePlayer } from "./player";
 import { RevisionHistory } from "./RevisionHistory";
 import { decisionSentence, StatusBadge } from "./ReviewStatus";
+import { Button, Callout, cx, IconButton } from "./ui";
 
 const pad = (n: number) => String(n).padStart(2, "0");
+
+type Filter = "all" | ReviewState;
+/** Ordem dos filtros: primeiro o que ainda pede trabalho. */
+const FILTER_ORDER: ReviewState[] = ["needs_review", "draft", "stale", "rejected", "approved"];
+const FILTER_LABELS: Record<ReviewState, string> = {
+  needs_review: "Precisam revisar",
+  draft: "Rascunhos",
+  stale: "Desatualizadas",
+  rejected: "Rejeitadas",
+  approved: "Aprovadas",
+};
 
 interface RowDraft {
   start: string;
@@ -47,11 +62,15 @@ interface Props {
   focusSegmentId: string | null;
   onDirtyChange: (dirty: boolean) => void;
   onChanged: () => Promise<void>;
-  announce: (message: string) => void;
 }
 
-export function TranscriptEditor({ workspace, focusSegmentId, onDirtyChange, onChanged, announce }: Props) {
+export function TranscriptEditor({ workspace, focusSegmentId, onDirtyChange, onChanged }: Props) {
   const player = usePlayer();
+  const notify = useToast();
+  const confirm = useConfirm();
+  const [filter, setFilter] = useState<Filter>("all");
+  // Falas mexidas com um filtro ativo continuam visíveis até o filtro mudar (não "somem" ao aprovar).
+  const [pinned, setPinned] = useState<Set<string>>(() => new Set());
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState<RowDraft | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -65,10 +84,31 @@ export function TranscriptEditor({ workspace, focusSegmentId, onDirtyChange, onC
 
   useEffect(() => {
     if (!focusSegmentId) return;
-    const row = rows.current.get(focusSegmentId);
-    row?.scrollIntoView?.({ block: "center" });
-    row?.focus();
+    const target = workspace.segments.find((s) => s.id === focusSegmentId);
+    if (!target) return;
+    setFilter("all");
+    setEditingId(target.id);
+    setDraft(rowDraft(target));
+    window.requestAnimationFrame(() => rows.current.get(target.id)?.scrollIntoView?.({ block: "center" }));
+    // Só reage quando outra fala é pedida pelo painel do bloco.
   }, [focusSegmentId]);
+
+  const counts = FILTER_ORDER.reduce(
+    (acc, state) => ({ ...acc, [state]: workspace.segments.filter((s) => s.review.state === state).length }),
+    {} as Record<ReviewState, number>,
+  );
+  const visible = workspace.segments.filter(
+    (s) => filter === "all" || s.review.state === filter || pinned.has(s.id) || s.id === editingId,
+  );
+
+  const pin = (segmentId: string) => {
+    if (filter !== "all") setPinned((current) => new Set(current).add(segmentId));
+  };
+
+  const chooseFilter = (next: Filter) => {
+    setFilter(next);
+    setPinned(new Set());
+  };
 
   const blockNumbers = (segment: SegmentView) =>
     segment.block_ids
@@ -77,8 +117,18 @@ export function TranscriptEditor({ workspace, focusSegmentId, onDirtyChange, onC
       .map(pad)
       .join(", ");
 
-  function startEditing(segment: SegmentView) {
-    if (dirty && !window.confirm("Há alterações não salvas em outra fala. Descartar?")) return;
+  async function startEditing(segment: SegmentView) {
+    if (dirty && editing) {
+      const discard = await confirm({
+        title: `Descartar a edição da fala ${pad(editing.position)}?`,
+        body: "Ela tem alterações não salvas. Se continuar, elas serão perdidas.",
+        confirmLabel: "Descartar e editar outra",
+        cancelLabel: "Continuar editando",
+        tone: "danger",
+      });
+      if (!discard) return;
+    }
+    pin(segment.id);
     setEditingId(segment.id);
     setDraft(rowDraft(segment));
     setMessage(null);
@@ -104,7 +154,7 @@ export function TranscriptEditor({ workspace, focusSegmentId, onDirtyChange, onC
     setBusyId(editing.id);
     try {
       const saved = await api.updateSegment(editing.id, editing.revision, pending.patch);
-      announce(`Fala ${pad(editing.position)} salva na revisão ${saved.revision}.`);
+      notify(`Fala ${pad(editing.position)} salva na revisão ${saved.revision}.`);
       stopEditing();
       await onChanged();
     } catch (error) {
@@ -117,6 +167,7 @@ export function TranscriptEditor({ workspace, focusSegmentId, onDirtyChange, onC
   async function decide(segment: SegmentView, decision: Decision) {
     setBusyId(segment.id);
     setMessage(null);
+    pin(segment.id);
     try {
       await api.decide({
         subject_type: "transcript_segment",
@@ -125,7 +176,7 @@ export function TranscriptEditor({ workspace, focusSegmentId, onDirtyChange, onC
         decision,
       });
       const words = { approved: "aprovada", rejected: "rejeitada", revoked: "com aprovação retirada" } as const;
-      announce(`Fala ${pad(segment.position)} ${words[decision]}.`);
+      notify(`Fala ${pad(segment.position)} ${words[decision]} (revisão ${segment.revision}).`, decision === "rejected" ? "info" : "success");
       await onChanged();
     } catch (error) {
       failure(error);
@@ -135,13 +186,21 @@ export function TranscriptEditor({ workspace, focusSegmentId, onDirtyChange, onC
   }
 
   async function remove(segment: SegmentView) {
-    if (!window.confirm(`Excluir a fala ${pad(segment.position)} (“${segment.text}”)? Ela sai da transcrição e do SRT, mas fica no histórico.`)) {
-      return;
-    }
+    const ok = await confirm({
+      title: `Excluir a fala ${pad(segment.position)}?`,
+      body: (
+        <p>
+          “{segment.text}” sai da transcrição e do SRT, mas continua registrada no histórico.
+        </p>
+      ),
+      confirmLabel: "Excluir fala",
+      tone: "danger",
+    });
+    if (!ok) return;
     setBusyId(segment.id);
     try {
       await api.deleteSegment(segment.id, segment.revision);
-      announce(`Fala ${pad(segment.position)} excluída.`);
+      notify(`Fala ${pad(segment.position)} excluída.`, "info");
       if (editingId === segment.id) stopEditing();
       await onChanged();
     } catch (error) {
@@ -161,22 +220,50 @@ export function TranscriptEditor({ workspace, focusSegmentId, onDirtyChange, onC
   }
 
   const current = workspace.segments.filter((s) => s.start_us <= player.currentUs && player.currentUs < s.end_us);
+  const methods = [...new Set(workspace.segments.map((s) => s.source_method))].join(", ") || "—";
 
   return (
     <div className="transcript">
-      <p className="note note--info">
-        Falas automáticas ({[...new Set(workspace.segments.map((s) => s.source_method))].join(", ") || "—"}) ainda sem
-        revisão auditiva: toque cada trecho (▶) antes de aprovar. Cada fala existe uma vez; os blocos apenas a
-        referenciam.
-      </p>
+      {workspace.segments.length > 0 && (
+        <Callout tone="info" className="callout--compact">
+          <p>
+            <Headphones aria-hidden="true" size={14} strokeWidth={2} className="inline-icon" /> Falas automáticas ({methods}) ainda
+            sem revisão auditiva: toque cada trecho antes de aprovar. Cada fala existe uma vez; os blocos apenas a
+            referenciam. A marca <span className="crossing-swatch" aria-hidden="true" /> indica fala que atravessa o
+            limite entre dois blocos (continua sendo uma fala só).
+          </p>
+        </Callout>
+      )}
+
+      {workspace.segments.length > 0 && (
+        <div className="filters" role="group" aria-label="Filtrar falas por estado">
+          <button type="button" className={cx("filter-chip", filter === "all" && "is-active")} aria-pressed={filter === "all"} onClick={() => chooseFilter("all")}>
+            Todas <span className="filter-chip__count mono">{workspace.segments.length}</span>
+          </button>
+          {FILTER_ORDER.filter((state) => counts[state] > 0 || filter === state).map((state) => {
+            const Icon = REVIEW_STATES[state].Icon;
+            return (
+              <button
+                key={state}
+                type="button"
+                className={cx("filter-chip", `filter-chip--${state}`, filter === state && "is-active")}
+                aria-pressed={filter === state}
+                onClick={() => chooseFilter(state)}
+              >
+                <Icon aria-hidden="true" size={13} strokeWidth={2.25} />
+                {FILTER_LABELS[state]} <span className="filter-chip__count mono">{counts[state]}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       {message && (
-        <div className={`note ${message.kind === "conflict" ? "note--error" : "note--error"}`} role="alert">
-          {message.kind === "conflict" && <strong>Conflito de revisão. </strong>}
-          {message.text}
+        <Callout tone="error" title={message.kind === "conflict" ? "Conflito de revisão." : undefined} role="alert">
+          <p>{message.text}</p>
           {message.kind === "conflict" && (
-            <button
-              type="button"
-              className="button button--small"
+            <Button
+              size="sm"
               onClick={() => {
                 stopEditing();
                 setMessage(null);
@@ -184,178 +271,193 @@ export function TranscriptEditor({ workspace, focusSegmentId, onDirtyChange, onC
               }}
             >
               Recarregar
-            </button>
+            </Button>
+          )}
+        </Callout>
+      )}
+
+      {workspace.segments.length > 0 && (
+        <div className="table-wrap">
+          <table className="transcript__table">
+            <caption className="sr-only">Falas do vídeo, em ordem de tempo</caption>
+            <thead>
+              <tr>
+                <th scope="col">#</th>
+                <th scope="col">Tempo</th>
+                <th scope="col">Quem fala</th>
+                <th scope="col">Fala</th>
+                <th scope="col">Blocos</th>
+                <th scope="col">Estado</th>
+                <th scope="col">
+                  <span className="sr-only">Ações</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {visible.map((segment) => {
+                const isEditing = segment.id === editingId && draft !== null;
+                const isCurrent = current.some((s) => s.id === segment.id);
+                const busy = busyId === segment.id;
+                const n = pad(segment.position);
+                const showDecision = segment.review.state !== "needs_review" && segment.review.state !== "draft";
+                return (
+                  <tr
+                    key={segment.id}
+                    ref={(element) => {
+                      if (element) rows.current.set(segment.id, element);
+                      else rows.current.delete(segment.id);
+                    }}
+                    tabIndex={-1}
+                    className={cx(
+                      `seg-row seg-row--${segment.review.state}`,
+                      isCurrent && "is-current",
+                      isEditing && "is-editing",
+                      segment.id === focusSegmentId && "is-focused",
+                    )}
+                    data-testid={`segment-row-${segment.position}`}
+                  >
+                    <td className="seg-row__n mono">{n}</td>
+                    {isEditing && draft ? (
+                      <>
+                        <td className="seg-row__time">
+                          <div className="time-pair" onKeyDown={rowKeys}>
+                            <input aria-label="Início (s)" className="mono" value={draft.start} onChange={(e) => setDraft({ ...draft, start: e.target.value })} />
+                            <input aria-label="Fim (s)" className="mono" value={draft.end} onChange={(e) => setDraft({ ...draft, end: e.target.value })} />
+                          </div>
+                        </td>
+                        <td className="seg-row__speaker">
+                          <input
+                            aria-label="Quem fala"
+                            value={draft.speaker}
+                            placeholder="ex.: 6, 7"
+                            onChange={(e) => setDraft({ ...draft, speaker: e.target.value })}
+                            onKeyDown={rowKeys}
+                            maxLength={80}
+                          />
+                        </td>
+                        <td className="seg-row__text">
+                          <textarea
+                            aria-label="Texto da fala"
+                            value={draft.text}
+                            onChange={(e) => setDraft({ ...draft, text: e.target.value })}
+                            onKeyDown={rowKeys}
+                            rows={2}
+                            autoFocus
+                          />
+                          {pending && pending.errors.length > 0 && <p className="field-error">{pending.errors.join(" ")}</p>}
+                          <p className="seg-row__keys">Ctrl+S salva · Esc cancela</p>
+                        </td>
+                      </>
+                    ) : (
+                      <>
+                        <td className="seg-row__time mono">{formatRange(segment.start_us, segment.end_us)}</td>
+                        <td className="seg-row__speaker">{segment.speaker_label ?? <span className="muted">—</span>}</td>
+                        <td className="seg-row__text">
+                          <span className="segment-text">{segment.text}</span>
+                          {segment.source_method === "manual" && <span className="muted small"> (digitada)</span>}
+                          {showDecision && <p className="seg-row__decision">{decisionSentence(segment.review, segment.revision, true)}</p>}
+                          <RevisionHistory
+                            compact
+                            title={`Histórico (rev ${segment.revision})`}
+                            revision={segment.revision}
+                            load={() => api.segmentRevisions(segment.id)}
+                          />
+                        </td>
+                      </>
+                    )}
+                    <td className="seg-row__blocks mono">
+                      {blockNumbers(segment)}
+                      {segment.crosses_boundary && (
+                        <span className="crossing-mark" title="Atravessa o limite entre blocos: continua sendo uma única fala.">
+                          <span className="crossing-swatch" aria-hidden="true" />
+                          <span className="sr-only">atravessa o limite entre blocos</span>
+                        </span>
+                      )}
+                    </td>
+                    <td className="seg-row__state">
+                      <StatusBadge state={segment.review.state} feminine />
+                    </td>
+                    <td className="seg-row__actions">
+                      <div className="row-actions">
+                        <IconButton
+                          icon={Play}
+                          label={`Tocar fala ${n}`}
+                          disabled={!player.ready}
+                          onClick={() => player.playRange(segment.start_us, segment.end_us)}
+                        />
+                        {isEditing ? (
+                          <>
+                            <Button
+                              size="sm"
+                              variant="primary"
+                              icon={Save}
+                              disabled={busy || !dirty || (pending?.errors.length ?? 0) > 0}
+                              onClick={() => void save()}
+                            >
+                              Salvar
+                            </Button>
+                            <Button size="sm" variant="ghost" onClick={stopEditing}>
+                              Cancelar
+                            </Button>
+                          </>
+                        ) : (
+                          <>
+                            <IconButton icon={Pencil} label={`Editar fala ${n}`} disabled={busy} onClick={() => void startEditing(segment)} />
+                            {segment.review.state === "approved" ? (
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                icon={Undo2}
+                                disabled={busy}
+                                onClick={() => void decide(segment, "revoked")}
+                                aria-label={`Retirar aprovação da fala ${n}`}
+                              >
+                                Retirar
+                              </Button>
+                            ) : (
+                              <Button
+                                size="sm"
+                                variant="approve"
+                                icon={Check}
+                                disabled={busy}
+                                onClick={() => void decide(segment, "approved")}
+                                aria-label={`Aprovar fala ${n} (revisão ${segment.revision})`}
+                              >
+                                Aprovar
+                              </Button>
+                            )}
+                            {segment.review.state !== "rejected" && (
+                              <IconButton icon={X} label={`Rejeitar fala ${n}`} tone="danger" disabled={busy} onClick={() => void decide(segment, "rejected")} />
+                            )}
+                            <IconButton icon={Trash2} label={`Excluir fala ${n}`} tone="danger" disabled={busy} onClick={() => void remove(segment)} />
+                          </>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          {visible.length === 0 && (
+            <p className="filters__empty" role="status">
+              Nenhuma fala com o estado “{filter === "all" ? "" : stateLabel(filter, true).toLowerCase()}”.{" "}
+              <button type="button" className="link-button" onClick={() => chooseFilter("all")}>
+                Mostrar todas
+              </button>
+            </p>
           )}
         </div>
       )}
 
-      <table className="transcript__table">
-        <caption className="sr-only">Falas do vídeo, em ordem de tempo</caption>
-        <thead>
-          <tr>
-            <th scope="col">#</th>
-            <th scope="col">Tempo</th>
-            <th scope="col">Quem fala</th>
-            <th scope="col">Texto</th>
-            <th scope="col">Blocos</th>
-            <th scope="col">Estado</th>
-            <th scope="col">Ações</th>
-          </tr>
-        </thead>
-        <tbody>
-          {workspace.segments.map((segment) => {
-            const isEditing = segment.id === editingId && draft !== null;
-            const isCurrent = current.some((s) => s.id === segment.id);
-            const busy = busyId === segment.id;
-            return (
-              <tr
-                key={segment.id}
-                ref={(element) => {
-                  if (element) rows.current.set(segment.id, element);
-                  else rows.current.delete(segment.id);
-                }}
-                tabIndex={-1}
-                className={`${isCurrent ? "is-current " : ""}${segment.id === focusSegmentId ? "is-focused" : ""}`}
-                data-testid={`segment-row-${segment.position}`}
-              >
-                <td className="mono">{pad(segment.position)}</td>
-                {isEditing && draft ? (
-                  <>
-                    <td>
-                      <div className="time-pair" onKeyDown={rowKeys}>
-                        <input aria-label="Início (s)" value={draft.start} onChange={(e) => setDraft({ ...draft, start: e.target.value })} />
-                        <input aria-label="Fim (s)" value={draft.end} onChange={(e) => setDraft({ ...draft, end: e.target.value })} />
-                      </div>
-                    </td>
-                    <td>
-                      <input
-                        aria-label="Quem fala"
-                        value={draft.speaker}
-                        placeholder="ex.: 6, 7"
-                        onChange={(e) => setDraft({ ...draft, speaker: e.target.value })}
-                        onKeyDown={rowKeys}
-                        maxLength={80}
-                      />
-                    </td>
-                    <td>
-                      <textarea
-                        aria-label="Texto da fala"
-                        value={draft.text}
-                        onChange={(e) => setDraft({ ...draft, text: e.target.value })}
-                        onKeyDown={rowKeys}
-                        rows={2}
-                        autoFocus
-                      />
-                      {pending && pending.errors.length > 0 && <p className="note note--error small">{pending.errors.join(" ")}</p>}
-                    </td>
-                  </>
-                ) : (
-                  <>
-                    <td className="mono nowrap">{formatRange(segment.start_us, segment.end_us)}</td>
-                    <td>{segment.speaker_label ?? <span className="muted">—</span>}</td>
-                    <td>
-                      <span className="segment-text">{segment.text}</span>
-                      {segment.source_method === "manual" && <span className="muted small"> (digitada)</span>}
-                      <div className="row-meta">
-                        <span className="muted small">{decisionSentence(segment.review, segment.revision, true)}</span>
-                        <RevisionHistory
-                          title={`Histórico (rev ${segment.revision})`}
-                          revision={segment.revision}
-                          load={() => api.segmentRevisions(segment.id)}
-                        />
-                      </div>
-                    </td>
-                  </>
-                )}
-                <td className="nowrap">
-                  {blockNumbers(segment)}
-                  {segment.crosses_boundary && (
-                    <span className="crossing" title="Atravessa um limite entre blocos: continua sendo uma única fala.">
-                      {" "}
-                      ↔
-                    </span>
-                  )}
-                </td>
-                <td>
-                  <StatusBadge state={segment.review.state} feminine />
-                </td>
-                <td className="actions">
-                  <button
-                    type="button"
-                    className="icon-button"
-                    disabled={!player.ready}
-                    onClick={() => player.playRange(segment.start_us, segment.end_us)}
-                    aria-label={`Tocar fala ${pad(segment.position)}`}
-                    title="Tocar este trecho"
-                  >
-                    ▶
-                  </button>
-                  {isEditing ? (
-                    <>
-                      <button type="button" className="button button--small" disabled={busy || !dirty || (pending?.errors.length ?? 0) > 0} onClick={() => void save()}>
-                        Salvar
-                      </button>
-                      <button type="button" className="button button--small button--quiet" onClick={stopEditing}>
-                        Cancelar
-                      </button>
-                    </>
-                  ) : (
-                    <>
-                      <button type="button" className="button button--small button--quiet" disabled={busy} onClick={() => startEditing(segment)}>
-                        Editar
-                      </button>
-                      {segment.review.state === "approved" ? (
-                        <button type="button" className="button button--small button--quiet" disabled={busy} onClick={() => void decide(segment, "revoked")}>
-                          Retirar
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          className="button button--small button--approve"
-                          disabled={busy}
-                          onClick={() => void decide(segment, "approved")}
-                          aria-label={`Aprovar fala ${pad(segment.position)} (revisão ${segment.revision})`}
-                        >
-                          ✓ Aprovar
-                        </button>
-                      )}
-                      {segment.review.state !== "rejected" && (
-                        <button
-                          type="button"
-                          className="button button--small button--quiet"
-                          disabled={busy}
-                          onClick={() => void decide(segment, "rejected")}
-                          aria-label={`Rejeitar fala ${pad(segment.position)}`}
-                        >
-                          ✕
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        className="button button--small button--quiet"
-                        disabled={busy}
-                        onClick={() => void remove(segment)}
-                        aria-label={`Excluir fala ${pad(segment.position)}`}
-                        title="Excluir (fica no histórico)"
-                      >
-                        Excluir
-                      </button>
-                    </>
-                  )}
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-
-      <AddSegment workspace={workspace} onChanged={onChanged} announce={announce} />
+      <AddSegment workspace={workspace} onChanged={onChanged} />
     </div>
   );
 }
 
-function AddSegment({ workspace, onChanged, announce }: Pick<Props, "workspace" | "onChanged" | "announce">) {
+function AddSegment({ workspace, onChanged }: Pick<Props, "workspace" | "onChanged">) {
   const player = usePlayer();
+  const notify = useToast();
   const [open, setOpen] = useState(false);
   const [start, setStart] = useState("");
   const [end, setEnd] = useState("");
@@ -386,7 +488,7 @@ function AddSegment({ workspace, onChanged, announce }: Pick<Props, "workspace" 
         text: text.trim(),
         speaker_label: speaker.trim() || undefined,
       });
-      announce(`Fala acrescentada em ${formatSeconds(startUs)} s.`);
+      notify(`Fala acrescentada em ${formatSeconds(startUs)} s.`);
       setText("");
       setSpeaker("");
       await onChanged();
@@ -399,49 +501,51 @@ function AddSegment({ workspace, onChanged, announce }: Pick<Props, "workspace" 
 
   if (!open) {
     return (
-      <button
-        type="button"
-        className="button button--quiet"
-        onClick={() => {
-          const now = roundToMs(player.currentUs);
-          setStart(formatSecondsInput(now));
-          setEnd(formatSecondsInput(now + 1_000_000));
-          setOpen(true);
-        }}
-      >
-        + Acrescentar fala que o ASR não transcreveu
-      </button>
+      <div className="add-segment__open">
+        <Button
+          icon={Plus}
+          onClick={() => {
+            const now = roundToMs(player.currentUs);
+            setStart(formatSecondsInput(now));
+            setEnd(formatSecondsInput(now + 1_000_000));
+            setOpen(true);
+          }}
+        >
+          Acrescentar fala que o ASR não transcreveu
+        </Button>
+      </div>
     );
   }
   return (
-    <form className="add-segment" onSubmit={(event) => void submit(event)}>
-      <h3>Acrescentar fala (digitada pelo revisor)</h3>
+    <form className="add-segment card" onSubmit={(event) => void submit(event)}>
+      <h3 className="add-segment__title">Acrescentar fala (digitada pelo revisor)</h3>
+      <p className="muted small">Começa no instante atual do vídeo; ajuste início e fim se precisar.</p>
       <div className="field-row">
         <label className="field">
-          <span>Início (s)</span>
-          <input value={start} onChange={(e) => setStart(e.target.value)} />
+          <span className="field__label">Início (s)</span>
+          <input className="mono" value={start} onChange={(e) => setStart(e.target.value)} />
         </label>
         <label className="field">
-          <span>Fim (s)</span>
-          <input value={end} onChange={(e) => setEnd(e.target.value)} />
+          <span className="field__label">Fim (s)</span>
+          <input className="mono" value={end} onChange={(e) => setEnd(e.target.value)} />
         </label>
         <label className="field">
-          <span>Quem fala</span>
+          <span className="field__label">Quem fala</span>
           <input value={speaker} onChange={(e) => setSpeaker(e.target.value)} maxLength={80} />
         </label>
       </div>
       <label className="field">
-        <span>Texto</span>
+        <span className="field__label">Texto</span>
         <input value={text} onChange={(e) => setText(e.target.value)} placeholder="ex.: [risos]" maxLength={5000} />
       </label>
-      {error && <p className="note note--error">{error}</p>}
+      {error && <p className="field-error">{error}</p>}
       <div className="button-row">
-        <button type="submit" className="button" disabled={busy}>
+        <Button type="submit" variant="primary" icon={Plus} disabled={busy}>
           Acrescentar
-        </button>
-        <button type="button" className="button button--quiet" onClick={() => setOpen(false)}>
+        </Button>
+        <Button variant="ghost" onClick={() => setOpen(false)}>
           Fechar
-        </button>
+        </Button>
       </div>
     </form>
   );

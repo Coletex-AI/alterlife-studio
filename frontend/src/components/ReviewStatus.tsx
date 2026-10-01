@@ -1,21 +1,25 @@
+import { BadgeCheck, Undo2 } from "lucide-react";
+import type { ReactNode } from "react";
 import type { AggregateReview, ReviewInfo, ReviewState } from "../api/types";
-import { REVIEW_STATES, stateLabel } from "../lib/labels";
+import { REVIEW_STATES, STATE_ORDER, stateLabel } from "../lib/labels";
 import { formatDateTime } from "../lib/time";
+import { Button } from "./ui";
 
 interface BadgeProps {
   state: ReviewState;
   feminine?: boolean;
+  /** Versão compacta: só o ícone fica visível; o texto continua para leitores de tela. */
+  compact?: boolean;
 }
 
 /** Estado de revisão com ícone e texto (a cor é só reforço). */
-export function StatusBadge({ state, feminine = false }: BadgeProps) {
+export function StatusBadge({ state, feminine = false, compact = false }: BadgeProps) {
   const info = REVIEW_STATES[state];
+  const label = stateLabel(state, feminine);
   return (
-    <span className={`badge badge--${state}`} title={info.description} data-state={state}>
-      <span className="badge__icon" aria-hidden="true">
-        {info.icon}
-      </span>
-      <span className="badge__text">{stateLabel(state, feminine)}</span>
+    <span className={`badge badge--${state}${compact ? " badge--compact" : ""}`} title={info.description} data-state={state}>
+      <info.Icon aria-hidden="true" size={13} strokeWidth={2.25} />
+      <span className={compact ? "sr-only" : "badge__text"}>{label}</span>
     </span>
   );
 }
@@ -40,6 +44,40 @@ export function decisionSentence(review: ReviewInfo, currentRevision: number, fe
   return "Ainda sem revisão humana.";
 }
 
+interface MeterProps {
+  counts: Record<ReviewState, number>;
+  total: number;
+  itemLabel: string;
+  feminine?: boolean;
+}
+
+/** Barra empilhada por estado de revisão, com resumo legível. */
+export function ReviewMeter({ counts, total, itemLabel, feminine = false }: MeterProps) {
+  const approved = counts.approved ?? 0;
+  const summary = `${approved} de ${total} ${itemLabel} aprovad${feminine ? "as" : "os"}`;
+  return (
+    <div className="meter-wrap">
+      <div className="meter" role="img" aria-label={summary}>
+        {total === 0 ? (
+          <span className="meter__seg meter__seg--empty" />
+        ) : (
+          STATE_ORDER.map((state) =>
+            counts[state] ? (
+              <span
+                key={state}
+                className={`meter__seg meter__seg--${state}`}
+                style={{ flexGrow: counts[state] }}
+                title={`${stateLabel(state, feminine)}: ${counts[state]}`}
+              />
+            ) : null,
+          )
+        )}
+      </div>
+      <span className="meter__text">{summary}</span>
+    </div>
+  );
+}
+
 interface AggregateProps {
   label: string;
   itemLabel: string;
@@ -47,45 +85,46 @@ interface AggregateProps {
   busy?: boolean;
   onApprove: () => void;
   onRevoke: () => void;
+  extra?: ReactNode;
 }
 
 /** Barra do storyboard ou da transcrição inteiros: progresso e aprovação da revisão exata. */
-export function AggregateStatus({ label, itemLabel, review, busy = false, onApprove, onRevoke }: AggregateProps) {
+export function AggregateStatus({ label, itemLabel, review, busy = false, onApprove, onRevoke, extra }: AggregateProps) {
   const approved = review.counts.approved ?? 0;
   const pending = review.total - approved;
   const feminine = review.subject_type === "transcript";
   return (
     <div className="aggregate" aria-label={`${label}: situação da revisão`}>
-      <div className="aggregate__summary">
+      <div className="aggregate__title">
         <strong>{label}</strong>
-        <span className="aggregate__meta">revisão {review.revision}</span>
+        <span className="aggregate__rev mono">rev {review.revision}</span>
         <StatusBadge state={review.state} feminine={feminine} />
-        <span className="aggregate__count">
-          {approved} de {review.total} {itemLabel} aprovad{feminine ? "as" : "os"}
-        </span>
       </div>
+      <ReviewMeter counts={review.counts} total={review.total} itemLabel={itemLabel} feminine={feminine} />
       <div className="aggregate__actions">
+        {extra}
         {review.state === "approved" ? (
-          <button type="button" className="button button--quiet" onClick={onRevoke} disabled={busy}>
+          <Button size="sm" icon={Undo2} onClick={onRevoke} disabled={busy}>
             Retirar aprovação
-          </button>
+          </Button>
         ) : (
-          <button
-            type="button"
-            className="button"
+          <Button
+            size="sm"
+            variant="approve"
+            icon={BadgeCheck}
             onClick={onApprove}
             disabled={busy || !review.can_approve}
             title={review.can_approve ? undefined : `Aprove cada um dos ${itemLabel} antes (faltam ${pending}).`}
           >
             Aprovar {label.toLowerCase()} (rev {review.revision})
-          </button>
-        )}
-        {!review.can_approve && review.total > 0 && (
-          <span className="aggregate__hint">
-            Faltam {pending} {itemLabel} para liberar a aprovação.
-          </span>
+          </Button>
         )}
       </div>
+      {!review.can_approve && review.total > 0 && (
+        <p className="aggregate__hint">
+          Faltam {pending} {itemLabel} para liberar a aprovação {feminine ? "da transcrição inteira" : "do storyboard inteiro"}.
+        </p>
+      )}
     </div>
   );
 }

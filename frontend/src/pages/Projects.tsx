@@ -1,7 +1,10 @@
-import { useState, type FormEvent } from "react";
-import { api, errorMessage } from "../api/client";
-import type { Diagnostics, ProjectSummary } from "../api/types";
-import { PackageImport } from "../components/PackageImport";
+import { ArrowRight, BadgeCheck, CircleCheck, Clapperboard, Film, Package, RefreshCw } from "lucide-react";
+import { api, errorMessage, urls } from "../api/client";
+import type { PackageView, ProjectSummary } from "../api/types";
+import { NavLink, paths } from "../navigation";
+import { ReviewMeter } from "../components/ReviewStatus";
+import { Button, Callout } from "../components/ui";
+import { nextStep } from "../lib/nextStep";
 import { formatDateTime, formatSeconds } from "../lib/time";
 import { useResource } from "../lib/useResource";
 
@@ -12,223 +15,162 @@ interface Props {
 export function Projects({ onOpen }: Props) {
   const projects = useResource(() => api.listProjects(), "projects");
   const packages = useResource(() => api.listPackages(), "packages");
-  const diagnostics = useResource(() => api.diagnostics(), "diagnostics");
+  const list = projects.data ?? [];
 
   return (
     <div className="page">
-      <section aria-labelledby="projects-title">
-        <h1 id="projects-title">Projetos</h1>
-        <ProjectList state={projects} onOpen={onOpen} />
-      </section>
+      <header className="page-header">
+        <div>
+          <h1>Projetos</h1>
+          <p className="page-header__lead">Escolha um projeto para revisar ou comece um novo.</p>
+        </div>
+      </header>
 
-      <section aria-labelledby="import-title">
-        <h2 id="import-title">Importar pacote</h2>
-        <p className="muted">
-          O estúdio procura pacotes nas pastas configuradas (padrão: <code>pacote/piloto</code>). Nenhum caminho é
-          enviado pelo navegador.
-        </p>
-        {packages.loading && !packages.data ? (
-          <p role="status">Procurando pacotes…</p>
-        ) : packages.error ? (
-          <p className="note note--error" role="alert">
-            {errorMessage(packages.error)}
+      {projects.loading && !projects.data ? (
+        <div className="project-grid" aria-busy="true">
+          <p className="sr-only" role="status">
+            Carregando projetos…
           </p>
-        ) : (
-          <PackageImport
-            packages={packages.data ?? []}
-            onImported={async () => {
-              await Promise.all([projects.reload(), packages.reload()]);
-            }}
-            onOpen={onOpen}
-          />
-        )}
-      </section>
-
-      <section aria-labelledby="new-title">
-        <h2 id="new-title">Novo projeto vazio</h2>
-        <NewProject
-          onCreated={async (project) => {
-            await projects.reload();
-            onOpen(project.id);
-          }}
-        />
-      </section>
-
-      <section aria-labelledby="env-title">
-        <h2 id="env-title">Ambiente local</h2>
-        <Environment diagnostics={diagnostics.data} error={diagnostics.error} />
-      </section>
+          {[0, 1].map((key) => (
+            <div key={key} className="project-card project-card--skeleton" aria-hidden="true" />
+          ))}
+        </div>
+      ) : projects.error && !projects.data ? (
+        <Callout tone="error" title="Não foi possível carregar os projetos." role="alert">
+          <p>{errorMessage(projects.error)}</p>
+          <Button size="sm" icon={RefreshCw} onClick={() => void projects.reload()}>
+            Tentar de novo
+          </Button>
+        </Callout>
+      ) : list.length === 0 ? (
+        <Welcome packages={packages.data ?? []} />
+      ) : (
+        <ul className="project-grid">
+          {list.map((project) => (
+            <ProjectCard key={project.id} project={project} onOpen={onOpen} />
+          ))}
+        </ul>
+      )}
     </div>
   );
 }
 
-function ProjectList({
-  state,
-  onOpen,
-}: {
-  state: { data: ProjectSummary[] | null; error: unknown; loading: boolean; reload: () => Promise<void> };
-  onOpen: (projectId: string) => void;
-}) {
-  if (state.loading && !state.data) {
-    return (
-      <p role="status" aria-busy="true">
-        Carregando projetos…
-      </p>
-    );
-  }
-  if (state.error && !state.data) {
-    return (
-      <div className="note note--error" role="alert">
-        <p>{errorMessage(state.error)}</p>
-        <button type="button" className="button button--small" onClick={() => void state.reload()}>
-          Tentar de novo
-        </button>
-      </div>
-    );
-  }
-  const projects = state.data ?? [];
-  if (projects.length === 0) {
-    return (
-      <div className="empty-state" role="status">
-        <strong>Nenhum projeto ainda.</strong> Importe o piloto abaixo para começar a revisão.
-      </div>
-    );
-  }
+function packageSummary(pkg: PackageView): string {
+  return [
+    pkg.duration_us ? `${formatSeconds(pkg.duration_us, 1)} s` : null,
+    pkg.scene_count != null ? `${pkg.scene_count} blocos` : null,
+    pkg.segment_count != null ? `${pkg.segment_count} falas` : null,
+    pkg.frame_count != null ? `${pkg.frame_count} frames` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+function Welcome({ packages }: { packages: PackageView[] }) {
+  const pilot = packages.find((pkg) => pkg.readable && pkg.imported_projects.length === 0) ?? packages[0];
   return (
-    <ul className="project-list">
-      {projects.map((project) => (
-        <li key={project.id} className="card project-card" data-testid="project-card">
-          <div>
-            <h3>{project.name}</h3>
-            <p className="muted small">
-              {project.language} · {project.aspect_ratio}
-              {project.duration_us ? ` · ${formatSeconds(project.duration_us, 1)} s` : " · sem mídia"} · atualizado em{" "}
-              {formatDateTime(project.updated_at)}
-            </p>
-            <p className="small">
-              {project.block_count} blocos ({project.blocks_approved} aprovados) · {project.segment_count} falas (
-              {project.segments_approved} aprovadas) · {project.frame_count} frames
-            </p>
-          </div>
-          <button type="button" className="button" onClick={() => onOpen(project.id)}>
-            Abrir
-          </button>
+    <section className="welcome" aria-labelledby="welcome-title">
+      <div className="welcome__intro">
+        <h2 id="welcome-title">Comece pelo piloto</h2>
+        <p>
+          Nenhum projeto ainda. O pacote do piloto já está na pasta do estúdio: em três passos você revisa os
+          blocos e as falas do vídeo de referência.
+        </p>
+        {pilot?.readable && (
+          <p className="welcome__package">
+            <Package aria-hidden="true" size={16} strokeWidth={2} />
+            <span>
+              Pacote encontrado: <span className="mono">{packageSummary(pilot)}</span>
+            </span>
+          </p>
+        )}
+        <div className="welcome__actions">
+          <NavLink to={paths.newProject({ packageId: pilot?.package_id })} className="btn btn--primary">
+            <ArrowRight aria-hidden="true" size={16} strokeWidth={2} />
+            <span>{pilot ? "Importar o piloto" : "Começar um projeto"}</span>
+          </NavLink>
+        </div>
+      </div>
+      <ol className="flow-steps">
+        <li className="flow-step">
+          <span className="flow-step__icon" aria-hidden="true">
+            <Package size={20} strokeWidth={1.75} />
+          </span>
+          <span className="flow-step__n">1</span>
+          <strong>Importar</strong>
+          <span>Traga o pacote: vídeo, frames observados, blocos e falas automáticas.</span>
         </li>
-      ))}
-    </ul>
+        <li className="flow-step">
+          <span className="flow-step__icon" aria-hidden="true">
+            <Film size={20} strokeWidth={1.75} />
+          </span>
+          <span className="flow-step__n">2</span>
+          <strong>Revisar</strong>
+          <span>Assista, ajuste os limites dos blocos, corrija as falas e escolha os frames.</span>
+        </li>
+        <li className="flow-step">
+          <span className="flow-step__icon" aria-hidden="true">
+            <BadgeCheck size={20} strokeWidth={1.75} />
+          </span>
+          <span className="flow-step__n">3</span>
+          <strong>Aprovar e exportar</strong>
+          <span>Cada aprovação vale para a revisão exata. Exporte JSON, Markdown, SRT ou o pacote.</span>
+        </li>
+      </ol>
+    </section>
   );
 }
 
-function NewProject({ onCreated }: { onCreated: (project: ProjectSummary) => Promise<void> }) {
-  const [name, setName] = useState("");
-  const [language, setLanguage] = useState("pt-BR");
-  const [aspect, setAspect] = useState("9:16");
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    setBusy(true);
-    setError(null);
-    try {
-      const project = await api.createProject({ name, language, aspect_ratio: aspect });
-      setName("");
-      await onCreated(project);
-    } catch (failure) {
-      setError(errorMessage(failure));
-    } finally {
-      setBusy(false);
-    }
-  }
-
+function ProjectCard({ project, onOpen }: { project: ProjectSummary; onOpen: (id: string) => void }) {
+  const step = nextStep(project);
+  const meta = [
+    project.duration_us ? `${formatSeconds(project.duration_us, 1)} s` : "sem mídia",
+    project.aspect_ratio,
+    project.language,
+  ].join(" · ");
   return (
-    <form className="card new-project" onSubmit={(event) => void submit(event)}>
-      <div className="field-row">
-        <label className="field">
-          <span>Nome</span>
-          <input value={name} onChange={(e) => setName(e.target.value)} required maxLength={120} />
-        </label>
-        <label className="field">
-          <span>Idioma</span>
-          <select value={language} onChange={(e) => setLanguage(e.target.value)}>
-            <option value="pt-BR">Português (pt-BR)</option>
-            <option value="en">Inglês (en)</option>
-            <option value="es">Espanhol (es)</option>
-          </select>
-        </label>
-        <label className="field">
-          <span>Proporção</span>
-          <select value={aspect} onChange={(e) => setAspect(e.target.value)}>
-            <option value="9:16">9:16 (vertical)</option>
-            <option value="16:9">16:9 (horizontal)</option>
-            <option value="1:1">1:1 (quadrado)</option>
-            <option value="4:5">4:5</option>
-          </select>
-        </label>
+    <li className="project-card" data-testid="project-card">
+      <div className="project-card__cover" aria-hidden="true">
+        {project.cover_frame_id ? (
+          <img src={urls.asset(project.cover_frame_id)} alt="" width={96} height={170} />
+        ) : (
+          <Film size={28} strokeWidth={1.5} />
+        )}
       </div>
-      <p className="muted small">
-        Um projeto vazio recebe depois a importação de um pacote. Importar vídeo local ou URL chega na etapa 3.
-      </p>
-      {error && <p className="note note--error">{error}</p>}
-      <button type="submit" className="button" disabled={busy || !name.trim()}>
-        Criar projeto
-      </button>
-    </form>
-  );
-}
-
-function Environment({ diagnostics, error }: { diagnostics: Diagnostics | null; error: unknown }) {
-  if (error) return <p className="note note--error">{errorMessage(error)}</p>;
-  if (!diagnostics) return <p role="status">Verificando ambiente…</p>;
-  const ffmpeg = diagnostics.ffmpeg;
-  return (
-    <dl className="env card">
-      <div>
-        <dt>Servidor</dt>
-        <dd>
-          {diagnostics.host}:{diagnostics.port} {diagnostics.loopback ? "(somente este computador)" : "(acessível pela rede!)"}
-        </dd>
-      </div>
-      <div>
-        <dt>Dados</dt>
-        <dd className="mono break">{diagnostics.data_dir}</dd>
-      </div>
-      <div>
-        <dt>Revisor (aprovações)</dt>
-        <dd>{diagnostics.reviewer_name}</dd>
-      </div>
-      <div>
-        <dt>FFmpeg (só para cópia de compatibilidade)</dt>
-        <dd>
-          {ffmpeg.available ? (
-            <>
-              <span aria-hidden="true">✓ </span>disponível ({ffmpeg.version}, via {ffmpeg.origin})
-            </>
+      <div className="project-card__body">
+        <h2 className="project-card__title">{project.name}</h2>
+        <p className="project-card__meta">
+          {meta} · atualizado em {formatDateTime(project.updated_at)}
+        </p>
+        {project.block_count > 0 && (
+          <div className="project-card__progress">
+            <span className="project-card__label">Storyboard</span>
+            <ReviewMeter counts={project.storyboard_counts} total={project.block_count} itemLabel="blocos" />
+          </div>
+        )}
+        {project.segment_count > 0 && (
+          <div className="project-card__progress">
+            <span className="project-card__label">Transcrição</span>
+            <ReviewMeter counts={project.transcript_counts} total={project.segment_count} itemLabel="falas" feminine />
+          </div>
+        )}
+        <p className={`next-step${step.done ? " next-step--done" : ""}`}>
+          {step.done ? (
+            <CircleCheck aria-hidden="true" size={16} strokeWidth={2} />
           ) : (
-            <>
-              <span aria-hidden="true">⚠ </span>
-              <strong>ferramenta indisponível</strong> — {ffmpeg.problem}
-            </>
+            <ArrowRight aria-hidden="true" size={16} strokeWidth={2} />
           )}
-        </dd>
+          <span>
+            <span className="next-step__label">Próximo passo: </span>
+            {step.text}
+          </span>
+        </p>
+        <div className="project-card__actions">
+          <Button variant="primary" icon={Clapperboard} onClick={() => onOpen(project.id)}>
+            Abrir estúdio
+          </Button>
+        </div>
       </div>
-      <div>
-        <dt>Pastas de importação</dt>
-        <dd>
-          {diagnostics.import_roots.map((root) => (
-            <div key={root.path} className="mono break">
-              {root.path} {root.exists ? "" : "(não encontrada)"}
-            </div>
-          ))}
-        </dd>
-      </div>
-      <div>
-        <dt>Versões</dt>
-        <dd>
-          Estúdio {diagnostics.version} · Python {diagnostics.python} · SQLite {diagnostics.sqlite} · esquema{" "}
-          {diagnostics.schema_version}
-        </dd>
-      </div>
-    </dl>
+    </li>
   );
 }

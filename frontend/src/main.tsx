@@ -1,8 +1,17 @@
+import "@fontsource-variable/figtree";
+import "@fontsource-variable/figtree/wght-italic.css";
+import "@fontsource-variable/jetbrains-mono";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
+import { applyTheme, readThemeChoice } from "./lib/theme";
 import "./styles/tokens.css";
-import "./styles/workbench.css";
+import "./styles/base.css";
+import "./styles/pages.css";
+import "./styles/studio.css";
+
+// Aplica o tema antes do primeiro desenho, para não piscar o tema errado.
+applyTheme(readThemeChoice());
 
 const root = document.getElementById("root");
 if (!root) throw new Error("elemento #root ausente");
