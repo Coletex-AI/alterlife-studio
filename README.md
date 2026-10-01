@@ -3,8 +3,9 @@
 Estúdio pessoal para revisar e dirigir vídeos a partir de uma referência. Você dirige, revisa e aprova; o
 estúdio guarda tudo com histórico.
 
-**Etapa atual: 2 — biblioteca de personagens e prompts revisáveis (entregue e testada na nuvem; aguardando
-você experimentar no Windows).** A etapa 1 (revisar o piloto) está concluída e validada no seu Windows; o
+**Etapa atual: 2 — biblioteca de personagens e prompts revisáveis, refinada depois do seu teste (páginas próprias,
+cadastro guiado, ajuste manual dos limites; entregue e testada na nuvem; aguardando você experimentar no
+Windows).** A etapa 1 (revisar o piloto) está concluída e validada no seu Windows; o
 atualizador `baixar-ou-atualizar.bat` também aguarda a sua validação. O estado detalhado, os testes executados e as limitações estão em [`docs/STATUS.md`](docs/STATUS.md);
 os requisitos aprovados para as próximas etapas, em
 [`docs/planejamento/continuidade-2026-10-01.md`](docs/planejamento/continuidade-2026-10-01.md); a direção
@@ -29,17 +30,25 @@ visual, em [`docs/design/direcao-visual.md`](docs/design/direcao-visual.md).
 
 ## O que a etapa 2 faz
 
-- Duas abas novas no estúdio, **Biblioteca** e **Prompts**, com contadores do que ainda pede decisão.
-- **Biblioteca**: personagens, cenários e objetos da adaptação, com identidade, estilo, **variantes** (o mesmo
-  personagem com outra aparência) e **imagens da adaptação** carregadas por você (PNG, JPEG, WebP). No piloto,
-  sugestões opcionais (6 verde, 7 dourado, cartaz, frascos, copo) entram como rascunho só se você escolher.
-- Cada item é ligado aos blocos em que aparece (com a variante de cada bloco): isso forma o **elenco do bloco**.
-- **Prompts por bloco**: rascunho montado a partir do bloco e do elenco, oito campos editáveis, texto final
-  copiável e as **versões exatas** (bloco, itens, variantes, imagens) que cada revisão usou. O frame do vídeo
+- Cada projeto tem três páginas: **Estúdio · Biblioteca · Prompts**, com endereço próprio e o que pede decisão.
+- **Biblioteca**: personagens, cenários e objetos da adaptação em cartões com filtros e o próximo passo de cada um.
+  Dois caminhos separados: **Criar meu personagem** (cadastro guiado em 5 passos — Quem é, Como aparece, Imagens,
+  Onde aparece, Conferir; uma aparência basta, outras são opcionais) ou **Usar o exemplo do piloto** (só no
+  piloto, fechado até você abrir), que mostra os frames de 40 s e 52 s do vídeo original para explicar duas
+  aparências do mesmo personagem. **Imagens de referência** são carregadas por você (PNG, JPEG, WebP). Salvar
+  não é aprovar.
+- Cada item é ligado às cenas em que aparece (com a aparência de cada cena).
+- **Prompts por cena**, em sequência: escolher a cena, conferir quem aparece (com links diretos para resolver o
+  que falta), **Preparar prompt** e revisar. Primeiro o texto legível; os campos ficam em seções que abrem e
+  fecham. Cada revisão guarda as **versões exatas** (cena, itens, aparências, imagens) que usou. O frame do vídeo
   original aparece só como guia de enquadramento, separado das imagens da adaptação.
+- **Ajustar início e fim** de um bloco no Estúdio: vizinhos, frames e falas perto de cada limite, buscas finas,
+  "Usar este instante", o efeito antes de salvar (vizinho, aprovações e prompts que ficam desatualizados) e o
+  quadro que o navegador de fato exibe. **Tocar bloco** para antes do fim (fim exclusivo) sem mudar tempo nenhum.
 - Tudo nasce em rascunho e só vale com a sua aprovação da revisão exata. Se algo que um prompt aprovado usa
   mudar, ele fica com **aprovação desatualizada** e mostra o que mudou; atualizar é sempre escolha sua.
-- **Pacote para o agente** (.zip) e **importação de proposta**: você leva o pacote ao Claude (ou outro agente),
+- **Aprimorar com um agente** (opcional, em seção à parte): **pacote para o agente** (.zip) e **importação de
+  proposta**: você leva o pacote ao Claude (ou outro agente),
   traz a `proposta.json` de volta e aceita **campo a campo**; aceitar cria uma revisão em rascunho, nunca
   aprova. O estúdio não chama agente nem API.
 
@@ -98,8 +107,8 @@ O passo a passo completo e a solução de problemas estão em [`docs/OPERACAO.md
 > Validação: os scripts e o app foram executados na nuvem (Linux, com PowerShell 7 para o `start.ps1` e para
 > a parte PowerShell do `baixar-ou-atualizar.bat`). Você já rodou no seu Windows a etapa 1, o refino visual e
 > as correções. Os 38 testes do `baixar-ou-atualizar.bat` passaram no seu Windows (inclusive os 3 pelo `cmd.exe`);
-> a atualização da sua cópia real com login do GitHub ainda depende da sua validação. **A etapa 2 ainda não rodou
-> no Windows** (foi testada na nuvem com o piloto real, inclusive de ponta a ponta no Chromium).
+> a atualização da sua cópia real com login do GitHub ainda depende da sua validação. **O refino da etapa 2 ainda
+> não rodou no Windows** (foi testado na nuvem com o piloto real, inclusive de ponta a ponta no Chromium).
 
 ## Linux ou macOS
 
@@ -110,7 +119,7 @@ scripts/start.sh            # opções: --porta 8750 --sem-navegador --reinstala
 ## Testes
 
 ```bash
-# backend (pytest): 303 testes, inclui conversões reais se o FFmpeg estiver instalado e, com PowerShell
+# backend (pytest): 306 testes, inclui conversões reais se o FFmpeg estiver instalado e, com PowerShell
 # e Git, o baixar-ou-atualizar.bat rodando em repositórios temporários (sem PowerShell, 32 são pulados;
 # os 3 que rodam o .bat inteiro pelo cmd.exe só executam no Windows)
 cd backend
@@ -121,10 +130,12 @@ python -m venv .venv && .venv/bin/python -m pip install --require-hashes -r requ
 # interface (Vitest + build)
 cd frontend
 npm ci
-npm run check            # typecheck + 66 testes + build
+npm run check            # typecheck + 83 testes + build
 
 # ponta a ponta (Playwright): servidor real + piloto real, com auditoria de acessibilidade (axe-core);
-# 3 testes: fluxo da etapa 1 (começa com o estúdio vazio), recusa de caminho externo e fluxo da etapa 2
+# 5 testes: fluxo da etapa 1 (começa com o estúdio vazio), recusa de caminho externo, dois da etapa 2
+# (Biblioteca e Prompts no piloto e num projeto novo) e o ajuste de limites com o vídeo (compara o quadro
+# exibido com os quadros do arquivo pelo ffprobe, quando ele está instalado)
 npm run build
 npx playwright test                              # Chromium do Playwright
 ALTERLIFE_E2E_CHANNEL=msedge npx playwright test # ou o Edge/Chrome instalado

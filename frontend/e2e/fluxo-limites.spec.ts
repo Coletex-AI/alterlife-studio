@@ -4,8 +4,9 @@ import { join } from "node:path";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { audit, shot, watchProblems } from "./apoio";
 
-// Ajuste manual dos limites no navegador real, com o vídeo real do piloto (cópia VP9/Opus, que o Chromium do
-// Playwright toca): quadro exibido × quadros do arquivo, prévia de bloco sem confundir o bloco seguinte, início
+// Ajuste manual dos limites no navegador real, com o vídeo real do piloto — o original (HEVC) se o navegador o
+// toca (ex.: Edge no Windows), senão a cópia de compatibilidade gerada pelo botão do estúdio (ex.: Chromium do
+// Playwright): quadro exibido × quadros do arquivo tocado, prévia de bloco sem confundir o bloco seguinte, início
 // do bloco 02 movido de 5,50 s para 5,80 s sem lacuna, listras recalculadas e uma fala só no SRT.
 
 interface Workspace {
@@ -18,18 +19,41 @@ async function workspaceOf(request: APIRequestContext, projectId: string): Promi
   return (await (await request.get(`/api/projects/${projectId}`)).json()) as Workspace;
 }
 
-/** Piloto vinculado + cópia de compatibilidade VP9/Opus gerada pela API (o original é HEVC). */
-async function pilotWithPlayableCopy(request: APIRequestContext): Promise<{ projectId: string; copy: string }> {
+/** Piloto copiado para o estúdio: o vídeo fica na pasta de dados, onde o ffprobe lê o mesmo arquivo que o navegador toca. */
+async function importPilot(request: APIRequestContext): Promise<string> {
   const packages = (await (await request.get("/api/packages")).json()) as { package_id: string; readable: boolean }[];
   const imported = await request.post("/api/imports/pilot", {
-    data: { package_id: packages.find((p) => p.readable)!.package_id, mode: "link", name: "Piloto — limites", allow_duplicate: true },
+    data: { package_id: packages.find((p) => p.readable)!.package_id, mode: "copy", name: "Piloto — limites", allow_duplicate: true },
   });
   expect(imported.ok(), await imported.text()).toBe(true);
-  const projectId = ((await imported.json()) as { project_id: string }).project_id;
-  const original = (await workspaceOf(request, projectId)).media.find((m) => m.role === "original")!;
-  const copy = await request.post(`/api/media/${original.id}/compat-copy`, { data: { format: "vp9_opus_webm" }, timeout: 180_000 });
-  expect(copy.ok(), await copy.text()).toBe(true);
-  return { projectId, copy: ((await copy.json()) as { media: { file_name: string } }).media.file_name };
+  return ((await imported.json()) as { project_id: string }).project_id;
+}
+
+/** Toca o original se o navegador conseguir; senão gera a cópia de compatibilidade pelo botão. Devolve o arquivo tocado. */
+async function playableVideo(page: Page, request: APIRequestContext, projectId: string): Promise<string> {
+  const codecPanel = page.getByTestId("codec-panel");
+  const outcome = await Promise.race([
+    codecPanel.waitFor({ timeout: 20_000 }).then(() => "codec" as const),
+    page
+      .waitForFunction(() => {
+        const video = document.querySelector("video");
+        return video !== null && video.readyState >= 1 && video.videoWidth > 0;
+      }, null, { timeout: 20_000 })
+      .then(() => "original" as const),
+  ]);
+  if (outcome === "codec") {
+    await codecPanel.getByRole("button", { name: /Gerar cópia/ }).first().click();
+    await expect(page.getByTestId("compat-active")).toBeVisible({ timeout: 180_000 });
+  }
+  await expect.poll(() => page.getByTestId("player-video").evaluate((v) => (v as HTMLVideoElement).videoWidth), { timeout: 30_000 }).toBe(576);
+  const src = await page.getByTestId("player-video").evaluate((v) => (v as HTMLVideoElement).currentSrc);
+  const mediaId = decodeURIComponent(/\/api\/media\/([^/]+)\/content/.exec(src)![1]!);
+  const media = (await workspaceOf(request, projectId)).media.find((m) => m.id === mediaId)!;
+  test.info().annotations.push({
+    type: "vídeo tocado",
+    description: media.role === "original" ? `original (${media.file_name})` : `cópia de compatibilidade (${media.file_name}); o original não tocou`,
+  });
+  return media.file_name;
 }
 
 function findFile(root: string, name: string): string | null {
@@ -66,14 +90,14 @@ const videoTime = (page: Page) => page.getByTestId("player-video").evaluate((v) 
 
 test("limites: quadro exibido, prévia do bloco, ajuste do início com o vídeo, falas e SRT", async ({ page, request }) => {
   const problems = watchProblems(page);
-  const { projectId, copy } = await pilotWithPlayableCopy(request);
+  const projectId = await importPilot(request);
   const before = await workspaceOf(request, projectId);
   const b = (position: number) => before.blocks.find((block) => block.position === position)!;
 
-  // 1. O endereço abre o estúdio no bloco 02; o vídeo (cópia) toca.
+  // 1. O endereço abre o estúdio no bloco 02; o vídeo toca (o original ou a cópia).
   await page.goto(`/#/projeto/${projectId}?bloco=${b(2).id}`);
   await expect(page.getByTestId("block-item-2")).toHaveAttribute("aria-selected", "true");
-  await expect.poll(() => page.getByTestId("player-video").evaluate((v) => (v as HTMLVideoElement).videoWidth), { timeout: 30_000 }).toBe(576);
+  const played = await playableVideo(page, request, projectId);
 
   // 2. Tocar bloco 07 (36,70–38,50 s): ao terminar, o vídeo fica num quadro do bloco e a leitura não diz “Bloco 08”.
   await page.getByTestId("block-item-7").click();
@@ -99,7 +123,7 @@ test("limites: quadro exibido, prévia do bloco, ajuste do início com o vídeo,
     await expect.poll(() => page.getByTestId("player-video").evaluate((v) => (v as HTMLVideoElement).seeking)).toBe(false);
     await expect.poll(shown, { timeout: 3_000 }).not.toBeNull().catch(() => undefined);
     if ((await shown()) === null) return note("não informado pelo navegador (sem requestVideoFrameCallback)");
-    const frames = framesFromFile(findFile(process.env.ALTERLIFE_E2E_DATA!, copy) ?? "");
+    const frames = framesFromFile(findFile(process.env.ALTERLIFE_E2E_DATA!, played) ?? "");
     if (!frames) return note("ffprobe ausente: comparação com o arquivo não executada");
     const frameOf = (s: number | null) => (s === null ? undefined : frames.find((f) => Math.abs(f.pts - s) < 0.0015));
     const contains = (s: number | null) => {

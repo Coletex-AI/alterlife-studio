@@ -1,14 +1,15 @@
 # STATUS — AlterLife Studio
 
-Fonte da verdade para retomada. Atualizado em 01/10/2026 (15h05, horário de Brasília), com a **etapa 2 entregue e
-testada na nuvem**, parada para o usuário validar no Windows (regra do `CLAUDE.md`). **Não iniciar a etapa 3.**
+Fonte da verdade para retomada. Atualizado em 01/10/2026 (16h50, horário de Brasília), com o **refino da etapa 2
+entregue e testado na nuvem** (páginas Biblioteca e Prompts, cadastro guiado, exemplo do piloto, ajuste manual dos
+limites) e as duas pendências da revisão Windows de `a7beead` tratadas. Parado para o usuário experimentar o
+percurso (regra do `CLAUDE.md`). **Não iniciar a etapa 3.**
 
-> **Branch da entrega: `claude/brave-fermat-zuqffm`** — é por ela que a etapa 2 chega, pelo `baixar-ou-atualizar.bat`
-> (que continua com `set "ALTERLIFE_BRANCH=claude/brave-fermat-zuqffm"`) ou por `git pull`. A etapa 2 foi feita em
-> `claude/determined-hopper-cx0yy3`; com a autorização do usuário, `claude/brave-fermat-zuqffm` foi **avançada por
-> fast-forward** até o commit deste STATUS, depois de conferir que não havia divergência (o remoto estava em
-> `abbb6f5`, ancestral da entrega, sem nenhum commit próprio). Sem force push e sem reescrever histórico. As duas
-> branches apontam para o mesmo commit.
+> **Branch da entrega: `claude/brave-fermat-zuqffm`** — é por ela que o refino chega, pelo `baixar-ou-atualizar.bat`
+> (que continua com `set "ALTERLIFE_BRANCH=claude/brave-fermat-zuqffm"`) ou por `git pull`. O trabalho é feito em
+> `claude/determined-hopper-cx0yy3` e `claude/brave-fermat-zuqffm` é **avançada por fast-forward** até o commit deste
+> STATUS, depois de conferir que não há divergência (o remoto estava em `a7beead`, ancestral da entrega). Sem force
+> push e sem reescrever histórico. As duas branches apontam para o mesmo commit.
 
 ## Etapa atual
 
@@ -16,10 +17,11 @@ testada na nuvem**, parada para o usuário validar no Windows (regra do `CLAUDE.
 - **Atualizador Windows** (`baixar-ou-atualizar.bat`): entregue e corrigido (código de saída pelo `cmd.exe`). **A
   correção foi verificada pelo usuário no Windows: os 38 testes de `tests/test_atualizador.py` passaram, inclusive
   os 3 pelo `cmd.exe`.** Ainda sem validação: a atualização da cópia real com a sua conta (ver abaixo).
-- **Etapa 2 — entregue e testada na nuvem; não validada no Windows.** Biblioteca de personagens, cenários e
-  objetos (variantes, imagens da adaptação, elenco dos blocos) e prompts revisáveis por bloco (versões exatas,
-  desatualização, atualização só por escolha, pacote para o agente, proposta aceita campo a campo). Detalhes em
-  [Etapa 2 — entrega](#etapa-2--entrega-01102026).
+- **Etapa 2 — entregue (`a7beead`), experimentada pelo usuário no Windows e refinada a pedido dele.** O refino está
+  entregue e testado na nuvem, **ainda não no Windows**: [Refino da etapa 2](#refino-da-etapa-2-01102026). A
+  revisão independente de `a7beead` no Windows (relato externo) e o que foi feito com as duas pendências dela:
+  [Revisão Windows de a7beead](#revisão-windows-de-a7beead-relato-externo--o-que-foi-reproduzido-aqui). Entrega
+  original: [Etapa 2 — entrega](#etapa-2--entrega-01102026).
 - **Etapa 3**: só com nova autorização (usar o adendo de continuidade). Etapas 4–6: não autorizadas.
 
 ## Requisitos futuros: documento de continuidade
@@ -41,9 +43,10 @@ O plano original em `pacote/` continua preservado e é a base; o adendo o comple
 
 ## Próxima ação
 
-1. **Usuário: validar a etapa 2 no Windows** — atualizar pela branch `claude/brave-fermat-zuqffm` e seguir o roteiro em
-   [Etapa 2 — entrega › Para experimentar no Windows](#para-experimentar-no-windows). Depois, contar o que achou.
-   **A etapa 3 não começa sem nova autorização.**
+1. **Usuário: experimentar o refino no Windows** — atualizar pela branch `claude/brave-fermat-zuqffm` e seguir o
+   [roteiro de uso](#roteiro-para-experimentar-no-windows). Se puder, rodar também o E2E no Edge
+   ([como](#para-conferir-a-auditoria-de-contraste-no-edge)) e, se a auditoria de contraste falhar de novo, mandar o
+   anexo `contraste-*.json`. Depois, contar o que achou. **A etapa 3 não começa sem nova autorização.**
 2. ~~Revisar a correção do código de saída no Windows~~ — **feito pelo usuário**: `tests\test_atualizador.py` →
    **38 passaram**, entre eles os 3 `test_cmd_*`, que executam o .bat inteiro por `cmd.exe /d /c` (sucesso = 0 numa
    atualização que troca o próprio .bat; recusa por alteração local = 1; Git sem alcançar o repositório = 2).
@@ -68,6 +71,175 @@ do SmartScreen no .bat baixado, estúdio aberto, sem internet e abrir o `iniciar
 6. **Sem internet**: desligar a rede e rodar → "Não consegui falar com o GitHub", código 2, janela aberta.
 7. ~~**Testes automatizados no Windows**~~ — **feito: 38 passaram** (`powershell.exe` 5.1, o `cmd.exe` e o Git do
    computador, em pastas temporárias, sem tocar na sua cópia nem nos seus dados).
+
+## Refino da etapa 2 (01/10/2026)
+
+Pedido do usuário depois de experimentar `a7beead`: [`refino-etapa2-2026-10-01.md`](planejamento/refino-etapa2-2026-10-01.md)
+(bytes exatos; SHA-256 `baeea4b1723eb2b0bd0d39f1730e7639b40440c91d3bde67c13323020c07a15d`). Direção registrada
+**antes de codificar**: [`docs/design/refino-etapa2.md`](design/refino-etapa2.md).
+
+### O que mudou (entregue)
+
+- **Páginas próprias do projeto: Estúdio · Biblioteca · Prompts.** Endereços `#/projeto/<id>` (com `?bloco=`),
+  `…/biblioteca`, `…/biblioteca/<item>?passo=…`, `…/biblioteca/novo?tipo=…`, `…/prompts/<cena>`; o nome do projeto e
+  a navegação com contadores aparecem nas três; a cena passa entre Estúdio e Prompts pelo endereço; "sair sem
+  salvar" protege as três. O Estúdio fica com Storyboard, Transcrição e Histórico.
+- **Biblioteca:** cartões com imagem, estado, *Falta aprovar: …* e **Próximo passo**; filtros por tipo. Dois
+  caminhos: **Criar meu personagem** (e *Novo cenário*, *Novo objeto*) e **Usar o exemplo do piloto** — só no
+  projeto do piloto (reconhecido pelo vídeo de origem, nunca pelo nome) e fechado até ser escolhido. **Entenda este
+  exemplo** mostra os frames de 40 s (`frame_021_040.000.jpg`) e 52 s (`frame_027_052.000.jpg`) pela rota de
+  assets, rotulados como frames da referência; frame ausente é dito como ausente.
+- **Cadastro guiado em 5 passos:** Quem é → Como aparece (uma aparência basta; outra é opcional; cenários e objetos
+  não falam em transformação) → Imagens de referência (opcional) → Onde aparece → Conferir. Salvar não aprova; o
+  mesmo item, as mesmas revisões e o mesmo histórico de antes.
+- **Prompts guiados:** Escolher cena → Conferir personagens e referências (cada pendência com link: *Abrir no
+  Estúdio* ou *Resolver na Biblioteca*) → Preparar texto (**Preparar prompt**) → Revisar. Texto legível primeiro;
+  campos em três seções que abrem e fecham (abertas quando falta campo obrigatório); agente, pacote e proposta numa
+  seção à parte, fechada. Nenhum botão de gerar ou de Flow.
+- **Ajustar início e fim** de um bloco (Estúdio › Intervalo): vizinhos; frames e falas perto de cada limite;
+  ±1 s, ±0,1 s, ±1 quadro, *Ir ao limite*, *Ouvir em volta (±1,5 s)*, **Usar este instante** em milésimos e campo
+  manual; extremos travados; antes de salvar, o efeito (o que o vizinho ganha ou perde, aprovações de bloco e de
+  prompt que ficam desatualizadas); falas com *"Pelos tempos registrados, esta fala passa do limite de X s em Y s"*
+  e link direto *Revisar início e fim desta fala*. **Frame de referência** (antes "Frame candidato") separado do
+  limite.
+- **Tocar bloco:** fim exclusivo. Ao terminar, o vídeo volta ~0,04 s para o último quadro de dentro do bloco e a
+  leitura diz *"Fim da prévia: Bloco 07 (36,70–38,50 s). O vídeo parou em 38,507 s e voltou para 38,460 s…"*, em vez
+  de mostrar o bloco seguinte; o tempo editorial não muda.
+- **Quadro exibido:** com `requestVideoFrameCallback` (Chrome/Edge), o painel mostra o tempo do quadro que o
+  navegador de fato pôs na tela, ao lado do tempo pedido. Defeito achado pelo E2E e corrigido: o Chromium às vezes
+  desenha o quadro buscado **antes** do evento `seeked` (sonda: `rvfc mediaTime=5.8 seeking=true` antes de
+  `seeked ct=5.8`), e o pedido feito só no `seeked` perdia esse quadro; agora o pedido fica sempre armado.
+
+**Seus dados, revisões e aprovações:** o refino **não tem migração** (o banco continua no esquema `0002` da etapa 2)
+e não regrava nada ao abrir. As páginas usam a mesma API; a única mudança do backend é somente leitura (o exemplo do
+piloto nas sugestões). Itens, aparências, imagens, cenas, prompts, propostas e decisões existentes aparecem nas
+páginas novas como estão. Nenhum dado real foi acessado daqui.
+
+### Commits
+
+| Commit | O que é |
+| --- | --- |
+| `91063c7` | Testes de imagem com IDs curtos + guarda no `conftest.py` (pendência 1) |
+| `a8716a5` | E2E: auditoria axe sobre a tela estável e evidência de contraste anexada (pendência 2) |
+| `f9f6c20` | Direção do refino (antes de codificar) |
+| `8cef192` | Biblioteca: exemplo do piloto com os frames de 40 s e 52 s (backend + 3 testes) |
+| `437f711` | Pedido de refino e relatório da revisão Windows, em bytes exatos |
+| `9d63ab1` | Páginas Biblioteca e Prompts, cadastro guiado, Prompts guiados (Vitest reescritos) |
+| `152be72` | "Ajustar início e fim" e fim exclusivo de "Tocar bloco" |
+| `d8b69f1` | E2E do refino, quadro exibido corrigido, capturas 01–20 refeitas e 31–40 novas |
+| commit deste STATUS | E2E de limites toca o original quando o navegador consegue; `OPERACAO.md`, `README.md`, STATUS |
+
+### Entregue × executado × não validado
+
+| Item | Situação |
+| --- | --- |
+| Refino (interface, rotas, backend do exemplo do piloto, docs) | **Entregue** |
+| `pytest`: **271 passaram**, 35 não executados (32 precisam de PowerShell, 3 do `cmd.exe`); Ruff (`check` e `format --check`) limpo; 54 hashes do `pacote/` conferidos pelo gancho | **Executado na nuvem, passou** (Python 3.11.15) |
+| Interface: `tsc`, **83 testes Vitest** (7 arquivos) e build Vite | **Executado na nuvem, passou** (Node 22.22.0) |
+| E2E Playwright, **5 testes**: etapa 1 (2), etapa 2 no piloto e num projeto novo (2) e limites (1) — servidor real, piloto real | **Executado na nuvem, passou** (Chromium 141.0.7390.37, Playwright 1.56.1; suíte inteira em 1,3–1,5 min; rodada 2 vezes, a última depois da última mudança) |
+| Axe-core (WCAG 2.2 A/AA): **21 auditorias** (12 da etapa 1, 8 da etapa 2, 1 do ajuste de limites), escuro e claro, 1366, 1280×720 e celular | **Executado: 0 violações de qualquer gravidade**. O contraste que o axe não decide sozinho (texto sobre degradê, sobre imagem, com pseudo-elemento) agora sai contado por motivo nas anotações |
+| Nenhum erro de página ou de console nos 5 E2E | **Executado, passou** (o teste falha se houver) |
+| Quadro exibido × quadros do arquivo: depois de buscar 5,50 s e 5,80 s, o quadro informado pelo navegador é o quadro do arquivo (ffprobe) que contém o instante | **Executado na nuvem, passou** (4 rodadas isoladas e 2 da suíte completa, todas): `5.5 s = quadro do arquivo em 5.5 s (+0.033 s)`, idem 5,8 s — **com a cópia VP9/Opus**, porque o Chromium daqui não toca HEVC. Os dois instantes caem no começo de um quadro (30 fps) |
+| Prévia "Tocar bloco 07": parou entre 38,500 e 38,516 s (7 rodadas) e voltou para 38,460 s; a legenda continua "Bloco 07" | **Executado na nuvem, passou** |
+| Mover o início do bloco 02 de 5,50 para 5,80 s pelo vídeo: bloco 01 ganha 0,30 s, sem lacuna; "Skinnier than me." passa a terminar 0,04 s antes do limite, continua uma fala só (32 entradas no SRT, a fala uma vez) | **Executado na nuvem, passou** |
+| Conferência visual: capturas 31–40 (`docs/capturas/`), escuro e claro, 1366 e 1280×720, página inteira nas telas longas; 01–20 refeitas (cabeçalho do projeto novo) | **Feita**. As antigas 21–30 mostravam as abas e saíram (continuam no histórico do Git) |
+| Refino no Windows: Edge, fontes, sua tela, seus dados da etapa 2 nas páginas novas | **Não validado** |
+| Quadro exibido com o **original HEVC** no Edge (o E2E de limites usa o original quando o navegador o toca; aqui só exercitou o caminho da cópia) | **Não validado** |
+| Uso real do pacote com um agente e upload de imagens reais suas | **Não validado** (como antes) |
+
+### Roteiro para experimentar no Windows
+
+Feche o estúdio, atualize pela branch `claude/brave-fermat-zuqffm` (`baixar-ou-atualizar.bat` ou `git pull`) e abra
+`scripts\iniciar.cmd` (ele recompila a interface). Se o seu banco ainda estiver na versão 1, a primeira abertura
+aplica a migração `0002` com backup antes (`data\alterlife\backups\studio-v1-…sqlite3`), como na entrega anterior.
+
+1. **Projetos** → piloto → **Abrir estúdio**. Abaixo do nome: **Estúdio · Biblioteca · Prompts**.
+2. **Biblioteca** → *Por onde começar*: **Ver o exemplo do piloto** → leia *Entenda este exemplo* (frames de 40 s e
+   52 s). Acrescente o que quiser como rascunho, ou feche o exemplo.
+3. **Criar meu personagem**: passe pelos 5 passos — nome, identidade e estilo; *"Não, uma aparência basta"*; uma
+   imagem sua em *Carregar imagens…* (opcional); as cenas em que aparece; em *Conferir*, aprove o cadastro e a
+   imagem. Repare que salvar não aprovou nada.
+4. **Prompts** → escolha uma cena com o personagem → leia *Conferir personagens e referências* (use os links se algo
+   faltar) → **Preparar prompt** → leia o texto → em *4. Revisar*, abra a seção *A cena: enquadramento, ação, câmera e
+   duração*, escreva a câmera → Ctrl+S → aprove.
+5. **Estúdio** → bloco 02 → **Tocar bloco 02**: no fim, o vídeo para dentro do bloco e a leitura diz onde parou.
+6. **Intervalo › Ajustar início e fim**: *Ir ao limite*, *Avançar 0,1 segundo* algumas vezes, veja "Vídeo em … ·
+   quadro exibido em …", as falas perto do limite e o quadro *Ao salvar:*. **Descartar** se não quiser mudar; ou
+   **Salvar limites** e veja o vizinho e a aprovação dele.
+7. Conte o que estranhou: textos, layout na sua tela, o que ficou confuso.
+
+### Para conferir a auditoria de contraste no Edge
+
+```powershell
+cd frontend
+npm run build
+$env:ALTERLIFE_E2E_CHANNEL = "msedge"
+npx playwright test
+```
+
+Se a auditoria falhar, a mensagem já traz as cores medidas (`texto #… sobre #…: N:1`) e a pasta
+`test-results\…` guarda `contraste-<tela>.json` (cores, cadeia de estilos, animações, hover/foco, tema, escala,
+navegador) e a captura do instante. O E2E de limites usa o FFmpeg só se o Edge não tocar o original.
+
+## Revisão Windows de a7beead: relato externo × o que foi reproduzido aqui
+
+### Relato externo (revisão independente no Windows, fora do repositório)
+
+Registrado em bytes exatos em [`revisao-windows-a7beead.md`](planejamento/revisao-windows-a7beead.md) (SHA-256
+`9fc6a0f25afb5415918a7ffc57b712b40a219a038bf5f262426ca7fd894fb8b3`). **Não foi executado por mim**; resumo:
+
+- Atualização da cópia de `b9a3d9e` para `a7beead` pelo próprio `baixar-ou-atualizar.bat`, via `cmd.exe`, retorno 0;
+  44 arquivos de `data\` e `alterlife.toml` com hashes iguais antes e depois. Sem login interativo novo, sem teste de
+  SmartScreen e sem abrir o app pelo atualizador.
+- Interface: 66 testes, tipos e build passaram; Ruff passou.
+- Backend (sem `test_atualizador.py`, já verificado em 38 casos): 263 passaram, 1 ignorado (link simbólico) e **2
+  erros**: os IDs automáticos dos parâmetros incluíam os bytes do JPEG, e `PYTEST_CURRENT_TEST` passava de 32 767
+  caracteres (`ValueError` no setup/teardown). Com IDs encurtados por um plugin em memória, os 5 casos passaram.
+- E2E no Edge: 2 passaram, **1 falhou** — o fluxo da etapa 1, logo na primeira auditoria (Projetos vazio):
+  `color-contrast (serious): .btn--primary > span`. Repetido isolado, falhou de novo; duas auditorias
+  diagnósticas separadas (via Node e via fixture do Playwright) **não reproduziram** (0 violações antes e depois de
+  esperar as fontes e 400 ms). O fluxo da etapa 2 passou (44,5 s).
+- Migração de uma cópia do banco real: versão 1 → 2, dez tabelas originais idênticas e backup idêntico ao banco de
+  partida. O banco real continua na versão 1 até o app abrir.
+
+### Pendência 1 — IDs dos testes de imagem (corrigida; `91063c7`)
+
+- **Reproduzido aqui (medida, não o erro do Windows):** o maior nome de caso coletado tinha **411 097 caracteres**
+  (`test_imagem_reconhecida_pelo_conteudo_com_dimensoes[…bytes do JPEG…]`). O `ValueError` em si é do Windows (limite
+  de variável de ambiente) e não acontece no Linux.
+- **Correção:** `ids=` curtos e descritivos nos dois parâmetros (`png-7x5`, `jpeg-do-piloto-576x1024`,
+  `webp-vp8x-640x360`, `webp-vp8l-300x533`, `webp-vp8-1080x1920`; `vazio`, `svg-com-script`, `html`, `texto`,
+  `png-truncado`, `jpeg-sem-quadro`, `gif`). Os bytes, os IDs dos assets, os nomes das imagens e a cobertura são os
+  mesmos. Maior nome de caso agora: **143 caracteres**.
+- **Guarda:** `conftest.py` recusa a coleta se algum nome de caso passar de 1 000 caracteres, dizendo qual.
+  **Executado:** falhou sobre o arquivo antigo e passa com a correção.
+- **Não executado no Windows.**
+
+### Pendência 2 — auditoria de contraste no Edge (investigada; causa não confirmada)
+
+O que **reproduzi na nuvem** (Chromium 141 headless; não tenho o Edge do Windows):
+
+- A primeira auditoria de Projetos vazio, em 8 instantes por rodada, com CPU normal e 6× mais lenta: **0
+  violações**, 0 animações em curso; o texto do botão principal mede `#0b1220` sobre `#7aa7ff` (contraste alto).
+- **Uma classe de falso positivo existe:** o axe mede as cores no instante. Auditando no meio de uma transição de
+  cor (logo depois de trocar o tema), ele acusou 2,29:1 e 1,02:1; com a tela parada, 0. Os botões têm transição de
+  cor de 120 ms (fundo, borda e texto).
+- **O seletor sugere outro estado da tela:** nesta tela há dois botões principais com `<span>` ("Importar o piloto"
+  e "Novo projeto"); com os dois presentes, o axe gera `a[href="#/novo?pacote=…"] > span` e `.btn--sm > span`, nunca
+  `.btn--primary > span` — esse seletor só sai quando há **um** botão principal com `<span>`. Se o seletor do relato
+  foi copiado como saiu, no Windows a tela auditada estava em outro estado (ex.: antes de o cartão do piloto
+  terminar de aparecer, ou no meio de uma troca). Isso é inferência, não reprodução.
+
+O que **mudou** (`a8716a5`), sem relaxar a regra (continua WCAG 2.2 A/AA, falha em séria/crítica):
+
+- antes de cada auditoria, `settle()` espera as fontes (`document.fonts.ready`) e o fim de transições/animações
+  finitas (até 5 s) e mais dois quadros de pintura;
+- se houver violação de contraste, a falha mostra as cores e a razão medidas e anexa `contraste-<tela>.json` (cores
+  do axe, cadeia de estilos, animações em curso, hover/foco, posição, tema, escala, janela, navegador) e a captura.
+
+**Não confirmado:** a causa no Edge do Windows. Se foi transição, a espera resolve; se a falha voltar, a evidência
+anexada diz o que o axe viu ([como rodar](#para-conferir-a-auditoria-de-contraste-no-edge)). **As cores não foram
+alteradas** e não há sinal de defeito permanente nelas.
 
 ## Etapa 2 — entrega (01/10/2026)
 
@@ -120,7 +292,7 @@ Para os quatro primeiros, o teste foi ajustado ou escrito antes e **falhou antes
 | E2E Playwright, 3 testes: etapa 1 (2) e **etapa 2** (`fluxo-etapa2.spec.ts`), servidor real e piloto real | **Executado na nuvem, passou** (Chromium 141.0.7390.37, Playwright 1.56.1) |
 | Axe-core (WCAG 2.2 A/AA) no E2E da etapa 2: 8 auditorias (sugestões, item, prompt aprovado, proposta em 1366 e 700 px, biblioteca e prompts no tema claro, prompts em 900 px) | **Executado: 0 violações de qualquer gravidade**; etapa 1: 12 auditorias, 0 violações |
 | Nenhum erro de página ou de console no E2E da etapa 2 | **Executado, passou** (o teste falha se houver) |
-| Conferência visual: 11 capturas reais (`docs/capturas/21`–`30` e `25b`), escuro e claro, 1366, 900 e 700 px; página inteira nas telas longas | **Feita** (defeitos 5–7 acima vieram dela). As capturas 01–20 são da etapa 1 e mostram a faixa de abas antiga |
+| Conferência visual: 11 capturas reais (`docs/capturas/21`–`30` e `25b`, hoje só no histórico do Git), escuro e claro, 1366, 900 e 700 px; página inteira nas telas longas | **Feita** (defeitos 5–7 acima vieram dela). Substituídas pelas 31–40 do refino |
 | Etapa 2 no Windows (navegador, fontes, Windows PowerShell, `start.ps1` com a migração `0002` sobre o seu banco da etapa 1) | **Não validado** |
 | Uso real do pacote com um agente (Claude ou outro) e importação da proposta devolvida por ele | **Não validado**: o E2E importa uma proposta escrita pelo teste no formato documentado |
 | Upload de imagens reais suas (JPEG/WebP grandes, fotos do celular) | **Não validado**: o E2E usa um PNG gerado no teste; os testes do backend cobrem PNG, JPEG, WebP e recusas |
@@ -136,21 +308,8 @@ Para os quatro primeiros, o teste foi ajustado ou escrito antes e **falhou antes
 
 ### Para experimentar no Windows
 
-Feche o estúdio, atualize pela branch `claude/brave-fermat-zuqffm` (`baixar-ou-atualizar.bat` ou `git pull`) e abra
-`scripts\iniciar.cmd`: ele recompila a interface. Na primeira abertura o banco recebe a migração `0002` e o backup
-`data\alterlife\backups\studio-v1-…sqlite3` é gravado antes; seus projetos e aprovações da etapa 1 continuam.
-
-1. Abra o projeto do piloto e aprove o **bloco 01** no storyboard (se ainda não estiver).
-2. **Biblioteca** → *Sugestões do piloto* → marque "6 verde" → *Acrescentar 1 como rascunho*. Aprove o item e a
-   variante "Antes da transformação" (clique no nome dela para abrir).
-3. *Escolher imagens…* com uma imagem sua (PNG/JPEG/WebP) e uma legenda; aprove a imagem.
-4. **Prompts** → bloco 01 → *Criar rascunho do prompt*; leia os campos, escreva a **Câmera**, Ctrl+S e aprove.
-5. Volte à **Biblioteca**, mude uma frase da identidade da 6 verde e salve → em **Prompts** o bloco 01 fica
-   "Aprovação desatualizada" com o motivo; escolha *Usar as versões atuais e manter o texto* (ou *Refazer pelo
-   modelo…*).
-6. *Pacote para o agente (.zip)*: abra o zip e veja o `LEIA-ME.md`. Se quiser, entregue-o ao Claude e importe a
-   `proposta.json` que ele devolver (*Importar proposta…*); compare e aceite só o que quiser.
-7. Conte o que estranhou: textos, layout na sua tela, desempenho, algo que faltou.
+Substituído pelo [roteiro do refino](#roteiro-para-experimentar-no-windows): as abas Biblioteca e Prompts desta
+entrega viraram páginas próprias.
 
 ## Revisão de `e13beb2` no Windows e correção do código de saída (01/10/2026)
 

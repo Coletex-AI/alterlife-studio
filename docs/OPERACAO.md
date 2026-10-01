@@ -10,8 +10,9 @@ Linux/macOS funcionam igual com `scripts/start.sh`.
 > deles, o .bat inteiro pelo `cmd.exe`); **a atualização da sua cópia real com login do GitHub ainda não foi
 > validada**, e o FFmpeg do seu computador não foi exercitado. Se algo
 > falhar, a mensagem do script costuma dizer o que fazer; a seção [Problemas comuns](#9-problemas-comuns)
-> cobre os casos previstos. **A etapa 2 (abas Biblioteca e Prompts) também ainda não rodou no Windows**: foi
-> testada na nuvem com o piloto real, no Chromium, incluindo o fluxo de ponta a ponta.
+> cobre os casos previstos. **A etapa 2 refinada (páginas Biblioteca e Prompts, cadastro guiado e "Ajustar início
+> e fim") ainda não rodou no Windows**: foi testada na nuvem com o piloto real, no Chromium, incluindo o fluxo de
+> ponta a ponta. A versão anterior da etapa 2 (com abas) foi experimentada por você no Windows.
 
 ## 1. Baixar e atualizar o projeto
 
@@ -176,11 +177,18 @@ A barra superior leva às telas; cada uma tem uma tarefa:
 |---|---|
 | **Projetos** | escolher um projeto (capa, progresso e próximo passo de cada um) ou começar o primeiro |
 | **Novo projeto** | assistente em etapas para importar um pacote ou criar um projeto vazio |
-| **Estúdio** | revisar e aprovar um projeto (abre pelo botão *Abrir estúdio*): abas Storyboard, Transcrição, Biblioteca, Prompts e Histórico |
+| **Projeto** | três páginas, com os botões **Estúdio · Biblioteca · Prompts** abaixo do nome do projeto (abre pelo botão *Abrir estúdio*) |
+| ↳ Estúdio | revisar e aprovar o vídeo: abas Storyboard, Transcrição e Histórico |
+| ↳ Biblioteca | cadastrar personagens, cenários e objetos e dizer onde aparecem ([Biblioteca](#biblioteca-etapa-2)) |
+| ↳ Prompts | preparar e revisar o prompt de cada cena ([Prompts](#prompts-etapa-2)) |
 | **Ambiente** | como o estúdio está rodando: servidor, pasta de dados e backup, FFmpeg, pastas de pacotes, revisor |
 
 Os três botões ao lado de *Novo projeto* escolhem o tema: **escuro**, **claro** ou **seguir o sistema** (a escolha
 fica guardada neste navegador). Se houver alteração não salva, sair da tela pede confirmação.
+
+Cada página tem o próprio endereço (ex.: `#/projeto/<id>/biblioteca`, `#/projeto/<id>/prompts/<cena>`,
+`#/projeto/<id>?bloco=<id>`): voltar e avançar do navegador funcionam, e recarregar a página reabre o mesmo ponto.
+Os botões do projeto mostram o que pede decisão (ex.: *Prompts 12 pendentes*, *Biblioteca vazia*).
 
 ### Importar o piloto (assistente)
 
@@ -213,21 +221,25 @@ proporção) pode receber um pacote depois: o próprio estúdio oferece "Importa
     dois blocos** (continua sendo uma fala só, nos dois blocos e no SRT).
   - Passe o mouse para ver o tempo, o bloco e a fala do ponto; clique para levar o vídeo ao instante. A
     legenda abaixo explica cada cor.
-- **Vídeo** (coluna da esquerda, acompanha a rolagem): "Tocar bloco" toca só o intervalo selecionado. Abaixo,
-  a fala do instante atual.
+- **Vídeo** (coluna da esquerda, acompanha a rolagem): **Tocar bloco NN** toca só o intervalo do bloco, com o fim
+  **exclusivo** — o instante do fim já é do bloco seguinte, então a prévia para antes dele. Ao terminar, o vídeo volta
+  ao último quadro de dentro do bloco (cerca de 0,04 s antes do fim) e aparece *"Fim da prévia: Bloco NN (…). O vídeo
+  parou em X s e voltou para Y s; o fim continua em Z s"*: a prévia nunca muda tempo nenhum. Abaixo, a fala do
+  instante atual.
 - **Frames observados**: clique para levar o vídeo ao instante; os do bloco selecionado ficam realçados e o
-  candidato tem a estrela.
+  frame de referência tem a estrela.
 - **Aba Storyboard**: no topo, a situação do storyboard inteiro; à esquerda a **lista de blocos** (clique ou
   ↑/↓; o vídeo vai para o início do bloco). À direita, o **painel do bloco**, nesta ordem:
   1. **Revisão humana** — estado, quem decidiu e em qual revisão; *Aprovar revisão N*, *Rejeitar…* (com motivo
      opcional) ou *Retirar aprovação*; e **Próximo pendente** para seguir para o próximo bloco não aprovado.
-  2. **Intervalo** — início e fim (aceita `12,5`, `12.5` ou `0:12,5`; "Usar X s" copia o tempo do vídeo). Mudar
-     um limite também move o do bloco vizinho; o aviso diz qual bloco muda e se a aprovação dele ficará
-     desatualizada. O primeiro bloco começa sempre em 0 e o último termina sempre no fim do vídeo (os blocos
-     cobrem o vídeo inteiro); para separar o começo ou o final, divida o bloco.
+  2. **Intervalo** — início e fim salvos e o botão **Ajustar início e fim** (veja
+     [Ajustar início e fim](#ajustar-início-e-fim-de-um-bloco)). O primeiro bloco começa sempre em 0 e o último
+     termina sempre no fim do vídeo (os blocos cobrem o vídeo inteiro); para separar o começo ou o final, divida o
+     bloco.
   3. **Descrição** — título, **visual observado** (o que aparece), **leitura narrativa** (interpretação, em
      itálico) e incertezas.
-  4. **Frame candidato** — marque o frame que representa o bloco.
+  4. **Frame de referência** — marque o frame que representa o bloco. É separado do limite: escolher outro frame
+     não move o início nem o fim.
   5. Barra **Salvar** — aparece fixa no rodapé enquanto houver alteração (*Descartar* desfaz). Decidir só é
      possível com tudo salvo: a decisão vale para a revisão salva.
   6. **Falas neste intervalo**, **Dividir ou unir** (com diálogo de confirmação explicando o efeito) e
@@ -236,9 +248,6 @@ proporção) pode receber um pacote depois: o próprio estúdio oferece "Importa
   ▶ toca o trecho; ✎ edita texto, tempos e "quem fala" (Ctrl+S salva, Esc cancela); *Aprovar*; ✕ rejeita;
   lixeira exclui (pede confirmação; fica no histórico). "Acrescentar fala que o ASR não transcreveu" cria uma
   fala manual (ex.: `[risos]`).
-- **Abas Biblioteca e Prompts** (etapa 2): veja [Biblioteca](#biblioteca-etapa-2) e [Prompts](#prompts-etapa-2).
-  Os contadores das abas mostram o que ainda pede decisão; em Prompts, ⟲ conta aprovações desatualizadas
-  (da biblioteca ou dos prompts) e "N propostas" as propostas de agente aguardando comparação.
 - **Aba Histórico do projeto**: importações, edições e decisões com data, revisor e etiqueta do tipo — inclusive
   as da biblioteca, das imagens e dos prompts.
 - Avisos curtos aparecem no canto inferior direito ao salvar, aprovar ou excluir.
@@ -246,69 +255,111 @@ proporção) pode receber um pacote depois: o próprio estúdio oferece "Importa
 Atalhos: ↑/↓ na lista de blocos; Alt+↑/↓ de qualquer lugar; Espaço (fora de campos) toca/pausa; Ctrl+S salva;
 ←/→ nos frames e nas abas.
 
+### Ajustar início e fim de um bloco
+
+No painel do bloco, **Intervalo › Ajustar início e fim** abre o ajuste no lugar do formulário (salve ou descarte
+antes as outras alterações do bloco). Abrir não muda nada; só **Salvar limites** cria uma revisão nova.
+
+- No topo, os três blocos: o anterior, este e o seguinte, com tempos e estado.
+- Um painel para cada limite — **Início — limite com o bloco NN** e **Fim — limite com o bloco NN**. O início do
+  primeiro bloco e o fim do último aparecem **travados**, com o motivo.
+- Em cada painel: o campo do tempo (aceita `5,8`, `5.8` ou `0:05,8`, até milésimos), **Ir ao limite**, buscas de
+  1 s, 0,1 s e cerca de 1 quadro para trás e para frente, **Ouvir em volta (±1,5 s)** e **Usar este instante
+  (X s)**, que copia o tempo do vídeo para o campo.
+- A linha *"Vídeo em X s · quadro exibido em Y s"*: o primeiro é o tempo pedido; o segundo, o quadro que o navegador
+  de fato pôs na tela (quando ele informa — Chrome e Edge informam). Eles podem diferir um pouco: o navegador para no
+  quadro mais próximo.
+- **Frames perto do limite** (dois antes, dois depois; clique para levar o vídeo) e **Falas perto deste limite**,
+  com o texto, o estado e a relação com o limite: *"Termina 0,04 s antes do limite"*, *"Termina exatamente no
+  limite"* ou *"Pelos tempos registrados, esta fala passa do limite de 5,50 s em 0,26 s"*. Os tempos das falas
+  automáticas são aproximados: confira ouvindo. **Ouvir a fala** toca só ela; **Revisar início e fim desta fala**
+  abre a fala na aba Transcrição.
+- **Ao salvar:** antes de salvar aparece o efeito — *"Este bloco passa a 5,80–16,50 s"*, *"O fim do bloco 01
+  passa de 5,50 s para 5,80 s (ele ganha 0,30 s)"*, quais aprovações de bloco e de prompt ficarão desatualizadas —
+  ou, se não der, por quê (*"O início precisa ser antes do fim"*). O vizinho acompanha: nunca há lacuna nem
+  sobreposição. As falas não mudam: continuam uma fala só cada uma, e as listras da linha do tempo são recalculadas
+  pelos tempos novos.
+- **Descartar** desfaz o rascunho; **Fechar** volta ao formulário do bloco.
+
 ### Biblioteca (etapa 2)
 
-A aba **Biblioteca** guarda os **personagens, cenários e objetos da adaptação**. Tudo nasce em **rascunho** e só
-vale depois da sua aprovação, sempre sobre a revisão exata.
+A página **Biblioteca** guarda **quem e o que aparece no vídeo**: personagens, cenários e objetos da adaptação.
+Tudo nasce em **rascunho** e só vale depois da sua aprovação, sempre sobre a revisão exata. **Salvar não é
+aprovar.**
 
-- **Novo item**: tipo, nome, **identidade** (o que define o item e não pode mudar entre os blocos) e **estilo**
-  (como deve parecer na adaptação). Sem identidade o item não pode ser aprovado. **Notas e incertezas** não entram
-  nos prompts.
-- **Sugestões do piloto** (só no piloto): rascunhos descritos a partir do storyboard e dos frames — 6 verde,
-  7 dourado, o cartaz, os frascos e o copo. Marque os que quiser e **Acrescentar como rascunho**; com "Também ligar
-  aos blocos sugeridos", o item já entra no elenco desses blocos. Nada é aprovado ao acrescentar, e o que já está
-  na biblioteca sai da lista. Nomes como "6 verde" são de trabalho: adapte à vontade.
-- **Variantes**: o mesmo item com outra aparência (ex.: *Antes* e *Depois da transformação*). A identidade
-  continua valendo; a variante diz o que muda. Cada variante tem revisão e aprovação próprias (clique no nome
-  para abrir).
-- **Imagens da adaptação**: **Escolher imagens…** carrega PNG, JPEG ou WebP (até 25 MB cada) para o item todo ou
-  para uma variante, com legenda opcional. O tipo é conferido pelo conteúdo do arquivo (SVG e outros são
-  recusados). Cada imagem tem revisão própria; **Trocar imagem** e **Desligar** ficam no histórico. Estas imagens
-  **não são frames do vídeo original**: os frames continuam no storyboard, só como observação.
-- **Blocos em que aparece**: marque os blocos e, se houver variantes, qual variante vale em cada um. Isso define o
-  elenco dos blocos e não muda a revisão do storyboard.
-- Editar identidade, estilo, nome ou tipo avisa antes de salvar: **prompts aprovados que usam o item ficam com a
-  aprovação desatualizada**. O mesmo vale para variantes, imagens e mudanças de elenco.
-- **Remover da biblioteca…** pede confirmação; o histórico guarda todas as revisões.
+**Por onde começar** — dois caminhos separados:
+
+- **Criar meu personagem** (ou *Novo cenário*, *Novo objeto*): do zero, com as suas palavras e imagens.
+- **Usar o exemplo do piloto** (só em projetos do piloto; fechado até você clicar em *Ver o exemplo do piloto*):
+  - **Entenda este exemplo** mostra dois frames de referência do vídeo original — 40 s (antes) e 52 s (depois) —
+    com o mesmo personagem em duas aparências. São frames do vídeo, **não imagens da adaptação**.
+  - Abaixo, os itens descritos a partir do piloto (6 verde, 7 dourado, o cartaz, os frascos, o copo). Marque os que
+    quiser e acrescente como rascunho; com *"Também ligar às cenas sugeridas"* eles já entram nessas cenas. Nada é
+    aprovado ao acrescentar, e os nomes são de trabalho.
+
+**Cadastro guiado**, em 5 passos (dá para ir a qualquer passo pela barra *Passos do cadastro*). No rodapé de cada
+passo: **Salvar e continuar** quando há alteração (senão *Continuar: próximo passo*), **Pular este passo** nos
+passos opcionais e *Voltar*; a situação ao lado diz *Alterações não salvas* ou *Tudo salvo.*
+
+1. **Quem é** — tipo, nome, **identidade** (o que não pode mudar entre as cenas; sem ela o item não pode ser
+   aprovado) e **estilo** (como deve parecer na adaptação). *Notas* não entram nos prompts.
+2. **Como aparece** — *"Não, uma aparência basta"* (o comum) ou *"Sim, cadastrar outra aparência"* (ex.: antes e
+   depois de uma transformação). As outras aparências são **opcionais**; a identidade continua valendo e a aparência
+   diz o que muda. Cenários e objetos não falam em transformação.
+3. **Imagens de referência** (opcional) — **Carregar imagens…**: PNG, JPEG ou WebP (até 25 MB cada), com legenda e
+   *Vale para:* o item todo ou uma aparência. O tipo é conferido pelo conteúdo do arquivo. Cada imagem tem revisão
+   própria e a etiqueta *sua adaptação* — os frames do vídeo continuam no Estúdio, só como observação.
+4. **Onde aparece** — marque as cenas (com miniatura e tempo); se houver mais de uma aparência, escolha qual vale em
+   cada cena. **Salvar cenas** muda quem aparece nas cenas, não a revisão do storyboard.
+5. **Conferir** — o resumo do cadastro (*O que falta revisar* lista o que ainda impede usar nos prompts) e a
+   aprovação de cada parte: o cadastro, cada aparência e cada imagem. No fim, **Preparar os prompts**. O histórico e
+   *Remover da biblioteca…* ficam em *Histórico e opções avançadas*.
+
+**Itens cadastrados** — cartões com imagem, estado, aparências, imagens e cenas, *"Falta aprovar: …"* e o
+**Próximo passo** de cada item; filtros *Todos · Personagens · Cenários · Objetos*.
+
+Mudar identidade, estilo, nome, uma aparência, uma imagem ou as cenas de um item **aprovado** avisa antes de
+salvar: o item volta a precisar de aprovação e os **prompts aprovados que o usam ficam desatualizados**.
 
 ### Prompts (etapa 2)
 
-A aba **Prompts** tem um prompt estruturado por bloco. A lista à esquerda acompanha o bloco selecionado no
-estúdio; ↑/↓ troca de bloco.
+A página **Prompts** tem um prompt por **cena** (bloco do vídeo). À esquerda a lista de cenas, com o estado de
+cada prompt (↑/↓ troca de cena); à direita a cena escolhida, em sequência — *Escolher cena → Conferir personagens e
+referências → Preparar texto → Revisar*:
 
-1. **Elenco do bloco**: quem aparece, nas versões atuais da biblioteca (**Editar elenco** acrescenta, tira ou
-   troca a variante).
-2. **Guias visuais**: o **frame do vídeo original** (etiqueta *vídeo original*) serve só de guia de
-   enquadramento; as **imagens da adaptação** (etiqueta *adaptação*) são as que você carregou na biblioteca.
-3. **Criar rascunho do prompt**: o estúdio monta os campos a partir do bloco e do elenco atuais, sem inventar
-   dados. A **câmera** fica em branco para você decidir.
-4. **Campos**: identidade, estilo, composição, ação, câmera, continuidade, evitar e duração planejada (em
-   segundos). Os marcados com * são necessários para aprovar. **Ctrl+S** salva só os campos alterados; cada
-   salvamento é uma revisão nova. O **Texto final** é montado dos campos salvos e tem o botão **Copiar**.
-5. **Revisão humana**: *Aprovar revisão N* só fica disponível com o bloco aprovado no storyboard, os itens,
-   variantes e imagens do elenco aprovados na biblioteca e os campos obrigatórios preenchidos; o cartão lista o
-   que falta.
-6. **Versões usadas nesta revisão**: o bloco, cada item, variante e imagem (com o SHA-256) exatos que esta
-   revisão usou. **Histórico deste prompt** guarda o texto de cada revisão.
+1. **Escolher cena** — o cabeçalho mostra a cena (número, tempo, título), a revisão e o estado dela no Estúdio,
+   com o link *Abrir no Estúdio*.
+2. **Conferir personagens e referências** — quem aparece, nas versões atuais (*Editar quem aparece* acrescenta, tira
+   ou troca a aparência), e as imagens. Se algo impede a aprovação, **Antes de aprovar, resolva:** lista cada
+   pendência com o link direto: *Abrir no Estúdio* (cena não aprovada) ou *Resolver na Biblioteca* (item, aparência
+   ou imagem não aprovados). O texto pode ser preparado mesmo assim; só a aprovação espera.
+3. **Preparar texto** — **Preparar prompt** monta o texto a partir da cena e de quem aparece, sem inventar dados (a
+   **câmera** fica em branco para você decidir). Primeiro aparece o **texto legível**, com **Copiar**.
+4. **Revisar** — a revisão humana (*Aprovar revisão N* só com cena, itens, aparências e imagens aprovados e os
+   campos com * preenchidos; o cartão lista o que falta) e **Editar prompt**: os campos em três seções que abrem e
+   fecham — *Quem aparece e estilo*, *A cena: enquadramento, ação, câmera e duração* e *Continuidade e o que
+   evitar* (as seções com campo obrigatório vazio já vêm abertas). **Ctrl+S** salva só os campos alterados; cada
+   salvamento é uma revisão nova. Depois, as **versões usadas nesta revisão** (cena, itens, aparências e imagens,
+   com o SHA-256) e o **histórico deste prompt**.
 
-**Quando algo muda depois** (o bloco no storyboard, um item, variante ou imagem da biblioteca, ou o elenco), o
-prompt aprovado fica com **Aprovação desatualizada** e aparece o aviso *"O que este prompt usou mudou depois desta
-revisão"*, com o que mudou. **Nada é atualizado sozinho**. Você escolhe:
+**Quando algo muda depois** (a cena no storyboard, um item, aparência ou imagem da biblioteca, ou quem aparece), o
+prompt aprovado fica com **Aprovação desatualizada** e aparece *"O que este prompt usou mudou depois desta
+revisão"*, com o nome do que mudou. **Nada é atualizado sozinho.** Você escolhe:
 
 - **Usar as versões atuais e manter o texto**: nova revisão com as versões atuais e os seus campos como estão;
-- **Refazer pelo modelo…** (pede confirmação): os campos voltam a ser montados a partir do bloco e do elenco
-  atuais; o texto anterior continua no histórico.
+- **Preparar o texto de novo…** (pede confirmação): os campos voltam a ser montados a partir da cena e de quem
+  aparece nela; o texto anterior continua no histórico.
 
-Em qualquer caso, a nova revisão precisa de uma nova aprovação.
-
-Prompts de blocos que foram unidos ou removidos aparecem no fim da lista, **só para leitura**.
+Em qualquer caso, a nova revisão precisa de uma nova aprovação. Prompts de cenas que foram unidas ou removidas
+aparecem no fim da lista, **só para leitura**. A página não tem botão de gerar nem de Flow: o prompt é só texto.
 
 ### Aprimorar com um agente (pacote e proposta)
 
 O estúdio **não chama nenhum agente nem API**: você leva o pacote a quem quiser (por exemplo, o Claude) e traz a
 resposta de volta.
 
-1. **Pacote para o agente (.zip)** (no topo da aba Prompts): leva `LEIA-ME.md` (instruções para o agente),
+1. **Pacote para o agente (.zip)** (na seção **Aprimorar com um agente (opcional)**, no fim da página Prompts,
+   fechada até você abrir; abre sozinha quando há proposta esperando): leva `LEIA-ME.md` (instruções para o agente),
    `pacote.json` (blocos, falas, elenco, biblioteca e prompts atuais, com as versões exatas),
    `proposta-modelo.json` (esqueleto da resposta), `imagens/` (imagens da adaptação) e `frames/` (frames do
    original usados como guia). O vídeo não vai.
@@ -317,7 +368,7 @@ resposta de volta.
 3. **Importar proposta…**: o arquivo é conferido inteiro (formato, campos, prompts deste projeto, revisões). Se
    algo estiver errado, aparece **"Proposta recusada: nada foi gravado."** com a lista dos erros. Uma proposta
    válida fica **pendente**: importar não aprova nem troca o texto de nenhum prompt, e nada nela é executado.
-4. No prompt do bloco aparece o cartão **Proposta de …**, com a **comparação campo a campo** (atual × proposto).
+4. No passo **Revisar** da cena aparece o cartão **Proposta de …**, com a **comparação campo a campo** (atual × proposto).
    Se o prompt mudou depois da revisão que o agente leu, o cartão avisa. Marque só o que quiser e clique em
    **Aceitar N campo(s) — nova revisão em rascunho**: os campos aceitos entram numa revisão nova, **não aprovada**.
    **Descartar proposta** não muda o prompt.
@@ -351,7 +402,7 @@ Menu **Exportar** no cabeçalho do estúdio (sempre o estado salvo):
 | Transcrição SRT | cada fala uma vez (no piloto recém-importado é idêntico ao SRT original) |
 | Pacote de revisão (.zip) | JSON, Markdown, SRT, frames e o vídeo de referência |
 
-O **pacote para o agente** (prompts) fica no topo da aba Prompts; veja
+O **pacote para o agente** (prompts) fica na seção *Aprimorar com um agente* da página Prompts; veja
 [Aprimorar com um agente](#aprimorar-com-um-agente-pacote-e-proposta).
 
 ## 5. Vídeo: HEVC e cópia de compatibilidade
