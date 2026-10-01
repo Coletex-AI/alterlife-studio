@@ -1,0 +1,132 @@
+"""Configuração local: valores padrão ← alterlife.toml ← variáveis de ambiente ← argumentos.
+
+Nada aqui guarda segredo. Caminhos relativos são resolvidos a partir da raiz do repositório.
+"""
+
+from __future__ import annotations
+
+import getpass
+import os
+import tomllib
+from collections.abc import Mapping
+from dataclasses import dataclass, field, replace
+from pathlib import Path
+from typing import Any
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
+DEFAULT_PORT = 8742
+LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
+
+
+def _default_reviewer() -> str:
+    try:
+        name = getpass.getuser().strip()
+    except Exception:  # noqa: BLE001 - getuser falha sem variáveis de usuário em alguns sistemas
+        name = ""
+    return name or "revisor local"
+
+
+@dataclass(frozen=True)
+class Settings:
+    data_dir: Path
+    import_roots: tuple[Path, ...]
+    frontend_dist: Path
+    host: str = "127.0.0.1"
+    port: int = DEFAULT_PORT
+    ffmpeg_path: str | None = None
+    ffmpeg_timeout_s: int = 900
+    max_import_file_bytes: int = 100 * 1024 * 1024
+    reviewer_name: str = field(default_factory=_default_reviewer)
+    extra_allowed_hosts: tuple[str, ...] = ()
+    dev_origins: tuple[str, ...] = ("http://127.0.0.1:5173", "http://localhost:5173")
+    config_file: Path | None = None
+
+    @property
+    def db_path(self) -> Path:
+        return self.data_dir / "studio.sqlite3"
+
+    @property
+    def projects_dir(self) -> Path:
+        return self.data_dir / "projects"
+
+    @property
+    def backups_dir(self) -> Path:
+        return self.data_dir / "backups"
+
+    @property
+    def is_loopback(self) -> bool:
+        return self.host in LOOPBACK_HOSTS
+
+    @property
+    def allowed_hosts(self) -> list[str]:
+        hosts = {"127.0.0.1", "localhost", "[::1]", *self.extra_allowed_hosts}
+        if not self.is_loopback:
+            hosts.add(self.host)
+        return sorted(hosts)
+
+    @property
+    def allowed_origins(self) -> list[str]:
+        port = self.port
+        origins = {f"http://127.0.0.1:{port}", f"http://localhost:{port}", f"http://[::1]:{port}"}
+        origins.update(self.dev_origins)
+        if not self.is_loopback:
+            origins.add(f"http://{self.host}:{port}")
+        return sorted(origins)
+
+    def with_overrides(self, **changes: Any) -> Settings:
+        return replace(self, **{k: v for k, v in changes.items() if v is not None})
+
+
+def _resolve(path_text: str, base: Path) -> Path:
+    path = Path(os.path.expandvars(os.path.expanduser(path_text)))
+    return path if path.is_absolute() else (base / path)
+
+
+def _read_toml(path: Path) -> dict[str, Any]:
+    with path.open("rb") as handle:
+        return tomllib.load(handle)
+
+
+def load_settings(env: Mapping[str, str] | None = None, config_file: Path | None = None) -> Settings:
+    """Monta a configuração. Ordem: padrão, alterlife.toml, ambiente (ALTERLIFE_*)."""
+    env = os.environ if env is None else env
+    if config_file is None:
+        configured = env.get("ALTERLIFE_CONFIG")
+        candidate = Path(configured) if configured else REPO_ROOT / "alterlife.toml"
+        config_file = candidate if candidate.is_file() else None
+    data = _read_toml(config_file) if config_file else {}
+
+    server = data.get("servidor", {})
+    storage = data.get("dados", {})
+    imports = data.get("importacao", {})
+    tools = data.get("ferramentas", {})
+    reviewer = data.get("revisor", {})
+
+    data_dir = _resolve(env.get("ALTERLIFE_DATA_DIR") or storage.get("diretorio") or "data/alterlife", REPO_ROOT)
+    roots_env = env.get("ALTERLIFE_IMPORT_ROOTS")
+    if roots_env:
+        root_texts = [item for item in roots_env.split(os.pathsep) if item.strip()]
+    else:
+        root_texts = list(imports.get("raizes") or ["pacote/piloto"])
+    import_roots = tuple(_resolve(text, REPO_ROOT) for text in root_texts)
+
+    max_mb = float(imports.get("tamanho_maximo_mb", 100))
+    if max_mb <= 0:
+        raise ValueError("importacao.tamanho_maximo_mb deve ser positivo")
+
+    ffmpeg = env.get("ALTERLIFE_FFMPEG") or tools.get("ffmpeg") or None
+    frontend_dist = _resolve(env.get("ALTERLIFE_FRONTEND_DIST") or "frontend/dist", REPO_ROOT)
+
+    settings = Settings(
+        data_dir=data_dir,
+        import_roots=import_roots,
+        frontend_dist=frontend_dist,
+        host=env.get("ALTERLIFE_HOST") or server.get("host") or "127.0.0.1",
+        port=int(env.get("ALTERLIFE_PORT") or server.get("porta") or DEFAULT_PORT),
+        ffmpeg_path=str(ffmpeg) if ffmpeg else None,
+        ffmpeg_timeout_s=int(tools.get("tempo_limite_ffmpeg_s", 900)),
+        max_import_file_bytes=int(max_mb * 1024 * 1024),
+        reviewer_name=(env.get("ALTERLIFE_REVIEWER") or reviewer.get("nome") or "").strip() or _default_reviewer(),
+        config_file=config_file,
+    )
+    return settings

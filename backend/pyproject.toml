@@ -1,0 +1,41 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "alterlife-studio"
+version = "0.1.0"
+description = "AlterLife Studio: estúdio pessoal de revisão e direção de vídeos (etapa 1: revisar o piloto)."
+requires-python = ">=3.11"
+dependencies = [
+  "fastapi>=0.142,<0.143",
+  "uvicorn>=0.54,<0.55",
+  "pydantic>=2.13,<3",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=9.1,<10",
+  "httpx>=0.28,<0.29",
+  "ruff>=0.16,<0.17",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/alterlife"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-ra"
+
+[tool.ruff]
+line-length = 110
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "SIM"]
+ignore = ["S101"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S"]

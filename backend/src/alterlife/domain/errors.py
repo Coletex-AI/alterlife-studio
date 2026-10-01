@@ -1,0 +1,55 @@
+"""Erros de domínio com código estável e mensagem em português para a interface."""
+
+from __future__ import annotations
+
+from typing import Any
+
+
+class DomainError(Exception):
+    """Erro previsto pelas regras do estúdio. `code` é estável; `message` é para o usuário."""
+
+    code = "domain_error"
+    http_status = 400
+
+    def __init__(self, message: str, *, code: str | None = None, **details: Any) -> None:
+        super().__init__(message)
+        self.message = message
+        if code is not None:
+            self.code = code
+        self.details = details
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"code": self.code, "message": self.message, **self.details}
+
+
+class NotFound(DomainError):
+    code = "not_found"
+    http_status = 404
+
+
+class RevisionConflict(DomainError):
+    """A revisão esperada não é a atual: nada foi gravado."""
+
+    code = "revision_conflict"
+    http_status = 409
+
+
+class InvalidOperation(DomainError):
+    """Dados ou operação incompatíveis com as regras (intervalo inválido, aprovação sem revisão...)."""
+
+    code = "invalid_operation"
+    http_status = 422
+
+
+class ImportRejected(DomainError):
+    """O pacote foi recusado antes de qualquer gravação."""
+
+    code = "import_rejected"
+    http_status = 422
+
+
+class ToolUnavailable(DomainError):
+    """Ferramenta local ausente ou inutilizável. É um resultado legítimo, nunca um sucesso fictício."""
+
+    code = "tool_unavailable"
+    http_status = 503
