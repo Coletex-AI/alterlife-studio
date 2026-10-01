@@ -1,4 +1,4 @@
-# Operação do AlterLife Studio (etapa 1)
+# Operação do AlterLife Studio (etapas 1 e 2)
 
 Guia prático para baixar, atualizar, instalar, usar, configurar e diagnosticar o estúdio no Windows.
 Linux/macOS funcionam igual com `scripts/start.sh`.
@@ -9,7 +9,8 @@ Linux/macOS funcionam igual com `scripts/start.sh`.
 > navegador). **O `baixar-ou-atualizar.bat` ainda não rodou no Windows** (nem o trecho do `cmd`, nem o
 > Windows PowerShell 5.1, nem o login do GitHub), e o FFmpeg do seu computador não foi exercitado. Se algo
 > falhar, a mensagem do script costuma dizer o que fazer; a seção [Problemas comuns](#9-problemas-comuns)
-> cobre os casos previstos.
+> cobre os casos previstos. **A etapa 2 (abas Biblioteca e Prompts) também ainda não rodou no Windows**: foi
+> testada na nuvem com o piloto real, no Chromium, incluindo o fluxo de ponta a ponta.
 
 ## 1. Baixar e atualizar o projeto
 
@@ -174,7 +175,7 @@ A barra superior leva às telas; cada uma tem uma tarefa:
 |---|---|
 | **Projetos** | escolher um projeto (capa, progresso e próximo passo de cada um) ou começar o primeiro |
 | **Novo projeto** | assistente em etapas para importar um pacote ou criar um projeto vazio |
-| **Estúdio** | revisar e aprovar um projeto (abre pelo botão *Abrir estúdio*) |
+| **Estúdio** | revisar e aprovar um projeto (abre pelo botão *Abrir estúdio*): abas Storyboard, Transcrição, Biblioteca, Prompts e Histórico |
 | **Ambiente** | como o estúdio está rodando: servidor, pasta de dados e backup, FFmpeg, pastas de pacotes, revisor |
 
 Os três botões ao lado de *Novo projeto* escolhem o tema: **escuro**, **claro** ou **seguir o sistema** (a escolha
@@ -234,11 +235,93 @@ proporção) pode receber um pacote depois: o próprio estúdio oferece "Importa
   ▶ toca o trecho; ✎ edita texto, tempos e "quem fala" (Ctrl+S salva, Esc cancela); *Aprovar*; ✕ rejeita;
   lixeira exclui (pede confirmação; fica no histórico). "Acrescentar fala que o ASR não transcreveu" cria uma
   fala manual (ex.: `[risos]`).
-- **Aba Histórico do projeto**: importações, edições e decisões com data, revisor e etiqueta do tipo.
+- **Abas Biblioteca e Prompts** (etapa 2): veja [Biblioteca](#biblioteca-etapa-2) e [Prompts](#prompts-etapa-2).
+  Os contadores das abas mostram o que ainda pede decisão; em Prompts, ⟲ conta aprovações desatualizadas
+  (da biblioteca ou dos prompts) e "N propostas" as propostas de agente aguardando comparação.
+- **Aba Histórico do projeto**: importações, edições e decisões com data, revisor e etiqueta do tipo — inclusive
+  as da biblioteca, das imagens e dos prompts.
 - Avisos curtos aparecem no canto inferior direito ao salvar, aprovar ou excluir.
 
 Atalhos: ↑/↓ na lista de blocos; Alt+↑/↓ de qualquer lugar; Espaço (fora de campos) toca/pausa; Ctrl+S salva;
 ←/→ nos frames e nas abas.
+
+### Biblioteca (etapa 2)
+
+A aba **Biblioteca** guarda os **personagens, cenários e objetos da adaptação**. Tudo nasce em **rascunho** e só
+vale depois da sua aprovação, sempre sobre a revisão exata.
+
+- **Novo item**: tipo, nome, **identidade** (o que define o item e não pode mudar entre os blocos) e **estilo**
+  (como deve parecer na adaptação). Sem identidade o item não pode ser aprovado. **Notas e incertezas** não entram
+  nos prompts.
+- **Sugestões do piloto** (só no piloto): rascunhos descritos a partir do storyboard e dos frames — 6 verde,
+  7 dourado, o cartaz, os frascos e o copo. Marque os que quiser e **Acrescentar como rascunho**; com "Também ligar
+  aos blocos sugeridos", o item já entra no elenco desses blocos. Nada é aprovado ao acrescentar, e o que já está
+  na biblioteca sai da lista. Nomes como "6 verde" são de trabalho: adapte à vontade.
+- **Variantes**: o mesmo item com outra aparência (ex.: *Antes* e *Depois da transformação*). A identidade
+  continua valendo; a variante diz o que muda. Cada variante tem revisão e aprovação próprias (clique no nome
+  para abrir).
+- **Imagens da adaptação**: **Escolher imagens…** carrega PNG, JPEG ou WebP (até 25 MB cada) para o item todo ou
+  para uma variante, com legenda opcional. O tipo é conferido pelo conteúdo do arquivo (SVG e outros são
+  recusados). Cada imagem tem revisão própria; **Trocar imagem** e **Desligar** ficam no histórico. Estas imagens
+  **não são frames do vídeo original**: os frames continuam no storyboard, só como observação.
+- **Blocos em que aparece**: marque os blocos e, se houver variantes, qual variante vale em cada um. Isso define o
+  elenco dos blocos e não muda a revisão do storyboard.
+- Editar identidade, estilo, nome ou tipo avisa antes de salvar: **prompts aprovados que usam o item ficam com a
+  aprovação desatualizada**. O mesmo vale para variantes, imagens e mudanças de elenco.
+- **Remover da biblioteca…** pede confirmação; o histórico guarda todas as revisões.
+
+### Prompts (etapa 2)
+
+A aba **Prompts** tem um prompt estruturado por bloco. A lista à esquerda acompanha o bloco selecionado no
+estúdio; ↑/↓ troca de bloco.
+
+1. **Elenco do bloco**: quem aparece, nas versões atuais da biblioteca (**Editar elenco** acrescenta, tira ou
+   troca a variante).
+2. **Guias visuais**: o **frame do vídeo original** (etiqueta *vídeo original*) serve só de guia de
+   enquadramento; as **imagens da adaptação** (etiqueta *adaptação*) são as que você carregou na biblioteca.
+3. **Criar rascunho do prompt**: o estúdio monta os campos a partir do bloco e do elenco atuais, sem inventar
+   dados. A **câmera** fica em branco para você decidir.
+4. **Campos**: identidade, estilo, composição, ação, câmera, continuidade, evitar e duração planejada (em
+   segundos). Os marcados com * são necessários para aprovar. **Ctrl+S** salva só os campos alterados; cada
+   salvamento é uma revisão nova. O **Texto final** é montado dos campos salvos e tem o botão **Copiar**.
+5. **Revisão humana**: *Aprovar revisão N* só fica disponível com o bloco aprovado no storyboard, os itens,
+   variantes e imagens do elenco aprovados na biblioteca e os campos obrigatórios preenchidos; o cartão lista o
+   que falta.
+6. **Versões usadas nesta revisão**: o bloco, cada item, variante e imagem (com o SHA-256) exatos que esta
+   revisão usou. **Histórico deste prompt** guarda o texto de cada revisão.
+
+**Quando algo muda depois** (o bloco no storyboard, um item, variante ou imagem da biblioteca, ou o elenco), o
+prompt aprovado fica com **Aprovação desatualizada** e aparece o aviso *"O que este prompt usou mudou depois desta
+revisão"*, com o que mudou. **Nada é atualizado sozinho**. Você escolhe:
+
+- **Usar as versões atuais e manter o texto**: nova revisão com as versões atuais e os seus campos como estão;
+- **Refazer pelo modelo…** (pede confirmação): os campos voltam a ser montados a partir do bloco e do elenco
+  atuais; o texto anterior continua no histórico.
+
+Em qualquer caso, a nova revisão precisa de uma nova aprovação.
+
+Prompts de blocos que foram unidos ou removidos aparecem no fim da lista, **só para leitura**.
+
+### Aprimorar com um agente (pacote e proposta)
+
+O estúdio **não chama nenhum agente nem API**: você leva o pacote a quem quiser (por exemplo, o Claude) e traz a
+resposta de volta.
+
+1. **Pacote para o agente (.zip)** (no topo da aba Prompts): leva `LEIA-ME.md` (instruções para o agente),
+   `pacote.json` (blocos, falas, elenco, biblioteca e prompts atuais, com as versões exatas),
+   `proposta-modelo.json` (esqueleto da resposta), `imagens/` (imagens da adaptação) e `frames/` (frames do
+   original usados como guia). O vídeo não vai.
+2. O agente devolve uma **`proposta.json`** (formato `alterlife.prompt_proposal/1`) só com os prompts e campos que
+   quiser mudar — um prompt com `fields` vazio faz o arquivo inteiro ser recusado.
+3. **Importar proposta…**: o arquivo é conferido inteiro (formato, campos, prompts deste projeto, revisões). Se
+   algo estiver errado, aparece **"Proposta recusada: nada foi gravado."** com a lista dos erros. Uma proposta
+   válida fica **pendente**: importar não aprova nem troca o texto de nenhum prompt, e nada nela é executado.
+4. No prompt do bloco aparece o cartão **Proposta de …**, com a **comparação campo a campo** (atual × proposto).
+   Se o prompt mudou depois da revisão que o agente leu, o cartão avisa. Marque só o que quiser e clique em
+   **Aceitar N campo(s) — nova revisão em rascunho**: os campos aceitos entram numa revisão nova, **não aprovada**.
+   **Descartar proposta** não muda o prompt.
+
+Nada na etapa 2 gera imagem ou vídeo, usa o Flow ou chama APIs pagas.
 
 ### Aprovar
 
@@ -251,6 +334,9 @@ Atalhos: ↑/↓ na lista de blocos; Alt+↑/↓ de qualquer lugar; Espaço (for
   O storyboard também precisa cobrir o vídeo inteiro, sem trecho de fora: se faltar algum (ex.: projeto antigo
   ou pacote importado assim), a barra do storyboard lista os trechos e a aprovação fica bloqueada até o ajuste.
   Qualquer mudança posterior deixa a aprovação do conjunto desatualizada.
+- Na biblioteca, item, variante e imagem são aprovados separadamente. Um **prompt** é desatualizado também
+  quando muda algo que ele usa, mesmo sem revisão nova dele: o cartão diz *"a revisão N foi aprovada, mas algo
+  que ela usa mudou depois"*.
 - O nome gravado nas decisões é o do usuário do Windows; troque em `alterlife.toml` (`[revisor] nome`).
 
 ### Exportar
@@ -263,6 +349,9 @@ Menu **Exportar** no cabeçalho do estúdio (sempre o estado salvo):
 | Storyboard Markdown | leitura humana com estados, incertezas e referências às falas |
 | Transcrição SRT | cada fala uma vez (no piloto recém-importado é idêntico ao SRT original) |
 | Pacote de revisão (.zip) | JSON, Markdown, SRT, frames e o vídeo de referência |
+
+O **pacote para o agente** (prompts) fica no topo da aba Prompts; veja
+[Aprimorar com um agente](#aprimorar-com-um-agente-pacote-e-proposta).
 
 ## 5. Vídeo: HEVC e cópia de compatibilidade
 
@@ -296,10 +385,13 @@ pasta-mãe em `[importacao] raizes`: o estúdio lista cada subpasta que tiver `s
 
 ## 7. Dados, backup e restauração
 
-- Tudo fica em `data\alterlife\`: `studio.sqlite3` (projetos, revisões, decisões, histórico), `projects\`
-  (cópias de mídia e cópias de compatibilidade) e `backups\`.
-- Antes de qualquer migração futura do banco, o estúdio grava um backup automático em
-  `data\alterlife\backups\studio-v<versão>-<data>.sqlite3`.
+- Tudo fica em `data\alterlife\`: `studio.sqlite3` (projetos, revisões, decisões, histórico, biblioteca e
+  prompts), `projects\` (cópias de mídia, cópias de compatibilidade e, em `projects\<id>\library\`, as imagens
+  da adaptação, guardadas pelo SHA-256) e `backups\`.
+- Antes de cada migração do banco, o estúdio grava um backup automático em
+  `data\alterlife\backups\studio-v<versão>-<data>.sqlite3`. Na primeira abertura com a etapa 2, o banco da
+  etapa 1 recebe a migração `0002` (biblioteca e prompts) e o backup `studio-v1-…` é gravado antes; projetos,
+  revisões e aprovações da etapa 1 continuam como estavam.
 - Backup manual: feche o estúdio e copie a pasta `data\alterlife` inteira. Para restaurar, feche o estúdio
   e coloque a cópia de volta.
 - Aprovações, revisões e histórico são imutáveis no banco (gatilhos SQLite impedem alteração).
@@ -328,6 +420,9 @@ pasta-mãe em `[importacao] raizes`: o estúdio lista cada subpasta que tiver `s
 | Vídeo não toca | use o painel de cópia de compatibilidade; sem FFmpeg instale-o ou configure `[ferramentas] ffmpeg` |
 | "Arquivo ausente" | no modo vínculo, o pacote mudou de lugar: reimporte em modo cópia |
 | Conflito de revisão | outra janela salvou antes; recarregue (suas alterações não salvas são descartadas) |
+| "Proposta recusada: nada foi gravado." | leia a lista de erros (campo desconhecido, prompt de outro projeto, item sem campos…), corrija a `proposta.json` e importe de novo |
+| "Aprovar revisão N" desabilitado num prompt | o cartão lista o que falta: aprovar o bloco no storyboard, os itens/variantes/imagens do elenco ou preencher a câmera |
+| Imagem recusada | só PNG, JPEG ou WebP até 25 MB; o tipo é lido do conteúdo, não da extensão |
 | Página em branco | rode `scripts\start.ps1 -Reinstalar`; confira se `frontend\dist\index.html` existe |
 | Interface antiga depois de atualizar | confira se o Node.js está instalado: sem ele o script avisa e usa a interface já compilada |
 | O `baixar-ou-atualizar.bat` parou | leia a mensagem: ele explica o motivo e o que fazer (tabela na [seção 1](#atualizar)); nada foi alterado |
