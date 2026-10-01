@@ -433,7 +433,9 @@ function PromptPanel({ entry, block, workspace, entities, proposals, mark, onCha
             <Callout tone="warning" title="O que este prompt usou mudou depois desta revisão." testId="prompt-changes">
               <ul>
                 {prompt.changes.map((change) => (
-                  <li key={`${change.kind}-${change.subject_id ?? change.label}`}>{change.message}</li>
+                  <li key={`${change.kind}-${change.subject_id ?? change.label}`}>
+                    <strong>{change.label}</strong>: {change.message}
+                  </li>
                 ))}
               </ul>
               <p>Nada é atualizado sozinho. Escolha:</p>
@@ -1053,10 +1055,10 @@ function ProposalCompare({
                 {field.label}
                 {!different && <span className="muted small"> (igual)</span>}
               </span>
-              <span role="cell" className="proposal__current">
+              <span role="cell" className="proposal__current" data-label={`Atual (rev ${prompt.revision})`}>
                 {fieldValue(prompt.fields, field.id) || <em className="muted">vazio</em>}
               </span>
-              <span role="cell" className="proposal__proposed">
+              <span role="cell" className="proposal__proposed" data-label="Proposto">
                 {fieldValue(proposal.fields, field.id) || <em className="muted">vazio</em>}
               </span>
             </div>

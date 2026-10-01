@@ -34,6 +34,10 @@ export function decisionSentence(review: ReviewInfo, currentRevision: number, fe
     return `${word("Aprovado", "Aprovada")} na revisão ${last.subject_revision} por ${last.actor_name} em ${formatDateTime(last.created_at)}.`;
   }
   if (review.state === "stale") {
+    // Prompts também ficam desatualizados sem nova revisão, quando muda algo que usam (bloco, elenco, imagens).
+    if (review.approved_revision === currentRevision) {
+      return `Aprovação desatualizada: a revisão ${currentRevision} foi aprovada, mas algo que ela usa mudou depois.`;
+    }
     return `Aprovação desatualizada: a revisão ${review.approved_revision ?? "?"} foi aprovada, mas o conteúdo agora está na revisão ${currentRevision}.`;
   }
   if (review.state === "rejected" && last) {

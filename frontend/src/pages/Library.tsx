@@ -295,6 +295,7 @@ function SuggestionsPanel({ projectId, onApplied }: { projectId: string; onAppli
         : "";
       notify(`${result.created.length} sugestão(ões) acrescentada(s) como rascunho, ${result.links_created} vínculo(s) com blocos.${missing}`);
       setChosen(new Set());
+      await suggestions.reload(); // o que entrou na biblioteca sai da lista
       await onApplied(result.created[0]?.id);
     } catch (failure) {
       setError(errorMessage(failure));

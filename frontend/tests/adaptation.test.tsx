@@ -232,14 +232,14 @@ describe("biblioteca", () => {
   it("acrescenta só as sugestões escolhidas, como rascunho", async () => {
     const user = userEvent.setup();
     vi.spyOn(api, "getLibrary").mockResolvedValue(library([], { suggestions_available: true }));
-    vi.spyOn(api, "pilotSuggestions").mockResolvedValue({
-      available: true,
-      items: [
-        { key: "cartaz", kind: "prop", name: "Cartaz", identity_spec: "Cartaz SLIM 6.", style_spec: "", notes: "", variants: [], block_labels: ["03"], already_added: false },
-        { key: "copo", kind: "prop", name: "Copo", identity_spec: "Copo de vidro.", style_spec: "", notes: "", variants: [], block_labels: ["05"], already_added: false },
-        { key: "6-verde", kind: "character", name: "6 verde", identity_spec: "", style_spec: "", notes: "", variants: [], block_labels: [], already_added: true },
-      ],
-    });
+    const items = (copoAdded: boolean) => [
+      { key: "cartaz", kind: "prop" as const, name: "Cartaz", identity_spec: "Cartaz SLIM 6.", style_spec: "", notes: "", variants: [], block_labels: ["03"], already_added: false },
+      { key: "copo", kind: "prop" as const, name: "Copo", identity_spec: "Copo de vidro.", style_spec: "", notes: "", variants: [], block_labels: ["05"], already_added: copoAdded },
+      { key: "6-verde", kind: "character" as const, name: "6 verde", identity_spec: "", style_spec: "", notes: "", variants: [], block_labels: [], already_added: true },
+    ];
+    vi.spyOn(api, "pilotSuggestions")
+      .mockResolvedValueOnce({ available: true, items: items(false) })
+      .mockResolvedValue({ available: true, items: items(true) });
     const apply = vi.spyOn(api, "applySuggestions").mockResolvedValue({ created: [entity({ id: "e5", name: "Copo", kind: "prop" })], skipped: [], links_created: 1, missing_block_labels: [] });
     renderApp(<Library workspace={workspace()} onDirtyChange={vi.fn()} onChanged={vi.fn()} />);
     await user.click(await screen.findByText(/Sugestões do piloto:/));
@@ -249,6 +249,9 @@ describe("biblioteca", () => {
     await user.click(screen.getByRole("button", { name: /Acrescentar 1 como rascunho/ }));
     expect(apply).toHaveBeenCalledWith(PROJECT, ["copo"], true);
     await waitFor(() => expect(toastText()).toContain("1 sugestão(ões) acrescentada(s) como rascunho"));
+    // A lista se atualiza: o que já entrou na biblioteca não aparece mais para escolher.
+    await waitFor(() => expect(screen.queryByRole("checkbox", { name: /Copo/ })).not.toBeInTheDocument());
+    expect(screen.getByText(/Sugestões do piloto:/).parentElement).toHaveTextContent("1 itens descritos");
   });
 
   it("recusa imagem que não é PNG, JPEG nem WebP sem enviar", async () => {
@@ -294,7 +297,8 @@ describe("prompts", () => {
     const user = userEvent.setup();
     const stale = prompt({
       review: review("stale", { approved_revision: 2 }),
-      changes: [{ kind: "entity", subject_id: "e1", label: "6 verde", recorded_revision: 1, current_revision: 2, message: "Personagem “6 verde” mudou: revisão 1 → 2." }],
+      // Mesmo formato do servidor: o nome vem em label; message só diz o que aconteceu.
+      changes: [{ kind: "entity", subject_id: "e1", label: "Personagem “6 verde”", recorded_revision: 1, current_revision: 2, message: "mudou da revisão 1 para a 2" }],
       blockers: [{ kind: "dependencies", label: "dependências", message: "Use as versões atuais antes de aprovar." }],
       can_approve: false,
     });
@@ -302,7 +306,9 @@ describe("prompts", () => {
     const refresh = vi.spyOn(api, "refreshPrompt").mockResolvedValue(prompt({ revision: 3 }));
     renderPrompts();
     const changes = await screen.findByTestId("prompt-changes");
-    expect(changes).toHaveTextContent("Personagem “6 verde” mudou: revisão 1 → 2.");
+    expect(changes).toHaveTextContent("Personagem “6 verde”: mudou da revisão 1 para a 2");
+    // A revisão aprovada é a atual: o que mudou foi algo que ela usa (não “revisão 2 → revisão 2”).
+    expect(screen.getByText("Aprovação desatualizada: a revisão 2 foi aprovada, mas algo que ela usa mudou depois.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Aprovar revisão 2" })).toBeDisabled();
     expect(screen.getByTestId("review-blockers")).toHaveTextContent("Use as versões atuais antes de aprovar.");
     expect(refresh).not.toHaveBeenCalled();
@@ -317,7 +323,7 @@ describe("prompts", () => {
 
   it("refazer pelo modelo pede confirmação", async () => {
     const user = userEvent.setup();
-    mockPromptsApi(prompt({ changes: [{ kind: "block", label: "bloco", recorded_revision: 1, current_revision: 2, message: "O bloco mudou." }] }));
+    mockPromptsApi(prompt({ changes: [{ kind: "block", label: "Bloco 01", recorded_revision: 1, current_revision: 2, message: "mudou da revisão 1 para a 2 no storyboard" }] }));
     const refresh = vi.spyOn(api, "refreshPrompt").mockResolvedValue(prompt({ revision: 3 }));
     renderPrompts();
     await user.click(await screen.findByRole("button", { name: "Refazer pelo modelo…" }));
