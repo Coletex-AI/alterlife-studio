@@ -37,5 +37,8 @@ src = ["src", "tests"]
 select = ["E", "F", "W", "I", "B", "UP", "S", "SIM"]
 ignore = ["S101", "E501"]  # comprimento de linha fica a cargo do ruff format
 
+[tool.ruff.lint.isort]
+known-first-party = ["alterlife"]
+
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["S"]

@@ -5,6 +5,7 @@ from __future__ import annotations
 import dataclasses
 import io
 import json
+import sqlite3
 import zipfile
 
 import pytest
@@ -286,3 +287,150 @@ def test_resumo_do_projeto_traz_capa_e_estados(client, imported):
         "/api/projects", json={"name": "Vazio", "language": "pt-BR", "aspect_ratio": "9:16"}
     ).json()
     assert empty["cover_frame_id"] is None and empty["storyboard_state"] is None
+
+
+# ------------------------------------------------------------- partição do vídeo inteiro
+
+
+def _rastro(client, project_id, kind, item_id):
+    """O que uma recusa não pode mudar: o item, as revisões dele, o projeto e o histórico."""
+    ws = client.get(f"/api/projects/{project_id}").json()
+    items = ws["blocks"] if kind == "blocks" else ws["segments"]
+    item = next(i for i in items if i["id"] == item_id)
+    revisions = client.get(f"/api/{kind}/{item_id}/revisions").json()
+    history = client.get(f"/api/projects/{project_id}/history").json()
+    return item, revisions, ws["project"], history
+
+
+def test_extremos_do_storyboard_ficam_no_inicio_e_no_fim_do_video(client, imported):
+    project_id, ws = imported
+    first, last = ws["blocks"][0], ws["blocks"][-1]
+    for block, patch, text in (
+        (first, {"source_start_us": 1_000_000}, "O primeiro bloco começa sempre em 0,00 s"),
+        (last, {"source_end_us": 68_000_000}, "O último bloco termina sempre em 69,40 s"),
+    ):
+        before = _rastro(client, project_id, "blocks", block["id"])
+        response = client.patch(f"/api/blocks/{block['id']}", json={"expected_revision": 1, "patch": patch})
+        assert response.status_code == 422, response.text
+        assert response.json()["detail"]["code"] == "partition_edge"
+        assert text in response.json()["detail"]["message"]
+        assert _rastro(client, project_id, "blocks", block["id"]) == before
+    # Com a partição intacta, aprovar os 12 blocos libera a aprovação do conjunto.
+    for block in ws["blocks"]:
+        approved = client.post(
+            "/api/approvals",
+            json={"subject_type": "storyboard_block", "subject_id": block["id"], "subject_revision": 1},
+        )
+        assert approved.status_code == 200
+    review = client.get(f"/api/projects/{project_id}").json()["storyboard_review"]
+    assert review["can_approve"] is True and review["problems"] == []
+
+
+def test_storyboard_sem_cobertura_nao_e_aprovado_pela_api(settings, client, imported):
+    project_id, ws = imported
+    # Dados como os que a versão anterior deixava gravar: 0–1 s e 68–69,4 s fora dos blocos.
+    with sqlite3.connect(settings.db_path) as conn:
+        conn.execute(
+            "UPDATE storyboard_blocks SET source_start_us = 1000000 WHERE id = ?", (ws["blocks"][0]["id"],)
+        )
+        conn.execute(
+            "UPDATE storyboard_blocks SET source_end_us = 68000000 WHERE id = ?", (ws["blocks"][-1]["id"],)
+        )
+    for block in ws["blocks"]:
+        client.post(
+            "/api/approvals",
+            json={"subject_type": "storyboard_block", "subject_id": block["id"], "subject_revision": 1},
+        )
+    current = client.get(f"/api/projects/{project_id}").json()
+    review = current["storyboard_review"]
+    assert review["counts"]["approved"] == 12
+    assert review["can_approve"] is False
+    assert review["problems"] == [
+        "O trecho 0,00–1,00 s, no início do vídeo, não está em nenhum bloco.",
+        "O trecho 68,00–69,40 s, no fim do vídeo, não está em nenhum bloco.",
+    ]
+    history = client.get(f"/api/projects/{project_id}/history").json()
+    refused = client.post(
+        "/api/approvals",
+        json={"subject_type": "storyboard", "subject_id": project_id, "subject_revision": review["revision"]},
+    )
+    assert refused.status_code == 422
+    assert refused.json()["detail"]["code"] == "storyboard_coverage"
+    assert refused.json()["detail"]["problems"] == review["problems"]
+    assert client.get(f"/api/projects/{project_id}/history").json() == history
+    assert client.get(f"/api/projects/{project_id}").json()["storyboard_review"]["last_decision"] is None
+
+
+# ------------------------------------------------------------- null em campos obrigatórios
+
+BLOCK_REQUIRED = [
+    "title",
+    "source_start_us",
+    "source_end_us",
+    "observed_visual",
+    "narrative_inference",
+    "uncertainty_notes",
+    "frame_asset_ids",
+]
+SEGMENT_REQUIRED = ["start_us", "end_us", "text"]
+
+
+@pytest.mark.parametrize("field", BLOCK_REQUIRED)
+def test_null_em_campo_obrigatorio_do_bloco_retorna_422_sem_alterar_nada(client, imported, field):
+    project_id, ws = imported
+    block = ws["blocks"][3]
+    before = _rastro(client, project_id, "blocks", block["id"])
+    # Junto vai uma mudança válida, que também não pode ser aplicada.
+    patch = {"uncertainty_notes": "Mudança válida que não pode entrar."} | {field: None}
+    response = client.patch(f"/api/blocks/{block['id']}", json={"expected_revision": 1, "patch": patch})
+    assert response.status_code == 422, response.text
+    detail = response.json()["detail"]
+    assert detail["code"] == "validation_error"
+    assert detail["message"].startswith(f"patch.{field}:") and "null" in detail["message"]
+    assert _rastro(client, project_id, "blocks", block["id"]) == before
+
+
+@pytest.mark.parametrize("field", SEGMENT_REQUIRED)
+def test_null_em_campo_obrigatorio_da_fala_retorna_422_sem_alterar_nada(client, imported, field):
+    project_id, ws = imported
+    segment = ws["segments"][2]
+    before = _rastro(client, project_id, "segments", segment["id"])
+    patch = {"speaker_label": "7"} | {field: None}
+    response = client.patch(f"/api/segments/{segment['id']}", json={"expected_revision": 1, "patch": patch})
+    assert response.status_code == 422, response.text
+    detail = response.json()["detail"]
+    assert detail["code"] == "validation_error"
+    assert detail["message"].startswith(f"patch.{field}:") and "null" in detail["message"]
+    assert _rastro(client, project_id, "segments", segment["id"]) == before
+
+
+def test_campos_omitidos_ficam_e_quem_fala_pode_ser_limpo_com_null(client, imported):
+    _, ws = imported
+    block, segment = ws["blocks"][2], ws["segments"][4]
+    edited = client.patch(
+        f"/api/blocks/{block['id']}", json={"expected_revision": 1, "patch": {"title": "Só o título"}}
+    )
+    assert edited.status_code == 200
+    kept = {k: block[k] for k in ("source_start_us", "source_end_us", "observed_visual", "frame_asset_ids")}
+    assert {k: edited.json()[k] for k in kept} == kept and edited.json()["title"] == "Só o título"
+    named = client.patch(
+        f"/api/segments/{segment['id']}", json={"expected_revision": 1, "patch": {"speaker_label": "7"}}
+    )
+    assert named.json()["speaker_label"] == "7" and named.json()["text"] == segment["text"]
+    cleared = client.patch(
+        f"/api/segments/{segment['id']}", json={"expected_revision": 2, "patch": {"speaker_label": None}}
+    )
+    assert cleared.status_code == 200
+    assert cleared.json()["speaker_label"] is None and cleared.json()["revision"] == 3
+    assert (cleared.json()["start_us"], cleared.json()["end_us"]) == (segment["start_us"], segment["end_us"])
+
+
+def test_openapi_mostra_campos_obrigatorios_sem_null(client):
+    schemas = client.get("/openapi.json").json()["components"]["schemas"]
+    for name, fields in (("BlockPatch", BLOCK_REQUIRED), ("SegmentPatch", SEGMENT_REQUIRED)):
+        assert "required" not in schemas[name]  # tudo pode ser omitido
+        for field in fields:
+            prop = schemas[name]["properties"][field]
+            assert "null" not in json.dumps(prop), (name, field, prop)
+    speaker = schemas["SegmentPatch"]["properties"]["speaker_label"]
+    assert {"type": "null"} in speaker["anyOf"]

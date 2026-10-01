@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from decimal import Decimal
+
 import pytest
 
 from alterlife.domain.errors import InvalidOperation, NotFound, RevisionConflict
@@ -123,6 +125,160 @@ def test_frame_candidato_precisa_ser_do_projeto(db, store, pilot):
     assert edited.frame_asset_ids == [chosen]
     with pytest.raises(InvalidOperation):
         update_block(db, block.id, 2, BlockPatch(frame_asset_ids=["inexistente"]), ACTOR)
+
+
+# ------------------------------------------------------------- partição do vídeo inteiro
+
+DURACAO = 69_400_000
+
+
+def _rastro(db, store, project_id):
+    """O que uma recusa não pode mudar: blocos, revisões de cada bloco e do conjunto, decisões e histórico."""
+    current = ws(db, store, project_id)
+    return (
+        [
+            (b.id, b.revision, b.source_start_us, b.source_end_us, b.title, b.review.state)
+            for b in current.blocks
+        ],
+        {b.id: [r.revision for r in block_revisions(db, b.id)] for b in current.blocks},
+        current.project.storyboard_revision,
+        current.storyboard_review.model_dump(),
+        [(h.id, h.summary) for h in project_history(db, project_id)],
+    )
+
+
+def _particao_completa(blocks, duration):
+    assert blocks[0].source_start_us == 0
+    assert blocks[-1].source_end_us == duration
+    for left, right in zip(blocks, blocks[1:], strict=False):
+        assert left.source_end_us == right.source_start_us
+
+
+@pytest.mark.parametrize(
+    ("index", "patch", "mensagem"),
+    [
+        (0, {"source_start_us": 1_000_000}, "primeiro bloco começa sempre em 0,00 s"),  # o caso relatado
+        (0, {"source_start_us": 1, "title": "Cartaz"}, "primeiro bloco começa sempre em 0,00 s"),
+        (11, {"source_end_us": 68_000_000}, "último bloco termina sempre em 69,40 s"),  # o caso relatado
+        (11, {"source_end_us": DURACAO - 1, "title": "Final"}, "último bloco termina sempre em 69,40 s"),
+    ],
+)
+def test_extremos_nao_deixam_trecho_do_video_fora_dos_blocos(db, store, pilot, index, patch, mensagem):
+    block = ws(db, store, pilot).blocks[index]
+    before = _rastro(db, store, pilot)
+    with pytest.raises(InvalidOperation) as info:
+        update_block(db, block.id, 1, BlockPatch(**patch), ACTOR)
+    assert info.value.code == "partition_edge"
+    assert mensagem in info.value.message
+    # Nada foi gravado: nem o título enviado junto, nem revisão, nem histórico.
+    assert _rastro(db, store, pilot) == before
+    _particao_completa(ws(db, store, pilot).blocks, DURACAO)
+
+
+def test_limites_internos_dos_extremos_continuam_editaveis(db, store, pilot):
+    blocks = ws(db, store, pilot).blocks
+    # Reenviar o próprio extremo não é mudança; mover o limite interno ajusta o vizinho.
+    update_block(db, blocks[0].id, 1, BlockPatch(source_start_us=0, source_end_us=6_000_000), ACTOR)
+    update_block(db, blocks[11].id, 1, BlockPatch(source_start_us=63_000_000, source_end_us=DURACAO), ACTOR)
+    after = ws(db, store, pilot).blocks
+    assert after[0].source_end_us == after[1].source_start_us == 6_000_000
+    assert after[10].source_end_us == after[11].source_start_us == 63_000_000
+    _particao_completa(after, DURACAO)
+
+
+def test_bloco_unico_fica_preso_ao_inicio_e_ao_fim(db, store, pilot):
+    current = ws(db, store, pilot)
+    while len(current.blocks) > 1:
+        first, second = current.blocks[0], current.blocks[1]
+        merge_with_next(db, first.id, first.revision, second.id, second.revision, ACTOR)
+        current = ws(db, store, pilot)
+    only = current.blocks[0]
+    assert (only.source_start_us, only.source_end_us) == (0, DURACAO)
+    for patch in (BlockPatch(source_start_us=500_000), BlockPatch(source_end_us=69_000_000)):
+        with pytest.raises(InvalidOperation) as info:
+            update_block(db, only.id, only.revision, patch, ACTOR)
+        assert info.value.code == "partition_edge"
+    edited = update_block(db, only.id, only.revision, BlockPatch(title="Tudo"), ACTOR)
+    assert (edited.source_start_us, edited.source_end_us) == (0, DURACAO)
+
+
+def _aprovar_blocos(db, store, project_id):
+    for block in ws(db, store, project_id).blocks:
+        if block.review.state != ReviewState.APPROVED:
+            approve_subject(db, SubjectType.STORYBOARD_BLOCK, block.id, block.revision, ACTOR)
+
+
+def _abrir_trechos_sem_bloco(db, project_id):
+    """Simula dados gravados por versão anterior à correção: início e fim do vídeo fora dos blocos."""
+    with db.transaction() as conn:
+        rows = conn.execute(
+            "SELECT id FROM storyboard_blocks WHERE project_id = ? AND deleted = 0 ORDER BY source_start_us",
+            (project_id,),
+        ).fetchall()
+        conn.execute("UPDATE storyboard_blocks SET source_start_us = 1000000 WHERE id = ?", (rows[0]["id"],))
+        conn.execute("UPDATE storyboard_blocks SET source_end_us = 68000000 WHERE id = ?", (rows[-1]["id"],))
+
+
+def test_storyboard_com_trecho_sem_bloco_nao_pode_ser_aprovado(db, store, pilot):
+    _abrir_trechos_sem_bloco(db, pilot)
+    _aprovar_blocos(db, store, pilot)
+    review = ws(db, store, pilot).storyboard_review
+    assert review.counts[ReviewState.APPROVED] == review.total == 12
+    assert not review.can_approve
+    assert review.problems == [
+        "O trecho 0,00–1,00 s, no início do vídeo, não está em nenhum bloco.",
+        "O trecho 68,00–69,40 s, no fim do vídeo, não está em nenhum bloco.",
+    ]
+    history = project_history(db, pilot)
+    with pytest.raises(InvalidOperation) as info:
+        approve_subject(db, SubjectType.STORYBOARD, pilot, review.revision, ACTOR)
+    assert info.value.code == "storyboard_coverage"
+    assert "não cobre o vídeo inteiro" in info.value.message
+    assert project_history(db, pilot) == history
+    assert ws(db, store, pilot).storyboard_review.last_decision is None
+
+
+def test_trecho_sem_bloco_pode_ser_reparado_e_entao_aprovado(db, store, pilot):
+    _abrir_trechos_sem_bloco(db, pilot)
+    current = ws(db, store, pilot).blocks
+    # Voltar ao extremo é permitido; ir para outro valor que não seja o extremo, não.
+    with pytest.raises(InvalidOperation):
+        update_block(db, current[0].id, 1, BlockPatch(source_start_us=500_000), ACTOR)
+    update_block(db, current[0].id, 1, BlockPatch(source_start_us=0), ACTOR)
+    update_block(db, current[-1].id, 1, BlockPatch(source_end_us=DURACAO), ACTOR)
+    _particao_completa(ws(db, store, pilot).blocks, DURACAO)
+    _aprovar_blocos(db, store, pilot)
+    review = ws(db, store, pilot).storyboard_review
+    assert review.can_approve and review.problems == []
+    outcome = approve_subject(db, SubjectType.STORYBOARD, pilot, review.revision, ACTOR)
+    assert outcome.aggregate.state == ReviewState.APPROVED
+
+
+def test_aprovacao_antiga_de_storyboard_sem_cobertura_nao_vale(db, store, pilot):
+    _aprovar_blocos(db, store, pilot)
+    approve_subject(db, SubjectType.STORYBOARD, pilot, 1, ACTOR)
+    assert ws(db, store, pilot).storyboard_review.state == ReviewState.APPROVED
+    _abrir_trechos_sem_bloco(db, pilot)
+    review = ws(db, store, pilot).storyboard_review
+    assert review.state == ReviewState.STALE
+    assert not review.can_approve and len(review.problems) == 2
+
+
+def test_pacote_que_nao_cobre_o_video_entra_mas_trava_a_aprovacao_do_conjunto(db, store, mini_package):
+    mini_package.scenes[0]["start"] = Decimal("0.5")
+    mini_package.scenes[-1]["end"] = Decimal("9.5")
+    mini_package.write()
+    result = import_pilot(db, store, mini_package.root, mode="link")
+    coverage = next(d for d in result.diagnostics if d.code == "storyboard_partial_coverage")
+    assert coverage.level == "warning"
+    assert "aprovação do storyboard inteiro" in coverage.message
+    _aprovar_blocos(db, store, result.project_id)
+    review = ws(db, store, result.project_id).storyboard_review
+    assert not review.can_approve
+    assert review.problems == [
+        "O trecho 0,00–0,50 s, no início do vídeo, não está em nenhum bloco.",
+        "O trecho 9,50–10,00 s, no fim do vídeo, não está em nenhum bloco.",
+    ]
 
 
 # ------------------------------------------------------------- dividir e unir

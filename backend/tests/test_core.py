@@ -7,9 +7,11 @@ from decimal import Decimal
 from pathlib import Path
 
 import pytest
+from pydantic import ValidationError
 
 from alterlife.domain.errors import InvalidOperation, RevisionConflict
-from alterlife.domain.models import Decision, DecisionInfo, ReviewState, SubjectType
+from alterlife.domain.models import BlockPatch, Decision, DecisionInfo, ReviewState, SegmentPatch, SubjectType
+from alterlife.domain.partition import coverage_problems
 from alterlife.domain.revisions import (
     check_aggregate_decision,
     check_item_decision,
@@ -125,6 +127,85 @@ def test_conjunto_aprovado_fica_desatualizado_se_um_item_mudar():
         decisions,
     )
     assert item_revoked.state == ReviewState.STALE
+
+
+def test_conjunto_sem_cobertura_nao_pode_ser_aprovado_nem_continua_aprovado():
+    problems = ["O trecho 0,00–1,00 s, no início do vídeo, não está em nenhum bloco."]
+    review = derive_aggregate_review(
+        SubjectType.STORYBOARD, "p", 5, [ReviewState.APPROVED] * 3, [], problems=problems
+    )
+    assert not review.can_approve and review.problems == problems
+    with pytest.raises(InvalidOperation) as info:
+        check_aggregate_decision(Decision.APPROVED, review, "blocos")
+    assert info.value.code == "storyboard_coverage"
+    assert info.value.details["problems"] == problems
+    approved_before = derive_aggregate_review(
+        SubjectType.STORYBOARD,
+        "p",
+        5,
+        [ReviewState.APPROVED] * 3,
+        [_decision(5, Decision.APPROVED)],
+        problems=problems,
+    )
+    assert approved_before.state == ReviewState.STALE
+
+
+# ------------------------------------------------------------- partição do vídeo
+
+
+def test_particao_completa_nao_tem_problemas():
+    assert coverage_problems([(0, 5_500_000), (5_500_000, 69_400_000)], 69_400_000) == []
+    assert coverage_problems([], 69_400_000) == []
+
+
+def test_particao_aponta_cada_trecho_fora_dos_blocos():
+    blocks = [(1_000_000, 4_000_000), (4_500_000, 7_000_000), (6_500_000, 9_000_000)]
+    assert coverage_problems(blocks, 10_000_000) == [
+        "O trecho 0,00–1,00 s, no início do vídeo, não está em nenhum bloco.",
+        "O trecho 4,00–4,50 s, entre os blocos 01 e 02, não está em nenhum bloco.",
+        "Os blocos 02 e 03 se sobrepõem em 6,50–7,00 s.",
+        "O trecho 9,00–10,00 s, no fim do vídeo, não está em nenhum bloco.",
+    ]
+    assert coverage_problems([(0, 11_000_000)], 10_000_000) == ["O bloco 01 passa do fim do vídeo (10,00 s)."]
+
+
+# ------------------------------------------------------------- patches
+
+
+@pytest.mark.parametrize(
+    "field",
+    [
+        "title",
+        "source_start_us",
+        "source_end_us",
+        "observed_visual",
+        "narrative_inference",
+        "uncertainty_notes",
+        "frame_asset_ids",
+    ],
+)
+def test_patch_de_bloco_recusa_null_em_campo_obrigatorio(field):
+    with pytest.raises(ValidationError) as info:
+        BlockPatch.model_validate({field: None})
+    error = info.value.errors()[0]
+    assert error["loc"] == (field,) and "null" in error["msg"]
+
+
+@pytest.mark.parametrize("field", ["start_us", "end_us", "text"])
+def test_patch_de_fala_recusa_null_em_campo_obrigatorio(field):
+    with pytest.raises(ValidationError) as info:
+        SegmentPatch.model_validate({field: None})
+    assert info.value.errors()[0]["loc"] == (field,)
+
+
+def test_patch_omitido_nao_muda_e_quem_fala_pode_ser_limpo():
+    assert BlockPatch.model_validate({}).changed_fields() == {}
+    assert BlockPatch.model_validate({"title": " Novo "}).changed_fields() == {"title": "Novo"}
+    assert BlockPatch.model_validate({"observed_visual": ""}).changed_fields() == {"observed_visual": ""}
+    assert BlockPatch.model_validate({"frame_asset_ids": []}).changed_fields() == {"frame_asset_ids": []}
+    assert SegmentPatch.model_validate({"speaker_label": None}).changed_fields() == {"speaker_label": None}
+    assert SegmentPatch.model_validate({"speaker_label": ""}).changed_fields() == {"speaker_label": None}
+    assert SegmentPatch.model_validate({"text": "Oi"}).changed_fields() == {"text": "Oi"}
 
 
 # ------------------------------------------------------------- banco
