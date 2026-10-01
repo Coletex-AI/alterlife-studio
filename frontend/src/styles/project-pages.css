@@ -953,3 +953,179 @@
     padding: 12px 16px;
   }
 }
+
+/* ------------------------------------------------------------ limites dos blocos (Estúdio) */
+.interval-summary {
+  margin: 0;
+}
+.readout__preview {
+  margin: 0;
+  padding: 7px 10px;
+  border: 1px solid var(--accent-border);
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  font-size: var(--text-xs);
+}
+.boundary-editor {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-4);
+  border: 1px solid var(--accent-border);
+  border-radius: var(--radius-lg);
+  background: var(--surface-1);
+}
+.boundary-editor__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.boundary-editor__title {
+  margin: 0;
+  font-size: var(--text-xl);
+}
+.boundary-editor h4,
+.boundary-editor h5 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+}
+.boundary-editor h4 {
+  font-size: var(--text-md);
+}
+.boundary-editor h5 {
+  font-size: var(--text-sm);
+}
+.boundary-blocks {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.boundary-blocks__item {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+}
+.boundary-blocks__item strong {
+  overflow: hidden;
+  font-size: var(--text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.boundary-blocks__item.is-current {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.boundary-blocks__item--edge {
+  place-content: center;
+  border-style: dashed;
+  text-align: center;
+}
+.boundary-limits {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
+  gap: var(--space-3);
+}
+.limit {
+  display: grid;
+  align-content: start;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+}
+.limit.is-moved {
+  border-color: var(--stale-border);
+}
+.limit--locked {
+  border-style: dashed;
+}
+.limit p {
+  margin: 0;
+}
+.limit__controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.limit__frames,
+.boundary-frames {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.boundary-frame {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-1);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+.boundary-frame.is-after {
+  border-color: var(--accent-border);
+}
+.boundary-frame img,
+.boundary-frame .frames__missing {
+  width: 54px;
+  height: 96px;
+  border-radius: 4px;
+  object-fit: cover;
+}
+.limit__speech ul {
+  display: grid;
+  gap: var(--space-2);
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.limit-speech {
+  display: grid;
+  gap: 4px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-1);
+}
+.limit-speech.is-crossing {
+  border-color: var(--stale-border);
+}
+.limit-speech__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.limit-speech__text {
+  font-style: italic;
+}
+.boundary-reference {
+  display: grid;
+  gap: 6px;
+}
+.boundary-reference p {
+  margin: 0;
+}
+@media (max-width: 900px) {
+  .boundary-blocks {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

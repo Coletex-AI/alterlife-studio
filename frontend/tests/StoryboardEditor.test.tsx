@@ -66,25 +66,57 @@ describe("painel do bloco", () => {
     expect(update).toHaveBeenCalledWith("b1", 1, { uncertainty_notes: "Incerteza 1 Conferir." });
   });
 
-  it("avisa que mover o fim ajusta o bloco seguinte e desatualiza a aprovação dele", async () => {
+  it("“Ajustar início e fim”: abrir não muda nada; mover o fim mostra o vizinho, aprovações e prompts afetados", async () => {
     const user = userEvent.setup();
     const ws = workspace();
     ws.blocks[1] = { ...ws.blocks[1]!, review: { state: "approved", approved_revision: 1, last_decision: null } };
-    renderDetails(ws);
-    const end = screen.getByLabelText("Fim (s)");
+    vi.spyOn(api, "adaptation").mockResolvedValue([{ block_id: "b2", cast: [], prompt_id: "p2", prompt_revision: 1, prompt_state: "approved" }]);
+    const update = vi.spyOn(api, "updateBlock").mockResolvedValue({ ...block(1, 0, 4_500_000), revision: 2 });
+    const { onChanged, onDirtyChange } = renderDetails(ws);
+    await user.click(screen.getByRole("button", { name: "Ajustar início e fim" }));
+    const editor = screen.getByRole("region", { name: "Ajustar início e fim do bloco 01" });
+    expect(update).not.toHaveBeenCalled();
+    expect(within(editor).getByRole("button", { name: "Salvar limites" })).toBeDisabled();
+    // O primeiro início é travado no começo do vídeo.
+    expect(within(editor).getByRole("region", { name: "Início do bloco" })).toHaveTextContent("O primeiro bloco começa sempre no começo do vídeo.");
+    const end = within(editor).getByLabelText("Fim (s)");
     await user.clear(end);
     await user.type(end, "4,5");
-    expect(screen.getByText(/o início do bloco 02 passa a 4,50 s \(a aprovação dele ficará desatualizada\)/)).toBeInTheDocument();
+    expect(onDirtyChange).toHaveBeenLastCalledWith(true);
+    const effects = await screen.findByTestId("boundary-effects");
+    expect(effects).toHaveTextContent("O início do bloco 02 passa de 4,00 s para 4,50 s (ele perde 0,50 s).");
+    expect(effects).toHaveTextContent("A aprovação do bloco 02 ficará desatualizada.");
+    await waitFor(() => expect(effects).toHaveTextContent("O prompt aprovado da cena 02 ficará desatualizado."));
+    // Pelos tempos novos, a fala 3–5 s passa a cruzar o limite em 0,50 s (antes era o limite de 4 s).
+    expect(within(editor).getByRole("region", { name: /Fim do bloco/ })).toHaveTextContent(
+      "Pelos tempos registrados, esta fala passa do limite de 4,50 s em 0,50 s (começa 1,50 s antes dele).",
+    );
+    await user.click(within(editor).getByRole("button", { name: "Salvar limites" }));
+    expect(update).toHaveBeenCalledWith("b1", 1, { source_end_us: 4_500_000 });
+    await waitFor(() => expect(onChanged).toHaveBeenCalled());
   });
 
-  it("tempo inválido mostra erro e não deixa salvar", async () => {
+  it("tempo inválido ou que engole o vizinho não deixa salvar", async () => {
     const user = userEvent.setup();
-    renderDetails();
+    vi.spyOn(api, "adaptation").mockResolvedValue([]);
+    renderDetails(workspace(), 1);
+    await user.click(screen.getByRole("button", { name: "Ajustar início e fim" }));
     const start = screen.getByLabelText("Início (s)");
     await user.clear(start);
     await user.type(start, "abc");
-    expect(screen.getByText(/Início: use segundos/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Salvar/ })).toBeDisabled();
+    expect(screen.getByTestId("boundary-effects")).toHaveTextContent("Início: use segundos");
+    expect(screen.getByRole("button", { name: "Salvar limites" })).toBeDisabled();
+    await user.clear(start);
+    await user.type(start, "0");
+    expect(screen.getByTestId("boundary-effects")).toHaveTextContent("O início precisa ficar depois do começo do bloco 01 (0,00 s).");
+    expect(screen.getByRole("button", { name: "Salvar limites" })).toBeDisabled();
+  });
+
+  it("com alterações não salvas no bloco, o ajuste de limites espera", async () => {
+    const user = userEvent.setup();
+    renderDetails();
+    await user.type(screen.getByLabelText("Título"), "!");
+    expect(screen.getByRole("button", { name: "Ajustar início e fim" })).toBeDisabled();
   });
 
   it("conflito de revisão não sobrescreve e oferece recarregar", async () => {
@@ -196,10 +228,12 @@ describe("painel do bloco", () => {
     expect(merge).toHaveBeenCalledWith("b1", 1, "b2", 1);
   });
 
-  it("lista as falas do intervalo e indica a que atravessa o limite", () => {
+  it("lista as falas do intervalo e diz quanto a listrada passa do limite, pelos tempos registrados", () => {
     renderDetails();
     expect(screen.getByText("Fala que cruza.")).toBeInTheDocument();
-    expect(screen.getByText(/também no bloco 02 \(mesma fala\)/)).toBeInTheDocument();
+    expect(
+      screen.getByText("Pelos tempos registrados, esta fala passa do limite de 4,00 s em 1,00 s (começa 1,00 s antes dele). É a mesma fala no bloco 02."),
+    ).toBeInTheDocument();
   });
 });
 

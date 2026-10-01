@@ -2,7 +2,7 @@ import { CircleSlash, FileVideo, Film, Play, RotateCcw, Wand2 } from "lucide-rea
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, errorMessage, urls } from "../api/client";
 import type { BlockView, CompatFormat, Diagnostics, MediaInfo, Workspace } from "../api/types";
-import { formatClock } from "../lib/time";
+import { formatClock, formatRange, formatSeconds } from "../lib/time";
 import { usePlayer, usePlayerInternals } from "./player";
 import { Button, Callout } from "./ui";
 
@@ -287,12 +287,22 @@ function PlayerReadout({ workspace, selectedBlock }: { workspace: Workspace; sel
             variant="primary"
             icon={Play}
             disabled={!player.ready}
-            onClick={() => player.playRange(selectedBlock.source_start_us, selectedBlock.source_end_us)}
+            onClick={() =>
+              player.playRange(selectedBlock.source_start_us, selectedBlock.source_end_us, `Bloco ${String(selectedBlock.position).padStart(2, "0")}`)
+            }
           >
             Tocar bloco {String(selectedBlock.position).padStart(2, "0")}
           </Button>
         )}
       </div>
+      {player.preview?.status === "ended" && (
+        <p className="readout__preview" data-testid="preview-ended" role="status">
+          Fim da prévia: {player.preview.label} ({formatRange(player.preview.startUs, player.preview.endUs)}). O vídeo parou em{" "}
+          {formatSeconds(player.preview.stoppedAtUs ?? player.preview.endUs, 3)} s e voltou para{" "}
+          {formatSeconds(player.preview.restUs ?? player.currentUs, 3)} s, o último quadro do trecho; o fim continua em{" "}
+          {formatSeconds(player.preview.endUs, 2)} s.
+        </p>
+      )}
       <p className="readout__caption" data-testid="current-caption">
         {block ? <span className="readout__block mono">Bloco {String(block.position).padStart(2, "0")}</span> : null}
         {segments.length > 0 ? (

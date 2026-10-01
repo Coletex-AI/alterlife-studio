@@ -1,15 +1,35 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { US_PER_SECOND } from "../lib/time";
 
+/** Prévia de um trecho ("Tocar bloco", "Ouvir em volta do limite"). */
+export interface PreviewState {
+  label: string;
+  startUs: number;
+  /** Fim exclusivo: a prévia não mostra o que começa neste instante. */
+  endUs: number;
+  status: "playing" | "ended";
+  /** Onde o vídeo de fato parou (pode passar do fim por uma fração de quadro). */
+  stoppedAtUs?: number;
+  /** Para onde o vídeo voltou ao terminar (último quadro dentro do trecho). */
+  restUs?: number;
+}
+
+/** Ao terminar a prévia, o vídeo volta um pouco para mostrar um quadro de dentro do trecho (~1 quadro a 25 fps). */
+export const PREVIEW_BACKOFF_US = 40_000;
+
 /** Controle do vídeo compartilhado pela tela de revisão (lista de blocos, falas, frames). */
 export interface PlayerApi {
   currentUs: number;
   playing: boolean;
   /** Há vídeo carregado capaz de buscar/tocar. */
   ready: boolean;
+  /** Prévia em curso ou recém-terminada; some ao buscar ou tocar de outro jeito. */
+  preview: PreviewState | null;
+  /** Tempo do quadro exibido (requestVideoFrameCallback), quando o navegador informa; null se não. */
+  frameUs: number | null;
   seekTo: (us: number) => void;
-  /** Toca de `startUs` e pausa sozinho em `endUs`. */
-  playRange: (startUs: number, endUs: number) => void;
+  /** Toca de `startUs` e pausa sozinho antes de `endUs` (fim exclusivo). */
+  playRange: (startUs: number, endUs: number, label?: string) => void;
   togglePlay: () => void;
   pause: () => void;
 }
@@ -25,6 +45,13 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const pendingSeek = useRef<number | null>(null);
   const stopAt = useRef<number | null>(null);
+  const previewRef = useRef<PreviewState | null>(null);
+  const [preview, setPreviewState] = useState<PreviewState | null>(null);
+  const [frameUs, setFrameUs] = useState<number | null>(null);
+  const setPreview = useCallback((next: PreviewState | null) => {
+    previewRef.current = next;
+    setPreviewState(next);
+  }, []);
   const frame = useRef<number | null>(null);
   const lastPublished = useRef(0);
   const [currentUs, setCurrentUs] = useState(0);
@@ -43,8 +70,17 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     if (stopAt.current !== null && us >= stopAt.current) {
       stopAt.current = null;
       video.pause();
+      const current = previewRef.current;
+      if (current) {
+        // Fim exclusivo: o instante do fim já é do trecho seguinte. Volta ao último quadro de dentro do trecho,
+        // sem mudar nenhum tempo editorial, e registra onde o vídeo de fato parou.
+        const rest = Math.max(current.startUs, current.endUs - PREVIEW_BACKOFF_US);
+        video.currentTime = rest / US_PER_SECOND;
+        setCurrentUs(rest);
+        setPreview({ ...current, status: "ended", stoppedAtUs: us, restUs: rest });
+      }
     }
-  }, []);
+  }, [setPreview]);
 
   const loop = useCallback(() => {
     publish();
@@ -70,6 +106,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       setPlaying(false);
       if (!element) return;
       const onPlay = () => {
+        // Tocar pelo controle do vídeo depois de uma prévia: a prévia acabou de vez.
+        if (previewRef.current?.status === "ended") setPreview(null);
         setPlaying(true);
         stopLoop();
         frame.current = requestAnimationFrame(loop);
@@ -80,6 +118,20 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         publish(true);
       };
       const onTime = () => publish(true);
+      // Tempo do quadro de fato exibido depois de uma busca, quando o navegador informa (Chromium, Safari).
+      const frameCallback = (element as HTMLVideoElement & {
+        requestVideoFrameCallback?: (callback: (now: number, meta: { mediaTime: number }) => void) => number;
+      }).requestVideoFrameCallback;
+      const onSeeked = () => {
+        const current = previewRef.current;
+        if (current?.status === "ended" && Math.abs(element.currentTime * US_PER_SECOND - (current.restUs ?? -1)) > 1_000) {
+          setPreview(null); // a pessoa levou o vídeo a outro instante
+        }
+        publish(true);
+        if (typeof frameCallback === "function") {
+          frameCallback.call(element, (_now, meta) => setFrameUs(Math.round(meta.mediaTime * US_PER_SECOND)));
+        }
+      };
       const onMetadata = () => {
         if (pendingSeek.current !== null) {
           element.currentTime = pendingSeek.current / US_PER_SECOND;
@@ -90,7 +142,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         ["play", onPlay],
         ["pause", onPause],
         ["ended", onPause],
-        ["seeked", onTime],
+        ["seeked", onSeeked],
         ["timeupdate", onTime],
         ["loadedmetadata", onMetadata],
       ];
@@ -99,13 +151,13 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         for (const [name, handler] of events) element.removeEventListener(name, handler);
       };
     },
-    [loop, publish, stopLoop],
+    [loop, publish, stopLoop, setPreview],
   );
 
-  const seekTo = useCallback((us: number) => {
+  const seekInternal = useCallback((us: number) => {
     const target = Math.max(0, Math.round(us));
     setCurrentUs(target);
-    stopAt.current = null;
+    setFrameUs(null);
     const video = videoRef.current;
     if (!video || video.readyState < 1) {
       pendingSeek.current = target;
@@ -114,13 +166,23 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     video.currentTime = target / US_PER_SECOND;
   }, []);
 
+  const seekTo = useCallback(
+    (us: number) => {
+      stopAt.current = null;
+      setPreview(null);
+      seekInternal(us);
+    },
+    [seekInternal, setPreview],
+  );
+
   const playRange = useCallback(
-    (startUs: number, endUs: number) => {
-      seekTo(startUs);
+    (startUs: number, endUs: number, label = "Trecho") => {
+      seekInternal(startUs);
       stopAt.current = endUs;
+      setPreview({ label, startUs, endUs, status: "playing" });
       void videoRef.current?.play().catch(() => undefined);
     },
-    [seekTo],
+    [seekInternal, setPreview],
   );
 
   const togglePlay = useCallback(() => {
@@ -128,6 +190,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     if (!video) return;
     if (video.paused) {
       stopAt.current = null;
+      setPreview(null);
       void video.play().catch(() => undefined);
     } else {
       video.pause();
@@ -138,8 +201,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const setReady = useCallback((value: boolean) => setReadyState(value), []);
 
   const value = useMemo<PlayerInternals>(
-    () => ({ currentUs, playing, ready, seekTo, playRange, togglePlay, pause, attach, setReady }),
-    [currentUs, playing, ready, seekTo, playRange, togglePlay, pause, attach, setReady],
+    () => ({ currentUs, playing, ready, preview, frameUs, seekTo, playRange, togglePlay, pause, attach, setReady }),
+    [currentUs, playing, ready, preview, frameUs, seekTo, playRange, togglePlay, pause, attach, setReady],
   );
   return <PlayerContext.Provider value={value}>{children}</PlayerContext.Provider>;
 }

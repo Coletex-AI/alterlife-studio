@@ -22,10 +22,12 @@ import {
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { api, ApiError, errorMessage, urls } from "../api/client";
 import type { BlockPatch, BlockView, Decision, Workspace } from "../api/types";
+import { crossings, describeRelation, speechRelation } from "../lib/boundaries";
 import { BOUNDARY_LABELS } from "../lib/labels";
 import { revealInContainer } from "../lib/scroll";
 import { formatRange, formatSeconds, formatSecondsInput, parseTimeToUs, roundToMs } from "../lib/time";
 import { useConfirm, useToast } from "./feedback";
+import { BoundaryEditor } from "./BoundaryEditor";
 import { usePlayer } from "./player";
 import { RevisionHistory } from "./RevisionHistory";
 import { decisionSentence, StatusBadge } from "./ReviewStatus";
@@ -163,8 +165,6 @@ function TimeField({ label, value, onChange, nowUs }: TimeFieldProps) {
 
 interface Draft {
   title: string;
-  start: string;
-  end: string;
   observed: string;
   narrative: string;
   uncertainty: string;
@@ -174,8 +174,6 @@ interface Draft {
 function draftFrom(block: BlockView): Draft {
   return {
     title: block.title,
-    start: formatSecondsInput(block.source_start_us),
-    end: formatSecondsInput(block.source_end_us),
     observed: block.observed_visual,
     narrative: block.narrative_inference,
     uncertainty: block.uncertainty_notes,
@@ -195,13 +193,6 @@ interface PatchResult {
 function buildPatch(block: BlockView, draft: Draft): PatchResult {
   const patch: BlockPatch = {};
   const errors: string[] = [];
-  const start = parseTimeToUs(draft.start);
-  const end = parseTimeToUs(draft.end);
-  if (start === null) errors.push("Início: use segundos, ex.: 12,5 ou 0:12,5.");
-  if (end === null) errors.push("Fim: use segundos, ex.: 16,5 ou 0:16,5.");
-  if (start !== null && start !== block.source_start_us) patch.source_start_us = start;
-  if (end !== null && end !== block.source_end_us) patch.source_end_us = end;
-  if (start !== null && end !== null && start >= end) errors.push("O início precisa ser antes do fim.");
   const title = draft.title.trim();
   if (!title) errors.push("O título não pode ficar vazio.");
   if (title && title !== block.title) patch.title = title;
@@ -246,6 +237,7 @@ export function BlockDetails({
   const [splitAt, setSplitAt] = useState("");
   const [rejecting, setRejecting] = useState(false);
   const [rejectNote, setRejectNote] = useState("");
+  const [adjusting, setAdjusting] = useState(false);
 
   const index = workspace.blocks.findIndex((b) => b.id === block.id);
   const previous = index > 0 ? workspace.blocks[index - 1] : undefined;
@@ -260,6 +252,7 @@ export function BlockDetails({
     setConflict(null);
     setRejecting(false);
     setRejectNote("");
+    setAdjusting(false);
     const inside = player.currentUs > block.source_start_us && player.currentUs < block.source_end_us;
     setSplitAt(formatSecondsInput(inside ? roundToMs(player.currentUs) : roundToMs((block.source_start_us + block.source_end_us) / 2)));
     // A posição do player é lida só quando o bloco ou sua revisão mudam.
@@ -268,20 +261,6 @@ export function BlockDetails({
   useEffect(() => onDirtyChange(dirty), [dirty, onDirtyChange]);
 
   const set = (field: keyof Draft) => (value: string) => setDraft((current) => ({ ...current, [field]: value }));
-
-  const neighborEffects: string[] = [];
-  if (patch.source_start_us !== undefined && previous) {
-    neighborEffects.push(
-      `o fim do bloco ${pad(previous.position)} passa a ${formatSeconds(patch.source_start_us)} s` +
-        (previous.review.state === "approved" ? " (a aprovação dele ficará desatualizada)" : ""),
-    );
-  }
-  if (patch.source_end_us !== undefined && next) {
-    neighborEffects.push(
-      `o início do bloco ${pad(next.position)} passa a ${formatSeconds(patch.source_end_us)} s` +
-        (next.review.state === "approved" ? " (a aprovação dele ficará desatualizada)" : ""),
-    );
-  }
 
   function handleFailure(failure: unknown) {
     if (failure instanceof ApiError && failure.isConflict) {
@@ -515,17 +494,44 @@ export function BlockDetails({
         </Callout>
       )}
 
+      {adjusting ? (
+        <BoundaryEditor
+          workspace={workspace}
+          block={block}
+          onClose={() => setAdjusting(false)}
+          onSaved={() => onChanged()}
+          onOpenSegment={onOpenSegment}
+          onDirtyChange={onDirtyChange}
+        />
+      ) : (
+      <>
       <form className="block-form" onSubmit={(event) => void save(event)} onKeyDown={onKeyDown} aria-label={`Editar ${label.toLowerCase()}`}>
-        <Section icon={Timer} title="Intervalo" hint="Início e fim são compartilhados com os blocos vizinhos: mover um limite ajusta o vizinho.">
-          <div className="time-fields">
-            <TimeField label="Início (s)" value={draft.start} onChange={set("start")} nowUs={playerTime} />
-            <TimeField label="Fim (s)" value={draft.end} onChange={set("end")} nowUs={playerTime} />
-          </div>
-          {neighborEffects.length > 0 && (
-            <Callout tone="warning" className="callout--compact">
-              <p>Ao salvar, {neighborEffects.join("; ")}.</p>
-            </Callout>
-          )}
+        <Section
+          icon={Timer}
+          title="Intervalo"
+          hint="Início e fim são compartilhados com os blocos vizinhos: mover um limite ajusta o vizinho, sem deixar trecho de fora."
+          actions={
+            <Button
+              size="sm"
+              icon={Timer}
+              disabled={dirty}
+              title={dirty ? "Salve ou descarte as alterações do bloco antes de ajustar os limites." : undefined}
+              onClick={() => setAdjusting(true)}
+            >
+              Ajustar início e fim
+            </Button>
+          }
+        >
+          <p className="interval-summary">
+            <span className="mono">{formatRange(block.source_start_us, block.source_end_us)}</span>
+            <span className="muted">
+              {" "}
+              · {formatSeconds(block.source_end_us - block.source_start_us)} s
+              {previous ? ` · começa no fim do bloco ${pad(previous.position)}` : " · começa no início do vídeo"}
+              {next ? ` · termina no começo do bloco ${pad(next.position)}` : " · termina no fim do vídeo"}
+            </span>
+          </p>
+          {dirty && <p className="muted small">Salve ou descarte as alterações do bloco antes de ajustar os limites.</p>}
         </Section>
 
         <Section icon={FileText} title="Descrição">
@@ -558,8 +564,8 @@ export function BlockDetails({
 
         <Section
           icon={Images}
-          title="Frame candidato"
-          hint="Marque o frame que melhor representa o bloco. São frames observados no vídeo final, não imagens-âncora de geração."
+          title="Frame de referência"
+          hint="O frame que representa o bloco (guia de enquadramento nos prompts). Numa transição gradual, escolha um frame nítido mais para dentro do bloco: o limite não muda. São frames observados no vídeo final, não imagens-âncora de geração."
         >
           {framesInRange.length === 0 ? (
             <p className="muted small">Nenhum frame amostrado dentro deste intervalo.</p>
@@ -662,6 +668,7 @@ export function BlockDetails({
                 .filter((id) => id !== block.id)
                 .map((id) => workspace.blocks.find((b) => b.id === id)?.position)
                 .filter((n): n is number => n !== undefined);
+              const limits = crossings(segment, workspace.blocks).filter((c) => c.left.id === block.id || c.right.id === block.id);
               return (
                 <li key={segment.id} className={cx("linked-segment", others.length > 0 && "is-crossing")}>
                   <button
@@ -681,11 +688,13 @@ export function BlockDetails({
                     {others.length > 0 && (
                       <span className="crossing-note">
                         <span className="crossing-swatch" aria-hidden="true" />
-                        também no bloco {others.map(pad).join(", ")} (mesma fala)
+                        {limits.length > 0
+                          ? `${limits.map((c) => describeRelation(speechRelation(segment, c.limitUs), c.limitUs)).join(" ")} É a mesma fala no bloco ${others.map(pad).join(", ")}.`
+                          : `também no bloco ${others.map(pad).join(", ")} (mesma fala)`}
                       </span>
                     )}
                     <button type="button" className="link-button" onClick={() => onOpenSegment(segment.id)}>
-                      Editar na transcrição
+                      Revisar a fala (texto e tempos)
                     </button>
                   </div>
                 </li>
@@ -714,6 +723,8 @@ export function BlockDetails({
       </Section>
 
       <RevisionHistory title="Histórico deste bloco" revision={block.revision} load={() => api.blockRevisions(block.id)} />
+      </>
+      )}
     </section>
   );
 }
