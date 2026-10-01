@@ -53,6 +53,7 @@ def probe_ffmpeg(configured: str | None) -> ToolStatus:
             [executable, "-hide_banner", "-version"],
             capture_output=True,
             text=True,
+            errors="replace",
             timeout=PROBE_TIMEOUT_S,
             check=False,
         )
@@ -60,6 +61,7 @@ def probe_ffmpeg(configured: str | None) -> ToolStatus:
             [executable, "-hide_banner", "-encoders"],
             capture_output=True,
             text=True,
+            errors="replace",
             timeout=PROBE_TIMEOUT_S,
             check=False,
         )
