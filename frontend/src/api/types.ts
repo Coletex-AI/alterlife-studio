@@ -422,10 +422,26 @@ export interface SuggestionView {
   already_added: boolean;
 }
 
+/** Frame observado do vídeo de referência usado para explicar um conceito (não é imagem da adaptação). */
+export interface PilotExampleFrame {
+  label: string;
+  time_us: number;
+  file_name: string;
+  asset_id?: string | null;
+  availability: Availability;
+}
+
+export interface PilotExampleView {
+  entity_key: string;
+  frames: PilotExampleFrame[];
+}
+
 export interface PilotSuggestionsView {
   available: boolean;
   reason?: string | null;
   items: SuggestionView[];
+  /** Só no projeto do piloto: frames da referência que mostram duas aparências do mesmo personagem. */
+  example?: PilotExampleView | null;
 }
 
 export interface SuggestionsApplied {

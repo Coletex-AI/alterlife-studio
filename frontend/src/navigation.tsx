@@ -1,18 +1,59 @@
 // Rotas por hash e navegação que respeita alterações não salvas.
-import { createContext, useCallback, useContext, useMemo, useRef, type MouseEvent, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, type MouseEvent, type ReactNode } from "react";
 import { useConfirm } from "./components/feedback";
 
 const UUID = "[0-9a-fA-F-]{36}";
+
+/** Áreas de um projeto, cada uma com página própria: revisar o vídeo, cadastrar a biblioteca, preparar prompts. */
+export type ProjectArea = "estudio" | "biblioteca" | "prompts";
+export type EntityKindParam = "character" | "setting" | "prop";
+export const LIBRARY_STEPS = ["quem", "aparencia", "imagens", "cenas", "conferir"] as const;
+export type LibraryStep = (typeof LIBRARY_STEPS)[number];
 
 export type Route =
   | { page: "projects" }
   | { page: "new"; targetProjectId?: string; packageId?: string }
   | { page: "environment" }
-  | { page: "project"; projectId: string };
+  | {
+      page: "project";
+      projectId: string;
+      area: ProjectArea;
+      /** Estúdio e Prompts: cena (bloco) escolhida. */
+      blockId?: string;
+      /** Biblioteca: item aberto no percurso, ou "novo" com o tipo. */
+      entityId?: string;
+      newKind?: EntityKindParam;
+      step?: LibraryStep;
+    };
+
+const KINDS: EntityKindParam[] = ["character", "setting", "prop"];
+
+function uuid(value: string | null | undefined): string | undefined {
+  return value && new RegExp(`^${UUID}$`).test(value) ? value : undefined;
+}
 
 export function parseHash(hash: string): Route {
-  const project = new RegExp(`^#/projeto/(${UUID})$`).exec(hash);
-  if (project?.[1]) return { page: "project", projectId: project[1] };
+  const studio = new RegExp(`^#/projeto/(${UUID})(?:\\?(.*))?$`).exec(hash);
+  if (studio?.[1]) {
+    const params = new URLSearchParams(studio[2] ?? "");
+    return { page: "project", projectId: studio[1], area: "estudio", blockId: uuid(params.get("bloco")) };
+  }
+  const library = new RegExp(`^#/projeto/(${UUID})/biblioteca(?:/(${UUID}|novo))?(?:\\?(.*))?$`).exec(hash);
+  if (library?.[1]) {
+    const params = new URLSearchParams(library[3] ?? "");
+    const step = params.get("passo");
+    const kind = params.get("tipo");
+    return {
+      page: "project",
+      projectId: library[1],
+      area: "biblioteca",
+      entityId: library[2] && library[2] !== "novo" ? library[2] : undefined,
+      newKind: library[2] === "novo" ? (KINDS.find((k) => k === kind) ?? "character") : undefined,
+      step: (LIBRARY_STEPS as readonly string[]).includes(step ?? "") ? (step as LibraryStep) : undefined,
+    };
+  }
+  const prompts = new RegExp(`^#/projeto/(${UUID})/prompts(?:/(${UUID}))?$`).exec(hash);
+  if (prompts?.[1]) return { page: "project", projectId: prompts[1], area: "prompts", blockId: prompts[2] };
   if (hash === "#/ambiente") return { page: "environment" };
   const novo = /^#\/novo(?:\?(.*))?$/.exec(hash);
   if (novo) {
@@ -20,7 +61,7 @@ export function parseHash(hash: string): Route {
     const target = params.get("destino");
     return {
       page: "new",
-      targetProjectId: target && new RegExp(`^${UUID}$`).test(target) ? target : undefined,
+      targetProjectId: uuid(target),
       packageId: params.get("pacote") ?? undefined,
     };
   }
@@ -30,7 +71,13 @@ export function parseHash(hash: string): Route {
 export const paths = {
   projects: "#/",
   environment: "#/ambiente",
-  project: (id: string) => `#/projeto/${id}`,
+  /** Estúdio (revisar o vídeo); com o bloco, abre nele. */
+  project: (id: string, blockId?: string | null) => `#/projeto/${id}${blockId ? `?bloco=${blockId}` : ""}`,
+  library: (id: string) => `#/projeto/${id}/biblioteca`,
+  libraryItem: (id: string, entityId: string, step?: LibraryStep) =>
+    `#/projeto/${id}/biblioteca/${entityId}${step ? `?passo=${step}` : ""}`,
+  libraryNew: (id: string, kind: EntityKindParam = "character") => `#/projeto/${id}/biblioteca/novo?tipo=${kind}`,
+  prompts: (id: string, blockId?: string | null) => `#/projeto/${id}/prompts${blockId ? `/${blockId}` : ""}`,
   newProject: (options: { targetProjectId?: string; packageId?: string } = {}) => {
     const params = new URLSearchParams();
     if (options.targetProjectId) params.set("destino", options.targetProjectId);
@@ -40,12 +87,18 @@ export const paths = {
   },
 };
 
+/** Troca o endereço sem navegar (ex.: o bloco escolhido no estúdio), para recarregar e voltar no mesmo lugar. */
+export function replaceHash(hash: string): void {
+  if (window.location.hash !== hash) window.history.replaceState(window.history.state, "", hash);
+}
+
 // ------------------------------------------------------------------ navegação com proteção
 
 type Guard = () => boolean;
 
 interface Navigation {
-  navigate: (hash: string) => Promise<void>;
+  /** `afterSave`: a tela acabou de salvar o que estava pendente (não pergunta de novo). */
+  navigate: (hash: string, options?: { afterSave?: boolean }) => Promise<void>;
   /** A tela atual registra se tem alterações não salvas. */
   setGuard: (guard: Guard | null) => void;
 }
@@ -62,9 +115,9 @@ export function NavigationProvider({ children }: { children: ReactNode }) {
   const confirm = useConfirm();
   const guard = useRef<Guard | null>(null);
   const navigate = useCallback(
-    async (hash: string) => {
+    async (hash: string, options: { afterSave?: boolean } = {}) => {
       if (window.location.hash === hash) return;
-      if (guard.current?.()) {
+      if (!options.afterSave && guard.current?.()) {
         const leave = await confirm({
           title: "Sair sem salvar?",
           body: "Há alterações não salvas nesta tela. Se sair agora, elas serão descartadas.",
@@ -83,13 +136,42 @@ export function NavigationProvider({ children }: { children: ReactNode }) {
   return <NavigationContext.Provider value={value}>{children}</NavigationContext.Provider>;
 }
 
+/** A página avisa quando tem alterações não salvas: diálogo ao navegar no app e aviso do navegador ao fechar. */
+export function useLeaveGuard(dirty: boolean): void {
+  const { setGuard } = useNavigation();
+  useEffect(() => {
+    setGuard(dirty ? () => true : null);
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty, setGuard]);
+  useEffect(() => () => setGuard(null), [setGuard]);
+}
+
 /** Link interno que respeita a proteção de alterações não salvas. */
-export function NavLink({ to, children, className, current }: { to: string; children: ReactNode; className?: string; current?: boolean }) {
+export function NavLink({
+  to,
+  children,
+  className,
+  current,
+  title,
+}: {
+  to: string;
+  children: ReactNode;
+  className?: string;
+  current?: boolean;
+  title?: string;
+}) {
   const { navigate } = useNavigation();
   return (
     <a
       href={to}
       className={className}
+      title={title}
       aria-current={current ? "page" : undefined}
       onClick={(event: MouseEvent<HTMLAnchorElement>) => {
         if (event.ctrlKey || event.metaKey || event.shiftKey || event.button !== 0) return;

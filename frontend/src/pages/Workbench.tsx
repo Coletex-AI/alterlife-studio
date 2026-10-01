@@ -13,8 +13,6 @@ import {
   Keyboard,
   ListChecks,
   RefreshCw,
-  RotateCcw,
-  Sparkles,
   TriangleAlert,
   X,
   type LucideIcon,
@@ -32,13 +30,12 @@ import { Timeline } from "../components/Timeline";
 import { TranscriptEditor } from "../components/TranscriptEditor";
 import { Button, Callout, cx, EmptyState, Kbd } from "../components/ui";
 import { VideoReview } from "../components/VideoReview";
-import { Library } from "./Library";
-import { Prompts } from "./Prompts";
-import { NavLink, paths, useNavigation } from "../navigation";
+import { ProjectNav } from "../components/ProjectNav";
+import { NavLink, paths, replaceHash, useLeaveGuard, useNavigation } from "../navigation";
 import { formatDateTime, formatSeconds } from "../lib/time";
 import { useResource } from "../lib/useResource";
 
-type Tab = "storyboard" | "transcricao" | "biblioteca" | "prompts" | "historico";
+type Tab = "storyboard" | "transcricao" | "historico";
 
 const GUIDE_KEY = "alterlife.guia-estudio";
 
@@ -52,6 +49,8 @@ function readGuideHidden(): boolean {
 
 interface Props {
   projectId: string;
+  /** Bloco a abrir (vem do endereço: ao voltar dos Prompts, ou ao recarregar). */
+  initialBlockId?: string;
 }
 
 export function Workbench(props: Props) {
@@ -62,7 +61,7 @@ export function Workbench(props: Props) {
   );
 }
 
-function WorkbenchScreen({ projectId }: Props) {
+function WorkbenchScreen({ projectId, initialBlockId }: Props) {
   const resource = useResource(() => api.getProject(projectId), projectId);
   const diagnostics = useResource(() => api.diagnostics(), "diagnostics");
   const { navigate } = useNavigation();
@@ -95,7 +94,15 @@ function WorkbenchScreen({ projectId }: Props) {
   if (workspace.blocks.length === 0 && workspace.media.length === 0) {
     return <EmptyProject workspace={workspace} />;
   }
-  return <ReviewScreen workspace={workspace} reloading={resource.loading} reload={resource.reload} diagnostics={diagnostics.data} />;
+  return (
+    <ReviewScreen
+      workspace={workspace}
+      initialBlockId={initialBlockId}
+      reloading={resource.loading}
+      reload={resource.reload}
+      diagnostics={diagnostics.data}
+    />
+  );
 }
 
 function Breadcrumbs({ name }: { name: string }) {
@@ -110,6 +117,7 @@ function Breadcrumbs({ name }: { name: string }) {
 
 function EmptyProject({ workspace }: { workspace: Workspace }) {
   const { navigate } = useNavigation();
+  const overview = useResource<AdaptationOverview>(() => api.adaptationOverview(workspace.project.id), `${workspace.project.id}:resumo`);
   return (
     <div className="page page--narrow">
       <Breadcrumbs name={workspace.project.name} />
@@ -121,6 +129,7 @@ function EmptyProject({ workspace }: { workspace: Workspace }) {
           </p>
         </div>
       </header>
+      <ProjectNav projectId={workspace.project.id} area="estudio" overview={overview.data} />
       <EmptyState
         icon={Download}
         title="Projeto vazio."
@@ -131,8 +140,8 @@ function EmptyProject({ workspace }: { workspace: Workspace }) {
         }
       >
         <p>
-          Ainda não há vídeo, blocos nem falas. Na etapa 1 o conteúdo entra pela importação de um pacote; importação de
-          vídeo local e de URL chegam na etapa 3.
+          Ainda não há vídeo, blocos nem falas. Por enquanto o conteúdo entra pela importação de um pacote; importação de
+          vídeo local e de URL chegam na etapa 3. A Biblioteca já pode ser cadastrada: as cenas são ligadas depois.
         </p>
       </EmptyState>
     </div>
@@ -237,12 +246,13 @@ function QuickGuide() {
 
 interface ReviewProps {
   workspace: Workspace;
+  initialBlockId?: string;
   reloading: boolean;
   reload: () => Promise<void>;
   diagnostics: Diagnostics | null;
 }
 
-function ReviewScreen({ workspace, reloading, reload: reloadWorkspace, diagnostics }: ReviewProps) {
+function ReviewScreen({ workspace, initialBlockId, reloading, reload: reloadWorkspace, diagnostics }: ReviewProps) {
   const player = usePlayer();
   const overview = useResource<AdaptationOverview>(() => api.adaptationOverview(workspace.project.id), workspace.project.id);
   const reloadOverview = overview.reload;
@@ -252,8 +262,9 @@ function ReviewScreen({ workspace, reloading, reload: reloadWorkspace, diagnosti
   }, [reloadWorkspace, reloadOverview]);
   const notify = useToast();
   const confirm = useConfirm();
-  const { setGuard } = useNavigation();
-  const [selectedId, setSelectedId] = useState<string | null>(workspace.blocks[0]?.id ?? null);
+  const [selectedId, setSelectedId] = useState<string | null>(
+    workspace.blocks.find((b) => b.id === initialBlockId)?.id ?? workspace.blocks[0]?.id ?? null,
+  );
   const [tab, setTab] = useState<Tab>("storyboard");
   const [dirty, setDirty] = useState(false);
   const [focusSegmentId, setFocusSegmentId] = useState<string | null>(null);
@@ -274,17 +285,20 @@ function ReviewScreen({ workspace, reloading, reload: reloadWorkspace, diagnosti
   }, [workspace.blocks, selectedId]);
 
   // Alterações não salvas: avisa ao fechar a aba e ao navegar para outra tela do app.
+  useLeaveGuard(dirty);
+
+  // O bloco escolhido fica no endereço: recarregar ou ir aos Prompts e voltar mantém a cena.
   useEffect(() => {
-    setGuard(dirty ? () => true : null);
-    if (!dirty) return;
-    const warn = (event: BeforeUnloadEvent) => {
-      event.preventDefault();
-      event.returnValue = "";
-    };
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty, setGuard]);
-  useEffect(() => () => setGuard(null), [setGuard]);
+    if (selected) replaceHash(paths.project(workspace.project.id, selected.id));
+  }, [selected, workspace.project.id]);
+
+  // A primeira busca do vídeo vai ao bloco aberto pelo endereço (ex.: voltando dos Prompts).
+  const firstSeek = useRef(false);
+  useEffect(() => {
+    if (firstSeek.current || !selected || selected.id !== initialBlockId) return;
+    firstSeek.current = true;
+    player.seekTo(selected.source_start_us);
+  }, [initialBlockId, player, selected]);
 
   const confirmDiscard = useCallback(async () => {
     if (!dirty) return true;
@@ -366,7 +380,7 @@ function ReviewScreen({ workspace, reloading, reload: reloadWorkspace, diagnosti
   const storyboardPending = workspace.storyboard_review.total - (workspace.storyboard_review.counts.approved ?? 0);
   const transcriptPending = workspace.transcript_review.total - (workspace.transcript_review.counts.approved ?? 0);
   // srSuffix: parte do nome que só o leitor de tela lê (a faixa de abas precisa caber em 1280 px).
-  const tabs: { id: Tab; label: string; srSuffix?: string; pending?: number; blocked?: boolean; empty?: boolean; stale?: number; proposals?: number }[] = [
+  const tabs: { id: Tab; label: string; srSuffix?: string; pending?: number; blocked?: boolean }[] = [
     {
       id: "storyboard",
       label: "Storyboard",
@@ -374,21 +388,6 @@ function ReviewScreen({ workspace, reloading, reload: reloadWorkspace, diagnosti
       blocked: (workspace.storyboard_review.problems?.length ?? 0) > 0,
     },
     { id: "transcricao", label: "Transcrição", pending: transcriptPending },
-    {
-      id: "biblioteca",
-      label: "Biblioteca",
-      pending: overview.data ? overview.data.library.pending : undefined,
-      empty: overview.data?.library.items === 0,
-    },
-    {
-      id: "prompts",
-      label: "Prompts",
-      pending: overview.data
-        ? overview.data.prompts.blocks - (overview.data.prompts.counts.approved ?? 0)
-        : undefined,
-      stale: overview.data ? overview.data.prompts.counts.stale + overview.data.library.stale : 0,
-      proposals: overview.data?.prompts.pending_proposals ?? 0,
-    },
     { id: "historico", label: "Histórico", srSuffix: "do projeto" },
   ];
 
@@ -444,6 +443,9 @@ function ReviewScreen({ workspace, reloading, reload: reloadWorkspace, diagnosti
         </div>
         <div className="studio-head__actions">
           <ExportMenu projectId={project.id} dirty={dirty} />
+        </div>
+        <div className="studio-head__nav">
+          <ProjectNav projectId={project.id} area="estudio" blockId={selected?.id} overview={overview.data} />
         </div>
       </header>
 
@@ -506,23 +508,7 @@ function ReviewScreen({ workspace, reloading, reload: reloadWorkspace, diagnosti
                     <span className="sr-only">{item.srSuffix}</span>
                   </>
                 )}{" "}
-                {item.id === "prompts" && (item.stale ?? 0) > 0 && (
-                  <span className="tabs__stale" title="Há aprovações desatualizadas na biblioteca ou nos prompts">
-                    <RotateCcw aria-hidden="true" size={13} strokeWidth={2.25} />
-                    <span className="mono">{item.stale}</span>{" "}
-                    <span className="sr-only">desatualizado(s)</span>
-                  </span>
-                )}{" "}
-                {item.id === "prompts" && (item.proposals ?? 0) > 0 && (
-                  <span className="tabs__proposals" title="Propostas do agente aguardando comparação">
-                    <Sparkles aria-hidden="true" size={13} strokeWidth={2.25} />
-                    <span className="mono">{item.proposals}</span>{" "}
-                    <span className="sr-only">proposta{item.proposals === 1 ? "" : "s"}</span>
-                  </span>
-                )}{" "}
-                {item.empty ? (
-                  <span className="tabs__empty">vazia</span>
-                ) : item.pending !== undefined &&
+                {item.pending !== undefined &&
                   (item.pending > 0 ? (
                     <span className="tabs__count" title={`${item.pending} ${item.pending === 1 ? "pendente" : "pendentes"}`}>
                       <span className="mono">{item.pending}</span>{" "}
@@ -601,24 +587,6 @@ function ReviewScreen({ workspace, reloading, reload: reloadWorkspace, diagnosti
                 </EmptyState>
               )}
               <TranscriptEditor workspace={workspace} focusSegmentId={focusSegmentId} onDirtyChange={setDirty} onChanged={() => onChanged()} />
-            </section>
-          )}
-
-          {tab === "biblioteca" && (
-            <section id="panel-biblioteca" role="tabpanel" aria-labelledby="tab-biblioteca" className="tabpanel">
-              <Library workspace={workspace} onDirtyChange={setDirty} onChanged={reloadOverview} />
-            </section>
-          )}
-
-          {tab === "prompts" && (
-            <section id="panel-prompts" role="tabpanel" aria-labelledby="tab-prompts" className="tabpanel">
-              <Prompts
-                workspace={workspace}
-                selectedBlockId={selected?.id ?? null}
-                onSelectBlock={(id) => void selectBlock(id)}
-                onDirtyChange={setDirty}
-                onChanged={reloadOverview}
-              />
             </section>
           )}
 

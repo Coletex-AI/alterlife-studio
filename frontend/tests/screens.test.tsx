@@ -370,7 +370,8 @@ describe("app", () => {
     await user.type(screen.getByLabelText("Título"), " editado");
     await user.click(screen.getByRole("link", { name: "Ambiente" }));
     await answerDialog(user, "Continuar editando");
-    expect(window.location.hash).toBe(`#/projeto/${PROJECT}`);
+    // Continua no estúdio (o endereço guarda o bloco aberto).
+    expect(window.location.hash).toBe(`#/projeto/${PROJECT}?bloco=b1`);
     await user.click(screen.getByRole("link", { name: "Ambiente" }));
     await answerDialog(user, "Descartar e sair");
     await waitFor(() => expect(window.location.hash).toBe("#/ambiente"));

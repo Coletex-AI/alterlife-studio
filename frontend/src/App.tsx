@@ -4,8 +4,10 @@ import { ConfirmProvider, ToastProvider } from "./components/feedback";
 import { cx } from "./components/ui";
 import { useTheme, type ThemeChoice } from "./lib/theme";
 import { Environment } from "./pages/Environment";
+import { LibraryPage } from "./pages/library/LibraryPage";
 import { NewProject } from "./pages/NewProject";
 import { Projects } from "./pages/Projects";
+import { PromptsPage } from "./pages/prompts/PromptsPage";
 import { Workbench } from "./pages/Workbench";
 import { NavigationProvider, NavLink, parseHash, paths, useNavigation, type Route } from "./navigation";
 
@@ -57,7 +59,8 @@ function Shell() {
       environment: "Ambiente",
       project: "Estúdio",
     };
-    document.title = `${titles[route.page]} · AlterLife Studio`;
+    const areas = { estudio: "Estúdio", biblioteca: "Biblioteca", prompts: "Prompts" } as const;
+    document.title = `${route.page === "project" ? areas[route.area] : titles[route.page]} · AlterLife Studio`;
     window.scrollTo(0, 0);
   }, [route]);
 
@@ -100,7 +103,13 @@ function Shell() {
       </header>
       <div id="conteudo" className="app-content" tabIndex={-1}>
         {route.page === "project" ? (
-          <Workbench key={route.projectId} projectId={route.projectId} />
+          route.area === "biblioteca" ? (
+            <LibraryPage key={route.projectId} projectId={route.projectId} entityId={route.entityId} newKind={route.newKind} step={route.step} />
+          ) : route.area === "prompts" ? (
+            <PromptsPage key={route.projectId} projectId={route.projectId} blockId={route.blockId} />
+          ) : (
+            <Workbench key={route.projectId} projectId={route.projectId} initialBlockId={route.blockId} />
+          )
         ) : route.page === "new" ? (
           <NewProject
             key={`${route.targetProjectId ?? ""}:${route.packageId ?? ""}`}

@@ -1,4 +1,4 @@
-// Etapa 2 na interface: abas do estúdio, biblioteca e prompts revisáveis (com a API simulada).
+// Etapa 2 (refino): páginas Biblioteca e Prompts do projeto, percurso guiado e conservação dos dados (API simulada).
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
@@ -8,19 +8,24 @@ import type {
   CastMember,
   EntityView,
   LibraryView,
+  PilotSuggestionsView,
   PromptView,
   PromptsBoard,
   ProposalView,
   ReviewInfo,
   ReviewState,
+  Workspace,
 } from "../src/api/types";
-import { Library } from "../src/pages/Library";
-import { Prompts } from "../src/pages/Prompts";
+import { parseHash, paths } from "../src/navigation";
+import { LibraryPage } from "../src/pages/library/LibraryPage";
+import { missingParts, nextStep } from "../src/pages/library/model";
+import { PromptsPage } from "../src/pages/prompts/PromptsPage";
 import { Workbench } from "../src/pages/Workbench";
 import { diagnostics, workspace } from "./fixtures";
 import { answerDialog, renderApp, renderStudio, toastText } from "./render";
 
 const PROJECT = "11111111-1111-4111-8111-111111111111";
+const ENTITY = "22222222-2222-4222-8222-222222222222";
 const NOW = "2026-10-01T12:00:00.000Z";
 const review = (state: ReviewState = "draft", extra: Partial<ReviewInfo> = {}): ReviewInfo => ({
   state,
@@ -32,12 +37,12 @@ const zero = (): Record<ReviewState, number> => ({ draft: 0, needs_review: 0, ap
 
 function entity(extra: Partial<EntityView> = {}): EntityView {
   return {
-    id: "e1",
+    id: ENTITY,
     project_id: PROJECT,
     kind: "character",
-    name: "6 verde",
-    identity_spec: "Boneco verde, olhos grandes.",
-    style_spec: "3D suave.",
+    name: "Rosinha",
+    identity_spec: "Menina de 8 anos, cabelo cacheado, laço amarelo.",
+    style_spec: "Desenho 2D, cores quentes.",
     notes: "",
     origin: "user",
     suggestion_key: null,
@@ -52,17 +57,285 @@ function entity(extra: Partial<EntityView> = {}): EntityView {
   };
 }
 
-function library(entities: EntityView[], extra: Partial<LibraryView> = {}): LibraryView {
+function library(entities: EntityView[]): LibraryView {
   const counts = zero();
   for (const e of entities) counts[e.review.state] += 1;
-  return { project_id: PROJECT, entities, counts, suggestions_available: false, ...extra };
+  return { project_id: PROJECT, entities, counts, suggestions_available: false };
 }
+
+const NOT_PILOT: PilotSuggestionsView = { available: false, reason: "não é o piloto", items: [], example: null };
+const PILOT: PilotSuggestionsView = {
+  available: true,
+  items: [
+    {
+      key: "6-verde",
+      kind: "character",
+      name: "6 verde",
+      identity_spec: "Figura verde em forma de 6.",
+      style_spec: "",
+      notes: "",
+      variants: [{ key: "antes", name: "Antes da transformação", variant_spec: "" }],
+      block_labels: ["01"],
+      already_added: false,
+    },
+    { key: "copo", kind: "prop", name: "Copo da bebida", identity_spec: "Copo de vidro.", style_spec: "", notes: "", variants: [], block_labels: ["06"], already_added: false },
+  ],
+  example: {
+    entity_key: "6-verde",
+    frames: [
+      { label: "Antes, na história original", time_us: 40_000_000, file_name: "frame_021_040.000.jpg", asset_id: "fa", availability: "available" },
+      { label: "Depois, na história original", time_us: 52_000_000, file_name: "frame_027_052.000.jpg", asset_id: null, availability: "missing" },
+    ],
+  },
+};
+
+function overview(): AdaptationOverview {
+  return {
+    project_id: PROJECT,
+    library: { items: 1, counts: zero(), pending: 1, stale: 0, suggestions_available: false },
+    prompts: { blocks: 3, counts: zero(), without_prompt: 3, pending_proposals: 0 },
+  };
+}
+
+function mockLibrary(entities: EntityView[], suggestions: PilotSuggestionsView = NOT_PILOT, ws: Workspace = workspace()) {
+  vi.spyOn(api, "getProject").mockResolvedValue(ws);
+  vi.spyOn(api, "adaptationOverview").mockResolvedValue(overview());
+  vi.spyOn(api, "pilotSuggestions").mockResolvedValue(suggestions);
+  return vi.spyOn(api, "getLibrary").mockResolvedValue(library(entities));
+}
+
+// ------------------------------------------------------------------ endereços
+
+describe("páginas do projeto: endereços", () => {
+  it("o endereço antigo do projeto continua abrindo o Estúdio; cada página tem o seu", () => {
+    expect(parseHash(`#/projeto/${PROJECT}`)).toEqual({ page: "project", projectId: PROJECT, area: "estudio", blockId: undefined });
+    expect(parseHash(`#/projeto/${PROJECT}?bloco=${ENTITY}`)).toMatchObject({ area: "estudio", blockId: ENTITY });
+    expect(parseHash(paths.library(PROJECT))).toMatchObject({ area: "biblioteca", entityId: undefined, newKind: undefined });
+    expect(parseHash(paths.libraryItem(PROJECT, ENTITY, "cenas"))).toMatchObject({ area: "biblioteca", entityId: ENTITY, step: "cenas" });
+    expect(parseHash(paths.libraryNew(PROJECT, "prop"))).toMatchObject({ area: "biblioteca", newKind: "prop" });
+    expect(parseHash(`#/projeto/${PROJECT}/biblioteca/${ENTITY}?passo=qualquer`)).toMatchObject({ step: undefined });
+    expect(parseHash(paths.prompts(PROJECT, ENTITY))).toMatchObject({ area: "prompts", blockId: ENTITY });
+    expect(parseHash("#/projeto/nao-e-id/biblioteca")).toEqual({ page: "projects" });
+  });
+
+  it("o Estúdio mostra a navegação do projeto e não tem mais as abas Biblioteca e Prompts", async () => {
+    vi.spyOn(api, "diagnostics").mockResolvedValue(diagnostics());
+    vi.spyOn(api, "getProject").mockResolvedValue(workspace());
+    vi.spyOn(api, "adaptationOverview").mockResolvedValue(overview());
+    renderApp(<Workbench projectId={PROJECT} initialBlockId="b2" />);
+    const nav = await screen.findByRole("navigation", { name: "Páginas do projeto" });
+    expect(within(nav).getByRole("link", { name: /^Estúdio/ })).toHaveAttribute("aria-current", "page");
+    expect(await within(nav).findByRole("link", { name: "Biblioteca 1 pendente" })).toHaveAttribute("href", `#/projeto/${PROJECT}/biblioteca`);
+    // A cena aberta passa para os Prompts.
+    expect(within(nav).getByRole("link", { name: /^Prompts/ })).toHaveAttribute("href", `#/projeto/${PROJECT}/prompts/b2`);
+    const tabs = within(screen.getByRole("tablist", { name: "Áreas de revisão" })).getAllByRole("tab");
+    expect(tabs.map((t) => t.textContent?.replace(/\s*\d+.*$/, "").trim())).toEqual(["Storyboard", "Transcrição", "Histórico do projeto"]);
+    expect(screen.getByTestId("block-item-2")).toHaveAttribute("aria-selected", "true");
+  });
+});
+
+// ------------------------------------------------------------------ regras do percurso
+
+describe("biblioteca: próximo passo e o que falta", () => {
+  it("uma aparência basta: não exige variante, transformação nem cena num projeto sem cenas", () => {
+    const one = entity({ review: review("approved") });
+    expect(missingParts(one, false)).toEqual([]);
+    expect(nextStep(one, false)).toEqual({ step: "conferir", label: "Pronto para os prompts", done: true });
+    // Com cenas no projeto, ligar às cenas é o próximo passo (não uma aparência a mais).
+    expect(nextStep(one, true)).toMatchObject({ step: "cenas", label: "Escolher as cenas" });
+  });
+
+  it("sem identidade começa por “Quem é”; desatualizado pede nova aprovação", () => {
+    expect(nextStep(entity({ identity_spec: "" }), true)).toMatchObject({ step: "quem" });
+    const stale = entity({ review: review("stale"), blocks: [{ block_id: "b1", position: 1, title: "Bloco 1", variant_id: null }] });
+    expect(nextStep(stale, true)).toMatchObject({ step: "conferir", label: "Revisar e aprovar de novo" });
+  });
+});
+
+// ------------------------------------------------------------------ página da biblioteca
+
+describe("biblioteca: início", () => {
+  it("projeto novo: o primeiro passo é claro e não há exemplo do piloto", async () => {
+    mockLibrary([]);
+    renderApp(<LibraryPage projectId={PROJECT} />);
+    expect(await screen.findByRole("heading", { name: "Por onde começar" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Criar meu personagem" })).toBeInTheDocument();
+    expect(screen.queryByText("Usar o exemplo do piloto")).not.toBeInTheDocument();
+    expect(screen.getByRole("list", { name: "Como funciona o cadastro" })).toHaveTextContent("Quem é");
+  });
+
+  it("piloto: o exemplo é um caminho escolhido, fechado por padrão, e nada entra sem clique", async () => {
+    const user = userEvent.setup();
+    mockLibrary([], PILOT);
+    const apply = vi.spyOn(api, "applySuggestions").mockResolvedValue({ created: [], skipped: [], links_created: 0, missing_block_labels: [] });
+    renderApp(<LibraryPage projectId={PROJECT} />);
+    const open = await screen.findByRole("button", { name: "Ver o exemplo do piloto" });
+    expect(screen.queryByRole("region", { name: "Entenda este exemplo" })).not.toBeInTheDocument();
+    await user.click(open);
+    const example = screen.getByRole("region", { name: "Entenda este exemplo" });
+    // Frames da referência pela rota de assets, rotulados como tal; o ausente diz que falta.
+    expect(within(example).getByRole("img", { name: /Antes, na história original: frame do vídeo de referência em 40 s/ })).toHaveAttribute(
+      "src",
+      "/api/assets/fa/content",
+    );
+    expect(within(example).getByRole("img", { name: "Depois, na história original: frame ausente" })).toBeInTheDocument();
+    expect(example).toHaveTextContent("você pode manter essas duas aparências, criar outras ou usar só uma");
+    expect(example).toHaveTextContent("Não foram geradas nem aprovadas");
+    expect(screen.getByRole("checkbox", { name: /6 verde/ })).not.toBeChecked();
+    expect(apply).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("checkbox", { name: /Copo da bebida/ }));
+    await user.click(screen.getByRole("button", { name: /Acrescentar 1 como rascunho/ }));
+    expect(apply).toHaveBeenCalledWith(PROJECT, ["copo"], true);
+  });
+
+  it("cartões com imagem ou a falta dela, próximo passo e filtros por tipo", async () => {
+    const user = userEvent.setup();
+    const prop = entity({ id: "33333333-3333-4333-8333-333333333333", kind: "prop", name: "Caneca azul", identity_spec: "" });
+    mockLibrary([entity(), prop]);
+    renderApp(<LibraryPage projectId={PROJECT} />);
+    const card = await screen.findByTestId("entity-card-Rosinha");
+    expect(card).toHaveTextContent("Ainda sem imagem de referência");
+    expect(card).toHaveTextContent("Uma aparência");
+    expect(within(card).getByRole("button", { name: "Rosinha — próximo passo: Escolher as cenas" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /^Objetos/ }));
+    expect(screen.queryByTestId("entity-card-Rosinha")).not.toBeInTheDocument();
+    await user.click(within(screen.getByTestId("entity-card-Caneca azul")).getByRole("button", { name: /próximo passo: Descrever quem é/ }));
+    expect(window.location.hash).toBe(`#/projeto/${PROJECT}/biblioteca/${prop.id}?passo=quem`);
+  });
+});
+
+describe("biblioteca: percurso de um item", () => {
+  it("criar personagem com uma aparência: cria em rascunho e segue para “Como aparece”, sem variante", async () => {
+    const user = userEvent.setup();
+    mockLibrary([]);
+    const create = vi.spyOn(api, "createEntity").mockResolvedValue(entity({ id: ENTITY }));
+    const addVariant = vi.spyOn(api, "addVariant");
+    renderApp(<LibraryPage projectId={PROJECT} newKind="character" />);
+    const next = await screen.findByRole("button", { name: "Criar e continuar" });
+    expect(next).toBeDisabled();
+    // O exemplo é só um placeholder: o campo começa vazio.
+    expect(screen.getByRole("textbox", { name: "Quem é e o que não pode mudar" })).toHaveValue("");
+    await user.type(screen.getByRole("textbox", { name: "Nome" }), "Rosinha");
+    await user.type(screen.getByRole("textbox", { name: "Quem é e o que não pode mudar" }), "Menina de 8 anos.");
+    await user.click(next);
+    expect(create).toHaveBeenCalledWith(PROJECT, { kind: "character", name: "Rosinha", identity_spec: "Menina de 8 anos.", notes: "" });
+    await waitFor(() => expect(window.location.hash).toBe(`#/projeto/${PROJECT}/biblioteca/${ENTITY}?passo=aparencia`));
+    expect(addVariant).not.toHaveBeenCalled();
+  });
+
+  it("item existente: editar não recria (mesmo ID, revisão esperada) e avançar não aprova", async () => {
+    const user = userEvent.setup();
+    mockLibrary([entity({ revision: 4 })]);
+    const update = vi.spyOn(api, "updateEntity").mockResolvedValue(entity({ revision: 5, name: "Rosa" }));
+    const create = vi.spyOn(api, "createEntity");
+    const decide = vi.spyOn(api, "decide");
+    renderApp(<LibraryPage projectId={PROJECT} entityId={ENTITY} step="quem" />);
+    const name = await screen.findByRole("textbox", { name: "Nome" });
+    await user.clear(name);
+    await user.type(name, "Rosa");
+    await user.click(screen.getByRole("button", { name: "Salvar e continuar" }));
+    expect(update).toHaveBeenCalledWith(ENTITY, 4, { name: "Rosa" });
+    expect(create).not.toHaveBeenCalled();
+    expect(decide).not.toHaveBeenCalled();
+    await waitFor(() => expect(window.location.hash).toBe(`#/projeto/${PROJECT}/biblioteca/${ENTITY}?passo=aparencia`));
+  });
+
+  it("“Como aparece”: uma aparência é a resposta padrão; outra aparência vira variante do mesmo item", async () => {
+    const user = userEvent.setup();
+    mockLibrary([entity()]);
+    const addVariant = vi.spyOn(api, "addVariant").mockResolvedValue({
+      id: "v1",
+      entity_id: ENTITY,
+      name: "de pijama",
+      variant_spec: "Pijama listrado.",
+      notes: "",
+      origin: "user",
+      revision: 1,
+      review: review(),
+      created_at: NOW,
+      updated_at: NOW,
+    });
+    renderApp(<LibraryPage projectId={PROJECT} entityId={ENTITY} step="aparencia" />);
+    expect(await screen.findByRole("radio", { name: "Não, uma aparência basta" })).toBeChecked();
+    expect(screen.getByText("Ele tem outra aparência em alguma cena?")).toBeInTheDocument();
+    expect(screen.queryByText(/transformação/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole("form", { name: "Nova aparência" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("radio", { name: "Sim, cadastrar outra aparência" }));
+    const form = screen.getByRole("form", { name: "Nova aparência" });
+    await user.type(within(form).getByRole("textbox", { name: "Nome da aparência" }), "de pijama");
+    await user.type(within(form).getByRole("textbox", { name: "O que muda" }), "Pijama listrado.");
+    await user.click(within(form).getByRole("button", { name: "Acrescentar aparência" }));
+    expect(addVariant).toHaveBeenCalledWith(ENTITY, { name: "de pijama", variant_spec: "Pijama listrado." });
+  });
+
+  it("cenário não fala em transformação", async () => {
+    mockLibrary([entity({ kind: "setting", name: "Cozinha" })]);
+    renderApp(<LibraryPage projectId={PROJECT} entityId={ENTITY} step="aparencia" />);
+    expect(await screen.findByText("Este cenário aparece de outro jeito em alguma cena?")).toBeInTheDocument();
+    expect(screen.queryByText(/transforma/i)).not.toBeInTheDocument();
+  });
+
+  it("projeto sem cenas: explica que o vínculo vem depois e não inventa cenas", async () => {
+    mockLibrary([entity()], NOT_PILOT, workspace({ blocks: [], segments: [], frames: [] }));
+    const setBlocks = vi.spyOn(api, "setEntityBlocks");
+    renderApp(<LibraryPage projectId={PROJECT} entityId={ENTITY} step="cenas" />);
+    expect(await screen.findByText("Este projeto ainda não tem cenas.")).toBeInTheDocument();
+    expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
+    expect(setBlocks).not.toHaveBeenCalled();
+  });
+
+  it("“Onde aparece” salva as cenas com a aparência de cada uma", async () => {
+    const user = userEvent.setup();
+    const variant = {
+      id: "v1",
+      entity_id: ENTITY,
+      name: "de pijama",
+      variant_spec: "Pijama.",
+      notes: "",
+      origin: "user" as const,
+      revision: 1,
+      review: review(),
+      created_at: NOW,
+      updated_at: NOW,
+    };
+    mockLibrary([entity({ variants: [variant] })]);
+    const setBlocks = vi.spyOn(api, "setEntityBlocks").mockResolvedValue(entity());
+    renderApp(<LibraryPage projectId={PROJECT} entityId={ENTITY} step="cenas" />);
+    await user.click(await screen.findByRole("checkbox", { name: /Cena 02/ }));
+    await user.selectOptions(screen.getByRole("combobox", { name: "Aparência na cena 02" }), "v1");
+    await user.click(screen.getByRole("button", { name: "Salvar cenas" }));
+    expect(setBlocks).toHaveBeenCalledWith(ENTITY, [{ block_id: "b2", variant_id: "v1" }]);
+  });
+
+  it("“Conferir” mostra o resumo, o que falta e aprova a revisão exata só quando pedido", async () => {
+    const user = userEvent.setup();
+    mockLibrary([entity({ revision: 3, blocks: [{ block_id: "b1", position: 1, title: "Bloco 1", variant_id: null }] })]);
+    const decide = vi.spyOn(api, "decide").mockResolvedValue({
+      recorded: true,
+      decision: { id: "d1", decision: "approved", subject_revision: 3, actor_kind: "human", actor_name: "Revisor", created_at: NOW },
+      review: review("approved"),
+    });
+    renderApp(<LibraryPage projectId={PROJECT} entityId={ENTITY} step="conferir" />);
+    const summary = await screen.findByRole("region", { name: "Resumo do cadastro" });
+    expect(summary).toHaveTextContent("Menina de 8 anos");
+    expect(summary).toHaveTextContent("Única aparência");
+    expect(summary).toHaveTextContent("Cenas 01");
+    expect(summary).toHaveTextContent("Sem imagem da adaptação");
+    expect(screen.getByTestId("missing")).toHaveTextContent("Aprovar o cadastro.");
+    expect(decide).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Aprovar revisão 3" }));
+    expect(decide).toHaveBeenCalledWith({ subject_type: "library_entity", subject_id: ENTITY, subject_revision: 3, decision: "approved", note: undefined });
+    expect(screen.getByRole("link", { name: /Preparar os prompts \(a partir da cena 01\)/ })).toHaveAttribute("href", `#/projeto/${PROJECT}/prompts/b1`);
+  });
+});
+
+// ------------------------------------------------------------------ prompts
 
 function member(extra: Partial<CastMember> = {}): CastMember {
   return {
-    entity_id: "e1",
+    entity_id: ENTITY,
     kind: "character",
-    name: "6 verde",
+    name: "Rosinha",
     entity_revision: 2,
     entity_state: "approved",
     variant_id: null,
@@ -81,16 +354,16 @@ function prompt(extra: Partial<PromptView> = {}): PromptView {
     block_id: "b1",
     revision: 2,
     fields: {
-      identity: "6 verde: boneco verde.",
-      style: "3D suave.",
+      identity: "Rosinha: menina de 8 anos.",
+      style: "2D.",
       composition: "Vertical 9:16.",
-      action: "Ele acena.",
+      action: "Ela acena.",
       camera: "",
       continuity: "",
       negatives: "texto na tela",
       planned_duration_us: 4_000_000,
     },
-    text: "Bloco 01 — Bloco 1\nIdentidade: 6 verde: boneco verde.",
+    text: "Bloco 01 — Bloco 1\nIdentidade: Rosinha: menina de 8 anos.",
     dependencies: {
       block_id: "b1",
       block_revision: 1,
@@ -99,7 +372,7 @@ function prompt(extra: Partial<PromptView> = {}): PromptView {
       block_start_us: 0,
       block_end_us: 4_000_000,
       cast: [
-        { entity_id: "e1", entity_revision: 1, entity_kind: "character", entity_name: "6 verde", variant_id: null, variant_revision: null, variant_name: null, references: [] },
+        { entity_id: ENTITY, entity_revision: 1, entity_kind: "character", entity_name: "Rosinha", variant_id: null, variant_revision: null, variant_name: null, references: [] },
       ],
       composition_frame_id: "f1",
     },
@@ -132,168 +405,61 @@ function board(first: PromptView | null, cast: CastMember[] = [member()]): Promp
   };
 }
 
-function overview(extra: Partial<AdaptationOverview["library"]> = {}, prompts: Partial<AdaptationOverview["prompts"]> = {}): AdaptationOverview {
-  return {
-    project_id: PROJECT,
-    library: { items: 2, counts: zero(), pending: 3, stale: 0, suggestions_available: false, ...extra },
-    prompts: { blocks: 3, counts: { ...zero(), approved: 1, stale: 1 }, without_prompt: 1, pending_proposals: 2, ...prompts },
-  };
-}
-
-function mockPromptsApi(first: PromptView | null, proposals: ProposalView[] = [], cast?: CastMember[]) {
+function mockPrompts(first: PromptView | null, proposals: ProposalView[] = [], cast?: CastMember[], ws: Workspace = workspace()) {
+  vi.spyOn(api, "getProject").mockResolvedValue(ws);
+  vi.spyOn(api, "adaptationOverview").mockResolvedValue(overview());
   vi.spyOn(api, "promptsBoard").mockResolvedValue(board(first, cast));
   vi.spyOn(api, "listProposals").mockResolvedValue(proposals);
   vi.spyOn(api, "getLibrary").mockResolvedValue(library([entity({ revision: 2, review: review("approved") })]));
 }
 
-function renderPrompts(onChanged = vi.fn()) {
-  return renderStudio(
-    <Prompts workspace={workspace()} selectedBlockId="b1" onSelectBlock={vi.fn()} onDirtyChange={vi.fn()} onChanged={onChanged} />,
-  );
-}
+const renderPrompts = (blockId = "b1") => renderStudio(<PromptsPage projectId={PROJECT} blockId={blockId} />);
 
-// ------------------------------------------------------------------ estúdio
-
-describe("abas da etapa 2 no estúdio", () => {
-  it("mostram pendências da biblioteca, prompts desatualizados e propostas", async () => {
+describe("prompts: página própria e sequência", () => {
+  it("cena sem prompt: pendências com link para resolver e “Preparar prompt” com as versões exatas", async () => {
     const user = userEvent.setup();
-    vi.spyOn(api, "diagnostics").mockResolvedValue(diagnostics());
-    vi.spyOn(api, "getProject").mockResolvedValue(workspace());
-    vi.spyOn(api, "adaptationOverview").mockResolvedValue(overview());
-    vi.spyOn(api, "getLibrary").mockResolvedValue(library([entity()]));
-    renderApp(<Workbench projectId={PROJECT} />);
-    expect(await screen.findByRole("tab", { name: "Biblioteca 3 pendentes" })).toBeInTheDocument();
-    const prompts = screen.getByRole("tab", { name: /^Prompts/ });
-    expect(prompts).toHaveTextContent("1 desatualizado(s)");
-    expect(prompts).toHaveTextContent("2 propostas");
-    expect(prompts).toHaveTextContent("2 pendentes");
-    // A faixa mostra só números e ícones abaixo de 1440 px; o nome lido pelo leitor de tela continua completo.
-    expect(prompts).toHaveAccessibleName("Prompts 1 desatualizado(s) 2 propostas 2 pendentes");
-    expect(screen.getByRole("tab", { name: "Histórico do projeto" })).toBeInTheDocument();
-    await user.click(screen.getByRole("tab", { name: "Biblioteca 3 pendentes" }));
-    expect(await screen.findByRole("heading", { name: /6 verde/ })).toBeInTheDocument();
-  });
-
-  it("biblioteca vazia aparece como vazia, sem contar pendências", async () => {
-    vi.spyOn(api, "diagnostics").mockResolvedValue(diagnostics());
-    vi.spyOn(api, "getProject").mockResolvedValue(workspace());
-    vi.spyOn(api, "adaptationOverview").mockResolvedValue(overview({ items: 0, pending: 0 }));
-    renderApp(<Workbench projectId={PROJECT} />);
-    expect(await screen.findByRole("tab", { name: "Biblioteca vazia" })).toBeInTheDocument();
-  });
-});
-
-// ------------------------------------------------------------------ biblioteca
-
-describe("biblioteca", () => {
-  it("cria um item em rascunho com tipo, nome, identidade e estilo", async () => {
-    const user = userEvent.setup();
-    const created = entity({ id: "e9", name: "7 dourado", identity_spec: "Boneco dourado." });
-    vi.spyOn(api, "getLibrary").mockResolvedValueOnce(library([])).mockResolvedValue(library([created]));
-    const create = vi.spyOn(api, "createEntity").mockResolvedValue(created);
-    const changed = vi.fn();
-    renderApp(<Library workspace={workspace()} onDirtyChange={vi.fn()} onChanged={changed} />);
-    await user.click(await screen.findByRole("button", { name: "Criar o primeiro item" }));
-    await user.type(screen.getByRole("textbox", { name: "Nome" }), "7 dourado");
-    await user.type(screen.getByRole("textbox", { name: /^Identidade/ }), "Boneco dourado.");
-    await user.click(screen.getByRole("button", { name: "Criar em rascunho" }));
-    expect(create).toHaveBeenCalledWith(PROJECT, { kind: "character", name: "7 dourado", identity_spec: "Boneco dourado.", style_spec: "" });
-    expect(await screen.findByRole("heading", { name: /7 dourado/ })).toBeInTheDocument();
-    expect(toastText()).toContain("Personagem “7 dourado” criado em rascunho.");
-    expect(changed).toHaveBeenCalled();
-  });
-
-  it("sem identidade o item não pode ser aprovado; editar avisa sobre prompts dependentes", async () => {
-    const user = userEvent.setup();
-    vi.spyOn(api, "getLibrary").mockResolvedValue(library([entity({ identity_spec: "" })]));
-    const decide = vi.spyOn(api, "decide");
-    const dirty = vi.fn();
-    renderApp(<Library workspace={workspace()} onDirtyChange={dirty} onChanged={vi.fn()} />);
-    const card = await screen.findByRole("region", { name: /Revisão humana: Personagem “6 verde”/ });
-    expect(within(card).getByRole("button", { name: "Aprovar revisão 1" })).toBeDisabled();
-    expect(within(card).getByTestId("review-blockers")).toHaveTextContent("Descreva a identidade do item e salve.");
-    await user.type(screen.getByRole("textbox", { name: /^Identidade/ }), "Verde.");
-    expect(screen.getByText(/prompts que usam este item e já estavam aprovados ficam com a aprovação desatualizada/)).toBeInTheDocument();
-    expect(dirty).toHaveBeenLastCalledWith(true);
-    expect(within(card).getByText(/Salve ou descarte as alterações antes de decidir/)).toBeInTheDocument();
-    expect(decide).not.toHaveBeenCalled();
-  });
-
-  it("aprova a revisão exata do item", async () => {
-    const user = userEvent.setup();
-    vi.spyOn(api, "getLibrary").mockResolvedValue(library([entity({ revision: 3 })]));
-    const decide = vi.spyOn(api, "decide").mockResolvedValue({
-      recorded: true,
-      decision: { id: "d1", decision: "approved", subject_revision: 3, actor_kind: "human", actor_name: "Revisor", created_at: NOW },
-      review: review("approved"),
-    });
-    renderApp(<Library workspace={workspace()} onDirtyChange={vi.fn()} onChanged={vi.fn()} />);
-    await user.click(await screen.findByRole("button", { name: "Aprovar revisão 3" }));
-    expect(decide).toHaveBeenCalledWith({ subject_type: "library_entity", subject_id: "e1", subject_revision: 3, decision: "approved", note: undefined });
-  });
-
-  it("acrescenta só as sugestões escolhidas, como rascunho", async () => {
-    const user = userEvent.setup();
-    vi.spyOn(api, "getLibrary").mockResolvedValue(library([], { suggestions_available: true }));
-    const items = (copoAdded: boolean) => [
-      { key: "cartaz", kind: "prop" as const, name: "Cartaz", identity_spec: "Cartaz SLIM 6.", style_spec: "", notes: "", variants: [], block_labels: ["03"], already_added: false },
-      { key: "copo", kind: "prop" as const, name: "Copo", identity_spec: "Copo de vidro.", style_spec: "", notes: "", variants: [], block_labels: ["05"], already_added: copoAdded },
-      { key: "6-verde", kind: "character" as const, name: "6 verde", identity_spec: "", style_spec: "", notes: "", variants: [], block_labels: [], already_added: true },
-    ];
-    vi.spyOn(api, "pilotSuggestions")
-      .mockResolvedValueOnce({ available: true, items: items(false) })
-      .mockResolvedValue({ available: true, items: items(true) });
-    const apply = vi.spyOn(api, "applySuggestions").mockResolvedValue({ created: [entity({ id: "e5", name: "Copo", kind: "prop" })], skipped: [], links_created: 1, missing_block_labels: [] });
-    renderApp(<Library workspace={workspace()} onDirtyChange={vi.fn()} onChanged={vi.fn()} />);
-    await user.click(await screen.findByText(/Sugestões do piloto:/));
-    expect(screen.queryByText("Copo de vidro.")).toBeInTheDocument();
-    expect(screen.queryByRole("checkbox", { name: /6 verde/ })).not.toBeInTheDocument();
-    await user.click(screen.getByRole("checkbox", { name: /Copo/ }));
-    await user.click(screen.getByRole("button", { name: /Acrescentar 1 como rascunho/ }));
-    expect(apply).toHaveBeenCalledWith(PROJECT, ["copo"], true);
-    await waitFor(() => expect(toastText()).toContain("1 sugestão(ões) acrescentada(s) como rascunho"));
-    // A lista se atualiza: o que já entrou na biblioteca não aparece mais para escolher.
-    await waitFor(() => expect(screen.queryByRole("checkbox", { name: /Copo/ })).not.toBeInTheDocument());
-    expect(screen.getByText(/Sugestões do piloto:/).parentElement).toHaveTextContent("1 itens descritos");
-  });
-
-  it("recusa imagem que não é PNG, JPEG nem WebP sem enviar", async () => {
-    const user = userEvent.setup({ applyAccept: false });
-    vi.spyOn(api, "getLibrary").mockResolvedValue(library([entity()]));
-    const upload = vi.spyOn(api, "uploadImage");
-    const { container } = renderApp(<Library workspace={workspace()} onDirtyChange={vi.fn()} onChanged={vi.fn()} />);
-    await screen.findByRole("heading", { name: /6 verde/ });
-    const input = container.querySelector<HTMLInputElement>(".reference-upload input[type=file]");
-    expect(input).not.toBeNull();
-    await user.upload(input!, new File(["<svg/>"], "desenho.svg", { type: "image/svg+xml" }));
-    expect(await screen.findByText(/não é PNG, JPEG nem WebP/)).toBeInTheDocument();
-    expect(upload).not.toHaveBeenCalled();
-  });
-});
-
-// ------------------------------------------------------------------ prompts
-
-describe("prompts", () => {
-  it("bloco sem prompt cria o rascunho com a revisão do bloco e as versões exatas do elenco", async () => {
-    const user = userEvent.setup();
-    mockPromptsApi(null);
+    mockPrompts(null, [], [member({ entity_state: "needs_review", references: [{ id: "r1", asset_id: "a1", revision: 1, state: "draft", caption: "frente" }] })]);
     const create = vi.spyOn(api, "createPrompt").mockResolvedValue(prompt({ revision: 1 }));
     renderPrompts();
-    await user.click(await screen.findByRole("button", { name: "Criar rascunho do prompt" }));
+    const sequence = await screen.findByRole("list", { name: "Sequência desta cena" });
+    expect(
+      within(sequence)
+        .getAllByRole("listitem")
+        .map((li) => li.textContent?.replace(/\(.*\)/, "").replace(/^\d/, "").trim()),
+    ).toEqual(["Escolher cena", "Conferir personagens e referências", "Preparar texto", "Revisar"]);
+    const issues = screen.getByTestId("scene-issues");
+    expect(issues).toHaveTextContent("A cena 01 ainda não foi aprovada no Estúdio.");
+    expect(within(issues).getByRole("link", { name: "Abrir no Estúdio" })).toHaveAttribute("href", `#/projeto/${PROJECT}?bloco=b1`);
+    const fixes = within(issues).getAllByRole("link", { name: "Resolver na Biblioteca" });
+    expect(fixes.map((a) => a.getAttribute("href"))).toEqual([
+      `#/projeto/${PROJECT}/biblioteca/${ENTITY}?passo=conferir`,
+      `#/projeto/${PROJECT}/biblioteca/${ENTITY}?passo=imagens`,
+    ]);
+    expect(screen.queryByRole("button", { name: /gerar/i })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Preparar prompt" }));
     expect(create).toHaveBeenCalledWith("b1", {
       expected_block_revision: 1,
-      entity_versions: [{ entity_id: "e1", entity_revision: 2, variant_id: null, variant_revision: null }],
+      entity_versions: [{ entity_id: ENTITY, entity_revision: 2, variant_id: null, variant_revision: null }],
     });
   });
 
   it("separa o frame do vídeo original das imagens da adaptação", async () => {
-    mockPromptsApi(prompt(), [], [member({ references: [{ id: "r1", asset_id: "a1", revision: 1, state: "approved", caption: "frente" }] })]);
+    mockPrompts(prompt(), [], [member({ references: [{ id: "r1", asset_id: "a1", revision: 1, state: "approved", caption: "frente" }] })]);
     renderPrompts();
     const guides = await screen.findByRole("region", { name: "Guias visuais" });
-    expect(within(guides).getByRole("img", { name: "Frame do vídeo original no bloco 01" })).toHaveAttribute("src", "/api/assets/f1/content");
+    expect(within(guides).getByRole("img", { name: "Frame do vídeo original na cena 01" })).toHaveAttribute("src", "/api/assets/f1/content");
     expect(within(guides).getByRole("img", { name: "frente" })).toHaveAttribute("src", "/api/assets/a1/content");
-    expect(within(guides).getByText("vídeo original")).toBeInTheDocument();
-    expect(within(guides).getByText("adaptação")).toBeInTheDocument();
+  });
+
+  it("o texto legível vem antes dos campos; seções abrem quando falta algo", async () => {
+    mockPrompts(prompt());
+    renderPrompts();
+    const text = await screen.findByTestId("prompt-text");
+    const form = screen.getByRole("form", { name: "Editar prompt" });
+    expect(text.compareDocumentPosition(form) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const scene = screen.getByText("A cena: enquadramento, ação, câmera e duração").closest("details")!;
+    expect(scene).toHaveAttribute("open"); // a câmera está vazia
+    expect(screen.getByText("Continuidade e o que evitar").closest("details")).not.toHaveAttribute("open");
   });
 
   it("prompt desatualizado explica o que mudou e só atualiza quando o usuário escolhe", async () => {
@@ -301,45 +467,43 @@ describe("prompts", () => {
     const stale = prompt({
       review: review("stale", { approved_revision: 2 }),
       // Mesmo formato do servidor: o nome vem em label; message só diz o que aconteceu.
-      changes: [{ kind: "entity", subject_id: "e1", label: "Personagem “6 verde”", recorded_revision: 1, current_revision: 2, message: "mudou da revisão 1 para a 2" }],
+      changes: [{ kind: "entity", subject_id: ENTITY, label: "Personagem “Rosinha”", recorded_revision: 1, current_revision: 2, message: "mudou da revisão 1 para a 2" }],
       blockers: [{ kind: "dependencies", label: "dependências", message: "Use as versões atuais antes de aprovar." }],
       can_approve: false,
     });
-    mockPromptsApi(stale);
+    mockPrompts(stale);
     const refresh = vi.spyOn(api, "refreshPrompt").mockResolvedValue(prompt({ revision: 3 }));
     renderPrompts();
     const changes = await screen.findByTestId("prompt-changes");
-    expect(changes).toHaveTextContent("Personagem “6 verde”: mudou da revisão 1 para a 2");
-    // A revisão aprovada é a atual: o que mudou foi algo que ela usa (não “revisão 2 → revisão 2”).
+    expect(changes).toHaveTextContent("Personagem “Rosinha”: mudou da revisão 1 para a 2");
     expect(screen.getByText("Aprovação desatualizada: a revisão 2 foi aprovada, mas algo que ela usa mudou depois.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Aprovar revisão 2" })).toBeDisabled();
-    expect(screen.getByTestId("review-blockers")).toHaveTextContent("Use as versões atuais antes de aprovar.");
     expect(refresh).not.toHaveBeenCalled();
     await user.click(within(changes).getByRole("button", { name: "Usar as versões atuais e manter o texto" }));
     expect(refresh).toHaveBeenCalledWith("p1", {
       expected_revision: 2,
       expected_block_revision: 1,
-      entity_versions: [{ entity_id: "e1", entity_revision: 2, variant_id: null, variant_revision: null }],
+      entity_versions: [{ entity_id: ENTITY, entity_revision: 2, variant_id: null, variant_revision: null }],
       mode: "keep_fields",
     });
   });
 
-  it("refazer pelo modelo pede confirmação", async () => {
+  it("preparar o texto de novo pede confirmação", async () => {
     const user = userEvent.setup();
-    mockPromptsApi(prompt({ changes: [{ kind: "block", label: "Bloco 01", recorded_revision: 1, current_revision: 2, message: "mudou da revisão 1 para a 2 no storyboard" }] }));
+    mockPrompts(prompt({ changes: [{ kind: "block", label: "Bloco 01", recorded_revision: 1, current_revision: 2, message: "mudou da revisão 1 para a 2 no storyboard" }] }));
     const refresh = vi.spyOn(api, "refreshPrompt").mockResolvedValue(prompt({ revision: 3 }));
     renderPrompts();
-    await user.click(await screen.findByRole("button", { name: "Refazer pelo modelo…" }));
+    await user.click(await screen.findByRole("button", { name: "Preparar o texto de novo…" }));
     await answerDialog(user, "Cancelar");
     expect(refresh).not.toHaveBeenCalled();
-    await user.click(screen.getByRole("button", { name: "Refazer pelo modelo…" }));
-    await answerDialog(user, "Refazer pelo modelo");
+    await user.click(screen.getByRole("button", { name: "Preparar o texto de novo…" }));
+    await answerDialog(user, "Preparar de novo");
     expect(refresh).toHaveBeenCalledWith("p1", expect.objectContaining({ mode: "regenerate" }));
   });
 
   it("salva só os campos alterados, com a revisão esperada, e valida a duração", async () => {
     const user = userEvent.setup();
-    mockPromptsApi(prompt());
+    mockPrompts(prompt());
     const update = vi.spyOn(api, "updatePrompt").mockResolvedValue(prompt({ revision: 3 }));
     renderPrompts();
     const camera = await screen.findByRole("textbox", { name: /^Câmera/ });
@@ -355,32 +519,59 @@ describe("prompts", () => {
     expect(update).toHaveBeenCalledWith("p1", 2, { camera: "Plano médio, câmera parada.", planned_duration_us: 3_500_000 });
   });
 
-  it("proposta do agente: compara campo a campo e aceita só os escolhidos, sem aprovar", async () => {
+  it("muda quem aparece e avisa que o prompt aprovado fica desatualizado", async () => {
     const user = userEvent.setup();
-    const proposal: ProposalView = {
-      id: "q1",
-      import_id: "imp1",
-      prompt_id: "p1",
-      block_id: "b1",
-      base_revision: 1,
-      current_revision: 2,
-      based_on_old_revision: true,
-      fields: { camera: "Travelling lento.", style: "3D suave.", action: "Ele acena e sorri." },
-      differences: ["camera", "action"],
-      rationale: "Mais movimento.",
-      status: "pending",
-      agent: "Claude",
-      file_name: "proposta.json",
-      imported_at: NOW,
-    };
-    mockPromptsApi(prompt({ pending_proposals: 1 }), [proposal]);
+    mockPrompts(prompt({ review: review("approved") }));
+    const setCast = vi.spyOn(api, "setBlockCast").mockResolvedValue({ block_id: "b1", members: [] });
+    renderPrompts();
+    await user.click(await screen.findByRole("button", { name: "Editar quem aparece" }));
+    await user.click(screen.getByRole("button", { name: "Tirar Rosinha desta cena" }));
+    expect(screen.getByText(/a aprovação fica desatualizada ao salvar/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Salvar quem aparece" }));
+    expect(setCast).toHaveBeenCalledWith("b1", []);
+  });
+});
+
+describe("prompts: aprimorar com um agente (à parte)", () => {
+  const proposal: ProposalView = {
+    id: "q1",
+    import_id: "imp1",
+    prompt_id: "p1",
+    block_id: "b1",
+    base_revision: 1,
+    current_revision: 2,
+    based_on_old_revision: true,
+    fields: { camera: "Travelling lento.", style: "2D.", action: "Ela acena e sorri." },
+    differences: ["camera", "action"],
+    rationale: "Mais movimento.",
+    status: "pending",
+    agent: "Claude",
+    file_name: "proposta.json",
+    imported_at: NOW,
+  };
+
+  it("sem proposta, a seção do agente fica recolhida; pacote e importação estão nela", async () => {
+    mockPrompts(prompt());
+    renderPrompts();
+    const section = (await screen.findByText(/Aprimorar com um agente/)).closest("details")!;
+    expect(section).not.toHaveAttribute("open");
+    expect(within(section).getByRole("link", { name: "Pacote para o agente (.zip)" })).toHaveAttribute(
+      "href",
+      `/api/projects/${PROJECT}/exports/prompt-package.zip`,
+    );
+    expect(screen.queryByTestId("proposals-notice")).not.toBeInTheDocument();
+  });
+
+  it("proposta pendente: avisada no topo, comparada campo a campo e aceita sem aprovar", async () => {
+    const user = userEvent.setup();
+    mockPrompts(prompt({ pending_proposals: 1 }), [proposal]);
     const accept = vi.spyOn(api, "acceptProposal").mockResolvedValue(prompt({ revision: 3, review: review("draft") }));
     const decide = vi.spyOn(api, "decide");
     renderPrompts();
-    const card = await screen.findByTestId("proposal");
+    expect(await screen.findByTestId("proposals-notice")).toHaveTextContent("1 proposta(s) do agente aguardando comparação.");
+    const card = screen.getByTestId("proposal");
     expect(card).toHaveTextContent("O agente leu a revisão 1; o prompt agora está na revisão 2.");
     expect(within(card).getByRole("checkbox", { name: "Aceitar Estilo" })).toBeDisabled();
-    expect(within(card).getByRole("checkbox", { name: "Aceitar Câmera" })).toBeChecked();
     await user.click(within(card).getByRole("checkbox", { name: "Aceitar Ação" }));
     await user.click(within(card).getByRole("button", { name: /Aceitar 1 campo/ }));
     expect(accept).toHaveBeenCalledWith("q1", 2, ["camera"]);
@@ -390,28 +581,16 @@ describe("prompts", () => {
 
   it("proposta inválida: mostra os erros e avisa que nada foi gravado", async () => {
     const user = userEvent.setup();
-    mockPromptsApi(prompt());
+    mockPrompts(prompt());
     vi.spyOn(api, "importProposal").mockRejectedValue(
       new ApiError(422, "invalid_proposal", "A proposta não segue o formato.", { errors: ["proposals.0.fields.camera: texto esperado"] }),
     );
     const { container } = renderPrompts();
-    await screen.findByRole("region", { name: "Prompt do bloco 01" });
+    await screen.findByRole("region", { name: "Prompt da cena 01" });
     const input = container.querySelector<HTMLInputElement>('input[type=file][accept*="json"]');
     await user.upload(input!, new File(['{"format":"x"}'], "proposta.json", { type: "application/json" }));
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("Proposta recusada: nada foi gravado.");
     expect(alert).toHaveTextContent("proposals.0.fields.camera: texto esperado");
-  });
-
-  it("muda o elenco do bloco e avisa que o prompt aprovado fica desatualizado", async () => {
-    const user = userEvent.setup();
-    mockPromptsApi(prompt({ review: review("approved") }));
-    const setCast = vi.spyOn(api, "setBlockCast").mockResolvedValue({ block_id: "b1", members: [] });
-    renderPrompts();
-    await user.click(await screen.findByRole("button", { name: "Editar elenco" }));
-    await user.click(screen.getByRole("button", { name: "Tirar 6 verde do elenco" }));
-    expect(screen.getByText(/a aprovação fica desatualizada ao salvar o elenco/)).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Salvar elenco" }));
-    expect(setCast).toHaveBeenCalledWith("b1", []);
   });
 });
