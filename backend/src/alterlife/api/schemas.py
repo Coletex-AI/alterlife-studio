@@ -83,6 +83,7 @@ class ImportedProjectRef(BaseModel):
 class PackageView(BaseModel):
     package_id: str
     name: str
+    suggested_name: str
     display_path: str
     readable: bool
     problem: str | None = None

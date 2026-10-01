@@ -24,3 +24,11 @@ data/
 .env.*
 Thumbs.db
 .DS_Store
+
+# Testes do navegador (Playwright)
+test-results/
+playwright-report/
+blob-report/
+
+# Configuração local do estúdio (caminhos desta máquina); o exemplo versionado é alterlife.example.toml
+alterlife.toml

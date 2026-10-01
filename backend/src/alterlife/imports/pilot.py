@@ -186,6 +186,7 @@ class PackageCandidate:
     display_path: str
     name: str
     readable: bool
+    suggested_name: str = ""
     problem: str | None = None
     source_url: str | None = None
     fingerprint: str | None = None
@@ -239,6 +240,15 @@ def _fingerprint(storyboard: PilotStoryboard, raw: bytes) -> str:
     return hashlib.sha256(basis.encode("utf-8")).hexdigest()
 
 
+def suggested_name(root: Path, source_url: str | None) -> str:
+    """Nome inicial do projeto: o identificador no fim da URL de origem ou o nome da pasta."""
+    if source_url:
+        tail = source_url.split("?", 1)[0].rstrip("/").rsplit("/", 1)[-1]
+        if tail and len(tail) <= 40:
+            return f"Piloto {tail}"
+    return f"Piloto {root.name}"
+
+
 def package_id_for(root: Path) -> str:
     return hashlib.sha256(str(root).encode("utf-8")).hexdigest()[:16]
 
@@ -248,7 +258,12 @@ def package_id_for(root: Path) -> str:
 
 def _describe(root: Path, max_bytes: int) -> PackageCandidate:
     candidate = PackageCandidate(
-        package_id=package_id_for(root), root=root, display_path=str(root), name=root.name, readable=True
+        package_id=package_id_for(root),
+        root=root,
+        display_path=str(root),
+        name=root.name,
+        readable=True,
+        suggested_name=suggested_name(root, None),
     )
     try:
         data, raw = _read_json(root / STORYBOARD, max_bytes, STORYBOARD)
@@ -260,6 +275,7 @@ def _describe(root: Path, max_bytes: int) -> PackageCandidate:
         candidate.readable, candidate.problem = False, _validation_message(STORYBOARD, exc)
         return candidate
     candidate.source_url = storyboard.source_url
+    candidate.suggested_name = suggested_name(root, storyboard.source_url)
     candidate.fingerprint = _fingerprint(storyboard, raw)
     candidate.duration_us = seconds_to_us(storyboard.media.duration_seconds)[0]
     candidate.scene_count = len(storyboard.scenes)
@@ -859,7 +875,7 @@ def import_pilot(
             storyboard_rev = 1 if prepared.scenes else 0
             transcript_rev = 1 if prepared.segments else 0
             if target_project_id is None:
-                default_name = f"Piloto {prepared.root.name}"
+                default_name = suggested_name(prepared.root, sb.source_url)
                 conn.execute(
                     "INSERT INTO projects (id, name, language, aspect_ratio, revision, storyboard_revision, "
                     "transcript_revision, created_at, updated_at) VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?)",

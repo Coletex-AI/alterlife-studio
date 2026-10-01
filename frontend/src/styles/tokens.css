@@ -1,0 +1,43 @@
+/* Tokens visuais do AlterLife Studio: tema escuro de edição de vídeo com contraste alto.
+   Estados de revisão sempre combinam cor, ícone e texto. */
+:root {
+  color-scheme: dark;
+  --font-ui: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "Cascadia Mono", "Segoe UI Mono", Consolas, "Liberation Mono", monospace;
+
+  --bg: #101318;
+  --surface: #171b22;
+  --surface-2: #1e232c;
+  --surface-3: #262c37;
+  --border: #323946;
+  --border-strong: #4a5363;
+  --text: #e8ebf0;
+  --text-muted: #a8b0bd;
+  --accent: #6cb4ff;
+  --accent-strong: #9ccbff;
+  --focus: #ffd166;
+
+  --approved: #57d07a;
+  --approved-bg: rgba(87, 208, 122, 0.14);
+  --rejected: #ff7b72;
+  --rejected-bg: rgba(255, 123, 114, 0.14);
+  --stale: #ffa657;
+  --stale-bg: rgba(255, 166, 87, 0.16);
+  --draft: #b4a7ff;
+  --draft-bg: rgba(180, 167, 255, 0.15);
+  --needs: #d6dce6;
+  --needs-bg: rgba(214, 220, 230, 0.1);
+
+  --info-bg: rgba(108, 180, 255, 0.12);
+  --warning-bg: rgba(255, 166, 87, 0.14);
+  --error-bg: rgba(255, 123, 114, 0.14);
+
+  --radius: 8px;
+  --radius-small: 5px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
+}

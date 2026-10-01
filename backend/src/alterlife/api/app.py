@@ -304,6 +304,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             PackageView(
                 package_id=c.package_id,
                 name=c.name,
+                suggested_name=c.suggested_name,
                 display_path=c.display_path,
                 readable=c.readable,
                 problem=c.problem,

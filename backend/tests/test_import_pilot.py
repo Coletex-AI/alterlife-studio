@@ -287,3 +287,14 @@ def test_destino_em_projeto_vazio(db, store, mini_package):
 
 def test_raiz_inexistente_e_tolerada(tmp_path):
     assert discover_packages((Path(tmp_path / "nao-existe"),)) == []
+
+
+def test_nome_sugerido_vem_do_id_do_video(db, store):
+    from alterlife.imports.pilot import suggested_name
+
+    assert suggested_name(PILOT, "https://www.tiktok.com/@watch_dashcam/video/7647297738756967710") == (
+        "Piloto 7647297738756967710"
+    )
+    assert suggested_name(PILOT, None) == "Piloto piloto"
+    result = import_pilot(db, store, PILOT, mode="link")
+    assert get_workspace(db, store, result.project_id).project.name == "Piloto 7647297738756967710"
