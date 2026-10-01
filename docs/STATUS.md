@@ -1,23 +1,23 @@
 # STATUS — AlterLife Studio
 
-Fonte da verdade para retomada. Atualizado em 01/10/2026 (14h15), com a **etapa 2 em andamento**, interrompida a
-pedido do usuário para continuar no Claude Code na nuvem.
+Fonte da verdade para retomada. Atualizado em 01/10/2026 (14h50, horário de Brasília), com a **etapa 2 entregue e
+testada na nuvem**, parada para o usuário experimentar no Windows (regra do `CLAUDE.md`).
 
-> **Retomada: leia primeiro [`docs/planejamento/continuacao-etapa2.md`](planejamento/continuacao-etapa2.md)**
-> (comandos de verificação, estado por commit e próximos passos em ordem).
+> **Branch desta entrega: `claude/determined-hopper-cx0yy3`**, que avança direto (sem divergência) de `abbb6f5`,
+> o último commit de `claude/brave-fermat-zuqffm`. O `baixar-ou-atualizar.bat` ainda aponta `claude/brave-fermat-zuqffm`:
+> para receber a etapa 2 por ele, ou a branch `claude/brave-fermat-zuqffm` é avançada até esta entrega (só com a sua
+> autorização), ou você troca a linha `set "ALTERLIFE_BRANCH=…"` do .bat da pasta de cima (README, "Branch").
 
 ## Etapa atual
 
 - **Etapa 0 — concluída.** **Etapa 1 — concluída e validada pelo usuário no Windows.**
 - **Atualizador Windows** (`baixar-ou-atualizar.bat`): entregue e corrigido (código de saída pelo `cmd.exe`).
   Validação no Windows: ver "Ainda não validado no Windows" abaixo.
-- **Etapa 2 — em andamento** na branch `claude/brave-fermat-zuqffm`:
-  - backend completo e testado: `71d3882` (migração 0002 e biblioteca), `f621080` (prompts, propostas, pacote,
-    API), `d921d99` (resumo da adaptação); `pytest`: 268 passed, 35 skipped; ruff limpo;
-  - interface entregue em `744a394` (abas Biblioteca e Prompts): typecheck, 66 testes vitest e build passando;
-    E2E da etapa 1 continua passando (2/2). **Falta**: E2E da etapa 2, conferência visual no navegador,
-    `OPERACAO.md`/`README.md`, fechamento deste STATUS. Nada disso foi validado no Windows.
-- **Etapa 3**: só depois da 2 e de nova autorização. Etapas 4–6: não autorizadas.
+- **Etapa 2 — entregue e testada na nuvem; não validada no Windows.** Biblioteca de personagens, cenários e
+  objetos (variantes, imagens da adaptação, elenco dos blocos) e prompts revisáveis por bloco (versões exatas,
+  desatualização, atualização só por escolha, pacote para o agente, proposta aceita campo a campo). Detalhes em
+  [Etapa 2 — entrega](#etapa-2--entrega-01102026).
+- **Etapa 3**: só com nova autorização (usar o adendo de continuidade). Etapas 4–6: não autorizadas.
 
 ## Requisitos futuros: documento de continuidade
 
@@ -38,8 +38,9 @@ O plano original em `pacote/` continua preservado e é a base; o adendo o comple
 
 ## Próxima ação
 
-1. **Terminar a etapa 2** seguindo [`continuacao-etapa2.md`](planejamento/continuacao-etapa2.md); ao concluir,
-   parar e aguardar o usuário experimentar no Windows.
+1. **Usuário: experimentar a etapa 2 no Windows** — roteiro em
+   [Etapa 2 — entrega › Para experimentar no Windows](#para-experimentar-no-windows). Antes, decidir a branch (aviso
+   no topo). Depois, contar o que achou; a etapa 3 só começa com nova autorização.
 2. **Usuário: revisar a correção do código de saída no Windows** (pendente desde a rodada do atualizador):
    `cd backend` e `.venv\Scripts\python.exe -m pytest tests\test_atualizador.py` → 38 testes, entre eles os 3
    `test_cmd_*`, que executam o .bat inteiro por `cmd.exe /d /c` (sucesso = 0 numa atualização que troca o próprio
@@ -65,6 +66,89 @@ do SmartScreen no .bat baixado, estúdio aberto, sem internet e abrir o `iniciar
 7. **Testes automatizados no Windows**: `cd backend` e `.venv\Scripts\python.exe -m pytest tests\test_atualizador.py`
    (38 testes com o `powershell.exe` 5.1 — o mesmo do .bat —, o `cmd.exe` e o Git do computador, em pastas
    temporárias, sem configuração do usuário: não abrem login nem tocam na sua cópia ou nos seus dados).
+
+## Etapa 2 — entrega (01/10/2026)
+
+Requisitos: [`continuidade-2026-10-01.md`](planejamento/continuidade-2026-10-01.md), seção "Etapa 2". Plano de
+retomada usado nesta sessão: [`continuacao-etapa2.md`](planejamento/continuacao-etapa2.md) (concluído).
+
+### Commits
+
+| Commit | O que é |
+| --- | --- |
+| `71d3882` | Migração `0002` e biblioteca (itens, variantes, imagens, elenco dos blocos) |
+| `f621080` | Prompts por bloco, propostas de agente, pacote para o agente, API |
+| `d921d99` | Resumo leve da adaptação (`GET /api/projects/{id}/adaptation/overview`) |
+| `744a394` | Interface: abas Biblioteca e Prompts, cliente da API, `ReviewCard`, 15 testes Vitest |
+| `abbb6f5` | STATUS e plano de continuação (interrupção para a nuvem) |
+| `c622fdd` | E2E da etapa 2 e correções achadas no navegador |
+| `c333ced` | Abas do estúdio cabem em 1100–1920 px; aviso no LEIA-ME do pacote para o agente |
+| `b46c017` | `OPERACAO.md`, `README.md` e capturas 21–30 |
+
+### Defeitos achados pelo E2E e pela conferência visual (corrigidos)
+
+Para os quatro primeiros, o teste foi ajustado ou escrito antes e **falhou antes da correção** (executado):
+
+1. **Aviso de mudança sem o nome**: o prompt desatualizado mostrava só "mudou da revisão 1 para a 2". O servidor
+   manda o nome em `label` e o verbo em `message`; a interface mostrava só `message` (o teste unitário simulava uma
+   mensagem com o nome). Agora: "Personagem “6 verde”: mudou da revisão 1 para a 2"; fixture alinhada ao servidor.
+2. **Sugestões do piloto não se atualizavam**: o item acrescentado continuava na lista para escolher (e a contagem
+   não mudava). Agora a lista recarrega depois de acrescentar.
+3. **Frase da aprovação desatualizada** de um prompt cuja dependência mudou dizia "a revisão 2 foi aprovada, mas o
+   conteúdo agora está na revisão 2". Agora: "…mas algo que ela usa mudou depois." (blocos e falas não são afetados).
+4. **LEIA-ME do pacote para o agente**: o `proposta-modelo.json` traz todos os prompts com `fields` vazio, e um item
+   vazio faz o estúdio recusar o arquivo inteiro; o guia não dizia para tirar os prompts sem mudança. Agora diz.
+5. **Cartão da imagem da adaptação** cortava o seletor, a legenda e a revisão na borda direita, e imagem em
+   retrato esticava o quadro. Corrigido no CSS (visto nas capturas antes e depois).
+6. **Comparação da proposta em tela estreita** (< 720 px) empilhava atual e proposto sem dizer qual era qual. Agora
+   cada valor tem o rótulo "Atual (rev N)" ou "Proposto" (captura 25b).
+7. **Faixa de abas transbordava** a partir de 1440 px (medido: 1076 px de conteúdo para 942 disponíveis em 1366).
+   Agora cabe de 1100 a 1920 px (medido): espaçamento menor, "Histórico" com ícone, propostas como ícone + número e,
+   abaixo de 1440 px, contadores só com o número. Os nomes acessíveis continuam completos ("Storyboard 11
+   pendentes", "Histórico do projeto") e ficaram com espaços certos (antes "2desatualizado(s)2 propostas").
+
+### Entregue × testado × não validado
+
+| Item | Situação |
+| --- | --- |
+| Backend da etapa 2 (migração `0002`, biblioteca, imagens, elenco, prompts, propostas, pacote, resumo, API) | **Entregue** |
+| `pytest`: 268 passaram, 35 não executados (32 precisam de PowerShell, ausente neste contêiner; 3 precisam do `cmd.exe`); Ruff limpo; 54 hashes do `pacote/` conferidos | **Executado na nuvem, passou** (Python 3.11.15, FFmpeg 6.1.1) |
+| Atualizador (`test_atualizador.py`) nesta sessão | **Não executado** (sem PowerShell aqui); o atualizador não mudou desde a última rodada |
+| Interface: `tsc`, 66 testes Vitest (6 arquivos) e build Vite | **Executado na nuvem, passou** (Node 22.22.0) |
+| E2E Playwright, 3 testes: etapa 1 (2) e **etapa 2** (`fluxo-etapa2.spec.ts`), servidor real e piloto real | **Executado na nuvem, passou** (Chromium 141.0.7390.37, Playwright 1.56.1) |
+| Axe-core (WCAG 2.2 A/AA) no E2E da etapa 2: 8 auditorias (sugestões, item, prompt aprovado, proposta em 1366 e 700 px, biblioteca e prompts no tema claro, prompts em 900 px) | **Executado: 0 violações de qualquer gravidade**; etapa 1: 12 auditorias, 0 violações |
+| Nenhum erro de página ou de console no E2E da etapa 2 | **Executado, passou** (o teste falha se houver) |
+| Conferência visual: 11 capturas reais (`docs/capturas/21`–`30` e `25b`), escuro e claro, 1366, 900 e 700 px; página inteira nas telas longas | **Feita** (defeitos 5–7 acima vieram dela). As capturas 01–20 são da etapa 1 e mostram a faixa de abas antiga |
+| Etapa 2 no Windows (navegador, fontes, Windows PowerShell, `start.ps1` com a migração `0002` sobre o seu banco da etapa 1) | **Não validado** |
+| Uso real do pacote com um agente (Claude ou outro) e importação da proposta devolvida por ele | **Não validado**: o E2E importa uma proposta escrita pelo teste no formato documentado |
+| Upload de imagens reais suas (JPEG/WebP grandes, fotos do celular) | **Não validado**: o E2E usa um PNG gerado no teste; os testes do backend cobrem PNG, JPEG, WebP e recusas |
+
+### Aceite da etapa 2 (documento de continuidade) × onde está coberto
+
+| Critério | Coberto por |
+| --- | --- |
+| O mesmo personagem tem variantes | `test_biblioteca.py`; E2E: sugestão "6 verde" com 2 variantes, aprovação da variante usada no bloco 01 |
+| O prompt referencia versões exatas | `test_prompts.py`, `test_api_etapa2.py`; Vitest; E2E: "Versões usadas nesta revisão" (item, variante e imagem rev 1) |
+| Alterar a referência torna o prompt dependente desatualizado | `test_prompts.py`; Vitest; E2E: mudar a identidade → "Aprovação desatualizada" com o motivo; atualizar só por escolha e nova decisão exigida |
+| Importar proposta não aprova nem substitui silenciosamente | `test_propostas.py`; Vitest; E2E: importar não muda o prompt (revisão 3 continua), aceitar só a Câmera → revisão 4 em rascunho, Ação inalterada |
+
+### Para experimentar no Windows
+
+Com a branch decidida (aviso no topo), feche o estúdio, atualize (`baixar-ou-atualizar.bat` ou `git pull`) e abra
+`scripts\iniciar.cmd`: ele recompila a interface. Na primeira abertura o banco recebe a migração `0002` e o backup
+`data\alterlife\backups\studio-v1-…sqlite3` é gravado antes; seus projetos e aprovações da etapa 1 continuam.
+
+1. Abra o projeto do piloto e aprove o **bloco 01** no storyboard (se ainda não estiver).
+2. **Biblioteca** → *Sugestões do piloto* → marque "6 verde" → *Acrescentar 1 como rascunho*. Aprove o item e a
+   variante "Antes da transformação" (clique no nome dela para abrir).
+3. *Escolher imagens…* com uma imagem sua (PNG/JPEG/WebP) e uma legenda; aprove a imagem.
+4. **Prompts** → bloco 01 → *Criar rascunho do prompt*; leia os campos, escreva a **Câmera**, Ctrl+S e aprove.
+5. Volte à **Biblioteca**, mude uma frase da identidade da 6 verde e salve → em **Prompts** o bloco 01 fica
+   "Aprovação desatualizada" com o motivo; escolha *Usar as versões atuais e manter o texto* (ou *Refazer pelo
+   modelo…*).
+6. *Pacote para o agente (.zip)*: abra o zip e veja o `LEIA-ME.md`. Se quiser, entregue-o ao Claude e importe a
+   `proposta.json` que ele devolver (*Importar proposta…*); compare e aceite só o que quiser.
+7. Conte o que estranhou: textos, layout na sua tela, desempenho, algo que faltou.
 
 ## Revisão de `e13beb2` no Windows e correção do código de saída (01/10/2026)
 

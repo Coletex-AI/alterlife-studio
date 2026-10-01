@@ -1,5 +1,12 @@
 # Continuação da etapa 2 — biblioteca e prompts revisáveis
 
+> **Concluído em 01/10/2026 (14h50)** na branch `claude/determined-hopper-cx0yy3` (avanço direto de `abbb6f5`):
+> E2E da etapa 2 (`frontend/e2e/fluxo-etapa2.spec.ts`), conferência visual, correções, `OPERACAO.md`, `README.md` e
+> STATUS. Resultado, números e o que falta validar no Windows: [`docs/STATUS.md`](../STATUS.md), seção "Etapa 2 —
+> entrega". Desvio do roteiro abaixo: o arquivo do E2E se chama `fluxo-etapa2.spec.ts` (e não `etapa2.spec.ts`) para
+> rodar depois de `fluxo-critico.spec.ts`, que precisa começar com o estúdio vazio (o Playwright segue a ordem
+> alfabética, com um servidor só).
+
 Plano de retomada escrito em 01/10/2026 (14h15, horário de Brasília), quando a sessão foi interrompida a pedido do
 usuário para continuar no Claude Code na nuvem. Branch: `claude/brave-fermat-zuqffm`. Requisitos da etapa 2:
 [`continuidade-2026-10-01.md`](continuidade-2026-10-01.md), seção "Etapa 2".
