@@ -6,5 +6,8 @@ pacote/** -text
 *.cmd text eol=crlf
 *.sh text eol=lf
 
+# Atualizador Windows: bytes exatos (CRLF) também no download avulso pelo GitHub.
+baixar-ou-atualizar.bat -text
+
 # Documentos de planejamento aprovados pelo usuário: bytes exatos, como foram entregues.
 docs/planejamento/** -text
