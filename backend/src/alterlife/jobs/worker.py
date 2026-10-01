@@ -50,6 +50,8 @@ class Step:
     weight: float = 1.0
     # O que define a entrada do passo (para reaproveitar). Padrão: parâmetros + saídas dos passos anteriores.
     input_key: Callable[[StepContext], Any] | None = None
+    # Confere se a saída guardada ainda vale (ex.: o arquivo baixado ainda existe) antes de reaproveitar.
+    reusable: Callable[[StepContext, dict[str, Any]], bool] | None = None
 
 
 @dataclass
@@ -187,6 +189,7 @@ class Worker:
                 previous is not None
                 and previous.status in (StepStatus.DONE, StepStatus.UNAVAILABLE)
                 and service.step_input_hash(self.db, job.id, step.name) == input_hash
+                and (step.reusable is None or step.reusable(ctx, previous.output))
             ):
                 ctx.outputs[step.name] = previous.output
                 ctx.result.update(previous.output.get("_result", {}))

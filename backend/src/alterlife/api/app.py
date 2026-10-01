@@ -6,11 +6,15 @@ requisições que alteram dados, serve mídia apenas por ID e nunca lê caminhos
 
 from __future__ import annotations
 
+import hashlib
 import mimetypes
 import platform
 import re
 import sqlite3
 import sys
+import uuid
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Annotated
 from urllib.parse import unquote
 
@@ -23,8 +27,11 @@ from starlette.concurrency import run_in_threadpool
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .. import __version__
+from ..analysis.jobs import Handlers, enqueue_analysis, enqueue_url_import
 from ..config import Settings, load_settings
-from ..domain.errors import DomainError, InvalidOperation
+from ..domain.analysis import AnalysisParams, UrlImportRequest
+from ..domain.errors import DomainError, ImportRejected, InvalidOperation, PayloadTooLarge, ToolUnavailable
+from ..domain.jobs import JobView
 from ..domain.library import (
     BlockCast,
     BlockCastUpdate,
@@ -71,7 +78,12 @@ from ..exports.storyboard import (
     srt_text,
     storyboard_json_text,
 )
+from ..imports import media_file as media_import
 from ..imports.pilot import discover_packages, import_pilot, resolve_package
+from ..imports.url import validate_public_url
+from ..integrations import local_tools
+from ..jobs import service as jobs_service
+from ..jobs.worker import Worker
 from ..library import service as library
 from ..library.images import MAX_REFERENCE_IMAGE_BYTES
 from ..media.compat import create_compat_copy, frame_file, media_file
@@ -117,6 +129,7 @@ from .schemas import (
     SegmentUpdate,
     ToolInfo,
     VariantUpdate,
+    VideoImportView,
     reason_dict,
 )
 
@@ -124,6 +137,7 @@ MAX_JSON_BODY_BYTES = 2 * 1024 * 1024
 # Imagens da biblioteca chegam como corpo bruto (sem multipart), com limite próprio.
 MAX_UPLOAD_BODY_BYTES = MAX_REFERENCE_IMAGE_BYTES + 64 * 1024
 _UPLOAD_PATH = re.compile(r"^/api/projects/[^/]+/library/uploads$")
+_VIDEO_UPLOAD_PATH = "/api/imports/video"
 LIBRARY_SUBJECTS = {SubjectType.LIBRARY_ENTITY, SubjectType.LIBRARY_VARIANT, SubjectType.LIBRARY_REFERENCE}
 IMAGE_BODY = {
     "required": True,
@@ -204,8 +218,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     migration = db.migrate(settings.backups_dir)
     store = MediaStore(settings.projects_dir)
     actor = settings.reviewer_name
+    handlers = Handlers(db, store, settings, actor)
+    worker = Worker(db, handlers.as_dict(), lease_s=60, poll_s=1.0)
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        # Worker único em segundo plano: jobs da fila e reconciliação de interrompidos (etapa 3).
+        worker.start()
+        try:
+            yield
+        finally:
+            worker.stop()
 
     app = FastAPI(
+        lifespan=lifespan,
         title="AlterLife Studio",
         version=__version__,
         description=DESCRIPTION,
@@ -226,11 +252,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             {"name": "mídia", "description": "Vídeo e frames por ID; cópia de compatibilidade."},
             {"name": "exportação", "description": "JSON, Markdown, SRT e pacote de revisão."},
             {"name": "sistema", "description": "Saúde e diagnóstico sem segredos."},
+            {
+                "name": "tarefas",
+                "description": "Jobs duráveis: progresso, cancelamento e retomada (etapa 3).",
+            },
+            {
+                "name": "análise",
+                "description": "Vídeo novo por arquivo ou link e análise revisável (etapa 3).",
+            },
         ],
     )
     app.state.settings = settings
     app.state.db = db
     app.state.migration = migration
+    app.state.worker = worker
 
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=settings.allowed_hosts)
 
@@ -244,7 +279,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     content={"detail": {"code": "origin_not_allowed", "message": "Origem não autorizada."}},
                 )
             length = request.headers.get("content-length")
-            limit = MAX_UPLOAD_BODY_BYTES if _UPLOAD_PATH.match(request.url.path) else MAX_JSON_BODY_BYTES
+            if request.url.path == _VIDEO_UPLOAD_PATH:
+                limit = settings.max_video_upload_bytes
+            elif _UPLOAD_PATH.match(request.url.path):
+                limit = MAX_UPLOAD_BODY_BYTES
+            else:
+                limit = MAX_JSON_BODY_BYTES
             if length is not None and length.isdigit() and int(length) > limit:
                 return JSONResponse(
                     status_code=413,
@@ -1030,6 +1070,170 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def export_prompt_package(project_id: str) -> Response:
         data, filename = prompt_package_bytes(db, store, project_id)
         return Response(data, media_type="application/zip", headers=_attachment(filename))
+
+    # ------------------------------------------------------------ etapa 3: tarefas, ferramentas e vídeo novo
+
+    @app.get(
+        "/api/tools",
+        tags=["sistema"],
+        response_model=local_tools.LocalToolsReport,
+        operation_id="probe_local_tools",
+        summary="Diagnóstico do vTower e do TVideo (pasta, Python, função, versões, modelos)",
+    )
+    def tools_report(atualizar: bool = False) -> local_tools.LocalToolsReport:
+        return local_tools.probe_local_tools(settings, max_age_s=0 if atualizar else 300)
+
+    @app.get("/api/jobs", tags=["tarefas"], response_model=list[JobView], operation_id="list_jobs")
+    def list_jobs(
+        project_id: str | None = None,
+        tipo: Annotated[list[str] | None, Query()] = None,
+        limite: Annotated[int, Query(ge=1, le=200)] = 50,
+    ) -> list[JobView]:
+        return jobs_service.list_jobs(
+            db, project_id=project_id, kinds=tuple(tipo) if tipo else None, limit=limite
+        )
+
+    @app.get(
+        "/api/jobs/{job_id}",
+        tags=["tarefas"],
+        response_model=JobView,
+        operation_id="get_job",
+        responses=ERRORS,
+    )
+    def get_job(job_id: str) -> JobView:
+        return jobs_service.get_job(db, job_id)
+
+    @app.post(
+        "/api/jobs/{job_id}/cancel",
+        tags=["tarefas"],
+        response_model=JobView,
+        operation_id="cancel_job",
+        responses=ERRORS,
+    )
+    def cancel_job(job_id: str) -> JobView:
+        return jobs_service.cancel_job(db, job_id)
+
+    @app.post(
+        "/api/jobs/{job_id}/retry",
+        tags=["tarefas"],
+        response_model=JobView,
+        operation_id="retry_job",
+        responses=ERRORS,
+    )
+    def retry_job(job_id: str) -> JobView:
+        return jobs_service.retry_job(db, job_id)
+
+    @app.post(
+        "/api/imports/video",
+        tags=["análise"],
+        response_model=VideoImportView,
+        status_code=201,
+        operation_id="import_local_video",
+        responses={**ERRORS, 413: {"description": "Arquivo maior que o limite configurado."}},
+        summary="Envia um vídeo do computador (corpo bruto) e põe a análise na fila",
+        openapi_extra={
+            "requestBody": {
+                "required": True,
+                "description": "Bytes do vídeo, como estão. O navegador nunca envia um caminho de arquivo.",
+                "content": {"application/octet-stream": {"schema": {"type": "string", "format": "binary"}}},
+            }
+        },
+    )
+    async def import_video(
+        request: Request,
+        response: Response,
+        arquivo: Annotated[str, Query(max_length=255)] = "video.mp4",
+        nome: Annotated[str | None, Query(max_length=200)] = None,
+        idioma: Annotated[str | None, Query(max_length=20)] = None,
+        perfil: Annotated[str, Query(pattern="^(basico|preciso|nenhum)$")] = "basico",
+        idioma_fala: Annotated[str | None, Query(max_length=20)] = None,
+        trilha: Annotated[int, Query(ge=0, le=31)] = 0,
+        duplicar: bool = False,
+    ) -> VideoImportView:
+        analysis = AnalysisParams(
+            transcription={"basico": "basic", "preciso": "precise", "nenhum": "none"}[perfil],
+            speech_language=idioma_fala,
+            audio_track=trilha,
+        )
+        tmp = settings.data_dir / "tmp"
+        tmp.mkdir(parents=True, exist_ok=True)
+        part = tmp / f"envio-{uuid.uuid4()}.part"
+        digest = hashlib.sha256()
+        size = 0
+        try:
+            with part.open("wb") as out:
+                async for chunk in request.stream():
+                    size += len(chunk)
+                    if size > settings.max_video_upload_bytes:
+                        limit_mb = settings.max_video_upload_bytes / (1024 * 1024)
+                        raise PayloadTooLarge(
+                            f"O vídeo passa do limite de {limit_mb:.0f} MB ([importacao] tamanho_maximo_video_mb)."
+                        )
+                    digest.update(chunk)
+                    out.write(chunk)
+            if size == 0:
+                raise ImportRejected("O arquivo enviado está vazio.")
+            result = await run_in_threadpool(
+                media_import.register_media_project,
+                db,
+                store,
+                settings,
+                file=part,
+                original_name=arquivo,
+                project_name=nome,
+                language=idioma,
+                origin=media_import.KIND_LOCAL,
+                actor=actor,
+                allow_duplicate=duplicar,
+                sha256=digest.hexdigest(),
+            )
+        finally:
+            part.unlink(missing_ok=True)
+        job = None
+        if result.created and result.media_id is not None:
+            job, _ = enqueue_analysis(
+                db,
+                project_id=result.project_id,
+                media_id=result.media_id,
+                media_sha256=digest.hexdigest(),
+                mode="initial",
+                analysis=analysis,
+                input_revision=1,
+            )
+        else:
+            response.status_code = 200
+        return VideoImportView(
+            project_id=result.project_id, created=result.created, diagnostics=result.diagnostics, job=job
+        )
+
+    @app.post(
+        "/api/imports/url",
+        tags=["análise"],
+        response_model=JobView,
+        status_code=202,
+        operation_id="import_public_url",
+        responses={**ERRORS, 503: {"description": "vTower indisponível ou não configurado."}},
+        summary="Baixa um link público pelo vTower e analisa (job)",
+    )
+    def import_url(data: UrlImportRequest) -> JobView:
+        url = validate_public_url(data.url)
+        location = local_tools.locate(settings, "vtower")
+        if location.folder is None or location.problem:
+            code = "not_configured" if location.folder is None else "not_usable"
+            raise ToolUnavailable(
+                f"Para baixar links o estúdio usa o vTower, que está indisponível: {location.problem} "
+                f"{location.next_action or ''}".strip(),
+                code=code,
+            )
+        job, _ = enqueue_url_import(
+            db,
+            url=url,
+            name=data.name,
+            language=data.language,
+            analysis=data.analysis,
+            allow_duplicate=data.allow_duplicate,
+        )
+        return job
 
     # ------------------------------------------------------------ interface
 

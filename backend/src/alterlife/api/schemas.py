@@ -6,6 +6,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from ..domain.jobs import JobView
 from ..domain.library import EntityPatch, ReferencePatch, VariantPatch
 from ..domain.models import (
     AggregateReview,
@@ -210,3 +211,12 @@ class VariantUpdate(_Strict):
 class ReferenceUpdate(_Strict):
     expected_revision: int = Field(ge=1)
     patch: ReferencePatch
+
+
+class VideoImportView(BaseModel):
+    """Resultado do envio de um vídeo: projeto criado (ou já existente) e a análise posta na fila."""
+
+    project_id: str
+    created: bool
+    diagnostics: list[Diagnostic]
+    job: JobView | None = None

@@ -60,3 +60,10 @@ class ToolFailed(DomainError):
 
     code = "tool_failed"
     http_status = 502
+
+
+class PayloadTooLarge(DomainError):
+    """O arquivo enviado passa do limite configurado; nada foi gravado."""
+
+    code = "body_too_large"
+    http_status = 413
