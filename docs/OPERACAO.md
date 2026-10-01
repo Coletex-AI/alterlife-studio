@@ -94,7 +94,8 @@ Quando ele para, a mensagem diz o motivo e o que fazer:
 | "O Git recusou a pasta … por segurança" | a pasta pertence a outro usuário do Windows; se for sua, rode o comando `git config --global --add safe.directory …` que a mensagem mostra |
 
 Códigos de saída: **0** concluído; **1** parou antes de alterar (algo a resolver, ou cancelado); **2** falha
-do Git, da rede ou de acesso; **3** Git ausente.
+do Git, da rede ou de acesso; **3** Git ausente. O .bat devolve esse mesmo código a quem o chamou (por exemplo,
+`cmd /c`).
 
 ### Acesso ao repositório privado
 

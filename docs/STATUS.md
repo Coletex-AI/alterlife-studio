@@ -1,15 +1,17 @@
 # STATUS — AlterLife Studio
 
-Fonte da verdade para retomada. Atualizado em 01/10/2026, depois da entrega do **atualizador
-`baixar-ou-atualizar.bat`** (rodada autorizada pelo documento de continuidade).
+Fonte da verdade para retomada. Atualizado em 01/10/2026, depois da **correção do código de saída do
+`baixar-ou-atualizar.bat` pelo `cmd.exe`**, pedida na revisão de `e13beb2` no Windows.
 
 ## Etapa atual
 
 - **Etapa 0 — concluída.**
 - **Etapa 1 — concluída e validada pelo usuário no Windows**, com o refino visual (`ec99491`) e as correções dos
   dois defeitos (`f501e94`).
-- **Rodada atual — atualizador Windows `baixar-ou-atualizar.bat`: entregue; aguardando a validação do usuário.**
-  Nada das etapas 2 e 3 foi iniciado.
+- **Rodada atual — atualizador Windows `baixar-ou-atualizar.bat`**: entregue em `e13beb2` e revisado pelo usuário
+  no Windows. A correção que ele pediu no trecho de lote (código de saída pelo `cmd.exe`) está feita: regressões em
+  `b98a408`, correção no commit seguinte. **Aguardando a revisão dessa correção.** Nada das etapas 2 e 3 foi
+  iniciado.
 - **Etapa 2** (biblioteca de personagens e prompts revisáveis): próxima, **só depois** de o usuário validar o
   atualizador e autorizar. **Etapa 3**: depois da 2 e de nova autorização. Etapas 4–6: não autorizadas.
 
@@ -32,10 +34,17 @@ O plano original em `pacote/` continua preservado e é a base; o adendo o comple
 
 ## Próxima ação
 
-1. **Usuário: validar o atualizador no Windows** (roteiro abaixo) e informar o resultado.
-2. Depois da validação e da autorização: etapa 2, com os requisitos do documento de continuidade.
+1. **Usuário: revisar a correção do código de saída no Windows**:
+   `cd backend` e `.venv\Scripts\python.exe -m pytest tests\test_atualizador.py` → 38 testes, entre eles os 3
+   `test_cmd_*`, que executam o .bat inteiro por `cmd.exe /d /c` (sucesso = 0 numa atualização que troca o próprio
+   .bat; recusa por alteração local = 1; Git sem alcançar o repositório = 2). Para ver a regressão falhar: no commit
+   `b98a408` os casos 1 e 2 devolvem 0 (e o teste estático falha); com a correção, passam.
+2. Depois da revisão e da autorização: etapa 2, com os requisitos do documento de continuidade.
 
-### Roteiro sugerido de validação (Windows)
+### Ainda não validado no Windows (não informado na revisão de `e13beb2`)
+
+Atualizar a cópia real a partir do GitHub com a sua conta (login pelo Git Credential Manager ou GitHub CLI), o aviso
+do SmartScreen no .bat baixado, estúdio aberto, sem internet e abrir o `iniciar.cmd` pelo .bat. Roteiro original:
 
 1. **Atualizar a cópia atual** (`C:\Users\Coletex\Desktop\AlterLife Studio\alterlife-studio`): baixar o .bat
    (*Download raw file*; `docs/OPERACAO.md`, seção 1) para `C:\Users\Coletex\Desktop\AlterLife Studio\` — a
@@ -49,8 +58,49 @@ O plano original em `pacote/` continua preservado e é a base; o adendo o comple
 5. **Alteração local** (na cópia de teste do passo 3): mudar um arquivo do projeto → o .bat para e lista o arquivo.
 6. **Sem internet**: desligar a rede e rodar → "Não consegui falar com o GitHub", código 2, janela aberta.
 7. **Testes automatizados no Windows**: `cd backend` e `.venv\Scripts\python.exe -m pytest tests\test_atualizador.py`
-   (34 testes com o `powershell.exe` 5.1 — o mesmo do .bat — e o Git do computador, em pastas temporárias, sem
-   configuração do usuário: não abrem login nem tocam na sua cópia ou nos seus dados).
+   (38 testes com o `powershell.exe` 5.1 — o mesmo do .bat —, o `cmd.exe` e o Git do computador, em pastas
+   temporárias, sem configuração do usuário: não abrem login nem tocam na sua cópia ou nos seus dados).
+
+## Revisão de `e13beb2` no Windows e correção do código de saída (01/10/2026)
+
+**O que o usuário executou no Windows (relato):** os 34 testes do atualizador passaram no Windows PowerShell 5.1.
+O .bat, executado pelo `cmd.exe` em repositório descartável com espaço e acento no caminho: clone inicial,
+atualização, sem novidades e preservação de `data/alterlife`, `alterlife.toml` e alterações rastreadas funcionaram.
+O documento de planejamento está idêntico ao enviado (SHA-256 conferido).
+
+**Defeito — o trecho de lote perdia o código de saída.** Com arquivo rastreado alterado, o PowerShell parava
+certo e mostrava "Não concluído (código 1)", mas `subprocess.run(['cmd.exe', '/d', '/c', str(bat)])` devolvia
+**0**; o `-Command` extraído, chamado direto, devolvia 1. Causa: a linha do `powershell.exe` terminava em
+`& exit /b`, sem número; executado por `cmd /c`, o .bat devolve o código de retorno do último comando — o próprio
+`exit /b` —, não o ERRORLEVEL deixado pelo PowerShell. Os testes da nuvem executavam só o `-Command` extraído e não
+passavam pelo trecho de lote.
+
+**Correção** (commit seguinte a `b98a408`; só o trecho de lote mudou, 6 linhas):
+
+- a linha do `powershell.exe` termina em **`& exit /b !ERRORLEVEL!`**: o código vai explícito no `exit` e é lido só
+  depois que o PowerShell termina (expansão atrasada), na mesma linha — sem `%ERRORLEVEL%`, que seria expandido
+  antes de o PowerShell rodar, e sem o `cmd` ler mais nada do arquivo, que a atualização pode substituir;
+- `setlocal EnableDelayedExpansion` vem logo antes dessa linha, **depois** de guardar o caminho do .bat (um `!` no
+  caminho não se perde); o `-Command` não tem `!` e não muda;
+- `set "ERRORLEVEL="` impede que uma variável de ambiente com esse nome esconda o código de verdade;
+- a parte PowerShell — conferências, proteção dos dados e mensagens — é a mesma (o `-Command` extraído é idêntico).
+
+**Regressões (`b98a408`, escritas antes da correção):**
+
+- teste estático, que roda em qualquer sistema: **falhou sobre `e13beb2`** (a linha terminava em `" & exit /b`) e
+  passa com a correção;
+- 3 testes que executam o .bat inteiro por `cmd.exe /d /c`, **só no Windows** (nos outros sistemas ficam pulados:
+  "não executado: precisa do cmd.exe do Windows"): sucesso = 0 numa atualização que troca o próprio .bat (a versão
+  nova traz, exatamente onde o `cmd` continuaria a ler, uma linha que sairia com 99); recusa por alteração local = 1;
+  Git sem alcançar o repositório = 2. Também conferem que "Não concluído (código N)" bate com o código devolvido e
+  que a cópia e o arquivo alterado ficam como estavam.
+
+**Executado na nuvem:** `tests/test_atualizador.py` com PowerShell 7.4.6 — **35 passaram, 3 não executados** (os de
+`cmd.exe`); Ruff limpo. Não repeti a suíte ampla, a interface, o E2E nem as mutações: só o trecho de lote mudou.
+
+**Não executado (depende do Windows):** os 3 testes pelo `cmd.exe`. A correção segue as regras documentadas do
+`cmd` (expansão atrasada por comando; `exit /b N` define o código devolvido por `cmd /c`) e o seu relato; não há
+`cmd.exe` aqui para reproduzir o defeito nem confirmar a correção.
 
 ## Atualizador `baixar-ou-atualizar.bat` (01/10/2026)
 
@@ -58,7 +108,8 @@ Pedido no documento de continuidade (não constava de `f501e94`). **Um arquivo s
 (`cmd`), o resto é PowerShell. O trecho de lote (só ASCII, CRLF, sem BOM) define a branch, guarda o caminho do
 próprio .bat e chama o `powershell.exe`, que lê o mesmo arquivo como UTF-8 e executa a parte de baixo. Por isso
 funciona baixado sozinho do GitHub, sem depender de outro arquivo, e a atualização pode trocar o próprio .bat (o
-`cmd` não lê mais nada dele depois do PowerShell: tudo está na mesma linha, `... & exit /b`).
+`cmd` não lê mais nada dele depois do PowerShell: tudo está na mesma linha, `... & exit /b !ERRORLEVEL!`, que também
+devolve o código de saída do PowerShell).
 
 - **Branch**: `set "ALTERLIFE_BRANCH=claude/brave-fermat-zuqffm"`, no começo do arquivo. Branch inexistente →
   para (`ls-remote --exit-code`), sem procurar outra. Cópia em outra branch → só troca com confirmação (padrão N).
@@ -76,7 +127,8 @@ funciona baixado sozinho do GitHub, sem depender de outro arquivo, e a atualiza�
   e tudo o que está fora do Git.
 - **Janela e código de saída**: pausa no fim também em falha; última linha "Concluído." ou "Não concluído (código
   N)". 0 concluído; 1 parou antes de alterar; 2 falha do Git, da rede ou de acesso; 3 Git ausente; 4 sem
-  `powershell.exe` (trecho de lote).
+  `powershell.exe` (trecho de lote). O .bat devolve esse mesmo código a quem o chamou (`cmd /c`) — corrigido depois
+  da revisão de `e13beb2`.
 - **Mensagens**: em português, com o que fazer; para classificar a falha o Git roda com mensagens em inglês
   (`LC_ALL=C`) e as últimas linhas dele aparecem como detalhe.
 
@@ -262,7 +314,10 @@ Direção completa em [`docs/design/direcao-visual.md`](design/direcao-visual.md
 | Suíte completa do backend com o atualizador: 200 testes + ruff, em Python 3.11.15 e 3.14.7 | **Executado na nuvem, passou** |
 | Compatibilidade da parte PowerShell com o Windows PowerShell 5.1 (PSScriptAnalyzer 1.23.0, perfil Windows 10 / .NET Framework 4.x) | **Análise estática executada: 0 achados** (com controle positivo); não substitui a execução |
 | Atualizador contra o GitHub real (autenticação da sessão na nuvem): primeira vez em pasta com espaços e acentos; sem novidades; `f501e94` → `e3f728f` com dados simulados preservados | **Executado na nuvem, passou** |
-| Atualizador no Windows: trecho do `cmd`, Windows PowerShell 5.1, login do GitHub (Git Credential Manager/GitHub CLI), SmartScreen, abertura do `iniciar.cmd`, sua cópia real | **Não validado** (depende do Windows; roteiro em "Próxima ação") |
+| Atualizador `e13beb2` no Windows: 34 testes no Windows PowerShell 5.1; o .bat pelo `cmd.exe` em repositório descartável com espaço e acento (clone, atualização, sem novidades, preservação de `data/alterlife`, `alterlife.toml` e alterações rastreadas); SHA-256 do documento de planejamento | **Validado pelo usuário** (relato) |
+| Código de saída pelo `cmd.exe /d /c`: devolvia 0 com o PowerShell saindo com 1 | **Reproduzido pelo usuário no Windows**; corrigido no commit seguinte a `b98a408`; o teste estático falhou antes e passa depois (nuvem) |
+| 3 testes do .bat inteiro pelo `cmd.exe` (0, 1 e 2; atualização que troca o próprio .bat) | **Não executado na nuvem** (sem `cmd.exe`); dependem do Windows |
+| Atualizador com a sua conta e a sua cópia real: login do GitHub (Git Credential Manager/GitHub CLI), SmartScreen, estúdio aberto, sem internet, abertura do `iniciar.cmd` | **Não validado** (não informado na revisão) |
 | Projeto da pasta de dados real do usuário, se o defeito 1 foi reproduzido nela | **Não verificado** (sem acesso a esses dados); o comportamento esperado está descrito em "Próxima ação" |
 | Atualização pelo `start.ps1` (versão anterior → esta), em clone limpo com espaço no caminho | **Executado com PowerShell 7.4.6 no Linux, passou**: o script rodou `npm ci` (lock mudou) e recompilou a interface |
 | `start.ps1` / `iniciar.cmd` no Windows | **Validado pelo usuário** (atualização de `ec99491`); a versão do PowerShell não foi informada |
@@ -281,6 +336,7 @@ pwsh -NoProfile -File scripts/start.ps1 -SomentePreparar                   # clo
 # atualizador (rodada de 01/10/2026): PowerShell 7.4.6 baixado para o diretório temporário da sessão
 cd backend && ALTERLIFE_POWERSHELL=<pwsh> .venv/bin/python -m pytest -q    # 200 passed (34 do atualizador)
 cd backend && ALTERLIFE_POWERSHELL=<pwsh> .venv/bin/python -m pytest -q tests/test_atualizador.py   # 34 passed
+# correção do código de saída: 35 passed, 3 skipped (os de cmd.exe só rodam no Windows)
 ```
 
 ## Critérios de aceite da etapa 1
@@ -378,6 +434,9 @@ win32-x64). Node ≥ 20.19 para compilar; ≥ 22.13 para os testes.
     também na branch anterior.
 24. `ALTERLIFE_REPO_URL` e `ALTERLIFE_SEM_PAUSA` existem só para os testes automatizados; o endereço oficial fica
     fixo no .bat. `docs/planejamento/**` guarda bytes exatos (como `pacote/`).
+25. **Código de saída do .bat**: executado por `cmd /c`, um `exit /b` sem número devolve o código do próprio `exit`
+    (0). A linha do `powershell.exe` termina em `& exit /b !ERRORLEVEL!` (expansão atrasada ligada só depois de
+    guardar o caminho do .bat; `ERRORLEVEL` limpa), na mesma linha, para o `cmd` não reler o arquivo.
 
 ## Observações sobre o piloto (para a revisão humana)
 

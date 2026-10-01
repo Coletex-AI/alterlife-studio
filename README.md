@@ -94,8 +94,9 @@ scripts/start.sh            # opções: --porta 8750 --sem-navegador --reinstala
 ## Testes
 
 ```bash
-# backend (pytest): 200 testes, inclui conversões reais se o FFmpeg estiver instalado e, com PowerShell
-# e Git, o baixar-ou-atualizar.bat rodando em repositórios temporários (sem PowerShell, 32 são pulados)
+# backend (pytest): 204 testes, inclui conversões reais se o FFmpeg estiver instalado e, com PowerShell
+# e Git, o baixar-ou-atualizar.bat rodando em repositórios temporários (sem PowerShell, 32 são pulados;
+# os 3 que rodam o .bat inteiro pelo cmd.exe só executam no Windows)
 cd backend
 python -m venv .venv && .venv/bin/python -m pip install --require-hashes -r requirements-dev.lock
 .venv/bin/python -m pytest
@@ -114,7 +115,8 @@ ALTERLIFE_E2E_CHANNEL=msedge npx playwright test # ou o Edge/Chrome instalado
 
 No Windows troque `.venv/bin/python` por `.venv\Scripts\python.exe` e defina variáveis com
 `$env:ALTERLIFE_E2E_CHANNEL = "msedge"` no PowerShell. Os testes do atualizador
-(`tests/test_atualizador.py`) usam o `powershell.exe` do Windows (o mesmo do .bat) e o Git do computador,
+(`tests/test_atualizador.py`) usam o `powershell.exe` do Windows (o mesmo do .bat), o `cmd.exe` (3 deles rodam
+o .bat inteiro, como num duplo clique) e o Git do computador,
 isolados das suas configurações: sem login, sem tocar na sua cópia nem nos seus dados.
 
 ## Estrutura

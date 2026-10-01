@@ -12,10 +12,15 @@ rem  Este arquivo e ao mesmo tempo um .bat e um script do PowerShell: o trecho
 rem  de lote abaixo so chama o PowerShell do Windows, que executa a parte de
 rem  baixo deste mesmo arquivo. Funciona baixado sozinho do GitHub ou dentro da
 rem  pasta do projeto. Nao precisa de outro arquivo.
+rem  A linha do powershell.exe encerra o .bat ali mesmo e devolve o codigo de
+rem  saida do PowerShell, lido so depois que ele termina (expansao atrasada):
+rem  o cmd nao le mais nada deste arquivo, que a atualizacao pode substituir.
 title AlterLife Studio - baixar ou atualizar
 set "ALTERLIFE_BAT=%~f0"
+set "ERRORLEVEL="
 where powershell.exe >nul 2>nul || (echo Nao encontrei o PowerShell do Windows ^(powershell.exe^), que faz parte do Windows 10 e 11. & pause & exit /b 4)
-powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "try { $t = Get-Content -LiteralPath $env:ALTERLIFE_BAT -Raw -Encoding UTF8; & ([ScriptBlock]::Create($t)) } catch { Write-Host $_ -ForegroundColor Red; Read-Host 'Pressione Enter para fechar'; exit 1 }" & exit /b
+setlocal EnableDelayedExpansion
+powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "try { $t = Get-Content -LiteralPath $env:ALTERLIFE_BAT -Raw -Encoding UTF8; & ([ScriptBlock]::Create($t)) } catch { Write-Host $_ -ForegroundColor Red; Read-Host 'Pressione Enter para fechar'; exit 1 }" & exit /b !ERRORLEVEL!
 #>
 
 # =============================================================================
