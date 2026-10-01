@@ -242,7 +242,7 @@ def _parse_stsd(data: bytes, start: int, end: int, track: TrackInfo) -> None:
         children = entry_start + 78
         if fourcc in ("hvc1", "hev1"):
             cfg = _find(data, children, entry_end, b"hvcC")
-            track.codec_string = _hevc_codec_string(fourcc, data[cfg[0]:cfg[1]]) if cfg else fourcc
+            track.codec_string = _hevc_codec_string(fourcc, data[cfg[0] : cfg[1]]) if cfg else fourcc
         elif fourcc in ("avc1", "avc3"):
             cfg = _find(data, children, entry_end, b"avcC")
             if cfg and cfg[1] - cfg[0] >= 4:
@@ -260,7 +260,7 @@ def _parse_stsd(data: bytes, start: int, end: int, track: TrackInfo) -> None:
         children = entry_start + 28 + {1: 16, 2: 36}.get(sound_version, 0)
         if fourcc == "mp4a":
             esds = _find(data, children, entry_end, b"esds")
-            track.codec_string = _aac_codec_string(data[esds[0]:esds[1]]) if esds else "mp4a"
+            track.codec_string = _aac_codec_string(data[esds[0] : esds[1]]) if esds else "mp4a"
         elif fourcc == "Opus":
             track.codec_string = "opus"
         else:
@@ -299,8 +299,10 @@ def probe_mp4(path: Path) -> Mp4Info:
             if kind != b"trak":
                 continue
             hdlr = _find_path(moov, start, end, b"mdia", b"hdlr")
-            handler = moov[hdlr[0] + 8:hdlr[0] + 12] if hdlr else b""
-            track = TrackInfo(kind={b"vide": "video", b"soun": "audio"}.get(handler, handler.decode("latin-1")))
+            handler = moov[hdlr[0] + 8 : hdlr[0] + 12] if hdlr else b""
+            track = TrackInfo(
+                kind={b"vide": "video", b"soun": "audio"}.get(handler, handler.decode("latin-1"))
+            )
             mdhd = _find_path(moov, start, end, b"mdia", b"mdhd")
             timescale = 0
             if mdhd:

@@ -27,7 +27,13 @@ from alterlife.storage.media import UnsafePath, normalize_relative_path, safe_jo
 
 @pytest.mark.parametrize(
     ("value", "expected"),
-    [(Decimal("5.76"), 5_760_000), (Decimal("69.4"), 69_400_000), (Decimal("0.0"), 0), (2, 2_000_000), ("1.5", 1_500_000)],
+    [
+        (Decimal("5.76"), 5_760_000),
+        (Decimal("69.4"), 69_400_000),
+        (Decimal("0.0"), 0),
+        (2, 2_000_000),
+        ("1.5", 1_500_000),
+    ],
 )
 def test_segundos_para_microssegundos_exatos(value, expected):
     assert seconds_to_us(value) == (expected, True)
@@ -55,7 +61,9 @@ def test_formatos_de_saida():
 
 
 def _decision(rev: int, decision: Decision, n: int = 0) -> DecisionInfo:
-    return DecisionInfo(id=f"d{n}", decision=decision, subject_revision=rev, actor_name="eu", created_at=f"t{n}")
+    return DecisionInfo(
+        id=f"d{n}", decision=decision, subject_revision=rev, actor_name="eu", created_at=f"t{n}"
+    )
 
 
 def test_estado_base_sem_decisao():
@@ -105,10 +113,16 @@ def test_conjunto_aprovado_fica_desatualizado_se_um_item_mudar():
     decisions = [_decision(5, Decision.APPROVED)]
     ok = derive_aggregate_review(SubjectType.TRANSCRIPT, "p", 5, [ReviewState.APPROVED] * 3, decisions)
     assert ok.state == ReviewState.APPROVED
-    changed_revision = derive_aggregate_review(SubjectType.TRANSCRIPT, "p", 6, [ReviewState.APPROVED] * 3, decisions)
+    changed_revision = derive_aggregate_review(
+        SubjectType.TRANSCRIPT, "p", 6, [ReviewState.APPROVED] * 3, decisions
+    )
     assert changed_revision.state == ReviewState.STALE
     item_revoked = derive_aggregate_review(
-        SubjectType.TRANSCRIPT, "p", 5, [ReviewState.APPROVED, ReviewState.NEEDS_REVIEW, ReviewState.APPROVED], decisions
+        SubjectType.TRANSCRIPT,
+        "p",
+        5,
+        [ReviewState.APPROVED, ReviewState.NEEDS_REVIEW, ReviewState.APPROVED],
+        decisions,
     )
     assert item_revoked.state == ReviewState.STALE
 
@@ -148,7 +162,7 @@ def test_backup_antes_de_migrar_banco_existente(tmp_path: Path, settings):
         )
     extra = tmp_path / "migracoes"
     extra.mkdir()
-    for version, path in available_migrations():
+    for _version, path in available_migrations():
         (extra / path.name).write_text(path.read_text(encoding="utf-8"), encoding="utf-8")
     (extra / "0002_teste.sql").write_text("ALTER TABLE projects ADD COLUMN nota TEXT;", encoding="utf-8")
     second = Database(settings.db_path, migrations=available_migrations(extra))
@@ -190,7 +204,8 @@ def test_caminhos_relativos_validos(ok):
 
 
 @pytest.mark.parametrize(
-    "bad", ["", "../a", "a/../../b", "/abs", "C:\\x", "c:x", "\\\\srv\\x", "a/b:c", "aux.jpg", "nome.", "x\x00y"]
+    "bad",
+    ["", "../a", "a/../../b", "/abs", "C:\\x", "c:x", "\\\\srv\\x", "a/b:c", "aux.jpg", "nome.", "x\x00y"],
 )
 def test_caminhos_inseguros(bad):
     with pytest.raises(UnsafePath):

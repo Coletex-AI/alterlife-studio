@@ -93,7 +93,12 @@ class MiniPackage:
             (root / "frames" / name).write_bytes(b"\xff\xd8\xff\xe0" + name.encode() * 20)
         self.segments = [
             {"text": "Primeira fala.", "start": Decimal("0.0"), "end": Decimal("2.5"), "speaker": None},
-            {"text": "Fala que cruza o limite.", "start": Decimal("4.0"), "end": Decimal("6.5"), "speaker": None},
+            {
+                "text": "Fala que cruza o limite.",
+                "start": Decimal("4.0"),
+                "end": Decimal("6.5"),
+                "speaker": None,
+            },
             {"text": "Última fala.", "start": Decimal("7.0"), "end": Decimal("9.0"), "speaker": None},
         ]
         self.scenes = [

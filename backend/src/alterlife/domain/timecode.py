@@ -16,7 +16,7 @@ def seconds_to_us(value: Decimal | int | str) -> tuple[int, bool]:
 
     `float` é recusado de propósito: quem chama deve preservar a representação decimal.
     """
-    if isinstance(value, bool) or isinstance(value, float):
+    if isinstance(value, (bool, float)):
         raise TypeError("tempo em segundos deve ser Decimal, int ou str, não float")
     try:
         seconds = value if isinstance(value, Decimal) else Decimal(value)

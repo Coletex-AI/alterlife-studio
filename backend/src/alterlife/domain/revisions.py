@@ -17,13 +17,11 @@ AGGREGATE_SUBJECTS = (SubjectType.STORYBOARD, SubjectType.TRANSCRIPT)
 
 
 def _approved_revision(decisions: Sequence[DecisionInfo]) -> int | None:
-    approved: int | None = None
-    for decision in decisions:
-        if decision.decision == Decision.APPROVED:
-            approved = decision.subject_revision
-        else:
-            approved = None
-    return approved
+    """Revisão da aprovação vigente (mesmo desatualizada); rejeição ou retirada posterior a anulam."""
+    latest = decisions[-1] if decisions else None
+    if latest is not None and latest.decision == Decision.APPROVED:
+        return latest.subject_revision
+    return None
 
 
 def derive_item_review(

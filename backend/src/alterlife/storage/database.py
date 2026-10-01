@@ -28,9 +28,7 @@ def dumps(value: Any) -> str:
 
 def available_migrations(directory: Path = MIGRATIONS_DIR) -> list[tuple[int, Path]]:
     """Arquivos `NNNN_nome.sql` em ordem. A numeração deve ser contínua a partir de 1."""
-    found = sorted(
-        (int(path.name[:4]), path) for path in directory.glob("[0-9][0-9][0-9][0-9]_*.sql")
-    )
+    found = sorted((int(path.name[:4]), path) for path in directory.glob("[0-9][0-9][0-9][0-9]_*.sql"))
     for expected, (version, path) in enumerate(found, start=1):
         if version != expected:
             raise RuntimeError(f"migração fora de sequência: {path.name} (esperado {expected:04d})")
@@ -138,7 +136,9 @@ class Database:
             for version, path in pending:
                 script = path.read_text(encoding="utf-8")
                 try:
-                    conn.executescript(f"BEGIN IMMEDIATE;\n{script}\nPRAGMA user_version = {version};\nCOMMIT;")
+                    conn.executescript(
+                        f"BEGIN IMMEDIATE;\n{script}\nPRAGMA user_version = {version};\nCOMMIT;"
+                    )
                 except BaseException:
                     if conn.in_transaction:
                         conn.execute("ROLLBACK")

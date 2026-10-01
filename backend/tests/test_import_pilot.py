@@ -40,7 +40,14 @@ def test_caminho_relativo_valido_e_aceito(db, store, mini_package):
 
 @pytest.mark.parametrize(
     "bad_path",
-    ["../fora.jpg", "frames/../../fora.jpg", "/etc/passwd", "C:\\Windows\\win.ini", "C:fora.jpg", "\\\\servidor\\x.jpg"],
+    [
+        "../fora.jpg",
+        "frames/../../fora.jpg",
+        "/etc/passwd",
+        "C:\\Windows\\win.ini",
+        "C:fora.jpg",
+        "\\\\servidor\\x.jpg",
+    ],
 )
 def test_caminho_fora_da_raiz_e_recusado_sem_gravar(db, store, mini_package, bad_path, tmp_path):
     (mini_package.root.parent / "fora.jpg").write_bytes(b"segredo")
@@ -273,7 +280,9 @@ def test_destino_em_projeto_vazio(db, store, mini_package):
     assert "project_language_differs" in _codes(result.diagnostics)
     # Projeto que já tem conteúdo não recebe outra importação.
     with pytest.raises(ImportRejected):
-        import_pilot(db, store, mini_package.root, mode="copy", target_project_id=project.id, allow_duplicate=True)
+        import_pilot(
+            db, store, mini_package.root, mode="copy", target_project_id=project.id, allow_duplicate=True
+        )
 
 
 def test_raiz_inexistente_e_tolerada(tmp_path):

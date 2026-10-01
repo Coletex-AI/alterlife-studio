@@ -102,7 +102,9 @@ def load_settings(env: Mapping[str, str] | None = None, config_file: Path | None
     tools = data.get("ferramentas", {})
     reviewer = data.get("revisor", {})
 
-    data_dir = _resolve(env.get("ALTERLIFE_DATA_DIR") or storage.get("diretorio") or "data/alterlife", REPO_ROOT)
+    data_dir = _resolve(
+        env.get("ALTERLIFE_DATA_DIR") or storage.get("diretorio") or "data/alterlife", REPO_ROOT
+    )
     roots_env = env.get("ALTERLIFE_IMPORT_ROOTS")
     if roots_env:
         root_texts = [item for item in roots_env.split(os.pathsep) if item.strip()]
@@ -126,7 +128,8 @@ def load_settings(env: Mapping[str, str] | None = None, config_file: Path | None
         ffmpeg_path=str(ffmpeg) if ffmpeg else None,
         ffmpeg_timeout_s=int(tools.get("tempo_limite_ffmpeg_s", 900)),
         max_import_file_bytes=int(max_mb * 1024 * 1024),
-        reviewer_name=(env.get("ALTERLIFE_REVIEWER") or reviewer.get("nome") or "").strip() or _default_reviewer(),
+        reviewer_name=(env.get("ALTERLIFE_REVIEWER") or reviewer.get("nome") or "").strip()
+        or _default_reviewer(),
         config_file=config_file,
     )
     return settings
