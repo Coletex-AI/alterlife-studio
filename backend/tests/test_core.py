@@ -212,10 +212,17 @@ def test_patch_omitido_nao_muda_e_quem_fala_pode_ser_limpo():
 
 
 def test_migracao_inicial_cria_esquema(db):
-    assert db.schema_version() == db.latest_version == 1
+    assert db.schema_version() == db.latest_version == len(available_migrations())
     with db.read() as conn:
         tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
     assert {"projects", "storyboard_blocks", "transcript_segments", "approvals", "history"} <= tables
+    assert {
+        "library_entities",
+        "library_variants",
+        "library_references",
+        "prompts",
+        "prompt_proposals",
+    } <= tables
 
 
 def test_aprovacoes_sao_imutaveis(db):
@@ -245,13 +252,15 @@ def test_backup_antes_de_migrar_banco_existente(tmp_path: Path, settings):
     extra.mkdir()
     for _version, path in available_migrations():
         (extra / path.name).write_text(path.read_text(encoding="utf-8"), encoding="utf-8")
-    (extra / "0002_teste.sql").write_text("ALTER TABLE projects ADD COLUMN nota TEXT;", encoding="utf-8")
+    atual = first.latest_version
+    proxima = f"{atual + 1:04d}_teste.sql"
+    (extra / proxima).write_text("ALTER TABLE projects ADD COLUMN nota TEXT;", encoding="utf-8")
     second = Database(settings.db_path, migrations=available_migrations(extra))
     report = second.migrate(settings.backups_dir)
-    assert report.applied == ["0002_teste.sql"] and report.to_version == 2
+    assert report.applied == [proxima] and report.to_version == atual + 1
     assert report.backup_path is not None and report.backup_path.is_file()
     backup = sqlite3.connect(report.backup_path)
-    assert backup.execute("PRAGMA user_version").fetchone()[0] == 1
+    assert backup.execute("PRAGMA user_version").fetchone()[0] == atual
     assert backup.execute("SELECT name FROM projects").fetchone()[0] == "Antes"
     backup.close()
     # Instalação antiga não abre banco mais novo.
@@ -264,13 +273,14 @@ def test_migracao_com_erro_nao_deixa_meio_aplicada(tmp_path: Path, settings):
     extra.mkdir()
     for _, path in available_migrations():
         (extra / path.name).write_text(path.read_text(encoding="utf-8"), encoding="utf-8")
-    (extra / "0002_quebrada.sql").write_text(
+    atual = len(available_migrations())
+    (extra / f"{atual + 1:04d}_quebrada.sql").write_text(
         "ALTER TABLE projects ADD COLUMN nota TEXT;\nTHIS IS NOT SQL;", encoding="utf-8"
     )
     database = Database(settings.db_path, migrations=available_migrations(extra))
     with pytest.raises(sqlite3.Error):
         database.migrate(settings.backups_dir)
-    assert database.schema_version() == 1
+    assert database.schema_version() == atual
     with database.read() as conn:
         columns = {row[1] for row in conn.execute("PRAGMA table_info(projects)")}
     assert "nota" not in columns

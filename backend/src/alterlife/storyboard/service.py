@@ -41,6 +41,7 @@ from ..domain.revisions import (
     is_repeated_decision,
 )
 from ..domain.timecode import format_seconds_ptbr
+from ..library.service import copy_block_links, move_block_links
 from ..projects.service import record_history
 from ..storage.database import Database, dumps, utc_now
 from .queries import active_blocks, active_segments, build_state, project_row, subject_decisions
@@ -432,6 +433,8 @@ def split_block(
             note=f"criado pela divisão do bloco {index + 1:02d} em {_seconds(at_us)}",
             now=now,
         )
+        # Camada da adaptação: a parte nova nasce com o mesmo elenco (personagens, cenários, objetos).
+        copy_block_links(conn, block_id, second_id, now)
         record_history(
             conn,
             project_id,
@@ -516,6 +519,8 @@ def merge_with_next(
             note=f"unido ao bloco {index + 1:02d} ({block_id})",
             now=now,
         )
+        # Camada da adaptação: o elenco do bloco que sai passa para o que fica.
+        move_block_links(conn, next_block_id, block_id, now)
         record_history(
             conn,
             project_id,

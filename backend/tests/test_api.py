@@ -12,6 +12,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from alterlife.api.app import create_app
+from alterlife.storage.database import available_migrations
 from conftest import PILOT
 
 BASE = "http://127.0.0.1:8742"
@@ -237,7 +238,7 @@ def test_raiz_sem_interface_compilada_explica_o_que_fazer(client):
 
 def test_diagnostico_sem_segredos(client):
     data = client.get("/api/diagnostics").json()
-    assert data["loopback"] is True and data["schema_version"] == 1
+    assert data["loopback"] is True and data["schema_version"] == len(available_migrations())
     assert data["reviewer_name"] == "Revisor de teste"
     assert "available" in data["ffmpeg"]
     assert data["import_roots"][0]["exists"] is True

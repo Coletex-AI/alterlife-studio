@@ -21,7 +21,8 @@ from ..domain.models import (
     ReviewState,
     Workspace,
 )
-from ..storage.database import Database, dumps, utc_now
+from ..storage.database import Database, utc_now
+from ..storage.history import record_history
 from ..storage.media import MediaStore, UnsafePath
 from ..storyboard.queries import build_state, project_row
 
@@ -64,36 +65,6 @@ def _summary(conn: sqlite3.Connection, row: sqlite3.Row) -> ProjectSummary:
         storyboard_state=state.storyboard_review.state if state.blocks else None,
         transcript_state=state.transcript_review.state if state.segments else None,
         cover_frame_id=cover,
-    )
-
-
-def record_history(
-    conn: sqlite3.Connection,
-    project_id: str,
-    event_kind: str,
-    summary: str,
-    actor: str,
-    *,
-    subject_type: str | None = None,
-    subject_id: str | None = None,
-    subject_revision: int | None = None,
-    details: dict | None = None,
-    now: str | None = None,
-) -> None:
-    conn.execute(
-        "INSERT INTO history (project_id, event_kind, subject_type, subject_id, subject_revision, summary, "
-        "details_json, actor, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        (
-            project_id,
-            event_kind,
-            subject_type,
-            subject_id,
-            subject_revision,
-            summary,
-            dumps(details or {}),
-            actor,
-            now or utc_now(),
-        ),
     )
 
 

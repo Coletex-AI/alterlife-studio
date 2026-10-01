@@ -1,5 +1,7 @@
 """Contratos de domínio da etapa 1 (projeto, mídia, frames, falas, blocos, aprovações).
 
+Os da biblioteca e dos prompts (etapa 2) estão em library.py e prompts.py.
+
 Tempos são inteiros em microssegundos. Estes modelos não dependem da API nem do banco.
 """
 
@@ -43,6 +45,10 @@ class SubjectType(StrEnum):
     TRANSCRIPT_SEGMENT = "transcript_segment"
     STORYBOARD = "storyboard"  # revisão inteira do storyboard de um projeto
     TRANSCRIPT = "transcript"  # revisão inteira da transcrição de um projeto
+    LIBRARY_ENTITY = "library_entity"  # personagem, cenário ou objeto da biblioteca (etapa 2)
+    LIBRARY_VARIANT = "library_variant"  # variante de um item da biblioteca
+    LIBRARY_REFERENCE = "library_reference"  # imagem de referência da adaptação
+    PROMPT = "prompt"  # prompt estruturado de um bloco
 
 
 class BoundaryKind(StrEnum):
