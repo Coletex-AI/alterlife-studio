@@ -272,3 +272,17 @@ def test_criar_projeto_e_importar_nele(client):
     )
     assert result.status_code == 201 and result.json()["project_id"] == project["id"]
     assert client.get(f"/api/projects/{project['id']}").json()["project"]["block_count"] == 12
+
+
+def test_resumo_do_projeto_traz_capa_e_estados(client, imported):
+    project_id, ws = imported
+    summary = next(p for p in client.get("/api/projects").json() if p["id"] == project_id)
+    assert summary["cover_frame_id"] == ws["blocks"][0]["frame_asset_ids"][0]
+    assert summary["storyboard_state"] == "needs_review" and summary["transcript_state"] == "needs_review"
+    assert (
+        summary["storyboard_counts"]["needs_review"] == 12 and summary["transcript_counts"]["approved"] == 0
+    )
+    empty = client.post(
+        "/api/projects", json={"name": "Vazio", "language": "pt-BR", "aspect_ratio": "9:16"}
+    ).json()
+    assert empty["cover_frame_id"] is None and empty["storyboard_state"] is None

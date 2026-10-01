@@ -35,6 +35,13 @@ def _summary(conn: sqlite3.Connection, row: sqlite3.Row) -> ProjectSummary:
     frame_count = conn.execute(
         "SELECT COUNT(*) FROM assets WHERE project_id = ? AND kind = 'observed_frame'", (row["id"],)
     ).fetchone()[0]
+    cover = None
+    if state.blocks and state.blocks[0].frame_asset_ids:
+        candidate = state.blocks[0].frame_asset_ids[0]
+        available = conn.execute(
+            "SELECT 1 FROM assets WHERE id = ? AND availability = 'available'", (candidate,)
+        ).fetchone()
+        cover = candidate if available else None
     return ProjectSummary(
         id=row["id"],
         name=row["name"],
@@ -52,6 +59,11 @@ def _summary(conn: sqlite3.Connection, row: sqlite3.Row) -> ProjectSummary:
         segments_approved=sum(s.review.state == ReviewState.APPROVED for s in state.segments),
         duration_us=media["duration_us"] if media else None,
         has_media=media is not None,
+        storyboard_counts=state.storyboard_review.counts,
+        transcript_counts=state.transcript_review.counts,
+        storyboard_state=state.storyboard_review.state if state.blocks else None,
+        transcript_state=state.transcript_review.state if state.segments else None,
+        cover_frame_id=cover,
     )
 
 

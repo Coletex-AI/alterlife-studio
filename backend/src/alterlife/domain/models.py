@@ -253,6 +253,13 @@ class ProjectSummary(BaseModel):
     segments_approved: int = 0
     duration_us: int | None = None
     has_media: bool = False
+    storyboard_counts: dict[ReviewState, int] = Field(default_factory=dict, description="Blocos por estado.")
+    transcript_counts: dict[ReviewState, int] = Field(default_factory=dict, description="Falas por estado.")
+    storyboard_state: ReviewState | None = Field(default=None, description="Estado do storyboard inteiro.")
+    transcript_state: ReviewState | None = Field(default=None, description="Estado da transcrição inteira.")
+    cover_frame_id: str | None = Field(
+        default=None, description="Frame candidato do primeiro bloco, para a capa do projeto (se disponível)."
+    )
 
 
 class MediaInfo(BaseModel):
