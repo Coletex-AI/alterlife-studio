@@ -57,6 +57,8 @@ class FrameMetrics:
     dark: bool = False
     blurry: bool = False
     in_transition: bool = False
+    # Miniatura 8×8 (médias em tons de cinza, hex) para agrupar frames parecidos.
+    signature: str = ""
 
 
 @dataclass(frozen=True)
@@ -211,6 +213,19 @@ def _read_gray(
     return frames
 
 
+def signature_of(frame: bytes, width: int, height: int, cells: int = 8) -> str:
+    """Média de cada uma das 8×8 regiões do quadro (somas por fatia, em C)."""
+    out = bytearray()
+    for row in range(cells):
+        top, bottom = row * height // cells, (row + 1) * height // cells
+        for col in range(cells):
+            left, right = col * width // cells, (col + 1) * width // cells
+            total = sum(sum(frame[y * width + left : y * width + right]) for y in range(top, bottom))
+            count = max(1, (bottom - top) * (right - left))
+            out.append(total // count)
+    return out.hex()
+
+
 def _measure(frame: bytes, width: int) -> tuple[float, float, float, list[float]]:
     n = len(frame)
     total = sum(frame)
@@ -334,6 +349,7 @@ def scan_video(
             dark=m[0] < DARK_LUMA,
             blurry=bool(sharp_median) and m[2] < BLURRY_RATIO * sharp_median and m[0] >= DARK_LUMA,
             in_transition=transition[i],
+            signature=signature_of(raw[i], w, h),
         )
         for i, m in enumerate(measured)
     ]
