@@ -25,20 +25,110 @@ export async function shot(page: Page, name: string, fullPage = false) {
   await page.screenshot({ path: `${CAPTURAS}/${name}.png`, fullPage });
 }
 
-/** Auditoria axe-core (WCAG 2.2 A/AA): nenhuma violação séria ou crítica. */
+/**
+ * Espera a renderização estabilizar: fontes carregadas e nenhuma transição ou animação finita em curso.
+ * O axe mede as cores calculadas no instante: no meio de uma transição de cor (troca de tema, hover, botão que
+ * muda de estado) ele acusa contraste baixo que não existe na tela parada (medido: 2,29:1 e 1,02:1 logo após trocar
+ * o tema; 0 violações depois). Esperar não relaxa a regra: a auditoria continua sobre a tela real.
+ */
+export async function settle(page: Page) {
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    const deadline = Date.now() + 5_000;
+    for (;;) {
+      const running = document
+        .getAnimations()
+        .filter((a) => a.playState === "running" && Number.isFinite(Number(a.effect?.getComputedTiming().endTime)));
+      if (running.length === 0 || Date.now() > deadline) break;
+      await Promise.race([Promise.all(running.map((a) => a.finished.catch(() => undefined))), new Promise((r) => setTimeout(r, 500))]);
+    }
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  });
+}
+
+interface ContrastEvidence {
+  target: string;
+  axe: unknown;
+  page: unknown;
+}
+
+/** O que o axe mediu e o estado do elemento, para entender uma violação de contraste (ex.: só no Edge do Windows). */
+async function contrastEvidence(page: Page, nodes: { target: unknown[]; any: { data?: unknown }[] }[]): Promise<ContrastEvidence[]> {
+  const evidence: ContrastEvidence[] = [];
+  for (const node of nodes) {
+    const selector = node.target.map(String).join(" ");
+    const state = await page
+      .evaluate((sel) => {
+        const element = document.querySelector(sel);
+        if (!element) return { found: false };
+        const chain: string[] = [];
+        let running = 0;
+        for (let el: Element | null = element; el && chain.length < 4; el = el.parentElement) {
+          const cs = getComputedStyle(el);
+          running += el.getAnimations().filter((a) => a.playState === "running").length;
+          chain.push(`${el.tagName.toLowerCase()}.${[...el.classList].join(".")} color=${cs.color} bg=${cs.backgroundColor} opacity=${cs.opacity}`);
+        }
+        const rect = element.getBoundingClientRect();
+        const parent = element.parentElement?.getBoundingClientRect();
+        return {
+          found: true,
+          text: element.textContent?.trim().slice(0, 60),
+          chain,
+          runningAnimationsInChain: running,
+          runningAnimationsInDocument: document.getAnimations().filter((a) => a.playState === "running").length,
+          hover: element.matches(":hover") || !!element.parentElement?.matches(":hover"),
+          focus: document.activeElement?.tagName ?? null,
+          rect: [Math.round(rect.x), Math.round(rect.y), Math.round(rect.width), Math.round(rect.height)],
+          outsideParent: parent ? rect.right > parent.right + 0.5 || rect.left < parent.left - 0.5 : false,
+          theme: document.documentElement.dataset.theme,
+          dpr: devicePixelRatio,
+          viewport: [innerWidth, innerHeight],
+          userAgent: navigator.userAgent,
+        };
+      }, selector)
+      .catch((error: Error) => ({ error: error.message }));
+    evidence.push({ target: selector, axe: node.any.map((check) => check.data ?? null), page: state });
+  }
+  return evidence;
+}
+
+/** Auditoria axe-core (WCAG 2.2 A/AA) sobre a tela estável: nenhuma violação séria ou crítica. */
 export async function audit(page: Page, label: string) {
+  await settle(page);
   const results = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
     .analyze();
   const blocking = results.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
   const others = results.violations.filter((v) => !blocking.includes(v));
+  // Contraste que o axe não conseguiu decidir (ex.: texto sobre degradê) não conta como violação, mas fica registrado.
+  const undecided = results.incomplete
+    .filter((v) => v.id === "color-contrast")
+    .flatMap((v) => v.nodes.map((n) => `${n.target.join(" ")} (${n.any.map((c) => (c.data as { messageKey?: string } | null)?.messageKey ?? "?").join(",")})`));
   test.info().annotations.push({
     type: `axe: ${label}`,
     description:
       `${blocking.length} sérias/críticas; ${others.length} menores` +
-      (others.length ? ` (${others.map((v) => `${v.id}/${v.impact}`).join(", ")})` : ""),
+      (others.length ? ` (${others.map((v) => `${v.id}/${v.impact}`).join(", ")})` : "") +
+      (undecided.length ? `; contraste não decidido pelo axe: ${undecided.join(", ")}` : ""),
   });
-  expect(blocking.map((v) => `${v.id} (${v.impact}): ${v.nodes.map((n) => n.target.join(" ")).join(" | ")}`)).toEqual([]);
+  const contrast = blocking.find((v) => v.id === "color-contrast");
+  let details: ContrastEvidence[] = [];
+  if (contrast) {
+    details = await contrastEvidence(page, contrast.nodes as never);
+    await test.info().attach(`contraste-${label}.json`, { body: JSON.stringify(details, null, 2), contentType: "application/json" });
+    await test.info().attach(`contraste-${label}.png`, { body: await page.screenshot(), contentType: "image/png" });
+  }
+  expect(
+    blocking.map((v) => {
+      const nodes = v.nodes.map((n) => {
+        const data = n.any[0]?.data as { fgColor?: string; bgColor?: string; contrastRatio?: number } | undefined;
+        const measured = v.id === "color-contrast" && data ? ` [texto ${data.fgColor} sobre ${data.bgColor}: ${data.contrastRatio}:1]` : "";
+        return `${n.target.join(" ")}${measured}`;
+      });
+      return `${v.id} (${v.impact}): ${nodes.join(" | ")}`;
+    }),
+    details.length ? `evidência anexada (contraste-${label}.json): ${JSON.stringify(details)}` : undefined,
+  ).toEqual([]);
 }
 
 /** Junta erros de página e do console para conferir no fim do teste. */
