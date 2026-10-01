@@ -511,6 +511,45 @@ def test_sugestoes_do_piloto_so_entram_quando_escolhidas(db, store, piloto):
     assert edited.name == "Seis" and edited.review.state == ReviewState.DRAFT
 
 
+def test_exemplo_do_piloto_mostra_os_frames_da_referencia_de_40_e_52_s(db, store, piloto):
+    view = pilot_suggestions(db, piloto, store)
+    assert view.example is not None and view.example.entity_key == "6-verde"
+    frames = view.example.frames
+    assert [(f.time_us, f.file_name, f.availability) for f in frames] == [
+        (40_000_000, "frame_021_040.000.jpg", "available"),
+        (52_000_000, "frame_027_052.000.jpg", "available"),
+    ]
+    assert [f.label for f in frames] == ["Antes, na história original", "Depois, na história original"]
+    # São os frames observados do próprio projeto (servidos por ID), não imagens novas.
+    workspace_frames = {f.id: f for f in get_workspace(db, store, piloto).frames}
+    assert all(workspace_frames[f.asset_id].time_us == f.time_us for f in frames)
+    # Acrescentar todas as sugestões não tira o exemplo: ele só explica o conceito.
+    apply_pilot_suggestions(db, store, piloto, ["6-verde", "7-dourado", "cartaz", "frascos", "copo"], True)
+    after = pilot_suggestions(db, piloto, store)
+    assert not after.available and after.example is not None
+    assert all(
+        e.references == [] for e in library_view(db, store, piloto).entities
+    )  # nenhum frame virou referência
+
+
+def test_exemplo_nao_aparece_fora_do_piloto_nem_por_coincidencia_de_nome(db, store, vazio):
+    assert pilot_suggestions(db, vazio, store).example is None
+    homonimo = create_project(db, ProjectCreate(name="Piloto 7647297738756967710 (6 verde)")).id
+    view = pilot_suggestions(db, homonimo, store)
+    assert view.example is None and view.items == []
+
+
+def test_exemplo_com_frame_ausente_diz_que_falta(db, store, settings):
+    project_id = import_pilot(db, store, PILOT, mode="copy").project_id
+    frame = next(f for f in get_workspace(db, store, project_id).frames if f.time_us == 52_000_000)
+    (store.project_dir(project_id) / "source" / "frames" / frame.file_name).unlink()
+    frames = pilot_suggestions(db, project_id, store).example.frames
+    assert [(f.time_us, f.availability) for f in frames] == [
+        (40_000_000, "available"),
+        (52_000_000, "missing"),
+    ]
+
+
 def test_sugestao_vincula_as_duas_partes_de_um_bloco_dividido(db, store, piloto):
     third = _blocos(db, store, piloto)[2]
     split_block(db, third.id, third.revision, third.source_start_us + 2_000_000)

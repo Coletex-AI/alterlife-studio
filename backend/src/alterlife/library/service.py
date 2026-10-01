@@ -29,6 +29,8 @@ from ..domain.library import (
     EntityView,
     LibraryOrigin,
     LibraryView,
+    PilotExampleFrame,
+    PilotExampleView,
     PilotSuggestionsView,
     ReferenceAttach,
     ReferencePatch,
@@ -41,8 +43,17 @@ from ..domain.library import (
     VariantPatch,
     VariantView,
 )
-from ..domain.models import Decision, DecisionInfo, ReviewInfo, ReviewState, RevisionEntry, SubjectType
+from ..domain.models import (
+    Availability,
+    Decision,
+    DecisionInfo,
+    ReviewInfo,
+    ReviewState,
+    RevisionEntry,
+    SubjectType,
+)
 from ..domain.revisions import check_item_decision, check_revision, derive_item_review, is_repeated_decision
+from ..projects.service import _linked_roots, live_availability
 from ..storage.approvals import decision_summary, insert_decision
 from ..storage.database import Database, dumps, utc_now
 from ..storage.history import record_history
@@ -60,7 +71,7 @@ from .queries import (
     sorted_entity_ids,
     variant_view,
 )
-from .suggestions import BY_KEY, PILOT_SOURCE_ID, SUGGESTIONS
+from .suggestions import BY_KEY, EXAMPLE_ENTITY_KEY, EXAMPLE_FRAMES, PILOT_SOURCE_ID, SUGGESTIONS
 
 ENTITY_FIELDS = ("kind", "name", "identity_spec", "style_spec", "notes")
 VARIANT_FIELDS = ("name", "variant_spec", "notes")
@@ -1135,7 +1146,35 @@ def move_block_links(conn: sqlite3.Connection, from_block_id: str, into_block_id
 # ------------------------------------------------------------------ sugestões do piloto
 
 
-def pilot_suggestions(db: Database, project_id: str) -> PilotSuggestionsView:
+def _pilot_example(conn: sqlite3.Connection, store: MediaStore | None, project_id: str) -> PilotExampleView:
+    """Frames observados do piloto que mostram duas aparências da 6 verde (40 s e 52 s), pelo ID do asset."""
+    roots = _linked_roots(conn, project_id)
+    frames = []
+    for label, time_us, file_name in EXAMPLE_FRAMES:
+        row = conn.execute(
+            "SELECT * FROM assets WHERE project_id = ? AND kind = 'observed_frame' AND source_time_us = ? "
+            "ORDER BY relative_path LIMIT 1",
+            (project_id, time_us),
+        ).fetchone()
+        if row is None:
+            availability = Availability.MISSING
+        elif store is None:
+            availability = Availability(row["availability"])
+        else:
+            availability = live_availability(store, row, roots)
+        frames.append(
+            PilotExampleFrame(
+                label=label,
+                time_us=time_us,
+                file_name=file_name,
+                asset_id=row["id"] if row is not None else None,
+                availability=availability,
+            )
+        )
+    return PilotExampleView(entity_key=EXAMPLE_ENTITY_KEY, frames=frames)
+
+
+def pilot_suggestions(db: Database, project_id: str, store: MediaStore | None = None) -> PilotSuggestionsView:
     with db.read() as conn:
         project_row(conn, project_id)
         if not _is_pilot_project(conn, project_id):
@@ -1163,7 +1202,10 @@ def pilot_suggestions(db: Database, project_id: str) -> PilotSuggestionsView:
             for s in SUGGESTIONS
         ]
         return PilotSuggestionsView(
-            available=any(not i.already_added for i in items), reason=None, items=items
+            available=any(not i.already_added for i in items),
+            reason=None,
+            items=items,
+            example=_pilot_example(conn, store, project_id),
         )
 
 

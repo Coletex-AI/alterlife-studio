@@ -373,10 +373,34 @@ class SuggestionView(BaseModel):
     already_added: bool
 
 
+class PilotExampleFrame(BaseModel):
+    """Frame observado do vídeo de referência usado para explicar um conceito; não é imagem da adaptação."""
+
+    label: str
+    time_us: int
+    file_name: str
+    asset_id: str | None = Field(
+        default=None,
+        description="Frame observado do projeto (GET /api/assets/{id}/content); null se não existe.",
+    )
+    availability: Availability
+
+
+class PilotExampleView(BaseModel):
+    """Exemplo de aparências do mesmo personagem na história original (só no projeto do piloto)."""
+
+    entity_key: str = Field(description="Sugestão a que o exemplo se refere (ex.: 6-verde).")
+    frames: list[PilotExampleFrame]
+
+
 class PilotSuggestionsView(BaseModel):
     available: bool = Field(description="Há sugestões ainda não acrescentadas neste projeto.")
     reason: str | None = Field(default=None, description="Por que não há sugestões (ex.: não é o piloto).")
     items: list[SuggestionView]
+    example: PilotExampleView | None = Field(
+        default=None,
+        description="Frames da referência que ilustram duas aparências (só no projeto do piloto).",
+    )
 
 
 class SuggestionsApply(BaseModel):

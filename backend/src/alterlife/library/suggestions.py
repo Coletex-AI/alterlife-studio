@@ -17,6 +17,12 @@ ORIGIN_NOTE = (
     "Sugestão do piloto: descrição a partir dos frames observados e das falas automáticas; confira no vídeo "
     "e adapte à vontade. "
 )
+# "Entenda este exemplo": frames observados do piloto (não são imagens da adaptação nem resultado gerado).
+EXAMPLE_ENTITY_KEY = "6-verde"
+EXAMPLE_FRAMES: tuple[tuple[str, int, str], ...] = (
+    ("Antes, na história original", 40_000_000, "frame_021_040.000.jpg"),
+    ("Depois, na história original", 52_000_000, "frame_027_052.000.jpg"),
+)
 ORIGINAL_STYLE = (
     "No original (frames observados): render 3D realista, texturas envelhecidas, luz quente e dramática. "
     "Defina o estilo da adaptação."

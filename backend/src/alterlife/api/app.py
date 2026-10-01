@@ -859,7 +859,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         responses=ERRORS,
     )
     def suggestions(project_id: str) -> PilotSuggestionsView:
-        return library.pilot_suggestions(db, project_id)
+        return library.pilot_suggestions(db, project_id, store)
 
     @app.post(
         "/api/projects/{project_id}/library/suggestions",
