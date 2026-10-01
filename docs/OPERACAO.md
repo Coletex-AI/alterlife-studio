@@ -6,8 +6,9 @@ Linux/macOS funcionam igual com `scripts/start.sh`.
 > O que foi validado onde: tudo abaixo foi executado na nuvem (Linux, Python 3.11–3.14, Node 22,
 > Chromium 141, PowerShell 7.4 para o `start.ps1` e para a parte PowerShell do `baixar-ou-atualizar.bat`).
 > Você já rodou no seu Windows a etapa 1, o refino visual e as correções (o vídeo HEVC tocou no seu
-> navegador). **O `baixar-ou-atualizar.bat` ainda não rodou no Windows** (nem o trecho do `cmd`, nem o
-> Windows PowerShell 5.1, nem o login do GitHub), e o FFmpeg do seu computador não foi exercitado. Se algo
+> navegador). Os 38 testes do `baixar-ou-atualizar.bat` passaram no seu Windows (Windows PowerShell 5.1 e, em 3
+> deles, o .bat inteiro pelo `cmd.exe`); **a atualização da sua cópia real com login do GitHub ainda não foi
+> validada**, e o FFmpeg do seu computador não foi exercitado. Se algo
 > falhar, a mensagem do script costuma dizer o que fazer; a seção [Problemas comuns](#9-problemas-comuns)
 > cobre os casos previstos. **A etapa 2 (abas Biblioteca e Prompts) também ainda não rodou no Windows**: foi
 > testada na nuvem com o piloto real, no Chromium, incluindo o fluxo de ponta a ponta.

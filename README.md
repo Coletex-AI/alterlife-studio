@@ -97,9 +97,9 @@ O passo a passo completo e a solução de problemas estão em [`docs/OPERACAO.md
 
 > Validação: os scripts e o app foram executados na nuvem (Linux, com PowerShell 7 para o `start.ps1` e para
 > a parte PowerShell do `baixar-ou-atualizar.bat`). Você já rodou no seu Windows a etapa 1, o refino visual e
-> as correções. **A etapa 2 e o `baixar-ou-atualizar.bat` ainda não rodaram no Windows** (a etapa 2 foi testada
-> na nuvem com o piloto real, inclusive de ponta a ponta no Chromium; cmd, Windows PowerShell 5.1 e login do
-> GitHub dependem da sua validação).
+> as correções. Os 38 testes do `baixar-ou-atualizar.bat` passaram no seu Windows (inclusive os 3 pelo `cmd.exe`);
+> a atualização da sua cópia real com login do GitHub ainda depende da sua validação. **A etapa 2 ainda não rodou
+> no Windows** (foi testada na nuvem com o piloto real, inclusive de ponta a ponta no Chromium).
 
 ## Linux ou macOS
 

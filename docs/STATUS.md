@@ -1,18 +1,21 @@
 # STATUS — AlterLife Studio
 
-Fonte da verdade para retomada. Atualizado em 01/10/2026 (14h50, horário de Brasília), com a **etapa 2 entregue e
-testada na nuvem**, parada para o usuário experimentar no Windows (regra do `CLAUDE.md`).
+Fonte da verdade para retomada. Atualizado em 01/10/2026 (15h05, horário de Brasília), com a **etapa 2 entregue e
+testada na nuvem**, parada para o usuário validar no Windows (regra do `CLAUDE.md`). **Não iniciar a etapa 3.**
 
-> **Branch desta entrega: `claude/determined-hopper-cx0yy3`**, que avança direto (sem divergência) de `abbb6f5`,
-> o último commit de `claude/brave-fermat-zuqffm`. O `baixar-ou-atualizar.bat` ainda aponta `claude/brave-fermat-zuqffm`:
-> para receber a etapa 2 por ele, ou a branch `claude/brave-fermat-zuqffm` é avançada até esta entrega (só com a sua
-> autorização), ou você troca a linha `set "ALTERLIFE_BRANCH=…"` do .bat da pasta de cima (README, "Branch").
+> **Branch da entrega: `claude/brave-fermat-zuqffm`** — é por ela que a etapa 2 chega, pelo `baixar-ou-atualizar.bat`
+> (que continua com `set "ALTERLIFE_BRANCH=claude/brave-fermat-zuqffm"`) ou por `git pull`. A etapa 2 foi feita em
+> `claude/determined-hopper-cx0yy3`; com a autorização do usuário, `claude/brave-fermat-zuqffm` foi **avançada por
+> fast-forward** até o commit deste STATUS, depois de conferir que não havia divergência (o remoto estava em
+> `abbb6f5`, ancestral da entrega, sem nenhum commit próprio). Sem force push e sem reescrever histórico. As duas
+> branches apontam para o mesmo commit.
 
 ## Etapa atual
 
 - **Etapa 0 — concluída.** **Etapa 1 — concluída e validada pelo usuário no Windows.**
-- **Atualizador Windows** (`baixar-ou-atualizar.bat`): entregue e corrigido (código de saída pelo `cmd.exe`).
-  Validação no Windows: ver "Ainda não validado no Windows" abaixo.
+- **Atualizador Windows** (`baixar-ou-atualizar.bat`): entregue e corrigido (código de saída pelo `cmd.exe`). **A
+  correção foi verificada pelo usuário no Windows: os 38 testes de `tests/test_atualizador.py` passaram, inclusive
+  os 3 pelo `cmd.exe`.** Ainda sem validação: a atualização da cópia real com a sua conta (ver abaixo).
 - **Etapa 2 — entregue e testada na nuvem; não validada no Windows.** Biblioteca de personagens, cenários e
   objetos (variantes, imagens da adaptação, elenco dos blocos) e prompts revisáveis por bloco (versões exatas,
   desatualização, atualização só por escolha, pacote para o agente, proposta aceita campo a campo). Detalhes em
@@ -38,16 +41,16 @@ O plano original em `pacote/` continua preservado e é a base; o adendo o comple
 
 ## Próxima ação
 
-1. **Usuário: experimentar a etapa 2 no Windows** — roteiro em
-   [Etapa 2 — entrega › Para experimentar no Windows](#para-experimentar-no-windows). Antes, decidir a branch (aviso
-   no topo). Depois, contar o que achou; a etapa 3 só começa com nova autorização.
-2. **Usuário: revisar a correção do código de saída no Windows** (pendente desde a rodada do atualizador):
-   `cd backend` e `.venv\Scripts\python.exe -m pytest tests\test_atualizador.py` → 38 testes, entre eles os 3
-   `test_cmd_*`, que executam o .bat inteiro por `cmd.exe /d /c` (sucesso = 0 numa atualização que troca o próprio
-   .bat; recusa por alteração local = 1; Git sem alcançar o repositório = 2). Para ver a regressão falhar: no commit
-   `b98a408` os casos 1 e 2 devolvem 0 (e o teste estático falha); com a correção, passam.
+1. **Usuário: validar a etapa 2 no Windows** — atualizar pela branch `claude/brave-fermat-zuqffm` e seguir o roteiro em
+   [Etapa 2 — entrega › Para experimentar no Windows](#para-experimentar-no-windows). Depois, contar o que achou.
+   **A etapa 3 não começa sem nova autorização.**
+2. ~~Revisar a correção do código de saída no Windows~~ — **feito pelo usuário**: `tests\test_atualizador.py` →
+   **38 passaram**, entre eles os 3 `test_cmd_*`, que executam o .bat inteiro por `cmd.exe /d /c` (sucesso = 0 numa
+   atualização que troca o próprio .bat; recusa por alteração local = 1; Git sem alcançar o repositório = 2).
 
-### Ainda não validado no Windows (não informado na revisão de `e13beb2`)
+### Ainda não validado no Windows (atualizador com a sua cópia real)
+
+Os testes automatizados (item 7 abaixo) já passaram no seu Windows. Falta o uso real:
 
 Atualizar a cópia real a partir do GitHub com a sua conta (login pelo Git Credential Manager ou GitHub CLI), o aviso
 do SmartScreen no .bat baixado, estúdio aberto, sem internet e abrir o `iniciar.cmd` pelo .bat. Roteiro original:
@@ -63,9 +66,8 @@ do SmartScreen no .bat baixado, estúdio aberto, sem internet e abrir o `iniciar
 4. **Estúdio aberto**: abrir `scripts\iniciar.cmd` e rodar o .bat → deve pedir para fechar (N cancela, código 1).
 5. **Alteração local** (na cópia de teste do passo 3): mudar um arquivo do projeto → o .bat para e lista o arquivo.
 6. **Sem internet**: desligar a rede e rodar → "Não consegui falar com o GitHub", código 2, janela aberta.
-7. **Testes automatizados no Windows**: `cd backend` e `.venv\Scripts\python.exe -m pytest tests\test_atualizador.py`
-   (38 testes com o `powershell.exe` 5.1 — o mesmo do .bat —, o `cmd.exe` e o Git do computador, em pastas
-   temporárias, sem configuração do usuário: não abrem login nem tocam na sua cópia ou nos seus dados).
+7. ~~**Testes automatizados no Windows**~~ — **feito: 38 passaram** (`powershell.exe` 5.1, o `cmd.exe` e o Git do
+   computador, em pastas temporárias, sem tocar na sua cópia nem nos seus dados).
 
 ## Etapa 2 — entrega (01/10/2026)
 
@@ -134,7 +136,7 @@ Para os quatro primeiros, o teste foi ajustado ou escrito antes e **falhou antes
 
 ### Para experimentar no Windows
 
-Com a branch decidida (aviso no topo), feche o estúdio, atualize (`baixar-ou-atualizar.bat` ou `git pull`) e abra
+Feche o estúdio, atualize pela branch `claude/brave-fermat-zuqffm` (`baixar-ou-atualizar.bat` ou `git pull`) e abra
 `scripts\iniciar.cmd`: ele recompila a interface. Na primeira abertura o banco recebe a migração `0002` e o backup
 `data\alterlife\backups\studio-v1-…sqlite3` é gravado antes; seus projetos e aprovações da etapa 1 continuam.
 
@@ -187,9 +189,10 @@ passavam pelo trecho de lote.
 **Executado na nuvem:** `tests/test_atualizador.py` com PowerShell 7.4.6 — **35 passaram, 3 não executados** (os de
 `cmd.exe`); Ruff limpo. Não repeti a suíte ampla, a interface, o E2E nem as mutações: só o trecho de lote mudou.
 
-**Não executado (depende do Windows):** os 3 testes pelo `cmd.exe`. A correção segue as regras documentadas do
-`cmd` (expansão atrasada por comando; `exit /b N` define o código devolvido por `cmd /c`) e o seu relato; não há
-`cmd.exe` aqui para reproduzir o defeito nem confirmar a correção.
+**Não executado na nuvem (depende do Windows):** os 3 testes pelo `cmd.exe`; não há `cmd.exe` aqui.
+
+**Verificado depois pelo usuário no Windows:** `tests\test_atualizador.py` → **38 passaram**, inclusive os 3 pelo
+`cmd.exe` (relato do usuário em 01/10/2026).
 
 ## Atualizador `baixar-ou-atualizar.bat` (01/10/2026)
 
@@ -280,9 +283,9 @@ com axe): passaram.
 
 ### Depende de validação no Windows (não executado)
 
-- O trecho de lote no `cmd.exe` (rótulo `<# :`, `%~f0` com espaços e acentos, `where`, `& exit /b`, código de saída).
-- O Windows PowerShell 5.1 de verdade (a análise estática não substitui a execução), acentos no console e leitura
-  das respostas digitadas.
+- ~~O trecho de lote no `cmd.exe` e o código de saída~~ e ~~o Windows PowerShell 5.1~~: cobertos pelos 38 testes que
+  passaram no seu Windows. Continuam sem validação: acentos no console e leitura das respostas digitadas no uso
+  interativo.
 - Login no repositório privado pelo Git Credential Manager ou pelo GitHub CLI; conta errada salva.
 - Aviso do SmartScreen/"arquivo da internet" e o download pelo botão *Download raw file*.
 - Abrir `scripts\iniciar.cmd` pelo .bat; a detecção do estúdio aberto pelo processo Python no Windows.
@@ -405,7 +408,7 @@ Direção completa em [`docs/design/direcao-visual.md`](design/direcao-visual.md
 | Atualizador contra o GitHub real (autenticação da sessão na nuvem): primeira vez em pasta com espaços e acentos; sem novidades; `f501e94` → `e3f728f` com dados simulados preservados | **Executado na nuvem, passou** |
 | Atualizador `e13beb2` no Windows: 34 testes no Windows PowerShell 5.1; o .bat pelo `cmd.exe` em repositório descartável com espaço e acento (clone, atualização, sem novidades, preservação de `data/alterlife`, `alterlife.toml` e alterações rastreadas); SHA-256 do documento de planejamento | **Validado pelo usuário** (relato) |
 | Código de saída pelo `cmd.exe /d /c`: devolvia 0 com o PowerShell saindo com 1 | **Reproduzido pelo usuário no Windows**; corrigido no commit seguinte a `b98a408`; o teste estático falhou antes e passa depois (nuvem) |
-| 3 testes do .bat inteiro pelo `cmd.exe` (0, 1 e 2; atualização que troca o próprio .bat) | **Não executado na nuvem** (sem `cmd.exe`); dependem do Windows |
+| 3 testes do .bat inteiro pelo `cmd.exe` (0, 1 e 2; atualização que troca o próprio .bat) | **Não executado na nuvem** (sem `cmd.exe`); **validado pelo usuário no Windows**: os 38 testes do atualizador passaram, inclusive esses 3 (relato) |
 | Atualizador com a sua conta e a sua cópia real: login do GitHub (Git Credential Manager/GitHub CLI), SmartScreen, estúdio aberto, sem internet, abertura do `iniciar.cmd` | **Não validado** (não informado na revisão) |
 | Projeto da pasta de dados real do usuário, se o defeito 1 foi reproduzido nela | **Não verificado** (sem acesso a esses dados); o comportamento esperado está descrito em "Próxima ação" |
 | Atualização pelo `start.ps1` (versão anterior → esta), em clone limpo com espaço no caminho | **Executado com PowerShell 7.4.6 no Linux, passou**: o script rodou `npm ci` (lock mudou) e recompilou a interface |
