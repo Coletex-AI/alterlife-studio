@@ -4,7 +4,8 @@ A parte PowerShell é executada do mesmo jeito que o trecho de lote faz (o -Comm
 No Windows usa o powershell.exe, o mesmo do .bat; nos outros sistemas, o pwsh. Sem PowerShell ou Git, os
 testes que executam o atualizador são pulados (ALTERLIFE_POWERSHELL aponta um PowerShell específico).
 O Git roda isolado: sem configuração do usuário nem do sistema, sem proxy e sem janela de login.
-O trecho de lote (cmd.exe) e a abertura do scripts\\iniciar.cmd só existem no Windows e não rodam aqui.
+O .bat inteiro, pelo cmd.exe (trecho de lote + PowerShell, como num duplo clique), só roda no Windows: nos
+outros sistemas esses testes ficam como não executados (pulados). A abertura do scripts\\iniciar.cmd não é testada.
 """
 
 from __future__ import annotations
@@ -67,9 +68,30 @@ def test_bat_e_lote_e_powershell_num_arquivo_so():
     principais = [linha for linha in lote.splitlines() if linha.startswith("powershell.exe ")]
     # Tudo o que o cmd faz depois do PowerShell está na mesma linha: se a atualização trocar o próprio
     # .bat, o cmd não lê mais nada do arquivo.
-    assert len(principais) == 1 and principais[0].endswith('" & exit /b')
+    assert len(principais) == 1 and '" & exit /b' in principais[0]
     assert "$Repositorio = 'https://github.com/Coletex-AI/alterlife-studio.git'" in powershell
     assert "baixar-ou-atualizar.bat -text" in (RAIZ / ".gitattributes").read_text(encoding="utf-8")
+
+
+def test_bat_devolve_ao_cmd_o_codigo_de_saida_do_powershell():
+    # Achado no Windows: com "& exit /b" sem número, cmd.exe /c devolvia 0 mesmo quando o PowerShell saía
+    # com 1 ou 2. O código precisa ir explícito no exit, lido depois que o PowerShell termina (expansão
+    # atrasada); %ERRORLEVEL% na mesma linha seria expandido antes de o PowerShell rodar.
+    linhas = BAT.read_bytes().decode("utf-8").split("\r\n#>\r\n", 1)[0].split("\r\n")
+    principal = next(i for i, linha in enumerate(linhas) if linha.startswith("powershell.exe "))
+    assert linhas[principal].endswith('" & exit /b !ERRORLEVEL!')
+    assert not any("%ERRORLEVEL%" in linha.upper() for linha in linhas)
+    atrasada = [
+        i for i, linha in enumerate(linhas) if linha.strip().lower() == "setlocal enabledelayedexpansion"
+    ]
+    caminho = next(i for i, linha in enumerate(linhas) if linha.startswith('set "ALTERLIFE_BAT=%~f0"'))
+    # O caminho do .bat é guardado antes de ligar a expansão atrasada (um "!" no caminho não se perde) e
+    # o -Command não tem "!" (não muda com ela).
+    assert len(atrasada) == 1 and caminho < atrasada[0] < principal
+    assert "!" not in _comando_do_bat()
+    # Uma variável de ambiente chamada ERRORLEVEL esconderia o código de verdade.
+    limpa = [i for i, linha in enumerate(linhas) if linha.strip().upper() == 'SET "ERRORLEVEL="']
+    assert len(limpa) == 1 and limpa[0] < principal
 
 
 def test_bat_nao_tem_comandos_destrutivos_nem_sintaxe_so_do_powershell_7():
@@ -822,3 +844,71 @@ def test_sem_git_explica_como_instalar(tmp_path, ambiente):
     assert resultado.codigo == 3, resultado.saida
     assert "O Git não está instalado" in resultado.saida and "winget install --id Git.Git" in resultado.saida
     assert not (pasta / "alterlife-studio").exists()
+
+
+# ------------------------------------------------------------- o .bat inteiro pelo cmd.exe (só no Windows)
+
+CMD = (os.environ.get("COMSPEC") or shutil.which("cmd.exe")) if os.name == "nt" else None
+precisa_cmd = pytest.mark.skipif(
+    CMD is None or shutil.which("powershell.exe") is None or shutil.which("git") is None,
+    reason="não executado: precisa do cmd.exe do Windows (roda o .bat inteiro, inclusive o trecho de lote), "
+    "do powershell.exe e do Git",
+)
+
+
+def rodar_pelo_cmd(bat: Path, ambiente: dict[str, str], url: str, respostas: Sequence[str] = ()) -> Execucao:
+    """Como num duplo clique: cmd.exe /d /c <.bat>. A branch e o caminho do .bat vêm do próprio trecho de lote."""
+    env = dict(ambiente)
+    env.update({"ALTERLIFE_REPO_URL": url, "ALTERLIFE_SEM_PAUSA": "1", "ALTERLIFE_PORT": str(_porta_livre())})
+    processo = subprocess.run(
+        [CMD or "cmd.exe", "/d", "/c", str(bat)],
+        input="".join(f"{resposta}\n" for resposta in respostas).encode("utf-8"),
+        env=env,
+        capture_output=True,
+        timeout=180,
+    )
+    return Execucao(processo.returncode, ANSI.sub("", _texto(processo.stdout + processo.stderr)))
+
+
+@precisa_cmd
+def test_cmd_devolve_0_quando_a_atualizacao_troca_o_proprio_bat(tmp_path, remoto, ambiente):
+    copia = _clonar(remoto, tmp_path / "Área de Trabalho" / "AlterLife Studio" / "alterlife-studio")
+    atual = BAT.read_bytes()
+    # A versão nova tem, exatamente onde o cmd continuaria a ler depois da linha do powershell.exe, uma linha
+    # que sai com 99: se o cmd voltasse a ler o arquivo trocado, ela apareceria.
+    fim = atual.index(b"\r\n", atual.index(b"\r\npowershell.exe ") + 2) + 2
+    bat_novo = atual[:fim] + b"echo RELIDO-DEPOIS-DO-POWERSHELL & exit /b 99\r\n" + atual[fim:]
+    novo = remoto.publicar("entrega 2: atualizador novo", {"baixar-ou-atualizar.bat": bat_novo})
+    resultado = rodar_pelo_cmd(copia / "baixar-ou-atualizar.bat", ambiente, remoto.url, ["s", "n"])
+    assert resultado.codigo == 0, resultado.saida
+    assert "Cópia atualizada: 1 commit(s) novo(s)." in resultado.saida and "Concluído." in resultado.saida
+    assert "RELIDO-DEPOIS-DO-POWERSHELL" not in resultado.saida
+    assert _git(copia, "rev-parse", "HEAD", env=ambiente) == novo
+    assert (copia / "baixar-ou-atualizar.bat").read_bytes() == bat_novo
+
+
+@precisa_cmd
+def test_cmd_devolve_1_quando_recusa_por_alteracao_local(tmp_path, remoto, ambiente):
+    copia = _clonar(remoto, tmp_path / "Área de Trabalho" / "AlterLife Studio" / "alterlife-studio")
+    antes = _git(copia, "rev-parse", "HEAD", env=ambiente)
+    (copia / "LEIA-ME.md").write_text("minha alteração\n", encoding="utf-8")
+    remoto.publicar("entrega 2", {"novo.txt": "novo\n"})
+    resultado = rodar_pelo_cmd(copia / "baixar-ou-atualizar.bat", ambiente, remoto.url, ["s", "n"])
+    assert resultado.codigo == 1, resultado.saida
+    assert "Há arquivos do projeto alterados nesta cópia" in resultado.saida
+    assert "Não concluído (código 1)" in resultado.saida
+    assert (copia / "LEIA-ME.md").read_text(encoding="utf-8") == "minha alteração\n"
+    assert _git(copia, "rev-parse", "HEAD", env=ambiente) == antes
+
+
+@precisa_cmd
+def test_cmd_devolve_2_quando_o_git_nao_alcanca_o_repositorio(tmp_path, remoto, ambiente):
+    copia = _clonar(remoto, tmp_path / "Área de Trabalho" / "AlterLife Studio" / "alterlife-studio")
+    antes = _git(copia, "rev-parse", "HEAD", env=ambiente)
+    fora_do_ar = f"http://127.0.0.1:{_porta_livre()}/alterlife-studio.git"
+    _git(copia, "remote", "set-url", "origin", fora_do_ar, env=ambiente)
+    resultado = rodar_pelo_cmd(copia / "baixar-ou-atualizar.bat", ambiente, fora_do_ar, ["s", "n"])
+    assert resultado.codigo == 2, resultado.saida
+    assert "Não consegui falar com o GitHub" in resultado.saida
+    assert "Não concluído (código 2)" in resultado.saida
+    assert _git(copia, "rev-parse", "HEAD", env=ambiente) == antes
