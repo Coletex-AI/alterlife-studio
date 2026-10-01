@@ -95,7 +95,8 @@ proporção) pode receber um pacote depois: o próprio estúdio oferece "Importa
      opcional) ou *Retirar aprovação*; e **Próximo pendente** para seguir para o próximo bloco não aprovado.
   2. **Intervalo** — início e fim (aceita `12,5`, `12.5` ou `0:12,5`; "Usar X s" copia o tempo do vídeo). Mudar
      um limite também move o do bloco vizinho; o aviso diz qual bloco muda e se a aprovação dele ficará
-     desatualizada.
+     desatualizada. O primeiro bloco começa sempre em 0 e o último termina sempre no fim do vídeo (os blocos
+     cobrem o vídeo inteiro); para separar o começo ou o final, divida o bloco.
   3. **Descrição** — título, **visual observado** (o que aparece), **leitura narrativa** (interpretação, em
      itálico) e incertezas.
   4. **Frame candidato** — marque o frame que representa o bloco.
@@ -121,6 +122,8 @@ Atalhos: ↑/↓ na lista de blocos; Alt+↑/↓ de qualquer lugar; Espaço (for
 - A aprovação vale para a **revisão exata** que você viu. Se outra janela mudou o item, a decisão é recusada
   (conflito) e nada é gravado.
 - **Storyboard** e **transcrição** são aprovados separadamente, e só depois de cada bloco/fala estar aprovado.
+  O storyboard também precisa cobrir o vídeo inteiro, sem trecho de fora: se faltar algum (ex.: projeto antigo
+  ou pacote importado assim), a barra do storyboard lista os trechos e a aprovação fica bloqueada até o ajuste.
   Qualquer mudança posterior deixa a aprovação do conjunto desatualizada.
 - O nome gravado nas decisões é o do usuário do Windows; troque em `alterlife.toml` (`[revisor] nome`).
 

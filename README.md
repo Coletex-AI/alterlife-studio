@@ -67,7 +67,7 @@ scripts/start.sh            # opções: --porta 8750 --sem-navegador --reinstala
 ## Testes
 
 ```bash
-# backend (pytest): 128 testes, inclui conversões reais se o FFmpeg estiver instalado
+# backend (pytest): 166 testes, inclui conversões reais se o FFmpeg estiver instalado
 cd backend
 python -m venv .venv && .venv/bin/python -m pip install --require-hashes -r requirements-dev.lock
 .venv/bin/python -m pytest
@@ -76,7 +76,7 @@ python -m venv .venv && .venv/bin/python -m pip install --require-hashes -r requ
 # interface (Vitest + build)
 cd frontend
 npm ci
-npm run check            # typecheck + 50 testes + build
+npm run check            # typecheck + 51 testes + build
 
 # ponta a ponta (Playwright): servidor real + piloto real, com auditoria de acessibilidade (axe-core)
 npm run build

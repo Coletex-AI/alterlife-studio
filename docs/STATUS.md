@@ -1,22 +1,73 @@
 # STATUS — AlterLife Studio
 
-Fonte da verdade para retomada. Atualizado em 01/10/2026, depois do **refino visual da etapa 1**.
+Fonte da verdade para retomada. Atualizado em 01/10/2026, depois das **correções pedidas na revisão de `ec99491`**.
 
 ## Etapa atual
 
 - **Etapa 0 — concluída.**
-- **Etapa 1 — concluída e experimentada pelo usuário no Windows.** Em seguida, a pedido dele, foi feito um
-  **refino visual e de fluxo** (sem mudar o escopo da etapa). **Aguardando o usuário experimentar o refino.**
-- Etapas 2–6: **não autorizadas.** Não iniciar sem pedido explícito.
+- **Etapa 1 — concluída e experimentada pelo usuário no Windows.** O refino visual (`ec99491`) foi revisado e
+  recebido por ele. Na revisão ele reproduziu **dois defeitos de backend**, agora corrigidos (ver abaixo).
+  **Aguardando a revisão das correções.**
+- Etapas 2–6: **não autorizadas.** A etapa 2 não começa sem pedido explícito.
 
 ## Próxima ação
 
-1. Usuário: atualizar o branch (`git pull`) e rodar `scripts\iniciar.cmd` como antes. O script percebe que a
-   interface mudou, roda `npm ci` (dependências novas: ícones e fontes) e recompila sozinho. Os dados em
-   `data\alterlife` continuam valendo (o banco não mudou: esquema 1).
-2. Conferir no Windows: tela **Projetos** → **Novo projeto** (assistente) → **Estúdio** → **Ambiente**; tema
-   claro/escuro; a linha do tempo com legenda; o painel do bloco com a revisão no topo.
-3. Com o retorno, ajustar o que for preciso. Etapa 2 (biblioteca de personagens e prompts) só quando o usuário pedir.
+1. Usuário: revisar os commits `fb0082c` (regressões, falham de propósito), `c48a114` (partição) e `894658f`
+   (null nos patches). Para experimentar: `git pull` e `scripts\iniciar.cmd` (a interface mudou pouco e é
+   recompilada; o banco não mudou: esquema 1, sem migração).
+2. Se o defeito 1 foi reproduzido na pasta de dados real, o projeto afetado agora mostra o aviso "O storyboard
+   não pode ser aprovado assim" com os trechos de fora; basta voltar o início do primeiro bloco para 0 e o fim do
+   último para a duração e reaprovar esses blocos.
+3. Etapa 2 (biblioteca de personagens e prompts) só quando o usuário pedir.
+
+## Revisão de `ec99491` e correções (01/10/2026)
+
+**O que o usuário executou no Windows (relato dele):** a atualização pelo `start.ps1` detectou as dependências
+novas e recompilou; passaram 50 testes da interface, tipos/build, 127 testes do backend (1 ignorado por
+falta de privilégio para criar link simbólico no Windows), Ruff e os 2 testes ponta a ponta no Edge. Refino
+visual recebido.
+
+**Defeito 1 — partição incompleta.** `update_block` deixava mover o início do primeiro bloco (0 → 1 s) e o fim
+do último (69,4 → 68 s), ambos com 200; com os 12 blocos aprovados, `storyboard_review.can_approve` ficava
+verdadeiro e o storyboard era aprovado com trechos do vídeo fora dos blocos. Correção (`c48a114`):
+
+- o primeiro bloco começa sempre em 0 e o último termina sempre na duração: mover esses extremos é recusado
+  com 422 `partition_edge` e mensagem em português (sugere dividir o bloco para separar o começo/final);
+  limites internos continuam contínuos (o vizinho acompanha); **voltar** ao extremo é permitido, para reparar
+  dados antigos;
+- a aprovação do conjunto confere a cobertura (`domain/partition.py`): com trecho fora dos blocos, lacuna ou
+  sobreposição, `can_approve` é falso, a decisão é recusada com 422 `storyboard_coverage`, uma aprovação anterior
+  deixa de valer (fica "desatualizada") e `storyboard_review.problems` lista cada trecho
+  ("O trecho 0,00–1,00 s, no início do vídeo, não está em nenhum bloco.");
+- pacote importado que já não cobre o vídeo continua aceito, mas o aviso passou de "informação" para
+  "atenção" e explica que a aprovação do conjunto fica bloqueada até o ajuste;
+- interface: a barra do storyboard mostra os trechos (antes diria "Faltam 0 blocos"), a aba ganha um alerta e
+  o cartão do bloco não diz mais que só falta aprovar o conjunto. **Recorte de vídeo não foi implementado.**
+
+**Defeito 2 — null em campo obrigatório virava 500.** `PATCH /api/blocks/{id}` com `source_start_us: null` e
+`PATCH /api/segments/{id}` com `text: null` respondiam 500 (`TypeError`/`IntegrityError`). Correção (`894658f`):
+null explícito é recusado na validação com 422 `validation_error` ("patch.text: null não é aceito; omita o campo
+para mantê-lo como está") em `title`, `source_start_us`, `source_end_us`, `observed_visual`,
+`narrative_inference`, `uncertainty_notes`, `frame_asset_ids` (bloco) e `start_us`, `end_us`, `text` (fala).
+Campos omitidos continuam sem mudar; texto se limpa com `""`; `speaker_label` continua aceitando null para
+limpar. O OpenAPI mostra esses campos como opcionais e não anuláveis.
+
+**Reprodução antes × depois** (mesmo script, pela API, sobre o piloto real em modo vínculo):
+
+| Chamada | `ec99491` | depois |
+|---|---|---|
+| primeiro bloco: início 0 → 1 000 000 | 200 | 422 `partition_edge` |
+| último bloco: fim 69 400 000 → 68 000 000 | 200 | 422 `partition_edge` |
+| 12 blocos aprovados com trechos fora | `can_approve = true`, storyboard aprovado | `can_approve = false`, aprovação recusada (422 `storyboard_coverage`) |
+| bloco `source_start_us: null` / fala `text: null` | 500 / 500 | 422 / 422 |
+| bloco `title`, `source_end_us`, `observed_visual`, `frame_asset_ids` null; fala `start_us`, `end_us` null | 500 | 422 |
+
+**Regressões** (`fb0082c`, escritas antes e vistas falhando sobre `ec99491`: 22 falhas + `test_core.py` sem
+importar): extremos nos dois sentidos, bloco único, limites internos dos extremos, reparo de dados antigos,
+aprovação do conjunto com trechos fora (serviço e API), aprovação antiga que deixa de valer, pacote que não
+cobre o vídeo, null em cada campo obrigatório (modelo e API) conferindo que **dados, revisões, revisões do
+conjunto e histórico não mudam**, campos omitidos e `speaker_label: null`, OpenAPI sem null. Na interface, um
+teste novo cobre o aviso de cobertura.
 
 ## Retorno do usuário sobre a etapa 1 (capturas `tela.png` e `tela2.png`)
 
@@ -62,15 +113,18 @@ Direção completa em [`docs/design/direcao-visual.md`](design/direcao-visual.md
 |---|---|
 | Backend, interface, scripts, docs, lockfiles, migração | **Entregue** (commits no branch `claude/brave-fermat-zuqffm`) |
 | Etapa 1 (versão anterior ao refino) no Windows do usuário, com HEVC tocando no navegador dele | **Validado pelo usuário** (capturas `tela.png`/`tela2.png`) |
-| 128 testes pytest + ruff, em Python 3.11.15, 3.12.3, 3.13.14 e 3.14.7 | **Executado na nuvem, passou** |
-| 50 testes Vitest (5 arquivos) + `tsc` + build Vite | **Executado na nuvem, passou** |
+| Refino `ec99491` no Windows do usuário: atualização pelo `start.ps1`, 50 Vitest, tipos/build, 127 pytest (1 ignorado: link simbólico sem privilégio), Ruff, 2 E2E no Edge | **Validado pelo usuário** (relato) |
+| Os dois defeitos sobre `ec99491` (extremos/cobertura e null → 500) | **Reproduzidos na nuvem antes da correção** (script pela API e 22 regressões falhando) |
+| 166 testes pytest + ruff, em Python 3.11.15, 3.12.3, 3.13.14 e 3.14.7, depois das correções | **Executado na nuvem, passou** (inclui os 38 casos novos) |
+| 51 testes Vitest (5 arquivos) + `tsc` + build Vite, depois das correções | **Executado na nuvem, passou** |
 | 2 testes Playwright ponta a ponta (servidor real, piloto real, Chromium 141 headless), com o assistente, edição, aprovação, desatualização, diálogo, filtro, tema claro, recarga e SRT | **Executado na nuvem, passou** |
-| Auditoria axe-core 4.13 (WCAG 2.2 A/AA) em 12 telas/estados, temas escuro e claro, celular | **Executado na nuvem: 0 violações** (nenhuma de qualquer gravidade) |
+| Auditoria axe-core 4.13 (WCAG 2.2 A/AA) em 12 telas/estados, temas escuro e claro, celular | **Executado na nuvem, de novo depois das correções: 0 violações** (nenhuma de qualquer gravidade) |
 | Nenhum erro de console/CSP durante o fluxo E2E | **Executado na nuvem, passou** (o teste falha se houver) |
 | 20 capturas reais em `docs/capturas/` (escuro e claro; 1920×1080, 1366×768, 390×844) | **Geradas pelo E2E e revisadas** |
-| Refino visual no Windows/Chrome/Edge do usuário | **Não validado** (aguardando o usuário) |
+| Correções dos dois defeitos no Windows do usuário | **Não validado** (aguardando a revisão dele) |
+| Projeto da pasta de dados real do usuário, se o defeito 1 foi reproduzido nela | **Não verificado** (sem acesso a esses dados); o comportamento esperado está descrito em "Próxima ação" |
 | Atualização pelo `start.ps1` (versão anterior → esta), em clone limpo com espaço no caminho | **Executado com PowerShell 7.4.6 no Linux, passou**: o script rodou `npm ci` (lock mudou) e recompilou a interface |
-| Windows PowerShell 5.1 / `iniciar.cmd` no Windows | **Não validado** (sem acesso a Windows; na etapa 1 o usuário rodou com sucesso) |
+| `start.ps1` / `iniciar.cmd` no Windows | **Validado pelo usuário** (atualização de `ec99491`); a versão do PowerShell não foi informada |
 | FFmpeg do computador do usuário | **Não validado** (não foi necessário: o HEVC tocou) |
 | vTower, TVideo, ELTON-FLOW, CapCut, MCP | **Fora da etapa 1**; nada foi executado nem configurado |
 
@@ -78,8 +132,8 @@ Comandos usados (todos na nuvem):
 
 ```bash
 cd backend && .venv/bin/ruff check src tests && .venv/bin/ruff format --check src tests
-cd backend && .venv/bin/python -m pytest -q                               # 128 passed (e em 3.12, 3.13, 3.14)
-cd frontend && npm run check                                              # tsc + 50 passed + build
+cd backend && .venv/bin/python -m pytest -q                               # 166 passed (e em 3.12, 3.13, 3.14)
+cd frontend && npm run check                                              # tsc + 51 passed + build
 cd frontend && npx playwright test                                        # 2 passed (com axe)
 cd frontend && ALTERLIFE_CAPTURAS=../docs/capturas npx playwright test     # gera as 20 capturas
 pwsh -NoProfile -File scripts/start.ps1 -SomentePreparar                   # clone limpo
@@ -153,6 +207,15 @@ win32-x64). Node ≥ 20.19 para compilar; ≥ 22.13 para os testes.
     por navegador); nada disso vai para o banco.
 13. **Sem dados embutidos como `data:`** no build (`assetsInlineLimit: 0`): a CSP do servidor só aceita
     fontes e imagens do próprio estúdio.
+14. **Extremos da partição só voltam ao extremo**: mover o início do primeiro bloco ou o fim do último para
+    outro valor é recusado; manter o valor atual ou voltar para 0/duração é aceito. Assim dados antigos com
+    trecho de fora podem ser reparados sem bloquear outras edições do bloco.
+15. **Aprovação do conjunto exige cobertura**: lacuna ou sobreposição tornam o storyboard não aprovável e anulam
+    uma aprovação anterior (estado "desatualizada"), em vez de criar um estado novo de revisão.
+16. **Null nos patches**: recusado na validação (422) para campos obrigatórios; `ProjectPatch` não foi alterado
+    (fora do pedido): nele null já era ignorado e resulta em 422 "Nenhuma alteração informada", nunca em 500.
+17. **isort do ruff** reconhece `alterlife` como pacote do projeto (`known-first-party`), para que importar um
+    módulo novo nos testes não mude a ordem dos imports.
 
 ## Observações sobre o piloto (para a revisão humana)
 
@@ -170,6 +233,10 @@ win32-x64). Node ≥ 20.19 para compilar; ≥ 22.13 para os testes.
 - Reimportar o pacote exportado (.zip) ainda não é suportado.
 - Waveform não implementada (o plano a pede “somente se necessária”).
 - A linha do tempo é um atalho de mouse; pelo teclado, a lista de blocos e a transcrição dão o mesmo acesso.
+- Não há recorte de vídeo: para deixar o começo ou o final de fora da revisão, divide-se o bloco (o trecho
+  continua fazendo parte do storyboard).
+- No cartão do projeto (tela Projetos), o "próximo passo" de um storyboard com trecho fora dos blocos ainda diz
+  "Aprovar o storyboard inteiro"; o motivo real aparece no estúdio. Não foi alterado para não ampliar o pedido.
 
 ## Ambiente da nuvem (etapa 0, resumido)
 
