@@ -52,6 +52,12 @@ img {
   outline: 3px solid var(--focus);
   outline-offset: 2px;
 }
+/* Dentro de áreas roláveis o anel de foco é desenhado por dentro, para não ser cortado. */
+.block-item:focus-visible,
+.frames__item:focus-visible,
+.transcript__table tr:focus-visible {
+  outline-offset: -3px;
+}
 .muted {
   color: var(--text-muted);
 }
@@ -983,9 +989,11 @@ ul.note {
   overflow-wrap: anywhere;
 }
 .project-history {
+  list-style: none;
   display: grid;
   gap: 6px;
-  padding-left: var(--space-4);
+  padding-left: 0;
+  margin: 0;
 }
 
 /* ------------------------------------------------------------ transcrição */

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import socket
 import sys
 import threading
@@ -27,8 +28,15 @@ def _url(host: str, port: int) -> str:
 
 
 def _port_busy(host: str, port: int) -> bool:
+    """Verdadeiro só se outro programa estiver escutando na porta.
+
+    Em Linux/macOS, SO_REUSEADDR ignora conexões antigas em TIME_WAIT (o uvicorn usa a mesma opção).
+    No Windows a opção teria outro efeito (permitiria disputar uma porta em uso), então não é usada.
+    """
     family = socket.AF_INET6 if ":" in host else socket.AF_INET
     with socket.socket(family, socket.SOCK_STREAM) as probe:
+        if os.name != "nt":
+            probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         try:
             probe.bind((host, port))
         except OSError:

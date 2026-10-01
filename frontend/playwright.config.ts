@@ -1,0 +1,35 @@
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { defineConfig } from "@playwright/test";
+
+// Servidor real (python -m alterlife) com pasta de dados temporária e a interface compilada (npm run build).
+// A variável é fixada no processo principal para os workers herdarem a mesma pasta.
+process.env.ALTERLIFE_E2E_DATA ??= mkdtempSync(join(tmpdir(), "alterlife-e2e-"));
+const port = Number(process.env.ALTERLIFE_E2E_PORT ?? 8795);
+const python =
+  process.env.ALTERLIFE_PYTHON ??
+  (process.platform === "win32" ? "..\\backend\\.venv\\Scripts\\python.exe" : "../backend/.venv/bin/python");
+
+export default defineConfig({
+  testDir: "e2e",
+  timeout: 240_000,
+  expect: { timeout: 15_000 },
+  workers: 1,
+  reporter: [["list"]],
+  use: {
+    baseURL: `http://127.0.0.1:${port}`,
+    viewport: { width: 1366, height: 768 },
+    screenshot: "only-on-failure",
+    locale: "pt-BR",
+  },
+  projects: [{ name: "chromium", use: { browserName: "chromium" } }],
+  webServer: {
+    command: `"${python}" -m alterlife --port ${port} --data-dir "${process.env.ALTERLIFE_E2E_DATA}"`,
+    cwd: "../backend",
+    env: { PYTHONPATH: "src" },
+    url: `http://127.0.0.1:${port}/api/health`,
+    reuseExistingServer: false,
+    timeout: 60_000,
+  },
+});

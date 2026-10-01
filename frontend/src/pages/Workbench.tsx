@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { api, errorMessage, urls } from "../api/client";
-import type { Decision, Workspace } from "../api/types";
+import type { Decision, Diagnostics, Workspace } from "../api/types";
 import { PackageImport, DiagnosticList } from "../components/PackageImport";
 import { PlayerProvider, usePlayer } from "../components/player";
 import { AggregateStatus } from "../components/ReviewStatus";
@@ -121,7 +121,7 @@ interface ReviewProps {
   workspace: Workspace;
   reloading: boolean;
   reload: () => Promise<void>;
-  diagnostics: import("../api/types").Diagnostics | null;
+  diagnostics: Diagnostics | null;
   onBack: () => void;
 }
 
@@ -194,10 +194,14 @@ function ReviewScreen({ workspace, reloading, reload, diagnostics, onBack }: Rev
     return () => window.removeEventListener("keydown", onKey);
   }, [player, selectBlock, selected?.id, tab, workspace.blocks]);
 
+  const toastTimer = useRef<number | undefined>(undefined);
   const announce = useCallback((message: string) => {
     setAnnouncement("");
+    window.clearTimeout(toastTimer.current);
     window.setTimeout(() => setAnnouncement(message), 30);
+    toastTimer.current = window.setTimeout(() => setAnnouncement(""), 4500);
   }, []);
+  useEffect(() => () => window.clearTimeout(toastTimer.current), []);
 
   const onChanged = useCallback(
     async (selectBlockId?: string) => {
