@@ -1,14 +1,15 @@
 # STATUS — AlterLife Studio
 
-Fonte da verdade para retomada. Atualizado em 01/10/2026 (16h50, horário de Brasília), com o **refino da etapa 2
-entregue e testado na nuvem** (páginas Biblioteca e Prompts, cadastro guiado, exemplo do piloto, ajuste manual dos
-limites) e as duas pendências da revisão Windows de `a7beead` tratadas. Parado para o usuário experimentar o
-percurso (regra do `CLAUDE.md`). **Não iniciar a etapa 3.**
+Fonte da verdade para retomada. Atualizado em 01/10/2026 (18h48, horário de Brasília), com a **etapa 3
+entregue e testada na nuvem** (vídeo do computador ou link público, tarefas em segundo plano, análise e transcrição
+pelas ferramentas locais, blocos sugeridos com evidência, frames observados, pontos de atenção e comparação com o
+piloto), **com vTower e TVideo simulados**: a integração com as ferramentas reais não foi validada. Parado para o
+usuário experimentar (regra do `CLAUDE.md`). **Não iniciar a etapa 4.**
 
-> **Branch da entrega: `claude/brave-fermat-zuqffm`** — é por ela que o refino chega, pelo `baixar-ou-atualizar.bat`
+> **Branch da entrega: `claude/brave-fermat-zuqffm`** — é por ela que a etapa 3 chega, pelo `baixar-ou-atualizar.bat`
 > (que continua com `set "ALTERLIFE_BRANCH=claude/brave-fermat-zuqffm"`) ou por `git pull`. O trabalho é feito em
 > `claude/determined-hopper-cx0yy3` e `claude/brave-fermat-zuqffm` é **avançada por fast-forward** até o commit deste
-> STATUS, depois de conferir que não há divergência (o remoto estava em `a7beead`, ancestral da entrega). Sem force
+> STATUS, depois de conferir que não há divergência (o remoto estava em `b9a68c9`, ancestral da entrega). Sem force
 > push e sem reescrever histórico. As duas branches apontam para o mesmo commit.
 
 ## Etapa atual
@@ -17,12 +18,16 @@ percurso (regra do `CLAUDE.md`). **Não iniciar a etapa 3.**
 - **Atualizador Windows** (`baixar-ou-atualizar.bat`): entregue e corrigido (código de saída pelo `cmd.exe`). **A
   correção foi verificada pelo usuário no Windows: os 38 testes de `tests/test_atualizador.py` passaram, inclusive
   os 3 pelo `cmd.exe`.** Ainda sem validação: a atualização da cópia real com a sua conta (ver abaixo).
-- **Etapa 2 — entregue (`a7beead`), experimentada pelo usuário no Windows e refinada a pedido dele.** O refino está
-  entregue e testado na nuvem, **ainda não no Windows**: [Refino da etapa 2](#refino-da-etapa-2-01102026). A
-  revisão independente de `a7beead` no Windows (relato externo) e o que foi feito com as duas pendências dela:
-  [Revisão Windows de a7beead](#revisão-windows-de-a7beead-relato-externo--o-que-foi-reproduzido-aqui). Entrega
-  original: [Etapa 2 — entrega](#etapa-2--entrega-01102026).
-- **Etapa 3**: só com nova autorização (usar o adendo de continuidade). Etapas 4–6: não autorizadas.
+- **Etapa 2 — entregue (`a7beead`), refinada (`b9a68c9`) e revisada pelo usuário no Windows.** Relato do usuário
+  sobre `b9a68c9` (não executado por mim): **267 testes do backend, 83 da interface e os cinco fluxos completos no
+  Edge passaram, incluindo a auditoria de contraste; os dados dele foram preservados.** Detalhes:
+  [Refino da etapa 2](#refino-da-etapa-2-01102026),
+  [Revisão Windows de a7beead](#revisão-windows-de-a7beead-relato-externo--o-que-foi-reproduzido-aqui) e
+  [Etapa 2 — entrega](#etapa-2--entrega-01102026).
+- **Etapa 3 — entregue e testada na nuvem, ainda não no Windows** (autorizada em 01/10/2026):
+  [Etapa 3 — entrega](#etapa-3--entrega-01102026). vTower e TVideo **simulados** nos testes; nenhuma transcrição
+  real nem download real foi feito daqui.
+- Etapas 4–6: não autorizadas. **Não iniciar a etapa 4.**
 
 ## Requisitos futuros: documento de continuidade
 
@@ -36,7 +41,8 @@ pelo usuário em 01/10/2026, registrado como foi entregue (bytes exatos, CRLF; S
 - **etapa 3** — "Plano futuro atualizado": jobs, adaptadores locais (vTower/TVideo), importação de arquivo e URL e
   os **incrementos de qualidade da extração 3A–3D** (áudio, idioma, transcrição e alinhamento; frames
   representativos; blocos editoriais e revisão orientada; OCR opcional), com a comparação de qualidade e o aceite.
-  **Usar este adendo quando chegar à etapa 3.** Nada disso foi implementado.
+  **Usado na etapa 3**: o que foi feito e o que ficou de fora está em
+  [Etapa 3 × adendo de continuidade](#etapa-3--adendo-de-continuidade).
 
 O plano original em `pacote/` continua preservado e é a base; o adendo o complementa. `pacote/` e
 `pacote/manifesto-arquivos.json` não foram alterados (o gancho do pytest conferiu os 54 hashes em cada execução).
@@ -52,11 +58,12 @@ custo a definir depois, sem serviço pago. Não é dependência da etapa 3. Índ
 
 ## Próxima ação
 
-1. **Usuário: experimentar o refino no Windows** — atualizar pela branch `claude/brave-fermat-zuqffm` e seguir o
-   [roteiro de uso](#roteiro-para-experimentar-no-windows). Se puder, rodar também o E2E no Edge
-   ([como](#para-conferir-a-auditoria-de-contraste-no-edge)) e, se a auditoria de contraste falhar de novo, mandar o
-   anexo `contraste-*.json`. Depois, contar o que achou. **A etapa 3 não começa sem nova autorização.**
-2. ~~Revisar a correção do código de saída no Windows~~ — **feito pelo usuário**: `tests\test_atualizador.py` →
+1. **Usuário: experimentar a etapa 3 no Windows** — atualizar pela branch `claude/brave-fermat-zuqffm` e seguir o
+   [roteiro de validação](#roteiro-de-validação-no-windows-etapa-3): ferramentas no Ambiente, **um arquivo local
+   primeiro**, cancelar/retomar, o piloto com o TVideo real (comparação contra a sua referência humana) e só depois
+   um link autorizado. Depois, contar o que achou. **A etapa 4 não começa sem nova autorização.**
+2. ~~Experimentar o refino da etapa 2 no Windows~~ — **feito pelo usuário** (`b9a68c9`; ver *Etapa atual*).
+3. ~~Revisar a correção do código de saída no Windows~~ — **feito pelo usuário**: `tests\test_atualizador.py` →
    **38 passaram**, entre eles os 3 `test_cmd_*`, que executam o .bat inteiro por `cmd.exe /d /c` (sucesso = 0 numa
    atualização que troca o próprio .bat; recusa por alteração local = 1; Git sem alcançar o repositório = 2).
 
@@ -81,11 +88,193 @@ do SmartScreen no .bat baixado, estúdio aberto, sem internet e abrir o `iniciar
 7. ~~**Testes automatizados no Windows**~~ — **feito: 38 passaram** (`powershell.exe` 5.1, o `cmd.exe` e o Git do
    computador, em pastas temporárias, sem tocar na sua cópia nem nos seus dados).
 
+## Etapa 3 — entrega (01/10/2026)
+
+Autorizada pelo usuário depois de a revisão de `b9a68c9` passar no Windows: "importação de vídeo local ou por URL,
+análise e transcrição, sugestão de blocos e referências visuais revisáveis", preservando a comparação com o piloto e
+a separação entre limites visuais, tempos das falas e frames de referência. Base: o plano do `pacote/` e o
+[adendo de continuidade](planejamento/continuidade-2026-10-01.md) (jobs, ferramentas, 3A–3D, comparação). Direção
+registrada **antes de codificar**: [`docs/design/etapa3.md`](design/etapa3.md). **A etapa 4 não foi iniciada.**
+
+### O que foi entregue
+
+- **Tarefas duráveis (jobs) em SQLite**, com worker único no próprio servidor: fila, passos com progresso, saída e
+  erro, *lease* renovado enquanto o passo roda, cancelamento que encerra o processo filho (e os netos), nova
+  tentativa que reaproveita os passos já feitos com a mesma entrada (hash), mesma chave → mesmo job. Na partida,
+  tarefas com *lease* vencido são reconciliadas: passo local volta sozinho para a fila; passo de rede fica
+  **Interrompido** e espera o usuário (*Retomar*).
+- **Ferramentas locais** (`integrations/local_tools.py`): o vTower e o TVideo rodam como **processos separados, no
+  Python do ambiente virtual deles**, por um script de apoio só com biblioteca padrão (sintaxe do Python 3.8),
+  argumentos separados, tempo limite e troca por JSON; o estúdio inspeciona a função e a **assinatura** e só chama
+  se reconhecer os parâmetros. Pastas detectadas na Área de Trabalho (também a do OneDrive) ou configuradas em
+  `[ferramentas]`. **Nada é gravado nas pastas delas** (testado com fotografia da pasta antes e depois). Login ou
+  cookies pedidos pela plataforma → a tarefa para e explica; não contorna. **Modelos não são baixados**: o estúdio
+  procura o arquivo do modelo antes de chamar o TVideo (o `openai-whisper` baixaria sozinho um modelo ausente; o
+  modo offline do Hugging Face não o impede) e, sem ele, diz o tamanho e onde procurou; o diagnóstico mostra o
+  modelo de cada perfil (configurado? no computador?) e a interface desabilita, com o motivo, o perfil que não pode
+  rodar.
+- **Vídeo novo**: arquivo do computador **enviado pelo navegador** (o servidor nunca recebe caminho; limite de 4 GB
+  configurável; corpo recusado em fluxo se passar do limite) ou **link público** pelo vTower (só `http(s)` público,
+  sem usuário/senha, sem endereço local). O original é guardado com SHA-256, duração, imagem, codecs, rotação e
+  **todas as trilhas de áudio**; o mesmo vídeo não duplica o projeto sem pedido.
+- **Análise** (só FFmpeg/ffprobe e Python puro; nenhuma dependência nova):
+  - **3A** — trilha escolhida extraída em WAV 16 kHz; envelope de volume; **pausas relativas ao próprio áudio** e
+    **som sem fala transcrita**; transcrição pelo TVideo (perfil básico = Whisper `base`, linha de base do piloto;
+    perfil preciso = modelo de `tvideo_modelo_preciso`, só se já estiver no computador; ou sem transcrição; ou, em
+    projeto com falas, *manter as falas atuais*), com tempos por palavra quando a função aceita; falas conferidas
+    (vazias, fora da duração, fora de ordem, palavras incoerentes) e cada correção dita em nota. Ferramenta,
+    função, modelo, idioma, versões, tempo e memória de pico ficam registrados (a GPU aparece no diagnóstico).
+  - **3B** — leitura das imagens em escala reduzida (até 4 quadros/s): mudança entre quadros, exposição, contraste,
+    nitidez; picos **relativos ao vídeo** (mediana + 6·MAD) relidos na taxa original para separar **corte** de
+    **transição gradual** (com a janela). Frames: amostra regular, antes e depois de cada mudança (fora da
+    janela de transição) e um **representativo por bloco** (nítido, bem exposto, fora de transição); parecidos ficam
+    no mesmo grupo sem perder o instante.
+  - **3C** — blocos por programação dinâmica (mínimo/alvo/máximo) sobre mudanças visuais, pausas e intervalos
+    entre falas; um limite que cai numa fala vai para o intervalo vizinho (≤ 0,8 s), senão fica e a fala é marcada
+    como **atravessando**; trecho longo sem pista recebe divisão regular **dita como tal**; cobertura contínua de 0
+    à duração. Cada limite guarda o método e as evidências. **Pontos de atenção** com motivo: fala duvidosa (quando
+    a ferramenta informa), palavra sem tempo, fala atravessando limite, transição ambígua, bloco sem frame nítido,
+    som sem fala.
+  - **3D (OCR)** — **adiado** (opcional no adendo, fora do pedido de início; sem Tesseract aqui para validar).
+- **Gravação revisável**: projeto novo recebe blocos, falas e frames como **"Precisa revisar"** numa transação só
+  (nada aprovado). Projeto com trabalho humano recebe uma **proposta**: só as camadas da análise; blocos, falas,
+  revisões e aprovações não mudam; frames podem ser **adotados um a um**.
+- **Comparação** (nas propostas): limites da referência × sugerido mais perto (distância e método), blocos sem
+  frame nítido, frames escuros/pouco nítidos/em transição e, quando a análise transcreveu, diferença de palavras e
+  de tempos contra as falas do projeto. A referência é rotulada **humana** (tudo aprovado), **parcial** ou
+  **automática** ("não é referência humana"). No piloto, os **pontos de inspeção** do limite 02/03 (16,5 s) e do
+  riso (~16 s). "Manter as falas" não compara as falas com elas mesmas.
+- **Interface**: *Novo projeto* com **Vídeo do computador** e **Link público** (opções de falas, idioma da fala,
+  trilha); progresso por passo com cancelar e retomar; **Projetos › Tarefas em andamento**; página **Análise** do
+  projeto (resumo, limitações, pontos com *Ir ao trecho*, limites com evidência, frames com medidas e *Mostrar
+  todos*, falas, comparação; *Analisar de novo*); Estúdio de projeto sem blocos mostra a análise em andamento;
+  **Ambiente › Ferramentas locais**.
+
+**Seus dados:** a migração `0003` **só acrescenta tabelas** (tarefas, passos, execuções da análise, falas, frames,
+limites e pontos da análise), com o backup `studio-v2-…` antes. Nenhuma tabela existente muda; nada é regravado ao
+abrir. Nenhum dado real foi acessado daqui.
+
+### Commits
+
+| Commit | O que é |
+| --- | --- |
+| `16f6ab3` | Planejamento: evolução futura da Biblioteca (imagem e reutilização), sem implementar |
+| `360d200` | Direção da etapa 3 (antes de codificar) |
+| `eea6b84` | Jobs duráveis em SQLite com worker único |
+| `e44fd61` | Diagnóstico e execução do vTower e do TVideo por subprocesso |
+| `10eb675` | Vídeo novo por arquivo enviado ou link público (vTower) |
+| `a6129b4` | 3A/3B: leitura das imagens e do áudio, relativa ao próprio vídeo |
+| `1345862` | Correção de lint (ruff B023) que escapou num commit anterior |
+| `f1f1ed5` | 3B/3C: blocos candidatos com evidência, frames e pontos de atenção |
+| `00e69de` | Análise de ponta a ponta pelo job, gravação revisável e comparação |
+| `6b1a432` | Interface: vídeo do computador, link, tarefas e página Análise |
+| `e105e1e` | Revisão visual, modelo conferido antes da transcrição, comparação sem "falas contra elas mesmas", E2E |
+| commit deste STATUS | `OPERACAO.md`, `README.md`, exemplo de configuração, capturas 01–47, STATUS |
+
+### Entregue × executado × não validado
+
+| Item | Situação |
+| --- | --- |
+| Etapa 3 (backend, interface, testes, docs) | **Entregue** |
+| `pytest`: **364 passaram**, 35 não executados (32 precisam de PowerShell, 3 do `cmd.exe`); Ruff (`check` e `format --check`) limpo; 54 hashes do `pacote/` conferidos pelo gancho | **Executado na nuvem, passou** (Python 3.11.15, FFmpeg 6.1.1) |
+| Desses, **93 são da etapa 3**: jobs (15), ferramentas locais (22), importação (19), mídia e áudio (12), blocos/frames/pontos/comparação (19), ponta a ponta pelo job (6) — com vídeos sintéticos gerados pelo FFmpeg (cortes secos, dissolução, cena escura, cena desfocada, vídeo parado, sem áudio, duas trilhas, pausas, som sem fala) | **Executado na nuvem, passou** |
+| Interface: `tsc`, **103 testes Vitest** (8 arquivos; 20 da etapa 3) e build Vite | **Executado na nuvem, passou** (Node 22.22.0) |
+| E2E Playwright, **9 testes** (4 da etapa 3: vídeo do computador, link pelo vTower, reanálise do piloto, Ambiente) — servidor real, FFmpeg real, piloto real | **Executado na nuvem, passou** (Chromium 141, Playwright 1.56.1; suíte em ~1,9 min; rodada 5 vezes, todas passaram; depois da última só mudou a busca de modelo por id `org/nome` do Hugging Face, coberta pelo pytest) |
+| Axe-core (WCAG 2.2 A/AA): **28 auditorias** (7 novas), 0 violações; nenhum erro de página ou de console nos 9 E2E | **Executado, passou** |
+| Conferência visual: capturas 41–47 novas (`docs/capturas/`); 01–40 refeitas (cabeçalho "Etapa 3", Novo projeto com quatro origens, Ambiente com as ferramentas locais). Corrigido depois dela: texto das opções espremido, decimal com vírgula na mensagem do vídeo, painel da tarefa centralizado, "torch não instalado" (vira silêncio: sem torch não se sabe se há GPU), "desfocado" → "pouco nítido" (a nitidez é relativa: pode ser só uma cena lisa), tempos fora da ordem, proposta com a comparação no fim, frames pretos na captura de página inteira, perfil preciso selecionável sem estar configurado (agora desabilitado com o motivo), modelo pequeno mostrado como "0 MB" | **Feita** |
+| **vTower e TVideo nos testes** | **SIMULADOS** — pastas falsas com a mesma forma de chamada (`vtower.downloader.baixar(url, destino)`, `app.transcricao.transcribe_audio(audio_path, model, language, word_timestamps)`) e respostas fixas |
+| Transcrição real com Whisper (qualquer perfil) | **Não executada**: o TVideo não existe aqui e os modelos Whisper não podem ser baixados (403 pelo proxy) |
+| Download real de link (vTower/yt-dlp) | **Não executado** (o vTower não existe aqui; nenhum download de plataforma foi feito) |
+| Seu vTower e seu TVideo: pastas, `.venv`, **assinaturas reais**, versões, modelos, GPU | **Não validado** — as assinaturas foram inferidas do piloto e o estúdio as inspeciona antes de chamar; se não reconhecer, diz e não chama |
+| Etapa 3 no Windows (Edge, caminhos com espaço e acentos, `taskkill` no cancelamento, migração `0003` no seu banco) | **Não validado** |
+
+### Reanálise do piloto na nuvem (inspeção, não aceite)
+
+Projeto do piloto importado (12 blocos e 31 falas **automáticos**, nada aprovado) → *Analisar* com *manter as falas*
+(sem transcrever: aqui não há Whisper). Medido pelo E2E e pelo teste do backend, com o vídeo HEVC original:
+
+- **Leitura:** 278 quadros a 4 por segundo; **0 cortes secos e 9 transições graduais** (dissoluções de ~0,33 s);
+  10 limites sugeridos; 58 frames em 38 grupos (2 escuros, 0 pouco nítidos, 2 em transição); 12 de 12 blocos da
+  referência com pelo menos um frame nítido, bem exposto e fora de transição. Tempos: preparar 0,3 s, imagens
+  ~5 s, frames ~2 s, o resto abaixo de 0,1 s (4 CPUs, sem GPU; variam pouco entre rodadas).
+- **Limites × referência automática:** 7 de 11 com um sugerido a até 0,5 s (mediana 0,26 s). Os outros 4: 25,00 s
+  (sugerido 26,40 s), e 31,00/36,70/38,50 s, onde não há pista visual nem pausa e a análise fez uma **divisão
+  regular dita como tal** (33,92 s). **A referência é automática**: distância não é erro.
+- **Pontos de inspeção:** limite 02/03 → sugerido 16,53 s (transição gradual de 16,37 a 16,70 s), 0,03 s da
+  referência de 16,50 s; a análise não decide sozinha onde o bloco começa. **Riso (~16 s): não marcado** — o som de
+  fundo é contínuo e não há pausa nem "som sem fala" ali; nada foi acrescentado à transcrição.
+- **Falas:** não comparadas (mantidas). A comparação de transcrição contra a **sua** referência humana só pode ser
+  feita no Windows, com o TVideo real.
+
+### Etapa 3 × adendo de continuidade
+
+| Item do adendo | Situação |
+| --- | --- |
+| Jobs (tentativa, progresso, lease, outputs, erro), worker único, reconciliação, mesma chave reaproveita | Entregue e testado |
+| Diagnóstico configurável do vTower/TVideo sem copiar ambientes; subprocessos isolados; falta de cv2 não bloqueia (FFmpeg) | Entregue; testado com ferramentas simuladas; **não validado com as reais** |
+| Arquivo local e URL pública; bloqueio de login explicado sem contornar | Entregue; download real não executado |
+| Fluxo visível com progresso por passo, cancelamento, indisponibilidade e próxima ação; rascunho nunca aprovado | Entregue e testado |
+| Testes com adaptadores simulados: indisponível, tempo esgotado, arquivo ausente, cancelamento, retomada | Entregue e testado |
+| 3A: mídia/trilhas/hash preservados; trilhas expostas; idioma da fala ≠ do projeto ≠ de tradução | Entregue (o idioma da fala é escolhido antes; o detectado entra no projeto só se ele estava "indefinido") |
+| 3A: perfil preciso comparado ao base, com modelo, tempo e memória | Perfil e registro entregues; **comparação só no Windows** |
+| 3A: alinhamento por palavra | Pelo próprio Whisper (`word_timestamps`), conferido (monotônico, dentro da fala); **nenhum alinhador separado foi avaliado** |
+| 3A: risos/sons/fala duvidosa para revisão, sem inventar palavras | Pontos "som sem fala" e "fala duvidosa"; **anotações de sons fora da fala exportada: não implementadas** |
+| 3A: tradução sob pedido | **Não implementada** (fora do pedido de início; registrada como fora desta entrega) |
+| 3B e 3C | Entregues e testados (verificações do adendo cobertas pelos vídeos sintéticos; dividir/unir/ajustar já existiam) |
+| 3D: OCR opcional | **Adiado** |
+| Referência humana no mesmo arquivo do piloto; comparação base × nova | Comparação entregue; **a referência humana é a sua revisão no Windows** (12/12 blocos e 31/31 falas aprovados lá) |
+| Três referências distintas (fala clara, música/ruído, edição rápida com legendas) e relatório comparativo | **Não feito**: depende da transcrição real e de amostras suas; o perfil padrão continua o básico até haver medida |
+| Interfaces `enqueue_job`, `get_job`, `cancel_job`, `probe_local_tools` | Com esses nomes |
+| `analyze_local_media(source_id)` e `import_public_url(project_id, url)` | Como `enqueue_analysis(project_id, media_id, …)` e `enqueue_url_import(url, …)`; o link cria um **projeto novo** (o plano do pacote começa por vídeo novo) |
+
+### Roteiro de validação no Windows (etapa 3)
+
+Feche o estúdio, atualize pela branch `claude/brave-fermat-zuqffm` (`baixar-ou-atualizar.bat` ou `git pull`) e abra
+`scripts\iniciar.cmd`. A primeira abertura aplica a migração `0003` com o backup
+`data\alterlife\backups\studio-v2-….sqlite3` antes; ela só acrescenta tabelas.
+
+1. **Seus dados:** em **Projetos**, o piloto e os outros projetos continuam com blocos, falas, Biblioteca, Prompts e
+   aprovações como estavam.
+2. **Ferramentas:** **Ambiente › Ferramentas locais › Verificar as ferramentas.** Esperado: vTower e TVideo
+   "Disponível" (pasta detectada na Área de Trabalho ou a do `alterlife.toml`), o Python do `.venv` de cada um, a
+   função com a assinatura, versões (yt-dlp, Whisper, torch), os **modelos Whisper** no computador (o `base`, pelo
+   menos) e a GPU. Se algo vier "Indisponível", anote o motivo exato. O FFmpeg/ffprobe precisa estar no PATH (ou em
+   `[ferramentas] ffmpeg`) para a análise.
+3. **Arquivo local primeiro:** **Novo projeto › Vídeo do computador** → um vídeo curto seu (1–3 min, com fala) →
+   *Transcrever — perfil básico* → **Enviar e analisar**. Acompanhe os passos; anote quanto tempo levou
+   "Transcrever as falas (TVideo)". **Abrir o projeto**: blocos, falas e frames como "Precisa revisar". Na
+   **Análise**: "TVideo · Whisper base", pontos de atenção (use *Ir ao trecho*), limites com evidência, frames.
+4. **Cancelar e retomar:** na mesma página, *Analisar de novo* → *Analisar de novo mesmo assim* (se pedir) →
+   **Cancelar** durante a transcrição → "Cancelada", nada muda no projeto → **Retomar** → termina.
+5. **Fechar no meio:** comece outra análise e feche a janela do `iniciar.cmd` durante a leitura das imagens. Abra
+   de novo: a tarefa volta sozinha para a fila e termina (passo local).
+6. **Piloto com o TVideo real:** projeto do piloto › **Análise** → *Transcrever — perfil básico* → **Analisar**.
+   Esperado: **Proposta para comparar**; o Estúdio não muda (aprovações intactas); a comparação diz **Referência
+   humana** (se os 12 blocos e as 31 falas continuarem aprovados), a diferença de palavras contra as suas falas
+   aprovadas, os desvios de tempo e os dois pontos de inspeção. Anote os números. *(Opcional)* com um modelo maior
+   já no computador, defina `tvideo_modelo_preciso` e repita com o perfil preciso para comparar tempo, memória e
+   diferença de palavras.
+7. **Link autorizado, só depois:** **Novo projeto › Link público** → um link que você tem direito de baixar →
+   **Baixar e analisar**. Se a plataforma pedir login, a tarefa falha com a explicação (sem cookies). *(Opcional)*
+   feche o estúdio durante o download: ao abrir, "Interrompida" → **Retomar**.
+8. **Conferir que as ferramentas não mudaram:** a data de modificação das pastas `vtower` e `Tvideo` (e o
+   `git status` delas, se forem repositórios) igual à de antes.
+9. *(Opcional)* E2E no Edge: `cd frontend`, `npm run build`, `$env:ALTERLIFE_E2E_CHANNEL = "msedge"`,
+   `npx playwright test` — 9 testes; os 4 da etapa 3 usam vTower/TVideo **simulados** e precisam do `ffmpeg` no
+   PATH (sem ele, são pulados). Backend: `backend\.venv\Scripts\python.exe -m pytest` (os testes da etapa 3 também
+   usam ferramentas simuladas; os que precisam do FFmpeg são pulados sem ele).
+10. Mande o que achou: o texto de *Ferramentas locais*, mensagens de indisponível ou falha, os tempos e os números
+    da comparação do piloto, e o que ficou confuso.
+
 ## Refino da etapa 2 (01/10/2026)
 
 Pedido do usuário depois de experimentar `a7beead`: [`refino-etapa2-2026-10-01.md`](planejamento/refino-etapa2-2026-10-01.md)
 (bytes exatos; SHA-256 `baeea4b1723eb2b0bd0d39f1730e7639b40440c91d3bde67c13323020c07a15d`). Direção registrada
 **antes de codificar**: [`docs/design/refino-etapa2.md`](design/refino-etapa2.md).
+
+> **Revisado pelo usuário no Windows** (relato de 01/10/2026, não executado por mim): `b9a68c9` passou com 267
+> testes do backend, 83 da interface e os cinco fluxos completos no Edge, incluindo a auditoria de contraste; os
+> dados dele foram preservados.
 
 ### O que mudou (entregue)
 
@@ -245,6 +434,9 @@ O que **mudou** (`a8716a5`), sem relaxar a regra (continua WCAG 2.2 A/AA, falha 
   finitas (até 5 s) e mais dois quadros de pintura;
 - se houver violação de contraste, a falha mostra as cores e a razão medidas e anexa `contraste-<tela>.json` (cores
   do axe, cadeia de estilos, animações em curso, hover/foco, posição, tema, escala, janela, navegador) e a captura.
+
+**Atualização (relato do usuário sobre `b9a68c9`):** os cinco fluxos completos passaram no Edge, **incluindo a
+auditoria de contraste**. A causa original continua não confirmada; a falha não voltou.
 
 **Não confirmado:** a causa no Edge do Windows. Se foi transição, a espera resolve; se a falha voltar, a evidência
 anexada diz o que o axe viu ([como rodar](#para-conferir-a-auditoria-de-contraste-no-edge)). **As cores não foram
@@ -655,8 +847,9 @@ win32-x64). Node ≥ 20.19 para compilar; ≥ 22.13 para os testes.
 5. **Importação por pastas configuradas** (`[importacao] raizes`): o navegador escolhe um ID; nunca envia caminho.
 6. **Asset sem `review_state`** nesta etapa (frames são observações, não aprovados); entra com a biblioteca.
 7. **Quem fala** é texto livre (`speaker_label`); ligação a personagens (`speaker_id`) fica para a etapa 2.
-8. **Sem jobs** (etapa 3): a cópia de compatibilidade roda na requisição, com tempo limite e arquivo
-   temporário; se o servidor cair no meio, nada é registrado. O estado “job interrompido” ainda não existe.
+8. **Cópia de compatibilidade fora das tarefas**: continua rodando na requisição, com tempo limite e arquivo
+   temporário (se o servidor cair no meio, nada é registrado). As tarefas da etapa 3 cobrem importação e análise;
+   a cópia não foi migrada para elas, para não ampliar o pedido.
 9. **Dev**: `httpx2` em vez de `httpx` (o TestClient do Starlette 1.7 marca `httpx` como obsoleto).
 10. **Dados de exemplo**: o piloto fica em `pacote/` (somente leitura); testes copiam para pastas temporárias.
     Um gancho do pytest confere os 54 hashes do manifesto ao fim de cada sessão.
@@ -698,6 +891,25 @@ win32-x64). Node ≥ 20.19 para compilar; ≥ 22.13 para os testes.
     (0). A linha do `powershell.exe` termina em `& exit /b !ERRORLEVEL!` (expansão atrasada ligada só depois de
     guardar o caminho do .bat; `ERRORLEVEL` limpa), na mesma linha, para o `cmd` não reler o arquivo.
 
+26. **Análise sem dependência nova** (etapa 3): FFmpeg/ffprobe (já usados) e Python puro sobre imagens reduzidas;
+    sem numpy, OpenCV ou PyAV. O lockfile e a instalação no Windows não mudam.
+27. **Worker no próprio servidor**: uma thread, uma tarefa por vez (o "worker único" do adendo); sem processo nem
+    serviço separado. Fechar o estúdio interrompe a tarefa, que é reconciliada na próxima abertura.
+28. **Ferramentas por um script de apoio** que roda no Python delas (só biblioteca padrão, sintaxe do Python 3.8,
+    `-B` e `PYTHONDONTWRITEBYTECODE`, para não criar `__pycache__` nas pastas delas), com troca por arquivos JSON
+    numa pasta temporária. Os parâmetros são reconhecidos por papel (link, destino, áudio, modelo, idioma, tempos
+    por palavra); assinatura não reconhecida → não chama.
+29. **Modelo conferido antes da transcrição** (`find_model`): o `openai-whisper` baixaria sozinho um modelo ausente.
+    Pastas: a do TVideo, os caches do openai-whisper e do Hugging Face (inclusive por variável de ambiente) e
+    `tvideo_pasta_modelos`. Perfil sem modelo fica desabilitado na interface.
+30. **Link cria projeto novo** (`enqueue_url_import`), em vez de `import_public_url(project_id, url)`: o plano do
+    pacote começa por vídeo novo, e trocar o vídeo de um projeto existente mexeria em trabalho revisado.
+31. **Proposta quando há qualquer bloco ou fala** no projeto (mesmo sem aprovação): a análise nunca sobrescreve
+    nada; só um projeto sem blocos e sem falas recebe o rascunho.
+32. **"Pouco nítido" em vez de "desfocado"**: a nitidez é medida em relação à mediana do próprio vídeo; uma cena lisa
+    (degradê, parede) mede baixo sem estar desfocada.
+33. **OCR (3D) adiado e tradução fora**: opcionais/fora do pedido de início; registrados no design e no adendo.
+
 ## Observações sobre o piloto (para a revisão humana)
 
 - O SHA-256 do vídeo confere; HEVC Main nível 186 + HE-AAC 44,1 kHz; 69,4 s.
@@ -718,6 +930,10 @@ win32-x64). Node ≥ 20.19 para compilar; ≥ 22.13 para os testes.
   continua fazendo parte do storyboard).
 - No cartão do projeto (tela Projetos), o "próximo passo" de um storyboard com trecho fora dos blocos ainda diz
   "Aprovar o storyboard inteiro"; o motivo real aparece no estúdio. Não foi alterado para não ampliar o pedido.
+- **Etapa 3**: a integração com o seu vTower e o seu TVideo **não foi validada** (só ferramentas simuladas). O riso
+  do piloto (~16 s) não é detectado (fundo sonoro contínuo); trechos sem pista visual nem pausa recebem divisão
+  regular (dita como tal). Uma tarefa por vez. Os frames de cada análise ficam em
+  `projects\<id>\analysis\<tarefa>\` (sem apagar análises pela interface). OCR e tradução não existem.
 - **Atualizador**: não mostra o progresso do `git clone` (a saída do Git é guardada para o diagnóstico), então
   a primeira vez pode parecer parada por alguns minutos. Precisa do Git para Windows no PATH (o do GitHub Desktop
   não serve). A detecção do estúdio aberto por processo só reconhece o Python de `backend\.venv` da cópia.
@@ -729,4 +945,6 @@ Python 3.11/3.12/3.13 (+3.14.7 instalado via uv para teste), Node 22.22.0, FFmpe
 headless (Playwright 1.56.1; sem HEVC/H.264/AAC), PowerShell 7.4.6 baixado só para checar o `start.ps1` e o
 atualizador, Git 2.43.0. PSScriptAnalyzer 1.23.0 (release do GitHub; a PowerShell Gallery é bloqueada aqui)
 baixado para o diretório temporário da sessão, só para a análise de compatibilidade.
-Sem acesso ao Windows do usuário. Pacote: 54/54 hashes conferem.
+Sem acesso ao Windows do usuário. Pacote: 54/54 hashes conferem. Etapa 3 (medido): 4 CPUs, sem GPU; **modelos
+Whisper não podem ser baixados** (Hugging Face e o servidor de modelos da OpenAI respondem 403 pelo proxy); vTower e
+TVideo não existem aqui.

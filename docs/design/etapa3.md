@@ -31,7 +31,7 @@ incrementos 3A–3D, comparação). A ideia da Biblioteca por imagem **não** en
    *frames de referência* (observações do vídeo, com medidas; não são imagens-âncora).
 2. **Nada é aprovado pela análise.** Tudo entra como "precisa revisar". Projeto novo recebe a análise como rascunho;
    **projeto que já tem trabalho humano recebe uma proposta comparável**, sem sobrescrever revisões nem aprovações.
-3. **Ferramentas do usuário intocadas.** vTower, TVideo e Tesseract rodam como processos separados, nos próprios
+3. **Ferramentas do usuário intocadas.** vTower e TVideo rodam como processos separados, nos próprios
    ambientes (o Python do `.venv` deles), com argumentos separados, tempo limite e troca de dados por arquivo JSON.
    O estúdio não copia, instala nem altera nada nelas. Ausência ou falha → "indisponível" com o motivo e a próxima
    ação; o fluxo básico (mídia, frames, blocos) continua.
@@ -60,15 +60,17 @@ incrementos 3A–3D, comparação). A ideia da Biblioteca por imagem **não** en
 ## 4. Ferramentas locais (`integrations/local_tools.py`)
 
 - `[ferramentas]` no `alterlife.toml`: `vtower` e `tvideo` (pasta), `vtower_python`/`tvideo_python` (opcional:
-  senão procura `.venv`, `venv`, `env`), `tvideo_modelo` (padrão `base`), `tesseract` (opcional). Sem configuração,
-  procura as pastas de nome conhecido na Área de Trabalho e **diz que detectou**.
+  senão procura `.venv`, `venv`, `env`), `tvideo_modelo` (padrão `base`), `tvideo_modelo_preciso` (opcional). Sem
+  configuração, procura as pastas de nome conhecido na Área de Trabalho e **diz que detectou**.
 - `probe_local_tools(config)`: pasta, interpretador, versão do Python, módulo e função encontrados com a assinatura,
   versões (yt-dlp, whisper/faster-whisper, torch e CUDA quando houver), **modelos Whisper já presentes** (com
   tamanho), tempo de resposta. Estados: disponível, indisponível (com motivo e o que fazer), não configurado.
 - Execução: o estúdio entrega ao Python da ferramenta um script de apoio próprio (`integrations/runners/`), com um
   arquivo JSON de pedido; o script importa a função, confere a assinatura, chama com os parâmetros reconhecidos e
   grava um JSON de resposta (inclui tempo e pico de memória). Assinatura não reconhecida → "indisponível" com os
-  parâmetros encontrados. Modelo ausente → não baixa: diz o tamanho e como obtê-lo (Hugging Face/servidor offline).
+  parâmetros encontrados. Modelo ausente → não baixa: o estúdio procura o arquivo do modelo **antes** de chamar (o
+  openai-whisper baixaria sozinho; o modo offline do Hugging Face não o impede) e, sem ele, diz o tamanho, onde
+  procurou e como obtê-lo (pasta extra opcional: `tvideo_pasta_modelos`).
 
 ## 5. Análise (`analysis/`) — incrementos na ordem do plano
 
@@ -94,9 +96,11 @@ incrementos 3A–3D, comparação). A ideia da Biblioteca por imagem **não** en
   Cobertura contínua de 0 à duração. Cada limite guarda método e evidências. Lista de pontos de atenção (fala
   duvidosa quando a ferramenta informar, palavra sem alinhamento, fala atravessando limite, transição ambígua, frame
   pouco representativo, som sem fala) com razão qualitativa e link para o trecho.
-- **3D OCR (opcional):** Tesseract configurado → texto de legendas/cartazes por frame candidato, com caixa, idioma,
-  método e confiança informada, numa camada separada; repetições agrupadas; divergência com a fala vira ponto de
-  atenção. Nunca entra na transcrição. Indisponível não bloqueia nada.
+- **3D OCR (opcional) — adiado, não entra nesta entrega.** O adendo de continuidade o marca como opcional, o pedido
+  de início da etapa 3 não o incluiu e o Tesseract não existe na nuvem para validar contra o binário real. Direção
+  guardada para quando for retomado: Tesseract configurado → texto de legendas/cartazes por frame candidato, com
+  caixa, idioma, método e confiança informada, numa camada separada; repetições agrupadas; divergência com a fala
+  vira ponto de atenção. Nunca entra na transcrição. Indisponível não bloqueia nada.
 
 ## 6. Comparação com o piloto
 
@@ -117,10 +121,10 @@ incrementos 3A–3D, comparação). A ideia da Biblioteca por imagem **não** en
 - **Página Análise** do projeto (ao lado de Estúdio · Biblioteca · Prompts): execuções, passos, ferramentas e
   versões, limitações, pontos de atenção com *Ir ao trecho*, frames candidatos com as medidas, comparação com a
   referência e *Analisar de novo* (proposta).
-- **Ambiente:** seção *Ferramentas locais* com o diagnóstico de vTower, TVideo e Tesseract e como configurar.
+- **Ambiente:** seção *Ferramentas locais* com o diagnóstico de vTower e TVideo e como configurar.
 - O Estúdio continua o lugar de corrigir: limites (*Ajustar início e fim*), falas e frame de referência.
 
 ## 8. Fora desta entrega
 
-Tradução, diarização, detector semântico de cenas, download de modelos pelo estúdio, cookies/login em plataformas,
-MCP (etapa 4), Flow (5) e CapCut (6).
+OCR (3D, adiado), tradução, diarização, detector semântico de cenas, download de modelos pelo estúdio, cookies/login
+em plataformas, MCP (etapa 4), Flow (5) e CapCut (6).

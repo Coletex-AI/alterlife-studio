@@ -3,10 +3,11 @@
 Estúdio pessoal para revisar e dirigir vídeos a partir de uma referência. Você dirige, revisa e aprova; o
 estúdio guarda tudo com histórico.
 
-**Etapa atual: 2 — biblioteca de personagens e prompts revisáveis, refinada depois do seu teste (páginas próprias,
-cadastro guiado, ajuste manual dos limites; entregue e testada na nuvem; aguardando você experimentar no
-Windows).** A etapa 1 (revisar o piloto) está concluída e validada no seu Windows; o
-atualizador `baixar-ou-atualizar.bat` também aguarda a sua validação. O estado detalhado, os testes executados e as limitações estão em [`docs/STATUS.md`](docs/STATUS.md);
+**Etapa atual: 3 — importação de vídeo (arquivo do computador ou link público) e análise revisável: transcrição
+pelo seu TVideo, limites sugeridos com evidência, frames observados e pontos de atenção (entregue e testada na
+nuvem com vTower e TVideo simulados; aguardando você experimentar no Windows).** A etapa 1 está concluída e
+validada no seu Windows; a etapa 2 refinada passou na sua revisão no Windows (`b9a68c9`); o atualizador
+`baixar-ou-atualizar.bat` ainda aguarda a validação com a sua cópia real. O estado detalhado, os testes executados e as limitações estão em [`docs/STATUS.md`](docs/STATUS.md);
 os requisitos aprovados para as próximas etapas, em
 [`docs/planejamento/continuidade-2026-10-01.md`](docs/planejamento/continuidade-2026-10-01.md); a direção
 visual, em [`docs/design/direcao-visual.md`](docs/design/direcao-visual.md).
@@ -52,7 +53,28 @@ visual, em [`docs/design/direcao-visual.md`](docs/design/direcao-visual.md).
   traz a `proposta.json` de volta e aceita **campo a campo**; aceitar cria uma revisão em rascunho, nunca
   aprova. O estúdio não chama agente nem API.
 
-Fora destas etapas, de propósito: vTower/TVideo, MCP, Google Flow, CapCut, geração de mídia e qualquer API paga.
+## O que a etapa 3 faz
+
+- **Novo projeto a partir de um vídeo:** arquivo do computador (enviado pelo navegador, com progresso; o estúdio
+  nunca recebe um caminho) ou **link público** pelo seu **vTower**. Se a plataforma pedir login ou cookies, a
+  tarefa para e explica; nada é contornado. O original é guardado com SHA-256, metadados e todas as trilhas de
+  áudio.
+- **Análise em segundo plano**, em tarefas que sobrevivem ao fechamento do estúdio, com progresso por passo,
+  cancelar e retomar: mede o áudio (pausas, som sem fala), transcreve com o **seu TVideo** (Whisper `base` como
+  linha de base; perfil preciso só com um modelo que já esteja no computador — o estúdio não baixa modelos), lê as
+  imagens com FFmpeg (cortes e transições graduais, exposição, nitidez relativa ao próprio vídeo) e sugere blocos.
+- Três camadas separadas: **limites visuais** (cada um com a evidência), **tempos das falas** (nunca cortados nem
+  movidos para caber num bloco; a fala que atravessa um limite é marcada) e **frames de referência** (observações
+  do vídeo, com medidas, agrupadas sem perder instantes).
+- Projeto novo recebe tudo como **"Precisa revisar"**; projeto que já tem trabalho humano (como o piloto) recebe
+  uma **proposta para comparar**, sem mudar nada no Estúdio. A página **Análise** mostra limites, frames, pontos
+  de atenção com *Ir ao trecho* e a **comparação com a referência do projeto**, incluindo os pontos de inspeção
+  conhecidos do piloto (limite 02/03 em 16,5 s e o riso perto de 16 s).
+- **Ambiente › Ferramentas locais**: onde estão o vTower e o TVideo, a função e a assinatura encontradas, versões,
+  modelos Whisper no computador e GPU. As ferramentas rodam no ambiente delas e nunca são modificadas.
+
+Fora destas etapas, de propósito: OCR de texto na imagem (3D, adiado), tradução, MCP, Google Flow, CapCut,
+geração de mídia e qualquer API paga.
 
 ## Baixar ou atualizar (Windows, dois cliques)
 
@@ -107,8 +129,9 @@ O passo a passo completo e a solução de problemas estão em [`docs/OPERACAO.md
 > Validação: os scripts e o app foram executados na nuvem (Linux, com PowerShell 7 para o `start.ps1` e para
 > a parte PowerShell do `baixar-ou-atualizar.bat`). Você já rodou no seu Windows a etapa 1, o refino visual e
 > as correções. Os 38 testes do `baixar-ou-atualizar.bat` passaram no seu Windows (inclusive os 3 pelo `cmd.exe`);
-> a atualização da sua cópia real com login do GitHub ainda depende da sua validação. **O refino da etapa 2 ainda
-> não rodou no Windows** (foi testado na nuvem com o piloto real, inclusive de ponta a ponta no Chromium).
+> a atualização da sua cópia real com login do GitHub ainda depende da sua validação. O refino da etapa 2 passou
+> na sua revisão no Windows (`b9a68c9`). **A etapa 3 ainda não rodou no Windows**: na nuvem, o vTower e o TVideo
+> eram **simulados**; o seu vTower, o seu TVideo e uma transcrição real só serão exercitados no seu computador.
 
 ## Linux ou macOS
 
@@ -119,9 +142,10 @@ scripts/start.sh            # opções: --porta 8750 --sem-navegador --reinstala
 ## Testes
 
 ```bash
-# backend (pytest): 306 testes, inclui conversões reais se o FFmpeg estiver instalado e, com PowerShell
-# e Git, o baixar-ou-atualizar.bat rodando em repositórios temporários (sem PowerShell, 32 são pulados;
-# os 3 que rodam o .bat inteiro pelo cmd.exe só executam no Windows)
+# backend (pytest): 398 testes; inclui conversões e análises reais de vídeo se o FFmpeg estiver instalado,
+# vTower e TVideo SIMULADOS (nunca os seus) e, com PowerShell e Git, o baixar-ou-atualizar.bat rodando em
+# repositórios temporários (sem PowerShell, 32 são pulados; os 3 que rodam o .bat inteiro pelo cmd.exe só
+# executam no Windows)
 cd backend
 python -m venv .venv && .venv/bin/python -m pip install --require-hashes -r requirements-dev.lock
 .venv/bin/python -m pytest
@@ -130,12 +154,15 @@ python -m venv .venv && .venv/bin/python -m pip install --require-hashes -r requ
 # interface (Vitest + build)
 cd frontend
 npm ci
-npm run check            # typecheck + 83 testes + build
+npm run check            # typecheck + 102 testes + build
 
 # ponta a ponta (Playwright): servidor real + piloto real, com auditoria de acessibilidade (axe-core);
-# 5 testes: fluxo da etapa 1 (começa com o estúdio vazio), recusa de caminho externo, dois da etapa 2
-# (Biblioteca e Prompts no piloto e num projeto novo) e o ajuste de limites com o vídeo (compara o quadro
-# exibido com os quadros do arquivo pelo ffprobe, quando ele está instalado)
+# 9 testes: fluxo da etapa 1 (começa com o estúdio vazio), recusa de caminho externo, dois da etapa 2
+# (Biblioteca e Prompts no piloto e num projeto novo), o ajuste de limites com o vídeo (compara o quadro
+# exibido com os quadros do arquivo pelo ffprobe, quando ele está instalado) e quatro da etapa 3 (vídeo do
+# computador, link, reanálise do piloto e ferramentas no Ambiente; precisam do FFmpeg no PATH). Na etapa 3, o
+# vTower e o TVideo são SIMULADOS (pastas falsas criadas na pasta temporária do teste): suas ferramentas reais
+# nunca são usadas pelos testes
 npm run build
 npx playwright test                              # Chromium do Playwright
 ALTERLIFE_E2E_CHANNEL=msedge npx playwright test # ou o Edge/Chrome instalado

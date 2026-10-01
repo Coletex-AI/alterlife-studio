@@ -22,12 +22,32 @@ raizes = [
 ]
 # Limite por arquivo do pacote (vídeo, frames, JSON).
 tamanho_maximo_mb = 100
+# Limite do vídeo enviado pelo assistente "Vídeo do computador" (etapa 3).
+tamanho_maximo_video_mb = 4096
 
 [ferramentas]
-# FFmpeg só é usado para gerar a cópia de compatibilidade quando o navegador não toca o original.
-# Vazio = procurar no PATH. Exemplo: 'C:\ffmpeg\bin\ffmpeg.exe'
+# FFmpeg (e o ffprobe da mesma pasta): cópia de compatibilidade e, desde a etapa 3, a análise do vídeo
+# (imagens, áudio, frames). Vazio = procurar no PATH. Exemplo: 'C:\ffmpeg\bin\ffmpeg.exe'
 ffmpeg = ""
 tempo_limite_ffmpeg_s = 900
+
+# Ferramentas locais do usuário (etapa 3). O estúdio só as executa como processos separados, no Python delas;
+# não copia, instala nem altera nada nelas, e não baixa modelos. Vazio = procurar pastas chamadas "vtower" e
+# "Tvideo" na Área de Trabalho (também a do OneDrive); a página Ambiente diz o que foi detectado.
+# vTower: baixa vídeos de links públicos. Se a plataforma pedir login ou cookies, o estúdio para e explica.
+# vtower = 'C:\Users\Coletex\Desktop\vtower'
+# vtower_python = 'C:\Users\Coletex\Desktop\vtower\.venv\Scripts\python.exe'   # vazio = .venv, venv ou env da pasta
+# TVideo: transcreve as falas com o Whisper que já está instalado nele.
+# tvideo = 'C:\Users\Coletex\Desktop\Tvideo'
+# tvideo_python = 'C:\Users\Coletex\Desktop\Tvideo\.venv\Scripts\python.exe'
+# Modelo do perfil "básico" e, opcional, do perfil "mais preciso". Precisam já estar baixados no TVideo.
+tvideo_modelo = "base"
+# tvideo_modelo_preciso = "small"
+# O estúdio só chama o TVideo se achar o arquivo do modelo (na pasta do TVideo, em ~\.cache\whisper ou no cache do
+# Hugging Face): o openai-whisper baixaria sozinho um modelo ausente. Se os seus modelos estão em outra pasta:
+# tvideo_pasta_modelos = 'D:\modelos\whisper'
+tempo_limite_download_s = 1800
+tempo_limite_transcricao_s = 3600
 
 [revisor]
 # Nome gravado nas aprovações. Vazio = usuário do sistema operacional.

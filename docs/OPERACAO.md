@@ -1,4 +1,4 @@
-# Operação do AlterLife Studio (etapas 1 e 2)
+# Operação do AlterLife Studio (etapas 1 a 3)
 
 Guia prático para baixar, atualizar, instalar, usar, configurar e diagnosticar o estúdio no Windows.
 Linux/macOS funcionam igual com `scripts/start.sh`.
@@ -13,6 +13,12 @@ Linux/macOS funcionam igual com `scripts/start.sh`.
 > cobre os casos previstos. **A etapa 2 refinada (páginas Biblioteca e Prompts, cadastro guiado e "Ajustar início
 > e fim") ainda não rodou no Windows**: foi testada na nuvem com o piloto real, no Chromium, incluindo o fluxo de
 > ponta a ponta. A versão anterior da etapa 2 (com abas) foi experimentada por você no Windows.
+>
+> **Etapa 3 (vídeo do computador, link público, análise e transcrição): ainda não rodou no Windows.** Na nuvem, a
+> importação, a análise com FFmpeg/ffprobe reais, as tarefas, a página Análise e a comparação com o piloto foram
+> testadas, mas **o vTower e o TVideo eram simulados** (pastas falsas que devolvem respostas fixas): nenhuma
+> transcrição real com Whisper e nenhum download real de link foram feitos daqui. O seu vTower e o seu TVideo só
+> serão exercitados no seu computador ([roteiro no STATUS](STATUS.md#roteiro-de-validação-no-windows-etapa-3)).
 
 ## 1. Baixar e atualizar o projeto
 
@@ -176,12 +182,13 @@ A barra superior leva às telas; cada uma tem uma tarefa:
 | Tela | Para quê |
 |---|---|
 | **Projetos** | escolher um projeto (capa, progresso e próximo passo de cada um) ou começar o primeiro |
-| **Novo projeto** | assistente em etapas para importar um pacote ou criar um projeto vazio |
-| **Projeto** | três páginas, com os botões **Estúdio · Biblioteca · Prompts** abaixo do nome do projeto (abre pelo botão *Abrir estúdio*) |
+| **Novo projeto** | assistente em etapas: pacote, **vídeo do computador**, **link público** ou projeto vazio |
+| **Projeto** | quatro páginas, com os botões **Estúdio · Biblioteca · Prompts · Análise** abaixo do nome do projeto (abre pelo botão *Abrir estúdio*) |
 | ↳ Estúdio | revisar e aprovar o vídeo: abas Storyboard, Transcrição e Histórico |
 | ↳ Biblioteca | cadastrar personagens, cenários e objetos e dizer onde aparecem ([Biblioteca](#biblioteca-etapa-2)) |
 | ↳ Prompts | preparar e revisar o prompt de cada cena ([Prompts](#prompts-etapa-2)) |
-| **Ambiente** | como o estúdio está rodando: servidor, pasta de dados e backup, FFmpeg, pastas de pacotes, revisor |
+| ↳ Análise | o que a análise automática encontrou e *Analisar de novo* ([Análise](#página-análise-etapa-3)) |
+| **Ambiente** | como o estúdio está rodando: servidor, pasta de dados e backup, FFmpeg, pastas de pacotes, revisor e as **ferramentas locais** (vTower, TVideo) |
 
 Os três botões ao lado de *Novo projeto* escolhem o tema: **escuro**, **claro** ou **seguir o sistema** (a escolha
 fica guardada neste navegador). Se houver alteração não salva, sair da tela pede confirmação.
@@ -208,6 +215,93 @@ e o botão **Importar o piloto**. O assistente tem quatro etapas:
 Importar o mesmo pacote de novo **não duplica**: o assistente aponta o projeto existente. Para uma cópia
 independente, marque "Criar outro projeto independente mesmo assim". Um **projeto vazio** (nome, idioma,
 proporção) pode receber um pacote depois: o próprio estúdio oferece "Importar um pacote neste projeto".
+
+### Novo projeto a partir de um vídeo ou link (etapa 3)
+
+Em **Novo projeto**, além do pacote e do projeto vazio, há duas origens:
+
+- **Vídeo do computador** — escolha o arquivo (MP4, MOV, MKV, WebM…; até 4 GB, ajustável). O navegador **envia o
+  conteúdo** ao estúdio, com barra de progresso; o estúdio nunca recebe um caminho do seu disco. O original fica em
+  `data\alterlife\projects\<id>\source\` com SHA-256, duração, imagem, codecs e **todas as trilhas de áudio**.
+  O mesmo vídeo de novo não duplica o projeto (a menos que você peça).
+- **Link público** — pelo **seu vTower**. O estúdio confere o link (só `http`/`https` públicos; recusa endereços
+  locais e links com usuário e senha) e chama o vTower num processo separado. **Se a plataforma pedir login ou
+  cookies, a tarefa para e explica; o estúdio não contorna nem usa cookies.** Use só links que você tem direito de
+  baixar.
+
+Em ambos você escolhe as **opções da análise**:
+
+- **Falas:** *perfil básico* (Whisper `base` pelo seu TVideo, a linha de base do piloto), *perfil preciso* (um
+  modelo maior que **já esteja** no computador, definido em `tvideo_modelo_preciso`) ou *sem transcrição*. O
+  estúdio **não baixa modelos**: antes de chamar o TVideo, ele procura o arquivo do modelo (o `openai-whisper`
+  baixaria sozinho um modelo ausente). Um perfil sem modelo no computador (ou o preciso sem configuração) aparece
+  **desabilitado, com o motivo**; se o modelo sumir depois, a transcrição fica indisponível com o tamanho do modelo
+  e onde o estúdio procurou, e a análise continua com imagens e áudio.
+- **Idioma da fala** (detectar ou escolher) — é o idioma de quem fala, não o do projeto nem o de uma tradução.
+- **Trilha de áudio**, quando o vídeo tem mais de uma (o estúdio não presume que uma delas seja dublagem).
+
+Depois de **Enviar e analisar** (ou **Baixar e analisar**), a tarefa roda **em segundo plano** e a tela mostra o
+progresso por passo: preparar o vídeo → medir o áudio → transcrever (TVideo) → ler as imagens → sugerir blocos →
+escolher os frames → pontos de atenção → gravar. Você pode fechar a tela: a tarefa continua e aparece em
+**Projetos › Tarefas em andamento**. Ao terminar, **Abrir o projeto**.
+
+**O que entra no projeto:** blocos, falas e frames sugeridos, **todos como "Precisa revisar"**. Nada é aprovado.
+O Estúdio continua o lugar de corrigir (limites, falas, frame de referência) e aprovar.
+
+### Tarefas: cancelar, tentar de novo, retomar (etapa 3)
+
+- **Cancelar** encerra o passo em andamento (inclusive o processo do vTower/TVideo) e não grava a análise pela
+  metade.
+- **Tentar de novo** depois de uma falha reaproveita os passos que já tinham terminado com a mesma entrada.
+- Se o estúdio for fechado no meio, na próxima abertura: um passo **local** (FFmpeg, análise) volta sozinho para a
+  fila; um passo de **rede** (download pelo vTower) fica **Interrompido** e espera você clicar em *Retomar* — nada
+  de rede se repete sozinho.
+- Pedir a mesma análise (mesmo vídeo, mesmas opções) devolve o resultado já guardado; *Analisar de novo mesmo
+  assim* força uma execução nova.
+
+### Página Análise (etapa 3)
+
+No projeto, **Análise** mostra cada execução da análise automática:
+
+- **Rascunho no projeto** (projeto novo: o que entrou no Estúdio) ou **Proposta para comparar** (projeto que já
+  tinha blocos ou falas, como o piloto: **nada no Estúdio muda** — revisões e aprovações ficam como estão).
+- **Resumo:** vídeo, trilha usada, como as falas foram obtidas (ferramenta, função, modelo, idioma, tempo) ou por
+  que não foram, quantos quadros foram lidos, cortes e transições achados, e o tempo de cada passo.
+- **Limitações** desta execução, ditas por extenso (ex.: "transcrição indisponível: …").
+- **Pontos de atenção** com o motivo — fala duvidosa, palavra sem tempo, fala atravessando um limite, transição
+  ambígua, bloco sem frame nítido, som sem fala — e **Ir ao trecho**, que abre o Estúdio naquele instante.
+- **Limites sugeridos** com a **evidência** de cada um (corte, transição gradual com a janela, pausa, intervalo
+  entre falas, divisão regular dita como tal). Três coisas ficam separadas: o **limite visual**, os **tempos das
+  falas** (nunca cortados nem movidos para caber num bloco: o limite vai para uma pausa perto, ou a fala fica
+  marcada como atravessando) e o **frame de referência**.
+- **Frames observados** com nitidez (relativa à mediana do próprio vídeo), exposição e o motivo da escolha;
+  parecidos ficam no mesmo grupo sem perder o instante. Com muitos frames, a lista abre só com o representativo de
+  cada bloco (*Mostrar todos*). Numa proposta, marque **adotar** e *Acrescentar ao projeto* para levar um frame aos
+  frames do projeto, um a um.
+- **Comparação com a referência do projeto** (nas propostas): distância de cada limite da referência para o limite
+  sugerido mais perto, blocos sem frame nítido e, quando a análise transcreveu, a diferença de palavras e de tempos.
+  A referência é **humana** só se os blocos e as falas do projeto estiverem aprovados por você; senão o relatório
+  diz que é parcial ou automática. No piloto, aparecem os **pontos de inspeção conhecidos**: o limite aproximado
+  02/03 (16,5 s) e o riso não transcrito (~16 s). Mais frames ou blocos não é sinal de qualidade maior.
+- **Analisar de novo** com outras opções; num projeto com falas, *Manter as falas atuais* compara sem transcrever.
+
+### Ferramentas locais: vTower e TVideo (etapa 3)
+
+O estúdio usa as **suas** ferramentas sem mexer nelas: roda cada uma como processo separado, com o Python do
+ambiente virtual dela, argumentos separados, tempo limite e troca de dados por arquivo JSON. Não copia, instala,
+atualiza nem altera nada nas pastas delas, e não baixa modelos.
+
+- **Onde estão:** sem configuração, o estúdio procura pastas chamadas `vtower` e `Tvideo` na Área de Trabalho
+  (inclusive a do OneDrive) e diz que **detectou**. Para fixar, use `[ferramentas]` no `alterlife.toml`
+  ([Configuração](#6-configuração)).
+- **Ambiente › Ferramentas locais** mostra, para cada uma: pasta, Python usado, módulo e **função encontrada com a
+  assinatura**, versões (yt-dlp, Whisper, torch), **modelos Whisper já no computador** (com tamanho), o modelo de
+  cada **perfil** (básico e preciso: configurado? no computador?) e se há GPU.
+  *Verificar as ferramentas* refaz o diagnóstico. Indisponível vem com o motivo e o que fazer.
+- O TVideo é chamado pela função `transcribe_audio(audio, model, language, word_timestamps)`; o vTower, pela
+  função de download que o diagnóstico mostrar. Se a assinatura não for reconhecida, o estúdio **não chama** e diz
+  por quê.
+- Sem GPU com CUDA, o Whisper roda na CPU (mais lento); o diagnóstico diz isso.
 
 ### Revisar (estúdio)
 
@@ -432,6 +526,18 @@ Copie `alterlife.example.toml` para `alterlife.toml` (na raiz) e ajuste. Também
 | `ALTERLIFE_REVIEWER` | nome gravado nas decisões |
 | `ALTERLIFE_CONFIG` | caminho de outro arquivo de configuração |
 
+Etapa 3, no `alterlife.toml` (todas opcionais; o exemplo comentado está em `alterlife.example.toml`):
+
+| Chave | Efeito |
+|---|---|
+| `[ferramentas] vtower`, `tvideo` | pasta do vTower e do TVideo (vazio = procurar na Área de Trabalho) |
+| `[ferramentas] vtower_python`, `tvideo_python` | Python de cada uma (vazio = `.venv`, `venv` ou `env` dentro da pasta) |
+| `[ferramentas] tvideo_modelo` | modelo do perfil básico (padrão `base`) |
+| `[ferramentas] tvideo_modelo_preciso` | modelo do perfil preciso; precisa já estar no computador (sem ele, o perfil fica indisponível) |
+| `[ferramentas] tvideo_pasta_modelos` | pasta extra onde procurar os modelos do Whisper, se não estiverem na pasta do TVideo nem em `%USERPROFILE%\.cache\whisper` ou no cache do Hugging Face |
+| `[ferramentas] tempo_limite_download_s`, `tempo_limite_transcricao_s` | tempos limite (padrão 1800 e 3600 s) |
+| `[importacao] tamanho_maximo_video_mb` | limite do vídeo enviado pelo computador (padrão 4096) |
+
 Para revisar outros pilotos (ex.: `C:\Users\Coletex\Desktop\AlterLife Studio\pilotos\<id>`), acrescente a
 pasta-mãe em `[importacao] raizes`: o estúdio lista cada subpasta que tiver `storyboard.json`.
 
@@ -443,7 +549,11 @@ pasta-mãe em `[importacao] raizes`: o estúdio lista cada subpasta que tiver `s
 - Antes de cada migração do banco, o estúdio grava um backup automático em
   `data\alterlife\backups\studio-v<versão>-<data>.sqlite3`. Na primeira abertura com a etapa 2, o banco da
   etapa 1 recebe a migração `0002` (biblioteca e prompts) e o backup `studio-v1-…` é gravado antes; projetos,
-  revisões e aprovações da etapa 1 continuam como estavam.
+  revisões e aprovações da etapa 1 continuam como estavam. Na primeira abertura com a etapa 3, a migração `0003`
+  (tarefas e análises) **só acrescenta tabelas**, com o backup `studio-v2-…` antes; nada existente é alterado.
+- A etapa 3 grava, por projeto, o vídeo enviado ou baixado em `projects\<id>\source\` e os frames de cada análise
+  em `projects\<id>\analysis\<tarefa>\frames\`. Envios e downloads em andamento ficam em `data\alterlife\tmp\`
+  e são apagados ao terminar; o áudio extraído para a análise é apagado ao gravar.
 - Backup manual: feche o estúdio e copie a pasta `data\alterlife` inteira. Para restaurar, feche o estúdio
   e coloque a cópia de volta.
 - Aprovações, revisões e histórico são imutáveis no banco (gatilhos SQLite impedem alteração).
@@ -459,6 +569,10 @@ pasta-mãe em `[importacao] raizes`: o estúdio lista cada subpasta que tiver `s
   Arquivos acima de 100 MB (configurável) também.
 - Nenhuma API paga, credencial, Flow, CapCut ou geração de mídia é usada. FFmpeg roda com argumentos
   fixos e tempo limite.
+- Etapa 3: o vídeo do computador chega como conteúdo, nunca como caminho. Links só `http`/`https` públicos (sem
+  usuário/senha, sem endereços locais ou da rede interna). Login ou cookies pedidos pela plataforma param a tarefa
+  com a explicação; o estúdio não os contorna. vTower e TVideo rodam no ambiente deles, com tempo limite, e a
+  transcrição só é chamada com o modelo já no computador (e com o modo offline do Hugging Face ligado).
 
 ## 9. Problemas comuns
 
@@ -477,6 +591,11 @@ pasta-mãe em `[importacao] raizes`: o estúdio lista cada subpasta que tiver `s
 | Imagem recusada | só PNG, JPEG ou WebP até 25 MB; o tipo é lido do conteúdo, não da extensão |
 | Página em branco | rode `scripts\start.ps1 -Reinstalar`; confira se `frontend\dist\index.html` existe |
 | Interface antiga depois de atualizar | confira se o Node.js está instalado: sem ele o script avisa e usa a interface já compilada |
+| "TVideo indisponível" / "vTower indisponível" | abra **Ambiente › Ferramentas locais**: o motivo diz o que falta (pasta, `.venv`, função); ajuste `[ferramentas]` no `alterlife.toml` e clique em *Verificar as ferramentas* |
+| "O modelo … não está neste computador" | o estúdio não baixa modelos: a mensagem diz onde procurou. Baixe-o pelo próprio TVideo, escolha o perfil básico ou, se o modelo estiver em outra pasta, informe `tvideo_pasta_modelos` |
+| "A plataforma pediu login ou cookies" | o estúdio não contorna; baixe o vídeo por conta própria (se tiver direito) e use *Vídeo do computador* |
+| Tarefa "Interrompida" | o estúdio foi fechado durante um download: clique em *Retomar* |
+| Análise sem falas | a transcrição estava desligada ou indisponível (veja *Limitações* na página Análise); dá para *Analisar de novo* depois de configurar o TVideo |
 | O `baixar-ou-atualizar.bat` parou | leia a mensagem: ele explica o motivo e o que fazer (tabela na [seção 1](#atualizar)); nada foi alterado |
 
 ## 10. Desenvolvimento
