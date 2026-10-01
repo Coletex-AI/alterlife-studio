@@ -298,3 +298,26 @@ def test_nome_sugerido_vem_do_id_do_video(db, store):
     assert suggested_name(PILOT, None) == "Piloto piloto"
     result = import_pilot(db, store, PILOT, mode="link")
     assert get_workspace(db, store, result.project_id).project.name == "Piloto 7647297738756967710"
+
+
+def test_pacote_sem_falas_fica_com_transcricao_pendente(db, store, mini_package):
+    (mini_package.root / "transcricao_whisper.json").unlink()
+    for scene in mini_package.scenes:
+        scene["_seg_idx"] = []
+    mini_package.write()
+    (mini_package.root / "transcricao_whisper.json").unlink()
+    result = import_pilot(db, store, mini_package.root, mode="copy")
+    assert "transcript_pending" in _codes(result.diagnostics)
+    ws = get_workspace(db, store, result.project_id)
+    assert ws.segments == [] and len(ws.blocks) == 2
+    assert ws.project.transcript_revision == 0
+
+
+def test_transcricao_ausente_e_reconstruida_sem_duplicar(db, store, mini_package):
+    (mini_package.root / "transcricao_whisper.json").unlink()
+    result = import_pilot(db, store, mini_package.root, mode="copy")
+    assert "transcript_from_storyboard" in _codes(result.diagnostics)
+    ws = get_workspace(db, store, result.project_id)
+    # A fala que aparece nos dois blocos do storyboard vira um único registro.
+    assert [s.text for s in ws.segments] == ["Primeira fala.", "Fala que cruza o limite.", "Última fala."]
+    assert ws.segments[1].crosses_boundary

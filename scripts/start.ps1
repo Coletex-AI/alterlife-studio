@@ -69,7 +69,8 @@ $Python = $null
 $PythonPrefixo = @()
 $candidatos = @()
 if ($EhWindows) {
-    foreach ($v in @('3.13', '3.12', '3.11')) { $candidatos += , @('py', @("-$v")) }
+    foreach ($v in @('3.14', '3.13', '3.12', '3.11')) { $candidatos += , @('py', @("-$v")) }
+    $candidatos += , @('py', @())
     $candidatos += , @('python', @())
 } else {
     foreach ($nome in @('python3.13', 'python3.12', 'python3.11', 'python3')) { $candidatos += , @($nome, @()) }
@@ -79,7 +80,7 @@ foreach ($c in $candidatos) {
     if ($versao -and $versao -ge $VersaoMinimaPython) {
         $Python = $c[0]
         $PythonPrefixo = $c[1]
-        Write-Host "    Python $versao ($($c[0]) $($c[1] -join ' '))"
+        Write-Host ("    Python $versao (" + (@($c[0]) + $c[1] -join ' ') + ')')
         break
     }
 }
@@ -158,7 +159,6 @@ if ($precisaCompilar) {
         Pop-Location
     }
 } else {
-    Write-Host ''
     Write-Host '    Interface já compilada e atualizada.'
 }
 

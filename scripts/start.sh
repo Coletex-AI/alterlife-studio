@@ -27,7 +27,7 @@ sha() { if command -v sha256sum >/dev/null; then sha256sum "$1" | cut -d' ' -f1;
 
 etapa "Procurando Python 3.11 ou mais novo"
 PYTHON=""
-for candidato in python3.13 python3.12 python3.11 python3; do
+for candidato in python3.14 python3.13 python3.12 python3.11 python3; do
   if command -v "$candidato" >/dev/null 2>&1 && "$candidato" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)' 2>/dev/null; then
     PYTHON="$candidato"; break
   fi

@@ -112,6 +112,18 @@ describe("estados da tela de revisão", () => {
     expect(screen.getByRole("heading", { name: /Bloco 01/ })).toBeInTheDocument();
   });
 
+  it("transcrição pendente quando o pacote não trouxe falas", async () => {
+    vi.spyOn(api, "diagnostics").mockResolvedValue(diagnostics());
+    const empty = workspace({ segments: [] });
+    empty.blocks = empty.blocks.map((b) => ({ ...b, transcript_segment_ids: [] }));
+    vi.spyOn(api, "getProject").mockResolvedValue(empty);
+    renderWorkbench();
+    await screen.findAllByRole("option");
+    await userEvent.setup().click(screen.getByRole("tab", { name: "Transcrição" }));
+    expect(screen.getByText("Transcrição pendente.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Acrescentar fala/ })).toBeInTheDocument();
+  });
+
   it("aprovação do storyboard inteiro fica bloqueada até cada bloco ser aprovado", async () => {
     vi.spyOn(api, "diagnostics").mockResolvedValue(diagnostics());
     vi.spyOn(api, "getProject").mockResolvedValue(workspace());

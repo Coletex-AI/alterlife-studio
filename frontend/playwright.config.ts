@@ -23,7 +23,13 @@ export default defineConfig({
     screenshot: "only-on-failure",
     locale: "pt-BR",
   },
-  projects: [{ name: "chromium", use: { browserName: "chromium" } }],
+  // ALTERLIFE_E2E_CHANNEL=msedge ou chrome usa o navegador já instalado (útil no Windows, sem download).
+  projects: [
+    {
+      name: process.env.ALTERLIFE_E2E_CHANNEL ?? "chromium",
+      use: { browserName: "chromium", channel: process.env.ALTERLIFE_E2E_CHANNEL || undefined },
+    },
+  ],
   webServer: {
     command: `"${python}" -m alterlife --port ${port} --data-dir "${process.env.ALTERLIFE_E2E_DATA}"`,
     cwd: "../backend",

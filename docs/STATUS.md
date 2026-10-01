@@ -1,94 +1,123 @@
 # STATUS — AlterLife Studio
 
-Fonte da verdade para retomada. Atualizado em 01/10/2026.
+Fonte da verdade para retomada. Atualizado em 01/10/2026, ao fim da etapa 1.
 
 ## Etapa atual
 
-- **Etapa 0 — concluída.** Entrada e ambiente confirmados (abaixo).
-- **Etapa 1 — em andamento.** Primeiro estúdio utilizável: revisar o piloto.
-- Etapas 2–6: **não autorizadas**. Não iniciar sem pedido do usuário.
-
-## Etapa 0 — o que foi verificado (comandos executados nesta sessão)
-
-### Pacote
-
-- Lidos: `LEIA-ME.md`, `MENSAGEM-PARA-CLAUDE.md`, especificação (`2026-10-01-alterlife-studio-design.md`),
-  plano (`2026-10-01-alterlife-studio-claude.md`), `piloto/relatorio_piloto.md`, `analise-huobao.md`.
-- Hashes: os 54 arquivos de `pacote/manifesto-arquivos.json` conferem (SHA-256 e tamanho), nenhum
-  ausente; o único arquivo fora do manifesto é o próprio manifesto.
-- `ffprobe` em `piloto/referencia.mp4`: contêiner 69,400 s, 5.159.930 bytes; vídeo HEVC Main
-  (`hvc1`, level 186), 576×1024, 30 fps, yuv420p; áudio HE-AAC 44,1 kHz estéreo (69,335 s).
-  SHA-256 `bd04c89f…4454696` igual ao declarado em `media.json`.
-- Conteúdo conferido por script:
-  - **12 blocos editoriais aproximados** (`boundary_status = approximate_editorial_group`), contíguos
-    de 0 a 69,4 s, nenhum aprovado. Não são contagem de planos nem de imagens-âncora.
-  - **31 segmentos de fala automáticos** (Whisper base, inglês, sem revisão auditiva, sem
-    diarização). Lacuna de fala entre 14,56 s e 16,56 s; última fala termina em 66,72 s.
-  - **35 frames observados** a cada 2 s (0–68 s), 576×1024, extraídos do vídeo final. Não são
-    imagens-âncora originais de geração.
-  - Os vínculos bloco→fala do `storyboard.json` são exatamente as falas que se sobrepõem ao
-    intervalo do bloco (verificado nos 12 blocos). **10 falas atravessam limites** e aparecem em
-    dois blocos no JSON; no estúdio cada fala será armazenada uma vez e ligada por ID.
-  - Cada frame candidato está dentro do intervalo do seu bloco.
-
-### Capacidades reais do ambiente (nuvem Linux)
-
-| Recurso | Situação verificada |
-|---|---|
-| Editar arquivos, git, commits e push no branch de trabalho | Sim |
-| Python | 3.11.15 (também 3.12 e 3.13); `uv` 0.8.17 |
-| Node / npm | Node 22.22.0, npm 10.9.4 |
-| PyPI e registro npm | Acessíveis (download testado) |
-| FFmpeg / ffprobe | 6.1.1 (Ubuntu), com libx264, libx265, libvpx, libopus |
-| Navegador para testes e capturas | Chromium 141 headless (Playwright 1.56.1) |
-| Codecs nesse Chromium (`canPlayType`) | **Sem HEVC, sem H.264, sem AAC**; com VP9/Opus (WebM) e AV1 |
-| PowerShell | Não instalado; baixado PowerShell 7.4.6 para Linux no scratchpad, só para checar o `start.ps1` |
-| Computador Windows do usuário, vTower, TVideo, ELTON-FLOW, CapCut | **Sem acesso.** Nada foi executado lá |
-
-Consequências:
-
-- O vídeo original (HEVC/AAC) **não toca no navegador da nuvem**. Capturas feitas aqui mostrarão
-  esse estado ou uma cópia de compatibilidade gerada localmente para teste.
-- No Windows, Chrome/Edge costumam tocar H.264/AAC; HEVC depende de suporte do sistema/GPU.
-  Isso não foi verificado.
-- `scripts/start.ps1` poderá ser checado com PowerShell 7 no Linux, mas **não foi validado no
-  Windows PowerShell 5.1 nem no Windows**.
-
-## Decisões de arquitetura (etapa 0)
-
-1. **Stack do plano:** Python ≥ 3.11 + FastAPI + SQLite (`sqlite3` da biblioteca padrão, migrações SQL
-   numeradas) + Pydantic; React + TypeScript + Vite. Sem ORM, sem Redis/PostgreSQL/nuvem/Electron.
-   Versões fixadas em lockfiles.
-2. **Um processo para o usuário:** o backend serve a interface já compilada em
-   `http://127.0.0.1:8742` (loopback). Em desenvolvimento, Vite com proxy para a API.
-3. **Dados** em `data/alterlife/` (fora do Git), configurável por `ALTERLIFE_DATA_DIR` ou
-   `alterlife.toml`.
-4. **Importação segura:** o navegador nunca envia caminhos. O servidor descobre pacotes em raízes
-   configuradas (padrão: `pacote/piloto` deste repositório) e o usuário escolhe um pela lista.
-   Caminhos do JSON são validados (sem absolutos, `..`, unidade Windows ou fuga por link).
-   Modo **cópia** (padrão) ou **vínculo somente leitura**, por escolha explícita.
-5. **Tempo:** inteiros em microssegundos; segundos do piloto lidos como `Decimal` (sem erro de
-   ponto flutuante).
-6. **Falas únicas:** segmentos armazenados uma vez; os vínculos bloco→fala são derivados por
-   sobreposição de tempo, como no piloto.
-7. **Revisão:** estados `needs_review` (automático importado), `draft` (editado e ainda não
-   aprovado), `approved`/`rejected` (decisão humana sobre uma revisão exata) e `stale` (aprovado
-   antes, alterado depois). Aprovações são registros imutáveis ligados à revisão.
-8. **Cópia de compatibilidade:** só é oferecida se o navegador falhar ao tocar o original; gerada
-   no computador do usuário com FFmpeg, por clique, com proveniência. Formato preferido H.264/AAC
-   (plano). Se o navegador declarar que não toca H.264, usa VP9/Opus (desvio do plano, motivado pelo
-   Chromium da nuvem). O original nunca é alterado.
-9. **Codecs** lidos da própria estrutura MP4 em Python puro, sem exigir ffprobe no Windows.
-
-## Escopo da etapa 1 (em construção)
-
-Projetos (criar/listar com nome, idioma e proporção); importar o piloto; player; lista de blocos;
-frames; painel de detalhes; editor de falas; editar, dividir e unir blocos; histórico; aprovar
-blocos, falas, storyboard e transcrição por revisão exata; conflito de revisão (409); exportar
-JSON/Markdown/SRT e pacote de revisão; persistência após reinício; `scripts/start.ps1`.
-
-Fora da etapa 1: biblioteca, prompts, jobs, vTower/TVideo, MCP, Flow, CapCut, voz, geração.
+- **Etapa 0 — concluída.**
+- **Etapa 1 — concluída na nuvem; aguardando o usuário experimentar no Windows.**
+- Etapas 2–6: **não autorizadas.** Não iniciar sem pedido explícito.
 
 ## Próxima ação
 
-Construir o backend da etapa 1 (domínio, banco, testes de importação antes da implementação).
+1. Usuário: rodar `scripts\iniciar.cmd` no Windows, importar o piloto e revisar (ver `docs/OPERACAO.md`).
+   Anotar: o vídeo HEVC tocou no Chrome/Edge? O FFmpeg foi encontrado? Algum erro do `start.ps1`?
+2. Com o retorno, corrigir o que falhar no Windows **antes** de iniciar a etapa 2.
+3. Etapa 2 (biblioteca de personagens e prompts revisáveis) só quando o usuário pedir.
+
+## Distinção: entregue × testado × não validado
+
+| Item | Situação |
+|---|---|
+| Backend, interface, scripts, docs, lockfiles, migração | **Entregue** (commits no branch `claude/brave-fermat-zuqffm`) |
+| 127 testes pytest (Python 3.11.15) + ruff | **Executado na nuvem, passou** |
+| Mesma suíte pytest em Python 3.12.3, 3.13.14 e 3.14.7 | **Executado na nuvem, passou** (127 em cada) |
+| 34 testes Vitest + `tsc` + build Vite | **Executado na nuvem, passou** |
+| 2 testes Playwright ponta a ponta (servidor real, piloto real, Chromium 141 headless) | **Executado na nuvem, passou** |
+| Conversões reais H.264/AAC e VP9/Opus com FFmpeg 6.1.1 | **Executado na nuvem, passou** (11 s e 15 s) |
+| `start.ps1 -SomentePreparar` e partida do servidor via `start.ps1` em clone limpo, pasta com espaço | **Executado com PowerShell 7.4.6 no Linux, passou** |
+| `start.sh` (com `--reinstalar`) em clone limpo | **Executado na nuvem, passou** |
+| Windows PowerShell 5.1, `iniciar.cmd`, Windows 10/11 | **Não validado** (sem acesso a Windows) |
+| Reprodução do HEVC original no Chrome/Edge do usuário | **Não validado** (o Chromium da nuvem não toca HEVC, H.264 nem AAC) |
+| FFmpeg do computador do usuário | **Não validado** |
+| vTower, TVideo, ELTON-FLOW, CapCut, MCP | **Fora da etapa 1**; nada foi executado nem configurado |
+
+Comandos usados (todos na nuvem):
+
+```bash
+cd backend && .venv/bin/ruff check src tests && .venv/bin/ruff format --check src tests
+cd backend && .venv/bin/python -m pytest -q -W error::UserWarning          # 127 passed
+cd frontend && npm run check                                              # tsc + 34 passed + build
+cd frontend && npx playwright test                                        # 2 passed
+cd frontend && ALTERLIFE_CAPTURAS=../docs/capturas npx playwright test     # gera as capturas
+pwsh -NoProfile -File scripts/start.ps1 -SomentePreparar                   # clone limpo
+```
+
+## Critérios de aceite da etapa 1
+
+| Critério do plano | Como foi verificado |
+|---|---|
+| Importar o piloto mostra 69,4 s, 12 blocos e 31 falas | pytest (`test_piloto_tem_duracao_blocos_falas_e_frames`), API e E2E |
+| Fala que cruza limite continua única no SRT | pytest: SRT do piloto recém-importado é **idêntico byte a byte** ao original; após dividir um bloco no meio de uma fala ela continua única; E2E confere o SRT |
+| Editar bloco aprovado o torna `stale` | pytest, Vitest e E2E (badge “Aprovação desatualizada”) |
+| Busca do player chega ao intervalo | E2E: clicar no bloco 06 leva o vídeo a 31,00 s (dentro de 31,00–36,70 s); ↓ leva ao bloco 07 em 36,70 s |
+| Reiniciar preserva texto editado | pytest (novo app sobre o mesmo banco) e E2E (recarregar a página) |
+| Pacote com caminho externo é recusado | pytest: `../`, absoluto, `C:\`, `C:`, UNC, link simbólico — nada é gravado |
+| Testes de importação escritos antes | commit `654a6af` (testes falhando) antes do `463399a` (importador) |
+| Conflito de `expected_revision` → 409 sem sobrescrita | pytest (serviço e API) e Vitest |
+| Interfaces `import_pilot`, `get_project`, `update_block`, `approve_subject` no OpenAPI | pytest (`operationId` conferidos) |
+| Visual desktop/notebook/celular, teclado, estados | 10 capturas reais em `docs/capturas/` (1920×1080, 1366×768, 390×844, foco de teclado, codec); estados carregando/erro/vazio/arquivo ausente/codec/ferramenta indisponível/transcrição pendente/não salvo cobertos por Vitest (não capturados em imagem) |
+
+## O que existe (etapa 1)
+
+- **Backend** (`backend/src/alterlife`): domínio em µs (`domain/`), SQLite com migração `0001` e backup
+  antes de migrar (`storage/`), importador do piloto (`imports/pilot.py`), edição/aprovação/histórico
+  (`storyboard/`), projetos/workspace (`projects/`), exportações (`exports/storyboard.py`), leitor MP4 e
+  cópia de compatibilidade (`media/`), API FastAPI (`api/`), `python -m alterlife`.
+- **Interface** (`frontend/src`): páginas Projetos e Workbench; player, linha do tempo, frames, blocos,
+  detalhes, transcrição, histórico, decisões, exportações.
+- **Scripts**: `scripts/start.ps1`, `scripts/iniciar.cmd`, `scripts/start.sh`. **Config**: `alterlife.example.toml`.
+- **Docs**: `README.md`, `docs/OPERACAO.md`, `docs/capturas/`, este arquivo.
+
+## Versões fixadas
+
+Backend (`backend/requirements.lock`, hashes, universal Windows/Linux/macOS, Python ≥ 3.11): FastAPI
+0.142.2, Starlette 1.7.0, Uvicorn 0.54.0, Pydantic 2.13.5. Dev: pytest 9.1.1, httpx2 2.13.1, ruff 0.16.9.
+Interface (`frontend/package-lock.json`): React 19.3.0, Vite 8.3.2, @vitejs/plugin-react 6.1.1,
+TypeScript 6.0.3, Vitest 5.0.3, jsdom 29.1.1, Testing Library 16.3.3, @playwright/test 1.56.1.
+O lockfile inclui os binários nativos de Windows (rolldown e lightningcss win32-x64); os hashes dos wheels
+Windows do pydantic-core (3.12 e 3.14) foram conferidos no lock. Node ≥ 20.19 para compilar; ≥ 22.13 para os testes.
+
+## Decisões e desvios do plano (com motivo)
+
+1. **Nomes de arquivo adaptados**: além dos previstos, `domain/errors.py`, `domain/timecode.py`,
+   `storyboard/queries.py`, `media/mp4.py`, `media/ffmpeg.py`, `media/compat.py`, `exports/storyboard.py`.
+   `domain/revisions.py` (previsto para a etapa 2) foi criado já, porque a aprovação por revisão é da etapa 1.
+   Componentes extras: `player.tsx`, `RevisionHistory.tsx`, `PackageImport.tsx`.
+2. **Cópia VP9/Opus além de H.264/AAC**: o plano pede H.264/AAC; o Chromium da nuvem não toca H.264, então
+   o estúdio oferece apenas os formatos que o navegador declara tocar (H.264 primeiro). Sem isso não seria
+   possível validar o player na nuvem.
+3. **Vínculos bloco→fala derivados por sobreposição** (verificado: no piloto eles são exatamente as
+   sobreposições). Assim, mover limites nunca deixa referência inconsistente.
+4. **Blocos formam partição contínua**: mover um limite ajusta o vizinho e desatualiza a aprovação dele.
+   Pacotes com blocos sobrepostos ou com lacunas são recusados.
+5. **Importação por pastas configuradas** (`[importacao] raizes`): o navegador escolhe um ID; nunca envia caminho.
+6. **Asset sem `review_state`** nesta etapa (frames são observações, não aprovados); entra com a biblioteca.
+7. **Quem fala** é texto livre (`speaker_label`); ligação a personagens (`speaker_id`) fica para a etapa 2.
+8. **Sem jobs** (etapa 3): a cópia de compatibilidade roda na requisição, com tempo limite e arquivo
+   temporário; se o servidor cair no meio, nada é registrado. O estado “job interrompido” ainda não existe.
+9. **Dev**: `httpx2` em vez de `httpx` (o TestClient do Starlette 1.7 marca `httpx` como obsoleto).
+10. **Dados de exemplo**: o piloto fica em `pacote/` (somente leitura); testes copiam para pastas temporárias.
+    Um gancho do pytest confere os 54 hashes do manifesto ao fim de cada sessão.
+
+## Observações sobre o piloto (para a revisão humana)
+
+- O SHA-256 do vídeo confere; HEVC Main nível 186 + HE-AAC 44,1 kHz; 69,4 s.
+- Aos 16,5 s (início do bloco 03) o vídeo ainda mostra o 7 rindo, com “hahaha” na legenda queimada; a loja de
+  frascos aparece por volta de 17 s. O limite 02/03 parece cedo — bom candidato a ajuste na revisão.
+- As legendas queimadas mostram risos que o Whisper não transcreveu (ex.: “hahaha”); dá para acrescentar
+  como fala manual.
+
+## Limitações conhecidas
+
+- Uso pessoal, sem login: o servidor só escuta em 127.0.0.1.
+- Sem desfazer/restaurar revisão antiga pela interface (o histórico mostra o conteúdo de cada revisão).
+- Excluir projeto não existe na interface (dados ficam em `data/alterlife`).
+- Reimportar o pacote exportado (.zip) ainda não é suportado.
+- Waveform não implementada (o plano a pede “somente se necessária”).
+
+## Ambiente da nuvem (etapa 0, resumido)
+
+Python 3.11/3.12/3.13 (+3.14.7 instalado via uv para teste), Node 22.22.0, FFmpeg 6.1.1, Chromium 141
+headless (Playwright 1.56.1; sem HEVC/H.264/AAC), PowerShell 7.4.6 baixado só para checar o `start.ps1`.
+Sem acesso ao Windows do usuário. Pacote: 54/54 hashes conferem.
