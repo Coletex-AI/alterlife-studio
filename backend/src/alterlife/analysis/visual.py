@@ -434,7 +434,7 @@ def refine_changes(
         second = max((d for i, d in enumerate(diffs) if abs(i - best) > 1), default=0)
         neighbour = max([diffs[i] for i in (best - 1, best + 1) if 0 <= i < len(diffs)], default=0)
 
-        def at(index: int) -> int:
+        def at(index: int, start: int = start) -> int:
             # quadro "index" da releitura (0 = primeiro lido)
             return round((Fraction(start, 1_000_000) + Fraction(index) / rate) * 1_000_000)
 
