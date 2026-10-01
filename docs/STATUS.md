@@ -1,19 +1,23 @@
 # STATUS — AlterLife Studio
 
-Fonte da verdade para retomada. Atualizado em 01/10/2026, depois da **correção do código de saída do
-`baixar-ou-atualizar.bat` pelo `cmd.exe`**, pedida na revisão de `e13beb2` no Windows.
+Fonte da verdade para retomada. Atualizado em 01/10/2026 (14h15), com a **etapa 2 em andamento**, interrompida a
+pedido do usuário para continuar no Claude Code na nuvem.
+
+> **Retomada: leia primeiro [`docs/planejamento/continuacao-etapa2.md`](planejamento/continuacao-etapa2.md)**
+> (comandos de verificação, estado por commit e próximos passos em ordem).
 
 ## Etapa atual
 
-- **Etapa 0 — concluída.**
-- **Etapa 1 — concluída e validada pelo usuário no Windows**, com o refino visual (`ec99491`) e as correções dos
-  dois defeitos (`f501e94`).
-- **Rodada atual — atualizador Windows `baixar-ou-atualizar.bat`**: entregue em `e13beb2` e revisado pelo usuário
-  no Windows. A correção que ele pediu no trecho de lote (código de saída pelo `cmd.exe`) está feita: regressões em
-  `b98a408`, correção no commit seguinte. **Aguardando a revisão dessa correção.** Nada das etapas 2 e 3 foi
-  iniciado.
-- **Etapa 2** (biblioteca de personagens e prompts revisáveis): próxima, **só depois** de o usuário validar o
-  atualizador e autorizar. **Etapa 3**: depois da 2 e de nova autorização. Etapas 4–6: não autorizadas.
+- **Etapa 0 — concluída.** **Etapa 1 — concluída e validada pelo usuário no Windows.**
+- **Atualizador Windows** (`baixar-ou-atualizar.bat`): entregue e corrigido (código de saída pelo `cmd.exe`).
+  Validação no Windows: ver "Ainda não validado no Windows" abaixo.
+- **Etapa 2 — em andamento** na branch `claude/brave-fermat-zuqffm`:
+  - backend completo e testado: `71d3882` (migração 0002 e biblioteca), `f621080` (prompts, propostas, pacote,
+    API), `d921d99` (resumo da adaptação); `pytest`: 268 passed, 35 skipped; ruff limpo;
+  - interface entregue em `744a394` (abas Biblioteca e Prompts): typecheck, 66 testes vitest e build passando;
+    E2E da etapa 1 continua passando (2/2). **Falta**: E2E da etapa 2, conferência visual no navegador,
+    `OPERACAO.md`/`README.md`, fechamento deste STATUS. Nada disso foi validado no Windows.
+- **Etapa 3**: só depois da 2 e de nova autorização. Etapas 4–6: não autorizadas.
 
 ## Requisitos futuros: documento de continuidade
 
@@ -34,12 +38,13 @@ O plano original em `pacote/` continua preservado e é a base; o adendo o comple
 
 ## Próxima ação
 
-1. **Usuário: revisar a correção do código de saída no Windows**:
+1. **Terminar a etapa 2** seguindo [`continuacao-etapa2.md`](planejamento/continuacao-etapa2.md); ao concluir,
+   parar e aguardar o usuário experimentar no Windows.
+2. **Usuário: revisar a correção do código de saída no Windows** (pendente desde a rodada do atualizador):
    `cd backend` e `.venv\Scripts\python.exe -m pytest tests\test_atualizador.py` → 38 testes, entre eles os 3
    `test_cmd_*`, que executam o .bat inteiro por `cmd.exe /d /c` (sucesso = 0 numa atualização que troca o próprio
    .bat; recusa por alteração local = 1; Git sem alcançar o repositório = 2). Para ver a regressão falhar: no commit
    `b98a408` os casos 1 e 2 devolvem 0 (e o teste estático falha); com a correção, passam.
-2. Depois da revisão e da autorização: etapa 2, com os requisitos do documento de continuidade.
 
 ### Ainda não validado no Windows (não informado na revisão de `e13beb2`)
 
