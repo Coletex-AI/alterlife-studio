@@ -69,7 +69,8 @@ Direção completa em [`docs/design/direcao-visual.md`](design/direcao-visual.md
 | Nenhum erro de console/CSP durante o fluxo E2E | **Executado na nuvem, passou** (o teste falha se houver) |
 | 20 capturas reais em `docs/capturas/` (escuro e claro; 1920×1080, 1366×768, 390×844) | **Geradas pelo E2E e revisadas** |
 | Refino visual no Windows/Chrome/Edge do usuário | **Não validado** (aguardando o usuário) |
-| Windows PowerShell 5.1 / `iniciar.cmd` com a recompilação após `git pull` | **Não validado no Windows**; lógica conferida (datas dos arquivos e hash do `package-lock.json`) e `start.ps1` executado com PowerShell 7.4.6 no Linux |
+| Atualização pelo `start.ps1` (versão anterior → esta), em clone limpo com espaço no caminho | **Executado com PowerShell 7.4.6 no Linux, passou**: o script rodou `npm ci` (lock mudou) e recompilou a interface |
+| Windows PowerShell 5.1 / `iniciar.cmd` no Windows | **Não validado** (sem acesso a Windows; na etapa 1 o usuário rodou com sucesso) |
 | FFmpeg do computador do usuário | **Não validado** (não foi necessário: o HEVC tocou) |
 | vTower, TVideo, ELTON-FLOW, CapCut, MCP | **Fora da etapa 1**; nada foi executado nem configurado |
 
