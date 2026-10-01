@@ -33,13 +33,15 @@
   margin-bottom: var(--space-2);
   font-weight: 700;
 }
+/* Texto corrido com o ícone no começo da linha (em flex, um texto longo descia inteiro para baixo do ícone). */
 .tool-line {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
   margin: 0 0 var(--space-2);
   color: var(--text-muted);
+}
+.tool-line > svg {
+  display: inline-block;
+  margin-right: 2px;
+  vertical-align: -2px;
 }
 .tool-line--ok svg {
   color: var(--approved);

@@ -6,15 +6,19 @@ Uso: <python da ferramenta> -B -X utf8 tool_runner.py pedido.json resposta.json
 - Não grava nada na pasta da ferramenta (sem bytecode); só lê o pedido e grava a resposta.
 - ``probe``: importa o módulo, descreve a função (assinatura), versões e modelos encontrados.
 - ``call``: confere a assinatura, chama a função só com parâmetros reconhecidos e grava o resultado normalizado.
+  Caminhos viram ``pathlib.Path`` quando a anotação do parâmetro pede ``Path`` (ex.: o ``destino: Path`` do vTower);
+  sem anotação, seguem como texto. ``destino`` é o ARQUIVO final; ``pasta``/``output_dir`` são pastas.
 """
 
 from __future__ import annotations
 
 import contextlib
 import importlib
+import importlib.util
 import inspect
 import json
 import os
+import pathlib
 import platform
 import sys
 import time
@@ -35,13 +39,21 @@ KNOWN_PACKAGES = (
     "opencv-python",
     "numpy",
 )
-MODEL_SUFFIXES = (".pt", ".bin", ".ggml", ".gguf", ".onnx")
+# Nomes dos modelos Whisper (arquivos <nome>.pt do openai-whisper; pastas *whisper-<nome> do faster-whisper).
+WHISPER_NAMES = {
+    "tiny", "tiny.en", "base", "base.en", "small", "small.en", "medium", "medium.en", "large", "large-v1",
+    "large-v2", "large-v3", "large-v3-turbo", "turbo", "distil-large-v2", "distil-large-v3", "distil-medium.en",
+    "distil-small.en",
+}  # fmt: skip
 SKIP_DIRS = {".venv", "venv", "env", ".git", "__pycache__", "node_modules", "site-packages"}
+# Onde o TVideo guarda o nome do modelo que ele mesmo usa (só lido, nunca alterado).
+CONFIG_MODEL_ATTRS = ("whisper_model", "modelo_whisper", "model_size")
 
 ROLES = {
     "url": ("url", "link", "endereco", "video_url", "uri"),
-    "dest": (
-        "destino",
+    # Contrato real do vTower: ``destino: Path`` é o arquivo final (o produzido é renomeado para ele).
+    "dest_file": ("destino", "arquivo_destino", "destino_arquivo", "output_path", "output_file", "outfile"),
+    "dest_dir": (
         "pasta",
         "pasta_destino",
         "output_dir",
@@ -52,6 +64,7 @@ ROLES = {
         "output",
         "pasta_saida",
     ),
+    "cookies": ("cookiefile", "cookie_file", "cookies_file", "cookies", "arquivo_cookies"),
     "audio": (
         "audio_path",
         "audio",
@@ -71,6 +84,7 @@ ROLES = {
     "language": ("language", "idioma", "lang"),
     "word_timestamps": ("word_timestamps", "palavras", "words"),
 }
+PATH_ROLES = ("audio", "dest_file", "dest_dir", "cookies")
 
 
 def versions():
@@ -90,22 +104,85 @@ def versions():
     return found
 
 
-def gpu_info(load_torch):
-    if not load_torch:
+def installed(module_name):
+    try:
+        return importlib.util.find_spec(module_name) is not None
+    except (ImportError, ValueError):
+        return False
+
+
+def device_detection(load):
+    """O que as bibliotecas de inferência instaladas VEEM (não o dispositivo que a ferramenta usa de fato).
+    CTranslate2 (faster-whisper) e torch (openai-whisper) só são consultados se estiverem instalados."""
+    if not load:
         return None
-    try:
-        import torch  # noqa: PLC0415
-    except Exception:  # noqa: BLE001
-        return {"torch": False}
-    try:
-        available = bool(torch.cuda.is_available())
-        name = torch.cuda.get_device_name(0) if available else None
-        return {"torch": True, "cuda": available, "device": name}
-    except Exception as exc:  # noqa: BLE001
-        return {"torch": True, "cuda": False, "error": str(exc)}
+    found = {}
+    if installed("ctranslate2"):
+        try:
+            import ctranslate2  # noqa: PLC0415
+
+            found["ctranslate2"] = {"cuda_devices": int(ctranslate2.get_cuda_device_count())}
+        except Exception as exc:  # noqa: BLE001
+            found["ctranslate2"] = {"error": str(exc)[:300]}
+    if installed("whisper") and installed("torch"):
+        try:
+            import torch  # noqa: PLC0415
+
+            available = bool(torch.cuda.is_available())
+            found["torch"] = {
+                "cuda": available,
+                "device": torch.cuda.get_device_name(0) if available else None,
+            }
+        except Exception as exc:  # noqa: BLE001
+            found["torch"] = {"error": str(exc)[:300]}
+    return found
+
+
+def config_model(module):
+    """Modelo que a ferramenta escolhe sozinha (ex.: ``config.whisper_model`` do TVideo), se ela o expõe."""
+    for holder in (getattr(module, "config", None), getattr(module, "settings", None)):
+        if holder is None:
+            continue
+        for attr in CONFIG_MODEL_ATTRS:
+            try:
+                value = getattr(holder, attr, None)
+            except Exception:  # noqa: BLE001, S112 - atributo calculado que falhou: ignora
+                continue
+            if isinstance(value, str) and value.strip():
+                return {"value": value.strip(), "source": f"{getattr(holder, '__name__', 'config')}.{attr}"}
+    return None
+
+
+def whisper_name(stem):
+    lowered = stem.lower()
+    if lowered.startswith("ggml-"):
+        lowered = lowered[5:]
+    return lowered if lowered in WHISPER_NAMES else None
+
+
+def whisper_dir_name(name):
+    """Pasta de modelo Whisper: ``models--Systran--faster-whisper-base`` (Hugging Face) ou ``faster-whisper-base``."""
+    lowered = name.lower()
+    if lowered.startswith("models--"):
+        lowered = lowered.split("--")[-1]
+    if "whisper" not in lowered:
+        return None
+    return lowered.split("whisper-", 1)[-1] if "whisper-" in lowered else lowered
+
+
+def folder_size(path):
+    total = 0
+    for r, _, fs in os.walk(path):
+        for f in fs:
+            with contextlib.suppress(OSError):
+                total += os.path.getsize(os.path.join(r, f))
+    return total
 
 
 def model_files(dirs):
+    """Só modelos de TRANSCRIÇÃO Whisper: ``<nome>.pt`` (openai-whisper), ``ggml-<nome>.bin`` (whisper.cpp) e
+    pastas ``*whisper-<nome>`` (faster-whisper/CTranslate2, inclusive no cache do Hugging Face). Outros .bin/.onnx
+    (ex.: ChromaDB, modelos de embeddings) não entram."""
     found = []
     seen = set()
     for base in dirs:
@@ -117,29 +194,34 @@ def model_files(dirs):
             if root.count(os.sep) - base_depth >= 4:
                 subdirs[:] = []
             for name in files:
-                if name.lower().endswith(MODEL_SUFFIXES):
-                    path = os.path.join(root, name)
-                    if path in seen:
-                        continue
-                    seen.add(path)
-                    try:
-                        size = os.path.getsize(path)
-                    except OSError:
-                        continue
-                    found.append(
-                        {"name": os.path.splitext(name)[0], "file": name, "folder": root, "size_bytes": size}
-                    )
-            # Modelos do faster-whisper (Hugging Face): pasta models--Systran--faster-whisper-<nome>
+                stem, suffix = os.path.splitext(name)
+                kind = None
+                if suffix.lower() == ".pt" and whisper_name(stem) and not stem.lower().startswith("ggml-"):
+                    kind = "openai-whisper"
+                elif suffix.lower() == ".bin" and stem.lower().startswith("ggml-") and whisper_name(stem):
+                    kind = "whisper.cpp"
+                path = os.path.join(root, name)
+                if kind is None or path in seen:
+                    continue
+                seen.add(path)
+                try:
+                    size = os.path.getsize(path)
+                except OSError:
+                    continue
+                found.append({"name": whisper_name(stem), "file": name, "folder": root, "size_bytes": size,
+                              "kind": kind})  # fmt: skip
             for name in list(subdirs):
-                if name.startswith("models--") and "whisper" in name.lower():
-                    total = 0
-                    for r, _, fs in os.walk(os.path.join(root, name)):
-                        for f in fs:
-                            with contextlib.suppress(OSError):
-                                total += os.path.getsize(os.path.join(r, f))
-                    found.append(
-                        {"name": name.split("--")[-1], "file": name, "folder": root, "size_bytes": total}
-                    )
+                model = whisper_dir_name(name)
+                path = os.path.join(root, name)
+                if model is None or path in seen:
+                    continue
+                hub = name.startswith("models--")
+                if not hub and not os.path.isfile(os.path.join(path, "model.bin")):
+                    continue
+                seen.add(path)
+                subdirs.remove(name)  # o conteúdo da pasta do modelo não é listado de novo
+                found.append({"name": model, "file": name, "folder": root, "size_bytes": folder_size(path),
+                              "kind": "Hugging Face" if hub else "CTranslate2"})  # fmt: skip
     return found
 
 
@@ -184,12 +266,45 @@ def describe(func):
         return {"signature": None, "parameters": [], "required": []}
     params = [p for p in signature.parameters.values() if p.kind not in (p.VAR_POSITIONAL, p.VAR_KEYWORD)]
     required = [p.name for p in params if p.default is p.empty]
+    roles = {}
+    for p in params:
+        role = role_of(p.name)
+        if role and role not in roles:
+            roles[role] = p.name
     return {
         "signature": str(signature),
         "parameters": [p.name for p in params],
         "required": required,
         "accepts_kwargs": any(p.kind == p.VAR_KEYWORD for p in signature.parameters.values()),
+        "roles": roles,
+        "annotations": {p.name: annotation_text(p) for p in params},
     }
+
+
+def annotation_text(param):
+    if param.annotation is param.empty:
+        return None
+    annotation = param.annotation
+    return (
+        annotation
+        if isinstance(annotation, str)
+        else getattr(annotation, "__name__", None) or str(annotation)
+    )
+
+
+def wants_path(annotation):
+    """``Path``, ``pathlib.Path``, ``Path | None``, ``Union[str, Path]``…: a função aceita (ou exige) Path."""
+    return bool(annotation) and "Path" in annotation
+
+
+def missing(needed, roles):
+    """Papéis exigidos que a assinatura não tem; uma lista dentro de ``needed`` vale como "um destes"."""
+    absent = []
+    for item in needed:
+        options = item if isinstance(item, list) else [item]
+        if not any(role in roles for role in options):
+            absent.append("|".join(options))
+    return absent
 
 
 def role_of(name):
@@ -216,6 +331,10 @@ def plain(value, depth=0):
         return os.fspath(value)
     if hasattr(value, "_asdict"):
         return plain(value._asdict(), depth + 1)
+    fields = getattr(value, "__dataclass_fields__", None)
+    if isinstance(fields, dict) and fields:
+        # Dataclass (ex.: o ResultadoDownload do vTower): todos os campos, pelo nome.
+        return {name: plain(getattr(value, name, None), depth + 1) for name in fields}
     attrs = {}
     for name in (
         "start",
@@ -260,19 +379,15 @@ def main():
             raise LookupError(f"função {request['function']} não encontrada em {request['module']}")
         info = describe(func)
         response["function"] = info
+        response["config_model"] = config_model(module)
         if request["action"] == "probe":
             response["models"] = model_files(request.get("model_dirs") or [])
-            response["gpu"] = gpu_info(request.get("load_torch", False))
+            response["devices"] = device_detection(request.get("detect_devices", False))
             response["ok"] = True
         else:
-            roles = {}
-            for name in info["parameters"]:
-                role = role_of(name)
-                if role and role not in roles:
-                    roles[role] = name
+            roles = info["roles"]
             values = request.get("values", {})
-            needed = request.get("needed", [])
-            missing_roles = [r for r in needed if r not in roles]
+            missing_roles = missing(request.get("needed", []), roles)
             unknown_required = [n for n in info["required"] if role_of(n) is None]
             if missing_roles or unknown_required:
                 response["error"] = {
@@ -282,11 +397,15 @@ def main():
                     "unknown_required": unknown_required,
                 }
             else:
-                kwargs = {
-                    roles[role]: value
-                    for role, value in values.items()
-                    if role in roles and value is not None
-                }
+                kwargs = {}
+                for role, value in values.items():
+                    if role not in roles or value is None:
+                        continue
+                    name = roles[role]
+                    if role in PATH_ROLES and wants_path(info["annotations"].get(name)):
+                        value = pathlib.Path(value)
+                    kwargs[name] = value
+                response["argument_types"] = {name: type(value).__name__ for name, value in kwargs.items()}
                 if request.get("chdir"):
                     os.makedirs(request["chdir"], exist_ok=True)
                     os.chdir(request["chdir"])

@@ -3,6 +3,11 @@
 A saída vai para arquivos temporários (sem risco de travar num pipe cheio); só o final dela volta, para o
 diagnóstico. Em tempo esgotado ou cancelamento, o processo **e os filhos** são encerrados (grupo de processos no
 Linux/macOS; ``taskkill /T`` no Windows).
+
+Contrato de texto: o final da saída é decodificado como **UTF-8** (bytes inválidos viram U+FFFD). Quem chama faz o
+filho escrever em UTF-8: as ferramentas rodam com ``-X utf8`` e ``PYTHONUTF8``/``PYTHONIOENCODING`` (ver
+``integrations.local_tools``). Um Python sem isso, no Windows, escreve na codificação local (ex.: cp1252) e os
+acentos chegam trocados. A resposta das ferramentas não depende disso: ela vem por arquivo JSON em UTF-8.
 """
 
 from __future__ import annotations

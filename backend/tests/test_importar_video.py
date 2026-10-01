@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import hashlib
+import subprocess
 import sys
-import textwrap
 from dataclasses import replace
 from pathlib import Path
 
@@ -19,6 +19,7 @@ from alterlife.jobs import service as jobs
 from alterlife.media.probe import probe_media
 from alterlife.storage.database import Database
 from alterlife.storage.media import MediaStore
+from ferramentas_simuladas import fake_vtower
 from midia_sintetica import make_video, needs_ffmpeg
 
 BASE = "http://127.0.0.1:8742"
@@ -115,6 +116,27 @@ def test_registra_projeto_com_original_preservado_e_hash(
     assert "duas trilhas de áudio" in " ".join(d.message for d in result.diagnostics)
 
 
+def test_extensao_vem_do_conteudo_quando_o_nome_nao_corresponde(
+    video: Path, db: Database, settings: Settings, tmp_path: Path
+) -> None:
+    # O vTower renomeia o que baixou para o nome pedido (video.mp4) mesmo se o yt-dlp entregou Matroska/WebM.
+    matroska = tmp_path / "video.mp4"
+    subprocess.run(
+        ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(video), "-map", "0", "-c", "copy",
+         "-f", "matroska", str(matroska)],
+        check=True, timeout=120,
+    )  # fmt: skip
+    store = MediaStore(settings.projects_dir)
+    result = media_file.register_media_project(
+        db, store, settings, file=matroska, original_name="video.mp4", project_name="Baixado",
+        language=None, origin="public_url", actor="Revisor",
+    )  # fmt: skip
+    with db.read() as conn:
+        media = conn.execute("SELECT * FROM source_media WHERE id = ?", (result.media_id,)).fetchone()
+    assert media["relative_path"] == "source/video.mkv" and media["mime_type"] == "video/x-matroska"
+    assert any(d.code == "extension_from_content" and "Matroska" in d.message for d in result.diagnostics)
+
+
 def test_mesmo_video_nao_duplica_projeto_sem_pedir(
     video: Path, db: Database, settings: Settings, tmp_path: Path
 ) -> None:
@@ -208,25 +230,8 @@ def test_link_sem_vtower_configurado_e_indisponivel_e_nada_entra_na_fila(app_cli
 
 @pytest.fixture
 def fake_vtower_copying(tmp_path: Path, video: Path) -> Path:
-    root = tmp_path / "vtower"
-    (root / "vtower").mkdir(parents=True)
-    (root / "vtower" / "__init__.py").write_text("")
-    (root / "vtower" / "downloader.py").write_text(
-        textwrap.dedent(
-            f'''
-            """vTower SIMULADO: "baixa" copiando um vídeo sintético local; não acessa a internet."""
-            import shutil
-            from pathlib import Path
-
-            def baixar(url, destino):
-                alvo = Path(destino) / "baixado.mp4"
-                shutil.copyfile({str(video)!r}, alvo)
-                return {{"arquivo": str(alvo), "title": "Título do vídeo", "id": "1", "webpage_url": url}}
-            '''
-        ),
-        encoding="utf-8",
-    )
-    return root
+    """vTower SIMULADO com o contrato real: "baixa" copiando o vídeo sintético; não acessa a internet."""
+    return fake_vtower(tmp_path / "vtower", source=video, title="Título do vídeo")
 
 
 def test_link_publico_baixado_pelo_vtower_vira_projeto(fake_vtower_copying: Path, settings: Settings) -> None:
@@ -253,3 +258,5 @@ def test_link_publico_baixado_pelo_vtower_vira_projeto(fake_vtower_copying: Path
     assert workspace["project"]["name"] == "Título do vídeo"
     assert workspace["media"][0]["source_url"] == url
     assert workspace["imports"][0]["package_kind"] == "public_url"
+    download = workspace["media"][0]["provenance"]["download"]["tool"]
+    assert download["argument_types"]["destino"].endswith("Path") and "vazio" in download["cookies"]

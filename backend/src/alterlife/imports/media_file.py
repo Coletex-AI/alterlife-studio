@@ -75,6 +75,39 @@ def aspect_ratio(width: int | None, height: int | None) -> str:
     return f"{w}:{h}"
 
 
+# Contêiner do ffprobe (``format_name``) → extensões que correspondem ao conteúdo (a primeira é a preferida).
+_CONTAINER_EXTENSIONS = (
+    ("mov,mp4", (".mp4", ".mov", ".m4v", ".3gp")),
+    ("matroska", (".mkv", ".webm")),
+    ("avi", (".avi",)),
+    ("flv", (".flv",)),
+    ("mpegts", (".ts",)),
+)
+_CONTAINER_NAMES = {
+    ".mp4": "MP4",
+    ".mkv": "Matroska",
+    ".webm": "WebM",
+    ".avi": "AVI",
+    ".flv": "FLV",
+    ".ts": "MPEG-TS",
+}
+
+
+def content_extension(probe: MediaProbe, current: str) -> str:
+    """Extensão que corresponde ao conteúdo. O vTower renomeia o que baixou para o nome pedido pelo estúdio
+    (``video.mp4``), mesmo quando o yt-dlp entregou WebM/Matroska; a extensão certa vem do ffprobe."""
+    current = current.lower()
+    for prefix, extensions in _CONTAINER_EXTENSIONS:
+        if probe.container.startswith(prefix):
+            if current in extensions:
+                return current
+            if prefix == "matroska":
+                webm = (probe.video_codec or "").lower() in ("vp8", "vp9", "av1")
+                return ".webm" if webm else ".mkv"
+            return extensions[0]
+    return current
+
+
 def fingerprint(sha256: str) -> str:
     return hashlib.sha256(f"video|{sha256}".encode()).hexdigest()
 
@@ -176,9 +209,22 @@ def register_media_project(
 
     project_id, import_id, media_id = str(uuid.uuid4()), str(uuid.uuid4()), str(uuid.uuid4())
     file_name = safe_file_name(original_name)
+    diagnostics = _diagnostics(info, original_name)
+    named, real = Path(file_name).suffix, content_extension(info, Path(file_name).suffix)
+    if real != named:
+        file_name = f"{Path(file_name).stem}{real}"
+        diagnostics.append(
+            Diagnostic(
+                level="info",
+                code="extension_from_content",
+                message=(
+                    f"O arquivo chegou como {named}, mas o conteúdo é {_CONTAINER_NAMES.get(real, real)}: guardado "
+                    f"como {real} (o conteúdo não foi alterado)."
+                ),
+            )
+        )
     project_dir = store.project_dir(project_id)
     target = project_dir / "source" / file_name
-    diagnostics = _diagnostics(info, original_name)
     name = (project_name or "").strip() or Path(original_name).stem.strip() or "Vídeo novo"
     now = utc_now()
     try:

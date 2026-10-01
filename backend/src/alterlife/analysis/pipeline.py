@@ -142,20 +142,13 @@ def analysis_steps(handlers: Handlers, job: JobView, *, from_register: bool) -> 
                 "profile": profile,
                 "reason": "O vídeo não tem áudio para transcrever.",
             }
-        model = settings.tvideo_model if profile == "basic" else settings.tvideo_model_precise
-        if model is None:
-            raise StepUnavailable(
-                "O perfil preciso não está configurado: informe tvideo_modelo_preciso em alterlife.toml com um modelo "
-                "que já esteja no computador.",
-                code="precise_not_configured",
-            )
-        ctx.progress(0.05, f"Transcrevendo com o TVideo (modelo {model})…", force=True)
+        ctx.progress(0.05, "Transcrevendo com o TVideo…", force=True)
         try:
             result = local_tools.run_tvideo_transcribe(
                 settings,
                 Path(prep["wav_path"]),
                 duration_us=prep["duration_us"],
-                model=model,
+                profile=profile,
                 language=params.speech_language,
                 word_timestamps=True,
                 cancel=ctx.cancelled,
@@ -182,7 +175,8 @@ def analysis_steps(handlers: Handlers, job: JobView, *, from_register: bool) -> 
             "language": result.language,
             "language_source": "informado" if params.speech_language else "detectado pela ferramenta",
             "words_available": result.words_available,
-            "words_requested": True,
+            "words_requested": bool(result.method.get("word_timestamps_requested")),
+            "words_unavailable_reason": result.method.get("word_timestamps_unavailable"),
             "notes": result.notes,
             "method": result.method,
             "elapsed_s": round(result.elapsed_s, 3),
@@ -309,6 +303,7 @@ def analysis_steps(handlers: Handlers, job: JobView, *, from_register: bool) -> 
             "available": bool(speech.get("available")),
             "reason": speech.get("reason") or ctx.outputs.get("transcribe", {}).get("reason"),
             "words_requested": bool(speech.get("words_requested")),
+            "words_unavailable_reason": speech.get("words_unavailable_reason"),
         }
         found = points.attention_points(
             prep["duration_us"],

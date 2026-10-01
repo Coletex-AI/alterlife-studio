@@ -35,6 +35,15 @@ SKIP_DIRS = {".venv", "venv", "env", ".env", ".git", "__pycache__", "node_module
 WHISPER_SIZES_MB = {"tiny": 75, "base": 142, "small": 466, "medium": 1500, "large": 2900, "large-v2": 2900,
                     "large-v3": 2900, "turbo": 1600}  # fmt: skip
 TOOL_LABELS = {"vtower": "vTower (baixar link)", "tvideo": "TVideo (transcrever)"}
+# vTower: ``destino`` é o arquivo final (o produzido é renomeado para ele); a extensão real sai do ffprobe depois.
+DOWNLOAD_FILE_NAME = "video.mp4"
+# Arquivo de cookies VAZIO criado pelo estúdio: passado como ``cookiefile`` para o vTower não cair no arquivo padrão
+# (``~/vTower/.vtower/cookies.txt``). O estúdio nunca lê, copia nem altera o arquivo padrão.
+EMPTY_COOKIES = (
+    "# Netscape HTTP Cookie File\n"
+    "# AlterLife Studio: arquivo vazio de propósito. Nenhum cookie guardado é enviado ao baixar.\n"
+)
+NO_COOKIES_TEXT = "nenhum: o estúdio passou um arquivo de cookies vazio (cookiefile); o arquivo padrão do vTower não é usado"
 FOLDER_NAMES = {"vtower": ("vtower", "vTower", "VTower"), "tvideo": ("Tvideo", "TVideo", "tvideo")}
 
 _BLOCKED = re.compile(
@@ -58,16 +67,20 @@ _MODEL_MISSING = re.compile(
 class ModelFile(BaseModel):
     name: str
     file: str
+    kind: str | None = None  # openai-whisper | whisper.cpp | Hugging Face | CTranslate2
     folder: str
     size_bytes: int
 
 
 class ProfileModel(BaseModel):
-    """Modelo de um perfil de transcrição: ``model`` None = perfil não configurado."""
+    """Um perfil de transcrição e se ele pode rodar com o TVideo instalado."""
 
     profile: str  # basic | precise
-    model: str | None
-    present: bool
+    model: str | None  # None = não configurado / não informado pela ferramenta
+    present: bool | None  # None = não dá para conferir (modelo escolhido pela ferramenta e não informado)
+    usable: bool = True
+    reason: str | None = None
+    source: str = "estúdio"  # estúdio (parâmetro da função) | TVideo (configuração da própria ferramenta)
 
 
 class ToolReport(BaseModel):
@@ -85,7 +98,11 @@ class ToolReport(BaseModel):
     versions: dict[str, str] = {}
     models: list[ModelFile] = []
     profiles: list[ProfileModel] = []
-    gpu: str | None = None
+    # O que a função aceita (vTower: destino e cookies; TVideo: modelo, idioma, tempos por palavra).
+    capabilities: dict[str, Any] = {}
+    config_model: str | None = None  # modelo que o TVideo escolhe sozinho, se ele o expõe
+    config_model_source: str | None = None
+    gpu: str | None = None  # detecção pelas bibliotecas instaladas; não é o dispositivo usado de fato
     problem: str | None = None
     next_action: str | None = None
     elapsed_ms: int | None = None
@@ -272,14 +289,29 @@ def _model_dirs(folder: Path, extra: Path | None = None) -> list[str]:
     return list(unique)
 
 
-# Arquivos do openai-whisper que não têm o nome do modelo.
+# Nomes dos modelos Whisper e os arquivos do openai-whisper que não têm o nome do modelo.
+WHISPER_NAMES = {
+    "tiny", "tiny.en", "base", "base.en", "small", "small.en", "medium", "medium.en", "large", "large-v1",
+    "large-v2", "large-v3", "large-v3-turbo", "turbo", "distil-large-v2", "distil-large-v3", "distil-medium.en",
+    "distil-small.en",
+}  # fmt: skip
 _WHISPER_FILE_NAMES = {"large": "large-v3", "turbo": "large-v3-turbo"}
 MODEL_SEARCH_DEPTH = 4
 
 
+def _whisper_dir_model(name: str) -> str | None:
+    lowered = name.lower()
+    if lowered.startswith("models--"):
+        lowered = lowered.split("--")[-1]
+    if "whisper" not in lowered:
+        return None
+    return lowered.split("whisper-", 1)[-1] if "whisper-" in lowered else lowered
+
+
 def find_model(model: str, dirs: list[str]) -> str | None:
-    """Onde está ``model`` neste computador: arquivo ``<nome>.pt`` do openai-whisper, pasta
-    ``models--…--faster-whisper-<nome>`` (ou ``models--org--nome`` para o id ``org/nome``) do Hugging Face ou um
+    """Onde está ``model`` neste computador, com as mesmas regras da lista do diagnóstico: ``<nome>.pt``
+    (openai-whisper), ``ggml-<nome>.bin`` (whisper.cpp), pasta ``models--…--faster-whisper-<nome>`` do Hugging Face
+    (ou ``models--org--nome`` para o id ``org/nome``), pasta CTranslate2 ``*whisper-<nome>`` com ``model.bin``, ou um
     caminho dado diretamente. ``None`` se não achar."""
     direct = Path(model)
     if len(direct.parts) > 1 and direct.exists():
@@ -297,15 +329,19 @@ def find_model(model: str, dirs: list[str]) -> str | None:
                 else []
             )
             for name in files:
-                stem, suffix = os.path.splitext(name)
-                if suffix.lower() in (".pt", ".bin") and stem.lower() in names:
+                stem, suffix = os.path.splitext(name.lower())
+                if (suffix == ".pt" and stem in names) or (suffix == ".bin" and stem.removeprefix("ggml-") in names
+                                                           and stem.startswith("ggml-")):  # fmt: skip
                     return os.path.join(root, name)
             for name in subdirs:
-                lowered = name.lower()
-                if lowered == repo_dir or (
-                    lowered.startswith("models--") and any(lowered.endswith(f"whisper-{n}") for n in names)
+                path = os.path.join(root, name)
+                if name.lower() == repo_dir:
+                    return path
+                found = _whisper_dir_model(name)
+                if found in names and (
+                    name.startswith("models--") or os.path.isfile(os.path.join(path, "model.bin"))
                 ):
-                    return os.path.join(root, name)
+                    return path
     return None
 
 
@@ -323,6 +359,11 @@ def _child_env(extra: dict[str, str] | None = None) -> dict[str, str]:
     return env
 
 
+def runner_command(python: Path, request_path: Path, response_path: Path) -> list[str]:
+    """``-B``: sem bytecode na pasta da ferramenta; ``-X utf8``: saída e arquivos em UTF-8 também no Windows."""
+    return [str(python), "-B", "-X", "utf8", str(RUNNER), str(request_path), str(response_path)]
+
+
 def _run_runner(
     location: ToolLocation,
     request: dict[str, Any],
@@ -338,15 +379,7 @@ def _run_runner(
         request_path.write_text(json.dumps({**request, "tool_dir": str(location.folder)}), encoding="utf-8")
         try:
             run = run_process(
-                [
-                    str(location.python),
-                    "-B",
-                    "-X",
-                    "utf8",
-                    str(RUNNER),
-                    str(request_path),
-                    str(response_path),
-                ],
+                runner_command(location.python, request_path, response_path),
                 timeout_s=timeout_s,
                 cwd=work,
                 env=_child_env(extra_env),
@@ -373,14 +406,106 @@ def _run_runner(
         return response
 
 
-def _gpu_text(gpu: dict[str, Any] | None) -> str | None:
-    if not gpu:
+def _device_text(devices: dict[str, Any] | None) -> str | None:
+    """O que as bibliotecas de inferência instaladas no TVideo VEEM. O dispositivo usado de fato é decidido pelo
+    TVideo na hora (ex.: pelo CTranslate2) e o estúdio não o mede: o texto nunca afirma "roda na GPU/CPU"."""
+    if not devices:
         return None
-    if not gpu.get("torch"):
-        return None  # sem torch, o estúdio não sabe dizer se há GPU
-    if gpu.get("cuda"):
-        return f"GPU com CUDA: {gpu.get('device') or 'disponível'}"
-    return "Sem GPU com CUDA: o Whisper roda na CPU (mais lento)."
+    parts = []
+    ct2 = devices.get("ctranslate2")
+    if ct2 is not None:
+        count = ct2.get("cuda_devices")
+        parts.append(
+            f"CTranslate2 vê {count} GPU(s) CUDA"
+            if isinstance(count, int)
+            else "CTranslate2: detecção falhou"
+        )
+    torch = devices.get("torch")
+    if torch is not None:
+        if "error" in torch:
+            parts.append("torch: detecção falhou")
+        else:
+            parts.append(
+                f"torch vê CUDA ({torch.get('device')})" if torch.get("cuda") else "torch não vê CUDA"
+            )
+    if not parts:
+        return None
+    return (
+        " · ".join(parts)
+        + " (detecção; o dispositivo usado é escolhido pelo TVideo e não é medido pelo estúdio)"
+    )
+
+
+def _tvideo_profiles(
+    settings: Settings, caps: dict[str, Any], config: str | None, dirs: list[str]
+) -> list[ProfileModel]:
+    """Perfis conforme o que a função do TVideo aceita. Se ela não recebe o modelo, o estúdio não escolhe modelo:
+    o perfil básico é "o modelo da configuração do TVideo" e o perfil preciso fica indisponível."""
+    if caps.get("model"):
+        profiles = []
+        for profile, model in (("basic", settings.tvideo_model), ("precise", settings.tvideo_model_precise)):
+            if model is None:
+                profiles.append(ProfileModel(profile=profile, model=None, present=False, usable=False, reason=(
+                    "Não configurado: defina tvideo_modelo_preciso no alterlife.toml com um modelo que já esteja no "
+                    "computador."
+                )))  # fmt: skip
+                continue
+            present = find_model(model, dirs) is not None
+            profiles.append(ProfileModel(profile=profile, model=model, present=present, usable=present, reason=None
+                                         if present else _missing_text(model, dirs)))  # fmt: skip
+        return profiles
+    present = find_model(config, dirs) is not None if config else None
+    basic = ProfileModel(
+        profile="basic",
+        model=config,
+        present=present,
+        usable=present is not False,
+        reason=_missing_text(config, dirs) if present is False and config else None,
+        source="TVideo",
+    )
+    precise = ProfileModel(
+        profile="precise",
+        model=None,
+        present=None,
+        usable=False,
+        source="TVideo",
+        reason=(
+            "O TVideo instalado não recebe o modelo: ele usa o da própria configuração"
+            f"{f' ({config})' if config else ''}. O estúdio não consegue aplicar outro modelo, então o perfil "
+            "preciso fica indisponível com este TVideo."
+        ),
+    )
+    return [basic, precise]
+
+
+def _missing_text(model: str, dirs: list[str]) -> str:
+    size = WHISPER_SIZES_MB.get(model)
+    size_text = f" (≈{size} MB)" if size else ""
+    where = "; ".join(dirs) or "nenhuma pasta de modelos existe"
+    return (
+        f"O modelo “{model}”{size_text} não está neste computador, e o estúdio não baixa modelos sozinho. "
+        f"Procurei em: {where}. Use um modelo já presente (veja Ambiente › Ferramentas locais), obtenha este "
+        "pelo próprio TVideo ou, se ele estiver em outra pasta, informe tvideo_pasta_modelos no alterlife.toml."
+    )
+
+
+def _capabilities(name: str, function_info: dict[str, Any]) -> dict[str, Any]:
+    roles = function_info.get("roles") or {}
+    annotations = function_info.get("annotations") or {}
+    if name == "vtower":
+        dest = roles.get("dest_file") or roles.get("dest_dir")
+        return {
+            "destination": "arquivo" if "dest_file" in roles else "pasta" if "dest_dir" in roles else None,
+            "destination_parameter": dest,
+            "destination_type": annotations.get(dest) if dest else None,
+            "cookies_parameter": roles.get("cookies"),
+            "cookies_controllable": "cookies" in roles,
+        }
+    return {
+        "model": "model" in roles,
+        "language": "language" in roles,
+        "word_timestamps": "word_timestamps" in roles,
+    }
 
 
 def probe_tool(settings: Settings, name: str, *, run: bool = True) -> ToolReport:
@@ -418,7 +543,7 @@ def probe_tool(settings: Settings, name: str, *, run: bool = True) -> ToolReport
                 "model_dirs": _model_dirs(location.folder, settings.tvideo_models_dir)
                 if name == "tvideo"
                 else [],
-                "load_torch": name == "tvideo",
+                "detect_devices": name == "tvideo",
             },
             timeout_s=settings.tool_probe_timeout_s,
         )
@@ -433,7 +558,10 @@ def probe_tool(settings: Settings, name: str, *, run: bool = True) -> ToolReport
     report.signature = function_info.get("signature")
     report.parameters = function_info.get("parameters") or []
     report.models = [ModelFile(**m) for m in response.get("models") or []]
-    report.gpu = _gpu_text(response.get("gpu"))
+    report.gpu = _device_text(response.get("devices"))
+    report.capabilities = _capabilities(name, function_info)
+    config = response.get("config_model") or {}
+    report.config_model, report.config_model_source = config.get("value"), config.get("source")
     if not response.get("ok"):
         error = response.get("error") or {}
         report.problem = f"Não consegui usar {module}.{function}: {error.get('type', '')} {error.get('message', '')}".strip()
@@ -448,33 +576,34 @@ def probe_tool(settings: Settings, name: str, *, run: bool = True) -> ToolReport
         report.versions["yt-dlp"] = "não encontrado neste ambiente"
     if name == "tvideo":
         dirs = _model_dirs(location.folder, settings.tvideo_models_dir)
-        report.profiles = [
-            ProfileModel(
-                profile=profile, model=model, present=bool(model) and find_model(model, dirs) is not None
-            )
-            for profile, model in (
-                ("basic", settings.tvideo_model),
-                ("precise", settings.tvideo_model_precise),
-            )
-        ]
+        report.profiles = _tvideo_profiles(settings, report.capabilities, report.config_model, dirs)
     return report
 
 
-_probe_cache: dict[tuple, tuple[float, LocalToolsReport]] = {}
+_probe_cache: dict[tuple, tuple[float, ToolReport]] = {}
 
 
-def probe_local_tools(settings: Settings, *, run: bool = True, max_age_s: float = 0) -> LocalToolsReport:
-    """Diagnóstico do vTower e do TVideo (estado, origem, Python, função, assinatura, versões, modelos)."""
-    key = (settings.vtower_dir, settings.vtower_python, settings.tvideo_dir, settings.tvideo_python,
+def probe_tool_cached(settings: Settings, name: str, *, run: bool = True, max_age_s: float = 0) -> ToolReport:
+    """Diagnóstico de uma ferramenta, reaproveitado por ``max_age_s`` segundos (0 = sempre de novo)."""
+    key = (name, settings.vtower_dir, settings.vtower_python, settings.tvideo_dir, settings.tvideo_python,
            settings.tool_search_dirs, settings.tvideo_model, settings.tvideo_model_precise,
            settings.tvideo_models_dir, run)  # fmt: skip
     cached = _probe_cache.get(key)
     if cached and max_age_s > 0 and time.time() - cached[0] < max_age_s:
         return cached[1]
-    report = LocalToolsReport(tools=[probe_tool(settings, "vtower", run=run), probe_tool(settings, "tvideo", run=run)],
-                              checked_at=time.time())  # fmt: skip
-    _probe_cache[key] = (report.checked_at, report)
+    report = probe_tool(settings, name, run=run)
+    _probe_cache[key] = (time.time(), report)
     return report
+
+
+def probe_local_tools(settings: Settings, *, run: bool = True, max_age_s: float = 0) -> LocalToolsReport:
+    """Diagnóstico do vTower e do TVideo (estado, origem, Python, função, assinatura, capacidades, versões, modelos)."""
+    return LocalToolsReport(
+        tools=[
+            probe_tool_cached(settings, name, run=run, max_age_s=max_age_s) for name in ("vtower", "tvideo")
+        ],
+        checked_at=time.time(),
+    )
 
 
 def _require(settings: Settings, name: str) -> tuple[ToolLocation, str, str]:
@@ -505,6 +634,14 @@ def _signature_problem(name: str, response: dict[str, Any], module: str, functio
     error = response.get("error") or {}
     if error.get("code") == "signature_not_recognized":
         params = ", ".join((response.get("function") or {}).get("parameters") or [])
+        if "cookies" in (error.get("missing_roles") or []) and not error.get("unknown_required"):
+            raise ToolUnavailable(
+                f"{TOOL_LABELS[name]}: {module}.{function}({params}) não aceita um arquivo de cookies (cookiefile), "
+                "então o estúdio não consegue garantir um download público sem cookies e ela não foi chamada.",
+                code="cookies_not_controllable",
+                tool=name,
+                parameters=params,
+            )
         raise ToolUnavailable(
             f"{TOOL_LABELS[name]}: a assinatura de {module}.{function}({params}) não foi reconhecida, então ela não "
             "foi chamada. Informe ao desenvolvimento os parâmetros acima.",
@@ -563,19 +700,28 @@ def run_vtower_download(
     destination.mkdir(parents=True, exist_ok=True)
     before = {p.name for p in destination.iterdir()}
     started = time.time()
-    response = _run_runner(
-        location,
-        {
-            "action": "call",
-            "module": module,
-            "function": function,
-            "needed": ["url"],
-            "values": {"url": url, "dest": str(destination)},
-            "chdir": str(destination),
-        },
-        timeout_s=settings.download_timeout_s,
-        cancel=cancel,
-    )
+    with tempfile.TemporaryDirectory(prefix="alterlife-sem-cookies-") as private:
+        # Contrato real: ``destino: Path`` = arquivo final; ``cookiefile`` explícito (vazio) desliga o arquivo padrão.
+        no_cookies = Path(private) / "sem-cookies.txt"
+        no_cookies.write_text(EMPTY_COOKIES, encoding="utf-8")
+        response = _run_runner(
+            location,
+            {
+                "action": "call",
+                "module": module,
+                "function": function,
+                "needed": ["url", ["dest_file", "dest_dir"], "cookies"],
+                "values": {
+                    "url": url,
+                    "dest_file": str(destination / DOWNLOAD_FILE_NAME),
+                    "dest_dir": str(destination),
+                    "cookies": str(no_cookies),
+                },
+                "chdir": str(destination),
+            },
+            timeout_s=settings.download_timeout_s,
+            cancel=cancel,
+        )
     _signature_problem("vtower", response, module, function)
     if not response.get("ok"):
         error = response.get("error") or {}
@@ -633,6 +779,8 @@ def run_vtower_download(
             "python": response.get("python"),
             "versions": response.get("versions") or {},
             "used_parameters": response.get("used_parameters") or [],
+            "argument_types": response.get("argument_types") or {},
+            "cookies": NO_COOKIES_TEXT,
         },
         elapsed_s=time.time() - started,
     )
@@ -739,35 +887,65 @@ def normalize_transcription(
     return ordered, (str(language) if language else None), words_seen and any(s.words for s in ordered), notes
 
 
+# O diagnóstico (capacidades, modelo da configuração do TVideo) vale por alguns minutos antes de cada transcrição.
+CAPABILITIES_MAX_AGE_S = 600
+NO_WORDS_TEXT = "a função do TVideo instalado não aceita tempos por palavra (word_timestamps): fica só o tempo de cada fala"
+
+
 def run_tvideo_transcribe(
     settings: Settings,
     audio: Path,
     *,
     duration_us: int,
+    profile: str = "basic",
     model: str | None = None,
     language: str | None = None,
     word_timestamps: bool = True,
     cancel: Callable[[], bool] | None = None,
 ) -> TranscriptionResult:
-    """Transcreve ``audio`` com o ``transcribe_audio`` do TVideo, só com modelos já presentes (modo offline)."""
+    """Transcreve ``audio`` com o ``transcribe_audio`` do TVideo, conforme o que a função dele aceita.
+
+    - Se ela recebe o modelo, o estúdio passa o do perfil (``model`` substitui, nos testes) e confere antes que ele
+      está no computador (o openai-whisper baixaria sozinho um modelo ausente).
+    - Se ela não recebe (o TVideo real: ``transcribe_audio(audio_path, language=None)``), o modelo é o da
+      configuração do TVideo; o perfil preciso fica indisponível e o registro diz que o modelo não foi escolhido
+      pelo estúdio.
+    - Tempos por palavra só são pedidos se a função aceitar; senão, o motivo fica registrado.
+    """
     location, module, function = _require(settings, "tvideo")
-    chosen = model or settings.tvideo_model
-    # O openai-whisper baixa sozinho um modelo ausente (de um endereço próprio; o modo offline do Hugging Face não o
-    # impede). Por isso o estúdio confere antes de chamar e não chama o TVideo sem o modelo no computador.
+    report = probe_tool_cached(settings, "tvideo", max_age_s=CAPABILITIES_MAX_AGE_S)
+    if report.state != "available":
+        raise ToolUnavailable(
+            f"TVideo indisponível: {report.problem or 'diagnóstico sem resposta'}",
+            code="not_usable",
+            tool="tvideo",
+        )
+    caps = report.capabilities
+    chosen_profile = next((p for p in report.profiles if p.profile == profile), None)
     assert location.folder is not None
     dirs = _model_dirs(location.folder, settings.tvideo_models_dir)
-    if find_model(chosen, dirs) is None:
-        size = WHISPER_SIZES_MB.get(chosen)
-        size_text = f" (≈{size} MB)" if size else ""
-        where = "; ".join(dirs) or "nenhuma pasta de modelos existe"
-        raise ToolUnavailable(
-            f"O modelo “{chosen}”{size_text} não está neste computador, e o estúdio não baixa modelos sozinho. "
-            f"Procurei em: {where}. Use um modelo já presente (veja Ambiente › Ferramentas locais), obtenha este "
-            "pelo próprio TVideo ou, se ele estiver em outra pasta, informe tvideo_pasta_modelos no alterlife.toml.",
-            code="model_missing",
-            tool="tvideo",
-            model=chosen,
-        )
+    if caps.get("model"):
+        chosen = model or (chosen_profile.model if chosen_profile else None)
+        if chosen is None:
+            raise ToolUnavailable(
+                (chosen_profile.reason if chosen_profile else None) or "Perfil sem modelo configurado.",
+                code="precise_not_configured",
+                tool="tvideo",
+            )
+        if find_model(chosen, dirs) is None:
+            raise ToolUnavailable(
+                _missing_text(chosen, dirs), code="model_missing", tool="tvideo", model=chosen
+            )
+    else:
+        if model is not None or (chosen_profile is not None and not chosen_profile.usable):
+            raise ToolUnavailable(
+                (chosen_profile.reason if chosen_profile and not chosen_profile.usable else None)
+                or "O TVideo instalado não recebe o modelo; o estúdio não consegue aplicar outro.",
+                code="model_not_selectable",
+                tool="tvideo",
+            )
+        chosen = None
+    wants_words = bool(word_timestamps and caps.get("word_timestamps"))
     started = time.time()
     response = _run_runner(
         location,
@@ -780,7 +958,7 @@ def run_tvideo_transcribe(
                 "audio": str(audio),
                 "model": chosen,
                 "language": language,
-                "word_timestamps": True if word_timestamps else None,
+                "word_timestamps": True if wants_words else None,
             },
         },
         timeout_s=settings.transcription_timeout_s,
@@ -788,18 +966,19 @@ def run_tvideo_transcribe(
         extra_env={"HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1"},
     )
     _signature_problem("tvideo", response, module, function)
+    config = (response.get("config_model") or {}).get("value") or report.config_model
     if not response.get("ok"):
         error = response.get("error") or {}
         text = f"{error.get('type', '')} {error.get('message', '')}\n{response.get('_stderr_tail', '')}"
         if _MODEL_MISSING.search(text):
-            size = WHISPER_SIZES_MB.get(chosen)
-            size_text = f" (≈{size} MB)" if size else ""
+            missing = chosen or config or "do TVideo"
             raise ToolUnavailable(
-                f"O modelo “{chosen}”{size_text} não está neste computador, e o estúdio não baixa modelos sozinho. "
-                "Use um modelo já presente (veja Ambiente › Ferramentas locais) ou obtenha este pelo próprio TVideo.",
+                f"O modelo “{missing}” não está neste computador (o TVideo, em modo offline, não o encontrou), e o "
+                "estúdio não baixa modelos sozinho. Use um modelo já presente (veja Ambiente › Ferramentas locais) "
+                "ou obtenha este pelo próprio TVideo.",
                 code="model_missing",
                 tool="tvideo",
-                model=chosen,
+                model=missing,
             )
         detail = (error.get("message") or "").strip()[:800]
         raise ToolFailed(
@@ -810,6 +989,8 @@ def run_tvideo_transcribe(
     raw = response.get("result")
     segments, detected, words, notes = normalize_transcription(raw, duration_us)
     used = response.get("used_parameters") or []
+    model_passed = chosen is not None and any(p in used for p in ("model", "modelo", "model_name", "model_size",
+                                                                     "modelo_whisper"))  # fmt: skip
     return TranscriptionResult(
         segments=segments,
         language=detected or language,
@@ -818,15 +999,23 @@ def run_tvideo_transcribe(
         method={
             "tool": "TVideo",
             "function": f"{module}.{function}",
-            "model": chosen
-            if any(p in used for p in ("model", "modelo", "model_name", "model_size", "modelo_whisper"))
-            else None,
+            "profile": profile,
+            # O modelo efetivo: o passado pelo estúdio, ou o que o TVideo informa na configuração dele.
+            "model": chosen if model_passed else config,
+            "model_source": "estúdio (parâmetro da função)"
+            if model_passed
+            else ("configuração do TVideo" if config else "escolhido pelo TVideo (não informado)"),
             "model_requested": chosen,
+            "model_selectable": bool(caps.get("model")),
             "language_requested": language,
-            "word_timestamps_requested": word_timestamps,
+            "word_timestamps_requested": wants_words,
+            "word_timestamps_unavailable": None if caps.get("word_timestamps") else NO_WORDS_TEXT,
             "used_parameters": used,
+            "argument_types": response.get("argument_types") or {},
             "python": response.get("python"),
             "versions": response.get("versions") or {},
+            "device": None,
+            "device_note": "não medido pelo estúdio; " + (report.gpu or "sem detecção"),
             "source": raw.get("source") if isinstance(raw, dict) else None,
             "offline": True,
         },

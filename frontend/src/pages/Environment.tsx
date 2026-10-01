@@ -1,7 +1,7 @@
 import { CircleCheck, Cpu, Database, Film, FolderSearch, RefreshCw, Server, ShieldCheck, TriangleAlert, Wrench, type LucideIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { api, errorMessage } from "../api/client";
-import type { ToolReport } from "../api/types";
+import type { ProfileModel, ToolReport } from "../api/types";
 import { megabytes } from "../lib/analysis";
 import { Button, Callout, cx } from "../components/ui";
 import { useResource } from "../lib/useResource";
@@ -43,9 +43,39 @@ const TOOL_STATE: Record<ToolReport["state"], { ok: boolean; text: string }> = {
 };
 
 const TOOL_USE: Record<string, string> = {
-  vtower: "Baixa links públicos (o estúdio chama vtower.downloader.baixar). Sem login nem cookies.",
+  vtower:
+    "Baixa links públicos (o estúdio chama vtower.downloader.baixar). Sem login e sem cookies: o estúdio passa um arquivo de cookies vazio, então o arquivo padrão do vTower não é usado.",
   tvideo: "Transcreve as falas no seu computador (o estúdio chama transcribe_audio, só com modelos já presentes).",
 };
+
+function yesNo(value: unknown): string {
+  return value === true ? "sim" : value === false ? "não" : "?";
+}
+
+/** O que a função aceita, dito por extenso (a partir da assinatura inspecionada). */
+function capabilityText(tool: ToolReport): string | null {
+  const caps = tool.capabilities ?? {};
+  if (Object.keys(caps).length === 0) return null;
+  if (tool.name === "vtower") {
+    const dest = caps.destination === "arquivo" ? "arquivo final" : caps.destination === "pasta" ? "pasta" : "não reconhecido";
+    const type = caps.destination_type ? ` (${String(caps.destination_type)})` : "";
+    const cookies = caps.cookies_controllable
+      ? "o estúdio passa um arquivo vazio"
+      : "a função não aceita cookiefile: o estúdio não a chama";
+    return `destino: ${dest}${type} · cookies: ${cookies}`;
+  }
+  return `modelo escolhido pelo estúdio: ${yesNo(caps.model)} · idioma: ${yesNo(caps.language)} · tempos por palavra: ${yesNo(caps.word_timestamps)}`;
+}
+
+function profileText(p: ProfileModel): string {
+  if (p.usable === false) {
+    if (p.source === "TVideo" && p.profile === "precise") return "indisponível (o TVideo não recebe o modelo)";
+    if (p.model === null) return "não configurado";
+    return `${p.model} (não encontrado: não será baixado)`;
+  }
+  const where = p.present === true ? "no computador" : p.present === null ? "não conferido" : "não encontrado";
+  return `${p.model ?? "modelo do TVideo"} (${where}${p.source === "TVideo" ? ", configuração do TVideo" : ""})`;
+}
 
 function ToolCard({ tool }: { tool: ToolReport }) {
   return (
@@ -93,12 +123,28 @@ function ToolCard({ tool }: { tool: ToolReport }) {
               </dd>
             </div>
           )}
+          {tool.state === "available" && capabilityText(tool) && (
+            <div>
+              <dt>Aceita</dt>
+              <dd>{capabilityText(tool)}</dd>
+            </div>
+          )}
+          {tool.name === "tvideo" && tool.state === "available" && tool.capabilities?.model === false && (
+            <div>
+              <dt>Modelo usado</dt>
+              <dd>
+                {tool.config_model
+                  ? `${tool.config_model} (configuração do TVideo: ${tool.config_model_source ?? "?"}; o estúdio não o escolhe)`
+                  : "escolhido pelo TVideo e não informado por ele"}
+              </dd>
+            </div>
+          )}
           {tool.name === "tvideo" && tool.state === "available" && (
             <div>
               <dt>Modelos</dt>
               <dd>
                 {tool.models.length > 0
-                  ? tool.models.map((m) => `${m.name} (${megabytes(m.size_bytes) ?? "?"})`).join(", ")
+                  ? tool.models.map((m) => `${m.name} (${[m.kind, megabytes(m.size_bytes)].filter(Boolean).join(", ") || "?"})`).join(", ")
                   : "nenhum arquivo de modelo encontrado nas pastas conhecidas; sem o modelo no computador, o estúdio não chama a transcrição. Se os modelos estiverem em outra pasta, informe tvideo_pasta_modelos no alterlife.toml."}
               </dd>
             </div>
@@ -108,19 +154,14 @@ function ToolCard({ tool }: { tool: ToolReport }) {
               <dt>Perfis</dt>
               <dd>
                 {(tool.profiles ?? [])
-                  .map(
-                    (p) =>
-                      `${p.profile === "basic" ? "básico" : "preciso"}: ${
-                        p.model === null ? "não configurado" : `${p.model} (${p.present ? "no computador" : "não encontrado: não será baixado"})`
-                      }`,
-                  )
+                  .map((p) => `${p.profile === "basic" ? "básico" : "preciso"}: ${profileText(p)}`)
                   .join(" · ")}
               </dd>
             </div>
           )}
           {tool.gpu && (
             <div>
-              <dt>GPU</dt>
+              <dt>GPU (detecção)</dt>
               <dd>{tool.gpu}</dd>
             </div>
           )}

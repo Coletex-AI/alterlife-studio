@@ -83,8 +83,9 @@ test("vídeo do computador: envio, análise em segundo plano, Estúdio com rascu
   await page.getByRole("navigation", { name: "Páginas do projeto" }).getByRole("link", { name: /Análise/ }).click();
   const run = page.getByTestId("analysis-run");
   await expect(run).toContainText("Rascunho no projeto.");
-  await expect(run.getByTestId("speech-summary")).toContainText("TVideo · Whisper base");
-  await expect(run.getByTestId("analysis-points")).toContainText("Fala duvidosa");
+  await expect(run.getByTestId("speech-summary")).toContainText("TVideo · Whisper base (configuração do TVideo)");
+  await expect(run.getByTestId("speech-summary")).toContainText("sem tempo por palavra (a ferramenta não oferece)");
+  await expect(run.getByTestId("analysis-points")).toContainText("Tempos por palavra indisponíveis");
   // Cabeçalho + um limite entre cada par de blocos.
   await expect(run.getByTestId("analysis-boundaries").getByRole("row")).toHaveCount(blockCount);
   const firstFrame = run.getByTestId("analysis-frames").getByRole("img").first();
@@ -93,8 +94,8 @@ test("vídeo do computador: envio, análise em segundo plano, Estúdio com rascu
   await audit(page, "análise: rascunho");
   await shot(page, "43-analise-rascunho", true);
 
-  const doubtful = run.getByTestId("analysis-points").getByRole("listitem").filter({ hasText: "Fala duvidosa" });
-  await doubtful.getByRole("button", { name: /Ir ao trecho/ }).click();
+  const point = run.getByTestId("analysis-points").getByRole("listitem").filter({ hasText: "Tempos por palavra indisponíveis" });
+  await point.getByRole("button", { name: /Ir ao trecho/ }).click();
   await expect(page).toHaveURL(new RegExp(`#/projeto/${projectId}\\?bloco=`));
   await expect(page.getByRole("listbox", { name: "Blocos do storyboard" })).toBeVisible();
   expect(problems).toEqual([]);
@@ -168,10 +169,15 @@ test("ambiente: ferramentas locais com função, assinatura e modelos", async ({
   await page.goto("/#/ambiente");
   const tvideo = page.getByRole("region", { name: "TVideo (transcrever)" });
   await expect(tvideo).toContainText("Disponível", { timeout: 60_000 });
-  await expect(tvideo).toContainText("app.transcricao.transcribe_audio(audio_path, model='base', language=None, word_timestamps=False)");
-  await expect(tvideo).toContainText(/Modelos\s*base \(/);
-  await expect(tvideo).toContainText("básico: base (no computador) · preciso: não configurado");
-  await expect(page.getByRole("region", { name: "vTower (baixar link)" })).toContainText("vtower.downloader.baixar(url, destino)");
+  // Contratos reais (simulados): o TVideo escolhe o modelo pela configuração dele e não oferece tempos por palavra.
+  await expect(tvideo).toContainText("tvideo.core.transcriber.transcribe_audio(audio_path: 'Union[str, Path]', language: 'Optional[str]' = None)");
+  await expect(tvideo).toContainText("modelo escolhido pelo estúdio: não · idioma: sim · tempos por palavra: não");
+  await expect(tvideo).toContainText("base (configuração do TVideo: tvideo.config.whisper_model; o estúdio não o escolhe)");
+  await expect(tvideo).toContainText("base (Hugging Face, menos de 1 MB)");
+  await expect(tvideo).toContainText("básico: base (no computador, configuração do TVideo) · preciso: indisponível (o TVideo não recebe o modelo)");
+  const vtower = page.getByRole("region", { name: "vTower (baixar link)" });
+  await expect(vtower).toContainText("vtower.downloader.baixar(url: 'str', destino: 'Path'");
+  await expect(vtower).toContainText("destino: arquivo final (Path) · cookies: o estúdio passa um arquivo vazio");
   await audit(page, "ambiente: ferramentas locais");
   await shot(page, "47-ambiente-ferramentas", true);
   expect(problems).toEqual([]);

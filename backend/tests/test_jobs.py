@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import os
 import sys
 import threading
 import time
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import pytest
 
@@ -251,12 +253,37 @@ def test_job_desconhecido_e_tipo_sem_handler(db: Database) -> None:
 # ------------------------------------------------------------------ subprocessos
 
 
+def _env_without_encoding() -> dict[str, str]:
+    return {k: v for k, v in os.environ.items() if k not in ("PYTHONIOENCODING", "PYTHONUTF8")}
+
+
 def test_subprocesso_com_argumentos_separados_e_saida(tmp_path) -> None:
+    # Contrato do executor: a saída é lida como UTF-8; o filho Python escreve em UTF-8 com -X utf8 (como o
+    # script de apoio das ferramentas). Sem isso, no Windows, sairia na codificação local (revisão de 7509e66).
     result = run_process(
-        [sys.executable, "-c", "import sys; print('olá', sys.argv[1:])", "a b", "c"], timeout_s=20
+        [sys.executable, "-X", "utf8", "-c", "import sys; print('olá', sys.argv[1:])", "a b", "c"],
+        timeout_s=20,
+        env=_env_without_encoding(),
     )
     assert result.returncode == 0
     assert "olá ['a b', 'c']" in result.stdout_tail
+
+
+def test_saida_fora_de_utf8_vira_caractere_de_substituicao() -> None:
+    # Reprodução do Windows sem -X utf8, em qualquer sistema: o filho escreve "á" em latin-1 (byte 0xE1).
+    env = {**_env_without_encoding(), "PYTHONIOENCODING": "latin-1"}
+    result = run_process([sys.executable, "-c", "print(chr(0xE1))"], timeout_s=20, env=env)
+    assert result.stdout_tail.strip() == "\ufffd"
+
+
+def test_ferramentas_rodam_com_utf8_explicito() -> None:
+    from alterlife.integrations import local_tools  # noqa: PLC0415
+
+    env = local_tools._child_env()
+    assert env["PYTHONUTF8"] == "1" and env["PYTHONIOENCODING"] == "utf-8"
+    assert "PYTHONPATH" not in env and env["PYTHONDONTWRITEBYTECODE"] == "1"
+    command = local_tools.runner_command(Path("python"), Path("pedido.json"), Path("resposta.json"))
+    assert command[1:4] == ["-B", "-X", "utf8"]
 
 
 def test_subprocesso_excede_o_tempo_e_e_encerrado() -> None:

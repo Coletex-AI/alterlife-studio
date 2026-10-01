@@ -65,6 +65,33 @@ export function tools(vtower: Partial<ToolReport> = {}, tvideo: Partial<ToolRepo
   return { tools: [tool("vtower", vtower), tool("tvideo", tvideo)], checked_at: 0 };
 }
 
+/** Contratos reais relatados na revisão Windows de 7509e66. */
+export const REAL_VTOWER: Partial<ToolReport> = {
+  signature: "(url: 'str', destino: 'Path', formato: 'str' = 'bv*+ba/b', *, cookiefile: 'Path | None' = None, referer: 'str | None' = None, on_progress=None, ydl_factory=None)",
+  capabilities: { destination: "arquivo", destination_parameter: "destino", destination_type: "Path", cookies_parameter: "cookiefile", cookies_controllable: true },
+};
+
+export const REAL_TVIDEO: Partial<ToolReport> = {
+  module: "tvideo.core.transcriber",
+  signature: "(audio_path: 'Union[str, Path]', language: 'Optional[str]' = None)",
+  capabilities: { model: false, language: true, word_timestamps: false },
+  config_model: "base",
+  config_model_source: "tvideo.config.whisper_model",
+  models: [{ name: "base", file: "models--Systran--faster-whisper-base", folder: "C:\\cache", size_bytes: 145_000_000, kind: "Hugging Face" }],
+  profiles: [
+    { profile: "basic", model: "base", present: true, usable: true, reason: null, source: "TVideo" },
+    {
+      profile: "precise",
+      model: null,
+      present: null,
+      usable: false,
+      reason: "O TVideo instalado não recebe o modelo: ele usa o da própria configuração (base). O estúdio não consegue aplicar outro modelo, então o perfil preciso fica indisponível com este TVideo.",
+      source: "TVideo",
+    },
+  ],
+  gpu: "CTranslate2 vê 1 GPU(s) CUDA (detecção; o dispositivo usado é escolhido pelo TVideo e não é medido pelo estúdio)",
+};
+
 export const UNCONFIGURED: Partial<ToolReport> = {
   state: "not_configured",
   origin: null,

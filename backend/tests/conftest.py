@@ -49,6 +49,8 @@ def settings(tmp_path: Path) -> Settings:
         import_roots=(PILOT,),
         frontend_dist=tmp_path / "dist-inexistente",
         reviewer_name="Revisor de teste",
+        # Nunca procurar ferramentas na Área de Trabalho de quem roda os testes (o vTower/TVideo reais do usuário).
+        tool_search_dirs=(),
     )
 
 

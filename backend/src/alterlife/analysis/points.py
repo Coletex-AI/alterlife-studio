@@ -165,7 +165,17 @@ def attention_points(
                         {"quality": quality, "text": item.get("text")},
                     )
                 )
-        if transcription.get("words_requested") and speech:
+        if speech and transcription.get("words_unavailable_reason"):
+            found.append(
+                Point(
+                    "words_unaligned",
+                    "info",
+                    0,
+                    duration_us,
+                    f"Tempos por palavra indisponíveis: {transcription['words_unavailable_reason']}.",
+                )
+            )
+        elif transcription.get("words_requested") and speech:
             with_words = [s for s in speech if s.get("words")]
             if not with_words:
                 found.append(

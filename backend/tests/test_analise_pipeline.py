@@ -18,7 +18,7 @@ from fastapi.testclient import TestClient
 from alterlife.analysis import boundaries as boundaries_module
 from alterlife.api.app import create_app
 from alterlife.config import Settings
-from ferramentas_simuladas import fake_tvideo
+from ferramentas_simuladas import fake_tvideo, fake_tvideo_real
 from midia_sintetica import make_video, needs_ffmpeg
 
 BASE = "http://127.0.0.1:8742"
@@ -134,6 +134,37 @@ def test_sem_tvideo_a_analise_segue_so_com_imagens_e_audio(settings: Settings, v
     assert [p["kind"] for p in detail["points"] if p["kind"] == "transcription_unavailable"] == [
         "transcription_unavailable"
     ]
+
+
+def test_tvideo_com_o_contrato_real_registra_o_modelo_dele_e_a_falta_de_palavras(
+    settings: Settings, video: Path, tmp_path: Path
+) -> None:
+    # TVideo real: transcribe_audio(audio_path, language=None); modelo na configuração dele; sem tempos por palavra.
+    real = [{"text": s["text"], "start": s["start"], "end": s["end"]} for s in SEGMENTS]
+    tool = fake_tvideo_real(tmp_path / "Tvideo", real)
+    app = create_app(replace(settings, tvideo_dir=tool, tvideo_python=Path(sys.executable)))
+    client = TestClient(app, base_url=BASE)
+    body = upload(client, video)
+    run(app)
+    job = client.get(f"/api/jobs/{body['job']['id']}").json()
+    assert job["status"] == "succeeded", job
+    detail = client.get(f"/api/analyses/{job['outputs']['analysis_id']}").json()
+    method = detail["speech"]["method"]
+    assert method["model"] == "base" and method["model_source"] == "configuração do TVideo"
+    assert method["model_requested"] is None and detail["speech"]["words_requested"] is False
+    words = [p for p in detail["points"] if p["kind"] == "words_unaligned"]
+    assert len(words) == 1 and "não aceita tempos por palavra" in words[0]["message"]
+
+    # Perfil preciso com este TVideo: indisponível com o motivo; o resto da análise segue.
+    again = client.post(
+        f"/api/projects/{body['project_id']}/analyses", json={"analysis": {"transcription": "precise"}}
+    )
+    assert again.status_code == 202, again.text
+    run(app)
+    second = client.get(f"/api/jobs/{again.json()['id']}").json()
+    assert second["status"] == "succeeded", second
+    transcribe = next(s for s in second["steps"] if s["step"] == "transcribe")
+    assert transcribe["status"] == "unavailable" and "não recebe o modelo" in transcribe["message"]
 
 
 def test_reanalise_de_projeto_revisado_e_proposta_e_nao_toca_no_trabalho_humano(

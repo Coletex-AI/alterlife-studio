@@ -74,12 +74,13 @@ export function speechSummary(run: AnalysisRunView): string {
   if (!speech.available) return speech.reason ? `Sem falas desta análise: ${speech.reason}` : "Sem falas desta análise.";
   const method = speech.method ?? {};
   if (speech.profile === "keep") return "Falas atuais do projeto mantidas (nada foi transcrito de novo).";
+  const source = method.model_source === "configuração do TVideo" ? " (configuração do TVideo)" : "";
   const parts = [
-    `${String(method.tool ?? "TVideo")}${method.model ? ` · Whisper ${String(method.model)}` : " · modelo padrão da ferramenta"}`,
+    `${String(method.tool ?? "TVideo")}${method.model ? ` · Whisper ${String(method.model)}${source}` : " · modelo escolhido pela ferramenta (não informado)"}`,
     speech.language ? `idioma ${speech.language} (${speech.language_source ?? "detectado"})` : null,
     speech.elapsed_s !== undefined ? `${String(speech.elapsed_s.toFixed(1)).replace(".", ",")} s` : null,
     megabytes(speech.peak_memory_bytes) ? `pico de memória ${megabytes(speech.peak_memory_bytes)}` : null,
-    speech.words_available ? "com tempo por palavra" : "sem tempo por palavra",
+    speech.words_available ? "com tempo por palavra" : speech.words_unavailable_reason ? "sem tempo por palavra (a ferramenta não oferece)" : "sem tempo por palavra",
   ];
   return parts.filter(Boolean).join(" · ");
 }

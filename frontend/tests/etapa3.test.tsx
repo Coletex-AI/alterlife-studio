@@ -15,7 +15,7 @@ import { NewProject } from "../src/pages/NewProject";
 import { Projects } from "../src/pages/Projects";
 import { Workbench } from "../src/pages/Workbench";
 import { diagnostics, media, workspace } from "./fixtures";
-import { PROJECT, RUN, UNCONFIGURED, job, run, runSummary, tools } from "./fixtures3";
+import { PROJECT, REAL_TVIDEO, REAL_VTOWER, RUN, UNCONFIGURED, job, run, runSummary, tools } from "./fixtures3";
 import { renderApp, toastText } from "./render";
 
 describe("rotas da etapa 3", () => {
@@ -348,5 +348,31 @@ describe("estúdio, projetos e ambiente na etapa 3", () => {
     expect(tvideo).toHaveTextContent("base (138 MB)");
     await user.click(screen.getByRole("button", { name: "Verificar as ferramentas" }));
     await waitFor(() => expect(toolsSpy).toHaveBeenLastCalledWith(true));
+  });
+
+  it("ambiente com os contratos reais: vTower sem cookies, TVideo com o modelo dele e sem tempos por palavra", async () => {
+    vi.spyOn(api, "diagnostics").mockResolvedValue(diagnostics());
+    vi.spyOn(api, "tools").mockResolvedValue(tools(REAL_VTOWER, REAL_TVIDEO));
+    renderApp(<Environment />);
+    const vtower = await screen.findByRole("region", { name: "vTower (baixar link)" });
+    expect(vtower).toHaveTextContent("destino: arquivo final (Path) · cookies: o estúdio passa um arquivo vazio");
+    const tvideo = screen.getByRole("region", { name: "TVideo (transcrever)" });
+    expect(tvideo).toHaveTextContent("modelo escolhido pelo estúdio: não · idioma: sim · tempos por palavra: não");
+    expect(tvideo).toHaveTextContent("base (configuração do TVideo: tvideo.config.whisper_model; o estúdio não o escolhe)");
+    expect(tvideo).toHaveTextContent("base (Hugging Face, 138 MB)");
+    expect(tvideo).not.toHaveTextContent("data_level0");
+    expect(tvideo).toHaveTextContent("preciso: indisponível (o TVideo não recebe o modelo)");
+    expect(tvideo).toHaveTextContent("CTranslate2 vê 1 GPU(s) CUDA (detecção");
+  });
+});
+
+describe("opções com o TVideo real", () => {
+  it("perfil básico usa o modelo da configuração do TVideo; preciso indisponível com o motivo", () => {
+    renderApp(<AnalysisOptions value={DEFAULT_CHOICE} onChange={() => undefined} tools={tools({}, REAL_TVIDEO)} idPrefix="r" />);
+    expect(screen.getByRole("radio", { name: /perfil básico/ })).toBeEnabled();
+    expect(screen.getByText(/com o modelo da configuração dele \(base\): o estúdio não escolhe o modelo/)).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /perfil preciso/ })).toBeDisabled();
+    expect(screen.getByText(/O TVideo instalado não recebe o modelo/)).toBeInTheDocument();
+    expect(screen.getByText(/TVideo disponível/)).toHaveTextContent("sem tempos por palavra (a função do TVideo não oferece)");
   });
 });

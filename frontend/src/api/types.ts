@@ -676,6 +676,20 @@ export interface ModelFile {
   file: string;
   folder: string;
   size_bytes: number;
+  /** openai-whisper | whisper.cpp | Hugging Face | CTranslate2 (só modelos de transcrição Whisper). */
+  kind?: string | null;
+}
+
+export interface ProfileModel {
+  profile: "basic" | "precise";
+  /** null = não configurado (estúdio) ou não informado (TVideo). */
+  model: string | null;
+  /** null = não dá para conferir. */
+  present: boolean | null;
+  usable?: boolean;
+  reason?: string | null;
+  /** "estúdio" (parâmetro da função) ou "TVideo" (configuração da própria ferramenta). */
+  source?: string;
 }
 
 export interface ToolReport {
@@ -692,8 +706,13 @@ export interface ToolReport {
   parameters: string[];
   versions: Record<string, string>;
   models: ModelFile[];
-  /** Modelo de cada perfil de transcrição (só no TVideo disponível): null = perfil não configurado. */
-  profiles?: { profile: "basic" | "precise"; model: string | null; present: boolean }[];
+  /** Perfis de transcrição e se podem rodar com o TVideo instalado. */
+  profiles?: ProfileModel[];
+  /** vTower: destination, destination_type, cookies_controllable; TVideo: model, language, word_timestamps. */
+  capabilities?: Record<string, unknown>;
+  config_model?: string | null;
+  config_model_source?: string | null;
+  /** Detecção pelas bibliotecas instaladas; não é o dispositivo usado de fato. */
   gpu: string | null;
   problem: string | null;
   next_action: string | null;
@@ -866,6 +885,8 @@ export interface AnalysisRunView extends AnalysisRunSummary {
     language?: string | null;
     language_source?: string;
     words_available?: boolean;
+    words_requested?: boolean;
+    words_unavailable_reason?: string | null;
     notes?: string[];
     method?: Record<string, unknown>;
     elapsed_s?: number;

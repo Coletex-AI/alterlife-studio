@@ -30,17 +30,21 @@ function sizeText(bytes: number): string {
 export interface ProfileStatus {
   usable: boolean;
   model: string | null;
+  /** O modelo é escolhido pela configuração do próprio TVideo (a função não recebe o modelo). */
+  fromTool?: boolean;
   /** Por que o perfil não pode rodar (quando o TVideo está disponível). */
   reason: string | null;
 }
 
-/** Se um perfil de transcrição pode rodar: TVideo disponível, perfil configurado e modelo já no computador. */
+/** Se um perfil de transcrição pode rodar: TVideo disponível, perfil aplicável à função dele e modelo no computador. */
 export function profileStatus(tools: LocalToolsReport | null, profile: "basic" | "precise"): ProfileStatus {
-  if (tools === null) return { usable: true, model: null, reason: null }; // ainda verificando
+  if (tools === null) return { usable: true, model: null, reason: null, fromTool: false }; // ainda verificando
   const tvideo = tools.tools.find((t) => t.name === "tvideo");
-  if (tvideo?.state !== "available") return { usable: false, model: null, reason: null };
+  if (tvideo?.state !== "available") return { usable: false, model: null, reason: null, fromTool: false };
   const info = tvideo.profiles?.find((p) => p.profile === profile);
-  if (!info) return { usable: true, model: null, reason: null };
+  if (!info) return { usable: true, model: null, reason: null, fromTool: false };
+  const fromTool = info.source === "TVideo";
+  if (info.usable !== undefined) return { usable: info.usable, model: info.model, reason: info.reason ?? null, fromTool };
   if (info.model === null) {
     return { usable: false, model: null, reason: "Não configurado: defina tvideo_modelo_preciso no alterlife.toml com um modelo que já esteja no computador." };
   }
@@ -76,7 +80,9 @@ export function AnalysisOptions({ value, onChange, tools, canKeep = false, audio
       id: "basic",
       title: "Transcrever — perfil básico",
       text: [
-        `Whisper ${basic.model ?? "base"} pelo TVideo, a mesma linha de base do piloto. Roda no seu computador, sem custo de API.`,
+        basic.fromTool
+          ? `Whisper pelo TVideo, com o modelo da configuração dele${basic.model ? ` (${basic.model})` : ""}: o estúdio não escolhe o modelo. Roda no seu computador, sem custo de API.`
+          : `Whisper ${basic.model ?? "base"} pelo TVideo, a mesma linha de base do piloto. Roda no seu computador, sem custo de API.`,
         basic.reason,
       ]
         .filter(Boolean)
@@ -113,7 +119,7 @@ export function AnalysisOptions({ value, onChange, tools, canKeep = false, audio
             <CircleCheck aria-hidden="true" size={14} strokeWidth={2.25} /> TVideo disponível
             {tvideo?.origin === "detectado" ? " (pasta detectada na Área de Trabalho)" : ""}
             {models.length > 0 ? ` · modelos no computador: ${models.map((m) => `${m.name} (${sizeText(m.size_bytes)})`).join(", ")}` : ""}
-            {tvideo?.gpu ? ` · ${tvideo.gpu}` : ""}
+            {tvideo?.capabilities && tvideo.capabilities.word_timestamps === false ? " · sem tempos por palavra (a função do TVideo não oferece)" : ""}
           </p>
         ) : (
           <p className="tool-line tool-line--warn small">
