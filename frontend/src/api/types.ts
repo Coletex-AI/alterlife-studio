@@ -38,6 +38,8 @@ export interface AggregateReview {
   total: number;
   counts: Record<ReviewState, number>;
   can_approve: boolean;
+  /** Por que o conjunto em si não pode ser aprovado (ex.: trecho do vídeo fora dos blocos). */
+  problems?: string[];
   last_decision?: DecisionInfo | null;
 }
 

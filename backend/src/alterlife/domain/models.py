@@ -232,7 +232,13 @@ class AggregateReview(BaseModel):
     state: ReviewState
     total: int
     counts: dict[ReviewState, int]
-    can_approve: bool = Field(description="Verdadeiro quando todos os itens estão aprovados.")
+    can_approve: bool = Field(
+        description="Verdadeiro quando todos os itens estão aprovados e o conjunto não tem problemas."
+    )
+    problems: list[str] = Field(
+        default_factory=list,
+        description="Por que o conjunto em si não pode ser aprovado (ex.: trecho do vídeo fora dos blocos).",
+    )
     last_decision: DecisionInfo | None = None
 
 

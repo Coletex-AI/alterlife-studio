@@ -3,8 +3,9 @@
 Regras:
 - toda escrita confere a revisão esperada (conflito → nada é gravado);
 - cada alteração cria uma nova revisão com instantâneo completo (histórico imutável);
-- os blocos formam uma partição contínua: mover o fim de um bloco move o início do seguinte,
-  e o vizinho também ganha nova revisão (sua aprovação fica desatualizada);
+- os blocos formam uma partição contínua do vídeo inteiro: o primeiro começa em 0, o último termina
+  na duração, e mover o fim de um bloco move o início do seguinte (o vizinho também ganha nova
+  revisão e sua aprovação fica desatualizada);
 - o arquivo original do pacote nunca é reescrito: as edições vivem no banco.
 """
 
@@ -289,6 +290,20 @@ def update_block(
             )
         if end - start < MIN_BLOCK_US:
             raise InvalidOperation("O bloco precisa ter pelo menos 0,1 s.", code="invalid_interval")
+        # Os extremos não têm vizinho para absorver a mudança: mover o início do primeiro ou o fim do
+        # último deixaria um trecho do vídeo fora dos blocos. Voltar ao extremo (reparo) é permitido.
+        if previous is None and start not in (0, current["source_start_us"]):
+            raise InvalidOperation(
+                "O primeiro bloco começa sempre em 0,00 s, no início do vídeo: o storyboard cobre o vídeo "
+                "inteiro. Para separar o começo, divida o bloco.",
+                code="partition_edge",
+            )
+        if following is None and end not in (duration, current["source_end_us"]):
+            raise InvalidOperation(
+                f"O último bloco termina sempre em {_seconds(duration)}, no fim do vídeo: o storyboard cobre "
+                "o vídeo inteiro. Para separar o final, divida o bloco.",
+                code="partition_edge",
+            )
         moves_start = previous is not None and start != current["source_start_us"]
         if moves_start and start - previous["source_start_us"] < MIN_BLOCK_US:
             raise InvalidOperation(

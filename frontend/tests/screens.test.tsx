@@ -163,6 +163,30 @@ describe("estados do estúdio", () => {
     expect(screen.getByText("Faltam 3 blocos para liberar a aprovação do storyboard inteiro.")).toBeInTheDocument();
   });
 
+  it("storyboard com trecho fora dos blocos explica por que não pode ser aprovado", async () => {
+    vi.spyOn(api, "diagnostics").mockResolvedValue(diagnostics());
+    const ws = workspace();
+    ws.blocks = ws.blocks.map((b) => ({ ...b, review: { state: "approved", approved_revision: 1, last_decision: null } }));
+    const problem = "O trecho 0,00–1,00 s, no início do vídeo, não está em nenhum bloco.";
+    ws.storyboard_review = {
+      ...ws.storyboard_review,
+      counts: { ...ws.storyboard_review.counts, needs_review: 0, approved: 3 },
+      can_approve: false,
+      problems: [problem],
+    };
+    vi.spyOn(api, "getProject").mockResolvedValue(ws);
+    renderWorkbench();
+    const box = await screen.findByTestId("aggregate-problems");
+    expect(box).toHaveTextContent("O storyboard não pode ser aprovado assim:");
+    expect(box).toHaveTextContent(problem);
+    expect(screen.queryByText(/Faltam 0 blocos/)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Aprovar storyboard (rev 1)" })).toBeDisabled();
+    // Nem a aba nem o cartão do bloco dizem que falta só aprovar o conjunto.
+    expect(screen.getByRole("tab", { name: "Storyboard precisa de ajuste" })).toBeInTheDocument();
+    expect(screen.getByText(/há trecho do vídeo fora dos blocos/)).toBeInTheDocument();
+    expect(screen.queryByText(/Falta aprovar o storyboard inteiro/)).not.toBeInTheDocument();
+  });
+
   it("menu Exportar oferece os quatro arquivos", async () => {
     const user = userEvent.setup();
     vi.spyOn(api, "diagnostics").mockResolvedValue(diagnostics());

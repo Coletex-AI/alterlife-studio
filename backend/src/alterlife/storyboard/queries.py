@@ -21,6 +21,7 @@ from ..domain.models import (
     SegmentView,
     SubjectType,
 )
+from ..domain.partition import coverage_problems
 from ..domain.revisions import derive_aggregate_review, derive_item_review
 
 
@@ -80,6 +81,19 @@ def active_segments(conn: sqlite3.Connection, project_id: str) -> list[sqlite3.R
         "SELECT * FROM transcript_segments WHERE project_id = ? AND deleted = 0 ORDER BY start_us, end_us, source_index",
         (project_id,),
     ).fetchall()
+
+
+def storyboard_coverage(conn: sqlite3.Connection, block_rows: list[sqlite3.Row]) -> list[str]:
+    """Trechos do vídeo fora dos blocos ativos (a partição precisa ir de 0 à duração da mídia)."""
+    if not block_rows:
+        return []
+    media = conn.execute(
+        "SELECT duration_us FROM source_media WHERE id = ?", (block_rows[0]["source_media_id"],)
+    ).fetchone()
+    if media is None:
+        return []
+    intervals = [(row["source_start_us"], row["source_end_us"]) for row in block_rows]
+    return coverage_problems(intervals, media["duration_us"])
 
 
 @dataclass
@@ -167,6 +181,7 @@ def build_state(conn: sqlite3.Connection, project: sqlite3.Row) -> StoryboardSta
         project["storyboard_revision"],
         [b.review.state for b in blocks],
         decisions.get((SubjectType.STORYBOARD.value, project_id), []),
+        problems=storyboard_coverage(conn, block_rows),
     )
     transcript_review = derive_aggregate_review(
         SubjectType.TRANSCRIPT,

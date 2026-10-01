@@ -684,9 +684,13 @@ def prepare_pilot_import(package_root: Path, max_file_bytes: int = DEFAULT_MAX_F
     if scenes and (scenes[0].start_us != 0 or scenes[-1].end_us != duration_us):
         diagnostics.append(
             Diagnostic(
-                level="info",
+                level="warning",
                 code="storyboard_partial_coverage",
-                message="Os blocos não cobrem a mídia inteira (início em 0 e fim na duração).",
+                message=(
+                    "Os blocos não cobrem a mídia inteira (início em 0 e fim na duração). A aprovação do "
+                    "storyboard inteiro fica bloqueada até o primeiro bloco começar em 0 e o último terminar "
+                    "na duração."
+                ),
             )
         )
 

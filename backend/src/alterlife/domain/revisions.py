@@ -54,20 +54,22 @@ def derive_aggregate_review(
     current_revision: int,
     item_states: Sequence[ReviewState],
     decisions: Sequence[DecisionInfo],
+    problems: Sequence[str] = (),
 ) -> AggregateReview:
     """Estado do storyboard ou da transcrição inteiros.
 
-    A aprovação do conjunto vale só para a revisão exata do conjunto e enquanto todos os itens
-    continuarem aprovados; qualquer mudança posterior a deixa desatualizada.
+    A aprovação do conjunto vale só para a revisão exata do conjunto, enquanto todos os itens
+    continuarem aprovados e o conjunto não tiver `problems` (ex.: trecho do vídeo fora dos blocos);
+    qualquer mudança posterior a deixa desatualizada.
     """
     counts = {state: 0 for state in ReviewState}
     for state in item_states:
         counts[state] += 1
     total = len(item_states)
-    all_approved = total > 0 and counts[ReviewState.APPROVED] == total
+    approvable = total > 0 and counts[ReviewState.APPROVED] == total and not problems
     latest = decisions[-1] if decisions else None
     if latest is not None and latest.decision == Decision.APPROVED:
-        current = latest.subject_revision == current_revision and all_approved
+        current = latest.subject_revision == current_revision and approvable
         state = ReviewState.APPROVED if current else ReviewState.STALE
     elif (
         latest is not None
@@ -84,7 +86,8 @@ def derive_aggregate_review(
         state=state,
         total=total,
         counts=counts,
-        can_approve=all_approved,
+        can_approve=approvable,
+        problems=list(problems),
         last_decision=latest,
     )
 
@@ -106,6 +109,14 @@ def check_item_decision(decision: Decision, current_state: ReviewState) -> None:
 def check_aggregate_decision(decision: Decision, review: AggregateReview, item_label: str) -> None:
     if decision == Decision.APPROVED and not review.can_approve:
         pending = review.total - review.counts[ReviewState.APPROVED]
+        if review.total > 0 and review.problems:
+            # Hoje só o storyboard tem problemas de conjunto: trechos do vídeo fora dos blocos.
+            raise InvalidOperation(
+                f"O storyboard não cobre o vídeo inteiro: {' '.join(review.problems)} "
+                "Ajuste os limites dos blocos antes de aprovar o storyboard.",
+                code="storyboard_coverage",
+                problems=list(review.problems),
+            )
         if review.total == 0:
             message = f"Não há {item_label} para aprovar."
         else:

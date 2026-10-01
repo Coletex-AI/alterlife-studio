@@ -487,10 +487,17 @@ export function BlockDetails({
           </div>
         )}
         {allApproved && workspace.storyboard_review.state !== "approved" && (
-          <p className="review-card__done">
-            <CircleCheck aria-hidden="true" size={15} strokeWidth={2} />
-            Todos os blocos estão aprovados. Falta aprovar o storyboard inteiro, na barra acima da lista.
-          </p>
+          (workspace.storyboard_review.problems?.length ?? 0) > 0 ? (
+            <p className="review-card__hint">
+              <TriangleAlert aria-hidden="true" size={15} strokeWidth={2} />
+              Todos os blocos estão aprovados, mas há trecho do vídeo fora dos blocos: veja a barra acima da lista.
+            </p>
+          ) : (
+            <p className="review-card__done">
+              <CircleCheck aria-hidden="true" size={15} strokeWidth={2} />
+              Todos os blocos estão aprovados. Falta aprovar o storyboard inteiro, na barra acima da lista.
+            </p>
+          )
         )}
       </section>
 

@@ -13,6 +13,7 @@ import {
   Keyboard,
   ListChecks,
   RefreshCw,
+  TriangleAlert,
   X,
   type LucideIcon,
 } from "lucide-react";
@@ -354,8 +355,13 @@ function ReviewScreen({ workspace, reloading, reload, diagnostics }: ReviewProps
   const project = workspace.project;
   const storyboardPending = workspace.storyboard_review.total - (workspace.storyboard_review.counts.approved ?? 0);
   const transcriptPending = workspace.transcript_review.total - (workspace.transcript_review.counts.approved ?? 0);
-  const tabs: { id: Tab; label: string; pending?: number }[] = [
-    { id: "storyboard", label: "Storyboard", pending: storyboardPending },
+  const tabs: { id: Tab; label: string; pending?: number; blocked?: boolean }[] = [
+    {
+      id: "storyboard",
+      label: "Storyboard",
+      pending: storyboardPending,
+      blocked: (workspace.storyboard_review.problems?.length ?? 0) > 0,
+    },
     { id: "transcricao", label: "Transcrição", pending: transcriptPending },
     { id: "historico", label: "Histórico do projeto" },
   ];
@@ -472,6 +478,11 @@ function ReviewScreen({ workspace, reloading, reload, diagnostics }: ReviewProps
                   (item.pending > 0 ? (
                     <span className="tabs__count">
                       <span className="mono">{item.pending}</span> {item.pending === 1 ? "pendente" : "pendentes"}
+                    </span>
+                  ) : item.blocked ? (
+                    <span className="tabs__blocked" title="Há trecho do vídeo fora dos blocos">
+                      <TriangleAlert aria-hidden="true" size={14} strokeWidth={2.25} />
+                      <span className="sr-only">precisa de ajuste</span>
                     </span>
                   ) : (
                     <span className="tabs__done" title="Tudo aprovado">

@@ -93,6 +93,11 @@ export function AggregateStatus({ label, itemLabel, review, busy = false, onAppr
   const approved = review.counts.approved ?? 0;
   const pending = review.total - approved;
   const feminine = review.subject_type === "transcript";
+  const problems = review.problems ?? [];
+  const blockedReason =
+    problems.length > 0
+      ? `Resolva antes: ${problems.join(" ")}`
+      : `Aprove cada um dos ${itemLabel} antes (faltam ${pending}).`;
   return (
     <div className="aggregate" aria-label={`${label}: situação da revisão`}>
       <div className="aggregate__title">
@@ -114,13 +119,28 @@ export function AggregateStatus({ label, itemLabel, review, busy = false, onAppr
             icon={BadgeCheck}
             onClick={onApprove}
             disabled={busy || !review.can_approve}
-            title={review.can_approve ? undefined : `Aprove cada um dos ${itemLabel} antes (faltam ${pending}).`}
+            title={review.can_approve ? undefined : blockedReason}
           >
             Aprovar {label.toLowerCase()} (rev {review.revision})
           </Button>
         )}
       </div>
-      {!review.can_approve && review.total > 0 && (
+      {problems.length > 0 && (
+        <div className="aggregate__problems" data-testid="aggregate-problems">
+          <p>
+            <strong>{feminine ? "A transcrição" : "O storyboard"} não pode ser {feminine ? "aprovada" : "aprovado"} assim:</strong>
+          </p>
+          <ul>
+            {problems.map((problem) => (
+              <li key={problem}>{problem}</li>
+            ))}
+          </ul>
+          {!feminine && (
+            <p>Ajuste os limites: o primeiro bloco começa em 0, o último termina no fim do vídeo e cada bloco começa onde o anterior termina.</p>
+          )}
+        </div>
+      )}
+      {!review.can_approve && pending > 0 && (
         <p className="aggregate__hint">
           Faltam {pending} {itemLabel} para liberar a aprovação {feminine ? "da transcrição inteira" : "do storyboard inteiro"}.
         </p>
