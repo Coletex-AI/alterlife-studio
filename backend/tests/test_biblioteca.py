@@ -130,6 +130,13 @@ def _blocos(db, store, project_id):
         (webp_vp8l(300, 533), "image/webp", (300, 533)),
         (webp_vp8(1080, 1920), "image/webp", (1080, 1920)),
     ],
+    ids=[
+        "png-7x5",
+        "jpeg-do-piloto-576x1024",
+        "webp-vp8x-640x360",
+        "webp-vp8l-300x533",
+        "webp-vp8-1080x1920",
+    ],
 )
 def test_imagem_reconhecida_pelo_conteudo_com_dimensoes(data, mime, size):
     info = inspect_image(data)
@@ -147,6 +154,7 @@ def test_imagem_reconhecida_pelo_conteudo_com_dimensoes(data, mime, size):
         b"\xff\xd8\xff\xe0" + b"\x00" * 10,  # JPEG sem quadro
         b"GIF89a\x01\x00\x01\x00",
     ],
+    ids=["vazio", "svg-com-script", "html", "texto", "png-truncado", "jpeg-sem-quadro", "gif"],
 )
 def test_imagem_recusada_quando_nao_e_png_jpeg_ou_webp_legivel(data):
     with pytest.raises(InvalidOperation) as error:

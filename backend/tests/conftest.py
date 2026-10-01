@@ -14,6 +14,19 @@ from alterlife.storage.media import MediaStore
 
 PACOTE = REPO_ROOT / "pacote"
 PILOT = PACOTE / "piloto"
+# O pytest põe o nome do caso em PYTEST_CURRENT_TEST; no Windows uma variável de ambiente não passa de 32 767
+# caracteres. Parâmetros com bytes inteiros (ex.: um JPEG) viram nomes gigantes: use ids= curtos.
+MAX_NODEID = 1_000
+
+
+def pytest_collection_modifyitems(
+    session: pytest.Session, config: pytest.Config, items: list[pytest.Item]
+) -> None:
+    longos = [item.nodeid[:120] + "…" for item in items if len(item.nodeid) > MAX_NODEID]
+    if longos:
+        raise pytest.UsageError(
+            f"Nomes de caso com mais de {MAX_NODEID} caracteres (quebram no Windows; use ids= curtos): {longos}"
+        )
 
 
 def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
