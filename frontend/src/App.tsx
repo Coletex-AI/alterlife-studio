@@ -93,9 +93,9 @@ function Shell() {
         <div className="topbar__end">
           <span
             className="stage-pill"
-            title="Nesta etapa o estúdio monta o pacote de prompts aprovados para você gerar no Flow com a sua extensão e revisa os arquivos que voltam; não gera mídia, não abre o Flow e não gasta créditos."
+            title="Nesta etapa o estúdio junta os resultados aprovados sobre o áudio original numa linha do tempo, monta a prévia MP4 e o pacote para o CapCut; não gera mídia, não abre o Flow nem o CapCut e não gasta créditos."
           >
-            Etapa 5 · Flow assistido
+            Etapa 6 · montagem
           </span>
           <ThemeToggle />
           {route.page !== "new" && (

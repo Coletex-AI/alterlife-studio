@@ -4,12 +4,14 @@ import { api, errorMessage } from "../../api/client";
 import { ProjectCrumbs, ProjectNav } from "../../components/ProjectNav";
 import { Callout } from "../../components/ui";
 import { useResource } from "../../lib/useResource";
+import { AssemblySection } from "./AssemblySection";
 import { FlowExportSection, FlowResultsSection } from "./FlowSection";
 
 export function ProductionPage({ projectId }: { projectId: string }) {
   const workspace = useResource(() => api.getProject(projectId), `${projectId}:producao`);
   const exports = useResource(() => api.listFlowExports(projectId), `${projectId}:flow-exports`);
   const results = useResource(() => api.listResults(projectId), `${projectId}:flow-results`);
+  const timeline = useResource(() => api.getTimeline(projectId), `${projectId}:timeline`);
 
   if (!workspace.data) {
     return (
@@ -44,8 +46,12 @@ export function ProductionPage({ projectId }: { projectId: string }) {
         workspace={ws}
         exports={exports.data ?? []}
         results={results}
-        onChanged={() => void results.reload()}
+        onChanged={() => {
+          void results.reload();
+          void timeline.reload();
+        }}
       />
+      <AssemblySection projectId={projectId} timeline={timeline} />
     </div>
   );
 }

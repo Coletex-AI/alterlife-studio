@@ -190,7 +190,7 @@ A barra superior leva às telas; cada uma tem uma tarefa:
 | ↳ Biblioteca | cadastrar personagens, cenários e objetos e dizer onde aparecem ([Biblioteca](#biblioteca-etapa-2)) |
 | ↳ Prompts | preparar e revisar o prompt de cada cena ([Prompts](#prompts-etapa-2)) |
 | ↳ Análise | o que a análise automática encontrou, *Analisar de novo* e o relatório comparativo ([Análise](#página-análise-etapa-3)) |
-| ↳ Produção | pacote dos prompts aprovados para gerar no Flow e revisão dos arquivos gerados ([Produção](#produção-flow-assistido-etapa-5)) |
+| ↳ Produção | pacote dos prompts aprovados para gerar no Flow, revisão dos arquivos gerados ([Produção](#produção-flow-assistido-etapa-5)) e montagem ([Montagem](#montagem-linha-do-tempo-prévia-e-capcut-etapa-6)) |
 | **Ambiente** | como o estúdio está rodando: servidor, pasta de dados e backup, FFmpeg, pastas de pacotes, revisor e as **ferramentas locais** (vTower, TVideo) |
 
 Os três botões ao lado de *Novo projeto* escolhem o tema: **escuro**, **claro** ou **seguir o sistema** (a escolha
@@ -544,6 +544,28 @@ recebe de volta o que você gerou.
    novo e gere outra vez.
 
 Arquivos em `data/alterlife/projects/<id>/flow/` (`exportacoes/` e `resultados/`); tudo entra no histórico.
+
+### Montagem: linha do tempo, prévia e CapCut (etapa 6)
+
+Seção **3. Montagem** da página Produção. O **áudio original inteiro** é a base: a fala nunca é cortada, acelerada
+ou esticada. Cada bloco usa o resultado que você aprovou, nos tempos do bloco.
+
+- **Faixa e tabela por bloco:** *pronto*, *mais curto que o bloco*, *sem resultado aprovado* ou *resultado
+  desatualizado*, com quanto do clip é usado, quanto falta e quanto sobra (a sobra é cortada no fim do bloco).
+- **Pendências:** bloco sem cena, resultado desatualizado, clip que acaba antes de uma fala (**conflito**, a fala não
+  é esticada) e clip curto sem fala no fim (**lacuna**). Cada uma traz as saídas possíveis (gerar de novo mais longo,
+  ajustar os limites do bloco, aprovar outro resultado). Enquanto houver pendência, toda saída é **prévia incompleta**.
+- **Áudio do clip:** mudo por padrão. *Liberado neste bloco* mistura o áudio do vídeo gerado com o original naquele
+  trecho; num bloco com fala isso vira conflito de dupla voz.
+- **Montar prévia:** um MP4 (FFmpeg) com as cenas sobre o áudio original, para conferir sequência e sincronia. Cena
+  faltando aparece cinza; trecho sem imagem, preto. Mostra a duração medida do áudio e do vídeo.
+- **Montar pacote CapCut:** zip com a mídia na ordem, o áudio original, `falas.srt`, `tempos.csv`, `manifesto.json`
+  e `LEIA-ME.txt`. **Não é um projeto (draft) do CapCut**: monte à mão num projeto **novo**, seguindo o LEIA-ME.
+  *Conferir pacote* lê um zip de volta e diz se ainda bate com o projeto.
+- **Marcar como final:** só com todos os blocos cobertos, sem conflito e com **todas as falas aprovadas**. Fica no
+  histórico.
+
+Arquivos em `data/alterlife/projects/<id>/montagem/` (`previas/` e `capcut/`).
 
 ### Aprovar
 

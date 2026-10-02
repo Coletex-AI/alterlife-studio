@@ -1,0 +1,390 @@
+"""Linha do tempo canônica (etapa 6), calculada do estado atual; nada aqui altera blocos, falas ou resultados.
+
+- Fonte de fala: o **áudio original inteiro**, sem corte nem mudança de velocidade.
+- Imagem: por bloco, o resultado aprovado na página Produção. Vídeo maior que o bloco é cortado no fim do bloco;
+  menor deixa uma lacuna (preto na prévia). Se uma fala continua dentro dessa lacuna, é **conflito**.
+- Áudio do vídeo gerado: **mudo por padrão**; a pessoa pode liberar por bloco. Liberar num bloco com fala é
+  conflito de **dupla voz**.
+- Falta de resultado, resultado desatualizado, lacuna e conflito impedem marcar como final; a saída parcial se chama
+  “prévia incompleta”.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import sqlite3
+from typing import Any
+
+from ..domain.assembly import (
+    AUDIO_POLICY_LABELS,
+    CLIP_STATUS_LABELS,
+    INCOMPLETE_LABEL,
+    AssemblyOutputView,
+    AudioChoice,
+    SpeechItem,
+    TimelineClip,
+    TimelineIssue,
+    TimelineView,
+)
+from ..domain.errors import InvalidOperation, NotFound
+from ..domain.models import ReviewState, Workspace
+from ..domain.timecode import format_seconds_ptbr
+from ..production.flow import _positions, _stale, approved_results
+from ..projects.service import get_workspace
+from ..storage.database import Database, utc_now
+from ..storage.history import record_history
+from ..storage.media import MediaStore
+
+# Diferença tolerada entre o clip e o bloco (pouco mais de um quadro a 30 fps): arredondamento, não lacuna.
+TOLERANCE_US = 40_000
+
+OUTPUT_LABELS = {"preview": "prévia", "capcut": "pacote CapCut", "final": "montagem final"}
+
+
+def _s(us: int) -> str:
+    return f"{format_seconds_ptbr(us)} s"
+
+
+def _quote(text: str, limit: int = 50) -> str:
+    text = " ".join(text.split())
+    return f"“{text if len(text) <= limit else text[: limit - 1] + '…'}”"
+
+
+def original_media(ws: Workspace):
+    original = next((m for m in ws.media if m.role == "original"), None)
+    if original is None:
+        raise InvalidOperation(
+            "O projeto não tem vídeo original: não há áudio para a linha do tempo.", code="no_media"
+        )
+    return original
+
+
+def _choices(conn: sqlite3.Connection, project_id: str) -> dict[str, sqlite3.Row]:
+    rows = conn.execute("SELECT * FROM timeline_audio_choices WHERE project_id = ?", (project_id,)).fetchall()
+    return {row["block_id"]: row for row in rows}
+
+
+def output_view(
+    row: sqlite3.Row, current_sha: str | None = None, current_speech_sha: str | None = None
+) -> AssemblyOutputView:
+    """``current``: a prévia só depende da linha do tempo; o pacote CapCut (``falas.srt``) e o final também das
+    falas. Saída antiga, sem o registro das falas, não conta como atual para pacote e final."""
+    manifest = json.loads(row["manifest_json"])
+    speech_sha = manifest.get("speech_sha256")
+    same_timeline = current_sha is not None and row["timeline_sha256"] == current_sha
+    same_speech = row["kind"] == "preview" or (speech_sha is not None and speech_sha == current_speech_sha)
+    complete = bool(row["complete"])
+    base = OUTPUT_LABELS[row["kind"]]
+    label = base if complete or row["kind"] == "final" else f"{base} ({INCOMPLETE_LABEL})"
+    if row["kind"] == "preview" and not complete:
+        label = INCOMPLETE_LABEL
+    return AssemblyOutputView(
+        id=row["id"],
+        project_id=row["project_id"],
+        kind=row["kind"],
+        complete=complete,
+        label=label,
+        timeline_sha256=row["timeline_sha256"],
+        speech_sha256=speech_sha,
+        current=same_timeline and same_speech,
+        file_name=manifest.get("file_name"),
+        sha256=row["sha256"],
+        size_bytes=row["size_bytes"],
+        job_id=row["job_id"],
+        measured=manifest.get("measured") or {},
+        actor=row["actor"],
+        created_at=row["created_at"],
+    )
+
+
+def _hash(duration_us: int, clips: list[TimelineClip]) -> str:
+    data = [duration_us] + [
+        [c.block_id, c.block_revision, c.timeline_start_us, c.timeline_end_us, c.result_id, c.result_sha256,
+         c.source_out_us, c.audio_policy]
+        for c in clips
+    ]  # fmt: skip
+    return hashlib.sha256(json.dumps(data, separators=(",", ":")).encode()).hexdigest()
+
+
+def _unusable(row: sqlite3.Row, store: MediaStore, code: str) -> TimelineIssue | None:
+    """Aprovado que não pode entrar na montagem: arquivo fora da pasta do projeto ou mídia inválida/não conferida."""
+    name = row["original_name"]
+    try:
+        path = store.resolve(
+            project_id=row["project_id"],
+            storage="project",
+            relative_path=row["relative_path"],
+            linked_root=None,
+        )
+        present = path.is_file()
+    except (OSError, ValueError):
+        present = False
+    if not present:
+        return TimelineIssue(
+            kind="file_missing", severity="conflict", block_id=None, block_position=None,
+            message=f"{code}: o arquivo aprovado “{name}” não está mais na pasta do projeto; o bloco fica de fora.",
+            options=["Importar o arquivo de novo e aprovar", "Aprovar outro resultado deste bloco"],
+        )  # fmt: skip
+    check = row["media_check"]
+    if check == "invalid":
+        return TimelineIssue(
+            kind="invalid_media", severity="conflict", block_id=None, block_position=None,
+            message=f"{code}: o arquivo aprovado “{name}” não é um vídeo válido; o bloco fica de fora. "
+            f"{row['media_problem'] or ''}".rstrip(),
+            options=["Substituir por um arquivo válido e aprovar", "Aprovar outro resultado deste bloco"],
+        )  # fmt: skip
+    if check != "ok":
+        return TimelineIssue(
+            kind="invalid_media", severity="conflict", block_id=None, block_position=None,
+            message=f"{code}: o vídeo aprovado “{name}” ainda não foi conferido (FFprobe indisponível na importação); "
+            "o bloco fica de fora até a conferência. Montar a prévia ou o pacote confere de novo.",
+            options=["Instalar o FFmpeg (com FFprobe) e montar a prévia de novo"],
+        )  # fmt: skip
+    return None
+
+
+def speech_items(ws: Workspace) -> tuple[list[SpeechItem], str]:
+    """Falas como saem no ``falas.srt`` (mesma ordem de ``srt_text``) e o hash do que muda o arquivo."""
+    ordered = sorted(ws.segments, key=lambda s: (s.start_us, s.end_us))
+    items = [
+        SpeechItem(
+            id=s.id, number=n, revision=s.revision, start_us=s.start_us, end_us=s.end_us, text=s.text,
+            text_sha256=hashlib.sha256(s.text.encode("utf-8")).hexdigest(),
+        )
+        for n, s in enumerate(ordered, start=1)
+    ]  # fmt: skip
+    data = [[i.id, i.start_us, i.end_us, i.text_sha256] for i in items]
+    return items, hashlib.sha256(json.dumps(data, separators=(",", ":")).encode()).hexdigest()
+
+
+def build_timeline(conn: sqlite3.Connection, ws: Workspace, store: MediaStore) -> TimelineView:
+    project_id = ws.project.id
+    original = original_media(ws)
+    duration = original.duration_us
+    positions = _positions(conn, project_id)
+    # Desatualizado entra só para mostrar o motivo ao lado do bloco; nunca é usado.
+    approved = approved_results(conn, project_id, include_stale=True)
+    choices = _choices(conn, project_id)
+    segments = sorted(ws.segments, key=lambda s: s.start_us)
+    clips: list[TimelineClip] = []
+    issues: list[TimelineIssue] = []
+
+    blocks = sorted(ws.blocks, key=lambda b: b.source_start_us)
+    cursor = 0
+    for block in blocks:
+        if block.source_start_us != cursor:
+            issues.append(
+                TimelineIssue(
+                    kind="coverage", severity="conflict", block_id=block.id, block_position=block.position,
+                    message=f"Os blocos não cobrem o vídeo sem buraco ou sobreposição em {_s(cursor)}.",
+                    options=["Ajustar os limites dos blocos no Estúdio"],
+                )
+            )  # fmt: skip
+        cursor = block.source_end_us
+    if blocks and cursor < duration:
+        issues.append(
+            TimelineIssue(
+                kind="coverage", severity="info", block_id=None, block_position=None,
+                message=f"Os últimos {_s(duration - cursor)} do áudio original não estão em nenhum bloco "
+                "(ficam de preto na prévia; o áudio continua).",
+            )
+        )  # fmt: skip
+
+    for block in sorted(ws.blocks, key=lambda b: b.position):
+        start, end = block.source_start_us, block.source_end_us
+        length = end - start
+        code = f"Bloco {block.position:02d}"
+        speech = [s for s in segments if s.start_us < end and s.end_us > start]
+        row = approved.get(block.id)
+        choice = choices.get(block.id)
+        policy = choice["policy"] if choice else "mute"
+        common: dict[str, Any] = {
+            "block_id": block.id, "block_position": block.position, "block_revision": block.revision,
+            "block_title": block.title, "timeline_start_us": start, "timeline_end_us": end,
+            "audio_policy": policy, "audio_policy_label": AUDIO_POLICY_LABELS[policy],
+            "audio_policy_is_default": choice is None, "speech_segment_ids": [s.id for s in speech],
+        }  # fmt: skip
+        stale = problem = None
+        if row is not None:
+            item = conn.execute(
+                "SELECT * FROM flow_export_items WHERE export_id = ? AND item_code = ?",
+                (row["export_id"], row["item_code"]),
+            ).fetchone()
+            stale = _stale(conn, item, positions)
+            if not stale:
+                problem = _unusable(row, store, code)
+        if row is None or stale or problem:
+            status = "missing" if row is None else "stale" if stale else "unusable"
+            clips.append(
+                TimelineClip(
+                    **common, status=status, status_label=CLIP_STATUS_LABELS[status],
+                    result_id=row["id"] if row is not None else None,
+                    result_name=row["original_name"] if row is not None else None,
+                    result_sha256=row["sha256"] if row is not None else None,
+                    media_kind=row["media_kind"] if row is not None else None,
+                    clip_duration_us=row["duration_us"] if row is not None else None,
+                    source_out_us=0, fill_us=length, trimmed_us=0, has_generated_audio=False,
+                )
+            )  # fmt: skip
+            if row is None:
+                issues.append(
+                    TimelineIssue(
+                        kind="missing", severity="conflict", block_id=block.id, block_position=block.position,
+                        message=f"{code} sem resultado aprovado: a cena falta ({_s(length)}).",
+                        options=[
+                            "Gerar no Flow e aprovar um resultado na página Produção",
+                            "Unir este bloco a um vizinho no Estúdio",
+                        ],
+                    )
+                )  # fmt: skip
+            elif stale:
+                issues.append(
+                    TimelineIssue(
+                        kind="stale", severity="conflict", block_id=block.id, block_position=block.position,
+                        message=f"{code}: o resultado aprovado está desatualizado. {stale}",
+                        options=["Exportar de novo, gerar outra vez e aprovar o novo resultado"],
+                    )
+                )  # fmt: skip
+            else:
+                issues.append(
+                    problem.model_copy(update={"block_id": block.id, "block_position": block.position})
+                )
+            continue
+
+        has_audio = bool(row["has_audio"]) and row["media_kind"] == "video"
+        if row["media_kind"] == "image":
+            used, fill, trimmed, status = length, 0, 0, "ready"
+            issues.append(
+                TimelineIssue(
+                    kind="image_still", severity="info", block_id=block.id, block_position=block.position,
+                    message=f"{code}: imagem parada durante o bloco inteiro ({_s(length)}).",
+                )
+            )  # fmt: skip
+        else:
+            clip_us = row["duration_us"] or 0
+            used = min(clip_us, length)
+            fill = length - used
+            trimmed = max(0, clip_us - length)
+            if fill <= TOLERANCE_US:
+                used, fill = length, 0
+            status = "short" if fill else "ready"
+            if fill:
+                hole_start = start + used
+                uncovered = [s for s in speech if s.end_us > hole_start]
+                needed = f"Gerar de novo com pelo menos {_s(length)}"
+                if uncovered:
+                    first = uncovered[0]
+                    issues.append(
+                        TimelineIssue(
+                            kind="speech_uncovered", severity="conflict", block_id=block.id,
+                            block_position=block.position,
+                            message=f"{code}: o clip tem {_s(clip_us)} e acaba em {_s(hole_start)}, mas a fala "
+                            f"{_quote(first.text)} vai até {_s(min(first.end_us, end))}. A fala não é esticada: "
+                            f"faltam {_s(fill)} de imagem.",
+                            options=[needed, "Ajustar os limites do bloco no Estúdio", "Aprovar outro resultado mais longo"],
+                        )
+                    )  # fmt: skip
+                else:
+                    issues.append(
+                        TimelineIssue(
+                            kind="short", severity="warning", block_id=block.id, block_position=block.position,
+                            message=f"{code}: o clip tem {_s(clip_us)}; faltam {_s(fill)} de imagem no fim do bloco "
+                            "(sem fala nesse trecho; preto na prévia).",
+                            options=[needed, "Ajustar os limites do bloco no Estúdio", "Aprovar outro resultado mais longo"],
+                        )
+                    )  # fmt: skip
+        if policy == "generated" and has_audio and speech:
+            issues.append(
+                TimelineIssue(
+                    kind="double_voice", severity="conflict", block_id=block.id, block_position=block.position,
+                    message=f"{code}: o áudio do vídeo gerado foi liberado num bloco com fala original "
+                    f"({len(speech)} fala(s)): risco de dupla voz.",
+                    options=["Voltar o áudio gerado para mudo neste bloco"],
+                )
+            )  # fmt: skip
+        clips.append(
+            TimelineClip(
+                **common, status=status, status_label=CLIP_STATUS_LABELS[status], result_id=row["id"],
+                result_name=row["original_name"], result_sha256=row["sha256"], media_kind=row["media_kind"],
+                clip_duration_us=row["duration_us"] if row["media_kind"] == "video" else None,
+                source_out_us=used, fill_us=fill, trimmed_us=trimmed, has_generated_audio=has_audio,
+            )
+        )  # fmt: skip
+
+    complete = bool(clips) and not any(i.severity in ("conflict", "warning") for i in issues)
+    approved_speech = sum(1 for s in ws.segments if s.review.state == ReviewState.APPROVED)
+    blockers = [i.message for i in issues if i.severity in ("conflict", "warning")]
+    if approved_speech < len(ws.segments):
+        blockers.append(
+            f"Falas: {approved_speech} de {len(ws.segments)} aprovadas. Revise todas na aba Transcrição do Estúdio."
+        )
+    sha = _hash(duration, clips)
+    items, speech_sha = speech_items(ws)
+    rows = conn.execute(
+        "SELECT * FROM assembly_outputs WHERE project_id = ? ORDER BY created_at DESC", (project_id,)
+    ).fetchall()
+    outputs = [output_view(r, sha, speech_sha) for r in rows]
+    final = next((o for o in outputs if o.kind == "final"), None)
+    return TimelineView(
+        project_id=project_id,
+        duration_us=duration,
+        audio_source={
+            "media_id": original.id,
+            "file_name": original.file_name,
+            "duration_us": duration,
+            "has_audio": original.audio_codec is not None,
+            "policy": "áudio original inteiro, sem corte nem mudança de velocidade",
+        },
+        clips=clips,
+        issues=issues,
+        complete=complete,
+        label="completa" if complete else INCOMPLETE_LABEL,
+        speech={"total": len(ws.segments), "approved": approved_speech},
+        final_blockers=blockers,
+        timeline_sha256=sha,
+        speech_items=items,
+        speech_sha256=speech_sha,
+        outputs=outputs,
+        final=final,
+    )
+
+
+def get_timeline(db: Database, store: MediaStore, project_id: str) -> TimelineView:
+    ws = get_workspace(db, store, project_id)
+    with db.read() as conn:
+        return build_timeline(conn, ws, store)
+
+
+def set_audio_choice(
+    db: Database, store: MediaStore, project_id: str, block_id: str, choice: AudioChoice, actor: str
+) -> TimelineView:
+    """Decisão humana do áudio gerado num bloco. "mute" volta ao padrão."""
+    now = utc_now()
+    with db.transaction() as conn:
+        block = conn.execute(
+            "SELECT id FROM storyboard_blocks WHERE id = ? AND project_id = ?", (block_id, project_id)
+        ).fetchone()
+        if block is None:
+            raise NotFound("Bloco não encontrado neste projeto.", block_id=block_id)
+        position = _positions(conn, project_id).get(block_id)
+        if choice.policy == "mute":
+            conn.execute(
+                "DELETE FROM timeline_audio_choices WHERE project_id = ? AND block_id = ?",
+                (project_id, block_id),
+            )
+        else:
+            conn.execute(
+                "INSERT INTO timeline_audio_choices (project_id, block_id, policy, note, actor, updated_at) "
+                "VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (project_id, block_id) DO UPDATE SET policy = excluded.policy, "
+                "note = excluded.note, actor = excluded.actor, updated_at = excluded.updated_at",
+                (project_id, block_id, choice.policy, choice.note, actor, now),
+            )
+        label = AUDIO_POLICY_LABELS[choice.policy]
+        record_history(
+            conn, project_id, "timeline_audio_changed",
+            f"Bloco {position:02d}: {label}." if position else label, actor,
+            subject_type="storyboard_block", subject_id=block_id,
+            details={"policy": choice.policy, "note": choice.note}, now=now,
+        )  # fmt: skip
+    return get_timeline(db, store, project_id)

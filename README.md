@@ -3,9 +3,10 @@
 Estúdio pessoal para revisar e dirigir vídeos a partir de uma referência. Você dirige, revisa e aprova; o
 estúdio guarda tudo com histórico.
 
-**Etapa atual: 5 entregue na nuvem — Flow assistido (página Produção: pacote com os prompts aprovados e revisão
-dos arquivos que você gerar; o estúdio não gera nada). A etapa 4 trouxe agentes pelo MCP e direção por voz
-([`docs/MCP.md`](docs/MCP.md)); a etapa 6 está em andamento na parte que não depende do Windows. As validações no
+**Etapa atual: 6 entregue na nuvem — montagem (linha do tempo com o áudio original inteiro, prévia MP4 e pacote
+para montar no CapCut à mão). A etapa 5 trouxe o Flow assistido (pacote com os prompts aprovados e revisão dos
+arquivos que você gerar) e a etapa 4, agentes pelo MCP e direção por voz ([`docs/MCP.md`](docs/MCP.md)). O
+estúdio não gera mídia nem gasta créditos. As validações no
 Windows ficam juntas para o final
 ([lista](docs/STATUS.md#validações-no-windows-acumuladas-para-o-final)), inclusive o fechamento da etapa 3.** A etapa 1 está concluída e
 validada no seu Windows; a etapa 2 refinada passou na sua revisão no Windows (`b9a68c9`); o atualizador
@@ -147,7 +148,7 @@ scripts/start.sh            # opções: --porta 8750 --sem-navegador --reinstala
 ## Testes
 
 ```bash
-# backend (pytest): 442 testes; inclui conversões e análises reais de vídeo se o FFmpeg estiver instalado,
+# backend (pytest): 448 testes; inclui conversões e análises reais de vídeo se o FFmpeg estiver instalado,
 # vTower e TVideo SIMULADOS (nunca os seus) e, com PowerShell e Git, o baixar-ou-atualizar.bat rodando em
 # repositórios temporários (sem PowerShell, 32 são pulados; os 3 que rodam o .bat inteiro pelo cmd.exe só
 # executam no Windows)
@@ -159,15 +160,16 @@ python -m venv .venv && .venv/bin/python -m pip install --require-hashes -r requ
 # interface (Vitest + build)
 cd frontend
 npm ci
-npm run check            # typecheck + 117 testes + build
+npm run check            # typecheck + 118 testes + build
 
 # ponta a ponta (Playwright): servidor real + piloto real, com auditoria de acessibilidade (axe-core);
-# 12 testes: fluxo da etapa 1 (começa com o estúdio vazio), recusa de caminho externo, dois da etapa 2
+# 13 testes: fluxo da etapa 1 (começa com o estúdio vazio), recusa de caminho externo, dois da etapa 2
 # (Biblioteca e Prompts no piloto e num projeto novo), o ajuste de limites com o vídeo (compara o quadro
 # exibido com os quadros do arquivo pelo ffprobe, quando ele está instalado) e cinco da etapa 3 (vídeo do
 # computador, link, reanálise do piloto, relatório comparativo e sons no piloto, e ferramentas no Ambiente;
 # precisam do FFmpeg no PATH), um da etapa 4 (direção por voz com o microfone falso do Chromium) e um da etapa 5
-# (pacote para o Flow e revisão de resultados, com imagens feitas pelo próprio teste). Na etapa 3, o
+# (pacote para o Flow e revisão de resultados, com imagens feitas pelo próprio teste) e um da etapa 6 (prévia MP4
+# e pacote CapCut conferido; precisa do FFmpeg). Na etapa 3, o
 # vTower e o TVideo são SIMULADOS (pastas falsas criadas na pasta temporária do teste): suas ferramentas reais
 # nunca são usadas pelos testes
 npm run build

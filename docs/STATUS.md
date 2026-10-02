@@ -1,10 +1,10 @@
 # STATUS — AlterLife Studio
 
 Fonte da verdade para retomada. Atualizado em 02/10/2026. **O usuário autorizou seguir com todas as etapas que não
-dependem do Windows e deixar as validações no Windows para o final.** As **etapas 4 (MCP e direção por voz) e 5
-(Flow assistido) foram entregues e testadas na nuvem** ([etapa 4](#etapa-4--mcp-e-direção-por-voz--entrega-02102026),
-[etapa 5](#etapa-5--flow-assistido--entrega-02102026)); a etapa 6 segue na mesma linha, só na parte que não depende
-do Windows. Todas as validações no Windows estão juntas em
+dependem do Windows e deixar as validações no Windows para o final.** As **etapas 4 (MCP e direção por voz), 5
+(Flow assistido) e 6 (montagem) foram entregues e testadas na nuvem** ([etapa 4](#etapa-4--mcp-e-direção-por-voz--entrega-02102026),
+[etapa 5](#etapa-5--flow-assistido--entrega-02102026), [etapa 6](#etapa-6--montagem-linha-do-tempo-prévia-e-capcut--entrega-02102026)),
+só na parte que não depende do Windows. Todas as validações no Windows estão juntas em
 [Validações no Windows acumuladas para o final](#validações-no-windows-acumuladas-para-o-final). A etapa 3 continua
 sem encerramento formal até o [roteiro curto](#roteiro-curto-de-validação-no-windows-fechamento-da-etapa-3) rodar no
 Windows (relatório comparativo e sons entregues em 01/10; tradução e OCR adiados; perfil preciso, tempos por palavra e
@@ -43,7 +43,15 @@ dispositivo registrados como limitações).
 - **Etapa 5 — Flow assistido entregue e testado na nuvem (02/10/2026):** pacote com os prompts aprovados e
   manifesto; importação e revisão dos arquivos gerados ([entrega](#etapa-5--flow-assistido--entrega-02102026)).
   Nada é gerado pelo estúdio. Formato da extensão e geração real ficam para o Windows, no final.
-- **Etapa 6 — autorizada na parte que não depende do Windows** (02/10/2026); próxima.
+- **Etapa 6 — montagem entregue e testada na nuvem (02/10/2026):** linha do tempo com o áudio original inteiro,
+  prévia MP4 e pacote para montar no CapCut à mão ([entrega](#etapa-6--montagem-linha-do-tempo-prévia-e-capcut--entrega-02102026)).
+  Revisada para resultados desatualizados, arquivos ausentes e mídias inválidas
+  ([revisão](#revisão-da-etapa-6-pedida-na-revisão-de-3caf25b-02102026)).
+  Revisão Windows de d936b4d: falas no pacote CapCut, arquivos de apoio e testes stdio corrigidos
+  ([correções](#revisão-windows-de-d936b4d-e-correções-02102026)).
+  CapCut real e draft nativo ficam para o Windows, no final.
+- **Todas as etapas do plano estão entregues na parte que não depende do Windows.** O que falta é a
+  [lista acumulada de validações no Windows](#validações-no-windows-acumuladas-para-o-final).
 
 ## Requisitos futuros: documento de continuidade
 
@@ -74,8 +82,8 @@ custo a definir depois, sem serviço pago. Não é dependência da etapa 3. Índ
 
 ## Próxima ação
 
-1. **Claude:** etapa 6 na parte que não depende do Windows (linha do tempo, prévia MP4 e pacote CapCut), acumulando o que precisar do
-   Windows na [lista do final](#validações-no-windows-acumuladas-para-o-final).
+1. **Claude:** nada pendente na nuvem; aguardando o usuário. Tudo o que depende do Windows está na
+   [lista do final](#validações-no-windows-acumuladas-para-o-final).
 2. **Usuário, só no final:** a [lista acumulada de validações no Windows](#validações-no-windows-acumuladas-para-o-final)
    (inclui o [roteiro curto da etapa 3](#roteiro-curto-de-validação-no-windows-fechamento-da-etapa-3)).
 3. ~~Decidir a tabela B~~ — **decidido pelo usuário em 01/10/2026** ([decisões](#decisões-do-usuário-sobre-a-tabela-b-01102026)).
@@ -373,6 +381,108 @@ force push), e **acumular as validações Windows** em [Validações no Windows 
 | `scripts/mcp-config.ps1` | **Não executado** (sem PowerShell aqui) |
 | MCP, voz e TVideo real no Windows | **Não validado** → [lista acumulada](#validações-no-windows-acumuladas-para-o-final) |
 
+## Revisão Windows de d936b4d e correções (02/10/2026)
+
+Relato do usuário (cópia isolada `pesquisa/revisao-etapa6-d936b4d`; **não executado por mim**): as correções das
+revisões de d988384 e 3caf25b foram confirmadas no Windows (backend 417 passaram e 2 falharam; interface 121; 4 E2E no
+Edge; 54 hashes do pacote conferidos). Ficaram três pendências, corrigidas aqui com regressões que **falham no código
+de d936b4d** e passam agora:
+
+| Achado | Correção | Regressão |
+| --- | --- | --- |
+| **P2** — corrigir uma fala não invalidava o pacote CapCut antigo (hash e conferência ignoravam as falas; o `falas.srt` antigo ficava "igual") | A linha do tempo ganha `speech_items` e `speech_sha256` (texto e tempos de cada fala, na ordem do SRT). Pacote e final guardam esse hash e deixam de ser **atuais** quando as falas mudam (a interface diz "feito antes da última mudança"); a prévia MP4 não depende das falas e continua atual. O manifesto do pacote registra cada fala (ID, revisão, tempos, hash do texto) e a conferência diz qual fala mudou: texto, tempos, nova ou removida. Pacote antigo, sem esse registro, é apontado como tal | `tests/test_montagem.py::test_corrigir_fala_invalida_pacote_antigo` (texto e depois tempos da última fala; pacote novo volta a bater) |
+| **P2** — conferência aceitava pacote sem `falas.srt` | O manifesto guarda o hash de `falas.srt`, `tempos.csv` e `LEIA-ME.txt`; a conferência exige os três e diz exatamente o que falta ("Falta no pacote: falas.srt.") ou mudou ("Arquivo alterado: tempos.csv."). Pacote antigo sem esses hashes não passa | `::test_conferencia_exige_arquivos_de_apoio_integros` (ausente e alterado, para cada um) |
+| **P2** — `test_processo_stdio_real` e `test_banco_ausente_recusado` caíam no Windows com `No module named 'pywintypes'` (o `-S` desligava também o `pywin32.pth`) | O processo de teste continua com `-S`, mas aplica os `.pth` do site-packages (menos os do próprio aplicativo, o editable): as dependências inicializam como no uso documentado e o código do estúdio só vem do `PYTHONPATH` | `tests/test_mcp.py::test_bootstrap_aplica_pth_das_dependencias_e_ignora_o_editable` (site-packages de mentira que imita o pywin32: pasta relativa e `import pywin32_bootstrap`); controle `test_sem_bootstrap_o_modulo_nao_e_achado` |
+
+Decisão: a identidade das falas compara **texto e tempos**, não a revisão. Aprovar uma fala sem mudar o texto não
+deixa o pacote antigo desatualizado, porque o `falas.srt` continua o mesmo. A revisão fica gravada no manifesto para
+rastreio. Pacotes e finais feitos antes desta versão aparecem como "feito antes da última mudança", porque não
+registravam as falas.
+
+Executado aqui (Linux): pytest **426 passaram e 35 pulados**; Vitest **121**; typecheck e build; Playwright **14**;
+ruff. **Não validado:** os dois testes stdio **no Windows** com o pywin32 real (precisam ser rodados aí); geração
+real no Flow, microfone real, cliente Claude/Codex, montagem no CapCut real e migração do banco habitual continuam
+na [lista do final](#validações-no-windows-acumuladas-para-o-final). O pacote CapCut é para montagem manual, não
+um draft nativo.
+
+## Revisão da etapa 6 pedida na revisão de 3caf25b (02/10/2026)
+
+Pedido do usuário: com a etapa 6 publicada, revisar o uso de **resultados desatualizados, arquivos ausentes e mídias
+inválidas** na montagem e na exportação. O que foi achado e corrigido (dois testes novos que **falham no código
+anterior** e passam agora):
+
+| Caso | Antes | Agora |
+| --- | --- | --- |
+| Resultado aprovado e depois desatualizado (prompt mudou) | Com a correção da etapa 5, o bloco aparecia como "sem resultado aprovado", sem dizer por quê | Aparece como **resultado desatualizado** com o motivo; nunca entra na prévia nem no pacote |
+| Arquivo aprovado apagado da pasta do projeto | O bloco aparecia **pronto**, a linha do tempo podia sair **completa** e a prévia saía com preto no lugar | Bloco **arquivo ausente ou inválido**, conflito `file_missing` ("importar de novo ou aprovar outro"); prévia incompleta, final recusado, fora do pacote. Se o arquivo some durante a montagem, ela para (`file_missing`) em vez de sair com o rótulo errado |
+| Mídia inválida já aprovada (banco antigo) | Entrava na montagem e o FFmpeg falharia | Conflito `invalid_media` com o problema medido; fora da prévia e do pacote |
+| Vídeo aprovado **não conferido** (ffprobe faltou na importação) | Entrava como pronto | Fica de fora até ser conferido; **Montar prévia** e **Montar pacote** conferem de novo antes: válido entra, inválido continua de fora |
+
+Regressões: `tests/test_montagem.py::test_desatualizado_arquivo_ausente_e_midia_invalida_nao_entram_na_montagem`
+(linha do tempo, final recusado, pacote CapCut com 9 mídias e conferido de volta) e
+`::test_previa_exclui_invalido_e_reconfere` (prévia real pelo FFmpeg); interface em `tests/producao.test.tsx`.
+Executado aqui (Linux): pytest **423 passaram e 35 pulados**; Vitest **121**; typecheck e build; Playwright **14**
+(todos os fluxos); ruff. **Não validado:** nada disso foi rodado no Windows; testes com mídia simulada não
+substituem geração e importação reais no Flow (continuam na [lista do final](#validações-no-windows-acumuladas-para-o-final)).
+
+## Etapa 6 — montagem (linha do tempo, prévia e CapCut) — entrega (02/10/2026)
+
+Parte da etapa 6 que não depende do Windows, pela mesma autorização. **Nada gera mídia por modelo, nada abre o
+CapCut nem o Flow**: o estúdio só junta o que a pessoa aprovou na página Produção sobre o áudio original.
+
+### Decisões padrão tomadas (o usuário pode mudar)
+
+- A linha do tempo **não é guardada**: é calculada do estado atual (blocos, falas, resultados aprovados) e tem um
+  hash. Fonte de fala: o **áudio original inteiro**, sem corte nem mudança de velocidade. Cada bloco usa o resultado
+  aprovado dele, nos tempos do bloco no vídeo original.
+- Vídeo **mais longo** que o bloco é cortado no fim do bloco. **Mais curto** deixa uma lacuna (preto na prévia): se
+  uma fala continua dentro dela é **conflito** (a fala não é esticada), senão é **lacuna**. Diferença de até 40 ms
+  (pouco mais de um quadro) é tratada como arredondamento. Imagem fica parada o bloco inteiro (só aviso).
+- Bloco sem resultado aprovado, com resultado desatualizado, com arquivo ausente ou com mídia inválida/não conferida é
+  **conflito** (cena faltando, cinza na prévia, fora do pacote).
+- **Áudio do clip mudo por padrão**; a pessoa pode liberar por bloco (fica no histórico). Liberar num bloco com fala
+  é conflito de **dupla voz**.
+- Conflitos e lacunas tornam qualquer saída uma **“prévia incompleta”** (no nome do arquivo e na interface).
+  **Marcar como final** exige tudo coberto, sem conflito, e **todas as falas aprovadas**; confere o hash da linha do
+  tempo (mudou → nada é marcado).
+- **Prévia MP4** pelo FFmpeg em segundo plano (tarefa `render_preview`): H.264/AAC, proporção do original com no
+  máximo 960 de altura, 30 fps. A mesma linha do tempo reaproveita a prévia já feita.
+- **Pacote CapCut** (zip): `midia/` na ordem (`01_B01_….mp4`), `audio/audio-original.m4a`, `falas.srt`,
+  `tempos.csv`, `manifesto.json` (`alterlife.capcut_package/1`, `native_draft: false`, IDs, revisões e tempos em
+  µs) e `LEIA-ME.txt` com a montagem manual num projeto **novo**. **Conferir pacote** lê o zip de volta e diz se IDs,
+  revisões, tempos, decisões de áudio e arquivos ainda batem.
+- Draft nativo do CapCut: **não feito**. Só depois de inspecionar a instalação real e um projeto descartável no
+  Windows, e nunca sobrescrevendo projetos existentes.
+- Migração `0008_montagem.sql` (só acrescenta: decisões de áudio por bloco e saídas); arquivos em
+  `data/alterlife/projects/<id>/montagem/` (`previas/`, `capcut/`).
+
+### O que foi entregue
+
+- Backend: `domain/assembly.py`, `timeline/service.py` (linha do tempo), `timeline/outputs.py` (prévia, pacote,
+  conferência, final), `timeline/jobs.py` (tarefa), `exports/ffmpeg.py` (prévia), `exports/capcut.py` (pacote e
+  conferência). Rotas (tag "montagem"): `GET /api/projects/{id}/timeline`,
+  `PUT /api/projects/{id}/timeline/blocks/{bloco}/audio`, `POST /api/projects/{id}/assembly/preview`,
+  `POST /api/projects/{id}/assembly/capcut`, `POST /api/projects/{id}/assembly/capcut/verify`,
+  `POST /api/projects/{id}/assembly/final`, `GET /api/assembly-outputs/{id}/file`.
+- Interface: seção **3. Montagem** na página Produção (faixa por bloco, pendências com saídas editoriais, tabela com
+  tempos e áudio do clip, prévia com player e download, pacote CapCut, conferir pacote, marcar como final).
+- Selo: "Etapa 6 · montagem". Capturas `54-montagem-previa-incompleta.png` e `55-montagem-pacote-conferido.png`
+  (52 e 53 refeitas com a seção nova).
+
+### Entregue × executado × não validado
+
+| Item | Situação |
+| --- | --- |
+| Piloto: duração 69,4 s do áudio original; tudo faltando; final recusado | **Executado:** `tests/test_montagem.py` |
+| Clip menor que a fala → conflito; clip maior → cortado; áudio mudo por padrão; dupla voz | **Executado** (mesmo arquivo, vídeos sintéticos do FFmpeg) |
+| Prévia real pelo FFmpeg: áudio e vídeo medidos com **69,4 s** (diferença < 50 ms), “prévia incompleta” | **Executado** (mesmo arquivo e `e2e/fluxo-etapa6.spec.ts`) |
+| Pacote CapCut: IDs e tempos iguais à linha do tempo; conferido de volta; arquivo alterado detectado | **Executado** (idem) |
+| Final só com tudo coberto e falas aprovadas; hash diferente → 409 | **Executado** (idem) |
+| Interface (Vitest) e navegador real com axe | **Executado:** `tests/producao.test.tsx`, `e2e/fluxo-etapa6.spec.ts` |
+| Suítes completas | **Executado:** pytest 413 passaram e 35 pulados; Vitest 118; Playwright 13 |
+| Montar no **CapCut real** com o pacote; draft nativo | **Não validado** → [lista acumulada](#validações-no-windows-acumuladas-para-o-final) |
+| Prévia no FFmpeg do Windows (precisa do libx264) | **Não validado** (idem) |
+
 ## Revisão Windows de 3caf25b (etapa 5) e correções (02/10/2026)
 
 Relato do usuário (cópia isolada no Windows; **não executado por mim**): caminho básico funciona; três correções
@@ -448,6 +558,8 @@ Da etapa 3: o [roteiro curto](#roteiro-curto-de-validação-no-windows-fechament
 4. Aba **Direção**: gravar 5–10 s pelo microfone do Edge, transcrição pelo **TVideo real**, corrigir, confirmar;
    conferir que nenhuma tarefa nova além da transcrição apareceu. (Permissão de microfone para 127.0.0.1.)
 5. *(Opcional)* Codex ou Claude Desktop, se você usar.
+   Rodar também `test_processo_stdio_real` e `test_banco_ausente_recusado` (`tests/test_mcp.py`) com o pywin32 real
+   (correção do isolamento stdio da revisão de d936b4d).
 
 Da etapa 5:
 
@@ -456,6 +568,16 @@ Da etapa 5:
    pacote; enquanto isso, conferir que o pacote atual (`prompts.txt`, referências) é usável à mão no Flow.
 8. Gerar 1–2 itens no Flow **com os seus créditos, quando decidir**, salvar com o prefixo `AL-…-B..`, importar e
    aprovar; conferir a duração medida e o aviso de mais curto que o planejado.
+
+Da etapa 6:
+
+9. Banco migra para a versão 8; na página Produção, **Montar prévia** termina e o player toca com a fala original
+   inteira (69,4 s no piloto); conferir que o FFmpeg instalado tem `libx264`.
+10. **Montar pacote CapCut**, abrir o zip e montar à mão num projeto **novo** do CapCut seguindo o `LEIA-ME.txt`
+    (áudio original em 0 s, mídia nos tempos de `tempos.csv`, legendas do `falas.srt` se a versão aceitar); dizer o
+    que foi difícil, para decidir sobre o draft nativo.
+11. *(Depois, se você autorizar)* inspecionar a instalação do CapCut e um projeto descartável para estudar o draft
+    nativo; nada é escrito em projetos existentes.
 
 ## Falha do frame final em 885f8c4 e correções (01/10/2026)
 
