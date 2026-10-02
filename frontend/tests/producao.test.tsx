@@ -213,4 +213,27 @@ describe("página Produção", () => {
     expect(within(card).getByRole("button", { name: "Aprovar" })).toBeDisabled();
     expect(within(card).getByRole("button", { name: "Rejeitar" })).toBeEnabled();
   });
+  it("montagem: arquivo ausente ou mídia inválida aparece como bloco de fora, sem trecho usado nem áudio", async () => {
+    vi.spyOn(api, "getProject").mockResolvedValue(workspace({ blocks: [BLOCK] }));
+    vi.spyOn(api, "listFlowExports").mockResolvedValue([EXPORT]);
+    vi.spyOn(api, "listResults").mockResolvedValue([]);
+    const message = "Bloco 01: o arquivo aprovado “AL-3f9a2c-B01_a.mp4” não está mais na pasta do projeto; o bloco fica de fora.";
+    vi.spyOn(api, "getTimeline").mockResolvedValue(
+      timeline({
+        clips: [
+          clip(1, { status: "unusable", status_label: "arquivo ausente ou inválido", result_id: "r1", result_name: "AL-3f9a2c-B01_a.mp4", media_kind: "video", clip_duration_us: 4_000_000 }),
+        ],
+        issues: [{ kind: "file_missing", severity: "conflict", block_id: "b1", block_position: 1, message, options: ["Importar o arquivo de novo e aprovar"] }],
+        final_blockers: [message],
+      }),
+    );
+    renderStudio(<ProductionPage projectId={PROJECT} />);
+
+    const row = (await screen.findAllByTestId("assembly-row"))[0]!;
+    expect(row).toHaveTextContent("arquivo ausente ou inválido");
+    expect(row).not.toHaveTextContent("usa ");
+    expect(within(row).queryByLabelText("Áudio do clip do bloco 1")).not.toBeInTheDocument();
+    expect(screen.getByTestId("assembly-issues")).toHaveTextContent(`Conflito: ${message}`);
+    expect(screen.getByRole("button", { name: "Marcar como final" })).toBeDisabled();
+  });
 });

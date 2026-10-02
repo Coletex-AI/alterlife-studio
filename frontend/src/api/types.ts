@@ -1207,11 +1207,11 @@ export interface GenerationResult {
 
 // ------------------------------------------------------------------ montagem (etapa 6)
 
-export type ClipStatus = "ready" | "short" | "missing" | "stale";
+export type ClipStatus = "ready" | "short" | "missing" | "stale" | "unusable";
 export type AudioPolicy = "mute" | "generated";
 
 export interface TimelineIssue {
-  kind: "missing" | "stale" | "short" | "speech_uncovered" | "double_voice" | "image_still" | "coverage";
+  kind: "missing" | "stale" | "file_missing" | "invalid_media" | "short" | "speech_uncovered" | "double_voice" | "image_still" | "coverage";
   severity: "conflict" | "warning" | "info";
   block_id: string | null;
   block_position: number | null;

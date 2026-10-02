@@ -244,3 +244,107 @@ def test_final_so_com_tudo_coberto_e_falas_aprovadas(client, db, store, piloto):
     assert final.status_code == 201, final.text
     assert final.json()["kind"] == "final" and final.json()["label"] == "montagem final"
     assert client.get(f"/api/projects/{piloto}/timeline").json()["final"]["id"] == final.json()["id"]
+
+
+# ------------------------------------------------- revisão Windows de 3caf25b: o que a montagem não pode usar
+
+
+def _quebrar_tres_blocos(client, db, store, project):
+    """Tudo aprovado com PNG; depois o bloco 01 fica desatualizado, o 02 perde o arquivo e o 03 vira mídia inválida."""
+    from alterlife.domain.prompts import PromptFieldsPatch
+    from alterlife.prompts.service import get_prompt, update_prompt
+
+    ws = get_workspace(db, store, project)
+    blocks = sorted(ws.blocks, key=lambda b: b.position)
+    approved = _approve_results(
+        client, db, store, project, {b.position: png(9, 16, (b.position * 20, 80, 120)) for b in blocks}
+    )
+    assert client.get(f"/api/projects/{project}/timeline").json()["complete"] is True
+    with db.read() as conn:
+        prompt_id = conn.execute(
+            "SELECT i.prompt_id FROM generation_results r JOIN flow_export_items i "
+            "ON i.export_id = r.export_id AND i.item_code = r.item_code WHERE r.id = ?",
+            (approved[1]["id"],),
+        ).fetchone()[0]
+        relative = conn.execute(
+            "SELECT relative_path FROM generation_results WHERE id = ?", (approved[2]["id"],)
+        ).fetchone()[0]
+    prompt = get_prompt(db, prompt_id)
+    update_prompt(db, prompt.id, prompt.revision, PromptFieldsPatch(camera="Outra câmera."), "Coletex")
+    (store.project_dir(project) / relative).unlink()
+    with db.transaction() as conn:
+        conn.execute(
+            "UPDATE generation_results SET media_check = 'invalid', media_problem = 'Arquivo sem vídeo legível.' "
+            "WHERE id = ?",
+            (approved[3]["id"],),
+        )
+    return approved
+
+
+def test_desatualizado_arquivo_ausente_e_midia_invalida_nao_entram_na_montagem(client, db, store, piloto):  # noqa: F811
+    approved = _quebrar_tres_blocos(client, db, store, piloto)
+    timeline = client.get(f"/api/projects/{piloto}/timeline").json()
+    assert timeline["complete"] is False and timeline["label"] == "prévia incompleta"
+    stale, missing, invalid = (_block(timeline, p) for p in (1, 2, 3))
+    assert stale["status"] == "stale" and stale["status_label"] == "resultado desatualizado"
+    assert missing["status"] == "unusable" and invalid["status"] == "unusable"
+    assert all(c["source_out_us"] == 0 and c["fill_us"] > 0 for c in (stale, missing, invalid))
+    kinds = {i["block_position"]: i["kind"] for i in timeline["issues"] if i["severity"] == "conflict"}
+    assert kinds == {1: "stale", 2: "file_missing", 3: "invalid_media"}
+    assert any("não está mais na pasta do projeto" in b for b in timeline["final_blockers"])
+    assert any("não é um vídeo válido" in b and "sem vídeo legível" in b for b in timeline["final_blockers"])
+
+    final = client.post(
+        f"/api/projects/{piloto}/assembly/final",
+        json={"expected_timeline_sha256": timeline["timeline_sha256"]},
+    )
+    assert final.status_code == 422, final.text
+
+    created = client.post(f"/api/projects/{piloto}/assembly/capcut")
+    assert created.status_code == 201, created.text
+    assert created.json()["complete"] is False
+    package = client.get(f"/api/assembly-outputs/{created.json()['id']}/file").content
+    archive = zipfile.ZipFile(io.BytesIO(package))
+    entries = {c["block_position"]: c for c in json.loads(archive.read("manifesto.json"))["clips"]}
+    for position in (1, 2, 3):
+        assert entries[position]["file"] is None and entries[position]["result_id"] is None
+    assert entries[4]["result_id"] == approved[4]["id"]
+    assert len([n for n in archive.namelist() if n.startswith("midia/")]) == 9
+    check = client.post(f"/api/projects/{piloto}/assembly/capcut/verify", content=package).json()
+    assert check["same_timeline"] is True and check["differences"] == []
+
+
+@needs_ffmpeg
+def test_previa_exclui_invalido_e_reconfere(client, db, store, settings, piloto, tmp_path):  # noqa: F811
+    ws = get_workspace(db, store, piloto)
+    first, second = sorted(ws.blocks, key=lambda b: b.position)[:2]
+    approved = _approve_results(
+        client, db, store, piloto,
+        {first.position: _video(tmp_path, "a.mp4", 1.0), second.position: _video(tmp_path, "b.mp4", 1.5)},
+    )  # fmt: skip
+    with db.transaction() as conn:
+        conn.execute(
+            "UPDATE generation_results SET media_check = 'unchecked' WHERE id = ?", (approved[1]["id"],)
+        )
+        conn.execute(
+            "UPDATE generation_results SET media_check = 'invalid', media_problem = 'Substitua o arquivo.' "
+            "WHERE id = ?",
+            (approved[2]["id"],),
+        )
+    before = client.get(f"/api/projects/{piloto}/timeline").json()
+    assert _block(before, 1)["status"] == "unusable" and _block(before, 2)["status"] == "unusable"
+    assert any("ainda não foi conferido" in i["message"] for i in before["issues"])
+
+    started = client.post(f"/api/projects/{piloto}/assembly/preview")
+    worker = Worker(db, AssemblyHandlers(db, store, settings).as_dict(), lease_s=60, poll_s=0.1)
+    assert worker.run_once() == started.json()["job_id"]
+    assert client.get(f"/api/jobs/{started.json()['job_id']}").json()["status"] == "succeeded"
+    after = client.get(f"/api/projects/{piloto}/timeline").json()
+    assert _block(after, 1)["status"] == "short"  # conferido de novo pelo FFprobe: entra
+    assert _block(after, 2)["status"] == "unusable"  # inválido continua de fora
+    with db.read() as conn:
+        row = conn.execute(
+            "SELECT manifest_json FROM assembly_outputs WHERE project_id = ? AND kind = 'preview'", (piloto,)
+        ).fetchone()
+    used = {c["block_id"]: c["status"] for c in json.loads(row["manifest_json"])["clips"]}
+    assert used[first.id] == "short" and used[second.id] == "unusable"

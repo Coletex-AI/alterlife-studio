@@ -13,7 +13,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 from .. import __version__
-from ..domain.assembly import CAPCUT_FORMAT, INCOMPLETE_LABEL, PackageCheck, TimelineView
+from ..domain.assembly import CAPCUT_FORMAT, INCOMPLETE_LABEL, USABLE_STATUSES, PackageCheck, TimelineView
 from ..domain.timecode import format_seconds, format_seconds_ptbr
 from ..storage.database import utc_now
 
@@ -70,7 +70,7 @@ def package_bytes(
         order = 0
         for clip in sorted(timeline.clips, key=lambda c: c.timeline_start_us):
             path = clip_files.get(clip.result_id or "")
-            usable = clip.status not in ("missing", "stale") and path is not None
+            usable = clip.status in USABLE_STATUSES and path is not None
             name = None
             file_sha = None
             if usable:
@@ -218,7 +218,7 @@ def check_package(data: bytes | Path, timeline: TimelineView) -> PackageCheck:
             entry.get("timeline_end_us"),
         ):
             differences.append(f"{code}: os tempos do bloco mudaram.")
-        usable = clip.status not in ("missing", "stale")
+        usable = clip.status in USABLE_STATUSES
         if (clip.result_id if usable else None) != entry.get("result_id"):
             differences.append(f"{code}: o resultado aprovado mudou.")
         elif usable and clip.source_out_us != entry.get("source_out_us"):

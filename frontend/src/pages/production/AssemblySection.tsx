@@ -297,7 +297,8 @@ export function AssemblySection({ projectId, timeline }: { projectId: string; ti
 }
 
 function ClipRow({ clip, busy, onAudio }: { clip: TimelineClip; busy: boolean; onAudio: (policy: "mute" | "generated") => void }) {
-  const tone = clip.status === "ready" ? "badge--approved" : clip.status === "missing" ? "badge--rejected" : "badge--stale";
+  const tone = clip.status === "ready" ? "badge--approved" : clip.status === "missing" || clip.status === "unusable" ? "badge--rejected" : "badge--stale";
+  const used = clip.status === "ready" || clip.status === "short";
   return (
     <tr data-testid="assembly-row">
       <th scope="row">
@@ -309,7 +310,7 @@ function ClipRow({ clip, busy, onAudio }: { clip: TimelineClip; busy: boolean; o
       <td>
         <span className={cx("badge", tone)}>{clip.status_label}</span>{" "}
         {clip.result_name && <span className="small mono">{clip.result_name}</span>}
-        {clip.media_kind === "video" && clip.status !== "stale" && (
+        {clip.media_kind === "video" && used && (
           <span className="small muted">
             {" "}
             · usa {secs(clip.source_out_us)}

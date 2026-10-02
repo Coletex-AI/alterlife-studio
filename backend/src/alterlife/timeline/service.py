@@ -98,12 +98,50 @@ def _hash(duration_us: int, clips: list[TimelineClip]) -> str:
     return hashlib.sha256(json.dumps(data, separators=(",", ":")).encode()).hexdigest()
 
 
-def build_timeline(conn: sqlite3.Connection, ws: Workspace) -> TimelineView:
+def _unusable(row: sqlite3.Row, store: MediaStore, code: str) -> TimelineIssue | None:
+    """Aprovado que não pode entrar na montagem: arquivo fora da pasta do projeto ou mídia inválida/não conferida."""
+    name = row["original_name"]
+    try:
+        path = store.resolve(
+            project_id=row["project_id"],
+            storage="project",
+            relative_path=row["relative_path"],
+            linked_root=None,
+        )
+        present = path.is_file()
+    except (OSError, ValueError):
+        present = False
+    if not present:
+        return TimelineIssue(
+            kind="file_missing", severity="conflict", block_id=None, block_position=None,
+            message=f"{code}: o arquivo aprovado “{name}” não está mais na pasta do projeto; o bloco fica de fora.",
+            options=["Importar o arquivo de novo e aprovar", "Aprovar outro resultado deste bloco"],
+        )  # fmt: skip
+    check = row["media_check"]
+    if check == "invalid":
+        return TimelineIssue(
+            kind="invalid_media", severity="conflict", block_id=None, block_position=None,
+            message=f"{code}: o arquivo aprovado “{name}” não é um vídeo válido; o bloco fica de fora. "
+            f"{row['media_problem'] or ''}".rstrip(),
+            options=["Substituir por um arquivo válido e aprovar", "Aprovar outro resultado deste bloco"],
+        )  # fmt: skip
+    if check != "ok":
+        return TimelineIssue(
+            kind="invalid_media", severity="conflict", block_id=None, block_position=None,
+            message=f"{code}: o vídeo aprovado “{name}” ainda não foi conferido (FFprobe indisponível na importação); "
+            "o bloco fica de fora até a conferência. Montar a prévia ou o pacote confere de novo.",
+            options=["Instalar o FFmpeg (com FFprobe) e montar a prévia de novo"],
+        )  # fmt: skip
+    return None
+
+
+def build_timeline(conn: sqlite3.Connection, ws: Workspace, store: MediaStore) -> TimelineView:
     project_id = ws.project.id
     original = original_media(ws)
     duration = original.duration_us
     positions = _positions(conn, project_id)
-    approved = approved_results(conn, project_id)
+    # Desatualizado entra só para mostrar o motivo ao lado do bloco; nunca é usado.
+    approved = approved_results(conn, project_id, include_stale=True)
     choices = _choices(conn, project_id)
     segments = sorted(ws.segments, key=lambda s: s.start_us)
     clips: list[TimelineClip] = []
@@ -144,15 +182,17 @@ def build_timeline(conn: sqlite3.Connection, ws: Workspace) -> TimelineView:
             "audio_policy": policy, "audio_policy_label": AUDIO_POLICY_LABELS[policy],
             "audio_policy_is_default": choice is None, "speech_segment_ids": [s.id for s in speech],
         }  # fmt: skip
-        stale = None
+        stale = problem = None
         if row is not None:
             item = conn.execute(
                 "SELECT * FROM flow_export_items WHERE export_id = ? AND item_code = ?",
                 (row["export_id"], row["item_code"]),
             ).fetchone()
             stale = _stale(conn, item, positions)
-        if row is None or stale:
-            status = "stale" if row is not None else "missing"
+            if not stale:
+                problem = _unusable(row, store, code)
+        if row is None or stale or problem:
+            status = "missing" if row is None else "stale" if stale else "unusable"
             clips.append(
                 TimelineClip(
                     **common, status=status, status_label=CLIP_STATUS_LABELS[status],
@@ -175,7 +215,7 @@ def build_timeline(conn: sqlite3.Connection, ws: Workspace) -> TimelineView:
                         ],
                     )
                 )  # fmt: skip
-            else:
+            elif stale:
                 issues.append(
                     TimelineIssue(
                         kind="stale", severity="conflict", block_id=block.id, block_position=block.position,
@@ -183,6 +223,10 @@ def build_timeline(conn: sqlite3.Connection, ws: Workspace) -> TimelineView:
                         options=["Exportar de novo, gerar outra vez e aprovar o novo resultado"],
                     )
                 )  # fmt: skip
+            else:
+                issues.append(
+                    problem.model_copy(update={"block_id": block.id, "block_position": block.position})
+                )
             continue
 
         has_audio = bool(row["has_audio"]) and row["media_kind"] == "video"
@@ -283,7 +327,7 @@ def build_timeline(conn: sqlite3.Connection, ws: Workspace) -> TimelineView:
 def get_timeline(db: Database, store: MediaStore, project_id: str) -> TimelineView:
     ws = get_workspace(db, store, project_id)
     with db.read() as conn:
-        return build_timeline(conn, ws)
+        return build_timeline(conn, ws, store)
 
 
 def set_audio_choice(

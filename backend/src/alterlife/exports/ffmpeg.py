@@ -13,7 +13,7 @@ import json
 from collections.abc import Callable
 from pathlib import Path
 
-from ..domain.assembly import TimelineView
+from ..domain.assembly import USABLE_STATUSES, TimelineView
 from ..domain.errors import ToolFailed
 from ..jobs.process import run_process
 
@@ -71,7 +71,7 @@ def preview_args(
         length = clip.timeline_end_us - clip.timeline_start_us
         cursor = clip.timeline_end_us
         path = clip_files.get(clip.result_id or "")
-        if clip.status in ("missing", "stale") or path is None:
+        if clip.status not in USABLE_STATUSES or path is None:
             blank(length, MISSING_COLOR)
             continue
         if clip.media_kind == "image":

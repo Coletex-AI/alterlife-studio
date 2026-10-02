@@ -14,7 +14,14 @@ from pathlib import Path
 from typing import Any
 
 from ..config import Settings
-from ..domain.assembly import AssemblyOutputView, FinalizeRequest, PackageCheck, PreviewStarted, TimelineView
+from ..domain.assembly import (
+    USABLE_STATUSES,
+    AssemblyOutputView,
+    FinalizeRequest,
+    PackageCheck,
+    PreviewStarted,
+    TimelineView,
+)
 from ..domain.errors import DomainError, InvalidOperation, NotFound, RevisionConflict
 from ..exports import capcut
 from ..exports.storyboard import slugify, srt_text
@@ -22,7 +29,7 @@ from ..jobs import service as jobs
 from ..jobs.process import run_process
 from ..media.compat import media_file
 from ..media.probe import find_ffmpeg
-from ..production.flow import result_file
+from ..production.flow import recheck_media, result_file
 from ..projects.service import get_workspace
 from ..storage.database import Database, dumps, utc_now
 from ..storage.history import record_history
@@ -34,15 +41,35 @@ MAX_PACKAGE_BYTES = 2 * 1024 * 1024 * 1024
 
 
 def clip_files(db: Database, store: MediaStore, timeline: TimelineView) -> dict[str, Path]:
-    """Arquivo de cada resultado usado. Arquivo ausente fica de fora (o bloco aparece como faltando)."""
+    """Arquivo de cada resultado usado. A linha do tempo já tira do caminho o que está ausente; se um arquivo some
+    depois disso, a montagem para em vez de sair com preto no lugar e o rótulo errado."""
     found: dict[str, Path] = {}
     for clip in timeline.clips:
-        if clip.result_id and clip.status not in ("missing", "stale"):
+        if clip.result_id and clip.status in USABLE_STATUSES:
             try:
                 found[clip.result_id] = result_file(db, store, clip.result_id)[0]
-            except DomainError:
-                continue
+            except DomainError as exc:
+                raise InvalidOperation(
+                    f"Bloco {clip.block_position:02d}: o arquivo aprovado sumiu durante a montagem. "
+                    "Recarregue a página e confira a linha do tempo.",
+                    code="file_missing",
+                ) from exc
     return found
+
+
+def recheck_approved(db: Database, store: MediaStore, settings: Settings, project_id: str) -> None:
+    """Vídeo aprovado que não pôde ser conferido na importação é conferido de novo antes de montar."""
+    with db.read() as conn:
+        ids = [
+            row["id"]
+            for row in conn.execute(
+                "SELECT id FROM generation_results WHERE project_id = ? AND status = 'approved' "
+                "AND media_kind = 'video' AND media_check = 'unchecked'",
+                (project_id,),
+            )
+        ]
+    for result_id in ids:
+        recheck_media(db, store, settings, result_id)
 
 
 def source_file(db: Database, store: MediaStore, timeline: TimelineView) -> Path:
@@ -134,9 +161,10 @@ def render_preview_now(
     ffmpeg = find_ffmpeg(settings)
     if ffmpeg is None:
         raise InvalidOperation("O FFmpeg não foi encontrado: sem ele não há prévia.", code="ffmpeg_missing")
+    recheck_approved(db, store, settings, project_id)
     ws = get_workspace(db, store, project_id)
     with db.read() as conn:
-        timeline = build_timeline(conn, ws)
+        timeline = build_timeline(conn, ws, store)
     original = original_media(ws)
     source = source_file(db, store, timeline)
     files = clip_files(db, store, timeline)
@@ -197,9 +225,10 @@ def _extract_audio(settings: Settings, source: Path, out: Path) -> tuple[Path | 
 def build_capcut_package(
     db: Database, store: MediaStore, settings: Settings, project_id: str, actor: str
 ) -> AssemblyOutputView:
+    recheck_approved(db, store, settings, project_id)
     ws = get_workspace(db, store, project_id)
     with db.read() as conn:
-        timeline = build_timeline(conn, ws)
+        timeline = build_timeline(conn, ws, store)
     original = original_media(ws)
     source = source_file(db, store, timeline)
     files = clip_files(db, store, timeline)

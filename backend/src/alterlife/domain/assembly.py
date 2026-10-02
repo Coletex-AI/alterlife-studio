@@ -16,10 +16,18 @@ from pydantic import BaseModel, ConfigDict, Field
 CAPCUT_FORMAT = "alterlife.capcut_package/1"
 INCOMPLETE_LABEL = "prévia incompleta"
 
-ClipStatus = Literal["ready", "short", "missing", "stale"]
+ClipStatus = Literal["ready", "short", "missing", "stale", "unusable"]
 AudioPolicy = Literal["mute", "generated"]
 IssueKind = Literal[
-    "missing", "stale", "short", "speech_uncovered", "double_voice", "image_still", "coverage"
+    "missing",
+    "stale",
+    "file_missing",
+    "invalid_media",
+    "short",
+    "speech_uncovered",
+    "double_voice",
+    "image_still",
+    "coverage",
 ]
 Severity = Literal["conflict", "warning", "info"]
 OutputKind = Literal["preview", "capcut", "final"]
@@ -29,7 +37,10 @@ CLIP_STATUS_LABELS: dict[str, str] = {
     "short": "mais curto que o bloco",
     "missing": "sem resultado aprovado",
     "stale": "resultado desatualizado",
+    "unusable": "arquivo ausente ou inválido",
 }
+# Só estes entram na prévia e no pacote; os demais viram preto na prévia e ficam fora do pacote.
+USABLE_STATUSES: frozenset[str] = frozenset({"ready", "short"})
 AUDIO_POLICY_LABELS: dict[str, str] = {
     "mute": "áudio gerado mudo (padrão)",
     "generated": "áudio gerado liberado neste bloco",

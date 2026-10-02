@@ -45,6 +45,8 @@ dispositivo registrados como limitações).
   Nada é gerado pelo estúdio. Formato da extensão e geração real ficam para o Windows, no final.
 - **Etapa 6 — montagem entregue e testada na nuvem (02/10/2026):** linha do tempo com o áudio original inteiro,
   prévia MP4 e pacote para montar no CapCut à mão ([entrega](#etapa-6--montagem-linha-do-tempo-prévia-e-capcut--entrega-02102026)).
+  Revisada para resultados desatualizados, arquivos ausentes e mídias inválidas
+  ([revisão](#revisão-da-etapa-6-pedida-na-revisão-de-3caf25b-02102026)).
   CapCut real e draft nativo ficam para o Windows, no final.
 - **Todas as etapas do plano estão entregues na parte que não depende do Windows.** O que falta é a
   [lista acumulada de validações no Windows](#validações-no-windows-acumuladas-para-o-final).
@@ -377,6 +379,26 @@ force push), e **acumular as validações Windows** em [Validações no Windows 
 | `scripts/mcp-config.ps1` | **Não executado** (sem PowerShell aqui) |
 | MCP, voz e TVideo real no Windows | **Não validado** → [lista acumulada](#validações-no-windows-acumuladas-para-o-final) |
 
+## Revisão da etapa 6 pedida na revisão de 3caf25b (02/10/2026)
+
+Pedido do usuário: com a etapa 6 publicada, revisar o uso de **resultados desatualizados, arquivos ausentes e mídias
+inválidas** na montagem e na exportação. O que foi achado e corrigido (dois testes novos que **falham no código
+anterior** e passam agora):
+
+| Caso | Antes | Agora |
+| --- | --- | --- |
+| Resultado aprovado e depois desatualizado (prompt mudou) | Com a correção da etapa 5, o bloco aparecia como "sem resultado aprovado", sem dizer por quê | Aparece como **resultado desatualizado** com o motivo; nunca entra na prévia nem no pacote |
+| Arquivo aprovado apagado da pasta do projeto | O bloco aparecia **pronto**, a linha do tempo podia sair **completa** e a prévia saía com preto no lugar | Bloco **arquivo ausente ou inválido**, conflito `file_missing` ("importar de novo ou aprovar outro"); prévia incompleta, final recusado, fora do pacote. Se o arquivo some durante a montagem, ela para (`file_missing`) em vez de sair com o rótulo errado |
+| Mídia inválida já aprovada (banco antigo) | Entrava na montagem e o FFmpeg falharia | Conflito `invalid_media` com o problema medido; fora da prévia e do pacote |
+| Vídeo aprovado **não conferido** (ffprobe faltou na importação) | Entrava como pronto | Fica de fora até ser conferido; **Montar prévia** e **Montar pacote** conferem de novo antes: válido entra, inválido continua de fora |
+
+Regressões: `tests/test_montagem.py::test_desatualizado_arquivo_ausente_e_midia_invalida_nao_entram_na_montagem`
+(linha do tempo, final recusado, pacote CapCut com 9 mídias e conferido de volta) e
+`::test_previa_exclui_invalido_e_reconfere` (prévia real pelo FFmpeg); interface em `tests/producao.test.tsx`.
+Executado aqui (Linux): pytest **423 passaram e 35 pulados**; Vitest **121**; typecheck e build; Playwright **14**
+(todos os fluxos); ruff. **Não validado:** nada disso foi rodado no Windows; testes com mídia simulada não
+substituem geração e importação reais no Flow (continuam na [lista do final](#validações-no-windows-acumuladas-para-o-final)).
+
 ## Etapa 6 — montagem (linha do tempo, prévia e CapCut) — entrega (02/10/2026)
 
 Parte da etapa 6 que não depende do Windows, pela mesma autorização. **Nada gera mídia por modelo, nada abre o
@@ -390,7 +412,8 @@ CapCut nem o Flow**: o estúdio só junta o que a pessoa aprovou na página Prod
 - Vídeo **mais longo** que o bloco é cortado no fim do bloco. **Mais curto** deixa uma lacuna (preto na prévia): se
   uma fala continua dentro dela é **conflito** (a fala não é esticada), senão é **lacuna**. Diferença de até 40 ms
   (pouco mais de um quadro) é tratada como arredondamento. Imagem fica parada o bloco inteiro (só aviso).
-- Bloco sem resultado aprovado ou com resultado desatualizado é **conflito** (cena faltando, cinza na prévia).
+- Bloco sem resultado aprovado, com resultado desatualizado, com arquivo ausente ou com mídia inválida/não conferida é
+  **conflito** (cena faltando, cinza na prévia, fora do pacote).
 - **Áudio do clip mudo por padrão**; a pessoa pode liberar por bloco (fica no histórico). Liberar num bloco com fala
   é conflito de **dupla voz**.
 - Conflitos e lacunas tornam qualquer saída uma **“prévia incompleta”** (no nome do arquivo e na interface).
