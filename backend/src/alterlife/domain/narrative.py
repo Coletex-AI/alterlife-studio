@@ -87,6 +87,9 @@ class BlockReading(_Strict):
     setting_name: str | None = Field(
         default=None, max_length=120, description="Nome curto do cenário (ex.: “sala da casa”)."
     )
+    setting_appearance_label: str | None = Field(
+        default=None, max_length=80, description="Aparência do cenário nesta cena (ex.: “noite de chuva”)."
+    )
     setting: Claim | None = None
     characters: list[CharacterInBlock] = Field(default_factory=list, max_length=12)
     objects: list[NamedClaim] = Field(default_factory=list, max_length=12)

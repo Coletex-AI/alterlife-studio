@@ -262,7 +262,10 @@ class DecisionInfo(BaseModel):
     id: str
     decision: Decision
     subject_revision: int
-    actor_kind: Literal["human", "agent"] = "human"
+    actor_kind: Literal["human", "agent", "not_recorded"] = Field(
+        default="not_recorded",
+        description="Quem decidiu: pessoa ou agente. Decisões sem esse registro (antigas) ficam “not_recorded”.",
+    )
     actor_name: str
     note: str | None = None
     created_at: str

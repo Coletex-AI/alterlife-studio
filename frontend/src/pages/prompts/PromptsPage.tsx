@@ -371,6 +371,25 @@ function ScenePanel({ entry, block, workspace, entities, proposals, mark, onChan
 
       <NextStepCard steps={steps} busy={busy} run={(fn) => void run(fn)} />
 
+      {prompt && (prompt.duration_fits ?? []).some((f) => f.fits === false) && (
+        <Callout tone="warning" title="A cena não cabe num clipe" testId="duration-notice">
+          {(prompt.duration_fits ?? [])
+            .filter((f) => f.fits === false)
+            .map((f) => (
+              <div key={f.model_label}>
+                <p>
+                  <strong>{f.model_label}:</strong> {f.message}
+                </p>
+                <ul className="small">
+                  {f.options.map((o) => (
+                    <li key={o}>{o}</li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+        </Callout>
+      )}
+
       {prompt?.reading_notice && (
         <Callout tone="warning" testId="reading-notice">
           <p>{prompt.reading_notice}</p>

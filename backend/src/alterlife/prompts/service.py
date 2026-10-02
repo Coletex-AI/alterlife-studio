@@ -50,7 +50,7 @@ from ..domain.prompts import (
     ReferenceVersion,
 )
 from ..domain.revisions import check_item_decision, check_revision, derive_item_review, is_repeated_decision
-from ..library.queries import LibraryData, blocks_by_entity, cast_members, load_library
+from ..library.queries import LibraryData, blocks_by_entity_variant, cast_members, load_library
 from ..storage.approvals import decision_summary, insert_decision
 from ..storage.database import Database, dumps, utc_now
 from ..storage.history import record_history
@@ -157,7 +157,7 @@ def _dependencies(ctx: _Context, block: BlockView, cast: list[CastVersion]) -> P
 
 
 def _template_input(ctx: _Context, block: BlockView) -> TemplateInput:
-    others = blocks_by_entity(ctx.library)
+    by_variant = blocks_by_entity_variant(ctx.library)
     members = []
     for member in cast_members(ctx.library, block.id):
         entity = ctx.library.entities[member.entity_id]
@@ -170,7 +170,21 @@ def _template_input(ctx: _Context, block: BlockView) -> TemplateInput:
                 style_spec=entity["style_spec"],
                 variant_name=variant["name"] if variant else None,
                 variant_spec=variant["variant_spec"] if variant else None,
-                other_positions=tuple(p for p in others.get(member.entity_id, []) if p != block.position),
+                other_positions=tuple(
+                    p
+                    for p in by_variant.get(member.entity_id, {}).get(member.variant_id, [])
+                    if p != block.position
+                ),
+                other_appearances=tuple(
+                    (
+                        ctx.library.variants[v]["name"]
+                        if v and v in ctx.library.variants
+                        else "aparência principal",
+                        tuple(ps),
+                    )
+                    for v, ps in by_variant.get(member.entity_id, {}).items()
+                    if v != member.variant_id and ps
+                ),
             )
         )
     index = block.position - 1
@@ -523,9 +537,37 @@ def prompt_view_in(conn: sqlite3.Connection, prompt_id: str, ctx: _Context | Non
 
 
 def _with_reading(conn: sqlite3.Connection, view: PromptView) -> PromptView:
+    from ..domain.flow_capabilities import CAPABILITIES  # noqa: PLC0415
     from ..narrative.prompt_proposals import reading_notice  # noqa: PLC0415 - evita ciclo de importação
+    from ..production.duration import duration_fit  # noqa: PLC0415
 
     view.reading_notice = reading_notice(conn, view.id, view.block_id)
+    block = conn.execute(
+        "SELECT source_start_us FROM storyboard_blocks WHERE id = ?", (view.block_id,)
+    ).fetchone()
+    if block is not None:
+        lines = [
+            (r["start_us"], r["end_us"], r["text"])
+            for r in conn.execute(
+                "SELECT start_us, end_us, text FROM transcript_segments WHERE project_id = ? AND deleted = 0 "
+                "AND end_us > ? AND start_us < ?",
+                (
+                    view.project_id,
+                    block["source_start_us"],
+                    block["source_start_us"] + view.fields.planned_duration_us,
+                ),
+            )
+        ]
+        groups: dict[int, list] = {}
+        for cap in CAPABILITIES:
+            if cap.operation == "video" and cap.clip_us:
+                groups.setdefault(cap.clip_us, []).append(cap)
+        fits = []
+        for caps in groups.values():
+            fit = duration_fit(caps[0], view.fields.planned_duration_us, block["source_start_us"], lines)
+            fit.model_label = ", ".join(c.label.replace("Vídeo — ", "") for c in caps)
+            fits.append(fit.model_dump())
+        view.duration_fits = fits
     return view
 
 

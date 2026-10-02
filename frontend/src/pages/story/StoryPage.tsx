@@ -20,6 +20,7 @@ import { formatDateTime, formatRange } from "../../lib/time";
 import { useResource } from "../../lib/useResource";
 import { LibraryPlanSection } from "./LibraryPlanSection";
 import { ReadingPromptsSection } from "./ReadingPromptsSection";
+import { TitlesSection } from "./TitlesSection";
 
 const BASIS: Record<NarrativeClaim["basis"], { label: string; hint: string }> = {
   observado: { label: "Visto", hint: "visto nos frames (evidência abaixo)" },
@@ -400,6 +401,10 @@ export function StoryPage({ projectId }: { projectId: string }) {
           projectId={projectId}
           version={view.blocks.map((b) => `${b.block_id}:${b.proposal_id ?? ""}`).join("|") + `|${view.context_proposal_id ?? ""}`}
         />
+      )}
+
+      {view.coverage.com_leitura > 0 && (
+        <TitlesSection projectId={projectId} version={view.blocks.map((b) => `${b.block_id}:${b.current_title}:${b.proposal_id ?? ""}`).join("|")} onDone={reload} />
       )}
 
       {view.coverage.com_leitura > 0 && <ReadingPromptsSection projectId={projectId} onDone={reload} />}

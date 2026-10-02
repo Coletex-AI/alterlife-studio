@@ -55,6 +55,15 @@ ensaio real registrado no STATUS.
    volta pela importação da 2.1.
 4. **2.4 — Prompts alimentados pela leitura — entregue** (com revisão em conjunto e tipo de ator). Ação, emoção e locutor por bloco no "Preparar prompt"; em adaptação,
    não copiar a observação do original.
+   - **Pendências da 2.4 — corrigidas antes da 2.3** (02/10/2026):
+     - **Corrigido:** continuidade por aparência (modelo v2); duração do clipe por perfil, com opções "dividir" ou
+       "adaptar o ritmo" e sem corte ou aceleração silenciosos; modo de referência no pacote (completo, parcial,
+       só texto) com "Consistência visual NÃO validada"; aparência do cenário por cena; títulos pela leitura com
+       prévia; pacote antigo desatualizado por dependência; decisões sem registro de ator → "não registrado".
+     - **Testado:** suítes do backend (566) e da interface (148); percurso pela interface na cena 07 da novela;
+       fidelidade byte a byte do pacote `68927f`.
+     - **Pendente:** imagens "Moça"; divisão da cena 07 (decisão de direção); prompts 04/05 desatualizados; cenas
+       com título novo para aprovar. Detalhes no STATUS.
 5. **Depois (complemento da rodada 1):** revisão agrupada/delegada com registro de delegação e `actor_kind` de agente.
 
 Fora desta rodada: Colab (investigado à parte, no Antigravity), automação do Flow, Notion, reutilização entre

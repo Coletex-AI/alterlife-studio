@@ -42,6 +42,12 @@ class ExportedReference(BaseModel):
 
 
 class FlowExportItem(BaseModel):
+    reference_mode: str = Field(
+        default="nao_avaliado",
+        description="completo | parcial | texto | sem_personagens: personagens com imagem de identidade no pacote.",
+    )
+    identity_gaps: list[str] = Field(default_factory=list, description="Personagens que vão só pelo texto (e por quê).")
+    duration_fit: dict | None = Field(default=None, description="A cena cabe no clipe do modelo? Opções se não.")
     stale_reason: str | None = Field(
         default=None, description="O prompt mudou ou perdeu a aprovação depois desta exportação."
     )

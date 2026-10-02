@@ -26,12 +26,14 @@ export function StatusBadge({ state, feminine = false, compact = false }: BadgeP
   );
 }
 
-/** Frase sobre a última decisão humana, ligada à revisão exata. */
+const ACTOR_KIND: Record<string, string> = { agent: " (agente)", not_recorded: " (tipo de ator não registrado)" };
+
+/** Frase sobre a última decisão, ligada à revisão exata. */
 export function decisionSentence(review: ReviewInfo, currentRevision: number, feminine = false): string {
   const last = review.last_decision;
   const word = (masc: string, fem: string) => (feminine ? fem : masc);
   if (review.state === "approved" && last) {
-    return `${word("Aprovado", "Aprovada")} na revisão ${last.subject_revision} por ${last.actor_name}${last.actor_kind === "agent" ? " (agente)" : ""} em ${formatDateTime(last.created_at)}.`;
+    return `${word("Aprovado", "Aprovada")} na revisão ${last.subject_revision} por ${last.actor_name}${ACTOR_KIND[last.actor_kind] ?? ""} em ${formatDateTime(last.created_at)}.`;
   }
   if (review.state === "stale") {
     // Prompts também ficam desatualizados sem nova revisão, quando muda algo que usam (bloco, elenco, imagens).
@@ -42,7 +44,7 @@ export function decisionSentence(review: ReviewInfo, currentRevision: number, fe
   }
   if (review.state === "rejected" && last) {
     const note = last.note ? ` Motivo: ${last.note}` : "";
-    return `${word("Rejeitado", "Rejeitada")} na revisão ${last.subject_revision} por ${last.actor_name}.${note}`;
+    return `${word("Rejeitado", "Rejeitada")} na revisão ${last.subject_revision} por ${last.actor_name}${ACTOR_KIND[last.actor_kind] ?? ""}.${note}`;
   }
   if (review.state === "draft") {
     return "Editado no estúdio, sem decisão humana nesta revisão.";

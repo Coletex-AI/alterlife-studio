@@ -25,19 +25,25 @@ class FlowCapability:
     max_references: int | None  # limite conhecido; None = máximo ainda não conhecido
     confirmed_references: int  # quantas já funcionaram num teste real
     note: str
+    clip_us: int | None = None  # duração de um clipe gerado; None = não confirmada (ou não se aplica)
+    clip_note: str = ""
 
 
 CAPABILITIES: tuple[FlowCapability, ...] = (
     FlowCapability("imagem", "image", "Imagem (Flow)", 3, 3,
                    "Limite observado por Coletex na geração de imagem (02/10/2026)."),
     FlowCapability("video-omni", "video", "Vídeo — Omni", None, 4,
-                   "Funcionou com 4 referências (02/10/2026); acima disso ainda não confirmado."),
+                   "Funcionou com 4 referências (02/10/2026); acima disso ainda não confirmado.",
+                   8_000_000, "Clipes de 8 s nas gerações reais (02/10/2026)."),
     FlowCapability("video-veo-fast", "video", "Vídeo — Veo Fast", None, 3,
-                   "Usado com 3 referências (02/10/2026); mais que isso ainda não confirmado."),
+                   "Usado com 3 referências (02/10/2026); mais que isso ainda não confirmado.",
+                   8_000_000, "Clipe de 8 s na geração real (02/10/2026)."),
     FlowCapability("video-veo-lite", "video", "Vídeo — Veo Lite", None, 3,
-                   "Usado com 3 referências (02/10/2026); mais que isso ainda não confirmado."),
+                   "Usado com 3 referências (02/10/2026); mais que isso ainda não confirmado.",
+                   8_000_000, "Clipe de 8 s na geração real (02/10/2026)."),
     FlowCapability("video-nao-informado", "video", "Vídeo — modelo não informado", None, 3,
-                   "Modelo não informado: vale o menor número confirmado em vídeo."),
+                   "Modelo não informado: vale o menor número confirmado em vídeo.",
+                   None, "Duração do clipe não confirmada para modelo não informado: escolha o modelo."),
 )  # fmt: skip
 _BY_KEY = {c.key: c for c in CAPABILITIES}
 DEFAULT_MODEL: dict[str, str] = {"image": "imagem", "video": "video-nao-informado"}

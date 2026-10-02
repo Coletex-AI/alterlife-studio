@@ -27,7 +27,8 @@ export interface DecisionInfo {
   decision: Decision;
   subject_revision: number;
   /** "agent" quando a decisão foi do agente (numa delegação); o resto é humano. */
-  actor_kind: "human" | "agent";
+  /** not_recorded = decisão antiga, sem registro de quem decidiu (pessoa ou agente). */
+  actor_kind: "human" | "agent" | "not_recorded";
   actor_name: string;
   note?: string | null;
   created_at: string;
@@ -547,6 +548,19 @@ export interface FlowCapability {
   max_references: number | null;
   confirmed_references: number;
   note: string;
+  /** Duração de um clipe deste modelo (µs); null = não confirmada. */
+  clip_us?: number | null;
+  clip_note?: string;
+}
+
+export interface DurationFit {
+  model_label: string;
+  clip_us: number | null;
+  planned_us: number;
+  /** null = duração do clipe não confirmada para o modelo. */
+  fits: boolean | null;
+  message: string;
+  options: string[];
 }
 
 export interface ApprovalBlocker {
@@ -582,6 +596,8 @@ export interface PromptView {
   pending_proposals: number;
   /** O texto veio de uma leitura narrativa que já não é a atual da cena. */
   reading_notice?: string | null;
+  /** A cena cabe no clipe de cada modelo de vídeo com duração confirmada? */
+  duration_fits?: DurationFit[];
   created_at: string;
   updated_at: string;
 }
@@ -1194,6 +1210,10 @@ export interface ExportedReference {
 }
 
 export interface FlowExportItem {
+  /** completo | parcial | texto | sem_personagens — personagens com imagem de identidade no pacote. */
+  reference_mode?: string;
+  identity_gaps?: string[];
+  duration_fit?: DurationFit | null;
   /** O prompt mudou ou perdeu a aprovação depois desta exportação. */
   stale_reason?: string | null;
   code: string;
@@ -1822,6 +1842,22 @@ export interface ReviewSetView {
 export interface ReviewSetResult {
   review_set_id: string;
   approved: string[];
+  failed: string[];
+  message: string;
+}
+
+export interface TitleProposal {
+  block_id: string;
+  position: number;
+  block_revision: number;
+  current: string;
+  proposed: string;
+  reading_proposal_id?: string | null;
+  agent?: string | null;
+}
+
+export interface TitlesApplyResult {
+  changed: string[];
   failed: string[];
   message: string;
 }

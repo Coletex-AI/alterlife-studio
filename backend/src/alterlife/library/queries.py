@@ -276,6 +276,16 @@ def cast_members(data: LibraryData, block_id: str) -> list[CastMember]:
     return members
 
 
+def blocks_by_entity_variant(data: LibraryData) -> dict[str, dict[str | None, list[int]]]:
+    """Posições dos blocos em que cada item aparece, separadas pela aparência (variante) do vínculo."""
+    positions = {block["id"]: position for position, block in enumerate(data.blocks, start=1)}
+    found: dict[str, dict[str | None, list[int]]] = defaultdict(lambda: defaultdict(list))
+    for link in data.links:
+        if link["block_id"] in positions and link["entity_id"] in data.entities:
+            found[link["entity_id"]][link["variant_id"]].append(positions[link["block_id"]])
+    return {e: {v: sorted(ps) for v, ps in by.items()} for e, by in found.items()}
+
+
 def blocks_by_entity(data: LibraryData) -> dict[str, list[int]]:
     """Posições dos blocos (ativos) em que cada item aparece."""
     positions = {block["id"]: position for position, block in enumerate(data.blocks, start=1)}

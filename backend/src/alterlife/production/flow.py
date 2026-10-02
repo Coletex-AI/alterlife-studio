@@ -48,6 +48,7 @@ from ..prompts.service import prompt_view_in, prompts_board
 from ..storage.database import Database, dumps, utc_now
 from ..storage.history import record_history
 from ..storage.media import MediaStore, UnsafePath
+from .duration import duration_fit
 
 MAX_RESULT_BYTES = 500 * 1024 * 1024
 FILE_CODE_RE = re.compile(r"AL-([0-9a-z]{6})-(B\d{2,3})", re.IGNORECASE)
@@ -219,7 +220,9 @@ def create_flow_export(
             if order > sent_count:
                 name = None
                 if cast.entity_id in essentials:
-                    warnings.append(f"“{cast.entity_name}” é essencial e ficou fora pelo limite de {cap.label}.")
+                    warnings.append(
+                        f"“{cast.entity_name}” é essencial e ficou fora pelo limite de {cap.label}."
+                    )
             if path and name:
                 files[name] = path
             (refs if order <= sent_count else excluded).append(
@@ -237,6 +240,35 @@ def create_flow_export(
                     file=name,
                 )
             )
+        # Referências de identidade: personagem do elenco sem imagem enviada vai só pelo texto — dito claramente.
+        sent_entities = {r.entity_id for r in refs}
+        excluded_entities = {r.entity_id for r in excluded}
+        gaps: list[str] = []
+        people = [c for c in prompt.dependencies.cast if c.entity_kind == "character"]
+        for person in people:
+            if person.entity_id in sent_entities:
+                continue
+            look = f" — aparência “{person.variant_name}”" if person.variant_name else ""
+            why = (
+                "a imagem ficou fora desta operação (limite do modelo)"
+                if person.entity_id in excluded_entities
+                else "sem imagem aprovada desta aparência"
+            )
+            gaps.append(f"{person.entity_name}{look}: {why}; vai só pelo texto.")
+        mode = (
+            "sem_personagens" if not people
+            else "texto" if len(gaps) == len(people)
+            else "parcial" if gaps
+            else "completo"
+        )  # fmt: skip
+        fit = None
+        if data.media_kind == "video":
+            fit = duration_fit(
+                cap,
+                prompt.fields.planned_duration_us,
+                block.source_start_us,
+                [(s.start_us, s.end_us, s.text) for s in workspace.segments if block.id in s.block_ids],
+            ).model_dump()
         frame_name = None
         # Adaptação: o vídeo original é evidência de análise, não vai no pacote (nem como guia de enquadramento).
         frame_path = None if data.mode == "adaptation" else file_of(prompt.dependencies.composition_frame_id)
@@ -258,6 +290,9 @@ def create_flow_export(
                 reference_versions=refs,
                 excluded_references=excluded,
                 reference_warnings=warnings,
+                reference_mode=mode,
+                identity_gaps=gaps,
+                duration_fit=fit,
                 composition_frame=frame_name,
             )
         )
@@ -280,8 +315,12 @@ def create_flow_export(
         "media_kind": data.media_kind,
         "mode": data.mode,
         "flow_model": {
-            "key": cap.key, "label": cap.label, "operation": cap.operation, "max_references": cap.max_references,
-            "confirmed_references": cap.confirmed_references, "note": cap.note,
+            "key": cap.key,
+            "label": cap.label,
+            "operation": cap.operation,
+            "max_references": cap.max_references,
+            "confirmed_references": cap.confirmed_references,
+            "note": cap.note,
         },
         "created_at": now,
         "studio_version": __version__,
@@ -311,6 +350,26 @@ def create_flow_export(
                 else []
             ),
             *[f"Aviso: {w}" for w in item.reference_warnings],
+            {
+                "completo": "Referências de identidade: todos os personagens têm imagem neste pacote.",
+                "parcial": "Referências de identidade: PARCIAL — alguns personagens vão só pelo texto.",
+                "texto": "Referências de identidade: NENHUMA — pacote só de texto para os personagens.",
+                "sem_personagens": "Referências de identidade: a cena não tem personagens no elenco.",
+            }.get(item.reference_mode, ""),
+            *[f"  - {g}" for g in item.identity_gaps],
+            *(
+                [
+                    "Consistência visual NÃO validada: sem imagem, o modelo inventa a aparência a partir do texto."
+                ]
+                if item.identity_gaps
+                else []
+            ),
+            *(
+                [f"Duração: {item.duration_fit['message']}"]
+                + [f"  Opção: {o}" for o in item.duration_fit["options"]]
+                if item.duration_fit and item.duration_fit.get("fits") is not True
+                else []
+            ),
             "",
         ]
     buffer = io.BytesIO()
@@ -391,9 +450,20 @@ def _mark_stale(conn: sqlite3.Connection, view: FlowExportView) -> FlowExportVie
             (item.prompt_id,),
         ).fetchone()
         if row["revision"] != item.prompt_revision:
-            item.stale_reason = f"o prompt mudou (revisão {item.prompt_revision} → {row['revision']}): exporte de novo"
-        elif approved is None or approved["decision"] != "approved" or approved["subject_revision"] != item.prompt_revision:
+            item.stale_reason = (
+                f"o prompt mudou (revisão {item.prompt_revision} → {row['revision']}): exporte de novo"
+            )
+        elif (
+            approved is None
+            or approved["decision"] != "approved"
+            or approved["subject_revision"] != item.prompt_revision
+        ):
             item.stale_reason = "o prompt perdeu a aprovação depois da exportação"
+        elif prompt_view_in(conn, item.prompt_id).review.state == ReviewState.STALE:
+            item.stale_reason = (
+                "o prompt ficou desatualizado depois da exportação (mudou a cena, uma ficha ou uma aparência de que "
+                "ele depende): atualize, aprove e exporte de novo"
+            )
     return view
 
 

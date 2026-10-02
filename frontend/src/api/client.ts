@@ -5,6 +5,8 @@ import type {
   LibraryApplyResult,
   LibraryPlan,
   NarrativeProposal,
+  TitleProposal,
+  TitlesApplyResult,
   ReadingPromptsResult,
   ReviewSetResult,
   ReviewSetView,
@@ -367,6 +369,9 @@ export const api = {
     request<NarrativeProposal>("POST", `/api/narrative-proposals/${enc(proposalId)}/accept`, data),
   discardNarrative: (proposalId: string) => request<NarrativeProposal>("POST", `/api/narrative-proposals/${enc(proposalId)}/discard`),
   reviewer: () => request<ReviewerIdentity>("GET", "/api/reviewer"),
+  narrativeTitles: (projectId: string) => request<TitleProposal[]>("GET", `/api/projects/${enc(projectId)}/narrative/titles`),
+  applyNarrativeTitles: (projectId: string, items: { block_id: string; expected_revision: number; title: string }[]) =>
+    request<TitlesApplyResult>("POST", `/api/projects/${enc(projectId)}/narrative/titles/apply`, { items }),
   proposePromptsFromReading: (projectId: string, blockIds?: string[]) =>
     request<ReadingPromptsResult>("POST", `/api/projects/${enc(projectId)}/narrative/prompt-proposals`, { block_ids: blockIds ?? null }),
   reviewSet: (projectId: string, blockIds: string[]) =>

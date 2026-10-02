@@ -14,7 +14,7 @@ from ..domain.library import KIND_LABELS, EntityKind
 from ..domain.prompts import FIELD_LABELS, TEXT_FIELDS, PromptFields
 from ..domain.timecode import format_seconds_ptbr
 
-TEMPLATE_VERSION = 1
+TEMPLATE_VERSION = 2  # 2: continuidade por aparência (vínculo exato de variante por bloco)
 DEFAULT_NEGATIVES = (
     "Sem legendas, textos sobrepostos ou marcas d'água; sem voz gerada (as falas do original entram na montagem); "
     "não mudar forma, cor nem o número dos personagens; não acrescentar personagens fora do elenco do bloco."
@@ -29,7 +29,8 @@ class TemplateMember:
     style_spec: str
     variant_name: str | None = None
     variant_spec: str | None = None
-    other_positions: tuple[int, ...] = ()
+    other_positions: tuple[int, ...] = ()  # outros blocos com ESTA MESMA aparência
+    other_appearances: tuple[tuple[str, tuple[int, ...]], ...] = ()  # (aparência, blocos) das outras aparências
 
 
 @dataclass(frozen=True)
@@ -105,14 +106,27 @@ def _composition(data: TemplateInput) -> str:
     return text
 
 
+_SAME = {  # o que continua igual quando só a aparência muda
+    EntityKind.CHARACTER: "a identidade (cabeça, rosto, cores) é a mesma.",
+    EntityKind.SETTING: "o lugar (arquitetura, móveis, cores) é o mesmo.",
+    EntityKind.PROP: "o objeto (forma, cores) é o mesmo.",
+}
+
+
 def _continuity(data: TemplateInput) -> str:
     lines = []
     for member in data.members:
+        variant = f" (variante “{member.variant_name}”)" if member.variant_name else ""
         if member.other_positions:
             where = ", ".join(f"{p:02d}" for p in member.other_positions)
-            variant = f" (variante “{member.variant_name}”)" if member.variant_name else ""
             lines.append(
-                f"• {member.name}{variant} também aparece nos blocos {where}: manter a mesma identidade."
+                f"• {member.name}{variant} aparece assim também nos blocos {where}: manter a mesma identidade."
+            )
+        for name, positions in member.other_appearances:
+            where = ", ".join(f"{p:02d}" for p in positions)
+            lines.append(
+                f"• {member.name} aparece com outra aparência (“{name}”) nos blocos {where}: não usar aquela "
+                f"aparência aqui; {_SAME[member.kind]}"
             )
     if data.previous:
         lines.append(f"• Vem depois do bloco {data.previous[0]:02d} “{data.previous[1]}”.")

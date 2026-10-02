@@ -609,6 +609,104 @@ Reconciliação do plano consolidado com o código, e a ordem das entregas peque
   - **2.3** (pacote para o Claude sem MCP) segue pendente.
   - **Decisões antigas:** as feitas pela interface antes da 0016 continuam sem o tipo real.
 
+### Pendências da 2.4 — correções antes da 2.3 (02/10/2026, noite)
+
+Pedido do usuário: corrigir continuidade por aparência, duração por modelo, referências ausentes, cenário e títulos
+antes da 2.3, sem gerar no Flow e sem mexer no piloto original. Os prompts originais do piloto
+(`68186c8f…`, bloco 1 `6d8af485…` na revisão 3) não foram tocados.
+
+#### Corrigido (código)
+
+- **Continuidade por aparência** (modelo do prompt versão 2, `prompts/template.py`):
+  - a continuidade usa os vínculos exatos de aparência de cada bloco (`blocks_by_entity_variant`);
+  - "X (variante “Moça”) aparece assim também nos blocos …" só lista blocos com a mesma aparência;
+  - as outras aparências viram "aparece com outra aparência (“Bebê”) nos blocos 01–05: não usar aquela aparência
+    aqui";
+  - o que fica igual depende do tipo: personagem "a identidade (cabeça, rosto, cores)", cenário "o lugar
+    (arquitetura, móveis, cores)", objeto "o objeto (forma, cores)". A frase de "rosto" no cenário foi achada na
+    conferência do pacote `68927f` e corrigida; o texto já exportado continua como foi aprovado;
+  - a proposta pela leitura refaz a Continuidade só se o campo ainda é do modelo; se a direção editou, avisa
+    "Continuidade foi editada pela direção…".
+- **Duração por modelo e operação** (`production/duration.py`, `FlowCapability.clip_us`):
+  - o clipe vem do perfil escolhido: Omni, Veo Fast e Veo Lite têm 8 s confirmados nas gerações reais (02/10);
+    "não informado" fica "duração não confirmada", sem limite inventado;
+  - quando a cena não cabe, duas opções explícitas:
+    - **dividir** em cortes nas pausas entre falas (nenhuma fala é partida);
+    - **adaptar o ritmo**, só oferecido como válido se as falas somadas cabem no clipe; senão diz "Adaptar o
+      ritmo NÃO preserva as falas… Prefira dividir";
+  - "Nada é cortado nem acelerado sozinho." Aparece no aviso da página Prompts, no item do pacote (Produção), em
+    `prompts.txt` e no manifesto.
+- **Referências de identidade ausentes** (`production/flow.py`): cada item do pacote diz
+  - o modo: completo, parcial, só texto ou sem personagens;
+  - quem vai só pelo texto e por quê, por exemplo "aparência “Moça”: sem imagem aprovada desta aparência";
+  - "Consistência visual NÃO validada" sempre que falta imagem. Nada declara consistência validada.
+- **Aparência do cenário por cena:** a leitura pode trazer `setting_appearance_label` (por exemplo "noite de
+  chuva"). Na 2.2 isso vira aparência do cenário; a identidade do cenário fica neutra. Na Biblioteca, o "Onde
+  aparece" escolhe a aparência por cena.
+- **Títulos pela leitura** (`narrative/titles.py`, seção "Títulos pela leitura" na página História):
+  - prévia atual × proposto, com caixa por cena e texto ajustável;
+  - só o marcado é trocado: nova revisão da cena (volta para aprovação), título anterior na revisão e no
+    histórico (`narrative_titles_applied`, com o tipo de ator).
+- **Pacote antigo desatualizado:** o item fica "desatualizado" também quando o prompt ficou desatualizado sem
+  mudar de revisão (mudou a cena, uma ficha ou uma aparência de que ele depende), além de revisão nova ou perda de
+  aprovação.
+- **Tipo de ator das decisões:**
+  - toda decisão nova registra quem decidiu: `human` na instância da pessoa, `agent` na do agente;
+  - decisões sem esse registro aparecem como **`not_recorded`**, na interface "(tipo de ator não registrado)".
+    Antes eram mostradas como humanas por suposição.
+  - Na novela: as aprovações de Coletex das 13:23–13:28 (blocos 04 e 05, prompts 04 e 05, Alba, Luna, Mãe, Pai)
+    estão "não registrado". As da instância do agente depois da 0016 estão "agent".
+
+#### Testado
+
+- **Backend:** 566 passaram, 1 pulado, 1 xfail. Novos:
+  - `test_pendencias_24.py` (6): duração por perfil, lacunas de identidade no pacote, títulos com revisão e
+    aparência do cenário, pacote antigo desatualizado, continuidade de cenário sem "rosto", decisão sem registro
+    → `not_recorded`;
+  - regressão "Moça não aparece onde é Bebê" em `test_prompts_pela_leitura.py`.
+- **Interface:** 148 passaram (títulos, modo de referência e duração na Produção, tipo de ator), typecheck e build
+  limpos. `ruff`: 30 (os mesmos).
+- **Pela interface, na novela de ensaio** (instância do agente, porta 8799, delegação; `percurso_pend24.cjs`):
+  1. **História → Títulos pela leitura:** 6 títulos trocados (cenas 01–08 que tinham título melhor). As cenas
+     voltaram para revisão.
+  2. **Biblioteca → Sala:** nome "Sala da casa", identidade neutra (sem "noite de chuva"). Aparência "Noite de
+     chuva" criada e escolhida só nas cenas 04 e 05 pelo "Onde aparece".
+  3. **Prompts → cena 07:** "Usar as versões atuais e manter o texto". Aviso de duração: 10,22 s × clipe de 8 s
+     (Omni, Veo Fast, Veo Lite), 2 cortes (0–6,18 s e 6,18–10,22 s); adaptar o ritmo inválido (falas somam
+     10,04 s).
+  4. **História:** nova proposta pela leitura (Continuidade e Identidade) aceita.
+  5. **Revisão em conjunto da cena 07:** bloco 07 (revisão 2, título novo), Sala e prompt (revisão 6) aprovados
+     pelo agente.
+  6. **Produção:** pacote `68927f` (Omni), só B07, com 40 blocos de fora (B04/B05 com prompt desatualizado pela
+     Sala e pelos títulos).
+- **Conferência na instância do usuário (8742), só leitura** (`ver_producao.cjs`, `ver_ator.cjs`):
+  - `68927f` mostra "referências PARCIAIS", Alba e Luna "Moça" sem imagem, "Consistência visual não validada" e
+    as duas opções de duração;
+  - os pacotes antigos `9ef29c` e `02bf58` marcam B04 e B05 "ficou desatualizado depois da exportação"; B07 de
+    `9ef29c` marca "revisão 4 → 6";
+  - fidelidade: `AL-68927f-B07.txt` é **byte a byte a revisão 6 aprovada** (autor: agente). A Continuidade
+    exportada diz "Moça" só no bloco 08 e "Bebê" como outra aparência nos blocos 01–05;
+  - Estúdio: bloco 04 "Aprovado… por Coletex (tipo de ator não registrado)", bloco 07 "… (agente)".
+  - Capturas 30–36 em `pesquisa/leitura-novela/`, mais a pasta `pacote-68927f/`.
+- **Intervenções fora da interface:** nenhuma escrita. Só leituras pela API (estado, pacote, fidelidade), início
+  e reinício dos servidores, e testes automáticos em bancos temporários.
+
+#### Pendente
+
+- **Imagens "Moça" de Luna e Alba** não existem: a cena 07 vai ao Flow só pelo texto para elas. Consistência
+  visual **não validada**.
+- **Cena 07 com 10,22 s:** as opções foram apresentadas, nada foi dividido. Dividir (ou não) é decisão de
+  direção.
+- **Prompts 04 e 05** ficaram desatualizados (Sala e títulos): precisam de atualizar, revisar e aprovar. A
+  aparência "Noite de chuva" da Sala está em rascunho.
+- **Cenas com título novo** (01–03, 06, 08) voltaram para revisão; não foram aprovadas de novo.
+- **Decisões antigas** ficam "não registrado": não há como saber, pelo banco, quem decidiu antes da 0016.
+- **Bibliotecas e Prompts não mostram quem aprovou** (só o Estúdio mostra a frase da decisão). Não mudado agora.
+- **Visto e não investigado:** ao trocar de bloco no Estúdio só pela mudança do endereço (`?bloco=`) na mesma
+  aba, o script leu a frase de decisão do bloco anterior. Pode ser tempo de espera do script; não reproduzido à
+  mão.
+- **2.3** (pacote de leitura para o Claude sem MCP) — próxima entrega, depois desta.
+
 ## Encerramento do ensaio do piloto — 02/10/2026
 
 **Decisão de Coletex:** encerrar os testes do piloto e seguir com o desenvolvimento. O cartaz `b683f8` e um novo vídeo
@@ -829,7 +927,7 @@ custo a definir depois, sem serviço pago. Não é dependência da etapa 3. Índ
 
 ## Próxima ação
 
-0. **Prioridade atual:** rodada 2 — 2.1, 2.2 e **2.4 entregues** (prompts pela leitura, revisão em conjunto, tipo de ator); pendentes: 2.3 (pacote sem MCP) e as pendências do ensaio da cena 07.
+0. **Prioridade atual:** rodada 2 — 2.1, 2.2 e **2.4 entregues**; [pendências da 2.4 corrigidas](#pendências-da-24--correções-antes-da-23-02102026-noite) (continuidade por aparência, duração por modelo, referências ausentes, cenário, títulos, tipo de ator não registrado). Próxima: **2.3** (pacote sem MCP). Pendentes de direção: imagens “Moça”, divisão da cena 07, prompts 04/05.
 1. **Claude:** aguardando o usuário depois das [correções da revisão de `bf35a4a`](#correções-da-revisão-de-bf35a4a--02102026).
    Decisão pendente do usuário: o que fazer com o defeito do CPython no `accept` (achado novo, abaixo).
    Tudo o que depende do Windows está na [lista do final](#validações-no-windows-acumuladas-para-o-final).

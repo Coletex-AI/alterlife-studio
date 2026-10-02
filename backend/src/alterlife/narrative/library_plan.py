@@ -130,7 +130,17 @@ def _collect(view) -> tuple[dict[str, _Draft], list[str]]:
             if reading.setting_name:
                 d = draft("setting", reading.setting_name)
                 d.blocks[entry.block_id] = entry
-                if d.identity is None:
+                if reading.setting_appearance_label:
+                    # O que muda no cenário nesta cena (hora, clima, luz) vira aparência; o cenário em si, identidade.
+                    d.appearances.append(
+                        (
+                            entry,
+                            reading.setting_appearance_label,
+                            reading.setting.text,
+                            reading.setting.evidence.frame_ids,
+                        )
+                    )
+                elif d.identity is None:
                     d.identity, d.identity_basis = reading.setting.text, reading.setting.basis
                 d.evidence += reading.setting.evidence.frame_ids
             else:
@@ -281,7 +291,7 @@ def build_plan(db: Database, store: MediaStore, project_id: str) -> LibraryPlan:
                 f"Ficha {'aprovada' if entity.review.state.value == 'approved' else 'existente'} mantida; "
                 "a identidade lida aparece aqui só para comparar."
             )
-        variants, vwarn = _variant_plan(d, entity, vmap) if d.kind == "character" else ([], [])
+        variants, vwarn = _variant_plan(d, entity, vmap) if d.kind in ("character", "setting") else ([], [])
         warnings += vwarn
         label_of = {}
         for entry, label, _t, _f in d.appearances:

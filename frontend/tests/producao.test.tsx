@@ -265,3 +265,35 @@ describe("página Produção", () => {
     expect(screen.getByRole("button", { name: "Marcar como final" })).toBeDisabled();
   });
 });
+
+describe("Produção: pacote só de texto e duração do modelo", () => {
+  it("mostra que o item vai sem imagens de identidade e as opções quando a cena não cabe no clipe", async () => {
+    vi.spyOn(api, "getProject").mockResolvedValue(workspace({ blocks: [BLOCK] }));
+    vi.spyOn(api, "listFlowExports").mockResolvedValue([
+      {
+        ...EXPORT,
+        items: [
+          {
+            ...EXPORT.items[0]!,
+            reference_mode: "parcial",
+            identity_gaps: ["Luna (rosa negra) — aparência “Moça”: sem imagem aprovada desta aparência; vai só pelo texto."],
+            duration_fit: {
+              model_label: "Vídeo — Omni", clip_us: 8_000_000, planned_us: 10_220_000, fits: false,
+              message: "A cena tem 10,22 s e o clipe do Vídeo — Omni tem 8,00 s: não cabe. Nada é cortado nem acelerado sozinho.",
+              options: ["Dividir em 2 cortes nas pausas entre falas (no Estúdio, “Dividir bloco”): corte 1: 0,00 s–6,18 s."],
+            },
+          },
+        ],
+      },
+    ]);
+    vi.spyOn(api, "listResults").mockResolvedValue([]);
+    vi.spyOn(api, "getTimeline").mockResolvedValue(timeline());
+    renderStudio(<ProductionPage projectId={PROJECT} />);
+    const card = await screen.findByTestId("flow-export");
+    expect(within(card).getByTestId("reference-mode")).toHaveTextContent("referências PARCIAIS: alguns personagens só pelo texto");
+    expect(card).toHaveTextContent("Luna (rosa negra) — aparência “Moça”: sem imagem aprovada desta aparência; vai só pelo texto.");
+    expect(card).toHaveTextContent("Consistência visual não validada.");
+    expect(within(card).getByTestId("duration-fit")).toHaveTextContent("Nada é cortado nem acelerado sozinho");
+    expect(card).toHaveTextContent("Opção: Dividir em 2 cortes nas pausas entre falas");
+  });
+});

@@ -247,6 +247,9 @@ class PromptView(BaseModel):
     review: ReviewInfo
     provenance: dict[str, Any]
     pending_proposals: int = 0
+    duration_fits: list[dict] = Field(
+        default_factory=list, description="A cena cabe no clipe de cada modelo de vídeo com duração confirmada?"
+    )
     reading_notice: str | None = Field(
         default=None, description="O texto veio de uma leitura narrativa que já não é a atual da cena."
     )

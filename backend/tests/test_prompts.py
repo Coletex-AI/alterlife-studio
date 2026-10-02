@@ -134,7 +134,7 @@ def test_rascunho_pelo_modelo_usa_biblioteca_e_bloco_sem_inventar(db, store, pil
     block = _blocos(db, store, piloto)[0]
     fields = prompt.fields
     assert prompt.revision == 1 and prompt.review.state == ReviewState.NEEDS_REVIEW
-    assert prompt.provenance == {"method": "template", "template_version": 1, "human_fields": []}
+    assert prompt.provenance == {"method": "template", "template_version": 2, "human_fields": []}
     assert fields.identity.startswith("• 6 verde (personagem): Personagem verde em forma do número 6")
     assert "Variante “Antes da transformação”: Corpo baixo e arredondado" in fields.identity
     assert "• 7 dourado (personagem):" in fields.identity and "• Cartaz WANTED (objeto):" in fields.identity
@@ -146,9 +146,11 @@ def test_rascunho_pelo_modelo_usa_biblioteca_e_bloco_sem_inventar(db, store, pil
     assert fields.camera == ""  # o original não registra o plano: decisão humana
     assert fields.planned_duration_us == block.source_end_us - block.source_start_us == 5_500_000
     assert (
-        "6 verde (variante “Antes da transformação”) também aparece nos blocos 03, 04, 05, 08, 09"
+        "6 verde (variante “Antes da transformação”) aparece assim também nos blocos 03, 04, 05, 08, 09"
         in fields.continuity
     )
+    # Continuidade por aparência: a outra aparência é nomeada, nunca contada como “a mesma”.
+    assert "6 verde aparece com outra aparência (“Depois da transformação”) nos blocos 10, 11" in fields.continuity
     assert "Segue para o bloco 02 “A ideia do 7”." in fields.continuity
     assert "sem voz gerada" in fields.negatives
     assert prompt.text.startswith("Bloco 01 — Cartaz e semelhança (0,00–5,50 s)\nIdentidade:\n• 6 verde")

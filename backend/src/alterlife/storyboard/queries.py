@@ -73,7 +73,7 @@ def decisions_by_subject(
                 decision=row["decision"],
                 subject_revision=row["subject_revision"],
                 actor_name=row["actor_name"],
-                actor_kind=row["real_kind"] or "human",
+                actor_kind=row["real_kind"] or "not_recorded",
                 note=row["note"],
                 created_at=row["created_at"],
             )
@@ -92,7 +92,7 @@ def subject_decisions(conn: sqlite3.Connection, subject_type: str, subject_id: s
             decision=row["decision"],
             subject_revision=row["subject_revision"],
             actor_name=row["actor_name"],
-            actor_kind=row["real_kind"] or "human",
+            actor_kind=row["real_kind"] or "not_recorded",
             note=row["note"],
             created_at=row["created_at"],
         )

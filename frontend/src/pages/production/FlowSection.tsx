@@ -10,6 +10,13 @@ import { Button, Callout, Section, cx } from "../../components/ui";
 import { formatDateTime, formatSeconds } from "../../lib/time";
 import { useResource, type Resource } from "../../lib/useResource";
 
+const REFERENCE_MODE: Record<string, string> = {
+  completo: "com referências de identidade (todos os personagens)",
+  parcial: "referências PARCIAIS: alguns personagens só pelo texto",
+  texto: "SÓ TEXTO para os personagens (nenhuma imagem de identidade)",
+  sem_personagens: "sem personagens no elenco",
+};
+
 function secs(us: number | null): string {
   return us == null ? "—" : `${formatSeconds(us, 1)} s`;
 }
@@ -92,6 +99,8 @@ export function FlowExportSection({ projectId, exports, onCreated }: { projectId
           {current.max_references != null
             ? `no máximo ${current.max_references} imagens por pedido; o que passar fica listado no pacote como fora desta operação.`
             : `${current.confirmed_references} imagens já funcionaram; acima disso o pacote avisa (máximo ainda não conhecido).`}{" "}
+          {current.operation === "video" &&
+            (current.clip_us ? `Clipe de ${secs(current.clip_us)} (${current.clip_note}).` : "Duração do clipe não confirmada para este modelo.")}{" "}
           {mode === "adaptation"
             ? "Adaptação: o pacote não leva frame nem recortes do vídeo original."
             : "Reconstrução: o frame do original vai como guia de enquadramento."}
@@ -126,6 +135,34 @@ export function FlowExportSection({ projectId, exports, onCreated }: { projectId
                     <code>{i.file_prefix}</code> · Bloco {String(i.block_position).padStart(2, "0")} {i.block_title} · {secs(i.planned_duration_us)} · prompt
                     revisão {i.prompt_revision} · {i.reference_versions.length} imagem(ns)
                     {i.stale_reason && <span className="flow-export__warn"> · desatualizado: {i.stale_reason}</span>}
+                    {i.reference_mode && i.reference_mode !== "nao_avaliado" && (
+                      <span className={i.reference_mode === "completo" ? undefined : "flow-export__warn"} data-testid="reference-mode">
+                        {" "}
+                        · {REFERENCE_MODE[i.reference_mode] ?? i.reference_mode}
+                      </span>
+                    )}
+                    {(i.identity_gaps ?? []).length > 0 && (
+                      <span className="flow-export__gaps">
+                        {(i.identity_gaps ?? []).map((g) => (
+                          <span key={g} className="flow-export__warn">
+                            {" "}
+                            {g}
+                          </span>
+                        ))}
+                        <span className="flow-export__warn"> Consistência visual não validada.</span>
+                      </span>
+                    )}
+                    {i.duration_fit && i.duration_fit.fits !== true && (
+                      <span className="flow-export__duration" data-testid="duration-fit">
+                        <span className="flow-export__warn"> {i.duration_fit.message}</span>
+                        {i.duration_fit.options.map((o) => (
+                          <span key={o} className="flow-export__option">
+                            {" "}
+                            Opção: {o}
+                          </span>
+                        ))}
+                      </span>
+                    )}
                     {(i.excluded_references ?? []).length > 0 && (
                       <span> · fora desta operação: {(i.excluded_references ?? []).map((r) => r.role_label ?? r.entity_name).join(", ")}</span>
                     )}

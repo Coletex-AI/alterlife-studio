@@ -157,3 +157,27 @@ def test_pacote_desatualizado_e_decisao_da_interface_com_tipo_de_ator(settings, 
                                                   "subject_revision": prompt.revision, "decision": "approved"}).json()  # fmt: skip
     assert decided["decision"]["actor_kind"] == "agent"
     assert get_prompt(db, prompt.id).review.last_decision.actor_kind == "agent"
+
+
+def test_continuidade_por_aparencia_moca_nao_aparece_onde_e_bebe(settings, db, store, piloto):  # noqa: F811
+    """Regressão (2.4): “Moça” não pode ser descrita como presente nas cenas em que a personagem é “Bebê”."""
+    from alterlife.domain.library import EntityBlockLink, EntityBlocksUpdate, EntityCreate, VariantCreate
+    from alterlife.library.service import add_entity_variant, create_entity, set_entity_blocks
+    from test_prompts import _criar
+
+    ws = get_workspace(db, store, piloto)
+    b1, b2, b3 = ws.blocks[0], ws.blocks[1], ws.blocks[2]
+    luna = create_entity(db, store, piloto, EntityCreate(kind="character", name="Luna", identity_spec="Cabeça de rosa negra."), "t")
+    baby = add_entity_variant(db, store, luna.id, VariantCreate(name="Bebê", variant_spec="Bebê na manta."), "t")
+    girl = add_entity_variant(db, store, luna.id, VariantCreate(name="Moça", variant_spec="Moça de vestido escuro."), "t")
+    set_entity_blocks(db, store, luna.id, EntityBlocksUpdate(blocks=[
+        EntityBlockLink(block_id=b1.id, variant_id=baby.id), EntityBlockLink(block_id=b2.id, variant_id=baby.id),
+        EntityBlockLink(block_id=b3.id, variant_id=girl.id),
+    ]), "t")  # fmt: skip
+    cont = _criar(db, store, piloto, 3).fields.continuity
+    luna_lines = [line for line in cont.splitlines() if "Luna" in line]
+    assert not any("Moça" in line and ("01" in line or "02" in line) for line in luna_lines), luna_lines
+    assert "Luna aparece com outra aparência (“Bebê”) nos blocos 01, 02" in cont
+    cont_baby = _criar(db, store, piloto, 1).fields.continuity
+    assert "Luna (variante “Bebê”) aparece assim também nos blocos 02" in cont_baby
+    assert "Luna aparece com outra aparência (“Moça”) nos blocos 03" in cont_baby

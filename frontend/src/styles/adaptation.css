@@ -1629,3 +1629,25 @@ label.link-button {
 .review-set__excluded {
   color: var(--text-muted);
 }
+
+.titles-section {
+  display: grid;
+  gap: var(--space-2);
+}
+.titles-section__list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.titles-section__list li {
+  display: grid;
+  grid-template-columns: max-content 1fr 1fr;
+  gap: 4px var(--space-3);
+  align-items: center;
+}
+.flow-export__option {
+  display: block;
+  color: var(--text-muted);
+}

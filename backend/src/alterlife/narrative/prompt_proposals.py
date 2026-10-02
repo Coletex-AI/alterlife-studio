@@ -195,6 +195,13 @@ def propose_from_reading(
                 "dialogue": dialogue_text(entry.reading, names, segments, block.source_start_us),
             }
             current = prompt.fields
+            if _template_owned(prompt.id, "continuity", db) and template.continuity != current.continuity:
+                # Continuidade escrita pelo modelo e nunca editada: pode ser refeita (agora por aparência).
+                proposed["continuity"] = template.continuity
+            elif template.continuity != current.continuity:
+                item.warnings.append(
+                    "Continuidade foi editada pela direção: não é refeita; confira as aparências por cena."
+                )
             if proposed["dialogue"]:
                 if current.negatives == DEFAULT_NEGATIVES:
                     proposed["negatives"] = NEGATIVES_WITH_SPEECH
@@ -262,6 +269,19 @@ def propose_from_reading(
             )
             + f"; {sum(1 for i in items if i.skipped)} bloco(s) sem proposta. Nada foi aceito nem aprovado."
         ),
+    )
+
+
+def _template_owned(prompt_id: str, field: str, db: Database) -> bool:
+    """O campo nunca foi mudado depois de gerado pelo modelo (por edição, proposta aceita ou atualização)."""
+    with db.read() as conn:
+        rows = conn.execute(
+            "SELECT change_kind, changed_fields_json FROM prompt_revisions WHERE prompt_id = ?", (prompt_id,)
+        ).fetchall()
+    return not any(
+        field in json.loads(r["changed_fields_json"] or "[]")
+        for r in rows
+        if r["change_kind"] not in ("generated", "regenerated")
     )
 
 

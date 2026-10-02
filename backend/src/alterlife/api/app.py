@@ -175,7 +175,9 @@ from ..media.ffmpeg import probe_ffmpeg
 from ..narrative import library_plan
 from ..narrative import prompt_proposals as reading_prompts
 from ..narrative import service as narrative
+from ..narrative import titles as narrative_titles
 from ..narrative.prompt_proposals import ReadingPromptsRequest, ReadingPromptsResult
+from ..narrative.titles import TitleProposal, TitlesApply, TitlesApplyResult
 from ..production import bridge, flow
 from ..production import queue as flow_queue
 from ..production.playwright_bridge import _playwright_available, find_chrome, get_flow_pages
@@ -715,13 +717,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     def decide(body: DecisionRequest) -> DecisionResult:
         result = _decide(body)
-        if result.recorded and settings.reviewer_kind == "agent":
+        if result.recorded:
+            # Toda decisão nova registra quem decidiu (pessoa ou agente); as antigas ficam "não registrado".
+            kind = "agent" if settings.reviewer_kind == "agent" else "human"
             with db.transaction() as conn:
                 conn.execute(
-                    "INSERT OR REPLACE INTO decision_actor_kinds (decision_id, actor_kind) VALUES (?, 'agent')",
-                    (result.decision.id,),
+                    "INSERT OR REPLACE INTO decision_actor_kinds (decision_id, actor_kind) VALUES (?, ?)",
+                    (result.decision.id, kind),
                 )
-            result.decision.actor_kind = "agent"
+            result.decision.actor_kind = kind
         return result
 
     def _decide(body: DecisionRequest) -> DecisionResult:
@@ -1176,6 +1180,28 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return review_sets.approve_review_set(db, store, project_id, body, actor, settings.reviewer_kind)
 
     @app.get(
+        "/api/projects/{project_id}/narrative/titles",
+        tags=["história"],
+        response_model=list[TitleProposal],
+        operation_id="narrative_titles",
+        responses=ERRORS,
+        summary="Títulos propostos pela leitura aceita (atual × proposto); nada muda",
+    )
+    def get_titles(project_id: str) -> list[TitleProposal]:
+        return narrative_titles.title_proposals(db, project_id)
+
+    @app.post(
+        "/api/projects/{project_id}/narrative/titles/apply",
+        tags=["história"],
+        response_model=TitlesApplyResult,
+        operation_id="apply_narrative_titles",
+        responses=ERRORS,
+        summary="Troca só os títulos marcados (nova revisão de cada cena, para aprovar de novo)",
+    )
+    def post_titles(project_id: str, body: TitlesApply) -> TitlesApplyResult:
+        return narrative_titles.apply_titles(db, project_id, body, actor, settings.reviewer_kind)
+
+    @app.get(
         "/api/reviewer",
         tags=["ambiente"],
         operation_id="reviewer",
@@ -1374,7 +1400,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def flow_capabilities() -> list[dict]:
         return [
             {"key": c.key, "operation": c.operation, "label": c.label, "max_references": c.max_references,
-             "confirmed_references": c.confirmed_references, "note": c.note}
+             "confirmed_references": c.confirmed_references, "note": c.note, "clip_us": c.clip_us,
+             "clip_note": c.clip_note}
             for c in FLOW_CAPABILITIES
         ]  # fmt: skip
 

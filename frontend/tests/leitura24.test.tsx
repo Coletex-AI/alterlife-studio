@@ -87,3 +87,41 @@ describe("leitura → Biblioteca: nome parecido é só sugestão", () => {
     expect(apply).toHaveBeenCalledWith(PROJECT, { reading_version: "v1", choices: [{ key: "character:rosa negra luna", action: "reuse", entity_id: "e2" }] });
   });
 });
+
+describe("títulos pela leitura", () => {
+  it("mostra atual × proposto, deixa marcar e ajustar, e aplica só o marcado", async () => {
+    const user = userEvent.setup();
+    const { TitlesSection } = await import("../src/pages/story/TitlesSection");
+    vi.spyOn(api, "narrativeTitles").mockResolvedValue([
+      { block_id: "b7", position: 7, block_revision: 2, current: "“Anda logo.”", proposed: "A rosa negra varre; a branca pede chá" },
+      { block_id: "b8", position: 8, block_revision: 1, current: "“Ninguém…”", proposed: "Preparando a branca para o rei" },
+    ]);
+    const apply = vi.spyOn(api, "applyNarrativeTitles").mockResolvedValue({ changed: ["x"], failed: [], message: "1 título(s) trocado(s)." });
+    renderApp(<TitlesSection projectId={PROJECT} version="1" onDone={vi.fn().mockResolvedValue(undefined)} />);
+    const rows = await screen.findAllByTestId("title-row");
+    expect(rows[0]).toHaveTextContent("Atual: “Anda logo.”");
+    expect(rows[0]).toHaveTextContent("Proposto: A rosa negra varre; a branca pede chá");
+    expect(screen.getByRole("button", { name: "Trocar 0 título(s)" })).toBeDisabled();
+    await user.click(within(rows[0]!).getByRole("checkbox"));
+    const field = screen.getByRole("textbox", { name: "Novo título da cena 07" });
+    await user.clear(field);
+    await user.type(field, "Luna varre; Alba pede chá");
+    await user.click(screen.getByRole("button", { name: "Trocar 1 título(s)" }));
+    expect(apply).toHaveBeenCalledWith(PROJECT, [{ block_id: "b7", expected_revision: 2, title: "Luna varre; Alba pede chá" }]);
+  });
+});
+
+describe("tipo de ator das decisões", () => {
+  it("decisão sem registro aparece como não registrado, nunca como humana por suposição", async () => {
+    const { decisionSentence } = await import("../src/components/ReviewStatus");
+    const review = (kind: "human" | "agent" | "not_recorded") =>
+      ({
+        state: "approved",
+        approved_revision: 2,
+        last_decision: { id: "d", decision: "approved", subject_revision: 2, actor_kind: kind, actor_name: "Coletex", created_at: "2026-10-02T12:00:00Z" },
+      }) as never;
+    expect(decisionSentence(review("not_recorded"), 2)).toContain("por Coletex (tipo de ator não registrado) em");
+    expect(decisionSentence(review("agent"), 2)).toContain("por Coletex (agente) em");
+    expect(decisionSentence(review("human"), 2)).toMatch(/por Coletex em/);
+  });
+});
