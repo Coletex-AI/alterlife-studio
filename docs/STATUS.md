@@ -326,6 +326,28 @@ plano **não** foram implementados).
   - Entrega em `entrega-ensaio\adaptacao-jabuticaba-bloco01\video-211a4b\`.
   - **Achado de uso:** "manter o texto" mantém Identidade e Estilo antigos quando as fichas mudam. Foi preciso uma
     proposta só desses campos. Melhoria futura: oferecer "atualizar Identidade/Estilo pelas fichas, manter o resto".
+- **Vídeo do pacote `211a4b`** (Coletex, `Jabuticaba_reading_wanted_poster_20261002172623.mp4`, SHA-256
+  `57568bb8…`).
+  - Registrado na Produção do projeto de ensaio, ligado ao B01, como "a revisar" (sem aprovação do agente).
+  - **Melhorou:** o Caju mantém castanha, bigode e calça bege; o cartaz tem a figura magra e o texto em português.
+  - **Falas** (transcrição local e energia, **sem escuta**): as três, corretas e em pt-BR, dentro do planejado
+    (0,2–2,2 / 2,7–4,8 / 5,1–6,8 s). Em 7,4–8,0 s há um som vocal sem palavras, provavelmente uma risadinha (altura
+    na faixa da voz dela), onde o prompt pedia silêncio.
+  - **Áudio:** limpo pelas medições (pico −3,5 dBFS, chão de −46,5 dB estável, sem estalos). Relatório em
+    `pesquisa/revisao-jabuticaba-211a4b/RELATORIO.md`.
+- **Consistência corporal antes/depois:** na cena o corpo é curto; no retrato, alongado. Causa: fichas "baixa" ×
+  "alta" e a referência "Depois" `7e08437a`.
+  - **Regra registrada:** a transformação muda o volume e a roupa, mantém a estatura e as proporções. A altura dela
+    não se iguala à do Caju (era um mal-entendido) e não se compara com o tamanho do retrato impresso.
+  - Fichas revisadas e aprovadas pelo agente: Jabuticaba rev 5, variante "Depois" rev 3, Cartaz rev 6 (com a coroinha
+    pequena e os olhos castanhos).
+  - Prompt do B01: proposta MCP `4e73b9dd` aceita (Identidade e Estilo pelas fichas; "esguia" virou "magra, mesmas
+    proporções" em Composição, Continuidade e Evitar). Revisão 7, **ainda sem aprovação de propósito**, para não
+    sair vídeo com o cartaz antigo.
+- **Implementado:** apoio "Versão anterior desta imagem" (mantém roupa, acessórios, composição e acabamento; o texto
+  manda no que muda) e imagem de apoio extra também para aparências. Teste incluído.
+- **Pacote de correção `baaa71`:** Jabuticaba "Depois", com a "antes" R02 e a "Depois" anterior anexadas. O próximo
+  é o cartaz.
 - **Próximos passos:**
   1. Coletex gera a etapa 1 no Flow e importa (ou me manda as imagens).
   2. Eu confiro o acabamento e aprovo; monto a etapa 2 (Depois, com a "antes" anexada).
@@ -505,7 +527,7 @@ custo a definir depois, sem serviço pago. Não é dependência da etapa 3. Índ
 
 ## Próxima ação
 
-0. **Prioridade atual:** [ensaio MCP de 1–2 blocos em português](#ensaio-mcp-de-1-2-blocos-em-português--02102026) — **incremento 6 entregue**: etapa 1 das referências feita e aprovada; referências geradas e aprovadas (etapas 1–3); pacote de vídeo `211a4b` pronto; aguardando Coletex gerar o vídeo (`entrega-ensaio\adaptacao-jabuticaba-bloco01\imagens-referencia\`); antes: a adaptação do bloco 01 (`entrega-ensaio\adaptacao-jabuticaba-bloco01\`) e autorizar o push dos commits locais. Blocos 04–05 da novela aguardam.
+0. **Prioridade atual:** [ensaio MCP de 1–2 blocos em português](#ensaio-mcp-de-1-2-blocos-em-português--02102026) — **incremento 6 entregue**: etapa 1 das referências feita e aprovada; vídeo `211a4b` registrado; correção corporal em andamento: aguardando Coletex gerar a nova “Depois” (pacote `baaa71`) (`entrega-ensaio\adaptacao-jabuticaba-bloco01\imagens-referencia\`); antes: a adaptação do bloco 01 (`entrega-ensaio\adaptacao-jabuticaba-bloco01\`) e autorizar o push dos commits locais. Blocos 04–05 da novela aguardam.
 1. **Claude:** aguardando o usuário depois das [correções da revisão de `bf35a4a`](#correções-da-revisão-de-bf35a4a--02102026).
    Decisão pendente do usuário: o que fazer com o defeito do CPython no `accept` (achado novo, abaixo).
    Tudo o que depende do Windows está na [lista do final](#validações-no-windows-acumuladas-para-o-final).

@@ -117,12 +117,24 @@ def _approved(state: ReviewState) -> bool:
     return state == ReviewState.APPROVED
 
 
-def _role(target: EntityView, ref_entity: EntityView, variant_name: str | None) -> str:
+def _role(
+    target: EntityView,
+    target_variant_id: str | None,
+    ref_entity: EntityView,
+    ref_variant_id: str | None,
+    variant_name: str | None,
+) -> str:
     where = variant_name or "aparência principal"
+    if ref_entity.id == target.id and ref_variant_id == target_variant_id:
+        # A mesma imagem, gerada antes: guia do que não muda; a correção vem do texto.
+        return (
+            f"Versão anterior desta imagem — {ref_entity.name} ({where}): mantenha o que o texto não muda (roupa, "
+            "acessórios, composição, acabamento); onde o texto pedir outra coisa, siga o texto."
+        )
     if ref_entity.id == target.id:
         return (
             f"Mesmo item — {ref_entity.name} ({where}): copie exatamente a cabeça, o rosto, a cor da pele e o acabamento; "
-            "o corpo e a roupa seguem o texto."
+            "o resto segue o texto."
         )
     if target.kind == "prop":
         return (
@@ -143,8 +155,8 @@ def assemble_asset_text(
         lines.append(f"Aparência nesta imagem — “{variant.name}”: {variant.variant_spec}")
         # Sem descrever a aparência principal: o que é mencionado (e a imagem anexada) tende a ir para o resultado.
         lines.append(
-            "A aparência principal NÃO entra nesta imagem: da imagem anexada da aparência principal, copie só a cabeça, "
-            "o rosto e a cor da pele; o corpo, a silhueta e a roupa são os descritos acima."
+            "A aparência principal NÃO entra nesta imagem: da imagem anexada da aparência principal, copie a cabeça, o "
+            "rosto e a cor da pele; o resto segue a descrição acima."
         )
     else:
         if entity.style_spec:
@@ -165,7 +177,11 @@ def assemble_asset_text(
 
 
 def _support_image(
-    target: EntityView, entities: dict[str, EntityView], ref: ReferenceView, generated: set[str]
+    target: EntityView,
+    target_variant_id: str | None,
+    entities: dict[str, EntityView],
+    ref: ReferenceView,
+    generated: set[str],
 ) -> SupportImage:
     owner = entities[ref.entity_id]
     variant_name = (
@@ -180,7 +196,7 @@ def _support_image(
         entity_name=owner.name,
         variant_id=ref.variant_id,
         variant_name=variant_name,
-        role_label=_role(target, owner, variant_name),
+        role_label=_role(target, target_variant_id, owner, ref.variant_id, variant_name),
         generated=ref.asset.id in generated,
     )
 
@@ -223,7 +239,7 @@ def _item(
                     "para manter o mesmo rosto."
                 )
             else:
-                support.append(_support_image(entity, entities, main, generated))
+                support.append(_support_image(entity, variant_id, entities, main, generated))
     else:
         for ref_id in support_ids:
             ref = references.get(ref_id)
@@ -234,7 +250,7 @@ def _item(
                     "Imagem de apoio ainda não aprovada: aprove na Biblioteca antes de usar.",
                     code="support_not_approved",
                 )
-            image = _support_image(entity, entities, ref, generated)
+            image = _support_image(entity, variant_id, entities, ref, generated)
             if not image.generated:
                 warnings.append(
                     f"A imagem de apoio de “{image.entity_name}” é provisória (não gerada): o resultado pode herdar o "

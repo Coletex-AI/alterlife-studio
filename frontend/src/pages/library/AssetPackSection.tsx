@@ -48,7 +48,7 @@ export function AssetPackSection({ projectId, version, onImported }: { projectId
         items: selected.map((i) => ({
           entity_id: i.entity_id,
           variant_id: i.variant_id ?? null,
-          support_reference_ids: support[i.key] ? [support[i.key]!] : null,
+          support_reference_ids: support[i.key] ? [...i.support.map((s) => s.reference_id), support[i.key]!] : null,
         })),
       });
       notify(`Pacote ${created.code} pronto com ${created.items.length} imagem(ns) para gerar. Nada foi gerado.`, "success");
@@ -79,7 +79,9 @@ export function AssetPackSection({ projectId, version, onImported }: { projectId
     await onImported();
   }
 
-  const others = (item: AssetPromptItem) => view.candidates.filter((c) => c.entity_id !== item.entity_id);
+  // Candidatas a apoio extra: qualquer imagem aprovada que ainda não está na sugestão (inclui a versão anterior).
+  const others = (item: AssetPromptItem) =>
+    view.candidates.filter((c) => !item.support.some((s) => s.reference_id === c.reference_id));
 
   return (
     <section className="asset-pack" aria-labelledby="asset-pack-title" data-testid="asset-pack">
@@ -123,9 +125,9 @@ export function AssetPackSection({ projectId, version, onImported }: { projectId
                 ))}
               </ul>
             )}
-            {item.ready && !item.variant_id && others(item).length > 0 && (
+            {item.ready && others(item).length > 0 && (
               <label className="field field--inline small">
-                <span className="field__label">Imagem de apoio (opcional)</span>
+                <span className="field__label">{item.support.length > 0 ? "Mais uma imagem de apoio (opcional)" : "Imagem de apoio (opcional)"}</span>
                 <select
                   value={support[item.key] ?? ""}
                   onChange={(e) => setSupport({ ...support, [item.key]: e.target.value })}

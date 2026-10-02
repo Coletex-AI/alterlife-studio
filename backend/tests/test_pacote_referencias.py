@@ -135,6 +135,16 @@ def test_pacote_importacao_e_aparencia_com_o_mesmo_rosto(settings, db, store, pi
     # A imagem da aparência volta para a aparência certa.
     back = _import(client, piloto, f"AL-{second['code']}-R01_tentativa1.png", (10, 120, 40)).json()
     assert back["variant_id"] == later["variant_id"]
+    _approve_reference(client, piloto, back["reference_id"])
+    # Correção: refazer a aparência com a principal (rosto) + a versão anterior dela mesma (roupa e acabamento).
+    redo = client.post(
+        f"/api/projects/{piloto}/asset-exports",
+        json={"art_direction": ART, "items": [{"entity_id": six.id, "variant_id": later["variant_id"],
+              "support_reference_ids": [result["reference_id"], back["reference_id"]]}]},
+    ).json()["items"][0]  # fmt: skip
+    assert "1. Mesmo item — 6 verde (aparência principal)" in redo["text"]
+    assert "2. Versão anterior desta imagem — 6 verde (Depois da transformação)" in redo["text"]
+    assert redo["warnings"] == []
 
 
 def test_cartaz_com_a_figura_retratada_e_aviso_de_imagem_provisoria(settings, db, store, piloto):  # noqa: F811

@@ -776,6 +776,7 @@ describe("biblioteca: imagens de referência para gerar no Flow", () => {
       candidates: [],
     });
     vi.spyOn(api, "listAssetExports").mockResolvedValue([]);
+    // (apoio extra coberto no teste seguinte)
     const create = vi.spyOn(api, "createAssetExport").mockResolvedValue({
       id: "x1", project_id: PROJECT, code: "abc123", created_at: "2026-10-02T18:00:00Z", actor: "agente", art_direction: "a",
       items: [], package_sha256: "ff", note: "",
@@ -804,5 +805,42 @@ describe("biblioteca: imagens de referência para gerar no Flow", () => {
     await user.upload(within(pack).getByTestId("asset-import"), file);
     expect(imported).toHaveBeenCalledWith(PROJECT, file, "Nano Banana 2");
     expect(await within(pack).findByTestId("asset-imported")).toHaveTextContent("imagem ligada em rascunho");
+  });
+});
+
+describe("biblioteca: correção de uma aparência com a versão anterior como apoio", () => {
+  it("a sugestão (aparência principal) continua e a versão anterior entra depois dela", async () => {
+    const user = userEvent.setup();
+    mockLibrary([entity({ review: review("approved") })]);
+    const main = { reference_id: "r-main", reference_revision: 1, asset_id: "a1", sha256: "aa", entity_id: ENTITY, entity_name: "Rosinha",
+      variant_id: null, variant_name: null, role_label: "Mesmo item — Rosinha (aparência principal)", generated: true };
+    vi.spyOn(api, "assetPrompts").mockResolvedValue({
+      project_id: PROJECT,
+      art_direction: "Animação 3D cinematográfica.",
+      items: [{
+        key: `${ENTITY}:v1`, entity_id: ENTITY, entity_name: "Rosinha", entity_kind: "character", entity_revision: 3,
+        variant_id: "v1", variant_name: "Depois", variant_revision: 2, label: "Personagem: Rosinha — aparência “Depois”",
+        text: "Imagem de referência", support: [main], generated_count: 1, ready: true, blockers: [], warnings: [],
+      }],
+      candidates: [
+        { reference_id: "r-main", entity_id: ENTITY, entity_name: "Rosinha", variant_id: null, variant_name: null, caption: "principal", asset_id: "a1", generated: true },
+        { reference_id: "r-old", entity_id: ENTITY, entity_name: "Rosinha", variant_id: "v1", variant_name: "Depois", caption: "versão anterior", asset_id: "a2", generated: true },
+      ],
+    });
+    vi.spyOn(api, "listAssetExports").mockResolvedValue([]);
+    const create = vi.spyOn(api, "createAssetExport").mockResolvedValue({
+      id: "x2", project_id: PROJECT, code: "def456", created_at: "2026-10-02T18:00:00Z", actor: "agente", art_direction: "a",
+      items: [], package_sha256: "ff", note: "",
+    });
+    renderApp(<LibraryPage projectId={PROJECT} />);
+    const [item] = await within(await screen.findByTestId("asset-pack")).findAllByTestId("asset-item");
+    await user.click(within(item!).getByRole("checkbox"));
+    const select = within(item!).getByRole("combobox", { name: /Imagem de apoio para/ });
+    expect(within(select).queryByRole("option", { name: /principal/ })).toBeNull(); // já está na sugestão
+    await user.selectOptions(select, "r-old");
+    await user.click(screen.getByRole("button", { name: /Montar pacote de imagens \(1\)/ }));
+    expect(create).toHaveBeenCalledWith(PROJECT, expect.objectContaining({
+      items: [{ entity_id: ENTITY, variant_id: "v1", support_reference_ids: ["r-main", "r-old"] }],
+    }));
   });
 });
