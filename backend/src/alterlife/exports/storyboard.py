@@ -1,6 +1,8 @@
 """Exportações do estado atual: JSON (IDs e µs), Markdown legível, SRT e pacote de revisão (.zip).
 
 Nada aqui altera o projeto. Falas aparecem uma única vez no SRT e no JSON; blocos citam falas por ID.
+Anotações de sons ficam numa lista própria, nunca entre as falas; o SRT só as inclui quando a pessoa pede, e então
+só as conferidas, como legendas à parte entre colchetes.
 """
 
 from __future__ import annotations
@@ -14,7 +16,9 @@ from pathlib import Path
 from typing import Any
 
 from .. import __version__
+from ..analysis.sounds import annotations_in
 from ..domain.models import AggregateReview, Availability, BlockView, ReviewInfo, ReviewState, Workspace
+from ..domain.sounds import SoundAnnotationView
 from ..domain.timecode import format_seconds, format_seconds_ptbr, format_srt_timestamp
 from ..projects.service import get_workspace, resolve_file
 from ..storage.database import Database, utc_now
@@ -59,7 +63,27 @@ def _aggregate_dict(review: AggregateReview) -> dict[str, Any]:
     }
 
 
-def storyboard_document(ws: Workspace) -> dict[str, Any]:
+def _sound_dict(item: SoundAnnotationView) -> dict[str, Any]:
+    return {
+        "id": item.id,
+        "start_us": item.start_us,
+        "end_us": item.end_us,
+        "start_s": format_seconds(item.start_us),
+        "end_s": format_seconds(item.end_us),
+        "kind": item.kind,
+        "kind_label": item.kind_label,
+        "note": item.note,
+        "origin": item.origin,
+        "status": item.status,
+        "status_label": item.status_label,
+        "analysis_run_id": item.analysis_run_id,
+        "method": item.method,
+        "uncertainty": item.uncertainty,
+        "revision": item.revision,
+    }
+
+
+def storyboard_document(ws: Workspace, sounds: list[SoundAnnotationView] | None = None) -> dict[str, Any]:
     """Documento JSON portátil: IDs estáveis, tempos em µs e também em segundos (texto decimal)."""
     project = ws.project
     return {
@@ -158,18 +182,55 @@ def storyboard_document(ws: Workspace) -> dict[str, Any]:
             }
             for f in ws.frames
         ],
+        "sound_annotations_note": (
+            "Anotações de sons (riso, música...) são uma camada separada: não são falas e não entram no SRT padrão. "
+            "'suggested' é sugestão automática ainda não conferida; 'dismissed' foi descartada pela pessoa."
+        ),
+        "sound_annotations": [_sound_dict(item) for item in sounds or []],
     }
 
 
-def srt_text(ws: Workspace) -> str:
-    """SRT com cada fala uma única vez, em ordem de início. CRLF e UTF-8, como o SRT do piloto."""
+def srt_text(ws: Workspace, sounds: list[SoundAnnotationView] | None = None) -> str:
+    """SRT com cada fala uma única vez, em ordem de início. CRLF e UTF-8, como o SRT do piloto.
+
+    `sounds` só é passado quando a pessoa pede para incluir os sons: entram apenas os conferidos, cada um como
+    legenda própria entre colchetes (ex.: "[riso]"); nenhum texto de fala muda.
+    """
+    cues: list[tuple[int, int, int, str]] = [(s.start_us, s.end_us, 0, s.text) for s in ws.segments]
+    for item in sounds or []:
+        if item.status == "confirmed":
+            cues.append((item.start_us, item.end_us, 1, f"[{item.kind_label}]"))
+    cues.sort(key=lambda c: (c[0], c[2], c[1]))
     entries = []
-    for number, segment in enumerate(ws.segments, start=1):
+    for number, (start, end, _, text) in enumerate(cues, start=1):
         entries.append(
-            f"{number}\r\n{format_srt_timestamp(segment.start_us)} --> {format_srt_timestamp(segment.end_us)}\r\n"
-            f"{segment.text}\r\n"
+            f"{number}\r\n{format_srt_timestamp(start)} --> {format_srt_timestamp(end)}\r\n{text}\r\n"
         )
     return "\r\n".join(entries)
+
+
+def _sounds_markdown(sounds: list[SoundAnnotationView]) -> list[str]:
+    active = [s for s in sounds if s.status != "dismissed"]
+    dismissed = len(sounds) - len(active)
+    lines = [
+        "## Sons anotados (fora das falas)",
+        "",
+        "Camada separada da transcrição: estes sons não são falas e não entram no SRT padrão.",
+        "",
+    ]
+    if not active:
+        lines.append("Nenhum som anotado.")
+    for item in active:
+        origin = "marcado à mão" if item.origin == "human" else "sugerido pela análise"
+        lines.append(
+            f"- {format_seconds_ptbr(item.start_us)}–{format_seconds_ptbr(item.end_us)} s · {item.kind_label} · "
+            f"{item.status_label} ({origin})" + (f" · {item.note}" if item.note else "")
+        )
+        if item.origin == "analysis":
+            lines.append(f"  - Origem: {item.method} Incerteza: {item.uncertainty}")
+    if dismissed:
+        lines += ["", f"{dismissed} sugestão(ões) descartada(s) pela pessoa (continuam no histórico)."]
+    return [*lines, ""]
 
 
 def _decision_text(review: ReviewInfo, current_revision: int) -> str:
@@ -234,7 +295,7 @@ def _block_markdown(block: BlockView, ws: Workspace) -> list[str]:
     return lines
 
 
-def markdown_text(ws: Workspace) -> str:
+def markdown_text(ws: Workspace, sounds: list[SoundAnnotationView] | None = None) -> str:
     project = ws.project
     sb, tr = ws.storyboard_review, ws.transcript_review
     lines = [
@@ -257,6 +318,8 @@ def markdown_text(ws: Workspace) -> str:
     lines.append("")
     for block in ws.blocks:
         lines += _block_markdown(block, ws)
+    if sounds is not None:
+        lines += _sounds_markdown(sounds)
     return "\n".join(lines).rstrip() + "\n"
 
 
@@ -280,7 +343,7 @@ def _readme(ws: Workspace, included_media: list[str], missing: list[str]) -> str
         "Conteúdo:",
         "- storyboard.json: blocos, falas e frames com IDs e tempos em microssegundos;",
         "- storyboard.md: leitura humana do storyboard com estado de revisão;",
-        "- transcricao.srt: cada fala uma única vez;",
+        "- transcricao.srt: cada fala uma única vez (sem os sons anotados, que ficam no JSON e no Markdown);",
         "- frames/: frames observados no vídeo final (não são imagens-âncora originais);",
         "- midia/: vídeo(s) de referência, quando disponíveis.",
         "",
@@ -300,6 +363,7 @@ def review_package_bytes(
     """Zip com JSON, Markdown, SRT, frames e (opcionalmente) a mídia de referência."""
     ws = get_workspace(db, store, project_id)
     with db.read() as conn:
+        sounds = annotations_in(conn, project_id)
         roots = {
             row["id"]: row["package_root"]
             for row in conn.execute(
@@ -325,8 +389,8 @@ def review_package_bytes(
     missing: list[str] = []
     included_media: list[str] = []
     with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as archive:
-        archive.writestr("storyboard.json", _json_dumps(storyboard_document(ws)))
-        archive.writestr("storyboard.md", markdown_text(ws))
+        archive.writestr("storyboard.json", _json_dumps(storyboard_document(ws, sounds)))
+        archive.writestr("storyboard.md", markdown_text(ws, sounds))
         archive.writestr("transcricao.srt", srt_text(ws))
         for frame in ws.frames:
             path = _path(frame_rows[frame.id]) if frame.availability == Availability.AVAILABLE else None
@@ -350,5 +414,5 @@ def _json_dumps(data: Any) -> str:
     return json.dumps(data, ensure_ascii=False, indent=2) + "\n"
 
 
-def storyboard_json_text(ws: Workspace) -> str:
-    return _json_dumps(storyboard_document(ws))
+def storyboard_json_text(ws: Workspace, sounds: list[SoundAnnotationView] | None = None) -> str:
+    return _json_dumps(storyboard_document(ws, sounds))

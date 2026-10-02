@@ -1,5 +1,5 @@
 // Textos e cálculos da página Análise, separados da tela para serem testados.
-import type { AnalysisBoundaryView, AnalysisRunView, BlockView, BoundaryEvidence, ComparisonReport } from "../api/types";
+import type { AnalysisBoundaryView, AnalysisRunView, BlockView, BoundaryEvidence, ComparisonReport, VerifiedBoundaries, VerifiedSpeech } from "../api/types";
 import { formatSeconds } from "./time";
 
 export const METHOD_LABELS: Record<string, string> = {
@@ -118,4 +118,23 @@ export function boundarySummary(report: ComparisonReport): string {
   if (b.reference_count === 0) return "O projeto tem um bloco só: não há limite para comparar.";
   const median = b.median_abs_delta_us !== null ? `; mediana da distância ${formatSeconds(b.median_abs_delta_us)} s` : "";
   return `${b.within_500ms} de ${b.reference_count} limites da referência têm um limite sugerido a até 0,5 s (${b.within_1s} a até 1 s)${median}. Foram sugeridos ${b.proposed_count} limites.`;
+}
+
+/** Precisão conferida nas falas: só as aprovadas; sem aprovação, diz que não foi verificada. */
+export function verifiedSpeechText(v: VerifiedSpeech): string {
+  if (!v.verified) return v.reason;
+  const rate = n1(v.word_difference_rate * 100);
+  const times =
+    v.median_start_delta_us != null && v.median_end_delta_us != null
+      ? ` Desvio mediano: ${formatSeconds(v.median_start_delta_us)} s no início e ${formatSeconds(v.median_end_delta_us)} s no fim.`
+      : "";
+  const missing = v.segments_without_analysis > 0 ? ` ${v.segments_without_analysis} sem fala correspondente na análise.` : "";
+  return `nas ${v.approved_segments} fala(s) aprovada(s), ${v.word_difference} palavra(s) de diferença para ${v.reference_words} (${rate}%).${missing}${times}`;
+}
+
+/** Precisão conferida nos limites: só as bordas dos blocos aprovados. */
+export function verifiedBoundariesText(v: VerifiedBoundaries): string {
+  if (!v.verified) return `Precisão conferida: ${v.reason}`;
+  const median = v.median_abs_delta_us !== null ? `; mediana ${formatSeconds(v.median_abs_delta_us)} s` : "";
+  return `Precisão conferida: ${v.within_500ms} de ${v.edges} bordas dos ${v.approved_blocks} bloco(s) aprovado(s) têm um limite sugerido a até 0,5 s${median}.`;
 }

@@ -44,6 +44,85 @@ def edit_distance(a: list[str], b: list[str]) -> int:
     return previous[-1]
 
 
+def _midpoint(seg: dict[str, Any]) -> int:
+    return (seg["start_us"] + seg["end_us"]) // 2
+
+
+def verified_speech(approved: list[dict[str, Any]], analysis: list[dict[str, Any]]) -> dict[str, Any]:
+    """Diferença de palavras **só nas falas aprovadas por humano** (a parte realmente conferida).
+
+    Para cada fala aprovada, entram as falas da análise cujo meio cai dentro dela. Uma fala aprovada sem nenhuma
+    fala da análise conta como omissão (todas as palavras faltando).
+    """
+    if not approved:
+        return {
+            "verified": False,
+            "reason": "Nenhuma fala está aprovada na revisão atual: não há parte conferida por humano para medir "
+            "precisão. O que existe é só concordância com o conteúdo atual do projeto.",
+        }
+    ordered = sorted(analysis, key=lambda s: s["start_us"])
+    ref_words = new_words = edits = omitted = 0
+    starts, ends = [], []
+    for seg in sorted(approved, key=lambda s: s["start_us"]):
+        inside = [n for n in ordered if seg["start_us"] <= _midpoint(n) < seg["end_us"]]
+        a = _words(seg["text"])
+        b = [w for n in inside for w in _words(n["text"])]
+        ref_words += len(a)
+        new_words += len(b)
+        edits += edit_distance(a, b)
+        if not inside:
+            omitted += 1
+            continue
+        starts.append(abs(inside[0]["start_us"] - seg["start_us"]))
+        ends.append(abs(inside[-1]["end_us"] - seg["end_us"]))
+    return {
+        "verified": True,
+        "approved_segments": len(approved),
+        "reference_words": ref_words,
+        "analysis_words": new_words,
+        "word_difference": edits,
+        "word_difference_rate": round(edits / max(1, ref_words), 4),
+        "segments_without_analysis": omitted,
+        "median_start_delta_us": int(statistics.median(starts)) if starts else None,
+        "median_end_delta_us": int(statistics.median(ends)) if ends else None,
+        "measure": (
+            "só as falas aprovadas na revisão atual; para cada uma, as falas da análise cujo meio cai dentro dela; "
+            "distância de edição em palavras (minúsculas, sem pontuação); tempos: início da primeira e fim da última"
+        ),
+    }
+
+
+def verified_boundaries(
+    approved_blocks: list[dict[str, Any]], duration_us: int | None, proposed: list[dict[str, Any]]
+) -> dict[str, Any]:
+    """Distância dos limites sugeridos aos limites dos **blocos aprovados** (bordas internas, sem 0 e o fim)."""
+    edges = sorted(
+        {b["start_us"] for b in approved_blocks if b["start_us"] > 0}
+        | {b["end_us"] for b in approved_blocks if duration_us is None or b["end_us"] < duration_us}
+    )
+    if not edges:
+        return {
+            "verified": False,
+            "reason": "Nenhum bloco aprovado com limite interno na revisão atual: não há limite conferido por "
+            "humano para medir.",
+        }
+    deltas = []
+    for t in edges:
+        nearest = min(proposed, key=lambda b: abs(b["time_us"] - t), default=None)
+        if nearest is not None:
+            deltas.append(abs(nearest["time_us"] - t))
+    return {
+        "verified": True,
+        "approved_blocks": len(approved_blocks),
+        "edges": len(edges),
+        "within_500ms": sum(1 for d in deltas if d <= 500_000),
+        "within_1s": sum(1 for d in deltas if d <= 1_000_000),
+        "median_abs_delta_us": int(statistics.median(deltas)) if deltas else None,
+        "max_abs_delta_us": max(deltas) if deltas else None,
+        "measure": "bordas internas dos blocos aprovados × limite sugerido mais perto",
+    }
+
+
 def _reference_kind(blocks: list[dict], segments: list[dict]) -> dict[str, Any]:
     approved_blocks = sum(1 for b in blocks if b["state"] == "approved")
     approved_segments = sum(1 for s in segments if s["state"] == "approved")
@@ -187,8 +266,8 @@ def compare(
                 "Referência: as falas aprovadas por você. A medida não separa fala inteligível de ruído nem omissões "
                 "de trocas; confira ouvindo antes de concluir."
                 if reference["kind"] == "human"
-                else "Referência: as falas atuais do projeto, que não estão todas aprovadas. A diferença não é taxa "
-                "de erro."
+                else "Concordância com as falas atuais do projeto, que não estão todas aprovadas: a diferença não é "
+                "taxa de erro. A precisão conferida, quando há falas aprovadas, está à parte (só as aprovadas)."
             ),
             "method": speech.get("method", {}),
         }
@@ -252,6 +331,14 @@ def compare(
             {"id": "riso_16s", "title": "Riso não transcrito (perto de 16 s)", "finding": finding}
         )
 
+    approved_segments = [s for s in reference_segments if s.get("state") == "approved"]
+    if speech_report.get("compared"):
+        speech_report["verified"] = verified_speech(approved_segments, speech.get("segments", []))
+    boundaries["verified"] = verified_boundaries(
+        [b for b in ordered if b.get("state") == "approved"],
+        max((b["end_us"] for b in ordered), default=None),
+        proposed,
+    )
     return {
         "reference": reference,
         "boundaries": boundaries,

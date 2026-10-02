@@ -14,6 +14,8 @@ import {
   describeBoundary,
   speechComparisonText,
   speechSummary,
+  verifiedBoundariesText,
+  verifiedSpeechText,
 } from "../../lib/analysis";
 import { formatDateTime, formatRange, formatSeconds } from "../../lib/time";
 import { paths, useNavigation } from "../../navigation";
@@ -363,6 +365,7 @@ function ComparisonSection({ run }: { run: AnalysisRunView }) {
             </table>
           </div>
         )}
+        {report.boundaries.verified && <p data-testid="verified-boundaries">{verifiedBoundariesText(report.boundaries.verified)}</p>}
         <h4 className="subhead">Frames</h4>
         <p>
           {report.frames.blocks_with_good_frame} de {report.frames.reference_blocks} blocos da referência têm pelo menos um frame
@@ -379,6 +382,11 @@ function ComparisonSection({ run }: { run: AnalysisRunView }) {
             <p className="small muted">
               Como foi medido: {report.speech.measure ?? "distância de edição em palavras"}. {report.speech.note}
             </p>
+            {report.speech.verified && (
+              <p data-testid="verified-speech">
+                <strong>Precisão conferida:</strong> {verifiedSpeechText(report.speech.verified)}
+              </p>
+            )}
           </div>
         ) : (
           <p className="muted" data-testid="speech-comparison">

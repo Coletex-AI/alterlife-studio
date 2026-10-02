@@ -29,6 +29,7 @@ import { PlayerProvider, usePlayer } from "../components/player";
 import { AggregateStatus, ReviewMeter } from "../components/ReviewStatus";
 import { BlockDetails, BlockList } from "../components/StoryboardEditor";
 import { Timeline } from "../components/Timeline";
+import { SoundAnnotations } from "../components/SoundAnnotations";
 import { TranscriptEditor } from "../components/TranscriptEditor";
 import { Button, Callout, cx, EmptyState, Kbd } from "../components/ui";
 import { VideoReview } from "../components/VideoReview";
@@ -37,7 +38,7 @@ import { NavLink, paths, replaceHash, useLeaveGuard, useNavigation } from "../na
 import { formatDateTime, formatSeconds } from "../lib/time";
 import { useResource } from "../lib/useResource";
 
-type Tab = "storyboard" | "transcricao" | "historico";
+type Tab = "storyboard" | "transcricao" | "sons" | "historico";
 
 const GUIDE_KEY = "alterlife.guia-estudio";
 
@@ -438,6 +439,7 @@ function ReviewScreen({ workspace, initialBlockId, initialTimeUs, reloading, rel
       blocked: (workspace.storyboard_review.problems?.length ?? 0) > 0,
     },
     { id: "transcricao", label: "Transcrição", pending: transcriptPending },
+    { id: "sons", label: "Sons", srSuffix: "fora das falas" },
     { id: "historico", label: "Histórico", srSuffix: "do projeto" },
   ];
 
@@ -640,6 +642,12 @@ function ReviewScreen({ workspace, initialBlockId, initialTimeUs, reloading, rel
             </section>
           )}
 
+          {tab === "sons" && (
+            <section id="panel-sons" role="tabpanel" aria-labelledby="tab-sons" className="tabpanel">
+              <SoundAnnotations projectId={project.id} durationUs={project.duration_us ?? null} />
+            </section>
+          )}
+
           {tab === "historico" && (
             <section id="panel-historico" role="tabpanel" aria-labelledby="tab-historico" className="tabpanel">
               <ProjectHistory
@@ -671,6 +679,13 @@ const EVENT_GROUPS: Record<string, { label: string; tone: string }> = {
   segment_updated: { label: "Edição", tone: "draft" },
   segment_created: { label: "Edição", tone: "draft" },
   segment_deleted: { label: "Exclusão", tone: "rejected" },
+  sound_annotation_created: { label: "Sons", tone: "accent" },
+  sound_annotation_edited: { label: "Sons", tone: "draft" },
+  sound_annotation_confirmed: { label: "Sons", tone: "approved" },
+  sound_annotation_dismissed: { label: "Sons", tone: "rejected" },
+  sound_annotation_reopened: { label: "Sons", tone: "draft" },
+  sound_annotation_deleted: { label: "Sons", tone: "rejected" },
+  sound_annotations_suggested: { label: "Sons", tone: "neutral" },
   compat_copy_created: { label: "Mídia", tone: "accent" },
   library_entity_created: { label: "Biblioteca", tone: "accent" },
   library_entity_updated: { label: "Biblioteca", tone: "draft" },

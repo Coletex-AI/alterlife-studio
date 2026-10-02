@@ -12,6 +12,7 @@ import { Button, Callout, EmptyState, cx } from "../../components/ui";
 import { paths, replaceHash, useNavigation } from "../../navigation";
 import { formatDateTime } from "../../lib/time";
 import { useResource } from "../../lib/useResource";
+import { ReportSection } from "./ReportSection";
 import { RunDetail } from "./RunDetail";
 
 interface Props {
@@ -116,6 +117,10 @@ export function AnalysisPage({ projectId, runId }: Props) {
             </nav>
           )}
           {current && <RunView key={current.id} summary={current} workspace={ws} onChanged={reloadAll} />}
+          <ReportSection
+            projectId={projectId}
+            stamp={`${list.length}-${ws.project.storyboard_revision}-${ws.project.transcript_revision}-${ws.project.updated_at}`}
+          />
         </>
       )}
     </div>

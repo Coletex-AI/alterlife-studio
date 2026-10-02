@@ -1806,3 +1806,56 @@
     justify-self: start;
   }
 }
+
+/* ------------------------------------------------------------------ aba Sons (fora das falas) */
+
+.sounds {
+  display: grid;
+  gap: var(--space-3, 12px);
+}
+.sound-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sound-item {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+}
+.sound-item--dismissed {
+  opacity: 0.75;
+}
+.sound-item__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+.sound-item__head .link-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.sound-item__provenance {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+}
+.sound-item__provenance > div {
+  display: grid;
+  grid-template-columns: 6.5em 1fr;
+  gap: 8px;
+}
+.sound-item__provenance dt {
+  color: var(--text-muted, inherit);
+  font-weight: 600;
+}
+.sound-item__provenance dd {
+  margin: 0;
+}
+.sound-item .button-row {
+  margin-top: 2px;
+}

@@ -164,6 +164,78 @@ test("piloto: reanálise vira proposta comparada; o Estúdio não muda", async (
   expect(problems).toEqual([]);
 });
 
+test("piloto: relatório comparativo respeita as aprovações reais e o riso vira anotação fora das falas", async ({ page, request }) => {
+  const problems = watchProblems(page);
+  const packages = (await (await request.get("/api/packages")).json()) as { package_id: string; readable: boolean }[];
+  const imported = await request.post("/api/imports/pilot", {
+    data: { package_id: packages.find((p) => p.readable)!.package_id, mode: "link", name: "Piloto — relatório", allow_duplicate: true },
+  });
+  const projectId = ((await imported.json()) as { project_id: string }).project_id;
+  const ws = (await (await request.get(`/api/projects/${projectId}`)).json()) as {
+    segments: { id: string; revision: number }[];
+    blocks: { id: string; revision: number }[];
+  };
+  // Só uma fala e um bloco aprovados: a referência é parcial e o resto não é exigido.
+  for (const [type, item] of [["transcript_segment", ws.segments[0]!], ["storyboard_block", ws.blocks[1]!]] as const) {
+    const response = await request.post("/api/approvals", { data: { subject_type: type, subject_id: item.id, subject_revision: item.revision } });
+    expect(response.status()).toBe(200);
+  }
+  const analysis = await request.post(`/api/projects/${projectId}/analyses`, { data: { analysis: { transcription: "keep" } } });
+  expect(analysis.status()).toBe(202);
+  const jobId = ((await analysis.json()) as { id: string }).id;
+  await expect
+    .poll(async () => ((await (await request.get(`/api/jobs/${jobId}`)).json()) as { status: string }).status, { timeout: 180_000 })
+    .toBe("succeeded");
+  const before = await (await request.get(`/api/projects/${projectId}`)).json();
+
+  await page.goto(`/#/projeto/${projectId}/analise`);
+  const report = page.getByTestId("analysis-report");
+  await expect(report).toContainText("Referência parcial");
+  await expect(report).not.toContainText("Referência humana");
+  await expect(report.getByTestId("report-verified")).toContainText("só o que está aprovado por humano");
+  await expect(report.getByTestId("report-verified")).toContainText("bloco(s) aprovado(s)");
+  await expect(report.getByTestId("report-verified")).toContainText("manteve as falas do projeto");
+  await expect(report).toContainText("Tradução sob pedido: adiada formalmente");
+  await report.scrollIntoViewIfNeeded();
+  await audit(page, "análise: relatório comparativo do piloto");
+  await shot(page, "48-relatorio-comparativo-piloto", true);
+  const markdown = await request.get(`/api/projects/${projectId}/exports/relatorio-comparativo.md`);
+  expect(markdown.status()).toBe(200);
+  expect(await markdown.text()).toContain("### Precisão conferida");
+
+  // Estúdio › Sons: o riso perto de 16 s marcado à mão, fora das falas.
+  await page.goto(`/#/projeto/${projectId}`);
+  await page.getByRole("tab", { name: /Sons/ }).click();
+  const sounds = page.getByTestId("sounds");
+  await expect(sounds).toContainText("separados da transcrição");
+  await sounds.getByRole("button", { name: "Trazer sugestões da última análise" }).click();
+  await expect(page.getByTestId("toasts")).toContainText(/sugest|pista/);
+  await sounds.getByRole("button", { name: "Marcar um som" }).click();
+  const form = page.getByRole("form", { name: "Marcar um som" });
+  await form.getByLabel("Início (s)").fill("15,6");
+  await form.getByLabel("Fim (s)").fill("16,4");
+  await form.getByLabel("Nota (opcional)").fill("riso de fundo");
+  await form.getByRole("button", { name: "Marcar" }).click();
+  const item = sounds.getByTestId("sound-item").filter({ hasText: "riso de fundo" });
+  await expect(item).toContainText("15,60–16,40 s");
+  await expect(item).toContainText("conferida");
+  await expect(item).toContainText("marcado à mão");
+  await audit(page, "estúdio: aba Sons");
+  await shot(page, "49-estudio-sons");
+
+  const after = await (await request.get(`/api/projects/${projectId}`)).json();
+  expect(after.segments).toEqual(before.segments);
+  const srt = await (await request.get(`/api/projects/${projectId}/exports/transcript.srt`)).text();
+  expect(srt).not.toContain("[riso]");
+  const withSounds = await (await request.get(`/api/projects/${projectId}/exports/transcript.srt?include_sounds=true`)).text();
+  expect(withSounds).toContain("00:00:15,600 --> 00:00:16,400\r\n[riso]");
+
+  await page.getByRole("navigation", { name: "Páginas do projeto" }).getByRole("link", { name: /Análise/ }).click();
+  await expect(page.getByTestId("analysis-report")).toContainText("Anotações de som perto de 16 s");
+  await expect(page.getByTestId("report-sounds")).toContainText("1 marcada(s) à mão");
+  expect(problems).toEqual([]);
+});
+
 test("ambiente: ferramentas locais com função, assinatura e modelos", async ({ page }) => {
   const problems = watchProblems(page);
   await page.goto("/#/ambiente");

@@ -2,6 +2,7 @@
 import type {
   AdaptationOverview,
   AnalysisParams,
+  AnalysisReport,
   AnalysisRunSummary,
   AnalysisRunView,
   JobView,
@@ -43,6 +44,10 @@ import type {
   ProjectSummary,
   RevisionEntry,
   SegmentPatch,
+  SoundAnnotation,
+  SoundKind,
+  SoundPatch,
+  SoundSuggestionsResult,
   SegmentView,
   SubjectType,
   Workspace,
@@ -287,6 +292,16 @@ export const api = {
   getAnalysis: (runId: string) => request<AnalysisRunView>("GET", `/api/analyses/${enc(runId)}`),
   adoptFrames: (runId: string, frameIds: string[]) =>
     request<AnalysisRunView>("POST", `/api/analyses/${enc(runId)}/frames/adopt`, { frame_ids: frameIds }),
+  analysisReport: (projectId: string) => request<AnalysisReport>("GET", `/api/projects/${enc(projectId)}/analysis-report`),
+  // Anotações de sons: camada separada das falas.
+  listSounds: (projectId: string) => request<SoundAnnotation[]>("GET", `/api/projects/${enc(projectId)}/sounds`),
+  createSound: (projectId: string, data: { start_us: number; end_us: number; kind: Exclude<SoundKind, "unknown">; note?: string }) =>
+    request<SoundAnnotation>("POST", `/api/projects/${enc(projectId)}/sounds`, data),
+  updateSound: (soundId: string, expectedRevision: number, patch: SoundPatch) =>
+    request<SoundAnnotation>("PATCH", `/api/sounds/${enc(soundId)}`, { expected_revision: expectedRevision, patch }),
+  deleteSound: (soundId: string, expectedRevision: number) =>
+    request<void>("DELETE", `/api/sounds/${enc(soundId)}?expected_revision=${expectedRevision}`),
+  suggestSounds: (runId: string) => request<SoundSuggestionsResult>("POST", `/api/analyses/${enc(runId)}/sounds/suggest`),
   /** Envia um vídeo do computador com progresso (ver uploadVideo). */
   uploadVideo: (file: File, options: VideoUploadOptions, onProgress: (fraction: number) => void, signal?: AbortSignal) =>
     uploadVideo(file, options, onProgress, signal),
@@ -347,7 +362,14 @@ export const urls = {
   analysisFrame: (frameId: string) => `/api/analysis-frames/${encodeURIComponent(frameId)}/content`,
   export: (
     projectId: string,
-    file: "storyboard.json" | "storyboard.md" | "transcript.srt" | "review-package.zip" | "prompt-package.zip",
+    file:
+      | "storyboard.json"
+      | "storyboard.md"
+      | "transcript.srt"
+      | "transcript.srt?include_sounds=true"
+      | "review-package.zip"
+      | "prompt-package.zip"
+      | "relatorio-comparativo.md",
   ) => `/api/projects/${encodeURIComponent(projectId)}/exports/${file}`,
 };
 

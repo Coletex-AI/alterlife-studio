@@ -27,6 +27,8 @@ from starlette.concurrency import run_in_threadpool
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .. import __version__
+from ..analysis import report as analysis_report
+from ..analysis import sounds as sounds_service
 from ..analysis import store as analysis_store
 from ..analysis.jobs import Handlers, enqueue_analysis, enqueue_url_import
 from ..config import Settings, load_settings
@@ -78,6 +80,12 @@ from ..domain.prompts import (
     ProposalAccept,
     ProposalImportResult,
     ProposalView,
+)
+from ..domain.sounds import (
+    SoundAnnotationCreate,
+    SoundAnnotationUpdate,
+    SoundAnnotationView,
+    SoundSuggestionsResult,
 )
 from ..exports.storyboard import (
     export_names,
@@ -267,6 +275,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             {
                 "name": "análise",
                 "description": "Vídeo novo por arquivo ou link e análise revisável (etapa 3).",
+            },
+            {
+                "name": "sons",
+                "description": "Anotações de sons (riso, música...) separadas das falas; sugestões com origem e incerteza.",
             },
         ],
     )
@@ -650,7 +662,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def export_json(project_id: str) -> Response:
         ws = get_workspace(db, store, project_id)
         return Response(
-            storyboard_json_text(ws),
+            storyboard_json_text(ws, sounds_service.list_annotations(db, project_id)),
             media_type="application/json; charset=utf-8",
             headers=_attachment(export_names(ws)["json"]),
         )
@@ -664,7 +676,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def export_md(project_id: str) -> Response:
         ws = get_workspace(db, store, project_id)
         return Response(
-            markdown_text(ws),
+            markdown_text(ws, sounds_service.list_annotations(db, project_id)),
             media_type="text/markdown; charset=utf-8",
             headers=_attachment(export_names(ws)["md"]),
         )
@@ -675,10 +687,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         operation_id="export_transcript_srt",
         responses=ERRORS,
     )
-    def export_srt(project_id: str) -> Response:
+    def export_srt(
+        project_id: str,
+        include_sounds: Annotated[
+            bool,
+            Query(description="Incluir os sons conferidos como legendas à parte (ex.: [riso]). Padrão: não."),
+        ] = False,
+    ) -> Response:
         ws = get_workspace(db, store, project_id)
+        sounds = sounds_service.list_annotations(db, project_id) if include_sounds else None
         return Response(
-            srt_text(ws).encode("utf-8"),
+            srt_text(ws, sounds).encode("utf-8"),
             media_type="application/x-subrip; charset=utf-8",
             headers=_attachment(export_names(ws)["srt"]),
         )
@@ -1317,6 +1336,100 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def adopt_frames(run_id: str, data: FramesAdopt) -> AnalysisRunView:
         analysis_store.adopt_frames(db, run_id, data.frame_ids, actor)
         return analysis_store.get_run(db, run_id)
+
+    @app.get(
+        "/api/projects/{project_id}/analysis-report",
+        tags=["análise"],
+        operation_id="get_analysis_report",
+        responses=ERRORS,
+        summary="Relatório comparativo do vídeo: método, cobertura, tempo, concordância × precisão conferida, "
+        "ajustes humanos e falhas (calculado na hora, nada é gravado)",
+    )
+    def get_analysis_report(project_id: str) -> dict:
+        return analysis_report.project_report(db, store, project_id)
+
+    @app.get(
+        "/api/projects/{project_id}/exports/relatorio-comparativo.md",
+        tags=["exportação"],
+        operation_id="export_analysis_report_markdown",
+        responses=ERRORS,
+    )
+    def export_report_md(project_id: str) -> Response:
+        data = analysis_report.project_report(db, store, project_id)
+        ws = get_workspace(db, store, project_id)
+        stem = export_names(ws)["md"].removesuffix(".storyboard.md")
+        return Response(
+            analysis_report.report_markdown(data),
+            media_type="text/markdown; charset=utf-8",
+            headers=_attachment(f"{stem}.relatorio-comparativo.md"),
+        )
+
+    # ------------------------------------------------------------ anotações de sons
+
+    @app.get(
+        "/api/projects/{project_id}/sounds",
+        tags=["sons"],
+        response_model=list[SoundAnnotationView],
+        operation_id="list_sound_annotations",
+        responses=ERRORS,
+    )
+    def list_sounds(project_id: str) -> list[SoundAnnotationView]:
+        return sounds_service.list_annotations(db, project_id)
+
+    @app.post(
+        "/api/projects/{project_id}/sounds",
+        tags=["sons"],
+        response_model=SoundAnnotationView,
+        status_code=201,
+        operation_id="create_sound_annotation",
+        responses=ERRORS,
+        summary="Marca um som (riso, música...) à mão, fora das falas; entra conferido",
+    )
+    def add_sound(project_id: str, body: SoundAnnotationCreate) -> SoundAnnotationView:
+        return sounds_service.create_annotation(db, project_id, body, actor)
+
+    @app.patch(
+        "/api/sounds/{annotation_id}",
+        tags=["sons"],
+        response_model=SoundAnnotationView,
+        operation_id="update_sound_annotation",
+        responses=ERRORS,
+        summary="Edita, confirma ou descarta uma anotação de som",
+    )
+    def edit_sound(annotation_id: str, body: SoundAnnotationUpdate) -> SoundAnnotationView:
+        return sounds_service.update_annotation(db, annotation_id, body.expected_revision, body.patch, actor)
+
+    @app.delete(
+        "/api/sounds/{annotation_id}",
+        tags=["sons"],
+        status_code=204,
+        operation_id="delete_sound_annotation",
+        responses=ERRORS,
+    )
+    def remove_sound(annotation_id: str, expected_revision: Annotated[int, Query(ge=1)]) -> Response:
+        sounds_service.delete_annotation(db, annotation_id, expected_revision, actor)
+        return Response(status_code=204)
+
+    @app.get(
+        "/api/sounds/{annotation_id}/revisions",
+        tags=["sons"],
+        response_model=list[RevisionEntry],
+        operation_id="list_sound_annotation_revisions",
+        responses=ERRORS,
+    )
+    def sound_history(annotation_id: str) -> list[RevisionEntry]:
+        return [RevisionEntry(**r) for r in sounds_service.annotation_revisions(db, annotation_id)]
+
+    @app.post(
+        "/api/analyses/{run_id}/sounds/suggest",
+        tags=["sons"],
+        response_model=SoundSuggestionsResult,
+        operation_id="suggest_sound_annotations",
+        responses=ERRORS,
+        summary="Traz as pistas de som de uma análise como sugestões a conferir (com origem e incerteza)",
+    )
+    def suggest_sounds(run_id: str) -> SoundSuggestionsResult:
+        return sounds_service.suggest_from_run(db, run_id, actor)
 
     # ------------------------------------------------------------ interface
 

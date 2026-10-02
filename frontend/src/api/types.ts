@@ -836,6 +836,8 @@ export interface ComparisonReport {
     median_abs_delta_us: number | null;
     max_abs_delta_us: number | null;
     unmatched_proposed_us: number[];
+    /** Só os limites dos blocos aprovados (ausente em análises antigas). */
+    verified?: VerifiedBoundaries;
   };
   frames: {
     reference_blocks: number;
@@ -865,6 +867,8 @@ export interface ComparisonReport {
     measure?: string;
     note?: string;
     method?: Record<string, unknown>;
+    /** Só as falas aprovadas (ausente em análises antigas). */
+    verified?: VerifiedSpeech;
   };
   inspection: { id: string; title: string; finding: string }[];
   proposed_blocks: number;
@@ -921,4 +925,167 @@ export interface AnalysisRunView extends AnalysisRunSummary {
   frames: AnalysisFrameView[];
   boundaries: AnalysisBoundaryView[];
   points: AnalysisPointView[];
+}
+
+// ------------------------------------------------------------------ precisão conferida (só o aprovado)
+
+export type VerifiedSpeech =
+  | { verified: false; reason: string }
+  | {
+      verified: true;
+      approved_segments: number;
+      reference_words: number;
+      analysis_words: number;
+      word_difference: number;
+      word_difference_rate: number;
+      segments_without_analysis: number;
+      median_start_delta_us: number | null;
+      median_end_delta_us: number | null;
+      measure: string;
+    };
+
+export type VerifiedBoundaries =
+  | { verified: false; reason: string }
+  | {
+      verified: true;
+      approved_blocks: number;
+      edges: number;
+      within_500ms: number;
+      within_1s: number;
+      median_abs_delta_us: number | null;
+      max_abs_delta_us: number | null;
+      measure: string;
+    };
+
+// ------------------------------------------------------------------ relatório comparativo por vídeo
+
+export interface ReportRun {
+  id: string;
+  created_at: string;
+  mode: "initial" | "proposal";
+  context: string;
+  method: {
+    profile: string | null;
+    profile_label: string | null;
+    tool: string | null;
+    model: string | null;
+    function: string | null;
+    language: string | null;
+    language_source: string | null;
+    words_available: boolean;
+    visual: string;
+    params: Record<string, number | null>;
+  };
+  time: { steps_ms: Record<string, number>; total_ms: number; transcription_s: number | null; media_duration_us: number | null };
+  resources: { peak_memory_bytes: number | null; device: string | null; device_note: string };
+  coverage: {
+    visual: {
+      project_blocks: number;
+      blocks_with_good_frame: number;
+      blocks_without_good_frame: number[];
+      frames: number;
+      groups: number;
+      similar_extra: number;
+      dark: number;
+      blurry: number;
+      in_transition: number;
+    };
+    speech: { segments: number; covered_us: number; duration_us: number | null; ratio: number | null } | null;
+    attention_points: Record<string, number>;
+    suggested_blocks: number;
+  };
+  agreement: {
+    label: string;
+    boundaries: { reference_count: number; proposed_count: number; within_500ms: number; within_1s: number; median_abs_delta_us: number | null };
+    speech:
+      | { compared: false; reason: string }
+      | { compared: true; reference_words: number; analysis_words: number; word_difference: number; word_difference_rate: number };
+  };
+  verified: { label: string; boundaries: VerifiedBoundaries; speech: VerifiedSpeech };
+  inspection: { id: string; title: string; finding: string }[];
+  failures: {
+    limitations: string[];
+    job: {
+      attempts: number;
+      status: string;
+      steps_not_done: { step: string; label: string; status: string; message: string | null; attempt: number }[];
+    } | null;
+  };
+  human_adjustments: {
+    since: string;
+    segments: {
+      changes: Record<string, number>;
+      analysis_words: number;
+      words_changed: number;
+      words_changed_rate: number;
+      edited_text: number;
+      deleted: number;
+      measure: string;
+    };
+    blocks: { changes: Record<string, number>; suggested_boundaries: number; current_boundaries: number; kept_boundaries: number; measure: string };
+    decisions: { blocks_approved: number; blocks_rejected: number; segments_approved: number; segments_rejected: number };
+  } | null;
+}
+
+export interface AnalysisReport {
+  schema: string;
+  generated_at: string;
+  project: { id: string; name: string; duration_us: number | null; source_url: string | null; media_sha256: string | null; blocks: number; segments: number };
+  reference: ComparisonReport["reference"];
+  runs: ReportRun[];
+  jobs_with_problems: { id: string; kind: string; status: string; attempts: number; error_code: string | null; error_detail: string | null; step_label: string | null; created_at: string }[];
+  sounds: {
+    label: string;
+    total: number;
+    human: number;
+    suggestions: number;
+    suggestions_pending: number;
+    suggestions_confirmed: number;
+    suggestions_dismissed: number;
+    by_kind: Record<string, number>;
+    note: string;
+  };
+  integration_limitations: string[];
+  deferred: string[];
+  notes: string[];
+}
+
+// ------------------------------------------------------------------ anotações de sons (fora das falas)
+
+export type SoundKind = "laugh" | "music" | "applause" | "noise" | "other" | "unknown";
+export type SoundStatus = "suggested" | "confirmed" | "dismissed";
+
+export interface SoundAnnotation {
+  id: string;
+  project_id: string;
+  source_media_id: string;
+  start_us: number;
+  end_us: number;
+  kind: SoundKind;
+  kind_label: string;
+  note: string;
+  origin: "human" | "analysis";
+  status: SoundStatus;
+  status_label: string;
+  analysis_run_id: string | null;
+  method: string | null;
+  uncertainty: string | null;
+  revision: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface SoundPatch {
+  start_us?: number;
+  end_us?: number;
+  kind?: SoundKind;
+  note?: string;
+  status?: SoundStatus;
+}
+
+export interface SoundSuggestionsResult {
+  run_id: string;
+  created: number;
+  already_present: number;
+  annotations: SoundAnnotation[];
 }

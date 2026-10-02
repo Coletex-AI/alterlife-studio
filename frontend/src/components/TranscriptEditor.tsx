@@ -519,7 +519,10 @@ function AddSegment({ workspace, onChanged }: Pick<Props, "workspace" | "onChang
   return (
     <form className="add-segment card" onSubmit={(event) => void submit(event)}>
       <h3 className="add-segment__title">Acrescentar fala (digitada pelo revisor)</h3>
-      <p className="muted small">Começa no instante atual do vídeo; ajuste início e fim se precisar.</p>
+      <p className="muted small">
+        Começa no instante atual do vídeo; ajuste início e fim se precisar. Riso, música e outros sons sem fala vão na aba
+        Sons, fora da transcrição.
+      </p>
       <div className="field-row">
         <label className="field">
           <span className="field__label">Início (s)</span>
@@ -536,7 +539,7 @@ function AddSegment({ workspace, onChanged }: Pick<Props, "workspace" | "onChang
       </div>
       <label className="field">
         <span className="field__label">Texto</span>
-        <input value={text} onChange={(e) => setText(e.target.value)} placeholder="ex.: [risos]" maxLength={5000} />
+        <input value={text} onChange={(e) => setText(e.target.value)} placeholder="o que foi falado" maxLength={5000} />
       </label>
       {error && <p className="field-error">{error}</p>}
       <div className="button-row">
