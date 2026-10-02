@@ -32,23 +32,30 @@ autor.
 3. Clique em **Carregar sem compactação** (Edge: **Carregar descompactada**) e escolha a pasta
    `...\alterlife-studio\extensao\alterlife-flow` (a que o script mostrou).
 4. Se a ELTON FLOW original estiver instalada, **desative-a** enquanto usa a fila: as duas agem na mesma página do Flow.
-5. Abra o estúdio (`scripts\start.ps1`), vá em **Produção → Imagens automáticas no Flow** e clique em
-   **Vincular extensão**. Aparece um código de uso único.
-6. Clique no ícone da AlterLife Flow para abrir o painel lateral. Confira o endereço do estúdio
-   (`http://127.0.0.1:8742`, o padrão), digite o código e clique em **Vincular**.
-7. Abra **um** projeto do Flow (`flow.google.com/project/...`; o endereço antigo `labs.google/fx/tools/flow/project/...` também é aceito) na sua conta. Se a aba já estava aberta antes
+5. Abra o estúdio (`scripts\start.ps1`) e vá em **Produção → Imagens automáticas no Flow**.
+6. Clique no ícone da AlterLife Flow para abrir o painel lateral e clique em **Conectar ao Estúdio** (o endereço
+   padrão é `http://127.0.0.1:8742`; para mudar, abra **Configurações manuais**). O painel mostra um **código de
+   conferência** de 4 letras e o **ID desta extensão**.
+7. No estúdio aparece "Uma extensão pediu vínculo com o estúdio", com o mesmo código e o ID da extensão. Confira os
+   dois (o ID também aparece em `chrome://extensions`) e clique em **Autorizar esta extensão**. Se não foi você que
+   pediu, ou o código não bate, clique em **Recusar**. Nada se vincula sem esse clique.
+   Outra forma: **Vincular extensão** no estúdio mostra um código de uso único; digite-o no painel em
+   **Configurações manuais → Vincular com código**.
+8. Abra **um** projeto do Flow (`flow.google.com/project/...`; o endereço antigo `labs.google/fx/tools/flow/project/...` também é aceito) na sua conta. Se a aba já estava aberta antes
    de instalar, recarregue-a (F5).
-8. No painel, ligue **Conectar à fila do estúdio**. O estúdio passa a mostrar "Extensão disponível" e "Flow aberto".
+9. No painel, ligue **Ativar escuta da fila do estúdio**. O estúdio passa a mostrar "Extensão disponível" e "Flow aberto".
 
 O vínculo vale só para esta instalação: o estúdio guarda o hash de um token e só aceita pedidos vindos da origem
-`chrome-extension://<id>` que se vinculou. Para desfazer, use **Desvincular** no estúdio (ou no painel).
+`chrome-extension://<id>` que se vinculou. O token é entregue uma única vez, à extensão que fez o pedido autorizado.
+Para desfazer, use **Desvincular** no estúdio (ou no painel). Se o vínculo for desfeito, o painel não se vincula de
+novo sozinho: clique em **Conectar ao Estúdio** e autorize de novo.
 
 ## Atualizar
 
 1. Atualize a cópia do estúdio como de costume (`baixar-ou-atualizar.bat`).
 2. Em `chrome://extensions` (ou `edge://extensions`), clique em **Recarregar** (↻) na AlterLife Flow.
-3. Recarregue a aba do Flow (F5). O vínculo continua; se o estúdio disser que a extensão não está vinculada, gere um
-   código novo e vincule de novo.
+3. Recarregue a aba do Flow (F5). O vínculo continua; se o estúdio disser que a extensão não está vinculada, clique
+   em **Conectar ao Estúdio** no painel e autorize de novo no estúdio.
 
 Se o caminho da pasta mudar (outra cópia do estúdio), remova a extensão e carregue de novo; o id muda, então é preciso
 vincular de novo.
@@ -60,12 +67,26 @@ vincular de novo.
    arquivo mudado, personagem sem imagem aprovada, mais de 3 referências). O frame do vídeo original não vai para o
    Flow: ele é só guia de enquadramento.
 2. **Criar fila (não envia)**: cria a fila, com até N tentativas por cena.
-3. **Iniciar**: o estúdio pede a confirmação de que pode gastar créditos. A extensão envia uma cena por vez.
+3. **Iniciar**: escolha **Quem envia** (a extensão ou o Chrome por CDP) e o **Projeto do Flow** (a lista mostra os
+   projetos que a extensão, ou o Chrome, tem abertos agora; nenhum é escolhido sozinho). O estúdio pede a confirmação
+   de que pode gastar créditos. Só quem foi escolhido envia, uma cena por vez, e só com aquele projeto aberto: um
+   envio em outro projeto é recusado antes de clicar em Criar.
 4. **Pausar / Parar** a qualquer momento. O que já foi enviado não é reenviado sozinho.
 5. As imagens aparecem em **Resultados gerados** como "a revisar", com o nome `AL-<código>-B<nn>_tentativa<n>.png`.
    **Nada é aprovado sozinho.**
 6. Se um envio ficar sem resultado confirmado ("incerto"), use **Procurar de novo (não gasta)** ou, se quiser gastar,
    **Nova tentativa**. As tentativas anteriores ficam guardadas.
+7. Se o Flow interromper (verificação, atividade incomum, falha), a fila pausa e o item mostra o que aconteceu. O que
+   pode ter sido enviado nunca é reenviado sozinho: depois de resolver no Flow, use **Procurar de novo (não gasta)**
+   ou peça **Nova tentativa** e clique em **Continuar**.
+8. Um envio em andamento fica com quem o enviou. Se a extensão (ou o Chrome) que enviou sumiu, **Procurar de novo**
+   libera a busca para outro consumidor da mesma fila, sem reenviar.
+
+## Modo CDP (opcional, sem a extensão)
+
+Instale com `scripts\start.ps1 -ComCDP` (acrescenta o Playwright; a extensão não precisa dele). Abra o Chrome com
+`--remote-debugging-port=9222`, abra o projeto do Flow e clique em **Iniciar worker** no estúdio. O worker não liga
+sozinho quando o estúdio abre e só envia filas iniciadas com **Quem envia: Chrome por CDP**, no projeto escolhido.
 
 ## Limites conhecidos (ainda não conferidos no Flow real)
 

@@ -173,5 +173,7 @@ class TestEnsurePlaywrightLink:
 
 
 def test_playwright_available() -> None:
-    """Se playwright está instalado, a flag deve ser True."""
-    assert _playwright_available is True
+    """A flag acompanha a instalação: True com o perfil cdp/dev, False no perfil padrão (só a extensão)."""
+    import importlib.util
+
+    assert _playwright_available is (importlib.util.find_spec("playwright") is not None)

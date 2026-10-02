@@ -4,13 +4,28 @@
 import { Link2, ListOrdered, Pause, Play, PlugZap, Search, Square, Unlink } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError, errorMessage, urls } from "../../api/client";
-import type { BridgeStatus, PairingCode, PlaywrightStatus, PreflightItem, QueueItem, QueueItemAction, QueueReference, QueueRun, Workspace } from "../../api/types";
+import type {
+  BridgeStatus,
+  PairingCode,
+  PlaywrightStatus,
+  PreflightItem,
+  QueueItem,
+  QueueItemAction,
+  QueueReference,
+  QueueRun,
+  QueueTransport,
+  Workspace,
+} from "../../api/types";
 import { useConfirm, useToast } from "../../components/feedback";
 import { Button, Callout, Section, cx } from "../../components/ui";
 import { formatDateTime } from "../../lib/time";
 
 const POLL_MS = 3000;
 const ACTIVE: QueueRun["status"][] = ["ready", "running", "paused"];
+const TRANSPORT_LABEL: Record<QueueTransport, string> = {
+  extension: "Extensão AlterLife Flow",
+  cdp: "Chrome por CDP (Playwright)",
+};
 const ITEM_ACTION_LABEL: Record<QueueItemAction, string> = {
   verify: "Procurar de novo (não gasta)",
   retry: "Nova tentativa (gasta créditos)",
@@ -82,23 +97,27 @@ export function FlowQueueSection({ projectId, workspace, onResults }: Props) {
     await act(async () => setPreflight(await api.queuePreflight(projectId, selected)));
   }
 
-  async function start(current: QueueRun) {
+  async function start(current: QueueRun, transport: QueueTransport, flowProject: string) {
     const items = current.items.filter((i) => i.state === "waiting" || i.state === "retry").length;
     const ok = await confirm({
       title: "Iniciar a fila no Flow?",
       body: (
         <>
           <p>
-            A extensão vai enviar {items} cena(s), uma de cada vez, no projeto do Flow aberto no navegador.{" "}
-            <strong>Cada envio gasta créditos da sua conta.</strong>
+            {TRANSPORT_LABEL[transport]} vai enviar {items} cena(s), uma de cada vez, no projeto do Flow{" "}
+            <span className="mono">{flowProject}</span>. <strong>Cada envio gasta créditos da sua conta.</strong>
           </p>
-          <p>Você pode pausar a qualquer momento. O que já foi enviado não é reenviado sozinho.</p>
+          <p>Nenhum outro projeto ou forma de envio recebe pedidos desta fila. Você pode pausar a qualquer momento. O que já foi enviado não é reenviado sozinho.</p>
         </>
       ),
       confirmLabel: "Iniciar e gastar créditos",
       tone: "danger",
     });
-    if (ok) await act(() => api.queueAction(current.id, current.revision, "start", true), "Fila iniciada.");
+    if (ok)
+      await act(
+        () => api.queueAction(current.id, current.revision, "start", true, { transport, flow_project: flowProject }),
+        "Fila iniciada.",
+      );
   }
 
   const active = run && ACTIVE.includes(run.status) ? run : null;
@@ -112,7 +131,7 @@ export function FlowQueueSection({ projectId, workspace, onResults }: Props) {
     <Section
       icon={ListOrdered}
       title="Imagens automáticas no Flow (extensão)"
-      hint="A extensão AlterLife Flow conecta-se automaticamente para enviar as cenas aprovadas e trazer as imagens geradas. Só envia após você clicar em Iniciar."
+      hint="A extensão AlterLife Flow envia as cenas aprovadas e traz as imagens geradas. Ela só se vincula depois que você autoriza aqui, e só envia após você clicar em Iniciar."
     >
       <div className="queue-bridge" data-testid="bridge-status">
         <span className={cx("badge", bridge?.available ? "badge--approved" : "badge--draft")}>
@@ -143,11 +162,32 @@ export function FlowQueueSection({ projectId, workspace, onResults }: Props) {
           Vincular extensão
         </Button>
       </div>
-      {code && (
-        <Callout tone="info" title="Vínculo manual (opcional)">
+      {(bridge?.requests ?? []).map((pedido) => (
+        <Callout key={pedido.id} tone="warning" title="Uma extensão pediu vínculo com o estúdio" testId="bridge-request">
           <p>
-            A extensão conecta-se automaticamente ao abrir o painel lateral. Se preferir vincular manualmente, informe o código <strong className="mono queue-code">{code.code}</strong>. Vale
-            até {formatDateTime(code.expires_at)}.
+            Só autorize se foi você que clicou em <strong>Conectar ao Estúdio</strong> no painel da AlterLife Flow e se o
+            painel mostra o código <strong className="mono queue-code">{pedido.check_code}</strong>.
+          </p>
+          <p className="small">
+            {pedido.label} · ID da extensão <span className="mono">{pedido.extension_id}</span> (confira em
+            chrome://extensions) · pedido vale até {formatDateTime(pedido.expires_at)}.
+          </p>
+          <div className="queue-bridge">
+            <Button size="sm" icon={Link2} disabled={busy} onClick={() => void act(() => api.bridgeApprove(pedido.id), "Extensão autorizada.")}>
+              Autorizar esta extensão
+            </Button>
+            <Button size="sm" variant="ghost" disabled={busy} onClick={() => void act(() => api.bridgeDeny(pedido.id), "Pedido recusado.")}>
+              Recusar
+            </Button>
+          </div>
+        </Callout>
+      ))}
+      {code && (
+        <Callout tone="info" title="Vínculo por código">
+          <p>
+            Digite o código <strong className="mono queue-code">{code.code}</strong> no painel da extensão (Configurações
+            manuais). Vale uma vez, até {formatDateTime(code.expires_at)}. Outra forma: clique em Conectar ao Estúdio na
+            extensão e autorize o pedido que aparecer aqui.
           </p>
         </Callout>
       )}
@@ -196,7 +236,15 @@ export function FlowQueueSection({ projectId, workspace, onResults }: Props) {
       </div>
 
       {shown ? (
-        <QueueRunView run={shown} busy={busy} onStart={() => void start(shown)} onNew={() => setComposing(true)} act={act} />
+        <QueueRunView
+          run={shown}
+          busy={busy}
+          bridge={bridge}
+          pwStatus={pwStatus}
+          onStart={(transport, flowProject) => void start(shown, transport, flowProject)}
+          onNew={() => setComposing(true)}
+          act={act}
+        />
       ) : (
         <>
           <fieldset className="queue-blocks">
@@ -315,14 +363,28 @@ function References({ refs }: { refs: QueueReference[] }) {
 interface RunProps {
   run: QueueRun;
   busy: boolean;
-  onStart: () => void;
+  bridge: BridgeStatus | null;
+  pwStatus: PlaywrightStatus | null;
+  onStart: (transport: QueueTransport, flowProject: string) => void;
   onNew: () => void;
   act: (action: () => Promise<unknown>, done?: string) => Promise<void>;
 }
 
-function QueueRunView({ run, busy, onStart, onNew, act }: RunProps) {
+/** Projetos do Flow que cada forma de envio vê agora (nunca a "primeira aba": a pessoa escolhe). */
+function projectsFor(transport: QueueTransport, bridge: BridgeStatus | null, pwStatus: PlaywrightStatus | null): string[] {
+  if (transport === "cdp") return pwStatus?.open_projects ?? [];
+  const seen = (bridge?.links ?? []).filter((l) => l.online && l.flow_project).map((l) => l.flow_project as string);
+  return [...new Set(seen)];
+}
+
+function QueueRunView({ run, busy, bridge, pwStatus, onStart, onNew, act }: RunProps) {
   const confirm = useConfirm();
   const open = ACTIVE.includes(run.status);
+  const [transport, setTransport] = useState<QueueTransport | "">(run.transport ?? "");
+  const [flowProject, setFlowProject] = useState<string>(run.flow_project ?? "");
+  const options = transport ? projectsFor(transport, bridge, pwStatus) : [];
+  if (flowProject && !options.includes(flowProject)) options.unshift(flowProject);
+  const canStart = transport !== "" && flowProject !== "";
 
   async function itemAction(item: QueueItem, action: QueueItemAction) {
     if (action === "retry") {
@@ -361,9 +423,46 @@ function QueueRunView({ run, busy, onStart, onNew, act }: RunProps) {
       {open && (
         <div className="button-row">
           {run.status !== "running" && (
-            <Button variant="primary" icon={Play} disabled={busy} onClick={onStart}>
-              {run.status === "ready" ? "Iniciar" : "Continuar"}
-            </Button>
+            <>
+              <label className="field field--inline">
+                <span className="field__label">Quem envia</span>
+                <select
+                  value={transport}
+                  onChange={(e) => {
+                    setTransport(e.target.value as QueueTransport | "");
+                    setFlowProject("");
+                  }}
+                >
+                  <option value="">Escolha…</option>
+                  <option value="extension">{TRANSPORT_LABEL.extension}</option>
+                  <option value="cdp">{TRANSPORT_LABEL.cdp}</option>
+                </select>
+              </label>
+              <label className="field field--inline">
+                <span className="field__label">Projeto do Flow</span>
+                <select value={flowProject} disabled={!transport} onChange={(e) => setFlowProject(e.target.value)}>
+                  <option value="">{transport && options.length === 0 ? "Nenhum projeto aberto" : "Escolha…"}</option>
+                  {options.map((id) => (
+                    <option key={id} value={id}>
+                      {id}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <Button
+                variant="primary"
+                icon={Play}
+                disabled={busy || !canStart}
+                onClick={() => transport && onStart(transport, flowProject)}
+              >
+                {run.status === "ready" ? "Iniciar" : "Continuar"}
+              </Button>
+            </>
+          )}
+          {run.status === "running" && run.transport && run.flow_project && (
+            <span className="small" data-testid="queue-target">
+              {TRANSPORT_LABEL[run.transport]} · projeto do Flow <span className="mono">{run.flow_project}</span>
+            </span>
           )}
           {run.status === "running" && (
             <Button icon={Pause} disabled={busy} onClick={() => void act(() => api.queueAction(run.id, run.revision, "pause"), "Fila pausada.")}>
@@ -374,7 +473,7 @@ function QueueRunView({ run, busy, onStart, onNew, act }: RunProps) {
             Parar
           </Button>
           <span className="small muted">
-            <PlugZap aria-hidden="true" size={14} /> A extensão precisa estar com “Conectar à fila do estúdio” ligado e o projeto do Flow aberto.
+            <PlugZap aria-hidden="true" size={14} /> Só envia quem foi escolhido, com o projeto do Flow escolhido aberto (extensão: escuta da fila ligada; CDP: worker iniciado).
           </span>
         </div>
       )}

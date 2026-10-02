@@ -63,6 +63,7 @@ from ..domain.direction import (
 from ..domain.errors import DomainError, ImportRejected, InvalidOperation, PayloadTooLarge, ToolUnavailable
 from ..domain.flow_queue import (
     AttemptEvent,
+    BridgeRequestView,
     BridgeStatus,
     CandidateDecision,
     CandidateReport,
@@ -71,7 +72,11 @@ from ..domain.flow_queue import (
     Heartbeat,
     ItemAction,
     NextAction,
+    PairAsk,
+    PairCollect,
+    PairCollected,
     PairingCode,
+    PairPending,
     PairRequest,
     PairResult,
     PlaywrightStatus,
@@ -308,10 +313,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         nonlocal _playwright_task
         # Worker único em segundo plano: jobs da fila e reconciliação de interrompidos (etapa 3).
         worker.start()
-        # Playwright CDP worker (sem extensão) — roda no event loop do FastAPI.
-        if _playwright_available:
-            ensure_playwright_link(db)
-            _playwright_task = asyncio.create_task(playwright_manager.run_forever())
+        # O worker do Flow por CDP não liga aqui: só pelo botão "Iniciar worker" (/api/flow-playwright/start).
         try:
             yield
         finally:
@@ -1659,6 +1661,22 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def bridge_pairing_code() -> PairingCode:
         return bridge.create_pairing_code(db)
 
+    @app.post(
+        "/api/flow-ponte/pedidos/{request_id}/autorizar", tags=["fila do flow"], response_model=BridgeRequestView,
+        operation_id="bridge_request_approve", responses=ERRORS,
+        summary="Autoriza o pedido de vínculo desta extensão (confira o ID e o código de conferência)",
+    )  # fmt: skip
+    def bridge_request_approve(request_id: str) -> BridgeRequestView:
+        return bridge.approve_request(db, request_id)
+
+    @app.post(
+        "/api/flow-ponte/pedidos/{request_id}/recusar", tags=["fila do flow"], status_code=204,
+        operation_id="bridge_request_deny", responses=ERRORS, summary="Recusa o pedido de vínculo",
+    )  # fmt: skip
+    def bridge_request_deny(request_id: str) -> Response:
+        bridge.deny_request(db, request_id)
+        return Response(status_code=204)
+
     @app.delete(
         "/api/flow-ponte/vinculos/{link_id}", tags=["fila do flow"], status_code=204, operation_id="bridge_revoke",
         responses=ERRORS, summary="Desfaz o vínculo de uma extensão",
@@ -1717,6 +1735,22 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )  # fmt: skip
     def bridge_pair(body: PairRequest, request: Request) -> PairResult:
         return bridge.pair(db, code=body.code, origin=request.headers.get("origin"), label=body.label)
+
+    @app.post(
+        "/api/ponte/pedidos", tags=["ponte da extensão"], response_model=PairPending, status_code=202,
+        operation_id="bridge_pair_request", responses=ERRORS,
+        summary="A extensão pede vínculo sem código; só vale depois de a pessoa autorizar no estúdio",
+    )  # fmt: skip
+    def bridge_pair_request(body: PairAsk, request: Request) -> PairPending:
+        return bridge.request_pairing(db, origin=request.headers.get("origin"), label=body.label)
+
+    @app.post(
+        "/api/ponte/pedidos/{request_id}/token", tags=["ponte da extensão"], response_model=PairCollected,
+        operation_id="bridge_pair_collect", responses=ERRORS,
+        summary="Busca o token do pedido autorizado (uma vez, mesma origem e segredo); antes disso: pendente",
+    )  # fmt: skip
+    def bridge_pair_collect(request_id: str, body: PairCollect, request: Request) -> PairCollected:
+        return bridge.collect_pairing(db, request_id, secret=body.secret, origin=request.headers.get("origin"))
 
     @app.post(
         "/api/ponte/batimento", tags=["ponte da extensão"], status_code=204, operation_id="bridge_heartbeat",
@@ -1802,14 +1836,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if not _playwright_available:
             return PlaywrightStatus(
                 chrome_available=False, flow_open=False, worker_running=False,
-                error="playwright não instalado. Instale com: pip install playwright>=1.47",
+                error="Playwright não instalado. Rode scripts\\start.ps1 -ComCDP para instalar o modo CDP.",
             )
         chrome = await find_chrome()
         pages = await get_flow_pages() if chrome else []
+        projects = sorted({p["project_id"] for p in pages if p.get("project_id")})
         return PlaywrightStatus(
             chrome_available=chrome,
-            flow_open=bool(pages),
-            project_id=pages[0]["project_id"] if pages else None,
+            flow_open=bool(projects),
+            project_id=projects[0] if len(projects) == 1 else None,
+            open_projects=projects,
             worker_running=_playwright_task is not None and not _playwright_task.done(),
         )
 

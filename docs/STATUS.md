@@ -56,9 +56,114 @@ dispositivo registrados como limitações).
   [plano](planejamento/integracao-flow-referencias.md)).
 - **Refino da extensão AlterLife Flow: auto-vínculo e identidade visual do Studio (02/10/2026):**
   avaliação e simplificação do sistema de chaves (auto-vínculo e 1-clique sem digitação de código manual, origem `chrome-extension://` restrita protegida pelo navegador); novos ícones oficiais com o símbolo e padrão de cores do Studio (16, 32, 48, 128 px); redesign completo do painel lateral no padrão escuro Grafite (`#0F1217`, `#161A21`, `#7AA7FF`, `#FFD166`), console de monitoramento e status em tempo real.
+  **O auto-vínculo sem autorização foi substituído** na correção da revisão de `bf35a4a` (abaixo).
+- **Correções da revisão de `bf35a4a` (02/10/2026, rodada local no Windows):** vínculo só com autorização no
+  estúdio, fila presa a transporte e projeto do Flow escolhidos, worker CDP sem início automático, dependências
+  Playwright/pytest-asyncio declaradas e o erro `Server._detach()` do Python 3.14
+  ([detalhes](#correções-da-revisão-de-bf35a4a--02102026)). **Flow real não validado.**
 - **Todas as etapas do plano estão entregues na parte que não depende do Windows.** O que falta é a
   [lista acumulada de validações no Windows](#validações-no-windows-acumuladas-para-o-final).
 
+
+## Correções da revisão de bf35a4a — 02/10/2026
+
+Rodada feita **na cópia local do Windows** (`C:\Users\Coletex\Desktop\AlterLife Studio\alterlife-studio`), sobre
+`bf35a4a` (o remoto continuava em `bf35a4a` antes do commit; sem divergência). Base: `revisao-bf35a4a.md` (pasta
+`pesquisa`) e o documento de continuidade de 02/10, com a **orientação revisada do usuário**: preservar a automação
+existente do Flow, inclusive o trecho relacionado ao reCAPTCHA, nos caminhos extensão e CDP.
+Nenhuma geração no Flow, nenhum crédito gasto, banco real e `alterlife.toml` não tocados (os testes usam pastas
+temporárias; o servidor do usuário na porta 8742 não foi reiniciado).
+
+### O que mudou
+
+1. **`Server._detach()` (Python 3.12+), defeito novo do uso local.** O patch de `bf35a4a` copiava à mão o
+   `_call_connection_lost` do asyncio na forma do Python ≤ 3.11 (`server._detach()` sem o transporte). Como o erro
+   acontecia no `finally`, além do traceback o transporte nunca saía de `Server._clients` e o `wait_closed()` não
+   terminava: **o servidor não encerrava com Ctrl+C**. Agora a proteção **delega ao método original da versão em
+   uso** e só troca o socket por um invólucro cujo `shutdown()` ignora `ConnectionResetError` (WinError 10054);
+   qualquer outro erro continua aparecendo. Regressões com **servidor e transporte reais** do asyncio
+   (`tests/test_main.py`): conexões derrubadas liberam o servidor; reset no `shutdown()` completa a limpeza sem
+   traceback; outro `OSError` continua chegando ao tratador; a proteção não contém `_detach`.
+2. **Vínculo só com autorização (achado 1).** Sem código, a extensão só **pede** (`POST /api/ponte/pedidos`): recebe
+   um segredo e um código de conferência; o pedido aparece em **Produção** com o **ID exato da extensão** e o código,
+   e só vira token depois de **Autorizar esta extensão** na interface (rota `/api/flow-ponte/…`, que extensões e
+   páginas não alcançam). O token é entregue **uma vez**, à mesma origem e com o segredo do pedido. Recusado,
+   vencido, repetido, de outra origem ou com segredo errado: não vincula. O código digitado continua como
+   alternativa (agora obrigatório em `/api/ponte/vincular`). Até 5 pedidos em aberto; um por origem. O painel não se
+   vincula mais sozinho ao abrir nem depois de um 401. Migração `0010_pedidos_vinculo.sql` (só acrescenta).
+   A sonda do revisor (`review_bridge_probe_test.py`) foi **invertida** em `test_outra_extensao_nao_se_vincula_sem_autorizacao`.
+3. **Automação do Flow preservada (achado 2, escopo revisado pelo usuário).** O trecho relacionado ao reCAPTCHA
+   (`hijack_bypass.js`, entrada `world: MAIN` do manifesto, `mintCleanRecaptcha`/`batchexecute`/captura do `at` no
+   `content.js`, `_JS_HIJACK_BYPASS` no `playwright_bridge.py`) e o transporte experimental Bearer/fingerprint
+   **ficaram como estavam, sem alteração nem validação**. Preservar não é funcionar comprovadamente: **nada disso
+   foi testado no Flow real**. A retomada segura já existente foi conferida pelos testes: falha ou interrupção pausa
+   a fila; o que pode ter sido enviado vira "incerto" e nunca é reenviado sozinho; **Procurar de novo** não gasta.
+4. **Dependências declaradas (achado 3).** `pyproject.toml`: perfil opcional **`cdp`** (`playwright>=1.47,<2`) e
+   `pytest-asyncio>=1.4,<2` no perfil **`dev`**, que inclui o `cdp` (a suíte completa testa o caminho CDP).
+   Travas: `requirements.lock` **sem mudança** (o usuário sem CDP não reinstala nada), `requirements-dev.lock`
+   (+ playwright 1.63.0, greenlet, pyee, pytest-asyncio 1.4.0), **novo `requirements-cdp.lock`** e `uv.lock`.
+   `scripts\start.ps1 -ComCDP` instala pelo `requirements-cdp.lock`. `test_playwright_available` agora confere
+   a flag contra a instalação (antes exigia o Playwright instalado).
+5. **Transporte e projeto explícitos; worker CDP (achado 4).** Iniciar a fila exige **Quem envia** (extensão ou
+   Chrome por CDP) e **Projeto do Flow** (a interface lista os projetos que cada um vê; nenhum é escolhido sozinho).
+   Só o consumidor desse transporte, com esse projeto aberto, recebe envios; `sending` em outro projeto é recusado
+   antes do clique (nada gasto, fila pausada). **A leitura de código revelou um risco maior que o relatado:**
+   `next_action` entregava a tentativa em andamento (inclusive a que outra extensão estava anexando) a qualquer
+   consumidor que perguntasse. Agora a tentativa fica com quem a pegou; outro consumidor só a assume por
+   **Procurar de novo** (recuperação explícita, que libera a busca sem reenviar; o antigo dono não consegue mais
+   relatar) ou, antes do envio, depois de 120 s parada (o antigo não consegue avisar o envio, então não clica).
+   O worker CDP **não liga no startup** (só por **Iniciar worker**), atende só o projeto da fila (ou do envio a
+   procurar) e não usa mais a primeira aba em nenhum caminho; o pseudo-vínculo do CDP não conta mais como
+   "Extensão disponível". Migração `0011_fila_transporte_projeto.sql`: filas em andamento sem escolha ficam
+   **pausadas** até a pessoa escolher (o que já foi enviado continua só sendo procurado).
+
+### Testes executados nesta rodada (Windows 10, Python 3.14.4)
+
+- **Instalação limpa pelo caminho do README:** venv novo com `py -3.14` e só
+  `pip install --require-hashes -r backend\requirements-dev.lock` → playwright 1.63.0 e pytest-asyncio 1.4.0
+  presentes, sem instalar nada à mão.
+- **Backend completo nesse venv: 532 passaram, 1 pulado** (links simbólicos exigem privilégio no Windows); o gancho
+  conferiu os hashes do `pacote/`. Observação de ambiente: o primeiro `ffmpeg` do PATH desta máquina
+  (miniconda 8.0.1) **não tem libx264** e derruba 15 testes de mídia e 33 de preparo; a rodada válida usou, só na
+  sessão, o FFmpeg do Chocolatey (o mesmo contorno da revisão da etapa 1). Depois dela entrou só a regressão xfail
+  abaixo: `tests/test_main.py` → 7 passaram, 1 xfail.
+- `tests/test_fila_flow.py`: 36 passaram (vínculo, dois consumidores, dois projetos, CDP × extensão, projeto
+  errado, retomada de tentativa parada, fila antiga sem escolha, worker CDP com Flow simulado e duas abas).
+- **Servidor real** (`python -m alterlife`, venv limpo, dados temporários) com 30 conexões derrubadas por RST
+  depois de aceitas: código novo → 0 tracebacks, encerra no Ctrl+Break; **controle com `bf35a4a`** → 38
+  tracebacks, 32 `TypeError` de `_detach` e **não encerrou em 15 s**. A mesma sonda de asyncio puro passou em
+  3.14, 3.13 e 3.11 com a correção.
+- Interface: `npm run check` → typecheck, **129 testes** e build.
+- **E2E com a extensão real carregada no Chromium + estúdio real + Flow SIMULADO**
+  (`e2e/fluxo-fila-flow.spec.ts`, atualizado: estava desatualizado desde `3eb72e6`): **passou** — painel não pede
+  vínculo sozinho; pedido com código de conferência e ID; outra origem pede mas não recebe token; Autorizar;
+  escolha de transporte e projeto; duas cenas com referências diferentes; imagens de volta "a revisar".
+  Precisou de `npx playwright install chromium` (Chromium 1194 do @playwright/test 1.56.1, cache do usuário).
+- `ruff`: os arquivos editados passam em `check` e `format`; o total do repositório continua com **32 erros, os
+  mesmos de `bf35a4a`** (arquivos do Playwright/Bearer de `3eb72e6`, não tocados).
+
+### Achado novo (não corrigido): `accept` do Proactor no Windows
+
+Com **asyncio puro** (sem código do AlterLife), em **3.11, 3.13 e 3.14**: **3 conexões derrubadas com RST antes do
+`accept`** fazem o laço Proactor receber `WinError 64` e **fechar o socket de escuta** (`proactor_events._start_serving`
+chama `sock.close()`); o processo segue vivo, mas **o estúdio para de aceitar conexões**. Não estava no log do
+usuário e não é regressão desta rodada. Não foi corrigido porque exigiria outro patch interno do asyncio (o padrão
+que causou o `_detach`). Registrado em `test_servidor_continua_aceitando_depois_de_resets_antes_do_accept` (xfail no
+Windows). Opções para o usuário decidir: (a) patch estreito em `IocpProactor.accept` que refaz o accept só para
+`WinError 64`, com regressão por servidor real; (b) laço Selector quando o modo CDP não estiver em uso (o Playwright
+assíncrono exige Proactor no Windows); (c) só monitorar.
+
+### Entregue × executado × não validado
+
+| Item | Situação |
+| --- | --- |
+| `_detach` / WinError 10054 | **corrigido e executado** no Windows com Python 3.14 (servidor real) |
+| Vínculo autorizado | **executado** (API, interface e E2E com a extensão real no Chromium) |
+| Transporte/projeto, dois consumidores, worker CDP | **executado** com Flow e CDP **simulados** |
+| Dependências | **instalação limpa executada** (README/`requirements-dev.lock`); `start.ps1 -ComCDP`: ver abaixo |
+| Trecho reCAPTCHA, Bearer/fingerprint | **preservados sem alteração; não validados** |
+| Geração real no Flow (extensão ou CDP), Chrome real com `--remote-debugging-port` | **não validado** — rodada separada, com projeto e forma de automação escolhidos pelo usuário |
+| Defeito do `accept` do CPython | **achado, não corrigido** (decisão do usuário) |
 
 ## Requisitos futuros: documento de continuidade
 
@@ -89,8 +194,9 @@ custo a definir depois, sem serviço pago. Não é dependência da etapa 3. Índ
 
 ## Próxima ação
 
-1. **Claude:** nada pendente na nuvem; aguardando o usuário. Tudo o que depende do Windows está na
-   [lista do final](#validações-no-windows-acumuladas-para-o-final).
+1. **Claude:** aguardando o usuário depois das [correções da revisão de `bf35a4a`](#correções-da-revisão-de-bf35a4a--02102026).
+   Decisão pendente do usuário: o que fazer com o defeito do CPython no `accept` (achado novo, abaixo).
+   Tudo o que depende do Windows está na [lista do final](#validações-no-windows-acumuladas-para-o-final).
 2. **Usuário, só no final:** a [lista acumulada de validações no Windows](#validações-no-windows-acumuladas-para-o-final)
    (inclui o [roteiro curto da etapa 3](#roteiro-curto-de-validação-no-windows-fechamento-da-etapa-3)).
 3. ~~Decidir a tabela B~~ — **decidido pelo usuário em 01/10/2026** ([decisões](#decisões-do-usuário-sobre-a-tabela-b-01102026)).

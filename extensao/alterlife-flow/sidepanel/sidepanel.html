@@ -47,19 +47,24 @@
         </div>
 
         <div id="estudio-desconectado">
-          <p class="ajuda">Conecta instantaneamente ao AlterLife Studio rodando neste computador (127.0.0.1:8742).</p>
+          <p class="ajuda">Pede vínculo ao AlterLife Studio rodando neste computador (127.0.0.1:8742). O vínculo só vale depois que você autorizar no estúdio, na página Produção.</p>
           <button id="conectar-estudio" type="button" class="btn btn--primary">
             Conectar ao Estúdio
           </button>
+          <div id="pedido-vinculo" class="status-box" hidden>
+            <p>Aguardando autorização no estúdio. Confira se o pedido de lá mostra o código <strong id="pedido-codigo" class="mono"></strong> e clique em <strong>Autorizar esta extensão</strong>.</p>
+            <p class="ajuda">ID desta extensão: <span id="pedido-id-extensao" class="mono"></span></p>
+            <button id="cancelar-pedido" type="button" class="btn btn--subtle btn--sm">Cancelar pedido</button>
+          </div>
           
           <details class="avancado">
             <summary>Configurações manuais</summary>
             <div class="avancado__body">
               <label for="estudio">Endereço do estúdio:</label>
               <input id="estudio" type="url" value="http://127.0.0.1:8742" autocomplete="off" />
-              <label for="codigo">Código opcional:</label>
-              <input id="codigo" type="text" placeholder="Vínculo automático ou XXXX-XXXX" autocomplete="off" maxlength="20" />
-              <button id="vincular" type="button" class="btn btn--secondary btn--sm">Vincular Manual</button>
+              <label for="codigo">Código gerado no estúdio:</label>
+              <input id="codigo" type="text" placeholder="XXXX-XXXX" autocomplete="off" maxlength="20" />
+              <button id="vincular" type="button" class="btn btn--secondary btn--sm">Vincular com código</button>
             </div>
           </details>
         </div>

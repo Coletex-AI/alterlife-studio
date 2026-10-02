@@ -19,11 +19,19 @@ AttemptState = Literal[
     "done", "failed", "uncertain", "needs_choice", "error", "abandoned",
 ]  # fmt: skip
 ReferenceRole = Literal["character", "setting", "prop"]
+Transport = Literal["extension", "cdp"]
 
 MAX_RUN_ITEMS = 20
 MAX_REFERENCES_PER_ITEM = 3
 PAIRING_MINUTES = 10
 ONLINE_SECONDS = 20
+# Tentativa ainda antes do envio parada há mais que isto com um consumidor: outro do mesmo transporte pode retomá-la
+# (nada foi gasto; o antigo não consegue mais avisar o envio, então não clica).
+CLAIM_STALE_SECONDS = 120
+TRANSPORT_LABELS: dict[str, str] = {
+    "extension": "a extensão AlterLife Flow",
+    "cdp": "o Chrome por CDP (Playwright)",
+}
 
 # Antes do envio nada foi gasto; daqui em diante a extensão pode ter clicado em "Criar".
 PRE_SEND: frozenset[str] = frozenset({"claimed", "attaching", "ready_to_send"})
@@ -67,11 +75,31 @@ class BridgeLinkView(BaseModel):
     last_seen_at: str | None
     online: bool = Field(description=f"A extensão deu sinal nos últimos {ONLINE_SECONDS} s.")
     flow_open: bool | None = Field(description="A extensão viu um projeto do Flow aberto (último sinal).")
+    flow_project: str | None = Field(
+        default=None, description="Projeto do Flow aberto na extensão (último sinal)."
+    )
     extension_version: str | None
+
+
+class BridgeRequestView(BaseModel):
+    """Pedido de vínculo de uma extensão, esperando a pessoa autorizar ou recusar no estúdio."""
+
+    id: str
+    origin: str = Field(
+        description="chrome-extension://<id> exato de quem pediu (confira em chrome://extensions)."
+    )
+    extension_id: str
+    check_code: str = Field(description="O mesmo código aparece no painel da extensão que pediu.")
+    label: str
+    created_at: str
+    expires_at: str
 
 
 class BridgeStatus(BaseModel):
     links: list[BridgeLinkView]
+    requests: list[BridgeRequestView] = Field(
+        default_factory=list, description="Pedidos de vínculo esperando autorização (nenhum vincula sozinho)."
+    )
     available: bool = Field(description="Alguma extensão vinculada deu sinal agora há pouco.")
     flow_open: bool = Field(description="E viu um projeto do Flow aberto.")
 
@@ -84,9 +112,37 @@ class PairingCode(BaseModel):
 class PairRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    code: str | None = Field(default=None, max_length=20)
+    code: str = Field(min_length=4, max_length=20)
     label: str = Field(default="Extensão AlterLife Flow", max_length=80)
 
+
+class PairAsk(BaseModel):
+    """A extensão pede vínculo sem código: nada é vinculado até a pessoa autorizar no estúdio."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    label: str = Field(default="Extensão AlterLife Flow", max_length=80)
+
+
+class PairPending(BaseModel):
+    request_id: str
+    secret: str = Field(
+        description="Só a extensão que pediu recebe; é exigido para buscar o token (uma vez)."
+    )
+    check_code: str = Field(description="Mostre ao usuário: o mesmo código aparece no estúdio.")
+    expires_at: str
+
+
+class PairCollect(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    secret: str = Field(min_length=16, max_length=100)
+
+
+class PairCollected(BaseModel):
+    state: Literal["pending", "approved"]
+    link_id: str | None = None
+    token: str | None = Field(default=None, description="Entregue uma única vez, depois da autorização.")
 
 
 class PairResult(BaseModel):
@@ -164,6 +220,13 @@ class RunAction(BaseModel):
         default=False,
         description="Iniciar/continuar exige a confirmação de que pode gastar créditos do Flow.",
     )
+    transport: Transport | None = Field(
+        default=None, description="Iniciar: quem envia, escolhido pela pessoa (extensão ou Chrome por CDP)."
+    )
+    flow_project: str | None = Field(
+        default=None, min_length=1, max_length=80,
+        description="Iniciar: o projeto do Flow que recebe os pedidos (nunca a primeira aba encontrada).",
+    )  # fmt: skip
 
 
 class ItemAction(BaseModel):
@@ -216,6 +279,8 @@ class RunView(BaseModel):
     pause_reason: str | None
     max_attempts: int
     revision: int
+    transport: Transport | None = Field(default=None, description="Quem envia, escolhido ao iniciar.")
+    flow_project: str | None = Field(default=None, description="Projeto do Flow escolhido ao iniciar.")
     items: list[RunItemView]
     created_at: str
     updated_at: str
@@ -250,6 +315,10 @@ class BridgeTask(BaseModel):
     references: list[BridgeReference]
     submitted_at: str | None = None
     flow_project: str | None = None
+    required_flow_project: str | None = Field(
+        default=None,
+        description="Projeto do Flow escolhido para a fila; o envio em outro projeto é recusado.",
+    )
     baseline: list[str] = Field(default_factory=list)
 
 
@@ -321,7 +390,11 @@ class PlaywrightStatus(BaseModel):
 
     chrome_available: bool
     flow_open: bool
-    project_id: str | None = None
+    project_id: str | None = Field(default=None, description="Só quando há exatamente um projeto aberto.")
+    open_projects: list[str] = Field(
+        default_factory=list,
+        description="Projetos do Flow abertos no Chrome; a pessoa escolhe um ao iniciar a fila.",
+    )
     worker_running: bool
     error: str | None = None
     how_to_enable: str = (

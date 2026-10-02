@@ -32,7 +32,9 @@ function ref(index: number, name: string, extra: Partial<QueueReference> = {}): 
   };
 }
 
-const OFFLINE: BridgeStatus = { links: [], available: false, flow_open: false };
+const FLOW_PROJECT = "11111111-2222-3333-4444-555555555555";
+const OTHER_PROJECT = "99999999-8888-7777-6666-555555555555";
+const OFFLINE: BridgeStatus = { links: [], requests: [], available: false, flow_open: false };
 const ONLINE: BridgeStatus = {
   links: [
     {
@@ -43,9 +45,11 @@ const ONLINE: BridgeStatus = {
       last_seen_at: "2026-10-02T12:00:05Z",
       online: true,
       flow_open: true,
+      flow_project: FLOW_PROJECT,
       extension_version: "1.5.3-alterlife.1",
     },
   ],
+  requests: [],
   available: true,
   flow_open: true,
 };
@@ -160,20 +164,77 @@ describe("fila de imagens no Flow", () => {
     expect(create).not.toHaveBeenCalled();
   });
 
-  it("iniciar pede confirmação de gasto; cancelar não envia nada", async () => {
+  it("iniciar exige escolher quem envia e o projeto do Flow, e pede confirmação de gasto", async () => {
     base(ONLINE, run());
+    vi.spyOn(api, "playwrightStatus").mockResolvedValue({
+      chrome_available: true,
+      flow_open: true,
+      project_id: null,
+      open_projects: [OTHER_PROJECT, FLOW_PROJECT],
+      worker_running: false,
+      error: null,
+      how_to_enable: "",
+    });
     const action = vi.spyOn(api, "queueAction").mockResolvedValue(run({ status: "running", status_label: "em andamento", revision: 2 }));
     const user = userEvent.setup();
     renderStudio(<ProductionPage projectId={PROJECT} />);
     expect(await screen.findByTestId("queue-status")).toHaveTextContent("pronta (nada enviado)");
-    await user.click(screen.getByRole("button", { name: "Iniciar" }));
+    const iniciar = screen.getByRole("button", { name: "Iniciar" });
+    expect(iniciar).toBeDisabled(); // nada escolhido: não inicia
+    const projeto = screen.getByLabelText("Projeto do Flow");
+    // CDP com dois projetos abertos: nenhum é escolhido sozinho.
+    await user.selectOptions(screen.getByLabelText("Quem envia"), "cdp");
+    await waitFor(() => expect(within(projeto).getAllByRole("option")).toHaveLength(3));
+    expect(projeto).toHaveValue("");
+    expect(iniciar).toBeDisabled();
+    // Extensão: só o projeto que ela tem aberto.
+    await user.selectOptions(screen.getByLabelText("Quem envia"), "extension");
+    expect(within(projeto).getAllByRole("option").map((o) => o.getAttribute("value"))).toEqual(["", FLOW_PROJECT]);
+    await user.selectOptions(projeto, FLOW_PROJECT);
+    expect(iniciar).toBeEnabled();
+    await user.click(iniciar);
     const dialog = await screen.findByRole("dialog");
     expect(dialog).toHaveTextContent("Cada envio gasta créditos da sua conta.");
+    expect(dialog).toHaveTextContent(FLOW_PROJECT);
     await answerDialog(user, "Cancelar");
     expect(action).not.toHaveBeenCalled();
-    await user.click(screen.getByRole("button", { name: "Iniciar" }));
+    await user.click(iniciar);
     await answerDialog(user, "Iniciar e gastar créditos");
-    await waitFor(() => expect(action).toHaveBeenCalledWith("run1", 1, "start", true));
+    await waitFor(() =>
+      expect(action).toHaveBeenCalledWith("run1", 1, "start", true, { transport: "extension", flow_project: FLOW_PROJECT }),
+    );
+  });
+
+  it("pedido de vínculo só vale com Autorizar; mostra o ID da extensão e o código de conferência", async () => {
+    base(
+      {
+        ...OFFLINE,
+        requests: [
+          {
+            id: "req1",
+            origin: `chrome-extension://${"b".repeat(32)}`,
+            extension_id: "b".repeat(32),
+            check_code: "K7QM",
+            label: "AlterLife Flow",
+            created_at: "2026-10-02T12:00:00Z",
+            expires_at: "2026-10-02T12:10:00Z",
+          },
+        ],
+      },
+      null,
+    );
+    const approve = vi.spyOn(api, "bridgeApprove").mockResolvedValue({});
+    const deny = vi.spyOn(api, "bridgeDeny").mockResolvedValue(undefined);
+    const user = userEvent.setup();
+    renderStudio(<ProductionPage projectId={PROJECT} />);
+    const pedido = await screen.findByTestId("bridge-request");
+    expect(pedido).toHaveTextContent("K7QM");
+    expect(pedido).toHaveTextContent("b".repeat(32));
+    expect(approve).not.toHaveBeenCalled();
+    await user.click(within(pedido).getByRole("button", { name: "Recusar" }));
+    await waitFor(() => expect(deny).toHaveBeenCalledWith("req1"));
+    await user.click(within(pedido).getByRole("button", { name: "Autorizar esta extensão" }));
+    await waitFor(() => expect(approve).toHaveBeenCalledWith("req1"));
   });
 
   it("envio incerto: mostra que pode ter gasto e oferece procurar de novo sem reenviar", async () => {

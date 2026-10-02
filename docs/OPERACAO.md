@@ -165,8 +165,10 @@ branch seguinte, ele avisa no fim da atualização: basta rodá-lo de novo e con
   ```
 
   Opções: `-Porta 8750`, `-SemNavegador`, `-Reinstalar` (recria `backend\.venv`),
-  `-SomentePreparar` (instala e compila sem iniciar).
-- O script: acha o Python → cria `backend\.venv` → instala `backend\requirements.lock` com
+  `-SomentePreparar` (instala e compila sem iniciar), `-ComCDP` (instala também o Playwright do modo opcional do
+  Flow pelo Chrome via CDP, por `backend\requirements-cdp.lock`; a extensão não precisa dele).
+- O script: acha o Python → cria `backend\.venv` → instala `backend\requirements.lock` (ou o `requirements-cdp.lock`
+  com `-ComCDP`) com
   `--require-hashes` → compila `frontend\dist` se faltar ou estiver desatualizada (`npm ci` + `npm run build`)
   → inicia `python -m alterlife` e abre o navegador em `http://127.0.0.1:8742`.
 - Encerrar: **Ctrl+C** na janela. Fechar a janela também encerra.

@@ -7,7 +7,8 @@ import { png } from "./producao-apoio";
 
 // Complemento da etapa 5 no navegador real: a extensão AlterLife Flow CARREGADA de verdade no Chromium, o estúdio
 // real e um Flow SIMULADO (página servida pelo Playwright em labs.google; nada sai para o Google, nenhum crédito é
-// gasto). Cobre: vínculo por código, conferência com miniaturas, Iniciar com confirmação de gasto, duas cenas com
+// gasto). Cobre: vínculo pedido pela extensão e autorizado no estúdio (outra origem não vincula), escolha de quem
+// envia e do projeto do Flow, conferência com miniaturas, Iniciar com confirmação de gasto, duas cenas com
 // referências diferentes (2 e 1), limpeza do anexo que sobrou, texto multilinha como um item, imagens de volta como
 // "a revisar" com o nome AL-<código>-B<nn>_tentativa<n>, nenhuma aprovação automática. NÃO valida o Flow real.
 
@@ -113,14 +114,11 @@ test("fila do Flow: extensão real + Flow simulado + estúdio — duas cenas com
     const flow = await installFakeFlow(context);
     const id = await extensionId(context);
 
-    // 1. Estúdio: página Produção, extensão ainda não vinculada; gera o código.
+    // 1. Estúdio: página Produção, extensão ainda não vinculada.
     const studio = await context.newPage();
     await studio.goto(`${baseURL}/#/projeto/${projectId}/producao`);
     const status = studio.getByTestId("bridge-status");
     await expect(status).toContainText("Extensão não vinculada");
-    await studio.getByRole("button", { name: "Vincular extensão" }).click();
-    const code = (await studio.locator(".queue-code").textContent())!.trim();
-    expect(code).toMatch(/^[A-Z0-9]{4}-[A-Z0-9]{4}$/);
 
     // 2. Flow simulado aberto, com um anexo que "sobrou" de outra cena.
     const flowPage = await context.newPage();
@@ -133,19 +131,42 @@ test("fila do Flow: extensão real + Flow simulado + estúdio — duas cenas com
     );
     await expect(flowPage.locator(".chip")).toHaveCount(1);
 
-    // 3. Painel da extensão (aberto como aba): vincula com o código e conecta à fila.
+    // 3. Painel da extensão (aberto como aba): pede o vínculo; só vale depois de Autorizar no estúdio.
     const panel = await context.newPage();
     await panel.goto(`chrome-extension://${id}/sidepanel/sidepanel.html`);
     await expect(panel.getByRole("heading", { name: "AlterLife Flow" })).toBeVisible();
-    await expect(panel.getByText("Adaptada da ELTON FLOW 1.5.3")).toBeVisible();
+    await expect(panel.getByText("Baseada na ELTON FLOW 1.5.3")).toBeVisible();
+    // Abrir o painel não pede vínculo sozinho.
+    await studio.waitForTimeout(1500);
+    await expect(studio.getByTestId("bridge-request")).toHaveCount(0);
+    await panel.getByText("Configurações manuais").click();
     await panel.getByLabel("Endereço do estúdio").fill("http://exemplo.com:8742");
-    await panel.getByLabel("Código de vínculo").fill(code);
-    await panel.getByRole("button", { name: "Vincular", exact: true }).click();
+    await panel.getByRole("button", { name: "Conectar ao Estúdio" }).click();
     await expect(panel.locator("#fila-situacao")).toContainText("precisa estar neste computador");
     await panel.getByLabel("Endereço do estúdio").fill(baseURL!);
-    await panel.getByRole("button", { name: "Vincular", exact: true }).click();
-    await expect(panel.getByText(`Vinculada a ${baseURL}`)).toBeVisible();
-    await panel.getByLabel("Conectar à fila do estúdio").check();
+    await panel.getByRole("button", { name: "Conectar ao Estúdio" }).click();
+    await expect(panel.locator("#pedido-codigo")).toHaveText(/^[A-Z0-9]{4}$/);
+    const check = (await panel.locator("#pedido-codigo").textContent())!.trim();
+    await expect(panel.locator("#pedido-id-extensao")).toHaveText(id);
+    // Outra extensão (origem diferente) também pode pedir, mas não vincula sem o clique.
+    const foreignAsk = await request.post("/api/ponte/pedidos", {
+      headers: { origin: `chrome-extension://${"b".repeat(32)}` },
+      data: { label: "Outra extensão" },
+    });
+    expect(foreignAsk.status()).toBe(202);
+    const foreignReq = (await foreignAsk.json()) as { request_id: string; secret: string };
+    const pedido = studio.getByTestId("bridge-request").filter({ hasText: id });
+    await expect(pedido).toContainText(check);
+    await pedido.getByRole("button", { name: "Autorizar esta extensão" }).click();
+    await expect(panel.locator("#fila-situacao")).toContainText("Vinculada ao AlterLife Studio");
+    const foreignToken = await request.post(`/api/ponte/pedidos/${foreignReq.request_id}/token`, {
+      headers: { origin: `chrome-extension://${"b".repeat(32)}` },
+      data: { secret: foreignReq.secret },
+    });
+    expect(((await foreignToken.json()) as { state: string; token: string | null }).token).toBeNull();
+    await studio.getByTestId("bridge-request").filter({ hasText: "b".repeat(32) }).getByRole("button", { name: "Recusar" }).click();
+    await panel.getByText("Ativar escuta da fila do estúdio").click(); // o input fica sob o interruptor estilizado
+    await expect(panel.getByLabel("Ativar escuta da fila do estúdio")).toBeChecked();
     await expect(panel.locator("#flow-situacao")).toContainText("Projeto do Flow aberto");
     await expect(status).toContainText("Extensão disponível");
     await expect(status).toContainText("Flow aberto");
@@ -166,7 +187,10 @@ test("fila do Flow: extensão real + Flow simulado + estúdio — duas cenas com
     await studio.waitForTimeout(4000); // a extensão está conectada e esperando: nada pode sair antes de Iniciar
     expect(flow.submissions).toHaveLength(0);
 
-    // 5. Iniciar pede confirmação de gasto.
+    // 5. Iniciar exige escolher quem envia e o projeto do Flow; depois pede confirmação de gasto.
+    await expect(studio.getByRole("button", { name: "Iniciar", exact: true })).toBeDisabled();
+    await studio.getByLabel("Quem envia").selectOption("extension");
+    await studio.getByLabel("Projeto do Flow").selectOption(flow.projectId);
     await studio.getByRole("button", { name: "Iniciar", exact: true }).click();
     const dialog = studio.getByRole("dialog");
     await expect(dialog).toContainText("Cada envio gasta créditos da sua conta.");

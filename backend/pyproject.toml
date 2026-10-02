@@ -15,8 +15,15 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+# Modo opcional do Flow pelo Chrome via CDP (a extensão funciona sem ele). Instalação: scripts\start.ps1 -ComCDP
+# (usa requirements-cdp.lock). Conecta a um Chrome já aberto; não baixa navegador.
+cdp = [
+  "playwright>=1.47,<2",
+]
 dev = [
+  "alterlife-studio[cdp]",  # a suíte completa também testa o modo CDP
   "pytest>=9.1,<10",
+  "pytest-asyncio>=1.4,<2",
   "httpx2>=2.13,<3",
   "ruff>=0.16,<0.17",
 ]
@@ -28,6 +35,7 @@ packages = ["src/alterlife"]
 testpaths = ["tests"]
 pythonpath = ["src"]
 addopts = "-ra"
+asyncio_default_fixture_loop_scope = "function"
 
 [tool.ruff]
 line-length = 110

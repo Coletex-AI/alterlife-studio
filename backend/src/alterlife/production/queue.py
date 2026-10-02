@@ -30,12 +30,14 @@ from ..config import Settings
 from ..domain.errors import InvalidOperation, NotFound, RevisionConflict
 from ..domain.flow_queue import (
     ATTEMPT_LABELS,
+    CLAIM_STALE_SECONDS,
     FINAL,
     IN_FLIGHT,
     MAX_REFERENCES_PER_ITEM,
     PRE_SEND,
     ROLE_LABELS,
     RUN_LABELS,
+    TRANSPORT_LABELS,
     AttemptEvent,
     AttemptView,
     BridgeReference,
@@ -262,8 +264,11 @@ def _actions(item: sqlite3.Row, last: AttemptView | None, attempts: int, max_att
     actions: list[str] = []
     if item["state"] in ("skipped", "blocked"):
         return actions
-    if last is not None and (last.state == "uncertain" or last.state == "error" and last.may_have_spent):
-        # Pode ter gerado: procurar de novo no Flow, sem reenviar.
+    if last is not None and (
+        last.state == "uncertain" or last.state == "error" and last.may_have_spent or last.state in IN_FLIGHT
+    ):
+        # Pode ter gerado: procurar de novo no Flow, sem reenviar. Num envio em andamento, é a recuperação explícita
+        # quando quem enviou sumiu (outra extensão ou o CDP passa a procurar; o antigo não consegue mais relatar).
         actions.append("verify")
     if (
         item["state"] == "finished"
@@ -316,7 +321,8 @@ def _run_view(conn: sqlite3.Connection, run: sqlite3.Row) -> RunView:
     return RunView(
         id=run["id"], project_id=run["project_id"], export_id=run["export_id"],
         export_code=_export_code(conn, run["export_id"]), status=run["status"], status_label=RUN_LABELS[run["status"]],
-        pause_reason=run["pause_reason"], max_attempts=run["max_attempts"], revision=run["revision"], items=items,
+        pause_reason=run["pause_reason"], max_attempts=run["max_attempts"], revision=run["revision"],
+        transport=run["transport"], flow_project=run["flow_project"], items=items,
         created_at=run["created_at"], updated_at=run["updated_at"],
     )  # fmt: skip
 
@@ -412,8 +418,20 @@ def run_action(db: Database, run_id: str, data: RunAction, actor: str) -> RunVie
                 raise InvalidOperation(
                     "Confirme que a fila pode gastar créditos do Flow antes de iniciar.", code="confirm_spend"
                 )
+            if data.transport is None or not data.flow_project:
+                raise InvalidOperation(
+                    "Escolha quem envia (a extensão ou o Chrome por CDP) e o projeto do Flow antes de iniciar.",
+                    code="transport_required",
+                )
+            conn.execute(
+                "UPDATE flow_runs SET transport = ?, flow_project = ? WHERE id = ?",
+                (data.transport, data.flow_project.strip(), run_id),
+            )
             _set_run(conn, run, "running", None, now)
-            text = "Fila iniciada: a extensão pode enviar ao Flow (gasta créditos)."
+            text = (
+                f"Fila iniciada: {TRANSPORT_LABELS[data.transport]} pode enviar ao projeto do Flow "
+                f"{data.flow_project.strip()} (gasta créditos)."
+            )
         elif data.action == "pause":
             if status != "running":
                 raise InvalidOperation(f"A fila está {RUN_LABELS[status]}.", code="run_state")
@@ -471,7 +489,7 @@ def item_action(db: Database, run_id: str, item_id: str, data: ItemAction, actor
         elif data.action == "verify":
             assert last is not None
             conn.execute(
-                "UPDATE flow_attempts SET state = 'sent', message = ?, updated_at = ? WHERE id = ?",
+                "UPDATE flow_attempts SET state = 'sent', link_id = NULL, message = ?, updated_at = ? WHERE id = ?",
                 ("Procurando de novo o resultado no Flow (não envia de novo).", now, last.id),
             )
             conn.execute("UPDATE flow_run_items SET state = 'waiting' WHERE id = ?", (item_id,))
@@ -544,7 +562,7 @@ def _task(conn: sqlite3.Connection, attempt: sqlite3.Row) -> BridgeTask:
             for r in refs
         ],
         submitted_at=attempt["submitted_at"], flow_project=attempt["flow_project"],
-        baseline=json.loads(attempt["baseline_json"] or "[]"),
+        required_flow_project=run["flow_project"], baseline=json.loads(attempt["baseline_json"] or "[]"),
     )  # fmt: skip
 
 
@@ -554,21 +572,97 @@ def _pause(conn: sqlite3.Connection, run_id: str, reason: str, now: str) -> None
         _set_run(conn, run, "paused", reason, now)
 
 
+def link_transport(origin: str) -> str:
+    """O consumidor do vínculo: o worker CDP interno ou uma extensão."""
+    return "cdp" if origin.startswith("playwright-cdp://") else "extension"
+
+
+def _consumer(conn: sqlite3.Connection, link_id: str) -> tuple[str, str | None]:
+    """Transporte do vínculo e o projeto do Flow que ele tem aberto agora (último batimento)."""
+    row = conn.execute("SELECT origin, status_json FROM bridge_links WHERE id = ?", (link_id,)).fetchone()
+    if row is None:
+        raise NotFound("Vínculo não encontrado.", link_id=link_id)
+    state = json.loads(row["status_json"] or "{}")
+    project = state.get("flow_project") if state.get("flow_open") else None
+    return link_transport(row["origin"]), project
+
+
+def _stale(moment: str | None, now: str) -> bool:
+    before, current = _parse(moment), _parse(now)
+    return before is None or current is None or (current - before).total_seconds() > CLAIM_STALE_SECONDS
+
+
+def target_project(db: Database, link_id: str) -> str | None:
+    """O projeto do Flow que este consumidor deve ter aberto agora, ou None se não há nada para ele.
+
+    Um envio sem resultado que é dele (ou liberado por "Procurar de novo" numa fila do transporte dele) vem antes;
+    depois, a fila em andamento do transporte dele. Nunca é "a primeira aba aberta".
+    """
+    with db.read() as conn:
+        kind, _ = _consumer(conn, link_id)
+        flying = conn.execute(
+            "SELECT a.flow_project, a.link_id, r.transport FROM flow_attempts a JOIN flow_run_items i ON i.id = "
+            "a.run_item_id JOIN flow_runs r ON r.id = i.run_id WHERE a.state IN ('sending', 'sent', 'generating', "
+            "'retrieving', 'importing') ORDER BY a.created_at LIMIT 1"
+        ).fetchone()
+        if flying is not None:
+            mine = (
+                flying["link_id"] == link_id
+                or flying["link_id"] is None
+                and flying["transport"] in (None, kind)
+            )
+            return flying["flow_project"] if mine else None
+        run = conn.execute(
+            "SELECT transport, flow_project FROM flow_runs WHERE status = 'running' ORDER BY created_at LIMIT 1"
+        ).fetchone()
+    if run is None or run["transport"] != kind:
+        return None
+    return run["flow_project"]
+
+
 def next_action(db: Database, store: MediaStore, link_id: str) -> NextAction:
-    """A próxima coisa que a extensão deve fazer. Nunca devolve um reenvio do que pode ter sido enviado."""
+    """A próxima coisa que este consumidor deve fazer. Nunca devolve um reenvio do que pode ter sido enviado.
+
+    Só recebe envios o consumidor do transporte escolhido ao iniciar a fila, com o projeto do Flow escolhido aberto.
+    Uma tentativa já enviada fica com quem a enviou; outro consumidor só procura por ela depois de a pessoa pedir
+    "Procurar de novo" no estúdio (recuperação explícita).
+    """
     now = utc_now()
     with db.transaction() as conn:
+        kind, seen_project = _consumer(conn, link_id)
         flying = conn.execute(
             "SELECT a.* FROM flow_attempts a JOIN flow_run_items i ON i.id = a.run_item_id "
             "JOIN flow_runs r ON r.id = i.run_id WHERE a.state IN ('sending', 'sent', 'generating', 'retrieving', "
             "'importing') ORDER BY a.created_at LIMIT 1"
         ).fetchone()
         if flying is not None:
-            conn.execute("UPDATE flow_attempts SET link_id = ? WHERE id = ?", (link_id, flying["id"]))
+            owner = flying["link_id"]
+            if owner is None:
+                # A pessoa pediu "Procurar de novo": quem pode procurar é o transporte da fila, no projeto do envio.
+                flying_run = _run_row(conn, _item_of(conn, flying)["run_id"])
+                if flying_run["transport"] not in (None, kind):
+                    return NextAction(
+                        action="wait",
+                        reason=f"Há um envio para procurar por {TRANSPORT_LABELS[flying_run['transport']]}.",
+                    )
+                if flying["flow_project"] and flying["flow_project"] != seen_project:
+                    return NextAction(
+                        action="wait",
+                        reason=f"Abra o projeto do Flow {flying['flow_project']} para procurar o envio sem resultado.",
+                    )
+                conn.execute("UPDATE flow_attempts SET link_id = ? WHERE id = ?", (link_id, flying["id"]))
+            elif owner != link_id:
+                return NextAction(
+                    action="wait",
+                    reason="Há um envio em andamento com outro consumidor. Ele continua procurando o resultado; "
+                    "para procurar por aqui, use Procurar de novo no estúdio.",
+                )
             return NextAction(
                 action="verify",
                 reason="Há um envio sem resultado confirmado: procure no Flow antes de qualquer outro envio.",
-                task=_task(conn, flying),
+                task=_task(
+                    conn, conn.execute("SELECT * FROM flow_attempts WHERE id = ?", (flying["id"],)).fetchone()
+                ),
             )
         run = conn.execute(
             "SELECT * FROM flow_runs WHERE status IN ('ready', 'running', 'paused') ORDER BY created_at LIMIT 1"
@@ -584,8 +678,27 @@ def next_action(db: Database, store: MediaStore, link_id: str) -> NextAction:
             if pending is not None:
                 _abandon_pre_send(conn, run["id"], "A fila não está em andamento; nada foi enviado.", now)
             return NextAction(action="wait", reason=f"Fila {RUN_LABELS[run['status']]}.")
+        if run["transport"] is None or not run["flow_project"]:
+            return NextAction(
+                action="wait",
+                reason="A fila não tem transporte e projeto do Flow escolhidos. Inicie de novo.",
+            )
+        if run["transport"] != kind:
+            return NextAction(
+                action="wait", reason=f"Esta fila foi iniciada para {TRANSPORT_LABELS[run['transport']]}."
+            )
+        if seen_project != run["flow_project"]:
+            return NextAction(
+                action="wait",
+                reason=f"Abra o projeto do Flow {run['flow_project']} (escolhido ao iniciar a fila). Nada foi enviado.",
+            )
         if pending is not None:
-            # Nada foi enviado ainda (a extensão avisa antes de clicar): recomeça a mesma tentativa, conferindo tudo.
+            if pending["link_id"] != link_id and not _stale(pending["updated_at"], now):
+                return NextAction(
+                    action="wait",
+                    reason="Outro consumidor está preparando um envio (nada foi enviado ainda).",
+                )
+            # Nada foi enviado ainda (o consumidor avisa antes de clicar): recomeça a mesma tentativa, conferindo tudo.
             item = conn.execute(
                 "SELECT * FROM flow_run_items WHERE id = ?", (pending["run_item_id"],)
             ).fetchone()
@@ -776,6 +889,15 @@ def record_event(
                     message="Falta o projeto do Flow ou a lista de mídias de antes do envio. Não envie.",
                 )  # fmt: skip
             run = _run_row(conn, item["run_id"])
+            if run["flow_project"] and event.flow_project != run["flow_project"]:
+                message = (
+                    f"O envio seria no projeto do Flow {event.flow_project}, mas a fila é do projeto "
+                    f"{run['flow_project']}. Nada foi enviado."
+                )
+                _finish(conn, attempt, "abandoned", message, now)
+                conn.execute("UPDATE flow_run_items SET state = 'waiting' WHERE id = ?", (item["id"],))
+                _pause(conn, run["id"], "Projeto do Flow diferente do escolhido. Nada foi enviado.", now)
+                return EventAnswer(ok=False, state="abandoned", abort=True, message=message)
             if run["status"] != "running":
                 _finish(conn, attempt, "abandoned", "A fila foi pausada antes do envio: nada foi gasto.", now)
                 conn.execute("UPDATE flow_run_items SET state = 'waiting' WHERE id = ?", (item["id"],))

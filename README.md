@@ -153,6 +153,7 @@ scripts/start.sh            # opções: --porta 8750 --sem-navegador --reinstala
 # repositórios temporários (sem PowerShell, 32 são pulados; os 3 que rodam o .bat inteiro pelo cmd.exe só
 # executam no Windows)
 cd backend
+# requirements-dev.lock = padrão + perfil cdp (Playwright) + pytest, pytest-asyncio, httpx2 e ruff
 python -m venv .venv && .venv/bin/python -m pip install --require-hashes -r requirements-dev.lock
 .venv/bin/python -m pytest
 .venv/bin/ruff check src tests && .venv/bin/ruff format --check src tests
@@ -173,6 +174,7 @@ npm run check            # typecheck + 118 testes + build
 # vTower e o TVideo são SIMULADOS (pastas falsas criadas na pasta temporária do teste): suas ferramentas reais
 # nunca são usadas pelos testes
 npm run build
+npx playwright install chromium                  # uma vez: o Chromium da versão do @playwright/test
 npx playwright test                              # Chromium do Playwright
 ALTERLIFE_E2E_CHANNEL=msedge npx playwright test # ou o Edge/Chrome instalado
 ```

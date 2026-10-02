@@ -1,11 +1,17 @@
 """Vínculo entre o estúdio e a extensão adaptada (AlterLife Flow).
 
 Regras:
-- O vínculo começa no estúdio: a pessoa pede um código (vale uma vez e por poucos minutos) e o digita na extensão.
+- O vínculo sempre passa por uma decisão da pessoa no estúdio. Dois caminhos:
+  * código: a pessoa gera um código no estúdio (vale uma vez e por poucos minutos) e o digita na extensão;
+  * pedido: a extensão pede o vínculo e recebe um segredo e um código de conferência; o pedido aparece no estúdio
+    com o ID exato da extensão e a pessoa clica em "Autorizar" (ou "Recusar"). Só então a extensão que tem o
+    segredo, da mesma origem, busca o token, uma única vez. Outra extensão pode pedir, mas não vincula sem esse
+    clique, e o pedido mostra o ID dela.
 - A extensão recebe um token; o estúdio guarda só o hash. Cada pedido da extensão leva o token e vem da mesma
   origem ``chrome-extension://<id>`` que fez o vínculo. Token de outra origem, revogado ou ausente: recusado.
 - O token só abre as rotas ``/api/ponte/`` (fila, referências da tentativa, arquivos da tentativa). Não dá acesso
-  ao resto da API, a caminhos do computador nem a comandos.
+  ao resto da API, a caminhos do computador nem a comandos. Autorizar e recusar pedidos são rotas da interface
+  (``/api/flow-ponte/``), que a extensão não alcança.
 - Nenhum cookie ou senha do Google passa pelo estúdio: a extensão usa a sessão que já está aberta no navegador.
 """
 
@@ -16,6 +22,7 @@ import hmac
 import json
 import re
 import secrets
+import sqlite3
 import uuid
 from datetime import UTC, datetime, timedelta
 
@@ -24,9 +31,12 @@ from ..domain.flow_queue import (
     ONLINE_SECONDS,
     PAIRING_MINUTES,
     BridgeLinkView,
+    BridgeRequestView,
     BridgeStatus,
     Heartbeat,
+    PairCollected,
     PairingCode,
+    PairPending,
     PairResult,
 )
 from ..storage.database import Database, dumps, utc_now
@@ -34,6 +44,8 @@ from ..storage.database import Database, dumps, utc_now
 EXTENSION_ORIGIN_RE = re.compile(r"^chrome-extension://[a-p]{32}$")
 # Sem letras e números que se confundem (0/O, 1/I/L).
 CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
+# Pedidos de vínculo em aberto ao mesmo tempo: o excedente mais antigo é descartado (não enche a lista).
+MAX_OPEN_REQUESTS = 5
 
 # Cache em memória do at_token capturado pela extensão (para o Playwright worker reutilizar).
 # Chave: link_id da extensão; valor: {"token": str, "updated_at": str, "project": str | None}.
@@ -83,34 +95,149 @@ def create_pairing_code(db: Database, *, now: datetime | None = None) -> Pairing
     return PairingCode(code=f"{raw[:4]}-{raw[4:]}", expires_at=expires.isoformat())
 
 
-def pair(
-    db: Database, *, code: str | None = None, origin: str | None, label: str = "Extensão AlterLife Flow", now: datetime | None = None
-) -> PairResult:
-    if not is_extension_origin(origin):
-        raise Unauthorized("Só a extensão AlterLife Flow pode se vincular.", code="bridge_origin")
-    moment = now or datetime.now(UTC)
-    clean_code = _normalize_code(code) if code else None
-    with db.transaction() as conn:
-        if clean_code:
-            row = conn.execute(
-                "SELECT * FROM bridge_pairings WHERE code_sha256 = ?", (_sha(clean_code),)
-            ).fetchone()
-            if row is None or row["used_at"] is not None or _parse(row["expires_at"]) < moment:
-                raise Unauthorized(
-                    "Código inválido ou vencido. Gere um código novo no estúdio (página Produção).",
-                    code="pairing_invalid",
-                )
-            conn.execute(
-                "UPDATE bridge_pairings SET used_at = ? WHERE code_sha256 = ?", (moment.isoformat(), row[0])
-            )
-        token = secrets.token_urlsafe(32)
-        link_id = str(uuid.uuid4())
-        conn.execute(
-            "INSERT INTO bridge_links (id, origin, token_sha256, label, created_at) VALUES (?, ?, ?, ?, ?)",
-            (link_id, origin, _sha(token), label.strip() or "Extensão AlterLife Flow", moment.isoformat()),
-        )
+def _create_link(conn: sqlite3.Connection, *, origin: str, label: str, moment: datetime) -> PairResult:
+    token = secrets.token_urlsafe(32)
+    link_id = str(uuid.uuid4())
+    conn.execute(
+        "INSERT INTO bridge_links (id, origin, token_sha256, label, created_at) VALUES (?, ?, ?, ?, ?)",
+        (link_id, origin, _sha(token), label.strip() or "Extensão AlterLife Flow", moment.isoformat()),
+    )
     return PairResult(link_id=link_id, token=token)
 
+
+def pair(
+    db: Database,
+    *,
+    code: str,
+    origin: str | None,
+    label: str = "Extensão AlterLife Flow",
+    now: datetime | None = None,
+) -> PairResult:
+    """Vínculo pelo código gerado no estúdio (a pessoa o digitou na extensão)."""
+    if not origin or not is_extension_origin(origin):
+        raise Unauthorized("Só a extensão AlterLife Flow pode se vincular.", code="bridge_origin")
+    moment = now or datetime.now(UTC)
+    with db.transaction() as conn:
+        row = conn.execute(
+            "SELECT * FROM bridge_pairings WHERE code_sha256 = ?", (_sha(_normalize_code(code)),)
+        ).fetchone()
+        if row is None or row["used_at"] is not None or _parse(row["expires_at"]) < moment:
+            raise Unauthorized(
+                "Código inválido ou vencido. Gere um código novo no estúdio (página Produção).",
+                code="pairing_invalid",
+            )
+        conn.execute(
+            "UPDATE bridge_pairings SET used_at = ? WHERE code_sha256 = ?", (moment.isoformat(), row[0])
+        )
+        return _create_link(conn, origin=origin, label=label, moment=moment)
+
+
+def request_pairing(
+    db: Database, *, origin: str | None, label: str = "Extensão AlterLife Flow", now: datetime | None = None
+) -> PairPending:
+    """A extensão pede o vínculo. Nada é vinculado: o pedido espera a pessoa decidir no estúdio."""
+    if not origin or not is_extension_origin(origin):
+        raise Unauthorized("Só a extensão AlterLife Flow pode pedir vínculo.", code="bridge_origin")
+    moment = now or datetime.now(UTC)
+    secret = secrets.token_urlsafe(32)
+    request_id = str(uuid.uuid4())
+    check = "".join(secrets.choice(CODE_ALPHABET) for _ in range(4))
+    expires = moment + timedelta(minutes=PAIRING_MINUTES)
+    with db.transaction() as conn:
+        conn.execute(
+            "DELETE FROM bridge_requests WHERE collected_at IS NULL AND approved_at IS NULL "
+            "AND (expires_at < ? OR denied_at IS NOT NULL)",
+            (moment.isoformat(),),
+        )
+        # Um pedido em aberto por origem: pedir de novo substitui o anterior ainda não decidido.
+        conn.execute(
+            "DELETE FROM bridge_requests WHERE origin = ? AND approved_at IS NULL AND denied_at IS NULL",
+            (origin,),
+        )
+        conn.execute(
+            "INSERT INTO bridge_requests (id, origin, secret_sha256, check_code, label, created_at, expires_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (request_id, origin, _sha(secret), check, label.strip() or "Extensão AlterLife Flow",
+             moment.isoformat(), expires.isoformat()),
+        )  # fmt: skip
+        excess = conn.execute(
+            "SELECT id FROM bridge_requests WHERE approved_at IS NULL AND denied_at IS NULL "
+            "ORDER BY created_at DESC LIMIT -1 OFFSET ?",
+            (MAX_OPEN_REQUESTS,),
+        ).fetchall()
+        for row in excess:
+            conn.execute("DELETE FROM bridge_requests WHERE id = ?", (row["id"],))
+    return PairPending(request_id=request_id, secret=secret, check_code=check, expires_at=expires.isoformat())
+
+
+def _open_request(conn: sqlite3.Connection, request_id: str, moment: datetime) -> sqlite3.Row | None:
+    """Pedido ainda utilizável: nem recusado, nem entregue, nem vencido (autorizado vale até o prazo também)."""
+    row = conn.execute("SELECT * FROM bridge_requests WHERE id = ?", (request_id,)).fetchone()
+    if row is None or row["denied_at"] is not None or row["collected_at"] is not None:
+        return None
+    if _parse(row["expires_at"]) < moment:
+        return None
+    return row
+
+
+def approve_request(db: Database, request_id: str, *, now: datetime | None = None) -> BridgeRequestView:
+    """A pessoa autorizou, na interface do estúdio, a extensão exata deste pedido."""
+    moment = now or datetime.now(UTC)
+    with db.transaction() as conn:
+        row = _open_request(conn, request_id, moment)
+        if row is None:
+            raise NotFound("Pedido de vínculo não encontrado ou vencido.", request_id=request_id)
+        if row["approved_at"] is None:
+            conn.execute(
+                "UPDATE bridge_requests SET approved_at = ? WHERE id = ?", (moment.isoformat(), request_id)
+            )
+    return _request_view(row)
+
+
+def deny_request(db: Database, request_id: str, *, now: datetime | None = None) -> None:
+    moment = now or datetime.now(UTC)
+    with db.transaction() as conn:
+        done = conn.execute(
+            "UPDATE bridge_requests SET denied_at = ? WHERE id = ? AND collected_at IS NULL AND denied_at IS NULL",
+            (moment.isoformat(), request_id),
+        ).rowcount
+    if not done:
+        raise NotFound("Pedido de vínculo não encontrado.", request_id=request_id)
+
+
+def collect_pairing(
+    db: Database, request_id: str, *, secret: str, origin: str | None, now: datetime | None = None
+) -> PairCollected:
+    """A extensão que pediu busca o token: só depois da autorização, uma vez, da mesma origem e com o segredo."""
+    if not origin or not is_extension_origin(origin):
+        raise Unauthorized("Só a extensão AlterLife Flow pode se vincular.", code="bridge_origin")
+    moment = now or datetime.now(UTC)
+    with db.transaction() as conn:
+        row = _open_request(conn, request_id, moment)
+        if (
+            row is None
+            or row["origin"] != origin
+            or not hmac.compare_digest(row["secret_sha256"], _sha(secret))
+        ):
+            raise Unauthorized(
+                "Pedido de vínculo recusado, vencido ou já usado. Peça de novo pelo painel da extensão.",
+                code="pairing_invalid",
+            )
+        if row["approved_at"] is None:
+            return PairCollected(state="pending")
+        result = _create_link(conn, origin=row["origin"], label=row["label"], moment=moment)
+        conn.execute(
+            "UPDATE bridge_requests SET collected_at = ?, link_id = ? WHERE id = ?",
+            (moment.isoformat(), result.link_id, request_id),
+        )
+    return PairCollected(state="approved", link_id=result.link_id, token=result.token)
+
+
+def _request_view(row: sqlite3.Row) -> BridgeRequestView:
+    return BridgeRequestView(
+        id=row["id"], origin=row["origin"], extension_id=row["origin"].removeprefix("chrome-extension://"),
+        check_code=row["check_code"], label=row["label"], created_at=row["created_at"], expires_at=row["expires_at"],
+    )  # fmt: skip
 
 
 def authenticate(db: Database, *, authorization: str | None, origin: str | None) -> str:
@@ -118,9 +245,7 @@ def authenticate(db: Database, *, authorization: str | None, origin: str | None)
     if not is_extension_origin(origin):
         raise Unauthorized("Origem não vinculada.", code="bridge_origin")
     if not authorization or not authorization.startswith("Bearer "):
-        raise Unauthorized(
-            "Extensão sem vínculo. Vincule de novo pelo código do estúdio.", code="bridge_token"
-        )
+        raise Unauthorized("Extensão sem vínculo. Vincule de novo pelo estúdio.", code="bridge_token")
     digest = _sha(authorization.removeprefix("Bearer ").strip())
     with db.read() as conn:
         rows = conn.execute("SELECT * FROM bridge_links WHERE revoked_at IS NULL").fetchall()
@@ -129,15 +254,17 @@ def authenticate(db: Database, *, authorization: str | None, origin: str | None)
             if row["origin"] != origin:
                 break
             return row["id"]
-    raise Unauthorized(
-        "Extensão sem vínculo válido. Vincule de novo pelo código do estúdio.", code="bridge_token"
-    )
+    raise Unauthorized("Extensão sem vínculo válido. Vincule de novo pelo estúdio.", code="bridge_token")
 
 
 def heartbeat(db: Database, link_id: str, data: Heartbeat) -> None:
     # Salva o at_token capturado pela extensão em cache de módulo (para o Playwright worker).
     if data.at_token:
-        _at_token_cache[link_id] = {"token": data.at_token, "updated_at": utc_now(), "project": data.flow_project}
+        _at_token_cache[link_id] = {
+            "token": data.at_token,
+            "updated_at": utc_now(),
+            "project": data.flow_project,
+        }
     with db.transaction() as conn:
         conn.execute(
             "UPDATE bridge_links SET last_seen_at = ?, status_json = ? WHERE id = ?",
@@ -156,8 +283,13 @@ def status(db: Database, *, now: datetime | None = None) -> BridgeStatus:
         rows = conn.execute(
             "SELECT * FROM bridge_links WHERE revoked_at IS NULL ORDER BY created_at DESC"
         ).fetchall()
+        pending = conn.execute(
+            "SELECT * FROM bridge_requests WHERE approved_at IS NULL AND denied_at IS NULL ORDER BY created_at DESC"
+        ).fetchall()
     links = []
     for row in rows:
+        if not is_extension_origin(row["origin"]):
+            continue  # o worker CDP interno não é uma extensão: tem o seu próprio status
         seen = row["last_seen_at"]
         online = seen is not None and (moment - _parse(seen)).total_seconds() <= ONLINE_SECONDS
         state = json.loads(row["status_json"] or "{}")
@@ -165,13 +297,16 @@ def status(db: Database, *, now: datetime | None = None) -> BridgeStatus:
             BridgeLinkView(
                 id=row["id"], label=row["label"], origin=row["origin"], created_at=row["created_at"],
                 last_seen_at=seen, online=online, flow_open=state.get("flow_open") if seen else None,
+                flow_project=state.get("flow_project") if seen and state.get("flow_open") else None,
                 extension_version=state.get("extension_version"),
             )
         )  # fmt: skip
+    requests = [_request_view(r) for r in pending if _parse(r["expires_at"]) >= moment]
     available = any(link.online for link in links)
     return BridgeStatus(
-        links=links, available=available, flow_open=any(link.online and link.flow_open for link in links)
-    )
+        links=links, requests=requests, available=available,
+        flow_open=any(link.online and link.flow_open for link in links),
+    )  # fmt: skip
 
 
 def revoke(db: Database, link_id: str) -> None:

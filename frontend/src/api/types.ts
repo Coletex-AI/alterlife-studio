@@ -1309,11 +1309,23 @@ export interface BridgeLink {
   last_seen_at: string | null;
   online: boolean;
   flow_open: boolean | null;
+  flow_project?: string | null;
   extension_version: string | null;
+}
+
+export interface BridgeRequest {
+  id: string;
+  origin: string;
+  extension_id: string;
+  check_code: string;
+  label: string;
+  created_at: string;
+  expires_at: string;
 }
 
 export interface BridgeStatus {
   links: BridgeLink[];
+  requests: BridgeRequest[];
   available: boolean;
   flow_open: boolean;
 }
@@ -1415,10 +1427,14 @@ export interface QueueRun {
   pause_reason: string | null;
   max_attempts: number;
   revision: number;
+  transport?: QueueTransport | null;
+  flow_project?: string | null;
   items: QueueItem[];
   created_at: string;
   updated_at: string;
 }
+
+export type QueueTransport = "extension" | "cdp";
 
 // ── Playwright CDP (sem extensão) ──────────────────────────────────
 
@@ -1426,6 +1442,7 @@ export interface PlaywrightStatus {
   chrome_available: boolean;
   flow_open: boolean;
   project_id: string | null;
+  open_projects?: string[];
   worker_running: boolean;
   error: string | null;
   how_to_enable: string;

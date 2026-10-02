@@ -64,38 +64,43 @@ def _open_when_ready(url: str) -> None:
         time.sleep(0.3)
 
 
+class _SocketToleranteAReset:
+    """Repassa o socket ao asyncio; só o ConnectionResetError do shutdown() é ignorado."""
+
+    def __init__(self, sock: socket.socket) -> None:
+        self._sock = sock
+
+    def shutdown(self, how: int) -> None:
+        with contextlib.suppress(ConnectionResetError):
+            self._sock.shutdown(how)
+
+    def __getattr__(self, name: str):  # type: ignore[no-untyped-def]
+        return getattr(self._sock, name)
+
+
 def _ignore_windows_connection_reset() -> None:
     """Evita o traceback do ConnectionResetError (WinError 10054) no console do Windows.
 
     Quando o navegador ou a extensão fecham a conexão de forma abrupta, o laço Proactor do asyncio
     chama shutdown() num socket que o outro lado já derrubou e imprime um traceback inofensivo.
-    Esta versão do método ignora só essa falha e mantém o resto do encerramento (fechar o socket
-    e liberar o servidor).
+    O método original do asyncio continua fazendo todo o encerramento (fechar o socket e liberar o
+    servidor, com a assinatura de Server._detach da versão do Python em uso); só o shutdown() passa
+    por um invólucro que ignora o ConnectionResetError. Qualquer outro erro continua aparecendo.
     """
     if os.name != "nt":
         return
     from asyncio import proactor_events
 
     transport = proactor_events._ProactorBasePipeTransport
-    if getattr(transport._call_connection_lost, "_alterlife_patched", False):
+    original = transport._call_connection_lost
+    if getattr(original, "_alterlife_patched", False):
         return
 
     def _call_connection_lost(self, exc):  # type: ignore[no-untyped-def]
-        if self._called_connection_lost:
-            return
-        try:
-            self._protocol.connection_lost(exc)
-        finally:
-            if hasattr(self._sock, "shutdown") and self._sock.fileno() != -1:
-                with contextlib.suppress(ConnectionResetError):
-                    self._sock.shutdown(socket.SHUT_RDWR)
-            self._sock.close()
-            self._sock = None
-            server = self._server
-            if server is not None:
-                server._detach()
-                self._server = None
-            self._called_connection_lost = True
+        sock = self._sock
+        if sock is not None and not isinstance(sock, _SocketToleranteAReset):
+            self._sock = _SocketToleranteAReset(sock)
+        return original(self, exc)
 
     _call_connection_lost._alterlife_patched = True  # type: ignore[attr-defined]
     transport._call_connection_lost = _call_connection_lost  # type: ignore[method-assign]

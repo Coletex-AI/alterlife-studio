@@ -2,7 +2,8 @@
  * AlterLife Flow · Studio Bridge — painel lateral.
  *
  * Ponte local oficial do AlterLife Studio com o Google Flow.
- *  - Fala com o estúdio local (127.0.0.1:8742) com auto-vínculo (zero digitação de código manual);
+ *  - Fala com o estúdio local (127.0.0.1:8742); o vínculo é pedido aqui e autorizado pela pessoa no estúdio
+ *    (um clique lá, sem digitar código) ou feito com o código gerado no estúdio;
  *  - Pede a próxima tarefa, anexa as referências aprovadas e confirma o preparo;
  *  - Avisa o estúdio antes do envio (nada é reenviado sozinho sem confirmação humana);
  *  - Recupera os resultados gerados no Flow e entrega ao estúdio para revisão.
@@ -13,9 +14,13 @@
   const INTERVALO_MS = 3000;
   const PROCURA_MS = 5000;
   const ESPERA_MAX_MS = 240000;
+  const PEDIDO_MS = 2000;
 
   const $ = (id) => document.getElementById(id);
-  const estado = { estudio: "http://127.0.0.1:8742", token: null, conectado: false, ocupado: false, timer: null };
+  const estado = {
+    estudio: "http://127.0.0.1:8742", token: null, conectado: false, ocupado: false, timer: null,
+    pedido: null, timerPedido: null,
+  };
 
   // ── registro e situação ─────────────────────────────────────────────────────────────────────────────────
 
@@ -154,36 +159,86 @@
     registrar(motivo || "Vínculo removido.", "erro");
   }
 
+  function desenharPedido() {
+    const p = estado.pedido;
+    $("pedido-vinculo").hidden = !p;
+    $("conectar-estudio").hidden = !!p;
+    if (p) {
+      $("pedido-codigo").textContent = p.check;
+      $("pedido-id-extensao").textContent = chrome.runtime.id;
+    }
+  }
+
+  async function encerrarPedido(motivo, tipo) {
+    if (estado.timerPedido) clearTimeout(estado.timerPedido);
+    estado.timerPedido = null;
+    estado.pedido = null;
+    await chrome.storage.local.remove(["pedido"]);
+    desenharPedido();
+    if (motivo) {
+      situacao(motivo, tipo);
+      registrar(motivo, tipo);
+    }
+  }
+
   /**
-   * Auto-vínculo em 1 clique (ou silencioso ao iniciar):
-   * Não necessita de código manual porque a extensão já possui origem chrome-extension://
+   * Pede o vínculo ao estúdio. Nada fica vinculado até a pessoa clicar em "Autorizar esta extensão" no estúdio,
+   * conferindo o código mostrado aqui. Depois disso, esta extensão (a mesma origem e o segredo do pedido) busca o
+   * token, uma única vez.
    */
-  async function autoVincular(silencioso = false) {
+  async function pedirVinculo() {
     const validado = U.validarEstudio($("estudio")?.value || estado.estudio || "http://127.0.0.1:8742");
     if (!validado.ok) {
-      if (!silencioso) situacao(validado.erro, "erro");
-      return false;
+      situacao(validado.erro, "erro");
+      return;
     }
     estado.estudio = validado.url;
+    estado.token = null;
     $("conectar-estudio").disabled = true;
     try {
-      const r = await chamar("/api/ponte/vincular", { json: { label: "AlterLife Flow (Auto)" } });
-      estado.token = r.token;
-      await chrome.storage.local.set({ estudio: validado.url, token: r.token });
-      desenharVinculo();
-      situacao("Conectado ao AlterLife Studio.");
-      registrar("Conectado ao estúdio em " + validado.url + ".", "ok");
-      return true;
+      const r = await chamar("/api/ponte/pedidos", { json: { label: "AlterLife Flow" } });
+      estado.pedido = { id: r.request_id, secret: r.secret, check: r.check_code, expira: Date.parse(r.expires_at), estudio: validado.url };
+      await chrome.storage.local.set({ estudio: validado.url, pedido: estado.pedido });
+      desenharPedido();
+      situacao(`Aguardando autorização no estúdio (código ${r.check_code}).`, "aviso");
+      registrar(`Pedido de vínculo enviado ao estúdio; código de conferência ${r.check_code}.`);
+      aguardarAutorizacao();
     } catch (e) {
-      if (!silencioso) {
-        situacao(e.message, "erro");
-        registrar("Falha ao conectar: " + e.message, "erro");
-      }
-      return false;
+      situacao(e.message, "erro");
+      registrar("Falha ao pedir vínculo: " + e.message, "erro");
     } finally {
       $("conectar-estudio").disabled = false;
-      desenharVinculo();
     }
+  }
+
+  async function aguardarAutorizacao() {
+    if (estado.timerPedido) clearTimeout(estado.timerPedido);
+    estado.timerPedido = null;
+    const p = estado.pedido;
+    if (!p) return;
+    if (Date.now() > p.expira) {
+      await encerrarPedido("O pedido de vínculo venceu. Clique em Conectar ao Estúdio de novo.", "erro");
+      return;
+    }
+    try {
+      const r = await chamar(`/api/ponte/pedidos/${encodeURIComponent(p.id)}/token`, { json: { secret: p.secret } });
+      if (r.state === "approved" && r.token) {
+        estado.token = r.token;
+        await chrome.storage.local.set({ estudio: p.estudio, token: r.token });
+        await encerrarPedido();
+        desenharVinculo();
+        situacao("Vinculada ao AlterLife Studio.", "ok");
+        registrar("Vínculo autorizado no estúdio em " + p.estudio + ".", "ok");
+        return;
+      }
+    } catch (e) {
+      if (e.status === 401 || e.status === 403) {
+        await encerrarPedido("Pedido de vínculo recusado ou vencido no estúdio.", "erro");
+        return;
+      }
+      // Estúdio fora do ar por um instante: tenta de novo até o prazo do pedido.
+    }
+    if (estado.pedido === p) estado.timerPedido = setTimeout(aguardarAutorizacao, PEDIDO_MS);
   }
 
   /** Vínculo manual com código (mantido para compatibilidade). */
@@ -194,12 +249,15 @@
       return;
     }
     const codigo = $("codigo").value.trim();
+    if (!codigo) {
+      situacao("Digite o código gerado no estúdio (página Produção, Vincular extensão).", "erro");
+      return;
+    }
     estado.estudio = validado.url;
     estado.token = null;
     $("vincular").disabled = true;
     try {
-      const payload = codigo ? { code: codigo, label: "AlterLife Flow" } : { label: "AlterLife Flow (Auto)" };
-      const r = await chamar("/api/ponte/vincular", { json: payload });
+      const r = await chamar("/api/ponte/vincular", { json: { code: codigo, label: "AlterLife Flow" } });
       estado.token = r.token;
       await chrome.storage.local.set({ estudio: validado.url, token: r.token });
       $("codigo").value = "";
@@ -215,30 +273,27 @@
   }
 
   async function carregarVinculo() {
-    const salvo = await chrome.storage.local.get(["estudio", "token"]);
+    const salvo = await chrome.storage.local.get(["estudio", "token", "pedido"]);
     estado.estudio = salvo.estudio || "http://127.0.0.1:8742";
     estado.token = salvo.token || null;
     if ($("estudio")) $("estudio").value = estado.estudio;
+    desenharVinculo();
+    const flow = await abaDoFlow();
+    atualizarFlowBadge(flow);
 
     if (estado.token) {
-      desenharVinculo();
-      const flow = await abaDoFlow();
-      atualizarFlowBadge(flow);
       try {
         await batimento(flow);
         registrar("Conexão ativa com o estúdio restabelecida.", "ok");
       } catch (e) {
-        if (e.status === 401) {
-          // Token expirado ou revogado; tenta auto-vincular de novo sem perturbar o usuário
-          await autoVincular(true);
-        }
+        // 401: o vínculo foi desfeito no estúdio. Não se vincula de novo sozinha: a pessoa clica em Conectar.
+        if (e.status !== 401) situacao(e.message, "erro");
       }
-    } else {
-      desenharVinculo();
-      // Primeira abertura: tenta auto-conectar silenciosamente ao estúdio local!
-      await autoVincular(true);
-      const flow = await abaDoFlow();
-      atualizarFlowBadge(flow);
+    } else if (salvo.pedido) {
+      // Painel reaberto com um pedido ainda em espera: continua esperando a autorização.
+      estado.pedido = salvo.pedido;
+      desenharPedido();
+      aguardarAutorizacao();
     }
   }
 
@@ -493,7 +548,8 @@
   // ── inicialização e eventos ─────────────────────────────────────────────────────────────────────────────
 
   $("versao").textContent = "v" + VERSAO;
-  $("conectar-estudio")?.addEventListener("click", () => autoVincular(false));
+  $("conectar-estudio")?.addEventListener("click", () => pedirVinculo());
+  $("cancelar-pedido")?.addEventListener("click", () => encerrarPedido("Pedido de vínculo cancelado.", "aviso"));
   $("vincular")?.addEventListener("click", vincular);
   $("verificar-conexao")?.addEventListener("click", async () => {
     try {

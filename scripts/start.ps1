@@ -4,7 +4,8 @@
 
 .DESCRIPTION
   1. Encontra Python 3.11+ (py launcher, python ou python3).
-  2. Cria backend\.venv e instala as dependências travadas com hash (backend\requirements.lock).
+  2. Cria backend\.venv e instala as dependências travadas com hash (backend\requirements.lock; com -ComCDP,
+     backend\requirements-cdp.lock, que acrescenta o Playwright do modo opcional do Flow pelo Chrome via CDP).
   3. Compila a interface com Node.js (frontend\dist) quando ela falta ou mudou.
   4. Inicia o servidor local em http://127.0.0.1:<porta> e abre o navegador.
   Nada é baixado além das dependências listadas nos lockfiles. Nenhuma API paga é usada.
@@ -13,13 +14,17 @@
   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\start.ps1
 .EXAMPLE
   scripts\start.ps1 -Porta 8750 -SemNavegador
+.EXAMPLE
+  scripts\start.ps1 -ComCDP
+  Instala também o modo opcional do Flow pelo Chrome via CDP (Playwright). A extensão não precisa dele.
 #>
 [CmdletBinding()]
 param(
     [int]$Porta = 0,
     [switch]$SemNavegador,
     [switch]$Reinstalar,
-    [switch]$SomentePreparar
+    [switch]$SomentePreparar,
+    [switch]$ComCDP
 )
 
 $ErrorActionPreference = 'Stop'
@@ -101,13 +106,14 @@ if (-not (Test-Path -LiteralPath $VenvPython)) {
     Executar $Python ($PythonPrefixo + @('-m', 'venv', $Venv)) 'Criar o ambiente virtual'
 }
 
-$Lock = Join-Path $Backend 'requirements.lock'
+# O perfil CDP é o padrão mais o Playwright; trocar de perfil reinstala pelo lockfile escolhido.
+if ($ComCDP) { $Lock = Join-Path $Backend 'requirements-cdp.lock' } else { $Lock = Join-Path $Backend 'requirements.lock' }
 $MarcaLock = Join-Path $Venv '.alterlife-requirements.sha256'
 $hashLock = Hash-Arquivo $Lock
 $instalado = $null
 if (Test-Path -LiteralPath $MarcaLock) { $instalado = (Get-Content -LiteralPath $MarcaLock -Raw).Trim() }
 if ($instalado -ne $hashLock) {
-    Escrever-Etapa 'Instalando dependências do backend (versões e hashes travados)'
+    Escrever-Etapa ('Instalando dependências do backend (versões e hashes travados: ' + (Split-Path -Leaf $Lock) + ')')
     # Um ambiente virtual criado sem pip (ou que o perdeu) recebe o pip embutido no Python antes da instalação.
     & $VenvPython -m pip --version *> $null
     if ($LASTEXITCODE -ne 0) {

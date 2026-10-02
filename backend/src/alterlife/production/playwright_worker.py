@@ -1,7 +1,8 @@
 """Worker assíncrono que implementa o loop da fila usando Playwright CDP, espelhando o sidepanel.js.
 
-Usa os mesmos serviços de domínio que a extensão (production/queue.py), sem alterar nenhuma rota
-/api/ponte/ nem qualquer lógica de domínio.
+Usa os mesmos serviços de domínio que a extensão (production/queue.py). Não liga sozinho: só roda depois de a
+pessoa clicar em "Iniciar worker" no estúdio, e só recebe envios de uma fila iniciada para o CDP. Trabalha
+sempre no projeto do Flow escolhido para a fila (ou no projeto em que o envio foi feito), nunca na primeira aba.
 """
 
 from __future__ import annotations
@@ -114,13 +115,17 @@ class PlaywrightWorker:
                 self._do_heartbeat(link_id, flow_open=False, project_id=None)
                 return
 
+            # Só conta como aberto o projeto que a fila escolheu (ou o do envio a procurar); outras abas não servem.
+            target = await asyncio.get_event_loop().run_in_executor(
+                None, lambda: flow_queue.target_project(self._db, link_id)
+            )
             pages = await get_flow_pages()
-            flow_open = bool(pages)
-            project_id: str | None = pages[0]["project_id"] if pages else None
-            self._do_heartbeat(link_id, flow_open=flow_open, project_id=project_id)
+            open_ids = {p.get("project_id") for p in pages}
+            project_id = target if target and target in open_ids else None
+            self._do_heartbeat(link_id, flow_open=project_id is not None, project_id=project_id)
 
-            if not flow_open:
-                log.debug("PlaywrightWorker: nenhuma aba do Flow aberta.")
+            if project_id is None:
+                log.debug("PlaywrightWorker: o projeto do Flow da fila (%s) não está aberto.", target)
                 return
 
             # Pergunta ao domínio qual é a próxima ação
@@ -199,11 +204,11 @@ class PlaywrightWorker:
             data_url = f"data:{mime};base64,{base64.b64encode(raw).decode()}"
             refs.append({"index": ref.index, "sha256": ref.sha256, "name": name, "data_url": data_url})
 
-        # 3. AL_PREPARE
-        project_id = task.flow_project or (await get_flow_pages() or [{}])[0].get("project_id") or ""
+        # 3. AL_PREPARE — sempre no projeto escolhido para a fila (o domínio recusa o envio em outro).
+        project_id = task.required_flow_project or ""
         if not project_id:
-            pages = await get_flow_pages()
-            project_id = pages[0]["project_id"] if pages else ""
+            await self._record_event(task, "error", message="A fila não tem projeto do Flow escolhido.")
+            return
 
         prep = await session.prepare(project_id, task.text, refs)
         if not prep.get("ok"):
@@ -263,10 +268,7 @@ class PlaywrightWorker:
 
     async def search(self, task: BridgeTask, session: PlaywrightSession, failures_before: int | None) -> None:
         """Loop de busca de resultado após o envio."""
-        project_id = task.flow_project or ""
-        if not project_id:
-            pages = await get_flow_pages()
-            project_id = pages[0]["project_id"] if pages else ""
+        project_id = task.flow_project or task.required_flow_project or ""
         if not project_id:
             log.warning("PlaywrightWorker: project_id desconhecido para busca de resultado.")
             return
