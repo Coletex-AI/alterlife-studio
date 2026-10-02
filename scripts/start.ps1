@@ -108,6 +108,11 @@ $instalado = $null
 if (Test-Path -LiteralPath $MarcaLock) { $instalado = (Get-Content -LiteralPath $MarcaLock -Raw).Trim() }
 if ($instalado -ne $hashLock) {
     Escrever-Etapa 'Instalando dependências do backend (versões e hashes travados)'
+    # Um ambiente virtual criado sem pip (ou que o perdeu) recebe o pip embutido no Python antes da instalação.
+    & $VenvPython -m pip --version *> $null
+    if ($LASTEXITCODE -ne 0) {
+        Executar $VenvPython @('-m', 'ensurepip', '--upgrade') 'Instalar o pip no ambiente virtual'
+    }
     Executar $VenvPython @('-m', 'pip', 'install', '--disable-pip-version-check', '--no-input', '--require-hashes', '-r', $Lock) 'Instalar dependências do backend'
     Set-Content -LiteralPath $MarcaLock -Value $hashLock -Encoding ASCII
 } else {
