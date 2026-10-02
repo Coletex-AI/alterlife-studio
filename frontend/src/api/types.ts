@@ -1202,3 +1202,83 @@ export interface GenerationResult {
   decision_note: string | null;
   created_at: string;
 }
+
+// ------------------------------------------------------------------ montagem (etapa 6)
+
+export type ClipStatus = "ready" | "short" | "missing" | "stale";
+export type AudioPolicy = "mute" | "generated";
+
+export interface TimelineIssue {
+  kind: "missing" | "stale" | "short" | "speech_uncovered" | "double_voice" | "image_still" | "coverage";
+  severity: "conflict" | "warning" | "info";
+  block_id: string | null;
+  block_position: number | null;
+  message: string;
+  options: string[];
+}
+
+export interface TimelineClip {
+  block_id: string;
+  block_position: number;
+  block_revision: number;
+  block_title: string;
+  timeline_start_us: number;
+  timeline_end_us: number;
+  status: ClipStatus;
+  status_label: string;
+  result_id: string | null;
+  result_name: string | null;
+  result_sha256: string | null;
+  media_kind: MediaKind | null;
+  clip_duration_us: number | null;
+  source_in_us: number;
+  source_out_us: number;
+  fill_us: number;
+  trimmed_us: number;
+  has_generated_audio: boolean;
+  audio_policy: AudioPolicy;
+  audio_policy_label: string;
+  audio_policy_is_default: boolean;
+  speech_segment_ids: string[];
+}
+
+export interface AssemblyOutput {
+  id: string;
+  project_id: string;
+  kind: "preview" | "capcut" | "final";
+  complete: boolean;
+  label: string;
+  timeline_sha256: string;
+  current: boolean;
+  file_name: string | null;
+  sha256: string | null;
+  size_bytes: number | null;
+  job_id: string | null;
+  measured: { video_us?: number | null; audio_us?: number | null };
+  actor: string;
+  created_at: string;
+}
+
+export interface TimelineView {
+  project_id: string;
+  duration_us: number;
+  audio_source: { media_id: string; file_name: string; duration_us: number; has_audio: boolean; policy: string };
+  clips: TimelineClip[];
+  issues: TimelineIssue[];
+  complete: boolean;
+  label: string;
+  speech: { total: number; approved: number };
+  final_blockers: string[];
+  timeline_sha256: string;
+  outputs: AssemblyOutput[];
+  final: AssemblyOutput | null;
+}
+
+export interface PackageCheck {
+  format_ok: boolean;
+  project_matches: boolean;
+  same_timeline: boolean;
+  files_ok: boolean;
+  clips_checked: number;
+  differences: string[];
+}

@@ -1217,3 +1217,82 @@
   gap: var(--space-4);
   margin: var(--space-3) 0;
 }
+
+/* Montagem (etapa 6) */
+.assembly-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  align-items: center;
+  margin-bottom: var(--space-3);
+}
+.timeline-strip {
+  display: flex;
+  gap: 2px;
+  list-style: none;
+  margin: 0 0 var(--space-3);
+  padding: 0;
+  min-height: 34px;
+}
+.timeline-strip__block {
+  flex-basis: 0;
+  min-width: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+.timeline-strip__block--ready {
+  background: var(--approved-soft);
+  border-color: var(--approved-border);
+  color: var(--approved);
+}
+.timeline-strip__block--short,
+.timeline-strip__block--stale {
+  background: var(--stale-soft);
+  border-color: var(--stale-border);
+  color: var(--stale);
+}
+.timeline-strip__block--missing {
+  background: var(--surface-2);
+  border-style: dashed;
+  color: var(--text-muted);
+}
+.assembly-issues,
+.assembly-blockers,
+.assembly-infos {
+  margin: 0;
+  padding-left: 1.2em;
+  display: grid;
+  gap: 4px;
+}
+.assembly-table {
+  margin: var(--space-3) 0;
+}
+.assembly-table select {
+  max-width: 100%;
+}
+.assembly-output {
+  display: grid;
+  grid-template-columns: minmax(160px, 260px) 1fr;
+  gap: 12px;
+  margin-top: var(--space-3);
+}
+.assembly-output video {
+  width: 100%;
+  max-height: 420px;
+  background: #000;
+  border-radius: 6px;
+}
+@media (max-width: 640px) {
+  .assembly-output {
+    grid-template-columns: 1fr;
+  }
+}
+
+.assembly-infos {
+  margin-bottom: var(--space-3);
+}

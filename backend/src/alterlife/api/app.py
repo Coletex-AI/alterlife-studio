@@ -12,9 +12,11 @@ import platform
 import re
 import sqlite3
 import sys
+import tempfile
 import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Annotated
 from urllib.parse import unquote
 
@@ -41,6 +43,14 @@ from ..domain.analysis import (
     AnalyzeRequest,
     FramesAdopt,
     UrlImportRequest,
+)
+from ..domain.assembly import (
+    AssemblyOutputView,
+    AudioChoice,
+    FinalizeRequest,
+    PackageCheck,
+    PreviewStarted,
+    TimelineView,
 )
 from ..domain.direction import (
     DirectionNoteCreate,
@@ -139,6 +149,9 @@ from ..storyboard.service import (
     update_block,
     update_segment,
 )
+from ..timeline import outputs as assembly
+from ..timeline import service as timeline_service
+from ..timeline.jobs import AssemblyHandlers
 from .schemas import (
     BlockMerge,
     BlockSplit,
@@ -173,6 +186,7 @@ MAX_UPLOAD_BODY_BYTES = MAX_REFERENCE_IMAGE_BYTES + 64 * 1024
 _UPLOAD_PATH = re.compile(r"^/api/projects/[^/]+/library/uploads$")
 _VIDEO_UPLOAD_PATH = "/api/imports/video"
 _RESULT_UPLOAD_PATH = re.compile(r"^/api/projects/[^/]+/flow/results$")
+_PACKAGE_CHECK_PATH = re.compile(r"^/api/projects/[^/]+/assembly/capcut/verify$")
 _VOICE_UPLOAD_PATH = re.compile(r"^/api/projects/[^/]+/direction-notes/voice$")
 LIBRARY_SUBJECTS = {SubjectType.LIBRARY_ENTITY, SubjectType.LIBRARY_VARIANT, SubjectType.LIBRARY_REFERENCE}
 IMAGE_BODY = {
@@ -256,7 +270,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     actor = settings.reviewer_name
     handlers = Handlers(db, store, settings, actor)
     voice = VoiceHandlers(db, store, settings)
-    worker = Worker(db, {**handlers.as_dict(), **voice.as_dict()}, lease_s=60, poll_s=1.0)
+    montage = AssemblyHandlers(db, store, settings)
+    worker = Worker(
+        db, {**handlers.as_dict(), **voice.as_dict(), **montage.as_dict()}, lease_s=60, poll_s=1.0
+    )
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -334,6 +351,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 limit = MAX_UPLOAD_BODY_BYTES
             elif _RESULT_UPLOAD_PATH.match(request.url.path):
                 limit = flow.MAX_RESULT_BYTES + 64 * 1024
+            elif _PACKAGE_CHECK_PATH.match(request.url.path):
+                limit = assembly.MAX_PACKAGE_BYTES + 64 * 1024
             elif _VOICE_UPLOAD_PATH.match(request.url.path):
                 limit = direction.MAX_VOICE_BYTES + 64 * 1024
             else:
@@ -1577,6 +1596,110 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     def generation_result_content(result_id: str) -> FileResponse:
         path, mime = flow.result_file(db, store, result_id)
+        return FileResponse(path, media_type=mime)
+
+    # ------------------------------------------------------------ montagem: linha do tempo, prévia e CapCut (etapa 6)
+
+    @app.get(
+        "/api/projects/{project_id}/timeline",
+        tags=["montagem"],
+        response_model=TimelineView,
+        operation_id="get_timeline",
+        responses=ERRORS,
+        summary="Linha do tempo canônica: áudio original inteiro, clips aprovados, lacunas e conflitos",
+    )
+    def get_timeline(project_id: str) -> TimelineView:
+        return timeline_service.get_timeline(db, store, project_id)
+
+    @app.put(
+        "/api/projects/{project_id}/timeline/blocks/{block_id}/audio",
+        tags=["montagem"],
+        response_model=TimelineView,
+        operation_id="set_timeline_audio",
+        responses=ERRORS,
+        summary="Decide o áudio do vídeo gerado num bloco (mudo é o padrão)",
+    )
+    def set_timeline_audio(project_id: str, block_id: str, body: AudioChoice) -> TimelineView:
+        return timeline_service.set_audio_choice(db, store, project_id, block_id, body, actor)
+
+    @app.post(
+        "/api/projects/{project_id}/assembly/preview",
+        tags=["montagem"],
+        response_model=PreviewStarted,
+        status_code=202,
+        operation_id="start_assembly_preview",
+        responses=ERRORS,
+        summary="Põe na fila a prévia MP4 (FFmpeg) da linha do tempo atual",
+    )
+    def start_assembly_preview(project_id: str) -> PreviewStarted:
+        return assembly.start_preview(db, store, project_id, actor)
+
+    @app.post(
+        "/api/projects/{project_id}/assembly/capcut",
+        tags=["montagem"],
+        response_model=AssemblyOutputView,
+        status_code=201,
+        operation_id="create_capcut_package",
+        responses=ERRORS,
+        summary="Monta o pacote para o CapCut (mídia ordenada, áudio original, SRT, manifesto); não é draft nativo",
+    )
+    async def create_capcut_package(project_id: str) -> AssemblyOutputView:
+        return await run_in_threadpool(assembly.build_capcut_package, db, store, settings, project_id, actor)
+
+    @app.post(
+        "/api/projects/{project_id}/assembly/capcut/verify",
+        tags=["montagem"],
+        response_model=PackageCheck,
+        operation_id="verify_capcut_package",
+        responses={**ERRORS, 413: {"description": "Arquivo grande demais."}},
+        summary="Confere um pacote CapCut trazido de volta contra o projeto (IDs, revisões, tempos, arquivos)",
+        openapi_extra={
+            "requestBody": {
+                "required": True,
+                "content": {"application/zip": {"schema": {"type": "string", "format": "binary"}}},
+            }
+        },
+    )
+    async def verify_capcut_package(project_id: str, request: Request) -> PackageCheck:
+        with tempfile.TemporaryDirectory(dir=settings.data_dir) as folder:
+            target = Path(folder) / "pacote.zip"
+            size = 0
+            with target.open("wb") as handle:
+                async for chunk in request.stream():
+                    size += len(chunk)
+                    if size > assembly.MAX_PACKAGE_BYTES:
+                        return JSONResponse(  # type: ignore[return-value]
+                            status_code=413,
+                            content={
+                                "detail": {"code": "file_too_large", "message": "Arquivo grande demais."}
+                            },
+                        )
+                    handle.write(chunk)
+            return await run_in_threadpool(assembly.verify_capcut_package, db, store, project_id, target)
+
+    @app.post(
+        "/api/projects/{project_id}/assembly/final",
+        tags=["montagem"],
+        response_model=AssemblyOutputView,
+        status_code=201,
+        operation_id="finalize_assembly",
+        responses=ERRORS,
+        summary="Marca a montagem como final (só com todos os blocos cobertos, sem conflito e falas aprovadas)",
+    )
+    def finalize_assembly(project_id: str, body: FinalizeRequest) -> AssemblyOutputView:
+        return assembly.finalize(db, store, project_id, body, actor)
+
+    @app.head("/api/assembly-outputs/{output_id}/file", include_in_schema=False)
+    @app.get(
+        "/api/assembly-outputs/{output_id}/file",
+        tags=["montagem"],
+        operation_id="get_assembly_output_file",
+        responses=ERRORS,
+    )
+    def assembly_output_file(output_id: str, download: bool = False) -> FileResponse:
+        path, mime, name = assembly.output_file(db, store, output_id)
+        if download or mime == "application/zip":
+            return FileResponse(path, media_type=mime, filename=name)
         return FileResponse(path, media_type=mime)
 
     # ------------------------------------------------------------ notas de direção (voz)

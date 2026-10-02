@@ -4,7 +4,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { api, ApiError } from "../src/api/client";
-import type { FlowExport, GenerationResult } from "../src/api/types";
+import type { FlowExport, GenerationResult, TimelineClip, TimelineView } from "../src/api/types";
 import { ProductionPage } from "../src/pages/production/ProductionPage";
 import { block, workspace } from "./fixtures";
 import { PROJECT } from "./fixtures3";
@@ -78,12 +78,75 @@ function result(extra: Partial<GenerationResult> = {}): GenerationResult {
   };
 }
 
+function clip(position: number, extra: Partial<TimelineClip> = {}): TimelineClip {
+  return {
+    block_id: `b${position}`,
+    block_position: position,
+    block_revision: 1,
+    block_title: `Cena ${position}`,
+    timeline_start_us: (position - 1) * 5_000_000,
+    timeline_end_us: position * 5_000_000,
+    status: "missing",
+    status_label: "sem resultado aprovado",
+    result_id: null,
+    result_name: null,
+    result_sha256: null,
+    media_kind: null,
+    clip_duration_us: null,
+    source_in_us: 0,
+    source_out_us: 0,
+    fill_us: 5_000_000,
+    trimmed_us: 0,
+    has_generated_audio: false,
+    audio_policy: "mute",
+    audio_policy_label: "áudio gerado mudo (padrão)",
+    audio_policy_is_default: true,
+    speech_segment_ids: [],
+    ...extra,
+  };
+}
+
+function timeline(extra: Partial<TimelineView> = {}): TimelineView {
+  return {
+    project_id: PROJECT,
+    duration_us: 10_000_000,
+    audio_source: { media_id: "m1", file_name: "original.mp4", duration_us: 10_000_000, has_audio: true, policy: "áudio original inteiro" },
+    clips: [
+      clip(1, {
+        status: "short",
+        status_label: "mais curto que o bloco",
+        result_id: "r1",
+        result_name: "AL-3f9a2c-B01_a.mp4",
+        media_kind: "video",
+        clip_duration_us: 4_000_000,
+        source_out_us: 4_000_000,
+        fill_us: 1_000_000,
+        has_generated_audio: true,
+      }),
+      clip(2),
+    ],
+    issues: [
+      { kind: "speech_uncovered", severity: "conflict", block_id: "b1", block_position: 1, message: "Bloco 01: o clip acaba antes da fala. A fala não é esticada.", options: ["Gerar de novo com pelo menos 5 s"] },
+      { kind: "missing", severity: "conflict", block_id: "b2", block_position: 2, message: "Bloco 02 sem resultado aprovado: a cena falta (5 s).", options: [] },
+    ],
+    complete: false,
+    label: "prévia incompleta",
+    speech: { total: 3, approved: 1 },
+    final_blockers: ["Bloco 02 sem resultado aprovado: a cena falta (5 s).", "Falas: 1 de 3 aprovadas."],
+    timeline_sha256: "a".repeat(64),
+    outputs: [],
+    final: null,
+    ...extra,
+  };
+}
+
 describe("página Produção", () => {
   it("mostra o pacote, avisa vídeo mais curto e pede confirmação para trocar o aprovado", async () => {
     vi.spyOn(api, "getProject").mockResolvedValue(workspace({ blocks: [BLOCK] }));
     vi.spyOn(api, "listFlowExports").mockResolvedValue([EXPORT]);
     const approved = result({ id: "r0", original_name: "AL-3f9a2c-B01_ok.mp4", status: "approved", status_label: "aprovado", duration_delta_us: 0 });
     vi.spyOn(api, "listResults").mockResolvedValue([approved, result()]);
+    vi.spyOn(api, "getTimeline").mockResolvedValue(timeline());
     const decide = vi
       .spyOn(api, "decideResult")
       .mockRejectedValueOnce(new ApiError(422, "already_approved", "Já há um aprovado."))
@@ -105,5 +168,34 @@ describe("página Produção", () => {
     await waitFor(() => expect(decide).toHaveBeenCalledTimes(2));
     expect(decide).toHaveBeenNthCalledWith(1, "r1", 1, "approved");
     expect(decide).toHaveBeenNthCalledWith(2, "r1", 1, "approved", { replace: true });
+  });
+
+  it("montagem: pendências viram prévia incompleta, áudio do clip mudo por padrão e final bloqueado", async () => {
+    vi.spyOn(api, "getProject").mockResolvedValue(workspace({ blocks: [BLOCK] }));
+    vi.spyOn(api, "listFlowExports").mockResolvedValue([EXPORT]);
+    vi.spyOn(api, "listResults").mockResolvedValue([]);
+    vi.spyOn(api, "getTimeline").mockResolvedValue(timeline());
+    const audio = vi.spyOn(api, "setTimelineAudio").mockResolvedValue(timeline());
+    const final = vi.spyOn(api, "finalizeAssembly");
+    const user = userEvent.setup();
+    renderStudio(<ProductionPage projectId={PROJECT} />);
+
+    const summary = await screen.findByTestId("assembly-summary");
+    expect(summary).toHaveTextContent("prévia incompleta");
+    expect(summary).toHaveTextContent("falas aprovadas 1 de 3");
+    const issues = screen.getByTestId("assembly-issues");
+    expect(issues).toHaveTextContent("Conflito: Bloco 01: o clip acaba antes da fala. A fala não é esticada.");
+    expect(issues).toHaveTextContent("Saídas: Gerar de novo com pelo menos 5 s.");
+    const rows = screen.getAllByTestId("assembly-row");
+    expect(rows[0]).toHaveTextContent("usa 4,0 s, faltam 1,0 s");
+    const select = within(rows[0]!).getByLabelText("Áudio do clip do bloco 1");
+    expect(select).toHaveValue("mute");
+    await user.selectOptions(select, "generated");
+    expect(audio).toHaveBeenCalledWith(PROJECT, "b1", "generated");
+    expect(screen.getByRole("button", { name: "Montar prévia incompleta" })).toBeEnabled();
+    expect(screen.getByText("Não é um projeto (draft) do CapCut", { exact: false })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Marcar como final" })).toBeDisabled();
+    expect(screen.getByText("Falas: 1 de 3 aprovadas.")).toBeInTheDocument();
+    expect(final).not.toHaveBeenCalled();
   });
 });

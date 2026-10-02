@@ -1,10 +1,10 @@
 # STATUS — AlterLife Studio
 
 Fonte da verdade para retomada. Atualizado em 02/10/2026. **O usuário autorizou seguir com todas as etapas que não
-dependem do Windows e deixar as validações no Windows para o final.** As **etapas 4 (MCP e direção por voz) e 5
-(Flow assistido) foram entregues e testadas na nuvem** ([etapa 4](#etapa-4--mcp-e-direção-por-voz--entrega-02102026),
-[etapa 5](#etapa-5--flow-assistido--entrega-02102026)); a etapa 6 segue na mesma linha, só na parte que não depende
-do Windows. Todas as validações no Windows estão juntas em
+dependem do Windows e deixar as validações no Windows para o final.** As **etapas 4 (MCP e direção por voz), 5
+(Flow assistido) e 6 (montagem) foram entregues e testadas na nuvem** ([etapa 4](#etapa-4--mcp-e-direção-por-voz--entrega-02102026),
+[etapa 5](#etapa-5--flow-assistido--entrega-02102026), [etapa 6](#etapa-6--montagem-linha-do-tempo-prévia-e-capcut--entrega-02102026)),
+só na parte que não depende do Windows. Todas as validações no Windows estão juntas em
 [Validações no Windows acumuladas para o final](#validações-no-windows-acumuladas-para-o-final). A etapa 3 continua
 sem encerramento formal até o [roteiro curto](#roteiro-curto-de-validação-no-windows-fechamento-da-etapa-3) rodar no
 Windows (relatório comparativo e sons entregues em 01/10; tradução e OCR adiados; perfil preciso, tempos por palavra e
@@ -43,7 +43,11 @@ dispositivo registrados como limitações).
 - **Etapa 5 — Flow assistido entregue e testado na nuvem (02/10/2026):** pacote com os prompts aprovados e
   manifesto; importação e revisão dos arquivos gerados ([entrega](#etapa-5--flow-assistido--entrega-02102026)).
   Nada é gerado pelo estúdio. Formato da extensão e geração real ficam para o Windows, no final.
-- **Etapa 6 — autorizada na parte que não depende do Windows** (02/10/2026); próxima.
+- **Etapa 6 — montagem entregue e testada na nuvem (02/10/2026):** linha do tempo com o áudio original inteiro,
+  prévia MP4 e pacote para montar no CapCut à mão ([entrega](#etapa-6--montagem-linha-do-tempo-prévia-e-capcut--entrega-02102026)).
+  CapCut real e draft nativo ficam para o Windows, no final.
+- **Todas as etapas do plano estão entregues na parte que não depende do Windows.** O que falta é a
+  [lista acumulada de validações no Windows](#validações-no-windows-acumuladas-para-o-final).
 
 ## Requisitos futuros: documento de continuidade
 
@@ -74,8 +78,8 @@ custo a definir depois, sem serviço pago. Não é dependência da etapa 3. Índ
 
 ## Próxima ação
 
-1. **Claude:** etapa 6 na parte que não depende do Windows (linha do tempo, prévia MP4 e pacote CapCut), acumulando o que precisar do
-   Windows na [lista do final](#validações-no-windows-acumuladas-para-o-final).
+1. **Claude:** nada pendente na nuvem; aguardando o usuário. Tudo o que depende do Windows está na
+   [lista do final](#validações-no-windows-acumuladas-para-o-final).
 2. **Usuário, só no final:** a [lista acumulada de validações no Windows](#validações-no-windows-acumuladas-para-o-final)
    (inclui o [roteiro curto da etapa 3](#roteiro-curto-de-validação-no-windows-fechamento-da-etapa-3)).
 3. ~~Decidir a tabela B~~ — **decidido pelo usuário em 01/10/2026** ([decisões](#decisões-do-usuário-sobre-a-tabela-b-01102026)).
@@ -357,6 +361,63 @@ force push), e **acumular as validações Windows** em [Validações no Windows 
 | `scripts/mcp-config.ps1` | **Não executado** (sem PowerShell aqui) |
 | MCP, voz e TVideo real no Windows | **Não validado** → [lista acumulada](#validações-no-windows-acumuladas-para-o-final) |
 
+## Etapa 6 — montagem (linha do tempo, prévia e CapCut) — entrega (02/10/2026)
+
+Parte da etapa 6 que não depende do Windows, pela mesma autorização. **Nada gera mídia por modelo, nada abre o
+CapCut nem o Flow**: o estúdio só junta o que a pessoa aprovou na página Produção sobre o áudio original.
+
+### Decisões padrão tomadas (o usuário pode mudar)
+
+- A linha do tempo **não é guardada**: é calculada do estado atual (blocos, falas, resultados aprovados) e tem um
+  hash. Fonte de fala: o **áudio original inteiro**, sem corte nem mudança de velocidade. Cada bloco usa o resultado
+  aprovado dele, nos tempos do bloco no vídeo original.
+- Vídeo **mais longo** que o bloco é cortado no fim do bloco. **Mais curto** deixa uma lacuna (preto na prévia): se
+  uma fala continua dentro dela é **conflito** (a fala não é esticada), senão é **lacuna**. Diferença de até 40 ms
+  (pouco mais de um quadro) é tratada como arredondamento. Imagem fica parada o bloco inteiro (só aviso).
+- Bloco sem resultado aprovado ou com resultado desatualizado é **conflito** (cena faltando, cinza na prévia).
+- **Áudio do clip mudo por padrão**; a pessoa pode liberar por bloco (fica no histórico). Liberar num bloco com fala
+  é conflito de **dupla voz**.
+- Conflitos e lacunas tornam qualquer saída uma **“prévia incompleta”** (no nome do arquivo e na interface).
+  **Marcar como final** exige tudo coberto, sem conflito, e **todas as falas aprovadas**; confere o hash da linha do
+  tempo (mudou → nada é marcado).
+- **Prévia MP4** pelo FFmpeg em segundo plano (tarefa `render_preview`): H.264/AAC, proporção do original com no
+  máximo 960 de altura, 30 fps. A mesma linha do tempo reaproveita a prévia já feita.
+- **Pacote CapCut** (zip): `midia/` na ordem (`01_B01_….mp4`), `audio/audio-original.m4a`, `falas.srt`,
+  `tempos.csv`, `manifesto.json` (`alterlife.capcut_package/1`, `native_draft: false`, IDs, revisões e tempos em
+  µs) e `LEIA-ME.txt` com a montagem manual num projeto **novo**. **Conferir pacote** lê o zip de volta e diz se IDs,
+  revisões, tempos, decisões de áudio e arquivos ainda batem.
+- Draft nativo do CapCut: **não feito**. Só depois de inspecionar a instalação real e um projeto descartável no
+  Windows, e nunca sobrescrevendo projetos existentes.
+- Migração `0007_montagem.sql` (só acrescenta: decisões de áudio por bloco e saídas); arquivos em
+  `data/alterlife/projects/<id>/montagem/` (`previas/`, `capcut/`).
+
+### O que foi entregue
+
+- Backend: `domain/assembly.py`, `timeline/service.py` (linha do tempo), `timeline/outputs.py` (prévia, pacote,
+  conferência, final), `timeline/jobs.py` (tarefa), `exports/ffmpeg.py` (prévia), `exports/capcut.py` (pacote e
+  conferência). Rotas (tag "montagem"): `GET /api/projects/{id}/timeline`,
+  `PUT /api/projects/{id}/timeline/blocks/{bloco}/audio`, `POST /api/projects/{id}/assembly/preview`,
+  `POST /api/projects/{id}/assembly/capcut`, `POST /api/projects/{id}/assembly/capcut/verify`,
+  `POST /api/projects/{id}/assembly/final`, `GET /api/assembly-outputs/{id}/file`.
+- Interface: seção **3. Montagem** na página Produção (faixa por bloco, pendências com saídas editoriais, tabela com
+  tempos e áudio do clip, prévia com player e download, pacote CapCut, conferir pacote, marcar como final).
+- Selo: "Etapa 6 · montagem". Capturas `54-montagem-previa-incompleta.png` e `55-montagem-pacote-conferido.png`
+  (52 e 53 refeitas com a seção nova).
+
+### Entregue × executado × não validado
+
+| Item | Situação |
+| --- | --- |
+| Piloto: duração 69,4 s do áudio original; tudo faltando; final recusado | **Executado:** `tests/test_montagem.py` |
+| Clip menor que a fala → conflito; clip maior → cortado; áudio mudo por padrão; dupla voz | **Executado** (mesmo arquivo, vídeos sintéticos do FFmpeg) |
+| Prévia real pelo FFmpeg: áudio e vídeo medidos com **69,4 s** (diferença < 50 ms), “prévia incompleta” | **Executado** (mesmo arquivo e `e2e/fluxo-etapa6.spec.ts`) |
+| Pacote CapCut: IDs e tempos iguais à linha do tempo; conferido de volta; arquivo alterado detectado | **Executado** (idem) |
+| Final só com tudo coberto e falas aprovadas; hash diferente → 409 | **Executado** (idem) |
+| Interface (Vitest) e navegador real com axe | **Executado:** `tests/producao.test.tsx`, `e2e/fluxo-etapa6.spec.ts` |
+| Suítes completas | **Executado:** pytest 413 passaram e 35 pulados; Vitest 118; Playwright 13 |
+| Montar no **CapCut real** com o pacote; draft nativo | **Não validado** → [lista acumulada](#validações-no-windows-acumuladas-para-o-final) |
+| Prévia no FFmpeg do Windows (precisa do libx264) | **Não validado** (idem) |
+
 ## Etapa 5 — Flow assistido — entrega (02/10/2026)
 
 Parte da etapa 5 que não depende do Windows, pela mesma autorização da etapa 4. **Nada gera mídia, abre o Flow,
@@ -425,6 +486,16 @@ Da etapa 5:
    pacote; enquanto isso, conferir que o pacote atual (`prompts.txt`, referências) é usável à mão no Flow.
 8. Gerar 1–2 itens no Flow **com os seus créditos, quando decidir**, salvar com o prefixo `AL-…-B..`, importar e
    aprovar; conferir a duração medida e o aviso de mais curto que o planejado.
+
+Da etapa 6:
+
+9. Banco migra para a versão 7; na página Produção, **Montar prévia** termina e o player toca com a fala original
+   inteira (69,4 s no piloto); conferir que o FFmpeg instalado tem `libx264`.
+10. **Montar pacote CapCut**, abrir o zip e montar à mão num projeto **novo** do CapCut seguindo o `LEIA-ME.txt`
+    (áudio original em 0 s, mídia nos tempos de `tempos.csv`, legendas do `falas.srt` se a versão aceitar); dizer o
+    que foi difícil, para decidir sobre o draft nativo.
+11. *(Depois, se você autorizar)* inspecionar a instalação do CapCut e um projeto descartável para estudar o draft
+    nativo; nada é escrito em projetos existentes.
 
 ## Falha do frame final em 885f8c4 e correções (01/10/2026)
 

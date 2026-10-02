@@ -1,6 +1,10 @@
 // Cliente da API local. Erros do servidor chegam como { detail: { code, message, ... } }.
 import type {
   AdaptationOverview,
+  AssemblyOutput,
+  AudioPolicy,
+  PackageCheck,
+  TimelineView,
   AnalysisParams,
   AnalysisReport,
   AnalysisRunSummary,
@@ -318,6 +322,19 @@ export const api = {
       contentType: "application/octet-stream",
       fileName: file.name,
     }),
+  getTimeline: (projectId: string) => request<TimelineView>("GET", `/api/projects/${enc(projectId)}/timeline`),
+  setTimelineAudio: (projectId: string, blockId: string, policy: AudioPolicy) =>
+    request<TimelineView>("PUT", `/api/projects/${enc(projectId)}/timeline/blocks/${enc(blockId)}/audio`, { policy }),
+  startPreview: (projectId: string) =>
+    request<{ job_id: string; reused: boolean }>("POST", `/api/projects/${enc(projectId)}/assembly/preview`),
+  createCapcutPackage: (projectId: string) => request<AssemblyOutput>("POST", `/api/projects/${enc(projectId)}/assembly/capcut`),
+  verifyCapcutPackage: (projectId: string, file: File) =>
+    request<PackageCheck>("POST", `/api/projects/${enc(projectId)}/assembly/capcut/verify`, undefined, {
+      raw: file,
+      contentType: "application/zip",
+    }),
+  finalizeAssembly: (projectId: string, timelineSha: string) =>
+    request<AssemblyOutput>("POST", `/api/projects/${enc(projectId)}/assembly/final`, { expected_timeline_sha256: timelineSha }),
   assignResult: (resultId: string, expectedRevision: number, exportId: string, itemCode: string) =>
     request<GenerationResult>("POST", `/api/flow-results/${enc(resultId)}/assign`, {
       expected_revision: expectedRevision,
@@ -409,6 +426,8 @@ export const urls = {
   analysisFrame: (frameId: string) => `/api/analysis-frames/${encodeURIComponent(frameId)}/content`,
   flowPackage: (exportId: string) => `/api/flow-exports/${encodeURIComponent(exportId)}/package.zip`,
   result: (resultId: string) => `/api/flow-results/${encodeURIComponent(resultId)}/content`,
+  assemblyOutput: (outputId: string, download = false) =>
+    `/api/assembly-outputs/${encodeURIComponent(outputId)}/file${download ? "?download=true" : ""}`,
   directionAudio: (noteId: string) => `/api/direction-notes/${encodeURIComponent(noteId)}/audio`,
   export: (
     projectId: string,

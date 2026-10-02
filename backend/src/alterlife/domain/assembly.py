@@ -1,0 +1,135 @@
+"""Montagem (etapa 6): linha do tempo canônica, prévia MP4 e pacote para o CapCut. Nada aqui gera mídia nova
+por modelo: a prévia só junta o que a pessoa aprovou, por cima do áudio original.
+
+A linha do tempo segue os blocos atuais (tempos do vídeo original) com o **áudio original inteiro** como fonte de
+fala. Cada bloco recebe o resultado aprovado dele; o que falta, o que é curto demais e o que deixaria fala sem
+imagem aparece como pendência. O áudio do vídeo gerado vem **mudo por padrão**; a pessoa pode liberar por bloco.
+A fala nunca é esticada nem cortada.
+"""
+
+from __future__ import annotations
+
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+CAPCUT_FORMAT = "alterlife.capcut_package/1"
+INCOMPLETE_LABEL = "prévia incompleta"
+
+ClipStatus = Literal["ready", "short", "missing", "stale"]
+AudioPolicy = Literal["mute", "generated"]
+IssueKind = Literal[
+    "missing", "stale", "short", "speech_uncovered", "double_voice", "image_still", "coverage"
+]
+Severity = Literal["conflict", "warning", "info"]
+OutputKind = Literal["preview", "capcut", "final"]
+
+CLIP_STATUS_LABELS: dict[str, str] = {
+    "ready": "pronto",
+    "short": "mais curto que o bloco",
+    "missing": "sem resultado aprovado",
+    "stale": "resultado desatualizado",
+}
+AUDIO_POLICY_LABELS: dict[str, str] = {
+    "mute": "áudio gerado mudo (padrão)",
+    "generated": "áudio gerado liberado neste bloco",
+}
+
+
+class TimelineIssue(BaseModel):
+    kind: IssueKind
+    severity: Severity = Field(description="conflict e warning impedem marcar como final; info só avisa.")
+    block_id: str | None
+    block_position: int | None
+    message: str
+    options: list[str] = Field(
+        default_factory=list, description="Saídas editoriais possíveis (a pessoa decide)."
+    )
+
+
+class TimelineClip(BaseModel):
+    block_id: str
+    block_position: int
+    block_revision: int
+    block_title: str
+    timeline_start_us: int = Field(description="Início no tempo do vídeo original (= início do bloco).")
+    timeline_end_us: int
+    status: ClipStatus
+    status_label: str
+    result_id: str | None
+    result_name: str | None
+    result_sha256: str | None
+    media_kind: Literal["image", "video"] | None
+    clip_duration_us: int | None = Field(description="Duração do vídeo aprovado (None para imagem).")
+    source_in_us: int = 0
+    source_out_us: int = Field(description="Até onde o clip é usado (0 quando não há clip).")
+    fill_us: int = Field(description="Tempo do bloco sem imagem do clip (preenchido de preto na prévia).")
+    trimmed_us: int = Field(description="Sobra do clip cortada no fim do bloco.")
+    has_generated_audio: bool
+    audio_policy: AudioPolicy
+    audio_policy_label: str
+    audio_policy_is_default: bool
+    speech_segment_ids: list[str]
+
+
+class AssemblyOutputView(BaseModel):
+    id: str
+    project_id: str
+    kind: OutputKind
+    complete: bool
+    label: str = Field(description="“prévia incompleta” quando falta algo; senão o nome da saída.")
+    timeline_sha256: str
+    current: bool = Field(description="Feita com a linha do tempo atual.")
+    file_name: str | None
+    sha256: str | None
+    size_bytes: int | None
+    job_id: str | None
+    measured: dict[str, int | None] = Field(
+        default_factory=dict, description="Durações medidas na saída (µs): vídeo e áudio."
+    )
+    actor: str
+    created_at: str
+
+
+class TimelineView(BaseModel):
+    project_id: str
+    duration_us: int = Field(description="Duração do áudio original (a linha do tempo inteira).")
+    audio_source: dict[str, object] = Field(description="Mídia de onde vem a fala (o original), sem mudança.")
+    clips: list[TimelineClip]
+    issues: list[TimelineIssue]
+    complete: bool = Field(
+        description="Todos os blocos com clip aprovado cobrindo o bloco inteiro e sem conflito."
+    )
+    label: str
+    speech: dict[str, int] = Field(description="Falas: total e aprovadas.")
+    final_blockers: list[str] = Field(description="O que impede marcar a montagem como final.")
+    timeline_sha256: str
+    outputs: list[AssemblyOutputView]
+    final: AssemblyOutputView | None
+
+
+class AudioChoice(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    policy: AudioPolicy
+    note: str | None = Field(default=None, max_length=500)
+
+
+class FinalizeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    expected_timeline_sha256: str = Field(min_length=64, max_length=64)
+
+
+class PreviewStarted(BaseModel):
+    job_id: str
+    reused: bool = Field(description="Já havia uma prévia (ou tarefa) para esta mesma linha do tempo.")
+
+
+class PackageCheck(BaseModel):
+    format_ok: bool
+    project_matches: bool
+    same_timeline: bool = Field(description="IDs, revisões, tempos e resultados iguais aos de agora.")
+    files_ok: bool = Field(description="Arquivos do pacote batem com os hashes do manifesto.")
+    clips_checked: int
+    differences: list[str]
