@@ -60,6 +60,25 @@ from ..domain.direction import (
     VoiceNoteCreated,
 )
 from ..domain.errors import DomainError, ImportRejected, InvalidOperation, PayloadTooLarge, ToolUnavailable
+from ..domain.flow_queue import (
+    AttemptEvent,
+    BridgeStatus,
+    CandidateDecision,
+    CandidateReport,
+    DeliveredFile,
+    EventAnswer,
+    Heartbeat,
+    ItemAction,
+    NextAction,
+    PairingCode,
+    PairRequest,
+    PairResult,
+    PreflightItem,
+    PreflightRequest,
+    RunAction,
+    RunCreate,
+    RunView,
+)
 from ..domain.jobs import JobView
 from ..domain.library import (
     BlockCast,
@@ -131,7 +150,8 @@ from ..library import service as library
 from ..library.images import MAX_REFERENCE_IMAGE_BYTES
 from ..media.compat import create_compat_copy, frame_file, media_file
 from ..media.ffmpeg import probe_ffmpeg
-from ..production import flow
+from ..production import bridge, flow
+from ..production import queue as flow_queue
 from ..projects.service import create_project, get_workspace, list_projects, project_history, update_project
 from ..prompts import proposals as proposals_service
 from ..prompts import service as prompts
@@ -187,6 +207,8 @@ _UPLOAD_PATH = re.compile(r"^/api/projects/[^/]+/library/uploads$")
 _VIDEO_UPLOAD_PATH = "/api/imports/video"
 _RESULT_UPLOAD_PATH = re.compile(r"^/api/projects/[^/]+/flow/results$")
 _PACKAGE_CHECK_PATH = re.compile(r"^/api/projects/[^/]+/assembly/capcut/verify$")
+_BRIDGE_PREFIX = "/api/ponte/"
+_BRIDGE_FILE_PATH = re.compile(r"^/api/ponte/tentativas/[^/]+/arquivos$")
 _VOICE_UPLOAD_PATH = re.compile(r"^/api/projects/[^/]+/direction-notes/voice$")
 LIBRARY_SUBJECTS = {SubjectType.LIBRARY_ENTITY, SubjectType.LIBRARY_VARIANT, SubjectType.LIBRARY_REFERENCE}
 IMAGE_BODY = {
@@ -337,15 +359,32 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.middleware("http")
     async def local_guard(request: Request, call_next):
+        origin = request.headers.get("origin")
+        bridge_path = request.url.path.startswith(_BRIDGE_PREFIX)
+        # A extensão vinculada só fala com /api/ponte/ (e lá o token é conferido); o resto da API continua só para
+        # a própria interface. Página qualquer não entra em /api/ponte/.
+        if bridge_path and not bridge.is_extension_origin(origin):
+            return JSONResponse(
+                status_code=403,
+                content={
+                    "detail": {"code": "bridge_origin", "message": "Só a extensão vinculada usa esta rota."}
+                },
+            )
+        if not bridge_path and bridge.is_extension_origin(origin):
+            return JSONResponse(
+                status_code=403,
+                content={"detail": {"code": "origin_not_allowed", "message": "Origem não autorizada."}},
+            )
         if request.method in UNSAFE_METHODS:
-            origin = request.headers.get("origin")
-            if origin is not None and origin not in settings.allowed_origins:
+            if not bridge_path and origin is not None and origin not in settings.allowed_origins:
                 return JSONResponse(
                     status_code=403,
                     content={"detail": {"code": "origin_not_allowed", "message": "Origem não autorizada."}},
                 )
             length = request.headers.get("content-length")
-            if request.url.path == _VIDEO_UPLOAD_PATH:
+            if _BRIDGE_FILE_PATH.match(request.url.path):
+                limit = flow.MAX_RESULT_BYTES + 64 * 1024
+            elif request.url.path == _VIDEO_UPLOAD_PATH:
                 limit = settings.max_video_upload_bytes
             elif _UPLOAD_PATH.match(request.url.path):
                 limit = MAX_UPLOAD_BODY_BYTES
@@ -1586,6 +1625,151 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     def decide_generation_result(result_id: str, body: ResultDecision) -> GenerationResultView:
         return flow.decide_result(db, result_id, body, actor, store=store, settings=settings)
+
+    # ------------------------------------------------------------ fila do Flow pela extensão (complemento etapa 5)
+
+    @app.get(
+        "/api/flow-ponte", tags=["fila do flow"], response_model=BridgeStatus, operation_id="bridge_status",
+        summary="Extensão vinculada: disponível agora e Flow aberto?",
+    )  # fmt: skip
+    def get_bridge_status() -> BridgeStatus:
+        return bridge.status(db)
+
+    @app.post(
+        "/api/flow-ponte/codigo", tags=["fila do flow"], response_model=PairingCode, status_code=201,
+        operation_id="bridge_pairing_code", summary="Código de uso único para vincular a extensão",
+    )  # fmt: skip
+    def bridge_pairing_code() -> PairingCode:
+        return bridge.create_pairing_code(db)
+
+    @app.delete(
+        "/api/flow-ponte/vinculos/{link_id}", tags=["fila do flow"], status_code=204, operation_id="bridge_revoke",
+        responses=ERRORS, summary="Desfaz o vínculo de uma extensão",
+    )  # fmt: skip
+    def bridge_revoke(link_id: str) -> Response:
+        bridge.revoke(db, link_id)
+        return Response(status_code=204)
+
+    @app.post(
+        "/api/projects/{project_id}/flow-fila/conferencia", tags=["fila do flow"],
+        response_model=list[PreflightItem], operation_id="flow_queue_preflight", responses=ERRORS,
+        summary="O que cada cena vai enviar ao Flow (prompt e referências) e o que impede. Não grava nada",
+    )  # fmt: skip
+    def flow_queue_preflight(project_id: str, body: PreflightRequest) -> list[PreflightItem]:
+        return flow_queue.preflight(db, store, project_id, body.block_ids)
+
+    @app.post(
+        "/api/projects/{project_id}/flow-fila", tags=["fila do flow"], response_model=RunView, status_code=201,
+        operation_id="flow_queue_create", responses=ERRORS,
+        summary="Cria a fila (pronta, nada enviado): exportação de imagens da etapa 5 com as cenas escolhidas",
+    )  # fmt: skip
+    def flow_queue_create(project_id: str, body: RunCreate) -> RunView:
+        return flow_queue.create_run(db, store, project_id, body, actor)
+
+    @app.get(
+        "/api/projects/{project_id}/flow-fila", tags=["fila do flow"], response_model=RunView | None,
+        operation_id="flow_queue_current", responses=ERRORS, summary="A fila mais recente do projeto",
+    )  # fmt: skip
+    def flow_queue_current(project_id: str) -> RunView | None:
+        return flow_queue.current_run(db, project_id)
+
+    @app.post(
+        "/api/flow-filas/{run_id}/acao", tags=["fila do flow"], response_model=RunView, operation_id="flow_queue_action",
+        responses=ERRORS, summary="Iniciar (com confirmação de gasto), pausar ou parar a fila",
+    )  # fmt: skip
+    def flow_queue_action(run_id: str, body: RunAction) -> RunView:
+        return flow_queue.run_action(db, run_id, body, actor)
+
+    @app.post(
+        "/api/flow-filas/{run_id}/itens/{item_id}/acao", tags=["fila do flow"], response_model=RunView,
+        operation_id="flow_queue_item_action", responses=ERRORS,
+        summary="Por item: nova tentativa (gasta crédito), procurar de novo (não gasta) ou pular",
+    )  # fmt: skip
+    def flow_queue_item_action(run_id: str, item_id: str, body: ItemAction) -> RunView:
+        return flow_queue.item_action(db, run_id, item_id, body, actor)
+
+    # Rotas da extensão: origem chrome-extension:// (middleware) + token do vínculo (aqui).
+    def linked(request: Request) -> str:
+        return bridge.authenticate(
+            db, authorization=request.headers.get("authorization"), origin=request.headers.get("origin")
+        )
+
+    @app.post(
+        "/api/ponte/vincular", tags=["ponte da extensão"], response_model=PairResult, status_code=201,
+        operation_id="bridge_pair", responses=ERRORS, summary="A extensão troca o código do estúdio por um token",
+    )  # fmt: skip
+    def bridge_pair(body: PairRequest, request: Request) -> PairResult:
+        return bridge.pair(db, code=body.code, origin=request.headers.get("origin"), label=body.label)
+
+    @app.post(
+        "/api/ponte/batimento", tags=["ponte da extensão"], status_code=204, operation_id="bridge_heartbeat",
+        responses=ERRORS, summary="Sinal da extensão: está aberta e vê (ou não) um projeto do Flow",
+    )  # fmt: skip
+    def bridge_heartbeat(body: Heartbeat, request: Request) -> Response:
+        bridge.heartbeat(db, linked(request), body)
+        return Response(status_code=204)
+
+    @app.post(
+        "/api/ponte/proxima", tags=["ponte da extensão"], response_model=NextAction, operation_id="bridge_next",
+        responses=ERRORS, summary="Próxima tarefa: esperar, enviar (nada enviado ainda) ou verificar (já enviado)",
+    )  # fmt: skip
+    def bridge_next(request: Request) -> NextAction:
+        link = linked(request)
+        bridge.touch(db, link)
+        return flow_queue.next_action(db, store, link)
+
+    @app.get(
+        "/api/ponte/tentativas/{attempt_id}/referencias/{index}", tags=["ponte da extensão"],
+        operation_id="bridge_reference", responses=ERRORS, summary="Imagem de referência desta tentativa",
+    )  # fmt: skip
+    def bridge_reference(attempt_id: str, index: int, request: Request) -> Response:
+        data, mime = flow_queue.reference_file(db, store, linked(request), attempt_id, index)
+        return Response(content=data, media_type=mime)
+
+    @app.post(
+        "/api/ponte/tentativas/{attempt_id}/eventos", tags=["ponte da extensão"], response_model=EventAnswer,
+        operation_id="bridge_event", responses=ERRORS, summary="Andamento da tentativa (anexos conferidos, envio...)",
+    )  # fmt: skip
+    def bridge_event(attempt_id: str, body: AttemptEvent, request: Request) -> EventAnswer:
+        return flow_queue.record_event(db, store, linked(request), attempt_id, body)
+
+    @app.post(
+        "/api/ponte/tentativas/{attempt_id}/candidatos", tags=["ponte da extensão"],
+        response_model=CandidateDecision, operation_id="bridge_candidates", responses=ERRORS,
+        summary="Mídias vistas no projeto do Flow; o estúdio decide quais são desta tentativa",
+    )  # fmt: skip
+    def bridge_candidates(attempt_id: str, body: CandidateReport, request: Request) -> CandidateDecision:
+        return flow_queue.report_candidates(db, linked(request), attempt_id, body)
+
+    @app.post(
+        "/api/ponte/tentativas/{attempt_id}/arquivos", tags=["ponte da extensão"], response_model=DeliveredFile,
+        operation_id="bridge_file", responses=ERRORS,
+        summary="Imagem recuperada do Flow (cabeçalho X-Midia-Flow); importada como resultado a revisar",
+    )  # fmt: skip
+    async def bridge_file(attempt_id: str, request: Request, response: Response) -> DeliveredFile:
+        link = linked(request)
+        body = bytearray()
+        async for chunk in request.stream():
+            body.extend(chunk)
+            if len(body) > flow.MAX_RESULT_BYTES:
+                return JSONResponse(  # type: ignore[return-value]
+                    status_code=413,
+                    content={"detail": {"code": "file_too_large", "message": "Arquivo grande demais."}},
+                )
+        media = unquote(request.headers.get("x-midia-flow", ""))
+        delivered = await run_in_threadpool(
+            flow_queue.deliver_file, db, store, settings, link, attempt_id, media, bytes(body)
+        )
+        response.status_code = 201 if delivered.created else 200
+        return delivered
+
+    @app.post(
+        "/api/ponte/tentativas/{attempt_id}/concluir", tags=["ponte da extensão"], response_model=EventAnswer,
+        operation_id="bridge_finish", responses=ERRORS,
+        summary="Fim da recuperação: só conclui se todas as imagens atribuídas chegaram ao estúdio",
+    )  # fmt: skip
+    def bridge_finish(attempt_id: str, request: Request) -> EventAnswer:
+        return flow_queue.finish_attempt(db, linked(request), attempt_id)
 
     @app.head("/api/flow-results/{result_id}/content", include_in_schema=False)
     @app.get(
