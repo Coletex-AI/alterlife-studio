@@ -800,8 +800,9 @@ describe("biblioteca: imagens de referência para gerar no Flow", () => {
       items: [{ entity_id: ENTITY, variant_id: null, support_reference_ids: null }],
     });
     const file = new File([new Uint8Array([1, 2, 3])], "AL-abc123-R01_tentativa1.png", { type: "image/png" });
+    await user.type(within(pack).getByTestId("asset-model"), "Nano Banana 2");
     await user.upload(within(pack).getByTestId("asset-import"), file);
-    expect(imported).toHaveBeenCalledWith(PROJECT, file);
+    expect(imported).toHaveBeenCalledWith(PROJECT, file, "Nano Banana 2");
     expect(await within(pack).findByTestId("asset-imported")).toHaveTextContent("imagem ligada em rascunho");
   });
 });

@@ -101,6 +101,8 @@ interface RawBody {
   raw: Blob;
   contentType: string;
   fileName?: string;
+  /** Cabeçalhos extras (já codificados), ex.: o modelo usado numa geração. */
+  headers?: Record<string, string>;
 }
 
 async function request<T>(method: string, path: string, body?: unknown, rawBody?: RawBody): Promise<T> {
@@ -110,6 +112,7 @@ async function request<T>(method: string, path: string, body?: unknown, rawBody?
   if (rawBody) {
     headers["Content-Type"] = rawBody.contentType;
     if (rawBody.fileName) headers["X-Nome-Arquivo"] = encodeURIComponent(rawBody.fileName);
+    Object.assign(headers, rawBody.headers ?? {});
     payload = rawBody.raw;
   } else if (body !== undefined) {
     headers["Content-Type"] = "application/json";
@@ -350,11 +353,12 @@ export const api = {
     projectId: string,
     data: { art_direction: string; items: { entity_id: string; variant_id?: string | null; support_reference_ids?: string[] | null }[] },
   ) => request<AssetExportView>("POST", `/api/projects/${enc(projectId)}/asset-exports`, data),
-  importAssetResult: (projectId: string, file: File) =>
+  importAssetResult: (projectId: string, file: File, model?: string) =>
     request<AssetImportResult>("POST", `/api/projects/${enc(projectId)}/asset-results`, undefined, {
       raw: file,
       contentType: "application/octet-stream",
       fileName: file.name,
+      headers: model ? { "X-Modelo-Geracao": encodeURIComponent(model) } : undefined,
     }),
   importResult: (projectId: string, file: File) =>
     request<{ result: GenerationResult; created: boolean }>("POST", `/api/projects/${enc(projectId)}/flow/results`, undefined, {

@@ -133,4 +133,5 @@ class AssetImportResult(BaseModel):
     variant_name: str | None = None
     reference_id: str
     created: bool = Field(description="Falso quando a mesma imagem já estava ligada a este item.")
+    model: str | None = Field(default=None, description="Modelo usado no Flow, como informado por quem gerou.")
     message: str

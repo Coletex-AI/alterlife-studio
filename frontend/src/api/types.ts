@@ -1610,5 +1610,7 @@ export interface AssetImportResult {
   variant_name?: string | null;
   reference_id: string;
   created: boolean;
+  /** Modelo usado no Flow, como informado por quem gerou. */
+  model?: string | null;
   message: string;
 }

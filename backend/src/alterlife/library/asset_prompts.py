@@ -506,9 +506,19 @@ def asset_export_file(db: Database, store: MediaStore, export_id: str) -> tuple[
 
 
 def import_asset_result(
-    db: Database, store: MediaStore, project_id: str, content: bytes, file_name: str | None, actor: str
+    db: Database,
+    store: MediaStore,
+    project_id: str,
+    content: bytes,
+    file_name: str | None,
+    actor: str,
+    model: str | None = None,
 ) -> AssetImportResult:
-    """Liga uma imagem gerada ao item e à aparência do pacote, pelo prefixo AL-<código>-R<nn>. Entra em rascunho."""
+    """Liga uma imagem gerada ao item e à aparência do pacote, pelo prefixo AL-<código>-R<nn>. Entra em rascunho.
+
+    ``model``: o modelo usado no Flow, como informado por quem gerou (fica na origem do asset e na legenda).
+    """
+    model = " ".join((model or "").split())[:80] or None
     match = FILE_CODE_RE.search(file_name or "")
     if match is None:
         raise InvalidOperation(
@@ -536,7 +546,8 @@ def import_asset_result(
     uploaded = upload_reference_image(
         db, store, project_id, content, file_name, actor,
         provenance_extra={"kind": GENERATED_KIND, "asset_export": code, "item": item_code,
-                          "attempt": int(attempt.group(1)) if attempt else None},
+                          "attempt": int(attempt.group(1)) if attempt else None, "model": model,
+                          "model_source": "informado por quem gerou" if model else None},
     )  # fmt: skip
     existing = next(
         (r for r in entity.references if r.asset.id == uploaded.asset.id and r.variant_id == item.variant_id),
@@ -551,6 +562,7 @@ def import_asset_result(
         caption = (
             f"Gerada no Flow — pacote {code}, item {item_code}"
             + (f", tentativa {attempt.group(1)}" if attempt else "")
+            + (f", modelo {model} (informado)" if model else "")
             + f": {item.label}."
         )
         reference = attach_reference(
@@ -577,5 +589,6 @@ def import_asset_result(
         variant_name=item.variant_name,
         reference_id=reference_id,
         created=created,
+        model=model,
         message=message,
     )

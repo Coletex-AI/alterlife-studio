@@ -1089,7 +1089,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         openapi_extra={
             "requestBody": {
                 "required": True,
-                "description": "Bytes da imagem. Nome original no cabeçalho X-Nome-Arquivo (URL-encoded).",
+                "description": (
+                    "Bytes da imagem. Nome original no cabeçalho X-Nome-Arquivo e, opcional, o modelo usado no "
+                    "Flow em X-Modelo-Geracao (ambos URL-encoded)."
+                ),
                 "content": {"application/octet-stream": {"schema": {"type": "string", "format": "binary"}}},
             }
         },
@@ -1104,8 +1107,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     content={"detail": {"code": "file_too_large", "message": "Imagem grande demais (máximo 40 MB)."}},
                 )
         name = unquote(request.headers.get("x-nome-arquivo", "")) or None
+        model = unquote(request.headers.get("x-modelo-geracao", "")) or None
         return await run_in_threadpool(
-            asset_prompts.import_asset_result, db, store, project_id, bytes(body), name, actor
+            asset_prompts.import_asset_result, db, store, project_id, bytes(body), name, actor, model
         )
 
     @app.get(

@@ -293,6 +293,20 @@ plano **não** foram implementados).
   - **Corrigido no código:** a principal agora só é citada, e a imagem anexada serve só para copiar cabeça, rosto e
     cor da pele.
   - Entrega em `imagens-referencia\etapa2-12d57e\`.
+- **Etapa 2 das referências — feita:** `AL-12d57e-R01_tentativa1.jpg`, modelo **Nano Banana 2** (informado por
+  Coletex).
+  - Importada pela Biblioteca. **Novo:** o campo "Modelo usado no Flow" grava o modelo na origem do asset e na
+    legenda; teste incluído.
+  - Conferida e aprovada pelo agente como aparência "Depois".
+  - A `tentativa2` (informada como Nano Banana Pro) **é idêntica byte a byte** à tentativa1 (SHA-256 `7e08437a…`). Não
+    foi importada para não registrar um modelo falso; pendente até chegar o arquivo certo.
+  - Os arquivos estavam em `etapa2-12d57e\apoio\…` e foram copiados para `geradas\`.
+  - Modelo das imagens da etapa 1: não informado.
+- **Etapa 3 — pacote `a162cc`:** cartaz PROCURA-SE com a "Depois" aprovada anexada como "Figura retratada". Montado
+  pela interface.
+  - Antes, a ficha do cartaz foi para a revisão 5: tirei a menção à Jabuticaba "antes" de chita, que podia levar o
+    gerador a desenhar as duas.
+  - Entrega em `imagens-referencia\etapa3-a162cc\`.
 - **Próximos passos:**
   1. Coletex gera a etapa 1 no Flow e importa (ou me manda as imagens).
   2. Eu confiro o acabamento e aprovo; monto a etapa 2 (Depois, com a "antes" anexada).
@@ -472,7 +486,7 @@ custo a definir depois, sem serviço pago. Não é dependência da etapa 3. Índ
 
 ## Próxima ação
 
-0. **Prioridade atual:** [ensaio MCP de 1–2 blocos em português](#ensaio-mcp-de-1-2-blocos-em-português--02102026) — **incremento 6 entregue**: etapa 1 das referências feita e aprovada; aguardando Coletex gerar a **etapa 2** (Jabuticaba “Depois”, pacote `12d57e`) (`entrega-ensaio\adaptacao-jabuticaba-bloco01\imagens-referencia\`); antes: a adaptação do bloco 01 (`entrega-ensaio\adaptacao-jabuticaba-bloco01\`) e autorizar o push dos commits locais. Blocos 04–05 da novela aguardam.
+0. **Prioridade atual:** [ensaio MCP de 1–2 blocos em português](#ensaio-mcp-de-1-2-blocos-em-português--02102026) — **incremento 6 entregue**: etapa 1 das referências feita e aprovada; etapa 2 feita (Depois, Nano Banana 2); aguardando Coletex gerar a **etapa 3** (cartaz, pacote `a162cc`) (`entrega-ensaio\adaptacao-jabuticaba-bloco01\imagens-referencia\`); antes: a adaptação do bloco 01 (`entrega-ensaio\adaptacao-jabuticaba-bloco01\`) e autorizar o push dos commits locais. Blocos 04–05 da novela aguardam.
 1. **Claude:** aguardando o usuário depois das [correções da revisão de `bf35a4a`](#correções-da-revisão-de-bf35a4a--02102026).
    Decisão pendente do usuário: o que fazer com o defeito do CPython no `accept` (achado novo, abaixo).
    Tudo o que depende do Windows está na [lista do final](#validações-no-windows-acumuladas-para-o-final).

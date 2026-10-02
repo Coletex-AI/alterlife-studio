@@ -33,12 +33,11 @@ def _items(client, project):
     return {i["label"]: i for i in client.get(f"/api/projects/{project}/asset-prompts").json()["items"]}
 
 
-def _import(client, project, name, color):
-    return client.post(
-        f"/api/projects/{project}/asset-results",
-        content=png(64, 96, color),
-        headers={"content-type": "application/octet-stream", "x-nome-arquivo": quote(name)},
-    )
+def _import(client, project, name, color, model=None):
+    headers = {"content-type": "application/octet-stream", "x-nome-arquivo": quote(name)}
+    if model:
+        headers["x-modelo-geracao"] = quote(model)
+    return client.post(f"/api/projects/{project}/asset-results", content=png(64, 96, color), headers=headers)
 
 
 def _reference(client, project, reference_id):
@@ -105,12 +104,17 @@ def test_pacote_importacao_e_aparencia_com_o_mesmo_rosto(settings, db, store, pi
     assert _import(client, piloto, "foto.png", (1, 2, 3)).json()["detail"]["code"] == "missing_prefix"
     assert _import(client, piloto, "AL-ffffff-R01.png", (1, 2, 3)).json()["detail"]["code"] == "unknown_export"
     # Importar liga ao item, em rascunho, marcado como gerado; não aprova.
-    imported = _import(client, piloto, f"{item['file_prefix']}_tentativa2.png", (90, 20, 60))
+    imported = _import(client, piloto, f"{item['file_prefix']}_tentativa2.png", (90, 20, 60), "Nano Banana 2")
     assert imported.status_code == 200, imported.text
     result = imported.json()
+    assert result["model"] == "Nano Banana 2"
     assert result["created"] is True and result["variant_id"] is None and "rascunho" in result["message"]
     ref = _reference(client, piloto, result["reference_id"])
     assert ref["review"]["state"] == "draft" and "tentativa 2" in ref["caption"]
+    assert "modelo Nano Banana 2 (informado)" in ref["caption"]
+    with db.read() as conn:  # a origem do asset guarda o modelo informado
+        origin = json.loads(conn.execute("SELECT provenance_json FROM assets WHERE id = ?", (ref["asset"]["id"],)).fetchone()[0])
+    assert origin["kind"] == "asset_generation" and origin["model"] == "Nano Banana 2" and origin["attempt"] == 2
     again = _import(client, piloto, f"{item['file_prefix']}_tentativa2.png", (90, 20, 60)).json()
     assert again["created"] is False and again["reference_id"] == result["reference_id"]
     later_label = "Personagem: 6 verde — aparência “Depois da transformação”"

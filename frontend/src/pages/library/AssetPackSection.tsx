@@ -17,6 +17,7 @@ export function AssetPackSection({ projectId, version, onImported }: { projectId
   const [art, setArt] = useState<string | null>(null);
   const [chosen, setChosen] = useState<Set<string>>(new Set());
   const [support, setSupport] = useState<Record<string, string>>({});
+  const [model, setModel] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [imported, setImported] = useState<{ name: string; result?: AssetImportResult; error?: string }[]>([]);
@@ -67,7 +68,7 @@ export function AssetPackSection({ projectId, version, onImported }: { projectId
     const outcome: { name: string; result?: AssetImportResult; error?: string }[] = [];
     for (const file of Array.from(files)) {
       try {
-        outcome.push({ name: file.name, result: await api.importAssetResult(projectId, file) });
+        outcome.push({ name: file.name, result: await api.importAssetResult(projectId, file, model.trim() || undefined) });
       } catch (failure) {
         outcome.push({ name: file.name, error: errorMessage(failure) });
       }
@@ -152,6 +153,10 @@ export function AssetPackSection({ projectId, version, onImported }: { projectId
         <Button variant="primary" icon={PackageOpen} disabled={busy || chosen.size === 0} onClick={() => void create()}>
           Montar pacote de imagens ({chosen.size}) — não gasta créditos
         </Button>
+        <label className="field field--inline small">
+          <span className="field__label">Modelo usado no Flow (opcional)</span>
+          <input value={model} onChange={(e) => setModel(e.target.value)} placeholder="ex.: Nano Banana 2" maxLength={80} data-testid="asset-model" />
+        </label>
         <input
           ref={input}
           id={`asset-import-${projectId}`}
