@@ -417,6 +417,72 @@ plano **não** foram implementados).
    gravar “agent”. Na página Prompts, um item essencial aparece duas vezes no texto (em “Essencial” e em “Identidade”):
    é proposital (redundância), mas aumenta o texto em ~500 caracteres.
 
+## Encerramento do ensaio do piloto — 02/10/2026
+
+**Decisão de Coletex:** encerrar os testes do piloto e seguir com o desenvolvimento. O cartaz `b683f8` e um novo vídeo
+foram **cancelados**: os pacotes ficam como registro, sem geração. Projetos, arquivos, pacotes e histórico foram
+preservados: o piloto original, a novela e "Piloto — adaptação Jabuticaba (ensaio técnico)"
+(`c6ef9f3d-e1f7-4618-988d-c13e73f47afe`, 117 eventos, todos do agente: 114 pela interface e 3 pelo MCP).
+
+**O que este ensaio NÃO é:**
+- não é arte final aprovada: as aprovações no projeto de ensaio são do agente, como ensaio técnico;
+- não é um teste feito só pelo frontend: houve propostas de prompt pelo MCP, cálculos fora da interface (Identidade e
+  Estilo pelo modelo do Estúdio, só leitura) e scripts de interface (Playwright) operados pelo agente.
+
+### O que funcionou e foi realmente testado (com mídia real gerada por Coletex no Flow)
+
+- **Pacote exportado fiel à revisão aprovada:** texto byte a byte igual ao da revisão, anexos com o SHA-256 das
+  imagens aprovadas, sem frame do original no modo adaptação. Conferido nos pacotes de vídeo `024a32` e `211a4b`.
+- **Itens essenciais:** o cartaz vai primeiro nas imagens e no começo do texto. No vídeo `211a4b`, o cartaz apareceu
+  com a figura magra e o texto "PROCURA-SE / RECOMPENSA / R$ 500 MIL" em português.
+- **Limite por modelo:** o Omni recebeu 4 imagens nos dois vídeos.
+- **Imagens de referência pela Biblioteca:**
+  - pacotes de imagem (11 montados); importação pelo prefixo, com modelo informado e marca "gerada";
+  - dependência "antes → Depois → cartaz";
+  - substituição das referências SVG pelas geradas.
+  - Com as referências geradas, o Caju passou a manter castanha, bigode e calça bege no vídeo (comparação entre
+    `024a32` e `211a4b`).
+- **Fim da fala medido ao importar,** pela energia, conferido com transcrição em 6 vídeos reais. A montagem avisa
+  quando a fala passaria do fim do bloco.
+- **Rastreabilidade e autoria:** o histórico distingue o agente na interface do agente via MCP; nada foi atribuído a
+  Coletex.
+
+### Defeitos encontrados e corrigidos neste ensaio
+
+- Limite global de 3 imagens; a imagem e o vídeo agora têm limites por operação e por modelo.
+- Texto paralelo resumido que perdia o cartaz; agora o texto sai só do pacote exportado, com itens essenciais.
+- `silencedetect` não funcionava com o ruído real; trocado por medição de energia.
+- Referências SVG provisórias usadas como finais; agora os prompts de imagem saem das fichas, com pacote oficial e
+  importação.
+- **Contaminação no prompt de imagem:**
+  - a "antes" descrevia a "Depois";
+  - a variante transcrevia a principal;
+  - o cenário mencionava o cartaz;
+  - a lista genérica trazia "coroinha" e "as cores".
+- **Proporções:** as fichas pediam "baixa" antes e "alta" depois; a frase "copie só cabeça, rosto e cor" liberava as
+  proporções.
+- **Prompts repetitivos e conflitantes:** agora a variante gera um **prompt de edição** (Alterar × Preservar) e o
+  objeto com figura retratada gera um **prompt de retrato**.
+- Modelo de geração não registrado: agora entra com a importação.
+- Ator da interface sempre "Coletex": agora há a instância do agente com `ALTERLIFE_REVIEWER`.
+
+### Limitações ainda abertas
+
+- **Arte final não validada:** a "Depois" corrigida (`d30422`, tentativa2) foi aprovada só para o ensaio. O cartaz
+  correspondente não foi gerado, e o vídeo atual (`211a4b`) ainda tem o retrato alongado.
+- **Rastreabilidade:** a "Depois" aprovada foi gerada antes do pacote `d30422` existir, com um texto que não é o
+  exportado.
+- **`actor_kind`:** a decisão gravada pela interface fica "human" mesmo na instância do agente.
+- **"Manter o texto":** quando as fichas mudam, Identidade e Estilo continuam os antigos; foi preciso proposta MCP.
+- **Ação do "Preparar prompt":** em adaptação, ela copia a observação do vídeo original.
+- **Áudio não ouvido por Claude:** só transcrição e medição. Fica pendente a escuta de Coletex (voz, ambiente de feira,
+  sincronia labial, som vocal em 7,4–8,0 s).
+- **Nano Banana Pro:** a tentativa2 do `12d57e` era idêntica à tentativa1; o arquivo do Pro não veio.
+- **Ação de rejeitar:** sem nota; os resultados ficaram "a revisar".
+- **Aprovações:** muitas, uma a uma (sem aprovação agrupada). A delegação ao agente não está gravada no projeto.
+- **Defeito do CPython no `accept`:** continua monitorado, sem patch. Não se manifestou no uso normal do ensaio.
+- **Push:** nove commits locais aguardando autorização (de `0750359` a `88bd958`), mais os desta entrega.
+
 ## Correções da revisão de bf35a4a — 02/10/2026
 
 Rodada feita **na cópia local do Windows** (`C:\Users\Coletex\Desktop\AlterLife Studio\alterlife-studio`), sobre
@@ -571,7 +637,7 @@ custo a definir depois, sem serviço pago. Não é dependência da etapa 3. Índ
 
 ## Próxima ação
 
-0. **Prioridade atual:** [ensaio MCP de 1–2 blocos em português](#ensaio-mcp-de-1-2-blocos-em-português--02102026) — **incremento 6 entregue**: etapa 1 das referências feita e aprovada; vídeo `211a4b` registrado; nova “Depois” aprovada; aguardando Coletex gerar o cartaz (pacote `b683f8`) (`entrega-ensaio\adaptacao-jabuticaba-bloco01\imagens-referencia\`); antes: a adaptação do bloco 01 (`entrega-ensaio\adaptacao-jabuticaba-bloco01\`) e autorizar o push dos commits locais. Blocos 04–05 da novela aguardam.
+0. **Prioridade atual:** ensaio do piloto **encerrado** (ver [Encerramento](#encerramento-do-ensaio-do-piloto--02102026)); próxima entrega: entendimento narrativo do vídeo e Biblioteca assistida (plano consolidado, rodada 2).
 1. **Claude:** aguardando o usuário depois das [correções da revisão de `bf35a4a`](#correções-da-revisão-de-bf35a4a--02102026).
    Decisão pendente do usuário: o que fazer com o defeito do CPython no `accept` (achado novo, abaixo).
    Tudo o que depende do Windows está na [lista do final](#validações-no-windows-acumuladas-para-o-final).
