@@ -70,7 +70,10 @@ def test_prompt_de_imagem_sai_da_ficha_com_corpo_inteiro_e_dependencia(settings,
     # A aparência “Depois” só sai depois da imagem gerada e aprovada da aparência principal (mesmo rosto).
     later = items["Personagem: 6 verde — aparência “Depois da transformação”"]
     assert later["ready"] is False and "Gere, importe e aprove primeiro" in later["blockers"][0]
-    assert "A aparência principal NÃO entra nesta imagem" in later["text"]
+    assert "Esta aparência é a aparência principal com SÓ as mudanças descritas acima" in later["text"]
+    # Regressão (02/10): a aparência não pode liberar as proporções — estatura, tronco e pernas vêm da principal.
+    assert "estatura e proporções do corpo (tamanho da cabeça em relação ao corpo, comprimento do tronco" in later["text"]
+    assert "copie a cabeça, o rosto e a cor da pele; o resto segue" not in later["text"]
     assert six.style_spec[:30] not in later["text"]  # a descrição da principal não vai para a imagem da aparência
     prop = next(i for label, i in items.items() if label.startswith("Objeto:"))
     assert "em português, escrito exatamente assim" in prop["text"] and "da cabeça aos pés" not in prop["text"]
@@ -122,7 +125,8 @@ def test_pacote_importacao_e_aparencia_com_o_mesmo_rosto(settings, db, store, pi
     _approve_reference(client, piloto, result["reference_id"])
     later = _items(client, piloto)[later_label]
     assert later["ready"] is True and later["support"][0]["reference_id"] == result["reference_id"]
-    assert later["support"][0]["generated"] is True and "Mesmo item — 6 verde (aparência principal)" in later["text"]
+    assert later["support"][0]["generated"] is True and "Mesmo personagem — 6 verde (aparência principal)" in later["text"]
+    assert "no mesmo enquadramento e na mesma escala" in later["text"]
     assert _items(client, piloto)["Personagem: 6 verde"]["generated_count"] == 1
     second = client.post(
         f"/api/projects/{piloto}/asset-exports",
@@ -142,7 +146,7 @@ def test_pacote_importacao_e_aparencia_com_o_mesmo_rosto(settings, db, store, pi
         json={"art_direction": ART, "items": [{"entity_id": six.id, "variant_id": later["variant_id"],
               "support_reference_ids": [result["reference_id"], back["reference_id"]]}]},
     ).json()["items"][0]  # fmt: skip
-    assert "1. Mesmo item — 6 verde (aparência principal)" in redo["text"]
+    assert "1. Mesmo personagem — 6 verde (aparência principal)" in redo["text"]
     assert "2. Versão anterior desta imagem — 6 verde (Depois da transformação)" in redo["text"]
     assert redo["warnings"] == []
 

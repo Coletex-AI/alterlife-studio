@@ -132,9 +132,16 @@ def _role(
             "acessórios, composição, acabamento); onde o texto pedir outra coisa, siga o texto."
         )
     if ref_entity.id == target.id:
+        if target.kind == "character":
+            return (
+                f"Mesmo personagem — {ref_entity.name} ({where}): copie tudo o que a descrição desta imagem não manda "
+                "mudar — cabeça, rosto, cor da pele, acabamento, estatura e proporções do corpo (tamanho da cabeça em "
+                "relação ao corpo, comprimento do tronco, dos braços e das pernas) —, no mesmo enquadramento e na mesma "
+                "escala."
+            )
         return (
-            f"Mesmo item — {ref_entity.name} ({where}): copie exatamente a cabeça, o rosto, a cor da pele e o acabamento; "
-            "o resto segue o texto."
+            f"Mesmo item — {ref_entity.name} ({where}): copie tudo o que a descrição desta imagem não manda mudar "
+            "(forma, cores, acabamento)."
         )
     if target.kind == "prop":
         return (
@@ -154,10 +161,19 @@ def assemble_asset_text(
     if variant is not None:
         lines.append(f"Aparência nesta imagem — “{variant.name}”: {variant.variant_spec}")
         # Sem descrever a aparência principal: o que é mencionado (e a imagem anexada) tende a ir para o resultado.
-        lines.append(
-            "A aparência principal NÃO entra nesta imagem: da imagem anexada da aparência principal, copie a cabeça, o "
-            "rosto e a cor da pele; o resto segue a descrição acima."
-        )
+        if entity.kind == "character":
+            lines.append(
+                "Esta aparência é a aparência principal com SÓ as mudanças descritas acima. Da imagem anexada da "
+                "aparência principal, mantenha tudo o que não foi descrito como mudança: cabeça, rosto, cor da pele, "
+                "estatura e proporções do corpo (tamanho da cabeça em relação ao corpo, comprimento do tronco, dos braços "
+                "e das pernas). Mesmo enquadramento e mesma escala da imagem anexada: a cabeça fica do mesmo tamanho no "
+                "quadro. A roupa e os acessórios da aparência principal não entram."
+            )
+        else:
+            lines.append(
+                "Esta aparência é a aparência principal com SÓ as mudanças descritas acima; o resto da imagem anexada da "
+                "aparência principal se mantém."
+            )
     else:
         if entity.style_spec:
             lines.append(f"Aparência nesta imagem (principal): {entity.style_spec}")
