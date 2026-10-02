@@ -185,11 +185,12 @@ A barra superior leva às telas; cada uma tem uma tarefa:
 |---|---|
 | **Projetos** | escolher um projeto (capa, progresso e próximo passo de cada um) ou começar o primeiro |
 | **Novo projeto** | assistente em etapas: pacote, **vídeo do computador**, **link público** ou projeto vazio |
-| **Projeto** | quatro páginas, com os botões **Estúdio · Biblioteca · Prompts · Análise** abaixo do nome do projeto (abre pelo botão *Abrir estúdio*) |
+| **Projeto** | cinco páginas, com os botões **Estúdio · Biblioteca · Prompts · Análise · Produção** abaixo do nome do projeto (abre pelo botão *Abrir estúdio*) |
 | ↳ Estúdio | revisar e aprovar o vídeo: abas Storyboard, Transcrição, Sons ([fora das falas](#sons-fora-das-falas-aba-sons-do-estúdio)) e Histórico |
 | ↳ Biblioteca | cadastrar personagens, cenários e objetos e dizer onde aparecem ([Biblioteca](#biblioteca-etapa-2)) |
 | ↳ Prompts | preparar e revisar o prompt de cada cena ([Prompts](#prompts-etapa-2)) |
 | ↳ Análise | o que a análise automática encontrou, *Analisar de novo* e o relatório comparativo ([Análise](#página-análise-etapa-3)) |
+| ↳ Produção | pacote dos prompts aprovados para gerar no Flow e revisão dos arquivos gerados ([Produção](#produção-flow-assistido-etapa-5)) |
 | **Ambiente** | como o estúdio está rodando: servidor, pasta de dados e backup, FFmpeg, pastas de pacotes, revisor e as **ferramentas locais** (vTower, TVideo) |
 
 Os três botões ao lado de *Novo projeto* escolhem o tema: **escuro**, **claro** ou **seguir o sistema** (a escolha
@@ -520,6 +521,29 @@ resposta de volta.
    **Descartar proposta** não muda o prompt.
 
 Nada na etapa 2 gera imagem ou vídeo, usa o Flow ou chama APIs pagas.
+
+### Produção: Flow assistido (etapa 5)
+
+O estúdio **não gera nada, não abre o Flow, não usa a extensão e não gasta créditos**. Ele prepara o pacote e
+recebe de volta o que você gerou.
+
+1. **Pacote para gerar no Flow.** Escolha *Vídeos* ou *Imagens* e clique em *Montar pacote*. Entram só os prompts
+   **aprovados na revisão atual**; os outros blocos aparecem em *Blocos que ficaram de fora*, com o motivo. O zip
+   (*Baixar pacote*) traz `prompts.txt` (todos na ordem), um `.txt` por item, as referências aprovadas da
+   Biblioteca, o frame de enquadramento do original quando houver, `manifesto.json` (revisões exatas de prompt,
+   bloco e referências) e `LEIA-ME.txt`.
+2. **Gere no Flow com a sua extensão** e salve cada arquivo começando pelo **prefixo do item** mostrado no pacote
+   (ex.: `AL-3f9a2c-B03_tentativa1.mp4`). O formato próprio da extensão ainda não foi conferido no seu computador.
+3. **Resultados gerados.** *Importar arquivos gerados* aceita MP4, MOV, WebM, PNG, JPEG e WebP (até 500 MB cada).
+   Com o prefixo, o arquivo se liga sozinho ao item; sem ele, escolha o item no cartão e clique em *Ligar ao item*.
+   O mesmo arquivo importado de novo não duplica.
+4. **Revisar.** Os resultados ficam agrupados por bloco. *Aprovar* e *Rejeitar* são decisões suas; rejeitado
+   continua na lista. Aprovar um segundo arquivo para o mesmo bloco pede confirmação e o anterior fica
+   **substituído**. Vídeo mais curto que o planejado ganha aviso; o áudio do vídeo gerado fica mudo na montagem.
+   Se o prompt mudar depois da exportação, o resultado fica **desatualizado** e não pode ser aprovado: exporte de
+   novo e gere outra vez.
+
+Arquivos em `data/alterlife/projects/<id>/flow/` (`exportacoes/` e `resultados/`); tudo entra no histórico.
 
 ### Aprovar
 

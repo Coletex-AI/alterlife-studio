@@ -1,9 +1,10 @@
 # STATUS — AlterLife Studio
 
 Fonte da verdade para retomada. Atualizado em 02/10/2026. **O usuário autorizou seguir com todas as etapas que não
-dependem do Windows e deixar as validações no Windows para o final.** A **etapa 4 (MCP e direção por voz) foi
-entregue e testada na nuvem** ([entrega](#etapa-4--mcp-e-direção-por-voz--entrega-02102026)); as etapas 5 e 6
-seguem na mesma linha, só na parte que não depende do Windows. Todas as validações no Windows estão juntas em
+dependem do Windows e deixar as validações no Windows para o final.** As **etapas 4 (MCP e direção por voz) e 5
+(Flow assistido) foram entregues e testadas na nuvem** ([etapa 4](#etapa-4--mcp-e-direção-por-voz--entrega-02102026),
+[etapa 5](#etapa-5--flow-assistido--entrega-02102026)); a etapa 6 segue na mesma linha, só na parte que não depende
+do Windows. Todas as validações no Windows estão juntas em
 [Validações no Windows acumuladas para o final](#validações-no-windows-acumuladas-para-o-final). A etapa 3 continua
 sem encerramento formal até o [roteiro curto](#roteiro-curto-de-validação-no-windows-fechamento-da-etapa-3) rodar no
 Windows (relatório comparativo e sons entregues em 01/10; tradução e OCR adiados; perfil preciso, tempos por palavra e
@@ -39,7 +40,10 @@ dispositivo registrados como limitações).
 - **Etapa 4 — entregue e testada na nuvem (02/10/2026):** servidor MCP local (13 ferramentas, sem aprovação) e
   notas de direção por voz ([entrega](#etapa-4--mcp-e-direção-por-voz--entrega-02102026)). Validação no Windows
   acumulada para o final.
-- **Etapas 5 e 6 — autorizadas na parte que não depende do Windows** (02/10/2026).
+- **Etapa 5 — Flow assistido entregue e testado na nuvem (02/10/2026):** pacote com os prompts aprovados e
+  manifesto; importação e revisão dos arquivos gerados ([entrega](#etapa-5--flow-assistido--entrega-02102026)).
+  Nada é gerado pelo estúdio. Formato da extensão e geração real ficam para o Windows, no final.
+- **Etapa 6 — autorizada na parte que não depende do Windows** (02/10/2026); próxima.
 
 ## Requisitos futuros: documento de continuidade
 
@@ -70,8 +74,7 @@ custo a definir depois, sem serviço pago. Não é dependência da etapa 3. Índ
 
 ## Próxima ação
 
-1. **Claude:** etapas 5 e 6 na parte que não depende do Windows (exportação de prompts aprovados com manifesto e
-   importação de resultados do Flow; linha do tempo, prévia MP4 e pacote CapCut), acumulando o que precisar do
+1. **Claude:** etapa 6 na parte que não depende do Windows (linha do tempo, prévia MP4 e pacote CapCut), acumulando o que precisar do
    Windows na [lista do final](#validações-no-windows-acumuladas-para-o-final).
 2. **Usuário, só no final:** a [lista acumulada de validações no Windows](#validações-no-windows-acumuladas-para-o-final)
    (inclui o [roteiro curto da etapa 3](#roteiro-curto-de-validação-no-windows-fechamento-da-etapa-3)).
@@ -370,6 +373,68 @@ force push), e **acumular as validações Windows** em [Validações no Windows 
 | `scripts/mcp-config.ps1` | **Não executado** (sem PowerShell aqui) |
 | MCP, voz e TVideo real no Windows | **Não validado** → [lista acumulada](#validações-no-windows-acumuladas-para-o-final) |
 
+## Revisão Windows de 3caf25b (etapa 5) e correções (02/10/2026)
+
+Relato do usuário (cópia isolada no Windows; **não executado por mim**): caminho básico funciona; três correções
+antes do aceite. As três foram reproduzidas por testes que **falham no código de 3caf25b** e passam agora. Migração
+nova `0007_resultados_por_item.sql` (recria só `generation_results`, copiando os dados).
+
+| Achado | Correção | Regressão (`tests/test_flow.py`) |
+| --- | --- | --- |
+| Mesmos bytes com o prefixo de outro pacote voltavam ligados ao pacote antigo | Unicidade passa a ser por (projeto, hash, exportação, item): o arquivo é guardado uma vez, mas pode valer para itens diferentes; mesmo item (ou sem prefixo) continua sem duplicar; ligar à mão um item que já tem o mesmo arquivo é recusado (`already_linked`) | `test_mesmo_arquivo_com_prefixo_de_outro_pacote_cria_a_ligacao_nova` |
+| `approved_results` (entrada da montagem) incluía resultado desatualizado | Resultado cujo prompt mudou ou perdeu a aprovação **não entra**; a nova versão precisa ser gerada e revisada | `test_resultado_desatualizado_nao_entra_na_selecao_da_montagem` |
+| Arquivo com cabeçalho `ftypisom` sem vídeo válido podia ser aprovado | `media_check`: **ok**, **invalid** (arquivo comprovadamente inválido: aprovação recusada com `invalid_media`, a interface pede para substituir) e **unchecked** (o ffprobe faltou: a aprovação confere de novo antes e só passa se o vídeo for válido). Aprovação também recusa arquivo ausente da pasta (`file_missing`) | `test_video_invalido_nao_pode_ser_aprovado`, `test_video_sem_ferramenta_fica_por_conferir_e_e_conferido_ao_aprovar` (controle com vídeo válido), `test_arquivo_ausente_nao_pode_ser_aprovado` |
+
+As correções da etapa 4 (revisão de d988384) entram nesta branch por merge de `claude/etapa-4`. **Não validado:**
+migração 6 → 7 num banco real do Windows, geração real no Flow e formato da extensão ELTON-FLOW.
+
+## Etapa 5 — Flow assistido — entrega (02/10/2026)
+
+Parte da etapa 5 que não depende do Windows, pela mesma autorização da etapa 4. **Nada gera mídia, abre o Flow,
+usa a extensão ou gasta créditos**: o estúdio monta o pacote, o usuário gera com a extensão dele e traz os arquivos.
+
+### Decisões padrão tomadas (o usuário pode mudar)
+
+- **Formato da extensão ELTON-FLOW ainda não inspecionado** (está no Windows): o pacote usa um formato próprio e
+  neutro — `manifesto.json` (`alterlife.flow_export/1`, `generated: false`), `prompts.txt` (todos, na ordem),
+  `prompts/<prefixo>.txt` (um por item), `referencias/<item>/` (imagens aprovadas da Biblioteca),
+  `enquadramento/<item>.*` (frame do original como guia, quando houver) e `LEIA-ME.txt` ("NADA FOI GERADO").
+  Adaptar ao formato real da extensão fica para depois da inspeção no Windows.
+- Entra **só prompt aprovado na revisão atual**; os outros blocos aparecem como "de fora" com o motivo (sem prompt,
+  ainda não aprovado, aprovação desatualizada). Sem nenhum aprovado, recusa (`nothing_approved`).
+- Cada item tem um **prefixo de arquivo** `AL-<código da exportação>-B<nn>`: o arquivo gerado que voltar com esse
+  prefixo no nome se liga sozinho ao item; sem prefixo (ou de outro projeto) fica **sem item** até a pessoa escolher.
+- Resultado importado começa **a revisar**; só a pessoa aprova ou rejeita. Rejeitado **não some**. Um segundo
+  aprovado para o mesmo bloco **pede confirmação** e o anterior fica **substituído** (continua na lista). Se o prompt
+  mudar ou perder a aprovação depois da exportação, o resultado fica **desatualizado** e não pode ser aprovado.
+- Mesmo arquivo importado duas vezes (SHA-256) não duplica. Vídeo é medido pelo ffprobe (duração, tamanho, áudio) e
+  comparado com a duração planejada; o áudio gerado vai **mudo** na montagem (etapa 6). Limite de 500 MB por arquivo.
+- Dados em `data/alterlife/projects/<id>/flow/exportacoes/` e `flow/resultados/`; migração `0006_flow_resultados.sql`
+  (só acrescenta tabelas).
+
+### O que foi entregue
+
+- Backend: `domain/production.py`, `production/flow.py`, migração 0006 e rotas (tag "produção"):
+  `GET/POST /api/projects/{id}/flow/exports`, `GET /api/flow-exports/{id}/package.zip`,
+  `GET/POST /api/projects/{id}/flow/results` (corpo bruto + `X-Nome-Arquivo`),
+  `POST /api/flow-results/{id}/assign`, `POST /api/flow-results/{id}/decision`, `GET /api/flow-results/{id}/content`.
+  Eventos no histórico do projeto (exportação, importação, ligação, decisão).
+- Interface: nova página **Produção** do projeto (`#/projeto/<id>/producao`): montar e baixar o pacote; importar os
+  arquivos gerados; resultados agrupados por bloco, com aviso quando há mais de um, vídeo mais curto que o planejado
+  e resultado desatualizado; escolher o item, aprovar, rejeitar e trocar o aprovado com confirmação.
+- Selo da barra superior: "Etapa 5 · Flow assistido". Capturas `52-producao-resultados-para-escolher.png` e
+  `53-producao-resultado-aprovado.png` em `docs/capturas/`.
+
+### Entregue × executado × não validado
+
+| Item | Situação |
+| --- | --- |
+| Exportação, manifesto, zip, recusa sem aprovados; importação, prefixo, escolha, troca, rejeição, desatualizado; vídeo real (FFmpeg) | **Executado:** `tests/test_flow.py`, 5 testes |
+| Página Produção (Vitest) | **Executado:** `tests/producao.test.tsx` |
+| Navegador real: pacote → download → dois PNGs feitos pelo teste (não pelo Flow) → ligar, aprovar, rejeitar; axe | **Executado:** `e2e/fluxo-etapa5.spec.ts` |
+| Suítes completas | **Executado:** pytest 407 passaram e 35 pulados; Vitest 117; Playwright 12 |
+| Formato da extensão ELTON-FLOW, geração real no Flow, arquivos reais de volta | **Não validado** → [lista acumulada](#validações-no-windows-acumuladas-para-o-final) |
+
 ## Validações no Windows acumuladas para o final
 
 Por decisão do usuário (02/10/2026), as validações que dependem do Windows ficam para o fim, só quando necessárias.
@@ -383,6 +448,14 @@ Da etapa 3: o [roteiro curto](#roteiro-curto-de-validação-no-windows-fechament
 4. Aba **Direção**: gravar 5–10 s pelo microfone do Edge, transcrição pelo **TVideo real**, corrigir, confirmar;
    conferir que nenhuma tarefa nova além da transcrição apareceu. (Permissão de microfone para 127.0.0.1.)
 5. *(Opcional)* Codex ou Claude Desktop, se você usar.
+
+Da etapa 5:
+
+6. Banco migra para a versão 7 com backup (a 7 é a correção dos resultados por item); a página **Produção** abre no piloto.
+7. **Inspecionar a extensão ELTON-FLOW** (o formato que ela lê, como nomeia os arquivos que salva) para ajustar o
+   pacote; enquanto isso, conferir que o pacote atual (`prompts.txt`, referências) é usável à mão no Flow.
+8. Gerar 1–2 itens no Flow **com os seus créditos, quando decidir**, salvar com o prefixo `AL-…-B..`, importar e
+   aprovar; conferir a duração medida e o aviso de mais curto que o planejado.
 
 ## Falha do frame final em 885f8c4 e correções (01/10/2026)
 

@@ -1,0 +1,156 @@
+"""Produção (etapa 5): pacote para gerar no Flow e os resultados que voltam. Nada aqui gera mídia.
+
+A exportação leva só prompts aprovados na revisão atual, com um manifesto que liga cada item à revisão exata do
+prompt, do bloco e das referências. O resultado importado é associado a um item pelo código no nome do arquivo
+ou pela escolha da pessoa; só ela aprova ou rejeita, e um resultado de prompt que mudou depois fica desatualizado.
+"""
+
+from __future__ import annotations
+
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+MediaKind = Literal["image", "video"]
+Association = Literal["matched", "chosen", "unassigned"]
+ResultStatus = Literal["needs_review", "approved", "rejected", "superseded"]
+
+FLOW_EXPORT_FORMAT = "alterlife.flow_export/1"
+RESULT_STATUS_LABELS: dict[str, str] = {
+    "needs_review": "a revisar",
+    "approved": "aprovado",
+    "rejected": "rejeitado",
+    "superseded": "substituído",
+}
+MEDIA_KIND_LABELS: dict[str, str] = {"image": "imagem", "video": "vídeo"}
+
+
+class ExportedReference(BaseModel):
+    reference_id: str
+    reference_revision: int
+    entity_id: str
+    entity_name: str
+    entity_revision: int
+    variant_name: str | None = None
+    asset_id: str
+    sha256: str
+    caption: str = ""
+    file: str | None = Field(
+        default=None, description="Caminho dentro do pacote (ausente se o arquivo faltou)."
+    )
+
+
+class FlowExportItem(BaseModel):
+    code: str = Field(description="Código do item (ex.: B03).")
+    file_prefix: str = Field(description="Prefixo para nomear o arquivo gerado (ex.: AL-3f9a2c-B03).")
+    block_id: str
+    block_position: int
+    block_revision: int
+    block_title: str
+    prompt_id: str
+    prompt_revision: int
+    planned_duration_us: int
+    text: str
+    reference_versions: list[ExportedReference]
+    composition_frame: str | None = Field(
+        default=None,
+        description="Frame do vídeo original como guia de enquadramento (observação, não adaptação).",
+    )
+
+
+class SkippedBlock(BaseModel):
+    block_id: str
+    block_position: int
+    block_title: str
+    reason: str
+
+
+class FlowExportView(BaseModel):
+    id: str
+    project_id: str
+    code: str
+    media_kind: MediaKind
+    created_at: str
+    actor: str
+    items: list[FlowExportItem]
+    skipped: list[SkippedBlock]
+    package_sha256: str
+    note: str = "Pacote para gerar fora do estúdio: nada foi gerado e nenhum crédito foi gasto."
+
+
+class FlowExportCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    media_kind: MediaKind = "video"
+    block_ids: list[str] | None = Field(
+        default=None, description="Só estes blocos; vazio = todos os aprovados."
+    )
+
+
+class GenerationResultView(BaseModel):
+    id: str
+    project_id: str
+    media_kind: MediaKind
+    original_name: str | None
+    mime_type: str
+    sha256: str
+    size_bytes: int
+    duration_us: int | None
+    width: int | None
+    height: int | None
+    has_audio: bool | None
+    media_check: Literal["ok", "invalid", "unchecked"] = Field(
+        description="ok = conferido; invalid = arquivo inválido (não pode ser aprovado); unchecked = a ferramenta "
+        "faltou (é conferido de novo ao aprovar)."
+    )
+    media_problem: str | None
+    export_id: str | None
+    export_code: str | None
+    item_code: str | None
+    block_id: str | None
+    block_position: int | None = Field(
+        description="Posição atual do bloco (None se o bloco não existe mais)."
+    )
+    prompt_id: str | None
+    prompt_revision: int | None
+    planned_duration_us: int | None
+    duration_delta_us: int | None = Field(
+        description="Duração do vídeo menos a planejada (negativo = mais curto)."
+    )
+    association: Association
+    association_note: str | None
+    status: ResultStatus
+    status_label: str
+    stale: bool = Field(description="O prompt mudou (ou perdeu a aprovação) depois da exportação deste item.")
+    stale_reason: str | None
+    competing: int = Field(description="Outros resultados ainda válidos (não rejeitados) para o mesmo bloco.")
+    revision: int
+    decided_by: str | None
+    decided_at: str | None
+    decision_note: str | None
+    created_at: str
+
+
+class ResultImported(BaseModel):
+    result: GenerationResultView
+    created: bool = Field(description="Falso quando o mesmo arquivo já tinha sido importado.")
+
+
+class ResultAssign(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    expected_revision: int = Field(ge=1)
+    export_id: str
+    item_code: str = Field(min_length=1, max_length=10)
+
+
+class ResultDecision(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    expected_revision: int = Field(ge=1)
+    decision: Literal["approved", "rejected"]
+    note: str | None = Field(default=None, max_length=1000)
+    replace: bool = Field(
+        default=False,
+        description="Aprovar mesmo havendo outro aprovado para o bloco (o outro vira substituído).",
+    )

@@ -77,6 +77,14 @@ from ..domain.models import (
     SubjectType,
     Workspace,
 )
+from ..domain.production import (
+    FlowExportCreate,
+    FlowExportView,
+    GenerationResultView,
+    ResultAssign,
+    ResultDecision,
+    ResultImported,
+)
 from ..domain.prompts import (
     AdaptationOverview,
     BlockAdaptation,
@@ -113,6 +121,7 @@ from ..library import service as library
 from ..library.images import MAX_REFERENCE_IMAGE_BYTES
 from ..media.compat import create_compat_copy, frame_file, media_file
 from ..media.ffmpeg import probe_ffmpeg
+from ..production import flow
 from ..projects.service import create_project, get_workspace, list_projects, project_history, update_project
 from ..prompts import proposals as proposals_service
 from ..prompts import service as prompts
@@ -163,6 +172,7 @@ MAX_JSON_BODY_BYTES = 2 * 1024 * 1024
 MAX_UPLOAD_BODY_BYTES = MAX_REFERENCE_IMAGE_BYTES + 64 * 1024
 _UPLOAD_PATH = re.compile(r"^/api/projects/[^/]+/library/uploads$")
 _VIDEO_UPLOAD_PATH = "/api/imports/video"
+_RESULT_UPLOAD_PATH = re.compile(r"^/api/projects/[^/]+/flow/results$")
 _VOICE_UPLOAD_PATH = re.compile(r"^/api/projects/[^/]+/direction-notes/voice$")
 LIBRARY_SUBJECTS = {SubjectType.LIBRARY_ENTITY, SubjectType.LIBRARY_VARIANT, SubjectType.LIBRARY_REFERENCE}
 IMAGE_BODY = {
@@ -288,6 +298,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "description": "Vídeo novo por arquivo ou link e análise revisável (etapa 3).",
             },
             {
+                "name": "produção",
+                "description": "Flow assistido: pacote de prompts aprovados (nada é gerado) e resultados importados para revisão.",
+            },
+            {
                 "name": "direção",
                 "description": "Notas de direção por voz (transcrição local editável) ou digitadas; só valem após confirmação.",
             },
@@ -318,6 +332,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 limit = settings.max_video_upload_bytes
             elif _UPLOAD_PATH.match(request.url.path):
                 limit = MAX_UPLOAD_BODY_BYTES
+            elif _RESULT_UPLOAD_PATH.match(request.url.path):
+                limit = flow.MAX_RESULT_BYTES + 64 * 1024
             elif _VOICE_UPLOAD_PATH.match(request.url.path):
                 limit = direction.MAX_VOICE_BYTES + 64 * 1024
             else:
@@ -1447,6 +1463,121 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     def suggest_sounds(run_id: str) -> SoundSuggestionsResult:
         return sounds_service.suggest_from_run(db, run_id, actor)
+
+    # ------------------------------------------------------------ produção: Flow assistido (etapa 5)
+
+    @app.get(
+        "/api/projects/{project_id}/flow/exports",
+        tags=["produção"],
+        response_model=list[FlowExportView],
+        operation_id="list_flow_exports",
+        responses=ERRORS,
+    )
+    def list_flow_exports(project_id: str) -> list[FlowExportView]:
+        return flow.list_flow_exports(db, project_id)
+
+    @app.post(
+        "/api/projects/{project_id}/flow/exports",
+        tags=["produção"],
+        response_model=FlowExportView,
+        status_code=201,
+        operation_id="create_flow_export",
+        responses=ERRORS,
+        summary="Monta o pacote com os prompts aprovados e o manifesto (não gera nada, não gasta créditos)",
+    )
+    def create_flow_export(project_id: str, body: FlowExportCreate) -> FlowExportView:
+        return flow.create_flow_export(db, store, project_id, body, actor)
+
+    @app.get(
+        "/api/flow-exports/{export_id}/package.zip",
+        tags=["produção"],
+        operation_id="download_flow_export",
+        responses=ERRORS,
+    )
+    def download_flow_export(export_id: str) -> FileResponse:
+        path, name = flow.flow_export_file(db, store, export_id)
+        return FileResponse(path, media_type="application/zip", filename=name)
+
+    @app.get(
+        "/api/projects/{project_id}/flow/results",
+        tags=["produção"],
+        response_model=list[GenerationResultView],
+        operation_id="list_generation_results",
+        responses=ERRORS,
+    )
+    def list_generation_results(project_id: str) -> list[GenerationResultView]:
+        return flow.list_results(db, project_id)
+
+    @app.post(
+        "/api/projects/{project_id}/flow/results",
+        tags=["produção"],
+        response_model=ResultImported,
+        operation_id="import_generation_result",
+        responses={**ERRORS, 413: {"description": "Arquivo grande demais."}},
+        summary="Importa um arquivo gerado fora (vídeo ou imagem); liga ao item pelo prefixo AL-<código>-B<nn>",
+        openapi_extra={
+            "requestBody": {
+                "required": True,
+                "description": "Bytes do arquivo. Nome original no cabeçalho X-Nome-Arquivo (URL-encoded).",
+                "content": {"application/octet-stream": {"schema": {"type": "string", "format": "binary"}}},
+            }
+        },
+    )
+    async def import_generation_result(
+        project_id: str, request: Request, response: Response
+    ) -> ResultImported:
+        body = bytearray()
+        async for chunk in request.stream():
+            body.extend(chunk)
+            if len(body) > flow.MAX_RESULT_BYTES:
+                return JSONResponse(  # type: ignore[return-value]
+                    status_code=413,
+                    content={
+                        "detail": {
+                            "code": "file_too_large",
+                            "message": "Arquivo grande demais (máximo 500 MB).",
+                        }
+                    },
+                )
+        name = unquote(request.headers.get("x-nome-arquivo", "")) or None
+        result = await run_in_threadpool(
+            flow.import_result, db, store, settings, project_id, bytes(body), name, actor
+        )
+        response.status_code = 201 if result.created else 200
+        return result
+
+    @app.post(
+        "/api/flow-results/{result_id}/assign",
+        tags=["produção"],
+        response_model=GenerationResultView,
+        operation_id="assign_generation_result",
+        responses=ERRORS,
+        summary="Escolhe a qual item (bloco) o arquivo pertence",
+    )
+    def assign_generation_result(result_id: str, body: ResultAssign) -> GenerationResultView:
+        return flow.assign_result(db, result_id, body, actor)
+
+    @app.post(
+        "/api/flow-results/{result_id}/decision",
+        tags=["produção"],
+        response_model=GenerationResultView,
+        operation_id="decide_generation_result",
+        responses=ERRORS,
+        summary="Aprova ou rejeita um resultado (rejeitado continua na lista e no histórico)",
+    )
+    def decide_generation_result(result_id: str, body: ResultDecision) -> GenerationResultView:
+        return flow.decide_result(db, result_id, body, actor, store=store, settings=settings)
+
+    @app.head("/api/flow-results/{result_id}/content", include_in_schema=False)
+    @app.get(
+        "/api/flow-results/{result_id}/content",
+        tags=["produção"],
+        operation_id="get_generation_result_content",
+        responses=ERRORS,
+    )
+    def generation_result_content(result_id: str) -> FileResponse:
+        path, mime = flow.result_file(db, store, result_id)
+        return FileResponse(path, media_type=mime)
 
     # ------------------------------------------------------------ notas de direção (voz)
 
