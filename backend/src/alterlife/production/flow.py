@@ -40,6 +40,7 @@ from ..domain.timecode import format_seconds_ptbr
 from ..library.images import clean_original_name, inspect_image
 from ..media.probe import probe_media
 from ..projects.service import get_workspace, resolve_file
+from ..prompts.flow_refs import chosen_pairs, role_label
 from ..prompts.service import prompt_view_in, prompts_board
 from ..storage.database import Database, dumps, utc_now
 from ..storage.history import record_history
@@ -69,7 +70,7 @@ Como usar
 Conteúdo
 - prompts.txt: todos os itens, com prefixo, duração planejada e texto.
 - prompts/<item>.txt: o texto de cada item, sozinho.
-- referencias/<item>/: imagens da biblioteca usadas pelo prompt (material da adaptação).
+- referencias/<item>/: até 3 imagens da biblioteca para anexar no Flow; a função de cada uma está em prompts.txt.
 - enquadramento/<item>.*: frame do vídeo ORIGINAL usado como guia de enquadramento (observação, não adaptação).
 - manifesto.json: formato {format}; liga cada item à revisão exata do prompt, do bloco e das referências.
 
@@ -174,30 +175,27 @@ def create_flow_export(
             continue
         item_code = f"B{block.position:02d}"
         refs: list[ExportedReference] = []
-        for cast in prompt.dependencies.cast:
-            for ref in cast.references:
-                path = file_of(ref.asset_id)
-                name = (
-                    f"referencias/{item_code}/{ref.sha256[:12]}{path.suffix if path else ''}"
-                    if path
-                    else None
+        # Só as imagens escolhidas para esta geração (até 3); as outras ficam na Biblioteca.
+        for cast, ref in chosen_pairs(prompt.dependencies)[0]:
+            path = file_of(ref.asset_id)
+            name = f"referencias/{item_code}/{ref.sha256[:12]}{path.suffix if path else ''}" if path else None
+            if path and name:
+                files[name] = path
+            refs.append(
+                ExportedReference(
+                    reference_id=ref.reference_id,
+                    reference_revision=ref.reference_revision,
+                    entity_id=cast.entity_id,
+                    entity_name=cast.entity_name,
+                    entity_revision=cast.entity_revision,
+                    variant_name=cast.variant_name,
+                    asset_id=ref.asset_id,
+                    sha256=ref.sha256,
+                    caption=ref.caption,
+                    role_label=role_label(cast),
+                    file=name,
                 )
-                if path and name:
-                    files[name] = path
-                refs.append(
-                    ExportedReference(
-                        reference_id=ref.reference_id,
-                        reference_revision=ref.reference_revision,
-                        entity_id=cast.entity_id,
-                        entity_name=cast.entity_name,
-                        entity_revision=cast.entity_revision,
-                        variant_name=cast.variant_name,
-                        asset_id=ref.asset_id,
-                        sha256=ref.sha256,
-                        caption=ref.caption,
-                        file=name,
-                    )
-                )
+            )
         frame_name = None
         frame_path = file_of(prompt.dependencies.composition_frame_id)
         if frame_path:
@@ -248,6 +246,15 @@ def create_flow_export(
         lines += [
             f"[{item.file_prefix}] Bloco {item.block_position:02d} — {item.block_title} · {_seconds(item.planned_duration_us)}",
             item.text,
+            *(
+                [f"Imagens para anexar no Flow ({len(item.reference_versions)} de no máximo 3):"]
+                + [
+                    f"  {n}. {r.role_label} — {r.file or 'arquivo ausente'}"
+                    for n, r in enumerate(item.reference_versions, 1)
+                ]
+                if item.reference_versions
+                else ["Sem imagem de referência: vai só pelo texto."]
+            ),
             "",
         ]
     buffer = io.BytesIO()

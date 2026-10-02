@@ -381,6 +381,7 @@ function ScenePanel({ entry, block, workspace, entities, proposals, mark, onChan
         busy={busy}
         run={(fn) => void run(fn)}
         approveReference={approveReference}
+        onChanged={onChanged}
       />
 
       {prompt &&

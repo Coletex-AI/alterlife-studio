@@ -81,6 +81,7 @@ def test_ferramentas_do_plano_sem_aprovacao(server):
     for name in ("get_project", "get_storyboard", "get_transcript", "get_frame", "get_job", "list_prompts"):
         assert tools[name].annotations.read_only_hint is True
     assert tools["propose_storyboard_patch"].annotations.read_only_hint is False
+    assert tools["propose_library_item"].annotations.read_only_hint is False
 
 
 def test_le_o_piloto(server, db, store, piloto):  # noqa: F811
@@ -389,3 +390,80 @@ def test_banco_ausente_recusado(tmp_path: Path):
     assert done.stdout == ""
     assert "Banco do estúdio não encontrado" in done.stderr
     assert not target.exists()
+
+
+# ------------------------------------------------------------------ biblioteca: proposta em rascunho com evidência
+
+
+def test_proposta_de_item_da_biblioteca_vira_rascunho_com_evidencia(server, db, store, piloto):  # noqa: F811
+    from alterlife.library.service import library_view
+    from midia_sintetica import needs_ffmpeg  # noqa: F401 - o recorte usa o FFmpeg do computador
+
+    async def go():
+        async with Client(server) as client:
+            board = (await client.call_tool("get_storyboard", {"project_id": piloto})).structured_content
+            block, frame = _frame_of_block(board, 0)
+            far_block, far_frame = _frame_of_block(board, 5)
+            base = {
+                "project_id": piloto,
+                "kind": "setting",
+                "name": "Rua de terra",
+                "identity_spec": "Rua de terra com casa de madeira ao fundo.",
+                "block_ids": [block["id"]],
+                "agent": "Claude Code (teste)",
+                "evidence": [
+                    {
+                        "frame_id": frame["id"],
+                        "caption": "A rua ao fundo",
+                        "region": {"x": 0, "y": 0, "width": 64, "height": 64},
+                    }
+                ],
+            }
+            not_seen = await client.call_tool("propose_library_item", base)
+            await client.call_tool("get_frame", {"frame_id": frame["id"]})
+            await client.call_tool("get_frame", {"frame_id": far_frame["id"]})
+            outside = await client.call_tool(
+                "propose_library_item", {**base, "evidence": [{"frame_id": far_frame["id"], "caption": "x"}]}
+            )
+            bad_region = await client.call_tool(
+                "propose_library_item",
+                {
+                    **base,
+                    "evidence": [
+                        {
+                            "frame_id": frame["id"],
+                            "caption": "x",
+                            "region": {"x": 0, "y": 0, "width": 99999, "height": 64},
+                        }
+                    ],
+                },
+            )
+            ok = await client.call_tool("propose_library_item", base)
+            again = await client.call_tool(
+                "propose_library_item",
+                {**base, "identity_spec": "Texto que não pode sobrescrever o anterior."},
+            )
+            return not_seen, outside, bad_region, ok, again, block
+
+    not_seen, outside, bad_region, ok, again, block = run(go())
+    assert "[frame_not_received]" in error_text(not_seen)
+    assert "[frame_outside_blocks]" in error_text(outside)
+    assert "[region]" in error_text(bad_region)
+    created = data(ok)
+    assert created["created"] is True and created["blocks"] == [block["position"]]
+    assert len(created["references_added"]) == 1 and created["references_added"][0]["state"] == "draft"
+    caption = created["references_added"][0]["caption"]
+    assert "A rua ao fundo" in caption and "região x=0 y=0 64×64 px" in caption and "via MCP" in caption
+    repeated = data(again)
+    assert repeated["created"] is False and repeated["references_added"] == []  # mesma imagem: não duplica
+    entity = next(e for e in library_view(db, store, piloto).entities if e.name == "Rua de terra")
+    assert entity.review.state == ReviewState.DRAFT  # nada aprovado
+    assert (
+        entity.identity_spec == "Rua de terra com casa de madeira ao fundo."
+    )  # texto humano/anterior preservado
+    assert [b.block_id for b in entity.blocks] == [block["id"]]
+    assert len(entity.references) == 1 and entity.references[0].review.state == ReviewState.DRAFT
+    history = project_history(db, piloto)
+    assert any(
+        h.event_kind == "library_entity_created" and h.actor.startswith("agente via MCP") for h in history
+    )

@@ -522,6 +522,19 @@ export interface DependencyChange {
   message: string;
 }
 
+export interface FlowReference {
+  reference_id: string;
+  reference_revision: number;
+  asset_id: string;
+  sha256: string;
+  caption: string;
+  entity_id: string;
+  entity_name: string;
+  entity_kind: EntityKind;
+  variant_name?: string | null;
+  role_label: string;
+}
+
 export interface ApprovalBlocker {
   kind: "block" | "entity" | "variant" | "reference" | "field" | "dependencies";
   subject_id?: string | null;
@@ -539,6 +552,9 @@ export interface PromptView {
   text: string;
   /** Texto para imagem: sem câmera nem falas. */
   image_text?: string;
+  /** Imagens que vão ao Flow nesta geração (até 3), com a função de cada uma. */
+  flow_references?: FlowReference[];
+  flow_references_auto?: boolean;
   dependencies: PromptDependencies;
   changes: DependencyChange[];
   blockers: ApprovalBlocker[];

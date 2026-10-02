@@ -268,6 +268,11 @@ export const api = {
     promptId: string,
     data: { expected_revision: number; expected_block_revision: number; entity_versions: CastVersionRef[]; mode: "keep_fields" | "regenerate" },
   ) => request<PromptView>("POST", `/api/prompts/${enc(promptId)}/refresh`, data),
+  setFlowReferences: (promptId: string, expectedRevision: number, referenceIds: string[] | null) =>
+    request<PromptView>("PUT", `/api/prompts/${enc(promptId)}/flow-references`, {
+      expected_revision: expectedRevision,
+      reference_ids: referenceIds,
+    }),
   promptRevisions: (promptId: string) => request<PromptRevisionEntry[]>("GET", `/api/prompts/${enc(promptId)}/revisions`),
 
   importProposal: (projectId: string, file: Blob, fileName?: string) =>

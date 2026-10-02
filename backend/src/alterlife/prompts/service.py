@@ -34,6 +34,7 @@ from ..domain.prompts import (
     CastVersion,
     CastVersionRef,
     DependencyChange,
+    FlowReferencesUpdate,
     LibraryOverview,
     PromptCreate,
     PromptDependencies,
@@ -52,6 +53,7 @@ from ..storage.approvals import decision_summary, insert_decision
 from ..storage.database import Database, dumps, utc_now
 from ..storage.history import record_history
 from ..storyboard.queries import active_blocks, build_state, decisions_by_subject, project_row
+from .flow_refs import MAX_FLOW_REFERENCES, carry_selection, chosen_pairs, flow_references
 from .template import (
     TEMPLATE_VERSION,
     TemplateBlock,
@@ -363,6 +365,7 @@ def _blockers(
             )
         )
     library = ctx.library
+    chosen, _ = chosen_pairs(deps)  # só as imagens que vão ao Flow precisam estar aprovadas
     for cast in deps.cast:
         if cast.entity_id in library.entities:
             state = library.entity_review(cast.entity_id).state
@@ -386,7 +389,7 @@ def _blockers(
                         message=f"Aprove a variante “{cast.variant_name}” na biblioteca (agora: {STATE_WORDS[state]}).",
                     )
                 )
-        for ref in cast.references:
+        for ref in (r for c, r in chosen if c is cast):
             if ref.reference_id in library.references:
                 state = library.reference_review(ref.reference_id).state
                 if state != ReviewState.APPROVED:
@@ -428,6 +431,7 @@ def _snapshot(rev_row: sqlite3.Row) -> tuple[PromptFields, str, PromptDependenci
 
 def _view(ctx: _Context, prompt: sqlite3.Row, rev_row: sqlite3.Row, pending: int) -> PromptView:
     fields, text, deps = _snapshot(rev_row)
+    flow_refs = flow_references(deps)
     changes = _changes(ctx, deps)
     blockers = _blockers(ctx, deps, fields, changes)
     review = derive_item_review(
@@ -456,6 +460,8 @@ def _view(ctx: _Context, prompt: sqlite3.Row, rev_row: sqlite3.Row, pending: int
             mode="image",
         ),
         dependencies=deps,
+        flow_references=flow_refs[0],
+        flow_references_auto=flow_refs[1],
         changes=changes,
         blockers=blockers,
         can_approve=not blockers,
@@ -734,7 +740,7 @@ def refresh_prompt(
             )
         cast = _current_cast(ctx, block.id)
         _check_cast_versions(data.entity_versions, cast)
-        new_deps = _dependencies(ctx, block, cast)
+        new_deps = carry_selection(deps, _dependencies(ctx, block, cast))
         new_fields = draft_fields(_template_input(ctx, block)) if data.mode == "regenerate" else fields
         if new_deps == deps and new_fields == fields:
             return prompt_view_in(conn, prompt_id, ctx)
@@ -1004,3 +1010,59 @@ __all__ = [
     "update_prompt",
     "write_proposal_revision",
 ]
+
+
+def set_flow_references(
+    db: Database, prompt_id: str, data: FlowReferencesUpdate, actor: str = "revisor local"
+) -> PromptView:
+    """Escolhe quais imagens do elenco vão ao Flow (até 3) e com qual ordem. Cria revisão nova, em rascunho."""
+    with db.transaction() as conn:
+        prompt = _prompt_row(conn, prompt_id)
+        fields, _, deps = _snapshot(_current_revision_row(conn, prompt))
+        if prompt["revision"] != data.expected_revision:
+            raise RevisionConflict(
+                f"{_what(deps)} foi alterado (revisão atual {prompt['revision']}, esperada {data.expected_revision}). "
+                "Nada foi gravado; recarregue.",
+                current_revision=prompt["revision"],
+            )
+        ids = data.reference_ids
+        if ids is not None:
+            known = {ref.reference_id for cast in deps.cast for ref in cast.references}
+            if len(set(ids)) != len(ids):
+                raise InvalidOperation(
+                    "A mesma imagem aparece duas vezes na escolha.", code="flow_reference_repeated"
+                )
+            if len(ids) > MAX_FLOW_REFERENCES:
+                raise InvalidOperation(
+                    f"No máximo {MAX_FLOW_REFERENCES} imagens por geração.", code="flow_reference_limit"
+                )
+            unknown = [i for i in ids if i not in known]
+            if unknown:
+                raise InvalidOperation(
+                    "Só imagens do elenco desta cena (nas versões usadas pelo prompt) podem ir ao Flow. Atualize o "
+                    "prompt se acabou de acrescentar uma imagem.",
+                    code="flow_reference_unknown",
+                    references=unknown,
+                )
+        new_deps = deps.model_copy(update={"flow_reference_ids": ids})
+        if new_deps == deps:
+            return prompt_view_in(conn, prompt_id)
+        now = utc_now()
+        revision = _write_revision(
+            conn, prompt, fields, new_deps, change_kind="flow_references", changed=[],
+            provenance={"method": "flow_references", "automatic": ids is None}, base_state=ReviewState.DRAFT,
+            actor=actor, note=None, now=now,
+        )  # fmt: skip
+        view = prompt_view_in(conn, prompt_id)
+        summary = (
+            "escolha automática"
+            if ids is None
+            else "; ".join(f"{r.role_label}" for r in view.flow_references) or "nenhuma imagem"
+        )
+        record_history(
+            conn, prompt["project_id"], "prompt_flow_references",
+            f"Prompt do bloco {deps.block_position:02d}: imagens para o Flow — {summary}. As outras ficam na Biblioteca.",
+            actor, subject_type=SubjectType.PROMPT.value, subject_id=prompt_id, subject_revision=revision,
+            details={"reference_ids": ids}, now=now,
+        )  # fmt: skip
+        return view

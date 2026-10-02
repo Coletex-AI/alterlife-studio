@@ -125,6 +125,7 @@ from ..domain.production import (
 from ..domain.prompts import (
     AdaptationOverview,
     BlockAdaptation,
+    FlowReferencesUpdate,
     PromptCreate,
     PromptRefresh,
     PromptRevisionEntry,
@@ -161,7 +162,7 @@ from ..media.ffmpeg import probe_ffmpeg
 from ..production import bridge, flow
 from ..production import queue as flow_queue
 from ..production.playwright_bridge import _playwright_available, find_chrome, get_flow_pages
-from ..production.playwright_worker import PlaywrightManager, PLAYWRIGHT_LINK_ID, ensure_playwright_link
+from ..production.playwright_worker import PlaywrightManager, ensure_playwright_link
 from ..projects.service import create_project, get_workspace, list_projects, project_history, update_project
 from ..prompts import proposals as proposals_service
 from ..prompts import service as prompts
@@ -1120,6 +1121,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     def edit_prompt(prompt_id: str, body: PromptUpdate) -> PromptView:
         return prompts.update_prompt(db, prompt_id, body.expected_revision, body.patch, actor)
+
+    @app.put(
+        "/api/prompts/{prompt_id}/flow-references",
+        tags=["prompts"],
+        response_model=PromptView,
+        operation_id="set_prompt_flow_references",
+        responses=ERRORS,
+        summary="Escolhe até 3 imagens do elenco para ir ao Flow (as outras ficam na Biblioteca); nova revisão",
+    )
+    def prompt_flow_references(prompt_id: str, body: FlowReferencesUpdate) -> PromptView:
+        return prompts.set_flow_references(db, prompt_id, body, actor)
 
     @app.post(
         "/api/prompts/{prompt_id}/refresh",

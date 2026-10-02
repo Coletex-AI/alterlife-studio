@@ -30,12 +30,30 @@ from ..analysis import sounds as sounds_service
 from ..config import Settings
 from ..direction import service as direction
 from ..domain.errors import DomainError, InvalidOperation
+from ..domain.library import (
+    EntityBlockLink,
+    EntityBlocksUpdate,
+    EntityCreate,
+    EntityKind,
+    ReferenceAttach,
+    VariantCreate,
+)
 from ..domain.models import BlockPatch
 from ..domain.prompts import PROPOSAL_FORMAT
 from ..exports.storyboard import export_names, review_package_bytes
 from ..jobs import service as jobs_service
-from ..library.service import library_view
+from ..jobs.process import run_process
+from ..library.images import inspect_image
+from ..library.service import (
+    add_entity_variant,
+    attach_reference,
+    create_entity,
+    library_view,
+    set_entity_blocks,
+    upload_reference_image,
+)
 from ..media.compat import frame_file
+from ..media.probe import find_ffmpeg
 from ..projects.service import get_workspace, list_projects
 from ..prompts.proposals import import_prompt_proposal, list_proposals
 from ..prompts.service import prompts_board
@@ -533,6 +551,211 @@ def build_server(
             ),
         }
 
+    # ------------------------------------------------------------------ biblioteca: só proposta em rascunho
+
+    @server.tool(
+        title="Propor item da Biblioteca (rascunho)",
+        description=(
+            "Propõe um personagem, cenário ou objeto EM RASCUNHO, com os blocos onde aparece e imagens de "
+            "referência tiradas de frames que você recebeu por get_frame nesta sessão (inteiros ou recortados). "
+            "Use nome descritivo se o vídeo não disser o nome; não invente nome, parentesco ou profissão. "
+            "Identidade = o que não muda; aparência (opcional) = roupa/idade/forma nestes blocos. Se já existir um "
+            "item com o mesmo tipo e nome, o texto dele NÃO é alterado: só entram imagens e blocos novos. "
+            "Nada é aprovado: o usuário revisa na Biblioteca."
+        ),
+        annotations=PROPOSE,
+    )
+    def propose_library_item(
+        project_id: str,
+        kind: Annotated[str, Field(description="character, setting ou prop.")],
+        name: Annotated[str, Field(min_length=1, max_length=120)],
+        identity_spec: Annotated[
+            str, Field(min_length=1, max_length=4000, description="O que define o item.")
+        ],
+        evidence: Annotated[
+            list[dict[str, Any]],
+            Field(
+                min_length=1,
+                max_length=6,
+                description=(
+                    "Lista de {frame_id, caption, region?}: region = {x, y, width, height} em pixels do frame, "
+                    "para recortar só este item. caption diz o que a imagem mostra (e quem, se houver várias pessoas)."
+                ),
+            ),
+        ],
+        block_ids: Annotated[
+            list[str], Field(min_length=1, max_length=200, description="Blocos onde aparece.")
+        ],
+        agent: Annotated[str, Field(min_length=1, max_length=80, description="Seu nome, ex.: Claude Code.")],
+        style_spec: Annotated[str, Field(max_length=4000)] = "",
+        appearance_name: Annotated[str | None, Field(max_length=120)] = None,
+        appearance_spec: Annotated[str, Field(max_length=4000)] = "",
+        notes: Annotated[str, Field(max_length=4000, description="Dúvidas e o que é inferência.")] = "",
+    ) -> dict[str, Any]:
+        actor = _actor(agent)
+        try:
+            entity_kind = EntityKind(kind)
+        except ValueError as exc:
+            raise ToolError("[kind] Use character, setting ou prop.") from exc
+        try:
+            ws = get_workspace(db, store, project_id)
+        except DomainError as exc:
+            raise _fail(exc) from exc
+        blocks = {b.id: b for b in ws.blocks}
+        unknown = [b for b in block_ids if b not in blocks]
+        if unknown:
+            raise ToolError("[unknown_block] Blocos que não são deste projeto: " + ", ".join(unknown))
+        ffmpeg = find_ffmpeg(settings)
+        prepared: list[tuple[bytes, str, str]] = []  # (bytes, nome, legenda com a origem)
+        for index, item in enumerate(evidence):
+            frame_id = str(item.get("frame_id") or "")
+            seen = session.frames_viewed.get(frame_id)
+            if seen is None:
+                raise ToolError(
+                    f"[frame_not_received] O frame {frame_id} não foi recebido por get_frame nesta sessão."
+                )
+            if seen.project_id != project_id or seen.kind != "observed_frame":
+                raise ToolError(
+                    f"[frame_other_project] O frame {frame_id} não é um frame do vídeo deste projeto."
+                )
+            inside = [
+                b for b in block_ids if blocks[b].source_start_us <= seen.time_us < blocks[b].source_end_us
+            ]
+            if not inside:
+                raise ToolError(
+                    f"[frame_outside_blocks] O frame {frame_id} ({seen.time_us / 1e6:.2f} s) não cai em nenhum dos blocos "
+                    "citados: a evidência precisa ser de onde o item aparece."
+                )
+            caption = " ".join(str(item.get("caption") or "").split())
+            if not caption:
+                raise ToolError(f"[caption] evidence[{index}]: diga o que a imagem mostra.")
+            try:
+                path, _ = frame_file(db, store, frame_id)
+            except DomainError as exc:
+                raise _fail(exc) from exc
+            data = path.read_bytes()
+            info = inspect_image(data)
+            region = item.get("region")
+            where = f"frame inteiro {info.width}×{info.height}"
+            if region:
+                try:
+                    x, y, w, h = (int(region[k]) for k in ("x", "y", "width", "height"))
+                except (KeyError, TypeError, ValueError) as exc:
+                    raise ToolError(
+                        f"[region] evidence[{index}]: região precisa de x, y, width e height."
+                    ) from exc
+                if w < 32 or h < 32 or x < 0 or y < 0 or x + w > info.width or y + h > info.height:
+                    raise ToolError(
+                        f"[region] evidence[{index}]: região fora do frame ({info.width}×{info.height}) ou menor que 32 px."
+                    )
+                if ffmpeg is None:
+                    raise ToolError(
+                        "[ffmpeg_missing] Sem FFmpeg não dá para recortar; mande o frame inteiro."
+                    )
+                out = settings.data_dir / "tmp" / f"recorte-{frame_id}-{x}-{y}-{w}-{h}.png"
+                out.parent.mkdir(parents=True, exist_ok=True)
+                run = run_process(
+                    [ffmpeg, "-hide_banner", "-nostdin", "-loglevel", "error", "-y", "-i", str(path),
+                     "-vf", f"crop={w}:{h}:{x}:{y}", "-frames:v", "1", str(out)],
+                    timeout_s=60,
+                )  # fmt: skip
+                if run.returncode != 0 or not out.is_file():
+                    raise ToolError(f"[crop_failed] O FFmpeg não recortou o frame {frame_id}.")
+                data = out.read_bytes()
+                out.unlink(missing_ok=True)
+                where = f"região x={x} y={y} {w}×{h} px"
+            source = f"Frame {frame_id} ({seen.time_us / 1e6:.2f} s, bloco {blocks[inside[0]].position:02d}), {where}."
+            prepared.append(
+                (data, f"{frame_id}.png", f"{caption} — {source} Proposta de {agent} via MCP."[:1000])
+            )
+
+        try:
+            current = library_view(db, store, project_id)
+            key = " ".join(name.split()).casefold()
+            existing = next(
+                (
+                    e
+                    for e in current.entities
+                    if e.kind == entity_kind and " ".join(e.name.split()).casefold() == key
+                ),
+                None,
+            )
+            created = existing is None
+            if existing is None:
+                provenance = (
+                    f"Proposto por {agent} via MCP (rascunho; nada aprovado). Evidências: "
+                    + ", ".join(e["frame_id"] for e in evidence)
+                    + "."
+                )
+                entity = create_entity(
+                    db, store, project_id,
+                    EntityCreate(kind=entity_kind, name=name, identity_spec=identity_spec, style_spec=style_spec,
+                                 notes=(notes + "\n" if notes else "") + provenance),
+                    actor,
+                )  # fmt: skip
+            else:
+                entity = existing
+            variant_id = None
+            if appearance_name:
+                found = next(
+                    (v for v in entity.variants if v.name.casefold() == appearance_name.casefold()), None
+                )
+                variant_id = (
+                    found.id
+                    if found
+                    else add_entity_variant(
+                        db,
+                        store,
+                        entity.id,
+                        VariantCreate(name=appearance_name, variant_spec=appearance_spec),
+                        actor,
+                    ).id
+                )
+            links = {link.block_id: link.variant_id for link in entity.blocks}
+            for block_id in block_ids:
+                links.setdefault(block_id, variant_id)
+            set_entity_blocks(
+                db, store, entity.id,
+                EntityBlocksUpdate(blocks=[EntityBlockLink(block_id=b, variant_id=v) for b, v in links.items()]),
+                actor,
+            )  # fmt: skip
+            have = {r.asset.id for r in entity.references}
+            references = []
+            for data, file_name, caption in prepared:
+                asset = upload_reference_image(db, store, project_id, data, file_name, actor).asset
+                if asset.id in have:
+                    continue
+                have.add(asset.id)
+                ref = attach_reference(
+                    db,
+                    store,
+                    entity.id,
+                    ReferenceAttach(asset_id=asset.id, variant_id=variant_id, caption=caption),
+                    actor,
+                )
+                references.append({"id": ref.id, "caption": ref.caption, "state": ref.review.state.value})
+        except DomainError as exc:
+            raise _fail(exc) from exc
+        log.info(
+            "biblioteca: %s %s por %s (%d imagem(ns))",
+            "criado" if created else "completado",
+            name,
+            actor,
+            len(references),
+        )
+        return {
+            "entity_id": entity.id,
+            "created": created,
+            "variant_id": variant_id,
+            "references_added": references,
+            "blocks": sorted(blocks[b].position for b in links),
+            "result": (
+                "Rascunho criado: nada foi aprovado. O usuário revisa e aprova na Biblioteca."
+                if created
+                else "O item já existia: o texto dele não mudou; entraram só imagens e blocos novos. Nada foi aprovado."
+            ),
+        }
+
     # ------------------------------------------------------------------ exportação
 
     @server.tool(
@@ -582,5 +805,6 @@ TOOL_NAMES = (
     "list_jobs",
     "propose_storyboard_patch",
     "propose_prompt_revision",
+    "propose_library_item",
     "export_review_package",
 )

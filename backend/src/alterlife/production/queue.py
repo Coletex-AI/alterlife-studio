@@ -61,6 +61,7 @@ from ..domain.production import FlowExportCreate
 from ..domain.prompts import PromptDependencies, PromptFields
 from ..library.images import inspect_image
 from ..projects.service import resolve_file
+from ..prompts.flow_refs import chosen_pairs
 from ..prompts.service import prompt_view_in, prompts_board
 from ..prompts.template import assemble_text
 from ..storage.database import Database, dumps, utc_now
@@ -121,8 +122,10 @@ def _references(
     refs: list[QueueReference] = []
     problems: list[str] = []
     warnings: list[str] = []
+    chosen, _ = chosen_pairs(prompt.dependencies)  # só as imagens escolhidas para o Flow (até 3)
     for cast in prompt.dependencies.cast:
         kind = str(cast.entity_kind.value if hasattr(cast.entity_kind, "value") else cast.entity_kind)
+        mine = [ref for c, ref in chosen if c.entity_id == cast.entity_id and c.variant_id == cast.variant_id]
         label = ROLE_LABELS.get(kind, kind)
         variant = f" ({cast.variant_name})" if cast.variant_name else ""
         if not cast.references:
@@ -135,7 +138,12 @@ def _references(
                 warnings.append(
                     f"O {label} “{cast.entity_name}”{variant} vai só pela descrição (sem imagem)."
                 )
-        for ref in cast.references:
+        elif not mine:
+            warnings.append(
+                f"O {label} “{cast.entity_name}”{variant} vai só pela descrição nesta geração: as imagens dele ficam "
+                "na Biblioteca (não estão entre as 3 escolhidas)."
+            )
+        for ref in mine:
             data = _asset_bytes(store, assets, roots, ref.asset_id)
             problem = None
             if data is None:

@@ -147,6 +147,37 @@ class PromptDependencies(BaseModel):
     composition_frame_id: str | None = Field(
         default=None, description="Frame observado do vídeo original usado como guia de enquadramento."
     )
+    flow_reference_ids: list[str] | None = Field(
+        default=None,
+        max_length=3,
+        description="Imagens escolhidas para ir ao Flow (até 3, em ordem); vazio/omitido = escolha automática.",
+    )
+
+
+class FlowReference(BaseModel):
+    """Imagem que vai ao Flow com este prompt, com a função dela na geração."""
+
+    reference_id: str
+    reference_revision: int
+    asset_id: str
+    sha256: str
+    caption: str = ""
+    entity_id: str
+    entity_name: str
+    entity_kind: EntityKind
+    variant_name: str | None = None
+    role_label: str = Field(description="Função na geração, ex.: “Personagem: Maria (vestido azul)”.")
+
+
+class FlowReferencesUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    expected_revision: int = Field(ge=1)
+    reference_ids: list[str] | None = Field(
+        default=None,
+        max_length=3,
+        description="Até 3 imagens do elenco, em ordem; null = voltar à escolha automática.",
+    )
 
 
 class DependencyChange(BaseModel):
@@ -182,6 +213,11 @@ class PromptView(BaseModel):
         default="",
         description="Texto final para imagem: sem câmera nem falas; o quadro inicial (ou a ação) no lugar da ação.",
     )
+    flow_references: list[FlowReference] = Field(
+        default_factory=list,
+        description="Imagens que vão ao Flow nesta geração (até 3); as outras ficam na Biblioteca.",
+    )
+    flow_references_auto: bool = Field(default=True, description="A escolha das imagens é a automática.")
     dependencies: PromptDependencies
     changes: list[DependencyChange] = Field(
         description="Dependências que mudaram desde esta revisão. Com aprovação, ela fica desatualizada."

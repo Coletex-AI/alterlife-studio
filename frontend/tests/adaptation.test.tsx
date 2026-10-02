@@ -519,6 +519,27 @@ describe("prompts: página própria e sequência", () => {
     expect(decide).toHaveBeenCalledWith({ subject_type: "prompt", subject_id: "p1", subject_revision: 2, decision: "approved" });
   });
 
+  it("até 3 imagens por geração: mostra a função de cada uma, troca e deixa as outras na Biblioteca", async () => {
+    const user = userEvent.setup();
+    const refs = ["r1", "r2", "r3", "r4"].map((id, i) => ({ id, asset_id: `a${i + 1}`, revision: 1, state: "approved" as const, caption: `foto ${i + 1}` }));
+    const flow = refs.slice(0, 3).map((r) => ({
+      reference_id: r.id, reference_revision: 1, asset_id: r.asset_id, sha256: "ab", caption: r.caption,
+      entity_id: ENTITY, entity_name: "Rosinha", entity_kind: "character" as const, role_label: "Personagem: Rosinha",
+    }));
+    mockPrompts(prompt({ flow_references: flow, flow_references_auto: true }), [], [member({ references: refs })]);
+    const set = vi.spyOn(api, "setFlowReferences").mockResolvedValue(prompt({ revision: 3 }));
+    renderPrompts();
+    const picker = await screen.findByTestId("flow-refs");
+    expect(picker).toHaveTextContent("Imagens para o Flow nesta geração (3 de no máximo 3)");
+    expect(within(picker).getAllByTestId("flow-ref")).toHaveLength(3);
+    for (const li of within(picker).getAllByTestId("flow-ref")) expect(li).toHaveTextContent("Personagem: Rosinha");
+    expect(within(picker).getByText("Ficam na Biblioteca, fora desta geração (1)")).toBeInTheDocument();
+    expect(within(picker).getByRole("button", { name: "Usar nesta geração" })).toBeDisabled();
+    expect(picker).toHaveTextContent("tire uma acima para trocar");
+    await user.click(within(picker).getAllByRole("button", { name: "Tirar desta geração" })[0]!);
+    expect(set).toHaveBeenCalledWith("p1", 2, ["r2", "r3"]);
+  });
+
   it("prompt aprovado: o próximo passo aponta a Produção (pacote de vídeo)", async () => {
     const approved = prompt({ review: review("approved"), fields: { ...prompt().fields, camera: "Plano médio." } });
     mockPrompts(approved, [], undefined, workspace({ blocks: [block(1, 0, 4_000_000, { review: review("approved") })] }));

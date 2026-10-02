@@ -35,6 +35,7 @@ class ExportedReference(BaseModel):
     asset_id: str
     sha256: str
     caption: str = ""
+    role_label: str = Field(default="", description="Função da imagem na geração, ex.: “Personagem: Maria”.")
     file: str | None = Field(
         default=None, description="Caminho dentro do pacote (ausente se o arquivo faltou)."
     )

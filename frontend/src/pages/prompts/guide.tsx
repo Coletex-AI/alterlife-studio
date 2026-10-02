@@ -142,10 +142,11 @@ export function nextSteps(args: {
       });
     }
   }
+  const chosen = prompt?.flow_references ? new Set(prompt.flow_references.map((r) => r.reference_id)) : null;
   for (const member of entry.cast) {
     const total = member.references.length;
     member.references.forEach((ref, index) => {
-      if (ref.state === "approved") return;
+      if (ref.state === "approved" || (chosen && !chosen.has(ref.id))) return;
       steps.push({
         id: `reference-${ref.id}`,
         title:
@@ -287,6 +288,7 @@ export function SceneSummary({
   busy,
   run,
   approveReference,
+  onChanged,
 }: {
   projectId: string;
   block: BlockView;
@@ -296,6 +298,7 @@ export function SceneSummary({
   busy: boolean;
   run: (fn: () => Promise<void>) => void;
   approveReference: (member: CastMember, ref: ReferenceBrief) => Promise<void>;
+  onChanged: () => Promise<void>;
 }) {
   const frameId = prompt?.dependencies.composition_frame_id ?? block.frame_asset_ids[0] ?? null;
   const fields = prompt?.fields;
@@ -388,6 +391,8 @@ export function SceneSummary({
         </ul>
       )}
 
+      {prompt && prompt.flow_references && <FlowReferencesPicker prompt={prompt} entry={entry} busy={busy} run={run} onChanged={onChanged} />}
+
       <h4 className="scene-summary__sub">Falas da adaptação (pt-BR)</h4>
       {fields?.dialogue ? (
         <p className="scene-summary__dialogue" data-testid="scene-dialogue">
@@ -407,6 +412,116 @@ export function SceneSummary({
             ))}
           </ul>
         </details>
+      )}
+    </section>
+  );
+}
+
+// ------------------------------------------------------------------ imagens para o Flow (até 3)
+
+const MAX_FLOW = 3;
+
+/** Até 3 imagens por geração (o limite da modalidade do Flow em uso), com a função de cada uma; o resto fica na Biblioteca. */
+function FlowReferencesPicker({
+  prompt,
+  entry,
+  busy,
+  run,
+  onChanged,
+}: {
+  prompt: PromptView;
+  entry: BlockPromptEntry;
+  busy: boolean;
+  run: (fn: () => Promise<void>) => void;
+  onChanged: () => Promise<void>;
+}) {
+  const notify = useToast();
+  const chosen = prompt.flow_references ?? [];
+  const chosenIds = chosen.map((r) => r.reference_id);
+  const others = entry.cast.flatMap((member) =>
+    member.references.filter((ref) => !chosenIds.includes(ref.id)).map((ref) => ({ member, ref })),
+  );
+  const full = chosen.length >= MAX_FLOW;
+
+  async function save(ids: string[] | null, done: string) {
+    await api.setFlowReferences(prompt.id, prompt.revision, ids);
+    notify(`${done} O texto ganhou uma revisão nova: aprove o prompt de novo.`, "success");
+    await onChanged();
+  }
+
+  return (
+    <section className="flow-refs" aria-labelledby={`flow-refs-${prompt.id}`} data-testid="flow-refs">
+      <h4 className="scene-summary__sub" id={`flow-refs-${prompt.id}`}>
+        Imagens para o Flow nesta geração ({chosen.length} de no máximo {MAX_FLOW})
+        <span className="muted small"> · {prompt.flow_references_auto ? "escolha automática" : "escolhidas por você"}</span>
+      </h4>
+      {chosen.length === 0 ? (
+        <p className="muted small">Nenhuma imagem vai ao Flow: a geração usa só o texto.</p>
+      ) : (
+        <ol className="flow-refs__chosen">
+          {chosen.map((ref, index) => (
+            <li key={ref.reference_id} className="flow-ref" data-testid="flow-ref">
+              <span className="flow-ref__index mono">{index + 1}</span>
+              <img src={urls.asset(ref.asset_id)} alt={ref.caption || ref.role_label} loading="lazy" />
+              <div className="flow-ref__body">
+                <strong>{ref.role_label}</strong>
+                <span className="small muted" title={ref.caption}>
+                  {ref.caption || "Sem legenda."}
+                </span>
+              </div>
+              <Button
+                size="sm"
+                variant="ghost"
+                icon={X}
+                disabled={busy}
+                onClick={() =>
+                  run(() =>
+                    save(
+                      chosenIds.filter((id) => id !== ref.reference_id),
+                      `Imagem de “${ref.entity_name}” tirada desta geração (continua na Biblioteca).`,
+                    ),
+                  )
+                }
+              >
+                Tirar desta geração
+              </Button>
+            </li>
+          ))}
+        </ol>
+      )}
+      {others.length > 0 && (
+        <details className="flow-refs__others" open={chosen.length < MAX_FLOW || undefined}>
+          <summary>Ficam na Biblioteca, fora desta geração ({others.length})</summary>
+          {full && <p className="small muted">Já há {MAX_FLOW} imagens escolhidas: tire uma acima para trocar.</p>}
+          <ul className="flow-refs__list">
+            {others.map(({ member, ref }) => (
+              <li key={ref.id} className="flow-ref flow-ref--other">
+                <img src={urls.asset(ref.asset_id)} alt={ref.caption || `Imagem de ${member.name}`} loading="lazy" />
+                <div className="flow-ref__body">
+                  <strong>
+                    {KIND[member.kind] ?? "Item"}: {member.name}
+                    {member.variant_name ? ` (${member.variant_name})` : ""}
+                  </strong>
+                  <span className="small muted" title={ref.caption}>
+                    {ref.caption || "Sem legenda."}
+                  </span>
+                </div>
+                <Button
+                  size="sm"
+                  disabled={busy || full}
+                  onClick={() => run(() => save([...chosenIds, ref.id], `Imagem de “${member.name}” entra nesta geração.`))}
+                >
+                  Usar nesta geração
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+      {!prompt.flow_references_auto && (
+        <Button size="sm" variant="ghost" disabled={busy} onClick={() => run(() => save(null, "Voltou à escolha automática."))}>
+          Voltar à escolha automática
+        </Button>
       )}
     </section>
   );

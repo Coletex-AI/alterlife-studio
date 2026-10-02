@@ -410,13 +410,47 @@ def test_personagem_sem_imagem_e_limite_de_referencias(settings, db, store, pilo
         _ref(db, store, piloto, "6 verde", color)
     _ref(db, store, piloto, "7 dourado", (9, 9, 9))
     p4 = _criar_aprovado(db, store, piloto, 4)
+    # 4 imagens no elenco: a escolha automática leva 3 (uma de cada personagem primeiro); a quarta fica na Biblioteca.
+    assert len(p4.flow_references) == 3 and p4.flow_references_auto is True
+    assert [r.entity_name for r in p4.flow_references] == ["6 verde", "7 dourado", "6 verde"]
+    assert p4.flow_references[1].role_label.startswith("Personagem: 7 dourado")
     item = client.post(
         f"/api/projects/{piloto}/flow-fila/conferencia", json={"block_ids": [p4.block_id]}
     ).json()[0]
-    assert len(item["references"]) == 4 and item["ok"] is False
-    assert any(
-        "4 imagens de referência" in p and "Nenhuma é descartada sozinha" in p for p in item["problems"]
+    assert len(item["references"]) == 3 and item["ok"] is True, item["problems"]
+
+
+def test_escolher_ate_tres_imagens_para_o_flow_com_funcao(settings, db, store, piloto):  # noqa: F811
+    for color in ((1, 2, 3), (4, 5, 6)):
+        _ref(db, store, piloto, "6 verde", color)
+    _ref(db, store, piloto, "7 dourado", (9, 9, 9))
+    prompt = _criar_aprovado(db, store, piloto, 4)
+    ids = {(r.entity_name, r.sha256): r.reference_id for r in prompt.flow_references}
+    seven = next(i for (name, _), i in ids.items() if name == "7 dourado")
+    client = TestClient(create_app(settings), base_url=BASE)
+    url = f"/api/prompts/{prompt.id}/flow-references"
+    too_many = client.put(
+        url, json={"expected_revision": prompt.revision, "reference_ids": list(ids.values()) + ["x"]}
     )
+    assert too_many.status_code == 422
+    unknown = client.put(url, json={"expected_revision": prompt.revision, "reference_ids": ["nao-existe"]})
+    assert unknown.status_code == 422 and unknown.json()["detail"]["code"] == "flow_reference_unknown"
+    chosen = client.put(url, json={"expected_revision": prompt.revision, "reference_ids": [seven]})
+    assert chosen.status_code == 200, chosen.text
+    view = chosen.json()
+    # Revisão nova: a aprovação anterior fica desatualizada; é preciso aprovar de novo.
+    assert view["revision"] == prompt.revision + 1 and view["review"]["state"] == "stale"
+    assert view["flow_references_auto"] is False
+    assert [(r["entity_name"], r["role_label"]) for r in view["flow_references"]] == [
+        ("7 dourado", "Personagem: 7 dourado (Roupas rústicas)")
+    ]
+    # As outras imagens continuam na Biblioteca e no elenco.
+    cast = client.get(f"/api/projects/{piloto}/prompts").json()["entries"][3]["cast"]
+    assert sum(len(c["references"]) for c in cast) >= 3
+    back = client.put(url, json={"expected_revision": view["revision"], "reference_ids": None})
+    assert back.json()["flow_references_auto"] is True and len(back.json()["flow_references"]) == 3
+    history = client.get(f"/api/projects/{piloto}/history").json()
+    assert history[0]["event_kind"] == "prompt_flow_references"
 
 
 # ------------------------------------------------------------------ caminho completo
