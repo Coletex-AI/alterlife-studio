@@ -28,6 +28,8 @@ export type Route =
       entityId?: string;
       newKind?: EntityKindParam;
       step?: LibraryStep;
+      /** Biblioteca aberta a partir de uma cena em Prompts: o bloco para onde voltar. */
+      backBlockId?: string;
     };
 
 const KINDS: EntityKindParam[] = ["character", "setting", "prop"];
@@ -68,6 +70,7 @@ export function parseHash(hash: string): Route {
       entityId: library[2] && library[2] !== "novo" ? library[2] : undefined,
       newKind: library[2] === "novo" ? (KINDS.find((k) => k === kind) ?? "character") : undefined,
       step: (LIBRARY_STEPS as readonly string[]).includes(step ?? "") ? (step as LibraryStep) : undefined,
+      backBlockId: /^[\w-]{1,64}$/.test(params.get("voltar") ?? "") ? (params.get("voltar") as string) : undefined,
     };
   }
   const prompts = new RegExp(`^#/projeto/(${UUID})/prompts(?:/(${UUID}))?$`).exec(hash);
@@ -97,8 +100,14 @@ export const paths = {
   analysis: (id: string, runId?: string | null) => `#/projeto/${id}/analise${runId ? `?execucao=${runId}` : ""}`,
   library: (id: string) => `#/projeto/${id}/biblioteca`,
   production: (id: string) => `#/projeto/${id}/producao`,
-  libraryItem: (id: string, entityId: string, step?: LibraryStep) =>
-    `#/projeto/${id}/biblioteca/${entityId}${step ? `?passo=${step}` : ""}`,
+  /** Item da Biblioteca; com ``backBlockId``, a página mostra o caminho de volta para essa cena em Prompts. */
+  libraryItem: (id: string, entityId: string, step?: LibraryStep, backBlockId?: string) => {
+    const params = new URLSearchParams();
+    if (step) params.set("passo", step);
+    if (backBlockId) params.set("voltar", backBlockId);
+    const query = params.toString();
+    return `#/projeto/${id}/biblioteca/${entityId}${query ? `?${query}` : ""}`;
+  },
   libraryNew: (id: string, kind: EntityKindParam = "character") => `#/projeto/${id}/biblioteca/novo?tipo=${kind}`,
   prompts: (id: string, blockId?: string | null) => `#/projeto/${id}/prompts${blockId ? `/${blockId}` : ""}`,
   newProject: (options: { targetProjectId?: string; packageId?: string } = {}) => {

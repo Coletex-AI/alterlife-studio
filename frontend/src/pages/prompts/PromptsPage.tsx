@@ -1,10 +1,21 @@
-// Página de Prompts do projeto: Escolher cena → Conferir personagens e referências → Preparar texto → Revisar.
-// O prompt é só texto, montado de forma determinística a partir da cena e de quem aparece nela; nada aqui gera
-// imagem ou vídeo (a geração pelo Flow fica para a etapa 5). Agente e propostas ficam numa seção à parte.
-import { ArrowRight, Check, ChevronDown, Clapperboard, Download, FileText, ImageOff, RefreshCw, Save, Sparkles, TriangleAlert, Wand2 } from "lucide-react";
+// Página de Prompts do projeto. Cada cena mostra primeiro o que ela é (em português: o que acontece, quem aparece,
+// imagens, falas) e um único próximo passo; as pendências vêm com a ação que resolve cada uma; edição, versões e
+// histórico ficam recolhidos. O prompt é só texto; nada aqui gera imagem ou vídeo nem gasta créditos.
+import { ArrowRight, ChevronDown, Clapperboard, Download, FileText, History, ImageOff, PenLine, RefreshCw, Save, Sparkles, TriangleAlert, Users } from "lucide-react";
 import { useEffect, useMemo, useState, type FormEvent, type KeyboardEvent } from "react";
 import { api, ApiError, errorMessage, urls } from "../../api/client";
-import type { AdaptationOverview, BlockPromptEntry, BlockView, CastMember, EntityView, PromptField, PromptView, ProposalView, Workspace } from "../../api/types";
+import type {
+  AdaptationOverview,
+  BlockPromptEntry,
+  BlockView,
+  CastMember,
+  EntityView,
+  PromptField,
+  PromptView,
+  ProposalView,
+  ReferenceBrief,
+  Workspace,
+} from "../../api/types";
 import { useConfirm, useToast } from "../../components/feedback";
 import { ProjectCrumbs, ProjectNav } from "../../components/ProjectNav";
 import { ReviewCard, ReviewMeter, StatusBadge } from "../../components/ReviewStatus";
@@ -15,6 +26,7 @@ import { formatRange, formatSeconds } from "../../lib/time";
 import { useResource } from "../../lib/useResource";
 import { NavLink, paths, useLeaveGuard, useNavigation } from "../../navigation";
 import { sceneThumb } from "../library/model";
+import { AcceptedNote, editTarget, NextStepCard, nextSteps, ProposalCard, SceneSummary } from "./guide";
 import {
   buildPatch,
   CastEditor,
@@ -25,7 +37,6 @@ import {
   PromptText,
   ProposalCompare,
   ProposalImport,
-  VisualGuides,
   type FieldsDraft,
 } from "./parts";
 
@@ -89,8 +100,8 @@ export function PromptsPage({ projectId, blockId }: Props) {
         <div>
           <h1>Prompts</h1>
           <p className="page-header__lead">
-            O texto que descreve cada cena para uma geração futura. Aqui você só prepara e revisa o texto: nada gera imagem ou vídeo, e a
-            geração pelo Flow ainda não está ligada (etapa 5).
+            O texto que descreve cada cena para gerar no Flow. Aqui você confere a cena, resolve o que falta e aprova o texto; aprovar libera
+            o texto para o pacote do Flow na Produção. Nada aqui gera imagem ou vídeo nem gasta créditos.
           </p>
         </div>
         {data.entries.length > 0 && (
@@ -237,46 +248,6 @@ function SceneList({
 
 // ------------------------------------------------------------------ painel da cena
 
-interface Issue {
-  text: string;
-  to: string;
-  action: string;
-}
-
-/** O que impede a aprovação vindo da cena e da biblioteca, com o lugar para resolver. */
-export function sceneIssues(projectId: string, block: BlockView, cast: CastMember[]): Issue[] {
-  const issues: Issue[] = [];
-  if (block.review.state !== "approved") {
-    issues.push({ text: `A cena ${pad(block.position)} ainda não foi aprovada no Estúdio.`, to: paths.project(projectId, block.id), action: "Abrir no Estúdio" });
-  }
-  for (const member of cast) {
-    if (member.entity_state !== "approved") {
-      issues.push({
-        text: `“${member.name}” ainda não foi aprovado na Biblioteca${member.entity_state === "stale" ? " (mudou depois da aprovação)" : ""}.`,
-        to: paths.libraryItem(projectId, member.entity_id, "conferir"),
-        action: "Resolver na Biblioteca",
-      });
-    }
-    if (member.variant_id && member.variant_state && member.variant_state !== "approved") {
-      issues.push({
-        text: `A aparência “${member.variant_name}” de “${member.name}” ainda não foi aprovada.`,
-        to: paths.libraryItem(projectId, member.entity_id, "conferir"),
-        action: "Resolver na Biblioteca",
-      });
-    }
-    for (const ref of member.references) {
-      if (ref.state !== "approved") {
-        issues.push({
-          text: `A imagem ${ref.caption ? `“${ref.caption}” ` : ""}de “${member.name}” ainda não foi aprovada.`,
-          to: paths.libraryItem(projectId, member.entity_id, "imagens"),
-          action: "Resolver na Biblioteca",
-        });
-      }
-    }
-  }
-  return issues;
-}
-
 interface PanelProps {
   entry: BlockPromptEntry;
   block: BlockView;
@@ -296,29 +267,24 @@ function ScenePanel({ entry, block, workspace, entities, proposals, mark, onChan
   const [formDirty, setFormDirty] = useState(false);
   const prompt = entry.prompt ?? null;
   const label = `Prompt da cena ${pad(entry.position)}`;
-  const issues = sceneIssues(projectId, block, entry.cast);
   const thumb = sceneThumb(workspace, block);
 
-  const steps = [
-    { label: "Escolher cena", done: true },
-    { label: "Conferir personagens e referências", done: issues.length === 0 },
-    { label: "Preparar texto", done: !!prompt },
-    { label: "Revisar", done: prompt?.review.state === "approved" },
-  ];
-  const current = steps.findIndex((s) => !s.done);
-
-  async function create() {
+  async function run(fn: () => Promise<void>) {
     setBusy(true);
     setError(null);
     try {
-      const created = await api.createPrompt(block.id, { expected_block_revision: entry.revision, entity_versions: castVersions(entry.cast) });
-      notify(`${label} preparado (revisão ${created.revision}): revise e complete antes de aprovar.`);
-      await onChanged();
+      await fn();
     } catch (failure) {
       setError(errorMessage(failure));
     } finally {
       setBusy(false);
     }
+  }
+
+  async function create() {
+    const created = await api.createPrompt(block.id, { expected_block_revision: entry.revision, entity_versions: castVersions(entry.cast) });
+    notify(`${label} preparado (revisão ${created.revision}): revise e complete antes de aprovar.`);
+    await onChanged();
   }
 
   async function refresh(mode: "keep_fields" | "regenerate") {
@@ -337,23 +303,40 @@ function ScenePanel({ entry, block, workspace, entities, proposals, mark, onChan
       });
       if (!ok) return;
     }
-    setBusy(true);
-    setError(null);
-    try {
-      const saved = await api.refreshPrompt(prompt.id, {
-        expected_revision: prompt.revision,
-        expected_block_revision: entry.revision,
-        entity_versions: castVersions(entry.cast),
-        mode,
-      });
-      notify(`${label} passou a usar as versões atuais (revisão ${saved.revision}).`);
-      await onChanged();
-    } catch (failure) {
-      setError(errorMessage(failure));
-    } finally {
-      setBusy(false);
-    }
+    const saved = await api.refreshPrompt(prompt.id, {
+      expected_revision: prompt.revision,
+      expected_block_revision: entry.revision,
+      entity_versions: castVersions(entry.cast),
+      mode,
+    });
+    notify(`${label} passou a usar as versões atuais (revisão ${saved.revision}); o seu texto continua igual.`);
+    await onChanged();
   }
+
+  async function approveReference(member: CastMember, ref: ReferenceBrief) {
+    await api.decide({ subject_type: "library_reference", subject_id: ref.id, subject_revision: ref.revision, decision: "approved" });
+    notify(`Imagem de “${member.name}” aprovada (revisão ${ref.revision}).`, "success");
+    await onChanged();
+  }
+
+  async function approvePrompt() {
+    if (!prompt) return;
+    await api.decide({ subject_type: "prompt", subject_id: prompt.id, subject_revision: prompt.revision, decision: "approved" });
+    notify(`${label} aprovado (revisão ${prompt.revision}). Ele já pode entrar no pacote do Flow.`, "success");
+    await onChanged();
+  }
+
+  const steps = nextSteps({
+    projectId,
+    block,
+    entry,
+    prompt,
+    proposals,
+    formDirty,
+    handlers: { create, refresh, approveReference, approvePrompt },
+  });
+  const fieldTrouble = formDirty || (prompt?.blockers ?? []).some((b) => b.kind === "field");
+  const readyToApprove = steps[0]?.id === "approve";
 
   return (
     <section className="block-panel prompt-scene" aria-label={label}>
@@ -366,10 +349,12 @@ function ScenePanel({ entry, block, workspace, entities, proposals, mark, onChan
             Cena {pad(entry.position)} de {pad(workspace.blocks.length)} · <span className="mono">{formatRange(block.source_start_us, block.source_end_us)}</span>
           </p>
           <h2 className="block-panel__title">
-            {block.title} {prompt && <span className="block-panel__rev mono">prompt revisão {prompt.revision}</span>}
+            {block.title}{" "}
+            {prompt ? <StatusBadge state={prompt.review.state} /> : <span className="badge badge--none">Sem prompt</span>}
           </h2>
           <p className="block-panel__origin">
-            Cena no Estúdio: revisão {block.revision} · <StatusBadge state={block.review.state} />{" "}
+            {prompt ? `Texto na revisão ${prompt.revision}` : "Ainda sem texto"} · cena no Estúdio: revisão {block.revision}{" "}
+            <StatusBadge state={block.review.state} compact />{" "}
             <NavLink to={paths.project(projectId, block.id)} className="link-button">
               <Clapperboard aria-hidden="true" size={13} strokeWidth={2} /> Abrir no Estúdio
             </NavLink>
@@ -377,122 +362,83 @@ function ScenePanel({ entry, block, workspace, entities, proposals, mark, onChan
         </div>
       </header>
 
-      <ol className="prompt-sequence" aria-label="Sequência desta cena">
-        {steps.map((step, index) => (
-          <li
-            key={step.label}
-            className={cx("prompt-sequence__step", step.done && "is-done", index === current && "is-current")}
-            aria-current={index === current ? "step" : undefined}
-          >
-            <span className="prompt-sequence__dot" aria-hidden="true">
-              {step.done ? <Check size={12} strokeWidth={2.5} /> : index + 1}
-            </span>
-            {step.label}
-            <span className="sr-only">{step.done ? " (feito)" : index === current ? " (agora)" : ""}</span>
-          </li>
-        ))}
-      </ol>
-
       {error && (
         <Callout tone="error" role="alert">
           <p>{error}</p>
         </Callout>
       )}
 
-      <section className="prompt-step" aria-labelledby={`passo-conferir-${block.id}`}>
-        <h3 className="prompt-step__title" id={`passo-conferir-${block.id}`}>
-          2. Conferir personagens e referências
-        </h3>
-        {issues.length > 0 ? (
-          <Callout tone="warning" title="Antes de aprovar, resolva:" testId="scene-issues">
-            <ul className="issue-list">
-              {issues.map((issue) => (
-                <li key={issue.text}>
-                  {issue.text}{" "}
-                  <NavLink to={issue.to} className="link-button">
-                    {issue.action}
-                  </NavLink>
-                </li>
-              ))}
-            </ul>
-            <p className="small">O texto pode ser preparado e editado agora; só a aprovação espera.</p>
-          </Callout>
-        ) : entry.cast.length === 0 ? (
-          <p className="muted small">Ninguém da biblioteca está ligado a esta cena. O texto pode ser preparado assim mesmo.</p>
-        ) : (
-          <p className="ok-line">
-            <Check aria-hidden="true" size={14} strokeWidth={2.5} /> Cena e itens aprovados.
-          </p>
-        )}
-        <CastEditor entry={entry} entities={entities} mark={mark} hasPrompt={!!prompt} onChanged={onChanged} />
-        <VisualGuides block={block} entry={entry} prompt={prompt} />
-      </section>
+      <NextStepCard steps={steps} busy={busy} run={(fn) => void run(fn)} />
 
-      <section className="prompt-step" aria-labelledby={`passo-texto-${block.id}`}>
-        <h3 className="prompt-step__title" id={`passo-texto-${block.id}`}>
-          3. Preparar texto {prompt && <StatusBadge state={prompt.review.state} />}
-        </h3>
-        {!prompt ? (
-          <div className="prompt-empty">
-            <p className="prompt-empty__title">Esta cena ainda não tem prompt.</p>
-            <p className="muted small">
-              O estúdio monta o texto a partir da cena e de quem aparece nela, sem inventar dados: a câmera fica em branco para você
-              decidir, e o frame original entra só como guia de enquadramento. É só texto; nada é gerado.
-            </p>
-            <Button variant="primary" icon={Wand2} disabled={busy} onClick={() => void create()}>
-              Preparar prompt
-            </Button>
-          </div>
-        ) : (
-          <>
-            {prompt.changes.length > 0 && (
-              <Callout tone="warning" title="O que este prompt usou mudou depois desta revisão." testId="prompt-changes">
-                <ul>
-                  {prompt.changes.map((change) => (
-                    <li key={`${change.kind}-${change.subject_id ?? change.label}`}>
-                      <strong>{change.label}</strong>: {change.message}
-                    </li>
-                  ))}
-                </ul>
-                <p>Nada é atualizado sozinho. Escolha:</p>
-                <div className="callout__actions">
-                  <Button size="sm" icon={RefreshCw} disabled={busy || formDirty} onClick={() => void refresh("keep_fields")}>
-                    Usar as versões atuais e manter o texto
-                  </Button>
-                  <Button size="sm" variant="ghost" icon={Wand2} disabled={busy || formDirty} onClick={() => void refresh("regenerate")}>
-                    Preparar o texto de novo…
-                  </Button>
-                </div>
-              </Callout>
-            )}
-            <PromptText prompt={prompt} />
-          </>
-        )}
-      </section>
+      {prompt && <AcceptedNote prompt={prompt} />}
+
+      <SceneSummary
+        projectId={projectId}
+        block={block}
+        entry={entry}
+        prompt={prompt}
+        workspace={workspace}
+        busy={busy}
+        run={(fn) => void run(fn)}
+        approveReference={approveReference}
+      />
+
+      {prompt &&
+        proposals.map((proposal) => (
+          <ProposalCard key={proposal.id} proposal={proposal} prompt={prompt} disabled={formDirty} onChanged={onChanged}>
+            <ProposalCompare proposal={proposal} prompt={prompt} disabled={formDirty} onChanged={onChanged} />
+          </ProposalCard>
+        ))}
 
       {prompt && (
-        <section className="prompt-step" aria-labelledby={`passo-revisar-${block.id}`}>
-          <h3 className="prompt-step__title" id={`passo-revisar-${block.id}`}>
-            4. Revisar
-          </h3>
-          <ReviewCard
-            subjectType="prompt"
-            subjectId={prompt.id}
-            revision={prompt.revision}
-            review={prompt.review}
-            label={label}
-            dirty={formDirty}
-            blockers={prompt.blockers.map((b) => b.message)}
-            onDecided={onChanged}
-          />
-          {proposals.map((proposal) => (
-            <ProposalCompare key={proposal.id} proposal={proposal} prompt={prompt} disabled={formDirty} onChanged={onChanged} />
-          ))}
-          <FieldsForm prompt={prompt} mark={mark} onDirty={setFormDirty} onSaved={onChanged} />
-          <DependencyList prompt={prompt} />
-          <PromptHistory prompt={prompt} />
-        </section>
+        <details className="prompt-fold" open={readyToApprove || undefined} data-testid="final-texts">
+          <summary>
+            <FileText aria-hidden="true" size={15} strokeWidth={2} /> O que vai para o Flow: texto de vídeo e texto de imagem
+            <ChevronDown className="prompt-fold__chevron" aria-hidden="true" size={14} strokeWidth={2} />
+          </summary>
+          <PromptText prompt={prompt} />
+        </details>
       )}
+
+      <div className="prompt-folds" aria-label="Edição e detalhes">
+        {prompt && (
+          <details className="prompt-fold" id={editTarget(block.id)} open={fieldTrouble || undefined}>
+            <summary>
+              <PenLine aria-hidden="true" size={15} strokeWidth={2} /> Editar o texto (campos)
+              {formDirty && <span className="tag">não salvo</span>}
+              <ChevronDown className="prompt-fold__chevron" aria-hidden="true" size={14} strokeWidth={2} />
+            </summary>
+            <FieldsForm key={`${prompt.id}:${prompt.revision}`} prompt={prompt} mark={mark} onDirty={setFormDirty} onSaved={onChanged} />
+          </details>
+        )}
+        <details className="prompt-fold">
+          <summary>
+            <Users aria-hidden="true" size={15} strokeWidth={2} /> Mudar quem aparece nesta cena
+            <ChevronDown className="prompt-fold__chevron" aria-hidden="true" size={14} strokeWidth={2} />
+          </summary>
+          <CastEditor entry={entry} entities={entities} mark={mark} hasPrompt={!!prompt} onChanged={onChanged} />
+        </details>
+        {prompt && (
+          <details className="prompt-fold" id={`historico-${block.id}`}>
+            <summary>
+              <History aria-hidden="true" size={15} strokeWidth={2} /> Versões, histórico e decisão (rejeitar ou retirar aprovação)
+              <ChevronDown className="prompt-fold__chevron" aria-hidden="true" size={14} strokeWidth={2} />
+            </summary>
+            <ReviewCard
+              subjectType="prompt"
+              subjectId={prompt.id}
+              revision={prompt.revision}
+              review={prompt.review}
+              label={label}
+              dirty={formDirty}
+              blockers={prompt.blockers.map((b) => b.message)}
+              onDecided={onChanged}
+            />
+            <DependencyList prompt={prompt} />
+            <PromptHistory prompt={prompt} />
+          </details>
+        )}
+      </div>
     </section>
   );
 }

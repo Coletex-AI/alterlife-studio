@@ -1,6 +1,6 @@
 // Página da Biblioteca do projeto: começa nos cartões (com o próximo passo de cada item) e abre o percurso
 // guiado de um item. Usa a mesma API da etapa 2; o percurso só apresenta os dados que já existem.
-import { ArrowRight, Box, ImageOff, MapPin, Plus, RefreshCw, RotateCcw, Sparkles, User } from "lucide-react";
+import { ArrowLeft, ArrowRight, Box, ImageOff, MapPin, Plus, RefreshCw, RotateCcw, Sparkles, User } from "lucide-react";
 import { useState } from "react";
 import { api, errorMessage, urls } from "../../api/client";
 import type { AdaptationOverview, EntityKind, EntityView, LibraryView, PilotSuggestionsView, SuggestionView, Workspace } from "../../api/types";
@@ -21,9 +21,11 @@ interface Props {
   entityId?: string;
   newKind?: EntityKindParam;
   step?: LibraryStep;
+  /** Veio de uma cena em Prompts: mostra o caminho de volta. */
+  backBlockId?: string;
 }
 
-export function LibraryPage({ projectId, entityId, newKind, step }: Props) {
+export function LibraryPage({ projectId, entityId, newKind, step, backBlockId }: Props) {
   const workspace = useResource(() => api.getProject(projectId), projectId);
   const library = useResource(() => api.getLibrary(projectId), `${projectId}:biblioteca`);
   const suggestions = useResource(() => api.pilotSuggestions(projectId), `${projectId}:sugestoes`);
@@ -71,6 +73,23 @@ export function LibraryPage({ projectId, entityId, newKind, step }: Props) {
         />
         <ProjectNav projectId={projectId} area="biblioteca" overview={overview.data} />
       </header>
+
+      {backBlockId && (
+        <p className="back-to-scene" data-testid="back-to-scene">
+          <NavLink to={paths.prompts(projectId, backBlockId)} className="btn btn--secondary btn--sm">
+            <ArrowLeft aria-hidden="true" size={14} strokeWidth={2} />
+            <span>
+              Voltar à cena
+              {(() => {
+                const position = ws.blocks.find((b) => b.id === backBlockId)?.position;
+                return position ? ` ${String(position).padStart(2, "0")}` : "";
+              })()}{" "}
+              em Prompts
+            </span>
+          </NavLink>
+          <span className="muted small">Depois de conferir ou aprovar aqui, volte para ver o que ainda falta na cena.</span>
+        </p>
+      )}
 
       {flowOpen ? (
         entityId && !entity ? (

@@ -1,4 +1,4 @@
-// Peças da página de Prompts (etapa 2): elenco da cena, guias visuais, texto final, versões usadas, histórico e
+// Peças da página de Prompts (etapa 2): elenco da cena, texto final, versões usadas, histórico e
 // propostas de agente. Cada revisão guarda as versões exatas da cena, do elenco e das imagens que usou; quando algo
 // muda, a aprovação fica desatualizada e o usuário decide como atualizar. Propostas entram campo a campo.
 import {
@@ -7,7 +7,6 @@ import {
   Clipboard,
   FileInput,
   History as HistoryIcon,
-  Images,
   MapPin,
   Plus,
   Save,
@@ -20,10 +19,9 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { api, ApiError, errorMessage, urls } from "../../api/client";
+import { api, ApiError, errorMessage } from "../../api/client";
 import type {
   BlockPromptEntry,
-  BlockView,
   CastLink,
   CastMember,
   CastVersionRef,
@@ -292,42 +290,6 @@ export function CastEditor({
 }
 
 // ------------------------------------------------------------------ guias visuais
-
-export function VisualGuides({ block, entry, prompt }: { block: BlockView; entry: BlockPromptEntry; prompt: PromptView | null }) {
-  const frameId = prompt?.dependencies.composition_frame_id ?? block.frame_asset_ids[0] ?? null;
-  const references = entry.cast.flatMap((member) => member.references.map((ref) => ({ member, ref })));
-  const titleId = useId();
-  return (
-    <Section
-      icon={Images}
-      title="Guias visuais"
-      labelledBy={titleId}
-      hint="O frame do vídeo original é observação: serve só de guia de enquadramento. As imagens da sua adaptação são as que você carregou na Biblioteca."
-    >
-      <div className="guides">
-        <figure className="guide-frame">
-          {frameId ? <img src={urls.asset(frameId)} alt={`Frame do vídeo original na cena ${pad(entry.position)}`} loading="lazy" /> : <span className="frames__missing">sem frame</span>}
-          <figcaption>
-            <span className="guide-tag guide-tag--original">vídeo original</span> enquadramento
-          </figcaption>
-        </figure>
-        {references.length === 0 ? (
-          <p className="muted small guides__empty">Nenhuma imagem da adaptação para quem aparece nesta cena.</p>
-        ) : (
-          references.map(({ member, ref }) => (
-            <figure key={ref.id} className={cx("guide-ref", ref.state !== "approved" && "is-pending")}>
-              <img src={urls.asset(ref.asset_id)} alt={ref.caption || `Referência de ${member.name}`} loading="lazy" />
-              <figcaption>
-                <span className="guide-tag">adaptação</span> {member.name}
-                {ref.caption ? ` · ${ref.caption}` : ""} <StatusBadge state={ref.state} feminine compact />
-              </figcaption>
-            </figure>
-          ))
-        )}
-      </div>
-    </Section>
-  );
-}
 
 // ------------------------------------------------------------------ campos do prompt
 

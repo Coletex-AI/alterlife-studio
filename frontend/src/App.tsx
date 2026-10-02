@@ -109,7 +109,14 @@ function Shell() {
       <div id="conteudo" className="app-content" tabIndex={-1}>
         {route.page === "project" ? (
           route.area === "biblioteca" ? (
-            <LibraryPage key={route.projectId} projectId={route.projectId} entityId={route.entityId} newKind={route.newKind} step={route.step} />
+            <LibraryPage
+              key={route.projectId}
+              projectId={route.projectId}
+              entityId={route.entityId}
+              newKind={route.newKind}
+              step={route.step}
+              backBlockId={route.backBlockId}
+            />
           ) : route.area === "analise" ? (
             <AnalysisPage key={route.projectId} projectId={route.projectId} runId={route.runId} />
           ) : route.area === "producao" ? (
