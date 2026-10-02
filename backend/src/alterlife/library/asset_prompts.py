@@ -121,8 +121,8 @@ def _role(target: EntityView, ref_entity: EntityView, variant_name: str | None) 
     where = variant_name or "aparência principal"
     if ref_entity.id == target.id:
         return (
-            f"Mesmo item — {ref_entity.name} ({where}): copie exatamente a cabeça, o rosto, as cores e o acabamento; "
-            "mude só o que esta imagem pede."
+            f"Mesmo item — {ref_entity.name} ({where}): copie exatamente a cabeça, o rosto, a cor da pele e o acabamento; "
+            "o corpo e a roupa seguem o texto."
         )
     if target.kind == "prop":
         return (
@@ -141,11 +141,11 @@ def assemble_asset_text(
     lines.append(f"Quem é (não pode mudar): {entity.identity_spec or '(sem descrição)'}")
     if variant is not None:
         lines.append(f"Aparência nesta imagem — “{variant.name}”: {variant.variant_spec}")
-        if entity.style_spec:
-            lines.append(
-                f"Não use a aparência principal nesta imagem ({entity.style_spec}). A cabeça, o rosto e as cores da pele "
-                "são os mesmos; mudam o corpo e a roupa conforme acima."
-            )
+        # Sem descrever a aparência principal: o que é mencionado (e a imagem anexada) tende a ir para o resultado.
+        lines.append(
+            "A aparência principal NÃO entra nesta imagem: da imagem anexada da aparência principal, copie só a cabeça, "
+            "o rosto e a cor da pele; o corpo, a silhueta e a roupa são os descritos acima."
+        )
     else:
         if entity.style_spec:
             lines.append(f"Aparência nesta imagem (principal): {entity.style_spec}")

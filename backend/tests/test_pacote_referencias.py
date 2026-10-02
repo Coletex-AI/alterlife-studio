@@ -71,7 +71,8 @@ def test_prompt_de_imagem_sai_da_ficha_com_corpo_inteiro_e_dependencia(settings,
     # A aparência “Depois” só sai depois da imagem gerada e aprovada da aparência principal (mesmo rosto).
     later = items["Personagem: 6 verde — aparência “Depois da transformação”"]
     assert later["ready"] is False and "Gere, importe e aprove primeiro" in later["blockers"][0]
-    assert "Não use a aparência principal nesta imagem" in later["text"]
+    assert "A aparência principal NÃO entra nesta imagem" in later["text"]
+    assert six.style_spec[:30] not in later["text"]  # a descrição da principal não vai para a imagem da aparência
     prop = next(i for label, i in items.items() if label.startswith("Objeto:"))
     assert "em português, escrito exatamente assim" in prop["text"] and "da cabeça aos pés" not in prop["text"]
     blocked = client.post(

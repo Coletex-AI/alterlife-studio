@@ -280,6 +280,19 @@ plano **não** foram implementados).
 - **Testes executados (Windows, Python 3.14):** backend **548 passaram**, 1 pulado (links simbólicos), 1 xfail (defeito
   do CPython, monitorado); 3 deles são novos (`tests/test_pacote_referencias.py`). Interface: typecheck limpo, **137
   passaram** (com o teste novo da seção). `ruff`: 30 erros, os mesmos de antes. Commit local, sem push.
+- **Etapa 1 das referências — feita (02/10/2026, tarde):** Coletex gerou `AL-496f96-R01/R02/R03_tentativa1.jpg`.
+  - Importadas pela Biblioteca (botão "Importar imagens geradas") na instância do agente. Cada uma entrou no item
+    certo, em rascunho, marcada como gerada, com SHA-256 igual ao do arquivo.
+  - Conferidas visualmente contra as fichas: Caju com castanha, bigode e calça bege (só as mangas dobradas fogem da
+    ficha); Jabuticaba antes redonda, de chita; Feira vazia e sem texto, com o poste livre.
+  - Aprovadas pelo agente ("Claude Code — agente (ensaio técnico)").
+- **Etapa 2 — pacote `12d57e`:** Jabuticaba "Depois", com a imagem aprovada da "antes" anexada (`apoio/`). Montado
+  pela interface.
+  - O `dec6fa`, montado minutos antes, ficou superado: o texto da aparência ainda transcrevia a aparência principal
+    (chita, corpo redondo).
+  - **Corrigido no código:** a principal agora só é citada, e a imagem anexada serve só para copiar cabeça, rosto e
+    cor da pele.
+  - Entrega em `imagens-referencia\etapa2-12d57e\`.
 - **Próximos passos:**
   1. Coletex gera a etapa 1 no Flow e importa (ou me manda as imagens).
   2. Eu confiro o acabamento e aprovo; monto a etapa 2 (Depois, com a "antes" anexada).
@@ -459,7 +472,7 @@ custo a definir depois, sem serviço pago. Não é dependência da etapa 3. Índ
 
 ## Próxima ação
 
-0. **Prioridade atual:** [ensaio MCP de 1–2 blocos em português](#ensaio-mcp-de-1-2-blocos-em-português--02102026) — **incremento 6 entregue**: aguardando Coletex gerar no Flow as imagens de referência da etapa 1 (`entrega-ensaio\adaptacao-jabuticaba-bloco01\imagens-referencia\`); antes: a adaptação do bloco 01 (`entrega-ensaio\adaptacao-jabuticaba-bloco01\`) e autorizar o push dos commits locais. Blocos 04–05 da novela aguardam.
+0. **Prioridade atual:** [ensaio MCP de 1–2 blocos em português](#ensaio-mcp-de-1-2-blocos-em-português--02102026) — **incremento 6 entregue**: etapa 1 das referências feita e aprovada; aguardando Coletex gerar a **etapa 2** (Jabuticaba “Depois”, pacote `12d57e`) (`entrega-ensaio\adaptacao-jabuticaba-bloco01\imagens-referencia\`); antes: a adaptação do bloco 01 (`entrega-ensaio\adaptacao-jabuticaba-bloco01\`) e autorizar o push dos commits locais. Blocos 04–05 da novela aguardam.
 1. **Claude:** aguardando o usuário depois das [correções da revisão de `bf35a4a`](#correções-da-revisão-de-bf35a4a--02102026).
    Decisão pendente do usuário: o que fazer com o defeito do CPython no `accept` (achado novo, abaixo).
    Tudo o que depende do Windows está na [lista do final](#validações-no-windows-acumuladas-para-o-final).
