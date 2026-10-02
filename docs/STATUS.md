@@ -307,6 +307,25 @@ plano **não** foram implementados).
   - Antes, a ficha do cartaz foi para a revisão 5: tirei a menção à Jabuticaba "antes" de chita, que podia levar o
     gerador a desenhar as duas.
   - Entrega em `imagens-referencia\etapa3-a162cc\`.
+- **Etapa 3 — feita:** `AL-a162cc-R01_tentativa1.jpg` (modelo não informado).
+  - Importado pela Biblioteca e comparado com a "Depois" aprovada. Diferenças registradas: a coroinha virou uma coroa
+    alta, de tiara; olhos amendoados, de íris arroxeada; vestido com decote em V, saia evasê e cinto largo; cabeça
+    menor.
+  - Corpo esguio, vestido vinho e texto em português corretos. **Avaliação:** a identidade não fica comprometida para
+    o ensaio. Para arte final, regerar com a coroinha pequena e os olhos castanhos.
+  - Aprovado pelo agente.
+- **Referências SVG desligadas** (5) pela interface; o histórico guarda as revisões.
+- **Prompt do B01:**
+  - Atualizado pela interface ("usar as versões atuais e manter o texto"), indo para a revisão 4.
+  - Proposta MCP `2ce9ce64`, só Identidade e Estilo, calculada com o modelo do Estúdio a partir das fichas atuais;
+    aceita e aprovada pelo agente na revisão 5.
+  - Escolha automática: cartaz (essencial) → Caju → Jabuticaba antes → Feira, todas imagens geradas.
+- **Pacote de vídeo `211a4b`:** Omni, adaptação, 4 imagens.
+  - Texto byte a byte igual ao da revisão aprovada; anexos com o SHA-256 das imagens geradas; sem frame do original;
+    sem aviso.
+  - Entrega em `entrega-ensaio\adaptacao-jabuticaba-bloco01\video-211a4b\`.
+  - **Achado de uso:** "manter o texto" mantém Identidade e Estilo antigos quando as fichas mudam. Foi preciso uma
+    proposta só desses campos. Melhoria futura: oferecer "atualizar Identidade/Estilo pelas fichas, manter o resto".
 - **Próximos passos:**
   1. Coletex gera a etapa 1 no Flow e importa (ou me manda as imagens).
   2. Eu confiro o acabamento e aprovo; monto a etapa 2 (Depois, com a "antes" anexada).
@@ -486,7 +505,7 @@ custo a definir depois, sem serviço pago. Não é dependência da etapa 3. Índ
 
 ## Próxima ação
 
-0. **Prioridade atual:** [ensaio MCP de 1–2 blocos em português](#ensaio-mcp-de-1-2-blocos-em-português--02102026) — **incremento 6 entregue**: etapa 1 das referências feita e aprovada; etapa 2 feita (Depois, Nano Banana 2); aguardando Coletex gerar a **etapa 3** (cartaz, pacote `a162cc`) (`entrega-ensaio\adaptacao-jabuticaba-bloco01\imagens-referencia\`); antes: a adaptação do bloco 01 (`entrega-ensaio\adaptacao-jabuticaba-bloco01\`) e autorizar o push dos commits locais. Blocos 04–05 da novela aguardam.
+0. **Prioridade atual:** [ensaio MCP de 1–2 blocos em português](#ensaio-mcp-de-1-2-blocos-em-português--02102026) — **incremento 6 entregue**: etapa 1 das referências feita e aprovada; referências geradas e aprovadas (etapas 1–3); pacote de vídeo `211a4b` pronto; aguardando Coletex gerar o vídeo (`entrega-ensaio\adaptacao-jabuticaba-bloco01\imagens-referencia\`); antes: a adaptação do bloco 01 (`entrega-ensaio\adaptacao-jabuticaba-bloco01\`) e autorizar o push dos commits locais. Blocos 04–05 da novela aguardam.
 1. **Claude:** aguardando o usuário depois das [correções da revisão de `bf35a4a`](#correções-da-revisão-de-bf35a4a--02102026).
    Decisão pendente do usuário: o que fazer com o defeito do CPython no `accept` (achado novo, abaixo).
    Tudo o que depende do Windows está na [lista do final](#validações-no-windows-acumuladas-para-o-final).
