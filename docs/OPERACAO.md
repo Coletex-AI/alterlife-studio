@@ -524,8 +524,8 @@ Nada na etapa 2 gera imagem ou vídeo, usa o Flow ou chama APIs pagas.
 
 ### Produção: Flow assistido (etapa 5)
 
-O estúdio **não gera nada, não abre o Flow, não usa a extensão e não gasta créditos**. Ele prepara o pacote e
-recebe de volta o que você gerou.
+Pelo pacote, o estúdio **não gera nada, não abre o Flow e não gasta créditos**: ele prepara o pacote e recebe de
+volta o que você gerou. A fila automática de imagens pela extensão está na seção seguinte.
 
 1. **Pacote para gerar no Flow.** Escolha *Vídeos* ou *Imagens* e clique em *Montar pacote*. Entram só os prompts
    **aprovados na revisão atual**; os outros blocos aparecem em *Blocos que ficaram de fora*, com o motivo. O zip
@@ -544,6 +544,23 @@ recebe de volta o que você gerou.
    novo e gere outra vez.
 
 Arquivos em `data/alterlife/projects/<id>/flow/` (`exportacoes/` e `resultados/`); tudo entra no histórico.
+
+### Produção: imagens automáticas no Flow (extensão AlterLife Flow)
+
+Complemento da etapa 5, **só para imagens**. O estúdio continua sem abrir o Flow: quem envia é a extensão
+**AlterLife Flow** (adaptada da ELTON FLOW 1.5.3), no seu navegador e na sessão do Flow que você já abriu. Nada sai
+antes de você clicar em **Iniciar**, e cada envio gasta créditos da sua conta.
+
+1. Instale e vincule a extensão: `scripts\extensao-flow.ps1` e [`extensao/LEIA-ME.md`](../extensao/LEIA-ME.md).
+2. Em **Produção → Imagens automáticas no Flow**, marque as cenas e clique em **Conferir referências**: miniaturas,
+   nomes e o que impede cada cena (personagem sem imagem aprovada, arquivo ausente, mais de 3 referências). O frame do
+   vídeo original não é enviado.
+3. **Criar fila (não envia)** e depois **Iniciar** (confirme o gasto). **Pausar** e **Parar** a qualquer momento.
+4. As imagens chegam em *Resultados gerados* como "a revisar" (`AL-<código>-B<nn>_tentativa<n>.png`). Se um envio
+   ficar "incerto", use **Procurar de novo (não gasta)** antes de pedir **Nova tentativa**.
+
+Situação: testado na nuvem só com um Flow simulado; o aceite real é seu (primeiro uma cena, depois duas com
+referências diferentes). Detalhes: [`docs/planejamento/integracao-flow-referencias.md`](planejamento/integracao-flow-referencias.md).
 
 ### Montagem: linha do tempo, prévia e CapCut (etapa 6)
 
@@ -670,8 +687,12 @@ pasta-mãe em `[importacao] raizes`: o estúdio lista cada subpasta que tiver `s
   nas pastas configuradas; mídia e frames são servidos por ID.
 - Pacotes com caminho absoluto, `..`, unidade (`C:`) ou link que sai da pasta são recusados por inteiro.
   Arquivos acima de 100 MB (configurável) também.
-- Nenhuma API paga, credencial, Flow, CapCut ou geração de mídia é usada. FFmpeg roda com argumentos
+- Nenhuma API paga, credencial, CapCut ou geração de mídia é usada pelo estúdio. FFmpeg roda com argumentos
   fixos e tempo limite.
+- Fila do Flow: o estúdio não fala com o Google nem guarda cookie ou senha. A extensão vinculada (código de uso
+  único → token guardado só como hash, preso à origem `chrome-extension://<id>`) só alcança `/api/ponte/` (próxima
+  tarefa, referências da tentativa em andamento, eventos, entrega de imagem); outras origens recebem 403. Envio ao
+  Flow só depois de **Iniciar** com confirmação de gasto.
 - Etapa 3: o vídeo do computador chega como conteúdo, nunca como caminho. Links só `http`/`https` públicos (sem
   usuário/senha, sem endereços locais ou da rede interna). O vTower sempre recebe um `cookiefile` vazio do estúdio,
   para nunca usar o arquivo padrão de cookies dele (que o estúdio não lê nem altera). Login ou cookies pedidos pela
