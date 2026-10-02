@@ -1,0 +1,406 @@
+"""Leitura narrativa: receber a proposta do agente (MCP ou arquivo), validar evidências, aceitar em grupo e mostrar.
+
+Regras:
+- A proposta não muda storyboard, Biblioteca nem prompts (isso é a próxima entrega, a partir da leitura aceita).
+- Bloco, frame ou fala de outro projeto (ou inexistente) é recusado; nada é gravado pela metade.
+- "observado" precisa de frame como evidência e "dito" precisa de fala; pelo MCP, o frame precisa ter sido recebido
+  por get_frame na mesma sessão.
+- O mesmo documento reenviado não duplica.
+- Aceitar registra quem decidiu e se foi usuário ou agente; a autoria da leitura (o agente) fica separada.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import sqlite3
+import uuid
+from collections.abc import Mapping
+
+from pydantic import ValidationError
+
+from ..domain.errors import InvalidOperation, NotFound
+from ..domain.narrative import (
+    BlockReading,
+    BlockReadingEntry,
+    Claim,
+    NarrativeAccept,
+    NarrativeImportResult,
+    NarrativeProposalView,
+    NarrativeReadingDoc,
+    NarrativeView,
+    StoryContext,
+)
+from ..storage.database import Database, dumps, utc_now
+from ..storage.history import record_history
+from ..storyboard.queries import project_row
+
+ACTOR_KINDS = ("human", "agent")
+
+
+def parse_document(raw: bytes) -> NarrativeReadingDoc:
+    """Arquivo JSON devolvido pelo agente (caminho sem MCP)."""
+    try:
+        data = json.loads(raw.decode("utf-8-sig"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise InvalidOperation(f"O arquivo não é um JSON válido: {exc}", code="invalid_json") from exc
+    try:
+        return NarrativeReadingDoc.model_validate(data)
+    except ValidationError as exc:
+        first = exc.errors()[0]
+        where = ".".join(str(p) for p in first.get("loc", ()))
+        raise InvalidOperation(
+            f"O arquivo não segue o formato da leitura narrativa ({where}: {first.get('msg')}).",
+            code="invalid_document",
+        ) from exc
+
+
+def _blocks(conn: sqlite3.Connection, project_id: str) -> list[sqlite3.Row]:
+    return conn.execute(
+        "SELECT id, title, source_start_us, source_end_us FROM storyboard_blocks "
+        "WHERE project_id = ? AND deleted = 0 ORDER BY source_start_us, id",
+        (project_id,),
+    ).fetchall()
+
+
+def _claims(reading: BlockReading) -> list[tuple[str, Claim]]:
+    """Todas as afirmações de um bloco, com um rótulo legível para mensagens de erro."""
+    out: list[tuple[str, Claim]] = []
+    for name in (
+        "setting",
+        "action",
+        "initial_state",
+        "final_state",
+        "narrative_function",
+        "atmosphere",
+        "audience_effect",
+    ):
+        claim = getattr(reading, name)
+        if claim is not None:
+            out.append((name, claim))
+    out += [(f"objects[{i}]", c) for i, c in enumerate(reading.objects)]
+    for i, character in enumerate(reading.characters):
+        for name in ("appearance", "emotion", "intention", "change"):
+            claim = getattr(character, name)
+            if claim is not None:
+                out.append((f"characters[{i}:{character.name}].{name}", claim))
+        out += [
+            (f"characters[{i}:{character.name}].behavior[{j}]", c) for j, c in enumerate(character.behavior)
+        ]
+    return out
+
+
+def _validate(
+    conn: sqlite3.Connection,
+    project_id: str,
+    doc: NarrativeReadingDoc,
+    received_frames: Mapping[str, object] | None,
+) -> list[str]:
+    """Recusa evidência alheia ou sem base; devolve avisos (o que não impede, mas o usuário deve ver)."""
+    if doc.project_id != project_id:
+        raise InvalidOperation("A leitura é de outro projeto: nada foi gravado.", code="other_project")
+    if doc.context is None and not doc.blocks:
+        raise InvalidOperation("A leitura está vazia (sem contexto e sem blocos).", code="empty_reading")
+    blocks = {row["id"]: row for row in _blocks(conn, project_id)}
+    seen: set[str] = set()
+    for reading in doc.blocks:
+        if reading.block_id not in blocks:
+            raise InvalidOperation(
+                f"Bloco {reading.block_id} não existe neste projeto: nada foi gravado.", code="unknown_block"
+            )
+        if reading.block_id in seen:
+            raise InvalidOperation(f"O bloco {reading.block_id} aparece duas vezes.", code="duplicate_block")
+        seen.add(reading.block_id)
+    frames = {
+        row["id"]: row["source_time_us"]
+        for row in conn.execute(
+            "SELECT id, source_time_us FROM assets WHERE project_id = ? AND kind = 'observed_frame'",
+            (project_id,),
+        )
+    }
+    segments = {
+        row["id"]: (row["start_us"], row["end_us"])
+        for row in conn.execute(
+            "SELECT id, start_us, end_us FROM transcript_segments WHERE project_id = ? AND deleted = 0",
+            (project_id,),
+        )
+    }
+    problems: list[str] = []
+    warnings: list[str] = []
+
+    def check(where: str, claim: Claim, block: sqlite3.Row | None) -> None:
+        for fid in claim.evidence.frame_ids:
+            if fid not in frames:
+                problems.append(f"{where}: frame {fid} não é deste projeto")
+            elif received_frames is not None and fid not in received_frames:
+                problems.append(f"{where}: frame {fid} não foi recebido por get_frame nesta sessão")
+            elif block is not None and not (block["source_start_us"] <= frames[fid] < block["source_end_us"]):
+                warnings.append(f"{where}: o frame {fid} é de fora deste bloco")
+        for sid in claim.evidence.segment_ids:
+            if sid not in segments:
+                problems.append(f"{where}: fala {sid} não é deste projeto")
+        if claim.basis == "observado" and not claim.evidence.frame_ids:
+            problems.append(f"{where}: “observado” precisa de frame como evidência (ou use “inferido”)")
+        if claim.basis == "dito" and not claim.evidence.segment_ids:
+            problems.append(f"{where}: “dito” precisa da fala como evidência")
+
+    if doc.context is not None:
+        for i, claim in enumerate(doc.context.main_events):
+            check(f"contexto.main_events[{i}]", claim, None)
+    for reading in doc.blocks:
+        block = blocks[reading.block_id]
+        label = f"bloco {reading.block_id[:8]}"
+        for where, claim in _claims(reading):
+            check(f"{label}.{where}", claim, block)
+        for link in reading.dialogue:
+            if link.segment_id not in segments:
+                problems.append(f"{label}.dialogue: fala {link.segment_id} não é deste projeto")
+                continue
+            start, end = segments[link.segment_id]
+            if end <= block["source_start_us"] or start >= block["source_end_us"]:
+                warnings.append(f"{label}.dialogue: a fala {link.segment_id} é de fora deste bloco")
+            if link.basis == "observado":
+                problems.append(
+                    f"{label}.dialogue: o locutor não é “observado” num frame; use “inferido” ou “dito”"
+                )
+    if problems:
+        shown = "; ".join(problems[:8]) + (f"; e mais {len(problems) - 8}" if len(problems) > 8 else "")
+        raise InvalidOperation(
+            f"Leitura recusada, nada foi gravado: {shown}.", code="invalid_evidence", problems=problems
+        )
+    covered = len(seen)
+    if covered < len(blocks):
+        warnings.append(f"Cobertura parcial: {covered} de {len(blocks)} blocos lidos.")
+    return warnings
+
+
+def _row(conn: sqlite3.Connection, proposal_id: str) -> sqlite3.Row:
+    row = conn.execute("SELECT * FROM narrative_proposals WHERE id = ?", (proposal_id,)).fetchone()
+    if row is None:
+        raise NotFound("Proposta de leitura não encontrada.", proposal_id=proposal_id)
+    return row
+
+
+def _proposal_view(conn: sqlite3.Connection, row: sqlite3.Row) -> NarrativeProposalView:
+    doc = NarrativeReadingDoc.model_validate_json(row["document_json"])
+    accepted = conn.execute(
+        "SELECT block_id FROM narrative_acceptances WHERE proposal_id = ?", (row["id"],)
+    ).fetchall()
+    return NarrativeProposalView(
+        id=row["id"],
+        project_id=row["project_id"],
+        agent=row["agent"],
+        via=row["via"],
+        status=row["status"],
+        created_at=row["created_at"],
+        has_context=doc.context is not None,
+        block_ids=[b.block_id for b in doc.blocks],
+        accepted_block_ids=[r["block_id"] for r in accepted if r["block_id"] is not None],
+        context_accepted=any(r["block_id"] is None for r in accepted),
+        resolved_by=row["resolved_by"],
+        resolved_actor_kind=row["resolved_actor_kind"],
+        resolved_at=row["resolved_at"],
+        warnings=json.loads(row["warnings_json"]),
+        document=doc,
+    )
+
+
+def import_reading(
+    db: Database,
+    project_id: str,
+    doc: NarrativeReadingDoc,
+    via: str,
+    actor: str,
+    received_frames: Mapping[str, object] | None = None,
+) -> NarrativeImportResult:
+    canonical = doc.model_dump_json()
+    fingerprint = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+    with db.transaction() as conn:
+        project_row(conn, project_id)
+        existing = conn.execute(
+            "SELECT * FROM narrative_proposals WHERE project_id = ? AND fingerprint = ?",
+            (project_id, fingerprint),
+        ).fetchone()
+        if existing is not None:
+            return NarrativeImportResult(proposal=_proposal_view(conn, existing), created=False)
+        warnings = _validate(conn, project_id, doc, received_frames)
+        proposal_id = str(uuid.uuid4())
+        now = utc_now()
+        conn.execute(
+            "INSERT INTO narrative_proposals (id, project_id, fingerprint, agent, via, document_json, warnings_json, "
+            "status, created_at, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)",
+            (proposal_id, project_id, fingerprint, doc.agent, via, canonical, dumps(warnings), now, actor),
+        )
+        what = ("contexto e " if doc.context else "") + f"{len(doc.blocks)} bloco(s)"
+        record_history(
+            conn,
+            project_id,
+            "narrative_proposal_received",
+            f"Leitura narrativa proposta por {doc.agent} ({what}). Nada foi aplicado: aguarda decisão.",
+            actor,
+            subject_type="narrative_proposal",
+            subject_id=proposal_id,
+            details={
+                "via": via,
+                "blocks": [b.block_id for b in doc.blocks],
+                "context": doc.context is not None,
+            },
+            now=now,
+        )
+        row = conn.execute("SELECT * FROM narrative_proposals WHERE id = ?", (proposal_id,)).fetchone()
+        return NarrativeImportResult(proposal=_proposal_view(conn, row), created=True)
+
+
+def accept_reading(
+    db: Database, proposal_id: str, data: NarrativeAccept, actor: str, actor_kind: str
+) -> NarrativeProposalView:
+    """Aceite em grupo: todos os blocos da proposta (e o contexto) ou só os escolhidos. Registra o tipo de ator."""
+    if actor_kind not in ACTOR_KINDS:
+        raise InvalidOperation("Tipo de ator inválido.", code="invalid_actor_kind")
+    with db.transaction() as conn:
+        row = _row(conn, proposal_id)
+        if row["status"] == "discarded":
+            raise InvalidOperation("Esta proposta foi descartada.", code="proposal_discarded")
+        view = _proposal_view(conn, row)
+        wanted = list(dict.fromkeys(data.block_ids)) if data.block_ids is not None else view.block_ids
+        unknown = [b for b in wanted if b not in view.block_ids]
+        if unknown:
+            raise InvalidOperation(
+                "Bloco que não está nesta proposta.", code="block_not_in_proposal", blocks=unknown
+            )
+        alive = {r["id"] for r in _blocks(conn, row["project_id"])}
+        gone = [b for b in wanted if b not in alive]
+        if gone:
+            raise InvalidOperation(
+                "Um bloco desta proposta não existe mais (foi unido a outro): escolha os outros ou peça nova leitura.",
+                code="block_removed",
+                blocks=gone,
+            )
+        todo = [b for b in wanted if b not in view.accepted_block_ids]
+        context = data.include_context and view.has_context and not view.context_accepted
+        if not todo and not context:
+            raise InvalidOperation("Nada novo para aceitar nesta proposta.", code="nothing_to_accept")
+        now = utc_now()
+        for block_id in ([None] if context else []) + todo:
+            conn.execute(
+                "INSERT INTO narrative_acceptances (proposal_id, project_id, block_id, accepted_at, accepted_by, "
+                "actor_kind, note) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (proposal_id, row["project_id"], block_id, now, actor, actor_kind, data.note),
+            )
+        done = set(view.accepted_block_ids) | set(todo)
+        complete = done == set(view.block_ids) and (not view.has_context or view.context_accepted or context)
+        conn.execute(
+            "UPDATE narrative_proposals SET status = ?, resolved_at = ?, resolved_by = ?, resolved_actor_kind = ? "
+            "WHERE id = ?",
+            ("accepted" if complete else "partial", now, actor, actor_kind, proposal_id),
+        )
+        who = "agente" if actor_kind == "agent" else "usuário"
+        record_history(
+            conn,
+            row["project_id"],
+            "narrative_accepted",
+            f"Leitura de {row['agent']} aceita por {actor} ({who}): "
+            + ("contexto e " if context else "")
+            + f"{len(todo)} bloco(s).",
+            actor,
+            subject_type="narrative_proposal",
+            subject_id=proposal_id,
+            details={"blocks": todo, "context": context, "actor_kind": actor_kind, "author": row["agent"]},
+            now=now,
+        )
+        return _proposal_view(conn, _row(conn, proposal_id))
+
+
+def discard_reading(db: Database, proposal_id: str, actor: str, actor_kind: str) -> NarrativeProposalView:
+    if actor_kind not in ACTOR_KINDS:
+        raise InvalidOperation("Tipo de ator inválido.", code="invalid_actor_kind")
+    with db.transaction() as conn:
+        row = _row(conn, proposal_id)
+        if row["status"] != "pending":
+            raise InvalidOperation(
+                "Só proposta ainda não aceita pode ser descartada (o que foi aceito fica no histórico).",
+                code="proposal_not_pending",
+            )
+        now = utc_now()
+        conn.execute(
+            "UPDATE narrative_proposals SET status = 'discarded', resolved_at = ?, resolved_by = ?, "
+            "resolved_actor_kind = ? WHERE id = ?",
+            (now, actor, actor_kind, proposal_id),
+        )
+        record_history(
+            conn,
+            row["project_id"],
+            "narrative_discarded",
+            f"Leitura de {row['agent']} descartada por {actor}.",
+            actor,
+            subject_type="narrative_proposal",
+            subject_id=proposal_id,
+            details={"actor_kind": actor_kind},
+            now=now,
+        )
+        return _proposal_view(conn, _row(conn, proposal_id))
+
+
+def narrative_view(db: Database, project_id: str) -> NarrativeView:
+    with db.read() as conn:
+        project_row(conn, project_id)
+        blocks = _blocks(conn, project_id)
+        rows = conn.execute(
+            "SELECT * FROM narrative_proposals WHERE project_id = ? ORDER BY created_at DESC, rowid DESC",
+            (project_id,),
+        ).fetchall()
+        proposals = [_proposal_view(conn, r) for r in rows]
+        by_id = {p.id: p for p in proposals}
+        latest: dict[str | None, sqlite3.Row] = {}
+        for acc in conn.execute(
+            "SELECT * FROM narrative_acceptances WHERE project_id = ? ORDER BY id", (project_id,)
+        ):
+            latest[acc["block_id"]] = acc
+    pending = [p for p in proposals if p.status in ("pending", "partial")]
+    entries: list[BlockReadingEntry] = []
+    for position, block in enumerate(blocks, start=1):
+        acc = latest.get(block["id"])
+        reading = None
+        if acc is not None:
+            doc = by_id[acc["proposal_id"]].document
+            reading = next((b for b in doc.blocks if b.block_id == block["id"]), None)
+        entries.append(
+            BlockReadingEntry(
+                block_id=block["id"],
+                position=position,
+                current_title=block["title"],
+                start_us=block["source_start_us"],
+                end_us=block["source_end_us"],
+                reading=reading,
+                proposal_id=acc["proposal_id"] if acc else None,
+                agent=by_id[acc["proposal_id"]].agent if acc else None,
+                accepted_by=acc["accepted_by"] if acc else None,
+                accepted_actor_kind=acc["actor_kind"] if acc else None,
+                pending_proposals=sum(
+                    1
+                    for p in pending
+                    if block["id"] in p.block_ids and block["id"] not in p.accepted_block_ids
+                ),
+            )
+        )
+    context: StoryContext | None = None
+    ctx = latest.get(None)
+    if ctx is not None:
+        context = by_id[ctx["proposal_id"]].document.context
+    with_reading = sum(1 for e in entries if e.reading is not None)
+    pending_blocks = sum(1 for e in entries if e.reading is None and e.pending_proposals)
+    return NarrativeView(
+        project_id=project_id,
+        context=context,
+        context_proposal_id=ctx["proposal_id"] if ctx else None,
+        context_agent=by_id[ctx["proposal_id"]].agent if ctx else None,
+        context_accepted_by=ctx["accepted_by"] if ctx else None,
+        blocks=entries,
+        coverage={
+            "blocos": len(entries),
+            "com_leitura": with_reading,
+            "pendentes": pending_blocks,
+            "sem_leitura": len(entries) - with_reading - pending_blocks,
+        },
+        proposals=proposals,
+    )

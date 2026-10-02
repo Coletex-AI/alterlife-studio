@@ -1,0 +1,413 @@
+// Página História: a leitura do vídeo feita pelo agente — contexto da história e, por bloco, quem aparece, onde, o que
+// acontece, emoções, quem fala e por que o bloco existe — com a base de cada afirmação (visto, dito, inferido,
+// proposto) e a evidência. O agente escreve; quem decide (usuário, ou o agente numa delegação) aceita em grupo.
+// Aceitar ainda não muda Biblioteca, storyboard nem prompts.
+import { BookOpenText, Check, FileUp, X } from "lucide-react";
+import { useRef, useState } from "react";
+import { api, errorMessage, urls } from "../../api/client";
+import type {
+  NarrativeBlockReading,
+  NarrativeClaim,
+  NarrativeProposal,
+  NarrativeStoryContext,
+  NarrativeView,
+  Workspace,
+} from "../../api/types";
+import { useConfirm, useToast } from "../../components/feedback";
+import { ProjectCrumbs, ProjectNav } from "../../components/ProjectNav";
+import { Button, Callout, cx } from "../../components/ui";
+import { formatDateTime, formatRange } from "../../lib/time";
+import { useResource } from "../../lib/useResource";
+
+const BASIS: Record<NarrativeClaim["basis"], { label: string; hint: string }> = {
+  observado: { label: "Visto", hint: "visto nos frames (evidência abaixo)" },
+  dito: { label: "Dito", hint: "está nas falas" },
+  inferido: { label: "Inferido", hint: "interpretação do agente" },
+  proposto: { label: "Proposto", hint: "sugestão criativa, não é fato do vídeo" },
+};
+const CONFIDENCE: Record<NarrativeClaim["confidence"], string> = { alta: "certeza alta", media: "certeza média", baixa: "certeza baixa" };
+
+function ClaimLine({ label, claim, ws }: { label: string; claim?: NarrativeClaim | null; ws: Workspace }) {
+  if (!claim) return null;
+  const segments = claim.evidence.segment_ids.map((id) => ws.segments.find((s) => s.id === id)).filter(Boolean);
+  return (
+    <li className="claim">
+      <span className="claim__label">{label}</span>
+      <span className="claim__text">{claim.text}</span>
+      <span className={cx("claim__basis", `claim__basis--${claim.basis}`)} title={BASIS[claim.basis].hint}>
+        {BASIS[claim.basis].label}
+      </span>
+      <span className="claim__confidence small muted">{CONFIDENCE[claim.confidence]}</span>
+      {(claim.evidence.frame_ids.length > 0 || segments.length > 0) && (
+        <span className="claim__evidence">
+          {claim.evidence.frame_ids.map((id) => (
+            <img key={id} src={urls.asset(id)} alt="Frame usado como evidência" loading="lazy" />
+          ))}
+          {segments.map((s) => (
+            <q key={s!.id} className="small">
+              {s!.text}
+            </q>
+          ))}
+        </span>
+      )}
+    </li>
+  );
+}
+
+function ContextCard({ context, ws, by }: { context: NarrativeStoryContext; ws: Workspace; by?: string }) {
+  return (
+    <section className="card story-context" aria-label="Contexto da história">
+      <h2>Contexto da história</h2>
+      {by && <p className="small muted">{by}</p>}
+      <p className="story-context__synopsis">{context.synopsis}</p>
+      <dl className="story-context__facts">
+        {context.premise && (
+          <>
+            <dt>Premissa</dt>
+            <dd>{context.premise}</dd>
+          </>
+        )}
+        {context.conflict && (
+          <>
+            <dt>Conflito</dt>
+            <dd>{context.conflict}</dd>
+          </>
+        )}
+        {context.structure && (
+          <>
+            <dt>Estrutura</dt>
+            <dd>{context.structure}</dd>
+          </>
+        )}
+      </dl>
+      {context.characters.length > 0 && (
+        <>
+          <h3>Personagens</h3>
+          <ul className="story-context__people">
+            {context.characters.map((c) => (
+              <li key={c.name}>
+                <strong>{c.name}</strong> — {c.description}{" "}
+                <span className={cx("claim__basis", `claim__basis--${c.basis}`)}>{BASIS[c.basis].label}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {context.main_events.length > 0 && (
+        <>
+          <h3>Principais acontecimentos</h3>
+          <ul className="claims">
+            {context.main_events.map((e, i) => (
+              <ClaimLine key={i} label={`${i + 1}.`} claim={e} ws={ws} />
+            ))}
+          </ul>
+        </>
+      )}
+      {context.uncertainties.length > 0 && (
+        <p className="small story-doubts">Dúvidas: {context.uncertainties.join(" · ")}</p>
+      )}
+    </section>
+  );
+}
+
+function BlockReadingView({ reading, ws }: { reading: NarrativeBlockReading; ws: Workspace }) {
+  return (
+    <div className="block-reading">
+      <p className="block-reading__title">
+        <strong>{reading.title}</strong>
+      </p>
+      <ul className="claims">
+        <ClaimLine label="Onde" claim={reading.setting} ws={ws} />
+        <ClaimLine label="O que acontece" claim={reading.action} ws={ws} />
+        <ClaimLine label="Começa" claim={reading.initial_state} ws={ws} />
+        <ClaimLine label="Termina" claim={reading.final_state} ws={ws} />
+        {reading.objects.map((o, i) => (
+          <ClaimLine key={`o${i}`} label="Objeto" claim={o} ws={ws} />
+        ))}
+        <ClaimLine label="Função na história" claim={reading.narrative_function} ws={ws} />
+        <ClaimLine label="Atmosfera" claim={reading.atmosphere} ws={ws} />
+        <ClaimLine label="Efeito no público" claim={reading.audience_effect} ws={ws} />
+      </ul>
+      {reading.characters.map((c) => (
+        <div key={c.name} className="block-reading__person">
+          <h4>{c.name}</h4>
+          <ul className="claims">
+            <ClaimLine label="Aparência" claim={c.appearance} ws={ws} />
+            <ClaimLine label="Emoção" claim={c.emotion} ws={ws} />
+            <ClaimLine label="Intenção" claim={c.intention} ws={ws} />
+            {c.behavior.map((b, i) => (
+              <ClaimLine key={i} label="Comportamento" claim={b} ws={ws} />
+            ))}
+            <ClaimLine label="Mudança" claim={c.change} ws={ws} />
+          </ul>
+        </div>
+      ))}
+      {reading.dialogue.length > 0 && (
+        <div className="block-reading__dialogue">
+          <h4>Quem fala</h4>
+          <ul>
+            {reading.dialogue.map((d) => {
+              const seg = ws.segments.find((s) => s.id === d.segment_id);
+              return (
+                <li key={d.segment_id} className="small">
+                  <strong>{d.speaker || "não identificado"}</strong>: “{seg?.text ?? "fala não encontrada"}”{" "}
+                  <span className={cx("claim__basis", `claim__basis--${d.basis}`)}>{BASIS[d.basis].label}</span>{" "}
+                  <span className="muted">{CONFIDENCE[d.confidence]}</span>
+                  {d.note ? <span className="muted"> — {d.note}</span> : null}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
+      {reading.uncertainties.length > 0 && <p className="small story-doubts">Dúvidas: {reading.uncertainties.join(" · ")}</p>}
+    </div>
+  );
+}
+
+function ProposalCard({
+  proposal,
+  view,
+  ws,
+  onChanged,
+}: {
+  proposal: NarrativeProposal;
+  view: NarrativeView;
+  ws: Workspace;
+  onChanged: () => Promise<void>;
+}) {
+  const notify = useToast();
+  const confirm = useConfirm();
+  const open = proposal.block_ids.filter((id) => !proposal.accepted_block_ids.includes(id));
+  const [chosen, setChosen] = useState<Set<string>>(new Set(open));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const position = (id: string) => view.blocks.find((b) => b.block_id === id)?.position ?? 0;
+  const withContext = proposal.has_context && !proposal.context_accepted;
+
+  async function accept() {
+    setBusy(true);
+    setError(null);
+    try {
+      await api.acceptNarrative(proposal.id, { block_ids: [...chosen], include_context: withContext });
+      notify(`Leitura aceita: ${withContext ? "contexto e " : ""}${chosen.size} bloco(s). Biblioteca e prompts não mudaram.`, "success");
+      await onChanged();
+    } catch (failure) {
+      setError(errorMessage(failure));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function discard() {
+    const ok = await confirm({
+      title: "Descartar esta leitura?",
+      body: "Ela continua no histórico, mas não vale para o projeto.",
+      confirmLabel: "Descartar leitura",
+      tone: "danger",
+    });
+    if (!ok) return;
+    try {
+      await api.discardNarrative(proposal.id);
+      notify("Leitura descartada.", "info");
+      await onChanged();
+    } catch (failure) {
+      setError(errorMessage(failure));
+    }
+  }
+
+  return (
+    <li className="card story-proposal" data-testid="narrative-proposal">
+      <div className="story-proposal__head">
+        <strong>Leitura de {proposal.agent}</strong>
+        <span className="small muted">
+          {formatDateTime(proposal.created_at)} · {proposal.via === "mcp" ? "pelo MCP" : "por arquivo"} ·{" "}
+          {proposal.has_context ? "contexto e " : ""}
+          {proposal.block_ids.length} bloco(s){proposal.status === "partial" ? ` · ${proposal.accepted_block_ids.length} já aceito(s)` : ""}
+        </span>
+      </div>
+      {proposal.warnings.map((w) => (
+        <p key={w} className="small story-proposal__warn">
+          Aviso: {w}
+        </p>
+      ))}
+      <fieldset className="story-proposal__blocks">
+        <legend className="small">Blocos para aceitar</legend>
+        {open.map((id) => (
+          <label key={id} className="check small">
+            <input
+              type="checkbox"
+              checked={chosen.has(id)}
+              onChange={() =>
+                setChosen((current) => {
+                  const next = new Set(current);
+                  if (next.has(id)) next.delete(id);
+                  else next.add(id);
+                  return next;
+                })
+              }
+            />{" "}
+            Cena {String(position(id)).padStart(2, "0")} — {proposal.document.blocks.find((b) => b.block_id === id)?.title}
+          </label>
+        ))}
+      </fieldset>
+      <details className="small">
+        <summary>Ver o que a leitura diz</summary>
+        {proposal.document.context && <ContextCard context={proposal.document.context} ws={ws} />}
+        {proposal.document.blocks.map((b) => (
+          <div key={b.block_id} className="story-proposal__preview">
+            <p className="mono small">Cena {String(position(b.block_id)).padStart(2, "0")}</p>
+            <BlockReadingView reading={b} ws={ws} />
+          </div>
+        ))}
+      </details>
+      <div className="button-row">
+        <Button variant="primary" icon={Check} disabled={busy || (chosen.size === 0 && !withContext)} onClick={() => void accept()}>
+          Aceitar {withContext ? "contexto e " : ""}
+          {chosen.size} bloco(s)
+        </Button>
+        {proposal.status === "pending" && (
+          <Button variant="ghost" icon={X} disabled={busy} onClick={() => void discard()}>
+            Descartar
+          </Button>
+        )}
+      </div>
+      {error && <p className="field-error">{error}</p>}
+    </li>
+  );
+}
+
+export function StoryPage({ projectId }: { projectId: string }) {
+  const notify = useToast();
+  const workspace = useResource(() => api.getProject(projectId), `${projectId}:historia`);
+  const story = useResource(() => api.narrative(projectId), `${projectId}:narrative`);
+  const reviewer = useResource(() => api.reviewer(), "reviewer");
+  const input = useRef<HTMLInputElement>(null);
+  const [importError, setImportError] = useState<string | null>(null);
+
+  async function reload() {
+    await story.reload();
+  }
+
+  async function importFile(files: FileList | null) {
+    const file = files?.[0];
+    if (!file) return;
+    setImportError(null);
+    try {
+      const out = await api.importNarrative(projectId, file);
+      notify(out.created ? "Leitura recebida: confira e aceite abaixo." : "Esta leitura já tinha sido recebida.", "success");
+      await reload();
+    } catch (failure) {
+      setImportError(errorMessage(failure));
+    } finally {
+      if (input.current) input.current.value = "";
+    }
+  }
+
+  if (!workspace.data || !story.data) {
+    return (
+      <div className="page" role="status">
+        {workspace.error || story.error ? (
+          <Callout tone="error" title="Não foi possível abrir a História." role="alert">
+            <p>{errorMessage(workspace.error ?? story.error)}</p>
+          </Callout>
+        ) : (
+          <p className="page-loading">Carregando…</p>
+        )}
+      </div>
+    );
+  }
+  const ws = workspace.data;
+  const view = story.data;
+  const pending = view.proposals.filter((p) => p.status === "pending" || p.status === "partial");
+  const who = reviewer.data;
+
+  return (
+    <div className="page story-page">
+      <ProjectCrumbs projectId={projectId} name={ws.project.name} page="História" />
+      <header className="page-header">
+        <div>
+          <h1>História</h1>
+          <p className="page-header__lead">
+            A leitura do vídeo feita pelo agente: o contexto e, em cada bloco, quem aparece, onde, o que acontece, as emoções e quem fala, com o
+            grau de certeza de cada afirmação. O agente escreve; aceitar registra quem decidiu. Por enquanto, aceitar não muda Biblioteca nem prompts.
+          </p>
+        </div>
+        <p className="library-summary mono" data-testid="story-coverage" aria-label="Cobertura da leitura">
+          {view.coverage.com_leitura} de {view.coverage.blocos} blocos lidos · {view.coverage.pendentes} aguardando · {view.coverage.sem_leitura} sem leitura
+        </p>
+      </header>
+      <ProjectNav projectId={projectId} area="historia" />
+
+      <Callout tone="info" title="Como pedir a leitura ao Claude">
+        <p>
+          <strong>Pelo Claude Code (MCP):</strong> peça “leia a história do projeto “{ws.project.name}” pelo MCP do AlterLife e proponha a leitura
+          narrativa”. O Claude vê os frames, lê as falas e envia a proposta; ela aparece aqui. Nada roda sozinho em segundo plano: é preciso pedir.
+        </p>
+        <p>
+          <strong>Por arquivo:</strong> se o Claude devolver a leitura como arquivo JSON (formato <code>alterlife.narrative-reading/1</code>), importe aqui.
+        </p>
+        <div className="button-row">
+          <input ref={input} id={`story-import-${projectId}`} type="file" accept="application/json,.json" hidden onChange={(e) => void importFile(e.target.files)} data-testid="story-import" />
+          <label htmlFor={`story-import-${projectId}`} className="btn btn--secondary btn--sm">
+            <FileUp aria-hidden="true" size={15} strokeWidth={2} /> Importar leitura (.json)
+          </label>
+          {who && (
+            <span className="small muted" data-testid="story-reviewer">
+              Quem decide aqui: {who.name} ({who.kind === "agent" ? "agente, por delegação" : "usuário"})
+            </span>
+          )}
+        </div>
+        {importError && <p className="field-error">{importError}</p>}
+      </Callout>
+
+      {pending.length > 0 && (
+        <section aria-labelledby="story-pending">
+          <h2 id="story-pending">Leituras aguardando decisão ({pending.length})</h2>
+          <ul className="story-proposals">
+            {pending.map((p) => (
+              <ProposalCard key={`${p.id}:${p.accepted_block_ids.length}`} proposal={p} view={view} ws={ws} onChanged={reload} />
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {view.context ? (
+        <ContextCard
+          context={view.context}
+          ws={ws}
+          by={`Leitura de ${view.context_agent ?? "agente"} · aceita por ${view.context_accepted_by ?? "—"}`}
+        />
+      ) : (
+        <p className="muted">
+          <BookOpenText aria-hidden="true" size={15} /> Ainda sem contexto aceito para esta história.
+        </p>
+      )}
+
+      <section aria-labelledby="story-blocks">
+        <h2 id="story-blocks">Blocos</h2>
+        <ol className="story-blocks">
+          {view.blocks.map((b) => (
+            <li key={b.block_id} className={cx("card story-block", !b.reading && "story-block--empty")} data-testid="story-block">
+              <p className="story-block__head">
+                <span className="mono">Cena {String(b.position).padStart(2, "0")}</span>
+                <span className="mono muted small">{formatRange(b.start_us, b.end_us)}</span>
+                <span className="small muted">no Estúdio: {b.current_title}</span>
+              </p>
+              {b.reading ? (
+                <>
+                  <BlockReadingView reading={b.reading} ws={ws} />
+                  <p className="small muted">
+                    Leitura de {b.agent} · aceita por {b.accepted_by} ({b.accepted_actor_kind === "agent" ? "agente" : "usuário"})
+                  </p>
+                </>
+              ) : (
+                <p className="small muted">{b.pending_proposals > 0 ? "Leitura aguardando decisão (acima)." : "Sem leitura."}</p>
+              )}
+            </li>
+          ))}
+        </ol>
+      </section>
+    </div>
+  );
+}

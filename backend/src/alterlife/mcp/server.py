@@ -23,7 +23,7 @@ from typing import Annotated, Any
 from mcp.server.mcpserver import Image, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
-from pydantic import Field
+from pydantic import Field, ValidationError
 
 from .. import __version__
 from ..analysis import sounds as sounds_service
@@ -39,6 +39,7 @@ from ..domain.library import (
     VariantCreate,
 )
 from ..domain.models import BlockPatch
+from ..domain.narrative import NarrativeReadingDoc
 from ..domain.prompts import PROPOSAL_FORMAT
 from ..exports.storyboard import export_names, review_package_bytes
 from ..jobs import service as jobs_service
@@ -54,6 +55,7 @@ from ..library.service import (
 )
 from ..media.compat import frame_file
 from ..media.probe import find_ffmpeg
+from ..narrative.service import import_reading as import_narrative_reading
 from ..projects.service import get_workspace, list_projects
 from ..prompts.proposals import import_prompt_proposal, list_proposals
 from ..prompts.service import prompts_board
@@ -506,6 +508,53 @@ def build_server(
         }
 
     @server.tool(
+        title="Propor leitura narrativa",
+        description=(
+            "Propõe a leitura narrativa do vídeo: contexto da história (sinopse, premissa, conflito, estrutura SE "
+            "houver, personagens, acontecimentos) e leitura por bloco (título descritivo, cenário, personagens com "
+            "aparência/emoção/intenção/comportamento/mudança, objetos, ação, estado inicial e final, quem fala cada "
+            "fala, função narrativa, atmosfera, efeito no público, dúvidas). Cada afirmação tem basis: observado "
+            "(exige frame recebido por get_frame nesta sessão em evidence.frame_ids), dito (exige segment_ids das "
+            "falas), inferido ou proposto, e confidence (alta/media/baixa). Uma imagem não comprova movimento, "
+            "parentesco nem locutor. Pode ler só parte dos blocos (cobertura parcial é mostrada). Nada é aplicado: "
+            "a leitura fica pendente para o usuário (ou o agente numa delegação) aceitar na página História."
+        ),
+        annotations=PROPOSE,
+    )
+    def propose_narrative_reading(
+        project_id: str,
+        agent: Annotated[str, Field(min_length=1, max_length=80, description="Seu nome, ex.: Claude Code.")],
+        blocks: list[dict[str, Any]] | None = None,
+        context: dict[str, Any] | None = None,
+        notes: Annotated[str | None, Field(max_length=2000)] = None,
+    ) -> dict[str, Any]:
+        try:
+            doc = NarrativeReadingDoc.model_validate(
+                {"project_id": project_id, "agent": f"{agent} (MCP)", "context": context, "blocks": blocks or [],
+                 "notes": notes}
+            )  # fmt: skip
+        except ValidationError as exc:
+            first = exc.errors()[0]
+            where = ".".join(str(p) for p in first.get("loc", ()))
+            raise ToolError(f"[invalid_document] {where}: {first.get('msg')}") from exc
+        try:
+            result = import_narrative_reading(
+                db, project_id, doc, "mcp", _actor(agent), received_frames=session.frames_viewed
+            )
+        except DomainError as exc:
+            raise _fail(exc) from exc
+        return {
+            "proposal_id": result.proposal.id,
+            "created": result.created,
+            "warnings": result.proposal.warnings,
+            "result": (
+                "Leitura pendente: nada foi aplicado. Ela aparece na página História para aceite."
+                if result.created
+                else "Esta mesma leitura já tinha sido recebida; nada novo foi gravado."
+            ),
+        }
+
+    @server.tool(
         title="Propor revisão de prompt",
         description=(
             "Envia uma proposta para o prompt de um bloco. Ela fica pendente: o usuário compara e aceita os "
@@ -806,5 +855,6 @@ TOOL_NAMES = (
     "propose_storyboard_patch",
     "propose_prompt_revision",
     "propose_library_item",
+    "propose_narrative_reading",
     "export_review_package",
 )

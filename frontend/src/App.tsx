@@ -4,6 +4,7 @@ import { ConfirmProvider, ToastProvider } from "./components/feedback";
 import { cx } from "./components/ui";
 import { useTheme, type ThemeChoice } from "./lib/theme";
 import { AnalysisPage } from "./pages/analysis/AnalysisPage";
+import { StoryPage } from "./pages/story/StoryPage";
 import { Environment } from "./pages/Environment";
 import { LibraryPage } from "./pages/library/LibraryPage";
 import { NewProject } from "./pages/NewProject";
@@ -61,7 +62,7 @@ function Shell() {
       environment: "Ambiente",
       project: "Estúdio",
     };
-    const areas = { estudio: "Estúdio", biblioteca: "Biblioteca", prompts: "Prompts", analise: "Análise", producao: "Produção" } as const;
+    const areas = { estudio: "Estúdio", historia: "História", biblioteca: "Biblioteca", prompts: "Prompts", analise: "Análise", producao: "Produção" } as const;
     document.title = `${route.page === "project" ? areas[route.area] : titles[route.page]} · AlterLife Studio`;
     window.scrollTo(0, 0);
   }, [route]);
@@ -117,6 +118,8 @@ function Shell() {
               step={route.step}
               backBlockId={route.backBlockId}
             />
+          ) : route.area === "historia" ? (
+            <StoryPage key={route.projectId} projectId={route.projectId} />
           ) : route.area === "analise" ? (
             <AnalysisPage key={route.projectId} projectId={route.projectId} runId={route.runId} />
           ) : route.area === "producao" ? (

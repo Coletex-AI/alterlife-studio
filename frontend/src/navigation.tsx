@@ -5,7 +5,7 @@ import { useConfirm } from "./components/feedback";
 const UUID = "[0-9a-fA-F-]{36}";
 
 /** Áreas de um projeto, cada uma com página própria: revisar o vídeo, cadastrar a biblioteca, preparar prompts. */
-export type ProjectArea = "estudio" | "biblioteca" | "prompts" | "analise" | "producao";
+export type ProjectArea = "estudio" | "historia" | "biblioteca" | "prompts" | "analise" | "producao";
 export type EntityKindParam = "character" | "setting" | "prop";
 export const LIBRARY_STEPS = ["quem", "aparencia", "imagens", "cenas", "conferir"] as const;
 export type LibraryStep = (typeof LIBRARY_STEPS)[number];
@@ -56,6 +56,8 @@ export function parseHash(hash: string): Route {
     const params = new URLSearchParams(analysis[2] ?? "");
     return { page: "project", projectId: analysis[1], area: "analise", runId: uuid(params.get("execucao")) };
   }
+  const story = new RegExp(`^#/projeto/(${UUID})/historia$`).exec(hash);
+  if (story?.[1]) return { page: "project", projectId: story[1], area: "historia" };
   const production = new RegExp(`^#/projeto/(${UUID})/producao$`).exec(hash);
   if (production?.[1]) return { page: "project", projectId: production[1], area: "producao" };
   const library = new RegExp(`^#/projeto/(${UUID})/biblioteca(?:/(${UUID}|novo))?(?:\\?(.*))?$`).exec(hash);
@@ -98,6 +100,7 @@ export const paths = {
   projectAt: (id: string, timeUs: number, blockId?: string | null) =>
     `#/projeto/${id}?${blockId ? `bloco=${blockId}&` : ""}t=${Math.max(0, Math.round(timeUs))}`,
   analysis: (id: string, runId?: string | null) => `#/projeto/${id}/analise${runId ? `?execucao=${runId}` : ""}`,
+  story: (id: string) => `#/projeto/${id}/historia`,
   library: (id: string) => `#/projeto/${id}/biblioteca`,
   production: (id: string) => `#/projeto/${id}/producao`,
   /** Item da Biblioteca; com ``backBlockId``, a página mostra o caminho de volta para essa cena em Prompts. */

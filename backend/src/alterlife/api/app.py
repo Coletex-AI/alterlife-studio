@@ -116,6 +116,7 @@ from ..domain.models import (
     SubjectType,
     Workspace,
 )
+from ..domain.narrative import NarrativeAccept, NarrativeImportResult, NarrativeProposalView, NarrativeView
 from ..domain.production import (
     FlowExportCreate,
     FlowExportView,
@@ -163,6 +164,7 @@ from ..library import service as library
 from ..library.images import MAX_REFERENCE_IMAGE_BYTES
 from ..media.compat import create_compat_copy, frame_file, media_file
 from ..media.ffmpeg import probe_ffmpeg
+from ..narrative import service as narrative
 from ..production import bridge, flow
 from ..production import queue as flow_queue
 from ..production.playwright_bridge import _playwright_available, find_chrome, get_flow_pages
@@ -1033,6 +1035,75 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     def entity_blocks(entity_id: str, body: EntityBlocksUpdate) -> EntityView:
         return library.set_entity_blocks(db, store, entity_id, body, actor)
+
+    # ------------------------------------------------------------ leitura narrativa (história)
+
+    @app.get(
+        "/api/projects/{project_id}/narrative",
+        tags=["história"],
+        response_model=NarrativeView,
+        operation_id="narrative_view",
+        responses=ERRORS,
+        summary="Contexto da história, leitura aceita por bloco, cobertura e propostas do agente",
+    )
+    def get_narrative(project_id: str) -> NarrativeView:
+        return narrative.narrative_view(db, project_id)
+
+    @app.post(
+        "/api/projects/{project_id}/narrative/proposals",
+        tags=["história"],
+        response_model=NarrativeImportResult,
+        operation_id="import_narrative_reading",
+        responses=ERRORS,
+        summary="Importa o arquivo JSON da leitura narrativa feita pelo agente (caminho sem MCP); fica pendente",
+        openapi_extra={
+            "requestBody": {
+                "required": True,
+                "content": {"application/octet-stream": {"schema": {"type": "string", "format": "binary"}}},
+            }
+        },
+    )
+    async def post_narrative(project_id: str, request: Request, response: Response) -> NarrativeImportResult:
+        body = await request.body()
+        if len(body) > 5 * 1024 * 1024:
+            return JSONResponse(  # type: ignore[return-value]
+                status_code=413,
+                content={"detail": {"code": "file_too_large", "message": "Arquivo grande demais (máximo 5 MB)."}},
+            )
+        doc = narrative.parse_document(body)
+        result = narrative.import_reading(db, project_id, doc, "arquivo", actor)
+        response.status_code = 201 if result.created else 200
+        return result
+
+    @app.post(
+        "/api/narrative-proposals/{proposal_id}/accept",
+        tags=["história"],
+        response_model=NarrativeProposalView,
+        operation_id="accept_narrative_reading",
+        responses=ERRORS,
+        summary="Aceita a leitura (toda ou os blocos escolhidos); registra quem decidiu e se foi usuário ou agente",
+    )
+    def accept_narrative(proposal_id: str, body: NarrativeAccept) -> NarrativeProposalView:
+        return narrative.accept_reading(db, proposal_id, body, actor, settings.reviewer_kind)
+
+    @app.post(
+        "/api/narrative-proposals/{proposal_id}/discard",
+        tags=["história"],
+        response_model=NarrativeProposalView,
+        operation_id="discard_narrative_reading",
+        responses=ERRORS,
+    )
+    def discard_narrative(proposal_id: str) -> NarrativeProposalView:
+        return narrative.discard_reading(db, proposal_id, actor, settings.reviewer_kind)
+
+    @app.get(
+        "/api/reviewer",
+        tags=["ambiente"],
+        operation_id="reviewer",
+        summary="Quem decide nesta instância do estúdio (nome e se é usuário ou agente)",
+    )
+    def reviewer() -> dict:
+        return {"name": actor, "kind": settings.reviewer_kind}
 
     # ------------------------------------------------------------ imagens de referência (pacote para o Flow)
 

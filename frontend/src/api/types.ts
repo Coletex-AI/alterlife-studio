@@ -1614,3 +1614,115 @@ export interface AssetImportResult {
   model?: string | null;
   message: string;
 }
+
+// ---------------------------------------------------------------- leitura narrativa (página História)
+
+export type NarrativeBasis = "observado" | "dito" | "inferido" | "proposto";
+export type NarrativeConfidence = "alta" | "media" | "baixa";
+
+export interface NarrativeClaim {
+  text: string;
+  basis: NarrativeBasis;
+  confidence: NarrativeConfidence;
+  evidence: { frame_ids: string[]; segment_ids: string[] };
+}
+
+export interface NarrativeCharacter {
+  name: string;
+  appearance?: NarrativeClaim | null;
+  emotion?: NarrativeClaim | null;
+  intention?: NarrativeClaim | null;
+  behavior: NarrativeClaim[];
+  change?: NarrativeClaim | null;
+}
+
+export interface NarrativeDialogueLink {
+  segment_id: string;
+  speaker?: string | null;
+  basis: NarrativeBasis;
+  confidence: NarrativeConfidence;
+  note?: string | null;
+}
+
+export interface NarrativeBlockReading {
+  block_id: string;
+  title: string;
+  setting?: NarrativeClaim | null;
+  characters: NarrativeCharacter[];
+  objects: NarrativeClaim[];
+  action?: NarrativeClaim | null;
+  initial_state?: NarrativeClaim | null;
+  final_state?: NarrativeClaim | null;
+  dialogue: NarrativeDialogueLink[];
+  narrative_function?: NarrativeClaim | null;
+  atmosphere?: NarrativeClaim | null;
+  audience_effect?: NarrativeClaim | null;
+  uncertainties: string[];
+}
+
+export interface NarrativeStoryContext {
+  synopsis: string;
+  premise?: string | null;
+  conflict?: string | null;
+  structure?: string | null;
+  characters: { name: string; description: string; basis: NarrativeBasis }[];
+  main_events: NarrativeClaim[];
+  uncertainties: string[];
+}
+
+export interface NarrativeDocument {
+  format: string;
+  project_id: string;
+  agent: string;
+  context?: NarrativeStoryContext | null;
+  blocks: NarrativeBlockReading[];
+  notes?: string | null;
+}
+
+export interface NarrativeProposal {
+  id: string;
+  project_id: string;
+  agent: string;
+  via: "mcp" | "arquivo";
+  status: "pending" | "accepted" | "partial" | "discarded";
+  created_at: string;
+  has_context: boolean;
+  block_ids: string[];
+  accepted_block_ids: string[];
+  context_accepted: boolean;
+  resolved_by?: string | null;
+  resolved_actor_kind?: "human" | "agent" | null;
+  resolved_at?: string | null;
+  warnings: string[];
+  document: NarrativeDocument;
+}
+
+export interface NarrativeBlockEntry {
+  block_id: string;
+  position: number;
+  current_title: string;
+  start_us: number;
+  end_us: number;
+  reading?: NarrativeBlockReading | null;
+  proposal_id?: string | null;
+  agent?: string | null;
+  accepted_by?: string | null;
+  accepted_actor_kind?: "human" | "agent" | null;
+  pending_proposals: number;
+}
+
+export interface NarrativeView {
+  project_id: string;
+  context?: NarrativeStoryContext | null;
+  context_proposal_id?: string | null;
+  context_agent?: string | null;
+  context_accepted_by?: string | null;
+  blocks: NarrativeBlockEntry[];
+  coverage: { blocos: number; com_leitura: number; pendentes: number; sem_leitura: number };
+  proposals: NarrativeProposal[];
+}
+
+export interface ReviewerIdentity {
+  name: string;
+  kind: "human" | "agent";
+}

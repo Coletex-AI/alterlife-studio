@@ -2,6 +2,9 @@
 import type {
   AdaptationOverview,
   AssemblyOutput,
+  NarrativeProposal,
+  NarrativeView,
+  ReviewerIdentity,
   AssetExportView,
   AssetImportResult,
   AssetPromptsView,
@@ -346,6 +349,18 @@ export const api = {
   ) =>
     request<FlowExport>("POST", `/api/projects/${enc(projectId)}/flow/exports`, data),
   listResults: (projectId: string) => request<GenerationResult[]>("GET", `/api/projects/${enc(projectId)}/flow/results`),
+  // Leitura narrativa (página História): o agente propõe; aceitar registra quem decidiu (usuário ou agente).
+  narrative: (projectId: string) => request<NarrativeView>("GET", `/api/projects/${enc(projectId)}/narrative`),
+  importNarrative: (projectId: string, file: File) =>
+    request<{ proposal: NarrativeProposal; created: boolean }>("POST", `/api/projects/${enc(projectId)}/narrative/proposals`, undefined, {
+      raw: file,
+      contentType: "application/octet-stream",
+      fileName: file.name,
+    }),
+  acceptNarrative: (proposalId: string, data: { block_ids?: string[] | null; include_context?: boolean }) =>
+    request<NarrativeProposal>("POST", `/api/narrative-proposals/${enc(proposalId)}/accept`, data),
+  discardNarrative: (proposalId: string) => request<NarrativeProposal>("POST", `/api/narrative-proposals/${enc(proposalId)}/discard`),
+  reviewer: () => request<ReviewerIdentity>("GET", "/api/reviewer"),
   // Imagens de referência da Biblioteca: prompt de imagem pela ficha aprovada, pacote para gerar no Flow e importação.
   assetPrompts: (projectId: string) => request<AssetPromptsView>("GET", `/api/projects/${enc(projectId)}/asset-prompts`),
   listAssetExports: (projectId: string) => request<AssetExportView[]>("GET", `/api/projects/${enc(projectId)}/asset-exports`),

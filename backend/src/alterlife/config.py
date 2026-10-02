@@ -48,6 +48,8 @@ class Settings:
     ffmpeg_timeout_s: int = 900
     max_import_file_bytes: int = 100 * 1024 * 1024
     reviewer_name: str = field(default_factory=_default_reviewer)
+    # Quem decide nesta instância: "human" (padrão) ou "agent" (instância do agente, numa delegação).
+    reviewer_kind: str = "human"
     extra_allowed_hosts: tuple[str, ...] = ()
     # Etapa 3: ferramentas locais do usuário (nunca alteradas pelo estúdio) e importação de vídeo.
     vtower_dir: Path | None = None
@@ -178,6 +180,9 @@ def load_settings(env: Mapping[str, str] | None = None, config_file: Path | None
         max_video_upload_bytes=int(video_mb * 1024 * 1024),
         reviewer_name=(env.get("ALTERLIFE_REVIEWER") or reviewer.get("nome") or "").strip()
         or _default_reviewer(),
+        reviewer_kind="agent"
+        if (env.get("ALTERLIFE_REVIEWER_KIND") or reviewer.get("tipo") or "").strip().lower() in ("agent", "agente")
+        else "human",
         config_file=config_file,
     )
     return settings

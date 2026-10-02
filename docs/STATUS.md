@@ -417,6 +417,62 @@ plano **não** foram implementados).
    gravar “agent”. Na página Prompts, um item essencial aparece duas vezes no texto (em “Essencial” e em “Identidade”):
    é proposital (redundância), mas aumenta o texto em ~500 caracteres.
 
+## Rodada 2 — entendimento do vídeo e Biblioteca assistida (02/10/2026, noite)
+
+Reconciliação do plano consolidado com o código, e a ordem das entregas pequenas:
+[`planejamento/reconciliacao-plano-consolidado-2026-10-02.md`](planejamento/reconciliacao-plano-consolidado-2026-10-02.md).
+
+### Entrega 2.1 — Leitura narrativa (página História) — entregue
+
+- **Modelo da leitura** (`domain/narrative.py`):
+  - **Contexto:** sinopse, premissa, conflito, estrutura (só se houver), personagens, acontecimentos e dúvidas.
+  - **Por bloco:** título descritivo; cenário; personagens com aparência, emoção, intenção, comportamento e mudança;
+    objetos; ação; estado inicial e final; quem fala cada fala; função narrativa; atmosfera; efeito no público;
+    dúvidas.
+  - Cada afirmação tem **base** (observado/dito/inferido/proposto), **certeza** e **evidência** (frames, falas).
+- **Regras** (`narrative/service.py`, migração `0014_leitura_narrativa.sql`, aplicada com o backup
+  `studio-v13-20261002T214309Z.sqlite3`):
+  - Recusa, sem gravar nada: bloco, frame ou fala de outro projeto; "observado" sem frame; "dito" sem fala; locutor
+    "observado"; arquivo fora do formato.
+  - Avisa (sem recusar): frame ou fala de fora do bloco; cobertura parcial.
+  - O mesmo documento não duplica.
+  - **Não muda** storyboard, Biblioteca nem prompts.
+- **Caminhos do Claude, sem API nova:**
+  - MCP `propose_narrative_reading`: exige frames recebidos por `get_frame` na sessão.
+  - Arquivo JSON importado na página.
+- **Página História** (entre Estúdio e Biblioteca):
+  - cobertura (lidos, aguardando, sem leitura) e quem decide nesta instância;
+  - propostas com "Ver o que a leitura diz";
+  - **aceite em grupo** (contexto + blocos marcados) e descarte;
+  - contexto aceito; por bloco, as afirmações com selo de base, certeza, frames de evidência e falas citadas.
+- **Autoria × decisão:**
+  - a leitura guarda o agente autor;
+  - o aceite guarda quem decidiu e o **tipo de ator** (`human`/`agent`, por `ALTERLIFE_REVIEWER_KIND=agent` na
+    instância do agente);
+  - o histórico diz "(agente)" ou "(usuário)".
+  - `GET /api/reviewer` mostra a identidade da instância.
+- **Ensaio real (novela, projeto de ensaio delegado):**
+  - Claude Code leu os blocos **01–08** pelo MCP real, com 19 frames vistos e recebidos na sessão. O contexto da
+    história inteira veio das 80 falas (marcado como "dito"; o que não foi visto não é "visto").
+  - Proposta `b4aee4fa` aceita em grupo pela página História, na instância do agente (`actor_kind = agent`).
+  - **Cobertura: 8 de 41 blocos.**
+  - Histórico: "proposta por … (MCP)" e "aceita por Claude Code — agente (ensaio técnico) (agente)".
+  - Evidências em `pesquisa/leitura-novela/` (folhas de frames, sessão MCP, capturas da página).
+- **Testes:**
+  - backend **553 passaram** (5 novos em `test_leitura_narrativa.py`, inclusive o MCP), 1 pulado, 1 xfail;
+  - interface **141 passaram** (3 novos em `story.test.tsx`), typecheck limpo;
+  - `ruff`: 30 erros (os mesmos).
+- **O que experimentar:** abra a novela → **História**. O contexto e as cenas 01–08 aparecem com os selos e as
+  evidências; as cenas 09–41 aparecem "Sem leitura". Para outra fonte, peça no Claude Code: "leia a história do
+  projeto X pelo MCP do AlterLife e proponha a leitura narrativa".
+- **Pendências desta entrega (vão para as próximas):**
+  - a leitura aceita ainda não alimenta Biblioteca, storyboard nem prompts (2.2 e 2.4);
+  - sem pacote zip para o Claude sem MCP (2.3; hoje só JSON);
+  - leitura do vídeo inteiro: só 8 blocos;
+  - aceite por bloco não registra edição humana do texto (aceita ou descarta, não edita).
+  - O defeito do `actor_kind` em decisões antigas (bloco, Biblioteca e prompt pela interface) continua; a leitura
+    narrativa já usa o tipo certo.
+
 ## Encerramento do ensaio do piloto — 02/10/2026
 
 **Decisão de Coletex:** encerrar os testes do piloto e seguir com o desenvolvimento. O cartaz `b683f8` e um novo vídeo
@@ -637,7 +693,7 @@ custo a definir depois, sem serviço pago. Não é dependência da etapa 3. Índ
 
 ## Próxima ação
 
-0. **Prioridade atual:** ensaio do piloto **encerrado** (ver [Encerramento](#encerramento-do-ensaio-do-piloto--02102026)); próxima entrega: entendimento narrativo do vídeo e Biblioteca assistida (plano consolidado, rodada 2).
+0. **Prioridade atual:** rodada 2 — entrega **2.1 (leitura narrativa, página História) entregue**; próxima: **2.2** (da leitura aceita para rascunhos na Biblioteca e no storyboard, em lote). Ensaio do piloto encerrado.
 1. **Claude:** aguardando o usuário depois das [correções da revisão de `bf35a4a`](#correções-da-revisão-de-bf35a4a--02102026).
    Decisão pendente do usuário: o que fazer com o defeito do CPython no `accept` (achado novo, abaixo).
    Tudo o que depende do Windows está na [lista do final](#validações-no-windows-acumuladas-para-o-final).
