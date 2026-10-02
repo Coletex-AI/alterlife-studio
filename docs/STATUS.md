@@ -412,6 +412,7 @@ um incremento posterior.
 | | |
 | --- | --- |
 | **Executado aqui (Linux)** | pytest **446 passaram e 35 pulados** (20 novos em `test_fila_flow.py`, contrato com extensão e Flow simulados); Vitest **127**; typecheck e build; Playwright **15**, entre eles `fluxo-fila-flow.spec.ts`: **extensão carregada de verdade no Chromium**, estúdio real, **Flow simulado** servido pelo Playwright (nada sai para o Google), duas cenas consecutivas com referências diferentes, anexo que sobrou removido, 4 imagens de volta "a revisar"; ruff |
+| **Achado no Windows (02/10, depois da entrega)** | 1) `backend/.venv` tinha entrado por engano no commit `a72c7ad` como link simbólico para a máquina da nuvem e quebrou a primeira subida no Windows: removido do repositório e o `.gitignore` passou a ignorar `.venv` e `node_modules` também como link. 2) **O Flow mudou para `flow.google.com/project/…`**, com tela em formato de conversa: a extensão reconhece agora os dois endereços, mas caixa do prompt, anexos, botão de enviar e a API de mídias (`/fx/api/trpc/...`) **não foram ajustados às cegas** — esperam a inspeção sem gerar (item 13) |
 | **Não validado** | O **Flow real**: seletores e limite dos anexos, se o Flow guarda o texto enviado igual, quantas imagens por pedido, o clique em Criar. Chrome/Edge do usuário com a extensão instalada. Nenhuma geração real foi feita e nenhum crédito foi gasto |
 
 ## Revisão Windows de d936b4d e correções (02/10/2026)
@@ -618,7 +619,7 @@ Das imagens automáticas no Flow (extensão AlterLife Flow) — gasta créditos 
     com o Modo do desenvolvedor; desativar a ELTON FLOW original enquanto usa a fila. O banco migra para a versão 9
     com backup. Vincular pelo código (Produção → Imagens automáticas no Flow) e ligar *Conectar à fila do estúdio*:
     o estúdio mostra "Extensão disponível" e "Flow aberto".
-13. **Inspeção sem gerar**: num projeto do Flow, colar à mão 2–3 imagens na caixa do prompt e anotar se as miniaturas
+13. **Inspeção sem gerar** (agora em `flow.google.com`, tela de conversa): num projeto do Flow, colar à mão 2–3 imagens na caixa do prompt e anotar se as miniaturas
     ficam dentro da caixa, se cada uma tem botão de remover e qual o limite de imagens (os seletores ficam em
     `extensao\alterlife-flow\selectors.js`).
 14. **Primeiro aceite real: UMA cena** com uma referência: criar a fila só com ela, *Iniciar*, conferir no Flow a

@@ -36,7 +36,7 @@ autor.
    **Vincular extensão**. Aparece um código de uso único.
 6. Clique no ícone da AlterLife Flow para abrir o painel lateral. Confira o endereço do estúdio
    (`http://127.0.0.1:8742`, o padrão), digite o código e clique em **Vincular**.
-7. Abra **um** projeto do Flow (`labs.google/fx/tools/flow/project/...`) na sua conta. Se a aba já estava aberta antes
+7. Abra **um** projeto do Flow (`flow.google.com/project/...`; o endereço antigo `labs.google/fx/tools/flow/project/...` também é aceito) na sua conta. Se a aba já estava aberta antes
    de instalar, recarregue-a (F5).
 8. No painel, ligue **Conectar à fila do estúdio**. O estúdio passa a mostrar "Extensão disponível" e "Flow aberto".
 
@@ -68,6 +68,12 @@ vincular de novo.
    **Nova tentativa**. As tentativas anteriores ficam guardadas.
 
 ## Limites conhecidos (ainda não conferidos no Flow real)
+
+- **O Flow mudou** (visto no Windows em 02/10/2026): agora fica em `flow.google.com/project/…` e a tela virou um
+  formato de conversa. A extensão já reconhece os dois endereços, mas a caixa do prompt, os anexos, o botão de
+  enviar e a API que lista as mídias (`/fx/api/trpc/...`, da 1.5.3) **não foram conferidos na tela nova**. Até a
+  inspeção sem gerar, espere que a extensão pare com "não achei a caixa do prompt" ou "não consegui ler as mídias"
+  em vez de enviar: ela não envia sem confirmar os anexos.
 
 - Os seletores dos anexos (miniaturas e botão de remover) e o limite de referências do Flow **não foram conferidos no
   Flow real**: foram testados num Flow simulado. Até conferir, o estúdio limita a 3 referências por cena e bloqueia

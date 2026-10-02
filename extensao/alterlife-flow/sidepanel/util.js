@@ -28,6 +28,23 @@
     return String(texto || "").split(/\s+/).filter(Boolean).join(" ");
   }
 
+  // O Flow mudou de endereço (flow.google.com/project/<id>); o antigo (labs.google/fx/…/tools/flow/project/<id>)
+  // continua aceito. A tela nova ainda não foi inspecionada: seletores e API ficam para a conferência no Windows.
+  const ENDERECOS_FLOW = ["https://flow.google.com/*", "https://labs.google/fx/*"];
+  const PROJETO_FLOW = [
+    /^https:\/\/flow\.google\.com\/(?:[a-z-]+\/)?project\/([0-9a-f-]{36})(?:[/?#]|$)/i,
+    /^https:\/\/labs\.google\/fx\/(?:[a-z-]+\/)?tools\/flow\/project\/([0-9a-f-]{36})(?:[/?#]|$)/i,
+  ];
+
+  /** Id do projeto do Flow numa URL de aba, ou null. */
+  function projetoDoFlow(url) {
+    for (const re of PROJETO_FLOW) {
+      const m = re.exec(String(url || ""));
+      if (m) return m[1];
+    }
+    return null;
+  }
+
   /** Mídias de imagem novas (fora da linha de base) com o mesmo texto enviado. */
   function novasDoPedido(midias, linhaDeBase, texto) {
     const base = new Set(linhaDeBase || []);
@@ -55,7 +72,7 @@
       .join("");
   }
 
-  const api = { PORTA_PADRAO, validarEstudio, normalizarTexto, novasDoPedido, estavel, extensaoDe, sha256Hex };
+  const api = { PORTA_PADRAO, ENDERECOS_FLOW, projetoDoFlow, validarEstudio, normalizarTexto, novasDoPedido, estavel, extensaoDe, sha256Hex };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.ALUtil = api;
 })(typeof self !== "undefined" ? self : this);

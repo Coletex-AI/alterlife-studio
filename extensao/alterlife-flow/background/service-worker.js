@@ -91,7 +91,9 @@ async function fetchMediaAsDataUrl(url) {
   return { ok: false, error: "imagem não disponível no Flow após " + tentativas + " tentativas (" + ultimo + ")" };
 }
 
-const MEDIA_REDIRECT_URL = "https://labs.google/fx/api/trpc/media.getMediaUrlRedirect?name=";
+// Caminho da 1.5.3, resolvido na origem da própria aba (flow.google.com ou labs.google). No endereço novo ainda não
+// foi conferido no Flow real.
+const MEDIA_REDIRECT_PATH = "/fx/api/trpc/media.getMediaUrlRedirect?name=";
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (sender.id !== chrome.runtime.id) return;
@@ -101,7 +103,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         target: { tabId: msg.tabId },
         world: "MAIN",
         func: fetchMediaAsDataUrl,
-        args: [MEDIA_REDIRECT_URL + encodeURIComponent(msg.name)],
+        args: [MEDIA_REDIRECT_PATH + encodeURIComponent(msg.name)],
       })
       .then((results) => sendResponse(results?.[0]?.result || { ok: false, error: "sem resultado" }))
       .catch((e) => sendResponse({ ok: false, error: String(e?.message || e) }));

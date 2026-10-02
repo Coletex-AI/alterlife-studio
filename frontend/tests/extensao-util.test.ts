@@ -7,6 +7,7 @@ const U = require("../../extensao/alterlife-flow/sidepanel/util.js") as {
   validarEstudio: (t: string) => { ok: boolean; url?: string; erro?: string };
   novasDoPedido: (m: { name: string; kind: string; prompt: string }[], base: string[], texto: string) => { name: string }[];
   estavel: (a: string[] | null, b: string[]) => boolean;
+  projetoDoFlow: (url: string) => string | null;
 };
 
 describe("painel da extensão", () => {
@@ -31,5 +32,16 @@ describe("painel da extensão", () => {
     expect(U.estavel(["a"], ["a", "b"])).toBe(false);
     expect(U.estavel(["b", "a"], ["a", "b"])).toBe(true);
     expect(U.estavel([], [])).toBe(false);
+  });
+
+  it("reconhece o projeto do Flow no endereço novo e no antigo", () => {
+    const id = "0f8a3c2e-1b2d-4c5e-9f60-7a8b9c0d1e2f";
+    expect(U.projetoDoFlow(`https://flow.google.com/project/${id}`)).toBe(id);
+    expect(U.projetoDoFlow(`https://flow.google.com/project/${id}?tab=1`)).toBe(id);
+    expect(U.projetoDoFlow(`https://labs.google/fx/tools/flow/project/${id}`)).toBe(id);
+    expect(U.projetoDoFlow(`https://labs.google/fx/pt/tools/flow/project/${id}`)).toBe(id);
+    for (const bad of ["https://flow.google.com/", `https://evil.example/project/${id}`, `http://flow.google.com/project/${id}`, `https://flow.google.com.evil/project/${id}`]) {
+      expect(U.projetoDoFlow(bad), bad).toBeNull();
+    }
   });
 });

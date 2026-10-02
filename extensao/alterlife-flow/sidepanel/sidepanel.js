@@ -17,7 +17,6 @@
   const INTERVALO_MS = 3000;
   const PROCURA_MS = 5000;
   const ESPERA_MAX_MS = 240000;
-  const PROJETO_FLOW = /^https:\/\/labs\.google\/fx\/(?:[a-z-]+\/)?tools\/flow\/project\/([0-9a-f-]{36})/i;
 
   const $ = (id) => document.getElementById(id);
   const estado = { estudio: null, token: null, conectado: false, ocupado: false, timer: null };
@@ -155,12 +154,12 @@
   // ── aba do Flow ─────────────────────────────────────────────────────────────────────────────────────────
 
   async function abaDoFlow() {
-    const abas = await chrome.tabs.query({ url: "https://labs.google/fx/*" });
-    const projetos = abas.filter((a) => a.url && PROJETO_FLOW.test(a.url));
-    if (!projetos.length) return { erro: "Abra um projeto do Flow (labs.google/fx/…/tools/flow/project/…) e entre na sua conta." };
+    const abas = await chrome.tabs.query({ url: U.ENDERECOS_FLOW });
+    const projetos = abas.filter((a) => U.projetoDoFlow(a.url));
+    if (!projetos.length) return { erro: "Abra um projeto do Flow (flow.google.com/project/…) e entre na sua conta." };
     if (projetos.length > 1) return { erro: "Há mais de um projeto do Flow aberto. Deixe só uma aba de projeto." };
     const aba = projetos[0];
-    return { aba, projeto: PROJETO_FLOW.exec(aba.url)[1] };
+    return { aba, projeto: U.projetoDoFlow(aba.url) };
   }
 
   async function naAba(aba, mensagem) {

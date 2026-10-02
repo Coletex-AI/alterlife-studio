@@ -1,5 +1,5 @@
 /**
- * AlterLife Flow — age dentro da página do Flow (labs.google/fx).
+ * AlterLife Flow — age dentro da página do Flow (flow.google.com e o endereço antigo labs.google/fx).
  *
  * Adaptado da ELTON FLOW 1.5.3 (Elton Machado, https://www.youtube.com/@eltonmachadoIA). Reaproveita do original:
  * achar o editor (Slate), focar/limpar/colar texto e imagem, achar e clicar o botão Criar (com o clique pelo React no

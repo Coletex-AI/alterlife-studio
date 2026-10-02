@@ -1,7 +1,7 @@
 # Python
 __pycache__/
 *.py[cod]
-.venv/
+.venv
 venv/
 .pytest_cache/
 .ruff_cache/
@@ -9,7 +9,7 @@ venv/
 *.egg-info/
 
 # Node
-node_modules/
+node_modules
 dist/
 .vite/
 

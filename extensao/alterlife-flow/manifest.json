@@ -12,7 +12,7 @@
     "128": "icons/icon-128.png"
   },
   "permissions": ["storage", "sidePanel", "scripting"],
-  "host_permissions": ["https://labs.google/fx/*", "http://127.0.0.1/*", "http://localhost/*"],
+  "host_permissions": ["https://flow.google.com/*", "https://labs.google/fx/*", "http://127.0.0.1/*", "http://localhost/*"],
   "action": {
     "default_title": "AlterLife Flow",
     "default_icon": {
@@ -26,7 +26,7 @@
   "background": { "service_worker": "background/service-worker.js" },
   "content_scripts": [
     {
-      "matches": ["https://labs.google/fx/*"],
+      "matches": ["https://flow.google.com/*", "https://labs.google/fx/*"],
       "js": ["selectors.js", "content.js"],
       "run_at": "document_idle"
     }

@@ -107,6 +107,12 @@ o Flow real se comporta assim.**
 
 ## 4. Validação real pendente (Windows, pelo usuário)
 
+> **Atualização de 02/10/2026 (vista no Windows, sessão "Subir estúdio no Windows"):** o Flow mudou para
+> `flow.google.com/project/<id>`, com a tela em formato de conversa. A extensão passou a reconhecer os dois endereços
+> (manifesto, painel, busca da mídia na origem da aba). **Os seletores e a API `/fx/api/trpc/...` não foram
+> ajustados às cegas**: isso espera a inspeção sem gerar (passo 2 abaixo, item 13 do STATUS). O Flow simulado dos
+> testes continua imitando a tela antiga.
+
 Nada abaixo foi executado. Gasta créditos só quando o usuário decidir.
 
 1. Instalar a extensão (`scripts\extensao-flow.ps1`, [`extensao/LEIA-ME.md`](../../extensao/LEIA-ME.md)); o banco migra
