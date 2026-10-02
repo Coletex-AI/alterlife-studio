@@ -11,6 +11,7 @@ dependencies = [
   "fastapi>=0.142,<0.143",
   "uvicorn>=0.54,<0.55",
   "pydantic>=2.13,<3",
+  "mcp>=2.2,<2.3",
 ]
 
 [project.optional-dependencies]

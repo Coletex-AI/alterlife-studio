@@ -129,7 +129,7 @@ describe("páginas do projeto: endereços", () => {
     // A cena aberta passa para os Prompts.
     expect(within(nav).getByRole("link", { name: /^Prompts/ })).toHaveAttribute("href", `#/projeto/${PROJECT}/prompts/b2`);
     const tabs = within(screen.getByRole("tablist", { name: "Áreas de revisão" })).getAllByRole("tab");
-    expect(tabs.map((t) => t.textContent?.replace(/\s*\d+.*$/, "").trim())).toEqual(["Storyboard", "Transcrição", "Sons fora das falas", "Histórico do projeto"]);
+    expect(tabs.map((t) => t.textContent?.replace(/\s*\d+.*$/, "").trim())).toEqual(["Storyboard", "Transcrição", "Sons fora das falas", "Direção notas por voz ou texto", "Histórico do projeto"]);
     expect(screen.getByTestId("block-item-2")).toHaveAttribute("aria-selected", "true");
   });
 });

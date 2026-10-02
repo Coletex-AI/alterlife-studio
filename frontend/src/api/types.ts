@@ -1089,3 +1089,35 @@ export interface SoundSuggestionsResult {
   already_present: number;
   annotations: SoundAnnotation[];
 }
+
+// ------------------------------------------------------------------ notas de direção (etapa 4, voz)
+
+export type DirectionNoteStatus = "draft" | "confirmed" | "discarded";
+export type TranscriptionState = "pending" | "done" | "unavailable" | "failed" | "cancelled" | "interrupted";
+
+export interface DirectionNote {
+  id: string;
+  project_id: string;
+  block_id: string | null;
+  block_position: number | null;
+  origin: "voice" | "typed";
+  text: string;
+  status: DirectionNoteStatus;
+  status_label: string;
+  has_audio: boolean;
+  audio_bytes: number | null;
+  job_id: string | null;
+  machine_text: string | null;
+  edited_from_machine: boolean;
+  transcription: { state: TranscriptionState; message: string | null; method: Record<string, unknown> } | null;
+  revision: number;
+  confirmed_by: string | null;
+  confirmed_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface VoiceNoteCreated {
+  note: DirectionNote;
+  job_id: string;
+}

@@ -1,14 +1,13 @@
 # STATUS — AlterLife Studio
 
-Fonte da verdade para retomada. Atualizado em 01/10/2026 (21h30, horário de Brasília). **O usuário decidiu a
-tabela B e autorizou os dois itens que faltavam no código da etapa 3**: o **relatório comparativo por vídeo** e as
-**anotações revisáveis de sons**, agora **entregues e testados na nuvem** (ver
-[Relatório comparativo e anotações de sons](#relatório-comparativo-e-anotações-de-sons--entrega-01102026)). Tradução
-e OCR ficaram **formalmente adiados**; perfil preciso, tempos por palavra e dispositivo efetivo ficaram registrados
-como **limitações da integração atual**. A **etapa 3 ainda não está encerrada**: faltam as validações no Windows
-(piloto com o TVideo real e o relatório, três vídeos distintos, arquivo local, cancelar/retomar/fechar, ferramentas
-intactas) — [roteiro](#roteiro-curto-de-validação-no-windows-fechamento-da-etapa-3). **A etapa 4 não foi iniciada e
-só começa com nova autorização.**
+Fonte da verdade para retomada. Atualizado em 02/10/2026. **O usuário autorizou seguir com todas as etapas que não
+dependem do Windows e deixar as validações no Windows para o final.** A **etapa 4 (MCP e direção por voz) foi
+entregue e testada na nuvem** ([entrega](#etapa-4--mcp-e-direção-por-voz--entrega-02102026)); as etapas 5 e 6
+seguem na mesma linha, só na parte que não depende do Windows. Todas as validações no Windows estão juntas em
+[Validações no Windows acumuladas para o final](#validações-no-windows-acumuladas-para-o-final). A etapa 3 continua
+sem encerramento formal até o [roteiro curto](#roteiro-curto-de-validação-no-windows-fechamento-da-etapa-3) rodar no
+Windows (relatório comparativo e sons entregues em 01/10; tradução e OCR adiados; perfil preciso, tempos por palavra e
+dispositivo registrados como limitações).
 
 > **Branch da entrega: `claude/brave-fermat-zuqffm`** — é por ela que a etapa 3 chega, pelo `baixar-ou-atualizar.bat`
 > (que continua com `set "ALTERLIFE_BRANCH=claude/brave-fermat-zuqffm"`) ou por `git pull`. O trabalho é feito em
@@ -37,8 +36,10 @@ só começa com nova autorização.**
   Nenhum download real nem transcrição real foi feito daqui (os reais foram feitos pelo usuário).
 - **Etapa 3 — fechamento: relatório comparativo e anotações de sons entregues** (decisão do usuário de 01/10/2026,
   [entrega](#relatório-comparativo-e-anotações-de-sons--entrega-01102026)); falta a validação no Windows.
-- **Etapa 4 — escopo previsto registrado ([Etapa 4](#etapa-4--escopo-previsto-não-iniciada)); não iniciada.**
-  Etapas 4–6: não autorizadas. **Não iniciar a etapa 4.**
+- **Etapa 4 — entregue e testada na nuvem (02/10/2026):** servidor MCP local (13 ferramentas, sem aprovação) e
+  notas de direção por voz ([entrega](#etapa-4--mcp-e-direção-por-voz--entrega-02102026)). Validação no Windows
+  acumulada para o final.
+- **Etapas 5 e 6 — autorizadas na parte que não depende do Windows** (02/10/2026).
 
 ## Requisitos futuros: documento de continuidade
 
@@ -69,11 +70,11 @@ custo a definir depois, sem serviço pago. Não é dependência da etapa 3. Índ
 
 ## Próxima ação
 
-1. **Usuário: [roteiro curto de validação no Windows](#roteiro-curto-de-validação-no-windows-fechamento-da-etapa-3)**
-   com a entrega do relatório e dos sons — piloto com o TVideo real e o relatório (respeitando o estado real das
-   aprovações), sons no piloto, três vídeos distintos, vídeo do computador, cancelar/retomar/fechar, ferramentas e
-   `cookies.txt` intactos.
-2. Com o resultado, registrar o encerramento da etapa 3. **A etapa 4 só começa com nova autorização.**
+1. **Claude:** etapas 5 e 6 na parte que não depende do Windows (exportação de prompts aprovados com manifesto e
+   importação de resultados do Flow; linha do tempo, prévia MP4 e pacote CapCut), acumulando o que precisar do
+   Windows na [lista do final](#validações-no-windows-acumuladas-para-o-final).
+2. **Usuário, só no final:** a [lista acumulada de validações no Windows](#validações-no-windows-acumuladas-para-o-final)
+   (inclui o [roteiro curto da etapa 3](#roteiro-curto-de-validação-no-windows-fechamento-da-etapa-3)).
 3. ~~Decidir a tabela B~~ — **decidido pelo usuário em 01/10/2026** ([decisões](#decisões-do-usuário-sobre-a-tabela-b-01102026)).
 4. ~~Retomar a tarefa que falhou (Bebe tomate)~~ — **feito pelo usuário com `7ec44c6`** (concluiu).
 5. ~~Experimentar o refino da etapa 2 no Windows~~ — **feito pelo usuário** (`b9a68c9`).
@@ -298,29 +299,74 @@ formalmente**; perfil preciso, tempos por palavra e dispositivo **registrados co
 três vídeos distintos **no Windows**. **Para encerrar a etapa 3:** as validações A1–A4 e o
 [roteiro curto](#roteiro-curto-de-validação-no-windows-fechamento-da-etapa-3).
 
-## Etapa 4 — escopo previsto (não iniciada)
+## Etapa 4 — MCP e direção por voz — entrega (02/10/2026)
 
-Do plano do `pacote/` ("Etapa 4 — MCP e direção assistida") e da especificação. **Só começa com nova autorização.**
+**Autorização (relayed pelo coordenador, palavras do usuário):** "quero que prossiga em todas as etapas que nao
+dependem da parte do windows, e deixe esta etapa apenas para o final, quando realmente necessario". Interpretação:
+seguir com as etapas 4, 5 e 6 no que não depende do Windows, pela mesma branch e o mesmo método (fast-forward, sem
+force push), e **acumular as validações Windows** em [Validações no Windows acumuladas](#validações-no-windows-acumuladas-para-o-final).
 
-- **Servidor MCP local** (`mcp/server.py`) pelo **SDK oficial**, como camada fina sobre os serviços que já existem —
-  sem reimplementar regras de domínio. Transporte stdio, logs em stderr.
-- **Ferramentas previstas:** `list_projects`, `get_project`, `get_storyboard`, `get_transcript`, `list_references`,
-  `propose_storyboard_patch`, `propose_prompt_revision`, `get_job`, `export_review_package`.
-- **O agente nunca aprova:** propostas viram revisão em rascunho (como a importação de proposta da etapa 2); não há
-  ferramenta de aprovação. Operações longas devolvem `job_id` e não bloqueiam a sessão.
-- **Proveniência:** o agente lê frames e transcrição e devolve interpretação/proposta dizendo de onde veio; não
-  inventa observação de mídia que não recebeu.
-- **Configuração documentada** para os clientes realmente disponíveis (Claude, Codex e outros CLIs, nos formatos que
-  eles aceitam), sem prometer compatibilidade não testada com conexão real.
-- **Depois do MCP básico: voz** — gravação curta, transcrição local, texto mostrado e editável antes de virar
-  instrução; nada é gerado automaticamente.
-- **Aceite previsto:** um cliente real lê um projeto; uma proposta gera nova revisão em rascunho; o agente não
-  consegue aprovar; a ferramenta de job não bloqueia a sessão; a voz tem transcrição editável e não dispara geração.
-- **Pontos a decidir no desenho da etapa 4:** o servidor MCP chama os serviços direto (mesmo banco, processo à
-  parte) ou a API local do estúdio; a dependência nova (SDK MCP) entra no lockfile e na instalação do Windows; quais
-  clientes você vai usar primeiro. A tradução sob pedido (B) e a leitura de imagens da
-  [ideia da Biblioteca](planejamento/ideia-biblioteca-imagem-reutilizacao-2026-10-01.md) poderiam usar esse canal
-  com o seu próprio cliente, sem API paga — **ainda não decidido**.
+### Decisões padrão tomadas (o usuário pode mudar)
+
+- O servidor MCP **chama os serviços direto** (mesmo banco, processo à parte), não a API HTTP: o estúdio não precisa
+  estar aberto. Ele **não migra** o banco: se a versão não bater, recusa e pede para abrir o estúdio.
+- Dependência nova: **SDK oficial `mcp` 2.2.0** (`mcp>=2.2,<2.3`), no `requirements.lock`/`requirements-dev.lock` com
+  hash (gerados pelo `uv pip compile --universal --generate-hashes --python-version 3.11`; só acréscimos, entre eles
+  `pywin32` só no Windows). O `start.ps1` reinstala sozinho porque o hash do lock mudou.
+- **Primeiro cliente documentado: Claude Code** (o único conectado de verdade daqui). Codex e Claude Desktop têm o
+  trecho de configuração, marcados como **não testados**.
+- Proposta de bloco grava **nova revisão em rascunho** (o plano: "proposta gera nova revisão draft"); proposta de
+  prompt usa o fluxo da etapa 2 (**pendente**, o usuário aceita campo a campo).
+- Voz vira **nota de direção**: rascunho editável → o usuário confirma → instrução legível (interface e MCP). Nada
+  executa a instrução; o agente a lê e propõe.
+
+### O que foi entregue
+
+- `backend/src/alterlife/mcp/` — `server.py` (13 ferramentas) e `__main__.py` (`python -m alterlife.mcp
+  [--data-dir]`, stdio, logs no stderr). Leitura: `list_projects`, `get_project`, `get_storyboard`, `get_transcript`
+  (sons à parte), `list_references`, `list_prompts`, `get_frame` (imagem + proveniência), `list_direction_notes`
+  (só confirmadas), `get_job`, `list_jobs`. Propostas: `propose_storyboard_patch`, `propose_prompt_revision`.
+  Exportação: `export_review_package` (zip em `data/alterlife/exports/<projeto>/`). **Sem ferramenta de aprovação.**
+- Regras aplicadas pelo servidor: revisão esperada (conflito → nada gravado); visual observado só com frame **do
+  bloco** recebido por `get_frame` na mesma sessão; proveniência (agente, justificativa, frames com instante, falas
+  lidas) no histórico e na nota da revisão; aprovação anterior fica desatualizada; textos do projeto declarados como
+  dados, não instruções. `update_block` ganhou `note`/`provenance` opcionais (sem mudar regra de domínio).
+- **Voz:** migração `0005_notas_direcao.sql` (só acrescenta; revisões imutáveis), `direction/service.py`,
+  `direction/jobs.py` (tarefa `transcribe_voice`: FFmpeg → WAV 16 kHz → TVideo perfil básico → rascunho), rotas
+  `/api/projects/{id}/direction-notes[/voice]`, `/api/direction-notes/{id}[/confirm|/discard|/reopen|/audio|/revisions]`.
+  Limites: 25 MB e 3 min. Sem FFmpeg/TVideo: nota sem texto com o motivo, dá para digitar. Texto da máquina guardado
+  à parte; texto digitado durante a transcrição é mantido.
+- Interface: aba **Direção** no Estúdio (gravar pelo microfone, ouvir, enviar; rascunho editável; confirmar só com o
+  texto salvo e a transcrição terminada; descartar/reabrir; transcrição original visível quando editada).
+- `scripts/mcp-config.ps1` (só imprime os comandos com os caminhos da pasta) e [`docs/MCP.md`](MCP.md).
+
+### Entregue × executado × não validado
+
+| Item | Situação |
+| --- | --- |
+| Contratos das 13 ferramentas (cliente MCP do SDK em processo) | **Executado:** `tests/test_mcp.py`, 7 testes passaram |
+| Processo real por stdio (`python -m alterlife.mcp`), banco ausente recusado sem criar nada | **Executado** (mesmo arquivo) |
+| **Cliente real: Claude Code 2.1.287** | **Executado (Linux):** `claude mcp add -s local ...` + `claude mcp list` → `alterlife-studio ... √ Connected` com o piloto importado. Só o aperto de mão e a listagem; **nenhum modelo chamou ferramentas** daqui |
+| Voz: backend (gravação Opus real gerada pelo FFmpeg, TVideo SIMULADO) | **Executado:** `tests/test_voz.py`, 4 testes |
+| Voz no navegador: microfone **falso** do Chromium → transcrição simulada → corrigir → confirmar; axe | **Executado:** `e2e/fluxo-etapa4.spec.ts` |
+| Interface (Vitest) | **Executado:** `tests/direcao.test.tsx`, 4 testes |
+| Codex, Claude Desktop | **Não testados** (só documentados) |
+| `scripts/mcp-config.ps1` | **Não executado** (sem PowerShell aqui) |
+| MCP, voz e TVideo real no Windows | **Não validado** → [lista acumulada](#validações-no-windows-acumuladas-para-o-final) |
+
+## Validações no Windows acumuladas para o final
+
+Por decisão do usuário (02/10/2026), as validações que dependem do Windows ficam para o fim, só quando necessárias.
+Da etapa 3: o [roteiro curto](#roteiro-curto-de-validação-no-windows-fechamento-da-etapa-3) (A1–A4). Da etapa 4:
+
+1. `scripts\start.ps1` reinstala as dependências (lock mudou: SDK MCP) e o estúdio abre; banco migra para a versão 5
+   com backup.
+2. `scripts\mcp-config.ps1` imprime os comandos; `claude mcp add ...` + `claude mcp list` → **Connected**.
+3. Num agente real (Claude Code): ler o piloto, ver um frame, propor o visual de um bloco → nova revisão em rascunho
+   no Estúdio, com o autor `agente via MCP (...)` no histórico; propor um prompt → aparece pendente na aba Prompts.
+4. Aba **Direção**: gravar 5–10 s pelo microfone do Edge, transcrição pelo **TVideo real**, corrigir, confirmar;
+   conferir que nenhuma tarefa nova além da transcrição apareceu. (Permissão de microfone para 127.0.0.1.)
+5. *(Opcional)* Codex ou Claude Desktop, se você usar.
 
 ## Falha do frame final em 885f8c4 e correções (01/10/2026)
 

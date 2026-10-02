@@ -3,10 +3,10 @@
 Estúdio pessoal para revisar e dirigir vídeos a partir de uma referência. Você dirige, revisa e aprova; o
 estúdio guarda tudo com histórico.
 
-**Etapa atual: 3 — importação de vídeo (arquivo do computador ou link público) e análise revisável: transcrição
-pelo seu TVideo, limites sugeridos com evidência, frames observados e pontos de atenção. O fluxo testado foi aceito
-por você no Windows (`7ec44c6`); a etapa ainda não está encerrada — falta o que o
-[STATUS](docs/STATUS.md#o-que-falta-para-encerrar-a-etapa-3) lista. A etapa 4 não foi iniciada.** A etapa 1 está concluída e
+**Etapa atual: 4 entregue na nuvem — agentes pelo MCP (ler e propor, nunca aprovar) e direção por voz
+([`docs/MCP.md`](docs/MCP.md)); etapas 5 e 6 em andamento na parte que não depende do Windows. As validações no
+Windows ficam juntas para o final
+([lista](docs/STATUS.md#validações-no-windows-acumuladas-para-o-final)), inclusive o fechamento da etapa 3.** A etapa 1 está concluída e
 validada no seu Windows; a etapa 2 refinada passou na sua revisão no Windows (`b9a68c9`); o atualizador
 `baixar-ou-atualizar.bat` ainda aguarda a validação com a sua cópia real. O estado detalhado, os testes executados e as limitações estão em [`docs/STATUS.md`](docs/STATUS.md);
 os requisitos aprovados para as próximas etapas, em
@@ -146,7 +146,7 @@ scripts/start.sh            # opções: --porta 8750 --sem-navegador --reinstala
 ## Testes
 
 ```bash
-# backend (pytest): 426 testes; inclui conversões e análises reais de vídeo se o FFmpeg estiver instalado,
+# backend (pytest): 437 testes; inclui conversões e análises reais de vídeo se o FFmpeg estiver instalado,
 # vTower e TVideo SIMULADOS (nunca os seus) e, com PowerShell e Git, o baixar-ou-atualizar.bat rodando em
 # repositórios temporários (sem PowerShell, 32 são pulados; os 3 que rodam o .bat inteiro pelo cmd.exe só
 # executam no Windows)
@@ -158,14 +158,14 @@ python -m venv .venv && .venv/bin/python -m pip install --require-hashes -r requ
 # interface (Vitest + build)
 cd frontend
 npm ci
-npm run check            # typecheck + 112 testes + build
+npm run check            # typecheck + 116 testes + build
 
 # ponta a ponta (Playwright): servidor real + piloto real, com auditoria de acessibilidade (axe-core);
-# 10 testes: fluxo da etapa 1 (começa com o estúdio vazio), recusa de caminho externo, dois da etapa 2
+# 11 testes: fluxo da etapa 1 (começa com o estúdio vazio), recusa de caminho externo, dois da etapa 2
 # (Biblioteca e Prompts no piloto e num projeto novo), o ajuste de limites com o vídeo (compara o quadro
 # exibido com os quadros do arquivo pelo ffprobe, quando ele está instalado) e cinco da etapa 3 (vídeo do
 # computador, link, reanálise do piloto, relatório comparativo e sons no piloto, e ferramentas no Ambiente;
-# precisam do FFmpeg no PATH). Na etapa 3, o
+# precisam do FFmpeg no PATH) e um da etapa 4 (direção por voz com o microfone falso do Chromium). Na etapa 3, o
 # vTower e o TVideo são SIMULADOS (pastas falsas criadas na pasta temporária do teste): suas ferramentas reais
 # nunca são usadas pelos testes
 npm run build
@@ -186,8 +186,8 @@ baixar-ou-atualizar.bat  baixa (primeira vez) ou atualiza a cópia, com dois cli
 backend/            API FastAPI, domínio, SQLite, importação, exportações, mídia (Python)
   src/alterlife/    código; tests/ testes pytest; requirements*.lock dependências travadas com hash
 frontend/           interface React + TypeScript + Vite; tests/ (Vitest), e2e/ (Playwright)
-scripts/            start.ps1 e iniciar.cmd (Windows), start.sh (Linux/macOS)
-docs/               STATUS.md, OPERACAO.md, planejamento/ (requisitos aprovados das próximas etapas),
+scripts/            start.ps1 e iniciar.cmd (Windows), start.sh (Linux/macOS), mcp-config.ps1 (conectar agentes)
+docs/               STATUS.md, OPERACAO.md, MCP.md, planejamento/ (requisitos aprovados das próximas etapas),
                     design/ (direção visual), capturas/ (capturas reais)
 pacote/             briefing, especificação, plano e piloto — somente leitura
 data/alterlife/     dados locais (criado na primeira execução, fora do Git)
