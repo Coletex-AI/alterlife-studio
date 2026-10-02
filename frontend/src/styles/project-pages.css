@@ -1372,3 +1372,6 @@
 .queue-create {
   align-items: flex-end;
 }
+.flow-export__warn {
+  color: var(--warning-text, inherit);
+}

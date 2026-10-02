@@ -533,6 +533,19 @@ export interface FlowReference {
   entity_kind: EntityKind;
   variant_name?: string | null;
   role_label: string;
+  /** O item é essencial nesta cena (vai primeiro e entra no começo do texto). */
+  essential?: boolean;
+}
+
+/** Quantas imagens uma operação/modelo do Flow aceita: limite conhecido e quantas já funcionaram num teste real. */
+export interface FlowCapability {
+  key: string;
+  operation: MediaKind;
+  label: string;
+  /** null = máximo ainda não conhecido. */
+  max_references: number | null;
+  confirmed_references: number;
+  note: string;
 }
 
 export interface ApprovalBlocker {
@@ -552,9 +565,13 @@ export interface PromptView {
   text: string;
   /** Texto para imagem: sem câmera nem falas. */
   image_text?: string;
-  /** Imagens que vão ao Flow nesta geração (até 3), com a função de cada uma. */
+  /** Imagens escolhidas para o Flow, na ordem, com a função de cada uma. O limite vale por operação/modelo na exportação. */
   flow_references?: FlowReference[];
   flow_references_auto?: boolean;
+  /** Itens marcados como essenciais nesta cena. */
+  essential_entity_ids?: string[];
+  /** Nomes dos essenciais sem imagem na escolha (vão só pelo texto). */
+  missing_essentials?: string[];
   dependencies: PromptDependencies;
   changes: DependencyChange[];
   blockers: ApprovalBlocker[];
@@ -1170,6 +1187,7 @@ export interface ExportedReference {
   sha256: string;
   caption: string;
   file: string | null;
+  role_label?: string;
 }
 
 export interface FlowExportItem {
@@ -1184,8 +1202,13 @@ export interface FlowExportItem {
   planned_duration_us: number;
   text: string;
   reference_versions: ExportedReference[];
+  /** Escolhidas no prompt, mas fora desta operação pelo limite do modelo. */
+  excluded_references?: ExportedReference[];
+  reference_warnings?: string[];
   composition_frame: string | null;
 }
+
+export type FlowExportMode = "reconstruction" | "adaptation";
 
 export interface FlowExport {
   id: string;
@@ -1197,6 +1220,8 @@ export interface FlowExport {
   items: FlowExportItem[];
   skipped: { block_id: string; block_position: number; block_title: string; reason: string }[];
   package_sha256: string;
+  mode?: FlowExportMode;
+  flow_model?: Omit<FlowCapability, "operation"> & { operation: MediaKind } | null;
   note: string;
 }
 
@@ -1212,6 +1237,8 @@ export interface GenerationResult {
   width: number | null;
   height: number | null;
   has_audio: boolean | null;
+  /** Onde termina a última fala (medida ao importar); null = não medida. */
+  speech_end_us?: number | null;
   media_check: "ok" | "invalid" | "unchecked";
   media_problem: string | null;
   export_id: string | null;
@@ -1243,7 +1270,7 @@ export type ClipStatus = "ready" | "short" | "missing" | "stale" | "unusable";
 export type AudioPolicy = "mute" | "generated";
 
 export interface TimelineIssue {
-  kind: "missing" | "stale" | "file_missing" | "invalid_media" | "short" | "speech_uncovered" | "double_voice" | "image_still" | "coverage";
+  kind: "missing" | "stale" | "file_missing" | "invalid_media" | "short" | "speech_uncovered" | "speech_cut" | "double_voice" | "image_still" | "coverage";
   severity: "conflict" | "warning" | "info";
   block_id: string | null;
   block_position: number | null;
@@ -1270,6 +1297,7 @@ export interface TimelineClip {
   fill_us: number;
   trimmed_us: number;
   has_generated_audio: boolean;
+  speech_end_us?: number | null;
   audio_policy: AudioPolicy;
   audio_policy_label: string;
   audio_policy_is_default: boolean;

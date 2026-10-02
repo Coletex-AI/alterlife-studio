@@ -1358,3 +1358,28 @@ label.link-button {
 .flow-refs__others[open] > summary {
   margin-bottom: var(--space-2);
 }
+.flow-refs__caps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--text-muted);
+}
+.flow-refs__cap--warn {
+  color: var(--warning-text, inherit);
+}
+.flow-refs__essentials {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px var(--space-3);
+  margin: 0;
+  padding: 6px 10px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-sm);
+}
+.flow-refs__essentials > legend {
+  padding: 0 4px;
+  color: var(--text-muted);
+}

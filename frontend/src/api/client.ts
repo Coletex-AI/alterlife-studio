@@ -2,6 +2,8 @@
 import type {
   AdaptationOverview,
   AssemblyOutput,
+  FlowCapability,
+  FlowExportMode,
   AudioPolicy,
   BridgeStatus,
   PairingCode,
@@ -273,6 +275,12 @@ export const api = {
       expected_revision: expectedRevision,
       reference_ids: referenceIds,
     }),
+  setEssentials: (promptId: string, expectedRevision: number, entityIds: string[]) =>
+    request<PromptView>("PUT", `/api/prompts/${enc(promptId)}/essentials`, {
+      expected_revision: expectedRevision,
+      entity_ids: entityIds,
+    }),
+  flowCapabilities: () => request<FlowCapability[]>("GET", "/api/flow/capabilities"),
   promptRevisions: (promptId: string) => request<PromptRevisionEntry[]>("GET", `/api/prompts/${enc(promptId)}/revisions`),
 
   importProposal: (projectId: string, file: Blob, fileName?: string) =>
@@ -326,7 +334,10 @@ export const api = {
   suggestSounds: (runId: string) => request<SoundSuggestionsResult>("POST", `/api/analyses/${enc(runId)}/sounds/suggest`),
   // Produção (etapa 5): pacote para gerar no Flow e resultados importados. Nada aqui gera mídia.
   listFlowExports: (projectId: string) => request<FlowExport[]>("GET", `/api/projects/${enc(projectId)}/flow/exports`),
-  createFlowExport: (projectId: string, data: { media_kind: MediaKind; block_ids?: string[] | null }) =>
+  createFlowExport: (
+    projectId: string,
+    data: { media_kind: MediaKind; block_ids?: string[] | null; model?: string | null; mode?: FlowExportMode },
+  ) =>
     request<FlowExport>("POST", `/api/projects/${enc(projectId)}/flow/exports`, data),
   listResults: (projectId: string) => request<GenerationResult[]>("GET", `/api/projects/${enc(projectId)}/flow/results`),
   importResult: (projectId: string, file: File) =>

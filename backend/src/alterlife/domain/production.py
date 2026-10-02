@@ -7,7 +7,7 @@ ou pela escolha da pessoa; só ela aprova ou rejeita, e um resultado de prompt q
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -53,6 +53,10 @@ class FlowExportItem(BaseModel):
     planned_duration_us: int
     text: str
     reference_versions: list[ExportedReference]
+    excluded_references: list[ExportedReference] = Field(
+        default_factory=list, description="Escolhidas no prompt, mas fora desta operação pelo limite do modelo."
+    )
+    reference_warnings: list[str] = Field(default_factory=list)
     composition_frame: str | None = Field(
         default=None,
         description="Frame do vídeo original como guia de enquadramento (observação, não adaptação).",
@@ -76,6 +80,10 @@ class FlowExportView(BaseModel):
     items: list[FlowExportItem]
     skipped: list[SkippedBlock]
     package_sha256: str
+    mode: Literal["reconstruction", "adaptation"] = "reconstruction"
+    flow_model: dict[str, Any] | None = Field(
+        default=None, description="Modelo/modalidade do Flow para o qual o pacote foi montado (e o limite usado)."
+    )
     note: str = "Pacote para gerar fora do estúdio: nada foi gerado e nenhum crédito foi gasto."
 
 
@@ -85,6 +93,18 @@ class FlowExportCreate(BaseModel):
     media_kind: MediaKind = "video"
     block_ids: list[str] | None = Field(
         default=None, description="Só estes blocos; vazio = todos os aprovados."
+    )
+    model: str | None = Field(
+        default=None,
+        max_length=40,
+        description="Modelo/modalidade do Flow (ex.: video-omni); define quantas imagens vão. Vazio = não informado.",
+    )
+    mode: Literal["reconstruction", "adaptation"] = Field(
+        default="reconstruction",
+        description=(
+            "reconstruction: refaz o vídeo original (o frame original vai como guia de enquadramento). adaptation: "
+            "história nova com assets próprios — sem frame nem recortes do vídeo original no pacote."
+        ),
     )
 
 
@@ -100,6 +120,9 @@ class GenerationResultView(BaseModel):
     width: int | None
     height: int | None
     has_audio: bool | None
+    speech_end_us: int | None = Field(
+        default=None, description="Onde termina a última fala do vídeo (medida ao importar); None = não medida."
+    )
     media_check: Literal["ok", "invalid", "unchecked"] = Field(
         description="ok = conferido; invalid = arquivo inválido (não pode ser aprovado); unchecked = a ferramenta "
         "faltou (é conferido de novo ao aprovar)."

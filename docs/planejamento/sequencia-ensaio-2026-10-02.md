@@ -18,9 +18,12 @@ Registro feito por Claude a pedido de Coletex. Complementa
 
 ## Regra das imagens no Flow
 
-A modalidade do Flow usada por Coletex aceita **até 3 imagens de referência por vídeo**. A preparação escolhe até 3
-por geração (automática: uma por personagem, depois cenário, depois objetos), mostra a **função** de cada uma e deixa
-trocar na página Prompts; as demais ficam na Biblioteca. Só as escolhidas precisam estar aprovadas e entram no pacote.
+**Corrigido em 02/10/2026 (tarde), após as gerações reais:** o limite de 3 era da **imagem**; em **vídeo** Coletex
+anexou 4 no Omni (`omni com 4 referencias.mp4`). O limite agora vale **por operação/modelo**
+(`backend/src/alterlife/domain/flow_capabilities.py`): imagem 3; vídeo Omni 4 confirmadas; Veo Fast/Lite 3 confirmadas;
+máximo do vídeo ainda não conhecido. Nada é cortado em silêncio: o que passa do limite fica listado no pacote como “fora
+desta operação”, e acima do confirmado vem um aviso. A escolha automática leva até 4: primeiro os itens **essenciais**
+da cena, depois uma por personagem, cenário e objeto. Só as escolhidas precisam estar aprovadas e entram no pacote.
 
 ## Leitura narrativa e Biblioteca: o que existe e o que falta (02/10/2026)
 

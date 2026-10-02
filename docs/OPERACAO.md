@@ -555,7 +555,8 @@ antes de você clicar em **Iniciar**, e cada envio gasta créditos da sua conta.
 
 1. Instale e vincule a extensão: `scripts\extensao-flow.ps1` e [`extensao/LEIA-ME.md`](../extensao/LEIA-ME.md).
 2. Em **Produção → Imagens automáticas no Flow**, marque as cenas e clique em **Conferir referências**: miniaturas,
-   nomes e o que impede cada cena (personagem sem imagem aprovada, arquivo ausente, mais de 3 referências). O frame do
+   nomes e o que impede cada cena (personagem sem imagem aprovada, arquivo ausente; acima de 3 imagens — o limite da geração de imagem — as excedentes
+   ficam fora do pedido e aparecem como aviso). O frame do
    vídeo original não é enviado.
 3. **Criar fila (não envia)** e depois **Iniciar** (confirme o gasto). **Pausar** e **Parar** a qualquer momento.
 4. As imagens chegam em *Resultados gerados* como "a revisar" (`AL-<código>-B<nn>_tentativa<n>.png`). Se um envio

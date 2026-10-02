@@ -28,12 +28,12 @@ from typing import Any
 
 from ..config import Settings
 from ..domain.errors import InvalidOperation, NotFound, RevisionConflict
+from ..domain.flow_capabilities import capability, split_for
 from ..domain.flow_queue import (
     ATTEMPT_LABELS,
     CLAIM_STALE_SECONDS,
     FINAL,
     IN_FLIGHT,
-    MAX_REFERENCES_PER_ITEM,
     PRE_SEND,
     ROLE_LABELS,
     RUN_LABELS,
@@ -61,7 +61,7 @@ from ..domain.production import FlowExportCreate
 from ..domain.prompts import PromptDependencies, PromptFields
 from ..library.images import inspect_image
 from ..projects.service import resolve_file
-from ..prompts.flow_refs import chosen_pairs
+from ..prompts.flow_refs import chosen_pairs, essential_lines
 from ..prompts.service import prompt_view_in, prompts_board
 from ..prompts.template import assemble_text
 from ..storage.database import Database, dumps, utc_now
@@ -166,12 +166,14 @@ def _references(
                     file_ok=problem is None, problem=problem,
                 )
             )  # fmt: skip
-    if len(refs) > MAX_REFERENCES_PER_ITEM:
-        problems.append(
-            f"A cena usa {len(refs)} imagens de referência e a fila envia no máximo {MAX_REFERENCES_PER_ITEM} por "
-            "pedido (o limite real do Flow ainda será conferido no Windows). Nenhuma é descartada sozinha: tire "
-            "imagens do elenco do bloco ou divida a cena."
-        )
+    # A fila envia IMAGENS: vale a capacidade de imagem do Flow; o resto da escolha é dito, não cortado em silêncio.
+    image_cap = capability("image")
+    sent, notes = split_for(image_cap, len(refs))
+    if sent < len(refs):
+        left_out = [r for r in refs[sent:]]
+        warnings.extend(notes[:1])
+        warnings.append("Ficaram fora deste pedido de imagem: " + "; ".join(f"{r.role_label} “{r.entity_name}”" for r in left_out) + ".")
+        refs = refs[:sent]
     return refs, problems, warnings
 
 
@@ -561,8 +563,9 @@ def _task(conn: sqlite3.Connection, attempt: sqlite3.Row) -> BridgeTask:
     fields, deps = PromptFields(**snapshot["fields"]), PromptDependencies(**snapshot["dependencies"])
     # Mesmo texto da exportação de imagem (sem câmera nem falas), na revisão exata do pedido.
     text = assemble_text(
-        fields, deps.block_position, deps.block_title, deps.block_start_us, deps.block_end_us, mode="image"
-    )
+        fields, deps.block_position, deps.block_title, deps.block_start_us, deps.block_end_us, mode="image",
+        essentials=essential_lines(deps, fields),
+    )  # fmt: skip
     refs = [QueueReference(**r) for r in json.loads(attempt["references_json"])]
     return BridgeTask(
         attempt_id=attempt["id"], run_id=run["id"], project_id=run["project_id"], export_id=item["export_id"],

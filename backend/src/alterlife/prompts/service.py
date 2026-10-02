@@ -20,6 +20,7 @@ import uuid
 from dataclasses import dataclass
 
 from ..domain.errors import InvalidOperation, NotFound, RevisionConflict
+from ..domain.flow_capabilities import SELECTION_CEILING
 from ..domain.library import KIND_LABELS
 from ..domain.models import BlockView, Decision, DecisionInfo, ReviewInfo, ReviewState, SubjectType
 from ..domain.prompts import (
@@ -34,6 +35,7 @@ from ..domain.prompts import (
     CastVersion,
     CastVersionRef,
     DependencyChange,
+    EssentialsUpdate,
     FlowReferencesUpdate,
     LibraryOverview,
     PromptCreate,
@@ -53,7 +55,14 @@ from ..storage.approvals import decision_summary, insert_decision
 from ..storage.database import Database, dumps, utc_now
 from ..storage.history import record_history
 from ..storyboard.queries import active_blocks, build_state, decisions_by_subject, project_row
-from .flow_refs import MAX_FLOW_REFERENCES, carry_selection, chosen_pairs, flow_references
+from .flow_refs import (
+    carry_selection,
+    chosen_pairs,
+    essential_ids,
+    essential_lines,
+    flow_references,
+    missing_essentials,
+)
 from .template import (
     TEMPLATE_VERSION,
     TemplateBlock,
@@ -458,10 +467,13 @@ def _view(ctx: _Context, prompt: sqlite3.Row, rev_row: sqlite3.Row, pending: int
             deps.block_start_us,
             deps.block_end_us,
             mode="image",
+            essentials=essential_lines(deps, fields),
         ),
         dependencies=deps,
         flow_references=flow_refs[0],
         flow_references_auto=flow_refs[1],
+        essential_entity_ids=essential_ids(deps),
+        missing_essentials=[c.entity_name for c in missing_essentials(deps)],
         changes=changes,
         blockers=blockers,
         can_approve=not blockers,
@@ -535,8 +547,9 @@ def _write_revision(
 ) -> int:
     revision = prompt["revision"] + 1
     text = assemble_text(
-        fields, deps.block_position, deps.block_title, deps.block_start_us, deps.block_end_us
-    )
+        fields, deps.block_position, deps.block_title, deps.block_start_us, deps.block_end_us,
+        essentials=essential_lines(deps, fields),
+    )  # fmt: skip
     cursor = conn.execute(
         "UPDATE prompts SET revision = ?, base_state = ?, updated_at = ? WHERE id = ? AND revision = ?",
         (revision, base_state.value, now, prompt["id"], prompt["revision"]),
@@ -609,8 +622,9 @@ def create_prompt(
             fields = _merge_fields(fields, human)
         deps = _dependencies(ctx, block, cast)
         text = assemble_text(
-            fields, deps.block_position, deps.block_title, deps.block_start_us, deps.block_end_us
-        )
+            fields, deps.block_position, deps.block_title, deps.block_start_us, deps.block_end_us,
+            essentials=essential_lines(deps, fields),
+        )  # fmt: skip
         prompt_id = str(uuid.uuid4())
         now = utc_now()
         base_state = ReviewState.DRAFT if human else ReviewState.NEEDS_REVIEW
@@ -1032,9 +1046,11 @@ def set_flow_references(
                 raise InvalidOperation(
                     "A mesma imagem aparece duas vezes na escolha.", code="flow_reference_repeated"
                 )
-            if len(ids) > MAX_FLOW_REFERENCES:
+            if len(ids) > SELECTION_CEILING:
                 raise InvalidOperation(
-                    f"No máximo {MAX_FLOW_REFERENCES} imagens por geração.", code="flow_reference_limit"
+                    f"No máximo {SELECTION_CEILING} imagens na escolha. O limite de cada operação do Flow é "
+                    "aplicado ao exportar.",
+                    code="flow_reference_limit",
                 )
             unknown = [i for i in ids if i not in known]
             if unknown:
@@ -1066,3 +1082,39 @@ def set_flow_references(
             details={"reference_ids": ids}, now=now,
         )  # fmt: skip
         return view
+
+
+def set_essentials(db: Database, prompt_id: str, data: EssentialsUpdate, actor: str = "revisor local") -> PromptView:
+    """Marca os itens que não podem faltar na cena. Entram no texto exportado e na frente da escolha automática."""
+    with db.transaction() as conn:
+        prompt = _prompt_row(conn, prompt_id)
+        fields, _, deps = _snapshot(_current_revision_row(conn, prompt))
+        if prompt["revision"] != data.expected_revision:
+            raise RevisionConflict(
+                f"{_what(deps)} foi alterado (revisão atual {prompt['revision']}, esperada {data.expected_revision}). "
+                "Nada foi gravado; recarregue.",
+                current_revision=prompt["revision"],
+            )
+        present = {cast.entity_id for cast in deps.cast}
+        unknown = [i for i in data.entity_ids if i not in present]
+        if unknown:
+            raise InvalidOperation(
+                "Só itens do elenco desta cena podem ser essenciais.", code="essential_unknown", entities=unknown
+            )
+        ids = list(dict.fromkeys(data.entity_ids)) or None
+        new_deps = deps.model_copy(update={"essential_entity_ids": ids})
+        if new_deps == deps:
+            return prompt_view_in(conn, prompt_id)
+        now = utc_now()
+        revision = _write_revision(
+            conn, prompt, fields, new_deps, change_kind="essentials", changed=[],
+            provenance={"method": "essentials"}, base_state=ReviewState.DRAFT, actor=actor, note=None, now=now,
+        )  # fmt: skip
+        names = [c.entity_name for i in (ids or []) for c in deps.cast if c.entity_id == i]
+        record_history(
+            conn, prompt["project_id"], "prompt_essentials",
+            f"Prompt do bloco {deps.block_position:02d}: essenciais — {', '.join(names) or 'nenhum'}.",
+            actor, subject_type=SubjectType.PROMPT.value, subject_id=prompt_id, subject_revision=revision,
+            details={"entity_ids": ids}, now=now,
+        )  # fmt: skip
+        return prompt_view_in(conn, prompt_id)

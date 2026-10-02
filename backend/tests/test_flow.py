@@ -365,3 +365,139 @@ def test_textos_de_imagem_e_video_coerentes_e_falas_sem_voz_gerada_bloqueiam(set
     client = TestClient(create_app(settings), base_url=BASE)
     exported = _export(client, piloto, media_kind="image", block_ids=[fixed.block_id])
     assert exported["items"][0]["text"] == get_prompt(db, fixed.id).image_text
+
+
+# ------------------------------------------------------------------ capacidade por operação, essenciais e adaptação
+
+
+def _cartaz_com_imagem(db, store, piloto):  # noqa: F811
+    """Bloco 01 do piloto com 6 verde, 7 dourado e o cartaz, cada um com imagem aprovada; prompt aprovado."""
+    for name in ("6 verde", "7 dourado", "Cartaz WANTED"):
+        entity = _entidade(db, store, piloto, name)
+        asset = upload_reference_image(db, store, piloto, png(16, 16, (len(name) * 9 % 255, 40, 90))).asset
+        ref = attach_reference(db, store, entity.id, ReferenceAttach(asset_id=asset.id, caption=f"{name} frente"))
+        record_library_decision(db, store, SubjectType.LIBRARY_REFERENCE, ref.id, ref.revision, Decision.APPROVED, "Coletex")
+    return _criar_aprovado(db, store, piloto, 1)
+
+
+def test_objeto_essencial_aparece_no_texto_exportado_e_na_frente_das_imagens(settings, db, store, piloto):  # noqa: F811
+    """Regressão da geração real de 02/10: a figura do cartaz não pode sumir do texto enviado ao Flow."""
+    from alterlife.prompts.service import record_prompt_decision
+
+    prompt = _cartaz_com_imagem(db, store, piloto)
+    cartaz = _entidade(db, store, piloto, "Cartaz WANTED")
+    client = TestClient(create_app(settings), base_url=BASE)
+    marked = client.put(
+        f"/api/prompts/{prompt.id}/essentials", json={"expected_revision": prompt.revision, "entity_ids": [cartaz.id]}
+    )
+    assert marked.status_code == 200, marked.text
+    view = marked.json()
+    assert view["essential_entity_ids"] == [cartaz.id] and view["flow_references"][0]["essential"] is True
+    assert view["flow_references"][0]["role_label"] == "Objeto essencial: Cartaz WANTED"
+    record_prompt_decision(db, view["id"], view["revision"], Decision.APPROVED, "Coletex")
+    for kind in ("video", "image"):
+        export = _export(client, piloto, media_kind=kind, block_ids=[view["block_id"]])
+        text = export["items"][0]["text"]
+        # O requisito do objeto (a figura da 6 verde esguia no cartaz) está no texto efetivamente exportado,
+        # logo no começo, sob "Essencial nesta cena".
+        head = text.split("Identidade:")[0]
+        assert "Essencial nesta cena (não pode faltar nem mudar):" in head
+        assert "Cartaz WANTED" in head and "6 verde esguia" in head, head
+        assert export["items"][0]["reference_versions"][0]["role_label"] == "Objeto essencial: Cartaz WANTED"
+
+
+def test_limite_por_operacao_e_modelo_sem_corte_silencioso(settings, db, store, piloto):  # noqa: F811
+    from alterlife.prompts.service import record_prompt_decision
+
+    prompt = _cartaz_com_imagem(db, store, piloto)
+    six = _entidade(db, store, piloto, "6 verde")
+    for color in ((1, 200, 3), (2, 100, 50)):
+        extra = upload_reference_image(db, store, piloto, png(16, 16, color)).asset
+        ref = attach_reference(db, store, six.id, ReferenceAttach(asset_id=extra.id, caption=f"outra {color}"))
+        record_library_decision(db, store, SubjectType.LIBRARY_REFERENCE, ref.id, ref.revision, Decision.APPROVED, "Coletex")
+    client = TestClient(create_app(settings), base_url=BASE)
+    current = client.get(f"/api/prompts/{prompt.id}").json()
+    refreshed = client.post(
+        f"/api/prompts/{prompt.id}/refresh",
+        json={"expected_revision": current["revision"], "expected_block_revision": current["dependencies"]["block_revision"],
+              "entity_versions": [{"entity_id": c["entity_id"], "entity_revision": c["entity_revision"],
+                                   "variant_id": c["variant_id"], "variant_revision": c["variant_revision"]}
+                                  for c in current["dependencies"]["cast"]], "mode": "keep_fields"},
+    )  # fmt: skip
+    assert refreshed.status_code == 200, refreshed.text
+    view = refreshed.json()
+    ids = [r["reference_id"] for c in view["dependencies"]["cast"] for r in c["references"]]
+    assert len(ids) >= 5
+    chosen = client.put(
+        f"/api/prompts/{prompt.id}/flow-references", json={"expected_revision": view["revision"], "reference_ids": ids[:5]}
+    ).json()
+    assert len(chosen["flow_references"]) == 5  # a escolha não é cortada em 3
+    record_prompt_decision(db, chosen["id"], chosen["revision"], Decision.APPROVED, "Coletex")
+    image = _export(client, piloto, media_kind="image", block_ids=[chosen["block_id"]])["items"][0]
+    assert len(image["reference_versions"]) == 3 and len(image["excluded_references"]) == 2
+    assert any("aceita no máximo 3" in w for w in image["reference_warnings"])
+    omni = _export(client, piloto, media_kind="video", model="video-omni", block_ids=[chosen["block_id"]])
+    item = omni["items"][0]
+    assert len(item["reference_versions"]) == 5 and item["excluded_references"] == []
+    assert any("mais do que o confirmado para Vídeo — Omni (4)" in w for w in item["reference_warnings"])
+    manifest_model = client.get(f"/api/flow-exports/{omni['id']}/package.zip")
+    import io as _io
+    import zipfile as _zip
+
+    with _zip.ZipFile(_io.BytesIO(manifest_model.content)) as archive:
+        manifest = json.loads(archive.read("manifesto.json"))
+        listing = archive.read("prompts.txt").decode("utf-8")
+    assert manifest["flow_model"]["key"] == "video-omni" and manifest["flow_model"]["confirmed_references"] == 4
+    assert "Aviso:" in listing and "Vídeo — Omni" in listing
+
+
+def test_modo_adaptacao_nao_leva_o_video_original(settings, db, store, piloto):  # noqa: F811
+    prompt = _cartaz_com_imagem(db, store, piloto)
+    client = TestClient(create_app(settings), base_url=BASE)
+    rec = _export(client, piloto, media_kind="video", block_ids=[prompt.block_id])
+    assert rec["items"][0]["composition_frame"] is not None  # reconstrução: guia de enquadramento do original
+    adapt = _export(client, piloto, media_kind="video", mode="adaptation", block_ids=[prompt.block_id])
+    assert adapt["items"][0]["composition_frame"] is None
+    # Recorte do vídeo original (nome dado pelo MCP) não passa como identidade no modo adaptação.
+    six = _entidade(db, store, piloto, "6 verde")
+    crop = upload_reference_image(db, store, piloto, png(20, 20, (9, 9, 9)), "recorte-do-video-original-x.png").asset
+    ref = attach_reference(db, store, six.id, ReferenceAttach(asset_id=crop.id, caption="recorte"))
+    record_library_decision(db, store, SubjectType.LIBRARY_REFERENCE, ref.id, ref.revision, Decision.APPROVED, "Coletex")
+    current = client.get(f"/api/prompts/{prompt.id}").json()
+    client.post(
+        f"/api/prompts/{prompt.id}/refresh",
+        json={"expected_revision": current["revision"], "expected_block_revision": current["dependencies"]["block_revision"],
+              "entity_versions": [{"entity_id": c["entity_id"], "entity_revision": c["entity_revision"],
+                                   "variant_id": c["variant_id"], "variant_revision": c["variant_revision"]}
+                                  for c in current["dependencies"]["cast"]], "mode": "keep_fields"},
+    )  # fmt: skip
+    view = client.get(f"/api/prompts/{prompt.id}").json()
+    client.put(f"/api/prompts/{prompt.id}/flow-references", json={"expected_revision": view["revision"], "reference_ids": [ref.id]})
+    from alterlife.prompts.service import get_prompt, record_prompt_decision
+
+    latest = get_prompt(db, prompt.id)
+    record_prompt_decision(db, latest.id, latest.revision, Decision.APPROVED, "Coletex")
+    refused = client.post(
+        f"/api/projects/{piloto}/flow/exports", json={"media_kind": "video", "mode": "adaptation", "block_ids": [prompt.block_id]}
+    )
+    assert refused.status_code == 422 and refused.json()["detail"]["code"] == "adaptation_original_crop"
+
+
+@needs_ffmpeg
+def test_fim_da_fala_medido_e_aviso_de_corte_na_montagem(settings, db, store, piloto, tmp_path: Path):  # noqa: F811
+    """O clip tem 8 s e fala até ~7 s; o bloco tem menos: a montagem avisa em vez de cortar a frase calada."""
+    prompt = _cartaz_com_imagem(db, store, piloto)
+    client = TestClient(create_app(settings), base_url=BASE)
+    export = _export(client, piloto, media_kind="video", block_ids=[prompt.block_id])
+    clip = make_video(tmp_path / "gerado.mp4", [("grade", 8.0)], audio=[(0.2, 7.0)]).read_bytes()
+    uploaded = _upload(client, piloto, clip, f"{export['items'][0]['file_prefix']}_t1.mp4")
+    assert uploaded.status_code == 201, uploaded.text
+    result = uploaded.json()["result"]
+    assert result["speech_end_us"] is not None and abs(result["speech_end_us"] - 7_000_000) < 400_000, result
+    decided = client.post(f"/api/flow-results/{result['id']}/decision", json={"expected_revision": 1, "decision": "approved"})
+    assert decided.status_code == 200, decided.text
+    timeline = client.get(f"/api/projects/{piloto}/timeline").json()
+    cut = [i for i in timeline["issues"] if i["kind"] == "speech_cut"]
+    assert cut and "a última fala seria cortada" in cut[0]["message"], timeline["issues"]
+    clip_view = next(c for c in timeline["clips"] if c["block_id"] == prompt.block_id)
+    assert clip_view["speech_end_us"] == result["speech_end_us"]

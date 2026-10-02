@@ -410,13 +410,15 @@ def test_personagem_sem_imagem_e_limite_de_referencias(settings, db, store, pilo
         _ref(db, store, piloto, "6 verde", color)
     _ref(db, store, piloto, "7 dourado", (9, 9, 9))
     p4 = _criar_aprovado(db, store, piloto, 4)
-    # 4 imagens no elenco: a escolha automática leva 3 (uma de cada personagem primeiro); a quarta fica na Biblioteca.
-    assert len(p4.flow_references) == 3 and p4.flow_references_auto is True
-    assert [r.entity_name for r in p4.flow_references] == ["6 verde", "7 dourado", "6 verde"]
+    # 4 imagens no elenco: a escolha automática leva 4 (o maior número confirmado em vídeo), uma de cada personagem
+    # primeiro. A fila envia IMAGENS (limite 3): manda as 3 primeiras e diz qual ficou de fora — sem cortar calada.
+    assert len(p4.flow_references) == 4 and p4.flow_references_auto is True
+    assert [r.entity_name for r in p4.flow_references][:2] == ["6 verde", "7 dourado"]
     assert p4.flow_references[1].role_label.startswith("Personagem: 7 dourado")
     item = client.post(
         f"/api/projects/{piloto}/flow-fila/conferencia", json={"block_ids": [p4.block_id]}
     ).json()[0]
+    assert any("Ficaram fora deste pedido de imagem" in w for w in item["warnings"]), item["warnings"]
     assert len(item["references"]) == 3 and item["ok"] is True, item["problems"]
 
 

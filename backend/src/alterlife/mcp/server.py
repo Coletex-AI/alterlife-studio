@@ -666,7 +666,7 @@ def build_server(
                 where = f"região x={x} y={y} {w}×{h} px"
             source = f"Frame {frame_id} ({seen.time_us / 1e6:.2f} s, bloco {blocks[inside[0]].position:02d}), {where}."
             prepared.append(
-                (data, f"{frame_id}.png", f"{caption} — {source} Proposta de {agent} via MCP."[:1000])
+                (data, f"recorte-do-video-original-{frame_id}.png", f"{caption} — {source} Proposta de {agent} via MCP."[:1000])
             )
 
         try:

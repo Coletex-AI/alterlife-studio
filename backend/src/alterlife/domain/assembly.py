@@ -25,6 +25,7 @@ IssueKind = Literal[
     "invalid_media",
     "short",
     "speech_uncovered",
+    "speech_cut",
     "double_voice",
     "image_still",
     "coverage",
@@ -83,6 +84,7 @@ class TimelineClip(BaseModel):
     fill_us: int = Field(description="Tempo do bloco sem imagem do clip (preenchido de preto na prévia).")
     trimmed_us: int = Field(description="Sobra do clip cortada no fim do bloco.")
     has_generated_audio: bool
+    speech_end_us: int | None = Field(default=None, description="Onde termina a fala do vídeo gerado (medida).")
     audio_policy: AudioPolicy
     audio_policy_label: str
     audio_policy_is_default: bool

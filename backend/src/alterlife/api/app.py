@@ -62,6 +62,7 @@ from ..domain.direction import (
     VoiceNoteCreated,
 )
 from ..domain.errors import DomainError, ImportRejected, InvalidOperation, PayloadTooLarge, ToolUnavailable
+from ..domain.flow_capabilities import CAPABILITIES as FLOW_CAPABILITIES
 from ..domain.flow_queue import (
     AttemptEvent,
     BridgeRequestView,
@@ -125,6 +126,7 @@ from ..domain.production import (
 from ..domain.prompts import (
     AdaptationOverview,
     BlockAdaptation,
+    EssentialsUpdate,
     FlowReferencesUpdate,
     PromptCreate,
     PromptRefresh,
@@ -1123,12 +1125,36 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return prompts.update_prompt(db, prompt_id, body.expected_revision, body.patch, actor)
 
     @app.put(
+        "/api/prompts/{prompt_id}/essentials",
+        tags=["prompts"],
+        response_model=PromptView,
+        operation_id="set_prompt_essentials",
+        responses=ERRORS,
+        summary="Marca os itens que não podem faltar na cena (entram no texto exportado e na frente das imagens)",
+    )
+    def prompt_essentials(prompt_id: str, body: EssentialsUpdate) -> PromptView:
+        return prompts.set_essentials(db, prompt_id, body, actor)
+
+    @app.get(
+        "/api/flow/capabilities",
+        tags=["produção"],
+        operation_id="flow_capabilities",
+        summary="Quantas imagens cada operação/modelo do Flow aceita (confirmado × não confirmado)",
+    )
+    def flow_capabilities() -> list[dict]:
+        return [
+            {"key": c.key, "operation": c.operation, "label": c.label, "max_references": c.max_references,
+             "confirmed_references": c.confirmed_references, "note": c.note}
+            for c in FLOW_CAPABILITIES
+        ]  # fmt: skip
+
+    @app.put(
         "/api/prompts/{prompt_id}/flow-references",
         tags=["prompts"],
         response_model=PromptView,
         operation_id="set_prompt_flow_references",
         responses=ERRORS,
-        summary="Escolhe até 3 imagens do elenco para ir ao Flow (as outras ficam na Biblioteca); nova revisão",
+        summary="Escolhe as imagens do elenco para o Flow, na ordem (o limite vale por operação/modelo na exportação); nova revisão",
     )
     def prompt_flow_references(prompt_id: str, body: FlowReferencesUpdate) -> PromptView:
         return prompts.set_flow_references(db, prompt_id, body, actor)

@@ -22,7 +22,6 @@ ReferenceRole = Literal["character", "setting", "prop"]
 Transport = Literal["extension", "cdp"]
 
 MAX_RUN_ITEMS = 20
-MAX_REFERENCES_PER_ITEM = 3
 PAIRING_MINUTES = 10
 ONLINE_SECONDS = 20
 # Tentativa ainda antes do envio parada há mais que isto com um consumidor: outro do mesmo transporte pode retomá-la

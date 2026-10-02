@@ -5,7 +5,7 @@
 import { ArrowRight, Check, CheckCircle2, ExternalLink, Flag, ImageOff, PenLine, RefreshCw, ShieldCheck, Sparkles, Wand2, X } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { api, errorMessage, urls } from "../../api/client";
-import type { BlockPromptEntry, BlockView, CastMember, PromptField, PromptView, ProposalView, ReferenceBrief, Workspace } from "../../api/types";
+import type { BlockPromptEntry, BlockView, CastMember, FlowCapability, PromptField, PromptView, ProposalView, ReferenceBrief, Workspace } from "../../api/types";
 import { useToast } from "../../components/feedback";
 import { StatusBadge } from "../../components/ReviewStatus";
 import { Button, cx } from "../../components/ui";
@@ -417,11 +417,23 @@ export function SceneSummary({
   );
 }
 
-// ------------------------------------------------------------------ imagens para o Flow (até 3)
+// ------------------------------------------------------------------ imagens para o Flow (limite por operação)
 
-const MAX_FLOW = 3;
+/** Quantas imagens vão em cada operação do Flow, com a escolha atual: o limite é do modelo, não um número global. */
+function capacityLines(count: number, caps: FlowCapability[]): { label: string; text: string; warn: boolean }[] {
+  return caps.map((cap) => {
+    if (cap.max_references != null && count > cap.max_references) {
+      return { label: cap.label, text: `vão ${cap.max_references}; ${count - cap.max_references} fica(m) de fora, avisado no pacote`, warn: true };
+    }
+    if (count > cap.confirmed_references) {
+      return { label: cap.label, text: `vão ${count}; acima das ${cap.confirmed_references} já confirmadas — confira no Flow`, warn: true };
+    }
+    return { label: cap.label, text: `vão ${count}`, warn: false };
+  });
+}
 
-/** Até 3 imagens por geração (o limite da modalidade do Flow em uso), com a função de cada uma; o resto fica na Biblioteca. */
+/** As imagens escolhidas para a geração, na ordem de anexo, com a função de cada uma. Itens essenciais vão primeiro e
+ * entram no começo do texto exportado. O limite vale na exportação, por operação/modelo; o resto fica na Biblioteca. */
 function FlowReferencesPicker({
   prompt,
   entry,
@@ -436,12 +448,14 @@ function FlowReferencesPicker({
   onChanged: () => Promise<void>;
 }) {
   const notify = useToast();
+  const caps = useResource(() => api.flowCapabilities(), "flow-capabilities");
   const chosen = prompt.flow_references ?? [];
   const chosenIds = chosen.map((r) => r.reference_id);
+  const essentials = prompt.essential_entity_ids ?? [];
   const others = entry.cast.flatMap((member) =>
     member.references.filter((ref) => !chosenIds.includes(ref.id)).map((ref) => ({ member, ref })),
   );
-  const full = chosen.length >= MAX_FLOW;
+  const lines = capacityLines(chosen.length, caps.data ?? []);
 
   async function save(ids: string[] | null, done: string) {
     await api.setFlowReferences(prompt.id, prompt.revision, ids);
@@ -449,12 +463,40 @@ function FlowReferencesPicker({
     await onChanged();
   }
 
+  async function toggleEssential(member: CastMember) {
+    const on = essentials.includes(member.entity_id);
+    const next = on ? essentials.filter((id) => id !== member.entity_id) : [...essentials, member.entity_id];
+    await api.setEssentials(prompt.id, prompt.revision, next);
+    notify(
+      on
+        ? `“${member.name}” deixou de ser essencial nesta cena.`
+        : `“${member.name}” é essencial: vai primeiro nas imagens e entra no começo do texto. Aprove o prompt de novo.`,
+      "success",
+    );
+    await onChanged();
+  }
+
   return (
     <section className="flow-refs" aria-labelledby={`flow-refs-${prompt.id}`} data-testid="flow-refs">
       <h4 className="scene-summary__sub" id={`flow-refs-${prompt.id}`}>
-        Imagens para o Flow nesta geração ({chosen.length} de no máximo {MAX_FLOW})
+        Imagens para o Flow nesta geração ({chosen.length})
         <span className="muted small"> · {prompt.flow_references_auto ? "escolha automática" : "escolhidas por você"}</span>
       </h4>
+      {lines.length > 0 && (
+        <ul className="small flow-refs__caps" data-testid="flow-caps">
+          {lines.map((line) => (
+            <li key={line.label} className={line.warn ? "flow-refs__cap--warn" : undefined}>
+              <strong>{line.label}:</strong> {line.text}
+            </li>
+          ))}
+        </ul>
+      )}
+      {(prompt.missing_essentials ?? []).length > 0 && (
+        <p className="small flow-refs__cap--warn" role="status">
+          Essencial sem imagem nesta geração: {(prompt.missing_essentials ?? []).join(", ")}. Vai só pelo texto — escolha uma imagem
+          abaixo.
+        </p>
+      )}
       {chosen.length === 0 ? (
         <p className="muted small">Nenhuma imagem vai ao Flow: a geração usa só o texto.</p>
       ) : (
@@ -489,10 +531,25 @@ function FlowReferencesPicker({
           ))}
         </ol>
       )}
+      {entry.cast.length > 0 && (
+        <fieldset className="flow-refs__essentials" data-testid="flow-essentials">
+          <legend className="small">Essencial nesta cena (não pode faltar nem mudar)</legend>
+          {entry.cast.map((member) => (
+            <label key={member.entity_id} className="check small">
+              <input
+                type="checkbox"
+                checked={essentials.includes(member.entity_id)}
+                disabled={busy}
+                onChange={() => run(() => toggleEssential(member))}
+              />{" "}
+              {KIND[member.kind] ?? "Item"}: {member.name}
+            </label>
+          ))}
+        </fieldset>
+      )}
       {others.length > 0 && (
-        <details className="flow-refs__others" open={chosen.length < MAX_FLOW || undefined}>
+        <details className="flow-refs__others">
           <summary>Ficam na Biblioteca, fora desta geração ({others.length})</summary>
-          {full && <p className="small muted">Já há {MAX_FLOW} imagens escolhidas: tire uma acima para trocar.</p>}
           <ul className="flow-refs__list">
             {others.map(({ member, ref }) => (
               <li key={ref.id} className="flow-ref flow-ref--other">
@@ -508,7 +565,7 @@ function FlowReferencesPicker({
                 </div>
                 <Button
                   size="sm"
-                  disabled={busy || full}
+                  disabled={busy}
                   onClick={() => run(() => save([...chosenIds, ref.id], `Imagem de “${member.name}” entra nesta geração.`))}
                 >
                   Usar nesta geração

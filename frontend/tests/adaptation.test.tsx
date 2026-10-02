@@ -519,25 +519,62 @@ describe("prompts: página própria e sequência", () => {
     expect(decide).toHaveBeenCalledWith({ subject_type: "prompt", subject_id: "p1", subject_revision: 2, decision: "approved" });
   });
 
-  it("até 3 imagens por geração: mostra a função de cada uma, troca e deixa as outras na Biblioteca", async () => {
+  it("imagens por geração: limite por operação/modelo, função de cada uma, troca e essencial", async () => {
     const user = userEvent.setup();
     const refs = ["r1", "r2", "r3", "r4"].map((id, i) => ({ id, asset_id: `a${i + 1}`, revision: 1, state: "approved" as const, caption: `foto ${i + 1}` }));
-    const flow = refs.slice(0, 3).map((r) => ({
+    const flow = refs.map((r) => ({
       reference_id: r.id, reference_revision: 1, asset_id: r.asset_id, sha256: "ab", caption: r.caption,
       entity_id: ENTITY, entity_name: "Rosinha", entity_kind: "character" as const, role_label: "Personagem: Rosinha",
     }));
-    mockPrompts(prompt({ flow_references: flow, flow_references_auto: true }), [], [member({ references: refs })]);
+    vi.spyOn(api, "flowCapabilities").mockResolvedValue([
+      { key: "imagem", operation: "image", label: "Imagem (Flow)", max_references: 3, confirmed_references: 3, note: "" },
+      { key: "video-omni", operation: "video", label: "Vídeo — Omni", max_references: null, confirmed_references: 4, note: "" },
+      { key: "video-veo-fast", operation: "video", label: "Vídeo — Veo Fast", max_references: null, confirmed_references: 3, note: "" },
+    ]);
+    // A escolha de 3 não é cortada na seleção: a quarta pode entrar; o limite é aplicado (e avisado) por operação.
+    mockPrompts(prompt({ flow_references: flow.slice(0, 3), flow_references_auto: true }), [], [member({ references: refs })]);
     const set = vi.spyOn(api, "setFlowReferences").mockResolvedValue(prompt({ revision: 3 }));
+    const essentials = vi.spyOn(api, "setEssentials").mockResolvedValue(prompt({ revision: 3 }));
     renderPrompts();
     const picker = await screen.findByTestId("flow-refs");
-    expect(picker).toHaveTextContent("Imagens para o Flow nesta geração (3 de no máximo 3)");
+    expect(picker).toHaveTextContent("Imagens para o Flow nesta geração (3)");
     expect(within(picker).getAllByTestId("flow-ref")).toHaveLength(3);
     for (const li of within(picker).getAllByTestId("flow-ref")) expect(li).toHaveTextContent("Personagem: Rosinha");
+    const caps = await within(picker).findByTestId("flow-caps");
+    expect(caps).toHaveTextContent("Imagem (Flow): vão 3");
+    expect(caps).toHaveTextContent("Vídeo — Omni: vão 3");
     expect(within(picker).getByText("Ficam na Biblioteca, fora desta geração (1)")).toBeInTheDocument();
-    expect(within(picker).getByRole("button", { name: "Usar nesta geração" })).toBeDisabled();
-    expect(picker).toHaveTextContent("tire uma acima para trocar");
+    await user.click(within(picker).getByText("Ficam na Biblioteca, fora desta geração (1)"));
+    await user.click(within(picker).getByRole("button", { name: "Usar nesta geração" }));
+    expect(set).toHaveBeenCalledWith("p1", 2, ["r1", "r2", "r3", "r4"]);
     await user.click(within(picker).getAllByRole("button", { name: "Tirar desta geração" })[0]!);
     expect(set).toHaveBeenCalledWith("p1", 2, ["r2", "r3"]);
+    await user.click(within(within(picker).getByTestId("flow-essentials")).getByRole("checkbox", { name: /Rosinha/ }));
+    expect(essentials).toHaveBeenCalledWith("p1", 2, [ENTITY]);
+  });
+
+  it("com 4 imagens escolhidas, a imagem avisa quem fica de fora e o vídeo avisa acima do confirmado", async () => {
+    const refs = ["r1", "r2", "r3", "r4"].map((id, i) => ({ id, asset_id: `a${i + 1}`, revision: 1, state: "approved" as const, caption: `foto ${i + 1}` }));
+    const flow = refs.map((r) => ({
+      reference_id: r.id, reference_revision: 1, asset_id: r.asset_id, sha256: "ab", caption: r.caption,
+      entity_id: ENTITY, entity_name: "Rosinha", entity_kind: "character" as const, role_label: "Personagem: Rosinha",
+    }));
+    vi.spyOn(api, "flowCapabilities").mockResolvedValue([
+      { key: "imagem", operation: "image", label: "Imagem (Flow)", max_references: 3, confirmed_references: 3, note: "" },
+      { key: "video-omni", operation: "video", label: "Vídeo — Omni", max_references: null, confirmed_references: 4, note: "" },
+      { key: "video-veo-fast", operation: "video", label: "Vídeo — Veo Fast", max_references: null, confirmed_references: 3, note: "" },
+    ]);
+    mockPrompts(
+      prompt({ flow_references: flow, flow_references_auto: false, essential_entity_ids: [ENTITY], missing_essentials: [] }),
+      [],
+      [member({ references: refs })],
+    );
+    renderPrompts();
+    const caps = await screen.findByTestId("flow-caps");
+    expect(caps).toHaveTextContent("Imagem (Flow): vão 3; 1 fica(m) de fora, avisado no pacote");
+    expect(caps).toHaveTextContent("Vídeo — Omni: vão 4");
+    expect(caps).toHaveTextContent("Vídeo — Veo Fast: vão 4; acima das 3 já confirmadas");
+    expect(within(screen.getByTestId("flow-essentials")).getByRole("checkbox", { name: /Rosinha/ })).toBeChecked();
   });
 
   it("prompt aprovado: o próximo passo aponta a Produção (pacote de vídeo)", async () => {

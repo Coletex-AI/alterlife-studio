@@ -4,11 +4,11 @@
 import { Check, Download, FileUp, PackageOpen, Upload, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { api, ApiError, errorMessage, urls } from "../../api/client";
-import type { FlowExport, GenerationResult, MediaKind, Workspace } from "../../api/types";
+import type { FlowExport, FlowExportMode, GenerationResult, MediaKind, Workspace } from "../../api/types";
 import { useConfirm, useToast } from "../../components/feedback";
 import { Button, Callout, Section, cx } from "../../components/ui";
 import { formatDateTime, formatSeconds } from "../../lib/time";
-import type { Resource } from "../../lib/useResource";
+import { useResource, type Resource } from "../../lib/useResource";
 
 function secs(us: number | null): string {
   return us == null ? "—" : `${formatSeconds(us, 1)} s`;
@@ -17,6 +17,11 @@ function secs(us: number | null): string {
 export function FlowExportSection({ projectId, exports, onCreated }: { projectId: string; exports: Resource<FlowExport[]>; onCreated: () => void }) {
   const notify = useToast();
   const [kind, setKind] = useState<MediaKind>("video");
+  const [model, setModel] = useState<Record<MediaKind, string>>({ video: "video-nao-informado", image: "imagem" });
+  const [mode, setMode] = useState<FlowExportMode>("reconstruction");
+  const caps = useResource(() => api.flowCapabilities(), "flow-capabilities");
+  const models = (caps.data ?? []).filter((c) => c.operation === kind);
+  const current = models.find((c) => c.key === model[kind]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const list = exports.data ?? [];
@@ -25,7 +30,7 @@ export function FlowExportSection({ projectId, exports, onCreated }: { projectId
     setBusy(true);
     setError(null);
     try {
-      const created = await api.createFlowExport(projectId, { media_kind: kind });
+      const created = await api.createFlowExport(projectId, { media_kind: kind, model: model[kind], mode });
       notify(`Pacote ${created.code} pronto com ${created.items.length} prompt(s) aprovado(s). Nada foi gerado.`, "success");
       onCreated();
     } catch (failure) {
@@ -54,10 +59,44 @@ export function FlowExportSection({ projectId, exports, onCreated }: { projectId
             <input type="radio" name="flow-kind" checked={kind === "image"} onChange={() => setKind("image")} /> Imagens
           </label>
         </fieldset>
+        {models.length > 1 && (
+          <label className="field field--inline">
+            <span className="field__label">Modelo no Flow</span>
+            <select value={model[kind]} onChange={(event) => setModel({ ...model, [kind]: event.target.value })} data-testid="flow-model">
+              {models.map((c) => (
+                <option key={c.key} value={c.key}>
+                  {c.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        <fieldset className="radio-row">
+          <legend className="field__label">Modo</legend>
+          <label className="check">
+            <input type="radio" name="flow-mode" checked={mode === "reconstruction"} onChange={() => setMode("reconstruction")} />{" "}
+            Reconstrução (refaz o original)
+          </label>
+          <label className="check">
+            <input type="radio" name="flow-mode" checked={mode === "adaptation"} onChange={() => setMode("adaptation")} /> Adaptação
+            (assets próprios)
+          </label>
+        </fieldset>
         <Button variant="primary" icon={PackageOpen} disabled={busy} onClick={() => void create()}>
           Montar pacote (não gasta créditos)
         </Button>
       </div>
+      {current && (
+        <p className="small muted" data-testid="flow-model-note">
+          {current.label}:{" "}
+          {current.max_references != null
+            ? `no máximo ${current.max_references} imagens por pedido; o que passar fica listado no pacote como fora desta operação.`
+            : `${current.confirmed_references} imagens já funcionaram; acima disso o pacote avisa (máximo ainda não conhecido).`}{" "}
+          {mode === "adaptation"
+            ? "Adaptação: o pacote não leva frame nem recortes do vídeo original."
+            : "Reconstrução: o frame do original vai como guia de enquadramento."}
+        </p>
+      )}
       {error && (
         <Callout tone="error" role="alert">
           <p>{error}</p>
@@ -72,7 +111,9 @@ export function FlowExportSection({ projectId, exports, onCreated }: { projectId
               <div className="flow-export__head">
                 <strong className="mono">{item.code}</strong>
                 <span className="small muted">
-                  {formatDateTime(item.created_at)} · {item.media_kind === "video" ? "vídeos" : "imagens"} · {item.items.length} item(ns)
+                  {formatDateTime(item.created_at)} · {item.media_kind === "video" ? "vídeos" : "imagens"}
+                  {item.flow_model ? ` (${item.flow_model.label})` : ""} · {item.mode === "adaptation" ? "adaptação" : "reconstrução"} ·{" "}
+                  {item.items.length} item(ns)
                   {item.skipped.length > 0 ? ` · ${item.skipped.length} bloco(s) de fora` : ""}
                 </span>
                 <a className="btn btn--ghost btn--sm" href={urls.flowPackage(item.id)} download>
@@ -83,7 +124,16 @@ export function FlowExportSection({ projectId, exports, onCreated }: { projectId
                 {item.items.map((i) => (
                   <li key={i.code}>
                     <code>{i.file_prefix}</code> · Bloco {String(i.block_position).padStart(2, "0")} {i.block_title} · {secs(i.planned_duration_us)} · prompt
-                    revisão {i.prompt_revision}
+                    revisão {i.prompt_revision} · {i.reference_versions.length} imagem(ns)
+                    {(i.excluded_references ?? []).length > 0 && (
+                      <span> · fora desta operação: {(i.excluded_references ?? []).map((r) => r.role_label ?? r.entity_name).join(", ")}</span>
+                    )}
+                    {(i.reference_warnings ?? []).map((w) => (
+                      <span key={w} className="flow-export__warn">
+                        {" "}
+                        Aviso: {w}
+                      </span>
+                    ))}
                   </li>
                 ))}
               </ul>
@@ -262,6 +312,17 @@ function ResultCard({ result, exports, onChanged }: { result: GenerationResult; 
           {result.media_kind === "video" &&
             ` · ${secs(result.duration_us)} de ${secs(result.planned_duration_us)} planejados${result.has_audio ? " · tem áudio (fica mudo na montagem)" : ""}`}
         </p>
+        {result.speech_end_us != null && (
+          <p
+            className={cx("small", result.planned_duration_us != null && result.speech_end_us > result.planned_duration_us ? "result-card__warn" : "muted")}
+            data-testid="speech-end"
+          >
+            A última fala termina em {secs(result.speech_end_us)}
+            {result.planned_duration_us != null && result.speech_end_us > result.planned_duration_us
+              ? ` — depois dos ${secs(result.planned_duration_us)} do bloco: num corte cego a última fala seria perdida.`
+              : "."}
+          </p>
+        )}
         {result.duration_delta_us != null && result.duration_delta_us < 0 && (
           <p className="small result-card__warn">Mais curto que o planejado em {secs(-result.duration_delta_us)}.</p>
         )}

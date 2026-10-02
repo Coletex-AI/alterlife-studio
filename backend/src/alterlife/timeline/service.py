@@ -305,6 +305,21 @@ def build_timeline(conn: sqlite3.Connection, ws: Workspace, store: MediaStore) -
                             options=[needed, "Ajustar os limites do bloco no Estúdio", "Aprovar outro resultado mais longo"],
                         )
                     )  # fmt: skip
+        spoken_until = row["speech_end_us"] if has_audio else None
+        if spoken_until is not None and spoken_until > used + TOLERANCE_US:
+            # A fala gerada continua depois do trecho usado: não cortar a frase sem avisar.
+            issues.append(
+                TimelineIssue(
+                    kind="speech_cut", severity="conflict", block_id=block.id, block_position=block.position,
+                    message=f"{code}: a fala do vídeo gerado vai até {_s(spoken_until)}, mas o bloco usa só {_s(used)}: "
+                    "a última fala seria cortada na montagem.",
+                    options=[
+                        f"Aumentar o bloco para pelo menos {_s(spoken_until)} no Estúdio (a adaptação pode ter outro ritmo)",
+                        "Aprovar outro resultado cuja fala caiba no bloco",
+                        f"Gerar de novo pedindo que as falas terminem até {_s(used)}",
+                    ],
+                )
+            )  # fmt: skip
         if policy == "generated" and has_audio and speech:
             issues.append(
                 TimelineIssue(
@@ -320,6 +335,7 @@ def build_timeline(conn: sqlite3.Connection, ws: Workspace, store: MediaStore) -
                 result_name=row["original_name"], result_sha256=row["sha256"], media_kind=row["media_kind"],
                 clip_duration_us=row["duration_us"] if row["media_kind"] == "video" else None,
                 source_out_us=used, fill_us=fill, trimmed_us=trimmed, has_generated_audio=has_audio,
+                speech_end_us=row["speech_end_us"] if has_audio else None,
             )
         )  # fmt: skip
 

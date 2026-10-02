@@ -21,6 +21,7 @@ from typing import Any
 from .. import __version__
 from ..config import Settings
 from ..domain.errors import DomainError, InvalidOperation, NotFound, RevisionConflict, ToolUnavailable
+from ..domain.flow_capabilities import capability, split_for
 from ..domain.models import ReviewState
 from ..domain.production import (
     FLOW_EXPORT_FORMAT,
@@ -38,10 +39,11 @@ from ..domain.production import (
 )
 from ..domain.timecode import format_seconds_ptbr
 from ..exports.storyboard import slugify
+from ..jobs.process import run_process
 from ..library.images import clean_original_name, inspect_image
-from ..media.probe import probe_media
+from ..media.probe import find_ffmpeg, probe_media
 from ..projects.service import get_workspace, resolve_file
-from ..prompts.flow_refs import chosen_pairs, role_label
+from ..prompts.flow_refs import chosen_pairs, essential_ids, missing_essentials, role_label
 from ..prompts.service import prompt_view_in, prompts_board
 from ..storage.database import Database, dumps, utc_now
 from ..storage.history import record_history
@@ -71,13 +73,25 @@ Como usar
 Conteúdo
 - prompts.txt: todos os itens, com prefixo, duração planejada e texto.
 - prompts/<item>.txt: o texto de cada item, sozinho.
-- referencias/<item>/: até 3 imagens da biblioteca para anexar no Flow; a função de cada uma está em prompts.txt.
-- enquadramento/<item>.*: frame do vídeo ORIGINAL usado como guia de enquadramento (observação, não adaptação).
+- referencias/<item>/: as imagens para anexar no Flow, no limite do modelo escolhido; a função de cada uma e o que
+  ficou de fora desta operação estão em prompts.txt.
+- enquadramento/<item>.*: frame do vídeo ORIGINAL usado como guia de enquadramento (só no modo reconstrução; o modo
+  adaptação não leva nada do vídeo original).
 - manifesto.json: formato {format}; liga cada item à revisão exata do prompt, do bloco e das referências.
 
 Formato da extensão: ainda não inspecionado. Se ela aceitar um arquivo de lote próprio, o estúdio poderá
 gerar esse formato depois de conferirmos a extensão no seu computador.
 """
+
+
+ORIGINAL_CROP = "recorte-do-video-original-"
+
+
+def _original_name(row: sqlite3.Row | None) -> str:
+    """Nome do arquivo enviado (fica na proveniência do asset)."""
+    if row is None:
+        return ""
+    return str(json.loads(row["provenance_json"] or "{}").get("original_name") or "")
 
 
 def _check_project(conn: sqlite3.Connection, project_id: str) -> sqlite3.Row:
@@ -113,6 +127,8 @@ def _export_view(row: sqlite3.Row) -> FlowExportView:
         items=[FlowExportItem(**item) for item in manifest["items"]],
         skipped=[SkippedBlock(**item) for item in manifest["skipped"]],
         package_sha256=row["package_sha256"],
+        mode=manifest.get("mode", "reconstruction"),
+        flow_model=manifest.get("flow_model"),
     )
 
 
@@ -149,6 +165,7 @@ def create_flow_export(
             return None
         return path if path.is_file() else None
 
+    cap = capability(data.media_kind, data.model)
     items: list[FlowExportItem] = []
     skipped: list[SkippedBlock] = []
     files: dict[str, Path] = {}
@@ -176,16 +193,36 @@ def create_flow_export(
             continue
         item_code = f"B{block.position:02d}"
         refs: list[ExportedReference] = []
-        # Só as imagens escolhidas para esta geração (até 3); as outras ficam na Biblioteca.
-        for order, (cast, ref) in enumerate(chosen_pairs(prompt.dependencies)[0], start=1):
+        excluded: list[ExportedReference] = []
+        pairs = chosen_pairs(prompt.dependencies)[0]
+        essentials = set(essential_ids(prompt.dependencies))
+        if data.mode == "adaptation":
+            from_original = [
+                cast.entity_name for cast, ref in pairs
+                if _original_name(assets.get(ref.asset_id)).startswith(ORIGINAL_CROP)
+            ]  # fmt: skip
+            if from_original:
+                raise InvalidOperation(
+                    f"Bloco {block.position:02d}: no modo adaptação o pacote não leva recortes do vídeo original como "
+                    f"identidade ({', '.join(from_original)}). Troque por imagens próprias na página Prompts.",
+                    code="adaptation_original_crop",
+                )
+        sent_count, warnings = split_for(cap, len(pairs))
+        for cast in missing_essentials(prompt.dependencies):
+            warnings.append(f"“{cast.entity_name}” é essencial nesta cena e vai sem imagem (só pelo texto).")
+        # As imagens escolhidas no prompt, na ordem; o limite do modelo vale aqui e o que sobra é listado.
+        for order, (cast, ref) in enumerate(pairs, start=1):
             path = file_of(ref.asset_id)
+            label = role_label(cast, cast.entity_id in essentials)
             # Nome legível: ordem de anexo + função, para casar com a lista de prompts.txt ao anexar no Flow.
-            name = (
-                f"referencias/{item_code}/{order}-{slugify(role_label(cast))}{path.suffix}" if path else None
-            )
+            name = f"referencias/{item_code}/{order}-{slugify(label)}{path.suffix}" if path else None
+            if order > sent_count:
+                name = None
+                if cast.entity_id in essentials:
+                    warnings.append(f"“{cast.entity_name}” é essencial e ficou fora pelo limite de {cap.label}.")
             if path and name:
                 files[name] = path
-            refs.append(
+            (refs if order <= sent_count else excluded).append(
                 ExportedReference(
                     reference_id=ref.reference_id,
                     reference_revision=ref.reference_revision,
@@ -196,12 +233,13 @@ def create_flow_export(
                     asset_id=ref.asset_id,
                     sha256=ref.sha256,
                     caption=ref.caption,
-                    role_label=role_label(cast),
+                    role_label=label,
                     file=name,
                 )
             )
         frame_name = None
-        frame_path = file_of(prompt.dependencies.composition_frame_id)
+        # Adaptação: o vídeo original é evidência de análise, não vai no pacote (nem como guia de enquadramento).
+        frame_path = None if data.mode == "adaptation" else file_of(prompt.dependencies.composition_frame_id)
         if frame_path:
             frame_name = f"enquadramento/{item_code}{frame_path.suffix}"
             files[frame_name] = frame_path
@@ -218,6 +256,8 @@ def create_flow_export(
                 planned_duration_us=prompt.fields.planned_duration_us,
                 text=prompt.text if data.media_kind == "video" else prompt.image_text,
                 reference_versions=refs,
+                excluded_references=excluded,
+                reference_warnings=warnings,
                 composition_frame=frame_name,
             )
         )
@@ -238,6 +278,11 @@ def create_flow_export(
         "project_name": workspace.project.name,
         "aspect_ratio": workspace.project.aspect_ratio,
         "media_kind": data.media_kind,
+        "mode": data.mode,
+        "flow_model": {
+            "key": cap.key, "label": cap.label, "operation": cap.operation, "max_references": cap.max_references,
+            "confirmed_references": cap.confirmed_references, "note": cap.note,
+        },
         "created_at": now,
         "studio_version": __version__,
         "generated": False,
@@ -251,7 +296,7 @@ def create_flow_export(
             f"[{item.file_prefix}] Bloco {item.block_position:02d} — {item.block_title} · {_seconds(item.planned_duration_us)}",
             item.text,
             *(
-                [f"Imagens para anexar no Flow ({len(item.reference_versions)} de no máximo 3):"]
+                [f"Imagens para anexar no Flow ({len(item.reference_versions)}; {cap.label}):"]
                 + [
                     f"  {n}. {r.role_label} — {r.file or 'arquivo ausente'}"
                     for n, r in enumerate(item.reference_versions, 1)
@@ -259,6 +304,13 @@ def create_flow_export(
                 if item.reference_versions
                 else ["Sem imagem de referência: vai só pelo texto."]
             ),
+            *(
+                [f"Fora desta operação (limite de {cap.label}):"]
+                + [f"  - {r.role_label}" for r in item.excluded_references]
+                if item.excluded_references
+                else []
+            ),
+            *[f"Aviso: {w}" for w in item.reference_warnings],
             "",
         ]
     buffer = io.BytesIO()
@@ -417,6 +469,7 @@ def _result_view(
         width=row["width"],
         height=row["height"],
         has_audio=None if row["has_audio"] is None else bool(row["has_audio"]),
+        speech_end_us=row["speech_end_us"],
         media_check=row["media_check"],
         media_problem=row["media_problem"],
         export_id=row["export_id"],
@@ -503,6 +556,33 @@ def _match_item(
     return export["id"], code, notes
 
 
+SPEECH_SILENCE_DB = -40  # chão de ruído medido nas gerações reais ficou entre -45 e -53 dB
+SPEECH_SILENCE_S = 0.3
+
+
+def speech_end_us(target: Path, settings: Settings, duration_us: int) -> int | None:
+    """Onde termina o último som acima do silêncio (a última fala), pelo FFmpeg silencedetect. None = não medido."""
+    ffmpeg = find_ffmpeg(settings)
+    if ffmpeg is None:
+        return None
+    run = run_process(
+        [ffmpeg, "-hide_banner", "-nostdin", "-i", str(target), "-vn",
+         "-af", f"silencedetect=noise={SPEECH_SILENCE_DB}dB:d={SPEECH_SILENCE_S}", "-f", "null", "-"],
+        timeout_s=120,
+    )  # fmt: skip
+    if run.returncode != 0:
+        return None
+    starts = [float(m) for m in re.findall(r"silence_start: (-?[\d.]+)", run.stderr_tail)]
+    ends = [float(m) for m in re.findall(r"silence_end: (-?[\d.]+)", run.stderr_tail)]
+    total = duration_us / 1_000_000
+    if not starts:
+        return duration_us  # som até o fim
+    last_start = starts[-1]
+    if len(ends) < len(starts) or ends[-1] >= total - 0.05:
+        return max(0, round(last_start * 1_000_000))  # silêncio até o fim: a fala acabou ali
+    return duration_us
+
+
 def _probe_video(target: Path, settings: Settings) -> dict[str, Any]:
     """Confere o vídeo pelo ffprobe. Separa ferramenta ausente (unchecked) de arquivo inválido (invalid)."""
     try:
@@ -526,6 +606,7 @@ def _probe_video(target: Path, settings: Settings) -> dict[str, Any]:
         "width": probe.width,
         "height": probe.height,
         "has_audio": bool(probe.audio_tracks),
+        "speech_end_us": speech_end_us(target, settings, probe.duration_us) if probe.audio_tracks else None,
     }
 
 
@@ -623,12 +704,13 @@ def import_result(
             conn.execute(
                 "INSERT INTO generation_results (id, project_id, media_kind, relative_path, original_name, mime_type, "
                 "sha256, size_bytes, duration_us, width, height, has_audio, media_check, media_problem, export_id, "
-                "item_code, association, association_note, status, created_at, updated_at) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'needs_review', ?, ?)",
+                "item_code, association, association_note, status, created_at, updated_at, speech_end_us) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'needs_review', ?, ?, ?)",
                 (
                     result_id, project_id, media_kind, relative, name, mime, digest, len(raw), duration, width,
                     height, None if has_audio is None else int(has_audio), measured["media_check"],
                     measured["media_problem"], export_id, item_code, association, " ".join(notes) or None, now, now,
+                    measured.get("speech_end_us"),
                 ),
             )  # fmt: skip
             record_history(
@@ -675,10 +757,10 @@ def recheck_media(db: Database, store: MediaStore, settings: Settings, result_id
         conn.execute(
             "UPDATE generation_results SET media_check = ?, media_problem = ?, duration_us = COALESCE(?, duration_us), "
             "width = COALESCE(?, width), height = COALESCE(?, height), has_audio = COALESCE(?, has_audio), "
-            "updated_at = ? WHERE id = ? AND media_check = 'unchecked'",
+            "speech_end_us = COALESCE(?, speech_end_us), updated_at = ? WHERE id = ? AND media_check = 'unchecked'",
             (measured["media_check"], measured["media_problem"], measured.get("duration_us"), measured.get("width"),
              measured.get("height"), None if measured.get("has_audio") is None else int(measured["has_audio"]),
-             utc_now(), result_id),
+             measured.get("speech_end_us"), utc_now(), result_id),
         )  # fmt: skip
 
 

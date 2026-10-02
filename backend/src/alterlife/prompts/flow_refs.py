@@ -1,59 +1,102 @@
-"""Imagens de referência que vão ao Flow com o prompt: no máximo 3 por geração (o limite da modalidade em uso).
+"""Imagens de referência que vão ao Flow com o prompt e os itens essenciais da cena.
 
-A escolha fica gravada na revisão do prompt (``PromptDependencies.flow_reference_ids``). Sem escolha manual vale a
-escolha automática: uma imagem de cada personagem (na ordem do elenco), depois do cenário, depois dos objetos, e só
-então as demais imagens, até 3. As outras imagens do elenco continuam na Biblioteca: não são apagadas nem
-desligadas, só não vão nesta geração. Só as escolhidas precisam estar aprovadas para aprovar o prompt.
+A escolha fica gravada na revisão do prompt (``PromptDependencies.flow_reference_ids``), em ordem, até
+``SELECTION_CEILING``. O limite de cada operação/modelo (imagem 3; vídeo sem máximo conhecido, com o confirmado por
+modelo) é aplicado na EXPORTAÇÃO, que lista o que ficou de fora — nada é cortado em silêncio
+(``domain/flow_capabilities.py``).
+
+Sem escolha manual vale a escolha automática, por importância narrativa: primeiro uma imagem de cada item marcado
+como ESSENCIAL na cena (ex.: o cartaz que dispara a história), depois uma de cada personagem, do cenário e dos
+objetos, e só então as demais, até ``AUTO_SIZE`` (o maior número confirmado em vídeo). Essenciais nunca ficam fora
+da escolha automática, mesmo que passem desse número. As outras imagens continuam na Biblioteca.
 """
 
 from __future__ import annotations
 
+from ..domain.flow_capabilities import CAPABILITIES
 from ..domain.library import EntityKind
-from ..domain.prompts import CastVersion, FlowReference, PromptDependencies, ReferenceVersion
+from ..domain.prompts import CastVersion, FlowReference, PromptDependencies, PromptFields, ReferenceVersion
 
-MAX_FLOW_REFERENCES = 3
+AUTO_SIZE = max(c.confirmed_references for c in CAPABILITIES if c.operation == "video")
 ROLE_KIND = {EntityKind.CHARACTER: "Personagem", EntityKind.SETTING: "Cenário", EntityKind.PROP: "Objeto"}
 _PRIORITY = {EntityKind.CHARACTER: 0, EntityKind.SETTING: 1, EntityKind.PROP: 2}
 
 
-def role_label(cast: CastVersion) -> str:
+def role_label(cast: CastVersion, essential: bool = False) -> str:
     variant = f" ({cast.variant_name})" if cast.variant_name else ""
-    return f"{ROLE_KIND.get(cast.entity_kind, 'Item')}: {cast.entity_name}{variant}"
+    return f"{ROLE_KIND.get(cast.entity_kind, 'Item')}{' essencial' if essential else ''}: {cast.entity_name}{variant}"
+
+
+def essential_ids(deps: PromptDependencies) -> list[str]:
+    present = {c.entity_id for c in deps.cast}
+    return [i for i in (deps.essential_entity_ids or []) if i in present]
 
 
 def chosen_pairs(deps: PromptDependencies) -> tuple[list[tuple[CastVersion, ReferenceVersion]], bool]:
-    """(imagens que vão ao Flow, se a escolha é automática)."""
+    """(imagens escolhidas, em ordem; se a escolha é automática)."""
     pairs = [(cast, ref) for cast in deps.cast for ref in cast.references]
     if deps.flow_reference_ids is not None:
         by_id = {ref.reference_id: (cast, ref) for cast, ref in pairs}
-        return [by_id[i] for i in deps.flow_reference_ids if i in by_id][:MAX_FLOW_REFERENCES], False
-    ordered = sorted(deps.cast, key=lambda c: _PRIORITY.get(c.entity_kind, 3))
+        return [by_id[i] for i in deps.flow_reference_ids if i in by_id], False
+    essentials = essential_ids(deps)
+    essential_cast = [c for i in essentials for c in deps.cast if c.entity_id == i]
+    others = sorted(
+        (c for c in deps.cast if c.entity_id not in essentials), key=lambda c: _PRIORITY.get(c.entity_kind, 3)
+    )
     chosen: list[tuple[CastVersion, ReferenceVersion]] = []
-    for cast in ordered:  # primeiro, uma imagem de cada item
-        if cast.references and len(chosen) < MAX_FLOW_REFERENCES:
+    for cast in essential_cast:  # essenciais entram sempre
+        if cast.references:
             chosen.append((cast, cast.references[0]))
-    for cast in ordered:  # depois, as demais, se ainda houver lugar
+    for cast in others:  # depois, uma imagem de cada item
+        if cast.references and len(chosen) < AUTO_SIZE:
+            chosen.append((cast, cast.references[0]))
+    for cast in [*essential_cast, *others]:  # e as demais, se ainda houver lugar
         for ref in cast.references[1:]:
-            if len(chosen) < MAX_FLOW_REFERENCES:
+            if len(chosen) < AUTO_SIZE:
                 chosen.append((cast, ref))
     return chosen, True
 
 
 def flow_references(deps: PromptDependencies) -> tuple[list[FlowReference], bool]:
     pairs, automatic = chosen_pairs(deps)
+    essentials = set(essential_ids(deps))
     return [
         FlowReference(
             reference_id=ref.reference_id, reference_revision=ref.reference_revision, asset_id=ref.asset_id,
             sha256=ref.sha256, caption=ref.caption, entity_id=cast.entity_id, entity_name=cast.entity_name,
-            entity_kind=cast.entity_kind, variant_name=cast.variant_name, role_label=role_label(cast),
+            entity_kind=cast.entity_kind, variant_name=cast.variant_name,
+            role_label=role_label(cast, cast.entity_id in essentials), essential=cast.entity_id in essentials,
         )
         for cast, ref in pairs
     ], automatic  # fmt: skip
 
 
+def missing_essentials(deps: PromptDependencies) -> list[CastVersion]:
+    """Essenciais sem nenhuma imagem na escolha (vão só pelo texto)."""
+    chosen = {cast.entity_id for cast, _ in chosen_pairs(deps)[0]}
+    return [
+        c for i in essential_ids(deps) for c in deps.cast if c.entity_id == i and c.entity_id not in chosen
+    ]
+
+
+def essential_lines(deps: PromptDependencies, fields: PromptFields) -> list[str]:
+    """Linhas do texto exportado que garantem os itens essenciais (com a descrição deles da Identidade)."""
+    lines: list[str] = []
+    identity = fields.identity.splitlines()
+    for cast in (c for i in essential_ids(deps) for c in deps.cast if c.entity_id == i):
+        described = next((line.strip() for line in identity if cast.entity_name in line), "")
+        kind = ROLE_KIND.get(cast.entity_kind, "Item").lower()
+        lines.append(described or f"• {cast.entity_name} ({kind}): como descrito na Identidade.")
+    return lines
+
+
 def carry_selection(old: PromptDependencies, new: PromptDependencies) -> PromptDependencies:
-    """Ao atualizar as versões, mantém a escolha manual (só o que ainda existe no elenco)."""
-    if old.flow_reference_ids is None:
-        return new
-    present = {ref.reference_id for cast in new.cast for ref in cast.references}
-    return new.model_copy(update={"flow_reference_ids": [i for i in old.flow_reference_ids if i in present]})
+    """Ao atualizar as versões, mantém a escolha manual e os essenciais (só o que ainda existe no elenco)."""
+    present_refs = {ref.reference_id for cast in new.cast for ref in cast.references}
+    present_cast = {cast.entity_id for cast in new.cast}
+    update: dict[str, object] = {}
+    if old.flow_reference_ids is not None:
+        update["flow_reference_ids"] = [i for i in old.flow_reference_ids if i in present_refs]
+    if old.essential_entity_ids:
+        update["essential_entity_ids"] = [i for i in old.essential_entity_ids if i in present_cast]
+    return new.model_copy(update=update) if update else new

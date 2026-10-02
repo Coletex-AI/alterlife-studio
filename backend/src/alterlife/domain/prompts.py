@@ -149,8 +149,16 @@ class PromptDependencies(BaseModel):
     )
     flow_reference_ids: list[str] | None = Field(
         default=None,
-        max_length=3,
-        description="Imagens escolhidas para ir ao Flow (até 3, em ordem); vazio/omitido = escolha automática.",
+        max_length=8,
+        description=(
+            "Imagens escolhidas para ir ao Flow, em ordem; omitido = escolha automática. O limite de cada "
+            "operação/modelo é aplicado na exportação, que lista o que ficar de fora."
+        ),
+    )
+    essential_entity_ids: list[str] | None = Field(
+        default=None,
+        max_length=60,
+        description="Itens que não podem faltar nesta cena (ex.: o objeto que dispara a história).",
     )
 
 
@@ -167,6 +175,7 @@ class FlowReference(BaseModel):
     entity_kind: EntityKind
     variant_name: str | None = None
     role_label: str = Field(description="Função na geração, ex.: “Personagem: Maria (vestido azul)”.")
+    essential: bool = Field(default=False, description="O item é essencial nesta cena.")
 
 
 class FlowReferencesUpdate(BaseModel):
@@ -175,9 +184,16 @@ class FlowReferencesUpdate(BaseModel):
     expected_revision: int = Field(ge=1)
     reference_ids: list[str] | None = Field(
         default=None,
-        max_length=3,
-        description="Até 3 imagens do elenco, em ordem; null = voltar à escolha automática.",
+        max_length=8,
+        description="Imagens do elenco, em ordem; null = voltar à escolha automática.",
     )
+
+
+class EssentialsUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    expected_revision: int = Field(ge=1)
+    entity_ids: list[str] = Field(default_factory=list, max_length=60, description="Itens essenciais da cena.")
 
 
 class DependencyChange(BaseModel):
@@ -218,6 +234,10 @@ class PromptView(BaseModel):
         description="Imagens que vão ao Flow nesta geração (até 3); as outras ficam na Biblioteca.",
     )
     flow_references_auto: bool = Field(default=True, description="A escolha das imagens é a automática.")
+    essential_entity_ids: list[str] = Field(default_factory=list, description="Itens essenciais desta cena.")
+    missing_essentials: list[str] = Field(
+        default_factory=list, description="Essenciais sem imagem na escolha (vão só pelo texto)."
+    )
     dependencies: PromptDependencies
     changes: list[DependencyChange] = Field(
         description="Dependências que mudaram desde esta revisão. Com aprovação, ela fica desatualizada."
