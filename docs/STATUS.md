@@ -451,7 +451,7 @@ Da etapa 3: o [roteiro curto](#roteiro-curto-de-validação-no-windows-fechament
 
 Da etapa 5:
 
-6. Banco migra para a versão 6 com backup; a página **Produção** abre no piloto.
+6. Banco migra para a versão 7 com backup (a 7 é a correção dos resultados por item); a página **Produção** abre no piloto.
 7. **Inspecionar a extensão ELTON-FLOW** (o formato que ela lê, como nomeia os arquivos que salva) para ajustar o
    pacote; enquanto isso, conferir que o pacote atual (`prompts.txt`, referências) é usável à mão no Flow.
 8. Gerar 1–2 itens no Flow **com os seus créditos, quando decidir**, salvar com o prefixo `AL-…-B..`, importar e
