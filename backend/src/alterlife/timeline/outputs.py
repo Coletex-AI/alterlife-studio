@@ -95,6 +95,7 @@ def save_output(
 ) -> AssemblyOutputView:
     output_id = str(uuid.uuid4())
     now = utc_now()
+    manifest = {**manifest, "speech_sha256": timeline.speech_sha256}
     relative = sha = size = None
     if file_path is not None:
         project_dir = store.project_dir(project_id)
@@ -114,7 +115,7 @@ def save_output(
              size, job_id, actor, now),
         )  # fmt: skip
         row = conn.execute("SELECT * FROM assembly_outputs WHERE id = ?", (output_id,)).fetchone()
-        view = output_view(row, timeline.timeline_sha256)
+        view = output_view(row, timeline.timeline_sha256, timeline.speech_sha256)
         summary = {
             "preview": f"Prévia MP4 montada ({view.label}). Nada foi gerado: só o que já estava aprovado.",
             "capcut": f"Pacote para o CapCut montado ({view.label}); não é um projeto do CapCut.",

@@ -136,6 +136,8 @@ function timeline(extra: Partial<TimelineView> = {}): TimelineView {
     speech: { total: 3, approved: 1 },
     final_blockers: ["Bloco 02 sem resultado aprovado: a cena falta (5 s).", "Falas: 1 de 3 aprovadas."],
     timeline_sha256: "a".repeat(64),
+    speech_items: [],
+    speech_sha256: "b".repeat(64),
     outputs: [],
     final: null,
     ...extra,

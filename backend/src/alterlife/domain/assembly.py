@@ -83,6 +83,18 @@ class TimelineClip(BaseModel):
     speech_segment_ids: list[str]
 
 
+class SpeechItem(BaseModel):
+    """Fala como vai para o ``falas.srt`` do pacote: o que muda o arquivo exportado (texto e tempos)."""
+
+    id: str
+    number: int = Field(description="Ordem pelo início (1 = primeira fala).")
+    revision: int
+    start_us: int
+    end_us: int
+    text: str
+    text_sha256: str
+
+
 class AssemblyOutputView(BaseModel):
     id: str
     project_id: str
@@ -90,7 +102,10 @@ class AssemblyOutputView(BaseModel):
     complete: bool
     label: str = Field(description="“prévia incompleta” quando falta algo; senão o nome da saída.")
     timeline_sha256: str
-    current: bool = Field(description="Feita com a linha do tempo atual.")
+    speech_sha256: str | None = Field(default=None, description="Falas exportadas quando a saída foi feita.")
+    current: bool = Field(
+        description="Feita com a linha do tempo atual (e, para pacote e final, com as falas atuais)."
+    )
     file_name: str | None
     sha256: str | None
     size_bytes: int | None
@@ -115,6 +130,11 @@ class TimelineView(BaseModel):
     speech: dict[str, int] = Field(description="Falas: total e aprovadas.")
     final_blockers: list[str] = Field(description="O que impede marcar a montagem como final.")
     timeline_sha256: str
+    speech_items: list[SpeechItem] = Field(default_factory=list, description="Falas na ordem do falas.srt.")
+    speech_sha256: str = Field(
+        description="Identidade das falas exportadas (texto e tempos). O pacote CapCut e o final dependem dela; "
+        "a prévia MP4 não (usa o áudio original)."
+    )
     outputs: list[AssemblyOutputView]
     final: AssemblyOutputView | None
 

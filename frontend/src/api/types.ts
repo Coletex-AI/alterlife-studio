@@ -1251,6 +1251,8 @@ export interface AssemblyOutput {
   complete: boolean;
   label: string;
   timeline_sha256: string;
+  /** Falas exportadas quando a saída foi feita; pacote e final deixam de ser atuais se elas mudam. */
+  speech_sha256: string | null;
   current: boolean;
   file_name: string | null;
   sha256: string | null;
@@ -1259,6 +1261,16 @@ export interface AssemblyOutput {
   measured: { video_us?: number | null; audio_us?: number | null };
   actor: string;
   created_at: string;
+}
+
+export interface SpeechItem {
+  id: string;
+  number: number;
+  revision: number;
+  start_us: number;
+  end_us: number;
+  text: string;
+  text_sha256: string;
 }
 
 export interface TimelineView {
@@ -1272,6 +1284,8 @@ export interface TimelineView {
   speech: { total: number; approved: number };
   final_blockers: string[];
   timeline_sha256: string;
+  speech_items: SpeechItem[];
+  speech_sha256: string;
   outputs: AssemblyOutput[];
   final: AssemblyOutput | null;
 }

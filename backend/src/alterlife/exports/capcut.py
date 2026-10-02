@@ -18,6 +18,8 @@ from ..domain.timecode import format_seconds, format_seconds_ptbr
 from ..storage.database import utc_now
 
 AUDIO_NAME = "audio/audio-original.m4a"
+# Arquivos de apoio que todo pacote traz; o manifesto guarda o hash de cada um e a conferência exige todos.
+SUPPORT_FILES = ("falas.srt", "tempos.csv", "LEIA-ME.txt")
 
 README = """Pacote para montar no CapCut — {name}
 {status}
@@ -124,6 +126,32 @@ def package_bytes(
             data = audio_file.read_bytes()
             audio_entry = {"file": AUDIO_NAME, "sha256": _sha(data), "note": audio_note}
             archive.writestr(AUDIO_NAME, data, compress_type=zipfile.ZIP_STORED)
+        csv_text = "\r\n".join(csv_lines) + "\r\n"
+        pending = ""
+        if not timeline.complete:
+            lines = [i.message for i in timeline.issues if i.severity in ("conflict", "warning")]
+            pending = "\nPENDÊNCIAS (por isso é uma prévia incompleta):\n" + "".join(
+                f"- {m}\n" for m in lines
+            )
+        readme = README.format(
+            name=project_name,
+            status="Montagem completa."
+            if timeline.complete
+            else "PRÉVIA INCOMPLETA: faltam cenas ou há conflitos.",
+            aspect=aspect,
+            audio=AUDIO_NAME
+            if audio_entry
+            else "o áudio do vídeo original (não veio no pacote: " + audio_note + ")",
+            duration=format_seconds_ptbr(timeline.duration_us),
+            pending=pending,
+            version=__version__,
+            created_at=created_at,
+        ).replace("\n", "\r\n")
+        support = {
+            "falas.srt": srt.encode("utf-8"),
+            "tempos.csv": csv_text.encode("utf-8"),
+            "LEIA-ME.txt": readme.encode("utf-8"),
+        }
         manifest: dict[str, Any] = {
             "format": CAPCUT_FORMAT,
             "native_draft": False,
@@ -135,41 +163,70 @@ def package_bytes(
             "duration_us": timeline.duration_us,
             "audio": {**timeline.audio_source, "packaged": audio_entry},
             "clips": entries,
+            "speech": {
+                "sha256": timeline.speech_sha256,
+                "items": [
+                    {
+                        "id": i.id,
+                        "number": i.number,
+                        "revision": i.revision,
+                        "start_us": i.start_us,
+                        "end_us": i.end_us,
+                        "text_sha256": i.text_sha256,
+                    }
+                    for i in timeline.speech_items
+                ],
+            },  # fmt: skip
+            "files": {name: _sha(data) for name, data in support.items()},
             "issues": [i.model_dump(mode="json") for i in timeline.issues],
             "created_at": created_at,
             "generator": f"AlterLife Studio {__version__}",
         }
         archive.writestr("manifesto.json", json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
-        archive.writestr("tempos.csv", "\r\n".join(csv_lines) + "\r\n")
-        archive.writestr("falas.srt", srt)
-        pending = ""
-        if not timeline.complete:
-            lines = [i.message for i in timeline.issues if i.severity in ("conflict", "warning")]
-            pending = "\nPENDÊNCIAS (por isso é uma prévia incompleta):\n" + "".join(
-                f"- {m}\n" for m in lines
-            )
-        archive.writestr(
-            "LEIA-ME.txt",
-            README.format(
-                name=project_name,
-                status="Montagem completa."
-                if timeline.complete
-                else "PRÉVIA INCOMPLETA: faltam cenas ou há conflitos.",
-                aspect=aspect,
-                audio=AUDIO_NAME
-                if audio_entry
-                else "o áudio do vídeo original (não veio no pacote: " + audio_note + ")",
-                duration=format_seconds_ptbr(timeline.duration_us),
-                pending=pending,
-                version=__version__,
-                created_at=created_at,
-            ).replace("\n", "\r\n"),
-        )
+        for name, data in support.items():
+            archive.writestr(name, data)
     return buffer.getvalue(), manifest
 
 
+def _speech_differences(packaged: list[dict[str, Any]], timeline: TimelineView) -> list[str]:
+    """Falas do ``falas.srt`` do pacote × falas atuais: texto, tempos, falas novas e removidas."""
+    current = {i.id: i for i in timeline.speech_items}
+    found: list[str] = []
+    for entry in packaged:
+        item = current.get(entry.get("id"))
+        number = entry.get("number", 0)
+        if item is None:
+            found.append(f"Fala {number:02d}: não existe mais no projeto, mas está no falas.srt do pacote.")
+            continue
+        if item.text_sha256 != entry.get("text_sha256"):
+            found.append(f"Fala {item.number:02d}: o texto mudou; agora é {_quote(item.text)}.")
+        if (item.start_us, item.end_us) != (entry.get("start_us"), entry.get("end_us")):
+            found.append(
+                f"Fala {item.number:02d}: os tempos mudaram "
+                f"({_span(entry.get('start_us'), entry.get('end_us'))} → {_span(item.start_us, item.end_us)} s)."
+            )
+    known = {e.get("id") for e in packaged}
+    for item in timeline.speech_items:
+        if item.id not in known:
+            found.append(f"Fala {item.number:02d}: nova, fora do falas.srt do pacote.")
+    if found:
+        found.insert(0, "As falas mudaram desde o pacote: o falas.srt dele está desatualizado.")
+    return found
+
+
+def _quote(text: str, limit: int = 60) -> str:
+    text = " ".join(text.split())
+    return f"“{text if len(text) <= limit else text[: limit - 1] + '…'}”"
+
+
+def _span(start: Any, end: Any) -> str:
+    if not isinstance(start, int) or not isinstance(end, int):
+        return "?"
+    return f"{format_seconds_ptbr(start)}–{format_seconds_ptbr(end)}"
+
+
 def check_package(data: bytes | Path, timeline: TimelineView) -> PackageCheck:
-    """Confere um pacote de volta: formato, projeto, IDs/revisões/tempos e hashes dos arquivos."""
+    """Confere um pacote de volta: formato, projeto, IDs/revisões/tempos, falas e hashes de todos os arquivos."""
     differences: list[str] = []
     try:
         archive = zipfile.ZipFile(io.BytesIO(data) if isinstance(data, bytes) else data)
@@ -201,6 +258,19 @@ def check_package(data: bytes | Path, timeline: TimelineView) -> PackageCheck:
     if audio and (audio["file"] not in names or _sha(archive.read(audio["file"])) != audio.get("sha256")):
         files_ok = False
         differences.append("O áudio original do pacote está ausente ou alterado.")
+    recorded = manifest.get("files") or {}
+    for name in SUPPORT_FILES:
+        if name not in names:
+            files_ok = False
+            differences.append(f"Falta no pacote: {name}.")
+        elif name not in recorded:
+            files_ok = False
+            differences.append(
+                f"O manifesto não guarda o hash de {name} (pacote antigo): monte o pacote de novo."
+            )
+        elif _sha(archive.read(name)) != recorded[name]:
+            files_ok = False
+            differences.append(f"Arquivo alterado: {name}.")
     current = {c.block_id: c for c in timeline.clips}
     packaged = manifest.get("clips", [])
     for entry in packaged:
@@ -230,9 +300,22 @@ def check_package(data: bytes | Path, timeline: TimelineView) -> PackageCheck:
         differences.append(f"B{current[block_id].block_position:02d}: bloco novo, fora do pacote.")
     if manifest.get("duration_us") != timeline.duration_us:
         differences.append("A duração do áudio original mudou.")
-    same = project_ok and not differences and manifest.get("timeline_sha256") == timeline.timeline_sha256
+    speech = manifest.get("speech")
+    if not isinstance(speech, dict):
+        differences.append(
+            "O pacote não registra as falas (pacote antigo): o falas.srt pode estar desatualizado."
+        )
+    else:
+        differences.extend(_speech_differences(speech.get("items") or [], timeline))
+    same = (
+        project_ok
+        and not differences
+        and manifest.get("timeline_sha256") == timeline.timeline_sha256
+        and isinstance(speech, dict)
+        and speech.get("sha256") == timeline.speech_sha256
+    )
     if project_ok and not differences and not same:
-        differences.append("O hash da linha do tempo mudou.")
+        differences.append("O hash da linha do tempo ou das falas mudou.")
     return PackageCheck(
         format_ok=True, project_matches=project_ok, same_timeline=same, files_ok=files_ok,
         clips_checked=len(packaged), differences=differences,

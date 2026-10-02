@@ -47,6 +47,8 @@ dispositivo registrados como limitações).
   prévia MP4 e pacote para montar no CapCut à mão ([entrega](#etapa-6--montagem-linha-do-tempo-prévia-e-capcut--entrega-02102026)).
   Revisada para resultados desatualizados, arquivos ausentes e mídias inválidas
   ([revisão](#revisão-da-etapa-6-pedida-na-revisão-de-3caf25b-02102026)).
+  Revisão Windows de d936b4d: falas no pacote CapCut, arquivos de apoio e testes stdio corrigidos
+  ([correções](#revisão-windows-de-d936b4d-e-correções-02102026)).
   CapCut real e draft nativo ficam para o Windows, no final.
 - **Todas as etapas do plano estão entregues na parte que não depende do Windows.** O que falta é a
   [lista acumulada de validações no Windows](#validações-no-windows-acumuladas-para-o-final).
@@ -379,6 +381,30 @@ force push), e **acumular as validações Windows** em [Validações no Windows 
 | `scripts/mcp-config.ps1` | **Não executado** (sem PowerShell aqui) |
 | MCP, voz e TVideo real no Windows | **Não validado** → [lista acumulada](#validações-no-windows-acumuladas-para-o-final) |
 
+## Revisão Windows de d936b4d e correções (02/10/2026)
+
+Relato do usuário (cópia isolada `pesquisa/revisao-etapa6-d936b4d`; **não executado por mim**): as correções das
+revisões de d988384 e 3caf25b foram confirmadas no Windows (backend 417 passaram e 2 falharam; interface 121; 4 E2E no
+Edge; 54 hashes do pacote conferidos). Ficaram três pendências, corrigidas aqui com regressões que **falham no código
+de d936b4d** e passam agora:
+
+| Achado | Correção | Regressão |
+| --- | --- | --- |
+| **P2** — corrigir uma fala não invalidava o pacote CapCut antigo (hash e conferência ignoravam as falas; o `falas.srt` antigo ficava "igual") | A linha do tempo ganha `speech_items` e `speech_sha256` (texto e tempos de cada fala, na ordem do SRT). Pacote e final guardam esse hash e deixam de ser **atuais** quando as falas mudam (a interface diz "feito antes da última mudança"); a prévia MP4 não depende das falas e continua atual. O manifesto do pacote registra cada fala (ID, revisão, tempos, hash do texto) e a conferência diz qual fala mudou: texto, tempos, nova ou removida. Pacote antigo, sem esse registro, é apontado como tal | `tests/test_montagem.py::test_corrigir_fala_invalida_pacote_antigo` (texto e depois tempos da última fala; pacote novo volta a bater) |
+| **P2** — conferência aceitava pacote sem `falas.srt` | O manifesto guarda o hash de `falas.srt`, `tempos.csv` e `LEIA-ME.txt`; a conferência exige os três e diz exatamente o que falta ("Falta no pacote: falas.srt.") ou mudou ("Arquivo alterado: tempos.csv."). Pacote antigo sem esses hashes não passa | `::test_conferencia_exige_arquivos_de_apoio_integros` (ausente e alterado, para cada um) |
+| **P2** — `test_processo_stdio_real` e `test_banco_ausente_recusado` caíam no Windows com `No module named 'pywintypes'` (o `-S` desligava também o `pywin32.pth`) | O processo de teste continua com `-S`, mas aplica os `.pth` do site-packages (menos os do próprio aplicativo, o editable): as dependências inicializam como no uso documentado e o código do estúdio só vem do `PYTHONPATH` | `tests/test_mcp.py::test_bootstrap_aplica_pth_das_dependencias_e_ignora_o_editable` (site-packages de mentira que imita o pywin32: pasta relativa e `import pywin32_bootstrap`); controle `test_sem_bootstrap_o_modulo_nao_e_achado` |
+
+Decisão: a identidade das falas compara **texto e tempos**, não a revisão. Aprovar uma fala sem mudar o texto não
+deixa o pacote antigo desatualizado, porque o `falas.srt` continua o mesmo. A revisão fica gravada no manifesto para
+rastreio. Pacotes e finais feitos antes desta versão aparecem como "feito antes da última mudança", porque não
+registravam as falas.
+
+Executado aqui (Linux): pytest **426 passaram e 35 pulados**; Vitest **121**; typecheck e build; Playwright **14**;
+ruff. **Não validado:** os dois testes stdio **no Windows** com o pywin32 real (precisam ser rodados aí); geração
+real no Flow, microfone real, cliente Claude/Codex, montagem no CapCut real e migração do banco habitual continuam
+na [lista do final](#validações-no-windows-acumuladas-para-o-final). O pacote CapCut é para montagem manual, não
+um draft nativo.
+
 ## Revisão da etapa 6 pedida na revisão de 3caf25b (02/10/2026)
 
 Pedido do usuário: com a etapa 6 publicada, revisar o uso de **resultados desatualizados, arquivos ausentes e mídias
@@ -532,6 +558,8 @@ Da etapa 3: o [roteiro curto](#roteiro-curto-de-validação-no-windows-fechament
 4. Aba **Direção**: gravar 5–10 s pelo microfone do Edge, transcrição pelo **TVideo real**, corrigir, confirmar;
    conferir que nenhuma tarefa nova além da transcrição apareceu. (Permissão de microfone para 127.0.0.1.)
 5. *(Opcional)* Codex ou Claude Desktop, se você usar.
+   Rodar também `test_processo_stdio_real` e `test_banco_ausente_recusado` (`tests/test_mcp.py`) com o pywin32 real
+   (correção do isolamento stdio da revisão de d936b4d).
 
 Da etapa 5:
 

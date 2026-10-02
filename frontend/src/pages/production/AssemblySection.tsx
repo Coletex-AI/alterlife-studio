@@ -259,7 +259,7 @@ export function AssemblySection({ projectId, timeline }: { projectId: string; ti
       {data.final ? (
         <p className="small" data-testid="assembly-final">
           <span className="badge badge--approved">montagem final</span> marcada por {data.final.actor} em {formatDateTime(data.final.created_at)}
-          {!data.final.current && " (a linha do tempo mudou depois)"}
+          {!data.final.current && " (a linha do tempo ou as falas mudaram depois)"}
         </p>
       ) : null}
       {blockers.length > 0 ? (

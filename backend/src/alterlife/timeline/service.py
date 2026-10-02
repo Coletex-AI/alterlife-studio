@@ -22,6 +22,7 @@ from ..domain.assembly import (
     INCOMPLETE_LABEL,
     AssemblyOutputView,
     AudioChoice,
+    SpeechItem,
     TimelineClip,
     TimelineIssue,
     TimelineView,
@@ -64,8 +65,15 @@ def _choices(conn: sqlite3.Connection, project_id: str) -> dict[str, sqlite3.Row
     return {row["block_id"]: row for row in rows}
 
 
-def output_view(row: sqlite3.Row, current_sha: str | None = None) -> AssemblyOutputView:
+def output_view(
+    row: sqlite3.Row, current_sha: str | None = None, current_speech_sha: str | None = None
+) -> AssemblyOutputView:
+    """``current``: a prévia só depende da linha do tempo; o pacote CapCut (``falas.srt``) e o final também das
+    falas. Saída antiga, sem o registro das falas, não conta como atual para pacote e final."""
     manifest = json.loads(row["manifest_json"])
+    speech_sha = manifest.get("speech_sha256")
+    same_timeline = current_sha is not None and row["timeline_sha256"] == current_sha
+    same_speech = row["kind"] == "preview" or (speech_sha is not None and speech_sha == current_speech_sha)
     complete = bool(row["complete"])
     base = OUTPUT_LABELS[row["kind"]]
     label = base if complete or row["kind"] == "final" else f"{base} ({INCOMPLETE_LABEL})"
@@ -78,7 +86,8 @@ def output_view(row: sqlite3.Row, current_sha: str | None = None) -> AssemblyOut
         complete=complete,
         label=label,
         timeline_sha256=row["timeline_sha256"],
-        current=current_sha is not None and row["timeline_sha256"] == current_sha,
+        speech_sha256=speech_sha,
+        current=same_timeline and same_speech,
         file_name=manifest.get("file_name"),
         sha256=row["sha256"],
         size_bytes=row["size_bytes"],
@@ -133,6 +142,20 @@ def _unusable(row: sqlite3.Row, store: MediaStore, code: str) -> TimelineIssue |
             options=["Instalar o FFmpeg (com FFprobe) e montar a prévia de novo"],
         )  # fmt: skip
     return None
+
+
+def speech_items(ws: Workspace) -> tuple[list[SpeechItem], str]:
+    """Falas como saem no ``falas.srt`` (mesma ordem de ``srt_text``) e o hash do que muda o arquivo."""
+    ordered = sorted(ws.segments, key=lambda s: (s.start_us, s.end_us))
+    items = [
+        SpeechItem(
+            id=s.id, number=n, revision=s.revision, start_us=s.start_us, end_us=s.end_us, text=s.text,
+            text_sha256=hashlib.sha256(s.text.encode("utf-8")).hexdigest(),
+        )
+        for n, s in enumerate(ordered, start=1)
+    ]  # fmt: skip
+    data = [[i.id, i.start_us, i.end_us, i.text_sha256] for i in items]
+    return items, hashlib.sha256(json.dumps(data, separators=(",", ":")).encode()).hexdigest()
 
 
 def build_timeline(conn: sqlite3.Connection, ws: Workspace, store: MediaStore) -> TimelineView:
@@ -297,10 +320,11 @@ def build_timeline(conn: sqlite3.Connection, ws: Workspace, store: MediaStore) -
             f"Falas: {approved_speech} de {len(ws.segments)} aprovadas. Revise todas na aba Transcrição do Estúdio."
         )
     sha = _hash(duration, clips)
+    items, speech_sha = speech_items(ws)
     rows = conn.execute(
         "SELECT * FROM assembly_outputs WHERE project_id = ? ORDER BY created_at DESC", (project_id,)
     ).fetchall()
-    outputs = [output_view(r, sha) for r in rows]
+    outputs = [output_view(r, sha, speech_sha) for r in rows]
     final = next((o for o in outputs if o.kind == "final"), None)
     return TimelineView(
         project_id=project_id,
@@ -319,6 +343,8 @@ def build_timeline(conn: sqlite3.Connection, ws: Workspace, store: MediaStore) -
         speech={"total": len(ws.segments), "approved": approved_speech},
         final_blockers=blockers,
         timeline_sha256=sha,
+        speech_items=items,
+        speech_sha256=speech_sha,
         outputs=outputs,
         final=final,
     )

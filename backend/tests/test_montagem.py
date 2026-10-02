@@ -348,3 +348,89 @@ def test_previa_exclui_invalido_e_reconfere(client, db, store, settings, piloto,
         ).fetchone()
     used = {c["block_id"]: c["status"] for c in json.loads(row["manifest_json"])["clips"]}
     assert used[first.id] == "short" and used[second.id] == "unusable"
+
+
+# ------------------------------------------------- revisão Windows de d936b4d: falas e arquivos de apoio do pacote
+
+
+def _rezip(package: bytes, *, drop: str | None = None, change: str | None = None, manifest=None) -> bytes:
+    source = zipfile.ZipFile(io.BytesIO(package))
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as target:
+        for name in source.namelist():
+            if name == drop:
+                continue
+            data = source.read(name)
+            if name == change:
+                data += b"x"
+            if name == "manifesto.json" and manifest is not None:
+                data = json.dumps(manifest(json.loads(data))).encode()
+            target.writestr(name, data)
+    return out.getvalue()
+
+
+def _pacote_com_bloco_01(client, db, store, project) -> tuple[dict, bytes]:
+    first = min(get_workspace(db, store, project).blocks, key=lambda b: b.position)
+    _approve_results(client, db, store, project, {first.position: png(9, 16, (200, 40, 40))})
+    created = client.post(f"/api/projects/{project}/assembly/capcut")
+    assert created.status_code == 201, created.text
+    return created.json(), client.get(f"/api/assembly-outputs/{created.json()['id']}/file").content
+
+
+def test_corrigir_fala_invalida_pacote_antigo(client, db, store, piloto):  # noqa: F811
+    """P2: corrigir o texto (e depois os tempos) de uma fala de outro bloco deixava o pacote antigo "igual"."""
+    output, package = _pacote_com_bloco_01(client, db, store, piloto)
+    url = f"/api/projects/{piloto}/assembly/capcut/verify"
+    assert client.post(url, content=package).json()["differences"] == []
+    before = client.get(f"/api/projects/{piloto}/timeline").json()
+    last = max(get_workspace(db, store, piloto).segments, key=lambda s: s.start_us)
+    old_text = last.text
+    assert old_text in zipfile.ZipFile(io.BytesIO(package)).read("falas.srt").decode()
+
+    edited = client.patch(
+        f"/api/segments/{last.id}",
+        json={"expected_revision": last.revision, "patch": {"text": old_text + " (corrigida)"}},
+    )
+    assert edited.status_code == 200, edited.text
+    after = client.get(f"/api/projects/{piloto}/timeline").json()
+    assert after["speech_sha256"] != before["speech_sha256"]
+    assert after["timeline_sha256"] == before["timeline_sha256"]  # a prévia MP4 não depende do texto
+    capcut = next(o for o in after["outputs"] if o["id"] == output["id"])
+    assert capcut["current"] is False  # aparece como feito antes da mudança
+    number = next(i["number"] for i in after["speech_items"] if i["id"] == last.id)
+    check = client.post(url, content=package).json()
+    assert check["same_timeline"] is False and check["files_ok"] is True
+    assert check["differences"][0].startswith("As falas mudaram desde o pacote")
+    assert f"Fala {number:02d}: o texto mudou; agora é “{old_text} (corrigida)”." in check["differences"]
+
+    segment = next(s for s in get_workspace(db, store, piloto).segments if s.id == last.id)
+    moved = client.patch(
+        f"/api/segments/{last.id}",
+        json={"expected_revision": segment.revision, "patch": {"end_us": segment.end_us - 100_000}},
+    )
+    assert moved.status_code == 200, moved.text
+    check = client.post(url, content=package).json()
+    assert any(d.startswith(f"Fala {number:02d}: os tempos mudaram") for d in check["differences"])
+
+    fresh = client.post(f"/api/projects/{piloto}/assembly/capcut").json()
+    content = client.get(f"/api/assembly-outputs/{fresh['id']}/file").content
+    assert f"{old_text} (corrigida)" in zipfile.ZipFile(io.BytesIO(content)).read("falas.srt").decode()
+    again = client.post(url, content=content).json()
+    assert again["same_timeline"] is True and again["differences"] == []
+    assert client.get(f"/api/projects/{piloto}/timeline").json()["outputs"][0]["current"] is True
+
+
+def test_conferencia_exige_arquivos_de_apoio_integros(client, db, store, piloto):  # noqa: F811
+    """P2: tirar o falas.srt do zip (ou o tempos.csv, ou o LEIA-ME) passava como "o pacote bate"."""
+    _, package = _pacote_com_bloco_01(client, db, store, piloto)
+    url = f"/api/projects/{piloto}/assembly/capcut/verify"
+    for name in ("falas.srt", "tempos.csv", "LEIA-ME.txt"):
+        missing = client.post(url, content=_rezip(package, drop=name)).json()
+        assert missing["files_ok"] is False and missing["same_timeline"] is False
+        assert missing["differences"] == [f"Falta no pacote: {name}."]
+        changed = client.post(url, content=_rezip(package, change=name)).json()
+        assert changed["files_ok"] is False and changed["differences"] == [f"Arquivo alterado: {name}."]
+    old = client.post(url, content=_rezip(package, manifest=lambda m: {**m, "files": {}})).json()
+    assert old["files_ok"] is False and len(old["differences"]) == 3
+    assert all("pacote antigo" in d for d in old["differences"])
+    assert client.post(url, content=_rezip(package)).json()["differences"] == []
