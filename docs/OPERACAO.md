@@ -186,10 +186,10 @@ A barra superior leva às telas; cada uma tem uma tarefa:
 | **Projetos** | escolher um projeto (capa, progresso e próximo passo de cada um) ou começar o primeiro |
 | **Novo projeto** | assistente em etapas: pacote, **vídeo do computador**, **link público** ou projeto vazio |
 | **Projeto** | quatro páginas, com os botões **Estúdio · Biblioteca · Prompts · Análise** abaixo do nome do projeto (abre pelo botão *Abrir estúdio*) |
-| ↳ Estúdio | revisar e aprovar o vídeo: abas Storyboard, Transcrição e Histórico |
+| ↳ Estúdio | revisar e aprovar o vídeo: abas Storyboard, Transcrição, Sons ([fora das falas](#sons-fora-das-falas-aba-sons-do-estúdio)) e Histórico |
 | ↳ Biblioteca | cadastrar personagens, cenários e objetos e dizer onde aparecem ([Biblioteca](#biblioteca-etapa-2)) |
 | ↳ Prompts | preparar e revisar o prompt de cada cena ([Prompts](#prompts-etapa-2)) |
-| ↳ Análise | o que a análise automática encontrou e *Analisar de novo* ([Análise](#página-análise-etapa-3)) |
+| ↳ Análise | o que a análise automática encontrou, *Analisar de novo* e o relatório comparativo ([Análise](#página-análise-etapa-3)) |
 | **Ambiente** | como o estúdio está rodando: servidor, pasta de dados e backup, FFmpeg, pastas de pacotes, revisor e as **ferramentas locais** (vTower, TVideo) |
 
 Os três botões ao lado de *Novo projeto* escolhem o tema: **escuro**, **claro** ou **seguir o sistema** (a escolha
@@ -301,6 +301,19 @@ No projeto, **Análise** mostra cada execução da análise automática:
   A referência é **humana** só se os blocos e as falas do projeto estiverem aprovados por você; senão o relatório
   diz que é parcial ou automática. No piloto, aparecem os **pontos de inspeção conhecidos**: o limite aproximado
   02/03 (16,5 s) e o riso não transcrito (~16 s). Mais frames ou blocos não é sinal de qualidade maior.
+  Quando há algo aprovado, aparece também a **precisão conferida**: a mesma medida feita **só nas falas e nos
+  limites dos blocos aprovados**.
+- **Relatório comparativo deste vídeo** (no fim da página, junta todas as análises do projeto e é calculado na hora
+  com as aprovações atuais; nada é gravado nem aprovado). Para cada análise: **método** (perfil, ferramenta, modelo,
+  idioma), **tempo** de cada passo e memória de pico da transcrição, **cobertura** (blocos com frame bom; quanto do
+  vídeo as falas cobrem), **concordância** com o conteúdo atual do projeto (aprovado ou não: diferença ali **não é
+  erro**), **precisão conferida** (só o que você aprovou; sem nada aprovado, diz *Precisão não verificada*) e
+  **falhas e limitações** (passos que não terminaram, tentativas, limitações da execução). Quando a análise criou o
+  conteúdo do projeto, também os **ajustes humanos** feitos depois: palavras corrigidas nas falas que ela criou,
+  edições, divisões, uniões, exclusões, limites mantidos e aprovações. As **anotações de sons** têm avaliação
+  separada. No fim, as limitações da integração atual (perfil preciso, tempos por palavra e dispositivo CPU/GPU não
+  disponíveis com o TVideo instalado) e o que foi adiado (tradução, OCR). **Baixar (Markdown)** grava o relatório
+  num arquivo, para guardar ou comparar vídeos diferentes.
 - **Analisar de novo** com outras opções; num projeto com falas, *Manter as falas atuais* compara sem transcrever.
 
 ### Ferramentas locais: vTower e TVideo (etapa 3)
@@ -369,6 +382,24 @@ atualiza nem altera nada nas pastas delas, e não baixa modelos.
 
 Atalhos: ↑/↓ na lista de blocos; Alt+↑/↓ de qualquer lugar; Espaço (fora de campos) toca/pausa; Ctrl+S salva;
 ←/→ nos frames e nas abas.
+
+### Sons fora das falas (aba Sons do estúdio)
+
+Riso, música, aplauso, ruído e outros sons sem fala ficam numa **camada separada da transcrição**: não viram fala,
+não mudam a revisão da transcrição e **não entram no SRT padrão**.
+
+- **Marcar um som**: começa no instante atual do vídeo; ajuste início e fim ouvindo, escolha o tipo e, se quiser,
+  uma nota. Marcado à mão já conta como **conferido**.
+- **Trazer sugestões da última análise**: traz as pistas da análise como **sugestões a conferir**. Cada uma diz a
+  **origem** (ex.: "volume acima do fundo do próprio vídeo num trecho sem fala transcrita" ou "texto parecido com
+  riso na transcrição") e a **incerteza** (o tipo do som não é identificado; só o texto sugere riso). Para
+  **confirmar**, escolha o tipo; **descartar** não apaga (a sugestão continua no histórico e no relatório).
+  Repetir não duplica.
+- O fone ao lado do intervalo toca só aquele trecho. **Editar** ajusta tempos, tipo e nota; marcações feitas à mão
+  podem ser **removidas**.
+- **SRT com os sons conferidos** (link na aba) gera um SRT à parte em que cada som conferido vira uma legenda
+  própria entre colchetes (ex.: `[riso]`), sem mudar o texto de nenhuma fala. JSON e Markdown do storyboard trazem
+  os sons numa lista própria.
 
 ### Ajustar início e fim de um bloco
 
@@ -512,10 +543,12 @@ Menu **Exportar** no cabeçalho do estúdio (sempre o estado salvo):
 
 | Arquivo | Conteúdo |
 |---|---|
-| Storyboard JSON | blocos, falas e frames com IDs, tempos em µs e em segundos, estados e decisões |
+| Storyboard JSON | blocos, falas e frames com IDs, tempos em µs e em segundos, estados e decisões; sons anotados numa lista própria |
 | Storyboard Markdown | leitura humana com estados, incertezas e referências às falas |
-| Transcrição SRT | cada fala uma vez (no piloto recém-importado é idêntico ao SRT original) |
+| Transcrição SRT | cada fala uma vez (no piloto recém-importado é idêntico ao SRT original); sem os sons anotados |
 | Pacote de revisão (.zip) | JSON, Markdown, SRT, frames e o vídeo de referência |
+
+O SRT com os sons conferidos fica na aba **Sons**; o relatório comparativo, na página **Análise**.
 
 O **pacote para o agente** (prompts) fica na seção *Aprimorar com um agente* da página Prompts; veja
 [Aprimorar com um agente](#aprimorar-com-um-agente-pacote-e-proposta).
@@ -573,7 +606,8 @@ pasta-mãe em `[importacao] raizes`: o estúdio lista cada subpasta que tiver `s
   `data\alterlife\backups\studio-v<versão>-<data>.sqlite3`. Na primeira abertura com a etapa 2, o banco da
   etapa 1 recebe a migração `0002` (biblioteca e prompts) e o backup `studio-v1-…` é gravado antes; projetos,
   revisões e aprovações da etapa 1 continuam como estavam. Na primeira abertura com a etapa 3, a migração `0003`
-  (tarefas e análises) **só acrescenta tabelas**, com o backup `studio-v2-…` antes; nada existente é alterado.
+  (tarefas e análises) **só acrescenta tabelas**, com o backup `studio-v2-…` antes; nada existente é alterado. A
+  migração `0004` (anotações de sons) também **só acrescenta tabelas**, com o backup `studio-v3-…` antes.
 - A etapa 3 grava, por projeto, o vídeo enviado ou baixado em `projects\<id>\source\` e os frames de cada análise
   em `projects\<id>\analysis\<tarefa>\frames\`. Envios e downloads em andamento ficam em `data\alterlife\tmp\`
   e são apagados ao terminar; o áudio extraído para a análise é apagado ao gravar.

@@ -1,11 +1,14 @@
 # STATUS — AlterLife Studio
 
-Fonte da verdade para retomada. Atualizado em 01/10/2026 (20h15, horário de Brasília). **O usuário aceitou no
-Windows o fluxo da etapa 3 testado com `7ec44c6`** (tarefa real "Bebe tomate" retomada e concluída: 40 blocos, 94
-falas, 159 frames, conferidos no início, no meio e no fim). Esse aceite **não aprova** blocos nem falas individualmente
-e **não valida os requisitos ainda pendentes**: a **etapa 3 ainda não está encerrada** — falta o que está em
-[O que falta para encerrar a etapa 3](#o-que-falta-para-encerrar-a-etapa-3). O escopo previsto da etapa 4 está
-registrado, mas **ela não foi iniciada e só começa com nova autorização**.
+Fonte da verdade para retomada. Atualizado em 01/10/2026 (21h30, horário de Brasília). **O usuário decidiu a
+tabela B e autorizou os dois itens que faltavam no código da etapa 3**: o **relatório comparativo por vídeo** e as
+**anotações revisáveis de sons**, agora **entregues e testados na nuvem** (ver
+[Relatório comparativo e anotações de sons](#relatório-comparativo-e-anotações-de-sons--entrega-01102026)). Tradução
+e OCR ficaram **formalmente adiados**; perfil preciso, tempos por palavra e dispositivo efetivo ficaram registrados
+como **limitações da integração atual**. A **etapa 3 ainda não está encerrada**: faltam as validações no Windows
+(piloto com o TVideo real e o relatório, três vídeos distintos, arquivo local, cancelar/retomar/fechar, ferramentas
+intactas) — [roteiro](#roteiro-curto-de-validação-no-windows-fechamento-da-etapa-3). **A etapa 4 não foi iniciada e
+só começa com nova autorização.**
 
 > **Branch da entrega: `claude/brave-fermat-zuqffm`** — é por ela que a etapa 3 chega, pelo `baixar-ou-atualizar.bat`
 > (que continua com `set "ALTERLIFE_BRANCH=claude/brave-fermat-zuqffm"`) ou por `git pull`. O trabalho é feito em
@@ -32,6 +35,8 @@ registrado, mas **ela não foi iniciada e só começa com nova autorização**.
   [Revisão Windows de 7509e66 e correções](#revisão-windows-de-7509e66-e-correções-01102026), com as
   [pendências](#pendências-da-etapa-3-atualizadas-após-o-aceite-do-fluxo). Entrega original: [Etapa 3 — entrega](#etapa-3--entrega-01102026).
   Nenhum download real nem transcrição real foi feito daqui (os reais foram feitos pelo usuário).
+- **Etapa 3 — fechamento: relatório comparativo e anotações de sons entregues** (decisão do usuário de 01/10/2026,
+  [entrega](#relatório-comparativo-e-anotações-de-sons--entrega-01102026)); falta a validação no Windows.
 - **Etapa 4 — escopo previsto registrado ([Etapa 4](#etapa-4--escopo-previsto-não-iniciada)); não iniciada.**
   Etapas 4–6: não autorizadas. **Não iniciar a etapa 4.**
 
@@ -64,12 +69,12 @@ custo a definir depois, sem serviço pago. Não é dependência da etapa 3. Índ
 
 ## Próxima ação
 
-1. **Usuário: decidir a tabela B** de [O que falta para encerrar a etapa 3](#o-que-falta-para-encerrar-a-etapa-3) —
-   o que entra antes de encerrar (recomendação: relatório comparativo e anotações de sons) e o que fica formalmente
-   adiado (tradução, OCR) ou aceito como limitação do TVideo (perfil preciso, tempos por palavra, dispositivo).
-2. **Usuário: validações A1–A4 no Windows** — piloto completo com o TVideo real e comparação com a sua referência
-   humana; vídeo do computador; cancelar/retomar/fechar no meio; ferramentas e `cookies.txt` intactos.
-3. Depois disso, registrar o encerramento da etapa 3. **A etapa 4 só começa com nova autorização.**
+1. **Usuário: [roteiro curto de validação no Windows](#roteiro-curto-de-validação-no-windows-fechamento-da-etapa-3)**
+   com a entrega do relatório e dos sons — piloto com o TVideo real e o relatório (respeitando o estado real das
+   aprovações), sons no piloto, três vídeos distintos, vídeo do computador, cancelar/retomar/fechar, ferramentas e
+   `cookies.txt` intactos.
+2. Com o resultado, registrar o encerramento da etapa 3. **A etapa 4 só começa com nova autorização.**
+3. ~~Decidir a tabela B~~ — **decidido pelo usuário em 01/10/2026** ([decisões](#decisões-do-usuário-sobre-a-tabela-b-01102026)).
 4. ~~Retomar a tarefa que falhou (Bebe tomate)~~ — **feito pelo usuário com `7ec44c6`** (concluiu).
 5. ~~Experimentar o refino da etapa 2 no Windows~~ — **feito pelo usuário** (`b9a68c9`).
 6. ~~Revisar a correção do código de saída no Windows~~ — **feito pelo usuário**: `tests\test_atualizador.py` →
@@ -95,6 +100,133 @@ do SmartScreen no .bat baixado, estúdio aberto, sem internet e abrir o `iniciar
 6. **Sem internet**: desligar a rede e rodar → "Não consegui falar com o GitHub", código 2, janela aberta.
 7. ~~**Testes automatizados no Windows**~~ — **feito: 38 passaram** (`powershell.exe` 5.1, o `cmd.exe` e o Git do
    computador, em pastas temporárias, sem tocar na sua cópia nem nos seus dados).
+
+## Relatório comparativo e anotações de sons — entrega (01/10/2026)
+
+### Pedido do usuário (resumo fiel)
+
+"Vamos fechar a etapa 3 antes de iniciar a 4." Autorizou: (1) **relatório comparativo por vídeo**, registrando
+método, cobertura, tempo, falhas e ajustes humanos, **diferenciando concordância com a referência de precisão
+realmente verificada**; (2) **anotações revisáveis de sons**, separadas das falas e **sem inserção automática no
+texto exportado**, com marcação manual; **qualquer sugestão automática deve indicar origem e incerteza**. Pediu que
+a comparação do piloto **respeite o estado real das aprovações** (não exigir aprovação do que não foi revisado nem
+chamar referência parcial de totalmente humana), que as evidências da revisão anterior no Windows fossem
+incorporadas, entrega pela branch habitual, STATUS atualizado, roteiro curto de validação no Windows e parada para
+revisão. **Não iniciar a etapa 4.**
+
+### Decisões do usuário sobre a tabela B (01/10/2026)
+
+| Item | Decisão |
+| --- | --- |
+| Relatório comparativo | **Autorizado e entregue** (abaixo) |
+| Anotações de sons fora da fala exportada | **Autorizado e entregue** (abaixo) |
+| Tradução sob pedido | **Adiada formalmente** |
+| OCR (3D) | **Adiado formalmente** |
+| Perfil preciso, tempos por palavra, dispositivo efetivo (CPU/GPU) | **Registrados como limitações da integração atual** (o TVideo instalado não recebe modelo nem `word_timestamps` e não informa o dispositivo); o relatório diz isso por extenso e não inventa números |
+| Três vídeos distintos; arquivo local, cancelamento e reinício | **Validação no Windows** |
+| Comparação do piloto | Deve **respeitar o estado real das aprovações**: sem exigir aprovação do que não foi revisado; referência parcial nunca chamada de humana |
+
+### Evidências da revisão anterior no Windows (relato do usuário, não executado por mim)
+
+- **Download real do piloto** pelo vTower com **`cookiefile` vazio explícito**: funcionou.
+- **Transcrição completa** pelo TVideo real: funcionou.
+- **Tamanho e data** do arquivo padrão de cookies do vTower (`%USERPROFILE%\vTower\.vtower\cookies.txt`)
+  **permaneceram iguais naquela execução**. Isso **não comprova todas as execuções** nem a **integridade das pastas
+  das ferramentas** (`vtower`, `Tvideo`), que continuam a conferir no Windows (roteiro, passo 7).
+
+### O que foi entregue
+
+**Relatório comparativo por vídeo** (`backend/src/alterlife/analysis/report.py`; API
+`GET /api/projects/{id}/analysis-report` e `GET /api/projects/{id}/exports/relatorio-comparativo.md`; seção
+*Relatório comparativo deste vídeo* no fim da página **Análise**, com *Baixar (Markdown)*):
+
+- **Calculado na hora** a partir das análises gravadas e das **aprovações atuais**; nada é gravado nem aprovado.
+- Por análise: **método** (perfil, ferramenta, modelo, função, idioma, se houve tempo por palavra; leitura de
+  imagens pelo FFmpeg), **tempo** de cada passo e total, tempo da transcrição, **memória de pico** da transcrição;
+  **dispositivo**: "não informado" (limitação), nunca estimado.
+- **Cobertura**: blocos do projeto com frame nítido, bem exposto e fora de transição; frames escuros, pouco nítidos,
+  em transição, grupos; quanto do vídeo as falas transcritas cobrem; pontos de atenção por tipo.
+- **Concordância** (rótulo: "não é taxa de erro"): limites e palavras contra **todo o conteúdo atual** do projeto,
+  aprovado ou não.
+- **Precisão conferida**: a mesma medida **só no que está aprovado por humano na revisão atual** — falas aprovadas
+  (para cada uma, as falas da análise cujo meio cai dentro dela; omissões contadas) e bordas internas dos blocos
+  aprovados. **Sem nada aprovado: "Precisão não verificada"**, com o motivo. A referência é rotulada **humana** só
+  com tudo aprovado; com parte aprovada, **parcial** ("o resto ainda é automático ou rascunho").
+- **Ajustes humanos** (quando a análise criou o conteúdo do projeto): palavras corrigidas nas falas que ela criou
+  (texto gravado × texto atual), falas excluídas, edições/divisões/uniões/limites movidos por tipo, limites atuais
+  mantidos da sugestão (até 0,10 s), aprovações e rejeições depois da análise.
+- **Falhas**: passos que não terminaram e tentativas da tarefa de cada análise; tarefas do projeto com falha,
+  cancelamento, interrupção ou nova tentativa; limitações da execução.
+- **Pontos de inspeção do piloto** (limite 02/03 e riso, como antes) e, agora, as **anotações de som perto de 16 s**.
+- **Anotações de sons com avaliação separada**: marcadas à mão, sugestões confirmadas, descartadas e a conferir,
+  conferidas por tipo.
+- No fim: as **limitações da integração atual** e o que foi **adiado formalmente** (tradução, OCR).
+- A **comparação gravada em cada proposta** (seção *Comparação* da análise) também ganhou a **precisão conferida**
+  (só o aprovado) ao lado da concordância. Análises antigas continuam abrindo (os campos novos são opcionais).
+
+**Anotações de sons** (migração `0004_anotacoes_sons.sql`, `domain/sounds.py`, `analysis/sounds.py`; API
+`/api/projects/{id}/sounds`, `/api/sounds/{id}`, `/api/sounds/{id}/revisions`,
+`/api/analyses/{run}/sounds/suggest`; aba **Sons** do Estúdio):
+
+- Camada **própria** (tabela `sound_annotations`, com revisões imutáveis e histórico): **nunca vira fala**, não muda
+  a transcrição nem a revisão dela.
+- **Marcação manual** (riso, música, aplauso, ruído, outro som; início, fim e nota): entra **conferida**.
+- **Sugestões da análise**, só quando a pessoa pede (*Trazer sugestões da última análise*), cada uma com **origem**
+  e **incerteza**: "som sem fala transcrita" (volume acima do fundo do próprio vídeo; tipo **não identificado**) e
+  "texto parecido com riso" na transcrição (só o texto sugere). Ficam **a conferir**; **confirmar exige escolher o
+  tipo**; **descartar não apaga** (fica no histórico e no relatório); repetir não duplica.
+- **Exportação**: o **SRT padrão não muda** (sem sons). O link *SRT com os sons conferidos* (ou
+  `?include_sounds=true`) acrescenta **só os conferidos**, cada um como legenda própria entre colchetes (`[riso]`),
+  sem tocar no texto de nenhuma fala. JSON e Markdown do storyboard (e o pacote de revisão) trazem os sons numa lista
+  separada, com origem, situação, método e incerteza.
+- A ajuda do *Acrescentar fala* deixou de sugerir "[risos]" como fala e aponta para a aba Sons.
+
+**Seus dados:** a migração `0004` **só acrescenta tabelas**, com o backup `studio-v3-…` antes. Nada existente muda.
+
+### Entregue × executado × não validado
+
+| Item | Situação |
+| --- | --- |
+| Relatório comparativo, anotações de sons, interface, docs | **Entregue** |
+| `pytest`: **391 passaram**, 35 não executados (32 precisam de PowerShell, 3 do `cmd.exe`); **388 coletados sem `test_atualizador.py`** (eram 383); 5 novos em `tests/test_relatorio_sons.py`; Ruff limpo; 54 hashes do `pacote/` conferidos pelo gancho | **Executado na nuvem, passou** (Python 3.11.15, FFmpeg 6.1.1) |
+| Interface: `tsc`, **112 testes Vitest** (9 arquivos; 4 novos em `tests/sons-relatorio.test.tsx`) e build | **Executado na nuvem, passou** (Node 22.22.0) |
+| E2E Playwright, **10 testes** (1 novo: relatório comparativo do piloto com aprovação parcial e o riso marcado na aba Sons; 2 ajustados para a aba nova), com auditoria axe nas telas novas; sem erros de página ou de console | **Executado na nuvem, passou** (Chromium 141; a primeira rodada achou só a contagem de abas antiga num teste da etapa 2, corrigida) |
+| TVideo/vTower nos testes | **SIMULADOS** (o TVideo simulado devolve falas fixas). Nenhuma transcrição nem download real foi feito daqui |
+| Relatório com o TVideo real no piloto e nos três vídeos; sons no piloto real; migração `0004` no seu banco | **Não validado** (roteiro abaixo) |
+
+### Roteiro curto de validação no Windows (fechamento da etapa 3)
+
+Feche o estúdio e atualize pela branch `claude/brave-fermat-zuqffm` (`baixar-ou-atualizar.bat` ou `git pull`). A
+primeira abertura **migra o banco de 3 para 4** (só acrescenta tabelas), com o backup `studio-v3-….sqlite3` antes.
+
+1. **Testes:** `cd backend` e `.venv\Scripts\python.exe -m pytest -q --ignore=tests/test_atualizador.py` →
+   esperado **388 coletados**, sem achar as suas ferramentas.
+2. **Piloto com o TVideo real:** projeto do piloto › **Análise** › *perfil básico* › **Analisar**. No fim da página,
+   **Relatório comparativo deste vídeo**: a referência deve dizer o **estado real** das suas aprovações (humana só se
+   tudo estiver aprovado; senão parcial ou "sem referência humana"); **Precisão conferida** só sobre o que está
+   aprovado (ou "não verificada"); **Concordância** sobre o resto. **Não é preciso aprovar mais nada antes.** Anote
+   concordância, precisão conferida, tempo da transcrição, memória e os pontos de inspeção (16,5 s e riso).
+   *Baixar (Markdown)*.
+3. **Sons no piloto:** Estúdio › aba **Sons** › *Trazer sugestões da última análise* (confira origem e incerteza);
+   ouça perto de 16 s e **marque o riso** (ou confirme a sugestão escolhendo o tipo). A aba Transcrição não muda;
+   *Exportar › Transcrição SRT* sem `[riso]`; *SRT com os sons conferidos* (na aba Sons) com `[riso]`.
+4. **Três vídeos distintos** pelo *Vídeo do computador* (fala clara; música/ruído com pouca fala; edição rápida com
+   legendas), perfil básico; em cada um, *Baixar (Markdown)* do relatório. Revise algumas falas e veja os **ajustes
+   humanos** aparecerem no relatório.
+5. **Cancelar e retomar** uma análise; **fechar o estúdio no meio** de outra e abrir de novo; veja as tentativas e
+   o passo interrompido em *Falhas e limitações* do relatório.
+6. *(Se for usar link)* um link autorizado; anote **data e tamanho** de `%USERPROFILE%\vTower\.vtower\cookies.txt`
+   antes e depois.
+7. **Ferramentas intactas:** pastas `vtower` e `Tvideo` sem arquivos novos ou alterados (`git status` delas, se forem
+   repositórios).
+8. Mande os relatórios `.md`, os números do passo 2 e o que falhou ou confundiu.
+
+### Commits
+
+| Commit | O que é |
+| --- | --- |
+| `fefbc50` | Relatório comparativo por vídeo e anotações de sons fora das falas (backend, interface, testes) |
+| commit deste STATUS | STATUS, OPERACAO, README; capturas refeitas e 48–49 novas |
 
 ## Aceite do fluxo testado no Windows — 7ec44c6 (01/10/2026)
 
@@ -137,16 +269,19 @@ Situação conferida contra o plano do `pacote/` (etapa 3), o [adendo de continu
 
 ### A. Validações no Windows (sem código novo)
 
-1. **Piloto completo com o TVideo real** (perfil básico) e a **comparação contra a sua referência humana** (12 blocos
-   e 31 falas aprovados): anotar diferença de palavras, desvios de tempo e os dois pontos de inspeção (limite 02/03
-   e o riso). É o núcleo do aceite de qualidade do adendo.
+1. **Piloto completo com o TVideo real** (perfil básico) e o **relatório comparativo** contra o **estado real das
+   suas aprovações** no piloto (sem exigir aprovar o que não foi revisado; parcial não é chamada de humana): anotar
+   concordância, precisão conferida, desvios de tempo e os dois pontos de inspeção (limite 02/03 e o riso). É o
+   núcleo do aceite de qualidade do adendo. *(Corrigido em 01/10/2026: antes dizia "12 blocos e 31 falas
+   aprovados", o que não corresponde ao estado real das aprovações.)*
 2. **Vídeo do computador** (envio pelo navegador) com o TVideo real — até aqui o real foi pelo link.
 3. **Cancelar, retomar e fechar o estúdio no meio** de uma análise (encerramento do processo no Windows).
 4. **Ferramentas e cookies intactos:** pastas `vtower` e `Tvideo` sem arquivos novos ou alterados; data do
-   `cookies.txt` padrão do vTower igual à de antes de um download.
+   `cookies.txt` padrão do vTower igual à de antes de um download. **Evidência parcial (relato do usuário):** numa
+   execução, tamanho e data do `cookies.txt` ficaram iguais; não comprova todas as execuções nem as pastas.
 5. *(Opcional)* testes do backend (383 sem o atualizador) e E2E no Edge com `7ec44c6`.
 
-### B. Requisitos do adendo ainda não implementados — decidir: fazer agora ou adiar formalmente
+### B. Requisitos do adendo ainda não implementados — **decididos pelo usuário em 01/10/2026** ([decisões](#decisões-do-usuário-sobre-a-tabela-b-01102026))
 
 | Requisito | Situação | Recomendação |
 | --- | --- | --- |
@@ -158,8 +293,10 @@ Situação conferida contra o plano do `pacote/` (etapa 3), o [adendo de continu
 | **Perfil preciso** e **tempos por palavra** | Indisponíveis com o TVideo instalado (a função não recebe modelo nem `word_timestamps`) | **Aceitar como limitação** do TVideo atual; o estúdio não altera o TVideo |
 | **Dispositivo efetivo** (CPU/GPU) da transcrição | Não medido (o TVideo decide e não informa) | **Aceitar como limitação** |
 
-**Para encerrar a etapa 3:** as validações A1–A4 no Windows e a sua decisão sobre a tabela B (o que entra e o que
-fica formalmente adiado, com registro no STATUS).
+**Situação após a decisão:** relatório comparativo e anotações de sons **entregues**; tradução e OCR **adiados
+formalmente**; perfil preciso, tempos por palavra e dispositivo **registrados como limitações da integração atual**;
+três vídeos distintos **no Windows**. **Para encerrar a etapa 3:** as validações A1–A4 e o
+[roteiro curto](#roteiro-curto-de-validação-no-windows-fechamento-da-etapa-3).
 
 ## Etapa 4 — escopo previsto (não iniciada)
 
@@ -308,15 +445,16 @@ O vTower e o TVideo simulados (backend e E2E) agora reproduzem **as assinaturas 
 
 | Requisito | Situação |
 | --- | --- |
-| Download real pelo vTower com o `cookiefile` vazio; o yt-dlp real recebendo esse arquivo; extensão real do baixado | **Download real feito pelo usuário** (Bebe tomate, com `885f8c4`, que já passava o `cookiefile` vazio) e fluxo aceito com `7ec44c6`; **não conferido** que o `cookies.txt` padrão ficou sem uso (data do arquivo) |
-| Transcrição completa do piloto pelo TVideo real e **comparação humana real** contra as suas falas e blocos aprovados | **Pendente** (a transcrição real completa de **outro** vídeo — Bebe tomate, 94 falas — foi feita e aceita como fluxo; a do piloto e a comparação humana, não) |
-| Perfil preciso (comparar um modelo maior com o base) | **Indisponível com o TVideo instalado** (ele não recebe o modelo). Exigiria o TVideo aceitar o modelo — decisão sua; o estúdio não altera o TVideo |
-| Tempos por palavra (alinhamento) | **Indisponível com o TVideo instalado**; nenhum alinhador separado avaliado |
-| Dispositivo efetivo (CPU/GPU) da transcrição | **Não medido** |
-| OCR (3D) | **Pendente** (adiado) |
-| Tradução sob pedido | **Pendente** |
-| Anotações de sons fora da fala exportada | **Pendente** |
-| Três vídeos de referência distintos e relatório comparativo | **Pendente** |
+| Download real pelo vTower com o `cookiefile` vazio; o yt-dlp real recebendo esse arquivo; extensão real do baixado | **Download real feito pelo usuário** (Bebe tomate, com `885f8c4`; e o **piloto**, com `cookiefile` vazio explícito) e fluxo aceito com `7ec44c6`. **Numa execução, tamanho e data do `cookies.txt` padrão ficaram iguais** (relato do usuário); isso não comprova todas as execuções nem a integridade das pastas |
+| Transcrição completa do piloto pelo TVideo real e **comparação** contra o estado real das suas aprovações | **Transcrição completa do piloto pelo TVideo real: funcionou** (relato do usuário). **Relatório comparativo com essa transcrição: pendente no Windows** (roteiro, passo 2) |
+| Perfil preciso (comparar um modelo maior com o base) | **Limitação da integração atual** (decisão do usuário, 01/10/2026): o TVideo instalado não recebe o modelo |
+| Tempos por palavra (alinhamento) | **Limitação da integração atual** (decisão do usuário); nenhum alinhador separado avaliado |
+| Dispositivo efetivo (CPU/GPU) da transcrição | **Limitação da integração atual** (decisão do usuário): o TVideo não informa; o relatório diz "não informado" |
+| OCR (3D) | **Adiado formalmente** (decisão do usuário) |
+| Tradução sob pedido | **Adiada formalmente** (decisão do usuário) |
+| Anotações de sons fora da fala exportada | **Entregue** (aba Sons; testado na nuvem); validação no Windows pendente |
+| Relatório comparativo | **Entregue** (página Análise; testado na nuvem); validação no Windows pendente |
+| Três vídeos de referência distintos | **Pendente no Windows** (roteiro, passo 4) |
 | Etapa 3 inteira no Windows (Edge, caminhos com espaço e acentos, `taskkill` no cancelamento, migração do banco real) | **Não validado** (a migração foi validada por você numa cópia) |
 | Retomar a tarefa real que falhou no frame final (Bebe tomate, `50f2b890-…`) | **Validado pelo usuário com `7ec44c6`**: concluiu com 40 blocos, 94 falas e 159 frames, conferidos no início, no meio e no fim |
 
@@ -507,12 +645,12 @@ Atualizada depois da revisão de `7509e66`. **Nada aqui é aceite**: a etapa 3 n
 | 3A: mídia/trilhas/hash preservados; trilhas expostas; idioma da fala ≠ do projeto ≠ de tradução | Entregue (o idioma da fala é escolhido antes; o detectado entra no projeto só se ele estava "indefinido") |
 | 3A: perfil preciso comparado ao base, com modelo, tempo e memória | **Indisponível com o TVideo instalado** (ele não recebe o modelo); registro de modelo/tempo/memória entregue |
 | 3A: alinhamento por palavra | **Indisponível com o TVideo instalado** (não aceita `word_timestamps`; o motivo fica registrado); com uma função que aceite, o estúdio pede e confere; **nenhum alinhador separado foi avaliado** |
-| 3A: risos/sons/fala duvidosa para revisão, sem inventar palavras | Pontos "som sem fala" e "fala duvidosa"; **anotações de sons fora da fala exportada: pendente** |
-| 3A: tradução sob pedido | **Pendente** (fora do pedido de início) |
+| 3A: risos/sons/fala duvidosa para revisão, sem inventar palavras | Pontos "som sem fala" e "fala duvidosa"; **anotações de sons fora da fala exportada: entregues em 01/10/2026** (aba Sons; sugestões com origem e incerteza) |
+| 3A: tradução sob pedido | **Adiada formalmente** (decisão do usuário, 01/10/2026) |
 | 3B e 3C | Entregues e testados (verificações do adendo cobertas pelos vídeos sintéticos; dividir/unir/ajustar já existiam) |
-| 3D: OCR opcional | **Pendente (adiado)** |
+| 3D: OCR opcional | **Adiado formalmente** (decisão do usuário, 01/10/2026) |
 | Referência humana no mesmo arquivo do piloto; comparação base × nova | Comparação entregue; **a comparação humana real completa está pendente** (a referência é a sua revisão no Windows; na nuvem só houve falas mantidas ou simuladas) |
-| Três referências distintas (fala clara, música/ruído, edição rápida com legendas) e relatório comparativo | **Pendente**: depende da transcrição real e de amostras suas; o perfil padrão continua o básico até haver medida |
+| Três referências distintas (fala clara, música/ruído, edição rápida com legendas) e relatório comparativo | **Relatório entregue em 01/10/2026**; os três vídeos ficam para o Windows; o perfil padrão continua o básico (o preciso é limitação da integração atual) |
 | Interfaces `enqueue_job`, `get_job`, `cancel_job`, `probe_local_tools` | Com esses nomes |
 | `analyze_local_media(source_id)` e `import_public_url(project_id, url)` | Como `enqueue_analysis(project_id, media_id, …)` e `enqueue_url_import(url, …)`; o link cria um **projeto novo** (o plano do pacote começa por vídeo novo) |
 

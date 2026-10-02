@@ -146,7 +146,7 @@ scripts/start.sh            # opções: --porta 8750 --sem-navegador --reinstala
 ## Testes
 
 ```bash
-# backend (pytest): 411 testes; inclui conversões e análises reais de vídeo se o FFmpeg estiver instalado,
+# backend (pytest): 426 testes; inclui conversões e análises reais de vídeo se o FFmpeg estiver instalado,
 # vTower e TVideo SIMULADOS (nunca os seus) e, com PowerShell e Git, o baixar-ou-atualizar.bat rodando em
 # repositórios temporários (sem PowerShell, 32 são pulados; os 3 que rodam o .bat inteiro pelo cmd.exe só
 # executam no Windows)
@@ -158,13 +158,14 @@ python -m venv .venv && .venv/bin/python -m pip install --require-hashes -r requ
 # interface (Vitest + build)
 cd frontend
 npm ci
-npm run check            # typecheck + 105 testes + build
+npm run check            # typecheck + 112 testes + build
 
 # ponta a ponta (Playwright): servidor real + piloto real, com auditoria de acessibilidade (axe-core);
-# 9 testes: fluxo da etapa 1 (começa com o estúdio vazio), recusa de caminho externo, dois da etapa 2
+# 10 testes: fluxo da etapa 1 (começa com o estúdio vazio), recusa de caminho externo, dois da etapa 2
 # (Biblioteca e Prompts no piloto e num projeto novo), o ajuste de limites com o vídeo (compara o quadro
-# exibido com os quadros do arquivo pelo ffprobe, quando ele está instalado) e quatro da etapa 3 (vídeo do
-# computador, link, reanálise do piloto e ferramentas no Ambiente; precisam do FFmpeg no PATH). Na etapa 3, o
+# exibido com os quadros do arquivo pelo ffprobe, quando ele está instalado) e cinco da etapa 3 (vídeo do
+# computador, link, reanálise do piloto, relatório comparativo e sons no piloto, e ferramentas no Ambiente;
+# precisam do FFmpeg no PATH). Na etapa 3, o
 # vTower e o TVideo são SIMULADOS (pastas falsas criadas na pasta temporária do teste): suas ferramentas reais
 # nunca são usadas pelos testes
 npm run build
