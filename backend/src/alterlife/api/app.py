@@ -1585,7 +1585,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         summary="Aprova ou rejeita um resultado (rejeitado continua na lista e no histórico)",
     )
     def decide_generation_result(result_id: str, body: ResultDecision) -> GenerationResultView:
-        return flow.decide_result(db, result_id, body, actor)
+        return flow.decide_result(db, result_id, body, actor, store=store, settings=settings)
 
     @app.head("/api/flow-results/{result_id}/content", include_in_schema=False)
     @app.get(

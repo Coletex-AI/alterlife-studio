@@ -1180,6 +1180,8 @@ export interface GenerationResult {
   width: number | null;
   height: number | null;
   has_audio: boolean | null;
+  media_check: "ok" | "invalid" | "unchecked";
+  media_problem: string | null;
   export_id: string | null;
   export_code: string | null;
   item_code: string | null;

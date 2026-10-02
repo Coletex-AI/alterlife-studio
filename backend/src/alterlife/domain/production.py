@@ -99,6 +99,11 @@ class GenerationResultView(BaseModel):
     width: int | None
     height: int | None
     has_audio: bool | None
+    media_check: Literal["ok", "invalid", "unchecked"] = Field(
+        description="ok = conferido; invalid = arquivo inválido (não pode ser aprovado); unchecked = a ferramenta "
+        "faltou (é conferido de novo ao aprovar)."
+    )
+    media_problem: str | None
     export_id: str | None
     export_code: str | None
     item_code: str | None

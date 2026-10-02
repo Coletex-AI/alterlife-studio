@@ -306,6 +306,22 @@ formalmente**; perfil preciso, tempos por palavra e dispositivo **registrados co
 três vídeos distintos **no Windows**. **Para encerrar a etapa 3:** as validações A1–A4 e o
 [roteiro curto](#roteiro-curto-de-validação-no-windows-fechamento-da-etapa-3).
 
+## Revisão Windows de d988384 (etapa 4) e correções (02/10/2026)
+
+Relato do usuário (revisão no Windows numa cópia isolada; **não executado por mim**): entrega implementada, com quatro
+correções antes do aceite. Os quatro pontos foram reproduzidos aqui por testes que **falham no código de d988384** e
+passam depois da correção.
+
+| Achado | Correção | Regressão |
+| --- | --- | --- |
+| **P1** — tarefa de voz publicada antes de a nota existir; o worker podia falhar com "Nota de direção não encontrada" | Nota e tarefa gravadas na **mesma transação** (`jobs.enqueue_job_in`); o worker só vê a tarefa junto com a nota | `test_voz.py::test_tarefa_de_voz_so_aparece_junto_com_a_nota`: o worker real roda logo depois de **cada** transação gravada; antes falhava (`failed`), agora conclui |
+| **P2** — frame de outro projeto aceito como evidência visual | A sessão guarda a evidência inteira (projeto, tipo, mídia, instante, SHA-256); a proposta é recusada (`frame_other_project`) se algum frame é de outro projeto e (`frame_changed`) se o frame mudou; a proveniência grava a evidência e o contexto do bloco (projeto, início, fim, revisão esperada) | `test_mcp.py::test_frame_de_outro_projeto_nao_vale_como_evidencia`: dois projetos do piloto com instantes iguais; recusado, nada gravado |
+| **P2** — trocar de aba perdia a instrução não salva | A aba Direção informa ao Estúdio o texto digitado/editado e a gravação ainda não enviada; trocar de aba ou sair pede confirmação; "Continuar editando" mantém o texto; nada é salvo nem confirmado sozinho | `direcao.test.tsx` e `e2e/fluxo-etapa4.spec.ts` ("texto não salvo pede confirmação…"); o E2E falha sem a correção |
+| **P2** — testes stdio dependiam do pacote instalado em modo editable (só existe na nuvem) | Os testes usam o ambiente documentado: `PYTHONPATH=backend\src`, `PYTHONUTF8=1`, outra pasta de trabalho e `python -S` (desliga o editable) | `test_mcp.py::test_processo_stdio_real`, `test_banco_ausente_recusado` e o controle `test_sem_bootstrap_o_modulo_nao_e_achado` |
+
+Executado aqui (Linux): pytest 405 passaram e 35 pulados; Vitest 117; os dois E2E da etapa 4; ruff. **Não validado:**
+cliente MCP e voz reais no Windows (continuam na [lista do final](#validações-no-windows-acumuladas-para-o-final)).
+
 ## Etapa 4 — MCP e direção por voz — entrega (02/10/2026)
 
 **Autorização (relayed pelo coordenador, palavras do usuário):** "quero que prossiga em todas as etapas que nao
@@ -388,7 +404,7 @@ CapCut nem o Flow**: o estúdio só junta o que a pessoa aprovou na página Prod
   revisões, tempos, decisões de áudio e arquivos ainda batem.
 - Draft nativo do CapCut: **não feito**. Só depois de inspecionar a instalação real e um projeto descartável no
   Windows, e nunca sobrescrevendo projetos existentes.
-- Migração `0007_montagem.sql` (só acrescenta: decisões de áudio por bloco e saídas); arquivos em
+- Migração `0008_montagem.sql` (só acrescenta: decisões de áudio por bloco e saídas); arquivos em
   `data/alterlife/projects/<id>/montagem/` (`previas/`, `capcut/`).
 
 ### O que foi entregue
@@ -417,6 +433,21 @@ CapCut nem o Flow**: o estúdio só junta o que a pessoa aprovou na página Prod
 | Suítes completas | **Executado:** pytest 413 passaram e 35 pulados; Vitest 118; Playwright 13 |
 | Montar no **CapCut real** com o pacote; draft nativo | **Não validado** → [lista acumulada](#validações-no-windows-acumuladas-para-o-final) |
 | Prévia no FFmpeg do Windows (precisa do libx264) | **Não validado** (idem) |
+
+## Revisão Windows de 3caf25b (etapa 5) e correções (02/10/2026)
+
+Relato do usuário (cópia isolada no Windows; **não executado por mim**): caminho básico funciona; três correções
+antes do aceite. As três foram reproduzidas por testes que **falham no código de 3caf25b** e passam agora. Migração
+nova `0007_resultados_por_item.sql` (recria só `generation_results`, copiando os dados).
+
+| Achado | Correção | Regressão (`tests/test_flow.py`) |
+| --- | --- | --- |
+| Mesmos bytes com o prefixo de outro pacote voltavam ligados ao pacote antigo | Unicidade passa a ser por (projeto, hash, exportação, item): o arquivo é guardado uma vez, mas pode valer para itens diferentes; mesmo item (ou sem prefixo) continua sem duplicar; ligar à mão um item que já tem o mesmo arquivo é recusado (`already_linked`) | `test_mesmo_arquivo_com_prefixo_de_outro_pacote_cria_a_ligacao_nova` |
+| `approved_results` (entrada da montagem) incluía resultado desatualizado | Resultado cujo prompt mudou ou perdeu a aprovação **não entra**; a nova versão precisa ser gerada e revisada | `test_resultado_desatualizado_nao_entra_na_selecao_da_montagem` |
+| Arquivo com cabeçalho `ftypisom` sem vídeo válido podia ser aprovado | `media_check`: **ok**, **invalid** (arquivo comprovadamente inválido: aprovação recusada com `invalid_media`, a interface pede para substituir) e **unchecked** (o ffprobe faltou: a aprovação confere de novo antes e só passa se o vídeo for válido). Aprovação também recusa arquivo ausente da pasta (`file_missing`) | `test_video_invalido_nao_pode_ser_aprovado`, `test_video_sem_ferramenta_fica_por_conferir_e_e_conferido_ao_aprovar` (controle com vídeo válido), `test_arquivo_ausente_nao_pode_ser_aprovado` |
+
+As correções da etapa 4 (revisão de d988384) entram nesta branch por merge de `claude/etapa-4`. **Não validado:**
+migração 6 → 7 num banco real do Windows, geração real no Flow e formato da extensão ELTON-FLOW.
 
 ## Etapa 5 — Flow assistido — entrega (02/10/2026)
 
@@ -489,7 +520,7 @@ Da etapa 5:
 
 Da etapa 6:
 
-9. Banco migra para a versão 7; na página Produção, **Montar prévia** termina e o player toca com a fala original
+9. Banco migra para a versão 8; na página Produção, **Montar prévia** termina e o player toca com a fala original
    inteira (69,4 s no piloto); conferir que o FFmpeg instalado tem `libx264`.
 10. **Montar pacote CapCut**, abrir o zip e montar à mão num projeto **novo** do CapCut seguindo o `LEIA-ME.txt`
     (áudio original em 0 s, mídia nos tempos de `tempos.csv`, legendas do `falas.srt` se a versão aceitar); dizer o

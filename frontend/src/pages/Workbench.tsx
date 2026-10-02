@@ -652,7 +652,7 @@ function ReviewScreen({ workspace, initialBlockId, initialTimeUs, reloading, rel
 
           {tab === "direcao" && (
             <section id="panel-direcao" role="tabpanel" aria-labelledby="tab-direcao" className="tabpanel">
-              <DirectionNotes projectId={project.id} blocks={workspace.blocks} />
+              <DirectionNotes projectId={project.id} blocks={workspace.blocks} onDirtyChange={setDirty} />
             </section>
           )}
 

@@ -1,4 +1,4 @@
--- AlterLife Studio — migração 0007 (etapa 6: linha do tempo, áudio e pacote para o CapCut).
+-- AlterLife Studio — migração 0008 (etapa 6: linha do tempo, áudio e pacote para o CapCut).
 -- Não altera nenhuma tabela existente: só acrescenta. Tempos em microssegundos; datas em ISO 8601 UTC.
 --
 -- A linha do tempo não é guardada: é calculada do estado atual (blocos, falas, resultados aprovados). Aqui ficam

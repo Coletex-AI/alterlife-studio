@@ -103,4 +103,17 @@ describe("aba Direção", () => {
     await user.click(within(form).getByRole("button", { name: "Salvar rascunho" }));
     expect(create).toHaveBeenCalledWith(PROJECT, { text: "Mais close no 6.", block_id: BLOCKS[0]!.id });
   });
+
+  it("texto digitado e não salvo conta como alteração pendente para o Estúdio", async () => {
+    vi.spyOn(api, "listDirectionNotes").mockResolvedValue([]);
+    const onDirty = vi.fn();
+    const user = userEvent.setup();
+    renderStudio(<DirectionNotes projectId={PROJECT} blocks={BLOCKS} onDirtyChange={onDirty} />);
+    await user.click(await screen.findByRole("button", { name: "Escrever instrução" }));
+    const form = screen.getByRole("region", { name: "Escrever instrução" });
+    await user.type(within(form).getByLabelText("Instrução"), "Texto que ainda não salvei");
+    await waitFor(() => expect(onDirty).toHaveBeenLastCalledWith(true));
+    await user.clear(within(form).getByLabelText("Instrução"));
+    await waitFor(() => expect(onDirty).toHaveBeenLastCalledWith(false));
+  });
 });

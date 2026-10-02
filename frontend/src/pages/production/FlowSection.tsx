@@ -267,6 +267,14 @@ function ResultCard({ result, exports, onChanged }: { result: GenerationResult; 
         )}
         {result.association_note && <p className="small muted">{result.association_note}</p>}
         {result.stale && <p className="small result-card__warn">Desatualizado: {result.stale_reason}</p>}
+        {result.media_check === "invalid" && (
+          <p className="small result-card__warn" data-testid="result-invalid">
+            Arquivo inválido: {result.media_problem ?? "não pode ser aprovado. Substitua o arquivo."}
+          </p>
+        )}
+        {result.media_check === "unchecked" && (
+          <p className="small muted">Vídeo ainda não conferido (o FFmpeg faltou); o estúdio confere de novo ao aprovar.</p>
+        )}
         {result.decision_note && <p className="small">Nota: {result.decision_note}</p>}
         {result.association === "unassigned" && (
           <div className="button-row">
@@ -299,7 +307,7 @@ function ResultCard({ result, exports, onChanged }: { result: GenerationResult; 
             <Button
               variant="primary"
               icon={Check}
-              disabled={busy || result.association === "unassigned" || result.stale}
+              disabled={busy || result.association === "unassigned" || result.stale || result.media_check === "invalid"}
               onClick={() => void run(() => api.decideResult(result.id, result.revision, "approved"), "Resultado aprovado.")}
             >
               Aprovar
