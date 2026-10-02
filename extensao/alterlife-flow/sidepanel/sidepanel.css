@@ -1,0 +1,56 @@
+:root {
+  --bg: #ffffff;
+  --text: #1d1d24;
+  --muted: #5f6070;
+  --line: #dedee6;
+  --accent: #2f5bd3;
+  --ok: #1f8a4c;
+  --warn: #b26a00;
+  --bad: #c0303c;
+  --surface: #f5f5f8;
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: 14px;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #15151a;
+    --text: #ececf2;
+    --muted: #a3a3b3;
+    --line: #2d2d36;
+    --accent: #7c9bff;
+    --ok: #4cc782;
+    --warn: #f0b04a;
+    --bad: #ff6b76;
+    --surface: #1e1e25;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; padding: 12px; background: var(--bg); color: var(--text); min-width: 260px; }
+header { display: flex; gap: 10px; align-items: center; margin-bottom: 8px; }
+h1 { font-size: 17px; margin: 0; }
+h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 0 0 8px; }
+.credito { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+.credito a { color: inherit; }
+section { border-top: 1px solid var(--line); padding: 12px 0; }
+label { display: block; margin: 8px 0 4px; font-weight: 600; }
+input[type="url"], input[type="text"] {
+  width: 100%; padding: 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface);
+  color: var(--text); font: inherit;
+}
+button {
+  margin-top: 10px; padding: 8px 14px; border: 0; border-radius: 6px; background: var(--accent); color: #fff;
+  font: inherit; font-weight: 600; cursor: pointer;
+}
+button.secundario { background: var(--surface); color: var(--text); border: 1px solid var(--line); }
+button:disabled { opacity: .5; cursor: default; }
+.chave { display: flex; gap: 8px; align-items: center; font-weight: 600; }
+.ajuda { color: var(--muted); font-size: 12px; margin: 6px 0; }
+.situacao { font-weight: 600; }
+.situacao.erro, .erro { color: var(--bad); }
+.situacao.aviso { color: var(--warn); }
+.tarefa { background: var(--surface); border-radius: 6px; padding: 8px; white-space: pre-wrap; }
+.ponto { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+.ponto.ok { background: var(--ok); }
+.registro { list-style: none; margin: 0; padding: 0; font-size: 12px; max-height: 260px; overflow: auto; }
+.registro li { padding: 3px 0; border-bottom: 1px dashed var(--line); overflow-wrap: anywhere; }
+.registro time { color: var(--muted); margin-right: 6px; }

@@ -11,3 +11,6 @@ baixar-ou-atualizar.bat -text
 
 # Documentos de planejamento aprovados pelo usuário: bytes exatos, como foram entregues.
 docs/planejamento/** -text
+
+# Extensão ELTON FLOW 1.5.3 original (cópia do computador do usuário): bytes exatos.
+extensao/original/** -text

@@ -67,3 +67,10 @@ class PayloadTooLarge(DomainError):
 
     code = "body_too_large"
     http_status = 413
+
+
+class Unauthorized(DomainError):
+    """Pedido da extensão sem vínculo válido (token ausente, revogado ou de outra origem). Nada foi feito."""
+
+    code = "unauthorized"
+    http_status = 401

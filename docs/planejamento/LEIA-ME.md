@@ -12,6 +12,8 @@ está em [`docs/STATUS.md`](../STATUS.md).
 | [`revisao-windows-a7beead.md`](revisao-windows-a7beead.md) | Relato externo da revisão no Windows de `a7beead` | Pendências tratadas no refino |
 | [`revisao-windows-7509e66.md`](revisao-windows-7509e66.md) | Revisão no Windows da etapa 3 (`7509e66`): contratos reais do vTower e do TVideo, cookies padrão do vTower, testes que dependiam do computador | **Etapa 3 não aceita**; correções na entrega seguinte |
 | [`falha-frame-final-885f8c4.md`](falha-frame-final-885f8c4.md) | Falha real no Windows com `885f8c4`: o último frame pedido no fim exclusivo do vídeo (378,2 s) | Corrigida em `1c861ec`; tarefa real retomada e concluída pelo usuário com `7ec44c6` |
+| [`integracao-flow-referencias-pedido.md`](integracao-flow-referencias-pedido.md) | Pedido do usuário (02/10/2026): automatizar imagens no Flow com a ELTON FLOW 1.5.3 adaptada, com referências, vínculo local e fila | Guardado como entregue |
+| [`integracao-flow-referencias.md`](integracao-flow-referencias.md) | Plano, implementação, testes simulados e validação real pendente desse complemento da etapa 5 | **Implementado e testado só com Flow simulado; integração real não validada** |
 | [`ideia-biblioteca-imagem-reutilizacao-2026-10-01.md`](ideia-biblioteca-imagem-reutilizacao-2026-10-01.md) | **Evolução futura da Biblioteca**: cadastro a partir de imagem e reutilização de assets entre projetos | **Só direção registrada; não autorizada para implementação** |
 
 ## Evolução futura da Biblioteca — imagem e reutilização

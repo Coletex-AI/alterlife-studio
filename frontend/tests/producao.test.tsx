@@ -159,7 +159,7 @@ describe("página Produção", () => {
     renderStudio(<ProductionPage projectId={PROJECT} />);
 
     expect(await screen.findByRole("heading", { name: "Produção", level: 1 })).toBeInTheDocument();
-    expect(screen.getByText(/não gera nada, não abre o Flow e não gasta créditos/)).toBeInTheDocument();
+    expect(screen.getByText(/não abre o Flow nem gasta créditos sozinho/)).toBeInTheDocument();
     expect(await screen.findByTestId("flow-export")).toHaveTextContent("AL-3f9a2c-B01");
     const cards = await screen.findAllByTestId("result-card");
     expect(cards).toHaveLength(2);

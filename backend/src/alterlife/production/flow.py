@@ -526,6 +526,9 @@ def import_result(
     raw: bytes,
     file_name: str | None,
     actor: str,
+    *,
+    extra_note: str | None = None,
+    expected_kind: str | None = None,
 ) -> ResultImported:
     """Guarda um arquivo gerado fora e tenta ligá-lo a um item pelo prefixo AL-<código>-B<nn> no nome.
 
@@ -558,10 +561,17 @@ def import_result(
             info.width,
             info.height,
         )
+    if expected_kind is not None and media_kind != expected_kind:
+        raise InvalidOperation(
+            f"Era esperado {MEDIA_KIND_LABELS[expected_kind]} e chegou {MEDIA_KIND_LABELS[media_kind]}.",
+            code="unexpected_media_kind",
+        )
 
     with db.read() as conn:
         _check_project(conn, project_id)
         export_id, item_code, notes = _match_item(conn, project_id, name, media_kind)
+        if extra_note:
+            notes.insert(0, extra_note)
         same_content = conn.execute(
             "SELECT * FROM generation_results WHERE project_id = ? AND sha256 = ? ORDER BY created_at DESC",
             (project_id, digest),

@@ -50,6 +50,10 @@ dispositivo registrados como limitações).
   Revisão Windows de d936b4d: falas no pacote CapCut, arquivos de apoio e testes stdio corrigidos
   ([correções](#revisão-windows-de-d936b4d-e-correções-02102026)).
   CapCut real e draft nativo ficam para o Windows, no final.
+- **Complemento da etapa 5 — imagens automáticas no Flow com a ELTON FLOW 1.5.3 adaptada (02/10/2026):**
+  implementado e testado na nuvem **só com Flow simulado** (extensão real carregada no Chromium). **Integração real
+  não validada**; nenhum crédito gasto ([entrega](#imagens-automáticas-no-flow-elton-flow-153-adaptada--entrega-02102026),
+  [plano](planejamento/integracao-flow-referencias.md)).
 - **Todas as etapas do plano estão entregues na parte que não depende do Windows.** O que falta é a
   [lista acumulada de validações no Windows](#validações-no-windows-acumuladas-para-o-final).
 
@@ -381,6 +385,36 @@ force push), e **acumular as validações Windows** em [Validações no Windows 
 | `scripts/mcp-config.ps1` | **Não executado** (sem PowerShell aqui) |
 | MCP, voz e TVideo real no Windows | **Não validado** → [lista acumulada](#validações-no-windows-acumuladas-para-o-final) |
 
+## Imagens automáticas no Flow (ELTON FLOW 1.5.3 adaptada) — entrega (02/10/2026)
+
+Pedido do usuário guardado em [`planejamento/integracao-flow-referencias-pedido.md`](planejamento/integracao-flow-referencias-pedido.md);
+plano, implementação, testes simulados e validação pendente em
+[`planejamento/integracao-flow-referencias.md`](planejamento/integracao-flow-referencias.md). Só imagens; vídeo é
+um incremento posterior.
+
+### O que foi entregue
+
+- **Original preservado**: `extensao/original/ELTON-FLOW-v1.5.3/` (bytes exatos, SHA-256 por arquivo). **Adaptada em
+  pasta separada**: `extensao/alterlife-flow/` (1.5.3-alterlife.1, crédito ao Elton Machado). Instalação e
+  atualização: [`extensao/LEIA-ME.md`](../extensao/LEIA-ME.md) e `scripts/extensao-flow.ps1`.
+- **Vínculo local**: código de uso único no estúdio → token na extensão (o estúdio guarda o hash), preso à origem
+  `chrome-extension://<id>`; rotas só em `/api/ponte/`, todas POST; página qualquer recebe 403; extensão vinculada não
+  alcança o resto da API. Host/Origin do resto da API não mudaram.
+- **Fila no estúdio** (banco **versão 9**): conferência com miniaturas e motivos de bloqueio, fila criada sem enviar,
+  **Iniciar com confirmação de gasto**, pausar, parar, uma fila por vez, até 20 cenas e 1–5 tentativas. Revalida
+  prompt e referências antes de cada envio; nunca reenvia sozinho o que pode ter sido enviado; associação só
+  comprovada (mídia nova, mesmo texto, depois do envio, um único pedido); resultados como "a revisar" pelos
+  serviços da etapa 5 com o nome `AL-<código>-B<nn>_tentativa<n>`; nada é aprovado sozinho.
+- **Página Produção → Imagens automáticas no Flow (extensão)** e painel da extensão em português.
+
+### Entregue × executado × não validado
+
+| | |
+| --- | --- |
+| **Executado aqui (Linux)** | pytest **446 passaram e 35 pulados** (20 novos em `test_fila_flow.py`, contrato com extensão e Flow simulados); Vitest **127**; typecheck e build; Playwright **15**, entre eles `fluxo-fila-flow.spec.ts`: **extensão carregada de verdade no Chromium**, estúdio real, **Flow simulado** servido pelo Playwright (nada sai para o Google), duas cenas consecutivas com referências diferentes, anexo que sobrou removido, 4 imagens de volta "a revisar"; ruff |
+| **Achado no Windows (02/10, depois da entrega)** | 1) `backend/.venv` tinha entrado por engano no commit `a72c7ad` como link simbólico para a máquina da nuvem e quebrou a primeira subida no Windows: removido do repositório e o `.gitignore` passou a ignorar `.venv` e `node_modules` também como link. 2) **O Flow mudou para `flow.google.com/project/…`**, com tela em formato de conversa: a extensão reconhece agora os dois endereços, mas caixa do prompt, anexos, botão de enviar e a API de mídias (`/fx/api/trpc/...`) **não foram ajustados às cegas** — esperam a inspeção sem gerar (item 13) |
+| **Não validado** | O **Flow real**: seletores e limite dos anexos, se o Flow guarda o texto enviado igual, quantas imagens por pedido, o clique em Criar. Chrome/Edge do usuário com a extensão instalada. Nenhuma geração real foi feita e nenhum crédito foi gasto |
+
 ## Revisão Windows de d936b4d e correções (02/10/2026)
 
 Relato do usuário (cópia isolada `pesquisa/revisao-etapa6-d936b4d`; **não executado por mim**): as correções das
@@ -578,6 +612,21 @@ Da etapa 6:
     que foi difícil, para decidir sobre o draft nativo.
 11. *(Depois, se você autorizar)* inspecionar a instalação do CapCut e um projeto descartável para estudar o draft
     nativo; nada é escrito em projetos existentes.
+
+Das imagens automáticas no Flow (extensão AlterLife Flow) — gasta créditos **só quando você decidir**:
+
+12. `scripts\extensao-flow.ps1`; carregar `extensao\alterlife-flow` em `chrome://extensions` (ou `edge://extensions`)
+    com o Modo do desenvolvedor; desativar a ELTON FLOW original enquanto usa a fila. O banco migra para a versão 9
+    com backup. Vincular pelo código (Produção → Imagens automáticas no Flow) e ligar *Conectar à fila do estúdio*:
+    o estúdio mostra "Extensão disponível" e "Flow aberto".
+13. **Inspeção sem gerar** (agora em `flow.google.com`, tela de conversa): num projeto do Flow, colar à mão 2–3 imagens na caixa do prompt e anotar se as miniaturas
+    ficam dentro da caixa, se cada uma tem botão de remover e qual o limite de imagens (os seletores ficam em
+    `extensao\alterlife-flow\selectors.js`).
+14. **Primeiro aceite real: UMA cena** com uma referência: criar a fila só com ela, *Iniciar*, conferir no Flow a
+    referência certa e o texto inteiro, e no estúdio a imagem "a revisar" com `AL-…-B<nn>_tentativa1…`. Relatar o que
+    foi enviado, recebido e comprovado.
+15. Depois, **duas cenas com referências diferentes** (blocos 01 e 02 do piloto): a segunda não pode levar anexos da
+    primeira. Se algo ficar "incerto", *Procurar de novo* antes de qualquer nova tentativa.
 
 ## Falha do frame final em 885f8c4 e correções (01/10/2026)
 

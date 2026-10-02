@@ -1,10 +1,13 @@
 // Página Produção do projeto: pacote para gerar no Flow, revisão dos resultados que voltam e (etapa 6) montagem.
-// Nada aqui gera mídia nem fala com o Flow: o usuário gera com a extensão dele e traz os arquivos de volta.
+// O estúdio não fala com o Flow: ou o usuário gera com a extensão dele e traz os arquivos, ou a extensão vinculada
+// (AlterLife Flow) envia a fila de imagens depois que ele clica em Iniciar.
+import { useCallback } from "react";
 import { api, errorMessage } from "../../api/client";
 import { ProjectCrumbs, ProjectNav } from "../../components/ProjectNav";
 import { Callout } from "../../components/ui";
 import { useResource } from "../../lib/useResource";
 import { AssemblySection } from "./AssemblySection";
+import { FlowQueueSection } from "./FlowQueueSection";
 import { FlowExportSection, FlowResultsSection } from "./FlowSection";
 
 export function ProductionPage({ projectId }: { projectId: string }) {
@@ -12,6 +15,13 @@ export function ProductionPage({ projectId }: { projectId: string }) {
   const exports = useResource(() => api.listFlowExports(projectId), `${projectId}:flow-exports`);
   const results = useResource(() => api.listResults(projectId), `${projectId}:flow-results`);
   const timeline = useResource(() => api.getTimeline(projectId), `${projectId}:timeline`);
+
+  const reloadResults = results.reload;
+  const reloadExports = exports.reload;
+  const onQueueResults = useCallback(() => {
+    void reloadResults();
+    void reloadExports();
+  }, [reloadResults, reloadExports]);
 
   if (!workspace.data) {
     return (
@@ -35,12 +45,13 @@ export function ProductionPage({ projectId }: { projectId: string }) {
           <h1>Produção</h1>
           <p className="page-header__lead">
             Monte o pacote com os prompts aprovados, gere no Flow com a sua extensão e traga os arquivos de volta para revisar.
-            O estúdio não gera nada, não abre o Flow e não gasta créditos.
+            O estúdio não abre o Flow nem gasta créditos sozinho: a fila de imagens só anda depois que você clica em Iniciar.
           </p>
         </div>
       </header>
       <ProjectNav projectId={projectId} area="producao" />
       <FlowExportSection projectId={projectId} exports={exports} onCreated={() => void exports.reload()} />
+      <FlowQueueSection projectId={projectId} workspace={ws} onResults={onQueueResults} />
       <FlowResultsSection
         projectId={projectId}
         workspace={ws}
