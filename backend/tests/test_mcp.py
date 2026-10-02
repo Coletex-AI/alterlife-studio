@@ -11,8 +11,10 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import subprocess
 import sys
+import sysconfig
 from pathlib import Path
 
 import pytest
@@ -182,8 +184,58 @@ def test_proposta_de_bloco_vira_rascunho_com_proveniencia(server, db, store, pil
     assert event.actor == "agente via MCP (Claude Code (teste))"
     provenance = event.details["provenance"]
     assert provenance["via"] == "mcp" and provenance["rationale"] == "Descrição a partir do frame."
-    assert provenance["frames_viewed"] == [{"frame_id": frame["id"], "time_us": frame["time_us"]}]
+    [seen] = provenance["frames_viewed"]
+    assert seen["frame_id"] == frame["id"] and seen["time_us"] == frame["time_us"]
+    assert seen["project_id"] == piloto and seen["kind"] == "observed_frame" and seen["inside_block"] is True
+    assert seen["source_media_id"] and seen["sha256"]
+    assert provenance["block_context"] == {
+        "project_id": piloto,
+        "source_start_us": block["source_start_us"],
+        "source_end_us": block["source_end_us"],
+        "expected_revision": block["revision"],
+    }
     assert provenance["segments_read"] == ["s-1"]
+
+
+def test_frame_de_outro_projeto_nao_vale_como_evidencia(server, db, store, piloto):  # noqa: F811
+    """Revisão Windows (P2): dois projetos do mesmo piloto têm frames com os MESMOS instantes. Um frame recebido
+    do projeto B não fundamenta o visual de um bloco do projeto A: recusado, nada gravado."""
+    from alterlife.imports.pilot import import_pilot
+    from conftest import PILOT
+
+    other = import_pilot(db, store, PILOT, mode="link", name="Piloto B", allow_duplicate=True).project_id
+
+    async def go():
+        async with Client(server) as client:
+            board_a = (await client.call_tool("get_storyboard", {"project_id": piloto})).structured_content
+            board_b = (await client.call_tool("get_storyboard", {"project_id": other})).structured_content
+            block_a, frame_a = _frame_of_block(board_a, 0)
+            _block_b, frame_b = _frame_of_block(board_b, 0)
+            assert frame_a["time_us"] == frame_b["time_us"] and frame_a["id"] != frame_b["id"]
+            await client.call_tool("get_frame", {"frame_id": frame_b["id"]})
+            base = {
+                "block_id": block_a["id"],
+                "expected_revision": block_a["revision"],
+                "rationale": "Pelo frame.",
+                "agent": "Claude Code (teste)",
+                "observed_visual": "Descrição vinda de outro projeto.",
+            }
+            only_b = await client.call_tool(
+                "propose_storyboard_patch", {**base, "frames_viewed": [frame_b["id"]]}
+            )
+            await client.call_tool("get_frame", {"frame_id": frame_a["id"]})
+            mixed = await client.call_tool(
+                "propose_storyboard_patch", {**base, "frames_viewed": [frame_a["id"], frame_b["id"]]}
+            )
+            return block_a, only_b, mixed
+
+    block_a, only_b, mixed = run(go())
+    assert "[frame_other_project]" in error_text(only_b)
+    assert "[frame_other_project]" in error_text(mixed)
+    after = next(b for b in get_workspace(db, store, piloto).blocks if b.id == block_a["id"])
+    assert (
+        after.revision == block_a["revision"] and after.observed_visual != "Descrição vinda de outro projeto."
+    )
 
 
 def test_proposta_de_prompt_fica_pendente(server, db, store, piloto, prompts):  # noqa: F811
@@ -226,11 +278,40 @@ def test_tarefas_e_exportacao(server, settings, db, piloto):  # noqa: F811
     assert exported["include_media"] is False
 
 
-def test_processo_stdio_real(settings: Settings, db, store, piloto):  # noqa: F811
+def _documented_bootstrap(tmp_path: Path) -> tuple[list[str], dict[str, str], str]:
+    """O ambiente do start.ps1/mcp-config.ps1: dependências do lock e PYTHONPATH=backend/src, SEM o pacote
+    instalado em modo editable. ``-S`` desliga os .pth (o modo editable que existe na nuvem); o site-packages entra
+    no caminho só para as dependências. A pasta de trabalho é outra, para não achar o código por acaso."""
+    purelib = sysconfig.get_paths()["purelib"]
+    env = {
+        **os.environ,
+        "PYTHONPATH": os.pathsep.join([str(BACKEND / "src"), purelib]),
+        "PYTHONUTF8": "1",
+    }
+    workdir = tmp_path / "fora"
+    workdir.mkdir(exist_ok=True)
+    return ["-S"], env, str(workdir)
+
+
+def test_sem_bootstrap_o_modulo_nao_e_achado(tmp_path: Path):
+    """Controle: sem o PYTHONPATH documentado (e sem o editable), o módulo não existe. Prova que os testes stdio
+    abaixo dependem só do ambiente documentado."""
+    flags, env, workdir = _documented_bootstrap(tmp_path)
+    env["PYTHONPATH"] = sysconfig.get_paths()["purelib"]
+    done = subprocess.run(
+        [sys.executable, *flags, "-c", "import alterlife"], cwd=workdir, env=env, capture_output=True, text=True,
+        timeout=60, check=False,
+    )  # fmt: skip
+    assert done.returncode != 0 and "ModuleNotFoundError" in done.stderr
+
+
+def test_processo_stdio_real(settings: Settings, db, store, piloto, tmp_path: Path):  # noqa: F811
+    flags, env, workdir = _documented_bootstrap(tmp_path)
     params = StdioServerParameters(
         command=sys.executable,
-        args=["-m", "alterlife.mcp", "--data-dir", str(settings.data_dir)],
-        cwd=str(BACKEND),
+        args=[*flags, "-m", "alterlife.mcp", "--data-dir", str(settings.data_dir)],
+        cwd=workdir,
+        env=env,
     )
 
     async def go():
@@ -245,10 +326,12 @@ def test_processo_stdio_real(settings: Settings, db, store, piloto):  # noqa: F8
 
 
 def test_banco_ausente_recusado(tmp_path: Path):
+    flags, env, workdir = _documented_bootstrap(tmp_path)
     target = tmp_path / "vazio"
     done = subprocess.run(
-        [sys.executable, "-m", "alterlife.mcp", "--data-dir", str(target)],
-        cwd=BACKEND,
+        [sys.executable, *flags, "-m", "alterlife.mcp", "--data-dir", str(target)],
+        cwd=workdir,
+        env=env,
         capture_output=True,
         text=True,
         timeout=60,

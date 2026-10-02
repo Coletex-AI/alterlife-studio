@@ -275,17 +275,18 @@ def create_voice_note(
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_bytes(audio)
     digest = hashlib.sha256(audio).hexdigest()
-    job, _ = jobs.enqueue_job(
-        db,
-        kind=KIND_TRANSCRIBE_VOICE,
-        project_id=project_id,
-        input_revision=None,
-        idempotency_key=f"voz:{note_id}",
-        params={"note_id": note_id, "project_id": project_id},
-    )
     now = utc_now()
     try:
+        # Nota e tarefa na MESMA transação: o worker só enxerga a tarefa quando a nota que ela lê já existe.
         with db.transaction() as conn:
+            job, _ = jobs.enqueue_job_in(
+                conn,
+                kind=KIND_TRANSCRIBE_VOICE,
+                project_id=project_id,
+                input_revision=None,
+                idempotency_key=f"voz:{note_id}",
+                params={"note_id": note_id, "project_id": project_id},
+            )
             conn.execute(
                 "INSERT INTO direction_notes (id, project_id, block_id, origin, text, status, audio_relative_path, "
                 "audio_mime, audio_sha256, audio_bytes, job_id, created_at, updated_at) "
@@ -303,7 +304,6 @@ def create_voice_note(
             )  # fmt: skip
             return _view(conn, _row(conn, note_id)), job.id
     except BaseException:
-        jobs.cancel_job(db, job.id)
         target.unlink(missing_ok=True)
         raise
 

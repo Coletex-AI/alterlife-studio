@@ -206,3 +206,43 @@ def test_validacoes_e_nota_digitada(settings, tmp_path):
     assert typed.json()["text"] == "Mais close no 6." and typed.json()["origin"] == "typed"
     assert typed.json()["transcription"] is None and typed.json()["status"] == "draft"
     assert client.get(f"/api/projects/{project}/direction-notes").json()[0]["has_audio"] is False
+
+
+@needs_ffmpeg
+def test_tarefa_de_voz_so_aparece_junto_com_a_nota(settings, tmp_path, gravacao, monkeypatch):
+    """Revisão Windows (P1): o worker não pode pegar a tarefa antes de a nota existir. Aqui o worker REAL roda
+    logo depois de CADA transação gravada (o momento mais cedo possível); antes da correção, a tarefa saía numa
+    transação própria e falhava com "Nota de direção não encontrada"."""
+    from contextlib import contextmanager
+
+    client, app, project, _configured = _app(settings, tmp_path)
+    db = app.state.db
+    worker = app.state.worker
+    original = db.transaction
+    state = {"running": False, "runs": 0}
+
+    @contextmanager
+    def transaction_then_worker():
+        with original() as conn:
+            yield conn
+        if not state["running"]:
+            state["running"] = True
+            try:
+                if worker.run_once() is not None:
+                    state["runs"] += 1
+            finally:
+                state["running"] = False
+
+    monkeypatch.setattr(db, "transaction", transaction_then_worker)
+    sent = client.post(
+        f"/api/projects/{project}/direction-notes/voice",
+        content=gravacao,
+        headers={"content-type": "audio/webm"},
+    )
+    assert sent.status_code == 201, sent.text
+    assert state["runs"] == 1  # o worker pegou a tarefa assim que ela ficou visível
+    job = client.get(f"/api/jobs/{sent.json()['job_id']}").json()
+    assert job["status"] == "succeeded", job
+    notes = client.get(f"/api/projects/{project}/direction-notes").json()
+    note = next(n for n in notes if n["id"] == sent.json()["note"]["id"])
+    assert note["transcription"]["state"] == "done" and note["text"] == "Deixe o bloco dois mais lento."
