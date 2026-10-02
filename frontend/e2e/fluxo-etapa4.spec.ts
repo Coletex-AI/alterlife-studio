@@ -77,3 +77,27 @@ test("direção por voz: gravar, conferir o rascunho da transcrição local, cor
   expect(jobs[0]!.kind).toBe("transcribe_voice");
   expect(problems).toEqual([]);
 });
+
+test("direção: texto não salvo pede confirmação ao trocar de aba e é preservado se você ficar", async ({ page, request }) => {
+  const problems = watchProblems(page);
+  const projectId = await importPilot(request);
+  await page.goto(`/#/projeto/${projectId}`);
+  await page.getByRole("tab", { name: /Direção/ }).click();
+  await page.getByRole("button", { name: "Escrever instrução" }).click();
+  const form = page.getByRole("region", { name: "Escrever instrução" });
+  await form.getByLabel("Instrução").fill("Texto que ainda não salvei");
+
+  await page.getByRole("tab", { name: /Storyboard/ }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("Descartar alterações não salvas?");
+  await dialog.getByRole("button", { name: "Continuar editando" }).click();
+  await expect(page.getByRole("tab", { name: /Direção/ })).toHaveAttribute("aria-selected", "true");
+  await expect(form.getByLabel("Instrução")).toHaveValue("Texto que ainda não salvei");
+
+  await page.getByRole("tab", { name: /Storyboard/ }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Descartar e continuar" }).click();
+  await expect(page.getByRole("tab", { name: /Storyboard/ })).toHaveAttribute("aria-selected", "true");
+  const notes = (await (await request.get(`/api/projects/${projectId}/direction-notes`)).json()) as unknown[];
+  expect(notes).toEqual([]); // nada foi salvo nem confirmado sozinho
+  expect(problems).toEqual([]);
+});

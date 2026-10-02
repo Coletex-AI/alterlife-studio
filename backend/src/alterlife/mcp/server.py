@@ -78,11 +78,32 @@ class SchemaNotReady(RuntimeError):
     """O banco não existe ou não está na versão desta instalação."""
 
 
+@dataclass(frozen=True)
+class FrameEvidence:
+    """O que o agente recebeu de fato por get_frame: de que projeto, de que mídia, de que instante e quais bytes."""
+
+    project_id: str
+    kind: str
+    source_media_id: str | None
+    time_us: int
+    sha256: str | None
+
+    def as_dict(self, frame_id: str) -> dict[str, Any]:
+        return {
+            "frame_id": frame_id,
+            "project_id": self.project_id,
+            "kind": self.kind,
+            "source_media_id": self.source_media_id,
+            "time_us": self.time_us,
+            "sha256": self.sha256,
+        }
+
+
 @dataclass
 class Session:
     """Estado de uma conexão stdio: os frames que o agente realmente recebeu."""
 
-    frames_viewed: dict[str, int] = field(default_factory=dict)  # frame_id → instante (µs)
+    frames_viewed: dict[str, FrameEvidence] = field(default_factory=dict)
 
 
 def _fail(exc: DomainError) -> ToolError:
@@ -247,7 +268,8 @@ def build_server(
             path, mime = frame_file(db, store, frame_id)
             with db.read() as conn:
                 row = conn.execute(
-                    "SELECT project_id, kind, source_time_us, provenance_json FROM assets WHERE id = ?",
+                    "SELECT project_id, kind, source_media_id, source_time_us, sha256, provenance_json "
+                    "FROM assets WHERE id = ?",
                     (frame_id,),
                 ).fetchone()
         except DomainError as exc:
@@ -256,7 +278,13 @@ def build_server(
             raise ToolError("[frame_too_large] Imagem grande demais para enviar pelo MCP.")
         fmt = {"image/jpeg": "jpeg", "image/png": "png", "image/webp": "webp"}.get(mime, "jpeg")
         if row["source_time_us"] is not None:
-            session.frames_viewed[frame_id] = row["source_time_us"]
+            session.frames_viewed[frame_id] = FrameEvidence(
+                project_id=row["project_id"],
+                kind=row["kind"],
+                source_media_id=row["source_media_id"],
+                time_us=row["source_time_us"],
+                sha256=row["sha256"],
+            )
         info = {
             "frame_id": frame_id,
             "kind": row["kind"],
@@ -377,11 +405,40 @@ def build_server(
                 ).fetchone()
             if block is None:
                 raise InvalidOperation("Bloco não encontrado.", code="not_found", block_id=block_id)
+            evidence = {fid: session.frames_viewed[fid] for fid in frames_viewed}
+            # A evidência precisa ser deste projeto e continuar sendo o mesmo frame (mesma mídia, instante e bytes).
+            with db.read() as conn:
+                for fid, seen in evidence.items():
+                    current = conn.execute(
+                        "SELECT project_id, kind, source_media_id, source_time_us, sha256 FROM assets WHERE id = ?",
+                        (fid,),
+                    ).fetchone()
+                    if seen.project_id != block["project_id"] or (
+                        current and current["project_id"] != block["project_id"]
+                    ):
+                        raise InvalidOperation(
+                            f"O frame {fid} é de outro projeto: não serve de evidência para este bloco. Nada foi gravado.",
+                            code="frame_other_project",
+                        )
+                    if current is None or (
+                        current["kind"],
+                        current["source_media_id"],
+                        current["source_time_us"],
+                        current["sha256"],
+                    ) != (seen.kind, seen.source_media_id, seen.time_us, seen.sha256):
+                        raise InvalidOperation(
+                            f"O frame {fid} mudou ou não existe mais desde que foi recebido. Veja-o de novo com get_frame.",
+                            code="frame_changed",
+                        )
+                    if seen.kind != "observed_frame":
+                        raise InvalidOperation(
+                            f"O item {fid} não é um frame do vídeo de referência.", code="frame_wrong_kind"
+                        )
             if "observed_visual" in changes:
                 inside = [
                     fid
-                    for fid in frames_viewed
-                    if block["source_start_us"] <= session.frames_viewed[fid] < block["source_end_us"]
+                    for fid, seen in evidence.items()
+                    if block["source_start_us"] <= seen.time_us < block["source_end_us"]
                 ]
                 if not inside:
                     raise InvalidOperation(
@@ -394,8 +451,19 @@ def build_server(
                 "via": "mcp",
                 "agent": agent,
                 "rationale": rationale,
+                # Contexto do bloco no momento da proposta: a proveniência não muda se o bloco mudar depois.
+                "block_context": {
+                    "project_id": block["project_id"],
+                    "source_start_us": block["source_start_us"],
+                    "source_end_us": block["source_end_us"],
+                    "expected_revision": expected_revision,
+                },
                 "frames_viewed": [
-                    {"frame_id": fid, "time_us": session.frames_viewed[fid]} for fid in frames_viewed
+                    {
+                        **seen.as_dict(fid),
+                        "inside_block": block["source_start_us"] <= seen.time_us < block["source_end_us"],
+                    }
+                    for fid, seen in evidence.items()
                 ],
                 "segments_read": list(dict.fromkeys(segments_read or [])),
             }

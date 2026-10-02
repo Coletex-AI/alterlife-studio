@@ -299,6 +299,22 @@ formalmente**; perfil preciso, tempos por palavra e dispositivo **registrados co
 três vídeos distintos **no Windows**. **Para encerrar a etapa 3:** as validações A1–A4 e o
 [roteiro curto](#roteiro-curto-de-validação-no-windows-fechamento-da-etapa-3).
 
+## Revisão Windows de d988384 (etapa 4) e correções (02/10/2026)
+
+Relato do usuário (revisão no Windows numa cópia isolada; **não executado por mim**): entrega implementada, com quatro
+correções antes do aceite. Os quatro pontos foram reproduzidos aqui por testes que **falham no código de d988384** e
+passam depois da correção.
+
+| Achado | Correção | Regressão |
+| --- | --- | --- |
+| **P1** — tarefa de voz publicada antes de a nota existir; o worker podia falhar com "Nota de direção não encontrada" | Nota e tarefa gravadas na **mesma transação** (`jobs.enqueue_job_in`); o worker só vê a tarefa junto com a nota | `test_voz.py::test_tarefa_de_voz_so_aparece_junto_com_a_nota`: o worker real roda logo depois de **cada** transação gravada; antes falhava (`failed`), agora conclui |
+| **P2** — frame de outro projeto aceito como evidência visual | A sessão guarda a evidência inteira (projeto, tipo, mídia, instante, SHA-256); a proposta é recusada (`frame_other_project`) se algum frame é de outro projeto e (`frame_changed`) se o frame mudou; a proveniência grava a evidência e o contexto do bloco (projeto, início, fim, revisão esperada) | `test_mcp.py::test_frame_de_outro_projeto_nao_vale_como_evidencia`: dois projetos do piloto com instantes iguais; recusado, nada gravado |
+| **P2** — trocar de aba perdia a instrução não salva | A aba Direção informa ao Estúdio o texto digitado/editado e a gravação ainda não enviada; trocar de aba ou sair pede confirmação; "Continuar editando" mantém o texto; nada é salvo nem confirmado sozinho | `direcao.test.tsx` e `e2e/fluxo-etapa4.spec.ts` ("texto não salvo pede confirmação…"); o E2E falha sem a correção |
+| **P2** — testes stdio dependiam do pacote instalado em modo editable (só existe na nuvem) | Os testes usam o ambiente documentado: `PYTHONPATH=backend\src`, `PYTHONUTF8=1`, outra pasta de trabalho e `python -S` (desliga o editable) | `test_mcp.py::test_processo_stdio_real`, `test_banco_ausente_recusado` e o controle `test_sem_bootstrap_o_modulo_nao_e_achado` |
+
+Executado aqui (Linux): pytest 405 passaram e 35 pulados; Vitest 117; os dois E2E da etapa 4; ruff. **Não validado:**
+cliente MCP e voz reais no Windows (continuam na [lista do final](#validações-no-windows-acumuladas-para-o-final)).
+
 ## Etapa 4 — MCP e direção por voz — entrega (02/10/2026)
 
 **Autorização (relayed pelo coordenador, palavras do usuário):** "quero que prossiga em todas as etapas que nao

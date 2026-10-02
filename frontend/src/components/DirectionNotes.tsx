@@ -5,6 +5,7 @@ import { Check, Mic, PenLine, RotateCcw, Save, Send, Square, Trash2, X } from "l
 import { useEffect, useRef, useState } from "react";
 import { api, ApiError, errorMessage, urls } from "../api/client";
 import type { BlockView, DirectionNote } from "../api/types";
+import { type MarkDirty, useDirtySet, useReportDirty } from "../lib/dirty";
 import { formatDateTime } from "../lib/time";
 import { useResource } from "../lib/useResource";
 import { useToast } from "./feedback";
@@ -16,7 +17,11 @@ const POLL_MS = 1500;
 interface Props {
   projectId: string;
   blocks: BlockView[];
+  /** Texto digitado/editado ou gravação ainda não enviada: o Estúdio pede confirmação antes de trocar de aba ou sair. */
+  onDirtyChange?: (dirty: boolean) => void;
 }
+
+const NO_DIRTY = () => {};
 
 function blockLabel(blocks: BlockView[], blockId: string | null): string {
   if (!blockId) return "Projeto todo";
@@ -40,7 +45,8 @@ function BlockSelect({ blocks, value, onChange, label = "Vale para" }: { blocks:
   );
 }
 
-export function DirectionNotes({ projectId, blocks }: Props) {
+export function DirectionNotes({ projectId, blocks, onDirtyChange }: Props) {
+  const { mark } = useDirtySet(onDirtyChange ?? NO_DIRTY);
   const notes = useResource(() => api.listDirectionNotes(projectId), `${projectId}:direcao`);
   const [showDiscarded, setShowDiscarded] = useState(false);
   const list = notes.data ?? [];
@@ -63,8 +69,8 @@ export function DirectionNotes({ projectId, blocks }: Props) {
         um rascunho que você confere e corrige. Só depois de <strong>confirmar</strong> ela vale como instrução, e mesmo assim nada
         é gerado nem executado: a instrução fica guardada para você e para o agente ler pelo MCP.
       </p>
-      <Recorder projectId={projectId} blocks={blocks} onSent={() => void reload()} />
-      <WriteNote projectId={projectId} blocks={blocks} onSaved={() => void reload()} />
+      <Recorder projectId={projectId} blocks={blocks} onSent={() => void reload()} mark={mark} />
+      <WriteNote projectId={projectId} blocks={blocks} onSaved={() => void reload()} mark={mark} />
       {notes.loading && !notes.data ? (
         <p role="status">Carregando as notas…</p>
       ) : notes.error ? (
@@ -86,7 +92,7 @@ export function DirectionNotes({ projectId, blocks }: Props) {
           )}
           <ul className="note-list">
             {visible.map((note) => (
-              <NoteItem key={`${note.id}:${note.revision}:${note.transcription?.state ?? ""}`} note={note} blocks={blocks} onChanged={() => void reload()} />
+              <NoteItem key={`${note.id}:${note.revision}:${note.transcription?.state ?? ""}`} note={note} blocks={blocks} onChanged={() => void reload()} mark={mark} />
             ))}
           </ul>
         </>
@@ -97,7 +103,7 @@ export function DirectionNotes({ projectId, blocks }: Props) {
 
 type RecorderState = { kind: "idle" } | { kind: "recording"; seconds: number } | { kind: "ready"; blob: Blob; url: string };
 
-function Recorder({ projectId, blocks, onSent }: { projectId: string; blocks: BlockView[]; onSent: () => void }) {
+function Recorder({ projectId, blocks, onSent, mark }: { projectId: string; blocks: BlockView[]; onSent: () => void; mark: MarkDirty }) {
   const notify = useToast();
   const [state, setState] = useState<RecorderState>({ kind: "idle" });
   const [blockId, setBlockId] = useState("");
@@ -106,6 +112,7 @@ function Recorder({ projectId, blocks, onSent }: { projectId: string; blocks: Bl
   const recorder = useRef<MediaRecorder | null>(null);
   const timer = useRef<number | null>(null);
   const supported = typeof window !== "undefined" && "MediaRecorder" in window && !!navigator.mediaDevices?.getUserMedia;
+  useReportDirty(mark, "gravacao", state.kind !== "idle");
 
   useEffect(
     () => () => {
@@ -205,13 +212,14 @@ function Recorder({ projectId, blocks, onSent }: { projectId: string; blocks: Bl
   );
 }
 
-function WriteNote({ projectId, blocks, onSaved }: { projectId: string; blocks: BlockView[]; onSaved: () => void }) {
+function WriteNote({ projectId, blocks, onSaved, mark }: { projectId: string; blocks: BlockView[]; onSaved: () => void; mark: MarkDirty }) {
   const notify = useToast();
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
   const [blockId, setBlockId] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  useReportDirty(mark, "nova-instrucao", open && text.trim() !== "");
 
   async function save() {
     if (!text.trim()) {
@@ -275,7 +283,7 @@ function transcriptionText(note: DirectionNote): string | null {
   }
 }
 
-function NoteItem({ note, blocks, onChanged }: { note: DirectionNote; blocks: BlockView[]; onChanged: () => void }) {
+function NoteItem({ note, blocks, onChanged, mark }: { note: DirectionNote; blocks: BlockView[]; onChanged: () => void; mark: MarkDirty }) {
   const notify = useToast();
   const [text, setText] = useState(note.text);
   const [blockId, setBlockId] = useState(note.block_id ?? "");
@@ -284,6 +292,7 @@ function NoteItem({ note, blocks, onChanged }: { note: DirectionNote; blocks: Bl
   const [error, setError] = useState<string | null>(null);
   const transcribing = note.transcription?.state === "pending";
   const dirty = text.trim() !== note.text || blockId !== (note.block_id ?? "");
+  useReportDirty(mark, `nota:${note.id}`, editing && dirty);
 
   async function run(action: () => Promise<unknown>, done: string) {
     setBusy(true);

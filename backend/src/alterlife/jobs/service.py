@@ -112,22 +112,39 @@ def enqueue_job(
     params: dict[str, Any],
 ) -> tuple[JobView, bool]:
     """Põe um job na fila. Retorna (job, criado_agora). A mesma chave nunca cria um segundo job."""
-    now = _iso(_now())
     with db.transaction() as conn:
-        row = conn.execute(
-            "SELECT * FROM jobs WHERE kind = ? AND idempotency_key = ?", (kind, idempotency_key)
-        ).fetchone()
-        if row is not None:
-            if row["status"] in (JobStatus.FAILED, JobStatus.CANCELLED, JobStatus.INTERRUPTED):
-                _requeue(conn, row, now, "Nova tentativa pedida; passos já concluídos serão reaproveitados.")
-            return _view(conn, _row(conn, row["id"])), False
-        job_id = str(uuid.uuid4())
-        conn.execute(
-            "INSERT INTO jobs (id, kind, project_id, idempotency_key, input_revision, params_json, status, attempt, "
-            "progress, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'queued', 1, 0, ?, ?)",
-            (job_id, kind, project_id, idempotency_key, input_revision, dumps(params), now, now),
-        )
-        return _view(conn, _row(conn, job_id)), True
+        return enqueue_job_in(
+            conn, kind=kind, project_id=project_id, input_revision=input_revision,
+            idempotency_key=idempotency_key, params=params,
+        )  # fmt: skip
+
+
+def enqueue_job_in(
+    conn: sqlite3.Connection,
+    *,
+    kind: str,
+    project_id: str | None,
+    input_revision: int | None,
+    idempotency_key: str,
+    params: dict[str, Any],
+) -> tuple[JobView, bool]:
+    """Como ``enqueue_job``, dentro de uma transação já aberta: o job só fica visível ao worker quando ela
+    terminar, junto com o que mais ela gravar (ex.: a nota de voz que o job vai ler)."""
+    now = _iso(_now())
+    row = conn.execute(
+        "SELECT * FROM jobs WHERE kind = ? AND idempotency_key = ?", (kind, idempotency_key)
+    ).fetchone()
+    if row is not None:
+        if row["status"] in (JobStatus.FAILED, JobStatus.CANCELLED, JobStatus.INTERRUPTED):
+            _requeue(conn, row, now, "Nova tentativa pedida; passos já concluídos serão reaproveitados.")
+        return _view(conn, _row(conn, row["id"])), False
+    job_id = str(uuid.uuid4())
+    conn.execute(
+        "INSERT INTO jobs (id, kind, project_id, idempotency_key, input_revision, params_json, status, attempt, "
+        "progress, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'queued', 1, 0, ?, ?)",
+        (job_id, kind, project_id, idempotency_key, input_revision, dumps(params), now, now),
+    )
+    return _view(conn, _row(conn, job_id)), True
 
 
 def _registered_project(conn: sqlite3.Connection, job_id: str) -> str | None:
