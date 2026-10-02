@@ -3,6 +3,11 @@ import type {
   AdaptationOverview,
   AssemblyOutput,
   AudioPolicy,
+  BridgeStatus,
+  PairingCode,
+  PreflightItem,
+  QueueItemAction,
+  QueueRun,
   PackageCheck,
   TimelineView,
   AnalysisParams,
@@ -321,6 +326,26 @@ export const api = {
       raw: file,
       contentType: "application/octet-stream",
       fileName: file.name,
+    }),
+  // Fila do Flow pela extensão vinculada: o estúdio só organiza; quem envia é a extensão, depois de "Iniciar".
+  bridgeStatus: () => request<BridgeStatus>("GET", "/api/flow-ponte"),
+  bridgePairingCode: () => request<PairingCode>("POST", "/api/flow-ponte/codigo"),
+  bridgeRevoke: (linkId: string) => request<void>("DELETE", `/api/flow-ponte/vinculos/${enc(linkId)}`),
+  queuePreflight: (projectId: string, blockIds: string[]) =>
+    request<PreflightItem[]>("POST", `/api/projects/${enc(projectId)}/flow-fila/conferencia`, { block_ids: blockIds }),
+  createQueue: (projectId: string, blockIds: string[], maxAttempts: number) =>
+    request<QueueRun>("POST", `/api/projects/${enc(projectId)}/flow-fila`, { block_ids: blockIds, max_attempts: maxAttempts }),
+  currentQueue: (projectId: string) => request<QueueRun | null>("GET", `/api/projects/${enc(projectId)}/flow-fila`),
+  queueAction: (runId: string, expectedRevision: number, action: "start" | "pause" | "stop", confirmSpend = false) =>
+    request<QueueRun>("POST", `/api/flow-filas/${enc(runId)}/acao`, {
+      action,
+      expected_revision: expectedRevision,
+      confirm_spend: confirmSpend,
+    }),
+  queueItemAction: (runId: string, itemId: string, expectedRevision: number, action: QueueItemAction) =>
+    request<QueueRun>("POST", `/api/flow-filas/${enc(runId)}/itens/${enc(itemId)}/acao`, {
+      action,
+      expected_revision: expectedRevision,
     }),
   getTimeline: (projectId: string) => request<TimelineView>("GET", `/api/projects/${enc(projectId)}/timeline`),
   setTimelineAudio: (projectId: string, blockId: string, policy: AudioPolicy) =>

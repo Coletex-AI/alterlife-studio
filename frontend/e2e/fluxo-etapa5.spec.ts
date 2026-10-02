@@ -15,7 +15,7 @@ test("Flow assistido: pacote só com aprovados, resultados pelo prefixo e por es
   const projectId = await pilotWithApprovedPrompt(request);
   await page.goto(`/#/projeto/${projectId}/producao`);
   await expect(page.getByRole("heading", { name: "Produção", level: 1 })).toBeVisible();
-  await expect(page.getByText(/não gera nada, não abre o Flow e não gasta créditos/)).toBeVisible();
+  await expect(page.getByText(/não abre o Flow nem gasta créditos sozinho/)).toBeVisible();
 
   await page.getByRole("button", { name: "Montar pacote (não gasta créditos)" }).click();
   const exported = page.getByTestId("flow-export");

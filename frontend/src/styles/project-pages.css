@@ -1296,3 +1296,79 @@
 .assembly-infos {
   margin-bottom: var(--space-3);
 }
+
+/* Fila do Flow pela extensão (complemento da etapa 5) */
+.queue-bridge {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  align-items: center;
+  margin-bottom: var(--space-3);
+}
+.queue-code {
+  font-size: 1.15em;
+  letter-spacing: 0.08em;
+}
+.queue-blocks {
+  display: grid;
+  gap: 4px;
+  margin: var(--space-3) 0;
+  padding: 0;
+  border: 0;
+}
+.queue-items,
+.queue-refs {
+  display: grid;
+  gap: 8px;
+  margin: var(--space-3) 0;
+  padding: 0;
+  list-style: none;
+}
+.queue-item {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+}
+.queue-item__head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  align-items: center;
+}
+.queue-refs {
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  margin: 0;
+}
+.queue-ref {
+  display: grid;
+  gap: 4px;
+  align-content: start;
+}
+.queue-ref img,
+.queue-ref__missing {
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: contain;
+  border-radius: 6px;
+  background: var(--surface-3);
+}
+.queue-ref__missing {
+  display: grid;
+  place-items: center;
+  border: 1px dashed currentColor;
+}
+.queue-ref--bad,
+.queue-problems {
+  color: var(--danger);
+}
+.queue-problems {
+  margin: 0;
+  padding-left: 1.2em;
+}
+.queue-attempts {
+  margin: 0;
+  padding-left: 1.4em;
+}
+.queue-create {
+  align-items: flex-end;
+}

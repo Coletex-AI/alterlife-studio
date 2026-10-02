@@ -1298,3 +1298,124 @@ export interface PackageCheck {
   clips_checked: number;
   differences: string[];
 }
+
+// ------------------------------------------------------------------ fila do Flow pela extensão (complemento etapa 5)
+
+export interface BridgeLink {
+  id: string;
+  label: string;
+  origin: string;
+  created_at: string;
+  last_seen_at: string | null;
+  online: boolean;
+  flow_open: boolean | null;
+  extension_version: string | null;
+}
+
+export interface BridgeStatus {
+  links: BridgeLink[];
+  available: boolean;
+  flow_open: boolean;
+}
+
+export interface PairingCode {
+  code: string;
+  expires_at: string;
+}
+
+export type ReferenceRole = "character" | "setting" | "prop";
+
+export interface QueueReference {
+  index: number;
+  reference_id: string;
+  reference_revision: number;
+  entity_id: string;
+  entity_name: string;
+  role: ReferenceRole;
+  role_label: string;
+  variant_name: string | null;
+  caption: string;
+  asset_id: string;
+  sha256: string;
+  file_ok: boolean;
+  problem: string | null;
+}
+
+export interface PreflightItem {
+  block_id: string;
+  block_position: number;
+  block_title: string;
+  prompt_id: string | null;
+  prompt_revision: number | null;
+  text: string | null;
+  references: QueueReference[];
+  composition_frame_asset_id: string | null;
+  ok: boolean;
+  problems: string[];
+  warnings: string[];
+}
+
+export type RunStatus = "ready" | "running" | "paused" | "stopped" | "done";
+export type QueueItemState = "waiting" | "retry" | "skipped" | "blocked" | "finished";
+export type AttemptState =
+  | "claimed"
+  | "attaching"
+  | "ready_to_send"
+  | "sending"
+  | "sent"
+  | "generating"
+  | "retrieving"
+  | "importing"
+  | "done"
+  | "failed"
+  | "uncertain"
+  | "needs_choice"
+  | "error"
+  | "abandoned";
+export type QueueItemAction = "retry" | "verify" | "skip";
+
+export interface QueueAttempt {
+  id: string;
+  number: number;
+  file_stem: string;
+  state: AttemptState;
+  state_label: string;
+  may_have_spent: boolean;
+  message: string | null;
+  stage: string | null;
+  attached: Record<string, unknown>[];
+  result_ids: string[];
+  updated_at: string;
+}
+
+export interface QueueItem {
+  id: string;
+  item_code: string;
+  file_prefix: string;
+  block_id: string;
+  block_position: number | null;
+  block_title: string;
+  prompt_id: string;
+  prompt_revision: number;
+  state: QueueItemState;
+  label: string;
+  blocked_reason: string | null;
+  references: QueueReference[];
+  attempts: QueueAttempt[];
+  actions: QueueItemAction[];
+}
+
+export interface QueueRun {
+  id: string;
+  project_id: string;
+  export_id: string;
+  export_code: string;
+  status: RunStatus;
+  status_label: string;
+  pause_reason: string | null;
+  max_attempts: number;
+  revision: number;
+  items: QueueItem[];
+  created_at: string;
+  updated_at: string;
+}
