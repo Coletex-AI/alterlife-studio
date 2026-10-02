@@ -373,6 +373,21 @@ force push), e **acumular as validações Windows** em [Validações no Windows 
 | `scripts/mcp-config.ps1` | **Não executado** (sem PowerShell aqui) |
 | MCP, voz e TVideo real no Windows | **Não validado** → [lista acumulada](#validações-no-windows-acumuladas-para-o-final) |
 
+## Revisão Windows de 3caf25b (etapa 5) e correções (02/10/2026)
+
+Relato do usuário (cópia isolada no Windows; **não executado por mim**): caminho básico funciona; três correções
+antes do aceite. As três foram reproduzidas por testes que **falham no código de 3caf25b** e passam agora. Migração
+nova `0007_resultados_por_item.sql` (recria só `generation_results`, copiando os dados).
+
+| Achado | Correção | Regressão (`tests/test_flow.py`) |
+| --- | --- | --- |
+| Mesmos bytes com o prefixo de outro pacote voltavam ligados ao pacote antigo | Unicidade passa a ser por (projeto, hash, exportação, item): o arquivo é guardado uma vez, mas pode valer para itens diferentes; mesmo item (ou sem prefixo) continua sem duplicar; ligar à mão um item que já tem o mesmo arquivo é recusado (`already_linked`) | `test_mesmo_arquivo_com_prefixo_de_outro_pacote_cria_a_ligacao_nova` |
+| `approved_results` (entrada da montagem) incluía resultado desatualizado | Resultado cujo prompt mudou ou perdeu a aprovação **não entra**; a nova versão precisa ser gerada e revisada | `test_resultado_desatualizado_nao_entra_na_selecao_da_montagem` |
+| Arquivo com cabeçalho `ftypisom` sem vídeo válido podia ser aprovado | `media_check`: **ok**, **invalid** (arquivo comprovadamente inválido: aprovação recusada com `invalid_media`, a interface pede para substituir) e **unchecked** (o ffprobe faltou: a aprovação confere de novo antes e só passa se o vídeo for válido). Aprovação também recusa arquivo ausente da pasta (`file_missing`) | `test_video_invalido_nao_pode_ser_aprovado`, `test_video_sem_ferramenta_fica_por_conferir_e_e_conferido_ao_aprovar` (controle com vídeo válido), `test_arquivo_ausente_nao_pode_ser_aprovado` |
+
+As correções da etapa 4 (revisão de d988384) entram nesta branch por merge de `claude/etapa-4`. **Não validado:**
+migração 6 → 7 num banco real do Windows, geração real no Flow e formato da extensão ELTON-FLOW.
+
 ## Etapa 5 — Flow assistido — entrega (02/10/2026)
 
 Parte da etapa 5 que não depende do Windows, pela mesma autorização da etapa 4. **Nada gera mídia, abre o Flow,

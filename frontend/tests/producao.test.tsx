@@ -53,6 +53,8 @@ function result(extra: Partial<GenerationResult> = {}): GenerationResult {
     width: 720,
     height: 1280,
     has_audio: true,
+    media_check: "ok",
+    media_problem: null,
     export_id: "e1",
     export_code: "3f9a2c",
     item_code: "B01",
@@ -105,5 +107,18 @@ describe("página Produção", () => {
     await waitFor(() => expect(decide).toHaveBeenCalledTimes(2));
     expect(decide).toHaveBeenNthCalledWith(1, "r1", 1, "approved");
     expect(decide).toHaveBeenNthCalledWith(2, "r1", 1, "approved", { replace: true });
+  });
+
+  it("arquivo inválido mostra o motivo e não deixa aprovar", async () => {
+    vi.spyOn(api, "getProject").mockResolvedValue(workspace({ blocks: [BLOCK] }));
+    vi.spyOn(api, "listFlowExports").mockResolvedValue([EXPORT]);
+    vi.spyOn(api, "listResults").mockResolvedValue([
+      result({ media_check: "invalid", media_problem: "Não é um vídeo que o FFmpeg reconheça. Substitua o arquivo: este não pode ser aprovado.", duration_us: null, duration_delta_us: null }),
+    ]);
+    renderStudio(<ProductionPage projectId={PROJECT} />);
+    const card = await screen.findByTestId("result-card");
+    expect(within(card).getByTestId("result-invalid")).toHaveTextContent("Substitua o arquivo");
+    expect(within(card).getByRole("button", { name: "Aprovar" })).toBeDisabled();
+    expect(within(card).getByRole("button", { name: "Rejeitar" })).toBeEnabled();
   });
 });

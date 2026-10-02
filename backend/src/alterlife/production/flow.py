@@ -20,7 +20,7 @@ from typing import Any
 
 from .. import __version__
 from ..config import Settings
-from ..domain.errors import DomainError, InvalidOperation, NotFound, RevisionConflict
+from ..domain.errors import DomainError, InvalidOperation, NotFound, RevisionConflict, ToolUnavailable
 from ..domain.models import ReviewState
 from ..domain.production import (
     FLOW_EXPORT_FORMAT,
@@ -406,6 +406,8 @@ def _result_view(
         width=row["width"],
         height=row["height"],
         has_audio=None if row["has_audio"] is None else bool(row["has_audio"]),
+        media_check=row["media_check"],
+        media_problem=row["media_problem"],
         export_id=row["export_id"],
         export_code=item["export_code"] if item else None,
         item_code=row["item_code"],
@@ -462,6 +464,60 @@ def _video_type(data: bytes) -> tuple[str, str] | None:
     return None
 
 
+def _match_item(
+    conn: sqlite3.Connection, project_id: str, name: str | None, media_kind: str
+) -> tuple[str | None, str | None, list[str]]:
+    """(export_id, item_code, notas) a partir do prefixo AL-<código>-B<nn> no nome do arquivo."""
+    notes: list[str] = []
+    match = FILE_CODE_RE.search(name or "")
+    if not match:
+        return None, None, ["O nome do arquivo não tem o prefixo AL-<código>-B<nn>: escolha o item."]
+    export = conn.execute(
+        "SELECT * FROM flow_exports WHERE code = ? AND project_id = ?", (match.group(1).lower(), project_id)
+    ).fetchone()
+    code = match.group(2).upper()
+    if export is None:
+        return (
+            None,
+            None,
+            [f"O código {match.group(0)} não é de uma exportação deste projeto: escolha o item."],
+        )
+    if _item(conn, export["id"], code) is None:
+        return None, None, [f"A exportação {export['code']} não tem o item {code}: escolha o item."]
+    if export["media_kind"] != media_kind:
+        notes.append(
+            f"A exportação pedia {MEDIA_KIND_LABELS[export['media_kind']]}, e o arquivo é "
+            f"{MEDIA_KIND_LABELS[media_kind]}."
+        )
+    return export["id"], code, notes
+
+
+def _probe_video(target: Path, settings: Settings) -> dict[str, Any]:
+    """Confere o vídeo pelo ffprobe. Separa ferramenta ausente (unchecked) de arquivo inválido (invalid)."""
+    try:
+        probe = probe_media(target, settings)
+    except ToolUnavailable as exc:
+        return {"media_check": "unchecked", "media_problem": f"Não deu para conferir o vídeo: {exc.message}"}
+    except DomainError as exc:
+        return {
+            "media_check": "invalid",
+            "media_problem": f"{exc.message} Substitua o arquivo: este não pode ser aprovado.",
+        }
+    if probe.width is None or not probe.duration_us:
+        return {
+            "media_check": "invalid",
+            "media_problem": "O arquivo não tem imagem de vídeo legível. Substitua o arquivo: este não pode ser aprovado.",
+        }
+    return {
+        "media_check": "ok",
+        "media_problem": None,
+        "duration_us": probe.duration_us,
+        "width": probe.width,
+        "height": probe.height,
+        "has_audio": bool(probe.audio_tracks),
+    }
+
+
 def import_result(
     db: Database,
     store: MediaStore,
@@ -471,26 +527,20 @@ def import_result(
     file_name: str | None,
     actor: str,
 ) -> ResultImported:
-    """Guarda um arquivo gerado fora e tenta ligá-lo a um item pelo prefixo AL-<código>-B<nn> no nome."""
+    """Guarda um arquivo gerado fora e tenta ligá-lo a um item pelo prefixo AL-<código>-B<nn> no nome.
+
+    O conteúdo é guardado uma vez (por SHA-256), mas o mesmo arquivo pode valer para itens diferentes: importar de
+    novo com o prefixo de outro item/pacote cria a ligação nova; repetir o mesmo item (ou sem prefixo) não duplica.
+    """
     if not raw:
         raise InvalidOperation("Arquivo vazio.", code="empty_file")
     if len(raw) > MAX_RESULT_BYTES:
         raise InvalidOperation("Arquivo grande demais (máximo 500 MB).", code="file_too_large")
     name = clean_original_name(file_name)
     digest = hashlib.sha256(raw).hexdigest()
-    with db.read() as conn:
-        _check_project(conn, project_id)
-        existing = conn.execute(
-            "SELECT * FROM generation_results WHERE project_id = ? AND sha256 = ?", (project_id, digest)
-        ).fetchone()
-        if existing is not None:
-            return ResultImported(
-                result=_result_view(conn, existing, _positions(conn, project_id)), created=False
-            )
 
     video = _video_type(raw)
-    width = height = duration = None
-    has_audio: bool | None = None
+    width = height = None
     if video is not None:
         media_kind, (mime, extension) = "video", video
     else:
@@ -509,55 +559,55 @@ def import_result(
             info.height,
         )
 
+    with db.read() as conn:
+        _check_project(conn, project_id)
+        export_id, item_code, notes = _match_item(conn, project_id, name, media_kind)
+        same_content = conn.execute(
+            "SELECT * FROM generation_results WHERE project_id = ? AND sha256 = ? ORDER BY created_at DESC",
+            (project_id, digest),
+        ).fetchall()
+        positions = _positions(conn, project_id)
+        for existing in same_content:
+            # Mesmo item (ou sem prefixo): é o mesmo resultado, não duplica.
+            if export_id is None or (existing["export_id"], existing["item_code"]) == (export_id, item_code):
+                return ResultImported(result=_result_view(conn, existing, positions), created=False)
+
     result_id = str(uuid.uuid4())
-    relative = f"flow/resultados/{result_id}{extension}"
+    reused = same_content[0] if same_content else None
+    if reused is not None:
+        relative = reused["relative_path"]
+        notes.append("O mesmo arquivo já estava no estúdio para outro item; agora vale também para este.")
+    else:
+        relative = f"flow/resultados/{result_id}{extension}"
     target = store.resolve(project_id=project_id, storage="project", relative_path=relative, linked_root=None)
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_bytes(raw)
-    notes: list[str] = []
+    wrote = False
+    if not target.is_file():
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(raw)
+        wrote = True
+    measured: dict[str, Any] = {"media_check": "ok", "media_problem": None}
     if media_kind == "video":
-        try:
-            probe = probe_media(target, settings)
-            duration, width, height = probe.duration_us, probe.width, probe.height
-            has_audio = bool(probe.audio_tracks)
-        except DomainError as exc:
-            notes.append(f"Duração não medida: {exc.message}")
+        measured = _probe_video(target, settings)
+    duration = measured.get("duration_us")
+    width = measured.get("width", width)
+    height = measured.get("height", height)
+    has_audio = measured.get("has_audio")
+    if measured["media_problem"]:
+        notes.append(measured["media_problem"])
+    association = "matched" if export_id else "unassigned"
 
     try:
         with db.transaction() as conn:
-            association, export_id, item_code = "unassigned", None, None
-            match = FILE_CODE_RE.search(name or "")
-            if match:
-                export = conn.execute(
-                    "SELECT * FROM flow_exports WHERE code = ? AND project_id = ?",
-                    (match.group(1).lower(), project_id),
-                ).fetchone()
-                code = match.group(2).upper()
-                if export is None:
-                    notes.append(
-                        f"O código {match.group(0)} não é de uma exportação deste projeto: escolha o item."
-                    )
-                elif _item(conn, export["id"], code) is None:
-                    notes.append(f"A exportação {export['code']} não tem o item {code}: escolha o item.")
-                else:
-                    association, export_id, item_code = "matched", export["id"], code
-                    if export["media_kind"] != media_kind:
-                        notes.append(
-                            f"A exportação pedia {MEDIA_KIND_LABELS[export['media_kind']]}, e o arquivo é "
-                            f"{MEDIA_KIND_LABELS[media_kind]}."
-                        )
-            else:
-                notes.append("O nome do arquivo não tem o prefixo AL-<código>-B<nn>: escolha o item.")
             now = utc_now()
             conn.execute(
                 "INSERT INTO generation_results (id, project_id, media_kind, relative_path, original_name, mime_type, "
-                "sha256, size_bytes, duration_us, width, height, has_audio, export_id, item_code, association, "
-                "association_note, status, created_at, updated_at) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'needs_review', ?, ?)",
+                "sha256, size_bytes, duration_us, width, height, has_audio, media_check, media_problem, export_id, "
+                "item_code, association, association_note, status, created_at, updated_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'needs_review', ?, ?)",
                 (
                     result_id, project_id, media_kind, relative, name, mime, digest, len(raw), duration, width,
-                    height, None if has_audio is None else int(has_audio), export_id, item_code, association,
-                    " ".join(notes) or None, now, now,
+                    height, None if has_audio is None else int(has_audio), measured["media_check"],
+                    measured["media_problem"], export_id, item_code, association, " ".join(notes) or None, now, now,
                 ),
             )  # fmt: skip
             record_history(
@@ -570,14 +620,45 @@ def import_result(
                 actor,
                 subject_type="generation_result",
                 subject_id=result_id,
-                details={"sha256": digest, "association": association},
+                details={
+                    "sha256": digest,
+                    "association": association,
+                    "media_check": measured["media_check"],
+                    "same_file_as": reused["id"] if reused is not None else None,
+                },
                 now=now,
             )
             row = _row(conn, result_id)
             return ResultImported(result=_result_view(conn, row, _positions(conn, project_id)), created=True)
     except BaseException:
-        target.unlink(missing_ok=True)
+        if wrote:
+            target.unlink(missing_ok=True)
         raise
+
+
+def recheck_media(db: Database, store: MediaStore, settings: Settings, result_id: str) -> None:
+    """Vídeo que não pôde ser conferido (ferramenta ausente): confere de novo antes de uma aprovação."""
+    with db.read() as conn:
+        row = _row(conn, result_id)
+    if row["media_kind"] != "video" or row["media_check"] != "unchecked":
+        return
+    path = store.resolve(
+        project_id=row["project_id"], storage="project", relative_path=row["relative_path"], linked_root=None
+    )
+    if not path.is_file():
+        return
+    measured = _probe_video(path, settings)
+    if measured["media_check"] == "unchecked":
+        return
+    with db.transaction() as conn:
+        conn.execute(
+            "UPDATE generation_results SET media_check = ?, media_problem = ?, duration_us = COALESCE(?, duration_us), "
+            "width = COALESCE(?, width), height = COALESCE(?, height), has_audio = COALESCE(?, has_audio), "
+            "updated_at = ? WHERE id = ? AND media_check = 'unchecked'",
+            (measured["media_check"], measured["media_problem"], measured.get("duration_us"), measured.get("width"),
+             measured.get("height"), None if measured.get("has_audio") is None else int(measured["has_audio"]),
+             utc_now(), result_id),
+        )  # fmt: skip
 
 
 def _check_revision(row: sqlite3.Row, expected: int) -> None:
@@ -603,6 +684,17 @@ def assign_result(db: Database, result_id: str, data: ResultAssign, actor: str) 
             raise InvalidOperation(
                 "Resultado aprovado: rejeite-o antes de trocar o item.", code="approved_result"
             )
+        twin = conn.execute(
+            "SELECT id FROM generation_results WHERE project_id = ? AND sha256 = ? AND export_id = ? "
+            "AND item_code = ? AND id <> ?",
+            (row["project_id"], row["sha256"], data.export_id, data.item_code, result_id),
+        ).fetchone()
+        if twin is not None:
+            raise InvalidOperation(
+                "Este mesmo arquivo já está ligado a esse item; use o resultado que já existe.",
+                code="already_linked",
+                result_id=twin["id"],
+            )
         now = utc_now()
         conn.execute(
             "UPDATE generation_results SET export_id = ?, item_code = ?, association = 'chosen', association_note = ?, "
@@ -624,11 +716,22 @@ def assign_result(db: Database, result_id: str, data: ResultAssign, actor: str) 
         return _result_view(conn, _row(conn, result_id), _positions(conn, row["project_id"]))
 
 
-def decide_result(db: Database, result_id: str, data: ResultDecision, actor: str) -> GenerationResultView:
-    """Decisão humana. Aprovar exige item escolhido, prompt ainda aprovado e, havendo outro aprovado para o bloco,
-    `replace` (o anterior vira substituído). Rejeitar nunca apaga."""
+def decide_result(
+    db: Database,
+    result_id: str,
+    data: ResultDecision,
+    actor: str,
+    *,
+    store: MediaStore | None = None,
+    settings: Settings | None = None,
+) -> GenerationResultView:
+    """Decisão humana. Aprovar exige item escolhido, prompt ainda aprovado, mídia conferida e válida (e o arquivo
+    presente) e, havendo outro aprovado para o bloco, `replace` (o anterior vira substituído). Rejeitar nunca
+    apaga."""
     if not actor or not actor.strip():
         raise InvalidOperation("Decisões precisam identificar o revisor humano.")
+    if data.decision == "approved" and store is not None and settings is not None:
+        recheck_media(db, store, settings, result_id)
     with db.transaction() as conn:
         row = _row(conn, result_id)
         _check_revision(row, data.expected_revision)
@@ -645,6 +748,30 @@ def decide_result(db: Database, result_id: str, data: ResultDecision, actor: str
                     f"Resultado desatualizado: {reason} Exporte de novo e gere outra vez.",
                     code="stale_result",
                 )
+            if row["media_check"] == "invalid":
+                raise InvalidOperation(
+                    row["media_problem"]
+                    or "O arquivo é inválido e não pode ser aprovado. Substitua o arquivo.",
+                    code="invalid_media",
+                )
+            if row["media_check"] == "unchecked":
+                raise InvalidOperation(
+                    (row["media_problem"] or "O vídeo ainda não foi conferido.")
+                    + " Instale o FFmpeg (ffprobe) e tente aprovar de novo: o estúdio confere antes.",
+                    code="unchecked_media",
+                )
+            if store is not None:
+                path = store.resolve(
+                    project_id=project_id,
+                    storage="project",
+                    relative_path=row["relative_path"],
+                    linked_root=None,
+                )
+                if not path.is_file():
+                    raise InvalidOperation(
+                        "O arquivo deste resultado sumiu da pasta do estúdio. Importe-o de novo.",
+                        code="file_missing",
+                    )
             others = conn.execute(
                 "SELECT r.id FROM generation_results r JOIN flow_export_items i "
                 "ON i.export_id = r.export_id AND i.item_code = r.item_code "
@@ -707,12 +834,24 @@ def result_file(db: Database, store: MediaStore, result_id: str) -> tuple[Path, 
     return path, row["mime_type"]
 
 
-def approved_results(conn: sqlite3.Connection, project_id: str) -> dict[str, sqlite3.Row]:
-    """Resultado aprovado por bloco (para a linha do tempo da etapa 6), com o item exportado."""
+def approved_results(
+    conn: sqlite3.Connection, project_id: str, *, include_stale: bool = False
+) -> dict[str, sqlite3.Row]:
+    """Resultado aprovado por bloco (entrada da linha do tempo da etapa 6), com o item exportado.
+
+    Resultado cujo prompt mudou ou perdeu a aprovação depois da exportação **não entra**: a nova versão precisa
+    ser gerada e revisada antes. ``include_stale=True`` só serve para mostrar o motivo ao lado do bloco.
+    """
     rows = conn.execute(
         "SELECT r.*, i.block_id, i.planned_duration_us, i.prompt_id, i.prompt_revision FROM generation_results r "
         "JOIN flow_export_items i ON i.export_id = r.export_id AND i.item_code = r.item_code "
         "WHERE r.project_id = ? AND r.status = 'approved' ORDER BY r.decided_at",
         (project_id,),
     ).fetchall()
-    return {row["block_id"]: row for row in rows}
+    positions = _positions(conn, project_id)
+    selected: dict[str, sqlite3.Row] = {}
+    for row in rows:
+        if not include_stale and _stale(conn, _item(conn, row["export_id"], row["item_code"]), positions):
+            continue
+        selected[row["block_id"]] = row
+    return selected
