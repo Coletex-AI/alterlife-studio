@@ -141,6 +141,16 @@ temporárias; o servidor do usuário na porta 8742 não foi reiniciado).
   Precisou de `npx playwright install chromium` (Chromium 1194 do @playwright/test 1.56.1, cache do usuário).
 - `ruff`: os arquivos editados passam em `check` e `format`; o total do repositório continua com **32 erros, os
   mesmos de `bf35a4a`** (arquivos do Playwright/Bearer de `3eb72e6`, não tocados).
+- **Caminho do usuário numa cópia limpa** (`git worktree` de `37f5bf7` em pasta temporária com espaço no nome,
+  `powershell.exe` 5.1; o PowerShell 7 não está no PATH desta sessão): `scripts\start.ps1 -SomentePreparar` →
+  código 0, instalou `requirements.lock` (sem Playwright) e compilou a interface com `npm ci`;
+  `-SomentePreparar -ComCDP` → código 0, instalou `requirements-cdp.lock` (playwright 1.63.0, greenlet, pyee).
+  Servidor dessa cópia com o perfil CDP: `/api/flow-playwright/status` → `worker_running: false` (não ligou
+  sozinho), nenhum pseudo-vínculo listado, encerramento sem traceback.
+- **Migrações numa cópia do banco real** (cópia online só leitura, pasta temporária): versão 9 → 11 com
+  `0010` e `0011`, os 4 projetos presentes, `integrity_check` ok; o banco real manteve o mesmo SHA-256. Não há
+  filas nem vínculos nele, então a pausa da `0011` não muda nada. Ao reiniciar o estúdio com esta versão, o
+  próprio estúdio aplica as duas migrações com backup automático antes.
 
 ### Achado novo (não corrigido): `accept` do Proactor no Windows
 
@@ -160,10 +170,25 @@ assíncrono exige Proactor no Windows); (c) só monitorar.
 | `_detach` / WinError 10054 | **corrigido e executado** no Windows com Python 3.14 (servidor real) |
 | Vínculo autorizado | **executado** (API, interface e E2E com a extensão real no Chromium) |
 | Transporte/projeto, dois consumidores, worker CDP | **executado** com Flow e CDP **simulados** |
-| Dependências | **instalação limpa executada** (README/`requirements-dev.lock`); `start.ps1 -ComCDP`: ver abaixo |
+| Dependências | **instalação limpa executada**: README/`requirements-dev.lock` e `start.ps1` padrão e `-ComCDP` numa cópia limpa |
 | Trecho reCAPTCHA, Bearer/fingerprint | **preservados sem alteração; não validados** |
 | Geração real no Flow (extensão ou CDP), Chrome real com `--remote-debugging-port` | **não validado** — rodada separada, com projeto e forma de automação escolhidos pelo usuário |
 | Defeito do `accept` do CPython | **achado, não corrigido** (decisão do usuário) |
+| `start.ps1` no PowerShell 7 | **não executado nesta sessão** (só 5.1); o usuário/Codex usa o 7 |
+
+### Commits e branch
+
+- `37f5bf7` — correções (sobre `bf35a4a`), branch `claude/brave-fermat-zuqffm`; seguido do commit deste registro.
+  **Commits só locais até o usuário autorizar o envio ao GitHub.**
+
+### Próximos passos sugeridos
+
+1. Usuário: reiniciar o estúdio (Ctrl+C na janela; deve fechar sem travar) e rodar o roteiro curto do documento de
+   continuidade; recarregar a extensão em `chrome://extensions` e vincular de novo por **Conectar ao Estúdio** →
+   **Autorizar** (o vínculo antigo continua valendo; só vínculos novos passam pela autorização).
+2. Usuário: decidir o defeito do `accept` (opções acima).
+3. Rodada separada, com projeto e forma de automação escolhidos: geração real no Flow (extensão ou CDP) e
+   registro do que foi efetivamente testado.
 
 ## Requisitos futuros: documento de continuidade
 
