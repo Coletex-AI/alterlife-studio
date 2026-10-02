@@ -18,6 +18,7 @@ import { ProjectCrumbs, ProjectNav } from "../../components/ProjectNav";
 import { Button, Callout, cx } from "../../components/ui";
 import { formatDateTime, formatRange } from "../../lib/time";
 import { useResource } from "../../lib/useResource";
+import { LibraryPlanSection } from "./LibraryPlanSection";
 
 const BASIS: Record<NarrativeClaim["basis"], { label: string; hint: string }> = {
   observado: { label: "Visto", hint: "visto nos frames (evidência abaixo)" },
@@ -226,6 +227,15 @@ function ProposalCard({
           {proposal.block_ids.length} bloco(s){proposal.status === "partial" ? ` · ${proposal.accepted_block_ids.length} já aceito(s)` : ""}
         </span>
       </div>
+      {proposal.document.base_proposal_id && (
+        <p className="small muted">Corrige a leitura {proposal.document.base_proposal_id.slice(0, 8)} (nova revisão; a anterior fica no histórico).</p>
+      )}
+      {proposal.stale_blocks.length > 0 && (
+        <p className="small story-proposal__warn" data-testid="proposal-stale">
+          Baseada em leitura anterior: as cenas {proposal.stale_blocks.map((id) => String(position(id)).padStart(2, "0")).join(", ")} já têm leitura
+          aceita mais nova. Aceitar substitui a atual.
+        </p>
+      )}
       {proposal.warnings.map((w) => (
         <p key={w} className="small story-proposal__warn">
           Aviso: {w}
@@ -384,6 +394,13 @@ export function StoryPage({ projectId }: { projectId: string }) {
         </p>
       )}
 
+      {view.coverage.com_leitura > 0 && (
+        <LibraryPlanSection
+          projectId={projectId}
+          version={view.blocks.map((b) => `${b.block_id}:${b.proposal_id ?? ""}`).join("|") + `|${view.context_proposal_id ?? ""}`}
+        />
+      )}
+
       <section aria-labelledby="story-blocks">
         <h2 id="story-blocks">Blocos</h2>
         <ol className="story-blocks">
@@ -399,6 +416,7 @@ export function StoryPage({ projectId }: { projectId: string }) {
                   <BlockReadingView reading={b.reading} ws={ws} />
                   <p className="small muted">
                     Leitura de {b.agent} · aceita por {b.accepted_by} ({b.accepted_actor_kind === "agent" ? "agente" : "usuário"})
+                    {b.versions > 1 ? ` · revisão ${b.versions} da leitura desta cena (a anterior continua no histórico)` : ""}
                   </p>
                 </>
               ) : (

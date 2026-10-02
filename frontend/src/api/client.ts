@@ -2,7 +2,10 @@
 import type {
   AdaptationOverview,
   AssemblyOutput,
+  LibraryApplyResult,
+  LibraryPlan,
   NarrativeProposal,
+  PlanAction,
   NarrativeView,
   ReviewerIdentity,
   AssetExportView,
@@ -361,6 +364,9 @@ export const api = {
     request<NarrativeProposal>("POST", `/api/narrative-proposals/${enc(proposalId)}/accept`, data),
   discardNarrative: (proposalId: string) => request<NarrativeProposal>("POST", `/api/narrative-proposals/${enc(proposalId)}/discard`),
   reviewer: () => request<ReviewerIdentity>("GET", "/api/reviewer"),
+  libraryPlan: (projectId: string) => request<LibraryPlan>("GET", `/api/projects/${enc(projectId)}/narrative/library-plan`),
+  applyLibraryPlan: (projectId: string, data: { reading_version: string; choices: { key: string; action: PlanAction; entity_id?: string | null }[] }) =>
+    request<LibraryApplyResult>("POST", `/api/projects/${enc(projectId)}/narrative/library-apply`, data),
   // Imagens de referência da Biblioteca: prompt de imagem pela ficha aprovada, pacote para gerar no Flow e importação.
   assetPrompts: (projectId: string) => request<AssetPromptsView>("GET", `/api/projects/${enc(projectId)}/asset-prompts`),
   listAssetExports: (projectId: string) => request<AssetExportView[]>("GET", `/api/projects/${enc(projectId)}/asset-exports`),

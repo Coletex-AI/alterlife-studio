@@ -116,7 +116,15 @@ from ..domain.models import (
     SubjectType,
     Workspace,
 )
-from ..domain.narrative import NarrativeAccept, NarrativeImportResult, NarrativeProposalView, NarrativeView
+from ..domain.narrative import (
+    LibraryApply,
+    LibraryApplyResult,
+    LibraryPlan,
+    NarrativeAccept,
+    NarrativeImportResult,
+    NarrativeProposalView,
+    NarrativeView,
+)
 from ..domain.production import (
     FlowExportCreate,
     FlowExportView,
@@ -164,6 +172,7 @@ from ..library import service as library
 from ..library.images import MAX_REFERENCE_IMAGE_BYTES
 from ..media.compat import create_compat_copy, frame_file, media_file
 from ..media.ffmpeg import probe_ffmpeg
+from ..narrative import library_plan
 from ..narrative import service as narrative
 from ..production import bridge, flow
 from ..production import queue as flow_queue
@@ -1095,6 +1104,28 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     def discard_narrative(proposal_id: str) -> NarrativeProposalView:
         return narrative.discard_reading(db, proposal_id, actor, settings.reviewer_kind)
+
+    @app.get(
+        "/api/projects/{project_id}/narrative/library-plan",
+        tags=["história"],
+        response_model=LibraryPlan,
+        operation_id="narrative_library_plan",
+        responses=ERRORS,
+        summary="Prévia: o que a leitura aceita cria, reaproveita e vincula na Biblioteca (nada é gravado)",
+    )
+    def get_library_plan(project_id: str) -> LibraryPlan:
+        return library_plan.build_plan(db, store, project_id)
+
+    @app.post(
+        "/api/projects/{project_id}/narrative/library-apply",
+        tags=["história"],
+        response_model=LibraryApplyResult,
+        operation_id="narrative_library_apply",
+        responses=ERRORS,
+        summary="Aplica a prévia em lote: rascunhos novos, aparências e vínculos; registra quem decidiu",
+    )
+    def post_library_apply(project_id: str, body: LibraryApply) -> LibraryApplyResult:
+        return library_plan.apply_plan(db, store, project_id, body, actor, settings.reviewer_kind)
 
     @app.get(
         "/api/reviewer",

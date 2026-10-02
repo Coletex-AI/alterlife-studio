@@ -42,13 +42,13 @@ ensaio real registrado no STATUS.
 
 ## Entregas pequenas da rodada 2 (ordem)
 
-1. **2.1 — Leitura narrativa (esta entrega).**
+1. **2.1 — Leitura narrativa — entregue.**
    - Contexto da história e leitura estruturada por bloco, com evidência e base (observado/dito/inferido/proposto).
    - Vem do Claude pelo MCP (`propose_narrative_reading`) ou por arquivo JSON importado na interface.
    - Página **História**: cobertura, leitura por bloco e aceite agrupado (tudo ou blocos escolhidos), com autoria
      do agente separada da decisão do usuário.
    - Ensaio real: o Claude lê blocos da novela pelo MCP.
-2. **2.2 — Da leitura para a Biblioteca e o storyboard.** A partir da leitura aceita, "criar rascunhos" em lote
+2. **2.2 — Da leitura para a Biblioteca — entregue** (títulos do storyboard ficam para a 2.4). A partir da leitura aceita, "criar rascunhos" em lote
    (personagens, aparências, cenários, objetos, vínculos às cenas) e títulos/descrições dos blocos, sem duplicar e
    sem aprovar.
 3. **2.3 — Pacote de leitura para o Claude sem MCP.** Zip com instruções, falas, blocos e frames; a resposta JSON

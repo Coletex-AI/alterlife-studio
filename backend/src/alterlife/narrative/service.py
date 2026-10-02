@@ -101,6 +101,15 @@ def _validate(
         raise InvalidOperation("A leitura é de outro projeto: nada foi gravado.", code="other_project")
     if doc.context is None and not doc.blocks:
         raise InvalidOperation("A leitura está vazia (sem contexto e sem blocos).", code="empty_reading")
+    if doc.base_proposal_id is not None:
+        base = conn.execute(
+            "SELECT status FROM narrative_proposals WHERE id = ? AND project_id = ?",
+            (doc.base_proposal_id, project_id),
+        ).fetchone()
+        if base is None or base["status"] not in ("accepted", "partial"):
+            raise InvalidOperation(
+                "A leitura que esta diz corrigir não é uma leitura aceita deste projeto.", code="unknown_base"
+            )
     blocks = {row["id"]: row for row in _blocks(conn, project_id)}
     seen: set[str] = set()
     for reading in doc.blocks:
@@ -352,11 +361,23 @@ def narrative_view(db: Database, project_id: str) -> NarrativeView:
         proposals = [_proposal_view(conn, r) for r in rows]
         by_id = {p.id: p for p in proposals}
         latest: dict[str | None, sqlite3.Row] = {}
+        history: dict[str | None, list[sqlite3.Row]] = {}
         for acc in conn.execute(
             "SELECT * FROM narrative_acceptances WHERE project_id = ? ORDER BY id", (project_id,)
         ):
             latest[acc["block_id"]] = acc
+            history.setdefault(acc["block_id"], []).append(acc)
     pending = [p for p in proposals if p.status in ("pending", "partial")]
+    # Proposta pendente que ficou para trás: um bloco dela já tem leitura aceita (de outra proposta) mais nova.
+    for p in pending:
+        p.stale_blocks = [
+            b
+            for b in p.block_ids
+            if b not in p.accepted_block_ids
+            and b in latest
+            and latest[b]["proposal_id"] != p.id
+            and latest[b]["accepted_at"] > p.created_at
+        ]
     entries: list[BlockReadingEntry] = []
     for position, block in enumerate(blocks, start=1):
         acc = latest.get(block["id"])
@@ -380,6 +401,10 @@ def narrative_view(db: Database, project_id: str) -> NarrativeView:
                     1
                     for p in pending
                     if block["id"] in p.block_ids and block["id"] not in p.accepted_block_ids
+                ),
+                versions=len(history.get(block["id"], [])),
+                previous_proposal_id=(
+                    history[block["id"]][-2]["proposal_id"] if len(history.get(block["id"], [])) > 1 else None
                 ),
             )
         )

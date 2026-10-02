@@ -1629,6 +1629,7 @@ export interface NarrativeClaim {
 
 export interface NarrativeCharacter {
   name: string;
+  appearance_label?: string | null;
   appearance?: NarrativeClaim | null;
   emotion?: NarrativeClaim | null;
   intention?: NarrativeClaim | null;
@@ -1647,9 +1648,10 @@ export interface NarrativeDialogueLink {
 export interface NarrativeBlockReading {
   block_id: string;
   title: string;
+  setting_name?: string | null;
   setting?: NarrativeClaim | null;
   characters: NarrativeCharacter[];
-  objects: NarrativeClaim[];
+  objects: (NarrativeClaim & { name?: string | null })[];
   action?: NarrativeClaim | null;
   initial_state?: NarrativeClaim | null;
   final_state?: NarrativeClaim | null;
@@ -1665,7 +1667,7 @@ export interface NarrativeStoryContext {
   premise?: string | null;
   conflict?: string | null;
   structure?: string | null;
-  characters: { name: string; description: string; basis: NarrativeBasis }[];
+  characters: { name: string; description: string; basis: NarrativeBasis; identity?: string | null }[];
   main_events: NarrativeClaim[];
   uncertainties: string[];
 }
@@ -1677,6 +1679,7 @@ export interface NarrativeDocument {
   context?: NarrativeStoryContext | null;
   blocks: NarrativeBlockReading[];
   notes?: string | null;
+  base_proposal_id?: string | null;
 }
 
 export interface NarrativeProposal {
@@ -1694,6 +1697,7 @@ export interface NarrativeProposal {
   resolved_actor_kind?: "human" | "agent" | null;
   resolved_at?: string | null;
   warnings: string[];
+  stale_blocks: string[];
   document: NarrativeDocument;
 }
 
@@ -1709,6 +1713,8 @@ export interface NarrativeBlockEntry {
   accepted_by?: string | null;
   accepted_actor_kind?: "human" | "agent" | null;
   pending_proposals: number;
+  versions: number;
+  previous_proposal_id?: string | null;
 }
 
 export interface NarrativeView {
@@ -1725,4 +1731,49 @@ export interface NarrativeView {
 export interface ReviewerIdentity {
   name: string;
   kind: "human" | "agent";
+}
+
+// ---------------------------------------------------------------- da leitura para a Biblioteca (entrega 2.2)
+
+export type PlanAction = "create" | "reuse" | "skip";
+
+export interface LibraryPlanItem {
+  key: string;
+  kind: EntityKind;
+  name: string;
+  action: PlanAction;
+  entity_id?: string | null;
+  entity_name?: string | null;
+  entity_state?: string | null;
+  remembered: boolean;
+  suggestions: { entity_id: string; name: string; state: string; score: number }[];
+  identity?: string | null;
+  identity_note?: string | null;
+  notes: string;
+  variants: { label: string; spec: string; action: "create" | "reuse"; variant_id?: string | null; blocks: number[]; evidence: string[] }[];
+  links: { block_id: string; position: number; variant_label?: string | null; action: "add" | "exists" | "change" }[];
+  sources: Record<string, string>;
+  stale: string[];
+  warnings: string[];
+}
+
+export interface LibraryPlan {
+  project_id: string;
+  reading_version: string;
+  items: LibraryPlanItem[];
+  left_out: string[];
+  rules: string[];
+  last_application?: { id: string; actor: string; actor_kind: "human" | "agent"; created_at: string; created?: string[]; reused?: string[] } | null;
+}
+
+export interface LibraryApplyResult {
+  application_id: string;
+  created: string[];
+  reused: string[];
+  skipped: string[];
+  variants_created: number;
+  links_added: number;
+  links_changed: number;
+  errors: string[];
+  message: string;
 }

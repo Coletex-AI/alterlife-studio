@@ -43,9 +43,22 @@ class Claim(_Strict):
         return " ".join(value.split())
 
 
+class NamedClaim(Claim):
+    """Afirmação sobre algo que pode virar item da Biblioteca (objeto): com nome curto, se houver."""
+
+    name: str | None = Field(
+        default=None, max_length=120, description="Nome curto do objeto (ex.: “vassoura”)."
+    )
+
+
 class CharacterInBlock(_Strict):
     name: str = Field(
         min_length=1, max_length=120, description="Nome dito no vídeo ou descritivo (ex.: “mulher de rosa”)."
+    )
+    appearance_label: str | None = Field(
+        default=None,
+        max_length=80,
+        description="Nome curto da aparência neste bloco (ex.: “bebê”, “moça”). Mesmo rótulo = mesma aparência.",
     )
     appearance: Claim | None = Field(
         default=None, description="Como aparece neste bloco (roupa, forma, idade)."
@@ -71,9 +84,12 @@ class DialogueLink(_Strict):
 class BlockReading(_Strict):
     block_id: str
     title: str = Field(min_length=1, max_length=200, description="Título descritivo (não a primeira fala).")
+    setting_name: str | None = Field(
+        default=None, max_length=120, description="Nome curto do cenário (ex.: “sala da casa”)."
+    )
     setting: Claim | None = None
     characters: list[CharacterInBlock] = Field(default_factory=list, max_length=12)
-    objects: list[Claim] = Field(default_factory=list, max_length=12)
+    objects: list[NamedClaim] = Field(default_factory=list, max_length=12)
     action: Claim | None = None
     initial_state: Claim | None = None
     final_state: Claim | None = None
@@ -88,8 +104,13 @@ class BlockReading(_Strict):
 
 class StoryCharacter(_Strict):
     name: str = Field(min_length=1, max_length=120)
-    description: str = Field(min_length=1, max_length=MAX_TEXT)
+    description: str = Field(min_length=1, max_length=MAX_TEXT, description="Papel na história (narrativo).")
     basis: Basis = "inferido"
+    identity: str | None = Field(
+        default=None,
+        max_length=MAX_TEXT,
+        description="Traços visuais permanentes (vão para a ficha). Nada de emoção ou roupa de uma cena.",
+    )
 
 
 class StoryContext(_Strict):
@@ -115,6 +136,9 @@ class NarrativeReadingDoc(_Strict):
     context: StoryContext | None = None
     blocks: list[BlockReading] = Field(default_factory=list, max_length=500)
     notes: str | None = Field(default=None, max_length=MAX_TEXT)
+    base_proposal_id: str | None = Field(
+        default=None, description="Leitura aceita que esta corrige (nova revisão)."
+    )
 
 
 class NarrativeProposalView(BaseModel):
@@ -132,6 +156,9 @@ class NarrativeProposalView(BaseModel):
     resolved_actor_kind: str | None = None
     resolved_at: str | None = None
     warnings: list[str] = Field(default_factory=list)
+    stale_blocks: list[str] = Field(
+        default_factory=list, description="Blocos que já têm leitura aceita mais nova do que esta proposta."
+    )
     document: NarrativeReadingDoc
 
 
@@ -147,6 +174,10 @@ class BlockReadingEntry(BaseModel):
     accepted_by: str | None = None
     accepted_actor_kind: str | None = None
     pending_proposals: int = 0
+    versions: int = Field(
+        default=0, description="Quantas leituras aceitas este bloco já teve (a atual é a última)."
+    )
+    previous_proposal_id: str | None = None
 
 
 class NarrativeView(BaseModel):
@@ -171,3 +202,91 @@ class NarrativeAccept(_Strict):
 class NarrativeImportResult(BaseModel):
     proposal: NarrativeProposalView
     created: bool = Field(description="Falso quando o mesmo documento já tinha sido recebido.")
+
+
+# ------------------------------------------------------------------ da leitura para a Biblioteca (entrega 2.2)
+
+PlanAction = Literal["create", "reuse", "skip"]
+
+
+class PlanSuggestion(BaseModel):
+    entity_id: str
+    name: str
+    state: str
+    score: float
+
+
+class PlanVariant(BaseModel):
+    label: str
+    spec: str = Field(description="Aparência lida na primeira cena com este rótulo.")
+    action: Literal["create", "reuse"]
+    variant_id: str | None = None
+    blocks: list[int] = Field(description="Cenas (posição) com esta aparência.")
+    evidence: list[str] = Field(default_factory=list, description="Frames de evidência.")
+
+
+class PlanLink(BaseModel):
+    block_id: str
+    position: int
+    variant_label: str | None = None
+    action: Literal["add", "exists", "change"]
+
+
+class PlanItem(BaseModel):
+    key: str = Field(description="tipo:nome normalizado — identifica o item da leitura entre aplicações.")
+    kind: Literal["character", "setting", "prop"]
+    name: str
+    action: PlanAction = Field(description="Sugestão do estúdio (a pessoa pode trocar).")
+    entity_id: str | None = None
+    entity_name: str | None = None
+    entity_state: str | None = None
+    remembered: bool = Field(default=False, description="Ligação lembrada de uma aplicação anterior.")
+    suggestions: list[PlanSuggestion] = Field(default_factory=list)
+    identity: str | None = Field(default=None, description="Identidade lida (só entra em item novo).")
+    identity_note: str | None = Field(default=None, description="Por que a identidade não será aplicada.")
+    notes: str = Field(
+        description="Papel na história, dúvidas, evidências e autoria (vão para as notas da ficha)."
+    )
+    variants: list[PlanVariant] = Field(default_factory=list)
+    links: list[PlanLink] = Field(default_factory=list)
+    sources: dict[str, str] = Field(default_factory=dict, description="bloco → proposta de leitura usada.")
+    stale: list[str] = Field(
+        default_factory=list, description="Mudanças da leitura desde a última aplicação."
+    )
+    warnings: list[str] = Field(default_factory=list)
+
+
+class LibraryPlan(BaseModel):
+    project_id: str
+    reading_version: str = Field(
+        description="Impressão da leitura aceita usada na prévia (para não aplicar outra)."
+    )
+    items: list[PlanItem]
+    left_out: list[str] = Field(
+        default_factory=list, description="O que a leitura cita mas não vira item (e por quê)."
+    )
+    rules: list[str]
+    last_application: dict | None = None
+
+
+class PlanChoice(_Strict):
+    key: str
+    action: PlanAction
+    entity_id: str | None = None
+
+
+class LibraryApply(_Strict):
+    reading_version: str
+    choices: list[PlanChoice] = Field(min_length=1, max_length=500)
+
+
+class LibraryApplyResult(BaseModel):
+    application_id: str
+    created: list[str]
+    reused: list[str]
+    skipped: list[str]
+    variants_created: int
+    links_added: int
+    links_changed: int
+    errors: list[str] = Field(default_factory=list)
+    message: str

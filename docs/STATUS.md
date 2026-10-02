@@ -473,6 +473,67 @@ Reconciliação do plano consolidado com o código, e a ordem das entregas peque
   - O defeito do `actor_kind` em decisões antigas (bloco, Biblioteca e prompt pela interface) continua; a leitura
     narrativa já usa o tipo certo.
 
+### Entrega 2.2 — Da leitura aceita para a Biblioteca (prévia e lote) — entregue
+
+- **Prévia** (`narrative/library_plan.py`, `GET /api/projects/{id}/narrative/library-plan`). Para cada personagem,
+  cenário e objeto da leitura aceita, o Estúdio mostra:
+  - a ação sugerida: criar rascunho, usar um item existente (sugestão por nome parecido ou ligação lembrada) ou
+    ignorar;
+  - as aparências (nova ou já existente, com as cenas);
+  - os vínculos com as cenas (novo ou já vinculado);
+  - os avisos e o que a leitura cita mas não vira item.
+  - Nada é gravado na prévia.
+- **Regras:**
+  - A identidade vem do contexto (`identity`, traços permanentes); cada aparência vem do rótulo da cena
+    (`appearance_label`).
+  - Emoção, intenção e comportamento **não** entram na ficha.
+  - **Ficha existente nunca é alterada** (a diferença aparece na prévia). Itens novos entram em rascunho, com papel,
+    evidências, dúvidas e autoria nas notas.
+  - Vínculo existente com outra aparência é mantido (com aviso).
+  - Personagem só do contexto (nenhuma cena lida) é ignorado por padrão.
+- **Aplicação em lote** (`POST …/narrative/library-apply`, migração `0015_leitura_para_biblioteca.sql`, aplicada
+  com o backup `studio-v14-20261002T221240Z.sqlite3`):
+  - recusa uma prévia de outra versão da leitura (`reading_version`);
+  - grava o mapa "nome na leitura → item" e "rótulo → aparência", então **repetir não duplica**;
+  - registra a aplicação com escolhas, resultado, quem decidiu e o tipo de ator; o histórico diz "(agente)" ou
+    "(usuário)";
+  - em erro parcial, o resto fica aplicado e repetir é seguro.
+- **Correção da leitura por nova revisão:**
+  - a leitura pode declarar `base_proposal_id` (a que corrige); a anterior fica no histórico;
+  - cada cena mostra quantas versões teve;
+  - uma proposta pendente baseada em leitura anterior é marcada ("Baseada em leitura anterior");
+  - a prévia aponta os itens aplicados a partir da versão anterior ("a leitura mudou depois da última aplicação").
+- **Interface:** na página História, a seção "Levar para a Biblioteca" mostra a escolha por item, as aparências e
+  cenas, os avisos, "Aplicar: criar N, reaproveitar M, ignorar K" e a última aplicação com o ator.
+- **Ensaio real na novela** (só blocos 01–08, nenhum bloco novo lido):
+  1. A prévia sobre a leitura `b4aee4fa` mostrou por que não aplicá-la: nomes combinados ("bebês rosa branca e rosa
+     negra", "homem … e mulher …"), 11 citações sem nome e aparências sem rótulo.
+  2. Revisão 2 pelo MCP (`09f7887a`, `base_proposal_id = b4aee4fa`): mesmos 19 frames; nomes separados, rótulos de
+     aparência, nomes curtos e identidade visual.
+  3. Aceita em grupo e aplicada **pela interface** na instância do agente:
+     - 4 rascunhos (figura encapuzada; mantas; caixa de presente; vassoura e balde) e 6 itens reaproveitados (Alba,
+       Luna, Pai, Mãe, Porta, Sala);
+     - 5 aparências novas (Alba: Menina, Moça, Moça de vestido de gala; Luna: Moça; figura: Capa com capuz) e 23
+       vínculos;
+     - rei e guardiã ignorados (só no contexto).
+  4. **Repetição:** 0 criado, 0 aparência, 0 vínculo.
+  - As fichas aprovadas continuaram rev 1, aprovadas, com o mesmo texto. Os prompts B04 e B05 continuaram aprovados
+    (o elenco não mudou).
+  - Histórico só com o agente (e o MCP no recebimento da proposta).
+  - Evidências em `pesquisa/leitura-novela/` (prévias JSON, sessões MCP, capturas 10–14).
+- **Testes:**
+  - backend **556 passaram** (3 novos em `test_leitura_para_biblioteca.py`), 1 pulado, 1 xfail;
+  - interface **142 passaram** (com a prévia e a aplicação), typecheck limpo;
+  - `ruff`: 30 erros (os mesmos).
+- **Pendências:**
+  - as novas aparências e rascunhos esperam revisão na Biblioteca (a aprovação continua item a item: a aprovação
+    agrupada é o complemento da rodada 1);
+  - não há "atualizar ficha a partir da leitura" (de propósito, nada é sobrescrito; uma mudança desejada se faz na
+    ficha);
+  - a sugestão por nome parecido usa palavras em comum (50% reaproveita; abaixo disso, só sugere);
+  - a 2.3 (pacote para o Claude sem MCP) e a 2.4 (prompts alimentados pela leitura) seguem pendentes;
+  - o restante da novela continua sem leitura.
+
 ## Encerramento do ensaio do piloto — 02/10/2026
 
 **Decisão de Coletex:** encerrar os testes do piloto e seguir com o desenvolvimento. O cartaz `b683f8` e um novo vídeo
@@ -693,7 +754,7 @@ custo a definir depois, sem serviço pago. Não é dependência da etapa 3. Índ
 
 ## Próxima ação
 
-0. **Prioridade atual:** rodada 2 — entrega **2.1 (leitura narrativa, página História) entregue**; próxima: **2.2** (da leitura aceita para rascunhos na Biblioteca e no storyboard, em lote). Ensaio do piloto encerrado.
+0. **Prioridade atual:** rodada 2 — entregas **2.1** (leitura narrativa) e **2.2** (leitura → Biblioteca, prévia e lote) **entregues**; próximas: 2.3 (pacote para o Claude sem MCP) ou 2.4 (prompts alimentados pela leitura), conforme a escolha de Coletex.
 1. **Claude:** aguardando o usuário depois das [correções da revisão de `bf35a4a`](#correções-da-revisão-de-bf35a4a--02102026).
    Decisão pendente do usuário: o que fazer com o defeito do CPython no `accept` (achado novo, abaixo).
    Tudo o que depende do Windows está na [lista do final](#validações-no-windows-acumuladas-para-o-final).
