@@ -377,6 +377,21 @@ plano **não** foram implementados).
   - Superados: o `6ed3a1`, antes de gerar, e o `e6b433` (minutos antes; trazia "coroinha" na lista genérica de
     preservar, corrigido).
   - Cartaz e vídeo aguardam a nova "Depois".
+- **Nova "Depois" aprovada:** `AL-d30422-R01_tentativa2.jpg` (`56e5d468…`), escolhida por Coletex.
+  - Importada e comparada lado a lado com a "Antes": cabeça do mesmo tamanho no quadro, mesma altura e mesmos
+    comprimentos, só mais estreita. Aprovada pelo agente.
+  - A tentativa1 (tiara de frutas) não foi importada. A "Depois" alongada `12d57e` foi desligada.
+  - **Rastreabilidade:** a imagem foi baixada às 18:09:58, antes do pacote `d30422` (18:13:24). O texto usado não é o
+    exportado. Modelo não informado.
+- **Prompt de RETRATO para objeto com figura retratada** (gerador). Quando um objeto leva como apoio a imagem de um
+  personagem de outro item:
+  - a imagem manda ("reproduza a figura… exatamente como ela é…, de corpo inteiro");
+  - o texto descreve só o objeto, o texto escrito nele e o quadro;
+  - não entram direção de arte, "Quem é", "Evitar" genérico nem a lista de anexos.
+  - Ficha do cartaz (rev 8) enxuta: diz quem é retratado, sem redescrever a figura.
+  - Regressão incluída.
+- **Pacote do cartaz `b683f8`:** só a nova "Depois" anexada; 1.045 caracteres. O `7e26c5` ficou superado (montado
+  minutos antes, com os mesmos problemas do 6ed3a1).
 - **Próximos passos:**
   1. Coletex gera a etapa 1 no Flow e importa (ou me manda as imagens).
   2. Eu confiro o acabamento e aprovo; monto a etapa 2 (Depois, com a "antes" anexada).
@@ -556,7 +571,7 @@ custo a definir depois, sem serviço pago. Não é dependência da etapa 3. Índ
 
 ## Próxima ação
 
-0. **Prioridade atual:** [ensaio MCP de 1–2 blocos em português](#ensaio-mcp-de-1-2-blocos-em-português--02102026) — **incremento 6 entregue**: etapa 1 das referências feita e aprovada; vídeo `211a4b` registrado; correção `baaa71` não obtida; aguardando Coletex gerar a nova “Depois” pelo prompt de edição (pacote `d30422`) (`entrega-ensaio\adaptacao-jabuticaba-bloco01\imagens-referencia\`); antes: a adaptação do bloco 01 (`entrega-ensaio\adaptacao-jabuticaba-bloco01\`) e autorizar o push dos commits locais. Blocos 04–05 da novela aguardam.
+0. **Prioridade atual:** [ensaio MCP de 1–2 blocos em português](#ensaio-mcp-de-1-2-blocos-em-português--02102026) — **incremento 6 entregue**: etapa 1 das referências feita e aprovada; vídeo `211a4b` registrado; nova “Depois” aprovada; aguardando Coletex gerar o cartaz (pacote `b683f8`) (`entrega-ensaio\adaptacao-jabuticaba-bloco01\imagens-referencia\`); antes: a adaptação do bloco 01 (`entrega-ensaio\adaptacao-jabuticaba-bloco01\`) e autorizar o push dos commits locais. Blocos 04–05 da novela aguardam.
 1. **Claude:** aguardando o usuário depois das [correções da revisão de `bf35a4a`](#correções-da-revisão-de-bf35a4a--02102026).
    Decisão pendente do usuário: o que fazer com o defeito do CPython no `accept` (achado novo, abaixo).
    Tudo o que depende do Windows está na [lista do final](#validações-no-windows-acumuladas-para-o-final).

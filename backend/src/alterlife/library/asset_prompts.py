@@ -197,12 +197,56 @@ def _is_edit(entity: EntityView, variant_id: str | None, support: list[SupportIm
     )
 
 
+def _portraits(
+    entity: EntityView, support: list[SupportImage], entities_kind: dict[str, str]
+) -> list[SupportImage]:
+    """Imagens de personagens de OUTRO item anexadas a um objeto: figuras retratadas (ex.: o retrato de um cartaz)."""
+    if entity.kind != "prop":
+        return []
+    return [s for s in support if s.entity_id != entity.id and entities_kind.get(s.entity_id) == "character"]
+
+
+def _portrait_text(entity: EntityView, support: list[SupportImage], portraits: list[SupportImage]) -> str:
+    """Objeto com figura retratada: a imagem anexada manda no retrato; o texto descreve o objeto, o texto e o quadro."""
+    lines = [f"Imagem de referência — {_label(entity, None)}."]
+    lines.append(entity.identity_spec or "(sem descrição)")
+    if entity.style_spec:
+        lines.append(f"Aparência: {entity.style_spec}")
+    for image in portraits:
+        n = support.index(image) + 1
+        which = "da imagem anexada" if len(support) == 1 else f"da imagem anexada {n}"
+        lines.append(
+            f"Retrato: reproduza a figura {which} ({image.entity_name}"
+            + (f", {image.variant_name}" if image.variant_name else "")
+            + ") exatamente como ela é — rosto, cabeça, corpo, roupa e acessórios —, de corpo inteiro, da cabeça aos pés."
+        )
+    for n, image in enumerate(support, start=1):
+        if image not in portraits:
+            lines.append(f"Imagem anexada {n}: {image.role_label}")
+    lines.append(
+        "Acabamento 3D cinematográfico, o mesmo da imagem anexada; o objeto inteiro, de frente e reto, ocupando a maior "
+        "parte do quadro; vertical 9:16."
+    )
+    lines.append(
+        "Texto na imagem: só o que está entre aspas na descrição, em português, letra por letra; nada em inglês; sem "
+        "legendas nem marca d'água."
+    )
+    return "\n".join(lines)
+
+
 def assemble_asset_text(
-    entity: EntityView, variant_id: str | None, art_direction: str, support: list[SupportImage]
+    entity: EntityView,
+    variant_id: str | None,
+    art_direction: str,
+    support: list[SupportImage],
+    entities_kind: dict[str, str] | None = None,
 ) -> str:
     variant = next((v for v in entity.variants if v.id == variant_id), None) if variant_id else None
     if variant is not None and _is_edit(entity, variant_id, support):
         return _edit_text(entity, variant, support)
+    portraits = _portraits(entity, support, entities_kind or {})
+    if variant is None and portraits:
+        return _portrait_text(entity, support, portraits)
     lines = [f"Imagem de referência — {_label(entity, variant.name if variant else None)}"]
     lines.append(f"Direção de arte (igual em todas as imagens deste projeto): {art_direction}")
     lines.append(f"Quem é (não pode mudar): {entity.identity_spec or '(sem descrição)'}")
@@ -327,7 +371,9 @@ def _item(
         variant_name=variant.name if variant else None,
         variant_revision=variant.revision if variant else None,
         label=_label(entity, variant.name if variant else None),
-        text=assemble_asset_text(entity, variant_id, art_direction, support),
+        text=assemble_asset_text(
+            entity, variant_id, art_direction, support, {e.id: e.kind for e in entities.values()}
+        ),
         support=support,
         generated_count=generated_count,
         ready=not blockers,

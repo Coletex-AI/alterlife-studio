@@ -172,8 +172,13 @@ def test_cartaz_com_a_figura_retratada_e_aviso_de_imagem_provisoria(settings, db
     )
     export = client.post(f"/api/projects/{piloto}/asset-exports", json=body).json()
     item = export["items"][0]
-    assert f"Figura retratada — 6 verde ({variant.name})" in item["text"]
-    assert "de corpo inteiro, com o mesmo corpo e a mesma roupa" in item["text"]
+    # Objeto com figura retratada (02/10): a imagem manda no retrato; sem direção de arte, ficha da figura nem "Evitar".
+    text = item["text"]
+    assert f"Retrato: reproduza a figura da imagem anexada (6 verde, {variant.name}) exatamente como ela é" in text
+    assert "de corpo inteiro, da cabeça aos pés" in text
+    assert "só o que está entre aspas na descrição, em português" in text
+    for gone in ("Direção de arte", "Quem é", "Evitar", "Imagens anexadas (na ordem)"):
+        assert gone not in text, gone
     assert any("provisória (não gerada)" in w for w in item["warnings"])
     history = client.get(f"/api/projects/{piloto}/history?limit=20").json()
     assert any(e["event_kind"] == "asset_export_created" and "Nada foi gerado" in e["summary"] for e in history)
