@@ -37,6 +37,7 @@ from ..domain.production import (
     SkippedBlock,
 )
 from ..domain.timecode import format_seconds_ptbr
+from ..exports.storyboard import slugify
 from ..library.images import clean_original_name, inspect_image
 from ..media.probe import probe_media
 from ..projects.service import get_workspace, resolve_file
@@ -176,9 +177,12 @@ def create_flow_export(
         item_code = f"B{block.position:02d}"
         refs: list[ExportedReference] = []
         # Só as imagens escolhidas para esta geração (até 3); as outras ficam na Biblioteca.
-        for cast, ref in chosen_pairs(prompt.dependencies)[0]:
+        for order, (cast, ref) in enumerate(chosen_pairs(prompt.dependencies)[0], start=1):
             path = file_of(ref.asset_id)
-            name = f"referencias/{item_code}/{ref.sha256[:12]}{path.suffix if path else ''}" if path else None
+            # Nome legível: ordem de anexo + função, para casar com a lista de prompts.txt ao anexar no Flow.
+            name = (
+                f"referencias/{item_code}/{order}-{slugify(role_label(cast))}{path.suffix}" if path else None
+            )
             if path and name:
                 files[name] = path
             refs.append(

@@ -53,3 +53,7 @@ Dois documentos de Coletex/Codex, copiados byte a byte de `entrega-claude/`:
   rascunho (aprovação humana), identidade × aparências, roteiro adaptado/enriquecido em camada separada, reutilização
   de assets e acervo de aprendizagem com futura exportação ao Notion. Atualiza a ideia anterior da Biblioteca
   (criação automática de rascunhos agora é autorizada). Não bloqueia o ensaio curto.
+
+**Sequência combinada em 02/10/2026** (bloco 01 do piloto → segundo piloto com `exemplo-novela.mp4` até o pacote do
+Flow → geração por Coletex → prévia; até 3 imagens por geração; Notion e reutilização depois da primeira entrega real):
+[`sequencia-ensaio-2026-10-02.md`](sequencia-ensaio-2026-10-02.md).

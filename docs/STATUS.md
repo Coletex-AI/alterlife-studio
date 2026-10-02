@@ -132,13 +132,48 @@ Decisão do usuário: **fechar primeiro só o bloco 01**; ele revisa e aprova; n
   modo original, > −60 dB; trecho do bloco 01 com 6 s medidos), regressão de texto imagem/vídeo e do bloqueio
   “sem voz gerada”; interface: typecheck e 130 testes; `ruff`: 32 erros, os mesmos da base.
 
+### Incremento 3 — página de Prompts simplificada (02/10/2026)
+
+Pedido do usuário: ficou perdido ao resolver as referências. Agora cada cena abre com **um próximo passo** (frase +
+uma ação principal) e as pendências com a ação de cada uma; depois **“A cena em português”** (o que acontece, quadro
+inicial, quem aparece com imagens e estado, falas pt-BR); a proposta do agente explicada (diz quando corrige uma já
+aceita; por campo, o que **acrescenta** e o que **tira**); nota da última proposta aceita com o texto incorporado;
+edição, elenco, versões e histórico recolhidos; “Aceitar proposta” separado de “Aprovar prompt”; a Biblioteca aberta a
+partir da cena mostra “Voltar à cena”. **Validado no navegador** com uma **cópia** dos dados do usuário (porta 8798):
+percurso completo da cena 01 do piloto em 9 passos até “Prompt aprovado”; o estúdio real não foi alterado (prompt do
+bloco 01 continua na revisão 3, rascunho; as propostas pendentes intactas). Commit `8986725`.
+
+### Incremento 4 — Biblioteca por proposta MCP, até 3 imagens e segundo piloto (02/10/2026)
+
+- **`propose_library_item` (MCP)**: rascunho de personagem/cenário/objeto com aparência opcional, blocos e recortes de
+  frames recebidos na mesma sessão como imagens de referência (origem na legenda); recusa frame não recebido, de outro
+  projeto ou fora dos blocos; repetir não duplica nem sobrescreve texto. Sem aprovação. (A tabela da Biblioteca só
+  aceita as origens “user”/“pilot_suggestion”: o item entra como “user” e quem propôs fica no ator “agente via MCP”.)
+- **Até 3 imagens por geração**: escolha gravada na revisão do prompt; automática por padrão (personagens, cenário,
+  objetos); função de cada imagem; troca na página Prompts; só as escolhidas precisam de aprovação e entram no pacote e
+  na fila; pacote com nomes legíveis (`1-personagem-…png`) e a lista de anexos em `prompts.txt`. Commit `cbee239` e o
+  commit deste registro.
+- **Segundo piloto — “Novela — ensaio técnico”** (`c3ffa9f4-64e7-4e65-aee5-c4d0ad0d4124`, `exemplo-novela.mp4`,
+  259,1 s): importado **pela interface** (TVideo real, português; 41 blocos, 80 falas, 174 frames). MCP: leitura do
+  projeto, storyboard, transcrição; 8 frames vistos; descrições dos blocos 04 e 05; 6 rascunhos na Biblioteca (Pai,
+  Mãe, Alba e Luna como bebês, Sala, Porta); propostas de prompt pt-BR (falas originais com correções do ASR, locutor
+  provável). Interface (autorizado só neste projeto): “Preparar prompt”, aceite das propostas, aprovação dos blocos,
+  itens, aparências e imagens, **troca das imagens** (a automática deixou o Pai de fora; ficou Alba-com-as-duas-bebês,
+  Mãe e Pai), aprovação dos prompts e **pacote de vídeo `738621`** (B04 2,0 s; B05 8,0 s). Entrega organizada em
+  `entrega-ensaio\novela-blocos-04-05\`. **Ressalva:** as aprovações feitas por Claude na interface ficaram no
+  histórico com o ator “Coletex” (a interface local não distingue quem clicou). Outros projetos não foram tocados.
+- Limitações vistas no ensaio: a análise automática cria blocos sem descrição (título = primeira fala); a escolha
+  automática de imagens não sabe quem fala na cena (por isso a troca manual).
+- **Testes**: MCP 11; fila/Flow/prompts/montagem afetados passando; interface 135; `ruff` 30 erros (os de base menos 2
+  corrigidos no `app.py`).
+
 ### Pendências do ciclo
 
 1. Usuário: revisar e aprovar o que está em `entrega-ensaio\piloto-blocos-01-02\REVISAR.md`; montar o pacote oficial
    de vídeo; gerar à mão no Flow (sugestão: só o bloco 01 primeiro); importar.
 2. Claude: ~~modo de áudio só da adaptação e prévia de um trecho~~ — **implementados no incremento 2**; falta usá-los
    com a mídia real do bloco 01 (conferir arquivo importado, trilha de áudio e a prévia de 6 s).
-3. Depois do trecho real: repetir com um bloco de `exemplo-novela.mp4`.
+3. ~~Repetir com `exemplo-novela.mp4`~~ — **feito até o pacote do Flow** (incremento 4); falta a geração por Coletex, a importação e a prévia com áudio da adaptação (blocos 04–05).
 4. Monitorar o defeito do `accept` do CPython durante o ensaio (decisão do usuário: sem patch nesta rodada; se o
    estúdio parar de responder, registrar e interromper sem reenviar gerações incertas).
 
