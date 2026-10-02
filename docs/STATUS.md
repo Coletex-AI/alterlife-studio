@@ -359,6 +359,24 @@ plano **não** foram implementados).
 - **Tentativa `6ed3a1`:** Jabuticaba "Depois", com **apenas** a "Antes" R02 anexada. A "Depois" alongada saiu.
   - Ainda está aprovada na Biblioteca; será desligada quando a nova for aprovada.
   - Cartaz e vídeo aguardam.
+- **Prompt de EDIÇÃO para aparências** (gerador do Estúdio, não um arquivo avulso). Coletex apontou que o `6ed3a1`
+  era repetitivo e conflitante: "mesmas proporções" × largura que muda, "evitar mudar a forma", "metade da largura",
+  "85% do quadro" × manter o enquadramento, voz, cartaz e materiais de cenário.
+  - **Agora:** quando o item é uma aparência e a primeira imagem anexada é a da aparência principal, o texto é uma
+    edição.
+    - Começa por "Edite a única imagem anexada… mudando só isto:", com os itens de "O que muda" da ficha.
+    - Segue "Preservar exatamente como na imagem anexada": rosto, cabeça (forma e tamanho) e cor; altura total e
+      comprimento do tronco e dos membros; pose, enquadramento, escala, fundo, luz e acabamento.
+    - A roupa e os acessórios antigos saem.
+    - Sem direção de arte, "Quem é", enquadramento de 85% ou "Evitar" genérico.
+  - Ficha "Depois" rev 4: "O que muda" só com as mudanças. Proporções e o papel no cartaz foram para "Notas", que não
+    entram no prompt.
+  - Regressões incluídas.
+- **Pacote `d30422`:** Jabuticaba "Depois", prompt de edição de 817 caracteres e uma única imagem anexada (a "Antes"
+  R02).
+  - Superados: o `6ed3a1`, antes de gerar, e o `e6b433` (minutos antes; trazia "coroinha" na lista genérica de
+    preservar, corrigido).
+  - Cartaz e vídeo aguardam a nova "Depois".
 - **Próximos passos:**
   1. Coletex gera a etapa 1 no Flow e importa (ou me manda as imagens).
   2. Eu confiro o acabamento e aprovo; monto a etapa 2 (Depois, com a "antes" anexada).
@@ -538,7 +556,7 @@ custo a definir depois, sem serviço pago. Não é dependência da etapa 3. Índ
 
 ## Próxima ação
 
-0. **Prioridade atual:** [ensaio MCP de 1–2 blocos em português](#ensaio-mcp-de-1-2-blocos-em-português--02102026) — **incremento 6 entregue**: etapa 1 das referências feita e aprovada; vídeo `211a4b` registrado; correção `baaa71` não obtida; aguardando Coletex gerar a nova “Depois” só com a “Antes” (pacote `6ed3a1`) (`entrega-ensaio\adaptacao-jabuticaba-bloco01\imagens-referencia\`); antes: a adaptação do bloco 01 (`entrega-ensaio\adaptacao-jabuticaba-bloco01\`) e autorizar o push dos commits locais. Blocos 04–05 da novela aguardam.
+0. **Prioridade atual:** [ensaio MCP de 1–2 blocos em português](#ensaio-mcp-de-1-2-blocos-em-português--02102026) — **incremento 6 entregue**: etapa 1 das referências feita e aprovada; vídeo `211a4b` registrado; correção `baaa71` não obtida; aguardando Coletex gerar a nova “Depois” pelo prompt de edição (pacote `d30422`) (`entrega-ensaio\adaptacao-jabuticaba-bloco01\imagens-referencia\`); antes: a adaptação do bloco 01 (`entrega-ensaio\adaptacao-jabuticaba-bloco01\`) e autorizar o push dos commits locais. Blocos 04–05 da novela aguardam.
 1. **Claude:** aguardando o usuário depois das [correções da revisão de `bf35a4a`](#correções-da-revisão-de-bf35a4a--02102026).
    Decisão pendente do usuário: o que fazer com o defeito do CPython no `accept` (achado novo, abaixo).
    Tudo o que depende do Windows está na [lista do final](#validações-no-windows-acumuladas-para-o-final).

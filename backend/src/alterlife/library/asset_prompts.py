@@ -151,29 +151,64 @@ def _role(
     return f"{KIND_LABEL.get(ref_entity.kind, 'Item')}: {ref_entity.name} ({where}): mantenha igual a esta imagem."
 
 
+PRESERVE = {
+    "character": (
+        "rosto, cabeça (forma e tamanho) e cor da pele;",
+        "altura total e comprimento do tronco, dos braços e das pernas;",
+        "pose, enquadramento, escala, fundo, luz e acabamento.",
+    ),
+    "setting": ("composição, enquadramento, perspectiva, luz e acabamento.",),
+    "prop": ("forma, composição, enquadramento, luz e acabamento.",),
+}
+
+
+def _change_items(spec: str) -> list[str]:
+    """“O que muda” da ficha, um item por frase (ou por ponto e vírgula)."""
+    parts = re.split(r"(?<=[.;])\s+|\n+", spec.strip())
+    return [part.strip().rstrip(".;") for part in parts if part.strip().rstrip(".;")]
+
+
+def _edit_text(entity: EntityView, variant, support: list[SupportImage]) -> str:
+    """Prompt de EDIÇÃO: a imagem da aparência principal é a base; começa pela mudança, depois o que preservar.
+
+    Não repete direção de arte, ficha nem enquadramento: estilo, identidade e enquadramento vêm da imagem anexada.
+    """
+    single = len(support) == 1
+    base = "a única imagem anexada" if single else "a imagem anexada 1"
+    lines = [
+        f"Edição de imagem — {_label(entity, variant.name)}.",
+        f"Edite {base} ({entity.name}, aparência principal) para a aparência “{variant.name}”, mudando só isto:",
+    ]
+    lines += [f"• {item}." for item in _change_items(variant.variant_spec)]
+    lines.append(f"Preservar exatamente como na {'imagem anexada' if single else 'imagem anexada 1'}:")
+    lines += [f"• {item}" for item in PRESERVE.get(entity.kind, PRESERVE["prop"])]
+    if entity.kind == "character":
+        lines.append("A roupa e os acessórios da imagem anexada saem; entram só os descritos acima.")
+    for n, image in enumerate(support[1:], start=2):
+        lines.append(f"Imagem anexada {n}: {image.role_label}")
+    lines.append("Sem texto, letras ou marca d'água.")
+    return "\n".join(lines)
+
+
+def _is_edit(entity: EntityView, variant_id: str | None, support: list[SupportImage]) -> bool:
+    """Aparência com a imagem da principal como base (a primeira anexada) → prompt de edição."""
+    return bool(
+        variant_id and support and support[0].entity_id == entity.id and support[0].variant_id is None
+    )
+
+
 def assemble_asset_text(
     entity: EntityView, variant_id: str | None, art_direction: str, support: list[SupportImage]
 ) -> str:
     variant = next((v for v in entity.variants if v.id == variant_id), None) if variant_id else None
+    if variant is not None and _is_edit(entity, variant_id, support):
+        return _edit_text(entity, variant, support)
     lines = [f"Imagem de referência — {_label(entity, variant.name if variant else None)}"]
     lines.append(f"Direção de arte (igual em todas as imagens deste projeto): {art_direction}")
     lines.append(f"Quem é (não pode mudar): {entity.identity_spec or '(sem descrição)'}")
     if variant is not None:
+        # Aparência sem imagem da principal como base (raro): gera do zero pela ficha.
         lines.append(f"Aparência nesta imagem — “{variant.name}”: {variant.variant_spec}")
-        # Sem descrever a aparência principal: o que é mencionado (e a imagem anexada) tende a ir para o resultado.
-        if entity.kind == "character":
-            lines.append(
-                "Esta aparência é a aparência principal com SÓ as mudanças descritas acima. Da imagem anexada da "
-                "aparência principal, mantenha tudo o que não foi descrito como mudança: cabeça, rosto, cor da pele, "
-                "estatura e proporções do corpo (tamanho da cabeça em relação ao corpo, comprimento do tronco, dos braços "
-                "e das pernas). Mesmo enquadramento e mesma escala da imagem anexada: a cabeça fica do mesmo tamanho no "
-                "quadro. A roupa e os acessórios da aparência principal não entram."
-            )
-        else:
-            lines.append(
-                "Esta aparência é a aparência principal com SÓ as mudanças descritas acima; o resto da imagem anexada da "
-                "aparência principal se mantém."
-            )
     else:
         if entity.style_spec:
             lines.append(f"Aparência nesta imagem (principal): {entity.style_spec}")
