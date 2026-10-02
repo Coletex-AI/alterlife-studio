@@ -501,3 +501,22 @@ def test_fim_da_fala_medido_e_aviso_de_corte_na_montagem(settings, db, store, pi
     assert cut and "a última fala seria cortada" in cut[0]["message"], timeline["issues"]
     clip_view = next(c for c in timeline["clips"] if c["block_id"] == prompt.block_id)
     assert clip_view["speech_end_us"] == result["speech_end_us"]
+
+
+def test_fim_da_fala_pela_energia_com_chao_de_ruido_real():
+    """Regressão: envelopes (dB RMS, 100 ms) medidos nos vídeos reais de 02/10. O silencedetect por amostra não achava
+    silêncio em 3 de 4; pela energia o fim bate com a transcrição. Estalo isolado de 50 ms no fim não conta como fala."""
+    from alterlife.production.flow import last_sound_us
+
+    veo_lite_fim = [-16.6, -28.4, -19.2, -16.1, -23.8, -15.4, -15.9, -23.1, -24.1, -24.8, -19.3, -20.6, -33.2,
+                    -53.9, -52.3, -52.1, -52.6, -54.0]  # fmt: skip
+    # 100 ms por valor; os 13 primeiros (fala) cobrem 6,2–7,5 s nesta janela do vídeo
+    assert last_sound_us(veo_lite_fim, 100_000) == 1_300_000
+    omni_4_refs = [-20.5, -27.9, -54.3, -54.3, -54.3, -54.3, -53.9, -54.3, -54.2, -53.9]
+    assert last_sound_us(omni_4_refs, 100_000) == 200_000
+    com_estalo = [-18.0, -20.0, -52.0, -52.0, -30.0, -52.0, -52.0]  # um estalo de uma janela só
+    assert last_sound_us(com_estalo, 100_000) == 200_000
+    assert last_sound_us([-54.0] * 10, 100_000) is None
+    # Áudio gravado baixo: o limiar acompanha o p90 (fala a −45 dB, ruído a −75 dB).
+    baixo = [-45.0] * 9 + [-75.0] * 3
+    assert last_sound_us(baixo, 50_000) == 450_000

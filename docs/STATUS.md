@@ -167,15 +167,91 @@ bloco 01 continua na revisão 3, rascunho; as propostas pendentes intactas). Com
 - **Testes**: MCP 11; fila/Flow/prompts/montagem afetados passando; interface 135; `ruff` 30 erros (os de base menos 2
   corrigidos no `app.py`).
 
+### Incremento 5 — gerações reais, limite por operação, essenciais, adaptação e fim da fala (02/10/2026)
+
+Pedido: [`entrega-claude/REVISAO-GERACAO-REAL-FLOW-2026-10-02.md`](../../entrega-claude/REVISAO-GERACAO-REAL-FLOW-2026-10-02.md).
+Relatório das gerações: `pesquisa/geracao-real-flow/RELATORIO.md` (fora do repositório).
+
+- **Resultados reais (Coletex gerou à mão; nada importado nem aprovado):** `omni.mp4`, `veo fast.mp4`, `veo lite.mp4`
+  e `omni com 4 referencias.mp4`, guardados como tentativas distintas, com SHA-256 (originais intactos em
+  Downloads). O modelo vem dos nomes dos arquivos e precisa ser confirmado por Coletex. Nas três primeiras o cartaz
+  saiu com outra figura (um homem de chapéu); na de 4 referências, com uma figura verde esguia. “WANTED” aparece nas
+  quatro. A última fala termina entre 6,8 e 7,6 s; o bloco tem 6 s. **Causa da perda do cartaz:** o
+  `prompt-video.txt` do rascunho era um resumo paralelo que omitiu a figura. O pacote antigo foi marcado com
+  `SUPERADO.md`, sem alterar os arquivos.
+- **Limite por operação/modelo** (`domain/flow_capabilities.py`, `GET /api/flow/capabilities`):
+  - imagem: até 3;
+  - vídeo Omni: 4 confirmadas;
+  - Veo Fast e Veo Lite: 3 confirmadas;
+  - vídeo com modelo não informado: 3 confirmadas.
+
+  O máximo do vídeo não é conhecido. A seleção guardada no prompt vai até 8 (teto contra listas absurdas, não limite
+  do Flow). Nada é cortado em silêncio: o excedente aparece como “fora desta operação” no manifesto e no
+  `prompts.txt`, e acima do confirmado há um aviso. A fila de imagens manda 3 e avisa quem ficou de fora. A constante
+  global `MAX_REFERENCES_PER_ITEM` foi removida.
+- **Essenciais por cena** (`PUT /api/prompts/{id}/essentials`, nova revisão): vão primeiro na escolha das imagens e
+  entram no começo do texto exportado (vídeo e imagem), em “Essencial nesta cena (não pode faltar nem mudar)”. Se um
+  essencial fica fora do limite ou sem imagem, há um aviso. Regressão: a figura do cartaz aparece no texto
+  efetivamente exportado.
+- **Modo de exportação:**
+  - Reconstrução (padrão): leva o frame do original como guia de enquadramento.
+  - Adaptação: não leva frame e recusa recortes do vídeo original como identidade (`adaptation_original_crop`). Os
+    recortes do MCP agora se chamam `recorte-do-video-original-<frame>.png`.
+
+  A Produção ganhou a escolha de modelo e modo; o manifesto registra os dois.
+- **Fim da fala** (migração `0012_fim_da_fala.sql`, aplicada no seu banco com o backup
+  `studio-v11-20261002T174816Z.sqlite3`): medido ao importar, pela energia em janelas de 50 ms. A primeira versão
+  usava `silencedetect` e falhava com o ruído real (picos acima de −40 dBFS); a falha foi achada medindo os 4 vídeos
+  reais e foi corrigida com regressão. Nos reais o estúdio mede 7,55 / 7,55 / 7,45 / 6,80 s. A montagem cria o
+  conflito `speech_cut` quando a fala passa do bloco; a Produção mostra “A última fala termina em …”.
+- **Chiado nos VEO** (medido, não escutado):
+  - veo fast: estalos de banda larga nas pausas (~3,4–3,7 s e 5,7–5,8 s);
+  - veo lite: sibilância áspera no “S” de “Só” (~6,2 s), mais rajadas agudas;
+  - omni: saturação gravada (+0,3 dBFS);
+  - omni com 4 referências: o mais limpo.
+
+  As cópias limpas em `limpeza-teste/` baixaram o agudo das pausas em 6–8 dB, com a fala igual; os originais estão
+  intactos. Coletex precisa ouvir.
+- **Adaptação do bloco 01 (criação, não reprodução)** — projeto separado “Piloto — adaptação Jabuticaba (ensaio
+  técnico)” (`c6ef9f3d-e1f7-4618-988d-c13e73f47afe`). Mapeamento:
+  - 6 verde → Jabuticaba (antes: vestido de chita);
+  - 6 esguia do cartaz → Jabuticaba “Depois” (vestido vinho) = **retrato do cartaz**;
+  - 7 → Caju (calado);
+  - rua → feira livre;
+  - WANTED/$6.7M → PROCURA-SE/R$ 500 MIL (texto da cena em português, sem legenda).
+
+  O que foi feito:
+  - **Biblioteca:** 5 imagens próprias desenhadas por Claude (SVG → PNG), nada do original.
+  - **Bloco:** alongado para 0–8 s no Estúdio.
+  - **Proposta pelo MCP:** com o mapeamento, as falas novas em pt-BR terminando até 7 s e direção de áudio explícita.
+    O “Preparar prompt” tinha copiado a observação do original (6, 7, WANTED) para a Ação; a proposta troca tudo.
+  - **Cartaz:** marcado como essencial.
+  - **Pacote `024a32`:** Vídeo — Omni, modo adaptação, 4 imagens com o cartaz primeiro.
+  - **Entrega:** `entrega-ensaio\adaptacao-jabuticaba-bloco01\`.
+- **Ator do agente:** uma segunda instância do estúdio (porta 8799, `ALTERLIFE_REVIEWER="Claude Code — agente (ensaio
+  técnico)"`, mesmo banco). Os 43 eventos do projeto de ensaio estão atribuídos ao agente (42 pela interface, 1 pelo
+  MCP), nenhum a Coletex. **Ressalva:** a decisão gravada pela interface traz `actor_kind: human` com o nome do agente;
+  a interface não tem como marcar “agente”. Pendência abaixo.
+- **Commits locais:** `0750359` (limite, essenciais, adaptação, fim da fala, interface) e o commit deste registro
+  (medição pela energia, view da exportação, documentação). **Sem push**: aguardando a sua autorização.
+
 ### Pendências do ciclo
 
-1. Usuário: revisar e aprovar o que está em `entrega-ensaio\piloto-blocos-01-02\REVISAR.md`; montar o pacote oficial
-   de vídeo; gerar à mão no Flow (sugestão: só o bloco 01 primeiro); importar.
+1. ~~Usuário: revisar o rascunho `entrega-ensaio\piloto-blocos-01-02\` e gerar à mão~~ — **feito (4 gerações reais);
+   o rascunho ficou superado** (`SUPERADO.md`): o texto para o Flow agora sai só do pacote exportado (incremento 5).
 2. Claude: ~~modo de áudio só da adaptação e prévia de um trecho~~ — **implementados no incremento 2**; falta usá-los
    com a mídia real do bloco 01 (conferir arquivo importado, trilha de áudio e a prévia de 6 s).
 3. ~~Repetir com `exemplo-novela.mp4`~~ — **feito até o pacote do Flow** (incremento 4); falta a geração por Coletex, a importação e a prévia com áudio da adaptação (blocos 04–05).
 4. Monitorar o defeito do `accept` do CPython durante o ensaio (decisão do usuário: sem patch nesta rodada; se o
    estúdio parar de responder, registrar e interromper sem reenviar gerações incertas).
+5. **Adaptação do bloco 01 (incremento 5):** Coletex gera à mão `entrega-ensaio\adaptacao-jabuticaba-bloco01\` (Omni,
+   4 imagens na ordem, texto de `prompts/AL-024a32-B01.txt`, 8 s); importa no projeto de ensaio; Claude confere
+   (cartaz = Jabuticaba esguia, PROCURA-SE, fim da fala, ruído) e faz a prévia com áudio da adaptação; Coletex aprova
+   artisticamente. Só então ampliar a integração.
+6. Coletex: confirmar o modelo de cada uma das quatro gerações e ouvir as cópias limpas.
+7. Claude (pendente): a decisão gravada pela interface tem `actor_kind` sempre “human”; a instância do agente devia
+   gravar “agent”. Na página Prompts, um item essencial aparece duas vezes no texto (em “Essencial” e em “Identidade”):
+   é proposital (redundância), mas aumenta o texto em ~500 caracteres.
 
 ## Correções da revisão de bf35a4a — 02/10/2026
 
@@ -331,7 +407,7 @@ custo a definir depois, sem serviço pago. Não é dependência da etapa 3. Índ
 
 ## Próxima ação
 
-0. **Prioridade atual:** [ensaio MCP de 1–2 blocos em português](#ensaio-mcp-de-1-2-blocos-em-português--02102026) — aguardando a revisão do usuário e a geração manual no Flow.
+0. **Prioridade atual:** [ensaio MCP de 1–2 blocos em português](#ensaio-mcp-de-1-2-blocos-em-português--02102026) — **incremento 5 entregue**: aguardando Coletex gerar à mão a adaptação do bloco 01 (`entrega-ensaio\adaptacao-jabuticaba-bloco01\`) e autorizar o push dos commits locais. Blocos 04–05 da novela aguardam.
 1. **Claude:** aguardando o usuário depois das [correções da revisão de `bf35a4a`](#correções-da-revisão-de-bf35a4a--02102026).
    Decisão pendente do usuário: o que fazer com o defeito do CPython no `accept` (achado novo, abaixo).
    Tudo o que depende do Windows está na [lista do final](#validações-no-windows-acumuladas-para-o-final).

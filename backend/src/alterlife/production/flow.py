@@ -13,6 +13,7 @@ import json
 import re
 import secrets
 import sqlite3
+import tempfile
 import uuid
 import zipfile
 from pathlib import Path
@@ -39,7 +40,6 @@ from ..domain.production import (
 )
 from ..domain.timecode import format_seconds_ptbr
 from ..exports.storyboard import slugify
-from ..jobs.process import run_process
 from ..library.images import clean_original_name, inspect_image
 from ..media.probe import find_ffmpeg, probe_media
 from ..projects.service import get_workspace, resolve_file
@@ -556,31 +556,49 @@ def _match_item(
     return export["id"], code, notes
 
 
-SPEECH_SILENCE_DB = -40  # chão de ruído medido nas gerações reais ficou entre -45 e -53 dB
-SPEECH_SILENCE_S = 0.3
+# Fim da fala pela ENERGIA (RMS) em janelas de 50 ms, não por amostra: nas gerações reais de 02/10/2026 o chão de ruído
+# tem RMS de −45 a −55 dB, mas picos acima de −40 dBFS, e o silencedetect (que compara amostra a amostra) não achava
+# silêncio nenhum em 3 de 4 vídeos. Fala nesses vídeos: −14 a −30 dB RMS.
+SPEECH_FLOOR_DB = -40.0  # janela abaixo disso é pausa, ruído ou respiração baixa
+SPEECH_BELOW_P90_DB = 24.0  # áudio gravado baixo: o limiar desce para (p90 − 24 dB)
+SPEECH_MIN_RANGE_DB = 12.0  # sem essa diferença entre fala e fundo, não mede (como a análise de áudio)
+SPEECH_MIN_WINDOWS = 2  # ≥ 100 ms seguidos acima do limiar: um estalo isolado não conta como fala
+
+
+def last_sound_us(db: list[float], window_us: int) -> int | None:
+    """Fim do último trecho com som de fala (≥ 100 ms acima do limiar). None = nenhum trecho assim."""
+    if not db:
+        return None
+    ordered = sorted(db)
+    p10 = ordered[round(0.1 * (len(ordered) - 1))]
+    p90 = ordered[min(len(ordered) - 1, round(0.9 * (len(ordered) - 1)))]
+    if p90 - p10 < SPEECH_MIN_RANGE_DB:
+        return None  # tudo no mesmo nível (só ruído, ou som contínuo): não dá para separar fala de fundo
+    threshold = min(SPEECH_FLOOR_DB, p90 - SPEECH_BELOW_P90_DB)
+    run = 0
+    last = None
+    for index, value in enumerate(db):
+        run = run + 1 if value >= threshold else 0
+        if run >= SPEECH_MIN_WINDOWS:
+            last = index
+    return None if last is None else (last + 1) * window_us
 
 
 def speech_end_us(target: Path, settings: Settings, duration_us: int) -> int | None:
-    """Onde termina o último som acima do silêncio (a última fala), pelo FFmpeg silencedetect. None = não medido."""
+    """Onde termina a última fala do vídeo (energia em janelas de 50 ms). None = não medido ou sem fala."""
+    from ..analysis.audio import envelope, extract_wav  # noqa: PLC0415 - só quando há vídeo com áudio
+
     ffmpeg = find_ffmpeg(settings)
     if ffmpeg is None:
         return None
-    run = run_process(
-        [ffmpeg, "-hide_banner", "-nostdin", "-i", str(target), "-vn",
-         "-af", f"silencedetect=noise={SPEECH_SILENCE_DB}dB:d={SPEECH_SILENCE_S}", "-f", "null", "-"],
-        timeout_s=120,
-    )  # fmt: skip
-    if run.returncode != 0:
-        return None
-    starts = [float(m) for m in re.findall(r"silence_start: (-?[\d.]+)", run.stderr_tail)]
-    ends = [float(m) for m in re.findall(r"silence_end: (-?[\d.]+)", run.stderr_tail)]
-    total = duration_us / 1_000_000
-    if not starts:
-        return duration_us  # som até o fim
-    last_start = starts[-1]
-    if len(ends) < len(starts) or ends[-1] >= total - 0.05:
-        return max(0, round(last_start * 1_000_000))  # silêncio até o fim: a fala acabou ali
-    return duration_us
+    with tempfile.TemporaryDirectory(prefix="alterlife-fala-") as folder:
+        try:
+            wav = extract_wav(ffmpeg, target, 0, Path(folder) / "audio.wav", tracks=1, timeout_s=120)
+            env = envelope(wav)
+        except (DomainError, OSError):
+            return None
+    end = last_sound_us(env.db, env.window_us)
+    return None if end is None else min(end, duration_us)
 
 
 def _probe_video(target: Path, settings: Settings) -> dict[str, Any]:

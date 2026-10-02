@@ -37,3 +37,17 @@ da cena, depois uma por personagem, cenário e objeto. Só as escolhidas precisa
 | Sinopse/trama global, roteiro enriquecido | falta (próximo incremento, depois do ciclo curto) |
 | Pacote de análise para o Claude da assinatura (sem MCP) | falta |
 | Reutilização entre histórias, Notion | depois da primeira entrega real |
+
+## Depois das gerações reais (revisão de 02/10/2026, tarde)
+
+Ordem de saída pedida por Coletex, com a situação:
+
+1. Registrar os resultados e corrigir a exportação, os essenciais e a rastreabilidade — **feito** (STATUS, incremento 5).
+2. Preparar um bloco de adaptação com assets novos, em projeto de ensaio separado, e apresentar as referências
+   próprias e os textos efetivamente exportados — **feito**: `entrega-ensaio\adaptacao-jabuticaba-bloco01\`, pacote `024a32`.
+3. Coletex gera à mão — **aguardando**.
+4. Importar e conferir; Coletex aprova artisticamente; prévia com áudio da adaptação.
+5. Só então ampliar a integração (blocos 04–05 da novela, Notion, reutilização de assets).
+
+Regra nova: **o texto enviado ao Flow é sempre o do pacote exportado pelo estúdio** (`prompts/AL-…txt`), da revisão
+aprovada. Não existe arquivo de texto paralelo resumido.
