@@ -140,7 +140,7 @@ export function FlowQueueSection({ projectId, workspace, onResults }: Props) {
           </span>
         ))}
         <Button size="sm" icon={Link2} disabled={busy} onClick={() => void act(async () => setCode(await api.bridgePairingCode()))}>
-          Código manual
+          Vincular extensão
         </Button>
       </div>
       {code && (
