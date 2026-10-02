@@ -514,8 +514,13 @@ def test_classificacao_pura():
     assert verdict == "proven" and [c.name for c in chosen] == ["a"]
     assert classify_candidates(candidates=[mk("old", "Bloco 01\nIdentidade: x", "w1")], **base)[0] == "none"
     assert classify_candidates(candidates=[mk("taken", "Bloco 01\nIdentidade: x", "w1")], **base)[0] == "none"
+    # Relógio do computador até 2 min adiantado em relação ao Flow: ainda conta; bem antes do envio, não.
     assert (
-        classify_candidates(candidates=[mk("e", "Bloco 01\nIdentidade: x", "w1", dt=-60)], **base)[0]
+        classify_candidates(candidates=[mk("r", "Bloco 01\nIdentidade: x", "w1", dt=-60)], **base)[0]
+        == "proven"
+    )
+    assert (
+        classify_candidates(candidates=[mk("e", "Bloco 01\nIdentidade: x", "w1", dt=-600)], **base)[0]
         == "none"
     )
     assert (

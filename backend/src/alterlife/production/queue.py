@@ -65,8 +65,9 @@ from ..storage.media import MediaStore, UnsafePath
 from . import flow
 
 ACTIVE_RUN = ("ready", "running", "paused")
-# Mídia criada até este tanto antes do envio ainda conta (relógios diferentes entre o computador e o Flow).
-CLOCK_SKEW = timedelta(seconds=10)
+# Mídia criada até este tanto antes do envio ainda conta: o horário do envio vem do relógio do computador e o da
+# mídia, do Flow. A proteção principal é a linha de base (mídias que já existiam antes do clique não contam).
+CLOCK_SKEW = timedelta(minutes=2)
 
 
 def prompt_key(text: str) -> str:
