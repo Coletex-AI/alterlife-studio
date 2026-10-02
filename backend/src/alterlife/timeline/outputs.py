@@ -15,10 +15,12 @@ from typing import Any
 
 from ..config import Settings
 from ..domain.assembly import (
+    PREVIEW_AUDIO_LABELS,
     USABLE_STATUSES,
     AssemblyOutputView,
     FinalizeRequest,
     PackageCheck,
+    PreviewRequest,
     PreviewStarted,
     TimelineView,
 )
@@ -92,6 +94,7 @@ def save_output(
     manifest: dict[str, Any],
     actor: str,
     job_id: str | None = None,
+    complete: bool | None = None,
 ) -> AssemblyOutputView:
     output_id = str(uuid.uuid4())
     now = utc_now()
@@ -106,7 +109,8 @@ def save_output(
                 data_hash.update(chunk)
         sha = data_hash.hexdigest()
         size = file_path.stat().st_size
-    complete = timeline.complete if kind != "final" else True
+    if complete is None:
+        complete = timeline.complete if kind != "final" else True
     with db.transaction() as conn:
         conn.execute(
             "INSERT INTO assembly_outputs (id, project_id, kind, complete, timeline_sha256, manifest_json, "
@@ -132,17 +136,85 @@ def save_output(
 # ------------------------------------------------------------------ prévia
 
 
-def start_preview(db: Database, store: MediaStore, project_id: str, actor: str) -> PreviewStarted:
-    """Põe a prévia na fila. A mesma linha do tempo reaproveita a tarefa (e a prévia) que já existe."""
+def preview_segment(
+    timeline: TimelineView, block_ids: list[str] | None, audio_mode: str = "original"
+) -> tuple[TimelineView, dict[str, Any] | None, list[int]]:
+    """Linha do tempo da prévia: inteira ou só um trecho de blocos vizinhos (tempos a partir de zero).
+
+    Devolve também os blocos sem áudio da adaptação (modo ``adaptation``): eles ficam em silêncio e a prévia é
+    rotulada incompleta. No modo adaptação o aviso de "dupla voz" não se aplica (não há áudio original).
+    """
+    clips = sorted(timeline.clips, key=lambda c: c.timeline_start_us)
+    segment = None
+    if block_ids:
+        wanted = set(block_ids)
+        unknown = wanted - {c.block_id for c in clips}
+        if unknown:
+            raise InvalidOperation(
+                "Bloco inexistente neste projeto.", code="unknown_block", blocks=sorted(unknown)
+            )
+        picked = [i for i, c in enumerate(clips) if c.block_id in wanted]
+        chosen = [clips[i] for i in picked]
+        gaps = any(a.timeline_end_us != b.timeline_start_us for a, b in zip(chosen, chosen[1:], strict=False))
+        if picked != list(range(picked[0], picked[-1] + 1)) or gaps:
+            raise InvalidOperation(
+                "O trecho precisa ser de blocos vizinhos, sem buraco entre eles.",
+                code="segment_not_contiguous",
+            )
+        start, end = chosen[0].timeline_start_us, chosen[-1].timeline_end_us
+        clips = [
+            c.model_copy(update={"timeline_start_us": c.timeline_start_us - start, "timeline_end_us": c.timeline_end_us - start})
+            for c in chosen
+        ]  # fmt: skip
+        segment = {
+            "start_us": start, "end_us": end, "block_ids": [c.block_id for c in chosen],
+            "block_positions": [c.block_position for c in chosen],
+        }  # fmt: skip
+    ids = {c.block_id for c in clips}
+    issues = [
+        i for i in timeline.issues
+        if (i.block_id in ids or (segment is None and i.block_id is None))
+        and not (audio_mode == "adaptation" and i.kind == "double_voice")
+    ]  # fmt: skip
+    silent = (
+        [c.block_position for c in clips if not (c.status in USABLE_STATUSES and c.has_generated_audio)]
+        if audio_mode == "adaptation"
+        else []
+    )
+    complete = (
+        bool(clips)
+        and all(c.status in USABLE_STATUSES for c in clips)
+        and not any(i.severity in ("conflict", "warning") for i in issues)
+        and not silent
+    )
+    duration = (segment["end_us"] - segment["start_us"]) if segment else timeline.duration_us
+    view = timeline.model_copy(
+        update={"clips": clips, "issues": issues, "duration_us": duration, "complete": complete}
+    )
+    return view, segment, silent
+
+
+def start_preview(
+    db: Database, store: MediaStore, project_id: str, actor: str, request: PreviewRequest | None = None
+) -> PreviewStarted:
+    """Põe a prévia na fila. A mesma linha do tempo (e modo e trecho) reaproveita a tarefa que já existe."""
+    request = request or PreviewRequest()
     timeline = get_timeline(db, store, project_id)
+    _, segment, _ = preview_segment(
+        timeline, request.block_ids, request.audio_mode
+    )  # valida o trecho já aqui
+    where = f"{segment['start_us']}-{segment['end_us']}" if segment else "tudo"
     job, created = jobs.enqueue_job(
         db,
         kind=KIND_RENDER_PREVIEW,
         project_id=project_id,
         input_revision=None,
-        idempotency_key=f"previa:{project_id}:{timeline.timeline_sha256}",
-        params={"project_id": project_id, "timeline_sha256": timeline.timeline_sha256, "actor": actor},
-    )
+        idempotency_key=f"previa:{project_id}:{timeline.timeline_sha256}:{request.audio_mode}:{where}",
+        params={
+            "project_id": project_id, "timeline_sha256": timeline.timeline_sha256, "actor": actor,
+            "audio_mode": request.audio_mode, "block_ids": segment["block_ids"] if segment else None,
+        },
+    )  # fmt: skip
     return PreviewStarted(job_id=job.id, reused=not created)
 
 
@@ -154,8 +226,10 @@ def render_preview_now(
     *,
     cancel=None,
     progress=None,
+    audio_mode: str = "original",
+    block_ids: list[str] | None = None,
 ) -> tuple[TimelineView, Path, dict[str, Any]]:
-    """Monta a prévia com a linha do tempo atual e devolve (linha do tempo, arquivo, manifesto)."""
+    """Monta a prévia com a linha do tempo atual e devolve (linha do tempo inteira, arquivo, manifesto)."""
     from ..exports.ffmpeg import preview_size, render_preview, stream_durations
     from ..media.probe import find_ffprobe
 
@@ -166,19 +240,25 @@ def render_preview_now(
     ws = get_workspace(db, store, project_id)
     with db.read() as conn:
         timeline = build_timeline(conn, ws, store)
+    view, segment, silent = preview_segment(timeline, block_ids, audio_mode)
     original = original_media(ws)
     source = source_file(db, store, timeline)
-    files = clip_files(db, store, timeline)
+    files = clip_files(db, store, view)
     size = preview_size(original.width, original.height)
     folder = store.project_dir(project_id) / "montagem" / "previas"
-    name = f"previa{'' if timeline.complete else '-incompleta'}-{timeline.timeline_sha256[:8]}.mp4"
+    mode = "-adaptacao" if audio_mode == "adaptation" else ""
+    where = (
+        f"-blocos-{segment['block_positions'][0]:02d}-{segment['block_positions'][-1]:02d}" if segment else ""
+    )
+    name = f"previa{'' if view.complete else '-incompleta'}{mode}{where}-{timeline.timeline_sha256[:8]}.mp4"
     partial = folder / f".{uuid.uuid4().hex}.parcial.mp4"
     if progress:
         progress(0.1, "Montando a prévia com o FFmpeg…")
     try:
         render_preview(
-            ffmpeg, timeline, source, original.audio_codec is not None, files, size, partial, cancel=cancel
-        )
+            ffmpeg, view, source, original.audio_codec is not None, files, size, partial, cancel=cancel,
+            audio_mode=audio_mode, source_offset_us=segment["start_us"] if segment else 0,
+        )  # fmt: skip
         target = folder / name
         partial.replace(target)
     finally:
@@ -189,17 +269,26 @@ def render_preview_now(
         "file_name": name,
         "size": {"width": size[0], "height": size[1]},
         "measured": measured,
-        "expected_duration_us": timeline.duration_us,
-        "complete": timeline.complete,
-        "issues": [i.message for i in timeline.issues if i.severity in ("conflict", "warning")],
+        "expected_duration_us": view.duration_us,
+        "complete": view.complete,
+        "audio_mode": audio_mode,
+        "audio_label": PREVIEW_AUDIO_LABELS[audio_mode],
+        "original_audio_used": audio_mode == "original" and original.audio_codec is not None,
+        "segment": segment,
+        "silent_blocks": silent,
+        "issues": [i.message for i in view.issues if i.severity in ("conflict", "warning")]
+        + [f"Bloco {p:02d}: sem áudio da adaptação (silêncio na prévia)." for p in silent],
         "clips": [
             {
                 "block_id": c.block_id,
                 "result_id": c.result_id,
                 "status": c.status,
                 "audio_policy": c.audio_policy,
+                "generated_audio_used": c.has_generated_audio
+                and c.status in USABLE_STATUSES
+                and (audio_mode == "adaptation" or c.audio_policy == "generated"),
             }
-            for c in timeline.clips
+            for c in view.clips
         ],
     }
     return timeline, target, manifest

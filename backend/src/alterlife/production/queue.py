@@ -58,9 +58,11 @@ from ..domain.flow_queue import (
 )
 from ..domain.models import ReviewState
 from ..domain.production import FlowExportCreate
+from ..domain.prompts import PromptDependencies, PromptFields
 from ..library.images import inspect_image
 from ..projects.service import resolve_file
 from ..prompts.service import prompt_view_in, prompts_board
+from ..prompts.template import assemble_text
 from ..storage.database import Database, dumps, utc_now
 from ..storage.history import record_history
 from ..storage.media import MediaStore, UnsafePath
@@ -528,7 +530,8 @@ def _revalidate(
     if stale:
         return f"{stale} O pedido antigo não é adaptado: crie uma fila nova com o prompt aprovado.", []
     prompt = prompt_view_in(conn, export_item["prompt_id"])
-    if hashlib.sha256(prompt.text.encode("utf-8")).hexdigest() != export_item["prompt_text_sha256"]:
+    # A fila é de imagens: o texto exportado (e enviado) é o texto para imagem do prompt.
+    if hashlib.sha256(prompt.image_text.encode("utf-8")).hexdigest() != export_item["prompt_text_sha256"]:
         return "O texto do prompt mudou depois da exportação. Crie uma fila nova com o prompt aprovado.", []
     refs, problems, _ = _references(conn, store, run["project_id"], prompt)
     exported = [(r["reference_id"], r["reference_revision"], r["sha256"]) for r in
@@ -546,7 +549,12 @@ def _task(conn: sqlite3.Connection, attempt: sqlite3.Row) -> BridgeTask:
         "SELECT snapshot_json FROM prompt_revisions WHERE prompt_id = ? AND revision = ?",
         (export_item["prompt_id"], export_item["prompt_revision"]),
     ).fetchone()
-    text = json.loads(prompt_text["snapshot_json"])["text"]
+    snapshot = json.loads(prompt_text["snapshot_json"])
+    fields, deps = PromptFields(**snapshot["fields"]), PromptDependencies(**snapshot["dependencies"])
+    # Mesmo texto da exportação de imagem (sem câmera nem falas), na revisão exata do pedido.
+    text = assemble_text(
+        fields, deps.block_position, deps.block_title, deps.block_start_us, deps.block_end_us, mode="image"
+    )
     refs = [QueueReference(**r) for r in json.loads(attempt["references_json"])]
     return BridgeTask(
         attempt_id=attempt["id"], run_id=run["id"], project_id=run["project_id"], export_id=item["export_id"],
@@ -731,7 +739,7 @@ def next_action(db: Database, store: MediaStore, link_id: str) -> NextAction:
                 "SELECT COALESCE(MAX(number), 0) + 1 FROM flow_attempts WHERE run_item_id = ?", (item["id"],)
             ).fetchone()[0]
             export_item = flow._item(conn, item["export_id"], item["item_code"])
-            text = prompt_view_in(conn, export_item["prompt_id"]).text
+            text = prompt_view_in(conn, export_item["prompt_id"]).image_text
             attempt_id = str(uuid.uuid4())
             conn.execute(
                 "INSERT INTO flow_attempts (id, run_item_id, number, state, prompt_text_sha256, prompt_key, "

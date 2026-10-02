@@ -149,6 +149,12 @@ export const PROMPT_FIELDS: { id: PromptField; label: string; hint: string; requ
   { id: "style", label: "Estilo", hint: "como deve parecer na adaptação", required: true },
   { id: "composition", label: "Composição", hint: "enquadramento e formato", required: true },
   { id: "action", label: "Ação", hint: "o que acontece no bloco", required: true },
+  {
+    id: "still",
+    label: "Quadro inicial (imagem)",
+    hint: "a imagem parada que abre a cena; só entra no texto de imagem (vazio = usa a ação)",
+    required: false,
+  },
   { id: "camera", label: "Câmera", hint: "plano e movimento", required: true },
   {
     id: "dialogue",

@@ -105,12 +105,39 @@ de prompts e testes simulados não bastam.
   passaram antes das regressões novas; `test_flow` com as 2 regressões do campo novo → passaram; interface: typecheck
   e 129 testes.
 
+### Incremento 2 — áudio só da adaptação, prévia de um trecho e textos coerentes (02/10/2026)
+
+Decisão do usuário: **fechar primeiro só o bloco 01**; ele revisa e aprova; nada de créditos por Claude.
+
+- **Prévia com áudio só da adaptação** (`audio_mode: "adaptation"`): nenhum áudio original; entra o áudio de cada
+  vídeo gerado aprovado, no tempo do seu bloco; bloco sem esse áudio fica em **silêncio** e a prévia sai
+  “incompleta”, com o aviso “Sem áudio da adaptação (silêncio): bloco NN”. O modo **original** continua o padrão e
+  igual ao de antes (áudio original inteiro + áudio gerado só onde liberado). O aviso de “dupla voz” não se aplica
+  ao modo adaptação.
+- **Prévia de um trecho** (`block_ids`): blocos vizinhos, sem buraco; tempos a partir de zero; o áudio original
+  (no modo original) é cortado no mesmo intervalo. Rótulo, por exemplo, “prévia · bloco 01 · só áudio da adaptação”;
+  o manifesto registra modo, trecho, se o áudio original foi usado e os blocos em silêncio. Interface: Produção →
+  Montagem → “Áudio” e “Trecho: do bloco … até o bloco …”.
+- **Coerência imagem × vídeo:** campo opcional **Quadro inicial (imagem)**; o **texto para imagem** (exportação de
+  imagens, fila automática de imagens e aba Prompts) não leva câmera, falas nem duração e usa o quadro inicial no
+  lugar da ação (ou a ação, se vazio); o **texto para vídeo** leva ação, câmera e as falas pt-BR. Com falas
+  preenchidas, o prompt **não aprova** enquanto “Evitar” pedir “sem voz gerada” (instrução do modelo padrão, que
+  pressupõe o áudio original). A fila automática de imagens passou a conferir e enviar o texto para imagem.
+- **Proposta corrigida do bloco 01** enviada pelo MCP (`a6d8aa2c`), porque o usuário já tinha aceitado a primeira
+  (`24acf3c6`) segundos antes: acrescenta o quadro inicial e deixa “Evitar” só visual (voz/áudio nas falas).
+- Sequência exata para o usuário: `entrega-ensaio\piloto-blocos-01-02\SEQUENCIA-BLOCO-01.md`.
+- **Testes:** backend completo (venv limpo, Python 3.14, FFmpeg com libx264 na sessão) → **538 passaram, 1 pulado,
+  1 xfail** (defeito conhecido do CPython); 3 regressões novas de prévia com **FFmpeg real e o áudio real do piloto**
+  (no modo adaptação a janela 2,5–4 s, onde o original fala em inglês e o clip está em silêncio, mede < −80 dB; no
+  modo original, > −60 dB; trecho do bloco 01 com 6 s medidos), regressão de texto imagem/vídeo e do bloqueio
+  “sem voz gerada”; interface: typecheck e 130 testes; `ruff`: 32 erros, os mesmos da base.
+
 ### Pendências do ciclo
 
 1. Usuário: revisar e aprovar o que está em `entrega-ensaio\piloto-blocos-01-02\REVISAR.md`; montar o pacote oficial
    de vídeo; gerar à mão no Flow (sugestão: só o bloco 01 primeiro); importar.
-2. Claude: modo de áudio **só da adaptação** na prévia (sem a fala original em inglês por baixo) e prévia de **um
-   trecho** (blocos escolhidos) — ainda não implementados; a montagem atual usa sempre o áudio original inteiro.
+2. Claude: ~~modo de áudio só da adaptação e prévia de um trecho~~ — **implementados no incremento 2**; falta usá-los
+   com a mídia real do bloco 01 (conferir arquivo importado, trilha de áudio e a prévia de 6 s).
 3. Depois do trecho real: repetir com um bloco de `exemplo-novela.mp4`.
 4. Monitorar o defeito do `accept` do CPython durante o ensaio (decisão do usuário: sem patch nesta rodada; se o
    estúdio parar de responder, registrar e interromper sem reenviar gerações incertas).

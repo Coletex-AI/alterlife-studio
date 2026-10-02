@@ -27,19 +27,21 @@ class AssemblyHandlers:
 
     def render_preview(self, job: JobView) -> list[Step]:
         project_id = job.params["project_id"]
+        audio_mode = job.params.get("audio_mode") or "original"
+        block_ids = job.params.get("block_ids") or None
         state: dict[str, Any] = {}
 
         def render(ctx: StepContext) -> dict[str, Any]:
             ctx.result["project_id"] = project_id
             timeline, path, manifest = render_preview_now(
                 self.db, self.store, self.settings, project_id, cancel=ctx.cancelled,
-                progress=lambda f, m: ctx.progress(f, m, force=True),
+                progress=lambda f, m: ctx.progress(f, m, force=True), audio_mode=audio_mode, block_ids=block_ids,
             )  # fmt: skip
             state.update(timeline=timeline, path=path, manifest=manifest)
             return {
                 "file": path.name,
                 "timeline_sha256": timeline.timeline_sha256,
-                "complete": timeline.complete,
+                "complete": manifest["complete"],
             }
 
         def save(ctx: StepContext) -> dict[str, Any]:
@@ -49,10 +51,19 @@ class AssemblyHandlers:
             view = save_output(
                 self.db, self.store, project_id=project_id, kind="preview", timeline=state["timeline"],
                 file_path=path, manifest=state["manifest"], actor=job.params.get("actor") or "estúdio", job_id=job.id,
+                complete=state["manifest"]["complete"],
             )  # fmt: skip
             return {"output_id": view.id, "_result": {"project_id": project_id, "output_id": view.id}}
 
         return [
-            Step("render", "Montar a prévia (FFmpeg, áudio original inteiro)", render, weight=5),
+            Step(
+                "render",
+                "Montar a prévia (FFmpeg, "
+                + ("só o áudio da adaptação" if audio_mode == "adaptation" else "áudio original inteiro")
+                + (", trecho" if block_ids else "")
+                + ")",
+                render,
+                weight=5,
+            ),
             Step("save", "Registrar a prévia (nada é aprovado)", save, weight=0.2),
         ]

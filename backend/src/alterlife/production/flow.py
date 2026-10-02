@@ -41,7 +41,6 @@ from ..library.images import clean_original_name, inspect_image
 from ..media.probe import probe_media
 from ..projects.service import get_workspace, resolve_file
 from ..prompts.service import prompt_view_in, prompts_board
-from ..prompts.template import assemble_text
 from ..storage.database import Database, dumps, utc_now
 from ..storage.history import record_history
 from ..storage.media import MediaStore, UnsafePath
@@ -215,18 +214,7 @@ def create_flow_export(
                 prompt_id=prompt.id,
                 prompt_revision=prompt.revision,
                 planned_duration_us=prompt.fields.planned_duration_us,
-                text=(
-                    prompt.text
-                    if data.media_kind == "video"
-                    else assemble_text(
-                        prompt.fields,
-                        block.position,
-                        block.title,
-                        block.source_start_us,
-                        block.source_end_us,
-                        include_dialogue=False,
-                    )
-                ),
+                text=prompt.text if data.media_kind == "video" else prompt.image_text,
                 reference_versions=refs,
                 composition_frame=frame_name,
             )

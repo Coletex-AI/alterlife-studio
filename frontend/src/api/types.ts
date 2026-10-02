@@ -454,7 +454,16 @@ export interface SuggestionsApplied {
 // ------------------------------------------------------------------ etapa 2: prompts
 // Espelha backend/src/alterlife/domain/prompts.py.
 
-export type PromptTextField = "identity" | "style" | "composition" | "action" | "camera" | "dialogue" | "continuity" | "negatives";
+export type PromptTextField =
+  | "identity"
+  | "style"
+  | "composition"
+  | "action"
+  | "still"
+  | "camera"
+  | "dialogue"
+  | "continuity"
+  | "negatives";
 export type PromptField = PromptTextField | "planned_duration_us";
 
 export interface PromptFields {
@@ -462,6 +471,8 @@ export interface PromptFields {
   style: string;
   composition: string;
   action: string;
+  /** Quadro inicial da cena (texto de imagem); opcional. */
+  still?: string;
   camera: string;
   /** Falas da adaptação em pt-BR (opcional; prompts antigos podem não ter). */
   dialogue?: string;
@@ -524,7 +535,10 @@ export interface PromptView {
   block_id: string;
   revision: number;
   fields: PromptFields;
+  /** Texto para vídeo (com as falas pt-BR). */
   text: string;
+  /** Texto para imagem: sem câmera nem falas. */
+  image_text?: string;
   dependencies: PromptDependencies;
   changes: DependencyChange[];
   blockers: ApprovalBlocker[];
@@ -1261,8 +1275,20 @@ export interface AssemblyOutput {
   size_bytes: number | null;
   job_id: string | null;
   measured: { video_us?: number | null; audio_us?: number | null };
+  /** Prévia: "original" (áudio original inteiro) ou "adaptation" (só o áudio dos vídeos gerados). */
+  audio_mode?: PreviewAudioMode;
+  segment?: { start_us: number; end_us: number; block_ids: string[]; block_positions: number[] } | null;
+  silent_blocks?: number[];
   actor: string;
   created_at: string;
+}
+
+export type PreviewAudioMode = "original" | "adaptation";
+
+export interface PreviewOptions {
+  audio_mode: PreviewAudioMode;
+  /** Trecho: blocos vizinhos; omitido = vídeo inteiro. */
+  block_ids?: string[];
 }
 
 export interface SpeechItem {

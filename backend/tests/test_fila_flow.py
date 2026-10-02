@@ -440,7 +440,9 @@ def test_fila_completa_com_referencias_certas_nomes_e_aprovacao_humana(cena, db)
     assert task["action"] == "send"
     t1 = task["task"]
     prompt = get_prompt(db, p1.id)
-    assert t1["text"] == prompt.text and "\n" in t1["text"]  # multilinha = um item só, texto exato
+    # Fila de imagens: o texto para imagem do prompt (sem câmera nem falas); multilinha = um item só, texto exato.
+    assert t1["text"] == prompt.image_text and "\n" in t1["text"]
+    assert "Câmera" not in t1["text"] and "Falas (pt-BR)" not in t1["text"]
     assert "AL-" not in t1["text"] and t1["export_code"] not in t1["text"]  # identificador fica fora do texto
     assert t1["file_stem"] == f"AL-{run['export_code']}-B01_tentativa1"
     assert (t1["item_code"], t1["prompt_id"], t1["prompt_revision"], t1["attempt_number"]) == (

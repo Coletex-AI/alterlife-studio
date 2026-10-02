@@ -9,7 +9,7 @@ A fala nunca é esticada nem cortada.
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -41,6 +41,12 @@ CLIP_STATUS_LABELS: dict[str, str] = {
 }
 # Só estes entram na prévia e no pacote; os demais viram preto na prévia e ficam fora do pacote.
 USABLE_STATUSES: frozenset[str] = frozenset({"ready", "short"})
+PreviewAudioMode = Literal["original", "adaptation"]
+PREVIEW_AUDIO_LABELS: dict[str, str] = {
+    "original": "áudio original inteiro (padrão)",
+    "adaptation": "só o áudio da adaptação (sem o áudio original)",
+}
+
 AUDIO_POLICY_LABELS: dict[str, str] = {
     "mute": "áudio gerado mudo (padrão)",
     "generated": "áudio gerado liberado neste bloco",
@@ -110,6 +116,14 @@ class AssemblyOutputView(BaseModel):
     sha256: str | None
     size_bytes: int | None
     job_id: str | None
+    audio_mode: PreviewAudioMode = Field(default="original", description="Só para prévias.")
+    segment: dict[str, Any] | None = Field(
+        default=None, description="Trecho da prévia (início, fim e blocos); vazio = vídeo inteiro."
+    )
+    silent_blocks: list[int] = Field(
+        default_factory=list,
+        description="Modo adaptação: blocos sem áudio da adaptação (silêncio na prévia).",
+    )
     measured: dict[str, int | None] = Field(
         default_factory=dict, description="Durações medidas na saída (µs): vídeo e áudio."
     )
@@ -150,6 +164,25 @@ class FinalizeRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     expected_timeline_sha256: str = Field(min_length=64, max_length=64)
+
+
+class PreviewRequest(BaseModel):
+    """Opções da prévia. Sem corpo: vídeo inteiro com o áudio original (o comportamento de sempre)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    audio_mode: PreviewAudioMode = Field(
+        default="original",
+        description=(
+            "original: áudio original inteiro + áudio gerado só onde a pessoa liberou. adaptation: nenhum áudio "
+            "original; entra o áudio de cada vídeo gerado aprovado; bloco sem esse áudio fica em silêncio."
+        ),
+    )
+    block_ids: list[str] | None = Field(
+        default=None,
+        max_length=500,
+        description="Trecho: blocos vizinhos, sem buraco; omitido = vídeo inteiro.",
+    )
 
 
 class PreviewStarted(BaseModel):

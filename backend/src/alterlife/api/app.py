@@ -50,6 +50,7 @@ from ..domain.assembly import (
     AudioChoice,
     FinalizeRequest,
     PackageCheck,
+    PreviewRequest,
     PreviewStarted,
     TimelineView,
 )
@@ -1938,8 +1939,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         responses=ERRORS,
         summary="Põe na fila a prévia MP4 (FFmpeg) da linha do tempo atual",
     )
-    def start_assembly_preview(project_id: str) -> PreviewStarted:
-        return assembly.start_preview(db, store, project_id, actor)
+    def start_assembly_preview(project_id: str, body: PreviewRequest | None = None) -> PreviewStarted:
+        return assembly.start_preview(db, store, project_id, actor, body)
 
     @app.post(
         "/api/projects/{project_id}/assembly/capcut",

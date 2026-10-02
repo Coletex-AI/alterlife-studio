@@ -79,6 +79,14 @@ def output_view(
     label = base if complete or row["kind"] == "final" else f"{base} ({INCOMPLETE_LABEL})"
     if row["kind"] == "preview" and not complete:
         label = INCOMPLETE_LABEL
+    segment = manifest.get("segment")
+    if row["kind"] == "preview":
+        positions = (segment or {}).get("block_positions") or []
+        if positions:
+            first, last = positions[0], positions[-1]
+            label += f" · bloco {first:02d}" if first == last else f" · blocos {first:02d}–{last:02d}"
+        if manifest.get("audio_mode") == "adaptation":
+            label += " · só áudio da adaptação"
     return AssemblyOutputView(
         id=row["id"],
         project_id=row["project_id"],
@@ -92,6 +100,9 @@ def output_view(
         sha256=row["sha256"],
         size_bytes=row["size_bytes"],
         job_id=row["job_id"],
+        audio_mode=manifest.get("audio_mode") or "original",
+        segment=segment,
+        silent_blocks=manifest.get("silent_blocks") or [],
         measured=manifest.get("measured") or {},
         actor=row["actor"],
         created_at=row["created_at"],

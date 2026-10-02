@@ -203,6 +203,32 @@ describe("página Produção", () => {
     expect(final).not.toHaveBeenCalled();
   });
 
+  it("prévia: escolhe só o áudio da adaptação e o trecho do bloco 01; o padrão continua original e inteiro", async () => {
+    vi.spyOn(api, "getProject").mockResolvedValue(workspace({ blocks: [BLOCK] }));
+    vi.spyOn(api, "listFlowExports").mockResolvedValue([EXPORT]);
+    vi.spyOn(api, "listResults").mockResolvedValue([]);
+    const silent = { audio_mode: "adaptation" as const, silent_blocks: [1], segment: { start_us: 0, end_us: 5_000_000, block_ids: ["b1"], block_positions: [1] } };
+    vi.spyOn(api, "getTimeline").mockResolvedValue(
+      timeline({
+        outputs: [
+          { id: "o1", project_id: PROJECT, kind: "preview", complete: false, label: "prévia incompleta · bloco 01 · só áudio da adaptação", timeline_sha256: "a".repeat(64), speech_sha256: null, current: true, file_name: "p.mp4", sha256: null, size_bytes: 1, job_id: "j0", measured: { audio_us: 5_000_000, video_us: 5_000_000 }, actor: "Coletex", created_at: "2026-10-02T12:00:00Z", ...silent },
+        ],
+      }),
+    );
+    const start = vi.spyOn(api, "startPreview").mockResolvedValue({ job_id: "j1", reused: false });
+    vi.spyOn(api, "getJob").mockImplementation(() => new Promise(() => {}));
+    const user = userEvent.setup();
+    renderStudio(<ProductionPage projectId={PROJECT} />);
+    const preview = await screen.findByTestId("assembly-preview");
+    expect(preview).toHaveTextContent("só áudio da adaptação");
+    expect(preview).toHaveTextContent("Sem áudio da adaptação (silêncio): bloco(s) 01.");
+    expect(screen.getByLabelText("Áudio")).toHaveValue("original");
+    await user.selectOptions(screen.getByLabelText("Áudio"), "adaptation");
+    await user.selectOptions(screen.getByLabelText("Trecho: do bloco"), "b1");
+    await user.click(screen.getByRole("button", { name: "Montar prévia do trecho" }));
+    await waitFor(() => expect(start).toHaveBeenCalledWith(PROJECT, { audio_mode: "adaptation", block_ids: ["b1"] }));
+  });
+
   it("arquivo inválido mostra o motivo e não deixa aprovar", async () => {
     vi.spyOn(api, "getProject").mockResolvedValue(workspace({ blocks: [BLOCK] }));
     vi.spyOn(api, "listFlowExports").mockResolvedValue([EXPORT]);

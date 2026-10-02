@@ -144,23 +144,31 @@ def assemble_text(
     start_us: int,
     end_us: int,
     *,
-    include_dialogue: bool = True,
+    mode: str = "video",
 ) -> str:
     """Texto final, na ordem dos campos. Campo vazio aparece como “(a definir)”.
 
-    As falas (pt-BR) são opcionais: vazias não aparecem; ``include_dialogue=False`` (texto de imagem) as omite.
+    ``video`` (padrão): todos os campos, menos o quadro inicial; as falas (pt-BR) só aparecem quando preenchidas.
+    ``image``: o que serve a uma imagem parada — sem câmera, sem falas e sem duração; o quadro inicial entra no
+    lugar da ação (se estiver vazio, fica a ação).
     """
     lines = [
         f"Bloco {position:02d} — {title} ({format_seconds_ptbr(start_us)}–{format_seconds_ptbr(end_us)} s)"
     ]
     for name in TEXT_FIELDS:
         value = getattr(fields, name)
-        if name == "dialogue" and (not include_dialogue or not value):
+        if mode == "image":
+            if name in ("camera", "dialogue", "still"):
+                continue
+            if name == "action" and fields.still:
+                name, value = "still", fields.still
+        elif name == "still" or (name == "dialogue" and not value):
             continue
         label = FIELD_LABELS[name]
         if value and "\n" in value:
             lines.append(f"{label}:\n{value}")
         else:
             lines.append(f"{label}: {value or '(a definir)'}")
-    lines.append(f"{FIELD_LABELS['planned_duration_us']}: {_seconds(fields.planned_duration_us)}")
+    if mode != "image":
+        lines.append(f"{FIELD_LABELS['planned_duration_us']}: {_seconds(fields.planned_duration_us)}")
     return "\n".join(lines)

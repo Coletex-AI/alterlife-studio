@@ -434,3 +434,91 @@ def test_conferencia_exige_arquivos_de_apoio_integros(client, db, store, piloto)
     assert old["files_ok"] is False and len(old["differences"]) == 3
     assert all("pacote antigo" in d for d in old["differences"])
     assert client.post(url, content=_rezip(package)).json()["differences"] == []
+
+
+# ------------------------------------------------------------------ modo "só o áudio da adaptação" e trecho
+
+
+def _volume(path: Path, start_s: float, seconds: float) -> float:
+    """Volume médio (dB) de uma janela do arquivo, pelo FFmpeg (silêncio digital ≈ -91 dB)."""
+    import re
+    import subprocess
+
+    from midia_sintetica import FFMPEG
+
+    run = subprocess.run(
+        [FFMPEG, "-hide_banner", "-nostdin", "-ss", f"{start_s}", "-t", f"{seconds}", "-i", str(path),
+         "-af", "volumedetect", "-f", "null", "-"],
+        capture_output=True, text=True, timeout=120,
+    )  # fmt: skip
+    found = re.search(r"mean_volume:\s*(-?[\d.]+|-inf) dB", run.stderr)
+    assert found, run.stderr[-500:]
+    return -120.0 if found.group(1) == "-inf" else float(found.group(1))
+
+
+def _render(client, db, store, settings, project, body) -> dict:
+    started = client.post(f"/api/projects/{project}/assembly/preview", json=body)
+    assert started.status_code == 202, started.text
+    worker = Worker(db, AssemblyHandlers(db, store, settings).as_dict(), lease_s=60, poll_s=0.1)
+    assert worker.run_once() == started.json()["job_id"]
+    job = client.get(f"/api/jobs/{started.json()['job_id']}").json()
+    assert job["status"] == "succeeded", job
+    outputs = client.get(f"/api/projects/{project}/timeline").json()["outputs"]
+    return next(o for o in outputs if o["job_id"] == started.json()["job_id"])
+
+
+@needs_ffmpeg
+def test_previa_do_bloco_com_so_o_audio_da_adaptacao(client, db, store, settings, piloto, tmp_path):  # noqa: F811
+    """O clip gerado tem fala (tom) só em 0–1 s. Na janela 2,5–4 s o original em inglês fala (“She kind of looks
+    like me”): no modo adaptação essa janela sai em silêncio; no modo original, com som."""
+    ws = get_workspace(db, store, piloto)
+    first = sorted(ws.blocks, key=lambda b: b.position)[0]
+    length = (first.source_end_us - first.source_start_us) / S
+    clip = make_video(tmp_path / "gerado.mp4", [("grade", length + 2)], audio=[(0.0, 1.0)]).read_bytes()
+    _approve_results(client, db, store, piloto, {first.position: clip})
+
+    adapt = _render(
+        client, db, store, settings, piloto, {"audio_mode": "adaptation", "block_ids": [first.id]}
+    )
+    assert adapt["audio_mode"] == "adaptation" and adapt["silent_blocks"] == []
+    assert (
+        adapt["segment"]["block_positions"] == [1] and adapt["segment"]["start_us"] == first.source_start_us
+    )
+    assert adapt["label"] == "prévia · bloco 01 · só áudio da adaptação", adapt["label"]
+    assert "-adaptacao-blocos-01-01-" in adapt["file_name"]
+    for key in ("audio_us", "video_us"):
+        assert abs(adapt["measured"][key] - length * S) < 60_000, adapt["measured"]
+    path = tmp_path / "adapt.mp4"
+    path.write_bytes(client.get(f"/api/assembly-outputs/{adapt['id']}/file").content)
+    assert _volume(path, 0.1, 0.8) > -40  # a fala da adaptação (tom do clip) está lá
+    assert _volume(path, 2.5, 1.5) < -80  # sem o inglês original por baixo
+
+    orig = _render(client, db, store, settings, piloto, {"audio_mode": "original", "block_ids": [first.id]})
+    assert orig["audio_mode"] == "original" and orig["label"] == "prévia · bloco 01"
+    path_o = tmp_path / "orig.mp4"
+    path_o.write_bytes(client.get(f"/api/assembly-outputs/{orig['id']}/file").content)
+    assert _volume(path_o, 2.5, 1.5) > -60  # modo original preservado: a fala original continua
+
+
+@needs_ffmpeg
+def test_adaptacao_sem_audio_fica_em_silencio(client, db, store, settings, piloto, tmp_path):  # noqa: F811
+    ws = get_workspace(db, store, piloto)
+    first = sorted(ws.blocks, key=lambda b: b.position)[0]
+    length = (first.source_end_us - first.source_start_us) / S
+    _approve_results(
+        client, db, store, piloto, {first.position: _video(tmp_path, "mudo.mp4", length, audio=False)}
+    )
+    out = _render(client, db, store, settings, piloto, {"audio_mode": "adaptation", "block_ids": [first.id]})
+    assert out["silent_blocks"] == [1] and out["complete"] is False
+    assert out["label"].startswith("prévia incompleta") and "só áudio da adaptação" in out["label"]
+
+
+def test_trecho_precisa_ser_de_blocos_vizinhos(client, db, store, piloto):  # noqa: F811
+    ws = get_workspace(db, store, piloto)
+    b = sorted(ws.blocks, key=lambda x: x.position)
+    gap = client.post(f"/api/projects/{piloto}/assembly/preview", json={"block_ids": [b[0].id, b[2].id]})
+    assert gap.status_code == 422 and gap.json()["detail"]["code"] == "segment_not_contiguous"
+    other = client.post(f"/api/projects/{piloto}/assembly/preview", json={"block_ids": ["nao-existe"]})
+    assert other.status_code == 422 and other.json()["detail"]["code"] == "unknown_block"
+    bad = client.post(f"/api/projects/{piloto}/assembly/preview", json={"audio_mode": "ingles"})
+    assert bad.status_code == 422

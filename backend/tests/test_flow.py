@@ -299,7 +299,11 @@ def test_falas_ptbr_so_no_texto_de_video(settings, db, store, piloto):  # noqa: 
     assert "Falas (pt-BR)" not in prompt.text  # vazio = bloco sem fala, sem "(a definir)"
     fala = "6 verde (provável): “Ela até que parece comigo.”"
     changed = update_prompt(
-        db, prompt.id, prompt.revision, PromptFieldsPatch(dialogue=fala, camera="Plano médio."), "Coletex"
+        db,
+        prompt.id,
+        prompt.revision,
+        PromptFieldsPatch(dialogue=fala, camera="Plano médio.", negatives="Sem legendas."),
+        "Coletex",
     )
     assert changed.fields.dialogue == fala and f"Falas (pt-BR): {fala}" in changed.text
     record_prompt_decision(db, changed.id, changed.revision, D.APPROVED, "Coletex")
@@ -321,3 +325,43 @@ def test_prompt_antigo_sem_falas_continua_abrindo():
     antigo = {"identity": "i", "style": "s", "composition": "c", "action": "a", "camera": "", "continuity": "",
               "negatives": "", "planned_duration_us": 5_500_000}  # fmt: skip
     assert PromptFields(**antigo).dialogue == ""
+
+
+def test_textos_de_imagem_e_video_coerentes_e_falas_sem_voz_gerada_bloqueiam(settings, db, store, piloto):  # noqa: F811
+    """Texto de imagem: sem câmera, sem falas, sem duração; o quadro inicial no lugar da ação. Texto de vídeo: ação,
+    câmera e falas. Falas pt-BR com o "sem voz gerada" do modelo padrão em "Evitar" não aprovam."""
+    from alterlife.domain.models import Decision as D
+    from alterlife.domain.prompts import PromptFieldsPatch as Patch
+    from alterlife.prompts.service import get_prompt, record_prompt_decision
+
+    prompt = _criar(db, store, piloto, 1)
+    assert "sem voz gerada" in prompt.fields.negatives  # o padrão (áudio original na montagem)
+    p = update_prompt(
+        db, prompt.id, prompt.revision,
+        Patch(dialogue="6 verde: “Ela até que parece comigo.”", camera="Dolly-in lento.",
+              still="A 6 verde olha o cartaz com a mão no queixo."),
+        "Coletex",
+    )  # fmt: skip
+    assert not p.can_approve
+    assert any(b.label == "Falas × Evitar" and "sem voz gerada" in b.message for b in p.blockers)
+    assert (
+        "Câmera: Dolly-in lento." in p.text and "Falas (pt-BR):" in p.text and "Quadro inicial" not in p.text
+    )
+    assert "Ação:" in p.text and "Duração planejada" in p.text
+    image = p.image_text
+    assert "Quadro inicial (imagem): A 6 verde olha o cartaz com a mão no queixo." in image
+    for absent in ("Câmera", "Falas (pt-BR)", "Duração planejada", "Ação:"):
+        assert absent not in image, absent
+    fixed = update_prompt(
+        db,
+        p.id,
+        p.revision,
+        Patch(negatives="Sem legendas nem marcas d'água; nenhum texto em inglês."),
+        "Coletex",
+    )
+    assert not any(b.label == "Falas × Evitar" for b in fixed.blockers)
+    record_prompt_decision(db, fixed.id, fixed.revision, D.APPROVED, "Coletex")
+    assert get_prompt(db, fixed.id).review.state.value == "approved"
+    client = TestClient(create_app(settings), base_url=BASE)
+    exported = _export(client, piloto, media_kind="image", block_ids=[fixed.block_id])
+    assert exported["items"][0]["text"] == get_prompt(db, fixed.id).image_text

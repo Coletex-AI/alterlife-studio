@@ -8,6 +8,7 @@ import type {
   PlaywrightStatus,
   PreflightItem,
   QueueItemAction,
+  PreviewOptions,
   QueueRun,
   QueueTransport,
   PackageCheck,
@@ -365,8 +366,8 @@ export const api = {
   getTimeline: (projectId: string) => request<TimelineView>("GET", `/api/projects/${enc(projectId)}/timeline`),
   setTimelineAudio: (projectId: string, blockId: string, policy: AudioPolicy) =>
     request<TimelineView>("PUT", `/api/projects/${enc(projectId)}/timeline/blocks/${enc(blockId)}/audio`, { policy }),
-  startPreview: (projectId: string) =>
-    request<{ job_id: string; reused: boolean }>("POST", `/api/projects/${enc(projectId)}/assembly/preview`),
+  startPreview: (projectId: string, options?: PreviewOptions) =>
+    request<{ job_id: string; reused: boolean }>("POST", `/api/projects/${enc(projectId)}/assembly/preview`, options),
   createCapcutPackage: (projectId: string) => request<AssemblyOutput>("POST", `/api/projects/${enc(projectId)}/assembly/capcut`),
   verifyCapcutPackage: (projectId: string, file: File) =>
     request<PackageCheck>("POST", `/api/projects/${enc(projectId)}/assembly/capcut/verify`, undefined, {

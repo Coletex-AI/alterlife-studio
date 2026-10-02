@@ -14,6 +14,7 @@ Regras:
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 import uuid
 from dataclasses import dataclass
@@ -60,6 +61,8 @@ from .template import (
     draft_fields,
 )
 
+# Instrução do modelo padrão que contradiz falas geradas no vídeo.
+NO_VOICE = re.compile(r"sem\s+voz\s+gerada", re.IGNORECASE)
 STATE_WORDS = {
     ReviewState.NEEDS_REVIEW: "precisa revisar",
     ReviewState.DRAFT: "rascunho",
@@ -397,6 +400,15 @@ def _blockers(
                             f"(agora: {STATE_WORDS[state]}).",
                         )
                     )
+    if fields.dialogue.strip() and NO_VOICE.search(fields.negatives):
+        blockers.append(
+            ApprovalBlocker(
+                kind="field",
+                label="Falas × Evitar",
+                message="As falas (pt-BR) estão preenchidas, mas “Evitar” ainda pede “sem voz gerada”. Tire essa "
+                "instrução de “Evitar”: as falas da adaptação são geradas junto com o vídeo.",
+            )
+        )
     missing = [
         FIELD_LABELS[name].lower() for name in REQUIRED_FOR_APPROVAL if not getattr(fields, name).strip()
     ]
@@ -435,6 +447,14 @@ def _view(ctx: _Context, prompt: sqlite3.Row, rev_row: sqlite3.Row, pending: int
         revision=prompt["revision"],
         fields=fields,
         text=text,
+        image_text=assemble_text(
+            fields,
+            deps.block_position,
+            deps.block_title,
+            deps.block_start_us,
+            deps.block_end_us,
+            mode="image",
+        ),
         dependencies=deps,
         changes=changes,
         blockers=blockers,

@@ -4,7 +4,7 @@
 import { Clapperboard, Download, Film, FileSearch, Flag, PackageOpen } from "lucide-react";
 import { useRef, useState } from "react";
 import { api, ApiError, errorMessage, urls } from "../../api/client";
-import type { AssemblyOutput, PackageCheck, TimelineClip, TimelineView } from "../../api/types";
+import type { AssemblyOutput, PackageCheck, PreviewAudioMode, TimelineClip, TimelineView } from "../../api/types";
 import { useConfirm, useToast } from "../../components/feedback";
 import { JobProgress } from "../../components/JobProgress";
 import { Button, Callout, Section, cx } from "../../components/ui";
@@ -29,6 +29,9 @@ export function AssemblySection({ projectId, timeline }: { projectId: string; ti
   const [error, setError] = useState<string | null>(null);
   const [check, setCheck] = useState<PackageCheck | null>(null);
   const checkInput = useRef<HTMLInputElement>(null);
+  const [audioMode, setAudioMode] = useState<PreviewAudioMode>("original");
+  const [fromBlock, setFromBlock] = useState<string>("");
+  const [toBlock, setToBlock] = useState<string>("");
   const data = timeline.data;
   if (!data) {
     return (
@@ -58,6 +61,11 @@ export function AssemblySection({ projectId, timeline }: { projectId: string; ti
   }
 
   const preview = latest(data.outputs, "preview");
+  const ordered = [...data.clips].sort((a, b) => a.timeline_start_us - b.timeline_start_us);
+  const fromIndex = ordered.findIndex((c) => c.block_id === fromBlock);
+  const toIndex = ordered.findIndex((c) => c.block_id === (toBlock || fromBlock));
+  const segmentIds = fromIndex >= 0 && toIndex >= fromIndex ? ordered.slice(fromIndex, toIndex + 1).map((c) => c.block_id) : undefined;
+  const badSegment = fromIndex >= 0 && toIndex < fromIndex;
   const capcut = latest(data.outputs, "capcut");
   const infos = data.issues.filter((i) => i.severity === "info");
   // Muitos blocos sem cena viram uma linha só (a lista por bloco está na tabela abaixo).
@@ -149,20 +157,56 @@ export function AssemblySection({ projectId, timeline }: { projectId: string; ti
       )}
 
       <h4 className="subhead">Prévia MP4</h4>
-      <p className="small muted">Junta o que já está aprovado sobre o áudio original para conferir sequência e sincronia. Cena faltando aparece cinza; trecho sem imagem, preto.</p>
+      <p className="small muted">Junta o que já está aprovado para conferir sequência e sincronia. Cena faltando aparece cinza; trecho sem imagem, preto.</p>
+      <div className="button-row" data-testid="preview-options">
+        <label className="field field--inline">
+          <span className="field__label">Áudio</span>
+          <select value={audioMode} onChange={(e) => setAudioMode(e.target.value as PreviewAudioMode)}>
+            <option value="original">Original inteiro (padrão)</option>
+            <option value="adaptation">Só o da adaptação (sem o original)</option>
+          </select>
+        </label>
+        <label className="field field--inline">
+          <span className="field__label">Trecho: do bloco</span>
+          <select value={fromBlock} onChange={(e) => setFromBlock(e.target.value)}>
+            <option value="">Vídeo inteiro</option>
+            {ordered.map((c) => (
+              <option key={c.block_id} value={c.block_id}>
+                {String(c.block_position).padStart(2, "0")} · {c.block_title}
+              </option>
+            ))}
+          </select>
+        </label>
+        {fromBlock && (
+          <label className="field field--inline">
+            <span className="field__label">até o bloco</span>
+            <select value={toBlock || fromBlock} onChange={(e) => setToBlock(e.target.value)}>
+              {ordered.map((c) => (
+                <option key={c.block_id} value={c.block_id}>
+                  {String(c.block_position).padStart(2, "0")} · {c.block_title}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+      </div>
+      {audioMode === "adaptation" && (
+        <p className="small muted">Sem o áudio original: entra a fala gerada em cada vídeo aprovado; bloco sem vídeo com áudio fica em silêncio (e a prévia sai incompleta).</p>
+      )}
+      {badSegment && <p className="small result-card__warn">O bloco final do trecho vem antes do inicial.</p>}
       <div className="button-row">
         <Button
           variant="primary"
           icon={Film}
-          disabled={busy !== null || jobId !== null}
+          disabled={busy !== null || jobId !== null || badSegment}
           onClick={() =>
             void act("preview", async () => {
-              const started = await api.startPreview(projectId);
+              const started = await api.startPreview(projectId, { audio_mode: audioMode, ...(segmentIds ? { block_ids: segmentIds } : {}) });
               setJobId(started.job_id);
             })
           }
         >
-          {data.complete ? "Montar prévia" : "Montar prévia incompleta"}
+          {segmentIds ? "Montar prévia do trecho" : data.complete ? "Montar prévia" : "Montar prévia incompleta"}
         </Button>
       </div>
       {jobId && (
@@ -190,6 +234,11 @@ export function AssemblySection({ projectId, timeline }: { projectId: string; ti
               {preview.measured.audio_us != null && ` · áudio ${secs(preview.measured.audio_us)}`}
               {preview.measured.video_us != null && ` · vídeo ${secs(preview.measured.video_us)}`}
             </p>
+            {preview.silent_blocks && preview.silent_blocks.length > 0 && (
+              <p className="small result-card__warn">
+                Sem áudio da adaptação (silêncio): bloco(s) {preview.silent_blocks.map((p) => String(p).padStart(2, "0")).join(", ")}.
+              </p>
+            )}
             <a className="link-button" href={urls.assemblyOutput(preview.id, true)} download>
               <Download aria-hidden="true" size={14} /> Baixar prévia
             </a>

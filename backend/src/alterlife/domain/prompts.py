@@ -15,7 +15,9 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from .library import CastMember, EntityKind
 from .models import ReviewInfo, ReviewState, _clean_text, _omissible, _reject_null
 
-TEXT_FIELDS = ("identity", "style", "composition", "action", "camera", "dialogue", "continuity", "negatives")
+TEXT_FIELDS = (
+    "identity", "style", "composition", "action", "still", "camera", "dialogue", "continuity", "negatives",
+)  # fmt: skip
 ALL_FIELDS = (*TEXT_FIELDS, "planned_duration_us")
 # Sem estes campos preenchidos o prompt não pode ser aprovado (continuidade e negativos são opcionais).
 REQUIRED_FOR_APPROVAL = ("identity", "style", "composition", "action", "camera")
@@ -24,6 +26,7 @@ FIELD_LABELS = {
     "style": "Estilo",
     "composition": "Composição",
     "action": "Ação",
+    "still": "Quadro inicial (imagem)",
     "camera": "Câmera",
     "dialogue": "Falas (pt-BR)",
     "continuity": "Continuidade",
@@ -48,6 +51,14 @@ class PromptFields(BaseModel):
     style: str = Field(default="", max_length=MAX_FIELD_CHARS, description="Estilo visual da adaptação.")
     composition: str = Field(default="", max_length=MAX_FIELD_CHARS, description="Enquadramento e formato.")
     action: str = Field(default="", max_length=MAX_FIELD_CHARS, description="O que acontece no bloco.")
+    still: str = Field(
+        default="",
+        max_length=MAX_FIELD_CHARS,
+        description=(
+            "A imagem parada que abre a cena (para gerar a imagem ou o quadro inicial do vídeo). Entra só no texto "
+            "de imagem, no lugar da ação; vazio = o texto de imagem usa a ação."
+        ),
+    )
     camera: str = Field(default="", max_length=MAX_FIELD_CHARS, description="Plano e movimento de câmera.")
     dialogue: str = Field(
         default="",
@@ -80,6 +91,7 @@ class PromptFieldsPatch(BaseModel):
     style: str | None = _omissible(max_length=MAX_FIELD_CHARS)
     composition: str | None = _omissible(max_length=MAX_FIELD_CHARS)
     action: str | None = _omissible(max_length=MAX_FIELD_CHARS)
+    still: str | None = _omissible(max_length=MAX_FIELD_CHARS)
     camera: str | None = _omissible(max_length=MAX_FIELD_CHARS)
     dialogue: str | None = _omissible(max_length=MAX_FIELD_CHARS)
     continuity: str | None = _omissible(max_length=MAX_FIELD_CHARS)
@@ -163,7 +175,13 @@ class PromptView(BaseModel):
     block_id: str
     revision: int
     fields: PromptFields
-    text: str = Field(description="Texto final montado a partir dos campos (para copiar ou exportar).")
+    text: str = Field(
+        description="Texto final para vídeo, montado a partir dos campos (para copiar ou exportar)."
+    )
+    image_text: str = Field(
+        default="",
+        description="Texto final para imagem: sem câmera nem falas; o quadro inicial (ou a ação) no lugar da ação.",
+    )
     dependencies: PromptDependencies
     changes: list[DependencyChange] = Field(
         description="Dependências que mudaram desde esta revisão. Com aprovação, ela fica desatualizada."

@@ -3,8 +3,12 @@ sincronia antes de montar no CapCut. Não é a montagem final e não gera nada p
 
 - Imagem: o clip aprovado de cada bloco, cortado no fim do bloco; o que falta do bloco fica **preto**; bloco sem
   resultado fica **cinza escuro** (cena faltando). Tudo no mesmo tamanho e a 30 quadros por segundo.
-- Som: o **áudio original inteiro**, do começo ao fim, sem corte nem mudança de velocidade. O áudio dos clips só
-  entra nos blocos em que a pessoa liberou; no resto fica mudo.
+- Som, modo ``original`` (padrão): o **áudio original inteiro**, do começo ao fim, sem corte nem mudança de
+  velocidade. O áudio dos clips só entra nos blocos em que a pessoa liberou; no resto fica mudo.
+- Som, modo ``adaptation``: **nenhum áudio original**; entra o áudio de cada vídeo gerado aprovado (a fala da
+  adaptação), no tempo do seu bloco; bloco sem esse áudio fica em silêncio.
+- Trecho: a linha do tempo recebida já pode ser só de alguns blocos (tempos a partir de zero); o áudio original,
+  quando usado, é cortado a partir de ``source_offset_us``.
 """
 
 from __future__ import annotations
@@ -44,6 +48,9 @@ def preview_args(
     clip_files: dict[str, Path],
     size: tuple[int, int],
     out: Path,
+    *,
+    audio_mode: str = "original",
+    source_offset_us: int = 0,
 ) -> list[str]:
     """Argumentos do FFmpeg (sem shell). ``clip_files``: arquivo de cada resultado usado, pelo id."""
     w, h = size
@@ -84,7 +91,8 @@ def preview_args(
                 f"[{index}:v]trim=end={_sec(clip.source_out_us)},setpts=PTS-STARTPTS,{fit},"
                 f"tpad=stop_mode=add:stop_duration={pad}:color={FILL_COLOR},trim=duration={_sec(length)}[v{index}]"
             )
-            if clip.audio_policy == "generated" and clip.has_generated_audio:
+            wanted = clip.audio_policy == "generated" if audio_mode == "original" else True
+            if wanted and clip.has_generated_audio:
                 delay = round(clip.timeline_start_us / 1000)
                 chains.append(
                     f"[{index}:a:0]atrim=end={_sec(clip.source_out_us)},asetpts=PTS-STARTPTS,aresample=48000,"
@@ -98,10 +106,15 @@ def preview_args(
 
     total = _sec(timeline.duration_us)
     chains.append(f"{''.join(labels)}concat=n={len(labels)}:v=1:a=0,trim=duration={total}[vout]")
-    if source_has_audio:
+    if audio_mode == "original" and source_has_audio:
         inputs.extend(["-i", str(source)])
-        chains.append(f"[{index}:a:0]aresample=48000,aformat=channel_layouts=stereo[orig]")
-    else:
+        trim = (
+            f"atrim=start={_sec(source_offset_us)}:duration={total},asetpts=PTS-STARTPTS,"
+            if source_offset_us
+            else ""
+        )
+        chains.append(f"[{index}:a:0]{trim}aresample=48000,aformat=channel_layouts=stereo[orig]")
+    else:  # sem áudio original (o vídeo não tem, ou modo adaptação): base de silêncio na duração da prévia
         inputs.extend(["-f", "lavfi", "-t", total, "-i", "anullsrc=r=48000:cl=stereo"])
         chains.append(f"[{index}:a]anull[orig]")
     if generated_audio:
@@ -111,6 +124,8 @@ def preview_args(
     else:
         chains.append("[orig]anull[aout]")
     title = "AlterLife — prévia" + ("" if timeline.complete else " incompleta")
+    if audio_mode == "adaptation":
+        title += " (áudio da adaptação)"
     return [
         ffmpeg, "-hide_banner", "-nostdin", "-loglevel", "error", "-y",
         *inputs,
@@ -134,9 +149,14 @@ def render_preview(
     out: Path,
     *,
     cancel: Callable[[], bool] | None = None,
+    audio_mode: str = "original",
+    source_offset_us: int = 0,
 ) -> Path:
     out.parent.mkdir(parents=True, exist_ok=True)
-    args = preview_args(ffmpeg, timeline, source, source_has_audio, clip_files, size, out)
+    args = preview_args(
+        ffmpeg, timeline, source, source_has_audio, clip_files, size, out,
+        audio_mode=audio_mode, source_offset_us=source_offset_us,
+    )  # fmt: skip
     timeout = max(300.0, timeline.duration_us / 1_000_000 * 20)
     run = run_process(args, timeout_s=timeout, cancel=cancel)
     if run.returncode != 0 or not out.is_file():

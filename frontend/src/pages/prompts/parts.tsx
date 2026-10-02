@@ -339,6 +339,7 @@ export function draftFrom(fields: PromptFields): FieldsDraft {
     style: fields.style,
     composition: fields.composition,
     action: fields.action,
+    still: fields.still ?? "",
     camera: fields.camera,
     dialogue: fields.dialogue ?? "",
     continuity: fields.continuity,
@@ -372,21 +373,47 @@ export function PromptText({ prompt }: { prompt: PromptView }) {
       notify("Não foi possível copiar automaticamente: selecione o texto e copie.", "info");
     }
   }
+  async function copyImage() {
+    try {
+      await navigator.clipboard.writeText(prompt.image_text ?? "");
+      notify("Texto para imagem copiado.");
+    } catch {
+      notify("Não foi possível copiar automaticamente: selecione o texto e copie.", "info");
+    }
+  }
   return (
-    <Section
-      icon={Clipboard}
-      title="Texto final"
-      hint={`Montado a partir dos campos salvos (revisão ${prompt.revision}). Para usar fora do estúdio.`}
-      actions={
-        <Button size="sm" variant="ghost" icon={Clipboard} onClick={() => void copy()}>
-          Copiar
-        </Button>
-      }
-    >
-      <pre className="prompt-text" data-testid="prompt-text">
-        {prompt.text}
-      </pre>
-    </Section>
+    <>
+      <Section
+        icon={Clipboard}
+        title="Texto final para vídeo"
+        hint={`Montado a partir dos campos salvos (revisão ${prompt.revision}), com as falas (pt-BR). Para usar fora do estúdio.`}
+        actions={
+          <Button size="sm" variant="ghost" icon={Clipboard} onClick={() => void copy()}>
+            Copiar
+          </Button>
+        }
+      >
+        <pre className="prompt-text" data-testid="prompt-text">
+          {prompt.text}
+        </pre>
+      </Section>
+      {prompt.image_text && (
+        <Section
+          icon={Clipboard}
+          title="Texto final para imagem"
+          hint="Sem câmera nem falas; o quadro inicial (ou a ação) descreve a imagem parada."
+          actions={
+            <Button size="sm" variant="ghost" icon={Clipboard} onClick={() => void copyImage()}>
+              Copiar
+            </Button>
+          }
+        >
+          <pre className="prompt-text" data-testid="prompt-image-text">
+            {prompt.image_text}
+          </pre>
+        </Section>
+      )}
+    </>
   );
 }
 
