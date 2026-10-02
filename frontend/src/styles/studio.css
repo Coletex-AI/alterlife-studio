@@ -1859,3 +1859,56 @@
 .sound-item .button-row {
   margin-top: 2px;
 }
+
+/* ------------------------------------------------------------------ aba Direção (voz → rascunho → instrução) */
+
+.direction {
+  display: grid;
+  gap: var(--space-3, 12px);
+}
+.recorder {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+}
+.recorder__title {
+  margin: 0;
+  font-size: 1rem;
+}
+.recorder__live {
+  font-weight: 600;
+  color: var(--danger, #b42318);
+}
+.recorder audio,
+.note-item audio {
+  width: 100%;
+  max-width: 420px;
+}
+.note-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.note-item {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+}
+.note-item--discarded {
+  opacity: 0.75;
+}
+.note-item__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+.note-item__text {
+  margin: 0;
+  white-space: pre-wrap;
+}
+.note-item__warn {
+  color: var(--warning-text, inherit);
+}

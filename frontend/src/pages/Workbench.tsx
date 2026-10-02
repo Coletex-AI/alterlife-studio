@@ -29,6 +29,7 @@ import { PlayerProvider, usePlayer } from "../components/player";
 import { AggregateStatus, ReviewMeter } from "../components/ReviewStatus";
 import { BlockDetails, BlockList } from "../components/StoryboardEditor";
 import { Timeline } from "../components/Timeline";
+import { DirectionNotes } from "../components/DirectionNotes";
 import { SoundAnnotations } from "../components/SoundAnnotations";
 import { TranscriptEditor } from "../components/TranscriptEditor";
 import { Button, Callout, cx, EmptyState, Kbd } from "../components/ui";
@@ -38,7 +39,7 @@ import { NavLink, paths, replaceHash, useLeaveGuard, useNavigation } from "../na
 import { formatDateTime, formatSeconds } from "../lib/time";
 import { useResource } from "../lib/useResource";
 
-type Tab = "storyboard" | "transcricao" | "sons" | "historico";
+type Tab = "storyboard" | "transcricao" | "sons" | "direcao" | "historico";
 
 const GUIDE_KEY = "alterlife.guia-estudio";
 
@@ -440,6 +441,7 @@ function ReviewScreen({ workspace, initialBlockId, initialTimeUs, reloading, rel
     },
     { id: "transcricao", label: "Transcrição", pending: transcriptPending },
     { id: "sons", label: "Sons", srSuffix: "fora das falas" },
+    { id: "direcao", label: "Direção", srSuffix: "notas por voz ou texto" },
     { id: "historico", label: "Histórico", srSuffix: "do projeto" },
   ];
 
@@ -648,6 +650,12 @@ function ReviewScreen({ workspace, initialBlockId, initialTimeUs, reloading, rel
             </section>
           )}
 
+          {tab === "direcao" && (
+            <section id="panel-direcao" role="tabpanel" aria-labelledby="tab-direcao" className="tabpanel">
+              <DirectionNotes projectId={project.id} blocks={workspace.blocks} onDirtyChange={setDirty} />
+            </section>
+          )}
+
           {tab === "historico" && (
             <section id="panel-historico" role="tabpanel" aria-labelledby="tab-historico" className="tabpanel">
               <ProjectHistory
@@ -686,6 +694,13 @@ const EVENT_GROUPS: Record<string, { label: string; tone: string }> = {
   sound_annotation_reopened: { label: "Sons", tone: "draft" },
   sound_annotation_deleted: { label: "Sons", tone: "rejected" },
   sound_annotations_suggested: { label: "Sons", tone: "neutral" },
+  direction_note_created: { label: "Direção", tone: "draft" },
+  direction_note_recorded: { label: "Direção", tone: "accent" },
+  direction_note_transcribed: { label: "Direção", tone: "neutral" },
+  direction_note_edited: { label: "Direção", tone: "draft" },
+  direction_note_confirmed: { label: "Direção", tone: "approved" },
+  direction_note_discarded: { label: "Direção", tone: "rejected" },
+  direction_note_reopened: { label: "Direção", tone: "draft" },
   compat_copy_created: { label: "Mídia", tone: "accent" },
   library_entity_created: { label: "Biblioteca", tone: "accent" },
   library_entity_updated: { label: "Biblioteca", tone: "draft" },

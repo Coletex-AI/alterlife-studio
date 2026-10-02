@@ -238,7 +238,7 @@ test("piloto: exemplo, percurso, prompt com pendências resolvidas pelo link, de
 
   // 6. Estúdio continua com a cena escolhida e registra o histórico; tema claro e notebook 1280×720.
   await projectNav(page).getByRole("link", { name: /^Estúdio/ }).click();
-  await expect(page.getByRole("tablist", { name: "Áreas de revisão" }).getByRole("tab")).toHaveCount(4);
+  await expect(page.getByRole("tablist", { name: "Áreas de revisão" }).getByRole("tab")).toHaveCount(5);
   await page.getByRole("tab", { name: /Histórico do projeto/ }).click();
   await expect(page.getByText(/6 verde/).first()).toBeVisible();
   await page.getByRole("button", { name: "Tema claro" }).click();

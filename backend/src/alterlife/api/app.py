@@ -32,6 +32,8 @@ from ..analysis import sounds as sounds_service
 from ..analysis import store as analysis_store
 from ..analysis.jobs import Handlers, enqueue_analysis, enqueue_url_import
 from ..config import Settings, load_settings
+from ..direction import service as direction
+from ..direction.jobs import VoiceHandlers
 from ..domain.analysis import (
     AnalysisParams,
     AnalysisRunSummary,
@@ -39,6 +41,13 @@ from ..domain.analysis import (
     AnalyzeRequest,
     FramesAdopt,
     UrlImportRequest,
+)
+from ..domain.direction import (
+    DirectionNoteCreate,
+    DirectionNoteDecision,
+    DirectionNotePatch,
+    DirectionNoteView,
+    VoiceNoteCreated,
 )
 from ..domain.errors import DomainError, ImportRejected, InvalidOperation, PayloadTooLarge, ToolUnavailable
 from ..domain.jobs import JobView
@@ -154,6 +163,7 @@ MAX_JSON_BODY_BYTES = 2 * 1024 * 1024
 MAX_UPLOAD_BODY_BYTES = MAX_REFERENCE_IMAGE_BYTES + 64 * 1024
 _UPLOAD_PATH = re.compile(r"^/api/projects/[^/]+/library/uploads$")
 _VIDEO_UPLOAD_PATH = "/api/imports/video"
+_VOICE_UPLOAD_PATH = re.compile(r"^/api/projects/[^/]+/direction-notes/voice$")
 LIBRARY_SUBJECTS = {SubjectType.LIBRARY_ENTITY, SubjectType.LIBRARY_VARIANT, SubjectType.LIBRARY_REFERENCE}
 IMAGE_BODY = {
     "required": True,
@@ -235,7 +245,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     store = MediaStore(settings.projects_dir)
     actor = settings.reviewer_name
     handlers = Handlers(db, store, settings, actor)
-    worker = Worker(db, handlers.as_dict(), lease_s=60, poll_s=1.0)
+    voice = VoiceHandlers(db, store, settings)
+    worker = Worker(db, {**handlers.as_dict(), **voice.as_dict()}, lease_s=60, poll_s=1.0)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -277,6 +288,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "description": "Vídeo novo por arquivo ou link e análise revisável (etapa 3).",
             },
             {
+                "name": "direção",
+                "description": "Notas de direção por voz (transcrição local editável) ou digitadas; só valem após confirmação.",
+            },
+            {
                 "name": "sons",
                 "description": "Anotações de sons (riso, música...) separadas das falas; sugestões com origem e incerteza.",
             },
@@ -303,6 +318,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 limit = settings.max_video_upload_bytes
             elif _UPLOAD_PATH.match(request.url.path):
                 limit = MAX_UPLOAD_BODY_BYTES
+            elif _VOICE_UPLOAD_PATH.match(request.url.path):
+                limit = direction.MAX_VOICE_BYTES + 64 * 1024
             else:
                 limit = MAX_JSON_BODY_BYTES
             if length is not None and length.isdigit() and int(length) > limit:
@@ -1430,6 +1447,133 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     def suggest_sounds(run_id: str) -> SoundSuggestionsResult:
         return sounds_service.suggest_from_run(db, run_id, actor)
+
+    # ------------------------------------------------------------ notas de direção (voz)
+
+    @app.get(
+        "/api/projects/{project_id}/direction-notes",
+        tags=["direção"],
+        response_model=list[DirectionNoteView],
+        operation_id="list_direction_notes",
+        responses=ERRORS,
+    )
+    def list_direction_notes(project_id: str) -> list[DirectionNoteView]:
+        return direction.list_notes(db, project_id)
+
+    @app.post(
+        "/api/projects/{project_id}/direction-notes",
+        tags=["direção"],
+        response_model=DirectionNoteView,
+        status_code=201,
+        operation_id="create_direction_note",
+        responses=ERRORS,
+        summary="Escreve uma nota de direção (rascunho até a confirmação)",
+    )
+    def add_direction_note(project_id: str, body: DirectionNoteCreate) -> DirectionNoteView:
+        return direction.create_typed_note(db, project_id, body, actor)
+
+    @app.post(
+        "/api/projects/{project_id}/direction-notes/voice",
+        tags=["direção"],
+        response_model=VoiceNoteCreated,
+        status_code=201,
+        operation_id="record_direction_note",
+        responses={**ERRORS, 413: {"description": "Gravação grande demais."}},
+        summary="Envia uma gravação curta; a transcrição local preenche um rascunho editável",
+        openapi_extra={
+            "requestBody": {
+                "required": True,
+                "description": "Bytes da gravação (WebM/Ogg do navegador, WAV, M4A ou MP3), com o Content-Type do áudio.",
+                "content": {
+                    mime: {"schema": {"type": "string", "format": "binary"}} for mime in direction.AUDIO_TYPES
+                },
+            }
+        },
+    )
+    async def record_direction_note(
+        project_id: str, request: Request, block_id: Annotated[str | None, Query()] = None
+    ) -> VoiceNoteCreated:
+        body = bytearray()
+        async for chunk in request.stream():
+            body.extend(chunk)
+            if len(body) > direction.MAX_VOICE_BYTES:
+                return JSONResponse(  # type: ignore[return-value]
+                    status_code=413,
+                    content={"detail": {"code": "audio_too_large", "message": "Gravação grande demais."}},
+                )
+        note, job_id = await run_in_threadpool(
+            direction.create_voice_note,
+            db,
+            store,
+            project_id,
+            bytes(body),
+            request.headers.get("content-type"),
+            actor,
+            block_id or None,
+        )
+        return VoiceNoteCreated(note=note, job_id=job_id)
+
+    @app.patch(
+        "/api/direction-notes/{note_id}",
+        tags=["direção"],
+        response_model=DirectionNoteView,
+        operation_id="update_direction_note",
+        responses=ERRORS,
+        summary="Edita o texto ou o bloco; uma instrução confirmada volta para rascunho",
+    )
+    def edit_direction_note(note_id: str, body: DirectionNotePatch) -> DirectionNoteView:
+        return direction.update_note(db, note_id, body, actor)
+
+    @app.post(
+        "/api/direction-notes/{note_id}/confirm",
+        tags=["direção"],
+        response_model=DirectionNoteView,
+        operation_id="confirm_direction_note",
+        responses=ERRORS,
+        summary="Confirma o texto conferido como instrução (nada é gerado nem executado)",
+    )
+    def confirm_direction_note(note_id: str, body: DirectionNoteDecision) -> DirectionNoteView:
+        return direction.confirm_note(db, note_id, body, actor)
+
+    @app.post(
+        "/api/direction-notes/{note_id}/discard",
+        tags=["direção"],
+        response_model=DirectionNoteView,
+        operation_id="discard_direction_note",
+        responses=ERRORS,
+    )
+    def discard_direction_note(note_id: str, body: DirectionNoteDecision) -> DirectionNoteView:
+        return direction.set_discarded(db, note_id, body, actor, discarded=True)
+
+    @app.post(
+        "/api/direction-notes/{note_id}/reopen",
+        tags=["direção"],
+        response_model=DirectionNoteView,
+        operation_id="reopen_direction_note",
+        responses=ERRORS,
+    )
+    def reopen_direction_note(note_id: str, body: DirectionNoteDecision) -> DirectionNoteView:
+        return direction.set_discarded(db, note_id, body, actor, discarded=False)
+
+    @app.get(
+        "/api/direction-notes/{note_id}/revisions",
+        tags=["direção"],
+        response_model=list[RevisionEntry],
+        operation_id="list_direction_note_revisions",
+        responses=ERRORS,
+    )
+    def direction_note_history(note_id: str) -> list[RevisionEntry]:
+        return [RevisionEntry(**r) for r in direction.note_revisions(db, note_id)]
+
+    @app.get(
+        "/api/direction-notes/{note_id}/audio",
+        tags=["direção"],
+        operation_id="get_direction_note_audio",
+        responses=ERRORS,
+    )
+    def direction_note_audio(note_id: str) -> FileResponse:
+        path, mime = direction.audio_file(db, store, note_id)
+        return FileResponse(path, media_type=mime or "application/octet-stream")
 
     # ------------------------------------------------------------ interface
 

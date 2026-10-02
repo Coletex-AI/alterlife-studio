@@ -35,6 +35,8 @@ import type {
   BlockView,
   CompatCopyResult,
   CompatFormat,
+  DirectionNote,
+  VoiceNoteCreated,
   DecisionResult,
   Decision,
   Diagnostics,
@@ -302,6 +304,25 @@ export const api = {
   deleteSound: (soundId: string, expectedRevision: number) =>
     request<void>("DELETE", `/api/sounds/${enc(soundId)}?expected_revision=${expectedRevision}`),
   suggestSounds: (runId: string) => request<SoundSuggestionsResult>("POST", `/api/analyses/${enc(runId)}/sounds/suggest`),
+  // Notas de direção: voz → rascunho editável → instrução confirmada (nada é gerado).
+  listDirectionNotes: (projectId: string) => request<DirectionNote[]>("GET", `/api/projects/${enc(projectId)}/direction-notes`),
+  createDirectionNote: (projectId: string, data: { text: string; block_id?: string | null }) =>
+    request<DirectionNote>("POST", `/api/projects/${enc(projectId)}/direction-notes`, data),
+  recordDirectionNote: (projectId: string, audio: Blob, blockId?: string | null) =>
+    request<VoiceNoteCreated>(
+      "POST",
+      `/api/projects/${enc(projectId)}/direction-notes/voice${blockId ? `?block_id=${enc(blockId)}` : ""}`,
+      undefined,
+      { raw: audio, contentType: audio.type || "audio/webm" },
+    ),
+  updateDirectionNote: (noteId: string, expectedRevision: number, patch: { text?: string; block_id?: string; clear_block?: boolean }) =>
+    request<DirectionNote>("PATCH", `/api/direction-notes/${enc(noteId)}`, { expected_revision: expectedRevision, ...patch }),
+  confirmDirectionNote: (noteId: string, expectedRevision: number) =>
+    request<DirectionNote>("POST", `/api/direction-notes/${enc(noteId)}/confirm`, { expected_revision: expectedRevision }),
+  discardDirectionNote: (noteId: string, expectedRevision: number) =>
+    request<DirectionNote>("POST", `/api/direction-notes/${enc(noteId)}/discard`, { expected_revision: expectedRevision }),
+  reopenDirectionNote: (noteId: string, expectedRevision: number) =>
+    request<DirectionNote>("POST", `/api/direction-notes/${enc(noteId)}/reopen`, { expected_revision: expectedRevision }),
   /** Envia um vídeo do computador com progresso (ver uploadVideo). */
   uploadVideo: (file: File, options: VideoUploadOptions, onProgress: (fraction: number) => void, signal?: AbortSignal) =>
     uploadVideo(file, options, onProgress, signal),
@@ -360,6 +381,7 @@ export const urls = {
   media: (mediaId: string) => `/api/media/${encodeURIComponent(mediaId)}/content`,
   asset: (assetId: string) => `/api/assets/${encodeURIComponent(assetId)}/content`,
   analysisFrame: (frameId: string) => `/api/analysis-frames/${encodeURIComponent(frameId)}/content`,
+  directionAudio: (noteId: string) => `/api/direction-notes/${encodeURIComponent(noteId)}/audio`,
   export: (
     projectId: string,
     file:

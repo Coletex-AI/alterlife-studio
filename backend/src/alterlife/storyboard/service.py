@@ -263,9 +263,19 @@ def _segment_view(conn: sqlite3.Connection, project_id: str, segment_id: str) ->
 
 
 def update_block(
-    db: Database, block_id: str, expected_revision: int, patch: BlockPatch, actor: str = "revisor local"
+    db: Database,
+    block_id: str,
+    expected_revision: int,
+    patch: BlockPatch,
+    actor: str = "revisor local",
+    *,
+    note: str | None = None,
+    provenance: dict | None = None,
 ) -> BlockView:
-    """Edita campos de um bloco e produz nova revisão. Mover limites ajusta o bloco vizinho."""
+    """Edita campos de um bloco e produz nova revisão. Mover limites ajusta o bloco vizinho.
+
+    `note` vai para a revisão e `provenance` para o histórico (ex.: proposta de agente pelo MCP).
+    """
     changes = patch.changed_fields()
     if not changes:
         raise InvalidOperation("Nenhuma alteração informada.")
@@ -334,7 +344,7 @@ def update_block(
 
         now = utc_now()
         revision = _write_block(
-            conn, row, new, change_kind="edited", changed=changed, actor=actor, note=None, now=now
+            conn, row, new, change_kind="edited", changed=changed, actor=actor, note=note, now=now
         )
         record_history(
             conn,
@@ -345,7 +355,7 @@ def update_block(
             subject_type=SubjectType.STORYBOARD_BLOCK.value,
             subject_id=block_id,
             subject_revision=revision,
-            details={"changed": changed},
+            details={"changed": changed, **({"provenance": provenance} if provenance else {})},
             now=now,
         )
         for neighbor, position, field_name, value in (
