@@ -12,6 +12,7 @@ import { useDirtySet } from "../../lib/dirty";
 import { ENTITY_KIND_ORDER, ENTITY_KINDS } from "../../lib/labels";
 import { useResource } from "../../lib/useResource";
 import { NavLink, paths, useLeaveGuard, useNavigation, type EntityKindParam, type LibraryStep } from "../../navigation";
+import { AssetPackSection } from "./AssetPackSection";
 import { EntityFlow } from "./EntityFlow";
 import { coverOf, nextStep, pad } from "./model";
 import { KIND_ICONS, PilotExample } from "./parts";
@@ -258,6 +259,14 @@ function LibraryHome({
             </ul>
           )}
         </section>
+      )}
+
+      {entities.length > 0 && (
+        <AssetPackSection
+          projectId={projectId}
+          version={entities.map((e) => `${e.id}:${e.revision}:${e.references.map((r) => `${r.id}:${r.review.state}`).join(",")}`).join("|")}
+          onImported={onChanged}
+        />
       )}
     </>
   );

@@ -235,6 +235,58 @@ Relatório das gerações: `pesquisa/geracao-real-flow/RELATORIO.md` (fora do re
 - **Commits locais:** `0750359` (limite, essenciais, adaptação, fim da fala, interface) e o commit deste registro
   (medição pela energia, view da exportação, documentação). **Sem push**: aguardando a sua autorização.
 
+### Incremento 6 — bloqueio: referências provisórias; pacote oficial de imagens de referência (02/10/2026)
+
+Pedido: [`entrega-claude/REVISAO-JABUTICABA-FLOW-2026-10-02.md`](../../entrega-claude/REVISAO-JABUTICABA-FLOW-2026-10-02.md)
+e o plano consolidado (só a prioridade desta rodada: referências de qualidade para um bloco; os demais itens do
+plano **não** foram implementados).
+
+- **Bloqueio registrado:** Coletex gerou `Character_reading_wanted_poster_20261002153126.mp4` com o pacote
+  `024a32` (SHA-256 `c41732c8…66525`). Houve uma adaptação real (feira, roupa floral, cartaz em português), mas:
+  - o retrato do cartaz é uma cabeça genérica, sem o corpo esguio nem o vestido vinho;
+  - o Caju perdeu a castanha, o bigode e a calça bege.
+
+  **Causa:** as referências eram desenhos SVG simples feitos por Claude, e eu não deixei claro que eram só
+  protótipos antes de indicar a geração. O vídeo foi registrado na Produção do projeto de ensaio como evidência: "a
+  revisar", ligado ao B01, última fala em 6,8 s, marcado como desatualizado. Não foi aprovado nem rejeitado.
+  `SUPERADO.md` na entrega antiga, sem alterar arquivos.
+- **Sem geração de imagens funcionando sem gastar créditos:** a fila automática do Flow gasta créditos, e o Colab
+  ainda não tem prova. Por isso entreguei o **pacote oficial para geração manual**, sem novos desenhos.
+- **Implementado — prompts de imagem da Biblioteca** (`library/asset_prompts.py`, `domain/asset_prompts.py`, migração
+  `0013_pacotes_de_referencia.sql`, aplicada no seu banco com o backup `studio-v12-20261002T184928Z.sqlite3`):
+  - O prompt de cada item ou aparência sai da **ficha aprovada** (Quem é + aparência) e de uma **direção de arte**
+    comum, gravada em cada pacote.
+  - Personagem: corpo inteiro, da cabeça aos pés, de frente, fundo neutro, 9:16, sem texto. Cenário: vazio, sem
+    texto. Objeto: só o texto da ficha, em português.
+  - A outra aparência aparece só pelo nome; a descrição dela não entra, para não contaminar a imagem.
+  - **Dependências impostas:** uma aparência (variante) só sai com a imagem **gerada e aprovada** da aparência
+    principal anexada (mesmo rosto). As imagens de apoio, por exemplo a figura de um retrato, precisam estar
+    aprovadas; se forem provisórias, há aviso.
+  - Pacote com `prompts/AL-<código>-R<nn>.txt`, `apoio/`, `manifesto.json` (revisões, hashes, direção de arte) e
+    `LEIA-ME.txt`.
+  - **Importação** pelo prefixo: a imagem entra no item e na aparência certos, em rascunho, marcada como "gerada".
+  - API em `/api/projects/{id}/asset-prompts`, `/asset-exports` e `/asset-results`. Na Biblioteca, a seção
+    "Imagens de referência para gerar no Flow".
+- **Executado no projeto de ensaio, pela interface do agente** (porta 8799, ator "Claude Code — agente (ensaio
+  técnico)"):
+  - Fichas reforçadas e aprovadas:
+    - Caju: castanha no topo como marca, bigode grosso, calça bege de sarja (não jeans).
+    - Jabuticaba: antes "quase tão larga quanto alta"; Depois "metade da largura", vestido vinho até os pés.
+    - Cartaz: retrato **de corpo inteiro** da Depois.
+    - Feira: poste livre, sem cartaz.
+  - **Pacote da etapa 1 `496f96`:** Caju, Jabuticaba (antes) e Feira. O `361c5e`, da mesma tarde, ficou superado:
+    repetia a descrição da "Depois" e punha um cartaz no cenário.
+  - Entrega em `entrega-ensaio\adaptacao-jabuticaba-bloco01\imagens-referencia\`.
+- **Testes executados (Windows, Python 3.14):** backend **548 passaram**, 1 pulado (links simbólicos), 1 xfail (defeito
+  do CPython, monitorado); 3 deles são novos (`tests/test_pacote_referencias.py`). Interface: typecheck limpo, **137
+  passaram** (com o teste novo da seção). `ruff`: 30 erros, os mesmos de antes. Commit local, sem push.
+- **Próximos passos:**
+  1. Coletex gera a etapa 1 no Flow e importa (ou me manda as imagens).
+  2. Eu confiro o acabamento e aprovo; monto a etapa 2 (Depois, com a "antes" anexada).
+  3. Etapa 3: o cartaz, com a "Depois" validada anexada.
+  4. Removo os SVG, atualizo o prompt do bloco 01, aprovo e reexporto o pacote de vídeo, conferindo visualmente
+     antes de qualquer nova geração.
+
 ### Pendências do ciclo
 
 1. ~~Usuário: revisar o rascunho `entrega-ensaio\piloto-blocos-01-02\` e gerar à mão~~ — **feito (4 gerações reais);
@@ -244,7 +296,7 @@ Relatório das gerações: `pesquisa/geracao-real-flow/RELATORIO.md` (fora do re
 3. ~~Repetir com `exemplo-novela.mp4`~~ — **feito até o pacote do Flow** (incremento 4); falta a geração por Coletex, a importação e a prévia com áudio da adaptação (blocos 04–05).
 4. Monitorar o defeito do `accept` do CPython durante o ensaio (decisão do usuário: sem patch nesta rodada; se o
    estúdio parar de responder, registrar e interromper sem reenviar gerações incertas).
-5. **Adaptação do bloco 01 (incremento 5):** Coletex gera à mão `entrega-ensaio\adaptacao-jabuticaba-bloco01\` (Omni,
+5. **Adaptação do bloco 01:** ~~gerar o pacote `024a32`~~ — gerado por Coletex; referências provisórias reprovadas (incremento 6). **Agora:** imagens de referência em 3 etapas (`imagens-referencia\LEIA-ME.md`), depois reexportar o vídeo. Texto antigo: Coletex gera à mão `entrega-ensaio\adaptacao-jabuticaba-bloco01\` (Omni,
    4 imagens na ordem, texto de `prompts/AL-024a32-B01.txt`, 8 s); importa no projeto de ensaio; Claude confere
    (cartaz = Jabuticaba esguia, PROCURA-SE, fim da fala, ruído) e faz a prévia com áudio da adaptação; Coletex aprova
    artisticamente. Só então ampliar a integração.
@@ -407,7 +459,7 @@ custo a definir depois, sem serviço pago. Não é dependência da etapa 3. Índ
 
 ## Próxima ação
 
-0. **Prioridade atual:** [ensaio MCP de 1–2 blocos em português](#ensaio-mcp-de-1-2-blocos-em-português--02102026) — **incremento 5 entregue**: aguardando Coletex gerar à mão a adaptação do bloco 01 (`entrega-ensaio\adaptacao-jabuticaba-bloco01\`) e autorizar o push dos commits locais. Blocos 04–05 da novela aguardam.
+0. **Prioridade atual:** [ensaio MCP de 1–2 blocos em português](#ensaio-mcp-de-1-2-blocos-em-português--02102026) — **incremento 6 entregue**: aguardando Coletex gerar no Flow as imagens de referência da etapa 1 (`entrega-ensaio\adaptacao-jabuticaba-bloco01\imagens-referencia\`); antes: a adaptação do bloco 01 (`entrega-ensaio\adaptacao-jabuticaba-bloco01\`) e autorizar o push dos commits locais. Blocos 04–05 da novela aguardam.
 1. **Claude:** aguardando o usuário depois das [correções da revisão de `bf35a4a`](#correções-da-revisão-de-bf35a4a--02102026).
    Decisão pendente do usuário: o que fazer com o defeito do CPython no `accept` (achado novo, abaixo).
    Tudo o que depende do Windows está na [lista do final](#validações-no-windows-acumuladas-para-o-final).

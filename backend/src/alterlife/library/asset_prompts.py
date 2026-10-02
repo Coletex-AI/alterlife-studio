@@ -1,0 +1,581 @@
+"""Prompts de imagem dos itens da Biblioteca, pacote para gerar no Flow e importação das imagens geradas.
+
+Fonte única: a ficha APROVADA do item (Quem é + aparência) e a direção de arte gravada no pacote. O estúdio não gera
+nada. Uma aparência (variante) só sai depois que a aparência principal tem imagem gerada e aprovada: essa imagem vai
+anexada para manter o mesmo rosto. Imagens de apoio (ex.: a figura de um retrato) precisam estar aprovadas; desenho
+provisório (não gerado) gera aviso.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import io
+import json
+import re
+import secrets
+import sqlite3
+import uuid
+import zipfile
+from pathlib import Path
+
+from .. import __version__
+from ..domain.asset_prompts import (
+    AssetExportCreate,
+    AssetExportItem,
+    AssetExportView,
+    AssetImportResult,
+    AssetPromptItem,
+    AssetPromptsView,
+    AssetSupportCandidate,
+    SupportImage,
+)
+from ..domain.errors import InvalidOperation, NotFound
+from ..domain.library import EntityView, ReferenceAttach, ReferenceView
+from ..domain.models import ReviewState
+from ..exports.storyboard import slugify
+from ..projects.service import resolve_file
+from ..storage.database import Database, dumps, utc_now
+from ..storage.history import record_history
+from ..storage.media import MediaStore, UnsafePath
+from .service import attach_reference, library_view, upload_reference_image
+
+ASSET_EXPORT_FORMAT = "alterlife.asset-export/1"
+GENERATED_KIND = "asset_generation"
+FILE_CODE_RE = re.compile(r"AL-([0-9a-z]{6})-(R\d{2})", re.IGNORECASE)
+ATTEMPT_RE = re.compile(r"tentativa[ _-]?(\d+)", re.IGNORECASE)
+MAX_IMAGE_BYTES = 40 * 1024 * 1024
+
+KIND_LABEL = {"character": "Personagem", "setting": "Cenário", "prop": "Objeto"}
+
+DEFAULT_ART_DIRECTION = (
+    "Animação 3D cinematográfica de longa-metragem: modelagem 3D completa, com volume, materiais e texturas realistas, "
+    "iluminação suave e quente, sombras de contato. Nada de desenho plano, vetor, ilustração 2D ou traço simples."
+)
+
+FRAMING = {
+    "character": (
+        "Enquadramento: corpo inteiro, da cabeça aos pés (os pés aparecem inteiros), de frente, em pé, pose neutra com os "
+        "braços ao lado do corpo; personagem sozinho, centralizado, ocupando cerca de 85% da altura do quadro; fundo liso "
+        "cinza-claro de estúdio, sem cenário; luz suave e uniforme; formato vertical 9:16. É uma imagem de referência de "
+        "personagem (ficha de modelo)."
+    ),
+    "setting": (
+        "Enquadramento: o cenário vazio, sem nenhum personagem, pessoa ou animal; vista ampla na altura dos olhos, como "
+        "um plano de estabelecimento; formato vertical 9:16."
+    ),
+    "prop": "Enquadramento: o objeto inteiro, de frente e reto, nítido, ocupando a maior parte do quadro; formato vertical 9:16.",
+}
+TEXT_RULE = {
+    "character": "Texto na imagem: nenhum — sem letras, números, legendas, logotipos ou marca d'água.",
+    "setting": "Texto na imagem: nenhum — sem letras, números, legendas, logotipos ou marca d'água.",
+    "prop": (
+        "Texto na imagem: só o que a descrição manda, em português, escrito exatamente assim, letra por letra; nada em "
+        "inglês; sem legendas nem marca d'água."
+    ),
+}
+AVOID = "Evitar: desenho plano, vetor, cartoon 2D, traço simples; personagens ou objetos extras; mudar a forma ou as cores descritas."
+
+README = """Pacote de IMAGENS DE REFERÊNCIA para gerar no Flow — {name}
+Gerado pelo AlterLife Studio {version} em {when} (UTC). Código: {code}.
+
+NADA FOI GERADO e nenhum crédito foi gasto. Cada prompt sai da ficha APROVADA do item na Biblioteca e da direção
+de arte deste pacote (em manifesto.json).
+
+Como usar
+1. No Flow, gere UMA IMAGEM por item (modo imagem). Cole o texto de prompts/<item>.txt inteiro, sem editar.
+2. Se o item tiver a pasta apoio/<item>/, anexe essas imagens na ordem (a função de cada uma está no texto).
+3. Escolha a melhor e salve começando pelo prefixo do item, por exemplo {example}_tentativa1.png.
+4. Na Biblioteca do projeto, use "Importar imagens geradas": cada arquivo vai para o item e a aparência certos,
+   em rascunho. Confira e aprove. Itens que dependem desta geração (outra aparência, um retrato) ficam liberados
+   para o próximo pacote.
+
+Conteúdo
+- prompts.txt: todos os itens, com prefixo e texto.
+- prompts/<item>.txt: o texto de cada item, sozinho.
+- apoio/<item>/: imagens aprovadas da Biblioteca para anexar (rosto da mesma personagem, figura de um retrato).
+- manifesto.json: formato {format}; liga cada item à revisão exata da ficha e das imagens de apoio.
+"""
+
+
+def _label(entity: EntityView, variant_name: str | None) -> str:
+    base = f"{KIND_LABEL.get(entity.kind, 'Item')}: {entity.name}"
+    return f"{base} — aparência “{variant_name}”" if variant_name else base
+
+
+def _generated_assets(conn: sqlite3.Connection, project_id: str) -> set[str]:
+    found: set[str] = set()
+    for row in conn.execute(
+        "SELECT id, provenance_json FROM assets WHERE project_id = ? AND kind = 'reference_image'",
+        (project_id,),
+    ):
+        if json.loads(row["provenance_json"] or "{}").get("kind") == GENERATED_KIND:
+            found.add(row["id"])
+    return found
+
+
+def _approved(state: ReviewState) -> bool:
+    return state == ReviewState.APPROVED
+
+
+def _role(target: EntityView, ref_entity: EntityView, variant_name: str | None) -> str:
+    where = variant_name or "aparência principal"
+    if ref_entity.id == target.id:
+        return (
+            f"Mesmo item — {ref_entity.name} ({where}): copie exatamente a cabeça, o rosto, as cores e o acabamento; "
+            "mude só o que esta imagem pede."
+        )
+    if target.kind == "prop":
+        return (
+            f"Figura retratada — {ref_entity.name} ({where}): a figura que aparece no objeto é exatamente esta, de corpo "
+            "inteiro, com o mesmo corpo e a mesma roupa."
+        )
+    return f"{KIND_LABEL.get(ref_entity.kind, 'Item')}: {ref_entity.name} ({where}): mantenha igual a esta imagem."
+
+
+def assemble_asset_text(
+    entity: EntityView, variant_id: str | None, art_direction: str, support: list[SupportImage]
+) -> str:
+    variant = next((v for v in entity.variants if v.id == variant_id), None) if variant_id else None
+    lines = [f"Imagem de referência — {_label(entity, variant.name if variant else None)}"]
+    lines.append(f"Direção de arte (igual em todas as imagens deste projeto): {art_direction}")
+    lines.append(f"Quem é (não pode mudar): {entity.identity_spec or '(sem descrição)'}")
+    if variant is not None:
+        lines.append(f"Aparência nesta imagem — “{variant.name}”: {variant.variant_spec}")
+        if entity.style_spec:
+            lines.append(
+                f"Não use a aparência principal nesta imagem ({entity.style_spec}). A cabeça, o rosto e as cores da pele "
+                "são os mesmos; mudam o corpo e a roupa conforme acima."
+            )
+    else:
+        if entity.style_spec:
+            lines.append(f"Aparência nesta imagem (principal): {entity.style_spec}")
+        if entity.variants:
+            # Só o nome da outra aparência: descrever o que NÃO entra puxa esses detalhes para a imagem.
+            names = ", ".join(f"“{v.name}”" for v in entity.variants)
+            other = "a outra aparência" if len(entity.variants) == 1 else "as outras aparências"
+            verb = "não entra" if len(entity.variants) == 1 else "não entram"
+            lines.append(f"Esta é a aparência principal; {other} ({names}) {verb} nesta imagem.")
+    lines.append(FRAMING.get(entity.kind, FRAMING["prop"]))
+    if support:
+        lines.append("Imagens anexadas (na ordem):")
+        lines += [f"  {n}. {s.role_label}" for n, s in enumerate(support, 1)]
+    lines.append(TEXT_RULE.get(entity.kind, TEXT_RULE["prop"]))
+    lines.append(AVOID)
+    return "\n".join(lines)
+
+
+def _support_image(
+    target: EntityView, entities: dict[str, EntityView], ref: ReferenceView, generated: set[str]
+) -> SupportImage:
+    owner = entities[ref.entity_id]
+    variant_name = (
+        next((v.name for v in owner.variants if v.id == ref.variant_id), None) if ref.variant_id else None
+    )
+    return SupportImage(
+        reference_id=ref.id,
+        reference_revision=ref.revision,
+        asset_id=ref.asset.id,
+        sha256=ref.asset.sha256,
+        entity_id=owner.id,
+        entity_name=owner.name,
+        variant_id=ref.variant_id,
+        variant_name=variant_name,
+        role_label=_role(target, owner, variant_name),
+        generated=ref.asset.id in generated,
+    )
+
+
+def _latest_generated(
+    entity: EntityView, variant_id: str | None, generated: set[str]
+) -> ReferenceView | None:
+    found = [
+        r for r in entity.references
+        if r.variant_id == variant_id and _approved(r.review.state) and r.asset.id in generated
+    ]  # fmt: skip
+    return max(found, key=lambda r: r.created_at) if found else None
+
+
+def _item(
+    entity: EntityView,
+    variant_id: str | None,
+    entities: dict[str, EntityView],
+    generated: set[str],
+    art_direction: str,
+    support_ids: list[str] | None,
+    references: dict[str, ReferenceView],
+) -> AssetPromptItem:
+    variant = next((v for v in entity.variants if v.id == variant_id), None) if variant_id else None
+    if variant_id and variant is None:
+        raise InvalidOperation("Aparência inexistente neste item.", code="unknown_variant")
+    blockers: list[str] = []
+    warnings: list[str] = []
+    if not _approved(entity.review.state):
+        blockers.append(f"Aprove a ficha de “{entity.name}” na Biblioteca (o prompt sai dela).")
+    if variant is not None and not _approved(variant.review.state):
+        blockers.append(f"Aprove a aparência “{variant.name}” de “{entity.name}”.")
+    support: list[SupportImage] = []
+    if support_ids is None:
+        if variant is not None:
+            main = _latest_generated(entity, None, generated)
+            if main is None:
+                blockers.append(
+                    f"Gere, importe e aprove primeiro a imagem de “{entity.name}” (aparência principal): ela vai junto "
+                    "para manter o mesmo rosto."
+                )
+            else:
+                support.append(_support_image(entity, entities, main, generated))
+    else:
+        for ref_id in support_ids:
+            ref = references.get(ref_id)
+            if ref is None:
+                raise InvalidOperation("Imagem de apoio inexistente neste projeto.", code="unknown_reference")
+            if not _approved(ref.review.state):
+                raise InvalidOperation(
+                    "Imagem de apoio ainda não aprovada: aprove na Biblioteca antes de usar.",
+                    code="support_not_approved",
+                )
+            image = _support_image(entity, entities, ref, generated)
+            if not image.generated:
+                warnings.append(
+                    f"A imagem de apoio de “{image.entity_name}” é provisória (não gerada): o resultado pode herdar o "
+                    "acabamento dela."
+                )
+            support.append(image)
+        if variant is not None and not any(
+            s.entity_id == entity.id and s.variant_id is None for s in support
+        ):
+            warnings.append("Sem a imagem da aparência principal anexada, o rosto pode sair diferente.")
+    generated_count = sum(
+        1
+        for r in entity.references
+        if r.variant_id == variant_id and _approved(r.review.state) and r.asset.id in generated
+    )
+    return AssetPromptItem(
+        key=f"{entity.id}:{variant_id}" if variant_id else entity.id,
+        entity_id=entity.id,
+        entity_name=entity.name,
+        entity_kind=entity.kind,
+        entity_revision=entity.revision,
+        variant_id=variant_id,
+        variant_name=variant.name if variant else None,
+        variant_revision=variant.revision if variant else None,
+        label=_label(entity, variant.name if variant else None),
+        text=assemble_asset_text(entity, variant_id, art_direction, support),
+        support=support,
+        generated_count=generated_count,
+        ready=not blockers,
+        blockers=blockers,
+        warnings=warnings,
+    )
+
+
+def _last_art_direction(conn: sqlite3.Connection, project_id: str) -> str:
+    row = conn.execute(
+        "SELECT manifest_json FROM asset_exports WHERE project_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1",
+        (project_id,),
+    ).fetchone()
+    return (
+        json.loads(row["manifest_json"]).get("art_direction", DEFAULT_ART_DIRECTION)
+        if row
+        else DEFAULT_ART_DIRECTION
+    )
+
+
+def asset_prompts(db: Database, store: MediaStore, project_id: str) -> AssetPromptsView:
+    library = library_view(db, store, project_id)
+    with db.read() as conn:
+        generated = _generated_assets(conn, project_id)
+        art = _last_art_direction(conn, project_id)
+    entities = {e.id: e for e in library.entities}
+    references = {r.id: r for e in library.entities for r in e.references}
+    items: list[AssetPromptItem] = []
+    for entity in library.entities:
+        items.append(_item(entity, None, entities, generated, art, None, references))
+        for variant in entity.variants:
+            items.append(_item(entity, variant.id, entities, generated, art, None, references))
+    candidates = [
+        AssetSupportCandidate(
+            reference_id=r.id,
+            entity_id=e.id,
+            entity_name=e.name,
+            variant_id=r.variant_id,
+            variant_name=next((v.name for v in e.variants if v.id == r.variant_id), None)
+            if r.variant_id
+            else None,
+            caption=r.caption,
+            asset_id=r.asset.id,
+            generated=r.asset.id in generated,
+        )
+        for e in library.entities
+        for r in e.references
+        if _approved(r.review.state)
+    ]
+    return AssetPromptsView(project_id=project_id, art_direction=art, items=items, candidates=candidates)
+
+
+def _new_code(conn: sqlite3.Connection) -> str:
+    while True:
+        code = secrets.token_hex(3)
+        taken = conn.execute(
+            "SELECT 1 FROM flow_exports WHERE code = ? UNION SELECT 1 FROM asset_exports WHERE code = ?",
+            (code, code),
+        ).fetchone()
+        if taken is None:
+            return code
+
+
+def _view(row: sqlite3.Row) -> AssetExportView:
+    manifest = json.loads(row["manifest_json"])
+    return AssetExportView(
+        id=row["id"],
+        project_id=row["project_id"],
+        code=row["code"],
+        created_at=row["created_at"],
+        actor=row["actor"],
+        art_direction=manifest["art_direction"],
+        items=[AssetExportItem(**item) for item in manifest["items"]],
+        package_sha256=row["package_sha256"],
+    )
+
+
+def create_asset_export(
+    db: Database, store: MediaStore, project_id: str, data: AssetExportCreate, actor: str
+) -> AssetExportView:
+    """Monta o pacote de imagens de referência. Recusa item bloqueado (ficha não aprovada, dependência não gerada)."""
+    library = library_view(db, store, project_id)
+    entities = {e.id: e for e in library.entities}
+    references = {r.id: r for e in library.entities for r in e.references}
+    with db.read() as conn:
+        generated = _generated_assets(conn, project_id)
+        assets = {
+            r["id"]: r for r in conn.execute("SELECT * FROM assets WHERE project_id = ?", (project_id,))
+        }
+        roots = {
+            r["id"]: r["package_root"]
+            for r in conn.execute("SELECT id, package_root FROM imports WHERE project_id = ?", (project_id,))
+        }
+        code = _new_code(conn)
+        project = conn.execute("SELECT name FROM projects WHERE id = ?", (project_id,)).fetchone()
+    seen: set[tuple[str, str | None]] = set()
+    items: list[AssetExportItem] = []
+    files: dict[str, Path] = {}
+    for n, wanted in enumerate(data.items, start=1):
+        entity = entities.get(wanted.entity_id)
+        if entity is None:
+            raise InvalidOperation("Item da Biblioteca inexistente neste projeto.", code="unknown_entity")
+        if (wanted.entity_id, wanted.variant_id) in seen:
+            raise InvalidOperation(f"“{entity.name}” aparece duas vezes no pedido.", code="duplicate_item")
+        seen.add((wanted.entity_id, wanted.variant_id))
+        prepared = _item(
+            entity,
+            wanted.variant_id,
+            entities,
+            generated,
+            data.art_direction,
+            wanted.support_reference_ids,
+            references,
+        )
+        if not prepared.ready:
+            raise InvalidOperation(
+                f"{prepared.label}: " + " ".join(prepared.blockers),
+                code="asset_item_blocked",
+                item=prepared.key,
+            )
+        item_code = f"R{n:02d}"
+        prefix = f"AL-{code}-{item_code}"
+        support: list[SupportImage] = []
+        for order, image in enumerate(prepared.support, start=1):
+            row = assets.get(image.asset_id)
+            try:
+                path = resolve_file(store, row, roots) if row is not None else None
+            except UnsafePath:
+                path = None
+            if path is None or not path.is_file():
+                raise InvalidOperation(
+                    f"Arquivo da imagem de apoio de “{image.entity_name}” ausente.", code="file_missing"
+                )
+            name = f"apoio/{prefix}/{order}-{slugify(image.entity_name + ' ' + (image.variant_name or 'principal'))}{path.suffix}"
+            files[name] = path
+            support.append(image.model_copy(update={"file": name}))
+        items.append(
+            AssetExportItem(
+                code=item_code,
+                file_prefix=prefix,
+                entity_id=prepared.entity_id,
+                entity_name=prepared.entity_name,
+                entity_kind=prepared.entity_kind,
+                entity_revision=prepared.entity_revision,
+                variant_id=prepared.variant_id,
+                variant_name=prepared.variant_name,
+                variant_revision=prepared.variant_revision,
+                label=prepared.label,
+                text=prepared.text,
+                support=support,
+                warnings=prepared.warnings,
+            )
+        )
+    export_id = str(uuid.uuid4())
+    now = utc_now()
+    manifest = {
+        "format": ASSET_EXPORT_FORMAT,
+        "export_id": export_id,
+        "code": code,
+        "project_id": project_id,
+        "created_at": now,
+        "actor": actor,
+        "studio_version": __version__,
+        "art_direction": data.art_direction,
+        "items": [
+            {
+                **item.model_dump(mode="json"),
+                "text_sha256": hashlib.sha256(item.text.encode("utf-8")).hexdigest(),
+            }
+            for item in items
+        ],
+    }
+    lines = [f"Pacote de imagens de referência {code}", ""]
+    for item in items:
+        lines += [f"[{item.file_prefix}] {item.label}", item.text]
+        lines += [f"Anexar: {s.file}" for s in item.support] or ["Sem imagem de apoio: só o texto."]
+        lines += [f"Aviso: {w}" for w in item.warnings]
+        lines.append("")
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("manifesto.json", json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
+        archive.writestr("prompts.txt", "\n".join(lines))
+        for item in items:
+            archive.writestr(f"prompts/{item.file_prefix}.txt", item.text + "\n")
+        for name, path in sorted(files.items()):
+            archive.write(path, name, compress_type=zipfile.ZIP_STORED)
+        archive.writestr(
+            "LEIA-ME.txt",
+            README.format(
+                name=project["name"] if project else project_id, version=__version__, when=now, code=code,
+                example=items[0].file_prefix, format=ASSET_EXPORT_FORMAT,
+            ),
+        )  # fmt: skip
+    content = buffer.getvalue()
+    digest = hashlib.sha256(content).hexdigest()
+    relative = f"biblioteca/pacotes/{code}.zip"
+    target = store.resolve(project_id=project_id, storage="project", relative_path=relative, linked_root=None)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(content)
+    with db.transaction() as conn:
+        conn.execute(
+            "INSERT INTO asset_exports (id, project_id, code, manifest_json, package_relative_path, package_sha256, "
+            "actor, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (export_id, project_id, code, dumps(manifest), relative, digest, actor, now),
+        )
+        record_history(
+            conn,
+            project_id,
+            "asset_export_created",
+            f"Pacote de imagens de referência {code}: {', '.join(i.label for i in items)}. Nada foi gerado.",
+            actor,
+            subject_type="asset_export",
+            subject_id=export_id,
+            details={"code": code, "items": [i.code for i in items]},
+            now=now,
+        )
+        return _view(conn.execute("SELECT * FROM asset_exports WHERE id = ?", (export_id,)).fetchone())
+
+
+def list_asset_exports(db: Database, project_id: str) -> list[AssetExportView]:
+    with db.read() as conn:
+        rows = conn.execute(
+            "SELECT * FROM asset_exports WHERE project_id = ? ORDER BY created_at DESC, rowid DESC",
+            (project_id,),
+        ).fetchall()
+        return [_view(row) for row in rows]
+
+
+def asset_export_file(db: Database, store: MediaStore, export_id: str) -> tuple[Path, str]:
+    with db.read() as conn:
+        row = conn.execute("SELECT * FROM asset_exports WHERE id = ?", (export_id,)).fetchone()
+    if row is None:
+        raise NotFound("Pacote não encontrado.", export_id=export_id)
+    path = store.resolve(
+        project_id=row["project_id"],
+        storage="project",
+        relative_path=row["package_relative_path"],
+        linked_root=None,
+    )
+    if not path.is_file():
+        raise NotFound("Arquivo do pacote ausente.", code="file_missing")
+    return path, f"referencias-{row['code']}.zip"
+
+
+def import_asset_result(
+    db: Database, store: MediaStore, project_id: str, content: bytes, file_name: str | None, actor: str
+) -> AssetImportResult:
+    """Liga uma imagem gerada ao item e à aparência do pacote, pelo prefixo AL-<código>-R<nn>. Entra em rascunho."""
+    match = FILE_CODE_RE.search(file_name or "")
+    if match is None:
+        raise InvalidOperation(
+            "O nome do arquivo precisa começar pelo prefixo do item (ex.: AL-abc123-R01_tentativa1.png).",
+            code="missing_prefix",
+        )
+    code, item_code = match.group(1).lower(), match.group(2).upper()
+    with db.read() as conn:
+        row = conn.execute(
+            "SELECT * FROM asset_exports WHERE project_id = ? AND code = ?", (project_id, code)
+        ).fetchone()
+    if row is None:
+        raise InvalidOperation(f"Pacote {code} não é deste projeto.", code="unknown_export")
+    export = _view(row)
+    item = next((i for i in export.items if i.code == item_code), None)
+    if item is None:
+        raise InvalidOperation(f"O pacote {code} não tem o item {item_code}.", code="unknown_item")
+    library = library_view(db, store, project_id)
+    entity = next((e for e in library.entities if e.id == item.entity_id), None)
+    if entity is None or (item.variant_id and not any(v.id == item.variant_id for v in entity.variants)):
+        raise InvalidOperation(
+            f"{item.label}: o item ou a aparência saiu da Biblioteca.", code="item_removed"
+        )
+    attempt = ATTEMPT_RE.search(file_name or "")
+    uploaded = upload_reference_image(
+        db, store, project_id, content, file_name, actor,
+        provenance_extra={"kind": GENERATED_KIND, "asset_export": code, "item": item_code,
+                          "attempt": int(attempt.group(1)) if attempt else None},
+    )  # fmt: skip
+    existing = next(
+        (r for r in entity.references if r.asset.id == uploaded.asset.id and r.variant_id == item.variant_id),
+        None,
+    )
+    notes = []
+    if entity.revision != item.entity_revision:
+        notes.append("a ficha mudou depois do pacote; confira antes de aprovar")
+    if existing is not None:
+        reference_id, created = existing.id, False
+    else:
+        caption = (
+            f"Gerada no Flow — pacote {code}, item {item_code}"
+            + (f", tentativa {attempt.group(1)}" if attempt else "")
+            + f": {item.label}."
+        )
+        reference = attach_reference(
+            db,
+            store,
+            entity.id,
+            ReferenceAttach(asset_id=uploaded.asset.id, variant_id=item.variant_id, caption=caption),
+            actor,
+        )
+        reference_id, created = reference.id, True
+    message = (
+        f"{item.label}: imagem ligada em rascunho. Confira e aprove na Biblioteca."
+        if created
+        else f"{item.label}: esta imagem já estava ligada."
+    )
+    if notes:
+        message += " Atenção: " + "; ".join(notes) + "."
+    return AssetImportResult(
+        export_code=code,
+        item_code=item_code,
+        entity_id=entity.id,
+        entity_name=entity.name,
+        variant_id=item.variant_id,
+        variant_name=item.variant_name,
+        reference_id=reference_id,
+        created=created,
+        message=message,
+    )

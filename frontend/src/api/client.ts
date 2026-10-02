@@ -2,6 +2,9 @@
 import type {
   AdaptationOverview,
   AssemblyOutput,
+  AssetExportView,
+  AssetImportResult,
+  AssetPromptsView,
   FlowCapability,
   FlowExportMode,
   AudioPolicy,
@@ -340,6 +343,19 @@ export const api = {
   ) =>
     request<FlowExport>("POST", `/api/projects/${enc(projectId)}/flow/exports`, data),
   listResults: (projectId: string) => request<GenerationResult[]>("GET", `/api/projects/${enc(projectId)}/flow/results`),
+  // Imagens de referência da Biblioteca: prompt de imagem pela ficha aprovada, pacote para gerar no Flow e importação.
+  assetPrompts: (projectId: string) => request<AssetPromptsView>("GET", `/api/projects/${enc(projectId)}/asset-prompts`),
+  listAssetExports: (projectId: string) => request<AssetExportView[]>("GET", `/api/projects/${enc(projectId)}/asset-exports`),
+  createAssetExport: (
+    projectId: string,
+    data: { art_direction: string; items: { entity_id: string; variant_id?: string | null; support_reference_ids?: string[] | null }[] },
+  ) => request<AssetExportView>("POST", `/api/projects/${enc(projectId)}/asset-exports`, data),
+  importAssetResult: (projectId: string, file: File) =>
+    request<AssetImportResult>("POST", `/api/projects/${enc(projectId)}/asset-results`, undefined, {
+      raw: file,
+      contentType: "application/octet-stream",
+      fileName: file.name,
+    }),
   importResult: (projectId: string, file: File) =>
     request<{ result: GenerationResult; created: boolean }>("POST", `/api/projects/${enc(projectId)}/flow/results`, undefined, {
       raw: file,
@@ -481,6 +497,7 @@ export const urls = {
   media: (mediaId: string) => `/api/media/${encodeURIComponent(mediaId)}/content`,
   asset: (assetId: string) => `/api/assets/${encodeURIComponent(assetId)}/content`,
   analysisFrame: (frameId: string) => `/api/analysis-frames/${encodeURIComponent(frameId)}/content`,
+  assetPackage: (exportId: string) => `/api/asset-exports/${encodeURIComponent(exportId)}/package.zip`,
   flowPackage: (exportId: string) => `/api/flow-exports/${encodeURIComponent(exportId)}/package.zip`,
   result: (resultId: string) => `/api/flow-results/${encodeURIComponent(resultId)}/content`,
   assemblyOutput: (outputId: string, download = false) =>

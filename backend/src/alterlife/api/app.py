@@ -54,6 +54,7 @@ from ..domain.assembly import (
     PreviewStarted,
     TimelineView,
 )
+from ..domain.asset_prompts import AssetExportCreate, AssetExportView, AssetImportResult, AssetPromptsView
 from ..domain.direction import (
     DirectionNoteCreate,
     DirectionNoteDecision,
@@ -157,6 +158,7 @@ from ..imports.url import validate_public_url
 from ..integrations import local_tools
 from ..jobs import service as jobs_service
 from ..jobs.worker import Worker
+from ..library import asset_prompts
 from ..library import service as library
 from ..library.images import MAX_REFERENCE_IMAGE_BYTES
 from ..media.compat import create_compat_copy, frame_file, media_file
@@ -1031,6 +1033,80 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     def entity_blocks(entity_id: str, body: EntityBlocksUpdate) -> EntityView:
         return library.set_entity_blocks(db, store, entity_id, body, actor)
+
+    # ------------------------------------------------------------ imagens de referência (pacote para o Flow)
+
+    @app.get(
+        "/api/projects/{project_id}/asset-prompts",
+        tags=["biblioteca"],
+        response_model=AssetPromptsView,
+        operation_id="asset_prompts",
+        responses=ERRORS,
+        summary="Prompts de imagem de cada item/aparência da Biblioteca (da ficha aprovada), com pendências",
+    )
+    def get_asset_prompts(project_id: str) -> AssetPromptsView:
+        return asset_prompts.asset_prompts(db, store, project_id)
+
+    @app.get(
+        "/api/projects/{project_id}/asset-exports",
+        tags=["biblioteca"],
+        response_model=list[AssetExportView],
+        operation_id="list_asset_exports",
+        responses=ERRORS,
+    )
+    def get_asset_exports(project_id: str) -> list[AssetExportView]:
+        return asset_prompts.list_asset_exports(db, project_id)
+
+    @app.post(
+        "/api/projects/{project_id}/asset-exports",
+        tags=["biblioteca"],
+        response_model=AssetExportView,
+        status_code=201,
+        operation_id="create_asset_export",
+        responses=ERRORS,
+        summary="Monta o pacote de imagens de referência para gerar no Flow (não gera nada)",
+    )
+    def post_asset_export(project_id: str, body: AssetExportCreate) -> AssetExportView:
+        return asset_prompts.create_asset_export(db, store, project_id, body, actor)
+
+    @app.get(
+        "/api/asset-exports/{export_id}/package.zip",
+        tags=["biblioteca"],
+        operation_id="download_asset_export",
+        responses=ERRORS,
+    )
+    def download_asset_export(export_id: str) -> FileResponse:
+        path, name = asset_prompts.asset_export_file(db, store, export_id)
+        return FileResponse(path, media_type="application/zip", filename=name)
+
+    @app.post(
+        "/api/projects/{project_id}/asset-results",
+        tags=["biblioteca"],
+        response_model=AssetImportResult,
+        operation_id="import_asset_result",
+        responses={**ERRORS, 413: {"description": "Arquivo grande demais."}},
+        summary="Importa uma imagem gerada; liga ao item/aparência pelo prefixo AL-<código>-R<nn>, em rascunho",
+        openapi_extra={
+            "requestBody": {
+                "required": True,
+                "description": "Bytes da imagem. Nome original no cabeçalho X-Nome-Arquivo (URL-encoded).",
+                "content": {"application/octet-stream": {"schema": {"type": "string", "format": "binary"}}},
+            }
+        },
+    )
+    async def post_asset_result(project_id: str, request: Request) -> AssetImportResult:
+        body = bytearray()
+        async for chunk in request.stream():
+            body.extend(chunk)
+            if len(body) > asset_prompts.MAX_IMAGE_BYTES:
+                return JSONResponse(  # type: ignore[return-value]
+                    status_code=413,
+                    content={"detail": {"code": "file_too_large", "message": "Imagem grande demais (máximo 40 MB)."}},
+                )
+        name = unquote(request.headers.get("x-nome-arquivo", "")) or None
+        return await run_in_threadpool(
+            asset_prompts.import_asset_result, db, store, project_id, bytes(body), name, actor
+        )
 
     @app.get(
         "/api/projects/{project_id}/library/suggestions",

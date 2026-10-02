@@ -749,3 +749,59 @@ describe("prompts: aprimorar com um agente (à parte)", () => {
     expect(alert).toHaveTextContent("proposals.0.fields.camera: texto esperado");
   });
 });
+
+// ------------------------------------------------------------------ imagens de referência para gerar no Flow
+
+describe("biblioteca: imagens de referência para gerar no Flow", () => {
+  const item = (over: Record<string, unknown> = {}) => ({
+    key: ENTITY, entity_id: ENTITY, entity_name: "Rosinha", entity_kind: "character" as const, entity_revision: 2,
+    variant_id: null, variant_name: null, variant_revision: null, label: "Personagem: Rosinha",
+    text: "Imagem de referência — Personagem: Rosinha\nEnquadramento: corpo inteiro, da cabeça aos pés",
+    support: [], generated_count: 0, ready: true, blockers: [], warnings: [], ...over,
+  });
+
+  it("monta o pacote só com itens prontos, mostra o que aguarda e importa as imagens geradas", async () => {
+    const user = userEvent.setup();
+    mockLibrary([entity({ review: review("approved") })]);
+    vi.spyOn(api, "assetPrompts").mockResolvedValue({
+      project_id: PROJECT,
+      art_direction: "Animação 3D cinematográfica.",
+      items: [
+        item(),
+        item({
+          key: `${ENTITY}:v1`, variant_id: "v1", variant_name: "Depois", label: "Personagem: Rosinha — aparência “Depois”",
+          ready: false, blockers: ["Gere, importe e aprove primeiro a imagem de “Rosinha” (aparência principal)."],
+        }),
+      ],
+      candidates: [],
+    });
+    vi.spyOn(api, "listAssetExports").mockResolvedValue([]);
+    const create = vi.spyOn(api, "createAssetExport").mockResolvedValue({
+      id: "x1", project_id: PROJECT, code: "abc123", created_at: "2026-10-02T18:00:00Z", actor: "agente", art_direction: "a",
+      items: [], package_sha256: "ff", note: "",
+    });
+    const imported = vi.spyOn(api, "importAssetResult").mockResolvedValue({
+      export_code: "abc123", item_code: "R01", entity_id: ENTITY, entity_name: "Rosinha", reference_id: "r9", created: true,
+      message: "Personagem: Rosinha: imagem ligada em rascunho. Confira e aprove na Biblioteca.",
+    });
+    renderApp(<LibraryPage projectId={PROJECT} />);
+    const pack = await screen.findByTestId("asset-pack");
+    const [ready, waiting] = await within(pack).findAllByTestId("asset-item");
+    expect(waiting).toHaveTextContent("Aguardando: Gere, importe e aprove primeiro");
+    expect(within(waiting!).getByRole("checkbox")).toBeDisabled();
+    expect(within(pack).getByRole("button", { name: /Montar pacote de imagens \(0\)/ })).toBeDisabled();
+    await user.click(within(ready!).getByRole("checkbox"));
+    const art = within(pack).getByTestId("asset-art");
+    await user.clear(art);
+    await user.type(art, "Animação 3D de longa-metragem, luz quente.");
+    await user.click(within(pack).getByRole("button", { name: /Montar pacote de imagens \(1\)/ }));
+    expect(create).toHaveBeenCalledWith(PROJECT, {
+      art_direction: "Animação 3D de longa-metragem, luz quente.",
+      items: [{ entity_id: ENTITY, variant_id: null, support_reference_ids: null }],
+    });
+    const file = new File([new Uint8Array([1, 2, 3])], "AL-abc123-R01_tentativa1.png", { type: "image/png" });
+    await user.upload(within(pack).getByTestId("asset-import"), file);
+    expect(imported).toHaveBeenCalledWith(PROJECT, file);
+    expect(await within(pack).findByTestId("asset-imported")).toHaveTextContent("imagem ligada em rascunho");
+  });
+});

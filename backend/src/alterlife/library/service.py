@@ -724,8 +724,13 @@ def upload_reference_image(
     content: bytes,
     original_name: str | None = None,
     actor: str = "revisor local",
+    provenance_extra: dict | None = None,
 ) -> UploadResult:
-    """Guarda uma imagem da adaptação pelo conteúdo. A mesma imagem (mesmo SHA-256) não é duplicada."""
+    """Guarda uma imagem da adaptação pelo conteúdo. A mesma imagem (mesmo SHA-256) não é duplicada.
+
+    ``provenance_extra`` acrescenta a origem (ex.: imagem gerada a partir de um pacote de referências); numa imagem
+    que já existia, a origem é acrescentada sem apagar a anterior.
+    """
     info = inspect_image(content)
     digest = hashlib.sha256(content).hexdigest()
     name = clean_original_name(original_name)
@@ -737,6 +742,10 @@ def upload_reference_image(
             "SELECT * FROM assets WHERE project_id = ? AND kind = 'reference_image' AND sha256 = ?",
             (project_id, digest),
         ).fetchone()
+        if existing is not None and provenance_extra:
+            merged = {**json.loads(existing["provenance_json"] or "{}"), **provenance_extra}
+            conn.execute("UPDATE assets SET provenance_json = ? WHERE id = ?", (dumps(merged), existing["id"]))
+            existing = conn.execute("SELECT * FROM assets WHERE id = ?", (existing["id"],)).fetchone()
         if existing is not None and image_available(store, existing).value == "available":
             return UploadResult(asset=image_asset(store, existing), created=False)
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -754,7 +763,7 @@ def upload_reference_image(
             row = conn.execute("SELECT * FROM assets WHERE id = ?", (existing["id"],)).fetchone()
             return UploadResult(asset=image_asset(store, row), created=False)
         asset_id = str(uuid.uuid4())
-        provenance = {"kind": "user_upload", "original_name": name, "uploaded_at": now, "actor": actor}
+        provenance = {"kind": "user_upload", "original_name": name, "uploaded_at": now, "actor": actor, **(provenance_extra or {})}
         conn.execute(
             "INSERT INTO assets (id, project_id, import_id, kind, variant, storage, relative_path, sha256, size_bytes, "
             "source_media_id, source_time_us, width, height, mime_type, availability, provenance_json, revision, "

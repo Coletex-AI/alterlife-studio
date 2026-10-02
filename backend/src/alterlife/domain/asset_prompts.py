@@ -1,0 +1,136 @@
+"""Prompts de IMAGEM para os itens da Biblioteca (personagem, aparência, cenário, objeto) e o pacote para gerar no Flow.
+
+O texto sai da ficha aprovada (Quem é + aparência) e de uma direção de arte comum, gravada em cada pacote. Nada é
+gerado pelo estúdio: o pacote vai para geração manual e as imagens voltam pela importação, ligadas ao item pelo
+prefixo AL-<código>-R<nn>.
+"""
+
+from __future__ import annotations
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from .library import EntityKind
+
+MAX_SUPPORT_IMAGES = 3
+
+
+class SupportImage(BaseModel):
+    """Imagem aprovada da Biblioteca que vai anexada ao pedido (rosto da mesma personagem, figura de um retrato…)."""
+
+    reference_id: str
+    reference_revision: int
+    asset_id: str
+    sha256: str
+    entity_id: str
+    entity_name: str
+    variant_id: str | None = None
+    variant_name: str | None = None
+    role_label: str
+    generated: bool = Field(
+        description="Imagem gerada a partir de um pacote de referências (não um desenho provisório)."
+    )
+    file: str | None = None
+
+
+class AssetPromptItem(BaseModel):
+    """Uma imagem a gerar: o item todo (aparência principal) ou uma aparência (variante)."""
+
+    key: str = Field(description="entity_id, ou entity_id:variant_id para uma aparência.")
+    entity_id: str
+    entity_name: str
+    entity_kind: EntityKind
+    entity_revision: int
+    variant_id: str | None = None
+    variant_name: str | None = None
+    variant_revision: int | None = None
+    label: str
+    text: str = Field(
+        description="Prompt de imagem em pt-BR, como vai no pacote (com as imagens de apoio sugeridas)."
+    )
+    support: list[SupportImage] = Field(default_factory=list, description="Imagens de apoio sugeridas.")
+    generated_count: int = Field(description="Imagens geradas e aprovadas que este item já tem.")
+    ready: bool
+    blockers: list[str] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+
+
+class AssetSupportCandidate(BaseModel):
+    reference_id: str
+    entity_id: str
+    entity_name: str
+    variant_id: str | None = None
+    variant_name: str | None = None
+    caption: str
+    asset_id: str
+    generated: bool
+
+
+class AssetPromptsView(BaseModel):
+    project_id: str
+    art_direction: str = Field(description="Direção de arte do último pacote (ou a padrão).")
+    items: list[AssetPromptItem]
+    candidates: list[AssetSupportCandidate] = Field(description="Imagens aprovadas que podem ir como apoio.")
+
+
+class AssetExportRequestItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    entity_id: str
+    variant_id: str | None = None
+    support_reference_ids: list[str] | None = Field(
+        default=None,
+        max_length=MAX_SUPPORT_IMAGES,
+        description="Imagens de apoio, na ordem; vazio = a sugestão do estúdio.",
+    )
+
+
+class AssetExportCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    art_direction: str = Field(min_length=10, max_length=2000)
+    items: list[AssetExportRequestItem] = Field(min_length=1, max_length=20)
+
+    @field_validator("art_direction")
+    @classmethod
+    def _clean(cls, value: str) -> str:
+        return " ".join(value.split())
+
+
+class AssetExportItem(BaseModel):
+    code: str
+    file_prefix: str
+    entity_id: str
+    entity_name: str
+    entity_kind: EntityKind
+    entity_revision: int
+    variant_id: str | None = None
+    variant_name: str | None = None
+    variant_revision: int | None = None
+    label: str
+    text: str
+    support: list[SupportImage]
+    warnings: list[str] = Field(default_factory=list)
+
+
+class AssetExportView(BaseModel):
+    id: str
+    project_id: str
+    code: str
+    created_at: str
+    actor: str
+    art_direction: str
+    items: list[AssetExportItem]
+    package_sha256: str
+    note: str = "Pacote de imagens de referência para gerar fora do estúdio: nada foi gerado e nenhum crédito foi gasto."
+
+
+class AssetImportResult(BaseModel):
+    export_code: str
+    item_code: str
+    entity_id: str
+    entity_name: str
+    variant_id: str | None = None
+    variant_name: str | None = None
+    reference_id: str
+    created: bool = Field(description="Falso quando a mesma imagem já estava ligada a este item.")
+    message: str

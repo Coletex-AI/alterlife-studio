@@ -1519,3 +1519,96 @@ export interface PlaywrightStatus {
   error: string | null;
   how_to_enable: string;
 }
+
+// ---------------------------------------------------------------- imagens de referência (pacote para o Flow)
+
+export interface SupportImage {
+  reference_id: string;
+  reference_revision: number;
+  asset_id: string;
+  sha256: string;
+  entity_id: string;
+  entity_name: string;
+  variant_id?: string | null;
+  variant_name?: string | null;
+  role_label: string;
+  /** Gerada a partir de um pacote de referências (não um desenho provisório). */
+  generated: boolean;
+  file?: string | null;
+}
+
+export interface AssetPromptItem {
+  key: string;
+  entity_id: string;
+  entity_name: string;
+  entity_kind: EntityKind;
+  entity_revision: number;
+  variant_id?: string | null;
+  variant_name?: string | null;
+  variant_revision?: number | null;
+  label: string;
+  text: string;
+  support: SupportImage[];
+  generated_count: number;
+  ready: boolean;
+  blockers: string[];
+  warnings: string[];
+}
+
+export interface AssetSupportCandidate {
+  reference_id: string;
+  entity_id: string;
+  entity_name: string;
+  variant_id?: string | null;
+  variant_name?: string | null;
+  caption: string;
+  asset_id: string;
+  generated: boolean;
+}
+
+export interface AssetPromptsView {
+  project_id: string;
+  art_direction: string;
+  items: AssetPromptItem[];
+  candidates: AssetSupportCandidate[];
+}
+
+export interface AssetExportItem {
+  code: string;
+  file_prefix: string;
+  entity_id: string;
+  entity_name: string;
+  entity_kind: EntityKind;
+  entity_revision: number;
+  variant_id?: string | null;
+  variant_name?: string | null;
+  variant_revision?: number | null;
+  label: string;
+  text: string;
+  support: SupportImage[];
+  warnings: string[];
+}
+
+export interface AssetExportView {
+  id: string;
+  project_id: string;
+  code: string;
+  created_at: string;
+  actor: string;
+  art_direction: string;
+  items: AssetExportItem[];
+  package_sha256: string;
+  note: string;
+}
+
+export interface AssetImportResult {
+  export_code: string;
+  item_code: string;
+  entity_id: string;
+  entity_name: string;
+  variant_id?: string | null;
+  variant_name?: string | null;
+  reference_id: string;
+  created: boolean;
+  message: string;
+}

@@ -1,0 +1,216 @@
+// Biblioteca: imagens de referência para gerar no Flow. Cada prompt de imagem sai da ficha APROVADA do item (Quem é +
+// aparência) e de uma direção de arte comum; o estúdio só monta o pacote e importa o que voltar (pelo prefixo
+// AL-<código>-R<nn>), em rascunho. Uma aparência só sai depois da imagem gerada e aprovada da aparência principal.
+import { Download, FileUp, ImagePlus, PackageOpen } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { api, errorMessage, urls } from "../../api/client";
+import type { AssetImportResult, AssetPromptItem } from "../../api/types";
+import { useToast } from "../../components/feedback";
+import { Button, Callout, cx } from "../../components/ui";
+import { formatDateTime } from "../../lib/time";
+import { useResource } from "../../lib/useResource";
+
+export function AssetPackSection({ projectId, version, onImported }: { projectId: string; version: string; onImported: () => Promise<void> }) {
+  const notify = useToast();
+  const prompts = useResource(() => api.assetPrompts(projectId), `${projectId}:asset-prompts:${version}`);
+  const exports = useResource(() => api.listAssetExports(projectId), `${projectId}:asset-exports:${version}`);
+  const [art, setArt] = useState<string | null>(null);
+  const [chosen, setChosen] = useState<Set<string>>(new Set());
+  const [support, setSupport] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [imported, setImported] = useState<{ name: string; result?: AssetImportResult; error?: string }[]>([]);
+  const input = useRef<HTMLInputElement>(null);
+  const view = prompts.data;
+  useEffect(() => {
+    if (view && art === null) setArt(view.art_direction);
+  }, [view, art]);
+  if (!view) return null;
+  const items = view.items;
+
+  function toggle(item: AssetPromptItem) {
+    setChosen((current) => {
+      const next = new Set(current);
+      if (next.has(item.key)) next.delete(item.key);
+      else next.add(item.key);
+      return next;
+    });
+  }
+
+  async function create() {
+    setBusy(true);
+    setError(null);
+    try {
+      const selected = items.filter((i) => chosen.has(i.key));
+      const created = await api.createAssetExport(projectId, {
+        art_direction: art ?? view!.art_direction,
+        items: selected.map((i) => ({
+          entity_id: i.entity_id,
+          variant_id: i.variant_id ?? null,
+          support_reference_ids: support[i.key] ? [support[i.key]!] : null,
+        })),
+      });
+      notify(`Pacote ${created.code} pronto com ${created.items.length} imagem(ns) para gerar. Nada foi gerado.`, "success");
+      setChosen(new Set());
+      void exports.reload();
+      void prompts.reload();
+    } catch (failure) {
+      setError(errorMessage(failure));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function upload(files: FileList | null) {
+    if (!files || files.length === 0) return;
+    setBusy(true);
+    const outcome: { name: string; result?: AssetImportResult; error?: string }[] = [];
+    for (const file of Array.from(files)) {
+      try {
+        outcome.push({ name: file.name, result: await api.importAssetResult(projectId, file) });
+      } catch (failure) {
+        outcome.push({ name: file.name, error: errorMessage(failure) });
+      }
+    }
+    setImported(outcome);
+    setBusy(false);
+    if (input.current) input.current.value = "";
+    await onImported();
+  }
+
+  const others = (item: AssetPromptItem) => view.candidates.filter((c) => c.entity_id !== item.entity_id);
+
+  return (
+    <section className="asset-pack" aria-labelledby="asset-pack-title" data-testid="asset-pack">
+      <h2 id="asset-pack-title">Imagens de referência para gerar no Flow</h2>
+      <p className="muted">
+        Cada prompt sai da <strong>ficha aprovada</strong> do item (Quem é + aparência) e da direção de arte abaixo. Monte o pacote, gere no
+        Flow (modo imagem), salve cada arquivo com o prefixo do item e importe aqui: a imagem entra no item certo, em rascunho, para você
+        conferir e aprovar. O estúdio não gera nada nem gasta créditos.
+      </p>
+      <label className="field">
+        <span className="field__label">Direção de arte (igual em todas as imagens do pacote)</span>
+        <textarea rows={3} value={art ?? ""} onChange={(e) => setArt(e.target.value)} data-testid="asset-art" />
+      </label>
+      <ul className="asset-items">
+        {items.map((item) => (
+          <li key={item.key} className={cx("asset-item", !item.ready && "asset-item--blocked")} data-testid="asset-item" data-label={item.label}>
+            <label className="check asset-item__head">
+              <input type="checkbox" disabled={!item.ready || busy} checked={chosen.has(item.key)} onChange={() => toggle(item)} />
+              <strong>{item.label}</strong>
+              <span className="small muted">
+                {item.generated_count > 0 ? `${item.generated_count} imagem(ns) gerada(s) e aprovada(s)` : "sem imagem gerada"}
+              </span>
+            </label>
+            {item.blockers.map((b) => (
+              <p key={b} className="small asset-item__blocker">
+                Aguardando: {b}
+              </p>
+            ))}
+            {item.warnings.map((w) => (
+              <p key={w} className="small asset-item__warn">
+                Aviso: {w}
+              </p>
+            ))}
+            {item.support.length > 0 && (
+              <ul className="asset-item__support">
+                {item.support.map((s) => (
+                  <li key={s.reference_id}>
+                    <img src={urls.asset(s.asset_id)} alt={`Apoio: ${s.entity_name}`} loading="lazy" />
+                    <span className="small">{s.role_label}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {item.ready && !item.variant_id && others(item).length > 0 && (
+              <label className="field field--inline small">
+                <span className="field__label">Imagem de apoio (opcional)</span>
+                <select
+                  value={support[item.key] ?? ""}
+                  onChange={(e) => setSupport({ ...support, [item.key]: e.target.value })}
+                  aria-label={`Imagem de apoio para ${item.label}`}
+                >
+                  <option value="">Nenhuma</option>
+                  {others(item).map((c) => (
+                    <option key={c.reference_id} value={c.reference_id}>
+                      {c.entity_name}
+                      {c.variant_name ? ` — ${c.variant_name}` : ""} · {c.generated ? "gerada" : "provisória"} · {c.caption.slice(0, 60)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            <details className="small">
+              <summary>Ver o texto do prompt</summary>
+              <pre className="asset-item__text">{item.text}</pre>
+              <p className="muted">O pacote usa a direção de arte acima e a imagem de apoio escolhida; o texto final fica em prompts/&lt;item&gt;.txt.</p>
+            </details>
+          </li>
+        ))}
+      </ul>
+      <div className="button-row">
+        <Button variant="primary" icon={PackageOpen} disabled={busy || chosen.size === 0} onClick={() => void create()}>
+          Montar pacote de imagens ({chosen.size}) — não gasta créditos
+        </Button>
+        <input
+          ref={input}
+          id={`asset-import-${projectId}`}
+          type="file"
+          accept="image/png,image/jpeg,image/webp"
+          multiple
+          hidden
+          onChange={(e) => void upload(e.target.files)}
+          data-testid="asset-import"
+        />
+        <label htmlFor={`asset-import-${projectId}`} className={cx("btn", "btn--secondary", busy && "is-disabled")}>
+          <FileUp aria-hidden="true" size={16} strokeWidth={2} /> Importar imagens geradas
+        </label>
+      </div>
+      {error && (
+        <Callout tone="error" role="alert">
+          <p>{error}</p>
+        </Callout>
+      )}
+      {imported.length > 0 && (
+        <ul className="small asset-imported" data-testid="asset-imported">
+          {imported.map((entry) => (
+            <li key={entry.name} className={entry.error ? "asset-item__blocker" : undefined}>
+              <ImagePlus aria-hidden="true" size={14} strokeWidth={2} /> {entry.name}: {entry.error ?? entry.result?.message}
+            </li>
+          ))}
+        </ul>
+      )}
+      {(exports.data ?? []).length > 0 && (
+        <ul className="asset-exports">
+          {(exports.data ?? []).map((pack) => (
+            <li key={pack.id} className="card asset-export" data-testid="asset-export">
+              <div className="flow-export__head">
+                <strong className="mono">{pack.code}</strong>
+                <span className="small muted">
+                  {formatDateTime(pack.created_at)} · {pack.items.length} imagem(ns) · {pack.actor}
+                </span>
+                <a className="btn btn--ghost btn--sm" href={urls.assetPackage(pack.id)} download>
+                  <Download aria-hidden="true" size={15} strokeWidth={2} /> Baixar pacote
+                </a>
+              </div>
+              <ul className="small">
+                {pack.items.map((i) => (
+                  <li key={i.code}>
+                    <code>{i.file_prefix}</code> · {i.label}
+                    {i.support.length > 0 ? ` · anexar ${i.support.length} imagem(ns) de apoio` : ""}
+                    {i.warnings.map((w) => (
+                      <span key={w} className="asset-item__warn">
+                        {" "}
+                        Aviso: {w}
+                      </span>
+                    ))}
+                  </li>
+                ))}
+              </ul>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
