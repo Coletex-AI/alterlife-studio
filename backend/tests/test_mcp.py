@@ -278,38 +278,84 @@ def test_tarefas_e_exportacao(server, settings, db, piloto):  # noqa: F811
     assert exported["include_media"] is False
 
 
+# Sobe o processo com ``-S`` e depois aplica, à mão, os ``.pth`` do site-packages — menos os do próprio aplicativo
+# (instalação editable, que só existe na nuvem). Assim as dependências inicializam como no uso documentado (no
+# Windows o ``pywin32.pth`` põe ``win32``/``win32/lib``/``pythonwin`` no caminho e importa o ``pywin32_bootstrap``),
+# mas o código do estúdio só pode vir do PYTHONPATH. Uso: ``python -S -c BOOT <módulo> [args...]``.
+BOOT = """
+import os, runpy, site, sys
+for sitedir in os.environ["ALTERLIFE_TESTE_SITEDIRS"].split(os.pathsep):
+    if sitedir not in sys.path:
+        sys.path.append(sitedir)
+    for name in sorted(os.listdir(sitedir)):
+        if name.endswith(".pth") and "alterlife" not in name.lower():
+            site.addpackage(sitedir, name, None)
+module = sys.argv[1]
+sys.argv = [module, *sys.argv[2:]]
+runpy.run_module(module, run_name="__main__", alter_sys=True)
+"""
+
+
 def _documented_bootstrap(tmp_path: Path) -> tuple[list[str], dict[str, str], str]:
     """O ambiente do start.ps1/mcp-config.ps1: dependências do lock e PYTHONPATH=backend/src, SEM o pacote
-    instalado em modo editable. ``-S`` desliga os .pth (o modo editable que existe na nuvem); o site-packages entra
-    no caminho só para as dependências. A pasta de trabalho é outra, para não achar o código por acaso."""
-    purelib = sysconfig.get_paths()["purelib"]
+    instalado em modo editable. Devolve o prefixo (``-S -c BOOT``; o módulo vem logo depois), o ambiente e uma
+    pasta de trabalho de fora, para não achar o código por acaso."""
     env = {
         **os.environ,
-        "PYTHONPATH": os.pathsep.join([str(BACKEND / "src"), purelib]),
+        "PYTHONPATH": str(BACKEND / "src"),
         "PYTHONUTF8": "1",
+        "ALTERLIFE_TESTE_SITEDIRS": sysconfig.get_paths()["purelib"],
     }
     workdir = tmp_path / "fora"
     workdir.mkdir(exist_ok=True)
-    return ["-S"], env, str(workdir)
+    return ["-S", "-c", BOOT], env, str(workdir)
 
 
 def test_sem_bootstrap_o_modulo_nao_e_achado(tmp_path: Path):
     """Controle: sem o PYTHONPATH documentado (e sem o editable), o módulo não existe. Prova que os testes stdio
     abaixo dependem só do ambiente documentado."""
-    flags, env, workdir = _documented_bootstrap(tmp_path)
-    env["PYTHONPATH"] = sysconfig.get_paths()["purelib"]
+    prefix, env, workdir = _documented_bootstrap(tmp_path)
+    env.pop("PYTHONPATH")
     done = subprocess.run(
-        [sys.executable, *flags, "-c", "import alterlife"], cwd=workdir, env=env, capture_output=True, text=True,
-        timeout=60, check=False,
+        [sys.executable, *prefix, "alterlife.mcp", "--help"], cwd=workdir, env=env, capture_output=True,
+        text=True, timeout=60, stdin=subprocess.DEVNULL, check=False,
     )  # fmt: skip
-    assert done.returncode != 0 and "ModuleNotFoundError" in done.stderr
+    assert done.returncode != 0 and "No module named 'alterlife'" in done.stderr
+
+
+def test_bootstrap_aplica_pth_das_dependencias_e_ignora_o_editable(tmp_path: Path):
+    """Revisão de d936b4d: com ``-S`` puro, o ``pywin32.pth`` não rodava e o MCP caía com "No module named
+    'pywintypes'" no Windows. Aqui um site-packages de mentira imita o pywin32 (pasta relativa + ``import`` de
+    bootstrap) e um editable do aplicativo: o primeiro tem de valer, o segundo não."""
+    fake = tmp_path / "site-packages"
+    (fake / "win32" / "lib").mkdir(parents=True)
+    (fake / "win32" / "lib" / "pywintypes.py").write_text("OK = True\n", encoding="utf-8")
+    (fake / "pywin32_bootstrap.py").write_text(
+        "import os\nos.environ['BOOTSTRAP_RODOU'] = '1'\n", encoding="utf-8"
+    )
+    (fake / "pywin32.pth").write_text("win32\nwin32/lib\nimport pywin32_bootstrap\n", encoding="utf-8")
+    (fake / "_editable_impl_alterlife_studio.pth").write_text(str(BACKEND / "src") + "\n", encoding="utf-8")
+    (fake / "sonda.py").write_text(
+        "import importlib.util, os, pywintypes\n"
+        "print(pywintypes.OK, os.environ.get('BOOTSTRAP_RODOU'), importlib.util.find_spec('alterlife') is None)\n",
+        encoding="utf-8",
+    )
+    prefix, env, workdir = _documented_bootstrap(tmp_path)
+    env.pop("PYTHONPATH")
+    env["ALTERLIFE_TESTE_SITEDIRS"] = str(fake)
+    done = subprocess.run(
+        [sys.executable, *prefix, "sonda"], cwd=workdir, env=env, capture_output=True, text=True, timeout=60,
+        stdin=subprocess.DEVNULL, check=False,
+    )  # fmt: skip
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.split() == ["True", "1", "True"]
 
 
 def test_processo_stdio_real(settings: Settings, db, store, piloto, tmp_path: Path):  # noqa: F811
-    flags, env, workdir = _documented_bootstrap(tmp_path)
+    prefix, env, workdir = _documented_bootstrap(tmp_path)
     params = StdioServerParameters(
         command=sys.executable,
-        args=[*flags, "-m", "alterlife.mcp", "--data-dir", str(settings.data_dir)],
+        args=[*prefix, "alterlife.mcp", "--data-dir", str(settings.data_dir)],
         cwd=workdir,
         env=env,
     )
@@ -326,10 +372,10 @@ def test_processo_stdio_real(settings: Settings, db, store, piloto, tmp_path: Pa
 
 
 def test_banco_ausente_recusado(tmp_path: Path):
-    flags, env, workdir = _documented_bootstrap(tmp_path)
+    prefix, env, workdir = _documented_bootstrap(tmp_path)
     target = tmp_path / "vazio"
     done = subprocess.run(
-        [sys.executable, *flags, "-m", "alterlife.mcp", "--data-dir", str(target)],
+        [sys.executable, *prefix, "alterlife.mcp", "--data-dir", str(target)],
         cwd=workdir,
         env=env,
         capture_output=True,
