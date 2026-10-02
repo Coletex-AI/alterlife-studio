@@ -261,7 +261,8 @@ def _actions(item: sqlite3.Row, last: AttemptView | None, attempts: int, max_att
     actions: list[str] = []
     if item["state"] in ("skipped", "blocked"):
         return actions
-    if last is not None and last.state == "uncertain":
+    if last is not None and (last.state == "uncertain" or last.state == "error" and last.may_have_spent):
+        # Pode ter gerado: procurar de novo no Flow, sem reenviar.
         actions.append("verify")
     if (
         item["state"] == "finished"
@@ -860,6 +861,13 @@ def report_candidates(
             # Entrega repetida (extensão reiniciou no meio da recuperação): devolve o que já foi decidido.
             pending = [r["flow_media_name"] for r in assigned if r["result_id"] is None]
             proven = all(r["proven"] for r in assigned)
+            if pending and state in IN_FLIGHT and state not in ("retrieving", "importing"):
+                # Depois de "procurar de novo": volta a aceitar os arquivos que faltaram.
+                conn.execute(
+                    "UPDATE flow_attempts SET state = 'retrieving', updated_at = ? WHERE id = ?",
+                    (now, attempt_id),
+                )
+                state = "retrieving"
             return CandidateDecision(
                 decision="download" if proven else "ambiguous", names=pending, state=state,
                 message="Mídias já decididas para esta tentativa." + ("" if pending else " Todas já chegaram."),

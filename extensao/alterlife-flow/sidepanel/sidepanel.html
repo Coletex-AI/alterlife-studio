@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AlterLife Flow</title>
+    <link rel="stylesheet" href="sidepanel.css" />
+  </head>
+  <body>
+    <header>
+      <img src="../icons/icon-48.png" width="32" height="32" alt="" />
+      <div>
+        <h1>AlterLife Flow</h1>
+        <p class="credito">
+          Adaptada da ELTON FLOW 1.5.3, de
+          <a href="https://www.youtube.com/@eltonmachadoIA" target="_blank" rel="noopener noreferrer">Elton Machado</a>
+          · <span id="versao"></span>
+        </p>
+      </div>
+    </header>
+
+    <section aria-labelledby="t-estudio">
+      <h2 id="t-estudio">Estúdio</h2>
+      <div id="desvinculado">
+        <label for="estudio">Endereço do estúdio</label>
+        <input id="estudio" type="url" value="http://127.0.0.1:8742" autocomplete="off" />
+        <label for="codigo">Código de vínculo</label>
+        <input id="codigo" type="text" placeholder="XXXX-XXXX" autocomplete="off" maxlength="20" />
+        <p class="ajuda">Gere o código no estúdio, página Produção, seção “Imagens automáticas no Flow”.</p>
+        <button id="vincular" type="button">Vincular</button>
+      </div>
+      <div id="vinculado" hidden>
+        <p><span class="ponto ok"></span> Vinculada a <strong id="estudio-atual"></strong></p>
+        <button id="desvincular" type="button" class="secundario">Desvincular</button>
+      </div>
+    </section>
+
+    <section aria-labelledby="t-flow">
+      <h2 id="t-flow">Flow</h2>
+      <p id="flow-situacao">Procurando a aba do Flow…</p>
+    </section>
+
+    <section aria-labelledby="t-fila">
+      <h2 id="t-fila">Fila</h2>
+      <label class="chave">
+        <input id="conectar" type="checkbox" />
+        Conectar à fila do estúdio
+      </label>
+      <p class="ajuda">
+        Conectada, a extensão só envia quando você clica em <strong>Iniciar</strong> no estúdio. Cada envio gasta
+        créditos do Flow.
+      </p>
+      <p id="fila-situacao" class="situacao">Desconectada.</p>
+      <p id="tarefa" class="tarefa" hidden></p>
+    </section>
+
+    <section aria-labelledby="t-registro">
+      <h2 id="t-registro">Registro</h2>
+      <ol id="registro" class="registro"></ol>
+    </section>
+
+    <script src="util.js"></script>
+    <script src="sidepanel.js"></script>
+  </body>
+</html>

@@ -121,7 +121,7 @@ class FakeExtension:
         return response.json()
 
     def reference(self, url: str):
-        return self.client.get(url, headers=self.headers())
+        return self.client.post(url, headers=self.headers())
 
     def attach_all(self, task: dict) -> list[dict]:
         attached = []
@@ -554,6 +554,36 @@ def test_download_ou_importacao_recusados_nao_concluem(cena):
     assert ext.finish(task["attempt_id"])["state"] == "error"
     assert len(client.get(f"/api/projects/{project}/flow/results").json()) == 1
     assert run["status"] == "running"
+
+
+def test_recuperacao_incompleta_pode_ser_procurada_de_novo_sem_reenviar(cena):
+    client, project, _, (p1, _p2) = cena
+    ext = _linked(client)
+    flow = FakeFlow()
+    _start(client, _run(client, project, _blocks((p1,))))
+    task = ext.next()["task"]
+    attempt = ext.send(task, flow, per_request=2)
+    names = ext.candidates(attempt, flow)["names"]
+    ext.deliver(attempt, names[0], flow.file(names[0]))
+    assert ext.finish(attempt)["state"] == "error"
+    view = _current(client, project)
+    item = view["items"][0]
+    assert "verify" in item["actions"] and item["attempts"][0]["may_have_spent"] is True
+    view = client.post(
+        f"/api/flow-filas/{view['id']}/itens/{item['id']}/acao",
+        json={"action": "verify", "expected_revision": view["revision"]},
+    ).json()
+    again = ext.next()
+    assert again["action"] == "verify" and again["task"]["attempt_id"] == attempt
+    pending = ext.candidates(attempt, flow)
+    assert pending["names"] == [names[1]] and pending["state"] == "retrieving"
+    assert ext.deliver(attempt, names[1], flow.file(names[1])).status_code == 201
+    assert ext.finish(attempt)["state"] == "done"
+    assert len(flow.sent) == 1  # um único envio
+    results = client.get(f"/api/projects/{project}/flow/results").json()
+    assert len(results) == 2 and all(
+        r["status"] == "needs_review" and r["association"] == "matched" for r in results
+    )
 
 
 # ------------------------------------------------------------------ parar, reiniciar, retomar

@@ -1718,7 +1718,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         bridge.touch(db, link)
         return flow_queue.next_action(db, store, link)
 
-    @app.get(
+    # POST (e não GET): o navegador sempre manda Origin em POST, então a origem da extensão é conferida aqui também.
+    @app.post(
         "/api/ponte/tentativas/{attempt_id}/referencias/{index}", tags=["ponte da extensão"],
         operation_id="bridge_reference", responses=ERRORS, summary="Imagem de referência desta tentativa",
     )  # fmt: skip

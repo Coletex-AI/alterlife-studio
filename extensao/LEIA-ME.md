@@ -1,0 +1,78 @@
+# Extensões do Flow
+
+| Pasta | O que é |
+| --- | --- |
+| [`original/ELTON-FLOW-v1.5.3/`](original/ELTON-FLOW-v1.5.3/) | Cópia **intacta** da ELTON FLOW 1.5.3, de [Elton Machado](https://www.youtube.com/@eltonmachadoIA), como veio no pacote do usuário (`integracao-flow-1.5.3-para-claude.zip`). Os SHA-256 de cada arquivo estão em [`original/ELTON-FLOW-v1.5.3.sha256`](original/ELTON-FLOW-v1.5.3.sha256) e o `.gitattributes` guarda os bytes como estão. Não é a pasta "v2" do usuário (aquela é a versão 1.3.4). |
+| [`alterlife-flow/`](alterlife-flow/) | **AlterLife Flow 1.5.3-alterlife.1**: versão adaptada, num lugar separado, que fala com o estúdio. É a que se instala para usar a fila. |
+
+O original não traz arquivo de licença. A adaptação mantém o crédito ao autor no painel, no manifesto e nos
+comentários do código, e é para uso pessoal do usuário. Antes de distribuí-la a terceiros, confirme a permissão com o
+autor.
+
+## O que a adaptada faz (e o que não faz)
+
+- **Recebe do estúdio uma cena por vez**: o texto do prompt aprovado, inteiro (multilinha), e as imagens de referência
+  aprovadas daquela cena. Não lê TXT, não divide por linha, não monta nome de arquivo a partir do prompt.
+- **Anexa as referências no Flow e confere**: remove o que sobrou da cena anterior, cola cada imagem e confirma que a
+  miniatura apareceu. Se a contagem não bater, não envia.
+- **Avisa o estúdio antes de clicar em Criar.** Daí em diante nada é reenviado sozinho: se algo cair, a extensão só
+  procura o resultado, e o estúdio pede a sua decisão quando não tem certeza.
+- **Traz as imagens para o estúdio** (sem passar pela pasta Downloads). Quem decide se uma imagem pertence ao envio é
+  o estúdio: mídia nova, com o mesmo texto, criada depois do envio e do mesmo pedido do Flow. Senão vira "escolha o item".
+- **Usa a sessão do Flow que já está aberta no navegador.** Não pede, não copia e não guarda cookie ou senha do Google.
+- **Só envia depois que você clica em Iniciar no estúdio.** Cada envio gasta créditos da sua conta.
+
+## Instalar no Windows (Chrome ou Edge)
+
+1. Atualize a cópia do estúdio (`baixar-ou-atualizar.bat` ou `git pull`) e rode
+   `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\extensao-flow.ps1`. O script confere a pasta e a cópia
+   do original, mostra o caminho da extensão (e o copia para a área de transferência) e abre a página de extensões.
+   Nada é instalado sozinho e nada é enviado ao Flow.
+2. Na página de extensões (`chrome://extensions` ou `edge://extensions`), ligue o **Modo do desenvolvedor**.
+3. Clique em **Carregar sem compactação** (Edge: **Carregar descompactada**) e escolha a pasta
+   `...\alterlife-studio\extensao\alterlife-flow` (a que o script mostrou).
+4. Se a ELTON FLOW original estiver instalada, **desative-a** enquanto usa a fila: as duas agem na mesma página do Flow.
+5. Abra o estúdio (`scripts\start.ps1`), vá em **Produção → Imagens automáticas no Flow** e clique em
+   **Vincular extensão**. Aparece um código de uso único.
+6. Clique no ícone da AlterLife Flow para abrir o painel lateral. Confira o endereço do estúdio
+   (`http://127.0.0.1:8742`, o padrão), digite o código e clique em **Vincular**.
+7. Abra **um** projeto do Flow (`labs.google/fx/tools/flow/project/...`) na sua conta. Se a aba já estava aberta antes
+   de instalar, recarregue-a (F5).
+8. No painel, ligue **Conectar à fila do estúdio**. O estúdio passa a mostrar "Extensão disponível" e "Flow aberto".
+
+O vínculo vale só para esta instalação: o estúdio guarda o hash de um token e só aceita pedidos vindos da origem
+`chrome-extension://<id>` que se vinculou. Para desfazer, use **Desvincular** no estúdio (ou no painel).
+
+## Atualizar
+
+1. Atualize a cópia do estúdio como de costume (`baixar-ou-atualizar.bat`).
+2. Em `chrome://extensions` (ou `edge://extensions`), clique em **Recarregar** (↻) na AlterLife Flow.
+3. Recarregue a aba do Flow (F5). O vínculo continua; se o estúdio disser que a extensão não está vinculada, gere um
+   código novo e vincule de novo.
+
+Se o caminho da pasta mudar (outra cópia do estúdio), remova a extensão e carregue de novo; o id muda, então é preciso
+vincular de novo.
+
+## Usar
+
+1. **Produção → Imagens automáticas no Flow**: marque as cenas e clique em **Conferir referências**. Cada cena mostra o
+   prompt (revisão), as miniaturas com nome, variante e papel, e o que impede o envio (referência sem arquivo,
+   arquivo mudado, personagem sem imagem aprovada, mais de 3 referências). O frame do vídeo original não vai para o
+   Flow: ele é só guia de enquadramento.
+2. **Criar fila (não envia)**: cria a fila, com até N tentativas por cena.
+3. **Iniciar**: o estúdio pede a confirmação de que pode gastar créditos. A extensão envia uma cena por vez.
+4. **Pausar / Parar** a qualquer momento. O que já foi enviado não é reenviado sozinho.
+5. As imagens aparecem em **Resultados gerados** como "a revisar", com o nome `AL-<código>-B<nn>_tentativa<n>.png`.
+   **Nada é aprovado sozinho.**
+6. Se um envio ficar sem resultado confirmado ("incerto"), use **Procurar de novo (não gasta)** ou, se quiser gastar,
+   **Nova tentativa**. As tentativas anteriores ficam guardadas.
+
+## Limites conhecidos (ainda não conferidos no Flow real)
+
+- Os seletores dos anexos (miniaturas e botão de remover) e o limite de referências do Flow **não foram conferidos no
+  Flow real**: foram testados num Flow simulado. Até conferir, o estúdio limita a 3 referências por cena e bloqueia
+  (não corta) acima disso. Ajustes ficam em `alterlife-flow/selectors.js`.
+- A associação depende de o Flow guardar o texto enviado igual (com espaços normalizados) e o id do pedido
+  (`workflowId`) de cada mídia, como a 1.5.3 lê hoje. Se o Flow reescrever o prompt, o envio fica "incerto" e nada
+  é reenviado.
+- Só imagens. Vídeo fica para um incremento seguinte.

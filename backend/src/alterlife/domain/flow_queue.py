@@ -228,7 +228,7 @@ class BridgeReference(BaseModel):
     role: ReferenceRole
     variant_name: str | None
     sha256: str
-    url: str = Field(description="Caminho no estúdio para buscar os bytes (com o token da extensão).")
+    url: str = Field(description="Caminho no estúdio para buscar os bytes (POST com o token da extensão).")
 
 
 class BridgeTask(BaseModel):
