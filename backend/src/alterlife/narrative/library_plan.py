@@ -48,7 +48,7 @@ RULES = [
     "Emoção, intenção e comportamento ficam na leitura da cena: não entram na ficha.",
     "Ficha existente não é alterada; a diferença aparece aqui. Itens novos entram em rascunho.",
     "Vincular muda o elenco da cena: prompts dessas cenas ficam desatualizados.",
-    "Repetir não duplica: a ligação entre o nome na leitura e o item fica gravada.",
+    "Nome parecido é só sugestão: escolha se é o mesmo item. Repetir não duplica: a escolha fica gravada.",
 ]
 
 
@@ -268,8 +268,13 @@ def build_plan(db: Database, store: MediaStore, project_id: str) -> LibraryPlan:
         if not d.blocks:
             action = "skip"
             warnings.append("Aparece só no contexto (nenhuma cena lida com ele): não vira item por padrão.")
+        elif remembered:
+            action = "reuse"  # ligação decidida numa aplicação anterior
+        elif entity is not None:
+            action = "decide"  # nome parecido é só sugestão: a pessoa (ou o agente) escolhe
+            warnings.append(f"Nome parecido com “{entity.name}”: escolha se é o mesmo item ou um novo.")
         else:
-            action = "reuse" if entity is not None else "create"
+            action = "create"
         identity_note = None
         if entity is not None and d.identity and _norm(d.identity) != _norm(entity.identity_spec):
             identity_note = (
@@ -366,6 +371,17 @@ def apply_plan(
     if unknown:
         raise InvalidOperation("Item que não está na prévia.", code="unknown_item", items=unknown)
     choices = {c.key: c for c in data.choices}
+    undecided = [
+        i.name for i in plan.items if (choices[i.key].action if i.key in choices else i.action) == "decide"
+    ]
+    if undecided:
+        raise InvalidOperation(
+            "Escolha o que fazer com: "
+            + ", ".join(undecided)
+            + " (usar o existente, criar novo ou ignorar).",
+            code="choice_required",
+            items=undecided,
+        )
     application_id = str(uuid.uuid4())
     now = utc_now()
     with db.transaction() as conn:

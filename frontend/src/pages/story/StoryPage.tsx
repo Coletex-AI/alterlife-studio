@@ -19,6 +19,7 @@ import { Button, Callout, cx } from "../../components/ui";
 import { formatDateTime, formatRange } from "../../lib/time";
 import { useResource } from "../../lib/useResource";
 import { LibraryPlanSection } from "./LibraryPlanSection";
+import { ReadingPromptsSection } from "./ReadingPromptsSection";
 
 const BASIS: Record<NarrativeClaim["basis"], { label: string; hint: string }> = {
   observado: { label: "Visto", hint: "visto nos frames (evidência abaixo)" },
@@ -400,6 +401,8 @@ export function StoryPage({ projectId }: { projectId: string }) {
           version={view.blocks.map((b) => `${b.block_id}:${b.proposal_id ?? ""}`).join("|") + `|${view.context_proposal_id ?? ""}`}
         />
       )}
+
+      {view.coverage.com_leitura > 0 && <ReadingPromptsSection projectId={projectId} onDone={reload} />}
 
       <section aria-labelledby="story-blocks">
         <h2 id="story-blocks">Blocos</h2>

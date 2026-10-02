@@ -262,7 +262,7 @@ class DecisionInfo(BaseModel):
     id: str
     decision: Decision
     subject_revision: int
-    actor_kind: Literal["human"] = "human"
+    actor_kind: Literal["human", "agent"] = "human"
     actor_name: str
     note: str | None = None
     created_at: str

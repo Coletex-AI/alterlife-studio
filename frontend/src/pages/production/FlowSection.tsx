@@ -125,6 +125,7 @@ export function FlowExportSection({ projectId, exports, onCreated }: { projectId
                   <li key={i.code}>
                     <code>{i.file_prefix}</code> · Bloco {String(i.block_position).padStart(2, "0")} {i.block_title} · {secs(i.planned_duration_us)} · prompt
                     revisão {i.prompt_revision} · {i.reference_versions.length} imagem(ns)
+                    {i.stale_reason && <span className="flow-export__warn"> · desatualizado: {i.stale_reason}</span>}
                     {(i.excluded_references ?? []).length > 0 && (
                       <span> · fora desta operação: {(i.excluded_references ?? []).map((r) => r.role_label ?? r.entity_name).join(", ")}</span>
                     )}

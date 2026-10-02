@@ -534,6 +534,81 @@ Reconciliação do plano consolidado com o código, e a ordem das entregas peque
   - a 2.3 (pacote para o Claude sem MCP) e a 2.4 (prompts alimentados pela leitura) seguem pendentes;
   - o restante da novela continua sem leitura.
 
+### Entrega 2.4 — Prompts pela leitura e pela Biblioteca, com revisão em conjunto — entregue
+
+- **Proposta de prompt pela leitura** (`narrative/prompt_proposals.py`, `POST …/narrative/prompt-proposals`; botão
+  "Propor prompts pelas leituras aceitas" na página História).
+  - Só blocos com leitura aceita; os demais recebem "sem leitura aceita: nada é proposto".
+  - **Ação:** onde, o que acontece, começo e fim, objetos e, por personagem (com o nome do item da Biblioteca e o
+    rótulo da aparência), o que se vê, a emoção traduzida em atuação visível, a intenção e a mudança. Cada trecho
+    leva "visto/dito/inferido/proposto" e certeza baixa quando for o caso; as incertezas ficam como "Incertezas da
+    leitura (não mostrar como fato)".
+  - **Falas:** cada fala com o personagem e os tempos relativos à cena; locutor incerto marcado.
+  - **Identidade e Estilo:** refeitos pelo modelo do estúdio a partir das fichas atuais (aparência certa na cena).
+    Diferença de Estilo vira aviso ("pode ser decisão de direção"); Estilo vazio nas fichas vira aviso para
+    preencher na página Prompts.
+  - **Câmera, Composição, Continuidade e duração não entram** (direção). "Evitar" só muda se ainda for o padrão do
+    modelo (que dizia "sem voz gerada"); escrito pela direção, fica, com aviso de conflito.
+  - Passa pelo fluxo de propostas: diferenças antes de aceitar; aceitar cria revisão em rascunho; a revisão
+    aprovada anterior fica no histórico. Repetir não cria proposta igual.
+- **Nome parecido é só sugestão** (mudança na 2.2): item com nome parecido fica "Escolha…" (`decide`); aplicar é
+  recusado até alguém escolher (`choice_required`). Só a ligação já decidida numa aplicação anterior reaproveita
+  sozinha.
+- **Revisão em conjunto** (`review/sets.py`, `GET/POST …/review-set`; painel "Revisão em conjunto desta cena" na
+  página Prompts):
+  - o bloco, as fichas, as aparências e as imagens do elenco e o prompt, nas revisões exatas, numa decisão;
+  - se algo mudou entre abrir e aprovar, **nada é aprovado** (409);
+  - o prompt só entra se o que o bloqueia é resolvido pelo próprio conjunto; falta de campo ou proposta pendente
+    fica de fora, com o motivo;
+  - no "Próximo passo", os passos "aprove a cena no Estúdio", "aprove X na Biblioteca" e "aprove a imagem" viraram
+    **um só**: "Revise e aprove em conjunto".
+- **Tipo de ator das decisões** (migração `0016_prompts_pela_leitura_e_conjuntos.sql`, aplicada com o backup
+  `studio-v15-20261002T224057Z.sqlite3`):
+  - a tabela `approvals` exige `actor_kind = 'human'`; em vez de reconstruí-la, o tipo real fica em
+    `decision_actor_kinds` (conjunto e `/api/approvals` na instância do agente);
+  - a revisão das decisões mostra "agent", e a interface escreve "(agente)";
+  - bancos antes da 0016 continuam lendo as decisões como humanas.
+- **Dependências:**
+  - o prompt mostra "O texto veio da leitura X; a leitura desta cena mudou (Y)" (`reading_notice`);
+  - item de pacote de vídeo fica "desatualizado" quando o prompt mudou de revisão ou perdeu a aprovação
+    (`stale_reason`, na Produção);
+  - mudança de ficha ou aparência continua desatualizando o prompt (regra existente).
+  - A fidelidade revisão aprovada → texto exportado foi conferida byte a byte.
+- **Ensaio pela interface — cena 07 da novela, percurso completo** (instância do agente, delegação). Passos:
+  1. **História:** "Propor prompts pelas leituras aceitas". Propostas para as cenas 01–08 (6 prompts novos;
+     04/05 com proposta pendente sobre o prompt aprovado, que continua aprovado). 33 cenas sem leitura: nada
+     proposto.
+  2. **Biblioteca:** elenco da cena (Luna e Alba aprovadas, aparência "Moça" em rascunho; vassoura e balde em
+     rascunho, vindos da 2.2).
+  3. **Proposta da cena 07:** diferenças (3 campos), "Aceitar proposta".
+  4. **Câmera e Estilo** preenchidos na tela. São **decisões de direção do agente** na delegação, não aceite
+     artístico: as fichas da novela não têm aparência principal, então o Estilo do modelo vinha vazio.
+  5. **Revisão em conjunto:** primeiro 5 itens (cena 07, duas aparências "Moça", vassoura e balde, uma imagem da
+     sala); depois o prompt (1 item).
+  6. **Produção:** pacote `9ef29c` (Omni) com B04, B05 e **B07**. O texto de `AL-9ef29c-B07.txt` é **byte a byte a
+     revisão 4 aprovada**, `actor_kind = agent`.
+  - **Intervenções fora da interface:** nenhuma escrita. Só leituras pela API para conferir (estado, fidelidade)
+    e o início dos servidores. As leituras narrativas foram enviadas pelo MCP na 2.1/2.2, não nesta entrega.
+  - O percurso parou duas vezes e virou correção: o Estilo vazio (aviso novo) e o "Próximo passo" que não
+    recarregava o estado da cena (agora recarrega e aponta o conjunto).
+  - Evidências em `pesquisa/leitura-novela/` (capturas 20–28, `flow-9ef29c.zip`, scripts `percurso_24*.cjs`).
+- **Testes:**
+  - backend **560 passaram** (4 novos em `test_prompts_pela_leitura.py`; a 2.2 atualizada para "Escolha…"), 1
+    pulado, 1 xfail;
+  - interface **145 passaram** (3 novos em `leitura24.test.tsx`), typecheck limpo;
+  - `ruff`: 30 erros (os mesmos).
+- **Pendências vistas no ensaio:**
+  - **Cenário:** "Sala da casa (noite de chuva)" vale para todas as cenas; cenário ainda não tem aparência por
+    cena.
+  - **Continuidade:** o campo, gerado pelo modelo quando o prompt foi criado, conta as cenas por item, não por
+    aparência (diz que "Moça" aparece onde ela é "Bebê"). Não é refeito pela proposta, por ser direção.
+  - **Imagens:** as aparências "Moça" não têm imagem; Luna e Alba vão ao Flow só pelo texto (falta gerar).
+  - **Duração:** o bloco 07 tem 10,2 s (o Flow gera 8 s).
+  - **Títulos do storyboard:** ainda são a primeira fala; a leitura tem títulos melhores, mas mudar o bloco
+    desatualiza o prompt.
+  - **2.3** (pacote para o Claude sem MCP) segue pendente.
+  - **Decisões antigas:** as feitas pela interface antes da 0016 continuam sem o tipo real.
+
 ## Encerramento do ensaio do piloto — 02/10/2026
 
 **Decisão de Coletex:** encerrar os testes do piloto e seguir com o desenvolvimento. O cartaz `b683f8` e um novo vídeo
@@ -754,7 +829,7 @@ custo a definir depois, sem serviço pago. Não é dependência da etapa 3. Índ
 
 ## Próxima ação
 
-0. **Prioridade atual:** rodada 2 — entregas **2.1** (leitura narrativa) e **2.2** (leitura → Biblioteca, prévia e lote) **entregues**; próximas: 2.3 (pacote para o Claude sem MCP) ou 2.4 (prompts alimentados pela leitura), conforme a escolha de Coletex.
+0. **Prioridade atual:** rodada 2 — 2.1, 2.2 e **2.4 entregues** (prompts pela leitura, revisão em conjunto, tipo de ator); pendentes: 2.3 (pacote sem MCP) e as pendências do ensaio da cena 07.
 1. **Claude:** aguardando o usuário depois das [correções da revisão de `bf35a4a`](#correções-da-revisão-de-bf35a4a--02102026).
    Decisão pendente do usuário: o que fazer com o defeito do CPython no `accept` (achado novo, abaixo).
    Tudo o que depende do Windows está na [lista do final](#validações-no-windows-acumuladas-para-o-final).

@@ -32,7 +32,7 @@ export function LibraryPlanSection({ projectId, version }: { projectId: string; 
   }, [data]);
   if (!data || data.items.length === 0) return null;
   const entities = library.data?.entities ?? [];
-  const counts = { create: 0, reuse: 0, skip: 0 };
+  const counts = { create: 0, reuse: 0, skip: 0, decide: 0 };
   for (const item of data.items) counts[(choices[item.key] ?? { action: item.action }).action] += 1;
 
   async function apply() {
@@ -97,7 +97,12 @@ export function LibraryPlanSection({ projectId, version }: { projectId: string; 
         </details>
       )}
       <div className="button-row">
-        <Button variant="primary" icon={Library} disabled={busy || counts.create + counts.reuse === 0} onClick={() => void apply()}>
+        {counts.decide > 0 && (
+          <p className="small library-plan__warn" data-testid="library-plan-decide">
+            {counts.decide} item(ns) com nome parecido aguardam escolha: nome parecido não prova que é o mesmo personagem.
+          </p>
+        )}
+        <Button variant="primary" icon={Library} disabled={busy || counts.decide > 0 || counts.create + counts.reuse === 0} onClick={() => void apply()}>
           Aplicar: criar {counts.create}, reaproveitar {counts.reuse}
           {counts.skip ? `, ignorar ${counts.skip}` : ""}
         </Button>
@@ -149,10 +154,11 @@ function PlanRow({
           aria-label={`O que fazer com ${item.name}`}
           onChange={(e) => {
             const v = e.target.value;
-            if (v === "create" || v === "skip") onChoice({ action: v, entityId: null });
+            if (v === "create" || v === "skip" || v === "decide") onChoice({ action: v, entityId: v === "decide" ? choice.entityId : null });
             else onChoice({ action: "reuse", entityId: v.slice(6) });
           }}
         >
+          {choice.action === "decide" && <option value="decide">Escolha…</option>}
           <option value="create">Criar novo (rascunho)</option>
           {item.suggestions.map((s) => (
             <option key={s.entity_id} value={`reuse:${s.entity_id}`}>

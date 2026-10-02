@@ -5,6 +5,9 @@ import type {
   LibraryApplyResult,
   LibraryPlan,
   NarrativeProposal,
+  ReadingPromptsResult,
+  ReviewSetResult,
+  ReviewSetView,
   PlanAction,
   NarrativeView,
   ReviewerIdentity,
@@ -364,6 +367,12 @@ export const api = {
     request<NarrativeProposal>("POST", `/api/narrative-proposals/${enc(proposalId)}/accept`, data),
   discardNarrative: (proposalId: string) => request<NarrativeProposal>("POST", `/api/narrative-proposals/${enc(proposalId)}/discard`),
   reviewer: () => request<ReviewerIdentity>("GET", "/api/reviewer"),
+  proposePromptsFromReading: (projectId: string, blockIds?: string[]) =>
+    request<ReadingPromptsResult>("POST", `/api/projects/${enc(projectId)}/narrative/prompt-proposals`, { block_ids: blockIds ?? null }),
+  reviewSet: (projectId: string, blockIds: string[]) =>
+    request<ReviewSetView>("GET", `/api/projects/${enc(projectId)}/review-set?blocks=${blockIds.map(enc).join(",")}`),
+  approveReviewSet: (projectId: string, blockIds: string[], items: { subject_type: string; subject_id: string; revision: number }[]) =>
+    request<ReviewSetResult>("POST", `/api/projects/${enc(projectId)}/review-set/approve`, { block_ids: blockIds, items }),
   libraryPlan: (projectId: string) => request<LibraryPlan>("GET", `/api/projects/${enc(projectId)}/narrative/library-plan`),
   applyLibraryPlan: (projectId: string, data: { reading_version: string; choices: { key: string; action: PlanAction; entity_id?: string | null }[] }) =>
     request<LibraryApplyResult>("POST", `/api/projects/${enc(projectId)}/narrative/library-apply`, data),

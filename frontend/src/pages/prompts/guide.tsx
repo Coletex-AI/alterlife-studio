@@ -70,7 +70,6 @@ export function nextSteps(args: {
   handlers: StepHandlers;
 }): Step[] {
   const { projectId, block, entry, prompt, proposals, formDirty, handlers } = args;
-  const back = block.id;
   const steps: Step[] = [];
   if (!prompt) {
     steps.push({
@@ -123,39 +122,24 @@ export function nextSteps(args: {
       },
     });
   }
-  if (block.review.state !== "approved") {
-    steps.push({
-      id: "block",
-      title: `Aprove a cena ${pad(block.position)} no Estúdio`,
-      detail: "A descrição da cena (o que se vê e o que acontece) é a base do prompt.",
-      action: { type: "link", label: "Abrir no Estúdio", to: paths.project(projectId, block.id) },
-    });
-  }
-  for (const member of entry.cast) {
-    if (member.entity_state !== "approved" || (member.variant_id && member.variant_state && member.variant_state !== "approved")) {
-      const what = member.entity_state !== "approved" ? `“${member.name}”` : `a aparência “${member.variant_name}” de “${member.name}”`;
-      steps.push({
-        id: `entity-${member.entity_id}`,
-        title: `Aprove ${what} na Biblioteca`,
-        detail: `${KIND[member.kind] ?? "Item"}: confira a descrição na Biblioteca e aprove. Ela entra no texto como identidade.`,
-        action: { type: "link", label: "Conferir na Biblioteca", to: paths.libraryItem(projectId, member.entity_id, "conferir", back) },
-      });
-    }
-  }
+  // Cena, fichas, aparências e imagens que faltam aprovar viram UM passo: a revisão em conjunto (uma decisão).
   const chosen = prompt?.flow_references ? new Set(prompt.flow_references.map((r) => r.reference_id)) : null;
+  const pendingParts: string[] = [];
+  if (block.review.state !== "approved") pendingParts.push(`a cena ${pad(block.position)}`);
   for (const member of entry.cast) {
-    const total = member.references.length;
-    member.references.forEach((ref, index) => {
-      if (ref.state === "approved" || (chosen && !chosen.has(ref.id))) return;
-      steps.push({
-        id: `reference-${ref.id}`,
-        title:
-          total > 1
-            ? `Confira e aprove a imagem ${index + 1} de ${total} de “${member.name}”`
-            : `Confira e aprove a imagem de “${member.name}”`,
-        detail: <ReferenceThumb member={member} ref={ref} />,
-        action: { type: "run", label: "Aprovar esta imagem", run: () => handlers.approveReference(member, ref), icon: Check },
-      });
+    if (member.entity_state !== "approved") pendingParts.push(`a ficha de “${member.name}”`);
+    else if (member.variant_id && member.variant_state && member.variant_state !== "approved")
+      pendingParts.push(`a aparência “${member.variant_name}” de “${member.name}”`);
+    const images = member.references.filter((ref) => ref.state !== "approved" && (!chosen || chosen.has(ref.id))).length;
+    if (images) pendingParts.push(images > 1 ? `${images} imagens de “${member.name}”` : `a imagem de “${member.name}”`);
+  }
+  if (pendingParts.length > 0) {
+    steps.push({
+      id: "review-set",
+      title: "Revise e aprove em conjunto: cena, elenco e imagens",
+      detail: `Uma decisão no painel “Revisão em conjunto desta cena”: ${pendingParts.join(", ")}.`,
+      action: { type: "scroll", label: "Ir para a revisão em conjunto", target: `conjunto-${block.id}` },
+      testId: "step-review-set",
     });
   }
   for (const blocker of blockers.filter((b) => b.kind === "field")) {
@@ -193,14 +177,6 @@ export function nextSteps(args: {
   return steps;
 }
 
-function ReferenceThumb({ member, ref }: { member: CastMember; ref: ReferenceBrief }) {
-  return (
-    <span className="step-ref">
-      <img src={urls.asset(ref.asset_id)} alt={ref.caption || `Imagem de ${member.name}`} loading="lazy" />
-      <span className="small">{ref.caption || "Sem legenda."}</span>
-    </span>
-  );
-}
 
 function ActionButton({ action, primary, busy, run }: { action: StepAction; primary: boolean; busy: boolean; run: (fn: () => Promise<void>) => void }) {
   if (action.type === "link") {

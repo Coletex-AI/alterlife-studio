@@ -378,6 +378,25 @@ def create_flow_export(
         return _export_view(conn.execute("SELECT * FROM flow_exports WHERE id = ?", (export_id,)).fetchone())
 
 
+def _mark_stale(conn: sqlite3.Connection, view: FlowExportView) -> FlowExportView:
+    """Item cujo prompt mudou (outra revisão) ou não está mais aprovado desde a exportação."""
+    for item in view.items:
+        row = conn.execute("SELECT revision FROM prompts WHERE id = ?", (item.prompt_id,)).fetchone()
+        if row is None:
+            item.stale_reason = "o prompt não existe mais"
+            continue
+        approved = conn.execute(
+            "SELECT decision, subject_revision FROM approvals WHERE subject_type = 'prompt' AND subject_id = ? "
+            "ORDER BY seq DESC LIMIT 1",
+            (item.prompt_id,),
+        ).fetchone()
+        if row["revision"] != item.prompt_revision:
+            item.stale_reason = f"o prompt mudou (revisão {item.prompt_revision} → {row['revision']}): exporte de novo"
+        elif approved is None or approved["decision"] != "approved" or approved["subject_revision"] != item.prompt_revision:
+            item.stale_reason = "o prompt perdeu a aprovação depois da exportação"
+    return view
+
+
 def list_flow_exports(db: Database, project_id: str) -> list[FlowExportView]:
     with db.read() as conn:
         _check_project(conn, project_id)
@@ -385,7 +404,7 @@ def list_flow_exports(db: Database, project_id: str) -> list[FlowExportView]:
             "SELECT * FROM flow_exports WHERE project_id = ? ORDER BY created_at DESC, rowid DESC",
             (project_id,),
         ).fetchall()
-        return [_export_view(row) for row in rows]
+        return [_mark_stale(conn, _export_view(row)) for row in rows]
 
 
 def flow_export_file(db: Database, store: MediaStore, export_id: str) -> tuple[Path, str]:

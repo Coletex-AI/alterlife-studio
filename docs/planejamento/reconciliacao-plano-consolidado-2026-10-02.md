@@ -53,7 +53,7 @@ ensaio real registrado no STATUS.
    sem aprovar.
 3. **2.3 — Pacote de leitura para o Claude sem MCP.** Zip com instruções, falas, blocos e frames; a resposta JSON
    volta pela importação da 2.1.
-4. **2.4 — Prompts alimentados pela leitura.** Ação, emoção e locutor por bloco no "Preparar prompt"; em adaptação,
+4. **2.4 — Prompts alimentados pela leitura — entregue** (com revisão em conjunto e tipo de ator). Ação, emoção e locutor por bloco no "Preparar prompt"; em adaptação,
    não copiar a observação do original.
 5. **Depois (complemento da rodada 1):** revisão agrupada/delegada com registro de delegação e `actor_kind` de agente.
 

@@ -511,12 +511,22 @@ def _prompt_row(conn: sqlite3.Connection, prompt_id: str) -> sqlite3.Row:
 def prompt_view_in(conn: sqlite3.Connection, prompt_id: str, ctx: _Context | None = None) -> PromptView:
     prompt = _prompt_row(conn, prompt_id)
     ctx = ctx or _context(conn, prompt["project_id"])
-    return _view(
-        ctx,
-        prompt,
-        _current_revision_row(conn, prompt),
-        _pending_counts(conn, prompt["project_id"]).get(prompt_id, 0),
+    return _with_reading(
+        conn,
+        _view(
+            ctx,
+            prompt,
+            _current_revision_row(conn, prompt),
+            _pending_counts(conn, prompt["project_id"]).get(prompt_id, 0),
+        ),
     )
+
+
+def _with_reading(conn: sqlite3.Connection, view: PromptView) -> PromptView:
+    from ..narrative.prompt_proposals import reading_notice  # noqa: PLC0415 - evita ciclo de importação
+
+    view.reading_notice = reading_notice(conn, view.id, view.block_id)
+    return view
 
 
 def get_prompt(db: Database, prompt_id: str) -> PromptView:
@@ -871,7 +881,11 @@ def _board(conn: sqlite3.Connection, project_id: str) -> PromptsBoard:
     orphans = []
     for block in ctx.blocks:
         row = by_block.get(block.id)
-        view = _view(ctx, row, _current_revision_row(conn, row), pending.get(row["id"], 0)) if row else None
+        view = (
+            _with_reading(conn, _view(ctx, row, _current_revision_row(conn, row), pending.get(row["id"], 0)))
+            if row
+            else None
+        )
         if view is not None:
             counts[view.review.state] += 1
         entries.append(
@@ -1084,7 +1098,9 @@ def set_flow_references(
         return view
 
 
-def set_essentials(db: Database, prompt_id: str, data: EssentialsUpdate, actor: str = "revisor local") -> PromptView:
+def set_essentials(
+    db: Database, prompt_id: str, data: EssentialsUpdate, actor: str = "revisor local"
+) -> PromptView:
     """Marca os itens que não podem faltar na cena. Entram no texto exportado e na frente da escolha automática."""
     with db.transaction() as conn:
         prompt = _prompt_row(conn, prompt_id)
@@ -1099,7 +1115,9 @@ def set_essentials(db: Database, prompt_id: str, data: EssentialsUpdate, actor: 
         unknown = [i for i in data.entity_ids if i not in present]
         if unknown:
             raise InvalidOperation(
-                "Só itens do elenco desta cena podem ser essenciais.", code="essential_unknown", entities=unknown
+                "Só itens do elenco desta cena podem ser essenciais.",
+                code="essential_unknown",
+                entities=unknown,
             )
         ids = list(dict.fromkeys(data.entity_ids)) or None
         new_deps = deps.model_copy(update={"essential_entity_ids": ids})

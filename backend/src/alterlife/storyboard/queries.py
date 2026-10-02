@@ -32,11 +32,40 @@ def project_row(conn: sqlite3.Connection, project_id: str) -> sqlite3.Row:
     return row
 
 
+_DECISIONS = {
+    # (filtro, tem a tabela lateral do tipo de ator?) → consulta fixa
+    (
+        "project",
+        True,
+    ): "SELECT a.*, k.actor_kind AS real_kind FROM approvals a LEFT JOIN decision_actor_kinds k "
+    "ON k.decision_id = a.id WHERE a.project_id = ? ORDER BY a.seq",
+    (
+        "project",
+        False,
+    ): "SELECT a.*, NULL AS real_kind FROM approvals a WHERE a.project_id = ? ORDER BY a.seq",
+    (
+        "subject",
+        True,
+    ): "SELECT a.*, k.actor_kind AS real_kind FROM approvals a LEFT JOIN decision_actor_kinds k "
+    "ON k.decision_id = a.id WHERE a.subject_type = ? AND a.subject_id = ? ORDER BY a.seq",
+    ("subject", False): "SELECT a.*, NULL AS real_kind FROM approvals a "
+    "WHERE a.subject_type = ? AND a.subject_id = ? ORDER BY a.seq",
+}
+
+
+def _decisions_sql(conn: sqlite3.Connection, by: str) -> str:
+    """Decisões com o tipo real do ator (agente/usuário). Banco antes da migração 0016 (sem a tabela lateral): humano."""
+    has_kinds = conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'decision_actor_kinds'"
+    ).fetchone()
+    return _DECISIONS[(by, has_kinds is not None)]
+
+
 def decisions_by_subject(
     conn: sqlite3.Connection, project_id: str
 ) -> dict[tuple[str, str], list[DecisionInfo]]:
     grouped: dict[tuple[str, str], list[DecisionInfo]] = defaultdict(list)
-    rows = conn.execute("SELECT * FROM approvals WHERE project_id = ? ORDER BY seq", (project_id,))
+    rows = conn.execute(_decisions_sql(conn, "project"), (project_id,))
     for row in rows:
         grouped[(row["subject_type"], row["subject_id"])].append(
             DecisionInfo(
@@ -44,6 +73,7 @@ def decisions_by_subject(
                 decision=row["decision"],
                 subject_revision=row["subject_revision"],
                 actor_name=row["actor_name"],
+                actor_kind=row["real_kind"] or "human",
                 note=row["note"],
                 created_at=row["created_at"],
             )
@@ -53,7 +83,7 @@ def decisions_by_subject(
 
 def subject_decisions(conn: sqlite3.Connection, subject_type: str, subject_id: str) -> list[DecisionInfo]:
     rows = conn.execute(
-        "SELECT * FROM approvals WHERE subject_type = ? AND subject_id = ? ORDER BY seq",
+        _decisions_sql(conn, "subject"),
         (subject_type, subject_id),
     )
     return [
@@ -62,6 +92,7 @@ def subject_decisions(conn: sqlite3.Connection, subject_type: str, subject_id: s
             decision=row["decision"],
             subject_revision=row["subject_revision"],
             actor_name=row["actor_name"],
+            actor_kind=row["real_kind"] or "human",
             note=row["note"],
             created_at=row["created_at"],
         )

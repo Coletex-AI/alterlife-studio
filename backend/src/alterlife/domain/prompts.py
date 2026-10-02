@@ -247,6 +247,9 @@ class PromptView(BaseModel):
     review: ReviewInfo
     provenance: dict[str, Any]
     pending_proposals: int = 0
+    reading_notice: str | None = Field(
+        default=None, description="O texto veio de uma leitura narrativa que já não é a atual da cena."
+    )
     created_at: str
     updated_at: str
 

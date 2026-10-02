@@ -423,17 +423,12 @@ describe("prompts: página própria e sequência", () => {
     renderPrompts();
     const next = await screen.findByTestId("next-step");
     expect(within(next).getByRole("heading", { name: "Prepare o prompt desta cena" })).toBeInTheDocument();
-    expect(next).toHaveTextContent("faltam 4 para aprovar");
+    // Cena, ficha e imagem pendentes viram UM passo: a revisão em conjunto (meta de simplificação).
+    expect(next).toHaveTextContent("faltam 2 para aprovar");
     expect(within(next).getAllByRole("button", { name: "Preparar prompt" })).toHaveLength(1);
-    const rest = within(next).getByText("Depois disso (3)").closest("details")!;
-    expect(within(rest).getByText("Aprove a cena 01 no Estúdio")).toBeInTheDocument();
-    expect(within(rest).getByRole("link", { name: "Abrir no Estúdio" })).toHaveAttribute("href", `#/projeto/${PROJECT}?bloco=b1`);
-    expect(within(rest).getByText("Aprove “Rosinha” na Biblioteca")).toBeInTheDocument();
-    expect(within(rest).getByRole("link", { name: "Conferir na Biblioteca" })).toHaveAttribute(
-      "href",
-      `#/projeto/${PROJECT}/biblioteca/${ENTITY}?passo=conferir&voltar=b1`,
-    );
-    expect(within(rest).getByText("Confira e aprove a imagem de “Rosinha”")).toBeInTheDocument();
+    const rest = within(next).getByText("Depois disso (1)").closest("details")!;
+    expect(within(rest).getByText("Revise e aprove em conjunto: cena, elenco e imagens")).toBeInTheDocument();
+    expect(within(rest).getByRole("button", { name: "Ir para a revisão em conjunto" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /gerar/i })).not.toBeInTheDocument();
     await user.click(within(next).getByRole("button", { name: "Preparar prompt" }));
     expect(create).toHaveBeenCalledWith("b1", {

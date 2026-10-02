@@ -206,7 +206,8 @@ class NarrativeImportResult(BaseModel):
 
 # ------------------------------------------------------------------ da leitura para a Biblioteca (entrega 2.2)
 
-PlanAction = Literal["create", "reuse", "skip"]
+# "decide": há item parecido pelo nome, mas é preciso escolher (nome parecido não prova que é o mesmo).
+PlanAction = Literal["create", "reuse", "skip", "decide"]
 
 
 class PlanSuggestion(BaseModel):

@@ -31,7 +31,7 @@ export function decisionSentence(review: ReviewInfo, currentRevision: number, fe
   const last = review.last_decision;
   const word = (masc: string, fem: string) => (feminine ? fem : masc);
   if (review.state === "approved" && last) {
-    return `${word("Aprovado", "Aprovada")} na revisão ${last.subject_revision} por ${last.actor_name} em ${formatDateTime(last.created_at)}.`;
+    return `${word("Aprovado", "Aprovada")} na revisão ${last.subject_revision} por ${last.actor_name}${last.actor_kind === "agent" ? " (agente)" : ""} em ${formatDateTime(last.created_at)}.`;
   }
   if (review.state === "stale") {
     // Prompts também ficam desatualizados sem nova revisão, quando muda algo que usam (bloco, elenco, imagens).

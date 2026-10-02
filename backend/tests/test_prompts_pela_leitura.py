@@ -1,0 +1,159 @@
+"""Entrega 2.4: propostas de prompt pela leitura aceita e pelas fichas; revisão em conjunto; dependências (leitura e
+pacote) e tipo de ator das decisões."""
+
+from __future__ import annotations
+
+import dataclasses
+import json
+
+from fastapi.testclient import TestClient
+
+from alterlife.api.app import create_app
+from alterlife.domain.models import Decision
+from alterlife.projects.service import get_workspace
+from alterlife.prompts.service import get_prompt, record_prompt_decision
+from test_prompts import _criar_aprovado, piloto  # noqa: F401 - fixture
+
+BASE = "http://127.0.0.1:8742"
+
+
+def _reading(db, store, project_id, action="Ela lê a recompensa em voz alta.", base=None):
+    ws = get_workspace(db, store, project_id)
+    b0 = ws.blocks[0]
+    f0 = next(f for f in ws.frames if b0.source_start_us <= f.time_us < b0.source_end_us)
+    seg = next(s for s in ws.segments if b0.id in s.block_ids)
+    doc = {
+        "project_id": project_id,
+        "agent": "Claude (teste)",
+        "base_proposal_id": base,
+        "blocks": [
+            {
+                "block_id": b0.id,
+                "title": "O cartaz",
+                "setting_name": "rua",
+                "setting": {"text": "Rua de terra.", "basis": "observado", "evidence": {"frame_ids": [f0.id]}},
+                "action": {"text": action, "basis": "inferido"},
+                "initial_state": {"text": "Os dois diante do cartaz.", "basis": "observado", "evidence": {"frame_ids": [f0.id]}},
+                "characters": [
+                    {
+                        "name": "6 verde",
+                        "behavior": [{"text": "Mão no queixo.", "basis": "observado", "evidence": {"frame_ids": [f0.id]}}],
+                        "emotion": {"text": "Encanto.", "basis": "inferido"},
+                        "intention": {"text": "Entender a recompensa.", "basis": "inferido", "confidence": "baixa"},
+                    }
+                ],
+                "dialogue": [{"segment_id": seg.id, "speaker": "6 verde", "basis": "inferido", "confidence": "baixa"}],
+                "uncertainties": ["Quem fala não é confirmado."],
+            }
+        ],
+    }
+    return doc, b0, seg
+
+
+def _accept_reading(client, project_id, doc):
+    proposal = client.post(
+        f"/api/projects/{project_id}/narrative/proposals",
+        content=json.dumps(doc, ensure_ascii=False).encode("utf-8"),
+        headers={"content-type": "application/octet-stream"},
+    ).json()["proposal"]
+    assert client.post(f"/api/narrative-proposals/{proposal['id']}/accept", json={}).status_code == 200
+    return proposal["id"]
+
+
+def test_proposta_pela_leitura_separa_visto_de_inferido_e_nao_inventa(settings, db, store, piloto):  # noqa: F811
+    client = TestClient(create_app(settings), base_url=BASE)
+    doc, b0, seg = _reading(db, store, piloto)
+    _accept_reading(client, piloto, doc)
+    out = client.post(f"/api/projects/{piloto}/narrative/prompt-proposals", json={}).json()
+    first = next(i for i in out["items"] if i["block_id"] == b0.id)
+    assert first["prompt_created"] is True and first["proposal_id"] and "action" in first["fields"]
+    others = [i for i in out["items"] if i["block_id"] != b0.id]
+    assert others and all(i["skipped"].startswith("sem leitura aceita") for i in others)  # não inventa
+    proposal = next(p for p in client.get(f"/api/projects/{piloto}/prompt-proposals?status=pending").json()
+                    if p["id"] == first["proposal_id"])  # fmt: skip
+    action = proposal["fields"]["action"]
+    assert "Onde: Rua de terra (visto)." in action and "O que acontece: Ela lê a recompensa em voz alta (inferido)." in action
+    assert "o que se vê: Mão no queixo (visto)" in action
+    assert "emoção a transmitir pelo que se vê acima: Encanto (inferido)" in action
+    assert "intenção: Entender a recompensa (inferido, certeza baixa)" in action
+    assert "Incertezas da leitura (não mostrar como fato): Quem fala não é confirmado." in action
+    dialogue = proposal["fields"]["dialogue"]
+    assert f"6 verde: “{seg.text}”" in dialogue and "locutor inferido, certeza baixa" in dialogue
+    assert "sem voz gerada" not in proposal["fields"].get("negatives", "") and "português do Brasil" in proposal["fields"]["negatives"]
+    assert "camera" not in proposal["fields"] and "composition" not in proposal["fields"]
+    # Repetir não cria outra proposta igual.
+    again = client.post(f"/api/projects/{piloto}/narrative/prompt-proposals", json={"block_ids": [b0.id]}).json()["items"][0]
+    assert again["proposal_id"] == first["proposal_id"] and "já tinha sido gerada" in again["warnings"][0]
+
+
+def test_prompt_aprovado_fica_aprovado_ate_aceitar_e_leitura_mudada_e_apontada(settings, db, store, piloto):  # noqa: F811
+    client = TestClient(create_app(settings), base_url=BASE)
+    approved = _criar_aprovado(db, store, piloto, 1)
+    doc, b0, _seg = _reading(db, store, piloto)
+    reading_id = _accept_reading(client, piloto, doc)
+    item = client.post(f"/api/projects/{piloto}/narrative/prompt-proposals", json={"block_ids": [b0.id]}).json()["items"][0]
+    assert item["prompt_created"] is False and item["prompt_id"] == approved.id
+    still = get_prompt(db, approved.id)
+    assert still.revision == approved.revision and still.review.state.value == "approved" and still.pending_proposals == 1
+    accepted = client.post(
+        f"/api/prompt-proposals/{item['proposal_id']}/accept",
+        json={"expected_prompt_revision": approved.revision, "fields": item["fields"]},
+    )
+    assert accepted.status_code == 200, accepted.text
+    after = get_prompt(db, approved.id)
+    assert after.revision == approved.revision + 1 and after.review.state.value != "approved"
+    revisions = client.get(f"/api/prompts/{approved.id}/revisions").json()
+    assert any(r["revision"] == approved.revision for r in revisions)  # a revisão aprovada continua no histórico
+    assert after.reading_notice is None
+    # Nova leitura da cena: o prompt aponta que veio da leitura anterior.
+    doc2, _b, _s = _reading(db, store, piloto, action="Ela relê o cartaz, desconfiada.", base=reading_id)
+    _accept_reading(client, piloto, doc2)
+    notice = get_prompt(db, approved.id).reading_notice
+    assert notice and reading_id[:8] in notice and "Proponha de novo pela leitura" in notice
+
+
+def test_revisao_em_conjunto_aprova_tudo_ou_nada_com_ator_agente(settings, db, store, piloto):  # noqa: F811
+    from alterlife.domain.library import BlockCastUpdate, CastLink, EntityCreate
+    from alterlife.library.service import create_entity, set_block_cast
+
+    ws = get_workspace(db, store, piloto)
+    b0 = ws.blocks[0]
+    draft = create_entity(db, store, piloto, EntityCreate(kind="prop", name="Chapéu", identity_spec="Chapéu de palha."), "teste")
+    from alterlife.prompts.service import prompts_board
+
+    entry = next(e for e in prompts_board(db, piloto).entries if e.block_id == b0.id)
+    links = [CastLink(entity_id=m.entity_id, variant_id=m.variant_id) for m in entry.cast]
+    set_block_cast(db, b0.id, BlockCastUpdate(links=[*links, CastLink(entity_id=draft.id)]), "teste")
+    agent = TestClient(create_app(dataclasses.replace(settings, reviewer_name="Claude Code — agente", reviewer_kind="agent")), base_url=BASE)
+    view = agent.get(f"/api/projects/{piloto}/review-set?blocks={b0.id}").json()
+    kinds = [i["subject_type"] for i in view["items"]]
+    assert "library_entity" in kinds and any(e["label"].startswith("Prompt da cena 01") for e in view["excluded"])
+    # Algo mudou entre abrir e aprovar: nada é aprovado.
+    stale = [dict(i, revision=i["revision"] + 1) if i["subject_type"] == "library_entity" else i for i in view["items"]]
+    refused = agent.post(f"/api/projects/{piloto}/review-set/approve",
+                         json={"block_ids": [b0.id], "items": [{k: i[k] for k in ("subject_type", "subject_id", "revision")} for i in stale]})  # fmt: skip
+    assert refused.status_code == 409
+    assert agent.get(f"/api/projects/{piloto}/review-set?blocks={b0.id}").json()["items"] == view["items"]
+    done = agent.post(f"/api/projects/{piloto}/review-set/approve",
+                      json={"block_ids": [b0.id], "items": [{k: i[k] for k in ("subject_type", "subject_id", "revision")} for i in view["items"]]})  # fmt: skip
+    assert done.status_code == 200, done.text
+    assert done.json()["failed"] == [] and "(agente)" in done.json()["message"]
+    assert agent.get(f"/api/projects/{piloto}/review-set?blocks={b0.id}").json()["items"] == []
+    entity = agent.get(f"/api/library/entities/{draft.id}").json()
+    assert entity["review"]["state"] == "approved" and entity["review"]["last_decision"]["actor_kind"] == "agent"
+
+
+def test_pacote_desatualizado_e_decisao_da_interface_com_tipo_de_ator(settings, db, store, piloto):  # noqa: F811
+    client = TestClient(create_app(settings), base_url=BASE)
+    prompt = _criar_aprovado(db, store, piloto, 1)
+    export = client.post(f"/api/projects/{piloto}/flow/exports", json={"media_kind": "video", "block_ids": [prompt.block_id]}).json()
+    listed = client.get(f"/api/projects/{piloto}/flow/exports").json()[0]
+    assert listed["id"] == export["id"] and listed["items"][0]["stale_reason"] is None
+    record_prompt_decision(db, prompt.id, prompt.revision, Decision.REVOKED, "Coletex")
+    listed = client.get(f"/api/projects/{piloto}/flow/exports").json()[0]
+    assert listed["items"][0]["stale_reason"] == "o prompt perdeu a aprovação depois da exportação"
+    agent = TestClient(create_app(dataclasses.replace(settings, reviewer_name="Claude Code — agente", reviewer_kind="agent")), base_url=BASE)
+    decided = agent.post("/api/approvals", json={"subject_type": "prompt", "subject_id": prompt.id,
+                                                  "subject_revision": prompt.revision, "decision": "approved"}).json()  # fmt: skip
+    assert decided["decision"]["actor_kind"] == "agent"
+    assert get_prompt(db, prompt.id).review.last_decision.actor_kind == "agent"

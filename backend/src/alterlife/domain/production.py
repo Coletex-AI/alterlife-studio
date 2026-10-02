@@ -42,6 +42,9 @@ class ExportedReference(BaseModel):
 
 
 class FlowExportItem(BaseModel):
+    stale_reason: str | None = Field(
+        default=None, description="O prompt mudou ou perdeu a aprovação depois desta exportação."
+    )
     code: str = Field(description="Código do item (ex.: B03).")
     file_prefix: str = Field(description="Prefixo para nomear o arquivo gerado (ex.: AL-3f9a2c-B03).")
     block_id: str

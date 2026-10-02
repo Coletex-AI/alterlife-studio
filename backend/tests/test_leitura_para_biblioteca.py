@@ -64,6 +64,14 @@ def _doc(db, store, project_id, label="Antes da transformação", base=None, age
     }
 
 
+def _choices(plan):
+    """Decisão explícita: onde o estúdio só sugeriu (decide), escolhe reaproveitar o item sugerido."""
+    return [
+        {"key": i["key"], "action": "reuse" if i["action"] == "decide" else i["action"], "entity_id": i["entity_id"]}
+        for i in plan["items"]
+    ]
+
+
 def _accept(client, project_id, doc):
     proposal = _post(client, project_id, doc).json()["proposal"]
     out = client.post(f"/api/narrative-proposals/{proposal['id']}/accept", json={})
@@ -77,14 +85,16 @@ def test_previa_reaproveita_sem_sobrescrever_e_deixa_emocao_fora(settings, db, s
     plan = client.get(f"/api/projects/{piloto}/narrative/library-plan").json()
     items = {i["name"]: i for i in plan["items"]}
     six = items["6 verde"]
-    assert six["action"] == "reuse" and six["entity_name"] == "6 verde" and six["entity_state"] == "approved"
+    # Nome igual/parecido é sugestão: a escolha fica com a pessoa (ou o agente).
+    assert six["action"] == "decide" and six["entity_name"] == "6 verde" and six["entity_state"] == "approved"
+    assert six["suggestions"][0]["name"] == "6 verde" and "escolha se é o mesmo item" in six["warnings"][0]
     assert "Ficha aprovada mantida" in six["identity_note"]
     assert [v["label"] for v in six["variants"]] == ["Antes da transformação"] and six["variants"][0]["action"] == "reuse"
     assert any("sem rótulo" not in w for w in six["warnings"]) or six["warnings"] == []
     assert items["rua de terra do vilarejo"]["action"] == "create" and items["rua de terra do vilarejo"]["kind"] == "setting"
     assert items["vendedor da loja"]["action"] == "skip" and "só no contexto" in items["vendedor da loja"]["warnings"][0]
     seven = items["7 dourado"]
-    assert seven["action"] == "reuse" and seven["variants"][0] == {**seven["variants"][0], "label": "de avental", "action": "create"}
+    assert seven["action"] == "decide" and seven["variants"][0] == {**seven["variants"][0], "label": "de avental", "action": "create"}
     assert any("objeto sem nome" in x for x in plan["left_out"])
     # Emoção momentânea não vira característica: nem identidade, nem aparência.
     for item in plan["items"]:
@@ -98,7 +108,13 @@ def test_aplicar_em_lote_repetir_sem_duplicar_e_ficha_aprovada_intacta(settings,
     _accept(client, piloto, _doc(db, store, piloto))
     before = {e.name: e for e in library_view(db, store, piloto).entities}
     plan = client.get(f"/api/projects/{piloto}/narrative/library-plan").json()
-    choices = [{"key": i["key"], "action": i["action"], "entity_id": i["entity_id"]} for i in plan["items"]]
+    blind = client.post(
+        f"/api/projects/{piloto}/narrative/library-apply",
+        json={"reading_version": plan["reading_version"],
+              "choices": [{"key": i["key"], "action": i["action"], "entity_id": i["entity_id"]} for i in plan["items"]]},
+    )  # fmt: skip
+    assert blind.status_code == 422 and blind.json()["detail"]["code"] == "choice_required"
+    choices = _choices(plan)
     result = client.post(f"/api/projects/{piloto}/narrative/library-apply", json={"reading_version": plan["reading_version"], "choices": choices})
     assert result.status_code == 200, result.text
     out = result.json()
@@ -138,7 +154,7 @@ def test_revisao_da_leitura_marca_dependencias_e_ator_agente(settings, db, store
     applied = agent.post(
         f"/api/projects/{piloto}/narrative/library-apply",
         json={"reading_version": plan["reading_version"],
-              "choices": [{"key": i["key"], "action": i["action"], "entity_id": i["entity_id"]} for i in plan["items"]]},
+              "choices": _choices(plan)},
     )  # fmt: skip
     assert applied.status_code == 200, applied.text
     history = client.get(f"/api/projects/{piloto}/history?limit=30").json()

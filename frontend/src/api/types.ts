@@ -26,7 +26,8 @@ export interface DecisionInfo {
   id: string;
   decision: Decision;
   subject_revision: number;
-  actor_kind: "human";
+  /** "agent" quando a decisão foi do agente (numa delegação); o resto é humano. */
+  actor_kind: "human" | "agent";
   actor_name: string;
   note?: string | null;
   created_at: string;
@@ -579,6 +580,8 @@ export interface PromptView {
   review: ReviewInfo;
   provenance: Record<string, unknown>;
   pending_proposals: number;
+  /** O texto veio de uma leitura narrativa que já não é a atual da cena. */
+  reading_notice?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -1191,6 +1194,8 @@ export interface ExportedReference {
 }
 
 export interface FlowExportItem {
+  /** O prompt mudou ou perdeu a aprovação depois desta exportação. */
+  stale_reason?: string | null;
   code: string;
   file_prefix: string;
   block_id: string;
@@ -1735,7 +1740,8 @@ export interface ReviewerIdentity {
 
 // ---------------------------------------------------------------- da leitura para a Biblioteca (entrega 2.2)
 
-export type PlanAction = "create" | "reuse" | "skip";
+/** "decide": há item parecido pelo nome, mas é preciso escolher (nome parecido não prova que é o mesmo). */
+export type PlanAction = "create" | "reuse" | "skip" | "decide";
 
 export interface LibraryPlanItem {
   key: string;
@@ -1775,5 +1781,47 @@ export interface LibraryApplyResult {
   links_added: number;
   links_changed: number;
   errors: string[];
+  message: string;
+}
+
+// ---------------------------------------------------------------- prompts pela leitura e revisão em conjunto (2.4)
+
+export interface ReadingPromptItem {
+  block_id: string;
+  position: number;
+  prompt_id?: string | null;
+  prompt_created: boolean;
+  proposal_id?: string | null;
+  fields: string[];
+  reading_proposal_id?: string | null;
+  skipped?: string | null;
+  warnings: string[];
+}
+
+export interface ReadingPromptsResult {
+  items: ReadingPromptItem[];
+  message: string;
+}
+
+export interface ReviewSetItem {
+  subject_type: string;
+  subject_id: string;
+  revision: number;
+  label: string;
+  state: string;
+  blocks: number[];
+}
+
+export interface ReviewSetView {
+  project_id: string;
+  block_ids: string[];
+  items: ReviewSetItem[];
+  excluded: { label: string; reason: string }[];
+}
+
+export interface ReviewSetResult {
+  review_set_id: string;
+  approved: string[];
+  failed: string[];
   message: string;
 }

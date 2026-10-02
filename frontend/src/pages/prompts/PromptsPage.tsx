@@ -27,6 +27,7 @@ import { useResource } from "../../lib/useResource";
 import { NavLink, paths, useLeaveGuard, useNavigation } from "../../navigation";
 import { sceneThumb } from "../library/model";
 import { AcceptedNote, editTarget, NextStepCard, nextSteps, ProposalCard, SceneSummary } from "./guide";
+import { ReviewSetPanel } from "./ReviewSetPanel";
 import {
   buildPatch,
   CastEditor,
@@ -58,7 +59,7 @@ export function PromptsPage({ projectId, blockId }: Props) {
   useLeaveGuard(dirty);
 
   const reloadAll = async () => {
-    await Promise.all([board.reload(), proposals.reload(), library.reload(), overview.reload()]);
+    await Promise.all([board.reload(), proposals.reload(), library.reload(), overview.reload(), workspace.reload()]);
   };
 
   if ((workspace.loading && !workspace.data) || (board.loading && !board.data)) {
@@ -370,7 +371,15 @@ function ScenePanel({ entry, block, workspace, entities, proposals, mark, onChan
 
       <NextStepCard steps={steps} busy={busy} run={(fn) => void run(fn)} />
 
+      {prompt?.reading_notice && (
+        <Callout tone="warning" testId="reading-notice">
+          <p>{prompt.reading_notice}</p>
+        </Callout>
+      )}
+
       {prompt && <AcceptedNote prompt={prompt} />}
+
+      <ReviewSetPanel projectId={projectId} blockId={block.id} version={`${prompt?.revision ?? 0}:${prompt?.review.state ?? ""}:${prompt?.pending_proposals ?? 0}:${entry.cast.map((c) => `${c.entity_revision}${c.entity_state}${c.variant_state ?? ""}`).join(",")}:${block.revision}:${block.review.state}`} onChanged={onChanged} />
 
       <SceneSummary
         projectId={projectId}

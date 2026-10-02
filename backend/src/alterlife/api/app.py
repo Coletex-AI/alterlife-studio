@@ -173,7 +173,9 @@ from ..library.images import MAX_REFERENCE_IMAGE_BYTES
 from ..media.compat import create_compat_copy, frame_file, media_file
 from ..media.ffmpeg import probe_ffmpeg
 from ..narrative import library_plan
+from ..narrative import prompt_proposals as reading_prompts
 from ..narrative import service as narrative
+from ..narrative.prompt_proposals import ReadingPromptsRequest, ReadingPromptsResult
 from ..production import bridge, flow
 from ..production import queue as flow_queue
 from ..production.playwright_bridge import _playwright_available, find_chrome, get_flow_pages
@@ -182,6 +184,8 @@ from ..projects.service import create_project, get_workspace, list_projects, pro
 from ..prompts import proposals as proposals_service
 from ..prompts import service as prompts
 from ..prompts.package import prompt_package_bytes
+from ..review import sets as review_sets
+from ..review.sets import ReviewSetApprove, ReviewSetResult, ReviewSetView
 from ..storage.database import Database
 from ..storage.media import MediaStore
 from ..storyboard.service import (
@@ -710,6 +714,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         summary="approve_subject: decisão humana (aprovar, rejeitar, retirar) sobre uma revisão exata",
     )
     def decide(body: DecisionRequest) -> DecisionResult:
+        result = _decide(body)
+        if result.recorded and settings.reviewer_kind == "agent":
+            with db.transaction() as conn:
+                conn.execute(
+                    "INSERT OR REPLACE INTO decision_actor_kinds (decision_id, actor_kind) VALUES (?, 'agent')",
+                    (result.decision.id,),
+                )
+            result.decision.actor_kind = "agent"
+        return result
+
+    def _decide(body: DecisionRequest) -> DecisionResult:
         if body.subject_type in LIBRARY_SUBJECTS:
             item = library.record_library_decision(
                 db,
@@ -1126,6 +1141,39 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     def post_library_apply(project_id: str, body: LibraryApply) -> LibraryApplyResult:
         return library_plan.apply_plan(db, store, project_id, body, actor, settings.reviewer_kind)
+
+    @app.post(
+        "/api/projects/{project_id}/narrative/prompt-proposals",
+        tags=["história"],
+        response_model=ReadingPromptsResult,
+        operation_id="propose_prompts_from_reading",
+        responses=ERRORS,
+        summary="Propostas de prompt pela leitura aceita e pelas fichas (só blocos com leitura; nada é aceito)",
+    )
+    def post_reading_prompts(project_id: str, body: ReadingPromptsRequest) -> ReadingPromptsResult:
+        return reading_prompts.propose_from_reading(db, project_id, actor, body.block_ids)
+
+    @app.get(
+        "/api/projects/{project_id}/review-set",
+        tags=["aprovação"],
+        response_model=ReviewSetView,
+        operation_id="review_set",
+        responses=ERRORS,
+        summary="Revisão em conjunto: o que falta aprovar nas cenas (bloco, elenco, imagens, prompt)",
+    )
+    def get_review_set(project_id: str, blocks: Annotated[str, Query(min_length=1)]) -> ReviewSetView:
+        return review_sets.build_review_set(db, store, project_id, [b for b in blocks.split(",") if b])
+
+    @app.post(
+        "/api/projects/{project_id}/review-set/approve",
+        tags=["aprovação"],
+        response_model=ReviewSetResult,
+        operation_id="approve_review_set",
+        responses=ERRORS,
+        summary="Aprova o conjunto com as revisões exatas vistas (se algo mudou, nada é aprovado)",
+    )
+    def post_review_set(project_id: str, body: ReviewSetApprove) -> ReviewSetResult:
+        return review_sets.approve_review_set(db, store, project_id, body, actor, settings.reviewer_kind)
 
     @app.get(
         "/api/reviewer",
