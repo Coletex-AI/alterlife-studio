@@ -150,6 +150,12 @@ export const PROMPT_FIELDS: { id: PromptField; label: string; hint: string; requ
   { id: "composition", label: "Composição", hint: "enquadramento e formato", required: true },
   { id: "action", label: "Ação", hint: "o que acontece no bloco", required: true },
   { id: "camera", label: "Câmera", hint: "plano e movimento", required: true },
+  {
+    id: "dialogue",
+    label: "Falas (pt-BR)",
+    hint: "falas da adaptação em português, com quem fala (ou a dúvida); só entram no texto de vídeo; a transcrição original não muda",
+    required: false,
+  },
   { id: "continuity", label: "Continuidade", hint: "o que precisa ficar igual entre blocos", required: false },
   { id: "negatives", label: "Evitar", hint: "o que não deve aparecer", required: false },
   { id: "planned_duration_us", label: "Duração planejada", hint: "em segundos", required: true },

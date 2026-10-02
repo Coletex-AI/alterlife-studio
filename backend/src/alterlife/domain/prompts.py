@@ -15,7 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from .library import CastMember, EntityKind
 from .models import ReviewInfo, ReviewState, _clean_text, _omissible, _reject_null
 
-TEXT_FIELDS = ("identity", "style", "composition", "action", "camera", "continuity", "negatives")
+TEXT_FIELDS = ("identity", "style", "composition", "action", "camera", "dialogue", "continuity", "negatives")
 ALL_FIELDS = (*TEXT_FIELDS, "planned_duration_us")
 # Sem estes campos preenchidos o prompt não pode ser aprovado (continuidade e negativos são opcionais).
 REQUIRED_FOR_APPROVAL = ("identity", "style", "composition", "action", "camera")
@@ -25,6 +25,7 @@ FIELD_LABELS = {
     "composition": "Composição",
     "action": "Ação",
     "camera": "Câmera",
+    "dialogue": "Falas (pt-BR)",
     "continuity": "Continuidade",
     "negatives": "Evitar",
     "planned_duration_us": "Duração planejada",
@@ -48,6 +49,14 @@ class PromptFields(BaseModel):
     composition: str = Field(default="", max_length=MAX_FIELD_CHARS, description="Enquadramento e formato.")
     action: str = Field(default="", max_length=MAX_FIELD_CHARS, description="O que acontece no bloco.")
     camera: str = Field(default="", max_length=MAX_FIELD_CHARS, description="Plano e movimento de câmera.")
+    dialogue: str = Field(
+        default="",
+        max_length=MAX_FIELD_CHARS,
+        description=(
+            "Falas da adaptação em português brasileiro, com locutor (ou dúvida explícita). Camada própria: a "
+            "transcrição original não muda. Entra só no texto de vídeo; vazio = bloco sem fala."
+        ),
+    )
     continuity: str = Field(
         default="", max_length=MAX_FIELD_CHARS, description="O que precisa manter-se igual."
     )
@@ -72,6 +81,7 @@ class PromptFieldsPatch(BaseModel):
     composition: str | None = _omissible(max_length=MAX_FIELD_CHARS)
     action: str | None = _omissible(max_length=MAX_FIELD_CHARS)
     camera: str | None = _omissible(max_length=MAX_FIELD_CHARS)
+    dialogue: str | None = _omissible(max_length=MAX_FIELD_CHARS)
     continuity: str | None = _omissible(max_length=MAX_FIELD_CHARS)
     negatives: str | None = _omissible(max_length=MAX_FIELD_CHARS)
     planned_duration_us: int | None = _omissible(ge=MIN_PLANNED_US, le=MAX_PLANNED_US)

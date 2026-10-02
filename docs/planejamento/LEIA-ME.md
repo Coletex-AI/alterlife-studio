@@ -36,3 +36,20 @@ por leitura de imagem, quando a integração de visão estiver definida. **Não 
 análise de vídeo) e não entra nela. Ficam para o desenho detalhado: armazenamento global ou por coleção, vínculo ou
 cópia ao reutilizar, formato portátil e método de visão e custo — sem escolher provedor nem prometer processamento
 local antes de validar a viabilidade.
+
+## Prioridade de 02/10/2026 — ensaio curto com o MCP e, depois, leitura narrativa
+
+Dois documentos de Coletex/Codex, copiados byte a byte de `entrega-claude/`:
+
+- [`ensaio-mcp-dois-blocos-pt-br-2026-10-02.md`](ensaio-mcp-dois-blocos-pt-br-2026-10-02.md)
+  (SHA-256 `24812c2c9f22b5932d0bdbb764f95b01eae13b47811f3e2ab4fb960421368067`) — **prioridade atual**: usar o MCP
+  de verdade e fechar um ciclo real de 1–2 blocos do piloto em português (contexto, elenco, cenário, ações,
+  referências reais, prompts de imagem e vídeo, falas pt-BR), gerar à mão no Flow, importar e montar uma prévia
+  reproduzível com áudio em português; depois repetir com um bloco de `exemplo-novela.mp4`. O ciclo só fecha com mídia
+  real importada e trecho reproduzível.
+- [`leitura-narrativa-e-biblioteca-2026-10-02.md`](leitura-narrativa-e-biblioteca-2026-10-02.md)
+  (SHA-256 `817e2f8cfb5c3ee65b65fcbaf8ec1b4a20fddd22a47f12dd06fb6772adaeabe9`) — **evolução seguinte, em
+  incrementos**: sinopse e trama, análise visual/narrativa por bloco, Biblioteca preenchida automaticamente em
+  rascunho (aprovação humana), identidade × aparências, roteiro adaptado/enriquecido em camada separada, reutilização
+  de assets e acervo de aprendizagem com futura exportação ao Notion. Atualiza a ideia anterior da Biblioteca
+  (criação automática de rascunhos agora é autorizada). Não bloqueia o ensaio curto.

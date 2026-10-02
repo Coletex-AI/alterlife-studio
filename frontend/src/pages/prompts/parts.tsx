@@ -340,6 +340,7 @@ export function draftFrom(fields: PromptFields): FieldsDraft {
     composition: fields.composition,
     action: fields.action,
     camera: fields.camera,
+    dialogue: fields.dialogue ?? "",
     continuity: fields.continuity,
     negatives: fields.negatives,
     planned_duration_us: formatSecondsInput(fields.planned_duration_us),
@@ -354,7 +355,7 @@ export function buildPatch(fields: PromptFields, draft: FieldsDraft): { patch: P
       const us = parseTimeToUs(draft.planned_duration_us);
       if (us === null || us < 100_000 || us > 600_000_000) errors.push("Duração planejada: use segundos entre 0,1 e 600.");
       else if (us !== fields.planned_duration_us) patch.planned_duration_us = us;
-    } else if (draft[id].trim() !== fields[id].trim()) {
+    } else if (draft[id].trim() !== (fields[id] ?? "").trim()) {
       patch[id] = draft[id];
     }
   }

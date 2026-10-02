@@ -288,3 +288,36 @@ def test_arquivo_ausente_nao_pode_ser_aprovado(cenario, store):
     path.unlink()
     refused = _approve(client, result)
     assert refused.status_code == 422 and refused.json()["detail"]["code"] == "file_missing"
+
+
+def test_falas_ptbr_so_no_texto_de_video(settings, db, store, piloto):  # noqa: F811
+    """Falas da adaptação (pt-BR): camada do prompt; entram no texto de vídeo e ficam fora do de imagem."""
+    from alterlife.domain.models import Decision as D
+    from alterlife.prompts.service import get_prompt, record_prompt_decision
+
+    prompt = _criar(db, store, piloto, 1)
+    assert "Falas (pt-BR)" not in prompt.text  # vazio = bloco sem fala, sem "(a definir)"
+    fala = "6 verde (provável): “Ela até que parece comigo.”"
+    changed = update_prompt(
+        db, prompt.id, prompt.revision, PromptFieldsPatch(dialogue=fala, camera="Plano médio."), "Coletex"
+    )
+    assert changed.fields.dialogue == fala and f"Falas (pt-BR): {fala}" in changed.text
+    record_prompt_decision(db, changed.id, changed.revision, D.APPROVED, "Coletex")
+    assert get_prompt(db, changed.id).review.state.value == "approved"
+    client = TestClient(create_app(settings), base_url=BASE)
+    video = _export(client, piloto, media_kind="video", block_ids=[changed.block_id])
+    image = _export(client, piloto, media_kind="image", block_ids=[changed.block_id])
+    assert fala in video["items"][0]["text"]
+    assert "Falas (pt-BR)" not in image["items"][0]["text"] and fala not in image["items"][0]["text"]
+    assert image["items"][0]["text"].startswith("Bloco 01")
+    # A transcrição original não muda.
+    segments = client.get(f"/api/projects/{piloto}").json()["segments"]
+    assert segments[1]["text"] == "She kind of looks like me."
+
+
+def test_prompt_antigo_sem_falas_continua_abrindo():
+    from alterlife.domain.prompts import PromptFields
+
+    antigo = {"identity": "i", "style": "s", "composition": "c", "action": "a", "camera": "", "continuity": "",
+              "negatives": "", "planned_duration_us": 5_500_000}  # fmt: skip
+    assert PromptFields(**antigo).dialogue == ""

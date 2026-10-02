@@ -137,13 +137,26 @@ def draft_fields(data: TemplateInput) -> PromptFields:
     )
 
 
-def assemble_text(fields: PromptFields, position: int, title: str, start_us: int, end_us: int) -> str:
-    """Texto final, na ordem dos campos. Campo vazio aparece como “(a definir)”."""
+def assemble_text(
+    fields: PromptFields,
+    position: int,
+    title: str,
+    start_us: int,
+    end_us: int,
+    *,
+    include_dialogue: bool = True,
+) -> str:
+    """Texto final, na ordem dos campos. Campo vazio aparece como “(a definir)”.
+
+    As falas (pt-BR) são opcionais: vazias não aparecem; ``include_dialogue=False`` (texto de imagem) as omite.
+    """
     lines = [
         f"Bloco {position:02d} — {title} ({format_seconds_ptbr(start_us)}–{format_seconds_ptbr(end_us)} s)"
     ]
     for name in TEXT_FIELDS:
         value = getattr(fields, name)
+        if name == "dialogue" and (not include_dialogue or not value):
+            continue
         label = FIELD_LABELS[name]
         if value and "\n" in value:
             lines.append(f"{label}:\n{value}")

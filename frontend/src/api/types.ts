@@ -454,7 +454,7 @@ export interface SuggestionsApplied {
 // ------------------------------------------------------------------ etapa 2: prompts
 // Espelha backend/src/alterlife/domain/prompts.py.
 
-export type PromptTextField = "identity" | "style" | "composition" | "action" | "camera" | "continuity" | "negatives";
+export type PromptTextField = "identity" | "style" | "composition" | "action" | "camera" | "dialogue" | "continuity" | "negatives";
 export type PromptField = PromptTextField | "planned_duration_us";
 
 export interface PromptFields {
@@ -463,6 +463,8 @@ export interface PromptFields {
   composition: string;
   action: string;
   camera: string;
+  /** Falas da adaptação em pt-BR (opcional; prompts antigos podem não ter). */
+  dialogue?: string;
   continuity: string;
   negatives: string;
   planned_duration_us: number;

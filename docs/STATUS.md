@@ -61,9 +61,59 @@ dispositivo registrados como limitações).
   estúdio, fila presa a transporte e projeto do Flow escolhidos, worker CDP sem início automático, dependências
   Playwright/pytest-asyncio declaradas e o erro `Server._detach()` do Python 3.14
   ([detalhes](#correções-da-revisão-de-bf35a4a--02102026)). **Flow real não validado.**
+- **Prioridade atual (02/10/2026): ensaio curto com o MCP — 1–2 blocos reais em português**
+  ([documento](planejamento/ensaio-mcp-dois-blocos-pt-br-2026-10-02.md), [andamento](#ensaio-mcp-de-1-2-blocos-em-português--02102026)).
+  Depois, em incrementos, a [leitura narrativa e a Biblioteca automática](planejamento/leitura-narrativa-e-biblioteca-2026-10-02.md).
 - **Todas as etapas do plano estão entregues na parte que não depende do Windows.** O que falta é a
   [lista acumulada de validações no Windows](#validações-no-windows-acumuladas-para-o-final).
 
+
+## Ensaio MCP de 1–2 blocos em português — 02/10/2026
+
+Escopo e prioridade: [`ensaio-mcp-dois-blocos-pt-br-2026-10-02.md`](planejamento/ensaio-mcp-dois-blocos-pt-br-2026-10-02.md).
+O ciclo **só fecha com mídia real gerada (à mão, pelo usuário, no Flow), importada e um trecho reproduzível** — pacote
+de prompts e testes simulados não bastam.
+
+### Incremento 1 — preparação, MCP real e material para revisão
+
+- **Uso local preparado pelo caminho normal:** backup verificado em `backups\antes-ensaio-mcp-2026-10-02`
+  (`studio.sqlite3` versão 9, integridade ok; `alterlife.toml`); servidor antigo (`bf35a4a`) encerrado; estúdio
+  iniciado por `scripts\start.ps1 -SemNavegador`, que aplicou `0010` e `0011` com backup automático
+  (`data\alterlife\backups\studio-v9-20261002T145001Z.sqlite3`). Os 4 projetos continuam lá.
+- **MCP conectado de verdade:** registrado no Claude Code com o comando do `scripts\mcp-config.ps1`
+  (`claude mcp list` → `alterlife-studio … ✔ Connected`). Nesta sessão as chamadas foram feitas por um cliente MCP
+  real (SDK oficial `mcp`, stdio, mesmo comando), fora do repositório: `pesquisa\ensaio-mcp\mcp_cli.py`; cada
+  chamada está em `pesquisa\ensaio-mcp\chamadas-mcp.jsonl`. Ferramentas usadas com sucesso: `list_tools` (13),
+  `list_projects`, `get_project`, `get_storyboard`, `get_transcript`, `list_references`, `list_prompts`,
+  `list_direction_notes`, `get_frame` (9 frames, 0–16 s), `propose_storyboard_patch` (blocos 01 e 02, com os frames da
+  mesma sessão como evidência) e `propose_prompt_revision` (blocos 01 e 02).
+- **Leitura do piloto inteiro** (12 blocos, 69,4 s) e escolha dos blocos 01 e 02 (arco cartaz → ideia). Achados:
+  6 verde ligada à variante errada no bloco 01; personagem de teste “Juca” no elenco; sem cenário; nenhuma imagem de
+  referência; bloco 02 sem prompt; legendas em inglês gravadas em todos os frames; o cartaz muda de “SLIM 6” para
+  “PERFECT 6” entre os blocos (descontinuidade do original); a risada final do bloco 02 não foi transcrita.
+- **Gravado no estúdio, tudo em rascunho/pendente (nada aprovado):** blocos 01 (rev. 3) e 02 (rev. 5) com descrição
+  nova; cenário “Rua de terra do vilarejo”; 6 referências reais recortadas dos frames (origem na legenda); elenco dos
+  blocos 01 e 02 corrigido (Juca fora, a pedido do usuário; 6 antes da transformação); prompt do bloco 01 atualizado
+  (rev. 2) e do bloco 02 criado (rev. 1); propostas em português nos dois.
+- **Código:** campo novo **Falas (pt-BR)** no prompt (`dialogue`, opcional): camada própria das falas da adaptação,
+  com locutor; entra no texto de vídeo e fica fora do texto de imagem da exportação; a transcrição original não muda;
+  vazio não aparece; prompts antigos continuam abrindo. Interface: seção “Falas da adaptação (pt-BR)” na aba Prompts.
+- **Pacote de rascunho para revisão e geração manual:** `entrega-ensaio\piloto-blocos-01-02\` (`LEIA-ME.md`,
+  `REVISAR.md`, `manifesto.json`; corte 01 do bloco 01, cortes 2A e 2B do bloco 02, cada um com descrição, prompt de
+  imagem, prompt de vídeo, falas pt-BR e referências). Não é a exportação oficial.
+- **Testes:** `test_prompts`, `test_propostas`, `test_flow`, `test_fila_flow`, `test_mcp`, `test_api_etapa2` → 118
+  passaram antes das regressões novas; `test_flow` com as 2 regressões do campo novo → passaram; interface: typecheck
+  e 129 testes.
+
+### Pendências do ciclo
+
+1. Usuário: revisar e aprovar o que está em `entrega-ensaio\piloto-blocos-01-02\REVISAR.md`; montar o pacote oficial
+   de vídeo; gerar à mão no Flow (sugestão: só o bloco 01 primeiro); importar.
+2. Claude: modo de áudio **só da adaptação** na prévia (sem a fala original em inglês por baixo) e prévia de **um
+   trecho** (blocos escolhidos) — ainda não implementados; a montagem atual usa sempre o áudio original inteiro.
+3. Depois do trecho real: repetir com um bloco de `exemplo-novela.mp4`.
+4. Monitorar o defeito do `accept` do CPython durante o ensaio (decisão do usuário: sem patch nesta rodada; se o
+   estúdio parar de responder, registrar e interromper sem reenviar gerações incertas).
 
 ## Correções da revisão de bf35a4a — 02/10/2026
 
@@ -219,6 +269,7 @@ custo a definir depois, sem serviço pago. Não é dependência da etapa 3. Índ
 
 ## Próxima ação
 
+0. **Prioridade atual:** [ensaio MCP de 1–2 blocos em português](#ensaio-mcp-de-1-2-blocos-em-português--02102026) — aguardando a revisão do usuário e a geração manual no Flow.
 1. **Claude:** aguardando o usuário depois das [correções da revisão de `bf35a4a`](#correções-da-revisão-de-bf35a4a--02102026).
    Decisão pendente do usuário: o que fazer com o defeito do CPython no `accept` (achado novo, abaixo).
    Tudo o que depende do Windows está na [lista do final](#validações-no-windows-acumuladas-para-o-final).

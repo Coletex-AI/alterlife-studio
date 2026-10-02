@@ -502,6 +502,7 @@ function ScenePanel({ entry, block, workspace, entities, proposals, mark, onChan
 const SECTIONS: { title: string; hint: string; fields: PromptField[] }[] = [
   { title: "Quem aparece e estilo", hint: "vem da biblioteca; ajuste se precisar", fields: ["identity", "style"] },
   { title: "A cena: enquadramento, ação, câmera e duração", hint: "o que acontece e como é filmado", fields: ["composition", "action", "camera", "planned_duration_us"] },
+  { title: "Falas da adaptação (pt-BR)", hint: "opcional; vazio = bloco sem fala", fields: ["dialogue"] },
   { title: "Continuidade e o que evitar", hint: "opcional", fields: ["continuity", "negatives"] },
 ];
 
