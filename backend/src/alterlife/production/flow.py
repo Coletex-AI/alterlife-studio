@@ -1,0 +1,718 @@
+"""Flow assistido (etapa 5): exportar prompts aprovados com manifesto e importar os resultados gerados fora.
+
+O estúdio não fala com o Flow nem com a extensão: não há automação, chamada de rede ou gasto de crédito aqui.
+O formato aceito pela extensão ELTON-FLOW ainda não foi inspecionado (depende do computador do usuário), então o
+pacote é genérico: um texto por prompt, as imagens de referência e um manifesto JSON.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import io
+import json
+import re
+import secrets
+import sqlite3
+import uuid
+import zipfile
+from pathlib import Path
+from typing import Any
+
+from .. import __version__
+from ..config import Settings
+from ..domain.errors import DomainError, InvalidOperation, NotFound, RevisionConflict
+from ..domain.models import ReviewState
+from ..domain.production import (
+    FLOW_EXPORT_FORMAT,
+    MEDIA_KIND_LABELS,
+    RESULT_STATUS_LABELS,
+    ExportedReference,
+    FlowExportCreate,
+    FlowExportItem,
+    FlowExportView,
+    GenerationResultView,
+    ResultAssign,
+    ResultDecision,
+    ResultImported,
+    SkippedBlock,
+)
+from ..domain.timecode import format_seconds_ptbr
+from ..library.images import clean_original_name, inspect_image
+from ..media.probe import probe_media
+from ..projects.service import get_workspace, resolve_file
+from ..prompts.service import prompt_view_in, prompts_board
+from ..storage.database import Database, dumps, utc_now
+from ..storage.history import record_history
+from ..storage.media import MediaStore, UnsafePath
+
+MAX_RESULT_BYTES = 500 * 1024 * 1024
+FILE_CODE_RE = re.compile(r"AL-([0-9a-z]{6})-(B\d{2,3})", re.IGNORECASE)
+VIDEO_TYPES = {
+    "mp4": ("video/mp4", ".mp4"),
+    "mov": ("video/quicktime", ".mov"),
+    "webm": ("video/webm", ".webm"),
+}
+
+README = """Pacote para gerar no Flow — {name}
+Gerado pelo AlterLife Studio {version} em {when} (UTC). Código da exportação: {code}. Tipo: {kind}.
+
+NADA FOI GERADO e nenhum crédito foi gasto. Este pacote só reúne os prompts APROVADOS e as referências.
+
+Como usar
+1. Gere cada item com a sua extensão (ELTON-FLOW) no Flow, do jeito que você já faz. O estúdio não automatiza
+   o navegador nem a extensão.
+2. Ao salvar cada arquivo gerado, comece o nome pelo prefixo do item (está em prompts.txt e em manifesto.json),
+   por exemplo: {example}_tentativa1.mp4. Assim o estúdio liga o arquivo ao item certo ao importar.
+3. Importe os arquivos na página Produção do projeto. Arquivo sem prefixo fica "sem item" até você escolher.
+   Vários arquivos para o mesmo bloco ficam lado a lado para você escolher. Nada é aprovado sozinho.
+
+Conteúdo
+- prompts.txt: todos os itens, com prefixo, duração planejada e texto.
+- prompts/<item>.txt: o texto de cada item, sozinho.
+- referencias/<item>/: imagens da biblioteca usadas pelo prompt (material da adaptação).
+- enquadramento/<item>.*: frame do vídeo ORIGINAL usado como guia de enquadramento (observação, não adaptação).
+- manifesto.json: formato {format}; liga cada item à revisão exata do prompt, do bloco e das referências.
+
+Formato da extensão: ainda não inspecionado. Se ela aceitar um arquivo de lote próprio, o estúdio poderá
+gerar esse formato depois de conferirmos a extensão no seu computador.
+"""
+
+
+def _check_project(conn: sqlite3.Connection, project_id: str) -> sqlite3.Row:
+    row = conn.execute("SELECT * FROM projects WHERE id = ?", (project_id,)).fetchone()
+    if row is None:
+        raise NotFound("Projeto não encontrado.", project_id=project_id)
+    return row
+
+
+def _new_code(conn: sqlite3.Connection) -> str:
+    while True:
+        code = secrets.token_hex(3)
+        if conn.execute("SELECT 1 FROM flow_exports WHERE code = ?", (code,)).fetchone() is None:
+            return code
+
+
+def _seconds(us: int) -> str:
+    return f"{format_seconds_ptbr(us)} s"
+
+
+# ------------------------------------------------------------------ exportar
+
+
+def _export_view(row: sqlite3.Row) -> FlowExportView:
+    manifest = json.loads(row["manifest_json"])
+    return FlowExportView(
+        id=row["id"],
+        project_id=row["project_id"],
+        code=row["code"],
+        media_kind=row["media_kind"],
+        created_at=row["created_at"],
+        actor=row["actor"],
+        items=[FlowExportItem(**item) for item in manifest["items"]],
+        skipped=[SkippedBlock(**item) for item in manifest["skipped"]],
+        package_sha256=row["package_sha256"],
+    )
+
+
+def create_flow_export(
+    db: Database, store: MediaStore, project_id: str, data: FlowExportCreate, actor: str
+) -> FlowExportView:
+    """Monta o pacote só com prompts aprovados na revisão atual. Não gera nada."""
+    workspace = get_workspace(db, store, project_id)
+    board = prompts_board(db, project_id)
+    wanted = set(data.block_ids) if data.block_ids else None
+    known_blocks = {b.id for b in workspace.blocks}
+    if wanted and (unknown := wanted - known_blocks):
+        raise InvalidOperation(
+            "Bloco inexistente neste projeto.", code="unknown_block", blocks=sorted(unknown)
+        )
+    blocks = {b.id: b for b in workspace.blocks}
+    with db.read() as conn:
+        roots = {
+            r["id"]: r["package_root"]
+            for r in conn.execute("SELECT id, package_root FROM imports WHERE project_id = ?", (project_id,))
+        }
+        assets = {
+            r["id"]: r for r in conn.execute("SELECT * FROM assets WHERE project_id = ?", (project_id,))
+        }
+        code = _new_code(conn)
+
+    def file_of(asset_id: str | None) -> Path | None:
+        row = assets.get(asset_id) if asset_id else None
+        if row is None:
+            return None
+        try:
+            path = resolve_file(store, row, roots)
+        except UnsafePath:
+            return None
+        return path if path.is_file() else None
+
+    items: list[FlowExportItem] = []
+    skipped: list[SkippedBlock] = []
+    files: dict[str, Path] = {}
+    for entry in board.entries:
+        if wanted is not None and entry.block_id not in wanted:
+            continue
+        block = blocks[entry.block_id]
+        prompt = entry.prompt
+        reason = None
+        if prompt is None:
+            reason = "sem prompt"
+        elif prompt.review.state == ReviewState.STALE:
+            reason = "aprovação desatualizada (algo mudou depois de aprovar)"
+        elif prompt.review.state != ReviewState.APPROVED:
+            reason = "prompt ainda não aprovado"
+        if reason or prompt is None:
+            skipped.append(
+                SkippedBlock(
+                    block_id=block.id,
+                    block_position=block.position,
+                    block_title=block.title,
+                    reason=reason or "",
+                )
+            )
+            continue
+        item_code = f"B{block.position:02d}"
+        refs: list[ExportedReference] = []
+        for cast in prompt.dependencies.cast:
+            for ref in cast.references:
+                path = file_of(ref.asset_id)
+                name = (
+                    f"referencias/{item_code}/{ref.sha256[:12]}{path.suffix if path else ''}"
+                    if path
+                    else None
+                )
+                if path and name:
+                    files[name] = path
+                refs.append(
+                    ExportedReference(
+                        reference_id=ref.reference_id,
+                        reference_revision=ref.reference_revision,
+                        entity_id=cast.entity_id,
+                        entity_name=cast.entity_name,
+                        entity_revision=cast.entity_revision,
+                        variant_name=cast.variant_name,
+                        asset_id=ref.asset_id,
+                        sha256=ref.sha256,
+                        caption=ref.caption,
+                        file=name,
+                    )
+                )
+        frame_name = None
+        frame_path = file_of(prompt.dependencies.composition_frame_id)
+        if frame_path:
+            frame_name = f"enquadramento/{item_code}{frame_path.suffix}"
+            files[frame_name] = frame_path
+        items.append(
+            FlowExportItem(
+                code=item_code,
+                file_prefix=f"AL-{code}-{item_code}",
+                block_id=block.id,
+                block_position=block.position,
+                block_revision=block.revision,
+                block_title=block.title,
+                prompt_id=prompt.id,
+                prompt_revision=prompt.revision,
+                planned_duration_us=prompt.fields.planned_duration_us,
+                text=prompt.text,
+                reference_versions=refs,
+                composition_frame=frame_name,
+            )
+        )
+    if not items:
+        raise InvalidOperation(
+            "Nenhum prompt aprovado para exportar. Aprove os prompts na página Prompts antes de gerar no Flow.",
+            code="nothing_approved",
+            skipped=len(skipped),
+        )
+
+    export_id = str(uuid.uuid4())
+    now = utc_now()
+    manifest: dict[str, Any] = {
+        "format": FLOW_EXPORT_FORMAT,
+        "export_id": export_id,
+        "export_code": code,
+        "project_id": project_id,
+        "project_name": workspace.project.name,
+        "aspect_ratio": workspace.project.aspect_ratio,
+        "media_kind": data.media_kind,
+        "created_at": now,
+        "studio_version": __version__,
+        "generated": False,
+        "note": "Nada foi gerado. Cada item liga a geração à revisão exata do prompt e das referências.",
+        "items": [item.model_dump(mode="json") for item in items],
+        "skipped": [s.model_dump(mode="json") for s in skipped],
+    }
+    lines = [f"Exportação {code} · {MEDIA_KIND_LABELS[data.media_kind]} · {workspace.project.name}", ""]
+    for item in items:
+        lines += [
+            f"[{item.file_prefix}] Bloco {item.block_position:02d} — {item.block_title} · {_seconds(item.planned_duration_us)}",
+            item.text,
+            "",
+        ]
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("manifesto.json", json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
+        archive.writestr("prompts.txt", "\n".join(lines))
+        for item in items:
+            archive.writestr(f"prompts/{item.file_prefix}.txt", item.text + "\n")
+        for name, path in sorted(files.items()):
+            archive.write(path, name, compress_type=zipfile.ZIP_STORED)
+        archive.writestr(
+            "LEIA-ME.txt",
+            README.format(
+                name=workspace.project.name,
+                version=__version__,
+                when=now,
+                code=code,
+                kind=MEDIA_KIND_LABELS[data.media_kind],
+                example=items[0].file_prefix,
+                format=FLOW_EXPORT_FORMAT,
+            ),
+        )
+    content = buffer.getvalue()
+    digest = hashlib.sha256(content).hexdigest()
+    relative = f"flow/exportacoes/{code}.zip"
+    target = store.resolve(project_id=project_id, storage="project", relative_path=relative, linked_root=None)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(content)
+    with db.transaction() as conn:
+        _check_project(conn, project_id)
+        conn.execute(
+            "INSERT INTO flow_exports (id, project_id, code, media_kind, manifest_json, package_relative_path, "
+            "package_sha256, actor, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (export_id, project_id, code, data.media_kind, dumps(manifest), relative, digest, actor, now),
+        )
+        for item in items:
+            conn.execute(
+                "INSERT INTO flow_export_items (export_id, item_code, block_id, block_revision, prompt_id, "
+                "prompt_revision, planned_duration_us, reference_versions_json, prompt_text_sha256) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    export_id,
+                    item.code,
+                    item.block_id,
+                    item.block_revision,
+                    item.prompt_id,
+                    item.prompt_revision,
+                    item.planned_duration_us,
+                    dumps([r.model_dump(mode="json") for r in item.reference_versions]),
+                    hashlib.sha256(item.text.encode("utf-8")).hexdigest(),
+                ),
+            )
+        record_history(
+            conn,
+            project_id,
+            "flow_export_created",
+            f"Pacote para o Flow {code}: {len(items)} prompt(s) aprovado(s), {len(skipped)} bloco(s) de fora. "
+            "Nada foi gerado.",
+            actor,
+            subject_type="flow_export",
+            subject_id=export_id,
+            details={"code": code, "items": [i.code for i in items], "media_kind": data.media_kind},
+            now=now,
+        )
+        return _export_view(conn.execute("SELECT * FROM flow_exports WHERE id = ?", (export_id,)).fetchone())
+
+
+def list_flow_exports(db: Database, project_id: str) -> list[FlowExportView]:
+    with db.read() as conn:
+        _check_project(conn, project_id)
+        rows = conn.execute(
+            "SELECT * FROM flow_exports WHERE project_id = ? ORDER BY created_at DESC, rowid DESC",
+            (project_id,),
+        ).fetchall()
+        return [_export_view(row) for row in rows]
+
+
+def flow_export_file(db: Database, store: MediaStore, export_id: str) -> tuple[Path, str]:
+    with db.read() as conn:
+        row = conn.execute("SELECT * FROM flow_exports WHERE id = ?", (export_id,)).fetchone()
+    if row is None:
+        raise NotFound("Exportação não encontrada.", export_id=export_id)
+    path = store.resolve(
+        project_id=row["project_id"],
+        storage="project",
+        relative_path=row["package_relative_path"],
+        linked_root=None,
+    )
+    if not path.is_file():
+        raise NotFound("Arquivo do pacote ausente.", code="file_missing")
+    return path, f"flow-{row['code']}.zip"
+
+
+# ------------------------------------------------------------------ resultados
+
+
+def _positions(conn: sqlite3.Connection, project_id: str) -> dict[str, int]:
+    rows = conn.execute(
+        "SELECT id FROM storyboard_blocks WHERE project_id = ? AND deleted = 0 ORDER BY source_start_us",
+        (project_id,),
+    )
+    return {row["id"]: i + 1 for i, row in enumerate(rows)}
+
+
+def _item(conn: sqlite3.Connection, export_id: str | None, item_code: str | None) -> sqlite3.Row | None:
+    if not export_id or not item_code:
+        return None
+    return conn.execute(
+        "SELECT i.*, e.code AS export_code, e.media_kind AS export_kind FROM flow_export_items i "
+        "JOIN flow_exports e ON e.id = i.export_id WHERE i.export_id = ? AND i.item_code = ?",
+        (export_id, item_code),
+    ).fetchone()
+
+
+def _stale(conn: sqlite3.Connection, item: sqlite3.Row | None, positions: dict[str, int]) -> str | None:
+    if item is None:
+        return None
+    if item["block_id"] not in positions:
+        return "O bloco deste item não existe mais (foi unido ou removido)."
+    try:
+        prompt = prompt_view_in(conn, item["prompt_id"])
+    except DomainError:
+        return "O prompt deste item não existe mais."
+    if prompt.revision != item["prompt_revision"]:
+        return f"O prompt mudou depois da exportação (revisão {item['prompt_revision']} → {prompt.revision})."
+    if prompt.review.state != ReviewState.APPROVED:
+        return "O prompt perdeu a aprovação depois da exportação (algo de que ele depende mudou)."
+    return None
+
+
+def _result_view(
+    conn: sqlite3.Connection, row: sqlite3.Row, positions: dict[str, int]
+) -> GenerationResultView:
+    item = _item(conn, row["export_id"], row["item_code"])
+    block_id = item["block_id"] if item else None
+    competing = 0
+    if block_id:
+        competing = conn.execute(
+            "SELECT COUNT(*) FROM generation_results r JOIN flow_export_items i "
+            "ON i.export_id = r.export_id AND i.item_code = r.item_code "
+            "WHERE i.block_id = ? AND r.id <> ? AND r.status IN ('needs_review', 'approved')",
+            (block_id, row["id"]),
+        ).fetchone()[0]
+    stale = _stale(conn, item, positions)
+    planned = item["planned_duration_us"] if item else None
+    delta = row["duration_us"] - planned if planned is not None and row["duration_us"] is not None else None
+    return GenerationResultView(
+        id=row["id"],
+        project_id=row["project_id"],
+        media_kind=row["media_kind"],
+        original_name=row["original_name"],
+        mime_type=row["mime_type"],
+        sha256=row["sha256"],
+        size_bytes=row["size_bytes"],
+        duration_us=row["duration_us"],
+        width=row["width"],
+        height=row["height"],
+        has_audio=None if row["has_audio"] is None else bool(row["has_audio"]),
+        export_id=row["export_id"],
+        export_code=item["export_code"] if item else None,
+        item_code=row["item_code"],
+        block_id=block_id,
+        block_position=positions.get(block_id) if block_id else None,
+        prompt_id=item["prompt_id"] if item else None,
+        prompt_revision=item["prompt_revision"] if item else None,
+        planned_duration_us=planned,
+        duration_delta_us=delta if row["media_kind"] == "video" else None,
+        association=row["association"],
+        association_note=row["association_note"],
+        status=row["status"],
+        status_label=RESULT_STATUS_LABELS[row["status"]],
+        stale=stale is not None,
+        stale_reason=stale,
+        competing=competing,
+        revision=row["revision"],
+        decided_by=row["decided_by"],
+        decided_at=row["decided_at"],
+        decision_note=row["decision_note"],
+        created_at=row["created_at"],
+    )
+
+
+def _row(conn: sqlite3.Connection, result_id: str) -> sqlite3.Row:
+    row = conn.execute("SELECT * FROM generation_results WHERE id = ?", (result_id,)).fetchone()
+    if row is None:
+        raise NotFound("Resultado não encontrado.", result_id=result_id)
+    return row
+
+
+def list_results(db: Database, project_id: str) -> list[GenerationResultView]:
+    with db.read() as conn:
+        _check_project(conn, project_id)
+        positions = _positions(conn, project_id)
+        rows = conn.execute(
+            "SELECT * FROM generation_results WHERE project_id = ? ORDER BY created_at, rowid", (project_id,)
+        ).fetchall()
+        return [_result_view(conn, row, positions) for row in rows]
+
+
+def get_result(db: Database, result_id: str) -> GenerationResultView:
+    with db.read() as conn:
+        row = _row(conn, result_id)
+        return _result_view(conn, row, _positions(conn, row["project_id"]))
+
+
+def _video_type(data: bytes) -> tuple[str, str] | None:
+    if data[4:8] == b"ftyp":
+        brand = data[8:12]
+        return VIDEO_TYPES["mov"] if brand == b"qt  " else VIDEO_TYPES["mp4"]
+    if data[:4] == b"\x1a\x45\xdf\xa3":
+        return VIDEO_TYPES["webm"]
+    return None
+
+
+def import_result(
+    db: Database,
+    store: MediaStore,
+    settings: Settings,
+    project_id: str,
+    raw: bytes,
+    file_name: str | None,
+    actor: str,
+) -> ResultImported:
+    """Guarda um arquivo gerado fora e tenta ligá-lo a um item pelo prefixo AL-<código>-B<nn> no nome."""
+    if not raw:
+        raise InvalidOperation("Arquivo vazio.", code="empty_file")
+    if len(raw) > MAX_RESULT_BYTES:
+        raise InvalidOperation("Arquivo grande demais (máximo 500 MB).", code="file_too_large")
+    name = clean_original_name(file_name)
+    digest = hashlib.sha256(raw).hexdigest()
+    with db.read() as conn:
+        _check_project(conn, project_id)
+        existing = conn.execute(
+            "SELECT * FROM generation_results WHERE project_id = ? AND sha256 = ?", (project_id, digest)
+        ).fetchone()
+        if existing is not None:
+            return ResultImported(
+                result=_result_view(conn, existing, _positions(conn, project_id)), created=False
+            )
+
+    video = _video_type(raw)
+    width = height = duration = None
+    has_audio: bool | None = None
+    if video is not None:
+        media_kind, (mime, extension) = "video", video
+    else:
+        try:
+            info = inspect_image(raw)
+        except InvalidOperation:
+            raise InvalidOperation(
+                "Arquivo não reconhecido: envie vídeo (MP4, MOV, WebM) ou imagem (PNG, JPEG, WebP).",
+                code="unsupported_result",
+            ) from None
+        media_kind, mime, extension, width, height = (
+            "image",
+            info.mime_type,
+            info.extension,
+            info.width,
+            info.height,
+        )
+
+    result_id = str(uuid.uuid4())
+    relative = f"flow/resultados/{result_id}{extension}"
+    target = store.resolve(project_id=project_id, storage="project", relative_path=relative, linked_root=None)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(raw)
+    notes: list[str] = []
+    if media_kind == "video":
+        try:
+            probe = probe_media(target, settings)
+            duration, width, height = probe.duration_us, probe.width, probe.height
+            has_audio = bool(probe.audio_tracks)
+        except DomainError as exc:
+            notes.append(f"Duração não medida: {exc.message}")
+
+    try:
+        with db.transaction() as conn:
+            association, export_id, item_code = "unassigned", None, None
+            match = FILE_CODE_RE.search(name or "")
+            if match:
+                export = conn.execute(
+                    "SELECT * FROM flow_exports WHERE code = ? AND project_id = ?",
+                    (match.group(1).lower(), project_id),
+                ).fetchone()
+                code = match.group(2).upper()
+                if export is None:
+                    notes.append(
+                        f"O código {match.group(0)} não é de uma exportação deste projeto: escolha o item."
+                    )
+                elif _item(conn, export["id"], code) is None:
+                    notes.append(f"A exportação {export['code']} não tem o item {code}: escolha o item.")
+                else:
+                    association, export_id, item_code = "matched", export["id"], code
+                    if export["media_kind"] != media_kind:
+                        notes.append(
+                            f"A exportação pedia {MEDIA_KIND_LABELS[export['media_kind']]}, e o arquivo é "
+                            f"{MEDIA_KIND_LABELS[media_kind]}."
+                        )
+            else:
+                notes.append("O nome do arquivo não tem o prefixo AL-<código>-B<nn>: escolha o item.")
+            now = utc_now()
+            conn.execute(
+                "INSERT INTO generation_results (id, project_id, media_kind, relative_path, original_name, mime_type, "
+                "sha256, size_bytes, duration_us, width, height, has_audio, export_id, item_code, association, "
+                "association_note, status, created_at, updated_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'needs_review', ?, ?)",
+                (
+                    result_id, project_id, media_kind, relative, name, mime, digest, len(raw), duration, width,
+                    height, None if has_audio is None else int(has_audio), export_id, item_code, association,
+                    " ".join(notes) or None, now, now,
+                ),
+            )  # fmt: skip
+            record_history(
+                conn,
+                project_id,
+                "generation_result_imported",
+                f"Resultado importado ({MEDIA_KIND_LABELS[media_kind]}"
+                + (f", item {item_code}" if item_code else ", sem item")
+                + f"): {name or 'sem nome'}. Aguarda revisão.",
+                actor,
+                subject_type="generation_result",
+                subject_id=result_id,
+                details={"sha256": digest, "association": association},
+                now=now,
+            )
+            row = _row(conn, result_id)
+            return ResultImported(result=_result_view(conn, row, _positions(conn, project_id)), created=True)
+    except BaseException:
+        target.unlink(missing_ok=True)
+        raise
+
+
+def _check_revision(row: sqlite3.Row, expected: int) -> None:
+    if row["revision"] != expected:
+        raise RevisionConflict(
+            f"O resultado mudou (revisão {row['revision']}, você viu a {expected}). Recarregue antes de alterar.",
+            current_revision=row["revision"],
+        )
+
+
+def assign_result(db: Database, result_id: str, data: ResultAssign, actor: str) -> GenerationResultView:
+    """A pessoa escolhe a qual item (bloco) o arquivo pertence. Volta para "a revisar"."""
+    with db.transaction() as conn:
+        row = _row(conn, result_id)
+        _check_revision(row, data.expected_revision)
+        export = conn.execute(
+            "SELECT * FROM flow_exports WHERE id = ? AND project_id = ?", (data.export_id, row["project_id"])
+        ).fetchone()
+        item = _item(conn, data.export_id, data.item_code) if export else None
+        if item is None:
+            raise InvalidOperation("Item inexistente nas exportações deste projeto.", code="unknown_item")
+        if row["status"] == "approved":
+            raise InvalidOperation(
+                "Resultado aprovado: rejeite-o antes de trocar o item.", code="approved_result"
+            )
+        now = utc_now()
+        conn.execute(
+            "UPDATE generation_results SET export_id = ?, item_code = ?, association = 'chosen', association_note = ?, "
+            "status = 'needs_review', decided_by = NULL, decided_at = NULL, decision_note = NULL, revision = ?, "
+            "updated_at = ? WHERE id = ?",
+            (data.export_id, data.item_code, f"Escolhido por {actor}.", row["revision"] + 1, now, result_id),
+        )
+        record_history(
+            conn,
+            row["project_id"],
+            "generation_result_assigned",
+            f"Resultado {row['original_name'] or ''} ligado ao item {data.item_code} da exportação {export['code']}.",
+            actor,
+            subject_type="generation_result",
+            subject_id=result_id,
+            subject_revision=row["revision"] + 1,
+            now=now,
+        )
+        return _result_view(conn, _row(conn, result_id), _positions(conn, row["project_id"]))
+
+
+def decide_result(db: Database, result_id: str, data: ResultDecision, actor: str) -> GenerationResultView:
+    """Decisão humana. Aprovar exige item escolhido, prompt ainda aprovado e, havendo outro aprovado para o bloco,
+    `replace` (o anterior vira substituído). Rejeitar nunca apaga."""
+    if not actor or not actor.strip():
+        raise InvalidOperation("Decisões precisam identificar o revisor humano.")
+    with db.transaction() as conn:
+        row = _row(conn, result_id)
+        _check_revision(row, data.expected_revision)
+        project_id = row["project_id"]
+        positions = _positions(conn, project_id)
+        item = _item(conn, row["export_id"], row["item_code"])
+        now = utc_now()
+        replaced: list[str] = []
+        if data.decision == "approved":
+            if item is None:
+                raise InvalidOperation("Escolha antes a qual bloco o arquivo pertence.", code="unassigned")
+            if reason := _stale(conn, item, positions):
+                raise InvalidOperation(
+                    f"Resultado desatualizado: {reason} Exporte de novo e gere outra vez.",
+                    code="stale_result",
+                )
+            others = conn.execute(
+                "SELECT r.id FROM generation_results r JOIN flow_export_items i "
+                "ON i.export_id = r.export_id AND i.item_code = r.item_code "
+                "WHERE i.block_id = ? AND r.id <> ? AND r.status = 'approved'",
+                (item["block_id"], result_id),
+            ).fetchall()
+            if others and not data.replace:
+                raise InvalidOperation(
+                    "Este bloco já tem um resultado aprovado. Confirme a troca para substituí-lo.",
+                    code="already_approved",
+                    approved=[o["id"] for o in others],
+                )
+            for other in others:
+                conn.execute(
+                    "UPDATE generation_results SET status = 'superseded', revision = revision + 1, updated_at = ?, "
+                    "decision_note = ? WHERE id = ?",
+                    (now, f"Substituído por outro resultado, por {actor}.", other["id"]),
+                )
+                replaced.append(other["id"])
+        conn.execute(
+            "UPDATE generation_results SET status = ?, decided_by = ?, decided_at = ?, decision_note = ?, "
+            "revision = ?, updated_at = ? WHERE id = ?",
+            (
+                data.decision,
+                actor,
+                now,
+                (data.note or "").strip() or None,
+                row["revision"] + 1,
+                now,
+                result_id,
+            ),
+        )
+        label = f"item {row['item_code']}" if row["item_code"] else "sem item"
+        record_history(
+            conn,
+            project_id,
+            "generation_result_approved" if data.decision == "approved" else "generation_result_rejected",
+            f"Resultado {row['original_name'] or ''} ({label}) "
+            + ("aprovado" if data.decision == "approved" else "rejeitado (continua na lista)")
+            + (f"; {len(replaced)} anterior(es) substituído(s)" if replaced else "")
+            + ".",
+            actor,
+            subject_type="generation_result",
+            subject_id=result_id,
+            subject_revision=row["revision"] + 1,
+            details={"replaced": replaced, "note": data.note},
+            now=now,
+        )
+        return _result_view(conn, _row(conn, result_id), positions)
+
+
+def result_file(db: Database, store: MediaStore, result_id: str) -> tuple[Path, str]:
+    with db.read() as conn:
+        row = _row(conn, result_id)
+    path = store.resolve(
+        project_id=row["project_id"], storage="project", relative_path=row["relative_path"], linked_root=None
+    )
+    if not path.is_file():
+        raise NotFound("Arquivo do resultado ausente.", code="file_missing")
+    return path, row["mime_type"]
+
+
+def approved_results(conn: sqlite3.Connection, project_id: str) -> dict[str, sqlite3.Row]:
+    """Resultado aprovado por bloco (para a linha do tempo da etapa 6), com o item exportado."""
+    rows = conn.execute(
+        "SELECT r.*, i.block_id, i.planned_duration_us, i.prompt_id, i.prompt_revision FROM generation_results r "
+        "JOIN flow_export_items i ON i.export_id = r.export_id AND i.item_code = r.item_code "
+        "WHERE r.project_id = ? AND r.status = 'approved' ORDER BY r.decided_at",
+        (project_id,),
+    ).fetchall()
+    return {row["block_id"]: row for row in rows}

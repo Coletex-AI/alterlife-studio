@@ -8,6 +8,7 @@ import { Environment } from "./pages/Environment";
 import { LibraryPage } from "./pages/library/LibraryPage";
 import { NewProject } from "./pages/NewProject";
 import { Projects } from "./pages/Projects";
+import { ProductionPage } from "./pages/production/ProductionPage";
 import { PromptsPage } from "./pages/prompts/PromptsPage";
 import { Workbench } from "./pages/Workbench";
 import { NavigationProvider, NavLink, parseHash, paths, useNavigation, type Route } from "./navigation";
@@ -60,7 +61,7 @@ function Shell() {
       environment: "Ambiente",
       project: "Estúdio",
     };
-    const areas = { estudio: "Estúdio", biblioteca: "Biblioteca", prompts: "Prompts", analise: "Análise" } as const;
+    const areas = { estudio: "Estúdio", biblioteca: "Biblioteca", prompts: "Prompts", analise: "Análise", producao: "Produção" } as const;
     document.title = `${route.page === "project" ? areas[route.area] : titles[route.page]} · AlterLife Studio`;
     window.scrollTo(0, 0);
   }, [route]);
@@ -92,9 +93,9 @@ function Shell() {
         <div className="topbar__end">
           <span
             className="stage-pill"
-            title="Nesta etapa o estúdio importa vídeos (arquivo ou link pelo vTower), analisa com ferramentas locais e sugere blocos, falas e frames para revisar; não gera mídia nem usa APIs pagas."
+            title="Nesta etapa o estúdio monta o pacote de prompts aprovados para você gerar no Flow com a sua extensão e revisa os arquivos que voltam; não gera mídia, não abre o Flow e não gasta créditos."
           >
-            Etapa 3 · importação e análise
+            Etapa 5 · Flow assistido
           </span>
           <ThemeToggle />
           {route.page !== "new" && (
@@ -111,6 +112,8 @@ function Shell() {
             <LibraryPage key={route.projectId} projectId={route.projectId} entityId={route.entityId} newKind={route.newKind} step={route.step} />
           ) : route.area === "analise" ? (
             <AnalysisPage key={route.projectId} projectId={route.projectId} runId={route.runId} />
+          ) : route.area === "producao" ? (
+            <ProductionPage key={route.projectId} projectId={route.projectId} />
           ) : route.area === "prompts" ? (
             <PromptsPage key={route.projectId} projectId={route.projectId} blockId={route.blockId} />
           ) : (

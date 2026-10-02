@@ -1121,3 +1121,84 @@ export interface VoiceNoteCreated {
   note: DirectionNote;
   job_id: string;
 }
+
+// ------------------------------------------------------------------ produção: Flow assistido (etapa 5)
+
+export type MediaKind = "image" | "video";
+export type ResultStatus = "needs_review" | "approved" | "rejected" | "superseded";
+
+export interface ExportedReference {
+  reference_id: string;
+  reference_revision: number;
+  entity_id: string;
+  entity_name: string;
+  entity_revision: number;
+  variant_name: string | null;
+  asset_id: string;
+  sha256: string;
+  caption: string;
+  file: string | null;
+}
+
+export interface FlowExportItem {
+  code: string;
+  file_prefix: string;
+  block_id: string;
+  block_position: number;
+  block_revision: number;
+  block_title: string;
+  prompt_id: string;
+  prompt_revision: number;
+  planned_duration_us: number;
+  text: string;
+  reference_versions: ExportedReference[];
+  composition_frame: string | null;
+}
+
+export interface FlowExport {
+  id: string;
+  project_id: string;
+  code: string;
+  media_kind: MediaKind;
+  created_at: string;
+  actor: string;
+  items: FlowExportItem[];
+  skipped: { block_id: string; block_position: number; block_title: string; reason: string }[];
+  package_sha256: string;
+  note: string;
+}
+
+export interface GenerationResult {
+  id: string;
+  project_id: string;
+  media_kind: MediaKind;
+  original_name: string | null;
+  mime_type: string;
+  sha256: string;
+  size_bytes: number;
+  duration_us: number | null;
+  width: number | null;
+  height: number | null;
+  has_audio: boolean | null;
+  export_id: string | null;
+  export_code: string | null;
+  item_code: string | null;
+  block_id: string | null;
+  block_position: number | null;
+  prompt_id: string | null;
+  prompt_revision: number | null;
+  planned_duration_us: number | null;
+  duration_delta_us: number | null;
+  association: "matched" | "chosen" | "unassigned";
+  association_note: string | null;
+  status: ResultStatus;
+  status_label: string;
+  stale: boolean;
+  stale_reason: string | null;
+  competing: number;
+  revision: number;
+  decided_by: string | null;
+  decided_at: string | null;
+  decision_note: string | null;
+  created_at: string;
+}

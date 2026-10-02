@@ -1,6 +1,6 @@
-// Navegação entre as páginas de um projeto: Estúdio (revisar o vídeo), Biblioteca, Prompts e Análise.
+// Navegação entre as páginas de um projeto: Estúdio (revisar o vídeo), Biblioteca, Prompts, Análise e Produção.
 // Os contadores vêm do resumo leve da adaptação; o nome do projeto continua visível em todas.
-import { ChevronRight, Clapperboard, FileText, Library, LoaderCircle, RotateCcw, ScanSearch, Sparkles, type LucideIcon } from "lucide-react";
+import { ChevronRight, Clapperboard, Factory, FileText, Library, LoaderCircle, RotateCcw, ScanSearch, Sparkles, type LucideIcon } from "lucide-react";
 import type { AdaptationOverview } from "../api/types";
 import { NavLink, paths, type ProjectArea } from "../navigation";
 import { cx } from "./ui";
@@ -59,6 +59,13 @@ export function ProjectNav({ projectId, area, blockId, overview, analysis }: Pro
       to: paths.analysis(projectId),
       running: analysis?.running,
       attention: analysis?.attention,
+    },
+    {
+      area: "producao",
+      label: "Produção",
+      hint: "pacote para gerar no Flow, resultados para revisar e montagem",
+      Icon: Factory,
+      to: paths.production(projectId),
     },
   ];
   return (

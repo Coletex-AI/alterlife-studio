@@ -36,6 +36,9 @@ import type {
   CompatCopyResult,
   CompatFormat,
   DirectionNote,
+  FlowExport,
+  GenerationResult,
+  MediaKind,
   VoiceNoteCreated,
   DecisionResult,
   Decision,
@@ -304,6 +307,29 @@ export const api = {
   deleteSound: (soundId: string, expectedRevision: number) =>
     request<void>("DELETE", `/api/sounds/${enc(soundId)}?expected_revision=${expectedRevision}`),
   suggestSounds: (runId: string) => request<SoundSuggestionsResult>("POST", `/api/analyses/${enc(runId)}/sounds/suggest`),
+  // Produção (etapa 5): pacote para gerar no Flow e resultados importados. Nada aqui gera mídia.
+  listFlowExports: (projectId: string) => request<FlowExport[]>("GET", `/api/projects/${enc(projectId)}/flow/exports`),
+  createFlowExport: (projectId: string, data: { media_kind: MediaKind; block_ids?: string[] | null }) =>
+    request<FlowExport>("POST", `/api/projects/${enc(projectId)}/flow/exports`, data),
+  listResults: (projectId: string) => request<GenerationResult[]>("GET", `/api/projects/${enc(projectId)}/flow/results`),
+  importResult: (projectId: string, file: File) =>
+    request<{ result: GenerationResult; created: boolean }>("POST", `/api/projects/${enc(projectId)}/flow/results`, undefined, {
+      raw: file,
+      contentType: "application/octet-stream",
+      fileName: file.name,
+    }),
+  assignResult: (resultId: string, expectedRevision: number, exportId: string, itemCode: string) =>
+    request<GenerationResult>("POST", `/api/flow-results/${enc(resultId)}/assign`, {
+      expected_revision: expectedRevision,
+      export_id: exportId,
+      item_code: itemCode,
+    }),
+  decideResult: (resultId: string, expectedRevision: number, decision: "approved" | "rejected", options: { note?: string; replace?: boolean } = {}) =>
+    request<GenerationResult>("POST", `/api/flow-results/${enc(resultId)}/decision`, {
+      expected_revision: expectedRevision,
+      decision,
+      ...options,
+    }),
   // Notas de direção: voz → rascunho editável → instrução confirmada (nada é gerado).
   listDirectionNotes: (projectId: string) => request<DirectionNote[]>("GET", `/api/projects/${enc(projectId)}/direction-notes`),
   createDirectionNote: (projectId: string, data: { text: string; block_id?: string | null }) =>
@@ -381,6 +407,8 @@ export const urls = {
   media: (mediaId: string) => `/api/media/${encodeURIComponent(mediaId)}/content`,
   asset: (assetId: string) => `/api/assets/${encodeURIComponent(assetId)}/content`,
   analysisFrame: (frameId: string) => `/api/analysis-frames/${encodeURIComponent(frameId)}/content`,
+  flowPackage: (exportId: string) => `/api/flow-exports/${encodeURIComponent(exportId)}/package.zip`,
+  result: (resultId: string) => `/api/flow-results/${encodeURIComponent(resultId)}/content`,
   directionAudio: (noteId: string) => `/api/direction-notes/${encodeURIComponent(noteId)}/audio`,
   export: (
     projectId: string,

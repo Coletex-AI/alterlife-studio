@@ -1,0 +1,318 @@
+// Etapa 5 na página Produção: pacote para gerar no Flow (só prompts aprovados; nada é gerado) e os resultados que
+// voltam, ligados ao item pelo prefixo do nome do arquivo ou pela escolha da pessoa. Só a pessoa aprova; rejeitado
+// não some; resultado de um prompt que mudou depois fica desatualizado.
+import { Check, Download, FileUp, PackageOpen, Upload, X } from "lucide-react";
+import { useRef, useState } from "react";
+import { api, ApiError, errorMessage, urls } from "../../api/client";
+import type { FlowExport, GenerationResult, MediaKind, Workspace } from "../../api/types";
+import { useConfirm, useToast } from "../../components/feedback";
+import { Button, Callout, Section, cx } from "../../components/ui";
+import { formatDateTime, formatSeconds } from "../../lib/time";
+import type { Resource } from "../../lib/useResource";
+
+function secs(us: number | null): string {
+  return us == null ? "—" : `${formatSeconds(us, 1)} s`;
+}
+
+export function FlowExportSection({ projectId, exports, onCreated }: { projectId: string; exports: Resource<FlowExport[]>; onCreated: () => void }) {
+  const notify = useToast();
+  const [kind, setKind] = useState<MediaKind>("video");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const list = exports.data ?? [];
+
+  async function create() {
+    setBusy(true);
+    setError(null);
+    try {
+      const created = await api.createFlowExport(projectId, { media_kind: kind });
+      notify(`Pacote ${created.code} pronto com ${created.items.length} prompt(s) aprovado(s). Nada foi gerado.`, "success");
+      onCreated();
+    } catch (failure) {
+      setError(errorMessage(failure));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Section icon={PackageOpen} title="1. Pacote para gerar no Flow" hint="Só os prompts aprovados entram. O estúdio não abre o Flow, não usa a extensão e não gasta créditos.">
+      <Callout tone="info">
+        <p>
+          Baixe o pacote, gere cada item com a sua extensão no Flow e salve o arquivo começando pelo <strong>prefixo do item</strong>{" "}
+          (ex.: <code>AL-abc123-B03_tentativa1.mp4</code>). O formato próprio da extensão ainda não foi conferido no seu computador; por
+          enquanto o pacote traz um texto por prompt, as referências e um manifesto.
+        </p>
+      </Callout>
+      <div className="button-row flow-export-form">
+        <fieldset className="radio-row">
+          <legend className="field__label">Gerar</legend>
+          <label className="check">
+            <input type="radio" name="flow-kind" checked={kind === "video"} onChange={() => setKind("video")} /> Vídeos
+          </label>
+          <label className="check">
+            <input type="radio" name="flow-kind" checked={kind === "image"} onChange={() => setKind("image")} /> Imagens
+          </label>
+        </fieldset>
+        <Button variant="primary" icon={PackageOpen} disabled={busy} onClick={() => void create()}>
+          Montar pacote (não gasta créditos)
+        </Button>
+      </div>
+      {error && (
+        <Callout tone="error" role="alert">
+          <p>{error}</p>
+        </Callout>
+      )}
+      {list.length === 0 ? (
+        <p className="small muted">Nenhum pacote montado ainda.</p>
+      ) : (
+        <ul className="flow-exports">
+          {list.map((item) => (
+            <li key={item.id} className="card flow-export" data-testid="flow-export">
+              <div className="flow-export__head">
+                <strong className="mono">{item.code}</strong>
+                <span className="small muted">
+                  {formatDateTime(item.created_at)} · {item.media_kind === "video" ? "vídeos" : "imagens"} · {item.items.length} item(ns)
+                  {item.skipped.length > 0 ? ` · ${item.skipped.length} bloco(s) de fora` : ""}
+                </span>
+                <a className="btn btn--ghost btn--sm" href={urls.flowPackage(item.id)} download>
+                  <Download aria-hidden="true" size={15} strokeWidth={2} /> Baixar pacote
+                </a>
+              </div>
+              <ul className="small flow-export__items">
+                {item.items.map((i) => (
+                  <li key={i.code}>
+                    <code>{i.file_prefix}</code> · Bloco {String(i.block_position).padStart(2, "0")} {i.block_title} · {secs(i.planned_duration_us)} · prompt
+                    revisão {i.prompt_revision}
+                  </li>
+                ))}
+              </ul>
+              {item.skipped.length > 0 && (
+                <details className="small">
+                  <summary>Blocos que ficaram de fora</summary>
+                  <ul>
+                    {item.skipped.map((s) => (
+                      <li key={s.block_id}>
+                        Bloco {String(s.block_position).padStart(2, "0")} {s.block_title}: {s.reason}
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </Section>
+  );
+}
+
+interface ResultsProps {
+  projectId: string;
+  workspace: Workspace;
+  exports: FlowExport[];
+  results: Resource<GenerationResult[]>;
+  onChanged: () => void;
+}
+
+export function FlowResultsSection({ projectId, workspace, exports, results, onChanged }: ResultsProps) {
+  const notify = useToast();
+  const input = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [errors, setErrors] = useState<string[]>([]);
+  const list = results.data ?? [];
+
+  async function upload(files: FileList | null) {
+    if (!files || files.length === 0) return;
+    setBusy(true);
+    const problems: string[] = [];
+    let created = 0;
+    for (const file of Array.from(files)) {
+      try {
+        const answer = await api.importResult(projectId, file);
+        if (answer.created) created += 1;
+      } catch (failure) {
+        problems.push(`${file.name}: ${errorMessage(failure)}`);
+      }
+    }
+    setErrors(problems);
+    setBusy(false);
+    if (input.current) input.current.value = "";
+    if (created) notify(`${created} arquivo(s) importado(s) para revisar. Nada foi aprovado.`, "success");
+    onChanged();
+  }
+
+  const groups = new Map<string, GenerationResult[]>();
+  for (const result of list) {
+    const key = result.block_id ?? "";
+    groups.set(key, [...(groups.get(key) ?? []), result]);
+  }
+  const blockOrder = workspace.blocks.map((b) => b.id).filter((id) => groups.has(id));
+  const orphanBlocks = [...groups.keys()].filter((k) => k && !blockOrder.includes(k));
+  const ordered = [...(groups.has("") ? [""] : []), ...blockOrder, ...orphanBlocks];
+
+  return (
+    <Section icon={FileUp} title="2. Resultados gerados" hint="Importe os arquivos que você gerou. Cada um espera a sua revisão; rejeitados continuam na lista.">
+      <div className="button-row">
+        <input
+          ref={input}
+          type="file"
+          multiple
+          accept="video/mp4,video/quicktime,video/webm,image/png,image/jpeg,image/webp"
+          className="sr-only"
+          id="flow-results-input"
+          aria-label="Arquivos gerados para importar"
+          tabIndex={-1}
+          data-testid="flow-results-input"
+          onChange={(e) => void upload(e.target.files)}
+        />
+        <Button icon={Upload} disabled={busy || exports.length === 0} onClick={() => input.current?.click()}>
+          Importar arquivos gerados
+        </Button>
+        {exports.length === 0 && <span className="small muted">Monte um pacote antes: os arquivos são ligados aos itens dele.</span>}
+      </div>
+      {errors.length > 0 && (
+        <Callout tone="error" role="alert" title="Alguns arquivos não foram importados">
+          <ul>
+            {errors.map((e) => (
+              <li key={e}>{e}</li>
+            ))}
+          </ul>
+        </Callout>
+      )}
+      {list.length === 0 ? (
+        <p className="small muted">Nenhum resultado importado.</p>
+      ) : (
+        ordered.map((key) => {
+          const items = groups.get(key) ?? [];
+          const live = items.filter((r) => r.status === "needs_review" || r.status === "approved");
+          const block = workspace.blocks.find((b) => b.id === key);
+          return (
+            <section key={key || "sem-item"} className="result-group" aria-label={block ? `Bloco ${block.position}` : "Sem item"} data-testid="result-group">
+              <h4 className="subhead">
+                {key === "" ? "Sem item: escolha a qual bloco cada arquivo pertence" : block ? `Bloco ${String(block.position).padStart(2, "0")} · ${block.title}` : "Bloco que não existe mais"}
+              </h4>
+              {key !== "" && live.length > 1 && (
+                <Callout tone="warning">
+                  <p>Há {live.length} arquivos para este bloco. Escolha qual aprovar; os outros podem ser rejeitados e continuam na lista.</p>
+                </Callout>
+              )}
+              <ul className="result-list">
+                {items.map((result) => (
+                  <ResultCard key={`${result.id}:${result.revision}:${result.stale}`} result={result} exports={exports} onChanged={onChanged} />
+                ))}
+              </ul>
+            </section>
+          );
+        })
+      )}
+    </Section>
+  );
+}
+
+function ResultCard({ result, exports, onChanged }: { result: GenerationResult; exports: FlowExport[]; onChanged: () => void }) {
+  const notify = useToast();
+  const confirm = useConfirm();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [target, setTarget] = useState("");
+  const tone = result.status === "approved" ? "badge--approved" : result.status === "needs_review" ? "badge--needs_review" : "badge--rejected";
+
+  async function run(action: () => Promise<unknown>, done: string) {
+    setBusy(true);
+    setError(null);
+    try {
+      await action();
+      notify(done, "success");
+      onChanged();
+    } catch (failure) {
+      if (failure instanceof ApiError && failure.code === "already_approved") {
+        setBusy(false);
+        const ok = await confirm({
+          title: "Trocar o resultado aprovado deste bloco?",
+          body: "O aprovado atual fica marcado como substituído e continua na lista.",
+          confirmLabel: "Trocar",
+          tone: "approve",
+        });
+        if (ok) await run(() => api.decideResult(result.id, result.revision, "approved", { replace: true }), "Resultado aprovado; o anterior foi substituído.");
+        return;
+      }
+      setError(failure instanceof ApiError && failure.isConflict ? "Este resultado mudou em outra janela. Nada foi gravado; recarregue." : errorMessage(failure));
+      setBusy(false);
+    }
+  }
+
+  return (
+    <li className={cx("card result-card", `result-card--${result.status}`)} data-testid="result-card">
+      <div className="result-card__media">
+        {result.media_kind === "video" ? (
+          <video src={urls.result(result.id)} controls preload="metadata" muted aria-label={`Vídeo ${result.original_name ?? ""}`} />
+        ) : (
+          <img src={urls.result(result.id)} alt={`Imagem gerada ${result.original_name ?? ""}`} loading="lazy" />
+        )}
+      </div>
+      <div className="result-card__body">
+        <div className="result-card__head">
+          <span className={cx("badge", tone)}>{result.status_label}</span>
+          <span className="small mono">{result.original_name ?? "sem nome"}</span>
+        </div>
+        <p className="small muted">
+          {result.item_code ? `Item ${result.item_code} da exportação ${result.export_code}` : "Sem item"}
+          {result.association === "chosen" ? " (escolhido por você)" : result.association === "matched" ? " (pelo nome do arquivo)" : ""}
+          {result.media_kind === "video" &&
+            ` · ${secs(result.duration_us)} de ${secs(result.planned_duration_us)} planejados${result.has_audio ? " · tem áudio (fica mudo na montagem)" : ""}`}
+        </p>
+        {result.duration_delta_us != null && result.duration_delta_us < 0 && (
+          <p className="small result-card__warn">Mais curto que o planejado em {secs(-result.duration_delta_us)}.</p>
+        )}
+        {result.association_note && <p className="small muted">{result.association_note}</p>}
+        {result.stale && <p className="small result-card__warn">Desatualizado: {result.stale_reason}</p>}
+        {result.decision_note && <p className="small">Nota: {result.decision_note}</p>}
+        {result.association === "unassigned" && (
+          <div className="button-row">
+            <label className="field field--inline">
+              <span className="field__label">Item</span>
+              <select value={target} onChange={(e) => setTarget(e.target.value)}>
+                <option value="">Escolha…</option>
+                {exports.flatMap((exp) =>
+                  exp.items.map((i) => (
+                    <option key={`${exp.id}:${i.code}`} value={`${exp.id}:${i.code}`}>
+                      {`${exp.code} · ${i.code} · ${i.block_title}`}
+                    </option>
+                  )),
+                )}
+              </select>
+            </label>
+            <Button
+              disabled={busy || !target}
+              onClick={() => {
+                const [exportId, code] = target.split(":");
+                void run(() => api.assignResult(result.id, result.revision, exportId!, code!), "Arquivo ligado ao item.");
+              }}
+            >
+              Ligar ao item
+            </Button>
+          </div>
+        )}
+        <div className="button-row">
+          {result.status !== "approved" && (
+            <Button
+              variant="primary"
+              icon={Check}
+              disabled={busy || result.association === "unassigned" || result.stale}
+              onClick={() => void run(() => api.decideResult(result.id, result.revision, "approved"), "Resultado aprovado.")}
+            >
+              Aprovar
+            </Button>
+          )}
+          {result.status !== "rejected" && (
+            <Button variant="ghost" icon={X} disabled={busy} onClick={() => void run(() => api.decideResult(result.id, result.revision, "rejected"), "Resultado rejeitado (continua na lista).")}>
+              Rejeitar
+            </Button>
+          )}
+        </div>
+        {error && <p className="field-error">{error}</p>}
+      </div>
+    </li>
+  );
+}
