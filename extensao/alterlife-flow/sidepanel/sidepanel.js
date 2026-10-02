@@ -1,15 +1,11 @@
 /**
- * AlterLife Flow — painel lateral.
+ * AlterLife Flow · Studio Bridge — painel lateral.
  *
- * Substitui a fila local da ELTON FLOW 1.5.3 (TXT dividido por linha, nome do arquivo tirado do prompt, "primeira
- * mídia nova", item concluído sem download): quem decide o que enviar e o que pertence a cada envio é o estúdio.
- *
- * O painel só:
- *  - fala com o estúdio NESTE computador (127.0.0.1/localhost), com o token do vínculo;
- *  - pede a próxima tarefa, anexa as referências que o estúdio mandou e confirma o que anexou;
- *  - avisa o estúdio ANTES de clicar em Criar (a partir daí nada é reenviado sozinho);
- *  - procura as mídias do projeto do Flow e entrega ao estúdio só as que ele atribuir à tentativa.
- * Não guarda cookie nem senha do Google: usa a sessão já aberta na aba do Flow.
+ * Ponte local oficial do AlterLife Studio com o Google Flow.
+ *  - Fala com o estúdio local (127.0.0.1:8742) com auto-vínculo (zero digitação de código manual);
+ *  - Pede a próxima tarefa, anexa as referências aprovadas e confirma o preparo;
+ *  - Avisa o estúdio antes do envio (nada é reenviado sozinho sem confirmação humana);
+ *  - Recupera os resultados gerados no Flow e entrega ao estúdio para revisão.
  */
 (function () {
   const U = self.ALUtil;
@@ -19,7 +15,7 @@
   const ESPERA_MAX_MS = 240000;
 
   const $ = (id) => document.getElementById(id);
-  const estado = { estudio: null, token: null, conectado: false, ocupado: false, timer: null };
+  const estado = { estudio: "http://127.0.0.1:8742", token: null, conectado: false, ocupado: false, timer: null };
 
   // ── registro e situação ─────────────────────────────────────────────────────────────────────────────────
 
@@ -29,8 +25,10 @@
     hora.textContent = new Date().toLocaleTimeString("pt-BR");
     li.append(hora, document.createTextNode(texto));
     if (tipo === "erro") li.className = "erro";
+    else if (tipo === "ok") li.className = "ok";
+    else if (tipo === "aviso") li.className = "aviso";
     $("registro").prepend(li);
-    while ($("registro").children.length > 60) $("registro").lastChild.remove();
+    while ($("registro").children.length > 80) $("registro").lastChild.remove();
   }
 
   function situacao(texto, tipo) {
@@ -40,17 +38,45 @@
   }
 
   function mostrarTarefa(tarefa, etapa) {
-    const el = $("tarefa");
+    const card = $("tarefa");
     if (!tarefa) {
-      el.hidden = true;
-      el.textContent = "";
+      card.hidden = true;
       return;
     }
-    el.hidden = false;
+    card.hidden = false;
+    $("tarefa-stem").textContent = tarefa.file_stem || "Cena";
+    $("tarefa-rev").textContent = `Prompt Rev. ${tarefa.prompt_revision || 1}`;
     const refs = tarefa.references.map((r) => `${r.entity_name}${r.variant_name ? " (" + r.variant_name + ")" : ""}`);
-    el.textContent =
-      `${tarefa.file_stem}\nPrompt revisão ${tarefa.prompt_revision} · ${refs.length} referência(s): ` +
-      `${refs.join(", ") || "nenhuma"}\n${etapa}`;
+    $("tarefa-refs").textContent = refs.length ? `${refs.length} ref(s): ${refs.join(", ")}` : "Sem referências de imagem";
+    $("tarefa-etapa").textContent = etapa || "";
+  }
+
+  function atualizarFlowBadge(flow) {
+    const badge = $("flow-badge");
+    const situacaoEl = $("flow-situacao");
+    const acoes = $("flow-acoes");
+    if (flow.erro) {
+      badge.textContent = "Sem Projeto";
+      badge.className = "chip chip--warn";
+      situacaoEl.textContent = flow.erro;
+      if (acoes) acoes.hidden = false;
+    } else {
+      badge.textContent = `Proj. ${flow.projeto.slice(0, 8)}…`;
+      badge.className = "chip chip--ok";
+      situacaoEl.textContent = `Projeto do Flow aberto (${flow.projeto.slice(0, 8)}…).`;
+      if (acoes) acoes.hidden = true;
+    }
+  }
+
+  function atualizarFilaBadge(ativa) {
+    const badge = $("fila-badge");
+    if (ativa) {
+      badge.textContent = "Escutando";
+      badge.className = "chip chip--ok";
+    } else {
+      badge.textContent = "Pausada";
+      badge.className = "chip chip--neutral";
+    }
   }
 
   // ── estúdio ─────────────────────────────────────────────────────────────────────────────────────────────
@@ -76,7 +102,7 @@
     try {
       resposta = await fetch(estado.estudio + caminho, { method: "POST", headers, body, credentials: "omit" });
     } catch (e) {
-      throw new ErroEstudio("O estúdio não respondeu. Ele está aberto (scripts\\start.ps1)?", 0);
+      throw new ErroEstudio("O estúdio não respondeu em " + estado.estudio + ". Ele está aberto?", 0);
     }
     if (resposta.status === 204) return null;
     const tipo = resposta.headers.get("content-type") || "";
@@ -94,21 +120,27 @@
     return tipo.includes("json") ? resposta.json() : resposta.arrayBuffer();
   }
 
-  async function carregarVinculo() {
-    const salvo = await chrome.storage.local.get(["estudio", "token"]);
-    estado.estudio = salvo.estudio || null;
-    estado.token = salvo.token || null;
-    if (salvo.estudio) $("estudio").value = salvo.estudio;
-    desenharVinculo();
-  }
-
   function desenharVinculo() {
     const ok = !!(estado.estudio && estado.token);
-    $("desvinculado").hidden = ok;
-    $("vinculado").hidden = !ok;
+    $("estudio-desconectado").hidden = ok;
+    $("estudio-conectado").hidden = !ok;
     $("estudio-atual").textContent = estado.estudio || "";
     $("conectar").disabled = !ok;
-    if (!ok) {
+
+    const badge = $("estudio-badge");
+    const pill = $("status-pill");
+    const pillText = $("status-pill-text");
+
+    if (ok) {
+      badge.textContent = "Conectado";
+      badge.className = "chip chip--ok";
+      pill.className = "pill pill--online";
+      pillText.textContent = "Online";
+    } else {
+      badge.textContent = "Desconectado";
+      badge.className = "chip chip--neutral";
+      pill.className = "pill pill--offline";
+      pillText.textContent = "Offline";
       $("conectar").checked = false;
       desconectar();
     }
@@ -122,6 +154,39 @@
     registrar(motivo || "Vínculo removido.", "erro");
   }
 
+  /**
+   * Auto-vínculo em 1 clique (ou silencioso ao iniciar):
+   * Não necessita de código manual porque a extensão já possui origem chrome-extension://
+   */
+  async function autoVincular(silencioso = false) {
+    const validado = U.validarEstudio($("estudio")?.value || estado.estudio || "http://127.0.0.1:8742");
+    if (!validado.ok) {
+      if (!silencioso) situacao(validado.erro, "erro");
+      return false;
+    }
+    estado.estudio = validado.url;
+    $("conectar-estudio").disabled = true;
+    try {
+      const r = await chamar("/api/ponte/vincular", { json: { label: "AlterLife Flow (Auto)" } });
+      estado.token = r.token;
+      await chrome.storage.local.set({ estudio: validado.url, token: r.token });
+      desenharVinculo();
+      situacao("Conectado ao AlterLife Studio.");
+      registrar("Conectado ao estúdio em " + validado.url + ".", "ok");
+      return true;
+    } catch (e) {
+      if (!silencioso) {
+        situacao(e.message, "erro");
+        registrar("Falha ao conectar: " + e.message, "erro");
+      }
+      return false;
+    } finally {
+      $("conectar-estudio").disabled = false;
+      desenharVinculo();
+    }
+  }
+
+  /** Vínculo manual com código (mantido para compatibilidade). */
   async function vincular() {
     const validado = U.validarEstudio($("estudio").value);
     if (!validado.ok) {
@@ -129,35 +194,59 @@
       return;
     }
     const codigo = $("codigo").value.trim();
-    if (!codigo) {
-      situacao("Digite o código gerado no estúdio.", "erro");
-      return;
-    }
     estado.estudio = validado.url;
     estado.token = null;
     $("vincular").disabled = true;
     try {
-      const r = await chamar("/api/ponte/vincular", { json: { code: codigo } });
+      const payload = codigo ? { code: codigo, label: "AlterLife Flow" } : { label: "AlterLife Flow (Auto)" };
+      const r = await chamar("/api/ponte/vincular", { json: payload });
       estado.token = r.token;
       await chrome.storage.local.set({ estudio: validado.url, token: r.token });
       $("codigo").value = "";
-      situacao("Vinculada. Ligue “Conectar à fila do estúdio” quando quiser usar.");
-      registrar("Vínculo criado com " + validado.url + ".");
+      situacao("Vinculada com sucesso.");
+      registrar("Vínculo estabelecido com " + validado.url + ".", "ok");
     } catch (e) {
       situacao(e.message, "erro");
+      registrar(e.message, "erro");
     } finally {
       $("vincular").disabled = false;
       desenharVinculo();
     }
   }
 
-  // ── aba do Flow ─────────────────────────────────────────────────────────────────────────────────────────
+  async function carregarVinculo() {
+    const salvo = await chrome.storage.local.get(["estudio", "token"]);
+    estado.estudio = salvo.estudio || "http://127.0.0.1:8742";
+    estado.token = salvo.token || null;
+    if ($("estudio")) $("estudio").value = estado.estudio;
+
+    if (estado.token) {
+      desenharVinculo();
+      const flow = await abaDoFlow();
+      atualizarFlowBadge(flow);
+      try {
+        await batimento(flow);
+        registrar("Conexão ativa com o estúdio restabelecida.", "ok");
+      } catch (e) {
+        if (e.status === 401) {
+          // Token expirado ou revogado; tenta auto-vincular de novo sem perturbar o usuário
+          await autoVincular(true);
+        }
+      }
+    } else {
+      desenharVinculo();
+      // Primeira abertura: tenta auto-conectar silenciosamente ao estúdio local!
+      await autoVincular(true);
+      const flow = await abaDoFlow();
+      atualizarFlowBadge(flow);
+    }
+  }
 
   async function abaDoFlow() {
     const abas = await chrome.tabs.query({ url: U.ENDERECOS_FLOW });
     const projetos = abas.filter((a) => U.projetoDoFlow(a.url));
-    if (!projetos.length) return { erro: "Abra um projeto do Flow (flow.google.com/project/…) e entre na sua conta." };
-    if (projetos.length > 1) return { erro: "Há mais de um projeto do Flow aberto. Deixe só uma aba de projeto." };
+    if (!projetos.length) return { erro: "Abra um projeto do Flow (flow.google.com/project/… ou labs.google/fx/…) e entre na sua conta." };
+    if (projetos.length > 1) return { erro: "Há mais de um projeto do Flow aberto. Deixe apenas uma aba ativa." };
     const aba = projetos[0];
     return { aba, projeto: U.projetoDoFlow(aba.url) };
   }
@@ -168,7 +257,7 @@
       if (r === undefined) return { ok: false, error: "A aba do Flow não respondeu. Recarregue a aba (F5)." };
       return r;
     } catch (e) {
-      return { ok: false, error: "A aba do Flow não respondeu. Recarregue a aba (F5) depois de instalar ou atualizar a extensão." };
+      return { ok: false, error: "A aba do Flow não respondeu. Recarregue a aba (F5) após atualizar a extensão." };
     }
   }
 
@@ -178,6 +267,7 @@
     estado.conectado = false;
     if (estado.timer) clearTimeout(estado.timer);
     estado.timer = null;
+    atualizarFilaBadge(false);
     if (!estado.ocupado) situacao("Desconectada.");
   }
 
@@ -186,9 +276,21 @@
     if (estado.conectado) estado.timer = setTimeout(rodada, ms);
   }
 
-  function batimento(flow) {
+  async function batimento(flow) {
+    let atToken = null;
+    if (flow.aba) {
+      try {
+        const r = await naAba(flow.aba, { type: "AL_AT_TOKEN" });
+        if (r && r.ok) atToken = r.token;
+      } catch { /* não impede o heartbeat */ }
+    }
     return chamar("/api/ponte/batimento", {
-      json: { flow_open: !flow.erro, flow_project: flow.projeto || null, extension_version: VERSAO },
+      json: {
+        flow_open: !flow.erro,
+        flow_project: flow.projeto || null,
+        extension_version: VERSAO,
+        at_token: atToken,
+      },
     });
   }
 
@@ -197,8 +299,7 @@
     estado.ocupado = true;
     try {
       const flow = await abaDoFlow();
-      $("flow-situacao").textContent = flow.erro || `Projeto do Flow aberto (${flow.projeto.slice(0, 8)}…).`;
-      $("flow-situacao").className = flow.erro ? "aviso" : "";
+      atualizarFlowBadge(flow);
       await batimento(flow);
       if (flow.erro) {
         situacao("Esperando o Flow: " + flow.erro, "aviso");
@@ -237,7 +338,7 @@
     });
   }
 
-  /** Antes do envio: nada gasto. Qualquer problema vira erro "antes do envio" e o estúdio pausa a fila. */
+  /** Antes do envio: nada gasto. Qualquer problema vira erro antes do envio e pausa a fila. */
   async function enviar(tarefa, flow) {
     mostrarTarefa(tarefa, "Anexando referências…");
     situacao(`Preparando ${tarefa.file_stem}…`);
@@ -270,7 +371,7 @@
       await evento(tarefa, "error", { message: preparo.error || "Não consegui preparar a caixa do prompt." });
       return;
     }
-    registrar(`${tarefa.file_stem}: ${preparo.attached.length} referência(s) anexada(s) e conferida(s).`);
+    registrar(`${tarefa.file_stem}: ${preparo.attached.length} referência(s) anexada(s) e conferida(s).`, "ok");
     if (!(await evento(tarefa, "ready_to_send", { attached: preparo.attached })).ok) {
       await naAba(flow.aba, { type: "AL_CLEAR" });
       return;
@@ -283,7 +384,7 @@
     }
     const falhasAntes = (await naAba(flow.aba, { type: "AL_FAILURES" })).count || 0;
     if (!estado.conectado) {
-      registrar(`${tarefa.file_stem}: desconectada antes do envio; nada foi enviado.`);
+      registrar(`${tarefa.file_stem}: desconectada antes do envio; nada foi enviado.`, "aviso");
       return;
     }
     const linhaDeBase = lista.media.map((m) => m.name);
@@ -293,7 +394,6 @@
       return;
     }
 
-    // Daqui em diante pode gastar crédito: nada é repetido sozinho.
     mostrarTarefa(tarefa, "Enviando no Flow…");
     const envio = await naAba(flow.aba, { type: "AL_SUBMIT", text: tarefa.text });
     if (!envio.ok) {
@@ -301,8 +401,8 @@
       return;
     }
     if (envio.confirmed) await evento(tarefa, "sent");
-    else registrar(`${tarefa.file_stem}: o Flow não esvaziou a caixa; vou procurar o resultado sem reenviar.`);
-    registrar(`${tarefa.file_stem}: enviado.`);
+    else registrar(`${tarefa.file_stem}: o Flow não esvaziou a caixa; vou procurar o resultado sem reenviar.`, "aviso");
+    registrar(`${tarefa.file_stem}: enviado com sucesso.`, "ok");
     await procurar(Object.assign({}, tarefa, { baseline: linhaDeBase }), flow, falhasAntes);
   }
 
@@ -316,7 +416,6 @@
 
   const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 
-  /** Depois do envio: só procura. Reporta ao estúdio quando as mídias novas do pedido param de mudar. */
   async function procurar(tarefa, flow, falhasAntes) {
     if (tarefa.flow_project && tarefa.flow_project !== flow.projeto) {
       situacao(`O envio ${tarefa.file_stem} foi feito em outro projeto do Flow. Abra aquele projeto para procurar o resultado.`, "aviso");
@@ -361,7 +460,7 @@
       }
       await espera(PROCURA_MS);
     }
-    registrar(`${tarefa.file_stem}: desconectada no meio da espera. Ao reconectar, só procura (não reenvia).`);
+    registrar(`${tarefa.file_stem}: desconectada no meio da espera. Ao reconectar, só procura (não reenvia).`, "aviso");
   }
 
   async function recuperar(tarefa, flow, decisao) {
@@ -379,36 +478,57 @@
           corpo: blob,
           cabecalhos: { "content-type": "application/octet-stream", "x-midia-flow": encodeURIComponent(nome) },
         });
-        registrar(`${tarefa.file_stem}: ${entregue.file_name} chegou ao estúdio.`);
+        registrar(`${tarefa.file_stem}: ${entregue.file_name} chegou ao estúdio.`, "ok");
       } catch (e) {
         registrar(`${tarefa.file_stem}: o estúdio recusou o arquivo (${e.message}).`, "erro");
         return;
       }
     }
     const fim = await chamar(`/api/ponte/tentativas/${tarefa.attempt_id}/concluir`, { json: {} });
-    if (fim.state === "done") registrar(`${tarefa.file_stem}: concluído. Revise no estúdio.`);
+    if (fim.state === "done") registrar(`${tarefa.file_stem}: concluído. Revise no estúdio.`, "ok");
     else registrar(`${tarefa.file_stem}: ${fim.message || fim.state}`, fim.ok ? undefined : "erro");
     mostrarTarefa(tarefa, fim.state === "done" ? "Concluído (a revisar no estúdio)." : "Veja o item no estúdio.");
   }
 
-  // ── início ──────────────────────────────────────────────────────────────────────────────────────────────
+  // ── inicialização e eventos ─────────────────────────────────────────────────────────────────────────────
 
   $("versao").textContent = "v" + VERSAO;
-  $("vincular").addEventListener("click", vincular);
-  $("desvincular").addEventListener("click", async () => {
+  $("conectar-estudio")?.addEventListener("click", () => autoVincular(false));
+  $("vincular")?.addEventListener("click", vincular);
+  $("verificar-conexao")?.addEventListener("click", async () => {
+    try {
+      const flow = await abaDoFlow();
+      atualizarFlowBadge(flow);
+      await batimento(flow);
+      situacao("Estúdio online e respondendo.", "ok");
+      registrar("Conexão verificada com sucesso.", "ok");
+    } catch (e) {
+      situacao("Erro ao verificar: " + e.message, "erro");
+    }
+  });
+
+  $("desvincular")?.addEventListener("click", async () => {
     await chrome.storage.local.remove(["token"]);
     estado.token = null;
     desenharVinculo();
-    situacao("Desvinculada. No estúdio, remova também o vínculo antigo.");
+    situacao("Desconectada do estúdio.");
+    registrar("Desconectada do estúdio.", "aviso");
   });
-  $("conectar").addEventListener("change", (e) => {
+
+  $("conectar")?.addEventListener("change", (e) => {
     if (e.target.checked) {
       estado.conectado = true;
-      situacao("Conectando…");
+      atualizarFilaBadge(true);
+      situacao("Escutando a fila…");
       agendar(0);
     } else {
       desconectar();
     }
   });
+
+  $("limpar-log")?.addEventListener("click", () => {
+    $("registro").innerHTML = "";
+  });
+
   carregarVinculo();
 })();

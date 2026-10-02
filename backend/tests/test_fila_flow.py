@@ -243,6 +243,31 @@ def test_codigo_vencido_nao_vincula(cena, db):
     assert FakeExtension(client).pair(old.code).json()["detail"]["code"] == "pairing_invalid"
 
 
+def test_vinculo_direto_sem_codigo(cena):
+    """Extensão local pode se vincular diretamente sem código manual."""
+    client, *_ = cena
+    # Sem código: vinculação direta permitida para origem da extensão
+    resp = client.post("/api/ponte/vincular", json={}, headers={"origin": EXT})
+    assert resp.status_code == 201
+    token = resp.json()["token"]
+    assert len(token) > 20
+
+    # Com o token recebido, faz batimento normalmente
+    ext = FakeExtension(client, token, EXT)
+    assert (
+        ext.post(
+            "batimento",
+            {"flow_open": True, "flow_project": "proj-abc", "extension_version": "1.5.3-alterlife.1"},
+        ).status_code
+        == 204
+    )
+
+    # Mas página web comum sem origem de extensão ainda é barrada com 403
+    assert client.post("/api/ponte/vincular", json={}, headers={"origin": PAGE}).status_code == 403
+
+
+
+
 # ------------------------------------------------------------------ conferência
 
 

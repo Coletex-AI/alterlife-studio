@@ -88,7 +88,7 @@ def sha256_file(path: Path) -> tuple[str, int]:
 def copy_with_hash(source: Path, target: Path) -> tuple[str, int]:
     """Copia lendo uma vez só, calcula SHA-256 e troca atomicamente o arquivo final."""
     target.parent.mkdir(parents=True, exist_ok=True)
-    temporary = target.with_name(f".{target.name}.{uuid.uuid4().hex}.parcial")
+    temporary = target.with_name(f".tmp_{uuid.uuid4().hex[:12]}")
     digest = hashlib.sha256()
     size = 0
     try:

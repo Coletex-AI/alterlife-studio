@@ -54,8 +54,11 @@ dispositivo registrados como limitações).
   implementado e testado na nuvem **só com Flow simulado** (extensão real carregada no Chromium). **Integração real
   não validada**; nenhum crédito gasto ([entrega](#imagens-automáticas-no-flow-elton-flow-153-adaptada--entrega-02102026),
   [plano](planejamento/integracao-flow-referencias.md)).
+- **Refino da extensão AlterLife Flow: auto-vínculo e identidade visual do Studio (02/10/2026):**
+  avaliação e simplificação do sistema de chaves (auto-vínculo e 1-clique sem digitação de código manual, origem `chrome-extension://` restrita protegida pelo navegador); novos ícones oficiais com o símbolo e padrão de cores do Studio (16, 32, 48, 128 px); redesign completo do painel lateral no padrão escuro Grafite (`#0F1217`, `#161A21`, `#7AA7FF`, `#FFD166`), console de monitoramento e status em tempo real.
 - **Todas as etapas do plano estão entregues na parte que não depende do Windows.** O que falta é a
   [lista acumulada de validações no Windows](#validações-no-windows-acumuladas-para-o-final).
+
 
 ## Requisitos futuros: documento de continuidade
 

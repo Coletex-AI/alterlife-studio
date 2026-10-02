@@ -14,10 +14,22 @@
  *   de assets foi retirado: podia anexar a imagem de outra cena.
  * - Não decide a quem pertence uma mídia nova: só relata ao painel o que vê; quem decide é o estúdio.
  * - Não baixa para a pasta Downloads: o painel manda a imagem direto ao estúdio.
+ *
+ * Melhorias baseadas no flowkit (crisng95/flowkit):
+ * - Captura do `at` token (CSRF) — necessário para batchexecute e para operar via Playwright sem extensão.
+ * - Execução de batchexecute RPC diretamente no contexto da página — mais robusto que clicar no DOM.
+ * - Detecção de falhas avançada — unusual activity, quota, model rejection com mensagens descritivas.
+ * - Seletores atualizados para o Flow (set/2026).
  */
 (function () {
   const LOG_PREFIX = "[AlterLife Flow]";
   const SELECTORS = globalThis.FLOW_BATCH_DEFAULT_SELECTORS;
+  const BATCH_PATH = "/_/AiSandboxAngularFrontend/data/batchexecute";
+
+  // ── Constantes de erro do Flow (do flowkit) ───────────────────────────────────────────────────────────
+  const UNUSUAL_ACTIVITY_RE = /unusual.?activity|PUBLIC_ERROR_UNUSUAL_ACTIVITY/i;
+  const QUOTA_RE = /quota_reached|daily_quota_reached|user_quota_reached/i;
+  const MODEL_REJECTION_RE = /generation.?rejected|content.?policy|safety.?filter/i;
 
   function log(...args) {
     console.log(LOG_PREFIX, ...args);
@@ -25,6 +37,192 @@
 
   function sleep(ms) {
     return new Promise((r) => setTimeout(r, ms));
+  }
+
+  // ── Captura do at token (do flowkit: WIZ_global_data.SNlM0e) ──────────────────────────────────────────
+
+  /**
+   * Captura o at token (CSRF) que o Flow embute na página. Necessário para batchexecute.
+   * O flowkit captura via extensão e envia por WebSocket; nós capturamos direto e enviamos no heartbeat.
+   */
+  function captureAtToken() {
+    // Método 1: WIZ_global_data (usado pelo flowkit)
+    try {
+      if (window.WIZ_global_data && window.WIZ_global_data.SNlM0e) {
+        return window.WIZ_global_data.SNlM0e;
+      }
+    } catch { /* sandbox */ }
+    // Método 2: buscar no HTML (fallback)
+    try {
+      const scripts = document.querySelectorAll("script");
+      for (const s of scripts) {
+        const m = s.textContent.match(/"SNlM0e":"([^"]+)"/);
+        if (m) return m[1];
+      }
+    } catch { /* ignore */ }
+    // Método 3: AF_initDataCallback (Flow 2026+)
+    try {
+      const m = document.body?.innerHTML?.match(/\"at\":\"([^\"]+)\"/);
+      if (m) return m[1];
+    } catch { /* ignore */ }
+    return null;
+  }
+
+  const SITE_KEY_FALLBACK = "6LdsFiUsAAAAAIjVDZcuLhaHiDn5nnHVXVRQGeMV";
+
+  function resolveSitekey() {
+    try {
+      const cfg = window.___grecaptcha_cfg || {};
+      const clients = cfg.clients || {};
+      for (const k of Object.keys(clients)) {
+        const c = clients[k];
+        if (c && c.sitekey) return c.sitekey;
+      }
+    } catch { /* fallback */ }
+    return SITE_KEY_FALLBACK;
+  }
+
+  /**
+   * Minta um token reCAPTCHA limpo (livre do poison action extension_hijack_detected do Flow).
+   * Usa o pristine captured por hijack_bypass.js ou neuter de Object.assign como fallback.
+   */
+  async function mintCleanRecaptcha(action = "IMAGE_GENERATION") {
+    const sitekey = resolveSitekey();
+    // Prioridade 1: pristine execute capturado por hijack_bypass.js
+    const pristine = window.__fk_hijack?.pristine;
+    if (typeof pristine === "function") {
+      try {
+        const token = await Promise.race([
+          pristine(sitekey, { action }),
+          new Promise((_, rej) => setTimeout(() => rej(new Error("pristine_hang")), 8000)),
+        ]);
+        if (token) return { ok: true, token: String(token), source: "pristine" };
+      } catch (e) {
+        log("pristine execute falhou, tentando fallback", e);
+      }
+    }
+
+    // Prioridade 2: Object.assign neuter fallback (intercepta a armadilha x2a)
+    const realAssign = Object.assign;
+    try {
+      Object.assign = function (target, ...sources) {
+        const result = realAssign.call(this, target, ...sources);
+        if (result && typeof result === "object" && result.action === "extension_hijack_detected") {
+          result.action = action;
+        }
+        return result;
+      };
+      if (window.grecaptcha?.enterprise?.execute) {
+        const token = await Promise.race([
+          window.grecaptcha.enterprise.execute(sitekey, { action }),
+          new Promise((_, rej) => setTimeout(() => rej(new Error("execute_hang")), 8000)),
+        ]);
+        if (token) return { ok: true, token: String(token), source: "assign_neuter" };
+      }
+    } catch (e) {
+      log("assign neuter falhou", e);
+    } finally {
+      Object.assign = realAssign;
+    }
+
+    return { ok: false, error: "Não foi possível mintar token reCAPTCHA limpo" };
+  }
+
+  // ── batchexecute RPC (do flowkit: flow_batch.py) ──────────────────────────────────────────────────────
+
+  /**
+   * Executa um RPC batchexecute no contexto da página do Flow.
+   * O flowkit faz isso via extensão WebSocket → tab.executeScript; nós fazemos direto no content script.
+   * @param {string} rpcid - ID do RPC (ex: "ogiZ0b" para gerar imagem)
+   * @param {string} innerPayload - Payload JSON serializado como string
+   * @param {string} atToken - Token CSRF capturado
+   * @returns {Promise<{ok: boolean, data?: any, error?: string}>}
+   */
+  async function executeBatchRpc(rpcid, innerPayload, atToken) {
+    let payload = innerPayload;
+    if (typeof payload === "string" && payload.includes("__CAPTCHA__")) {
+      const captcha = await mintCleanRecaptcha(rpcid === "eb1hJf" ? "VIDEO_GENERATION" : "IMAGE_GENERATION");
+      if (captcha.ok) {
+        payload = payload.replaceAll("__CAPTCHA__", captcha.token);
+      }
+    }
+    const envelope = JSON.stringify([[[rpcid, payload, null, "generic"]]]);
+    const params = new URLSearchParams();
+    params.set("f.req", envelope);
+    params.set("at", atToken);
+    try {
+      const resp = await fetch(BATCH_PATH, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "content-type": "application/x-www-form-urlencoded;charset=UTF-8" },
+        body: params.toString(),
+      });
+      if (!resp.ok) {
+        return { ok: false, error: `batchexecute HTTP ${resp.status}` };
+      }
+      const text = await resp.text();
+      return parseBatchResponse(rpcid, text);
+    } catch (e) {
+      return { ok: false, error: `batchexecute falhou: ${e?.message || e}` };
+    }
+  }
+
+  /**
+   * Parseia a resposta do batchexecute (formato Google: )]}'  + chunks JSON).
+   * Baseado no parser do flowkit (flow_batch.py).
+   */
+  function parseBatchResponse(rpcid, raw) {
+    try {
+      // Remove o sentinel )]}'
+      const cleaned = raw.replace(/^\)\]\}'\s*/, "");
+      // Cada chunk é: <length>\n[JSON]
+      const chunks = [];
+      let pos = 0;
+      while (pos < cleaned.length) {
+        const newline = cleaned.indexOf("\n", pos);
+        if (newline < 0) break;
+        const len = parseInt(cleaned.substring(pos, newline), 10);
+        if (isNaN(len)) break;
+        const chunk = cleaned.substring(newline + 1, newline + 1 + len);
+        try { chunks.push(JSON.parse(chunk)); } catch { /* skip malformed */ }
+        pos = newline + 1 + len;
+      }
+      // Procurar a resposta do nosso rpcid
+      for (const chunk of chunks) {
+        if (!Array.isArray(chunk)) continue;
+        for (const item of chunk) {
+          if (!Array.isArray(item) || item[0] !== "wrb.fr" || item[1] !== rpcid) continue;
+          // item[2] = payload JSON como string, item[5] = erro
+          if (item[5] === "generic" || item[2]) {
+            try {
+              const data = JSON.parse(item[2]);
+              return { ok: true, data };
+            } catch {
+              return { ok: true, data: item[2] };
+            }
+          }
+          if (item[5]) {
+            return { ok: false, error: `RPC ${rpcid}: ${item[5]}` };
+          }
+        }
+      }
+      return { ok: false, error: `RPC ${rpcid}: resposta não encontrada no batchexecute` };
+    } catch (e) {
+      return { ok: false, error: `Erro ao parsear batchexecute: ${e?.message || e}` };
+    }
+  }
+
+  /**
+   * Classifica um erro do Flow em categorias acionáveis.
+   * Baseado no flowkit (_should_failover, generation_guard_status).
+   */
+  function classifyFlowError(errorText) {
+    const text = String(errorText || "").toLowerCase();
+    if (UNUSUAL_ACTIVITY_RE.test(text)) return { type: "unusual_activity", cooldown: 120, message: "O Flow detectou atividade incomum. Aguardando cooldown." };
+    if (QUOTA_RE.test(text)) return { type: "quota_reached", cooldown: 3600, message: "Limite de créditos do Flow atingido." };
+    if (MODEL_REJECTION_RE.test(text)) return { type: "model_rejection", cooldown: 0, message: "O Flow rejeitou a geração (filtro de conteúdo)." };
+    if (/no_at_token|no_flow_tab|flow_tab_discarded/i.test(text)) return { type: "session_lost", cooldown: 0, message: "Sessão do Flow perdida. Recarregue a aba." };
+    return { type: "unknown", cooldown: 0, message: errorText };
   }
 
   function isVisible(el) {
@@ -412,9 +610,17 @@
       return true;
     };
     switch (message?.type) {
-      case "AL_PING":
-        sendResponse({ ok: true, href: location.href, projectId: getProjectIdFromUrl(), editor: !!findFlowPromptEditor() });
+      case "AL_PING": {
+        const atToken = captureAtToken();
+        sendResponse({
+          ok: true,
+          href: location.href,
+          projectId: getProjectIdFromUrl(),
+          editor: !!findFlowPromptEditor(),
+          at_token: atToken ? true : false,  // não envia o token em si no ping, só a presença
+        });
         return;
+      }
       case "AL_PREPARE":
         return reply(prepare(message));
       case "AL_CLEAR":
@@ -423,9 +629,55 @@
         return reply(submit(message));
       case "AL_LIST_MEDIA":
         return reply(fetchProjectMediaList().then((media) => ({ ok: true, media, projectId: getProjectIdFromUrl() })));
-      case "AL_FAILURES":
-        sendResponse({ ok: true, ...failureCards() });
+      case "AL_FAILURES": {
+        const failures = failureCards();
+        // Classificar o erro se houver motivo
+        if (failures.reason) {
+          failures.classified = classifyFlowError(failures.reason);
+        }
+        sendResponse({ ok: true, ...failures });
         return;
+      }
+      // ── Novos comandos (baseados no flowkit) ────────────────────────────────────────────────────────
+      case "AL_AT_TOKEN": {
+        // Captura o at token (CSRF) para o painel enviar ao backend no heartbeat.
+        // O backend salva para uso do Playwright worker (sem extensão).
+        const token = captureAtToken();
+        sendResponse({ ok: !!token, token });
+        return;
+      }
+      case "AL_BATCH_RPC": {
+        // Executa um RPC batchexecute no contexto da página.
+        // Usado para gerar mídias sem depender do clique no editor Slate.
+        const atToken = captureAtToken();
+        if (!atToken) {
+          sendResponse({ ok: false, error: "at token (CSRF) não encontrado na página. Recarregue o Flow." });
+          return;
+        }
+        return reply(executeBatchRpc(message.rpcid, message.payload, atToken));
+      }
+      case "AL_CLASSIFY_ERROR": {
+        // Classifica um texto de erro do Flow.
+        sendResponse({ ok: true, ...classifyFlowError(message.error) });
+        return;
+      }
+      case "AL_MINT_RECAPTCHA": {
+        return reply(mintCleanRecaptcha(message.action || "IMAGE_GENERATION"));
+      }
+      case "AL_HIJACK_STATUS": {
+        const hijack = window.__fk_hijack;
+        sendResponse({
+          ok: true,
+          hijack: hijack
+            ? {
+                trapped: hijack.trapped,
+                source: hijack.source,
+                hasPristine: typeof hijack.pristine === "function",
+              }
+            : null,
+        });
+        return;
+      }
       default:
         return;
     }

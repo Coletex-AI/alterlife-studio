@@ -740,7 +740,7 @@ def upload_reference_image(
         if existing is not None and image_available(store, existing).value == "available":
             return UploadResult(asset=image_asset(store, existing), created=False)
         target.parent.mkdir(parents=True, exist_ok=True)
-        temporary = target.with_name(f".{target.name}.{uuid.uuid4().hex}.parcial")
+        temporary = target.with_name(f".tmp_{uuid.uuid4().hex[:12]}")
         try:
             temporary.write_bytes(content)
             os.replace(temporary, target)

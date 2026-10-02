@@ -6,6 +6,7 @@ requisições que alteram dados, serve mídia apenas por ID e nunca lê caminhos
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import mimetypes
 import platform
@@ -73,6 +74,7 @@ from ..domain.flow_queue import (
     PairingCode,
     PairRequest,
     PairResult,
+    PlaywrightStatus,
     PreflightItem,
     PreflightRequest,
     RunAction,
@@ -152,6 +154,8 @@ from ..media.compat import create_compat_copy, frame_file, media_file
 from ..media.ffmpeg import probe_ffmpeg
 from ..production import bridge, flow
 from ..production import queue as flow_queue
+from ..production.playwright_bridge import _playwright_available, find_chrome, get_flow_pages
+from ..production.playwright_worker import PlaywrightManager, PLAYWRIGHT_LINK_ID, ensure_playwright_link
 from ..projects.service import create_project, get_workspace, list_projects, project_history, update_project
 from ..prompts import proposals as proposals_service
 from ..prompts import service as prompts
@@ -296,15 +300,28 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     worker = Worker(
         db, {**handlers.as_dict(), **voice.as_dict(), **montage.as_dict()}, lease_s=60, poll_s=1.0
     )
+    playwright_manager = PlaywrightManager(db, store, settings, actor)
+    _playwright_task: asyncio.Task | None = None  # type: ignore[type-arg]
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        nonlocal _playwright_task
         # Worker único em segundo plano: jobs da fila e reconciliação de interrompidos (etapa 3).
         worker.start()
+        # Playwright CDP worker (sem extensão) — roda no event loop do FastAPI.
+        if _playwright_available:
+            ensure_playwright_link(db)
+            _playwright_task = asyncio.create_task(playwright_manager.run_forever())
         try:
             yield
         finally:
             worker.stop()
+            if _playwright_task is not None:
+                _playwright_task.cancel()
+                try:
+                    await _playwright_task
+                except asyncio.CancelledError:
+                    pass
 
     app = FastAPI(
         lifespan=lifespan,
@@ -1771,6 +1788,75 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )  # fmt: skip
     def bridge_finish(attempt_id: str, request: Request) -> EventAnswer:
         return flow_queue.finish_attempt(db, linked(request), attempt_id)
+
+    # ------------------------------------------------------------ Flow via Playwright CDP (sem extensão)
+
+    @app.get(
+        "/api/flow-playwright/status",
+        tags=["fila do flow"],
+        response_model=PlaywrightStatus,
+        operation_id="playwright_status",
+        summary="Verifica se o Chrome está rodando com --remote-debugging-port=9222",
+    )
+    async def playwright_status_route() -> PlaywrightStatus:
+        if not _playwright_available:
+            return PlaywrightStatus(
+                chrome_available=False, flow_open=False, worker_running=False,
+                error="playwright não instalado. Instale com: pip install playwright>=1.47",
+            )
+        chrome = await find_chrome()
+        pages = await get_flow_pages() if chrome else []
+        return PlaywrightStatus(
+            chrome_available=chrome,
+            flow_open=bool(pages),
+            project_id=pages[0]["project_id"] if pages else None,
+            worker_running=_playwright_task is not None and not _playwright_task.done(),
+        )
+
+    @app.post(
+        "/api/flow-playwright/start",
+        tags=["fila do flow"],
+        response_model=PlaywrightStatus,
+        status_code=202,
+        operation_id="playwright_start",
+        summary="Inicia o worker Playwright para executar a fila atual",
+    )
+    async def playwright_start_route() -> PlaywrightStatus:
+        nonlocal _playwright_task
+        if not _playwright_available:
+            return PlaywrightStatus(
+                chrome_available=False, flow_open=False, worker_running=False,
+                error="playwright não instalado.",
+            )
+        if _playwright_task is not None and not _playwright_task.done():
+            return PlaywrightStatus(
+                chrome_available=True, flow_open=True, worker_running=True,
+                error="O worker já está rodando.",
+            )
+        ensure_playwright_link(db)
+        _playwright_task = asyncio.create_task(playwright_manager.run_forever())
+        return PlaywrightStatus(
+            chrome_available=await find_chrome(),
+            flow_open=bool(await get_flow_pages()),
+            worker_running=True,
+        )
+
+    @app.post(
+        "/api/flow-playwright/stop",
+        tags=["fila do flow"],
+        status_code=204,
+        operation_id="playwright_stop",
+    )
+    async def playwright_stop_route() -> Response:
+        nonlocal _playwright_task
+        if _playwright_task is not None and not _playwright_task.done():
+            _playwright_task.cancel()
+            try:
+                await _playwright_task
+            except asyncio.CancelledError:
+                pass
+            _playwright_task = None
+        return Response(status_code=204)
 
     @app.head("/api/flow-results/{result_id}/content", include_in_schema=False)
     @app.get(

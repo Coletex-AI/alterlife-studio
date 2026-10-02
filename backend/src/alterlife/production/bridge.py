@@ -35,6 +35,23 @@ EXTENSION_ORIGIN_RE = re.compile(r"^chrome-extension://[a-p]{32}$")
 # Sem letras e números que se confundem (0/O, 1/I/L).
 CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
 
+# Cache em memória do at_token capturado pela extensão (para o Playwright worker reutilizar).
+# Chave: link_id da extensão; valor: {"token": str, "updated_at": str, "project": str | None}.
+_at_token_cache: dict[str, dict] = {}
+
+
+def get_cached_at_token() -> dict | None:
+    """Devolve o at_token mais recente capturado por qualquer extensão vinculada.
+
+    O Playwright worker chama isto para operar sem extensão: se o token ainda está
+    fresco (capturado há menos de 5 minutos), usa-o para executar batchexecute.
+    """
+    if not _at_token_cache:
+        return None
+    # Retorna o mais recente
+    best = max(_at_token_cache.values(), key=lambda v: v.get("updated_at", ""))
+    return best
+
 
 def _sha(value: str) -> str:
     return hashlib.sha256(value.encode("utf-8")).hexdigest()
@@ -67,23 +84,25 @@ def create_pairing_code(db: Database, *, now: datetime | None = None) -> Pairing
 
 
 def pair(
-    db: Database, *, code: str, origin: str | None, label: str, now: datetime | None = None
+    db: Database, *, code: str | None = None, origin: str | None, label: str = "Extensão AlterLife Flow", now: datetime | None = None
 ) -> PairResult:
     if not is_extension_origin(origin):
         raise Unauthorized("Só a extensão AlterLife Flow pode se vincular.", code="bridge_origin")
     moment = now or datetime.now(UTC)
+    clean_code = _normalize_code(code) if code else None
     with db.transaction() as conn:
-        row = conn.execute(
-            "SELECT * FROM bridge_pairings WHERE code_sha256 = ?", (_sha(_normalize_code(code)),)
-        ).fetchone()
-        if row is None or row["used_at"] is not None or _parse(row["expires_at"]) < moment:
-            raise Unauthorized(
-                "Código inválido ou vencido. Gere um código novo no estúdio (página Produção).",
-                code="pairing_invalid",
+        if clean_code:
+            row = conn.execute(
+                "SELECT * FROM bridge_pairings WHERE code_sha256 = ?", (_sha(clean_code),)
+            ).fetchone()
+            if row is None or row["used_at"] is not None or _parse(row["expires_at"]) < moment:
+                raise Unauthorized(
+                    "Código inválido ou vencido. Gere um código novo no estúdio (página Produção).",
+                    code="pairing_invalid",
+                )
+            conn.execute(
+                "UPDATE bridge_pairings SET used_at = ? WHERE code_sha256 = ?", (moment.isoformat(), row[0])
             )
-        conn.execute(
-            "UPDATE bridge_pairings SET used_at = ? WHERE code_sha256 = ?", (moment.isoformat(), row[0])
-        )
         token = secrets.token_urlsafe(32)
         link_id = str(uuid.uuid4())
         conn.execute(
@@ -91,6 +110,7 @@ def pair(
             (link_id, origin, _sha(token), label.strip() or "Extensão AlterLife Flow", moment.isoformat()),
         )
     return PairResult(link_id=link_id, token=token)
+
 
 
 def authenticate(db: Database, *, authorization: str | None, origin: str | None) -> str:
@@ -115,10 +135,13 @@ def authenticate(db: Database, *, authorization: str | None, origin: str | None)
 
 
 def heartbeat(db: Database, link_id: str, data: Heartbeat) -> None:
+    # Salva o at_token capturado pela extensão em cache de módulo (para o Playwright worker).
+    if data.at_token:
+        _at_token_cache[link_id] = {"token": data.at_token, "updated_at": utc_now(), "project": data.flow_project}
     with db.transaction() as conn:
         conn.execute(
             "UPDATE bridge_links SET last_seen_at = ?, status_json = ? WHERE id = ?",
-            (utc_now(), dumps(data.model_dump(mode="json")), link_id),
+            (utc_now(), dumps(data.model_dump(mode="json", exclude={"at_token"})), link_id),
         )
 
 

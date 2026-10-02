@@ -84,8 +84,9 @@ class PairingCode(BaseModel):
 class PairRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    code: str = Field(min_length=4, max_length=20)
+    code: str | None = Field(default=None, max_length=20)
     label: str = Field(default="Extensão AlterLife Flow", max_length=80)
+
 
 
 class PairResult(BaseModel):
@@ -99,6 +100,7 @@ class Heartbeat(BaseModel):
     flow_open: bool
     flow_project: str | None = Field(default=None, max_length=80)
     extension_version: str = Field(max_length=40)
+    at_token: str | None = Field(default=None, max_length=4096)  # CSRF token do Flow, capturado pela extensão
 
 
 # ------------------------------------------------------------------ conferência e fila
@@ -309,3 +311,19 @@ class DeliveredFile(BaseModel):
     created: bool
     file_name: str
     remaining: int = Field(description="Mídias desta tentativa ainda sem arquivo no estúdio.")
+
+
+# ------------------------------------------------------------------ Playwright CDP (sem extensão)
+
+
+class PlaywrightStatus(BaseModel):
+    """Status do modo de automação via Playwright CDP (alternativa à extensão)."""
+
+    chrome_available: bool
+    flow_open: bool
+    project_id: str | None = None
+    worker_running: bool
+    error: str | None = None
+    how_to_enable: str = (
+        "Abra o Chrome com: chrome.exe --remote-debugging-port=9222 --profile-directory=Default"
+    )

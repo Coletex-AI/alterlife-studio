@@ -1419,3 +1419,14 @@ export interface QueueRun {
   created_at: string;
   updated_at: string;
 }
+
+// ── Playwright CDP (sem extensão) ──────────────────────────────────
+
+export interface PlaywrightStatus {
+  chrome_available: boolean;
+  flow_open: boolean;
+  project_id: string | null;
+  worker_running: boolean;
+  error: string | null;
+  how_to_enable: string;
+}

@@ -4,7 +4,7 @@
 import { Link2, ListOrdered, Pause, Play, PlugZap, Search, Square, Unlink } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError, errorMessage, urls } from "../../api/client";
-import type { BridgeStatus, PairingCode, PreflightItem, QueueItem, QueueItemAction, QueueReference, QueueRun, Workspace } from "../../api/types";
+import type { BridgeStatus, PairingCode, PlaywrightStatus, PreflightItem, QueueItem, QueueItemAction, QueueReference, QueueRun, Workspace } from "../../api/types";
 import { useConfirm, useToast } from "../../components/feedback";
 import { Button, Callout, Section, cx } from "../../components/ui";
 import { formatDateTime } from "../../lib/time";
@@ -40,12 +40,14 @@ export function FlowQueueSection({ projectId, workspace, onResults }: Props) {
   const [composing, setComposing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const resultCount = useRef<number | null>(null);
+  const [pwStatus, setPwStatus] = useState<PlaywrightStatus | null>(null);
 
   const refresh = useCallback(async () => {
     try {
-      const [status, current] = await Promise.all([api.bridgeStatus(), api.currentQueue(projectId)]);
+      const [status, current, pw] = await Promise.all([api.bridgeStatus(), api.currentQueue(projectId), api.playwrightStatus().catch(() => null)]);
       setBridge(status);
       setRun(current);
+      setPwStatus(pw);
       // Chegou imagem nova da fila: atualiza "Resultados gerados".
       const arrived = current?.items.flatMap((i) => i.attempts.flatMap((a) => a.result_ids)).length ?? 0;
       if (resultCount.current !== null && arrived !== resultCount.current) onResults();
@@ -110,7 +112,7 @@ export function FlowQueueSection({ projectId, workspace, onResults }: Props) {
     <Section
       icon={ListOrdered}
       title="Imagens automáticas no Flow (extensão)"
-      hint="A extensão AlterLife Flow envia as cenas aprovadas com as referências e traz as imagens para você revisar. Só envia depois de você clicar em Iniciar."
+      hint="A extensão AlterLife Flow conecta-se automaticamente para enviar as cenas aprovadas e trazer as imagens geradas. Só envia após você clicar em Iniciar."
     >
       <div className="queue-bridge" data-testid="bridge-status">
         <span className={cx("badge", bridge?.available ? "badge--approved" : "badge--draft")}>
@@ -131,24 +133,67 @@ export function FlowQueueSection({ projectId, workspace, onResults }: Props) {
               variant="ghost"
               icon={Unlink}
               disabled={busy}
-              onClick={() => void act(() => api.bridgeRevoke(link.id), "Vínculo removido. A extensão precisa de um código novo.")}
+              onClick={() => void act(() => api.bridgeRevoke(link.id), "Vínculo removido.")}
             >
               Desvincular
             </Button>
           </span>
         ))}
         <Button size="sm" icon={Link2} disabled={busy} onClick={() => void act(async () => setCode(await api.bridgePairingCode()))}>
-          Vincular extensão
+          Código manual
         </Button>
       </div>
       {code && (
-        <Callout tone="info" title="Código para a extensão">
+        <Callout tone="info" title="Vínculo manual (opcional)">
           <p>
-            Abra o painel da extensão AlterLife Flow, informe o endereço deste estúdio e digite <strong className="mono queue-code">{code.code}</strong>. Vale
-            uma vez, até {formatDateTime(code.expires_at)}.
+            A extensão conecta-se automaticamente ao abrir o painel lateral. Se preferir vincular manualmente, informe o código <strong className="mono queue-code">{code.code}</strong>. Vale
+            até {formatDateTime(code.expires_at)}.
           </p>
         </Callout>
       )}
+
+      {/* ── Playwright CDP (sem extensão) ────────────────────────── */}
+      <div className="queue-bridge" style={{ marginTop: "0.75rem", paddingTop: "0.75rem", borderTop: "1px solid var(--border-subtle, #e5e7eb)" }}>
+        <span className="small" style={{ fontWeight: 600 }}>
+          <PlugZap size={14} style={{ verticalAlign: "text-bottom", marginRight: 4 }} />
+          Flow via Playwright (sem extensão)
+        </span>
+        {pwStatus ? (
+          <>
+            <span className={cx("badge", pwStatus.chrome_available ? "badge--approved" : "badge--draft")}>
+              {pwStatus.chrome_available ? "Chrome conectado" : "Chrome não encontrado"}
+            </span>
+            {pwStatus.chrome_available && (
+              <span className={cx("badge", pwStatus.flow_open ? "badge--approved" : "badge--needs_review")}>
+                {pwStatus.flow_open ? `Flow aberto${pwStatus.project_id ? ` (${pwStatus.project_id.slice(0, 8)}…)` : ""}` : "Flow não aberto"}
+              </span>
+            )}
+            <span className={cx("badge", pwStatus.worker_running ? "badge--approved" : "badge--draft")}>
+              {pwStatus.worker_running ? "Worker ativo" : "Worker parado"}
+            </span>
+            {!pwStatus.worker_running && (
+              <Button size="sm" icon={Play} disabled={busy || !pwStatus.chrome_available}
+                onClick={() => void act(() => api.playwrightStart().then((s) => { setPwStatus(s); return s; }), "Worker Playwright iniciado.")}
+              >
+                Iniciar worker
+              </Button>
+            )}
+            {pwStatus.worker_running && (
+              <Button size="sm" icon={Square} variant="ghost" disabled={busy}
+                onClick={() => void act(async () => { await api.playwrightStop(); setPwStatus({ ...pwStatus, worker_running: false }); }, "Worker Playwright parado.")}
+              >
+                Parar
+              </Button>
+            )}
+            {!pwStatus.chrome_available && (
+              <p className="small muted" style={{ marginTop: 4 }}>{pwStatus.how_to_enable}</p>
+            )}
+            {pwStatus.error && <p className="small" style={{ color: "var(--text-danger, #dc2626)", marginTop: 4 }}>{pwStatus.error}</p>}
+          </>
+        ) : (
+          <span className="badge badge--draft">verificando…</span>
+        )}
+      </div>
 
       {shown ? (
         <QueueRunView run={shown} busy={busy} onStart={() => void start(shown)} onNew={() => setComposing(true)} act={act} />

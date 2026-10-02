@@ -5,6 +5,7 @@ import type {
   AudioPolicy,
   BridgeStatus,
   PairingCode,
+  PlaywrightStatus,
   PreflightItem,
   QueueItemAction,
   QueueRun,
@@ -347,6 +348,10 @@ export const api = {
       action,
       expected_revision: expectedRevision,
     }),
+  // Playwright CDP (sem extensão): automação do Flow via Chrome DevTools Protocol.
+  playwrightStatus: () => request<PlaywrightStatus>("GET", "/api/flow-playwright/status"),
+  playwrightStart: () => request<PlaywrightStatus>("POST", "/api/flow-playwright/start"),
+  playwrightStop: () => request<void>("POST", "/api/flow-playwright/stop"),
   getTimeline: (projectId: string) => request<TimelineView>("GET", `/api/projects/${enc(projectId)}/timeline`),
   setTimelineAudio: (projectId: string, blockId: string, policy: AudioPolicy) =>
     request<TimelineView>("PUT", `/api/projects/${enc(projectId)}/timeline/blocks/${enc(blockId)}/audio`, { policy }),

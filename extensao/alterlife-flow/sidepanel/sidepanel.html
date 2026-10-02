@@ -3,61 +3,137 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>AlterLife Flow</title>
+    <title>AlterLife Flow · Studio Bridge</title>
     <link rel="stylesheet" href="sidepanel.css" />
   </head>
   <body>
-    <header>
-      <img src="../icons/icon-48.png" width="32" height="32" alt="" />
-      <div>
-        <h1>AlterLife Flow</h1>
-        <p class="credito">
-          Adaptada da ELTON FLOW 1.5.3, de
-          <a href="https://www.youtube.com/@eltonmachadoIA" target="_blank" rel="noopener noreferrer">Elton Machado</a>
-          · <span id="versao"></span>
-        </p>
+    <!-- Topo Oficial AlterLife Studio -->
+    <header class="studio-header">
+      <div class="brand">
+        <div class="brand__mark">
+          <img src="../icons/icon-32.png" width="22" height="22" alt="Claquete AlterLife" />
+        </div>
+        <div class="brand__titles">
+          <div class="brand__row">
+            <h1>AlterLife Flow</h1>
+            <span class="badge-bridge">BRIDGE</span>
+          </div>
+          <span class="brand__sub">Ponte Local · Google Flow</span>
+        </div>
+      </div>
+      <div id="status-pill" class="pill pill--offline">
+        <span class="dot"></span>
+        <span id="status-pill-text">Offline</span>
       </div>
     </header>
 
-    <section aria-labelledby="t-estudio">
-      <h2 id="t-estudio">Estúdio</h2>
-      <div id="desvinculado">
-        <label for="estudio">Endereço do estúdio</label>
-        <input id="estudio" type="url" value="http://127.0.0.1:8742" autocomplete="off" />
-        <label for="codigo">Código de vínculo</label>
-        <input id="codigo" type="text" placeholder="XXXX-XXXX" autocomplete="off" maxlength="20" />
-        <p class="ajuda">Gere o código no estúdio, página Produção, seção “Imagens automáticas no Flow”.</p>
-        <button id="vincular" type="button">Vincular</button>
+    <main class="studio-content">
+      <!-- Card: Conexão Estúdio -->
+      <section class="card" aria-labelledby="t-estudio">
+        <div class="card__header">
+          <h2 id="t-estudio">Estúdio Local</h2>
+          <span id="estudio-badge" class="chip chip--neutral">Aguardando</span>
+        </div>
+
+        <div id="estudio-conectado" hidden>
+          <div class="info-row">
+            <span class="info-label">Endereço:</span>
+            <span id="estudio-atual" class="info-value mono">http://127.0.0.1:8742</span>
+          </div>
+          <div class="card__actions">
+            <button id="desvincular" type="button" class="btn btn--subtle btn--sm">Desconectar</button>
+            <button id="verificar-conexao" type="button" class="btn btn--secondary btn--sm">Verificar</button>
+          </div>
+        </div>
+
+        <div id="estudio-desconectado">
+          <p class="ajuda">Conecta instantaneamente ao AlterLife Studio rodando neste computador (127.0.0.1:8742).</p>
+          <button id="conectar-estudio" type="button" class="btn btn--primary">
+            Conectar ao Estúdio
+          </button>
+          
+          <details class="avancado">
+            <summary>Configurações manuais</summary>
+            <div class="avancado__body">
+              <label for="estudio">Endereço do estúdio:</label>
+              <input id="estudio" type="url" value="http://127.0.0.1:8742" autocomplete="off" />
+              <label for="codigo">Código opcional:</label>
+              <input id="codigo" type="text" placeholder="Vínculo automático ou XXXX-XXXX" autocomplete="off" maxlength="20" />
+              <button id="vincular" type="button" class="btn btn--secondary btn--sm">Vincular Manual</button>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <!-- Card: Google Flow -->
+      <section class="card" aria-labelledby="t-flow">
+        <div class="card__header">
+          <h2 id="t-flow">Google Flow</h2>
+          <span id="flow-badge" class="chip chip--warn">Aba Fechada</span>
+        </div>
+        <div class="flow-status">
+          <p id="flow-situacao" class="situacao-texto">Procurando aba com projeto do Flow…</p>
+          <div id="flow-acoes" class="card__actions" hidden>
+            <a id="abrir-flow" href="https://flow.google.com" target="_blank" rel="noopener noreferrer" class="btn btn--secondary btn--sm">
+              Abrir Flow
+            </a>
+          </div>
+        </div>
+      </section>
+
+      <!-- Card: Fila de Produção -->
+      <section class="card" aria-labelledby="t-fila">
+        <div class="card__header">
+          <h2 id="t-fila">Fila de Produção</h2>
+          <span id="fila-badge" class="chip chip--neutral">Pausada</span>
+        </div>
+
+        <label class="switch">
+          <input id="conectar" type="checkbox" />
+          <span class="switch__slider"></span>
+          <span class="switch__text">Ativar escuta da fila do estúdio</span>
+        </label>
+        <p class="ajuda">
+          Com a escuta ativa, a extensão envia as cenas aprovadas apenas quando você clica em <strong>Iniciar</strong> no estúdio.
+        </p>
+
+        <div id="fila-status-box" class="status-box">
+          <div class="status-box__header">
+            <span class="status-box__title">Situação da Fila</span>
+          </div>
+          <p id="fila-situacao" class="situacao">Desconectada.</p>
+        </div>
+
+        <div id="tarefa" class="tarefa-card" hidden>
+          <div class="tarefa-card__top">
+            <span class="chip chip--accent" id="tarefa-stem">Cena</span>
+            <span class="chip chip--neutral" id="tarefa-rev">Rev. 1</span>
+          </div>
+          <div id="tarefa-refs" class="tarefa-refs"></div>
+          <p id="tarefa-etapa" class="tarefa-etapa"></p>
+        </div>
+      </section>
+
+      <!-- Card: Monitor / Console -->
+      <section class="card card--monitor" aria-labelledby="t-registro">
+        <div class="card__header">
+          <h2 id="t-registro">Console do Monitor</h2>
+          <button id="limpar-log" type="button" class="btn btn--ghost btn--xs" title="Limpar console">Limpar</button>
+        </div>
+        <ol id="registro" class="registro-console"></ol>
+      </section>
+    </main>
+
+    <!-- Rodapé -->
+    <footer class="studio-footer">
+      <div class="footer-info">
+        <span>AlterLife Studio · <strong id="versao"></strong></span>
+        <span class="credito">
+          Baseada na ELTON FLOW 1.5.3 de
+          <a href="https://www.youtube.com/@eltonmachadoIA" target="_blank" rel="noopener noreferrer">Elton Machado</a>
+        </span>
       </div>
-      <div id="vinculado" hidden>
-        <p><span class="ponto ok"></span> Vinculada a <strong id="estudio-atual"></strong></p>
-        <button id="desvincular" type="button" class="secundario">Desvincular</button>
-      </div>
-    </section>
-
-    <section aria-labelledby="t-flow">
-      <h2 id="t-flow">Flow</h2>
-      <p id="flow-situacao">Procurando a aba do Flow…</p>
-    </section>
-
-    <section aria-labelledby="t-fila">
-      <h2 id="t-fila">Fila</h2>
-      <label class="chave">
-        <input id="conectar" type="checkbox" />
-        Conectar à fila do estúdio
-      </label>
-      <p class="ajuda">
-        Conectada, a extensão só envia quando você clica em <strong>Iniciar</strong> no estúdio. Cada envio gasta
-        créditos do Flow.
-      </p>
-      <p id="fila-situacao" class="situacao">Desconectada.</p>
-      <p id="tarefa" class="tarefa" hidden></p>
-    </section>
-
-    <section aria-labelledby="t-registro">
-      <h2 id="t-registro">Registro</h2>
-      <ol id="registro" class="registro"></ol>
-    </section>
+    </footer>
 
     <script src="util.js"></script>
     <script src="sidepanel.js"></script>
