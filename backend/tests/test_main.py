@@ -32,3 +32,45 @@ def test_url_exibida():
     assert _url("127.0.0.1", 8742) == "http://127.0.0.1:8742"
     assert _url("0.0.0.0", 8742) == "http://127.0.0.1:8742"
     assert _url("::1", 8742) == "http://[::1]:8742"
+
+
+def test_reset_de_conexao_no_windows_nao_gera_traceback(monkeypatch):
+    import os
+
+    import pytest
+
+    if os.name != "nt":
+        pytest.skip("o laço Proactor só existe no Windows")
+    from asyncio import proactor_events
+
+    from alterlife.__main__ import _ignore_windows_connection_reset
+
+    transport = proactor_events._ProactorBasePipeTransport
+    monkeypatch.setattr(transport, "_call_connection_lost", transport._call_connection_lost)
+    _ignore_windows_connection_reset()
+
+    class SocketDerrubado:
+        fechado = False
+
+        def fileno(self):
+            return 3
+
+        def shutdown(self, how):
+            raise ConnectionResetError(10054, "conexão cancelada pelo host remoto")
+
+        def close(self):
+            self.fechado = True
+
+    class Protocolo:
+        perdido = False
+
+        def connection_lost(self, exc):
+            self.perdido = True
+
+    falso = transport.__new__(transport)
+    falso._called_connection_lost = False
+    falso._protocol = Protocolo()
+    falso._sock = sock = SocketDerrubado()
+    falso._server = None
+    transport._call_connection_lost(falso, None)
+    assert falso._protocol.perdido and sock.fechado and falso._called_connection_lost

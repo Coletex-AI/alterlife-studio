@@ -6,6 +6,7 @@ Uso: python -m alterlife [--host 127.0.0.1] [--port 8742] [--data-dir CAMINHO] [
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
 import socket
@@ -63,6 +64,43 @@ def _open_when_ready(url: str) -> None:
         time.sleep(0.3)
 
 
+def _ignore_windows_connection_reset() -> None:
+    """Evita o traceback do ConnectionResetError (WinError 10054) no console do Windows.
+
+    Quando o navegador ou a extensão fecham a conexão de forma abrupta, o laço Proactor do asyncio
+    chama shutdown() num socket que o outro lado já derrubou e imprime um traceback inofensivo.
+    Esta versão do método ignora só essa falha e mantém o resto do encerramento (fechar o socket
+    e liberar o servidor).
+    """
+    if os.name != "nt":
+        return
+    from asyncio import proactor_events
+
+    transport = proactor_events._ProactorBasePipeTransport
+    if getattr(transport._call_connection_lost, "_alterlife_patched", False):
+        return
+
+    def _call_connection_lost(self, exc):  # type: ignore[no-untyped-def]
+        if self._called_connection_lost:
+            return
+        try:
+            self._protocol.connection_lost(exc)
+        finally:
+            if hasattr(self._sock, "shutdown") and self._sock.fileno() != -1:
+                with contextlib.suppress(ConnectionResetError):
+                    self._sock.shutdown(socket.SHUT_RDWR)
+            self._sock.close()
+            self._sock = None
+            server = self._server
+            if server is not None:
+                server._detach()
+                self._server = None
+            self._called_connection_lost = True
+
+    _call_connection_lost._alterlife_patched = True  # type: ignore[attr-defined]
+    transport._call_connection_lost = _call_connection_lost  # type: ignore[method-assign]
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="python -m alterlife", description="AlterLife Studio — servidor local"
@@ -112,6 +150,7 @@ def main(argv: list[str] | None = None) -> int:
     print("Para encerrar: Ctrl+C nesta janela.")
     if args.abrir_navegador:
         threading.Thread(target=_open_when_ready, args=(url,), daemon=True).start()
+    _ignore_windows_connection_reset()
     uvicorn.run(app, host=settings.host, port=settings.port, log_level="info", access_log=False)
     return 0
 
