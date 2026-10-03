@@ -66,10 +66,11 @@ describe("modo direto do Flow pela fila", () => {
     expect(CODE).toMatch(/function clicar\(el, motivo\)/);
     expect(CODE).toMatch(/fundo\.click\(\)/);
     expect(SELECTORS).toMatch(/neverClick: \/\^\(salvar\|save\|enviar m\[ií\]dia\|upload\|tentar novamente/);
-    // Enviar: a sequência completa da original (um único click no fim), e Enter no campo no máximo uma vez.
-    expect(CODE).toMatch(/if \(ehEnviar\) sequenciaDeClique\(el\);/);
-    for (const tipo of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]) expect(CODE).toContain(`"${tipo}"`);
-    expect(CODE.match(/enterNoCampo\(editor/g)).toHaveLength(1);
+    // Enviar: só pela entrada confiável — Enter no campo uma vez e, sem aceite, um clique em “Iniciar geração”.
+    expect(CODE.match(/confiavel\("enter", ed, "enviar"\)/g)).toHaveLength(1);
+    expect(CODE.match(/confiavel\("clique", enviarBotao\(caixa\(\)\), "enviar"\)/g)).toHaveLength(1);
+    expect(CODE).toMatch(/if \(ehEnviar\) throw new Error/);
+    expect(CODE).not.toMatch(/sequenciaDeClique|enterNoCampo|key: "Enter"/);
   });
 
   it("verificação sem clicar: caixa com o pedido inteiro e grade igual = não aceito; caixa vazia = não afirma", async () => {

@@ -294,6 +294,21 @@ def test_envio_nao_aceito_pelo_flow_nao_conta_e_libera_tentar_de_novo(settings, 
     run = _start(client, run).json()
     second = ext.post("pacotes/proxima").json()
     assert second["action"] == "send" and second["task"]["attempt_number"] == 2
+    # Antes de enviar de novo, a grade desde o pedido anterior tem de ser conferida (envio feito à mão?).
+    assert second["task"]["previous_unsent"]["baseline"] == ["antigo-1"]
+    refused = _event(ext, second["task"], "checking")
+    assert refused["abort"] and "pedido anterior" in refused["message"]
+    recheck = f"pacotes/tentativas/{second['task']['attempt_id']}/conferencia-anterior"
+    assert ext.post(recheck, {"pending": 1, "new_tiles": 1}).json()["decision"] == "wait"
+    other = {
+        "key": "outro",
+        "edit_id": "e",
+        "file_id": "f",
+        "history_text": "outra coisa",
+        "history_ref_count": 0,
+    }
+    assert ext.post(recheck, {"results": [other], "new_tiles": 1}).json()["decision"] == "send"
+    assert ext.post("pacotes/proxima").json()["task"]["previous_unsent"] is None  # conferido uma vez
     # Depois de aceito (a caixa esvaziou), “não aceito” é recusado.
     _ready(ext, second["task"])
     sending = {"flow_project": FLOW_PROJECT, "baseline": ["antigo-1"], "cost_credits": 0}
@@ -301,6 +316,50 @@ def test_envio_nao_aceito_pelo_flow_nao_conta_e_libera_tentar_de_novo(settings, 
     assert _event(ext, second["task"], "sent", message="caixa esvaziou")["ok"]
     refused = _event(ext, second["task"], "not_accepted", message="x")
     assert refused["abort"] and refused["state"] == "sent"
+
+
+def test_pedido_nao_aceito_enviado_a_mao_e_achado_sem_reenvio(settings, db, store, piloto):  # noqa: F811
+    # O caso da fila 8f2009fd: “não aceito” e depois a pessoa apertou Enter à mão; a geração aconteceu.
+    client, ext, export, _ = _setup(settings, db, store, piloto)
+    task = _running_task(client, ext, piloto, export)
+    assert _event(ext, task, "not_accepted", message="nada mudou")["ok"]
+    run = _start(client, client.get(f"/api/projects/{piloto}/fila-pacote").json()).json()
+    second = ext.post("pacotes/proxima").json()["task"]
+    text = export["items"][0]["text"]
+    by_hand = {"key": "novo-a-mao", "edit_id": "ed-m", "file_id": "f-m", "history_text": text,
+               "history_ref_ids": ["ref-0"], "history_ref_count": 1}  # fmt: skip
+    recheck = f"pacotes/tentativas/{second['attempt_id']}/conferencia-anterior"
+    decision = ext.post(recheck, {"results": [by_hand], "new_tiles": 1}).json()
+    assert decision["decision"] == "found"
+    run = client.get(f"/api/projects/{piloto}/fila-pacote").json()
+    item = run["items"][0]
+    assert [a["number"] for a in item["attempts"]] == [1]  # a tentativa 2 (só reservada) saiu
+    assert item["attempts"][0]["state"] == "sent" and item["attempts"][0]["may_have_spent"]
+    assert "retry" not in item["actions"] and "verify" in item["actions"]
+    # A fila procura o resultado do envio feito à mão e importa, sem novo envio.
+    verify = ext.post("pacotes/proxima").json()
+    assert verify["action"] == "verify" and verify["task"]["accepted"] is True
+    url = f"pacotes/tentativas/{task['attempt_id']}/resultados"
+    assert ext.post(url, {"results": [by_hand], "done": True}).json()["keys"] == ["novo-a-mao"]
+
+
+def test_registro_corrigido_para_enviado_a_mao_sem_tentar_de_novo(settings, db, store, piloto):  # noqa: F811
+    client, ext, export, _ = _setup(settings, db, store, piloto)
+    task = _running_task(client, ext, piloto, export)
+    assert _event(ext, task, "not_accepted", message="nada mudou")["ok"]
+    run = client.get(f"/api/projects/{piloto}/fila-pacote").json()
+    item = run["items"][0]
+    assert "sent_by_hand" in item["actions"]
+    run = client.post(
+        f"/api/filas-pacote/{run['id']}/itens/{item['id']}/acao",
+        json={"action": "sent_by_hand", "expected_revision": run["revision"]},
+    ).json()
+    attempt = run["items"][0]["attempts"][-1]
+    assert attempt["state"] == "sent" and attempt["may_have_spent"] and "Enviado à mão" in attempt["message"]
+    assert (
+        "retry" not in run["items"][0]["actions"] and "procurando o resultado" in run["pause_reason"].lower()
+    )
+    assert ext.post("pacotes/proxima").json()["action"] == "verify"
 
 
 def test_pessoa_confirma_que_nada_foi_enviado_numa_tentativa_presa_em_gerando(settings, db, store, piloto):  # noqa: F811

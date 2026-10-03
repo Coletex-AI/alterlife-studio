@@ -2,8 +2,8 @@
   "manifest_version": 3,
   "minimum_chrome_version": "116",
   "name": "AlterLife Flow · Studio Bridge",
-  "version": "1.5.3.6",
-  "version_name": "1.5.3-alterlife.6",
+  "version": "1.5.3.7",
+  "version_name": "1.5.3-alterlife.7",
   "description": "Ponte oficial do AlterLife Studio para geração de cenas e referências no Google Flow.",
   "icons": {
     "16": "icons/icon-16.png",
@@ -11,7 +11,7 @@
     "48": "icons/icon-48.png",
     "128": "icons/icon-128.png"
   },
-  "permissions": ["storage", "sidePanel", "scripting", "activeTab"],
+  "permissions": ["storage", "sidePanel", "scripting", "activeTab", "debugger"],
   "host_permissions": ["https://flow.google.com/*", "https://labs.google/fx/*", "https://flow-content.google/*", "http://127.0.0.1/*", "http://localhost/*"],
   "action": {
     "default_title": "AlterLife Flow · Studio Bridge",

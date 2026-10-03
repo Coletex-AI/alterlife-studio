@@ -50,6 +50,8 @@ globalThis.FLOW_DIRECT_SELECTORS = {
   chip: "flow-image-ingredient-chip",
   settingsTrigger: "button[aria-label='Gatilho de configurações']",
   generateButton: "flow-generate-icon-button button[aria-label='Iniciar geração']",
+  // real (investigação): apagar o comando e os anexos da caixa — só depois de envio não aceito
+  clearButton: "button[aria-label='Apagar comando']",
   // a conferir: botão “Agente” na caixa (ligado/desligado)
   agentToggle: /^agente$/i,
   // real: grade e editor da mídia

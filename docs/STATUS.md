@@ -1411,6 +1411,72 @@ do lote. Backups automáticos: `studio-v20-20261003T040118Z` antes da migração
   04/05 desatualizados). Ficaram fora desta validação.
 - **Outras 33 cenas:** sem leitura; a esteira mostra "a esteira não inventa a cena".
 
+### Terceiro envio real: o Flow só aceita entrada de verdade; envio por chrome.debugger (03/10/2026) — SÓ FLOW SIMULADO
+
+**O que aconteceu no envio real** (extensão `1.5.3-alterlife.6`, fila **`8f2009fd`**, R02):
+- **O que estava certo:** configurações conferidas, anexo reaproveitado pelo nome, texto conferido no ProseMirror e
+  “Iniciar geração” habilitado.
+- **O que o Flow ignorou:** a sequência de clique e o Enter criados pela página. A trava marcou “não aceito, nada
+  enviado” corretamente.
+- **O Enter do usuário:** depois disso, o usuário apertou **Enter à mão** na caixa e a geração começou. Isso confirma
+  que a preparação estava certa e que **o Flow só aceita eventos de verdade (`isTrusted`)**.
+- **O id da fila:** o pedido falava em `8adf3516`, mas esse envio e o Enter manual foram na fila **`8f2009fd`**
+  (tentativa `13f9eb84`); a `8adf3516` já estava parada, com o item pulado.
+
+**Registro corrigido nos dados reais** (pela 8799, como o agente, com autorização):
+- **A correção:** `13f9eb84` passou de “não aceito” para **“enviado à mão pelo usuário depois do ‘não aceito’”** —
+  pode ter gastado, sem “Tentar de novo”, a fila só procura o resultado (`07-corrigir-enviado-a-mao.py`). A migração
+  `0028` rodou com backup automático (`studio-v27-20261003T210345Z.sqlite3`).
+- **Depois:** a extensão `.6` do usuário, ainda ligada, procurou por 6 min e terminou **“incerto: 0 bloco novo na
+  grade”**. O bloco gerado à mão não apareceu como novo para a extensão.
+- **Causa mais provável, não confirmada:** a aba do Flow estava na página da imagem (`/edit/…`) e não na grade.
+- **Estado agora:** incerto, “pode ter gastado”, só “Procurar de novo” e “Pular”; nem “Tentar de novo” nem “Nada foi
+  enviado”.
+
+**Corrigido**
+- **Extensão `1.5.3-alterlife.7`:** o envio é por **entrada confiável** (`chrome.debugger`, permissão “debugger”).
+  - **Como funciona:** o service worker anexa à aba só no momento, manda **Enter** no campo do comando (keyDown e keyUp,
+    com o campo focado) e solta.
+  - **Se não aceitar:** sem aceite e com nada mudado, **um** clique (`Input.dispatchMouseEvent`) no centro de “Iniciar
+    geração”. Ainda nada → olha de novo a caixa e a grade → “não aceito”.
+  - **Fora daqui:** os eventos criados pela página saíram do envio, e o clique comum no botão de enviar é recusado. As
+    peças herdadas (RPC, tokens, reCAPTCHA) não são usadas.
+- **Limpeza automática:** depois de “não aceito”, a extensão apaga o que ela mesma colocou na caixa, por “Apagar
+  comando”.
+  - Só se a caixa tem exatamente o texto do pacote e os anexos.
+  - Primeiro clique comum; se o Flow ignorar, entrada confiável. Confere que esvaziou.
+- **Aviso no painel:** durante o envio, o Edge mostra a faixa “começou a depurar este navegador” — não cancelar.
+- **Antes de enviar de novo (proteção contra duplicar):**
+  - se a tentativa anterior do item ficou “não aceito”, a extensão confere a grade desde a linha de base dela e o
+    histórico de cada bloco novo;
+  - pedido achado (texto completo e anexos conferem) → foi enviado à mão: **nada é reenviado**, a fila importa o
+    resultado;
+  - bloco ainda gerando, ou grade fora de vista → espera;
+  - o estúdio recusa “conferindo a caixa” enquanto essa conferência não acontecer.
+- **Grade fora de vista:** na página da mídia ou sem blocos, a extensão avisa “volte para a grade”, e esse tempo não
+  conta no limite de observação.
+- **Estúdio:**
+  - ação **“Foi enviado à mão (procurar o resultado)”** para tentativa “não aceito”;
+  - “Nada foi enviado (confirmo)” não vale para o que foi enviado à mão;
+  - rota `POST /api/ponte/pacotes/tentativas/{id}/conferencia-anterior`;
+  - migração `0028`.
+
+**Testado (sem envio real)**
+- **Estúdio:** 14 testes em `test_fila_pacotes.py`; suíte completa com **637 passaram**.
+- **Interface:** **218 passaram**; `tsc` e build ok.
+- **Edge 154 real com o Flow simulado que só aceita `isTrusted`** (`08-testar-envio-confiavel-no-edge.cjs`):
+  - **A, só Enter de verdade:** enviado pelo Enter do `chrome.debugger`;
+  - **B, só clique de verdade:** o Enter não enviou, o clique do `chrome.debugger` enviou;
+  - **C, nada aceito:** “não aceito”, sem gasto possível. A caixa foi limpa: o clique comum em “Apagar comando” foi
+    ignorado e o de verdade limpou;
+  - **D, envio à mão depois do “não aceito” e então Iniciar:** a fila achou o pedido na grade e importou. **Um único
+    envio no Flow (o da pessoa)**, sem tentativa 2;
+  - **E, “não aceito” sem envio à mão e então Iniciar:** a conferência não achou nada e a fila enviou;
+  - em todas: zero eventos não confiáveis no envio, zero cliques proibidos e nenhum pedido para a rede.
+
+**Não conferido no Flow real:** se o Flow aceita o Enter e o clique do `chrome.debugger` (o Enter manual foi aceito),
+como o Edge mostra a faixa de depuração, e o motivo do “0 bloco novo” da busca da `8f2009fd`.
+
 ### Segundo envio real: subida ok, clique de enviar não aceito; envio corrigido (03/10/2026) — SÓ FLOW SIMULADO
 
 **O que aconteceu no envio real** (conta de teste, fila `8adf3516`, R02):

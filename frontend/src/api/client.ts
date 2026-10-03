@@ -493,7 +493,7 @@ export const api = {
     request<AssetRunView>("POST", `/api/projects/${enc(projectId)}/fila-pacote`, data),
   assetQueueAction: (runId: string, data: { action: "start" | "pause" | "stop"; expected_revision: number; confirm_spend?: boolean; flow_project?: string | null }) =>
     request<AssetRunView>("POST", `/api/filas-pacote/${enc(runId)}/acao`, data),
-  assetQueueItemAction: (runId: string, itemId: string, data: { action: "retry" | "verify" | "skip" | "not_sent"; expected_revision: number }) =>
+  assetQueueItemAction: (runId: string, itemId: string, data: { action: "retry" | "verify" | "skip" | "not_sent" | "sent_by_hand"; expected_revision: number }) =>
     request<AssetRunView>("POST", `/api/filas-pacote/${enc(runId)}/itens/${enc(itemId)}/acao`, data),
   bridgePairingCode: () => request<PairingCode>("POST", "/api/flow-ponte/codigo"),
   bridgeRevoke: (linkId: string) => request<void>("DELETE", `/api/flow-ponte/vinculos/${enc(linkId)}`),

@@ -279,13 +279,18 @@ gerador, e o histórico da mídia guarda o comando. **Um caminho só:** o modo A
      carregados e quantos blocos com falha já havia. Se houver geração em andamento na grade, para.
 4. **“Vou enviar”:**
    - o estúdio confere item, imagens, projeto, linha de base, fila em andamento e custo;
-   - só com o aceite a extensão clica **uma vez** em “Iniciar geração”, com a sequência completa da ELTON FLOW
-     original (pointerdown, mousedown, pointerup, mouseup e um click, no centro do botão). O `el.click()` simples não
-     foi aceito no 2º envio real (`1.5.3-alterlife.6`);
+   - só com o aceite a extensão envia, por **entrada confiável** (`chrome.debugger`, `1.5.3-alterlife.7`): o Flow
+     ignora eventos criados pela página (o clique e o Enter sintéticos não foram aceitos no 3º envio real; o Enter
+     manual do usuário foi). O caminho principal é Enter no campo do comando (keyDown e keyUp). O depurador é anexado
+     só no momento e solto logo depois; o Edge mostra a faixa de depuração;
    - aceito = a caixa esvaziou, ou bloco novo, progresso ou falha nova na grade;
-   - em 8 s sem sinal e com **nada mudado**, tenta **uma vez** Enter no campo;
+   - em 8 s sem sinal e com **nada mudado**, **um** clique confiável no centro de “Iniciar geração”;
    - continuando nada mudado (texto e anexos na caixa, grade igual, sem progresso), a tentativa fica **“não aceito
-     pelo Flow (nada enviado)”**: sem gasto possível, a fila pausa e o item pode tentar de novo;
+     pelo Flow (nada enviado)”**: sem gasto possível, a fila pausa, a extensão apaga o que colocou na caixa
+     (“Apagar comando”) e o item pode tentar de novo;
+   - **antes de enviar de novo**, a fila confere a grade e o histórico desde a tentativa “não aceito”. Se o pedido
+     aparece (enviado à mão), nada é reenviado e o resultado é importado; com bloco gerando ou a grade fora de vista,
+     ela espera;
    - daí em diante nada é reenviado sozinho.
    - **Texto:** além da tela, a extensão confere o estado do editor (ProseMirror, lido no mundo da página) e o botão
      habilitado pelo texto.

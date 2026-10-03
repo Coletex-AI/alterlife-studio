@@ -263,6 +263,46 @@ function desarmarCapturaDeArquivo() {
   return { ok: true };
 }
 
+/**
+ * Entrada CONFIÁVEL (isTrusted) na aba do Flow pela API chrome.debugger: o Flow só aceita o envio por eventos de
+ * verdade (o Enter manual do usuário funcionou; eventos criados pela página foram ignorados). Anexa à aba só agora,
+ * manda UMA ação e solta logo depois. Enquanto anexado, o Edge mostra a faixa “começou a depurar este navegador”.
+ * Ações: "enter" (Enter no elemento com foco — o campo do comando) e "clique" (no ponto x,y da janela, em px CSS).
+ * Usado só para enviar e para o botão de apagar a caixa; nada de RPC, token ou reCAPTCHA.
+ */
+async function entradaConfiavel(tabId, acao) {
+  const alvo = { tabId };
+  const mandar = (metodo, params) => chrome.debugger.sendCommand(alvo, metodo, params);
+  try {
+    await chrome.debugger.attach(alvo, "1.3");
+  } catch (e) {
+    return { ok: false, anexou: false, error: "não consegui usar a entrada confiável (" + String(e?.message || e) + ")" };
+  }
+  try {
+    await mandar("Emulation.setFocusEmulationEnabled", { enabled: true }).catch(() => {});
+    if (acao.tipo === "enter") {
+      const tecla = { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 };
+      await mandar("Input.dispatchKeyEvent", { type: "keyDown", ...tecla, text: "\r", unmodifiedText: "\r" });
+      await mandar("Input.dispatchKeyEvent", { type: "keyUp", ...tecla });
+    } else if (acao.tipo === "clique") {
+      const x = Number(acao.x);
+      const y = Number(acao.y);
+      if (!Number.isFinite(x) || !Number.isFinite(y)) throw new Error("coordenadas inválidas");
+      await mandar("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+      await mandar("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", buttons: 1, clickCount: 1 });
+      await mandar("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", buttons: 0, clickCount: 1 });
+    } else {
+      throw new Error("ação desconhecida");
+    }
+    await mandar("Emulation.setFocusEmulationEnabled", { enabled: false }).catch(() => {});
+    return { ok: true, anexou: true };
+  } catch (e) {
+    return { ok: false, anexou: true, error: String(e?.message || e) };
+  } finally {
+    await chrome.debugger.detach(alvo).catch(() => {});
+  }
+}
+
 // Caminho da 1.5.3, resolvido na origem da própria aba (flow.google.com ou labs.google). No endereço novo ainda não
 // foi conferido no Flow real.
 const MEDIA_REDIRECT_PATH = "/fx/api/trpc/media.getMediaUrlRedirect?name=";
@@ -287,6 +327,16 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       .executeScript({ target: { tabId: msg.tabId }, world: "MAIN", func: observarRede, args: [msg.ms || 10000] })
       .then((results) => sendResponse(results?.[0]?.result || { ok: false, error: "sem resultado" }))
       .catch((e) => sendResponse({ ok: false, error: String(e?.message || e) }));
+    return true;
+  }
+  if (msg?.type === "AL_TRUSTED_INPUT") {
+    // Só a aba do Flow que pediu (o content script da caixa da grade), uma ação por vez.
+    const tabId = sender.tab?.id;
+    if (!tabId) {
+      sendResponse({ ok: false, error: "sem aba" });
+      return;
+    }
+    entradaConfiavel(tabId, { tipo: msg.tipo, x: msg.x, y: msg.y }).then(sendResponse);
     return true;
   }
   if (msg?.type === "AL_EDITOR_STATE") {

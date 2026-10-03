@@ -136,4 +136,22 @@ describe("fila no Flow a partir de um pacote (modo direto)", () => {
     await user.click(screen.getByRole("button", { name: "Nada foi enviado (confirmo)" }));
     await waitFor(() => expect(itemAction).toHaveBeenCalledWith("r1", "i1", { action: "not_sent", expected_revision: 1 }));
   });
+
+  it("“não aceito” que foi enviado à mão: a pessoa marca e a fila procura o resultado", async () => {
+    const user = userEvent.setup();
+    const attempt = {
+      id: "a1", number: 1, state: "not_accepted", state_label: "não aceito pelo Flow (nada enviado)", may_have_spent: false,
+      message: "Não aceito pelo Flow (nada enviado)", stage: "envio", settings_seen: null, attached: [], results: [], timings: {}, updated_at: "",
+    };
+    const paused = {
+      ...RUN, status: "paused", status_label: "pausada", pause_reason: "O Flow não aceitou o envio; nada foi enviado.",
+      items: [{ ...RUN.items[0]!, state: "finished", status_label: "não aceito", attempts: [attempt], actions: ["retry", "sent_by_hand", "skip"] }],
+    } as unknown as AssetRunView;
+    vi.spyOn(api, "assetQueueCurrent").mockResolvedValue(paused);
+    vi.spyOn(api, "bridgeStatus").mockResolvedValue(BRIDGE);
+    const itemAction = vi.spyOn(api, "assetQueueItemAction").mockResolvedValue({ ...paused, revision: 2 });
+    renderApp(<AssetQueuePanel projectId={PROJECT} exports={[PACK]} onChanged={() => {}} />);
+    await user.click(await screen.findByRole("button", { name: "Foi enviado à mão (procurar o resultado)" }));
+    await waitFor(() => expect(itemAction).toHaveBeenCalledWith("r1", "i1", { action: "sent_by_hand", expected_revision: 1 }));
+  });
 });

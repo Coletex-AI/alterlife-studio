@@ -499,7 +499,43 @@
    * de apoio na ordem conferindo cada passo, cola o texto inteiro do item, guarda a linha de base da grade, avisa o
    * estúdio (“vou enviar”) e, só com o aceite, clica UMA vez em “Iniciar geração” — clicar já gera e gasta.
    */
+  /**
+   * Antes de enviar de novo um item cuja tentativa anterior ficou “não aceito”: o pedido anterior apareceu na grade
+   * (enviado à mão)? Olha os blocos novos desde a linha de base dela e o histórico de cada um (só leitura).
+   */
+  async function conferirAnterior(tarefa, flow) {
+    const prev = tarefa.previous_unsent;
+    const url = `/api/ponte/pacotes/tentativas/${tarefa.attempt_id}/conferencia-anterior`;
+    const r = await naAba(flow.aba, { type: "AL_DIR_RESULTS", baseline: prev.baseline });
+    if (!r.ok) throw new Error("não consegui ler a grade para conferir o pedido anterior: " + (r.error || ""));
+    if (!r.grade_visivel) return chamar(url, { json: { pending: 1, new_tiles: 0 } });
+    if (r.em_progresso) return chamar(url, { json: { pending: r.em_progresso, new_tiles: r.novos.length } });
+    const results = [];
+    let semConferir = Math.max(0, r.carregados.length - 8);
+    for (const key of r.carregados.slice(0, 8)) {
+      mostrarTarefa(tarefa, `Conferindo se o pedido anterior foi enviado à mão (${results.length + 1} de ${Math.min(8, r.carregados.length)}, só leitura)…`);
+      const d = await detalhesDoBloco(flow, key);
+      if (!d.ok) {
+        semConferir++;
+        continue;
+      }
+      results.push({ key, loaded: true, edit_id: d.edit_id, file_id: d.file_id, history_text: d.history_text, history_ref_count: d.history_ref_count, history_ref_ids: d.history_ref_ids });
+    }
+    // Bloco que não deu para conferir conta como pendente: na dúvida, não envia de novo.
+    return chamar(url, { json: { results, pending: semConferir, new_tiles: r.novos.length } });
+  }
+
   async function enviarPacote(tarefa, flow) {
+    if (tarefa.previous_unsent) {
+      const conferido = await conferirAnterior(tarefa, flow);
+      if (conferido.decision !== "send") {
+        registrar(`${tarefa.file_prefix}: ${conferido.message}`, conferido.decision === "found" ? "ok" : "aviso");
+        situacao(`${tarefa.file_prefix}: ${conferido.message}`, "aviso");
+        mostrarTarefa(tarefa, conferido.decision === "found" ? "Enviado à mão: procurando o resultado." : "Esperando a grade antes de enviar de novo.");
+        return;
+      }
+      registrar(`${tarefa.file_prefix}: ${conferido.message}`);
+    }
     mostrarTarefa(tarefa, "Conferindo a caixa do Flow (só leitura)…");
     situacao(`Preparando ${tarefa.file_prefix}…`);
     if (!(await eventoPacote(tarefa, "checking")).ok) return;
@@ -571,7 +607,8 @@
       registrar(`${tarefa.file_prefix}: nada foi enviado; a caixa ficou preenchida (limpe à mão).`, "aviso");
       return;
     }
-    mostrarTarefa(tarefa, "Enviando no Flow…");
+    mostrarTarefa(tarefa, "Enviando no Flow… (a faixa “começou a depurar este navegador” é a extensão: não cancele)");
+    registrar(`${tarefa.file_prefix}: enviando com entrada confiável. O Edge mostra a faixa “AlterLife Flow começou a depurar este navegador” por alguns segundos — não clique em Cancelar.`, "aviso");
     const envio = await naAba(flow.aba, { type: "AL_DIR_SEND", text: tarefa.text, refs: refs.length });
     if (!envio.ok) {
       await eventoPacote(tarefa, "error", { message: "O envio não aconteceu: " + (envio.error || "sem detalhe") + " Confira o Flow antes de pedir outra tentativa." });
@@ -581,9 +618,9 @@
       await eventoPacote(tarefa, "sent", { message: `Aceito pelo Flow por ${envio.como} (${envio.sinal}, em ${envio.ms_ate_aceitar} ms).` });
       registrar(`${tarefa.file_prefix}: aceito pelo Flow por ${envio.como} (${envio.sinal}).`, "ok");
     } else if (envio.nao_aceito) {
-      // Nada mudou com o clique nem com o Enter: nada foi enviado, nada gasto; o item pode tentar de novo.
-      await eventoPacote(tarefa, "not_accepted", { message: envio.motivo });
-      registrar(`${tarefa.file_prefix}: ${envio.motivo}. Limpe a caixa do Flow antes de tentar de novo.`, "erro");
+      // Nada mudou com o Enter nem com o clique: nada foi enviado, nada gasto; a extensão já limpou o que colocou.
+      await eventoPacote(tarefa, "not_accepted", { message: `${envio.motivo}. ${envio.limpeza || ""}`.trim() });
+      registrar(`${tarefa.file_prefix}: ${envio.motivo}. ${envio.limpeza || ""}`, "erro");
       situacao(`${tarefa.file_prefix}: o Flow não aceitou o envio; nada foi enviado.`, "erro");
       mostrarTarefa(tarefa, "Não aceito pelo Flow (nada enviado).");
       return;
@@ -631,7 +668,7 @@
     }
     mostrarTarefa(tarefa, "Esperando o Flow gerar…");
     const esperados = (tarefa.expected && tarefa.expected.count) || 1;
-    const limite = Date.now() + ESPERA_PACOTE_MS;
+    let limite = Date.now() + ESPERA_PACOTE_MS;
     let avisouGerando = false;
     while (estado.conectado) {
       await batimento(flow).catch(() => {});
@@ -639,6 +676,13 @@
       const r = await naAba(flow.aba, { type: "AL_DIR_RESULTS", baseline: tarefa.baseline });
       if (!r.ok) {
         if (final) return void (await eventoPacote(tarefa, "uncertain", { message: "Não consegui ler a grade: " + (r.error || "") }));
+        await espera(PROCURA_MS);
+        continue;
+      }
+      if (!r.grade_visivel) {
+        // A aba está na página da mídia ou sem grade: não dá para ver bloco novo; esse tempo não conta.
+        limite += PROCURA_MS;
+        situacao(`${tarefa.file_prefix}: a aba do Flow não está mostrando a grade do projeto. Volte para a grade (não para a página da imagem); a fila espera.`, "aviso");
         await espera(PROCURA_MS);
         continue;
       }

@@ -4,9 +4,11 @@
  * Usa só a caixa da GRADE (flow-base-prompt-box fora da do Agente e da de edição). Cada mensagem faz UMA etapa e
  * devolve o que viu; a ordem é do painel, e o “vou enviar” do estúdio vem imediatamente antes do clique em
  * “Iniciar geração” (clicar já gera e gasta). Travas:
- *  - um único ponto de clique (`clicar`), por motivos listados; nunca “Salvar”, “Tentar novamente”, “Agente” nem
- *    apagar; “Enviar mídia” só para subir uma imagem de apoio com a escolha de arquivo capturada; o botão de enviar
- *    só no passo “enviar”;
+ *  - um único ponto de clique comum (`clicar`), por motivos listados; nunca “Salvar”, “Tentar novamente” nem
+ *    “Agente”; “Enviar mídia” só para subir uma imagem de apoio com a escolha de arquivo capturada; “Apagar comando”
+ *    só para tirar o que a fila colocou depois de um envio não aceito;
+ *  - o envio é só pela entrada CONFIÁVEL (chrome.debugger, `confiavel`): Enter no campo e, se nada mudar, um clique em
+ *    “Iniciar geração” — o Flow ignora eventos criados pela página;
  *  - subida da imagem de apoio (quando não está no projeto): soltar na caixa → colar no campo → “Enviar mídia”, cada
  *    um conferido antes do seguinte;
  *  - configurações: lê o “Gatilho de configurações”; se precisar abrir o menu, só lê e fecha (Esc), sem escolher nada;
@@ -54,46 +56,18 @@
   let capturaArmada = false;
 
   const habilitado = (b) => !!b && !b.disabled && b.getAttribute("aria-disabled") !== "true";
+  // Apagar a caixa só para tirar o que a própria fila colocou, depois de um envio NÃO aceito (apagar não é envio).
+  const LIMPAR = "apagar o que a fila colocou na caixa (o envio não foi aceito)";
 
-  /**
-   * Clique como a ELTON FLOW original, que funcionava no Flow: pointerdown, mousedown, pointerup, mouseup e UM click,
-   * com as coordenadas do centro do botão (sem um segundo .click() depois, para não virar dois envios).
-   */
-  function sequenciaDeClique(el) {
+  /** Centro do elemento, em px CSS da janela (coordenadas da entrada confiável). */
+  function centro(el) {
     if (el.scrollIntoView) el.scrollIntoView({ block: "nearest", inline: "nearest" });
     const r = el.getBoundingClientRect();
-    const comum = {
-      bubbles: true, cancelable: true, composed: true, view: window,
-      clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, button: 0, buttons: 1,
-    };  // prettier-ignore
-    const Ponteiro = typeof PointerEvent === "function" ? PointerEvent : MouseEvent;
-    const ponteiro = { pointerId: 1, pointerType: "mouse", isPrimary: true };
-    el.dispatchEvent(new Ponteiro("pointerdown", { ...comum, ...ponteiro }));
-    el.dispatchEvent(new MouseEvent("mousedown", comum));
-    el.dispatchEvent(new Ponteiro("pointerup", { ...comum, ...ponteiro, buttons: 0 }));
-    el.dispatchEvent(new MouseEvent("mouseup", { ...comum, buttons: 0 }));
-    el.dispatchEvent(new MouseEvent("click", { ...comum, buttons: 0 }));
+    return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
   }
 
-  /**
-   * Único lugar que clica. Recusa a lista proibida (“Enviar mídia” só com a captura armada); o botão de enviar só com
-   * o motivo “enviar”, e com a sequência completa de ponteiro e mouse.
-   */
-  function clicar(el, motivo) {
-    if (!el) throw new Error("não achei o elemento para " + motivo);
-    const r = rotulo(el);
-    const subirPermitido = motivo === SUBIR && capturaArmada && /^enviar m[ií]dia$/i.test(r);
-    if (S.neverClick.test(r) && !subirPermitido) throw new Error(`recusei clicar em “${r}” (${motivo})`);
-    const ehEnviar = !!el.closest("flow-generate-icon-button") || /iniciar gera/i.test(r);
-    if (ehEnviar !== (motivo === "enviar")) {
-      throw new Error(ehEnviar ? `recusei clicar no botão de enviar fora do envio (${motivo})` : "o botão de envio não é o esperado");
-    }
-    if (ehEnviar) sequenciaDeClique(el);
-    else el.click();
-  }
-
-  /** Enter no campo do comando, com o cursor no fim (a alternativa da original). Usado no máximo uma vez por envio. */
-  function enterNoCampo(ed) {
+  /** Foco no campo do comando com o cursor no fim (sem eventos de teclado). */
+  function focarNoFim(ed) {
     ed.focus();
     const sel = window.getSelection();
     const range = document.createRange();
@@ -101,9 +75,44 @@
     range.collapse(false);
     sel.removeAllRanges();
     sel.addRange(range);
-    for (const tipo of ["keydown", "keypress", "keyup"]) {
-      ed.dispatchEvent(new KeyboardEvent(tipo, { key: "Enter", code: "Enter", keyCode: 13, which: 13, bubbles: true, cancelable: true, composed: true }));
+  }
+
+  /**
+   * Entrada CONFIÁVEL pelo service worker (chrome.debugger): o Flow só aceita o envio por eventos de verdade.
+   * Permitida só para: Enter no campo do comando e clique em “Iniciar geração” (motivo “enviar”), e clique em
+   * “Apagar comando” (limpeza depois de envio não aceito). Durante o uso o Edge mostra a faixa de depuração.
+   */
+  async function confiavel(tipo, el, motivo) {
+    if (!el) throw new Error("não achei o elemento para " + motivo);
+    const r = rotulo(el);
+    const ehEnviar = !!el.closest("flow-generate-icon-button") || /iniciar gera/i.test(r);
+    const ehCampo = !!el.closest("flow-rich-text-editor") && el.isContentEditable;
+    const ehApagar = /^apagar comando$/i.test(r);
+    const permitido = motivo === "enviar" ? (tipo === "enter" ? ehCampo : tipo === "clique" && ehEnviar)
+      : motivo === LIMPAR && tipo === "clique" && ehApagar;  // prettier-ignore
+    if (!permitido) throw new Error(`recusei a entrada confiável em “${r || el.tagName}” (${motivo})`);
+    if (tipo === "enter") focarNoFim(el);
+    const ponto = tipo === "clique" ? centro(el) : {};
+    try {
+      return (await chrome.runtime.sendMessage({ type: "AL_TRUSTED_INPUT", tipo, ...ponto })) || { ok: false, error: "sem resposta" };
+    } catch (e) {
+      return { ok: false, error: String(e?.message || e) };
     }
+  }
+
+  /**
+   * Único lugar que clica com evento comum. Recusa a lista proibida (“Enviar mídia” só com a captura armada; “Apagar
+   * comando” só para a limpeza depois de envio não aceito) e o botão de enviar (o envio é só pela entrada confiável).
+   */
+  function clicar(el, motivo) {
+    if (!el) throw new Error("não achei o elemento para " + motivo);
+    const r = rotulo(el);
+    const subirPermitido = motivo === SUBIR && capturaArmada && /^enviar m[ií]dia$/i.test(r);
+    const limparPermitido = motivo === LIMPAR && /^apagar comando$/i.test(r);
+    if (S.neverClick.test(r) && !subirPermitido && !limparPermitido) throw new Error(`recusei clicar em “${r}” (${motivo})`);
+    const ehEnviar = !!el.closest("flow-generate-icon-button") || /iniciar gera/i.test(r);
+    if (ehEnviar) throw new Error(`recusei clicar no botão de enviar (${motivo}): o envio é só pela entrada confiável`);
+    el.click();
   }
 
   function fecharMenu() {
@@ -606,31 +615,67 @@
       agora.chaves.every((k) => antes.chaves.includes(k));
   }
 
+  /**
+   * Limpa a caixa depois de um envio NÃO aceito — só se ela tem exatamente o que a fila colocou (o texto do pacote e os
+   * anexos): “Apagar comando” (evento comum; se o Flow ignorar, entrada confiável). Confere que esvaziou.
+   */
+  async function limparCaixa(text, refs) {
+    const box = caixa();
+    const ed = editor(box);
+    if (!ed || norm(textOf(ed)) !== norm(text) || anexos(box).length !== refs) {
+      return "não limpei: a caixa não tem só o que a fila colocou; confira à mão";
+    }
+    const apagar = box.querySelector(S.clearButton);
+    if (!apagar) return "não limpei: não achei “Apagar comando” na caixa; limpe à mão";
+    const vazia = () => {
+      const b = caixa();
+      return !!b && !norm(textOf(editor(b))) && anexos(b).length === 0;
+    };
+    clicar(apagar, LIMPAR);
+    if (await esperar(vazia, 2000, 100)) return "caixa limpa (texto e anexos)";
+    const r = await confiavel("clique", caixa()?.querySelector(S.clearButton) || apagar, LIMPAR);
+    if (await esperar(vazia, 3000, 100)) return "caixa limpa (texto e anexos)";
+    return "não consegui limpar a caixa" + (r.ok ? "" : ` (${r.error})`) + "; limpe à mão";
+  }
+
+  /**
+   * Envio com entrada CONFIÁVEL: Enter no campo do comando (o caminho do envio manual que funcionou); sem sinal de aceite
+   * e com nada mudado, UM clique em “Iniciar geração”. Ainda nada → confere de novo a caixa e a grade e, só então,
+   * “não aceito” (e a fila limpa o que colocou na caixa).
+   */
   async function enviar({ text, refs }) {
     const box = caixa();
     const ed = editor(box);
     if (!ed || norm(textOf(ed)) !== norm(text)) throw new Error("o texto da caixa mudou antes do envio; nada foi enviado");
     if (anexos(box).length !== refs || !anexos(box).every(anexoCarregado)) throw new Error("os anexos mudaram ou não carregaram; nada foi enviado");
-    const botao = enviarBotao(box);
-    if (!habilitado(botao)) throw new Error("“Iniciar geração” está indisponível; nada foi enviado");
+    if (!habilitado(enviarBotao(box))) throw new Error("“Iniciar geração” está indisponível; nada foi enviado");
     const antes = retrato();
     const t0 = performance.now();
-    clicar(botao, "enviar");
-    let como = "clique (sequência completa)";
+    const falhas = [];
+    let como = "Enter no campo (entrada confiável)";
+    const r1 = await confiavel("enter", ed, "enviar");
+    if (!r1.ok) falhas.push("Enter: " + r1.error);
     let sinal = await esperar(() => aceitoDesde(antes), 8000, 100);
     if (!sinal && nadaMudou(antes)) {
-      // Nada aconteceu com o clique: uma vez, Enter no campo (a alternativa da original).
-      como = "Enter no campo";
-      enterNoCampo(editor(caixa()) || ed);
+      como = "clique em “Iniciar geração” (entrada confiável)";
+      const r2 = await confiavel("clique", enviarBotao(caixa()), "enviar");
+      if (!r2.ok) falhas.push("clique: " + r2.error);
       sinal = await esperar(() => aceitoDesde(antes), 8000, 100);
+    }
+    if (!sinal) {
+      // Antes de dizer “não aceito”: mais uma olhada na caixa e na grade.
+      await sleep(1500);
+      sinal = aceitoDesde(antes);
     }
     const ms = Math.round(performance.now() - t0);
     if (sinal) return { ok: true, aceito: true, como, sinal, ms_ate_aceitar: ms };
     if (nadaMudou(antes)) {
+      const limpeza = await limparCaixa(text, refs);
       return {
-        ok: true, aceito: false, nao_aceito: true, como,
-        motivo: "o Flow não aceitou o envio; nada foi enviado (clique e Enter sem efeito: o texto e os anexos continuam " +
-          "na caixa, a grade não mudou e não há progresso)",
+        ok: true, aceito: false, nao_aceito: true, como, limpeza,
+        motivo: "o Flow não aceitou o envio; nada foi enviado (Enter e clique pela entrada confiável sem efeito" +
+          (falhas.length ? "; " + falhas.join("; ") : "") +
+          ": o texto e os anexos continuavam na caixa, a grade não mudou e não havia progresso)",
       };  // prettier-ignore
     }
     return { ok: true, aceito: false, nao_aceito: false, como, motivo: "a caixa mudou sem sinal claro de envio" };
@@ -666,6 +711,8 @@
       carregados: novos.filter((b) => b.carregado && !b.progresso).map((b) => b.key),
       em_progresso: novos.filter((b) => b.progresso).length,
       falha: falha || alerta,
+      // Na página da mídia (/edit/…) ou sem bloco nenhum, a grade não está à vista: nada aqui prova “0 bloco novo”.
+      grade_visivel: !location.pathname.includes("/edit/") && todos.length > 0,
     };
   }
 

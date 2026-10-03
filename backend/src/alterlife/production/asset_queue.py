@@ -39,6 +39,8 @@ from ..domain.asset_queue import (
     AssetItemAction,
     AssetNextAction,
     AssetProbe,
+    AssetRecheck,
+    AssetRecheckDecision,
     AssetResultsDecision,
     AssetResultsReport,
     AssetResultView,
@@ -63,6 +65,7 @@ PROBE_EVERY = timedelta(seconds=20)
 PROBE_MAX_AGE = timedelta(minutes=2)  # leitura mais velha que isso não serve para iniciar
 # Tentativas que terminaram sem gasto possível: o item pode tentar de novo sem contar envio.
 RETRY_FREE = ("error", "abandoned", "not_accepted")
+HAND = "enviado à mão"  # etapa da tentativa “não aceito” que a pessoa enviou à mão
 
 
 def normalized(text: str | None) -> str:
@@ -197,9 +200,20 @@ def _actions(item: sqlite3.Row, last: AssetAttemptView | None, used: int, max_at
                                                                           "not_accepted") \
             and used < max_attempts:  # fmt: skip
         actions.append("retry")
-    if (last is not None and last.state in ("sending", "generating", "uncertain") and not last.timings.get("aceitacao")
-            and not last.timings.get("primeiro_resultado") and not last.results):  # fmt: skip
-        actions.append("not_sent")  # a pessoa confirma: a caixa não esvaziou e nenhum bloco novo apareceu
+    # A pessoa confirma que nada foi enviado (a caixa não esvaziou, nenhum bloco novo) — nunca para o que foi enviado
+    # à mão.
+    if (
+        last is not None
+        and last.state in ("sending", "generating", "uncertain")
+        and not last.timings.get("aceitacao")
+        and not last.timings.get("primeiro_resultado")
+        and not last.results
+        and last.stage != HAND
+    ):
+        actions.append("not_sent")
+    # A pessoa enviou à mão depois do “não aceito”: procurar o resultado, sem novo envio.
+    if last is not None and last.state == "not_accepted":
+        actions.append("sent_by_hand")
     if last is None or last.state not in ASSET_IN_FLIGHT:
         actions.append("skip")
     return actions
@@ -461,6 +475,13 @@ def item_action(db: Database, run_id: str, item_id: str, data: AssetItemAction, 
                 if last is not None and not last.may_have_spent
                 else f"Item {item['item_code']}: nova tentativa pedida (gasta créditos quando a fila andar)."
             )
+        elif data.action == "sent_by_hand":
+            assert last is not None
+            _sent_by_hand(conn, last.id, f"Enviado à mão pelo usuário depois do “não aceito” (registro corrigido por "
+                          f"{actor}). A fila procura o resultado pelos critérios de pertencimento, sem novo envio.", now)  # fmt: skip
+            conn.execute(bump, (now, run_id))
+            text = (f"Item {item['item_code']}: o envio foi feito à mão depois do “não aceito”; a fila procura o "
+                    "resultado (sem novo envio).")  # fmt: skip
         elif data.action == "not_sent":
             assert last is not None
             row = conn.execute("SELECT * FROM asset_attempts WHERE id = ?", (last.id,)).fetchone()
@@ -512,8 +533,88 @@ def _task(conn: sqlite3.Connection, attempt: sqlite3.Row) -> AssetBridgeTask:
         expected=FlowSettings(**json.loads(run["expected_settings_json"])),
         required_flow_project=run["flow_project"], flow_project=attempt["flow_project"],
         baseline=json.loads(attempt["baseline_json"]) if attempt["baseline_json"] else None,
-        submitted_at=attempt["submitted_at"], accepted=bool(attempt["accepted_at"]),
+        submitted_at=attempt["submitted_at"],
+        accepted=bool(attempt["accepted_at"]) or attempt["state"] == "sent" or attempt["stage"] == HAND,
+        previous_unsent=_previous_unsent(conn, attempt),
     )  # fmt: skip
+
+
+def _previous_unsent(conn: sqlite3.Connection, attempt: sqlite3.Row) -> dict | None:
+    """A tentativa anterior do item, se ficou “não aceito” e ainda não foi conferida na grade."""
+    prev = conn.execute(
+        "SELECT * FROM asset_attempts WHERE run_item_id = ? AND number < ? ORDER BY number DESC LIMIT 1",
+        (attempt["run_item_id"], attempt["number"]),
+    ).fetchone()
+    if prev is None or prev["state"] != "not_accepted" or prev["recheck_json"] or not prev["baseline_json"]:
+        return None
+    return {"attempt_id": prev["id"], "number": prev["number"], "baseline": json.loads(prev["baseline_json"])}
+
+
+def _sent_by_hand(conn: sqlite3.Connection, attempt_id: str, message: str, now: str) -> None:
+    """Uma tentativa “não aceito” que foi enviada à mão: volta a “enviado” (pode ter gastado) e a fila só procura."""
+    row = conn.execute("SELECT * FROM asset_attempts WHERE id = ?", (attempt_id,)).fetchone()
+    conn.execute(
+        "UPDATE asset_attempts SET state = 'sent', may_have_spent = 1, stage = ?, link_id = NULL, message = ?, "
+        "updated_at = ? WHERE id = ?",
+        (HAND, message, now, attempt_id),
+    )
+    item, run = _item_run(conn, row)
+    conn.execute("UPDATE asset_run_items SET state = 'waiting' WHERE id = ?", (item["id"],))
+    conn.execute(
+        "UPDATE asset_runs SET pause_reason = ?, updated_at = ? WHERE id = ? AND status = 'paused'",
+        (f"Procurando o resultado do envio feito à mão (item {item['item_code']}); nada será reenviado.", now,
+         run["id"]),
+    )  # fmt: skip
+
+
+def recheck_previous(db: Database, link_id: str, attempt_id: str, data: AssetRecheck) -> AssetRecheckDecision:
+    """Antes de enviar de novo: o pedido anterior (“não aceito”) aparece na grade? Então foi enviado à mão."""
+    now = utc_now()
+    with db.transaction() as conn:
+        attempt = _attempt(conn, attempt_id, link_id)
+        if attempt["state"] != "claimed":
+            raise InvalidOperation("A conferência do pedido anterior vem antes de preparar o envio.",
+                                   code="attempt_state")  # fmt: skip
+        prev = _previous_unsent(conn, attempt)
+        if prev is None:
+            return AssetRecheckDecision(decision="send", message="Nada a conferir do pedido anterior.")
+        if data.pending:
+            return AssetRecheckDecision(
+                decision="wait",
+                message=f"{data.pending} bloco(s) gerando na grade desde o pedido anterior: espero antes de enviar de novo.",
+            )
+        item, run = _item_run(conn, attempt)
+        text = _manifest_items(conn, run["export_id"])[item["item_code"]]["text"]
+        prev_row = conn.execute("SELECT * FROM asset_attempts WHERE id = ?", (prev["attempt_id"],)).fetchone()
+        refs = len(json.loads(prev_row["references_json"]))
+        attached = json.loads(prev_row["attached_json"] or "[]")
+        ids = [a.get("file_id") for a in sorted(attached, key=lambda a: a.get("index", 0))]
+        ids = ids if ids and all(ids) else None
+        found = [r for r in data.results if _check_result(r, text, refs, ids) == "confere"]
+        if found:
+            _sent_by_hand(conn, prev["attempt_id"], "Enviado à mão depois do “não aceito”: achado na grade antes de "
+                          "enviar de novo (texto completo e anexos conferem). A fila procura o resultado, sem novo "
+                          "envio.", now)  # fmt: skip
+            conn.execute("DELETE FROM asset_attempts WHERE id = ?", (attempt_id,))
+            record_history(conn, run["project_id"], "asset_run_sent_by_hand",
+                           f"Item {item['item_code']}: o pedido anterior (“não aceito”) apareceu na grade — foi "
+                           "enviado à mão. Nada foi reenviado; a fila importa o resultado.", ACTOR,
+                           subject_type="asset_run", subject_id=run["id"], now=now)  # fmt: skip
+            return AssetRecheckDecision(
+                decision="found",
+                message="O pedido anterior apareceu na grade (enviado à mão): nada será reenviado; procurando o resultado.",
+            )
+        conn.execute(
+            "UPDATE asset_attempts SET recheck_json = ? WHERE id = ?",
+            (
+                dumps({"at": now, "new_tiles": data.new_tiles, "checked": len(data.results)}),
+                prev["attempt_id"],
+            ),
+        )
+        return AssetRecheckDecision(
+            decision="send",
+            message=f"Pedido anterior conferido na grade ({data.new_tiles} bloco(s) novo(s), nenhum dele): pode enviar.",
+        )
 
 
 def _references_for(item: AssetExportItem) -> list[dict]:
@@ -774,6 +875,11 @@ def record_event(
             )  # fmt: skip
         set_state = "UPDATE asset_attempts SET state = ?, message = ?, updated_at = ? WHERE id = ?"
         if event.state == "checking":
+            if _previous_unsent(conn, attempt) is not None:
+                return AssetEventAnswer(
+                    ok=False, state=state, abort=True,
+                    message="Antes de enviar de novo, confira na grade o pedido anterior (“não aceito”). Não envie.",
+                )  # fmt: skip
             conn.execute(set_state, ("checking", None, now, attempt_id))
             return AssetEventAnswer(ok=True, state="checking")
         if event.state == "attaching":
@@ -903,7 +1009,10 @@ def record_event(
 
 def _not_accepted(conn: sqlite3.Connection, attempt: sqlite3.Row, reason: str, now: str) -> None:
     """O Flow não aceitou o clique: nada foi enviado, nada pode ter sido gasto; o item pode tentar de novo."""
-    pause = "O Flow não aceitou o envio; nada foi enviado. Limpe a caixa do Flow e use “Tentar de novo” ou Iniciar."
+    pause = (
+        "O Flow não aceitou o envio; nada foi enviado. A extensão limpa o que colocou na caixa (confira); use “Tentar "
+        "de novo” ou Iniciar — antes de enviar de novo, a fila confere a grade."
+    )
     conn.execute("UPDATE asset_attempts SET may_have_spent = 0 WHERE id = ?", (attempt["id"],))
     _finish(conn, attempt, "not_accepted", f"Não aceito pelo Flow (nada enviado): {reason}", now, stage="envio",
             pause=pause)  # fmt: skip

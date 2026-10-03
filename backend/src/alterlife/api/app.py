@@ -81,6 +81,8 @@ from ..domain.asset_queue import (
     AssetItemAction,
     AssetNextAction,
     AssetProbe,
+    AssetRecheck,
+    AssetRecheckDecision,
     AssetResultsDecision,
     AssetResultsReport,
     AssetRunAction,
@@ -2488,6 +2490,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         attempt_id: str, body: AssetResultsReport, request: Request
     ) -> AssetResultsDecision:
         return asset_queue.report_results(db, linked(request), attempt_id, body)
+
+    @app.post(
+        "/api/ponte/pacotes/tentativas/{attempt_id}/conferencia-anterior", tags=["ponte da extensão"],
+        response_model=AssetRecheckDecision, operation_id="bridge_asset_recheck", responses=ERRORS,
+        summary="Antes de enviar de novo: o pedido anterior (“não aceito”) apareceu na grade? (envio feito à mão)",
+    )  # fmt: skip
+    def bridge_asset_recheck(attempt_id: str, body: AssetRecheck, request: Request) -> AssetRecheckDecision:
+        return asset_queue.recheck_previous(db, linked(request), attempt_id, body)
 
     @app.post(
         "/api/ponte/pacotes/tentativas/{attempt_id}/arquivos", tags=["ponte da extensão"],

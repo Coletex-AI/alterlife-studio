@@ -87,7 +87,7 @@ class AssetRunAction(BaseModel):
 
 
 class AssetItemAction(BaseModel):
-    action: Literal["retry", "verify", "skip", "not_sent"]
+    action: Literal["retry", "verify", "skip", "not_sent", "sent_by_hand"]
     expected_revision: int = Field(ge=1)
 
 
@@ -138,7 +138,7 @@ class AssetRunItemView(BaseModel):
     status_label: str
     blocked_reason: str | None
     attempts: list[AssetAttemptView]
-    actions: list[Literal["retry", "verify", "skip", "not_sent"]]
+    actions: list[Literal["retry", "verify", "skip", "not_sent", "sent_by_hand"]]
 
 
 class AssetRunView(BaseModel):
@@ -196,6 +196,11 @@ class AssetBridgeTask(BaseModel):
     )
     submitted_at: str | None = None
     accepted: bool = Field(default=False, description="O Flow já aceitou o envio (a caixa esvaziou)?")
+    previous_unsent: dict | None = Field(
+        default=None,
+        description="Tentativa anterior do item que ficou “não aceito” e ainda não foi conferida: antes de enviar, a "
+        "extensão olha a grade desde a linha de base dela (attempt_id, number, baseline).",
+    )
 
 
 class AssetNextAction(BaseModel):
@@ -272,6 +277,19 @@ class AssetResultsReport(BaseModel):
     failure: str | None = Field(
         default=None, max_length=1000, description="Recusa, cota, falha ou alerta visível."
     )
+
+
+class AssetRecheck(BaseModel):
+    """Conferência, antes de enviar de novo, da grade desde a tentativa anterior que ficou “não aceito”."""
+
+    results: list[AssetResultSeen] = Field(default_factory=list, max_length=8)
+    pending: int = Field(default=0, ge=0, description="Blocos novos ainda gerando.")
+    new_tiles: int = Field(default=0, ge=0, description="Blocos novos desde a linha de base anterior.")
+
+
+class AssetRecheckDecision(BaseModel):
+    decision: Literal["send", "wait", "found"]
+    message: str
 
 
 class AssetResultsDecision(BaseModel):
