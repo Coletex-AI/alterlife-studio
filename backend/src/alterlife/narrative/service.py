@@ -34,6 +34,7 @@ from ..domain.narrative import (
     NarrativeProposalView,
     NarrativeReadingDoc,
     NarrativeView,
+    OtherShotEvidence,
     StoryContext,
 )
 from ..storage.database import Database, dumps, utc_now
@@ -116,6 +117,76 @@ def _claims(reading: BlockReading) -> list[tuple[str, Claim]]:
         out += [
             (f"characters[{i}:{character.name}].behavior[{j}]", c) for j, c in enumerate(character.behavior)
         ]
+    return out
+
+
+CLAIM_LABELS = {
+    "setting": "Onde",
+    "action": "O que acontece",
+    "initial_state": "Começa",
+    "final_state": "Termina",
+    "narrative_function": "Função na história",
+    "atmosphere": "Atmosfera",
+    "audience_effect": "Efeito no público",
+}
+PERSON_LABELS = {
+    "appearance": "Aparência",
+    "emotion": "Emoção",
+    "intention": "Intenção",
+    "behavior": "Comportamento",
+    "change": "Mudança",
+}
+
+
+def _labeled_claims(reading: BlockReading) -> list[tuple[str, Claim]]:
+    """As afirmações de um bloco com o rótulo que a página História mostra (na mesma ordem da tela)."""
+    out: list[tuple[str, Claim]] = []
+    for name in ("setting", "action", "initial_state", "final_state"):
+        claim = getattr(reading, name)
+        if claim is not None:
+            out.append((CLAIM_LABELS[name], claim))
+    out += [(f"Objeto “{o.name}”" if o.name else "Objeto", o) for o in reading.objects]
+    for name in ("narrative_function", "atmosphere", "audience_effect"):
+        claim = getattr(reading, name)
+        if claim is not None:
+            out.append((CLAIM_LABELS[name], claim))
+    for person in reading.characters:
+        for name in ("appearance", "emotion", "intention"):
+            claim = getattr(person, name)
+            if claim is not None:
+                out.append((f"{person.name} · {PERSON_LABELS[name]}", claim))
+        out += [(f"{person.name} · {PERSON_LABELS['behavior']}", b) for b in person.behavior]
+        if person.change is not None:
+            out.append((f"{person.name} · {PERSON_LABELS['change']}", person.change))
+    return out
+
+
+def other_shot_evidence(doc: NarrativeReadingDoc, snapshot: dict) -> list[OtherShotEvidence]:
+    """Afirmações que usam como evidência um frame que o pacote marcou como provavelmente do plano vizinho.
+
+    A marca é provável (o corte de imagem não coincide com o limite da cena): a afirmação pode estar certa, por
+    exemplo ao descrever a transição. Por isso é aviso na revisão, nunca recusa.
+    """
+    marked = {
+        f["frame_id"]: f
+        for f in snapshot.get("frames", [])
+        if f.get("outro_plano")
+    }
+    if not marked:
+        return []
+    out: list[OtherShotEvidence] = []
+    for reading in doc.blocks:
+        for label, claim in _labeled_claims(reading):
+            for fid in claim.evidence.frame_ids:
+                frame = marked.get(fid)
+                if frame is None or frame["block_id"] != reading.block_id:
+                    continue
+                out.append(
+                    OtherShotEvidence(
+                        block_id=reading.block_id, position=frame["position"], field=label, basis=claim.basis,
+                        text=claim.text, frame_id=fid, time=frame["time"], mark=frame["outro_plano"],
+                    )
+                )  # fmt: skip
     return out
 
 
@@ -313,6 +384,7 @@ def _proposal_view(conn: sqlite3.Connection, row: sqlite3.Row) -> NarrativePropo
         old_version_blocks=old_blocks,
         context_plan=plan,
         context_decision=decision,
+        other_shot_evidence=other_shot_evidence(doc, json.loads(package["snapshot_json"])) if package else [],
         document=doc,
     )
 
@@ -672,6 +744,9 @@ def narrative_view(db: Database, project_id: str) -> NarrativeView:
             "com_leitura": with_reading,
             "pendentes": pending_blocks,
             "sem_leitura": len(entries) - with_reading - pending_blocks,
+            # Leituras esperando decisão, inclusive de cenas que já têm leitura aceita (nova revisão).
+            "leituras_aguardando": len(pending),
+            "blocos_aguardando": sum(1 for e in entries if e.pending_proposals),
         },
         proposals=proposals,
     )

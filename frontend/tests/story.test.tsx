@@ -88,7 +88,7 @@ describe("página História", () => {
       }),
     );
     renderApp(<StoryPage projectId={PROJECT} />);
-    expect(await screen.findByTestId("story-coverage")).toHaveTextContent("0 de 3 blocos lidos · 2 aguardando · 1 sem leitura");
+    expect(await screen.findByTestId("story-coverage")).toHaveTextContent("0 de 3 blocos lidos · 1 leitura aguardando decisão (cenas 01, 02) · 1 sem leitura");
     expect(await screen.findByTestId("story-reviewer")).toHaveTextContent("Claude Code — agente (ensaio técnico) (agente, por delegação)");
     const card = screen.getByTestId("narrative-proposal");
     expect(card).toHaveTextContent("Leitura de Claude Code (MCP)");

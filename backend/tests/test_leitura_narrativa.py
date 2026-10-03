@@ -81,7 +81,10 @@ def test_arquivo_vira_proposta_pendente_sem_duplicar_e_sem_mudar_o_storyboard(se
     assert again.status_code == 200 and again.json()["created"] is False
     view = client.get(f"/api/projects/{piloto}/narrative").json()
     assert view["context"] is None and len(view["proposals"]) == 1
-    assert view["coverage"] == {"blocos": len(ws.blocks), "com_leitura": 0, "pendentes": 2, "sem_leitura": len(ws.blocks) - 2}
+    assert view["coverage"] == {
+        "blocos": len(ws.blocks), "com_leitura": 0, "pendentes": 2, "sem_leitura": len(ws.blocks) - 2,
+        "leituras_aguardando": 1, "blocos_aguardando": 2,
+    }  # fmt: skip
     # Proposta não muda o storyboard (título continua o do bloco).
     assert get_workspace(db, store, piloto).blocks[0].title == b0.title
 

@@ -3,7 +3,7 @@
 import { ArrowRight, Library } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api, errorMessage } from "../../api/client";
-import type { EntityView, LibraryApplyResult, LibraryPlanItem, PlanAction } from "../../api/types";
+import type { EntityView, LibraryApplyResult, LibraryPlanItem, LibraryPlanOccurrence, PlanAction } from "../../api/types";
 import { useToast } from "../../components/feedback";
 import { Button, Callout, cx } from "../../components/ui";
 import { formatDateTime } from "../../lib/time";
@@ -127,6 +127,17 @@ export function LibraryPlanSection({ projectId, version }: { projectId: string; 
   );
 }
 
+const pad = (n: number) => String(n).padStart(2, "0");
+
+/** “Alba (rosa imperial branca)” · cena 06 · aparência “Menina” · 2 frame(s) */
+function occurrenceText(o: LibraryPlanOccurrence): string {
+  const scenes = `${o.positions.length === 1 ? "cena" : "cenas"} ${o.positions.map(pad).join(", ")}`;
+  const labels = o.variants.map((v) => `“${v.label}”`);
+  const looks = labels.length === 0 ? "sem rótulo de aparência" : `${labels.length === 1 ? "aparência" : "aparências"} ${labels.join(", ")}`;
+  const frames = new Set(o.variants.flatMap((v) => v.evidence)).size;
+  return `“${o.name}” · ${scenes} · ${looks} · ${frames} frame(s)`;
+}
+
 function PlanRow({
   item,
   entities,
@@ -184,6 +195,28 @@ function PlanRow({
           </span>
         )}
       </div>
+      {(item.occurrences?.length ?? 0) > 1 && (
+        <div className="small library-plan__aliases" data-testid="plan-aliases">
+          <p>Lida como {item.occurrences!.length} grafias — a mesma ficha, cada uma com o que a leitura disse:</p>
+          <ul className="library-plan__list">
+            {item.occurrences!.map((o) => (
+              <li key={o.key}>{occurrenceText(o)}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {(item.differences?.length ?? 0) > 0 && choice.action !== "create" && (
+        <div className="small library-plan__warn library-plan__differences" data-testid="plan-differences">
+          <p>
+            <strong>Diferença para decidir:</strong>
+          </p>
+          <ul className="library-plan__list">
+            {item.differences!.map((d) => (
+              <li key={d}>{d}</li>
+            ))}
+          </ul>
+        </div>
+      )}
       {choice.action === "create" && item.identity && <p className="small">Identidade: {item.identity}</p>}
       {choice.action === "reuse" && (
         <p className="small muted">

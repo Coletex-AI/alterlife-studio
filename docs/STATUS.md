@@ -1,6 +1,6 @@
 # STATUS — AlterLife Studio
 
-Fonte da verdade para retomada. Atualizado em 03/10/2026 (revisão integrada da rodada 2). **O usuário autorizou seguir com todas as etapas que não
+Fonte da verdade para retomada. Atualizado em 03/10/2026 (teste às cegas da 2.3 e correções dos achados). **O usuário autorizou seguir com todas as etapas que não
 dependem do Windows e deixar as validações no Windows para o final.** As **etapas 4 (MCP e direção por voz), 5
 (Flow assistido) e 6 (montagem) foram entregues e testadas na nuvem** ([etapa 4](#etapa-4--mcp-e-direção-por-voz--entrega-02102026),
 [etapa 5](#etapa-5--flow-assistido--entrega-02102026), [etapa 6](#etapa-6--montagem-linha-do-tempo-prévia-e-capcut--entrega-02102026)),
@@ -1211,6 +1211,91 @@ Achados no percurso e corrigidos na hora:
     fim da cena anterior (não implementado; decisão de produto pendente).
 - Nenhuma mudança de produto, geração ou push nesta tarefa.
 
+### Teste às cegas da 2.3 — resultado e correções (03/10/2026)
+
+**Resultado do teste.**
+- Resposta `resposta-L-b9aa53.json` (Claude, só com os arquivos do pacote) importada **pela interface** na instância
+  do agente (8799): proposta `029c261c`, "por arquivo, resposta ao pacote L-b9aa53", **3 de 3 cenas**.
+- Nenhum aviso de versão antiga; o contexto `null` preservou o contexto aceito. A cena 07 não usou o frame de 37,73 s,
+  e os locutores ficaram todos como "inferido".
+- Relatório e capturas: `pesquisa/teste-as-cegas/importacao-L-b9aa53/RESULTADO.md`.
+- **Não aceita:** `029c261c` continua pendente no projeto real, assim como `6d1bf9e9` (`L-d0db5b`).
+
+**Achados corrigidos.** Cada um foi reproduzido antes da correção: teste vermelho e percurso pela interface com o
+código antigo (`e21768e`, worktree na 8796, cópia dos dados).
+
+1. **Prévia da Biblioteca com grafias separadas.**
+   - Antes: "Alba (rosa imperial branca)" e "rosa branca (Alba)" (o mesmo valia para Luna, Pai e Mãe) apareciam em
+     duas linhas cada, embora apontassem para a mesma ficha. Eram 20 linhas na prévia.
+   - Agora: grafias que apontam para a mesma ficha **por vínculo confirmado** (ligação lembrada ou ficha já vinculada à
+     cena) viram **uma linha**. A seção "Lida como N grafias" mostra, por grafia, as cenas, as aparências e quantos
+     frames. A prévia caiu para 16 linhas.
+   - Ao aplicar, cada grafia fica lembrada na mesma ficha (`narrative_library_map` por chave), então repetir não separa
+     as linhas nem duplica fichas.
+   - O único candidato pré-selecionado e o "Escolha…" **não** são agrupados, para a dúvida não sumir dentro do grupo.
+2. **Frame de outro plano sem aviso.**
+   - Antes: uma resposta que usava como "visto" na cena 07 o frame de 37,73 s (marcado no pacote como "provavelmente
+     ainda o plano da cena 06") era recebida sem nenhum sinal.
+   - Agora: `other_shot_evidence` na proposta, calculado da foto do pacote, lista a afirmação, o campo como a tela
+     mostra, a base, o frame, o instante e a marca.
+   - O cartão mostra "Frame provavelmente de outro plano", e a miniatura vem marcada com "outro plano?".
+   - **Aviso, não recusa:** o texto diz que a marca é provável, não certa, e que a afirmação pode estar certa se
+     descrever a transição. Aceitar continua possível.
+   - Vale também para propostas já importadas, porque o cálculo é feito na leitura e não na importação.
+3. **Contador da História preso em "0 aguardando".**
+   - Antes: contava só as cenas *sem* leitura aceita, então leituras novas de cenas já lidas não apareciam.
+   - Agora: o cabeçalho diz "N leitura(s) aguardando decisão (cenas …)". A API ganhou `coverage.leituras_aguardando` e
+     `coverage.blocos_aguardando`; `pendentes` mantém o sentido antigo.
+   - Conferido pela interface na cópia:
+     - 2 no início;
+     - 3 depois de importar;
+     - 2 depois de descartar;
+     - 1 depois de aceitar.
+   - No projeto real, só leitura: "2 leituras aguardando decisão (cenas 01–08)".
+4. **"vassoura" pré-selecionada como "Vassoura e balde".**
+   - Antes: era o único candidato do mesmo tipo e vinha pré-selecionado, o que poria na cena 06 um balde (e uma xícara
+     de chá) que ela não mostra.
+   - Agora: quando a ficha sugerida traz **no nome** algo que a leitura não cita, a linha fica em "Escolha…". A seção
+     "Diferença para decidir" mostra "traz no nome “balde”…" e o que a identidade descreve a mais ("xícara, chá").
+   - Aplicar sem escolher é recusado. A ficha aprovada nunca é alterada.
+   - Nome igual ("balde de lata" × "Balde de lata") continua pré-selecionado.
+
+**Testes.**
+- Backend: `tests/test_achados_teste_cegas.py`, com 6 testes que falharam antes da correção.
+- Interface: `tests/achados-cegas.test.tsx`, com 6 testes, 5 deles vermelhos antes da correção.
+- Asserções antigas do contador ajustadas em `test_leitura_narrativa.py` e `story.test.tsx`.
+- Suítes: backend **588 passaram**, com 1 falha de ambiente (Playwright Python ausente no venv; ver abaixo); interface
+  **168 passaram**; `tsc --noEmit` e `vite build` sem erro.
+- As 11 falhas por `pytest-asyncio` ausente no venv passam com o pacote instalado numa pasta temporária, como manda a
+  regra de não instalar no venv.
+
+**Validação pela interface (cópias dos dados).**
+- Roteiro `pesquisa/teste-as-cegas/correcoes-L-b9aa53/validar.cjs`, as mesmas ações com o código antigo (8796) e o novo
+  (8797).
+- Resposta de ensaio: `resposta-ensaio-frame-outro-plano.json` usa de propósito o frame de 37,73 s.
+- Só na cópia do código novo, a prévia foi aplicada com "vassoura" decidida como item novo:
+  - 4 rascunhos (tiara, penteadeira, vaso de rosas, vassoura);
+  - as 10 fichas existentes com nome, identidade, estado e revisão iguais;
+  - "Vassoura e balde" ainda vinculada só à cena 07;
+  - nenhum nome repetido.
+- Logs `validar-antes.log`, `validar-depois.log` e `validar-aplicar.log`; capturas em `capturas/` (`antes-*`, `depois-*`
+  e `real-contador-somente-leitura.png`).
+
+**Projeto real.**
+- Propostas, status, documentos, leituras aceitas, contexto e Biblioteca (10 fichas) iguais aos de antes das
+  correções (comparação dos JSON).
+- A 8799 foi reiniciada com o código novo, porque o `frontend/dist` foi reconstruído.
+
+**Permanece pendente.**
+- A leitura **aceita** atual da cena 07 (`09f7887a`, pelo MCP, sem pacote) usa o frame de 37,73 s como evidência do
+  cenário. O aviso novo só vale para respostas a pacote, porque a marca vem da foto do pacote. Avisar também em leituras
+  pelo MCP exigiria calcular a marca pelo corte de imagem atual, e não foi feito.
+- A diferença de nome só pede decisão no caso do único candidato. Com dois ou mais candidatos, a linha já fica em
+  "Escolha…", e a diferença aparece para o primeiro.
+- Decidir as leituras pendentes `029c261c` e `6d1bf9e9` (usuário).
+- Ambiente: o venv não tem `pytest-asyncio` nem o Playwright para Python. Os testes que dependem deles falham sem a
+  pasta temporária.
+
 ## Encerramento do ensaio do piloto — 02/10/2026
 
 **Decisão de Coletex:** encerrar os testes do piloto e seguir com o desenvolvimento. O cartaz `b683f8` e um novo vídeo
@@ -1431,7 +1516,12 @@ custo a definir depois, sem serviço pago. Não é dependência da etapa 3. Índ
 
 ## Próxima ação
 
-0. **Agora:** [teste às cegas da 2.3 preparado](#teste-às-cegas-da-23--preparação-03102026) (pacote `L-b9aa53`, cenas 06–08; roteiro em `pesquisa/teste-as-cegas/ROTEIRO.md`). Aguardando você: enviar a uma conversa nova do Claude, importar e conferir.
+0. **Agora:** [teste às cegas da 2.3 feito e achados corrigidos](#teste-às-cegas-da-23--resultado-e-correções-03102026).
+   - A resposta `L-b9aa53` foi importada (3 de 3 cenas, `029c261c`, pendente).
+   - Corrigidos: grafias da mesma ficha numa linha, aviso de frame de outro plano, contador de leituras aguardando e
+     "vassoura" × "Vassoura e balde" com decisão.
+   - Aguardando você: decidir as leituras `029c261c` e `L-d0db5b`, e as decisões de direção da novela.
+   Antes: [teste às cegas da 2.3 preparado](#teste-às-cegas-da-23--preparação-03102026) (pacote `L-b9aa53`, cenas 06–08).
    Antes: [bloqueios D1–D5 resolvidos](#bloqueios-da-revisão-integrada--d1-a-d5-03102026-madrugada) (vínculo confirmado sem escolha repetida, estratégia de duração na exportação, só direção no texto de geração, propostas superadas, fala que atravessa o limite). Aguardando você: o teste às cegas (separado) e as decisões de direção da novela.
    Antes: [revisão integrada 2.1–2.4](#revisão-integrada-das-entregas-21-24-0203102026-noite) feita (contexto por mudança, versão antiga conferida no aceite, corte × limite no Estúdio e no pacote, três correções do percurso). Aguardando você: o roteiro curto, o teste às cegas, a leitura `L-d0db5b` e as decisões D1–D5.
    Antes: rodada 2 — 2.1, 2.2, 2.4, [pendências da 2.4](#pendências-da-24--correções-antes-da-23-02102026-noite) e **[2.3 entregues](#entrega-23--pacote-de-análise-para-o-claude-sem-mcp--entregue-02102026-noite)** (pacote de análise sem MCP; quem aprovou na Biblioteca/Prompts; duração confirmada × máxima). Aguardando você: o teste às cegas do pacote numa conversa nova do Claude e a revisão da leitura `L-d0db5b`. Pendentes de direção: imagens “Moça”, divisão da cena 07, prompts 04/05.

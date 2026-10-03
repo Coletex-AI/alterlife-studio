@@ -30,6 +30,7 @@ from ..domain.narrative import (
     LibraryPlan,
     PlanItem,
     PlanLink,
+    PlanOccurrence,
     PlanSuggestion,
     PlanVariant,
 )
@@ -51,6 +52,10 @@ RULES = [
     "Vínculo já confirmado (ligação lembrada, ou item parecido já vinculado à mesma cena) é reaproveitado sem nova "
     "escolha. Nome igual sozinho não prova identidade: único candidato vem pré-selecionado para conferir; mais de um "
     "fica em “Escolha…”. Repetir não duplica: a escolha fica gravada.",
+    "Grafias diferentes que apontam para a mesma ficha (vínculo confirmado) ficam numa linha só, com as aparências, "
+    "cenas e evidências de cada uma.",
+    "Ficha parecida que traz no nome algo que a leitura não cita (ex.: um balde que a cena não mostra) não é "
+    "pré-selecionada: a diferença aparece para decidir.",
 ]
 
 
@@ -66,6 +71,121 @@ def _tokens(text: str) -> set[str]:
 def _score(a: str, b: str) -> float:
     ta, tb = _tokens(a), _tokens(b)
     return round(len(ta & tb) / len(ta | tb), 2) if ta and tb else 0.0
+
+
+def _stem(word: str) -> str:
+    w = _norm(word)
+    return w[:-1] if len(w) > 3 and w.endswith("s") else w
+
+
+def _content_words(text: str) -> list[str]:
+    """Palavras com conteúdo (na grafia original, sem repetir), para mostrar a diferença a quem decide."""
+    seen: dict[str, str] = {}
+    for word in re.findall(r"\w+", text or ""):
+        stem = _stem(word)
+        if len(stem) >= 3 and stem not in STOPWORDS and not stem.isdigit():
+            seen.setdefault(stem, word.lower())
+    return list(seen.values())
+
+
+def _differences(d: _Draft, entity: EntityView) -> tuple[list[str], bool]:
+    """O que a ficha sugerida traz e a leitura não cita. Devolve (textos, o nome difere).
+
+    Só o NOME decide: a identidade de uma ficha costuma ser mais rica que a leitura de uma cena; ela aparece como
+    informação, para quem decide ver o que entraria na cena junto com a ficha.
+    """
+    read = {_stem(w) for w in _content_words(" ".join([d.name, d.identity or "", *(a[2] for a in d.appearances)]))}
+    in_name = [w for w in _content_words(entity.name) if _stem(w) not in read]
+    if not in_name:
+        return [], False
+    skip = read | {_stem(w) for w in in_name}
+    in_identity = [w for w in _content_words(entity.identity_spec) if _stem(w) not in skip][:8]
+    scenes = sorted(e.position for e in d.blocks.values())
+    where = ("da cena " if len(scenes) == 1 else "das cenas ") + ", ".join(f"{p:02d}" for p in scenes)
+    out = [
+        f"A ficha “{entity.name}” traz no nome {', '.join(f'“{w}”' for w in in_name)}, que a leitura {where} não "
+        "cita. Usar esta ficha poria isso na cena; a ficha não é alterada."
+    ]
+    if in_identity:
+        out.append(f"A identidade da ficha também descreve: {', '.join(in_identity)}.")
+    return out, True
+
+
+def _merge_same_entity(items: list[PlanItem]) -> list[PlanItem]:
+    """Junta numa linha as grafias da leitura que apontam para a mesma ficha por vínculo confirmado.
+
+    Só vínculo confirmado (ligação lembrada ou ficha já vinculada à cena) agrupa: o único candidato pré-selecionado
+    e o “Escolha…” ficam em linha própria, para a dúvida não sumir dentro do grupo.
+    """
+    groups: dict[str, list[PlanItem]] = {}
+    for item in items:
+        if item.action == "reuse" and item.entity_id and item.link_reason in ("remembered", "linked_scenes"):
+            groups.setdefault(item.entity_id, []).append(item)
+    out: list[PlanItem] = []
+    done: set[str] = set()
+    for item in items:
+        group = groups.get(item.entity_id or "", [])
+        if len(group) < 2 or not any(g is item for g in group):
+            out.append(item)
+            continue
+        if item.entity_id in done:
+            continue
+        done.add(item.entity_id or "")
+        primary = next((i for i in group if _norm(i.name) == _norm(i.entity_name or "")), group[0])
+        variants: dict[str, PlanVariant] = {}
+        for i in group:
+            for v in i.variants:
+                k = _norm(v.label)
+                if k not in variants:
+                    variants[k] = v.model_copy(deep=True)
+                    continue
+                m = variants[k]
+                m.blocks = sorted(set(m.blocks) | set(v.blocks))
+                m.evidence = list(dict.fromkeys(m.evidence + v.evidence))[:8]
+                m.spec = m.spec or v.spec
+                if v.action == "reuse":
+                    m.action, m.variant_id = "reuse", m.variant_id or v.variant_id
+        links: dict[str, PlanLink] = {}
+        for i in group:
+            for link in i.links:
+                links.setdefault(link.block_id, link)
+        names = [i.name for i in group]
+        warnings = [
+            f"Grafias da leitura agrupadas nesta linha: {', '.join(f'“{n}”' for n in names)} — todas são "
+            f"“{primary.entity_name}” (vínculo confirmado)."
+        ]
+        for i in group:
+            warnings += [w for w in i.warnings if w not in warnings]
+        remembered = all(i.remembered for i in group)
+        out.append(
+            primary.model_copy(
+                update={
+                    "remembered": remembered,
+                    "link_reason": "remembered" if remembered else "linked_scenes",
+                    "identity": primary.identity or next((i.identity for i in group if i.identity), None),
+                    "identity_note": primary.identity_note
+                    or next((i.identity_note for i in group if i.identity_note), None),
+                    "variants": list(variants.values()),
+                    "links": sorted(links.values(), key=lambda link: link.position),
+                    "sources": {k: v for i in group for k, v in i.sources.items()},
+                    "stale": [x for i in group for x in i.stale],
+                    "warnings": warnings,
+                    "aliases": names,
+                    "occurrences": [
+                        PlanOccurrence(
+                            key=i.key,
+                            name=i.name,
+                            positions=sorted(link.position for link in i.links),
+                            variants=i.variants,
+                            sources=i.sources,
+                            link_reason=i.link_reason,
+                        )
+                        for i in group
+                    ],
+                }
+            )
+        )
+    return out
 
 
 def _reading_version(view) -> str:
@@ -281,9 +401,19 @@ def build_plan(db: Database, store: MediaStore, project_id: str) -> LibraryPlan:
             if len(linked) == 1:
                 entity, link_reason = entities[linked[0].entity_id], "linked_scenes"
         preselected = False
+        differences: list[str] = []
+        name_differs = False
         if entity is None and d.blocks and len(suggestions) == 1:
             # Único candidato do mesmo tipo: vem pré-selecionado na revisão em lote, com aviso (não comprova identidade).
-            entity, link_reason, preselected = entities[suggestions[0].entity_id], "single_candidate", True
+            # Se a ficha traz no nome algo que a leitura não cita (vassoura × “Vassoura e balde”), pede decisão.
+            candidate = entities[suggestions[0].entity_id]
+            differences, name_differs = _differences(d, candidate)
+            if name_differs:
+                entity = candidate
+            else:
+                entity, link_reason, preselected = candidate, "single_candidate", True
+        elif entity is None and d.blocks and suggestions and suggestions[0].score >= REUSE_SCORE:
+            differences, _ = _differences(d, entities[suggestions[0].entity_id])
         if not d.blocks:
             action = "skip"
             warnings.append("Aparece só no contexto (nenhuma cena lida com ele): não vira item por padrão.")
@@ -303,6 +433,12 @@ def build_plan(db: Database, store: MediaStore, project_id: str) -> LibraryPlan:
             warnings.append(
                 f"Pré-selecionado: “{entity.name}” é o único item parecido do mesmo tipo. Nome parecido não prova "
                 "identidade: confira antes de aplicar (ou troque a escolha)."
+            )
+        elif name_differs and entity is not None:
+            action = "decide"
+            warnings.append(
+                f"Nome parecido com “{entity.name}”, mas a ficha traz o que a leitura não cita (veja a diferença): "
+                "escolha usar a ficha mesmo assim, criar um item novo ou ignorar."
             )
         elif suggestions and suggestions[0].score >= REUSE_SCORE:
             action = "decide"  # mais de um candidato: a ambiguidade fica explícita
@@ -375,12 +511,13 @@ def build_plan(db: Database, store: MediaStore, project_id: str) -> LibraryPlan:
                 sources=sources,
                 stale=stale,
                 warnings=warnings,
+                differences=differences,
             )
         )
     return LibraryPlan(
         project_id=project_id,
         reading_version=_reading_version(view),
-        items=items,
+        items=_merge_same_entity(items),
         left_out=left_out,
         rules=RULES,
         last_application=(
@@ -504,13 +641,15 @@ def apply_plan(
                 )  # fmt: skip
                 links_added += len(added)
             with db.transaction() as conn:
-                conn.execute(
-                    "INSERT INTO narrative_library_map (project_id, item_key, entity_id, sources_json, application_id, "
-                    "updated_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (project_id, item_key) DO UPDATE SET "
-                    "entity_id = excluded.entity_id, sources_json = excluded.sources_json, "
-                    "application_id = excluded.application_id, updated_at = excluded.updated_at",
-                    (project_id, item.key, entity.id, dumps(item.sources), application_id, utc_now()),
-                )
+                # Linha agrupada: cada grafia fica lembrada na mesma ficha (repetir não separa nem duplica).
+                for key, sources in [(o.key, o.sources) for o in item.occurrences] or [(item.key, item.sources)]:
+                    conn.execute(
+                        "INSERT INTO narrative_library_map (project_id, item_key, entity_id, sources_json, "
+                        "application_id, updated_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (project_id, item_key) "
+                        "DO UPDATE SET entity_id = excluded.entity_id, sources_json = excluded.sources_json, "
+                        "application_id = excluded.application_id, updated_at = excluded.updated_at",
+                        (project_id, key, entity.id, dumps(sources), application_id, utc_now()),
+                    )
                 for k, vid in variant_ids.items():
                     conn.execute(
                         "INSERT INTO narrative_variant_map (entity_id, label_key, variant_id, application_id) "

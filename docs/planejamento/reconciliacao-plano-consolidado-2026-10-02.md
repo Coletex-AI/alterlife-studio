@@ -1,4 +1,4 @@
-# Reconciliação do plano consolidado com o código (02/10/2026, noite; revisada em 03/10/2026)
+# Reconciliação do plano consolidado com o código (02/10/2026, noite; revisada em 03/10/2026, depois do teste às cegas)
 
 Plano: `entrega-claude/PLANO-CONSOLIDADO-ALTERLIFE-2026-10-02.md` (o arquivo é de 15:34; o código abaixo é posterior).
 A coluna "Estado" vem do código e dos testes desta data, não do plano. "Testado" quer dizer teste automatizado ou
@@ -37,16 +37,26 @@ Estado conferido na revisão integrada de 03/10/2026 (código, testes e percurso
 | Por bloco: personagens, cenário, objetos, ação, estados, falas, função, evidências | **Feito** (2.1) |
 | Emoção, intenção, comportamento e mudança por personagem; atmosfera × público | **Feito** (2.1) |
 | Separar observado / dito / inferido / proposto | **Feito**, com evidência exigida para visto/dito |
-| Propor Biblioteca em lote, sem duplicar | **Feito** (2.2); desde 03/10, vínculo confirmado sem escolha repetida, único candidato pré-selecionado (D1) |
+| Propor Biblioteca em lote, sem duplicar | **Feito** (2.2); desde 03/10, vínculo confirmado sem escolha repetida, único candidato pré-selecionado (D1); grafias da mesma ficha numa linha só; ficha que traz no nome o que a leitura não cita pede decisão (teste às cegas) |
 | Reimportação sem duplicata; evidência alheia recusada | **Feito** (MCP, arquivo e pacote) |
 | Cobertura (blocos vistos/não vistos) | **Feito** (projeto e pacote; puladas com motivo) |
 | Roteiro estruturado alimentando Biblioteca e prompts | **Feito** (2.2 e 2.4); texto de geração só com direção, dúvidas decididas antes de aprovar (D3) |
 | Resposta baseada em versão antiga | **Feito**: aviso na importação **e** no aceite, com o campo que mudou; aceitar pede confirmação |
-| Limite × corte de imagem | **Feito como evidência** (Estúdio e pacote); nenhum limite é movido sozinho; 14 de 41 cenas da novela têm limite deslocado do corte |
+| Limite × corte de imagem | **Feito como evidência** (Estúdio e pacote); nenhum limite é movido sozinho; 14 de 41 cenas da novela têm limite deslocado do corte; resposta a pacote que usa frame marcado como provável outro plano recebe aviso (não recusa) |
+| Contador da História | **Corrigido** (teste às cegas): conta as leituras aguardando decisão, inclusive de cenas já lidas |
 
-### O que realmente falta (03/10/2026, depois dos bloqueios D1–D5)
+### O que realmente falta (03/10/2026, depois do teste às cegas)
 
-1. **Teste às cegas** do pacote numa conversa nova do Claude (claude.ai): **preparado** em 03/10/2026 (pacote `L-b9aa53`, cenas 06–08, montado pela interface; roteiro em `pesquisa/teste-as-cegas/ROTEIRO.md`). Falta o usuário enviar, importar e conferir.
+1. **Teste às cegas — feito e achados corrigidos** (03/10/2026).
+   - A resposta ao pacote `L-b9aa53` foi recebida (3 de 3 cenas, `029c261c`, pendente), sem aviso de versão antiga.
+   - Corrigidos:
+     - grafias da mesma ficha numa linha;
+     - aviso de frame de outro plano;
+     - contador de leituras aguardando;
+     - "vassoura" × "Vassoura e balde" com decisão.
+   - **Falta:** decidir `029c261c` e `L-d0db5b` (usuário).
+   - **Falta:** aviso de outro plano também para leituras pelo MCP. Hoje vale só para respostas a pacote; a leitura
+     aceita da cena 07 (`09f7887a`) usa o frame de 37,73 s.
 2. **Decisões de direção da novela real** (não são código):
    - limite 06/07: manter 37,60 s ou levar ao corte em 38,00 s pelo Estúdio, que agora mostra a evidência e o bloco dono
      da fala;
@@ -116,7 +126,14 @@ Resolvidos em 03/10/2026 (bloqueios D1–D5):
    - **Testado:** backend 583; interface 162; percurso pela interface na cópia (limite em 38,00 s com "Anda logo."
      atravessando; pacotes `b51c73` e `7fd281`, este byte a byte a revisão aprovada; prévia isolada do bloco 07).
    - **Pendente:** teste às cegas; decisões de direção da novela real.
-7. **Depois (complemento da rodada 1):** revisão agrupada/delegada com registro de delegação. O `actor_kind` de agente
+7. **Teste às cegas da 2.3 — feito; achados corrigidos** (03/10/2026).
+   - Feito: prévia da Biblioteca com uma linha por ficha (grafias com aparências, cenas e evidências); aviso explícito
+     de frame provavelmente de outro plano (provável, não certeza; aceitar continua possível); contador "N leituras
+     aguardando decisão"; diferença "vassoura" × "Vassoura e balde" para decidir, sem mudar a ficha aprovada.
+   - **Testado:** backend 588 (6 novos), com 1 falha de ambiente; interface 168 (6 novos). Percurso pela interface com
+     o código antigo (reprodução) e o novo, em cópias dos dados; prévia aplicada só na cópia.
+   - **Pendente:** decidir `029c261c` e `L-d0db5b`; aviso de outro plano para leituras pelo MCP.
+8. **Depois (complemento da rodada 1):** revisão agrupada/delegada com registro de delegação. O `actor_kind` de agente
    já é gravado desde a 0016.
 
 Fora desta rodada: Colab (investigado à parte, no Antigravity), automação do Flow, Notion, reutilização entre

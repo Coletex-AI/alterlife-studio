@@ -223,6 +223,19 @@ class ContextPlan(BaseModel):
     notes: list[str] = Field(default_factory=list)
 
 
+class OtherShotEvidence(BaseModel):
+    """Afirmação que usa como evidência um frame que o pacote marcou como provavelmente do plano vizinho."""
+
+    block_id: str
+    position: int
+    field: str = Field(description="Onde está a afirmação, como a página História a mostra (ex.: “Onde”).")
+    basis: str
+    text: str
+    frame_id: str
+    time: str
+    mark: str = Field(description="A marca do pacote (provável, não certa).")
+
+
 class NarrativeProposalView(BaseModel):
     id: str
     project_id: str
@@ -264,6 +277,10 @@ class NarrativeProposalView(BaseModel):
     context_decision: dict | None = Field(
         default=None, description="O que foi decidido sobre o contexto desta leitura (aplicado e recusado)."
     )
+    other_shot_evidence: list[OtherShotEvidence] = Field(
+        default_factory=list,
+        description="Afirmações que usam frame marcado no pacote como provavelmente de outro plano (aviso, não recusa).",
+    )
     document: NarrativeReadingDoc
 
 
@@ -298,7 +315,10 @@ class NarrativeView(BaseModel):
         default_factory=list, description="Decisões que montaram o contexto aceito (leitura, quem aceitou, campos)."
     )
     blocks: list[BlockReadingEntry]
-    coverage: dict[str, int] = Field(description="blocos, com_leitura, pendentes, sem_leitura")
+    coverage: dict[str, int] = Field(
+        description="blocos, com_leitura, pendentes (cenas sem leitura aceita com leitura aguardando), sem_leitura, "
+        "leituras_aguardando (propostas pendentes ou parciais) e blocos_aguardando (cenas com leitura aguardando)"
+    )
     proposals: list[NarrativeProposalView]
 
 
@@ -356,6 +376,17 @@ class PlanLink(BaseModel):
     action: Literal["add", "exists", "change"]
 
 
+class PlanOccurrence(BaseModel):
+    """Uma grafia da leitura que aponta para a mesma ficha de outra (linhas agrupadas na prévia)."""
+
+    key: str
+    name: str
+    positions: list[int] = Field(description="Cenas (posição) em que a leitura usa esta grafia.")
+    variants: list[PlanVariant] = Field(default_factory=list)
+    sources: dict[str, str] = Field(default_factory=dict)
+    link_reason: Literal["remembered", "linked_scenes", "single_candidate"] | None = None
+
+
 class PlanItem(BaseModel):
     key: str = Field(description="tipo:nome normalizado — identifica o item da leitura entre aplicações.")
     kind: Literal["character", "setting", "prop"]
@@ -384,6 +415,16 @@ class PlanItem(BaseModel):
         default_factory=list, description="Mudanças da leitura desde a última aplicação."
     )
     warnings: list[str] = Field(default_factory=list)
+    differences: list[str] = Field(
+        default_factory=list,
+        description="O que a ficha sugerida traz e a leitura não cita (ex.: um balde que a cena não mostra).",
+    )
+    aliases: list[str] = Field(
+        default_factory=list, description="Grafias da leitura agrupadas nesta linha (mesma ficha, vínculo confirmado)."
+    )
+    occurrences: list[PlanOccurrence] = Field(
+        default_factory=list, description="Cada grafia agrupada, com as suas aparências, cenas e evidências."
+    )
 
 
 class LibraryPlan(BaseModel):

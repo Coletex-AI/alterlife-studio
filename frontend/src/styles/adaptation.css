@@ -1565,6 +1565,24 @@ label.link-button {
   object-fit: cover;
   border-radius: var(--radius-sm);
 }
+/* Frame que o pacote marcou como provavelmente de outro plano (provável, não certo). */
+.claim__frame--other-shot {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+.claim__frame--other-shot img {
+  outline: 2px dashed var(--warning);
+  outline-offset: 1px;
+}
+.claim__frame-badge {
+  font-size: 0.7rem;
+  line-height: 1;
+  color: var(--warning-text, inherit);
+  white-space: nowrap;
+}
 .block-reading__person {
   margin-top: var(--space-2);
 }
@@ -1614,6 +1632,22 @@ label.link-button {
 }
 .library-plan__warn {
   color: var(--warning-text, inherit);
+}
+.library-plan__aliases p,
+.library-plan__differences p,
+[data-testid="proposal-other-shot"] p {
+  margin: 0 0 2px;
+}
+.library-plan__differences,
+[data-testid="proposal-other-shot"] {
+  padding: 6px 10px;
+  border-left: 3px solid var(--warning);
+  background: var(--warning-soft);
+  border-radius: var(--radius-sm);
+}
+[data-testid="proposal-other-shot"] ul {
+  margin: 0;
+  padding-left: 1.1em;
 }
 .reading-prompts,
 .review-set {

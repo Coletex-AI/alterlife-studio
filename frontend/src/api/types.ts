@@ -1825,7 +1825,22 @@ export interface NarrativeProposal {
   old_version_blocks?: string[];
   context_plan?: NarrativeContextPlan | null;
   context_decision?: { applied: string[]; declined: string[]; by: string; actor_kind: string; at: string } | null;
+  /** Afirmações que usam frame marcado no pacote como provavelmente de outro plano (aviso, não recusa). */
+  other_shot_evidence?: OtherShotEvidence[];
   document: NarrativeDocument;
+}
+
+export interface OtherShotEvidence {
+  block_id: string;
+  position: number;
+  /** Onde está a afirmação, como a página mostra (ex.: "Onde", "Luna · Aparência"). */
+  field: string;
+  basis: NarrativeClaim["basis"];
+  text: string;
+  frame_id: string;
+  time: string;
+  /** A marca do pacote: provável, não certa. */
+  mark: string;
 }
 
 export interface NarrativeBlockEntry {
@@ -1854,7 +1869,9 @@ export interface NarrativeView {
   context_accepted_by?: string | null;
   context_sources?: { proposal_id: string; agent: string; accepted_by: string; actor_kind: string; accepted_at: string; mode: string; applied?: number | null }[];
   blocks: NarrativeBlockEntry[];
-  coverage: { blocos: number; com_leitura: number; pendentes: number; sem_leitura: number };
+  /** pendentes: cenas sem leitura aceita com leitura aguardando; leituras_aguardando: propostas pendentes ou parciais
+   * (inclusive de cenas já lidas); blocos_aguardando: cenas com alguma leitura aguardando. */
+  coverage: { blocos: number; com_leitura: number; pendentes: number; sem_leitura: number; leituras_aguardando?: number; blocos_aguardando?: number };
   proposals: NarrativeProposal[];
 }
 
@@ -1889,6 +1906,20 @@ export interface LibraryPlanItem {
   sources: Record<string, string>;
   stale: string[];
   warnings: string[];
+  /** O que a ficha sugerida traz e a leitura não cita (ex.: um balde que a cena não mostra). */
+  differences?: string[];
+  /** Grafias da leitura agrupadas nesta linha (mesma ficha, vínculo confirmado). */
+  aliases?: string[];
+  occurrences?: LibraryPlanOccurrence[];
+}
+
+export interface LibraryPlanOccurrence {
+  key: string;
+  name: string;
+  positions: number[];
+  variants: LibraryPlanItem["variants"];
+  sources: Record<string, string>;
+  link_reason?: LibraryPlanItem["link_reason"];
 }
 
 export interface LibraryPlan {

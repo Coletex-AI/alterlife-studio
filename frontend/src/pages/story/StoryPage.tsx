@@ -33,7 +33,10 @@ const BASIS: Record<NarrativeClaim["basis"], { label: string; hint: string }> = 
 };
 const CONFIDENCE: Record<NarrativeClaim["confidence"], string> = { alta: "certeza alta", media: "certeza média", baixa: "certeza baixa" };
 
-function ClaimLine({ label, claim, ws }: { label: string; claim?: NarrativeClaim | null; ws: Workspace }) {
+/** Frames que o pacote marcou como provavelmente de outro plano: id → marca (provável, não certa). */
+type OtherShot = Record<string, string>;
+
+function ClaimLine({ label, claim, ws, otherShot }: { label: string; claim?: NarrativeClaim | null; ws: Workspace; otherShot?: OtherShot }) {
   if (!claim) return null;
   const segments = claim.evidence.segment_ids.map((id) => ws.segments.find((s) => s.id === id)).filter(Boolean);
   return (
@@ -46,9 +49,16 @@ function ClaimLine({ label, claim, ws }: { label: string; claim?: NarrativeClaim
       <span className="claim__confidence small muted">{CONFIDENCE[claim.confidence]}</span>
       {(claim.evidence.frame_ids.length > 0 || segments.length > 0) && (
         <span className="claim__evidence">
-          {claim.evidence.frame_ids.map((id) => (
-            <img key={id} src={urls.asset(id)} alt="Frame usado como evidência" loading="lazy" />
-          ))}
+          {claim.evidence.frame_ids.map((id) =>
+            otherShot?.[id] ? (
+              <span key={id} className="claim__frame claim__frame--other-shot" title={`Pacote: ${otherShot[id]}`} data-testid="frame-other-shot">
+                <img src={urls.asset(id)} alt="Frame usado como evidência (provavelmente de outro plano)" loading="lazy" />
+                <span className="claim__frame-badge">outro plano?</span>
+              </span>
+            ) : (
+              <img key={id} src={urls.asset(id)} alt="Frame usado como evidência" loading="lazy" />
+            ),
+          )}
           {segments.map((s) => (
             <q key={s!.id} className="small">
               {s!.text}
@@ -116,35 +126,35 @@ function ContextCard({ context, ws, by }: { context: NarrativeStoryContext; ws: 
   );
 }
 
-function BlockReadingView({ reading, ws }: { reading: NarrativeBlockReading; ws: Workspace }) {
+function BlockReadingView({ reading, ws, otherShot }: { reading: NarrativeBlockReading; ws: Workspace; otherShot?: OtherShot }) {
   return (
     <div className="block-reading">
       <p className="block-reading__title">
         <strong>{reading.title}</strong>
       </p>
       <ul className="claims">
-        <ClaimLine label="Onde" claim={reading.setting} ws={ws} />
-        <ClaimLine label="O que acontece" claim={reading.action} ws={ws} />
-        <ClaimLine label="Começa" claim={reading.initial_state} ws={ws} />
-        <ClaimLine label="Termina" claim={reading.final_state} ws={ws} />
+        <ClaimLine label="Onde" claim={reading.setting} ws={ws} otherShot={otherShot} />
+        <ClaimLine label="O que acontece" claim={reading.action} ws={ws} otherShot={otherShot} />
+        <ClaimLine label="Começa" claim={reading.initial_state} ws={ws} otherShot={otherShot} />
+        <ClaimLine label="Termina" claim={reading.final_state} ws={ws} otherShot={otherShot} />
         {reading.objects.map((o, i) => (
-          <ClaimLine key={`o${i}`} label="Objeto" claim={o} ws={ws} />
+          <ClaimLine key={`o${i}`} label="Objeto" claim={o} ws={ws} otherShot={otherShot} />
         ))}
-        <ClaimLine label="Função na história" claim={reading.narrative_function} ws={ws} />
-        <ClaimLine label="Atmosfera" claim={reading.atmosphere} ws={ws} />
-        <ClaimLine label="Efeito no público" claim={reading.audience_effect} ws={ws} />
+        <ClaimLine label="Função na história" claim={reading.narrative_function} ws={ws} otherShot={otherShot} />
+        <ClaimLine label="Atmosfera" claim={reading.atmosphere} ws={ws} otherShot={otherShot} />
+        <ClaimLine label="Efeito no público" claim={reading.audience_effect} ws={ws} otherShot={otherShot} />
       </ul>
       {reading.characters.map((c) => (
         <div key={c.name} className="block-reading__person">
           <h4>{c.name}</h4>
           <ul className="claims">
-            <ClaimLine label="Aparência" claim={c.appearance} ws={ws} />
-            <ClaimLine label="Emoção" claim={c.emotion} ws={ws} />
-            <ClaimLine label="Intenção" claim={c.intention} ws={ws} />
+            <ClaimLine label="Aparência" claim={c.appearance} ws={ws} otherShot={otherShot} />
+            <ClaimLine label="Emoção" claim={c.emotion} ws={ws} otherShot={otherShot} />
+            <ClaimLine label="Intenção" claim={c.intention} ws={ws} otherShot={otherShot} />
             {c.behavior.map((b, i) => (
-              <ClaimLine key={i} label="Comportamento" claim={b} ws={ws} />
+              <ClaimLine key={i} label="Comportamento" claim={b} ws={ws} otherShot={otherShot} />
             ))}
-            <ClaimLine label="Mudança" claim={c.change} ws={ws} />
+            <ClaimLine label="Mudança" claim={c.change} ws={ws} otherShot={otherShot} />
           </ul>
         </div>
       ))}
@@ -195,6 +205,8 @@ function ProposalCard({
   const withContext = plan !== null && decideContext;
   const contextCount = withContext ? plan.changes.filter((c) => contextChoice.has(c.key)).length : 0;
   const oldBlocks = proposal.old_version_blocks ?? [];
+  const otherShotList = proposal.other_shot_evidence ?? [];
+  const otherShot: OtherShot = Object.fromEntries(otherShotList.map((o) => [o.frame_id, o.mark]));
   const versionNow = proposal.version_changes_now ?? [];
   const pad = (n: number) => String(n).padStart(2, "0");
   /** "da cena 07" / "das cenas 06, 07" */
@@ -288,6 +300,22 @@ function ProposalCard({
           {versionNow.length === 0 && " (Conferido na importação; agora não há diferença nas cenas.)"}
         </p>
       )}
+      {otherShotList.length > 0 && (
+        <div className="small story-proposal__warn" data-testid="proposal-other-shot">
+          <p>
+            <strong>Frame provavelmente de outro plano:</strong> a leitura usa como evidência frame(s) que o pacote {proposal.package_code} marcou como
+            provável plano da cena vizinha (o corte de imagem não coincide com o limite da cena). A marca é provável, não certa: se a afirmação
+            descreve a transição ou o plano anterior, pode estar certa; se descreve a cena como se fosse dela, confira antes de aceitar.
+          </p>
+          <ul>
+            {otherShotList.map((o) => (
+              <li key={`${o.block_id}:${o.field}:${o.frame_id}`}>
+                Cena {String(o.position).padStart(2, "0")} · {o.field} ({BASIS[o.basis].label}): “{o.text}” — frame de {o.time}: {o.mark}.
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {proposal.package_coverage && (
         <p className="small" data-testid="proposal-coverage">
           Cobertura do pacote {proposal.package_code}: {proposal.package_coverage.read.length} de {proposal.package_coverage.in_package} cena(s) lida(s)
@@ -364,7 +392,7 @@ function ProposalCard({
         {proposal.document.blocks.map((b) => (
           <div key={b.block_id} className="story-proposal__preview">
             <p className="mono small">Cena {String(position(b.block_id)).padStart(2, "0")}</p>
-            <BlockReadingView reading={b} ws={ws} />
+            <BlockReadingView reading={b} ws={ws} otherShot={otherShot} />
           </div>
         ))}
       </details>
@@ -382,6 +410,15 @@ function ProposalCard({
       {error && <p className="field-error">{error}</p>}
     </li>
   );
+}
+
+/** “2 leituras aguardando decisão (cenas 06, 07)”: conta as leituras pendentes, inclusive de cenas que já têm leitura
+ * aceita (nova revisão), e diz em que cenas. Servidor antigo sem o campo: conta as propostas pendentes da lista. */
+function waitingText(view: NarrativeView, pendingProposals: number): string {
+  const n = view.coverage.leituras_aguardando ?? pendingProposals;
+  const scenes = view.blocks.filter((b) => b.pending_proposals > 0).map((b) => String(b.position).padStart(2, "0"));
+  const where = n > 0 && scenes.length > 0 ? ` (${scenes.length === 1 ? "cena" : "cenas"} ${scenes.join(", ")})` : "";
+  return `${n} ${n === 1 ? "leitura aguardando" : "leituras aguardando"} decisão${where}`;
 }
 
 export function StoryPage({ projectId }: { projectId: string }) {
@@ -441,7 +478,7 @@ export function StoryPage({ projectId }: { projectId: string }) {
           </p>
         </div>
         <p className="library-summary mono" data-testid="story-coverage" aria-label="Cobertura da leitura">
-          {view.coverage.com_leitura} de {view.coverage.blocos} blocos lidos · {view.coverage.pendentes} aguardando · {view.coverage.sem_leitura} sem leitura
+          {view.coverage.com_leitura} de {view.coverage.blocos} blocos lidos · {waitingText(view, pending.length)} · {view.coverage.sem_leitura} sem leitura
         </p>
       </header>
       <ProjectNav projectId={projectId} area="historia" />
