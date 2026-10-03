@@ -3,7 +3,30 @@
 | Pasta | O que é |
 | --- | --- |
 | [`original/ELTON-FLOW-v1.5.3/`](original/ELTON-FLOW-v1.5.3/) | Cópia **intacta** da ELTON FLOW 1.5.3, de [Elton Machado](https://www.youtube.com/@eltonmachadoIA), como veio no pacote do usuário (`integracao-flow-1.5.3-para-claude.zip`). Os SHA-256 de cada arquivo estão em [`original/ELTON-FLOW-v1.5.3.sha256`](original/ELTON-FLOW-v1.5.3.sha256) e o `.gitattributes` guarda os bytes como estão. Não é a pasta "v2" do usuário (aquela é a versão 1.3.4). |
-| [`alterlife-flow/`](alterlife-flow/) | **AlterLife Flow 1.5.3-alterlife.1**: versão adaptada, num lugar separado, que fala com o estúdio. É a que se instala para usar a fila. |
+| [`alterlife-flow/`](alterlife-flow/) | **AlterLife Flow 1.5.3-alterlife.2**: versão adaptada, num lugar separado, que fala com o estúdio. É a que se instala para usar a fila e a inspeção da tela. |
+
+**Navegador:** por enquanto, o caminho é a extensão no **Microsoft Edge**, onde a conta do Flow já está logada.
+- **CDP fora:** o Google recusa o login no perfil separado do Chrome que o modo CDP pede.
+- **Testada no Edge 154 desta máquina (03/10/2026), com um Flow simulado:**
+  - a extensão carrega sem ajuste;
+  - o estúdio aceita a origem do Edge;
+  - o vínculo, o batimento e a inspeção funcionam.
+- **Não conferido:** o Flow real.
+
+### Edge, passo a passo (instalar ou atualizar)
+1. Feche e abra de novo o estúdio (`scripts\start.ps1`), para ele ter a versão nova.
+2. No Edge, abra `edge://extensions`.
+3. **Se a AlterLife Flow já está lá:** clique em **Recarregar** (↻) no cartão dela e pule para o passo 6.
+4. **Se não está:** ligue **Modo de desenvolvedor** (canto da página) → **Carregar descompactada** → escolha a pasta
+   `...\alterlife-studio\extensao\alterlife-flow`. O script `scripts\extensao-flow.ps1 -Navegador edge` mostra esse
+   caminho, copia para a área de transferência e abre a página de extensões.
+5. Se a ELTON FLOW original estiver instalada, **desative-a**.
+6. Abra o projeto do Flow (`flow.google.com/project/…`) e recarregue a aba (F5).
+7. Com a aba do Flow à frente, clique no ícone da **AlterLife Flow** (se não aparecer, está no menu de extensões, o
+   quebra-cabeça). Abre o painel lateral.
+8. **Primeira vez:** clique em **Conectar ao Estúdio**. No estúdio, em **Produção**, aparece o pedido com o mesmo
+   código de 4 letras; confira e clique em **Autorizar esta extensão**. **Se já estava vinculada,** o painel mostra
+   “Conectado”.
 
 O original não traz arquivo de licença. A adaptação mantém o crédito ao autor no painel, no manifesto e nos
 comentários do código, e é para uso pessoal do usuário. Antes de distribuí-la a terceiros, confirme a permissão com o
@@ -82,7 +105,38 @@ vincular de novo.
 8. Um envio em andamento fica com quem o enviou. Se a extensão (ou o Chrome) que enviou sumiu, **Procurar de novo**
    libera a busca para outro consumidor da mesma fila, sem reenviar.
 
-## Modo CDP (opcional, sem a extensão)
+## Inspeção da tela do Flow (só leitura)
+
+No painel da extensão, cartão **Inspeção da tela**, o botão **“Inspecionar a tela do Flow (não envia)”**:
+- **Lê a página do projeto aberto:**
+  - campos (do campo de digitação, só o tamanho do texto);
+  - botões, marcando os que parecem enviar, criar ou gerar;
+  - menus e opções visíveis;
+  - imagens e vídeos;
+  - o menu à esquerda;
+  - o **texto já visível da conversa** (suas mensagens e as respostas do assistente), para comparar com o texto do
+    pacote.
+- **Rede:** anota por 10 s só o **método e o caminho** das chamadas da própria página, sem query string, cabeçalhos ou
+  corpo.
+- **Captura:** tira a captura da aba.
+- **Salva no estúdio**, em `pesquisa\inspecao-flow\`, como `inspecao-<data>-<hora>-<id>.json` e `.png`. A Produção
+  mostra as inspeções recebidas.
+
+**Travas:**
+- não clica, não foca, não digita, não cola e não anexa;
+- não toca no campo do prompt;
+- botões de enviar, criar ou gerar são só marcados;
+- nada de cookies ou tokens;
+- não roda com a fila trabalhando.
+
+**Para a captura funcionar,** abra o painel clicando no ícone da extensão **com a aba do Flow à frente**: o Edge só
+deixa capturar a aba nesse caso. Sem isso, a inspeção é salva sem captura e o painel avisa; um print com Win+Shift+S
+resolve.
+
+## Modo CDP (fora por enquanto)
+
+O Google recusa o login no perfil separado do Chrome que este modo pede, com ou sem a depuração ligada (relato do
+usuário, 03/10/2026). O caminho é a extensão no Edge. O texto abaixo fica como referência.
 
 Instale com `scripts\start.ps1 -ComCDP` (acrescenta o Playwright; a extensão não precisa dele). Abra o Chrome com
 `--remote-debugging-port=9222`, abra o projeto do Flow e clique em **Iniciar worker** no estúdio. O worker não liga

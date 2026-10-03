@@ -1,6 +1,6 @@
 # STATUS — AlterLife Studio
 
-Fonte da verdade para retomada. Atualizado em 03/10/2026 (**[acabamento da tela da cena](#acabamento-da-tela-da-cena-03102026--entregue): textos sem “importar em Produção”, uso provisório com critérios recolhidos e “Concluir a revisão”, exigências de imagem e conjunto em Prompts percorridos pela interface; cena 07 preparada para o Flow ([levantamento](planejamento/cena-07-imagens-para-o-flow-2026-10-03.md))**; **[tela da cena entregue](#tela-da-cena-03102026--entregue): uma cena por vez — próximo passo, roteiro de produção (o que vai para a geração) separado da leitura do original, elenco com aparência e imagem de cada um, importação e revisão ali; conjunto com imagem gerada pede nota e marca uso provisório; validada numa cópia de ensaio nas cenas 06–08 com arquivos sintéticos (procuras 10 → 1)**; **[situação no fim do dia](#situação-em-03102026-fim-do-dia--antigravity-encerrado-próxima-etapa-simplificação-do-estúdio): retorno externo validado só com arquivos sintéticos; validação audiovisual real pendente; Antigravity encerrado; sem geração nem Colab nesta etapa; próxima etapa proposta: tela por cena**; esteira entregue; **rodada 3 — adaptação —**, **rodada 3.1 — referência por aparência, dependências de imagens e títulos —** e **rodada 3.2 — idade da aparência e rever decisões pela Esteira — encerradas**: validadas pela interface nas cenas 06–08 até o pacote de vídeo `73e425` e o pacote de imagens `47c94d`; **retorno da geração externa entregue e ajustado** (uso provisório × revisão concluída; exigências da tarefa; [ajustes](#ajustes-do-retorno--uso-provisório--revisão-concluída-e-exigências-da-tarefa-03102026--encerrada); importar, verificar e revisar pela interface; validado só em cópia de ensaio com arquivos sintéticos; [seção](#retorno-da-geração-externa--importar-verificar-e-revisar-pela-interface-03102026--entregue)); imagens e vídeo reais pendentes; ver [a rodada 3.2](#rodada-32--idade-da-aparência-e-rever-decisões-pela-esteira-03102026--encerrada), [a rodada 3.1](#rodada-31--referência-por-aparência-dependências-de-imagens-e-títulos-de-produção-03102026--encerrada) e [a rodada 3](#adaptação-com-elenco-próprio-ou-reutilizado-rodada-3-03102026--rodada-encerrada)). **O usuário autorizou seguir com todas as etapas que não
+Fonte da verdade para retomada. Atualizado em 03/10/2026 (**[extensão no Edge e inspeção da tela do Flow](#extensão-no-edge-e-inspeção-da-tela-do-flow-03102026--entregue): CDP fora; inspeção só de leitura testada no Edge com Flow simulado; falta a inspeção no Flow real (a tela de conversa pode reescrever o texto)**; **[cena 07 com mídia real, em andamento](#cena-07-com-mídia-real-03102026--em-andamento): 5 imagens reais importadas e revisadas; textos da 2ª leva aguardam aprovação; 2 correções registradas para depois**; **[acabamento da tela da cena](#acabamento-da-tela-da-cena-03102026--entregue): textos sem “importar em Produção”, uso provisório com critérios recolhidos e “Concluir a revisão”, exigências de imagem e conjunto em Prompts percorridos pela interface; cena 07 preparada para o Flow ([levantamento](planejamento/cena-07-imagens-para-o-flow-2026-10-03.md))**; **[tela da cena entregue](#tela-da-cena-03102026--entregue): uma cena por vez — próximo passo, roteiro de produção (o que vai para a geração) separado da leitura do original, elenco com aparência e imagem de cada um, importação e revisão ali; conjunto com imagem gerada pede nota e marca uso provisório; validada numa cópia de ensaio nas cenas 06–08 com arquivos sintéticos (procuras 10 → 1)**; **[situação no fim do dia](#situação-em-03102026-fim-do-dia--antigravity-encerrado-próxima-etapa-simplificação-do-estúdio): retorno externo validado só com arquivos sintéticos; validação audiovisual real pendente; Antigravity encerrado; sem geração nem Colab nesta etapa; próxima etapa proposta: tela por cena**; esteira entregue; **rodada 3 — adaptação —**, **rodada 3.1 — referência por aparência, dependências de imagens e títulos —** e **rodada 3.2 — idade da aparência e rever decisões pela Esteira — encerradas**: validadas pela interface nas cenas 06–08 até o pacote de vídeo `73e425` e o pacote de imagens `47c94d`; **retorno da geração externa entregue e ajustado** (uso provisório × revisão concluída; exigências da tarefa; [ajustes](#ajustes-do-retorno--uso-provisório--revisão-concluída-e-exigências-da-tarefa-03102026--encerrada); importar, verificar e revisar pela interface; validado só em cópia de ensaio com arquivos sintéticos; [seção](#retorno-da-geração-externa--importar-verificar-e-revisar-pela-interface-03102026--entregue)); imagens e vídeo reais pendentes; ver [a rodada 3.2](#rodada-32--idade-da-aparência-e-rever-decisões-pela-esteira-03102026--encerrada), [a rodada 3.1](#rodada-31--referência-por-aparência-dependências-de-imagens-e-títulos-de-produção-03102026--encerrada) e [a rodada 3](#adaptação-com-elenco-próprio-ou-reutilizado-rodada-3-03102026--rodada-encerrada)). **O usuário autorizou seguir com todas as etapas que não
 dependem do Windows e deixar as validações no Windows para o final.** As **etapas 4 (MCP e direção por voz), 5
 (Flow assistido) e 6 (montagem) foram entregues e testadas na nuvem** ([etapa 4](#etapa-4--mcp-e-direção-por-voz--entrega-02102026),
 [etapa 5](#etapa-5--flow-assistido--entrega-02102026), [etapa 6](#etapa-6--montagem-linha-do-tempo-prévia-e-capcut--entrega-02102026)),
@@ -1410,6 +1410,127 @@ do lote. Backups automáticos: `studio-v20-20261003T040118Z` antes da migração
 - **Cenas 01–05:** têm próxima ação na esteira (prévia da Biblioteca com "noite de chuva" e "bicho na janela", prompts
   04/05 desatualizados). Ficaram fora desta validação.
 - **Outras 33 cenas:** sem leitura; a esteira mostra "a esteira não inventa a cena".
+
+### Extensão no Edge e inspeção da tela do Flow (03/10/2026) — ENTREGUE
+
+**Situação:** a inspeção está implementada e testada no Edge com um Flow simulado. O código está sem commit (o commit
+desta rodada é só dos documentos e do STATUS). Nada foi gerado, nenhum crédito foi gasto e o Flow real não foi aberto
+pelo agente.
+
+**Decisão do usuário:** o CDP saiu, porque o Google recusa o login no perfil separado do Chrome. O caminho é a extensão
+AlterLife Flow no **Microsoft Edge** do usuário. Proposta revista:
+[`integracao-flow-pacotes-2026-10-03.md`](planejamento/integracao-flow-pacotes-2026-10-03.md).
+
+**O que mudou**
+- **Extensão `1.5.3-alterlife.2`:** botão **“Inspecionar a tela do Flow (não envia)”** no painel. Ele lê os elementos da
+  página e anota, por 10 s, só o método e o caminho das chamadas de rede.
+  - **O que lê:** campos (do campo de digitação, só o tamanho), botões (marcando os que parecem enviar), menus,
+    imagens, vídeos, o menu à esquerda e o **texto visível da conversa**.
+  - **Captura:** tira a captura da aba quando o Edge deixa (permissão `activeTab`).
+  - **Travas:** nenhuma chamada de clique, foco, digitação ou anexo (um teste confere); fila parada.
+  - **Arquivos:** `inspect.js` (novo), `service-worker.js`, `sidepanel.*` e `manifest.json`.
+- **Estúdio:**
+  - rotas `POST /api/ponte/inspecoes` (relatório) e `/api/ponte/inspecoes/{id}/captura` (PNG, até 12 MB), só para a
+    extensão vinculada;
+  - limpeza de novo no servidor: query string, chaves de credencial, data URL e textos longos (os textos da conversa e
+    das mídias até 6000 caracteres);
+  - grava em `pesquisa\inspecao-flow\` (`ALTERLIFE_INSPECTION_DIR` muda isso);
+  - `GET /api/flow-inspecoes` alimenta a lista na Produção.
+- **`extensao/LEIA-ME.md`:** passo a passo para o Edge, a inspeção e o CDP marcado como fora.
+
+**Testado**
+- **No Edge 154 desta máquina** (perfil temporário, Flow simulado respondido localmente, estúdio numa cópia, em
+  `pesquisa\extensao-edge\`):
+  - a extensão carrega sem ajuste;
+  - o estúdio aceita a origem `chrome-extension://` do Edge;
+  - vínculo com o código de conferência e batimento com a escuta ligada funcionam;
+  - a inspeção salva no estúdio com zero ações na página e o campo do prompt intacto;
+  - o “Criar” saiu marcado como “parece enviar”;
+  - a rede ficou anotada sem query, e a conversa chegou inteira.
+- **A captura não foi conferida:** no teste o painel não é aberto pelo ícone, então o Edge recusa. A mensagem do painel
+  explica como fazer.
+- **Backend:** 623 passaram, 1 pulado, 1 xfail.
+- **Interface:** 204 passaram. São novos os testes da inspeção, num DOM simulado.
+
+**Pendências e riscos**
+- **Tela de conversa:** o Flow pode reescrever o texto enviado. A inspeção no projeto com as imagens de hoje deve
+  mostrar isso. Até resolver, a fila automática não deve enviar.
+- **Peças herdadas que contornam proteções do Google** (`hijack_bypass.js`, `AL_MINT_RECAPTCHA`, `AL_BATCH_RPC`, o
+  token CSRF no batimento, `transports/experimental/bearer.py` e `fingerprint.py`): a proposta não as usa, e o
+  agente recomenda retirá-las. A decisão é do usuário.
+
+### Cena 07 com mídia real (03/10/2026) — EM ANDAMENTO
+
+Primeira validação do retorno com mídia real: imagens geradas pelo usuário no Flow. Nos dados reais, pela instância do
+agente (8799), registrado como agente, sempre com autorização explícita do usuário. Nada foi gerado pelo estúdio, e
+nenhuma cena foi atualizada ou exportada. Registros em `C:\Users\Coletex\Desktop\AlterLife Studio\pesquisa\`:
+`pacote-objetos-cena-07\`, `ficha-alba\`, `retorno-real-cena-07\` e `textos-2a-leva\`.
+
+**Feito nos dados reais**
+- **Pacote de imagens `6f2dbb`:** penteadeira e “Vassoura e balde”, sem exigência de resolução.
+- **Alba, “Quem é” (revisão 2):** o rosto passou a ser desenhado na própria lichia, sem rosto humano e com corpo de
+  bonequinho. A ficha foi aprovada; a redação foi aprovada pelo usuário. Antes, o texto (“alto aberto… como um
+  penteado”, “pele clara”) gerava rosto humano dentro de um capuz de lichia.
+- **Pacote de imagens `be9fc9`:** só a Alba principal. No `47c94d`, o R02 (Alba antiga) ficou “não gere por este
+  item”.
+- **Importação pela tela da cena 07:** 5 JPG 768×1376, cobrindo `47c94d` R03 (Mãe), R04 (Sala), `6f2dbb` R01/R02 e
+  `be9fc9` R01 (Alba).
+  - Todos ligados pelo prefixo; verificação técnica sem pendências.
+  - Revisão concluída com os 4 critérios em OK. A avaliação visual foi do usuário, como a nota registra.
+  - Os 3 arquivos da Alba antiga não foram importados.
+- **Decisões por aparência** (do usuário, registradas pela tela da cena):
+  - Mãe “Vestido rosado”: apoio de identidade;
+  - Alba “Moça” e “Moça de vestido de gala”: preparar a imagem certa;
+  - Alba “Menina” (cena 06): preparar (ver a 2ª leva abaixo).
+
+**2ª leva (textos aprovados pelo usuário e aplicados; fichas aprovadas pelo agente)**
+- **Decisões, registradas antes dos textos:**
+  - Alba “Menina”: preparar a imagem certa;
+  - Luna “Moça”: passou de apoio para preparar.
+  - A ordem importa: depois que o “Quem é” muda, a Esteira não pergunta mais o uso da principal.
+- **Alba “Quem é” (revisão 3):** saiu “braços e pernas roliços, mãos pequenas”, “simples e arredondado” e
+  “proporções de pessoa de verdade”. As proporções agora ficam em cada aparência.
+- **Aparências (revisão 2):**
+  - Alba “Moça” e “Moça de vestido de gala”: alta e esguia, cabeça com cerca de 1/4 da altura;
+  - Alba “Menina”: cabeça com cerca de 1/3 da altura;
+  - Mãe “Vestido rosado”: igual à imagem;
+  - Luna “Moça”: esguia, cabeça com cerca de 1/4 da altura.
+- **Pacote de imagens `2ba76e`:** Alba “Menina”, “Moça”, “Gala” e Luna “Moça”, sem exigência de resolução.
+  - Cada item leva a principal como “apoio de identidade”, sem prompt de edição.
+  - Os prompts das cenas 06–08 continuam desatualizados, sem atualização nem exportação.
+  - Ensaio prévio numa cópia em `textos-2a-leva\02-ensaio.log`.
+- **Luna “Menina” (revisão 2, aprovada pelo usuário):** cabeça com cerca de 1/3 da altura, como a Alba “Menina”. A
+  decisão “preparar” já valia desde a rodada 3.2.
+  - Pacote de imagens `97c45e`, só com ela e sem exigência de resolução; a principal vai como apoio de identidade.
+  - O `47c94d` R01 ficou “não gere por este item”.
+- **2ª leva importada pela tela das cenas 06, 07 e 08 e revisada** (5 JPG; verificação técnica sem pendências):
+  - `2ba76e` R01, R02 e R03 (tentativa 2): Alba “Menina”, “Moça” e “Gala”, com os 4 critérios em OK;
+  - `2ba76e` R04: Luna “Moça”, com ressalva na identidade (“cabeça com ~36% da altura, acima dos ~25% pedidos”);
+  - `97c45e` R01 (tentativa 2): Luna “Menina”, com ressalva na identidade (“talo mais alto que o da imagem
+    principal”);
+  - nota de todas: “Avaliação visual feita pelo usuário (03/10/2026)”;
+  - ficaram fora, por ordem do usuário: `2ba76e` R03 tentativa 1 e `97c45e` R01 tentativa 1.
+- **Prompts das cenas 06, 07 e 08 atualizados para a revisão 7**, pela tela de cada cena, sem aprovar nem exportar.
+  - No texto, mudaram só a Identidade (fichas novas) e a linha de apoio: agora só a Mãe vai como apoio.
+  - O próximo passo das três é “Aprovar em conjunto”.
+  - Comparação em `pesquisa\retorno-real-2a-leva\04-diff.log`.
+- **Achado: no máximo 4 imagens por cena** (escolha automática, `AUTO_SIZE = 4`). Nas três cenas vão Alba, Luna, Mãe e
+  Pai; Sala, penteadeira e vassoura ficam só no texto. Para levá-las é preciso escolher à mão as imagens da cena, o
+  que é uma decisão do usuário.
+- **Proposta de integração automática com o Flow**, não implementada:
+  [`integracao-flow-pacotes-2026-10-03.md`](planejamento/integracao-flow-pacotes-2026-10-03.md).
+
+**Correções registradas para depois**
+1. **Confirmação da importação some.** Na tela da cena, a lista de confirmação da importação (“✓ arquivo…”) desaparece
+   porque a tela recarrega logo depois. As tentativas aparecem certas no elenco.
+2. **Imagem aprovada vira “bloqueada” quando a ficha muda depois** (visto na cópia).
+   - Ao editar o “Quem é” da Alba, o item do pacote que gerou a imagem principal fica desatualizado.
+   - A tentativa importada passa a falhar em “Ligação à tarefa” (“verificação técnica bloqueia a aprovação”), mas
+     continua “revisão concluída e aprovada”.
+   - A Esteira passa a tratar a principal como bloqueada e deixa de perguntar o uso dela nas aparências, enquanto o
+     prompt de imagem das aparências continua anexando-a como apoio.
+   - Falta decidir a regra: uma imagem já aprovada deve continuar valendo quando a ficha muda depois? E a tela deve
+     mostrar o motivo de forma coerente.
 
 ### Acabamento da tela da cena (03/10/2026) — ENTREGUE
 
