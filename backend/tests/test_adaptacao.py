@@ -437,6 +437,14 @@ def test_titulo_da_cena_passa_pelo_glossario_no_texto_e_no_pacote(settings, db, 
     _walk(client, derived, ids)
     prompts, listing = texts()
     one, two = prompts[ids[0]], prompts[ids[1]]
+    # Na esteira, a cena mostra o título de produção (o do pacote) e guarda o original como referência.
+    scene = _scene(client, derived, ids[0])
+    assert scene["production_title"] == "A jabuticaba varre" and scene["title"] == "A rosa negra varre"
+    approved = [d for r in client.get(f"/api/projects/{derived}/pipeline/runs").json() for s in r["steps"]
+                if s["kind"] == "aprovar_conjunto" for d in s["details"]]  # fmt: skip
+    assert any(
+        d.startswith("Cena 02 — A jabuticaba varre") and "A rosa negra varre" in d for d in approved
+    ), approved
     assert one["text"].startswith("Bloco 02 — A jabuticaba varre (") and two["text"].startswith(
         "Bloco 03 — A lichia pede chá ("
     )
@@ -477,3 +485,264 @@ def test_nenhuma_rota_repetida(settings):
         for method in getattr(route, "methods", None) or ()
     )
     assert [r for r, n in routes.items() if n > 1] == []
+
+
+# ------------------------------------------------------------------ rodada 3.1: referências, dependências e títulos
+
+
+def _scene(client, project_id, block_id):
+    scenes = client.get(f"/api/projects/{project_id}/pipeline").json()["scenes"]
+    return next(s for s in scenes if s["block_id"] == block_id)
+
+
+def _until(client, project_id, block_id, kind, rounds=12):
+    """Executa a esteira numa cena até a próxima ação ser `kind` (escolhas respondidas como na esteira)."""
+    from test_esteira import _answers
+
+    for _ in range(rounds):
+        scene = _scene(client, project_id, block_id)
+        if scene["next"] is None or scene["next"]["kind"] == kind:
+            return scene
+        out = client.post(
+            f"/api/projects/{project_id}/pipeline/run",
+            json={"block_ids": [block_id], "expected": {block_id: scene["next"]["kind"]},
+                  "choices": _answers(scene) if scene["next"]["needs_choice"] else []},
+        )  # fmt: skip
+        assert out.status_code == 200 and all(s["ok"] for s in out.json()["steps"]), out.text
+    raise AssertionError(f"a esteira não chegou a {kind}")
+
+
+def _package(client, scene):
+    import io
+    import zipfile
+
+    raw = client.get(f"/api/flow-exports/{scene['package']['export_id']}/package.zip").content
+    archive = zipfile.ZipFile(io.BytesIO(raw))
+    manifest = json.loads(archive.read("manifesto.json"))
+    item = next(i for i in manifest["items"] if i["block_id"] == scene["block_id"])
+    return item, archive.read("prompts.txt").decode("utf-8")
+
+
+def _import_images(client, db, store, project_id, package):
+    """Uma imagem “gerada” por item do pacote de imagens (aqui, um frame qualquer), importada pelo prefixo."""
+    from alterlife.projects.service import resolve_file
+
+    frame = next(f for f in get_workspace(db, store, project_id).frames)
+    with db.read() as conn:
+        row = conn.execute("SELECT * FROM assets WHERE id = ?", (frame.id,)).fetchone()
+        roots = {r["id"]: r["package_root"] for r in conn.execute("SELECT id, package_root FROM imports")}
+    content = resolve_file(store, row, roots).read_bytes()
+    for each in package["items"]:
+        out = client.post(
+            f"/api/projects/{project_id}/asset-results", content=content,
+            headers={"content-type": "application/octet-stream", "X-Nome-Arquivo": f"{each['file_prefix']}_tentativa1.jpg"},
+        )  # fmt: skip
+        assert out.status_code in (200, 201), out.text
+
+
+def _derived_scene_two(client, db, store, source, person):
+    ws = get_workspace(db, store, source)
+    _accept(
+        client,
+        source,
+        {"project_id": source, "agent": "Claude (teste)", "blocks": [_reading(ws, ws.blocks[1])]},
+    )
+    derived = _derive(client, source)
+    for body in (
+        person,
+        {"role_key": "setting:sala da casa", "decision": "new", "new": {"name": "Cozinha", "identity_spec": "Cozinha simples de azulejos."}},
+        {"role_key": "prop:vassoura", "decision": "new", "new": {"name": "vassoura de palha", "identity_spec": "Vassoura de palha."}},
+    ):  # fmt: skip
+        out = client.post(f"/api/projects/{derived}/adaptation/roles", json=body)
+        assert out.status_code == 200, out.text
+    return derived, get_workspace(db, store, derived).blocks[1]
+
+
+def test_imagem_principal_nao_vale_como_imagem_da_aparencia(settings, db, store, piloto):  # noqa: F811
+    """A imagem principal (ex.: a adulta) não vai como imagem exata de outra aparência (ex.: menina): a esteira mostra a
+    diferença e pede uma decisão por aparência — usar como apoio de identidade, retirar ou preparar a imagem certa —,
+    e o pacote registra a decisão, sem declarar consistência visual."""
+    from alterlife.domain.models import Decision, SubjectType
+    from alterlife.library.asset_prompts import asset_prompts
+    from alterlife.library.service import library_view, record_library_decision
+    from test_biblioteca import png
+    from test_esteira import _walk
+
+    client = TestClient(create_app(settings), base_url=BASE)
+    six = next(e for e in library_view(db, store, piloto).entities if e.name == "6 verde")
+    # A imagem principal do 6 verde é gerada pelo pacote de imagens (como a da jabuticaba) e aprovada na origem.
+    export = client.post(f"/api/projects/{piloto}/asset-exports",
+                         json={"art_direction": "Animação 3D cinematográfica, luz suave.", "items": [{"entity_id": six.id}]})  # fmt: skip
+    assert export.status_code == 201, export.text
+    imported = client.post(
+        f"/api/projects/{piloto}/asset-results", content=png(64, 96, (20, 160, 40)),
+        headers={"content-type": "application/octet-stream", "x-nome-arquivo": f"{export.json()['items'][0]['file_prefix']}_tentativa1.png"},
+    )  # fmt: skip
+    assert imported.status_code in (200, 201), imported.text
+    record_library_decision(db, store, SubjectType.LIBRARY_REFERENCE, imported.json()["reference_id"], 1,
+                            Decision.APPROVED, "Coletex")  # fmt: skip
+    derived, dblock = _derived_scene_two(client, db, store, piloto, {
+        "role_key": "character:moca de rosa negra", "decision": "other_project", "source_entity_id": six.id, "name": "Seis",
+        "appearances": [{"original_label": "Moça", "new_variant": {"name": "Moça de avental", "variant_spec": "Moça jovem, de avental."}}],
+    })  # fmt: skip
+    seis = next(e for e in library_view(db, store, derived).entities if e.name == "Seis")
+    variant = next(v for v in seis.variants if v.name == "Moça de avental")
+    key = f"{seis.id}:{variant.id}"
+
+    scene = _until(client, derived, dblock.id, "decidir_referencias")
+    assert scene["next"] and scene["next"]["kind"] == "decidir_referencias", scene["next"]
+    choice = next(c for c in scene["choices"] if c["kind"] == "referencia")
+    assert choice["key"] == key and [o["value"] for o in choice["options"]] == [
+        "apoio",
+        "remover",
+        "preparar",
+    ]
+    assert "aparência principal" in choice["question"] and "Moça de avental" in choice["question"]
+    images = next(s for s in scene["stages"] if s["key"] == "imagens")
+    assert images["status"] == "escolha" and images["blocking"] is True
+    assert choice["suggestion"] == "preparar"  # a imagem da aparência já pode ser preparada
+
+    # “Usar como apoio” (escolhido na esteira): vai com a função certa, o texto avisa o modelo e o pacote registra.
+    out = client.post(f"/api/projects/{derived}/pipeline/run", json={
+        "block_ids": [dblock.id], "expected": {dblock.id: "decidir_referencias"},
+        "choices": [{"block_id": dblock.id, "kind": "referencia", "key": key, "value": "apoio", "note": "Rosto e cores servem."}],
+    })  # fmt: skip
+    assert out.status_code == 200 and out.json()["steps"][0]["ok"], out.text
+    view = _walk(client, derived, [dblock.id])
+    scene = next(s for s in view["scenes"] if s["block_id"] == dblock.id)
+    assert scene["production"] == "pacote_pronto", scene["blocker"]
+    item, listing = _package(client, scene)
+    sent = [r for r in item["reference_versions"] if r["entity_name"] == "Seis"]
+    assert len(sent) == 1 and sent[0]["use"] == "apoio_identidade" and sent[0]["appearance_of"] == "principal"
+    assert sent[0]["role_label"].startswith("Apoio de identidade: Seis")
+    decided = next(d for d in item["appearance_references"] if d["entity_name"] == "Seis")
+    assert decided["variant_name"] == "Moça de avental" and decided["decision"] == "apoio"
+    assert decided["actor"] == settings.reviewer_name and decided["actor_kind"] == settings.reviewer_kind
+    assert item["reference_mode"] == "parcial"
+    assert any(g.startswith("Seis") and "apoio de identidade" in g for g in item["identity_gaps"])
+    assert "não da aparência “Moça de avental”" in item["text"]
+    assert "Consistência visual NÃO validada" in listing and "Apoio de identidade: Seis" in listing
+    first = scene["package"]["code"]
+
+    # Mudar a decisão desatualiza o prompt; a esteira atualiza, aprova e o pacote novo vai sem a imagem.
+    out = client.post(f"/api/projects/{derived}/appearance-references",
+                      json={"entity_id": seis.id, "variant_id": variant.id, "decision": "remover"})  # fmt: skip
+    assert out.status_code == 200, out.text
+    assert _scene(client, derived, dblock.id)["next"]["kind"] == "atualizar_prompt"
+    view = _walk(client, derived, [dblock.id])
+    scene = next(s for s in view["scenes"] if s["block_id"] == dblock.id)
+    item, _ = _package(client, scene)
+    assert scene["package"]["code"] != first
+    assert not [r for r in item["reference_versions"] if r["entity_name"] == "Seis"]
+    assert any(g.startswith("Seis") and "retirada" in g for g in item["identity_gaps"])
+    assert "não da aparência" not in item["text"]
+
+    # “Preparar a imagem certa”: o prompt de imagem da aparência não é mais edição da principal (que manteria altura e
+    # proporções) e o vídeo da cena espera a imagem aprovada.
+    out = client.post(f"/api/projects/{derived}/appearance-references",
+                      json={"entity_id": seis.id, "variant_id": variant.id, "decision": "preparar"})  # fmt: skip
+    assert out.status_code == 200, out.text
+    view = _walk(client, derived, [dblock.id])
+    scene = next(s for s in view["scenes"] if s["block_id"] == dblock.id)
+    production = next(s for s in scene["stages"] if s["key"] == "producao")
+    assert scene["production"] != "pacote_pronto" and production["status"] == "externo"
+    assert "Moça de avental" in production["summary"], production
+    assert scene["next"] is None and "Aguarda a imagem certa" in scene["blocker"]
+    asset = next(i for i in asset_prompts(db, store, derived).items if i.key == key)
+    assert "Edição de imagem" not in asset.text and "Apoio de identidade" in asset.text
+    assert any("Moça de avental" in i["label"] for i in view["image_packages"][0]["items"])
+
+
+def test_imagem_principal_de_que_a_aparencia_depende_entra_na_esteira(settings, db, store, piloto):  # noqa: F811
+    """A aparência depende da imagem principal: a esteira põe a principal no pacote de imagens (pode gerar agora), mostra
+    a aparência aguardando a referência aprovada e, quando ela chega, oferece a aparência no pacote seguinte."""
+    from test_esteira import _walk
+
+    client = TestClient(create_app(settings), base_url=BASE)
+    derived, dblock = _derived_scene_two(client, db, store, piloto, {
+        "role_key": "character:moca de rosa negra", "decision": "new", "new": {"name": "Lichia", "identity_spec": "Lichia de casca rosada."},
+        "appearances": [{"original_label": "Moça", "new_variant": {"name": "Moça de gala", "variant_spec": "Vestido de gala."}}],
+    })  # fmt: skip
+
+    scene = _until(client, derived, dblock.id, "exportar_imagens")
+    images = next(s for s in scene["stages"] if s["key"] == "imagens")
+    assert images["status"] == "pronto", images
+    assert any(d.startswith("Pode gerar agora: Personagem: Lichia —") for d in images["details"]), images[
+        "details"
+    ]
+    assert any(d.startswith("Aguarda referência aprovada: Lichia [Moça de gala]") for d in images["details"])
+    assert "Prompt de imagem: Personagem: Lichia" in scene["next"]["summary"]
+
+    view = _walk(client, derived, [dblock.id])
+    first = view["image_packages"][0]
+    labels = [i["label"] for i in first["items"]]
+    assert "Personagem: Lichia" in labels and not any("Moça de gala" in label for label in labels)
+    images = next(s for s in _scene(client, derived, dblock.id)["stages"] if s["key"] == "imagens")
+    assert any(d.startswith("Gerar fora e importar: Lichia [principal]") for d in images["details"]), images
+
+    # A principal volta gerada e é aprovada no conjunto: a aparência fica pronta e vai no pacote seguinte.
+    # Com a principal chegando, a aparência fica só com a imagem principal: a esteira pergunta o uso e sugere preparar a
+    # imagem certa (o prompt de imagem da aparência fica pronto quando a principal for aprovada).
+    _import_images(client, db, store, derived, first)
+    choice = next(c for c in _scene(client, derived, dblock.id)["choices"] if c["kind"] == "referencia")
+    assert choice["suggestion"] == "preparar" and "Moça de gala" in choice["label"]
+    view = _walk(client, derived, [dblock.id])
+    assert view["image_packages"][0]["code"] != first["code"]
+    assert any("Moça de gala" in i["label"] for i in view["image_packages"][0]["items"])
+
+
+def test_cena_que_espera_a_imagem_certa_fica_registrada_no_pacote_do_trecho(settings, db, store, piloto):  # noqa: F811
+    """Trecho com duas aparências sem imagem própria: uma vai com a principal como apoio, a outra espera a imagem certa.
+    O pacote único do trecho leva a primeira e registra a segunda como fora do pacote, com o motivo e a decisão."""
+    import io
+    import zipfile
+
+    from alterlife.domain.models import Decision, SubjectType
+    from alterlife.library.service import library_view, record_library_decision
+    from test_biblioteca import png
+    from test_esteira import _walk
+
+    client = TestClient(create_app(settings), base_url=BASE)
+    six = next(e for e in library_view(db, store, piloto).entities if e.name == "6 verde")
+    export = client.post(f"/api/projects/{piloto}/asset-exports",
+                         json={"art_direction": "Animação 3D cinematográfica, luz suave.", "items": [{"entity_id": six.id}]})  # fmt: skip
+    imported = client.post(
+        f"/api/projects/{piloto}/asset-results", content=png(64, 96, (20, 160, 40)),
+        headers={"content-type": "application/octet-stream", "x-nome-arquivo": f"{export.json()['items'][0]['file_prefix']}_tentativa1.png"},
+    )  # fmt: skip
+    record_library_decision(db, store, SubjectType.LIBRARY_REFERENCE, imported.json()["reference_id"], 1,
+                            Decision.APPROVED, "Coletex")  # fmt: skip
+    ws = get_workspace(db, store, piloto)
+    docs = [
+        _reading(ws, ws.blocks[1], label="Moça"),
+        {**_reading(ws, ws.blocks[2], label="Menina"), "title": "A menina varre"},
+    ]
+    _accept(client, piloto, {"project_id": piloto, "agent": "Claude (teste)", "blocks": docs})
+    derived = _derive(client, piloto)
+    for body in (
+        {"role_key": "character:moca de rosa negra", "decision": "other_project", "source_entity_id": six.id, "name": "Seis",
+         "appearances": [{"original_label": "Moça", "new_variant": {"name": "Moça de avental", "variant_spec": "Moça jovem, de avental."}},
+                         {"original_label": "Menina", "new_variant": {"name": "Menina", "variant_spec": "Menina de uns 6 anos."}}]},
+        {"role_key": "setting:sala da casa", "decision": "new", "new": {"name": "Cozinha", "identity_spec": "Cozinha simples."}},
+        {"role_key": "prop:vassoura", "decision": "new", "new": {"name": "vassoura de palha", "identity_spec": "Vassoura de palha."}},
+    ):  # fmt: skip
+        assert client.post(f"/api/projects/{derived}/adaptation/roles", json=body).status_code == 200
+    seis = next(e for e in library_view(db, store, derived).entities if e.name == "Seis")
+    looks = {v.name: v.id for v in seis.variants}
+    for name, decision in (("Moça de avental", "apoio"), ("Menina", "preparar")):
+        out = client.post(f"/api/projects/{derived}/appearance-references",
+                          json={"entity_id": seis.id, "variant_id": looks[name], "decision": decision})  # fmt: skip
+        assert out.status_code == 200, out.text
+    ids = [b.id for b in get_workspace(db, store, derived).blocks[1:3]]
+
+    view = _walk(client, derived, ids)
+    scenes = {s["block_id"]: s for s in view["scenes"]}
+    assert scenes[ids[0]]["production"] == "pacote_pronto" and scenes[ids[1]]["production"] != "pacote_pronto"
+    raw = client.get(f"/api/flow-exports/{scenes[ids[0]]['package']['export_id']}/package.zip").content
+    archive = zipfile.ZipFile(io.BytesIO(raw))
+    manifest = json.loads(archive.read("manifesto.json"))
+    assert [i["block_id"] for i in manifest["items"]] == [ids[0]]
+    waiting = next(s for s in manifest["skipped"] if s["block_id"] == ids[1])
+    assert "aguardando a imagem certa" in waiting["reason"] and "“Menina”" in waiting["reason"]
+    listing = archive.read("prompts.txt").decode("utf-8")
+    assert "Fora deste pacote:" in listing and "Bloco 03" in listing and "preparar a imagem certa" in listing

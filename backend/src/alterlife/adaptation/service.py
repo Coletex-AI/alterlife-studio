@@ -248,6 +248,15 @@ def load_adaptation(conn: sqlite3.Connection, project_id: str) -> Adaptation | N
     return out
 
 
+def production_titles(conn: sqlite3.Connection, project_id: str, titles: dict[str, str]) -> dict[str, str]:
+    """Título de produção de cada cena (bloco → título): o da leitura pelo glossário da adaptação. É o que vai no texto
+    de geração e no pacote; a leitura e o título da cena não mudam. Sem adaptação, é o próprio título."""
+    adaptation = load_adaptation(conn, project_id)
+    if adaptation is None:
+        return dict(titles)
+    return {block_id: adapt_text(title, adaptation.glossary) for block_id, title in titles.items()}
+
+
 def original_traces(text: str, adaptation: Adaptation) -> list[tuple[str, str]]:
     """Termos do original que ainda aparecem no texto (termo, como a adaptação chama)."""
     # O que já é da adaptação (nomes novos e equivalentes) não conta como resto do original: “vassoura de palha” não

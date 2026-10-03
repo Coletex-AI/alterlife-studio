@@ -36,6 +36,13 @@ class ExportedReference(BaseModel):
     sha256: str
     caption: str = ""
     role_label: str = Field(default="", description="Função da imagem na geração, ex.: “Personagem: Maria”.")
+    use: str = Field(
+        default="aparencia",
+        description="aparencia: imagem da aparência da cena | apoio_identidade: imagem de outra aparência, só apoio.",
+    )
+    appearance_of: str | None = Field(
+        default=None, description="De que aparência é a imagem (“principal” ou o nome da aparência)."
+    )
     file: str | None = Field(
         default=None, description="Caminho dentro do pacote (ausente se o arquivo faltou)."
     )
@@ -47,6 +54,14 @@ class FlowExportItem(BaseModel):
         description="completo | parcial | texto | sem_personagens: personagens com imagem de identidade no pacote.",
     )
     identity_gaps: list[str] = Field(default_factory=list, description="Personagens que vão só pelo texto (e por quê).")
+    appearance_references: list[dict] = Field(
+        default_factory=list,
+        description="Aparências sem imagem própria: a decisão sobre a imagem principal (apoio, remover, preparar), quem e quando.",
+    )
+    visual_consistency: str = Field(
+        default="nao_validada",
+        description="O estúdio não valida consistência visual: só o resultado gerado e revisado.",
+    )
     duration_fit: dict | None = Field(default=None, description="A cena cabe no clipe do modelo? Opções se não.")
     stale_reason: str | None = Field(
         default=None, description="O prompt mudou ou perdeu a aprovação depois desta exportação."

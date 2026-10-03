@@ -119,3 +119,72 @@ describe("esteira: projeto derivado e pacote único", () => {
     expect(run).toHaveBeenCalledWith(PROJECT, expect.objectContaining({ block_ids: ["b8"], trecho_ids: ["b7", "b8"], export_together: true, export_mode: "adaptation" }));
   });
 });
+
+describe("esteira: referência por aparência e título de produção", () => {
+  function setup(scenes: PipelineScene[]) {
+    vi.spyOn(api, "getProject").mockResolvedValue({ ...workspace(), project: { ...workspace().project, derived_from_project_id: "p0", derived_from_name: "Novela" } });
+    vi.spyOn(api, "pipelineRuns").mockResolvedValue([]);
+    vi.spyOn(api, "adaptationRoles").mockResolvedValue({ project_id: PROJECT, roles: [], glossary: [], decided: 0, undecided: 0 });
+    vi.spyOn(api, "libraryCatalog").mockResolvedValue([]);
+    vi.spyOn(api, "getLibrary").mockResolvedValue({ project_id: PROJECT, entities: [], counts: {}, suggestions_available: false } as never);
+    vi.spyOn(api, "pipeline").mockResolvedValue(view(scenes, { adaptation: true }));
+    return vi.spyOn(api, "runPipeline").mockResolvedValue({ run_id: "r", steps: [], skipped: [], message: "ok" });
+  }
+
+  const moca = {
+    kind: "referencia" as const,
+    key: "luna:moca",
+    label: "Imagem de “Luna (jabuticaba)” — aparência “Moça”",
+    question: "A única imagem de “Luna (jabuticaba)” é da aparência principal, não da aparência “Moça”. Ela não é a imagem desta aparência: o que fazer com ela?",
+    options: [
+      { value: "apoio", label: "Usar como apoio de identidade (rosto, cores, acabamento); idade, roupa e proporções pelo texto" },
+      { value: "remover", label: "Retirar a imagem: a aparência vai só pelo texto" },
+      { value: "preparar", label: "Preparar a imagem certa desta aparência (o vídeo da cena espera a imagem aprovada)" },
+    ],
+    suggestion: null,
+    context: ["Imagem disponível: “Gerada no Flow — Jabuticaba” — aparência principal de “Luna (jabuticaba)”."],
+  };
+  const decide = { kind: "decidir_referencias" as const, stage: "imagens", label: "Decidir o uso da imagem principal", summary: [moca.label], needs_choice: true };
+
+  it("mostra o título de produção (o do pacote) e o original como referência", async () => {
+    setup([scene({ block_id: "b7", position: 7, title: "O pai manda a rosa negra varrer", production_title: "O pai manda a jabuticaba varrer" })]);
+    renderApp(<PipelinePage projectId={PROJECT} />);
+    expect(await screen.findByTestId("pipeline-scene-title")).toHaveTextContent("O pai manda a jabuticaba varrer");
+    expect(screen.getByTestId("pipeline-scene-original")).toHaveTextContent("Título original (leitura): O pai manda a rosa negra varrer");
+  });
+
+  it("mostra na cena o que pode ser gerado agora e o que aguarda uma referência aprovada", async () => {
+    const images = {
+      key: "imagens" as const, label: "Imagens", status: "pronto" as const, summary: "2 prompt(s) de imagem prontos para o pacote", warnings: [],
+      details: ["Pode gerar agora: Personagem: Alba (lichia) — dela depende a aparência “Menina”", "Aguarda referência aprovada: Alba (lichia) [Menina] — Gere, importe e aprove primeiro a imagem de “Alba (lichia)”."],
+    };
+    setup([scene({ block_id: "b6", position: 6, stages: [{ key: "leitura", label: "Leitura", status: "ok", summary: "Aceita", details: [], warnings: [] }, images] })]);
+    renderApp(<PipelinePage projectId={PROJECT} />);
+    const list = await screen.findByTestId("pipeline-images");
+    expect(list).toHaveTextContent("Pode gerar agora: Personagem: Alba (lichia) — dela depende a aparência “Menina”");
+    expect(list).toHaveTextContent("Aguarda referência aprovada: Alba (lichia) [Menina]");
+  });
+
+  it("a decisão sobre a imagem principal vale para a aparência em todas as cenas do lote", async () => {
+    const user = userEvent.setup();
+    const run = setup([
+      scene({ block_id: "b7", position: 7, next: decide, choices: [moca] }),
+      scene({ block_id: "b8", position: 8, next: decide, choices: [moca] }),
+    ]);
+    renderApp(<PipelinePage projectId={PROJECT} />);
+    const cards = await screen.findAllByTestId("pipeline-scene");
+    expect(screen.getByRole("button", { name: /^Executar lote \(0\)/ })).toBeDisabled();
+    await user.click(within(cards[0]!).getByRole("radio", { name: /Usar como apoio de identidade/ }));
+    // A mesma pergunta na cena 08 fica respondida: uma decisão por aparência.
+    expect(within(cards[1]!).getByRole("radio", { name: /Usar como apoio de identidade/ })).toBeChecked();
+    await user.type(within(cards[0]!).getByRole("textbox", { name: `Nota da decisão: ${moca.label}` }), "Rosto e cores servem");
+    await user.click(screen.getByRole("button", { name: /^Executar lote \(2\)/ }));
+    expect(run).toHaveBeenCalledWith(PROJECT, expect.objectContaining({
+      block_ids: ["b7", "b8"],
+      choices: [
+        { block_id: "b7", kind: "referencia", key: "luna:moca", value: "apoio", note: "Rosto e cores servem" },
+        { block_id: "b8", kind: "referencia", key: "luna:moca", value: "apoio", note: "Rosto e cores servem" },
+      ],
+    }));
+  });
+});

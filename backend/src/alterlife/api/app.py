@@ -149,6 +149,7 @@ from ..domain.production import (
 )
 from ..domain.prompts import (
     AdaptationOverview,
+    AppearanceSupport,
     BlockAdaptation,
     DoubtDecision,
     DurationDecision,
@@ -183,8 +184,9 @@ from ..imports.url import validate_public_url
 from ..integrations import local_tools
 from ..jobs import service as jobs_service
 from ..jobs.worker import Worker
-from ..library import asset_prompts
+from ..library import appearance_refs, asset_prompts
 from ..library import service as library
+from ..library.appearance_refs import AppearanceReferenceDecide
 from ..library.images import MAX_REFERENCE_IMAGE_BYTES
 from ..media.compat import create_compat_copy, frame_file, media_file
 from ..media.ffmpeg import probe_ffmpeg
@@ -1290,6 +1292,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     def post_apply(project_id: str, body: ApplyIn) -> ApplyResult:
         return adapting.apply_adaptation(db, store, project_id, body, actor, settings.reviewer_kind)
+
+    @app.post(
+        "/api/projects/{project_id}/appearance-references",
+        tags=["adaptação"],
+        response_model=AppearanceSupport,
+        operation_id="decide_appearance_reference",
+        responses=ERRORS,
+        summary="Aparência sem imagem própria: o que fazer com a imagem principal (apoio, retirar, preparar a certa)",
+    )
+    def post_appearance_reference(project_id: str, body: AppearanceReferenceDecide) -> AppearanceSupport:
+        return appearance_refs.decide(db, project_id, body, actor, settings.reviewer_kind)
 
     @app.get(
         "/api/library/catalog",

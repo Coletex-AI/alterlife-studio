@@ -40,6 +40,7 @@ from ..domain.production import (
 )
 from ..domain.timecode import format_seconds_ptbr
 from ..exports.storyboard import slugify
+from ..library.appearance_refs import SHORT as APPEARANCE_SHORT
 from ..library.images import clean_original_name, inspect_image
 from ..media.probe import find_ffmpeg, probe_media
 from ..projects.service import get_workspace, resolve_file
@@ -217,12 +218,25 @@ def create_flow_export(
             )
         elif any(d["decision"] is None for d in prompt.reading_doubts):
             reason = "dúvidas da leitura sem decisão (locutor, identidade ou ação): resolva ou assuma em Prompts"
+        elif any(b.kind == "appearance" for b in prompt.blockers):
+            reason = (
+                "imagem principal no lugar de outra aparência, sem decisão: decida na Esteira (usar como apoio de "
+                "identidade, retirar ou preparar a imagem certa)"
+            )
+        elif waiting := [
+            c for c in prompt.dependencies.cast if c.support and c.support.decision == "preparar"
+        ]:
+            reason = (
+                "aguardando a imagem certa de "
+                + ", ".join(f"“{c.entity_name}” na aparência “{c.variant_name}”" for c in waiting)
+                + " (decisão: preparar a imagem certa); gere, importe e aprove a imagem, e atualize o prompt"
+            )
         if reason or prompt is None:
             skipped.append(
                 SkippedBlock(
                     block_id=block.id,
                     block_position=block.position,
-                    block_title=block.title,
+                    block_title=prompt.dependencies.block_title if prompt else block.title,
                     reason=reason or "",
                 )
             )
@@ -249,7 +263,7 @@ def create_flow_export(
         # As imagens escolhidas no prompt, na ordem; o limite do modelo vale aqui e o que sobra é listado.
         for order, (cast, ref) in enumerate(pairs, start=1):
             path = file_of(ref.asset_id)
-            label = role_label(cast, cast.entity_id in essentials)
+            label = role_label(cast, cast.entity_id in essentials, ref)
             # Nome legível: ordem de anexo + função, para casar com a lista de prompts.txt ao anexar no Flow.
             name = f"referencias/{item_code}/{order}-{slugify(label)}{path.suffix}" if path else None
             if order > sent_count:
@@ -272,30 +286,65 @@ def create_flow_export(
                     sha256=ref.sha256,
                     caption=ref.caption,
                     role_label=label,
+                    use="apoio_identidade" if ref.scope == "principal" else "aparencia",
+                    appearance_of="principal"
+                    if ref.scope == "principal"
+                    else (cast.variant_name or "principal"),
                     file=name,
                 )
             )
-        # Referências de identidade: personagem do elenco sem imagem enviada vai só pelo texto — dito claramente.
-        sent_entities = {r.entity_id for r in refs}
+        # Referências de identidade: personagem do elenco sem imagem DA APARÊNCIA vai só pelo texto, ou com a imagem
+        # principal só como apoio de identidade — dito claramente, com a decisão registrada.
         excluded_entities = {r.entity_id for r in excluded}
         gaps: list[str] = []
         people = [c for c in prompt.dependencies.cast if c.entity_kind == "character"]
+        exact = 0
         for person in people:
-            if person.entity_id in sent_entities:
-                continue
+            sent = [r for r in refs if r.entity_id == person.entity_id]
             look = f" — aparência “{person.variant_name}”" if person.variant_name else ""
-            why = (
-                "a imagem ficou fora desta operação (limite do modelo)"
-                if person.entity_id in excluded_entities
-                else "sem imagem aprovada desta aparência"
+            who = (
+                f" (decisão de {person.support.actor}: {APPEARANCE_SHORT[person.support.decision]})"
+                if person.support
+                else ""
             )
+            if any(r.use == "aparencia" for r in sent):
+                exact += 1
+                continue
+            if sent:
+                gaps.append(
+                    f"{person.entity_name}{look}: sem imagem própria desta aparência; vai a imagem da aparência "
+                    f"principal só como apoio de identidade{who}; idade, roupa e proporções pelo texto."
+                )
+                continue
+            if person.entity_id in excluded_entities:
+                why = "a imagem ficou fora desta operação (limite do modelo)"
+            elif person.support and person.support.decision == "remover":
+                why = f"imagem principal retirada{who}"
+            else:
+                why = "sem imagem aprovada desta aparência"
             gaps.append(f"{person.entity_name}{look}: {why}; vai só pelo texto.")
+        sent_people = {r.entity_id for r in refs} & {p.entity_id for p in people}
         mode = (
             "sem_personagens" if not people
-            else "texto" if len(gaps) == len(people)
-            else "parcial" if gaps
-            else "completo"
+            else "texto" if not sent_people
+            else "completo" if exact == len(people)
+            else "parcial"
         )  # fmt: skip
+        appearance_refs = [
+            {
+                "entity_id": c.entity_id, "entity_name": c.entity_name, "variant_id": c.variant_id,
+                "variant_name": c.variant_name,
+                "images": [r.reference_id for r in c.references if r.scope == "principal"],
+                "decision": c.support.decision if c.support else None,
+                "decision_label": APPEARANCE_SHORT[c.support.decision] if c.support else None,
+                "actor": c.support.actor if c.support else None,
+                "actor_kind": c.support.actor_kind if c.support else None,
+                "at": c.support.at if c.support else None, "note": c.support.note if c.support else "",
+            }
+            for c in prompt.dependencies.cast
+            if c.variant_id and any(r.scope == "principal" for r in c.references)
+            and not any(r.scope != "principal" for r in c.references)
+        ]  # fmt: skip
         fit = None
         if data.media_kind == "video":
             fit = duration_fit(
@@ -346,6 +395,7 @@ def create_flow_export(
                 reference_warnings=warnings,
                 reference_mode=mode,
                 identity_gaps=gaps,
+                appearance_references=appearance_refs,
                 duration_fit=fit,
                 composition_frame=frame_name,
             )
@@ -433,8 +483,19 @@ def create_flow_export(
             }.get(item.reference_mode, ""),
             *[f"  - {g}" for g in item.identity_gaps],
             *(
+                ["Aparências sem imagem própria (decisão registrada):"]
+                + [
+                    f"  - {a['entity_name']} — “{a['variant_name']}”: {a['decision_label'] or 'sem decisão'}"
+                    + (f" (por {a['actor']}, {a['at']})" if a["actor"] else "")
+                    for a in item.appearance_references
+                ]
+                if item.appearance_references
+                else []
+            ),
+            *(
                 [
-                    "Consistência visual NÃO validada: sem imagem, o modelo inventa a aparência a partir do texto."
+                    "Consistência visual NÃO validada: sem a imagem da aparência, o modelo tira a aparência do texto "
+                    "(e, com apoio de identidade, só o rosto, as cores e o acabamento da imagem)."
                 ]
                 if item.identity_gaps
                 else []
@@ -447,6 +508,13 @@ def create_flow_export(
             ),
             "",
         ]
+    # Cenas com prompt, pedidas e fora deste pacote, com o motivo (ex.: esperando a imagem certa de uma aparência).
+    # As que nem têm prompt ficam só no manifesto, para a lista não esconder o que importa.
+    held = [s for s in skipped if s.reason != "sem prompt"]
+    if held:
+        lines.append("Fora deste pacote:")
+        lines += [f"  - Bloco {s.block_position:02d} — {s.block_title}: {s.reason}" for s in held]
+        lines.append("")
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as archive:
         archive.writestr("manifesto.json", json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")

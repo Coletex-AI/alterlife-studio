@@ -115,7 +115,27 @@ def _criar(db, store, project_id, position, fields=None):
     )
 
 
+def _apoio_onde_falta(db, project_id):
+    """Antes da rodada 3.1 a imagem principal ia como imagem das aparências sem imagem própria; nestes testes ela segue
+    como apoio de identidade, por decisão registrada (“apoio”)."""
+    from alterlife.library.appearance_refs import AppearanceReferenceDecide, decide, needs_decision
+    from alterlife.library.queries import load_library
+    from alterlife.storyboard.queries import decisions_by_subject
+
+    with db.read() as conn:
+        lib = load_library(conn, project_id, decisions=decisions_by_subject(conn, project_id))
+        pending = [
+            (v["entity_id"], v["id"])
+            for v in lib.variants.values()
+            if needs_decision(lib, v["entity_id"], v["id"])
+        ]
+    for entity_id, variant_id in pending:
+        decide(db, project_id, AppearanceReferenceDecide(entity_id=entity_id, variant_id=variant_id, decision="apoio"),
+               "Coletex", "human")  # fmt: skip
+
+
 def _criar_aprovado(db, store, project_id, position):
+    _apoio_onde_falta(db, project_id)
     prompt = _criar(db, store, project_id, position, fields=ESSENCIAIS)
     outcome = record_prompt_decision(db, prompt.id, prompt.revision, Decision.APPROVED, "Coletex")
     assert outcome.review.state == ReviewState.APPROVED
@@ -229,12 +249,15 @@ def test_aprovar_exige_bloco_elenco_imagens_e_campos(db, store):
     attach_reference(db, store, six.id, ReferenceAttach(asset_id=asset.id))
     prompt = _criar(db, store, project_id, 1)
     kinds = sorted(b.kind for b in prompt.blockers)
-    assert kinds == ["block", "entity", "field", "reference", "variant"] and not prompt.can_approve
+    # “appearance”: a variante vinculada não tem imagem própria; a principal no lugar dela pede decisão.
+    assert (
+        kinds == ["appearance", "block", "entity", "field", "reference", "variant"] and not prompt.can_approve
+    )
     field = next(b for b in prompt.blockers if b.kind == "field")
     assert field.message == "Preencha antes de aprovar: câmera."  # estilo veio da biblioteca
     with pytest.raises(InvalidOperation) as error:
         record_prompt_decision(db, prompt.id, 1, Decision.APPROVED, "Coletex")
-    assert error.value.code == "prompt_blocked" and len(error.value.details["blockers"]) == 5
+    assert error.value.code == "prompt_blocked" and len(error.value.details["blockers"]) == 6
     # Rejeitar não exige nada.
     rejected = record_prompt_decision(db, prompt.id, 1, Decision.REJECTED, "Coletex", "câmera indefinida")
     assert rejected.review.state == ReviewState.REJECTED
@@ -242,11 +265,22 @@ def test_aprovar_exige_bloco_elenco_imagens_e_campos(db, store):
     _aprovar_biblioteca(db, store, project_id)
     block = _blocos(db, store, project_id)[0]
     record_decision(db, SubjectType.STORYBOARD_BLOCK, block.id, 1, Decision.APPROVED, "Coletex")
-    prompt = update_prompt(db, prompt.id, 1, PromptFieldsPatch(camera="Plano americano, câmera parada."))
+    # A imagem principal vai como apoio de identidade da variante (decisão por aparência): o prompt passa a usá-la.
+    from alterlife.library.appearance_refs import AppearanceReferenceDecide, decide
+
+    variant_id = next(b.subject_id for b in prompt.blockers if b.kind == "appearance")
+    decide(db, project_id, AppearanceReferenceDecide(entity_id=six.id, variant_id=variant_id, decision="apoio"),
+           "Coletex", "human")  # fmt: skip
+    prompt = refresh_prompt(
+        db, prompt.id,
+        PromptRefresh(expected_revision=1, expected_block_revision=1, entity_versions=_versoes(db, block.id), mode="keep_fields"),
+    )  # fmt: skip
+    prompt = update_prompt(db, prompt.id, 2, PromptFieldsPatch(camera="Plano americano, câmera parada."))
     assert prompt.can_approve and prompt.blockers == []
-    approved = record_prompt_decision(db, prompt.id, 2, Decision.APPROVED, "Coletex")
+    assert "Imagem de apoio de 6 verde" in prompt.text
+    approved = record_prompt_decision(db, prompt.id, 3, Decision.APPROVED, "Coletex")
     assert approved.recorded and approved.review.state == ReviewState.APPROVED
-    assert not record_prompt_decision(db, prompt.id, 2, Decision.APPROVED, "Coletex").recorded
+    assert not record_prompt_decision(db, prompt.id, 3, Decision.APPROVED, "Coletex").recorded
 
 
 def test_retirar_aprovacao_do_prompt(db, store, piloto):
@@ -289,6 +323,12 @@ def test_trocar_imagem_desatualiza_quem_usa_a_imagem(db, store, piloto):
     record_library_decision(
         db, store, SubjectType.LIBRARY_REFERENCE, reference.id, 1, Decision.APPROVED, "Coletex"
     )
+    # Na cena 06 o 7 usa a aparência “Roupas rústicas”, sem imagem própria: o rosto vai como apoio de identidade.
+    from alterlife.library.appearance_refs import AppearanceReferenceDecide, decide
+
+    rustic = next(v for v in seven.variants if v.name == "Roupas rústicas")
+    decide(db, piloto, AppearanceReferenceDecide(entity_id=seven.id, variant_id=rustic.id, decision="apoio"),
+           "Coletex", "human")  # fmt: skip
     com_imagem = _criar_aprovado(db, store, piloto, 6)
     assert com_imagem.dependencies.cast[0].references[0].reference_id == reference.id
     # Uma imagem nova não muda o prompt que não a usa.

@@ -13,6 +13,7 @@ import uuid
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from ..adaptation.service import production_titles
 from ..domain.errors import DomainError, InvalidOperation, RevisionConflict
 from ..domain.models import Decision, ReviewState, SubjectType
 from ..library.service import record_library_decision
@@ -99,15 +100,18 @@ def build_review_set(db: Database, store: MediaStore, project_id: str, block_ids
         if position not in item.blocks:
             item.blocks.append(position)
 
+    with db.read() as conn:
+        ptitles = production_titles(conn, project_id, {b.id: b.title for b in ws.blocks})
     for block_id in block_ids:
         block = next(b for b in ws.blocks if b.id == block_id)
         pos = block.position
         if _pending(block.review.state):
+            original = f" (título original: “{block.title}”)" if ptitles[block.id] != block.title else ""
             add(
                 "storyboard_block",
                 block.id,
                 block.revision,
-                f"Cena {pos:02d} — {block.title}",
+                f"Cena {pos:02d} — {ptitles[block.id]}{original}",
                 block.review.state,
                 pos,
             )

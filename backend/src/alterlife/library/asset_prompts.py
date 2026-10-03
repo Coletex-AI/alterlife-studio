@@ -123,8 +123,15 @@ def _role(
     ref_entity: EntityView,
     ref_variant_id: str | None,
     variant_name: str | None,
+    identity_only: bool = False,
 ) -> str:
     where = variant_name or "aparência principal"
+    if identity_only and ref_entity.id == target.id and ref_variant_id is None:
+        # Decisão “preparar a imagem certa”: a principal não é esta aparência (ex.: adulta × menina).
+        return (
+            f"Apoio de identidade — {ref_entity.name} (aparência principal): use dela só rosto, cabeça, cores e "
+            "acabamento; idade, estatura, proporções do corpo e roupa são as desta aparência, descritas acima."
+        )
     if ref_entity.id == target.id and ref_variant_id == target_variant_id:
         # A mesma imagem, gerada antes: guia do que não muda; a correção vem do texto.
         return (
@@ -240,9 +247,12 @@ def assemble_asset_text(
     art_direction: str,
     support: list[SupportImage],
     entities_kind: dict[str, str] | None = None,
+    identity_only: bool = False,
 ) -> str:
     variant = next((v for v in entity.variants if v.id == variant_id), None) if variant_id else None
-    if variant is not None and _is_edit(entity, variant_id, support):
+    # Edição da principal mantém altura e proporções: não serve quando a aparência é outra pessoa visualmente (ex.:
+    # a mesma personagem criança). Com “preparar a imagem certa”, gera pela ficha e a principal é só apoio.
+    if variant is not None and not identity_only and _is_edit(entity, variant_id, support):
         return _edit_text(entity, variant, support)
     portraits = _portraits(entity, support, entities_kind or {})
     if variant is None and portraits:
@@ -277,6 +287,7 @@ def _support_image(
     entities: dict[str, EntityView],
     ref: ReferenceView,
     generated: set[str],
+    identity_only: bool = False,
 ) -> SupportImage:
     owner = entities[ref.entity_id]
     variant_name = (
@@ -291,7 +302,7 @@ def _support_image(
         entity_name=owner.name,
         variant_id=ref.variant_id,
         variant_name=variant_name,
-        role_label=_role(target, target_variant_id, owner, ref.variant_id, variant_name),
+        role_label=_role(target, target_variant_id, owner, ref.variant_id, variant_name, identity_only),
         generated=ref.asset.id in generated,
     )
 
@@ -314,12 +325,15 @@ def _item(
     art_direction: str,
     support_ids: list[str] | None,
     references: dict[str, ReferenceView],
+    prepare: set[tuple[str, str]] | None = None,
 ) -> AssetPromptItem:
     variant = next((v for v in entity.variants if v.id == variant_id), None) if variant_id else None
+    identity_only = bool(variant_id) and (entity.id, variant_id) in (prepare or set())
     if variant_id and variant is None:
         raise InvalidOperation("Aparência inexistente neste item.", code="unknown_variant")
     blockers: list[str] = []
     warnings: list[str] = []
+    depends_on: list[str] = []
     if not _approved(entity.review.state):
         blockers.append(f"Aprove a ficha de “{entity.name}” na Biblioteca (o prompt sai dela).")
     if variant is not None and not _approved(variant.review.state):
@@ -329,12 +343,13 @@ def _item(
         if variant is not None:
             main = _latest_generated(entity, None, generated)
             if main is None:
+                depends_on.append(entity.id)
                 blockers.append(
                     f"Gere, importe e aprove primeiro a imagem de “{entity.name}” (aparência principal): ela vai junto "
                     "para manter o mesmo rosto."
                 )
             else:
-                support.append(_support_image(entity, variant_id, entities, main, generated))
+                support.append(_support_image(entity, variant_id, entities, main, generated, identity_only))
     else:
         for ref_id in support_ids:
             ref = references.get(ref_id)
@@ -345,7 +360,7 @@ def _item(
                     "Imagem de apoio ainda não aprovada: aprove na Biblioteca antes de usar.",
                     code="support_not_approved",
                 )
-            image = _support_image(entity, variant_id, entities, ref, generated)
+            image = _support_image(entity, variant_id, entities, ref, generated, identity_only)
             if not image.generated:
                 warnings.append(
                     f"A imagem de apoio de “{image.entity_name}” é provisória (não gerada): o resultado pode herdar o "
@@ -372,14 +387,31 @@ def _item(
         variant_revision=variant.revision if variant else None,
         label=_label(entity, variant.name if variant else None),
         text=assemble_asset_text(
-            entity, variant_id, art_direction, support, {e.id: e.kind for e in entities.values()}
+            entity,
+            variant_id,
+            art_direction,
+            support,
+            {e.id: e.kind for e in entities.values()},
+            identity_only,
         ),
         support=support,
         generated_count=generated_count,
         ready=not blockers,
         blockers=blockers,
         warnings=warnings,
+        depends_on=depends_on,
     )
+
+
+def _to_prepare(conn: sqlite3.Connection, project_id: str) -> set[tuple[str, str]]:
+    """Aparências com a decisão “preparar a imagem certa” (a principal não é esta aparência)."""
+    return {
+        (r["entity_id"], r["variant_id"])
+        for r in conn.execute(
+            "SELECT entity_id, variant_id FROM appearance_reference_decisions WHERE project_id = ? AND decision = 'preparar'",
+            (project_id,),
+        )
+    }
 
 
 def _last_art_direction(conn: sqlite3.Connection, project_id: str) -> str:
@@ -399,13 +431,14 @@ def asset_prompts(db: Database, store: MediaStore, project_id: str) -> AssetProm
     with db.read() as conn:
         generated = _generated_assets(conn, project_id)
         art = _last_art_direction(conn, project_id)
+        prepare = _to_prepare(conn, project_id)
     entities = {e.id: e for e in library.entities}
     references = {r.id: r for e in library.entities for r in e.references}
     items: list[AssetPromptItem] = []
     for entity in library.entities:
-        items.append(_item(entity, None, entities, generated, art, None, references))
+        items.append(_item(entity, None, entities, generated, art, None, references, prepare))
         for variant in entity.variants:
-            items.append(_item(entity, variant.id, entities, generated, art, None, references))
+            items.append(_item(entity, variant.id, entities, generated, art, None, references, prepare))
     candidates = [
         AssetSupportCandidate(
             reference_id=r.id,
@@ -469,6 +502,7 @@ def create_asset_export(
         }
         code = _new_code(conn)
         project = conn.execute("SELECT name FROM projects WHERE id = ?", (project_id,)).fetchone()
+        prepare = _to_prepare(conn, project_id)
     seen: set[tuple[str, str | None]] = set()
     items: list[AssetExportItem] = []
     files: dict[str, Path] = {}
@@ -487,6 +521,7 @@ def create_asset_export(
             data.art_direction,
             wanted.support_reference_ids,
             references,
+            prepare,
         )
         if not prepared.ready:
             raise InvalidOperation(

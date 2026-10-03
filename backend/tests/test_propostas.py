@@ -32,7 +32,7 @@ from alterlife.prompts.service import get_prompt, prompt_revisions, record_promp
 from alterlife.storyboard.service import record_decision
 from conftest import PILOT
 from test_biblioteca import png
-from test_prompts import ESSENCIAIS, _aprovar_biblioteca, _criar
+from test_prompts import ESSENCIAIS, _apoio_onde_falta, _aprovar_biblioteca, _criar
 
 
 @pytest.fixture
@@ -42,6 +42,8 @@ def piloto(db, store):
     six = next(e for e in library_view(db, store, project_id).entities if e.name == "6 verde")
     asset = upload_reference_image(db, store, project_id, png()).asset
     attach_reference(db, store, six.id, ReferenceAttach(asset_id=asset.id, caption="Frente"))
+    # A imagem principal vai como apoio de identidade das aparências sem imagem própria.
+    _apoio_onde_falta(db, project_id)
     return project_id
 
 

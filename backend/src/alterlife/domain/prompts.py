@@ -121,6 +121,24 @@ class ReferenceVersion(BaseModel):
     asset_id: str
     sha256: str
     caption: str = ""
+    scope: Literal["aparencia", "principal"] | None = Field(
+        default=None,
+        description=(
+            "“aparencia”: imagem da aparência que a cena usa; “principal”: imagem da aparência principal do item numa "
+            "cena que usa outra aparência (só apoio de identidade). null: revisão antiga, sem o registro."
+        ),
+    )
+
+
+class AppearanceSupport(BaseModel):
+    """Decisão sobre a imagem principal numa aparência sem imagem própria, como estava ao gravar a revisão."""
+
+    decision: Literal["apoio", "remover", "preparar"]
+    reference_ids: list[str] = Field(default_factory=list, description="Imagens principais avaliadas.")
+    note: str = ""
+    actor: str
+    actor_kind: str
+    at: str
 
 
 class CastVersion(BaseModel):
@@ -132,6 +150,10 @@ class CastVersion(BaseModel):
     variant_revision: int | None = None
     variant_name: str | None = None
     references: list[ReferenceVersion] = Field(default_factory=list)
+    support: AppearanceSupport | None = Field(
+        default=None,
+        description="Aparência sem imagem própria e com imagem principal: a decisão sobre ela (null = sem decisão).",
+    )
 
 
 class PromptDependencies(BaseModel):
@@ -176,6 +198,10 @@ class FlowReference(BaseModel):
     variant_name: str | None = None
     role_label: str = Field(description="Função na geração, ex.: “Personagem: Maria (vestido azul)”.")
     essential: bool = Field(default=False, description="O item é essencial nesta cena.")
+    use: Literal["aparencia", "apoio_identidade"] = Field(
+        default="aparencia",
+        description="Imagem da aparência da cena, ou imagem de outra aparência que vai só como apoio de identidade.",
+    )
 
 
 class FlowReferencesUpdate(BaseModel):
@@ -210,7 +236,9 @@ class DependencyChange(BaseModel):
 class ApprovalBlocker(BaseModel):
     """Por que o prompt ainda não pode ser aprovado."""
 
-    kind: Literal["block", "entity", "variant", "reference", "field", "dependencies", "doubt", "technical"]
+    kind: Literal[
+        "block", "entity", "variant", "reference", "field", "dependencies", "doubt", "technical", "appearance"
+    ]
     subject_id: str | None = None
     label: str
     message: str

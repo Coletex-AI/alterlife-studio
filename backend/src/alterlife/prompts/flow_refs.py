@@ -22,7 +22,12 @@ ROLE_KIND = {EntityKind.CHARACTER: "Personagem", EntityKind.SETTING: "Cenário",
 _PRIORITY = {EntityKind.CHARACTER: 0, EntityKind.SETTING: 1, EntityKind.PROP: 2}
 
 
-def role_label(cast: CastVersion, essential: bool = False) -> str:
+def role_label(cast: CastVersion, essential: bool = False, ref: ReferenceVersion | None = None) -> str:
+    if ref is not None and ref.scope == "principal":  # imagem de outra aparência: nunca como a imagem desta
+        return (
+            f"Apoio de identidade: {cast.entity_name} — imagem da aparência principal, não da aparência "
+            f"“{cast.variant_name}” (use só rosto, cores e acabamento)"
+        )
     variant = f" ({cast.variant_name})" if cast.variant_name else ""
     return f"{ROLE_KIND.get(cast.entity_kind, 'Item')}{' essencial' if essential else ''}: {cast.entity_name}{variant}"
 
@@ -32,29 +37,57 @@ def essential_ids(deps: PromptDependencies) -> list[str]:
     return [i for i in (deps.essential_entity_ids or []) if i in present]
 
 
+def _usable(cast: CastVersion, manual: bool) -> list[ReferenceVersion]:
+    """Imagens que podem ir ao Flow por este item. A da própria aparência vem primeiro; a principal de um item numa
+    outra aparência só vai como apoio de identidade — na escolha automática, só quando não há imagem própria e a
+    decisão não a retirou (sem decisão ela continua visível, mas o prompt não aprova)."""
+    own = [r for r in cast.references if r.scope != "principal"]
+    support = [r for r in cast.references if r.scope == "principal"]
+    if cast.support is not None and cast.support.decision in ("remover", "preparar"):
+        support = []
+    if own and not manual:
+        return own
+    return [*own, *support]
+
+
 def chosen_pairs(deps: PromptDependencies) -> tuple[list[tuple[CastVersion, ReferenceVersion]], bool]:
     """(imagens escolhidas, em ordem; se a escolha é automática)."""
-    pairs = [(cast, ref) for cast in deps.cast for ref in cast.references]
     if deps.flow_reference_ids is not None:
-        by_id = {ref.reference_id: (cast, ref) for cast, ref in pairs}
+        by_id = {ref.reference_id: (cast, ref) for cast in deps.cast for ref in _usable(cast, manual=True)}
         return [by_id[i] for i in deps.flow_reference_ids if i in by_id], False
     essentials = essential_ids(deps)
     essential_cast = [c for i in essentials for c in deps.cast if c.entity_id == i]
     others = sorted(
         (c for c in deps.cast if c.entity_id not in essentials), key=lambda c: _PRIORITY.get(c.entity_kind, 3)
     )
+    usable = {id(c): _usable(c, manual=False) for c in deps.cast}
     chosen: list[tuple[CastVersion, ReferenceVersion]] = []
     for cast in essential_cast:  # essenciais entram sempre
-        if cast.references:
-            chosen.append((cast, cast.references[0]))
+        if usable[id(cast)]:
+            chosen.append((cast, usable[id(cast)][0]))
     for cast in others:  # depois, uma imagem de cada item
-        if cast.references and len(chosen) < AUTO_SIZE:
-            chosen.append((cast, cast.references[0]))
+        if usable[id(cast)] and len(chosen) < AUTO_SIZE:
+            chosen.append((cast, usable[id(cast)][0]))
     for cast in [*essential_cast, *others]:  # e as demais, se ainda houver lugar
-        for ref in cast.references[1:]:
+        for ref in usable[id(cast)][1:]:
             if len(chosen) < AUTO_SIZE:
                 chosen.append((cast, ref))
     return chosen, True
+
+
+def support_lines(deps: PromptDependencies) -> list[str]:
+    """Linhas do texto que avisam o modelo: a imagem anexada de um personagem é de outra aparência (só apoio)."""
+    seen: list[str] = []
+    lines: list[str] = []
+    for cast, ref in chosen_pairs(deps)[0]:
+        if ref.scope == "principal" and cast.entity_id not in seen:
+            seen.append(cast.entity_id)
+            lines.append(
+                f"Imagem de apoio de {cast.entity_name}: a imagem anexada é da aparência principal, não da aparência "
+                f"“{cast.variant_name}”. Use dela só rosto, cores e acabamento; idade, roupa, estatura e proporções "
+                "seguem a Identidade acima."
+            )
+    return lines
 
 
 def flow_references(deps: PromptDependencies) -> tuple[list[FlowReference], bool]:
@@ -65,7 +98,8 @@ def flow_references(deps: PromptDependencies) -> tuple[list[FlowReference], bool
             reference_id=ref.reference_id, reference_revision=ref.reference_revision, asset_id=ref.asset_id,
             sha256=ref.sha256, caption=ref.caption, entity_id=cast.entity_id, entity_name=cast.entity_name,
             entity_kind=cast.entity_kind, variant_name=cast.variant_name,
-            role_label=role_label(cast, cast.entity_id in essentials), essential=cast.entity_id in essentials,
+            role_label=role_label(cast, cast.entity_id in essentials, ref), essential=cast.entity_id in essentials,
+            use="apoio_identidade" if ref.scope == "principal" else "aparencia",
         )
         for cast, ref in pairs
     ], automatic  # fmt: skip

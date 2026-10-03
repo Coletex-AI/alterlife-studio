@@ -61,7 +61,7 @@ from ..domain.production import FlowExportCreate
 from ..domain.prompts import PromptDependencies, PromptFields
 from ..library.images import inspect_image
 from ..projects.service import resolve_file
-from ..prompts.flow_refs import chosen_pairs, essential_lines
+from ..prompts.flow_refs import chosen_pairs, essential_lines, support_lines
 from ..prompts.service import prompt_view_in, prompts_board
 from ..prompts.template import assemble_text
 from ..storage.database import Database, dumps, utc_now
@@ -564,7 +564,7 @@ def _task(conn: sqlite3.Connection, attempt: sqlite3.Row) -> BridgeTask:
     # Mesmo texto da exportação de imagem (sem câmera nem falas), na revisão exata do pedido.
     text = assemble_text(
         fields, deps.block_position, deps.block_title, deps.block_start_us, deps.block_end_us, mode="image",
-        essentials=essential_lines(deps, fields),
+        essentials=essential_lines(deps, fields), notes=support_lines(deps),
     )  # fmt: skip
     refs = [QueueReference(**r) for r in json.loads(attempt["references_json"])]
     return BridgeTask(

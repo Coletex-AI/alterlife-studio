@@ -17,7 +17,7 @@ import json
 import re
 import sqlite3
 import uuid
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 
 from ..domain.errors import InvalidOperation, NotFound, RevisionConflict
 from ..domain.flow_capabilities import SELECTION_CEILING
@@ -52,6 +52,9 @@ from ..domain.prompts import (
     ReferenceVersion,
 )
 from ..domain.revisions import check_item_decision, check_revision, derive_item_review, is_repeated_decision
+from ..library.appearance_refs import SHORT as APPEARANCE_SHORT
+from ..library.appearance_refs import load_decisions as load_appearance_decisions
+from ..library.appearance_refs import needs_decision, support_for
 from ..library.queries import LibraryData, blocks_by_entity_variant, cast_members, load_library
 from ..storage.approvals import decision_summary, insert_decision
 from ..storage.database import Database, dumps, utc_now
@@ -64,6 +67,7 @@ from .flow_refs import (
     essential_lines,
     flow_references,
     missing_essentials,
+    support_lines,
 )
 from .template import (
     TEMPLATE_VERSION,
@@ -100,19 +104,22 @@ class _Context:
     adapted: bool = (
         False  # projeto com adaptação: os títulos de cena (da leitura do original) já saem pelo glossário
     )
+    appearance_decisions: dict = field(
+        default_factory=dict
+    )  # (item, aparência) → decisão sobre a imagem principal
 
 
 def _context(conn: sqlite3.Connection, project_id: str) -> _Context:
-    from ..adaptation.service import adapt_text, load_adaptation  # noqa: PLC0415 - evita ciclo de importação
+    from ..adaptation.service import load_adaptation, production_titles  # noqa: PLC0415 - evita ciclo
 
     project = project_row(conn, project_id)
     decisions = decisions_by_subject(conn, project_id)
     blocks = build_state(conn, project).blocks
     # Adaptação: o título da cena vem da leitura do original; no texto de geração (cabeçalho, vizinhos na
     # continuidade) e no pacote ele sai pelo glossário. A leitura e o título da cena não mudam.
+    titles = production_titles(conn, project_id, {b.id: b.title for b in blocks})
+    blocks = [b.model_copy(update={"title": titles[b.id]}) for b in blocks]
     adaptation = load_adaptation(conn, project_id)
-    if adaptation is not None:
-        blocks = [b.model_copy(update={"title": adapt_text(b.title, adaptation.glossary)}) for b in blocks]
     library = load_library(conn, project_id, decisions=decisions, blocks=active_blocks(conn, project_id))
     frames = {
         row["id"]: row["source_time_us"]
@@ -129,6 +136,7 @@ def _context(conn: sqlite3.Connection, project_id: str) -> _Context:
         frames=frames,
         decisions=decisions,
         adapted=adaptation is not None,
+        appearance_decisions=load_appearance_decisions(conn, project_id),
     )
 
 
@@ -149,12 +157,41 @@ def _current_cast(ctx: _Context, block_id: str) -> list[CastVersion]:
                     asset_id=r.asset_id,
                     sha256=ctx.library.assets[r.asset_id]["sha256"],
                     caption=r.caption,
+                    scope="aparencia"
+                    if m.variant_id is None or r.variant_id == m.variant_id
+                    else "principal",
                 )
-                for r in m.references
+                # A imagem da própria aparência vem antes da principal (que, nela, é só apoio de identidade).
+                for r in sorted(
+                    m.references, key=lambda r: m.variant_id is not None and r.variant_id != m.variant_id
+                )
             ],
+            support=_support(ctx, m.entity_id, m.variant_id),
         )
         for m in cast_members(ctx.library, block_id)
     ]
+
+
+def _support(ctx: _Context, entity_id: str, variant_id: str | None):
+    """Aparência sem imagem própria e com imagem principal: a decisão vigente sobre a principal (ou nenhuma)."""
+    principal = needs_decision(ctx.library, entity_id, variant_id)
+    return support_for(ctx.appearance_decisions, entity_id, variant_id, principal) if principal else None
+
+
+def _with_scopes(ctx: _Context, deps: PromptDependencies) -> PromptDependencies:
+    """Revisões antigas não registravam de que aparência era cada imagem: completa pela Biblioteca (só leitura)."""
+    if all(r.scope is not None for c in deps.cast for r in c.references):
+        return deps
+
+    def scope(cast: CastVersion, ref: ReferenceVersion) -> ReferenceVersion:
+        if ref.scope is not None:
+            return ref
+        row = ctx.library.references.get(ref.reference_id)
+        own = cast.variant_id is None or row is None or row["variant_id"] == cast.variant_id
+        return ref.model_copy(update={"scope": "aparencia" if own else "principal"})
+
+    cast = [c.model_copy(update={"references": [scope(c, r) for r in c.references]}) for c in deps.cast]
+    return deps.model_copy(update={"cast": cast})
 
 
 def _dependencies(ctx: _Context, block: BlockView, cast: list[CastVersion]) -> PromptDependencies:
@@ -296,6 +333,24 @@ def _changes(ctx: _Context, deps: PromptDependencies, fields: PromptFields) -> l
     removed_entities: set[str] = set()
     removed_variants: set[str] = set()
     library = ctx.library
+    for cast in deps.cast:  # decisão sobre a imagem principal numa aparência sem imagem própria
+        if cast.entity_id not in library.entities or (
+            cast.variant_id and cast.variant_id not in library.variants
+        ):
+            continue
+        now = _support(ctx, cast.entity_id, cast.variant_id)
+        current = now.decision if now else None
+        recorded = cast.support.decision if cast.support else None
+        # Só conta se esta revisão leva a imagem principal (sem imagem nenhuma, é “imagem nova”, como sempre).
+        if now is not None and current != recorded and any(r.scope == "principal" for r in cast.references):
+            changes.append(
+                DependencyChange(
+                    kind="variant",
+                    subject_id=cast.variant_id,
+                    label=f"Imagem de “{cast.entity_name}” na aparência “{cast.variant_name}”",
+                    message=f"decisão sobre a imagem principal: {APPEARANCE_SHORT[now.decision]} ({now.actor})",
+                )
+            )
     for cast in deps.cast:
         entity = library.entities.get(cast.entity_id)
         if entity is None:
@@ -431,6 +486,16 @@ def _blockers(
     library = ctx.library
     chosen, _ = chosen_pairs(deps)  # só as imagens que vão ao Flow precisam estar aprovadas
     for cast in deps.cast:
+        if cast.support is None and _stands_in(cast):
+            blockers.append(
+                ApprovalBlocker(
+                    kind="appearance",
+                    subject_id=cast.variant_id,
+                    label=f"Imagem de “{cast.entity_name}” na aparência “{cast.variant_name}”",
+                    message=f"A única imagem de “{cast.entity_name}” é da aparência principal, não da “{cast.variant_name}”: "
+                    "decida na Esteira se ela vai como apoio de identidade, se sai, ou se a imagem certa será preparada.",
+                )
+            )
         if cast.entity_id in library.entities:
             state = library.entity_review(cast.entity_id).state
             if state != ReviewState.APPROVED:
@@ -488,6 +553,15 @@ def _blockers(
     return blockers
 
 
+def _stands_in(cast: CastVersion) -> bool:
+    """A aparência não tem imagem própria e a imagem principal está no lugar dela."""
+    return (
+        bool(cast.variant_id)
+        and not [r for r in cast.references if r.scope != "principal"]
+        and any(r.scope == "principal" for r in cast.references)
+    )
+
+
 def _snapshot(rev_row: sqlite3.Row) -> tuple[PromptFields, str, PromptDependencies]:
     data = json.loads(rev_row["snapshot_json"])
     return PromptFields(**data["fields"]), data["text"], PromptDependencies(**data["dependencies"])
@@ -495,6 +569,7 @@ def _snapshot(rev_row: sqlite3.Row) -> tuple[PromptFields, str, PromptDependenci
 
 def _view(ctx: _Context, prompt: sqlite3.Row, rev_row: sqlite3.Row, pending: int) -> PromptView:
     fields, text, deps = _snapshot(rev_row)
+    deps = _with_scopes(ctx, deps)
     flow_refs = flow_references(deps)
     changes = _changes(ctx, deps, fields)
     blockers = _blockers(ctx, deps, fields, changes)
@@ -523,6 +598,7 @@ def _view(ctx: _Context, prompt: sqlite3.Row, rev_row: sqlite3.Row, pending: int
             deps.block_end_us,
             mode="image",
             essentials=essential_lines(deps, fields),
+            notes=support_lines(deps),
         ),
         dependencies=deps,
         flow_references=flow_refs[0],
@@ -750,7 +826,7 @@ def _write_revision(
     revision = prompt["revision"] + 1
     text = assemble_text(
         fields, deps.block_position, deps.block_title, deps.block_start_us, deps.block_end_us,
-        essentials=essential_lines(deps, fields),
+        essentials=essential_lines(deps, fields), notes=support_lines(deps),
     )  # fmt: skip
     cursor = conn.execute(
         "UPDATE prompts SET revision = ?, base_state = ?, updated_at = ? WHERE id = ? AND revision = ?",
@@ -825,7 +901,7 @@ def create_prompt(
         deps = _dependencies(ctx, block, cast)
         text = assemble_text(
             fields, deps.block_position, deps.block_title, deps.block_start_us, deps.block_end_us,
-            essentials=essential_lines(deps, fields),
+            essentials=essential_lines(deps, fields), notes=support_lines(deps),
         )  # fmt: skip
         prompt_id = str(uuid.uuid4())
         now = utc_now()

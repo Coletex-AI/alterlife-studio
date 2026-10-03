@@ -414,7 +414,8 @@ def test_personagem_sem_imagem_e_limite_de_referencias(settings, db, store, pilo
     # primeiro. A fila envia IMAGENS (limite 3): manda as 3 primeiras e diz qual ficou de fora — sem cortar calada.
     assert len(p4.flow_references) == 4 and p4.flow_references_auto is True
     assert [r.entity_name for r in p4.flow_references][:2] == ["6 verde", "7 dourado"]
-    assert p4.flow_references[1].role_label.startswith("Personagem: 7 dourado")
+    # Na cena 04 o 7 usa “Roupas rústicas”, sem imagem própria: a imagem principal vai só como apoio de identidade.
+    assert p4.flow_references[1].role_label.startswith("Apoio de identidade: 7 dourado")
     item = client.post(
         f"/api/projects/{piloto}/flow-fila/conferencia", json={"block_ids": [p4.block_id]}
     ).json()[0]
@@ -444,7 +445,11 @@ def test_escolher_ate_tres_imagens_para_o_flow_com_funcao(settings, db, store, p
     assert view["revision"] == prompt.revision + 1 and view["review"]["state"] == "stale"
     assert view["flow_references_auto"] is False
     assert [(r["entity_name"], r["role_label"]) for r in view["flow_references"]] == [
-        ("7 dourado", "Personagem: 7 dourado (Roupas rústicas)")
+        (
+            "7 dourado",
+            "Apoio de identidade: 7 dourado — imagem da aparência principal, não da aparência “Roupas rústicas” "
+            "(use só rosto, cores e acabamento)",
+        )
     ]
     # As outras imagens continuam na Biblioteca e no elenco.
     cast = client.get(f"/api/projects/{piloto}/prompts").json()["entries"][3]["cast"]

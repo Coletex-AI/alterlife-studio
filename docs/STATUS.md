@@ -1,6 +1,6 @@
 # STATUS — AlterLife Studio
 
-Fonte da verdade para retomada. Atualizado em 03/10/2026 (esteira entregue; **rodada 3 — adaptação — encerrada**: percorrida pela interface nas cenas 06–08 até o pacote único `daf801`; imagens e vídeo reais pendentes; ver [a seção da adaptação](#adaptação-com-elenco-próprio-ou-reutilizado-rodada-3-03102026--rodada-encerrada)). **O usuário autorizou seguir com todas as etapas que não
+Fonte da verdade para retomada. Atualizado em 03/10/2026 (esteira entregue; **rodada 3 — adaptação — encerrada** e **rodada 3.1 — referência por aparência, dependências de imagens e títulos — encerrada**: validadas pela interface nas cenas 06–08 até o pacote `d68a9f` e o pacote de imagens `f27150`; imagens e vídeo reais pendentes; ver [a rodada 3.1](#rodada-31--referência-por-aparência-dependências-de-imagens-e-títulos-de-produção-03102026--encerrada) e [a rodada 3](#adaptação-com-elenco-próprio-ou-reutilizado-rodada-3-03102026--rodada-encerrada)). **O usuário autorizou seguir com todas as etapas que não
 dependem do Windows e deixar as validações no Windows para o final.** As **etapas 4 (MCP e direção por voz), 5
 (Flow assistido) e 6 (montagem) foram entregues e testadas na nuvem** ([etapa 4](#etapa-4--mcp-e-direção-por-voz--entrega-02102026),
 [etapa 5](#etapa-5--flow-assistido--entrega-02102026), [etapa 6](#etapa-6--montagem-linha-do-tempo-prévia-e-capcut--entrega-02102026)),
@@ -1411,7 +1411,134 @@ do lote. Backups automáticos: `studio-v20-20261003T040118Z` antes da migração
   04/05 desatualizados). Ficaram fora desta validação.
 - **Outras 33 cenas:** sem leitura; a esteira mostra "a esteira não inventa a cena".
 
-### Adaptação com elenco próprio ou reutilizado (rodada 3, 03/10/2026) — RODADA ENCERRADA
+### Rodada 3.1 — referência por aparência, dependências de imagens e títulos de produção (03/10/2026) — ENCERRADA
+
+**Situação: entregue (commit local, sem push) e validada pela interface no projeto derivado de ensaio (cenas 06–08).**
+Pedido: itens 1–3 da seção 3 do `entrega-claude/ALINHAMENTO-ESTUDIO-COLAB-E-SIMPLIFICACAO-2026-10-03.md` (bloco A da
+seção 8). Feito pelos serviços existentes da Esteira, da Biblioteca, dos Prompts e da exportação, sem painel novo.
+Nada foi gerado no Flow, nenhum crédito foi gasto e o Colab não foi tocado. Evidências em
+`C:\Users\Coletex\Desktop\AlterLife Studio\pesquisa\rodada31\`: `05-percurso.cjs/.log`, `06-telas-finais.cjs/.log`,
+`08-pacote-pela-producao.cjs/.log`, `07-pacotes.json`, `09-d68a9f.log`, `05-instantaneo-antes/depois.json` e 51
+capturas em `capturas\`.
+
+**O que mudou**
+1. **Imagem da aparência × apoio de identidade.**
+   - Cada imagem do elenco registra se é **da aparência** que a cena usa ou se é a **principal** de um item que, na
+     cena, usa outra aparência.
+   - Aparência sem imagem própria e com imagem principal pede uma **decisão por aparência**, que vale para todas as
+     cenas que a usam:
+     - usar como **apoio de identidade** (só rosto, cores e acabamento);
+     - **retirar** (só pelo texto);
+     - **preparar a imagem certa** (o vídeo da cena espera a imagem aprovada).
+   - A escolha aparece na etapa “Imagens” da Esteira, com a imagem disponível, a aparência pedida e a diferença. A
+     resposta numa cena vale nas outras do lote. Quando o prompt de imagem da aparência já pode sair, a esteira sugere
+     “preparar”.
+   - Sem decisão, o prompt não aprova e não exporta. Mudar a decisão desatualiza só os prompts que levam aquela imagem,
+     e a Esteira atualiza, aprova em conjunto e exporta de novo.
+   - No pacote:
+     - a imagem vai como “Apoio de identidade: … — imagem da aparência principal, não da aparência “Moça” …”;
+     - o texto ganha a linha “Imagem de apoio de …: use dela só rosto, cores e acabamento”;
+     - o manifesto registra a decisão, quem decidiu, quando e a nota (`appearance_references`), além de
+       `visual_consistency: nao_validada`.
+   - A imagem da própria aparência passa na frente da principal na escolha automática.
+   - Com “preparar”, o prompt de imagem da aparência deixa de ser edição da principal (que manteria altura e
+     proporções): gera pela ficha, com a principal só como apoio de identidade.
+   - Migração **0023** (`appearance_reference_decisions`), aplicada na 8799 com o backup automático
+     `studio-v22-20261003T074332Z.sqlite3`.
+2. **Dependências de imagens na Esteira.**
+   - A etapa “Imagens” inclui a imagem **principal** de que uma aparência depende (“Pode gerar agora: Personagem: Alba
+     (lichia) — dela depende a aparência “Menina””) e a exporta no pacote de imagens da própria Esteira.
+   - A aparência aparece como “Aguarda referência aprovada” até a principal voltar aprovada. Depois, entra no pacote
+     seguinte.
+   - O cartão da cena lista, sem abrir detalhes: o que pode gerar agora, o que aguarda, o que está fora do estúdio e o
+     que falta aprovar.
+   - A exportação de imagens usa as chaves da etapa, não a comparação de textos.
+   - Prompt de imagem que mudou depois de exportado volta como “Pode gerar agora … (o prompt mudou depois do pacote X)”.
+3. **Títulos.**
+   - A cena mostra o **título de produção** (o mesmo do texto de geração e do pacote) e, embaixo, “Título original
+     (leitura): …”.
+   - A aprovação em conjunto da cena da leitura mostra os dois. A leitura não muda.
+4. **Pacote do trecho.**
+   - Cena do trecho que espera a imagem certa vai no pacote como **fora do pacote**, com o motivo e a decisão, no
+     manifesto e em `prompts.txt` (“Fora deste pacote: Bloco 06 — …: aguardando a imagem certa …”).
+   - A cena mostra esse bloqueio na Esteira.
+
+**Efeito nos outros projetos.** A regra vale para qualquer projeto, não só para adaptações. Conferido na 8799 depois da
+migração: só os 3 prompts do derivado (cenas 06–08, Luna) estavam nessa situação. Novela, pilotos e demais projetos: 0.
+
+#### Evidências
+
+| | Resultado |
+| --- | --- |
+| Títulos | Cenas 06–08 mostram o título de produção e o original (capturas `306–308`, `706–708`); o pacote usa o mesmo (`7a4f90`, `d68a9f`) |
+| Incompatibilidade mostrada | Escolha com imagem disponível (“… Personagem: Jabuticaba”), aparência pedida (“Menina pequena (uns 6 anos) …”) e aviso de idade e proporções (capturas `506–508`) |
+| Decisões (agente) | Luna “Menina” → **preparar** (nota: a imagem é a jabuticaba adulta; a menina tem ~6 anos). Luna “Moça” → **apoio** (decidida na 07; a 08 já veio marcada) |
+| Dependências | Antes: Alba e Mãe principais “pode gerar agora”; aparências delas “aguarda referência aprovada”. Pacote de imagens **`f27150`** pela Esteira |
+| Atualização e aprovação | Prompts 06–08 desatualizados pela decisão → atualizados (rev. 5) → aprovados em conjunto (3 itens) |
+| Pacote de vídeo pela Esteira | **`7a4f90`** (B07, B08); `daf801` substituído |
+| Pacote de vídeo pela Produção | **`d68a9f`** (B07, B08, cena 06 registrada como fora do pacote); `7a4f90` substituído |
+| Origem e imagens | Projeto de origem igual ao instantâneo de antes (leitura, Biblioteca, exportações, projeto, 189 arquivos); as 3 imagens do derivado e os arquivos preservados |
+
+**Pacote `d68a9f`** (o atual):
+- arquivo `C:\Users\Coletex\Desktop\AlterLife Studio\alterlife-studio\data\alterlife\projects\593c6c55-894d-410f-9588-a3f46455d7d8\flow\exportacoes\d68a9f.zip`;
+- SHA-256 `f19cc1a7…ca887d`, igual ao registrado;
+- B07 e B08 com o texto da revisão 5 aprovada, byte a byte;
+- referências:
+  - “Apoio de identidade: Luna (jabuticaba) — imagem da aparência principal, não da aparência “Moça” (use só rosto,
+    cores e acabamento)” (`apoio_identidade`);
+  - “Personagem: Pai (caju)” (`aparencia`);
+- só pelo texto: Alba (Moça / Moça de vestido de gala) e Mãe (Vestido rosado);
+- nenhum traço do original, frame ou arquivo do projeto original;
+- cena 06 fora do pacote, aguardando a imagem certa de Luna “Menina”.
+
+**Pacote de imagens `f27150`**: `…\593c6c55-…\biblioteca\pacotes\f27150.zip`, SHA-256 `796e54cc…bc4694`.
+
+| Ordem | Item | O que gerar | Depende de | Libera |
+| --- | --- | --- | --- | --- |
+| 1ª leva | R01 | Alba (lichia), principal | nada | aparências “Menina”, “Moça”, “Moça de vestido de gala” (2ª leva) |
+| 1ª leva | R02 | Luna (jabuticaba), “Menina”: gerada pela ficha; a principal vai só como apoio de identidade (`apoio/AL-f27150-R02/1-luna-jabuticaba-principal.jpg`) | principal da Luna (já aprovada) | vídeo da cena 06 |
+| 1ª leva | R03 | Mãe (goiaba), principal | nada | aparência “Vestido rosado” (2ª leva) |
+| já exportada | `c8db81` R02 | Sala da casa da família | nada | cenas 06–08 |
+
+#### Resumo de conclusão
+
+1. **Implementado e validado pela interface** (8799, agente por delegação, cenas 06–08):
+   - títulos de produção e original na Esteira;
+   - escolha da imagem principal com a incompatibilidade, decisão uma vez por aparência (sincronizada entre cenas);
+   - principais de Alba e Mãe preparadas e exportadas pela Esteira;
+   - lista do que pode gerar agora e do que aguarda;
+   - prompts atualizados e aprovados em conjunto;
+   - pacote do trecho pela Esteira (`7a4f90`) e pela Produção (`d68a9f`), conferidos no zip;
+   - bloqueio da cena 06 visível;
+   - origem e imagens preservadas.
+2. **Coberto só por testes automatizados**:
+   - “retirar a imagem” (pacote sem a imagem, motivo registrado);
+   - mudar uma decisão depois (prompt desatualizado → pacote novo);
+   - a 2ª leva de imagens (principal importada e aprovada → aparência no pacote seguinte);
+   - prompt de imagem com “preparar” (geração, não edição);
+   - título de produção na aprovação em conjunto das cenas da leitura (no percurso real elas já estavam aprovadas).
+   - Suítes: backend **611 passaram** (1 skip e 1 xfail conhecidos), interface **182 passaram**, tipos sem erro.
+3. **Pendente de imagens e vídeo reais** (decisão e créditos do usuário):
+   - gerar R01–R03 do `f27150` (e R02 do `c8db81`, a sala), importar e aprovar;
+   - depois, a 2ª leva (aparências de Alba e Mãe);
+   - o vídeo da cena 06 espera a imagem “Menina”;
+   - B07/B08 podem ser gerados pelo `d68a9f`, com a imagem da Luna só como apoio;
+   - duração acima de 8 s;
+   - consistência visual e qualidade audiovisual **não validadas**.
+
+**Limitações e ressalvas desta rodada**
+- **Ficha da Luna:** “Quem é (não pode mudar)” diz “Mulher adulta, voz feminina”, que contradiz a aparência “Menina (uns
+  6 anos)” no mesmo prompt de imagem (R02 do `f27150`). Não alterei a ficha. Recomendação: tirar a idade da identidade e
+  deixá-la nas aparências, antes de gerar R02.
+- **Mudar a decisão depois:** existe na API (`POST /api/projects/{id}/appearance-references`) e é testado, mas a
+  Esteira só pergunta quando falta decisão. Não há botão para rever uma decisão tomada.
+- **Pacotes de imagens antigos:** o `c8db81` (R01 e R03, edição da Luna adulta) continua no histórico, sem marca de
+  substituído. A Esteira não o oferece mais: a Menina saiu de novo no `f27150` e a Moça usa o apoio.
+- **Títulos:** Estúdio e História continuam com o título da leitura (é a leitura). Esteira, aprovação em conjunto e
+  pacotes usam o de produção, com o original de referência.
+- **Antes da rodada,** a imagem principal ia como imagem da aparência em qualquer projeto. Agora pede decisão. Só o
+  derivado de ensaio tinha prompts nessa situação.
+
 
 **Situação: entregue (commit local, sem push) e percorrida pela interface nas cenas 06–08 até o pacote único.
 Imagens e vídeo reais não foram gerados; a qualidade audiovisual não está validada.** Projeto derivado “Novela —
@@ -1566,6 +1693,11 @@ Ressalvas que ficam (não corrigidas nesta rodada):
   listada como lacuna, porque a lacuna só é anotada quando o personagem não tem imagem nenhuma. Para a menina de uns 6
   anos da B06, o modelo pode puxar a idade da imagem.
 - **Lacuna de dependência das imagens principais** (seção E acima).
+
+As três ressalvas acima foram tratadas na [rodada 3.1](#rodada-31--referência-por-aparência-dependências-de-imagens-e-títulos-de-produção-03102026--encerrada).
+Ficam como estavam:
+- Estúdio e História mostram o título da leitura;
+- as dúvidas da leitura citam os nomes do original.
 
 ### Conclusão da rodada de leitura narrativa (03/10/2026)
 

@@ -540,6 +540,8 @@ export interface FlowReference {
   role_label: string;
   /** O item é essencial nesta cena (vai primeiro e entra no começo do texto). */
   essential?: boolean;
+  /** Imagem da aparência da cena, ou imagem de outra aparência que vai só como apoio de identidade. */
+  use?: "aparencia" | "apoio_identidade";
 }
 
 /** Quantas imagens uma operação/modelo do Flow aceita: limite conhecido e quantas já funcionaram num teste real. */
@@ -574,7 +576,7 @@ export interface DurationFit {
 }
 
 export interface ApprovalBlocker {
-  kind: "block" | "entity" | "variant" | "reference" | "field" | "dependencies" | "doubt" | "technical";
+  kind: "block" | "entity" | "variant" | "reference" | "field" | "dependencies" | "doubt" | "technical" | "appearance";
   subject_id?: string | null;
   label: string;
   message: string;
@@ -1245,12 +1247,34 @@ export interface ExportedReference {
   caption: string;
   file: string | null;
   role_label?: string;
+  /** aparencia: imagem da aparência da cena | apoio_identidade: imagem de outra aparência, só apoio. */
+  use?: string;
+  /** De que aparência é a imagem (“principal” ou o nome da aparência). */
+  appearance_of?: string | null;
+}
+
+/** Aparência sem imagem própria: a decisão sobre a imagem principal registrada no pacote. */
+export interface AppearanceReferenceRecord {
+  entity_id: string;
+  entity_name: string;
+  variant_id: string;
+  variant_name: string;
+  images: string[];
+  decision: "apoio" | "remover" | "preparar" | null;
+  decision_label: string | null;
+  actor: string | null;
+  actor_kind: string | null;
+  at: string | null;
+  note: string;
 }
 
 export interface FlowExportItem {
   /** completo | parcial | texto | sem_personagens — personagens com imagem de identidade no pacote. */
   reference_mode?: string;
   identity_gaps?: string[];
+  appearance_references?: AppearanceReferenceRecord[];
+  /** O estúdio não valida consistência visual: só o resultado gerado e revisado. */
+  visual_consistency?: string;
   duration_fit?: DurationFit | null;
   /** O prompt mudou ou perdeu a aprovação depois desta exportação. */
   stale_reason?: string | null;
@@ -1622,6 +1646,8 @@ export interface AssetPromptItem {
   ready: boolean;
   blockers: string[];
   warnings: string[];
+  /** Itens (chaves) que precisam de imagem gerada e aprovada antes deste (ex.: a aparência principal). */
+  depends_on?: string[];
 }
 
 export interface AssetSupportCandidate {
@@ -2019,6 +2045,7 @@ export type PipelineActionKind =
   | "aplicar_titulo"
   | "aplicar_adaptacao"
   | "aplicar_biblioteca"
+  | "decidir_referencias"
   | "atualizar_prompt"
   | "propor_prompt"
   | "aceitar_proposta"
@@ -2040,7 +2067,7 @@ export interface PipelineStage {
 }
 
 export interface PipelineChoice {
-  kind: "biblioteca" | "campo" | "duvida" | "duracao";
+  kind: "biblioteca" | "campo" | "duvida" | "duracao" | "referencia";
   key: string;
   label: string;
   question: string;
@@ -2053,12 +2080,15 @@ export interface PipelineChoice {
 export interface PipelineScene {
   block_id: string;
   position: number;
+  /** Título da cena na leitura (o original, numa adaptação). */
   title: string;
+  /** Título de produção: o que vai no texto de geração e no pacote (na adaptação, pelo glossário). */
+  production_title?: string;
   start_us: number;
   end_us: number;
   stages: PipelineStage[];
   blocker: string | null;
-  next: { kind: PipelineActionKind; stage: string; label: string; summary: string[]; needs_choice: boolean } | null;
+  next: { kind: PipelineActionKind; stage: string; label: string; summary: string[]; needs_choice: boolean; items?: string[] } | null;
   choices: PipelineChoice[];
   production: "sem_pacote" | "pacote_pronto" | "pacote_desatualizado" | "video_em_revisao" | "video_validado";
   package?: {

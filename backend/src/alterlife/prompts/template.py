@@ -173,6 +173,7 @@ def assemble_text(
     *,
     mode: str = "video",
     essentials: list[str] | tuple[str, ...] = (),
+    notes: list[str] | tuple[str, ...] = (),
 ) -> str:
     """Texto final, na ordem dos campos. Campo vazio aparece como “(a definir)”.
 
@@ -186,6 +187,7 @@ def assemble_text(
     if essentials:  # itens que não podem faltar: vêm antes de tudo e com a descrição completa
         lines.append("Essencial nesta cena (não pode faltar nem mudar):")
         lines.extend(essentials)
+    lines.extend(notes)  # imagens anexadas que são só apoio de identidade (de outra aparência)
     for name in TEXT_FIELDS:
         value = getattr(fields, name)
         if mode == "image":

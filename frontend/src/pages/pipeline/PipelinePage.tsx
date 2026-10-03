@@ -48,6 +48,9 @@ function ready(scene: PipelineScene, answers: Answers): boolean {
   if (scene.next.kind === "aplicar_biblioteca") {
     return scene.choices.filter((c) => c.kind === "biblioteca").every((c) => given[c.key]?.value);
   }
+  if (scene.next.kind === "decidir_referencias") {
+    return scene.choices.filter((c) => c.kind === "referencia").every((c) => given[c.key]?.value);
+  }
   return scene.choices.some((c) => c.kind !== "biblioteca" && given[c.key]?.value.trim());
 }
 
@@ -93,11 +96,18 @@ function ChoiceBox({
           <textarea rows={2} aria-label={`${choice.label} da cena ${pad(scene.position)}`} value={answer?.value ?? ""} onChange={(e) => onChange(e.target.value, answer?.note ?? "")} />
         </label>
       )}
-      {choice.kind === "duvida" && (
+      {(choice.kind === "duvida" || choice.kind === "referencia") && (
         <label className="field small">
           <span>Nota da decisão (opcional)</span>
-          <input aria-label={`Nota da dúvida da cena ${pad(scene.position)}`} value={answer?.note ?? ""} onChange={(e) => onChange(answer?.value ?? "", e.target.value)} />
+          <input
+            aria-label={choice.kind === "duvida" ? `Nota da dúvida da cena ${pad(scene.position)}` : `Nota da decisão: ${choice.label}`}
+            value={answer?.note ?? ""}
+            onChange={(e) => onChange(answer?.value ?? "", e.target.value)}
+          />
         </label>
+      )}
+      {choice.kind === "referencia" && (
+        <p className="small muted">Uma decisão por aparência: vale para todas as cenas que a usam. Nenhuma opção valida a consistência visual.</p>
       )}
     </fieldset>
   );
@@ -120,6 +130,8 @@ function SceneCard({
 }) {
   const warnings = scene.stages.flatMap((s) => s.warnings.map((w) => `${s.label}: ${w}`));
   const isReady = ready(scene, answers);
+  // Preparar referências: o que pode ser gerado agora e o que aguarda uma referência aprovada, sem abrir os detalhes.
+  const images = scene.stages.find((s) => s.key === "imagens");
   return (
     <li className={cx("card pipeline-scene", scene.next && "pipeline-scene--action")} data-testid="pipeline-scene">
       <div className="pipeline-scene__head">
@@ -129,8 +141,15 @@ function SceneCard({
           </label>
         ) : null}
         <span className="mono">Cena {pad(scene.position)}</span>
-        <strong>{scene.title}</strong>
+        <strong data-testid="pipeline-scene-title" title="Título de produção: o mesmo do texto de geração e do pacote">
+          {scene.production_title ?? scene.title}
+        </strong>
         <span className="mono muted small">{formatRange(scene.start_us, scene.end_us)}</span>
+        {scene.production_title && scene.production_title !== scene.title && (
+          <span className="small muted pipeline-scene__original" data-testid="pipeline-scene-original">
+            Título original (leitura): {scene.title}
+          </span>
+        )}
       </div>
       <ol className="pipeline-stages" aria-label="Etapas">
         {scene.stages.map((s) => (
@@ -156,6 +175,16 @@ function SceneCard({
               ))}
             </ul>
           )}
+        </div>
+      )}
+      {images && images.status !== "ok" && images.details.length > 0 && (
+        <div className="small pipeline-scene__images" data-testid="pipeline-images">
+          <strong>Imagens da cena:</strong>
+          <ul>
+            {images.details.map((d) => (
+              <li key={d}>{d}</li>
+            ))}
+          </ul>
         </div>
       )}
       {scene.choices.map((c) => (
@@ -281,7 +310,14 @@ export function PipelinePage({ projectId }: { projectId: string }) {
   const count = (k: PipelineScene["production"]) => data.scenes.filter((s) => s.production === k).length;
 
   function answer(blockId: string, key: string, value: string, note: string) {
-    setAnswers((current) => ({ ...current, [blockId]: { ...(current[blockId] ?? {}), [key]: { value, note } } }));
+    // Imagem de outra aparência: a decisão é da aparência, então vale em todas as cenas que fazem a mesma pergunta.
+    const shared = data?.scenes.some((s) => s.block_id === blockId && s.choices.some((c) => c.key === key && c.kind === "referencia"));
+    const targets = shared ? (data?.scenes ?? []).filter((s) => s.choices.some((c) => c.key === key && c.kind === "referencia")).map((s) => s.block_id) : [blockId];
+    setAnswers((current) => {
+      const next = { ...current };
+      for (const id of targets) next[id] = { ...(next[id] ?? {}), [key]: { value, note } };
+      return next;
+    });
   }
 
   async function derive() {

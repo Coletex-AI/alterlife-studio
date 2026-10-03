@@ -52,6 +52,10 @@ class AssetPromptItem(BaseModel):
     ready: bool
     blockers: list[str] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
+    depends_on: list[str] = Field(
+        default_factory=list,
+        description="Itens (chaves) que precisam de imagem gerada e aprovada antes deste (ex.: a aparência principal).",
+    )
 
 
 class AssetSupportCandidate(BaseModel):
