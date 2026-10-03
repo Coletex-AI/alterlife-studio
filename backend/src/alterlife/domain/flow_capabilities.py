@@ -1,7 +1,8 @@
 """Quantas imagens de referência cada operação/modelo do Flow aceita — o CONFIRMADO e o que ainda não se sabe.
 
 Fonte: os testes reais de Coletex (02/10/2026) e o menu de vídeo do Flow informado por ele (03/10/2026: 720p sempre;
-Omni 1.1 Flash 4/6/8/10 s = 7/10/12/15 créditos; Veo 3.1 só 8 s: Lite 10, Fast 20, Quality 100). Imagem: 3 referências no máximo (limite observado). Vídeo: Omni
+Omni 1.1 Flash 4/6/8/10 s = 7/10/12/15 créditos; Veo 3.1 só 8 s: Lite 10, Fast 20, Quality 100). Imagem: funcionou
+com 6 referências (03/10/2026; o “3 no máximo” de 02/10 não se confirmou), máximo não conhecido. Vídeo: Omni
 funcionou com 4 (“omni com 4 referencias.mp4”); Veo Fast e Veo Lite foram usados com 3. O máximo do vídeo não é
 conhecido: o estúdio não corta a seleção em silêncio; avisa quando passa do confirmado. Atualize esta tabela quando
 um novo teste real confirmar outro número — não troque um número global.
@@ -38,8 +39,9 @@ class FlowCapability:
 
 
 CAPABILITIES: tuple[FlowCapability, ...] = (
-    FlowCapability("imagem", "image", "Imagem (Flow)", 3, 3,
-                   "Limite observado por Coletex na geração de imagem (02/10/2026)."),
+    FlowCapability("imagem", "image", "Imagem (Flow)", None, 6,
+                   "Funcionou com 6 referências (Coletex, 03/10/2026; o limite de 3 de 02/10 não se confirmou); "
+                   "acima disso ainda não confirmado."),
     FlowCapability("video-omni", "video", "Vídeo — Omni 1.1 Flash", None, 4,
                    "Funcionou com 4 referências (02/10/2026); acima disso ainda não confirmado.",
                    8_000_000, 10_000_000,

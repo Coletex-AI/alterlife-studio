@@ -447,8 +447,9 @@ def test_limite_por_operacao_e_modelo_sem_corte_silencioso(settings, db, store, 
     assert len(chosen["flow_references"]) == 5  # a escolha não é cortada em 3
     record_prompt_decision(db, chosen["id"], chosen["revision"], Decision.APPROVED, "Coletex")
     image = _export(client, piloto, media_kind="image", block_ids=[chosen["block_id"]])["items"][0]
-    assert len(image["reference_versions"]) == 3 and len(image["excluded_references"]) == 2
-    assert any("aceita no máximo 3" in w for w in image["reference_warnings"])
+    # Imagem: 6 confirmadas (03/10/2026), sem máximo conhecido; 5 vão todas, sem aviso.
+    assert len(image["reference_versions"]) == 5 and image["excluded_references"] == []
+    assert not any("no máximo" in w or "mais do que o confirmado" in w for w in image["reference_warnings"])
     omni = _export(client, piloto, media_kind="video", model="video-omni", block_ids=[chosen["block_id"]])
     item = omni["items"][0]
     assert len(item["reference_versions"]) == 5 and item["excluded_references"] == []

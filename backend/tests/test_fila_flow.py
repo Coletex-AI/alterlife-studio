@@ -411,7 +411,7 @@ def test_personagem_sem_imagem_e_limite_de_referencias(settings, db, store, pilo
     _ref(db, store, piloto, "7 dourado", (9, 9, 9))
     p4 = _criar_aprovado(db, store, piloto, 4)
     # 4 imagens no elenco: a escolha automática leva 4 (o maior número confirmado em vídeo), uma de cada personagem
-    # primeiro. A fila envia IMAGENS (limite 3): manda as 3 primeiras e diz qual ficou de fora — sem cortar calada.
+    # primeiro. A fila envia IMAGENS (6 confirmadas em 03/10/2026, sem máximo conhecido): as 4 vão, nada fica de fora.
     assert len(p4.flow_references) == 4 and p4.flow_references_auto is True
     assert [r.entity_name for r in p4.flow_references][:2] == ["6 verde", "7 dourado"]
     # Na cena 04 o 7 usa “Roupas rústicas”, sem imagem própria: a imagem principal vai só como apoio de identidade.
@@ -419,8 +419,8 @@ def test_personagem_sem_imagem_e_limite_de_referencias(settings, db, store, pilo
     item = client.post(
         f"/api/projects/{piloto}/flow-fila/conferencia", json={"block_ids": [p4.block_id]}
     ).json()[0]
-    assert any("Ficaram fora deste pedido de imagem" in w for w in item["warnings"]), item["warnings"]
-    assert len(item["references"]) == 3 and item["ok"] is True, item["problems"]
+    assert not any("Ficaram fora deste pedido de imagem" in w for w in item["warnings"]), item["warnings"]
+    assert len(item["references"]) == 4 and item["ok"] is True, item["problems"]
 
 
 def test_escolher_ate_tres_imagens_para_o_flow_com_funcao(settings, db, store, piloto):  # noqa: F811
