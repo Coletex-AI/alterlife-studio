@@ -316,6 +316,65 @@
     }
   }
 
+  // ── inspeção da tela (só leitura) ───────────────────────────────────────────────────────────────────────
+
+  /**
+   * Lê a tela do Flow (inspect.js), anota método e caminho da rede por alguns segundos (service worker, MAIN world),
+   * tira captura da aba e manda tudo ao estúdio. Nada é clicado, digitado, anexado ou enviado no Flow.
+   */
+  async function inspecionar() {
+    const el = $("inspecao-situacao");
+    const aviso = (texto, tipo) => {
+      el.textContent = texto;
+      el.className = "situacao" + (tipo ? " " + tipo : "");
+      registrar(texto, tipo);
+    };
+    if (!estado.token) return aviso("Conecte a extensão ao estúdio antes de inspecionar.", "erro");
+    if (estado.ocupado) return aviso("A fila está trabalhando agora; inspecione com a fila parada.", "erro");
+    const flow = await abaDoFlow();
+    if (flow.erro) return aviso(flow.erro, "erro");
+    $("inspecionar").disabled = true;
+    try {
+      aviso("Lendo a tela do Flow (só leitura, não envia)…");
+      const leitura = await naAba(flow.aba, { type: "AL_INSPECT" });
+      if (!leitura?.ok) throw new Error(leitura?.error || "a aba do Flow não respondeu; recarregue a aba (F5)");
+      const relatorio = leitura.relatorio;
+      aviso("Anotando método e caminho das chamadas de rede por 10 s (não mexa na aba)…");
+      const rede = await chrome.runtime.sendMessage({ type: "AL_INSPECT_NETWORK", tabId: flow.aba.id, ms: 10000 });
+      relatorio.rede = Object.assign({}, relatorio.rede, {
+        observadas: rede?.ok ? rede.observadas : [],
+        janela_ms: rede?.janela_ms,
+        observacao_erro: rede?.ok ? undefined : rede?.error,
+      });
+      relatorio.extensao = { versao: VERSAO, navegador: navigator.userAgent, projeto: flow.projeto };
+      let captura = null;
+      const aba = await chrome.tabs.get(flow.aba.id);
+      if (aba.active) {
+        const c = await chrome.runtime.sendMessage({ type: "AL_CAPTURE_TAB", windowId: aba.windowId });
+        if (c?.ok) captura = c.dataUrl;
+        else
+          relatorio.captura_erro =
+            "o navegador não deixou capturar a aba (" + (c?.error || "recusada") + "). Para a captura, feche o painel " +
+            "e abra de novo clicando no ícone da extensão com a aba do Flow à frente; ou tire um print com Win+Shift+S";
+      } else {
+        relatorio.captura_erro = "A aba do Flow não estava à vista na janela dela; sem captura.";
+      }
+      aviso("Mandando o relatório ao estúdio…");
+      const salvo = await chamar("/api/ponte/inspecoes", { json: relatorio });
+      if (captura) {
+        const blob = await (await fetch(captura)).blob();
+        await chamar(`/api/ponte/inspecoes/${encodeURIComponent(salvo.id)}/captura`, {
+          corpo: blob, cabecalhos: { "content-type": "image/png" },
+        });
+      }
+      aviso(`Inspeção salva no estúdio: ${salvo.report_file}${captura ? " e a captura" : " (sem captura: " + relatorio.captura_erro + ")"}.`, "ok");
+    } catch (e) {
+      aviso("Inspeção não concluída: " + e.message, "erro");
+    } finally {
+      $("inspecionar").disabled = false;
+    }
+  }
+
   // ── fila ────────────────────────────────────────────────────────────────────────────────────────────────
 
   function desconectar() {
@@ -549,6 +608,7 @@
 
   $("versao").textContent = "v" + VERSAO;
   $("conectar-estudio")?.addEventListener("click", () => pedirVinculo());
+  $("inspecionar")?.addEventListener("click", () => inspecionar());
   $("cancelar-pedido")?.addEventListener("click", () => encerrarPedido("Pedido de vínculo cancelado.", "aviso"));
   $("vincular")?.addEventListener("click", vincular);
   $("verificar-conexao")?.addEventListener("click", async () => {

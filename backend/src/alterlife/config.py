@@ -68,6 +68,13 @@ class Settings:
     tool_search_dirs: tuple[Path, ...] = field(default_factory=default_tool_search_dirs)
     dev_origins: tuple[str, ...] = ("http://127.0.0.1:5173", "http://localhost:5173")
     config_file: Path | None = None
+    # Inspeções da tela do Flow (só leitura) mandadas pela extensão. None = dentro de data_dir (testes); a instalação
+    # usa pesquisa/inspecao-flow/ ao lado do repositório (load_settings) ou ALTERLIFE_INSPECTION_DIR.
+    inspection_dir_override: Path | None = None
+
+    @property
+    def inspection_dir(self) -> Path:
+        return self.inspection_dir_override or self.data_dir / "inspecao-flow"
 
     @property
     def db_path(self) -> Path:
@@ -184,5 +191,8 @@ def load_settings(env: Mapping[str, str] | None = None, config_file: Path | None
         if (env.get("ALTERLIFE_REVIEWER_KIND") or reviewer.get("tipo") or "").strip().lower() in ("agent", "agente")
         else "human",
         config_file=config_file,
+        inspection_dir_override=_resolve(
+            env.get("ALTERLIFE_INSPECTION_DIR") or str(REPO_ROOT.parent / "pesquisa" / "inspecao-flow"), REPO_ROOT
+        ),
     )
     return settings

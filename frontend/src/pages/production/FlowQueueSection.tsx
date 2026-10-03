@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError, errorMessage, urls } from "../../api/client";
 import type {
   BridgeStatus,
+  FlowInspection,
   PairingCode,
   PlaywrightStatus,
   PreflightItem,
@@ -192,6 +193,8 @@ export function FlowQueueSection({ projectId, workspace, onResults }: Props) {
         </Callout>
       )}
 
+      <FlowInspections />
+
       {/* ── Playwright CDP (sem extensão) ────────────────────────── */}
       <div className="queue-bridge" style={{ marginTop: "0.75rem", paddingTop: "0.75rem", borderTop: "1px solid var(--border-subtle, #e5e7eb)" }}>
         <span className="small" style={{ fontWeight: 600 }}>
@@ -335,6 +338,53 @@ export function FlowQueueSection({ projectId, workspace, onResults }: Props) {
         </Callout>
       )}
     </Section>
+  );
+}
+
+/** Inspeções da tela do Flow mandadas pela extensão (só leitura): onde ficaram salvas e o que foi visto. */
+function FlowInspections() {
+  const [items, setItems] = useState<FlowInspection[] | null>(null);
+  const load = useCallback(() => {
+    api.flowInspections().then(setItems).catch(() => setItems([]));
+  }, []);
+  useEffect(() => {
+    load();
+    const timer = window.setInterval(load, 15000);
+    return () => window.clearInterval(timer);
+  }, [load]);
+  return (
+    <div className="queue-inspections small" data-testid="flow-inspections">
+      <p>
+        <strong>Inspeções da tela do Flow (só leitura)</strong>{" "}
+        <span className="muted">
+          — no painel da extensão, “Inspecionar a tela do Flow (não envia)”. Nada é clicado, digitado ou enviado.
+        </span>{" "}
+        <Button size="sm" variant="ghost" onClick={load}>
+          Atualizar
+        </Button>
+      </p>
+      {!items || items.length === 0 ? (
+        <p className="muted">Nenhuma inspeção recebida.</p>
+      ) : (
+        <>
+          <p className="muted">
+            Salvas em <span className="mono">{items[0]!.folder}</span>
+          </p>
+          <ul>
+            {items.slice(0, 5).map((i) => (
+              <li key={i.id} data-testid="flow-inspection">
+                <span className="mono">inspecao-{i.id}.json</span>
+                {i.capture ? " + captura" : " (sem captura)"} · {formatDateTime(i.received_at)}
+                {i.page ? <> · <span className="mono">{i.page}</span></> : null} ·{" "}
+                {Object.entries(i.counts)
+                  .map(([k, v]) => `${v} ${k.replace(/_/g, " ")}`)
+                  .join(", ")}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </div>
   );
 }
 

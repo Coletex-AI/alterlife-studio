@@ -81,6 +81,7 @@ import type {
   CompatFormat,
   DirectionNote,
   FlowExport,
+  FlowInspection,
   GenerationResult,
   MediaKind,
   VoiceNoteCreated,
@@ -484,6 +485,7 @@ export const api = {
     }),
   // Fila do Flow pela extensão vinculada: o estúdio só organiza; quem envia é a extensão, depois de "Iniciar".
   bridgeStatus: () => request<BridgeStatus>("GET", "/api/flow-ponte"),
+  flowInspections: () => request<FlowInspection[]>("GET", "/api/flow-inspecoes"),
   bridgePairingCode: () => request<PairingCode>("POST", "/api/flow-ponte/codigo"),
   bridgeRevoke: (linkId: string) => request<void>("DELETE", `/api/flow-ponte/vinculos/${enc(linkId)}`),
   bridgeApprove: (requestId: string) => request<unknown>("POST", `/api/flow-ponte/pedidos/${enc(requestId)}/autorizar`),

@@ -86,6 +86,21 @@
         </div>
       </section>
 
+      <!-- Card: Inspeção da tela (só leitura) -->
+      <section class="card" aria-labelledby="t-inspecao">
+        <div class="card__header">
+          <h2 id="t-inspecao">Inspeção da tela</h2>
+          <span class="chip chip--neutral">Só leitura</span>
+        </div>
+        <p class="ajuda">
+          Lê a tela do projeto do Flow aberto (campos, botões, menus, imagens), tira uma captura da aba e anota por alguns
+          segundos só o método e o caminho das chamadas de rede. <strong>Não clica, não digita, não anexa e não envia.</strong>
+          O resultado vai para o estúdio. Deixe a aba do Flow à vista e não mexa nela enquanto a inspeção roda.
+        </p>
+        <button id="inspecionar" type="button" class="btn btn--secondary">Inspecionar a tela do Flow (não envia)</button>
+        <p id="inspecao-situacao" class="situacao"></p>
+      </section>
+
       <!-- Card: Fila de Produção -->
       <section class="card" aria-labelledby="t-fila">
         <div class="card__header">

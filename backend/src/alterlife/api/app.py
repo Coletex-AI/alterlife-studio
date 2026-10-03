@@ -206,6 +206,7 @@ from ..narrative.titles import TitleProposal, TitlesApply, TitlesApplyResult
 from ..pipeline import service as pipeline
 from ..pipeline.service import PipelineRun, PipelineRunResult, PipelineView
 from ..production import bridge, flow
+from ..production import inspection as flow_inspection
 from ..production import queue as flow_queue
 from ..production.playwright_bridge import _playwright_available, find_chrome, get_flow_pages
 from ..production.playwright_worker import PlaywrightManager, ensure_playwright_link
@@ -269,6 +270,7 @@ _RESULT_UPLOAD_PATH = re.compile(r"^/api/projects/[^/]+/flow/results$")
 _PACKAGE_CHECK_PATH = re.compile(r"^/api/projects/[^/]+/assembly/capcut/verify$")
 _BRIDGE_PREFIX = "/api/ponte/"
 _BRIDGE_FILE_PATH = re.compile(r"^/api/ponte/tentativas/[^/]+/arquivos$")
+_BRIDGE_CAPTURE_PATH = re.compile(r"^/api/ponte/inspecoes/[^/]+/captura$")
 _VOICE_UPLOAD_PATH = re.compile(r"^/api/projects/[^/]+/direction-notes/voice$")
 LIBRARY_SUBJECTS = {SubjectType.LIBRARY_ENTITY, SubjectType.LIBRARY_VARIANT, SubjectType.LIBRARY_REFERENCE}
 IMAGE_BODY = {
@@ -454,6 +456,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             length = request.headers.get("content-length")
             if _BRIDGE_FILE_PATH.match(request.url.path):
                 limit = flow.MAX_RESULT_BYTES + 64 * 1024
+            elif _BRIDGE_CAPTURE_PATH.match(request.url.path):
+                limit = flow_inspection.MAX_CAPTURE_BYTES + 64 * 1024
             elif request.url.path == _VIDEO_UPLOAD_PATH:
                 limit = settings.max_video_upload_bytes
             elif _UPLOAD_PATH.match(request.url.path):
@@ -2393,6 +2397,34 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         link = linked(request)
         bridge.touch(db, link)
         return flow_queue.next_action(db, store, link)
+
+    # Inspeção da tela do Flow (só leitura): relatório e captura vindos da extensão vinculada; gravados em arquivos.
+    @app.post(
+        "/api/ponte/inspecoes", tags=["ponte da extensão"], response_model=flow_inspection.InspectionSaved,
+        status_code=201, operation_id="bridge_inspection", responses=ERRORS,
+        summary="Relatório da inspeção só de leitura da tela do Flow (o estúdio limpa e grava em arquivo)",
+    )  # fmt: skip
+    def bridge_inspection(body: dict, request: Request) -> flow_inspection.InspectionSaved:
+        link = linked(request)
+        bridge.touch(db, link)
+        return flow_inspection.save_report(settings.inspection_dir, link, body)
+
+    @app.post(
+        "/api/ponte/inspecoes/{inspection_id}/captura", tags=["ponte da extensão"], status_code=201,
+        operation_id="bridge_inspection_capture", responses=ERRORS,
+        summary="Captura da aba (PNG) da inspeção; corpo bruto",
+    )  # fmt: skip
+    async def bridge_inspection_capture(inspection_id: str, request: Request) -> dict[str, str]:
+        linked(request)
+        data = await request.body()
+        return {"file": flow_inspection.save_capture(settings.inspection_dir, inspection_id, data)}
+
+    @app.get(
+        "/api/flow-inspecoes", tags=["fila do flow"], response_model=list[flow_inspection.InspectionEntry],
+        operation_id="flow_inspections", summary="Inspeções da tela do Flow recebidas (as mais novas primeiro)",
+    )  # fmt: skip
+    def flow_inspections() -> list[flow_inspection.InspectionEntry]:
+        return flow_inspection.list_inspections(settings.inspection_dir)
 
     # POST (e não GET): o navegador sempre manda Origin em POST, então a origem da extensão é conferida aqui também.
     @app.post(

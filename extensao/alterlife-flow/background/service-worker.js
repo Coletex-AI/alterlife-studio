@@ -91,6 +91,44 @@ async function fetchMediaAsDataUrl(url) {
   return { ok: false, error: "imagem não disponível no Flow após " + tentativas + " tentativas (" + ultimo + ")" };
 }
 
+/**
+ * Injetada no MAIN world da aba do Flow, só durante a inspeção: anota MÉTODO e CAMINHO (sem query string, sem
+ * cabeçalhos, sem corpo) das chamadas fetch/XHR que a própria página fizer por `ms` milissegundos e depois devolve
+ * fetch e XMLHttpRequest.open como estavam. Não faz nenhuma chamada nem muda nenhum pedido.
+ */
+async function observarRede(ms) {
+  var vistos = [];
+  var semQuery = function (u) {
+    try {
+      var url = new URL(String(u), location.href);
+      return url.origin + url.pathname;
+    } catch (e) {
+      return String(u).split(/[?#]/)[0].slice(0, 300);
+    }
+  };
+  var anotar = function (metodo, u) {
+    if (vistos.length < 400) vistos.push({ metodo: String(metodo || "GET").toUpperCase(), caminho: semQuery(u), em_ms: Math.round(performance.now()) });
+  };
+  var fetchOriginal = window.fetch;
+  var openOriginal = XMLHttpRequest.prototype.open;
+  var fetchAnotado = function (entrada, init) {
+    try {
+      var metodo = (init && init.method) || (entrada && entrada.method) || "GET";
+      anotar(metodo, entrada && entrada.url ? entrada.url : entrada);
+    } catch (e) { /* só anota */ }
+    return fetchOriginal.apply(this, arguments);
+  };
+  window.fetch = fetchAnotado;
+  XMLHttpRequest.prototype.open = function (metodo, u) {
+    try { anotar(metodo, u); } catch (e) { /* só anota */ }
+    return openOriginal.apply(this, arguments);
+  };
+  await new Promise(function (r) { setTimeout(r, Math.max(1000, Math.min(ms || 10000, 30000))); });
+  if (window.fetch === fetchAnotado) window.fetch = fetchOriginal;
+  XMLHttpRequest.prototype.open = openOriginal;
+  return { ok: true, janela_ms: ms, observadas: vistos };
+}
+
 // Caminho da 1.5.3, resolvido na origem da própria aba (flow.google.com ou labs.google). No endereço novo ainda não
 // foi conferido no Flow real.
 const MEDIA_REDIRECT_PATH = "/fx/api/trpc/media.getMediaUrlRedirect?name=";
@@ -106,6 +144,22 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         args: [MEDIA_REDIRECT_PATH + encodeURIComponent(msg.name)],
       })
       .then((results) => sendResponse(results?.[0]?.result || { ok: false, error: "sem resultado" }))
+      .catch((e) => sendResponse({ ok: false, error: String(e?.message || e) }));
+    return true;
+  }
+  if (msg?.type === "AL_INSPECT_NETWORK") {
+    // Inspeção só de leitura: escuta método e caminho por alguns segundos e desfaz.
+    chrome.scripting
+      .executeScript({ target: { tabId: msg.tabId }, world: "MAIN", func: observarRede, args: [msg.ms || 10000] })
+      .then((results) => sendResponse(results?.[0]?.result || { ok: false, error: "sem resultado" }))
+      .catch((e) => sendResponse({ ok: false, error: String(e?.message || e) }));
+    return true;
+  }
+  if (msg?.type === "AL_CAPTURE_TAB") {
+    // Captura da aba visível (PNG). Pede a aba do Flow em primeiro plano na janela dela.
+    chrome.tabs
+      .captureVisibleTab(msg.windowId, { format: "png" })
+      .then((dataUrl) => sendResponse({ ok: true, dataUrl }))
       .catch((e) => sendResponse({ ok: false, error: String(e?.message || e) }));
     return true;
   }

@@ -1717,6 +1717,17 @@ export interface AssetExportView {
   note: string;
 }
 
+/** Inspeção da tela do Flow (só leitura) recebida da extensão e gravada em arquivo. */
+export interface FlowInspection {
+  id: string;
+  received_at: string;
+  page: string | null;
+  extension: string | null;
+  counts: Record<string, number>;
+  capture: boolean;
+  folder: string;
+}
+
 export interface AssetImportResult {
   export_code: string;
   item_code: string;
