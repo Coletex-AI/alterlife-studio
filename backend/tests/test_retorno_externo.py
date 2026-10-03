@@ -138,12 +138,26 @@ def test_video_sem_prefixo_recibo_e_revisao_do_agente(cenario, settings, tmp_pat
     no_note = agent.post(decision, json={"expected_revision": view["revision"], "decision": "approved",
                                          "criteria": {"acao": {"status": "ressalva"}}})  # fmt: skip
     assert no_note.status_code == 422
-    done = agent.post(decision, json={"expected_revision": view["revision"], "decision": "approved",
-                                      "criteria": {"identidade": {"status": "ok"},
-                                                   "acao": {"status": "ressalva", "note": "gesto curto"}}}).json()  # fmt: skip
-    assert done["status"] == "approved" and done["decided_kind"] == "agent"
+    partial = {"identidade": {"status": "ok"}, "acao": {"status": "ressalva", "note": "gesto curto"}}
+    # Aprovar = revisão concluída: com critérios pendentes, não aprova (diz quais faltam).
+    pending = agent.post(
+        decision, json={"expected_revision": view["revision"], "decision": "approved", "criteria": partial}
+    )
+    assert pending.status_code == 422 and pending.json()["detail"]["code"] == "criteria_pending"
+    assert "Continuidade com as cenas vizinhas" in pending.json()["detail"]["message"]
+    # Uso provisório: exige nota; fica registrado como do agente e não como revisão concluída.
+    no_note = agent.post(
+        decision, json={"expected_revision": view["revision"], "decision": "provisional", "criteria": partial}
+    )
+    assert no_note.status_code == 422 and no_note.json()["detail"]["code"] == "note_required"
+    done = agent.post(decision, json={"expected_revision": view["revision"], "decision": "provisional", "criteria": partial,
+                                      "note": "Para montar a prévia enquanto a fala não é revisada."}).json()  # fmt: skip
+    assert done["status"] == "approved" and done["decided_kind"] == "agent"  # entra na montagem
     review = done["stages"]["review"]
-    assert review["status_label"] == "aprovado por Claude Code — agente (teste) (agente)"
+    assert review["status"] == "provisorio"
+    assert review["status_label"].startswith(
+        "uso provisório autorizado por Claude Code — agente (teste) (agente)"
+    )
     assert "Continuidade com as cenas vizinhas" in review["pending"] and review["caveats"] == [
         "Ação e atuação da cena: gesto curto"
     ]
@@ -243,11 +257,11 @@ def test_imagem_sem_prefixo_tentativas_recibo_bloqueios_e_revisao(settings, db, 
     # Revisão do agente da primeira tentativa: aprovada como do agente, com critérios pendentes visíveis.
     agent = _agent(settings)
     done = agent.post(f"/api/asset-results/{first['result_id']}/review",
-                      json={"expected_revision": results[first["result_id"]]["reference_revision"], "decision": "approved",
-                            "criteria": {"identidade": {"status": "ok"}}}).json()  # fmt: skip
+                      json={"expected_revision": results[first["result_id"]]["reference_revision"], "decision": "provisional",
+                            "criteria": {"identidade": {"status": "ok"}}, "note": "Uso provisório no ensaio."}).json()  # fmt: skip
     review = done["stages"]["review"]
     assert (
-        review["status"] == "aprovado"
+        review["status"] == "provisorio"
         and review["kind"] == "agent"
         and "Enquadramento pedido" in review["pending"]
     )
@@ -308,3 +322,106 @@ def test_esteira_para_na_imagem_que_nao_aprova_e_segue_depois_de_rejeitada(setti
     assert rejected.status_code == 200 and rejected.json()["stages"]["review"]["status"] == "rejeitado"
     images = next(s for s in _scene(client, derived, dblock.id)["stages"] if s["key"] == "imagens")
     assert images["status"] != "bloqueado", images
+
+
+def _walk_with(client, project_id, block_ids, requirements, rounds=14):
+    """A Esteira até não haver ação, exportando com as exigências da tarefa (como o lote da interface)."""
+    from test_esteira import _answers
+
+    for _ in range(rounds):
+        view = client.get(f"/api/projects/{project_id}/pipeline").json()
+        scenes = [s for s in view["scenes"] if s["block_id"] in block_ids and s["next"]]
+        if not scenes:
+            return view
+        out = client.post(f"/api/projects/{project_id}/pipeline/run", json={
+            "block_ids": [s["block_id"] for s in scenes], "expected": {s["block_id"]: s["next"]["kind"] for s in scenes},
+            "choices": [c for s in scenes if s["next"]["needs_choice"] for c in _answers(s)], "trecho_ids": block_ids,
+            "export_requirements": requirements,
+        })  # fmt: skip
+        assert out.status_code == 200 and all(st["ok"] for st in out.json()["steps"]), out.text
+    raise AssertionError("a esteira não terminou")
+
+
+@needs_ffmpeg
+def test_exigencias_da_tarefa_e_validado_so_com_revisao_concluida(settings, db, store, piloto, tmp_path):  # noqa: F811
+    """O lote da Esteira grava no pacote as exigências do arquivo: fora delas, o resultado é NÃO CONFORME (obrigatório),
+    mesmo vertical e montável com faixas. Pacote sem exigência não ganha nenhuma. “Vídeo validado” só com a revisão
+    audiovisual concluída; uso provisório aparece como provisório."""
+    from test_esteira import _accept_reading
+
+    client = TestClient(create_app(settings), base_url=BASE)
+    agent = _agent(settings)
+    block = get_workspace(db, store, piloto).blocks[1]
+    _accept_reading(client, piloto, block, f"{block.title} (leitura)")
+    view = _walk_with(client, piloto, [block.id], {"width": 144, "height": 256, "max_duration_s": 1.5})
+    scene = next(s for s in view["scenes"] if s["block_id"] == block.id)
+    package = scene["package"]
+    manifest = client.get(f"/api/projects/{piloto}/flow/exports").json()[0]
+    assert scene["production"] == "pacote_pronto"
+    long = make_video(
+        tmp_path / "longo.mp4", [("grade", 2.0)], audio=[(0.0, 1.0)]
+    ).read_bytes()  # 144×256, 2 s
+    out = _send_video(
+        client, piloto, long, f"AL-{package['code']}-{package['item_code']}_tentativa1.mp4"
+    ).json()["result"]
+    assert out["stages"]["received"]["requested"]["requirements"] == {
+        "width": 144,
+        "height": 256,
+        "max_duration_s": 1.5,
+    }
+    tech = out["stages"]["technical"]
+    assert tech["status"] == "bloqueada", tech
+    assert any(
+        "a tarefa exige até 1,50 s; o clipe tem 2,00 s: não conforme" in b for b in tech["blocking"]
+    ), tech["blocking"]
+    assert any(c["label"] == "Resolução exigida" and c["status"] == "ok" for c in tech["checks"])
+    refused = agent.post(f"/api/flow-results/{out['id']}/decision",
+                         json={"expected_revision": 1, "decision": "provisional", "note": "tentar"})  # fmt: skip
+    assert refused.status_code == 422 and refused.json()["detail"]["code"] == "technical_block"
+    assert manifest["items"][0]["code"] == package["item_code"]
+
+    # Arquivo conforme (144×256, 1 s): uso provisório pelo agente → a Esteira NÃO diz “validado”.
+    short = make_video(tmp_path / "curto.mp4", [("grade", 1.0)], audio=[(0.0, 0.5)]).read_bytes()
+    ok = _send_video(
+        client, piloto, short, f"AL-{package['code']}-{package['item_code']}_tentativa2.mp4"
+    ).json()["result"]
+    assert ok["stages"]["technical"]["status"] != "bloqueada", ok["stages"]["technical"]
+    agent.post(f"/api/flow-results/{ok['id']}/decision",
+               json={"expected_revision": 1, "decision": "provisional", "note": "Prévia antes da revisão."})  # fmt: skip
+    scene = next(
+        s
+        for s in client.get(f"/api/projects/{piloto}/pipeline").json()["scenes"]
+        if s["block_id"] == block.id
+    )
+    assert scene["production"] == "video_provisorio", scene["production"]
+    production = next(st for st in scene["stages"] if st["key"] == "producao")
+    assert production["summary"].startswith("Vídeo em uso provisório") and "agente" in production["summary"]
+
+    # Revisão concluída (todos os critérios avaliados) → validado.
+    current = next(
+        r for r in client.get(f"/api/projects/{piloto}/flow/results").json() if r["id"] == ok["id"]
+    )
+    keys = [c["key"] for c in current["stages"]["review"]["criteria"]]
+    done = agent.post(f"/api/flow-results/{ok['id']}/decision", json={
+        "expected_revision": current["revision"], "decision": "approved",
+        "criteria": {k: {"status": "ok"} for k in keys},
+    })  # fmt: skip
+    assert done.status_code == 200 and done.json()["stages"]["review"]["status"] == "aprovado", done.text
+    scene = next(
+        s
+        for s in client.get(f"/api/projects/{piloto}/pipeline").json()["scenes"]
+        if s["block_id"] == block.id
+    )
+    assert scene["production"] == "video_validado"
+
+    # Pacote sem exigência (o primeiro da Esteira em outro bloco) não ganha nenhuma.
+    plain = client.post(f"/api/projects/{piloto}/flow/exports", json={"block_ids": [block.id]}).json()
+    again = _send_video(client, piloto, long, f"{plain['items'][0]['file_prefix']}_tentativa1.mp4").json()[
+        "result"
+    ]
+    assert again["stages"]["received"]["requested"]["requirements"] is None
+    assert not [
+        c
+        for c in again["stages"]["technical"]["checks"]
+        if c["level"] == "obrigatoria" and c["status"] == "falhou"
+    ]

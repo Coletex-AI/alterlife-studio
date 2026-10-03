@@ -31,6 +31,7 @@ import type {
   CriteriaBody,
   ImageResult,
   ReceiptBody,
+  TaskRequirements,
   FlowCapability,
   FlowExportMode,
   AudioPolicy,
@@ -380,6 +381,7 @@ export const api = {
       model?: string | null;
       mode?: FlowExportMode;
       duration_strategies?: Record<string, "adaptar" | "dividir">;
+      requirements?: TaskRequirements | null;
     },
   ) =>
     request<FlowExport>("POST", `/api/projects/${enc(projectId)}/flow/exports`, data),
@@ -466,7 +468,7 @@ export const api = {
   listAssetResults: (projectId: string) => request<ImageResult[]>("GET", `/api/projects/${enc(projectId)}/asset-results`),
   setAssetReceipt: (resultId: string, body: ReceiptBody) =>
     request<ImageResult>("PUT", `/api/asset-results/${enc(resultId)}/receipt`, body),
-  reviewAssetResult: (resultId: string, body: { expected_revision: number; decision: "approved" | "rejected"; criteria?: CriteriaBody; note?: string | null }) =>
+  reviewAssetResult: (resultId: string, body: { expected_revision: number; decision: "approved" | "provisional" | "rejected"; criteria?: CriteriaBody; note?: string | null }) =>
     request<ImageResult>("POST", `/api/asset-results/${enc(resultId)}/review`, body),
   setResultReceipt: (resultId: string, body: ReceiptBody) =>
     request<GenerationResult>("PUT", `/api/flow-results/${enc(resultId)}/receipt`, body),
@@ -531,7 +533,7 @@ export const api = {
   decideResult: (
     resultId: string,
     expectedRevision: number,
-    decision: "approved" | "rejected",
+    decision: "approved" | "provisional" | "rejected",
     options: { note?: string; replace?: boolean; criteria?: CriteriaBody } = {},
   ) =>
     request<GenerationResult>("POST", `/api/flow-results/${enc(resultId)}/decision`, {

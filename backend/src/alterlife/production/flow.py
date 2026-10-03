@@ -61,10 +61,12 @@ from .returns import (
     RequestedReference,
     ResultStages,
     audio_check,
-    check_criteria,
     criteria_keys,
+    decide_review,
     duration_check,
     load_receipt,
+    load_requirements,
+    max_duration_check,
     receipt_record,
     review_view,
     shape_checks,
@@ -460,6 +462,11 @@ def create_flow_export(
         "aspect_ratio": workspace.project.aspect_ratio,
         "media_kind": data.media_kind,
         "mode": data.mode,
+        **(
+            {"requirements": data.requirements.model_dump()}
+            if data.requirements and not data.requirements.empty()
+            else {}
+        ),
         "flow_model": {
             "key": cap.key,
             "label": cap.label,
@@ -479,6 +486,13 @@ def create_flow_export(
     for item in items:
         lines += [
             f"[{item.file_prefix}] Bloco {item.block_position:02d} — {item.block_title} · {_seconds(item.planned_duration_us)}",
+            *(
+                [
+                    f"Exigências do arquivo nesta tarefa: {data.requirements.label()} (fora disso, o resultado é não conforme)."
+                ]
+                if data.requirements and not data.requirements.empty()
+                else []
+            ),
             item.text,
             *(
                 [f"Imagens para anexar no Flow ({len(item.reference_versions)}; {cap.label}):"]
@@ -726,6 +740,7 @@ def _requested(
         aspect_ratio=manifest.get("aspect_ratio"),
         duration_us=item["planned_duration_us"] if manifest.get("media_kind", "video") == "video" else None,
         has_dialogue=DIALOGUE_MARK in (entry.get("text") or ""),
+        requirements=load_requirements(manifest.get("requirements")),
     )
 
 
@@ -768,12 +783,17 @@ def _stages(
     else:
         checks.append(Check(key="item", label="Ligação à tarefa", level="obrigatoria", status="ok",
                             detail=f"{requested.package} {requested.item}, {requested.revision}, ainda vale"))  # fmt: skip
-    checks += shape_checks(row["width"], row["height"], requested.aspect_ratio if requested else None)
+    required = requested.requirements if requested else None
+    checks += shape_checks(
+        row["width"], row["height"], requested.aspect_ratio if requested else None, required
+    )
     has_audio = None if row["has_audio"] is None else bool(row["has_audio"])
     has_dialogue = bool(requested and requested.has_dialogue)
     if kind == "video":
         planned = requested.duration_us if requested else None
         checks.append(duration_check(row["duration_us"], planned))
+        if (limit := max_duration_check(row["duration_us"], required)) is not None:
+            checks.append(limit)
         checks.append(audio_check(has_audio, has_dialogue, row["speech_end_us"], planned, receipt))
     link = {"matched": "prefixo", "chosen": "manual"}.get(row["association"], "sem_item")
     attempt = ATTEMPT_RE.search(row["original_name"] or "")
@@ -1231,7 +1251,8 @@ def decide_result(
         raise InvalidOperation("Decisões precisam identificar o revisor humano.")
     if actor_kind not in ("human", "agent"):
         raise InvalidOperation("Tipo de ator inválido.", code="invalid_actor_kind")
-    if data.decision == "approved" and store is not None and settings is not None:
+    approving = data.decision in ("approved", "provisional")  # uso provisório também entra na montagem
+    if approving and store is not None and settings is not None:
         recheck_media(db, store, settings, result_id)
     with db.transaction() as conn:
         row = _row(conn, result_id)
@@ -1241,7 +1262,8 @@ def decide_result(
         item = _item(conn, row["export_id"], row["item_code"])
         now = utc_now()
         replaced: list[str] = []
-        if data.decision == "approved":
+        requested = _requested(conn, item, positions)
+        if approving:
             if item is None:
                 raise InvalidOperation("Escolha antes a qual bloco o arquivo pertence.", code="unassigned")
             if reason := _stale(conn, item, positions):
@@ -1301,21 +1323,21 @@ def decide_result(
                     (now, f"Substituído por outro resultado, por {actor}.", other["id"]),
                 )
                 replaced.append(other["id"])
-        requested = _requested(conn, item, positions)
-        criteria = check_criteria(
-            data.criteria, row["media_kind"], bool(requested and requested.has_dialogue)
-        )
+        # Depois das exigências técnicas: um arquivo não conforme mostra esse motivo primeiro.
+        review = decide_review(data.decision, data.criteria, data.note, row["media_kind"],
+                               bool(requested and requested.has_dialogue))  # fmt: skip
+        criteria = review["criteria"]
         conn.execute(
             "UPDATE generation_results SET status = ?, decided_by = ?, decided_at = ?, decision_note = ?, "
             "revision = ?, updated_at = ?, review_json = ?, decided_kind = ? WHERE id = ?",
             (
-                data.decision,
+                "approved" if approving else "rejected",
                 actor,
                 now,
                 (data.note or "").strip() or None,
                 row["revision"] + 1,
                 now,
-                dumps(criteria),
+                dumps(review),
                 actor_kind,
                 result_id,
             ),
@@ -1326,9 +1348,13 @@ def decide_result(
         record_history(
             conn,
             project_id,
-            "generation_result_approved" if data.decision == "approved" else "generation_result_rejected",
+            "generation_result_approved" if approving else "generation_result_rejected",
             f"Resultado {row['original_name'] or ''} ({label}) "
-            + ("aprovado" if data.decision == "approved" else "rejeitado (continua na lista)")
+            + {
+                "approved": "aprovado com a revisão audiovisual concluída",
+                "provisional": "em uso provisório (revisão audiovisual não concluída)",
+                "rejected": "rejeitado (continua na lista)",
+            }[data.decision]
             + f" por {actor} ({'agente' if actor_kind == 'agent' else 'usuário'})"
             + (f"; {len(replaced)} anterior(es) substituído(s)" if replaced else "")
             + (f"; critérios não avaliados: {', '.join(pending)}" if pending else "")
@@ -1337,7 +1363,13 @@ def decide_result(
             subject_type="generation_result",
             subject_id=result_id,
             subject_revision=row["revision"] + 1,
-            details={"replaced": replaced, "note": data.note, "actor_kind": actor_kind, "criteria": criteria},
+            details={
+                "replaced": replaced,
+                "note": data.note,
+                "actor_kind": actor_kind,
+                "decision": data.decision,
+                "review": review,
+            },
             now=now,
         )
         return _result_view(conn, _row(conn, result_id), positions)

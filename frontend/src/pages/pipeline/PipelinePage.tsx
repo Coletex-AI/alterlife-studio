@@ -17,7 +17,7 @@ import type {
   PipelineStage,
 } from "../../api/types";
 import { useToast } from "../../components/feedback";
-import { ResultStagesPanel, withCriteria } from "../../components/ResultStages";
+import { RequirementsFields, ResultStagesPanel, ReviewDecision, toRequirements, withCriteria, type RequirementsDraft } from "../../components/ResultStages";
 import { ProjectCrumbs, ProjectNav } from "../../components/ProjectNav";
 import { Button, Callout, cx } from "../../components/ui";
 import { formatDateTime, formatRange } from "../../lib/time";
@@ -38,7 +38,8 @@ const PRODUCTION: Record<PipelineScene["production"], string> = {
   pacote_pronto: "Pacote pronto para gerar",
   pacote_desatualizado: "Pacote antigo desatualizado (o prompt mudou depois)",
   video_em_revisao: "Vídeo gerado, aguardando revisão em Produção",
-  video_validado: "Vídeo gerado e validado",
+  video_provisorio: "Vídeo em uso provisório (revisão audiovisual não concluída)",
+  video_validado: "Vídeo gerado e validado (revisão audiovisual concluída)",
 };
 const pad = (n: number) => String(n).padStart(2, "0");
 type Unlinked = { file: File; kind: "image" | "video"; target: string };
@@ -377,9 +378,7 @@ function ImageAttempt({ result, onChanged }: { result: ImageResult; onChanged: (
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [criteria, setCriteria] = useState<CriteriaBody>({});
-  const [note, setNote] = useState("");
   const review = result.stages.review;
-  const blocked = result.stages.technical.status === "bloqueada";
 
   async function act(action: () => Promise<unknown>, done: string): Promise<boolean> {
     setBusy(true);
@@ -397,13 +396,14 @@ function ImageAttempt({ result, onChanged }: { result: ImageResult; onChanged: (
     }
   }
 
-  function decide(decision: "approved" | "rejected") {
+  function decide(decision: "approved" | "provisional" | "rejected", note: string) {
     const marked = withCriteria(criteria, {});
     return act(
       () => api.reviewAssetResult(result.id, { expected_revision: result.reference_revision!, decision, criteria: marked?.criteria, note: note.trim() || null }),
-      decision === "approved" ? "Imagem aprovada (critérios não marcados ficam pendentes)." : "Imagem rejeitada (continua no histórico).",
+      { approved: "Imagem aprovada: revisão concluída.", provisional: "Uso provisório autorizado (revisão não concluída).", rejected: "Imagem rejeitada (continua no histórico)." }[decision],
     );
   }
+  const open = review.status === "pendente" || review.status === "provisorio";
 
   return (
     <li className="card pipeline-attempt" data-testid="image-attempt">
@@ -419,23 +419,12 @@ function ImageAttempt({ result, onChanged }: { result: ImageResult; onChanged: (
         busy={busy}
         onReceipt={(body) => act(() => api.setAssetReceipt(result.id, body), "Recibo gravado (o recibo não aprova).")}
         criteria={criteria}
-        onCriteria={review.status === "pendente" ? setCriteria : undefined}
+        onCriteria={open ? setCriteria : undefined}
       />
-      {review.status === "pendente" && result.reference_revision != null && (
-        <div className="button-row">
-          <label className="field field--inline small">
-            <span>Nota da revisão</span>
-            <input aria-label={`Nota da revisão: ${result.label}`} value={note} onChange={(e) => setNote(e.target.value)} />
-          </label>
-          <Button size="sm" variant="primary" disabled={busy || blocked} onClick={() => void decide("approved")}>
-            Aprovar imagem
-          </Button>
-          <Button size="sm" variant="ghost" disabled={busy} onClick={() => void decide("rejected")}>
-            Rejeitar imagem
-          </Button>
-        </div>
+      {open && result.reference_revision != null && (
+        <ReviewDecision stages={result.stages} criteria={criteria} busy={busy} noun={result.label} onDecide={(decision, note) => void decide(decision, note)} />
       )}
-      {blocked && review.status === "pendente" && (
+      {result.stages.technical.status === "bloqueada" && open && (
         <p className="small result-card__warn" data-testid="attempt-blocked">
           Não aprova: {result.stages.technical.blocking.join("; ")}
         </p>
@@ -461,6 +450,7 @@ export function PipelinePage({ projectId }: { projectId: string }) {
   const [model, setModel] = useState<string | null>(null);
   const [mode, setMode] = useState<"reconstruction" | "adaptation" | null>(null);
   const [together, setTogether] = useState(true);
+  const [requirements, setRequirements] = useState<RequirementsDraft>({ width: "", height: "", maxSeconds: "" });
   const [deriving, setDeriving] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
   const [imported, setImported] = useState<string[]>([]);
@@ -488,6 +478,7 @@ export function PipelinePage({ projectId }: { projectId: string }) {
     [data, unselected, answers],
   );
   const hasExport = batch.some((s) => s.next?.kind === "exportar");
+  const hasImageExport = batch.some((s) => s.next?.kind === "exportar_imagens");
   useEffect(() => {
     if (hasExport && caps === null) void api.flowCapabilities().then(setCaps, () => setCaps([]));
   }, [hasExport, caps]);
@@ -613,6 +604,7 @@ export function PipelinePage({ projectId }: { projectId: string }) {
         ),
         export_model: model,
         export_mode: mode,
+        ...(hasExport || hasImageExport ? { export_requirements: toRequirements(requirements, hasExport) } : {}),
         export_together: together,
         trecho_ids: trecho.map((s) => s.block_id),
       });
@@ -706,6 +698,7 @@ export function PipelinePage({ projectId }: { projectId: string }) {
           <input type="checkbox" checked={together} onChange={(e) => setTogether(e.target.checked)} aria-label="Pacote único do trecho" /> Pacote único do trecho (
           {trecho.length} cena(s) marcadas): a exportação leva também as que já têm pacote atual; o pacote antigo fica marcado como substituído
         </label>
+        {(hasExport || hasImageExport) && <RequirementsFields value={requirements} onChange={setRequirements} video={hasExport} />}
         {hasExport && (
           <div className="button-row small">
             <label className="field">

@@ -192,6 +192,42 @@ def load_receipt(raw: str | None) -> Receipt | None:
 # ------------------------------------------------------------------ pedido × verificação técnica
 
 
+class TaskRequirements(BaseModel):
+    """Exigências do ARQUIVO definidas na tarefa (no pacote), quando o executor as tem (ex.: um workflow que só entrega
+    720×1280 e até 10 s). Sem exigência gravada, nada é exigido: o estúdio não impõe valores a todos os projetos nem
+    inventa exigências para pacotes antigos."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    width: int | None = Field(default=None, ge=16, le=8192, description="Largura exata exigida (px).")
+    height: int | None = Field(default=None, ge=16, le=8192, description="Altura exata exigida (px).")
+    max_duration_s: float | None = Field(
+        default=None, gt=0, le=600, description="Duração máxima exigida (vídeo)."
+    )
+
+    @model_validator(mode="after")
+    def _pair(self) -> TaskRequirements:
+        if (self.width is None) != (self.height is None):
+            raise ValueError("Resolução exigida: informe largura e altura (ou nenhuma).")
+        return self
+
+    def empty(self) -> bool:
+        return self.width is None and self.max_duration_s is None
+
+    def label(self) -> str:
+        parts = []
+        if self.width is not None:
+            parts.append(f"{self.width}×{self.height}")
+        if self.max_duration_s is not None:
+            parts.append(f"até {format_seconds_ptbr(round(self.max_duration_s * 1_000_000))} s")
+        return ", ".join(parts)
+
+
+def load_requirements(raw: dict | None) -> TaskRequirements | None:
+    req = TaskRequirements(**raw) if raw else None
+    return None if req is None or req.empty() else req
+
+
 class RequestedReference(BaseModel):
     file: str | None
     role: str
@@ -209,6 +245,9 @@ class Requested(BaseModel):
     aspect_ratio: str | None = None
     duration_us: int | None = None
     has_dialogue: bool = False
+    requirements: TaskRequirements | None = Field(
+        default=None, description="Exigências do arquivo gravadas no pacote (None = a tarefa não exige)."
+    )
 
 
 class Check(BaseModel):
@@ -261,8 +300,12 @@ def _orientation(w: float, h: float) -> str:
     return "vertical" if h > w else "horizontal" if w > h else "quadrada"
 
 
-def shape_checks(width: int | None, height: int | None, requested: str | None) -> list[Check]:
-    """Proporção contra a pedida (orientação obrigatória; proporção exata recomendada) e resolução informativa."""
+def shape_checks(
+    width: int | None, height: int | None, requested: str | None, required: TaskRequirements | None = None
+) -> list[Check]:
+    """Proporção contra a pedida (orientação oposta obrigatória; proporção exata recomendada) e resolução: exigida
+    quando a tarefa grava uma (obrigatória: fora dela o arquivo é não conforme, mesmo que dê para montar com faixas);
+    senão, só informativa."""
     wanted = _ratio(requested)
     if not width or not height:
         return [Check(key="proporcao", label="Proporção", level="obrigatoria", status="nao_conferida",
@@ -291,9 +334,28 @@ def shape_checks(width: int | None, height: int | None, requested: str | None) -
                 detail=(f"{size} ≈ {requested}" if diff <= ASPECT_TOLERANCE else
                         f"{size} difere {diff * 100:.1f} % de {requested}: a montagem completa com faixas"),
             ))  # fmt: skip
-    out.append(Check(key="resolucao", label="Resolução", level="informativa", status="informativa",
-                     detail=f"a tarefa não pede resolução; o arquivo tem {size}"))  # fmt: skip
+    if required is not None and required.width is not None:
+        exact = (width, height) == (required.width, required.height)
+        out.append(Check(key="resolucao", label="Resolução exigida", level="obrigatoria", status="ok" if exact else "falhou",
+                         detail=f"a tarefa exige {required.width}×{required.height}; o arquivo tem {size}"
+                                + ("" if exact else ": não conforme (mesmo que dê para montar com faixas)")))  # fmt: skip
+    else:
+        out.append(Check(key="resolucao", label="Resolução", level="informativa", status="informativa",
+                         detail=f"a tarefa não exige resolução; o arquivo tem {size}"))  # fmt: skip
     return out
+
+
+def max_duration_check(duration_us: int | None, required: TaskRequirements | None) -> Check | None:
+    """Duração máxima exigida pela tarefa (obrigatória). None quando a tarefa não exige."""
+    if required is None or required.max_duration_s is None:
+        return None
+    limit = round(required.max_duration_s * 1_000_000)
+    if duration_us is None:
+        return Check(key="duracao_maxima", label="Duração máxima exigida", level="obrigatoria",
+                     status="nao_conferida", detail=f"a tarefa exige até {_s(limit)}; duração não medida")  # fmt: skip
+    ok = duration_us <= limit + DURATION_TOLERANCE_US
+    return Check(key="duracao_maxima", label="Duração máxima exigida", level="obrigatoria", status="ok" if ok else "falhou",
+                 detail=f"a tarefa exige até {_s(limit)}; o clipe tem {_s(duration_us)}" + ("" if ok else ": não conforme"))  # fmt: skip
 
 
 def _s(us: int) -> str:
@@ -371,7 +433,10 @@ class Criterion(BaseModel):
 
 
 class ReviewView(BaseModel):
-    status: Literal["pendente", "aprovado", "rejeitado", "substituido"]
+    status: Literal["pendente", "aprovado", "provisorio", "rejeitado", "substituido"] = Field(
+        description="aprovado = revisão audiovisual concluída (todos os critérios avaliados); provisorio = uso "
+        "provisório autorizado com nota, com critérios pendentes."
+    )
     status_label: str
     by: str | None = None
     kind: str | None = Field(
@@ -399,10 +464,25 @@ def check_criteria(given: dict[str, CriterionIn], media_kind: str, has_dialogue:
     return {k: given[k].model_dump() if k in given else {"status": "nao_avaliado", "note": ""} for k in keys}
 
 
+def stored_review(raw: dict | None) -> tuple[str | None, dict]:
+    """(modo, critérios) da revisão gravada. Formato da rodada anterior (só critérios): o modo sai dos critérios."""
+    if not raw:
+        return None, {}
+    if "criteria" in raw:
+        return raw.get("mode"), raw["criteria"]
+    complete = all(c.get("status") != "nao_avaliado" for c in raw.values())
+    return ("concluido" if complete else "provisorio"), raw
+
+
 def review_view(status: str, by: str | None, kind: str | None, at: str | None, note: str | None,
                 stored: dict | None, media_kind: str, has_dialogue: bool) -> ReviewView:  # fmt: skip
+    """``status`` aprovado vira “provisorio” quando a revisão não foi concluída (critérios pendentes, uso provisório
+    autorizado, ou aprovação sem critérios registrados, como as anteriores a esta versão)."""
+    mode, given = stored_review(stored)
+    if status == "aprovado" and mode != "concluido":
+        status = "provisorio"
     criteria = [
-        Criterion(key=k, label=label, **((stored or {}).get(k) or {"status": "nao_avaliado", "note": ""}))
+        Criterion(key=k, label=label, **(given.get(k) or {"status": "nao_avaliado", "note": ""}))
         for k, label in criteria_keys(media_kind, has_dialogue)
     ]
     who = None
@@ -410,13 +490,19 @@ def review_view(status: str, by: str | None, kind: str | None, at: str | None, n
         who = f"{by} ({'agente' if kind == 'agent' else 'usuário' if kind == 'human' else 'tipo não registrado'})"
     labels = {
         "pendente": "revisão audiovisual pendente",
-        "aprovado": f"aprovado por {who}" if who else "aprovado",
+        "aprovado": f"revisão concluída e aprovada por {who}" if who else "revisão concluída e aprovada",
+        "provisorio": (
+            f"uso provisório autorizado por {who}"
+            if who
+            else "uso provisório (aprovado sem revisão concluída)"
+        )
+        + " — revisão audiovisual não concluída",
         "rejeitado": f"rejeitado por {who}" if who else "rejeitado",
         "substituido": "substituído por outro resultado aprovado",
     }
     return ReviewView(
         status=status, status_label=labels[status], by=by, kind=kind, at=at, note=note, criteria=criteria,  # type: ignore[arg-type]
-        pending=[c.label for c in criteria if c.status == "nao_avaliado"] if status != "pendente" else [],
+        pending=[c.label for c in criteria if c.status == "nao_avaliado"] if status not in ("pendente", "rejeitado") else [],
         caveats=[f"{c.label}: {c.note}" for c in criteria if c.status == "ressalva"],
     )  # fmt: skip
 
@@ -427,12 +513,35 @@ class ReviewIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     expected_revision: int = Field(ge=1)
-    decision: Literal["approved", "rejected"]
+    decision: Literal["approved", "provisional", "rejected"] = Field(
+        description="approved: revisão concluída (todos os critérios avaliados); provisional: uso provisório com nota "
+        "(critérios podem ficar pendentes; não conta como validado); rejected."
+    )
     criteria: dict[str, CriterionIn] = Field(default_factory=dict)
     note: str | None = Field(default=None, max_length=1000)
     replace: bool = Field(
         default=False, description="Vídeo: aprovar mesmo havendo outro aprovado para o bloco."
     )
+
+
+def decide_review(decision: str, given: dict[str, CriterionIn], note: str | None, media_kind: str,
+                  has_dialogue: bool) -> dict:  # fmt: skip
+    """Valida a decisão e devolve o que gravar: aprovar (concluída) exige todos os critérios avaliados; uso
+    provisório exige nota; rejeitar não exige nada."""
+    criteria = check_criteria(given, media_kind, has_dialogue)
+    labels = dict(criteria_keys(media_kind, has_dialogue))
+    pending = [labels[k] for k, c in criteria.items() if c["status"] == "nao_avaliado"]
+    if decision == "approved" and pending:
+        raise InvalidOperation(
+            "Revisão não concluída — critérios não avaliados: " + ", ".join(pending) + ". Avalie todos para aprovar, "
+            "ou autorize uso provisório com uma nota (não conta como validado).",
+            code="criteria_pending", pending=pending,
+        )  # fmt: skip
+    if decision == "provisional" and not (note or "").strip():
+        raise InvalidOperation("Uso provisório precisa de uma nota (por que usar antes da revisão concluída).",
+                               code="note_required")  # fmt: skip
+    mode = {"approved": "concluido", "provisional": "provisorio"}.get(decision, "rejeitado")
+    return {"mode": mode, "criteria": criteria}
 
 
 # ------------------------------------------------------------------ três estados

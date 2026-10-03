@@ -76,7 +76,20 @@ function result(extra: Partial<GenerationResult> = {}): GenerationResult {
     decided_at: null,
     decision_note: null,
     created_at: "2026-10-02T12:00:00Z",
+    stages: stages(extra.media_check === "invalid", extra.original_name ?? "AL-3f9a2c-B01_a.mp4"),
     ...extra,
+  };
+}
+
+function stages(invalid: boolean, name: string): NonNullable<GenerationResult["stages"]> {
+  return {
+    received: { file_name: name, sha256: "cd".repeat(32), link: "prefixo", link_label: "ligado pelo prefixo", receipt_status: "nao_informado", unknown: [] },
+    technical: invalid
+      ? { status: "bloqueada", status_label: "verificação técnica bloqueia a aprovação", blocking: ["Arquivo: não é um vídeo"], caveats: [],
+          checks: [{ key: "arquivo", label: "Arquivo", level: "obrigatoria", status: "falhou", detail: "não é um vídeo" }] }
+      : { status: "ok", status_label: "verificação técnica sem pendências", blocking: [], caveats: [], checks: [] },
+    review: { status: "pendente", status_label: "revisão audiovisual pendente", pending: [], caveats: [],
+              criteria: [{ key: "identidade", label: "Personagens e aparências conforme as fichas", status: "nao_avaliado", note: "" }] },
   };
 }
 
@@ -167,11 +180,16 @@ describe("página Produção", () => {
     expect(pending).toHaveTextContent("Mais curto que o planejado em");
     expect(pending).toHaveTextContent("tem áudio (fica mudo na montagem)");
 
-    await user.click(within(pending).getByRole("button", { name: "Aprovar" }));
+    // Sem os critérios avaliados, só uso provisório (com nota): “Aprovar (revisão concluída)” fica desabilitado.
+    expect(within(pending).getByRole("button", { name: "Aprovar (revisão concluída)" })).toBeDisabled();
+    expect(within(pending).getByTestId("review-missing")).toHaveTextContent("Personagens e aparências conforme as fichas");
+    expect(within(pending).getByRole("button", { name: "Autorizar uso provisório" })).toBeDisabled();
+    await user.type(within(pending).getByRole("textbox", { name: /^Nota da decisão/ }), "Prévia antes da revisão");
+    await user.click(within(pending).getByRole("button", { name: "Autorizar uso provisório" }));
     await answerDialog(user, "Trocar");
     await waitFor(() => expect(decide).toHaveBeenCalledTimes(2));
-    expect(decide).toHaveBeenNthCalledWith(1, "r1", 1, "approved");
-    expect(decide).toHaveBeenNthCalledWith(2, "r1", 1, "approved", { replace: true });
+    expect(decide).toHaveBeenNthCalledWith(1, "r1", 1, "provisional", { note: "Prévia antes da revisão" });
+    expect(decide).toHaveBeenNthCalledWith(2, "r1", 1, "provisional", { note: "Prévia antes da revisão", replace: true });
   });
 
   it("montagem: pendências viram prévia incompleta, áudio do clip mudo por padrão e final bloqueado", async () => {
@@ -238,7 +256,8 @@ describe("página Produção", () => {
     renderStudio(<ProductionPage projectId={PROJECT} />);
     const card = await screen.findByTestId("result-card");
     expect(within(card).getByTestId("result-invalid")).toHaveTextContent("Substitua o arquivo");
-    expect(within(card).getByRole("button", { name: "Aprovar" })).toBeDisabled();
+    expect(within(card).getByRole("button", { name: "Aprovar (revisão concluída)" })).toBeDisabled();
+    expect(within(card).getByRole("button", { name: "Autorizar uso provisório" })).toBeDisabled();
     expect(within(card).getByRole("button", { name: "Rejeitar" })).toBeEnabled();
   });
   it("montagem: arquivo ausente ou mídia inválida aparece como bloco de fora, sem trecho usado nem áudio", async () => {

@@ -55,7 +55,7 @@ def _approve_results(client, db, store, project, media: dict[int, bytes]) -> dic
         result = uploaded.json()["result"]
         decided = client.post(
             f"/api/flow-results/{result['id']}/decision",
-            json={"expected_revision": 1, "decision": "approved"},
+            json={"expected_revision": 1, "decision": "provisional", "note": "teste: uso provisório"},
         )
         assert decided.status_code == 200, decided.text
         approved[position] = decided.json()

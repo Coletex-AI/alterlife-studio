@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from ..production.returns import ResultStages
+from ..production.returns import ResultStages, TaskRequirements
 from .library import EntityKind
 
 MAX_SUPPORT_IMAGES = 3
@@ -99,11 +99,22 @@ class AssetExportCreate(BaseModel):
 
     art_direction: str = Field(min_length=10, max_length=2000)
     items: list[AssetExportRequestItem] = Field(min_length=1, max_length=20)
+    requirements: TaskRequirements | None = Field(
+        default=None,
+        description="Resolução exata exigida das imagens nesta tarefa, quando o executor a tem. Vazio = nada exigido.",
+    )
 
     @field_validator("art_direction")
     @classmethod
     def _clean(cls, value: str) -> str:
         return " ".join(value.split())
+
+    @field_validator("requirements")
+    @classmethod
+    def _image_only(cls, value: TaskRequirements | None) -> TaskRequirements | None:
+        if value is not None and value.max_duration_s is not None:
+            raise ValueError("Duração máxima não se aplica a imagem.")
+        return value
 
 
 class AssetExportItem(BaseModel):
@@ -141,6 +152,7 @@ class AssetExportView(BaseModel):
     superseded_by: str | None = Field(default=None, description="Pacote que substituiu este (nada é apagado).")
     superseded_at: str | None = None
     superseded_by_code: str | None = None
+    requirements: TaskRequirements | None = Field(default=None, description="Exigências gravadas no pacote.")
     note: str = "Pacote de imagens de referência para gerar fora do estúdio: nada foi gerado e nenhum crédito foi gasto."
 
 

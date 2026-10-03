@@ -2111,7 +2111,7 @@ export interface PipelineScene {
   blocker: string | null;
   next: { kind: PipelineActionKind; stage: string; label: string; summary: string[]; needs_choice: boolean; items?: string[] } | null;
   choices: PipelineChoice[];
-  production: "sem_pacote" | "pacote_pronto" | "pacote_desatualizado" | "video_em_revisao" | "video_validado";
+  production: "sem_pacote" | "pacote_pronto" | "pacote_desatualizado" | "video_em_revisao" | "video_provisorio" | "video_validado";
   package?: {
     export_id: string;
     code: string;
@@ -2196,6 +2196,8 @@ export interface PipelineRunBody {
   export_together?: boolean;
   /** Cenas marcadas do trecho, inclusive as sem ação agora. */
   trecho_ids?: string[];
+  /** Exigências do arquivo nos pacotes exportados neste lote (vazio = nada exigido). */
+  export_requirements?: TaskRequirements | null;
 }
 
 export interface PipelineRunResult {
@@ -2331,6 +2333,15 @@ export interface Requested {
   aspect_ratio?: string | null;
   duration_us?: number | null;
   has_dialogue: boolean;
+  /** Exigências do arquivo gravadas no pacote (null = a tarefa não exige). */
+  requirements?: TaskRequirements | null;
+}
+
+/** Exigências do arquivo na tarefa: resolução exata e duração máxima (vídeo). */
+export interface TaskRequirements {
+  width?: number | null;
+  height?: number | null;
+  max_duration_s?: number | null;
 }
 
 export interface TechnicalCheck {
@@ -2372,7 +2383,8 @@ export interface ResultStages {
     caveats: string[];
   };
   review: {
-    status: "pendente" | "aprovado" | "rejeitado" | "substituido";
+    /** aprovado = revisão concluída; provisorio = uso provisório com nota (critérios pendentes). */
+    status: "pendente" | "aprovado" | "provisorio" | "rejeitado" | "substituido";
     status_label: string;
     by?: string | null;
     kind?: string | null;

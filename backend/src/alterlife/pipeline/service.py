@@ -64,6 +64,7 @@ from ..narrative.prompt_proposals import propose_from_reading
 from ..narrative.service import narrative_view
 from ..narrative.titles import TitleChoice, TitlesApply, apply_titles, title_proposals
 from ..production.flow import create_flow_export, list_flow_exports, list_results
+from ..production.returns import TaskRequirements
 from ..projects.service import get_workspace
 from ..prompts import proposals as prompt_proposals
 from ..prompts import service as prompts
@@ -180,7 +181,12 @@ class SceneView(BaseModel):
     next: NextAction | None
     choices: list[SceneChoice] = Field(default_factory=list)
     production: Literal[
-        "sem_pacote", "pacote_pronto", "pacote_desatualizado", "video_em_revisao", "video_validado"
+        "sem_pacote",
+        "pacote_pronto",
+        "pacote_desatualizado",
+        "video_em_revisao",
+        "video_provisorio",
+        "video_validado",
     ]
     package: PackageInfo | None = None
 
@@ -262,6 +268,11 @@ class PipelineRun(BaseModel):
     choices: list[PipelineChoiceIn] = Field(default_factory=list, max_length=500)
     export_model: str | None = Field(default=None, max_length=40)
     export_mode: Literal["reconstruction", "adaptation"] | None = None
+    export_requirements: TaskRequirements | None = Field(
+        default=None,
+        description="Exigências do arquivo nos pacotes exportados neste lote (resolução exata; duração máxima no vídeo), "
+        "quando o executor as tem. Vazio = nada exigido.",
+    )
     export_together: bool = Field(
         default=True,
         description="Pacote único do trecho: a exportação leva também as cenas do trecho que já têm pacote atual.",
@@ -1028,8 +1039,11 @@ def build_pipeline(db: Database, store: MediaStore, project_id: str) -> Pipeline
                 )  # fmt: skip
             break
         mine = [r for r in results if r.block_id == block.id and not r.stale and r.status != "rejected"]
-        if production == "pacote_pronto" and any(r.status == "approved" for r in mine):
-            production = "video_validado"
+        done = next((r for r in mine if r.status == "approved"), None)
+        if production == "pacote_pronto" and done is not None:
+            # Validado só com a revisão audiovisual concluída; uso provisório (ou aprovação sem critérios) não é.
+            concluded = done.stages is not None and done.stages.review.status == "aprovado"
+            production = "video_validado" if concluded else "video_provisorio"
         elif production == "pacote_pronto" and any(r.status == "needs_review" for r in mine):
             production = "video_em_revisao"
         waiting = [
@@ -1071,15 +1085,23 @@ def build_pipeline(db: Database, store: MediaStore, project_id: str) -> Pipeline
                        summary="Vídeo importado aguardando a revisão audiovisual em Produção",
                        details=[f"Verificação técnica: {tech.status_label}", *tech.blocking, *tech.caveats] if tech else []),
                  None, "Revisar o vídeo importado em Produção")  # fmt: skip
+        elif production == "video_provisorio":
+            rv = done.stages.review if done is not None and done.stages else None
+            pending = rv.pending if rv else []
+            why = "Vídeo em uso provisório: revisão audiovisual não concluída" + (
+                f" ({', '.join(pending)} não avaliados)" if pending else ""
+            )
+            push(Stage(key="producao", label="Produção", status="externo", area="producao",
+                       summary=f"{why} — {rv.status_label}" if rv else why,
+                       details=[*([f"Nota: {rv.note}"] if rv and rv.note else []),
+                                *([f"Ressalvas: {'; '.join(rv.caveats)}"] if rv and rv.caveats else [])],
+                       warnings=["Entra na montagem, mas não conta como vídeo validado."]),
+                 None, why + ": conclua a revisão audiovisual em Produção")  # fmt: skip
         else:
-            done = next((r for r in mine if r.status == "approved"), None)
             rv = done.stages.review if done is not None and done.stages else None
             push(Stage(key="producao", label="Produção", status="ok",
-                       summary=f"Vídeo aprovado — {rv.status_label}" if rv else "Vídeo aprovado",
-                       details=([f"Critérios não avaliados: {', '.join(rv.pending)}"] if rv and rv.pending else [])
-                       + ([f"Ressalvas: {'; '.join(rv.caveats)}"] if rv and rv.caveats else []),
-                       warnings=["Aprovado com critérios não avaliados: qualidade audiovisual não validada nesses pontos."]
-                       if rv and rv.pending else []))  # fmt: skip
+                       summary=f"Vídeo validado — {rv.status_label}" if rv else "Vídeo validado",
+                       details=[f"Ressalvas: {'; '.join(rv.caveats)}"] if rv and rv.caveats else []))  # fmt: skip
         scenes.append(SceneView(
             block_id=block.id, position=block.position, title=block.title, production_title=ptitles[block.id],
             start_us=block.source_start_us,
@@ -1266,6 +1288,8 @@ def _execute(
         export = create_asset_export(
             db, store, project_id,
             AssetExportCreate(art_direction=assets.art_direction,
+                              requirements=data.export_requirements.model_copy(update={"max_duration_s": None})
+                              if data.export_requirements else None,
                               items=[AssetExportRequestItem(entity_id=i.entity_id, variant_id=i.variant_id) for i in items]),
             actor,
         )  # fmt: skip
@@ -1473,7 +1497,13 @@ def _execute(
             db,
             store,
             project_id,
-            FlowExportCreate(media_kind="video", block_ids=[*ids, *waiting], model=model, mode=mode),
+            FlowExportCreate(
+                media_kind="video",
+                block_ids=[*ids, *waiting],
+                model=model,
+                mode=mode,
+                requirements=data.export_requirements,
+            ),
             actor,
             actor_kind,
         )

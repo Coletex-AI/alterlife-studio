@@ -128,3 +128,24 @@ a proposta aprovada (com os ajustes do usuário) e a entrega.
 - **Não validado:** qualidade audiovisual, identidade, atuação, fala e sincronia de qualquer resultado real. Os
   arquivos sintéticos só exercitam a importação e os bloqueios. Isso fica para quando o Antigravity entregar os
   resultados.
+
+## 5. Ajustes depois da entrega (03/10/2026)
+
+Pedido do usuário depois de `cb68add`:
+
+1. **Uso provisório × revisão concluída.**
+   - O agente pode autorizar **uso provisório com nota**, separado da **revisão concluída**.
+   - “Aprovar” exige todos os critérios avaliados; com algum pendente, é recusado com a lista.
+   - Uso provisório entra no uso (montagem; a imagem libera a Esteira), mas aparece como provisório. A Esteira só
+     mostra “vídeo validado” com a revisão concluída.
+   - Aprovações anteriores sem critérios contam como provisórias.
+   - Quem decidiu (nome e tipo) fica registrado.
+2. **Exigências da tarefa** (`TaskRequirements`: largura e altura exatas; duração máxima no vídeo).
+   - **Onde se gravam:** no pacote de vídeo (formulário da Produção, lote da Esteira, API) e no de imagens (lote da
+     Esteira, API).
+   - **No pacote:** vão no manifesto e no `prompts.txt`.
+   - **Na verificação:** fora delas, o resultado é não conforme (obrigatório), mesmo montável com faixas.
+   - **Sem exigência gravada,** nada é exigido: nenhum valor universal e nada inventado para pacotes antigos.
+
+Validação pela interface numa cópia de ensaio, com arquivos sintéticos: `pesquisa\retorno-externo-r33\`
+(`02-percurso.cjs/.log`, capturas). A qualidade audiovisual continua não validada.

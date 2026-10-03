@@ -1,6 +1,6 @@
 # STATUS — AlterLife Studio
 
-Fonte da verdade para retomada. Atualizado em 03/10/2026 (esteira entregue; **rodada 3 — adaptação —**, **rodada 3.1 — referência por aparência, dependências de imagens e títulos —** e **rodada 3.2 — idade da aparência e rever decisões pela Esteira — encerradas**: validadas pela interface nas cenas 06–08 até o pacote de vídeo `73e425` e o pacote de imagens `47c94d`; **retorno da geração externa entregue** (importar, verificar e revisar pela interface; validado só em cópia de ensaio com arquivos sintéticos; [seção](#retorno-da-geração-externa--importar-verificar-e-revisar-pela-interface-03102026--entregue)); imagens e vídeo reais pendentes; ver [a rodada 3.2](#rodada-32--idade-da-aparência-e-rever-decisões-pela-esteira-03102026--encerrada), [a rodada 3.1](#rodada-31--referência-por-aparência-dependências-de-imagens-e-títulos-de-produção-03102026--encerrada) e [a rodada 3](#adaptação-com-elenco-próprio-ou-reutilizado-rodada-3-03102026--rodada-encerrada)). **O usuário autorizou seguir com todas as etapas que não
+Fonte da verdade para retomada. Atualizado em 03/10/2026 (esteira entregue; **rodada 3 — adaptação —**, **rodada 3.1 — referência por aparência, dependências de imagens e títulos —** e **rodada 3.2 — idade da aparência e rever decisões pela Esteira — encerradas**: validadas pela interface nas cenas 06–08 até o pacote de vídeo `73e425` e o pacote de imagens `47c94d`; **retorno da geração externa entregue e ajustado** (uso provisório × revisão concluída; exigências da tarefa; [ajustes](#ajustes-do-retorno--uso-provisório--revisão-concluída-e-exigências-da-tarefa-03102026--encerrada); importar, verificar e revisar pela interface; validado só em cópia de ensaio com arquivos sintéticos; [seção](#retorno-da-geração-externa--importar-verificar-e-revisar-pela-interface-03102026--entregue)); imagens e vídeo reais pendentes; ver [a rodada 3.2](#rodada-32--idade-da-aparência-e-rever-decisões-pela-esteira-03102026--encerrada), [a rodada 3.1](#rodada-31--referência-por-aparência-dependências-de-imagens-e-títulos-de-produção-03102026--encerrada) e [a rodada 3](#adaptação-com-elenco-próprio-ou-reutilizado-rodada-3-03102026--rodada-encerrada)). **O usuário autorizou seguir com todas as etapas que não
 dependem do Windows e deixar as validações no Windows para o final.** As **etapas 4 (MCP e direção por voz), 5
 (Flow assistido) e 6 (montagem) foram entregues e testadas na nuvem** ([etapa 4](#etapa-4--mcp-e-direção-por-voz--entrega-02102026),
 [etapa 5](#etapa-5--flow-assistido--entrega-02102026), [etapa 6](#etapa-6--montagem-linha-do-tempo-prévia-e-capcut--entrega-02102026)),
@@ -1411,7 +1411,80 @@ do lote. Backups automáticos: `studio-v20-20261003T040118Z` antes da migração
   04/05 desatualizados). Ficaram fora desta validação.
 - **Outras 33 cenas:** sem leitura; a esteira mostra "a esteira não inventa a cena".
 
+### Ajustes do retorno — uso provisório × revisão concluída e exigências da tarefa (03/10/2026) — ENCERRADA
+
+**Situação: entregue (commit local, sem push).** Validado pela interface numa cópia de ensaio com arquivos
+sintéticos. Nada foi gerado. O Colab e os arquivos do Antigravity não foram tocados. Evidências em
+`C:\Users\Coletex\Desktop\AlterLife Studio\pesquisa\retorno-externo-r33\` (`02-percurso.cjs/.log`, 8 capturas,
+`sinteticos\`).
+
+**O que mudou**
+1. **Uso provisório × revisão concluída.** A revisão audiovisual tem três decisões, todas com nome e tipo de quem
+   decidiu (usuário ou agente):
+   - **Aprovar (revisão concluída):** só com **todos** os critérios avaliados (OK ou ressalva com nota). Com algum
+     pendente, a aprovação é recusada e a mensagem lista os critérios que faltam.
+   - **Autorizar uso provisório:** exige **nota**. O resultado entra no uso (montagem; a imagem libera a Esteira), mas
+     aparece como “uso provisório autorizado por … — revisão audiovisual não concluída”, com os critérios pendentes.
+     A revisão pode ser concluída depois.
+   - **Rejeitar.**
+   - Na Esteira:
+     - **“vídeo validado” só com a revisão concluída**;
+     - uso provisório vira “Vídeo em uso provisório (revisão audiovisual não concluída)”, com os critérios pendentes e
+       sem contar como validado;
+     - aprovações anteriores sem critérios registrados também não contam como validadas.
+   - O agente segue autônomo no projeto delegado: pode autorizar uso provisório (com nota) e concluir a revisão quando
+     avaliar os critérios.
+2. **Exigências da tarefa.**
+   - **Onde se definem:** o pacote pode gravar exigências do arquivo — resolução exata e, no vídeo, duração máxima —
+     pela Produção (formulário do pacote), pelo lote da Esteira e pela API.
+   - **No pacote:** vão no manifesto e numa linha do `prompts.txt` (“Exigências do arquivo nesta tarefa: 720×1280, até
+     10,00 s”). O texto aprovado do prompt não muda.
+   - **Na verificação técnica:** fora delas o resultado é **não conforme** (exigência obrigatória). Isso vale mesmo que
+     dê para montar com faixas: não aprova nem entra em uso provisório, e o motivo aparece.
+   - **Sem exigência gravada** (todos os pacotes antigos, ou quando nada é informado), nada é exigido: a resolução é só
+     informativa. Nenhum valor é imposto a todos os projetos.
+
+**Validado pela interface (cópia de ensaio, 8797, agente)**
+
+| Passo | O que a tela mostrou |
+| --- | --- |
+| Pacote `2ce0d8` pela Produção, com 720×1280 e até 10 s | Exigências no manifesto e no `prompts.txt`; o `73e425` (sem exigência) ficou substituído e continua sem exigência |
+| B07 720×1280, 4 s | Resolução e duração máxima exigidas: ok. “Aprovar (revisão concluída)” desabilitado: “Avalie antes: Personagens…, Ação…, Fala…, Sincronia…, Continuidade…”. Uso provisório desabilitado sem nota; com nota → “uso provisório autorizado por Claude Code — agente (ensaio técnico) (agente) — revisão audiovisual não concluída” |
+| B08 768×1344 (vertical, montável com faixas) | “Resolução exigida (obrigatória): falhou — a tarefa exige 720×1280; o arquivo tem 768×1344: não conforme (mesmo que dê para montar com faixas)”; aprovar e uso provisório bloqueados com o motivo |
+| B08 720×1280, 12 s | “Duração máxima exigida (obrigatória): falhou — a tarefa exige até 10,00 s; o clipe tem 12,00 s: não conforme” |
+| O mesmo arquivo de 12 s no pacote antigo `73e425` | “Resolução (informativa): a tarefa não exige resolução”; sem exigência inventada; verificação técnica sem pendências |
+| Esteira | Cena 07: “Vídeo em uso provisório (revisão audiovisual não concluída)”, com bloqueio “conclua a revisão audiovisual em Produção”; contagem “0 vídeo(s) validado(s)”. A montagem usa o B07 provisório (com o áudio preservado por padrão) |
+
+Os dados reais ficaram como estavam durante o ensaio (614 eventos no histórico, 2 resultados e 13 pacotes de vídeo).
+Esta rodada não tem migração. A 8799 foi reiniciada com o código novo.
+
+**Processos do servidor que “falharam”:** todas as notificações “failed (exit code 1)” desta sessão correspondem a
+processos que o agente encerrou de propósito com `taskkill /F`. São eles:
+- cópias na 8797: PIDs 23684, 42624, 35124 e 42264;
+- instâncias na 8799: PIDs 11764, 8288, 28688 e 23052.
+
+O encerramento forçado devolve o código 1. Os logs (`pesquisa\servidor-*.log`) não têm traceback nem resposta HTTP 500
+e terminam em “Uvicorn running”. Não houve problema real.
+
+**Coberto só por testes automatizados**
+- A revisão concluída com todos os critérios virando “vídeo validado” na Esteira: no ensaio, o agente não marcou
+  critérios em arquivos sintéticos, para não registrar como conferido o que não foi visto.
+- As exigências pelo lote da Esteira.
+- A rejeição do recibo e da nota ausente.
+- Suítes: backend **620 passaram** (1 skip e 1 xfail conhecidos), interface **192 passaram**, tipos sem erro.
+
+**Limitações**
+- **Resolução exigida:** exata (largura e altura). Ainda não há tolerância nem “no mínimo”.
+- **Imagens:** o pacote de imagens grava só a resolução, não a duração. O formulário da Biblioteca ainda não tem os
+  campos; pela Esteira, o lote grava.
+- **Aprovação em conjunto da Esteira:** aprova imagens sem critérios. Elas aparecem como uso provisório até alguém
+  concluir a revisão.
+- **Vídeos aprovados antes desta versão:** aparecem como provisórios (sem critérios registrados), não como validados.
+
 ### Retorno da geração externa — importar, verificar e revisar pela interface (03/10/2026) — ENTREGUE
+
+> Ajustado na seção acima: aprovar exige a revisão concluída; o uso provisório (com nota) substitui a “aprovação com
+> critérios pendentes” descrita aqui; e as exigências da tarefa passaram a ser conferidas quando gravadas no pacote.
 
 **Situação: entregue (commit local, sem push).**
 - **Validado pela interface:** só numa cópia de ensaio dos dados, com arquivos sintéticos.

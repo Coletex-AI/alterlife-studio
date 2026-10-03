@@ -107,7 +107,8 @@ def test_resultados_associacao_escolha_rejeicao_e_desatualizado(cenario, db):
     loose = _upload(client, project, png(9, 9, (200, 200, 10)), "sem-prefixo.png").json()["result"]
     assert loose["association"] == "unassigned" and "escolha o item" in loose["association_note"]
     cannot = client.post(
-        f"/api/flow-results/{loose['id']}/decision", json={"expected_revision": 1, "decision": "approved"}
+        f"/api/flow-results/{loose['id']}/decision",
+        json={"expected_revision": 1, "decision": "provisional", "note": "teste: uso provisório"},
     )
     assert cannot.json()["detail"]["code"] == "unassigned"
     loose = client.post(
@@ -117,16 +118,23 @@ def test_resultados_associacao_escolha_rejeicao_e_desatualizado(cenario, db):
     assert loose["association"] == "chosen" and loose["competing"] == 1
 
     ok = client.post(
-        f"/api/flow-results/{one['id']}/decision", json={"expected_revision": 1, "decision": "approved"}
+        f"/api/flow-results/{one['id']}/decision",
+        json={"expected_revision": 1, "decision": "provisional", "note": "teste: uso provisório"},
     ).json()
     assert ok["status"] == "approved" and ok["decided_by"] == "Revisor de teste"
     clash = client.post(
-        f"/api/flow-results/{loose['id']}/decision", json={"expected_revision": 2, "decision": "approved"}
+        f"/api/flow-results/{loose['id']}/decision",
+        json={"expected_revision": 2, "decision": "provisional", "note": "teste: uso provisório"},
     )
     assert clash.status_code == 422 and clash.json()["detail"]["code"] == "already_approved"
     swapped = client.post(
         f"/api/flow-results/{loose['id']}/decision",
-        json={"expected_revision": 2, "decision": "approved", "replace": True},
+        json={
+            "expected_revision": 2,
+            "decision": "provisional",
+            "note": "teste: uso provisório",
+            "replace": True,
+        },
     ).json()
     assert swapped["status"] == "approved"
     results = {r["id"]: r for r in client.get(f"/api/projects/{project}/flow/results").json()}
@@ -145,7 +153,8 @@ def test_resultados_associacao_escolha_rejeicao_e_desatualizado(cenario, db):
     stale = {r["id"]: r for r in client.get(f"/api/projects/{project}/flow/results").json()}
     assert stale[loose["id"]]["stale"] is True and "mudou" in stale[loose["id"]]["stale_reason"]
     blocked = client.post(
-        f"/api/flow-results/{third['id']}/decision", json={"expected_revision": 2, "decision": "approved"}
+        f"/api/flow-results/{third['id']}/decision",
+        json={"expected_revision": 2, "decision": "provisional", "note": "teste: uso provisório"},
     )
     assert blocked.json()["detail"]["code"] == "stale_result"
 
@@ -181,7 +190,11 @@ def test_video_importado_mede_duracao_e_compara_com_planejado(cenario, tmp_path:
 def _approve(client, result):
     return client.post(
         f"/api/flow-results/{result['id']}/decision",
-        json={"expected_revision": result["revision"], "decision": "approved"},
+        json={
+            "expected_revision": result["revision"],
+            "decision": "provisional",
+            "note": "teste: uso provisório",
+        },
     )
 
 
@@ -494,7 +507,10 @@ def test_fim_da_fala_medido_e_aviso_de_corte_na_montagem(settings, db, store, pi
     assert uploaded.status_code == 201, uploaded.text
     result = uploaded.json()["result"]
     assert result["speech_end_us"] is not None and abs(result["speech_end_us"] - 7_000_000) < 400_000, result
-    decided = client.post(f"/api/flow-results/{result['id']}/decision", json={"expected_revision": 1, "decision": "approved"})
+    decided = client.post(
+        f"/api/flow-results/{result['id']}/decision",
+        json={"expected_revision": 1, "decision": "provisional", "note": "teste: uso provisório"},
+    )
     assert decided.status_code == 200, decided.text
     timeline = client.get(f"/api/projects/{piloto}/timeline").json()
     cut = [i for i in timeline["issues"] if i["kind"] == "speech_cut"]

@@ -44,9 +44,10 @@ from ..production.returns import (
     ResultStages,
     ReviewIn,
     aspect_from_text,
-    check_criteria,
     criteria_keys,
+    decide_review,
     load_receipt,
+    load_requirements,
     receipt_record,
     review_view,
     shape_checks,
@@ -524,6 +525,7 @@ def _view(row: sqlite3.Row) -> AssetExportView:
         package_sha256=row["package_sha256"],
         superseded_by=row["superseded_by"],
         superseded_at=row["superseded_at"],
+        requirements=load_requirements(manifest.get("requirements")),
     )
 
 
@@ -694,6 +696,11 @@ def create_asset_export(
         "actor": actor,
         "studio_version": __version__,
         "art_direction": data.art_direction,
+        **(
+            {"requirements": data.requirements.model_dump()}
+            if data.requirements and not data.requirements.empty()
+            else {}
+        ),
         "items": [
             {
                 **item.model_dump(mode="json"),
@@ -704,7 +711,12 @@ def create_asset_export(
     }
     lines = [f"Pacote de imagens de referência {code}", ""]
     for item in items:
-        lines += [f"[{item.file_prefix}] {item.label}", item.text]
+        lines += [f"[{item.file_prefix}] {item.label}"]
+        if data.requirements and not data.requirements.empty():
+            lines.append(
+                f"Exigências do arquivo nesta tarefa: {data.requirements.label()} (fora disso, a imagem é não conforme)."
+            )
+        lines.append(item.text)
         lines += [f"Anexar: {s.file}" for s in item.support] or ["Sem imagem de apoio: só o texto."]
         lines += [f"Aviso: {w}" for w in item.warnings]
         lines.append("")
@@ -949,6 +961,7 @@ def _image_views(db: Database, store: MediaStore, project_id: str, rows: list[sq
             + (f", aparência revisão {item.variant_revision}" if item.variant_revision else ""),
             references=[RequestedReference(file=s.file, role=s.role_label) for s in item.support],
             aspect_ratio=aspect_from_text(item.text),
+            requirements=export.requirements,
         )  # fmt: skip
         checks = [
             Check(key="arquivo", label="Arquivo", level="obrigatoria", status="ok" if ref else "falhou",
@@ -966,7 +979,7 @@ def _image_views(db: Database, store: MediaStore, project_id: str, rows: list[sq
                 detail=f"{export.code} {item.code}, {requested.revision}, ainda vale",
             )  # fmt: skip
         )
-        checks += shape_checks(row["width"], row["height"], requested.aspect_ratio)
+        checks += shape_checks(row["width"], row["height"], requested.aspect_ratio, export.requirements)
         receipt = load_receipt(row["receipt_json"])
         state = getattr(ref.review.state, "value", ref.review.state) if ref else None
         last = ref.review.last_decision if ref else None
@@ -1085,15 +1098,17 @@ def review_asset_result(
     view = get_asset_result(db, store, result_id)
     if view.reference_revision is None:
         raise InvalidOperation("A imagem desta tentativa saiu da Biblioteca.", code="reference_removed")
-    if data.decision == "approved" and view.stages.technical.blocking:
+    approving = data.decision in ("approved", "provisional")  # uso provisório também libera a imagem
+    if approving and view.stages.technical.blocking:
         raise InvalidOperation(
             "A verificação técnica bloqueia a aprovação: " + "; ".join(view.stages.technical.blocking) + ".",
             code="technical_block", blocking=view.stages.technical.blocking,
         )  # fmt: skip
-    criteria = check_criteria(data.criteria, "image", False)
+    review = decide_review(data.decision, data.criteria, data.note, "image", False)
+    criteria = review["criteria"]
     outcome = record_library_decision(
         db, store, SubjectType.LIBRARY_REFERENCE, view.reference_id, data.expected_revision,
-        Decision.APPROVED if data.decision == "approved" else Decision.REJECTED, actor, data.note,
+        Decision.APPROVED if approving else Decision.REJECTED, actor, data.note,
     )  # fmt: skip
     with db.transaction() as conn:
         if outcome.recorded:
@@ -1101,16 +1116,20 @@ def review_asset_result(
                 "INSERT OR REPLACE INTO decision_actor_kinds (decision_id, actor_kind) VALUES (?, ?)",
                 (outcome.decision.id, actor_kind),
             )
-        conn.execute("UPDATE asset_results SET review_json = ? WHERE id = ?", (dumps(criteria), result_id))
+        conn.execute("UPDATE asset_results SET review_json = ? WHERE id = ?", (dumps(review), result_id))
         labels = dict(criteria_keys("image", False))
         pending = [labels[k].lower() for k, c in criteria.items() if c["status"] == "nao_avaliado"]
         record_history(
             conn, view.project_id, "asset_result_reviewed",
-            f"{view.label}: imagem {'aprovada' if data.decision == 'approved' else 'rejeitada'} por {actor} "
+            f"{view.label}: imagem "
+            + {"approved": "aprovada com a revisão audiovisual concluída",
+               "provisional": "em uso provisório (revisão audiovisual não concluída)",
+               "rejected": "rejeitada"}[data.decision]
+            + f" por {actor} "
             f"({'agente' if actor_kind == 'agent' else 'usuário'})"
             + (f"; critérios não avaliados: {', '.join(pending)}" if pending else "") + ".",
             actor, subject_type="asset_result", subject_id=result_id,
-            details={"decision": data.decision, "criteria": criteria, "actor_kind": actor_kind, "note": data.note},
+            details={"decision": data.decision, "review": review, "actor_kind": actor_kind, "note": data.note},
         )  # fmt: skip
     return get_asset_result(db, store, result_id)
 

@@ -11,7 +11,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from ..production.returns import CriterionIn, ResultStages
+from ..production.returns import CriterionIn, ResultStages, TaskRequirements
 
 MediaKind = Literal["image", "video"]
 Association = Literal["matched", "chosen", "unassigned"]
@@ -137,6 +137,11 @@ class FlowExportCreate(BaseModel):
             "história nova com assets próprios — sem frame nem recortes do vídeo original no pacote."
         ),
     )
+    requirements: TaskRequirements | None = Field(
+        default=None,
+        description="Exigências do arquivo nesta tarefa (resolução exata, duração máxima), quando o executor as tem. "
+        "Vão no manifesto e no prompts.txt; o resultado fora delas fica não conforme. Vazio = nada exigido.",
+    )
     duration_strategies: dict[str, Literal["adaptar", "dividir"]] = Field(
         default_factory=dict,
         description="Bloco → estratégia confirmada agora para a duração planejada diferente da cena (adaptar o "
@@ -218,7 +223,10 @@ class ResultDecision(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     expected_revision: int = Field(ge=1)
-    decision: Literal["approved", "rejected"]
+    decision: Literal["approved", "provisional", "rejected"] = Field(
+        description="approved: revisão audiovisual concluída (todos os critérios avaliados); provisional: uso "
+        "provisório com nota (entra na montagem, mas não conta como validado); rejected."
+    )
     note: str | None = Field(default=None, max_length=1000)
     replace: bool = Field(
         default=False,

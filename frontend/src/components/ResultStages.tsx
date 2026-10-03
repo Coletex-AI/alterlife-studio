@@ -4,7 +4,7 @@
 // 2. Verificação técnica: contra o que aquela tarefa pediu; obrigatória bloqueia (com o motivo), recomendada é ressalva.
 // 3. Revisão audiovisual: quem decidiu (usuário ou agente) e os critérios; não avaliado fica pendente.
 import { useState } from "react";
-import type { AudioOrigin, AudioTreatment, CriteriaBody, Criterion, ReceiptBody, ResultStages } from "../api/types";
+import type { AudioOrigin, AudioTreatment, CriteriaBody, Criterion, ReceiptBody, ResultStages, TaskRequirements } from "../api/types";
 import { formatDateTime } from "../lib/time";
 import { Button, cx } from "./ui";
 
@@ -200,6 +200,9 @@ export function ResultStagesPanel({
             {q.aspect_ratio ? ` · proporção ${q.aspect_ratio}` : ""}
             {q.duration_us != null ? ` · duração ${secs(q.duration_us)}` : ""}
             {q.model_suggestion ? ` · modelo previsto ${q.model_suggestion}` : ""}
+            {q.requirements
+              ? ` · exige ${[q.requirements.width ? `${q.requirements.width}×${q.requirements.height}` : null, q.requirements.max_duration_s ? `até ${String(q.requirements.max_duration_s).replace(".", ",")} s` : null].filter(Boolean).join(", ")}`
+              : " · sem exigência de resolução ou duração máxima"}
             {q.references.length > 0 ? ` · referências pedidas: ${q.references.map((x) => x.file ?? x.role).join(", ")}` : " · sem referência pedida"}
           </p>
         )}
@@ -329,4 +332,88 @@ export function withCriteria<T extends object>(criteria: CriteriaBody, extra?: T
   const marked = Object.fromEntries(Object.entries(criteria).filter(([, v]) => v.status !== "nao_avaliado"));
   if (Object.keys(marked).length === 0) return extra;
   return { ...(extra ?? ({} as T)), criteria: marked };
+}
+
+/** Decisão da revisão audiovisual: aprovar só com a revisão concluída (todos os critérios avaliados); uso provisório
+ * com nota (entra no uso, mas não conta como validado); rejeitar. Quem decide (usuário ou agente) é registrado. */
+export function ReviewDecision({
+  stages,
+  criteria,
+  busy,
+  onDecide,
+  noun = "",
+}: {
+  stages: ResultStages;
+  criteria: CriteriaBody;
+  busy: boolean;
+  onDecide: (decision: "approved" | "provisional" | "rejected", note: string) => void;
+  noun?: string;
+}) {
+  const [note, setNote] = useState("");
+  const blocked = stages.technical.status === "bloqueada";
+  const missing = stages.review.criteria.filter((c) => (criteria[c.key]?.status ?? "nao_avaliado") === "nao_avaliado").map((c) => c.label);
+  const reason = blocked ? `Bloqueado: ${stages.technical.blocking.join("; ")}` : undefined;
+  return (
+    <div className="result-decision" data-testid="review-decision">
+      <label className="field small">
+        <span>Nota da decisão (obrigatória no uso provisório)</span>
+        <input aria-label={`Nota da decisão${noun ? `: ${noun}` : ""}`} value={note} onChange={(e) => setNote(e.target.value)} />
+      </label>
+      <div className="button-row">
+        <Button
+          size="sm"
+          variant="primary"
+          disabled={busy || blocked || missing.length > 0}
+          title={reason ?? (missing.length ? `Avalie antes: ${missing.join(", ")}` : undefined)}
+          onClick={() => onDecide("approved", note)}
+        >
+          Aprovar (revisão concluída)
+        </Button>
+        <Button size="sm" variant="secondary" disabled={busy || blocked || !note.trim()} title={reason} onClick={() => onDecide("provisional", note)}>
+          Autorizar uso provisório
+        </Button>
+        <Button size="sm" variant="ghost" disabled={busy} onClick={() => onDecide("rejected", note)}>
+          Rejeitar
+        </Button>
+      </div>
+      {missing.length > 0 && !blocked && (
+        <p className="small muted" data-testid="review-missing">
+          Para aprovar como revisão concluída, avalie: {missing.join(", ")}. Sem isso, só uso provisório (com nota), que não conta como validado.
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** Exigências do arquivo na tarefa (opcionais): resolução exata e, no vídeo, duração máxima. Vazio = nada exigido. */
+export type RequirementsDraft = { width: string; height: string; maxSeconds: string };
+
+export function RequirementsFields({ value, onChange, video = true }: { value: RequirementsDraft; onChange: (v: RequirementsDraft) => void; video?: boolean }) {
+  return (
+    <fieldset className="radio-row small" data-testid="task-requirements">
+      <legend className="field__label">Exigências do arquivo nesta tarefa (opcional; só se o executor as tem)</legend>
+      <label className="field field--inline">
+        <span>Largura</span>
+        <input aria-label="Largura exigida" inputMode="numeric" value={value.width} onChange={(e) => onChange({ ...value, width: e.target.value })} placeholder="ex.: 720" size={6} />
+      </label>
+      <label className="field field--inline">
+        <span>Altura</span>
+        <input aria-label="Altura exigida" inputMode="numeric" value={value.height} onChange={(e) => onChange({ ...value, height: e.target.value })} placeholder="ex.: 1280" size={6} />
+      </label>
+      {video && (
+        <label className="field field--inline">
+          <span>Duração máxima (s)</span>
+          <input aria-label="Duração máxima exigida (s)" inputMode="decimal" value={value.maxSeconds} onChange={(e) => onChange({ ...value, maxSeconds: e.target.value })} placeholder="ex.: 10" size={5} />
+        </label>
+      )}
+    </fieldset>
+  );
+}
+
+export function toRequirements(draft: RequirementsDraft, video = true): TaskRequirements | null {
+  const width = draft.width.trim() ? Number(draft.width) : null;
+  const height = draft.height.trim() ? Number(draft.height) : null;
+  const max = video && draft.maxSeconds.trim() ? Number(draft.maxSeconds.replace(",", ".")) : null;
+  if (width == null && height == null && max == null) return null;
+  return { width, height, max_duration_s: max };
 }

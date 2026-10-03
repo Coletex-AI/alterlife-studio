@@ -125,7 +125,7 @@ describe("Esteira: importar e revisar o que voltou", () => {
     await waitFor(() => expect(image).toHaveBeenLastCalledWith(PROJECT, files[3], undefined, { package: "47c94d", item: "R01" }));
   });
 
-  it("tentativa de imagem: aprovar com critérios (o resto fica pendente); bloqueada mostra o motivo", async () => {
+  it("tentativa de imagem: aprovar só com a revisão concluída; uso provisório com nota; bloqueada mostra o motivo", async () => {
     const user = userEvent.setup();
     setup(view({ image_results: [attempt(), attempt({ id: "a2", attempt: 2, reference_id: "ref2", stages: stages({ status: "bloqueada", status_label: "bloqueia",
       blocking: ["Ligação à tarefa: o prompt de imagem mudou depois deste pacote"] }) })] }));
@@ -133,12 +133,20 @@ describe("Esteira: importar e revisar o que voltou", () => {
     renderApp(<PipelinePage projectId={PROJECT} />);
     const cards = await screen.findAllByTestId("image-attempt");
     expect(cards).toHaveLength(2);
+    const approve = within(cards[0]!).getByRole("button", { name: "Aprovar (revisão concluída)" });
     await user.selectOptions(within(cards[0]!).getByLabelText("Critério: Identidade e aparência conforme a ficha"), "ok");
-    await user.click(within(cards[0]!).getByRole("button", { name: "Aprovar imagem" }));
+    expect(approve).toBeDisabled(); // falta o enquadramento
+    await user.selectOptions(within(cards[0]!).getByLabelText("Critério: Enquadramento pedido"), "ok");
+    expect(approve).toBeEnabled();
+    await user.click(approve);
     await waitFor(() =>
-      expect(review).toHaveBeenCalledWith("a1", { expected_revision: 1, decision: "approved", criteria: { identidade: { status: "ok", note: "" } }, note: null }),
+      expect(review).toHaveBeenCalledWith("a1", {
+        expected_revision: 1, decision: "approved", note: null,
+        criteria: { identidade: { status: "ok", note: "" }, enquadramento: { status: "ok", note: "" } },
+      }),
     );
-    expect(within(cards[1]!).getByRole("button", { name: "Aprovar imagem" })).toBeDisabled();
+    expect(within(cards[1]!).getByRole("button", { name: "Aprovar (revisão concluída)" })).toBeDisabled();
+    expect(within(cards[1]!).getByRole("button", { name: "Autorizar uso provisório" })).toBeDisabled();
     expect(within(cards[1]!).getByTestId("attempt-blocked")).toHaveTextContent("Não aprova: Ligação à tarefa: o prompt de imagem mudou");
   });
 });
@@ -173,5 +181,35 @@ describe("Montagem: política de áudio", () => {
     expect(within(row).getByTestId("audio-policy-reason")).toHaveTextContent("escolha: escolhido por Coletex · origem: origem desconhecida");
     await user.click(within(row).getByRole("button", { name: "Voltar ao padrão" }));
     expect(audio).toHaveBeenCalledWith(PROJECT, "b1", "default");
+  });
+});
+
+describe("exigências da tarefa e uso provisório", () => {
+  it("o pacote leva as exigências só quando informadas", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "getProject").mockResolvedValue(workspace({ blocks: [block(1, 0, 5)] }));
+    vi.spyOn(api, "listFlowExports").mockResolvedValue([]);
+    vi.spyOn(api, "listResults").mockResolvedValue([]);
+    vi.spyOn(api, "getTimeline").mockRejectedValue(new Error("sem montagem"));
+    const create = vi.spyOn(api, "createFlowExport").mockResolvedValue({ code: "abc123", items: [] } as never);
+    renderStudio(<ProductionPage projectId={PROJECT} />);
+    const fields = await screen.findByTestId("task-requirements");
+    await user.click(screen.getByRole("button", { name: "Montar pacote (não gasta créditos)" }));
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
+    expect(create.mock.calls[0]![1].requirements).toBeNull(); // sem exigência informada, nada é exigido
+    await user.type(within(fields).getByLabelText("Largura exigida"), "720");
+    await user.type(within(fields).getByLabelText("Altura exigida"), "1280");
+    await user.type(within(fields).getByLabelText("Duração máxima exigida (s)"), "10");
+    await user.click(screen.getByRole("button", { name: "Montar pacote (não gasta créditos)" }));
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(2));
+    expect(create.mock.calls[1]![1].requirements).toEqual({ width: 720, height: 1280, max_duration_s: 10 });
+  });
+
+  it("a Esteira mostra uso provisório, não “validado”", async () => {
+    setup(view({ scenes: [{ ...scene, production: "video_provisorio" }], image_results: [] }));
+    renderApp(<PipelinePage projectId={PROJECT} />);
+    const production = await screen.findByTestId("pipeline-production");
+    expect(production).toHaveTextContent("Vídeo em uso provisório (revisão audiovisual não concluída)");
+    expect(screen.getByTestId("pipeline-counts")).toHaveTextContent("0 vídeo(s) validado(s)");
   });
 });
