@@ -1,6 +1,6 @@
 # STATUS — AlterLife Studio
 
-Fonte da verdade para retomada. Atualizado em 03/10/2026 (esteira por cena). **O usuário autorizou seguir com todas as etapas que não
+Fonte da verdade para retomada. Atualizado em 03/10/2026 (esteira entregue; próxima entrega proposta: adaptação). **O usuário autorizou seguir com todas as etapas que não
 dependem do Windows e deixar as validações no Windows para o final.** As **etapas 4 (MCP e direção por voz), 5
 (Flow assistido) e 6 (montagem) foram entregues e testadas na nuvem** ([etapa 4](#etapa-4--mcp-e-direção-por-voz--entrega-02102026),
 [etapa 5](#etapa-5--flow-assistido--entrega-02102026), [etapa 6](#etapa-6--montagem-linha-do-tempo-prévia-e-capcut--entrega-02102026)),
@@ -1296,7 +1296,30 @@ código antigo (`e21768e`, worktree na 8796, cópia dos dados).
 - ~~Ambiente: o venv não tem `pytest-asyncio` nem o Playwright para Python~~ — regularizado na
   [conclusão da rodada](#conclusão-da-rodada-de-leitura-narrativa-03102026) pelo `requirements-dev.lock`.
 
-### Esteira por cena — História → Biblioteca → Prompts → Produção (03/10/2026)
+### Esteira por cena — História → Biblioteca → Prompts → Produção (03/10/2026) — ENTREGUE
+
+**Situação: entregue** (`9791637`). O que foi e o que não foi validado:
+
+| | Situação |
+| --- | --- |
+| Percurso pela interface, da leitura aceita ao pacote (cenas 06–08 do projeto de ensaio, agente por delegação) | **Validado pela interface** e conferido nos dados (títulos, vassoura, vínculos de aparências, duração planejada, texto exportado byte a byte, sem aprovação repetida, ator registrado) |
+| Testes automatizados (backend 600, interface 175) | **Executados, passaram** |
+| Etapa "vídeo gerado e validado" | **Não validada com mídia real**: só com dado simulado nos testes; nenhum vídeo deste projeto foi gerado |
+| Geração no Flow das cenas 06–08 | **Não feita** (fora desta entrega; decisão e créditos do usuário) |
+| Qualidade audiovisual (identidade, atuação e emoção, fala em português, sincronia, duração real do clipe, ruído) | **Não validada**: nada foi gerado |
+| Referências de identidade das aparências "Menina", "Moça" e "Moça de vestido de gala" | **Ausentes**: os pacotes vão "parciais", só pelo texto; consistência visual não validada |
+| Cenas acima de 8 s (9,81 s, 10,22 s, 10,18 s) | **Não confirmado que caibam** num clipe; dividir é decisão de direção |
+
+**Dois pacotes para 06–08 (`815b43` + `797ed4`): consequência da execução, com impacto de uso.**
+- `815b43` saiu completo (B06, B07, B08). A correção do Estilo depois da exportação deixou B06/B08 desatualizados
+  nele, e a esteira reexportou só as cenas sem pacote atual (`797ed4`).
+- **Não há risco de integridade:** vídeo gerado de item desatualizado é recusado na aprovação (`stale_result`).
+- **Prejudica o uso:**
+  - o trecho fica em dois zips;
+  - o mais antigo ainda traz B06/B08 com o texto superado, o que pode gastar crédito à toa.
+- **Correção proposta (pequena, junto da próxima entrega):** opção "um pacote só com as cenas do trecho" na exportação
+  da esteira (reexporta também a cena que já tem pacote atual). Em Produção, o pacote cujos itens foram todos
+  substituídos aparece como "substituído por …".
 
 **O que é.** A página **Esteira** (`#/projeto/{id}/esteira`, primeira aba depois do Estúdio) é uma visão por cena das
 seis etapas: Leitura, Título, Biblioteca, Prompt, Aprovação e Produção. Cada etapa aparece como em dia, pronta para
@@ -1686,7 +1709,11 @@ custo a definir depois, sem serviço pago. Não é dependência da etapa 3. Índ
 
 ## Próxima ação
 
-0. **Agora:** [esteira por cena entregue](#esteira-por-cena--história--biblioteca--prompts--produção-03102026).
+0. **Agora:** esteira **entregue**: percurso validado pela interface; geração e qualidade audiovisual **não validadas**.
+   - **Próxima entrega proposta, não iniciada:** adaptação com elenco próprio ou reutilizado
+     ([plano](planejamento/reconciliacao-plano-consolidado-2026-10-02.md#próxima-entrega--adaptação-com-elenco-próprio-ou-reutilizado-proposta-não-iniciada)).
+     Aguardando as suas decisões antes de construir.
+   Antes: [esteira por cena entregue](#esteira-por-cena--história--biblioteca--prompts--produção-03102026--entregue).
    - Cenas 06–08 passaram pela esteira até "pacote pronto para gerar" (`797ed4` + `815b43`), com vassoura, aparências,
      títulos, duração e texto conferidos.
    - Aguardando você:

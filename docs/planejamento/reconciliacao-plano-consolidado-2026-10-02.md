@@ -1,4 +1,4 @@
-# Reconciliação do plano consolidado com o código (02/10/2026, noite; revisada em 03/10/2026, com a esteira por cena)
+# Reconciliação do plano consolidado com o código (02/10/2026, noite; revisada em 03/10/2026, com a esteira entregue)
 
 Plano: `entrega-claude/PLANO-CONSOLIDADO-ALTERLIFE-2026-10-02.md` (o arquivo é de 15:34; o código abaixo é posterior).
 A coluna "Estado" vem do código e dos testes desta data, não do plano. "Testado" quer dizer teste automatizado ou
@@ -46,7 +46,108 @@ Estado conferido na revisão integrada de 03/10/2026 (código, testes e percurso
 | Contador da História | **Corrigido** (teste às cegas): conta as leituras aguardando decisão, inclusive de cenas já lidas |
 | Descartar leitura com motivo | **Feito** (conclusão da rodada): motivo na proposta, no histórico e em "Leituras descartadas" |
 | Leitura das cenas da novela | **01–08 aceitas** (revisão 01–05 + `029c261c`); 33 de 41 sem leitura |
-| Esteira por cena (História → Biblioteca → Prompts → Produção) | **Feito e validado** (06–08 até “pacote pronto para gerar”): bloqueio e próxima ação por cena, escolhas no percurso, lote com resumo pelos mecanismos existentes, sem aprovação repetida, ator registrado; “pacote pronto” ≠ “vídeo validado” |
+| Esteira por cena (História → Biblioteca → Prompts → Produção) | **Entregue; percurso validado pela interface** (06–08 até “pacote pronto para gerar”); **geração e qualidade audiovisual não validadas**: bloqueio e próxima ação por cena, escolhas no percurso, lote com resumo pelos mecanismos existentes, sem aprovação repetida, ator registrado; “pacote pronto” ≠ “vídeo validado” |
+
+
+## Estado por rodada do plano consolidado (03/10/2026, depois da esteira)
+
+| Rodada / bloco | Estado |
+| --- | --- |
+| 0 e 1: material exportado fiel, limites por modelo, essenciais, perfil Omni | Feito e testado (tabela acima) |
+| Complemento da 1: revisão agrupada e autonomia | Revisão em conjunto e esteira feitas; os **três modos (manual/lote/delegado)** com delegação registrada e revogável **não feitos** |
+| 2: entendimento do vídeo e Biblioteca assistida | **Feita**, incluindo o pacote sem MCP, o teste às cegas e a esteira |
+| 3: assets novos e adaptação de um bloco | **Parcial.** Existe: fichas com identidade e aparências; imagem de referência por aparência; prompt de imagem por item com dependência da aparência principal (`library/asset_prompts.py`, pacote e importação da imagem gerada); modo adaptação na exportação (sem frame nem recorte do original); continuidade por aparência no prompt. **Falta:** a camada de adaptação (papel → item nosso), a reutilização entre projetos, a propagação da troca de personagem para texto, falas e objetos, a detecção de traços do original no texto e o percurso na esteira |
+| 4: teste real curto (gerar, importar, revisar, montar) | **Não iniciada para a novela**: nenhum vídeo gerado nem validado; o piloto teve gerações reais em 02/10 (sem aprovação) |
+| Ensaio reforçado (projeto novo só pelo frontend) | Não iniciado; fonte a escolher pelo usuário |
+| Gate das 17 rules | Não iniciado |
+| Validação no Windows acumulada (atualizador com cópia real, CapCut real, Flow real) | Pendente, no final |
+
+## Próxima entrega — adaptação com elenco próprio ou reutilizado (proposta, não iniciada)
+
+Corresponde à **Rodada 3** e aos itens **38** e **41** do plano. Objetivo: trocar personagens, cenários e objetos da
+história original por itens da nossa Biblioteca (novos ou já existentes), sem perder trama, ações, emoções e função
+narrativa. Tudo sai pela Esteira, com decisões e aprovações agrupadas.
+
+**Já existe e será reaproveitado:**
+- **Leitura narrativa por cena** (quem, onde, ação, emoção, função, falas), preservada e versionada: é a "história
+  original".
+- **Biblioteca do projeto:** identidade, aparências, imagens por aparência, vínculo cena→item com aparência e mapa
+  "nome na leitura → item".
+- **Texto do prompt:** o mapa da Biblioteca já renomeia quem age e quem fala no texto (`_names` da proposta pela
+  leitura).
+- **Prompt de imagem por item** (`asset_prompts.py`):
+  - parte da ficha aprovada;
+  - a aparência só sai depois da imagem aprovada da aparência principal;
+  - imagens de apoio, pacote para gerar fora e importação da imagem gerada como referência.
+- **Prompt de vídeo:** identidade e continuidade por aparência do elenco vinculado; escolha das imagens que vão ao
+  Flow; essenciais; modo adaptação sem material do original.
+- **Esteira, revisão em conjunto, aprovação por revisão exata e exportação fiel.**
+
+**Falta construir:**
+1. **Camada de adaptação por papel**, separada da reconstrução. Para cada personagem, cenário ou objeto da leitura, uma
+   decisão única que vale para todas as cenas:
+   - manter;
+   - substituir por item da Biblioteca;
+   - trazer de outro projeto;
+   - criar novo;
+   - tirar da cena (com aviso de impacto na trama).
+   Para cada aparência original, a aparência correspondente no item escolhido. Fica gravado quem decidiu (usuário ou
+   agente), com revisão. A leitura e o mapa da reconstrução **não mudam**.
+2. **Reutilização entre projetos.** Recomendação: **cópia com origem** (a mudança aqui não altera o outro projeto em
+   silêncio), com a ficha, as aparências e as imagens aprovadas. Decisão do usuário: cópia ou vínculo.
+3. **Propagação da troca:**
+   - elenco das cenas, com a aparência mapeada;
+   - nomes na Ação e nas Falas (locutor);
+   - objetos que representam o personagem;
+   - identidade e continuidade.
+   Os prompts afetados ficam desatualizados e a esteira propõe de novo pela leitura. Cenário novo não herda a geometria
+   do original.
+4. **Preservar a história e barrar o original:**
+   - ação, emoção, intenção e função vêm da leitura;
+   - um **detector de traços do original** aponta, para decidir, termos da identidade original que sobram no texto
+     (ex.: "rosa negra" depois de trocar a Luna).
+5. **Assets ausentes na esteira:**
+   - etapa "Imagens" por item e aparência: o prompt de imagem fica pronto, na ordem das dependências (aparência
+     principal antes das variantes, apoio aprovado);
+   - pacote de imagens em lote, "gerar fora do estúdio", importação e aprovação agrupada;
+   - o prompt de vídeo da cena passa a usar as imagens novas.
+6. **Esteira:**
+   - etapa **"Elenco da adaptação"** entre Título e Biblioteca, com as decisões por papel agrupadas (uma vez para o
+     trecho, não cena a cena);
+   - etapa **"Imagens"** antes da Aprovação;
+   - exportação em modo adaptação por padrão nas cenas adaptadas;
+   - opção de **pacote único do trecho**.
+
+**Critérios de conclusão:**
+1. **Decisões por papel:** num projeto de ensaio delegado, as decisões são feitas e aprovadas **pela Esteira**, uma
+   vez por papel, com o ator registrado. A leitura original fica idêntica (comparação dos JSON).
+2. **Item de outro projeto:** um item reutilizado chega com origem registrada; editar aqui não muda o projeto de
+   origem (teste).
+3. **Prompts das cenas adaptadas:**
+   - elenco, aparências, nomes e locutores trocados;
+   - ação, emoção e função iguais às da leitura;
+   - nenhum traço do original sem decisão (o detector passa, ou cada ocorrência foi decidida).
+4. **Imagens ausentes:**
+   - a esteira mostra o prompt de imagem de cada uma, na ordem certa de dependência, e exporta o pacote de imagens;
+   - a importação da imagem gerada é testada com teste automatizado.
+   - A geração real fica com o usuário (não validada).
+5. **Pacote de vídeo:**
+   - em modo adaptação, **único para o trecho**;
+   - referências = imagens aprovadas do elenco escolhido;
+   - texto byte a byte igual à revisão aprovada;
+   - nenhum material do original.
+6. **Testes e registro:**
+   - testes novos falhando antes da implementação; suítes completas verdes;
+   - STATUS separando "validado pela interface" de "geração e qualidade audiovisual não validadas".
+
+**Decisões do usuário antes de construir:**
+1. **Onde vive a adaptação:**
+   - recomendado: **projeto derivado**, com a mesma fonte, leitura e blocos copiados; a reconstrução da novela continua
+     intacta;
+   - alternativa: no mesmo projeto, trocando o rumo dele.
+2. **Reutilização entre projetos:** cópia com origem (recomendado) ou vínculo compartilhado.
+3. **Ensaio da validação:** quais cenas (recomendado: 06–08, já lidas) e **quais trocas**. É intenção criativa: quais
+   personagens, cenários e objetos entram no lugar de quais.
 
 ### O que realmente falta (03/10/2026, depois da esteira por cena)
 
@@ -66,8 +167,8 @@ Estado conferido na revisão integrada de 03/10/2026 (código, testes e percurso
    - decisões de direção (duração acima de 8 s nas três cenas);
    - imagens de referência das aparências sem imagem;
    - gerar no Flow;
-   - a próxima entrega de desenvolvimento sugerida é a **leitura em lote das cenas sem leitura** (pacotes por lote ou
-     MCP), que alimenta a esteira, e a montagem de um pacote único por trecho a partir da esteira.
+   - a próxima entrega de desenvolvimento passou a ser a **adaptação com elenco próprio ou reutilizado** (seção acima),
+     com o pacote único por trecho; a leitura em lote das cenas sem leitura fica para depois, a pedido do usuário.
    A recomendação anterior, mantida como histórico:
    - Uma vista única com o estado de cada cena em História → Biblioteca → Prompts → Produção e o passo que a trava.
    - Ações em lote seguras sobre o que já está decidido: aplicar a prévia da Biblioteca às cenas lidas, propor prompts
