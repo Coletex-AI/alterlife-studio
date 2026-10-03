@@ -14,7 +14,7 @@ import type {
   PipelineView,
 } from "../../api/types";
 import { useToast } from "../../components/feedback";
-import { ResultStagesPanel, ReviewDecision, withCriteria } from "../../components/ResultStages";
+import { ConcludeReview, ResultStagesPanel, ReviewDecision, withCriteria } from "../../components/ResultStages";
 import { Button } from "../../components/ui";
 import { formatDateTime } from "../../lib/time";
 import { paths } from "../../navigation";
@@ -33,7 +33,7 @@ export const PRODUCTION: Record<PipelineScene["production"], string> = {
   sem_pacote: "Sem pacote para o Flow",
   pacote_pronto: "Pacote pronto para gerar",
   pacote_desatualizado: "Pacote antigo desatualizado (o prompt mudou depois)",
-  video_em_revisao: "Vídeo gerado, aguardando revisão em Produção",
+  video_em_revisao: "Vídeo gerado, aguardando a revisão audiovisual",
   video_provisorio: "Vídeo em uso provisório (revisão audiovisual não concluída)",
   video_validado: "Vídeo gerado e validado (revisão audiovisual concluída)",
 };
@@ -284,7 +284,9 @@ export function ImageAttempt({ result, onChanged, compact = false }: { result: I
       { approved: "Imagem aprovada: revisão concluída.", provisional: "Uso provisório autorizado (revisão não concluída).", rejected: "Imagem rejeitada (continua no histórico)." }[decision],
     );
   }
-  const open = review.status === "pendente" || review.status === "provisorio";
+  const [concluding, setConcluding] = useState(false);
+  const provisional = review.status === "provisorio";
+  const open = review.status === "pendente" || (provisional && concluding);
 
   return (
     <li className="card pipeline-attempt" data-testid="image-attempt">
@@ -303,6 +305,7 @@ export function ImageAttempt({ result, onChanged, compact = false }: { result: I
         onCriteria={open ? setCriteria : undefined}
         compact={compact}
       />
+      {provisional && !concluding && result.reference_revision != null && <ConcludeReview busy={busy} onOpen={() => setConcluding(true)} />}
       {open && result.reference_revision != null && (
         <ReviewDecision stages={result.stages} criteria={criteria} busy={busy} noun={result.label} onDecide={(decision, note) => void decide(decision, note)} />
       )}
@@ -359,7 +362,7 @@ export function ResultImport({
         } else {
           const out = await api.importResult(projectId, file);
           const where = out.result.block_position ? ` para o bloco ${pad(out.result.block_position)}` : "";
-          lines.push(`✓ ${file.name}: vídeo ${out.created ? "recebido" : "já estava no estúdio"}${where}; revisão em Produção.`);
+          lines.push(`✓ ${file.name}: vídeo ${out.created ? "recebido" : "já estava no estúdio"}${where}; revise na tela da cena (ou em Produção).`);
         }
       } catch (failure) {
         lines.push(`✗ ${file.name}: ${errorMessage(failure)}`);
@@ -387,7 +390,7 @@ export function ResultImport({
         setImported((lines) => [...lines, `✓ ${entry.file.name}: ${out.message}`]);
       } else {
         const out = await api.importResult(projectId, entry.file, { exportId: first!, item: item! });
-        setImported((lines) => [...lines, `✓ ${entry.file.name}: vídeo ligado à mão ao item ${out.result.item_code}; revisão em Produção.`]);
+        setImported((lines) => [...lines, `✓ ${entry.file.name}: vídeo ligado à mão ao item ${out.result.item_code}; revise na tela da cena (ou em Produção).`]);
       }
       setUnlinked((current) => current.filter((u) => u !== entry));
       onChanged();

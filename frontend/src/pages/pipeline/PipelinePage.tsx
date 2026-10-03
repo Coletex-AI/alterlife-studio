@@ -445,7 +445,7 @@ export function PipelinePage({ projectId }: { projectId: string }) {
             Gere cada item fora do estúdio (Flow, ou o executor externo) com os anexos na ordem do pacote e salve o arquivo começando pelo prefixo do item
             (ex.: AL-abc123-R01_tentativa1.png ou AL-abc123-B07_tentativa1.mp4). Importe aqui imagens, vídeos e, se houver, o recibo em JSON ao lado. Sem o
             prefixo, escolha o item. Cada resultado mostra o que chegou, a verificação técnica e a revisão audiovisual. A imagem é revisada aqui ou no conjunto;
-            o vídeo, em Produção.
+            o vídeo, na tela da cena (“Abrir a cena”) ou em Produção.
           </p>
           <ul>
             {(data.image_packages ?? []).map((x, i) => (

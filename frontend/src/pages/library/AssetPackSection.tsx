@@ -200,6 +200,11 @@ export function AssetPackSection({ projectId, version, onImported }: { projectId
                 <span className="small muted">
                   {formatDateTime(pack.created_at)} · {pack.items.length} imagem(ns) · {pack.actor}
                 </span>
+                {pack.requirements && (pack.requirements.width || pack.requirements.height) && (
+                  <span className="small" data-testid="asset-export-requirements">
+                    Exigido: {pack.requirements.width ?? "?"}×{pack.requirements.height ?? "?"} (fora disso, a imagem é não conforme)
+                  </span>
+                )}
                 {pack.superseded_by && (
                   <span className="small asset-item__warn" data-testid="asset-export-superseded">
                     Substituído pelo pacote {pack.superseded_by_code ?? "mais novo"} — não use para gerar

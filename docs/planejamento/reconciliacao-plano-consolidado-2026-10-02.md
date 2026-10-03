@@ -212,6 +212,10 @@ narrativa. Tudo sai pela Esteira, com decisões e aprovações agrupadas.
        como entrega aprovada; experimento não retomado);
      - **nenhuma geração nova nem integração com o Colab** nesta etapa;
      - próxima etapa: simplificação do Estúdio (tela por cena), em `docs/planejamento/tela-da-cena-2026-10-03.md`;
+   - **acabamento da tela da cena (03/10/2026) — entregue:** textos da Esteira apontam a tela da cena; uso
+     provisório com critérios recolhidos e “Concluir a revisão”; exigências de imagem na Biblioteca e conjunto em
+     Prompts percorridos pela interface na cópia de ensaio; cena 07 levantada para o Flow (`47c94d` R02/R03/R04 cobre
+     a 1ª leva; Alba “Moça” e Mãe “Vestido rosado” na 2ª; penteadeira e vassoura sem pacote);
    - **tela da cena (03/10/2026) — entregue:** uma cena por vez (próximo passo; roteiro de produção que vai para a
      geração, separado da leitura do original; elenco com aparência, imagem e decisão; importar e revisar ali; vídeo
      e áudio); conjunto com imagem gerada pede nota e grava uso provisório; exigências de imagem na Biblioteca.

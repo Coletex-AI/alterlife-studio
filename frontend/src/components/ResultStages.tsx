@@ -328,6 +328,21 @@ export function ResultStagesPanel({
               );
             })}
           </ul>
+        ) : review.status === "provisorio" ? (
+          // Uso provisório: os critérios ficam recolhidos; “Concluir a revisão” (no cartão) abre a avaliação.
+          <details className="result-stages__fold" data-testid="review-criteria-folded">
+            <summary>
+              Critérios: {review.criteria.length - review.pending.length} de {review.criteria.length} avaliados
+            </summary>
+            <ul className="result-stages__criteria">
+              {review.criteria.map((c) => (
+                <li key={c.key}>
+                  {c.label}: {CRITERION[c.status]}
+                  {c.note ? ` — ${c.note}` : ""}
+                </li>
+              ))}
+            </ul>
+          </details>
         ) : (
           review.status !== "pendente" && (
             <ul className="result-stages__criteria">
@@ -341,6 +356,18 @@ export function ResultStagesPanel({
           )
         )}
       </section>
+    </div>
+  );
+}
+
+/** Resultado em uso provisório: a ação de concluir a revisão fica à vista; os critérios só abrem ao clicar. */
+export function ConcludeReview({ busy, onOpen }: { busy: boolean; onOpen: () => void }) {
+  return (
+    <div className="button-row" data-testid="conclude-review">
+      <Button size="sm" variant="primary" disabled={busy} onClick={onOpen}>
+        Concluir a revisão
+      </Button>
+      <span className="small muted">Avaliar os critérios e aprovar (revisão concluída), ou rejeitar.</span>
     </div>
   );
 }

@@ -7,7 +7,7 @@ import { api, ApiError, errorMessage, urls } from "../../api/client";
 import { paths } from "../../navigation";
 import type { CriteriaBody, FlowExport, FlowExportMode, GenerationResult, MediaKind, Workspace } from "../../api/types";
 import { useConfirm, useToast } from "../../components/feedback";
-import { RequirementsFields, ResultStagesPanel, ReviewDecision, toRequirements, withCriteria, type RequirementsDraft } from "../../components/ResultStages";
+import { ConcludeReview, RequirementsFields, ResultStagesPanel, ReviewDecision, toRequirements, withCriteria, type RequirementsDraft } from "../../components/ResultStages";
 import { Button, Callout, Section, cx } from "../../components/ui";
 import { formatDateTime, formatSeconds } from "../../lib/time";
 import { useResource, type Resource } from "../../lib/useResource";
@@ -397,10 +397,12 @@ export function ResultCard({ result, exports, onChanged, compact = false }: { re
   const [error, setError] = useState<string | null>(null);
   const [target, setTarget] = useState("");
   const [criteria, setCriteria] = useState<CriteriaBody>({});
+  const [concluding, setConcluding] = useState(false);
   // Uso provisório: o resultado está liberado, mas a revisão audiovisual não foi concluída — o selo não diz “aprovado”.
   const provisional = result.stages?.review.status === "provisorio";
+  // Uso provisório: os critérios ficam recolhidos até “Concluir a revisão”.
+  const reviewOpen = result.stages ? result.stages.review.status === "pendente" || (provisional && concluding) : result.status !== "approved";
   const tone = provisional || result.status === "needs_review" ? "badge--needs_review" : result.status === "approved" ? "badge--approved" : "badge--rejected";
-  const reviewOpen = result.stages ? ["pendente", "provisorio"].includes(result.stages.review.status) : result.status !== "approved";
   // Aprovar = revisão concluída (todos os critérios); uso provisório exige nota; quem decide fica registrado.
   const decide = (decision: "approved" | "provisional" | "rejected", note = "", extra?: { replace: boolean }) => {
     const options = withCriteria(criteria, { ...(note.trim() ? { note: note.trim() } : {}), ...(extra ?? {}) });
@@ -529,7 +531,9 @@ export function ResultCard({ result, exports, onChanged, compact = false }: { re
             </Button>
           </div>
         )}
-        {result.stages && reviewOpen && result.association !== "unassigned" && !result.stale ? (
+        {provisional && !concluding && result.association !== "unassigned" && !result.stale ? (
+          <ConcludeReview busy={busy} onOpen={() => setConcluding(true)} />
+        ) : result.stages && reviewOpen && result.association !== "unassigned" && !result.stale ? (
           <ReviewDecision
             stages={result.stages}
             criteria={criteria}

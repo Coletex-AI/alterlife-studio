@@ -1,6 +1,6 @@
 # STATUS — AlterLife Studio
 
-Fonte da verdade para retomada. Atualizado em 03/10/2026 (**[tela da cena entregue](#tela-da-cena-03102026--entregue): uma cena por vez — próximo passo, roteiro de produção (o que vai para a geração) separado da leitura do original, elenco com aparência e imagem de cada um, importação e revisão ali; conjunto com imagem gerada pede nota e marca uso provisório; validada numa cópia de ensaio nas cenas 06–08 com arquivos sintéticos (procuras 10 → 1)**; **[situação no fim do dia](#situação-em-03102026-fim-do-dia--antigravity-encerrado-próxima-etapa-simplificação-do-estúdio): retorno externo validado só com arquivos sintéticos; validação audiovisual real pendente; Antigravity encerrado; sem geração nem Colab nesta etapa; próxima etapa proposta: tela por cena**; esteira entregue; **rodada 3 — adaptação —**, **rodada 3.1 — referência por aparência, dependências de imagens e títulos —** e **rodada 3.2 — idade da aparência e rever decisões pela Esteira — encerradas**: validadas pela interface nas cenas 06–08 até o pacote de vídeo `73e425` e o pacote de imagens `47c94d`; **retorno da geração externa entregue e ajustado** (uso provisório × revisão concluída; exigências da tarefa; [ajustes](#ajustes-do-retorno--uso-provisório--revisão-concluída-e-exigências-da-tarefa-03102026--encerrada); importar, verificar e revisar pela interface; validado só em cópia de ensaio com arquivos sintéticos; [seção](#retorno-da-geração-externa--importar-verificar-e-revisar-pela-interface-03102026--entregue)); imagens e vídeo reais pendentes; ver [a rodada 3.2](#rodada-32--idade-da-aparência-e-rever-decisões-pela-esteira-03102026--encerrada), [a rodada 3.1](#rodada-31--referência-por-aparência-dependências-de-imagens-e-títulos-de-produção-03102026--encerrada) e [a rodada 3](#adaptação-com-elenco-próprio-ou-reutilizado-rodada-3-03102026--rodada-encerrada)). **O usuário autorizou seguir com todas as etapas que não
+Fonte da verdade para retomada. Atualizado em 03/10/2026 (**[acabamento da tela da cena](#acabamento-da-tela-da-cena-03102026--entregue): textos sem “importar em Produção”, uso provisório com critérios recolhidos e “Concluir a revisão”, exigências de imagem e conjunto em Prompts percorridos pela interface; cena 07 preparada para o Flow ([levantamento](planejamento/cena-07-imagens-para-o-flow-2026-10-03.md))**; **[tela da cena entregue](#tela-da-cena-03102026--entregue): uma cena por vez — próximo passo, roteiro de produção (o que vai para a geração) separado da leitura do original, elenco com aparência e imagem de cada um, importação e revisão ali; conjunto com imagem gerada pede nota e marca uso provisório; validada numa cópia de ensaio nas cenas 06–08 com arquivos sintéticos (procuras 10 → 1)**; **[situação no fim do dia](#situação-em-03102026-fim-do-dia--antigravity-encerrado-próxima-etapa-simplificação-do-estúdio): retorno externo validado só com arquivos sintéticos; validação audiovisual real pendente; Antigravity encerrado; sem geração nem Colab nesta etapa; próxima etapa proposta: tela por cena**; esteira entregue; **rodada 3 — adaptação —**, **rodada 3.1 — referência por aparência, dependências de imagens e títulos —** e **rodada 3.2 — idade da aparência e rever decisões pela Esteira — encerradas**: validadas pela interface nas cenas 06–08 até o pacote de vídeo `73e425` e o pacote de imagens `47c94d`; **retorno da geração externa entregue e ajustado** (uso provisório × revisão concluída; exigências da tarefa; [ajustes](#ajustes-do-retorno--uso-provisório--revisão-concluída-e-exigências-da-tarefa-03102026--encerrada); importar, verificar e revisar pela interface; validado só em cópia de ensaio com arquivos sintéticos; [seção](#retorno-da-geração-externa--importar-verificar-e-revisar-pela-interface-03102026--entregue)); imagens e vídeo reais pendentes; ver [a rodada 3.2](#rodada-32--idade-da-aparência-e-rever-decisões-pela-esteira-03102026--encerrada), [a rodada 3.1](#rodada-31--referência-por-aparência-dependências-de-imagens-e-títulos-de-produção-03102026--encerrada) e [a rodada 3](#adaptação-com-elenco-próprio-ou-reutilizado-rodada-3-03102026--rodada-encerrada)). **O usuário autorizou seguir com todas as etapas que não
 dependem do Windows e deixar as validações no Windows para o final.** As **etapas 4 (MCP e direção por voz), 5
 (Flow assistido) e 6 (montagem) foram entregues e testadas na nuvem** ([etapa 4](#etapa-4--mcp-e-direção-por-voz--entrega-02102026),
 [etapa 5](#etapa-5--flow-assistido--entrega-02102026), [etapa 6](#etapa-6--montagem-linha-do-tempo-prévia-e-capcut--entrega-02102026)),
@@ -1410,6 +1410,56 @@ do lote. Backups automáticos: `studio-v20-20261003T040118Z` antes da migração
 - **Cenas 01–05:** têm próxima ação na esteira (prévia da Biblioteca com "noite de chuva" e "bicho na janela", prompts
   04/05 desatualizados). Ficaram fora desta validação.
 - **Outras 33 cenas:** sem leitura; a esteira mostra "a esteira não inventa a cena".
+
+### Acabamento da tela da cena (03/10/2026) — ENTREGUE
+
+**Situação: entregue (commit local, sem push), sobre `f702c93`, que o usuário aprovou.** Nada foi gerado. O Colab e o
+Antigravity não foram tocados. Evidências em `C:\Users\Coletex\Desktop\AlterLife Studio\pesquisa\acabamento-tela-da-cena\`
+(`02-percurso.cjs/.log`, `03-cartao.cjs`, `capturas\`, pacote baixado `pacote-791a19.zip`, `sinteticos\`).
+
+**O que mudou**
+1. **Textos que mandavam ao “em Produção”:**
+   - A Esteira agora diz “Gerar no Flow (fora do estúdio) e importar o vídeo na tela da cena”, “Revisar o vídeo
+     importado na tela da cena” e “…: conclua a revisão audiovisual na tela da cena”.
+   - Na importação, a mensagem é “revise na tela da cena (ou em Produção)”.
+   - A Produção continua funcionando.
+2. **Resultado em uso provisório** (imagem ou vídeo; Esteira, tela da cena e Produção):
+   - os critérios ficam recolhidos (“Critérios: N de M avaliados”) e o botão **“Concluir a revisão”** fica à vista;
+   - o clique abre os critérios e a decisão; “Aprovar (revisão concluída)” continua exigindo todos os critérios.
+3. **`review/sets.py`:** os comentários de `blocked` e de `attempts` voltaram para as linhas certas.
+4. **Biblioteca:** o cartão do pacote de imagens mostra “Exigido: 720×1280 (fora disso, a imagem é não conforme)”
+   quando há exigência gravada.
+
+**Validado pela interface (cópia de ensaio `acabamento-tela-da-cena\copia`, 8797, agente; PNG sintéticos)**
+- **Biblioteca, exigências:**
+  - o pacote `791a19` (penteadeira; Vassoura e balde) foi montado com 720×1280; para imagem, não há campo de duração;
+  - as exigências foram gravadas no pacote, no `manifesto.json` e numa linha do `prompts.txt`;
+  - a imagem de 72×128 ficou “Resolução exigida (obrigatória): … não conforme”; a de 720×1280 passou.
+- **Prompts, revisão em conjunto da cena 07:**
+  - a imagem gerada aparece como “entra em **uso provisório**”;
+  - a imagem não conforme ficou “Fora do conjunto”, com o motivo;
+  - o botão fica desabilitado sem nota e habilitado com ela;
+  - resultado: “1 item(ns); 1 imagem(ns) em uso provisório (revisão audiovisual não concluída)”.
+- **Tela da cena 07:**
+  - a tentativa provisória fica com os critérios recolhidos e “Concluir a revisão” à vista;
+  - o clique abre 4 critérios, e “Aprovar (revisão concluída)” fica desabilitado até avaliá-los.
+- **Cena 08:** “Gerar no Flow (fora do estúdio) e importar o vídeo na tela da cena”.
+
+**Testes:** backend com 621 passando, 1 pulado e 1 xfail; interface com 200 passando (novos: critérios recolhidos e
+“Concluir a revisão”; exigência no cartão do pacote). `tsc` limpo e `ruff` sem erro nos arquivos tocados.
+
+**Cena 07 para o Flow:** ver
+[`cena-07-imagens-para-o-flow-2026-10-03.md`](planejamento/cena-07-imagens-para-o-flow-2026-10-03.md). Levantamento só
+por leitura, nos dados reais:
+- **Pacote `47c94d`:** R02 (Alba, principal), R03 (Mãe, principal) e R04 (Sala) já cobrem a 1ª leva.
+- **Alba “Moça” e Mãe “Vestido rosado”:** ainda sem pacote. São 2ª leva e dependem das principais aprovadas.
+- **Penteadeira e “Vassoura e balde”:** sem pacote. O prompt está pronto, mas falta montar o pacote.
+
+**Limitações**
+- A legenda de toda imagem importada por pacote é “Gerada no Flow”, mesmo quando o executor é outro. A etiqueta do
+  conjunto é cortada em 60 caracteres.
+- As instâncias 8742 (sua) e 8799 só mostram os textos novos da Esteira depois de reiniciadas. A interface nova chega
+  ao recarregar a página.
 
 ### Tela da cena (03/10/2026) — ENTREGUE
 

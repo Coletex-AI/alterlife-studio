@@ -106,10 +106,10 @@ def build_review_set(db: Database, store: MediaStore, project_id: str, block_ids
     excluded: list[ReviewSetExcluded] = []
     from ..library.asset_prompts import attempt_references, blocked_references  # noqa: PLC0415 - evita ciclo
 
+    # imagem importada que a verificação técnica bloqueia: fica fora do conjunto, com o motivo
     blocked = blocked_references(db, store, project_id)
-    attempts = attempt_references(
-        db, project_id
-    )  # imagens geradas: entram em uso provisório no conjunto  # imagem importada que a verificação técnica bloqueia
+    # imagens geradas (tentativas importadas de um pacote): entram em uso provisório no conjunto
+    attempts = attempt_references(db, project_id)
     shown_blocked: set[str] = set()
 
     def add(kind: str, subject_id: str, revision: int, label: str, state, position: int) -> None:

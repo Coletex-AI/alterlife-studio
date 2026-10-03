@@ -803,6 +803,19 @@ describe("biblioteca: imagens de referência para gerar no Flow", () => {
   });
 });
 
+describe("biblioteca: exigências gravadas no pacote de imagens", () => {
+  it("o cartão do pacote mostra a resolução exigida", async () => {
+    mockLibrary([entity({ review: review("approved") })]);
+    vi.spyOn(api, "assetPrompts").mockResolvedValue({ project_id: PROJECT, art_direction: "a", items: [], candidates: [] });
+    vi.spyOn(api, "listAssetExports").mockResolvedValue([{
+      id: "x3", project_id: PROJECT, code: "791a19", created_at: "2026-10-03T12:20:00Z", actor: "agente", art_direction: "a",
+      items: [], package_sha256: "ff", note: "", requirements: { width: 720, height: 1280, max_duration_s: null },
+    }]);
+    renderApp(<LibraryPage projectId={PROJECT} />);
+    expect(await screen.findByTestId("asset-export-requirements")).toHaveTextContent("Exigido: 720×1280 (fora disso, a imagem é não conforme)");
+  });
+});
+
 describe("biblioteca: correção de uma aparência com a versão anterior como apoio", () => {
   it("a sugestão (aparência principal) continua e a versão anterior entra depois dela", async () => {
     const user = userEvent.setup();

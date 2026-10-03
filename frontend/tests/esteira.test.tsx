@@ -47,7 +47,7 @@ const seven = scene({
 const eight = scene({
   block_id: "b8", position: 8, title: "Arrumando a branca para o rei",
   stages: [ok("leitura", "Leitura", "Aceita"), { key: "producao", label: "Produção", status: "externo", summary: "Pacote pronto para gerar (abc123, B08) — vídeo ainda não gerado", details: [], warnings: [] }],
-  blocker: "Gerar no Flow (fora do estúdio) e importar o resultado em Produção", production: "pacote_pronto",
+  blocker: "Gerar no Flow (fora do estúdio) e importar o vídeo na tela da cena", production: "pacote_pronto",
   package: { export_id: "x", code: "abc123", item_code: "B08", created_at: "2026-10-03T03:00:00Z", model: "Vídeo — Omni", mode: "reconstruction", reference_mode: "parcial", identity_gaps: [], duration: null },
 });
 

@@ -326,11 +326,24 @@ describe("selo do resultado em uso provisório", () => {
     const base = stages(false, "AL-3f9a2c-B01_a.mp4");
     const provisional = result({
       status: "approved", status_label: "aprovado",
-      stages: { ...base, review: { ...base.review, status: "provisorio", status_label: "uso provisório (revisão audiovisual não concluída)" } },
+      stages: {
+        ...base,
+        review: { ...base.review, status: "provisorio", status_label: "uso provisório (revisão audiovisual não concluída)", pending: ["Personagens e aparências conforme as fichas"] },
+      },
     });
     vi.spyOn(api, "listResults").mockResolvedValue([provisional]);
     vi.spyOn(api, "getTimeline").mockResolvedValue(timeline());
+    const user = userEvent.setup();
     renderStudio(<ProductionPage projectId={PROJECT} />);
     expect(await screen.findByTestId("result-badge")).toHaveTextContent(/^uso provisório$/);
+    // Critérios recolhidos, com a ação de concluir à vista; a avaliação só abre ao clicar.
+    const card = screen.getByTestId("result-card");
+    expect(within(card).getByTestId("review-criteria-folded")).not.toHaveAttribute("open");
+    expect(within(card).getByTestId("review-criteria-folded")).toHaveTextContent("Critérios: 0 de 1 avaliados");
+    expect(within(card).queryByRole("combobox", { name: /^Critério:/ })).toBeNull();
+    expect(within(card).queryByRole("button", { name: "Autorizar uso provisório" })).toBeNull();
+    await user.click(within(card).getByRole("button", { name: "Concluir a revisão" }));
+    expect(within(card).getByRole("combobox", { name: "Critério: Personagens e aparências conforme as fichas" })).toBeInTheDocument();
+    expect(within(card).getByRole("button", { name: "Aprovar (revisão concluída)" })).toBeDisabled();
   });
 });

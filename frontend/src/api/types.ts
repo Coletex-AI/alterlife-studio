@@ -1712,6 +1712,8 @@ export interface AssetExportView {
   superseded_by?: string | null;
   superseded_at?: string | null;
   superseded_by_code?: string | null;
+  /** Exigências do arquivo gravadas no pacote (resolução exata); vazio = nada exigido. */
+  requirements?: TaskRequirements | null;
   note: string;
 }
 

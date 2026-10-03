@@ -1094,14 +1094,14 @@ def build_pipeline(db: Database, store: MediaStore, project_id: str) -> Pipeline
                        summary=f"Pacote pronto para gerar ({package.code}, {package.item_code}) — vídeo ainda não gerado",
                        details=[f"Referências: {package.reference_mode}", *( [package.duration] if package.duration else [])],
                        warnings=gaps),
-                 None, "Gerar no Flow (fora do estúdio) e importar o resultado em Produção")  # fmt: skip
+                 None, "Gerar no Flow (fora do estúdio) e importar o vídeo na tela da cena")  # fmt: skip
         elif production == "video_em_revisao":
             review = next((r for r in mine if r.status == "needs_review"), None)
             tech = review.stages.technical if review is not None and review.stages else None
             push(Stage(key="producao", label="Produção", status="externo", area="producao",
-                       summary="Vídeo importado aguardando a revisão audiovisual em Produção",
+                       summary="Vídeo importado aguardando a revisão audiovisual (na tela da cena)",
                        details=[f"Verificação técnica: {tech.status_label}", *tech.blocking, *tech.caveats] if tech else []),
-                 None, "Revisar o vídeo importado em Produção")  # fmt: skip
+                 None, "Revisar o vídeo importado na tela da cena")  # fmt: skip
         elif production == "video_provisorio":
             rv = done.stages.review if done is not None and done.stages else None
             pending = rv.pending if rv else []
@@ -1113,7 +1113,7 @@ def build_pipeline(db: Database, store: MediaStore, project_id: str) -> Pipeline
                        details=[*([f"Nota: {rv.note}"] if rv and rv.note else []),
                                 *([f"Ressalvas: {'; '.join(rv.caveats)}"] if rv and rv.caveats else [])],
                        warnings=["Entra na montagem, mas não conta como vídeo validado."]),
-                 None, why + ": conclua a revisão audiovisual em Produção")  # fmt: skip
+                 None, why + ": conclua a revisão audiovisual na tela da cena")  # fmt: skip
         else:
             rv = done.stages.review if done is not None and done.stages else None
             push(Stage(key="producao", label="Produção", status="ok",
