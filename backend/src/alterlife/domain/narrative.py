@@ -130,6 +130,13 @@ class StoryContext(_Strict):
     uncertainties: list[str] = Field(default_factory=list, max_length=20)
 
 
+class SkippedBlock(_Strict):
+    """Bloco do pacote que o agente não leu, com o motivo (cobertura explícita; nada inventado)."""
+
+    block_id: str
+    reason: str = Field(min_length=1, max_length=500)
+
+
 class NarrativeReadingDoc(_Strict):
     """O documento que o agente envia (MCP) ou que volta em arquivo JSON."""
 
@@ -141,6 +148,12 @@ class NarrativeReadingDoc(_Strict):
     notes: str | None = Field(default=None, max_length=MAX_TEXT)
     base_proposal_id: str | None = Field(
         default=None, description="Leitura aceita que esta corrige (nova revisão)."
+    )
+    package_id: str | None = Field(
+        default=None, description="Pacote de análise (sem MCP) que esta resposta responde."
+    )
+    skipped_blocks: list[SkippedBlock] = Field(
+        default_factory=list, max_length=500, description="Blocos do pacote não lidos, com o motivo."
     )
 
 
@@ -161,6 +174,15 @@ class NarrativeProposalView(BaseModel):
     warnings: list[str] = Field(default_factory=list)
     stale_blocks: list[str] = Field(
         default_factory=list, description="Blocos que já têm leitura aceita mais nova do que esta proposta."
+    )
+    package_id: str | None = None
+    package_code: str | None = None
+    version_warnings: list[str] = Field(
+        default_factory=list,
+        description="O que mudou entre a exportação do pacote e a importação (resposta baseada em versão antiga).",
+    )
+    package_coverage: dict | None = Field(
+        default=None, description="Cobertura em relação aos blocos do pacote: lidos, pulados com motivo, sem resposta."
     )
     document: NarrativeReadingDoc
 

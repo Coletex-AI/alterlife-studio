@@ -33,6 +33,7 @@ from ..domain.narrative import (
 )
 from ..storage.database import Database, dumps, utc_now
 from ..storage.history import record_history
+from ..storage.media import MediaStore
 from ..storyboard.queries import project_row
 
 ACTOR_KINDS = ("human", "agent")
@@ -95,8 +96,12 @@ def _validate(
     project_id: str,
     doc: NarrativeReadingDoc,
     received_frames: Mapping[str, object] | None,
+    package: dict | None = None,
 ) -> list[str]:
-    """Recusa evidência alheia ou sem base; devolve avisos (o que não impede, mas o usuário deve ver)."""
+    """Recusa evidência alheia ou sem base; devolve avisos (o que não impede, mas o usuário deve ver).
+
+    Com ``package`` (foto do pacote de análise), só vale o que estava no pacote: cenas, frames e falas.
+    """
     if doc.project_id != project_id:
         raise InvalidOperation("A leitura é de outro projeto: nada foi gravado.", code="other_project")
     if doc.context is None and not doc.blocks:
@@ -111,15 +116,35 @@ def _validate(
                 "A leitura que esta diz corrigir não é uma leitura aceita deste projeto.", code="unknown_base"
             )
     blocks = {row["id"]: row for row in _blocks(conn, project_id)}
+    in_package = {c["block_id"] for c in package["chosen"]} if package else None
     seen: set[str] = set()
     for reading in doc.blocks:
         if reading.block_id not in blocks:
             raise InvalidOperation(
                 f"Bloco {reading.block_id} não existe neste projeto: nada foi gravado.", code="unknown_block"
             )
+        if in_package is not None and reading.block_id not in in_package:
+            raise InvalidOperation(
+                f"O bloco {reading.block_id} não estava no pacote {package['code']}: nada foi gravado.",
+                code="block_not_in_package",
+            )
         if reading.block_id in seen:
             raise InvalidOperation(f"O bloco {reading.block_id} aparece duas vezes.", code="duplicate_block")
         seen.add(reading.block_id)
+    for skipped in doc.skipped_blocks:
+        if skipped.block_id not in blocks or (in_package is not None and skipped.block_id not in in_package):
+            raise InvalidOperation(
+                f"Bloco pulado {skipped.block_id} não é deste projeto ou não estava no pacote: nada foi gravado.",
+                code="unknown_block",
+            )
+        if skipped.block_id in seen:
+            raise InvalidOperation(
+                f"O bloco {skipped.block_id} foi lido e também marcado como pulado.", code="duplicate_block"
+            )
+    if package is not None:
+        received_frames = {f["frame_id"]: f for f in package["frames"]}
+    package_segments = {s["segment_id"] for s in package["segments"]} if package else None
+    frames_source = f"não estava no pacote {package['code']}" if package else "não foi recebido por get_frame nesta sessão"
     frames = {
         row["id"]: row["source_time_us"]
         for row in conn.execute(
@@ -142,12 +167,14 @@ def _validate(
             if fid not in frames:
                 problems.append(f"{where}: frame {fid} não é deste projeto")
             elif received_frames is not None and fid not in received_frames:
-                problems.append(f"{where}: frame {fid} não foi recebido por get_frame nesta sessão")
+                problems.append(f"{where}: frame {fid} {frames_source}")
             elif block is not None and not (block["source_start_us"] <= frames[fid] < block["source_end_us"]):
                 warnings.append(f"{where}: o frame {fid} é de fora deste bloco")
         for sid in claim.evidence.segment_ids:
             if sid not in segments:
                 problems.append(f"{where}: fala {sid} não é deste projeto")
+            elif package_segments is not None and sid not in package_segments:
+                problems.append(f"{where}: fala {sid} não estava no pacote {package['code']}")
         if claim.basis == "observado" and not claim.evidence.frame_ids:
             problems.append(f"{where}: “observado” precisa de frame como evidência (ou use “inferido”)")
         if claim.basis == "dito" and not claim.evidence.segment_ids:
@@ -165,6 +192,9 @@ def _validate(
             if link.segment_id not in segments:
                 problems.append(f"{label}.dialogue: fala {link.segment_id} não é deste projeto")
                 continue
+            if package_segments is not None and link.segment_id not in package_segments:
+                problems.append(f"{label}.dialogue: fala {link.segment_id} não estava no pacote {package['code']}")
+                continue
             start, end = segments[link.segment_id]
             if end <= block["source_start_us"] or start >= block["source_end_us"]:
                 warnings.append(f"{label}.dialogue: a fala {link.segment_id} é de fora deste bloco")
@@ -178,7 +208,17 @@ def _validate(
             f"Leitura recusada, nada foi gravado: {shown}.", code="invalid_evidence", problems=problems
         )
     covered = len(seen)
-    if covered < len(blocks):
+    if package is not None:
+        chosen = package["chosen"]
+        skipped = {s.block_id for s in doc.skipped_blocks}
+        missing = [c["position"] for c in chosen if c["block_id"] not in seen and c["block_id"] not in skipped]
+        warnings.append(
+            f"Cobertura do pacote {package['code']}: {covered} de {len(chosen)} cena(s) lida(s)"
+            + (f", {len(skipped)} pulada(s) com motivo" if skipped else "")
+            + (f", sem resposta: {', '.join(f'{p:02d}' for p in missing)}" if missing else "")
+            + f". O projeto tem {len(blocks)} cenas; as outras não estavam no pacote."
+        )
+    elif covered < len(blocks):
         warnings.append(f"Cobertura parcial: {covered} de {len(blocks)} blocos lidos.")
     return warnings
 
@@ -191,7 +231,15 @@ def _row(conn: sqlite3.Connection, proposal_id: str) -> sqlite3.Row:
 
 
 def _proposal_view(conn: sqlite3.Connection, row: sqlite3.Row) -> NarrativeProposalView:
+    from .analysis_package import coverage
+
     doc = NarrativeReadingDoc.model_validate_json(row["document_json"])
+    keys = row.keys()
+    package = None
+    if "package_id" in keys and row["package_id"]:
+        package = conn.execute(
+            "SELECT code, snapshot_json FROM analysis_packages WHERE id = ?", (row["package_id"],)
+        ).fetchone()
     accepted = conn.execute(
         "SELECT block_id FROM narrative_acceptances WHERE proposal_id = ?", (row["id"],)
     ).fetchall()
@@ -210,6 +258,10 @@ def _proposal_view(conn: sqlite3.Connection, row: sqlite3.Row) -> NarrativePropo
         resolved_actor_kind=row["resolved_actor_kind"],
         resolved_at=row["resolved_at"],
         warnings=json.loads(row["warnings_json"]),
+        package_id=row["package_id"] if package else None,
+        package_code=package["code"] if package else None,
+        version_warnings=json.loads(row["version_warnings_json"]) if "version_warnings_json" in keys else [],
+        package_coverage=coverage(json.loads(package["snapshot_json"]), doc) if package else None,
         document=doc,
     )
 
@@ -221,9 +273,19 @@ def import_reading(
     via: str,
     actor: str,
     received_frames: Mapping[str, object] | None = None,
+    store: MediaStore | None = None,
 ) -> NarrativeImportResult:
-    canonical = doc.model_dump_json()
+    from .analysis_package import check_response, version_warnings
+
+    # Campos da 2.3 só entram na impressão quando usados: documentos anteriores continuam com a mesma impressão.
+    canonical = doc.model_dump_json(exclude={k for k in ("package_id", "skipped_blocks") if not getattr(doc, k)})
     fingerprint = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+    old_versions: list[str] = []
+    if doc.package_id is not None and doc.project_id == project_id:
+        with db.read() as conn:
+            found = check_response(conn, project_id, doc)
+        if found is not None and store is not None:
+            old_versions = version_warnings(db, store, project_id, found[1])
     with db.transaction() as conn:
         project_row(conn, project_id)
         existing = conn.execute(
@@ -232,15 +294,23 @@ def import_reading(
         ).fetchone()
         if existing is not None:
             return NarrativeImportResult(proposal=_proposal_view(conn, existing), created=False)
-        warnings = _validate(conn, project_id, doc, received_frames)
+        if doc.project_id != project_id:
+            raise InvalidOperation("A leitura é de outro projeto: nada foi gravado.", code="other_project")
+        found = check_response(conn, project_id, doc)
+        package = found[1] if found else None
+        warnings = _validate(conn, project_id, doc, received_frames, package)
         proposal_id = str(uuid.uuid4())
         now = utc_now()
         conn.execute(
             "INSERT INTO narrative_proposals (id, project_id, fingerprint, agent, via, document_json, warnings_json, "
-            "status, created_at, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)",
-            (proposal_id, project_id, fingerprint, doc.agent, via, canonical, dumps(warnings), now, actor),
+            "status, created_at, created_by, package_id, version_warnings_json) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?)",
+            (proposal_id, project_id, fingerprint, doc.agent, via, canonical, dumps(warnings), now, actor,
+             doc.package_id if package else None, dumps(old_versions)),
+        )  # fmt: skip
+        what = ("contexto e " if doc.context else "") + f"{len(doc.blocks)} bloco(s)" + (
+            f", pelo pacote {package['code']}" if package else ""
         )
-        what = ("contexto e " if doc.context else "") + f"{len(doc.blocks)} bloco(s)"
         record_history(
             conn,
             project_id,
@@ -253,6 +323,9 @@ def import_reading(
                 "via": via,
                 "blocks": [b.block_id for b in doc.blocks],
                 "context": doc.context is not None,
+                "package_id": doc.package_id if package else None,
+                "skipped": [s.block_id for s in doc.skipped_blocks],
+                "version_warnings": old_versions,
             },
             now=now,
         )

@@ -9,6 +9,7 @@ import type {
   BlockPromptEntry,
   BlockView,
   CastMember,
+  DurationFit,
   EntityView,
   PromptField,
   PromptView,
@@ -18,7 +19,7 @@ import type {
 } from "../../api/types";
 import { useConfirm, useToast } from "../../components/feedback";
 import { ProjectCrumbs, ProjectNav } from "../../components/ProjectNav";
-import { ReviewCard, ReviewMeter, StatusBadge } from "../../components/ReviewStatus";
+import { approvedBy, ReviewCard, ReviewMeter, StatusBadge } from "../../components/ReviewStatus";
 import { Button, Callout, cx, EmptyState, Kbd } from "../../components/ui";
 import { useDirtySet, useReportDirty, type MarkDirty } from "../../lib/dirty";
 import { PROMPT_FIELDS } from "../../lib/labels";
@@ -47,6 +48,9 @@ interface Props {
   projectId: string;
   blockId?: string;
 }
+
+/** Passa do que já foi confirmado (máximo desconhecido) ou do máximo conhecido. */
+const overClip = (f: DurationFit) => f.fits === false || f.status === "acima_do_confirmado";
 
 export function PromptsPage({ projectId, blockId }: Props) {
   const workspace = useResource(() => api.getProject(projectId), projectId);
@@ -360,6 +364,12 @@ function ScenePanel({ entry, block, workspace, entities, proposals, mark, onChan
               <Clapperboard aria-hidden="true" size={13} strokeWidth={2} /> Abrir no Estúdio
             </NavLink>
           </p>
+          {(prompt && approvedBy(prompt.review)) || approvedBy(block.review) ? (
+            <p className="block-panel__origin small" data-testid="approved-by">
+              {prompt && approvedBy(prompt.review) && <span>Prompt: {approvedBy(prompt.review)}. </span>}
+              {approvedBy(block.review) && <span>Cena: {approvedBy(block.review, true)}.</span>}
+            </p>
+          ) : null}
         </div>
       </header>
 
@@ -371,10 +381,14 @@ function ScenePanel({ entry, block, workspace, entities, proposals, mark, onChan
 
       <NextStepCard steps={steps} busy={busy} run={(fn) => void run(fn)} />
 
-      {prompt && (prompt.duration_fits ?? []).some((f) => f.fits === false) && (
-        <Callout tone="warning" title="A cena não cabe num clipe" testId="duration-notice">
+      {prompt && (prompt.duration_fits ?? []).some(overClip) && (
+        <Callout
+          tone="warning"
+          title={(prompt.duration_fits ?? []).some((f) => f.fits === false) ? "A cena não cabe num clipe" : "A cena passa da duração confirmada"}
+          testId="duration-notice"
+        >
           {(prompt.duration_fits ?? [])
-            .filter((f) => f.fits === false)
+            .filter(overClip)
             .map((f) => (
               <div key={f.model_label}>
                 <p>

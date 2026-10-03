@@ -548,16 +548,23 @@ export interface FlowCapability {
   max_references: number | null;
   confirmed_references: number;
   note: string;
-  /** Duração de um clipe deste modelo (µs); null = não confirmada. */
-  clip_us?: number | null;
+  /** Duração que já funcionou numa geração real (µs); não é o máximo do modelo. */
+  confirmed_clip_us?: number | null;
+  /** Máximo conhecido do modelo (µs); null = não conhecido. */
+  max_clip_us?: number | null;
   clip_note?: string;
 }
 
 export interface DurationFit {
   model_label: string;
-  clip_us: number | null;
+  confirmed_clip_us?: number | null;
+  max_clip_us?: number | null;
+  /** Pacotes antigos (antes de separar confirmada × máxima). */
+  clip_us?: number | null;
   planned_us: number;
-  /** null = duração do clipe não confirmada para o modelo. */
+  /** cabe | acima_do_confirmado (máximo desconhecido) | nao_cabe (passa do máximo conhecido) | nao_confirmada */
+  status?: "cabe" | "acima_do_confirmado" | "nao_cabe" | "nao_confirmada";
+  /** true cabe; false passa do máximo conhecido; null não confirmado. */
   fits: boolean | null;
   message: string;
   options: string[];
@@ -1705,6 +1712,34 @@ export interface NarrativeDocument {
   blocks: NarrativeBlockReading[];
   notes?: string | null;
   base_proposal_id?: string | null;
+  package_id?: string | null;
+  skipped_blocks?: { block_id: string; reason: string }[];
+}
+
+/** Cobertura de uma resposta em relação às cenas do pacote de análise. */
+export interface PackageCoverage {
+  in_package: number;
+  read: number[];
+  skipped: { position: number; reason: string }[];
+  no_answer: number[];
+  blocks_in_project: number;
+}
+
+export interface AnalysisPackage {
+  id: string;
+  code: string;
+  project_id: string;
+  created_at: string;
+  created_by: string;
+  actor_kind: "human" | "agent";
+  block_ids: string[];
+  positions: number[];
+  frames: number;
+  segments: number;
+  file_name: string;
+  responses: { proposal_id: string; agent: string; status: string; created_at: string }[];
+  /** O que mudou no projeto desde a exportação. */
+  changed_since: string[];
 }
 
 export interface NarrativeProposal {
@@ -1723,6 +1758,11 @@ export interface NarrativeProposal {
   resolved_at?: string | null;
   warnings: string[];
   stale_blocks: string[];
+  package_id?: string | null;
+  package_code?: string | null;
+  /** O que mudou entre a exportação do pacote e a importação: a resposta pode ser de versão antiga. */
+  version_warnings?: string[];
+  package_coverage?: PackageCoverage | null;
   document: NarrativeDocument;
 }
 

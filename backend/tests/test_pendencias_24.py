@@ -26,11 +26,11 @@ LINES = [  # cena de 10,22 s com 6 falas (como a cena 07 da novela), em µs abso
 
 def test_duracao_vem_do_perfil_e_oferece_dividir_ou_adaptar_sem_truncar():
     omni = duration_fit(capability("video", "video-omni"), 10_220_000, 37_600_000, LINES)
-    assert (
-        omni.fits is False
-        and omni.clip_us == 8_000_000
-        and "Nada é cortado nem acelerado sozinho" in omni.message
-    )
+    # 8 s é o CONFIRMADO; o máximo do Omni não é conhecido: "acima do confirmado", não "não cabe".
+    assert omni.status == "acima_do_confirmado" and omni.fits is None
+    assert omni.confirmed_clip_us == 8_000_000 and omni.max_clip_us is None
+    assert "o máximo não é conhecido" in omni.message and "Nada é cortado nem acelerado sozinho" in omni.message
+    assert omni.options[-1].startswith("Manter a cena inteira e conferir no Flow")
     assert (
         omni.options[0].startswith("Dividir em 2 cortes nas pausas entre falas")
         and "corte 1: 0,00 s–6,18 s" in omni.options[0]
@@ -43,11 +43,17 @@ def test_duracao_vem_do_perfil_e_oferece_dividir_ou_adaptar_sem_truncar():
         [(0, 2_000_000, "Oi."), (5_000_000, 6_000_000, "Tchau.")],
     )
     assert (
-        short.fits is False
+        short.status == "acima_do_confirmado"
         and "Adaptar o ritmo para caber em 8,00 s: as falas somam 3,00 s" in short.options[1]
     )
     unknown = duration_fit(capability("video", None), 10_220_000, 0, [])
-    assert unknown.fits is None and "não confirmada" in unknown.message  # sem limite universal inventado
+    assert unknown.status == "nao_confirmada" and "nenhuma duração de clipe confirmada" in unknown.message
+    # Com máximo conhecido, passar dele é "não cabe"; abaixo dele, cabe.
+    import dataclasses
+
+    known = dataclasses.replace(capability("video", "video-omni"), max_clip_us=10_000_000)
+    assert duration_fit(known, 10_220_000, 37_600_000, LINES).status == "nao_cabe"
+    assert duration_fit(known, 9_000_000, 0, []).fits is True
     assert duration_fit(capability("video", "video-veo-fast"), 6_000_000, 0, []).fits is True
 
 
@@ -61,7 +67,7 @@ def test_pacote_mostra_falta_de_referencia_de_identidade_e_duracao(settings, db,
     item = export["items"][0]
     assert item["reference_mode"] in ("texto", "parcial") and item["identity_gaps"]
     assert all("vai só pelo texto" in g for g in item["identity_gaps"])
-    assert item["duration_fit"]["fits"] is True and item["duration_fit"]["clip_us"] == 8_000_000
+    assert item["duration_fit"]["fits"] is True and item["duration_fit"]["confirmed_clip_us"] == 8_000_000
     with zipfile.ZipFile(
         io.BytesIO(client.get(f"/api/flow-exports/{export['id']}/package.zip").content)
     ) as archive:

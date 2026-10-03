@@ -17,7 +17,7 @@ import json
 import re
 import sqlite3
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from ..domain.errors import InvalidOperation, NotFound, RevisionConflict
 from ..domain.flow_capabilities import SELECTION_CEILING
@@ -558,14 +558,18 @@ def _with_reading(conn: sqlite3.Connection, view: PromptView) -> PromptView:
                 ),
             )
         ]
-        groups: dict[int, list] = {}
+        groups: dict[tuple[int, int | None], list] = {}
         for cap in CAPABILITIES:
-            if cap.operation == "video" and cap.clip_us:
-                groups.setdefault(cap.clip_us, []).append(cap)
+            if cap.operation == "video" and cap.confirmed_clip_us:
+                groups.setdefault((cap.confirmed_clip_us, cap.max_clip_us), []).append(cap)
         fits = []
         for caps in groups.values():
-            fit = duration_fit(caps[0], view.fields.planned_duration_us, block["source_start_us"], lines)
-            fit.model_label = ", ".join(c.label.replace("Vídeo — ", "") for c in caps)
+            names = [c.label.replace("Vídeo — ", "") for c in caps]
+            label = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " e " + names[-1]
+            # O aviso vale para o grupo inteiro (mesma duração confirmada e mesmo máximo).
+            group = replace(caps[0], label=label)
+            fit = duration_fit(group, view.fields.planned_duration_us, block["source_start_us"], lines)
+            fit.model_label = ", ".join(names)
             fits.append(fit.model_dump())
         view.duration_fits = fits
     return view

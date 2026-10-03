@@ -5,6 +5,7 @@ import type {
   LibraryApplyResult,
   LibraryPlan,
   NarrativeProposal,
+  AnalysisPackage,
   TitleProposal,
   TitlesApplyResult,
   ReadingPromptsResult,
@@ -369,6 +370,9 @@ export const api = {
     request<NarrativeProposal>("POST", `/api/narrative-proposals/${enc(proposalId)}/accept`, data),
   discardNarrative: (proposalId: string) => request<NarrativeProposal>("POST", `/api/narrative-proposals/${enc(proposalId)}/discard`),
   reviewer: () => request<ReviewerIdentity>("GET", "/api/reviewer"),
+  analysisPackages: (projectId: string) => request<AnalysisPackage[]>("GET", `/api/projects/${enc(projectId)}/analysis-packages`),
+  createAnalysisPackage: (projectId: string, blockIds: string[]) =>
+    request<AnalysisPackage>("POST", `/api/projects/${enc(projectId)}/analysis-packages`, { block_ids: blockIds }),
   narrativeTitles: (projectId: string) => request<TitleProposal[]>("GET", `/api/projects/${enc(projectId)}/narrative/titles`),
   applyNarrativeTitles: (projectId: string, items: { block_id: string; expected_revision: number; title: string }[]) =>
     request<TitlesApplyResult>("POST", `/api/projects/${enc(projectId)}/narrative/titles/apply`, { items }),
@@ -537,6 +541,7 @@ export const urls = {
   asset: (assetId: string) => `/api/assets/${encodeURIComponent(assetId)}/content`,
   analysisFrame: (frameId: string) => `/api/analysis-frames/${encodeURIComponent(frameId)}/content`,
   assetPackage: (exportId: string) => `/api/asset-exports/${encodeURIComponent(exportId)}/package.zip`,
+  analysisPackage: (packageId: string) => `/api/analysis-packages/${encodeURIComponent(packageId)}/package.zip`,
   flowPackage: (exportId: string) => `/api/flow-exports/${encodeURIComponent(exportId)}/package.zip`,
   result: (resultId: string) => `/api/flow-results/${encodeURIComponent(resultId)}/content`,
   assemblyOutput: (outputId: string, download = false) =>

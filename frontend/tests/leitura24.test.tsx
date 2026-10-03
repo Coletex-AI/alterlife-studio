@@ -122,6 +122,44 @@ describe("tipo de ator das decisões", () => {
       }) as never;
     expect(decisionSentence(review("not_recorded"), 2)).toContain("por Coletex (tipo de ator não registrado) em");
     expect(decisionSentence(review("agent"), 2)).toContain("por Coletex (agente) em");
-    expect(decisionSentence(review("human"), 2)).toMatch(/por Coletex em/);
+    expect(decisionSentence(review("human"), 2)).toContain("por Coletex (pessoa) em");
+    const { approvedBy } = await import("../src/components/ReviewStatus");
+    expect(approvedBy(review("agent"))).toMatch(/^Aprovado na revisão 2 por Coletex \(agente\) em/);
+    const stale = { ...(review("not_recorded") as object), state: "stale" } as never;
+    expect(approvedBy(stale)).toMatch(/^Aprovação desatualizada; aprovado na revisão 2 por Coletex \(tipo de ator não registrado\)/);
+    expect(decisionSentence(stale, 3)).toContain("foi aprovada por Coletex (tipo de ator não registrado), mas o conteúdo agora está na revisão 3");
+  });
+});
+
+describe("pacote de análise sem MCP (2.3)", () => {
+  it("escolhe as cenas, monta o pacote e lista com download e o que mudou", async () => {
+    const user = userEvent.setup();
+    const { AnalysisPackageSection } = await import("../src/pages/story/AnalysisPackageSection");
+    const pkg = {
+      id: "pk1", code: "L-abc123", project_id: PROJECT, created_at: "2026-10-02T12:00:00Z", created_by: "Coletex", actor_kind: "human" as const,
+      block_ids: ["b1", "b2"], positions: [1, 2], frames: 5, segments: 3, file_name: "analise-novela-L-abc123.zip", responses: [],
+      changed_since: ["a cena 01 mudou (revisão 2 → 3)"],
+    };
+    const list = vi.spyOn(api, "analysisPackages").mockResolvedValueOnce([]).mockResolvedValue([pkg]);
+    const create = vi.spyOn(api, "createAnalysisPackage").mockResolvedValue(pkg);
+    const view = {
+      project_id: PROJECT, coverage: { blocos: 3, com_leitura: 2, pendentes: 0, sem_leitura: 1 }, proposals: [],
+      blocks: [
+        { block_id: "b1", position: 1, current_title: "a", start_us: 0, end_us: 1, reading: { block_id: "b1", title: "A" }, versions: 1, pending_proposals: 0 },
+        { block_id: "b2", position: 2, current_title: "b", start_us: 1, end_us: 2, reading: { block_id: "b2", title: "B" }, versions: 1, pending_proposals: 0 },
+        { block_id: "b3", position: 3, current_title: "c", start_us: 2, end_us: 3, reading: null, versions: 0, pending_proposals: 0 },
+      ],
+    } as never;
+    renderApp(<AnalysisPackageSection projectId={PROJECT} view={view} version="1" />);
+    const section = await screen.findByTestId("analysis-package");
+    expect(within(section).getByRole("button", { name: "Montar pacote (0 cena(s))" })).toBeDisabled();
+    await user.click(within(section).getByRole("button", { name: "com leitura (2)" }));
+    await user.click(within(section).getByRole("button", { name: "Montar pacote (2 cena(s))" }));
+    expect(create).toHaveBeenCalledWith(PROJECT, ["b1", "b2"]);
+    const item = await screen.findByTestId("analysis-package-item");
+    expect(item).toHaveTextContent("L-abc123");
+    expect(within(item).getByRole("link", { name: /Baixar analise-novela-L-abc123.zip/ })).toHaveAttribute("href", "/api/analysis-packages/pk1/package.zip");
+    expect(item).toHaveTextContent("Mudou desde a exportação: a cena 01 mudou (revisão 2 → 3)");
+    expect(list).toHaveBeenCalled();
   });
 });

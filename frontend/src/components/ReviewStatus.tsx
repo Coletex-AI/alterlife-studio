@@ -26,7 +26,18 @@ export function StatusBadge({ state, feminine = false, compact = false }: BadgeP
   );
 }
 
-const ACTOR_KIND: Record<string, string> = { agent: " (agente)", not_recorded: " (tipo de ator não registrado)" };
+const ACTOR_KIND: Record<string, string> = { human: " (pessoa)", agent: " (agente)", not_recorded: " (tipo de ator não registrado)" };
+
+/** Quem aprovou e o tipo de ator, numa linha curta para cabeçalhos e listas (aprovado ou aprovação desatualizada). */
+export function approvedBy(review: ReviewInfo, feminine = false): string | null {
+  const last = review.last_decision;
+  if (!last || last.decision !== "approved" || (review.state !== "approved" && review.state !== "stale")) return null;
+  const head = review.state === "stale" ? "Aprovação desatualizada; aprovad" + (feminine ? "a" : "o") : feminine ? "Aprovada" : "Aprovado";
+  return `${head} na revisão ${last.subject_revision} por ${last.actor_name}${ACTOR_KIND[last.actor_kind] ?? ""} em ${formatDateTime(last.created_at)}`;
+}
+
+const by = (last: ReviewInfo["last_decision"]) =>
+  last && last.decision === "approved" ? ` por ${last.actor_name}${ACTOR_KIND[last.actor_kind] ?? ""}` : "";
 
 /** Frase sobre a última decisão, ligada à revisão exata. */
 export function decisionSentence(review: ReviewInfo, currentRevision: number, feminine = false): string {
@@ -38,9 +49,9 @@ export function decisionSentence(review: ReviewInfo, currentRevision: number, fe
   if (review.state === "stale") {
     // Prompts também ficam desatualizados sem nova revisão, quando muda algo que usam (bloco, elenco, imagens).
     if (review.approved_revision === currentRevision) {
-      return `Aprovação desatualizada: a revisão ${currentRevision} foi aprovada, mas algo que ela usa mudou depois.`;
+      return `Aprovação desatualizada: a revisão ${currentRevision} foi aprovada${by(last)}, mas algo que ela usa mudou depois.`;
     }
-    return `Aprovação desatualizada: a revisão ${review.approved_revision ?? "?"} foi aprovada, mas o conteúdo agora está na revisão ${currentRevision}.`;
+    return `Aprovação desatualizada: a revisão ${review.approved_revision ?? "?"} foi aprovada${by(last)}, mas o conteúdo agora está na revisão ${currentRevision}.`;
   }
   if (review.state === "rejected" && last) {
     const note = last.note ? ` Motivo: ${last.note}` : "";

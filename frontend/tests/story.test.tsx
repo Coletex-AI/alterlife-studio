@@ -82,6 +82,30 @@ describe("página História", () => {
     expect(accept).toHaveBeenCalledWith("np1", { block_ids: ["b1"], include_context: true });
   });
 
+  it("resposta ao pacote mostra o pacote, a cobertura e o aviso de versão antiga", async () => {
+    vi.spyOn(api, "getProject").mockResolvedValue(workspace());
+    vi.spyOn(api, "reviewer").mockResolvedValue({ name: "Coletex", kind: "human" });
+    vi.spyOn(api, "analysisPackages").mockResolvedValue([]);
+    vi.spyOn(api, "narrative").mockResolvedValue(
+      view({
+        proposals: [
+          proposal({
+            via: "arquivo", agent: "Claude (pacote sem MCP)", package_id: "pk1", package_code: "L-abc123",
+            warnings: ["Cobertura do pacote L-abc123: 1 de 2 cena(s) lida(s)."],
+            version_warnings: ["a cena 01 mudou (revisão 2 → 3)"],
+            package_coverage: { in_package: 2, read: [1], skipped: [{ position: 2, reason: "Frames escuros." }], no_answer: [], blocks_in_project: 3 },
+          }),
+        ],
+      }),
+    );
+    renderApp(<StoryPage projectId={PROJECT} />);
+    const card = await screen.findByTestId("narrative-proposal");
+    expect(card).toHaveTextContent("por arquivo, resposta ao pacote L-abc123");
+    expect(within(card).getByTestId("proposal-version")).toHaveTextContent("Baseada em versão antiga: depois do pacote L-abc123, a cena 01 mudou (revisão 2 → 3)");
+    expect(within(card).getByTestId("proposal-coverage")).toHaveTextContent("1 de 2 cena(s) lida(s) (01); cena 02 pulada: Frames escuros.");
+    expect(card).not.toHaveTextContent("Aviso: Cobertura do pacote");
+  });
+
   it("bloco com leitura aceita mostra autoria do agente separada de quem aceitou", async () => {
     vi.spyOn(api, "getProject").mockResolvedValue(workspace());
     vi.spyOn(api, "reviewer").mockResolvedValue({ name: "Coletex", kind: "human" });

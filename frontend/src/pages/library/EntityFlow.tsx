@@ -6,7 +6,7 @@ import { useEffect, useId, useMemo, useState, type FormEvent } from "react";
 import { api, ApiError, errorMessage, urls } from "../../api/client";
 import type { EntityKind, EntityPatch, EntityView, PilotExampleView, Workspace } from "../../api/types";
 import { useConfirm, useToast } from "../../components/feedback";
-import { ReviewCard, StatusBadge } from "../../components/ReviewStatus";
+import { approvedBy, ReviewCard, StatusBadge } from "../../components/ReviewStatus";
 import { RevisionHistory } from "../../components/RevisionHistory";
 import { Button, Callout, cx } from "../../components/ui";
 import { useReportDirty, type MarkDirty } from "../../lib/dirty";
@@ -57,6 +57,11 @@ export function EntityFlow({ workspace, entity, newKind, step, example, mark, on
           <div className="flow__state">
             <StatusBadge state={entity.review.state} />
             {entity.review.state === "stale" && <span className="muted small">O cadastro mudou depois da aprovação: confira e aprove de novo.</span>}
+            {approvedBy(entity.review) && (
+              <span className="muted small" data-testid="approved-by">
+                {approvedBy(entity.review)}.
+              </span>
+            )}
           </div>
         )}
       </header>

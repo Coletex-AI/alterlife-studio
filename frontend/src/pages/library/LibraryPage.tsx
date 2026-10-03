@@ -6,7 +6,7 @@ import { api, errorMessage, urls } from "../../api/client";
 import type { AdaptationOverview, EntityKind, EntityView, LibraryView, PilotSuggestionsView, SuggestionView, Workspace } from "../../api/types";
 import { useToast } from "../../components/feedback";
 import { ProjectCrumbs, ProjectNav } from "../../components/ProjectNav";
-import { StatusBadge } from "../../components/ReviewStatus";
+import { approvedBy, StatusBadge } from "../../components/ReviewStatus";
 import { Button, Callout, cx } from "../../components/ui";
 import { useDirtySet } from "../../lib/dirty";
 import { ENTITY_KIND_ORDER, ENTITY_KINDS } from "../../lib/labels";
@@ -315,6 +315,11 @@ function EntityCard({ entity, projectId, hasScenes }: { entity: EntityView; proj
             </span>
           )}
         </div>
+        {approvedBy(entity.review) && (
+          <p className="entity-card__by small muted" data-testid="approved-by">
+            {approvedBy(entity.review)}
+          </p>
+        )}
         <p className="entity-card__facts">
           {entity.variants.length === 0
             ? "Uma aparência"

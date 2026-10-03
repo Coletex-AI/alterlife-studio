@@ -1651,3 +1651,34 @@ label.link-button {
   display: block;
   color: var(--text-muted);
 }
+
+.analysis-package {
+  display: grid;
+  gap: var(--space-2);
+}
+.analysis-package__steps {
+  margin: 0;
+  padding-left: 1.2em;
+}
+.analysis-package__blocks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+.analysis-package__blocks legend {
+  margin-bottom: 4px;
+}
+.analysis-package__list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.9em;
+}
+.entity-card__by {
+  margin: 0;
+}

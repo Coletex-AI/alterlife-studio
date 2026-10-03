@@ -51,8 +51,15 @@ ensaio real registrado no STATUS.
 2. **2.2 — Da leitura para a Biblioteca — entregue** (títulos do storyboard ficam para a 2.4). A partir da leitura aceita, "criar rascunhos" em lote
    (personagens, aparências, cenários, objetos, vínculos às cenas) e títulos/descrições dos blocos, sem duplicar e
    sem aprovar.
-3. **2.3 — Pacote de leitura para o Claude sem MCP.** Zip com instruções, falas, blocos e frames; a resposta JSON
-   volta pela importação da 2.1.
+3. **2.3 — Pacote de leitura para o Claude sem MCP — entregue** (02/10/2026). Zip com instruções, falas, blocos, frames,
+   Biblioteca relevante e leituras existentes; foto das versões no estúdio; a resposta JSON (com `package_id` e
+   `skipped_blocks`) volta pela importação da 2.1, recusada se for de outro projeto ou citar algo fora do pacote, e
+   marcada quando baseada em versão antiga.
+   - **Corrigido junto:** quem aprovou e o tipo de ator na Biblioteca e em Prompts; duração confirmada (8 s) separada
+     da máxima (não conhecida).
+   - **Testado:** suítes (571 e 150); percurso pela interface na novela (pacote `L-d0db5b`, resposta escrita só com
+     o zip, reimportação, recusa).
+   - **Pendente:** teste às cegas numa conversa nova do Claude; revisão da leitura `L-d0db5b` pelo usuário.
 4. **2.4 — Prompts alimentados pela leitura — entregue** (com revisão em conjunto e tipo de ator). Ação, emoção e locutor por bloco no "Preparar prompt"; em adaptação,
    não copiar a observação do original.
    - **Pendências da 2.4 — corrigidas antes da 2.3** (02/10/2026):

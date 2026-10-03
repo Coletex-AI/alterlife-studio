@@ -172,10 +172,11 @@ from ..library import service as library
 from ..library.images import MAX_REFERENCE_IMAGE_BYTES
 from ..media.compat import create_compat_copy, frame_file, media_file
 from ..media.ffmpeg import probe_ffmpeg
-from ..narrative import library_plan
+from ..narrative import analysis_package, library_plan
 from ..narrative import prompt_proposals as reading_prompts
 from ..narrative import service as narrative
 from ..narrative import titles as narrative_titles
+from ..narrative.analysis_package import AnalysisPackageCreate, AnalysisPackageView
 from ..narrative.prompt_proposals import ReadingPromptsRequest, ReadingPromptsResult
 from ..narrative.titles import TitleProposal, TitlesApply, TitlesApplyResult
 from ..production import bridge, flow
@@ -1099,9 +1100,43 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 content={"detail": {"code": "file_too_large", "message": "Arquivo grande demais (máximo 5 MB)."}},
             )
         doc = narrative.parse_document(body)
-        result = narrative.import_reading(db, project_id, doc, "arquivo", actor)
+        result = narrative.import_reading(db, project_id, doc, "arquivo", actor, store=store)
         response.status_code = 201 if result.created else 200
         return result
+
+    @app.post(
+        "/api/projects/{project_id}/analysis-packages",
+        tags=["história"],
+        response_model=AnalysisPackageView,
+        status_code=201,
+        operation_id="create_analysis_package",
+        responses=ERRORS,
+        summary="Monta o pacote de análise das cenas escolhidas (para o Claude sem MCP); grava a foto das versões",
+    )
+    def post_analysis_package(project_id: str, body: AnalysisPackageCreate) -> AnalysisPackageView:
+        return analysis_package.create_package(db, store, project_id, body, actor, settings.reviewer_kind)
+
+    @app.get(
+        "/api/projects/{project_id}/analysis-packages",
+        tags=["história"],
+        response_model=list[AnalysisPackageView],
+        operation_id="list_analysis_packages",
+        responses=ERRORS,
+        summary="Pacotes de análise exportados, com respostas importadas e o que mudou desde cada um",
+    )
+    def get_analysis_packages(project_id: str) -> list[AnalysisPackageView]:
+        return analysis_package.list_packages(db, store, project_id)
+
+    @app.get(
+        "/api/analysis-packages/{package_id}/package.zip",
+        tags=["história"],
+        operation_id="download_analysis_package",
+        responses=ERRORS,
+        summary="O zip do pacote de análise (refeito da foto gravada, sempre igual)",
+    )
+    def download_analysis_package(package_id: str) -> Response:
+        name, data = analysis_package.package_zip(db, store, package_id)
+        return Response(data, media_type="application/zip", headers=_attachment(name))
 
     @app.post(
         "/api/narrative-proposals/{proposal_id}/accept",
@@ -1400,7 +1435,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def flow_capabilities() -> list[dict]:
         return [
             {"key": c.key, "operation": c.operation, "label": c.label, "max_references": c.max_references,
-             "confirmed_references": c.confirmed_references, "note": c.note, "clip_us": c.clip_us,
+             "confirmed_references": c.confirmed_references, "note": c.note, "confirmed_clip_us": c.confirmed_clip_us,
+             "max_clip_us": c.max_clip_us,
              "clip_note": c.clip_note}
             for c in FLOW_CAPABILITIES
         ]  # fmt: skip

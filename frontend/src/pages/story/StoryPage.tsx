@@ -18,6 +18,7 @@ import { ProjectCrumbs, ProjectNav } from "../../components/ProjectNav";
 import { Button, Callout, cx } from "../../components/ui";
 import { formatDateTime, formatRange } from "../../lib/time";
 import { useResource } from "../../lib/useResource";
+import { AnalysisPackageSection } from "./AnalysisPackageSection";
 import { LibraryPlanSection } from "./LibraryPlanSection";
 import { ReadingPromptsSection } from "./ReadingPromptsSection";
 import { TitlesSection } from "./TitlesSection";
@@ -224,7 +225,8 @@ function ProposalCard({
       <div className="story-proposal__head">
         <strong>Leitura de {proposal.agent}</strong>
         <span className="small muted">
-          {formatDateTime(proposal.created_at)} · {proposal.via === "mcp" ? "pelo MCP" : "por arquivo"} ·{" "}
+          {formatDateTime(proposal.created_at)} ·{" "}
+          {proposal.via === "mcp" ? "pelo MCP" : proposal.package_code ? `por arquivo, resposta ao pacote ${proposal.package_code}` : "por arquivo"} ·{" "}
           {proposal.has_context ? "contexto e " : ""}
           {proposal.block_ids.length} bloco(s){proposal.status === "partial" ? ` · ${proposal.accepted_block_ids.length} já aceito(s)` : ""}
         </span>
@@ -238,11 +240,29 @@ function ProposalCard({
           aceita mais nova. Aceitar substitui a atual.
         </p>
       )}
-      {proposal.warnings.map((w) => (
-        <p key={w} className="small story-proposal__warn">
-          Aviso: {w}
+      {(proposal.version_warnings ?? []).length > 0 && (
+        <p className="small story-proposal__warn" data-testid="proposal-version">
+          <strong>Baseada em versão antiga:</strong> depois do pacote {proposal.package_code}, {(proposal.version_warnings ?? []).join("; ")}. Confira antes de
+          aceitar.
         </p>
-      ))}
+      )}
+      {proposal.package_coverage && (
+        <p className="small" data-testid="proposal-coverage">
+          Cobertura do pacote {proposal.package_code}: {proposal.package_coverage.read.length} de {proposal.package_coverage.in_package} cena(s) lida(s)
+          {proposal.package_coverage.read.length > 0 && ` (${proposal.package_coverage.read.map((p) => String(p).padStart(2, "0")).join(", ")})`}
+          {proposal.package_coverage.skipped.map((s) => `; cena ${String(s.position).padStart(2, "0")} pulada: ${s.reason}`).join("")}
+          {proposal.package_coverage.no_answer.length > 0 &&
+            `; sem resposta: ${proposal.package_coverage.no_answer.map((p) => String(p).padStart(2, "0")).join(", ")}`}
+          .
+        </p>
+      )}
+      {proposal.warnings
+        .filter((w) => !(proposal.package_coverage && w.startsWith("Cobertura do pacote")))
+        .map((w) => (
+          <p key={w} className="small story-proposal__warn">
+            Aviso: {w}
+          </p>
+        ))}
       <fieldset className="story-proposal__blocks">
         <legend className="small">Blocos para aceitar</legend>
         {open.map((id) => (
@@ -357,7 +377,8 @@ export function StoryPage({ projectId }: { projectId: string }) {
           narrativa”. O Claude vê os frames, lê as falas e envia a proposta; ela aparece aqui. Nada roda sozinho em segundo plano: é preciso pedir.
         </p>
         <p>
-          <strong>Por arquivo:</strong> se o Claude devolver a leitura como arquivo JSON (formato <code>alterlife.narrative-reading/1</code>), importe aqui.
+          <strong>Sem MCP:</strong> monte um pacote de análise (abaixo), envie ao Claude e importe aqui o JSON que ele devolver (formato{" "}
+          <code>alterlife.narrative-reading/1</code>).
         </p>
         <div className="button-row">
           <input ref={input} id={`story-import-${projectId}`} type="file" accept="application/json,.json" hidden onChange={(e) => void importFile(e.target.files)} data-testid="story-import" />
@@ -372,6 +393,12 @@ export function StoryPage({ projectId }: { projectId: string }) {
         </div>
         {importError && <p className="field-error">{importError}</p>}
       </Callout>
+
+      <AnalysisPackageSection
+        projectId={projectId}
+        view={view}
+        version={view.proposals.map((p) => `${p.id}:${p.status}`).join("|") + view.blocks.map((b) => b.proposal_id ?? "").join("|")}
+      />
 
       {pending.length > 0 && (
         <section aria-labelledby="story-pending">

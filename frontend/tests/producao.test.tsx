@@ -295,5 +295,7 @@ describe("Produção: pacote só de texto e duração do modelo", () => {
     expect(card).toHaveTextContent("Consistência visual não validada.");
     expect(within(card).getByTestId("duration-fit")).toHaveTextContent("Nada é cortado nem acelerado sozinho");
     expect(card).toHaveTextContent("Opção: Dividir em 2 cortes nas pausas entre falas");
+    // Registro gravado antes de separar confirmada × máxima: fica como foi exportado, com a ressalva.
+    expect(within(card).getByTestId("duration-legacy")).toHaveTextContent("os 8 s eram a duração confirmada nos testes, não o máximo do modelo");
   });
 });

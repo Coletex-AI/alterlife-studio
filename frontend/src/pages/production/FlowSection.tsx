@@ -100,7 +100,9 @@ export function FlowExportSection({ projectId, exports, onCreated }: { projectId
             ? `no máximo ${current.max_references} imagens por pedido; o que passar fica listado no pacote como fora desta operação.`
             : `${current.confirmed_references} imagens já funcionaram; acima disso o pacote avisa (máximo ainda não conhecido).`}{" "}
           {current.operation === "video" &&
-            (current.clip_us ? `Clipe de ${secs(current.clip_us)} (${current.clip_note}).` : "Duração do clipe não confirmada para este modelo.")}{" "}
+            (current.confirmed_clip_us
+              ? `Duração confirmada: ${secs(current.confirmed_clip_us)} (${current.clip_note}); máxima: ${current.max_clip_us ? secs(current.max_clip_us) : "não conhecida"}.`
+              : "Duração do clipe não confirmada para este modelo.")}{" "}
           {mode === "adaptation"
             ? "Adaptação: o pacote não leva frame nem recortes do vídeo original."
             : "Reconstrução: o frame do original vai como guia de enquadramento."}
@@ -155,6 +157,13 @@ export function FlowExportSection({ projectId, exports, onCreated }: { projectId
                     {i.duration_fit && i.duration_fit.fits !== true && (
                       <span className="flow-export__duration" data-testid="duration-fit">
                         <span className="flow-export__warn"> {i.duration_fit.message}</span>
+                        {!i.duration_fit.status && (
+                          <span className="flow-export__option" data-testid="duration-legacy">
+                            {" "}
+                            (Registro anterior à distinção entre duração confirmada e máxima: os 8 s eram a duração confirmada nos testes, não o máximo do
+                            modelo.)
+                          </span>
+                        )}
                         {i.duration_fit.options.map((o) => (
                           <span key={o} className="flow-export__option">
                             {" "}

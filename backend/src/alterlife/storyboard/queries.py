@@ -54,7 +54,7 @@ _DECISIONS = {
 
 
 def _decisions_sql(conn: sqlite3.Connection, by: str) -> str:
-    """Decisões com o tipo real do ator (agente/usuário). Banco antes da migração 0016 (sem a tabela lateral): humano."""
+    """Decisões com o tipo real do ator (agente/usuário). Sem registro (decisão antiga ou banco antes da 0016): "not_recorded"."""
     has_kinds = conn.execute(
         "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'decision_actor_kinds'"
     ).fetchone()

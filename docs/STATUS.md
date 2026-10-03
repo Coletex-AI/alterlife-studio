@@ -707,6 +707,136 @@ antes da 2.3, sem gerar no Flow e sem mexer no piloto original. Os prompts origi
   mão.
 - **2.3** (pacote de leitura para o Claude sem MCP) — próxima entrega, depois desta.
 
+### Entrega 2.3 — Pacote de análise para o Claude sem MCP — entregue (02/10/2026, noite)
+
+Caminho sem MCP e sem API paga: **exportar → enviar ao Claude → importar → revisar**.
+
+1. **Exportar:** na página História, seção "Pacote de análise para o Claude (sem MCP)", escolha as cenas (atalhos
+   "com leitura", "sem leitura" e "nenhuma") e clique em "Montar pacote". O zip fica na lista, com download.
+2. **Enviar ao Claude:** numa conversa do Claude, anexe o zip e peça "Siga INSTRUCOES-PARA-O-CLAUDE.md e devolva a
+   leitura em JSON".
+3. **Importar:** salve a resposta como .json e use "Importar leitura (.json)" na mesma página.
+4. **Revisar:** a leitura aparece em "Leituras aguardando decisão", com o pacote, a cobertura e os avisos. Aceite
+   só o que estiver certo.
+
+#### O que foi feito
+
+- **Pacote** (`narrative/analysis_package.py`, migração `0017_pacote_de_analise.sql`, aplicada com o backup
+  `studio-v16-20261002T235905Z.sqlite3`). O zip tem:
+  - `LEIA-ME.txt` (os 4 passos) e `INSTRUCOES-PARA-O-CLAUDE.md`;
+  - `pacote.json`: projeto, versões e frames;
+  - `blocos.json`: tempos, título atual, falas e frames de cada cena, e só o título da anterior e da seguinte;
+  - `transcricao.txt` e `.json`: falas com tempos, id e locutor, e os sons à parte;
+  - `frames/`: até 8 por cena, espaçados por igual;
+  - `biblioteca.json`: os itens ligados às cenas, com aparências e cenas, e só os nomes dos demais;
+  - `leituras-existentes.json` e `contexto.json`, com autor, quem aceitou e o tipo de ator;
+  - `resposta-modelo.json`, já com `project_id` e `package_id`, e `esquema-resposta.json`.
+- **Foto das versões:** o estúdio grava o que foi exportado e refaz o zip a partir dela, sempre igual. A foto
+  guarda a revisão de cada cena e de cada fala, a leitura aceita de cada cena, o contexto aceito e a impressão da
+  Biblioteca relevante.
+- **Identificação:** a resposta traz `package_id`. O estúdio recusa, sem gravar nada:
+  - outro projeto (`other_project`);
+  - pacote desconhecido (`unknown_package`) ou de outro projeto (`package_other_project`);
+  - cena que não estava no pacote (`block_not_in_package`);
+  - frame ou fala de fora do pacote (`invalid_evidence`, "não estava no pacote L-…").
+- **Cobertura explícita:** `skipped_blocks` (cena pulada, com motivo). A proposta mostra quantas cenas do pacote
+  foram lidas, quais foram puladas com motivo e quais ficaram sem resposta. O total do projeto aparece à parte.
+- **Não inventar:** as instruções pedem para deixar de fora o que não aparece nos frames nem nas falas. Só
+  `block_id` e `title` são obrigatórios em cada cena lida.
+- **Versão antiga:** ao importar, o estúdio compara a foto com o projeto atual. Cena com outra revisão, fala
+  mudada ou removida, leitura aceita ou contexto trocados, ou Biblioteca das cenas mudada viram "Baseada em versão
+  antiga: …". O aviso fica gravado com a proposta e no histórico. A lista de pacotes também mostra "Mudou desde a
+  exportação".
+- **Reimportar:** a mesma resposta não duplica (mesma impressão, "Esta leitura já tinha sido recebida"). Os
+  documentos anteriores à 2.3 mantêm a mesma impressão: os campos novos só entram quando usados.
+- **Autoria e histórico:**
+  - `analysis_package_exported`, com quem exportou e o tipo de ator;
+  - `narrative_proposal_received`, com pacote, cenas puladas e avisos de versão;
+  - o agente da resposta fica como autor da proposta; aceitar continua sendo decisão registrada à parte (2.1).
+
+#### Ajustes de clareza pedidos junto
+
+- **Quem aprovou e o tipo de ator na Biblioteca e em Prompts:**
+  - Biblioteca: no cartão de cada item e no cabeçalho do cadastro;
+  - Prompts: no cabeçalho da cena, para o prompt e para a cena;
+  - aprovação desatualizada também diz quem aprovou;
+  - o tipo aparece como "(pessoa)", "(agente)" ou "(tipo de ator não registrado)".
+- **Duração confirmada × máxima** (`FlowCapability.confirmed_clip_us` e `max_clip_us`):
+  - os 8 s de Omni, Veo Fast e Veo Lite são a duração **confirmada** nas gerações reais; o **máximo** dos modelos
+    **não é conhecido**;
+  - cena acima de 8 s fica "A cena passa da duração confirmada… não está confirmado que caiba", não "não cabe";
+  - as opções continuam explícitas: dividir nas pausas, adaptar o ritmo (inválido quando as falas não cabem) e
+    "manter a cena inteira e conferir no Flow (não testado; gasta créditos — decisão sua)";
+  - "não cabe" só quando houver máximo conhecido e a cena passar dele;
+  - os pacotes já exportados (`68927f`) mantêm o texto gravado e ganham a ressalva "Registro anterior à distinção
+    entre duração confirmada e máxima…".
+
+#### Testado
+
+- **Backend:** 571 passaram, 1 pulado, 1 xfail. Novos: `test_pacote_analise.py` (5) — conteúdo e zip refeito
+  igual; proposta, cobertura e reimportação sem duplicar; recusas; versão antiga; impressão de documento antigo.
+  `test_pendencias_24.py` atualizado para confirmado × máximo. `ruff`: 30 (os mesmos).
+- **Interface:** 150 passaram (seção do pacote, cartão com pacote, cobertura e versão antiga, quem aprovou,
+  ressalva de duração antiga). Typecheck e build limpos.
+- **Pela interface, na novela de ensaio** (instância do agente, 8799; `percurso_23a.cjs`, `percurso_23b.cjs`):
+  1. **Exportar:** "com leitura" escolheu as cenas 01–08. "Montar pacote" gerou `L-d0db5b` (33 frames, 26
+     falas, por "Claude Code — agente (ensaio técnico) (agente)"), e o zip foi baixado.
+  2. **Resposta do Claude:** escrita por mim (Claude, `claude-opus-5-5`) **só com os arquivos do zip**: os 33
+     frames vistos um a um, a transcrição, a Biblioteca e as leituras do pacote. Sem MCP, sem API do estúdio e sem
+     outra fonte. Ela traz 8 cenas, nenhuma pulada, e o contexto deixado em `null`: o contexto aceito usa falas de
+     fora do pacote, e um contexto só destas cenas o substituiria. O que a leitura nova traz em relação à aceita:
+     - a figura de vassoura na cena 06 como Luna, com certeza média;
+     - a Mãe presente na cena 08 (a Biblioteca não liga a Mãe a essa cena);
+     - o frame de 37,73 s ainda é o plano da cena 06;
+     - falas com locutor deixado vazio quando os frames não mostram quem fala.
+     Arquivos: `pesquisa/leitura-novela/pacote-23/resposta-L-d0db5b.json` e o script `montar_resposta.py`, que
+     só monta os ids a partir do `pacote.json`.
+  3. **Importar:** "Leitura recebida". O cartão mostra "por arquivo, resposta ao pacote L-d0db5b · 8 bloco(s)" e
+     "Cobertura do pacote L-d0db5b: 8 de 8 cena(s) lida(s)", sem aviso de versão antiga, porque nada mudou entre
+     exportar e importar.
+  4. **Reimportar:** "Esta leitura já tinha sido recebida"; continua 1 leitura aguardando.
+  5. **Referência inválida:** `teste-negativo-frame-fora-do-pacote.json` é a mesma resposta com um frame real da
+     cena 09. Foi recusado: "frame 9c51bcf4… não estava no pacote L-d0db5b"; nada gravado. Este arquivo é de teste,
+     não resposta do Claude. Para montá-lo li o id do frame pela API.
+  6. **Revisar:** "Ver o que a leitura diz" mostra as 8 cenas com visto, dito, inferido e certeza. A lista do
+     pacote mostra "1 resposta(s) importada(s)".
+  7. **Biblioteca e Prompts:** Alba, Luna, Mãe e Pai "Aprovado… por Coletex (tipo de ator não registrado)"; Sala e
+     Vassoura "… (agente)". Prompt 04: "Aprovação desatualizada; aprovado na revisão 4 por Coletex (tipo de ator
+     não registrado)". Prompt e cena 07: "(agente)".
+- **Conferência na instância do usuário (8742), só leitura** (`ver_23.cjs`, `ver_23b.cjs`):
+  - a proposta aparece igual, e "Quem decide aqui: Coletex (usuário)";
+  - o aviso da cena 07 diz "Omni, Veo Fast e Veo Lite: 8,00 s confirmados…; o máximo não é conhecido";
+  - a Produção mostra "Duração confirmada: 8,0 s (gerações reais de 02/10/2026); máxima: não conhecida";
+  - o pacote `68927f` continua com "referências PARCIAIS" e "Consistência visual não validada", e ganhou a ressalva
+    de duração.
+- Capturas 40–49 em `pesquisa/leitura-novela/`.
+- **Intervenções fora da interface:**
+  - leituras pela API: conferências e o id do frame do teste negativo;
+  - início e reinício dos servidores;
+  - extração do zip e escrita da resposta, que é o papel do Claude no percurso.
+  Nenhuma escrita no banco fora da interface.
+
+#### Preservado (nada fechado artificialmente)
+
+- A leitura nova **não foi aceita**: fica para a sua revisão, porque aceitar substitui as leituras aceitas das
+  cenas 01–08.
+- A cena 07 **não foi dividida**.
+- Nenhuma imagem foi gerada; "Moça" continua sem imagem e o pacote `68927f` segue "PARCIAL".
+- Prompts 04/05 seguem desatualizados.
+- As cenas com título novo seguem aguardando aprovação.
+
+#### Limitações
+
+- A resposta foi escrita por mim, não numa conversa nova do Claude no claude.ai. Os dados vieram só do zip, mas eu
+  já conhecia o projeto pelas sessões anteriores. Falta o teste "às cegas": você enviar o zip a uma conversa nova
+  e importar o que voltar.
+- O tamanho do zip (33 frames, 2,3 MB) cabe nos anexos do claude.ai, mas não foi testado lá. Pacote com muitas
+  cenas pode passar do limite de anexos: prefira lotes de cenas.
+- A impressão da Biblioteca na foto cobre só os itens ligados às cenas do pacote; mudança em outro item não gera
+  aviso de versão antiga.
+- O pacote não leva imagens de referência da Biblioteca, de propósito: são da adaptação, não do vídeo.
+- O MCP continua sem `skipped_blocks` (só o caminho por arquivo usa o pacote).
+
 ## Encerramento do ensaio do piloto — 02/10/2026
 
 **Decisão de Coletex:** encerrar os testes do piloto e seguir com o desenvolvimento. O cartaz `b683f8` e um novo vídeo
@@ -927,7 +1057,7 @@ custo a definir depois, sem serviço pago. Não é dependência da etapa 3. Índ
 
 ## Próxima ação
 
-0. **Prioridade atual:** rodada 2 — 2.1, 2.2 e **2.4 entregues**; [pendências da 2.4 corrigidas](#pendências-da-24--correções-antes-da-23-02102026-noite) (continuidade por aparência, duração por modelo, referências ausentes, cenário, títulos, tipo de ator não registrado). Próxima: **2.3** (pacote sem MCP). Pendentes de direção: imagens “Moça”, divisão da cena 07, prompts 04/05.
+0. **Prioridade atual:** rodada 2 — 2.1, 2.2, 2.4, [pendências da 2.4](#pendências-da-24--correções-antes-da-23-02102026-noite) e **[2.3 entregues](#entrega-23--pacote-de-análise-para-o-claude-sem-mcp--entregue-02102026-noite)** (pacote de análise sem MCP; quem aprovou na Biblioteca/Prompts; duração confirmada × máxima). Aguardando você: o teste às cegas do pacote numa conversa nova do Claude e a revisão da leitura `L-d0db5b`. Pendentes de direção: imagens “Moça”, divisão da cena 07, prompts 04/05.
 1. **Claude:** aguardando o usuário depois das [correções da revisão de `bf35a4a`](#correções-da-revisão-de-bf35a4a--02102026).
    Decisão pendente do usuário: o que fazer com o defeito do CPython no `accept` (achado novo, abaixo).
    Tudo o que depende do Windows está na [lista do final](#validações-no-windows-acumuladas-para-o-final).
