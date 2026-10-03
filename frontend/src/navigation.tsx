@@ -5,7 +5,7 @@ import { useConfirm } from "./components/feedback";
 const UUID = "[0-9a-fA-F-]{36}";
 
 /** Áreas de um projeto, cada uma com página própria: revisar o vídeo, cadastrar a biblioteca, preparar prompts. */
-export type ProjectArea = "estudio" | "esteira" | "cena" | "historia" | "biblioteca" | "prompts" | "analise" | "producao";
+export type ProjectArea = "estudio" | "esteira" | "cena" | "historia" | "biblioteca" | "prompts" | "analise" | "producao" | "fila";
 export type EntityKindParam = "character" | "setting" | "prop";
 export const LIBRARY_STEPS = ["quem", "aparencia", "imagens", "cenas", "conferir"] as const;
 export type LibraryStep = (typeof LIBRARY_STEPS)[number];
@@ -30,6 +30,9 @@ export type Route =
       step?: LibraryStep;
       /** Biblioteca aberta a partir de uma cena em Prompts: o bloco para onde voltar. */
       backBlockId?: string;
+      /** Fila do Flow: pacote de imagens e itens já escolhidos (“Gerar no Flow”). */
+      packId?: string;
+      itemCodes?: string[];
     };
 
 const KINDS: EntityKindParam[] = ["character", "setting", "prop"];
@@ -60,6 +63,12 @@ export function parseHash(hash: string): Route {
   if (pipeline?.[1]) return { page: "project", projectId: pipeline[1], area: "esteira" };
   const story = new RegExp(`^#/projeto/(${UUID})/historia$`).exec(hash);
   if (story?.[1]) return { page: "project", projectId: story[1], area: "historia" };
+  const queue = new RegExp(`^#/projeto/(${UUID})/fila(?:\\?(.*))?$`).exec(hash);
+  if (queue?.[1]) {
+    const params = new URLSearchParams(queue[2] ?? "");
+    const codes = (params.get("itens") ?? "").split(",").filter((c) => /^R\d{2,3}$/.test(c));
+    return { page: "project", projectId: queue[1], area: "fila", packId: uuid(params.get("pacote")), itemCodes: codes.length ? codes : undefined };
+  }
   const production = new RegExp(`^#/projeto/(${UUID})/producao$`).exec(hash);
   if (production?.[1]) return { page: "project", projectId: production[1], area: "producao" };
   const library = new RegExp(`^#/projeto/(${UUID})/biblioteca(?:/(${UUID}|novo))?(?:\\?(.*))?$`).exec(hash);
@@ -110,6 +119,14 @@ export const paths = {
   scene: (id: string, blockId?: string | null) => `#/projeto/${id}/cena${blockId ? `/${blockId}` : ""}`,
   library: (id: string) => `#/projeto/${id}/biblioteca`,
   production: (id: string) => `#/projeto/${id}/producao`,
+  /** Fila do Flow (lugar próprio): com pacote e itens, abre com eles escolhidos para criar a fila (não envia). */
+  queue: (id: string, options: { packId?: string; itemCodes?: string[] } = {}) => {
+    const params = new URLSearchParams();
+    if (options.packId) params.set("pacote", options.packId);
+    if (options.itemCodes?.length) params.set("itens", options.itemCodes.join(","));
+    const query = params.toString();
+    return `#/projeto/${id}/fila${query ? `?${query}` : ""}`;
+  },
   /** Item da Biblioteca; com ``backBlockId``, a página mostra o caminho de volta para essa cena em Prompts. */
   libraryItem: (id: string, entityId: string, step?: LibraryStep, backBlockId?: string) => {
     const params = new URLSearchParams();

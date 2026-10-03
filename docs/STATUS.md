@@ -1,6 +1,6 @@
 # STATUS — AlterLife Studio
 
-Fonte da verdade para retomada. Atualizado em 03/10/2026 (**[fila no Flow a partir dos pacotes de imagens, modo direto](#fila-no-flow-a-partir-dos-pacotes-de-imagens--modo-direto-03102026--implementada-sem-envio-real): trocada para o modo direto do Flow (Agente desligado), com leitura da caixa e do custo antes de iniciar, pertencimento pelo histórico completo e download pelo arquivo exibido; testada só com o Flow simulado no Edge; fila de cenas desligada na extensão; falta o envio real de teste (1 item com anexo, 1 envio)**; **[extensão no Edge e inspeção da tela do Flow](#extensão-no-edge-e-inspeção-da-tela-do-flow-03102026--entregue): CDP fora; inspeção só de leitura testada no Edge com Flow simulado; falta a inspeção no Flow real (a tela de conversa pode reescrever o texto)**; **[cena 07 com mídia real, em andamento](#cena-07-com-mídia-real-03102026--em-andamento): 5 imagens reais importadas e revisadas; textos da 2ª leva aguardam aprovação; 2 correções registradas para depois**; **[acabamento da tela da cena](#acabamento-da-tela-da-cena-03102026--entregue): textos sem “importar em Produção”, uso provisório com critérios recolhidos e “Concluir a revisão”, exigências de imagem e conjunto em Prompts percorridos pela interface; cena 07 preparada para o Flow ([levantamento](planejamento/cena-07-imagens-para-o-flow-2026-10-03.md))**; **[tela da cena entregue](#tela-da-cena-03102026--entregue): uma cena por vez — próximo passo, roteiro de produção (o que vai para a geração) separado da leitura do original, elenco com aparência e imagem de cada um, importação e revisão ali; conjunto com imagem gerada pede nota e marca uso provisório; validada numa cópia de ensaio nas cenas 06–08 com arquivos sintéticos (procuras 10 → 1)**; **[situação no fim do dia](#situação-em-03102026-fim-do-dia--antigravity-encerrado-próxima-etapa-simplificação-do-estúdio): retorno externo validado só com arquivos sintéticos; validação audiovisual real pendente; Antigravity encerrado; sem geração nem Colab nesta etapa; próxima etapa proposta: tela por cena**; esteira entregue; **rodada 3 — adaptação —**, **rodada 3.1 — referência por aparência, dependências de imagens e títulos —** e **rodada 3.2 — idade da aparência e rever decisões pela Esteira — encerradas**: validadas pela interface nas cenas 06–08 até o pacote de vídeo `73e425` e o pacote de imagens `47c94d`; **retorno da geração externa entregue e ajustado** (uso provisório × revisão concluída; exigências da tarefa; [ajustes](#ajustes-do-retorno--uso-provisório--revisão-concluída-e-exigências-da-tarefa-03102026--encerrada); importar, verificar e revisar pela interface; validado só em cópia de ensaio com arquivos sintéticos; [seção](#retorno-da-geração-externa--importar-verificar-e-revisar-pela-interface-03102026--entregue)); imagens e vídeo reais pendentes; ver [a rodada 3.2](#rodada-32--idade-da-aparência-e-rever-decisões-pela-esteira-03102026--encerrada), [a rodada 3.1](#rodada-31--referência-por-aparência-dependências-de-imagens-e-títulos-de-produção-03102026--encerrada) e [a rodada 3](#adaptação-com-elenco-próprio-ou-reutilizado-rodada-3-03102026--rodada-encerrada)). **O usuário autorizou seguir com todas as etapas que não
+Fonte da verdade para retomada. Atualizado em 03/10/2026 (**[primeiro envio 100% automático no Flow real, fila num lugar próprio e proposta da fila de vídeo](#primeiro-envio-100-automático-no-flow-real-fila-num-lugar-próprio-proposta-da-fila-de-vídeo-03102026): fila `7253b692` gerou e importou `AL-2ba76e-R02_tentativa2.jpg` sem passo manual (Enter confiável aceito em 0,1 s, resultado em 26 s); página Fila do Flow, indicador no topo, “Gerar no Flow” na Biblioteca e na cena, pacotes antigos recolhidos; vídeo só proposto**; **[fila no Flow a partir dos pacotes de imagens, modo direto](#fila-no-flow-a-partir-dos-pacotes-de-imagens--modo-direto-03102026--implementada-sem-envio-real): trocada para o modo direto do Flow (Agente desligado), com leitura da caixa e do custo antes de iniciar, pertencimento pelo histórico completo e download pelo arquivo exibido; testada só com o Flow simulado no Edge; fila de cenas desligada na extensão; falta o envio real de teste (1 item com anexo, 1 envio)**; **[extensão no Edge e inspeção da tela do Flow](#extensão-no-edge-e-inspeção-da-tela-do-flow-03102026--entregue): CDP fora; inspeção só de leitura testada no Edge com Flow simulado; falta a inspeção no Flow real (a tela de conversa pode reescrever o texto)**; **[cena 07 com mídia real, em andamento](#cena-07-com-mídia-real-03102026--em-andamento): 5 imagens reais importadas e revisadas; textos da 2ª leva aguardam aprovação; 2 correções registradas para depois**; **[acabamento da tela da cena](#acabamento-da-tela-da-cena-03102026--entregue): textos sem “importar em Produção”, uso provisório com critérios recolhidos e “Concluir a revisão”, exigências de imagem e conjunto em Prompts percorridos pela interface; cena 07 preparada para o Flow ([levantamento](planejamento/cena-07-imagens-para-o-flow-2026-10-03.md))**; **[tela da cena entregue](#tela-da-cena-03102026--entregue): uma cena por vez — próximo passo, roteiro de produção (o que vai para a geração) separado da leitura do original, elenco com aparência e imagem de cada um, importação e revisão ali; conjunto com imagem gerada pede nota e marca uso provisório; validada numa cópia de ensaio nas cenas 06–08 com arquivos sintéticos (procuras 10 → 1)**; **[situação no fim do dia](#situação-em-03102026-fim-do-dia--antigravity-encerrado-próxima-etapa-simplificação-do-estúdio): retorno externo validado só com arquivos sintéticos; validação audiovisual real pendente; Antigravity encerrado; sem geração nem Colab nesta etapa; próxima etapa proposta: tela por cena**; esteira entregue; **rodada 3 — adaptação —**, **rodada 3.1 — referência por aparência, dependências de imagens e títulos —** e **rodada 3.2 — idade da aparência e rever decisões pela Esteira — encerradas**: validadas pela interface nas cenas 06–08 até o pacote de vídeo `73e425` e o pacote de imagens `47c94d`; **retorno da geração externa entregue e ajustado** (uso provisório × revisão concluída; exigências da tarefa; [ajustes](#ajustes-do-retorno--uso-provisório--revisão-concluída-e-exigências-da-tarefa-03102026--encerrada); importar, verificar e revisar pela interface; validado só em cópia de ensaio com arquivos sintéticos; [seção](#retorno-da-geração-externa--importar-verificar-e-revisar-pela-interface-03102026--entregue)); imagens e vídeo reais pendentes; ver [a rodada 3.2](#rodada-32--idade-da-aparência-e-rever-decisões-pela-esteira-03102026--encerrada), [a rodada 3.1](#rodada-31--referência-por-aparência-dependências-de-imagens-e-títulos-de-produção-03102026--encerrada) e [a rodada 3](#adaptação-com-elenco-próprio-ou-reutilizado-rodada-3-03102026--rodada-encerrada)). **O usuário autorizou seguir com todas as etapas que não
 dependem do Windows e deixar as validações no Windows para o final.** As **etapas 4 (MCP e direção por voz), 5
 (Flow assistido) e 6 (montagem) foram entregues e testadas na nuvem** ([etapa 4](#etapa-4--mcp-e-direção-por-voz--entrega-02102026),
 [etapa 5](#etapa-5--flow-assistido--entrega-02102026), [etapa 6](#etapa-6--montagem-linha-do-tempo-prévia-e-capcut--entrega-02102026)),
@@ -1410,6 +1410,70 @@ do lote. Backups automáticos: `studio-v20-20261003T040118Z` antes da migração
 - **Cenas 01–05:** têm próxima ação na esteira (prévia da Biblioteca com "noite de chuva" e "bicho na janela", prompts
   04/05 desatualizados). Ficaram fora desta validação.
 - **Outras 33 cenas:** sem leitura; a esteira mostra "a esteira não inventa a cena".
+
+### Primeiro envio 100% automático no Flow real; fila num lugar próprio; proposta da fila de vídeo (03/10/2026)
+
+**Envio real que funcionou** (fila `7253b692`, pacote `2ba76e`, R02, extensão `1.5.3-alterlife.7`, conta de teste):
+- **Sem passo manual.**
+- **Leitura da caixa:** Imagem, **Nano Banana Pro**, 9:16, x1, Agente desligado; custo indicado **“0 créditos”**
+  (saldo não auditado).
+- **Anexo:** **reaproveitado pelo nome** (`alterlife-alba-lichia-principal-fcfb71875b.jpg`, “já no projeto”).
+- **Texto e envio:** texto conferido no ProseMirror; **Enter confiável** (`chrome.debugger`) **aceito em 0,1 s**.
+- **Resultado:** primeiro bloco novo em 0,15 s; conferido no histórico (texto completo e anexo) em **26,3 s**.
+- **Download e importação:** JPEG **768×1376** pelo endereço do editor, importado como
+  **`AL-2ba76e-R02_tentativa2.jpg`**, “a revisar”.
+- **Detalhes:** [`integracao-flow-pacotes-2026-10-03.md`](planejamento/integracao-flow-pacotes-2026-10-03.md),
+  seção 9.
+
+**Fila antiga `8f2009fd` encerrada** (pela 8799, como o agente, com autorização):
+- já estava concluída, com o R02 pulado por você;
+- recebeu a nota “o resultado do envio feito à mão depois do ‘não aceito’ não foi localizado pela fila; nada foi
+  reenviado” (ação nova **“note”** do item: só anota na tentativa e no histórico, em qualquer estado);
+- nada foi reenviado.
+
+**Rodada de interface (entregue; validada pela tela numa cópia, Edge, `pesquisa\tela-fila\`):**
+- **Página própria “Fila do Flow”** (`#/projeto/<id>/fila`, aba no projeto):
+  - **conexão:** extensão, versão, projeto do Flow, último sinal, pedidos de vínculo, vínculo por código e o aviso da
+    faixa de depuração;
+  - **a fila atual**, que saiu do fim da Biblioteca;
+  - **as filas anteriores**, recolhidas;
+  - rotas novas `GET /api/projects/{id}/filas-pacote` e `GET /api/filas-pacote/{id}`.
+- **Indicador fixo no topo:** Flow conectado / extensão desconectada / sem extensão vinculada, o projeto do Flow e a
+  fila do projeto (estado e o item a caminho). Dentro de um projeto, leva à Fila do Flow.
+- **“Gerar no Flow”:**
+  - no cartão de cada pacote de imagens atual, abre a fila com o pacote e os itens não desatualizados escolhidos. Criar
+    continua não enviando;
+  - na tela da cena, no item do elenco que precisa de imagem, se existe pacote atual com ele; senão, link para montar
+    o pacote na Biblioteca.
+- **Biblioteca:** pacotes antigos, substituídos ou desatualizados (substituído, ou todos os itens desatualizados ou
+  levados por pacote mais novo) **recolhidos**.
+- **Tela da cena:**
+  - **“N variações para revisar”** quando o resultado chega;
+  - **o andamento da fila do item** (“Na fila do Flow: …”, ligando o item da fila ao elenco por `entity_id`/
+    `variant_id`).
+- **Validação pela tela (cópia):**
+  - Biblioteca com 4 pacotes à vista e 3 recolhidos;
+  - “Gerar no Flow” do `2ba76e` abriu a fila com o pacote escolhido;
+  - criar a fila pela tela não enviou nada;
+  - indicador “extensão desconectada · fila pronta”;
+  - cena 07: Alba com “1 variação para revisar” e o andamento da fila;
+  - cena 06: “Gerar no Flow” da Caixa de presente (pacote criado só na cópia) abriu a fila com o item;
+  - filas anteriores listadas.
+- **Ressalva:** “Gerar no Flow” do cartão marca todos os itens não desatualizados do pacote, inclusive os que já têm
+  resultado. Desmarque antes de criar a fila.
+
+**Proposta, sem implementar:** fila de VÍDEO pelo mesmo caminho —
+[`fila-video-flow-proposta-2026-10-03.md`](planejamento/fila-video-flow-proposta-2026-10-03.md).
+- **O que falta inspecionar:** modelos, durações além de 4 s, limite de referências, custo por duração e resolução,
+  onde fica o MP4 e o áudio.
+- **O que você decide antes:** aprovar os prompts das cenas 06–08 e exportar o pacote de vídeo; duração por cena,
+  modo, resolução, áudio e orçamento.
+
+**Testado:**
+- **Estúdio:** suíte com **638 passaram**. Inclui a nota numa fila encerrada sem reenvio e o item da fila com
+  `entity_id`.
+- **Interface:** **221 passaram** (novo `fila-lugar-proprio.test.tsx`: rota, indicador nos três estados, painel
+  pré-escolhido); `tsc` e build ok.
 
 ### Terceiro envio real: o Flow só aceita entrada de verdade; envio por chrome.debugger (03/10/2026) — SÓ FLOW SIMULADO
 

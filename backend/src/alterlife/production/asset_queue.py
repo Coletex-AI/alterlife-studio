@@ -243,7 +243,8 @@ def _run_view(conn: sqlite3.Connection, run: sqlite3.Row) -> AssetRunView:
         items.append(AssetRunItemView(
             id=item["id"], item_code=item["item_code"], file_prefix=f"AL-{code}-{item['item_code']}",
             label=info.get("label", item["item_code"]), entity_name=info.get("entity_name", ""),
-            variant_name=info.get("variant_name"), references=len(info.get("support", [])), state=item["state"],
+            variant_name=info.get("variant_name"), entity_id=info.get("entity_id"), variant_id=info.get("variant_id"),
+            references=len(info.get("support", [])), state=item["state"],
             status_label=status, blocked_reason=item["blocked_reason"], attempts=attempts,
             actions=_actions(item, last, used, run["max_attempts"]),
         ))  # fmt: skip
@@ -269,6 +270,16 @@ def current_run(db: Database, project_id: str) -> AssetRunView | None:
             (project_id,),
         ).fetchone()
         return _run_view(conn, row) if row else None
+
+
+def list_runs(db: Database, project_id: str, limit: int = 20) -> list[AssetRunView]:
+    """As filas de pacote do projeto, da mais nova para a mais antiga (para o histórico da página da fila)."""
+    with db.read() as conn:
+        rows = conn.execute(
+            "SELECT * FROM asset_runs WHERE project_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?",
+            (project_id, limit),
+        ).fetchall()
+        return [_run_view(conn, row) for row in rows]
 
 
 # ------------------------------------------------------------------ ações da pessoa
@@ -458,11 +469,27 @@ def item_action(db: Database, run_id: str, item_id: str, data: AssetItemAction, 
         if item is None:
             raise NotFound("Item não encontrado nesta fila.", item_id=item_id)
         view = next(i for i in _run_view(conn, run).items if i.id == item_id)
+        last = view.attempts[-1] if view.attempts else None
+        if data.action == "note":
+            # Só anota (na última tentativa e no histórico); não muda estado nem envia.
+            note = (data.note or "").strip()
+            if not note:
+                raise InvalidOperation("Escreva a nota.", code="note_required")
+            if last is not None:
+                conn.execute(
+                    "UPDATE asset_attempts SET message = ?, updated_at = ? WHERE id = ?",
+                    (f"{last.message or ''} Nota ({actor}): {note}".strip(), now, last.id),
+                )
+            conn.execute(
+                "UPDATE asset_runs SET revision = revision + 1, updated_at = ? WHERE id = ?", (now, run_id)
+            )
+            record_history(conn, run["project_id"], "asset_run_item_note", f"Item {item['item_code']}: nota — {note}",
+                           actor, subject_type="asset_run", subject_id=run_id, now=now)  # fmt: skip
+            return _run_view(conn, _run_row(conn, run_id))
         if data.action not in view.actions:
             raise InvalidOperation(
                 "Esta ação não vale para o item agora.", code="item_action", actions=view.actions
             )
-        last = view.attempts[-1] if view.attempts else None
         bump = "UPDATE asset_runs SET revision = revision + 1, updated_at = ? WHERE id = ?"
         if data.action == "retry":
             conn.execute("UPDATE asset_run_items SET state = 'retry' WHERE id = ?", (item_id,))

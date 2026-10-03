@@ -449,3 +449,43 @@ def test_item_desatualizado_e_bloqueado_antes_do_envio(settings, db, store, pilo
     assert answer["action"] == "wait" and "bloqueado" in answer["reason"]
     run = client.get(f"/api/projects/{piloto}/fila-pacote").json()
     assert run["items"][0]["state"] == "blocked" and "pacote novo" in run["items"][0]["blocked_reason"]
+
+
+def test_nota_no_item_de_fila_encerrada_nao_envia_e_fica_no_historico(settings, db, store, piloto):  # noqa: F811
+    # O caso da fila 8f2009fd: item “incerto”, pulado, fila concluída; só a nota de que o resultado não foi localizado.
+    client, ext, export, six = _setup(settings, db, store, piloto)
+    task = _running_task(client, ext, piloto, export)
+    url = f"pacotes/tentativas/{task['attempt_id']}/resultados"
+    ext.post(url, {"results": [], "done": False, "final": True})
+    run = client.get(f"/api/projects/{piloto}/fila-pacote").json()
+    item = run["items"][0]
+    assert item["entity_id"] == six.id and item["variant_id"] is None  # liga o item da fila ao elenco da cena
+    run = client.post(
+        f"/api/filas-pacote/{run['id']}/itens/{item['id']}/acao",
+        json={"action": "skip", "expected_revision": run["revision"]},
+    ).json()
+    run = client.post(
+        f"/api/filas-pacote/{run['id']}/acao", json={"action": "stop", "expected_revision": run["revision"]}
+    ).json()
+    note = "Resultado do envio feito à mão não localizado pela fila; nada foi reenviado."
+    empty = client.post(
+        f"/api/filas-pacote/{run['id']}/itens/{item['id']}/acao",
+        json={"action": "note", "expected_revision": run["revision"]},
+    )
+    assert empty.json()["detail"]["code"] == "note_required"
+    run = client.post(
+        f"/api/filas-pacote/{run['id']}/itens/{item['id']}/acao",
+        json={"action": "note", "expected_revision": run["revision"], "note": note},
+    ).json()
+    attempt = run["items"][0]["attempts"][-1]
+    assert (
+        run["items"][0]["state"] == "skipped"
+        and attempt["state"] == "uncertain"
+        and note in attempt["message"]
+    )
+    assert ext.post("pacotes/proxima").json()["action"] in ("wait", "probe")  # nada é reenviado
+    history = client.get(f"/api/projects/{piloto}/history").json()
+    assert any(
+        note in (h.get("summary") or "")
+        for h in (history if isinstance(history, list) else history.get("items", []))
+    )

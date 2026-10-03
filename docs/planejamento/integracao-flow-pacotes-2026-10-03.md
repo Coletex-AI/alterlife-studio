@@ -247,7 +247,7 @@ gerador, e o histórico da mídia guarda o comando. **Um caminho só:** o modo A
 
 ### Como a fila funciona (extensão `1.5.3-alterlife.4`, `direto.js`; estúdio `production/asset_queue.py`)
 1. **Origem:**
-   - na Biblioteca, “Fila no Flow a partir de um pacote”. Escolha o pacote, os itens (os desatualizados não entram), o
+   - na página **Fila do Flow** do projeto (desde 03/10/2026; antes ficava no fim da Biblioteca), aberta também por “Gerar no Flow” no cartão do pacote ou na tela da cena. Escolha o pacote, os itens (os desatualizados não entram), o
      esperado (modelo — padrão **Nano Banana Pro**, o mesmo das imagens já aprovadas —, formato 9:16 e quantidade) e
      os envios por item;
    - **criar não envia**.
@@ -394,3 +394,48 @@ Na página da mídia, a caixa “O que você quer mudar?” já mostra “Nano B
 **Proposta para depois:** corrigir uma imagem aprovada a partir do estúdio. O texto da correção fica guardado no
 estúdio (com quem pediu e por quê), e a versão nova volta como tentativa do mesmo item, a revisar. **Não entra nesta
 etapa.**
+
+## 9. Primeiro envio 100% automático no Flow real (03/10/2026) — fila `7253b692`
+
+Conta de teste no Edge, projeto do Flow `5a878cfb…`, pacote `2ba76e`, item **R02** (Alba, aparência “Moça”), extensão
+`1.5.3-alterlife.7`. **Nenhum passo manual** entre “Iniciar” e a importação.
+
+| Etapa | O que aconteceu |
+|---|---|
+| Leitura da caixa | Imagem, **Nano Banana Pro**, 9:16, x1, Agente desligado; custo indicado **“0 créditos”** (saldo não auditado) |
+| Anexo | **já no projeto (nome exato)** `alterlife-alba-lichia-principal-fcfb71875b.jpg`, arquivo `c57a68f4…` |
+| Texto | colado e conferido no estado do editor (ProseMirror); “Iniciar geração” habilitado |
+| Envio | **Enter pela entrada confiável** (`chrome.debugger`) |
+| Pertencimento | 1 bloco novo; histórico “confere” (texto completo e anexo); editor `d9d8c381…`, arquivo `296467ee…` |
+| Download | pelo endereço exibido no editor: JPEG **768×1376**, SHA-256 `30a01123…` |
+| Importação | **`AL-2ba76e-R02_tentativa2.jpg`**, “a revisar” na tela da cena |
+
+**Tempos** (horário de Brasília):
+| Momento | Hora | Desde o clique |
+|---|---|---|
+| Clique (Enter) | 18:28:31,085 | — |
+| Aceito (caixa esvaziou) | 18:28:31,197 | **0,1 s** |
+| 1º bloco novo | 18:28:31,233 | 0,15 s |
+| Conferido no histórico | 18:28:57,382 | **26,3 s** |
+| Baixado e importado | 18:28:57,515 | 26,4 s |
+
+**O que este envio confirma no Flow real:**
+- a leitura do “Gatilho de configurações”;
+- o reaproveitamento do anexo pelo nome;
+- o texto no ProseMirror;
+- o Enter confiável (o clique e o Enter sintéticos tinham sido ignorados);
+- a conclusão pelos blocos novos;
+- o histórico com o texto completo;
+- o download pelo endereço assinado, pelo service worker.
+
+**Ainda não visto no real:**
+- a subida de arquivo pelos três métodos: só “soltar na caixa” rodou, numa tentativa anterior;
+- o clique confiável no botão (reserva);
+- a limpeza por “Apagar comando”;
+- a conferência antes de reenviar;
+- falha ou recusa do Flow;
+- mais de um item;
+- x2 ou mais.
+
+**Fila anterior `8f2009fd`:** encerrada. O R02 ficou “incerto” por causa do envio à mão depois do “não aceito”, foi
+pulado e recebeu a nota de que o resultado manual não foi localizado. Nada foi reenviado.

@@ -4,7 +4,7 @@
 // evidências, os recibos e os detalhes técnicos ficam recolhidos.
 // Nada aqui é um cadastro novo: os dados vêm da Esteira, da História, da Biblioteca e dos Prompts, e cada ação usa o
 // mesmo serviço (execução da Esteira só com esta cena, decisão por aparência, importação, revisão, política de áudio).
-import { ArrowLeft, ArrowRight, BookOpenText, ExternalLink, FileText, ImageOff, Play, SquarePlay } from "lucide-react";
+import { ArrowLeft, ArrowRight, BookOpenText, ExternalLink, FileText, ImageOff, Play, Send, SquarePlay } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { api, errorMessage, urls } from "../../api/client";
 import type {
@@ -27,6 +27,7 @@ import { RequirementsFields, toRequirements, type RequirementsDraft } from "../.
 import { StatusBadge } from "../../components/ReviewStatus";
 import { Button, Callout, cx } from "../../components/ui";
 import { formatRange, formatSeconds } from "../../lib/time";
+import { queueOpen, useFlowStatus } from "../../lib/useFlowStatus";
 import { useResource } from "../../lib/useResource";
 import { NavLink, paths } from "../../navigation";
 import { ResultCard } from "../production/FlowSection";
@@ -131,6 +132,8 @@ export function ScenePage({ projectId, blockId }: { projectId: string; blockId?:
   const results = useResource(() => api.listResults(projectId), `${projectId}:cena-resultados:${version}`);
   const exports = useResource(() => api.listFlowExports(projectId), `${projectId}:cena-pacotes:${version}`);
   const timeline = useResource(() => api.getTimeline(projectId).catch(() => null), `${projectId}:cena-montagem:${version}`);
+  const assetExports = useResource(() => api.listAssetExports(projectId).catch(() => []), `${projectId}:cena-pacotes-imagem:${version}`);
+  const flow = useFlowStatus(projectId);
   const [answers, setAnswers] = useState<Answers>({});
   const [requirements, setRequirements] = useState<RequirementsDraft>({ width: "", height: "", maxSeconds: "" });
   const [busy, setBusy] = useState(false);
@@ -481,6 +484,16 @@ export function ScenePage({ projectId, blockId }: { projectId: string; blockId?:
                 // Tentativas desta aparência e da imagem principal (que vai como apoio): as mesmas que a aprovação em conjunto considera.
                 const attempts = imageResults.filter((r) => r.entity_id === member.entity_id && [null, member.variant_id ?? null].includes(r.variant_id ?? null));
                 const openAttempts = attempts.filter((r) => ["pendente", "provisorio"].includes(r.stages.review.status));
+                // Fila do Flow: o item deste membro na fila mais recente, e o pacote atual que o leva (para “Gerar no Flow”).
+                const sameLook = (x: { entity_id?: string | null; variant_id?: string | null }) =>
+                  x.entity_id === member.entity_id && (x.variant_id ?? null) === (member.variant_id ?? null);
+                const queued = flow.run?.items.find(sameLook) ?? null;
+                const queuedLast = queued?.attempts[queued.attempts.length - 1];
+                const inQueue = !!queued && queueOpen(flow.run) && !["finished", "skipped", "blocked"].includes(queued.state);
+                const packItem = (assetExports.data ?? [])
+                  .filter((pack) => !pack.superseded_by)
+                  .flatMap((pack) => pack.items.filter((i) => sameLook(i) && !i.stale_reason).map((i) => ({ pack, item: i })))[0];
+                const needsImage = look.tone !== "ok";
                 return (
                   <li key={member.entity_id} className="scene-member" data-testid="scene-member" data-name={member.name}>
                     <div className="scene-member__image">
@@ -510,6 +523,36 @@ export function ScenePage({ projectId, blockId }: { projectId: string; blockId?:
                         Imagem que vai à geração: {look.role}
                         {look.provisional && <strong> · uso provisório (revisão audiovisual não concluída)</strong>}
                       </p>
+                      {openAttempts.length > 0 && (
+                        <p className="small" data-testid="scene-member-to-review">
+                          <span className="badge badge--needs_review">
+                            {openAttempts.length} {openAttempts.length === 1 ? "variação" : "variações"} para revisar
+                          </span>{" "}
+                          <span className="muted">em “Imagens importadas”, abaixo</span>
+                        </p>
+                      )}
+                      {inQueue && (
+                        <p className="small" data-testid="scene-member-queue">
+                          <Send aria-hidden="true" size={13} /> Na fila do Flow ({flow.run!.status_label}): <strong>{queuedLast?.state_label ?? queued!.status_label}</strong>
+                          {queuedLast?.message ? <span className="muted"> — {queuedLast.message}</span> : null}{" "}
+                          <NavLink to={paths.queue(projectId)}>ver a fila</NavLink>
+                        </p>
+                      )}
+                      {needsImage && !inQueue && openAttempts.length === 0 && (
+                        <p className="small" data-testid="scene-member-generate">
+                          {packItem ? (
+                            <NavLink
+                              to={paths.queue(projectId, { packId: packItem.pack.id, itemCodes: [packItem.item.code] })}
+                              className="btn btn--secondary btn--sm"
+                              title={`Abre a Fila do Flow com ${packItem.item.file_prefix} escolhido. Criar a fila não envia nada.`}
+                            >
+                              <Send aria-hidden="true" size={14} /> Gerar no Flow
+                            </NavLink>
+                          ) : (
+                            <NavLink to={paths.library(projectId)}>Montar o pacote de imagens na Biblioteca para gerar no Flow</NavLink>
+                          )}
+                        </p>
+                      )}
                       {look.decision && (
                         <AppearanceDecisions projectId={projectId} items={[look.decision]} onChanged={reload} inline />
                       )}

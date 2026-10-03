@@ -489,11 +489,13 @@ export const api = {
   bridgeStatus: () => request<BridgeStatus>("GET", "/api/flow-ponte"),
   flowInspections: () => request<FlowInspection[]>("GET", "/api/flow-inspecoes"),
   assetQueueCurrent: (projectId: string) => request<AssetRunView | null>("GET", `/api/projects/${enc(projectId)}/fila-pacote`),
+  assetQueueList: (projectId: string) => request<AssetRunView[]>("GET", `/api/projects/${enc(projectId)}/filas-pacote`),
+  assetQueueGet: (runId: string) => request<AssetRunView>("GET", `/api/filas-pacote/${enc(runId)}`),
   assetQueueCreate: (projectId: string, data: { export_id: string; item_codes: string[]; max_attempts: number; expected: FlowSettings }) =>
     request<AssetRunView>("POST", `/api/projects/${enc(projectId)}/fila-pacote`, data),
   assetQueueAction: (runId: string, data: { action: "start" | "pause" | "stop"; expected_revision: number; confirm_spend?: boolean; flow_project?: string | null }) =>
     request<AssetRunView>("POST", `/api/filas-pacote/${enc(runId)}/acao`, data),
-  assetQueueItemAction: (runId: string, itemId: string, data: { action: "retry" | "verify" | "skip" | "not_sent" | "sent_by_hand"; expected_revision: number }) =>
+  assetQueueItemAction: (runId: string, itemId: string, data: { action: "retry" | "verify" | "skip" | "not_sent" | "sent_by_hand" | "note"; expected_revision: number; note?: string }) =>
     request<AssetRunView>("POST", `/api/filas-pacote/${enc(runId)}/itens/${enc(itemId)}/acao`, data),
   bridgePairingCode: () => request<PairingCode>("POST", "/api/flow-ponte/codigo"),
   bridgeRevoke: (linkId: string) => request<void>("DELETE", `/api/flow-ponte/vinculos/${enc(linkId)}`),

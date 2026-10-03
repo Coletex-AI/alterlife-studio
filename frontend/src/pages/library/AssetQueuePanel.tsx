@@ -76,12 +76,36 @@ function AttemptDetails({ attempt }: { attempt: AssetAttemptView }) {
   );
 }
 
-export function AssetQueuePanel({ projectId, exports, onChanged }: { projectId: string; exports: AssetExportView[]; onChanged: () => void }) {
+export function AssetQueuePanel({
+  projectId,
+  exports,
+  onChanged,
+  initialExportId,
+  initialCodes,
+}: {
+  projectId: string;
+  exports: AssetExportView[];
+  onChanged: () => void;
+  /** “Gerar no Flow”: pacote e itens já escolhidos (os desatualizados ficam de fora). */
+  initialExportId?: string;
+  initialCodes?: string[];
+}) {
   const notify = useToast();
   const [run, setRun] = useState<AssetRunView | null>(null);
   const [bridge, setBridge] = useState<BridgeStatus | null>(null);
   const [exportId, setExportId] = useState("");
   const [codes, setCodes] = useState<Set<string>>(new Set());
+  const [preset, setPreset] = useState(false);
+  useEffect(() => {
+    // Abre com o pacote e os itens de “Gerar no Flow” assim que os pacotes chegam (uma vez).
+    if (preset || !initialExportId) return;
+    const pack = exports.find((x) => x.id === initialExportId && !x.superseded_by);
+    if (!pack) return;
+    const usable = pack.items.filter((i) => !i.stale_reason && (!initialCodes?.length || initialCodes.includes(i.code)));
+    setExportId(pack.id);
+    setCodes(new Set(usable.map((i) => i.code)));
+    setPreset(true);
+  }, [exports, initialExportId, initialCodes, preset]);
   const [expected, setExpected] = useState<FlowSettings>({ aspect: "9:16", count: 1, model: "Nano Banana Pro" });
   const [maxAttempts, setMaxAttempts] = useState(1);
   const [spend, setSpend] = useState(false);

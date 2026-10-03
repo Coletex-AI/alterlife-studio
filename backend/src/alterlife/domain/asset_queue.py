@@ -87,8 +87,13 @@ class AssetRunAction(BaseModel):
 
 
 class AssetItemAction(BaseModel):
-    action: Literal["retry", "verify", "skip", "not_sent", "sent_by_hand"]
+    action: Literal["retry", "verify", "skip", "not_sent", "sent_by_hand", "note"]
     expected_revision: int = Field(ge=1)
+    note: str | None = Field(
+        default=None,
+        max_length=500,
+        description="“note”: anotação no item (vale em qualquer estado; não envia).",
+    )
 
 
 class AssetResultView(BaseModel):
@@ -133,6 +138,8 @@ class AssetRunItemView(BaseModel):
     label: str
     entity_name: str
     variant_name: str | None
+    entity_id: str | None = None
+    variant_id: str | None = None
     references: int
     state: str
     status_label: str

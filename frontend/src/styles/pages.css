@@ -84,6 +84,73 @@
   font-weight: 600;
   white-space: nowrap;
 }
+/* Indicador fixo da conexão com o Flow (topo): extensão, projeto do Flow e a fila do projeto. */
+.flow-status {
+  display: inline-flex;
+  align-items: center;
+  max-width: 46ch;
+  padding: 3px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-pill);
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  overflow: hidden;
+}
+a.flow-status:hover {
+  border-color: var(--accent-border);
+  color: var(--text);
+}
+.flow-status__inner {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.flow-status__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--text-muted);
+}
+.flow-status__dot--ok {
+  background: var(--success);
+}
+.flow-status__dot--warn {
+  background: var(--warning);
+}
+.flow-status__extra {
+  font-weight: 500;
+}
+.flow-status__queue {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding-left: 6px;
+  border-left: 1px solid var(--border-strong);
+}
+.flow-status__queue.is-running {
+  color: var(--accent);
+}
+.flow-status__queue.is-paused {
+  color: var(--warning);
+}
+.queue-page .flow-connection__links {
+  margin: 0;
+  padding-left: 1.1rem;
+}
+.asset-exports-old > summary {
+  cursor: pointer;
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 600;
+}
 .theme-toggle {
   display: inline-flex;
   gap: 2px;
@@ -636,7 +703,9 @@
     gap: var(--space-2) var(--space-3);
     padding: var(--space-2) var(--space-3);
   }
-  .stage-pill {
+  .stage-pill,
+  .flow-status__extra,
+  .flow-status__queue {
     display: none;
   }
   .topbar__new > span {

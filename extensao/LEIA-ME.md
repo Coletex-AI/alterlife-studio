@@ -119,7 +119,7 @@ desligado** (não a conversa do Agente). A versão anterior (modo Agente, `agent
   quantidade. A extensão só lê; nunca muda nem salva;
 - deixe a caixa vazia (sem texto nem anexos) e sem geração em andamento na grade.
 
-**No estúdio, Biblioteca → “Fila no Flow a partir de um pacote”:**
+**No estúdio, página “Fila do Flow” do projeto** (ou “Gerar no Flow” no cartão do pacote, na Biblioteca, ou no item do elenco, na tela da cena; o indicador no topo também leva lá):
 1. Escolha o pacote e os itens.
 2. Informe o esperado (modelo, formato, quantidade) e os envios por item.
 3. **Criar fila** (não envia).

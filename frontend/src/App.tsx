@@ -1,6 +1,7 @@
 import { Clapperboard, FolderOpen, Monitor, Moon, Plus, Settings, Sun, type LucideIcon } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { ConfirmProvider, ToastProvider } from "./components/feedback";
+import { FlowStatusIndicator } from "./components/FlowStatus";
 import { cx } from "./components/ui";
 import { useTheme, type ThemeChoice } from "./lib/theme";
 import { AnalysisPage } from "./pages/analysis/AnalysisPage";
@@ -13,6 +14,7 @@ import { NewProject } from "./pages/NewProject";
 import { Projects } from "./pages/Projects";
 import { ProductionPage } from "./pages/production/ProductionPage";
 import { PromptsPage } from "./pages/prompts/PromptsPage";
+import { QueuePage } from "./pages/queue/QueuePage";
 import { Workbench } from "./pages/Workbench";
 import { NavigationProvider, NavLink, parseHash, paths, useNavigation, type Route } from "./navigation";
 
@@ -64,7 +66,7 @@ function Shell() {
       environment: "Ambiente",
       project: "Estúdio",
     };
-    const areas = { estudio: "Estúdio", esteira: "Esteira", cena: "Cena", historia: "História", biblioteca: "Biblioteca", prompts: "Prompts", analise: "Análise", producao: "Produção" } as const;
+    const areas = { estudio: "Estúdio", esteira: "Esteira", cena: "Cena", historia: "História", biblioteca: "Biblioteca", prompts: "Prompts", analise: "Análise", producao: "Produção", fila: "Fila do Flow" } as const;
     document.title = `${route.page === "project" ? areas[route.area] : titles[route.page]} · AlterLife Studio`;
     window.scrollTo(0, 0);
   }, [route]);
@@ -94,6 +96,7 @@ function Shell() {
           </NavLink>
         </nav>
         <div className="topbar__end">
+          <FlowStatusIndicator projectId={route.page === "project" ? route.projectId : null} />
           <span
             className="stage-pill"
             title="Nesta etapa o estúdio junta os resultados aprovados sobre o áudio original numa linha do tempo, monta a prévia MP4 e o pacote para o CapCut; não gera mídia, não abre o Flow nem o CapCut e não gasta créditos."
@@ -130,6 +133,13 @@ function Shell() {
             <AnalysisPage key={route.projectId} projectId={route.projectId} runId={route.runId} />
           ) : route.area === "producao" ? (
             <ProductionPage key={route.projectId} projectId={route.projectId} />
+          ) : route.area === "fila" ? (
+            <QueuePage
+              key={`${route.projectId}:${route.packId ?? ""}:${(route.itemCodes ?? []).join(",")}`}
+              projectId={route.projectId}
+              packId={route.packId}
+              itemCodes={route.itemCodes}
+            />
           ) : route.area === "prompts" ? (
             <PromptsPage key={route.projectId} projectId={route.projectId} blockId={route.blockId} />
           ) : (

@@ -2352,6 +2352,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def asset_queue_current(project_id: str) -> AssetRunView | None:
         return asset_queue.current_run(db, project_id)
 
+    @app.get(
+        "/api/projects/{project_id}/filas-pacote", tags=["fila de pacotes"], response_model=list[AssetRunView],
+        operation_id="asset_queue_list", responses=ERRORS, summary="Filas de pacote do projeto (mais novas primeiro)",
+    )  # fmt: skip
+    def asset_queue_list(project_id: str) -> list[AssetRunView]:
+        return asset_queue.list_runs(db, project_id)
+
+    @app.get(
+        "/api/filas-pacote/{run_id}", tags=["fila de pacotes"], response_model=AssetRunView,
+        operation_id="asset_queue_get", responses=ERRORS, summary="Uma fila de pacote",
+    )  # fmt: skip
+    def asset_queue_get(run_id: str) -> AssetRunView:
+        return asset_queue.get_run(db, run_id)
+
     @app.post(
         "/api/filas-pacote/{run_id}/acao", tags=["fila de pacotes"], response_model=AssetRunView,
         operation_id="asset_queue_action", responses=ERRORS,

@@ -1,16 +1,16 @@
 // Biblioteca: imagens de referência para gerar no Flow. Cada prompt de imagem sai da ficha APROVADA do item (Quem é +
 // aparência) e de uma direção de arte comum; o estúdio só monta o pacote e importa o que voltar (pelo prefixo
 // AL-<código>-R<nn>), em rascunho. Uma aparência só sai depois da imagem gerada e aprovada da aparência principal.
-import { Download, FileUp, ImagePlus, PackageOpen } from "lucide-react";
+import { Download, FileUp, ImagePlus, PackageOpen, Send } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { api, errorMessage, urls } from "../../api/client";
-import type { AssetImportResult, AssetPromptItem } from "../../api/types";
+import type { AssetExportView, AssetImportResult, AssetPromptItem } from "../../api/types";
 import { useToast } from "../../components/feedback";
 import { RequirementsFields, toRequirements, type RequirementsDraft } from "../../components/ResultStages";
 import { Button, Callout, cx } from "../../components/ui";
 import { formatDateTime } from "../../lib/time";
 import { useResource } from "../../lib/useResource";
-import { AssetQueuePanel } from "./AssetQueuePanel";
+import { NavLink, paths } from "../../navigation";
 
 export function AssetPackSection({ projectId, version, onImported }: { projectId: string; version: string; onImported: () => Promise<void> }) {
   const notify = useToast();
@@ -86,6 +86,61 @@ export function AssetPackSection({ projectId, version, onImported }: { projectId
   // Candidatas a apoio extra: qualquer imagem aprovada que ainda não está na sugestão (inclui a versão anterior).
   const others = (item: AssetPromptItem) =>
     view.candidates.filter((c) => !item.support.some((s) => s.reference_id === c.reference_id));
+
+  // Pacote antigo: substituído por outro, ou com todos os itens desatualizados ou levados por um pacote mais novo.
+  const isOld = (pack: AssetExportView) => !!pack.superseded_by || pack.items.every((i) => !!i.stale_reason || !!i.replaced_by);
+  const current = (exports.data ?? []).filter((pack) => !isOld(pack));
+  const old = (exports.data ?? []).filter(isOld);
+  const renderPack = (pack: AssetExportView) => {
+    const usable = isOld(pack) ? [] : pack.items.filter((i) => !i.stale_reason);
+    return (
+      <li key={pack.id} className="card asset-export" data-testid="asset-export" data-code={pack.code}>
+        <div className="flow-export__head">
+          <strong className="mono">{pack.code}</strong>
+          <span className="small muted">
+            {formatDateTime(pack.created_at)} · {pack.items.length} imagem(ns) · {pack.actor}
+          </span>
+          {pack.requirements && (pack.requirements.width || pack.requirements.height) && (
+            <span className="small" data-testid="asset-export-requirements">
+              Exigido: {pack.requirements.width ?? "?"}×{pack.requirements.height ?? "?"} (fora disso, a imagem é não conforme)
+            </span>
+          )}
+          {pack.superseded_by && (
+            <span className="small asset-item__warn" data-testid="asset-export-superseded">
+              Substituído pelo pacote {pack.superseded_by_code ?? "mais novo"} — não use para gerar
+            </span>
+          )}
+          {usable.length > 0 && (
+            <NavLink
+              to={paths.queue(projectId, { packId: pack.id, itemCodes: usable.map((i) => i.code) })}
+              className="btn btn--primary btn--sm"
+              title="Abre a Fila do Flow com este pacote escolhido. Criar a fila não envia nada; só Iniciar envia."
+            >
+              <Send aria-hidden="true" size={15} strokeWidth={2} /> Gerar no Flow
+            </NavLink>
+          )}
+          <a className="btn btn--ghost btn--sm" href={urls.assetPackage(pack.id)} download>
+            <Download aria-hidden="true" size={15} strokeWidth={2} /> Baixar pacote
+          </a>
+        </div>
+        <ul className="small">
+          {pack.items.map((i) => (
+            <li key={i.code}>
+              <code>{i.file_prefix}</code> · {i.label}
+              {i.support.length > 0 ? ` · anexar ${i.support.length} imagem(ns) de apoio` : ""}
+              {i.stale_reason && <span className="asset-item__warn"> — desatualizado: {i.stale_reason}</span>}
+              {i.warnings.map((w) => (
+                <span key={w} className="asset-item__warn">
+                  {" "}
+                  Aviso: {w}
+                </span>
+              ))}
+            </li>
+          ))}
+        </ul>
+      </li>
+    );
+  };
 
   return (
     <section className="asset-pack" aria-labelledby="asset-pack-title" data-testid="asset-pack">
@@ -192,49 +247,17 @@ export function AssetPackSection({ projectId, version, onImported }: { projectId
           ))}
         </ul>
       )}
-      {(exports.data ?? []).length > 0 && (
-        <ul className="asset-exports">
-          {(exports.data ?? []).map((pack) => (
-            <li key={pack.id} className="card asset-export" data-testid="asset-export">
-              <div className="flow-export__head">
-                <strong className="mono">{pack.code}</strong>
-                <span className="small muted">
-                  {formatDateTime(pack.created_at)} · {pack.items.length} imagem(ns) · {pack.actor}
-                </span>
-                {pack.requirements && (pack.requirements.width || pack.requirements.height) && (
-                  <span className="small" data-testid="asset-export-requirements">
-                    Exigido: {pack.requirements.width ?? "?"}×{pack.requirements.height ?? "?"} (fora disso, a imagem é não conforme)
-                  </span>
-                )}
-                {pack.superseded_by && (
-                  <span className="small asset-item__warn" data-testid="asset-export-superseded">
-                    Substituído pelo pacote {pack.superseded_by_code ?? "mais novo"} — não use para gerar
-                  </span>
-                )}
-                <a className="btn btn--ghost btn--sm" href={urls.assetPackage(pack.id)} download>
-                  <Download aria-hidden="true" size={15} strokeWidth={2} /> Baixar pacote
-                </a>
-              </div>
-              <ul className="small">
-                {pack.items.map((i) => (
-                  <li key={i.code}>
-                    <code>{i.file_prefix}</code> · {i.label}
-                    {i.support.length > 0 ? ` · anexar ${i.support.length} imagem(ns) de apoio` : ""}
-                    {i.stale_reason && <span className="asset-item__warn"> — desatualizado: {i.stale_reason}</span>}
-                    {i.warnings.map((w) => (
-                      <span key={w} className="asset-item__warn">
-                        {" "}
-                        Aviso: {w}
-                      </span>
-                    ))}
-                  </li>
-                ))}
-              </ul>
-            </li>
-          ))}
-        </ul>
+      {current.length > 0 && <ul className="asset-exports">{current.map(renderPack)}</ul>}
+      {old.length > 0 && (
+        <details className="asset-exports-old" data-testid="asset-exports-old">
+          <summary>Pacotes antigos, substituídos ou desatualizados ({old.length})</summary>
+          <ul className="asset-exports">{old.map(renderPack)}</ul>
+        </details>
       )}
-      <AssetQueuePanel projectId={projectId} exports={exports.data ?? []} onChanged={() => void onImported()} />
+      <p className="small" data-testid="asset-queue-link">
+        <Send aria-hidden="true" size={14} /> A fila que gera os pacotes no Flow pela extensão fica na página{" "}
+        <NavLink to={paths.queue(projectId)}>Fila do Flow</NavLink>.
+      </p>
     </section>
   );
 }

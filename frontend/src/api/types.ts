@@ -1771,6 +1771,9 @@ export interface AssetRunItemView {
   label: string;
   entity_name: string;
   variant_name: string | null;
+  /** Item do elenco (para a tela da cena mostrar o andamento e os resultados deste item). */
+  entity_id?: string | null;
+  variant_id?: string | null;
   references: number;
   state: string;
   status_label: string;
