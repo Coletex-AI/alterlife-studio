@@ -709,8 +709,9 @@ def build_pipeline(db: Database, store: MediaStore, project_id: str) -> Pipeline
                 (project_id,),
             )
         }
-    exports = list_flow_exports(db, project_id)
-    results = list_results(db, project_id)
+    # Quadros das cenas (para o vídeo em Frames) não são o pacote nem o resultado da cena na Esteira.
+    exports = [x for x in list_flow_exports(db, project_id) if not x.frame]
+    results = [r for r in list_results(db, project_id) if not r.frame]
     entries = {e.block_id: e for e in view.blocks}
     adapt = is_adaptation(db, project_id)
     aview = adaptation_view(db, store, project_id) if adapt else None

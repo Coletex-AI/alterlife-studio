@@ -461,6 +461,8 @@
   // ── fila de pacotes de imagens (MODO DIRETO do Flow: caixa da grade, Agente desligado) ──────────────────────
 
   const ESPERA_PACOTE_MS = 360000;
+  // Vídeo demora mais para gerar: limite de observação maior (não é espera fixa nem motivo de reenvio).
+  const ESPERA_VIDEO_MS = 15 * 60000;
 
   async function eventoPacote(tarefa, state, extra) {
     const r = await chamar(`/api/ponte/pacotes/tentativas/${tarefa.attempt_id}/eventos`, {
@@ -564,7 +566,7 @@
         await eventoPacote(tarefa, "error", { message: `A imagem de apoio “${ref.entity_name}” chegou diferente da do pacote.` });
         return;
       }
-      refs.push({ index: ref.index, sha256: ref.sha256, name: ref.upload_name, dataUrl: await paraDataUrl(bytes, sniffMime(bytes)) });
+      refs.push({ index: ref.index, sha256: ref.sha256, name: ref.upload_name, slot: ref.slot || null, dataUrl: await paraDataUrl(bytes, sniffMime(bytes)) });
     }
     const preparo = await naAba(flow.aba, { type: "AL_DIR_PREPARE", text: tarefa.text, refs });
     if (!preparo.ok) {
@@ -577,8 +579,8 @@
     const anexos = preparo.attached.map((a) => ({ index: a.index, sha256: a.sha256, name: a.name, file_id: a.file_id, metodo: a.metodo }));
     if (!(await eventoPacote(tarefa, "ready_to_send", { attached: anexos })).ok) return;
 
-    // Custo com os anexos na caixa e linha de base da grade, imediatamente antes do aviso.
-    const custo = await naAba(flow.aba, { type: "AL_DIR_SETTINGS" });
+    // Custo com os anexos na caixa e linha de base da grade, imediatamente antes do aviso (vídeo: leitura nova do menu).
+    const custo = await naAba(flow.aba, { type: "AL_DIR_SETTINGS", fresh: true });
     const antes = await naAba(flow.aba, { type: "AL_DIR_STATE" });
     const problema = !custo.ok
       ? "não consegui ler a caixa de novo: " + (custo.error || "")
@@ -600,11 +602,15 @@
       return;
     }
     // A conferência final do estúdio, imediatamente antes do clique (clicar já gera e gasta).
+    // A leitura de agora (com os anexos na caixa) vai inteira: o estúdio confere modelo, duração, 720p e custo.
     const aviso = await eventoPacote(tarefa, "sending", {
       flow_project: flow.projeto, baseline: antes.blocos, cost_credits: custo.cost_credits,
+      settings_seen: custo.settings, agent_on: custo.agent_on,
     });  // prettier-ignore
     if (!aviso.ok) {
-      registrar(`${tarefa.file_prefix}: nada foi enviado; a caixa ficou preenchida (limpe à mão).`, "aviso");
+      // Nada foi enviado: a extensão tira da caixa o que ela mesma colocou (texto e anexos/Início/Fim).
+      const limpeza = await naAba(flow.aba, { type: "AL_DIR_CLEAR", text: tarefa.text, refs: refs.length });
+      registrar(`${tarefa.file_prefix}: nada foi enviado. ${limpeza.ok ? limpeza.limpeza : "não consegui limpar a caixa: " + (limpeza.error || "")}`, "aviso");
       return;
     }
     mostrarTarefa(tarefa, "Enviando no Flow… (a faixa “começou a depurar este navegador” é a extensão: não cancele)");
@@ -668,7 +674,7 @@
     }
     mostrarTarefa(tarefa, "Esperando o Flow gerar…");
     const esperados = (tarefa.expected && tarefa.expected.count) || 1;
-    let limite = Date.now() + ESPERA_PACOTE_MS;
+    let limite = Date.now() + (tarefa.media === "video" ? ESPERA_VIDEO_MS : ESPERA_PACOTE_MS);
     let avisouGerando = false;
     while (estado.conectado) {
       await batimento(flow).catch(() => {});

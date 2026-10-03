@@ -12,6 +12,9 @@ import type {
   BlockPromptEntry,
   CastMember,
   EntityView,
+  FlowExport,
+  FlowExportMode,
+  FrameSlot,
   GenerationResult,
   ImageResult,
   NarrativeBlockEntry,
@@ -116,6 +119,138 @@ function packMates(scenes: PipelineScene[], index: number): PipelineScene[] {
   return out;
 }
 
+const FRAMES: { which: FrameSlot; title: string; hint: string }[] = [
+  { which: "inicio", title: "Quadro inicial", hint: "o Início do vídeo em Frames" },
+  { which: "fim", title: "Quadro final", hint: "opcional: o Fim do vídeo, só se a cena pedir um fim definido" },
+];
+
+/** O pacote atual (não substituído) desta cena e o item dela, sem estar desatualizado. */
+function currentPack(exports: FlowExport[], blockId: string, kind: "image" | "video", frame: FrameSlot | null) {
+  for (const pack of [...exports].reverse()) {
+    if (pack.media_kind !== kind || pack.superseded_by || (pack.frame ?? null) !== frame) continue;
+    const item = pack.items.find((i) => i.block_id === blockId && !i.stale_reason);
+    if (item) return { pack, item };
+  }
+  return null;
+}
+
+/**
+ * Quadro inicial (e final) da cena: imagem parada montada do roteiro de produção aprovado (o instante de “Começa:”, quem
+ * aparece, o cenário, o enquadramento), com as imagens do elenco como apoio. É um pacote de IMAGEM da cena (grátis no
+ * Flow); o resultado volta aqui para revisar e, aprovado, vai ao vídeo em Frames. Não entra na montagem.
+ */
+function SceneFrames({
+  projectId,
+  blockId,
+  exports,
+  results,
+  exportMode,
+  onChanged,
+}: {
+  projectId: string;
+  blockId: string;
+  exports: FlowExport[];
+  results: GenerationResult[];
+  exportMode: FlowExportMode | null;
+  onChanged: () => void;
+}) {
+  const notify = useToast();
+  const [busy, setBusy] = useState<FrameSlot | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  async function build(which: FrameSlot) {
+    setBusy(which);
+    setError(null);
+    try {
+      const pack = await api.createFlowExport(projectId, { media_kind: "image", block_ids: [blockId], frame: which, ...(exportMode ? { mode: exportMode } : {}) });
+      notify(`Pacote ${pack.code} montado (${which === "inicio" ? "quadro inicial" : "quadro final"}). Nada foi enviado.`, "success");
+      onChanged();
+    } catch (failure) {
+      setError(errorMessage(failure));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  return (
+    <section className="card scene-frames" id="cena-quadro" data-testid="scene-frames" aria-labelledby="cena-quadro-titulo">
+      <h2 id="cena-quadro-titulo">Quadro inicial da cena</h2>
+      <p className="small muted">
+        Uma imagem parada do começo da cena, montada do roteiro de produção (o que acontece no início, quem aparece, o cenário e o enquadramento),
+        com as imagens do elenco como apoio. Imagem não gasta créditos no Flow. Aprovado aqui, o quadro inicial vira o Início do vídeo em Frames.
+      </p>
+      {FRAMES.map(({ which, title, hint }) => {
+        const current = currentPack(exports, blockId, "image", which);
+        const mine = results.filter((r) => r.block_id === blockId && r.frame === which).reverse();
+        const approved = mine.find((r) => r.status === "approved");
+        if (which === "fim" && !current && mine.length === 0)
+          return (
+            <p key={which} className="small">
+              {title} ({hint}).{" "}
+              <Button size="sm" variant="ghost" disabled={busy !== null} onClick={() => void build(which)}>
+                Montar o pacote do quadro final
+              </Button>
+            </p>
+          );
+        return (
+          <div key={which} className="scene-frame" data-testid={`scene-frame-${which}`}>
+            <h3>
+              {title} <span className="muted small">— {hint}</span>
+            </h3>
+            <p className="small">
+              {approved ? (
+                <strong>
+                  {approved.stages?.review.status === "provisorio" ? "Aprovado para uso provisório" : "Aprovado"}: {approved.original_name ?? "imagem"}.
+                </strong>
+              ) : mine.length ? (
+                "A revisar abaixo."
+              ) : (
+                "Ainda não gerado."
+              )}{" "}
+              {current ? (
+                <>
+                  Pacote <span className="mono">{current.pack.code}</span>, item {current.item.code}.{" "}
+                  <NavLink className="btn btn--secondary btn--sm" to={paths.queue(projectId, { packId: current.pack.id, itemCodes: [current.item.code] })}>
+                    <Send aria-hidden="true" size={14} /> Gerar {title.toLowerCase()} no Flow
+                  </NavLink>{" "}
+                  <Button size="sm" variant="ghost" disabled={busy !== null} onClick={() => void build(which)}>
+                    Montar de novo
+                  </Button>
+                </>
+              ) : (
+                <Button size="sm" variant="secondary" disabled={busy !== null} onClick={() => void build(which)}>
+                  Montar o pacote do {title.toLowerCase()}
+                </Button>
+              )}
+            </p>
+            {current && (current.item.reference_warnings?.length ?? 0) > 0 && (
+              <ul className="small pipeline-warn">
+                {current.item.reference_warnings!.map((w) => (
+                  <li key={w}>{w}</li>
+                ))}
+              </ul>
+            )}
+            {current && (
+              <details className="small">
+                <summary>Texto do pacote (vai ao Flow sem mudança)</summary>
+                <pre className="prompt-text" data-testid={`scene-frame-text-${which}`}>{current.item.text}</pre>
+              </details>
+            )}
+            {mine.length > 0 && (
+              <ul className="result-list">
+                {mine.map((r) => (
+                  <ResultCard key={`${r.id}:${r.revision}`} result={r} exports={exports} onChanged={onChanged} compact />
+                ))}
+              </ul>
+            )}
+          </div>
+        );
+      })}
+      {error && <p className="field-error">{error}</p>}
+    </section>
+  );
+}
+
 function scrollTo(id: string) {
   document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
 }
@@ -188,7 +323,10 @@ export function ScenePage({ projectId, blockId }: { projectId: string; blockId?:
   const reading: NarrativeBlockEntry | undefined = narrative.data.blocks.find((b) => b.block_id === scene.block_id);
   const entities = new Map<string, EntityView>(library.data.entities.map((e) => [e.id, e]));
   const imageResults = data.image_results ?? [];
-  const sceneVideos: GenerationResult[] = (results.data ?? []).filter((r) => r.block_id === scene.block_id).reverse();
+  // Quadros (início/fim) ficam na seção própria: não são o vídeo da cena nem entram na montagem.
+  const sceneVideos: GenerationResult[] = (results.data ?? []).filter((r) => r.block_id === scene.block_id && !r.frame).reverse();
+  const startFrame = (results.data ?? []).find((r) => r.block_id === scene.block_id && r.frame === "inicio" && r.status === "approved");
+  const videoPack = currentPack(exports.data ?? [], scene.block_id, "video", null);
   const clip: TimelineClip | undefined = timeline.data?.clips.find((c) => c.block_id === scene.block_id);
   const hasReading = scene.stages[0]?.status === "ok";
   const given = answers[scene.block_id] ?? {};
@@ -588,7 +726,17 @@ export function ScenePage({ projectId, blockId }: { projectId: string; blockId?:
         </section>
       </div>
 
-      {/* 4. Vídeo desta cena: pacote, resultados (três estados) e montagem */}
+      {/* 4. Quadro inicial (e final): imagem parada que vai ao vídeo em Frames */}
+      <SceneFrames
+        projectId={projectId}
+        blockId={scene.block_id}
+        exports={exports.data ?? []}
+        results={results.data ?? []}
+        exportMode={(data.export_defaults.mode as FlowExportMode | null) ?? null}
+        onChanged={reload}
+      />
+
+      {/* 5. Vídeo desta cena: pacote, resultados (três estados) e montagem */}
       <section className="card scene-video" id="cena-video" data-testid="scene-video" aria-labelledby="cena-video-titulo">
         <h2 id="cena-video-titulo">Vídeo desta cena</h2>
         <p className="small" data-testid="scene-production">
@@ -600,6 +748,21 @@ export function ScenePage({ projectId, blockId }: { projectId: string; blockId?:
               <a className="btn btn--ghost btn--sm" href={urls.flowPackage(scene.package.export_id)} download>
                 Baixar o pacote
               </a>
+            </>
+          )}
+        </p>
+        <p className="small" data-testid="scene-video-flow">
+          {!startFrame ? (
+            <span className="muted">Vídeo no Flow (Frames): aprove antes o quadro inicial, acima.</span>
+          ) : !videoPack ? (
+            <span className="muted">Quadro inicial aprovado. Falta o pacote de vídeo atual desta cena (o próximo passo, no topo).</span>
+          ) : (
+            <>
+              Quadro inicial aprovado · pacote de vídeo <span className="mono">{videoPack.pack.code}</span>.{" "}
+              <NavLink className="btn btn--secondary btn--sm" to={paths.queue(projectId, { packId: videoPack.pack.id, itemCodes: [videoPack.item.code] })}>
+                <Send aria-hidden="true" size={14} /> Gerar vídeo no Flow (Frames)
+              </NavLink>{" "}
+              <span className="muted">Na fila: modelo e duração, com o custo da tabela antes de criar.</span>
             </>
           )}
         </p>

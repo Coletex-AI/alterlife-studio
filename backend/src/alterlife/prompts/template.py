@@ -178,15 +178,21 @@ def assemble_text(
     mode: str = "video",
     essentials: list[str] | tuple[str, ...] = (),
     notes: list[str] | tuple[str, ...] = (),
+    frame_label: str = "Quadro inicial",
 ) -> str:
     """Texto final, na ordem dos campos. Campo vazio aparece como “(a definir)”.
 
     ``video`` (padrão): todos os campos, menos o quadro inicial; as falas (pt-BR) só aparecem quando preenchidas.
     ``image``: o que serve a uma imagem parada — sem câmera, sem falas e sem duração; o quadro inicial entra no
     lugar da ação (se estiver vazio, fica a ação).
+    ``frame``: o QUADRO (início ou fim) da cena como imagem parada, para o vídeo em Frames: como ``image``, mas com o
+    enquadramento (o campo da câmera) e o instante no lugar da ação (``fields.still``, com o rótulo ``frame_label``).
     """
+    span = f"{format_seconds_ptbr(start_us)}–{format_seconds_ptbr(end_us)} s"
     lines = [
-        f"Bloco {position:02d} — {title} ({format_seconds_ptbr(start_us)}–{format_seconds_ptbr(end_us)} s)"
+        f"{frame_label} da cena {position:02d} — {title} (imagem parada, um único instante; não é vídeo)"
+        if mode == "frame"
+        else f"Bloco {position:02d} — {title} ({span})"
     ]
     if essentials:  # itens que não podem faltar: vêm antes de tudo e com a descrição completa
         lines.append("Essencial nesta cena (não pode faltar nem mudar):")
@@ -194,18 +200,77 @@ def assemble_text(
     lines.extend(notes)  # imagens anexadas que são só apoio de identidade (de outra aparência)
     for name in TEXT_FIELDS:
         value = getattr(fields, name)
-        if mode == "image":
-            if name in ("camera", "dialogue", "still"):
+        if mode in ("image", "frame"):
+            if name in ("dialogue", "still") or (name == "camera" and mode == "image"):
                 continue
             if name == "action" and fields.still:
                 name, value = "still", fields.still
         elif name == "still" or (name == "dialogue" and not value):
             continue
         label = FIELD_LABELS[name]
+        if mode == "frame":
+            label = {"still": frame_label, "camera": "Enquadramento"}.get(name, label)
         if value and "\n" in value:
             lines.append(f"{label}:\n{value}")
         else:
             lines.append(f"{label}: {value or '(a definir)'}")
-    if mode != "image":
+    if mode not in ("image", "frame"):
         lines.append(f"{FIELD_LABELS['planned_duration_us']}: {_seconds(fields.planned_duration_us)}")
+    return "\n".join(lines)
+
+
+_ACTION_KEYS = (("onde", "onde:"), ("acontece", "o que acontece:"), ("comeca", "começa:"), ("termina", "termina:"),
+                ("objetos", "objetos:"))  # fmt: skip
+
+
+def action_parts(action: str) -> dict:
+    """As partes do campo Ação como o estúdio o escreve (Onde, O que acontece, Começa, Termina, Atuação, Objetos)."""
+    parts: dict = {"onde": "", "acontece": "", "comeca": "", "termina": "", "objetos": "", "atuacao": []}
+    in_acting = False
+    for raw in (action or "").splitlines():
+        line = raw.strip()
+        low = line.casefold()
+        key = next((k for k, prefix in _ACTION_KEYS if low.startswith(prefix)), None)
+        if key:
+            parts[key] = line.split(":", 1)[1].strip()
+            in_acting = False
+        elif low.startswith("atuação:"):
+            in_acting = True
+        elif in_acting and line.startswith("•"):
+            parts["atuacao"].append(line)
+    return parts
+
+
+def _beat(line: str, which: str) -> str:
+    """“• Alba (lichia) [Menina]: o que se vê: A; B · emoção …” → “Alba (lichia) [Menina]: A” (ou B, no fim)."""
+    body = line.lstrip("•").strip()
+    if "o que se vê:" not in body:
+        return ""
+    who, seen = body.split("o que se vê:", 1)
+    beats = [b.strip() for b in seen.split("·")[0].split(";") if b.strip()]
+    if not beats:
+        return ""
+    return f"{who.strip().rstrip(':').strip()}: {beats[0] if which == 'inicio' else beats[-1]}"
+
+
+def frame_moment(fields: PromptFields, which: str) -> str | None:
+    """O instante do quadro (início ou fim), tirado do roteiro de produção da cena: o Quadro inicial do prompt, se
+    preenchido; senão “Começa:”/“Termina:” da Ação, com onde, como cada um aparece nesse instante e os objetos.
+    None = a Ação não traz esse instante."""
+    if which == "inicio" and fields.still:
+        return fields.still
+    parts = action_parts(fields.action or "")
+    moment = parts["comeca"] if which == "inicio" else parts["termina"]
+    if not moment:
+        return None
+    lines = [moment]
+    if parts["onde"]:
+        lines.append(f"Onde: {parts['onde']}")
+    # No início, como cada um aparece (o primeiro gesto de cada um); no fim, “Termina:” já diz o instante.
+    beats = [b for b in (_beat(line, which) for line in parts["atuacao"]) if b] if which == "inicio" else []
+    if beats:
+        lines.append("Como cada um aparece neste instante:")
+        lines.extend(f"• {b}" for b in beats)
+    if parts["objetos"]:
+        lines.append(f"Objetos: {parts['objetos']}")
     return "\n".join(lines)

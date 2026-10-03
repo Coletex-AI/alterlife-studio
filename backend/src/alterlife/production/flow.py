@@ -44,7 +44,14 @@ from ..library.appearance_refs import SHORT as APPEARANCE_SHORT
 from ..library.images import clean_original_name, inspect_image
 from ..media.probe import find_ffmpeg, probe_media
 from ..projects.service import get_workspace, resolve_file
-from ..prompts.flow_refs import chosen_pairs, essential_ids, missing_essentials, role_label
+from ..prompts.flow_refs import (
+    FRAME_LABELS,
+    chosen_pairs,
+    essential_ids,
+    frame_text,
+    missing_essentials,
+    role_label,
+)
 from ..prompts.service import prompt_view_in, prompts_board
 from ..storage.database import Database, dumps, utc_now
 from ..storage.history import record_history
@@ -156,6 +163,7 @@ def _export_view(row: sqlite3.Row) -> FlowExportView:
         flow_model=manifest.get("flow_model"),
         superseded_by=row["superseded_by"],
         superseded_at=row["superseded_at"],
+        frame=row["frame"],
     )
 
 
@@ -165,8 +173,9 @@ def _supersede_older(conn: sqlite3.Connection, project_id: str, new: FlowExportV
     current = {(i.block_id, i.prompt_revision) for i in new.items}
     marked: list[str] = []
     for row in conn.execute(
-        "SELECT * FROM flow_exports WHERE project_id = ? AND id != ? AND superseded_by IS NULL AND media_kind = ?",
-        (project_id, new.id, new.media_kind),
+        "SELECT * FROM flow_exports WHERE project_id = ? AND id != ? AND superseded_by IS NULL AND media_kind = ? "
+        "AND COALESCE(frame, '') = ?",  # quadro inicial, quadro final e resultado da cena: um não substitui o outro
+        (project_id, new.id, new.media_kind, new.frame or ""),
     ).fetchall():
         old = _mark_stale(conn, _export_view(row))
         if old.items and all(i.stale_reason or (i.block_id, i.prompt_revision) in current for i in old.items):
@@ -395,6 +404,10 @@ def create_flow_export(
                         "block_id": block.id, "block_position": block.position, "block_title": block.title,
                         "prompt_id": prompt.id, "planned_us": div["planned_us"], "scene_us": div["scene_us"],
                     })  # fmt: skip
+        frame_value = None
+        if data.frame:  # quadro inicial/final: o instante e o enquadramento do roteiro de produção (com avisos)
+            frame_value, frame_warnings = frame_text(prompt, data.frame)
+            warnings = [*warnings, *frame_warnings]
         frame_name = None
         # Adaptação: o vídeo original é evidência de análise, não vai no pacote (nem como guia de enquadramento).
         frame_path = None if data.mode == "adaptation" else file_of(prompt.dependencies.composition_frame_id)
@@ -412,7 +425,7 @@ def create_flow_export(
                 prompt_id=prompt.id,
                 prompt_revision=prompt.revision,
                 planned_duration_us=prompt.fields.planned_duration_us,
-                text=prompt.text if data.media_kind == "video" else prompt.image_text,
+                text=frame_value if data.frame else (prompt.text if data.media_kind == "video" else prompt.image_text),
                 reference_versions=refs,
                 excluded_references=excluded,
                 reference_warnings=warnings,
@@ -461,6 +474,7 @@ def create_flow_export(
         "project_name": workspace.project.name,
         "aspect_ratio": workspace.project.aspect_ratio,
         "media_kind": data.media_kind,
+        **({"frame": data.frame} if data.frame else {}),
         "mode": data.mode,
         **(
             {"requirements": data.requirements.model_dump()}
@@ -482,7 +496,8 @@ def create_flow_export(
         "items": [item.model_dump(mode="json") for item in items],
         "skipped": [s.model_dump(mode="json") for s in skipped],
     }
-    lines = [f"Exportação {code} · {MEDIA_KIND_LABELS[data.media_kind]} · {workspace.project.name}", ""]
+    kind_label = FRAME_LABELS[data.frame] + " (imagem parada)" if data.frame else MEDIA_KIND_LABELS[data.media_kind]
+    lines = [f"Exportação {code} · {kind_label} · {workspace.project.name}", ""]
     for item in items:
         lines += [
             f"[{item.file_prefix}] Bloco {item.block_position:02d} — {item.block_title} · {_seconds(item.planned_duration_us)}",
@@ -580,8 +595,8 @@ def create_flow_export(
         _check_project(conn, project_id)
         conn.execute(
             "INSERT INTO flow_exports (id, project_id, code, media_kind, manifest_json, package_relative_path, "
-            "package_sha256, actor, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (export_id, project_id, code, data.media_kind, dumps(manifest), relative, digest, actor, now),
+            "package_sha256, actor, created_at, frame) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (export_id, project_id, code, data.media_kind, dumps(manifest), relative, digest, actor, now, data.frame),
         )
         for item in items:
             conn.execute(
@@ -692,8 +707,8 @@ def _item(conn: sqlite3.Connection, export_id: str | None, item_code: str | None
     if not export_id or not item_code:
         return None
     return conn.execute(
-        "SELECT i.*, e.code AS export_code, e.media_kind AS export_kind FROM flow_export_items i "
-        "JOIN flow_exports e ON e.id = i.export_id WHERE i.export_id = ? AND i.item_code = ?",
+        "SELECT i.*, e.code AS export_code, e.media_kind AS export_kind, e.frame AS export_frame "
+        "FROM flow_export_items i JOIN flow_exports e ON e.id = i.export_id WHERE i.export_id = ? AND i.item_code = ?",
         (export_id, item_code),
     ).fetchone()
 
@@ -824,9 +839,10 @@ def _result_view(
     if block_id:
         competing = conn.execute(
             "SELECT COUNT(*) FROM generation_results r JOIN flow_export_items i "
-            "ON i.export_id = r.export_id AND i.item_code = r.item_code "
-            "WHERE i.block_id = ? AND r.id <> ? AND r.status IN ('needs_review', 'approved')",
-            (block_id, row["id"]),
+            "ON i.export_id = r.export_id AND i.item_code = r.item_code JOIN flow_exports e ON e.id = r.export_id "
+            "WHERE i.block_id = ? AND r.id <> ? AND r.status IN ('needs_review', 'approved') "
+            "AND COALESCE(e.frame, '') = ?",
+            (block_id, row["id"], item["export_frame"] or ""),
         ).fetchone()[0]
     stale = _stale(conn, item, positions)
     planned = item["planned_duration_us"] if item else None
@@ -869,6 +885,7 @@ def _result_view(
         created_at=row["created_at"],
         decided_kind=row["decided_kind"],
         audio_default=row["audio_default"],
+        frame=item["export_frame"] if item else None,
         stages=_stages(conn, row, item, stale, positions),
     )
 
@@ -1297,9 +1314,9 @@ def decide_result(
                     )
             others = conn.execute(
                 "SELECT r.id FROM generation_results r JOIN flow_export_items i "
-                "ON i.export_id = r.export_id AND i.item_code = r.item_code "
-                "WHERE i.block_id = ? AND r.id <> ? AND r.status = 'approved'",
-                (item["block_id"], result_id),
+                "ON i.export_id = r.export_id AND i.item_code = r.item_code JOIN flow_exports e ON e.id = r.export_id "
+                "WHERE i.block_id = ? AND r.id <> ? AND r.status = 'approved' AND COALESCE(e.frame, '') = ?",
+                (item["block_id"], result_id, item["export_frame"] or ""),
             ).fetchall()
             if others and not data.replace:
                 raise InvalidOperation(
@@ -1397,7 +1414,9 @@ def approved_results(
     rows = conn.execute(
         "SELECT r.*, i.block_id, i.planned_duration_us, i.prompt_id, i.prompt_revision FROM generation_results r "
         "JOIN flow_export_items i ON i.export_id = r.export_id AND i.item_code = r.item_code "
-        "WHERE r.project_id = ? AND r.status = 'approved' ORDER BY r.decided_at",
+        "JOIN flow_exports e ON e.id = r.export_id "
+        # O quadro inicial/final aprovado é entrada do vídeo em Frames, não o resultado da cena: fica fora da montagem.
+        "WHERE r.project_id = ? AND r.status = 'approved' AND e.frame IS NULL ORDER BY r.decided_at",
         (project_id,),
     ).fetchall()
     positions = _positions(conn, project_id)

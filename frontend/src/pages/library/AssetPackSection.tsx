@@ -91,8 +91,12 @@ export function AssetPackSection({ projectId, version, onImported }: { projectId
   const isOld = (pack: AssetExportView) => !!pack.superseded_by || pack.items.every((i) => !!i.stale_reason || !!i.replaced_by);
   const current = (exports.data ?? []).filter((pack) => !isOld(pack));
   const old = (exports.data ?? []).filter(isOld);
+  // Já tem imagem gerada e aprovada (a mesma ficha/aparência): “Gerar no Flow” não pré-marca (a pessoa pode marcar).
+  const approved = (i: AssetExportView["items"][number]) =>
+    (items.find((p) => p.key === (i.variant_id ? `${i.entity_id}:${i.variant_id}` : i.entity_id))?.generated_count ?? 0) > 0;
   const renderPack = (pack: AssetExportView) => {
     const usable = isOld(pack) ? [] : pack.items.filter((i) => !i.stale_reason);
+    const toGenerate = usable.filter((i) => !approved(i));
     return (
       <li key={pack.id} className="card asset-export" data-testid="asset-export" data-code={pack.code}>
         <div className="flow-export__head">
@@ -112,9 +116,9 @@ export function AssetPackSection({ projectId, version, onImported }: { projectId
           )}
           {usable.length > 0 && (
             <NavLink
-              to={paths.queue(projectId, { packId: pack.id, itemCodes: usable.map((i) => i.code) })}
+              to={paths.queue(projectId, { packId: pack.id, itemCodes: toGenerate.map((i) => i.code) })}
               className="btn btn--primary btn--sm"
-              title="Abre a Fila do Flow com este pacote escolhido. Criar a fila não envia nada; só Iniciar envia."
+              title={`Abre a Fila do Flow com este pacote: ${toGenerate.length} item(ns) marcado(s) (os sem imagem aprovada${toGenerate.length ? "" : " — todos já têm; marque o que quiser"}). Criar a fila não envia nada; só Iniciar envia.`}
             >
               <Send aria-hidden="true" size={15} strokeWidth={2} /> Gerar no Flow
             </NavLink>

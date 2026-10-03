@@ -29,7 +29,7 @@
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const textOf = (el) => String(typeof el.innerText === "string" ? el.innerText : el.textContent || "");
   const semQuery = (u) => String(u || "").split(/[?#]/)[0];
-  const idDoArquivo = (u) => (String(u || "").match(/\/image\/([0-9a-f-]{8,})/i) || [])[1] || null;
+  const idDoArquivo = (u) => (String(u || "").match(/\/(?:image|video)\/([0-9a-f-]{8,})/i) || [])[1] || null;
   const visivel = (el) => {
     const r = el.getBoundingClientRect();
     return r.width > 1 && r.height > 1;
@@ -142,17 +142,31 @@
   }
 
   const editor = (box) => box && box.querySelector(S.editor);
-  const anexos = (box) => (box ? Array.from(box.querySelectorAll(S.chip)) : []);
   const anexoCarregado = (chip) => {
     const img = chip.querySelector("img");
     return !!img && img.complete && img.naturalWidth > 0;
   };
+  /**
+   * Vídeo em Frames: os espaços “Início” e “Fim” da caixa (aria-label ou o texto do próprio espaço). Vazio mostra o
+   * rótulo; preenchido, a imagem. A CONFERIR NO FLOW REAL (só o print do usuário mostra a caixa em Frames).
+   */
+  function quadro(box, which) {
+    if (!box) return null;
+    const re = which === "fim" ? S.frameEnd : S.frameStart;
+    return Array.from(box.querySelectorAll("button, [role='button'], div, span"))
+      .filter((el) => visivel(el) && (re.test(norm(el.getAttribute("aria-label") || "")) || (re.test(norm(el.textContent)) && !el.querySelector("button"))))
+      .map((el) => el.closest("button, [role='button']") || el)[0] || null;
+  }
+  const quadroCheio = (el) => !!el && !!el.querySelector("img");
+  const quadros = (box) => ["inicio", "fim"].map((w) => quadro(box, w)).filter(quadroCheio);
+  // Anexos na caixa: os elementos (chips) e, em Frames, os espaços Início/Fim já preenchidos.
+  const anexos = (box) => (box ? [...Array.from(box.querySelectorAll(S.chip)), ...quadros(box)] : []);
   const enviarBotao = (box) => box && box.querySelector(S.generateButton);
 
   // ── grade ─────────────────────────────────────────────────────────────────────────────────────────────────
 
   function blocos() {
-    return Array.from(document.querySelectorAll(S.tile))
+    return Array.from(document.querySelectorAll(`${S.tile}, ${S.videoTile}`))
       .filter((t) => !t.closest(S.editorPage))
       .map((t, n) => {
         const img = t.querySelector("img");
@@ -192,14 +206,24 @@
 
   // ── configurações (só leitura) ────────────────────────────────────────────────────────────────────────────
 
+  const MODELOS_DE_VIDEO = [
+    [/omni\s*1\.1\s*flash/i, "Omni 1.1 Flash"], [/veo\s*3\.1\W*lite/i, "Veo 3.1 Lite"],
+    [/veo\s*3\.1\W*fast/i, "Veo 3.1 Fast"], [/veo\s*3\.1\W*quality/i, "Veo 3.1 Quality"],
+  ];  // prettier-ignore
+
   function lerTexto(texto) {
     const t = norm(texto);
     const modelo = (t.match(/nano banana (?:2 lite|2|pro)/i) || [])[0] || null;
+    const video = MODELOS_DE_VIDEO.find(([re]) => re.test(t));
+    const modo = /\bv[íi]deo\b/i.test(t) && !/\bimagem\b/i.test(t) ? "Vídeo" : /\bimagem\b/i.test(t) ? "Imagem" : null;
     return {
-      mode: /\bv[íi]deo\b/i.test(t) && !/\bimagem\b/i.test(t) ? "Vídeo" : /\bimagem\b/i.test(t) ? "Imagem" : null,
+      mode: modo,
       aspect: (t.match(/(16:9|4:3|1:1|3:4|9:16)/) || [])[1] || null,
       count: Number((t.match(/\bx([1-4])\b/i) || [])[1]) || null,
-      model: modelo ? modelo.replace(/\s+/g, " ").replace(/nano banana/i, "Nano Banana").replace(/lite/i, "Lite").replace(/pro/i, "Pro") : null,
+      model: video ? video[1] : modelo ? modelo.replace(/\s+/g, " ").replace(/nano banana/i, "Nano Banana").replace(/lite/i, "Lite").replace(/pro/i, "Pro") : null,
+      resolution: (t.match(/\b(360p|720p|1080p)\b/i) || [])[1] || null,
+      duration_s: Number((t.match(/\b(\d{1,2})\s?s\b/) || [])[1]) || null,
+      video_mode: (t.match(/\b(frames|elementos)\b/i) || [])[1] ? (/frames/i.test(t) && !/elementos/i.test(t) ? "Frames" : /elementos/i.test(t) && !/frames/i.test(t) ? "Elementos" : null) : null,
     };
   }
 
@@ -222,7 +246,12 @@
     return !!(await esperar(fechado, 1500, 100));
   }
 
-  async function lerConfiguracoes() {
+  /**
+   * Lê a caixa (modo, modelo, formato, quantidade, Agente, custo). `fresco`: na conferência final de um VÍDEO (pago),
+   * abre o menu de novo em vez de reaproveitar a última leitura — o gatilho não mostra o modelo, e trocar Omni 8 s por
+   * Veo Lite 8 s não muda o gatilho.
+   */
+  async function lerConfiguracoes(fresco = false) {
     const box = caixa();
     const agente = agenteLigado(box);
     if (!box) return { ok: true, agent_on: agente, settings: null, cost_credits: null, cost_text: null, message: "não achei a caixa da grade (Agente ligado?)" };
@@ -232,7 +261,8 @@
     let custo = norm(textOf(box)).match(S.credits) || [];
     let fonte = "gatilho";
     const chave = [norm(textOf(gatilho)), anexos(box).length, agente].join("|");
-    const completo = () => lido.mode && lido.aspect && lido.count && lido.model && custo.length;
+    const completo = () => lido.mode && lido.aspect && lido.count && lido.model && custo.length &&
+      (lido.mode !== "Vídeo" || (lido.video_mode && lido.resolution && lido.duration_s));
     // Nano Banana só gera imagem: o modo vem do modelo quando não dá para ler a aba marcada.
     const inferirModo = () => {
       if (!lido.mode && /nano banana/i.test(lido.model || "")) {
@@ -243,7 +273,7 @@
     inferirModo();
     let aviso = null;
     if (!completo()) {
-      const guardada = leituras.get(chave);
+      const guardada = fresco && lido.mode === "Vídeo" ? null : leituras.get(chave);
       if (guardada && Date.now() - guardada.em < LEITURA_VALE_MS) {
         lido = Object.assign({}, guardada.lido);
         custo = guardada.custo;
@@ -259,11 +289,22 @@
           const formato = botoes.find((b) => ASPECTS.includes((textOf(b).match(/(16:9|4:3|1:1|3:4|9:16)/) || [])[1]) && selecionado(b));
           const qtd = marcado(/^x[1-4]$/i);
           const doMenu = lerTexto(textOf(menu));
+          const modo2 = marcado(/^(frames|elementos)$/i);
+          const resolucao = botoes.find((b) => /^(360p|720p|1080p)/i.test(norm(textOf(b))) && selecionado(b));
+          const duracao = marcado(/^\d{1,2}\s?s$/i);
+          const modoLido = modo ? (/imagem/i.test(textOf(modo)) ? "Imagem" : "Vídeo") : lido.mode;
           lido = {
-            mode: modo ? (/imagem/i.test(textOf(modo)) ? "Imagem" : "Vídeo") : lido.mode,
+            mode: modoLido,
             aspect: formato ? (textOf(formato).match(/(16:9|4:3|1:1|3:4|9:16)/) || [])[1] : lido.aspect,
             count: qtd ? Number(norm(textOf(qtd)).slice(1)) : lido.count,
             model: lido.model || doMenu.model,
+            ...(modoLido === "Vídeo"
+              ? {
+                  video_mode: modo2 ? (/frames/i.test(textOf(modo2)) ? "Frames" : "Elementos") : lido.video_mode,
+                  resolution: resolucao ? (norm(textOf(resolucao)).match(/^(\d+p)/i) || [])[1] : lido.resolution,
+                  duration_s: duracao ? Number(norm(textOf(duracao)).match(/\d+/)[0]) : lido.duration_s,
+                }
+              : {}),
           };
           custo = custo.length ? custo : norm(textOf(menu)).match(S.credits) || [];
           fonte = "gatilho e menu";
@@ -275,6 +316,11 @@
           aviso = "o menu do gatilho de configurações não abriu";
         }
       }
+    }
+    if (lido.mode !== "Vídeo") {
+      delete lido.video_mode;
+      delete lido.resolution;
+      delete lido.duration_s;
     }
     return {
       ok: true, settings: lido, agent_on: agente, fonte, message: aviso,
@@ -354,10 +400,10 @@
   }
 
   /** (a) Solta o arquivo na caixa do comando, como um arraste do Windows. */
-  async function soltarNaCaixa(file, mais1) {
+  async function soltarNaCaixa(file, mais1, alvoInicial) {
     const dt = new DataTransfer();
     dt.items.add(file);
-    const inicio = editor(caixa()) || caixa();
+    const inicio = alvoInicial || editor(caixa()) || caixa();
     const evento = (tipo, el) => {
       const r = el.getBoundingClientRect();
       el.dispatchEvent(new DragEvent(tipo, {
@@ -533,6 +579,57 @@
    * Cola o texto e confere: na tela, no estado do editor (quando dá para ler) e o botão “Iniciar geração” habilitado.
    * Se a tela mostrar o texto mas o editor não o tiver, refaz pelo caminho de digitação (insertText), uma vez.
    */
+  /**
+   * Vídeo em Frames: põe a imagem no espaço Início (ou Fim), conferindo. Primeiro a mídia que já está no projeto (o
+   * espaço abre o seletor; nome exato); senão, arrasta o arquivo PARA O ESPAÇO e espera a subida terminar (a imagem do
+   * espaço carregada) — só então o próximo. A CONFERIR NO FLOW REAL.
+   */
+  async function anexarQuadro(ref) {
+    const nome = ref.slot === "fim" ? "Fim" : "Início";
+    const alvo = () => quadro(caixa(), ref.slot);
+    const cheio = () => quadroCheio(alvo());
+    if (!alvo()) throw new Error(`não achei o espaço “${nome}” da caixa (o Gatilho está em Vídeo → Frames?)`);
+    if (cheio()) throw new Error(`o espaço “${nome}” já tem uma imagem: limpe a caixa; nada foi enviado`);
+    let metodo = null;
+    clicar(alvo(), `abrir o seletor do quadro ${nome}`);
+    const seletor = await esperar(() => document.querySelector(S.pickerContent), 3000);
+    if (seletor) {
+      const busca = seletor.querySelector(S.pickerSearch);
+      if (busca) {
+        escrever(busca, ref.name);
+        const opcao = await esperar(() => opcaoPorNome(seletor, ref.name), 3000);
+        if (opcao) {
+          clicar(opcao, "selecionar o recurso");
+          if (!(await esperar(cheio, 2500))) {
+            const incluir = await esperar(() => {
+              const painel = document.querySelector(S.pickerDetail);
+              return painel && Array.from(painel.querySelectorAll("button")).find((b) => S.includeText.test(norm(textOf(b))));
+            }, 4000);
+            if (incluir) clicar(incluir, "incluir no comando");
+            await esperar(cheio, 8000);
+          }
+          if (cheio()) metodo = "já no projeto (nome exato)";
+        }
+      }
+      if (!metodo) await fecharSeletor();
+    }
+    if (!metodo) {
+      const blob = await (await fetch(ref.dataUrl)).blob();
+      const file = new File([blob], ref.name, { type: blob.type || "image/jpeg" });
+      const r = await soltarNaCaixa(file, cheio, alvo());
+      if (r !== "anexou") throw new Error(`não consegui pôr a imagem no espaço “${nome}”: ${r}`);
+      metodo = `soltar no espaço ${nome}`;
+    }
+    // A subida termina quando a imagem do espaço carrega: só então o próximo quadro.
+    const pronto = await esperar(() => {
+      const img = alvo()?.querySelector("img");
+      return img && img.complete && img.naturalWidth > 0 ? img : null;
+    }, 90000, 250);
+    if (!pronto) throw new Error(`a imagem do espaço “${nome}” não terminou de carregar`);
+    await fecharSeletor();
+    return { subiu: !metodo.startsWith("já"), metodo, file_id: idDoArquivo(pronto.currentSrc || pronto.src) };
+  }
+
   async function colarTexto(texto) {
     const ed = editor(caixa());
     ed.focus();
@@ -574,8 +671,10 @@
       throw new Error("a caixa não está vazia (texto ou anexos de antes): limpe à mão; nada foi enviado");
     }
     const anexados = [];
-    for (const ref of refs) {
-      const r = await anexar(ref);
+    // Frames: o Início antes do Fim (cada um esperando a subida); imagem: na ordem do pacote.
+    const ordem = refs.some((r) => r.slot) ? [...refs].sort((a, b) => (a.slot === "fim") - (b.slot === "fim")) : refs;
+    for (const ref of ordem) {
+      const r = ref.slot ? await anexarQuadro(ref) : await anexar(ref);
       anexados.push({ index: ref.index, sha256: ref.sha256, name: ref.name, subiu: r.subiu, metodo: r.metodo, file_id: r.file_id });
     }
     if (norm(textOf(editor(caixa())))) throw new Error("apareceu texto na caixa durante os anexos; nada foi enviado");
@@ -745,10 +844,13 @@
       .filter((i) => !i.closest(S.historyPrompt) && i.getBoundingClientRect().width < 80)
       .map((i) => idDoArquivo(i.currentSrc || i.src));
     const principal = await esperar(() => {
+      const v = document.querySelector(S.mainVideo);
+      if (v && (v.currentSrc || v.src || v.querySelector("source")?.src) && v.readyState >= 1) return v;
       const i = document.querySelector(S.mainImage);
       return i && i.complete && i.naturalWidth > 0 ? i : null;
     }, 15000);
-    const src = principal ? principal.currentSrc || principal.src : null;
+    const src = principal ? principal.currentSrc || principal.src || principal.querySelector?.("source")?.src || null : null;
+    const ehVideo = principal?.tagName === "VIDEO";
     // No editor, “Baixar mídia” fica indisponível durante o processamento: mais um sinal de conclusão.
     const baixar = document.querySelector(S.downloadButton);
     return {
@@ -757,8 +859,9 @@
       edit_id: editId,
       file_id: idDoArquivo(src),
       url: src,
-      largura_exibida: principal ? principal.naturalWidth : null,
-      altura_exibida: principal ? principal.naturalHeight : null,
+      midia: ehVideo ? "video" : "image",
+      largura_exibida: principal ? (ehVideo ? principal.videoWidth : principal.naturalWidth) : null,
+      altura_exibida: principal ? (ehVideo ? principal.videoHeight : principal.naturalHeight) : null,
       history_text: texto,
       history_ref_count: refs.length,
       history_ref_ids: refs.every(Boolean) ? refs : null,
@@ -784,7 +887,7 @@
         sendResponse(estado());
         return;
       case "AL_DIR_SETTINGS":
-        return responder(() => lerConfiguracoes());
+        return responder(() => lerConfiguracoes(!!message.fresh));
       case "AL_DIR_PREPARE":
         return responder(() => preparar(message));
       case "AL_DIR_SEND":
@@ -799,6 +902,8 @@
       case "AL_DIR_UNSENT":
         sendResponse(intacto(message));
         return;
+      case "AL_DIR_CLEAR":
+        return responder(async () => ({ ok: true, limpeza: await limparCaixa(message.text, message.refs) }));
       default:
         return;
     }

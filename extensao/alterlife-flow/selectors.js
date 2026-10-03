@@ -56,9 +56,15 @@ globalThis.FLOW_DIRECT_SELECTORS = {
   agentToggle: /^agente$/i,
   // real: grade e editor da mídia
   tile: "flow-image-tile",
+  // real (investigação): bloco de vídeo na grade (miniatura “Miniatura do vídeo gerada”)
+  videoTile: "flow-video-tile",
+  // a conferir: vídeo no editor da mídia e os espaços Início/Fim da caixa em Frames (print do usuário)
+  mainVideo: "flow-editor-page video",
+  frameStart: /^in[ií]cio$/i,
+  frameEnd: /^fim$/i,
   editorPage: "flow-editor-page",
   historyPanel: "flow-editor-history-panel",
-  historyStep: "flow-editor-history-step-image",
+  historyStep: "flow-editor-history-step-image, flow-editor-history-step-video, flow-editor-history-step",
   historyPrompt: "flow-expandable-prompt",
   mainImage: "flow-image-editor img",
   downloadButton: "flow-editor-header button[aria-label='Baixar mídia']",

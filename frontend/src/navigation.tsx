@@ -66,8 +66,11 @@ export function parseHash(hash: string): Route {
   const queue = new RegExp(`^#/projeto/(${UUID})/fila(?:\\?(.*))?$`).exec(hash);
   if (queue?.[1]) {
     const params = new URLSearchParams(queue[2] ?? "");
-    const codes = (params.get("itens") ?? "").split(",").filter((c) => /^R\d{2,3}$/.test(c));
-    return { page: "project", projectId: queue[1], area: "fila", packId: uuid(params.get("pacote")), itemCodes: codes.length ? codes : undefined };
+    const raw = params.get("itens");
+    const codes = (raw ?? "").split(",").filter((c) => /^[RB]\d{2,3}$/.test(c));
+    // “-” = nenhum item marcado (todos já têm resultado aprovado); ausente = sem escolha.
+    const itemCodes = raw === "-" ? [] : codes.length ? codes : undefined;
+    return { page: "project", projectId: queue[1], area: "fila", packId: uuid(params.get("pacote")), itemCodes };
   }
   const production = new RegExp(`^#/projeto/(${UUID})/producao$`).exec(hash);
   if (production?.[1]) return { page: "project", projectId: production[1], area: "producao" };
@@ -123,7 +126,7 @@ export const paths = {
   queue: (id: string, options: { packId?: string; itemCodes?: string[] } = {}) => {
     const params = new URLSearchParams();
     if (options.packId) params.set("pacote", options.packId);
-    if (options.itemCodes?.length) params.set("itens", options.itemCodes.join(","));
+    if (options.itemCodes) params.set("itens", options.itemCodes.length ? options.itemCodes.join(",") : "-");
     const query = params.toString();
     return `#/projeto/${id}/fila${query ? `?${query}` : ""}`;
   },

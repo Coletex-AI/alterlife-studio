@@ -3,7 +3,7 @@
 | Pasta | O que é |
 | --- | --- |
 | [`original/ELTON-FLOW-v1.5.3/`](original/ELTON-FLOW-v1.5.3/) | Cópia **intacta** da ELTON FLOW 1.5.3, de [Elton Machado](https://www.youtube.com/@eltonmachadoIA), como veio no pacote do usuário (`integracao-flow-1.5.3-para-claude.zip`). Os SHA-256 de cada arquivo estão em [`original/ELTON-FLOW-v1.5.3.sha256`](original/ELTON-FLOW-v1.5.3.sha256) e o `.gitattributes` guarda os bytes como estão. Não é a pasta "v2" do usuário (aquela é a versão 1.3.4). |
-| [`alterlife-flow/`](alterlife-flow/) | **AlterLife Flow 1.5.3-alterlife.7**: versão adaptada, num lugar separado, que fala com o estúdio. É a que se instala para usar a fila e a inspeção da tela. |
+| [`alterlife-flow/`](alterlife-flow/) | **AlterLife Flow 1.5.3-alterlife.8**: versão adaptada, num lugar separado, que fala com o estúdio. É a que se instala para usar a fila e a inspeção da tela. |
 
 **Navegador:** por enquanto, o caminho é a extensão no **Microsoft Edge**, onde a conta do Flow já está logada.
 - **CDP fora:** o Google recusa o login no perfil separado do Chrome que o modo CDP pede.
@@ -108,7 +108,7 @@ vincular de novo.
 8. Um envio em andamento fica com quem o enviou. Se a extensão (ou o Chrome) que enviou sumiu, **Procurar de novo**
    libera a busca para outro consumidor da mesma fila, sem reenviar.
 
-## Fila de pacotes de imagens (modo direto do Flow) — versão 1.5.3-alterlife.7
+## Fila de pacotes de imagens (modo direto do Flow) — versão 1.5.3-alterlife.7 (vale na .8)
 
 Testada só com o Flow simulado; o primeiro envio real será um teste de 1 item. Usa a **caixa da grade com o Agente
 desligado** (não a conversa do Agente). A versão anterior (modo Agente, `agent.js`) saiu.
@@ -155,6 +155,60 @@ desligado** (não a conversa do Agente). A versão anterior (modo Agente, `agent
 Os resultados chegam como tentativas do item, **a revisar na tela da cena**, com editor, arquivo, SHA-256 e tempos.
 Recusa, falha ou alerta do Flow pausam a fila: nada é reenviado, e a extensão nunca clica em “Tentar novamente”.
 Pausar e Parar valem a qualquer momento.
+
+## Quadro inicial e vídeo das cenas em Frames — versão 1.5.3-alterlife.8
+
+**Testado só com o Flow simulado no Edge** (`pesquisaila-pacotes-edge	-testar-quadro-e-video-no-edge.cjs`).
+Nenhum vídeo foi gerado no Flow real.
+
+**O caminho, com o mesmo envio da fila de imagens:**
+1. **Quadro inicial da cena** (imagem, grátis): na tela da cena, “Montar o pacote do quadro inicial” e “Gerar quadro
+   inicial no Flow”. A fila é a de imagens (origem “Quadros das cenas”).
+   - **O texto:** sai do roteiro de produção aprovado — o instante de “Começa:” (ou o campo Quadro inicial), quem
+     aparece, o cenário e o enquadramento.
+   - **O apoio:** as imagens do elenco.
+   - **A revisão:** o resultado volta à tela da cena e é aprovado ali.
+   - O quadro final é opcional (“Termina:”).
+2. **Vídeo da cena** (pago): “Gerar vídeo no Flow (Frames)” na tela da cena, quando o quadro inicial está aprovado.
+   - **Na fila** (origem “Vídeo das cenas”), você escolhe:
+     - **Frames** (padrão) ou Elementos;
+     - o modelo: **Omni 1.1 Flash** (4/6/8/10 s) ou **Veo 3.1 Lite/Fast/Quality** (8 s);
+     - a duração e o formato.
+   - **Fixos:** **720p** e **x1**.
+   - **O custo da tabela** aparece antes de criar a fila:
+
+     | Modelo | Duração | Créditos |
+     | --- | --- | --- |
+     | Omni 1.1 Flash | 4 / 6 / 8 / 10 s | 7 / 10 / 12 / 15 |
+     | Veo 3.1 Lite | 8 s | 10 |
+     | Veo 3.1 Fast | 8 s | 20 |
+     | Veo 3.1 Quality | 8 s | 100 |
+
+**Antes, no Flow (à mão):** no Gatilho, escolha **Vídeo → Frames**, o modelo, **720p**, a duração e x1. O botão da
+caixa mostra, por exemplo, “Vídeo · 720p · 10s ▯ x1”; o menu mostra “A geração vai usar N créditos”. A extensão só
+lê.
+
+**O que a extensão faz no vídeo:**
+- confere modo, Frames/Elementos, modelo, 720p, duração e o **rótulo do custo** contra a tabela. Diferente → não
+  inicia ou pausa **sem enviar** e limpa o que colocou na caixa;
+- **imediatamente antes de enviar um vídeo**, abre o menu do gatilho de novo para ler o custo e o modelo. Não
+  reaproveita a leitura anterior, porque o gatilho não mostra o modelo e trocar Omni 8 s por Veo Lite 8 s não muda o
+  gatilho. O estúdio confere essa leitura inteira e recusa o envio se algo mudou;
+- **Frames:** anexa o quadro inicial **aprovado** no espaço **Início** e, se houver quadro final aprovado, no **Fim**,
+  nessa ordem:
+  - primeiro procura a mídia no projeto pelo seletor do espaço;
+  - senão, solta o arquivo no espaço e **espera a subida terminar** antes do próximo;
+- envia uma vez (Enter confiável), confere o resultado pelo histórico e baixa o MP4 exibido (até 15 min de espera);
+- no estúdio, o MP4 é conferido com ffprobe: **contrato** (720×1280 em 9:16, duração dentro de ±0,3 s, áudio
+  registrado). O vídeo vira resultado da cena, “a revisar”. Na montagem, **fica o áudio original da cena** (o áudio do
+  vídeo fica registrado; dá para escolher outro na cena).
+
+**A conferir no Flow real (o simulado foi montado pelo que você descreveu):**
+- os seletores dos espaços Início/Fim (texto “Início”/“Fim”);
+- o seletor de mídia aberto pelo espaço;
+- soltar arquivo no espaço;
+- o `<video>` do editor e o endereço `/video/` do arquivo exibido;
+- se o histórico do vídeo traz o texto completo e os quadros.
 
 **A fila de cenas (Produção → Imagens automáticas no Flow) está desligada no painel da extensão nesta versão.** Ela
 usava o caminho antigo (`content.js`, editor Slate e API antiga), que não confere com a tela atual do Flow. O
@@ -211,4 +265,4 @@ sozinho quando o estúdio abre e só envia filas iniciadas com **Quem envia: Chr
 - A associação depende de o Flow guardar o texto enviado igual (com espaços normalizados) e o id do pedido
   (`workflowId`) de cada mídia, como a 1.5.3 lê hoje. Se o Flow reescrever o prompt, o envio fica "incerto" e nada
   é reenviado.
-- Só imagens. Vídeo fica para um incremento seguinte.
+- Vídeo em Frames (versão .8): testado só no Flow simulado. Ver os pontos a conferir na seção do vídeo.

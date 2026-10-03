@@ -77,7 +77,7 @@ def test_video_sem_prefixo_recibo_e_revisao_do_agente(cenario, settings, tmp_pat
         and "à mão" in received["link_label"]
     )
     # O pedido pelo pacote é só sugestão: nada vira uso confirmado sem recibo.
-    assert received["requested"]["model_suggestion"] == "Vídeo — Omni" and received["receipt"] is None
+    assert received["requested"]["model_suggestion"] == "Vídeo — Omni 1.1 Flash" and received["receipt"] is None
     assert received["receipt_status"] == "nao_informado" and received["unknown"] == ["recibo não informado"]
     assert received["requested"]["revision"] == f"prompt revisão {approved.revision}"
     assert result["audio_default"] == "preserve"

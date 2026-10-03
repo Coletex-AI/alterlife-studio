@@ -441,6 +441,8 @@ def default_policy(row: sqlite3.Row | None) -> tuple[str, str]:
         if row["has_audio"]:
             return "preserve", "padrão para resultado novo: preservar o áudio aprovado do vídeo"
         return "mute", "o vídeo aprovado não tem áudio: fica o áudio original"
+    if row["audio_default"] == "mute":
+        return "mute", "vídeo da fila do Flow: fica o áudio original da cena (o áudio do vídeo ficou registrado)"
     return (
         "mute",
         "padrão de resultado anterior a esta versão: áudio do vídeo mudo (montagem existente não muda)",

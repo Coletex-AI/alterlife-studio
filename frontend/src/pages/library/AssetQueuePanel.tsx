@@ -4,12 +4,26 @@
 // confirmação de gasto e o projeto do Flow) deixa a extensão enviar, um item por vez. Nada é alterado no Flow:
 // diferente do esperado → a fila não inicia ou pausa. Os resultados viram tentativas do item, “a revisar” na tela da
 // cena, com editor, arquivo, SHA-256 e tempos registrados.
+// Três origens, o mesmo caminho: pacote de imagens da Biblioteca; QUADROS das cenas (imagem parada do início ou do fim,
+// grátis); VÍDEO das cenas (pago), em Frames com o quadro inicial aprovado como Início (e o final como Fim), 720p, x1,
+// com o modelo e a duração escolhidos aqui e o custo da tabela mostrado antes e conferido com o rótulo do Flow.
 import { ListOrdered, Pause, Play, Square } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { api, errorMessage } from "../../api/client";
-import type { AssetAttemptView, AssetExportView, AssetRunView, BridgeStatus, FlowSeen, FlowSettings } from "../../api/types";
+import type {
+  AssetAttemptView,
+  AssetExportView,
+  AssetRunView,
+  BridgeStatus,
+  FlowCapability,
+  FlowExport,
+  FlowSeen,
+  FlowSettings,
+  QueueSource,
+} from "../../api/types";
 import { useToast } from "../../components/feedback";
 import { Button, Callout, cx } from "../../components/ui";
+import { formatSeconds, US_PER_SECOND } from "../../lib/time";
 
 const ASPECTS: FlowSettings["aspect"][] = ["9:16", "3:4", "1:1", "4:3", "16:9"];
 const MODELS = ["Nano Banana Pro", "Nano Banana 2", "Nano Banana 2 Lite"];
@@ -18,6 +32,43 @@ const AGAIN = "Tentar de novo (nada foi gasto)";
 const PROBLEM = ["error", "failed", "uncertain", "abandoned", "not_accepted"];
 const TIMINGS = { clique: "clique", aceitacao: "aceito", primeiro_resultado: "1º bloco novo", fim: "conferido", download: "baixado" } as const;
 
+const SOURCES: Record<QueueSource, string> = {
+  asset: "Pacote de imagens da Biblioteca",
+  scene_image: "Quadros das cenas (imagem, grátis)",
+  scene_video: "Vídeo das cenas (pago)",
+};
+const FRAME_LABELS = { inicio: "Quadro inicial", fim: "Quadro final" } as const;
+const IMAGE_DEFAULT: FlowSettings = { aspect: "9:16", count: 1, model: "Nano Banana Pro" };
+
+/** Modelo pelo que importa (letras e números): “Veo 3.1 Lite” = “veo31lite”. */
+const modelKey = (m: string | null | undefined) => (m ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
+
+/** Os modelos de vídeo com durações e custo conhecidos (tabela do estúdio). */
+export const videoModels = (caps: FlowCapability[]) =>
+  caps.filter((c) => c.operation === "video" && c.flow_label && (c.durations_s?.length ?? 0) > 0);
+
+/** Custo pela tabela (720p, x1) do modelo e da duração; null = fora da tabela. */
+export function tableCost(caps: FlowCapability[], model: string, duration: number | null | undefined): number | null {
+  const cap = videoModels(caps).find((c) => modelKey(c.flow_label) === modelKey(model));
+  if (!cap || duration == null) return null;
+  return cap.costs_720p?.[String(duration)] ?? null;
+}
+
+/** O que se espera na caixa, em uma linha. */
+export function describeExpected(e: FlowSettings): string {
+  if (e.mode === "Vídeo")
+    return `Vídeo (${e.video_mode ?? "Frames"}), ${e.model}, ${e.aspect}, ${e.resolution ?? "720p"}, ${e.duration_s ?? "?"} s, x1 · ${e.cost_credits ?? "?"} créditos por envio pela tabela`;
+  return `Imagem, ${e.model}, ${e.aspect}, x${e.count} · grátis`;
+}
+
+/** A duração planejada da cena cabe no clipe? Nada é cortado nem acelerado sozinho: só o que fazer na montagem. */
+export function durationFit(plannedUs: number | null | undefined, clipS: number | null | undefined): string | null {
+  if (!plannedUs || !clipS) return null;
+  const gap = clipS * US_PER_SECOND - plannedUs;
+  if (gap >= 0) return `cena ${formatSeconds(plannedUs)} s · clipe ${clipS} s: cabe (sobram ${formatSeconds(gap)} s, cortar na montagem)`;
+  return `cena ${formatSeconds(plannedUs)} s · clipe ${clipS} s: faltam ${formatSeconds(-gap)} s — completar na montagem (segurar o último quadro ou desacelerar) ou dividir a cena`;
+}
+
 /** O que a leitura da caixa difere do esperado (só para mostrar; quem decide é o estúdio). */
 export function seenDifferences(expected: FlowSettings, seen: FlowSeen | null): string[] {
   if (!seen) return [];
@@ -25,11 +76,52 @@ export function seenDifferences(expected: FlowSettings, seen: FlowSeen | null): 
   const s = seen.settings;
   if (!s) return ["não deu para ler as configurações"];
   const out: string[] = [];
-  if ((s.mode ?? "Imagem") !== "Imagem") out.push(`modo ${s.mode}`);
+  const video = expected.mode === "Vídeo";
+  if ((s.mode ?? "Imagem") !== (expected.mode ?? "Imagem")) out.push(`modo ${s.mode ?? "?"}`);
+  if (video && s.video_mode !== (expected.video_mode ?? "Frames")) out.push(`${s.video_mode ?? "Frames/Elementos ?"} (esperado ${expected.video_mode ?? "Frames"})`);
   if (s.aspect !== expected.aspect) out.push(`formato ${s.aspect ?? "?"}`);
   if (s.count !== expected.count) out.push(`quantidade x${s.count ?? "?"}`);
-  if ((s.model ?? "").toLowerCase() !== expected.model.toLowerCase()) out.push(`modelo ${s.model ?? "?"}`);
+  if (modelKey(s.model) !== modelKey(expected.model)) out.push(`modelo ${s.model ?? "?"}`);
+  if (video && s.resolution !== "720p") out.push(`resolução ${s.resolution ?? "?"} (vídeo é sempre 720p)`);
+  if (video && s.duration_s !== expected.duration_s) out.push(`duração ${s.duration_s ?? "?"} s`);
+  if (video && expected.cost_credits != null && seen.cost_credits !== expected.cost_credits)
+    out.push(`custo ${seen.cost_credits ?? "?"} crédito(s) (pela tabela: ${expected.cost_credits})`);
+  if (!video && seen.cost_credits) out.push(`custo ${seen.cost_credits} crédito(s) (imagem é grátis)`);
   return out;
+}
+
+/** Um pacote como a fila precisa: itens com código, prefixo, rótulo e o motivo de não poder ir. */
+type PackItem = { code: string; file_prefix: string; label: string; stale_reason?: string | null; block_id?: string; planned_duration_us?: number };
+type Pack = { id: string; code: string; label: string; items: PackItem[] };
+
+export function packsFor(source: QueueSource, exports: AssetExportView[], sceneExports: FlowExport[]): Pack[] {
+  if (source === "asset")
+    return exports
+      .filter((x) => !x.superseded_by)
+      .map((x) => ({ id: x.id, code: x.code, label: `${x.code} · ${x.items.length} item(ns)`, items: x.items }));
+  const kind = source === "scene_video" ? "video" : "image";
+  return sceneExports
+    .filter((x) => x.media_kind === kind && !x.superseded_by)
+    .map((x) => ({
+      id: x.id,
+      code: x.code,
+      label: `${x.code} · ${x.frame ? FRAME_LABELS[x.frame] : kind === "video" ? "vídeo" : "imagem da cena"} · ${x.items.length} cena(s)`,
+      items: x.items.map((i) => ({
+        code: i.code,
+        file_prefix: i.file_prefix,
+        label: `Cena ${String(i.block_position).padStart(2, "0")} — ${i.block_title}`,
+        stale_reason: i.stale_reason,
+        block_id: i.block_id,
+        planned_duration_us: i.planned_duration_us,
+      })),
+    }));
+}
+
+/** De que origem é um pacote (para abrir já escolhido por “Gerar no Flow”). */
+function sourceOf(id: string, exports: AssetExportView[], sceneExports: FlowExport[]): QueueSource | null {
+  if (exports.some((x) => x.id === id)) return "asset";
+  const scene = sceneExports.find((x) => x.id === id);
+  return scene ? (scene.media_kind === "video" ? "scene_video" : "scene_image") : null;
 }
 
 const clock = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleTimeString("pt-BR") : null);
@@ -63,6 +155,7 @@ function AttemptDetails({ attempt }: { attempt: AssetAttemptView }) {
                 </>
               ) : null}{" "}
               · histórico {r.history_check ?? "?"}
+              {r.contract && <div data-testid="asset-queue-contract">Contrato do arquivo: {r.contract}</div>}
             </li>
           ))}
         </ul>
@@ -82,6 +175,9 @@ export function AssetQueuePanel({
   onChanged,
   initialExportId,
   initialCodes,
+  sceneExports,
+  capabilities = [],
+  framesReady,
 }: {
   projectId: string;
   exports: AssetExportView[];
@@ -89,24 +185,51 @@ export function AssetQueuePanel({
   /** “Gerar no Flow”: pacote e itens já escolhidos (os desatualizados ficam de fora). */
   initialExportId?: string;
   initialCodes?: string[];
+  /** Pacotes das cenas (quadros e vídeo); sem eles, só a Biblioteca. */
+  sceneExports?: FlowExport[];
+  /** Tabela de modelos do Flow (durações e custo do vídeo). */
+  capabilities?: FlowCapability[];
+  /** Cenas (block_id) com quadro inicial aprovado: em Frames, só elas podem ir ao vídeo. */
+  framesReady?: Set<string>;
 }) {
   const notify = useToast();
   const [run, setRun] = useState<AssetRunView | null>(null);
   const [bridge, setBridge] = useState<BridgeStatus | null>(null);
+  const [source, setSource] = useState<QueueSource>("asset");
   const [exportId, setExportId] = useState("");
   const [codes, setCodes] = useState<Set<string>>(new Set());
   const [preset, setPreset] = useState(false);
+  const [expected, setExpected] = useState<FlowSettings>(IMAGE_DEFAULT);
+  const models = videoModels(capabilities);
+  const videoDefault = (): FlowSettings => {
+    const omni = models.find((m) => modelKey(m.flow_label) === "omni11flash") ?? models[0];
+    const durations = omni?.durations_s ?? [];
+    return { mode: "Vídeo", video_mode: "Frames", aspect: "9:16", count: 1, model: omni?.flow_label ?? "", resolution: "720p", duration_s: durations[durations.length - 1] ?? null };
+  };
+  const chooseSource = (next: QueueSource) => {
+    setSource(next);
+    setExportId("");
+    setCodes(new Set());
+    setExpected(next === "scene_video" ? videoDefault() : IMAGE_DEFAULT);
+  };
+  const frameBlocked = (item: PackItem) =>
+    source === "scene_video" && (expected.video_mode ?? "Frames") === "Frames" && !!framesReady && !!item.block_id && !framesReady.has(item.block_id);
+  const blockedReason = (item: PackItem) =>
+    item.stale_reason || (frameBlocked(item) ? "sem quadro inicial aprovado (gere e aprove na tela da cena)" : null);
   useEffect(() => {
     // Abre com o pacote e os itens de “Gerar no Flow” assim que os pacotes chegam (uma vez).
     if (preset || !initialExportId) return;
-    const pack = exports.find((x) => x.id === initialExportId && !x.superseded_by);
+    const from = sourceOf(initialExportId, exports, sceneExports ?? []);
+    if (!from || (from === "scene_video" && models.length === 0)) return;
+    const pack = packsFor(from, exports, sceneExports ?? []).find((x) => x.id === initialExportId);
     if (!pack) return;
-    const usable = pack.items.filter((i) => !i.stale_reason && (!initialCodes?.length || initialCodes.includes(i.code)));
+    setSource(from);
+    if (from === "scene_video") setExpected(videoDefault());
+    const usable = pack.items.filter((i) => !i.stale_reason && (!initialCodes || initialCodes.includes(i.code)));
     setExportId(pack.id);
     setCodes(new Set(usable.map((i) => i.code)));
     setPreset(true);
-  }, [exports, initialExportId, initialCodes, preset]);
-  const [expected, setExpected] = useState<FlowSettings>({ aspect: "9:16", count: 1, model: "Nano Banana Pro" });
+  }, [exports, sceneExports, capabilities, initialExportId, initialCodes, preset]);
   const [maxAttempts, setMaxAttempts] = useState(1);
   const [spend, setSpend] = useState(false);
   const [project, setProject] = useState("");
@@ -132,8 +255,12 @@ export function AssetQueuePanel({
   }, [refresh]);
 
   const open = run && ["ready", "running", "paused"].includes(run.status);
-  const usable = exports.filter((x) => !x.superseded_by);
+  const usable = packsFor(source, exports, sceneExports ?? []);
   const pack = usable.find((x) => x.id === exportId) ?? null;
+  const isVideo = expected.mode === "Vídeo";
+  const videoModel = models.find((m) => modelKey(m.flow_label) === modelKey(expected.model)) ?? null;
+  const cost = isVideo ? tableCost(capabilities, expected.model, expected.duration_s) : 0;
+  const chosen = pack ? pack.items.filter((i) => codes.has(i.code) && !blockedReason(i)) : [];
   const projects = Array.from(new Set((bridge?.links ?? []).filter((l) => l.online && l.flow_project).map((l) => l.flow_project as string)));
   const seen = run?.flow_seen ?? null;
   const differs = run ? seenDifferences(run.expected, seen) : [];
@@ -165,8 +292,9 @@ export function AssetQueuePanel({
       {run && (
         <div className="asset-queue__run" data-testid="asset-queue-run">
           <p>
-            Pacote <span className="mono">{run.export_code}</span> · <strong>{run.status_label}</strong> · esperado no Flow: Imagem, {run.expected.model},{" "}
-            {run.expected.aspect}, x{run.expected.count} · até {run.max_attempts} envio(s) por item
+            Pacote <span className="mono">{run.export_code}</span>
+            {run.source && run.source !== "asset" ? ` (${run.source_label})` : ""} · <strong>{run.status_label}</strong> · esperado no Flow:{" "}
+            {describeExpected(run.expected)} · até {run.max_attempts} envio(s) por item
             {run.flow_project ? <> · projeto do Flow <span className="mono">{run.flow_project.slice(0, 8)}…</span></> : null}
           </p>
           {run.pause_reason && (
@@ -185,8 +313,10 @@ export function AssetQueuePanel({
             <div className="small" data-testid="asset-queue-seen">
               {seen ? (
                 <>
-                  Lido no Flow (sem enviar) às {clock(run.flow_seen_at)}: {seen.settings?.mode ?? "?"}, <strong>{seen.settings?.model ?? "?"}</strong>,{" "}
-                  {seen.settings?.aspect ?? "?"}, x{seen.settings?.count ?? "?"}, Agente {seen.agent_on ? "ligado" : seen.agent_on === false ? "desligado" : "?"} ·
+                  Lido no Flow (sem enviar) às {clock(run.flow_seen_at)}: {seen.settings?.mode ?? "?"}
+                  {seen.settings?.mode === "Vídeo" ? ` (${seen.settings.video_mode ?? "?"})` : ""}, <strong>{seen.settings?.model ?? "?"}</strong>,{" "}
+                  {seen.settings?.aspect ?? "?"}
+                  {seen.settings?.mode === "Vídeo" ? `, ${seen.settings.resolution ?? "?"}, ${seen.settings.duration_s ?? "?"} s` : ""}, x{seen.settings?.count ?? "?"}, Agente {seen.agent_on ? "ligado" : seen.agent_on === false ? "desligado" : "?"} ·
                   custo indicado: <strong>{seen.cost_text ?? "não indicado"}</strong> por envio
                   {seen.flow_project ? <> · projeto <span className="mono">{seen.flow_project.slice(0, 8)}…</span></> : null}
                   {seen.message ? <div className="muted">{seen.message}</div> : null}
@@ -240,6 +370,7 @@ export function AssetQueuePanel({
                   </label>
                   <label className="check small">
                     <input type="checkbox" checked={spend} onChange={(e) => setSpend(e.target.checked)} /> A fila pode gastar créditos do Flow (cada envio gera
+                    {run.expected.mode === "Vídeo" ? ` um vídeo: ${run.expected.cost_credits ?? "?"} créditos pela tabela` : ""}
                     {seen?.cost_text ? `; o Flow indica ${seen.cost_text}` : ""})
                   </label>
                   <Button icon={Play} variant="primary" disabled={busy || !spend || !project || !seen || differs.length > 0}
@@ -263,58 +394,137 @@ export function AssetQueuePanel({
 
       {!open && (
         <div className="asset-queue__new" data-testid="asset-queue-new">
+          {sceneExports && (
+            <label className="field field--inline small">
+              <span>Origem</span>
+              <select aria-label="Origem da fila" value={source} onChange={(e) => chooseSource(e.target.value as QueueSource)}>
+                {(Object.keys(SOURCES) as QueueSource[]).map((k) => (
+                  <option key={k} value={k}>{SOURCES[k]}</option>
+                ))}
+              </select>
+            </label>
+          )}
           <label className="field field--inline small">
             <span>Pacote</span>
             <select aria-label="Pacote da fila" value={exportId} onChange={(e) => { setExportId(e.target.value); setCodes(new Set()); }}>
-              <option value="">Escolha…</option>
+              <option value="">{usable.length ? "Escolha…" : source === "asset" ? "Nenhum pacote" : "Nenhum pacote desta origem (exporte na tela da cena)"}</option>
               {usable.map((x) => (
-                <option key={x.id} value={x.id}>{x.code} · {x.items.length} item(ns)</option>
+                <option key={x.id} value={x.id}>{x.label}</option>
               ))}
             </select>
           </label>
           {pack && (
             <ul className="small">
-              {pack.items.map((i) => (
-                <li key={i.code}>
-                  <label className={cx("check", i.stale_reason && "muted")}>
-                    <input type="checkbox" disabled={!!i.stale_reason} checked={codes.has(i.code)}
-                      onChange={(e) => setCodes((now) => { const next = new Set(now); if (e.target.checked) next.add(i.code); else next.delete(i.code); return next; })} />{" "}
-                    <span className="mono">{i.file_prefix}</span> · {i.label}
-                    {i.stale_reason && <span className="pipeline-warn"> — {i.stale_reason}</span>}
-                  </label>
-                </li>
-              ))}
+              {pack.items.map((i) => {
+                const blocked = blockedReason(i);
+                const fit = isVideo ? durationFit(i.planned_duration_us, expected.duration_s) : null;
+                return (
+                  <li key={i.code}>
+                    <label className={cx("check", blocked && "muted")}>
+                      <input type="checkbox" disabled={!!blocked} checked={codes.has(i.code) && !blocked}
+                        onChange={(e) => setCodes((now) => { const next = new Set(now); if (e.target.checked) next.add(i.code); else next.delete(i.code); return next; })} />{" "}
+                      <span className="mono">{i.file_prefix}</span> · {i.label}
+                      {blocked && <span className="pipeline-warn"> — {blocked}</span>}
+                    </label>
+                    {fit && <div className="muted" data-testid="asset-queue-fit">{fit}</div>}
+                  </li>
+                );
+              })}
             </ul>
           )}
-          <div className="button-row small">
-            <label className="field field--inline">
-              <span>Modelo esperado</span>
-              <select aria-label="Modelo esperado" value={expected.model} onChange={(e) => setExpected({ ...expected, model: e.target.value })}>
-                {MODELS.map((m) => <option key={m}>{m}</option>)}
-              </select>
-            </label>
-            <label className="field field--inline">
-              <span>Formato esperado</span>
-              <select aria-label="Formato esperado" value={expected.aspect} onChange={(e) => setExpected({ ...expected, aspect: e.target.value as FlowSettings["aspect"] })}>
-                {ASPECTS.map((a) => <option key={a}>{a}</option>)}
-              </select>
-            </label>
-            <label className="field field--inline">
-              <span>Quantidade esperada</span>
-              <select aria-label="Quantidade esperada" value={expected.count} onChange={(e) => setExpected({ ...expected, count: Number(e.target.value) })}>
-                {[1, 2, 3, 4].map((n) => <option key={n} value={n}>x{n}</option>)}
-              </select>
-            </label>
-            <label className="field field--inline">
-              <span>Envios por item</span>
-              <select aria-label="Envios por item" value={maxAttempts} onChange={(e) => setMaxAttempts(Number(e.target.value))}>
-                {[1, 2, 3].map((n) => <option key={n} value={n}>{n}</option>)}
-              </select>
-            </label>
-          </div>
-          <Button variant="secondary" disabled={busy || !pack || codes.size === 0}
-            onClick={() => void act(() => api.assetQueueCreate(projectId, { export_id: exportId, item_codes: [...codes], max_attempts: maxAttempts, expected }), "Fila criada. Nada foi enviado.")}>
-            Criar fila ({codes.size}) — não envia
+          {isVideo ? (
+            <div className="button-row small" data-testid="asset-queue-video">
+              <label className="field field--inline">
+                <span>Vídeo em</span>
+                <select aria-label="Frames ou Elementos" value={expected.video_mode ?? "Frames"}
+                  onChange={(e) => setExpected({ ...expected, video_mode: e.target.value as "Frames" | "Elementos" })}>
+                  <option value="Frames">Frames (quadro inicial e final) — padrão</option>
+                  <option value="Elementos">Elementos (imagens do elenco)</option>
+                </select>
+              </label>
+              <label className="field field--inline">
+                <span>Modelo de vídeo</span>
+                <select aria-label="Modelo de vídeo" value={expected.model}
+                  onChange={(e) => {
+                    const m = models.find((c) => c.flow_label === e.target.value);
+                    const durations = m?.durations_s ?? [];
+                    setExpected({ ...expected, model: e.target.value, duration_s: durations.includes(expected.duration_s ?? -1) ? expected.duration_s : (durations[durations.length - 1] ?? null) });
+                  }}>
+                  {models.map((m) => <option key={m.key} value={m.flow_label!}>{m.flow_label}</option>)}
+                </select>
+              </label>
+              <label className="field field--inline">
+                <span>Duração</span>
+                <select aria-label="Duração do vídeo" value={expected.duration_s ?? ""} onChange={(e) => setExpected({ ...expected, duration_s: Number(e.target.value) })}>
+                  {(videoModel?.durations_s ?? []).map((d) => (
+                    <option key={d} value={d}>{d} s · {tableCost(capabilities, expected.model, d) ?? "?"} créditos</option>
+                  ))}
+                </select>
+              </label>
+              <label className="field field--inline">
+                <span>Formato</span>
+                <select aria-label="Formato do vídeo" value={expected.aspect} onChange={(e) => setExpected({ ...expected, aspect: e.target.value as FlowSettings["aspect"] })}>
+                  <option value="9:16">9:16</option>
+                  <option value="16:9">16:9</option>
+                </select>
+              </label>
+              <span>720p · x1</span>
+              <label className="field field--inline">
+                <span>Envios por item</span>
+                <select aria-label="Envios por item" value={maxAttempts} onChange={(e) => setMaxAttempts(Number(e.target.value))}>
+                  {[1, 2, 3].map((n) => <option key={n} value={n}>{n}</option>)}
+                </select>
+              </label>
+              <p className="small" data-testid="asset-queue-cost">
+                Custo pela tabela: <strong>{cost ?? "?"} créditos</strong> por envio
+                {chosen.length > 0 && cost != null ? <> · {chosen.length} cena(s) marcada(s), 1 envio cada: <strong>{cost * chosen.length} créditos</strong></> : null}
+                {maxAttempts > 1 ? ` (cada envio a mais custa de novo)` : ""}. O rótulo do Flow (“A geração vai usar N créditos”) é conferido antes de iniciar e
+                antes de cada envio; diferente → a fila pausa sem enviar.
+              </p>
+            </div>
+          ) : (
+            <div className="button-row small">
+              <label className="field field--inline">
+                <span>Modelo esperado</span>
+                <select aria-label="Modelo esperado" value={expected.model} onChange={(e) => setExpected({ ...expected, model: e.target.value })}>
+                  {MODELS.map((m) => <option key={m}>{m}</option>)}
+                </select>
+              </label>
+              <label className="field field--inline">
+                <span>Formato esperado</span>
+                <select aria-label="Formato esperado" value={expected.aspect} onChange={(e) => setExpected({ ...expected, aspect: e.target.value as FlowSettings["aspect"] })}>
+                  {ASPECTS.map((a) => <option key={a}>{a}</option>)}
+                </select>
+              </label>
+              <label className="field field--inline">
+                <span>Quantidade esperada</span>
+                <select aria-label="Quantidade esperada" value={expected.count} onChange={(e) => setExpected({ ...expected, count: Number(e.target.value) })}>
+                  {[1, 2, 3, 4].map((n) => <option key={n} value={n}>x{n}</option>)}
+                </select>
+              </label>
+              <label className="field field--inline">
+                <span>Envios por item</span>
+                <select aria-label="Envios por item" value={maxAttempts} onChange={(e) => setMaxAttempts(Number(e.target.value))}>
+                  {[1, 2, 3].map((n) => <option key={n} value={n}>{n}</option>)}
+                </select>
+              </label>
+            </div>
+          )}
+          <Button variant="secondary" disabled={busy || !pack || chosen.length === 0 || (isVideo && cost == null)}
+            onClick={() =>
+              void act(
+                () =>
+                  api.assetQueueCreate(projectId, {
+                    export_id: exportId,
+                    item_codes: chosen.map((i) => i.code),
+                    max_attempts: maxAttempts,
+                    expected,
+                    ...(source !== "asset" ? { source } : {}),
+                  }),
+                "Fila criada. Nada foi enviado.",
+              )
+            }>
+            Criar fila ({chosen.length}) — não envia
           </Button>
         </div>
       )}

@@ -84,6 +84,8 @@ import type {
   FlowInspection,
   FlowSettings,
   AssetRunView,
+  FrameSlot,
+  QueueSource,
   GenerationResult,
   MediaKind,
   VoiceNoteCreated,
@@ -385,6 +387,8 @@ export const api = {
       mode?: FlowExportMode;
       duration_strategies?: Record<string, "adaptar" | "dividir">;
       requirements?: TaskRequirements | null;
+      /** Pacote de QUADRO da cena (só imagem): início ou fim. */
+      frame?: FrameSlot | null;
     },
   ) =>
     request<FlowExport>("POST", `/api/projects/${enc(projectId)}/flow/exports`, data),
@@ -491,7 +495,7 @@ export const api = {
   assetQueueCurrent: (projectId: string) => request<AssetRunView | null>("GET", `/api/projects/${enc(projectId)}/fila-pacote`),
   assetQueueList: (projectId: string) => request<AssetRunView[]>("GET", `/api/projects/${enc(projectId)}/filas-pacote`),
   assetQueueGet: (runId: string) => request<AssetRunView>("GET", `/api/filas-pacote/${enc(runId)}`),
-  assetQueueCreate: (projectId: string, data: { export_id: string; item_codes: string[]; max_attempts: number; expected: FlowSettings }) =>
+  assetQueueCreate: (projectId: string, data: { export_id: string; item_codes: string[]; max_attempts: number; expected: FlowSettings; source?: QueueSource }) =>
     request<AssetRunView>("POST", `/api/projects/${enc(projectId)}/fila-pacote`, data),
   assetQueueAction: (runId: string, data: { action: "start" | "pause" | "stop"; expected_revision: number; confirm_spend?: boolean; flow_project?: string | null }) =>
     request<AssetRunView>("POST", `/api/filas-pacote/${enc(runId)}/acao`, data),

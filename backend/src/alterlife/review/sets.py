@@ -259,6 +259,7 @@ def approve_review_set(
         f"Conjunto aprovado por {actor} ({who}): {len(approved)} item(ns)"
         + (f"; {in_use} imagem(ns) em uso provisório (revisão audiovisual não concluída)" if in_use else "")
         + (f"; {len(failed)} não aprovado(s)." if failed else ".")
+        + (f" Nota: {note}" if note else "")
     )
     with db.transaction() as conn:
         conn.execute(
@@ -270,6 +271,7 @@ def approve_review_set(
         record_history(
             conn, project_id, "review_set_approved", message, actor,
             subject_type="review_set", subject_id=set_id,
-            details={"actor_kind": actor_kind, "approved": approved, "failed": failed, "blocks": data.block_ids},
+            details={"actor_kind": actor_kind, "approved": approved, "failed": failed, "blocks": data.block_ids,
+                     "note": note or None},
         )  # fmt: skip
     return ReviewSetResult(review_set_id=set_id, approved=approved, failed=failed, message=message)

@@ -1,6 +1,6 @@
 # STATUS — AlterLife Studio
 
-Fonte da verdade para retomada. Atualizado em 03/10/2026 (**[primeiro envio 100% automático no Flow real, fila num lugar próprio e proposta da fila de vídeo](#primeiro-envio-100-automático-no-flow-real-fila-num-lugar-próprio-proposta-da-fila-de-vídeo-03102026): fila `7253b692` gerou e importou `AL-2ba76e-R02_tentativa2.jpg` sem passo manual (Enter confiável aceito em 0,1 s, resultado em 26 s); página Fila do Flow, indicador no topo, “Gerar no Flow” na Biblioteca e na cena, pacotes antigos recolhidos; vídeo só proposto**; **[fila no Flow a partir dos pacotes de imagens, modo direto](#fila-no-flow-a-partir-dos-pacotes-de-imagens--modo-direto-03102026--implementada-sem-envio-real): trocada para o modo direto do Flow (Agente desligado), com leitura da caixa e do custo antes de iniciar, pertencimento pelo histórico completo e download pelo arquivo exibido; testada só com o Flow simulado no Edge; fila de cenas desligada na extensão; falta o envio real de teste (1 item com anexo, 1 envio)**; **[extensão no Edge e inspeção da tela do Flow](#extensão-no-edge-e-inspeção-da-tela-do-flow-03102026--entregue): CDP fora; inspeção só de leitura testada no Edge com Flow simulado; falta a inspeção no Flow real (a tela de conversa pode reescrever o texto)**; **[cena 07 com mídia real, em andamento](#cena-07-com-mídia-real-03102026--em-andamento): 5 imagens reais importadas e revisadas; textos da 2ª leva aguardam aprovação; 2 correções registradas para depois**; **[acabamento da tela da cena](#acabamento-da-tela-da-cena-03102026--entregue): textos sem “importar em Produção”, uso provisório com critérios recolhidos e “Concluir a revisão”, exigências de imagem e conjunto em Prompts percorridos pela interface; cena 07 preparada para o Flow ([levantamento](planejamento/cena-07-imagens-para-o-flow-2026-10-03.md))**; **[tela da cena entregue](#tela-da-cena-03102026--entregue): uma cena por vez — próximo passo, roteiro de produção (o que vai para a geração) separado da leitura do original, elenco com aparência e imagem de cada um, importação e revisão ali; conjunto com imagem gerada pede nota e marca uso provisório; validada numa cópia de ensaio nas cenas 06–08 com arquivos sintéticos (procuras 10 → 1)**; **[situação no fim do dia](#situação-em-03102026-fim-do-dia--antigravity-encerrado-próxima-etapa-simplificação-do-estúdio): retorno externo validado só com arquivos sintéticos; validação audiovisual real pendente; Antigravity encerrado; sem geração nem Colab nesta etapa; próxima etapa proposta: tela por cena**; esteira entregue; **rodada 3 — adaptação —**, **rodada 3.1 — referência por aparência, dependências de imagens e títulos —** e **rodada 3.2 — idade da aparência e rever decisões pela Esteira — encerradas**: validadas pela interface nas cenas 06–08 até o pacote de vídeo `73e425` e o pacote de imagens `47c94d`; **retorno da geração externa entregue e ajustado** (uso provisório × revisão concluída; exigências da tarefa; [ajustes](#ajustes-do-retorno--uso-provisório--revisão-concluída-e-exigências-da-tarefa-03102026--encerrada); importar, verificar e revisar pela interface; validado só em cópia de ensaio com arquivos sintéticos; [seção](#retorno-da-geração-externa--importar-verificar-e-revisar-pela-interface-03102026--entregue)); imagens e vídeo reais pendentes; ver [a rodada 3.2](#rodada-32--idade-da-aparência-e-rever-decisões-pela-esteira-03102026--encerrada), [a rodada 3.1](#rodada-31--referência-por-aparência-dependências-de-imagens-e-títulos-de-produção-03102026--encerrada) e [a rodada 3](#adaptação-com-elenco-próprio-ou-reutilizado-rodada-3-03102026--rodada-encerrada)). **O usuário autorizou seguir com todas as etapas que não
+Fonte da verdade para retomada. Atualizado em 03/10/2026 (**[quadro inicial da cena e fila de vídeo em Frames](#quadro-inicial-da-cena-e-fila-de-vídeo-em-frames-03102026--só-flow-simulado): prompts 06–08 aprovados; quadro inicial como pacote de imagem da cena, aprovado na tela da cena; vídeo em Frames com Início/Fim, 720p, modelo e duração escolhidos e custo da tabela conferido com o rótulo do Flow; contrato do MP4; testado só no Flow simulado; parado antes do envio real**; **[primeiro envio 100% automático no Flow real, fila num lugar próprio e proposta da fila de vídeo](#primeiro-envio-100-automático-no-flow-real-fila-num-lugar-próprio-proposta-da-fila-de-vídeo-03102026): fila `7253b692` gerou e importou `AL-2ba76e-R02_tentativa2.jpg` sem passo manual (Enter confiável aceito em 0,1 s, resultado em 26 s); página Fila do Flow, indicador no topo, “Gerar no Flow” na Biblioteca e na cena, pacotes antigos recolhidos; vídeo só proposto**; **[fila no Flow a partir dos pacotes de imagens, modo direto](#fila-no-flow-a-partir-dos-pacotes-de-imagens--modo-direto-03102026--implementada-sem-envio-real): trocada para o modo direto do Flow (Agente desligado), com leitura da caixa e do custo antes de iniciar, pertencimento pelo histórico completo e download pelo arquivo exibido; testada só com o Flow simulado no Edge; fila de cenas desligada na extensão; falta o envio real de teste (1 item com anexo, 1 envio)**; **[extensão no Edge e inspeção da tela do Flow](#extensão-no-edge-e-inspeção-da-tela-do-flow-03102026--entregue): CDP fora; inspeção só de leitura testada no Edge com Flow simulado; falta a inspeção no Flow real (a tela de conversa pode reescrever o texto)**; **[cena 07 com mídia real, em andamento](#cena-07-com-mídia-real-03102026--em-andamento): 5 imagens reais importadas e revisadas; textos da 2ª leva aguardam aprovação; 2 correções registradas para depois**; **[acabamento da tela da cena](#acabamento-da-tela-da-cena-03102026--entregue): textos sem “importar em Produção”, uso provisório com critérios recolhidos e “Concluir a revisão”, exigências de imagem e conjunto em Prompts percorridos pela interface; cena 07 preparada para o Flow ([levantamento](planejamento/cena-07-imagens-para-o-flow-2026-10-03.md))**; **[tela da cena entregue](#tela-da-cena-03102026--entregue): uma cena por vez — próximo passo, roteiro de produção (o que vai para a geração) separado da leitura do original, elenco com aparência e imagem de cada um, importação e revisão ali; conjunto com imagem gerada pede nota e marca uso provisório; validada numa cópia de ensaio nas cenas 06–08 com arquivos sintéticos (procuras 10 → 1)**; **[situação no fim do dia](#situação-em-03102026-fim-do-dia--antigravity-encerrado-próxima-etapa-simplificação-do-estúdio): retorno externo validado só com arquivos sintéticos; validação audiovisual real pendente; Antigravity encerrado; sem geração nem Colab nesta etapa; próxima etapa proposta: tela por cena**; esteira entregue; **rodada 3 — adaptação —**, **rodada 3.1 — referência por aparência, dependências de imagens e títulos —** e **rodada 3.2 — idade da aparência e rever decisões pela Esteira — encerradas**: validadas pela interface nas cenas 06–08 até o pacote de vídeo `73e425` e o pacote de imagens `47c94d`; **retorno da geração externa entregue e ajustado** (uso provisório × revisão concluída; exigências da tarefa; [ajustes](#ajustes-do-retorno--uso-provisório--revisão-concluída-e-exigências-da-tarefa-03102026--encerrada); importar, verificar e revisar pela interface; validado só em cópia de ensaio com arquivos sintéticos; [seção](#retorno-da-geração-externa--importar-verificar-e-revisar-pela-interface-03102026--entregue)); imagens e vídeo reais pendentes; ver [a rodada 3.2](#rodada-32--idade-da-aparência-e-rever-decisões-pela-esteira-03102026--encerrada), [a rodada 3.1](#rodada-31--referência-por-aparência-dependências-de-imagens-e-títulos-de-produção-03102026--encerrada) e [a rodada 3](#adaptação-com-elenco-próprio-ou-reutilizado-rodada-3-03102026--rodada-encerrada)). **O usuário autorizou seguir com todas as etapas que não
 dependem do Windows e deixar as validações no Windows para o final.** As **etapas 4 (MCP e direção por voz), 5
 (Flow assistido) e 6 (montagem) foram entregues e testadas na nuvem** ([etapa 4](#etapa-4--mcp-e-direção-por-voz--entrega-02102026),
 [etapa 5](#etapa-5--flow-assistido--entrega-02102026), [etapa 6](#etapa-6--montagem-linha-do-tempo-prévia-e-capcut--entrega-02102026)),
@@ -1410,6 +1410,141 @@ do lote. Backups automáticos: `studio-v20-20261003T040118Z` antes da migração
 - **Cenas 01–05:** têm próxima ação na esteira (prévia da Biblioteca com "noite de chuva" e "bicho na janela", prompts
   04/05 desatualizados). Ficaram fora desta validação.
 - **Outras 33 cenas:** sem leitura; a esteira mostra "a esteira não inventa a cena".
+
+### Quadro inicial da cena e fila de vídeo em Frames (03/10/2026) — SÓ FLOW SIMULADO
+
+**Decisões do usuário nesta rodada:**
+- **Custos:** imagem é grátis; vídeo é pago, sempre **720p** e x1, com custo por modelo e duração (tabela abaixo).
+- **Estratégia:** o vídeo de cada cena parte de um **quadro inicial aprovado**, gerado como imagem pela fila de
+  imagens. O vídeo é gerado em **Frames**, com esse quadro como Início (e o final como Fim, se a cena pedir).
+
+**Feito nos dados reais** (pela 8799, como o agente, com autorização):
+- **prompts das cenas 06, 07 e 08 (revisão 7) aprovados em conjunto**, com a nota “Decisão do usuário (03/10/2026),
+  registrada pelo agente” (`pesquisa\tela-fila\10-aprovar-prompts-06-08.py`). A mensagem do histórico do conjunto
+  agora traz a nota.
+- **Nada mais:** a imagem R02 tentativa 2 da Alba ficou de fora, de propósito, para não virar uso provisório.
+
+**Entregue:**
+- **Quadro inicial da cena** = pacote de **imagem da cena** com `frame = inicio | fim` (migração `0029`). Não é um
+  cadastro paralelo.
+  - **O texto:** sai do roteiro de produção aprovado. O instante vem do campo Quadro inicial ou de “Começa:” (com
+    aviso); “Termina:” serve o quadro final. Vão também o cenário, quem aparece (com as ações de cada um só no
+    início) e o campo Câmera como “Enquadramento”. Sem falas nem duração.
+  - **O apoio:** as imagens do elenco, até o limite da imagem (3).
+  - **O resultado:** volta como resultado da cena, revisado e aprovado na tela da cena. Fica fora da regra “um
+    aprovado por cena”, da montagem e da contagem da Esteira.
+  - **Frame de composição:** não vai ao quadro na adaptação (contaminaria). Na reconstrução, ainda não é anexado
+    (limitação).
+- **Fila do Flow com três origens** (`asset_runs.source`):
+  - **asset:** pacote de imagens da Biblioteca;
+  - **scene_image:** quadros das cenas;
+  - **scene_video:** vídeo das cenas. Em **Frames** (padrão), o quadro inicial aprovado vai como **Início** e o
+    final aprovado como **Fim**; em Elementos, as imagens do elenco. Sem quadro inicial aprovado, o item fica
+    bloqueado.
+- **Vídeo:** modelo e duração escolhidos ao criar a fila; 720p e x1 fixos. **Custo pela tabela**, mostrado antes de
+  criar:
+
+  | Modelo | Duração | Créditos |
+  | --- | --- | --- |
+  | Omni 1.1 Flash | 4 / 6 / 8 / 10 s | 7 / 10 / 12 / 15 |
+  | Veo 3.1 Lite | 8 s | 10 |
+  | Veo 3.1 Fast | 8 s | 20 |
+  | Veo 3.1 Quality | 8 s | 100 |
+
+  O rótulo do Flow (“A geração vai usar N créditos”) é conferido em três momentos: antes de iniciar, ao anexar e na
+  **conferência final antes do envio**. Para essa última, a extensão relê o menu, porque o gatilho não mostra o
+  modelo. Diferente → **pausa sem enviar** e a caixa é limpa. Imagem com custo lido diferente de 0 também não
+  confere.
+- **Contrato do MP4** (ffprobe, na importação):
+  - 720×1280 (9:16) ou 1280×720 (16:9);
+  - duração dentro de ±0,3 s da escolhida;
+  - áudio registrado.
+
+  O resultado aparece na fila (“contrato confere: …”). Na montagem, o padrão do vídeo da fila é **o áudio original
+  da cena** (o do vídeo fica registrado).
+- **Extensão `1.5.3-alterlife.8`:**
+  - lê Frames/Elementos, a resolução, a duração e o modelo de vídeo;
+  - anexa Início e Fim na ordem, esperando a subida de cada um (ou escolhendo a mídia já no projeto pelo espaço);
+  - lê o `<video>` do editor e baixa o MP4 (`/video/`, até 15 min de espera).
+- **Interface:**
+  - **Fila do Flow:** escolha da origem; modelo, duração (com o custo em cada opção), Frames/Elementos e formato;
+    custo por envio e total; duração planejada × clipe por cena; cenas sem quadro aprovado desabilitadas; contrato
+    nos resultados.
+  - **Tela da cena:**
+    - seção **“Quadro inicial da cena”** (montar o pacote, “Gerar quadro inicial no Flow”, texto do pacote, avisos,
+      revisão; quadro final opcional);
+    - **“Gerar vídeo no Flow (Frames)”** na seção do vídeo, quando há quadro inicial aprovado e pacote de vídeo
+      atual;
+    - os quadros não aparecem como vídeos da cena.
+  - **Biblioteca:** “Gerar no Flow” pré-marca **só os itens sem imagem gerada e aprovada** (`itens=-` quando não há
+    nenhum).
+- **Pasta movida:** `extensao/alterlife-flow - Copia` → `pesquisa/alterlife-flow - Copia` (fora do repositório).
+- **Propostas de texto do Quadro inicial para 06–08** (não aplicadas; pedem revisão 8):
+  [`quadro-inicial-propostas-06-08-2026-10-03.md`](planejamento/quadro-inicial-propostas-06-08-2026-10-03.md).
+
+**Duração planejada das cenas 06–08 contra cada opção** (nada é cortado nem acelerado sozinho):
+
+| Cena | Planejada | Omni 10 s (15 cr.) | Omni 8 s (12) / Veo Lite 8 s (10) | Omni 6 s (10) |
+| --- | --- | --- | --- | --- |
+| 06 | 9,810 s | cabe (sobram 0,19 s: cortar na montagem) | faltam 1,81 s | faltam 3,81 s |
+| 07 | 10,225 s | faltam 0,225 s: completar na montagem | faltam 2,225 s | faltam 4,225 s |
+| 08 | 10,175 s | faltam 0,175 s: completar na montagem | faltam 2,175 s | faltam 4,175 s |
+
+- **Completar** = segurar o último quadro ou desacelerar ~2%, mantendo o áudio original.
+- **Faltas de 2 s ou mais:** pedem dividir a cena (dois clipes) ou adaptar o ritmo. É decisão de direção.
+- **Recomendação:** Omni 1.1 Flash 10 s, **45 créditos** para as três.
+
+**Testado:**
+- **Flow simulado no Edge** (`pesquisa\fila-pacotes-edge\11-testar-quadro-e-video-no-edge.cjs`, cópia na 8797):
+  - **quadros da cena 07:** quadro inicial e final gerados pela fila (custo lido “0 créditos”, 3 imagens de apoio)
+    e aprovados na cópia;
+  - **leitura do vídeo:** Frames, Omni 1.1 Flash, 720p, 10 s, “15 créditos”;
+  - **rótulo trocado para 12:** pausa sem enviar, caixa limpa (texto e espaços vazios), 0 envios;
+  - **de volta a 15:** **1 envio**, Início e Fim anexados (na 1ª tentativa por arraste, um de cada vez; na 2ª, pelo
+    seletor do espaço), nenhum arraste durante a subida, nenhum envio sem Início;
+  - **resultado:** MP4 **720×1280, 10,00 s, com áudio**, “contrato confere”, áudio na montagem “mute” (fica o
+    original), quadro fora do resultado da cena.
+- **Achado e corrigido nesta rodada:** a conferência final reaproveitava a leitura guardada do menu. Com o rótulo
+  mudado depois da primeira leitura, a fila pausava de novo mesmo com o Flow certo. O risco real é o oposto: trocar
+  o modelo sem mudar o gatilho passaria. Agora, no vídeo, a leitura final é sempre nova (teste jsdom novo).
+- **Estúdio:** **641 passaram** (1 pulado, 1 xfail conhecido).
+  - **Novo `test_fila_cenas.py`:** texto do quadro; quadro → resultado da cena fora da montagem; vídeo bloqueado sem
+    quadro; custo errado recusado ao iniciar, ao anexar e ao enviar; contrato do MP4.
+  - **`test_pendencias_24.py` atualizado:** o Omni agora tem máximo conhecido de 10 s.
+- **Interface:** **227 passaram**.
+  - **Novo `fila-video.test.tsx`:** custo da tabela, duração × clipe, leitura de vídeo que não confere, cena sem
+    quadro desabilitada, criação com modelo/duração, rota `itens=-`.
+  - **Novo caso em `extensao-direto.test.ts`:** leitura de vídeo e leitura nova antes do envio.
+  - `tsc` e build ok.
+- **Migração `0029`:** ensaiada numa cópia (linhas iguais, chaves estrangeiras e integridade ok).
+- **Tela numa cópia** (`pesquisa\tela-fila\04-quadro-e-video.cjs`, Edge, sem erros no console):
+  - **Biblioteca:** os 4 pacotes atuais abrem a fila sem itens marcados (todos já têm imagem aprovada);
+  - **cena 07:** quadros aprovados (uso provisório da cópia) e “Gerar vídeo no Flow (Frames)”; 1 vídeo na seção do
+    vídeo, sem os quadros;
+  - **cena 06:** “Montar o pacote do quadro inicial” criou o pacote (na cópia) com o texto do roteiro e os avisos.
+    “Gerar quadro inicial no Flow” abriu a fila na origem “Quadros das cenas” com a cena marcada;
+  - **fila de vídeo:** custo 15 (Omni 10 s) e 10 (Veo Lite 8 s); durações com o custo de cada uma; “faltam 0,23 s”
+    e “faltam 2,23 s” para a cena 07.
+  - Capturas 8–13 em `pesquisa\tela-fila\capturas\`.
+
+**Não validado:**
+- **Nenhum vídeo nem quadro foi gerado no Flow real.** O Flow simulado foi montado pela descrição do usuário (print
+  `v1.png`).
+- **A conferir no Flow real:**
+  - os espaços Início/Fim e o seletor que abrem;
+  - soltar arquivo no espaço;
+  - o `<video>` do editor e o endereço `/video/`;
+  - o histórico do vídeo com o texto e os quadros;
+  - o tempo de geração.
+
+**Para usar:**
+- **Reinicie a 8742** (`scripts\start.ps1`): a migração `0029` roda com backup automático.
+- **Recarregue a extensão** no Edge (versão `.8`).
+- A instância do agente (8799) também aplica a `0029` quando for reiniciada.
+
+**Parado antes de qualquer envio real.** O primeiro teste real sugerido:
+1. o quadro inicial da cena 07 (imagem, grátis);
+2. depois de você aprovar o quadro, 1 vídeo da cena 07 em Frames (Omni 10 s = 15 créditos).
 
 ### Primeiro envio 100% automático no Flow real; fila num lugar próprio; proposta da fila de vídeo (03/10/2026)
 

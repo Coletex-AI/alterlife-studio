@@ -141,18 +141,24 @@ async function baixarAssinado(url) {
   } catch (e) {
     return { ok: false, error: "endereço inválido" };
   }
-  if (endereco.protocol !== "https:" || endereco.hostname !== "flow-content.google" || !/^\/image\//.test(endereco.pathname)) {
-    return { ok: false, error: "só baixo de https://flow-content.google/image/… (o arquivo exibido no editor)" };
+  // Imagem (/image/…) ou vídeo (/video/…, a conferir no Flow real): sempre o host do conteúdo do Flow.
+  if (endereco.protocol !== "https:" || endereco.hostname !== "flow-content.google" || !/^\/(image|video)\//.test(endereco.pathname)) {
+    return { ok: false, error: "só baixo de https://flow-content.google/image|video/… (o arquivo exibido no editor)" };
   }
   try {
     const resp = await fetch(endereco.href, { credentials: "omit", cache: "no-store" });
     if (!resp.ok) return { ok: false, error: "HTTP " + resp.status };
     const blob = await resp.blob();
-    if (!/^image\/(jpeg|png|webp)$/i.test(blob.type)) return { ok: false, error: "tipo inesperado: " + (blob.type || "sem tipo") };
-    const bmp = await createImageBitmap(blob);
-    const largura = bmp.width;
-    const altura = bmp.height;
-    if (bmp.close) bmp.close();
+    const video = /^video\/(mp4|webm|quicktime)$/i.test(blob.type);
+    if (!video && !/^image\/(jpeg|png|webp)$/i.test(blob.type)) return { ok: false, error: "tipo inesperado: " + (blob.type || "sem tipo") };
+    let largura = null;
+    let altura = null;
+    if (!video) {
+      const bmp = await createImageBitmap(blob);
+      largura = bmp.width;
+      altura = bmp.height;
+      if (bmp.close) bmp.close();
+    }
     const bytes = new Uint8Array(await blob.arrayBuffer());
     let bin = "";
     for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));

@@ -134,3 +134,43 @@ def carry_selection(old: PromptDependencies, new: PromptDependencies) -> PromptD
     if old.essential_entity_ids:
         update["essential_entity_ids"] = [i for i in old.essential_entity_ids if i in present_cast]
     return new.model_copy(update=update) if update else new
+
+
+FRAME_LABELS = {"inicio": "Quadro inicial", "fim": "Quadro final"}
+
+
+def frame_text(prompt, which: str) -> tuple[str, list[str]]:
+    """Texto do QUADRO (início ou fim) da cena como imagem parada, a partir do prompt aprovado (sem cadastro novo).
+
+    Devolve (texto, avisos). O instante vem do Quadro inicial do prompt (se preenchido) ou de “Começa:”/“Termina:”
+    da Ação; o enquadramento vem do campo da câmera; quem aparece e as imagens de apoio, do elenco do prompt.
+    """
+    from .template import assemble_text, frame_moment  # noqa: PLC0415 - evita ciclo
+
+    fields = prompt.fields
+    warnings: list[str] = []
+    moment = frame_moment(fields, which)
+    if moment is None:
+        moment = fields.action
+        warnings.append(
+            f"A Ação do prompt não traz “{'Começa' if which == 'inicio' else 'Termina'}:”: o quadro usa a ação inteira. "
+            "Preencha o Quadro inicial no prompt para fixar o instante."
+        )
+    elif which == "inicio" and not fields.still:
+        warnings.append(
+            "O campo Quadro inicial do prompt está vazio: o instante veio de “Começa:” da Ação (preencha o campo, numa "
+            "revisão do prompt, para fixar o texto)."
+        )
+    deps = prompt.dependencies
+    text = assemble_text(
+        fields.model_copy(update={"still": moment}),
+        deps.block_position,
+        deps.block_title,
+        deps.block_start_us,
+        deps.block_end_us,
+        mode="frame",
+        essentials=essential_lines(deps, fields),
+        notes=support_lines(deps),
+        frame_label=FRAME_LABELS[which],
+    )
+    return text, warnings

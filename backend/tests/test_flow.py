@@ -452,7 +452,7 @@ def test_limite_por_operacao_e_modelo_sem_corte_silencioso(settings, db, store, 
     omni = _export(client, piloto, media_kind="video", model="video-omni", block_ids=[chosen["block_id"]])
     item = omni["items"][0]
     assert len(item["reference_versions"]) == 5 and item["excluded_references"] == []
-    assert any("mais do que o confirmado para Vídeo — Omni (4)" in w for w in item["reference_warnings"])
+    assert any("mais do que o confirmado para Vídeo — Omni 1.1 Flash (4)" in w for w in item["reference_warnings"])
     manifest_model = client.get(f"/api/flow-exports/{omni['id']}/package.zip")
     import io as _io
     import zipfile as _zip

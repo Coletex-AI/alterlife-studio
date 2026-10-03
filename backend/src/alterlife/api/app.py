@@ -1717,7 +1717,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             {"key": c.key, "operation": c.operation, "label": c.label, "max_references": c.max_references,
              "confirmed_references": c.confirmed_references, "note": c.note, "confirmed_clip_us": c.confirmed_clip_us,
              "max_clip_us": c.max_clip_us,
-             "clip_note": c.clip_note}
+             "clip_note": c.clip_note, "flow_label": c.flow_label or None, "durations_s": list(c.durations_s),
+             "costs_720p": {str(d): n for d, n in c.costs_720p}}
             for c in FLOW_CAPABILITIES
         ]  # fmt: skip
 
@@ -2531,7 +2532,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         option = unquote(request.headers.get("x-opcao", ""))
         file_id = unquote(request.headers.get("x-arquivo-id", "")) or None
         delivered = await run_in_threadpool(
-            asset_queue.deliver_option, db, store, link, attempt_id, option, bytes(body), file_id
+            asset_queue.deliver_option, db, store, link, attempt_id, option, bytes(body), file_id, settings
         )
         response.status_code = 201 if delivered.created else 200
         return delivered

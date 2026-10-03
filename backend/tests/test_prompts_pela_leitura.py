@@ -183,9 +183,11 @@ def test_revisao_em_conjunto_aprova_tudo_ou_nada_com_ator_agente(settings, db, s
     assert refused.status_code == 409
     assert agent.get(f"/api/projects/{piloto}/review-set?blocks={b0.id}").json()["items"] == view["items"]
     done = agent.post(f"/api/projects/{piloto}/review-set/approve",
-                      json={"block_ids": [b0.id], "items": [{k: i[k] for k in ("subject_type", "subject_id", "revision")} for i in view["items"]]})  # fmt: skip
+                      json={"block_ids": [b0.id], "items": [{k: i[k] for k in ("subject_type", "subject_id", "revision")} for i in view["items"]],
+                            "note": "Decisão do usuário, registrada pelo agente"})  # fmt: skip
     assert done.status_code == 200, done.text
     assert done.json()["failed"] == [] and "(agente)" in done.json()["message"]
+    assert "Nota: Decisão do usuário, registrada pelo agente" in done.json()["message"]  # a nota fica no histórico
     assert agent.get(f"/api/projects/{piloto}/review-set?blocks={b0.id}").json()["items"] == []
     entity = agent.get(f"/api/library/entities/{draft.id}").json()
     assert entity["review"]["state"] == "approved" and entity["review"]["last_decision"]["actor_kind"] == "agent"

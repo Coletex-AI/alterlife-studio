@@ -25,8 +25,11 @@ LINES = [  # cena de 10,22 s com 6 falas (como a cena 07 da novela), em µs abso
 
 
 def test_duracao_vem_do_perfil_e_oferece_dividir_ou_adaptar_sem_truncar():
-    omni = duration_fit(capability("video", "video-omni"), 10_220_000, 37_600_000, LINES)
-    # 8 s é o CONFIRMADO; o máximo do Omni não é conhecido: "acima do confirmado", não "não cabe".
+    import dataclasses
+
+    # Modelo com 8 s CONFIRMADO e máximo não conhecido (o Omni antes de 03/10/2026): "acima do confirmado", não "não cabe".
+    sem_maximo = dataclasses.replace(capability("video", "video-omni"), max_clip_us=None)
+    omni = duration_fit(sem_maximo, 10_220_000, 37_600_000, LINES)
     assert omni.status == "acima_do_confirmado" and omni.fits is None
     assert omni.confirmed_clip_us == 8_000_000 and omni.max_clip_us is None
     assert "o máximo não é conhecido" in omni.message and "Nada é cortado nem acelerado sozinho" in omni.message
@@ -37,7 +40,7 @@ def test_duracao_vem_do_perfil_e_oferece_dividir_ou_adaptar_sem_truncar():
     )
     assert "Adaptar o ritmo NÃO preserva as falas: elas somam 10,00 s" in omni.options[1]
     short = duration_fit(
-        capability("video", "video-omni"),
+        sem_maximo,
         9_000_000,
         0,
         [(0, 2_000_000, "Oi."), (5_000_000, 6_000_000, "Tchau.")],
@@ -48,10 +51,9 @@ def test_duracao_vem_do_perfil_e_oferece_dividir_ou_adaptar_sem_truncar():
     )
     unknown = duration_fit(capability("video", None), 10_220_000, 0, [])
     assert unknown.status == "nao_confirmada" and "nenhuma duração de clipe confirmada" in unknown.message
-    # Com máximo conhecido, passar dele é "não cabe"; abaixo dele, cabe.
-    import dataclasses
-
-    known = dataclasses.replace(capability("video", "video-omni"), max_clip_us=10_000_000)
+    # Com máximo conhecido (o Omni oferece até 10 s, 03/10/2026), passar dele é "não cabe"; abaixo dele, cabe.
+    known = capability("video", "video-omni")
+    assert known.max_clip_us == 10_000_000
     assert duration_fit(known, 10_220_000, 37_600_000, LINES).status == "nao_cabe"
     assert duration_fit(known, 9_000_000, 0, []).fits is True
     assert duration_fit(capability("video", "video-veo-fast"), 6_000_000, 0, []).fits is True
@@ -76,7 +78,11 @@ def test_pacote_mostra_falta_de_referencia_de_identidade_e_duracao(settings, db,
     assert "Consistência visual NÃO validada" in listing and "Referências de identidade:" in listing
     assert manifest["items"][0]["identity_gaps"] == item["identity_gaps"]
     fits = get_prompt(db, prompt.id).duration_fits
-    assert fits and fits[0]["model_label"] == "Omni, Veo Fast, Veo Lite" and fits[0]["fits"] is True
+    # Omni (até 10 s) e Veo (só 8 s) têm máximos diferentes desde 03/10/2026: dois grupos, pelo nome do Flow.
+    assert [(f["model_label"], f["fits"]) for f in fits] == [
+        ("Omni 1.1 Flash", True),
+        ("Veo 3.1 Fast, Veo 3.1 Lite", True),
+    ]
     assert "duração planejada" not in fits[0]["message"]
 
 

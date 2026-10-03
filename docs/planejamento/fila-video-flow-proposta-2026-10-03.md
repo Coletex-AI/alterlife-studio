@@ -1,4 +1,18 @@
-# Fila de VÍDEO no Flow pelo mesmo caminho (proposta, 03/10/2026 — não implementada)
+# Fila de VÍDEO no Flow pelo mesmo caminho (proposta, 03/10/2026)
+
+> **Implementada na rodada seguinte (03/10/2026), com a estratégia decidida pelo usuário, que muda esta proposta:**
+> - **Quadro inicial primeiro:** o vídeo de cada cena parte de um quadro inicial aprovado. Ele é gerado como imagem
+>   (grátis) pela fila de imagens, a partir do roteiro de produção, e aprovado na tela da cena.
+> - **Frames é o padrão:** o vídeo usa **Frames**, com o quadro como **Início** (e o final como **Fim**, se houver).
+>   Elementos fica como alternativa.
+> - **Configuração:** sempre **720p** e x1. Modelo e duração são escolhidos ao criar a fila.
+> - **Custo:** sai da tabela (Omni 1.1 Flash 4/6/8/10 s = 7/10/12/15; Veo 3.1 Lite/Fast/Quality 8 s = 10/20/100). É
+>   mostrado antes e conferido com o rótulo do Flow antes de iniciar e antes de cada envio; diferente → pausa sem
+>   enviar.
+> - **Arquivo:** o MP4 é conferido por ffprobe (contrato), e a montagem fica com o áudio original.
+>
+> O que segue é o texto da proposta, como foi escrito. O estado e os testes estão no `STATUS.md` (seção “Quadro
+> inicial da cena e fila de vídeo em Frames”) e na seção da extensão em `extensao/LEIA-ME.md`.
 
 **Objetivo:** gerar no Flow os vídeos das cenas a partir dos **pacotes de vídeo** do estúdio, como a fila de imagens já
 faz com os pacotes de imagens. O caminho é o mesmo: **modo direto** (Agente desligado), **entrada confiável** (Enter

@@ -140,7 +140,13 @@ def test_leitura_previa_e_inicio_so_com_a_caixa_conferindo(settings, db, store, 
 def test_fila_de_pacote_no_modo_direto_do_inicio_ao_fim(settings, db, store, piloto):  # noqa: F811
     client, ext, export, _ = _setup(settings, db, store, piloto)
     run = _create(client, piloto, export)
+    # Imagem é grátis em todos os modelos: custo indicado diferente de 0 não deixa iniciar.
     run = _probe(ext, run, cost_credits=2, cost_text="2 créditos")
+    refused = _start(client, run).json()["detail"]
+    assert refused["code"] == "flow_settings_differ" and "imagem é grátis" in refused["message"]
+    with db.transaction() as conn:  # a próxima leitura (o Flow corrigido) chega já
+        conn.execute("UPDATE asset_runs SET flow_seen_at = '2000-01-01T00:00:00.000Z' WHERE id = ?", (run["id"],))
+    run = _probe(ext, run, cost_credits=0, cost_text="0 créditos")
     run = _start(client, run).json()
     assert run["status"] == "running"
     task = ext.post("pacotes/proxima").json()
@@ -159,10 +165,10 @@ def test_fila_de_pacote_no_modo_direto_do_inicio_ao_fim(settings, db, store, pil
 
     run = _start(client, run).json()
     task = ext.post("pacotes/proxima").json()["task"]
-    _ready(ext, task, cost=2)
+    _ready(ext, task, cost=0)
     # sem linha de base: não envia
-    assert _event(ext, task, "sending", flow_project=FLOW_PROJECT, cost_credits=2)["abort"]
-    sending = {"flow_project": FLOW_PROJECT, "baseline": ["antigo-1", "antigo-2"], "cost_credits": 2}
+    assert _event(ext, task, "sending", flow_project=FLOW_PROJECT, cost_credits=0)["abort"]
+    sending = {"flow_project": FLOW_PROJECT, "baseline": ["antigo-1", "antigo-2"], "cost_credits": 0}
     assert _event(ext, task, "sending", **sending)["ok"]
     assert ext.post("pacotes/proxima").json()["action"] == "verify"  # reiniciou: só procura
     assert _event(ext, task, "sent", message="caixa esvaziou")["ok"]

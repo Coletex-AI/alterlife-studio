@@ -108,6 +108,44 @@ describe("modo direto do Flow pela fila", () => {
     expect(aberturas).toBe(2);
   });
 
+  it("vídeo: lê Frames, modelo, 720p, duração e o rótulo do custo; a conferência final (fresh) abre o menu de novo", async () => {
+    // Gatilho de vídeo como o Flow mostra (“Vídeo · 720p · 10s ▯ x1”): sem o modelo. O menu tem Frames/Elementos,
+    // o modelo, a resolução, a duração e “A geração vai usar N créditos”.
+    const velho = document.querySelector("button[aria-label='Gatilho de configurações']")!;
+    const gatilho = velho.cloneNode(false) as HTMLButtonElement;
+    gatilho.textContent = "Vídeo · 720p · 10s ▯ x1";
+    velho.replaceWith(gatilho);
+    let custo = 15;
+    let aberturas = 0;
+    gatilho.addEventListener("click", () => {
+      aberturas++;
+      const c = document.createElement("div");
+      c.className = "cdk-overlay-container";
+      c.innerHTML = `<div class="cdk-overlay-pane"><div role="dialog">
+        <button role="tab" aria-selected="false">Imagem</button><button role="tab" aria-selected="true">Vídeo</button>
+        <button role="tab" aria-selected="true">Frames</button><button role="tab" aria-selected="false">Elementos</button>
+        <button role="radio" aria-checked="false">16:9</button><button role="radio" aria-checked="true">9:16</button>
+        <button role="radio" aria-checked="true">x1</button>
+        <button>Omni 1.1 Flash</button>
+        <button role="radio" aria-checked="true">720p</button>
+        <button role="radio" aria-checked="false">8s</button><button role="radio" aria-checked="true">10s</button>
+        <div>A geração vai usar ${custo} créditos</div></div></div>`;
+      document.body.appendChild(c);
+    });
+    const l = load();
+    const lido = await call(l, { type: "AL_DIR_SETTINGS" });
+    expect(lido.settings).toEqual({ mode: "Vídeo", aspect: "9:16", count: 1, model: "Omni 1.1 Flash", video_mode: "Frames", resolution: "720p", duration_s: 10 });
+    expect(lido.cost_credits).toBe(15);
+    // Sem “fresh”, o gatilho igual reaproveita a leitura; com “fresh” (antes de enviar um vídeo), lê o menu de novo.
+    custo = 12;
+    expect((await call(l, { type: "AL_DIR_SETTINGS" })).cost_credits).toBe(15);
+    expect(aberturas).toBe(1);
+    const final = await call(l, { type: "AL_DIR_SETTINGS", fresh: true });
+    expect(aberturas).toBe(2);
+    expect(final.cost_credits).toBe(12);
+    expect(document.querySelector(".cdk-overlay-container")).toBeNull();
+  });
+
   it("caixa vazia ou diferente: o passo “enviar” recusa e nada é clicado", async () => {
     const envio = await call(load(), { type: "AL_DIR_SEND", text: "Imagem de referência — x", refs: 0 });
     expect(envio.ok).toBe(false);

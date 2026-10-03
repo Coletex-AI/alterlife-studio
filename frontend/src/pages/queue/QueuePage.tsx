@@ -2,7 +2,7 @@
 // extensão, a fila atual (criar, ler a caixa do Flow, iniciar, pausar, o andamento de cada item) e as filas anteriores.
 // “Gerar no Flow” (no cartão do pacote e na tela da cena) abre aqui com o pacote e os itens já escolhidos: criar a fila
 // continua não enviando nada, e só “Iniciar” deixa a extensão enviar.
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { api, errorMessage } from "../../api/client";
 import type { AssetRunView } from "../../api/types";
 import { FlowConnection } from "../../components/FlowConnection";
@@ -18,7 +18,8 @@ function PastRun({ run }: { run: AssetRunView }) {
   const files = run.items.flatMap((i) => i.attempts.flatMap((a) => a.results.map((r) => r.file_name).filter(Boolean)));
   return (
     <li data-testid="queue-past-run">
-      <span className="mono">{run.export_code}</span> · {formatDateTime(run.created_at)} · <strong>{run.status_label}</strong> ·{" "}
+      <span className="mono">{run.export_code}</span>
+      {run.source && run.source !== "asset" ? ` (${run.source_label})` : ""} · {formatDateTime(run.created_at)} · <strong>{run.status_label}</strong> ·{" "}
       {run.items.map((i) => `${i.item_code} ${i.status_label}`).join("; ")}
       {files.length > 0 && <span className="muted"> · chegaram: {files.join(", ")}</span>}
     </li>
@@ -29,8 +30,16 @@ export function QueuePage({ projectId, packId, itemCodes }: { projectId: string;
   const [version, setVersion] = useState(0);
   const workspace = useResource(() => api.getProject(projectId), `${projectId}:fila`);
   const exports = useResource(() => api.listAssetExports(projectId), `${projectId}:fila-pacotes:${version}`);
+  const sceneExports = useResource(() => api.listFlowExports(projectId), `${projectId}:fila-pacotes-cenas:${version}`);
+  const results = useResource(() => api.listResults(projectId), `${projectId}:fila-resultados:${version}`);
+  const capabilities = useResource(() => api.flowCapabilities(), "flow-capabilities");
   const runs = useResource(() => api.assetQueueList(projectId), `${projectId}:fila-historico:${version}`);
   const status = useFlowStatus(projectId);
+  // Cenas com quadro inicial aprovado: em Frames, só elas vão ao vídeo.
+  const framesReady = useMemo(
+    () => new Set((results.data ?? []).filter((r) => r.frame === "inicio" && r.status === "approved" && r.block_id).map((r) => r.block_id as string)),
+    [results.data],
+  );
 
   if (!workspace.data) {
     return (
@@ -47,7 +56,7 @@ export function QueuePage({ projectId, packId, itemCodes }: { projectId: string;
   }
   const current = status.run;
   const past = (runs.data ?? []).filter((r) => r.id !== current?.id);
-  const chosenPack = packId ? (exports.data ?? []).find((e) => e.id === packId) : null;
+  const chosenPack = packId ? [...(exports.data ?? []), ...(sceneExports.data ?? [])].find((e) => e.id === packId) : null;
   return (
     <div className="page queue-page">
       <ProjectCrumbs projectId={projectId} name={workspace.data.project.name} page="Fila do Flow" />
@@ -55,7 +64,8 @@ export function QueuePage({ projectId, packId, itemCodes }: { projectId: string;
         <div>
           <h1>Fila do Flow</h1>
           <p className="page-header__lead">
-            A extensão AlterLife Flow, no seu Edge, gera as imagens dos pacotes no Flow, um item por vez, e traz os resultados para revisar na
+            A extensão AlterLife Flow, no seu Edge, gera no Flow as imagens dos pacotes da Biblioteca, os quadros das cenas (imagem, grátis) e
+            o vídeo das cenas (em Frames, a partir do quadro inicial aprovado; pago), um item por vez, e traz os resultados para revisar na
             tela da cena. Criar a fila não envia nada; só <strong>Iniciar</strong>, com a confirmação de gasto, deixa a extensão enviar.
           </p>
         </div>
@@ -72,6 +82,9 @@ export function QueuePage({ projectId, packId, itemCodes }: { projectId: string;
       <AssetQueuePanel
         projectId={projectId}
         exports={exports.data ?? []}
+        sceneExports={sceneExports.data ?? []}
+        capabilities={capabilities.data ?? []}
+        framesReady={framesReady}
         initialExportId={packId}
         initialCodes={itemCodes}
         onChanged={() => setVersion((v) => v + 1)}
@@ -87,7 +100,8 @@ export function QueuePage({ projectId, packId, itemCodes }: { projectId: string;
         </details>
       )}
       <p className="small muted">
-        Os pacotes de imagens ficam na <NavLink to={paths.library(projectId)}>Biblioteca</NavLink>; os resultados, para revisar, na{" "}
+        Os pacotes de imagens ficam na <NavLink to={paths.library(projectId)}>Biblioteca</NavLink>; os das cenas (quadro e vídeo) e os
+        resultados, para revisar, na{" "}
         <NavLink to={paths.scene(projectId)}>tela de cada cena</NavLink>.
       </p>
     </div>

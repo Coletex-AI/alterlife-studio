@@ -1,0 +1,273 @@
+"""Fila do Flow a partir das CENAS: quadro inicial (imagem) e vídeo em Frames, contra a extensão SIMULADA.
+
+Cobre:
+- o quadro inicial sai do prompt aprovado (o instante de “Começa:”, quem aparece, o enquadramento), sem cadastro novo,
+  como pacote de imagem da cena;
+- a fila de quadros: o resultado volta como resultado da cena (revisão na tela da cena); aprovado, não ocupa o lugar do
+  resultado final da cena nem entra na montagem;
+- a fila de vídeo em Frames: só com o quadro inicial APROVADO (vai como Início); 720p, x1, modelo e duração escolhidos
+  ao criar, com o custo da tabela conferido com o rótulo do Flow; o MP4 é conferido pelo ffprobe (720p, duração e
+  áudio registrado) e entra com o áudio original preservado na montagem.
+"""
+
+from __future__ import annotations
+
+import hashlib
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+
+from alterlife.api.app import create_app
+from alterlife.domain.asset_queue import FlowSettings
+from alterlife.domain.library import ReferenceAttach
+from alterlife.domain.models import Decision, ReviewState, SubjectType
+from alterlife.domain.prompts import PromptFieldsPatch
+from alterlife.library.service import attach_reference, record_library_decision, upload_reference_image
+from alterlife.production.asset_queue import video_contract
+from alterlife.production.flow import approved_results
+from alterlife.prompts.service import get_prompt, record_prompt_decision
+from midia_sintetica import _run, needs_ffmpeg
+from test_biblioteca import png
+from test_fila_flow import BASE, FLOW_PROJECT, FakeExtension
+from test_prompts import _apoio_onde_falta, _criar, _entidade, piloto  # noqa: F401 - fixture
+
+ACTION = (
+    "Onde: Sala da casa, papel de parede florido.\n"
+    "O que acontece: O 6 verde abre a porta e sorri.\n"
+    "Começa: O 6 verde, de pé, segura a maçaneta da porta azul.\n"
+    "Termina: O 6 verde sorri para a câmera.\n"
+    "Atuação:\n"
+    "• 6 verde [Antes da transformação]: o que se vê: Segura a maçaneta; Sorri · emoção a transmitir: Alegria.\n"
+    "Objetos: Porta azul."
+)
+IMAGE = {"mode": "Imagem", "aspect": "9:16", "count": 1, "model": "Nano Banana Pro"}
+VIDEO = {"mode": "Vídeo", "video_mode": "Frames", "aspect": "9:16", "count": 1, "model": "Omni 1.1 Flash",
+         "resolution": "720p", "duration_s": 4}  # fmt: skip
+
+
+def _cena(settings, db, store, piloto):  # noqa: F811
+    six = _entidade(db, store, piloto, "6 verde")
+    asset = upload_reference_image(db, store, piloto, png(72, 128, (30, 160, 30))).asset
+    ref = attach_reference(db, store, six.id, ReferenceAttach(asset_id=asset.id, caption="6 verde frente"))
+    record_library_decision(
+        db, store, SubjectType.LIBRARY_REFERENCE, ref.id, ref.revision, Decision.APPROVED, "Coletex"
+    )
+    _apoio_onde_falta(db, piloto)
+    prompt = _criar(db, store, piloto, 1, fields=PromptFieldsPatch(
+        camera="Plano médio, câmera parada na altura dos olhos.", style="Animação 3D.", action=ACTION))  # fmt: skip
+    outcome = record_prompt_decision(db, prompt.id, prompt.revision, Decision.APPROVED, "Coletex")
+    assert outcome.review.state == ReviewState.APPROVED
+    client = TestClient(create_app(settings), base_url=BASE)
+    code = client.post("/api/flow-ponte/codigo").json()["code"]
+    ext = FakeExtension(client)
+    assert ext.pair(code).status_code == 201
+    ext.beat()
+    return client, ext, get_prompt(db, prompt.id)
+
+
+def _export(client, project, **body):
+    response = client.post(f"/api/projects/{project}/flow/exports", json=body)
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+def _queue(client, ext, project, export, source, expected, probe_cost):
+    run = client.post(f"/api/projects/{project}/fila-pacote",
+                      json={"export_id": export["id"], "item_codes": ["B01"], "source": source, "expected": expected})  # fmt: skip
+    assert run.status_code == 201, run.text
+    run = run.json()
+    answer = ext.post("pacotes/proxima").json()
+    assert answer["action"] == "probe"
+    seen = {k: v for k, v in expected.items()}
+    run = ext.post(f"pacotes/filas/{run['id']}/leitura",
+                   {"settings_seen": seen, "agent_on": False, "cost_credits": probe_cost,
+                    "cost_text": f"{probe_cost} créditos"}).json()  # fmt: skip
+    return run
+
+
+def _start(client, run):
+    return client.post(f"/api/filas-pacote/{run['id']}/acao", json={
+        "action": "start", "expected_revision": run["revision"], "confirm_spend": True, "flow_project": FLOW_PROJECT})  # fmt: skip
+
+
+def _event(ext, task, state, **extra):
+    return ext.post(f"pacotes/tentativas/{task['attempt_id']}/eventos", {"state": state, **extra}).json()
+
+
+def _send(ext, task, seen, cost):
+    """Da leitura ao envio aceito, com os anexos na ordem (e os espaços Início/Fim, no vídeo)."""
+    _prepare(ext, task, seen, cost)
+    sending = {
+        "flow_project": FLOW_PROJECT,
+        "baseline": ["antigo"],
+        "cost_credits": cost,
+        "settings_seen": seen,
+    }
+    assert _event(ext, task, "sending", **sending)["ok"]
+    assert _event(ext, task, "sent", message="aceito pelo Enter confiável")["ok"]
+
+
+def _prepare(ext, task, seen, cost):
+    assert _event(ext, task, "checking")["ok"]
+    assert _event(ext, task, "attaching", settings_seen=seen, agent_on=False, cost_credits=cost)["ok"]
+    attached = []
+    for ref in task["references"]:
+        data = ext.client.post(ref["url"], headers=ext.headers()).content
+        assert hashlib.sha256(data).hexdigest() == ref["sha256"]
+        attached.append({"index": ref["index"], "sha256": ref["sha256"], "name": ref["upload_name"],
+                         "file_id": f"anexo-{ref['index']}", "slot": ref["slot"]})  # fmt: skip
+    assert _event(ext, task, "ready_to_send", attached=attached)["ok"]
+
+
+def _results(ext, task, key, text):
+    url = f"pacotes/tentativas/{task['attempt_id']}/resultados"
+    seen = {"key": key, "edit_id": "ed-1", "file_id": "arq-1", "history_text": text,
+            "history_ref_count": len(task["references"]),
+            "history_ref_ids": [f"anexo-{r['index']}" for r in task["references"]]}  # fmt: skip
+    decision = ext.post(url, {"results": [seen], "done": True}).json()
+    assert decision["decision"] == "download", decision
+    return decision
+
+
+def _deliver(client, ext, task, key, data):
+    files = f"/api/ponte/pacotes/tentativas/{task['attempt_id']}/arquivos"
+    got = client.post(files, content=data, headers=ext.headers(**{"x-opcao": key, "x-arquivo-id": "arq-1"}))
+    assert got.status_code in (200, 201), got.text
+    assert ext.post(f"pacotes/tentativas/{task['attempt_id']}/concluir").json()["state"] == "done"
+    return got.json()
+
+
+def _video(path: Path, size: str, seconds: float) -> bytes:
+    """MP4 sintético (com áudio) no tamanho pedido."""
+    _run(["-f", "lavfi", "-t", f"{seconds}", "-i", f"testsrc2=size={size}:rate=24", "-f", "lavfi", "-t",
+          f"{seconds}", "-i", "sine=frequency=330:sample_rate=16000", "-c:v", "libx264", "-preset", "ultrafast",
+          "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "64k", "-shortest", str(path)])  # fmt: skip
+    return path.read_bytes()
+
+
+def test_quadro_inicial_sai_do_roteiro_aprovado_como_pacote_de_imagem_da_cena(settings, db, store, piloto):  # noqa: F811
+    client, _ext, prompt = _cena(settings, db, store, piloto)
+    frame = _export(client, piloto, media_kind="image", frame="inicio", block_ids=[prompt.block_id])
+    item = frame["items"][0]
+    assert frame["frame"] == "inicio"
+    text = item["text"]
+    assert text.startswith("Quadro inicial da cena 01")
+    assert "O 6 verde, de pé, segura a maçaneta da porta azul." in text  # o instante de “Começa:”
+    assert "• 6 verde [Antes da transformação]: Segura a maçaneta" in text  # o primeiro gesto
+    assert "Enquadramento: Plano médio, câmera parada na altura dos olhos." in text
+    assert "Termina:" not in text and "Falas (pt-BR)" not in text and "Duração planejada" not in text
+    assert any("Quadro inicial do prompt está vazio" in w for w in item["reference_warnings"])
+    assert item["reference_versions"]  # o elenco vai como apoio
+    final = _export(client, piloto, media_kind="image", frame="fim", block_ids=[prompt.block_id])
+    assert "O 6 verde sorri para a câmera." in final["items"][0]["text"] and final["frame"] == "fim"
+    exports = {x["id"]: x for x in client.get(f"/api/projects/{piloto}/flow/exports").json()}
+    assert exports[frame["id"]]["superseded_by"] is None  # o quadro final não substitui o inicial
+    refused = client.post(f"/api/projects/{piloto}/flow/exports",
+                          json={"media_kind": "video", "frame": "inicio", "block_ids": [prompt.block_id]})  # fmt: skip
+    assert refused.status_code == 422
+
+
+@needs_ffmpeg
+def test_quadro_aprovado_vira_inicio_do_video_em_frames_com_custo_e_contrato(
+    settings,
+    db,
+    store,
+    piloto,  # noqa: F811
+    tmp_path,
+):
+    client, ext, prompt = _cena(settings, db, store, piloto)
+    frame = _export(client, piloto, media_kind="image", frame="inicio", block_ids=[prompt.block_id])
+    video = _export(client, piloto, media_kind="video", model="video-omni", block_ids=[prompt.block_id])
+
+    # Vídeo em Frames sem quadro inicial aprovado: a fila nem é criada.
+    early = client.post(f"/api/projects/{piloto}/fila-pacote", json={
+        "export_id": video["id"], "item_codes": ["B01"], "source": "scene_video", "expected": VIDEO})  # fmt: skip
+    assert early.status_code == 422 and "Sem quadro inicial aprovado" in early.text
+
+    # 1. Fila do quadro inicial (imagem, grátis).
+    run = _queue(client, ext, piloto, frame, "scene_image", IMAGE, 0)
+    assert run["source"] == "scene_image" and run["items"][0]["block_id"] == prompt.block_id
+    assert _start(client, run).status_code == 200
+    task = ext.post("pacotes/proxima").json()["task"]
+    assert task["queue_source"] == "scene_image" and task["media"] == "image"
+    assert task["text"] == frame["items"][0]["text"] and task["references"]
+    _send(ext, task, IMAGE, 0)
+    _results(ext, task, "quadro-1", task["text"])
+    delivered = _deliver(client, ext, task, "quadro-1", png(768, 1376, (200, 120, 120)))
+    assert delivered["file_name"] == f"AL-{frame['code']}-B01_tentativa1.png"
+    results = client.get(f"/api/projects/{piloto}/flow/results").json()
+    still = next(r for r in results if r["id"] == delivered["result_id"])
+    assert (
+        still["frame"] == "inicio"
+        and still["block_id"] == prompt.block_id
+        and still["status"] == "needs_review"
+    )
+    approved = client.post(f"/api/flow-results/{still['id']}/decision", json={
+        "expected_revision": still["revision"], "decision": "provisional", "note": "quadro inicial aprovado"})  # fmt: skip
+    assert approved.status_code == 200, approved.text
+    with db.read() as conn:  # o quadro aprovado não é o resultado da cena (fora da montagem)
+        assert prompt.block_id not in approved_results(conn, piloto)
+
+    # 2. Fila de vídeo em Frames: o quadro aprovado vai como Início; custo da tabela (Omni 4 s = 7).
+    assert ext.post("pacotes/proxima").json()["action"] in ("wait", "probe")  # a fila do quadro se fecha
+    wrong = _queue(client, ext, piloto, video, "scene_video", VIDEO, 10)
+    refused = _start(client, wrong).json()["detail"]
+    assert (
+        refused["code"] == "flow_settings_differ"
+        and "custo 10 crédito(s) (pela tabela: 7)" in refused["message"]
+    )
+    client.post(
+        f"/api/filas-pacote/{wrong['id']}/acao",
+        json={"action": "stop", "expected_revision": wrong["revision"]},
+    )
+    run = _queue(client, ext, piloto, video, "scene_video", VIDEO, 7)
+    assert run["expected"]["cost_credits"] == 7 and run["expected"]["resolution"] == "720p"
+    assert _start(client, run).status_code == 200
+    task = ext.post("pacotes/proxima").json()["task"]
+    assert task["media"] == "video" and [r["slot"] for r in task["references"]] == ["inicio"]
+    data = ext.client.post(task["references"][0]["url"], headers=ext.headers()).content
+    assert hashlib.sha256(data).hexdigest() == still["sha256"]  # o Início é o quadro aprovado
+    # Rótulo do Flow diferente na hora do envio: pausa sem enviar.
+    assert _event(ext, task, "checking")["ok"]
+    differ = _event(ext, task, "attaching", settings_seen=VIDEO, agent_on=False, cost_credits=12)
+    assert differ["abort"] and "pela tabela: 7" in differ["message"]
+    run = client.get(f"/api/projects/{piloto}/fila-pacote").json()
+    assert run["status"] == "paused" and not run["items"][0]["attempts"][-1]["may_have_spent"]
+    run = _start(client, run).json()
+    task = ext.post("pacotes/proxima").json()["task"]
+    # Leitura logo antes do clique (com os anexos): o modelo mudou no Flow — o botão do vídeo não mostra o modelo.
+    _prepare(ext, task, VIDEO, 7)
+    swapped = {**VIDEO, "model": "Veo 3.1 Lite", "duration_s": 8}
+    refused = _event(ext, task, "sending", flow_project=FLOW_PROJECT, baseline=["antigo"], cost_credits=10,
+                     settings_seen=swapped)  # fmt: skip
+    assert (
+        refused["abort"]
+        and "modelo Veo 3.1 Lite" in refused["message"]
+        and "Nada foi enviado" in refused["message"]
+    )
+    run = client.get(f"/api/projects/{piloto}/fila-pacote").json()
+    assert run["status"] == "paused" and not run["items"][0]["attempts"][-1]["may_have_spent"]
+    run = _start(client, run).json()
+    task = ext.post("pacotes/proxima").json()["task"]
+    _send(ext, task, VIDEO, 7)
+    _results(ext, task, "video-1", task["text"])
+    delivered = _deliver(client, ext, task, "video-1", _video(tmp_path / "ok.mp4", "720x1280", 4))
+    assert delivered["file_name"] == f"AL-{video['code']}-B01_tentativa1.mp4"
+    attempt = client.get(f"/api/projects/{piloto}/fila-pacote").json()["items"][0]["attempts"][-1]
+    assert attempt["results"][0]["contract"].startswith("confere: 720×1280 · 4.0")
+    assert "com áudio" in attempt["results"][0]["contract"]
+    result = next(
+        r
+        for r in client.get(f"/api/projects/{piloto}/flow/results").json()
+        if r["id"] == delivered["result_id"]
+    )
+    assert result["media_kind"] == "video" and result["frame"] is None and result["audio_default"] == "mute"
+
+
+def test_contrato_do_mp4_e_puro():
+    expected = FlowSettings(**VIDEO)
+    assert video_contract(expected, 720, 1280, 4_010_000, True, "ok", None)[0]
+    ok, text = video_contract(expected, 144, 256, 2_000_000, False, "ok", None)
+    assert not ok and "144×256 (esperado 720×1280, 720p)" in text and "duração 2.00 s (esperado 4 s)" in text
+    assert "sem áudio" in text
+    assert not video_contract(expected, 720, 1280, 4_000_000, None, "unchecked", None)[0]

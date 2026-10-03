@@ -16,7 +16,7 @@ const item = (code: string, stale: string | null = null) =>
 const PACK = { id: "x1", code: "2ba76e", items: [item("R02"), item("R03"), item("R04", "o prompt de imagem mudou depois deste pacote")] } as unknown as AssetExportView;
 const BRIDGE = { links: [{ id: "l", online: true, flow_open: true, flow_project: FLOW }], requests: [], available: true, flow_open: true } as unknown as BridgeStatus;
 const EXPECTED = { mode: "Imagem", aspect: "9:16", count: 1, model: "Nano Banana Pro" } as const;
-const SEEN = { settings: { ...EXPECTED }, agent_on: false, cost_credits: 2, cost_text: "2 créditos", flow_project: FLOW, message: null };
+const SEEN = { settings: { ...EXPECTED }, agent_on: false, cost_credits: 0, cost_text: "0 créditos", flow_project: FLOW, message: null };
 const RUN = {
   id: "r1", project_id: PROJECT, export_id: "x1", export_code: "2ba76e", status: "ready", status_label: "pronta (nada enviado)", pause_reason: null,
   max_attempts: 1, expected: EXPECTED, flow_seen: null, flow_seen_at: null, flow_project: null, revision: 1, created_at: "", updated_at: "",
@@ -63,7 +63,7 @@ describe("fila no Flow a partir de um pacote (modo direto)", () => {
     renderApp(<AssetQueuePanel projectId={PROJECT} exports={[PACK]} onChanged={() => {}} />);
     const seen = await screen.findByTestId("asset-queue-seen");
     expect(seen).toHaveTextContent("Nano Banana Pro");
-    expect(seen).toHaveTextContent("custo indicado: 2 créditos por envio");
+    expect(seen).toHaveTextContent("custo indicado: 0 créditos por envio");
     expect(seen).toHaveTextContent("Agente desligado");
     const start = screen.getByRole("button", { name: "Iniciar" });
     expect(start).toBeDisabled();

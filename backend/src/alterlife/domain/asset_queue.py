@@ -14,7 +14,9 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
+
+from .flow_capabilities import video_cost, video_model
 
 AssetRunStatus = Literal["ready", "running", "paused", "stopped", "done"]
 AssetItemState = Literal["waiting", "retry", "skipped", "blocked", "finished"]
@@ -58,14 +60,51 @@ IMAGE_MODELS = ("Nano Banana Pro", "Nano Banana 2", "Nano Banana 2 Lite")
 
 
 class FlowSettings(BaseModel):
-    """Configurações da caixa da grade (modo direto). A extensão só LÊ e confere; nunca muda nem salva."""
+    """Configurações da caixa da grade (modo direto). A extensão só LÊ e confere; nunca muda nem salva.
 
-    mode: Literal["Imagem"] = "Imagem"
+    Imagem: grátis em todos os modelos (informado pelo usuário em 03/10/2026). Vídeo: sempre **720p**, x1; o modelo e a
+    duração escolhidos ao criar a fila definem o custo esperado (tabela em ``flow_capabilities``), conferido com o rótulo
+    do Flow (“A geração vai usar N créditos”) antes de iniciar e antes de cada envio.
+    """
+
+    mode: Literal["Imagem", "Vídeo"] = "Imagem"
+    video_mode: Literal["Frames", "Elementos"] | None = Field(
+        default=None,
+        description="Vídeo: Frames (quadro inicial/final como Início/Fim) — o padrão — ou Elementos.",
+    )
     aspect: Literal["16:9", "4:3", "1:1", "3:4", "9:16"] = "9:16"
-    count: int = Field(default=1, ge=1, le=4, description="Quantidade por envio (x1 a x4).")
+    count: int = Field(default=1, ge=1, le=4, description="Quantidade por envio (x1 a x4; vídeo: x1).")
     model: str = Field(
         default="Nano Banana Pro", max_length=60, description="O mesmo das imagens já aprovadas."
     )
+    resolution: Literal["720p"] | None = Field(default=None, description="Vídeo: sempre 720p.")
+    duration_s: int | None = Field(default=None, ge=1, le=60, description="Vídeo: duração escolhida (s).")
+    cost_credits: int | None = Field(
+        default=None, ge=0, description="Custo esperado por envio (calculado: imagem 0; vídeo pela tabela)."
+    )
+
+    @model_validator(mode="after")
+    def _video_rules(self) -> FlowSettings:
+        if self.mode == "Imagem":
+            if self.video_mode or self.resolution or self.duration_s:
+                raise ValueError("Formato de vídeo, resolução e duração só valem para vídeo.")
+            self.cost_credits = 0
+            return self
+        cap = video_model(self.model)
+        if cap is None:
+            raise ValueError(
+                f"Modelo de vídeo desconhecido: {self.model}. Use Omni 1.1 Flash ou Veo 3.1 Lite/Fast/Quality."
+            )
+        if self.duration_s not in cap.durations_s:
+            durations = ", ".join(f"{d} s" for d in cap.durations_s)
+            raise ValueError(f"{cap.flow_label} tem {durations}; escolha uma dessas durações.")
+        if self.count != 1:
+            raise ValueError("Vídeo vai x1 (um envio por cena).")
+        self.video_mode = self.video_mode or "Frames"
+        self.resolution = "720p"
+        self.model = cap.flow_label
+        self.cost_credits = video_cost(cap.flow_label, self.duration_s)
+        return self
 
 
 class AssetRunCreate(BaseModel):
@@ -73,6 +112,18 @@ class AssetRunCreate(BaseModel):
     item_codes: list[str] = Field(min_length=1, max_length=MAX_ASSET_RUN_ITEMS)
     max_attempts: int = Field(default=1, ge=1, le=3, description="Envios por item (cada envio traz x1 a x4).")
     expected: FlowSettings = Field(default_factory=FlowSettings)
+    source: Literal["asset", "scene_image", "scene_video"] = Field(
+        default="asset",
+        description="asset: pacote de imagens da Biblioteca; scene_image: quadros das cenas; scene_video: vídeo das cenas.",
+    )
+
+    @model_validator(mode="after")
+    def _source_matches_mode(self) -> AssetRunCreate:
+        if (self.source == "scene_video") != (self.expected.mode == "Vídeo"):
+            raise ValueError(
+                "Vídeo das cenas pede o modo Vídeo; imagem (Biblioteca ou quadros) pede o modo Imagem."
+            )
+        return self
 
 
 class AssetRunAction(BaseModel):
@@ -109,6 +160,10 @@ class AssetResultView(BaseModel):
     height: int | None
     mime: str | None
     history_check: str | None
+    contract: str | None = Field(
+        default=None,
+        description="Vídeo: o contrato conferido no arquivo (ffprobe): resolução, duração e áudio.",
+    )
 
 
 class AssetAttemptView(BaseModel):
@@ -140,6 +195,8 @@ class AssetRunItemView(BaseModel):
     variant_name: str | None
     entity_id: str | None = None
     variant_id: str | None = None
+    block_id: str | None = Field(default=None, description="Quadro ou vídeo da cena: o bloco (cena) do item.")
+    block_position: int | None = None
     references: int
     state: str
     status_label: str
@@ -153,6 +210,8 @@ class AssetRunView(BaseModel):
     project_id: str
     export_id: str
     export_code: str
+    source: Literal["asset", "scene_image", "scene_video"] = "asset"
+    source_label: str = "pacote de imagens da Biblioteca"
     status: str
     status_label: str
     pause_reason: str | None
@@ -180,11 +239,16 @@ class AssetBridgeReference(BaseModel):
         description="Nome do arquivo no Flow: inclui o hash do conteúdo (reaproveitar sem trocar)."
     )
     url: str
+    slot: Literal["inicio", "fim"] | None = Field(
+        default=None, description="Vídeo em Frames: o espaço da caixa (Início ou Fim) onde a imagem entra."
+    )
 
 
 class AssetBridgeTask(BaseModel):
     source: Literal["asset_item"] = "asset_item"
     mode: Literal["direto"] = "direto"
+    queue_source: Literal["asset", "scene_image", "scene_video"] = "asset"
+    media: Literal["image", "video"] = "image"
     attempt_id: str
     run_id: str
     project_id: str

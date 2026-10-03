@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from ..production.returns import CriterionIn, ResultStages, TaskRequirements
 
@@ -116,6 +116,11 @@ class FlowExportView(BaseModel):
     )
     superseded_by_code: str | None = None
     superseded_at: str | None = None
+    frame: Literal["inicio", "fim"] | None = Field(
+        default=None,
+        description="Pacote de QUADRO da cena (início ou fim), para o vídeo em Frames; o resultado aprovado não é o "
+        "resultado final da cena nem entra na montagem.",
+    )
 
 
 class FlowExportCreate(BaseModel):
@@ -147,6 +152,17 @@ class FlowExportCreate(BaseModel):
         description="Bloco → estratégia confirmada agora para a duração planejada diferente da cena (adaptar o "
         "ritmo ou dividir). Sem decisão, a exportação dessa cena é recusada.",
     )
+    frame: Literal["inicio", "fim"] | None = Field(
+        default=None,
+        description="Só imagem: o QUADRO inicial (ou final) da cena, como imagem parada, a partir do prompt aprovado "
+        "(o instante de “Começa:”/“Termina:” e o enquadramento). O aprovado vai como Início/Fim do vídeo em Frames.",
+    )
+
+    @model_validator(mode="after")
+    def _frame_only_image(self) -> FlowExportCreate:
+        if self.frame is not None and self.media_kind != "image":
+            raise ValueError("Quadro inicial/final é um pacote de imagem.")
+        return self
 
 
 class GenerationResultView(BaseModel):
@@ -196,6 +212,9 @@ class GenerationResultView(BaseModel):
     created_at: str
     decided_kind: str | None = Field(
         default=None, description="human | agent | None (decisão anterior a 0025: tipo não registrado)."
+    )
+    frame: Literal["inicio", "fim"] | None = Field(
+        default=None, description="Resultado de um pacote de QUADRO da cena (início ou fim), não o resultado final."
     )
     audio_default: str | None = Field(
         default=None,

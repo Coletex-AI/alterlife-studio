@@ -558,6 +558,12 @@ export interface FlowCapability {
   /** Máximo conhecido do modelo (µs); null = não conhecido. */
   max_clip_us?: number | null;
   clip_note?: string;
+  /** Nome do modelo como o Flow mostra (vídeo: “Omni 1.1 Flash”, “Veo 3.1 Lite”…). */
+  flow_label?: string | null;
+  /** Vídeo: durações que o Flow oferece (s). */
+  durations_s?: number[];
+  /** Vídeo a 720p, x1: créditos por duração (s → créditos), informados pelo usuário. Imagem é grátis. */
+  costs_720p?: Record<string, number>;
 }
 
 export interface DurationFit {
@@ -1314,7 +1320,12 @@ export interface FlowExport {
   superseded_by?: string | null;
   superseded_by_code?: string | null;
   superseded_at?: string | null;
+  /** Pacote de QUADRO da cena (imagem parada do início ou do fim): o aprovado vai ao vídeo em Frames. */
+  frame?: FrameSlot | null;
 }
+
+/** Quadro da cena: início ou fim (Frames do Flow). */
+export type FrameSlot = "inicio" | "fim";
 
 export interface GenerationResult {
   id: string;
@@ -1355,9 +1366,11 @@ export interface GenerationResult {
   created_at: string;
   /** human | agent | null (decisão antiga: tipo não registrado). */
   decided_kind?: string | null;
-  /** Política de áudio padrão na montagem: preserve (resultado novo) ou null/mute (anterior). */
+  /** Política de áudio padrão na montagem: preserve (resultado novo), mute (vídeo da fila: áudio original) ou null (anterior). */
   audio_default?: string | null;
   stages?: ResultStages | null;
+  /** Resultado de um pacote de QUADRO da cena (início ou fim): não é o resultado final nem entra na montagem. */
+  frame?: FrameSlot | null;
 }
 
 // ------------------------------------------------------------------ montagem (etapa 6)
@@ -1717,13 +1730,25 @@ export interface AssetExportView {
   note: string;
 }
 
-/** Configurações da caixa da grade do Flow (modo direto, Agente desligado): a extensão só LÊ e confere. */
+/**
+ * Configurações da caixa da grade do Flow (modo direto, Agente desligado): a extensão só LÊ e confere.
+ * Imagem é grátis; vídeo é sempre 720p, x1, com o custo da tabela conferido com o rótulo do Flow.
+ */
 export interface FlowSettings {
-  mode?: "Imagem";
+  mode?: "Imagem" | "Vídeo";
+  /** Vídeo: Frames (quadro inicial/final como Início/Fim) — o padrão — ou Elementos. */
+  video_mode?: "Frames" | "Elementos" | null;
   aspect: "16:9" | "4:3" | "1:1" | "3:4" | "9:16";
   count: number;
   model: string;
+  resolution?: "720p" | null;
+  duration_s?: number | null;
+  /** Calculado pelo estúdio: imagem 0; vídeo pela tabela. */
+  cost_credits?: number | null;
 }
+
+/** De onde vêm os itens da fila do Flow. */
+export type QueueSource = "asset" | "scene_image" | "scene_video";
 
 /** Leitura da caixa pela extensão, sem enviar: configurações, Agente e custo indicado pelo Flow. */
 export interface FlowSeen {
@@ -1745,6 +1770,8 @@ export interface AssetResultView {
   height: number | null;
   mime: string | null;
   history_check: string | null;
+  /** Vídeo: contrato do arquivo conferido com ffprobe (resolução, duração, áudio). */
+  contract?: string | null;
 }
 
 export interface AssetAttemptView {
@@ -1774,6 +1801,9 @@ export interface AssetRunItemView {
   /** Item do elenco (para a tela da cena mostrar o andamento e os resultados deste item). */
   entity_id?: string | null;
   variant_id?: string | null;
+  /** Quadro ou vídeo da cena: a cena do item. */
+  block_id?: string | null;
+  block_position?: number | null;
   references: number;
   state: string;
   status_label: string;
@@ -1788,6 +1818,8 @@ export interface AssetRunView {
   project_id: string;
   export_id: string;
   export_code: string;
+  source?: QueueSource;
+  source_label?: string;
   status: "ready" | "running" | "paused" | "stopped" | "done";
   status_label: string;
   pause_reason: string | null;
