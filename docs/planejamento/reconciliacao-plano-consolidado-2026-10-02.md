@@ -205,6 +205,13 @@ narrativa. Tudo sai pela Esteira, com decisões e aprovações agrupadas.
    - ~~**rever uma decisão de imagem pela tela:** só pela API~~ — **feito na rodada 3.2** (seção “Imagem principal
      por aparência” na Esteira, com escolha atual, cenas, prévia do que desatualiza e histórico; validado na cópia
      de ensaio: preparar → apoio, apoio → retirar, de volta a preparar);
+   - **situação no fim de 03/10/2026:**
+     - retorno externo implementado e validado só com arquivos sintéticos;
+     - validação audiovisual real **pendente**;
+     - **atuação do Antigravity encerrada** pelo usuário (resultado audiovisual não atendeu; arquivos não importados
+       como entrega aprovada; experimento não retomado);
+     - **nenhuma geração nova nem integração com o Colab** nesta etapa;
+     - próxima etapa: simplificação do Estúdio (tela por cena), em `docs/planejamento/tela-da-cena-2026-10-03.md`;
    - **retorno da geração externa (03/10/2026):** ver `docs/planejamento/retorno-externo-2026-10-03.md` e o STATUS.
      Implementado e validado pela interface numa cópia de ensaio, com arquivos sintéticos (importação, ligação manual,
      recibo, bloqueios, aprovação do agente, política de áudio); qualidade audiovisual **não validada** — espera os

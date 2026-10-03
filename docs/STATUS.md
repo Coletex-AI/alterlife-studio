@@ -1,6 +1,6 @@
 # STATUS — AlterLife Studio
 
-Fonte da verdade para retomada. Atualizado em 03/10/2026 (esteira entregue; **rodada 3 — adaptação —**, **rodada 3.1 — referência por aparência, dependências de imagens e títulos —** e **rodada 3.2 — idade da aparência e rever decisões pela Esteira — encerradas**: validadas pela interface nas cenas 06–08 até o pacote de vídeo `73e425` e o pacote de imagens `47c94d`; **retorno da geração externa entregue e ajustado** (uso provisório × revisão concluída; exigências da tarefa; [ajustes](#ajustes-do-retorno--uso-provisório--revisão-concluída-e-exigências-da-tarefa-03102026--encerrada); importar, verificar e revisar pela interface; validado só em cópia de ensaio com arquivos sintéticos; [seção](#retorno-da-geração-externa--importar-verificar-e-revisar-pela-interface-03102026--entregue)); imagens e vídeo reais pendentes; ver [a rodada 3.2](#rodada-32--idade-da-aparência-e-rever-decisões-pela-esteira-03102026--encerrada), [a rodada 3.1](#rodada-31--referência-por-aparência-dependências-de-imagens-e-títulos-de-produção-03102026--encerrada) e [a rodada 3](#adaptação-com-elenco-próprio-ou-reutilizado-rodada-3-03102026--rodada-encerrada)). **O usuário autorizou seguir com todas as etapas que não
+Fonte da verdade para retomada. Atualizado em 03/10/2026 (**[situação no fim do dia](#situação-em-03102026-fim-do-dia--antigravity-encerrado-próxima-etapa-simplificação-do-estúdio): retorno externo validado só com arquivos sintéticos; validação audiovisual real pendente; Antigravity encerrado; sem geração nem Colab nesta etapa; próxima etapa proposta: tela por cena**; esteira entregue; **rodada 3 — adaptação —**, **rodada 3.1 — referência por aparência, dependências de imagens e títulos —** e **rodada 3.2 — idade da aparência e rever decisões pela Esteira — encerradas**: validadas pela interface nas cenas 06–08 até o pacote de vídeo `73e425` e o pacote de imagens `47c94d`; **retorno da geração externa entregue e ajustado** (uso provisório × revisão concluída; exigências da tarefa; [ajustes](#ajustes-do-retorno--uso-provisório--revisão-concluída-e-exigências-da-tarefa-03102026--encerrada); importar, verificar e revisar pela interface; validado só em cópia de ensaio com arquivos sintéticos; [seção](#retorno-da-geração-externa--importar-verificar-e-revisar-pela-interface-03102026--entregue)); imagens e vídeo reais pendentes; ver [a rodada 3.2](#rodada-32--idade-da-aparência-e-rever-decisões-pela-esteira-03102026--encerrada), [a rodada 3.1](#rodada-31--referência-por-aparência-dependências-de-imagens-e-títulos-de-produção-03102026--encerrada) e [a rodada 3](#adaptação-com-elenco-próprio-ou-reutilizado-rodada-3-03102026--rodada-encerrada)). **O usuário autorizou seguir com todas as etapas que não
 dependem do Windows e deixar as validações no Windows para o final.** As **etapas 4 (MCP e direção por voz), 5
 (Flow assistido) e 6 (montagem) foram entregues e testadas na nuvem** ([etapa 4](#etapa-4--mcp-e-direção-por-voz--entrega-02102026),
 [etapa 5](#etapa-5--flow-assistido--entrega-02102026), [etapa 6](#etapa-6--montagem-linha-do-tempo-prévia-e-capcut--entrega-02102026)),
@@ -1410,6 +1410,20 @@ do lote. Backups automáticos: `studio-v20-20261003T040118Z` antes da migração
 - **Cenas 01–05:** têm próxima ação na esteira (prévia da Biblioteca com "noite de chuva" e "bicho na janela", prompts
   04/05 desatualizados). Ficaram fora desta validação.
 - **Outras 33 cenas:** sem leitura; a esteira mostra "a esteira não inventa a cena".
+
+### Situação em 03/10/2026 (fim do dia) — Antigravity encerrado; próxima etapa: simplificação do Estúdio
+
+- **Retorno externo:** implementado (`cb68add` e `695a7b3`) e **validado só com arquivos sintéticos**, numa cópia de
+  ensaio. Isso cobre importação, ligação manual, recibo, verificação técnica, exigências da tarefa, uso provisório ×
+  revisão concluída e política de áudio.
+- **Validação audiovisual real: pendente.** Nenhum resultado real foi importado, revisado ou montado pelo retorno
+  externo.
+- **Antigravity: atuação encerrada pelo usuário.** O resultado audiovisual não atendeu ao pedido. Os arquivos dele
+  **não** são importados como entrega aprovada, e o experimento não é retomado.
+- **Nesta etapa não há nova geração nem integração com o Colab.** O agente não assume o Colab.
+- **Próxima etapa (proposta, não implementada):** uma tela por cena reunindo roteiro de produção, elenco e aparências,
+  referências, falas e próximo passo, sobre História, Biblioteca, Prompts e Esteira. Ver
+  [`docs/planejamento/tela-da-cena-2026-10-03.md`](planejamento/tela-da-cena-2026-10-03.md).
 
 ### Ajustes do retorno — uso provisório × revisão concluída e exigências da tarefa (03/10/2026) — ENCERRADA
 

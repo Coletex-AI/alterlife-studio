@@ -149,3 +149,13 @@ Pedido do usuário depois de `cb68add`:
 
 Validação pela interface numa cópia de ensaio, com arquivos sintéticos: `pesquisa\retorno-externo-r33\`
 (`02-percurso.cjs/.log`, capturas). A qualidade audiovisual continua não validada.
+
+## 6. Situação no fim de 03/10/2026
+
+- **Implementado e validado só com arquivos sintéticos:** o retorno externo (`cb68add` e `695a7b3`), numa cópia de
+  ensaio.
+- **Validação audiovisual real: pendente.** Nenhum resultado real foi importado, revisado ou montado.
+- **Antigravity: atuação encerrada pelo usuário.** O resultado audiovisual não atendeu ao pedido. Os arquivos dele não
+  são importados como entrega aprovada, e o experimento não é retomado.
+- **Nesta etapa, nenhuma geração nova e nenhuma integração com o Colab.** O agente não assume o Colab.
+- **Próxima etapa:** simplificação do Estúdio (tela por cena), em `tela-da-cena-2026-10-03.md`.
