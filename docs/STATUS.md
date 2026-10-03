@@ -1187,6 +1187,30 @@ Achados no percurso e corrigidos na hora:
 - **Prévia de trecho no modo adaptação:** a voz da fala dona entra no começo do clipe do dono, sem os 0,22 s de
   antecipação. A montagem não desloca o áudio gerado; o prompt e o aviso dizem isso.
 
+### Teste às cegas da 2.3 — preparação (03/10/2026)
+
+- **Pacote `L-b9aa53`** das cenas 06–08 da novela de ensaio, montado e baixado **pela interface** (página História,
+  instância do agente): `pesquisa/teste-as-cegas/analise-novela-ensaio-tecnico-L-b9aa53.zip` (1,2 MB; 16 frames,
+  15 falas).
+- **Conferido no zip:**
+  - 16 frames com SHA-256 iguais;
+  - 15 falas com texto completo e intervalo original. "Ninguém jamais viu o novo rei." aparece ligada às cenas 07 e
+    08; "Você acha que o rei vai gostar de mim?" traz o intervalo inteiro até 60,19 s, depois do fim da cena 08;
+  - cada cena com `limites_e_cortes` (corte de imagem em 28,00, 38,00 e 48,00 s);
+  - o frame de 37,73 s marcado `outro_plano` ("provavelmente ainda o plano da cena 06");
+  - Biblioteca, leituras e contexto aceitos (`09f7887a`), instruções (regras 10 e 11), modelo e esquema da resposta.
+- **Sem resposta:** nenhuma resposta foi produzida nesta sessão; nada importado nem aceito. Roteiro do usuário (mensagem
+  para a conversa nova, onde salvar `resposta-L-b9aa53.json`, importar e conferir): `pesquisa/teste-as-cegas/ROTEIRO.md`.
+- **Cenas 06–08 no projeto real:** revisão 2 cada, limite 06/07 em 37,60 s (a fala "Anda logo." cabe inteira na 07).
+  Não mudar essas cenas entre exportar e importar.
+- **Limitação registrada:**
+  - a antecipação de áudio de 0,22 s (corte em J 06/07) é **conservada como informação** no prompt ("a voz entra 0,22 s
+    antes do início desta cena"), mas **não é reproduzida no vídeo** no modo adaptação;
+  - a montagem põe o áudio gerado no começo do clipe da cena dona, sem deslocá-lo para antes do corte;
+  - conservar a informação não equivale a reproduzi-la. Reproduzir exigiria a montagem deslocar o áudio gerado sobre o
+    fim da cena anterior (não implementado; decisão de produto pendente).
+- Nenhuma mudança de produto, geração ou push nesta tarefa.
+
 ## Encerramento do ensaio do piloto — 02/10/2026
 
 **Decisão de Coletex:** encerrar os testes do piloto e seguir com o desenvolvimento. O cartaz `b683f8` e um novo vídeo
@@ -1407,7 +1431,8 @@ custo a definir depois, sem serviço pago. Não é dependência da etapa 3. Índ
 
 ## Próxima ação
 
-0. **Agora:** [bloqueios D1–D5 resolvidos](#bloqueios-da-revisão-integrada--d1-a-d5-03102026-madrugada) (vínculo confirmado sem escolha repetida, estratégia de duração na exportação, só direção no texto de geração, propostas superadas, fala que atravessa o limite). Aguardando você: o teste às cegas (separado) e as decisões de direção da novela.
+0. **Agora:** [teste às cegas da 2.3 preparado](#teste-às-cegas-da-23--preparação-03102026) (pacote `L-b9aa53`, cenas 06–08; roteiro em `pesquisa/teste-as-cegas/ROTEIRO.md`). Aguardando você: enviar a uma conversa nova do Claude, importar e conferir.
+   Antes: [bloqueios D1–D5 resolvidos](#bloqueios-da-revisão-integrada--d1-a-d5-03102026-madrugada) (vínculo confirmado sem escolha repetida, estratégia de duração na exportação, só direção no texto de geração, propostas superadas, fala que atravessa o limite). Aguardando você: o teste às cegas (separado) e as decisões de direção da novela.
    Antes: [revisão integrada 2.1–2.4](#revisão-integrada-das-entregas-21-24-0203102026-noite) feita (contexto por mudança, versão antiga conferida no aceite, corte × limite no Estúdio e no pacote, três correções do percurso). Aguardando você: o roteiro curto, o teste às cegas, a leitura `L-d0db5b` e as decisões D1–D5.
    Antes: rodada 2 — 2.1, 2.2, 2.4, [pendências da 2.4](#pendências-da-24--correções-antes-da-23-02102026-noite) e **[2.3 entregues](#entrega-23--pacote-de-análise-para-o-claude-sem-mcp--entregue-02102026-noite)** (pacote de análise sem MCP; quem aprovou na Biblioteca/Prompts; duração confirmada × máxima). Aguardando você: o teste às cegas do pacote numa conversa nova do Claude e a revisão da leitura `L-d0db5b`. Pendentes de direção: imagens “Moça”, divisão da cena 07, prompts 04/05.
 1. **Claude:** aguardando o usuário depois das [correções da revisão de `bf35a4a`](#correções-da-revisão-de-bf35a4a--02102026).

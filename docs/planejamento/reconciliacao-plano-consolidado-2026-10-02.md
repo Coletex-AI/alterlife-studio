@@ -46,7 +46,7 @@ Estado conferido na revisão integrada de 03/10/2026 (código, testes e percurso
 
 ### O que realmente falta (03/10/2026, depois dos bloqueios D1–D5)
 
-1. **Teste às cegas** do pacote numa conversa nova do Claude (claude.ai): validação separada, ainda não feita.
+1. **Teste às cegas** do pacote numa conversa nova do Claude (claude.ai): **preparado** em 03/10/2026 (pacote `L-b9aa53`, cenas 06–08, montado pela interface; roteiro em `pesquisa/teste-as-cegas/ROTEIRO.md`). Falta o usuário enviar, importar e conferir.
 2. **Decisões de direção da novela real** (não são código):
    - limite 06/07: manter 37,60 s ou levar ao corte em 38,00 s pelo Estúdio, que agora mostra a evidência e o bloco dono
      da fala;
@@ -54,8 +54,9 @@ Estado conferido na revisão integrada de 03/10/2026 (código, testes e percurso
    - o prompt 07: o texto antigo tem marcas da análise; propor de novo pela leitura, decidir as dúvidas e tirar a
      origem do frame;
    - imagens "Moça", prompts 04/05, leitura `L-d0db5b`.
-3. **Aberto, sem decisão de produto:** no modo adaptação, a voz de uma fala que começa antes da cena entra no começo do
-   clipe dono, sem a antecipação original. A montagem não desloca o áudio gerado; o prompt e os avisos dizem isso.
+3. **Aberto, sem decisão de produto:** a antecipação de áudio (ex.: 0,22 s em “Anda logo.”, corte em J 06/07) é
+   conservada como informação no prompt, mas **não é reproduzida no vídeo** no modo adaptação: a montagem põe o áudio
+   gerado no começo do clipe dono. Conservar a informação não equivale a reproduzi-la.
 4. **Complemento da rodada 1:** delegação registrada e revogável; os três modos (manual/lote/delegado).
 5. **Windows:** a lista acumulada do STATUS (atualizador com a cópia real, CapCut real, Flow real).
 
