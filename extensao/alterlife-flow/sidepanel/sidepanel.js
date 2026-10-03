@@ -535,9 +535,9 @@
       await eventoPacote(tarefa, "error", { message: preparo.error || "Não consegui preparar a caixa do comando." });
       return;
     }
-    const subidos = preparo.attached.filter((a) => a.subiu).length;
-    registrar(`${tarefa.file_prefix}: ${preparo.attached.length} imagem(ns) de apoio na caixa, carregada(s) (${subidos} subida(s) agora, ${preparo.attached.length - subidos} já no projeto); texto conferido.`, "ok");
-    const anexos = preparo.attached.map((a) => ({ index: a.index, sha256: a.sha256, name: a.name, file_id: a.file_id }));
+    const comoEntrou = preparo.attached.map((a) => `${a.name}: ${a.metodo}`).join("; ");
+    registrar(`${tarefa.file_prefix}: ${preparo.attached.length} imagem(ns) de apoio na caixa, carregada(s) (${comoEntrou}); texto conferido.`, "ok");
+    const anexos = preparo.attached.map((a) => ({ index: a.index, sha256: a.sha256, name: a.name, file_id: a.file_id, metodo: a.metodo }));
     if (!(await eventoPacote(tarefa, "ready_to_send", { attached: anexos })).ok) return;
 
     // Custo com os anexos na caixa e linha de base da grade, imediatamente antes do aviso.

@@ -114,6 +114,10 @@ class AssetAttemptView(BaseModel):
     message: str | None
     stage: str | None
     settings_seen: dict | None
+    attached: list[dict] = Field(
+        default_factory=list,
+        description="Anexos conferidos na caixa: nome, id do arquivo e como entrou (projeto, soltar, colar…).",
+    )
     results: list[AssetResultView] = Field(default_factory=list)
     timings: dict[str, str | None] = Field(
         default_factory=dict, description="Clique, aceitação, primeiro resultado, fim e downloads (ISO)."

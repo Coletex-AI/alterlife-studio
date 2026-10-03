@@ -4,8 +4,11 @@
  * Usa só a caixa da GRADE (flow-base-prompt-box fora da do Agente e da de edição). Cada mensagem faz UMA etapa e
  * devolve o que viu; a ordem é do painel, e o “vou enviar” do estúdio vem imediatamente antes do clique em
  * “Iniciar geração” (clicar já gera e gasta). Travas:
- *  - um único ponto de clique (`clicar`), por motivos listados; nunca “Salvar”, “Enviar mídia”, “Tentar novamente”,
- *    “Agente” nem apagar; o botão de enviar só no passo “enviar”;
+ *  - um único ponto de clique (`clicar`), por motivos listados; nunca “Salvar”, “Tentar novamente”, “Agente” nem
+ *    apagar; “Enviar mídia” só para subir uma imagem de apoio com a escolha de arquivo capturada; o botão de enviar
+ *    só no passo “enviar”;
+ *  - subida da imagem de apoio (quando não está no projeto): soltar na caixa → colar no campo → “Enviar mídia”, cada
+ *    um conferido antes do seguinte;
  *  - configurações: lê o “Gatilho de configurações”; se precisar abrir o menu, só lê e fecha (Esc), sem escolher nada;
  *  - resultados: só blocos novos da grade (fora da linha de base); o editor da mídia é aberto só para ler o histórico
  *    e o endereço do arquivo exibido, e a página volta à grade;
@@ -46,11 +49,19 @@
     return null;
   }
 
-  /** Único lugar que clica. Recusa a lista proibida; o botão de enviar só com o motivo “enviar”. */
+  // “Enviar mídia” só com a captura da escolha de arquivo armada (nunca abre a janela do Windows).
+  const SUBIR = "subir a imagem de apoio por “Enviar mídia” (captura armada)";
+  let capturaArmada = false;
+
+  /**
+   * Único lugar que clica. Recusa a lista proibida (“Enviar mídia” só com a captura armada); o botão de enviar só com
+   * o motivo “enviar”.
+   */
   function clicar(el, motivo) {
     if (!el) throw new Error("não achei o elemento para " + motivo);
     const r = rotulo(el);
-    if (S.neverClick.test(r)) throw new Error(`recusei clicar em “${r}” (${motivo})`);
+    const subirPermitido = motivo === SUBIR && capturaArmada && /^enviar m[ií]dia$/i.test(r);
+    if (S.neverClick.test(r) && !subirPermitido) throw new Error(`recusei clicar em “${r}” (${motivo})`);
     const ehEnviar = !!el.closest("flow-generate-icon-button") || /iniciar gera/i.test(r);
     if (ehEnviar !== (motivo === "enviar")) {
       throw new Error(ehEnviar ? `recusei clicar no botão de enviar fora do envio (${motivo})` : "o botão de envio não é o esperado");
@@ -205,38 +216,138 @@
     return achadas.length === 1 ? achadas[0] : null;
   }
 
-  /**
-   * Um anexo, passo a passo, conferindo cada passo: abrir o seletor → achar o recurso pelo nome exato (ou subir o
-   * arquivo) → selecionar → “Incluir no comando” se o clique não tiver anexado → exatamente +1 anexo → imagem do anexo
-   * carregada. Qualquer passo sem confirmação para tudo antes do envio.
-   */
-  async function anexar(box, ref) {
-    const antes = anexos(box).length;
-    const mais1 = () => anexos(box).length === antes + 1;
-    clicar(box.querySelector(S.addButton), "abrir o seletor de recursos");
-    const seletor = await esperar(() => document.querySelector(S.pickerContent), 6000);
+  /** Abre o seletor de recursos (+) e devolve o painel e a busca. */
+  async function abrirSeletor() {
+    let seletor = document.querySelector(S.pickerContent);
+    if (!seletor) {
+      clicar(caixa()?.querySelector(S.addButton), "abrir o seletor de recursos");
+      seletor = await esperar(() => document.querySelector(S.pickerContent), 6000);
+    }
     if (!seletor) throw new Error("o seletor de recursos não abriu");
     const busca = seletor.querySelector(S.pickerSearch);
     if (!busca) throw new Error("não achei “Pesquisar recursos” no seletor");
+    return { seletor, busca };
+  }
+
+  async function fecharSeletor() {
+    if (document.querySelector(S.pickerContent)) fecharMenu();
+    await esperar(() => !document.querySelector(S.pickerContent), 3000);
+  }
+
+  /** Procura o recurso pelo nome exato no seletor. Achou: devolve a linha (seletor aberto). Não: fecha o seletor. */
+  async function acharPorNome(ref, ms) {
+    const { seletor, busca } = await abrirSeletor();
     escrever(busca, ref.name);
-    let opcao = await esperar(() => opcaoPorNome(seletor, ref.name), 3000);
-    let subiu = false;
-    let entrou = false;
-    if (!opcao) {
-      // Não está no projeto: entrega o arquivo à entrada de arquivo do seletor (sem clicar em “Enviar mídia”).
-      // CAMINHO NÃO VALIDADO NO FLOW REAL: é o ponto a provar no piloto. Depois de subir, aceita (a) o anexo entrar
-      // sozinho, (b) uma linha com o nome exato ou (c) exatamente UMA linha nova na lista sem filtro.
+    const opcao = await esperar(() => opcaoPorNome(seletor, ref.name), ms);
+    if (opcao) return opcao;
+    escrever(busca, "");
+    await fecharSeletor();
+    return null;
+  }
+
+  /** Seleciona a linha; se o clique não anexou, “Incluir no comando”. Confere +1 anexo. */
+  async function incluirOpcao(opcao, ref, mais1) {
+    clicar(opcao, "selecionar o recurso");
+    if (await esperar(mais1, 2500)) return;
+    const incluir = await esperar(() => {
+      const painel = document.querySelector(S.pickerDetail);
+      return painel && Array.from(painel.querySelectorAll("button")).find((b) => S.includeText.test(norm(textOf(b))));
+    }, 5000);
+    if (!incluir) throw new Error(`selecionei ${ref.name}, mas não apareceu “Incluir no comando”`);
+    clicar(incluir, "incluir no comando");
+    if (!(await esperar(mais1, 8000))) throw new Error(`o anexo ${ref.name} não entrou na caixa (+1 anexo não confirmado)`);
+  }
+
+  /** Elemento mais interno à vista com “Adicionar referência” (a área que o Flow mostra ao arrastar um arquivo). */
+  function zonaDeSoltar() {
+    const re = /adicionar refer[êe]ncia/i;
+    const achados = Array.from(document.querySelectorAll("body *")).filter((e) => re.test(e.textContent || "") && visivel(e));
+    return achados.find((e) => !Array.from(e.children).some((c) => re.test(c.textContent || ""))) || null;
+  }
+
+  /** (a) Solta o arquivo na caixa do comando, como um arraste do Windows. */
+  async function soltarNaCaixa(file, mais1) {
+    const dt = new DataTransfer();
+    dt.items.add(file);
+    const inicio = editor(caixa()) || caixa();
+    const evento = (tipo, el) => {
+      const r = el.getBoundingClientRect();
+      el.dispatchEvent(new DragEvent(tipo, {
+        bubbles: true, cancelable: true, composed: true, dataTransfer: dt,
+        clientX: r.left + r.width / 2, clientY: r.top + r.height / 2,
+      }));  // prettier-ignore
+    };
+    evento("dragenter", inicio);
+    evento("dragover", inicio);
+    // O Flow troca a caixa pela área “Adicionar referência”: solta nela, se aparecer.
+    const zona = await esperar(zonaDeSoltar, 1500, 100);
+    const alvo = zona || inicio;
+    if (zona) {
+      evento("dragenter", alvo);
+      evento("dragover", alvo);
+    }
+    evento("drop", alvo);
+    if (await esperar(mais1, 15000, 250)) return "anexou";
+    // Sem anexo: desfaz o arraste para a caixa voltar.
+    const resto = zonaDeSoltar();
+    if (resto) {
+      evento("dragleave", resto);
+      document.dispatchEvent(new DragEvent("dragend", { bubbles: true, dataTransfer: dt }));
+    }
+    if (!(await esperar(() => caixa() && !zonaDeSoltar(), 3000))) throw new Error("a área “Adicionar referência” não sumiu");
+    return zona ? "a área “Adicionar referência” apareceu, mas o anexo não entrou" : "a área “Adicionar referência” não apareceu";
+  }
+
+  /** (b) Cola o arquivo no campo do comando. */
+  async function colarArquivo(file, mais1) {
+    const ed = editor(caixa());
+    if (!ed) throw new Error("não achei o campo do comando");
+    ed.focus();
+    const dt = new DataTransfer();
+    dt.items.add(file);
+    ed.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
+    if (await esperar(mais1, 15000, 250)) return "anexou";
+    if (norm(textOf(ed))) {
+      // O colar deixou texto (ex.: o nome do arquivo) no NOSSO campo: limpa e confere.
+      ed.focus();
+      document.execCommand("selectAll", false);
+      document.execCommand("delete", false);
+      if (norm(textOf(ed))) throw new Error("o colar deixou texto na caixa e não consegui limpar");
+    }
+    return "o colar não criou anexo";
+  }
+
+  /**
+   * (c) “Enviar mídia” com a escolha de arquivo capturada: o service worker arma, no mundo da página, a captura da
+   * entrada de arquivo que o Flow cria (click/showPicker de input file, clique em rótulo, showOpenFilePicker), sem abrir
+   * a janela do Windows; o arquivo vai à página por postMessage. A captura dura no máximo 20 s e é sempre desarmada.
+   */
+  async function enviarMidiaCapturado(file, ref, mais1) {
+    const armado = await chrome.runtime.sendMessage({ type: "AL_ARM_FILE_CAPTURE", ms: 20000 });
+    if (!armado?.ok) throw new Error("não consegui preparar a captura do arquivo (" + (armado?.error || "sem resposta") + ")");
+    capturaArmada = true;
+    try {
+      window.postMessage({ __alterlifeArquivo: true, file }, "*");
+      const { seletor, busca } = await abrirSeletor();
       escrever(busca, "");
       await sleep(300);
       const vistas = new Set(opcoes(seletor).map(chaveOpcao));
-      const entrada = seletor.querySelector("input[type='file']") || document.querySelector("flow-add-menu input[type='file']");
-      if (!entrada) throw new Error("não achei a entrada de arquivo do seletor de recursos (subida ainda não validada no Flow real)");
-      const blob = await (await fetch(ref.dataUrl)).blob();
-      const dt = new DataTransfer();
-      dt.items.add(new File([blob], ref.name, { type: blob.type || "image/jpeg" }));
-      entrada.files = dt.files;
-      entrada.dispatchEvent(new Event("change", { bubbles: true }));
-      subiu = true;
+      const botao = Array.from(seletor.querySelectorAll("button")).find((b) => /^enviar m[ií]dia$/i.test(rotulo(b)) || /^enviar m[ií]dia$/i.test(norm(textOf(b))));
+      if (!botao) throw new Error("não achei “Enviar mídia” no seletor");
+      clicar(botao, SUBIR);
+      const html = document.documentElement;
+      const tipo = await esperar(() => html.getAttribute("data-alterlife-captura"), 5000, 100);
+      if (!tipo) return "“Enviar mídia” não criou entrada de arquivo que desse para capturar";
+      if (tipo === "input") {
+        const entrada = document.querySelector("input[type='file'][data-alterlife-captura]");
+        if (!entrada) throw new Error("a entrada de arquivo capturada sumiu");
+        const dt = new DataTransfer();
+        dt.items.add(file);
+        entrada.files = dt.files;
+        entrada.dispatchEvent(new Event("input", { bubbles: true }));
+        entrada.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+      // Sobe: o anexo entra sozinho, ou aparece a linha com o nome exato, ou exatamente UMA linha nova.
       const achado = await esperar(() => {
         if (mais1()) return { anexou: true };
         const porNome = opcaoPorNome(seletor, ref.name);
@@ -244,33 +355,73 @@
         const novas = opcoes(seletor).filter((o) => !vistas.has(chaveOpcao(o)));
         return novas.length === 1 && novas[0].querySelector("img")?.complete ? { opcao: novas[0] } : null;
       }, 90000, 400);
-      if (!achado) throw new Error(`o arquivo ${ref.name} não apareceu no seletor depois de subir`);
-      entrou = !!achado.anexou;
-      opcao = achado.opcao || null;
+      if (!achado) return `o arquivo foi entregue (${tipo}), mas não apareceu no seletor`;
+      if (achado.opcao) await incluirOpcao(achado.opcao, ref, mais1);
+      return "anexou";
+    } finally {
+      capturaArmada = false;
+      document.documentElement.removeAttribute("data-alterlife-captura");
+      await chrome.runtime.sendMessage({ type: "AL_DISARM_FILE_CAPTURE" }).catch(() => {});
     }
-    if (!entrou) {
-      clicar(opcao, "selecionar o recurso");
-      // Às vezes o primeiro clique já anexa; senão, conferir a prévia e “Incluir no comando”.
-      entrou = !!(await esperar(mais1, 2500));
-      if (!entrou) {
-        const incluir = await esperar(() => {
-          const painel = document.querySelector(S.pickerDetail);
-          return painel && Array.from(painel.querySelectorAll("button")).find((b) => S.includeText.test(norm(textOf(b))));
-        }, 5000);
-        if (!incluir) throw new Error(`selecionei ${ref.name}, mas não apareceu “Incluir no comando”`);
-        clicar(incluir, "incluir no comando");
-        entrou = !!(await esperar(mais1, 8000));
+  }
+
+  const METODOS = [
+    ["soltar na caixa", (file, ref, mais1) => soltarNaCaixa(file, mais1)],
+    ["colar no campo", (file, ref, mais1) => colarArquivo(file, mais1)],
+    ["Enviar mídia (entrada capturada)", (file, ref, mais1) => enviarMidiaCapturado(file, ref, mais1)],
+  ];
+
+  /**
+   * Um anexo, conferindo cada passo. Primeiro o recurso pelo NOME EXATO no projeto (seleção, “Incluir no comando” se
+   * preciso). Se não estiver lá, sobe o arquivo tentando, nesta ordem, soltar na caixa, colar no campo e “Enviar mídia”
+   * com a entrada capturada; cada método é conferido (+1 anexo, ou o nome exato no seletor) antes do seguinte. No fim:
+   * exatamente +1 anexo e a imagem do anexo carregada. Subir não gasta crédito; nada aqui clica em “Iniciar geração”.
+   */
+  async function anexar(ref) {
+    const antes = anexos(caixa()).length;
+    const mais1 = () => anexos(caixa()).length === antes + 1;
+    let metodo = "já no projeto (nome exato)";
+    let subiu = false;
+    const doProjeto = await acharPorNome(ref, 3000);
+    if (doProjeto) await incluirOpcao(doProjeto, ref, mais1);
+    else {
+      const blob = await (await fetch(ref.dataUrl)).blob();
+      const file = new File([blob], ref.name, { type: blob.type || "image/jpeg" });
+      const tentativas = [];
+      let ok = false;
+      for (const [nome, subir] of METODOS) {
+        if (anexos(caixa()).length !== antes) throw new Error("a caixa mudou durante a subida (anexo a mais): confira à mão");
+        let r;
+        try {
+          r = await subir(file, ref, mais1);
+        } catch (e) {
+          r = String(e?.message || e);
+        }
+        if (r === "anexou") {
+          metodo = nome;
+          ok = true;
+          break;
+        }
+        // Não anexou: o arquivo pode ter ido para o projeto mesmo assim — procura pelo nome antes de subir de novo.
+        const depois = await acharPorNome(ref, 2000).catch(() => null);
+        if (depois) {
+          await incluirOpcao(depois, ref, mais1);
+          metodo = `${nome} (achado no seletor)`;
+          ok = true;
+          break;
+        }
+        tentativas.push(`${nome}: ${r}`);
       }
+      if (!ok) throw new Error(`não consegui subir a imagem de apoio ${ref.name} — ${tentativas.join("; ")}.`);
+      subiu = true;
     }
-    if (!entrou) throw new Error(`o anexo ${ref.name} não entrou na caixa (+1 anexo não confirmado)`);
     await sleep(300);
-    if (anexos(box).length !== antes + 1) throw new Error("entrou mais de um anexo de uma vez");
-    const chip = anexos(box)[antes];
-    if (!(await esperar(() => anexoCarregado(chip), 60000, 250))) throw new Error(`a imagem do anexo ${ref.name} não carregou`);
-    if (document.querySelector(S.pickerContent)) fecharMenu();
-    await esperar(() => !document.querySelector(S.pickerContent), 3000);
+    if (anexos(caixa()).length !== antes + 1) throw new Error("entrou mais de um anexo de uma vez");
+    const chip = anexos(caixa())[antes];
+    if (!(await esperar(() => anexoCarregado(chip), 90000, 250))) throw new Error(`a imagem do anexo ${ref.name} não carregou`);
+    await fecharSeletor();
     const img = chip.querySelector("img");
-    return { subiu, file_id: idDoArquivo(img && (img.currentSrc || img.src)) };
+    return { subiu, metodo, file_id: idDoArquivo(img && (img.currentSrc || img.src)) };
   }
 
   async function colarTexto(box, texto) {
@@ -296,11 +447,12 @@
     }
     const anexados = [];
     for (const ref of refs) {
-      const r = await anexar(box, ref);
-      anexados.push({ index: ref.index, sha256: ref.sha256, name: ref.name, subiu: r.subiu, file_id: r.file_id });
+      const r = await anexar(ref);
+      anexados.push({ index: ref.index, sha256: ref.sha256, name: ref.name, subiu: r.subiu, metodo: r.metodo, file_id: r.file_id });
     }
-    await colarTexto(box, text);
-    return { ok: true, attached: anexados, anexos: anexos(box).length };
+    if (norm(textOf(editor(caixa())))) throw new Error("apareceu texto na caixa durante os anexos; nada foi enviado");
+    await colarTexto(caixa(), text);
+    return { ok: true, attached: anexados, anexos: anexos(caixa()).length };
   }
 
   // ── envio ─────────────────────────────────────────────────────────────────────────────────────────────────

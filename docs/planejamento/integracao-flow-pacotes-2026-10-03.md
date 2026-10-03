@@ -264,8 +264,13 @@ gerador, e o histórico da mídia guarda o comando. **Um caminho só:** o modo A
    - **Caixa vazia:** se a caixa tiver texto ou anexos de antes, para sem mexer (limpe à mão).
    - **Anexos, cada passo conferido:**
      - abre o seletor e procura o **nome exato** `alterlife-<quem>-<hash de 10>.jpg`;
-     - se não achar, entrega o arquivo à entrada de arquivo do seletor, sem clicar em “Enviar mídia”, e aceita a linha
-       com o nome ou exatamente uma linha nova;
+     - se não achar, sobe o arquivo (versão `1.5.3-alterlife.5`, depois do primeiro envio real parar aqui: no Flow
+       real o seletor não tem entrada de arquivo pronta). Tenta, nesta ordem:
+       1. soltar o arquivo na caixa (área “Adicionar referência”);
+       2. colar o arquivo no campo;
+       3. “Enviar mídia” com a escolha de arquivo capturada no mundo da página, sem abrir a janela do Windows.
+     - cada método é conferido (+1 anexo, ou a linha com o nome exato, ou exatamente uma linha nova) antes do
+       seguinte; o método que funcionou fica registrado no item. Nenhum funcionou → para antes do envio, nada gasto;
      - seleciona; se o clique não anexou, clica em “Incluir no comando”;
      - exige **exatamente +1 anexo** e a imagem do anexo carregada;
      - guarda o id do arquivo do anexo (`/image/<uuid>`).
@@ -357,7 +362,8 @@ não prova que o MP4 é recuperável.
 - **Agente:** como o Agente ligado aparece na caixa (a extensão considera ligado quando a caixa do Agente está à
   vista).
 - **Anexos:**
-  - **a subida pela entrada de arquivo: ninguém validou. É o ponto a provar no piloto**;
+  - **a subida:** o 1º envio real mostrou que o seletor não tem entrada de arquivo pronta. Os três métodos novos
+    (soltar, colar, “Enviar mídia” capturado) passaram no Flow simulado, mas **nenhum foi validado no Flow real**;
   - se o recurso subido fica com o nome do arquivo (para o reaproveitamento pelo nome);
   - se o anexo continua na caixa depois do envio (a fila exige caixa vazia no item seguinte).
 - **Resultados:**

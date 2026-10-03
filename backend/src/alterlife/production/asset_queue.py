@@ -179,6 +179,7 @@ def _attempt_view(conn: sqlite3.Connection, row: sqlite3.Row) -> AssetAttemptVie
         id=row["id"], number=row["number"], state=row["state"], state_label=ASSET_ATTEMPT_LABELS[row["state"]],
         may_have_spent=bool(row["may_have_spent"]), message=row["message"], stage=row["stage"],
         settings_seen=json.loads(row["settings_seen_json"]) if row["settings_seen_json"] else None,
+        attached=json.loads(row["attached_json"]) if row["attached_json"] else [],
         results=results, timings=timings, updated_at=row["updated_at"],
     )  # fmt: skip
 
@@ -210,7 +211,7 @@ def _run_view(conn: sqlite3.Connection, run: sqlite3.Row) -> AssetRunView:
         ).fetchall()
         attempts = [_attempt_view(conn, a) for a in rows]
         last = attempts[-1] if attempts else None
-        used = sum(1 for a in attempts if a.state != "abandoned")
+        used = sum(1 for a in attempts if a.may_have_spent)  # só conta o envio que pode ter gastado
         info = manifest.get(item["item_code"], {})
         status = {"skipped": "pulado", "blocked": "bloqueado", "retry": "nova tentativa pedida"}.get(
             item["state"]
@@ -433,7 +434,11 @@ def item_action(db: Database, run_id: str, item_id: str, data: AssetItemAction, 
                 _set_run(conn, run, "paused", "Nova tentativa pedida. Inicie a fila para enviar.", now)
             else:
                 conn.execute(bump, (now, run_id))
-            text = f"Item {item['item_code']}: nova tentativa pedida (gasta créditos quando a fila andar)."
+            text = (
+                f"Item {item['item_code']}: tentar de novo (a tentativa anterior parou antes do envio; nada foi gasto)."
+                if last is not None and not last.may_have_spent
+                else f"Item {item['item_code']}: nova tentativa pedida (gasta créditos quando a fila andar)."
+            )
         elif data.action == "verify":
             assert last is not None
             conn.execute(
@@ -597,7 +602,7 @@ def next_action(db: Database, store: MediaStore, link_id: str) -> AssetNextActio
             (run["id"],),
         ).fetchall():
             used = conn.execute(
-                "SELECT COUNT(*) FROM asset_attempts WHERE run_item_id = ? AND state <> 'abandoned'",
+                "SELECT COUNT(*) FROM asset_attempts WHERE run_item_id = ? AND may_have_spent = 1",
                 (item["id"],),
             ).fetchone()[0]
             if used >= run["max_attempts"]:
@@ -850,7 +855,8 @@ def record_event(
             return AssetEventAnswer(ok=True, state="uncertain", message=message)
         spent = state not in ASSET_PRE_SEND
         message = (event.message or "Erro na extensão.") + ("" if spent else " Nada foi enviado ao Flow.")
-        _finish(conn, attempt, "error", message, now, stage=state, pause="Erro na extensão. Veja o item.")
+        _finish(conn, attempt, "error", message, now, stage=state,
+                pause=f"Erro na extensão no item {item['item_code']}: {message}")  # fmt: skip
         return AssetEventAnswer(ok=True, state="error", message=message)
 
 

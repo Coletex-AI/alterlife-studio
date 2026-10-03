@@ -1756,6 +1756,8 @@ export interface AssetAttemptView {
   message: string | null;
   stage: string | null;
   settings_seen: Record<string, unknown> | null;
+  /** Anexos conferidos na caixa: nome, id do arquivo e como entraram (`metodo`). */
+  attached: { index?: number; name?: string; file_id?: string | null; metodo?: string }[];
   results: AssetResultView[];
   /** clique, aceitacao, primeiro_resultado, fim, download (ISO). */
   timings: Record<string, string | null>;

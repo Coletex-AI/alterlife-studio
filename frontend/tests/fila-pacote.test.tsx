@@ -76,6 +76,28 @@ describe("fila no Flow a partir de um pacote (modo direto)", () => {
     );
   });
 
+  it("erro antes do envio: motivo por extenso e “Tentar de novo” na mesma fila", async () => {
+    const user = userEvent.setup();
+    const message = "não consegui subir a imagem de apoio alterlife-alba.jpg — soltar na caixa: a área não apareceu Nada foi enviado ao Flow.";
+    const attempt = {
+      id: "a1", number: 1, state: "error", state_label: "erro", may_have_spent: false, message, stage: "attaching", settings_seen: null,
+      attached: [], results: [], timings: {}, updated_at: "",
+    };
+    const paused = {
+      ...RUN, status: "paused", status_label: "pausada", pause_reason: `Erro na extensão no item R02: ${message}`,
+      items: [{ ...RUN.items[0]!, state: "finished", status_label: "erro", attempts: [attempt], actions: ["retry", "skip"] }],
+    } as unknown as AssetRunView;
+    vi.spyOn(api, "assetQueueCurrent").mockResolvedValue(paused);
+    vi.spyOn(api, "bridgeStatus").mockResolvedValue(BRIDGE);
+    const itemAction = vi.spyOn(api, "assetQueueItemAction").mockResolvedValue({ ...paused, revision: 2 });
+    renderApp(<AssetQueuePanel projectId={PROJECT} exports={[PACK]} onChanged={() => {}} />);
+    expect(await screen.findByTestId("asset-queue-problem")).toHaveTextContent(`R02 (erro): ${message}`);
+    expect(screen.getByTestId("asset-queue-item-message")).toHaveClass("field-error");
+    expect(screen.queryByRole("button", { name: "Nova tentativa (gasta crédito)" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Tentar de novo (nada foi gasto)" }));
+    await waitFor(() => expect(itemAction).toHaveBeenCalledWith("r1", "i1", { action: "retry", expected_revision: 1 }));
+  });
+
   it("mostra os resultados (editor, arquivo, SHA-256, dimensões) e os tempos da tentativa", async () => {
     const attempt = {
       id: "a1", number: 1, state: "done", state_label: "concluído (a revisar)", may_have_spent: true, message: "1 resultado(s) importado(s)", stage: null,

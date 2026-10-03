@@ -162,6 +162,85 @@ async function baixarAssinado(url) {
   }
 }
 
+/**
+ * Injetada no MAIN world da aba do Flow (fila de pacotes, “Enviar mídia”): arma por `ms` a CAPTURA da escolha de
+ * arquivo que a página fizer — input file por click()/showPicker(), clique (de rótulo) que chegaria ao input, e
+ * showOpenFilePicker — sem abrir a janela do Windows. O input capturado ganha `data-alterlife-captura` (e vai para o
+ * documento, se estava solto) para o content script entregar o arquivo; showOpenFilePicker devolve o arquivo que o
+ * content script mandou por postMessage. Tudo volta ao normal ao desarmar ou no fim do prazo.
+ */
+function armarCapturaDeArquivo(ms) {
+  var w = window;
+  if (w.__alterlifeCaptura) w.__alterlifeCaptura.desarmar();
+  var html = document.documentElement;
+  html.removeAttribute("data-alterlife-captura");
+  var arquivo = null;
+  var proto = HTMLInputElement.prototype;
+  var origClick = proto.click;
+  var origPicker = proto.showPicker;
+  var origAbrir = w.showOpenFilePicker;
+  function aoMensagem(e) {
+    if (e.data && e.data.__alterlifeArquivo && e.data.file) arquivo = e.data.file;
+  }
+  function capturar(input) {
+    input.setAttribute("data-alterlife-captura", "1");
+    if (!input.isConnected) {
+      input.style.display = "none";
+      document.body.appendChild(input);
+    }
+    html.setAttribute("data-alterlife-captura", "input");
+  }
+  function aoClicar(e) {
+    var t = e.target;
+    if (t && t.tagName === "INPUT" && String(t.type).toLowerCase() === "file") {
+      e.preventDefault();
+      capturar(t);
+    }
+  }
+  w.addEventListener("message", aoMensagem);
+  w.addEventListener("click", aoClicar, true);
+  proto.click = function () {
+    if (String(this.type).toLowerCase() === "file") return void capturar(this);
+    return origClick.apply(this, arguments);
+  };
+  if (origPicker) {
+    proto.showPicker = function () {
+      if (String(this.type).toLowerCase() === "file") return void capturar(this);
+      return origPicker.apply(this, arguments);
+    };
+  }
+  if (origAbrir) {
+    w.showOpenFilePicker = function () {
+      html.setAttribute("data-alterlife-captura", "seletor");
+      return new Promise(function (resolve, reject) {
+        var fim = Date.now() + 10000;
+        (function espera() {
+          if (arquivo) return resolve([{ kind: "file", name: arquivo.name, getFile: function () { return Promise.resolve(arquivo); } }]);
+          if (Date.now() > fim) return reject(new DOMException("Sem arquivo", "AbortError"));
+          setTimeout(espera, 100);
+        })();
+      });
+    };
+  }
+  var timer = setTimeout(desarmar, Math.max(1000, Math.min(ms || 20000, 30000)));
+  function desarmar() {
+    clearTimeout(timer);
+    proto.click = origClick;
+    if (origPicker) proto.showPicker = origPicker;
+    if (origAbrir) w.showOpenFilePicker = origAbrir;
+    w.removeEventListener("message", aoMensagem);
+    w.removeEventListener("click", aoClicar, true);
+    w.__alterlifeCaptura = null;
+  }
+  w.__alterlifeCaptura = { desarmar: desarmar };
+  return { ok: true };
+}
+
+function desarmarCapturaDeArquivo() {
+  if (window.__alterlifeCaptura) window.__alterlifeCaptura.desarmar();
+  return { ok: true };
+}
+
 // Caminho da 1.5.3, resolvido na origem da própria aba (flow.google.com ou labs.google). No endereço novo ainda não
 // foi conferido no Flow real.
 const MEDIA_REDIRECT_PATH = "/fx/api/trpc/media.getMediaUrlRedirect?name=";
@@ -184,6 +263,20 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     // Inspeção só de leitura: escuta método e caminho por alguns segundos e desfaz.
     chrome.scripting
       .executeScript({ target: { tabId: msg.tabId }, world: "MAIN", func: observarRede, args: [msg.ms || 10000] })
+      .then((results) => sendResponse(results?.[0]?.result || { ok: false, error: "sem resultado" }))
+      .catch((e) => sendResponse({ ok: false, error: String(e?.message || e) }));
+    return true;
+  }
+  if (msg?.type === "AL_ARM_FILE_CAPTURE" || msg?.type === "AL_DISARM_FILE_CAPTURE") {
+    // Só a aba do Flow que pediu (content script), no mundo da página.
+    const tabId = sender.tab?.id;
+    if (!tabId) {
+      sendResponse({ ok: false, error: "sem aba" });
+      return;
+    }
+    const arma = msg.type === "AL_ARM_FILE_CAPTURE";
+    chrome.scripting
+      .executeScript({ target: { tabId }, world: "MAIN", func: arma ? armarCapturaDeArquivo : desarmarCapturaDeArquivo, args: arma ? [msg.ms || 20000] : [] })
       .then((results) => sendResponse(results?.[0]?.result || { ok: false, error: "sem resultado" }))
       .catch((e) => sendResponse({ ok: false, error: String(e?.message || e) }));
     return true;

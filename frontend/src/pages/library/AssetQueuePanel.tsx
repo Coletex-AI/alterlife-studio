@@ -14,6 +14,8 @@ import { Button, Callout, cx } from "../../components/ui";
 const ASPECTS: FlowSettings["aspect"][] = ["9:16", "3:4", "1:1", "4:3", "16:9"];
 const MODELS = ["Nano Banana Pro", "Nano Banana 2", "Nano Banana 2 Lite"];
 const ACTIONS = { retry: "Nova tentativa (gasta crédito)", verify: "Procurar de novo (não gasta)", skip: "Pular" } as const;
+const AGAIN = "Tentar de novo (nada foi gasto)";
+const PROBLEM = ["error", "failed", "uncertain", "abandoned"];
 const TIMINGS = { clique: "clique", aceitacao: "aceito", primeiro_resultado: "1º bloco novo", fim: "conferido", download: "baixado" } as const;
 
 /** O que a leitura da caixa difere do esperado (só para mostrar; quem decide é o estúdio). */
@@ -34,10 +36,19 @@ const clock = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleT
 const delivered = (run: AssetRunView | null) =>
   run ? run.items.flatMap((i) => i.attempts.flatMap((a) => a.results.filter((r) => r.file_name))).length : 0;
 
+/** Rótulo da ação no item: refazer o que parou antes do envio não gasta crédito. */
+const actionLabel = (action: keyof typeof ACTIONS, last: AssetAttemptView | undefined) =>
+  action === "retry" && last && !last.may_have_spent ? AGAIN : ACTIONS[action];
+
 function AttemptDetails({ attempt }: { attempt: AssetAttemptView }) {
   const times = Object.entries(TIMINGS).filter(([k]) => attempt.timings?.[k]);
   return (
     <>
+      {attempt.attached?.length > 0 && (
+        <div className="small" data-testid="asset-queue-attached">
+          Anexos: {attempt.attached.map((a) => `${a.name ?? "?"} — ${a.metodo ?? "?"}`).join("; ")}
+        </div>
+      )}
       {attempt.results.length > 0 && (
         <ul className="small" data-testid="asset-queue-results">
           {attempt.results.map((r, n) => (
@@ -134,7 +145,18 @@ export function AssetQueuePanel({ projectId, exports, onChanged }: { projectId: 
             {run.expected.aspect}, x{run.expected.count} · até {run.max_attempts} envio(s) por item
             {run.flow_project ? <> · projeto do Flow <span className="mono">{run.flow_project.slice(0, 8)}…</span></> : null}
           </p>
-          {run.pause_reason && <Callout tone="warning" title={run.pause_reason} />}
+          {run.pause_reason && (
+            <Callout tone="warning" title={run.pause_reason}>
+              {run.items
+                .map((i) => ({ item: i, last: i.attempts[i.attempts.length - 1] }))
+                .filter(({ last }) => last && PROBLEM.includes(last.state) && last.message)
+                .map(({ item, last }) => (
+                  <p key={item.id} className="small" data-testid="asset-queue-problem">
+                    <span className="mono">{item.item_code}</span> ({last!.state_label}): {last!.message}
+                  </p>
+                ))}
+            </Callout>
+          )}
           {open && run.status !== "running" && (
             <div className="small" data-testid="asset-queue-seen">
               {seen ? (
@@ -158,12 +180,21 @@ export function AssetQueuePanel({ projectId, exports, onChanged }: { projectId: 
                 <li key={item.id} data-testid="asset-queue-item">
                   <span className="mono">{item.file_prefix}</span> · {item.label} · <strong>{item.status_label}</strong>
                   {item.blocked_reason && <span className="pipeline-warn"> — {item.blocked_reason}</span>}
-                  {last?.message && <div className="muted">{last.message}</div>}
+                  {last?.message && (
+                    <div className={PROBLEM.includes(last.state) ? "field-error" : "muted"} data-testid="asset-queue-item-message">
+                      {last.message}
+                    </div>
+                  )}
                   {last && <AttemptDetails attempt={last} />}
                   {item.actions.map((a) => (
                     <Button key={a} size="sm" variant="ghost" disabled={busy}
-                      onClick={() => void act(() => api.assetQueueItemAction(run.id, item.id, { action: a, expected_revision: run.revision }), ACTIONS[a])}>
-                      {ACTIONS[a]}
+                      onClick={() =>
+                        void act(
+                          () => api.assetQueueItemAction(run.id, item.id, { action: a, expected_revision: run.revision }),
+                          a === "retry" && last && !last.may_have_spent ? "O item volta para a fila. Clique em Iniciar." : ACTIONS[a],
+                        )
+                      }>
+                      {actionLabel(a, last)}
                     </Button>
                   ))}
                 </li>

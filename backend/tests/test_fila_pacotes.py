@@ -228,6 +228,41 @@ def test_custo_diferente_do_mostrado_ao_iniciar_pausa_sem_enviar(settings, db, s
     assert not run["items"][0]["attempts"][-1]["may_have_spent"]
 
 
+def test_erro_antes_do_envio_nao_conta_e_permite_tentar_de_novo(settings, db, store, piloto):  # noqa: F811
+    client, ext, export, _ = _setup(settings, db, store, piloto)
+    run = _probe(ext, _create(client, piloto, export))
+    assert _start(client, run).status_code == 200
+    task = ext.post("pacotes/proxima").json()["task"]
+    assert _event(ext, task, "checking")["ok"]
+    assert _event(ext, task, "attaching", settings_seen=GOOD, agent_on=False, cost_credits=0)["ok"]
+    _event(ext, task, "error", message="não consegui subir a imagem de apoio (soltar, colar, Enviar mídia)")
+    run = client.get(f"/api/projects/{piloto}/fila-pacote").json()
+    item = run["items"][0]
+    attempt = item["attempts"][-1]
+    # O motivo aparece por extenso na pausa e no item; nada gasto, então o item pode tentar de novo na mesma fila.
+    assert run["status"] == "paused" and run["pause_reason"].startswith(
+        "Erro na extensão no item R01: não consegui subir"
+    )
+    assert (
+        attempt["state"] == "error"
+        and not attempt["may_have_spent"]
+        and "Nada foi enviado" in attempt["message"]
+    )
+    assert "retry" in item["actions"]
+    again = client.post(
+        f"/api/filas-pacote/{run['id']}/itens/{item['id']}/acao",
+        json={"action": "retry", "expected_revision": run["revision"]},
+    ).json()
+    assert again["items"][0]["status_label"] == "nova tentativa pedida"
+    assert _start(client, again).status_code == 200  # a leitura de há pouco ainda vale (até 2 min)
+    second = ext.post("pacotes/proxima").json()
+    assert second["action"] == "send" and second["task"]["attempt_number"] == 2
+    # Anexos conferidos ficam no item, com o método de subida.
+    _ready(ext, second["task"])
+    view = client.get(f"/api/projects/{piloto}/fila-pacote").json()["items"][0]["attempts"][-1]
+    assert view["attached"][0]["file_id"] == "ref-0"
+
+
 def test_recusa_ou_falha_pausa_sem_reenviar(settings, db, store, piloto):  # noqa: F811
     client, ext, export, _ = _setup(settings, db, store, piloto)
     task = _running_task(client, ext, piloto, export)

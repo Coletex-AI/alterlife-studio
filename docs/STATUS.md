@@ -1411,6 +1411,68 @@ do lote. Backups automáticos: `studio-v20-20261003T040118Z` antes da migração
   04/05 desatualizados). Ficaram fora desta validação.
 - **Outras 33 cenas:** sem leitura; a esteira mostra "a esteira não inventa a cena".
 
+### Primeiro envio real parado na subida da imagem de apoio; subida corrigida (03/10/2026) — SÓ FLOW SIMULADO
+
+**O que aconteceu no envio real** (conta de teste no Edge, fila `2ba76e` só R02):
+- **Leitura da caixa:** ok — Imagem, Nano Banana Pro, 9:16, x1, Agente desligado, custo indicado “0 créditos”.
+- **Onde parou:** antes de “Iniciar geração”, com “não achei a entrada de arquivo do seletor de recursos”. Nada gasto.
+- **Causa provável:** no Flow real o seletor não tem `input[type=file]` até clicar em “Enviar mídia”.
+- **Dois defeitos à vista:**
+  - a Biblioteca mostrava só “Erro na extensão. Veja o item.”;
+  - o erro antes do envio contava como o envio do item, que ficava sem “Tentar de novo”.
+
+**Corrigido**
+- **Extensão `1.5.3-alterlife.5`, `direto.js`:**
+  - primeiro procura a imagem no projeto pelo nome exato;
+  - se não estiver lá, sobe tentando, nesta ordem: **(a)** soltar o arquivo na caixa (eventos de arraste com o
+    arquivo; solta na área “Adicionar referência”, se ela aparecer), **(b)** colar o arquivo no campo, **(c)** “Enviar
+    mídia” com a escolha de arquivo capturada;
+  - cada método é conferido (+1 anexo, ou o nome exato no seletor) antes do seguinte. Depois de um método que não
+    anexou, procura o nome no seletor antes de subir de novo;
+  - no fim: exatamente +1 anexo, com a imagem carregada;
+  - **como entrou fica registrado no item** (“soltar na caixa”, “colar no campo”, “Enviar mídia (entrada capturada)”
+    ou “já no projeto”). Nenhum funcionou → para antes do envio, com o motivo de cada um.
+- **Captura (c):**
+  - o service worker arma por até 20 s, no mundo da página, a captura do input de arquivo que o Flow criar (`click()`,
+    `showPicker()`, clique de rótulo) e de `showOpenFilePicker`, **sem abrir a janela do Windows**;
+  - o arquivo vai à página por `postMessage`;
+  - “Enviar mídia” só é clicável com a captura armada; fora disso continua proibido.
+- **Estúdio:**
+  - só conta como envio do item a tentativa que pode ter gastado;
+  - erro antes do envio → **“Tentar de novo (nada foi gasto)”** no item, na mesma fila (depois, Iniciar);
+  - a pausa diz o item e o motivo por extenso;
+  - a tentativa mostra os anexos e como entraram.
+- **Biblioteca:**
+  - o aviso de pausa lista o motivo de cada item com problema;
+  - a mensagem do item aparece em destaque;
+  - botão “Tentar de novo (nada foi gasto)”.
+
+**Testado (sem envio real)**
+- **Estúdio:** 8 testes em `test_fila_pacotes.py`; suíte completa com **631 passaram**.
+- **Interface:** **214 passaram**; `tsc` e build ok.
+- **Edge 154 com o Flow simulado sem input de arquivo no seletor** (`04-testar-subida-no-edge.cjs`, cópia na
+  8797), 4 variantes:
+  - **só soltar:** entrou por “soltar na caixa”;
+  - **só colar:** soltar falhou, depois entrou por “colar no campo”;
+  - **só input criado no clique:** soltar e colar falharam, depois entrou por “Enviar mídia (entrada capturada)”;
+  - **nenhum:** parou antes do envio (0 envios), com o motivo dos três, e ofereceu “Tentar de novo”.
+  - Em todas: 1 arquivo recebido, texto idêntico ao do pacote, resultado 768×1376 com histórico “confere”, **zero
+    janelas de arquivo do sistema**, zero cliques proibidos e nenhum pedido para a rede.
+- **Ressalva:** depois do ensaio no Edge só mudou a pontuação da mensagem de erro (um ponto final).
+- **Cópia dos dados reais:** a sua fila parada mostra agora “Tentar de novo” no R02.
+
+**Não conferido no Flow real:**
+- se ele aceita o arraste e o colar sintéticos;
+- como “Enviar mídia” pede o arquivo;
+- o nome que o recurso subido recebe.
+
+**Anotado para a próxima rodada (pedido do usuário; não feito agora):**
+- botão **“Gerar no Flow”** no cartão do pacote e na tela da cena;
+- **indicador fixo da conexão com o Flow** no topo do Estúdio;
+- **pacotes antigos ou desatualizados recolhidos**.
+
+A fila e a conexão com a extensão hoje são difíceis de achar.
+
 ### Fila no Flow a partir dos pacotes de imagens — modo direto (03/10/2026) — IMPLEMENTADA, SEM ENVIO REAL
 
 **Situação:**
