@@ -7,6 +7,10 @@ Regras:
   por get_frame na mesma sessão.
 - O mesmo documento reenviado não duplica.
 - Aceitar registra quem decidiu e se foi usuário ou agente; a autoria da leitura (o agente) fica separada.
+- Contexto da história: aceito POR MUDANÇA (``context_merge``). O que a leitura não informa fica; substituir ou
+  remover só com a mudança escolhida explicitamente. Uma leitura de poucas cenas não estreita o contexto sozinha.
+- Resposta a um pacote de análise: a versão é conferida também no aceite; cena que mudou depois do pacote só é
+  aceita com confirmação explícita.
 """
 
 from __future__ import annotations
@@ -19,11 +23,12 @@ from collections.abc import Mapping
 
 from pydantic import ValidationError
 
-from ..domain.errors import InvalidOperation, NotFound
+from ..domain.errors import InvalidOperation, NotFound, RevisionConflict
 from ..domain.narrative import (
     BlockReading,
     BlockReadingEntry,
     Claim,
+    ContextPlan,
     NarrativeAccept,
     NarrativeImportResult,
     NarrativeProposalView,
@@ -35,8 +40,31 @@ from ..storage.database import Database, dumps, utc_now
 from ..storage.history import record_history
 from ..storage.media import MediaStore
 from ..storyboard.queries import project_row
+from . import context_merge
 
 ACTOR_KINDS = ("human", "agent")
+
+
+def context_version_of(acc: sqlite3.Row) -> str:
+    """Versão do contexto aceito por uma linha de aceite do contexto (antes da 0018: o id da leitura)."""
+    if acc["context_json"] is not None:
+        return f"{acc['proposal_id']}#{acc['id']}"
+    return acc["proposal_id"]
+
+
+def current_context(conn: sqlite3.Connection, project_id: str) -> tuple[StoryContext | None, str | None]:
+    """O contexto aceito agora e a sua versão (o aceite de contexto mais recente)."""
+    acc = conn.execute(
+        "SELECT * FROM narrative_acceptances WHERE project_id = ? AND block_id IS NULL ORDER BY id DESC LIMIT 1",
+        (project_id,),
+    ).fetchone()
+    if acc is None:
+        return None, None
+    if acc["context_json"] is not None:
+        return StoryContext.model_validate_json(acc["context_json"]), context_version_of(acc)
+    doc = conn.execute("SELECT document_json FROM narrative_proposals WHERE id = ?", (acc["proposal_id"],)).fetchone()
+    ctx = NarrativeReadingDoc.model_validate_json(doc["document_json"]).context if doc else None
+    return ctx, context_version_of(acc)
 
 
 def parse_document(raw: bytes) -> NarrativeReadingDoc:
@@ -243,6 +271,25 @@ def _proposal_view(conn: sqlite3.Connection, row: sqlite3.Row) -> NarrativePropo
     accepted = conn.execute(
         "SELECT block_id FROM narrative_acceptances WHERE proposal_id = ?", (row["id"],)
     ).fetchall()
+    decision = json.loads(row["context_decision_json"]) if row["context_decision_json"] else None
+    context_accepted = decision is not None or any(r["block_id"] is None for r in accepted)
+    plan = None
+    if doc.context is not None and not context_accepted and row["status"] in ("pending", "partial"):
+        plan = _context_plan(conn, row["project_id"], doc, package)
+    accepted_ids = [r["block_id"] for r in accepted if r["block_id"] is not None]
+    changes_now: list[str] = []
+    old_blocks: list[str] = []
+    if package is not None and row["status"] in ("pending", "partial"):
+        from .analysis_package import version_changes
+
+        snapshot = json.loads(package["snapshot_json"])
+        found = version_changes(conn, row["project_id"], snapshot, own_proposal_id=row["id"])
+        changes_now = [text for _b, text in found]
+        touched = set().union(*(b for b, _t in found)) if found else set()
+        stored = json.loads(row["version_warnings_json"]) if "version_warnings_json" in keys else []
+        if any(w.startswith("a Biblioteca") for w in stored):
+            touched |= {b.block_id for b in doc.blocks}
+        old_blocks = [b.block_id for b in doc.blocks if b.block_id in touched and b.block_id not in accepted_ids]
     return NarrativeProposalView(
         id=row["id"],
         project_id=row["project_id"],
@@ -252,8 +299,8 @@ def _proposal_view(conn: sqlite3.Connection, row: sqlite3.Row) -> NarrativePropo
         created_at=row["created_at"],
         has_context=doc.context is not None,
         block_ids=[b.block_id for b in doc.blocks],
-        accepted_block_ids=[r["block_id"] for r in accepted if r["block_id"] is not None],
-        context_accepted=any(r["block_id"] is None for r in accepted),
+        accepted_block_ids=accepted_ids,
+        context_accepted=context_accepted,
         resolved_by=row["resolved_by"],
         resolved_actor_kind=row["resolved_actor_kind"],
         resolved_at=row["resolved_at"],
@@ -262,8 +309,37 @@ def _proposal_view(conn: sqlite3.Connection, row: sqlite3.Row) -> NarrativePropo
         package_code=package["code"] if package else None,
         version_warnings=json.loads(row["version_warnings_json"]) if "version_warnings_json" in keys else [],
         package_coverage=coverage(json.loads(package["snapshot_json"]), doc) if package else None,
+        version_changes_now=changes_now,
+        old_version_blocks=old_blocks,
+        context_plan=plan,
+        context_decision=decision,
         document=doc,
     )
+
+
+def _context_plan(
+    conn: sqlite3.Connection, project_id: str, doc: NarrativeReadingDoc, package: sqlite3.Row | None
+) -> ContextPlan:
+    current, version = current_context(conn, project_id)
+    changes, kept = context_merge.plan_changes(current, doc.context)
+    total = len(_blocks(conn, project_id))
+    read = len(doc.blocks)
+    partial = read < total
+    notes: list[str] = []
+    if partial:
+        source = f"o pacote {package['code']}" if package is not None else "esta leitura"
+        notes.append(
+            f"Leitura parcial: {source} cobre {read} de {total} cenas. O contexto aceito vale para a história "
+            "inteira: substituições e remoções começam desmarcadas."
+        )
+    if current is not None and kept:
+        notes.append("Não informado pela leitura (fica como está): " + ", ".join(kept) + ".")
+    if not changes:
+        notes.append("A leitura não muda nada no contexto aceito.")
+    return ContextPlan(
+        base_version=version, changes=changes, kept=kept, partial=partial, blocks_read=read,
+        blocks_in_project=total, notes=notes,
+    )  # fmt: skip
 
 
 def import_reading(
@@ -277,8 +353,17 @@ def import_reading(
 ) -> NarrativeImportResult:
     from .analysis_package import check_response, version_warnings
 
-    # Campos da 2.3 só entram na impressão quando usados: documentos anteriores continuam com a mesma impressão.
-    canonical = doc.model_dump_json(exclude={k for k in ("package_id", "skipped_blocks") if not getattr(doc, k)})
+    if doc.context is not None and not doc.context.informed():
+        doc = doc.model_copy(update={"context": None})  # contexto todo vazio = não informado
+    # Campos novos só entram na impressão quando usados: documentos anteriores continuam com a mesma impressão.
+    exclude: dict = {k: True for k in ("package_id", "skipped_blocks") if not getattr(doc, k)}
+    if doc.context is not None:
+        quiet = {k for k in ("remove", "remove_characters") if not getattr(doc.context, k)}
+        if doc.context.synopsis is None:
+            quiet.add("synopsis")
+        if quiet:
+            exclude["context"] = quiet
+    canonical = doc.model_dump_json(exclude=exclude)
     fingerprint = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
     old_versions: list[str] = []
     if doc.package_id is not None and doc.project_id == project_id:
@@ -336,7 +421,12 @@ def import_reading(
 def accept_reading(
     db: Database, proposal_id: str, data: NarrativeAccept, actor: str, actor_kind: str
 ) -> NarrativeProposalView:
-    """Aceite em grupo: todos os blocos da proposta (e o contexto) ou só os escolhidos. Registra o tipo de ator."""
+    """Aceite em grupo: blocos escolhidos e, para o contexto, só as mudanças escolhidas. Registra o tipo de ator.
+
+    Contexto: sem ``context_changes`` entram só os acréscimos (nada é substituído nem apagado sem a chave da mudança).
+    Com ``context_base`` diferente do contexto atual, nada é aplicado (409). Cena que mudou depois do pacote de
+    análise exige ``confirm_old_version``.
+    """
     if actor_kind not in ACTOR_KINDS:
         raise InvalidOperation("Tipo de ator inválido.", code="invalid_actor_kind")
     with db.transaction() as conn:
@@ -359,11 +449,63 @@ def accept_reading(
                 blocks=gone,
             )
         todo = [b for b in wanted if b not in view.accepted_block_ids]
-        context = data.include_context and view.has_context and not view.context_accepted
+        old = [b for b in todo if b in view.old_version_blocks]
+        if old and not data.confirm_old_version:
+            raise InvalidOperation(
+                f"Baseada em versão antiga: depois do pacote {view.package_code}, "
+                + "; ".join(view.version_changes_now or view.version_warnings)
+                + ". Confira a cena atual e confirme para aceitar mesmo assim.",
+                code="old_version_confirmation_required",
+                blocks=old,
+            )
+        plan = view.context_plan
+        context = data.include_context and plan is not None
+        applied: list[str] = []
+        declined: list[str] = []
+        merged = None
+        if context:
+            current, version = current_context(conn, row["project_id"])
+            if data.context_base is not None and data.context_base != (version or ""):
+                raise RevisionConflict(
+                    "O contexto aceito da história mudou depois que esta leitura foi aberta: nada foi aplicado. "
+                    "Recarregue e reveja as mudanças do contexto.",
+                    code="context_changed",
+                )
+            keys = {c.key for c in plan.changes}
+            chosen = (
+                set(data.context_changes)
+                if data.context_changes is not None
+                else {c.key for c in plan.changes if c.kind == "add"}
+            )
+            strange = sorted(chosen - keys)
+            if strange:
+                raise InvalidOperation(
+                    "Mudança de contexto que esta leitura não propõe (ou que já não se aplica): recarregue.",
+                    code="unknown_context_change",
+                    changes=strange,
+                )
+            applied = [c.key for c in plan.changes if c.key in chosen]
+            declined = [c.key for c in plan.changes if c.key not in chosen]
+            if applied:
+                merged = context_merge.apply_changes(current, view.document.context, set(applied))
         if not todo and not context:
             raise InvalidOperation("Nada novo para aceitar nesta proposta.", code="nothing_to_accept")
         now = utc_now()
-        for block_id in ([None] if context else []) + todo:
+        labels = {c.key: f"{c.label} ({_KIND_PT[c.kind]})" for c in (plan.changes if plan else [])}
+        if merged is not None:
+            conn.execute(
+                "INSERT INTO narrative_acceptances (proposal_id, project_id, block_id, accepted_at, accepted_by, "
+                "actor_kind, note, context_json, context_changes_json) VALUES (?, ?, NULL, ?, ?, ?, ?, ?, ?)",
+                (proposal_id, row["project_id"], now, actor, actor_kind, data.note,
+                 merged.model_dump_json(), dumps({"applied": applied, "declined": declined})),
+            )  # fmt: skip
+        if context:
+            conn.execute(
+                "UPDATE narrative_proposals SET context_decision_json = ? WHERE id = ?",
+                (dumps({"applied": [labels[k] for k in applied], "declined": [labels[k] for k in declined],
+                        "by": actor, "actor_kind": actor_kind, "at": now}), proposal_id),
+            )  # fmt: skip
+        for block_id in todo:
             conn.execute(
                 "INSERT INTO narrative_acceptances (proposal_id, project_id, block_id, accepted_at, accepted_by, "
                 "actor_kind, note) VALUES (?, ?, ?, ?, ?, ?, ?)",
@@ -377,20 +519,37 @@ def accept_reading(
             ("accepted" if complete else "partial", now, actor, actor_kind, proposal_id),
         )
         who = "agente" if actor_kind == "agent" else "usuário"
+        what_ctx = ""
+        if context:
+            what_ctx = (
+                f"contexto: {len(applied)} mudança(s) aplicada(s), {len(declined)} recusada(s); "
+                if plan.changes
+                else "contexto sem mudanças; "
+            )
         record_history(
             conn,
             row["project_id"],
             "narrative_accepted",
-            f"Leitura de {row['agent']} aceita por {actor} ({who}): "
-            + ("contexto e " if context else "")
-            + f"{len(todo)} bloco(s).",
+            f"Leitura de {row['agent']} aceita por {actor} ({who}): {what_ctx}{len(todo)} bloco(s)."
+            + (" Cena(s) que mudaram depois do pacote aceitas com confirmação." if old else ""),
             actor,
             subject_type="narrative_proposal",
             subject_id=proposal_id,
-            details={"blocks": todo, "context": context, "actor_kind": actor_kind, "author": row["agent"]},
+            details={
+                "blocks": todo,
+                "context": context,
+                "context_applied": [labels[k] for k in applied],
+                "context_declined": [labels[k] for k in declined],
+                "old_version_confirmed": old,
+                "actor_kind": actor_kind,
+                "author": row["agent"],
+            },
             now=now,
         )
         return _proposal_view(conn, _row(conn, proposal_id))
+
+
+_KIND_PT = {"add": "acréscimo", "replace": "substituição", "remove": "remoção"}
 
 
 def discard_reading(db: Database, proposal_id: str, actor: str, actor_kind: str) -> NarrativeProposalView:
@@ -484,13 +643,27 @@ def narrative_view(db: Database, project_id: str) -> NarrativeView:
     context: StoryContext | None = None
     ctx = latest.get(None)
     if ctx is not None:
-        context = by_id[ctx["proposal_id"]].document.context
+        if ctx["context_json"] is not None:
+            context = StoryContext.model_validate_json(ctx["context_json"])
+        else:
+            context = by_id[ctx["proposal_id"]].document.context
+    sources = []
+    for acc in history.get(None, []):
+        changes = json.loads(acc["context_changes_json"]) if acc["context_changes_json"] else None
+        sources.append({
+            "proposal_id": acc["proposal_id"], "agent": by_id[acc["proposal_id"]].agent,
+            "accepted_by": acc["accepted_by"], "actor_kind": acc["actor_kind"], "accepted_at": acc["accepted_at"],
+            "mode": "mudanças escolhidas" if changes is not None else "contexto inteiro (antes da revisão por mudança)",
+            "applied": len(changes["applied"]) if changes else None,
+        })  # fmt: skip
     with_reading = sum(1 for e in entries if e.reading is not None)
     pending_blocks = sum(1 for e in entries if e.reading is None and e.pending_proposals)
     return NarrativeView(
         project_id=project_id,
         context=context,
         context_proposal_id=ctx["proposal_id"] if ctx else None,
+        context_version=context_version_of(ctx) if ctx else None,
+        context_sources=sources,
         context_agent=by_id[ctx["proposal_id"]].agent if ctx else None,
         context_accepted_by=ctx["accepted_by"] if ctx else None,
         blocks=entries,

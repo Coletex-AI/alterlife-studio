@@ -110,6 +110,10 @@ def test_prompt_aprovado_fica_aprovado_ate_aceitar_e_leitura_mudada_e_apontada(s
     _accept_reading(client, piloto, doc2)
     notice = get_prompt(db, approved.id).reading_notice
     assert notice and reading_id[:8] in notice and "Proponha de novo pela leitura" in notice
+    # Proposta pela leitura nova feita: o aviso não manda propor de novo, aponta a que espera decisão.
+    client.post(f"/api/projects/{piloto}/narrative/prompt-proposals", json={"block_ids": [b0.id]})
+    notice = get_prompt(db, approved.id).reading_notice
+    assert notice and "já está aqui, aguardando decisão" in notice and "Proponha de novo" not in notice
 
 
 def test_revisao_em_conjunto_aprova_tudo_ou_nada_com_ator_agente(settings, db, store, piloto):  # noqa: F811
@@ -181,3 +185,47 @@ def test_continuidade_por_aparencia_moca_nao_aparece_onde_e_bebe(settings, db, s
     cont_baby = _criar(db, store, piloto, 1).fields.continuity
     assert "Luna (variante “Bebê”) aparece assim também nos blocos 02" in cont_baby
     assert "Luna aparece com outra aparência (“Moça”) nos blocos 03" in cont_baby
+
+
+def test_continuidade_vinda_da_proposta_pela_leitura_continua_sendo_do_modelo(settings, db, store, piloto):  # noqa: F811
+    """Revisão integrada: a Continuidade trocada pela proposta do próprio estúdio (modelo) continua sendo refeita;
+    só a edição da direção a congela (antes, qualquer proposta aceita congelava e o texto velho ficava)."""
+    from alterlife.domain.library import EntityBlockLink, EntityBlocksUpdate, EntityCreate
+    from alterlife.domain.prompts import PromptFieldsPatch
+    from alterlife.library.service import create_entity, set_entity_blocks
+    from alterlife.prompts.service import update_prompt
+    from test_prompts import _criar
+
+    client = TestClient(create_app(settings), base_url=BASE)
+    ws = get_workspace(db, store, piloto)
+    prompt = _criar(db, store, piloto, 1)
+    doc, b0, _seg = _reading(db, store, piloto)
+    _accept_reading(client, piloto, doc)
+    luna = create_entity(db, store, piloto, EntityCreate(kind="character", name="Luna", identity_spec="Rosa negra."), "t")
+
+    def link(*blocks):
+        set_entity_blocks(db, store, luna.id, EntityBlocksUpdate(blocks=[EntityBlockLink(block_id=b.id) for b in blocks]), "t")
+
+    def propose():
+        out = client.post(f"/api/projects/{piloto}/narrative/prompt-proposals", json={"block_ids": [b0.id]}).json()
+        return out["items"][0]
+
+    link(ws.blocks[0], ws.blocks[1])
+    first = propose()
+    assert "continuity" in first["fields"]
+    current = get_prompt(db, prompt.id)
+    accepted = client.post(f"/api/prompt-proposals/{first['proposal_id']}/accept",
+                           json={"expected_prompt_revision": current.revision, "fields": first["fields"]})  # fmt: skip
+    assert accepted.status_code == 200, accepted.text
+    link(ws.blocks[0], ws.blocks[1], ws.blocks[2])
+    second = propose()
+    assert "continuity" in second["fields"]
+    assert not any("editada pela direção" in w for w in second["warnings"])
+    # A direção edita a Continuidade: daí em diante ela não é refeita.
+    client.post(f"/api/prompt-proposals/{second['proposal_id']}/discard")
+    current = get_prompt(db, prompt.id)
+    update_prompt(db, prompt.id, current.revision, PromptFieldsPatch(continuity="Escrita pela direção."), "Coletex")
+    link(ws.blocks[0], ws.blocks[3])
+    third = propose()
+    assert "continuity" not in third["fields"]
+    assert any("editada pela direção" in w for w in third["warnings"])

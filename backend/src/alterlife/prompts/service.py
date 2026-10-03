@@ -539,11 +539,11 @@ def prompt_view_in(conn: sqlite3.Connection, prompt_id: str, ctx: _Context | Non
 def _with_reading(conn: sqlite3.Connection, view: PromptView) -> PromptView:
     from ..domain.flow_capabilities import CAPABILITIES  # noqa: PLC0415
     from ..narrative.prompt_proposals import reading_notice  # noqa: PLC0415 - evita ciclo de importação
-    from ..production.duration import duration_fit  # noqa: PLC0415
+    from ..production.duration import duration_fit, planned_vs_scene  # noqa: PLC0415
 
     view.reading_notice = reading_notice(conn, view.id, view.block_id)
     block = conn.execute(
-        "SELECT source_start_us FROM storyboard_blocks WHERE id = ?", (view.block_id,)
+        "SELECT source_start_us, source_end_us FROM storyboard_blocks WHERE id = ?", (view.block_id,)
     ).fetchone()
     if block is not None:
         lines = [
@@ -570,6 +570,9 @@ def _with_reading(conn: sqlite3.Connection, view: PromptView) -> PromptView:
             group = replace(caps[0], label=label)
             fit = duration_fit(group, view.fields.planned_duration_us, block["source_start_us"], lines)
             fit.model_label = ", ".join(names)
+            note = planned_vs_scene(view.fields.planned_duration_us, block["source_end_us"] - block["source_start_us"])
+            if note:
+                fit.message += " " + note
             fits.append(fit.model_dump())
         view.duration_fits = fits
     return view

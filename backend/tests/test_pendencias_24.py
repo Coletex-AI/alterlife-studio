@@ -77,6 +77,31 @@ def test_pacote_mostra_falta_de_referencia_de_identidade_e_duracao(settings, db,
     assert manifest["items"][0]["identity_gaps"] == item["identity_gaps"]
     fits = get_prompt(db, prompt.id).duration_fits
     assert fits and fits[0]["model_label"] == "Omni, Veo Fast, Veo Lite" and fits[0]["fits"] is True
+    assert "duração planejada" not in fits[0]["message"]
+
+
+def test_duracao_planejada_diferente_da_cena_e_apontada(settings, db, store, piloto):  # noqa: F811
+    """A duração do prompt é de direção: se a cena tem outra duração (limite mudado), Prompts e pacote dizem isso."""
+    from alterlife.domain.models import Decision, ReviewState
+    from alterlife.domain.prompts import PromptFieldsPatch
+    from alterlife.prompts.service import record_prompt_decision
+    from test_prompts import _criar
+
+    block = get_workspace(db, store, piloto).blocks[0]
+    planned = block.source_end_us - block.source_start_us + 400_000
+    prompt = _criar(db, store, piloto, 1, fields=PromptFieldsPatch(
+        camera="Plano médio, câmera parada.", style="Animação 3D realista.", planned_duration_us=planned))  # fmt: skip
+    assert record_prompt_decision(db, prompt.id, prompt.revision, Decision.APPROVED, "Coletex").review.state == (
+        ReviewState.APPROVED
+    )
+    message = get_prompt(db, prompt.id).duration_fits[0]["message"]
+    assert "é a duração planejada neste prompt; a cena no Estúdio tem agora" in message
+    client = TestClient(create_app(settings), base_url=BASE)
+    export = client.post(
+        f"/api/projects/{piloto}/flow/exports",
+        json={"media_kind": "video", "model": "video-omni", "block_ids": [prompt.block_id]},
+    ).json()
+    assert "a cena no Estúdio tem agora" in export["items"][0]["duration_fit"]["message"]
 
 
 def test_titulos_pela_leitura_com_revisao_e_aparencia_do_cenario(settings, db, store, piloto):  # noqa: F811

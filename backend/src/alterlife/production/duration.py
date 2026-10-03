@@ -40,6 +40,16 @@ def _s(us: int) -> str:
     return f"{format_seconds_ptbr(us)} s"
 
 
+def planned_vs_scene(planned_us: int, scene_us: int) -> str | None:
+    """A duração do prompt é de direção e não muda sozinha quando o limite da cena muda: diz quando divergem."""
+    if planned_us == scene_us:
+        return None
+    return (
+        f"Atenção: {_s(planned_us)} é a duração planejada neste prompt; a cena no Estúdio tem agora {_s(scene_us)} "
+        "(o limite mudou depois). Ajuste a duração do prompt se a cena nova for a certa."
+    )
+
+
 def duration_fit(
     cap: FlowCapability, planned_us: int, block_start_us: int, lines: list[tuple[int, int, str]]
 ) -> DurationFit:

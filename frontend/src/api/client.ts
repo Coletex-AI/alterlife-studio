@@ -366,7 +366,16 @@ export const api = {
       contentType: "application/octet-stream",
       fileName: file.name,
     }),
-  acceptNarrative: (proposalId: string, data: { block_ids?: string[] | null; include_context?: boolean }) =>
+  acceptNarrative: (
+    proposalId: string,
+    data: {
+      block_ids?: string[] | null;
+      include_context?: boolean;
+      context_changes?: string[] | null;
+      context_base?: string | null;
+      confirm_old_version?: boolean;
+    },
+  ) =>
     request<NarrativeProposal>("POST", `/api/narrative-proposals/${enc(proposalId)}/accept`, data),
   discardNarrative: (proposalId: string) => request<NarrativeProposal>("POST", `/api/narrative-proposals/${enc(proposalId)}/discard`),
   reviewer: () => request<ReviewerIdentity>("GET", "/api/reviewer"),

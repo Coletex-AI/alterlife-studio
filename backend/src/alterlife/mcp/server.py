@@ -516,8 +516,11 @@ def build_server(
             "fala, função narrativa, atmosfera, efeito no público, dúvidas). Cada afirmação tem basis: observado "
             "(exige frame recebido por get_frame nesta sessão em evidence.frame_ids), dito (exige segment_ids das "
             "falas), inferido ou proposto, e confidence (alta/media/baixa). Uma imagem não comprova movimento, "
-            "parentesco nem locutor. Pode ler só parte dos blocos (cobertura parcial é mostrada). Nada é aplicado: "
-            "a leitura fica pendente para o usuário (ou o agente numa delegação) aceitar na página História."
+            "parentesco nem locutor. Pode ler só parte dos blocos (cobertura parcial é mostrada). Contexto: campo "
+            "ausente = não informado (o contexto aceito fica); para propor apagar, use context.remove (campos) ou "
+            "context.remove_characters (nomes); o estúdio mostra cada acréscimo, substituição e remoção antes de "
+            "aplicar. Nada é aplicado: a leitura fica pendente para o usuário (ou o agente numa delegação) aceitar "
+            "na página História."
         ),
         annotations=PROPOSE,
     )

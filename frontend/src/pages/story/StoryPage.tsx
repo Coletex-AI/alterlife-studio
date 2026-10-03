@@ -18,7 +18,9 @@ import { ProjectCrumbs, ProjectNav } from "../../components/ProjectNav";
 import { Button, Callout, cx } from "../../components/ui";
 import { formatDateTime, formatRange } from "../../lib/time";
 import { useResource } from "../../lib/useResource";
+import { paths } from "../../navigation";
 import { AnalysisPackageSection } from "./AnalysisPackageSection";
+import { ContextChanges, defaultContextChoice } from "./ContextChanges";
 import { LibraryPlanSection } from "./LibraryPlanSection";
 import { ReadingPromptsSection } from "./ReadingPromptsSection";
 import { TitlesSection } from "./TitlesSection";
@@ -63,7 +65,7 @@ function ContextCard({ context, ws, by }: { context: NarrativeStoryContext; ws: 
     <section className="card story-context" aria-label="Contexto da história">
       <h2>Contexto da história</h2>
       {by && <p className="small muted">{by}</p>}
-      <p className="story-context__synopsis">{context.synopsis}</p>
+      {context.synopsis ? <p className="story-context__synopsis">{context.synopsis}</p> : <p className="muted small">Sem sinopse.</p>}
       <dl className="story-context__facts">
         {context.premise && (
           <>
@@ -187,14 +189,51 @@ function ProposalCard({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const position = (id: string) => view.blocks.find((b) => b.block_id === id)?.position ?? 0;
-  const withContext = proposal.has_context && !proposal.context_accepted;
+  const plan = proposal.context_plan ?? null;
+  const [decideContext, setDecideContext] = useState(true);
+  const [contextChoice, setContextChoice] = useState<Set<string>>(() => (plan ? defaultContextChoice(plan) : new Set()));
+  const withContext = plan !== null && decideContext;
+  const contextCount = withContext ? plan.changes.filter((c) => contextChoice.has(c.key)).length : 0;
+  const oldBlocks = proposal.old_version_blocks ?? [];
+  const versionNow = proposal.version_changes_now ?? [];
+  const pad = (n: number) => String(n).padStart(2, "0");
+  /** "da cena 07" / "das cenas 06, 07" */
+  const scenes = (ids: string[]) => (ids.length === 1 ? "da cena " : "das cenas ") + ids.map((id) => pad(position(id))).join(", ");
 
   async function accept() {
+    const old = [...chosen].filter((id) => oldBlocks.includes(id));
+    if (old.length > 0) {
+      const ok = await confirm({
+        title: "Aceitar leitura baseada em versão antiga?",
+        body: (
+          <>
+            <p>
+              Depois do pacote {proposal.package_code}: {versionNow.join("; ")}.
+            </p>
+            <p>
+              A leitura {scenes(old)} foi feita sobre a versão anterior. Confira a cena atual no Estúdio antes de
+              aceitar; se ela mudou de sentido, peça nova leitura em vez de aceitar esta.
+            </p>
+          </>
+        ),
+        confirmLabel: "Aceitar mesmo assim",
+      });
+      if (!ok) return;
+    }
     setBusy(true);
     setError(null);
     try {
-      await api.acceptNarrative(proposal.id, { block_ids: [...chosen], include_context: withContext });
-      notify(`Leitura aceita: ${withContext ? "contexto e " : ""}${chosen.size} bloco(s). Biblioteca e prompts não mudaram.`, "success");
+      await api.acceptNarrative(proposal.id, {
+        block_ids: [...chosen],
+        include_context: withContext,
+        context_changes: withContext ? plan.changes.filter((c) => contextChoice.has(c.key)).map((c) => c.key) : null,
+        context_base: withContext ? (plan.base_version ?? "") : null,
+        confirm_old_version: old.length > 0,
+      });
+      notify(
+        `Leitura aceita: ${chosen.size} bloco(s)${withContext ? `; contexto: ${contextCount} mudança(s) aplicada(s)` : ""}. Biblioteca e prompts não mudaram.`,
+        "success",
+      );
       await onChanged();
     } catch (failure) {
       setError(errorMessage(failure));
@@ -240,10 +279,13 @@ function ProposalCard({
           aceita mais nova. Aceitar substitui a atual.
         </p>
       )}
-      {(proposal.version_warnings ?? []).length > 0 && (
+      {(versionNow.length > 0 || (proposal.version_warnings ?? []).length > 0) && (
         <p className="small story-proposal__warn" data-testid="proposal-version">
-          <strong>Baseada em versão antiga:</strong> depois do pacote {proposal.package_code}, {(proposal.version_warnings ?? []).join("; ")}. Confira antes de
-          aceitar.
+          <strong>Baseada em versão antiga:</strong> depois do pacote {proposal.package_code}, {(versionNow.length > 0 ? versionNow : (proposal.version_warnings ?? [])).join("; ")}.
+          {oldBlocks.length > 0
+            ? ` Aceitar ${scenes(oldBlocks).replace(/^d/, "")} pede confirmação.`
+            : " Confira antes de aceitar."}
+          {versionNow.length === 0 && " (Conferido na importação; agora não há diferença nas cenas.)"}
         </p>
       )}
       {proposal.package_coverage && (
@@ -280,12 +322,45 @@ function ProposalCard({
               }
             />{" "}
             Cena {String(position(id)).padStart(2, "0")} — {proposal.document.blocks.find((b) => b.block_id === id)?.title}
+            {oldBlocks.includes(id) && (
+              <>
+                {" "}
+                <span className="story-proposal__warn" data-testid="block-old-version">
+                  · mudou depois do pacote
+                </span>{" "}
+                <a href={paths.project(proposal.project_id, id)} className="small">
+                  ver a cena atual
+                </a>
+              </>
+            )}
           </label>
         ))}
       </fieldset>
+      {plan && (
+        <ContextChanges
+          plan={plan}
+          chosen={contextChoice}
+          decide={decideContext}
+          onDecideChange={setDecideContext}
+          onToggle={(key) =>
+            setContextChoice((current) => {
+              const next = new Set(current);
+              if (next.has(key)) next.delete(key);
+              else next.add(key);
+              return next;
+            })
+          }
+        />
+      )}
+      {proposal.context_decision && (
+        <p className="small muted" data-testid="context-decision">
+          Contexto desta leitura já decidido por {proposal.context_decision.by}: {proposal.context_decision.applied.length} mudança(s) aplicada(s),{" "}
+          {proposal.context_decision.declined.length} recusada(s).
+        </p>
+      )}
       <details className="small">
         <summary>Ver o que a leitura diz</summary>
-        {proposal.document.context && <ContextCard context={proposal.document.context} ws={ws} />}
+        {proposal.document.context && <ContextCard context={proposal.document.context} ws={ws} by="Contexto como a leitura o escreveu (não é o aceito)" />}
         {proposal.document.blocks.map((b) => (
           <div key={b.block_id} className="story-proposal__preview">
             <p className="mono small">Cena {String(position(b.block_id)).padStart(2, "0")}</p>
@@ -295,8 +370,8 @@ function ProposalCard({
       </details>
       <div className="button-row">
         <Button variant="primary" icon={Check} disabled={busy || (chosen.size === 0 && !withContext)} onClick={() => void accept()}>
-          Aceitar {withContext ? "contexto e " : ""}
-          {chosen.size} bloco(s)
+          Aceitar {chosen.size} bloco(s)
+          {withContext ? ` e ${contextCount} mudança(s) no contexto` : ""}
         </Button>
         {proposal.status === "pending" && (
           <Button variant="ghost" icon={X} disabled={busy} onClick={() => void discard()}>
@@ -415,7 +490,11 @@ export function StoryPage({ projectId }: { projectId: string }) {
         <ContextCard
           context={view.context}
           ws={ws}
-          by={`Leitura de ${view.context_agent ?? "agente"} · aceita por ${view.context_accepted_by ?? "—"}`}
+          by={
+            (view.context_sources ?? []).length > 1
+              ? `Montado por ${(view.context_sources ?? []).length} decisões; a última: leitura de ${view.context_agent ?? "agente"}, aceita por ${view.context_accepted_by ?? "—"}`
+              : `Leitura de ${view.context_agent ?? "agente"} · aceita por ${view.context_accepted_by ?? "—"}`
+          }
         />
       ) : (
         <p className="muted">

@@ -273,16 +273,21 @@ def propose_from_reading(
 
 
 def _template_owned(prompt_id: str, field: str, db: Database) -> bool:
-    """O campo nunca foi mudado depois de gerado pelo modelo (por edição, proposta aceita ou atualização)."""
+    """O campo só foi escrito pelo modelo do estúdio: gerado, ou trocado por uma proposta PELA LEITURA (que escreve
+    esse campo com o próprio modelo). Edição humana, proposta de agente ou atualização contam como direção."""
     with db.read() as conn:
         rows = conn.execute(
-            "SELECT change_kind, changed_fields_json FROM prompt_revisions WHERE prompt_id = ?", (prompt_id,)
+            "SELECT change_kind, changed_fields_json, provenance_json FROM prompt_revisions WHERE prompt_id = ?",
+            (prompt_id,),
         ).fetchall()
-    return not any(
-        field in json.loads(r["changed_fields_json"] or "[]")
-        for r in rows
-        if r["change_kind"] not in ("generated", "regenerated")
-    )
+
+    def by_model(row) -> bool:
+        if row["change_kind"] in ("generated", "regenerated"):
+            return True
+        provenance = json.loads(row["provenance_json"] or "{}")
+        return row["change_kind"] == "proposal_accepted" and provenance.get("agent") == AGENT
+
+    return not any(field in json.loads(r["changed_fields_json"] or "[]") for r in rows if not by_model(r))
 
 
 def reading_notice(conn, prompt_id: str, block_id: str) -> str | None:
@@ -301,7 +306,17 @@ def reading_notice(conn, prompt_id: str, block_id: str) -> str | None:
     ).fetchone()
     if current is None or current["proposal_id"] == row["reading_proposal_id"]:
         return None
+    pending = conn.execute(
+        "SELECT 1 FROM reading_prompt_proposals r JOIN prompt_proposals p ON p.id = r.prompt_proposal_id "
+        "WHERE r.prompt_id = ? AND r.reading_proposal_id = ? AND p.status = 'pending' LIMIT 1",
+        (prompt_id, current["proposal_id"]),
+    ).fetchone()
+    then = (
+        "A proposta pela leitura nova já está aqui, aguardando decisão (abaixo)."
+        if pending
+        else "Proponha de novo pela leitura na página História."
+    )
     return (
         f"O texto veio da leitura {row['reading_proposal_id'][:8]}; a leitura desta cena mudou "
-        f"({current['proposal_id'][:8]}). Proponha de novo pela leitura na página História."
+        f"({current['proposal_id'][:8]}). {then}"
     )

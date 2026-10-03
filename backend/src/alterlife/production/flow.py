@@ -48,7 +48,7 @@ from ..prompts.service import prompt_view_in, prompts_board
 from ..storage.database import Database, dumps, utc_now
 from ..storage.history import record_history
 from ..storage.media import MediaStore, UnsafePath
-from .duration import duration_fit
+from .duration import duration_fit, planned_vs_scene
 
 MAX_RESULT_BYTES = 500 * 1024 * 1024
 FILE_CODE_RE = re.compile(r"AL-([0-9a-z]{6})-(B\d{2,3})", re.IGNORECASE)
@@ -269,6 +269,9 @@ def create_flow_export(
                 block.source_start_us,
                 [(s.start_us, s.end_us, s.text) for s in workspace.segments if block.id in s.block_ids],
             ).model_dump()
+            note = planned_vs_scene(prompt.fields.planned_duration_us, block.source_end_us - block.source_start_us)
+            if note:
+                fit["message"] += " " + note
         frame_name = None
         # Adaptação: o vídeo original é evidência de análise, não vai no pacote (nem como guia de enquadramento).
         frame_path = None if data.mode == "adaptation" else file_of(prompt.dependencies.composition_frame_id)

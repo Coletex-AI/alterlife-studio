@@ -1,6 +1,6 @@
 // Limites dos blocos: falas antes, exatamente no limite e depois; efeitos de mover um limite.
 import { describe, expect, it } from "vitest";
-import { boundaryEffects, crossings, describeRelation, framesNear, speechRelation } from "../src/lib/boundaries";
+import { boundaryEffects, crossings, cutEvidenceAt, describeRelation, framesBetween, framesNear, speechRelation } from "../src/lib/boundaries";
 import { block, frame, workspace } from "./fixtures";
 
 const seg = (start: number, end: number) => ({ start_us: start, end_us: end });
@@ -73,5 +73,28 @@ describe("passo de um quadro", () => {
     expect(frameDurationUs("30000/1001")).toEqual({ us: 33_367, known: true });
     expect(frameDurationUs(null)).toEqual({ us: 33_333, known: false });
     expect(frameDurationUs("0/0")).toEqual({ us: 33_333, known: false });
+  });
+});
+
+describe("corte de imagem × limite (evidência da análise)", () => {
+  const moved = {
+    position: 6,
+    time_us: 37_600_000,
+    method: "visual_change",
+    crosses_speech: false,
+    evidence: [
+      { kind: "visual_change", time_us: 38_000_000, transition: "cut", window_us: [37_966_667, 38_000_000] },
+      { kind: "moved_out_of_speech", from_us: 38_000_000, shift_us: -400_000, to: "intervalo entre falas" },
+    ],
+  };
+  it("só há evidência quando a análise levou o limite para fora do corte", () => {
+    expect(cutEvidenceAt([moved], 37_600_000)).toEqual({ cutUs: 38_000_000, transition: "cut", shiftUs: -400_000, to: "intervalo entre falas" });
+    // Limite movido à mão (outro instante) ou limite no próprio corte: nenhuma evidência.
+    expect(cutEvidenceAt([moved], 38_000_000)).toBeNull();
+    expect(cutEvidenceAt([{ ...moved, time_us: 38_000_000, evidence: [moved.evidence[0]!] }], 38_000_000)).toBeNull();
+  });
+  it("frames entre o limite e o corte", () => {
+    const frames = [frame(1, 37_500_000), frame(2, 37_733_333), frame(3, 38_266_667)];
+    expect(framesBetween(frames, 37_600_000, 38_000_000).map((f) => f.id)).toEqual(["f2"]);
   });
 });

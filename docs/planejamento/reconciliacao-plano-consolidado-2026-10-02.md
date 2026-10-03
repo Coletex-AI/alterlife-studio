@@ -1,4 +1,4 @@
-# Reconciliação do plano consolidado com o código (02/10/2026, noite)
+# Reconciliação do plano consolidado com o código (02/10/2026, noite; revisada em 03/10/2026)
 
 Plano: `entrega-claude/PLANO-CONSOLIDADO-ALTERLIFE-2026-10-02.md` (o arquivo é de 15:34; o código abaixo é posterior).
 A coluna "Estado" vem do código e dos testes desta data, não do plano. "Testado" quer dizer teste automatizado ou
@@ -22,23 +22,45 @@ ensaio real registrado no STATUS.
 | Item | Estado |
 | --- | --- |
 | Três modos (manual / lote / delegado) | **Não feito** |
-| Aprovação de conjunto com versões exatas | **Não feito** (aprovações uma a uma) |
+| Aprovação de conjunto com versões exatas | **Feito** por cena (2.4: revisão em conjunto; nada aprovado se algo mudou) |
 | Delegação registrada por projeto, revogável | **Parcial**: só a instância com `ALTERLIFE_REVIEWER` (ator certo); sem registro de delegação |
-| Ator agente × usuário | **Parcial**: nome certo; `actor_kind` ainda "human" na interface |
+| Ator agente × usuário | **Feito** desde a 0016 (decisões antigas: "não registrado") |
 
 ## Rodada 2 — entendimento do vídeo e Biblioteca assistida
 
-| Item | Estado no código |
+Estado conferido na revisão integrada de 03/10/2026 (código, testes e percurso pela interface numa cópia dos dados).
+
+| Item do plano | Estado no código |
 | --- | --- |
-| Ação de leitura narrativa pelo MCP ou pacote | **Parcial**: ferramentas MCP de leitura e `propose_storyboard_patch` (título, visual, inferência, dúvidas, frames validados) |
-| Contexto do vídeo (sinopse, premissa, conflito…) | **Não existe** no Estúdio |
-| Por bloco: personagens, cenário, objetos, ação, estados, falas, função, evidências | **Parcial**: só texto livre no bloco; sem estrutura |
-| Emoção, intenção, comportamento e mudança por personagem; atmosfera × público | **Não existe** |
-| Separar observado / dito / inferido / proposto | **Parcial**: observado × inferência × dúvidas no bloco |
-| Propor Biblioteca em lote, sem duplicar | **Parcial**: `propose_library_item` (um por vez, não duplica) |
-| Reimportação sem duplicata; evidência alheia recusada | **Feito** para bloco e Biblioteca pelo MCP |
-| Cobertura (blocos vistos/não vistos) | **Não existe** |
-| Roteiro estruturado alimentando Biblioteca e prompts | **Não existe** |
+| Leitura narrativa pelo MCP ou por pacote | **Feito e testado**: `propose_narrative_reading` (MCP) e pacote de análise sem MCP (2.3) |
+| Contexto do vídeo (sinopse, premissa, conflito…) | **Feito**; desde 03/10 aceito **por mudança** (não informado ≠ remover; substituição desmarcada) |
+| Por bloco: personagens, cenário, objetos, ação, estados, falas, função, evidências | **Feito** (2.1) |
+| Emoção, intenção, comportamento e mudança por personagem; atmosfera × público | **Feito** (2.1) |
+| Separar observado / dito / inferido / proposto | **Feito**, com evidência exigida para visto/dito |
+| Propor Biblioteca em lote, sem duplicar | **Feito** (2.2); **bloqueio visto**: nome idêntico ao da Biblioteca ainda pede "Escolha…" (D1) |
+| Reimportação sem duplicata; evidência alheia recusada | **Feito** (MCP, arquivo e pacote) |
+| Cobertura (blocos vistos/não vistos) | **Feito** (projeto e pacote; puladas com motivo) |
+| Roteiro estruturado alimentando Biblioteca e prompts | **Feito** (2.2 e 2.4); a duração e a Continuidade de direção não são refeitas sozinhas |
+| Resposta baseada em versão antiga | **Feito**: aviso na importação **e** no aceite, com o campo que mudou; aceitar pede confirmação |
+| Limite × corte de imagem | **Feito como evidência** (Estúdio e pacote); nenhum limite é movido sozinho; 14 de 41 cenas da novela têm limite deslocado do corte |
+
+### O que realmente falta (03/10/2026)
+
+1. **Teste às cegas** do pacote numa conversa nova do Claude (claude.ai). Não foi feito: as respostas até aqui foram
+   escritas por quem já conhecia o projeto ou são arquivos de teste.
+2. **Decisões do usuário** que mudam o comportamento:
+   - D1: nome idêntico ao da Biblioteca conta como "parecido"?
+   - D2: aprovar prompt com duração planejada diferente da cena: bloquear ou só avisar?
+   - D3: o que das incertezas da leitura vai ao texto do Flow?
+   - D4: o que fazer com as propostas de prompt pendentes acumuladas?
+   - D5: o limite 06/07 da novela.
+3. **Abertos sem decisão de produto:**
+   - a fala que começa antes da cena (corte em J) perde o começo no prompt;
+   - a mesma personagem com dois nomes de leitura gera dois itens na prévia da Biblioteca.
+4. **Pendências de direção da novela** (não são código): leitura `L-d0db5b`, imagens "Moça", divisão da cena 07,
+   prompts 04/05, cenas com título novo.
+5. **Complemento da rodada 1** (abaixo): delegação registrada e revogável; os três modos (manual/lote/delegado).
+6. **Windows:** a lista acumulada do STATUS (atualizador com a cópia real, CapCut real, Flow real).
 
 ## Entregas pequenas da rodada 2 (ordem)
 
@@ -71,7 +93,19 @@ ensaio real registrado no STATUS.
        fidelidade byte a byte do pacote `68927f`.
      - **Pendente:** imagens "Moça"; divisão da cena 07 (decisão de direção); prompts 04/05 desatualizados; cenas
        com título novo para aprovar. Detalhes no STATUS.
-5. **Depois (complemento da rodada 1):** revisão agrupada/delegada com registro de delegação e `actor_kind` de agente.
+5. **Revisão integrada 2.1–2.4 — feita** (03/10/2026).
+   - **Corrigido:**
+     - contexto aceito por mudança (uma leitura parcial não estreita nem apaga o contexto);
+     - versão antiga conferida no aceite, com confirmação;
+     - corte de imagem × limite no Estúdio e no pacote;
+     - duração planejada × cena;
+     - Continuidade da proposta do modelo refeita;
+     - aviso de proposta pendente.
+   - **Testado:** backend 578; interface 155; percurso pela interface numa cópia (pacote `L-ae80bf`, limite movido,
+     resposta antiga importada, confirmação cancelada e aceita, prompt → conjunto → pacote `cfbc0e`).
+   - **Pendente:** teste às cegas e as decisões D1–D5 (acima).
+6. **Depois (complemento da rodada 1):** revisão agrupada/delegada com registro de delegação. O `actor_kind` de agente
+   já é gravado desde a 0016.
 
 Fora desta rodada: Colab (investigado à parte, no Antigravity), automação do Flow, Notion, reutilização entre
 projetos. Nenhuma geração no Flow.

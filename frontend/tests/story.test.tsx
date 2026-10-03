@@ -67,6 +67,26 @@ describe("página História", () => {
     vi.spyOn(api, "narrative").mockResolvedValue(view());
     vi.spyOn(api, "reviewer").mockResolvedValue({ name: "Claude Code — agente (ensaio técnico)", kind: "agent" });
     const accept = vi.spyOn(api, "acceptNarrative").mockResolvedValue(proposal({ status: "partial", accepted_block_ids: ["b1"] }));
+    vi.spyOn(api, "narrative").mockResolvedValue(
+      view({
+        proposals: [
+          proposal({
+            context_plan: {
+              base_version: "ctx-1",
+              partial: true,
+              blocks_read: 2,
+              blocks_in_project: 3,
+              kept: ["Premissa"],
+              notes: ["Leitura parcial: esta leitura cobre 2 de 3 cenas. O contexto aceito vale para a história inteira: substituições e remoções começam desmarcadas."],
+              changes: [
+                { key: "synopsis", field: "synopsis", label: "Sinopse", kind: "replace", current: "A história inteira.", proposed: "Ela acha que se parece com o cartaz.", default: false },
+                { key: "character:mae", field: "characters", label: "Personagem “Mãe”", kind: "add", proposed: "Segura a caixa.", default: true },
+              ],
+            },
+          }),
+        ],
+      }),
+    );
     renderApp(<StoryPage projectId={PROJECT} />);
     expect(await screen.findByTestId("story-coverage")).toHaveTextContent("0 de 3 blocos lidos · 2 aguardando · 1 sem leitura");
     expect(await screen.findByTestId("story-reviewer")).toHaveTextContent("Claude Code — agente (ensaio técnico) (agente, por delegação)");
@@ -78,8 +98,86 @@ describe("página História", () => {
     expect(within(card).getAllByText("Inferido").length).toBeGreaterThan(0);
     expect(within(card).getAllByText("“Primeira fala.”", { exact: false }).length).toBeGreaterThan(0);
     await user.click(within(card).getByRole("checkbox", { name: /Cena 02/ }));
-    await user.click(within(card).getByRole("button", { name: "Aceitar contexto e 1 bloco(s)" }));
-    expect(accept).toHaveBeenCalledWith("np1", { block_ids: ["b1"], include_context: true });
+    // Contexto por mudança: a substituição aparece com o aceito e o proposto, desmarcada; o acréscimo, marcado.
+    const changes = within(card).getByTestId("context-changes");
+    expect(changes).toHaveTextContent("Leitura parcial: esta leitura cobre 2 de 3 cenas.");
+    const [replace, add] = within(changes).getAllByTestId("context-change");
+    expect(replace).toHaveTextContent("Sinopse substitui o aceito");
+    expect(replace).toHaveTextContent("Aceito hojeA história inteira.");
+    expect(within(replace!).getByRole("checkbox")).not.toBeChecked();
+    expect(within(add!).getByRole("checkbox")).toBeChecked();
+    await user.click(within(card).getByRole("button", { name: "Aceitar 1 bloco(s) e 1 mudança(s) no contexto" }));
+    expect(accept).toHaveBeenCalledWith("np1", {
+      block_ids: ["b1"],
+      include_context: true,
+      context_changes: ["character:mae"],
+      context_base: "ctx-1",
+      confirm_old_version: false,
+    });
+  });
+
+  it("marcar a substituição avisa que o texto aceito sai; desmarcar 'decidir o contexto' deixa o contexto para depois", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "getProject").mockResolvedValue(workspace());
+    vi.spyOn(api, "reviewer").mockResolvedValue({ name: "Coletex", kind: "human" });
+    const accept = vi.spyOn(api, "acceptNarrative").mockResolvedValue(proposal({ status: "partial" }));
+    vi.spyOn(api, "narrative").mockResolvedValue(
+      view({
+        proposals: [
+          proposal({
+            context_plan: {
+              base_version: null, partial: false, blocks_read: 3, blocks_in_project: 3, kept: [], notes: [],
+              changes: [{ key: "remove:premise", field: "premise", label: "Premissa", kind: "remove", current: "Premissa aceita.", default: false }],
+            },
+          }),
+        ],
+      }),
+    );
+    renderApp(<StoryPage projectId={PROJECT} />);
+    const card = await screen.findByTestId("narrative-proposal");
+    const change = within(card).getByTestId("context-change");
+    expect(change).toHaveTextContent("apagar (pedido explícito da leitura)");
+    await user.click(within(change).getByRole("checkbox"));
+    expect(within(card).getByTestId("context-replacing")).toHaveTextContent("1 substituição(ões) ou remoção(ões)");
+    await user.click(within(card).getByTestId("context-decide"));
+    await user.click(within(card).getByRole("button", { name: "Aceitar 2 bloco(s)" }));
+    expect(accept).toHaveBeenCalledWith("np1", {
+      block_ids: ["b1", "b2"], include_context: false, context_changes: null, context_base: null, confirm_old_version: false,
+    });
+  });
+
+  it("cena que mudou depois do pacote: marcada na lista e aceitar pede confirmação", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "getProject").mockResolvedValue(workspace());
+    vi.spyOn(api, "reviewer").mockResolvedValue({ name: "Coletex", kind: "human" });
+    vi.spyOn(api, "analysisPackages").mockResolvedValue([]);
+    const accept = vi.spyOn(api, "acceptNarrative").mockResolvedValue(proposal({ status: "partial" }));
+    vi.spyOn(api, "narrative").mockResolvedValue(
+      view({
+        proposals: [
+          proposal({
+            has_context: false, package_id: "pk1", package_code: "L-abc123", version_warnings: [],
+            version_changes_now: ["a cena 01 mudou (revisão 2 → 3: título)"], old_version_blocks: ["b1"],
+          }),
+        ],
+      }),
+    );
+    renderApp(<StoryPage projectId={PROJECT} />);
+    const card = await screen.findByTestId("narrative-proposal");
+    expect(within(card).getByTestId("proposal-version")).toHaveTextContent(
+      "Baseada em versão antiga: depois do pacote L-abc123, a cena 01 mudou (revisão 2 → 3: título). Aceitar a cena 01 pede confirmação.",
+    );
+    expect(within(card).getByTestId("block-old-version")).toHaveTextContent("mudou depois do pacote");
+    expect(within(card).getByRole("link", { name: "ver a cena atual" })).toHaveAttribute("href", paths.project(PROJECT, "b1"));
+    await user.click(within(card).getByRole("button", { name: "Aceitar 2 bloco(s)" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent("Aceitar leitura baseada em versão antiga?");
+    expect(dialog).toHaveTextContent("a cena 01 mudou (revisão 2 → 3: título)");
+    await user.click(within(dialog).getByRole("button", { name: "Cancelar" }));
+    expect(accept).not.toHaveBeenCalled();
+    await user.click(within(card).getByRole("button", { name: "Aceitar 2 bloco(s)" }));
+    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Aceitar mesmo assim" }));
+    expect(accept).toHaveBeenCalledWith("np1", expect.objectContaining({ block_ids: ["b1", "b2"], confirm_old_version: true }));
   });
 
   it("resposta ao pacote mostra o pacote, a cobertura e o aviso de versão antiga", async () => {

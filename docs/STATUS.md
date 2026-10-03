@@ -1,6 +1,6 @@
 # STATUS — AlterLife Studio
 
-Fonte da verdade para retomada. Atualizado em 02/10/2026. **O usuário autorizou seguir com todas as etapas que não
+Fonte da verdade para retomada. Atualizado em 03/10/2026 (revisão integrada da rodada 2). **O usuário autorizou seguir com todas as etapas que não
 dependem do Windows e deixar as validações no Windows para o final.** As **etapas 4 (MCP e direção por voz), 5
 (Flow assistido) e 6 (montagem) foram entregues e testadas na nuvem** ([etapa 4](#etapa-4--mcp-e-direção-por-voz--entrega-02102026),
 [etapa 5](#etapa-5--flow-assistido--entrega-02102026), [etapa 6](#etapa-6--montagem-linha-do-tempo-prévia-e-capcut--entrega-02102026)),
@@ -837,6 +837,189 @@ Caminho sem MCP e sem API paga: **exportar → enviar ao Claude → importar →
 - O pacote não leva imagens de referência da Biblioteca, de propósito: são da adaptação, não do vídeo.
 - O MCP continua sem `skipped_blocks` (só o caminho por arquivo usa o pacote).
 
+### Revisão integrada das entregas 2.1–2.4 (02–03/10/2026, noite)
+
+Pedido do usuário: revisar 2.1–2.4 juntas antes de outra rodada, com prioridade para (1) contexto global × leitura
+parcial, (2) versão antiga pela interface, (3) o frame da transição 06/07 e (4) o percurso História → Biblioteca →
+proposta de prompt → revisão agrupada → pacote. **Os testes que mudam dados foram feitos numa cópia completa**
+(`pesquisa/revisao-integrada/copia-dados`, instância do agente na porta 8797). Na instância real (8742) só houve
+leitura. A leitura `L-d0db5b` continua pendente e nenhuma leitura aceita real foi substituída. Nada foi gerado no
+Flow e o piloto original não foi tocado. Evidências e roteiros: `pesquisa/revisao-integrada/` (`LEIA-ME.md`).
+
+#### 1. Contexto global × leitura parcial — defeito corrigido
+
+- **Defeito encontrado:**
+  - na página História, aceitar uma leitura que trazia contexto aceitava também o contexto, sem caixa para
+    desmarcar;
+  - o contexto aceito era trocado **inteiro**: um campo ausente na leitura nova (premissa, conflito…) sumia;
+  - uma leitura de poucas cenas trocava a sinopse da história inteira por uma mais estreita.
+- **Agora** (`narrative/context_merge.py`, migração `0018_contexto_por_mudanca.sql`; na cópia e no banco real, com
+  backup automático `studio-v17-20261003T010408Z.sqlite3`):
+  - campo ausente ou vazio na leitura = **não informado**: o contexto aceito fica;
+  - **remover** só por pedido explícito da leitura (`context.remove`, `context.remove_characters`);
+  - o aceite é **por mudança**:
+    - acréscimos começam marcados;
+    - substituições e remoções começam **desmarcadas**, com "Aceito hoje" × "Proposto no lugar";
+    - personagens se juntam pelo nome; acontecimentos e dúvidas novos vão para o fim da lista;
+  - o cartão diz se a leitura é **parcial** ("o pacote L-… cobre 2 de 41 cenas") e lista o que fica por não ser
+    informado;
+  - "Decidir o contexto junto com as cenas" pode ser desmarcado para deixar o contexto para depois;
+  - se o contexto aceito mudou entre abrir e aceitar, nada é aplicado (409);
+  - sem a lista de mudanças (chamada antiga ou MCP), o aceite aplica só os acréscimos;
+  - o resultado gravado é o contexto **resultante**, com as mudanças aplicadas e recusadas e quem decidiu;
+  - aceites antigos continuam valendo como antes ("contexto inteiro (antes da revisão por mudança)").
+- **Instruções ao Claude:** a regra 10 do pacote e a descrição do MCP dizem que o contexto é da história inteira, que
+  campo ausente = não informado e como propor remoção.
+
+#### 2. Versão antiga pela interface — validado na cópia; conferida também no aceite
+
+- **O que faltava:**
+  - a versão só era conferida na importação, e o aceite não pedia nada;
+  - mudança feita **depois** da importação não aparecia.
+- **Agora:**
+  - a conferência também acontece ao abrir e ao aceitar;
+  - o aviso diz o campo que mudou ("a cena 07 mudou (revisão 2 → 3: início)");
+  - a cena que mudou ganha a marca "mudou depois do pacote" e o link "ver a cena atual";
+  - aceitá-la exige confirmação ("Aceitar mesmo assim"); sem ela, o backend recusa
+    (`old_version_confirmation_required`);
+  - o histórico registra a confirmação.
+- **Percurso na cópia, só pela interface** (`r1b_baixar.cjs`, `r2_limite.cjs`, `r3_importar.cjs`):
+  1. Pacote `L-ae80bf` (cenas 06 e 07) montado e baixado na História.
+  2. Resposta montada antes da mudança (`resposta-teste-L-ae80bf.json`, arquivo de teste com contexto estreito de
+     propósito; **não é leitura do Claude**).
+  3. Estúdio: limite 06/07 levado ao corte (38,00 s) e salvo, só na cópia.
+  4. A lista de pacotes mostrou "Mudou desde a exportação: a cena 07 mudou (revisão 2 → 3: início); a cena 06 mudou
+     (revisão 2 → 3: fim)".
+  5. Importar: "Baseada em versão antiga…" e marca nas duas cenas. Contexto: sinopse e a ficha da Mãe como
+     substituição desmarcada; 1 acontecimento e 1 dúvida como acréscimo; premissa, conflito e estrutura "não
+     informados (ficam)".
+  6. Aceitar só a cena 07 abriu a confirmação. **Cancelar não mudou nada** (conferido pela API). "Aceitar mesmo
+     assim" aceitou a cena 07.
+  7. **Contexto depois do aceite:** sinopse, premissa, conflito e Mãe iguais; acontecimentos 6 → 7; dúvidas 3 → 4.
+  8. **Histórico:** "contexto: 2 mudança(s) aplicada(s), 2 recusada(s); 1 bloco(s). Cena(s) que mudaram depois do
+     pacote aceitas com confirmação."
+  - Capturas 50–56.
+
+#### 3. Frame da transição 06/07 — limite deslocado do corte, não erro de seleção nem transição gradual
+
+- **Evidência:**
+  - a análise detectou um **corte seco em 38,000 s** (pontuação 0,30); conferido com FFmpeg quadro a quadro:
+    0,51 em 38,000 s e < 0,014 em todos os outros quadros de 37,3 a 38,4 s (`transicao-06-07/`);
+  - como o corte cai dentro da fala "Anda logo." (37,78–38,78 s), a regra da análise levou o limite **0,40 s para
+    antes**, ao intervalo entre falas (37,42–37,78 s): **37,60 s**;
+  - o frame de 37,733 s fica nesse trecho e mostra o plano da caixa de presente (cena 06);
+  - o áudio da cena 07 começa 0,22 s antes da imagem (corte em J).
+- **É sistemático:** 14 das 41 cenas têm limite deslocado do próprio corte (03, 04, 06, 07, 08, 11, 14, 15, 19, 21,
+  24, 29, 32, 40).
+- **Feito, sem mover nada:**
+  - **Estúdio → Ajustar início e fim:**
+    - painel "Corte de imagem × limite": corte, deslocamento e motivo, frames do trecho, "Ir ao corte", "Ver o
+      trecho" e "Usar o corte como limite (ainda não salva)";
+    - na tira, o frame do trecho ganha a marca "plano do bloco 06";
+    - salvar continua sendo o botão de sempre, com os efeitos (aprovação e prompt desatualizados, fala que passa a
+      atravessar o limite).
+  - **Pacote de análise:** `limites_e_cortes` e `frames_de_outro_plano` em `blocos.json`, `outro_plano` no frame
+    (`pacote.json`) e a regra 11 das instruções.
+  - Na instância real o bloco 07 continua na revisão 2, começando em 37,60 s (capturas 67–68, só leitura).
+- **Decisão sua:**
+  - **manter 37,60 s:** a fala fica inteira na 07, com 0,4 s de imagem da 06;
+  - **ou levar a 38,00 s:** a imagem fica certa, mas "Anda logo." atravessa o limite e o prompt passa a mostrá-la em
+    0,00–0,78 s, perdendo os 0,22 s iniciais.
+
+#### 4. Percurso integrado (cópia, cena 07) — bloqueios, informação perdida, decisões
+
+Percurso pela interface na cópia (`r4_percurso.cjs`, `r5_prompt_conjunto_pacote.cjs`,
+`r6_atualizar_aprovar_pacote.cjs`):
+
+1. História → Levar para a Biblioteca: bloqueado (B1).
+2. Propor prompts pela leitura (cena 07).
+3. Prompts: aceitar a proposta.
+4. Revisão em conjunto: aprovou a cena; o prompt ficou de fora até "Usar as versões atuais e manter o texto".
+5. Novo conjunto aprovou o prompt (revisão 8).
+6. Produção: pacote `cfbc0e` (Omni). O texto de `AL-cfbc0e-B07.txt` traz a leitura nova, as referências
+   PARCIAIS, "Consistência visual não validada" e o aviso de duração.
+
+- **Bloqueios:**
+  - **B1:** "Levar para a Biblioteca" fica com "Aplicar" desligado. A resposta usa **exatamente** os nomes da
+    Biblioteca, como o pacote pede ("Luna (rosa negra)"), e mesmo assim 4 itens ficam em "Escolha…" (100% igual
+    conta como "nome parecido"). A mesma personagem aparece duas vezes, uma por nome usado nas leituras ("rosa
+    negra (Luna)" e "Luna (rosa negra)").
+  - **B2:** mudar o limite exige três passos para o prompt voltar ao pacote: aceitar a proposta, "usar as versões
+    atuais" e aprovar. É o esperado, mas o "Próximo passo" só mostra um passo por vez.
+- **Informação perdida ou desalinhada:**
+  - **I1 — corrigido:** a "duração planejada" do prompt (10,22 s, campo de direção) aparecia como "A cena tem
+    10,22 s", mesmo com a cena em 9,82 s depois do limite. Prompts e pacote agora dizem: "10,22 s é a duração
+    planejada neste prompt; a cena no Estúdio tem agora 9,82 s (o limite mudou depois)". O campo não é mudado
+    sozinho.
+  - **I2 — corrigido:** a Continuidade do prompt 07 manteve o texto antigo ("Sala da casa… a identidade (cabeça,
+    rosto, cores)"). O estúdio tratava a Continuidade escrita pela **própria** proposta pela leitura como "editada
+    pela direção" e nunca a refazia. Agora só edição humana ou proposta de agente congelam o campo (regressão em
+    `test_prompts_pela_leitura.py`). O prompt 07 **real** ainda tem o texto antigo: a próxima "Propor prompts pelas
+    leituras aceitas" o propõe de novo, sem aplicar sozinha.
+  - **I3 — corrigido:** o aviso "Proponha de novo pela leitura" aparecia mesmo com a proposta pela leitura nova já
+    pendente. Agora diz que ela está ali, aguardando decisão.
+  - **I4 — aberto:** com o limite em 38,00 s, "Anda logo." vai ao prompt como 0,00–0,78 s; o começo 0,22 s antes da
+    cena não aparece.
+  - **I5 — aberto:** "Incertezas da leitura" leva ao texto do Flow notas que só servem para a análise ("o frame de
+    37,73 s ainda é o plano…").
+- **Decisões que pedem clareza na interface (suas):**
+  - **D1:** nome **idêntico** ao da Biblioteca deve contar como "parecido" e exigir escolha?
+  - **D2:** aprovar prompt com duração planejada diferente da cena deve ser bloqueado ou só avisado (hoje: aviso)?
+  - **D3:** o que das incertezas da leitura vai ao texto do Flow?
+  - **D4:** 17 propostas de prompt pendentes acumuladas nas cenas 01–08: decidir em lote ou descartar as antigas?
+  - **D5:** o limite 06/07 (item 3).
+
+#### Testado
+
+- **Backend:** 578 passaram, 1 pulado, 1 xfail.
+  - Novos: `test_contexto_por_mudanca.py` (3); em `test_pacote_analise.py`, versão conferida no aceite, mudança
+    depois da importação e frame de outro plano; duração planejada × cena; aviso com proposta pendente; Continuidade
+    da proposta do modelo.
+  - Os 11 testes de CDP/assíncronos precisam do extra `dev`/`cdp`, que não está no venv. Rodaram com os pacotes numa
+    pasta temporária (`PYTHONPATH`), sem mexer no venv.
+  - `ruff`: 30 (os mesmos).
+- **Interface:** 155 passaram (contexto por mudança, confirmação de versão antiga, evidência do corte e "plano do
+  bloco"). Typecheck e build limpos.
+- **Pela interface:** os itens 2 e 4 acima, na cópia. Conferência só de leitura na instância real.
+
+#### Intervenções fora da interface
+
+- **Cópia:**
+  - cópia dos dados (API de backup do SQLite) e instância 8797;
+  - o arquivo de resposta de teste foi montado por script a partir da resposta da 2.3;
+  - leituras pela API para conferir.
+- **Real:**
+  - reinício das instâncias 8742 (`start.ps1 -SemNavegador`, que aplicou a 0018 com backup) e 8799 (agente), porque
+    o `frontend/dist` novo já estava sendo servido;
+  - depois, só leitura.
+
+#### O que continua pendente (não fechado artificialmente)
+
+- **Teste às cegas** numa conversa nova do Claude: **não feito**. As respostas desta sessão são minhas ou arquivos de
+  teste.
+- Revisão da leitura `L-d0db5b` (pendente).
+- Limite 06/07 (decisão sua).
+- B1 e D1–D4.
+- Imagens "Moça", divisão da cena 07, prompts 04/05 e cenas com título novo (como antes).
+- O pacote `L-ae80bf` e as aprovações da cópia **não existem** no banco real.
+
+#### Roteiro curto para experimentar (instância 8742)
+
+1. **Estúdio → cena 07 → Ajustar início e fim:**
+   - leia "Corte de imagem × limite" e use "Ver o trecho";
+   - decida manter 37,60 s ou "Usar o corte como limite" + "Salvar limites".
+2. **História → Pacote de análise:**
+   - monte um pacote com 2–3 cenas (por exemplo 06–08) e baixe;
+   - em `blocos.json`, a cena 07 traz `limites_e_cortes`.
+3. **Teste às cegas:**
+   - conversa nova do Claude, anexe o zip e peça "Siga INSTRUCOES-PARA-O-CLAUDE.md e devolva a leitura em JSON";
+   - importe a resposta e confira o cartão: cobertura, marcas de versão e, se vier contexto, "Contexto da história:
+     o que esta leitura mudaria", com as substituições desmarcadas.
+   - Para ver a confirmação de versão antiga, mude algo da cena (passo 1, por exemplo) **entre** exportar e
+     importar.
+4. **Leitura `L-d0db5b`:** aceite as cenas que estiverem certas, ou descarte. Ela não traz contexto: o contexto da
+   história não muda.
+
 ## Encerramento do ensaio do piloto — 02/10/2026
 
 **Decisão de Coletex:** encerrar os testes do piloto e seguir com o desenvolvimento. O cartaz `b683f8` e um novo vídeo
@@ -1057,7 +1240,8 @@ custo a definir depois, sem serviço pago. Não é dependência da etapa 3. Índ
 
 ## Próxima ação
 
-0. **Prioridade atual:** rodada 2 — 2.1, 2.2, 2.4, [pendências da 2.4](#pendências-da-24--correções-antes-da-23-02102026-noite) e **[2.3 entregues](#entrega-23--pacote-de-análise-para-o-claude-sem-mcp--entregue-02102026-noite)** (pacote de análise sem MCP; quem aprovou na Biblioteca/Prompts; duração confirmada × máxima). Aguardando você: o teste às cegas do pacote numa conversa nova do Claude e a revisão da leitura `L-d0db5b`. Pendentes de direção: imagens “Moça”, divisão da cena 07, prompts 04/05.
+0. **Agora:** [revisão integrada 2.1–2.4](#revisão-integrada-das-entregas-21-24-0203102026-noite) feita (contexto por mudança, versão antiga conferida no aceite, corte × limite no Estúdio e no pacote, três correções do percurso). Aguardando você: o roteiro curto, o teste às cegas, a leitura `L-d0db5b` e as decisões D1–D5.
+   Antes: rodada 2 — 2.1, 2.2, 2.4, [pendências da 2.4](#pendências-da-24--correções-antes-da-23-02102026-noite) e **[2.3 entregues](#entrega-23--pacote-de-análise-para-o-claude-sem-mcp--entregue-02102026-noite)** (pacote de análise sem MCP; quem aprovou na Biblioteca/Prompts; duração confirmada × máxima). Aguardando você: o teste às cegas do pacote numa conversa nova do Claude e a revisão da leitura `L-d0db5b`. Pendentes de direção: imagens “Moça”, divisão da cena 07, prompts 04/05.
 1. **Claude:** aguardando o usuário depois das [correções da revisão de `bf35a4a`](#correções-da-revisão-de-bf35a4a--02102026).
    Decisão pendente do usuário: o que fazer com o defeito do CPython no `accept` (achado novo, abaixo).
    Tudo o que depende do Windows está na [lista do final](#validações-no-windows-acumuladas-para-o-final).

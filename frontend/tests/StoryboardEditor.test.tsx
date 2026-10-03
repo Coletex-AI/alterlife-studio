@@ -2,6 +2,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { api, ApiError } from "../src/api/client";
+import type { AnalysisRunSummary, AnalysisRunView } from "../src/api/types";
 import { PlayerProvider } from "../src/components/player";
 import { BlockDetails, BlockList } from "../src/components/StoryboardEditor";
 import { block, workspace } from "./fixtures";
@@ -94,6 +95,41 @@ describe("painel do bloco", () => {
     await user.click(within(editor).getByRole("button", { name: "Salvar limites" }));
     expect(update).toHaveBeenCalledWith("b1", 1, { source_end_us: 4_500_000 });
     await waitFor(() => expect(onChanged).toHaveBeenCalled());
+  });
+
+  it("mostra o corte de imagem que a análise detectou perto do limite; usar o corte só preenche o campo", async () => {
+    const user = userEvent.setup();
+    const ws = workspace();
+    ws.frames = [...ws.frames, { ...ws.frames[0]!, id: "f-entre", time_us: 4_200_000 }];
+    vi.spyOn(api, "adaptation").mockResolvedValue([]);
+    const update = vi.spyOn(api, "updateBlock");
+    vi.spyOn(api, "listAnalyses").mockResolvedValue([
+      { id: "r1", source_media_id: ws.media[0]!.id, created_at: "2026-10-02T16:00:00Z" } as unknown as AnalysisRunSummary,
+    ]);
+    vi.spyOn(api, "getAnalysis").mockResolvedValue({
+      boundaries: [
+        {
+          position: 1, time_us: 4_000_000, method: "visual_change", crosses_speech: false,
+          evidence: [
+            { kind: "visual_change", time_us: 4_400_000, transition: "cut" },
+            { kind: "moved_out_of_speech", shift_us: -400_000, to: "intervalo entre falas" },
+          ],
+        },
+      ],
+    } as unknown as AnalysisRunView);
+    renderDetails(ws);
+    await user.click(screen.getByRole("button", { name: "Ajustar início e fim" }));
+    const editor = screen.getByRole("region", { name: "Ajustar início e fim do bloco 01" });
+    const evidence = await within(editor).findByTestId("limit-cut-evidence");
+    expect(evidence).toHaveTextContent("A análise detectou um corte seco em 4,400 s. O limite foi levado 0,400 s para antes (intervalo entre falas)");
+    expect(evidence).toHaveTextContent("Entre 4,000 s e 4,400 s, o bloco 02 ainda mostra o plano do bloco 01.");
+    expect(evidence).toHaveTextContent("Frames nesse trecho: 4,00 s, 4,20 s");
+    expect(evidence).toHaveTextContent("Nada foi movido.");
+    expect(within(editor).getAllByTestId("frame-other-shot").map((e) => e.textContent)).toContain("plano do bloco 01");
+    await user.click(within(evidence).getByTestId("limit-use-cut"));
+    expect(within(editor).getByLabelText("Fim (s)")).toHaveValue("4,40");
+    expect(await screen.findByTestId("boundary-effects")).toHaveTextContent("O início do bloco 02 passa de 4,00 s para 4,40 s");
+    expect(update).not.toHaveBeenCalled();
   });
 
   it("tempo inválido ou que engole o vizinho não deixa salvar", async () => {

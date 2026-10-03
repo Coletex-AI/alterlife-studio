@@ -116,8 +116,26 @@ class StoryCharacter(_Strict):
     )
 
 
+ContextField = Literal["synopsis", "premise", "conflict", "structure", "characters", "main_events", "uncertainties"]
+CONTEXT_FIELD_LABELS: dict[str, str] = {
+    "synopsis": "Sinopse",
+    "premise": "Premissa",
+    "conflict": "Conflito",
+    "structure": "Estrutura",
+    "characters": "Personagens",
+    "main_events": "Principais acontecimentos",
+    "uncertainties": "Dúvidas",
+}
+
+
 class StoryContext(_Strict):
-    synopsis: str = Field(min_length=1, max_length=4000)
+    """Contexto da história inteira.
+
+    Numa proposta, campo ausente/vazio = NÃO INFORMADO (o contexto aceito fica como está); remover exige pedido
+    explícito em ``remove`` / ``remove_characters``. No contexto aceito, ``remove`` fica sempre vazio.
+    """
+
+    synopsis: str | None = Field(default=None, min_length=1, max_length=4000)
     premise: str | None = Field(default=None, max_length=MAX_TEXT)
     conflict: str | None = Field(default=None, max_length=MAX_TEXT)
     structure: str | None = Field(
@@ -128,6 +146,23 @@ class StoryContext(_Strict):
     characters: list[StoryCharacter] = Field(default_factory=list, max_length=30)
     main_events: list[Claim] = Field(default_factory=list, max_length=30)
     uncertainties: list[str] = Field(default_factory=list, max_length=20)
+    remove: list[ContextField] = Field(
+        default_factory=list,
+        max_length=7,
+        description="Campos que a leitura propõe APAGAR do contexto aceito. Ausente = não informado (mantém).",
+    )
+    remove_characters: list[str] = Field(
+        default_factory=list,
+        max_length=30,
+        description="Personagens (pelo nome) que a leitura propõe tirar do contexto aceito.",
+    )
+
+    def informed(self) -> bool:
+        """Diz alguma coisa (valor ou remoção explícita); um contexto todo vazio vale como não informado."""
+        return bool(
+            self.synopsis or self.premise or self.conflict or self.structure or self.characters
+            or self.main_events or self.uncertainties or self.remove or self.remove_characters
+        )  # fmt: skip
 
 
 class SkippedBlock(_Strict):
@@ -157,6 +192,37 @@ class NarrativeReadingDoc(_Strict):
     )
 
 
+ContextChangeKind = Literal["add", "replace", "remove"]
+
+
+class ContextChange(BaseModel):
+    """Uma mudança que a leitura propõe no contexto aceito, para a pessoa ver antes de aplicar."""
+
+    key: str = Field(description="Identifica a mudança no aceite (``context_changes``).")
+    field: str
+    label: str
+    kind: ContextChangeKind = Field(
+        description="add: campo vazio ou item novo; replace: troca o que está aceito; remove: apaga (pedido explícito)."
+    )
+    current: str | None = None
+    proposed: str | None = None
+    default: bool = Field(description="Marcada por padrão (só acréscimos; substituir e remover começam desmarcados).")
+
+
+class ContextPlan(BaseModel):
+    """O que aceitar o contexto desta leitura faria no contexto aceito (nada é aplicado na prévia)."""
+
+    base_version: str | None = Field(description="Versão do contexto aceito usada na comparação (None = sem contexto).")
+    changes: list[ContextChange]
+    kept: list[str] = Field(
+        default_factory=list, description="Campos do contexto aceito que a leitura não informa: ficam como estão."
+    )
+    partial: bool = Field(description="A leitura cobre só parte das cenas do projeto.")
+    blocks_read: int
+    blocks_in_project: int
+    notes: list[str] = Field(default_factory=list)
+
+
 class NarrativeProposalView(BaseModel):
     id: str
     project_id: str
@@ -184,6 +250,20 @@ class NarrativeProposalView(BaseModel):
     package_coverage: dict | None = Field(
         default=None, description="Cobertura em relação aos blocos do pacote: lidos, pulados com motivo, sem resposta."
     )
+    version_changes_now: list[str] = Field(
+        default_factory=list,
+        description="O que mudou desde o pacote, conferido agora (não só na importação).",
+    )
+    old_version_blocks: list[str] = Field(
+        default_factory=list,
+        description="Blocos da resposta que mudaram depois do pacote: aceitar exige confirmação.",
+    )
+    context_plan: ContextPlan | None = Field(
+        default=None, description="Mudanças propostas no contexto aceito (só enquanto o contexto não foi decidido)."
+    )
+    context_decision: dict | None = Field(
+        default=None, description="O que foi decidido sobre o contexto desta leitura (aplicado e recusado)."
+    )
     document: NarrativeReadingDoc
 
 
@@ -209,8 +289,14 @@ class NarrativeView(BaseModel):
     project_id: str
     context: StoryContext | None = None
     context_proposal_id: str | None = None
+    context_version: str | None = Field(
+        default=None, description="Muda a cada decisão que altera o contexto aceito (para conferir antes de aplicar)."
+    )
     context_agent: str | None = None
     context_accepted_by: str | None = None
+    context_sources: list[dict] = Field(
+        default_factory=list, description="Decisões que montaram o contexto aceito (leitura, quem aceitou, campos)."
+    )
     blocks: list[BlockReadingEntry]
     coverage: dict[str, int] = Field(description="blocos, com_leitura, pendentes, sem_leitura")
     proposals: list[NarrativeProposalView]
@@ -221,6 +307,18 @@ class NarrativeAccept(_Strict):
         default=None, description="Só estes blocos; vazio = todos os da proposta."
     )
     include_context: bool = True
+    context_changes: list[str] | None = Field(
+        default=None,
+        description="Mudanças do contexto a aplicar (chaves do context_plan). Ausente = só os acréscimos; "
+        "substituir ou remover exige a chave explícita.",
+    )
+    context_base: str | None = Field(
+        default=None,
+        description="Versão do contexto vista na prévia; se o contexto mudou desde então, nada é aplicado (409).",
+    )
+    confirm_old_version: bool = Field(
+        default=False, description="Aceitar mesmo com cenas que mudaram depois do pacote de análise."
+    )
     note: str | None = Field(default=None, max_length=1000)
 
 

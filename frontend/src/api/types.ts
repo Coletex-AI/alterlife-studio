@@ -1695,13 +1695,39 @@ export interface NarrativeBlockReading {
 }
 
 export interface NarrativeStoryContext {
-  synopsis: string;
+  /** Numa proposta, ausente = não informado (o contexto aceito fica). */
+  synopsis?: string | null;
   premise?: string | null;
   conflict?: string | null;
   structure?: string | null;
   characters: { name: string; description: string; basis: NarrativeBasis; identity?: string | null }[];
   main_events: NarrativeClaim[];
   uncertainties: string[];
+  /** Campos que a leitura propõe apagar (pedido explícito). */
+  remove?: string[];
+  remove_characters?: string[];
+}
+
+/** Uma mudança que a leitura propõe no contexto aceito (acréscimo, substituição ou remoção). */
+export interface NarrativeContextChange {
+  key: string;
+  field: string;
+  label: string;
+  kind: "add" | "replace" | "remove";
+  current?: string | null;
+  proposed?: string | null;
+  /** Marcada por padrão: só acréscimos. */
+  default: boolean;
+}
+
+export interface NarrativeContextPlan {
+  base_version?: string | null;
+  changes: NarrativeContextChange[];
+  kept: string[];
+  partial: boolean;
+  blocks_read: number;
+  blocks_in_project: number;
+  notes: string[];
 }
 
 export interface NarrativeDocument {
@@ -1763,6 +1789,12 @@ export interface NarrativeProposal {
   /** O que mudou entre a exportação do pacote e a importação: a resposta pode ser de versão antiga. */
   version_warnings?: string[];
   package_coverage?: PackageCoverage | null;
+  /** O que mudou desde o pacote, conferido agora (não só na importação). */
+  version_changes_now?: string[];
+  /** Cenas da resposta que mudaram depois do pacote: aceitar pede confirmação. */
+  old_version_blocks?: string[];
+  context_plan?: NarrativeContextPlan | null;
+  context_decision?: { applied: string[]; declined: string[]; by: string; actor_kind: string; at: string } | null;
   document: NarrativeDocument;
 }
 
@@ -1786,8 +1818,11 @@ export interface NarrativeView {
   project_id: string;
   context?: NarrativeStoryContext | null;
   context_proposal_id?: string | null;
+  /** Muda a cada decisão que altera o contexto aceito. */
+  context_version?: string | null;
   context_agent?: string | null;
   context_accepted_by?: string | null;
+  context_sources?: { proposal_id: string; agent: string; accepted_by: string; actor_kind: string; accepted_at: string; mode: string; applied?: number | null }[];
   blocks: NarrativeBlockEntry[];
   coverage: { blocos: number; com_leitura: number; pendentes: number; sem_leitura: number };
   proposals: NarrativeProposal[];

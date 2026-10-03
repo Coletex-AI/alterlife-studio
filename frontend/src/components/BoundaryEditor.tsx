@@ -1,11 +1,11 @@
 // "Ajustar início e fim" de um bloco: área dedicada com o vídeo ao lado. Mostra os vizinhos, os frames e as falas
 // perto de cada limite e o efeito de salvar. Abrir não altera nada; salvar usa a mesma edição do bloco (nova
 // revisão, vizinho ajustado, sem lacuna). Limite do bloco, tempo da fala e frame de referência são coisas separadas.
-import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Crosshair, Headphones, Info, Lock, Save, StepBack, StepForward, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Crosshair, Headphones, Info, Lock, Save, Scissors, StepBack, StepForward, X } from "lucide-react";
 import { useEffect, useId, useMemo, useState } from "react";
 import { api, ApiError, errorMessage, urls } from "../api/client";
-import type { BlockView, SegmentView, Workspace } from "../api/types";
-import { boundaryEffects, describeRelation, framesNear, speechNear, speechRelation } from "../lib/boundaries";
+import type { AnalysisBoundaryView, BlockView, SegmentView, Workspace } from "../api/types";
+import { boundaryEffects, cutEvidenceAt, describeRelation, framesBetween, framesNear, speechNear, speechRelation } from "../lib/boundaries";
 import { formatRange, formatSeconds, formatSecondsInput, parseTimeToUs } from "../lib/time";
 import { useResource } from "../lib/useResource";
 import { useToast } from "./feedback";
@@ -56,7 +56,15 @@ export function BoundaryEditor({ workspace, block, onClose, onSaved, onOpenSegme
     () => new Map((adaptation.data ?? []).map((item) => [item.block_id, item.prompt_state ?? null])),
     [adaptation.data],
   );
-  const frame = frameDurationUs(workspace.media.find((m) => m.role === "original")?.fps);
+  const original = workspace.media.find((m) => m.role === "original");
+  const frame = frameDurationUs(original?.fps);
+  // Evidência da análise mais recente do vídeo (cortes de imagem e por que o limite ficou onde está).
+  const analysis = useResource(async () => {
+    const runs = (await api.listAnalyses(workspace.project.id)).filter((r) => !original || r.source_media_id === original.id);
+    const latest = [...runs].sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
+    return latest ? (await api.getAnalysis(latest.id)).boundaries : [];
+  }, `${workspace.project.id}:limites-da-analise`);
+  const analysisBoundaries = analysis.data ?? [];
 
   const startUs = parseTimeToUs(start);
   const endUs = parseTimeToUs(end);
@@ -133,6 +141,8 @@ export function BoundaryEditor({ workspace, block, onClose, onSaved, onOpenSegme
       <div className="boundary-limits">
         <LimitPanel
           kind="start"
+          block={block}
+          analysisBoundaries={analysisBoundaries}
           locked={!previous}
           neighbor={previous}
           value={start}
@@ -146,6 +156,8 @@ export function BoundaryEditor({ workspace, block, onClose, onSaved, onOpenSegme
         />
         <LimitPanel
           kind="end"
+          block={block}
+          analysisBoundaries={analysisBoundaries}
           locked={!next}
           neighbor={next}
           value={end}
@@ -221,6 +233,8 @@ export function BoundaryEditor({ workspace, block, onClose, onSaved, onOpenSegme
 
 function LimitPanel({
   kind,
+  block,
+  analysisBoundaries,
   locked,
   neighbor,
   value,
@@ -233,6 +247,8 @@ function LimitPanel({
   onOpenSegment,
 }: {
   kind: "start" | "end";
+  block: BlockView;
+  analysisBoundaries: AnalysisBoundaryView[];
   locked: boolean;
   neighbor?: BlockView;
   value: string;
@@ -249,6 +265,16 @@ function LimitPanel({
   const title = kind === "start" ? "Início" : "Fim";
   const limitUs = draftUs ?? savedUs;
   const near = framesNear(workspace.frames, limitUs);
+  const cut = locked ? null : cutEvidenceAt(analysisBoundaries, savedUs);
+  // Frames entre o limite salvo e o corte de imagem mostram o plano do outro lado do limite.
+  const otherShot = (timeUs: number): BlockView | null => {
+    if (!cut || !neighbor) return null;
+    const left = kind === "start" ? neighbor : block;
+    const right = kind === "start" ? block : neighbor;
+    if (cut.cutUs > savedUs && timeUs >= savedUs && timeUs < cut.cutUs) return left;
+    if (cut.cutUs < savedUs && timeUs >= cut.cutUs && timeUs < savedUs) return right;
+    return null;
+  };
   const speech: SegmentView[] = speechNear(workspace.segments, limitUs);
   const duration = workspace.project.duration_us ?? 0;
   const seek = (us: number) => player.seekTo(Math.min(Math.max(0, us), duration || us));
@@ -340,12 +366,26 @@ function LimitPanel({
         </span>
       </p>
 
+      <CutEvidencePanel
+        evidence={cut}
+        savedUs={savedUs}
+        left={kind === "start" ? neighbor! : block}
+        right={kind === "start" ? block : neighbor!}
+        workspace={workspace}
+        onUse={(us) => onChange(formatSecondsInput(us))}
+      />
+
       <div className="limit__frames" aria-label={`Frames perto do ${title.toLowerCase()}`}>
         {[...near.before.map((f) => ({ f, side: "antes" })), ...near.after.map((f) => ({ f, side: "depois" }))].map(({ f, side }) => (
           <button key={f.id} type="button" className={cx("boundary-frame", side === "depois" && "is-after")} onClick={() => seek(f.time_us)} title="Levar o vídeo a este frame">
             {f.availability === "available" ? <img src={urls.asset(f.id)} alt="" loading="lazy" /> : <span className="frames__missing">ausente</span>}
             <span className="mono small">{formatSeconds(f.time_us)} s</span>
             <span className="small muted">{side} do limite</span>
+            {otherShot(f.time_us) && (
+              <span className="small story-proposal__warn" data-testid="frame-other-shot">
+                plano do bloco {pad(otherShot(f.time_us)!.position)}
+              </span>
+            )}
           </button>
         ))}
       </div>
@@ -384,6 +424,68 @@ function LimitPanel({
             })}
           </ul>
         )}
+      </div>
+    </section>
+  );
+}
+
+// ------------------------------------------------------------------ corte de imagem × limite
+
+/** O que a análise viu neste limite: onde a imagem corta e por que o limite ficou em outro instante. Não move nada. */
+function CutEvidencePanel({
+  evidence,
+  savedUs,
+  left,
+  right,
+  workspace,
+  onUse,
+}: {
+  evidence: ReturnType<typeof cutEvidenceAt>;
+  savedUs: number;
+  left: BlockView;
+  right: BlockView;
+  workspace: Workspace;
+  onUse: (us: number) => void;
+}) {
+  const player = usePlayer();
+  if (!evidence) return null;
+  const { cutUs } = evidence;
+  const gapUs = Math.abs(cutUs - savedUs);
+  const between = framesBetween(workspace.frames, savedUs, cutUs);
+  const lo = Math.min(savedUs, cutUs);
+  const hi = Math.max(savedUs, cutUs);
+  const what =
+    cutUs > savedUs
+      ? `Entre ${precise(savedUs)} e ${precise(cutUs)}, o bloco ${pad(right.position)} ainda mostra o plano do bloco ${pad(left.position)}.`
+      : `Entre ${precise(cutUs)} e ${precise(savedUs)}, o bloco ${pad(left.position)} já mostra o plano do bloco ${pad(right.position)}.`;
+  return (
+    <section className="limit-evidence" aria-label="Corte de imagem detectado pela análise" data-testid="limit-cut-evidence">
+      <h5>
+        <Scissors aria-hidden="true" size={13} strokeWidth={2} /> Corte de imagem × limite
+      </h5>
+      <p className="small">
+        A análise detectou {evidence.transition === "gradual" ? "uma transição gradual" : "um corte seco"} em <span className="mono">{precise(cutUs)}</span>. O limite
+        foi levado {precise(gapUs)} para {evidence.shiftUs < 0 ? "antes" : "depois"} ({evidence.to}), para não cortar uma fala. {what}
+      </p>
+      {between.length > 0 && (
+        <p className="small">
+          Frames nesse trecho: {between.map((f) => `${formatSeconds(f.time_us)} s`).join(", ")} (são do plano do outro lado do limite).
+        </p>
+      )}
+      <p className="small muted">
+        Nada foi movido. Manter o limite deixa a fala inteira de um lado; levar o limite ao corte deixa a imagem certa de cada lado, mas a fala perto do corte
+        passa a atravessar o limite (veja “Falas perto deste limite”). A escolha é sua.
+      </p>
+      <div className="button-row">
+        <Button size="sm" onClick={() => player.seekTo(cutUs)}>
+          Ir ao corte ({precise(cutUs)})
+        </Button>
+        <Button size="sm" variant="ghost" icon={Headphones} onClick={() => player.playRange(Math.max(0, lo - 500_000), hi + 500_000, "entre o limite e o corte")}>
+          Ver o trecho (±0,5 s)
+        </Button>
+        <Button size="sm" variant="ghost" icon={Crosshair} onClick={() => onUse(cutUs)} data-testid="limit-use-cut">
+          Usar o corte como limite (ainda não salva)
+        </Button>
       </div>
     </section>
   );

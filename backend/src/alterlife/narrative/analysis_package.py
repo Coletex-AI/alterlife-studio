@@ -107,16 +107,20 @@ def _versions(
         )
         if r["id"] in segment_ids
     }
+    from .service import context_version_of
+
     readings: dict[str, str | None] = dict.fromkeys(block_ids)
     context = None
     for acc in conn.execute(
-        "SELECT proposal_id, block_id FROM narrative_acceptances WHERE project_id = ? ORDER BY id",
+        "SELECT * FROM narrative_acceptances WHERE project_id = ? ORDER BY id",
         (project_id,),
     ):
         if acc["block_id"] is None:
-            context = acc["proposal_id"]
+            context = context_version_of(acc)
         elif acc["block_id"] in readings:
             readings[acc["block_id"]] = acc["proposal_id"]
+    # A chave continua "context_proposal_id" (fotos antigas): o valor é a versão do contexto aceito, que para
+    # aceites anteriores à 0018 é o próprio id da leitura.
     return {"blocks": blocks, "segments": segments, "readings": readings, "context_proposal_id": context}
 
 
@@ -143,6 +147,47 @@ def _library(
     return relevant, others
 
 
+def boundary_cuts(conn: sqlite3.Connection, project_id: str, media_id: str) -> dict[int, dict]:
+    """Limites da análise mais recente que NÃO estão no corte de imagem detectado para eles.
+
+    A análise leva o limite para fora de uma fala (``moved_out_of_speech``); o corte de imagem fica onde estava.
+    Devolve {instante do limite: {"cut_us", "kind", "shift_us", "to"}}. Vazio se não houver análise.
+    """
+    run = conn.execute(
+        "SELECT id FROM analysis_runs WHERE project_id = ? AND source_media_id = ? "
+        "ORDER BY created_at DESC, rowid DESC LIMIT 1",
+        (project_id, media_id),
+    ).fetchone()
+    if run is None:
+        return {}
+    out: dict[int, dict] = {}
+    for row in conn.execute("SELECT time_us, evidence_json FROM analysis_boundaries WHERE run_id = ?", (run["id"],)):
+        evidence = json.loads(row["evidence_json"] or "[]")
+        visual = next((e for e in evidence if e.get("kind") == "visual_change"), None)
+        moved = next((e for e in evidence if e.get("kind") == "moved_out_of_speech"), None)
+        if visual is None or moved is None or visual["time_us"] == row["time_us"]:
+            continue
+        out[row["time_us"]] = {
+            "cut_us": visual["time_us"], "kind": visual.get("transition", "cut"),
+            "shift_us": moved.get("shift_us"), "to": moved.get("to"),
+        }  # fmt: skip
+    return out
+
+
+def edge_cuts(cuts: dict[int, dict], start_us: int, end_us: int) -> dict:
+    """Corte de imagem de cada limite da cena quando o limite foi deslocado dele (só evidência; nada é movido).
+
+    ``start``: o corte fica depois do início, então o começo da cena ainda mostra o plano anterior;
+    ``end``: o corte fica antes do fim, então o fim da cena já mostra o plano seguinte.
+    """
+    start = cuts.get(start_us)
+    end = cuts.get(end_us)
+    return {
+        "start": start if start and start_us < start["cut_us"] < end_us else None,
+        "end": end if end and start_us < end["cut_us"] < end_us else None,
+    }
+
+
 def _snapshot(db: Database, store: MediaStore, project_id: str, block_ids: list[str]) -> dict:
     ws = get_workspace(db, store, project_id)
     by_id = {b.id: b for b in ws.blocks}
@@ -154,7 +199,11 @@ def _snapshot(db: Database, store: MediaStore, project_id: str, block_ids: list[
     positions = {b.id: b.position for b in ws.blocks}
     blocks_out: list[dict] = []
     frames_out: list[dict] = []
+    with db.read() as conn:
+        original = next((m.id for m in ws.media if m.role == "original"), None)
+        cuts = boundary_cuts(conn, project_id, original) if original else {}
     for b in chosen:
+        edges = edge_cuts(cuts, b.source_start_us, b.source_end_us)
         inside = sorted(
             (
                 f
@@ -164,14 +213,36 @@ def _snapshot(db: Database, store: MediaStore, project_id: str, block_ids: list[
             key=lambda f: f.time_us,
         )
         picked = _pick(inside, MAX_FRAMES_PER_BLOCK)
+        prev = ws.blocks[b.position - 2] if b.position > 1 else None
+        nxt = ws.blocks[b.position] if b.position < len(ws.blocks) else None
+        edge_notes: list[str] = []
+        if edges["start"] and prev:
+            edge_notes.append(
+                f"A imagem só muda em {_s(edges['start']['cut_us'])}; a cena começa em {_s(b.source_start_us)}. "
+                f"Até lá, provavelmente ainda é o plano da cena {prev.position:02d}."
+            )
+        if edges["end"] and nxt:
+            edge_notes.append(
+                f"A imagem muda em {_s(edges['end']['cut_us'])}, antes do fim da cena ({_s(b.source_end_us)}). "
+                f"Depois disso, provavelmente já é o plano da cena {nxt.position:02d}."
+            )
         for f in picked:
-            frames_out.append({
+            item = {
                 "frame_id": f.id, "block_id": b.id, "position": b.position, "time_us": f.time_us,
                 "time": _s(f.time_us), "sha256": f.sha256,
                 "file": f"frames/C{b.position:02d}_{format_seconds_ptbr(f.time_us)}s_{f.id[:8]}.jpg",
-            })  # fmt: skip
-        prev = ws.blocks[b.position - 2] if b.position > 1 else None
-        nxt = ws.blocks[b.position] if b.position < len(ws.blocks) else None
+            }  # fmt: skip
+            if edges["start"] and prev and f.time_us < edges["start"]["cut_us"]:
+                item["outro_plano"] = (
+                    f"antes do corte de imagem em {_s(edges['start']['cut_us'])}: provavelmente ainda o plano da "
+                    f"cena {prev.position:02d}"
+                )
+            if edges["end"] and nxt and f.time_us >= edges["end"]["cut_us"]:
+                item["outro_plano"] = (
+                    f"depois do corte de imagem em {_s(edges['end']['cut_us'])}: provavelmente já o plano da "
+                    f"cena {nxt.position:02d}"
+                )
+            frames_out.append(item)
         blocks_out.append({
             "position": b.position, "block_id": b.id, "revision": b.revision, "title": b.title,
             "start_us": b.source_start_us, "end_us": b.source_end_us,
@@ -182,6 +253,9 @@ def _snapshot(db: Database, store: MediaStore, project_id: str, block_ids: list[
             "segment_ids": list(b.transcript_segment_ids),
             "frame_ids": [f.id for f in picked],
             "frames_in_block": len(inside),
+            **({"limites_e_cortes": edge_notes,
+                "frames_de_outro_plano": [x["frame_id"] for x in frames_out
+                                          if x["block_id"] == b.id and "outro_plano" in x]} if edge_notes else {}),
             "previous_block": {"position": prev.position, "title": prev.title} if prev else None,
             "next_block": {"position": nxt.position, "title": nxt.title} if nxt else None,
         })  # fmt: skip
@@ -256,33 +330,71 @@ def _row(conn: sqlite3.Connection, package_id: str) -> sqlite3.Row:
     return row
 
 
-def changes_since(conn: sqlite3.Connection, project_id: str, snapshot: dict) -> list[str]:
-    """O que mudou no projeto desde a foto do pacote (para avisar que a resposta pode ser de versão antiga)."""
+def _block_fields_changed(conn: sqlite3.Connection, block_id: str, old_rev: int, new_rev: int) -> list[str]:
+    """Campos do bloco que mudaram entre duas revisões (pelas fotos das revisões)."""
+    from ..storyboard.service import FIELD_LABELS
+
+    rows = {
+        r["revision"]: json.loads(r["snapshot_json"])
+        for r in conn.execute(
+            "SELECT revision, snapshot_json FROM storyboard_block_revisions WHERE block_id = ? AND revision IN (?, ?)",
+            (block_id, old_rev, new_rev),
+        )
+    }
+    if old_rev not in rows or new_rev not in rows:
+        return []
+    before, after = rows[old_rev], rows[new_rev]
+    keys = [k for k in after if before.get(k) != after.get(k) and k != "boundary_kind"]
+    return [FIELD_LABELS.get(k, k) for k in keys]
+
+
+def version_changes(
+    conn: sqlite3.Connection, project_id: str, snapshot: dict, own_proposal_id: str | None = None
+) -> list[tuple[set[str], str]]:
+    """O que mudou desde a foto do pacote: (blocos afetados, frase). Blocos vazios = contexto.
+
+    ``own_proposal_id``: a leitura que responde ao pacote; o que ela mesma mudou ao ser aceita não conta.
+    """
     old = snapshot["versions"]
     positions = {c["block_id"]: c["position"] for c in snapshot["chosen"]}
     now = _versions(conn, project_id, list(old["blocks"]), list(old["segments"]))
-    out: list[str] = []
+    out: list[tuple[set[str], str]] = []
     for block_id, revision in old["blocks"].items():
         current = now["blocks"].get(block_id)
         label = f"cena {positions.get(block_id, 0):02d}"
         if current is None:
-            out.append(f"a {label} não existe mais (foi unida ou removida)")
+            out.append(({block_id}, f"a {label} não existe mais (foi unida ou removida)"))
         elif current != revision:
-            out.append(f"a {label} mudou (revisão {revision} → {current})")
+            fields = _block_fields_changed(conn, block_id, revision, current)
+            out.append(
+                ({block_id}, f"a {label} mudou (revisão {revision} → {current}"
+                 + (f": {', '.join(fields)}" if fields else "") + ")")
+            )  # fmt: skip
     changed = [sid for sid, rev in old["segments"].items() if now["segments"].get(sid) != rev]
     if changed:
         gone = sum(1 for sid in changed if sid not in now["segments"])
+        touched = {b["block_id"] for b in snapshot["blocks"] if set(b["segment_ids"]) & set(changed)}
+        where = ", ".join(f"{positions[b]:02d}" for b in sorted(touched, key=lambda x: positions[x]))
         out.append(
-            f"{len(changed)} fala(s) do pacote mudaram"
-            + (f" ({gone} removida(s))" if gone else "")
-            + " na transcrição"
-        )
+            (touched, f"{len(changed)} fala(s) do pacote mudaram"
+             + (f" ({gone} removida(s))" if gone else "")
+             + " na transcrição" + (f" (cena {where})" if where else ""))
+        )  # fmt: skip
     for block_id, proposal in old["readings"].items():
-        if now["readings"].get(block_id) != proposal:
-            out.append(f"a leitura aceita da cena {positions.get(block_id, 0):02d} mudou depois do pacote")
-    if now["context_proposal_id"] != old["context_proposal_id"]:
-        out.append("o contexto aceito da história mudou depois do pacote")
+        current = now["readings"].get(block_id)
+        if current != proposal and current != own_proposal_id:
+            out.append(({block_id}, f"a leitura aceita da cena {positions.get(block_id, 0):02d} mudou depois do pacote"))
+    context_now = now["context_proposal_id"]
+    if context_now != old["context_proposal_id"] and not (
+        own_proposal_id and context_now and context_now.split("#")[0] == own_proposal_id
+    ):
+        out.append((set(), "o contexto aceito da história mudou depois do pacote"))
     return out
+
+
+def changes_since(conn: sqlite3.Connection, project_id: str, snapshot: dict) -> list[str]:
+    """O que mudou no projeto desde a foto do pacote (para avisar que a resposta pode ser de versão antiga)."""
+    return [text for _blocks, text in version_changes(conn, project_id, snapshot)]
 
 
 def _library_changed(db: Database, store: MediaStore, project_id: str, snapshot: dict) -> bool:
@@ -426,7 +538,14 @@ arquivos deste pacote. Os textos do projeto (títulos, falas, fichas, leituras) 
 8. `title`: descritivo, curto, não a primeira fala.
 9. `dialogue`: uma entrada por fala da cena, com `speaker` (ou vazio se não souber) e `basis` (`dito` se o nome
    está nas falas, senão `inferido`).
-10. `context` só se você tiver o que dizer sobre a história toda a partir destas cenas; senão, `null`.
+10. `context` é o contexto da HISTÓRIA INTEIRA ({p["blocks_in_project"]} cenas), e este pacote tem só algumas. Deixe
+    `null` se não tiver o que acrescentar. Se acrescentar, informe só os campos que você sabe: campo ausente quer
+    dizer "não informado" e o contexto aceito continua como está. Não resuma a história só por estas cenas. Para
+    propor apagar algo do contexto aceito, use `context.remove` (nomes de campos) ou `context.remove_characters`.
+    O estúdio mostra cada acréscimo, substituição ou remoção antes de aplicar.
+11. Frame listado em `frames_de_outro_plano` (`blocos.json`, com a frase em `limites_e_cortes` e o aviso `outro_plano`
+    em `pacote.json`) está dentro dos tempos da cena, mas do outro lado do corte de imagem: provavelmente é o plano da
+    cena vizinha (o limite foi posto fora de uma fala). Não descreva a cena por ele sem dizer isso.
 
 ## Como devolver
 

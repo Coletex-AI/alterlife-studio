@@ -1682,3 +1682,53 @@ label.link-button {
 .entity-card__by {
   margin: 0;
 }
+
+/* Contexto da história por mudança (revisão integrada da rodada 2) */
+.context-changes {
+  display: grid;
+  gap: 6px;
+  margin: var(--space-2) 0;
+  padding: 8px 10px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-sm);
+}
+.context-changes__list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.context-change {
+  padding-left: 8px;
+  border-left: 3px solid var(--border);
+}
+.context-change--replace,
+.context-change--remove {
+  border-left-color: var(--warning-border, var(--warning-text, #b7791f));
+}
+.context-change__kind {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+.context-change__text {
+  margin: 2px 0 0 1.6em;
+}
+.context-change__diff {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 2px var(--space-3);
+  margin: 2px 0 0 1.6em;
+}
+.context-change__diff dt {
+  color: var(--text-muted);
+}
+.limit-evidence {
+  margin: var(--space-2) 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+.limit-evidence h5 {
+  margin: 0 0 4px;
+}

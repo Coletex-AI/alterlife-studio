@@ -1,7 +1,7 @@
 // Limites dos blocos: o que cada limite separa, as falas e frames perto dele e o efeito de movê-lo.
 // "Limite do bloco", "tempo da fala" e "frame de referência" são coisas diferentes: aqui só se calcula a
 // relação entre elas pelos tempos registrados (nada é validado por áudio).
-import type { BlockView, FrameInfo, ReviewState, SegmentView } from "../api/types";
+import type { AnalysisBoundaryView, BlockView, FrameInfo, ReviewState, SegmentView } from "../api/types";
 import { formatRange, formatSeconds } from "./time";
 
 /** Situação de uma fala em relação a um limite, pelos tempos registrados. */
@@ -120,4 +120,32 @@ export function boundaryEffects(
     touch(block);
   }
   return { errors, effects, stale: [...stale], changed: startChanged || endChanged };
+}
+
+/** Corte de imagem detectado pela análise para um limite que foi deslocado dele (para não cortar uma fala). */
+export interface CutEvidence {
+  cutUs: number;
+  transition: "cut" | "gradual" | string;
+  shiftUs: number;
+  to: string;
+}
+
+/**
+ * Evidência da análise para o limite em `limitUs`: só quando a análise registrou o corte de imagem num instante e
+ * levou o limite para outro (``moved_out_of_speech``). Nada é movido: é para a pessoa ver e decidir.
+ */
+export function cutEvidenceAt(boundaries: AnalysisBoundaryView[], limitUs: number, toleranceUs = 1_000): CutEvidence | null {
+  const boundary = boundaries.find((b) => Math.abs(b.time_us - limitUs) <= toleranceUs);
+  if (!boundary) return null;
+  const visual = boundary.evidence.find((e) => e.kind === "visual_change");
+  const moved = boundary.evidence.find((e) => e.kind === "moved_out_of_speech");
+  if (!visual || !moved || Number(visual.time_us) === boundary.time_us) return null;
+  return { cutUs: Number(visual.time_us), transition: String(visual.transition ?? "cut"), shiftUs: Number(moved.shift_us), to: String(moved.to ?? "") };
+}
+
+/** Frames observados entre o limite e o corte (são do plano do outro lado do limite). */
+export function framesBetween(frames: FrameInfo[], aUs: number, bUs: number): FrameInfo[] {
+  const lo = Math.min(aUs, bUs);
+  const hi = Math.max(aUs, bUs);
+  return [...frames].filter((f) => f.time_us >= lo && f.time_us < hi).sort((x, y) => x.time_us - y.time_us);
 }

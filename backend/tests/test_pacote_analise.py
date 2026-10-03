@@ -157,14 +157,48 @@ def test_resposta_de_versao_antiga_e_sinalizada(settings, db, store, piloto):  #
     b0 = ws.blocks[0]
     package, archive = _export(client, piloto, [b0.id, ws.blocks[1].id])
     update_block(db, b0.id, b0.revision, BlockPatch(title="Título mudado depois do pacote"), actor="Coletex")
+    changed = f"a cena 01 mudou (revisão {b0.revision} → {b0.revision + 1}: título)"
     listed = client.get(f"/api/projects/{piloto}/analysis-packages").json()[0]
-    assert listed["changed_since"] == [f"a cena 01 mudou (revisão {b0.revision} → {b0.revision + 1})"]
+    assert listed["changed_since"] == [changed]
     proposal = _import(client, piloto, _answer(archive)).json()["proposal"]
     assert proposal["status"] == "pending"
-    assert f"a cena 01 mudou (revisão {b0.revision} → {b0.revision + 1})" in proposal["version_warnings"]
+    assert changed in proposal["version_warnings"] and proposal["version_changes_now"] == [changed]
+    assert proposal["old_version_blocks"] == [b0.id]
     history = client.get(f"/api/projects/{piloto}/history?limit=5").json()
     received = next(e for e in history if e["event_kind"] == "narrative_proposal_received")
     assert received["details"]["package_id"] == package["id"] and received["details"]["version_warnings"]
+    # Aceitar a cena que mudou exige confirmação explícita; sem ela, nada é aceito.
+    url = f"/api/narrative-proposals/{proposal['id']}/accept"
+    refused = client.post(url, json={"block_ids": [b0.id]})
+    assert refused.status_code == 422 and refused.json()["detail"]["code"] == "old_version_confirmation_required"
+    assert refused.json()["detail"]["blocks"] == [b0.id] and "título" in refused.json()["detail"]["message"]
+    assert client.get(f"/api/projects/{piloto}/narrative").json()["blocks"][0]["reading"] is None
+    done = client.post(url, json={"block_ids": [b0.id], "confirm_old_version": True})
+    assert done.status_code == 200, done.text
+    assert done.json()["old_version_blocks"] == []
+    accepted = next(e for e in client.get(f"/api/projects/{piloto}/history?limit=3").json()
+                    if e["event_kind"] == "narrative_accepted")  # fmt: skip
+    assert accepted["details"]["old_version_confirmed"] == [b0.id] and "com confirmação" in accepted["summary"]
+
+
+def test_mudanca_depois_da_importacao_tambem_e_conferida(settings, db, store, piloto):  # noqa: F811
+    """A versão é conferida de novo no aceite: mudar uma fala DEPOIS de importar também pede confirmação."""
+    from alterlife.domain.models import SegmentPatch
+    from alterlife.storyboard.service import update_segment
+
+    client = TestClient(create_app(settings), base_url=BASE)
+    ws = get_workspace(db, store, piloto)
+    b0 = ws.blocks[0]
+    _package, archive = _export(client, piloto, [b0.id, ws.blocks[1].id])
+    proposal = _import(client, piloto, _answer(archive)).json()["proposal"]
+    assert proposal["version_warnings"] == [] and proposal["old_version_blocks"] == []
+    seg = next(s for s in ws.segments if b0.id in s.block_ids)
+    update_segment(db, seg.id, seg.revision, SegmentPatch(text="Fala corrigida depois da importação."), actor="Coletex")
+    now = client.get(f"/api/projects/{piloto}/narrative").json()["proposals"][0]
+    assert now["old_version_blocks"] == [b0.id]
+    assert any("fala(s) do pacote mudaram" in c and "cena 01" in c for c in now["version_changes_now"])
+    refused = client.post(f"/api/narrative-proposals/{proposal['id']}/accept", json={"block_ids": [b0.id]})
+    assert refused.json()["detail"]["code"] == "old_version_confirmation_required"
 
 
 def test_documento_antigo_sem_pacote_mantem_a_mesma_impressao(settings, db, store, piloto):  # noqa: F811
@@ -185,3 +219,29 @@ def test_documento_antigo_sem_pacote_mantem_a_mesma_impressao(settings, db, stor
     with db.read() as conn:
         stored = conn.execute("SELECT fingerprint FROM narrative_proposals").fetchone()["fingerprint"]
     assert stored == hashlib.sha256(old_canonical.encode("utf-8")).hexdigest()
+
+
+def test_frames_antes_do_corte_de_imagem_sao_marcados_no_pacote(settings, db, store, piloto, monkeypatch):  # noqa: F811
+    """Limite levado para fora de uma fala: o começo da cena ainda é o plano anterior. O pacote diz isso (sem mover)."""
+    from alterlife.narrative import analysis_package
+
+    ws = get_workspace(db, store, piloto)
+    b1 = ws.blocks[1]
+    inside = sorted(f.time_us for f in ws.frames if b1.source_start_us <= f.time_us < b1.source_end_us)
+    cut = inside[0] + 1  # o corte de imagem fica logo depois do primeiro frame da cena
+    monkeypatch.setattr(
+        analysis_package,
+        "boundary_cuts",
+        lambda conn, project_id, media_id: {
+            b1.source_start_us: {"cut_us": cut, "kind": "cut", "shift_us": b1.source_start_us - cut, "to": "x"}
+        },
+    )
+    client = TestClient(create_app(settings), base_url=BASE)
+    _package, archive = _export(client, piloto, [b1.id])
+    block = json.loads(archive.read("blocos.json"))[0]
+    assert any("provavelmente ainda é o plano da cena 01" in n for n in block["limites_e_cortes"])
+    frames = json.loads(archive.read("pacote.json"))["frames"]
+    flagged = [f for f in frames if "outro_plano" in f]
+    assert [f["time_us"] for f in flagged] == [inside[0]] and block["frames_de_outro_plano"] == [flagged[0]["frame_id"]]
+    assert "outro_plano" in archive.read("INSTRUCOES-PARA-O-CLAUDE.md").decode("utf-8")
+    assert analysis_package.edge_cuts({}, 0, 10) == {"start": None, "end": None}
