@@ -366,6 +366,9 @@ function ScenePanel({ entry, block, workspace, entities, proposals, superseded, 
             <StatusBadge state={block.review.state} compact />{" "}
             <NavLink to={paths.project(projectId, block.id)} className="link-button">
               <Clapperboard aria-hidden="true" size={13} strokeWidth={2} /> Abrir no Estúdio
+            </NavLink>{" "}
+            <NavLink to={paths.scene(projectId, block.id)} className="link-button">
+              Abrir na tela da cena
             </NavLink>
           </p>
           {(prompt && approvedBy(prompt.review)) || approvedBy(block.review) ? (

@@ -33,6 +33,7 @@ export function ReviewSetPanel({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<ReviewSetResult | null>(null);
+  const [note, setNote] = useState("");
   const data = set.data;
   if (!data || (data.items.length === 0 && data.excluded.length === 0 && !result)) return null;
 
@@ -40,11 +41,8 @@ export function ReviewSetPanel({
     setBusy(true);
     setError(null);
     try {
-      const out = await api.approveReviewSet(
-        projectId,
-        [blockId],
-        data!.items.map((i) => ({ subject_type: i.subject_type, subject_id: i.subject_id, revision: i.revision })),
-      );
+      const items = data!.items.map((i) => ({ subject_type: i.subject_type, subject_id: i.subject_id, revision: i.revision }));
+      const out = data!.needs_note ? await api.approveReviewSet(projectId, [blockId], items, note.trim()) : await api.approveReviewSet(projectId, [blockId], items);
       setResult(out);
       notify(out.message, out.failed.length ? "info" : "success");
       await onChanged();
@@ -67,10 +65,22 @@ export function ReviewSetPanel({
             {data.items.map((i) => (
               <li key={`${i.subject_type}:${i.subject_id}`}>
                 <strong>{KIND[i.subject_type] ?? i.subject_type}</strong> · {i.label} <span className="muted">(revisão {i.revision})</span>
+                {i.provisional && (
+                  <span className="pipeline-warn" data-testid="review-set-provisional">
+                    {" "}
+                    — entra em <strong>uso provisório</strong> (a revisão audiovisual não é feita no conjunto; fica pendente)
+                  </span>
+                )}
               </li>
             ))}
           </ul>
-          <Button variant="primary" icon={CheckCheck} disabled={busy} onClick={() => void approve()}>
+          {data.needs_note && (
+            <label className="field small">
+              <span>Nota do uso provisório (obrigatória: há imagem gerada no conjunto)</span>
+              <input aria-label="Nota do uso provisório do conjunto" value={note} onChange={(e) => setNote(e.target.value)} />
+            </label>
+          )}
+          <Button variant="primary" icon={CheckCheck} disabled={busy || (!!data.needs_note && !note.trim())} onClick={() => void approve()}>
             Aprovar conjunto ({data.items.length})
           </Button>
         </>

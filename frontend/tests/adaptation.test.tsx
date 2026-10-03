@@ -833,9 +833,14 @@ describe("biblioteca: correção de uma aparência com a versão anterior como a
     const select = within(item!).getByRole("combobox", { name: /Imagem de apoio para/ });
     expect(within(select).queryByRole("option", { name: /principal/ })).toBeNull(); // já está na sugestão
     await user.selectOptions(select, "r-old");
+    // exigências da tarefa de imagem (opcionais): sem duração; vão no pacote só quando preenchidas
+    expect(screen.queryByLabelText("Duração máxima exigida (s)")).toBeNull();
+    await user.type(screen.getByLabelText("Largura exigida"), "720");
+    await user.type(screen.getByLabelText("Altura exigida"), "1280");
     await user.click(screen.getByRole("button", { name: /Montar pacote de imagens \(1\)/ }));
     expect(create).toHaveBeenCalledWith(PROJECT, expect.objectContaining({
       items: [{ entity_id: ENTITY, variant_id: "v1", support_reference_ids: ["r-main", "r-old"] }],
+      requirements: { width: 720, height: 1280, max_duration_s: null },
     }));
   });
 });

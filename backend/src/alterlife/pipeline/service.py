@@ -135,8 +135,8 @@ class ChoiceOption(BaseModel):
 
 
 class SceneChoice(BaseModel):
-    kind: Literal["biblioteca", "campo", "duvida", "duracao", "referencia"]
-    key: str = Field(description="Item da prévia, campo, dúvida ou “duracao”.")
+    kind: Literal["biblioteca", "campo", "duvida", "duracao", "referencia", "nota"]
+    key: str = Field(description="Item da prévia, campo, dúvida, “duracao” ou “uso_provisorio”.")
     label: str
     question: str
     options: list[ChoiceOption] = Field(default_factory=list, description="Vazio = texto livre.")
@@ -252,7 +252,7 @@ class PipelineChoiceIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     block_id: str
-    kind: Literal["biblioteca", "campo", "duvida", "duracao", "referencia"]
+    kind: Literal["biblioteca", "campo", "duvida", "duracao", "referencia", "nota"]
     key: str = Field(min_length=1, max_length=300)
     value: str = Field(min_length=1, max_length=4000)
     note: str | None = Field(default=None, max_length=1000)
@@ -998,11 +998,28 @@ def build_pipeline(db: Database, store: MediaStore, project_id: str) -> Pipeline
             push(Stage(key="aprovacao", label="Aprovação", status="bloqueado", area="prompts",
                        summary=f"Prompt fora da aprovação: {excluded[block.position]}"))  # fmt: skip
         elif by_position.get(block.position):
-            lines = [f"{i.label} (revisão {i.revision})" for i in by_position[block.position]]
+            pending_items = by_position[block.position]
+            lines = [
+                f"{i.label} (revisão {i.revision})"
+                + (
+                    " — entra em uso provisório (revisão audiovisual não feita no conjunto)"
+                    if i.provisional
+                    else ""
+                )
+                for i in pending_items
+            ]
+            provisional = any(i.provisional for i in pending_items)
+            if provisional:  # imagem gerada no conjunto: a regra do uso provisório pede uma nota
+                data["choices"].append(SceneChoice(
+                    kind="nota", key="uso_provisorio", label="Nota do uso provisório",
+                    question="Há imagem gerada no conjunto: ela entra em uso provisório (a revisão audiovisual fica "
+                             "pendente). Por que usar assim?",
+                    context=[line for line in lines if "uso provisório" in line],
+                ))  # fmt: skip
             push(Stage(key="aprovacao", label="Aprovação", status="pronto", area="prompts",
                        summary=f"{len(lines)} item(ns) sem aprovação na revisão atual", details=lines),
                  NextAction(kind="aprovar_conjunto", stage="aprovacao", label="Aprovar em conjunto (só o pendente)",
-                            summary=lines))  # fmt: skip
+                            summary=lines, needs_choice=provisional))  # fmt: skip
         else:
             who = prompt.review.last_decision
             by = (
@@ -1136,6 +1153,8 @@ def build_pipeline(db: Database, store: MediaStore, project_id: str) -> Pipeline
                         "code": i.code,
                         "file_prefix": i.file_prefix,
                         "label": i.label,
+                        "entity_id": i.entity_id,
+                        "variant_id": i.variant_id,
                         "stale_reason": i.stale_reason,
                         "replaced_by": i.replaced_by,
                     }
@@ -1465,10 +1484,15 @@ def _execute(
             return StepResult(
                 kind=kind, scenes=positions, ok=True, message="Nada pendente: nenhuma aprovação repetida."
             )
+        note = next(
+            (c.value for c in data.choices if c.kind == "nota" and c.block_id in ids and c.value.strip()),
+            None,
+        )
         out = approve_review_set(
             db, store, project_id,
             ReviewSetApprove(block_ids=ids, items=[ReviewSetChoice(subject_type=i.subject_type, subject_id=i.subject_id,
-                                                                    revision=i.revision) for i in review.items]),
+                                                                    revision=i.revision) for i in review.items],
+                             note=note),
             actor, actor_kind,
         )  # fmt: skip
         return StepResult(

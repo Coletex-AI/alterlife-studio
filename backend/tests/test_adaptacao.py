@@ -360,6 +360,13 @@ def test_percurso_da_adaptacao_pela_esteira_com_imagens_e_pacote_unico(settings,
         stages["imagens"]["summary"],
     )
     assert scene["package"]["code"] != first_package
+    # Aprovadas no conjunto, as imagens geradas ficaram em uso provisório (a revisão audiovisual não foi feita).
+    with db.read() as conn:
+        modes = {
+            json.loads(r["review_json"])["mode"]
+            for r in conn.execute("SELECT review_json FROM asset_results")
+        }
+    assert modes == {"provisorio"}
     exports = {e["code"]: e for e in client.get(f"/api/projects/{derived}/flow/exports").json()}
     assert exports[first_package]["superseded_by_code"] == scene["package"]["code"]
 

@@ -2027,6 +2027,8 @@ export interface ReviewSetItem {
   label: string;
   state: string;
   blocks: number[];
+  /** Imagem gerada (tentativa importada): no conjunto entra em uso provisório (revisão audiovisual pendente). */
+  provisional?: boolean;
 }
 
 export interface ReviewSetView {
@@ -2034,6 +2036,8 @@ export interface ReviewSetView {
   block_ids: string[];
   items: ReviewSetItem[];
   excluded: { label: string; reason: string }[];
+  /** Há imagem que entra em uso provisório: aprovar exige uma nota. */
+  needs_note?: boolean;
 }
 
 export interface ReviewSetResult {
@@ -2088,7 +2092,7 @@ export interface PipelineStage {
 }
 
 export interface PipelineChoice {
-  kind: "biblioteca" | "campo" | "duvida" | "duracao" | "referencia";
+  kind: "biblioteca" | "campo" | "duvida" | "duracao" | "referencia" | "nota";
   key: string;
   label: string;
   question: string;
@@ -2147,7 +2151,7 @@ export interface PipelineImagePackage {
   /** Pacote que substituiu este (nada é apagado). */
   superseded_by_code?: string | null;
   superseded_at?: string | null;
-  items: { code: string; file_prefix: string; label: string; stale_reason?: string | null; replaced_by?: string | null }[];
+  items: { code: string; file_prefix: string; label: string; entity_id?: string; variant_id?: string | null; stale_reason?: string | null; replaced_by?: string | null }[];
 }
 
 export type AppearanceChoice = "apoio" | "remover" | "preparar";

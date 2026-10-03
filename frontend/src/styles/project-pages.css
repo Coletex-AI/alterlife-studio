@@ -1478,3 +1478,118 @@
   display: grid;
   gap: var(--space-2);
 }
+
+/* Tela da cena: o próximo passo e o roteiro primeiro; elenco e imagens ao lado; o resto recolhido. */
+.scene-page__header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-3, 12px);
+}
+.scene-page__stages {
+  margin-top: 8px;
+}
+.scene-page__nav select {
+  max-width: 340px;
+}
+.scene-next {
+  border-left: 4px solid var(--accent, #6aa0ff);
+}
+.scene-next h2,
+.scene-script h2,
+.scene-cast h2,
+.scene-video h2 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 1.05rem;
+  margin: 0 0 8px;
+}
+.scene-next__action {
+  font-size: 1.05rem;
+}
+.scene-page__grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+  margin: 16px 0;
+}
+@media (max-width: 1000px) {
+  .scene-page__grid {
+    grid-template-columns: 1fr;
+  }
+}
+.scene-script__action,
+.scene-script__dialogue {
+  white-space: pre-wrap;
+  line-height: 1.5;
+}
+.scene-script__facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 2px 12px;
+  margin: 8px 0;
+}
+.scene-sub {
+  font-size: 0.95rem;
+  margin: 12px 0 4px;
+}
+.scene-fold {
+  margin-top: 8px;
+}
+.scene-fold > summary {
+  cursor: pointer;
+}
+.scene-cast__list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 12px;
+}
+.scene-member {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr);
+  gap: 10px;
+  border-bottom: 1px solid var(--border, rgba(127, 127, 127, 0.25));
+  padding-bottom: 10px;
+}
+.scene-member__image img {
+  width: 84px;
+  height: 150px;
+  object-fit: cover;
+  border-radius: 6px;
+}
+.scene-member__body p {
+  margin: 0 0 4px;
+}
+.pipeline-decisions--inline .pipeline-decisions__list {
+  padding-left: 0;
+  list-style: none;
+}
+.scene-import {
+  margin-top: 12px;
+}
+.result-stages__fold > summary {
+  cursor: pointer;
+}
+.pipeline-scene__open {
+  margin-left: auto;
+}
+.scene-next__mates label {
+  display: block;
+  margin: 2px 0;
+}
+.scene-member .pipeline-attempt__head {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  gap: 8px;
+  align-items: start;
+}
+.scene-member .pipeline-attempt__head img {
+  width: 64px;
+  max-height: 114px;
+  object-fit: cover;
+  border-radius: 4px;
+}

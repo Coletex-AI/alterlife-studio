@@ -41,6 +41,11 @@ class ReviewSetItem(BaseModel):
     label: str
     state: str
     blocks: list[int] = Field(default_factory=list)
+    provisional: bool = Field(
+        default=False,
+        description="Imagem gerada (tentativa importada): no conjunto entra em USO PROVISÓRIO — a revisão audiovisual "
+        "não é feita no conjunto e fica pendente.",
+    )
 
 
 class ReviewSetExcluded(BaseModel):
@@ -53,6 +58,10 @@ class ReviewSetView(BaseModel):
     block_ids: list[str]
     items: list[ReviewSetItem]
     excluded: list[ReviewSetExcluded]
+    needs_note: bool = Field(
+        default=False,
+        description="O conjunto tem imagem que entra em uso provisório: aprovar exige uma nota.",
+    )
 
 
 class ReviewSetChoice(BaseModel):
@@ -68,6 +77,11 @@ class ReviewSetApprove(BaseModel):
 
     block_ids: list[str] = Field(min_length=1, max_length=200)
     items: list[ReviewSetChoice] = Field(min_length=1, max_length=500)
+    note: str | None = Field(
+        default=None,
+        max_length=1000,
+        description="Nota do uso provisório (obrigatória com imagem gerada no conjunto).",
+    )
 
 
 class ReviewSetResult(BaseModel):
@@ -90,9 +104,12 @@ def build_review_set(db: Database, store: MediaStore, project_id: str, block_ids
         raise InvalidOperation("Bloco inexistente neste projeto.", code="unknown_block", blocks=unknown)
     items: dict[tuple[str, str], ReviewSetItem] = {}
     excluded: list[ReviewSetExcluded] = []
-    from ..library.asset_prompts import blocked_references  # noqa: PLC0415 - evita ciclo
+    from ..library.asset_prompts import attempt_references, blocked_references  # noqa: PLC0415 - evita ciclo
 
-    blocked = blocked_references(db, store, project_id)  # imagem importada que a verificação técnica bloqueia
+    blocked = blocked_references(db, store, project_id)
+    attempts = attempt_references(
+        db, project_id
+    )  # imagens geradas: entram em uso provisório no conjunto  # imagem importada que a verificação técnica bloqueia
     shown_blocked: set[str] = set()
 
     def add(kind: str, subject_id: str, revision: int, label: str, state, position: int) -> None:
@@ -143,6 +160,8 @@ def build_review_set(db: Database, store: MediaStore, project_id: str, block_ids
                 elif _pending(ref.state) and ref.variant_id in (None, member.variant_id):
                     add("library_reference", ref.id, ref.revision, f"Imagem de {member.name}: {ref.caption[:60] or 'sem legenda'}",
                         ref.state, pos)  # fmt: skip
+                    if ref.id in attempts:
+                        items[("library_reference", ref.id)].provisional = True
         prompt = entry.prompt if entry else None
         if prompt is None:
             excluded.append(
@@ -159,7 +178,8 @@ def build_review_set(db: Database, store: MediaStore, project_id: str, block_ids
                 add("prompt", prompt.id, prompt.revision, f"Prompt da cena {pos:02d}",
                     prompt.review.state, pos)  # fmt: skip
     ordered = sorted(items.values(), key=lambda i: (ORDER[i.subject_type], i.label))
-    return ReviewSetView(project_id=project_id, block_ids=block_ids, items=ordered, excluded=excluded)
+    return ReviewSetView(project_id=project_id, block_ids=block_ids, items=ordered, excluded=excluded,
+                         needs_note=any(i.provisional for i in ordered))  # fmt: skip
 
 
 def approve_review_set(
@@ -177,9 +197,21 @@ def approve_review_set(
             current_revision=0,
             items=[f"{c.subject_type}:{c.subject_id}" for c in changed],
         )
+    provisional = {
+        c.subject_id for c in data.items
+        if now_items[(c.subject_type, c.subject_id)].provisional
+    }  # fmt: skip
+    note = (data.note or "").strip()
+    if provisional and not note:
+        raise InvalidOperation(
+            "O conjunto tem imagem gerada, que entra em uso provisório (a revisão audiovisual não é feita no conjunto): "
+            "escreva uma nota.",
+            code="note_required",
+        )
     set_id = str(uuid.uuid4())
     approved: list[str] = []
     failed: list[str] = []
+    approved_images: list[str] = []
     for choice in sorted(data.items, key=lambda c: ORDER.get(c.subject_type, 9)):
         item = now_items[(choice.subject_type, choice.subject_id)]
         try:
@@ -205,7 +237,12 @@ def approve_review_set(
                     choice.revision,
                     Decision.APPROVED,
                     actor,
+                    f"Uso provisório (aprovada no conjunto): {note}"
+                    if choice.subject_id in provisional
+                    else None,
                 )
+                if choice.subject_id in provisional:
+                    approved_images.append(choice.subject_id)
             with db.transaction() as conn:
                 conn.execute(
                     "INSERT OR REPLACE INTO decision_actor_kinds (decision_id, actor_kind, review_set_id) VALUES (?, ?, ?)",
@@ -214,9 +251,14 @@ def approve_review_set(
             approved.append(item.label)
         except DomainError as exc:
             failed.append(f"{item.label}: {exc}")
+    from ..library.asset_prompts import mark_provisional  # noqa: PLC0415 - evita ciclo
+
+    in_use = mark_provisional(db, approved_images, note) if approved_images else 0
     who = "agente" if actor_kind == "agent" else "usuário"
-    message = f"Conjunto aprovado por {actor} ({who}): {len(approved)} item(ns)" + (
-        f"; {len(failed)} não aprovado(s)." if failed else "."
+    message = (
+        f"Conjunto aprovado por {actor} ({who}): {len(approved)} item(ns)"
+        + (f"; {in_use} imagem(ns) em uso provisório (revisão audiovisual não concluída)" if in_use else "")
+        + (f"; {len(failed)} não aprovado(s)." if failed else ".")
     )
     with db.transaction() as conn:
         conn.execute(

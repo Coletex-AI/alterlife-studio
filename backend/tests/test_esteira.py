@@ -35,6 +35,7 @@ def _answers(scene):
             "duracao": "usar_cena",
             "campo": c.get("suggestion") or CAMERA,
             "referencia": c.get("suggestion") or "apoio",
+            "nota": "Uso provisório no teste; revisão audiovisual pendente.",
         }[c["kind"]]
         out.append({"block_id": scene["block_id"], "kind": c["kind"], "key": c["key"], "value": value,
                     "note": "Teste da esteira." if c["kind"] == "duvida" else None})  # fmt: skip

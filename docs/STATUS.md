@@ -1,6 +1,6 @@
 # STATUS — AlterLife Studio
 
-Fonte da verdade para retomada. Atualizado em 03/10/2026 (**[situação no fim do dia](#situação-em-03102026-fim-do-dia--antigravity-encerrado-próxima-etapa-simplificação-do-estúdio): retorno externo validado só com arquivos sintéticos; validação audiovisual real pendente; Antigravity encerrado; sem geração nem Colab nesta etapa; próxima etapa proposta: tela por cena**; esteira entregue; **rodada 3 — adaptação —**, **rodada 3.1 — referência por aparência, dependências de imagens e títulos —** e **rodada 3.2 — idade da aparência e rever decisões pela Esteira — encerradas**: validadas pela interface nas cenas 06–08 até o pacote de vídeo `73e425` e o pacote de imagens `47c94d`; **retorno da geração externa entregue e ajustado** (uso provisório × revisão concluída; exigências da tarefa; [ajustes](#ajustes-do-retorno--uso-provisório--revisão-concluída-e-exigências-da-tarefa-03102026--encerrada); importar, verificar e revisar pela interface; validado só em cópia de ensaio com arquivos sintéticos; [seção](#retorno-da-geração-externa--importar-verificar-e-revisar-pela-interface-03102026--entregue)); imagens e vídeo reais pendentes; ver [a rodada 3.2](#rodada-32--idade-da-aparência-e-rever-decisões-pela-esteira-03102026--encerrada), [a rodada 3.1](#rodada-31--referência-por-aparência-dependências-de-imagens-e-títulos-de-produção-03102026--encerrada) e [a rodada 3](#adaptação-com-elenco-próprio-ou-reutilizado-rodada-3-03102026--rodada-encerrada)). **O usuário autorizou seguir com todas as etapas que não
+Fonte da verdade para retomada. Atualizado em 03/10/2026 (**[tela da cena entregue](#tela-da-cena-03102026--entregue): uma cena por vez — próximo passo, roteiro de produção (o que vai para a geração) separado da leitura do original, elenco com aparência e imagem de cada um, importação e revisão ali; conjunto com imagem gerada pede nota e marca uso provisório; validada numa cópia de ensaio nas cenas 06–08 com arquivos sintéticos (procuras 10 → 1)**; **[situação no fim do dia](#situação-em-03102026-fim-do-dia--antigravity-encerrado-próxima-etapa-simplificação-do-estúdio): retorno externo validado só com arquivos sintéticos; validação audiovisual real pendente; Antigravity encerrado; sem geração nem Colab nesta etapa; próxima etapa proposta: tela por cena**; esteira entregue; **rodada 3 — adaptação —**, **rodada 3.1 — referência por aparência, dependências de imagens e títulos —** e **rodada 3.2 — idade da aparência e rever decisões pela Esteira — encerradas**: validadas pela interface nas cenas 06–08 até o pacote de vídeo `73e425` e o pacote de imagens `47c94d`; **retorno da geração externa entregue e ajustado** (uso provisório × revisão concluída; exigências da tarefa; [ajustes](#ajustes-do-retorno--uso-provisório--revisão-concluída-e-exigências-da-tarefa-03102026--encerrada); importar, verificar e revisar pela interface; validado só em cópia de ensaio com arquivos sintéticos; [seção](#retorno-da-geração-externa--importar-verificar-e-revisar-pela-interface-03102026--entregue)); imagens e vídeo reais pendentes; ver [a rodada 3.2](#rodada-32--idade-da-aparência-e-rever-decisões-pela-esteira-03102026--encerrada), [a rodada 3.1](#rodada-31--referência-por-aparência-dependências-de-imagens-e-títulos-de-produção-03102026--encerrada) e [a rodada 3](#adaptação-com-elenco-próprio-ou-reutilizado-rodada-3-03102026--rodada-encerrada)). **O usuário autorizou seguir com todas as etapas que não
 dependem do Windows e deixar as validações no Windows para o final.** As **etapas 4 (MCP e direção por voz), 5
 (Flow assistido) e 6 (montagem) foram entregues e testadas na nuvem** ([etapa 4](#etapa-4--mcp-e-direção-por-voz--entrega-02102026),
 [etapa 5](#etapa-5--flow-assistido--entrega-02102026), [etapa 6](#etapa-6--montagem-linha-do-tempo-prévia-e-capcut--entrega-02102026)),
@@ -1411,6 +1411,136 @@ do lote. Backups automáticos: `studio-v20-20261003T040118Z` antes da migração
   04/05 desatualizados). Ficaram fora desta validação.
 - **Outras 33 cenas:** sem leitura; a esteira mostra "a esteira não inventa a cena".
 
+### Tela da cena (03/10/2026) — ENTREGUE
+
+**Situação: entregue (commit local, sem push).** Implementa a proposta
+[`tela-da-cena-2026-10-03.md`](planejamento/tela-da-cena-2026-10-03.md). Validada pela interface numa cópia de ensaio
+(8797, agente), nas cenas 06–08, com arquivos sintéticos. Nada foi gerado. O Colab e os arquivos do Antigravity não
+foram tocados. O banco real não foi alterado pelos ensaios (614 registros de histórico e 13 pacotes, antes e depois).
+Evidências em `C:\Users\Coletex\Desktop\AlterLife Studio\pesquisa\tela-da-cena\`:
+- `02-antes.cjs/.log` e `02-antes-contagem.json`: interface anterior;
+- `03-depois.cjs/.log` e `03-depois-contagem.json`: tela da cena;
+- `04-depois-conjunto.cjs/.log`: conjunto com imagem gerada;
+- capturas `antes-*` e `depois-*`.
+
+**O que mudou**
+1. **Tela da cena** (`#/projeto/<id>/cena/<bloco>`; item “Cena” no menu; “Abrir a cena” em cada cartão da Esteira e
+   “Abrir na tela da cena” em Prompts). Uma cena por vez, nesta ordem:
+   - **Próximo passo:** uma ação principal, com as escolhas respondidas ali mesmo. É a mesma execução da Esteira, só
+     com esta cena.
+     - Ao exportar, as cenas vizinhas prontas podem ir **no mesmo pacote** (pacote único do trecho, como no lote).
+     - Sem ação executável, mostra o bloqueio e um botão que leva ao bloco certo da tela.
+   - **Roteiro de produção:** “É este texto que vai para a geração — prompt da cena, revisão N”, com o estado. Mostra
+     ação, câmera, duração e falas; o texto completo do pacote fica recolhido.
+   - **Leitura do original**, recolhida e separada: “referência, **não vai para a geração**”. Não é tratada como
+     roteiro: sem prompt, a tela diz que ainda não há roteiro de produção. **Sem leitura** (ex.: cena 09), não há
+     roteiro, e a tela leva à História.
+   - **Quem aparece e as imagens desta cena.** Para cada item:
+     - a aparência desta cena (nome e descrição);
+     - a imagem que vai à geração e por quê: desta aparência, principal só como apoio, retirada, aguarda a imagem
+       certa, ou referência ausente;
+     - o selo “uso provisório”;
+     - a decisão por aparência, revisável ali;
+     - as tentativas importadas, com revisão e o recebido/verificação técnica recolhidos;
+     - a ficha completa na Biblioteca, por link.
+   - **Importar** imagem, vídeo ou recibo desta cena (o mesmo componente da Esteira, limitado à cena).
+   - **Vídeo desta cena:** estado da produção, pacote (baixar), vídeos importados com revisão, política de áudio.
+   - **Recolhidos:** detalhes técnicos (etapas da Esteira).
+   - Nenhum cadastro novo: os dados vêm das visões existentes (Esteira, Prompts, História, Biblioteca, resultados,
+     pacotes, montagem). Cada ação usa o serviço que já existia.
+2. **Aprovação em conjunto com imagem gerada** (Prompts e Esteira/tela da cena):
+   - cada imagem importada de pacote aparece como “entra em **uso provisório** (revisão audiovisual não feita no
+     conjunto)”;
+   - aprovar exige uma **nota**, que é gravada na tentativa como uso provisório, com quem decidiu;
+   - a mensagem diz quantas imagens ficaram provisórias;
+   - revisão já concluída não é rebaixada.
+3. **Exigências de imagem no formulário da Biblioteca** (“Montar pacote de imagens”): largura e altura opcionais.
+   Sem valor, nada é exigido.
+4. **Selo do resultado:** vídeo ou imagem em uso provisório mostra “uso provisório”, não “aprovado” (também em
+   Produção).
+
+**Percurso antes × depois** (mesmas tarefas, mesmas contagens; ponto de partida: Esteira). As colunas são páginas
+abertas / cliques / campos / procuras. Procura = a informação não estava na tela: foi preciso rolar uma lista longa
+ou abrir outra página.
+
+| Tarefa | Antes | Depois |
+| --- | --- | --- |
+| T1 entender a cena 07 (roteiro, original, elenco e aparências, imagens, falas) | 4 / 5 / 0 / 4 | 2 / 3 / 0 / 1 |
+| T2 importar a imagem da Luna “Menina” (06) e autorizar uso provisório | 1 / 2 / 1 / 2 | 1 / 3 / 1 / 0 |
+| T3 importar o vídeo B07 e autorizar uso provisório | 1 / 2 / 1 / 2 | 1 / 3 / 1 / 0 |
+| T4 Luna “Moça” apoio → retirar; 06–08 de volta ao pacote | 1 / 26 (6 sem os desmarques) / 0 / 1 | 3 / 13 / 0 / 0 |
+| T5 cena sem leitura, referência ausente, resultado provisório | 1 / 1 / 0 / 1 | 2 / 2 / 0 / 0 |
+| **Total** | **8 / 36 (16) / 2 / 10** | **9 / 24 / 2 / 1** |
+
+- **Áreas diferentes abertas:** 5 antes (Esteira, Prompts, Biblioteca, História, Produção) e 2 depois (Esteira,
+  Cena). Depois, trocar de cena conta como página aberta.
+- **Procuras:** de 10 para 1. A que fica é localizar o cartão da 07 na Esteira; o seletor “Ir para a cena” evita
+  isso.
+- **T4:** custa **mais** cliques na tela da cena do que o lote da Esteira contado de forma justa (13 × 6). São três
+  passos por cena, mais trocar de cena. Os 20 desmarques do “antes” vêm de o lote marcar as cenas 01–05. **Para várias
+  cenas, o lote da Esteira continua sendo o caminho curto**; a tela da cena é para uma cena.
+
+**Conferências pela interface (cópia de ensaio)**
+- **Cena sem leitura (09):** “Esta cena ainda não tem leitura aceita, então não tem roteiro de produção: o estúdio
+  não inventa a cena”, com o link para a História.
+- **Referências ausentes (07):** Alba “Moça”, Mãe, Sala, penteadeira e vassoura aparecem como “sem imagem — vai só
+  pelo texto (referência ausente)”.
+- **Versões desatualizadas:** depois de “retirar” na própria cena, o roteiro mostra “Aprovação desatualizada · usa
+  versões antigas: o próximo passo atualiza”.
+  - Atualizar e aprovar em 06, 07 e 08; ao exportar na 08, levar 06 e 07: pacote novo com 3 itens.
+  - O vídeo B07 antigo aparece como “Desatualizado: o prompt mudou depois da exportação (revisão 6 → 7)”.
+- **Resultado provisório:**
+  - o vídeo B07 tem o selo “uso provisório” e o estado “Vídeo em uso provisório (revisão audiovisual não concluída)”;
+  - o próximo passo é “Concluir a revisão audiovisual do vídeo”;
+  - a imagem da Luna “Menina” aparece como “imagem desta aparência · uso provisório (revisão audiovisual não
+    concluída)”.
+- **Decisões ainda válidas não são pedidas de novo.** A decisão da Luna “Moça” aparece como escolha atual, e o
+  conjunto da 06 só levou o prompt: a imagem já em uso provisório não voltou.
+- **Conjunto com imagem gerada (T6, fora da comparação):**
+  - a tentativa horizontal da Alba (R02, 1280×720) é bloqueada pela verificação técnica e **não** entra no conjunto;
+    a tela aponta “Ver as imagens desta cena”, e a tentativa foi rejeitada ali;
+  - uma tentativa válida foi importada: um PNG **sintético** 72×128 de cor lisa, de `05-png-sintetico.py`;
+  - a Esteira pediu “Decidir o uso da imagem principal” (sugestão “preparar”, aceita), depois atualizou o prompt e
+    chegou a “Aprovar em conjunto”;
+  - no conjunto, a imagem está marcada como “entra em uso provisório”; o botão fica desabilitado sem a nota e é
+    habilitado com ela;
+  - resultado: “2 item(ns); 1 imagem(ns) em uso provisório (revisão audiovisual não concluída)”, e a tentativa
+    aparece como “uso provisório autorizado por Claude Code — agente (ensaio técnico) (agente)”.
+
+**Achados do ensaio, corrigidos antes do percurso final**
+- O selo dizia “aprovado” num vídeo em uso provisório.
+- As tentativas da imagem principal não apareciam sob o item que usa outra aparência.
+- O botão do bloqueio apontava para o pacote quando o que travava era a imagem.
+- O campo da nota aparecia como “Valor”.
+- A miniatura da tentativa ocupava a coluna inteira.
+- As cenas do mesmo pacote apareciam numa linha só.
+
+O percurso final rodou numa **cópia nova**, com o código final. As execuções anteriores e as cópias delas estão em
+`pesquisa\tela-da-cena\descartado\`.
+
+**Testes executados**
+- Backend: 621 passaram, 1 pulado, 1 xfail (os conhecidos). Novo: `test_conjunto_com_imagem_gerada_comunica_uso_provisorio`.
+  O percurso da adaptação pela Esteira agora confere que as imagens aprovadas no conjunto ficaram provisórias.
+- Interface: 199 passaram (`tests/tela-da-cena.test.tsx`, novo: roteiro × original, elenco, execução só desta cena,
+  mesmo pacote com as vizinhas, cena sem leitura, conjunto com nota; Biblioteca com exigências; selo provisório em
+  Produção). `tsc` limpo; `ruff` sem erro novo.
+
+**Limitações**
+- **Desvio da proposta:** a proposta previa um `GET /scenes/{bloco}`. A tela usa as 8 consultas existentes, sem
+  endpoint novo. Funciona, mas carrega mais a cada troca de cena.
+- **Exigências de imagem na Biblioteca:** cobertas por teste da interface (envio de 720×1280) e pela verificação do
+  backend da rodada anterior. **Não percorridas pela interface nesta rodada.**
+- **Nota do conjunto no lote da Esteira com várias cenas:** é o mesmo campo e a mesma execução validados pela tela da
+  cena. O painel de conjunto em Prompts está coberto só por teste da interface.
+- **Revisão aberta:** a tentativa ou o vídeo em uso provisório mantém o formulário de critérios aberto, para
+  concluir a revisão; isso alonga a tela.
+- **Textos que vêm da Esteira** ainda dizem “importar em Produção” ou “conclua a revisão em Produção”, embora isso
+  já possa ser feito na tela da cena.
+- **Qualidade audiovisual: não validada.** Só arquivos sintéticos; nenhuma mídia real.
+
+**Instâncias:** a 8799 (agente, dados reais) foi reiniciada com este código; não há migração nesta rodada. A cópia da
+8797 foi parada ao final (encerramento intencional).
+
 ### Situação em 03/10/2026 (fim do dia) — Antigravity encerrado; próxima etapa: simplificação do Estúdio
 
 - **Retorno externo:** implementado (`cb68add` e `695a7b3`) e **validado só com arquivos sintéticos**, numa cópia de
@@ -1423,7 +1553,8 @@ do lote. Backups automáticos: `studio-v20-20261003T040118Z` antes da migração
 - **Nesta etapa não há nova geração nem integração com o Colab.** O agente não assume o Colab.
 - **Próxima etapa (proposta, não implementada):** uma tela por cena reunindo roteiro de produção, elenco e aparências,
   referências, falas e próximo passo, sobre História, Biblioteca, Prompts e Esteira. Ver
-  [`docs/planejamento/tela-da-cena-2026-10-03.md`](planejamento/tela-da-cena-2026-10-03.md).
+  [`docs/planejamento/tela-da-cena-2026-10-03.md`](planejamento/tela-da-cena-2026-10-03.md). **Implementada em
+  seguida:** ver [Tela da cena](#tela-da-cena-03102026--entregue).
 
 ### Ajustes do retorno — uso provisório × revisão concluída e exigências da tarefa (03/10/2026) — ENCERRADA
 

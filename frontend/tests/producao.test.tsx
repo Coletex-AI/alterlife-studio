@@ -318,3 +318,19 @@ describe("Produção: pacote só de texto e duração do modelo", () => {
     expect(within(card).getByTestId("duration-legacy")).toHaveTextContent("os 8 s eram a duração confirmada nos testes, não o máximo do modelo");
   });
 });
+
+describe("selo do resultado em uso provisório", () => {
+  it("não diz “aprovado” quando a revisão audiovisual não foi concluída", async () => {
+    vi.spyOn(api, "getProject").mockResolvedValue(workspace({ blocks: [BLOCK] }));
+    vi.spyOn(api, "listFlowExports").mockResolvedValue([EXPORT]);
+    const base = stages(false, "AL-3f9a2c-B01_a.mp4");
+    const provisional = result({
+      status: "approved", status_label: "aprovado",
+      stages: { ...base, review: { ...base.review, status: "provisorio", status_label: "uso provisório (revisão audiovisual não concluída)" } },
+    });
+    vi.spyOn(api, "listResults").mockResolvedValue([provisional]);
+    vi.spyOn(api, "getTimeline").mockResolvedValue(timeline());
+    renderStudio(<ProductionPage projectId={PROJECT} />);
+    expect(await screen.findByTestId("result-badge")).toHaveTextContent(/^uso provisório$/);
+  });
+});

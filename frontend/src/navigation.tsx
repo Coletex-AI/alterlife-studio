@@ -5,7 +5,7 @@ import { useConfirm } from "./components/feedback";
 const UUID = "[0-9a-fA-F-]{36}";
 
 /** Áreas de um projeto, cada uma com página própria: revisar o vídeo, cadastrar a biblioteca, preparar prompts. */
-export type ProjectArea = "estudio" | "esteira" | "historia" | "biblioteca" | "prompts" | "analise" | "producao";
+export type ProjectArea = "estudio" | "esteira" | "cena" | "historia" | "biblioteca" | "prompts" | "analise" | "producao";
 export type EntityKindParam = "character" | "setting" | "prop";
 export const LIBRARY_STEPS = ["quem", "aparencia", "imagens", "cenas", "conferir"] as const;
 export type LibraryStep = (typeof LIBRARY_STEPS)[number];
@@ -77,6 +77,8 @@ export function parseHash(hash: string): Route {
       backBlockId: /^[\w-]{1,64}$/.test(params.get("voltar") ?? "") ? (params.get("voltar") as string) : undefined,
     };
   }
+  const scene = new RegExp(`^#/projeto/(${UUID})/cena(?:/(${UUID}))?$`).exec(hash);
+  if (scene?.[1]) return { page: "project", projectId: scene[1], area: "cena", blockId: scene[2] };
   const prompts = new RegExp(`^#/projeto/(${UUID})/prompts(?:/(${UUID}))?$`).exec(hash);
   if (prompts?.[1]) return { page: "project", projectId: prompts[1], area: "prompts", blockId: prompts[2] };
   if (hash === "#/ambiente") return { page: "environment" };
@@ -104,6 +106,8 @@ export const paths = {
   analysis: (id: string, runId?: string | null) => `#/projeto/${id}/analise${runId ? `?execucao=${runId}` : ""}`,
   story: (id: string) => `#/projeto/${id}/historia`,
   pipeline: (id: string) => `#/projeto/${id}/esteira`,
+  /** Tela da cena: roteiro de produção, elenco e referências, falas e o próximo passo de UMA cena. */
+  scene: (id: string, blockId?: string | null) => `#/projeto/${id}/cena${blockId ? `/${blockId}` : ""}`,
   library: (id: string) => `#/projeto/${id}/biblioteca`,
   production: (id: string) => `#/projeto/${id}/producao`,
   /** Item da Biblioteca; com ``backBlockId``, a página mostra o caminho de volta para essa cena em Prompts. */

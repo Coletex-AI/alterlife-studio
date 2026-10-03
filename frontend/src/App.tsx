@@ -5,6 +5,7 @@ import { cx } from "./components/ui";
 import { useTheme, type ThemeChoice } from "./lib/theme";
 import { AnalysisPage } from "./pages/analysis/AnalysisPage";
 import { PipelinePage } from "./pages/pipeline/PipelinePage";
+import { ScenePage } from "./pages/scene/ScenePage";
 import { StoryPage } from "./pages/story/StoryPage";
 import { Environment } from "./pages/Environment";
 import { LibraryPage } from "./pages/library/LibraryPage";
@@ -63,7 +64,7 @@ function Shell() {
       environment: "Ambiente",
       project: "Estúdio",
     };
-    const areas = { estudio: "Estúdio", esteira: "Esteira", historia: "História", biblioteca: "Biblioteca", prompts: "Prompts", analise: "Análise", producao: "Produção" } as const;
+    const areas = { estudio: "Estúdio", esteira: "Esteira", cena: "Cena", historia: "História", biblioteca: "Biblioteca", prompts: "Prompts", analise: "Análise", producao: "Produção" } as const;
     document.title = `${route.page === "project" ? areas[route.area] : titles[route.page]} · AlterLife Studio`;
     window.scrollTo(0, 0);
   }, [route]);
@@ -121,6 +122,8 @@ function Shell() {
             />
           ) : route.area === "esteira" ? (
             <PipelinePage key={route.projectId} projectId={route.projectId} />
+          ) : route.area === "cena" ? (
+            <ScenePage key={`${route.projectId}:${route.blockId ?? ""}`} projectId={route.projectId} blockId={route.blockId} />
           ) : route.area === "historia" ? (
             <StoryPage key={route.projectId} projectId={route.projectId} />
           ) : route.area === "analise" ? (

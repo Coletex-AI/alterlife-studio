@@ -425,3 +425,43 @@ def test_exigencias_da_tarefa_e_validado_so_com_revisao_concluida(settings, db, 
         for c in again["stages"]["technical"]["checks"]
         if c["level"] == "obrigatoria" and c["status"] == "falhou"
     ]
+
+
+def test_conjunto_com_imagem_gerada_comunica_uso_provisorio(settings, db, store, piloto):  # noqa: F811
+    """Na revisão em conjunto, a imagem gerada (tentativa importada) aparece como “entra em uso provisório”; aprovar
+    pede uma nota; a tentativa fica em uso provisório (não como revisão concluída), com quem decidiu."""
+    client = TestClient(create_app(settings), base_url=BASE)
+    agent = _agent(settings)
+    six = _entidade(db, store, piloto, "6 verde")
+    export = client.post(
+        f"/api/projects/{piloto}/asset-exports", json={"art_direction": ART, "items": [{"entity_id": six.id}]}
+    ).json()
+    attempt = _image(
+        client, piloto, f"AL-{export['code']}-R01_tentativa1.png", (72, 128), (10, 200, 10)
+    ).json()
+    block = next(b for b in get_workspace(db, store, piloto).blocks if b.position == 1)
+    view = client.get(f"/api/projects/{piloto}/review-set", params={"blocks": block.id}).json()
+    image = next(i for i in view["items"] if i["subject_id"] == attempt["reference_id"])
+    assert image["provisional"] is True and view["needs_note"] is True
+    body = {
+        "block_ids": [block.id],
+        "items": [{k: i[k] for k in ("subject_type", "subject_id", "revision")} for i in view["items"]],
+    }
+    refused = agent.post(f"/api/projects/{piloto}/review-set/approve", json=body)
+    assert refused.status_code == 422 and refused.json()["detail"]["code"] == "note_required"
+    done = agent.post(
+        f"/api/projects/{piloto}/review-set/approve",
+        json={**body, "note": "Seguir a cena; revisar a imagem depois."},
+    )
+    assert done.status_code == 200 and "imagem(ns) em uso provisório" in done.json()["message"], done.text
+    result = next(
+        r
+        for r in client.get(f"/api/projects/{piloto}/asset-results").json()
+        if r["id"] == attempt["result_id"]
+    )
+    review = result["stages"]["review"]
+    assert (
+        review["status"] == "provisorio"
+        and review["kind"] == "agent"
+        and "Seguir a cena" in (review["note"] or "")
+    )

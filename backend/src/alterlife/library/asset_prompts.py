@@ -51,6 +51,7 @@ from ..production.returns import (
     receipt_record,
     review_view,
     shape_checks,
+    stored_review,
     summarize,
     unknown_fields,
 )
@@ -1173,3 +1174,36 @@ def apply_asset_receipt_document(
                 code="receipt_file",
             )
     return set_asset_receipt(db, store, found["id"], doc.receipt, actor, actor_kind, source="json")
+
+
+def attempt_references(db: Database, project_id: str) -> set[str]:
+    """Imagens da Biblioteca que são tentativas importadas de um pacote (sujeitas à revisão audiovisual)."""
+    with db.read() as conn:
+        return {
+            r["reference_id"]
+            for r in conn.execute(
+                "SELECT reference_id FROM asset_results WHERE project_id = ?", (project_id,)
+            )
+        }
+
+
+def mark_provisional(db: Database, reference_ids: list[str], note: str) -> int:
+    """Aprovação em conjunto de tentativas de imagem: registra o modo “uso provisório” (critérios não avaliados) na
+    tentativa mais nova de cada imagem, sem mexer numa revisão já concluída. Devolve quantas ficaram provisórias."""
+    marked = 0
+    with db.transaction() as conn:
+        for reference_id in reference_ids:
+            row = conn.execute(
+                "SELECT * FROM asset_results WHERE reference_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1",
+                (reference_id,),
+            ).fetchone()
+            if row is None:
+                continue
+            mode, _ = stored_review(json.loads(row["review_json"]) if row["review_json"] else None)
+            if mode == "concluido":
+                continue
+            review = {"mode": "provisorio", "via": "conjunto", "note": note,
+                      "criteria": {k: {"status": "nao_avaliado", "note": ""} for k, _ in criteria_keys("image", False)}}  # fmt: skip
+            conn.execute("UPDATE asset_results SET review_json = ? WHERE id = ?", (dumps(review), row["id"]))
+            marked += 1
+    return marked

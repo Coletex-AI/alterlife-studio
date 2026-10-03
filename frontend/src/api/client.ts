@@ -434,8 +434,8 @@ export const api = {
     request<ReadingPromptsResult>("POST", `/api/projects/${enc(projectId)}/narrative/prompt-proposals`, { block_ids: blockIds ?? null }),
   reviewSet: (projectId: string, blockIds: string[]) =>
     request<ReviewSetView>("GET", `/api/projects/${enc(projectId)}/review-set?blocks=${blockIds.map(enc).join(",")}`),
-  approveReviewSet: (projectId: string, blockIds: string[], items: { subject_type: string; subject_id: string; revision: number }[]) =>
-    request<ReviewSetResult>("POST", `/api/projects/${enc(projectId)}/review-set/approve`, { block_ids: blockIds, items }),
+  approveReviewSet: (projectId: string, blockIds: string[], items: { subject_type: string; subject_id: string; revision: number }[], note?: string | null) =>
+    request<ReviewSetResult>("POST", `/api/projects/${enc(projectId)}/review-set/approve`, { block_ids: blockIds, items, ...(note ? { note } : {}) }),
   libraryPlan: (projectId: string) => request<LibraryPlan>("GET", `/api/projects/${enc(projectId)}/narrative/library-plan`),
   applyLibraryPlan: (projectId: string, data: { reading_version: string; choices: { key: string; action: PlanAction; entity_id?: string | null }[] }) =>
     request<LibraryApplyResult>("POST", `/api/projects/${enc(projectId)}/narrative/library-apply`, data),
@@ -444,7 +444,11 @@ export const api = {
   listAssetExports: (projectId: string) => request<AssetExportView[]>("GET", `/api/projects/${enc(projectId)}/asset-exports`),
   createAssetExport: (
     projectId: string,
-    data: { art_direction: string; items: { entity_id: string; variant_id?: string | null; support_reference_ids?: string[] | null }[] },
+    data: {
+      art_direction: string;
+      items: { entity_id: string; variant_id?: string | null; support_reference_ids?: string[] | null }[];
+      requirements?: TaskRequirements | null;
+    },
   ) => request<AssetExportView>("POST", `/api/projects/${enc(projectId)}/asset-exports`, data),
   /** ``link``: sem o prefixo no nome, o item escolhido na importação (código do pacote de imagens e item). */
   importAssetResult: (projectId: string, file: File, model?: string, link?: { package: string; item: string }) =>

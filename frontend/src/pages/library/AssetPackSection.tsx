@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { api, errorMessage, urls } from "../../api/client";
 import type { AssetImportResult, AssetPromptItem } from "../../api/types";
 import { useToast } from "../../components/feedback";
+import { RequirementsFields, toRequirements, type RequirementsDraft } from "../../components/ResultStages";
 import { Button, Callout, cx } from "../../components/ui";
 import { formatDateTime } from "../../lib/time";
 import { useResource } from "../../lib/useResource";
@@ -18,6 +19,7 @@ export function AssetPackSection({ projectId, version, onImported }: { projectId
   const [chosen, setChosen] = useState<Set<string>>(new Set());
   const [support, setSupport] = useState<Record<string, string>>({});
   const [model, setModel] = useState("");
+  const [requirements, setRequirements] = useState<RequirementsDraft>({ width: "", height: "", maxSeconds: "" });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [imported, setImported] = useState<{ name: string; result?: AssetImportResult; error?: string }[]>([]);
@@ -45,6 +47,7 @@ export function AssetPackSection({ projectId, version, onImported }: { projectId
       const selected = items.filter((i) => chosen.has(i.key));
       const created = await api.createAssetExport(projectId, {
         art_direction: art ?? view!.art_direction,
+        ...(toRequirements(requirements, false) ? { requirements: toRequirements(requirements, false) } : {}),
         items: selected.map((i) => ({
           entity_id: i.entity_id,
           variant_id: i.variant_id ?? null,
@@ -151,6 +154,7 @@ export function AssetPackSection({ projectId, version, onImported }: { projectId
           </li>
         ))}
       </ul>
+      <RequirementsFields value={requirements} onChange={setRequirements} video={false} />
       <div className="button-row">
         <Button variant="primary" icon={PackageOpen} disabled={busy || chosen.size === 0} onClick={() => void create()}>
           Montar pacote de imagens ({chosen.size}) — não gasta créditos

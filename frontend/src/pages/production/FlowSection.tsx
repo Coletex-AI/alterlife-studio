@@ -390,14 +390,16 @@ export function FlowResultsSection({ projectId, workspace, exports, results, onC
   );
 }
 
-function ResultCard({ result, exports, onChanged }: { result: GenerationResult; exports: FlowExport[]; onChanged: () => void }) {
+export function ResultCard({ result, exports, onChanged, compact = false }: { result: GenerationResult; exports: FlowExport[]; onChanged: () => void; compact?: boolean }) {
   const notify = useToast();
   const confirm = useConfirm();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [target, setTarget] = useState("");
   const [criteria, setCriteria] = useState<CriteriaBody>({});
-  const tone = result.status === "approved" ? "badge--approved" : result.status === "needs_review" ? "badge--needs_review" : "badge--rejected";
+  // Uso provisório: o resultado está liberado, mas a revisão audiovisual não foi concluída — o selo não diz “aprovado”.
+  const provisional = result.stages?.review.status === "provisorio";
+  const tone = provisional || result.status === "needs_review" ? "badge--needs_review" : result.status === "approved" ? "badge--approved" : "badge--rejected";
   const reviewOpen = result.stages ? ["pendente", "provisorio"].includes(result.stages.review.status) : result.status !== "approved";
   // Aprovar = revisão concluída (todos os critérios); uso provisório exige nota; quem decide fica registrado.
   const decide = (decision: "approved" | "provisional" | "rejected", note = "", extra?: { replace: boolean }) => {
@@ -448,7 +450,9 @@ function ResultCard({ result, exports, onChanged }: { result: GenerationResult; 
       </div>
       <div className="result-card__body">
         <div className="result-card__head">
-          <span className={cx("badge", tone)}>{result.status_label}</span>
+          <span className={cx("badge", tone)} data-testid="result-badge">
+            {provisional ? "uso provisório" : result.status_label}
+          </span>
           <span className="small mono">{result.original_name ?? "sem nome"}</span>
         </div>
         <p className="small muted">
@@ -496,6 +500,7 @@ function ResultCard({ result, exports, onChanged }: { result: GenerationResult; 
             onReceipt={(body) => run(() => api.setResultReceipt(result.id, body), "Recibo gravado (o recibo não aprova).")}
             criteria={criteria}
             onCriteria={reviewOpen ? setCriteria : undefined}
+            compact={compact}
           />
         )}
         {result.association === "unassigned" && (

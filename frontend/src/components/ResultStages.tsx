@@ -3,7 +3,7 @@
 //    foi informado sobre a execução real (desconhecido é aceito e aparece como desconhecido).
 // 2. Verificação técnica: contra o que aquela tarefa pediu; obrigatória bloqueia (com o motivo), recomendada é ressalva.
 // 3. Revisão audiovisual: quem decidiu (usuário ou agente) e os critérios; não avaliado fica pendente.
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { AudioOrigin, AudioTreatment, CriteriaBody, Criterion, ReceiptBody, ResultStages, TaskRequirements } from "../api/types";
 import { formatDateTime } from "../lib/time";
 import { Button, cx } from "./ui";
@@ -166,6 +166,17 @@ function ReceiptForm({
   );
 }
 
+/** Na forma compacta (tela da cena), o que é detalhe fica recolhido atrás de uma linha de resumo. */
+function Fold({ open, summary, children }: { open: boolean; summary: string; children: ReactNode }) {
+  if (open) return <>{children}</>;
+  return (
+    <details className="result-stages__fold">
+      <summary>{summary}</summary>
+      {children}
+    </details>
+  );
+}
+
 export function ResultStagesPanel({
   stages,
   mediaKind,
@@ -173,6 +184,7 @@ export function ResultStagesPanel({
   onReceipt,
   criteria,
   onCriteria,
+  compact = false,
 }: {
   stages: ResultStages;
   mediaKind: "image" | "video";
@@ -180,6 +192,8 @@ export function ResultStagesPanel({
   onReceipt?: (body: ReceiptBody) => Promise<boolean>;
   criteria?: CriteriaBody;
   onCriteria?: (next: CriteriaBody) => void;
+  /** Recebido e verificação técnica recolhidos atrás de uma linha de resumo. */
+  compact?: boolean;
 }) {
   const [editing, setEditing] = useState(false);
   const { received, technical, review } = stages;
@@ -187,6 +201,7 @@ export function ResultStagesPanel({
   const q = received.requested;
   return (
     <div className="result-stages small" data-testid="result-stages">
+      <Fold open={!compact} summary={`Recebido: ${received.file_name ?? "arquivo"} · ${received.link_label} · recibo ${r ? "informado" : "não informado"}`}>
       <section data-testid="stage-received">
         <h4>1. Recebido</h4>
         <p>
@@ -262,6 +277,8 @@ export function ResultStagesPanel({
             </Button>
           ))}
       </section>
+      </Fold>
+      <Fold open={!compact} summary={`Verificação técnica: ${technical.status_label}${technical.blocking.length ? ` — ${technical.blocking.join("; ")}` : ""}`}>
       <section data-testid="stage-technical">
         <h4>2. Verificação técnica</h4>
         <p className={cx(technical.status === "bloqueada" ? "result-card__warn" : technical.status === "ok" ? "" : "pipeline-warn")}>{technical.status_label}</p>
@@ -273,6 +290,7 @@ export function ResultStagesPanel({
           ))}
         </ul>
       </section>
+      </Fold>
       <section data-testid="stage-review">
         <h4>3. Revisão audiovisual</h4>
         <p>{review.status_label}</p>

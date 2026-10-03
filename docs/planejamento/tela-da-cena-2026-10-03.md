@@ -89,3 +89,29 @@ continuam as mesmas: revisão em conjunto, decisões por aparência e revisão a
   - exigência de imagem pelo formulário da Biblioteca deixa não conforme o arquivo fora dela.
 - **Testes automatizados:** dos blocos novos e das duas limitações.
 - **Qualidade audiovisual:** continua não validada. Não há mídia real nesta etapa.
+
+## Implementação e validação (03/10/2026)
+
+**Implementada** (commit local, sem push). O resultado e as contagens estão no STATUS, em “Tela da cena (03/10/2026) —
+ENTREGUE”. As evidências estão em `pesquisa	ela-da-cena\`.
+
+- **Diferenças em relação à proposta:**
+  - sem o `GET /scenes/{bloco}`: a tela junta as visões existentes (8 consultas);
+  - a exportação na tela leva, no mesmo pacote, as cenas vizinhas prontas (marcáveis), para não partir o pacote único
+    do trecho;
+  - o selo de resultado em uso provisório deixou de dizer “aprovado” (também em Produção).
+- **Percurso antes × depois** (páginas / cliques / campos / procuras): **8 / 36 / 2 / 10** e **9 / 24 / 2 / 1**.
+  - Áreas abertas: 5 → 2.
+  - Rever a decisão e levar 06–08 ao pacote custa 13 cliques na tela da cena, contra 6 no lote da Esteira contado de
+    forma justa. Para várias cenas, o lote segue mais curto.
+- **Conferido pela interface:**
+  - cena sem leitura;
+  - referências ausentes;
+  - versões desatualizadas depois de mudar a decisão;
+  - vídeo e imagem em uso provisório;
+  - conjunto com imagem gerada: nota obrigatória e uso provisório comunicado;
+  - imagem bloqueada pela verificação técnica fora do conjunto.
+- **Só por teste automatizado:**
+  - exigências de imagem no formulário da Biblioteca;
+  - painel de conjunto em Prompts.
+- **Não validada:** qualidade audiovisual (só arquivos sintéticos).
