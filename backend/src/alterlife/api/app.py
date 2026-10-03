@@ -121,6 +121,7 @@ from ..domain.narrative import (
     LibraryApplyResult,
     LibraryPlan,
     NarrativeAccept,
+    NarrativeDiscard,
     NarrativeImportResult,
     NarrativeProposalView,
     NarrativeView,
@@ -1158,8 +1159,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         operation_id="discard_narrative_reading",
         responses=ERRORS,
     )
-    def discard_narrative(proposal_id: str) -> NarrativeProposalView:
-        return narrative.discard_reading(db, proposal_id, actor, settings.reviewer_kind)
+    def discard_narrative(proposal_id: str, body: NarrativeDiscard | None = None) -> NarrativeProposalView:
+        return narrative.discard_reading(
+            db, proposal_id, actor, settings.reviewer_kind, reason=body.reason if body else None
+        )
 
     @app.get(
         "/api/projects/{project_id}/narrative/library-plan",

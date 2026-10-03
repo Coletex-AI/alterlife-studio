@@ -1827,6 +1827,8 @@ export interface NarrativeProposal {
   context_decision?: { applied: string[]; declined: string[]; by: string; actor_kind: string; at: string } | null;
   /** Afirmações que usam frame marcado no pacote como provavelmente de outro plano (aviso, não recusa). */
   other_shot_evidence?: OtherShotEvidence[];
+  /** Motivo registrado ao descartar. */
+  resolution_note?: string | null;
   document: NarrativeDocument;
 }
 
@@ -1857,6 +1859,8 @@ export interface NarrativeBlockEntry {
   pending_proposals: number;
   versions: number;
   previous_proposal_id?: string | null;
+  /** Na leitura aceita: afirmações que usam frame provavelmente de outro plano (pelo corte visual). */
+  other_shot_evidence?: OtherShotEvidence[];
 }
 
 export interface NarrativeView {

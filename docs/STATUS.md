@@ -1,6 +1,6 @@
 # STATUS — AlterLife Studio
 
-Fonte da verdade para retomada. Atualizado em 03/10/2026 (teste às cegas da 2.3 e correções dos achados). **O usuário autorizou seguir com todas as etapas que não
+Fonte da verdade para retomada. Atualizado em 03/10/2026 (conclusão da rodada de leitura narrativa). **O usuário autorizou seguir com todas as etapas que não
 dependem do Windows e deixar as validações no Windows para o final.** As **etapas 4 (MCP e direção por voz), 5
 (Flow assistido) e 6 (montagem) foram entregues e testadas na nuvem** ([etapa 4](#etapa-4--mcp-e-direção-por-voz--entrega-02102026),
 [etapa 5](#etapa-5--flow-assistido--entrega-02102026), [etapa 6](#etapa-6--montagem-linha-do-tempo-prévia-e-capcut--entrega-02102026)),
@@ -1287,14 +1287,92 @@ código antigo (`e21768e`, worktree na 8796, cópia dos dados).
 - A 8799 foi reiniciada com o código novo, porque o `frontend/dist` foi reconstruído.
 
 **Permanece pendente.**
-- A leitura **aceita** atual da cena 07 (`09f7887a`, pelo MCP, sem pacote) usa o frame de 37,73 s como evidência do
-  cenário. O aviso novo só vale para respostas a pacote, porque a marca vem da foto do pacote. Avisar também em leituras
-  pelo MCP exigiria calcular a marca pelo corte de imagem atual, e não foi feito.
+- ~~O aviso só valia para respostas a pacote~~ — unificado pelo corte visual (pacote, MCP, arquivo e leitura
+  aceita) na [conclusão da rodada](#conclusão-da-rodada-de-leitura-narrativa-03102026).
 - A diferença de nome só pede decisão no caso do único candidato. Com dois ou mais candidatos, a linha já fica em
   "Escolha…", e a diferença aparece para o primeiro.
-- Decidir as leituras pendentes `029c261c` e `6d1bf9e9` (usuário).
-- Ambiente: o venv não tem `pytest-asyncio` nem o Playwright para Python. Os testes que dependem deles falham sem a
-  pasta temporária.
+- ~~Decidir as leituras pendentes `029c261c` e `6d1bf9e9`~~ — feito na conclusão da rodada (aceite, revisão
+  01–05 e descarte com motivo).
+- ~~Ambiente: o venv não tem `pytest-asyncio` nem o Playwright para Python~~ — regularizado na
+  [conclusão da rodada](#conclusão-da-rodada-de-leitura-narrativa-03102026) pelo `requirements-dev.lock`.
+
+### Conclusão da rodada de leitura narrativa (03/10/2026)
+
+Feito pela interface na instância do agente (8799, "Claude Code — agente (ensaio técnico)", por delegação), nos dados
+reais. O contexto aceito não foi tocado, e a Biblioteca e os prompts não mudaram (comparação dos JSON antes e depois).
+Antes, a 8799 foi reiniciada com o código novo: migração **0020** (motivo do descarte), com o backup automático
+`studio-v19-20261003T032447Z.sqlite3`.
+
+1. **`029c261c` (resposta ao `L-b9aa53`, cenas 06–08): revisada e aceita sem correções.**
+   - Sem aviso de versão antiga, de leitura anterior ou de frame de outro plano.
+   - As afirmações vistas têm frame, e as 16 falas ficaram todas "inferido", com os locutores incertos em
+     "não identificado".
+2. **L-d0db5b (`6d1bf9e9`): comparada cena a cena com as leituras aceitas e descartada com motivo.**
+   - **Cenas 06–08:** superada pela `029c261c`, mais completa; as duas concordam no essencial.
+   - **Cenas 01–05:** trazia informação que faltava, e parte dela contradizia a leitura aceita. Conferido nos frames:
+     - cena 01: a figura toca o que parece uma campainha, e a capa é esfarrapada;
+     - cena 02: o bicho de orelhas grandes fica junto ao vaso, perto da janela (a aceita dizia "gatinho na grade");
+     - cena 03: a gravata do pai é **verde** (a aceita dizia vermelha; nas cenas 04–05 ela é vermelha);
+     - cenas 04–05: chuva na janela;
+     - cena 05: a bebê negra dorme no fim.
+   - Isso entrou numa **revisão das cenas 01–05** (`4de65967`, "Corrige a leitura 09f7887a"), aceita. Ela parte da
+     leitura aceita, incorpora só o que os frames confirmam e mantém os nomes já aceitos (o contexto e a ligação com a
+     Biblioteca não mudam). Os locutores continuam inferidos.
+   - Depois a L-d0db5b foi descartada com o motivo, que fica gravado na proposta, no histórico e em "Leituras
+     descartadas".
+   - Resultado: cenas 01–08 com leitura aceita e **0 leituras aguardando decisão**.
+3. **Aviso de frame de outro plano unificado.**
+   - Um só cálculo pelo corte visual (`shot_mark`/`current_shot_marks` em `analysis_package.py`), usado pelo pacote e
+     pela revisão de qualquer leitura: por pacote, pelo MCP, por arquivo e também na **leitura aceita** de cada cena.
+   - Numa resposta a pacote, a marca que o pacote entregou continua valendo, mesmo que o limite mude depois.
+   - O texto é o mesmo em todos os casos, e o aviso continua probabilístico ("provável, não certa"; aceitar continua
+     possível).
+   - Validado na cópia `pesquisa/teste-as-cegas/conclusao-leitura/copia` (8797):
+     - leitura de ensaio proposta pelo **servidor MCP real** (`get_frame` + `propose_narrative_reading`) com o frame de
+       37,73 s: cartão com aviso e miniatura marcada;
+     - a leitura **aceita** `09f7887a` (pelo MCP) apareceu com o aviso na cena 07;
+     - descarte com motivo.
+   - No projeto real, antes do aceite, a cena 07 mostrava o aviso. Com a `029c261c` aceita, não mostra mais.
+4. **Ambiente de testes regularizado pelo procedimento documentado** (README e revisão de `bf35a4a`):
+   `pip install --require-hashes -r backend/requirements-dev.lock` no `backend/.venv`.
+   - Só acrescentou greenlet, playwright 1.63.0, pyee e pytest-asyncio 1.4.0, sem trocar versão nenhuma.
+   - A marca do `start.ps1` (`requirements.lock`) não mudou, então o seu início não reinstala nada.
+   - A pasta temporária de extras foi apagada.
+   - Os **12 testes antes impedidos** (11 de `test_transports_bearer`/`test_playwright_bridge` por `pytest-asyncio`, e
+     `test_connect_fails_without_chrome` por falta do Playwright) **passam**.
+   - **Separação:** nesta rodada, nenhuma falha de produto. As 12 falhas anteriores eram todas de ambiente. Continuam
+     conhecidos o teste pulado (links simbólicos exigem privilégio no Windows) e o xfail do CPython no `accept`.
+5. **Testes:**
+   - backend **594 passaram**, 1 pulado, 1 xfail, **0 falhas**, já sem pasta temporária (5 testes novos em
+     `tests/test_conclusao_leitura.py`);
+   - interface **171 passaram** (3 novos em `tests/conclusao-leitura.test.tsx`);
+   - `tsc` e `vite build` sem erro;
+   - `ruff check`: os mesmos 30 apontamentos antigos, nenhum nos arquivos desta rodada; os arquivos desta rodada estão
+     formatados.
+   - Material: `pesquisa/teste-as-cegas/conclusao-leitura/` (comparação, revisão 01–05, roteiros, logs e capturas
+     `copia-*` e `real-*`).
+
+**Permanece pendente (decisão ou operação, não código desta rodada):**
+- 33 de 41 cenas sem leitura.
+- A prévia "Levar para a Biblioteca" das cenas 06–08 não foi aplicada. Ela pede a decisão da "vassoura" e traz a
+  aparência "Menina" da Luna, os objetos novos e o vínculo da Mãe com a cena 08.
+- Os títulos pela leitura não foram aplicados.
+- Prompts 04/05 desatualizados; prompt 07 a propor de novo pela leitura.
+- Imagens "Moça"; limite 06/07 (decisão de direção).
+
+**Próxima entrega de desenvolvimento recomendada: esteira do projeto por cena.**
+- **O que é:** uma vista única em que cada cena mostra o estado nas quatro etapas e o passo que a trava:
+  - leitura aceita ou não;
+  - fichas e aparências vinculadas, e se há prévia da Biblioteca por aplicar;
+  - prompt aprovado, desatualizado ou com dúvida;
+  - pacote ou geração.
+- **Ações em lote seguras sobre o que já está decidido:** aplicar a prévia da Biblioteca às cenas lidas, propor prompts
+  às cenas com elenco vinculado, abrir a revisão em conjunto da cena. Cada etapa continua com o seu aceite.
+- **Por que destrava mais:** cada etapa já funciona sozinha, mas a passagem entre elas é manual e invisível. Hoje as
+  cenas 06–08 estão lidas, mas a Biblioteca, os prompts 04/05/07 e os títulos esperam alguém lembrar de cada página.
+  Sem essa vista, cada lote novo de leitura das 33 cenas restantes multiplica esse trabalho.
+- **O que reaproveita:** a revisão em conjunto da cena, a prévia da Biblioteca, as propostas de prompt e a
+  desatualização por dependência.
 
 ## Encerramento do ensaio do piloto — 02/10/2026
 
@@ -1516,7 +1594,16 @@ custo a definir depois, sem serviço pago. Não é dependência da etapa 3. Índ
 
 ## Próxima ação
 
-0. **Agora:** [teste às cegas da 2.3 feito e achados corrigidos](#teste-às-cegas-da-23--resultado-e-correções-03102026).
+0. **Agora:** [rodada de leitura narrativa concluída](#conclusão-da-rodada-de-leitura-narrativa-03102026).
+   - Cenas 01–08 com leitura aceita: `029c261c` nas 06–08; revisão `4de65967` nas 01–05, com o que a L-d0db5b trazia
+     e os frames confirmam. A L-d0db5b foi descartada com motivo; 0 leituras aguardando.
+   - O aviso de frame de outro plano vale para pacote, MCP e leitura aceita.
+   - Ambiente de testes regularizado: backend 594 passaram, 0 falhas.
+   - **Próxima entrega de desenvolvimento recomendada:** esteira do projeto por cena (História → Biblioteca → Prompts
+     → Produção).
+   - Aguardando você: aplicar a Biblioteca das cenas 06–08 (decidir a "vassoura"), as decisões de direção e a leitura
+     das 33 cenas restantes.
+   Antes: [teste às cegas da 2.3 feito e achados corrigidos](#teste-às-cegas-da-23--resultado-e-correções-03102026).
    - A resposta `L-b9aa53` foi importada (3 de 3 cenas, `029c261c`, pendente).
    - Corrigidos: grafias da mesma ficha numa linha, aviso de frame de outro plano, contador de leituras aguardando e
      "vassoura" × "Vassoura e balde" com decisão.

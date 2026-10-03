@@ -389,7 +389,8 @@ export const api = {
     },
   ) =>
     request<NarrativeProposal>("POST", `/api/narrative-proposals/${enc(proposalId)}/accept`, data),
-  discardNarrative: (proposalId: string) => request<NarrativeProposal>("POST", `/api/narrative-proposals/${enc(proposalId)}/discard`),
+  discardNarrative: (proposalId: string, reason?: string) =>
+    request<NarrativeProposal>("POST", `/api/narrative-proposals/${enc(proposalId)}/discard`, reason ? { reason } : undefined),
   reviewer: () => request<ReviewerIdentity>("GET", "/api/reviewer"),
   analysisPackages: (projectId: string) => request<AnalysisPackage[]>("GET", `/api/projects/${enc(projectId)}/analysis-packages`),
   createAnalysisPackage: (projectId: string, blockIds: string[]) =>

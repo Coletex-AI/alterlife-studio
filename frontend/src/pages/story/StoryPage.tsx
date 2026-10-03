@@ -11,6 +11,7 @@ import type {
   NarrativeProposal,
   NarrativeStoryContext,
   NarrativeView,
+  OtherShotEvidence,
   Workspace,
 } from "../../api/types";
 import { useConfirm, useToast } from "../../components/feedback";
@@ -69,6 +70,23 @@ function ClaimLine({ label, claim, ws, otherShot }: { label: string; claim?: Nar
     </li>
   );
 }
+
+/** Aviso de frame provavelmente de outro plano: o mesmo texto no cartão da leitura e na cena com leitura aceita. */
+function OtherShotList({ items, showScene }: { items: OtherShotEvidence[]; showScene: boolean }) {
+  return (
+    <ul>
+      {items.map((o) => (
+        <li key={`${o.block_id}:${o.field}:${o.frame_id}`}>
+          {showScene ? `Cena ${String(o.position).padStart(2, "0")} · ` : ""}
+          {o.field} ({BASIS[o.basis].label}): “{o.text}” — frame de {o.time}: {o.mark}.
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+const OTHER_SHOT_NOTE =
+  "A marca vem do corte visual e é provável, não certa: se a afirmação descreve a transição ou o plano anterior, pode estar certa; se descreve a cena como se fosse dela, confira.";
 
 function ContextCard({ context, ws, by }: { context: NarrativeStoryContext; ws: Workspace; by?: string }) {
   return (
@@ -254,16 +272,36 @@ function ProposalCard({
     }
   }
 
+  const discardReason = useRef("");
+
   async function discard() {
+    discardReason.current = "";
     const ok = await confirm({
       title: "Descartar esta leitura?",
-      body: "Ela continua no histórico, mas não vale para o projeto.",
+      body: (
+        <>
+          <p>Ela continua no histórico, mas não vale para o projeto.</p>
+          <label className="field">
+            <span className="small">Motivo do descarte (opcional)</span>
+            <textarea
+              aria-label="Motivo do descarte (opcional)"
+              rows={3}
+              maxLength={1000}
+              onChange={(e) => {
+                discardReason.current = e.target.value;
+              }}
+            />
+          </label>
+        </>
+      ),
       confirmLabel: "Descartar leitura",
       tone: "danger",
     });
     if (!ok) return;
     try {
-      await api.discardNarrative(proposal.id);
+      const reason = discardReason.current.trim();
+      if (reason) await api.discardNarrative(proposal.id, reason);
+      else await api.discardNarrative(proposal.id);
       notify("Leitura descartada.", "info");
       await onChanged();
     } catch (failure) {
@@ -303,17 +341,12 @@ function ProposalCard({
       {otherShotList.length > 0 && (
         <div className="small story-proposal__warn" data-testid="proposal-other-shot">
           <p>
-            <strong>Frame provavelmente de outro plano:</strong> a leitura usa como evidência frame(s) que o pacote {proposal.package_code} marcou como
-            provável plano da cena vizinha (o corte de imagem não coincide com o limite da cena). A marca é provável, não certa: se a afirmação
-            descreve a transição ou o plano anterior, pode estar certa; se descreve a cena como se fosse dela, confira antes de aceitar.
+            <strong>Frame provavelmente de outro plano:</strong> a leitura usa como evidência frame(s) do outro lado do corte de imagem da cena
+            (o limite da cena não coincide com o corte){proposal.package_code ? `; o pacote ${proposal.package_code} já marcava esses frames` : ""}.
+            A marca é provável, não certa: se a afirmação descreve a transição ou o plano anterior, pode estar certa; se descreve a cena como se
+            fosse dela, confira antes de aceitar.
           </p>
-          <ul>
-            {otherShotList.map((o) => (
-              <li key={`${o.block_id}:${o.field}:${o.frame_id}`}>
-                Cena {String(o.position).padStart(2, "0")} · {o.field} ({BASIS[o.basis].label}): “{o.text}” — frame de {o.time}: {o.mark}.
-              </li>
-            ))}
-          </ul>
+          <OtherShotList items={otherShotList} showScene />
         </div>
       )}
       {proposal.package_coverage && (
@@ -464,6 +497,7 @@ export function StoryPage({ projectId }: { projectId: string }) {
   const ws = workspace.data;
   const view = story.data;
   const pending = view.proposals.filter((p) => p.status === "pending" || p.status === "partial");
+  const discarded = view.proposals.filter((p) => p.status === "discarded");
   const who = reviewer.data;
 
   return (
@@ -523,6 +557,23 @@ export function StoryPage({ projectId }: { projectId: string }) {
         </section>
       )}
 
+      {discarded.length > 0 && (
+        <details className="card small story-discarded" data-testid="discarded-proposals">
+          <summary>Leituras descartadas ({discarded.length})</summary>
+          <ul>
+            {discarded.map((p) => (
+              <li key={p.id}>
+                <strong>{p.agent}</strong>
+                {p.package_code ? ` (pacote ${p.package_code})` : ""} · recebida em {formatDateTime(p.created_at)} · descartada por{" "}
+                {p.resolved_by ?? "—"} ({p.resolved_actor_kind === "agent" ? "agente" : p.resolved_actor_kind === "human" ? "usuário" : "não registrado"})
+                {p.resolved_at ? ` em ${formatDateTime(p.resolved_at)}` : ""}
+                {p.resolution_note ? <span className="muted"> — Motivo: {p.resolution_note}</span> : <span className="muted"> — sem motivo registrado</span>}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+
       {view.context ? (
         <ContextCard
           context={view.context}
@@ -564,7 +615,19 @@ export function StoryPage({ projectId }: { projectId: string }) {
               </p>
               {b.reading ? (
                 <>
-                  <BlockReadingView reading={b.reading} ws={ws} />
+                  {(b.other_shot_evidence?.length ?? 0) > 0 && (
+                    <div className="small story-proposal__warn" data-testid="block-other-shot">
+                      <p>
+                        <strong>Frame provavelmente de outro plano nesta leitura:</strong> {OTHER_SHOT_NOTE}
+                      </p>
+                      <OtherShotList items={b.other_shot_evidence!} showScene={false} />
+                    </div>
+                  )}
+                  <BlockReadingView
+                    reading={b.reading}
+                    ws={ws}
+                    otherShot={Object.fromEntries((b.other_shot_evidence ?? []).map((o) => [o.frame_id, o.mark]))}
+                  />
                   <p className="small muted">
                     Leitura de {b.agent} · aceita por {b.accepted_by} ({b.accepted_actor_kind === "agent" ? "agente" : "usuário"})
                     {b.versions > 1 ? ` · revisão ${b.versions} da leitura desta cena (a anterior continua no histórico)` : ""}

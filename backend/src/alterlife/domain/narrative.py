@@ -224,7 +224,8 @@ class ContextPlan(BaseModel):
 
 
 class OtherShotEvidence(BaseModel):
-    """Afirmação que usa como evidência um frame que o pacote marcou como provavelmente do plano vizinho."""
+    """Afirmação que usa como evidência um frame provavelmente do plano vizinho (pelo corte visual: o mesmo cálculo
+    do pacote de análise, para leituras por pacote, MCP ou arquivo, e para a leitura aceita)."""
 
     block_id: str
     position: int
@@ -279,8 +280,9 @@ class NarrativeProposalView(BaseModel):
     )
     other_shot_evidence: list[OtherShotEvidence] = Field(
         default_factory=list,
-        description="Afirmações que usam frame marcado no pacote como provavelmente de outro plano (aviso, não recusa).",
+        description="Afirmações que usam frame provavelmente de outro plano, pelo corte visual (aviso, não recusa).",
     )
+    resolution_note: str | None = Field(default=None, description="Motivo registrado ao descartar.")
     document: NarrativeReadingDoc
 
 
@@ -300,6 +302,10 @@ class BlockReadingEntry(BaseModel):
         default=0, description="Quantas leituras aceitas este bloco já teve (a atual é a última)."
     )
     previous_proposal_id: str | None = None
+    other_shot_evidence: list[OtherShotEvidence] = Field(
+        default_factory=list,
+        description="Na leitura aceita: afirmações que usam frame provavelmente de outro plano (pelo corte visual).",
+    )
 
 
 class NarrativeView(BaseModel):
@@ -340,6 +346,10 @@ class NarrativeAccept(_Strict):
         default=False, description="Aceitar mesmo com cenas que mudaram depois do pacote de análise."
     )
     note: str | None = Field(default=None, max_length=1000)
+
+
+class NarrativeDiscard(_Strict):
+    reason: str | None = Field(default=None, max_length=1000, description="Por que a leitura foi descartada.")
 
 
 class NarrativeImportResult(BaseModel):

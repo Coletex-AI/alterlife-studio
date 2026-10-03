@@ -188,6 +188,65 @@ def edge_cuts(cuts: dict[int, dict], start_us: int, end_us: int) -> dict:
     }
 
 
+def shot_mark(time_us: int, edges: dict, prev_position: int | None, next_position: int | None) -> str | None:
+    """Marca PROVÁVEL de um frame do outro lado do corte de imagem (o limite da cena foi posto fora do corte).
+
+    É o mesmo texto no pacote de análise e na revisão de qualquer leitura (pacote, MCP ou arquivo): o corte visual é a
+    referência. Provável, não certo: a afirmação que usa o frame pode estar certa, por exemplo ao descrever a transição.
+    """
+    mark = None
+    if edges["start"] and prev_position and time_us < edges["start"]["cut_us"]:
+        mark = (
+            f"antes do corte de imagem em {_s(edges['start']['cut_us'])}: provavelmente ainda o plano da "
+            f"cena {prev_position:02d}"
+        )
+    if edges["end"] and next_position and time_us >= edges["end"]["cut_us"]:
+        mark = (
+            f"depois do corte de imagem em {_s(edges['end']['cut_us'])}: provavelmente já o plano da "
+            f"cena {next_position:02d}"
+        )
+    return mark
+
+
+def current_shot_marks(conn: sqlite3.Connection, project_id: str) -> dict[str, dict]:
+    """Frames do projeto do outro lado do corte de imagem da própria cena, pelo corte visual ATUAL.
+
+    {frame_id: {"block_id", "position", "time", "mark"}}. Vazio se não houver análise com limite deslocado do corte.
+    """
+    media = conn.execute(
+        "SELECT id FROM source_media WHERE project_id = ? AND role = 'original' ORDER BY created_at LIMIT 1",
+        (project_id,),
+    ).fetchone()
+    if media is None:
+        return {}
+    cuts = boundary_cuts(conn, project_id, media["id"])
+    if not cuts:
+        return {}
+    blocks = conn.execute(
+        "SELECT id, source_start_us, source_end_us FROM storyboard_blocks "
+        "WHERE project_id = ? AND deleted = 0 ORDER BY source_start_us, id",
+        (project_id,),
+    ).fetchall()
+    frames = conn.execute(
+        "SELECT id, source_time_us FROM assets WHERE project_id = ? AND kind = 'observed_frame'", (project_id,)
+    ).fetchall()
+    out: dict[str, dict] = {}
+    for index, block in enumerate(blocks):
+        edges = edge_cuts(cuts, block["source_start_us"], block["source_end_us"])
+        if not edges["start"] and not edges["end"]:
+            continue
+        prev_position = index if index > 0 else None
+        next_position = index + 2 if index + 1 < len(blocks) else None
+        for frame in frames:
+            t = frame["source_time_us"]
+            if t is None or not block["source_start_us"] <= t < block["source_end_us"]:
+                continue
+            mark = shot_mark(t, edges, prev_position, next_position)
+            if mark:
+                out[frame["id"]] = {"block_id": block["id"], "position": index + 1, "time": _s(t), "mark": mark}
+    return out
+
+
 def _snapshot(db: Database, store: MediaStore, project_id: str, block_ids: list[str]) -> dict:
     ws = get_workspace(db, store, project_id)
     by_id = {b.id: b for b in ws.blocks}
@@ -232,16 +291,9 @@ def _snapshot(db: Database, store: MediaStore, project_id: str, block_ids: list[
                 "time": _s(f.time_us), "sha256": f.sha256,
                 "file": f"frames/C{b.position:02d}_{format_seconds_ptbr(f.time_us)}s_{f.id[:8]}.jpg",
             }  # fmt: skip
-            if edges["start"] and prev and f.time_us < edges["start"]["cut_us"]:
-                item["outro_plano"] = (
-                    f"antes do corte de imagem em {_s(edges['start']['cut_us'])}: provavelmente ainda o plano da "
-                    f"cena {prev.position:02d}"
-                )
-            if edges["end"] and nxt and f.time_us >= edges["end"]["cut_us"]:
-                item["outro_plano"] = (
-                    f"depois do corte de imagem em {_s(edges['end']['cut_us'])}: provavelmente já o plano da "
-                    f"cena {nxt.position:02d}"
-                )
+            mark = shot_mark(f.time_us, edges, prev.position if prev else None, nxt.position if nxt else None)
+            if mark:
+                item["outro_plano"] = mark
             frames_out.append(item)
         blocks_out.append({
             "position": b.position, "block_id": b.id, "revision": b.revision, "title": b.title,

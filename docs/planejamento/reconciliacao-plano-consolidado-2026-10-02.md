@@ -1,4 +1,4 @@
-# Reconciliação do plano consolidado com o código (02/10/2026, noite; revisada em 03/10/2026, depois do teste às cegas)
+# Reconciliação do plano consolidado com o código (02/10/2026, noite; revisada em 03/10/2026, na conclusão da rodada de leitura)
 
 Plano: `entrega-claude/PLANO-CONSOLIDADO-ALTERLIFE-2026-10-02.md` (o arquivo é de 15:34; o código abaixo é posterior).
 A coluna "Estado" vem do código e dos testes desta data, não do plano. "Testado" quer dizer teste automatizado ou
@@ -42,10 +42,12 @@ Estado conferido na revisão integrada de 03/10/2026 (código, testes e percurso
 | Cobertura (blocos vistos/não vistos) | **Feito** (projeto e pacote; puladas com motivo) |
 | Roteiro estruturado alimentando Biblioteca e prompts | **Feito** (2.2 e 2.4); texto de geração só com direção, dúvidas decididas antes de aprovar (D3) |
 | Resposta baseada em versão antiga | **Feito**: aviso na importação **e** no aceite, com o campo que mudou; aceitar pede confirmação |
-| Limite × corte de imagem | **Feito como evidência** (Estúdio e pacote); nenhum limite é movido sozinho; 14 de 41 cenas da novela têm limite deslocado do corte; resposta a pacote que usa frame marcado como provável outro plano recebe aviso (não recusa) |
+| Limite × corte de imagem | **Feito como evidência** (Estúdio e pacote); nenhum limite é movido sozinho; 14 de 41 cenas da novela têm limite deslocado do corte; frame provavelmente de outro plano avisado pelo corte visual em qualquer leitura (pacote, MCP, arquivo e aceita; aviso, não recusa) |
 | Contador da História | **Corrigido** (teste às cegas): conta as leituras aguardando decisão, inclusive de cenas já lidas |
+| Descartar leitura com motivo | **Feito** (conclusão da rodada): motivo na proposta, no histórico e em "Leituras descartadas" |
+| Leitura das cenas da novela | **01–08 aceitas** (revisão 01–05 + `029c261c`); 33 de 41 sem leitura |
 
-### O que realmente falta (03/10/2026, depois do teste às cegas)
+### O que realmente falta (03/10/2026, na conclusão da rodada de leitura)
 
 1. **Teste às cegas — feito e achados corrigidos** (03/10/2026).
    - A resposta ao pacote `L-b9aa53` foi recebida (3 de 3 cenas, `029c261c`, pendente), sem aviso de versão antiga.
@@ -54,9 +56,19 @@ Estado conferido na revisão integrada de 03/10/2026 (código, testes e percurso
      - aviso de frame de outro plano;
      - contador de leituras aguardando;
      - "vassoura" × "Vassoura e balde" com decisão.
-   - **Falta:** decidir `029c261c` e `L-d0db5b` (usuário).
-   - **Falta:** aviso de outro plano também para leituras pelo MCP. Hoje vale só para respostas a pacote; a leitura
-     aceita da cena 07 (`09f7887a`) usa o frame de 37,73 s.
+   - **Concluído depois:**
+     - `029c261c` aceita;
+     - L-d0db5b descartada com motivo, e o que trazia de verificado entrou na revisão das cenas 01–05;
+     - aviso de outro plano unificado (pacote, MCP e leitura aceita);
+     - ambiente de testes regularizado.
+0. **Próxima entrega de desenvolvimento recomendada — esteira do projeto por cena.**
+   - Uma vista única com o estado de cada cena em História → Biblioteca → Prompts → Produção e o passo que a trava.
+   - Ações em lote seguras sobre o que já está decidido: aplicar a prévia da Biblioteca às cenas lidas, propor prompts
+     às cenas com elenco vinculado, abrir a revisão em conjunto.
+   - Reaproveita a revisão em conjunto, a prévia da Biblioteca, as propostas de prompt e a desatualização por
+     dependência.
+   - É o que mais destrava porque hoje cada etapa funciona sozinha, mas a passagem entre elas é manual e invisível: as
+     cenas 06–08 estão lidas, e a Biblioteca, os prompts e os títulos ainda esperam.
 2. **Decisões de direção da novela real** (não são código):
    - limite 06/07: manter 37,60 s ou levar ao corte em 38,00 s pelo Estúdio, que agora mostra a evidência e o bloco dono
      da fala;
@@ -133,7 +145,17 @@ Resolvidos em 03/10/2026 (bloqueios D1–D5):
    - **Testado:** backend 588 (6 novos), com 1 falha de ambiente; interface 168 (6 novos). Percurso pela interface com
      o código antigo (reprodução) e o novo, em cópias dos dados; prévia aplicada só na cópia.
    - **Pendente:** decidir `029c261c` e `L-d0db5b`; aviso de outro plano para leituras pelo MCP.
-8. **Depois (complemento da rodada 1):** revisão agrupada/delegada com registro de delegação. O `actor_kind` de agente
+8. **Conclusão da rodada de leitura narrativa — feita** (03/10/2026).
+   - Feito:
+     - `029c261c` aceita;
+     - revisão das cenas 01–05 aceita;
+     - L-d0db5b descartada com motivo registrado (migração 0020);
+     - aviso de outro plano unificado pelo corte visual;
+     - `requirements-dev.lock` instalado como documentado.
+   - **Testado:** backend 594 com 0 falhas; interface 171. Percurso pela interface na cópia (leitura pelo servidor MCP
+     real, aviso na leitura aceita, descarte com motivo) e no projeto real (aceites e descarte).
+   - **Pendente:** Biblioteca das cenas 06–08 por aplicar; decisões de direção; 33 cenas sem leitura.
+9. **Depois (complemento da rodada 1):** revisão agrupada/delegada com registro de delegação. O `actor_kind` de agente
    já é gravado desde a 0016.
 
 Fora desta rodada: Colab (investigado à parte, no Antigravity), automação do Flow, Notion, reutilização entre

@@ -161,33 +161,47 @@ def _labeled_claims(reading: BlockReading) -> list[tuple[str, Claim]]:
     return out
 
 
-def other_shot_evidence(doc: NarrativeReadingDoc, snapshot: dict) -> list[OtherShotEvidence]:
-    """Afirmações que usam como evidência um frame que o pacote marcou como provavelmente do plano vizinho.
+def shot_marks(conn: sqlite3.Connection, project_id: str, snapshot: dict | None = None,
+               current: dict[str, dict] | None = None) -> dict[str, dict]:  # fmt: skip
+    """Frames provavelmente do outro lado do corte de imagem: {frame_id: {block_id, position, time, mark}}.
+
+    A referência é o corte visual atual (vale para leituras pelo MCP, por arquivo e aceitas). Numa resposta a pacote,
+    a marca que o pacote entregou também vale (foi o que quem leu recebeu), mesmo que o limite tenha mudado depois.
+    """
+    from .analysis_package import current_shot_marks
+
+    marks = dict(current if current is not None else current_shot_marks(conn, project_id))
+    for f in (snapshot or {}).get("frames", []):
+        if f.get("outro_plano"):
+            marks.setdefault(f["frame_id"], {"block_id": f["block_id"], "position": f["position"], "time": f["time"], "mark": f["outro_plano"]})
+    return marks
+
+
+def _reading_other_shot(reading: BlockReading, marks: dict[str, dict]) -> list[OtherShotEvidence]:
+    out: list[OtherShotEvidence] = []
+    for label, claim in _labeled_claims(reading):
+        for fid in claim.evidence.frame_ids:
+            frame = marks.get(fid)
+            if frame is None or frame["block_id"] != reading.block_id:
+                continue
+            out.append(
+                OtherShotEvidence(
+                    block_id=reading.block_id, position=frame["position"], field=label, basis=claim.basis,
+                    text=claim.text, frame_id=fid, time=frame["time"], mark=frame["mark"],
+                )
+            )  # fmt: skip
+    return out
+
+
+def other_shot_evidence(doc: NarrativeReadingDoc, marks: dict[str, dict]) -> list[OtherShotEvidence]:
+    """Afirmações que usam como evidência um frame provavelmente do plano vizinho.
 
     A marca é provável (o corte de imagem não coincide com o limite da cena): a afirmação pode estar certa, por
     exemplo ao descrever a transição. Por isso é aviso na revisão, nunca recusa.
     """
-    marked = {
-        f["frame_id"]: f
-        for f in snapshot.get("frames", [])
-        if f.get("outro_plano")
-    }
-    if not marked:
+    if not marks:
         return []
-    out: list[OtherShotEvidence] = []
-    for reading in doc.blocks:
-        for label, claim in _labeled_claims(reading):
-            for fid in claim.evidence.frame_ids:
-                frame = marked.get(fid)
-                if frame is None or frame["block_id"] != reading.block_id:
-                    continue
-                out.append(
-                    OtherShotEvidence(
-                        block_id=reading.block_id, position=frame["position"], field=label, basis=claim.basis,
-                        text=claim.text, frame_id=fid, time=frame["time"], mark=frame["outro_plano"],
-                    )
-                )  # fmt: skip
-    return out
+    return [x for reading in doc.blocks for x in _reading_other_shot(reading, marks)]
 
 
 def _validate(
@@ -329,7 +343,9 @@ def _row(conn: sqlite3.Connection, proposal_id: str) -> sqlite3.Row:
     return row
 
 
-def _proposal_view(conn: sqlite3.Connection, row: sqlite3.Row) -> NarrativeProposalView:
+def _proposal_view(
+    conn: sqlite3.Connection, row: sqlite3.Row, current_marks: dict[str, dict] | None = None
+) -> NarrativeProposalView:
     from .analysis_package import coverage
 
     doc = NarrativeReadingDoc.model_validate_json(row["document_json"])
@@ -384,7 +400,13 @@ def _proposal_view(conn: sqlite3.Connection, row: sqlite3.Row) -> NarrativePropo
         old_version_blocks=old_blocks,
         context_plan=plan,
         context_decision=decision,
-        other_shot_evidence=other_shot_evidence(doc, json.loads(package["snapshot_json"])) if package else [],
+        other_shot_evidence=other_shot_evidence(
+            doc,
+            shot_marks(
+                conn, row["project_id"], json.loads(package["snapshot_json"]) if package else None, current_marks
+            ),
+        ),
+        resolution_note=row["resolution_note"] if "resolution_note" in keys else None,
         document=doc,
     )
 
@@ -624,7 +646,10 @@ def accept_reading(
 _KIND_PT = {"add": "acréscimo", "replace": "substituição", "remove": "remoção"}
 
 
-def discard_reading(db: Database, proposal_id: str, actor: str, actor_kind: str) -> NarrativeProposalView:
+def discard_reading(
+    db: Database, proposal_id: str, actor: str, actor_kind: str, reason: str | None = None
+) -> NarrativeProposalView:
+    reason = (reason or "").strip() or None
     if actor_kind not in ACTOR_KINDS:
         raise InvalidOperation("Tipo de ator inválido.", code="invalid_actor_kind")
     with db.transaction() as conn:
@@ -637,18 +662,18 @@ def discard_reading(db: Database, proposal_id: str, actor: str, actor_kind: str)
         now = utc_now()
         conn.execute(
             "UPDATE narrative_proposals SET status = 'discarded', resolved_at = ?, resolved_by = ?, "
-            "resolved_actor_kind = ? WHERE id = ?",
-            (now, actor, actor_kind, proposal_id),
+            "resolved_actor_kind = ?, resolution_note = ? WHERE id = ?",
+            (now, actor, actor_kind, reason, proposal_id),
         )
         record_history(
             conn,
             row["project_id"],
             "narrative_discarded",
-            f"Leitura de {row['agent']} descartada por {actor}.",
+            f"Leitura de {row['agent']} descartada por {actor}." + (f" Motivo: {reason}" if reason else ""),
             actor,
             subject_type="narrative_proposal",
             subject_id=proposal_id,
-            details={"actor_kind": actor_kind},
+            details={"actor_kind": actor_kind, "reason": reason},
             now=now,
         )
         return _proposal_view(conn, _row(conn, proposal_id))
@@ -662,7 +687,10 @@ def narrative_view(db: Database, project_id: str) -> NarrativeView:
             "SELECT * FROM narrative_proposals WHERE project_id = ? ORDER BY created_at DESC, rowid DESC",
             (project_id,),
         ).fetchall()
-        proposals = [_proposal_view(conn, r) for r in rows]
+        from .analysis_package import current_shot_marks
+
+        marks = current_shot_marks(conn, project_id)  # uma vez por vista: vale para todas as leituras
+        proposals = [_proposal_view(conn, r, marks) for r in rows]
         by_id = {p.id: p for p in proposals}
         latest: dict[str | None, sqlite3.Row] = {}
         history: dict[str | None, list[sqlite3.Row]] = {}
@@ -710,6 +738,7 @@ def narrative_view(db: Database, project_id: str) -> NarrativeView:
                 previous_proposal_id=(
                     history[block["id"]][-2]["proposal_id"] if len(history.get(block["id"], [])) > 1 else None
                 ),
+                other_shot_evidence=_reading_other_shot(reading, marks) if reading is not None else [],
             )
         )
     context: StoryContext | None = None
