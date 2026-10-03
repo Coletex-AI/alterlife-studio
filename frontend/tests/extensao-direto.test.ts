@@ -1,0 +1,107 @@
+// Modo direto do Flow (extensao/alterlife-flow/direto.js): um único ponto de clique, com as travas; leitura das
+// configurações sem escolher nada; Agente ligado recusa; blocos novos x linha de base (falha antiga não conta).
+// Roda o script num DOM simulado (jsdom).
+// @vitest-environment jsdom
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+const DIR = resolve(process.cwd(), "../extensao/alterlife-flow");
+const DIRETO = readFileSync(resolve(DIR, "direto.js"), "utf-8");
+const SELECTORS = readFileSync(resolve(DIR, "selectors.js"), "utf-8");
+const CODE = DIRETO.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+
+type Listener = (m: unknown, s: { id: string }, r: (x: any) => void) => unknown;
+function load(): Listener {
+  let listener: Listener | null = null;
+  delete (globalThis as Record<string, unknown>).__alterlifeDireto;
+  new Function(SELECTORS)();
+  new Function("chrome", CODE)({ runtime: { id: "ext", onMessage: { addListener: (fn: Listener) => (listener = fn) } } });
+  return listener!;
+}
+const call = (l: Listener, message: unknown) => new Promise<any>((done) => l(message, { id: "ext" }, done));
+
+const BOX = `
+  <main><flow-image-tile><img src="https://flow.google.com/asb/antigo=s512-rw"></flow-image-tile>
+    <flow-image-tile><div>Não foi possível gerar. <button>Tentar novamente</button></div></flow-image-tile></main>
+  <flow-base-prompt-box>
+    <flow-rich-text-editor><div contenteditable="true"></div></flow-rich-text-editor>
+    <button aria-label="Agente" aria-pressed="false">Agente</button>
+    <button aria-label="Gatilho de configurações">🍌 Nano Banana Pro x2</button>
+    <flow-generate-icon-button><button aria-label="Iniciar geração">→</button></flow-generate-icon-button>
+  </flow-base-prompt-box>`;
+
+const original = Element.prototype.getBoundingClientRect;
+const counts = { enviar: 0, opcoes: 0, tentar: 0 };
+beforeEach(() => {
+  const rect = { left: 0, top: 0, right: 10, bottom: 10, width: 10, height: 10, x: 0, y: 0, toJSON() {} };
+  Element.prototype.getBoundingClientRect = () => rect as DOMRect;
+  Object.assign(counts, { enviar: 0, opcoes: 0, tentar: 0 });
+  document.body.innerHTML = BOX;
+  document.querySelector("flow-generate-icon-button button")!.addEventListener("click", () => counts.enviar++);
+  document.querySelector("flow-image-tile button")!.addEventListener("click", () => counts.tentar++);
+  // Menu do gatilho, como overlay: formato, quantidade e custo; Esc fecha.
+  document.querySelector("button[aria-label='Gatilho de configurações']")!.addEventListener("click", () => {
+    const c = document.createElement("div");
+    c.className = "cdk-overlay-container";
+    c.innerHTML = `<div class="cdk-overlay-pane"><div role="dialog">
+      <button role="tab" aria-selected="true">Imagem</button><button role="tab" aria-selected="false">Vídeo</button>
+      <button role="radio" aria-checked="false">16:9</button><button role="radio" aria-checked="true">9:16</button>
+      <button role="radio" aria-checked="false">x1</button><button role="radio" aria-checked="true">x2</button>
+      <div>Esta geração usará 2 créditos</div></div></div>`;
+    c.querySelectorAll("[role='radio'], [role='tab']").forEach((b) => b.addEventListener("click", () => counts.opcoes++));
+    document.body.appendChild(c);
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") document.querySelectorAll(".cdk-overlay-container").forEach((c) => c.remove());
+  });
+});
+afterEach(() => {
+  Element.prototype.getBoundingClientRect = original;
+});
+
+describe("modo direto do Flow pela fila", () => {
+  it("só dois cliques no código: o ponto de clique com as travas e o fundo de menu ao fechar", () => {
+    expect(CODE.match(/\.click\(\)/g)).toHaveLength(2);
+    expect(CODE).toMatch(/function clicar\(el, motivo\)/);
+    expect(CODE).toMatch(/fundo\.click\(\)/);
+    expect(SELECTORS).toMatch(/neverClick: \/\^\(salvar\|save\|enviar m\[ií\]dia\|upload\|tentar novamente/);
+  });
+
+  it("lê modo, formato, quantidade, modelo e custo sem escolher nada, e fecha o menu", async () => {
+    const lido = await call(load(), { type: "AL_DIR_SETTINGS" });
+    expect(lido.settings).toEqual({ mode: "Imagem", aspect: "9:16", count: 2, model: "Nano Banana Pro" });
+    expect(lido.agent_on).toBe(false);
+    expect(lido.cost_credits).toBe(2);
+    expect(lido.cost_text).toBe("2 créditos");
+    expect(counts.opcoes).toBe(0);
+    expect(document.querySelector(".cdk-overlay-container")).toBeNull();
+  });
+
+  it("caixa vazia ou diferente: o passo “enviar” recusa e nada é clicado", async () => {
+    const envio = await call(load(), { type: "AL_DIR_SEND", text: "Imagem de referência — x", refs: 0 });
+    expect(envio.ok).toBe(false);
+    expect(counts.enviar).toBe(0);
+  });
+
+  it("Agente ligado: não prepara nada", async () => {
+    document.body.insertAdjacentHTML("beforeend", "<flow-creative-agent-prompt-box></flow-creative-agent-prompt-box>");
+    const l = load();
+    expect((await call(l, { type: "AL_DIR_STATE" })).agente_ligado).toBe(true);
+    const preparo = await call(l, { type: "AL_DIR_PREPARE", text: "x", refs: [] });
+    expect(preparo.ok).toBe(false);
+    expect(preparo.error).toMatch(/Agente está ligado/);
+  });
+
+  it("linha de base guarda os blocos e as falhas antigas; só a falha nova conta, sem “Tentar novamente”", async () => {
+    const l = load();
+    const antes = await call(l, { type: "AL_DIR_STATE" });
+    expect(antes.blocos).toContain("falhas-antes:1");
+    expect(antes.blocos_em_progresso).toBe(0);
+    expect((await call(l, { type: "AL_DIR_RESULTS", baseline: antes.blocos })).falha).toBeNull();
+    document.querySelector("main")!.insertAdjacentHTML("afterbegin", "<flow-image-tile><div>Não foi possível gerar. Política de conteúdo</div></flow-image-tile>");
+    const depois = await call(l, { type: "AL_DIR_RESULTS", baseline: antes.blocos });
+    expect(depois.falha).toMatch(/Política de conteúdo/);
+    expect(counts.tentar).toBe(0);
+  });
+});

@@ -130,33 +130,36 @@ async function observarRede(ms) {
 }
 
 /**
- * Injetada no MAIN world da aba do Flow (fila de pacotes): baixa o ARQUIVO INTEIRO de uma opção. Tenta os endereços
- * na ordem e aceita o primeiro que vier como imagem maior que a prévia (lado maior > 512 px). Só leitura (GET).
+ * Fila de pacotes (modo direto): baixa o arquivo pelo endereço assinado EFETIVAMENTE exibido no editor da mídia
+ * (flow-content.google/image/<uuid>…). Só GET, sem cookies; não deriva endereço nenhum a partir da prévia da grade.
+ * Devolve tipo, tamanho e dimensões lidas dos bytes, para o estúdio conferir.
  */
-async function buscarInteiro(urls) {
-  var erros = [];
-  for (var i = 0; i < urls.length; i++) {
-    try {
-      var resp = await fetch(urls[i], { credentials: "include" });
-      if (!resp.ok) { erros.push("HTTP " + resp.status); continue; }
-      var blob = await resp.blob();
-      if (!/^image\//i.test(blob.type)) { erros.push(blob.type || "sem tipo"); continue; }
-      var bmp = await createImageBitmap(blob);
-      var largura = bmp.width, altura = bmp.height;
-      if (bmp.close) bmp.close();
-      if (Math.max(largura, altura) <= 512) { erros.push("prévia " + largura + "×" + altura); continue; }
-      var dataUrl = await new Promise(function (res, rej) {
-        var fr = new FileReader();
-        fr.onload = function () { res(fr.result); };
-        fr.onerror = function () { rej(fr.error || new Error("FileReader falhou")); };
-        fr.readAsDataURL(blob);
-      });
-      return { ok: true, dataUrl: dataUrl, largura: largura, altura: altura, tentativa: i };
-    } catch (e) {
-      erros.push(String((e && e.message) || e));
-    }
+async function baixarAssinado(url) {
+  let endereco;
+  try {
+    endereco = new URL(String(url || ""));
+  } catch (e) {
+    return { ok: false, error: "endereço inválido" };
   }
-  return { ok: false, error: "não consegui o arquivo inteiro (" + erros.join("; ") + ")" };
+  if (endereco.protocol !== "https:" || endereco.hostname !== "flow-content.google" || !/^\/image\//.test(endereco.pathname)) {
+    return { ok: false, error: "só baixo de https://flow-content.google/image/… (o arquivo exibido no editor)" };
+  }
+  try {
+    const resp = await fetch(endereco.href, { credentials: "omit", cache: "no-store" });
+    if (!resp.ok) return { ok: false, error: "HTTP " + resp.status };
+    const blob = await resp.blob();
+    if (!/^image\/(jpeg|png|webp)$/i.test(blob.type)) return { ok: false, error: "tipo inesperado: " + (blob.type || "sem tipo") };
+    const bmp = await createImageBitmap(blob);
+    const largura = bmp.width;
+    const altura = bmp.height;
+    if (bmp.close) bmp.close();
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    let bin = "";
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return { ok: true, dataUrl: "data:" + blob.type + ";base64," + btoa(bin), type: blob.type, size: blob.size, largura, altura };
+  } catch (e) {
+    return { ok: false, error: String((e && e.message) || e) };
+  }
 }
 
 // Caminho da 1.5.3, resolvido na origem da própria aba (flow.google.com ou labs.google). No endereço novo ainda não
@@ -185,11 +188,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       .catch((e) => sendResponse({ ok: false, error: String(e?.message || e) }));
     return true;
   }
-  if (msg?.type === "AL_FETCH_FULL") {
-    chrome.scripting
-      .executeScript({ target: { tabId: msg.tabId }, world: "MAIN", func: buscarInteiro, args: [msg.urls || []] })
-      .then((results) => sendResponse(results?.[0]?.result || { ok: false, error: "sem resultado" }))
-      .catch((e) => sendResponse({ ok: false, error: String(e?.message || e) }));
+  if (msg?.type === "AL_FETCH_SIGNED") {
+    baixarAssinado(msg.url).then(sendResponse);
     return true;
   }
   if (msg?.type === "AL_CAPTURE_TAB") {

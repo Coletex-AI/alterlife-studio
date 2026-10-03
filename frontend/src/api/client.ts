@@ -82,7 +82,7 @@ import type {
   DirectionNote,
   FlowExport,
   FlowInspection,
-  AgentSettings,
+  FlowSettings,
   AssetRunView,
   GenerationResult,
   MediaKind,
@@ -489,7 +489,7 @@ export const api = {
   bridgeStatus: () => request<BridgeStatus>("GET", "/api/flow-ponte"),
   flowInspections: () => request<FlowInspection[]>("GET", "/api/flow-inspecoes"),
   assetQueueCurrent: (projectId: string) => request<AssetRunView | null>("GET", `/api/projects/${enc(projectId)}/fila-pacote`),
-  assetQueueCreate: (projectId: string, data: { export_id: string; item_codes: string[]; max_attempts: number; expected: AgentSettings }) =>
+  assetQueueCreate: (projectId: string, data: { export_id: string; item_codes: string[]; max_attempts: number; expected: FlowSettings }) =>
     request<AssetRunView>("POST", `/api/projects/${enc(projectId)}/fila-pacote`, data),
   assetQueueAction: (runId: string, data: { action: "start" | "pause" | "stop"; expected_revision: number; confirm_spend?: boolean; flow_project?: string | null }) =>
     request<AssetRunView>("POST", `/api/filas-pacote/${enc(runId)}/acao`, data),

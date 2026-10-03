@@ -80,8 +80,9 @@ from ..domain.asset_queue import (
     AssetEventAnswer,
     AssetItemAction,
     AssetNextAction,
-    AssetOptionsDecision,
-    AssetOptionsReport,
+    AssetProbe,
+    AssetResultsDecision,
+    AssetResultsReport,
     AssetRunAction,
     AssetRunCreate,
     AssetRunView,
@@ -2471,19 +2472,27 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return asset_queue.record_event(db, store, linked(request), attempt_id, body)
 
     @app.post(
-        "/api/ponte/pacotes/tentativas/{attempt_id}/opcoes", tags=["ponte da extensão"],
-        response_model=AssetOptionsDecision, operation_id="bridge_asset_options", responses=ERRORS,
-        summary="Opções da bolha de resposta logo depois da nossa mensagem; o estúdio decide o que baixar",
+        "/api/ponte/pacotes/filas/{run_id}/leitura", tags=["ponte da extensão"], response_model=AssetRunView,
+        operation_id="bridge_asset_probe", responses=ERRORS,
+        summary="Leitura da caixa da grade, sem enviar: configurações e custo indicado (antes de iniciar)",
     )  # fmt: skip
-    def bridge_asset_options(
-        attempt_id: str, body: AssetOptionsReport, request: Request
-    ) -> AssetOptionsDecision:
-        return asset_queue.report_options(db, linked(request), attempt_id, body)
+    def bridge_asset_probe(run_id: str, body: AssetProbe, request: Request) -> AssetRunView:
+        return asset_queue.record_probe(db, linked(request), run_id, body)
+
+    @app.post(
+        "/api/ponte/pacotes/tentativas/{attempt_id}/resultados", tags=["ponte da extensão"],
+        response_model=AssetResultsDecision, operation_id="bridge_asset_results", responses=ERRORS,
+        summary="Blocos novos da grade, conferidos no histórico do editor; o estúdio decide o que baixar",
+    )  # fmt: skip
+    def bridge_asset_results(
+        attempt_id: str, body: AssetResultsReport, request: Request
+    ) -> AssetResultsDecision:
+        return asset_queue.report_results(db, linked(request), attempt_id, body)
 
     @app.post(
         "/api/ponte/pacotes/tentativas/{attempt_id}/arquivos", tags=["ponte da extensão"],
         response_model=AssetDelivered, operation_id="bridge_asset_file", responses=ERRORS,
-        summary="Arquivo inteiro de uma opção (cabeçalho X-Opcao); importado como tentativa do item",
+        summary="Arquivo exibido no editor (cabeçalhos X-Opcao e X-Arquivo-Id); importado como tentativa do item",
     )  # fmt: skip
     async def bridge_asset_file(attempt_id: str, request: Request, response: Response) -> AssetDelivered:
         link = linked(request)
@@ -2496,8 +2505,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     content={"detail": {"code": "file_too_large", "message": "Arquivo grande demais."}},
                 )
         option = unquote(request.headers.get("x-opcao", ""))
+        file_id = unquote(request.headers.get("x-arquivo-id", "")) or None
         delivered = await run_in_threadpool(
-            asset_queue.deliver_option, db, store, link, attempt_id, option, bytes(body)
+            asset_queue.deliver_option, db, store, link, attempt_id, option, bytes(body), file_id
         )
         response.status_code = 201 if delivered.created else 200
         return delivered

@@ -1,11 +1,12 @@
-// Fila no Flow a partir de um pacote de imagens (Biblioteca): criar não envia; iniciar só com a confirmação de gasto e
-// o projeto do Flow visto pela extensão; itens desatualizados não entram; a instrução fixa para o agente aparece.
+// Fila no Flow a partir de um pacote de imagens (Biblioteca), modo direto: criar não envia; a leitura da caixa do Flow
+// (modelo, formato, quantidade, Agente, custo) aparece antes de iniciar; iniciar só com a leitura conferindo, a
+// confirmação de gasto e o projeto do Flow visto pela extensão; itens desatualizados não entram; resultados e tempos.
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { api } from "../src/api/client";
 import type { AssetExportView, AssetRunView, BridgeStatus } from "../src/api/types";
-import { AGENT_INSTRUCTION, AssetQueuePanel } from "../src/pages/library/AssetQueuePanel";
+import { AssetQueuePanel, seenDifferences } from "../src/pages/library/AssetQueuePanel";
 import { renderApp } from "./render";
 
 const PROJECT = "11111111-1111-4111-8111-111111111111";
@@ -14,22 +15,23 @@ const item = (code: string, stale: string | null = null) =>
   ({ code, file_prefix: `AL-2ba76e-${code}`, label: `Personagem: Alba — ${code}`, stale_reason: stale, support: [], warnings: [] }) as unknown as AssetExportView["items"][number];
 const PACK = { id: "x1", code: "2ba76e", items: [item("R02"), item("R03"), item("R04", "o prompt de imagem mudou depois deste pacote")] } as unknown as AssetExportView;
 const BRIDGE = { links: [{ id: "l", online: true, flow_open: true, flow_project: FLOW }], requests: [], available: true, flow_open: true } as unknown as BridgeStatus;
+const EXPECTED = { mode: "Imagem", aspect: "9:16", count: 1, model: "Nano Banana Pro" } as const;
+const SEEN = { settings: { ...EXPECTED }, agent_on: false, cost_credits: 2, cost_text: "2 créditos", flow_project: FLOW, message: null };
 const RUN = {
   id: "r1", project_id: PROJECT, export_id: "x1", export_code: "2ba76e", status: "ready", status_label: "pronta (nada enviado)", pause_reason: null,
-  max_attempts: 1, expected: { aspect: "9:16", count: 2, model: "Nano Banana Pro" }, flow_project: null, revision: 1, created_at: "", updated_at: "",
-  items: [{ id: "i1", item_code: "R02", file_prefix: "AL-2ba76e-R02", label: "Alba Moça", entity_name: "Alba", variant_name: "Moça", state: "waiting",
-            status_label: "na fila (nada enviado)", blocked_reason: null, attempts: [], actions: ["skip"] }],
-} as AssetRunView;
+  max_attempts: 1, expected: EXPECTED, flow_seen: null, flow_seen_at: null, flow_project: null, revision: 1, created_at: "", updated_at: "",
+  items: [{ id: "i1", item_code: "R02", file_prefix: "AL-2ba76e-R02", label: "Alba Moça", entity_name: "Alba", variant_name: "Moça", references: 1,
+            state: "waiting", status_label: "na fila (nada enviado)", blocked_reason: null, attempts: [], actions: ["skip"] }],
+} as unknown as AssetRunView;
 
-describe("fila no Flow a partir de um pacote", () => {
-  it("cria a fila sem enviar, com o esperado no Flow; item desatualizado não pode ser marcado", async () => {
+describe("fila no Flow a partir de um pacote (modo direto)", () => {
+  it("cria a fila sem enviar, com Nano Banana Pro por padrão; item desatualizado não pode ser marcado", async () => {
     const user = userEvent.setup();
     vi.spyOn(api, "assetQueueCurrent").mockResolvedValue(null);
     vi.spyOn(api, "bridgeStatus").mockResolvedValue(BRIDGE);
     const create = vi.spyOn(api, "assetQueueCreate").mockResolvedValue(RUN);
     renderApp(<AssetQueuePanel projectId={PROJECT} exports={[PACK]} onChanged={() => {}} />);
-    expect(screen.getByTestId("agent-instruction")).toHaveTextContent("não reescreva, não resuma, não traduza e não acrescente nada");
-    expect(AGENT_INSTRUCTION).toContain("Imagem de referência —");
+    expect(screen.queryByText(/Instruções para o agente/)).not.toBeInTheDocument();
     await user.selectOptions(screen.getByLabelText("Pacote da fila"), "x1");
     const boxes = within(screen.getByTestId("asset-queue-new")).getAllByRole("checkbox");
     expect(boxes[2]).toBeDisabled();
@@ -38,18 +40,32 @@ describe("fila no Flow a partir de um pacote", () => {
     await user.click(screen.getByRole("button", { name: "Criar fila (2) — não envia" }));
     await waitFor(() =>
       expect(create).toHaveBeenCalledWith(PROJECT, {
-        export_id: "x1", item_codes: ["R02", "R03"], max_attempts: 1, expected: { aspect: "9:16", count: 2, model: "Nano Banana Pro" },
+        export_id: "x1", item_codes: ["R02", "R03"], max_attempts: 1, expected: { aspect: "9:16", count: 1, model: "Nano Banana Pro" },
       }),
     );
   });
 
-  it("iniciar só com a confirmação de gasto e o projeto do Flow aberto na extensão", async () => {
+  it("sem leitura da caixa, ou com ela diferente, não dá para iniciar", async () => {
+    vi.spyOn(api, "assetQueueCurrent").mockResolvedValue({ ...RUN, flow_seen: { ...SEEN, settings: { ...EXPECTED, model: "Nano Banana 2" } }, flow_seen_at: new Date().toISOString() });
+    vi.spyOn(api, "bridgeStatus").mockResolvedValue(BRIDGE);
+    renderApp(<AssetQueuePanel projectId={PROJECT} exports={[PACK]} onChanged={() => {}} />);
+    expect(await screen.findByText(/Não confere: modelo Nano Banana 2/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Iniciar" })).toBeDisabled();
+    expect(seenDifferences(RUN.expected, { ...SEEN, agent_on: true })).toEqual(["o Agente está ligado (desligue na caixa)"]);
+    expect(seenDifferences(RUN.expected, null)).toEqual([]);
+  });
+
+  it("mostra modelo e custo lidos e só inicia com a confirmação de gasto e o projeto do Flow", async () => {
     const user = userEvent.setup();
-    vi.spyOn(api, "assetQueueCurrent").mockResolvedValue(RUN);
+    vi.spyOn(api, "assetQueueCurrent").mockResolvedValue({ ...RUN, flow_seen: SEEN, flow_seen_at: new Date().toISOString() });
     vi.spyOn(api, "bridgeStatus").mockResolvedValue(BRIDGE);
     const action = vi.spyOn(api, "assetQueueAction").mockResolvedValue({ ...RUN, status: "running", status_label: "em andamento", revision: 2 });
     renderApp(<AssetQueuePanel projectId={PROJECT} exports={[PACK]} onChanged={() => {}} />);
-    const start = await screen.findByRole("button", { name: "Iniciar" });
+    const seen = await screen.findByTestId("asset-queue-seen");
+    expect(seen).toHaveTextContent("Nano Banana Pro");
+    expect(seen).toHaveTextContent("custo indicado: 2 créditos por envio");
+    expect(seen).toHaveTextContent("Agente desligado");
+    const start = screen.getByRole("button", { name: "Iniciar" });
     expect(start).toBeDisabled();
     await user.selectOptions(screen.getByLabelText("Projeto do Flow"), FLOW);
     expect(start).toBeDisabled();
@@ -58,5 +74,24 @@ describe("fila no Flow a partir de um pacote", () => {
     await waitFor(() =>
       expect(action).toHaveBeenCalledWith("r1", { action: "start", expected_revision: 1, confirm_spend: true, flow_project: FLOW }),
     );
+  });
+
+  it("mostra os resultados (editor, arquivo, SHA-256, dimensões) e os tempos da tentativa", async () => {
+    const attempt = {
+      id: "a1", number: 1, state: "done", state_label: "concluído (a revisar)", may_have_spent: true, message: "1 resultado(s) importado(s)", stage: null,
+      settings_seen: null, updated_at: "",
+      results: [{ file_name: "AL-2ba76e-R02_tentativa2.jpg", edit_id: "d9583df8-a525", file_id: "898d4fcd-e931", sha256: "7ab833031a098119ff", width: 768,
+                  height: 1376, mime: "image/jpeg", history_check: "confere" }],
+      timings: { clique: "2026-10-03T19:10:09Z", aceitacao: "2026-10-03T19:10:10Z", primeiro_resultado: null, fim: "2026-10-03T19:10:16Z", download: "2026-10-03T19:10:17Z" },
+    };
+    const done = { ...RUN, status: "done", status_label: "concluída", items: [{ ...RUN.items[0]!, attempts: [attempt] }] } as unknown as AssetRunView;
+    vi.spyOn(api, "assetQueueCurrent").mockResolvedValue(done);
+    vi.spyOn(api, "bridgeStatus").mockResolvedValue(BRIDGE);
+    renderApp(<AssetQueuePanel projectId={PROJECT} exports={[PACK]} onChanged={() => {}} />);
+    const results = await screen.findByTestId("asset-queue-results");
+    expect(results).toHaveTextContent("AL-2ba76e-R02_tentativa2.jpg · image/jpeg 768×1376 · editor d9583df8 · arquivo 898d4fcd · SHA-256 7ab833031a09… · histórico confere");
+    const timings = screen.getByTestId("asset-queue-timings");
+    expect(timings).toHaveTextContent(/clique .* · aceito .* · conferido .* · baixado/);
+    expect(timings).not.toHaveTextContent("1º bloco novo");
   });
 });

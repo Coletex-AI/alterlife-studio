@@ -30,38 +30,41 @@ globalThis.FLOW_BATCH_DEFAULT_SELECTORS = {
 };
 
 /**
- * Tela de CONVERSA do Flow (flow.google.com/project/…, agente). Conferidos na inspeção real de 03/10/2026 (marcados
- * “visto”) ou tirados dos prints do usuário (marcados “print”, ainda sem o DOM): ajuste aqui depois da próxima
- * inspeção com o painel aberto.
+ * MODO DIRETO do Flow (flow.google.com/project/…, Agente DESLIGADO): caixa da grade, “Gatilho de configurações” e
+ * “Iniciar geração”. Fonte: investigação no Flow real (entrega-claude-flow/investigacao-flow-alterlife.md, tabela
+ * “Elementos candidatos a seletores estáveis”) — marcados “real”; os demais, “a conferir” no piloto. Componentes e
+ * aria-label em português; não usar classes Angular geradas nem posição fixa.
  */
-globalThis.FLOW_AGENT_SELECTORS = {
-  // visto: flow-creative-agent-prompt-box > flow-base-prompt-box > … > flow-rich-text-editor > div.ProseMirror
-  editor: ["flow-creative-agent-prompt-box .ProseMirror[contenteditable='true']", "flow-rich-text-editor [contenteditable='true']"],
-  promptBox: ["flow-creative-agent-prompt-box", "flow-base-prompt-box"],
-  // visto: botão “Iniciar geração” (ícone arrow_forward) em flow-generate-icon-button
-  generateButton: ["flow-generate-icon-button button", "button[aria-label='Iniciar geração']"],
-  // visto: “Adicionar elementos à caixa de comando” (flow-add-menu)
-  addButton: ["flow-add-menu button", "button[aria-label='Adicionar elementos à caixa de comando']"],
-  // visto: “Configurações” (ícone tune)
-  settingsButton: ["button[aria-label='Configurações']"],
-  // visto: anexos incluídos na caixa e na mensagem enviada
-  ingredientChip: ["flow-image-ingredient-chip"],
-  // visto: bolhas da conversa; a da pessoa traz flow-structured-prompt-text
-  bubble: ["flow-chat-bubble"],
-  userText: ["flow-structured-prompt-text"],
-  // visto: opções de imagem na resposta do agente (prévia …=s512-rw, alt “Option N”)
-  optionImage: ["flow-a2ui-image-option img"],
-  agentText: ["flow-a2ui-text", "flow-markdown-content"],
-  // visto: barra de ações (gostei/não gostei/copiar/reportar) aparece quando a resposta termina
-  replyDone: ["flow-chat-message-action-bar"],
-  // print: painel “Configurações do agente”, seletor de recursos e confirmação “Sempre” (DOM ainda não conferido)
-  settingsTitle: /configura[cç][õo]es do agente/i,
-  imageSection: /padr[ãa]o da gera[cç][ãa]o de imagens/i,
-  videoSection: /padr[ãa]o para gera[cç][ãa]o de v[ií]deo/i,
-  pickerSearch: ["input[placeholder*='Pesquisar recursos' i]", "input[aria-label*='Pesquisar recursos' i]"],
-  includeButton: /^incluir no comando$/i,
-  closeLabels: /^(fechar|close|voltar|back)$/i,
-  confirmButton: /^(gerar|confirmar|generate|confirm|continuar|sim|criar)\b/i,
+globalThis.FLOW_DIRECT_SELECTORS = {
+  // real: caixa da grade (não a do Agente, não a de edição)
+  promptBox: "flow-base-prompt-box",
+  agentBox: "flow-creative-agent-prompt-box",
+  editBox: "flow-edit-image-prompt-box",
+  editor: "flow-rich-text-editor [contenteditable='true']",
+  addButton: "flow-add-menu button[aria-label='Adicionar elementos à caixa de comando']",
+  pickerContent: "flow-add-menu-popover-content",
+  pickerSearch: "input[aria-label='Pesquisar recursos']",
+  pickerOption: "button[role='option']",
+  pickerDetail: "flow-add-menu-detail-pane",
+  includeText: /^incluir no comando$/i,
+  chip: "flow-image-ingredient-chip",
+  settingsTrigger: "button[aria-label='Gatilho de configurações']",
+  generateButton: "flow-generate-icon-button button[aria-label='Iniciar geração']",
+  // a conferir: botão “Agente” na caixa (ligado/desligado)
+  agentToggle: /^agente$/i,
+  // real: grade e editor da mídia
+  tile: "flow-image-tile",
+  editorPage: "flow-editor-page",
+  historyPanel: "flow-editor-history-panel",
+  historyStep: "flow-editor-history-step-image",
+  historyPrompt: "flow-expandable-prompt",
+  mainImage: "flow-image-editor img",
+  downloadButton: "flow-editor-header button[aria-label='Baixar mídia']",
+  // a conferir: progresso e falha num bloco novo; expandir o comando no histórico
+  progress: /(\d{1,3}\s*%|gerando|generating|processando|na fila)/i,
+  failure: /(falh|erro\b|n[ãa]o foi poss[íi]vel|recusad|pol[íi]tica|cota|limite de|sem cr[ée]ditos|tentar novamente|try again|failed|error)/i,
+  expandLabels: /(expandir|mostrar mais|ver mais|expand|show more|expand_more)/i,
+  credits: /(\d+)\s*cr[ée]ditos?/i,
   // nunca clicados pela fila
-  neverClick: /^(salvar|save|enviar m[ií]dia|upload)/i,
+  neverClick: /^(salvar|save|enviar m[ií]dia|upload|tentar novamente|try again|retry|apagar|excluir|delete|agente)/i,
 };

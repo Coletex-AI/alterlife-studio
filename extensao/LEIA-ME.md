@@ -3,7 +3,7 @@
 | Pasta | O que é |
 | --- | --- |
 | [`original/ELTON-FLOW-v1.5.3/`](original/ELTON-FLOW-v1.5.3/) | Cópia **intacta** da ELTON FLOW 1.5.3, de [Elton Machado](https://www.youtube.com/@eltonmachadoIA), como veio no pacote do usuário (`integracao-flow-1.5.3-para-claude.zip`). Os SHA-256 de cada arquivo estão em [`original/ELTON-FLOW-v1.5.3.sha256`](original/ELTON-FLOW-v1.5.3.sha256) e o `.gitattributes` guarda os bytes como estão. Não é a pasta "v2" do usuário (aquela é a versão 1.3.4). |
-| [`alterlife-flow/`](alterlife-flow/) | **AlterLife Flow 1.5.3-alterlife.2**: versão adaptada, num lugar separado, que fala com o estúdio. É a que se instala para usar a fila e a inspeção da tela. |
+| [`alterlife-flow/`](alterlife-flow/) | **AlterLife Flow 1.5.3-alterlife.4**: versão adaptada, num lugar separado, que fala com o estúdio. É a que se instala para usar a fila e a inspeção da tela. |
 
 **Navegador:** por enquanto, o caminho é a extensão no **Microsoft Edge**, onde a conta do Flow já está logada.
 - **CDP fora:** o Google recusa o login no perfil separado do Chrome que o modo CDP pede.
@@ -85,6 +85,9 @@ vincular de novo.
 
 ## Usar
 
+> **Na versão 1.5.3-alterlife.4 a fila de cenas abaixo está desligada no painel da extensão** (caminho antigo). Use a
+> fila de pacotes de imagens (seção seguinte).
+
 1. **Produção → Imagens automáticas no Flow**: marque as cenas e clique em **Conferir referências**. Cada cena mostra o
    prompt (revisão), as miniaturas com nome, variante e papel, e o que impede o envio (referência sem arquivo,
    arquivo mudado, personagem sem imagem aprovada, mais de 3 referências). O frame do vídeo original não vai para o
@@ -105,30 +108,43 @@ vincular de novo.
 8. Um envio em andamento fica com quem o enviou. Se a extensão (ou o Chrome) que enviou sumiu, **Procurar de novo**
    libera a busca para outro consumidor da mesma fila, sem reenviar.
 
-## Fila de pacotes de imagens (tela de conversa do Flow) — versão 1.5.3-alterlife.3
+## Fila de pacotes de imagens (modo direto do Flow) — versão 1.5.3-alterlife.4
 
-Testada só com o Flow simulado; o primeiro envio real será um teste de 1 item.
+Testada só com o Flow simulado; o primeiro envio real será um teste de 1 item. Usa a **caixa da grade com o Agente
+desligado** (não a conversa do Agente). A versão anterior (modo Agente, `agent.js`) saiu.
 
-**Antes, no Flow (uma vez, à mão):**
-- em **Configurações do agente**, deixe o formato, a quantidade e o modelo que você quer (ex.: 9:16, x2, Nano Banana
-  Pro) e clique em **Salvar**;
-- em **Instruções para o agente**, cadastre a instrução fixa que aparece na Biblioteca (botão Copiar).
+**Antes, no Flow (à mão):**
+- deixe o **Agente desligado** na caixa;
+- no **Gatilho de configurações** da caixa, escolha Imagem, o modelo (padrão da fila: **Nano Banana Pro**), 9:16 e a
+  quantidade. A extensão só lê; nunca muda nem salva;
+- deixe a caixa vazia (sem texto nem anexos) e sem geração em andamento na grade.
 
 **No estúdio, Biblioteca → “Fila no Flow a partir de um pacote”:**
 1. Escolha o pacote e os itens.
-2. Informe o esperado (formato, quantidade, modelo) e os envios por item.
+2. Informe o esperado (modelo, formato, quantidade) e os envios por item.
 3. **Criar fila** (não envia).
-4. Escolha o projeto do Flow (o que a extensão está vendo), marque “pode gastar créditos” e clique em **Iniciar**.
+4. Com a escuta da fila ligada no painel da extensão e o projeto do Flow aberto, espere aparecer a **leitura da
+   caixa**: modelo, formato, quantidade, Agente e **custo indicado pelo Flow**. Se algo não conferir, ajuste no Flow e
+   espere a nova leitura (a cada ~20 s).
+5. Escolha o projeto do Flow, marque “pode gastar créditos” e clique em **Iniciar**.
 
 **O que a extensão faz em cada item:**
-- lê as configurações do agente e fecha sem salvar (se diferirem do esperado, a fila pausa);
-- anexa as imagens de apoio (reaproveita do projeto quando o mesmo arquivo já está lá) e cola o texto do item;
-- avisa o estúdio e só então clica em enviar. **Clicar em enviar já gera e gasta**;
-- traz todas as opções da resposta, em arquivo inteiro (1K, o tamanho original), conferindo o histórico da página da
-  mídia.
+- confere a caixa de novo. Agente ligado, configuração ou custo diferentes → a fila pausa sem enviar;
+- anexa as imagens de apoio conferindo cada passo: procura o nome exato no projeto, senão sobe o arquivo; seleciona,
+  “Incluir no comando” se preciso, +1 anexo e imagem carregada;
+- cola o texto do item e guarda a linha de base da grade;
+- avisa o estúdio e só então clica **uma vez** em “Iniciar geração”. **Clicar já gera e gasta**;
+- espera os blocos novos e abre cada um no editor da mídia. O histórico precisa trazer o texto completo e os anexos na
+  ordem;
+- baixa o arquivo exibido (endereço assinado) e volta para a grade.
 
-As opções chegam como tentativas do item, **a revisar na tela da cena**. Pausar e Parar valem a qualquer momento, e o
-que já foi enviado nunca é reenviado sozinho.
+Os resultados chegam como tentativas do item, **a revisar na tela da cena**, com editor, arquivo, SHA-256 e tempos.
+Recusa, falha ou alerta do Flow pausam a fila: nada é reenviado, e a extensão nunca clica em “Tentar novamente”.
+Pausar e Parar valem a qualquer momento.
+
+**A fila de cenas (Produção → Imagens automáticas no Flow) está desligada no painel da extensão nesta versão.** Ela
+usava o caminho antigo (`content.js`, editor Slate e API antiga), que não confere com a tela atual do Flow. O
+`content.js` continua carregado, mas a fila de pacotes não passa por ele.
 
 ## Inspeção da tela do Flow (só leitura)
 

@@ -1,11 +1,13 @@
-"""Fila de imagens no Flow a partir dos pacotes de imagens da Biblioteca (tela de conversa do Flow, agente).
+"""Fila de imagens no Flow a partir dos pacotes de imagens da Biblioteca — MODO DIRETO do Flow (Agente desligado).
 
 Um item da fila é um item R<nn> de um pacote de imagens. A extensão AlterLife Flow, no navegador da pessoa e na sessão
-que ela já abriu, faz para cada item: confere as configurações do agente (só lê), anexa as imagens de apoio na ordem,
-cola o texto inteiro do item, avisa o estúdio antes de enviar, envia, confirma (quando o agente pede) e traz TODAS as
-opções da bolha de resposta logo depois da nossa mensagem, em arquivo inteiro. Cada opção vira uma tentativa do item
-(``AL-<código>-R<nn>_tentativa<k>``), “a revisar” na tela da cena. Nada é aprovado sozinho; nada é enviado sem a
-pessoa iniciar a fila.
+que ela já abriu, usa a caixa da GRADE (não o assistente): lê o “Gatilho de configurações” (modo, modelo, formato,
+quantidade) e o custo indicado, anexa as imagens de apoio na ordem, cola o texto inteiro do item, avisa o estúdio
+imediatamente antes de clicar em “Iniciar geração” (clicar já gera e gasta), e depois olha só os blocos NOVOS da grade
+(linha de base de antes do clique). Cada bloco novo é aberto no editor (/edit/<id>): o histórico precisa trazer o texto
+COMPLETO e os anexos na quantidade e ordem pedidas; o arquivo é baixado pelo endereço efetivamente exibido. Cada
+resultado vira uma tentativa do item (``AL-<código>-R<nn>_tentativa<k>``), “a revisar” na tela da cena. Nada é aprovado
+sozinho; nada é enviado sem a pessoa iniciar a fila; nada é reenviado sozinho.
 """
 
 from __future__ import annotations
@@ -17,31 +19,28 @@ from pydantic import BaseModel, Field
 AssetRunStatus = Literal["ready", "running", "paused", "stopped", "done"]
 AssetItemState = Literal["waiting", "retry", "skipped", "blocked", "finished"]
 AssetAttemptState = Literal[
-    "claimed", "checking", "attaching", "ready_to_send", "sending", "sent", "confirmed", "generating", "retrieving",
-    "importing", "done", "failed", "uncertain", "error", "abandoned",
+    "claimed", "checking", "attaching", "ready_to_send", "sending", "sent", "generating", "retrieving", "importing",
+    "done", "failed", "uncertain", "error", "abandoned",
 ]  # fmt: skip
 
 MAX_ASSET_RUN_ITEMS = 20
-# Antes de “sending” nada foi gasto; a partir dele a extensão pode ter clicado em enviar.
+# Antes de “sending” nada foi gasto; a partir dele a extensão pode ter clicado em “Iniciar geração”.
 ASSET_PRE_SEND: frozenset[str] = frozenset({"claimed", "checking", "attaching", "ready_to_send"})
-ASSET_IN_FLIGHT: frozenset[str] = frozenset(
-    {"sending", "sent", "confirmed", "generating", "retrieving", "importing"}
-)
+ASSET_IN_FLIGHT: frozenset[str] = frozenset({"sending", "sent", "generating", "retrieving", "importing"})
 ASSET_FINAL: frozenset[str] = frozenset({"done", "failed", "uncertain", "error", "abandoned"})
 
 ASSET_ATTEMPT_LABELS: dict[str, str] = {
     "claimed": "na vez (nada enviado)",
-    "checking": "conferindo as configurações do agente",
+    "checking": "conferindo as configurações da caixa",
     "attaching": "anexando as imagens de apoio",
     "ready_to_send": "pronto para enviar (nada enviado)",
     "sending": "enviando",
-    "sent": "enviado",
-    "confirmed": "geração confirmada",
+    "sent": "aceito pelo Flow",
     "generating": "gerando",
-    "retrieving": "trazendo as opções",
+    "retrieving": "trazendo os resultados",
     "importing": "importando",
     "done": "concluído (a revisar)",
-    "failed": "o Flow recusou",
+    "failed": "o Flow recusou ou falhou",
     "uncertain": "incerto",
     "error": "erro",
     "abandoned": "descartado antes de enviar",
@@ -57,21 +56,22 @@ ASPECTS = ("16:9", "4:3", "1:1", "3:4", "9:16")
 IMAGE_MODELS = ("Nano Banana Pro", "Nano Banana 2", "Nano Banana 2 Lite")
 
 
-class AgentSettings(BaseModel):
-    """Configurações do agente do Flow para imagem. A extensão só LÊ e confere; nunca muda nem salva."""
+class FlowSettings(BaseModel):
+    """Configurações da caixa da grade (modo direto). A extensão só LÊ e confere; nunca muda nem salva."""
 
+    mode: Literal["Imagem"] = "Imagem"
     aspect: Literal["16:9", "4:3", "1:1", "3:4", "9:16"] = "9:16"
-    count: int = Field(default=2, ge=1, le=4, description="Quantidade por envio (x1 a x4).")
-    model: str = Field(default="Nano Banana Pro", max_length=60)
+    count: int = Field(default=1, ge=1, le=4, description="Quantidade por envio (x1 a x4).")
+    model: str = Field(
+        default="Nano Banana Pro", max_length=60, description="O mesmo das imagens já aprovadas."
+    )
 
 
 class AssetRunCreate(BaseModel):
     export_id: str
     item_codes: list[str] = Field(min_length=1, max_length=MAX_ASSET_RUN_ITEMS)
-    max_attempts: int = Field(
-        default=1, ge=1, le=3, description="Envios por item (cada envio traz várias opções)."
-    )
-    expected: AgentSettings = Field(default_factory=AgentSettings)
+    max_attempts: int = Field(default=1, ge=1, le=3, description="Envios por item (cada envio traz x1 a x4).")
+    expected: FlowSettings = Field(default_factory=FlowSettings)
 
 
 class AssetRunAction(BaseModel):
@@ -90,6 +90,21 @@ class AssetItemAction(BaseModel):
     expected_revision: int = Field(ge=1)
 
 
+class AssetResultView(BaseModel):
+    file_name: str | None
+    edit_id: str | None = Field(
+        description="Id do editor (/edit/<id>): abre o histórico; não identifica a versão."
+    )
+    file_id: str | None = Field(
+        description="Id do arquivo exibido (/image/<uuid>): identifica a versão baixada."
+    )
+    sha256: str | None
+    width: int | None
+    height: int | None
+    mime: str | None
+    history_check: str | None
+
+
 class AssetAttemptView(BaseModel):
     id: str
     number: int
@@ -99,7 +114,10 @@ class AssetAttemptView(BaseModel):
     message: str | None
     stage: str | None
     settings_seen: dict | None
-    files: list[str] = Field(default_factory=list, description="Arquivos importados desta tentativa.")
+    results: list[AssetResultView] = Field(default_factory=list)
+    timings: dict[str, str | None] = Field(
+        default_factory=dict, description="Clique, aceitação, primeiro resultado, fim e downloads (ISO)."
+    )
     updated_at: str
 
 
@@ -110,6 +128,7 @@ class AssetRunItemView(BaseModel):
     label: str
     entity_name: str
     variant_name: str | None
+    references: int
     state: str
     status_label: str
     blocked_reason: str | None
@@ -126,7 +145,12 @@ class AssetRunView(BaseModel):
     status_label: str
     pause_reason: str | None
     max_attempts: int
-    expected: AgentSettings
+    expected: FlowSettings
+    flow_seen: dict | None = Field(
+        default=None,
+        description="Leitura prévia da caixa pela extensão, sem enviar: configurações e custo indicado.",
+    )
+    flow_seen_at: str | None = None
     flow_project: str | None
     revision: int
     items: list[AssetRunItemView]
@@ -148,6 +172,7 @@ class AssetBridgeReference(BaseModel):
 
 class AssetBridgeTask(BaseModel):
     source: Literal["asset_item"] = "asset_item"
+    mode: Literal["direto"] = "direto"
     attempt_id: str
     run_id: str
     project_id: str
@@ -158,29 +183,53 @@ class AssetBridgeTask(BaseModel):
     attempt_number: int
     text: str = Field(description="Texto inteiro do item do pacote, como está. Sem prefixo nem metadados.")
     references: list[AssetBridgeReference]
-    expected: AgentSettings
+    expected: FlowSettings
     required_flow_project: str | None
     flow_project: str | None = None
-    user_messages_before: int | None = None
+    baseline: list[str] | None = Field(
+        default=None, description="Blocos da grade antes do clique (já enviado)."
+    )
     submitted_at: str | None = None
 
 
 class AssetNextAction(BaseModel):
-    action: Literal["wait", "send", "verify"]
+    action: Literal["wait", "probe", "send", "verify"]
     reason: str | None = None
     task: AssetBridgeTask | None = None
+    probe_run_id: str | None = Field(
+        default=None, description="“probe”: só ler a caixa (configurações e custo)."
+    )
+    expected: FlowSettings | None = None
+
+
+class AssetProbe(BaseModel):
+    """Leitura da caixa da grade, sem enviar nada."""
+
+    settings_seen: dict | None = None
+    agent_on: bool | None = Field(default=None, description="O Agente estava ligado na caixa?")
+    cost_credits: int | None = Field(
+        default=None, ge=0, description="Créditos indicados pelo Flow antes do envio."
+    )
+    cost_text: str | None = Field(default=None, max_length=200)
+    message: str | None = Field(default=None, max_length=500)
 
 
 class AssetEvent(BaseModel):
-    state: Literal["checking", "attaching", "ready_to_send", "sending", "sent", "confirmed", "generating", "failed",
-                   "uncertain", "error"]  # fmt: skip
+    state: Literal["checking", "attaching", "ready_to_send", "sending", "sent", "generating", "failed", "uncertain",
+                   "error"]  # fmt: skip
     message: str | None = Field(default=None, max_length=1000)
-    settings_seen: dict | None = Field(
-        default=None, description="O que a extensão leu nas configurações do agente."
+    settings_seen: dict | None = Field(default=None, description="O que a extensão leu na caixa da grade.")
+    agent_on: bool | None = None
+    cost_credits: int | None = Field(
+        default=None,
+        ge=0,
+        description="Créditos indicados pelo Flow agora (comparados com os mostrados ao iniciar).",
     )
     attached: list[dict] | None = Field(default=None, max_length=10)
     flow_project: str | None = Field(default=None, max_length=80)
-    user_messages_before: int | None = Field(default=None, ge=0)
+    baseline: list[str] | None = Field(
+        default=None, max_length=5000, description="Blocos da grade antes do clique."
+    )
 
 
 class AssetEventAnswer(BaseModel):
@@ -192,31 +241,35 @@ class AssetEventAnswer(BaseModel):
     message: str | None = None
 
 
-class AssetOption(BaseModel):
+class AssetResultSeen(BaseModel):
+    """Um bloco NOVO da grade (fora da linha de base), como a extensão o viu ao abrir o editor."""
+
     key: str = Field(
-        min_length=1, max_length=400, description="Identificador da opção (caminho da prévia, sem query)."
+        min_length=1, max_length=400, description="Identificador do bloco na grade (prévia, sem query)."
     )
-    alt: str | None = Field(default=None, max_length=200)
-    history: Literal["confere", "difere", "indisponivel"] = Field(
-        default="indisponivel",
-        description="Segunda prova: o histórico da página da mídia (só lido) começa com o nosso texto?",
+    loaded: bool = True
+    edit_id: str | None = Field(default=None, max_length=80)
+    file_id: str | None = Field(default=None, max_length=80)
+    history_text: str | None = Field(
+        default=None, max_length=20_000, description="Texto COMPLETO do histórico."
     )
-    media_id: str | None = Field(default=None, max_length=80)
+    history_ref_count: int | None = Field(default=None, ge=0)
+    history_ref_ids: list[str] | None = Field(default=None, max_length=10)
 
 
-class AssetOptionsReport(BaseModel):
-    """As opções da bolha de resposta logo depois da nossa mensagem (a extensão não olha o resto da conversa)."""
-
-    options: list[AssetOption] = Field(max_length=8)
-    agent_done: bool = Field(
-        default=False, description="O agente terminou a resposta (não está mais gerando)."
+class AssetResultsReport(BaseModel):
+    results: list[AssetResultSeen] = Field(max_length=8)
+    done: bool = Field(
+        default=False, description="Todos os blocos novos carregados, sem progresso nem falha."
     )
     final: bool = Field(default=False, description="A extensão desistiu de esperar (tempo esgotado).")
-    agent_text: str | None = Field(default=None, max_length=2000, description="Texto da resposta do agente.")
+    failure: str | None = Field(
+        default=None, max_length=1000, description="Recusa, cota, falha ou alerta visível."
+    )
 
 
-class AssetOptionsDecision(BaseModel):
-    decision: Literal["wait", "download", "uncertain"]
+class AssetResultsDecision(BaseModel):
+    decision: Literal["wait", "download", "uncertain", "failed"]
     keys: list[str] = Field(default_factory=list)
     state: str
     message: str | None = None
@@ -227,3 +280,6 @@ class AssetDelivered(BaseModel):
     result_id: str
     created: bool
     remaining: int
+    sha256: str
+    width: int
+    height: int

@@ -1,6 +1,6 @@
 # STATUS — AlterLife Studio
 
-Fonte da verdade para retomada. Atualizado em 03/10/2026 (**[fila no Flow a partir dos pacotes de imagens](#fila-no-flow-a-partir-dos-pacotes-de-imagens-03102026--implementada-sem-envio-real): implementada e testada só com o Flow simulado no Edge; falta o envio real de teste (1 item, 1 envio)**; **[extensão no Edge e inspeção da tela do Flow](#extensão-no-edge-e-inspeção-da-tela-do-flow-03102026--entregue): CDP fora; inspeção só de leitura testada no Edge com Flow simulado; falta a inspeção no Flow real (a tela de conversa pode reescrever o texto)**; **[cena 07 com mídia real, em andamento](#cena-07-com-mídia-real-03102026--em-andamento): 5 imagens reais importadas e revisadas; textos da 2ª leva aguardam aprovação; 2 correções registradas para depois**; **[acabamento da tela da cena](#acabamento-da-tela-da-cena-03102026--entregue): textos sem “importar em Produção”, uso provisório com critérios recolhidos e “Concluir a revisão”, exigências de imagem e conjunto em Prompts percorridos pela interface; cena 07 preparada para o Flow ([levantamento](planejamento/cena-07-imagens-para-o-flow-2026-10-03.md))**; **[tela da cena entregue](#tela-da-cena-03102026--entregue): uma cena por vez — próximo passo, roteiro de produção (o que vai para a geração) separado da leitura do original, elenco com aparência e imagem de cada um, importação e revisão ali; conjunto com imagem gerada pede nota e marca uso provisório; validada numa cópia de ensaio nas cenas 06–08 com arquivos sintéticos (procuras 10 → 1)**; **[situação no fim do dia](#situação-em-03102026-fim-do-dia--antigravity-encerrado-próxima-etapa-simplificação-do-estúdio): retorno externo validado só com arquivos sintéticos; validação audiovisual real pendente; Antigravity encerrado; sem geração nem Colab nesta etapa; próxima etapa proposta: tela por cena**; esteira entregue; **rodada 3 — adaptação —**, **rodada 3.1 — referência por aparência, dependências de imagens e títulos —** e **rodada 3.2 — idade da aparência e rever decisões pela Esteira — encerradas**: validadas pela interface nas cenas 06–08 até o pacote de vídeo `73e425` e o pacote de imagens `47c94d`; **retorno da geração externa entregue e ajustado** (uso provisório × revisão concluída; exigências da tarefa; [ajustes](#ajustes-do-retorno--uso-provisório--revisão-concluída-e-exigências-da-tarefa-03102026--encerrada); importar, verificar e revisar pela interface; validado só em cópia de ensaio com arquivos sintéticos; [seção](#retorno-da-geração-externa--importar-verificar-e-revisar-pela-interface-03102026--entregue)); imagens e vídeo reais pendentes; ver [a rodada 3.2](#rodada-32--idade-da-aparência-e-rever-decisões-pela-esteira-03102026--encerrada), [a rodada 3.1](#rodada-31--referência-por-aparência-dependências-de-imagens-e-títulos-de-produção-03102026--encerrada) e [a rodada 3](#adaptação-com-elenco-próprio-ou-reutilizado-rodada-3-03102026--rodada-encerrada)). **O usuário autorizou seguir com todas as etapas que não
+Fonte da verdade para retomada. Atualizado em 03/10/2026 (**[fila no Flow a partir dos pacotes de imagens, modo direto](#fila-no-flow-a-partir-dos-pacotes-de-imagens--modo-direto-03102026--implementada-sem-envio-real): trocada para o modo direto do Flow (Agente desligado), com leitura da caixa e do custo antes de iniciar, pertencimento pelo histórico completo e download pelo arquivo exibido; testada só com o Flow simulado no Edge; fila de cenas desligada na extensão; falta o envio real de teste (1 item com anexo, 1 envio)**; **[extensão no Edge e inspeção da tela do Flow](#extensão-no-edge-e-inspeção-da-tela-do-flow-03102026--entregue): CDP fora; inspeção só de leitura testada no Edge com Flow simulado; falta a inspeção no Flow real (a tela de conversa pode reescrever o texto)**; **[cena 07 com mídia real, em andamento](#cena-07-com-mídia-real-03102026--em-andamento): 5 imagens reais importadas e revisadas; textos da 2ª leva aguardam aprovação; 2 correções registradas para depois**; **[acabamento da tela da cena](#acabamento-da-tela-da-cena-03102026--entregue): textos sem “importar em Produção”, uso provisório com critérios recolhidos e “Concluir a revisão”, exigências de imagem e conjunto em Prompts percorridos pela interface; cena 07 preparada para o Flow ([levantamento](planejamento/cena-07-imagens-para-o-flow-2026-10-03.md))**; **[tela da cena entregue](#tela-da-cena-03102026--entregue): uma cena por vez — próximo passo, roteiro de produção (o que vai para a geração) separado da leitura do original, elenco com aparência e imagem de cada um, importação e revisão ali; conjunto com imagem gerada pede nota e marca uso provisório; validada numa cópia de ensaio nas cenas 06–08 com arquivos sintéticos (procuras 10 → 1)**; **[situação no fim do dia](#situação-em-03102026-fim-do-dia--antigravity-encerrado-próxima-etapa-simplificação-do-estúdio): retorno externo validado só com arquivos sintéticos; validação audiovisual real pendente; Antigravity encerrado; sem geração nem Colab nesta etapa; próxima etapa proposta: tela por cena**; esteira entregue; **rodada 3 — adaptação —**, **rodada 3.1 — referência por aparência, dependências de imagens e títulos —** e **rodada 3.2 — idade da aparência e rever decisões pela Esteira — encerradas**: validadas pela interface nas cenas 06–08 até o pacote de vídeo `73e425` e o pacote de imagens `47c94d`; **retorno da geração externa entregue e ajustado** (uso provisório × revisão concluída; exigências da tarefa; [ajustes](#ajustes-do-retorno--uso-provisório--revisão-concluída-e-exigências-da-tarefa-03102026--encerrada); importar, verificar e revisar pela interface; validado só em cópia de ensaio com arquivos sintéticos; [seção](#retorno-da-geração-externa--importar-verificar-e-revisar-pela-interface-03102026--entregue)); imagens e vídeo reais pendentes; ver [a rodada 3.2](#rodada-32--idade-da-aparência-e-rever-decisões-pela-esteira-03102026--encerrada), [a rodada 3.1](#rodada-31--referência-por-aparência-dependências-de-imagens-e-títulos-de-produção-03102026--encerrada) e [a rodada 3](#adaptação-com-elenco-próprio-ou-reutilizado-rodada-3-03102026--rodada-encerrada)). **O usuário autorizou seguir com todas as etapas que não
 dependem do Windows e deixar as validações no Windows para o final.** As **etapas 4 (MCP e direção por voz), 5
 (Flow assistido) e 6 (montagem) foram entregues e testadas na nuvem** ([etapa 4](#etapa-4--mcp-e-direção-por-voz--entrega-02102026),
 [etapa 5](#etapa-5--flow-assistido--entrega-02102026), [etapa 6](#etapa-6--montagem-linha-do-tempo-prévia-e-capcut--entrega-02102026)),
@@ -1411,58 +1411,111 @@ do lote. Backups automáticos: `studio-v20-20261003T040118Z` antes da migração
   04/05 desatualizados). Ficaram fora desta validação.
 - **Outras 33 cenas:** sem leitura; a esteira mostra "a esteira não inventa a cena".
 
-### Fila no Flow a partir dos pacotes de imagens (03/10/2026) — IMPLEMENTADA, SEM ENVIO REAL
+### Fila no Flow a partir dos pacotes de imagens — modo direto (03/10/2026) — IMPLEMENTADA, SEM ENVIO REAL
 
 **Situação:**
-- implementada e testada **só com o Flow simulado** da tela de conversa, no Edge real desta máquina, com uma cópia
-  dos dados;
-- nenhum envio real, nada gerado, nenhum crédito gasto;
-- código **sem commit** (o commit desta rodada foi o da inspeção, `7e5945c`);
-- detalhes em [`integracao-flow-pacotes-2026-10-03.md`](planejamento/integracao-flow-pacotes-2026-10-03.md),
-  seções 7 e 8.
+- **Modo:** a fila usa agora o **modo direto** do Flow (caixa da grade, Agente desligado). O modo Agente saiu da
+  extensão (decisão do usuário depois da investigação de outro agente no Flow real:
+  `entrega-claude-flow\investigacao-flow-alterlife.md`).
+- **Testes:** só com o **Flow simulado** do modo direto, no Edge real desta máquina, com uma cópia dos dados. Nenhum
+  envio real, nada gerado, nenhum crédito gasto.
+- **Commits locais, sem push:**
+  - `6853386`: a versão do modo Agente, guardada antes da troca;
+  - o commit desta rodada: o modo direto.
+- **Detalhes:** [`integracao-flow-pacotes-2026-10-03.md`](planejamento/integracao-flow-pacotes-2026-10-03.md),
+  seção 7 (reescrita para o modo direto).
 
-**Decisões do usuário, a partir da inspeção real e dos prints na conta de teste (projeto `5a878cfb…`):**
-- as peças herdadas que contornam proteções do Google **ficam como estão** (a fila não usa nenhuma);
-- regra “só o texto do pacote” mantida: “Reutilizar comando” devolve exatamente o nosso texto;
-- **sem passo de confirmação:** clicar em enviar já gera e gasta, então o “vou enviar” do estúdio vem imediatamente
-  antes do clique;
-- configurações do agente fixas: a extensão só lê e confere;
-- pertencimento: a bolha de resposta logo depois da nossa mensagem; segunda prova pelo histórico da página da mídia,
-  só lendo;
-- arquivo inteiro no 1K (tamanho original); o 2K espera saber se gasta crédito;
-- editor direto (“corrigir uma imagem aprovada”) registrado como **próxima etapa**, fora desta;
-- as imagens de teste com vestido vermelho e verde **não** devem ser importadas.
+**Decisões do usuário aplicadas:**
+1. **Modo direto, um caminho só.** O texto vai direto ao gerador, e o histórico guarda o comando.
+2. **Configurações:**
+   - a extensão lê na caixa ativa: modo Imagem, modelo, 9:16, quantidade, se o Agente está ligado e o custo indicado;
+   - se algo difere, a fila para e avisa;
+   - a Biblioteca mostra o modelo e o custo **antes de iniciar**;
+   - modelo padrão: **Nano Banana Pro**.
+3. **Pertencimento:**
+   - **o que conta:** a linha de base da grade antes do clique; depois, só os blocos novos;
+   - **o que se confere:** cada bloco é aberto em `/edit/<id>`. O histórico precisa trazer o texto **completo** (sem
+     aceitar prefixo) e os anexos na quantidade e na ordem;
+   - **o que se registra:** projeto, id do editor, id do arquivo (`/image/<uuid>`) e SHA-256 dos bytes. O título não
+     identifica nada.
+4. **Download:**
+   - pelo endereço assinado **efetivamente exibido** no editor, sem derivar nada da prévia `=s512-rw`;
+   - o estúdio confere o id do arquivo, o tipo e as dimensões;
+   - “Baixar mídia” (1K) não é clicado pela fila, porque grava na pasta Downloads. No piloto, compare com um 1K baixado
+     à mão.
+5. **Anexos, cada passo conferido:**
+   - os passos: seleção, “Incluir no comando” se preciso, +1 anexo, imagem carregada;
+   - **a subida pela entrada de arquivo não foi validada por ninguém: é o ponto a provar no piloto.**
+6. **Erros:**
+   - a conclusão é pelos sinais da investigação, sem espera fixa;
+   - recusa, cota, falha ou alerta → pausa com o motivo, sem reenviar e sem clicar em “Tentar novamente”.
+7. **Tempos** registrados por tentativa: clique, aceitação, primeiro bloco novo, conferência e download.
+8. **Vídeo:** fica para depois, com contrato próprio (MP4, duração, áudio).
+9. **`content.js`:**
+   - não atrapalha: só age por mensagem, e a fila de pacotes não fala com ele;
+   - o risco era a **fila de cenas** (caminho antigo: Slate e API antiga), que fica **desligada no painel da extensão**
+     nesta versão;
+   - o `content.js` segue carregado pelo batimento e pelas peças mantidas.
 
 **O que entrou**
 - **Estúdio:**
-  - migração `0026` (tabelas da fila de pacotes, separada da fila de cenas);
-  - `production/asset_queue.py` e `domain/asset_queue.py`;
-  - rotas `/api/projects/{id}/fila-pacote`, `/api/filas-pacote/…` e `/api/ponte/pacotes/…`.
-- **Extensão `1.5.3-alterlife.3`:**
-  - `agent.js`: tela de conversa, com um único ponto de clique e as travas (nunca “Salvar” nem “Enviar mídia”; o
-    botão de enviar só no passo de envio);
-  - seletores `FLOW_AGENT_SELECTORS`;
-  - ramo da fila de pacotes no painel;
-  - busca do arquivo inteiro.
-- **Interface:** painel “Fila no Flow a partir de um pacote” na Biblioteca, com a instrução fixa para o agente.
+  - **migração:** `0027` (leitura da caixa, linha de base, tempos, editor, arquivo e dimensões);
+  - **leitura da caixa:** rota `POST /api/ponte/pacotes/filas/{id}/leitura` (sem enviar). “Iniciar” exige uma leitura
+    de até 2 min, do mesmo projeto, conferindo;
+  - **custo:** o custo lido na hora do item e com os anexos na caixa precisa ser igual ao mostrado ao iniciar;
+  - **resultados:** `POST …/tentativas/{id}/resultados` substitui `…/opcoes`. O arquivo é recebido com `X-Arquivo-Id`
+    (id diferente → recusado).
+- **Extensão `1.5.3-alterlife.4`:**
+  - `direto.js` substitui `agent.js`: um único ponto de clique com travas, mais o fundo de menu ao fechar;
+  - `FLOW_DIRECT_SELECTORS`;
+  - o service worker baixa só de `https://flow-content.google/image/…` (nova permissão de site); a busca a partir da
+    prévia saiu;
+  - painel: leitura, envio, conferência e download; a fila de cenas está desligada.
+- **Interface:** a Biblioteca mostra a leitura do Flow (modelo, formato, quantidade, Agente e custo) antes de
+  “Iniciar”, que fica travado sem leitura ou com ela diferente. Mostra também os resultados (editor, arquivo, SHA-256,
+  dimensões) e os tempos. A instrução fixa para o agente saiu.
 
 **Testado**
-- **Estúdio:** 4 testes novos (`test_fila_pacotes.py`).
-- **Interface:** 208 passaram (novos: `fila-pacote.test.tsx` e `extensao-agente.test.ts`).
-- **No Edge** (pacote `2ba76e`, R02 e R03):
-  - configurações erradas → pausa com zero envios;
-  - corrigidas → 2 envios: R02 subiu a imagem de apoio e R03 reaproveitou;
-  - texto enviado idêntico ao do pacote;
-  - 4 opções em 768×1376, com a segunda prova “confere”;
-  - zero cliques em “Salvar”, “Enviar mídia” e nas opções da conversa.
-  - Registro em `pesquisa\fila-pacotes-edge\02-testar-fila-no-edge.log`.
+- **Estúdio:** 7 testes em `test_fila_pacotes.py`; suíte completa com **630 passaram**, 1 pulado e 1 xfail (os
+  conhecidos).
+- **Interface:** **213 passaram** (`fila-pacote.test.tsx` refeito; `extensao-direto.test.ts` substitui
+  `extensao-agente.test.ts`); `tsc` e `vite build` sem erro.
+- **No Edge**, com o Flow simulado do modo direto (pacote `2ba76e`; cópia na 8797):
+  - **início:**
+    - modelo errado → início recusado;
+    - Agente ligado → recusado;
+    - certo → iniciou, com a leitura “2 créditos”;
+  - **anexos:**
+    - R02 **subiu** a imagem e precisou de “Incluir no comando”;
+    - R03 **reaproveitou** pelo nome, e o primeiro clique anexou;
+  - **resultados:**
+    - 2 por envio, histórico “confere” com o texto completo;
+    - 768×1376 pelo endereço assinado, com SHA-256, editor e arquivo registrados;
+    - tempos registrados;
+    - um bloco de falha antigo não contou;
+  - **R04:** subiu com título automático; o Flow falhou e a fila pausou sem reenviar e sem “Tentar novamente”;
+  - **contadores:** zero cliques proibidos e zero mudanças de configuração. Nenhum pedido saiu para a rede: tudo fora do
+    estúdio e dos endereços simulados ficava bloqueado, e nada foi bloqueado.
+  - Registro em `pesquisa\fila-pacotes-edge\03-testar-modo-direto-no-edge.log`; capturas em `capturas-direto\`.
 
-**Falta para o envio real de teste:** ver o fim do relatório desta rodada. Em resumo:
-- reiniciar o estúdio (a migração `0026` faz backup antes);
-- recarregar a extensão;
-- você salva as configurações e a instrução fixa no Flow;
-- duas inspeções, com o painel de configurações e o seletor de recursos abertos;
-- 1 item, 1 envio.
+**Não conferido no Flow real:**
+- **Na caixa:**
+  - clique sintético e colar aceitos;
+  - texto e menu do “Gatilho de configurações”, e onde fica o custo;
+  - sinal do Agente ligado.
+- **Nos anexos:** **subida por arquivo**; nome do recurso subido; anexo que fica na caixa depois do envio.
+- **Nos resultados:** progresso e falha no bloco; expandir o histórico; quais miniaturas do histórico são os anexos.
+- **No download:** se o service worker busca o endereço assinado.
+
+**Falta para um único envio real de teste** (conta de teste no Edge, 1 item com anexo, 1 envio): ver o relatório
+desta rodada.
+- **Preparo:**
+  - reiniciar o estúdio 8742 (migrações `0026` e `0027`, com backup automático);
+  - recarregar a extensão;
+  - no Flow: Agente desligado; Imagem, Nano Banana Pro, 9:16, x1; caixa vazia.
+- **Envio:**
+  - criar a fila de 1 item e conferir a leitura e o custo na Biblioteca;
+  - iniciar.
 
 ### Extensão no Edge e inspeção da tela do Flow (03/10/2026) — ENTREGUE
 

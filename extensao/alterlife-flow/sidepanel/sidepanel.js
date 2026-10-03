@@ -4,16 +4,17 @@
  * Ponte local oficial do AlterLife Studio com o Google Flow.
  *  - Fala com o estúdio local (127.0.0.1:8742); o vínculo é pedido aqui e autorizado pela pessoa no estúdio
  *    (um clique lá, sem digitar código) ou feito com o código gerado no estúdio;
- *  - Pede a próxima tarefa, anexa as referências aprovadas e confirma o preparo;
- *  - Avisa o estúdio antes do envio (nada é reenviado sozinho sem confirmação humana);
- *  - Recupera os resultados gerados no Flow e entrega ao estúdio para revisão.
+ *  - Fila de pacotes de imagens no MODO DIRETO do Flow (caixa da grade, Agente desligado): lê a caixa, anexa as
+ *    imagens de apoio conferindo cada passo, cola o texto do item e avisa o estúdio antes do único clique;
+ *  - Nada é reenviado sozinho; falha, recusa ou estado inesperado pausam a fila;
+ *  - Traz só os blocos novos, conferidos no histórico do editor, pelo arquivo exibido, para revisão no estúdio.
+ *  - A fila de cenas (caminho antigo) está desligada nesta versão.
  */
 (function () {
   const U = self.ALUtil;
   const VERSAO = chrome.runtime.getManifest().version_name || chrome.runtime.getManifest().version;
   const INTERVALO_MS = 3000;
   const PROCURA_MS = 5000;
-  const ESPERA_MAX_MS = 240000;
   const PEDIDO_MS = 2000;
 
   const $ = (id) => document.getElementById(id);
@@ -420,23 +421,14 @@
         situacao("Esperando o Flow: " + flow.erro, "aviso");
         return;
       }
-      // Fila de pacotes de imagens (tela de conversa do Flow) primeiro; sem nada nela, a fila de cenas.
+      // Só a fila de PACOTES DE IMAGENS, no modo direto do Flow. A fila de cenas usava o caminho antigo (content.js:
+      // editor Slate e API antiga), que não confere com a tela atual do Flow: fica desligada nesta versão.
       const pacote = await chamar("/api/ponte/pacotes/proxima", { json: {} });
+      if (pacote.action === "probe") return await lerCaixa(pacote, flow);
       if (pacote.action === "send") return await enviarPacote(pacote.task, flow);
       if (pacote.action === "verify") return await procurarPacote(pacote.task, flow);
-      if (pacote.reason && !/^Nenhuma fila de pacote/.test(pacote.reason)) {
-        situacao("Conectada. " + pacote.reason);
-        mostrarTarefa(null);
-        return;
-      }
-      const proxima = await chamar("/api/ponte/proxima", { json: {} });
-      if (proxima.action === "wait") {
-        situacao("Conectada. " + (proxima.reason || "Esperando a fila do estúdio."));
-        mostrarTarefa(null);
-        return;
-      }
-      if (proxima.action === "send") await enviar(proxima.task, flow);
-      else if (proxima.action === "verify") await procurar(proxima.task, flow, null);
+      situacao("Conectada. " + (pacote.reason || "Esperando a fila de pacotes do estúdio."));
+      mostrarTarefa(null);
     } catch (e) {
       situacao(e.message, "erro");
       registrar(e.message, "erro");
@@ -444,12 +436,6 @@
       estado.ocupado = false;
       agendar(INTERVALO_MS);
     }
-  }
-
-  async function evento(tarefa, state, extra) {
-    const r = await chamar(`/api/ponte/tentativas/${tarefa.attempt_id}/eventos`, { json: Object.assign({ state }, extra || {}) });
-    if (!r.ok || r.abort) registrar(`${tarefa.file_stem}: ${r.message || "o estúdio mandou não seguir."}`, "erro");
-    return r;
   }
 
   async function paraDataUrl(buffer, mime) {
@@ -462,74 +448,6 @@
     });
   }
 
-  /** Antes do envio: nada gasto. Qualquer problema vira erro antes do envio e pausa a fila. */
-  async function enviar(tarefa, flow) {
-    mostrarTarefa(tarefa, "Anexando referências…");
-    situacao(`Preparando ${tarefa.file_stem}…`);
-    if (!(await evento(tarefa, "attaching")).ok) return;
-
-    const refs = [];
-    for (const ref of tarefa.references) {
-      let bytes;
-      try {
-        bytes = await chamar(ref.url);
-      } catch (e) {
-        await evento(tarefa, "error", { message: `Referência “${ref.entity_name}”: ${e.message}` });
-        return;
-      }
-      if ((await U.sha256Hex(bytes)) !== ref.sha256) {
-        await evento(tarefa, "error", { message: `A referência “${ref.entity_name}” chegou diferente da aprovada.` });
-        return;
-      }
-      const mime = sniffMime(bytes);
-      refs.push({
-        index: ref.index,
-        sha256: ref.sha256,
-        name: `AL-${tarefa.item_code}-ref${ref.index + 1}.${U.extensaoDe(mime)}`,
-        dataUrl: await paraDataUrl(bytes, mime),
-      });
-    }
-
-    const preparo = await naAba(flow.aba, { type: "AL_PREPARE", text: tarefa.text, refs });
-    if (!preparo.ok) {
-      await evento(tarefa, "error", { message: preparo.error || "Não consegui preparar a caixa do prompt." });
-      return;
-    }
-    registrar(`${tarefa.file_stem}: ${preparo.attached.length} referência(s) anexada(s) e conferida(s).`, "ok");
-    if (!(await evento(tarefa, "ready_to_send", { attached: preparo.attached })).ok) {
-      await naAba(flow.aba, { type: "AL_CLEAR" });
-      return;
-    }
-
-    const lista = await naAba(flow.aba, { type: "AL_LIST_MEDIA" });
-    if (!lista.ok) {
-      await evento(tarefa, "error", { message: "Não consegui ler as mídias do projeto do Flow: " + (lista.error || "") });
-      return;
-    }
-    const falhasAntes = (await naAba(flow.aba, { type: "AL_FAILURES" })).count || 0;
-    if (!estado.conectado) {
-      registrar(`${tarefa.file_stem}: desconectada antes do envio; nada foi enviado.`, "aviso");
-      return;
-    }
-    const linhaDeBase = lista.media.map((m) => m.name);
-    const aviso = await evento(tarefa, "sending", { flow_project: flow.projeto, baseline: linhaDeBase });
-    if (!aviso.ok) {
-      await naAba(flow.aba, { type: "AL_CLEAR" });
-      return;
-    }
-
-    mostrarTarefa(tarefa, "Enviando no Flow…");
-    const envio = await naAba(flow.aba, { type: "AL_SUBMIT", text: tarefa.text });
-    if (!envio.ok) {
-      await evento(tarefa, "error", { message: "O clique em Criar não aconteceu: " + (envio.error || "sem detalhe") + " Confira o Flow antes de pedir outra tentativa." });
-      return;
-    }
-    if (envio.confirmed) await evento(tarefa, "sent");
-    else registrar(`${tarefa.file_stem}: o Flow não esvaziou a caixa; vou procurar o resultado sem reenviar.`, "aviso");
-    registrar(`${tarefa.file_stem}: enviado com sucesso.`, "ok");
-    await procurar(Object.assign({}, tarefa, { baseline: linhaDeBase }), flow, falhasAntes);
-  }
-
   function sniffMime(buffer) {
     const b = new Uint8Array(buffer.slice(0, 12));
     if (b[0] === 0x89 && b[1] === 0x50) return "image/png";
@@ -540,81 +458,7 @@
 
   const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 
-  async function procurar(tarefa, flow, falhasAntes) {
-    if (tarefa.flow_project && tarefa.flow_project !== flow.projeto) {
-      situacao(`O envio ${tarefa.file_stem} foi feito em outro projeto do Flow. Abra aquele projeto para procurar o resultado.`, "aviso");
-      return;
-    }
-    mostrarTarefa(tarefa, "Esperando o Flow gerar…");
-    const limite = Date.now() + ESPERA_MAX_MS;
-    let anterior = null;
-    while (estado.conectado) {
-      await batimento(flow).catch(() => {});
-      const lista = await naAba(flow.aba, { type: "AL_LIST_MEDIA" });
-      const final = Date.now() >= limite;
-      if (lista.ok) {
-        const novas = U.novasDoPedido(lista.media, tarefa.baseline, tarefa.text).map((m) => m.name);
-        if (!novas.length && falhasAntes !== null) {
-          const falhas = await naAba(flow.aba, { type: "AL_FAILURES" });
-          if ((falhas.count || 0) > falhasAntes) {
-            await evento(tarefa, "failed", { message: falhas.reason || "o Flow mostrou falha no pedido" });
-            mostrarTarefa(tarefa, "O Flow recusou.");
-            return;
-          }
-        }
-        if (U.estavel(anterior, novas) || final) {
-          const decisao = await chamar(`/api/ponte/tentativas/${tarefa.attempt_id}/candidatos`, {
-            json: { candidates: lista.media, final },
-          });
-          if (decisao.decision === "download" || decisao.decision === "ambiguous") {
-            await recuperar(tarefa, flow, decisao);
-            return;
-          }
-          if (decisao.decision === "uncertain") {
-            registrar(`${tarefa.file_stem}: ${decisao.message || "sem resultado confirmado"} Nada foi reenviado.`, "erro");
-            mostrarTarefa(tarefa, "Incerto: decida no estúdio.");
-            return;
-          }
-        }
-        anterior = novas;
-        situacao(`${tarefa.file_stem}: esperando o Flow (${novas.length} imagem(ns) nova(s) deste pedido).`);
-      } else if (final) {
-        await evento(tarefa, "uncertain", { message: "Não consegui ler o projeto do Flow: " + (lista.error || "") });
-        return;
-      }
-      await espera(PROCURA_MS);
-    }
-    registrar(`${tarefa.file_stem}: desconectada no meio da espera. Ao reconectar, só procura (não reenvia).`, "aviso");
-  }
-
-  async function recuperar(tarefa, flow, decisao) {
-    mostrarTarefa(tarefa, `Trazendo ${decisao.names.length} imagem(ns) para o estúdio…`);
-    if (decisao.decision === "ambiguous") registrar(`${tarefa.file_stem}: ${decisao.message}`, "erro");
-    for (const nome of decisao.names) {
-      const midia = await chrome.runtime.sendMessage({ type: "AL_FETCH_MEDIA", tabId: flow.aba.id, name: nome });
-      if (!midia || !midia.ok) {
-        registrar(`${tarefa.file_stem}: não consegui baixar uma imagem do Flow (${(midia && midia.error) || "sem resposta"}).`, "erro");
-        continue;
-      }
-      const blob = await (await fetch(midia.dataUrl)).blob();
-      try {
-        const entregue = await chamar(`/api/ponte/tentativas/${tarefa.attempt_id}/arquivos`, {
-          corpo: blob,
-          cabecalhos: { "content-type": "application/octet-stream", "x-midia-flow": encodeURIComponent(nome) },
-        });
-        registrar(`${tarefa.file_stem}: ${entregue.file_name} chegou ao estúdio.`, "ok");
-      } catch (e) {
-        registrar(`${tarefa.file_stem}: o estúdio recusou o arquivo (${e.message}).`, "erro");
-        return;
-      }
-    }
-    const fim = await chamar(`/api/ponte/tentativas/${tarefa.attempt_id}/concluir`, { json: {} });
-    if (fim.state === "done") registrar(`${tarefa.file_stem}: concluído. Revise no estúdio.`, "ok");
-    else registrar(`${tarefa.file_stem}: ${fim.message || fim.state}`, fim.ok ? undefined : "erro");
-    mostrarTarefa(tarefa, fim.state === "done" ? "Concluído (a revisar no estúdio)." : "Veja o item no estúdio.");
-  }
-
-  // ── fila de pacotes de imagens (tela de conversa do Flow) ─────────────────────────────────────────────────
+  // ── fila de pacotes de imagens (MODO DIRETO do Flow: caixa da grade, Agente desligado) ──────────────────────
 
   const ESPERA_PACOTE_MS = 360000;
 
@@ -630,24 +474,47 @@
     return r;
   }
 
+  const descreverConf = (r) => {
+    const s = r.settings || {};
+    const agente = r.agent_on ? "Agente LIGADO" : r.agent_on === false ? "Agente desligado" : "Agente: não sei";
+    return `${s.mode || "?"}, ${s.model || "?"}, ${s.aspect || "?"}, x${s.count || "?"}, ${agente}, custo: ${r.cost_text || "não indicado"}`;
+  };
+
+  /** Só LÊ a caixa da grade (configurações, Agente, custo) e manda ao estúdio, para a pessoa ver antes de iniciar. */
+  async function lerCaixa(pedido, flow) {
+    const r = await naAba(flow.aba, { type: "AL_DIR_SETTINGS" });
+    const corpo = r.ok
+      ? {
+          settings_seen: r.settings, agent_on: r.agent_on, cost_credits: r.cost_credits,
+          cost_text: r.cost_text ? String(r.cost_text).slice(0, 200) : null, message: r.message || null,
+        }  // prettier-ignore
+      : { message: ("Não consegui ler a caixa do Flow: " + (r.error || "")).slice(0, 500) };
+    await chamar(`/api/ponte/pacotes/filas/${encodeURIComponent(pedido.probe_run_id)}/leitura`, { json: corpo });
+    situacao(r.ok ? `Caixa do Flow lida (sem enviar): ${descreverConf(r)}.` : corpo.message, r.ok ? undefined : "aviso");
+    mostrarTarefa(null);
+  }
+
   /**
-   * Um item do pacote: lê as configurações do agente (o estúdio confere), anexa as imagens de apoio na ordem, cola o
-   * texto do item, avisa o estúdio (“vou enviar”) e, só com o aceite, clica em enviar — clicar já gera e gasta.
+   * Um item do pacote: confere a caixa (Imagem, modelo, 9:16, quantidade, Agente desligado, custo), anexa as imagens
+   * de apoio na ordem conferindo cada passo, cola o texto inteiro do item, guarda a linha de base da grade, avisa o
+   * estúdio (“vou enviar”) e, só com o aceite, clica UMA vez em “Iniciar geração” — clicar já gera e gasta.
    */
   async function enviarPacote(tarefa, flow) {
-    mostrarTarefa(tarefa, "Conferindo as configurações do agente (só leitura)…");
+    mostrarTarefa(tarefa, "Conferindo a caixa do Flow (só leitura)…");
     situacao(`Preparando ${tarefa.file_prefix}…`);
     if (!(await eventoPacote(tarefa, "checking")).ok) return;
-    const conf = await naAba(flow.aba, { type: "AL_AG_SETTINGS" });
+    const conf = await naAba(flow.aba, { type: "AL_DIR_SETTINGS" });
     if (!conf.ok) {
-      await eventoPacote(tarefa, "error", { message: "Não consegui ler as configurações do agente: " + (conf.error || "") });
+      await eventoPacote(tarefa, "error", { message: "Não consegui ler a caixa do Flow: " + (conf.error || "") });
       return;
     }
-    const s = conf.settings || {};
-    registrar(`${tarefa.file_prefix}: configurações do agente — ${s.aspect || "?"}, x${s.count || "?"}, ${s.model || "?"}${s.confirm ? ", confirmar: " + s.confirm : ""}.`);
-    if (!(await eventoPacote(tarefa, "attaching", { settings_seen: s })).ok) return;
+    registrar(`${tarefa.file_prefix}: caixa do Flow — ${descreverConf(conf)}.`);
+    const conferida = await eventoPacote(tarefa, "attaching", {
+      settings_seen: conf.settings, agent_on: conf.agent_on, cost_credits: conf.cost_credits,
+    });  // prettier-ignore
+    if (!conferida.ok) return;
 
-    mostrarTarefa(tarefa, "Anexando as imagens de apoio…");
+    mostrarTarefa(tarefa, "Anexando as imagens de apoio (cada passo conferido)…");
     const refs = [];
     for (const ref of tarefa.references) {
       let bytes;
@@ -663,100 +530,167 @@
       }
       refs.push({ index: ref.index, sha256: ref.sha256, name: ref.upload_name, dataUrl: await paraDataUrl(bytes, sniffMime(bytes)) });
     }
-    const preparo = await naAba(flow.aba, { type: "AL_AG_PREPARE", text: tarefa.text, refs });
+    const preparo = await naAba(flow.aba, { type: "AL_DIR_PREPARE", text: tarefa.text, refs });
     if (!preparo.ok) {
-      await eventoPacote(tarefa, "error", { message: preparo.error || "Não consegui preparar a caixa de comando." });
+      await eventoPacote(tarefa, "error", { message: preparo.error || "Não consegui preparar a caixa do comando." });
       return;
     }
     const subidos = preparo.attached.filter((a) => a.subiu).length;
-    registrar(`${tarefa.file_prefix}: ${preparo.attached.length} imagem(ns) de apoio na caixa (${subidos} enviada(s) agora, ${preparo.attached.length - subidos} reaproveitada(s) do projeto).`, "ok");
-    const anexos = preparo.attached.map((a) => ({ index: a.index, sha256: a.sha256, name: a.name }));
+    registrar(`${tarefa.file_prefix}: ${preparo.attached.length} imagem(ns) de apoio na caixa, carregada(s) (${subidos} subida(s) agora, ${preparo.attached.length - subidos} já no projeto); texto conferido.`, "ok");
+    const anexos = preparo.attached.map((a) => ({ index: a.index, sha256: a.sha256, name: a.name, file_id: a.file_id }));
     if (!(await eventoPacote(tarefa, "ready_to_send", { attached: anexos })).ok) return;
 
-    const antes = await naAba(flow.aba, { type: "AL_AG_STATE" });
-    if (!estado.conectado || !antes.ok) {
+    // Custo com os anexos na caixa e linha de base da grade, imediatamente antes do aviso.
+    const custo = await naAba(flow.aba, { type: "AL_DIR_SETTINGS" });
+    const antes = await naAba(flow.aba, { type: "AL_DIR_STATE" });
+    const problema = !custo.ok
+      ? "não consegui ler a caixa de novo: " + (custo.error || "")
+      : !antes.ok
+        ? "não consegui ler a grade: " + (antes.error || "")
+        : antes.blocos_em_progresso
+          ? `há ${antes.blocos_em_progresso} geração(ões) em andamento na grade; espere terminar para a linha de base valer`
+          : antes.anexos !== refs.length || !antes.anexos_carregados
+            ? "os anexos da caixa mudaram"
+            : !antes.enviar_disponivel
+              ? "“Iniciar geração” está indisponível"
+              : null;
+    if (problema) {
+      await eventoPacote(tarefa, "error", { message: `Antes do envio: ${problema}. A caixa ficou preenchida; limpe à mão.` });
+      return;
+    }
+    if (!estado.conectado) {
       registrar(`${tarefa.file_prefix}: parei antes do envio; nada foi enviado (a caixa ficou preenchida).`, "aviso");
       return;
     }
     // A conferência final do estúdio, imediatamente antes do clique (clicar já gera e gasta).
-    const aviso = await eventoPacote(tarefa, "sending", { flow_project: flow.projeto, user_messages_before: antes.mensagens_da_pessoa });
-    if (!aviso.ok) return;
+    const aviso = await eventoPacote(tarefa, "sending", {
+      flow_project: flow.projeto, baseline: antes.blocos, cost_credits: custo.cost_credits,
+    });  // prettier-ignore
+    if (!aviso.ok) {
+      registrar(`${tarefa.file_prefix}: nada foi enviado; a caixa ficou preenchida (limpe à mão).`, "aviso");
+      return;
+    }
     mostrarTarefa(tarefa, "Enviando no Flow…");
-    const envio = await naAba(flow.aba, { type: "AL_AG_SEND", text: tarefa.text, refs: tarefa.references.length });
+    const envio = await naAba(flow.aba, { type: "AL_DIR_SEND", text: tarefa.text, refs: refs.length });
     if (!envio.ok) {
       await eventoPacote(tarefa, "error", { message: "O envio não aconteceu: " + (envio.error || "sem detalhe") + " Confira o Flow antes de pedir outra tentativa." });
       return;
     }
-    if (envio.apareceu) {
-      await eventoPacote(tarefa, "sent", {
-        message: envio.texto_confere ? "A mensagem apareceu na conversa com o texto do pacote." : "A mensagem apareceu na conversa, mas o texto lido difere.",
-      });
-    } else registrar(`${tarefa.file_prefix}: a mensagem não apareceu na conversa; vou procurar sem reenviar.`, "aviso");
-    await procurarPacote(Object.assign({}, tarefa, { user_messages_before: antes.mensagens_da_pessoa }), flow);
+    if (envio.aceito) await eventoPacote(tarefa, "sent", { message: `Aceito pelo Flow (a caixa esvaziou em ${envio.ms_ate_aceitar} ms).` });
+    else registrar(`${tarefa.file_prefix}: a caixa não esvaziou; vou procurar sem reenviar.`, "aviso");
+    await procurarPacote(Object.assign({}, tarefa, { baseline: antes.blocos }), flow);
   }
 
-  /** Endereços do arquivo inteiro a partir da prévia (…=s512-rw): o original primeiro (equivale ao 1K). */
-  function candidatosInteiro(src) {
-    const base = String(src || "").replace(/=[^=/]*$/, "");
-    return base && base !== src ? [base + "=s0", base + "=d", base] : [src];
+  /** Abre um bloco no editor da mídia, lê (histórico, anexos, arquivo exibido) e volta para a grade. */
+  async function detalhesDoBloco(flow, key) {
+    const d = await naAba(flow.aba, { type: "AL_DIR_DETAILS", key });
+    await naAba(flow.aba, { type: "AL_DIR_BACK" });
+    return d;
   }
 
-  /** Espera a resposta do agente logo depois da nossa mensagem e traz todas as opções, em arquivo inteiro. */
+  async function relatar(tarefa, corpo) {
+    return chamar(`/api/ponte/pacotes/tentativas/${tarefa.attempt_id}/resultados`, { json: corpo });
+  }
+
+  /**
+   * Depois do clique: só os blocos NOVOS (fora da linha de base). Conclusão = blocos novos na quantidade pedida,
+   * carregados, sem progresso nem falha, e “Baixar mídia” disponível no editor; cada um conferido no histórico.
+   * Falha, recusa ou alerta: o estúdio pausa a fila; nada de “Tentar novamente”. Tempo esgotado: incerto.
+   */
   async function procurarPacote(tarefa, flow) {
     if (tarefa.flow_project && tarefa.flow_project !== flow.projeto) {
       situacao(`O envio ${tarefa.file_prefix} foi feito em outro projeto do Flow. Abra aquele projeto para procurar.`, "aviso");
       return;
     }
-    mostrarTarefa(tarefa, "Esperando o agente responder…");
+    if (!tarefa.baseline) {
+      await eventoPacote(tarefa, "uncertain", { message: "Sem linha de base da grade: não dá para separar os blocos novos." });
+      return;
+    }
+    mostrarTarefa(tarefa, "Esperando o Flow gerar…");
+    const esperados = (tarefa.expected && tarefa.expected.count) || 1;
     const limite = Date.now() + ESPERA_PACOTE_MS;
+    let avisouGerando = false;
     while (estado.conectado) {
       await batimento(flow).catch(() => {});
-      const o = await naAba(flow.aba, { type: "AL_AG_OPTIONS", before: tarefa.user_messages_before });
       const final = Date.now() >= limite;
-      if (o.ok && o.achou_mensagem && (o.done || final)) {
-        const opcoes = [];
-        for (const op of o.options) {
-          mostrarTarefa(tarefa, `Conferindo o histórico da mídia (${opcoes.length + 1} de ${o.options.length}, só leitura)…`);
-          const prova = await naAba(flow.aba, { type: "AL_AG_HISTORY", src: op.src, text: tarefa.text });
-          opcoes.push({ key: op.key, alt: op.alt, history: (prova.ok && prova.prova) || "indisponivel", media_id: prova.midia || null,
-                        src: op.src, principal: prova.principal?.src || null });  // prettier-ignore
-        }
-        const decisao = await chamar(`/api/ponte/pacotes/tentativas/${tarefa.attempt_id}/opcoes`, {
-          json: { options: opcoes.map(({ key, alt, history, media_id }) => ({ key, alt, history, media_id })), agent_done: !!o.done, final, agent_text: o.agent_text },
-        });
-        registrar(`${tarefa.file_prefix}: ${decisao.message || decisao.decision}`, decisao.decision === "uncertain" ? "erro" : undefined);
-        if (decisao.decision === "download") return await trazerPacote(tarefa, flow, decisao, opcoes);
-        if (decisao.decision === "uncertain") {
-          mostrarTarefa(tarefa, "Incerto: decida no estúdio.");
-          return;
-        }
-      } else if (final) {
-        await eventoPacote(tarefa, "uncertain", { message: o.ok ? "A resposta do agente não terminou a tempo." : "Não consegui ler a conversa: " + (o.error || "") });
+      const r = await naAba(flow.aba, { type: "AL_DIR_RESULTS", baseline: tarefa.baseline });
+      if (!r.ok) {
+        if (final) return void (await eventoPacote(tarefa, "uncertain", { message: "Não consegui ler a grade: " + (r.error || "") }));
+        await espera(PROCURA_MS);
+        continue;
+      }
+      if (r.falha) {
+        const decisao = await relatar(tarefa, { results: [], done: false, failure: r.falha.slice(0, 1000) });
+        registrar(`${tarefa.file_prefix}: ${decisao.message || decisao.decision}`, "erro");
+        mostrarTarefa(tarefa, "O Flow recusou ou falhou: fila pausada.");
         return;
       }
-      situacao(`${tarefa.file_prefix}: esperando o agente (${(o.options || []).length} opção(ões) até agora).`);
+      if (r.novos.length && !avisouGerando) {
+        avisouGerando = true;
+        await eventoPacote(tarefa, "generating", { message: `${r.novos.length} bloco(s) novo(s) na grade.` });
+      }
+      const pronto = r.novos.length >= esperados && !r.em_progresso && r.carregados.length === r.novos.length;
+      let decisao;
+      const detalhes = {};
+      if (pronto) {
+        const resultados = [];
+        let todos = true;
+        for (const key of r.carregados.slice(0, 8)) {
+          mostrarTarefa(tarefa, `Conferindo o histórico no editor (${resultados.length + 1} de ${r.carregados.length}, só leitura)…`);
+          const d = await detalhesDoBloco(flow, key);
+          if (!d.ok || !d.baixar_disponivel) {
+            todos = false;
+            break;
+          }
+          detalhes[key] = d;
+          resultados.push({
+            key, loaded: true, edit_id: d.edit_id, file_id: d.file_id, history_text: d.history_text,
+            history_ref_count: d.history_ref_count, history_ref_ids: d.history_ref_ids,
+          });  // prettier-ignore
+        }
+        if (todos) decisao = await relatar(tarefa, { results: resultados, done: true });
+      }
+      if (!decisao) {
+        decisao = await relatar(tarefa, { results: r.novos.slice(0, 8).map((n) => ({ key: n.key, loaded: n.carregado })), done: false, final });
+      }
+      if (decisao.decision === "download") return await baixarPacote(tarefa, flow, decisao, detalhes);
+      if (decisao.decision === "uncertain" || decisao.decision === "failed") {
+        registrar(`${tarefa.file_prefix}: ${decisao.message || decisao.decision} Nada foi reenviado.`, "erro");
+        mostrarTarefa(tarefa, "Veja o item no estúdio.");
+        return;
+      }
+      situacao(`${tarefa.file_prefix}: esperando o Flow (${r.novos.length} bloco(s) novo(s), ${r.em_progresso} em andamento).`);
       await espera(PROCURA_MS);
     }
     registrar(`${tarefa.file_prefix}: desconectada no meio da espera. Ao reconectar, só procura (não reenvia).`, "aviso");
   }
 
-  async function trazerPacote(tarefa, flow, decisao, opcoes) {
-    mostrarTarefa(tarefa, `Trazendo ${decisao.keys.length} opção(ões) em arquivo inteiro…`);
+  /** Baixa cada resultado conferido pelo endereço assinado exibido no editor e entrega ao estúdio com o id do arquivo. */
+  async function baixarPacote(tarefa, flow, decisao, detalhes) {
+    registrar(`${tarefa.file_prefix}: ${decisao.message || "resultados conferidos."}`, "ok");
+    mostrarTarefa(tarefa, `Trazendo ${decisao.keys.length} resultado(s)…`);
     for (const key of decisao.keys) {
-      const op = opcoes.find((x) => x.key === key) || { src: key };
-      const urls = candidatosInteiro(op.src).concat(op.principal ? [op.principal] : []);
-      const midia = await chrome.runtime.sendMessage({ type: "AL_FETCH_FULL", tabId: flow.aba.id, urls });
+      let d = detalhes[key] || (await detalhesDoBloco(flow, key));
+      let midia = d.ok ? await chrome.runtime.sendMessage({ type: "AL_FETCH_SIGNED", url: d.url }) : null;
       if (!midia || !midia.ok) {
-        registrar(`${tarefa.file_prefix}: ${(midia && midia.error) || "sem resposta ao baixar a opção"}.`, "erro");
+        // O endereço assinado pode ter vencido: lê de novo no editor, uma vez.
+        d = await detalhesDoBloco(flow, key);
+        midia = d.ok ? await chrome.runtime.sendMessage({ type: "AL_FETCH_SIGNED", url: d.url }) : null;
+      }
+      if (!midia || !midia.ok) {
+        registrar(`${tarefa.file_prefix}: não consegui baixar um resultado (${(midia && midia.error) || d.error || "sem resposta"}).`, "erro");
         continue;
       }
       const blob = await (await fetch(midia.dataUrl)).blob();
       try {
         const entregue = await chamar(`/api/ponte/pacotes/tentativas/${tarefa.attempt_id}/arquivos`, {
           corpo: blob,
-          cabecalhos: { "content-type": "application/octet-stream", "x-opcao": encodeURIComponent(key) },
-        });
-        registrar(`${entregue.file_name} chegou ao estúdio (${midia.largura}×${midia.altura}).`, "ok");
+          cabecalhos: {
+            "content-type": "application/octet-stream", "x-opcao": encodeURIComponent(key),
+            "x-arquivo-id": encodeURIComponent(d.file_id || ""),
+          },
+        });  // prettier-ignore
+        registrar(`${entregue.file_name} chegou ao estúdio (${midia.type}, ${entregue.width}×${entregue.height}, SHA-256 ${entregue.sha256.slice(0, 12)}…).`, "ok");
       } catch (e) {
         registrar(`${tarefa.file_prefix}: o estúdio recusou o arquivo (${e.message}).`, "erro");
         return;

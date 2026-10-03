@@ -1717,11 +1717,34 @@ export interface AssetExportView {
   note: string;
 }
 
-/** Configurações do agente do Flow para imagem: a extensão só LÊ e confere (nunca muda nem salva). */
-export interface AgentSettings {
+/** Configurações da caixa da grade do Flow (modo direto, Agente desligado): a extensão só LÊ e confere. */
+export interface FlowSettings {
+  mode?: "Imagem";
   aspect: "16:9" | "4:3" | "1:1" | "3:4" | "9:16";
   count: number;
   model: string;
+}
+
+/** Leitura da caixa pela extensão, sem enviar: configurações, Agente e custo indicado pelo Flow. */
+export interface FlowSeen {
+  settings: Partial<FlowSettings> | null;
+  agent_on: boolean | null;
+  cost_credits: number | null;
+  cost_text: string | null;
+  flow_project: string | null;
+  message: string | null;
+}
+
+/** Um resultado trazido do Flow: editor (/edit/<id>), arquivo exibido (/image/<uuid>) e bytes conferidos. */
+export interface AssetResultView {
+  file_name: string | null;
+  edit_id: string | null;
+  file_id: string | null;
+  sha256: string | null;
+  width: number | null;
+  height: number | null;
+  mime: string | null;
+  history_check: string | null;
 }
 
 export interface AssetAttemptView {
@@ -1733,7 +1756,9 @@ export interface AssetAttemptView {
   message: string | null;
   stage: string | null;
   settings_seen: Record<string, unknown> | null;
-  files: string[];
+  results: AssetResultView[];
+  /** clique, aceitacao, primeiro_resultado, fim, download (ISO). */
+  timings: Record<string, string | null>;
   updated_at: string;
 }
 
@@ -1744,6 +1769,7 @@ export interface AssetRunItemView {
   label: string;
   entity_name: string;
   variant_name: string | null;
+  references: number;
   state: string;
   status_label: string;
   blocked_reason: string | null;
@@ -1751,7 +1777,7 @@ export interface AssetRunItemView {
   actions: ("retry" | "verify" | "skip")[];
 }
 
-/** Fila do Flow a partir de um pacote de imagens (tela de conversa do Flow, pela extensão). */
+/** Fila do Flow a partir de um pacote de imagens (modo direto do Flow, pela extensão). */
 export interface AssetRunView {
   id: string;
   project_id: string;
@@ -1761,7 +1787,9 @@ export interface AssetRunView {
   status_label: string;
   pause_reason: string | null;
   max_attempts: number;
-  expected: AgentSettings;
+  expected: FlowSettings;
+  flow_seen: FlowSeen | null;
+  flow_seen_at: string | null;
   flow_project: string | null;
   revision: number;
   items: AssetRunItemView[];

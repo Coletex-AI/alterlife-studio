@@ -1,15 +1,17 @@
-"""Fila de imagens no Flow a partir dos pacotes de imagens (tela de conversa do Flow, agente) — ver domain/asset_queue.
+"""Fila de imagens no Flow a partir dos pacotes de imagens — MODO DIRETO (Agente desligado). Ver domain/asset_queue.
 
 Garantias:
 - Item desatualizado (“não gere por este item”), pacote substituído ou imagem de apoio que sumiu/mudou: o item fica
   bloqueado antes do envio, com o motivo. O texto enviado é o texto do item, como está.
-- As configurações do agente (formato, quantidade, modelo) só são LIDAS e conferidas antes de cada item; diferentes do
-  esperado → a fila pausa e nada é enviado.
-- Antes de ``sending`` nada foi gasto; a extensão só clica em enviar (e, depois, em confirmar a geração) com o
-  ``sending`` aceito. Depois disso nada é reenviado sozinho: se a extensão reinicia, ela só procura (``verify``).
-- Pertencimento: as opções da bolha de resposta logo depois da nossa mensagem (a extensão sabe quantas mensagens da
-  pessoa havia antes do envio). Não depende de o texto da mídia ser igual ao nosso: o agente dá títulos próprios.
-- Cada opção é baixada em arquivo inteiro e importada como tentativa do item; nada é aprovado sozinho.
+- Antes de iniciar, a extensão lê a caixa da grade SEM enviar (modo, modelo, formato, quantidade e o custo indicado pelo
+  Flow); a fila só inicia depois dessa leitura e com tudo conferindo. Antes de cada item, lê de novo: diferente do
+  esperado (ou Agente ligado) → a fila pausa e nada é enviado.
+- Antes de ``sending`` nada foi gasto; a extensão só clica em “Iniciar geração” com o ``sending`` aceito, que exige a
+  linha de base da grade. Depois disso nada é reenviado sozinho: se a extensão reinicia, ela só procura (``verify``).
+- Pertencimento: só os blocos NOVOS da grade (fora da linha de base); cada um é aberto no editor e o histórico precisa
+  trazer o texto COMPLETO (espaços normalizados, sem aceitar prefixo) e os anexos na quantidade e ordem pedidas.
+- Download: o arquivo exibido no editor (o mesmo /image/<uuid> conferido), tipo e dimensões conferidos; SHA-256,
+  projeto, editor e arquivo ficam registrados. Recusa, cota, falha ou alerta: pausa, sem reenviar.
 """
 
 from __future__ import annotations
@@ -18,6 +20,7 @@ import hashlib
 import json
 import sqlite3
 import uuid
+from datetime import timedelta
 from pathlib import PurePosixPath
 
 from ..domain.asset_prompts import AssetExportItem, AssetExportView
@@ -27,7 +30,6 @@ from ..domain.asset_queue import (
     ASSET_IN_FLIGHT,
     ASSET_PRE_SEND,
     ASSET_RUN_LABELS,
-    AgentSettings,
     AssetAttemptView,
     AssetBridgeReference,
     AssetBridgeTask,
@@ -36,12 +38,15 @@ from ..domain.asset_queue import (
     AssetEventAnswer,
     AssetItemAction,
     AssetNextAction,
-    AssetOptionsDecision,
-    AssetOptionsReport,
+    AssetProbe,
+    AssetResultsDecision,
+    AssetResultsReport,
+    AssetResultView,
     AssetRunAction,
     AssetRunCreate,
     AssetRunItemView,
     AssetRunView,
+    FlowSettings,
 )
 from ..domain.errors import InvalidOperation, NotFound, RevisionConflict
 from ..exports.storyboard import slugify
@@ -50,10 +55,17 @@ from ..library.images import inspect_image
 from ..storage.database import Database, dumps, utc_now
 from ..storage.history import record_history
 from ..storage.media import MediaStore
-from .queue import _asset_bytes, _assets, _consumer, _stale
+from .queue import _asset_bytes, _assets, _consumer, _parse, _stale
 
 ACTOR = "extensão AlterLife Flow (fila de pacotes)"
-MAX_OPTIONS = 8
+MAX_RESULTS = 8
+PROBE_EVERY = timedelta(seconds=20)
+PROBE_MAX_AGE = timedelta(minutes=2)  # leitura mais velha que isso não serve para iniciar
+
+
+def normalized(text: str | None) -> str:
+    """Espaços normalizados: o histórico do Flow junta linhas num parágrafo corrido. Nada mais é ignorado."""
+    return " ".join(str(text or "").split())
 
 
 # ------------------------------------------------------------------ pacote e itens
@@ -94,6 +106,42 @@ def _problems(conn: sqlite3.Connection, store: MediaStore, project_id: str, expo
     return None
 
 
+def settings_differences(
+    expected: FlowSettings, seen: dict | None, agent_on: bool | None = None
+) -> list[str]:
+    """O que difere entre o esperado e o lido na caixa da grade (lista vazia = confere). Função pura."""
+    if agent_on:
+        return ["o Agente está ligado (a fila usa o modo direto: desligue o Agente na caixa)"]
+    if not seen:
+        return ["não consegui ler as configurações da caixa"]
+    out: list[str] = []
+    if (seen.get("mode") or "Imagem") != expected.mode:
+        out.append(f"modo {seen.get('mode')} (esperado {expected.mode})")
+    if seen.get("aspect") != expected.aspect:
+        out.append(f"formato {seen.get('aspect') or '?'} (esperado {expected.aspect})")
+    if seen.get("count") != expected.count:
+        out.append(f"quantidade x{seen.get('count') or '?'} (esperado x{expected.count})")
+    if normalized(seen.get("model")).casefold() != normalized(expected.model).casefold():
+        out.append(f"modelo {seen.get('model') or '?'} (esperado {expected.model})")
+    return out
+
+
+def cost_difference(shown: int | None, current: int | None) -> str | None:
+    """Custo indicado agora × o mostrado quando a pessoa iniciou (None = confere). Função pura."""
+    if shown is None:
+        return None
+    if current is None:
+        return f"não consegui ler o custo agora (ao iniciar, o Flow indicava {shown} crédito(s))"
+    if current != shown:
+        return f"o Flow indica {current} crédito(s) por envio; ao iniciar indicava {shown}"
+    return None
+
+
+def _shown_cost(run: sqlite3.Row) -> int | None:
+    seen = json.loads(run["flow_seen_json"]) if run["flow_seen_json"] else {}
+    return seen.get("cost_credits")
+
+
 # ------------------------------------------------------------------ visão
 
 
@@ -114,18 +162,24 @@ def _manifest_items(conn: sqlite3.Connection, export_id: str) -> dict[str, dict]
 
 
 def _attempt_view(conn: sqlite3.Connection, row: sqlite3.Row) -> AssetAttemptView:
-    files = [
-        r["file_name"]
-        for r in conn.execute(
-            "SELECT file_name FROM asset_attempt_options WHERE attempt_id = ? AND result_id IS NOT NULL ORDER BY ordinal",
-            (row["id"],),
-        )
-    ]
+    options = conn.execute(
+        "SELECT * FROM asset_attempt_options WHERE attempt_id = ? ORDER BY ordinal", (row["id"],)
+    ).fetchall()
+    results = [
+        AssetResultView(file_name=o["file_name"], edit_id=o["edit_id"], file_id=o["file_id"], sha256=o["sha256"],
+                        width=o["width"], height=o["height"], mime=o["mime"], history_check=o["history_check"])
+        for o in options
+    ]  # fmt: skip
+    delivered = [o["delivered_at"] for o in options if o["delivered_at"]]
+    timings = {
+        "clique": row["submitted_at"], "aceitacao": row["accepted_at"], "primeiro_resultado": row["first_result_at"],
+        "fim": row["results_done_at"], "download": max(delivered) if delivered else None,
+    }  # fmt: skip
     return AssetAttemptView(
         id=row["id"], number=row["number"], state=row["state"], state_label=ASSET_ATTEMPT_LABELS[row["state"]],
         may_have_spent=bool(row["may_have_spent"]), message=row["message"], stage=row["stage"],
-        settings_seen=json.loads(row["settings_seen_json"]) if row["settings_seen_json"] else None, files=files,
-        updated_at=row["updated_at"],
+        settings_seen=json.loads(row["settings_seen_json"]) if row["settings_seen_json"] else None,
+        results=results, timings=timings, updated_at=row["updated_at"],
     )  # fmt: skip
 
 
@@ -168,16 +222,17 @@ def _run_view(conn: sqlite3.Connection, run: sqlite3.Row) -> AssetRunView:
         items.append(AssetRunItemView(
             id=item["id"], item_code=item["item_code"], file_prefix=f"AL-{code}-{item['item_code']}",
             label=info.get("label", item["item_code"]), entity_name=info.get("entity_name", ""),
-            variant_name=info.get("variant_name"), state=item["state"], status_label=status,
-            blocked_reason=item["blocked_reason"], attempts=attempts,
+            variant_name=info.get("variant_name"), references=len(info.get("support", [])), state=item["state"],
+            status_label=status, blocked_reason=item["blocked_reason"], attempts=attempts,
             actions=_actions(item, last, used, run["max_attempts"]),
         ))  # fmt: skip
     return AssetRunView(
         id=run["id"], project_id=run["project_id"], export_id=run["export_id"], export_code=code,
         status=run["status"], status_label=ASSET_RUN_LABELS[run["status"]], pause_reason=run["pause_reason"],
-        max_attempts=run["max_attempts"], expected=AgentSettings(**json.loads(run["expected_settings_json"])),
-        flow_project=run["flow_project"], revision=run["revision"], items=items, created_at=run["created_at"],
-        updated_at=run["updated_at"],
+        max_attempts=run["max_attempts"], expected=FlowSettings(**json.loads(run["expected_settings_json"])),
+        flow_seen=json.loads(run["flow_seen_json"]) if run["flow_seen_json"] else None,
+        flow_seen_at=run["flow_seen_at"], flow_project=run["flow_project"], revision=run["revision"], items=items,
+        created_at=run["created_at"], updated_at=run["updated_at"],
     )  # fmt: skip
 
 
@@ -247,11 +302,12 @@ def create_run(
                 "INSERT INTO asset_run_items (id, run_id, item_code, position, state) VALUES (?, ?, ?, ?, 'waiting')",
                 (str(uuid.uuid4()), run_id, code, position),
             )
+        e = data.expected
         record_history(
             conn, project_id, "asset_run_created",
-            f"Fila do pacote de imagens {export.code} criada ({len(codes)} item(ns); esperado no Flow: "
-            f"{data.expected.aspect}, x{data.expected.count}, {data.expected.model}). Nada foi enviado; a fila só anda "
-            "quando você iniciar.",
+            f"Fila do pacote de imagens {export.code} criada ({len(codes)} item(ns); esperado na caixa do Flow: "
+            f"{e.mode}, {e.model}, {e.aspect}, x{e.count}). Nada foi enviado; a extensão lê a caixa (modelo e custo) e "
+            "a fila só anda quando você iniciar.",
             actor, subject_type="asset_run", subject_id=run_id, now=now,
         )  # fmt: skip
         return _run_view(conn, _run_row(conn, run_id))
@@ -301,11 +357,40 @@ def run_action(db: Database, run_id: str, data: AssetRunAction, actor: str) -> A
                 raise InvalidOperation(
                     "Escolha o projeto do Flow antes de iniciar.", code="flow_project_required"
                 )
+            seen = json.loads(run["flow_seen_json"]) if run["flow_seen_json"] else None
+            seen_at = _parse(run["flow_seen_at"])
+            if not seen or seen_at is None or _parse(now) - seen_at > PROBE_MAX_AGE:
+                raise InvalidOperation(
+                    "O estúdio ainda não leu a caixa do Flow agora há pouco (modelo e custo). Abra o projeto do Flow com "
+                    "a extensão ligada (escuta da fila ativa) e espere a leitura aparecer aqui.",
+                    code="flow_not_seen",
+                )
+            if seen.get("flow_project") and seen["flow_project"] != data.flow_project.strip():
+                raise InvalidOperation(
+                    f"A leitura veio do projeto do Flow {seen['flow_project']}, não do escolhido. Abra o projeto "
+                    "escolhido e espere a nova leitura.",
+                    code="flow_project_differs",
+                )
+            differences = settings_differences(
+                FlowSettings(**json.loads(run["expected_settings_json"])),
+                seen.get("settings"),
+                seen.get("agent_on"),
+            )
+            if differences:
+                raise InvalidOperation(
+                    "A caixa do Flow não confere com a fila: "
+                    + "; ".join(differences)
+                    + ". Ajuste no Flow e espere a "
+                    "nova leitura.",
+                    code="flow_settings_differ",
+                )
             conn.execute(
                 "UPDATE asset_runs SET flow_project = ? WHERE id = ?", (data.flow_project.strip(), run_id)
             )
             _set_run(conn, run, "running", None, now)
-            text = f"Fila do pacote iniciada: a extensão pode enviar ao projeto do Flow {data.flow_project.strip()} (gasta créditos)."
+            cost = seen.get("cost_text") or "custo não indicado pelo Flow"
+            text = (f"Fila do pacote iniciada: a extensão pode enviar ao projeto do Flow {data.flow_project.strip()} "
+                    f"(gasta créditos; o Flow indicava: {cost}).")  # fmt: skip
         elif data.action == "pause":
             if status != "running":
                 raise InvalidOperation(f"A fila está {ASSET_RUN_LABELS[status]}.", code="run_state")
@@ -353,11 +438,11 @@ def item_action(db: Database, run_id: str, item_id: str, data: AssetItemAction, 
             assert last is not None
             conn.execute(
                 "UPDATE asset_attempts SET state = 'sent', link_id = NULL, message = ?, updated_at = ? WHERE id = ?",
-                ("Procurando de novo as opções no Flow (não envia de novo).", now, last.id),
+                ("Procurando de novo os resultados no Flow (não envia de novo).", now, last.id),
             )
             conn.execute("UPDATE asset_run_items SET state = 'waiting' WHERE id = ?", (item_id,))
             conn.execute(bump, (now, run_id))
-            text = f"Item {item['item_code']}: procurar as opções de novo no Flow (sem novo envio)."
+            text = f"Item {item['item_code']}: procurar os resultados de novo no Flow (sem novo envio)."
         else:
             conn.execute("UPDATE asset_run_items SET state = 'skipped' WHERE id = ?", (item_id,))
             if last is not None and last.state in ASSET_PRE_SEND:
@@ -375,7 +460,7 @@ def item_action(db: Database, run_id: str, item_id: str, data: AssetItemAction, 
 # ------------------------------------------------------------------ protocolo da extensão
 
 
-def _task(db: Database, store: MediaStore, conn: sqlite3.Connection, attempt: sqlite3.Row) -> AssetBridgeTask:
+def _task(conn: sqlite3.Connection, attempt: sqlite3.Row) -> AssetBridgeTask:
     item = conn.execute("SELECT * FROM asset_run_items WHERE id = ?", (attempt["run_item_id"],)).fetchone()
     run = _run_row(conn, item["run_id"])
     code = _export_code(conn, run["export_id"])
@@ -390,9 +475,10 @@ def _task(db: Database, store: MediaStore, conn: sqlite3.Connection, attempt: sq
             sha256=r["sha256"], upload_name=r["upload_name"],
             url=f"/api/ponte/pacotes/tentativas/{attempt['id']}/referencias/{r['index']}",
         ) for r in refs],
-        expected=AgentSettings(**json.loads(run["expected_settings_json"])),
+        expected=FlowSettings(**json.loads(run["expected_settings_json"])),
         required_flow_project=run["flow_project"], flow_project=attempt["flow_project"],
-        user_messages_before=attempt["user_messages_before"], submitted_at=attempt["submitted_at"],
+        baseline=json.loads(attempt["baseline_json"]) if attempt["baseline_json"] else None,
+        submitted_at=attempt["submitted_at"],
     )  # fmt: skip
 
 
@@ -421,6 +507,12 @@ def _block(
                    subject_type="asset_run", subject_id=run["id"], now=now)  # fmt: skip
 
 
+def _probe_due(run: sqlite3.Row, now: str) -> bool:
+    seen = _parse(run["flow_seen_at"])
+    current = _parse(now)
+    return seen is None or current is None or current - seen > PROBE_EVERY
+
+
 def next_action(db: Database, store: MediaStore, link_id: str) -> AssetNextAction:
     """A próxima coisa que a extensão deve fazer nesta fila. Nunca devolve um reenvio do que pode ter sido enviado."""
     now = utc_now()
@@ -429,8 +521,8 @@ def next_action(db: Database, store: MediaStore, link_id: str) -> AssetNextActio
             "SELECT * FROM asset_runs WHERE status IN ('ready', 'running', 'paused') ORDER BY created_at LIMIT 1"
         ).fetchone()
         flying_any = conn.execute(
-            "SELECT 1 FROM asset_attempts WHERE state IN ('sending', 'sent', 'confirmed', 'generating', 'retrieving', "
-            "'importing') LIMIT 1"
+            "SELECT 1 FROM asset_attempts WHERE state IN ('sending', 'sent', 'generating', 'retrieving', 'importing') "
+            "LIMIT 1"
         ).fetchone()
     if run_row is None and flying_any is None:
         return AssetNextAction(action="wait", reason="Nenhuma fila de pacote aberta no estúdio.")
@@ -442,8 +534,8 @@ def next_action(db: Database, store: MediaStore, link_id: str) -> AssetNextActio
         if kind != "extension":
             return AssetNextAction(action="wait", reason="A fila de pacotes só anda pela extensão.")
         flying = conn.execute(
-            "SELECT * FROM asset_attempts WHERE state IN ('sending', 'sent', 'confirmed', 'generating', 'retrieving', "
-            "'importing') ORDER BY created_at LIMIT 1"
+            "SELECT * FROM asset_attempts WHERE state IN ('sending', 'sent', 'generating', 'retrieving', 'importing') "
+            "ORDER BY created_at LIMIT 1"
         ).fetchone()
         if flying is not None:
             if flying["link_id"] not in (None, link_id):
@@ -457,11 +549,12 @@ def next_action(db: Database, store: MediaStore, link_id: str) -> AssetNextActio
             row = conn.execute("SELECT * FROM asset_attempts WHERE id = ?", (flying["id"],)).fetchone()
             return AssetNextAction(
                 action="verify", reason="Há um envio sem resultado confirmado: procure antes de outro envio.",
-                task=_task(db, store, conn, row),
+                task=_task(conn, row),
             )  # fmt: skip
         if run_row is None:
             return AssetNextAction(action="wait", reason="Nenhuma fila de pacote aberta no estúdio.")
         run = _run_row(conn, run_row["id"])
+        expected = FlowSettings(**json.loads(run["expected_settings_json"]))
         pending = conn.execute(
             "SELECT a.* FROM asset_attempts a JOIN asset_run_items i ON i.id = a.run_item_id WHERE i.run_id = ? AND "
             "a.state IN ('claimed', 'checking', 'attaching', 'ready_to_send')",
@@ -470,6 +563,10 @@ def next_action(db: Database, store: MediaStore, link_id: str) -> AssetNextActio
         if run["status"] != "running":
             if pending is not None:
                 _abandon_pre_send(conn, run["id"], "A fila não está em andamento; nada foi enviado.", now)
+            if seen_project and _probe_due(run, now):
+                # Só ler a caixa (configurações e custo), sem enviar: a pessoa vê antes de iniciar.
+                return AssetNextAction(action="probe", probe_run_id=run["id"], expected=expected,
+                                       reason="Ler a caixa do Flow (sem enviar).")  # fmt: skip
             return AssetNextAction(action="wait", reason=f"Fila do pacote {ASSET_RUN_LABELS[run['status']]}.")
         if seen_project != run["flow_project"]:
             return AssetNextAction(
@@ -494,7 +591,7 @@ def next_action(db: Database, store: MediaStore, link_id: str) -> AssetNextActio
                 (link_id, now, pending["id"]),
             )
             row = conn.execute("SELECT * FROM asset_attempts WHERE id = ?", (pending["id"],)).fetchone()
-            return AssetNextAction(action="send", task=_task(db, store, conn, row))
+            return AssetNextAction(action="send", task=_task(conn, row))
         for item in conn.execute(
             "SELECT * FROM asset_run_items WHERE run_id = ? AND state IN ('waiting', 'retry') ORDER BY position",
             (run["id"],),
@@ -524,7 +621,7 @@ def next_action(db: Database, store: MediaStore, link_id: str) -> AssetNextActio
             )  # fmt: skip
             conn.execute("UPDATE asset_run_items SET state = 'waiting' WHERE id = ?", (item["id"],))
             row = conn.execute("SELECT * FROM asset_attempts WHERE id = ?", (attempt_id,)).fetchone()
-            return AssetNextAction(action="send", task=_task(db, store, conn, row))
+            return AssetNextAction(action="send", task=_task(conn, row))
         left = conn.execute(
             "SELECT COUNT(*) FROM asset_run_items WHERE run_id = ? AND state IN ('waiting', 'retry')",
             (run["id"],),
@@ -535,6 +632,23 @@ def next_action(db: Database, store: MediaStore, link_id: str) -> AssetNextActio
                            "Fila do pacote concluída. Revise as tentativas na tela da cena.", ACTOR,
                            subject_type="asset_run", subject_id=run["id"], now=now)  # fmt: skip
         return AssetNextAction(action="wait", reason=" ".join(blocked_now) or "Nada mais para enviar.")
+
+
+def record_probe(db: Database, link_id: str, run_id: str, probe: AssetProbe) -> AssetRunView:
+    """A extensão leu a caixa da grade, sem enviar: configurações e custo indicado ficam visíveis antes de iniciar."""
+    now = utc_now()
+    with db.transaction() as conn:
+        run = _run_row(conn, run_id)
+        _, seen_project = _consumer(conn, link_id)
+        seen = {
+            "settings": probe.settings_seen, "agent_on": probe.agent_on, "cost_credits": probe.cost_credits,
+            "cost_text": probe.cost_text, "flow_project": seen_project, "message": probe.message,
+        }  # fmt: skip
+        conn.execute(
+            "UPDATE asset_runs SET flow_seen_json = ?, flow_seen_at = ?, updated_at = ? WHERE id = ?",
+            (dumps(seen), now, now, run_id),
+        )
+        return _run_view(conn, _run_row(conn, run["id"]))
 
 
 def _attempt(conn: sqlite3.Connection, attempt_id: str, link_id: str) -> sqlite3.Row:
@@ -580,30 +694,11 @@ ALLOWED_FROM: dict[str, set[str]] = {
     "ready_to_send": {"attaching"},
     "sending": {"ready_to_send"},
     "sent": {"sending"},
-    "confirmed": {"sending", "sent"},
-    "generating": {"sending", "sent", "confirmed"},
-    "failed": {"sending", "sent", "confirmed", "generating"},
-    "uncertain": {"sending", "sent", "confirmed", "generating", "retrieving"},
+    "generating": {"sending", "sent"},
+    "failed": {"sending", "sent", "generating"},
+    "uncertain": {"sending", "sent", "generating", "retrieving"},
     "error": set(ASSET_PRE_SEND) | set(ASSET_IN_FLIGHT),
 }
-
-
-def _norm_model(text: str | None) -> str:
-    return " ".join(str(text or "").split()).casefold()
-
-
-def settings_differences(expected: AgentSettings, seen: dict | None) -> list[str]:
-    """O que difere entre o esperado e o lido no Flow (lista vazia = confere). Função pura."""
-    if not seen:
-        return ["não consegui ler as configurações do agente"]
-    out: list[str] = []
-    if seen.get("aspect") != expected.aspect:
-        out.append(f"formato {seen.get('aspect') or '?'} (esperado {expected.aspect})")
-    if seen.get("count") != expected.count:
-        out.append(f"quantidade x{seen.get('count') or '?'} (esperado x{expected.count})")
-    if _norm_model(seen.get("model")) != _norm_model(expected.model):
-        out.append(f"modelo {seen.get('model') or '?'} (esperado {expected.model})")
-    return out
 
 
 def _finish(conn: sqlite3.Connection, attempt: sqlite3.Row, state: str, message: str | None, now: str, *,
@@ -624,17 +719,11 @@ def record_event(
     db: Database, store: MediaStore, link_id: str, attempt_id: str, event: AssetEvent
 ) -> AssetEventAnswer:
     now = utc_now()
-    export_cache: dict[str, AssetExportView] = {}
-
-    def export_of(run: sqlite3.Row) -> AssetExportView:
-        if run["id"] not in export_cache:
-            export_cache[run["id"]] = _export_view(db, store, run["project_id"], run["export_id"])
-        return export_cache[run["id"]]
-
+    export: AssetExportView | None = None
     if event.state == "ready_to_send":  # a conferência lê os pacotes (fora da transação de escrita)
         with db.read() as conn:
             _, run = _item_run(conn, _attempt(conn, attempt_id, link_id))
-        export_of(run)
+        export = _export_view(db, store, run["project_id"], run["export_id"])
     with db.transaction() as conn:
         attempt = _attempt(conn, attempt_id, link_id)
         state = attempt["state"]
@@ -652,18 +741,21 @@ def record_event(
             conn.execute(set_state, ("checking", None, now, attempt_id))
             return AssetEventAnswer(ok=True, state="checking")
         if event.state == "attaching":
-            expected = AgentSettings(**json.loads(run["expected_settings_json"]))
-            differences = settings_differences(expected, event.settings_seen)
+            expected = FlowSettings(**json.loads(run["expected_settings_json"]))
+            differences = settings_differences(expected, event.settings_seen, event.agent_on)
+            cost = None if differences else cost_difference(_shown_cost(run), event.cost_credits)
+            differences += [cost] if cost else []
             conn.execute(
                 "UPDATE asset_attempts SET settings_seen_json = ? WHERE id = ?",
-                (dumps(event.settings_seen) if event.settings_seen else None, attempt_id),
-            )
+                (dumps({**(event.settings_seen or {}), "agent_on": event.agent_on,
+                        "cost_credits": event.cost_credits}), attempt_id),
+            )  # fmt: skip
             if differences:
-                message = ("As configurações do agente no Flow não conferem: " + "; ".join(differences) + ". Ajuste no "
-                           "Flow (Configurações do agente → Salvar) e inicie a fila de novo. Nada foi enviado.")  # fmt: skip
-                _finish(conn, conn.execute("SELECT * FROM asset_attempts WHERE id = ?", (attempt_id,)).fetchone(),
-                        "abandoned", message, now, stage="configuracoes",
-                        pause="Configurações do agente diferentes do esperado. Nada foi enviado.")  # fmt: skip
+                message = ("A caixa do Flow não confere: " + "; ".join(differences) + ". Ajuste no Flow (Gatilho de "
+                           "configurações) e inicie a fila de novo. Nada foi enviado.")  # fmt: skip
+                row = conn.execute("SELECT * FROM asset_attempts WHERE id = ?", (attempt_id,)).fetchone()
+                _finish(conn, row, "abandoned", message, now, stage="configuracoes",
+                        pause="Configurações da caixa do Flow diferentes do esperado. Nada foi enviado.")  # fmt: skip
                 conn.execute("UPDATE asset_run_items SET state = 'waiting' WHERE id = ?", (item["id"],))
                 return AssetEventAnswer(ok=False, state="abandoned", abort=True, message=message)
             conn.execute(set_state, ("attaching", None, now, attempt_id))
@@ -675,12 +767,11 @@ def record_event(
             )
             wanted = sorted((r["index"], r["sha256"]) for r in refs)
             if seen != wanted:
-                message = (f"As imagens de apoio no Flow não conferem: esperadas {len(wanted)}, confirmadas {len(seen)}. "
+                message = (f"As imagens de apoio na caixa não conferem: esperadas {len(wanted)}, confirmadas {len(seen)}. "
                            "Nada foi enviado; confira a caixa do comando e tente de novo.")  # fmt: skip
                 _finish(conn, attempt, "error", message, now, stage="anexos",
                         pause="Imagens de apoio não confirmadas no Flow. Nada foi enviado.")  # fmt: skip
                 return AssetEventAnswer(ok=False, state="error", abort=True, message=message)
-            export = export_of(run)
             reason = _problems(conn, store, run["project_id"], export,
                                next((i for i in export.items if i.code == item["item_code"]), None))  # fmt: skip
             if reason:
@@ -692,16 +783,24 @@ def record_event(
             )
             return AssetEventAnswer(ok=True, state="ready_to_send")
         if event.state == "sending":
-            if not event.flow_project or event.user_messages_before is None:
+            if not event.flow_project or event.baseline is None:
                 return AssetEventAnswer(
                     ok=False, state=state, abort=True,
-                    message="Falta o projeto do Flow ou a contagem de mensagens de antes do envio. Não envie.",
+                    message="Falta o projeto do Flow ou a linha de base da grade (blocos antes do clique). Não envie.",
                 )  # fmt: skip
             if event.flow_project != run["flow_project"]:
                 message = (f"O envio seria no projeto do Flow {event.flow_project}, mas a fila é do projeto "
                            f"{run['flow_project']}. Nada foi enviado.")  # fmt: skip
                 _finish(conn, attempt, "abandoned", message, now,
                         pause="Projeto do Flow diferente do escolhido. Nada foi enviado.")  # fmt: skip
+                conn.execute("UPDATE asset_run_items SET state = 'waiting' WHERE id = ?", (item["id"],))
+                return AssetEventAnswer(ok=False, state="abandoned", abort=True, message=message)
+            cost = cost_difference(_shown_cost(run), event.cost_credits)
+            if cost:
+                message = (f"Custo diferente com os anexos na caixa: {cost}. Nada foi enviado; confira no Flow e "
+                           "inicie a fila de novo se estiver de acordo.")  # fmt: skip
+                _finish(conn, attempt, "abandoned", message, now, stage="custo",
+                        pause="O custo indicado pelo Flow mudou antes do envio. Nada foi enviado.")  # fmt: skip
                 conn.execute("UPDATE asset_run_items SET state = 'waiting' WHERE id = ?", (item["id"],))
                 return AssetEventAnswer(ok=False, state="abandoned", abort=True, message=message)
             if run["status"] != "running":
@@ -711,23 +810,36 @@ def record_event(
                     ok=False, state="abandoned", abort=True, message="A fila não está em andamento."
                 )
             conn.execute(
-                "UPDATE asset_attempts SET state = 'sending', may_have_spent = 1, flow_project = ?, "
-                "user_messages_before = ?, submitted_at = ?, updated_at = ? WHERE id = ?",
-                (event.flow_project, event.user_messages_before, now, now, attempt_id),
+                "UPDATE asset_attempts SET state = 'sending', may_have_spent = 1, flow_project = ?, baseline_json = ?, "
+                "submitted_at = ?, updated_at = ? WHERE id = ?",
+                (event.flow_project, dumps(sorted(set(event.baseline))), now, now, attempt_id),
             )
             return AssetEventAnswer(ok=True, state="sending")
-        if event.state == "confirmed":
+        if event.state == "sent":
             conn.execute(
-                "UPDATE asset_attempts SET state = 'confirmed', confirmed_at = ?, message = ?, updated_at = ? WHERE id = ?",
+                "UPDATE asset_attempts SET state = 'sent', accepted_at = ?, message = ?, updated_at = ? WHERE id = ?",
                 (now, event.message, now, attempt_id),
             )
-            return AssetEventAnswer(ok=True, state="confirmed")
-        if event.state in ("sent", "generating"):
-            conn.execute(set_state, (event.state, event.message, now, attempt_id))
-            return AssetEventAnswer(ok=True, state=event.state)
+            return AssetEventAnswer(ok=True, state="sent")
+        if event.state == "generating":
+            conn.execute(
+                "UPDATE asset_attempts SET state = 'generating', first_result_at = COALESCE(first_result_at, ?), "
+                "message = ?, updated_at = ? WHERE id = ?",
+                (now, event.message, now, attempt_id),
+            )
+            return AssetEventAnswer(ok=True, state="generating")
         if event.state == "failed":
-            message = f"O Flow recusou ou falhou: {event.message or 'sem motivo informado'}."
-            _finish(conn, attempt, "failed", message, now, pause="O Flow recusou um pedido. Veja o item.")
+            message = (
+                f"O Flow recusou ou falhou: {event.message or 'sem motivo informado'}. Nada foi reenviado."
+            )
+            _finish(
+                conn,
+                attempt,
+                "failed",
+                message,
+                now,
+                pause="O Flow recusou ou falhou um pedido. Veja o item.",
+            )
             return AssetEventAnswer(ok=True, state="failed", message=message)
         if event.state == "uncertain":
             message = (f"{event.message or 'Sem confirmação do resultado.'} Pode ter gerado (e gasto crédito). Nada foi "
@@ -742,10 +854,27 @@ def record_event(
         return AssetEventAnswer(ok=True, state="error", message=message)
 
 
-def report_options(
-    db: Database, link_id: str, attempt_id: str, report: AssetOptionsReport
-) -> AssetOptionsDecision:
-    """Opções da bolha de resposta logo depois da nossa mensagem: TODAS pertencem a esta tentativa."""
+def _check_result(result, text: str, refs: int, attached_ids: list[str] | None) -> str:
+    """'confere' ou o motivo de não conferir (texto COMPLETO; anexos em quantidade e ordem). Função pura."""
+    if result.history_text is None:
+        return "histórico sem texto lido"
+    if normalized(result.history_text) != normalized(text):
+        return "o texto do histórico não é o texto completo do pacote"
+    count = result.history_ref_count if result.history_ref_count is not None else (
+        len(result.history_ref_ids) if result.history_ref_ids is not None else None)  # fmt: skip
+    if count is None:
+        return "anexos do histórico não lidos"
+    if count != refs:
+        return f"{count} anexo(s) no histórico (esperado(s) {refs})"
+    if attached_ids and result.history_ref_ids and list(result.history_ref_ids) != list(attached_ids):
+        return "os anexos do histórico estão em outra ordem (ou não são os anexados)"
+    return "confere"
+
+
+def report_results(
+    db: Database, link_id: str, attempt_id: str, report: AssetResultsReport
+) -> AssetResultsDecision:
+    """Blocos NOVOS da grade (fora da linha de base), conferidos no histórico do editor."""
     now = utc_now()
     with db.transaction() as conn:
         attempt = _attempt(conn, attempt_id, link_id)
@@ -761,52 +890,86 @@ def report_options(
                     (now, attempt_id),
                 )
                 state = "retrieving"
-            return AssetOptionsDecision(decision="download", keys=pending, state=state,
-                                        message="Opções já decididas." + ("" if pending else " Todas já chegaram."))  # fmt: skip
-        if state not in ("sending", "sent", "confirmed", "generating"):
-            raise InvalidOperation(f"A tentativa está “{ASSET_ATTEMPT_LABELS[state]}”: não aceita opções agora.",
+            return AssetResultsDecision(decision="download", keys=pending, state=state,
+                                        message="Resultados já conferidos." + ("" if pending else " Todos já chegaram."))  # fmt: skip
+        if state not in ("sending", "sent", "generating"):
+            raise InvalidOperation(f"A tentativa está “{ASSET_ATTEMPT_LABELS[state]}”: não aceita resultados agora.",
                                    code="attempt_state")  # fmt: skip
-        seen_options = {o.key: o for o in report.options}
-        differ = [k for k, o in seen_options.items() if o.history == "difere"]
-        keys = [k for k in seen_options if k not in differ][:MAX_OPTIONS]
-        if report.agent_done and seen_options and not keys:
-            message = (f"As {len(differ)} opção(ões) da resposta têm, no histórico da página da mídia, um texto diferente "
-                       "do nosso: não foram importadas.")  # fmt: skip
-            _finish(conn, attempt, "uncertain", message + " Nada foi reenviado.", now,
-                    pause="As opções não conferem com o texto enviado.")  # fmt: skip
-            return AssetOptionsDecision(decision="uncertain", state="uncertain", message=message)
-        if not keys or not report.agent_done:
+        if report.failure:
+            message = (
+                f"O Flow mostrou: “{report.failure[:300]}”. Nada foi reenviado (sem “Tentar novamente”)."
+            )
+            _finish(
+                conn,
+                attempt,
+                "failed",
+                message,
+                now,
+                pause="O Flow recusou ou falhou um pedido. Veja o item.",
+            )
+            return AssetResultsDecision(decision="failed", state="failed", message=message)
+        if report.results and not attempt["first_result_at"]:
+            conn.execute("UPDATE asset_attempts SET first_result_at = ? WHERE id = ?", (now, attempt_id))
+        if not report.done:
             if report.final:
-                message = ("O agente não devolveu opções de imagem logo depois da nossa mensagem"
-                           + (f" (resposta: “{report.agent_text[:200]}”)" if report.agent_text else "")
-                           + " e o tempo de espera acabou.")  # fmt: skip
+                message = (f"{len(report.results)} bloco(s) novo(s) na grade, sem conclusão confirmada no tempo de "
+                           "observação.")  # fmt: skip
                 _finish(conn, attempt, "uncertain", message + " Pode ter gerado; nada foi reenviado.", now,
-                        pause="Um envio ficou sem opções confirmadas.")  # fmt: skip
-                return AssetOptionsDecision(decision="uncertain", state="uncertain", message=message)
+                        pause="Um envio ficou sem resultado confirmado.")  # fmt: skip
+                return AssetResultsDecision(decision="uncertain", state="uncertain", message=message)
             conn.execute(
                 "UPDATE asset_attempts SET state = 'generating', updated_at = ? WHERE id = ?",
                 (now, attempt_id),
             )
-            return AssetOptionsDecision(decision="wait", state="generating",
-                                        message=f"{len(keys)} opção(ões) até agora; esperando o agente terminar.")  # fmt: skip
-        for ordinal, key in enumerate(keys, start=1):
-            conn.execute(
-                "INSERT INTO asset_attempt_options (attempt_id, option_key, ordinal, created_at) VALUES (?, ?, ?, ?)",
-                (attempt_id, key, ordinal, now),
+            return AssetResultsDecision(decision="wait", state="generating",
+                                        message=f"{len(report.results)} bloco(s) novo(s) até agora; esperando concluir.")  # fmt: skip
+        _, run = _item_run(conn, attempt)
+        manifest = _manifest_items(conn, run["export_id"])
+        item, _ = _item_run(conn, attempt)
+        text = manifest[item["item_code"]]["text"]
+        refs = len(json.loads(attempt["references_json"]))
+        attached = json.loads(attempt["attached_json"] or "[]")
+        attached_ids = [a.get("file_id") for a in sorted(attached, key=lambda a: a.get("index", 0))]
+        attached_ids = attached_ids if attached_ids and all(attached_ids) else None
+        expected = FlowSettings(**json.loads(run["expected_settings_json"]))
+        seen_keys: dict[str, object] = {}
+        for r in report.results:
+            seen_keys.setdefault(r.key, r)
+        checks = {k: _check_result(r, text, refs, attached_ids) for k, r in seen_keys.items()}
+        keys = [k for k, c in checks.items() if c == "confere"][:MAX_RESULTS]
+        wrong = {k: c for k, c in checks.items() if c != "confere"}
+        conn.execute("UPDATE asset_attempts SET results_done_at = ? WHERE id = ?", (now, attempt_id))
+        notes = []
+        if len(seen_keys) != expected.count:
+            notes.append(f"{len(seen_keys)} bloco(s) novo(s), esperado(s) {expected.count}")
+        if wrong:
+            notes.append(
+                f"{len(wrong)} sem conferir ({'; '.join(sorted(set(wrong.values())))}) ficaram de fora"
             )
-        proofs = {k: seen_options[k].history for k in keys}
-        confirmed = sum(1 for v in proofs.values() if v == "confere")
-        message = (f"{len(keys)} opção(ões) na resposta do agente a este envio; segunda prova (histórico da mídia): "
-                   f"{confirmed} confere(m), {len(keys) - confirmed} indisponível(is)"
-                   + (f"; {len(differ)} com texto diferente ficaram de fora" if differ else "") + ".")  # fmt: skip
+        if not keys:
+            message = (
+                "Nenhum bloco novo conferiu com o pedido" + (": " + "; ".join(notes) if notes else "") + "."
+            )
+            _finish(conn, attempt, "uncertain", message + " Nada foi importado nem reenviado.", now,
+                    pause="Os resultados não conferem com o pedido. Veja o item.")  # fmt: skip
+            return AssetResultsDecision(decision="uncertain", state="uncertain", message=message)
+        for ordinal, key in enumerate(keys, start=1):
+            r = seen_keys[key]
+            conn.execute(
+                "INSERT INTO asset_attempt_options (attempt_id, option_key, ordinal, edit_id, file_id, history_check, "
+                "created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (attempt_id, key, ordinal, r.edit_id, r.file_id, "confere", now),
+            )
+        message = (f"{len(keys)} resultado(s) novo(s) conferido(s) no histórico (texto completo e anexos)"
+                   + (f"; {'; '.join(notes)}" if notes else "") + ".")  # fmt: skip
         conn.execute("UPDATE asset_attempts SET state = 'retrieving', message = ?, updated_at = ? WHERE id = ?",
                      (message, now, attempt_id))  # fmt: skip
-        return AssetOptionsDecision(decision="download", keys=keys, state="retrieving", message=message)
+        return AssetResultsDecision(decision="download", keys=keys, state="retrieving", message=message)
 
 
-def deliver_option(db: Database, store: MediaStore, link_id: str, attempt_id: str, option_key: str,
-                   raw: bytes) -> AssetDelivered:  # fmt: skip
-    """Recebe o ARQUIVO INTEIRO de uma opção e importa como tentativa do item. Repetir não duplica."""
+def deliver_option(db: Database, store: MediaStore, link_id: str, attempt_id: str, option_key: str, raw: bytes,
+                   file_id: str | None = None) -> AssetDelivered:  # fmt: skip
+    """Recebe o arquivo exibido no editor (o mesmo /image/<uuid> conferido) e importa como tentativa do item."""
     now = utc_now()
     with db.transaction() as conn:
         attempt = _attempt(conn, attempt_id, link_id)
@@ -816,7 +979,7 @@ def deliver_option(db: Database, store: MediaStore, link_id: str, attempt_id: st
         ).fetchone()
         if option is None:
             raise InvalidOperation(
-                "Esta opção não foi atribuída a esta tentativa.", code="option_not_assigned"
+                "Este resultado não foi atribuído a esta tentativa.", code="option_not_assigned"
             )
         remaining = conn.execute(
             "SELECT COUNT(*) FROM asset_attempt_options WHERE attempt_id = ? AND result_id IS NULL",
@@ -824,10 +987,16 @@ def deliver_option(db: Database, store: MediaStore, link_id: str, attempt_id: st
         ).fetchone()[0]
         if option["result_id"] is not None:
             return AssetDelivered(file_name=option["file_name"], result_id=option["result_id"], created=False,
-                                  remaining=remaining)  # fmt: skip
+                                  remaining=remaining, sha256=option["sha256"], width=option["width"] or 0,
+                                  height=option["height"] or 0)  # fmt: skip
         if attempt["state"] not in ("retrieving", "importing"):
             raise InvalidOperation(f"A tentativa está “{ASSET_ATTEMPT_LABELS[attempt['state']]}”: não recebe arquivos.",
                                    code="attempt_state")  # fmt: skip
+        if option["file_id"] and file_id != option["file_id"]:
+            raise InvalidOperation(
+                "O arquivo baixado não é o exibido no editor conferido (id do arquivo diferente).",
+                code="file_id_mismatch",
+            )
         item, run = _item_run(conn, attempt)
         code = _export_code(conn, run["export_id"])
         export_id = run["export_id"]
@@ -839,7 +1008,7 @@ def deliver_option(db: Database, store: MediaStore, link_id: str, attempt_id: st
         info = inspect_image(raw)
         if max(info.width, info.height) <= 512:
             raise InvalidOperation(
-                f"Chegou a prévia ({info.width}×{info.height}), não o arquivo inteiro.",
+                f"Chegou uma prévia ({info.width}×{info.height}), não o arquivo original.",
                 code="preview_not_full",
             )
         with db.read() as conn:
@@ -858,16 +1027,27 @@ def deliver_option(db: Database, store: MediaStore, link_id: str, attempt_id: st
         with db.transaction() as conn:
             row = conn.execute("SELECT * FROM asset_attempts WHERE id = ?", (attempt_id,)).fetchone()
             _finish(conn, row, "error", f"A importação recusou o arquivo do Flow: {detail}", utc_now(),
-                    stage="importing", pause="A importação de uma opção falhou. Veja o item.")  # fmt: skip
+                    stage="importing", pause="A importação de um resultado falhou. Veja o item.")  # fmt: skip
         raise
+    sha = hashlib.sha256(raw).hexdigest()
     with db.transaction() as conn:
         result_id = imported.result_id
         row = conn.execute("SELECT original_name FROM asset_results WHERE id = ?", (result_id,)).fetchone()
         name = row["original_name"] if row and row["original_name"] else name
         conn.execute(
-            "UPDATE asset_attempt_options SET result_id = ?, file_name = ?, sha256 = ? WHERE attempt_id = ? AND "
-            "option_key = ?",
-            (result_id, name, hashlib.sha256(raw).hexdigest(), attempt_id, option_key),
+            "UPDATE asset_attempt_options SET result_id = ?, file_name = ?, sha256 = ?, width = ?, height = ?, mime = ?, "
+            "delivered_at = ? WHERE attempt_id = ? AND option_key = ?",
+            (
+                result_id,
+                name,
+                sha,
+                info.width,
+                info.height,
+                info.mime_type,
+                utc_now(),
+                attempt_id,
+                option_key,
+            ),
         )
         conn.execute(
             "UPDATE asset_attempts SET state = 'retrieving', updated_at = ? WHERE id = ?",
@@ -877,11 +1057,12 @@ def deliver_option(db: Database, store: MediaStore, link_id: str, attempt_id: st
             "SELECT COUNT(*) FROM asset_attempt_options WHERE attempt_id = ? AND result_id IS NULL",
             (attempt_id,),
         ).fetchone()[0]
-    return AssetDelivered(file_name=name, result_id=result_id, created=imported.created, remaining=remaining)
+    return AssetDelivered(file_name=name, result_id=result_id, created=imported.created, remaining=remaining,
+                          sha256=sha, width=info.width, height=info.height)  # fmt: skip
 
 
 def finish_attempt(db: Database, link_id: str, attempt_id: str) -> AssetEventAnswer:
-    """A extensão terminou: só vira concluído se TODAS as opções atribuídas chegaram e foram importadas."""
+    """A extensão terminou: só vira concluído se TODOS os resultados conferidos chegaram e foram importados."""
     now = utc_now()
     with db.transaction() as conn:
         attempt = _attempt(conn, attempt_id, link_id)
@@ -892,15 +1073,24 @@ def finish_attempt(db: Database, link_id: str, attempt_id: str) -> AssetEventAns
         ).fetchall()
         missing = [r for r in rows if r["result_id"] is None]
         if not rows or missing:
-            message = (f"Recuperação incompleta: {len(missing)} de {len(rows)} opção(ões) não chegaram ao estúdio."
-                       if rows else "Nenhuma opção foi atribuída a esta tentativa.")  # fmt: skip
+            message = (f"Recuperação incompleta: {len(missing)} de {len(rows)} resultado(s) não chegaram ao estúdio."
+                       if rows else "Nenhum resultado foi atribuído a esta tentativa.")  # fmt: skip
             _finish(conn, attempt, "error", message, now, stage="retrieving",
-                    pause="A recuperação de opções ficou incompleta. Veja o item.")  # fmt: skip
+                    pause="A recuperação de resultados ficou incompleta. Veja o item.")  # fmt: skip
             return AssetEventAnswer(ok=False, state="error", message=message)
         _, run = _item_run(conn, attempt)
-        _finish(conn, attempt, "done",
-                f"{len(rows)} opção(ões) importada(s) como tentativas: revise na tela da cena.", now)  # fmt: skip
-        record_history(conn, run["project_id"], "asset_run_attempt_done",
-                       f"{len(rows)} opção(ões) do Flow importadas: " + ", ".join(r["file_name"] for r in rows) + ".",
-                       ACTOR, subject_type="asset_run", subject_id=run["id"], now=now)  # fmt: skip
+        _finish(
+            conn,
+            attempt,
+            "done",
+            f"{len(rows)} resultado(s) importado(s) como tentativas: revise na tela da cena.",
+            now,
+        )
+        record_history(
+            conn, run["project_id"], "asset_run_attempt_done",
+            f"{len(rows)} resultado(s) do Flow importados: "
+            + "; ".join(f"{r['file_name']} (editor {r['edit_id']}, arquivo {r['file_id']}, sha256 {str(r['sha256'])[:12]}…)"
+                        for r in rows) + f". Projeto do Flow {attempt['flow_project']}.",
+            ACTOR, subject_type="asset_run", subject_id=run["id"], now=now,
+        )  # fmt: skip
         return AssetEventAnswer(ok=True, state="done")
