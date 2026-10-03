@@ -2,7 +2,8 @@
 
 - a linha do tempo usa o áudio original inteiro (69,4 s no piloto) e os clips aprovados por bloco;
 - clip menor que uma fala gera conflito (a fala não é esticada); bloco sem cena impede marcar como final;
-- áudio gerado mudo por padrão; liberar num bloco com fala é conflito de dupla voz;
+- áudio do vídeo: resultado novo preserva o áudio aprovado no lugar do original (padrão); resultado anterior fica
+  mudo; somar ao original num bloco com fala é conflito de dupla voz;
 - a prévia mantém a duração do áudio original e se chama "prévia incompleta" quando falta algo;
 - o pacote CapCut (não é draft nativo) preserva IDs e tempos e, conferido de volta, bate com o projeto.
 """
@@ -117,25 +118,47 @@ def test_clip_curto_com_fala_e_conflito_e_longo_e_cortado(client, db, store, pil
     assert (
         long["source_out_us"] == other.source_end_us - other.source_start_us and long["trimmed_us"] > 0.9 * S
     )
-    assert long["audio_policy"] == "mute" and long["audio_policy_is_default"] is True
+    # Resultado novo: o áudio aprovado do vídeo é preservado por padrão (origem desconhecida sem recibo).
+    assert long["audio_policy"] == "preserve" and long["audio_policy_is_default"] is True
+    assert "resultado novo" in long["audio_policy_reason"] and long["audio_origin"] == "origem desconhecida"
 
 
 @needs_ffmpeg
-def test_audio_gerado_mudo_por_padrao_e_dupla_voz(client, db, store, piloto, tmp_path):  # noqa: F811
+def test_audio_do_video_preservado_por_padrao_e_dupla_voz(client, db, store, piloto, tmp_path):  # noqa: F811
     ws = get_workspace(db, store, piloto)
     speaking = next(b for b in ws.blocks if b.transcript_segment_ids)
     length = (speaking.source_end_us - speaking.source_start_us) / S
-    _approve_results(client, db, store, piloto, {speaking.position: _video(tmp_path, "v.mp4", length)})
+    approved = _approve_results(
+        client, db, store, piloto, {speaking.position: _video(tmp_path, "v.mp4", length)}
+    )
     url = f"/api/projects/{piloto}/timeline/blocks/{speaking.id}/audio"
+    clip = _block(client.get(f"/api/projects/{piloto}/timeline").json(), speaking.position)
+    # Novo: preserva o áudio aprovado NO LUGAR do original (sem dupla voz automática).
+    assert clip["audio_policy"] == "preserve" and clip["audio_policy_is_default"] is True
     timeline = client.put(url, json={"policy": "generated", "note": "efeito sonoro"}).json()
     clip = _block(timeline, speaking.position)
     assert clip["audio_policy"] == "generated" and clip["has_generated_audio"] is True
+    assert clip["audio_policy_reason"].startswith("escolhido por")
     assert any(i["kind"] == "double_voice" and i["block_id"] == speaking.id for i in timeline["issues"])
     history = client.get(f"/api/projects/{piloto}/history").json()
     assert history[0]["event_kind"] == "timeline_audio_changed"
     timeline = client.put(url, json={"policy": "mute"}).json()
-    assert _block(timeline, speaking.position)["audio_policy_is_default"] is True
+    assert _block(timeline, speaking.position)["audio_policy"] == "mute"
+    assert _block(timeline, speaking.position)["audio_policy_is_default"] is False
     assert not any(i["kind"] == "double_voice" for i in timeline["issues"])
+    timeline = client.put(url, json={"policy": "default"}).json()
+    assert _block(timeline, speaking.position)["audio_policy"] == "preserve"
+    assert _block(timeline, speaking.position)["audio_policy_is_default"] is True
+
+    # Resultado anterior a esta versão (sem padrão gravado): continua mudo — a montagem existente não muda.
+    with db.transaction() as conn:
+        conn.execute(
+            "UPDATE generation_results SET audio_default = NULL WHERE id = ?",
+            (approved[speaking.position]["id"],),
+        )
+    clip = _block(client.get(f"/api/projects/{piloto}/timeline").json(), speaking.position)
+    assert clip["audio_policy"] == "mute" and clip["audio_policy_is_default"] is True
+    assert "anterior" in clip["audio_policy_reason"]
 
 
 @needs_ffmpeg
@@ -493,11 +516,20 @@ def test_previa_do_bloco_com_so_o_audio_da_adaptacao(client, db, store, settings
     assert _volume(path, 0.1, 0.8) > -40  # a fala da adaptação (tom do clip) está lá
     assert _volume(path, 2.5, 1.5) < -80  # sem o inglês original por baixo
 
+    # Modo original com o padrão de resultado novo (preservar): o áudio aprovado entra NO LUGAR do original no bloco.
     orig = _render(client, db, store, settings, piloto, {"audio_mode": "original", "block_ids": [first.id]})
     assert orig["audio_mode"] == "original" and orig["label"] == "prévia · bloco 01"
     path_o = tmp_path / "orig.mp4"
     path_o.write_bytes(client.get(f"/api/assembly-outputs/{orig['id']}/file").content)
-    assert _volume(path_o, 2.5, 1.5) > -60  # modo original preservado: a fala original continua
+    assert _volume(path_o, 0.1, 0.8) > -40  # o áudio aprovado do clip
+    assert _volume(path_o, 2.5, 1.5) < -80  # o original não é sobreposto automaticamente
+
+    # Mudo neste bloco: volta a fala original (escolha pela interface).
+    client.put(f"/api/projects/{piloto}/timeline/blocks/{first.id}/audio", json={"policy": "mute"})
+    mute = _render(client, db, store, settings, piloto, {"audio_mode": "original", "block_ids": [first.id]})
+    path_m = tmp_path / "mudo.mp4"
+    path_m.write_bytes(client.get(f"/api/assembly-outputs/{mute['id']}/file").content)
+    assert _volume(path_m, 2.5, 1.5) > -60  # a fala original continua
 
 
 @needs_ffmpeg

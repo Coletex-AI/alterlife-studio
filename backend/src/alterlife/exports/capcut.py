@@ -33,7 +33,9 @@ Monte à mão, num projeto NOVO (nunca sobrescreva um projeto existente):
 3. Importe os arquivos de midia/ na ordem do nome (01_, 02_, ...). Ponha cada um na trilha de vídeo no
    início indicado em tempos.csv (coluna "inicio_s") e corte no "fim_s". "usar_do_clip_s" diz até onde usar
    o clip; o resto do clip sobra.
-4. Áudio dos clips: deixe MUDO, a não ser onde tempos.csv diz "liberado" (decisão sua no estúdio).
+4. Áudio dos clips, pela coluna de áudio de tempos.csv (decisão no estúdio): "mudo" = só a fala original;
+   "preservado (no lugar do original)" = use o áudio do clip e silencie a fala original nesse trecho;
+   "somado ao original" = os dois juntos (confira dupla voz).
 5. Legendas: falas.srt tem as falas aprovadas com os tempos do áudio original; importe se a sua versão do
    CapCut aceitar arquivo .srt.
 6. Confira: nenhuma fala cortada, sem voz dupla, sem buraco preto onde há fala.
@@ -81,7 +83,13 @@ def package_bytes(
                 data = path.read_bytes()
                 file_sha = _sha(data)
                 archive.writestr(name, data, compress_type=zipfile.ZIP_STORED)
-            audio = "liberado" if clip.audio_policy == "generated" and clip.has_generated_audio else "mudo"
+            audio = (
+                {"generated": "somado ao original", "preserve": "preservado (no lugar do original)"}.get(
+                    clip.audio_policy, "mudo"
+                )
+                if clip.has_generated_audio
+                else "mudo"
+            )
             entries.append(
                 {
                     "order": order if usable else None,

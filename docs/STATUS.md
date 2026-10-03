@@ -1,6 +1,6 @@
 # STATUS — AlterLife Studio
 
-Fonte da verdade para retomada. Atualizado em 03/10/2026 (esteira entregue; **rodada 3 — adaptação —**, **rodada 3.1 — referência por aparência, dependências de imagens e títulos —** e **rodada 3.2 — idade da aparência e rever decisões pela Esteira — encerradas**: validadas pela interface nas cenas 06–08 até o pacote de vídeo `73e425` e o pacote de imagens `47c94d`; imagens e vídeo reais pendentes; ver [a rodada 3.2](#rodada-32--idade-da-aparência-e-rever-decisões-pela-esteira-03102026--encerrada), [a rodada 3.1](#rodada-31--referência-por-aparência-dependências-de-imagens-e-títulos-de-produção-03102026--encerrada) e [a rodada 3](#adaptação-com-elenco-próprio-ou-reutilizado-rodada-3-03102026--rodada-encerrada)). **O usuário autorizou seguir com todas as etapas que não
+Fonte da verdade para retomada. Atualizado em 03/10/2026 (esteira entregue; **rodada 3 — adaptação —**, **rodada 3.1 — referência por aparência, dependências de imagens e títulos —** e **rodada 3.2 — idade da aparência e rever decisões pela Esteira — encerradas**: validadas pela interface nas cenas 06–08 até o pacote de vídeo `73e425` e o pacote de imagens `47c94d`; **retorno da geração externa entregue** (importar, verificar e revisar pela interface; validado só em cópia de ensaio com arquivos sintéticos; [seção](#retorno-da-geração-externa--importar-verificar-e-revisar-pela-interface-03102026--entregue)); imagens e vídeo reais pendentes; ver [a rodada 3.2](#rodada-32--idade-da-aparência-e-rever-decisões-pela-esteira-03102026--encerrada), [a rodada 3.1](#rodada-31--referência-por-aparência-dependências-de-imagens-e-títulos-de-produção-03102026--encerrada) e [a rodada 3](#adaptação-com-elenco-próprio-ou-reutilizado-rodada-3-03102026--rodada-encerrada)). **O usuário autorizou seguir com todas as etapas que não
 dependem do Windows e deixar as validações no Windows para o final.** As **etapas 4 (MCP e direção por voz), 5
 (Flow assistido) e 6 (montagem) foram entregues e testadas na nuvem** ([etapa 4](#etapa-4--mcp-e-direção-por-voz--entrega-02102026),
 [etapa 5](#etapa-5--flow-assistido--entrega-02102026), [etapa 6](#etapa-6--montagem-linha-do-tempo-prévia-e-capcut--entrega-02102026)),
@@ -1410,6 +1410,90 @@ do lote. Backups automáticos: `studio-v20-20261003T040118Z` antes da migração
 - **Cenas 01–05:** têm próxima ação na esteira (prévia da Biblioteca com "noite de chuva" e "bicho na janela", prompts
   04/05 desatualizados). Ficaram fora desta validação.
 - **Outras 33 cenas:** sem leitura; a esteira mostra "a esteira não inventa a cena".
+
+### Retorno da geração externa — importar, verificar e revisar pela interface (03/10/2026) — ENTREGUE
+
+**Situação: entregue (commit local, sem push).**
+- **Validado pela interface:** só numa cópia de ensaio dos dados, com arquivos sintéticos.
+- **Não validado:** a qualidade audiovisual de resultados reais. Fica para quando o Antigravity entregar os
+  resultados.
+- **Não feito:** Colab, sessões, runners e workflows não foram tocados; nada foi gerado; nenhum arquivo do
+  Antigravity foi usado ou alterado.
+- Proposta e entrega detalhadas em
+  [`docs/planejamento/retorno-externo-2026-10-03.md`](planejamento/retorno-externo-2026-10-03.md).
+
+**O que mudou** (pelos caminhos de sempre: pacotes, Biblioteca, Produção, Esteira e Montagem)
+1. **Três estados por resultado** (imagem e vídeo):
+   - **recebido:** arquivo e ligação ao pacote/item/aparência ou bloco e à revisão, o pedido pelo pacote e o recibo;
+   - **verificação técnica:** contra o que aquela tarefa pediu; obrigatória bloqueia, com o motivo; recomendada é
+     ressalva; a resolução é informativa e não há 720 × 1280 nem dez segundos universais;
+   - **revisão audiovisual:** quem decidiu (nome e tipo) e os critérios.
+2. **Recibo da execução real**, separado do pedido:
+   - registra tentativa, executor, modelo/workflow efetivo, referências usadas, origem e tratamento do áudio;
+   - desconhecido é aceito e aparece como desconhecido; o previsto só entra se a pessoa escolher;
+   - o recibo em JSON (`alterlife.recibo-execucao/1`) é conferido contra projeto, pacote, item, revisão e SHA-256;
+   - recibo que tenta aprovar é recusado.
+3. **Autonomia:** o agente revisa e aprova no projeto delegado, e a aprovação aparece como do agente. Critério não
+   avaliado fica pendente e aparece na Produção e na Esteira; ressalva exige nota.
+4. **Imagens:**
+   - imagem sem prefixo é ligada à mão;
+   - cada importação é uma tentativa (`asset_results`), sem sobrescrever;
+   - imagem de item desatualizado, ou com orientação oposta à pedida, não aprova: nem pela tentativa, nem pela
+     aprovação da Biblioteca, nem pelo conjunto da Esteira;
+   - a cena para com “rejeite esta tentativa… e importe outra”.
+5. **Esteira:** importa imagens, vídeos e recibos; sem prefixo, escolhe-se o item.
+6. **Montagem:**
+   - resultado novo **preserva o áudio aprovado** no lugar do original naquele bloco (nativo ou TTS com lip-sync), sem
+     sobrepor o original;
+   - resultados anteriores continuam mudos, de modo que as montagens existentes não mudam;
+   - a política aparece com o motivo, a origem e o tratamento, e pode ser trocada (preservar, mudo, somar ao original)
+     ou voltar ao padrão.
+7. **Migração 0025.**
+   - Aplicada nos dados reais ao reiniciar a 8799 (backup automático `studio-v24-20261003T133810Z.sqlite3`): nenhum
+     evento novo no histórico; os 2 resultados existentes ficaram sem padrão de áudio (mudo, como antes); as 5
+     imagens geradas importadas antes viraram tentativas registradas.
+   - Na cópia de ensaio: backup em `copia-dados\backups`.
+
+**Validado pela interface — cópia de ensaio** (8797, agente; `pesquisa\retorno-externo\`: `02-percurso.cjs/.log`,
+`03-imagem-que-nao-aprova.cjs/.log`, 17 capturas; arquivos sintéticos em `sinteticos\`)
+
+| Passo | O que a tela mostrou |
+| --- | --- |
+| Importar pela Esteira (7 arquivos) | R01 e R02 pelo prefixo; B07 e B08 “recebido para o bloco”; recibo B07 aplicado (“não aprova”); `recibo-que-tenta-aprovar.json` recusado (“o recibo não aprova nem rejeita resultados”); `saida-antigravity-alba.png` sem prefixo → escolhido o R02 → “Ligada à mão ao item R02 do pacote 47c94d” |
+| Imagem R01 (Luna “Menina”, 768×1344) | Pedido pelo pacote como sugestão; recibo pelo formulário (executor informado, tentativa, modelo, workflow e referências **desconhecidos**); aprovada pelo agente: “aprovado por Claude Code — agente (ensaio técnico) (agente)”, 4 critérios pendentes |
+| Imagem R02 deitada (1280×720) | “Não aprova: Orientação: a tarefa pediu 9:16 (vertical); o arquivo é 1280×720 (horizontal)”, botão desabilitado; as cenas 06–08 pararam com o motivo, sem pergunta de uso; rejeitada pelo agente → as cenas seguiram |
+| Imagem R02 ligada à mão | Rejeitada pelo agente com nota (fica no histórico) |
+| Vídeo B07 (720×1280, 4 s, com tom) | Três estados; recibo do JSON (origem TTS, lip-sync); técnica “com ressalvas” (duração: a tarefa pediu 10,22 s); aprovado pelo agente com 5 critérios pendentes |
+| Vídeo B08 deitado | “Aprovar” desabilitado: “Bloqueado: Orientação…” |
+| Montagem, bloco 07 | “padrão: padrão para resultado novo: preservar o áudio aprovado do vídeo · origem: voz sintetizada fora (TTS) · tratamento: lip-sync aplicado”; mudo → “escolha: escolhido por … agente”; “Voltar ao padrão” → preservar |
+| Ficha da Luna muda → R01 tentativa 2 | Importação avisa “item do pacote desatualizado… não pode ser aprovada”; técnica “bloqueia a aprovação” (Ligação à tarefa: o prompt de imagem mudou) |
+
+Os dados reais ficaram como estavam durante o ensaio: 614 eventos no histórico, 2 resultados e 27 imagens, antes e
+depois.
+
+**Coberto só por testes automatizados**
+- Recibo em JSON com revisão, projeto ou arquivo errados.
+- Ressalva sem nota.
+- Bloqueio pela aprovação genérica da Biblioteca e exclusão do conjunto da Esteira.
+- Prévia renderizada com o original mudo no bloco “preservar” e de volta com “mudo”.
+- Resultado anterior continua mudo.
+- Suítes: backend **619 passaram** (1 skip e 1 xfail conhecidos), interface **190 passaram**, tipos sem erro.
+
+**Pendente de mídia real (Antigravity, transferência manual)**
+- Importar os arquivos reais com o recibo e revisar.
+- A qualidade audiovisual, a identidade, a atuação, a fala pt-BR e a sincronia **não estão validadas**: os
+  sintéticos só provam a importação e os bloqueios.
+- O teste de um workflow reproduzível fica para uma cópia isolada, quando o Antigravity entregar.
+
+**Limitações e ressalvas**
+- **Orientação:** só a oposta (horizontal × vertical) bloqueia. Quadrada para 9:16 é ressalva: a montagem completa com
+  faixas.
+- **Proporção pedida da imagem:** vem do texto do prompt de imagem (“formato vertical 9:16”). Os pacotes de imagem
+  não gravam outra proporção.
+- **Recibo em JSON:** liga pelo SHA-256 de um arquivo já importado para o item. Importe a mídia antes; a Esteira faz
+  isso quando os dois vêm juntos.
+- **Imagem que não aprova:** continua na Biblioteca como rascunho até alguém rejeitá-la. O estúdio não decide sozinho.
+- **Tipo do ator:** decisões anteriores sobre vídeo aparecem como “tipo não registrado”.
 
 ### Rodada 3.2 — idade da aparência e rever decisões pela Esteira (03/10/2026) — ENCERRADA
 

@@ -67,7 +67,13 @@ from ..domain.assembly import (
     PreviewStarted,
     TimelineView,
 )
-from ..domain.asset_prompts import AssetExportCreate, AssetExportView, AssetImportResult, AssetPromptsView
+from ..domain.asset_prompts import (
+    AssetExportCreate,
+    AssetExportView,
+    AssetImportResult,
+    AssetPromptsView,
+    ImageResultView,
+)
 from ..domain.direction import (
     DirectionNoteCreate,
     DirectionNoteDecision,
@@ -203,6 +209,7 @@ from ..production import bridge, flow
 from ..production import queue as flow_queue
 from ..production.playwright_bridge import _playwright_available, find_chrome, get_flow_pages
 from ..production.playwright_worker import PlaywrightManager, ensure_playwright_link
+from ..production.returns import ReceiptApplied, ReceiptIn, ReviewIn, parse_document
 from ..projects.service import create_project, get_workspace, list_projects, project_history, update_project
 from ..prompts import proposals as proposals_service
 from ..prompts import service as prompts
@@ -1480,9 +1487,101 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 )
         name = unquote(request.headers.get("x-nome-arquivo", "")) or None
         model = unquote(request.headers.get("x-modelo-geracao", "")) or None
+        # Sem prefixo no nome: o item escolhido na importação (código do pacote e item, ex.: f27150 / R02).
+        chosen = request.headers.get("x-pacote") or None
+        chosen_item = request.headers.get("x-item") or None
         return await run_in_threadpool(
-            asset_prompts.import_asset_result, db, store, project_id, bytes(body), name, actor, model
+            lambda: asset_prompts.import_asset_result(
+                db,
+                store,
+                project_id,
+                bytes(body),
+                name,
+                actor,
+                model,
+                chosen,
+                chosen_item,
+                settings.reviewer_kind,
+            )
         )
+
+    # ------------------------------------------------------------ retorno da geração externa (recibo e revisão)
+
+    @app.get(
+        "/api/projects/{project_id}/asset-results",
+        tags=["biblioteca"],
+        response_model=list[ImageResultView],
+        operation_id="list_asset_results",
+        responses=ERRORS,
+        summary="Tentativas de imagem gerada fora: recebido, verificação técnica e revisão audiovisual",
+    )
+    def get_asset_results(project_id: str) -> list[ImageResultView]:
+        return asset_prompts.list_asset_results(db, store, project_id)
+
+    @app.put(
+        "/api/asset-results/{result_id}/receipt",
+        tags=["biblioteca"],
+        response_model=ImageResultView,
+        operation_id="set_asset_result_receipt",
+        responses=ERRORS,
+        summary="Recibo da execução real de uma imagem (desconhecido é aceito); não aprova",
+    )
+    def put_asset_receipt(result_id: str, body: ReceiptIn) -> ImageResultView:
+        return asset_prompts.set_asset_receipt(db, store, result_id, body, actor, settings.reviewer_kind)
+
+    @app.post(
+        "/api/asset-results/{result_id}/review",
+        tags=["biblioteca"],
+        response_model=ImageResultView,
+        operation_id="review_asset_result",
+        responses=ERRORS,
+        summary="Revisão audiovisual da imagem: critérios e decisão (registra nome e tipo do ator)",
+    )
+    def post_asset_review(result_id: str, body: ReviewIn) -> ImageResultView:
+        return asset_prompts.review_asset_result(db, store, result_id, body, actor, settings.reviewer_kind)
+
+    @app.put(
+        "/api/flow-results/{result_id}/receipt",
+        tags=["produção"],
+        response_model=GenerationResultView,
+        operation_id="set_generation_result_receipt",
+        responses=ERRORS,
+        summary="Recibo da execução real de um vídeo (desconhecido é aceito); não aprova",
+    )
+    def put_result_receipt(result_id: str, body: ReceiptIn) -> GenerationResultView:
+        return flow.set_result_receipt(db, result_id, body, actor, settings.reviewer_kind)
+
+    @app.post(
+        "/api/projects/{project_id}/receipts",
+        tags=["produção"],
+        response_model=ReceiptApplied,
+        operation_id="apply_receipt_document",
+        responses=ERRORS,
+        summary="Recibo em JSON (alterlife.recibo-execucao/1): confere projeto, pacote, item, revisão e SHA-256",
+    )
+    async def post_receipt_document(project_id: str, request: Request) -> ReceiptApplied:
+        doc = parse_document(await request.body())
+        if doc.item.upper().startswith("R"):
+            image = await run_in_threadpool(
+                asset_prompts.apply_asset_receipt_document,
+                db,
+                store,
+                project_id,
+                doc,
+                actor,
+                settings.reviewer_kind,
+            )
+            return ReceiptApplied(
+                media_kind="image", result_id=image.id, message=f"Recibo aplicado a {image.label}."
+            )
+        video = await run_in_threadpool(
+            flow.apply_receipt_document, db, project_id, doc, actor, settings.reviewer_kind
+        )
+        return ReceiptApplied(
+            media_kind="video", result_id=video.id,
+            message=f"Recibo aplicado ao bloco {video.block_position:02d} ({video.export_code} {video.item_code})."
+            if video.block_position else "Recibo aplicado.",
+        )  # fmt: skip
 
     @app.get(
         "/api/projects/{project_id}/library/suggestions",
@@ -2133,9 +2232,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     },
                 )
         name = unquote(request.headers.get("x-nome-arquivo", "")) or None
+        # Sem prefixo no nome: o item escolhido na importação (id do pacote de vídeo e item, ex.: B07).
+        chosen = request.headers.get("x-pacote-id") or None
+        chosen_item = request.headers.get("x-item") or None
         result = await run_in_threadpool(
-            flow.import_result, db, store, settings, project_id, bytes(body), name, actor
-        )
+            lambda: flow.import_result(
+                db, store, settings, project_id, bytes(body), name, actor,
+                chosen_export_id=chosen, chosen_item=chosen_item,
+            )
+        )  # fmt: skip
         response.status_code = 201 if result.created else 200
         return result
 
@@ -2159,7 +2264,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         summary="Aprova ou rejeita um resultado (rejeitado continua na lista e no histórico)",
     )
     def decide_generation_result(result_id: str, body: ResultDecision) -> GenerationResultView:
-        return flow.decide_result(db, result_id, body, actor, store=store, settings=settings)
+        return flow.decide_result(
+            db, result_id, body, actor, store=store, settings=settings, actor_kind=settings.reviewer_kind
+        )
 
     # ------------------------------------------------------------ fila do Flow pela extensão (complemento etapa 5)
 

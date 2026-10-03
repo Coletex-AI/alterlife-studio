@@ -1353,12 +1353,17 @@ export interface GenerationResult {
   decided_at: string | null;
   decision_note: string | null;
   created_at: string;
+  /** human | agent | null (decisão antiga: tipo não registrado). */
+  decided_kind?: string | null;
+  /** Política de áudio padrão na montagem: preserve (resultado novo) ou null/mute (anterior). */
+  audio_default?: string | null;
+  stages?: ResultStages | null;
 }
 
 // ------------------------------------------------------------------ montagem (etapa 6)
 
 export type ClipStatus = "ready" | "short" | "missing" | "stale" | "unusable";
-export type AudioPolicy = "mute" | "generated";
+export type AudioPolicy = "mute" | "generated" | "preserve";
 
 export interface TimelineIssue {
   kind: "missing" | "stale" | "file_missing" | "invalid_media" | "short" | "speech_uncovered" | "speech_cut" | "double_voice" | "image_still" | "coverage" | "speech_crosses";
@@ -1392,6 +1397,11 @@ export interface TimelineClip {
   audio_policy: AudioPolicy;
   audio_policy_label: string;
   audio_policy_is_default: boolean;
+  /** Por que esta política vale (padrão do resultado ou escolha de alguém). */
+  audio_policy_reason?: string;
+  /** Origem da voz/áudio pelo recibo (desconhecida sem recibo). */
+  audio_origin?: string | null;
+  audio_treatment?: string | null;
   speech_segment_ids: string[];
 }
 
@@ -1717,6 +1727,8 @@ export interface AssetImportResult {
   /** Modelo usado no Flow, como informado por quem gerou. */
   model?: string | null;
   message: string;
+  result_id?: string | null;
+  link?: string;
 }
 
 // ---------------------------------------------------------------- leitura narrativa (página História)
@@ -2123,6 +2135,8 @@ export interface PipelineView {
   image_packages?: PipelineImagePackage[];
   /** Decisões sobre a imagem principal por aparência, para rever: a escolha atual e o que ela afeta. */
   appearance_decisions?: AppearanceDecision[];
+  /** Tentativas de imagem importadas (mais nova primeiro), com recebido, verificação técnica e revisão. */
+  image_results?: ImageResult[];
 }
 
 export interface PipelineImagePackage {
@@ -2278,4 +2292,116 @@ export interface DeriveResult {
   frames: number;
   readings: number;
   message: string;
+}
+
+// ---------------------------------------------------------------- retorno da geração externa (recibo e revisão)
+
+export type AudioOrigin = "modelo" | "tts_externo" | "voz_gravada" | "audio_original" | "sem_audio" | "desconhecida";
+export type AudioTreatment = "nativo" | "lip_sync" | "sobreposto" | "desconhecido";
+
+/** O que foi informado sobre a execução real. null = desconhecido (aceito explicitamente). */
+export interface ReceiptBody {
+  attempt?: number | null;
+  executor?: string | null;
+  model?: string | null;
+  workflow?: string | null;
+  references?: "informadas" | "nenhuma" | "desconhecidas";
+  references_used?: string[];
+  other_references?: string;
+  audio_origin?: AudioOrigin | null;
+  audio_treatment?: AudioTreatment | null;
+  note?: string;
+}
+
+export interface Receipt extends ReceiptBody {
+  source: "formulario" | "json";
+  informed_by: string;
+  informed_kind: string;
+  at: string;
+}
+
+/** O que o pacote pediu (sugestão; não é o que foi usado). */
+export interface Requested {
+  package: string;
+  item: string;
+  target: string;
+  revision: string;
+  model_suggestion?: string | null;
+  references: { file: string | null; role: string }[];
+  aspect_ratio?: string | null;
+  duration_us?: number | null;
+  has_dialogue: boolean;
+}
+
+export interface TechnicalCheck {
+  key: string;
+  label: string;
+  level: "obrigatoria" | "recomendada" | "informativa";
+  status: "ok" | "falhou" | "nao_conferida" | "informativa";
+  detail: string;
+}
+
+export interface Criterion {
+  key: string;
+  label: string;
+  status: "ok" | "ressalva" | "nao_avaliado";
+  note: string;
+}
+
+export interface ResultStages {
+  received: {
+    file_name: string | null;
+    sha256: string;
+    width?: number | null;
+    height?: number | null;
+    duration_us?: number | null;
+    has_audio?: boolean | null;
+    link: "prefixo" | "manual" | "sem_item";
+    link_label: string;
+    requested?: Requested | null;
+    receipt?: Receipt | null;
+    receipt_status: "informado" | "nao_informado";
+    unknown: string[];
+    name_attempt?: number | null;
+  };
+  technical: {
+    status: "ok" | "ressalvas" | "bloqueada" | "nao_conferida";
+    status_label: string;
+    checks: TechnicalCheck[];
+    blocking: string[];
+    caveats: string[];
+  };
+  review: {
+    status: "pendente" | "aprovado" | "rejeitado" | "substituido";
+    status_label: string;
+    by?: string | null;
+    kind?: string | null;
+    at?: string | null;
+    note?: string | null;
+    criteria: Criterion[];
+    pending: string[];
+    caveats: string[];
+  };
+}
+
+export type CriteriaBody = Record<string, { status: Criterion["status"]; note?: string }>;
+
+/** Uma tentativa de imagem gerada fora, ligada ao item/aparência do pacote. */
+export interface ImageResult {
+  id: string;
+  project_id: string;
+  export_id: string;
+  export_code: string;
+  item_code: string;
+  label: string;
+  entity_id: string;
+  variant_id?: string | null;
+  reference_id: string;
+  reference_revision: number | null;
+  asset_id: string;
+  attempt: number | null;
+  link: string;
+  actor: string;
+  created_at: string;
+  stages: ResultStages;
 }

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from ..production.returns import ResultStages
 from .library import EntityKind
 
 MAX_SUPPORT_IMAGES = 3
@@ -154,3 +155,30 @@ class AssetImportResult(BaseModel):
     created: bool = Field(description="Falso quando a mesma imagem já estava ligada a este item.")
     model: str | None = Field(default=None, description="Modelo usado no Flow, como informado por quem gerou.")
     message: str
+    result_id: str | None = Field(default=None, description="A tentativa registrada (asset_results).")
+    link: str = Field(
+        default="prefix", description="prefix (pelo nome do arquivo) ou manual (escolhido na importação)."
+    )
+
+
+class ImageResultView(BaseModel):
+    """Uma tentativa de imagem gerada fora, ligada ao item/aparência do pacote e à revisão da ficha."""
+
+    id: str
+    project_id: str
+    export_id: str
+    export_code: str
+    item_code: str
+    label: str
+    entity_id: str
+    variant_id: str | None = None
+    reference_id: str
+    reference_revision: int | None = Field(
+        description="Revisão atual da imagem na Biblioteca (None = saiu dela)."
+    )
+    asset_id: str
+    attempt: int | None
+    link: str
+    actor: str
+    created_at: str
+    stages: ResultStages

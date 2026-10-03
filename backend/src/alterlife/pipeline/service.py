@@ -33,7 +33,7 @@ from ..adaptation.service import (
     production_titles,
     scene_adaptation,
 )
-from ..domain.asset_prompts import AssetExportCreate, AssetExportRequestItem
+from ..domain.asset_prompts import AssetExportCreate, AssetExportRequestItem, ImageResultView
 from ..domain.errors import DomainError, InvalidOperation
 from ..domain.narrative import LibraryApply, PlanChoice
 from ..domain.production import FlowExportCreate
@@ -51,7 +51,13 @@ from ..library.appearance_refs import SHORT as APPEARANCE_SHORT
 from ..library.appearance_refs import AppearanceReferenceDecide
 from ..library.appearance_refs import decide as decide_appearance
 from ..library.appearance_refs import load_decisions as load_appearance_decisions
-from ..library.asset_prompts import asset_prompts, create_asset_export, list_asset_exports
+from ..library.asset_prompts import (
+    asset_prompts,
+    blocked_references,
+    create_asset_export,
+    list_asset_exports,
+    list_asset_results,
+)
 from ..library.service import library_view
 from ..narrative.library_plan import apply_plan, build_plan, restrict_to_blocks
 from ..narrative.prompt_proposals import propose_from_reading
@@ -226,6 +232,10 @@ class PipelineView(BaseModel):
     image_packages: list[dict] = Field(
         default_factory=list, description="Pacotes de imagens exportados (mais novo primeiro)."
     )
+    image_results: list[ImageResultView] = Field(
+        default_factory=list,
+        description="Tentativas de imagem importadas (mais nova primeiro), com os três estados.",
+    )
     appearance_decisions: list[AppearanceDecisionView] = Field(
         default_factory=list,
         description="Decisões sobre a imagem principal por aparência, para rever: a escolha atual e o que ela afeta.",
@@ -395,7 +405,7 @@ def _principal_refs(entity) -> list:
 
 
 def _images_stage(push, block, cast, asset_items: dict, image_exports: list, library: dict, decisions: dict,
-                  choices: list, uses: dict) -> None:  # fmt: skip
+                  choices: list, uses: dict, blocked: dict | None = None) -> None:  # fmt: skip
     """Preparar referências da cena: o que pode ser gerado agora (inclusive a imagem principal de que uma aparência
     depende), o que aguarda uma referência aprovada, o que está fora do estúdio e o que falta aprovar. Imagem principal
     no lugar de outra aparência pede decisão (uma vez por aparência). Esperar a geração não trava as etapas seguintes."""
@@ -413,6 +423,8 @@ def _images_stage(push, block, cast, asset_items: dict, image_exports: list, lib
     to_approve: list[str] = []
     decided: list[str] = []
     fix: list[str] = []
+    blocked = blocked or {}  # imagem importada que a verificação técnica bloqueia (referência → motivo)
+    refused: list[str] = []
 
     def short(entity_id: str, variant_name: str | None) -> str:
         name = library[entity_id].name if entity_id in library else entity_id
@@ -447,6 +459,10 @@ def _images_stage(push, block, cast, asset_items: dict, image_exports: list, lib
                 r for r in (_principal_refs(library[dep]) if dep in library else [])
                 if getattr(r.review.state, "value", r.review.state) != "approved"
             ]  # fmt: skip
+            for r in imported:
+                if r.id in blocked:
+                    refused.append(f"Importada, não aprova: {short(dep, None)} — {blocked[r.id]}")
+            imported = [r for r in imported if r.id not in blocked]
             if imported:
                 to_approve.append(f"Importada, aprovar no conjunto: {short(dep, None)}")
             else:
@@ -461,11 +477,22 @@ def _images_stage(push, block, cast, asset_items: dict, image_exports: list, lib
         if any(getattr(r.state, "value", r.state) == "approved" for r in own):
             continue
         label = short(m.entity_id, m.variant_name)
-        if own:
+        refused += [f"Importada, não aprova: {label} — {blocked[r.id]}" for r in own if r.id in blocked]
+        if [r for r in own if r.id not in blocked and getattr(r.state, "value", r.state) != "rejected"]:
             to_approve.append(f"Importada, aprovar no conjunto: {label}")
             continue
+        if any(
+            r.id in blocked for r in own
+        ):  # a imagem importada não serve: o prompt de imagem volta a valer
+            offer(key)
+            continue
         entity = library.get(m.entity_id)
-        principal = _principal_refs(entity) if entity is not None and m.variant_id else []
+        # Imagem principal que não pode ser aprovada (verificação técnica) não vira pergunta de uso.
+        principal = (
+            [r for r in _principal_refs(entity) if r.id not in blocked]
+            if entity is not None and m.variant_id
+            else []
+        )
         if principal:  # a única imagem é da principal: não é a imagem desta aparência
             row = decisions.get((m.entity_id, m.variant_id))
             if row is None:
@@ -501,7 +528,7 @@ def _images_stage(push, block, cast, asset_items: dict, image_exports: list, lib
             if row["decision"] != "preparar":
                 continue
         offer(key)
-    details = list(dict.fromkeys([*fix, *now, *waiting, *outside, *to_approve, *decided]))
+    details = list(dict.fromkeys([*fix, *refused, *now, *waiting, *outside, *to_approve, *decided]))
     pending = [c for c in choices if c.kind == "referencia"]
     if pending:
         push(Stage(key="imagens", label="Imagens", status="escolha", area="biblioteca",
@@ -519,10 +546,14 @@ def _images_stage(push, block, cast, asset_items: dict, image_exports: list, lib
                         summary=[*(f"Prompt de imagem: {asset_items[k].label}" for k in now_keys),
                                  *(f"Vai de novo (de um pacote anterior, ainda não gerado): {asset_items[k].label}" for k in again)],
                         items=[*now_keys, *again]))  # fmt: skip
-    elif fix:
+    elif fix or refused:
+        # Ficha contraditória (só a Biblioteca corrige) ou imagem importada que não pode ser aprovada (a pessoa ou o
+        # agente rejeita a tentativa, que fica no histórico, e importa outra): o estúdio não decide sozinho.
+        why = [*fix, *(f"{r} — rejeite esta tentativa (fica no histórico) e importe outra" for r in refused)]
         push(Stage(key="imagens", label="Imagens", status="bloqueado", area="biblioteca",
-                   summary="Ficha contraditória: corrigir na Biblioteca antes do prompt de imagem", details=details),
-             None, "Imagens: " + " ".join(fix))  # fmt: skip
+                   summary="Ficha contraditória: corrigir na Biblioteca antes do prompt de imagem" if fix
+                   else "Imagem importada que não pode ser aprovada", details=details),
+             None, "Imagens: " + " ".join(why))  # fmt: skip
     elif outside:
         push(Stage(key="imagens", label="Imagens", status="externo", blocking=False, area="biblioteca",
                    summary="Imagens a gerar fora do estúdio (o resto da cena segue)", details=details,
@@ -675,6 +706,8 @@ def build_pipeline(db: Database, store: MediaStore, project_id: str) -> Pipeline
     asset_view = asset_prompts(db, store, project_id)
     asset_items = {i.key: i for i in asset_view.items}
     image_exports = list_asset_exports(db, store, project_id)
+    image_results = list_asset_results(db, store, project_id)
+    blocked = blocked_references(db, store, project_id)
     library = {e.id: e for e in library_view(db, store, project_id).entities}
     with db.read() as conn:
         decisions = load_appearance_decisions(conn, project_id)
@@ -766,7 +799,9 @@ def build_pipeline(db: Database, store: MediaStore, project_id: str) -> Pipeline
             else:
                 push(Stage(key="elenco", label="Elenco da adaptação", status="ok", summary="Elenco da adaptação aplicado",
                            details=[cast_line], area="esteira"))  # fmt: skip
-            _images_stage(push, block, cast, asset_items, image_exports, library, decisions, choices, uses)
+            _images_stage(
+                push, block, cast, asset_items, image_exports, library, decisions, choices, uses, blocked
+            )
         scoped = restrict_to_blocks(plan.items, {block.id}) if aview is None else []
         pending_lines: list[str] = []
         decide = []
@@ -803,7 +838,9 @@ def build_pipeline(db: Database, store: MediaStore, project_id: str) -> Pipeline
             push(Stage(key="biblioteca", label="Biblioteca", status="ok", summary="Elenco vinculado", details=[cast_line],
                        warnings=missing, area="biblioteca"))  # fmt: skip
         if aview is None:
-            _images_stage(push, block, cast, asset_items, image_exports, library, decisions, choices, uses)
+            _images_stage(
+                push, block, cast, asset_items, image_exports, library, decisions, choices, uses, blocked
+            )
 
         # 4. Prompt
         bentry = board.get(block.id)
@@ -1028,11 +1065,21 @@ def build_pipeline(db: Database, store: MediaStore, project_id: str) -> Pipeline
                        warnings=gaps),
                  None, "Gerar no Flow (fora do estúdio) e importar o resultado em Produção")  # fmt: skip
         elif production == "video_em_revisao":
+            review = next((r for r in mine if r.status == "needs_review"), None)
+            tech = review.stages.technical if review is not None and review.stages else None
             push(Stage(key="producao", label="Produção", status="externo", area="producao",
-                       summary="Vídeo importado aguardando revisão em Produção"),
+                       summary="Vídeo importado aguardando a revisão audiovisual em Produção",
+                       details=[f"Verificação técnica: {tech.status_label}", *tech.blocking, *tech.caveats] if tech else []),
                  None, "Revisar o vídeo importado em Produção")  # fmt: skip
         else:
-            push(Stage(key="producao", label="Produção", status="ok", summary="Vídeo gerado e validado"))
+            done = next((r for r in mine if r.status == "approved"), None)
+            rv = done.stages.review if done is not None and done.stages else None
+            push(Stage(key="producao", label="Produção", status="ok",
+                       summary=f"Vídeo aprovado — {rv.status_label}" if rv else "Vídeo aprovado",
+                       details=([f"Critérios não avaliados: {', '.join(rv.pending)}"] if rv and rv.pending else [])
+                       + ([f"Ressalvas: {'; '.join(rv.caveats)}"] if rv and rv.caveats else []),
+                       warnings=["Aprovado com critérios não avaliados: qualidade audiovisual não validada nesses pontos."]
+                       if rv and rv.pending else []))  # fmt: skip
         scenes.append(SceneView(
             block_id=block.id, position=block.position, title=block.title, production_title=ptitles[block.id],
             start_us=block.source_start_us,
@@ -1078,6 +1125,7 @@ def build_pipeline(db: Database, store: MediaStore, project_id: str) -> Pipeline
         appearance_decisions=_appearance_decisions(
             db, project_id, library, decisions, uses, board, exports, image_exports
         ),
+        image_results=image_results,
     )
 
 

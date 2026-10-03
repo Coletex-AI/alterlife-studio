@@ -50,6 +50,27 @@ from ..storage.database import Database, dumps, utc_now
 from ..storage.history import record_history
 from ..storage.media import MediaStore, UnsafePath
 from .duration import duration_fit, record_duration_decision
+from .returns import (
+    ATTEMPT_RE,
+    DIALOGUE_MARK,
+    Check,
+    ReceiptDocument,
+    ReceiptIn,
+    Received,
+    Requested,
+    RequestedReference,
+    ResultStages,
+    audio_check,
+    check_criteria,
+    criteria_keys,
+    duration_check,
+    load_receipt,
+    receipt_record,
+    review_view,
+    shape_checks,
+    summarize,
+    unknown_fields,
+)
 
 MAX_RESULT_BYTES = 500 * 1024 * 1024
 FILE_CODE_RE = re.compile(r"AL-([0-9a-z]{6})-(B\d{2,3})", re.IGNORECASE)
@@ -679,6 +700,101 @@ def _stale(conn: sqlite3.Connection, item: sqlite3.Row | None, positions: dict[s
     return None
 
 
+def _requested(
+    conn: sqlite3.Connection, item: sqlite3.Row | None, positions: dict[str, int]
+) -> Requested | None:
+    """O que o pacote pediu para este item (sugestão; não é o que foi usado)."""
+    if item is None:
+        return None
+    export = conn.execute(
+        "SELECT code, manifest_json FROM flow_exports WHERE id = ?", (item["export_id"],)
+    ).fetchone()
+    manifest = json.loads(export["manifest_json"])
+    entry = next((i for i in manifest.get("items", []) if i.get("code") == item["item_code"]), {})
+    position = positions.get(item["block_id"])
+    where = f"Bloco {position:02d}" if position else "Bloco removido"
+    return Requested(
+        package=export["code"],
+        item=item["item_code"],
+        target=f"{where} — {entry.get('block_title', '')}",
+        revision=f"prompt revisão {item['prompt_revision']}",
+        model_suggestion=(manifest.get("flow_model") or {}).get("label"),
+        references=[
+            RequestedReference(file=r.get("file"), role=r.get("role_label") or r.get("caption") or "")
+            for r in entry.get("reference_versions", [])
+        ],
+        aspect_ratio=manifest.get("aspect_ratio"),
+        duration_us=item["planned_duration_us"] if manifest.get("media_kind", "video") == "video" else None,
+        has_dialogue=DIALOGUE_MARK in (entry.get("text") or ""),
+    )
+
+
+REVIEW_STATUS = {
+    "needs_review": "pendente",
+    "approved": "aprovado",
+    "rejected": "rejeitado",
+    "superseded": "substituido",
+}
+
+
+def _stages(
+    conn: sqlite3.Connection,
+    row: sqlite3.Row,
+    item: sqlite3.Row | None,
+    stale: str | None,
+    positions: dict[str, int],
+) -> ResultStages:
+    """Recebido, verificação técnica (contra o que este item pediu) e revisão audiovisual, separados."""
+    requested = _requested(conn, item, positions)
+    receipt = load_receipt(row["receipt_json"])
+    kind = row["media_kind"]
+    checks: list[Check] = []
+    if row["media_check"] == "ok":
+        checks.append(Check(key="arquivo", label="Arquivo", level="obrigatoria", status="ok",
+                            detail=f"{MEDIA_KIND_LABELS[kind]} legível ({row['mime_type']})"))  # fmt: skip
+    elif row["media_check"] == "invalid":
+        checks.append(Check(key="arquivo", label="Arquivo", level="obrigatoria", status="falhou",
+                            detail=row["media_problem"] or "arquivo inválido"))  # fmt: skip
+    else:
+        checks.append(Check(key="arquivo", label="Arquivo", level="obrigatoria", status="nao_conferida",
+                            detail=(row["media_problem"] or "vídeo não conferido") + "; o estúdio confere de novo ao aprovar"))  # fmt: skip
+    if requested is None:
+        checks.append(Check(key="item", label="Ligação à tarefa", level="obrigatoria", status="falhou",
+                            detail="o arquivo não está ligado a um item de pacote: escolha o bloco"))  # fmt: skip
+    elif stale:
+        checks.append(
+            Check(key="item", label="Ligação à tarefa", level="obrigatoria", status="falhou", detail=stale)
+        )
+    else:
+        checks.append(Check(key="item", label="Ligação à tarefa", level="obrigatoria", status="ok",
+                            detail=f"{requested.package} {requested.item}, {requested.revision}, ainda vale"))  # fmt: skip
+    checks += shape_checks(row["width"], row["height"], requested.aspect_ratio if requested else None)
+    has_audio = None if row["has_audio"] is None else bool(row["has_audio"])
+    has_dialogue = bool(requested and requested.has_dialogue)
+    if kind == "video":
+        planned = requested.duration_us if requested else None
+        checks.append(duration_check(row["duration_us"], planned))
+        checks.append(audio_check(has_audio, has_dialogue, row["speech_end_us"], planned, receipt))
+    link = {"matched": "prefixo", "chosen": "manual"}.get(row["association"], "sem_item")
+    attempt = ATTEMPT_RE.search(row["original_name"] or "")
+    return ResultStages(
+        received=Received(
+            file_name=row["original_name"], sha256=row["sha256"], width=row["width"], height=row["height"],
+            duration_us=row["duration_us"], has_audio=has_audio, link=link,  # type: ignore[arg-type]
+            link_label={"prefixo": "ligado pelo prefixo do nome do arquivo",
+                        "manual": row["association_note"] or "ligado à mão",
+                        "sem_item": "sem item: escolha a qual bloco pertence"}[link],
+            requested=requested, receipt=receipt, receipt_status="informado" if receipt else "nao_informado",
+            unknown=unknown_fields(receipt, kind), name_attempt=int(attempt.group(1)) if attempt else None,
+        ),
+        technical=summarize(checks),
+        review=review_view(
+            REVIEW_STATUS[row["status"]], row["decided_by"], row["decided_kind"], row["decided_at"], row["decision_note"],
+            json.loads(row["review_json"]) if row["review_json"] else None, kind, has_dialogue,
+        ),
+    )  # fmt: skip
+
+
 def _result_view(
     conn: sqlite3.Connection, row: sqlite3.Row, positions: dict[str, int]
 ) -> GenerationResultView:
@@ -731,6 +847,9 @@ def _result_view(
         decided_at=row["decided_at"],
         decision_note=row["decision_note"],
         created_at=row["created_at"],
+        decided_kind=row["decided_kind"],
+        audio_default=row["audio_default"],
+        stages=_stages(conn, row, item, stale, positions),
     )
 
 
@@ -877,6 +996,8 @@ def import_result(
     *,
     extra_note: str | None = None,
     expected_kind: str | None = None,
+    chosen_export_id: str | None = None,
+    chosen_item: str | None = None,
 ) -> ResultImported:
     """Guarda um arquivo gerado fora e tenta ligá-lo a um item pelo prefixo AL-<código>-B<nn> no nome.
 
@@ -918,6 +1039,23 @@ def import_result(
     with db.read() as conn:
         _check_project(conn, project_id)
         export_id, item_code, notes = _match_item(conn, project_id, name, media_kind)
+        association = "matched" if export_id else "unassigned"
+        if chosen_export_id:
+            if export_id is not None and (export_id, item_code) != (chosen_export_id, chosen_item):
+                raise InvalidOperation(
+                    "O nome do arquivo já liga a outro item (pelo prefixo): importe sem escolher, ou renomeie.",
+                    code="prefix_conflict",
+                )
+            chosen = conn.execute(
+                "SELECT id FROM flow_exports WHERE id = ? AND project_id = ?", (chosen_export_id, project_id)
+            ).fetchone()
+            if chosen is None or _item(conn, chosen_export_id, chosen_item) is None:
+                raise InvalidOperation("Item inexistente nas exportações deste projeto.", code="unknown_item")
+            if export_id is None:
+                export_id, item_code, association = chosen_export_id, chosen_item, "chosen"
+                notes = [
+                    f"Ligado à mão na importação por {actor} (o nome do arquivo não tinha o prefixo do item)."
+                ]
         if extra_note:
             notes.insert(0, extra_note)
         same_content = conn.execute(
@@ -952,7 +1090,6 @@ def import_result(
     has_audio = measured.get("has_audio")
     if measured["media_problem"]:
         notes.append(measured["media_problem"])
-    association = "matched" if export_id else "unassigned"
 
     try:
         with db.transaction() as conn:
@@ -960,13 +1097,15 @@ def import_result(
             conn.execute(
                 "INSERT INTO generation_results (id, project_id, media_kind, relative_path, original_name, mime_type, "
                 "sha256, size_bytes, duration_us, width, height, has_audio, media_check, media_problem, export_id, "
-                "item_code, association, association_note, status, created_at, updated_at, speech_end_us) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'needs_review', ?, ?, ?)",
+                "item_code, association, association_note, status, created_at, updated_at, speech_end_us, "
+                "audio_default) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'needs_review', ?, ?, ?, ?)",
                 (
                     result_id, project_id, media_kind, relative, name, mime, digest, len(raw), duration, width,
                     height, None if has_audio is None else int(has_audio), measured["media_check"],
                     measured["media_problem"], export_id, item_code, association, " ".join(notes) or None, now, now,
                     measured.get("speech_end_us"),
+                    # Resultado novo: o áudio aprovado do vídeo é preservado na montagem (no lugar do original).
+                    "preserve" if media_kind == "video" else None,
                 ),
             )  # fmt: skip
             record_history(
@@ -1083,12 +1222,15 @@ def decide_result(
     *,
     store: MediaStore | None = None,
     settings: Settings | None = None,
+    actor_kind: str = "human",
 ) -> GenerationResultView:
-    """Decisão humana. Aprovar exige item escolhido, prompt ainda aprovado, mídia conferida e válida (e o arquivo
+    """Revisão audiovisual (usuário ou agente, com o nome e o tipo). Aprovar exige item escolhido, prompt ainda aprovado, mídia conferida e válida (e o arquivo
     presente) e, havendo outro aprovado para o bloco, `replace` (o anterior vira substituído). Rejeitar nunca
     apaga."""
     if not actor or not actor.strip():
         raise InvalidOperation("Decisões precisam identificar o revisor humano.")
+    if actor_kind not in ("human", "agent"):
+        raise InvalidOperation("Tipo de ator inválido.", code="invalid_actor_kind")
     if data.decision == "approved" and store is not None and settings is not None:
         recheck_media(db, store, settings, result_id)
     with db.transaction() as conn:
@@ -1143,6 +1285,15 @@ def decide_result(
                     code="already_approved",
                     approved=[o["id"] for o in others],
                 )
+            stages = _result_view(conn, row, positions).stages
+            if stages is not None and stages.technical.blocking:
+                raise InvalidOperation(
+                    "A verificação técnica bloqueia a aprovação: "
+                    + "; ".join(stages.technical.blocking)
+                    + ".",
+                    code="technical_block",
+                    blocking=stages.technical.blocking,
+                )
             for other in others:
                 conn.execute(
                     "UPDATE generation_results SET status = 'superseded', revision = revision + 1, updated_at = ?, "
@@ -1150,9 +1301,13 @@ def decide_result(
                     (now, f"Substituído por outro resultado, por {actor}.", other["id"]),
                 )
                 replaced.append(other["id"])
+        requested = _requested(conn, item, positions)
+        criteria = check_criteria(
+            data.criteria, row["media_kind"], bool(requested and requested.has_dialogue)
+        )
         conn.execute(
             "UPDATE generation_results SET status = ?, decided_by = ?, decided_at = ?, decision_note = ?, "
-            "revision = ?, updated_at = ? WHERE id = ?",
+            "revision = ?, updated_at = ?, review_json = ?, decided_kind = ? WHERE id = ?",
             (
                 data.decision,
                 actor,
@@ -1160,9 +1315,13 @@ def decide_result(
                 (data.note or "").strip() or None,
                 row["revision"] + 1,
                 now,
+                dumps(criteria),
+                actor_kind,
                 result_id,
             ),
         )
+        labels = dict(criteria_keys(row["media_kind"], bool(requested and requested.has_dialogue)))
+        pending = [labels[k].lower() for k, c in criteria.items() if c["status"] == "nao_avaliado"]
         label = f"item {row['item_code']}" if row["item_code"] else "sem item"
         record_history(
             conn,
@@ -1170,13 +1329,15 @@ def decide_result(
             "generation_result_approved" if data.decision == "approved" else "generation_result_rejected",
             f"Resultado {row['original_name'] or ''} ({label}) "
             + ("aprovado" if data.decision == "approved" else "rejeitado (continua na lista)")
+            + f" por {actor} ({'agente' if actor_kind == 'agent' else 'usuário'})"
             + (f"; {len(replaced)} anterior(es) substituído(s)" if replaced else "")
+            + (f"; critérios não avaliados: {', '.join(pending)}" if pending else "")
             + ".",
             actor,
             subject_type="generation_result",
             subject_id=result_id,
             subject_revision=row["revision"] + 1,
-            details={"replaced": replaced, "note": data.note},
+            details={"replaced": replaced, "note": data.note, "actor_kind": actor_kind, "criteria": criteria},
             now=now,
         )
         return _result_view(conn, _row(conn, result_id), positions)
@@ -1214,3 +1375,75 @@ def approved_results(
             continue
         selected[row["block_id"]] = row
     return selected
+
+
+# ------------------------------------------------------------------ recibo da execução
+
+
+def set_result_receipt(
+    db: Database, result_id: str, data: ReceiptIn, actor: str, actor_kind: str, source: str = "formulario"
+) -> GenerationResultView:
+    """Grava o que foi informado sobre a execução real (o anterior fica no histórico). Não aprova nada."""
+    with db.transaction() as conn:
+        row = _row(conn, result_id)
+        positions = _positions(conn, row["project_id"])
+        requested = _requested(conn, _item(conn, row["export_id"], row["item_code"]), positions)
+        allowed = [r.file for r in requested.references if r.file] if requested else []
+        receipt = receipt_record(data, source, actor, actor_kind, utc_now(), row["media_kind"], allowed)
+        conn.execute(
+            "UPDATE generation_results SET receipt_json = ?, updated_at = ? WHERE id = ?",
+            (dumps(receipt.model_dump()), receipt.at, result_id),
+        )
+        who = "agente" if actor_kind == "agent" else "usuário"
+        record_history(
+            conn, row["project_id"], "generation_result_receipt",
+            f"Recibo da execução de {row['original_name'] or 'resultado'} ({'JSON' if source == 'json' else 'formulário'}), "
+            f"informado por {actor} ({who}). O recibo não aprova.",
+            actor, subject_type="generation_result", subject_id=result_id,
+            details={"receipt": receipt.model_dump(), "previous": json.loads(row["receipt_json"]) if row["receipt_json"] else None},
+            now=receipt.at,
+        )  # fmt: skip
+        return _result_view(conn, _row(conn, result_id), positions)
+
+
+def apply_receipt_document(
+    db: Database, project_id: str, doc: ReceiptDocument, actor: str, actor_kind: str
+) -> GenerationResultView:
+    """Recibo em JSON de um vídeo: confere projeto, pacote, item, revisão do prompt e o SHA-256 do arquivo importado."""
+    if doc.project_id != project_id:
+        raise InvalidOperation("O recibo é de outro projeto.", code="receipt_project")
+    with db.read() as conn:
+        export = conn.execute(
+            "SELECT * FROM flow_exports WHERE project_id = ? AND code = ?", (project_id, doc.package.lower())
+        ).fetchone()
+        if export is None:
+            raise InvalidOperation(f"O pacote {doc.package} não é deste projeto.", code="receipt_package")
+        item = _item(conn, export["id"], doc.item.upper())
+        if item is None:
+            raise InvalidOperation(
+                f"O pacote {export['code']} não tem o item {doc.item.upper()}.", code="receipt_item"
+            )
+        if set(doc.revision) != {"prompt"} or doc.revision["prompt"] != item["prompt_revision"]:
+            raise InvalidOperation(
+                f"A revisão do recibo ({doc.revision}) não é a do item no pacote (prompt revisão {item['prompt_revision']}).",
+                code="receipt_revision",
+            )
+        result = conn.execute(
+            "SELECT id FROM generation_results WHERE project_id = ? AND export_id = ? AND item_code = ? AND sha256 = ?",
+            (project_id, export["id"], item["item_code"], doc.file.sha256.lower()),
+        ).fetchone()
+        if result is None:
+            elsewhere = conn.execute(
+                "SELECT 1 FROM generation_results WHERE project_id = ? AND sha256 = ?",
+                (project_id, doc.file.sha256.lower()),
+            ).fetchone()
+            raise InvalidOperation(
+                f"Nenhum arquivo importado para {item['item_code']} do pacote {export['code']} tem esse SHA-256"
+                + (
+                    ": o arquivo está ligado a outro item."
+                    if elsewhere
+                    else ": importe o arquivo antes do recibo."
+                ),
+                code="receipt_file",
+            )
+    return set_result_receipt(db, result["id"], doc.receipt, actor, actor_kind, source="json")

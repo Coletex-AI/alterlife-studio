@@ -11,6 +11,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from ..production.returns import CriterionIn, ResultStages
+
 MediaKind = Literal["image", "video"]
 Association = Literal["matched", "chosen", "unassigned"]
 ResultStatus = Literal["needs_review", "approved", "rejected", "superseded"]
@@ -187,6 +189,16 @@ class GenerationResultView(BaseModel):
     decided_at: str | None
     decision_note: str | None
     created_at: str
+    decided_kind: str | None = Field(
+        default=None, description="human | agent | None (decisão anterior a 0025: tipo não registrado)."
+    )
+    audio_default: str | None = Field(
+        default=None,
+        description="Política de áudio padrão na montagem: preserve (resultados novos) ou None/mute (anteriores).",
+    )
+    stages: ResultStages | None = Field(
+        default=None, description="Recebido, verificação técnica e revisão audiovisual, separados."
+    )
 
 
 class ResultImported(BaseModel):
@@ -211,4 +223,8 @@ class ResultDecision(BaseModel):
     replace: bool = Field(
         default=False,
         description="Aprovar mesmo havendo outro aprovado para o bloco (o outro vira substituído).",
+    )
+    criteria: dict[str, CriterionIn] = Field(
+        default_factory=dict,
+        description="Critérios da revisão audiovisual; os omitidos ficam “não avaliado” (pendentes).",
     )

@@ -28,6 +28,9 @@ import type {
   AssetExportView,
   AssetImportResult,
   AssetPromptsView,
+  CriteriaBody,
+  ImageResult,
+  ReceiptBody,
   FlowCapability,
   FlowExportMode,
   AudioPolicy,
@@ -441,18 +444,37 @@ export const api = {
     projectId: string,
     data: { art_direction: string; items: { entity_id: string; variant_id?: string | null; support_reference_ids?: string[] | null }[] },
   ) => request<AssetExportView>("POST", `/api/projects/${enc(projectId)}/asset-exports`, data),
-  importAssetResult: (projectId: string, file: File, model?: string) =>
+  /** ``link``: sem o prefixo no nome, o item escolhido na importação (código do pacote de imagens e item). */
+  importAssetResult: (projectId: string, file: File, model?: string, link?: { package: string; item: string }) =>
     request<AssetImportResult>("POST", `/api/projects/${enc(projectId)}/asset-results`, undefined, {
       raw: file,
       contentType: "application/octet-stream",
       fileName: file.name,
-      headers: model ? { "X-Modelo-Geracao": encodeURIComponent(model) } : undefined,
+      headers: {
+        ...(model ? { "X-Modelo-Geracao": encodeURIComponent(model) } : {}),
+        ...(link ? { "X-Pacote": link.package, "X-Item": link.item } : {}),
+      },
     }),
-  importResult: (projectId: string, file: File) =>
+  /** ``link``: sem o prefixo no nome, o item escolhido na importação (id do pacote de vídeo e item). */
+  importResult: (projectId: string, file: File, link?: { exportId: string; item: string }) =>
     request<{ result: GenerationResult; created: boolean }>("POST", `/api/projects/${enc(projectId)}/flow/results`, undefined, {
       raw: file,
       contentType: "application/octet-stream",
       fileName: file.name,
+      headers: link ? { "X-Pacote-Id": link.exportId, "X-Item": link.item } : undefined,
+    }),
+  listAssetResults: (projectId: string) => request<ImageResult[]>("GET", `/api/projects/${enc(projectId)}/asset-results`),
+  setAssetReceipt: (resultId: string, body: ReceiptBody) =>
+    request<ImageResult>("PUT", `/api/asset-results/${enc(resultId)}/receipt`, body),
+  reviewAssetResult: (resultId: string, body: { expected_revision: number; decision: "approved" | "rejected"; criteria?: CriteriaBody; note?: string | null }) =>
+    request<ImageResult>("POST", `/api/asset-results/${enc(resultId)}/review`, body),
+  setResultReceipt: (resultId: string, body: ReceiptBody) =>
+    request<GenerationResult>("PUT", `/api/flow-results/${enc(resultId)}/receipt`, body),
+  /** Recibo em JSON ao lado do arquivo: conferido; nunca aprova. */
+  applyReceiptDocument: (projectId: string, file: File) =>
+    request<{ media_kind: "image" | "video"; result_id: string; message: string }>("POST", `/api/projects/${enc(projectId)}/receipts`, undefined, {
+      raw: file,
+      contentType: "application/json",
     }),
   // Fila do Flow pela extensão vinculada: o estúdio só organiza; quem envia é a extensão, depois de "Iniciar".
   bridgeStatus: () => request<BridgeStatus>("GET", "/api/flow-ponte"),
@@ -488,7 +510,7 @@ export const api = {
   playwrightStart: () => request<PlaywrightStatus>("POST", "/api/flow-playwright/start"),
   playwrightStop: () => request<void>("POST", "/api/flow-playwright/stop"),
   getTimeline: (projectId: string) => request<TimelineView>("GET", `/api/projects/${enc(projectId)}/timeline`),
-  setTimelineAudio: (projectId: string, blockId: string, policy: AudioPolicy) =>
+  setTimelineAudio: (projectId: string, blockId: string, policy: AudioPolicy | "default") =>
     request<TimelineView>("PUT", `/api/projects/${enc(projectId)}/timeline/blocks/${enc(blockId)}/audio`, { policy }),
   startPreview: (projectId: string, options?: PreviewOptions) =>
     request<{ job_id: string; reused: boolean }>("POST", `/api/projects/${enc(projectId)}/assembly/preview`, options),
@@ -506,7 +528,12 @@ export const api = {
       export_id: exportId,
       item_code: itemCode,
     }),
-  decideResult: (resultId: string, expectedRevision: number, decision: "approved" | "rejected", options: { note?: string; replace?: boolean } = {}) =>
+  decideResult: (
+    resultId: string,
+    expectedRevision: number,
+    decision: "approved" | "rejected",
+    options: { note?: string; replace?: boolean; criteria?: CriteriaBody } = {},
+  ) =>
     request<GenerationResult>("POST", `/api/flow-results/${enc(resultId)}/decision`, {
       expected_revision: expectedRevision,
       decision,

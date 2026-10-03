@@ -4,7 +4,7 @@
 import { Clapperboard, Download, Film, FileSearch, Flag, PackageOpen } from "lucide-react";
 import { useRef, useState } from "react";
 import { api, ApiError, errorMessage, urls } from "../../api/client";
-import type { AssemblyOutput, PackageCheck, PreviewAudioMode, TimelineClip, TimelineView } from "../../api/types";
+import type { AssemblyOutput, AudioPolicy, PackageCheck, PreviewAudioMode, TimelineClip, TimelineView } from "../../api/types";
 import { useConfirm, useToast } from "../../components/feedback";
 import { JobProgress } from "../../components/JobProgress";
 import { Button, Callout, Section, cx } from "../../components/ui";
@@ -362,7 +362,7 @@ export function AssemblySection({ projectId, timeline }: { projectId: string; ti
   );
 }
 
-function ClipRow({ clip, busy, onAudio }: { clip: TimelineClip; busy: boolean; onAudio: (policy: "mute" | "generated") => void }) {
+function ClipRow({ clip, busy, onAudio }: { clip: TimelineClip; busy: boolean; onAudio: (policy: AudioPolicy | "default") => void }) {
   const tone = clip.status === "ready" ? "badge--approved" : clip.status === "missing" || clip.status === "unusable" ? "badge--rejected" : "badge--stale";
   const used = clip.status === "ready" || clip.status === "short";
   return (
@@ -387,13 +387,26 @@ function ClipRow({ clip, busy, onAudio }: { clip: TimelineClip; busy: boolean; o
       </td>
       <td>
         {clip.has_generated_audio ? (
+          <>
           <label className="field field--inline">
             <span className="sr-only">Áudio do clip do bloco {clip.block_position}</span>
-            <select value={clip.audio_policy} disabled={busy} onChange={(e) => onAudio(e.target.value as "mute" | "generated")}>
-              <option value="mute">Mudo (padrão)</option>
-              <option value="generated">Liberado neste bloco</option>
+            <select value={clip.audio_policy} disabled={busy} onChange={(e) => onAudio(e.target.value as AudioPolicy)}>
+              <option value="preserve">Preservar o áudio aprovado (no lugar do original)</option>
+              <option value="mute">Mudo (fica o áudio original)</option>
+              <option value="generated">Somar ao original (risco de dupla voz)</option>
             </select>
           </label>
+          <span className="small muted" data-testid="audio-policy-reason">
+            {" "}
+            {clip.audio_policy_is_default ? "padrão" : "escolha"}: {clip.audio_policy_reason ?? clip.audio_policy_label}
+            {clip.audio_origin && ` · origem: ${clip.audio_origin} · tratamento: ${clip.audio_treatment ?? "desconhecido"}`}
+          </span>
+          {!clip.audio_policy_is_default && (
+            <Button size="sm" variant="ghost" disabled={busy} onClick={() => onAudio("default")}>
+              Voltar ao padrão
+            </Button>
+          )}
+          </>
         ) : (
           <span className="small muted">{clip.media_kind === "video" ? "clip sem áudio" : "—"}</span>
         )}

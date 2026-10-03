@@ -5,8 +5,9 @@ import { Check, Download, FileUp, PackageOpen, Upload, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { api, ApiError, errorMessage, urls } from "../../api/client";
 import { paths } from "../../navigation";
-import type { FlowExport, FlowExportMode, GenerationResult, MediaKind, Workspace } from "../../api/types";
+import type { CriteriaBody, FlowExport, FlowExportMode, GenerationResult, MediaKind, Workspace } from "../../api/types";
 import { useConfirm, useToast } from "../../components/feedback";
+import { ResultStagesPanel, withCriteria } from "../../components/ResultStages";
 import { Button, Callout, Section, cx } from "../../components/ui";
 import { formatDateTime, formatSeconds } from "../../lib/time";
 import { useResource, type Resource } from "../../lib/useResource";
@@ -392,15 +393,22 @@ function ResultCard({ result, exports, onChanged }: { result: GenerationResult; 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [target, setTarget] = useState("");
+  const [criteria, setCriteria] = useState<CriteriaBody>({});
   const tone = result.status === "approved" ? "badge--approved" : result.status === "needs_review" ? "badge--needs_review" : "badge--rejected";
+  const blocked = result.stages?.technical.status === "bloqueada";
+  const decide = (decision: "approved" | "rejected", extra?: { replace: boolean }) => {
+    const options = withCriteria(criteria, extra);
+    return options ? api.decideResult(result.id, result.revision, decision, options) : api.decideResult(result.id, result.revision, decision);
+  };
 
-  async function run(action: () => Promise<unknown>, done: string) {
+  async function run(action: () => Promise<unknown>, done: string): Promise<boolean> {
     setBusy(true);
     setError(null);
     try {
       await action();
       notify(done, "success");
       onChanged();
+      return true;
     } catch (failure) {
       if (failure instanceof ApiError && failure.code === "already_approved") {
         setBusy(false);
@@ -410,11 +418,11 @@ function ResultCard({ result, exports, onChanged }: { result: GenerationResult; 
           confirmLabel: "Trocar",
           tone: "approve",
         });
-        if (ok) await run(() => api.decideResult(result.id, result.revision, "approved", { replace: true }), "Resultado aprovado; o anterior foi substituído.");
-        return;
+        return ok ? run(() => decide("approved", { replace: true }), "Resultado aprovado; o anterior foi substituído.") : false;
       }
       setError(failure instanceof ApiError && failure.isConflict ? "Este resultado mudou em outra janela. Nada foi gravado; recarregue." : errorMessage(failure));
       setBusy(false);
+      return false;
     }
   }
 
@@ -436,7 +444,13 @@ function ResultCard({ result, exports, onChanged }: { result: GenerationResult; 
           {result.item_code ? `Item ${result.item_code} da exportação ${result.export_code}` : "Sem item"}
           {result.association === "chosen" ? " (escolhido por você)" : result.association === "matched" ? " (pelo nome do arquivo)" : ""}
           {result.media_kind === "video" &&
-            ` · ${secs(result.duration_us)} de ${secs(result.planned_duration_us)} planejados${result.has_audio ? " · tem áudio (fica mudo na montagem)" : ""}`}
+            ` · ${secs(result.duration_us)} de ${secs(result.planned_duration_us)} planejados${
+              result.has_audio
+                ? result.audio_default === "preserve"
+                  ? " · tem áudio (preservado na montagem, no lugar do original; altere em Montagem)"
+                  : " · tem áudio (fica mudo na montagem)"
+                : ""
+            }`}
         </p>
         {result.speech_end_us != null && (
           <p
@@ -463,6 +477,16 @@ function ResultCard({ result, exports, onChanged }: { result: GenerationResult; 
           <p className="small muted">Vídeo ainda não conferido (o FFmpeg faltou); o estúdio confere de novo ao aprovar.</p>
         )}
         {result.decision_note && <p className="small">Nota: {result.decision_note}</p>}
+        {result.stages && (
+          <ResultStagesPanel
+            stages={result.stages}
+            mediaKind={result.media_kind}
+            busy={busy}
+            onReceipt={(body) => run(() => api.setResultReceipt(result.id, body), "Recibo gravado (o recibo não aprova).")}
+            criteria={criteria}
+            onCriteria={result.status === "approved" ? undefined : setCriteria}
+          />
+        )}
         {result.association === "unassigned" && (
           <div className="button-row">
             <label className="field field--inline">
@@ -494,14 +518,15 @@ function ResultCard({ result, exports, onChanged }: { result: GenerationResult; 
             <Button
               variant="primary"
               icon={Check}
-              disabled={busy || result.association === "unassigned" || result.stale || result.media_check === "invalid"}
-              onClick={() => void run(() => api.decideResult(result.id, result.revision, "approved"), "Resultado aprovado.")}
+              disabled={busy || result.association === "unassigned" || result.stale || result.media_check === "invalid" || blocked}
+              title={blocked ? `Bloqueado: ${result.stages!.technical.blocking.join("; ")}` : undefined}
+              onClick={() => void run(() => decide("approved"), "Resultado aprovado.")}
             >
               Aprovar
             </Button>
           )}
           {result.status !== "rejected" && (
-            <Button variant="ghost" icon={X} disabled={busy} onClick={() => void run(() => api.decideResult(result.id, result.revision, "rejected"), "Resultado rejeitado (continua na lista).")}>
+            <Button variant="ghost" icon={X} disabled={busy} onClick={() => void run(() => decide("rejected"), "Resultado rejeitado (continua na lista).")}>
               Rejeitar
             </Button>
           )}

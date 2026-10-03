@@ -3,8 +3,11 @@
 - Fonte de fala: o **áudio original inteiro**, sem corte nem mudança de velocidade.
 - Imagem: por bloco, o resultado aprovado na página Produção. Vídeo maior que o bloco é cortado no fim do bloco;
   menor deixa uma lacuna (preto na prévia). Se uma fala continua dentro dessa lacuna, é **conflito**.
-- Áudio do vídeo gerado: **mudo por padrão**; a pessoa pode liberar por bloco. Liberar num bloco com fala é
-  conflito de **dupla voz**.
+- Áudio do vídeo gerado, por bloco: resultado aprovado importado a partir da versão 0025 **preserva** o áudio
+  aprovado do vídeo no lugar do original naquele bloco (nativo ou TTS com lip-sync); resultados anteriores ficam
+  **mudos** (montagens existentes não mudam). A pessoa troca pela interface: mudo, preservar ou somar ao original
+  (somar num bloco com fala é conflito de **dupla voz**). O áudio original nunca é sobreposto automaticamente.
+  A origem e o tratamento do áudio vêm do recibo; sem recibo, aparecem como desconhecidos.
 - Falta de resultado, resultado desatualizado, lacuna e conflito impedem marcar como final; a saída parcial se chama
   “prévia incompleta”.
 """
@@ -31,6 +34,7 @@ from ..domain.errors import InvalidOperation, NotFound
 from ..domain.models import ReviewState, Workspace
 from ..domain.timecode import format_seconds_ptbr
 from ..production.flow import _positions, _stale, approved_results
+from ..production.returns import AUDIO_ORIGIN_LABELS, AUDIO_TREATMENT_LABELS, load_receipt
 from ..projects.service import get_workspace
 from ..storage.database import Database, utc_now
 from ..storage.history import record_history
@@ -249,12 +253,24 @@ def build_timeline(conn: sqlite3.Connection, ws: Workspace, store: MediaStore) -
         speech = [s for s in segments if s.start_us < end and s.end_us > start]
         row = approved.get(block.id)
         choice = choices.get(block.id)
-        policy = choice["policy"] if choice else "mute"
+        default, why = default_policy(row)
+        policy = choice["policy"] if choice else default
+        receipt = (
+            load_receipt(row["receipt_json"]) if row is not None and row["media_kind"] == "video" else None
+        )
+        video = row is not None and row["media_kind"] == "video"
         common: dict[str, Any] = {
             "block_id": block.id, "block_position": block.position, "block_revision": block.revision,
             "block_title": block.title, "timeline_start_us": start, "timeline_end_us": end,
             "audio_policy": policy, "audio_policy_label": AUDIO_POLICY_LABELS[policy],
-            "audio_policy_is_default": choice is None, "speech_segment_ids": [s.id for s in speech],
+            "audio_policy_is_default": choice is None,
+            "audio_policy_reason": why if choice is None else f"escolhido por {choice['actor']}"
+            + (f" — {choice['note']}" if choice["note"] else ""),
+            "audio_origin": AUDIO_ORIGIN_LABELS[receipt.audio_origin or "desconhecida"] if receipt
+            else (AUDIO_ORIGIN_LABELS["desconhecida"] if video else None),
+            "audio_treatment": AUDIO_TREATMENT_LABELS[receipt.audio_treatment or "desconhecido"] if receipt
+            else (AUDIO_TREATMENT_LABELS["desconhecido"] if video else None),
+            "speech_segment_ids": [s.id for s in speech],
         }  # fmt: skip
         stale = problem = None
         if row is not None:
@@ -417,6 +433,20 @@ def build_timeline(conn: sqlite3.Connection, ws: Workspace, store: MediaStore) -
     )
 
 
+def default_policy(row: sqlite3.Row | None) -> tuple[str, str]:
+    """Política padrão do bloco pelo resultado aprovado: novo (com áudio) preserva; anterior fica mudo."""
+    if row is None or row["media_kind"] != "video":
+        return "mute", "sem vídeo aprovado: fica o áudio original"
+    if row["audio_default"] == "preserve":
+        if row["has_audio"]:
+            return "preserve", "padrão para resultado novo: preservar o áudio aprovado do vídeo"
+        return "mute", "o vídeo aprovado não tem áudio: fica o áudio original"
+    return (
+        "mute",
+        "padrão de resultado anterior a esta versão: áudio do vídeo mudo (montagem existente não muda)",
+    )
+
+
 def get_timeline(db: Database, store: MediaStore, project_id: str) -> TimelineView:
     ws = get_workspace(db, store, project_id)
     with db.read() as conn:
@@ -426,7 +456,7 @@ def get_timeline(db: Database, store: MediaStore, project_id: str) -> TimelineVi
 def set_audio_choice(
     db: Database, store: MediaStore, project_id: str, block_id: str, choice: AudioChoice, actor: str
 ) -> TimelineView:
-    """Decisão humana do áudio gerado num bloco. "mute" volta ao padrão."""
+    """Decisão do áudio do vídeo num bloco. Escolher o padrão do resultado aprovado (ou “default”) volta ao padrão."""
     now = utc_now()
     with db.transaction() as conn:
         block = conn.execute(
@@ -435,7 +465,8 @@ def set_audio_choice(
         if block is None:
             raise NotFound("Bloco não encontrado neste projeto.", block_id=block_id)
         position = _positions(conn, project_id).get(block_id)
-        if choice.policy == "mute":
+        default, _ = default_policy(approved_results(conn, project_id, include_stale=True).get(block_id))
+        if choice.policy in ("default", default):
             conn.execute(
                 "DELETE FROM timeline_audio_choices WHERE project_id = ? AND block_id = ?",
                 (project_id, block_id),
@@ -447,7 +478,7 @@ def set_audio_choice(
                 "note = excluded.note, actor = excluded.actor, updated_at = excluded.updated_at",
                 (project_id, block_id, choice.policy, choice.note, actor, now),
             )
-        label = AUDIO_POLICY_LABELS[choice.policy]
+        label = AUDIO_POLICY_LABELS[default if choice.policy == "default" else choice.policy]
         record_history(
             conn, project_id, "timeline_audio_changed",
             f"Bloco {position:02d}: {label}." if position else label, actor,

@@ -91,7 +91,7 @@ def preview_args(
                 f"[{index}:v]trim=end={_sec(clip.source_out_us)},setpts=PTS-STARTPTS,{fit},"
                 f"tpad=stop_mode=add:stop_duration={pad}:color={FILL_COLOR},trim=duration={_sec(length)}[v{index}]"
             )
-            wanted = clip.audio_policy == "generated" if audio_mode == "original" else True
+            wanted = clip.audio_policy in ("generated", "preserve") if audio_mode == "original" else True
             if wanted and clip.has_generated_audio:
                 delay = round(clip.timeline_start_us / 1000)
                 chains.append(
@@ -113,7 +113,16 @@ def preview_args(
             if source_offset_us
             else ""
         )
-        chains.append(f"[{index}:a:0]{trim}aresample=48000,aformat=channel_layouts=stereo[orig]")
+        # “preservar”: o áudio aprovado do vídeo entra NO LUGAR do original naquele bloco (o original fica mudo lá).
+        silence = "".join(
+            f",volume=enable='between(t,{_sec(c.timeline_start_us)},{_sec(c.timeline_end_us)})':volume=0"
+            for c in timeline.clips
+            if c.audio_policy == "preserve"
+            and c.has_generated_audio
+            and c.status in USABLE_STATUSES
+            and clip_files.get(c.result_id or "") is not None
+        )
+        chains.append(f"[{index}:a:0]{trim}aresample=48000,aformat=channel_layouts=stereo{silence}[orig]")
     else:  # sem áudio original (o vídeo não tem, ou modo adaptação): base de silêncio na duração da prévia
         inputs.extend(["-f", "lavfi", "-t", total, "-i", "anullsrc=r=48000:cl=stereo"])
         chains.append(f"[{index}:a]anull[orig]")

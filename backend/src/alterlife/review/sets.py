@@ -90,6 +90,10 @@ def build_review_set(db: Database, store: MediaStore, project_id: str, block_ids
         raise InvalidOperation("Bloco inexistente neste projeto.", code="unknown_block", blocks=unknown)
     items: dict[tuple[str, str], ReviewSetItem] = {}
     excluded: list[ReviewSetExcluded] = []
+    from ..library.asset_prompts import blocked_references  # noqa: PLC0415 - evita ciclo
+
+    blocked = blocked_references(db, store, project_id)  # imagem importada que a verificação técnica bloqueia
+    shown_blocked: set[str] = set()
 
     def add(kind: str, subject_id: str, revision: int, label: str, state, position: int) -> None:
         item = items.setdefault(
@@ -130,7 +134,13 @@ def build_review_set(db: Database, store: MediaStore, project_id: str, block_ids
                 add("library_variant", member.variant_id, member.variant_revision or 1,
                     f"Aparência “{member.variant_name}” de {member.name}", member.variant_state, pos)  # fmt: skip
             for ref in member.references:
-                if _pending(ref.state) and ref.variant_id in (None, member.variant_id):
+                if _pending(ref.state) and ref.variant_id in (None, member.variant_id) and ref.id in blocked:
+                    if ref.id not in shown_blocked:
+                        shown_blocked.add(ref.id)
+                        excluded.append(
+                            ReviewSetExcluded(label=f"Imagem de {member.name}", reason=blocked[ref.id])
+                        )
+                elif _pending(ref.state) and ref.variant_id in (None, member.variant_id):
                     add("library_reference", ref.id, ref.revision, f"Imagem de {member.name}: {ref.caption[:60] or 'sem legenda'}",
                         ref.state, pos)  # fmt: skip
         prompt = entry.prompt if entry else None

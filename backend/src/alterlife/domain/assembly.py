@@ -17,7 +17,7 @@ CAPCUT_FORMAT = "alterlife.capcut_package/1"
 INCOMPLETE_LABEL = "prévia incompleta"
 
 ClipStatus = Literal["ready", "short", "missing", "stale", "unusable"]
-AudioPolicy = Literal["mute", "generated"]
+AudioPolicy = Literal["mute", "generated", "preserve"]
 IssueKind = Literal[
     "missing",
     "stale",
@@ -50,8 +50,9 @@ PREVIEW_AUDIO_LABELS: dict[str, str] = {
 }
 
 AUDIO_POLICY_LABELS: dict[str, str] = {
-    "mute": "áudio gerado mudo (padrão)",
-    "generated": "áudio gerado liberado neste bloco",
+    "mute": "áudio do vídeo mudo (fica o áudio original)",
+    "generated": "áudio do vídeo somado ao original (risco de dupla voz)",
+    "preserve": "áudio aprovado do vídeo, no lugar do original neste bloco",
 }
 
 
@@ -89,6 +90,13 @@ class TimelineClip(BaseModel):
     audio_policy: AudioPolicy
     audio_policy_label: str
     audio_policy_is_default: bool
+    audio_policy_reason: str = Field(
+        default="", description="Por que esta política vale (padrão ou escolha)."
+    )
+    audio_origin: str | None = Field(
+        default=None, description="Origem da voz/áudio pelo recibo (desconhecida quando não informada)."
+    )
+    audio_treatment: str | None = Field(default=None, description="Tratamento do áudio pelo recibo.")
     speech_segment_ids: list[str]
 
 
@@ -164,7 +172,9 @@ class TimelineView(BaseModel):
 class AudioChoice(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    policy: AudioPolicy
+    policy: AudioPolicy | Literal["default"] = Field(
+        description="“default” volta ao padrão do resultado aprovado."
+    )
     note: str | None = Field(default=None, max_length=500)
 
 

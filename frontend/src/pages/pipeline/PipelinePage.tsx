@@ -8,6 +8,8 @@ import { api, errorMessage, urls } from "../../api/client";
 import type {
   AppearanceChoice,
   AppearanceDecision,
+  CriteriaBody,
+  ImageResult,
   FlowCapability,
   PipelineChoice,
   PipelineRunResult,
@@ -15,6 +17,7 @@ import type {
   PipelineStage,
 } from "../../api/types";
 import { useToast } from "../../components/feedback";
+import { ResultStagesPanel, withCriteria } from "../../components/ResultStages";
 import { ProjectCrumbs, ProjectNav } from "../../components/ProjectNav";
 import { Button, Callout, cx } from "../../components/ui";
 import { formatDateTime, formatRange } from "../../lib/time";
@@ -38,6 +41,7 @@ const PRODUCTION: Record<PipelineScene["production"], string> = {
   video_validado: "Vídeo gerado e validado",
 };
 const pad = (n: number) => String(n).padStart(2, "0");
+type Unlinked = { file: File; kind: "image" | "video"; target: string };
 type Answers = Record<string, Record<string, { value: string; note: string }>>;
 
 function areaLink(projectId: string, area?: string | null, blockId?: string): string | null {
@@ -367,6 +371,80 @@ function AppearanceDecisions({ projectId, items, onChanged }: { projectId: strin
   );
 }
 
+/** Uma tentativa de imagem gerada fora: os três estados, o recibo e a revisão audiovisual (usuário ou agente). */
+function ImageAttempt({ result, onChanged }: { result: ImageResult; onChanged: () => void }) {
+  const notify = useToast();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [criteria, setCriteria] = useState<CriteriaBody>({});
+  const [note, setNote] = useState("");
+  const review = result.stages.review;
+  const blocked = result.stages.technical.status === "bloqueada";
+
+  async function act(action: () => Promise<unknown>, done: string): Promise<boolean> {
+    setBusy(true);
+    setError(null);
+    try {
+      await action();
+      notify(done, "success");
+      onChanged();
+      return true;
+    } catch (failure) {
+      setError(errorMessage(failure));
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function decide(decision: "approved" | "rejected") {
+    const marked = withCriteria(criteria, {});
+    return act(
+      () => api.reviewAssetResult(result.id, { expected_revision: result.reference_revision!, decision, criteria: marked?.criteria, note: note.trim() || null }),
+      decision === "approved" ? "Imagem aprovada (critérios não marcados ficam pendentes)." : "Imagem rejeitada (continua no histórico).",
+    );
+  }
+
+  return (
+    <li className="card pipeline-attempt" data-testid="image-attempt">
+      <div className="pipeline-attempt__head">
+        <img src={urls.asset(result.asset_id)} alt={`Tentativa ${result.attempt ?? "sem número"}: ${result.label}`} loading="lazy" />
+        <span>
+          <strong>Tentativa {result.attempt ?? "(número desconhecido)"}</strong> · {formatDateTime(result.created_at)} · {review.status_label}
+        </span>
+      </div>
+      <ResultStagesPanel
+        stages={result.stages}
+        mediaKind="image"
+        busy={busy}
+        onReceipt={(body) => act(() => api.setAssetReceipt(result.id, body), "Recibo gravado (o recibo não aprova).")}
+        criteria={criteria}
+        onCriteria={review.status === "pendente" ? setCriteria : undefined}
+      />
+      {review.status === "pendente" && result.reference_revision != null && (
+        <div className="button-row">
+          <label className="field field--inline small">
+            <span>Nota da revisão</span>
+            <input aria-label={`Nota da revisão: ${result.label}`} value={note} onChange={(e) => setNote(e.target.value)} />
+          </label>
+          <Button size="sm" variant="primary" disabled={busy || blocked} onClick={() => void decide("approved")}>
+            Aprovar imagem
+          </Button>
+          <Button size="sm" variant="ghost" disabled={busy} onClick={() => void decide("rejected")}>
+            Rejeitar imagem
+          </Button>
+        </div>
+      )}
+      {blocked && review.status === "pendente" && (
+        <p className="small result-card__warn" data-testid="attempt-blocked">
+          Não aprova: {result.stages.technical.blocking.join("; ")}
+        </p>
+      )}
+      {error && <p className="field-error">{error}</p>}
+    </li>
+  );
+}
+
 export function PipelinePage({ projectId }: { projectId: string }) {
   const notify = useToast();
   const workspace = useResource(() => api.getProject(projectId), `${projectId}:esteira-ws`);
@@ -386,6 +464,7 @@ export function PipelinePage({ projectId }: { projectId: string }) {
   const [deriving, setDeriving] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
   const [imported, setImported] = useState<string[]>([]);
+  const [unlinked, setUnlinked] = useState<Unlinked[]>([]);
   const data = pipeline.data;
 
   // Campo com sugestão (ex.: Estilo já aprovado em outras cenas) começa preenchido; a pessoa pode editar.
@@ -460,21 +539,64 @@ export function PipelinePage({ projectId }: { projectId: string }) {
     }
   }
 
-  async function importImages(files: FileList | null) {
+  async function importFiles(files: FileList | null) {
     if (!files || files.length === 0) return;
     setImporting(true);
     const lines: string[] = [];
-    for (const file of Array.from(files)) {
+    const all = Array.from(files);
+    const receipts = all.filter((f) => /\.json$/i.test(f.name));
+    const pending: Unlinked[] = [];
+    // Primeiro a mídia (imagens e vídeos), depois os recibos em JSON, que se ligam ao arquivo pelo SHA-256.
+    for (const file of all.filter((f) => !receipts.includes(f))) {
+      const kind = file.type.startsWith("video/") || /\.(mp4|mov|webm)$/i.test(file.name) ? "video" : "image";
+      const prefix = /AL-[0-9a-z]{6}-([RB])\d{2,3}/i.exec(file.name);
+      if (!prefix) {
+        pending.push({ file, kind, target: "" });
+        lines.push(`… ${file.name}: sem o prefixo do item — escolha abaixo a qual item ele pertence`);
+        continue;
+      }
       try {
-        const out = await api.importAssetResult(projectId, file);
-        lines.push(`✓ ${file.name}: ${out.message}`);
+        if (prefix[1]!.toUpperCase() === "R") {
+          const out = await api.importAssetResult(projectId, file);
+          lines.push(`✓ ${file.name}: ${out.message}`);
+        } else {
+          const out = await api.importResult(projectId, file);
+          const where = out.result.block_position ? ` para o bloco ${pad(out.result.block_position)}` : "";
+          lines.push(`✓ ${file.name}: vídeo ${out.created ? "recebido" : "já estava no estúdio"}${where}; revisão em Produção.`);
+        }
+      } catch (failure) {
+        lines.push(`✗ ${file.name}: ${errorMessage(failure)}`);
+      }
+    }
+    for (const file of receipts) {
+      try {
+        const out = await api.applyReceiptDocument(projectId, file);
+        lines.push(`✓ ${file.name}: ${out.message} O recibo não aprova.`);
       } catch (failure) {
         lines.push(`✗ ${file.name}: ${errorMessage(failure)}`);
       }
     }
     setImported(lines);
+    setUnlinked((current) => [...current, ...pending]);
     setImporting(false);
     setVersion((v) => v + 1);
+  }
+
+  async function importLinked(entry: Unlinked) {
+    const [first, item] = entry.target.split("|");
+    try {
+      if (entry.kind === "image") {
+        const out = await api.importAssetResult(projectId, entry.file, undefined, { package: first!, item: item! });
+        setImported((lines) => [...lines, `✓ ${entry.file.name}: ${out.message}`]);
+      } else {
+        const out = await api.importResult(projectId, entry.file, { exportId: first!, item: item! });
+        setImported((lines) => [...lines, `✓ ${entry.file.name}: vídeo ligado à mão ao item ${out.result.item_code}; revisão em Produção.`]);
+      }
+      setUnlinked((current) => current.filter((u) => u !== entry));
+      setVersion((v) => v + 1);
+    } catch (failure) {
+      setImported((lines) => [...lines, `✗ ${entry.file.name}: ${errorMessage(failure)}`]);
+    }
   }
 
   async function run() {
@@ -668,15 +790,17 @@ export function PipelinePage({ projectId }: { projectId: string }) {
         <AppearanceDecisions projectId={projectId} items={data.appearance_decisions!} onChanged={() => setVersion((v) => v + 1)} />
       )}
 
-      {(data.image_packages ?? []).length > 0 && (
+      {((data.image_packages ?? []).length > 0 || data.scenes.some((s) => s.package)) && (
         <section className="card small pipeline-images" data-testid="pipeline-image-packages">
-          <h2>Pacotes de imagens (gerar fora do estúdio)</h2>
+          <h2>Gerar fora e importar o resultado</h2>
           <p className="muted">
-            Gere cada item no Flow com os anexos na ordem do pacote e salve o arquivo começando pelo prefixo do item (ex.: AL-abc123-R01_tentativa1.png). Depois
-            importe aqui: a imagem entra em rascunho e vai para a aprovação em conjunto.
+            Gere cada item fora do estúdio (Flow, ou o executor externo) com os anexos na ordem do pacote e salve o arquivo começando pelo prefixo do item
+            (ex.: AL-abc123-R01_tentativa1.png ou AL-abc123-B07_tentativa1.mp4). Importe aqui imagens, vídeos e, se houver, o recibo em JSON ao lado. Sem o
+            prefixo, escolha o item. Cada resultado mostra o que chegou, a verificação técnica e a revisão audiovisual. A imagem é revisada aqui ou no conjunto;
+            o vídeo, em Produção.
           </p>
           <ul>
-            {data.image_packages!.map((x, i) => (
+            {(data.image_packages ?? []).map((x, i) => (
               <li key={x.id} data-testid="pipeline-image-package">
                 <strong className="mono">{x.code}</strong> · {formatDateTime(x.created_at)}
                 {x.superseded_by_code ? (
@@ -690,24 +814,75 @@ export function PipelinePage({ projectId }: { projectId: string }) {
                   <Download aria-hidden="true" size={14} /> Baixar
                 </a>
                 <ul>
-                  {x.items.map((it) => (
-                    <li key={it.code}>
-                      <code>{it.file_prefix}</code> · {it.label}
-                      {it.stale_reason ? (
-                        <span className="pipeline-warn"> — desatualizado: {it.stale_reason}</span>
-                      ) : it.replaced_by ? (
-                        <span className="muted"> — vai também no pacote {it.replaced_by}</span>
-                      ) : null}
-                    </li>
-                  ))}
+                  {x.items.map((it) => {
+                    const attempts = (data.image_results ?? []).filter((r) => r.export_code === x.code && r.item_code === it.code);
+                    return (
+                      <li key={it.code}>
+                        <code>{it.file_prefix}</code> · {it.label}
+                        {it.stale_reason ? (
+                          <span className="pipeline-warn"> — desatualizado: {it.stale_reason}</span>
+                        ) : it.replaced_by ? (
+                          <span className="muted"> — vai também no pacote {it.replaced_by}</span>
+                        ) : null}
+                        {attempts.length > 0 && (
+                          <ul className="pipeline-attempts" aria-label={`Tentativas de ${it.file_prefix}`}>
+                            {attempts.map((r) => (
+                              <ImageAttempt key={r.id} result={r} onChanged={() => setVersion((v) => v + 1)} />
+                            ))}
+                          </ul>
+                        )}
+                      </li>
+                    );
+                  })}
                 </ul>
               </li>
             ))}
           </ul>
           <label className="btn btn--secondary btn--sm">
-            <Upload aria-hidden="true" size={14} /> {importing ? "Importando…" : "Importar imagens geradas"}
-            <input type="file" accept="image/*" multiple hidden aria-label="Importar imagens geradas" onChange={(e) => void importImages(e.target.files)} />
+            <Upload aria-hidden="true" size={14} /> {importing ? "Importando…" : "Importar resultados (imagens, vídeos, recibos .json)"}
+            <input
+              type="file"
+              accept="image/*,video/*,.json,application/json"
+              multiple
+              hidden
+              aria-label="Importar resultados gerados"
+              onChange={(e) => void importFiles(e.target.files)}
+            />
           </label>
+          {unlinked.length > 0 && (
+            <ul data-testid="pipeline-unlinked">
+              {unlinked.map((u, n) => {
+                const options =
+                  u.kind === "image"
+                    ? (data.image_packages ?? [])
+                        .filter((x) => !x.superseded_by_code)
+                        .flatMap((x) => x.items.filter((it) => !it.stale_reason).map((it) => ({ value: `${x.code}|${it.code}`, label: `${x.code} · ${it.code} · ${it.label}` })))
+                    : data.scenes
+                        .filter((s) => s.package)
+                        .map((s) => ({ value: `${s.package!.export_id}|${s.package!.item_code}`, label: `${s.package!.code} · ${s.package!.item_code} · Cena ${pad(s.position)} — ${s.production_title ?? s.title}` }));
+                return (
+                  <li key={`${u.file.name}-${n}`}>
+                    <span className="mono">{u.file.name}</span> ({u.kind === "image" ? "imagem" : "vídeo"}, sem prefixo){" "}
+                    <select
+                      aria-label={`Item de ${u.file.name}`}
+                      value={u.target}
+                      onChange={(e) => setUnlinked((current) => current.map((c) => (c === u ? { ...c, target: e.target.value } : c)))}
+                    >
+                      <option value="">Escolha o item…</option>
+                      {options.map((o) => (
+                        <option key={o.value} value={o.value}>
+                          {o.label}
+                        </option>
+                      ))}
+                    </select>{" "}
+                    <Button size="sm" disabled={!u.target} onClick={() => void importLinked(u)}>
+                      Importar ligado a este item
+                    </Button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
           {imported.length > 0 && (
             <ul data-testid="pipeline-image-import">
               {imported.map((line) => (

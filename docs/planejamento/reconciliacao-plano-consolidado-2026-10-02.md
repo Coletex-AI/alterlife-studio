@@ -1,4 +1,4 @@
-# Reconciliação do plano consolidado com o código (02/10/2026, noite; revisada em 03/10/2026, com a esteira, a adaptação e as rodadas 3.1 e 3.2 entregues)
+# Reconciliação do plano consolidado com o código (02/10/2026, noite; revisada em 03/10/2026, com a esteira, a adaptação, as rodadas 3.1 e 3.2 e o retorno da geração externa entregues)
 
 Plano: `entrega-claude/PLANO-CONSOLIDADO-ALTERLIFE-2026-10-02.md` (o arquivo é de 15:34; o código abaixo é posterior).
 A coluna "Estado" vem do código e dos testes desta data, não do plano. "Testado" quer dizer teste automatizado ou
@@ -57,7 +57,7 @@ Estado conferido na revisão integrada de 03/10/2026 (código, testes e percurso
 | Complemento da 1: revisão agrupada e autonomia | Revisão em conjunto e esteira feitas; os **três modos (manual/lote/delegado)** com delegação registrada e revogável **não feitos** |
 | 2: entendimento do vídeo e Biblioteca assistida | **Feita**, incluindo o pacote sem MCP, o teste às cegas e a esteira |
 | 3: assets novos e adaptação de um bloco | **Feita para um trecho (03/10/2026), sem imagens nem vídeo reais.** Projeto derivado, decisões por papel com aparências e traços, cópia de item de outro projeto com origem, glossário e detector de traços do original, propagação para elenco, ação, falas e objetos, etapa de imagens e pacote único do trecho, percorridos pela Esteira nas cenas 06–08 (ver seção abaixo e o STATUS). Rodada 3.1 (03/10/2026): referência por aparência (imagem da aparência × apoio de identidade, decisão registrada no pacote), imagens principais dependentes pela Esteira e título de produção na tela. Rodada 3.2 (03/10/2026): idade da aparência separada da identidade (contradição apontada, ficha da Luna corrigida pela Biblioteca, Estilo principal fora de quem está noutra aparência, Identidade e Estilo das fichas seguidos ao atualizar), decisão sobre a imagem principal revista pela Esteira e pacote de imagens substituído. **Fica:** gerar as imagens e o vídeo |
-| 4: teste real curto (gerar, importar, revisar, montar) | **Não iniciada para a novela**: nenhum vídeo gerado nem validado; o piloto teve gerações reais em 02/10 (sem aprovação) |
+| 4: teste real curto (gerar, importar, revisar, montar) | **Não iniciada para a novela**: nenhum vídeo gerado nem validado; o piloto teve gerações reais em 02/10 (sem aprovação). **Preparado em 03/10/2026 (retorno da geração externa):** importar pela Esteira (imagens, vídeos, recibos; sem prefixo → escolher o item), recibo da execução real separado do pedido, verificação técnica contra a tarefa (obrigatória × recomendação), revisão audiovisual com critérios e tipo do ator (agente aprova no projeto delegado), tentativas de imagem sem sobrescrever, imagem de item desatualizado não aprova, áudio aprovado preservado por padrão em resultado novo (montagens existentes não mudam). **Validado pela interface só em cópia de ensaio com arquivos sintéticos**; **fica:** os arquivos reais do Antigravity (transferência manual) e a qualidade audiovisual |
 | Ensaio reforçado (projeto novo só pelo frontend) | Não iniciado; fonte a escolher pelo usuário |
 | Gate das 17 rules | Não iniciado |
 | Validação no Windows acumulada (atualizador com cópia real, CapCut real, Flow real) | Pendente, no final |
@@ -205,6 +205,10 @@ narrativa. Tudo sai pela Esteira, com decisões e aprovações agrupadas.
    - ~~**rever uma decisão de imagem pela tela:** só pela API~~ — **feito na rodada 3.2** (seção “Imagem principal
      por aparência” na Esteira, com escolha atual, cenas, prévia do que desatualiza e histórico; validado na cópia
      de ensaio: preparar → apoio, apoio → retirar, de volta a preparar);
+   - **retorno da geração externa (03/10/2026):** ver `docs/planejamento/retorno-externo-2026-10-03.md` e o STATUS.
+     Implementado e validado pela interface numa cópia de ensaio, com arquivos sintéticos (importação, ligação manual,
+     recibo, bloqueios, aprovação do agente, política de áudio); qualidade audiovisual **não validada** — espera os
+     resultados reais do Antigravity; Colab não conectado;
    - **implementação × validação × qualidade (rodada 3.2):** implementado e validado pela interface (idade da Luna
      nos dados reais; rever decisão na cópia de ensaio); coberto só por testes: o bloqueio de idade no prompt de vídeo
      e a classificação por palavras; qualidade audiovisual, consistência visual e idade aparente **não validadas**

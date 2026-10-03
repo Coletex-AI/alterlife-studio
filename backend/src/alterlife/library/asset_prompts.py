@@ -27,12 +27,32 @@ from ..domain.asset_prompts import (
     AssetPromptItem,
     AssetPromptsView,
     AssetSupportCandidate,
+    ImageResultView,
     SupportImage,
 )
 from ..domain.errors import InvalidOperation, NotFound
 from ..domain.library import EntityView, ReferenceAttach, ReferenceView
 from ..domain.models import ReviewState
 from ..exports.storyboard import slugify
+from ..production.returns import (
+    Check,
+    ReceiptDocument,
+    ReceiptIn,
+    Received,
+    Requested,
+    RequestedReference,
+    ResultStages,
+    ReviewIn,
+    aspect_from_text,
+    check_criteria,
+    criteria_keys,
+    load_receipt,
+    receipt_record,
+    review_view,
+    shape_checks,
+    summarize,
+    unknown_fields,
+)
 from ..projects.service import resolve_file
 from ..storage.database import Database, dumps, utc_now
 from ..storage.history import record_history
@@ -768,6 +788,9 @@ def import_asset_result(
     file_name: str | None,
     actor: str,
     model: str | None = None,
+    chosen_export_code: str | None = None,
+    chosen_item: str | None = None,
+    actor_kind: str = "human",
 ) -> AssetImportResult:
     """Liga uma imagem gerada ao item e à aparência do pacote, pelo prefixo AL-<código>-R<nn>. Entra em rascunho.
 
@@ -775,12 +798,25 @@ def import_asset_result(
     """
     model = " ".join((model or "").split())[:80] or None
     match = FILE_CODE_RE.search(file_name or "")
+    link = "prefix"
     if match is None:
-        raise InvalidOperation(
-            "O nome do arquivo precisa começar pelo prefixo do item (ex.: AL-abc123-R01_tentativa1.png).",
-            code="missing_prefix",
-        )
-    code, item_code = match.group(1).lower(), match.group(2).upper()
+        if not (chosen_export_code and chosen_item):
+            raise InvalidOperation(
+                "O nome do arquivo precisa começar pelo prefixo do item (ex.: AL-abc123-R01_tentativa1.png), ou "
+                "escolha na importação a qual item do pacote ele pertence.",
+                code="missing_prefix",
+            )
+        code, item_code, link = chosen_export_code.lower(), chosen_item.upper(), "manual"
+    else:
+        code, item_code = match.group(1).lower(), match.group(2).upper()
+        if chosen_export_code and (chosen_export_code.lower(), (chosen_item or "").upper()) != (
+            code,
+            item_code,
+        ):
+            raise InvalidOperation(
+                "O nome do arquivo já liga a outro item (pelo prefixo): importe sem escolher, ou renomeie.",
+                code="prefix_conflict",
+            )
     with db.read() as conn:
         row = conn.execute(
             "SELECT * FROM asset_exports WHERE project_id = ? AND code = ?", (project_id, code)
@@ -837,6 +873,42 @@ def import_asset_result(
         if created
         else f"{item.label}: esta imagem já estava ligada."
     )
+    current = _Current(db, store, project_id)
+    if reason := current.stale_reason(item, export.art_direction):
+        notes.append(f"o item do pacote está desatualizado ({reason}); esta imagem não pode ser aprovada")
+    width, height = uploaded.asset.width, uploaded.asset.height
+    with db.transaction() as conn:
+        found = conn.execute(
+            "SELECT id FROM asset_results WHERE export_id = ? AND item_code = ? AND asset_id = ?",
+            (export.id, item_code, uploaded.asset.id),
+        ).fetchone()
+        if found is not None:
+            result_id = found["id"]
+        else:
+            result_id = str(uuid.uuid4())
+            now = utc_now()
+            receipt = (
+                receipt_record(ReceiptIn(model=model), "formulario", actor, actor_kind, now, "image", [])
+                if model
+                else None
+            )
+            conn.execute(
+                "INSERT INTO asset_results (id, project_id, export_id, item_code, reference_id, asset_id, link, "
+                "original_name, attempt, width, height, receipt_json, review_json, actor, created_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)",
+                (result_id, project_id, export.id, item_code, reference_id, uploaded.asset.id, link, file_name,
+                 int(attempt.group(1)) if attempt else None, width, height,
+                 dumps(receipt.model_dump()) if receipt else None, actor, now),
+            )  # fmt: skip
+            record_history(
+                conn, project_id, "asset_result_imported",
+                f"{item.label}: tentativa importada do pacote {code}, item {item_code} "
+                + ("(pelo prefixo do nome)." if link == "prefix" else "(item escolhido à mão na importação)."),
+                actor, subject_type="asset_result", subject_id=result_id,
+                details={"export": code, "item": item_code, "link": link, "reference_id": reference_id}, now=now,
+            )  # fmt: skip
+    if link == "manual":
+        message += f" Ligada à mão ao item {item_code} do pacote {code}."
     if notes:
         message += " Atenção: " + "; ".join(notes) + "."
     return AssetImportResult(
@@ -850,4 +922,235 @@ def import_asset_result(
         created=created,
         model=model,
         message=message,
+        result_id=result_id,
+        link=link,
     )
+
+
+# ------------------------------------------------------------------ tentativas de imagem (retorno da geração externa)
+
+
+def _image_views(db: Database, store: MediaStore, project_id: str, rows: list[sqlite3.Row],
+                 current: _Current | None = None) -> list[ImageResultView]:  # fmt: skip
+    current = current or _Current(db, store, project_id)
+    with db.read() as conn:
+        exports = {
+            r["id"]: _view(r)
+            for r in conn.execute("SELECT * FROM asset_exports WHERE project_id = ?", (project_id,))
+        }
+    out: list[ImageResultView] = []
+    for row in rows:
+        export = exports[row["export_id"]]
+        item = next(i for i in export.items if i.code == row["item_code"])
+        ref = current.references.get(row["reference_id"])
+        requested = Requested(
+            package=export.code, item=item.code, target=item.label,
+            revision=f"ficha revisão {item.entity_revision}"
+            + (f", aparência revisão {item.variant_revision}" if item.variant_revision else ""),
+            references=[RequestedReference(file=s.file, role=s.role_label) for s in item.support],
+            aspect_ratio=aspect_from_text(item.text),
+        )  # fmt: skip
+        checks = [
+            Check(key="arquivo", label="Arquivo", level="obrigatoria", status="ok" if ref else "falhou",
+                  detail="imagem legível, na Biblioteca" if ref else "a imagem saiu da Biblioteca"),
+        ]  # fmt: skip
+        stale = current.stale_reason(item, export.art_direction)
+        checks.append(
+            Check(key="item", label="Ligação à tarefa", level="obrigatoria", status="falhou", detail=stale)
+            if stale
+            else Check(
+                key="item",
+                label="Ligação à tarefa",
+                level="obrigatoria",
+                status="ok",
+                detail=f"{export.code} {item.code}, {requested.revision}, ainda vale",
+            )  # fmt: skip
+        )
+        checks += shape_checks(row["width"], row["height"], requested.aspect_ratio)
+        receipt = load_receipt(row["receipt_json"])
+        state = getattr(ref.review.state, "value", ref.review.state) if ref else None
+        last = ref.review.last_decision if ref else None
+        status = {"approved": "aprovado", "rejected": "rejeitado"}.get(state or "", "pendente")
+        kind = last.actor_kind if last and last.actor_kind != "not_recorded" else None
+        out.append(ImageResultView(
+            id=row["id"], project_id=project_id, export_id=export.id, export_code=export.code, item_code=item.code,
+            label=item.label, entity_id=item.entity_id, variant_id=item.variant_id, reference_id=row["reference_id"],
+            reference_revision=ref.revision if ref else None, asset_id=row["asset_id"], attempt=row["attempt"],
+            link=row["link"], actor=row["actor"], created_at=row["created_at"],
+            stages=ResultStages(
+                received=Received(
+                    file_name=row["original_name"], sha256=ref.asset.sha256 if ref else "", width=row["width"],
+                    height=row["height"], link="prefixo" if row["link"] == "prefix" else "manual",
+                    link_label="ligada pelo prefixo do nome do arquivo" if row["link"] == "prefix"
+                    else f"ligada à mão na importação por {row['actor']}",
+                    requested=requested, receipt=receipt, receipt_status="informado" if receipt else "nao_informado",
+                    unknown=unknown_fields(receipt, "image"), name_attempt=row["attempt"],
+                ),
+                technical=summarize(checks),
+                review=review_view(
+                    status, last.actor_name if last and status != "pendente" else None,
+                    kind if status != "pendente" else None, last.created_at if last and status != "pendente" else None,
+                    last.note if last and status != "pendente" else None,
+                    json.loads(row["review_json"]) if row["review_json"] else None, "image", False,
+                ),
+            ),
+        ))  # fmt: skip
+    return out
+
+
+def list_asset_results(db: Database, store: MediaStore, project_id: str) -> list[ImageResultView]:
+    """Tentativas de imagem, mais nova primeiro (nenhuma é sobrescrita)."""
+    with db.read() as conn:
+        rows = conn.execute(
+            "SELECT * FROM asset_results WHERE project_id = ? ORDER BY created_at DESC, rowid DESC",
+            (project_id,),
+        ).fetchall()
+    return _image_views(db, store, project_id, rows) if rows else []
+
+
+def _result_row(conn: sqlite3.Connection, result_id: str) -> sqlite3.Row:
+    row = conn.execute("SELECT * FROM asset_results WHERE id = ?", (result_id,)).fetchone()
+    if row is None:
+        raise NotFound("Tentativa de imagem não encontrada.", result_id=result_id)
+    return row
+
+
+def get_asset_result(db: Database, store: MediaStore, result_id: str) -> ImageResultView:
+    with db.read() as conn:
+        row = _result_row(conn, result_id)
+    return _image_views(db, store, row["project_id"], [row])[0]
+
+
+def blocked_references(db: Database, store: MediaStore, project_id: str) -> dict[str, str]:
+    """Imagens importadas de um pacote cuja verificação técnica bloqueia a aprovação (referência → motivo)."""
+    with db.read() as conn:
+        rows = conn.execute(
+            "SELECT * FROM asset_results WHERE project_id = ? ORDER BY created_at, rowid", (project_id,)
+        ).fetchall()
+    latest = {r["reference_id"]: r for r in rows}  # a tentativa mais nova de cada imagem
+    if not latest:
+        return {}
+    views = _image_views(db, store, project_id, list(latest.values()))
+    return {
+        v.reference_id: "; ".join(v.stages.technical.blocking) for v in views if v.stages.technical.blocking
+    }
+
+
+def reference_block(db: Database, store: MediaStore, reference_id: str) -> str | None:
+    with db.read() as conn:
+        row = conn.execute(
+            "SELECT project_id FROM library_references WHERE id = ?", (reference_id,)
+        ).fetchone()
+    return blocked_references(db, store, row["project_id"]).get(reference_id) if row else None
+
+
+def set_asset_receipt(
+    db: Database, store: MediaStore, result_id: str, data: ReceiptIn, actor: str, actor_kind: str,
+    source: str = "formulario",
+) -> ImageResultView:  # fmt: skip
+    """Grava o recibo da execução desta tentativa (o anterior fica no histórico). Não aprova nada."""
+    view = get_asset_result(db, store, result_id)
+    allowed = (
+        [r.file for r in view.stages.received.requested.references if r.file]
+        if view.stages.received.requested
+        else []
+    )
+    receipt = receipt_record(data, source, actor, actor_kind, utc_now(), "image", allowed)
+    with db.transaction() as conn:
+        row = _result_row(conn, result_id)
+        conn.execute(
+            "UPDATE asset_results SET receipt_json = ?, attempt = COALESCE(?, attempt) WHERE id = ?",
+            (dumps(receipt.model_dump()), receipt.attempt, result_id),
+        )
+        record_history(
+            conn, row["project_id"], "asset_result_receipt",
+            f"Recibo da execução de {view.label} ({'JSON' if source == 'json' else 'formulário'}), informado por {actor} "
+            f"({'agente' if actor_kind == 'agent' else 'usuário'}). O recibo não aprova.",
+            actor, subject_type="asset_result", subject_id=result_id,
+            details={"receipt": receipt.model_dump(), "previous": json.loads(row["receipt_json"]) if row["receipt_json"] else None},
+            now=receipt.at,
+        )  # fmt: skip
+    return get_asset_result(db, store, result_id)
+
+
+def review_asset_result(
+    db: Database, store: MediaStore, result_id: str, data: ReviewIn, actor: str, actor_kind: str
+) -> ImageResultView:
+    """Revisão audiovisual da imagem: grava os critérios e decide a imagem na Biblioteca (com o tipo do ator)."""
+    from ..domain.models import Decision, SubjectType  # noqa: PLC0415
+    from .service import record_library_decision  # noqa: PLC0415
+
+    if actor_kind not in ("human", "agent"):
+        raise InvalidOperation("Tipo de ator inválido.", code="invalid_actor_kind")
+    view = get_asset_result(db, store, result_id)
+    if view.reference_revision is None:
+        raise InvalidOperation("A imagem desta tentativa saiu da Biblioteca.", code="reference_removed")
+    if data.decision == "approved" and view.stages.technical.blocking:
+        raise InvalidOperation(
+            "A verificação técnica bloqueia a aprovação: " + "; ".join(view.stages.technical.blocking) + ".",
+            code="technical_block", blocking=view.stages.technical.blocking,
+        )  # fmt: skip
+    criteria = check_criteria(data.criteria, "image", False)
+    outcome = record_library_decision(
+        db, store, SubjectType.LIBRARY_REFERENCE, view.reference_id, data.expected_revision,
+        Decision.APPROVED if data.decision == "approved" else Decision.REJECTED, actor, data.note,
+    )  # fmt: skip
+    with db.transaction() as conn:
+        if outcome.recorded:
+            conn.execute(
+                "INSERT OR REPLACE INTO decision_actor_kinds (decision_id, actor_kind) VALUES (?, ?)",
+                (outcome.decision.id, actor_kind),
+            )
+        conn.execute("UPDATE asset_results SET review_json = ? WHERE id = ?", (dumps(criteria), result_id))
+        labels = dict(criteria_keys("image", False))
+        pending = [labels[k].lower() for k, c in criteria.items() if c["status"] == "nao_avaliado"]
+        record_history(
+            conn, view.project_id, "asset_result_reviewed",
+            f"{view.label}: imagem {'aprovada' if data.decision == 'approved' else 'rejeitada'} por {actor} "
+            f"({'agente' if actor_kind == 'agent' else 'usuário'})"
+            + (f"; critérios não avaliados: {', '.join(pending)}" if pending else "") + ".",
+            actor, subject_type="asset_result", subject_id=result_id,
+            details={"decision": data.decision, "criteria": criteria, "actor_kind": actor_kind, "note": data.note},
+        )  # fmt: skip
+    return get_asset_result(db, store, result_id)
+
+
+def apply_asset_receipt_document(
+    db: Database, store: MediaStore, project_id: str, doc: ReceiptDocument, actor: str, actor_kind: str
+) -> ImageResultView:
+    """Recibo em JSON de uma imagem: confere projeto, pacote, item, revisão da ficha/aparência e o SHA-256."""
+    if doc.project_id != project_id:
+        raise InvalidOperation("O recibo é de outro projeto.", code="receipt_project")
+    with db.read() as conn:
+        row = conn.execute(
+            "SELECT * FROM asset_exports WHERE project_id = ? AND code = ?", (project_id, doc.package.lower())
+        ).fetchone()
+        if row is None:
+            raise InvalidOperation(f"O pacote {doc.package} não é deste projeto.", code="receipt_package")
+        export = _view(row)
+        item = next((i for i in export.items if i.code == doc.item.upper()), None)
+        if item is None:
+            raise InvalidOperation(
+                f"O pacote {export.code} não tem o item {doc.item.upper()}.", code="receipt_item"
+            )
+        wanted = {
+            "entity": item.entity_revision,
+            **({"variant": item.variant_revision} if item.variant_id else {}),
+        }
+        if dict(doc.revision) != wanted:
+            raise InvalidOperation(
+                f"A revisão do recibo ({dict(doc.revision)}) não é a do item no pacote ({wanted}).",
+                code="receipt_revision",
+            )
+        found = conn.execute(
+            "SELECT r.id FROM asset_results r JOIN assets a ON a.id = r.asset_id WHERE r.export_id = ? "
+            "AND r.item_code = ? AND a.sha256 = ?",
+            (export.id, item.code, doc.file.sha256.lower()),
+        ).fetchone()
+        if found is None:
+            raise InvalidOperation(
+                f"Nenhuma imagem importada para {item.code} do pacote {export.code} tem esse SHA-256: importe a imagem "
+                "antes do recibo.",
+                code="receipt_file",
+            )
+    return set_asset_receipt(db, store, found["id"], doc.receipt, actor, actor_kind, source="json")

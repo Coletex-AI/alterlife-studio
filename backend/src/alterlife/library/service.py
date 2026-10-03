@@ -1348,6 +1348,15 @@ def record_library_decision(
     if not actor:
         raise InvalidOperation("Decisões precisam identificar o revisor humano.")
     note = (note or "").strip() or None
+    if subject_type == SubjectType.LIBRARY_REFERENCE and decision == Decision.APPROVED:
+        # Imagem gerada fora a partir de um pacote: item desatualizado ou orientação errada não aprova.
+        from .asset_prompts import reference_block  # noqa: PLC0415 - evita ciclo
+
+        reason = reference_block(db, store, subject_id)
+        if reason:
+            raise InvalidOperation(
+                f"A verificação técnica bloqueia a aprovação desta imagem: {reason}.", code="technical_block"
+            )
     with db.transaction() as conn:
         if subject_type == SubjectType.LIBRARY_ENTITY:
             row = _entity_row(conn, subject_id)
