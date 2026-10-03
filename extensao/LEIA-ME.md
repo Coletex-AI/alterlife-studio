@@ -3,7 +3,7 @@
 | Pasta | O que é |
 | --- | --- |
 | [`original/ELTON-FLOW-v1.5.3/`](original/ELTON-FLOW-v1.5.3/) | Cópia **intacta** da ELTON FLOW 1.5.3, de [Elton Machado](https://www.youtube.com/@eltonmachadoIA), como veio no pacote do usuário (`integracao-flow-1.5.3-para-claude.zip`). Os SHA-256 de cada arquivo estão em [`original/ELTON-FLOW-v1.5.3.sha256`](original/ELTON-FLOW-v1.5.3.sha256) e o `.gitattributes` guarda os bytes como estão. Não é a pasta "v2" do usuário (aquela é a versão 1.3.4). |
-| [`alterlife-flow/`](alterlife-flow/) | **AlterLife Flow 1.5.3-alterlife.5**: versão adaptada, num lugar separado, que fala com o estúdio. É a que se instala para usar a fila e a inspeção da tela. |
+| [`alterlife-flow/`](alterlife-flow/) | **AlterLife Flow 1.5.3-alterlife.6**: versão adaptada, num lugar separado, que fala com o estúdio. É a que se instala para usar a fila e a inspeção da tela. |
 
 **Navegador:** por enquanto, o caminho é a extensão no **Microsoft Edge**, onde a conta do Flow já está logada.
 - **CDP fora:** o Google recusa o login no perfil separado do Chrome que o modo CDP pede.
@@ -108,7 +108,7 @@ vincular de novo.
 8. Um envio em andamento fica com quem o enviou. Se a extensão (ou o Chrome) que enviou sumiu, **Procurar de novo**
    libera a busca para outro consumidor da mesma fila, sem reenviar.
 
-## Fila de pacotes de imagens (modo direto do Flow) — versão 1.5.3-alterlife.5
+## Fila de pacotes de imagens (modo direto do Flow) — versão 1.5.3-alterlife.6
 
 Testada só com o Flow simulado; o primeiro envio real será um teste de 1 item. Usa a **caixa da grade com o Agente
 desligado** (não a conversa do Agente). A versão anterior (modo Agente, `agent.js`) saiu.
@@ -134,8 +134,13 @@ desligado** (não a conversa do Agente). A versão anterior (modo Agente, `agent
   soltar na caixa, depois colar no campo, depois “Enviar mídia” (com a escolha de arquivo capturada, sem abrir a
   janela do Windows). Seleciona, “Incluir no comando” se preciso, +1 anexo e imagem carregada. O método que funcionou
   aparece no item; se nenhum funcionar, para antes do envio e o item oferece **Tentar de novo (nada foi gasto)**;
-- cola o texto do item e guarda a linha de base da grade;
-- avisa o estúdio e só então clica **uma vez** em “Iniciar geração”. **Clicar já gera e gasta**;
+- cola o texto do item (conferido também no estado do editor) e guarda a linha de base da grade;
+- avisa o estúdio e só então clica **uma vez** em “Iniciar geração”, como um clique de mouse completo. **Clicar já
+  gera e gasta**. Sem sinal de aceite e com nada mudado, tenta Enter no campo uma vez. Se ainda assim nada mudar
+  (texto e anexo na caixa, grade igual), a tentativa fica **“não aceito pelo Flow (nada enviado)”**: limpe a caixa à
+  mão e clique em **Iniciar** (ou **Tentar de novo**);
+- o menu do “Gatilho de configurações” abre só para ler (uma vez por carregamento da página, e de novo se o gatilho ou
+  os anexos mudarem); a leitura é reaproveitada;
 - espera os blocos novos e abre cada um no editor da mídia. O histórico precisa trazer o texto completo e os anexos na
   ordem;
 - baixa o arquivo exibido (endereço assinado) e volta para a grade.

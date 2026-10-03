@@ -1776,7 +1776,7 @@ export interface AssetRunItemView {
   status_label: string;
   blocked_reason: string | null;
   attempts: AssetAttemptView[];
-  actions: ("retry" | "verify" | "skip")[];
+  actions: ("retry" | "verify" | "skip" | "not_sent")[];
 }
 
 /** Fila do Flow a partir de um pacote de imagens (modo direto do Flow, pela extensão). */

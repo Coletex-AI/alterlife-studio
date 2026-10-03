@@ -536,7 +536,8 @@
       return;
     }
     const comoEntrou = preparo.attached.map((a) => `${a.name}: ${a.metodo}`).join("; ");
-    registrar(`${tarefa.file_prefix}: ${preparo.attached.length} imagem(ns) de apoio na caixa, carregada(s) (${comoEntrou}); texto conferido.`, "ok");
+    const t = preparo.texto || {};
+    registrar(`${tarefa.file_prefix}: ${preparo.attached.length} imagem(ns) de apoio na caixa, carregada(s) (${comoEntrou}); texto por ${t.como || "colar"}, ${t.editor || "conferido na tela"}; “Iniciar geração” habilitado.`, "ok");
     const anexos = preparo.attached.map((a) => ({ index: a.index, sha256: a.sha256, name: a.name, file_id: a.file_id, metodo: a.metodo }));
     if (!(await eventoPacote(tarefa, "ready_to_send", { attached: anexos })).ok) return;
 
@@ -576,8 +577,17 @@
       await eventoPacote(tarefa, "error", { message: "O envio não aconteceu: " + (envio.error || "sem detalhe") + " Confira o Flow antes de pedir outra tentativa." });
       return;
     }
-    if (envio.aceito) await eventoPacote(tarefa, "sent", { message: `Aceito pelo Flow (a caixa esvaziou em ${envio.ms_ate_aceitar} ms).` });
-    else registrar(`${tarefa.file_prefix}: a caixa não esvaziou; vou procurar sem reenviar.`, "aviso");
+    if (envio.aceito) {
+      await eventoPacote(tarefa, "sent", { message: `Aceito pelo Flow por ${envio.como} (${envio.sinal}, em ${envio.ms_ate_aceitar} ms).` });
+      registrar(`${tarefa.file_prefix}: aceito pelo Flow por ${envio.como} (${envio.sinal}).`, "ok");
+    } else if (envio.nao_aceito) {
+      // Nada mudou com o clique nem com o Enter: nada foi enviado, nada gasto; o item pode tentar de novo.
+      await eventoPacote(tarefa, "not_accepted", { message: envio.motivo });
+      registrar(`${tarefa.file_prefix}: ${envio.motivo}. Limpe a caixa do Flow antes de tentar de novo.`, "erro");
+      situacao(`${tarefa.file_prefix}: o Flow não aceitou o envio; nada foi enviado.`, "erro");
+      mostrarTarefa(tarefa, "Não aceito pelo Flow (nada enviado).");
+      return;
+    } else registrar(`${tarefa.file_prefix}: ${envio.motivo || "sem sinal de aceite"}; vou procurar sem reenviar.`, "aviso");
     await procurarPacote(Object.assign({}, tarefa, { baseline: antes.blocos }), flow);
   }
 
@@ -605,6 +615,19 @@
     if (!tarefa.baseline) {
       await eventoPacote(tarefa, "uncertain", { message: "Sem linha de base da grade: não dá para separar os blocos novos." });
       return;
+    }
+    if (!tarefa.accepted) {
+      // Envio sem aceite registrado: se a caixa ainda tem o pedido inteiro e a grade não mudou, o Flow não aceitou.
+      const i = await naAba(flow.aba, { type: "AL_DIR_UNSENT", text: tarefa.text, refs: tarefa.references.length, baseline: tarefa.baseline });
+      if (i.ok && i.intacto) {
+        const motivo = "o Flow não aceitou o envio; nada foi enviado (a caixa ainda tem o texto e os anexos do pedido e a grade não mudou)";
+        const r = await eventoPacote(tarefa, "not_accepted", { message: motivo });
+        if (r.ok) {
+          registrar(`${tarefa.file_prefix}: ${motivo}. Limpe a caixa do Flow antes de tentar de novo.`, "erro");
+          mostrarTarefa(tarefa, "Não aceito pelo Flow (nada enviado).");
+          return;
+        }
+      }
     }
     mostrarTarefa(tarefa, "Esperando o Flow gerar…");
     const esperados = (tarefa.expected && tarefa.expected.count) || 1;

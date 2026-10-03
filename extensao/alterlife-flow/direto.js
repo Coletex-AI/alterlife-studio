@@ -53,9 +53,31 @@
   const SUBIR = "subir a imagem de apoio por “Enviar mídia” (captura armada)";
   let capturaArmada = false;
 
+  const habilitado = (b) => !!b && !b.disabled && b.getAttribute("aria-disabled") !== "true";
+
+  /**
+   * Clique como a ELTON FLOW original, que funcionava no Flow: pointerdown, mousedown, pointerup, mouseup e UM click,
+   * com as coordenadas do centro do botão (sem um segundo .click() depois, para não virar dois envios).
+   */
+  function sequenciaDeClique(el) {
+    if (el.scrollIntoView) el.scrollIntoView({ block: "nearest", inline: "nearest" });
+    const r = el.getBoundingClientRect();
+    const comum = {
+      bubbles: true, cancelable: true, composed: true, view: window,
+      clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, button: 0, buttons: 1,
+    };  // prettier-ignore
+    const Ponteiro = typeof PointerEvent === "function" ? PointerEvent : MouseEvent;
+    const ponteiro = { pointerId: 1, pointerType: "mouse", isPrimary: true };
+    el.dispatchEvent(new Ponteiro("pointerdown", { ...comum, ...ponteiro }));
+    el.dispatchEvent(new MouseEvent("mousedown", comum));
+    el.dispatchEvent(new Ponteiro("pointerup", { ...comum, ...ponteiro, buttons: 0 }));
+    el.dispatchEvent(new MouseEvent("mouseup", { ...comum, buttons: 0 }));
+    el.dispatchEvent(new MouseEvent("click", { ...comum, buttons: 0 }));
+  }
+
   /**
    * Único lugar que clica. Recusa a lista proibida (“Enviar mídia” só com a captura armada); o botão de enviar só com
-   * o motivo “enviar”.
+   * o motivo “enviar”, e com a sequência completa de ponteiro e mouse.
    */
   function clicar(el, motivo) {
     if (!el) throw new Error("não achei o elemento para " + motivo);
@@ -66,7 +88,22 @@
     if (ehEnviar !== (motivo === "enviar")) {
       throw new Error(ehEnviar ? `recusei clicar no botão de enviar fora do envio (${motivo})` : "o botão de envio não é o esperado");
     }
-    el.click();
+    if (ehEnviar) sequenciaDeClique(el);
+    else el.click();
+  }
+
+  /** Enter no campo do comando, com o cursor no fim (a alternativa da original). Usado no máximo uma vez por envio. */
+  function enterNoCampo(ed) {
+    ed.focus();
+    const sel = window.getSelection();
+    const range = document.createRange();
+    range.selectNodeContents(ed);
+    range.collapse(false);
+    sel.removeAllRanges();
+    sel.addRange(range);
+    for (const tipo of ["keydown", "keypress", "keyup"]) {
+      ed.dispatchEvent(new KeyboardEvent(tipo, { key: "Enter", code: "Enter", keyCode: 13, which: 13, bubbles: true, cancelable: true, composed: true }));
+    }
   }
 
   function fecharMenu() {
@@ -136,8 +173,9 @@
       anexos: anexos(box).length,
       anexos_carregados: anexos(box).every(anexoCarregado),
       enviar_disponivel: !!botao && !botao.disabled,
-      // Linha de base: blocos carregados + quantos blocos com falha já havia (blocos sem imagem não têm chave estável).
-      blocos: blocos().filter((b) => b.carregado && !b.falha).map((b) => b.key)
+      // Linha de base: blocos com imagem (carregada ou não: a grade carrega aos poucos) + quantos blocos com falha já
+      // havia (blocos sem imagem não têm chave estável).
+      blocos: blocos().filter((b) => !b.falha && !b.key.startsWith("sem-imagem:")).map((b) => b.key)
         .concat([FALHAS_ANTES + blocos().filter((b) => b.falha).length]),
       blocos_em_progresso: blocos().filter((b) => b.progresso).length,
     };
@@ -156,6 +194,25 @@
     };
   }
 
+  // Leituras feitas pelo menu do gatilho. Reaproveitadas enquanto o gatilho mostrar o mesmo (modelo, ícone do
+  // formato, quantidade), com os mesmos anexos na caixa e o Agente igual: o menu não abre a cada leitura.
+  const leituras = new Map();
+  const LEITURA_VALE_MS = 10 * 60 * 1000;
+
+  /** O menu do gatilho, aberto à vista. */
+  const menuDoGatilho = () =>
+    Array.from(document.querySelectorAll(".cdk-overlay-pane [role='dialog'], .cdk-overlay-pane mat-menu-content, .cdk-overlay-pane .settings, .cdk-overlay-pane"))
+      .find((m) => visivel(m) && /(16:9|9:16)/.test(textOf(m))) || null;
+
+  /** Fecha o menu do gatilho e confere que fechou: Esc/fundo; se continuar aberto, o próprio gatilho (alterna). */
+  async function fecharGatilho(gatilho, menu) {
+    const fechado = () => !menu.isConnected || !visivel(menu);
+    fecharMenu();
+    if (await esperar(fechado, 1500, 100)) return true;
+    clicar(gatilho, "fechar o gatilho de configurações");
+    return !!(await esperar(fechado, 1500, 100));
+  }
+
   async function lerConfiguracoes() {
     const box = caixa();
     const agente = agenteLigado(box);
@@ -163,33 +220,55 @@
     const gatilho = box.querySelector(S.settingsTrigger);
     if (!gatilho) throw new Error("não achei o “Gatilho de configurações” na caixa da grade");
     let lido = lerTexto(textOf(gatilho));
-    let custo = (norm(textOf(box)).match(S.credits) || []);
+    let custo = norm(textOf(box)).match(S.credits) || [];
     let fonte = "gatilho";
-    if (!lido.mode || !lido.aspect || !lido.count || !lido.model || !custo.length) {
-      // Abre o menu do gatilho só para LER (modo, formato, quantidade, modelo, custo) e fecha com Esc.
-      clicar(gatilho, "abrir o gatilho de configurações (só leitura)");
-      const menu = await esperar(() => document.querySelector(".cdk-overlay-pane [role='dialog'], .cdk-overlay-pane mat-menu-content, .cdk-overlay-pane .settings, .cdk-overlay-pane"), 4000);
-      if (menu) {
-        const botoes = Array.from(menu.querySelectorAll("button, [role='tab'], [role='radio'], [role='option'], mat-button-toggle"));
-        const marcado = (re) => botoes.find((b) => re.test(norm(textOf(b))) && selecionado(b));
-        const modo = marcado(/^(imagem|v[íi]deo)$/i);
-        const formato = botoes.find((b) => ASPECTS.includes((textOf(b).match(/(16:9|4:3|1:1|3:4|9:16)/) || [])[1]) && selecionado(b));
-        const qtd = marcado(/^x[1-4]$/i);
-        const doMenu = lerTexto(textOf(menu));
-        lido = {
-          mode: modo ? (/imagem/i.test(textOf(modo)) ? "Imagem" : "Vídeo") : lido.mode,
-          aspect: formato ? (textOf(formato).match(/(16:9|4:3|1:1|3:4|9:16)/) || [])[1] : lido.aspect,
-          count: qtd ? Number(norm(textOf(qtd)).slice(1)) : lido.count,
-          model: lido.model || doMenu.model,
-        };
-        custo = custo.length ? custo : norm(textOf(menu)).match(S.credits) || [];
-        fonte = "gatilho e menu";
+    const chave = [norm(textOf(gatilho)), anexos(box).length, agente].join("|");
+    const completo = () => lido.mode && lido.aspect && lido.count && lido.model && custo.length;
+    // Nano Banana só gera imagem: o modo vem do modelo quando não dá para ler a aba marcada.
+    const inferirModo = () => {
+      if (!lido.mode && /nano banana/i.test(lido.model || "")) {
+        lido.mode = "Imagem";
+        fonte += " (modo pelo modelo)";
       }
-      fecharMenu();
-      await esperar(() => !document.querySelector(".cdk-overlay-pane .settings, .cdk-overlay-backdrop"), 3000);
+    };
+    inferirModo();
+    let aviso = null;
+    if (!completo()) {
+      const guardada = leituras.get(chave);
+      if (guardada && Date.now() - guardada.em < LEITURA_VALE_MS) {
+        lido = Object.assign({}, guardada.lido);
+        custo = guardada.custo;
+        fonte = "última leitura do menu (o gatilho não mudou)";
+      } else {
+        // Abre o menu do gatilho só para LER (modo, formato, quantidade, modelo, custo) e fecha conferindo.
+        clicar(gatilho, "abrir o gatilho de configurações (só leitura)");
+        const menu = await esperar(menuDoGatilho, 4000);
+        if (menu) {
+          const botoes = Array.from(menu.querySelectorAll("button, [role='tab'], [role='radio'], [role='option'], mat-button-toggle"));
+          const marcado = (re) => botoes.find((b) => re.test(norm(textOf(b))) && selecionado(b));
+          const modo = marcado(/^(imagem|v[íi]deo)$/i);
+          const formato = botoes.find((b) => ASPECTS.includes((textOf(b).match(/(16:9|4:3|1:1|3:4|9:16)/) || [])[1]) && selecionado(b));
+          const qtd = marcado(/^x[1-4]$/i);
+          const doMenu = lerTexto(textOf(menu));
+          lido = {
+            mode: modo ? (/imagem/i.test(textOf(modo)) ? "Imagem" : "Vídeo") : lido.mode,
+            aspect: formato ? (textOf(formato).match(/(16:9|4:3|1:1|3:4|9:16)/) || [])[1] : lido.aspect,
+            count: qtd ? Number(norm(textOf(qtd)).slice(1)) : lido.count,
+            model: lido.model || doMenu.model,
+          };
+          custo = custo.length ? custo : norm(textOf(menu)).match(S.credits) || [];
+          fonte = "gatilho e menu";
+          inferirModo();
+          if (!(await fecharGatilho(gatilho, menu))) aviso = "o menu do gatilho de configurações ficou aberto; feche à mão";
+          leituras.set(chave, { lido: Object.assign({}, lido), custo, em: Date.now() });
+        } else {
+          fecharMenu();
+          aviso = "o menu do gatilho de configurações não abriu";
+        }
+      }
     }
     return {
-      ok: true, settings: lido, agent_on: agente, fonte,
+      ok: true, settings: lido, agent_on: agente, fonte, message: aviso,
       cost_credits: custo.length ? Number(custo[1]) : null,
       cost_text: custo.length ? custo[0] : null,
     };
@@ -424,8 +503,29 @@
     return { subiu, metodo, file_id: idDoArquivo(img && (img.currentSrc || img.src)) };
   }
 
-  async function colarTexto(box, texto) {
-    const ed = editor(box);
+  const semEspaco = (t) => String(t || "").replace(/\s+/g, "");
+
+  /** Texto que o EDITOR do Flow guarda (ProseMirror), lido no mundo da página pelo service worker; não só a tela. */
+  async function estadoDoEditor() {
+    try {
+      return (await chrome.runtime.sendMessage({ type: "AL_EDITOR_STATE" })) || { ok: false, error: "sem resposta" };
+    } catch (e) {
+      return { ok: false, error: String(e?.message || e) };
+    }
+  }
+
+  function limparCampo(ed) {
+    ed.focus();
+    document.execCommand("selectAll", false);
+    document.execCommand("delete", false);
+  }
+
+  /**
+   * Cola o texto e confere: na tela, no estado do editor (quando dá para ler) e o botão “Iniciar geração” habilitado.
+   * Se a tela mostrar o texto mas o editor não o tiver, refaz pelo caminho de digitação (insertText), uma vez.
+   */
+  async function colarTexto(texto) {
+    const ed = editor(caixa());
     ed.focus();
     const dt = new DataTransfer();
     dt.setData("text/plain", texto);
@@ -434,6 +534,25 @@
     if (!(await esperar(() => norm(textOf(ed)) === norm(texto), 3000))) {
       throw new Error("o texto na caixa não ficou igual ao do pacote");
     }
+    let estado = await estadoDoEditor();
+    let como = "colar";
+    if (estado.ok && estado.estado && semEspaco(estado.texto) !== semEspaco(texto)) {
+      limparCampo(ed);
+      document.execCommand("insertText", false, texto);
+      como = "digitação (insertText)";
+      await sleep(300);
+      estado = await estadoDoEditor();
+      if (norm(textOf(ed)) !== norm(texto) || (estado.ok && estado.estado && semEspaco(estado.texto) !== semEspaco(texto))) {
+        throw new Error("o texto aparece na caixa, mas o editor do Flow não o registrou; nada foi enviado");
+      }
+    }
+    if (!(await esperar(() => habilitado(enviarBotao(caixa())), 3000))) {
+      throw new Error("o texto entrou, mas “Iniciar geração” continua desabilitado; nada foi enviado");
+    }
+    return {
+      como,
+      editor: estado.ok && estado.estado ? `estado do editor conferido (${estado.estado})` : "estado do editor não lido (conferido na tela)",
+    };
   }
 
   async function preparar({ text, refs }) {
@@ -451,11 +570,41 @@
       anexados.push({ index: ref.index, sha256: ref.sha256, name: ref.name, subiu: r.subiu, metodo: r.metodo, file_id: r.file_id });
     }
     if (norm(textOf(editor(caixa())))) throw new Error("apareceu texto na caixa durante os anexos; nada foi enviado");
-    await colarTexto(caixa(), text);
-    return { ok: true, attached: anexados, anexos: anexos(caixa()).length };
+    const texto = await colarTexto(text);
+    return { ok: true, attached: anexados, anexos: anexos(caixa()).length, texto };
   }
 
   // ── envio ─────────────────────────────────────────────────────────────────────────────────────────────────
+
+  /** O que conta para saber se o Flow aceitou: texto e anexos da caixa, blocos da grade, progresso e o botão. */
+  function retrato() {
+    const box = caixa();
+    const ed = editor(box);
+    const todos = blocos();
+    return {
+      texto: ed ? norm(textOf(ed)) : null, anexos: anexos(box).length, n: todos.length,
+      chaves: todos.filter((b) => !b.falha).map((b) => b.key), progresso: todos.filter((b) => b.progresso).length,
+      falhas: todos.filter((b) => b.falha).length, botao: habilitado(enviarBotao(box)),
+    };  // prettier-ignore
+  }
+
+  /** Sinal de que o Flow aceitou: a caixa esvaziou, bloco novo, progresso ou falha nova na grade. */
+  function aceitoDesde(antes) {
+    const agora = retrato();
+    if (!agora.texto) return "a caixa esvaziou";
+    if (agora.n > antes.n || agora.chaves.some((k) => !antes.chaves.includes(k))) return "bloco novo na grade";
+    if (agora.progresso > antes.progresso) return "geração em andamento na grade";
+    if (agora.falhas > antes.falhas) return "falha nova na grade";
+    return null;
+  }
+
+  /** Nada mudou: o mesmo texto e anexos na caixa, a mesma grade, sem progresso, o botão no mesmo estado. */
+  function nadaMudou(antes) {
+    const agora = retrato();
+    return agora.texto === antes.texto && agora.anexos === antes.anexos && agora.n === antes.n &&
+      agora.progresso === antes.progresso && agora.falhas === antes.falhas && agora.botao === antes.botao &&
+      agora.chaves.every((k) => antes.chaves.includes(k));
+  }
 
   async function enviar({ text, refs }) {
     const box = caixa();
@@ -463,11 +612,39 @@
     if (!ed || norm(textOf(ed)) !== norm(text)) throw new Error("o texto da caixa mudou antes do envio; nada foi enviado");
     if (anexos(box).length !== refs || !anexos(box).every(anexoCarregado)) throw new Error("os anexos mudaram ou não carregaram; nada foi enviado");
     const botao = enviarBotao(box);
-    if (!botao || botao.disabled) throw new Error("“Iniciar geração” está indisponível; nada foi enviado");
+    if (!habilitado(botao)) throw new Error("“Iniciar geração” está indisponível; nada foi enviado");
+    const antes = retrato();
     const t0 = performance.now();
     clicar(botao, "enviar");
-    const aceito = await esperar(() => !norm(textOf(editor(caixa()) || ed)), 15000, 100);
-    return { ok: true, aceito: !!aceito, ms_ate_aceitar: aceito ? Math.round(performance.now() - t0) : null };
+    let como = "clique (sequência completa)";
+    let sinal = await esperar(() => aceitoDesde(antes), 8000, 100);
+    if (!sinal && nadaMudou(antes)) {
+      // Nada aconteceu com o clique: uma vez, Enter no campo (a alternativa da original).
+      como = "Enter no campo";
+      enterNoCampo(editor(caixa()) || ed);
+      sinal = await esperar(() => aceitoDesde(antes), 8000, 100);
+    }
+    const ms = Math.round(performance.now() - t0);
+    if (sinal) return { ok: true, aceito: true, como, sinal, ms_ate_aceitar: ms };
+    if (nadaMudou(antes)) {
+      return {
+        ok: true, aceito: false, nao_aceito: true, como,
+        motivo: "o Flow não aceitou o envio; nada foi enviado (clique e Enter sem efeito: o texto e os anexos continuam " +
+          "na caixa, a grade não mudou e não há progresso)",
+      };  // prettier-ignore
+    }
+    return { ok: true, aceito: false, nao_aceito: false, como, motivo: "a caixa mudou sem sinal claro de envio" };
+  }
+
+  /** Verificação (sem clicar): a caixa ainda tem o pedido inteiro e a grade não mudou → o envio não foi aceito. */
+  function intacto({ text, refs, baseline }) {
+    const box = caixa();
+    const ed = editor(box);
+    const r = resultados({ baseline });
+    return {
+      ok: true,
+      intacto: !!ed && norm(textOf(ed)) === norm(text) && anexos(box).length === refs && !r.novos.length && !r.em_progresso && !r.falha,
+    };
   }
 
   // ── resultados: só blocos novos ───────────────────────────────────────────────────────────────────────────
@@ -572,6 +749,9 @@
         return responder(() => detalhes(message));
       case "AL_DIR_BACK":
         return responder(() => voltar());
+      case "AL_DIR_UNSENT":
+        sendResponse(intacto(message));
+        return;
       default:
         return;
     }

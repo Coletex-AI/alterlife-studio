@@ -116,4 +116,24 @@ describe("fila no Flow a partir de um pacote (modo direto)", () => {
     expect(timings).toHaveTextContent(/clique .* · aceito .* · conferido .* · baixado/);
     expect(timings).not.toHaveTextContent("1º bloco novo");
   });
+
+  it("envio sem aceite e sem bloco novo: a pessoa pode confirmar que nada foi enviado", async () => {
+    const user = userEvent.setup();
+    const attempt = {
+      id: "a1", number: 1, state: "generating", state_label: "gerando", may_have_spent: true, message: null, stage: null, settings_seen: null,
+      attached: [{ name: "alterlife-alba.jpg", metodo: "soltar na caixa" }], results: [],
+      timings: { clique: "2026-10-03T20:25:58Z", aceitacao: null, primeiro_resultado: null, fim: null, download: null }, updated_at: "",
+    };
+    const running = {
+      ...RUN, status: "running", status_label: "em andamento",
+      items: [{ ...RUN.items[0]!, status_label: "gerando", attempts: [attempt], actions: ["verify", "not_sent"] }],
+    } as unknown as AssetRunView;
+    vi.spyOn(api, "assetQueueCurrent").mockResolvedValue(running);
+    vi.spyOn(api, "bridgeStatus").mockResolvedValue(BRIDGE);
+    const itemAction = vi.spyOn(api, "assetQueueItemAction").mockResolvedValue({ ...running, revision: 2 });
+    renderApp(<AssetQueuePanel projectId={PROJECT} exports={[PACK]} onChanged={() => {}} />);
+    expect(await screen.findByTestId("asset-queue-attached")).toHaveTextContent("alterlife-alba.jpg — soltar na caixa");
+    await user.click(screen.getByRole("button", { name: "Nada foi enviado (confirmo)" }));
+    await waitFor(() => expect(itemAction).toHaveBeenCalledWith("r1", "i1", { action: "not_sent", expected_revision: 1 }));
+  });
 });

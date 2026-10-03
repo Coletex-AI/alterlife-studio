@@ -1411,6 +1411,58 @@ do lote. Backups automáticos: `studio-v20-20261003T040118Z` antes da migração
   04/05 desatualizados). Ficaram fora desta validação.
 - **Outras 33 cenas:** sem leitura; a esteira mostra "a esteira não inventa a cena".
 
+### Segundo envio real: subida ok, clique de enviar não aceito; envio corrigido (03/10/2026) — SÓ FLOW SIMULADO
+
+**O que aconteceu no envio real** (conta de teste, fila `8adf3516`, R02):
+- **O que funcionou:** a imagem de apoio subiu por **“soltar na caixa”** (arquivo e nome certos), e o texto entrou.
+- **Onde parou:** o clique em “Iniciar geração” (20:25:58Z) não foi aceito. A caixa não esvaziou e não apareceu bloco
+  novo (`14.png`).
+- **Como a fila ficou:** “gerando”, com “pode ter gastado”; depois de 6 min de observação, “incerto”.
+- **Causa provável:** `el.click()` simples. A ELTON FLOW original clicava com a sequência completa de ponteiro e mouse.
+- **Por que você precisou criar outra fila:** na fila anterior, “Iniciar” foi clicado sem “Tentar de novo”. O único
+  item estava “terminado”, a fila não achou nada para enviar e **se deu por concluída** (20:25:02). Depois, só dava
+  para pular o item.
+- **Relato do usuário:** a janela de configurações (`15.png`) abria sozinha. Era a leitura da caixa a cada 20 s: o
+  gatilho não mostra formato, modo e custo, então o menu era aberto toda vez para ler.
+
+**Corrigido**
+- **Extensão `1.5.3-alterlife.6`, `direto.js`:**
+  - **Clique:** o de enviar usa a sequência completa da original (pointerdown, mousedown, pointerup, mouseup e um
+    click, no centro do botão).
+  - **Sinais de aceite:** caixa vazia, bloco novo, progresso ou falha nova na grade.
+  - **Enter:** em 8 s sem sinal e com nada mudado, Enter no campo **uma vez**.
+  - **Não aceito:** se continuar nada mudado, a tentativa fica “não aceito pelo Flow (nada enviado)”.
+  - **Texto:** conferido também no **estado do editor** (ProseMirror, lido no mundo da página pelo service worker);
+    se só a tela tiver o texto, refaz por digitação uma vez. Exige “Iniciar geração” habilitado.
+  - **Verificação sem clicar:** para um envio sem aceite, se a caixa ainda tem o pedido inteiro e a grade não mudou →
+    não aceito.
+  - **Linha de base:** inclui blocos cuja imagem ainda não carregou.
+  - **Menu do gatilho:** abre só quando o gatilho, os anexos ou o Agente mudam (senão reaproveita a leitura) e confere
+    que fechou. O modo “Imagem” vem do modelo (Nano Banana só gera imagem) quando a aba marcada não é legível.
+- **Estúdio:**
+  - **novo estado final “não aceito pelo Flow (nada enviado)”:** sem gasto possível; pausa com esse motivo e libera
+    “Tentar de novo”. É recusado se o Flow já tinha aceitado ou se já apareceu bloco novo;
+  - **“Iniciar”** devolve à fila os itens que pararam sem gasto possível (erro antes do envio, descartado, não aceito);
+  - **ação “Nada foi enviado (confirmo)”:** a pessoa confirma, numa tentativa enviando, gerando ou incerta sem aceite,
+    sem bloco novo e sem resultado, que nada foi enviado.
+
+**Testado (sem envio real)**
+- **Estúdio:** 12 testes em `test_fila_pacotes.py`; suíte completa com **635 passaram**.
+- **Interface:** **217 passaram**; `tsc` e build ok.
+- **Edge 154 com o Flow simulado** (`05-testar-envio-no-edge.cjs`; o botão do simulado segue o estado do editor, não
+  a tela):
+  - **botão que só responde a pointerdown/pointerup** (click puro ignorado) → enviado pela sequência;
+  - **botão que não responde, só Enter** → enviado pelo Enter;
+  - **nada responde** → “não aceito pelo Flow (nada enviado)”, pode ter gastado: não, 0 envios. Depois, caixa limpa e
+    **Iniciar sem “Tentar de novo”** → o item voltou e foi enviado (tentativa 2, “confere”);
+  - em todas: texto idêntico, 768×1376 “confere”, zero cliques proibidos, nenhum pedido para a rede;
+  - **menu do gatilho aberto 2 vezes por carregamento da página** (sem anexo e com anexo), em vez de a cada 20 s.
+- **Correção da tentativa real ensaiada numa cópia dos dados:** `06-corrigir-tentativa-nao-aceita.py` levou o R02 de
+  “incerto” para “não aceito pelo Flow (nada enviado)”, com “Tentar de novo”.
+
+**Não conferido no Flow real:** se o Flow aceita a sequência de ponteiro (ou o Enter) feita pela extensão, e se o
+ProseMirror do Flow expõe o estado para a conferência.
+
 ### Primeiro envio real parado na subida da imagem de apoio; subida corrigida (03/10/2026) — SÓ FLOW SIMULADO
 
 **O que aconteceu no envio real** (conta de teste no Edge, fila `2ba76e` só R02):

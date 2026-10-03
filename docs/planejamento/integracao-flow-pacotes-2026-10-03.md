@@ -279,8 +279,16 @@ gerador, e o histórico da mídia guarda o comando. **Um caminho só:** o modo A
      carregados e quantos blocos com falha já havia. Se houver geração em andamento na grade, para.
 4. **“Vou enviar”:**
    - o estúdio confere item, imagens, projeto, linha de base, fila em andamento e custo;
-   - só com o aceite a extensão clica **uma vez** em “Iniciar geração”;
-   - a caixa esvaziar = aceito. Daí em diante nada é reenviado sozinho.
+   - só com o aceite a extensão clica **uma vez** em “Iniciar geração”, com a sequência completa da ELTON FLOW
+     original (pointerdown, mousedown, pointerup, mouseup e um click, no centro do botão). O `el.click()` simples não
+     foi aceito no 2º envio real (`1.5.3-alterlife.6`);
+   - aceito = a caixa esvaziou, ou bloco novo, progresso ou falha nova na grade;
+   - em 8 s sem sinal e com **nada mudado**, tenta **uma vez** Enter no campo;
+   - continuando nada mudado (texto e anexos na caixa, grade igual, sem progresso), a tentativa fica **“não aceito
+     pelo Flow (nada enviado)”**: sem gasto possível, a fila pausa e o item pode tentar de novo;
+   - daí em diante nada é reenviado sozinho.
+   - **Texto:** além da tela, a extensão confere o estado do editor (ProseMirror, lido no mundo da página) e o botão
+     habilitado pelo texto.
 5. **Conclusão, sem espera fixa:**
    - só os **blocos novos** da grade contam;
    - concluído = blocos novos na quantidade pedida, carregados, sem progresso nem falha, e “Baixar mídia” disponível no

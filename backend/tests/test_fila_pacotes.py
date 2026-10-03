@@ -263,6 +263,84 @@ def test_erro_antes_do_envio_nao_conta_e_permite_tentar_de_novo(settings, db, st
     assert view["attached"][0]["file_id"] == "ref-0"
 
 
+def test_iniciar_de_novo_sem_tentar_de_novo_devolve_o_item_sem_gasto(settings, db, store, piloto):  # noqa: F811
+    # O caso do envio real: erro antes do envio e, em vez de “Tentar de novo”, “Iniciar”. Antes a fila se dava por
+    # concluída sem enviar nada; agora o item volta à fila.
+    client, ext, export, _ = _setup(settings, db, store, piloto)
+    run = _probe(ext, _create(client, piloto, export))
+    assert _start(client, run).status_code == 200
+    task = ext.post("pacotes/proxima").json()["task"]
+    assert _event(ext, task, "checking")["ok"]
+    _event(ext, task, "error", message="não achei a entrada de arquivo do seletor de recursos")
+    run = client.get(f"/api/projects/{piloto}/fila-pacote").json()
+    run = _start(client, run).json()
+    assert run["status"] == "running" and run["items"][0]["status_label"] == "nova tentativa pedida"
+    again = ext.post("pacotes/proxima").json()
+    assert again["action"] == "send" and again["task"]["attempt_number"] == 2
+
+
+def test_envio_nao_aceito_pelo_flow_nao_conta_e_libera_tentar_de_novo(settings, db, store, piloto):  # noqa: F811
+    client, ext, export, _ = _setup(settings, db, store, piloto)
+    task = _running_task(client, ext, piloto, export)  # já avisou “vou enviar” (pode ter gastado)
+    assert ext.post("pacotes/proxima").json()["task"]["accepted"] is False
+    answer = _event(ext, task, "not_accepted", message="o Flow não aceitou o envio; nada foi enviado")
+    assert answer["ok"] and answer["state"] == "not_accepted"
+    run = client.get(f"/api/projects/{piloto}/fila-pacote").json()
+    attempt = run["items"][0]["attempts"][-1]
+    assert run["status"] == "paused" and "não aceitou o envio" in run["pause_reason"]
+    assert attempt["state_label"] == "não aceito pelo Flow (nada enviado)" and not attempt["may_have_spent"]
+    assert "retry" in run["items"][0]["actions"]
+    # Iniciar de novo já devolve o item (sem precisar de outra fila).
+    run = _start(client, run).json()
+    second = ext.post("pacotes/proxima").json()
+    assert second["action"] == "send" and second["task"]["attempt_number"] == 2
+    # Depois de aceito (a caixa esvaziou), “não aceito” é recusado.
+    _ready(ext, second["task"])
+    sending = {"flow_project": FLOW_PROJECT, "baseline": ["antigo-1"], "cost_credits": 0}
+    assert _event(ext, second["task"], "sending", **sending)["ok"]
+    assert _event(ext, second["task"], "sent", message="caixa esvaziou")["ok"]
+    refused = _event(ext, second["task"], "not_accepted", message="x")
+    assert refused["abort"] and refused["state"] == "sent"
+
+
+def test_pessoa_confirma_que_nada_foi_enviado_numa_tentativa_presa_em_gerando(settings, db, store, piloto):  # noqa: F811
+    # O caso da fila 8adf3516: clique registrado, caixa não esvaziou, nenhum bloco novo; a tentativa ficou “gerando”.
+    client, ext, export, _ = _setup(settings, db, store, piloto)
+    task = _running_task(client, ext, piloto, export)
+    url = f"pacotes/tentativas/{task['attempt_id']}/resultados"
+    assert ext.post(url, {"results": [], "done": False}).json()["state"] == "generating"
+    run = client.get(f"/api/projects/{piloto}/fila-pacote").json()
+    item = run["items"][0]
+    assert "not_sent" in item["actions"] and item["attempts"][-1]["may_have_spent"]
+    run = client.post(
+        f"/api/filas-pacote/{run['id']}/itens/{item['id']}/acao",
+        json={"action": "not_sent", "expected_revision": run["revision"]},
+    ).json()
+    attempt = run["items"][0]["attempts"][-1]
+    assert attempt["state"] == "not_accepted" and not attempt["may_have_spent"]
+    assert "confirmado por" in attempt["message"] and run["status"] == "paused"
+    assert "retry" in run["items"][0]["actions"] and "not_sent" not in run["items"][0]["actions"]
+
+
+def test_incerto_sem_aceite_nem_bloco_novo_vira_nada_enviado(settings, db, store, piloto):  # noqa: F811
+    # Como ficou a fila 8adf3516 depois dos 6 min de observação: “incerto”, 0 bloco novo, sem aceite.
+    client, ext, export, _ = _setup(settings, db, store, piloto)
+    task = _running_task(client, ext, piloto, export)
+    url = f"pacotes/tentativas/{task['attempt_id']}/resultados"
+    assert ext.post(url, {"results": [], "done": False, "final": True}).json()["decision"] == "uncertain"
+    run = client.get(f"/api/projects/{piloto}/fila-pacote").json()
+    item = run["items"][0]
+    assert item["attempts"][-1]["state"] == "uncertain" and "not_sent" in item["actions"]
+    run = client.post(
+        f"/api/filas-pacote/{run['id']}/itens/{item['id']}/acao",
+        json={"action": "not_sent", "expected_revision": run["revision"]},
+    ).json()
+    assert run["items"][0]["attempts"][-1]["state"] == "not_accepted"
+    assert run["pause_reason"].startswith("O Flow não aceitou o envio")
+    # Iniciar (a leitura de há pouco ainda vale) devolve o item à fila, sem outra fila.
+    assert _start(client, run).json()["items"][0]["status_label"] == "nova tentativa pedida"
+
+
 def test_recusa_ou_falha_pausa_sem_reenviar(settings, db, store, piloto):  # noqa: F811
     client, ext, export, _ = _setup(settings, db, store, piloto)
     task = _running_task(client, ext, piloto, export)

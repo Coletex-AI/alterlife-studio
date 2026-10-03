@@ -13,9 +13,9 @@ import { Button, Callout, cx } from "../../components/ui";
 
 const ASPECTS: FlowSettings["aspect"][] = ["9:16", "3:4", "1:1", "4:3", "16:9"];
 const MODELS = ["Nano Banana Pro", "Nano Banana 2", "Nano Banana 2 Lite"];
-const ACTIONS = { retry: "Nova tentativa (gasta crédito)", verify: "Procurar de novo (não gasta)", skip: "Pular" } as const;
+const ACTIONS = { retry: "Nova tentativa (gasta crédito)", verify: "Procurar de novo (não gasta)", skip: "Pular", not_sent: "Nada foi enviado (confirmo)" } as const;
 const AGAIN = "Tentar de novo (nada foi gasto)";
-const PROBLEM = ["error", "failed", "uncertain", "abandoned"];
+const PROBLEM = ["error", "failed", "uncertain", "abandoned", "not_accepted"];
 const TIMINGS = { clique: "clique", aceitacao: "aceito", primeiro_resultado: "1º bloco novo", fim: "conferido", download: "baixado" } as const;
 
 /** O que a leitura da caixa difere do esperado (só para mostrar; quem decide é o estúdio). */

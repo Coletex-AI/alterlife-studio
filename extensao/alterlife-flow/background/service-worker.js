@@ -236,6 +236,28 @@ function armarCapturaDeArquivo(ms) {
   return { ok: true };
 }
 
+/**
+ * Injetada no MAIN world da aba do Flow (fila de pacotes): lê o texto que o EDITOR guarda (ProseMirror, pela
+ * `pmViewDesc` do campo da caixa da grade), para conferir que o texto colado entrou no estado e não só na tela.
+ * Só leitura.
+ */
+function lerEstadoDoEditor() {
+  var caixas = Array.from(document.querySelectorAll("flow-base-prompt-box")).filter(function (b) {
+    return !b.closest("flow-creative-agent-prompt-box") && !b.closest("flow-edit-image-prompt-box") && !b.closest("flow-editor-page");
+  });
+  var campo = null;
+  for (var i = 0; i < caixas.length && !campo; i++) {
+    var c = caixas[i].querySelector("flow-rich-text-editor [contenteditable='true']");
+    if (c && c.getBoundingClientRect().width > 1) campo = c;
+  }
+  if (!campo) return { ok: false, error: "não achei o campo da caixa da grade" };
+  var desc = campo.pmViewDesc;
+  if (desc && desc.node && typeof desc.node.textContent === "string") {
+    return { ok: true, estado: "ProseMirror", texto: desc.node.textContent };
+  }
+  return { ok: true, estado: null };
+}
+
 function desarmarCapturaDeArquivo() {
   if (window.__alterlifeCaptura) window.__alterlifeCaptura.desarmar();
   return { ok: true };
@@ -263,6 +285,18 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     // Inspeção só de leitura: escuta método e caminho por alguns segundos e desfaz.
     chrome.scripting
       .executeScript({ target: { tabId: msg.tabId }, world: "MAIN", func: observarRede, args: [msg.ms || 10000] })
+      .then((results) => sendResponse(results?.[0]?.result || { ok: false, error: "sem resultado" }))
+      .catch((e) => sendResponse({ ok: false, error: String(e?.message || e) }));
+    return true;
+  }
+  if (msg?.type === "AL_EDITOR_STATE") {
+    const tabId = sender.tab?.id;
+    if (!tabId) {
+      sendResponse({ ok: false, error: "sem aba" });
+      return;
+    }
+    chrome.scripting
+      .executeScript({ target: { tabId }, world: "MAIN", func: lerEstadoDoEditor })
       .then((results) => sendResponse(results?.[0]?.result || { ok: false, error: "sem resultado" }))
       .catch((e) => sendResponse({ ok: false, error: String(e?.message || e) }));
     return true;

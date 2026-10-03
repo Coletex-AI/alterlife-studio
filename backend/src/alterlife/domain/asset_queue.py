@@ -20,14 +20,14 @@ AssetRunStatus = Literal["ready", "running", "paused", "stopped", "done"]
 AssetItemState = Literal["waiting", "retry", "skipped", "blocked", "finished"]
 AssetAttemptState = Literal[
     "claimed", "checking", "attaching", "ready_to_send", "sending", "sent", "generating", "retrieving", "importing",
-    "done", "failed", "uncertain", "error", "abandoned",
+    "done", "failed", "uncertain", "error", "abandoned", "not_accepted",
 ]  # fmt: skip
 
 MAX_ASSET_RUN_ITEMS = 20
 # Antes de “sending” nada foi gasto; a partir dele a extensão pode ter clicado em “Iniciar geração”.
 ASSET_PRE_SEND: frozenset[str] = frozenset({"claimed", "checking", "attaching", "ready_to_send"})
 ASSET_IN_FLIGHT: frozenset[str] = frozenset({"sending", "sent", "generating", "retrieving", "importing"})
-ASSET_FINAL: frozenset[str] = frozenset({"done", "failed", "uncertain", "error", "abandoned"})
+ASSET_FINAL: frozenset[str] = frozenset({"done", "failed", "uncertain", "error", "abandoned", "not_accepted"})
 
 ASSET_ATTEMPT_LABELS: dict[str, str] = {
     "claimed": "na vez (nada enviado)",
@@ -44,6 +44,7 @@ ASSET_ATTEMPT_LABELS: dict[str, str] = {
     "uncertain": "incerto",
     "error": "erro",
     "abandoned": "descartado antes de enviar",
+    "not_accepted": "não aceito pelo Flow (nada enviado)",
 }
 ASSET_RUN_LABELS: dict[str, str] = {
     "ready": "pronta (nada enviado)",
@@ -86,7 +87,7 @@ class AssetRunAction(BaseModel):
 
 
 class AssetItemAction(BaseModel):
-    action: Literal["retry", "verify", "skip"]
+    action: Literal["retry", "verify", "skip", "not_sent"]
     expected_revision: int = Field(ge=1)
 
 
@@ -137,7 +138,7 @@ class AssetRunItemView(BaseModel):
     status_label: str
     blocked_reason: str | None
     attempts: list[AssetAttemptView]
-    actions: list[Literal["retry", "verify", "skip"]]
+    actions: list[Literal["retry", "verify", "skip", "not_sent"]]
 
 
 class AssetRunView(BaseModel):
@@ -194,6 +195,7 @@ class AssetBridgeTask(BaseModel):
         default=None, description="Blocos da grade antes do clique (já enviado)."
     )
     submitted_at: str | None = None
+    accepted: bool = Field(default=False, description="O Flow já aceitou o envio (a caixa esvaziou)?")
 
 
 class AssetNextAction(BaseModel):
@@ -220,7 +222,7 @@ class AssetProbe(BaseModel):
 
 class AssetEvent(BaseModel):
     state: Literal["checking", "attaching", "ready_to_send", "sending", "sent", "generating", "failed", "uncertain",
-                   "error"]  # fmt: skip
+                   "error", "not_accepted"]  # fmt: skip
     message: str | None = Field(default=None, max_length=1000)
     settings_seen: dict | None = Field(default=None, description="O que a extensão leu na caixa da grade.")
     agent_on: bool | None = None

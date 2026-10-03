@@ -61,6 +61,8 @@ ACTOR = "extensão AlterLife Flow (fila de pacotes)"
 MAX_RESULTS = 8
 PROBE_EVERY = timedelta(seconds=20)
 PROBE_MAX_AGE = timedelta(minutes=2)  # leitura mais velha que isso não serve para iniciar
+# Tentativas que terminaram sem gasto possível: o item pode tentar de novo sem contar envio.
+RETRY_FREE = ("error", "abandoned", "not_accepted")
 
 
 def normalized(text: str | None) -> str:
@@ -191,9 +193,13 @@ def _actions(item: sqlite3.Row, last: AssetAttemptView | None, used: int, max_at
     if last is not None and (last.state == "uncertain" or last.state in ASSET_IN_FLIGHT
                              or last.state == "error" and last.may_have_spent):  # fmt: skip
         actions.append("verify")
-    if item["state"] == "finished" and last is not None and last.state in ("failed", "uncertain", "error", "done") \
+    if item["state"] == "finished" and last is not None and last.state in ("failed", "uncertain", "error", "done",
+                                                                          "not_accepted") \
             and used < max_attempts:  # fmt: skip
         actions.append("retry")
+    if (last is not None and last.state in ("sending", "generating", "uncertain") and not last.timings.get("aceitacao")
+            and not last.timings.get("primeiro_resultado") and not last.results):  # fmt: skip
+        actions.append("not_sent")  # a pessoa confirma: a caixa não esvaziou e nenhum bloco novo apareceu
     if last is None or last.state not in ASSET_IN_FLIGHT:
         actions.append("skip")
     return actions
@@ -388,10 +394,26 @@ def run_action(db: Database, run_id: str, data: AssetRunAction, actor: str) -> A
             conn.execute(
                 "UPDATE asset_runs SET flow_project = ? WHERE id = ?", (data.flow_project.strip(), run_id)
             )
+            # Item que parou sem gasto possível (erro antes do envio, descartado, não aceito pelo Flow) volta à fila:
+            # iniciar de novo é tentar de novo, sem precisar de outra fila.
+            requeued = []
+            for it in conn.execute(
+                "SELECT * FROM asset_run_items WHERE run_id = ? AND state = 'finished' ORDER BY position",
+                (run_id,),
+            ).fetchall():
+                last = conn.execute(
+                    "SELECT state, may_have_spent FROM asset_attempts WHERE run_item_id = ? ORDER BY number DESC LIMIT 1",
+                    (it["id"],),
+                ).fetchone()
+                if last is not None and not last["may_have_spent"] and last["state"] in RETRY_FREE:
+                    conn.execute("UPDATE asset_run_items SET state = 'retry' WHERE id = ?", (it["id"],))
+                    requeued.append(it["item_code"])
             _set_run(conn, run, "running", None, now)
             cost = seen.get("cost_text") or "custo não indicado pelo Flow"
             text = (f"Fila do pacote iniciada: a extensão pode enviar ao projeto do Flow {data.flow_project.strip()} "
                     f"(gasta créditos; o Flow indicava: {cost}).")  # fmt: skip
+            if requeued:
+                text += f" De volta à fila (pararam antes do envio, nada gasto): {', '.join(requeued)}."
         elif data.action == "pause":
             if status != "running":
                 raise InvalidOperation(f"A fila está {ASSET_RUN_LABELS[status]}.", code="run_state")
@@ -439,6 +461,13 @@ def item_action(db: Database, run_id: str, item_id: str, data: AssetItemAction, 
                 if last is not None and not last.may_have_spent
                 else f"Item {item['item_code']}: nova tentativa pedida (gasta créditos quando a fila andar)."
             )
+        elif data.action == "not_sent":
+            assert last is not None
+            row = conn.execute("SELECT * FROM asset_attempts WHERE id = ?", (last.id,)).fetchone()
+            _not_accepted(conn, row, f"confirmado por {actor} (a caixa do Flow não esvaziou e nenhum bloco novo "
+                                     "apareceu)", now)  # fmt: skip
+            conn.execute(bump, (now, run_id))
+            text = f"Item {item['item_code']}: confirmado que o Flow não aceitou o envio (nada enviado, nada gasto)."
         elif data.action == "verify":
             assert last is not None
             conn.execute(
@@ -483,7 +512,7 @@ def _task(conn: sqlite3.Connection, attempt: sqlite3.Row) -> AssetBridgeTask:
         expected=FlowSettings(**json.loads(run["expected_settings_json"])),
         required_flow_project=run["flow_project"], flow_project=attempt["flow_project"],
         baseline=json.loads(attempt["baseline_json"]) if attempt["baseline_json"] else None,
-        submitted_at=attempt["submitted_at"],
+        submitted_at=attempt["submitted_at"], accepted=bool(attempt["accepted_at"]),
     )  # fmt: skip
 
 
@@ -703,6 +732,8 @@ ALLOWED_FROM: dict[str, set[str]] = {
     "failed": {"sending", "sent", "generating"},
     "uncertain": {"sending", "sent", "generating", "retrieving"},
     "error": set(ASSET_PRE_SEND) | set(ASSET_IN_FLIGHT),
+    # Só antes de o Flow aceitar (a caixa não esvaziou) e sem bloco novo: ver record_event.
+    "not_accepted": {"sending", "sent", "generating"},
 }
 
 
@@ -846,6 +877,16 @@ def record_event(
                 pause="O Flow recusou ou falhou um pedido. Veja o item.",
             )
             return AssetEventAnswer(ok=True, state="failed", message=message)
+        if event.state == "not_accepted":
+            if attempt["accepted_at"] or attempt["first_result_at"]:
+                return AssetEventAnswer(
+                    ok=False, state=state, abort=True,
+                    message="O Flow já aceitou este envio ou já apareceu bloco novo: não dá para dizer que nada foi enviado.",
+                )  # fmt: skip
+            _not_accepted(conn, attempt, event.message or "o Flow não aceitou o envio; nada foi enviado", now)
+            return AssetEventAnswer(
+                ok=True, state="not_accepted", message=ASSET_ATTEMPT_LABELS["not_accepted"]
+            )
         if event.state == "uncertain":
             message = (f"{event.message or 'Sem confirmação do resultado.'} Pode ter gerado (e gasto crédito). Nada foi "
                        "reenviado: procure de novo ou peça outra tentativa.")  # fmt: skip
@@ -858,6 +899,20 @@ def record_event(
         _finish(conn, attempt, "error", message, now, stage=state,
                 pause=f"Erro na extensão no item {item['item_code']}: {message}")  # fmt: skip
         return AssetEventAnswer(ok=True, state="error", message=message)
+
+
+def _not_accepted(conn: sqlite3.Connection, attempt: sqlite3.Row, reason: str, now: str) -> None:
+    """O Flow não aceitou o clique: nada foi enviado, nada pode ter sido gasto; o item pode tentar de novo."""
+    pause = "O Flow não aceitou o envio; nada foi enviado. Limpe a caixa do Flow e use “Tentar de novo” ou Iniciar."
+    conn.execute("UPDATE asset_attempts SET may_have_spent = 0 WHERE id = ?", (attempt["id"],))
+    _finish(conn, attempt, "not_accepted", f"Não aceito pelo Flow (nada enviado): {reason}", now, stage="envio",
+            pause=pause)  # fmt: skip
+    # Já pausada (ex.: estava “incerto”): o motivo da pausa passa a ser este.
+    _, run = _item_run(conn, attempt)
+    conn.execute(
+        "UPDATE asset_runs SET pause_reason = ?, updated_at = ? WHERE id = ? AND status = 'paused'",
+        (pause, now, run["id"]),
+    )
 
 
 def _check_result(result, text: str, refs: int, attached_ids: list[str] | None) -> str:
