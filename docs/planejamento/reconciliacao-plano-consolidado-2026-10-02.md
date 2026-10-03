@@ -1,4 +1,4 @@
-# Reconciliação do plano consolidado com o código (02/10/2026, noite; revisada em 03/10/2026, com a esteira entregue)
+# Reconciliação do plano consolidado com o código (02/10/2026, noite; revisada em 03/10/2026, com a esteira e a adaptação entregues)
 
 Plano: `entrega-claude/PLANO-CONSOLIDADO-ALTERLIFE-2026-10-02.md` (o arquivo é de 15:34; o código abaixo é posterior).
 A coluna "Estado" vem do código e dos testes desta data, não do plano. "Testado" quer dizer teste automatizado ou
@@ -56,13 +56,29 @@ Estado conferido na revisão integrada de 03/10/2026 (código, testes e percurso
 | 0 e 1: material exportado fiel, limites por modelo, essenciais, perfil Omni | Feito e testado (tabela acima) |
 | Complemento da 1: revisão agrupada e autonomia | Revisão em conjunto e esteira feitas; os **três modos (manual/lote/delegado)** com delegação registrada e revogável **não feitos** |
 | 2: entendimento do vídeo e Biblioteca assistida | **Feita**, incluindo o pacote sem MCP, o teste às cegas e a esteira |
-| 3: assets novos e adaptação de um bloco | **Parcial.** Existe: fichas com identidade e aparências; imagem de referência por aparência; prompt de imagem por item com dependência da aparência principal (`library/asset_prompts.py`, pacote e importação da imagem gerada); modo adaptação na exportação (sem frame nem recorte do original); continuidade por aparência no prompt. **Falta:** a camada de adaptação (papel → item nosso), a reutilização entre projetos, a propagação da troca de personagem para texto, falas e objetos, a detecção de traços do original no texto e o percurso na esteira |
+| 3: assets novos e adaptação de um bloco | **Feita para um trecho (03/10/2026), sem imagens nem vídeo reais.** Projeto derivado, decisões por papel com aparências e traços, cópia de item de outro projeto com origem, glossário e detector de traços do original, propagação para elenco, ação, falas e objetos, etapa de imagens e pacote único do trecho, percorridos pela Esteira nas cenas 06–08 (ver seção abaixo e o STATUS). **Fica:** gerar as imagens e o vídeo; a lacuna de dependência das imagens principais na Esteira; as ressalvas de clareza |
 | 4: teste real curto (gerar, importar, revisar, montar) | **Não iniciada para a novela**: nenhum vídeo gerado nem validado; o piloto teve gerações reais em 02/10 (sem aprovação) |
 | Ensaio reforçado (projeto novo só pelo frontend) | Não iniciado; fonte a escolher pelo usuário |
 | Gate das 17 rules | Não iniciado |
 | Validação no Windows acumulada (atualizador com cópia real, CapCut real, Flow real) | Pendente, no final |
 
-## Próxima entrega — adaptação com elenco próprio ou reutilizado (proposta, não iniciada)
+## Adaptação com elenco próprio ou reutilizado — entregue e encerrada (03/10/2026)
+
+As decisões do usuário foram: projeto derivado; cópia com origem; ensaio nas cenas 06–08 com o mundo de frutas (Alba
+→ lichia, Luna → jabuticaba, Mãe → goiaba, Pai → caju). As evidências estão no STATUS
+([seção da adaptação](../STATUS.md#adaptação-com-elenco-próprio-ou-reutilizado-rodada-3-03102026--rodada-encerrada))
+e em `pesquisa\adaptacao\04-evidencias.json`.
+
+| Critério de conclusão (abaixo) | Estado |
+| --- | --- |
+| 1. Decisões por papel pela Esteira, uma vez por papel, com ator; leitura original idêntica | **Atendido pela interface**: 11 papéis (agente); origem igual ao instantâneo de antes (leitura, Biblioteca, exportações, projeto e 189 arquivos), sem evento no histórico |
+| 2. Item de outro projeto com origem; editar aqui não muda a origem | **Atendido**: 4 cópias com projeto, item e revisão de origem (revisão registrada = atual); imagens na pasta do derivado como link físico. “Editar a cópia não muda a origem” **só por teste** |
+| 3. Prompts: elenco, aparências, nomes e locutores trocados; ação, emoção e função iguais; nenhum traço do original sem decisão | **Atendido**: 12 de 12 aparências mapeadas; ação, comportamentos e emoções da leitura no texto; função preservada na leitura (não é campo do texto); o detector passa, depois da correção do título pelo glossário |
+| 4. Imagens ausentes: prompt de imagem na ordem de dependência, pacote de imagens, importação testada | **Parcial**: pacote `c8db81` (R01–R03) exportado pela Esteira; importação → aprovação → pacote novo **só por teste**. A Esteira mostra a espera das aparências da Alba e da Mãe, mas **não oferece as imagens principais** de que elas dependem (só pela Biblioteca) |
+| 5. Pacote de vídeo único do trecho, referências aprovadas, texto byte a byte, nada do original | **Atendido com ressalva**: `daf801` (B06–B08), revisão 4 aprovada byte a byte, sem frame nem arquivo do original, referências parciais explicitadas. A ressalva: as aparências da Luna vão com a imagem principal sob o rótulo da aparência, sem aviso de lacuna |
+| 6. Testes novos falhando antes; suítes verdes; STATUS separando validado × não validado | **Atendido**: backend 608, interface 179; o teste do título falhou antes da correção |
+
+A proposta original, mantida como histórico:
 
 Corresponde à **Rodada 3** e aos itens **38** e **41** do plano. Objetivo: trocar personagens, cenários e objetos da
 história original por itens da nossa Biblioteca (novos ou já existentes), sem perder trama, ações, emoções e função
@@ -167,8 +183,19 @@ narrativa. Tudo sai pela Esteira, com decisões e aprovações agrupadas.
    - decisões de direção (duração acima de 8 s nas três cenas);
    - imagens de referência das aparências sem imagem;
    - gerar no Flow;
-   - a próxima entrega de desenvolvimento passou a ser a **adaptação com elenco próprio ou reutilizado** (seção acima),
-     com o pacote único por trecho; a leitura em lote das cenas sem leitura fica para depois, a pedido do usuário.
+   - ~~a próxima entrega de desenvolvimento passou a ser a **adaptação com elenco próprio ou reutilizado**~~ —
+     **entregue e encerrada em 03/10/2026** (seção acima); a leitura em lote das cenas sem leitura fica para depois, a
+     pedido do usuário.
+00. **Depois da adaptação (03/10/2026)** — nenhuma implementação iniciada; próxima entrega a decidir pelo usuário:
+   - **com o usuário, no Flow:** gerar R01–R03 do `c8db81`, importar e aprovar; gerar as imagens principais da Alba e
+     da Mãe pela Biblioteca e depois as aparências delas; gerar o vídeo das cenas 06–08 pelo pacote que substituir o
+     `daf801`; decidir a duração acima de 8 s; validar identidade, atuação, fala em português e sincronia;
+   - **lacuna da Esteira:** a etapa de imagens não oferece a imagem principal de que uma aparência da cena depende;
+   - **ressalvas de clareza:**
+     - as telas mostram os títulos originais da leitura e o pacote, os adaptados;
+     - a aparência sem imagem própria vai com a imagem principal sob o rótulo da aparência, sem aviso de lacuna;
+   - **sem teste nem percurso:** a decisão “tirar da cena”;
+   - **resto inerte:** dois registros de imagem `linked` sem uso no derivado, das cópias que falharam antes da correção.
    A recomendação anterior, mantida como histórico:
    - Uma vista única com o estado de cada cena em História → Biblioteca → Prompts → Produção e o passo que a trava.
    - Ações em lote seguras sobre o que já está decidido: aplicar a prévia da Biblioteca às cenas lidas, propor prompts

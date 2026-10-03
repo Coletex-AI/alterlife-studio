@@ -1,6 +1,11 @@
 // Cliente da API local. Erros do servidor chegam como { detail: { code, message, ... } }.
 import type {
   AdaptationOverview,
+  AdaptationRole,
+  AdaptationView,
+  CatalogItem,
+  DeriveResult,
+  RoleDecisionBody,
   PipelineRunBody,
   PipelineRunEntry,
   PipelineRunResult,
@@ -377,6 +382,15 @@ export const api = {
   // Leitura narrativa (página História): o agente propõe; aceitar registra quem decidiu (usuário ou agente).
   narrative: (projectId: string) => request<NarrativeView>("GET", `/api/projects/${enc(projectId)}/narrative`),
   pipeline: (projectId: string) => request<PipelineView>("GET", `/api/projects/${enc(projectId)}/pipeline`),
+  deriveProject: (projectId: string, name: string) =>
+    request<DeriveResult>("POST", `/api/projects/${enc(projectId)}/derive`, { name }),
+  adaptationRoles: (projectId: string) => request<AdaptationView>("GET", `/api/projects/${enc(projectId)}/adaptation/roles`),
+  decideRole: (projectId: string, body: RoleDecisionBody) =>
+    request<AdaptationRole>("POST", `/api/projects/${enc(projectId)}/adaptation/roles`, body),
+  setGlossary: (projectId: string, entries: { original: string; replacement: string; note: string }[]) =>
+    request<AdaptationView["glossary"]>("PUT", `/api/projects/${enc(projectId)}/adaptation/glossary`, { entries }),
+  libraryCatalog: (excludeProjectId: string) =>
+    request<CatalogItem[]>("GET", `/api/library/catalog?exclude=${enc(excludeProjectId)}`),
   runPipeline: (projectId: string, body: PipelineRunBody) =>
     request<PipelineRunResult>("POST", `/api/projects/${enc(projectId)}/pipeline/run`, body),
   pipelineRuns: (projectId: string) => request<PipelineRunEntry[]>("GET", `/api/projects/${enc(projectId)}/pipeline/runs`),

@@ -308,6 +308,8 @@ class ProjectSummary(BaseModel):
     updated_at: str
     block_count: int = 0
     segment_count: int = 0
+    derived_from_project_id: str | None = Field(default=None, description="Projeto de origem (adaptação derivada).")
+    derived_from_name: str | None = None
     frame_count: int = 0
     blocks_approved: int = 0
     segments_approved: int = 0

@@ -1,6 +1,6 @@
 # STATUS — AlterLife Studio
 
-Fonte da verdade para retomada. Atualizado em 03/10/2026 (esteira entregue; próxima entrega proposta: adaptação). **O usuário autorizou seguir com todas as etapas que não
+Fonte da verdade para retomada. Atualizado em 03/10/2026 (esteira entregue; **rodada 3 — adaptação — encerrada**: percorrida pela interface nas cenas 06–08 até o pacote único `daf801`; imagens e vídeo reais pendentes; ver [a seção da adaptação](#adaptação-com-elenco-próprio-ou-reutilizado-rodada-3-03102026--rodada-encerrada)). **O usuário autorizou seguir com todas as etapas que não
 dependem do Windows e deixar as validações no Windows para o final.** As **etapas 4 (MCP e direção por voz), 5
 (Flow assistido) e 6 (montagem) foram entregues e testadas na nuvem** ([etapa 4](#etapa-4--mcp-e-direção-por-voz--entrega-02102026),
 [etapa 5](#etapa-5--flow-assistido--entrega-02102026), [etapa 6](#etapa-6--montagem-linha-do-tempo-prévia-e-capcut--entrega-02102026)),
@@ -1410,6 +1410,162 @@ do lote. Backups automáticos: `studio-v20-20261003T040118Z` antes da migração
 - **Cenas 01–05:** têm próxima ação na esteira (prévia da Biblioteca com "noite de chuva" e "bicho na janela", prompts
   04/05 desatualizados). Ficaram fora desta validação.
 - **Outras 33 cenas:** sem leitura; a esteira mostra "a esteira não inventa a cena".
+
+### Adaptação com elenco próprio ou reutilizado (rodada 3, 03/10/2026) — RODADA ENCERRADA
+
+**Situação: entregue (commit local, sem push) e percorrida pela interface nas cenas 06–08 até o pacote único.
+Imagens e vídeo reais não foram gerados; a qualidade audiovisual não está validada.** Projeto derivado “Novela —
+adaptação frutas (ensaio)” (`593c6c55-894d-410f-9588-a3f46455d7d8`), origem “Novela — ensaio técnico”
+(`c3ffa9f4-64e7-4e65-aee5-c4d0ad0d4124`), feito na instância do agente (8799, “Claude Code — agente (ensaio técnico)”,
+`ALTERLIFE_REVIEWER_KIND=agent`). Registros, capturas e evidências em
+`C:\Users\Coletex\Desktop\AlterLife Studio\pesquisa\adaptacao\`: `01-derivar.cjs`, `02-papeis.cjs/.log`,
+`03-percurso.cjs/.log` e as evidências reproduzíveis em `04-evidencias.py` → `04-evidencias.json` (só leitura: API da
+8799 e banco em modo somente leitura).
+
+#### Evidências de conclusão
+
+**A. Projeto derivado e leitura original preservada.**
+- Derivado criado pela Esteira em 2026-10-03T05:49:54Z; `derived_from_project_id` = origem; `derived_json` guarda as
+  revisões da origem (storyboard 12, transcrição 1, proposta de contexto e a proposta aceita de cada uma das 8 leituras).
+- Origem idêntica ao instantâneo tirado logo antes da derivação (`origem-*-antes.json`): leitura narrativa, Biblioteca,
+  exportações e projeto **iguais** (comparação dos JSON, 0 diferenças); **189 arquivos** da pasta do projeto iguais
+  (caminho e tamanho); **nenhum evento** no histórico da origem desde a derivação.
+- As 8 leituras foram copiadas **iguais** (comparadas sem os ids de bloco, frame e fala, que são do projeto novo).
+- Mídia e 174 frames reaproveitados por vínculo, disponíveis e com o mesmo SHA-256.
+
+**B. Itens copiados de outro projeto, com origem registrada e origem inalterada.**
+
+| Cópia no derivado | Origem (projeto → item) | Revisão registrada = atual na origem | Imagens |
+| --- | --- | --- | --- |
+| Luna (jabuticaba) | Piloto — adaptação Jabuticaba (ensaio técnico) → Jabuticaba | 5 = 5 | 2 (principal `77132247…`, “Depois da transformação” `56e5d468…`) |
+| Pai (caju) | Piloto — adaptação Jabuticaba (ensaio técnico) → Caju | 4 = 4 | 1 (principal `b20a8218…`) |
+| Caixa de presente com coroa | Novela — ensaio técnico → mesmo nome | 1 = 1 | — |
+| Vassoura e balde | Novela — ensaio técnico → mesmo nome | 1 = 1 | — |
+
+- Cada cópia registra projeto, item e revisão de origem, quem copiou (agente) e quando (`library_entity_origins`).
+- Nenhum evento nos itens de origem depois da cópia.
+- As 3 imagens estão **na pasta do projeto derivado** (`…\projects\593c6c55…\library\<sha256>.jpg`), como **link
+  físico** do arquivo de origem (2 links), e o SHA-256 do arquivo confere.
+- Resto registrado: dois registros de imagem `linked` sem uso (`ad8f278f…`, `a263f756…`), deixados pelas cópias que
+  falharam antes da correção da cópia atômica. Nenhuma ficha os usa; não foram apagados.
+
+**C. Papéis e aparências; ações, emoções e função narrativa preservadas.**
+- 11 papéis decididos pela Esteira, uma vez por papel, com justificativa e ator (agente):
+  - Alba (rosa imperial branca) → **Alba (lichia)**, ficha nova: Menina → Menina, Moça → Moça, Moça de vestido de gala →
+    Moça de vestido de gala;
+  - Luna (rosa negra) → **Luna (jabuticaba)**, de outro projeto: Menina → Menina, Moça → Moça;
+  - Mãe (rosa cor-de-rosa) → **Mãe (goiaba)**, ficha nova: Vestido de pétalas → Vestido rosado;
+  - Pai (rosa vermelha) → **Pai (caju)**, de outro projeto: Colete vermelho → principal;
+  - Sala da casa → **Sala da casa da família**, ficha nova: noite de chuva → Noite de chuva, sem rótulo → principal;
+  - objetos: Caixa de presente com coroa e Vassoura e balde mantidos (cópias); tiara → tiara de pérolas; vassoura →
+    vassoura de palha; penteadeira com espelho dourado (ficha nova); vaso de rosas → vaso de flores do quintal.
+- Os traços que sustentam a história ficam registrados com o equivalente (ex.: “rosa cor-de-rosa: mãe gentil que
+  defende a filha desprezada” → “goiaba madura, de polpa rosada: mãe gentil que defende a filha desprezada”).
+  Glossário: 23 termos.
+- Nas cenas 06–08, para os 12 personagens em cena: a aparência no elenco do prompt é **a mapeada** (12 de 12); a
+  ação da leitura, adaptada pelo glossário, está no texto (3 de 3); os comportamentos estão no texto (12 de 12); as
+  emoções estão no texto (11 de 11; a Luna da cena 06 não tem emoção na leitura). Falas com os locutores da adaptação
+  (ex.: “Pai (caju): “Anda logo.””).
+- **Função narrativa:** preservada na leitura copiada (idêntica à da origem). Não é um campo do texto de geração: chega
+  ao vídeo pela ação, pela atuação e pelas falas.
+
+**D. Pacote único `daf801` (cenas 06–08).**
+- Arquivo: `C:\Users\Coletex\Desktop\AlterLife Studio\alterlife-studio\data\alterlife\projects\593c6c55-894d-410f-9588-a3f46455d7d8\flow\exportacoes\daf801.zip`
+  (SHA-256 `f9411d2b…68fc4d`, igual ao registrado). Modo adaptação; modelo não informado.
+- B06, B07 e B08: texto da **revisão 4 aprovada** (a atual), **byte a byte** igual em `prompts/AL-daf801-B0N.txt` e no
+  manifesto. O `prompts.txt` usa os títulos adaptados.
+- Nenhum material do original: sem frame de enquadramento, sem pasta `enquadramento/`, nenhuma referência é arquivo do
+  projeto original, e o texto não manda usar imagem de enquadramento.
+- **Referências parciais, explicitadas no manifesto e no `prompts.txt`** (modo de referência “parcial”):
+  - enviadas: Luna (jabuticaba) e Pai (caju);
+  - **só pelo texto**: Alba (lichia) (Menina na B06, Moça na B07, Moça de vestido de gala na B08) e Mãe (goiaba)
+    (Vestido rosado), sem imagem aprovada;
+  - a Sala e os objetos também vão só pelo texto (sem imagem aprovada).
+- Duração: sem duração de clipe confirmada; planejadas 9,81 s, 10,22 s e 10,18 s.
+
+**E. Pacote de imagens `c8db81`.**
+- Arquivo: `C:\Users\Coletex\Desktop\AlterLife Studio\alterlife-studio\data\alterlife\projects\593c6c55-894d-410f-9588-a3f46455d7d8\biblioteca\pacotes\c8db81.zip`
+  (SHA-256 `376dc6a7…456d61`, igual ao registrado), exportado pela Esteira pelo agente em 2026-10-03T06:40:35Z.
+
+| Ordem | Item | O que gerar | Depende de | Libera no vídeo |
+| --- | --- | --- | --- | --- |
+| 1ª leva | R01 `AL-c8db81-R01` | Luna (jabuticaba), aparência “Menina” | imagem principal aprovada da Luna (vai em `apoio/AL-c8db81-R01/1-luna-jabuticaba-principal.jpg`) | B06 |
+| 1ª leva | R02 `AL-c8db81-R02` | Sala da casa da família (principal) | nada | B06, B07, B08 |
+| 1ª leva | R03 `AL-c8db81-R03` | Luna (jabuticaba), aparência “Moça” | imagem principal aprovada da Luna (vai em `apoio/AL-c8db81-R03/1-luna-jabuticaba-principal.jpg`) | B07, B08 |
+| fora do pacote | Alba (lichia) e Mãe (goiaba), **principal** | ficha pronta para o prompt de imagem | nada | — (destrava a 2ª leva) |
+| 2ª leva | Alba “Menina”, “Moça”, “Moça de vestido de gala”; Mãe “Vestido rosado” | aparências das cenas | imagem principal **aprovada** da Alba / da Mãe | B06–B08 |
+
+- Os prompts ficam em `c8db81.zip!prompts/AL-c8db81-R0N.txt` (e todos em `prompts.txt`). Salvar como
+  `AL-c8db81-R0N_tentativa1.png` e importar em Biblioteca → Importar imagens geradas. Depois de aprovar, a Esteira
+  atualiza os prompts e o pacote novo substitui o `daf801` (isso está coberto só por teste automatizado).
+- R01–R03 não dependem uns dos outros.
+- **Lacuna de dependência:** a Esteira mostra que as aparências da Alba e da Mãe esperam a imagem principal, mas **não
+  oferece exportar essas principais**, porque a etapa de imagens só olha a aparência que a cena usa. Hoje elas só saem
+  pela Biblioteca, à mão (o prompt de imagem delas está pronto). Sem isso, a 2ª leva fica parada em “espera”.
+
+#### Resumo de conclusão
+
+1. **Implementado e validado pela interface** (cenas 06–08, dados reais, agente por delegação):
+   - criar o projeto derivado pela Esteira;
+   - decidir os 11 papéis (ficha nova, cópia de outro projeto com origem, manter) com aparências, traços e
+     justificativa;
+   - glossário;
+   - aplicar a adaptação às cenas (21 vínculos);
+   - propor os prompts pela leitura e aceitar;
+   - atualizar os prompts quando o título mudou pelo glossário;
+   - decisões de câmera, estilo e dúvidas;
+   - aprovação em conjunto (25 itens);
+   - exportar o pacote de imagens `c8db81` e o pacote único de vídeo `daf801`;
+   - conferidos nos dados: origem intacta, cópias com origem, mapeamento, texto byte a byte e ausência de material e de
+     traço do original no texto entregue.
+2. **Coberto apenas por testes automatizados** (não exercitado no percurso real):
+   - editar uma cópia sem mudar o item de origem;
+   - cópia que falha não deixa ficha pela metade;
+   - importar a imagem gerada pelo prefixo do pacote → aprovar → prompt atualizado → pacote novo, com o antigo marcado
+     como substituído;
+   - glossário mudado depois de aprovar → prompt desatualizado → “Atualizar” troca só os títulos;
+   - recusa de rota repetida;
+   - banco ainda não migrado.
+   - Sem teste e sem percurso: a decisão “tirar da cena”.
+   - Suítes completas: backend **608 passaram** (1 skip e 1 xfail já conhecidos), interface **179 passaram**,
+     verificação de tipos limpa.
+3. **Pendente de imagens e vídeo reais** (decisão e créditos do usuário; nada foi gerado nem enviado ao Flow, Colab não
+   tocado):
+   - gerar R01–R03 do `c8db81`, importar e aprovar;
+   - gerar as imagens principais da Alba e da Mãe (pela Biblioteca), depois as aparências delas;
+   - imagens dos objetos, se forem desejadas;
+   - gerar o vídeo das cenas 06–08 a partir do pacote que substituir o `daf801`;
+   - decidir a duração acima de 8 s;
+   - a identidade, a atuação e a emoção, a fala em português, a sincronia e a qualidade audiovisual **não estão
+     validadas**.
+
+Defeitos achados no percurso e corrigidos (com teste):
+- **Cópia pela metade:** uma cópia de outro projeto que falhava na imagem deixava ficha e aparências criadas
+  (“Luna (jabuticaba)” ficou duplicada duas vezes). Agora as imagens são conferidas antes e a cópia é desfeita se um
+  passo falhar. As duas sobras foram retiradas do projeto derivado (remoção normal, fica no histórico).
+- **Título da cena com termo do original:** o título vem da leitura do original e ia cru para o cabeçalho do prompt
+  (“Bloco 07 — O pai manda a rosa negra varrer…”), para as linhas de vizinho da Continuidade e para o `prompts.txt`.
+  Agora, num projeto com adaptação, o título sai pelo glossário no texto de geração e no pacote (a leitura e o título
+  da cena não mudam). Prompt feito antes, ou glossário mudado depois, aparece como desatualizado (“Título do bloco
+  NN: pelo glossário da adaptação, passa a ser …”) e “Atualizar” troca só os títulos que o modelo escreveu.
+- **Rota sombreada:** `GET /api/projects/{id}/adaptation` novo escondia o resumo por bloco de mesmo caminho (usado
+  pelo editor de cortes do storyboard, em qualquer projeto). A visão da adaptação passou para
+  `GET …/adaptation/roles`; um teste agora recusa rota repetida.
+- **Banco antigo:** o resumo do projeto lia as colunas novas da 0022 e quebrava num banco ainda não migrado. O teste da
+  migração 0002 passou a aceitar colunas acrescentadas no fim por migrações posteriores (as antigas, com os valores,
+  continuam conferidas).
+
+Ressalvas que ficam (não corrigidas nesta rodada):
+- **Clareza dos títulos:** as telas (Esteira, aprovação em conjunto, Estúdio, Produção) ainda mostram os **títulos
+  originais** da leitura (ex.: “Cena 07 — O pai manda a rosa negra varrer; a branca pede mais chá”), enquanto o texto de
+  geração e o pacote usam os **adaptados** (“O pai manda a jabuticaba varrer; a lichia pede mais chá”). Isso é
+  intencional (é a leitura do original que se aprova), mas confunde quem confere a tela contra o pacote. As dúvidas da
+  leitura também citam os nomes do original.
+- **Aparência sem imagem própria vai com a imagem principal:** no `daf801`, a referência “Luna (jabuticaba) (Menina)” da
+  B06 e “(Moça)” da B07/B08 é a **imagem principal** da Luna (`77132247…`, a jabuticaba adulta do piloto). Ela não está
+  listada como lacuna, porque a lacuna só é anotada quando o personagem não tem imagem nenhuma. Para a menina de uns 6
+  anos da B06, o modelo pode puxar a idade da imagem.
+- **Lacuna de dependência das imagens principais** (seção E acima).
 
 ### Conclusão da rodada de leitura narrativa (03/10/2026)
 

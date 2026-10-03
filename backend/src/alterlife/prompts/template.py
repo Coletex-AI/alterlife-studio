@@ -8,6 +8,7 @@ como guia de enquadramento, nunca como imagem da adaptação.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 
 from ..domain.library import KIND_LABELS, EntityKind
@@ -30,7 +31,9 @@ class TemplateMember:
     variant_name: str | None = None
     variant_spec: str | None = None
     other_positions: tuple[int, ...] = ()  # outros blocos com ESTA MESMA aparência
-    other_appearances: tuple[tuple[str, tuple[int, ...]], ...] = ()  # (aparência, blocos) das outras aparências
+    other_appearances: tuple[
+        tuple[str, tuple[int, ...]], ...
+    ] = ()  # (aparência, blocos) das outras aparências
 
 
 @dataclass(frozen=True)
@@ -133,6 +136,16 @@ def _continuity(data: TemplateInput) -> str:
     if data.following:
         lines.append(f"• Segue para o bloco {data.following[0]:02d} “{data.following[1]}”.")
     return "\n".join(lines)
+
+
+_NEIGHBOR = re.compile(r"^(• (?:Vem depois do|Segue para o) bloco (\d+) “)(.*)(”\.)$", re.MULTILINE)
+
+
+def retitle_neighbors(continuity: str, titles: dict[int, str]) -> str:
+    """Troca, nas linhas de vizinho que o modelo escreveu, o título pelo atual (posição → título); o resto fica."""
+    return _NEIGHBOR.sub(
+        lambda m: m.group(1) + titles.get(int(m.group(2)), m.group(3)) + m.group(4), continuity
+    )
 
 
 def draft_fields(data: TemplateInput) -> PromptFields:

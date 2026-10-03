@@ -209,3 +209,52 @@ def test_resumo_da_biblioteca_nao_nomeia_a_ficha_sugerida_antes_da_escolha(setti
     _view, scene = _scene(client, piloto, block.id)
     summary = " | ".join(scene["next"]["summary"])
     assert "Vassoura e balde" not in summary and "“vassoura”" in summary and "conforme a escolha" in summary
+
+
+def _walk(client, project_id, block_ids, export_together=True, rounds=14):
+    """Executa a esteira nas cenas até não haver próxima ação (escolhas respondidas como um revisor)."""
+    for _ in range(rounds):
+        view = client.get(f"/api/projects/{project_id}/pipeline").json()
+        scenes = [s for s in view["scenes"] if s["block_id"] in block_ids and s["next"]]
+        if not scenes:
+            return view
+        out = client.post(
+            f"/api/projects/{project_id}/pipeline/run",
+            json={"block_ids": [s["block_id"] for s in scenes], "expected": {s["block_id"]: s["next"]["kind"] for s in scenes},
+                  "choices": [c for s in scenes if s["next"]["needs_choice"] for c in _answers(s)],
+                  "export_together": export_together, "trecho_ids": block_ids},
+        )  # fmt: skip
+        assert out.status_code == 200, out.text
+        assert all(step["ok"] for step in out.json()["steps"]), out.json()
+    raise AssertionError("a esteira não terminou")
+
+
+def test_pacote_unico_do_trecho_e_pacote_substituido(settings, db, store, piloto):  # noqa: F811
+    client = TestClient(create_app(settings), base_url=BASE)
+    ws = get_workspace(db, store, piloto)
+    ids = [ws.blocks[1].id, ws.blocks[2].id]
+    for b in (ws.blocks[1], ws.blocks[2]):
+        _accept_reading(client, piloto, b, f"{b.title} (leitura)")
+    view = _walk(client, piloto, ids)
+    scenes = {s["block_id"]: s for s in view["scenes"]}
+    first = {scenes[i]["package"]["code"] for i in ids}
+    assert len(first) == 1 and all(scenes[i]["production"] == "pacote_pronto" for i in ids)
+
+    # Uma cena muda depois: com “pacote único do trecho”, o novo pacote leva as duas e o antigo fica substituído.
+    board = client.get(f"/api/projects/{piloto}/prompts").json()
+    prompt = next(e["prompt"] for e in board["entries"] if e["block_id"] == ids[0])
+    edited = client.patch(
+        f"/api/prompts/{prompt['id']}",
+        json={"expected_revision": prompt["revision"], "patch": {"still": "Quadro inicial."}},
+    )
+    assert edited.status_code == 200, edited.text
+    view = _walk(client, piloto, ids)
+    scenes = {s["block_id"]: s for s in view["scenes"]}
+    second = {scenes[i]["package"]["code"] for i in ids}
+    assert len(second) == 1 and second != first
+    exports = {e["code"]: e for e in client.get(f"/api/projects/{piloto}/flow/exports").json()}
+    old, new = exports[first.pop()], exports[second.pop()]
+    assert old["superseded_by_code"] == new["code"] and old["superseded_at"]
+    assert new["superseded_by"] is None and sorted(i["code"] for i in new["items"]) == sorted(
+        i["code"] for i in old["items"]
+    )

@@ -72,6 +72,7 @@ from .template import (
     TemplateMember,
     assemble_text,
     draft_fields,
+    retitle_neighbors,
 )
 
 # Instrução do modelo padrão que contradiz falas geradas no vídeo.
@@ -96,12 +97,22 @@ class _Context:
     library: LibraryData
     frames: dict[str, int]
     decisions: dict[tuple[str, str], list[DecisionInfo]]
+    adapted: bool = (
+        False  # projeto com adaptação: os títulos de cena (da leitura do original) já saem pelo glossário
+    )
 
 
 def _context(conn: sqlite3.Connection, project_id: str) -> _Context:
+    from ..adaptation.service import adapt_text, load_adaptation  # noqa: PLC0415 - evita ciclo de importação
+
     project = project_row(conn, project_id)
     decisions = decisions_by_subject(conn, project_id)
     blocks = build_state(conn, project).blocks
+    # Adaptação: o título da cena vem da leitura do original; no texto de geração (cabeçalho, vizinhos na
+    # continuidade) e no pacote ele sai pelo glossário. A leitura e o título da cena não mudam.
+    adaptation = load_adaptation(conn, project_id)
+    if adaptation is not None:
+        blocks = [b.model_copy(update={"title": adapt_text(b.title, adaptation.glossary)}) for b in blocks]
     library = load_library(conn, project_id, decisions=decisions, blocks=active_blocks(conn, project_id))
     frames = {
         row["id"]: row["source_time_us"]
@@ -117,6 +128,7 @@ def _context(conn: sqlite3.Connection, project_id: str) -> _Context:
         library=library,
         frames=frames,
         decisions=decisions,
+        adapted=adaptation is not None,
     )
 
 
@@ -193,14 +205,16 @@ def _template_input(ctx: _Context, block: BlockView) -> TemplateInput:
     previous = ctx.blocks[index - 1] if index > 0 else None
     following = ctx.blocks[index + 1] if index + 1 < len(ctx.blocks) else None
     frame_id = block.frame_asset_ids[0] if block.frame_asset_ids else None
+    # Adaptação (projeto derivado): o frame e a observação do original não vão ao pacote nem ao texto de geração.
+    adapted = bool(ctx.project["derived_from_project_id"])
     return TemplateInput(
         block=TemplateBlock(
             position=block.position,
             title=block.title,
             start_us=block.source_start_us,
             end_us=block.source_end_us,
-            observed_visual=block.observed_visual,
-            frame_time_us=ctx.frames.get(frame_id) if frame_id else None,
+            observed_visual="" if adapted else block.observed_visual,
+            frame_time_us=ctx.frames.get(frame_id) if frame_id and not adapted else None,
         ),
         aspect_ratio=ctx.project["aspect_ratio"],
         members=tuple(members),
@@ -230,7 +244,11 @@ def _entity_label(cast: CastVersion) -> str:
     return f"{KIND_LABELS[cast.entity_kind]} “{cast.entity_name}”"
 
 
-def _changes(ctx: _Context, deps: PromptDependencies) -> list[DependencyChange]:
+def _neighbor_titles(ctx: _Context) -> dict[int, str]:
+    return {b.position: b.title for b in ctx.blocks}
+
+
+def _changes(ctx: _Context, deps: PromptDependencies, fields: PromptFields) -> list[DependencyChange]:
     changes: list[DependencyChange] = []
     block = ctx.block_by_id.get(deps.block_id)
     if block is None:
@@ -254,6 +272,27 @@ def _changes(ctx: _Context, deps: PromptDependencies) -> list[DependencyChange]:
                 message=f"mudou da revisão {deps.block_revision} para a {block.revision} no storyboard",
             )
         )
+    elif ctx.adapted:  # o glossário mudou depois desta revisão: o título no texto de geração também muda
+        if block.title != deps.block_title:
+            changes.append(
+                DependencyChange(
+                    kind="block",
+                    subject_id=block.id,
+                    label=f"Título do bloco {block.position:02d}",
+                    message=f"pelo glossário da adaptação, passa a ser “{block.title}”",
+                )
+            )
+        retitled = retitle_neighbors(fields.continuity, _neighbor_titles(ctx))
+        if retitled != fields.continuity:
+            new = [line for line in retitled.splitlines() if line not in fields.continuity.splitlines()]
+            changes.append(
+                DependencyChange(
+                    kind="block",
+                    subject_id=block.id,
+                    label="Continuidade",
+                    message="pelo glossário da adaptação, o título do vizinho passa a ser: " + " ".join(new),
+                )
+            )
     removed_entities: set[str] = set()
     removed_variants: set[str] = set()
     library = ctx.library
@@ -457,7 +496,7 @@ def _snapshot(rev_row: sqlite3.Row) -> tuple[PromptFields, str, PromptDependenci
 def _view(ctx: _Context, prompt: sqlite3.Row, rev_row: sqlite3.Row, pending: int) -> PromptView:
     fields, text, deps = _snapshot(rev_row)
     flow_refs = flow_references(deps)
-    changes = _changes(ctx, deps)
+    changes = _changes(ctx, deps, fields)
     blockers = _blockers(ctx, deps, fields, changes)
     review = derive_item_review(
         prompt["revision"],
@@ -540,6 +579,7 @@ def prompt_view_in(conn: sqlite3.Connection, prompt_id: str, ctx: _Context | Non
 
 
 def _with_reading(conn: sqlite3.Connection, view: PromptView) -> PromptView:
+    from ..adaptation.service import original_doubts  # noqa: PLC0415 - evita ciclo de importação
     from ..domain.flow_capabilities import CAPABILITIES  # noqa: PLC0415
     from ..narrative.prompt_proposals import reading_notice  # noqa: PLC0415 - evita ciclo de importação
     from ..narrative.reading_doubts import (  # noqa: PLC0415
@@ -585,6 +625,7 @@ def _with_reading(conn: sqlite3.Connection, view: PromptView) -> PromptView:
         )
         view.duration_divergence = divergence.model_dump() if divergence else None
     doubts, notes = prompt_doubts(conn, view.id, view.project_id)
+    doubts += original_doubts(conn, view.id, view.project_id, f"{view.text}\n{view.image_text}")
     view.reading_doubts = [d.model_dump() for d in doubts]
     view.reading_notes = notes
     view.technical_markers = technical_markers(view.fields.action, view.fields.dialogue)
@@ -626,7 +667,8 @@ def decide_doubt(
         doubt = next((d for d in view.reading_doubts if d["key"] == data.doubt_key), None)
         if doubt is None:
             raise InvalidOperation(
-                "Esta dúvida não é do texto atual deste prompt (a leitura mudou?): recarregue.", code="unknown_doubt"
+                "Esta dúvida não é do texto atual deste prompt (a leitura mudou?): recarregue.",
+                code="unknown_doubt",
             )
         now = utc_now()
         conn.execute(
@@ -916,6 +958,10 @@ def refresh_prompt(
         _check_cast_versions(data.entity_versions, cast)
         new_deps = carry_selection(deps, _dependencies(ctx, block, cast))
         new_fields = draft_fields(_template_input(ctx, block)) if data.mode == "regenerate" else fields
+        if ctx.adapted:  # títulos dos vizinhos pelo glossário atual; o resto do texto fica como está
+            new_fields = new_fields.model_copy(
+                update={"continuity": retitle_neighbors(new_fields.continuity, _neighbor_titles(ctx))}
+            )
         if new_deps == deps and new_fields == fields:
             return prompt_view_in(conn, prompt_id, ctx)
         changed = [name for name in ALL_FIELDS if getattr(new_fields, name) != getattr(fields, name)]

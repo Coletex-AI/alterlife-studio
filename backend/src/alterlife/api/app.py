@@ -30,6 +30,19 @@ from starlette.concurrency import run_in_threadpool
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .. import __version__
+from ..adaptation import copy as copying
+from ..adaptation import derive
+from ..adaptation import service as adapting
+from ..adaptation.copy import CatalogItem, CopyRequest, CopyResult, OriginView
+from ..adaptation.derive import DeriveRequest, DeriveResult
+from ..adaptation.service import (
+    AdaptationView,
+    ApplyIn,
+    ApplyResult,
+    GlossaryUpdate,
+    RoleDecisionIn,
+    RoleView,
+)
 from ..analysis import report as analysis_report
 from ..analysis import sounds as sounds_service
 from ..analysis import store as analysis_store
@@ -1102,7 +1115,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if len(body) > 5 * 1024 * 1024:
             return JSONResponse(  # type: ignore[return-value]
                 status_code=413,
-                content={"detail": {"code": "file_too_large", "message": "Arquivo grande demais (máximo 5 MB)."}},
+                content={
+                    "detail": {"code": "file_too_large", "message": "Arquivo grande demais (máximo 5 MB)."}
+                },
             )
         doc = narrative.parse_document(body)
         result = narrative.import_reading(db, project_id, doc, "arquivo", actor, store=store)
@@ -1220,6 +1235,95 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     def post_review_set(project_id: str, body: ReviewSetApprove) -> ReviewSetResult:
         return review_sets.approve_review_set(db, store, project_id, body, actor, settings.reviewer_kind)
+
+    @app.post(
+        "/api/projects/{project_id}/derive",
+        tags=["adaptação"],
+        response_model=DeriveResult,
+        status_code=201,
+        operation_id="derive_project",
+        responses=ERRORS,
+        summary="Cria um projeto derivado para a adaptação (mídia por vínculo; cenas, falas e leitura copiadas; origem intacta)",
+    )
+    def post_derive(project_id: str, body: DeriveRequest) -> DeriveResult:
+        return derive.derive_project(db, store, project_id, body, actor, settings.reviewer_kind)
+
+    @app.get(
+        "/api/projects/{project_id}/adaptation/roles",
+        tags=["adaptação"],
+        response_model=AdaptationView,
+        operation_id="adaptation",
+        responses=ERRORS,
+        summary="Papéis da leitura e as decisões da adaptação (aparências, traços essenciais), e o glossário",
+    )
+    def get_adaptation(project_id: str) -> AdaptationView:
+        return adapting.adaptation_view(db, store, project_id)
+
+    @app.post(
+        "/api/projects/{project_id}/adaptation/roles",
+        tags=["adaptação"],
+        response_model=RoleView,
+        operation_id="decide_adaptation_role",
+        responses=ERRORS,
+        summary="Decide um papel: manter, item deste projeto, de outro projeto (cópia), ficha nova ou tirar da cena",
+    )
+    def post_role(project_id: str, body: RoleDecisionIn) -> RoleView:
+        return adapting.decide_role(db, store, project_id, body, actor, settings.reviewer_kind)
+
+    @app.put(
+        "/api/projects/{project_id}/adaptation/glossary",
+        tags=["adaptação"],
+        operation_id="set_adaptation_glossary",
+        responses=ERRORS,
+        summary="Grava o glossário da adaptação (termo do original → equivalente; vazio = só vigiar)",
+    )
+    def put_glossary(project_id: str, body: GlossaryUpdate) -> list[dict]:
+        return adapting.set_glossary(db, project_id, body, actor, settings.reviewer_kind)
+
+    @app.post(
+        "/api/projects/{project_id}/adaptation/apply",
+        tags=["adaptação"],
+        response_model=ApplyResult,
+        operation_id="apply_adaptation",
+        responses=ERRORS,
+        summary="Leva as decisões às cenas: elenco com a aparência mapeada e nomes no texto (a leitura não muda)",
+    )
+    def post_apply(project_id: str, body: ApplyIn) -> ApplyResult:
+        return adapting.apply_adaptation(db, store, project_id, body, actor, settings.reviewer_kind)
+
+    @app.get(
+        "/api/library/catalog",
+        tags=["adaptação"],
+        response_model=list[CatalogItem],
+        operation_id="library_catalog",
+        responses=ERRORS,
+        summary="Itens das Bibliotecas de todos os projetos (para copiar com origem)",
+    )
+    def get_catalog(exclude: str | None = None) -> list[CatalogItem]:
+        return copying.library_catalog(db, store, exclude)
+
+    @app.post(
+        "/api/projects/{project_id}/library/copy",
+        tags=["adaptação"],
+        response_model=CopyResult,
+        status_code=201,
+        operation_id="copy_library_entity",
+        responses=ERRORS,
+        summary="Copia um item de outro projeto, com origem e versão (a cópia é independente)",
+    )
+    def post_copy(project_id: str, body: CopyRequest) -> CopyResult:
+        return copying.copy_entity(db, store, project_id, body, actor, settings.reviewer_kind)
+
+    @app.get(
+        "/api/projects/{project_id}/library/origins",
+        tags=["adaptação"],
+        response_model=list[OriginView],
+        operation_id="library_origins",
+        responses=ERRORS,
+        summary="Itens copiados de outros projetos, com a origem e as versões",
+    )
+    def get_origins(project_id: str) -> list[OriginView]:
+        return copying.origins(db, project_id)
 
     @app.get(
         "/api/projects/{project_id}/pipeline",
@@ -1354,7 +1458,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             if len(body) > asset_prompts.MAX_IMAGE_BYTES:
                 return JSONResponse(  # type: ignore[return-value]
                     status_code=413,
-                    content={"detail": {"code": "file_too_large", "message": "Imagem grande demais (máximo 40 MB)."}},
+                    content={
+                        "detail": {
+                            "code": "file_too_large",
+                            "message": "Imagem grande demais (máximo 40 MB).",
+                        }
+                    },
                 )
         name = unquote(request.headers.get("x-nome-arquivo", "")) or None
         model = unquote(request.headers.get("x-modelo-geracao", "")) or None
@@ -1565,7 +1674,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         responses=ERRORS,
     )
     def proposals(
-        project_id: str, status: Annotated[str | None, Query(pattern="^(pending|accepted|discarded|superseded)$")] = None
+        project_id: str,
+        status: Annotated[str | None, Query(pattern="^(pending|accepted|discarded|superseded)$")] = None,
     ) -> list[ProposalView]:
         return proposals_service.list_proposals(db, project_id, status)
 
@@ -2143,7 +2253,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         summary="Busca o token do pedido autorizado (uma vez, mesma origem e segredo); antes disso: pendente",
     )  # fmt: skip
     def bridge_pair_collect(request_id: str, body: PairCollect, request: Request) -> PairCollected:
-        return bridge.collect_pairing(db, request_id, secret=body.secret, origin=request.headers.get("origin"))
+        return bridge.collect_pairing(
+            db, request_id, secret=body.secret, origin=request.headers.get("origin")
+        )
 
     @app.post(
         "/api/ponte/batimento", tags=["ponte da extensão"], status_code=204, operation_id="bridge_heartbeat",
@@ -2228,7 +2340,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def playwright_status_route() -> PlaywrightStatus:
         if not _playwright_available:
             return PlaywrightStatus(
-                chrome_available=False, flow_open=False, worker_running=False,
+                chrome_available=False,
+                flow_open=False,
+                worker_running=False,
                 error="Playwright não instalado. Rode scripts\\start.ps1 -ComCDP para instalar o modo CDP.",
             )
         chrome = await find_chrome()
@@ -2254,12 +2368,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         nonlocal _playwright_task
         if not _playwright_available:
             return PlaywrightStatus(
-                chrome_available=False, flow_open=False, worker_running=False,
+                chrome_available=False,
+                flow_open=False,
+                worker_running=False,
                 error="playwright não instalado.",
             )
         if _playwright_task is not None and not _playwright_task.done():
             return PlaywrightStatus(
-                chrome_available=True, flow_open=True, worker_running=True,
+                chrome_available=True,
+                flow_open=True,
+                worker_running=True,
                 error="O worker já está rodando.",
             )
         ensure_playwright_link(db)

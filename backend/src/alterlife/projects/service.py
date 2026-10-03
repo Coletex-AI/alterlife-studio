@@ -43,6 +43,10 @@ def _summary(conn: sqlite3.Connection, row: sqlite3.Row) -> ProjectSummary:
             "SELECT 1 FROM assets WHERE id = ? AND availability = 'available'", (candidate,)
         ).fetchone()
         cover = candidate if available else None
+    keys = (
+        row.keys()
+    )  # colunas da 0022: um banco ainda não migrado (ex.: o da etapa 1, antes de migrar) não as tem
+    derived_json = json.loads(row["derived_json"]) if "derived_json" in keys and row["derived_json"] else {}
     return ProjectSummary(
         id=row["id"],
         name=row["name"],
@@ -65,6 +69,8 @@ def _summary(conn: sqlite3.Connection, row: sqlite3.Row) -> ProjectSummary:
         storyboard_state=state.storyboard_review.state if state.blocks else None,
         transcript_state=state.transcript_review.state if state.segments else None,
         cover_frame_id=cover,
+        derived_from_project_id=row["derived_from_project_id"] if "derived_from_project_id" in keys else None,
+        derived_from_name=derived_json.get("source_name"),
     )
 
 

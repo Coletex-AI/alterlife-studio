@@ -97,6 +97,8 @@ describe("esteira por cena", () => {
       choices: [{ block_id: "b6", kind: "biblioteca", key: "prop:vassoura", value: "create", note: null }],
       export_model: "video-omni",
       export_mode: "reconstruction",
+      export_together: true,
+      trecho_ids: ["b6", "b7", "b8"],
     });
     expect(await screen.findByTestId("pipeline-result")).toHaveTextContent("1 título trocado");
     await waitFor(() => expect(load).toHaveBeenCalledTimes(2));

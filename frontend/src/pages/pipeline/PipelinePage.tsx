@@ -2,9 +2,9 @@
 // o bloqueio concreto e a próxima ação; as escolhas que faltam ficam na própria cena; o lote executa a próxima ação das
 // cenas marcadas pelos mecanismos de sempre (títulos, Biblioteca, proposta pela leitura, aceite, atualização, decisões,
 // revisão em conjunto, exportação), com o resumo antes. "Pacote pronto para gerar" não é "vídeo gerado e validado".
-import { ListChecks, Play } from "lucide-react";
+import { Download, GitFork, ListChecks, Play, Upload } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { api, errorMessage } from "../../api/client";
+import { api, errorMessage, urls } from "../../api/client";
 import type { FlowCapability, PipelineChoice, PipelineRunResult, PipelineScene, PipelineStage } from "../../api/types";
 import { useToast } from "../../components/feedback";
 import { ProjectCrumbs, ProjectNav } from "../../components/ProjectNav";
@@ -12,6 +12,7 @@ import { Button, Callout, cx } from "../../components/ui";
 import { formatDateTime, formatRange } from "../../lib/time";
 import { useResource } from "../../lib/useResource";
 import { NavLink, paths } from "../../navigation";
+import { AdaptationPanel } from "./AdaptationPanel";
 
 const STATUS: Record<PipelineStage["status"], string> = {
   ok: "em dia",
@@ -122,7 +123,7 @@ function SceneCard({
   return (
     <li className={cx("card pipeline-scene", scene.next && "pipeline-scene--action")} data-testid="pipeline-scene">
       <div className="pipeline-scene__head">
-        {scene.next ? (
+        {scene.stages[0]?.status === "ok" ? (
           <label className="check">
             <input type="checkbox" checked={selected} onChange={(e) => onSelect(e.target.checked)} aria-label={`Cena ${pad(scene.position)} no lote`} />
           </label>
@@ -227,6 +228,10 @@ export function PipelinePage({ projectId }: { projectId: string }) {
   const [caps, setCaps] = useState<FlowCapability[] | null>(null);
   const [model, setModel] = useState<string | null>(null);
   const [mode, setMode] = useState<"reconstruction" | "adaptation" | null>(null);
+  const [together, setTogether] = useState(true);
+  const [deriving, setDeriving] = useState<string | null>(null);
+  const [importing, setImporting] = useState(false);
+  const [imported, setImported] = useState<string[]>([]);
   const data = pipeline.data;
 
   // Campo com sugestão (ex.: Estilo já aprovado em outras cenas) começa preenchido; a pessoa pode editar.
@@ -268,6 +273,8 @@ export function PipelinePage({ projectId }: { projectId: string }) {
     );
   }
   const read = data.scenes.filter((s) => s.stages[0]?.status === "ok");
+  const trecho = read.filter((s) => !unselected.has(s.block_id));
+  const project = workspace.data.project;
   const shown = showAll ? data.scenes : read;
   const groups = new Map<string, PipelineScene[]>();
   for (const s of batch) groups.set(s.next!.label, [...(groups.get(s.next!.label) ?? []), s]);
@@ -275,6 +282,38 @@ export function PipelinePage({ projectId }: { projectId: string }) {
 
   function answer(blockId: string, key: string, value: string, note: string) {
     setAnswers((current) => ({ ...current, [blockId]: { ...(current[blockId] ?? {}), [key]: { value, note } } }));
+  }
+
+  async function derive() {
+    if (!deriving?.trim()) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const out = await api.deriveProject(projectId, deriving.trim());
+      notify(out.message, "success");
+      window.location.hash = paths.pipeline(out.project_id);
+    } catch (failure) {
+      setError(errorMessage(failure));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function importImages(files: FileList | null) {
+    if (!files || files.length === 0) return;
+    setImporting(true);
+    const lines: string[] = [];
+    for (const file of Array.from(files)) {
+      try {
+        const out = await api.importAssetResult(projectId, file);
+        lines.push(`✓ ${file.name}: ${out.message}`);
+      } catch (failure) {
+        lines.push(`✗ ${file.name}: ${errorMessage(failure)}`);
+      }
+    }
+    setImported(lines);
+    setImporting(false);
+    setVersion((v) => v + 1);
   }
 
   async function run() {
@@ -291,6 +330,8 @@ export function PipelinePage({ projectId }: { projectId: string }) {
         ),
         export_model: model,
         export_mode: mode,
+        export_together: together,
+        trecho_ids: trecho.map((s) => s.block_id),
       });
       setResult(out);
       setAnswers({});
@@ -321,6 +362,34 @@ export function PipelinePage({ projectId }: { projectId: string }) {
       </header>
       <ProjectNav projectId={projectId} area="esteira" />
 
+      {project.derived_from_project_id ? (
+        <p className="small card" data-testid="pipeline-derived">
+          <GitFork aria-hidden="true" size={15} /> Adaptação derivada de “{project.derived_from_name ?? "projeto de origem"}”: mídia e frames por vínculo, leitura copiada; o
+          projeto de origem não muda. <NavLink to={paths.pipeline(project.derived_from_project_id)}>abrir a origem</NavLink>
+        </p>
+      ) : (
+        <div className="button-row small">
+          {deriving === null ? (
+            <Button size="sm" variant="ghost" icon={GitFork} onClick={() => setDeriving(`${project.name} — adaptação`)}>
+              Criar adaptação (projeto derivado)
+            </Button>
+          ) : (
+            <>
+              <label className="field">
+                <span>Nome do projeto derivado</span>
+                <input aria-label="Nome do projeto derivado" value={deriving} onChange={(e) => setDeriving(e.target.value)} />
+              </label>
+              <Button size="sm" variant="primary" icon={GitFork} disabled={busy} onClick={() => void derive()}>
+                Criar projeto derivado
+              </Button>
+              <span className="muted">Mídia por vínculo (sem copiar arquivos); cenas, falas e leitura copiadas; aprovações não são herdadas.</span>
+            </>
+          )}
+        </div>
+      )}
+
+      {data.adaptation && <AdaptationPanel projectId={projectId} onChanged={async () => setVersion((v) => v + 1)} />}
+
       <section className="card pipeline-batch" data-testid="pipeline-batch" aria-labelledby="pipeline-batch-title">
         <h2 id="pipeline-batch-title">
           <ListChecks aria-hidden="true" size={18} /> Próximo lote ({batch.length} cena(s))
@@ -350,6 +419,10 @@ export function PipelinePage({ projectId }: { projectId: string }) {
             ))}
           </ul>
         )}
+        <label className="check small">
+          <input type="checkbox" checked={together} onChange={(e) => setTogether(e.target.checked)} aria-label="Pacote único do trecho" /> Pacote único do trecho (
+          {trecho.length} cena(s) marcadas): a exportação leva também as que já têm pacote atual; o pacote antigo fica marcado como substituído
+        </label>
         {hasExport && (
           <div className="button-row small">
             <label className="field">
@@ -429,6 +502,45 @@ export function PipelinePage({ projectId }: { projectId: string }) {
           />
         ))}
       </ol>
+
+      {(data.image_packages ?? []).length > 0 && (
+        <section className="card small pipeline-images" data-testid="pipeline-image-packages">
+          <h2>Pacotes de imagens (gerar fora do estúdio)</h2>
+          <p className="muted">
+            Gere cada item no Flow com os anexos na ordem do pacote e salve o arquivo começando pelo prefixo do item (ex.: AL-abc123-R01_tentativa1.png). Depois
+            importe aqui: a imagem entra em rascunho e vai para a aprovação em conjunto.
+          </p>
+          <ul>
+            {data.image_packages!.map((x, i) => (
+              <li key={x.id}>
+                <strong className="mono">{x.code}</strong> · {formatDateTime(x.created_at)}
+                {i > 0 ? " · anterior" : ""}{" "}
+                <a className="btn btn--ghost btn--sm" href={urls.assetPackage(x.id)} download>
+                  <Download aria-hidden="true" size={14} /> Baixar
+                </a>
+                <ul>
+                  {x.items.map((it) => (
+                    <li key={it.code}>
+                      <code>{it.file_prefix}</code> · {it.label}
+                    </li>
+                  ))}
+                </ul>
+              </li>
+            ))}
+          </ul>
+          <label className="btn btn--secondary btn--sm">
+            <Upload aria-hidden="true" size={14} /> {importing ? "Importando…" : "Importar imagens geradas"}
+            <input type="file" accept="image/*" multiple hidden aria-label="Importar imagens geradas" onChange={(e) => void importImages(e.target.files)} />
+          </label>
+          {imported.length > 0 && (
+            <ul data-testid="pipeline-image-import">
+              {imported.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
 
       {(runs.data ?? []).length > 0 && (
         <details className="card small" data-testid="pipeline-runs">

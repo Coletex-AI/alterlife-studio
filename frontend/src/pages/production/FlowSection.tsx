@@ -200,9 +200,16 @@ export function FlowExportSection({ projectId, exports, onCreated }: { projectId
                   {item.skipped.length > 0 ? ` · ${item.skipped.length} bloco(s) de fora` : ""}
                 </span>
                 <a className="btn btn--ghost btn--sm" href={urls.flowPackage(item.id)} download>
-                  <Download aria-hidden="true" size={15} strokeWidth={2} /> Baixar pacote
+                  <Download aria-hidden="true" size={15} strokeWidth={2} /> {item.superseded_by ? "Baixar mesmo assim (substituído)" : "Baixar pacote"}
                 </a>
               </div>
+              {item.superseded_by && (
+                <p className="small flow-export__warn" data-testid="flow-export-superseded" role="note">
+                  Substituído pelo pacote {item.superseded_by_code ?? "mais novo"}
+                  {item.superseded_at ? ` em ${formatDateTime(item.superseded_at)}` : ""}: não use este pacote para gerar (o texto ou a cena mudaram, ou
+                  tudo foi para o pacote novo). Fica só no histórico.
+                </p>
+              )}
               <ul className="small flow-export__items">
                 {item.items.map((i) => (
                   <li key={i.code}>

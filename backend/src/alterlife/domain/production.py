@@ -94,6 +94,11 @@ class FlowExportView(BaseModel):
         default=None, description="Modelo/modalidade do Flow para o qual o pacote foi montado (e o limite usado)."
     )
     note: str = "Pacote para gerar fora do estúdio: nada foi gerado e nenhum crédito foi gasto."
+    superseded_by: str | None = Field(
+        default=None, description="Pacote mais novo que cobre todos os itens atuais deste: não use este para gerar."
+    )
+    superseded_by_code: str | None = None
+    superseded_at: str | None = None
 
 
 class FlowExportCreate(BaseModel):

@@ -18,6 +18,7 @@ from collections.abc import Iterable
 
 from pydantic import BaseModel, Field
 
+from ..adaptation.service import adapt_text, load_adaptation
 from ..domain.errors import DomainError
 from ..domain.narrative import BlockReading, Claim
 from ..domain.prompts import PROPOSAL_FORMAT, CastVersionRef, PromptCreate
@@ -82,7 +83,7 @@ def _who(name: str | None, names: dict[str, str]) -> str:
     return names.get(f"character:{_norm(name)}", name)
 
 
-def action_text(reading: BlockReading, names: dict[str, str]) -> str:
+def action_text(reading: BlockReading, names: dict[str, str], adaptation=None) -> str:
     """Ação para o texto de geração: só direção (onde, o que acontece, atuação, objetos).
 
     Base de cada trecho, certeza e incertezas da leitura NÃO entram: ficam na página História, no Estúdio e no pacote
@@ -100,6 +101,9 @@ def action_text(reading: BlockReading, names: dict[str, str]) -> str:
     if reading.characters:
         lines.append("Atuação:")
     for person in reading.characters:
+        key = f"character:{_norm(person.name)}"
+        if adaptation is not None and key in adaptation.omitted:
+            continue  # papel tirado da cena na adaptação: a atuação dele não vai ao texto
         parts: list[str] = []
         seen = [_t(b) for b in person.behavior]
         if seen:
@@ -113,16 +117,20 @@ def action_text(reading: BlockReading, names: dict[str, str]) -> str:
         if person.change:
             parts.append(f"muda: {_t(person.change)}")
         if parts:
-            label = f" [{person.appearance_label}]" if person.appearance_label else ""
+            look = person.appearance_label
+            if adaptation is not None and (key, look or "") in adaptation.labels:
+                look = adaptation.labels[(key, look or "")]  # aparência mapeada na adaptação (None = principal)
+            label = f" [{look}]" if look else ""
             lines.append(f"• {_who(person.name, names)}{label}: " + " · ".join(parts) + ".")
     objects = [_t(o) for o in reading.objects]
     if objects:
         lines.append("Objetos: " + "; ".join(objects) + ".")
-    return "\n".join(lines)
+    text = "\n".join(lines)
+    return adapt_text(text, adaptation.glossary) if adaptation is not None else text
 
 
 def dialogue_text(
-    reading: BlockReading, names: dict[str, str], segments: dict, block: Span, blocks: list[Span]
+    reading: BlockReading, names: dict[str, str], segments: dict, block: Span, blocks: list[Span], adaptation=None
 ) -> str:
     """Falas da cena com o texto completo e os tempos na cena.
 
@@ -158,7 +166,9 @@ def dialogue_text(
             lines.append(_not_here(seg, block, owner))
     if any(not line.startswith("Sem fala gerada") for line in lines):
         lines.append("Falas em português do Brasil.")
-    return "\n".join(lines)
+    text = "\n".join(lines)
+    # Adaptação: a fala pode citar o que no original sustenta a história (ex.: “rosa imperial”): vai o equivalente.
+    return adapt_text(text, adaptation.glossary) if adaptation is not None else text
 
 
 def _not_here(seg, block: Span, owner: Span) -> str:
@@ -178,6 +188,9 @@ def propose_from_reading(
     board = {e.block_id: e for e in prompts.prompts_board(db, project_id).entries}
     with db.read() as conn:
         names = _names(conn, project_id)
+        adaptation = load_adaptation(conn, project_id)
+        if adaptation is not None:
+            names = {**names, **adaptation.names}
         segments = {
             r["id"]: r
             for r in conn.execute(
@@ -226,8 +239,10 @@ def propose_from_reading(
             proposed = {
                 "identity": template.identity,
                 "style": template.style,
-                "action": action_text(entry.reading, names),
-                "dialogue": dialogue_text(entry.reading, names, segments, spans[entry.block_id], list(spans.values())),
+                "action": action_text(entry.reading, names, adaptation),
+                "dialogue": dialogue_text(
+                    entry.reading, names, segments, spans[entry.block_id], list(spans.values()), adaptation
+                ),
             }
             current = prompt.fields
             if _template_owned(prompt.id, "continuity", db) and template.continuity != current.continuity:

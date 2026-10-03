@@ -56,6 +56,9 @@ export interface AggregateReview {
 export interface ProjectSummary {
   id: string;
   name: string;
+  /** Projeto de origem quando este é uma adaptação derivada. */
+  derived_from_project_id?: string | null;
+  derived_from_name?: string | null;
   language: string;
   aspect_ratio: string;
   revision: number;
@@ -1283,6 +1286,10 @@ export interface FlowExport {
   mode?: FlowExportMode;
   flow_model?: Omit<FlowCapability, "operation"> & { operation: MediaKind } | null;
   note: string;
+  /** Pacote mais novo que cobre todos os itens atuais deste: não use este para gerar. */
+  superseded_by?: string | null;
+  superseded_by_code?: string | null;
+  superseded_at?: string | null;
 }
 
 export interface GenerationResult {
@@ -2010,18 +2017,22 @@ export interface TitlesApplyResult {
 export type PipelineStageStatus = "ok" | "pronto" | "escolha" | "bloqueado" | "externo" | "espera";
 export type PipelineActionKind =
   | "aplicar_titulo"
+  | "aplicar_adaptacao"
   | "aplicar_biblioteca"
   | "atualizar_prompt"
   | "propor_prompt"
   | "aceitar_proposta"
   | "decidir_prompt"
   | "aprovar_conjunto"
+  | "exportar_imagens"
   | "exportar";
 
 export interface PipelineStage {
-  key: "leitura" | "titulo" | "biblioteca" | "prompt" | "aprovacao" | "producao";
+  key: "leitura" | "titulo" | "elenco" | "biblioteca" | "imagens" | "prompt" | "aprovacao" | "producao";
   label: string;
   status: PipelineStageStatus;
+  /** Falso = espera algo de fora (ex.: gerar imagem) sem travar as etapas seguintes. */
+  blocking?: boolean;
   summary: string;
   details: string[];
   warnings: string[];
@@ -2069,6 +2080,8 @@ export interface PipelineView {
   scenes: PipelineScene[];
   export_defaults: { model?: string | null; mode?: string | null; from_export?: string | null };
   counts: Record<string, number>;
+  adaptation?: boolean;
+  image_packages?: { id: string; code: string; created_at: string; actor: string; items: { code: string; file_prefix: string; label: string }[] }[];
 }
 
 export interface PipelineRunBody {
@@ -2077,6 +2090,10 @@ export interface PipelineRunBody {
   choices: { block_id: string; kind: PipelineChoice["kind"]; key: string; value: string; note: string | null }[];
   export_model: string | null;
   export_mode: "reconstruction" | "adaptation" | null;
+  /** Pacote único do trecho: leva também as cenas do trecho que já têm pacote atual. */
+  export_together?: boolean;
+  /** Cenas marcadas do trecho, inclusive as sem ação agora. */
+  trecho_ids?: string[];
 }
 
 export interface PipelineRunResult {
@@ -2093,4 +2110,84 @@ export interface PipelineRunEntry {
   created_at: string;
   steps: PipelineRunResult["steps"];
   skipped: string[];
+}
+
+// ---------------------------------------------------------------- adaptação (rodada 3)
+
+export type RoleDecision = "keep" | "project" | "other_project" | "new" | "omit";
+
+export interface AdaptationRole {
+  role_key: string;
+  kind: "character" | "setting" | "prop";
+  original_name: string;
+  scenes: number[];
+  block_ids: string[];
+  what_reading_says: string[];
+  context?: string | null;
+  appearances: { original_label: string; scenes: number[]; variant_id?: string | null; variant_name?: string | null }[];
+  decision?: RoleDecision | null;
+  decision_label?: string | null;
+  entity_id?: string | null;
+  entity_name?: string | null;
+  entity_state?: string | null;
+  entity_variants: { id: string; name: string; state: string }[];
+  origin?: {
+    source_project_id: string;
+    source_project_name: string;
+    source_entity_id: string;
+    source_entity_name: string;
+    source_entity_revision: number;
+    copied_at: string;
+    actor: string;
+    actor_kind: string;
+  } | null;
+  traits: { original: string; equivalent: string }[];
+  rationale: string;
+  revision: number;
+  actor?: string | null;
+  actor_kind?: string | null;
+  updated_at?: string | null;
+}
+
+export interface AdaptationView {
+  project_id: string;
+  derived_from?: { project_id: string; name?: string | null } | null;
+  roles: AdaptationRole[];
+  glossary: { original: string; replacement: string; note: string; actor: string; actor_kind: string; created_at: string }[];
+  decided: number;
+  undecided: number;
+}
+
+export interface RoleDecisionBody {
+  role_key: string;
+  decision: RoleDecision;
+  entity_id?: string | null;
+  source_entity_id?: string | null;
+  name?: string | null;
+  new?: { name: string; identity_spec: string; style_spec: string } | null;
+  appearances: { original_label: string; variant_id?: string | null; new_variant?: { name: string; variant_spec: string } | null }[];
+  traits: { original: string; equivalent: string }[];
+  rationale: string;
+}
+
+export interface CatalogItem {
+  project_id: string;
+  project_name: string;
+  entity_id: string;
+  kind: "character" | "setting" | "prop";
+  name: string;
+  state: string;
+  identity_spec: string;
+  variants: string[];
+  images: number;
+}
+
+export interface DeriveResult {
+  project_id: string;
+  source_project_id: string;
+  blocks: number;
+  segments: number;
+  frames: number;
+  readings: number;
+  message: string;
 }

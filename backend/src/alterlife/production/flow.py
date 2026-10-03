@@ -130,7 +130,33 @@ def _export_view(row: sqlite3.Row) -> FlowExportView:
         package_sha256=row["package_sha256"],
         mode=manifest.get("mode", "reconstruction"),
         flow_model=manifest.get("flow_model"),
+        superseded_by=row["superseded_by"],
+        superseded_at=row["superseded_at"],
     )
+
+
+def _supersede_older(conn: sqlite3.Connection, project_id: str, new: FlowExportView, actor: str, now: str) -> list[str]:
+    """Pacote antigo cujos itens já não valem (prompt mudou) ou estão todos no pacote novo, na mesma revisão: fica
+    marcado como substituído, para ninguém gerar a partir dele por engano. Nada é apagado."""
+    current = {(i.block_id, i.prompt_revision) for i in new.items}
+    marked: list[str] = []
+    for row in conn.execute(
+        "SELECT * FROM flow_exports WHERE project_id = ? AND id != ? AND superseded_by IS NULL AND media_kind = ?",
+        (project_id, new.id, new.media_kind),
+    ).fetchall():
+        old = _mark_stale(conn, _export_view(row))
+        if old.items and all(i.stale_reason or (i.block_id, i.prompt_revision) in current for i in old.items):
+            conn.execute(
+                "UPDATE flow_exports SET superseded_by = ?, superseded_at = ? WHERE id = ?", (new.id, now, old.id)
+            )
+            marked.append(old.code)
+    if marked:
+        record_history(
+            conn, project_id, "flow_export_superseded",
+            f"Pacote(s) {', '.join(marked)} substituído(s) pelo pacote {new.code}: não use os antigos para gerar.",
+            actor, subject_type="flow_export", subject_id=new.id, details={"superseded": marked}, now=now,
+        )  # fmt: skip
+    return marked
 
 
 def create_flow_export(
@@ -310,7 +336,7 @@ def create_flow_export(
                 block_id=block.id,
                 block_position=block.position,
                 block_revision=block.revision,
-                block_title=block.title,
+                block_title=prompt.dependencies.block_title,  # o do texto aprovado (na adaptação, pelo glossário)
                 prompt_id=prompt.id,
                 prompt_revision=prompt.revision,
                 planned_duration_us=prompt.fields.planned_duration_us,
@@ -483,7 +509,9 @@ def create_flow_export(
             details={"code": code, "items": [i.code for i in items], "media_kind": data.media_kind},
             now=now,
         )
-        return _export_view(conn.execute("SELECT * FROM flow_exports WHERE id = ?", (export_id,)).fetchone())
+        view = _export_view(conn.execute("SELECT * FROM flow_exports WHERE id = ?", (export_id,)).fetchone())
+        _supersede_older(conn, project_id, view, actor, now)
+        return view
 
 
 def _mark_stale(conn: sqlite3.Connection, view: FlowExportView) -> FlowExportView:
@@ -523,7 +551,11 @@ def list_flow_exports(db: Database, project_id: str) -> list[FlowExportView]:
             "SELECT * FROM flow_exports WHERE project_id = ? ORDER BY created_at DESC, rowid DESC",
             (project_id,),
         ).fetchall()
-        return [_mark_stale(conn, _export_view(row)) for row in rows]
+        views = [_mark_stale(conn, _export_view(row)) for row in rows]
+        codes = {v.id: v.code for v in views}
+        for v in views:
+            v.superseded_by_code = codes.get(v.superseded_by or "")
+        return views
 
 
 def flow_export_file(db: Database, store: MediaStore, export_id: str) -> tuple[Path, str]:

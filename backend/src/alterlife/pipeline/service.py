@@ -24,6 +24,15 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from ..adaptation.service import (
+    ApplyIn,
+    adaptation_view,
+    apply_adaptation,
+    desired_cast,
+    is_adaptation,
+    scene_adaptation,
+)
+from ..domain.asset_prompts import AssetExportCreate, AssetExportRequestItem
 from ..domain.errors import DomainError, InvalidOperation
 from ..domain.narrative import LibraryApply, PlanChoice
 from ..domain.production import FlowExportCreate
@@ -36,6 +45,8 @@ from ..domain.prompts import (
     ProposalAccept,
 )
 from ..domain.timecode import format_seconds_ptbr
+from ..library.asset_prompts import asset_prompts, create_asset_export, list_asset_exports
+from ..library.service import library_view
 from ..narrative.library_plan import apply_plan, build_plan, restrict_to_blocks
 from ..narrative.prompt_proposals import propose_from_reading
 from ..narrative.service import narrative_view
@@ -52,22 +63,26 @@ from ..storage.media import MediaStore
 StageStatus = Literal["ok", "pronto", "escolha", "bloqueado", "externo", "espera"]
 ActionKind = Literal[
     "aplicar_titulo",
+    "aplicar_adaptacao",
     "aplicar_biblioteca",
     "atualizar_prompt",
     "propor_prompt",
     "aceitar_proposta",
     "decidir_prompt",
     "aprovar_conjunto",
+    "exportar_imagens",
     "exportar",
 ]
 ORDER: tuple[str, ...] = (
     "aplicar_titulo",
+    "aplicar_adaptacao",
     "aplicar_biblioteca",
     "atualizar_prompt",
     "propor_prompt",
     "aceitar_proposta",
     "decidir_prompt",
     "aprovar_conjunto",
+    "exportar_imagens",
     "exportar",
 )
 FIELD_LABELS = {
@@ -84,9 +99,13 @@ READING_AGENT = "Estúdio — pela leitura narrativa"
 
 
 class Stage(BaseModel):
-    key: Literal["leitura", "titulo", "biblioteca", "prompt", "aprovacao", "producao"]
+    key: Literal["leitura", "titulo", "elenco", "biblioteca", "imagens", "prompt", "aprovacao", "producao"]
     label: str
     status: StageStatus
+    blocking: bool = Field(
+        default=True,
+        description="Falso = a etapa espera algo de fora (ex.: gerar imagem) sem travar as seguintes.",
+    )
     summary: str
     details: list[str] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
@@ -152,6 +171,12 @@ class PipelineView(BaseModel):
     scenes: list[SceneView]
     export_defaults: dict
     counts: dict[str, int]
+    adaptation: bool = Field(
+        default=False, description="Projeto de adaptação (derivado ou com papéis decididos)."
+    )
+    image_packages: list[dict] = Field(
+        default_factory=list, description="Pacotes de imagens exportados (mais novo primeiro)."
+    )
 
 
 class PipelineChoiceIn(BaseModel):
@@ -174,6 +199,15 @@ class PipelineRun(BaseModel):
     choices: list[PipelineChoiceIn] = Field(default_factory=list, max_length=500)
     export_model: str | None = Field(default=None, max_length=40)
     export_mode: Literal["reconstruction", "adaptation"] | None = None
+    export_together: bool = Field(
+        default=True,
+        description="Pacote único do trecho: a exportação leva também as cenas do trecho que já têm pacote atual.",
+    )
+    trecho_ids: list[str] | None = Field(
+        default=None,
+        max_length=200,
+        description="Cenas do trecho (marcadas), inclusive as que não têm ação agora; vazio = as de block_ids.",
+    )
 
 
 class StepResult(BaseModel):
@@ -284,6 +318,82 @@ def _style_choice(styles: list[tuple[str, list[int]]]) -> SceneChoice:
     )
 
 
+def _new_images(prompt, cast) -> list[str]:
+    """Elenco com imagem aprovada (da aparência usada) que esta revisão do prompt ainda não usa: atualizar o prompt
+    faz o pacote levar a imagem nova (senão ele seguiria “pronto”, só pelo texto)."""
+    used = {c.entity_id: {r.reference_id for r in c.references} for c in prompt.dependencies.cast}
+    out = []
+    for m in cast:
+        approved = {
+            r.id for r in m.references
+            if getattr(r.state, "value", r.state) == "approved" and r.variant_id in (None, m.variant_id)
+        }  # fmt: skip
+        if approved - used.get(m.entity_id, set()):
+            out.append(m.name + (f" [{m.variant_name}]" if m.variant_name else ""))
+    return out
+
+
+def _images_stage(push, block, cast, asset_items: dict, image_exports: list) -> None:
+    """Imagens de referência que faltam no elenco da cena: o prompt de imagem (com as dependências), o pacote para gerar
+    fora, a importação e a aprovação (no conjunto). Esperar a geração não trava as etapas seguintes."""
+    exportable: list[str] = []
+    outside: list[str] = []
+    waiting: list[str] = []
+    to_approve: list[str] = []
+    exported = {}
+    for x in image_exports:
+        for i in x.items:
+            key = f"{i.entity_id}:{i.variant_id}" if i.variant_id else i.entity_id
+            exported.setdefault(key, (x.code, i.code, i.file_prefix))
+    for m in cast:
+        if getattr(m.kind, "value", m.kind) not in ("character", "setting"):
+            continue
+        refs = [r for r in m.references if r.variant_id == m.variant_id]
+        if any(getattr(r.state, "value", r.state) == "approved" for r in refs):
+            continue
+        label = f"{m.name}" + (f" [{m.variant_name}]" if m.variant_name else " [principal]")
+        if refs:
+            to_approve.append(f"{label}: imagem importada, aprovar no conjunto")
+            continue
+        key = f"{m.entity_id}:{m.variant_id}" if m.variant_id else m.entity_id
+        item = asset_items.get(key)
+        if key in exported:
+            code, item_code, prefix = exported[key]
+            outside.append(f"{label}: gerar {item_code} do pacote de imagens {code} e importar ({prefix}_…)")
+        elif item is not None and item.ready:
+            exportable.append(key)
+        else:
+            why = "; ".join(item.blockers) if item is not None else "sem prompt de imagem"
+            waiting.append(f"{label}: {why}")
+    details = [*outside, *waiting, *to_approve]
+    if exportable:
+        labels = [asset_items[k].label for k in exportable]
+        push(Stage(key="imagens", label="Imagens", status="pronto", area="biblioteca",
+                   summary=f"{len(exportable)} prompt(s) de imagem prontos para o pacote", details=[*labels, *details]),
+             NextAction(kind="exportar_imagens", stage="imagens", label="Exportar o pacote de imagens (gerar fora do estúdio)",
+                        summary=[f"Prompt de imagem: {lb}" for lb in labels]))  # fmt: skip
+    elif outside:
+        push(Stage(key="imagens", label="Imagens", status="externo", blocking=False, area="biblioteca",
+                   summary="Imagens a gerar fora do estúdio (o resto da cena segue)", details=details,
+                   warnings=["Sem estas imagens o pacote de vídeo vai só pelo texto para elas; consistência visual não validada."]))  # fmt: skip
+    elif waiting:
+        push(Stage(key="imagens", label="Imagens", status="espera", blocking=False, area="biblioteca",
+                   summary="Imagens esperando uma dependência", details=details))  # fmt: skip
+    elif to_approve:
+        push(Stage(key="imagens", label="Imagens", status="ok", area="biblioteca",
+                   summary="Imagens importadas; a aprovação vai no conjunto", details=details))  # fmt: skip
+    else:
+        push(
+            Stage(
+                key="imagens",
+                label="Imagens",
+                status="ok",
+                summary="Imagens do elenco aprovadas",
+                area="biblioteca",
+            )
+        )
+
+
 class _Track:
     """Etapas de uma cena, na ordem; a primeira que não está em dia define o bloqueio e a próxima ação."""
 
@@ -294,7 +404,12 @@ class _Track:
 
     def push(self, stage: Stage, action: NextAction | None = None, why: str | None = None) -> None:
         self.stages.append(stage)
-        if self.next is None and self.blocker is None and stage.status not in ("ok", "espera"):
+        if (
+            self.next is None
+            and self.blocker is None
+            and stage.blocking
+            and stage.status not in ("ok", "espera")
+        ):
             self.next = action
             self.blocker = why or stage.summary
 
@@ -320,6 +435,12 @@ def build_pipeline(db: Database, store: MediaStore, project_id: str) -> Pipeline
     exports = list_flow_exports(db, project_id)
     results = list_results(db, project_id)
     entries = {e.block_id: e for e in view.blocks}
+    adapt = is_adaptation(db, project_id)
+    aview = adaptation_view(db, store, project_id) if adapt else None
+    asset_view = asset_prompts(db, store, project_id)
+    asset_items = {i.key: i for i in asset_view.items}
+    image_exports = list_asset_exports(db, project_id)
+    library = {e.id: e for e in library_view(db, store, project_id).entities}
     scenes: list[SceneView] = []
     ready_for_set: list[str] = []
     partial: dict[str, dict] = {}
@@ -364,20 +485,49 @@ def build_pipeline(db: Database, store: MediaStore, project_id: str) -> Pipeline
         else:
             push(Stage(key="titulo", label="Título", status="ok", summary=block.title))
 
-        # 3. Biblioteca
+        # 3. Elenco (adaptação) ou Biblioteca (pela leitura)
         cast = board[block.id].cast if block.id in board else []
-        scoped = restrict_to_blocks(plan.items, {block.id})
+        cast_line = "Elenco: " + (
+            ", ".join(f"{m.name} [{m.variant_name}]" if m.variant_name else m.name for m in cast) or "vazio"
+        )
+        if aview is not None:
+            missing_roles, needs_apply = scene_adaptation(
+                aview, entry.reading, block.id, {m.entity_id: m.variant_id for m in cast}
+            )
+            if missing_roles:
+                push(Stage(key="elenco", label="Elenco da adaptação", status="escolha", area="esteira",
+                           summary=f"{len(missing_roles)} papel(éis) sem decisão", details=[cast_line]),
+                     None, "Elenco: decida os papéis " + ", ".join(f"“{m}”" for m in missing_roles)
+                     + " (seção “Elenco da adaptação”)")  # fmt: skip
+            elif needs_apply:
+                wanted, _ = desired_cast(aview, entry.reading, block.id)
+                lines = []
+                for eid, vid in wanted.items():
+                    e = library.get(eid)
+                    look = next((v.name for v in e.variants if v.id == vid), None) if e and vid else None
+                    lines.append(
+                        f"“{e.name if e else eid}”" + (f" [{look}]" if look else " [aparência principal]")
+                    )
+                push(Stage(key="elenco", label="Elenco da adaptação", status="pronto", area="esteira",
+                           summary="Decisões por aplicar à cena", details=lines),
+                     NextAction(kind="aplicar_adaptacao", stage="elenco", label="Aplicar a adaptação à cena",
+                                summary=["Elenco com a aparência mapeada: " + ", ".join(lines),
+                                         "Nomes e locutores no texto passam a ser os da adaptação (a leitura não muda)"]))  # fmt: skip
+            else:
+                push(Stage(key="elenco", label="Elenco da adaptação", status="ok", summary="Elenco da adaptação aplicado",
+                           details=[cast_line], area="esteira"))  # fmt: skip
+            _images_stage(push, block, cast, asset_items, image_exports)
+        scoped = restrict_to_blocks(plan.items, {block.id}) if aview is None else []
         pending_lines: list[str] = []
         decide = []
         for item in scoped:
             if item.action == "decide":
                 decide.append(item)
             pending_lines += _plan_scope(item, block.id, block.position)
-        cast_line = "Elenco: " + (
-            ", ".join(f"{m.name} [{m.variant_name}]" if m.variant_name else m.name for m in cast) or "vazio"
-        )
         missing = _missing_references(cast)
-        if decide:
+        if aview is not None:
+            pass  # adaptação: o elenco vem das decisões por papel (acima), não da prévia da Biblioteca
+        elif decide:
             for item in decide:
                 options = [ChoiceOption(value=f"reuse:{s.entity_id}", label=f"Usar a ficha “{s.name}” ({round(s.score * 100)}% parecido)")
                            for s in item.suggestions]  # fmt: skip
@@ -402,6 +552,8 @@ def build_pipeline(db: Database, store: MediaStore, project_id: str) -> Pipeline
         else:
             push(Stage(key="biblioteca", label="Biblioteca", status="ok", summary="Elenco vinculado", details=[cast_line],
                        warnings=missing, area="biblioteca"))  # fmt: skip
+        if aview is None:
+            _images_stage(push, block, cast, asset_items, image_exports)
 
         # 4. Prompt
         bentry = board.get(block.id)
@@ -440,8 +592,10 @@ def build_pipeline(db: Database, store: MediaStore, project_id: str) -> Pipeline
             push(Stage(key="prompt", label="Prompt", status="pronto", summary="Proposta pela leitura por aceitar",
                        details=[line], warnings=p_warn, area="prompts"),
                  NextAction(kind="aceitar_proposta", stage="prompt", label="Aceitar a proposta pela leitura", summary=[line]))  # fmt: skip
-        elif "dependencies" in kinds:
+        elif "dependencies" in kinds or (new_images := _new_images(prompt, cast)):
             changes = [f"{c.label}: {c.message}" for c in prompt.changes][:6]
+            if "dependencies" not in kinds:
+                changes = [f"Imagem nova aprovada, ainda fora do prompt: {n}" for n in new_images]
             push(Stage(key="prompt", label="Prompt", status="pronto", area="prompts",
                        summary=f"Revisão {prompt.revision} usa versões antigas", details=changes, warnings=p_warn),
                  NextAction(kind="atualizar_prompt", stage="prompt", label="Atualizar o prompt para as versões atuais",
@@ -565,6 +719,8 @@ def build_pipeline(db: Database, store: MediaStore, project_id: str) -> Pipeline
         package: PackageInfo | None = None
         approved = prompt is not None and prompt.review.state.value == "approved"
         for export in exports:
+            if export.superseded_by:
+                continue  # substituído: só vale o pacote mais novo
             item = next((i for i in export.items if i.block_id == block.id), None)
             if item is None:
                 continue
@@ -627,10 +783,21 @@ def build_pipeline(db: Database, store: MediaStore, project_id: str) -> Pipeline
         scenes=scenes,
         export_defaults={
             "model": (last.flow_model or {}).get("key") if last else None,
-            "mode": last.mode if last else "reconstruction",
+            "mode": "adaptation" if adapt else (last.mode if last else "reconstruction"),
             "from_export": last.code if last else None,
         },
         counts=dict(counts),
+        adaptation=adapt,
+        image_packages=[
+            {
+                "id": x.id,
+                "code": x.code,
+                "created_at": x.created_at,
+                "actor": x.actor,
+                "items": [{"code": i.code, "file_prefix": i.file_prefix, "label": i.label} for i in x.items],
+            }
+            for x in image_exports
+        ],
     )
 
 
@@ -678,6 +845,17 @@ def run_pipeline(
                 continue
         groups.setdefault(scene.next.kind, []).append(scene)
 
+    if data.export_together and groups.get("exportar"):
+        # Pacote único do trecho: as cenas marcadas que já têm pacote atual vão no mesmo pacote novo.
+        trecho = [b for b in (data.trecho_ids or data.block_ids) if b in by_id]
+        packed = [
+            by_id[b]
+            for b in trecho
+            if by_id[b].production == "pacote_pronto" and by_id[b] not in groups["exportar"]
+        ]
+        groups["exportar"] += packed
+        names = {f"Cena {_pad(s.position)}:" for s in packed}
+        skipped = [m for m in skipped if not any(m.startswith(n) for n in names)]
     steps: list[StepResult] = []
     for kind in ORDER:
         scenes = groups.get(kind)
@@ -716,6 +894,40 @@ def _execute(
     positions = [s.position for s in scenes]
     ids = [s.block_id for s in scenes]
     board = {e.block_id: e for e in prompts.prompts_board(db, project_id).entries}
+    if kind == "aplicar_adaptacao":
+        out = apply_adaptation(db, store, project_id, ApplyIn(block_ids=ids), actor, actor_kind)
+        return StepResult(
+            kind=kind, scenes=positions, ok=True, message=out.message, details=out.links + out.unlinked
+        )
+    if kind == "exportar_imagens":
+        assets = asset_prompts(db, store, project_id)
+        wanted: list[str] = []
+        for s in scenes:
+            stage = next((st for st in s.stages if st.key == "imagens"), None)
+            for item in assets.items:
+                if (
+                    item.ready
+                    and stage is not None
+                    and item.label in stage.details
+                    and item.key not in wanted
+                ):
+                    wanted.append(item.key)
+        if not wanted:
+            raise InvalidOperation(
+                "Nenhum prompt de imagem pronto para estas cenas.", code="nothing_to_export"
+            )
+        items = [next(i for i in assets.items if i.key == k) for k in wanted][:20]
+        export = create_asset_export(
+            db, store, project_id,
+            AssetExportCreate(art_direction=assets.art_direction,
+                              items=[AssetExportRequestItem(entity_id=i.entity_id, variant_id=i.variant_id) for i in items]),
+            actor,
+        )  # fmt: skip
+        return StepResult(
+            kind=kind, scenes=positions, ok=True,
+            message=f"Pacote de imagens {export.code} exportado ({len(export.items)} prompt(s)); gere fora do estúdio e importe. Nada foi gerado.",
+            details=[f"{i.code} ({i.file_prefix}): {i.label}" for i in export.items],
+        )  # fmt: skip
     if kind == "aplicar_titulo":
         titles = {t.block_id: t for t in title_proposals(db, project_id)}
         out = apply_titles(
