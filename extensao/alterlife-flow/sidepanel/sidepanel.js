@@ -49,8 +49,9 @@
       return;
     }
     card.hidden = false;
-    $("tarefa-stem").textContent = tarefa.file_stem || "Cena";
-    $("tarefa-rev").textContent = `Prompt Rev. ${tarefa.prompt_revision || 1}`;
+    const doPacote = tarefa.source === "asset_item";
+    $("tarefa-stem").textContent = doPacote ? `${tarefa.file_prefix} · envio ${tarefa.attempt_number}` : tarefa.file_stem || "Cena";
+    $("tarefa-rev").textContent = doPacote ? `Pacote ${tarefa.export_code}` : `Prompt Rev. ${tarefa.prompt_revision || 1}`;
     const refs = tarefa.references.map((r) => `${r.entity_name}${r.variant_name ? " (" + r.variant_name + ")" : ""}`);
     $("tarefa-refs").textContent = refs.length ? `${refs.length} ref(s): ${refs.join(", ")}` : "Sem referências de imagem";
     $("tarefa-etapa").textContent = etapa || "";
@@ -419,6 +420,15 @@
         situacao("Esperando o Flow: " + flow.erro, "aviso");
         return;
       }
+      // Fila de pacotes de imagens (tela de conversa do Flow) primeiro; sem nada nela, a fila de cenas.
+      const pacote = await chamar("/api/ponte/pacotes/proxima", { json: {} });
+      if (pacote.action === "send") return await enviarPacote(pacote.task, flow);
+      if (pacote.action === "verify") return await procurarPacote(pacote.task, flow);
+      if (pacote.reason && !/^Nenhuma fila de pacote/.test(pacote.reason)) {
+        situacao("Conectada. " + pacote.reason);
+        mostrarTarefa(null);
+        return;
+      }
       const proxima = await chamar("/api/ponte/proxima", { json: {} });
       if (proxima.action === "wait") {
         situacao("Conectada. " + (proxima.reason || "Esperando a fila do estúdio."));
@@ -601,6 +611,159 @@
     const fim = await chamar(`/api/ponte/tentativas/${tarefa.attempt_id}/concluir`, { json: {} });
     if (fim.state === "done") registrar(`${tarefa.file_stem}: concluído. Revise no estúdio.`, "ok");
     else registrar(`${tarefa.file_stem}: ${fim.message || fim.state}`, fim.ok ? undefined : "erro");
+    mostrarTarefa(tarefa, fim.state === "done" ? "Concluído (a revisar no estúdio)." : "Veja o item no estúdio.");
+  }
+
+  // ── fila de pacotes de imagens (tela de conversa do Flow) ─────────────────────────────────────────────────
+
+  const ESPERA_PACOTE_MS = 360000;
+
+  async function eventoPacote(tarefa, state, extra) {
+    const r = await chamar(`/api/ponte/pacotes/tentativas/${tarefa.attempt_id}/eventos`, {
+      json: Object.assign({ state }, extra || {}),
+    });
+    if (!r.ok || r.abort) {
+      const texto = `${tarefa.file_prefix}: ${r.message || "o estúdio mandou não seguir."}`;
+      registrar(texto, "erro");
+      situacao(texto, "erro");
+    }
+    return r;
+  }
+
+  /**
+   * Um item do pacote: lê as configurações do agente (o estúdio confere), anexa as imagens de apoio na ordem, cola o
+   * texto do item, avisa o estúdio (“vou enviar”) e, só com o aceite, clica em enviar — clicar já gera e gasta.
+   */
+  async function enviarPacote(tarefa, flow) {
+    mostrarTarefa(tarefa, "Conferindo as configurações do agente (só leitura)…");
+    situacao(`Preparando ${tarefa.file_prefix}…`);
+    if (!(await eventoPacote(tarefa, "checking")).ok) return;
+    const conf = await naAba(flow.aba, { type: "AL_AG_SETTINGS" });
+    if (!conf.ok) {
+      await eventoPacote(tarefa, "error", { message: "Não consegui ler as configurações do agente: " + (conf.error || "") });
+      return;
+    }
+    const s = conf.settings || {};
+    registrar(`${tarefa.file_prefix}: configurações do agente — ${s.aspect || "?"}, x${s.count || "?"}, ${s.model || "?"}${s.confirm ? ", confirmar: " + s.confirm : ""}.`);
+    if (!(await eventoPacote(tarefa, "attaching", { settings_seen: s })).ok) return;
+
+    mostrarTarefa(tarefa, "Anexando as imagens de apoio…");
+    const refs = [];
+    for (const ref of tarefa.references) {
+      let bytes;
+      try {
+        bytes = await chamar(ref.url);
+      } catch (e) {
+        await eventoPacote(tarefa, "error", { message: `Imagem de apoio “${ref.entity_name}”: ${e.message}` });
+        return;
+      }
+      if ((await U.sha256Hex(bytes)) !== ref.sha256) {
+        await eventoPacote(tarefa, "error", { message: `A imagem de apoio “${ref.entity_name}” chegou diferente da do pacote.` });
+        return;
+      }
+      refs.push({ index: ref.index, sha256: ref.sha256, name: ref.upload_name, dataUrl: await paraDataUrl(bytes, sniffMime(bytes)) });
+    }
+    const preparo = await naAba(flow.aba, { type: "AL_AG_PREPARE", text: tarefa.text, refs });
+    if (!preparo.ok) {
+      await eventoPacote(tarefa, "error", { message: preparo.error || "Não consegui preparar a caixa de comando." });
+      return;
+    }
+    const subidos = preparo.attached.filter((a) => a.subiu).length;
+    registrar(`${tarefa.file_prefix}: ${preparo.attached.length} imagem(ns) de apoio na caixa (${subidos} enviada(s) agora, ${preparo.attached.length - subidos} reaproveitada(s) do projeto).`, "ok");
+    const anexos = preparo.attached.map((a) => ({ index: a.index, sha256: a.sha256, name: a.name }));
+    if (!(await eventoPacote(tarefa, "ready_to_send", { attached: anexos })).ok) return;
+
+    const antes = await naAba(flow.aba, { type: "AL_AG_STATE" });
+    if (!estado.conectado || !antes.ok) {
+      registrar(`${tarefa.file_prefix}: parei antes do envio; nada foi enviado (a caixa ficou preenchida).`, "aviso");
+      return;
+    }
+    // A conferência final do estúdio, imediatamente antes do clique (clicar já gera e gasta).
+    const aviso = await eventoPacote(tarefa, "sending", { flow_project: flow.projeto, user_messages_before: antes.mensagens_da_pessoa });
+    if (!aviso.ok) return;
+    mostrarTarefa(tarefa, "Enviando no Flow…");
+    const envio = await naAba(flow.aba, { type: "AL_AG_SEND", text: tarefa.text, refs: tarefa.references.length });
+    if (!envio.ok) {
+      await eventoPacote(tarefa, "error", { message: "O envio não aconteceu: " + (envio.error || "sem detalhe") + " Confira o Flow antes de pedir outra tentativa." });
+      return;
+    }
+    if (envio.apareceu) {
+      await eventoPacote(tarefa, "sent", {
+        message: envio.texto_confere ? "A mensagem apareceu na conversa com o texto do pacote." : "A mensagem apareceu na conversa, mas o texto lido difere.",
+      });
+    } else registrar(`${tarefa.file_prefix}: a mensagem não apareceu na conversa; vou procurar sem reenviar.`, "aviso");
+    await procurarPacote(Object.assign({}, tarefa, { user_messages_before: antes.mensagens_da_pessoa }), flow);
+  }
+
+  /** Endereços do arquivo inteiro a partir da prévia (…=s512-rw): o original primeiro (equivale ao 1K). */
+  function candidatosInteiro(src) {
+    const base = String(src || "").replace(/=[^=/]*$/, "");
+    return base && base !== src ? [base + "=s0", base + "=d", base] : [src];
+  }
+
+  /** Espera a resposta do agente logo depois da nossa mensagem e traz todas as opções, em arquivo inteiro. */
+  async function procurarPacote(tarefa, flow) {
+    if (tarefa.flow_project && tarefa.flow_project !== flow.projeto) {
+      situacao(`O envio ${tarefa.file_prefix} foi feito em outro projeto do Flow. Abra aquele projeto para procurar.`, "aviso");
+      return;
+    }
+    mostrarTarefa(tarefa, "Esperando o agente responder…");
+    const limite = Date.now() + ESPERA_PACOTE_MS;
+    while (estado.conectado) {
+      await batimento(flow).catch(() => {});
+      const o = await naAba(flow.aba, { type: "AL_AG_OPTIONS", before: tarefa.user_messages_before });
+      const final = Date.now() >= limite;
+      if (o.ok && o.achou_mensagem && (o.done || final)) {
+        const opcoes = [];
+        for (const op of o.options) {
+          mostrarTarefa(tarefa, `Conferindo o histórico da mídia (${opcoes.length + 1} de ${o.options.length}, só leitura)…`);
+          const prova = await naAba(flow.aba, { type: "AL_AG_HISTORY", src: op.src, text: tarefa.text });
+          opcoes.push({ key: op.key, alt: op.alt, history: (prova.ok && prova.prova) || "indisponivel", media_id: prova.midia || null,
+                        src: op.src, principal: prova.principal?.src || null });  // prettier-ignore
+        }
+        const decisao = await chamar(`/api/ponte/pacotes/tentativas/${tarefa.attempt_id}/opcoes`, {
+          json: { options: opcoes.map(({ key, alt, history, media_id }) => ({ key, alt, history, media_id })), agent_done: !!o.done, final, agent_text: o.agent_text },
+        });
+        registrar(`${tarefa.file_prefix}: ${decisao.message || decisao.decision}`, decisao.decision === "uncertain" ? "erro" : undefined);
+        if (decisao.decision === "download") return await trazerPacote(tarefa, flow, decisao, opcoes);
+        if (decisao.decision === "uncertain") {
+          mostrarTarefa(tarefa, "Incerto: decida no estúdio.");
+          return;
+        }
+      } else if (final) {
+        await eventoPacote(tarefa, "uncertain", { message: o.ok ? "A resposta do agente não terminou a tempo." : "Não consegui ler a conversa: " + (o.error || "") });
+        return;
+      }
+      situacao(`${tarefa.file_prefix}: esperando o agente (${(o.options || []).length} opção(ões) até agora).`);
+      await espera(PROCURA_MS);
+    }
+    registrar(`${tarefa.file_prefix}: desconectada no meio da espera. Ao reconectar, só procura (não reenvia).`, "aviso");
+  }
+
+  async function trazerPacote(tarefa, flow, decisao, opcoes) {
+    mostrarTarefa(tarefa, `Trazendo ${decisao.keys.length} opção(ões) em arquivo inteiro…`);
+    for (const key of decisao.keys) {
+      const op = opcoes.find((x) => x.key === key) || { src: key };
+      const urls = candidatosInteiro(op.src).concat(op.principal ? [op.principal] : []);
+      const midia = await chrome.runtime.sendMessage({ type: "AL_FETCH_FULL", tabId: flow.aba.id, urls });
+      if (!midia || !midia.ok) {
+        registrar(`${tarefa.file_prefix}: ${(midia && midia.error) || "sem resposta ao baixar a opção"}.`, "erro");
+        continue;
+      }
+      const blob = await (await fetch(midia.dataUrl)).blob();
+      try {
+        const entregue = await chamar(`/api/ponte/pacotes/tentativas/${tarefa.attempt_id}/arquivos`, {
+          corpo: blob,
+          cabecalhos: { "content-type": "application/octet-stream", "x-opcao": encodeURIComponent(key) },
+        });
+        registrar(`${entregue.file_name} chegou ao estúdio (${midia.largura}×${midia.altura}).`, "ok");
+      } catch (e) {
+        registrar(`${tarefa.file_prefix}: o estúdio recusou o arquivo (${e.message}).`, "erro");
+        return;
+      }
+    }
+    const fim = await chamar(`/api/ponte/pacotes/tentativas/${tarefa.attempt_id}/concluir`, { json: {} });
+    registrar(`${tarefa.file_prefix}: ${fim.state === "done" ? "concluído; revise na tela da cena." : fim.message || fim.state}`, fim.state === "done" ? "ok" : "erro");
     mostrarTarefa(tarefa, fim.state === "done" ? "Concluído (a revisar no estúdio)." : "Veja o item no estúdio.");
   }
 

@@ -10,6 +10,7 @@ import { RequirementsFields, toRequirements, type RequirementsDraft } from "../.
 import { Button, Callout, cx } from "../../components/ui";
 import { formatDateTime } from "../../lib/time";
 import { useResource } from "../../lib/useResource";
+import { AssetQueuePanel } from "./AssetQueuePanel";
 
 export function AssetPackSection({ projectId, version, onImported }: { projectId: string; version: string; onImported: () => Promise<void> }) {
   const notify = useToast();
@@ -233,6 +234,7 @@ export function AssetPackSection({ projectId, version, onImported }: { projectId
           ))}
         </ul>
       )}
+      <AssetQueuePanel projectId={projectId} exports={exports.data ?? []} onChanged={() => void onImported()} />
     </section>
   );
 }

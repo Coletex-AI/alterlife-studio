@@ -74,6 +74,18 @@ from ..domain.asset_prompts import (
     AssetPromptsView,
     ImageResultView,
 )
+from ..domain.asset_queue import (
+    AssetDelivered,
+    AssetEvent,
+    AssetEventAnswer,
+    AssetItemAction,
+    AssetNextAction,
+    AssetOptionsDecision,
+    AssetOptionsReport,
+    AssetRunAction,
+    AssetRunCreate,
+    AssetRunView,
+)
 from ..domain.direction import (
     DirectionNoteCreate,
     DirectionNoteDecision,
@@ -205,7 +217,7 @@ from ..narrative.prompt_proposals import ReadingPromptsRequest, ReadingPromptsRe
 from ..narrative.titles import TitleProposal, TitlesApply, TitlesApplyResult
 from ..pipeline import service as pipeline
 from ..pipeline.service import PipelineRun, PipelineRunResult, PipelineView
-from ..production import bridge, flow
+from ..production import asset_queue, bridge, flow
 from ..production import inspection as flow_inspection
 from ..production import queue as flow_queue
 from ..production.playwright_bridge import _playwright_available, find_chrome, get_flow_pages
@@ -271,6 +283,7 @@ _PACKAGE_CHECK_PATH = re.compile(r"^/api/projects/[^/]+/assembly/capcut/verify$"
 _BRIDGE_PREFIX = "/api/ponte/"
 _BRIDGE_FILE_PATH = re.compile(r"^/api/ponte/tentativas/[^/]+/arquivos$")
 _BRIDGE_CAPTURE_PATH = re.compile(r"^/api/ponte/inspecoes/[^/]+/captura$")
+_BRIDGE_ASSET_FILE_PATH = re.compile(r"^/api/ponte/pacotes/tentativas/[^/]+/arquivos$")
 _VOICE_UPLOAD_PATH = re.compile(r"^/api/projects/[^/]+/direction-notes/voice$")
 LIBRARY_SUBJECTS = {SubjectType.LIBRARY_ENTITY, SubjectType.LIBRARY_VARIANT, SubjectType.LIBRARY_REFERENCE}
 IMAGE_BODY = {
@@ -454,7 +467,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     content={"detail": {"code": "origin_not_allowed", "message": "Origem não autorizada."}},
                 )
             length = request.headers.get("content-length")
-            if _BRIDGE_FILE_PATH.match(request.url.path):
+            if _BRIDGE_FILE_PATH.match(request.url.path) or _BRIDGE_ASSET_FILE_PATH.match(request.url.path):
                 limit = flow.MAX_RESULT_BYTES + 64 * 1024
             elif _BRIDGE_CAPTURE_PATH.match(request.url.path):
                 limit = flow_inspection.MAX_CAPTURE_BYTES + 64 * 1024
@@ -2320,6 +2333,38 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def flow_queue_preflight(project_id: str, body: PreflightRequest) -> list[PreflightItem]:
         return flow_queue.preflight(db, store, project_id, body.block_ids)
 
+    # Fila a partir dos PACOTES DE IMAGENS (tela de conversa do Flow, agente), pela extensão.
+    @app.post(
+        "/api/projects/{project_id}/fila-pacote", tags=["fila de pacotes"], response_model=AssetRunView,
+        status_code=201, operation_id="asset_queue_create", responses=ERRORS,
+        summary="Cria a fila de um pacote de imagens (pronta, nada enviado)",
+    )  # fmt: skip
+    def asset_queue_create(project_id: str, body: AssetRunCreate) -> AssetRunView:
+        return asset_queue.create_run(db, store, project_id, body, actor)
+
+    @app.get(
+        "/api/projects/{project_id}/fila-pacote", tags=["fila de pacotes"], response_model=AssetRunView | None,
+        operation_id="asset_queue_current", responses=ERRORS, summary="A fila de pacote mais recente do projeto",
+    )  # fmt: skip
+    def asset_queue_current(project_id: str) -> AssetRunView | None:
+        return asset_queue.current_run(db, project_id)
+
+    @app.post(
+        "/api/filas-pacote/{run_id}/acao", tags=["fila de pacotes"], response_model=AssetRunView,
+        operation_id="asset_queue_action", responses=ERRORS,
+        summary="Iniciar (com confirmação de gasto e projeto do Flow), pausar ou parar",
+    )  # fmt: skip
+    def asset_queue_action(run_id: str, body: AssetRunAction) -> AssetRunView:
+        return asset_queue.run_action(db, run_id, body, actor)
+
+    @app.post(
+        "/api/filas-pacote/{run_id}/itens/{item_id}/acao", tags=["fila de pacotes"], response_model=AssetRunView,
+        operation_id="asset_queue_item_action", responses=ERRORS,
+        summary="Por item: nova tentativa (gasta crédito), procurar de novo (não gasta) ou pular",
+    )  # fmt: skip
+    def asset_queue_item_action(run_id: str, item_id: str, body: AssetItemAction) -> AssetRunView:
+        return asset_queue.item_action(db, run_id, item_id, body, actor)
+
     @app.post(
         "/api/projects/{project_id}/flow-fila", tags=["fila do flow"], response_model=RunView, status_code=201,
         operation_id="flow_queue_create", responses=ERRORS,
@@ -2397,6 +2442,73 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         link = linked(request)
         bridge.touch(db, link)
         return flow_queue.next_action(db, store, link)
+
+    # Fila de pacotes: o protocolo da extensão (a mesma ponte; rotas próprias).
+    @app.post(
+        "/api/ponte/pacotes/proxima", tags=["ponte da extensão"], response_model=AssetNextAction,
+        operation_id="bridge_asset_next", responses=ERRORS,
+        summary="Fila de pacotes: esperar, enviar (nada enviado ainda) ou verificar (já enviado)",
+    )  # fmt: skip
+    def bridge_asset_next(request: Request) -> AssetNextAction:
+        link = linked(request)
+        bridge.touch(db, link)
+        return asset_queue.next_action(db, store, link)
+
+    @app.post(
+        "/api/ponte/pacotes/tentativas/{attempt_id}/referencias/{index}", tags=["ponte da extensão"],
+        operation_id="bridge_asset_reference", responses=ERRORS, summary="Imagem de apoio desta tentativa",
+    )  # fmt: skip
+    def bridge_asset_reference(attempt_id: str, index: int, request: Request) -> Response:
+        data, mime = asset_queue.reference_file(db, store, linked(request), attempt_id, index)
+        return Response(content=data, media_type=mime)
+
+    @app.post(
+        "/api/ponte/pacotes/tentativas/{attempt_id}/eventos", tags=["ponte da extensão"],
+        response_model=AssetEventAnswer, operation_id="bridge_asset_event", responses=ERRORS,
+        summary="Andamento: configurações lidas, anexos conferidos, vou enviar, confirmado…",
+    )  # fmt: skip
+    def bridge_asset_event(attempt_id: str, body: AssetEvent, request: Request) -> AssetEventAnswer:
+        return asset_queue.record_event(db, store, linked(request), attempt_id, body)
+
+    @app.post(
+        "/api/ponte/pacotes/tentativas/{attempt_id}/opcoes", tags=["ponte da extensão"],
+        response_model=AssetOptionsDecision, operation_id="bridge_asset_options", responses=ERRORS,
+        summary="Opções da bolha de resposta logo depois da nossa mensagem; o estúdio decide o que baixar",
+    )  # fmt: skip
+    def bridge_asset_options(
+        attempt_id: str, body: AssetOptionsReport, request: Request
+    ) -> AssetOptionsDecision:
+        return asset_queue.report_options(db, linked(request), attempt_id, body)
+
+    @app.post(
+        "/api/ponte/pacotes/tentativas/{attempt_id}/arquivos", tags=["ponte da extensão"],
+        response_model=AssetDelivered, operation_id="bridge_asset_file", responses=ERRORS,
+        summary="Arquivo inteiro de uma opção (cabeçalho X-Opcao); importado como tentativa do item",
+    )  # fmt: skip
+    async def bridge_asset_file(attempt_id: str, request: Request, response: Response) -> AssetDelivered:
+        link = linked(request)
+        body = bytearray()
+        async for chunk in request.stream():
+            body.extend(chunk)
+            if len(body) > flow.MAX_RESULT_BYTES:
+                return JSONResponse(  # type: ignore[return-value]
+                    status_code=413,
+                    content={"detail": {"code": "file_too_large", "message": "Arquivo grande demais."}},
+                )
+        option = unquote(request.headers.get("x-opcao", ""))
+        delivered = await run_in_threadpool(
+            asset_queue.deliver_option, db, store, link, attempt_id, option, bytes(body)
+        )
+        response.status_code = 201 if delivered.created else 200
+        return delivered
+
+    @app.post(
+        "/api/ponte/pacotes/tentativas/{attempt_id}/concluir", tags=["ponte da extensão"],
+        response_model=AssetEventAnswer, operation_id="bridge_asset_finish", responses=ERRORS,
+        summary="A extensão terminou a tentativa; só conclui se todas as opções chegaram",
+    )  # fmt: skip
+    def bridge_asset_finish(attempt_id: str, request: Request) -> AssetEventAnswer:
+        return asset_queue.finish_attempt(db, linked(request), attempt_id)
 
     # Inspeção da tela do Flow (só leitura): relatório e captura vindos da extensão vinculada; gravados em arquivos.
     @app.post(

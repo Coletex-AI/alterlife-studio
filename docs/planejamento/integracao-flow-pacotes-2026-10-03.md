@@ -211,3 +211,115 @@ a conta em risco, e o envio do token CSRF contradiz a promessa da extensão de n
 
 **Recomendação:** retirar essas peças antes de qualquer envio real pela fila. É uma mudança pequena, que pede a
 aprovação do usuário. Com o CDP fora, o token CSRF no batimento não tem mais uso.
+
+**Decisão do usuário (03/10/2026): as peças ficam como estão; não retirar.** A fila de pacotes (seção 7) não usa
+nenhuma delas.
+
+## 7. Fila de pacotes na tela de conversa — implementada (03/10/2026; testada só com o Flow simulado)
+
+Esta seção substitui as seções 2 e 5 no que divergir. Base: a inspeção real
+(`pesquisa\inspecao-flow\inspecao-20261003-174802-e165fd.json`) e os prints 1–13 do usuário na conta de teste
+(projeto `5a878cfb…`).
+
+### O que se sabe da tela
+- **Editor e conversa:**
+  - a caixa “O que você quer criar?” é ProseMirror (`flow-creative-agent-prompt-box` … `.ProseMirror`);
+  - enviar é “Iniciar geração” (`flow-generate-icon-button`);
+  - anexar é “Adicionar elementos à caixa de comando” (`flow-add-menu`);
+  - a mensagem da pessoa é `flow-chat-bubble` com `flow-structured-prompt-text`;
+  - as opções são `flow-a2ui-image-option img` (prévia `…=s512-rw`, alt “Option N”);
+  - a resposta terminou quando aparece a barra `flow-chat-message-action-bar`.
+- **Texto preservado:** “Reutilizar comando” devolve exatamente o nosso texto (num parágrafo corrido) e o anexo; o
+  comando guardado com a mídia é o nosso. **A regra “só o texto do pacote” se mantém.** A instrução fixa para o
+  agente fica como reforço.
+- **Sem confirmação:** mesmo com “Confirmar antes de gerar: Sempre”, clicar em enviar gerou direto. **Clicar em
+  enviar = gastar.** A conferência final do estúdio (“vou enviar”) acontece imediatamente antes desse clique. A fila
+  nunca clica em confirmar.
+- **Configurações do agente** (fixas, não por envio): confirmar antes de gerar; para imagem, formato (16:9 a 9:16),
+  quantidade (x1 a x4) e modelo (Nano Banana Pro / 2 / 2 Lite); para vídeo, os equivalentes. Ficam num painel (ícone
+  tune) com “Salvar”.
+- **Página da mídia** (`/project/<id>/edit/<mídia>`):
+  - o histórico mostra o texto de cada versão, **cortado com “…”**;
+  - o download oferece 1K (tamanho original), 2K (aprimorada) e 4K (exige upgrade).
+
+### Como a fila funciona (extensão `1.5.3-alterlife.3`, `agent.js`; estúdio `production/asset_queue.py`)
+1. **Origem:** na Biblioteca, “Fila no Flow a partir de um pacote”. Escolha o pacote, os itens (os desatualizados
+   não entram), o esperado no Flow (formato, quantidade, modelo) e os envios por item (padrão 1). **Criar não envia.**
+   **Iniciar** pede a confirmação de gasto e o projeto do Flow visto pela extensão.
+2. **Configurações:**
+   - a extensão abre o painel, **lê** formato, quantidade, modelo e confirmação, e fecha **sem salvar** (nunca clica
+     em “Salvar”);
+   - o estúdio confere; se diferir, **pausa sem enviar** e diz o que difere.
+3. **Anexos:**
+   - **nome com o hash:** cada imagem de apoio vai com o nome `alterlife-<quem>-<hash de 10>.jpg`;
+   - **reaproveitamento:** a extensão procura **esse nome exato** no seletor de recursos e só reaproveita se achar.
+     Senão, entrega o arquivo à entrada de arquivo do seletor, sem clicar em “Enviar mídia”;
+   - **sem confusão de personagens:** o mesmo nome só existe para o mesmo conteúdo, então personagens não se
+     confundem e o projeto não acumula cópias;
+   - **conferência:** depois de “Incluir no comando”, confere a contagem de anexos na caixa.
+4. **Texto:** colado inteiro na caixa (sem tocar em nada mais) e conferido, com os espaços normalizados.
+5. **“Vou enviar”:** o estúdio confere tudo de novo (item atual, imagens, projeto do Flow, fila em andamento). Só com o
+   aceite a extensão clica em “Iniciar geração”, **uma vez**. Daí em diante nada é reenviado sozinho.
+6. **Pertencimento:** as opções da **bolha de resposta logo depois da nossa mensagem** (a extensão anota quantas
+   mensagens da pessoa havia antes do envio). Não depende do título que o agente dá às mídias.
+7. **Segunda prova, só lendo:**
+   - para cada opção, a extensão abre a página da mídia **pelo bloco da grade** com a mesma prévia. Ela não clica na
+     opção dentro da conversa, que é uma “múltipla escolha” do agente;
+   - lê o histórico (cortado) e volta;
+   - o começo visível precisa coincidir com o nosso texto (40 caracteres ou mais);
+   - “difere” → a opção não é importada (e, se todas diferirem, a tentativa fica incerta); “indisponível” → segue com
+     a primeira prova, e o estúdio registra.
+8. **Arquivo inteiro:**
+   - para cada opção, a extensão busca o arquivo original a partir da prévia (`…=s0`; equivale ao **1K, tamanho
+     original**) e, como reserva, a imagem principal da página da mídia;
+   - só aceita se o lado maior passar de 512 px (o estúdio recusa a prévia).
+   - **2K não é oferecido** até sabermos se gasta crédito: no envio real de teste, olhe o saldo antes e depois de um
+     download 2K feito à mão.
+9. **Importação:**
+   - cada opção vira uma tentativa do item: `AL-<código>-R<nn>_tentativa<k>`, numerada depois das que já existem;
+   - ela segue pela importação normal (verificação técnica e “revisão audiovisual pendente”);
+   - **escolher e revisar ficam com você, na tela da cena**, e nada é aprovado sozinho.
+
+**Instrução fixa para o agente** (você cadastra à mão em “Instruções para o agente”; também está na Biblioteca, com
+botão Copiar):
+> Quando eu enviar um texto que começa com “Imagem de referência —” ou “Edição de imagem —”, use esse texto exatamente
+> como está como o comando de geração de imagem: não reescreva, não resuma, não traduza e não acrescente nada. Use as
+> imagens anexadas só como o texto disser. Gere direto, no formato, na quantidade e com o modelo das configurações, sem
+> perguntar nada antes e sem criar personagens, cenas, coleções ou storyboards.
+
+### Testado (sem envio real; nada gerado)
+- **Estúdio:** `tests/test_fila_pacotes.py`, com 4 testes. Cobrem o caminho completo, configurações diferentes, a
+  prévia recusada, o “procurar de novo”, o item desatualizado bloqueado e a segunda prova (“difere” não entra; todas
+  diferentes → incerto).
+- **Interface:**
+  - `tests/fila-pacote.test.tsx`: criar e iniciar;
+  - `tests/extensao-agente.test.ts`: um único ponto de clique; configurações lidas sem salvar; enviar recusado fora do
+    passo.
+- **Microsoft Edge 154 real com o Flow simulado da tela de conversa** (`pesquisa\fila-pacotes-edge\`), cópia dos
+  dados, pacote `2ba76e` R02 e R03:
+  - com o modelo errado (“Nano Banana 2”), a fila **pausou com zero envios** e zero cliques em “Salvar”;
+  - corrigido, foram **2 envios**: R02 **subiu** a imagem de apoio e R03 **reaproveitou** a mesma;
+  - o texto enviado é **idêntico** ao do pacote;
+  - 2 opções por envio chegaram em arquivo inteiro (768×1376), com a segunda prova “confere” nas 4;
+  - 4 tentativas novas, “a revisar”;
+  - zero cliques nas opções da conversa e em “Enviar mídia”.
+
+### Não conferido no Flow real (o que o envio de teste vai mostrar)
+- **Configurações e anexos:** os seletores do painel de configurações e do seletor de recursos vieram dos prints, não
+  do DOM.
+- **Texto e envio:**
+  - se o texto colado (evento de colar no ProseMirror) entra igual;
+  - se o clique da extensão em “Iniciar geração” é aceito.
+- **Prova e download:**
+  - se o bloco da grade abre a página da mídia;
+  - se `…=s0` devolve o original (o 1K).
+
+Qualquer falha **antes** do envio para sem gastar. Depois do envio, a fila só procura e deixa a decisão com você.
+
+## 8. Próxima etapa registrada: “corrigir uma imagem aprovada”
+Na página da mídia, a caixa “O que você quer mudar?” já mostra “Nano Banana Pro · 9:16”, e cada pedido vira uma
+**versão nova da mesma imagem** (prints 9–12).
+
+**Proposta para depois:** corrigir uma imagem aprovada a partir do estúdio. O texto da correção fica guardado no
+estúdio (com quem pediu e por quê), e a versão nova volta como tentativa do mesmo item, a revisar. **Não entra nesta
+etapa.**

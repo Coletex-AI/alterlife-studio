@@ -1717,6 +1717,58 @@ export interface AssetExportView {
   note: string;
 }
 
+/** Configurações do agente do Flow para imagem: a extensão só LÊ e confere (nunca muda nem salva). */
+export interface AgentSettings {
+  aspect: "16:9" | "4:3" | "1:1" | "3:4" | "9:16";
+  count: number;
+  model: string;
+}
+
+export interface AssetAttemptView {
+  id: string;
+  number: number;
+  state: string;
+  state_label: string;
+  may_have_spent: boolean;
+  message: string | null;
+  stage: string | null;
+  settings_seen: Record<string, unknown> | null;
+  files: string[];
+  updated_at: string;
+}
+
+export interface AssetRunItemView {
+  id: string;
+  item_code: string;
+  file_prefix: string;
+  label: string;
+  entity_name: string;
+  variant_name: string | null;
+  state: string;
+  status_label: string;
+  blocked_reason: string | null;
+  attempts: AssetAttemptView[];
+  actions: ("retry" | "verify" | "skip")[];
+}
+
+/** Fila do Flow a partir de um pacote de imagens (tela de conversa do Flow, pela extensão). */
+export interface AssetRunView {
+  id: string;
+  project_id: string;
+  export_id: string;
+  export_code: string;
+  status: "ready" | "running" | "paused" | "stopped" | "done";
+  status_label: string;
+  pause_reason: string | null;
+  max_attempts: number;
+  expected: AgentSettings;
+  flow_project: string | null;
+  revision: number;
+  items: AssetRunItemView[];
+  created_at: string;
+  updated_at: string;
+}
+
 /** Inspeção da tela do Flow (só leitura) recebida da extensão e gravada em arquivo. */
 export interface FlowInspection {
   id: string;

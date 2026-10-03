@@ -105,6 +105,31 @@ vincular de novo.
 8. Um envio em andamento fica com quem o enviou. Se a extensão (ou o Chrome) que enviou sumiu, **Procurar de novo**
    libera a busca para outro consumidor da mesma fila, sem reenviar.
 
+## Fila de pacotes de imagens (tela de conversa do Flow) — versão 1.5.3-alterlife.3
+
+Testada só com o Flow simulado; o primeiro envio real será um teste de 1 item.
+
+**Antes, no Flow (uma vez, à mão):**
+- em **Configurações do agente**, deixe o formato, a quantidade e o modelo que você quer (ex.: 9:16, x2, Nano Banana
+  Pro) e clique em **Salvar**;
+- em **Instruções para o agente**, cadastre a instrução fixa que aparece na Biblioteca (botão Copiar).
+
+**No estúdio, Biblioteca → “Fila no Flow a partir de um pacote”:**
+1. Escolha o pacote e os itens.
+2. Informe o esperado (formato, quantidade, modelo) e os envios por item.
+3. **Criar fila** (não envia).
+4. Escolha o projeto do Flow (o que a extensão está vendo), marque “pode gastar créditos” e clique em **Iniciar**.
+
+**O que a extensão faz em cada item:**
+- lê as configurações do agente e fecha sem salvar (se diferirem do esperado, a fila pausa);
+- anexa as imagens de apoio (reaproveita do projeto quando o mesmo arquivo já está lá) e cola o texto do item;
+- avisa o estúdio e só então clica em enviar. **Clicar em enviar já gera e gasta**;
+- traz todas as opções da resposta, em arquivo inteiro (1K, o tamanho original), conferindo o histórico da página da
+  mídia.
+
+As opções chegam como tentativas do item, **a revisar na tela da cena**. Pausar e Parar valem a qualquer momento, e o
+que já foi enviado nunca é reenviado sozinho.
+
 ## Inspeção da tela do Flow (só leitura)
 
 No painel da extensão, cartão **Inspeção da tela**, o botão **“Inspecionar a tela do Flow (não envia)”**:

@@ -1,6 +1,6 @@
 # STATUS — AlterLife Studio
 
-Fonte da verdade para retomada. Atualizado em 03/10/2026 (**[extensão no Edge e inspeção da tela do Flow](#extensão-no-edge-e-inspeção-da-tela-do-flow-03102026--entregue): CDP fora; inspeção só de leitura testada no Edge com Flow simulado; falta a inspeção no Flow real (a tela de conversa pode reescrever o texto)**; **[cena 07 com mídia real, em andamento](#cena-07-com-mídia-real-03102026--em-andamento): 5 imagens reais importadas e revisadas; textos da 2ª leva aguardam aprovação; 2 correções registradas para depois**; **[acabamento da tela da cena](#acabamento-da-tela-da-cena-03102026--entregue): textos sem “importar em Produção”, uso provisório com critérios recolhidos e “Concluir a revisão”, exigências de imagem e conjunto em Prompts percorridos pela interface; cena 07 preparada para o Flow ([levantamento](planejamento/cena-07-imagens-para-o-flow-2026-10-03.md))**; **[tela da cena entregue](#tela-da-cena-03102026--entregue): uma cena por vez — próximo passo, roteiro de produção (o que vai para a geração) separado da leitura do original, elenco com aparência e imagem de cada um, importação e revisão ali; conjunto com imagem gerada pede nota e marca uso provisório; validada numa cópia de ensaio nas cenas 06–08 com arquivos sintéticos (procuras 10 → 1)**; **[situação no fim do dia](#situação-em-03102026-fim-do-dia--antigravity-encerrado-próxima-etapa-simplificação-do-estúdio): retorno externo validado só com arquivos sintéticos; validação audiovisual real pendente; Antigravity encerrado; sem geração nem Colab nesta etapa; próxima etapa proposta: tela por cena**; esteira entregue; **rodada 3 — adaptação —**, **rodada 3.1 — referência por aparência, dependências de imagens e títulos —** e **rodada 3.2 — idade da aparência e rever decisões pela Esteira — encerradas**: validadas pela interface nas cenas 06–08 até o pacote de vídeo `73e425` e o pacote de imagens `47c94d`; **retorno da geração externa entregue e ajustado** (uso provisório × revisão concluída; exigências da tarefa; [ajustes](#ajustes-do-retorno--uso-provisório--revisão-concluída-e-exigências-da-tarefa-03102026--encerrada); importar, verificar e revisar pela interface; validado só em cópia de ensaio com arquivos sintéticos; [seção](#retorno-da-geração-externa--importar-verificar-e-revisar-pela-interface-03102026--entregue)); imagens e vídeo reais pendentes; ver [a rodada 3.2](#rodada-32--idade-da-aparência-e-rever-decisões-pela-esteira-03102026--encerrada), [a rodada 3.1](#rodada-31--referência-por-aparência-dependências-de-imagens-e-títulos-de-produção-03102026--encerrada) e [a rodada 3](#adaptação-com-elenco-próprio-ou-reutilizado-rodada-3-03102026--rodada-encerrada)). **O usuário autorizou seguir com todas as etapas que não
+Fonte da verdade para retomada. Atualizado em 03/10/2026 (**[fila no Flow a partir dos pacotes de imagens](#fila-no-flow-a-partir-dos-pacotes-de-imagens-03102026--implementada-sem-envio-real): implementada e testada só com o Flow simulado no Edge; falta o envio real de teste (1 item, 1 envio)**; **[extensão no Edge e inspeção da tela do Flow](#extensão-no-edge-e-inspeção-da-tela-do-flow-03102026--entregue): CDP fora; inspeção só de leitura testada no Edge com Flow simulado; falta a inspeção no Flow real (a tela de conversa pode reescrever o texto)**; **[cena 07 com mídia real, em andamento](#cena-07-com-mídia-real-03102026--em-andamento): 5 imagens reais importadas e revisadas; textos da 2ª leva aguardam aprovação; 2 correções registradas para depois**; **[acabamento da tela da cena](#acabamento-da-tela-da-cena-03102026--entregue): textos sem “importar em Produção”, uso provisório com critérios recolhidos e “Concluir a revisão”, exigências de imagem e conjunto em Prompts percorridos pela interface; cena 07 preparada para o Flow ([levantamento](planejamento/cena-07-imagens-para-o-flow-2026-10-03.md))**; **[tela da cena entregue](#tela-da-cena-03102026--entregue): uma cena por vez — próximo passo, roteiro de produção (o que vai para a geração) separado da leitura do original, elenco com aparência e imagem de cada um, importação e revisão ali; conjunto com imagem gerada pede nota e marca uso provisório; validada numa cópia de ensaio nas cenas 06–08 com arquivos sintéticos (procuras 10 → 1)**; **[situação no fim do dia](#situação-em-03102026-fim-do-dia--antigravity-encerrado-próxima-etapa-simplificação-do-estúdio): retorno externo validado só com arquivos sintéticos; validação audiovisual real pendente; Antigravity encerrado; sem geração nem Colab nesta etapa; próxima etapa proposta: tela por cena**; esteira entregue; **rodada 3 — adaptação —**, **rodada 3.1 — referência por aparência, dependências de imagens e títulos —** e **rodada 3.2 — idade da aparência e rever decisões pela Esteira — encerradas**: validadas pela interface nas cenas 06–08 até o pacote de vídeo `73e425` e o pacote de imagens `47c94d`; **retorno da geração externa entregue e ajustado** (uso provisório × revisão concluída; exigências da tarefa; [ajustes](#ajustes-do-retorno--uso-provisório--revisão-concluída-e-exigências-da-tarefa-03102026--encerrada); importar, verificar e revisar pela interface; validado só em cópia de ensaio com arquivos sintéticos; [seção](#retorno-da-geração-externa--importar-verificar-e-revisar-pela-interface-03102026--entregue)); imagens e vídeo reais pendentes; ver [a rodada 3.2](#rodada-32--idade-da-aparência-e-rever-decisões-pela-esteira-03102026--encerrada), [a rodada 3.1](#rodada-31--referência-por-aparência-dependências-de-imagens-e-títulos-de-produção-03102026--encerrada) e [a rodada 3](#adaptação-com-elenco-próprio-ou-reutilizado-rodada-3-03102026--rodada-encerrada)). **O usuário autorizou seguir com todas as etapas que não
 dependem do Windows e deixar as validações no Windows para o final.** As **etapas 4 (MCP e direção por voz), 5
 (Flow assistido) e 6 (montagem) foram entregues e testadas na nuvem** ([etapa 4](#etapa-4--mcp-e-direção-por-voz--entrega-02102026),
 [etapa 5](#etapa-5--flow-assistido--entrega-02102026), [etapa 6](#etapa-6--montagem-linha-do-tempo-prévia-e-capcut--entrega-02102026)),
@@ -1410,6 +1410,59 @@ do lote. Backups automáticos: `studio-v20-20261003T040118Z` antes da migração
 - **Cenas 01–05:** têm próxima ação na esteira (prévia da Biblioteca com "noite de chuva" e "bicho na janela", prompts
   04/05 desatualizados). Ficaram fora desta validação.
 - **Outras 33 cenas:** sem leitura; a esteira mostra "a esteira não inventa a cena".
+
+### Fila no Flow a partir dos pacotes de imagens (03/10/2026) — IMPLEMENTADA, SEM ENVIO REAL
+
+**Situação:**
+- implementada e testada **só com o Flow simulado** da tela de conversa, no Edge real desta máquina, com uma cópia
+  dos dados;
+- nenhum envio real, nada gerado, nenhum crédito gasto;
+- código **sem commit** (o commit desta rodada foi o da inspeção, `7e5945c`);
+- detalhes em [`integracao-flow-pacotes-2026-10-03.md`](planejamento/integracao-flow-pacotes-2026-10-03.md),
+  seções 7 e 8.
+
+**Decisões do usuário, a partir da inspeção real e dos prints na conta de teste (projeto `5a878cfb…`):**
+- as peças herdadas que contornam proteções do Google **ficam como estão** (a fila não usa nenhuma);
+- regra “só o texto do pacote” mantida: “Reutilizar comando” devolve exatamente o nosso texto;
+- **sem passo de confirmação:** clicar em enviar já gera e gasta, então o “vou enviar” do estúdio vem imediatamente
+  antes do clique;
+- configurações do agente fixas: a extensão só lê e confere;
+- pertencimento: a bolha de resposta logo depois da nossa mensagem; segunda prova pelo histórico da página da mídia,
+  só lendo;
+- arquivo inteiro no 1K (tamanho original); o 2K espera saber se gasta crédito;
+- editor direto (“corrigir uma imagem aprovada”) registrado como **próxima etapa**, fora desta;
+- as imagens de teste com vestido vermelho e verde **não** devem ser importadas.
+
+**O que entrou**
+- **Estúdio:**
+  - migração `0026` (tabelas da fila de pacotes, separada da fila de cenas);
+  - `production/asset_queue.py` e `domain/asset_queue.py`;
+  - rotas `/api/projects/{id}/fila-pacote`, `/api/filas-pacote/…` e `/api/ponte/pacotes/…`.
+- **Extensão `1.5.3-alterlife.3`:**
+  - `agent.js`: tela de conversa, com um único ponto de clique e as travas (nunca “Salvar” nem “Enviar mídia”; o
+    botão de enviar só no passo de envio);
+  - seletores `FLOW_AGENT_SELECTORS`;
+  - ramo da fila de pacotes no painel;
+  - busca do arquivo inteiro.
+- **Interface:** painel “Fila no Flow a partir de um pacote” na Biblioteca, com a instrução fixa para o agente.
+
+**Testado**
+- **Estúdio:** 4 testes novos (`test_fila_pacotes.py`).
+- **Interface:** 208 passaram (novos: `fila-pacote.test.tsx` e `extensao-agente.test.ts`).
+- **No Edge** (pacote `2ba76e`, R02 e R03):
+  - configurações erradas → pausa com zero envios;
+  - corrigidas → 2 envios: R02 subiu a imagem de apoio e R03 reaproveitou;
+  - texto enviado idêntico ao do pacote;
+  - 4 opções em 768×1376, com a segunda prova “confere”;
+  - zero cliques em “Salvar”, “Enviar mídia” e nas opções da conversa.
+  - Registro em `pesquisa\fila-pacotes-edge\02-testar-fila-no-edge.log`.
+
+**Falta para o envio real de teste:** ver o fim do relatório desta rodada. Em resumo:
+- reiniciar o estúdio (a migração `0026` faz backup antes);
+- recarregar a extensão;
+- você salva as configurações e a instrução fixa no Flow;
+- duas inspeções, com o painel de configurações e o seletor de recursos abertos;
+- 1 item, 1 envio.
 
 ### Extensão no Edge e inspeção da tela do Flow (03/10/2026) — ENTREGUE
 

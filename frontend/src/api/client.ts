@@ -82,6 +82,8 @@ import type {
   DirectionNote,
   FlowExport,
   FlowInspection,
+  AgentSettings,
+  AssetRunView,
   GenerationResult,
   MediaKind,
   VoiceNoteCreated,
@@ -486,6 +488,13 @@ export const api = {
   // Fila do Flow pela extensão vinculada: o estúdio só organiza; quem envia é a extensão, depois de "Iniciar".
   bridgeStatus: () => request<BridgeStatus>("GET", "/api/flow-ponte"),
   flowInspections: () => request<FlowInspection[]>("GET", "/api/flow-inspecoes"),
+  assetQueueCurrent: (projectId: string) => request<AssetRunView | null>("GET", `/api/projects/${enc(projectId)}/fila-pacote`),
+  assetQueueCreate: (projectId: string, data: { export_id: string; item_codes: string[]; max_attempts: number; expected: AgentSettings }) =>
+    request<AssetRunView>("POST", `/api/projects/${enc(projectId)}/fila-pacote`, data),
+  assetQueueAction: (runId: string, data: { action: "start" | "pause" | "stop"; expected_revision: number; confirm_spend?: boolean; flow_project?: string | null }) =>
+    request<AssetRunView>("POST", `/api/filas-pacote/${enc(runId)}/acao`, data),
+  assetQueueItemAction: (runId: string, itemId: string, data: { action: "retry" | "verify" | "skip"; expected_revision: number }) =>
+    request<AssetRunView>("POST", `/api/filas-pacote/${enc(runId)}/itens/${enc(itemId)}/acao`, data),
   bridgePairingCode: () => request<PairingCode>("POST", "/api/flow-ponte/codigo"),
   bridgeRevoke: (linkId: string) => request<void>("DELETE", `/api/flow-ponte/vinculos/${enc(linkId)}`),
   bridgeApprove: (requestId: string) => request<unknown>("POST", `/api/flow-ponte/pedidos/${enc(requestId)}/autorizar`),

@@ -129,6 +129,36 @@ async function observarRede(ms) {
   return { ok: true, janela_ms: ms, observadas: vistos };
 }
 
+/**
+ * Injetada no MAIN world da aba do Flow (fila de pacotes): baixa o ARQUIVO INTEIRO de uma opção. Tenta os endereços
+ * na ordem e aceita o primeiro que vier como imagem maior que a prévia (lado maior > 512 px). Só leitura (GET).
+ */
+async function buscarInteiro(urls) {
+  var erros = [];
+  for (var i = 0; i < urls.length; i++) {
+    try {
+      var resp = await fetch(urls[i], { credentials: "include" });
+      if (!resp.ok) { erros.push("HTTP " + resp.status); continue; }
+      var blob = await resp.blob();
+      if (!/^image\//i.test(blob.type)) { erros.push(blob.type || "sem tipo"); continue; }
+      var bmp = await createImageBitmap(blob);
+      var largura = bmp.width, altura = bmp.height;
+      if (bmp.close) bmp.close();
+      if (Math.max(largura, altura) <= 512) { erros.push("prévia " + largura + "×" + altura); continue; }
+      var dataUrl = await new Promise(function (res, rej) {
+        var fr = new FileReader();
+        fr.onload = function () { res(fr.result); };
+        fr.onerror = function () { rej(fr.error || new Error("FileReader falhou")); };
+        fr.readAsDataURL(blob);
+      });
+      return { ok: true, dataUrl: dataUrl, largura: largura, altura: altura, tentativa: i };
+    } catch (e) {
+      erros.push(String((e && e.message) || e));
+    }
+  }
+  return { ok: false, error: "não consegui o arquivo inteiro (" + erros.join("; ") + ")" };
+}
+
 // Caminho da 1.5.3, resolvido na origem da própria aba (flow.google.com ou labs.google). No endereço novo ainda não
 // foi conferido no Flow real.
 const MEDIA_REDIRECT_PATH = "/fx/api/trpc/media.getMediaUrlRedirect?name=";
@@ -151,6 +181,13 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     // Inspeção só de leitura: escuta método e caminho por alguns segundos e desfaz.
     chrome.scripting
       .executeScript({ target: { tabId: msg.tabId }, world: "MAIN", func: observarRede, args: [msg.ms || 10000] })
+      .then((results) => sendResponse(results?.[0]?.result || { ok: false, error: "sem resultado" }))
+      .catch((e) => sendResponse({ ok: false, error: String(e?.message || e) }));
+    return true;
+  }
+  if (msg?.type === "AL_FETCH_FULL") {
+    chrome.scripting
+      .executeScript({ target: { tabId: msg.tabId }, world: "MAIN", func: buscarInteiro, args: [msg.urls || []] })
       .then((results) => sendResponse(results?.[0]?.result || { ok: false, error: "sem resultado" }))
       .catch((e) => sendResponse({ ok: false, error: String(e?.message || e) }));
     return true;
