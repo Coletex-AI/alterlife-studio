@@ -115,6 +115,11 @@ class FlowExportCreate(BaseModel):
             "história nova com assets próprios — sem frame nem recortes do vídeo original no pacote."
         ),
     )
+    duration_strategies: dict[str, Literal["adaptar", "dividir"]] = Field(
+        default_factory=dict,
+        description="Bloco → estratégia confirmada agora para a duração planejada diferente da cena (adaptar o "
+        "ritmo ou dividir). Sem decisão, a exportação dessa cena é recusada.",
+    )
 
 
 class GenerationResultView(BaseModel):

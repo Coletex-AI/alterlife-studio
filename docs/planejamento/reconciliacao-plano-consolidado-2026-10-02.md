@@ -37,30 +37,35 @@ Estado conferido na revisão integrada de 03/10/2026 (código, testes e percurso
 | Por bloco: personagens, cenário, objetos, ação, estados, falas, função, evidências | **Feito** (2.1) |
 | Emoção, intenção, comportamento e mudança por personagem; atmosfera × público | **Feito** (2.1) |
 | Separar observado / dito / inferido / proposto | **Feito**, com evidência exigida para visto/dito |
-| Propor Biblioteca em lote, sem duplicar | **Feito** (2.2); **bloqueio visto**: nome idêntico ao da Biblioteca ainda pede "Escolha…" (D1) |
+| Propor Biblioteca em lote, sem duplicar | **Feito** (2.2); desde 03/10, vínculo confirmado sem escolha repetida, único candidato pré-selecionado (D1) |
 | Reimportação sem duplicata; evidência alheia recusada | **Feito** (MCP, arquivo e pacote) |
 | Cobertura (blocos vistos/não vistos) | **Feito** (projeto e pacote; puladas com motivo) |
-| Roteiro estruturado alimentando Biblioteca e prompts | **Feito** (2.2 e 2.4); a duração e a Continuidade de direção não são refeitas sozinhas |
+| Roteiro estruturado alimentando Biblioteca e prompts | **Feito** (2.2 e 2.4); texto de geração só com direção, dúvidas decididas antes de aprovar (D3) |
 | Resposta baseada em versão antiga | **Feito**: aviso na importação **e** no aceite, com o campo que mudou; aceitar pede confirmação |
 | Limite × corte de imagem | **Feito como evidência** (Estúdio e pacote); nenhum limite é movido sozinho; 14 de 41 cenas da novela têm limite deslocado do corte |
 
-### O que realmente falta (03/10/2026)
+### O que realmente falta (03/10/2026, depois dos bloqueios D1–D5)
 
-1. **Teste às cegas** do pacote numa conversa nova do Claude (claude.ai). Não foi feito: as respostas até aqui foram
-   escritas por quem já conhecia o projeto ou são arquivos de teste.
-2. **Decisões do usuário** que mudam o comportamento:
-   - D1: nome idêntico ao da Biblioteca conta como "parecido"?
-   - D2: aprovar prompt com duração planejada diferente da cena: bloquear ou só avisar?
-   - D3: o que das incertezas da leitura vai ao texto do Flow?
-   - D4: o que fazer com as propostas de prompt pendentes acumuladas?
-   - D5: o limite 06/07 da novela.
-3. **Abertos sem decisão de produto:**
-   - a fala que começa antes da cena (corte em J) perde o começo no prompt;
-   - a mesma personagem com dois nomes de leitura gera dois itens na prévia da Biblioteca.
-4. **Pendências de direção da novela** (não são código): leitura `L-d0db5b`, imagens "Moça", divisão da cena 07,
-   prompts 04/05, cenas com título novo.
-5. **Complemento da rodada 1** (abaixo): delegação registrada e revogável; os três modos (manual/lote/delegado).
-6. **Windows:** a lista acumulada do STATUS (atualizador com a cópia real, CapCut real, Flow real).
+1. **Teste às cegas** do pacote numa conversa nova do Claude (claude.ai): validação separada, ainda não feita.
+2. **Decisões de direção da novela real** (não são código):
+   - limite 06/07: manter 37,60 s ou levar ao corte em 38,00 s pelo Estúdio, que agora mostra a evidência e o bloco dono
+     da fala;
+   - as 7 propostas atuais por cena;
+   - o prompt 07: o texto antigo tem marcas da análise; propor de novo pela leitura, decidir as dúvidas e tirar a
+     origem do frame;
+   - imagens "Moça", prompts 04/05, leitura `L-d0db5b`.
+3. **Aberto, sem decisão de produto:** no modo adaptação, a voz de uma fala que começa antes da cena entra no começo do
+   clipe dono, sem a antecipação original. A montagem não desloca o áudio gerado; o prompt e os avisos dizem isso.
+4. **Complemento da rodada 1:** delegação registrada e revogável; os três modos (manual/lote/delegado).
+5. **Windows:** a lista acumulada do STATUS (atualizador com a cópia real, CapCut real, Flow real).
+
+Resolvidos em 03/10/2026 (bloqueios D1–D5):
+- **D1:** vínculo confirmado sem escolha repetida; único candidato pré-selecionado; ambiguidade explícita.
+- **D2:** duração planejada × cena só com estratégia explícita; a exportação exige.
+- **D3:** só direção no texto de geração; dúvidas decididas antes de aprovar; notas técnicas e origem do frame fora do
+  Flow.
+- **D4:** propostas superadas no histórico.
+- **D5:** fala que atravessa o limite inteira no bloco dono, sem perder os 0,22 s nem repetir; prévia isolada explica.
 
 ## Entregas pequenas da rodada 2 (ordem)
 
@@ -104,7 +109,13 @@ Estado conferido na revisão integrada de 03/10/2026 (código, testes e percurso
    - **Testado:** backend 578; interface 155; percurso pela interface numa cópia (pacote `L-ae80bf`, limite movido,
      resposta antiga importada, confirmação cancelada e aceita, prompt → conjunto → pacote `cfbc0e`).
    - **Pendente:** teste às cegas e as decisões D1–D5 (acima).
-6. **Depois (complemento da rodada 1):** revisão agrupada/delegada com registro de delegação. O `actor_kind` de agente
+6. **Bloqueios D1–D5 — resolvidos** (03/10/2026).
+   - Feito: Biblioteca sem escolha repetida, estratégia de duração na exportação, texto de geração só com direção,
+     propostas superadas e fala que atravessa o limite (detalhes no STATUS).
+   - **Testado:** backend 583; interface 162; percurso pela interface na cópia (limite em 38,00 s com "Anda logo."
+     atravessando; pacotes `b51c73` e `7fd281`, este byte a byte a revisão aprovada; prévia isolada do bloco 07).
+   - **Pendente:** teste às cegas; decisões de direção da novela real.
+7. **Depois (complemento da rodada 1):** revisão agrupada/delegada com registro de delegação. O `actor_kind` de agente
    já é gravado desde a 0016.
 
 Fora desta rodada: Colab (investigado à parte, no Antigravity), automação do Flow, Notion, reutilização entre

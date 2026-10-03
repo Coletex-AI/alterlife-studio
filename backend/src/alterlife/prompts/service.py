@@ -35,6 +35,8 @@ from ..domain.prompts import (
     CastVersion,
     CastVersionRef,
     DependencyChange,
+    DoubtDecision,
+    DurationDecision,
     EssentialsUpdate,
     FlowReferencesUpdate,
     LibraryOverview,
@@ -502,6 +504,7 @@ def _view(ctx: _Context, prompt: sqlite3.Row, rev_row: sqlite3.Row, pending: int
 def _pending_counts(conn: sqlite3.Connection, project_id: str) -> dict[str, int]:
     rows = conn.execute(
         "SELECT prompt_id, COUNT(*) AS n FROM prompt_proposals WHERE project_id = ? AND status = 'pending' "
+        "AND superseded_by IS NULL "
         "GROUP BY prompt_id",
         (project_id,),
     )
@@ -539,7 +542,12 @@ def prompt_view_in(conn: sqlite3.Connection, prompt_id: str, ctx: _Context | Non
 def _with_reading(conn: sqlite3.Connection, view: PromptView) -> PromptView:
     from ..domain.flow_capabilities import CAPABILITIES  # noqa: PLC0415
     from ..narrative.prompt_proposals import reading_notice  # noqa: PLC0415 - evita ciclo de importação
-    from ..production.duration import duration_fit, planned_vs_scene  # noqa: PLC0415
+    from ..narrative.reading_doubts import (  # noqa: PLC0415
+        composition_without_origin,
+        prompt_doubts,
+        technical_markers,
+    )
+    from ..production.duration import duration_divergence, duration_fit  # noqa: PLC0415
 
     view.reading_notice = reading_notice(conn, view.id, view.block_id)
     block = conn.execute(
@@ -570,12 +578,105 @@ def _with_reading(conn: sqlite3.Connection, view: PromptView) -> PromptView:
             group = replace(caps[0], label=label)
             fit = duration_fit(group, view.fields.planned_duration_us, block["source_start_us"], lines)
             fit.model_label = ", ".join(names)
-            note = planned_vs_scene(view.fields.planned_duration_us, block["source_end_us"] - block["source_start_us"])
-            if note:
-                fit.message += " " + note
             fits.append(fit.model_dump())
         view.duration_fits = fits
+        divergence = duration_divergence(
+            conn, view.id, view.fields.planned_duration_us, block["source_end_us"] - block["source_start_us"]
+        )
+        view.duration_divergence = divergence.model_dump() if divergence else None
+    doubts, notes = prompt_doubts(conn, view.id, view.project_id)
+    view.reading_doubts = [d.model_dump() for d in doubts]
+    view.reading_notes = notes
+    view.technical_markers = technical_markers(view.fields.action, view.fields.dialogue)
+    view.composition_without_origin = composition_without_origin(view.fields.composition)
+    open_doubts = [d for d in doubts if d.decision is None]
+    extra: list[ApprovalBlocker] = []
+    if open_doubts:
+        extra.append(
+            ApprovalBlocker(
+                kind="doubt",
+                label="Dúvidas da leitura",
+                message=f"{len(open_doubts)} dúvida(s) da leitura sem decisão ("
+                + ", ".join(dict.fromkeys(d.label.lower() for d in open_doubts))
+                + "): resolva no texto ou assuma explicitamente antes de aprovar.",
+            )
+        )
+    if view.technical_markers:
+        extra.append(
+            ApprovalBlocker(
+                kind="technical",
+                label="Notas da análise no texto",
+                message="O texto de geração tem notas da análise ("
+                + ", ".join(view.technical_markers)
+                + "), que não devem ir ao Flow: proponha de novo pela leitura (o estúdio tira as notas) ou edite.",
+            )
+        )
+    if extra:
+        view.blockers = [*view.blockers, *extra]
+        view.can_approve = False
     return view
+
+
+def decide_doubt(
+    db: Database, prompt_id: str, data: DoubtDecision, actor: str, actor_kind: str
+) -> PromptView:
+    """Dúvida da leitura resolvida no texto ou assumida explicitamente; fica registrada com quem decidiu."""
+    with db.transaction() as conn:
+        view = prompt_view_in(conn, prompt_id)
+        doubt = next((d for d in view.reading_doubts if d["key"] == data.doubt_key), None)
+        if doubt is None:
+            raise InvalidOperation(
+                "Esta dúvida não é do texto atual deste prompt (a leitura mudou?): recarregue.", code="unknown_doubt"
+            )
+        now = utc_now()
+        conn.execute(
+            "INSERT INTO prompt_doubt_decisions (prompt_id, doubt_key, decision, note, prompt_revision, actor, "
+            "actor_kind, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (prompt_id, data.doubt_key, data.decision, data.note, view.revision, actor, actor_kind, now),
+        )
+        record_history(
+            conn,
+            view.project_id,
+            "prompt_doubt_decided",
+            f"Prompt do bloco {view.dependencies.block_position:02d}: dúvida da leitura {data.decision} por {actor} "
+            f"({'agente' if actor_kind == 'agent' else 'usuário'}) — {doubt['text'][:160]}",
+            actor,
+            subject_type="prompt",
+            subject_id=prompt_id,
+            subject_revision=view.revision,
+            details={"doubt_key": data.doubt_key, "decision": data.decision, "note": data.note,
+                     "actor_kind": actor_kind},
+            now=now,
+        )  # fmt: skip
+        return prompt_view_in(conn, prompt_id)
+
+
+def decide_duration(
+    db: Database, prompt_id: str, data: DurationDecision, actor: str, actor_kind: str
+) -> PromptView:
+    """Estratégia para a duração planejada diferente da cena (adaptar ou dividir), para os valores vistos."""
+    from ..production.duration import record_duration_decision  # noqa: PLC0415
+
+    with db.transaction() as conn:
+        view = prompt_view_in(conn, prompt_id)
+        div = view.duration_divergence
+        if div is None:
+            raise InvalidOperation(
+                "A duração planejada já é a da cena: não há divergência para decidir.", code="no_divergence"
+            )
+        if (div["planned_us"], div["scene_us"]) != (data.expected_planned_us, data.expected_scene_us):
+            raise RevisionConflict(
+                "A duração planejada ou a da cena mudou depois que você abriu: nada foi registrado. Recarregue.",
+                current_revision=view.revision,
+            )
+        record_duration_decision(
+            conn,
+            {"id": prompt_id, "project_id": view.project_id, "block_id": view.block_id, "revision": view.revision,
+             "planned_us": div["planned_us"], "scene_us": div["scene_us"],
+             "position": view.dependencies.block_position},
+            data.strategy, data.note, actor, actor_kind, utc_now(),
+        )  # fmt: skip
+        return prompt_view_in(conn, prompt_id)
 
 
 def get_prompt(db: Database, prompt_id: str) -> PromptView:
@@ -1039,7 +1140,7 @@ def record_prompt_decision(
     with db.transaction() as conn:
         prompt = _prompt_row(conn, prompt_id)
         ctx = _context(conn, prompt["project_id"])
-        view = _view(ctx, prompt, _current_revision_row(conn, prompt), 0)
+        view = _with_reading(conn, _view(ctx, prompt, _current_revision_row(conn, prompt), 0))
         what = f"Prompt do bloco {view.dependencies.block_position:02d}"
         check_revision(subject_revision, prompt["revision"], what)
         check_item_decision(decision, view.review.state)

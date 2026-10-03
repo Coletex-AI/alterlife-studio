@@ -26,6 +26,7 @@ from ..prompts import service as prompts
 from ..prompts.proposals import import_prompt_proposal
 from ..prompts.template import DEFAULT_NEGATIVES, draft_fields
 from ..storage.database import Database, utc_now
+from ..storyboard.speech import Span, crossing_note, overlap, speech_owner
 from .library_plan import _norm
 from .service import narrative_view
 
@@ -61,7 +62,8 @@ class ReadingPromptsResult(BaseModel):
 
 
 def _t(claim: Claim) -> str:
-    return f"{claim.text.rstrip('.')} ({TAG[claim.basis]}{'' if claim.confidence != 'baixa' else ', certeza baixa'})"
+    """Só o texto: a base (visto/dito/inferido) e a certeza ficam na leitura, não no texto de geração."""
+    return claim.text.rstrip(".")
 
 
 def _names(conn, project_id: str) -> dict[str, str]:
@@ -81,9 +83,12 @@ def _who(name: str | None, names: dict[str, str]) -> str:
 
 
 def action_text(reading: BlockReading, names: dict[str, str]) -> str:
-    lines = [
-        "(visto = nos frames; dito = nas falas; inferido/proposto = interpretação da leitura, não confirmada)"
-    ]
+    """Ação para o texto de geração: só direção (onde, o que acontece, atuação, objetos).
+
+    Base de cada trecho, certeza e incertezas da leitura NÃO entram: ficam na página História, no Estúdio e no pacote
+    de análise; as dúvidas essenciais viram decisão no prompt antes de aprovar.
+    """
+    lines = []
     if reading.setting:
         lines.append(f"Onde: {_t(reading.setting)}.")
     if reading.action:
@@ -113,28 +118,56 @@ def action_text(reading: BlockReading, names: dict[str, str]) -> str:
     objects = [_t(o) for o in reading.objects]
     if objects:
         lines.append("Objetos: " + "; ".join(objects) + ".")
-    if reading.uncertainties:
-        lines.append("Incertezas da leitura (não mostrar como fato): " + " | ".join(reading.uncertainties))
     return "\n".join(lines)
 
 
-def dialogue_text(reading: BlockReading, names: dict[str, str], segments: dict, block_start_us: int) -> str:
+def dialogue_text(
+    reading: BlockReading, names: dict[str, str], segments: dict, block: Span, blocks: list[Span]
+) -> str:
+    """Falas da cena com o texto completo e os tempos na cena.
+
+    Fala que atravessa um limite: vai inteira para o bloco dono (o que tem a maior parte), com o intervalo original
+    dito em direção ("a voz entra 0,22 s antes…"); o outro bloco recebe só a instrução de não gerá-la. Assim ela
+    não se perde nem sai duas vezes na montagem.
+    """
     lines = []
+    listed = set()
     for link in reading.dialogue:
         seg = segments.get(link.segment_id)
         if seg is None:
             continue
-        start = format_seconds_ptbr(max(0, seg["start_us"] - block_start_us))
-        end = format_seconds_ptbr(max(0, seg["end_us"] - block_start_us))
-        doubt = (
-            ""
-            if (link.speaker and link.confidence != "baixa")
-            else (" — locutor não identificado" if not link.speaker else " — locutor inferido, certeza baixa")
+        listed.add(link.segment_id)
+        owner = speech_owner(seg["start_us"], seg["end_us"], blocks)
+        if owner is not None and owner.id != block.id:
+            lines.append(_not_here(seg, block, owner))
+            continue
+        start = format_seconds_ptbr(max(0, seg["start_us"] - block.start_us))
+        end = format_seconds_ptbr(min(seg["end_us"], block.end_us) - block.start_us)
+        crossing = crossing_note(seg["start_us"], seg["end_us"], block, blocks)
+        lines.append(
+            f"{_who(link.speaker, names)}: “{seg['text']}” ({start}–{end} s nesta cena"
+            + (f"; {crossing}" if crossing else "")
+            + ")"
         )
-        lines.append(f"{_who(link.speaker, names)}: “{seg['text']}” ({start}–{end} s){doubt}")
-    if lines:
+    # Fala de outro bloco que entra neste (não está na leitura desta cena): só a instrução de não gerá-la aqui.
+    for seg_id, seg in segments.items():
+        if seg_id in listed or not (seg["start_us"] < block.end_us and seg["end_us"] > block.start_us):
+            continue
+        owner = speech_owner(seg["start_us"], seg["end_us"], blocks)
+        if owner is not None and owner.id != block.id:
+            lines.append(_not_here(seg, block, owner))
+    if any(not line.startswith("Sem fala gerada") for line in lines):
         lines.append("Falas em português do Brasil.")
     return "\n".join(lines)
+
+
+def _not_here(seg, block: Span, owner: Span) -> str:
+    inside = overlap(seg["start_us"], seg["end_us"], block.start_us, block.end_us)
+    where = "no fim" if seg["start_us"] >= block.start_us else "no começo"
+    return (
+        f"Sem fala gerada {where} desta cena ({format_seconds_ptbr(inside)} s): “{seg['text']}” é gerada na cena "
+        f"{owner.position:02d}, onde fica a maior parte dela."
+    )
 
 
 def propose_from_reading(
@@ -148,10 +181,12 @@ def propose_from_reading(
         segments = {
             r["id"]: r
             for r in conn.execute(
-                "SELECT id, text, start_us, end_us FROM transcript_segments WHERE project_id = ? AND deleted = 0",
+                "SELECT id, text, start_us, end_us FROM transcript_segments WHERE project_id = ? AND deleted = 0 "
+                "ORDER BY start_us",
                 (project_id,),
             )
         }
+    spans = {e.block_id: Span(e.block_id, e.position, e.start_us, e.end_us) for e in view.blocks}
     items: list[BlockPromptProposal] = []
     for entry in view.blocks:
         if wanted is not None and entry.block_id not in wanted:
@@ -192,7 +227,7 @@ def propose_from_reading(
                 "identity": template.identity,
                 "style": template.style,
                 "action": action_text(entry.reading, names),
-                "dialogue": dialogue_text(entry.reading, names, segments, block.source_start_us),
+                "dialogue": dialogue_text(entry.reading, names, segments, spans[entry.block_id], list(spans.values())),
             }
             current = prompt.fields
             if _template_owned(prompt.id, "continuity", db) and template.continuity != current.continuity:
@@ -235,8 +270,10 @@ def propose_from_reading(
                         "fields": changed,
                         "rationale": (
                             f"Pela leitura {entry.proposal_id[:8] if entry.proposal_id else '?'} (de {entry.agent}) e pelas "
-                            "fichas atuais. Ação e Falas vêm da leitura, com a base de cada trecho; Identidade e Estilo, "
-                            "das fichas. Câmera, Composição, Continuidade e duração ficam como estão (direção)."
+                            "fichas atuais. Ação e Falas vêm da leitura, só como direção: a base de cada trecho, as "
+                            "incertezas e as notas técnicas ficam na página História. Dúvidas de locutor, identidade "
+                            "ou ação viram decisão no prompt antes de aprovar. Identidade e Estilo, das fichas. Câmera, "
+                            "Composição e duração ficam como estão (direção)."
                         ),
                     }
                 ],
@@ -308,7 +345,8 @@ def reading_notice(conn, prompt_id: str, block_id: str) -> str | None:
         return None
     pending = conn.execute(
         "SELECT 1 FROM reading_prompt_proposals r JOIN prompt_proposals p ON p.id = r.prompt_proposal_id "
-        "WHERE r.prompt_id = ? AND r.reading_proposal_id = ? AND p.status = 'pending' LIMIT 1",
+        "WHERE r.prompt_id = ? AND r.reading_proposal_id = ? AND p.status = 'pending' "
+        "AND p.superseded_by IS NULL LIMIT 1",
         (prompt_id, current["proposal_id"]),
     ).fetchone()
     then = (

@@ -150,13 +150,40 @@ export function nextSteps(args: {
       action: { type: "scroll", label: "Editar o texto", target: editTarget(block.id) },
     });
   }
+  if (blockers.some((b) => b.kind === "doubt")) {
+    const open = (prompt?.reading_doubts ?? []).filter((d) => !d.decision).length;
+    steps.push({
+      id: "doubts",
+      title: `Decida ${open} dúvida(s) da leitura`,
+      detail: "Locutor, identidade ou ação incertos: resolva no texto ou assuma como está. O texto de geração não leva dúvidas.",
+      action: { type: "scroll", label: "Ver as dúvidas", target: `duvidas-${block.id}` },
+      testId: "step-doubts",
+    });
+  }
+  for (const blocker of blockers.filter((b) => b.kind === "technical")) {
+    steps.push({
+      id: "technical",
+      title: "Tire as notas da análise do texto de geração",
+      detail: blocker.message,
+      action: { type: "link", label: "Propor de novo pela leitura", to: paths.story(projectId) },
+      testId: "step-technical",
+    });
+  }
   // Pendência que o servidor conhece e esta tela não detalhou (ex.: imagem fora do elenco atual).
-  const known = new Set(["dependencies", "field", "block", "entity", "variant", "reference"]);
+  const known = new Set(["dependencies", "field", "block", "entity", "variant", "reference", "doubt", "technical"]);
   for (const blocker of blockers.filter((b) => !known.has(b.kind))) {
     steps.push({ id: `other-${blocker.label}`, title: blocker.message, action: { type: "scroll", label: "Ver detalhes", target: `historico-${block.id}` } });
   }
   if (prompt && steps.length === 0) {
-    if (prompt.review.state === "approved") {
+    if (prompt.review.state === "approved" && prompt.duration_divergence && !prompt.duration_divergence.decision) {
+      steps.push({
+        id: "duration",
+        title: "Decida a duração antes de exportar",
+        detail: prompt.duration_divergence.message,
+        action: { type: "scroll", label: "Ver as opções de duração", target: `duracao-${block.id}` },
+        testId: "step-duration",
+      });
+    } else if (prompt.review.state === "approved") {
       steps.push({
         id: "production",
         final: true,

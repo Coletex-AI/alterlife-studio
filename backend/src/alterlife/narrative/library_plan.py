@@ -48,7 +48,9 @@ RULES = [
     "Emoção, intenção e comportamento ficam na leitura da cena: não entram na ficha.",
     "Ficha existente não é alterada; a diferença aparece aqui. Itens novos entram em rascunho.",
     "Vincular muda o elenco da cena: prompts dessas cenas ficam desatualizados.",
-    "Nome parecido é só sugestão: escolha se é o mesmo item. Repetir não duplica: a escolha fica gravada.",
+    "Vínculo já confirmado (ligação lembrada, ou item parecido já vinculado à mesma cena) é reaproveitado sem nova "
+    "escolha. Nome igual sozinho não prova identidade: único candidato vem pré-selecionado para conferir; mais de um "
+    "fica em “Escolha…”. Repetir não duplica: a escolha fica gravada.",
 ]
 
 
@@ -267,24 +269,50 @@ def build_plan(db: Database, store: MediaStore, project_id: str) -> LibraryPlan:
         suggestions = [s for s in suggestions if s.score >= SUGGEST_SCORE][:4]
         remembered = d.key in mapped and mapped[d.key][0] in entities
         entity = entities[mapped[d.key][0]] if remembered else None
-        if (
-            entity is None
-            and suggestions
-            and suggestions[0].score >= REUSE_SCORE
-            and (len(suggestions) == 1 or suggestions[0].score > suggestions[1].score)
-        ):
-            entity = entities[suggestions[0].entity_id]
+        link_reason = "remembered" if remembered else None
         warnings: list[str] = []
+        if entity is None and d.blocks:
+            # Vínculo já confirmado: um item parecido JÁ está vinculado a estas cenas (decisão anterior, na aplicação
+            # ou no "Onde aparece"). Nome igual sozinho não basta; nome + vínculo confirmado, sim.
+            linked = [
+                s for s in suggestions
+                if s.score >= REUSE_SCORE and set(d.blocks) & {b.block_id for b in entities[s.entity_id].blocks}
+            ]  # fmt: skip
+            if len(linked) == 1:
+                entity, link_reason = entities[linked[0].entity_id], "linked_scenes"
+        preselected = False
+        if entity is None and d.blocks and len(suggestions) == 1:
+            # Único candidato do mesmo tipo: vem pré-selecionado na revisão em lote, com aviso (não comprova identidade).
+            entity, link_reason, preselected = entities[suggestions[0].entity_id], "single_candidate", True
         if not d.blocks:
             action = "skip"
             warnings.append("Aparece só no contexto (nenhuma cena lida com ele): não vira item por padrão.")
-        elif remembered:
+        elif link_reason == "remembered":
             action = "reuse"  # ligação decidida numa aplicação anterior
-        elif entity is not None:
-            action = "decide"  # nome parecido é só sugestão: a pessoa (ou o agente) escolhe
-            warnings.append(f"Nome parecido com “{entity.name}”: escolha se é o mesmo item ou um novo.")
+        elif link_reason == "linked_scenes":
+            action = "reuse"
+            scenes = sorted(
+                d.blocks[b.block_id].position for b in entity.blocks if b.block_id in d.blocks
+            )
+            warnings.append(
+                f"Usa “{entity.name}”, já vinculado às cenas {', '.join(f'{p:02d}' for p in scenes)} "
+                "(vínculo confirmado antes): nenhuma escolha nova."
+            )
+        elif preselected:
+            action = "reuse"
+            warnings.append(
+                f"Pré-selecionado: “{entity.name}” é o único item parecido do mesmo tipo. Nome parecido não prova "
+                "identidade: confira antes de aplicar (ou troque a escolha)."
+            )
+        elif suggestions and suggestions[0].score >= REUSE_SCORE:
+            action = "decide"  # mais de um candidato: a ambiguidade fica explícita
+            entity = entities[suggestions[0].entity_id]
+            warnings.append(
+                f"{len(suggestions)} itens parecidos ({', '.join(s.name for s in suggestions)}): escolha qual é, ou crie um novo."
+            )
         else:
             action = "create"
+            entity = None
         identity_note = None
         if entity is not None and d.identity and _norm(d.identity) != _norm(entity.identity_spec):
             identity_note = (
@@ -336,6 +364,8 @@ def build_plan(db: Database, store: MediaStore, project_id: str) -> LibraryPlan:
                 entity_name=entity.name if entity else None,
                 entity_state=entity.review.state.value if entity else None,
                 remembered=remembered,
+                link_reason=link_reason,
+                preselected=preselected,
                 suggestions=suggestions,
                 identity=d.identity,
                 identity_note=identity_note,

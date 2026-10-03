@@ -29,6 +29,7 @@ IssueKind = Literal[
     "double_voice",
     "image_still",
     "coverage",
+    "speech_crosses",
 ]
 Severity = Literal["conflict", "warning", "info"]
 OutputKind = Literal["preview", "capcut", "final"]
@@ -125,6 +126,11 @@ class AssemblyOutputView(BaseModel):
     silent_blocks: list[int] = Field(
         default_factory=list,
         description="Modo adaptação: blocos sem áudio da adaptação (silêncio na prévia).",
+    )
+    speech_notes: list[str] = Field(
+        default_factory=list,
+        description="Prévia de trecho: falas que começam antes dele ou terminam depois (o texto e o tempo originais "
+        "não mudam).",
     )
     measured: dict[str, int | None] = Field(
         default_factory=dict, description="Durações medidas na saída (µs): vídeo e áudio."

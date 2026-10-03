@@ -139,10 +139,11 @@ def test_rascunho_pelo_modelo_usa_biblioteca_e_bloco_sem_inventar(db, store, pil
     assert "Variante “Antes da transformação”: Corpo baixo e arredondado" in fields.identity
     assert "• 7 dourado (personagem):" in fields.identity and "• Cartaz WANTED (objeto):" in fields.identity
     assert fields.action == block.observed_visual
-    assert fields.composition.startswith(
-        "Formato 9:16 (vertical). Guia de enquadramento: frame observado no vídeo"
+    # Sem nota de origem (tempo e bloco do original) no texto de geração: só a instrução de direção.
+    assert fields.composition == (
+        "Formato 9:16 (vertical). Guia de enquadramento: use a imagem de enquadramento anexada só como referência de "
+        "composição, não como imagem da adaptação."
     )
-    assert "2,00 s" in fields.composition and "não como imagem da adaptação" in fields.composition
     assert fields.camera == ""  # o original não registra o plano: decisão humana
     assert fields.planned_duration_us == block.source_end_us - block.source_start_us == 5_500_000
     assert (

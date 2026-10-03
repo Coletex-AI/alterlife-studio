@@ -4,6 +4,7 @@
 import { Check, Download, FileUp, PackageOpen, Upload, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { api, ApiError, errorMessage, urls } from "../../api/client";
+import { paths } from "../../navigation";
 import type { FlowExport, FlowExportMode, GenerationResult, MediaKind, Workspace } from "../../api/types";
 import { useConfirm, useToast } from "../../components/feedback";
 import { Button, Callout, Section, cx } from "../../components/ui";
@@ -21,6 +22,23 @@ function secs(us: number | null): string {
   return us == null ? "—" : `${formatSeconds(us, 1)} s`;
 }
 
+interface DurationPending {
+  block_id: string;
+  block_position: number;
+  block_title: string;
+  prompt_id: string;
+  planned_us: number;
+  scene_us: number;
+}
+
+function NavLinkToPrompts({ projectId, blockId }: { projectId: string; blockId: string }) {
+  return (
+    <a href={paths.prompts(projectId, blockId)} className="link-button">
+      resolver em Prompts
+    </a>
+  );
+}
+
 export function FlowExportSection({ projectId, exports, onCreated }: { projectId: string; exports: Resource<FlowExport[]>; onCreated: () => void }) {
   const notify = useToast();
   const [kind, setKind] = useState<MediaKind>("video");
@@ -31,21 +49,38 @@ export function FlowExportSection({ projectId, exports, onCreated }: { projectId
   const current = models.find((c) => c.key === model[kind]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Duração planejada ≠ cena sem decisão: a exportação pede a estratégia de cada cena (ou resolver em Prompts).
+  const [pendingDurations, setPendingDurations] = useState<DurationPending[]>([]);
+  const [strategies, setStrategies] = useState<Record<string, "adaptar" | "dividir" | "">>({});
   const list = exports.data ?? [];
 
-  async function create() {
+  async function create(confirmed?: Record<string, "adaptar" | "dividir">) {
     setBusy(true);
     setError(null);
     try {
-      const created = await api.createFlowExport(projectId, { media_kind: kind, model: model[kind], mode });
+      const created = await api.createFlowExport(projectId, {
+        media_kind: kind,
+        model: model[kind],
+        mode,
+        ...(confirmed ? { duration_strategies: confirmed } : {}),
+      });
+      setPendingDurations([]);
       notify(`Pacote ${created.code} pronto com ${created.items.length} prompt(s) aprovado(s). Nada foi gerado.`, "success");
       onCreated();
     } catch (failure) {
-      setError(errorMessage(failure));
+      if (failure instanceof ApiError && failure.code === "duration_decision_required") {
+        const blocks = (failure.details.blocks as DurationPending[]) ?? [];
+        setPendingDurations(blocks);
+        setStrategies(Object.fromEntries(blocks.map((b) => [b.block_id, ""])));
+      } else {
+        setError(errorMessage(failure));
+      }
     } finally {
       setBusy(false);
     }
   }
+
+  const allChosen = pendingDurations.length > 0 && pendingDurations.every((b) => strategies[b.block_id]);
 
   return (
     <Section icon={PackageOpen} title="1. Pacote para gerar no Flow" hint="Só os prompts aprovados entram. O estúdio não abre o Flow, não usa a extensão e não gasta créditos.">
@@ -93,6 +128,43 @@ export function FlowExportSection({ projectId, exports, onCreated }: { projectId
           Montar pacote (não gasta créditos)
         </Button>
       </div>
+      {pendingDurations.length > 0 && (
+        <Callout tone="warning" title="Duração planejada diferente da cena: decida antes de exportar" testId="duration-decision-required">
+          <p className="small">
+            Nada foi exportado. Para cada cena, resolva em Prompts (usar a duração da cena) ou confirme a estratégia aqui. Nenhuma fala é cortada e nada
+            é acelerado sozinho.
+          </p>
+          <ul className="small">
+            {pendingDurations.map((b) => (
+              <li key={b.block_id}>
+                Cena {String(b.block_position).padStart(2, "0")} — {b.block_title}: planejada {formatSeconds(b.planned_us, 3)} s × cena {formatSeconds(b.scene_us, 3)} s{" "}
+                <select
+                  aria-label={`Estratégia de duração da cena ${String(b.block_position).padStart(2, "0")}`}
+                  value={strategies[b.block_id] ?? ""}
+                  onChange={(e) => setStrategies({ ...strategies, [b.block_id]: e.target.value as "adaptar" | "dividir" | "" })}
+                >
+                  <option value="">Escolha…</option>
+                  <option value="adaptar">Manter: adaptar o ritmo</option>
+                  <option value="dividir">Manter: dividir a cena</option>
+                </select>{" "}
+                <NavLinkToPrompts projectId={projectId} blockId={b.block_id} />
+              </li>
+            ))}
+          </ul>
+          <div className="button-row">
+            <Button
+              variant="primary"
+              disabled={busy || !allChosen}
+              onClick={() => void create(Object.fromEntries(Object.entries(strategies).filter(([, v]) => v)) as Record<string, "adaptar" | "dividir">)}
+            >
+              Confirmar as estratégias e montar
+            </Button>
+            <Button variant="ghost" disabled={busy} onClick={() => setPendingDurations([])}>
+              Cancelar
+            </Button>
+          </div>
+        </Callout>
+      )}
       {current && (
         <p className="small muted" data-testid="flow-model-note">
           {current.label}:{" "}

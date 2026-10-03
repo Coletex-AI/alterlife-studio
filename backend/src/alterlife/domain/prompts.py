@@ -210,7 +210,7 @@ class DependencyChange(BaseModel):
 class ApprovalBlocker(BaseModel):
     """Por que o prompt ainda não pode ser aprovado."""
 
-    kind: Literal["block", "entity", "variant", "reference", "field", "dependencies"]
+    kind: Literal["block", "entity", "variant", "reference", "field", "dependencies", "doubt", "technical"]
     subject_id: str | None = None
     label: str
     message: str
@@ -253,8 +253,45 @@ class PromptView(BaseModel):
     reading_notice: str | None = Field(
         default=None, description="O texto veio de uma leitura narrativa que já não é a atual da cena."
     )
+    duration_divergence: dict | None = Field(
+        default=None,
+        description="Duração planejada (direção) diferente da cena, com a estratégia decidida (ou pendente).",
+    )
+    reading_doubts: list[dict] = Field(
+        default_factory=list,
+        description="Dúvidas essenciais da leitura (locutor, identidade, ação): resolver ou assumir antes de aprovar.",
+    )
+    reading_notes: list[str] = Field(
+        default_factory=list,
+        description="Notas técnicas da leitura (frames, cortes, análise): só revisão, não vão ao texto de geração.",
+    )
+    technical_markers: list[str] = Field(
+        default_factory=list, description="Notas da análise encontradas no texto de geração (não devem ir ao Flow)."
+    )
+    composition_without_origin: str | None = Field(
+        default=None,
+        description="A Composição cita o tempo e o bloco do frame do original (nota de origem): este é o texto sem a "
+        "nota, para a direção aplicar se quiser (nova revisão).",
+    )
     created_at: str
     updated_at: str
+
+
+class DoubtDecision(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    doubt_key: str = Field(min_length=1, max_length=300)
+    decision: Literal["resolvida", "assumida"]
+    note: str | None = Field(default=None, max_length=1000)
+
+
+class DurationDecision(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    strategy: Literal["adaptar", "dividir"]
+    expected_planned_us: int = Field(ge=0)
+    expected_scene_us: int = Field(ge=0)
+    note: str | None = Field(default=None, max_length=1000)
 
 
 class PromptRevisionEntry(BaseModel):
@@ -375,6 +412,11 @@ class ProposalView(BaseModel):
     resolved_fields: list[str] | None = None
     resolved_by: str | None = None
     resolved_at: str | None = None
+    superseded_by: str | None = Field(
+        default=None,
+        description="Proposta mais nova que propõe todos os campos desta: esta fica no histórico, superada.",
+    )
+    superseded_at: str | None = None
     agent: str | None = None
     file_name: str | None = None
     imported_at: str

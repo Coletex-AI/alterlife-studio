@@ -9,7 +9,7 @@ import { useToast } from "../../components/feedback";
 import { Button } from "../../components/ui";
 import { NavLink, paths } from "../../navigation";
 
-const FIELD: Record<string, string> = { action: "Ação", dialogue: "Falas", identity: "Identidade", style: "Estilo", negatives: "Evitar" };
+const FIELD: Record<string, string> = { action: "Ação", dialogue: "Falas", identity: "Identidade", style: "Estilo", negatives: "Evitar", continuity: "Continuidade" };
 
 export function ReadingPromptsSection({ projectId, onDone }: { projectId: string; onDone: () => Promise<void> }) {
   const notify = useToast();

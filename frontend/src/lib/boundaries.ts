@@ -149,3 +149,55 @@ export function framesBetween(frames: FrameInfo[], aUs: number, bUs: number): Fr
   const hi = Math.max(aUs, bUs);
   return [...frames].filter((f) => f.time_us >= lo && f.time_us < hi).sort((x, y) => x.time_us - y.time_us);
 }
+
+/**
+ * Prévia de um trecho: falas que começam antes dele ou terminam depois. O texto e o tempo originais não mudam; com o
+ * áudio original a prévia isolada as corta na borda, no modo adaptação a voz é a do bloco que gera a fala.
+ */
+export function edgeSpeechNotes(
+  speech: { text: string; start_us: number; end_us: number }[],
+  startUs: number,
+  endUs: number,
+  audioMode: "original" | "adaptation",
+): string[] {
+  const notes: string[] = [];
+  for (const item of speech) {
+    if (!(item.start_us < endUs && item.end_us > startUs)) continue;
+    const where = `${formatSeconds(item.start_us)}–${formatSeconds(item.end_us)} s`;
+    if (item.start_us < startUs) {
+      notes.push(
+        `A fala “${item.text}” (${where}) começa ${s(startUs - item.start_us)} antes deste trecho: ` +
+          (audioMode === "original"
+            ? "com o áudio original, a prévia isolada a mostra cortada no começo (o texto e o tempo originais não mudam)."
+            : "no modo adaptação, a voz entra no bloco que gera a fala (o dono, onde fica a maior parte)."),
+      );
+    }
+    if (item.end_us > endUs) {
+      notes.push(
+        `A fala “${item.text}” (${where}) continua ${s(item.end_us - endUs)} depois deste trecho: ` +
+          (audioMode === "original"
+            ? "com o áudio original, a prévia isolada a corta no fim (o texto e o tempo originais não mudam)."
+            : "no modo adaptação, a voz é a do bloco que gera a fala (o dono, onde fica a maior parte)."),
+      );
+    }
+  }
+  return notes;
+}
+
+/**
+ * Fala que atravessa o limite: na geração ela fica inteira com o bloco que tem a maior parte (empate: onde começa),
+ * para não ser gerada duas vezes nem perdida. O texto e o tempo originais não mudam.
+ */
+export function speechOwnerText(
+  segment: Pick<SegmentView, "start_us" | "end_us">,
+  left: Pick<BlockView, "position" | "source_start_us" | "source_end_us">,
+  right: Pick<BlockView, "position" | "source_start_us" | "source_end_us">,
+  limitUs: number,
+): string | null {
+  if (!(segment.start_us < limitUs && segment.end_us > limitUs)) return null;
+  const before = limitUs - segment.start_us;
+  const after = segment.end_us - limitUs;
+  const owner = after > before ? right : left;
+  const other = owner === right ? left : right;
+  return `Na geração, a fala vai inteira para o bloco ${String(owner.position).padStart(2, "0")} (${s(Math.max(before, after))} de ${s(before + after)}); o bloco ${String(other.position).padStart(2, "0")} não a gera. Nada se perde nem se repete na montagem.`;
+}

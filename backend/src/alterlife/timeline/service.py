@@ -35,11 +35,15 @@ from ..projects.service import get_workspace
 from ..storage.database import Database, utc_now
 from ..storage.history import record_history
 from ..storage.media import MediaStore
+from ..storyboard.speech import Span, overlap, speech_owner
 
 # Diferença tolerada entre o clip e o bloco (pouco mais de um quadro a 30 fps): arredondamento, não lacuna.
 TOLERANCE_US = 40_000
 
 OUTPUT_LABELS = {"preview": "prévia", "capcut": "pacote CapCut", "final": "montagem final"}
+
+
+SMALL_CROSSING_US = 100_000
 
 
 def _s(us: int) -> str:
@@ -103,6 +107,7 @@ def output_view(
         audio_mode=manifest.get("audio_mode") or "original",
         segment=segment,
         silent_blocks=manifest.get("silent_blocks") or [],
+        speech_notes=manifest.get("speech_notes") or [],
         measured=manifest.get("measured") or {},
         actor=row["actor"],
         created_at=row["created_at"],
@@ -193,6 +198,41 @@ def build_timeline(conn: sqlite3.Connection, ws: Workspace, store: MediaStore) -
                 )
             )  # fmt: skip
         cursor = block.source_end_us
+    # Fala que atravessa um limite (corte em J/L): texto e intervalo originais preservados; gerada só no bloco dono.
+    # Passar por menos de 0,1 s é ajuste fino dos tempos: essas vão juntas num aviso só (com o texto completo).
+    spans = [Span(b.id, b.position, b.source_start_us, b.source_end_us) for b in blocks]
+    tiny: list[str] = []
+    for seg in segments:
+        touched = [b for b in spans if overlap(seg.start_us, seg.end_us, b.start_us, b.end_us) > 0]
+        if len(touched) < 2:
+            continue
+        owner = speech_owner(seg.start_us, seg.end_us, spans)
+        others = [b for b in touched if b.id != owner.id]
+        if all(overlap(seg.start_us, seg.end_us, b.start_us, b.end_us) < SMALL_CROSSING_US for b in others):
+            tiny.append(f"“{seg.text}” ({_s(seg.start_us)}–{_s(seg.end_us)}, gerada no bloco {owner.position:02d})")
+            continue
+        parts = ", ".join(
+            f"{_s(overlap(seg.start_us, seg.end_us, b.start_us, b.end_us))} no bloco {b.position:02d}" for b in touched
+        )
+        names = " e ".join(f"{b.position:02d}" for b in others)
+        not_here = f"o bloco {names} não a gera" if len(others) == 1 else f"os blocos {names} não a geram"
+        issues.append(
+            TimelineIssue(
+                kind="speech_crosses", severity="info", block_id=owner.id, block_position=owner.position,
+                message=f"A fala “{seg.text}” ({_s(seg.start_us)}–{_s(seg.end_us)}) atravessa o limite: {parts}. "
+                f"O texto vai inteiro no prompt do bloco {owner.position:02d} (onde fica a maior parte); {not_here}. "
+                "Com o áudio original ela toca uma vez, no tempo original; no modo adaptação a voz entra no bloco "
+                f"{owner.position:02d} (sem repetir).",
+            )
+        )  # fmt: skip
+    if tiny:
+        issues.append(
+            TimelineIssue(
+                kind="speech_crosses", severity="info", block_id=None, block_position=None,
+                message=f"{len(tiny)} fala(s) passam o limite por menos de {_s(SMALL_CROSSING_US)} (ajuste fino dos "
+                "tempos): cada uma é gerada inteira no bloco onde está quase toda, sem repetir: " + "; ".join(tiny) + ".",
+            )
+        )  # fmt: skip
     if blocks and cursor < duration:
         issues.append(
             TimelineIssue(

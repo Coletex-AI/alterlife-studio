@@ -173,6 +173,16 @@ function PlanRow({
           <option value="skip">Ignorar</option>
         </select>
         {item.remembered && <span className="small muted">já ligado numa aplicação anterior</span>}
+        {item.link_reason === "linked_scenes" && (
+          <span className="small muted" data-testid="plan-linked">
+            vínculo já confirmado nesta cena
+          </span>
+        )}
+        {item.preselected && choice.action === "reuse" && choice.entityId === item.entity_id && (
+          <span className="small library-plan__warn" data-testid="plan-preselected">
+            pré-selecionado — confira
+          </span>
+        )}
       </div>
       {choice.action === "create" && item.identity && <p className="small">Identidade: {item.identity}</p>}
       {choice.action === "reuse" && (

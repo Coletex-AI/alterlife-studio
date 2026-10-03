@@ -100,6 +100,46 @@ def parse_proposal(raw: bytes) -> tuple[ProposalFileIn, str]:
         raise _reject([_describe(error) for error in exc.errors()]) from None
 
 
+SUPERSEDE_SQL = """
+UPDATE prompt_proposals SET superseded_by = (
+    SELECT n.id FROM prompt_proposals AS n
+    WHERE n.prompt_id = prompt_proposals.prompt_id AND n.id != prompt_proposals.id
+      AND n.status IN ('pending', 'accepted')
+      AND (n.created_at > prompt_proposals.created_at
+           OR (n.created_at = prompt_proposals.created_at AND n.rowid > prompt_proposals.rowid))
+      AND NOT EXISTS (
+          SELECT 1 FROM json_each(prompt_proposals.fields_json) AS k
+          WHERE k.key NOT IN (SELECT j.key FROM json_each(n.fields_json) AS j)
+      )
+    ORDER BY n.created_at, n.rowid LIMIT 1
+), superseded_at = ?
+WHERE prompt_id = ? AND status = 'pending' AND superseded_by IS NULL
+"""
+
+
+def refresh_superseded(conn: sqlite3.Connection, prompt_id: str, now: str) -> list[str]:
+    """Marca como superadas as propostas pendentes cujos campos todos uma proposta mais nova (pendente ou aceita)
+    também propõe. Nada é apagado nem aplicado. Devolve as que acabaram de ser marcadas."""
+    before = {
+        r["id"]
+        for r in conn.execute(
+            "SELECT id FROM prompt_proposals WHERE prompt_id = ? AND superseded_by IS NOT NULL", (prompt_id,)
+        )
+    }
+    conn.execute(SUPERSEDE_SQL, (now, prompt_id))
+    conn.execute(
+        "UPDATE prompt_proposals SET superseded_at = NULL WHERE prompt_id = ? AND superseded_by IS NULL",
+        (prompt_id,),
+    )
+    return [
+        r["id"]
+        for r in conn.execute(
+            "SELECT id FROM prompt_proposals WHERE prompt_id = ? AND superseded_by IS NOT NULL", (prompt_id,)
+        )
+        if r["id"] not in before
+    ]
+
+
 # ------------------------------------------------------------------ vistas
 
 
@@ -132,6 +172,8 @@ def _proposal_view(
         resolved_fields=json.loads(row["resolved_fields_json"]) if row["resolved_fields_json"] else None,
         resolved_by=row["resolved_by"],
         resolved_at=row["resolved_at"],
+        superseded_by=row["superseded_by"],
+        superseded_at=row["superseded_at"],
         agent=source["agent"],
         file_name=source["file_name"],
         imported_at=source["created_at"],
@@ -149,7 +191,12 @@ def list_proposals(db: Database, project_id: str, status: str | None = None) -> 
         imports = _imports(conn, project_id)
         query = "SELECT * FROM prompt_proposals WHERE project_id = ?"
         params: tuple = (project_id,)
-        if status:
+        if status == "superseded":
+            query += " AND status = 'pending' AND superseded_by IS NOT NULL"
+        elif status == "pending":
+            # Pendente = a proposta ATUAL de cada prompt; as superadas ficam no histórico (status "superseded").
+            query += " AND status = 'pending' AND superseded_by IS NULL"
+        elif status:
             query += " AND status = ?"
             params += (status,)
         rows = conn.execute(query + " ORDER BY created_at DESC, id", params).fetchall()
@@ -223,14 +270,22 @@ def import_prompt_proposal(
                 ),
             )
         who = f" de {agent}" if agent else ""
+        superseded: list[str] = []
+        for prompt_id in dict.fromkeys(item.prompt_id for item in proposal.proposals):
+            superseded += refresh_superseded(conn, prompt_id, now)
         record_history(
             conn,
             project_id,
             "prompt_proposals_imported",
             f"Proposta{who} importada para {len(proposal.proposals)} prompt(s): fica pendente; nada foi aplicado "
-            "nem aprovado.",
+            "nem aprovado."
+            + (
+                f" {len(superseded)} proposta(s) anterior(es) ficaram superadas por ela (continuam no histórico)."
+                if superseded
+                else ""
+            ),
             actor,
-            details={"import_id": import_id, "file_name": file_name, "sha256": digest},
+            details={"import_id": import_id, "file_name": file_name, "sha256": digest, "superseded": superseded},
             now=now,
         )
         conn.execute("UPDATE projects SET updated_at = ? WHERE id = ?", (now, project["id"]))
@@ -259,12 +314,25 @@ def _pending(conn: sqlite3.Connection, proposal_id: str) -> sqlite3.Row:
     return row
 
 
+def _current(conn: sqlite3.Connection, proposal_id: str) -> sqlite3.Row:
+    """Pendente e não superada: só a proposta atual pode ser aceita."""
+    row = _pending(conn, proposal_id)
+    if row["superseded_by"]:
+        raise InvalidOperation(
+            f"Esta proposta foi superada pela {row['superseded_by'][:8]}, mais nova, que propõe os mesmos campos. "
+            "Ela continua no histórico; decida a proposta atual.",
+            code="proposal_superseded",
+            superseded_by=row["superseded_by"],
+        )
+    return row
+
+
 def accept_proposal(
     db: Database, proposal_id: str, data: ProposalAccept, actor: str = "revisor local"
 ) -> PromptView:
     """Aceita os campos escolhidos: nova revisão do prompt em rascunho (nunca aprovada)."""
     with db.transaction() as conn:
-        row = _pending(conn, proposal_id)
+        row = _current(conn, proposal_id)
         proposed = json.loads(row["fields_json"])
         not_proposed = [name for name in data.fields if name not in proposed]
         if not_proposed:
@@ -301,6 +369,7 @@ def accept_proposal(
             "resolved_by = ?, resolved_at = ? WHERE id = ?",
             (revision, dumps(data.fields), actor, now, proposal_id),
         )
+        refresh_superseded(conn, row["prompt_id"], now)
         view = prompt_view_in(conn, row["prompt_id"])
         position = view.dependencies.block_position
         if changed:

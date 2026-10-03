@@ -85,16 +85,18 @@ def test_previa_reaproveita_sem_sobrescrever_e_deixa_emocao_fora(settings, db, s
     plan = client.get(f"/api/projects/{piloto}/narrative/library-plan").json()
     items = {i["name"]: i for i in plan["items"]}
     six = items["6 verde"]
-    # Nome igual/parecido é sugestão: a escolha fica com a pessoa (ou o agente).
-    assert six["action"] == "decide" and six["entity_name"] == "6 verde" and six["entity_state"] == "approved"
-    assert six["suggestions"][0]["name"] == "6 verde" and "escolha se é o mesmo item" in six["warnings"][0]
+    # “6 verde” já está vinculado à cena 01 (vínculo confirmado): reaproveita sem pedir escolha de novo.
+    assert six["action"] == "reuse" and six["entity_name"] == "6 verde" and six["entity_state"] == "approved"
+    assert six["link_reason"] == "linked_scenes" and six["preselected"] is False
+    assert six["suggestions"][0]["name"] == "6 verde" and "vínculo confirmado antes" in six["warnings"][0]
     assert "Ficha aprovada mantida" in six["identity_note"]
     assert [v["label"] for v in six["variants"]] == ["Antes da transformação"] and six["variants"][0]["action"] == "reuse"
     assert any("sem rótulo" not in w for w in six["warnings"]) or six["warnings"] == []
     assert items["rua de terra do vilarejo"]["action"] == "create" and items["rua de terra do vilarejo"]["kind"] == "setting"
     assert items["vendedor da loja"]["action"] == "skip" and "só no contexto" in items["vendedor da loja"]["warnings"][0]
     seven = items["7 dourado"]
-    assert seven["action"] == "decide" and seven["variants"][0] == {**seven["variants"][0], "label": "de avental", "action": "create"}
+    assert seven["action"] == "reuse" and seven["link_reason"] == "linked_scenes"
+    assert seven["variants"][0] == {**seven["variants"][0], "label": "de avental", "action": "create"}
     assert any("objeto sem nome" in x for x in plan["left_out"])
     # Emoção momentânea não vira característica: nem identidade, nem aparência.
     for item in plan["items"]:
@@ -113,11 +115,9 @@ def test_aplicar_em_lote_repetir_sem_duplicar_e_ficha_aprovada_intacta(settings,
         json={"reading_version": plan["reading_version"],
               "choices": [{"key": i["key"], "action": i["action"], "entity_id": i["entity_id"]} for i in plan["items"]]},
     )  # fmt: skip
-    assert blind.status_code == 422 and blind.json()["detail"]["code"] == "choice_required"
-    choices = _choices(plan)
-    result = client.post(f"/api/projects/{piloto}/narrative/library-apply", json={"reading_version": plan["reading_version"], "choices": choices})
-    assert result.status_code == 200, result.text
-    out = result.json()
+    # Nenhuma escolha repetida: os vínculos confirmados já vêm decididos, a prévia aplica como está.
+    assert blind.status_code == 200, blind.text
+    out = blind.json()
     assert set(out["created"]) == {"rua de terra do vilarejo", "cartaz de procurada"} or "rua de terra do vilarejo" in out["created"]
     assert out["variants_created"] == 1 and out["links_added"] >= 1 and out["errors"] == []
     after = {e.name: e for e in library_view(db, store, piloto).entities}
@@ -182,3 +182,45 @@ def test_revisao_da_leitura_marca_dependencias_e_ator_agente(settings, db, store
     # Base inválida é recusada.
     bad = _post(client, piloto, _doc(db, store, piloto, base="nao-existe"))
     assert bad.status_code == 422 and bad.json()["detail"]["code"] == "unknown_base"
+
+
+
+def test_unico_candidato_pre_selecionado_e_ambiguidade_explicita(settings, db, store, piloto):  # noqa: F811
+    """Nome igual sozinho não prova identidade: único candidato vem pré-selecionado (a conferir); dois ou mais ficam
+    em “Escolha…” e aplicar sem escolher é recusado."""
+    from alterlife.domain.library import EntityCreate
+    from alterlife.library.service import create_entity
+
+    client = TestClient(create_app(settings), base_url=BASE)
+    create_entity(db, store, piloto, EntityCreate(kind="prop", name="Balde de lata", identity_spec="Balde."), "t")
+    create_entity(db, store, piloto, EntityCreate(kind="setting", name="Praça do vilarejo", identity_spec="Praça."), "t")
+    create_entity(db, store, piloto, EntityCreate(kind="setting", name="Praça da igreja", identity_spec="Praça."), "t")
+    ws = get_workspace(db, store, piloto)
+    b2 = ws.blocks[2]
+    f2 = next(f for f in ws.frames if b2.source_start_us <= f.time_us < b2.source_end_us)
+    _accept(client, piloto, {
+        "project_id": piloto, "agent": "Claude (teste)",
+        "blocks": [{
+            "block_id": b2.id, "title": "Na praça", "setting_name": "praça",
+            "setting": {"text": "Praça.", "basis": "observado", "evidence": {"frame_ids": [f2.id]}},
+            "objects": [{"name": "balde de lata", "text": "Balde.", "basis": "observado", "evidence": {"frame_ids": [f2.id]}}],
+        }],
+    })  # fmt: skip
+    plan = client.get(f"/api/projects/{piloto}/narrative/library-plan").json()
+    items = {i["name"]: i for i in plan["items"]}
+    bucket = items["balde de lata"]
+    assert bucket["action"] == "reuse" and bucket["preselected"] is True and bucket["link_reason"] == "single_candidate"
+    assert "Pré-selecionado" in bucket["warnings"][0] and "não prova" in bucket["warnings"][0]
+    square = items["praça"]
+    assert square["action"] == "decide" and len(square["suggestions"]) == 2
+    blind = client.post(
+        f"/api/projects/{piloto}/narrative/library-apply",
+        json={"reading_version": plan["reading_version"],
+              "choices": [{"key": i["key"], "action": i["action"], "entity_id": i["entity_id"]} for i in plan["items"]]},
+    )  # fmt: skip
+    assert blind.status_code == 422 and blind.json()["detail"]["code"] == "choice_required"
+    chosen = _choices(plan)
+    done = client.post(f"/api/projects/{piloto}/narrative/library-apply", json={"reading_version": plan["reading_version"], "choices": chosen})
+    assert done.status_code == 200, done.text
+    again = {i["name"]: i for i in client.get(f"/api/projects/{piloto}/narrative/library-plan").json()["items"]}
+    assert again["balde de lata"]["link_reason"] == "remembered" and again["praça"]["action"] == "reuse"

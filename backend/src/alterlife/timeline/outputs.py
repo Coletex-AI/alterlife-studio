@@ -25,6 +25,7 @@ from ..domain.assembly import (
     TimelineView,
 )
 from ..domain.errors import DomainError, InvalidOperation, NotFound, RevisionConflict
+from ..domain.timecode import format_seconds_ptbr
 from ..exports import capcut
 from ..exports.storyboard import slugify, srt_text
 from ..jobs import service as jobs
@@ -136,6 +137,33 @@ def save_output(
 # ------------------------------------------------------------------ prévia
 
 
+def edge_speech_notes(timeline: TimelineView, start_us: int, end_us: int, audio_mode: str) -> list[str]:
+    """Falas que começam antes do trecho ou terminam depois dele: a prévia isolada explica o que acontece com elas."""
+    notes = []
+    for item in timeline.speech_items:
+        if not (item.start_us < end_us and item.end_us > start_us):
+            continue
+        quote = f"“{item.text}”"
+        where = f"{format_seconds_ptbr(item.start_us)}–{format_seconds_ptbr(item.end_us)} s"
+        if item.start_us < start_us:
+            gap = format_seconds_ptbr(start_us - item.start_us)
+            notes.append(
+                f"A fala {quote} ({where}) começa {gap} s antes deste trecho: "
+                + ("com o áudio original, a prévia isolada a mostra cortada no começo (o texto e o tempo originais "
+                   "não mudam)." if audio_mode == "original" else
+                   "no modo adaptação, a voz entra no bloco que gera a fala (o dono, onde fica a maior parte).")
+            )  # fmt: skip
+        if item.end_us > end_us:
+            gap = format_seconds_ptbr(item.end_us - end_us)
+            notes.append(
+                f"A fala {quote} ({where}) continua {gap} s depois deste trecho: "
+                + ("com o áudio original, a prévia isolada a corta no fim (o texto e o tempo originais não mudam)."
+                   if audio_mode == "original" else
+                   "no modo adaptação, a voz é a do bloco que gera a fala (o dono, onde fica a maior parte).")
+            )  # fmt: skip
+    return notes
+
+
 def preview_segment(
     timeline: TimelineView, block_ids: list[str] | None, audio_mode: str = "original"
 ) -> tuple[TimelineView, dict[str, Any] | None, list[int]]:
@@ -169,6 +197,7 @@ def preview_segment(
         segment = {
             "start_us": start, "end_us": end, "block_ids": [c.block_id for c in chosen],
             "block_positions": [c.block_position for c in chosen],
+            "speech_notes": edge_speech_notes(timeline, start, end, audio_mode),
         }  # fmt: skip
     ids = {c.block_id for c in clips}
     issues = [
@@ -278,6 +307,7 @@ def render_preview_now(
         "silent_blocks": silent,
         "issues": [i.message for i in view.issues if i.severity in ("conflict", "warning")]
         + [f"Bloco {p:02d}: sem áudio da adaptação (silêncio na prévia)." for p in silent],
+        "speech_notes": (segment or {}).get("speech_notes", []),
         "clips": [
             {
                 "block_id": c.block_id,

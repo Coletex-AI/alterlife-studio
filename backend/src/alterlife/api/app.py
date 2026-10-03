@@ -136,6 +136,8 @@ from ..domain.production import (
 from ..domain.prompts import (
     AdaptationOverview,
     BlockAdaptation,
+    DoubtDecision,
+    DurationDecision,
     EssentialsUpdate,
     FlowReferencesUpdate,
     PromptCreate,
@@ -1463,6 +1465,28 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def refresh(prompt_id: str, body: PromptRefresh) -> PromptView:
         return prompts.refresh_prompt(db, prompt_id, body, actor)
 
+    @app.post(
+        "/api/prompts/{prompt_id}/doubts",
+        tags=["prompts"],
+        response_model=PromptView,
+        operation_id="decide_prompt_doubt",
+        responses=ERRORS,
+        summary="Dúvida da leitura resolvida no texto ou assumida explicitamente (registra quem decidiu)",
+    )
+    def decide_doubt(prompt_id: str, body: DoubtDecision) -> PromptView:
+        return prompts.decide_doubt(db, prompt_id, body, actor, settings.reviewer_kind)
+
+    @app.post(
+        "/api/prompts/{prompt_id}/duration-decision",
+        tags=["prompts"],
+        response_model=PromptView,
+        operation_id="decide_prompt_duration",
+        responses=ERRORS,
+        summary="Estratégia para duração planejada diferente da cena (adaptar o ritmo ou dividir); nada é cortado",
+    )
+    def decide_duration(prompt_id: str, body: DurationDecision) -> PromptView:
+        return prompts.decide_duration(db, prompt_id, body, actor, settings.reviewer_kind)
+
     @app.get(
         "/api/prompts/{prompt_id}/revisions",
         tags=["prompts"],
@@ -1504,7 +1528,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         responses=ERRORS,
     )
     def proposals(
-        project_id: str, status: Annotated[str | None, Query(pattern="^(pending|accepted|discarded)$")] = None
+        project_id: str, status: Annotated[str | None, Query(pattern="^(pending|accepted|discarded|superseded)$")] = None
     ) -> list[ProposalView]:
         return proposals_service.list_proposals(db, project_id, status)
 
@@ -1895,7 +1919,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         summary="Monta o pacote com os prompts aprovados e o manifesto (não gera nada, não gasta créditos)",
     )
     def create_flow_export(project_id: str, body: FlowExportCreate) -> FlowExportView:
-        return flow.create_flow_export(db, store, project_id, body, actor)
+        return flow.create_flow_export(db, store, project_id, body, actor, settings.reviewer_kind)
 
     @app.get(
         "/api/flow-exports/{export_id}/package.zip",

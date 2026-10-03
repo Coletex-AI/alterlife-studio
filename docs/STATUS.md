@@ -1020,6 +1020,173 @@ Percurso pela interface na cópia (`r4_percurso.cjs`, `r5_prompt_conjunto_pacote
 4. **Leitura `L-d0db5b`:** aceite as cenas que estiverem certas, ou descarte. Ela não traz contexto: o contexto da
    história não muda.
 
+### Bloqueios da revisão integrada — D1 a D5 (03/10/2026, madrugada)
+
+Pedido: resolver os bloqueios da revisão integrada com as orientações D1–D5 do usuário.
+
+Critério de conclusão:
+- nenhuma informação de fala perdida;
+- nenhuma nota técnica indevida no prompt;
+- nenhuma escolha repetida para vínculos já confirmados.
+
+Os testes que mudam dados foram feitos na **cópia de ensaio** (`pesquisa/revisao-integrada/copia-dados`, porta 8797,
+instância do agente). No projeto real:
+- só houve leitura e o reinício das instâncias;
+- o limite 06/07 continua em 37,60 s e os 14 limites não foram movidos;
+- a leitura `L-d0db5b` segue pendente;
+- nada foi gerado no Flow;
+- piloto e Colab não foram tocados.
+
+Migração `0019_bloqueios_da_revisao.sql`: na cópia e no banco real, com backup automático
+`studio-v18-20261003T015151Z.sqlite3`.
+
+#### D1 — Biblioteca: vínculo confirmado sem escolha repetida
+
+- **Reaproveitado sem pedir escolha:**
+  - a ligação lembrada de uma aplicação anterior;
+  - o item parecido que **já está vinculado à mesma cena** (vínculo confirmado antes, na aplicação ou no "Onde
+    aparece"). Aparece como "vínculo já confirmado nesta cena".
+- **Nome idêntico sozinho não basta:**
+  - **único candidato** do mesmo tipo vem **pré-selecionado** na revisão em lote, com "pré-selecionado — confira" e o
+    aviso de que nome parecido não prova identidade;
+  - **dois ou mais** continuam em "Escolha…", e aplicar sem escolher é recusado.
+- Fichas nunca são alteradas.
+- **Na cópia, pela interface:** 0 de 16 itens em "Escolha…". Alba, Luna, Mãe e Pai (nomes iguais aos da Biblioteca)
+  apareceram como "vínculo já confirmado". Aplicar: 14 reaproveitados, nada criado, nenhum vínculo novo e nenhuma
+  ficha mudada.
+
+#### D2 — Duração planejada × cena
+
+- A duração planejada (direção) pode diferir da cena com **decisão explícita**:
+  - "adaptar o ritmo" ou "dividir a cena" (a divisão é feita no Estúdio);
+  - ou "Usar a duração da cena" (nova revisão, aprovar de novo).
+- A decisão vale para os **dois valores exatos**: mudou um deles, pede decisão nova.
+- Fica registrada com quem decidiu (`prompt_duration_decisions`, histórico).
+- **Exportação:**
+  - divergência sem decisão → nada é exportado (`duration_decision_required`);
+  - a Produção lista as cenas e pede a estratégia de cada uma, ou "resolver em Prompts";
+  - a estratégia confirmada vai para o item do pacote e para o manifesto.
+- Nada é cortado nem acelerado, e a duração confirmada (8 s) não virou máximo.
+- O aviso de duração passou de "A cena tem X s" para "A duração planejada é X s", e os valores da divergência
+  aparecem em milésimos (10,225 × 9,825 s). Antes, a interface e o servidor arredondavam diferente.
+- **Na cópia, pela interface (cena 07: planejada 10,225 s × cena 9,825 s):**
+  - Prompts mostrou as três opções; o "Próximo passo" pediu "Decida a duração antes de exportar";
+  - exportar sem decisão foi recusado sem criar pacote;
+  - com "dividir": pacote `b51c73`, decisão registrada pelo agente;
+  - a exportação seguinte (`7fd281`) não pediu de novo.
+
+#### D3 — Só direção no texto de geração; dúvidas decididas antes de aprovar
+
+- **A proposta pela leitura escreve Ação e Falas sem:**
+  - a legenda "(visto = nos frames…)";
+  - as marcas visto/dito/inferido e a certeza;
+  - "Incertezas da leitura" e a nota de locutor.
+  - A base de cada trecho continua na página História e no pacote de análise.
+- **Dúvidas essenciais** (locutor ausente ou incerto, identidade ou ação com certeza baixa, dúvida livre da leitura):
+  - aparecem em "Dúvidas da leitura" na página Prompts e **bloqueiam a aprovação** até "Resolvi no texto" ou "Assumir
+    como está";
+  - a decisão fica registrada com quem decidiu (`prompt_doubt_decisions`);
+  - leitura nova pede decisão nova;
+  - a dúvida livre que cita uma fala já com dúvida de locutor não pede decisão duas vezes.
+- **Notas técnicas** (frames, cortes, análise, qualidade) ficam em "Notas técnicas da leitura (só revisão)".
+- **Texto antigo com marcas da análise:**
+  - não aprova (bloqueio "Notas da análise no texto");
+  - a exportação deixa a cena de fora com o motivo;
+  - o "Próximo passo" leva a "Propor de novo pela leitura".
+- **Origem do frame na Composição** ("frame observado no vídeo original em 42,73 s (bloco 07)"):
+  - o modelo novo diz só "use a imagem de enquadramento anexada só como referência de composição…";
+  - nos prompts antigos, Prompts oferece "Tirar a origem do frame da Composição" (nova revisão, aprovar de novo);
+  - nada muda sozinho.
+- **Na cópia, cena 07:**
+  - a proposta nova veio sem marcas;
+  - 2 dúvidas (locutor de "Ela nasceu para servir.") assumidas pela tela;
+  - origem tirada por um clique;
+  - `AL-7fd281-B07.txt` sem nenhuma nota técnica nem de origem, e **byte a byte a revisão 10 aprovada**.
+
+#### D4 — Propostas superadas
+
+- Proposta pendente fica **superada** quando uma mais nova do mesmo prompt (pendente ou aceita) propõe todos os campos
+  dela.
+- Fica no histórico, marcada ("N proposta(s) anterior(es) superada(s) pela atual — sem decisão pendente"), e não pode
+  ser aceita (`proposal_superseded`).
+- A contagem e o aviso de Prompts mostram só a **proposta atual** de cada cena. Nada é aplicado sozinho.
+- A 0019 marcou as antigas. **No projeto real:** de 14 pendentes da novela, 7 superadas, 7 atuais (uma por cena). O
+  piloto não tinha propostas acumuladas.
+
+#### D5 — Fala que atravessa o limite (corte 06/07 em 38,00 s, só na cópia)
+
+- **Representação:**
+  - o texto e o intervalo originais não mudam;
+  - para gerar, a fala tem um bloco **dono**, o que tem a maior parte dela.
+- **Prompt da cena dona:** fala inteira com o tempo na cena e a relação com o limite, por exemplo:
+  `Pai (rosa vermelha): “Anda logo.” (0,00–0,78 s nesta cena; a voz entra 0,22 s antes do início desta cena, sobre o fim
+  da cena 06)`.
+- **Prompt da outra cena:** só a instrução `Sem fala gerada no fim desta cena (0,22 s): “Anda logo.” é gerada na cena
+  07, onde fica a maior parte dela.`, para não sair duas vezes.
+- **Montagem:**
+  - legenda: uma vez só, no tempo original;
+  - aviso por fala que atravessa o limite, com o texto completo e a parte em cada bloco;
+  - falas que passam o limite por menos de 0,1 s (ajuste fino dos tempos) vão num aviso só.
+- **Prévia de bloco isolado:** explica antes e depois de montar, por exemplo "A fala “Anda logo.” (37,78–38,78 s)
+  começa 0,22 s antes deste trecho: com o áudio original, a prévia isolada a mostra cortada no começo".
+- **Estúdio → Ajustar início e fim:** a fala diz para qual bloco vai na geração.
+- **Na cópia, pela interface:**
+  - proposta da cena 07 com "Anda logo." inteira e os 0,22 s;
+  - proposta da cena 06 só com a instrução de não gerá-la;
+  - prévia isolada do bloco 07 montada com FFmpeg real, com a explicação;
+  - Montagem: 15 avisos de fala que atravessa o limite (≥ 0,1 s) e 1 aviso com as 8 de menos de 0,1 s.
+
+#### Percurso História → Biblioteca → proposta → revisão agrupada → exportação (cópia)
+
+Roteiros `r7_historia_biblioteca.cjs`, `r8_prompts_07.cjs`, `r9_conjunto_exportar_previa.cjs` e
+`r10_origem_exportar.cjs` (saídas `r7`–`r10_saida.txt`; capturas 70–81):
+
+1. Levar para a Biblioteca sem escolha repetida.
+2. Propor prompts.
+3. Proposta atual da cena 07 aceita.
+4. Dúvidas decididas.
+5. Revisão em conjunto.
+6. Exportação: pediu a estratégia de duração.
+7. Prévia isolada.
+8. Origem tirada, nova aprovação, exportação sem pedir a decisão de novo.
+
+Achados no percurso e corrigidos na hora:
+- o painel de revisão em conjunto não recarregava depois de decidir as dúvidas;
+- duração com arredondamento diferente entre interface e servidor;
+- dúvida contada duas vezes;
+- rótulo "continuity" sem tradução;
+- avisos repetidos para falas que passam o limite por centésimos;
+- concordância "o bloco 17, o bloco 19 não a gera".
+
+#### Testado
+
+- **Backend:** 583 passaram, 1 pulado, 1 xfail.
+  - Novos: `test_bloqueios_revisao.py` (3); D1, D2 e D3 nos testes da leitura, da Biblioteca e de pendências.
+  - Rodados com FFmpeg do Chocolatey e os extras `dev`/`cdp` numa pasta temporária. `ruff`: 30 (os mesmos).
+- **Interface:** 162 passaram (`bloqueios.test.tsx`, 7 novos). Typecheck e build limpos.
+- **Pela interface na cópia:** o percurso acima. **No projeto real:** só leitura.
+
+#### Projeto real depois desta rodada (só leitura)
+
+- **Prompts:** 7 propostas atuais (uma por cena 01–06, 08) e 7 superadas no histórico.
+- **Prévia da Biblioteca:** 0 itens em "Escolha…".
+- **Prompt 07 (revisão 6, aprovado):** acusa as marcas antigas no texto e 1 dúvida. Para voltar ao pacote: "Propor
+  prompts pelas leituras aceitas", aceitar a proposta, decidir as dúvidas, tirar a origem do frame e aprovar.
+- **Prompts com a origem do frame na Composição:** 01–03, 06, 07 e 08 (botão em Prompts).
+- **Prompt 05:** planejado 8,00 s × cena 8,04 s, que pede decisão de duração na exportação.
+
+#### Pendente
+
+- **Teste às cegas** do pacote numa conversa nova do Claude (validação separada; não feita).
+- **Decisões de direção na novela real:**
+  - o limite 06/07 (manter 37,60 s ou levar a 38,00 s pelo Estúdio);
+  - as propostas atuais por cena;
+  - o prompt 07;
+  - as imagens "Moça";
+  - os prompts 04/05.
+- **Prévia de trecho no modo adaptação:** a voz da fala dona entra no começo do clipe do dono, sem os 0,22 s de
+  antecipação. A montagem não desloca o áudio gerado; o prompt e o aviso dizem isso.
+
 ## Encerramento do ensaio do piloto — 02/10/2026
 
 **Decisão de Coletex:** encerrar os testes do piloto e seguir com o desenvolvimento. O cartaz `b683f8` e um novo vídeo
@@ -1240,7 +1407,8 @@ custo a definir depois, sem serviço pago. Não é dependência da etapa 3. Índ
 
 ## Próxima ação
 
-0. **Agora:** [revisão integrada 2.1–2.4](#revisão-integrada-das-entregas-21-24-0203102026-noite) feita (contexto por mudança, versão antiga conferida no aceite, corte × limite no Estúdio e no pacote, três correções do percurso). Aguardando você: o roteiro curto, o teste às cegas, a leitura `L-d0db5b` e as decisões D1–D5.
+0. **Agora:** [bloqueios D1–D5 resolvidos](#bloqueios-da-revisão-integrada--d1-a-d5-03102026-madrugada) (vínculo confirmado sem escolha repetida, estratégia de duração na exportação, só direção no texto de geração, propostas superadas, fala que atravessa o limite). Aguardando você: o teste às cegas (separado) e as decisões de direção da novela.
+   Antes: [revisão integrada 2.1–2.4](#revisão-integrada-das-entregas-21-24-0203102026-noite) feita (contexto por mudança, versão antiga conferida no aceite, corte × limite no Estúdio e no pacote, três correções do percurso). Aguardando você: o roteiro curto, o teste às cegas, a leitura `L-d0db5b` e as decisões D1–D5.
    Antes: rodada 2 — 2.1, 2.2, 2.4, [pendências da 2.4](#pendências-da-24--correções-antes-da-23-02102026-noite) e **[2.3 entregues](#entrega-23--pacote-de-análise-para-o-claude-sem-mcp--entregue-02102026-noite)** (pacote de análise sem MCP; quem aprovou na Biblioteca/Prompts; duração confirmada × máxima). Aguardando você: o teste às cegas do pacote numa conversa nova do Claude e a revisão da leitura `L-d0db5b`. Pendentes de direção: imagens “Moça”, divisão da cena 07, prompts 04/05.
 1. **Claude:** aguardando o usuário depois das [correções da revisão de `bf35a4a`](#correções-da-revisão-de-bf35a4a--02102026).
    Decisão pendente do usuário: o que fazer com o defeito do CPython no `accept` (achado novo, abaixo).

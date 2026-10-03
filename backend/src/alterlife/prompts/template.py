@@ -100,8 +100,8 @@ def _composition(data: TemplateInput) -> str:
     text = f"Formato {data.aspect_ratio}{_orientation(data.aspect_ratio)}."
     if data.block.frame_time_us is not None:
         text += (
-            f" Guia de enquadramento: frame observado no vídeo original em {_seconds(data.block.frame_time_us)} "
-            f"(bloco {data.block.position:02d}); use só como referência de composição, não como imagem da adaptação."
+            " Guia de enquadramento: use a imagem de enquadramento anexada só como referência de composição, não "
+            "como imagem da adaptação."
         )
     return text
 

@@ -48,7 +48,7 @@ from ..prompts.service import prompt_view_in, prompts_board
 from ..storage.database import Database, dumps, utc_now
 from ..storage.history import record_history
 from ..storage.media import MediaStore, UnsafePath
-from .duration import duration_fit, planned_vs_scene
+from .duration import duration_fit, record_duration_decision
 
 MAX_RESULT_BYTES = 500 * 1024 * 1024
 FILE_CODE_RE = re.compile(r"AL-([0-9a-z]{6})-(B\d{2,3})", re.IGNORECASE)
@@ -134,7 +134,7 @@ def _export_view(row: sqlite3.Row) -> FlowExportView:
 
 
 def create_flow_export(
-    db: Database, store: MediaStore, project_id: str, data: FlowExportCreate, actor: str
+    db: Database, store: MediaStore, project_id: str, data: FlowExportCreate, actor: str, actor_kind: str = "human"
 ) -> FlowExportView:
     """Monta o pacote só com prompts aprovados na revisão atual. Não gera nada."""
     workspace = get_workspace(db, store, project_id)
@@ -170,6 +170,8 @@ def create_flow_export(
     items: list[FlowExportItem] = []
     skipped: list[SkippedBlock] = []
     files: dict[str, Path] = {}
+    undecided: list[dict] = []  # duração planejada ≠ cena sem estratégia: a exportação pede a decisão
+    to_record: list[tuple] = []
     for entry in board.entries:
         if wanted is not None and entry.block_id not in wanted:
             continue
@@ -182,6 +184,13 @@ def create_flow_export(
             reason = "aprovação desatualizada (algo mudou depois de aprovar)"
         elif prompt.review.state != ReviewState.APPROVED:
             reason = "prompt ainda não aprovado"
+        elif prompt.technical_markers:
+            reason = (
+                "o texto de geração tem notas da análise (" + ", ".join(prompt.technical_markers)
+                + "): proponha de novo pela leitura ou edite, e aprove de novo"
+            )
+        elif any(d["decision"] is None for d in prompt.reading_doubts):
+            reason = "dúvidas da leitura sem decisão (locutor, identidade ou ação): resolva ou assuma em Prompts"
         if reason or prompt is None:
             skipped.append(
                 SkippedBlock(
@@ -269,9 +278,25 @@ def create_flow_export(
                 block.source_start_us,
                 [(s.start_us, s.end_us, s.text) for s in workspace.segments if block.id in s.block_ids],
             ).model_dump()
-            note = planned_vs_scene(prompt.fields.planned_duration_us, block.source_end_us - block.source_start_us)
-            if note:
-                fit["message"] += " " + note
+            div = prompt.duration_divergence
+            if div is not None:
+                strategy = data.duration_strategies.get(block.id)
+                if div["decision"] is not None:
+                    fit["message"] += " " + div["message"]
+                    fit["strategy"] = div["decision"]["strategy"]
+                elif strategy:
+                    to_record.append((prompt, block, div, strategy))
+                    fit["strategy"] = strategy
+                    fit["message"] += (
+                        f" Duração planejada {format_seconds_ptbr(div['planned_us'], 3)} s × cena "
+                        f"{format_seconds_ptbr(div['scene_us'], 3)} s: "
+                        f"estratégia confirmada nesta exportação por {actor}."
+                    )
+                else:
+                    undecided.append({
+                        "block_id": block.id, "block_position": block.position, "block_title": block.title,
+                        "prompt_id": prompt.id, "planned_us": div["planned_us"], "scene_us": div["scene_us"],
+                    })  # fmt: skip
         frame_name = None
         # Adaptação: o vídeo original é evidência de análise, não vai no pacote (nem como guia de enquadramento).
         frame_path = None if data.mode == "adaptation" else file_of(prompt.dependencies.composition_frame_id)
@@ -299,12 +324,33 @@ def create_flow_export(
                 composition_frame=frame_name,
             )
         )
+    if undecided:
+        scenes = ", ".join(
+            f"cena {u['block_position']:02d} (planejada {format_seconds_ptbr(u['planned_us'], 3)} s × cena "
+            f"{format_seconds_ptbr(u['scene_us'], 3)} s)"
+            for u in undecided
+        )
+        raise InvalidOperation(
+            f"Duração planejada diferente da cena sem decisão: {scenes}. Resolva em Prompts (usar a duração da cena) "
+            "ou confirme a estratégia (adaptar o ritmo ou dividir). Nada foi exportado; nenhuma fala é cortada.",
+            code="duration_decision_required",
+            blocks=undecided,
+        )
     if not items:
         raise InvalidOperation(
             "Nenhum prompt aprovado para exportar. Aprove os prompts na página Prompts antes de gerar no Flow.",
             code="nothing_approved",
             skipped=len(skipped),
         )
+    if to_record:
+        with db.transaction() as conn:
+            for prompt, block, div, strategy in to_record:
+                record_duration_decision(
+                    conn,
+                    {"id": prompt.id, "project_id": project_id, "block_id": block.id, "revision": prompt.revision,
+                     "planned_us": div["planned_us"], "scene_us": div["scene_us"], "position": block.position},
+                    strategy, "confirmada na exportação", actor, actor_kind, utc_now(),
+                )  # fmt: skip
 
     export_id = str(uuid.uuid4())
     now = utc_now()

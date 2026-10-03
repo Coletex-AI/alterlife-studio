@@ -8,6 +8,7 @@ import type { AssemblyOutput, PackageCheck, PreviewAudioMode, TimelineClip, Time
 import { useConfirm, useToast } from "../../components/feedback";
 import { JobProgress } from "../../components/JobProgress";
 import { Button, Callout, Section, cx } from "../../components/ui";
+import { edgeSpeechNotes } from "../../lib/boundaries";
 import { formatDateTime, formatSeconds } from "../../lib/time";
 import type { Resource } from "../../lib/useResource";
 
@@ -66,6 +67,10 @@ export function AssemblySection({ projectId, timeline }: { projectId: string; ti
   const toIndex = ordered.findIndex((c) => c.block_id === (toBlock || fromBlock));
   const segmentIds = fromIndex >= 0 && toIndex >= fromIndex ? ordered.slice(fromIndex, toIndex + 1).map((c) => c.block_id) : undefined;
   const badSegment = fromIndex >= 0 && toIndex < fromIndex;
+  const segmentNotes =
+    segmentIds && !badSegment
+      ? edgeSpeechNotes(data.speech_items, ordered[fromIndex]!.timeline_start_us, ordered[toIndex]!.timeline_end_us, audioMode)
+      : [];
   const capcut = latest(data.outputs, "capcut");
   const infos = data.issues.filter((i) => i.severity === "info");
   // Muitos blocos sem cena viram uma linha só (a lista por bloco está na tabela abaixo).
@@ -194,6 +199,13 @@ export function AssemblySection({ projectId, timeline }: { projectId: string; ti
         <p className="small muted">Sem o áudio original: entra a fala gerada em cada vídeo aprovado; bloco sem vídeo com áudio fica em silêncio (e a prévia sai incompleta).</p>
       )}
       {badSegment && <p className="small result-card__warn">O bloco final do trecho vem antes do inicial.</p>}
+      {segmentNotes.length > 0 && (
+        <ul className="small" data-testid="preview-speech-notes">
+          {segmentNotes.map((n) => (
+            <li key={n}>{n}</li>
+          ))}
+        </ul>
+      )}
       <div className="button-row">
         <Button
           variant="primary"
@@ -239,6 +251,11 @@ export function AssemblySection({ projectId, timeline }: { projectId: string; ti
                 Sem áudio da adaptação (silêncio): bloco(s) {preview.silent_blocks.map((p) => String(p).padStart(2, "0")).join(", ")}.
               </p>
             )}
+            {(preview.speech_notes ?? []).map((n) => (
+              <p key={n} className="small" data-testid="preview-output-speech-note">
+                {n}
+              </p>
+            ))}
             <a className="link-button" href={urls.assemblyOutput(preview.id, true)} download>
               <Download aria-hidden="true" size={14} /> Baixar prévia
             </a>

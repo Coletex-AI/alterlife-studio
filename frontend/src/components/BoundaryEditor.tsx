@@ -5,7 +5,7 @@ import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Crosshair, Head
 import { useEffect, useId, useMemo, useState } from "react";
 import { api, ApiError, errorMessage, urls } from "../api/client";
 import type { AnalysisBoundaryView, BlockView, SegmentView, Workspace } from "../api/types";
-import { boundaryEffects, cutEvidenceAt, describeRelation, framesBetween, framesNear, speechNear, speechRelation } from "../lib/boundaries";
+import { boundaryEffects, cutEvidenceAt, describeRelation, framesBetween, framesNear, speechNear, speechOwnerText, speechRelation } from "../lib/boundaries";
 import { formatRange, formatSeconds, formatSecondsInput, parseTimeToUs } from "../lib/time";
 import { useResource } from "../lib/useResource";
 import { useToast } from "./feedback";
@@ -411,6 +411,11 @@ function LimitPanel({
                   </div>
                   <p className="limit-speech__text">“{segment.text}”</p>
                   <p className="small">{describeRelation(relation, limitUs)}</p>
+                  {neighbor && relation.kind === "crosses" && (
+                    <p className="small muted" data-testid="speech-owner">
+                      {speechOwnerText(segment, kind === "start" ? neighbor : block, kind === "start" ? block : neighbor, limitUs)}
+                    </p>
+                  )}
                   <div className="button-row">
                     <Button size="sm" variant="ghost" icon={Headphones} onClick={() => player.playRange(segment.start_us, segment.end_us, `fala ${pad(segment.position)}`)}>
                       Ouvir a fala

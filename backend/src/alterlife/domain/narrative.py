@@ -365,6 +365,12 @@ class PlanItem(BaseModel):
     entity_name: str | None = None
     entity_state: str | None = None
     remembered: bool = Field(default=False, description="Ligação lembrada de uma aplicação anterior.")
+    link_reason: Literal["remembered", "linked_scenes", "single_candidate"] | None = Field(
+        default=None,
+        description="Por que reaproveita: ligação lembrada, item parecido já vinculado a estas cenas (confirmado) ou "
+        "único candidato do mesmo tipo (pré-selecionado, a conferir).",
+    )
+    preselected: bool = Field(default=False, description="Pré-selecionado na revisão em lote: confira antes de aplicar.")
     suggestions: list[PlanSuggestion] = Field(default_factory=list)
     identity: str | None = Field(default=None, description="Identidade lida (só entra em item novo).")
     identity_note: str | None = Field(default=None, description="Por que a identidade não será aplicada.")

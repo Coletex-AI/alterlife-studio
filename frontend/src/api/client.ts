@@ -352,9 +352,21 @@ export const api = {
   suggestSounds: (runId: string) => request<SoundSuggestionsResult>("POST", `/api/analyses/${enc(runId)}/sounds/suggest`),
   // Produção (etapa 5): pacote para gerar no Flow e resultados importados. Nada aqui gera mídia.
   listFlowExports: (projectId: string) => request<FlowExport[]>("GET", `/api/projects/${enc(projectId)}/flow/exports`),
+  decideDoubt: (promptId: string, data: { doubt_key: string; decision: "resolvida" | "assumida"; note?: string | null }) =>
+    request<PromptView>("POST", `/api/prompts/${enc(promptId)}/doubts`, data),
+  decideDuration: (
+    promptId: string,
+    data: { strategy: "adaptar" | "dividir"; expected_planned_us: number; expected_scene_us: number; note?: string | null },
+  ) => request<PromptView>("POST", `/api/prompts/${enc(promptId)}/duration-decision`, data),
   createFlowExport: (
     projectId: string,
-    data: { media_kind: MediaKind; block_ids?: string[] | null; model?: string | null; mode?: FlowExportMode },
+    data: {
+      media_kind: MediaKind;
+      block_ids?: string[] | null;
+      model?: string | null;
+      mode?: FlowExportMode;
+      duration_strategies?: Record<string, "adaptar" | "dividir">;
+    },
   ) =>
     request<FlowExport>("POST", `/api/projects/${enc(projectId)}/flow/exports`, data),
   listResults: (projectId: string) => request<GenerationResult[]>("GET", `/api/projects/${enc(projectId)}/flow/results`),

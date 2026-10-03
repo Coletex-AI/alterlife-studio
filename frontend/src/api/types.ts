@@ -571,7 +571,7 @@ export interface DurationFit {
 }
 
 export interface ApprovalBlocker {
-  kind: "block" | "entity" | "variant" | "reference" | "field" | "dependencies";
+  kind: "block" | "entity" | "variant" | "reference" | "field" | "dependencies" | "doubt" | "technical";
   subject_id?: string | null;
   label: string;
   message: string;
@@ -603,6 +603,16 @@ export interface PromptView {
   pending_proposals: number;
   /** O texto veio de uma leitura narrativa que já não é a atual da cena. */
   reading_notice?: string | null;
+  /** Duração planejada (direção) diferente da cena, com a estratégia decidida (ou pendente). */
+  duration_divergence?: DurationDivergence | null;
+  /** Dúvidas essenciais da leitura: resolver ou assumir antes de aprovar. */
+  reading_doubts?: ReadingDoubt[];
+  /** Notas técnicas da leitura: só revisão, não vão ao texto de geração. */
+  reading_notes?: string[];
+  /** Notas da análise encontradas no texto de geração (bloqueiam a aprovação e a exportação). */
+  technical_markers?: string[];
+  /** A Composição cita o tempo e o bloco do frame do original: o texto sem essa nota, para a direção aplicar. */
+  composition_without_origin?: string | null;
   /** A cena cabe no clipe de cada modelo de vídeo com duração confirmada? */
   duration_fits?: DurationFit[];
   created_at: string;
@@ -646,7 +656,22 @@ export interface PromptsBoard {
   orphans: PromptView[];
 }
 
-export type ProposalStatus = "pending" | "accepted" | "discarded";
+export type ProposalStatus = "pending" | "accepted" | "discarded" | "superseded";
+
+export interface ReadingDoubt {
+  key: string;
+  kind: "locutor" | "identidade" | "acao" | "leitura" | string;
+  label: string;
+  text: string;
+  decision?: { decision: "resolvida" | "assumida"; note?: string | null; actor: string; actor_kind: string; at: string } | null;
+}
+
+export interface DurationDivergence {
+  planned_us: number;
+  scene_us: number;
+  decision?: { strategy: "adaptar" | "dividir"; label: string; note?: string | null; actor: string; actor_kind: string; at: string } | null;
+  message: string;
+}
 
 export interface ProposalView {
   id: string;
@@ -664,6 +689,9 @@ export interface ProposalView {
   resolved_fields?: string[] | null;
   resolved_by?: string | null;
   resolved_at?: string | null;
+  /** Proposta mais nova que propõe todos os campos desta: esta fica no histórico, superada. */
+  superseded_by?: string | null;
+  superseded_at?: string | null;
   agent?: string | null;
   file_name?: string | null;
   imported_at: string;
@@ -1302,7 +1330,7 @@ export type ClipStatus = "ready" | "short" | "missing" | "stale" | "unusable";
 export type AudioPolicy = "mute" | "generated";
 
 export interface TimelineIssue {
-  kind: "missing" | "stale" | "file_missing" | "invalid_media" | "short" | "speech_uncovered" | "speech_cut" | "double_voice" | "image_still" | "coverage";
+  kind: "missing" | "stale" | "file_missing" | "invalid_media" | "short" | "speech_uncovered" | "speech_cut" | "double_voice" | "image_still" | "coverage" | "speech_crosses";
   severity: "conflict" | "warning" | "info";
   block_id: string | null;
   block_position: number | null;
@@ -1355,6 +1383,8 @@ export interface AssemblyOutput {
   audio_mode?: PreviewAudioMode;
   segment?: { start_us: number; end_us: number; block_ids: string[]; block_positions: number[] } | null;
   silent_blocks?: number[];
+  /** Falas que começam antes ou terminam depois do trecho da prévia (o texto e o tempo originais não mudam). */
+  speech_notes?: string[];
   actor: string;
   created_at: string;
 }
@@ -1847,6 +1877,9 @@ export interface LibraryPlanItem {
   entity_name?: string | null;
   entity_state?: string | null;
   remembered: boolean;
+  /** Por que reaproveita: ligação lembrada, vínculo já confirmado nas cenas ou único candidato (pré-selecionado). */
+  link_reason?: "remembered" | "linked_scenes" | "single_candidate" | null;
+  preselected?: boolean;
   suggestions: { entity_id: string; name: string; state: string; score: number }[];
   identity?: string | null;
   identity_note?: string | null;

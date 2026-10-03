@@ -28,6 +28,7 @@ import { useResource } from "../../lib/useResource";
 import { NavLink, paths, useLeaveGuard, useNavigation } from "../../navigation";
 import { sceneThumb } from "../library/model";
 import { AcceptedNote, editTarget, NextStepCard, nextSteps, ProposalCard, SceneSummary } from "./guide";
+import { DoubtsPanel, DurationPanel, OriginNotice, SupersededHistory } from "./ReadingChecks";
 import { ReviewSetPanel } from "./ReviewSetPanel";
 import {
   buildPatch,
@@ -56,6 +57,7 @@ export function PromptsPage({ projectId, blockId }: Props) {
   const workspace = useResource(() => api.getProject(projectId), projectId);
   const board = useResource(() => api.promptsBoard(projectId), `${projectId}:prompts`);
   const proposals = useResource(() => api.listProposals(projectId, "pending"), `${projectId}:propostas`);
+  const superseded = useResource(() => api.listProposals(projectId, "superseded"), `${projectId}:propostas-superadas`);
   const library = useResource(() => api.getLibrary(projectId), `${projectId}:biblioteca`);
   const overview = useResource<AdaptationOverview>(() => api.adaptationOverview(projectId), `${projectId}:resumo`);
   const { dirty, mark } = useDirtySet(() => undefined);
@@ -63,7 +65,7 @@ export function PromptsPage({ projectId, blockId }: Props) {
   useLeaveGuard(dirty);
 
   const reloadAll = async () => {
-    await Promise.all([board.reload(), proposals.reload(), library.reload(), overview.reload(), workspace.reload()]);
+    await Promise.all([board.reload(), proposals.reload(), superseded.reload(), library.reload(), overview.reload(), workspace.reload()]);
   };
 
   if ((workspace.loading && !workspace.data) || (board.loading && !board.data)) {
@@ -152,6 +154,7 @@ export function PromptsPage({ projectId, blockId }: Props) {
               workspace={ws}
               entities={library.data?.entities ?? []}
               proposals={pending.filter((p) => p.prompt_id === entry.prompt?.id)}
+              superseded={(superseded.data ?? []).filter((p) => p.prompt_id === entry.prompt?.id)}
               mark={mark}
               onChanged={reloadAll}
             />
@@ -259,11 +262,12 @@ interface PanelProps {
   workspace: Workspace;
   entities: EntityView[];
   proposals: ProposalView[];
+  superseded: ProposalView[];
   mark: MarkDirty;
   onChanged: () => Promise<void>;
 }
 
-function ScenePanel({ entry, block, workspace, entities, proposals, mark, onChanged }: PanelProps) {
+function ScenePanel({ entry, block, workspace, entities, proposals, superseded, mark, onChanged }: PanelProps) {
   const notify = useToast();
   const confirm = useConfirm();
   const projectId = workspace.project.id;
@@ -404,6 +408,12 @@ function ScenePanel({ entry, block, workspace, entities, proposals, mark, onChan
         </Callout>
       )}
 
+      {prompt && <DurationPanel prompt={prompt} blockId={block.id} busy={busy} run={(fn) => void run(fn)} onChanged={onChanged} />}
+
+      {prompt && <OriginNotice prompt={prompt} busy={busy} run={(fn) => void run(fn)} onChanged={onChanged} />}
+
+      {prompt && <DoubtsPanel prompt={prompt} blockId={block.id} busy={busy} run={(fn) => void run(fn)} onChanged={onChanged} />}
+
       {prompt?.reading_notice && (
         <Callout tone="warning" testId="reading-notice">
           <p>{prompt.reading_notice}</p>
@@ -412,7 +422,7 @@ function ScenePanel({ entry, block, workspace, entities, proposals, mark, onChan
 
       {prompt && <AcceptedNote prompt={prompt} />}
 
-      <ReviewSetPanel projectId={projectId} blockId={block.id} version={`${prompt?.revision ?? 0}:${prompt?.review.state ?? ""}:${prompt?.pending_proposals ?? 0}:${entry.cast.map((c) => `${c.entity_revision}${c.entity_state}${c.variant_state ?? ""}`).join(",")}:${block.revision}:${block.review.state}`} onChanged={onChanged} />
+      <ReviewSetPanel projectId={projectId} blockId={block.id} version={`${prompt?.revision ?? 0}:${prompt?.review.state ?? ""}:${prompt?.pending_proposals ?? 0}:${entry.cast.map((c) => `${c.entity_revision}${c.entity_state}${c.variant_state ?? ""}`).join(",")}:${block.revision}:${block.review.state}:${(prompt?.reading_doubts ?? []).map((d) => d.decision?.decision ?? "-").join("")}:${(prompt?.technical_markers ?? []).length}`} onChanged={onChanged} />
 
       <SceneSummary
         projectId={projectId}
@@ -425,6 +435,8 @@ function ScenePanel({ entry, block, workspace, entities, proposals, mark, onChan
         approveReference={approveReference}
         onChanged={onChanged}
       />
+
+      <SupersededHistory superseded={superseded} />
 
       {prompt &&
         proposals.map((proposal) => (

@@ -60,9 +60,12 @@ def _accept_reading(client, project_id, doc):
     return proposal["id"]
 
 
-def test_proposta_pela_leitura_separa_visto_de_inferido_e_nao_inventa(settings, db, store, piloto):  # noqa: F811
+def test_proposta_pela_leitura_so_direcao_no_texto_e_duvidas_para_decidir(settings, db, store, piloto):  # noqa: F811
+    """D3: o texto de geração leva só direção. Base (visto/inferido), certeza e incertezas ficam na leitura; dúvida
+    de locutor e dúvida livre viram decisão no prompt, e o prompt não aprova sem ela."""
     client = TestClient(create_app(settings), base_url=BASE)
     doc, b0, seg = _reading(db, store, piloto)
+    doc["blocks"][0]["uncertainties"] = ["Quem fala não é confirmado.", "O frame de 2,10 s está tremido."]
     _accept_reading(client, piloto, doc)
     out = client.post(f"/api/projects/{piloto}/narrative/prompt-proposals", json={}).json()
     first = next(i for i in out["items"] if i["block_id"] == b0.id)
@@ -72,18 +75,59 @@ def test_proposta_pela_leitura_separa_visto_de_inferido_e_nao_inventa(settings, 
     proposal = next(p for p in client.get(f"/api/projects/{piloto}/prompt-proposals?status=pending").json()
                     if p["id"] == first["proposal_id"])  # fmt: skip
     action = proposal["fields"]["action"]
-    assert "Onde: Rua de terra (visto)." in action and "O que acontece: Ela lê a recompensa em voz alta (inferido)." in action
-    assert "o que se vê: Mão no queixo (visto)" in action
-    assert "emoção a transmitir pelo que se vê acima: Encanto (inferido)" in action
-    assert "intenção: Entender a recompensa (inferido, certeza baixa)" in action
-    assert "Incertezas da leitura (não mostrar como fato): Quem fala não é confirmado." in action
+    assert "Onde: Rua de terra." in action and "O que acontece: Ela lê a recompensa em voz alta." in action
+    assert "o que se vê: Mão no queixo" in action and "emoção a transmitir pelo que se vê acima: Encanto" in action
+    for technical in ("(visto", "(inferido", "certeza baixa", "Incertezas da leitura", "frame", "tremido"):
+        assert technical not in action, technical
     dialogue = proposal["fields"]["dialogue"]
-    assert f"6 verde: “{seg.text}”" in dialogue and "locutor inferido, certeza baixa" in dialogue
+    assert f"6 verde: “{seg.text}”" in dialogue and "certeza baixa" not in dialogue and "locutor" not in dialogue
     assert "sem voz gerada" not in proposal["fields"].get("negatives", "") and "português do Brasil" in proposal["fields"]["negatives"]
     assert "camera" not in proposal["fields"] and "composition" not in proposal["fields"]
     # Repetir não cria outra proposta igual.
     again = client.post(f"/api/projects/{piloto}/narrative/prompt-proposals", json={"block_ids": [b0.id]}).json()["items"][0]
     assert again["proposal_id"] == first["proposal_id"] and "já tinha sido gerada" in again["warnings"][0]
+    # Aceita: as dúvidas essenciais aparecem no prompt e bloqueiam a aprovação; a nota técnica fica só para revisão.
+    prompt = get_prompt(db, first["prompt_id"])
+    accepted = client.post(f"/api/prompt-proposals/{first['proposal_id']}/accept",
+                           json={"expected_prompt_revision": prompt.revision, "fields": first["fields"]})  # fmt: skip
+    assert accepted.status_code == 200, accepted.text
+    view = accepted.json()
+    kinds = sorted(d["kind"] for d in view["reading_doubts"])
+    assert kinds == ["leitura", "locutor"], view["reading_doubts"]
+    assert view["reading_notes"] == ["O frame de 2,10 s está tremido."] and view["technical_markers"] == []
+    assert any(b["kind"] == "doubt" for b in view["blockers"]) and view["can_approve"] is False
+    for d in view["reading_doubts"]:
+        r = client.post(f"/api/prompts/{view['id']}/doubts", json={"doubt_key": d["key"], "decision": "assumida",
+                                                                    "note": "assumido pela direção"})  # fmt: skip
+        assert r.status_code == 200, r.text
+    after = get_prompt(db, view["id"])
+    assert all(d["decision"]["decision"] == "assumida" for d in after.reading_doubts)
+    assert not any(b.kind == "doubt" for b in after.blockers)
+    bad = client.post(f"/api/prompts/{view['id']}/doubts", json={"doubt_key": "locutor:x@y", "decision": "resolvida"})
+    assert bad.status_code == 422 and bad.json()["detail"]["code"] == "unknown_doubt"
+
+
+def test_texto_antigo_com_notas_da_analise_nao_aprova_nem_exporta(settings, db, store, piloto):  # noqa: F811
+    from alterlife.domain.prompts import PromptFieldsPatch
+    from alterlife.prompts.service import update_prompt
+
+    approved = _criar_aprovado(db, store, piloto, 1)
+    text = "\n".join([
+        "(visto = nos frames; dito = nas falas)",
+        "Onde: Rua (visto).",
+        "Incertezas da leitura (não mostrar como fato): x",
+    ])
+    edited = update_prompt(db, approved.id, approved.revision, PromptFieldsPatch(action=text), "Coletex")
+    assert edited.technical_markers and any(b.kind == "technical" for b in edited.blockers) and not edited.can_approve
+    # Composição antiga com a origem do frame: o estúdio oferece o texto sem a nota (a direção aplica, se quiser).
+    old_composition = (
+        "Formato 9:16 (vertical). Guia de enquadramento: frame observado no vídeo original em 42,73 s (bloco 07); "
+        "use só como referência de composição, não como imagem da adaptação."
+    )
+    with_origin = update_prompt(db, approved.id, edited.revision, PromptFieldsPatch(composition=old_composition), "Coletex")
+    assert with_origin.composition_without_origin.endswith("use a imagem de enquadramento anexada só como referência "
+                                                           "de composição, não como imagem da adaptação.")
+    assert "42,73" not in with_origin.composition_without_origin
 
 
 def test_prompt_aprovado_fica_aprovado_ate_aceitar_e_leitura_mudada_e_apontada(settings, db, store, piloto):  # noqa: F811
