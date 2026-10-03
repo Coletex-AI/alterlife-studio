@@ -107,7 +107,7 @@ export function AssetPackSection({ projectId, version, onImported }: { projectId
             </label>
             {item.blockers.map((b) => (
               <p key={b} className="small asset-item__blocker">
-                Aguardando: {b}
+                {(item.conflicts ?? []).includes(b) ? "Corrigir a ficha" : "Aguardando"}: {b}
               </p>
             ))}
             {item.warnings.map((w) => (
@@ -196,6 +196,11 @@ export function AssetPackSection({ projectId, version, onImported }: { projectId
                 <span className="small muted">
                   {formatDateTime(pack.created_at)} · {pack.items.length} imagem(ns) · {pack.actor}
                 </span>
+                {pack.superseded_by && (
+                  <span className="small asset-item__warn" data-testid="asset-export-superseded">
+                    Substituído pelo pacote {pack.superseded_by_code ?? "mais novo"} — não use para gerar
+                  </span>
+                )}
                 <a className="btn btn--ghost btn--sm" href={urls.assetPackage(pack.id)} download>
                   <Download aria-hidden="true" size={15} strokeWidth={2} /> Baixar pacote
                 </a>
@@ -205,6 +210,7 @@ export function AssetPackSection({ projectId, version, onImported }: { projectId
                   <li key={i.code}>
                     <code>{i.file_prefix}</code> · {i.label}
                     {i.support.length > 0 ? ` · anexar ${i.support.length} imagem(ns) de apoio` : ""}
+                    {i.stale_reason && <span className="asset-item__warn"> — desatualizado: {i.stale_reason}</span>}
                     {i.warnings.map((w) => (
                       <span key={w} className="asset-item__warn">
                         {" "}

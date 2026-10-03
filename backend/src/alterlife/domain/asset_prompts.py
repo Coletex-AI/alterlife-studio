@@ -56,6 +56,11 @@ class AssetPromptItem(BaseModel):
         default_factory=list,
         description="Itens (chaves) que precisam de imagem gerada e aprovada antes deste (ex.: a aparência principal).",
     )
+    conflicts: list[str] = Field(
+        default_factory=list,
+        description="Contradições da ficha que só a Biblioteca corrige (ex.: “Quem é” fixa uma idade que a aparência "
+        "contradiz). Também estão em blockers.",
+    )
 
 
 class AssetSupportCandidate(BaseModel):
@@ -114,6 +119,13 @@ class AssetExportItem(BaseModel):
     text: str
     support: list[SupportImage]
     warnings: list[str] = Field(default_factory=list)
+    stale_reason: str | None = Field(
+        default=None,
+        description="Calculado ao ler: o prompt deste item mudou depois do pacote (não use este item para gerar).",
+    )
+    replaced_by: str | None = Field(
+        default=None, description="Calculado ao ler: pacote mais novo que leva este item com o texto atual."
+    )
 
 
 class AssetExportView(BaseModel):
@@ -125,6 +137,9 @@ class AssetExportView(BaseModel):
     art_direction: str
     items: list[AssetExportItem]
     package_sha256: str
+    superseded_by: str | None = Field(default=None, description="Pacote que substituiu este (nada é apagado).")
+    superseded_at: str | None = None
+    superseded_by_code: str | None = None
     note: str = "Pacote de imagens de referência para gerar fora do estúdio: nada foi gerado e nenhum crédito foi gasto."
 
 

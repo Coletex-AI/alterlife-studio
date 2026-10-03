@@ -2,10 +2,18 @@
 // o bloqueio concreto e a próxima ação; as escolhas que faltam ficam na própria cena; o lote executa a próxima ação das
 // cenas marcadas pelos mecanismos de sempre (títulos, Biblioteca, proposta pela leitura, aceite, atualização, decisões,
 // revisão em conjunto, exportação), com o resumo antes. "Pacote pronto para gerar" não é "vídeo gerado e validado".
-import { Download, GitFork, ListChecks, Play, Upload } from "lucide-react";
+import { Download, GitFork, ListChecks, Pencil, Play, Upload } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { api, errorMessage, urls } from "../../api/client";
-import type { FlowCapability, PipelineChoice, PipelineRunResult, PipelineScene, PipelineStage } from "../../api/types";
+import type {
+  AppearanceChoice,
+  AppearanceDecision,
+  FlowCapability,
+  PipelineChoice,
+  PipelineRunResult,
+  PipelineScene,
+  PipelineStage,
+} from "../../api/types";
 import { useToast } from "../../components/feedback";
 import { ProjectCrumbs, ProjectNav } from "../../components/ProjectNav";
 import { Button, Callout, cx } from "../../components/ui";
@@ -239,6 +247,123 @@ function SceneCard({
         </dl>
       </details>
     </li>
+  );
+}
+
+/** Rever a decisão sobre a imagem principal de uma aparência: a escolha atual, as cenas e o que a mudança desatualiza. */
+function AppearanceDecisions({ projectId, items, onChanged }: { projectId: string; items: AppearanceDecision[]; onChanged: () => void }) {
+  const notify = useToast();
+  const [open, setOpen] = useState<string | null>(null);
+  const [choice, setChoice] = useState<AppearanceChoice | null>(null);
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  function start(d: AppearanceDecision) {
+    setOpen(d.key);
+    setChoice(null);
+    setNote("");
+    setError(null);
+  }
+
+  async function confirm(d: AppearanceDecision) {
+    if (!choice || choice === d.decision) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await api.decideAppearanceReference(projectId, { entity_id: d.entity_id, variant_id: d.variant_id, decision: choice, note: note.trim() || null });
+      notify(`Decisão de “${d.variant_name}” revista: ${d.options.find((o) => o.value === choice)?.label ?? choice}. A anterior fica no histórico.`, "success");
+      setOpen(null);
+      onChanged();
+    } catch (failure) {
+      setError(errorMessage(failure));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="card small pipeline-decisions" data-testid="pipeline-appearance-decisions" aria-labelledby="pipeline-decisions-title">
+      <h2 id="pipeline-decisions-title">Imagem principal por aparência (decisões)</h2>
+      <p className="muted">
+        Aparências sem imagem própria: a decisão vale para todas as cenas que usam a aparência. Mudar desatualiza os prompts e os pacotes que levam a
+        imagem principal; a Esteira atualiza, pede a aprovação e exporta de novo. Nada é apagado: a decisão anterior fica no histórico e o pacote antigo,
+        marcado como substituído. Nenhuma opção valida a consistência visual.
+      </p>
+      <ul className="pipeline-decisions__list">
+        {items.map((d) => (
+          <li key={d.key} data-testid="appearance-decision">
+            <strong>
+              {d.entity_name} — aparência “{d.variant_name}”
+            </strong>
+            <div data-testid="appearance-decision-current">
+              Escolha atual: <strong>{d.decision_label}</strong> · {d.actor} ({d.actor_kind === "agent" ? "agente" : "usuário"}), {formatDateTime(d.at)}
+              {d.note && ` — “${d.note}”`}
+            </div>
+            <div className="muted">Imagem avaliada (aparência principal): {d.images.join(", ")}</div>
+            <div data-testid="appearance-decision-scenes">Cenas que usam esta aparência: {d.scenes.length ? d.scenes.map(pad).join(", ") : "nenhuma"}</div>
+            {d.history.length > 0 && (
+              <details>
+                <summary>Decisões anteriores ({d.history.length})</summary>
+                <ul>
+                  {d.history.map((h) => (
+                    <li key={`${h.at}-${h.decision}`}>
+                      {formatDateTime(h.at)} · {h.label} · {h.actor}
+                      {h.note && ` — “${h.note}”`}
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+            {open !== d.key ? (
+              <div className="button-row">
+                <Button size="sm" variant="secondary" icon={Pencil} onClick={() => start(d)}>
+                  Rever decisão
+                </Button>
+              </div>
+            ) : (
+              <fieldset className="pipeline-choice" data-testid="appearance-decision-form">
+                <legend>
+                  Rever a decisão: {d.entity_name} — “{d.variant_name}”
+                </legend>
+                <div className="pipeline-choice__options">
+                  {d.options.map((o) => (
+                    <label key={o.value} className="check small">
+                      <input type="radio" name={`rever-${d.key}`} checked={choice === o.value} onChange={() => setChoice(o.value)} /> {o.label}
+                      {o.value === d.decision && <span className="muted"> (escolha atual)</span>}
+                    </label>
+                  ))}
+                </div>
+                <label className="field small">
+                  <span>Nota da decisão (opcional)</span>
+                  <input aria-label={`Nota da nova decisão: ${d.variant_name}`} value={note} onChange={(e) => setNote(e.target.value)} />
+                </label>
+                {choice && choice !== d.decision && (
+                  <div data-testid="appearance-decision-preview">
+                    <strong>Ao confirmar:</strong>
+                    <ul>
+                      <li>{d.effects[choice]}</li>
+                      {d.affected.map((line) => (
+                        <li key={line}>{line}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                {error && <p className="field-error">{error}</p>}
+                <div className="button-row">
+                  <Button size="sm" variant="primary" disabled={busy || !choice || choice === d.decision} onClick={() => void confirm(d)}>
+                    Confirmar a mudança
+                  </Button>
+                  <Button size="sm" variant="ghost" disabled={busy} onClick={() => setOpen(null)}>
+                    Cancelar
+                  </Button>
+                </div>
+              </fieldset>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -539,6 +664,10 @@ export function PipelinePage({ projectId }: { projectId: string }) {
         ))}
       </ol>
 
+      {(data.appearance_decisions ?? []).length > 0 && (
+        <AppearanceDecisions projectId={projectId} items={data.appearance_decisions!} onChanged={() => setVersion((v) => v + 1)} />
+      )}
+
       {(data.image_packages ?? []).length > 0 && (
         <section className="card small pipeline-images" data-testid="pipeline-image-packages">
           <h2>Pacotes de imagens (gerar fora do estúdio)</h2>
@@ -548,9 +677,15 @@ export function PipelinePage({ projectId }: { projectId: string }) {
           </p>
           <ul>
             {data.image_packages!.map((x, i) => (
-              <li key={x.id}>
+              <li key={x.id} data-testid="pipeline-image-package">
                 <strong className="mono">{x.code}</strong> · {formatDateTime(x.created_at)}
-                {i > 0 ? " · anterior" : ""}{" "}
+                {x.superseded_by_code ? (
+                  <span className="pipeline-warn"> · substituído pelo pacote {x.superseded_by_code} — não use para gerar</span>
+                ) : i > 0 ? (
+                  " · anterior"
+                ) : (
+                  ""
+                )}{" "}
                 <a className="btn btn--ghost btn--sm" href={urls.assetPackage(x.id)} download>
                   <Download aria-hidden="true" size={14} /> Baixar
                 </a>
@@ -558,6 +693,11 @@ export function PipelinePage({ projectId }: { projectId: string }) {
                   {x.items.map((it) => (
                     <li key={it.code}>
                       <code>{it.file_prefix}</code> · {it.label}
+                      {it.stale_reason ? (
+                        <span className="pipeline-warn"> — desatualizado: {it.stale_reason}</span>
+                      ) : it.replaced_by ? (
+                        <span className="muted"> — vai também no pacote {it.replaced_by}</span>
+                      ) : null}
                     </li>
                   ))}
                 </ul>

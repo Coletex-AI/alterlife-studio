@@ -179,6 +179,41 @@ class SceneView(BaseModel):
     package: PackageInfo | None = None
 
 
+class PastDecision(BaseModel):
+    decision: str
+    label: str
+    actor: str
+    at: str
+    note: str = ""
+
+
+class AppearanceDecisionView(BaseModel):
+    """Uma aparência sem imagem própria com decisão sobre a imagem principal: o que vale e o que mudar afeta."""
+
+    key: str = Field(description="entity_id:variant_id (a mesma chave da escolha na cena).")
+    entity_id: str
+    variant_id: str
+    entity_name: str
+    variant_name: str
+    decision: Literal["apoio", "remover", "preparar"]
+    decision_label: str
+    actor: str
+    actor_kind: str
+    at: str
+    note: str = ""
+    images: list[str] = Field(default_factory=list, description="Imagens principais avaliadas (legendas).")
+    scenes: list[int] = Field(default_factory=list, description="Cenas que usam esta aparência.")
+    affected: list[str] = Field(
+        default_factory=list,
+        description="O que muda ao trocar a decisão (prompts e pacotes atuais destas cenas).",
+    )
+    options: list[ChoiceOption] = Field(default_factory=list)
+    effects: dict[str, str] = Field(default_factory=dict, description="Opção → o que ela faz nestas cenas.")
+    history: list[PastDecision] = Field(
+        default_factory=list, description="Decisões anteriores, mais antiga primeiro."
+    )
+
+
 class PipelineView(BaseModel):
     project_id: str
     reading_version: str
@@ -190,6 +225,10 @@ class PipelineView(BaseModel):
     )
     image_packages: list[dict] = Field(
         default_factory=list, description="Pacotes de imagens exportados (mais novo primeiro)."
+    )
+    appearance_decisions: list[AppearanceDecisionView] = Field(
+        default_factory=list,
+        description="Decisões sobre a imagem principal por aparência, para rever: a escolha atual e o que ela afeta.",
     )
 
 
@@ -369,8 +408,11 @@ def _images_stage(push, block, cast, asset_items: dict, image_exports: list, lib
     now_keys: list[str] = []
     waiting: list[str] = []
     outside: list[str] = []
+    # No pacote, ainda não gerados: o pacote novo leva de novo (o antigo fica substituído).
+    outside_keys: list[str] = []
     to_approve: list[str] = []
     decided: list[str] = []
+    fix: list[str] = []
 
     def short(entity_id: str, variant_name: str | None) -> str:
         name = library[entity_id].name if entity_id in library else entity_id
@@ -383,11 +425,16 @@ def _images_stage(push, block, cast, asset_items: dict, image_exports: list, lib
             waiting.append(f"Aguarda referência aprovada: {key} — sem prompt de imagem")
             return
         label = short(item.entity_id, item.variant_name)
+        if item.conflicts:  # contradição da ficha: só a Biblioteca corrige (o estúdio não reescreve a ficha)
+            fix.append(f"Corrigir a ficha: {label} — " + " ".join(item.conflicts))
+            return
         done = exported.get(key)
         if done is not None and done[3] == item.text:
             outside.append(
                 f"Gerar fora e importar: {label} — {done[1]} do pacote de imagens {done[0]} ({done[2]}_…)"
             )
+            if key not in outside_keys:
+                outside_keys.append(key)
             return
         if item.ready:
             if key not in now_keys:
@@ -454,7 +501,7 @@ def _images_stage(push, block, cast, asset_items: dict, image_exports: list, lib
             if row["decision"] != "preparar":
                 continue
         offer(key)
-    details = list(dict.fromkeys([*now, *waiting, *outside, *to_approve, *decided]))
+    details = list(dict.fromkeys([*fix, *now, *waiting, *outside, *to_approve, *decided]))
     pending = [c for c in choices if c.kind == "referencia"]
     if pending:
         push(Stage(key="imagens", label="Imagens", status="escolha", area="biblioteca",
@@ -463,10 +510,19 @@ def _images_stage(push, block, cast, asset_items: dict, image_exports: list, lib
                         summary=[c.label for c in pending], needs_choice=True),
              "Imagens: a imagem principal não é a da aparência — " + ", ".join(c.label for c in pending))  # fmt: skip
     elif now_keys:
+        # Pacote único de imagens: leva também o que está num pacote anterior e ainda não foi gerado (com o mesmo
+        # texto), para o pacote anterior ficar substituído em vez de valer pela metade.
+        again = [k for k in outside_keys if k not in now_keys]
         push(Stage(key="imagens", label="Imagens", status="pronto", area="biblioteca",
-                   summary=f"{len(now_keys)} prompt(s) de imagem prontos para o pacote", details=details),
+                   summary=f"{len(now_keys)} prompt(s) de imagem prontos para o pacote", details=details, warnings=fix),
              NextAction(kind="exportar_imagens", stage="imagens", label="Exportar o pacote de imagens (gerar fora do estúdio)",
-                        summary=[f"Prompt de imagem: {asset_items[k].label}" for k in now_keys], items=now_keys))  # fmt: skip
+                        summary=[*(f"Prompt de imagem: {asset_items[k].label}" for k in now_keys),
+                                 *(f"Vai de novo (de um pacote anterior, ainda não gerado): {asset_items[k].label}" for k in again)],
+                        items=[*now_keys, *again]))  # fmt: skip
+    elif fix:
+        push(Stage(key="imagens", label="Imagens", status="bloqueado", area="biblioteca",
+                   summary="Ficha contraditória: corrigir na Biblioteca antes do prompt de imagem", details=details),
+             None, "Imagens: " + " ".join(fix))  # fmt: skip
     elif outside:
         push(Stage(key="imagens", label="Imagens", status="externo", blocking=False, area="biblioteca",
                    summary="Imagens a gerar fora do estúdio (o resto da cena segue)", details=details,
@@ -480,6 +536,97 @@ def _images_stage(push, block, cast, asset_items: dict, image_exports: list, lib
     else:
         push(Stage(key="imagens", label="Imagens", status="ok", area="biblioteca",
                    summary="Imagens do elenco aprovadas" if not decided else "Imagens decididas", details=details))  # fmt: skip
+
+
+def _appearance_decisions(db: Database, project_id: str, library: dict, decisions: dict, uses: dict, board: dict,
+                          exports: list, image_exports: list) -> list[AppearanceDecisionView]:  # fmt: skip
+    """Decisões vigentes sobre a imagem principal, para rever na Esteira: a escolha atual, quem decidiu, as cenas que
+    usam a aparência e o que uma mudança desatualiza (prompts que levam a imagem principal, pacotes atuais). A mudança
+    passa pelo mesmo registro da decisão; as anteriores ficam no histórico."""
+    with db.read() as conn:
+        past: dict[str, list[PastDecision]] = {}
+        for row in conn.execute(
+            "SELECT subject_id, details_json, actor, created_at FROM history WHERE project_id = ? "
+            "AND event_kind = 'appearance_reference_decided' ORDER BY id",
+            (project_id,),
+        ):
+            details = json.loads(row["details_json"] or "{}")
+            decision = details.get("decision", "")
+            past.setdefault(row["subject_id"], []).append(PastDecision(
+                decision=decision, label=APPEARANCE_SHORT.get(decision, decision), actor=row["actor"],
+                at=row["created_at"], note=details.get("note") or "",
+            ))  # fmt: skip
+    by_position = {e.position: e for e in board.values()}
+    out: list[AppearanceDecisionView] = []
+    for (entity_id, variant_id), row in decisions.items():
+        entity = library.get(entity_id)
+        variant = next((v for v in entity.variants if v.id == variant_id), None) if entity else None
+        principal = _principal_refs(entity) if entity else []
+        own = [
+            r for r in (entity.references if entity else [])
+            if r.variant_id == variant_id and getattr(r.review.state, "value", r.review.state) != "rejected"
+        ]  # fmt: skip
+        if variant is None or not principal or own:
+            continue  # com imagem própria (ou sem a principal) não há o que decidir: a decisão não vale agora
+        key = f"{entity_id}:{variant_id}"
+        positions = sorted(set(uses.get(key, [])))
+        where = ("cena " if len(positions) == 1 else "cenas ") + ", ".join(_pad(p) for p in positions)
+        affected: list[str] = []
+        for position in positions:
+            entry = by_position.get(position)
+            prompt = entry.prompt if entry else None
+            if prompt is None:
+                continue
+            carries = any(
+                c.entity_id == entity_id and c.variant_id == variant_id and any(r.scope == "principal" for r in c.references)
+                for c in prompt.dependencies.cast
+            )  # fmt: skip
+            affected.append(
+                f"Cena {_pad(position)}: prompt revisão {prompt.revision} — "
+                + (
+                    "fica desatualizado (leva a imagem principal); a Esteira atualiza e pede a aprovação de novo"
+                    if carries
+                    else "não leva a imagem principal; não muda"
+                )
+            )
+            current = next(
+                (
+                    (x, i) for x in exports if not x.superseded_by
+                    for i in x.items if i.block_id == entry.block_id and not i.stale_reason
+                ),
+                None,
+            )  # fmt: skip
+            if current is not None and carries:
+                affected.append(
+                    f"Cena {_pad(position)}: pacote {current[0].code} ({current[1].code}) fica desatualizado; o pacote "
+                    "novo o substitui (nada é apagado)"
+                )
+        for x in image_exports:
+            if x.superseded_by_code:
+                continue
+            for i in x.items:
+                if i.entity_id == entity_id and i.variant_id == variant_id and not i.stale_reason:
+                    affected.append(
+                        f"Pacote de imagens {x.code} ({i.code}, {i.label}): fica desatualizado se a mudança entrar ou "
+                        "sair de “preparar a imagem certa” (o prompt de imagem desta aparência muda)"
+                    )
+        history = past.get(variant_id, [])
+        out.append(AppearanceDecisionView(
+            key=key, entity_id=entity_id, variant_id=variant_id, entity_name=entity.name, variant_name=variant.name,
+            decision=row["decision"], decision_label=APPEARANCE_SHORT[row["decision"]], actor=row["actor"],
+            actor_kind=row["actor_kind"], at=row["created_at"], note=row["note"] or "",
+            images=[r.caption or "sem legenda" for r in principal], scenes=positions, affected=affected,
+            options=[ChoiceOption(value=k, label=v) for k, v in APPEARANCE_CHOICES.items()],
+            effects={
+                "apoio": f"A imagem principal vai ao vídeo ({where}) só como apoio de identidade: rosto, cores e "
+                         "acabamento; idade, roupa e proporções pelo texto. O vídeo não espera.",
+                "remover": f"A imagem principal sai: a aparência vai só pelo texto ({where}). O vídeo não espera.",
+                "preparar": "O prompt de imagem desta aparência sai pela ficha (a principal só como apoio de identidade); "
+                            f"o vídeo ({where}) espera a imagem certa aprovada.",
+            },
+            history=history[:-1] if history and history[-1].decision == row["decision"] else history,
+        ))  # fmt: skip
+    return sorted(out, key=lambda d: (d.scenes[:1] or [0], d.entity_name, d.variant_name))
 
 
 class _Track:
@@ -527,7 +674,7 @@ def build_pipeline(db: Database, store: MediaStore, project_id: str) -> Pipeline
     aview = adaptation_view(db, store, project_id) if adapt else None
     asset_view = asset_prompts(db, store, project_id)
     asset_items = {i.key: i for i in asset_view.items}
-    image_exports = list_asset_exports(db, project_id)
+    image_exports = list_asset_exports(db, store, project_id)
     library = {e.id: e for e in library_view(db, store, project_id).entities}
     with db.read() as conn:
         decisions = load_appearance_decisions(conn, project_id)
@@ -702,7 +849,8 @@ def build_pipeline(db: Database, store: MediaStore, project_id: str) -> Pipeline
             push(Stage(key="prompt", label="Prompt", status="pronto", area="prompts",
                        summary=f"Revisão {prompt.revision} usa versões antigas", details=changes, warnings=p_warn),
                  NextAction(kind="atualizar_prompt", stage="prompt", label="Atualizar o prompt para as versões atuais",
-                            summary=["Mantém o texto; passa a usar as versões atuais da cena e do elenco", *changes]))  # fmt: skip
+                            summary=["Mantém o texto editado; passa a usar as versões atuais da cena e do elenco "
+                                     "(Identidade e Estilo que vieram só das fichas seguem as fichas atuais)", *changes]))  # fmt: skip
         elif needs_reading:
             why = prompt.reading_notice or (
                 "O texto tem notas da análise: " + ", ".join(prompt.technical_markers)
@@ -912,10 +1060,24 @@ def build_pipeline(db: Database, store: MediaStore, project_id: str) -> Pipeline
                 "code": x.code,
                 "created_at": x.created_at,
                 "actor": x.actor,
-                "items": [{"code": i.code, "file_prefix": i.file_prefix, "label": i.label} for i in x.items],
+                "superseded_by_code": x.superseded_by_code,
+                "superseded_at": x.superseded_at,
+                "items": [
+                    {
+                        "code": i.code,
+                        "file_prefix": i.file_prefix,
+                        "label": i.label,
+                        "stale_reason": i.stale_reason,
+                        "replaced_by": i.replaced_by,
+                    }
+                    for i in x.items
+                ],
             }
             for x in image_exports
         ],
+        appearance_decisions=_appearance_decisions(
+            db, project_id, library, decisions, uses, board, exports, image_exports
+        ),
     )
 
 

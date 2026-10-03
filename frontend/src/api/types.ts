@@ -1648,6 +1648,8 @@ export interface AssetPromptItem {
   warnings: string[];
   /** Itens (chaves) que precisam de imagem gerada e aprovada antes deste (ex.: a aparência principal). */
   depends_on?: string[];
+  /** Contradições da ficha que só a Biblioteca corrige (ex.: “Quem é” fixa uma idade que a aparência contradiz). */
+  conflicts?: string[];
 }
 
 export interface AssetSupportCandidate {
@@ -1682,6 +1684,10 @@ export interface AssetExportItem {
   text: string;
   support: SupportImage[];
   warnings: string[];
+  /** O prompt deste item mudou depois do pacote: não gere por ele. */
+  stale_reason?: string | null;
+  /** Pacote mais novo que leva este item com o texto atual. */
+  replaced_by?: string | null;
 }
 
 export interface AssetExportView {
@@ -1693,6 +1699,9 @@ export interface AssetExportView {
   art_direction: string;
   items: AssetExportItem[];
   package_sha256: string;
+  superseded_by?: string | null;
+  superseded_at?: string | null;
+  superseded_by_code?: string | null;
   note: string;
 }
 
@@ -2111,7 +2120,56 @@ export interface PipelineView {
   export_defaults: { model?: string | null; mode?: string | null; from_export?: string | null };
   counts: Record<string, number>;
   adaptation?: boolean;
-  image_packages?: { id: string; code: string; created_at: string; actor: string; items: { code: string; file_prefix: string; label: string }[] }[];
+  image_packages?: PipelineImagePackage[];
+  /** Decisões sobre a imagem principal por aparência, para rever: a escolha atual e o que ela afeta. */
+  appearance_decisions?: AppearanceDecision[];
+}
+
+export interface PipelineImagePackage {
+  id: string;
+  code: string;
+  created_at: string;
+  actor: string;
+  /** Pacote que substituiu este (nada é apagado). */
+  superseded_by_code?: string | null;
+  superseded_at?: string | null;
+  items: { code: string; file_prefix: string; label: string; stale_reason?: string | null; replaced_by?: string | null }[];
+}
+
+export type AppearanceChoice = "apoio" | "remover" | "preparar";
+
+export interface AppearanceDecision {
+  key: string;
+  entity_id: string;
+  variant_id: string;
+  entity_name: string;
+  variant_name: string;
+  decision: AppearanceChoice;
+  decision_label: string;
+  actor: string;
+  actor_kind: string;
+  at: string;
+  note: string;
+  /** Imagens principais avaliadas (legendas). */
+  images: string[];
+  /** Cenas que usam esta aparência. */
+  scenes: number[];
+  /** O que muda ao trocar a decisão (prompts e pacotes atuais dessas cenas). */
+  affected: string[];
+  options: { value: AppearanceChoice; label: string }[];
+  /** Opção → o que ela faz nessas cenas. */
+  effects: Record<string, string>;
+  /** Decisões anteriores, mais antiga primeiro. */
+  history: { decision: string; label: string; actor: string; at: string; note: string }[];
+}
+
+export interface AppearanceSupportRecord {
+  decision: AppearanceChoice;
+  reference_ids: string[];
+  note: string;
+  actor: string;
+  actor_kind: string;
+  at: string;
 }
 
 export interface PipelineRunBody {

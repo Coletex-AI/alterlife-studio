@@ -3,6 +3,8 @@ import type {
   AdaptationOverview,
   AdaptationRole,
   AdaptationView,
+  AppearanceChoice,
+  AppearanceSupportRecord,
   CatalogItem,
   DeriveResult,
   RoleDecisionBody,
@@ -394,6 +396,9 @@ export const api = {
   runPipeline: (projectId: string, body: PipelineRunBody) =>
     request<PipelineRunResult>("POST", `/api/projects/${enc(projectId)}/pipeline/run`, body),
   pipelineRuns: (projectId: string) => request<PipelineRunEntry[]>("GET", `/api/projects/${enc(projectId)}/pipeline/runs`),
+  // Rever a decisão sobre a imagem principal de uma aparência (vale para todas as cenas que a usam).
+  decideAppearanceReference: (projectId: string, body: { entity_id: string; variant_id: string; decision: AppearanceChoice; note?: string | null }) =>
+    request<AppearanceSupportRecord>("POST", `/api/projects/${enc(projectId)}/appearance-references`, body),
   importNarrative: (projectId: string, file: File) =>
     request<{ proposal: NarrativeProposal; created: boolean }>("POST", `/api/projects/${enc(projectId)}/narrative/proposals`, undefined, {
       raw: file,

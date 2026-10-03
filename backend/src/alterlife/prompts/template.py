@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from ..domain.library import KIND_LABELS, EntityKind
 from ..domain.prompts import FIELD_LABELS, TEXT_FIELDS, PromptFields
 from ..domain.timecode import format_seconds_ptbr
+from ..library.ages import describes_appearance
 
 TEMPLATE_VERSION = 2  # 2: continuidade por aparência (vínculo exato de variante por bloco)
 DEFAULT_NEGATIVES = (
@@ -91,7 +92,10 @@ def _identity(members: tuple[TemplateMember, ...]) -> str:
 def _style(members: tuple[TemplateMember, ...]) -> str:
     groups: dict[str, list[str]] = {}
     for member in members:
-        if member.style_spec:
+        # Estilo da ficha que descreve a aparência principal (idade, corpo, roupa): quem está noutra aparência na cena
+        # usa a dela (na Identidade); a principal não entra, senão o corpo, a idade e a roupa dela iriam junto. Estilo
+        # só de acabamento (render, luz) continua.
+        if member.style_spec and not (member.variant_name and describes_appearance(member.style_spec)):
             groups.setdefault(member.style_spec, []).append(member.name)
     styled = sum(len(names) for names in groups.values())
     if len(groups) == 1 and styled == len(members):

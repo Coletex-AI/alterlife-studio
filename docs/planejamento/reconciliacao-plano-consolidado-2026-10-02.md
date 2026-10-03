@@ -1,4 +1,4 @@
-# Reconciliação do plano consolidado com o código (02/10/2026, noite; revisada em 03/10/2026, com a esteira, a adaptação e a rodada 3.1 entregues)
+# Reconciliação do plano consolidado com o código (02/10/2026, noite; revisada em 03/10/2026, com a esteira, a adaptação e as rodadas 3.1 e 3.2 entregues)
 
 Plano: `entrega-claude/PLANO-CONSOLIDADO-ALTERLIFE-2026-10-02.md` (o arquivo é de 15:34; o código abaixo é posterior).
 A coluna "Estado" vem do código e dos testes desta data, não do plano. "Testado" quer dizer teste automatizado ou
@@ -56,7 +56,7 @@ Estado conferido na revisão integrada de 03/10/2026 (código, testes e percurso
 | 0 e 1: material exportado fiel, limites por modelo, essenciais, perfil Omni | Feito e testado (tabela acima) |
 | Complemento da 1: revisão agrupada e autonomia | Revisão em conjunto e esteira feitas; os **três modos (manual/lote/delegado)** com delegação registrada e revogável **não feitos** |
 | 2: entendimento do vídeo e Biblioteca assistida | **Feita**, incluindo o pacote sem MCP, o teste às cegas e a esteira |
-| 3: assets novos e adaptação de um bloco | **Feita para um trecho (03/10/2026), sem imagens nem vídeo reais.** Projeto derivado, decisões por papel com aparências e traços, cópia de item de outro projeto com origem, glossário e detector de traços do original, propagação para elenco, ação, falas e objetos, etapa de imagens e pacote único do trecho, percorridos pela Esteira nas cenas 06–08 (ver seção abaixo e o STATUS). Rodada 3.1 (03/10/2026): referência por aparência (imagem da aparência × apoio de identidade, decisão registrada no pacote), imagens principais dependentes pela Esteira e título de produção na tela. **Fica:** gerar as imagens e o vídeo |
+| 3: assets novos e adaptação de um bloco | **Feita para um trecho (03/10/2026), sem imagens nem vídeo reais.** Projeto derivado, decisões por papel com aparências e traços, cópia de item de outro projeto com origem, glossário e detector de traços do original, propagação para elenco, ação, falas e objetos, etapa de imagens e pacote único do trecho, percorridos pela Esteira nas cenas 06–08 (ver seção abaixo e o STATUS). Rodada 3.1 (03/10/2026): referência por aparência (imagem da aparência × apoio de identidade, decisão registrada no pacote), imagens principais dependentes pela Esteira e título de produção na tela. Rodada 3.2 (03/10/2026): idade da aparência separada da identidade (contradição apontada, ficha da Luna corrigida pela Biblioteca, Estilo principal fora de quem está noutra aparência, Identidade e Estilo das fichas seguidos ao atualizar), decisão sobre a imagem principal revista pela Esteira e pacote de imagens substituído. **Fica:** gerar as imagens e o vídeo |
 | 4: teste real curto (gerar, importar, revisar, montar) | **Não iniciada para a novela**: nenhum vídeo gerado nem validado; o piloto teve gerações reais em 02/10 (sem aprovação) |
 | Ensaio reforçado (projeto novo só pelo frontend) | Não iniciado; fonte a escolher pelo usuário |
 | Gate das 17 rules | Não iniciado |
@@ -195,12 +195,20 @@ narrativa. Tudo sai pela Esteira, com decisões e aprovações agrupadas.
    - ~~**ressalvas de clareza:** títulos originais nas telas; aparência sem imagem própria com a imagem principal sob o
      rótulo da aparência~~ — **feito na rodada 3.1** (título de produção e original na Esteira; apoio de identidade
      com decisão registrada);
-   - **depois da rodada 3.1 (com o usuário, no Flow):** gerar R01–R03 do `f27150` e R02 do `c8db81` (sala), importar
-     e aprovar; depois, a 2ª leva (aparências de Alba e Mãe); o vídeo da cena 06 espera a imagem “Menina”; B07/B08
-     podem sair do `d68a9f`;
-   - **ficha da Luna:** “Quem é” diz “Mulher adulta”, em conflito com a aparência “Menina”; decidir antes de gerar a R02
-     do `f27150`;
-   - **rever uma decisão de imagem pela tela:** só pela API (testado); a Esteira pergunta apenas quando falta decisão;
+   - ~~**depois da rodada 3.1 (com o usuário, no Flow):** gerar pelo `f27150`, `c8db81` e `d68a9f`~~ — substituídos
+     na rodada 3.2; **agora:** gerar R01–R04 do `47c94d` (Luna “Menina” pela ficha, Alba, Mãe, sala), importar e
+     aprovar; depois, a 2ª leva (aparências de Alba e Mãe); o vídeo da cena 06 espera a imagem “Menina”; B07/B08
+     podem sair do `73e425`;
+   - ~~**ficha da Luna:** “Quem é” diz “Mulher adulta”, em conflito com a aparência “Menina”~~ — **feito na rodada
+     3.2** (a idade foi para a aparência principal; a contradição agora bloqueia o prompt de imagem e o de vídeo e
+     aparece na Esteira);
+   - ~~**rever uma decisão de imagem pela tela:** só pela API~~ — **feito na rodada 3.2** (seção “Imagem principal
+     por aparência” na Esteira, com escolha atual, cenas, prévia do que desatualiza e histórico; validado na cópia
+     de ensaio: preparar → apoio, apoio → retirar, de volta a preparar);
+   - **implementação × validação × qualidade (rodada 3.2):** implementado e validado pela interface (idade da Luna
+     nos dados reais; rever decisão na cópia de ensaio); coberto só por testes: o bloqueio de idade no prompt de vídeo
+     e a classificação por palavras; qualidade audiovisual, consistência visual e idade aparente **não validadas**
+     (nada gerado);
    - **sem teste nem percurso:** a decisão “tirar da cena”;
    - **resto inerte:** dois registros de imagem `linked` sem uso no derivado, das cópias que falharam antes da correção.
    A recomendação anterior, mantida como histórico:

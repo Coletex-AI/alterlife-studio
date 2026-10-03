@@ -110,7 +110,10 @@ export function nextSteps(args: {
               </li>
             ))}
           </ul>
-          <p>Nada é atualizado sozinho. “Manter o texto” só troca as versões usadas; o seu texto continua igual.</p>
+          <p>
+            Nada é atualizado sozinho. “Manter o texto” troca as versões usadas e mantém o texto que você escreveu; Identidade e Estilo que vieram só
+            das fichas, sem edição, passam a seguir as fichas atuais.
+          </p>
         </>
       ),
       action: {

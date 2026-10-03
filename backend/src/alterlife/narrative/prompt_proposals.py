@@ -36,7 +36,7 @@ NEGATIVES_WITH_SPEECH = (
     "Sem legendas, textos sobrepostos ou marcas d'água; falas só em português do Brasil; não mudar forma, cor nem o "
     "número dos personagens; não acrescentar personagens fora do elenco do bloco."
 )
-AGENT = "Estúdio — pela leitura narrativa"
+AGENT = prompts.READING_AGENT
 
 
 class BlockPromptProposal(BaseModel):
@@ -325,21 +325,9 @@ def propose_from_reading(
 
 
 def _template_owned(prompt_id: str, field: str, db: Database) -> bool:
-    """O campo só foi escrito pelo modelo do estúdio: gerado, ou trocado por uma proposta PELA LEITURA (que escreve
-    esse campo com o próprio modelo). Edição humana, proposta de agente ou atualização contam como direção."""
+    """O campo só foi escrito pelo modelo do estúdio (ver ``prompts.template_owned``)."""
     with db.read() as conn:
-        rows = conn.execute(
-            "SELECT change_kind, changed_fields_json, provenance_json FROM prompt_revisions WHERE prompt_id = ?",
-            (prompt_id,),
-        ).fetchall()
-
-    def by_model(row) -> bool:
-        if row["change_kind"] in ("generated", "regenerated"):
-            return True
-        provenance = json.loads(row["provenance_json"] or "{}")
-        return row["change_kind"] == "proposal_accepted" and provenance.get("agent") == AGENT
-
-    return not any(field in json.loads(r["changed_fields_json"] or "[]") for r in rows if not by_model(r))
+        return prompts.template_owned(conn, prompt_id, field)
 
 
 def reading_notice(conn, prompt_id: str, block_id: str) -> str | None:

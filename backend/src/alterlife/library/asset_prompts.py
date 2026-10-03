@@ -37,6 +37,7 @@ from ..projects.service import resolve_file
 from ..storage.database import Database, dumps, utc_now
 from ..storage.history import record_history
 from ..storage.media import MediaStore, UnsafePath
+from .ages import age_conflict
 from .service import attach_reference, library_view, upload_reference_image
 
 ASSET_EXPORT_FORMAT = "alterlife.asset-export/1"
@@ -259,11 +260,19 @@ def assemble_asset_text(
         return _portrait_text(entity, support, portraits)
     lines = [f"Imagem de referência — {_label(entity, variant.name if variant else None)}"]
     lines.append(f"Direção de arte (igual em todas as imagens deste projeto): {art_direction}")
-    lines.append(f"Quem é (não pode mudar): {entity.identity_spec or '(sem descrição)'}")
     if variant is not None:
-        # Aparência sem imagem da principal como base (raro): gera do zero pela ficha.
+        # Aparência gerada pela ficha (sem a principal como base): “Quem é” dá só a identidade; idade, corpo e roupa
+        # são da aparência (a idade da principal não pode vir junto).
+        lines.append(
+            f"Quem é (identidade, igual em todas as aparências): {entity.identity_spec or '(sem descrição)'}"
+        )
         lines.append(f"Aparência nesta imagem — “{variant.name}”: {variant.variant_spec}")
+        lines.append(
+            f"Idade, estatura, proporções do corpo e roupa: as da aparência “{variant.name}”, acima; de “Quem é” vêm "
+            "só cabeça, rosto e cores."
+        )
     else:
+        lines.append(f"Quem é (não pode mudar): {entity.identity_spec or '(sem descrição)'}")
         if entity.style_spec:
             lines.append(f"Aparência nesta imagem (principal): {entity.style_spec}")
         if entity.variants:
@@ -371,6 +380,17 @@ def _item(
             s.entity_id == entity.id and s.variant_id is None for s in support
         ):
             warnings.append("Sem a imagem da aparência principal anexada, o rosto pode sair diferente.")
+    conflicts: list[str] = []
+    if variant is not None and (identity_only or not _is_edit(entity, variant_id, support)):
+        # Gerada pela ficha: “Quem é” vai no texto junto com a aparência — a idade não pode vir das duas.
+        conflict = age_conflict(entity.name, entity.identity_spec, variant.name, variant.variant_spec)
+        if conflict:
+            conflicts.append(conflict)
+    elif variant is None and entity.style_spec:
+        conflict = age_conflict(entity.name, entity.identity_spec, "principal", entity.style_spec)
+        if conflict:
+            conflicts.append(conflict)
+    blockers += conflicts
     generated_count = sum(
         1
         for r in entity.references
@@ -400,6 +420,7 @@ def _item(
         blockers=blockers,
         warnings=warnings,
         depends_on=depends_on,
+        conflicts=conflicts,
     )
 
 
@@ -481,7 +502,87 @@ def _view(row: sqlite3.Row) -> AssetExportView:
         art_direction=manifest["art_direction"],
         items=[AssetExportItem(**item) for item in manifest["items"]],
         package_sha256=row["package_sha256"],
+        superseded_by=row["superseded_by"],
+        superseded_at=row["superseded_at"],
     )
+
+
+class _Current:
+    """O que a Biblioteca diria hoje de cada item exportado (para saber se o pacote ainda vale)."""
+
+    def __init__(self, db: Database, store: MediaStore, project_id: str) -> None:
+        library = library_view(db, store, project_id)
+        self.entities = {e.id: e for e in library.entities}
+        self.references = {r.id: r for e in library.entities for r in e.references}
+        with db.read() as conn:
+            self.generated = _generated_assets(conn, project_id)
+            self.prepare = _to_prepare(conn, project_id)
+
+    def stale_reason(self, item: AssetExportItem, art_direction: str) -> str | None:
+        """O texto que este item teria hoje (mesma direção de arte e mesmas imagens de apoio do pacote) é outro?"""
+        entity = self.entities.get(item.entity_id)
+        if entity is None or (item.variant_id and not any(v.id == item.variant_id for v in entity.variants)):
+            return "o item ou a aparência saiu da Biblioteca"
+        support = [s.reference_id for s in item.support] or None
+        if support and any(r not in self.references for r in support):
+            return "uma imagem de apoio saiu da Biblioteca"
+        try:
+            now = _item(entity, item.variant_id, self.entities, self.generated, art_direction, support,
+                        self.references, self.prepare)  # fmt: skip
+        except InvalidOperation as exc:
+            return f"o item não sairia mais assim ({exc})"
+        if now.text != item.text:
+            return (
+                "o prompt de imagem mudou depois deste pacote (ficha, aparência ou decisão sobre a imagem): não gere "
+                "por este item"
+            )
+        return None
+
+
+def _with_state(views: list[AssetExportView], current: _Current) -> list[AssetExportView]:
+    """Marca, ao ler, os itens desatualizados e os levados por um pacote mais novo com o mesmo texto."""
+    newest: dict[tuple[str, str | None], tuple[str, str]] = {}  # item → (código do pacote mais novo, texto)
+    for view in views:  # mais novo primeiro
+        for item in view.items:
+            item.stale_reason = current.stale_reason(item, view.art_direction)
+            key = (item.entity_id, item.variant_id)
+            later = newest.get(key)
+            if later is not None and later[1] == item.text and later[0] != view.code:
+                item.replaced_by = later[0]
+            newest.setdefault(key, (view.code, item.text))
+    codes = {v.id: v.code for v in views}
+    for view in views:
+        view.superseded_by_code = codes.get(view.superseded_by or "")
+    return views
+
+
+def _supersede_older_assets(
+    conn: sqlite3.Connection, project_id: str, new: AssetExportView, current: _Current, actor: str, now: str
+) -> list[str]:
+    """Pacote de imagens antigo cujos itens estão todos desatualizados ou no pacote novo (com o mesmo texto): fica
+    marcado como substituído, para ninguém gerar por ele. Nada é apagado."""
+    carried = {(i.entity_id, i.variant_id): i.text for i in new.items}
+    marked: list[str] = []
+    for row in conn.execute(
+        "SELECT * FROM asset_exports WHERE project_id = ? AND id != ? AND superseded_by IS NULL",
+        (project_id, new.id),
+    ).fetchall():
+        old = _view(row)
+        if old.items and all(
+            carried.get((i.entity_id, i.variant_id)) == i.text or current.stale_reason(i, old.art_direction)
+            for i in old.items
+        ):
+            conn.execute("UPDATE asset_exports SET superseded_by = ?, superseded_at = ? WHERE id = ?",
+                         (new.id, now, old.id))  # fmt: skip
+            marked.append(old.code)
+    if marked:
+        record_history(
+            conn, project_id, "asset_export_superseded",
+            f"Pacote(s) de imagens {', '.join(marked)} substituído(s) pelo pacote {new.code}: não use os antigos para "
+            "gerar (continuam no histórico).",
+            actor, subject_type="asset_export", subject_id=new.id, details={"superseded": marked}, now=now,
+        )  # fmt: skip
+    return marked
 
 
 def create_asset_export(
@@ -608,6 +709,7 @@ def create_asset_export(
     target = store.resolve(project_id=project_id, storage="project", relative_path=relative, linked_root=None)
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_bytes(content)
+    current = _Current(db, store, project_id)
     with db.transaction() as conn:
         conn.execute(
             "INSERT INTO asset_exports (id, project_id, code, manifest_json, package_relative_path, package_sha256, "
@@ -625,16 +727,21 @@ def create_asset_export(
             details={"code": code, "items": [i.code for i in items]},
             now=now,
         )
-        return _view(conn.execute("SELECT * FROM asset_exports WHERE id = ?", (export_id,)).fetchone())
+        view = _view(conn.execute("SELECT * FROM asset_exports WHERE id = ?", (export_id,)).fetchone())
+        _supersede_older_assets(conn, project_id, view, current, actor, now)
+        return view
 
 
-def list_asset_exports(db: Database, project_id: str) -> list[AssetExportView]:
+def list_asset_exports(db: Database, store: MediaStore, project_id: str) -> list[AssetExportView]:
+    """Pacotes de imagens, mais novo primeiro, com o estado de cada item calculado agora (desatualizado, levado por um
+    pacote mais novo) e a marca de substituído."""
     with db.read() as conn:
         rows = conn.execute(
             "SELECT * FROM asset_exports WHERE project_id = ? ORDER BY created_at DESC, rowid DESC",
             (project_id,),
         ).fetchall()
-        return [_view(row) for row in rows]
+    views = [_view(row) for row in rows]
+    return _with_state(views, _Current(db, store, project_id)) if views else views
 
 
 def asset_export_file(db: Database, store: MediaStore, export_id: str) -> tuple[Path, str]:
@@ -704,6 +811,10 @@ def import_asset_result(
     notes = []
     if entity.revision != item.entity_revision:
         notes.append("a ficha mudou depois do pacote; confira antes de aprovar")
+    if export.superseded_by:
+        notes.append(
+            f"o pacote {code} foi substituído por um mais novo; confira se a imagem segue o texto atual"
+        )
     if existing is not None:
         reference_id, created = existing.id, False
     else:

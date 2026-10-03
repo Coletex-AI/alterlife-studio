@@ -52,6 +52,7 @@ from ..domain.prompts import (
     ReferenceVersion,
 )
 from ..domain.revisions import check_item_decision, check_revision, derive_item_review, is_repeated_decision
+from ..library.ages import age_conflict
 from ..library.appearance_refs import SHORT as APPEARANCE_SHORT
 from ..library.appearance_refs import load_decisions as load_appearance_decisions
 from ..library.appearance_refs import needs_decision, support_for
@@ -91,6 +92,35 @@ STATE_WORDS = {
 
 
 # ------------------------------------------------------------------ contexto de leitura
+
+
+SPEC_FIELDS = ("identity", "style")  # campos que o modelo escreve a partir das fichas da Biblioteca
+# Propostas pela leitura escrevem esses campos com o próprio modelo.
+READING_AGENT = "Estúdio — pela leitura narrativa"
+
+
+def template_owned(conn: sqlite3.Connection, prompt_id: str, field_name: str) -> bool:
+    """O campo só foi escrito pelo modelo do estúdio: gerado, trocado por uma proposta PELA LEITURA (que escreve esse
+    campo com o próprio modelo) ou atualizado a partir das fichas. Edição humana, proposta de agente ou outra
+    atualização contam como direção."""
+    rows = conn.execute(
+        "SELECT change_kind, changed_fields_json, provenance_json FROM prompt_revisions WHERE prompt_id = ?",
+        (prompt_id,),
+    ).fetchall()
+
+    def by_model(row: sqlite3.Row) -> bool:
+        provenance = json.loads(row["provenance_json"] or "{}")
+        if row["change_kind"] in ("generated", "regenerated"):
+            return field_name not in provenance.get(
+                "human_fields", []
+            )  # campo escrito por quem criou o prompt
+        if row["change_kind"] == "proposal_accepted" and provenance.get("agent") == READING_AGENT:
+            return True
+        return field_name in provenance.get("from_fichas", [])
+
+    return not any(
+        field_name in json.loads(r["changed_fields_json"] or "[]") for r in rows if not by_model(r)
+    )
 
 
 @dataclass
@@ -496,6 +526,21 @@ def _blockers(
                     "decida na Esteira se ela vai como apoio de identidade, se sai, ou se a imagem certa será preparada.",
                 )
             )
+        if cast.variant_id and cast.entity_id in library.entities and cast.variant_id in library.variants:
+            # A identidade vai no texto junto com a aparência: a idade não pode vir das duas.
+            entity, variant = library.entities[cast.entity_id], library.variants[cast.variant_id]
+            conflict = age_conflict(
+                entity["name"], entity["identity_spec"], variant["name"], variant["variant_spec"]
+            )
+            if conflict:
+                blockers.append(
+                    ApprovalBlocker(
+                        kind="appearance",
+                        subject_id=cast.variant_id,
+                        label=f"Idade de “{cast.entity_name}” na aparência “{cast.variant_name}”",
+                        message=conflict,
+                    )
+                )
         if cast.entity_id in library.entities:
             state = library.entity_review(cast.entity_id).state
             if state != ReviewState.APPROVED:
@@ -1034,6 +1079,19 @@ def refresh_prompt(
         _check_cast_versions(data.entity_versions, cast)
         new_deps = carry_selection(deps, _dependencies(ctx, block, cast))
         new_fields = draft_fields(_template_input(ctx, block)) if data.mode == "regenerate" else fields
+        synced: list[str] = []
+        if data.mode == "keep_fields":
+            # Identidade e Estilo que só o modelo escreveu (nunca editados) vêm das fichas: seguem as fichas atuais,
+            # senão o texto continuaria com a ficha antiga (ex.: uma idade tirada da identidade).
+            template = draft_fields(_template_input(ctx, block))
+            synced = [
+                name
+                for name in SPEC_FIELDS
+                if getattr(template, name)  # nunca esvazia um campo: sem nada das fichas, fica o texto atual
+                and getattr(template, name) != getattr(fields, name)
+                and template_owned(conn, prompt_id, name)
+            ]
+            new_fields = new_fields.model_copy(update={name: getattr(template, name) for name in synced})
         if ctx.adapted:  # títulos dos vizinhos pelo glossário atual; o resto do texto fica como está
             new_fields = new_fields.model_copy(
                 update={"continuity": retitle_neighbors(new_fields.continuity, _neighbor_titles(ctx))}
@@ -1053,7 +1111,7 @@ def refresh_prompt(
             provenance=(
                 {"method": "template", "template_version": TEMPLATE_VERSION, "regenerated": True}
                 if regenerate
-                else {"method": "refresh"}
+                else {"method": "refresh", **({"from_fichas": synced} if synced else {})}
             ),
             base_state=ReviewState.NEEDS_REVIEW if regenerate else ReviewState.DRAFT,
             actor=actor,
@@ -1065,12 +1123,17 @@ def refresh_prompt(
             conn,
             prompt["project_id"],
             "prompt_refreshed",
-            f"Prompt do bloco {block.position:02d} {what} as versões atuais do bloco e do elenco.",
+            f"Prompt do bloco {block.position:02d} {what} as versões atuais do bloco e do elenco."
+            + (
+                f" {' e '.join(FIELD_LABELS[n] for n in synced)} seguem as fichas atuais (vinham só delas, sem edição)."
+                if synced
+                else ""
+            ),
             actor,
             subject_type=SubjectType.PROMPT.value,
             subject_id=prompt_id,
             subject_revision=revision,
-            details={"mode": data.mode, "changed": changed},
+            details={"mode": data.mode, "changed": changed, "from_fichas": synced},
             now=now,
         )
         return prompt_view_in(conn, prompt_id, _context(conn, prompt["project_id"]))

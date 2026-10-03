@@ -1,6 +1,6 @@
 # STATUS — AlterLife Studio
 
-Fonte da verdade para retomada. Atualizado em 03/10/2026 (esteira entregue; **rodada 3 — adaptação — encerrada** e **rodada 3.1 — referência por aparência, dependências de imagens e títulos — encerrada**: validadas pela interface nas cenas 06–08 até o pacote `d68a9f` e o pacote de imagens `f27150`; imagens e vídeo reais pendentes; ver [a rodada 3.1](#rodada-31--referência-por-aparência-dependências-de-imagens-e-títulos-de-produção-03102026--encerrada) e [a rodada 3](#adaptação-com-elenco-próprio-ou-reutilizado-rodada-3-03102026--rodada-encerrada)). **O usuário autorizou seguir com todas as etapas que não
+Fonte da verdade para retomada. Atualizado em 03/10/2026 (esteira entregue; **rodada 3 — adaptação —**, **rodada 3.1 — referência por aparência, dependências de imagens e títulos —** e **rodada 3.2 — idade da aparência e rever decisões pela Esteira — encerradas**: validadas pela interface nas cenas 06–08 até o pacote de vídeo `73e425` e o pacote de imagens `47c94d`; imagens e vídeo reais pendentes; ver [a rodada 3.2](#rodada-32--idade-da-aparência-e-rever-decisões-pela-esteira-03102026--encerrada), [a rodada 3.1](#rodada-31--referência-por-aparência-dependências-de-imagens-e-títulos-de-produção-03102026--encerrada) e [a rodada 3](#adaptação-com-elenco-próprio-ou-reutilizado-rodada-3-03102026--rodada-encerrada)). **O usuário autorizou seguir com todas as etapas que não
 dependem do Windows e deixar as validações no Windows para o final.** As **etapas 4 (MCP e direção por voz), 5
 (Flow assistido) e 6 (montagem) foram entregues e testadas na nuvem** ([etapa 4](#etapa-4--mcp-e-direção-por-voz--entrega-02102026),
 [etapa 5](#etapa-5--flow-assistido--entrega-02102026), [etapa 6](#etapa-6--montagem-linha-do-tempo-prévia-e-capcut--entrega-02102026)),
@@ -1411,6 +1411,117 @@ do lote. Backups automáticos: `studio-v20-20261003T040118Z` antes da migração
   04/05 desatualizados). Ficaram fora desta validação.
 - **Outras 33 cenas:** sem leitura; a esteira mostra "a esteira não inventa a cena".
 
+### Rodada 3.2 — idade da aparência e rever decisões pela Esteira (03/10/2026) — ENCERRADA
+
+**Situação: entregue (commit local, sem push).** As duas pendências deixadas pela rodada 3.1 foram validadas pela
+interface:
+- a idade da Luna, nos dados reais do projeto derivado (8799, agente por delegação);
+- rever a decisão, na cópia de ensaio (8797).
+
+Nada foi gerado no Flow, nenhum crédito foi gasto e o Colab não foi tocado. O projeto de origem está igual ao instantâneo
+de antes (leitura, Biblioteca, exportações, projeto e 189 arquivos), e as 3 imagens do derivado estão preservadas.
+Evidências em `C:\Users\Coletex\Desktop\AlterLife Studio\pesquisa\rodada32\`: `02-ficha-e-esteira.cjs/.log` (e
+`-parte1.log`), `03-pacotes-73e425-47c94d.json`, `05-rever-decisao.cjs/.log`, `06-copia-pacotes-f8f377.json`,
+`01-instantaneo-antes/depois.json` e 50 capturas em `capturas\`.
+
+**O que mudou**
+1. **A idade é da aparência, não da identidade.**
+   - **Contradição apontada, não reescrita:**
+     - quando “Quem é” fixa uma idade (“Mulher adulta”) e a aparência pede outra (“Menina (uns 6 anos)”), o prompt de
+       imagem dessa aparência não sai;
+     - o prompt de vídeo da cena não aprova (bloqueio “Idade de …”);
+     - a Esteira mostra “Corrigir a ficha: …” na cena.
+     - O estúdio não reescreve a ficha. A classificação usa palavras de idade e “N anos”
+       (`library/ages.py`); idades da mesma faixa (“Mulher adulta” × “Moça jovem”) não contam como conflito.
+   - **Prompt de imagem gerado pela ficha** (“preparar a imagem certa”):
+     - “Quem é (identidade, igual em todas as aparências)”, seguido da aparência;
+     - a linha “Idade, estatura, proporções do corpo e roupa: as da aparência “Menina”, acima; de “Quem é” vêm só
+       cabeça, rosto e cores.”
+   - **Estilo do vídeo:**
+     - a aparência principal (o Estilo da ficha quando descreve idade, corpo ou roupa) não entra no Estilo de quem está
+       noutra aparência na cena; antes, “estatura baixa… corpo bem redondo… vestido de chita” ia junto com a “Moça”;
+     - Estilo só de acabamento (“render 3D realista, luz quente”, como no Piloto) continua.
+   - **“Atualizar o prompt” segue as fichas:**
+     - Identidade e Estilo escritos só pelo modelo (nunca editados à mão) seguem as fichas atuais; antes o texto ficava
+       com a ficha antiga;
+     - o que a pessoa escreveu continua igual, e um campo nunca fica vazio por isso;
+     - a revisão registra `from_fichas`.
+   - **Pacote de imagens substituído** (migração **0024**, aplicada na 8799 com o backup automático
+     `studio-v23-20261003T125004Z.sqlite3`):
+     - cada item mostra “desatualizado” quando o prompt de imagem mudou depois do pacote (ficha, aparência ou decisão);
+     - o pacote fica “substituído pelo pacote X — não use para gerar” quando todos os itens estão desatualizados ou
+       foram levados, com o mesmo texto, por um pacote mais novo;
+     - a exportação de imagens da Esteira leva de novo o que está num pacote anterior e ainda não foi gerado, para o
+       antigo não valer pela metade;
+     - nada é apagado, e a importação por um pacote substituído funciona, com aviso.
+2. **Rever a decisão pela Esteira** (seção “Imagem principal por aparência (decisões)”).
+   - Para cada aparência sem imagem própria com decisão, a seção mostra:
+     - a escolha atual, quem decidiu, quando e a nota;
+     - a imagem avaliada e as cenas que usam a aparência;
+     - as decisões anteriores.
+   - **“Rever decisão”:**
+     - abre as três opções, com a atual marcada como “(escolha atual)”; ela não pode ser confirmada;
+     - antes de confirmar, mostra o efeito da nova escolha nessas cenas e o que fica desatualizado: prompts que levam
+       a imagem principal, o pacote de vídeo atual dessas cenas e o item do pacote de imagens.
+   - A mudança passa pelo mesmo registro da decisão (histórico com a anterior). Depois, a Esteira atualiza, aprova e
+     exporta pelos mecanismos de sempre, e o pacote antigo fica marcado como substituído.
+
+**Validado pela interface — item 1, dados reais do derivado (8799):**
+- **Antes** (capturas `A01–A03`):
+  - a cena 06 mostrava “Corrigir a ficha: Luna (jabuticaba) [Menina] — “Quem é” … fixa a idade (“Mulher adulta, voz
+    feminina”) …”;
+  - o R02 do `f27150` aparecia “desatualizado”.
+- **Biblioteca** (capturas `B01–B03`):
+  - “Quem é” termina em “Voz feminina.”;
+  - a aparência principal começa com “Mulher adulta.”;
+  - “Menina” e “Moça” já declaram a idade delas.
+- **Esteira** (rodadas 1–4, capturas `C01–C04`):
+  1. prompts 06–08 atualizados (rev. 6, Identidade e Estilo das fichas);
+  2. aprovação em conjunto (ficha da Luna e 3 prompts);
+  3. pacote de imagens **`47c94d`** e pacote de vídeo **`73e425`**;
+  4. nada mais a executar.
+
+| Pacote | Conteúdo conferido no zip |
+| --- | --- |
+| Vídeo **`73e425`** (SHA-256 `62e34916…`, igual ao registrado) | B07 e B08 = revisão 6 aprovada, byte a byte. Sem “Mulher adulta” e sem o Estilo principal da Luna. Linha da Luna: “… Voz feminina. Variante “Moça”: Moça jovem e esguia …”. Luna como apoio de identidade (decisão no manifesto). Cena 06 fora do pacote, esperando a imagem certa. Substitui o `d68a9f` |
+| Imagens **`47c94d`** (SHA-256 `7bd03479…`, igual ao registrado) | R01 Luna “Menina”: sem idade adulta; “Quem é (identidade…)”, aparência “Menina (uns 6 anos)” e a linha de idade e proporções; principal só como apoio. R02 Alba, R03 Mãe e R04 Sala levados de novo. Substitui o `f27150`; o `c8db81` continua (o R03 “Moça” ainda vale) com o R01 desatualizado e o R02 levado |
+
+**Validado pela interface — item 2, cópia de ensaio (8797, `pesquisa\rodada32\copia-dados`):**
+
+| Mudança | O que a tela mostrou e o que a Esteira fez |
+| --- | --- |
+| Luna “Menina”: preparar → apoio | Prévia: cena 06, prompt rev. 6 desatualiza; item R01 do `47c94d`. Depois: histórico com “preparar”; R01 “desatualizado”; 06 atualizada, aprovada e no pacote `19d1ca` com a imagem como apoio (o `73e425` fica substituído) |
+| Luna “Moça”: apoio → retirar | Prévia: cenas 07 e 08, prompts e pacote `19d1ca`. Depois: 07 e 08 atualizadas, aprovadas e no pacote `f8f377` sem a imagem da Luna (só o Pai), decisão “remover” no manifesto |
+| Luna “Menina”: de volta a preparar | Histórico com 2 decisões; R01 do `47c94d` volta a valer; a 06 volta a esperar a imagem certa; o B06 do `f8f377` fica “desatualizado” |
+
+Os dados reais ficaram como estavam (614 eventos no histórico e 13 pacotes de vídeo, antes e depois do ensaio).
+
+**Coberto só por testes automatizados**
+- Contradição de idade no prompt de vídeo (bloqueio de aprovação).
+- Classificação de idade e de aparência × acabamento.
+- Pacote de imagens substituído pela API da Biblioteca.
+- Ficha com idade corrigida num derivado de teste: pacote de vídeo e de imagens novos, antigos substituídos.
+- Suítes: backend **615 passaram** (1 skip e 1 xfail conhecidos), interface **185 passaram**, tipos sem erro.
+
+**Pendente de imagens e vídeo reais** (decisão e créditos do usuário):
+- gerar R01–R04 do `47c94d`, importar e aprovar; depois, a 2ª leva (aparências de Alba e Mãe);
+- B07 e B08 podem sair do `73e425`; o vídeo da cena 06 espera a imagem “Menina”;
+- consistência visual, idade aparente e qualidade audiovisual **não validadas**.
+
+**Limitações e ressalvas desta rodada**
+- **Idade por palavras:** a classificação é por palavras e “N anos”. Idade escrita de outro jeito (“de seis anos”, “na
+  terceira idade”) não é detectada, e uma palavra fora de contexto pode gerar um aviso indevido. O aviso só aponta: a
+  correção é de quem cuida da ficha.
+- **Estilo da ficha com dois usos:** a aparência principal sai do Estilo de quem está noutra aparência quando descreve
+  idade, corpo ou roupa (por palavras). No Piloto, onde o Estilo é de acabamento, ele continua.
+- **“Depois da transformação” (Luna):** não declara idade. Com a idade fora de “Quem é”, um vídeo nessa aparência não
+  terá idade no texto. Ela não está nas cenas 06–08.
+- **Pacote do trecho com cena que volta a esperar:** quando a decisão volta a “preparar”, o item dessa cena no pacote
+  atual fica “desatualizado” até haver pacote novo. O texto em Produção diz “exporte de novo”, mas a cena espera a
+  imagem.
+- **`c8db81`:** continua sem marca de substituído, porque o R03 (edição da principal para a “Moça”) ainda vale como
+  prompt. A Esteira não o oferece enquanto a “Moça” usa a principal como apoio.
+
 ### Rodada 3.1 — referência por aparência, dependências de imagens e títulos de produção (03/10/2026) — ENCERRADA
 
 **Situação: entregue (commit local, sem push) e validada pela interface no projeto derivado de ensaio (cenas 06–08).**
@@ -1538,6 +1649,10 @@ migração: só os 3 prompts do derivado (cenas 06–08, Luna) estavam nessa sit
   pacotes usam o de produção, com o original de referência.
 - **Antes da rodada,** a imagem principal ia como imagem da aparência em qualquer projeto. Agora pede decisão. Só o
   derivado de ensaio tinha prompts nessa situação.
+
+A ficha da Luna, a revisão de decisão pela tela e a marca de substituído nos pacotes de imagens foram tratadas na
+[rodada 3.2](#rodada-32--idade-da-aparência-e-rever-decisões-pela-esteira-03102026--encerrada). O `c8db81` continua sem
+marca, porque um item dele ainda vale.
 
 
 **Situação: entregue (commit local, sem push) e percorrida pela interface nas cenas 06–08 até o pacote único.

@@ -1422,7 +1422,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         responses=ERRORS,
     )
     def get_asset_exports(project_id: str) -> list[AssetExportView]:
-        return asset_prompts.list_asset_exports(db, project_id)
+        return asset_prompts.list_asset_exports(db, store, project_id)
 
     @app.post(
         "/api/projects/{project_id}/asset-exports",

@@ -318,7 +318,7 @@ function ScenePanel({ entry, block, workspace, entities, proposals, superseded, 
       entity_versions: castVersions(entry.cast),
       mode,
     });
-    notify(`${label} passou a usar as versões atuais (revisão ${saved.revision}); o seu texto continua igual.`);
+    notify(`${label} passou a usar as versões atuais (revisão ${saved.revision}); o texto que você escreveu continua igual.`);
     await onChanged();
   }
 
