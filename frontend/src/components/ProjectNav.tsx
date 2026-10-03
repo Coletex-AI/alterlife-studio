@@ -1,6 +1,6 @@
 // Navegação entre as páginas de um projeto: Estúdio (revisar o vídeo), Biblioteca, Prompts, Análise e Produção.
 // Os contadores vêm do resumo leve da adaptação; o nome do projeto continua visível em todas.
-import { BookOpenText, ChevronRight, Clapperboard, Factory, FileText, Library, LoaderCircle, RotateCcw, ScanSearch, Sparkles, type LucideIcon } from "lucide-react";
+import { BookOpenText, ChevronRight, Clapperboard, Factory, FileText, Library, ListChecks, LoaderCircle, RotateCcw, ScanSearch, Sparkles, type LucideIcon } from "lucide-react";
 import type { AdaptationOverview } from "../api/types";
 import { NavLink, paths, type ProjectArea } from "../navigation";
 import { cx } from "./ui";
@@ -32,6 +32,7 @@ interface Item {
 export function ProjectNav({ projectId, area, blockId, overview, analysis }: Props) {
   const items: Item[] = [
     { area: "estudio", label: "Estúdio", hint: "revisar o vídeo, os blocos e as falas", Icon: Clapperboard, to: paths.project(projectId, blockId) },
+    { area: "esteira", label: "Esteira", hint: "cada cena da leitura ao pacote: o que trava e o próximo passo", Icon: ListChecks, to: paths.pipeline(projectId) },
     { area: "historia", label: "História", hint: "a leitura do vídeo: contexto e o que acontece em cada bloco", Icon: BookOpenText, to: paths.story(projectId) },
     {
       area: "biblioteca",

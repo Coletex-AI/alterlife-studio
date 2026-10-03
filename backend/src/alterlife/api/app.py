@@ -182,6 +182,8 @@ from ..narrative import titles as narrative_titles
 from ..narrative.analysis_package import AnalysisPackageCreate, AnalysisPackageView
 from ..narrative.prompt_proposals import ReadingPromptsRequest, ReadingPromptsResult
 from ..narrative.titles import TitleProposal, TitlesApply, TitlesApplyResult
+from ..pipeline import service as pipeline
+from ..pipeline.service import PipelineRun, PipelineRunResult, PipelineView
 from ..production import bridge, flow
 from ..production import queue as flow_queue
 from ..production.playwright_bridge import _playwright_available, find_chrome, get_flow_pages
@@ -1218,6 +1220,38 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     def post_review_set(project_id: str, body: ReviewSetApprove) -> ReviewSetResult:
         return review_sets.approve_review_set(db, store, project_id, body, actor, settings.reviewer_kind)
+
+    @app.get(
+        "/api/projects/{project_id}/pipeline",
+        tags=["esteira"],
+        response_model=PipelineView,
+        operation_id="pipeline",
+        responses=ERRORS,
+        summary="Esteira por cena: estado de cada etapa (História → Biblioteca → Prompts → Produção), bloqueio e próxima ação",
+    )
+    def get_pipeline(project_id: str) -> PipelineView:
+        return pipeline.build_pipeline(db, store, project_id)
+
+    @app.post(
+        "/api/projects/{project_id}/pipeline/run",
+        tags=["esteira"],
+        response_model=PipelineRunResult,
+        operation_id="run_pipeline",
+        responses=ERRORS,
+        summary="Executa a próxima ação das cenas escolhidas (a mesma do resumo), com as escolhas feitas no percurso",
+    )
+    def post_pipeline_run(project_id: str, body: PipelineRun) -> PipelineRunResult:
+        return pipeline.run_pipeline(db, store, project_id, body, actor, settings.reviewer_kind)
+
+    @app.get(
+        "/api/projects/{project_id}/pipeline/runs",
+        tags=["esteira"],
+        operation_id="pipeline_runs",
+        responses=ERRORS,
+        summary="Execuções recentes da esteira (quem executou, passos e cenas de fora)",
+    )
+    def get_pipeline_runs(project_id: str) -> list[dict]:
+        return pipeline.pipeline_runs(db, project_id)
 
     @app.get(
         "/api/projects/{project_id}/narrative/titles",

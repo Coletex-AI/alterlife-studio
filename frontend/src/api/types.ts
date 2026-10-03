@@ -2004,3 +2004,93 @@ export interface TitlesApplyResult {
   failed: string[];
   message: string;
 }
+
+// ---------------------------------------------------------------- esteira por cena
+
+export type PipelineStageStatus = "ok" | "pronto" | "escolha" | "bloqueado" | "externo" | "espera";
+export type PipelineActionKind =
+  | "aplicar_titulo"
+  | "aplicar_biblioteca"
+  | "atualizar_prompt"
+  | "propor_prompt"
+  | "aceitar_proposta"
+  | "decidir_prompt"
+  | "aprovar_conjunto"
+  | "exportar";
+
+export interface PipelineStage {
+  key: "leitura" | "titulo" | "biblioteca" | "prompt" | "aprovacao" | "producao";
+  label: string;
+  status: PipelineStageStatus;
+  summary: string;
+  details: string[];
+  warnings: string[];
+  area?: string | null;
+}
+
+export interface PipelineChoice {
+  kind: "biblioteca" | "campo" | "duvida" | "duracao";
+  key: string;
+  label: string;
+  question: string;
+  /** Vazio = texto livre. */
+  options: { value: string; label: string }[];
+  suggestion?: string | null;
+  context: string[];
+}
+
+export interface PipelineScene {
+  block_id: string;
+  position: number;
+  title: string;
+  start_us: number;
+  end_us: number;
+  stages: PipelineStage[];
+  blocker: string | null;
+  next: { kind: PipelineActionKind; stage: string; label: string; summary: string[]; needs_choice: boolean } | null;
+  choices: PipelineChoice[];
+  production: "sem_pacote" | "pacote_pronto" | "pacote_desatualizado" | "video_em_revisao" | "video_validado";
+  package?: {
+    export_id: string;
+    code: string;
+    item_code: string;
+    created_at: string;
+    model: string | null;
+    mode: string;
+    reference_mode: string;
+    identity_gaps: string[];
+    duration: string | null;
+  } | null;
+}
+
+export interface PipelineView {
+  project_id: string;
+  reading_version: string;
+  scenes: PipelineScene[];
+  export_defaults: { model?: string | null; mode?: string | null; from_export?: string | null };
+  counts: Record<string, number>;
+}
+
+export interface PipelineRunBody {
+  block_ids: string[];
+  expected: Record<string, string>;
+  choices: { block_id: string; kind: PipelineChoice["kind"]; key: string; value: string; note: string | null }[];
+  export_model: string | null;
+  export_mode: "reconstruction" | "adaptation" | null;
+}
+
+export interface PipelineRunResult {
+  run_id: string;
+  steps: { kind: string; scenes: number[]; ok: boolean; message: string; details: string[] }[];
+  skipped: string[];
+  message: string;
+}
+
+export interface PipelineRunEntry {
+  id: string;
+  actor: string;
+  actor_kind: "human" | "agent";
+  created_at: string;
+  steps: PipelineRunResult["steps"];
+  skipped: string[];
+}

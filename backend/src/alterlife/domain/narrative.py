@@ -459,6 +459,11 @@ class PlanChoice(_Strict):
 class LibraryApply(_Strict):
     reading_version: str
     choices: list[PlanChoice] = Field(min_length=1, max_length=500)
+    block_ids: list[str] | None = Field(
+        default=None,
+        max_length=500,
+        description="Só estas cenas (esteira): vínculos e aparências das outras cenas ficam para depois.",
+    )
 
 
 class LibraryApplyResult(BaseModel):

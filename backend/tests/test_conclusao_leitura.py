@@ -168,3 +168,55 @@ def test_descartar_registra_o_motivo(settings, db, store, piloto):  # noqa: F811
     ).json()["proposal"]  # fmt: skip
     plain = client.post(f"/api/narrative-proposals/{other['id']}/discard")
     assert plain.status_code == 200 and plain.json()["resolution_note"] is None
+
+
+def test_aplicar_biblioteca_so_nas_cenas_escolhidas(settings, db, store, piloto):  # noqa: F811
+    """A esteira aplica a prévia da Biblioteca por cena: o que só aparece nas outras cenas fica para depois."""
+    from alterlife.library.service import library_view
+
+    client = TestClient(create_app(settings), base_url=BASE)
+    ws = get_workspace(db, store, piloto)
+    b0, b2 = ws.blocks[0], ws.blocks[2]
+    doc = {
+        "project_id": piloto,
+        "agent": "Claude (teste)",
+        "blocks": [
+            {
+                "block_id": b0.id,
+                "title": "Um",
+                "objects": [{"name": "regador azul", "text": "Regador.", "basis": "inferido"}],
+            },
+            {
+                "block_id": b2.id,
+                "title": "Três",
+                "objects": [{"name": "cesto de vime", "text": "Cesto.", "basis": "inferido"}],
+            },
+        ],
+    }
+    created = client.post(
+        f"/api/projects/{piloto}/narrative/proposals", content=json.dumps(doc).encode(), headers=OCTET
+    )
+    assert (
+        client.post(
+            f"/api/narrative-proposals/{created.json()['proposal']['id']}/accept", json={}
+        ).status_code
+        == 200
+    )
+    plan = client.get(f"/api/projects/{piloto}/narrative/library-plan").json()
+    out = client.post(
+        f"/api/projects/{piloto}/narrative/library-apply",
+        json={
+            "reading_version": plan["reading_version"],
+            "block_ids": [b0.id],
+            "choices": [
+                {"key": i["key"], "action": i["action"], "entity_id": i["entity_id"]} for i in plan["items"]
+            ],
+        },
+    )
+    assert out.status_code == 200, out.text
+    names = {e.name for e in library_view(db, store, piloto).entities}
+    assert "regador azul" in names and "cesto de vime" not in names
+    again = {
+        i["name"]: i for i in client.get(f"/api/projects/{piloto}/narrative/library-plan").json()["items"]
+    }
+    assert again["cesto de vime"]["action"] == "create" and again["regador azul"]["remembered"] is True

@@ -94,7 +94,9 @@ def _differences(d: _Draft, entity: EntityView) -> tuple[list[str], bool]:
     Só o NOME decide: a identidade de uma ficha costuma ser mais rica que a leitura de uma cena; ela aparece como
     informação, para quem decide ver o que entraria na cena junto com a ficha.
     """
-    read = {_stem(w) for w in _content_words(" ".join([d.name, d.identity or "", *(a[2] for a in d.appearances)]))}
+    read = {
+        _stem(w) for w in _content_words(" ".join([d.name, d.identity or "", *(a[2] for a in d.appearances)]))
+    }
     in_name = [w for w in _content_words(entity.name) if _stem(w) not in read]
     if not in_name:
         return [], False
@@ -421,9 +423,7 @@ def build_plan(db: Database, store: MediaStore, project_id: str) -> LibraryPlan:
             action = "reuse"  # ligação decidida numa aplicação anterior
         elif link_reason == "linked_scenes":
             action = "reuse"
-            scenes = sorted(
-                d.blocks[b.block_id].position for b in entity.blocks if b.block_id in d.blocks
-            )
+            scenes = sorted(d.blocks[b.block_id].position for b in entity.blocks if b.block_id in d.blocks)
             warnings.append(
                 f"Usa “{entity.name}”, já vinculado às cenas {', '.join(f'{p:02d}' for p in scenes)} "
                 "(vínculo confirmado antes): nenhuma escolha nova."
@@ -534,6 +534,40 @@ def build_plan(db: Database, store: MediaStore, project_id: str) -> LibraryPlan:
     )
 
 
+def restrict_to_blocks(items: list[PlanItem], block_ids: set[str]) -> list[PlanItem]:
+    """Os itens da prévia só no que toca estas cenas: vínculos, aparências e origens delas (o resto fica para depois)."""
+    positions = {link.position for i in items for link in i.links if link.block_id in block_ids}
+    out: list[PlanItem] = []
+    for item in items:
+        links = [link for link in item.links if link.block_id in block_ids]
+        if not links:
+            continue
+        out.append(
+            item.model_copy(
+                update={
+                    "links": links,
+                    "variants": [
+                        v.model_copy(update={"blocks": [p for p in v.blocks if p in positions]})
+                        for v in item.variants
+                        if set(v.blocks) & positions
+                    ],
+                    "sources": {k: v for k, v in item.sources.items() if k in block_ids},
+                    "occurrences": [
+                        o.model_copy(
+                            update={
+                                "sources": {k: v for k, v in o.sources.items() if k in block_ids},
+                                "positions": [p for p in o.positions if p in positions],
+                            }
+                        )
+                        for o in item.occurrences
+                        if set(o.sources) & block_ids
+                    ],
+                }
+            )
+        )
+    return out
+
+
 def apply_plan(
     db: Database, store: MediaStore, project_id: str, data: LibraryApply, actor: str, actor_kind: str
 ) -> LibraryApplyResult:
@@ -548,8 +582,10 @@ def apply_plan(
     if unknown:
         raise InvalidOperation("Item que não está na prévia.", code="unknown_item", items=unknown)
     choices = {c.key: c for c in data.choices}
+    scoped = data.block_ids is not None
+    items = restrict_to_blocks(plan.items, set(data.block_ids)) if scoped else plan.items
     undecided = [
-        i.name for i in plan.items if (choices[i.key].action if i.key in choices else i.action) == "decide"
+        i.name for i in items if (choices[i.key].action if i.key in choices else i.action) == "decide"
     ]
     if undecided:
         raise InvalidOperation(
@@ -573,7 +609,7 @@ def apply_plan(
     skipped: list[str] = []
     errors: list[str] = []
     variants_created = links_added = 0
-    for item in plan.items:
+    for item in items:
         choice = choices.get(item.key)
         action = choice.action if choice else item.action
         if action == "skip":
@@ -642,7 +678,15 @@ def apply_plan(
                 links_added += len(added)
             with db.transaction() as conn:
                 # Linha agrupada: cada grafia fica lembrada na mesma ficha (repetir não separa nem duplica).
-                for key, sources in [(o.key, o.sources) for o in item.occurrences] or [(item.key, item.sources)]:
+                for key, sources in [(o.key, o.sources) for o in item.occurrences] or [
+                    (item.key, item.sources)
+                ]:
+                    if scoped:  # por cena: as origens das outras cenas aplicadas antes continuam valendo
+                        old = conn.execute(
+                            "SELECT sources_json FROM narrative_library_map WHERE project_id = ? AND item_key = ?",
+                            (project_id, key),
+                        ).fetchone()
+                        sources = {**(json.loads(old["sources_json"]) if old else {}), **sources}
                     conn.execute(
                         "INSERT INTO narrative_library_map (project_id, item_key, entity_id, sources_json, "
                         "application_id, updated_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (project_id, item_key) "

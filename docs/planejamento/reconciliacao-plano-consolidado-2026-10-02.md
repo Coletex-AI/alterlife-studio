@@ -1,4 +1,4 @@
-# Reconciliação do plano consolidado com o código (02/10/2026, noite; revisada em 03/10/2026, na conclusão da rodada de leitura)
+# Reconciliação do plano consolidado com o código (02/10/2026, noite; revisada em 03/10/2026, com a esteira por cena)
 
 Plano: `entrega-claude/PLANO-CONSOLIDADO-ALTERLIFE-2026-10-02.md` (o arquivo é de 15:34; o código abaixo é posterior).
 A coluna "Estado" vem do código e dos testes desta data, não do plano. "Testado" quer dizer teste automatizado ou
@@ -46,8 +46,9 @@ Estado conferido na revisão integrada de 03/10/2026 (código, testes e percurso
 | Contador da História | **Corrigido** (teste às cegas): conta as leituras aguardando decisão, inclusive de cenas já lidas |
 | Descartar leitura com motivo | **Feito** (conclusão da rodada): motivo na proposta, no histórico e em "Leituras descartadas" |
 | Leitura das cenas da novela | **01–08 aceitas** (revisão 01–05 + `029c261c`); 33 de 41 sem leitura |
+| Esteira por cena (História → Biblioteca → Prompts → Produção) | **Feito e validado** (06–08 até “pacote pronto para gerar”): bloqueio e próxima ação por cena, escolhas no percurso, lote com resumo pelos mecanismos existentes, sem aprovação repetida, ator registrado; “pacote pronto” ≠ “vídeo validado” |
 
-### O que realmente falta (03/10/2026, na conclusão da rodada de leitura)
+### O que realmente falta (03/10/2026, depois da esteira por cena)
 
 1. **Teste às cegas — feito e achados corrigidos** (03/10/2026).
    - A resposta ao pacote `L-b9aa53` foi recebida (3 de 3 cenas, `029c261c`, pendente), sem aviso de versão antiga.
@@ -61,7 +62,13 @@ Estado conferido na revisão integrada de 03/10/2026 (código, testes e percurso
      - L-d0db5b descartada com motivo, e o que trazia de verificado entrou na revisão das cenas 01–05;
      - aviso de outro plano unificado (pacote, MCP e leitura aceita);
      - ambiente de testes regularizado.
-0. **Próxima entrega de desenvolvimento recomendada — esteira do projeto por cena.**
+0. **Esteira do projeto por cena — entregue e validada nas cenas 06–08** (03/10/2026; detalhes no STATUS). Falta:
+   - decisões de direção (duração acima de 8 s nas três cenas);
+   - imagens de referência das aparências sem imagem;
+   - gerar no Flow;
+   - a próxima entrega de desenvolvimento sugerida é a **leitura em lote das cenas sem leitura** (pacotes por lote ou
+     MCP), que alimenta a esteira, e a montagem de um pacote único por trecho a partir da esteira.
+   A recomendação anterior, mantida como histórico:
    - Uma vista única com o estado de cada cena em História → Biblioteca → Prompts → Produção e o passo que a trava.
    - Ações em lote seguras sobre o que já está decidido: aplicar a prévia da Biblioteca às cenas lidas, propor prompts
      às cenas com elenco vinculado, abrir a revisão em conjunto.
@@ -155,7 +162,19 @@ Resolvidos em 03/10/2026 (bloqueios D1–D5):
    - **Testado:** backend 594 com 0 falhas; interface 171. Percurso pela interface na cópia (leitura pelo servidor MCP
      real, aviso na leitura aceita, descarte com motivo) e no projeto real (aceites e descarte).
    - **Pendente:** Biblioteca das cenas 06–08 por aplicar; decisões de direção; 33 cenas sem leitura.
-9. **Depois (complemento da rodada 1):** revisão agrupada/delegada com registro de delegação. O `actor_kind` de agente
+9. **Esteira por cena — feita** (03/10/2026).
+   - Feito:
+     - página Esteira;
+     - lote com resumo e conferência da ação vista;
+     - Biblioteca aplicada por cena;
+     - escolhas no percurso (inclusive Estilo com mais de uma opção aprovada);
+     - "Rever decisão" de dúvida com nota;
+     - registro `pipeline_runs` (migração 0021).
+   - **Validado pela interface** no projeto real, cenas 06–08: leitura aceita → títulos → Biblioteca (vassoura como item
+     novo) → prompts pela leitura → decisões → aprovação em conjunto → pacotes `797ed4` + `815b43`.
+   - **Pendente:** duração acima de 8 s (direção); imagens das aparências sem referência; geração no Flow; cenas 01–05
+     e as 33 sem leitura.
+10. **Depois (complemento da rodada 1):** revisão agrupada/delegada com registro de delegação. O `actor_kind` de agente
    já é gravado desde a 0016.
 
 Fora desta rodada: Colab (investigado à parte, no Antigravity), automação do Flow, Notion, reutilização entre

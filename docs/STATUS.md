@@ -1,6 +1,6 @@
 # STATUS — AlterLife Studio
 
-Fonte da verdade para retomada. Atualizado em 03/10/2026 (conclusão da rodada de leitura narrativa). **O usuário autorizou seguir com todas as etapas que não
+Fonte da verdade para retomada. Atualizado em 03/10/2026 (esteira por cena). **O usuário autorizou seguir com todas as etapas que não
 dependem do Windows e deixar as validações no Windows para o final.** As **etapas 4 (MCP e direção por voz), 5
 (Flow assistido) e 6 (montagem) foram entregues e testadas na nuvem** ([etapa 4](#etapa-4--mcp-e-direção-por-voz--entrega-02102026),
 [etapa 5](#etapa-5--flow-assistido--entrega-02102026), [etapa 6](#etapa-6--montagem-linha-do-tempo-prévia-e-capcut--entrega-02102026)),
@@ -1296,6 +1296,98 @@ código antigo (`e21768e`, worktree na 8796, cópia dos dados).
 - ~~Ambiente: o venv não tem `pytest-asyncio` nem o Playwright para Python~~ — regularizado na
   [conclusão da rodada](#conclusão-da-rodada-de-leitura-narrativa-03102026) pelo `requirements-dev.lock`.
 
+### Esteira por cena — História → Biblioteca → Prompts → Produção (03/10/2026)
+
+**O que é.** A página **Esteira** (`#/projeto/{id}/esteira`, primeira aba depois do Estúdio) é uma visão por cena das
+seis etapas: Leitura, Título, Biblioteca, Prompt, Aprovação e Produção. Cada etapa aparece como em dia, pronta para
+executar, falta escolher, bloqueada, fora do estúdio ou aguarda a etapa anterior. A cena mostra o bloqueio concreto e a
+próxima ação. Também lista as referências ausentes, a duração acima da confirmada, frames de outro plano, dúvidas e
+versões desatualizadas, cada etapa com link para a página que a faz à mão.
+- **Lote:** executa a **próxima ação** das cenas marcadas e mostra antes o resumo do que vai aplicar. O servidor confere
+  se a ação ainda é a do resumo; se mudou, a cena fica de fora com o motivo.
+- **Uma ação por cena por execução:** nada é encadeado sem ser mostrado antes.
+- **Mecanismos reaproveitados:** títulos pela leitura, prévia da Biblioteca (agora também **só nas cenas escolhidas**,
+  com `block_ids`), proposta pela leitura (as propostas de leitura antiga da cena são descartadas como superadas),
+  aceite de proposta, atualização para as versões atuais, decisões de dúvida e de duração, revisão em conjunto e
+  exportação para o Flow. Tudo o que esses mecanismos recusam continua recusado.
+- **Escolhas no próprio percurso:** item parecido na Biblioteca (com a diferença), campo de direção vazio, dúvida da
+  leitura e duração. O **Estilo** vem sugerido quando há um só aprovado no projeto; com mais de um, aparecem todos, com
+  as cenas de cada um, e a esteira não escolhe sozinha.
+- **Sem aprovação repetida:** a revisão em conjunto lista só o que não está aprovado na revisão atual.
+- **Registro:** cada execução vai para `pipeline_runs` (migração **0021**) e para o histórico, com quem executou
+  (usuário ou agente), as escolhas e o resultado. As decisões em si continuam nos mecanismos de sempre (aprovações com
+  tipo de ator, aplicação da Biblioteca, decisões de dúvida e de duração, exportação).
+- **"Pacote pronto para gerar" ≠ "vídeo gerado e validado":**
+  - "pacote pronto" é a exportação atual do prompt aprovado, com o aviso "vídeo ainda não gerado";
+  - "vídeo validado" só existe com um resultado importado e aprovado para a revisão atual;
+  - "pacote antigo desatualizado" e "vídeo aguardando revisão" aparecem à parte.
+- **Página Prompts:** a dúvida da leitura passa a mostrar a nota registrada e ganha "Rever decisão" (com nova nota). A
+  decisão mais nova vale, e a anterior fica no histórico.
+
+**Percurso validado pela interface no projeto real (agente por delegação, 8799), cenas 06–08.** Cenas 01–05 ficaram fora
+do lote. Backups automáticos: `studio-v20-20261003T040118Z` antes da migração 0021.
+1. **Títulos da leitura aplicados** nas três cenas (os blocos voltam para revisão).
+2. **Biblioteca, só 06–08:**
+   - **vassoura:** a esteira pediu a escolha na própria cena e mostrou que "Vassoura e balde" traz balde e xícara, que
+     a cena 06 não mostra. Escolhido: **item novo "vassoura"**, só na cena 06. "Vassoura e balde" segue aprovada, sem
+     mudança, só na 07;
+   - aparência nova "Menina" da Luna na 06; Mãe vinculada à 08;
+   - rascunhos tiara, penteadeira com espelho dourado e vaso de rosas.
+3. **Prompts atualizados** para as versões atuais e **propostos pela leitura atual**. Na 07 isso tirou as notas técnicas
+   do texto; as propostas da leitura antiga de 06 e 08 foram descartadas como superadas.
+4. **Propostas aceitas e decisões gravadas no percurso:**
+   - Estilo e Câmera de 06 e 08; a Câmera foi descrita pelo enquadramento visto nos frames;
+   - dúvidas de locutor **assumidas**, com os locutores mantidos como inferidos;
+   - as outras dúvidas decididas com a justificativa própria.
+5. **Aprovação em conjunto** só do pendente: blocos, fichas novas, aparências "Menina" e "Moça de vestido de gala" e os
+   três prompts, tudo pelo agente.
+6. **Pacotes:** `815b43` (B07, revisão 8) e `797ed4` (B06 e B08, revisão 5), Omni, reconstrução (padrão do último
+   pacote do projeto). As três cenas estão em **"Pacote pronto para gerar — vídeo ainda não gerado"**.
+
+**Correções feitas no meio do percurso (registradas).**
+- O Estilo sugerido na 1ª passada era o das cenas 04/05 ("noite chuvosa"), que os frames de 06/08 não mostram. Foi
+  trocado pelo da 07 (mesma sala, sem chuva) na página Prompts e reaprovado pela esteira: só os 2 prompts, sem repetir
+  outra aprovação. O produto passou a mostrar a escolha quando há mais de um estilo aprovado.
+- Quatro dúvidas que não são de locutor tinham ficado com a nota de locutor. Foram revistas pela página Prompts
+  ("Rever decisão") com a justificativa certa:
+  - Luna criança na borda: **resolvida**, conferida nos frames e com a aparência "Menina" vinculada;
+  - passagem do tempo (06 e 07): assumida;
+  - penteadeira / outro cômodo: assumida.
+- Na 1ª passada, o resumo da Biblioteca dizia "Vincular “Vassoura e balde” à cena" antes da escolha. O vínculo **não**
+  foi feito, mas o texto agora fica neutro até a escolha.
+
+**Conferido** (`pesquisa/esteira/verificar.py` → `verificacao.txt`):
+- títulos no Estúdio iguais aos da leitura;
+- aparências vinculadas iguais às da leitura em cada cena;
+- prompts sem notas técnicas e sem dúvida pendente;
+- texto dos pacotes **byte a byte** igual à revisão aprovada (mais o fim de linha que o pacote grava);
+- duração planejada = duração da cena, e o pacote avisa "acima de 8,00 s confirmados";
+- nenhuma aprovação repetida nesta rodada;
+- execuções e aprovações registradas como agente.
+
+**Testes:**
+- backend: `tests/test_esteira.py` (5) e o teste de Biblioteca por cena em `tests/test_conclusao_leitura.py`;
+- interface: `tests/esteira.test.tsx` (4);
+- suítes: backend **600 passaram**, 1 pulado, 1 xfail, **0 falhas**; interface **175 passaram**; `tsc` e `vite build`
+  sem erro; `ruff check` com os mesmos 30 apontamentos antigos.
+- Capturas e logs em `pesquisa/esteira/` (`capturas/01–09` 1ª passada, `20–33` correções, `40–43` estado final).
+- Nas capturas `0N-lote-resultado` da 1ª passada, o quadro mostra o resultado da rodada anterior: o roteiro navegava
+  para o mesmo endereço sem recarregar. Os resultados certos estão em "Execuções da esteira" e em `verificacao.txt`.
+
+**Limitações restantes.**
+- **Duração:** 9,81 s, 10,22 s e 10,18 s, acima dos 8 s confirmados (máximo desconhecido). Os pacotes avisam, nada é
+  cortado. Dividir as cenas é **decisão de direção, sua**; não foi feita.
+- **Referências ausentes:** Alba "Menina", "Moça" e "Moça de vestido de gala", e Luna "Menina" e "Moça" não têm
+  imagem aprovada, então vão só pelo texto ("referências parciais"). Gerar essas imagens exige o Flow, fora desta
+  rodada.
+- **Dois pacotes:** 06–08 estão em `797ed4` + `815b43`. A esteira só exporta as cenas sem pacote atual; um pacote único
+  das três pode ser montado em Produção.
+- **Validação de vídeo:** nenhum vídeo gerado. A etapa "vídeo validado" só foi testada com dados simulados nos testes
+  (sem resultado real).
+- **Cenas 01–05:** têm próxima ação na esteira (prévia da Biblioteca com "noite de chuva" e "bicho na janela", prompts
+  04/05 desatualizados). Ficaram fora desta validação.
+- **Outras 33 cenas:** sem leitura; a esteira mostra "a esteira não inventa a cena".
+
 ### Conclusão da rodada de leitura narrativa (03/10/2026)
 
 Feito pela interface na instância do agente (8799, "Claude Code — agente (ensaio técnico)", por delegação), nos dados
@@ -1594,7 +1686,14 @@ custo a definir depois, sem serviço pago. Não é dependência da etapa 3. Índ
 
 ## Próxima ação
 
-0. **Agora:** [rodada de leitura narrativa concluída](#conclusão-da-rodada-de-leitura-narrativa-03102026).
+0. **Agora:** [esteira por cena entregue](#esteira-por-cena--história--biblioteca--prompts--produção-03102026).
+   - Cenas 06–08 passaram pela esteira até "pacote pronto para gerar" (`797ed4` + `815b43`), com vassoura, aparências,
+     títulos, duração e texto conferidos.
+   - Aguardando você:
+     - dividir ou não as cenas acima de 8 s (direção);
+     - gerar as imagens que faltam ("Menina", "Moça", "gala");
+     - gerar os vídeos no Flow.
+   Antes: [rodada de leitura narrativa concluída](#conclusão-da-rodada-de-leitura-narrativa-03102026).
    - Cenas 01–08 com leitura aceita: `029c261c` nas 06–08; revisão `4de65967` nas 01–05, com o que a L-d0db5b trazia
      e os frames confirmam. A L-d0db5b foi descartada com motivo; 0 leituras aguardando.
    - O aviso de frame de outro plano vale para pacote, MCP e leitura aceita.

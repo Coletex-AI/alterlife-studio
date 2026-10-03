@@ -4,13 +4,64 @@
 // - duração planejada diferente da cena: usar a da cena, ou manter com a estratégia (adaptar ou dividir);
 // - propostas antigas superadas por uma mais nova: ficam no histórico, sem pedir decisão.
 import { Check, Clock3, History, HelpCircle } from "lucide-react";
+import { useState } from "react";
 import { api } from "../../api/client";
-import type { PromptView, ProposalView } from "../../api/types";
+import type { PromptView, ProposalView, ReadingDoubt } from "../../api/types";
 import { useToast } from "../../components/feedback";
 import { Button, Callout } from "../../components/ui";
 import { formatDateTime, formatSeconds } from "../../lib/time";
 
 type Run = (fn: () => Promise<void>) => void;
+
+/** Uma dúvida: decidir (com nota opcional), ver quem decidiu e com que nota, e rever a decisão se a nota estiver errada. */
+function DoubtRow({ doubt, busy, onDecide }: { doubt: ReadingDoubt; busy: boolean; onDecide: (decision: "resolvida" | "assumida", note?: string) => void }) {
+  const [reviewing, setReviewing] = useState(false);
+  const [note, setNote] = useState("");
+  const [withNote, setWithNote] = useState(false);
+  const d = doubt.decision;
+  const deciding = !d || reviewing;
+  function choose(decision: "resolvida" | "assumida") {
+    onDecide(decision, note.trim() || undefined);
+    setReviewing(false);
+    setWithNote(false);
+    setNote("");
+  }
+  return (
+    <li data-testid="reading-doubt">
+      <strong>{doubt.label}:</strong> {doubt.text}
+      {d && (
+        <span className="small muted">
+          {" "}
+          — {d.decision} por {d.actor} ({d.actor_kind === "agent" ? "agente" : "usuário"}) em {formatDateTime(d.at)}
+          {d.note ? ` · Nota: ${d.note}` : " · sem nota"}
+        </span>
+      )}
+      {d && !reviewing && (
+        <Button size="sm" variant="ghost" disabled={busy} onClick={() => setReviewing(true)}>
+          Rever decisão
+        </Button>
+      )}
+      {deciding && (
+        <span className="button-row">
+          {(reviewing || withNote) && (
+            <input aria-label="Nota da decisão" className="small" placeholder="Por que (fica registrado)" value={note} onChange={(e) => setNote(e.target.value)} />
+          )}
+          {!reviewing && !withNote && (
+            <Button size="sm" variant="ghost" disabled={busy} onClick={() => setWithNote(true)}>
+              Com nota
+            </Button>
+          )}
+          <Button size="sm" icon={Check} disabled={busy} onClick={() => choose("resolvida")}>
+            Resolvi no texto
+          </Button>
+          <Button size="sm" variant="ghost" disabled={busy} onClick={() => choose("assumida")}>
+            Assumir como está
+          </Button>
+        </span>
+      )}
+    </li>
+  );
+}
 
 export function DoubtsPanel({ prompt, blockId, busy, run, onChanged }: { prompt: PromptView; blockId: string; busy: boolean; run: Run; onChanged: () => Promise<void> }) {
   const notify = useToast();
@@ -19,9 +70,9 @@ export function DoubtsPanel({ prompt, blockId, busy, run, onChanged }: { prompt:
   if (doubts.length === 0 && notes.length === 0) return null;
   const open = doubts.filter((d) => !d.decision);
 
-  function decide(key: string, decision: "resolvida" | "assumida") {
+  function decide(key: string, decision: "resolvida" | "assumida", note?: string) {
     run(async () => {
-      await api.decideDoubt(prompt.id, { doubt_key: key, decision });
+      await api.decideDoubt(prompt.id, note ? { doubt_key: key, decision, note } : { doubt_key: key, decision });
       notify(decision === "resolvida" ? "Dúvida marcada como resolvida no texto." : "Dúvida assumida como está.", "success");
       await onChanged();
     });
@@ -40,24 +91,7 @@ export function DoubtsPanel({ prompt, blockId, busy, run, onChanged }: { prompt:
           </p>
           <ul className="reading-checks__list">
             {doubts.map((d) => (
-              <li key={d.key} data-testid="reading-doubt">
-                <strong>{d.label}:</strong> {d.text}
-                {d.decision ? (
-                  <span className="small muted">
-                    {" "}
-                    — {d.decision.decision} por {d.decision.actor} ({d.decision.actor_kind === "agent" ? "agente" : "usuário"}) em {formatDateTime(d.decision.at)}
-                  </span>
-                ) : (
-                  <span className="button-row">
-                    <Button size="sm" icon={Check} disabled={busy} onClick={() => decide(d.key, "resolvida")}>
-                      Resolvi no texto
-                    </Button>
-                    <Button size="sm" variant="ghost" disabled={busy} onClick={() => decide(d.key, "assumida")}>
-                      Assumir como está
-                    </Button>
-                  </span>
-                )}
-              </li>
+              <DoubtRow key={d.key} doubt={d} busy={busy} onDecide={(decision, note) => decide(d.key, decision, note)} />
             ))}
           </ul>
         </>

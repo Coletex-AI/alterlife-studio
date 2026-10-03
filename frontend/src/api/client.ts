@@ -1,6 +1,10 @@
 // Cliente da API local. Erros do servidor chegam como { detail: { code, message, ... } }.
 import type {
   AdaptationOverview,
+  PipelineRunBody,
+  PipelineRunEntry,
+  PipelineRunResult,
+  PipelineView,
   AssemblyOutput,
   LibraryApplyResult,
   LibraryPlan,
@@ -372,6 +376,10 @@ export const api = {
   listResults: (projectId: string) => request<GenerationResult[]>("GET", `/api/projects/${enc(projectId)}/flow/results`),
   // Leitura narrativa (página História): o agente propõe; aceitar registra quem decidiu (usuário ou agente).
   narrative: (projectId: string) => request<NarrativeView>("GET", `/api/projects/${enc(projectId)}/narrative`),
+  pipeline: (projectId: string) => request<PipelineView>("GET", `/api/projects/${enc(projectId)}/pipeline`),
+  runPipeline: (projectId: string, body: PipelineRunBody) =>
+    request<PipelineRunResult>("POST", `/api/projects/${enc(projectId)}/pipeline/run`, body),
+  pipelineRuns: (projectId: string) => request<PipelineRunEntry[]>("GET", `/api/projects/${enc(projectId)}/pipeline/runs`),
   importNarrative: (projectId: string, file: File) =>
     request<{ proposal: NarrativeProposal; created: boolean }>("POST", `/api/projects/${enc(projectId)}/narrative/proposals`, undefined, {
       raw: file,

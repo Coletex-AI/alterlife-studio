@@ -1375,3 +1375,103 @@
 .flow-export__warn {
   color: var(--warning-text, inherit);
 }
+
+/* Esteira por cena: etapas em linha, bloqueio, próxima ação e escolhas na própria cena. */
+.pipeline-scenes {
+  display: grid;
+  gap: var(--space-3);
+  padding: 0;
+  list-style: none;
+}
+.pipeline-scene {
+  display: grid;
+  gap: var(--space-2);
+}
+.pipeline-scene--action {
+  border-left: 3px solid var(--accent);
+}
+.pipeline-scene__head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: baseline;
+}
+.pipeline-stages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pipeline-stage {
+  display: grid;
+  min-width: 7.5em;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+.pipeline-stage__status {
+  color: var(--text-muted, inherit);
+}
+.pipeline-stage--ok {
+  background: var(--success-soft);
+  border-color: var(--success);
+}
+.pipeline-stage--pronto {
+  border-color: var(--accent);
+}
+.pipeline-stage--escolha,
+.pipeline-stage--bloqueado {
+  background: var(--warning-soft);
+  border-color: var(--warning);
+}
+.pipeline-stage--externo {
+  border-style: dashed;
+}
+.pipeline-stage--espera {
+  opacity: 0.6;
+}
+.pipeline-warn {
+  color: var(--warning-text, inherit);
+}
+.pipeline-scene__next ul,
+.pipeline-scene__warnings,
+.pipeline-batch ul {
+  margin: 2px 0 0;
+  padding-left: 1.1em;
+}
+.pipeline-choice {
+  display: grid;
+  gap: 4px;
+  padding: 8px 10px;
+  border: 1px solid var(--warning);
+  border-radius: var(--radius-sm);
+  background: var(--warning-soft);
+}
+.pipeline-choice__options {
+  display: grid;
+  gap: 2px;
+}
+.pipeline-choice__context {
+  margin: 0;
+  padding-left: 1.1em;
+}
+.pipeline-production--pacote_pronto {
+  color: var(--accent);
+}
+.pipeline-production--video_validado {
+  color: var(--success);
+}
+.pipeline-detail {
+  display: grid;
+  gap: 6px;
+  margin: 6px 0 0;
+}
+.pipeline-detail dd {
+  margin: 0 0 0 1em;
+}
+.pipeline-batch {
+  display: grid;
+  gap: var(--space-2);
+}
