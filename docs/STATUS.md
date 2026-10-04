@@ -92,7 +92,23 @@ desenho **não** autoriza geração de mídia.
   - pausa “não localizada nesta busca”;
   - Elementos padrão nos pacotes novos: quadro A + imagens marcadas na cena, abertura nova no texto do vídeo, quadro
     final opcional na tela da cena.
-- **Próximo passo:** Coletex revisa a rev. 2; depois, plano de implementação (só da etapa 1) e implementação.
+- **Plano de implementação da etapa 1 escrito (04/10, tarde), NÃO implementado:**
+  [`planejamento/plano-implementacao-reuso-e-elementos-2026-10-04.md`](planejamento/plano-implementacao-reuso-e-elementos-2026-10-04.md).
+  - 14 tarefas com testes e critérios de aceite, todos em simulação.
+  - Incorpora os cuidados de Coletex:
+    - a migração usa o modo das filas: 4 pacotes `Frames/fila`, 13 `sem_registro` (ambíguos sinalizados), conferido
+      no banco;
+    - o pacote fixa a versão exata do quadro A (e do B, em Frames): resultado, tentativa e decisão. Aprovação
+      posterior deixa o pacote desatualizado em vez de trocar a imagem;
+    - a reconciliação (`entrega-claude/RECONCILIACAO-CONTEXTO-APRENDIZADOS-PESQUISA-2026-10-04.md`) entra na
+      sequência: os 20 aprendizados com destino, as regressões 15/16/18 preservadas e as afirmações do manual recusadas
+      como regra.
+  - Decisões D1–D8 a confirmar na aprovação, entre elas:
+    - pacotes anteriores sem versões fixadas não abrem fila nova;
+    - a Esteira monta o quadro inicial antes do pacote de vídeo;
+    - a escolha manual espera a inclusão na caixa;
+    - a reconstrução substitui a retirada de um anexo até haver inspeção.
+- **Próximo passo:** Coletex aprova o plano (e as decisões D1–D8); só então começa a implementação. Nenhum envio de mídia.
 
 ### Novela inteira — preparada até as 41 cenas; vídeos parados a pedido (04/10/2026, ~01h45) — EM PAUSA
 
