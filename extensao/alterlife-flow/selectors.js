@@ -67,7 +67,8 @@ globalThis.FLOW_DIRECT_SELECTORS = {
   frameEmpty: "button.empty-chip",
   frameStart: /^in[ií]cio$/i,
   frameEnd: /^fim$/i,
-  editorPage: "flow-editor-page",
+  // real: o editor da imagem é flow-editor-page; o do VÍDEO é flow-scene-builder (inspeção 04/10/2026; não existe na grade)
+  editorPage: "flow-editor-page, flow-scene-builder",
   historyPanel: "flow-editor-history-panel",
   historyStep: "flow-editor-history-step-image, flow-editor-history-step-video, flow-editor-history-step",
   historyPrompt: "flow-expandable-prompt",
@@ -78,7 +79,7 @@ globalThis.FLOW_DIRECT_SELECTORS = {
   // a conferir: progresso e falha num bloco novo; expandir o comando no histórico
   progress: /(\d{1,3}\s*%|gerando|generating|processando|na fila)/i,
   failure: /(falh|erro\b|n[ãa]o foi poss[íi]vel|recusad|pol[íi]tica|cota|limite de|sem cr[ée]ditos|tentar novamente|try again|failed|error)/i,
-  expandLabels: /(expandir|mostrar mais|ver mais|expand|show more|expand_more)/i,
+  expandLabels: /(expandir|ampliar|mostrar mais|ver mais|expand|show more|expand_more)/i,
   credits: /(\d+)\s*cr[ée]ditos?/i,
   // nunca clicados pela fila
   neverClick: /^(salvar|save|enviar m[ií]dia|upload|tentar novamente|try again|retry|apagar|excluir|delete|agente)/i,

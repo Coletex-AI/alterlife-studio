@@ -475,6 +475,7 @@
   const ESPERA_PACOTE_MS = 360000;
   // Vídeo demora mais para gerar: limite de observação maior (não é espera fixa nem motivo de reenvio).
   const ESPERA_VIDEO_MS = 15 * 60000;
+  const MAX_FALHAS_LEITURA = 3;
 
   async function eventoPacote(tarefa, state, extra) {
     const r = await chamar(`/api/ponte/pacotes/tentativas/${tarefa.attempt_id}/eventos`, {
@@ -731,6 +732,7 @@
     const esperados = (tarefa.expected && tarefa.expected.count) || 1;
     let limite = Date.now() + (tarefa.media === "video" ? ESPERA_VIDEO_MS : ESPERA_PACOTE_MS);
     let avisouGerando = false;
+    let falhasDeLeitura = 0;
     while (estado.conectado) {
       await batimento(flow).catch(() => {});
       const final = Date.now() >= limite;
@@ -766,6 +768,16 @@
         for (const key of r.carregados.slice(0, 8)) {
           mostrarTarefa(tarefa, `Conferindo o histórico no editor (${resultados.length + 1} de ${r.carregados.length}, só leitura)…`);
           const d = await detalhesDoBloco(flow, key);
+          if (!d.ok) {
+            // Não fica entrando e saindo para sempre: 3 leituras falhas seguidas → incerto, com o motivo (nada é reenviado).
+            falhasDeLeitura++;
+            registrar(`${tarefa.file_prefix}: não consegui ler o resultado no editor do Flow (${falhasDeLeitura} de ${MAX_FALHAS_LEITURA}): ${d.error || "sem detalhe"}.`, "aviso");
+            if (falhasDeLeitura >= MAX_FALHAS_LEITURA) {
+              await eventoPacote(tarefa, "uncertain", { message: `Não consegui ler o resultado no editor do Flow (${MAX_FALHAS_LEITURA} vezes seguidas): ${d.error || "sem detalhe"}.` });
+              mostrarTarefa(tarefa, "Parei de procurar: veja o motivo no estúdio (nada foi reenviado).");
+              return;
+            }
+          } else falhasDeLeitura = 0;
           if (!d.ok || !d.baixar_disponivel) {
             todos = false;
             break;

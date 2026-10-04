@@ -199,7 +199,7 @@
 
   function blocos() {
     return Array.from(document.querySelectorAll(`${S.tile}, ${S.videoTile}`))
-      .filter((t) => !t.closest(S.editorPage))
+      .filter((t) => !t.closest(S.editorPage) && !t.closest(S.historyPanel))
       .map((t, n) => {
         const img = t.querySelector("img");
         const src = img ? img.currentSrc || img.src : "";
@@ -1003,7 +1003,7 @@
 
   /** O editor aberto é de VÍDEO? (sem player: linha do tempo e histórico próprios do vídeo — inspeção de 04/10/2026) */
   const editorDeVideo = () =>
-    !!document.querySelector("flow-thumbnail-strip, [class*='video-edit-history'], flow-editor-history-step-video") ||
+    !!document.querySelector("flow-scene-builder, flow-thumbnail-strip, flow-video-edit-history-hotbar, flow-editor-history-step-video") ||
     Array.from(document.querySelectorAll("*")).some((e) => /^flow-video-edit/i.test(e.tagName));
 
   /** Abre o bloco no editor e LÊ (ver `lerEditor`). */
@@ -1130,6 +1130,17 @@
     // Componentes de histórico (flow-editor-history-panel na imagem; flow-video-edit-history-* no vídeo): só os de fora.
     const historicos = Array.from(document.querySelectorAll("*")).filter((e) => /history/i.test(e.tagName));
     const raizes = historicos.filter((e) => !historicos.some((o) => o !== e && o.contains(e))).slice(0, 4);
+    // Antes do menu: o Esc que fecha o menu desmonta o histórico do editor de vídeo (inspeção de 04/10/2026).
+    // O que a fila leria neste editor (texto do histórico resumido; o completo vai só na conferência).
+    let leitura;
+    try {
+      const l = await lerEditor();
+      leitura = { ...l, history_text: undefined, texto_tamanho: l.history_text.length, texto_inicio: norm(l.history_text).slice(0, 200) };
+    } catch (e) {
+      leitura = { ok: false, error: String(e?.message || e) };
+    }
+    const arvore = raizes.map((r) => resumo(r));
+    const video = editorDeVideo();
     const menu = { aberto: false, opcoes: [] };
     const baixar = document.querySelector(S.downloadButton) || document.querySelector("button[aria-label='Baixar mídia']");
     if (baixar && baixar.getAttribute("aria-haspopup") === "menu") {
@@ -1147,20 +1158,12 @@
       fecharMenu();
       await esperar(() => !document.querySelector(".cdk-overlay-pane [role='menuitem']"), 2000, 100);
     }
-    // O que a fila leria neste editor (texto do histórico resumido; o completo vai só na conferência).
-    let leitura;
-    try {
-      const l = await lerEditor();
-      leitura = { ...l, history_text: undefined, texto_tamanho: l.history_text.length, texto_inicio: norm(l.history_text).slice(0, 200) };
-    } catch (e) {
-      leitura = { ok: false, error: String(e?.message || e) };
-    }
     return {
       ok: true,
-      editor_de_video: editorDeVideo(),
+      editor_de_video: video,
       leitura,
       tem_video: !!document.querySelector("video"),
-      historico: raizes.map((r) => resumo(r)),
+      historico: arvore,
       menu_baixar: baixar ? { aria_haspopup: baixar.getAttribute("aria-haspopup"), ...menu } : null,
     };
   }

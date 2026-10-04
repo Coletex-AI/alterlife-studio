@@ -256,13 +256,14 @@ describe("modo direto do Flow pela fila", () => {
 
   it("editor de VÍDEO (sem player): lê o histórico e baixa por “720p Tamanho original”, nunca “Aprimorada” nem GIF", async () => {
     window.history.pushState({}, "", "/project/5a878cfb/edit/0aa34dcc-e690-4a4c-92b8-a85b9196be35");
+    // Como no Flow real (inspeção 04/10/2026): o editor de vídeo é flow-scene-builder, sem flow-editor-page nem player.
     document.body.innerHTML = `
-      <flow-editor-page>
+      <flow-project-shell><flow-editor-dispatcher><flow-scene-builder>
         <flow-editor-header><header><button aria-label="Baixar mídia" aria-haspopup="menu"><mat-icon>download</mat-icon></button></header></flow-editor-header>
         <flow-thumbnail-strip><img src="data:image/png;base64,AA"></flow-thumbnail-strip>
         <flow-editor-history-panel><div class="editor-history-content">
           <flow-editor-history-step-video>
-            <img alt="Miniatura do vídeo gerada" src="https://flow-content.google/image/c47f072f-09af-4e66-bca6-95679b384607">
+            <flow-video-tile><div><img alt="Miniatura do vídeo gerada" src="https://flow-content.google/image/c47f072f-09af-4e66-bca6-95679b384607"></div></flow-video-tile>
             <flow-expandable-prompt>Bloco 07 — O pai manda a jabuticaba varrer<button>expand_more</button></flow-expandable-prompt>
             <flow-ingredient-bar>
               <img alt="Imagem do elemento" src="https://flow-content.google/image/56d966c9-d473-49da-89b5-db750b151fd1">
@@ -270,7 +271,7 @@ describe("modo direto do Flow pela fila", () => {
             </flow-ingredient-bar>
           </flow-editor-history-step-video>
         </div></flow-editor-history-panel>
-      </flow-editor-page>`;
+      </flow-scene-builder></flow-editor-dispatcher></flow-project-shell>`;
     const escolhidas: string[] = [];
     document.querySelector("button[aria-label='Baixar mídia']")!.addEventListener("click", () => {
       const c = document.createElement("div");
@@ -286,6 +287,8 @@ describe("modo direto do Flow pela fila", () => {
       document.body.appendChild(c);
     });
     const l = load();
+    // A miniatura no histórico do editor não é bloco da grade.
+    expect((await call(l, { type: "AL_DIR_STATE" })).blocos).toEqual(["falhas-antes:0"]);
     const diag = await call(l, { type: "AL_DIR_EDITOR_DIAG" });
     expect(diag.editor_de_video).toBe(true);
     expect(diag.leitura).toMatchObject({ ok: true, midia: "video", url: null, history_ref_count: 2, baixar_disponivel: true,
