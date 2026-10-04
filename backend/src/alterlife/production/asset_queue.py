@@ -62,7 +62,7 @@ from ..storage.database import Database, dumps, utc_now
 from ..storage.history import record_history
 from ..storage.media import MediaStore
 from .flow import MAX_RESULT_BYTES, import_result
-from .flow_media import mark_found, media_group, record_media
+from .flow_media import mark_found, media_group, record_media, record_search
 from .queue import _consumer, _parse, _stale
 from .queue_sources import (
     SOURCE_LABELS,
@@ -230,6 +230,10 @@ def _attempt_view(conn: sqlite3.Connection, row: sqlite3.Row) -> AssetAttemptVie
 
 
 def _actions(item: sqlite3.Row, last: AssetAttemptView | None, used: int, max_attempts: int) -> list[str]:
+    recovery = json.loads(item["recovery_json"] or "{}")
+    if item["state"] == "blocked" and recovery.get("not_located"):
+        # Não localizada nesta busca: procurar de novo, autorizar uma cópia, escolher à mão ou pular (cancelar).
+        return ["search_again", "allow_copy", "manual_pick", "skip"]
     if item["state"] in ("skipped", "blocked"):
         return []
     actions: list[str] = []
@@ -273,9 +277,12 @@ def _run_view(conn: sqlite3.Connection, run: sqlite3.Row) -> AssetRunView:
         used = sum(1 for a in attempts if a.may_have_spent)  # só conta o envio que pode ter gastado
         last_refs = json.loads(rows[-1]["references_json"]) if rows else None
         info = _item_info(conn, run, item["item_code"], last_refs)
+        recovery = json.loads(item["recovery_json"]) if item["recovery_json"] else None
         status = {"skipped": "pulado", "blocked": "bloqueado", "retry": "nova tentativa pedida"}.get(
             item["state"]
         )
+        if item["state"] == "blocked" and recovery and recovery.get("not_located"):
+            status = "não localizada nesta busca (nada enviado)"
         if status is None:
             status = (
                 "na fila (nada enviado)" if last is None or last.state == "abandoned" else last.state_label
@@ -286,7 +293,7 @@ def _run_view(conn: sqlite3.Connection, run: sqlite3.Row) -> AssetRunView:
             entity_id=info["entity_id"], variant_id=info["variant_id"], block_id=info.get("block_id"),
             block_position=info.get("block_position"), references=info["references"], state=item["state"],
             status_label=status, blocked_reason=item["blocked_reason"], attempts=attempts,
-            actions=_actions(item, last, used, run["max_attempts"]),
+            actions=_actions(item, last, used, run["max_attempts"]), recovery=recovery,
         ))  # fmt: skip
     return AssetRunView(
         id=run["id"], project_id=run["project_id"], export_id=run["export_id"], export_code=code,
@@ -596,6 +603,51 @@ def item_action(db: Database, run_id: str, item_id: str, data: AssetItemAction, 
                                      "apareceu)", now)  # fmt: skip
             conn.execute(bump, (now, run_id))
             text = f"Item {item['item_code']}: confirmado que o Flow não aceitou o envio (nada enviado, nada gasto)."
+        elif data.action in ("search_again", "allow_copy", "manual_pick"):
+            recovery = json.loads(item["recovery_json"] or "{}")
+            miss = recovery.get("not_located") or {}
+            index = data.index if data.index is not None else miss.get("index", 0)
+            refs = json.loads(
+                conn.execute(
+                    "SELECT references_json FROM asset_attempts WHERE run_item_id = ? ORDER BY number DESC LIMIT 1",
+                    (item_id,),
+                ).fetchone()["references_json"]
+            )
+            ref = next((r for r in refs if r["index"] == index), None)
+            if ref is None:
+                raise InvalidOperation(
+                    "Imagem inexistente neste item.", code="item_reference_unknown", index=index
+                )
+            key = str(index)
+            name = ref["entity_name"]
+            if data.action == "search_again":
+                term = (data.term or "").strip()
+                if term:
+                    recovery.setdefault("terms", {}).setdefault(key, []).append(term)
+                text = (f"Item {item['item_code']}: procurar de novo “{name}”"
+                        + (f" pelo termo “{term}”" if term else "") + " (nada enviado ainda).")  # fmt: skip
+            elif data.action == "allow_copy":
+                # Escopo: esta imagem (índice e conteúdo) neste item; vale UMA subida (consumida ao registrar).
+                recovery.setdefault("copy_allowed", {})[key] = {
+                    "by": actor,
+                    "at": now,
+                    "sha256": ref["sha256"],
+                }
+                text = (f"Item {item['item_code']}: cópia nova autorizada por {actor} para “{name}” (vale uma "
+                        "subida; a cópia fica ligada à original no estúdio).")  # fmt: skip
+            else:
+                recovery.setdefault("manual_pick", {})[key] = {"by": actor, "at": now}
+                text = (f"Item {item['item_code']}: {actor} vai incluir “{name}” à mão na caixa do Flow; o id do anexo "
+                        "é conferido (até 5 min de espera).")  # fmt: skip
+            recovery["not_located"] = None
+            conn.execute(
+                "UPDATE asset_run_items SET state = 'waiting', blocked_reason = NULL, recovery_json = ? WHERE id = ?",
+                (dumps(recovery), item_id),
+            )
+            if run["status"] == "done":
+                _set_run(conn, run, "paused", "Imagem a procurar de novo. Inicie a fila para continuar.", now)
+            else:
+                conn.execute(bump, (now, run_id))
         elif data.action == "verify":
             assert last is not None
             conn.execute(
@@ -1038,6 +1090,8 @@ ALLOWED_FROM: dict[str, set[str]] = {
     "error": set(ASSET_PRE_SEND) | set(ASSET_IN_FLIGHT),
     # Só antes de o Flow aceitar (a caixa não esvaziou) e sem bloco novo: ver record_event.
     "not_accepted": {"sending", "sent", "generating"},
+    # Uma imagem conhecida não foi localizada no seletor: antes do envio, nada gasto.
+    "not_located": {"attaching"},
 }
 
 
@@ -1204,6 +1258,43 @@ def record_event(
                 pause="O Flow recusou ou falhou um pedido. Veja o item.",
             )
             return AssetEventAnswer(ok=True, state="failed", message=message)
+        if event.state == "not_located":
+            miss = event.not_located
+            refs = {r["index"]: r for r in json.loads(attempt["references_json"])}
+            ref = refs.get(miss.index) if miss else None
+            if ref is None:
+                return AssetEventAnswer(
+                    ok=False,
+                    state=state,
+                    abort=True,
+                    message="Falta qual imagem não foi localizada. Não envie.",
+                )
+            labels = {
+                "limite": "5 candidatas conferidas, nenhuma com o id desta imagem",
+                "sem_titulo": "sem título conhecido para buscar",
+                "sem_candidata": "a busca não trouxe nenhuma imagem",
+                "falha_de_leitura": "o seletor ou o anexo não deu para ler, ou a caixa não pôde ser refeita",
+                "escolha_manual_errada": "a imagem incluída à mão não é desta versão",
+                "escolha_manual_sem_inclusao": "ninguém incluiu a imagem à mão no tempo de espera (5 min)",
+            }
+            message = (
+                f"Não localizei “{ref['entity_name']}” nesta busca ({labels[miss.reason]}; termos: "
+                f"{', '.join(miss.terms) or '—'}). Nada foi enviado; a imagem NÃO foi dada como perdida."
+            )
+            # _finish marca o item como “finished”: primeiro encerra a tentativa, depois o item fica “blocked”.
+            _finish(conn, attempt, "not_located", message, now, stage="anexos")
+            recovery = json.loads(item["recovery_json"] or "{}")
+            recovery["not_located"] = {**miss.model_dump(), "entity_name": ref["entity_name"], "sha256": ref["sha256"],
+                                       "at": now}  # fmt: skip
+            conn.execute(
+                "UPDATE asset_run_items SET state = 'blocked', blocked_reason = ?, recovery_json = ? WHERE id = ?",
+                (message, dumps(recovery), item["id"]),
+            )
+            if run["flow_project"]:
+                record_search(conn, run["flow_project"], ref["sha256"], miss.model_dump(), now)
+            record_history(conn, run["project_id"], "asset_run_item_not_located", f"Item {item['item_code']}: {message}",
+                           ACTOR, subject_type="asset_run", subject_id=run["id"], now=now)  # fmt: skip
+            return AssetEventAnswer(ok=True, state="not_located", message=message)
         if event.state == "not_accepted":
             if attempt["accepted_at"] or attempt["first_result_at"]:
                 return AssetEventAnswer(

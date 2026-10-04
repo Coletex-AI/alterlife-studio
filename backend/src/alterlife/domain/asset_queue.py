@@ -29,7 +29,9 @@ MAX_ASSET_RUN_ITEMS = 20
 # Antes de “sending” nada foi gasto; a partir dele a extensão pode ter clicado em “Iniciar geração”.
 ASSET_PRE_SEND: frozenset[str] = frozenset({"claimed", "checking", "attaching", "ready_to_send"})
 ASSET_IN_FLIGHT: frozenset[str] = frozenset({"sending", "sent", "generating", "retrieving", "importing"})
-ASSET_FINAL: frozenset[str] = frozenset({"done", "failed", "uncertain", "error", "abandoned", "not_accepted"})
+ASSET_FINAL: frozenset[str] = frozenset(
+    {"done", "failed", "uncertain", "error", "abandoned", "not_accepted", "not_located"}
+)
 
 ASSET_ATTEMPT_LABELS: dict[str, str] = {
     "claimed": "na vez (nada enviado)",
@@ -47,6 +49,7 @@ ASSET_ATTEMPT_LABELS: dict[str, str] = {
     "error": "erro",
     "abandoned": "descartado antes de enviar",
     "not_accepted": "não aceito pelo Flow (nada enviado)",
+    "not_located": "não localizada nesta busca (nada enviado)",
 }
 ASSET_RUN_LABELS: dict[str, str] = {
     "ready": "pronta (nada enviado)",
@@ -138,8 +141,26 @@ class AssetRunAction(BaseModel):
 
 
 class AssetItemAction(BaseModel):
-    action: Literal["retry", "verify", "skip", "not_sent", "sent_by_hand", "note"]
+    action: Literal[
+        "retry",
+        "verify",
+        "skip",
+        "not_sent",
+        "sent_by_hand",
+        "note",
+        "search_again",
+        "allow_copy",
+        "manual_pick",
+    ]
     expected_revision: int = Field(ge=1)
+    index: int | None = Field(
+        default=None,
+        ge=0,
+        description="Imagem do item (0 = a primeira) para procurar, copiar ou escolher à mão.",
+    )
+    term: str | None = Field(
+        default=None, max_length=200, description="“search_again”: termo digitado para buscar no Flow."
+    )
     note: str | None = Field(
         default=None,
         max_length=500,
@@ -202,7 +223,16 @@ class AssetRunItemView(BaseModel):
     status_label: str
     blocked_reason: str | None
     attempts: list[AssetAttemptView]
-    actions: list[Literal["retry", "verify", "skip", "not_sent", "sent_by_hand"]]
+    actions: list[
+        Literal[
+            "retry", "verify", "skip", "not_sent", "sent_by_hand", "search_again", "allow_copy", "manual_pick"
+        ]
+    ]
+    recovery: dict | None = Field(
+        default=None,
+        description="Recuperação do item: não localizada (motivo, termos, candidatas), termos digitados, cópia "
+        "autorizada (por quem, quando, consumida) e escolha manual.",
+    )
 
 
 class AssetRunView(BaseModel):
@@ -330,9 +360,25 @@ class AssetProbe(BaseModel):
     message: str | None = Field(default=None, max_length=500)
 
 
+class NotLocated(BaseModel):
+    """A imagem com mídia conhecida no projeto do Flow não foi localizada NESTA busca (não prova que sumiu)."""
+
+    index: int = Field(ge=0)
+    reason: Literal[
+        "limite", "sem_titulo", "sem_candidata", "falha_de_leitura", "escolha_manual_errada",
+        "escolha_manual_sem_inclusao",
+    ]  # fmt: skip
+    terms: list[str] = Field(default_factory=list, max_length=10)
+    candidates: list[dict] = Field(default_factory=list, max_length=10)
+
+
 class AssetEvent(BaseModel):
     state: Literal["checking", "attaching", "ready_to_send", "sending", "sent", "generating", "failed", "uncertain",
-                   "error", "not_accepted"]  # fmt: skip
+                   "error", "not_accepted", "not_located"]  # fmt: skip
+    not_located: NotLocated | None = Field(
+        default=None,
+        description="“not_located”: qual imagem, o motivo, os termos e as candidatas conferidas.",
+    )
     message: str | None = Field(default=None, max_length=1000)
     settings_seen: dict | None = Field(default=None, description="O que a extensão leu na caixa da grade.")
     agent_on: bool | None = None

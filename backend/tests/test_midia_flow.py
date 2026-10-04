@@ -236,3 +236,99 @@ def test_tarefa_seguinte_traz_as_midias_conhecidas(settings, db, store, piloto):
         assert [m.file_id for m in media_group(conn, FLOW_PROJECT, task["references"][0]["sha256"])] == [
             "up-0001"
         ]
+
+
+# ------------------------------------------------------------------ Tarefa 7: “não localizada nesta busca”
+
+
+def _restart(client, run):
+    from test_fila_flow import FLOW_PROJECT
+
+    return client.post(f"/api/filas-pacote/{run['id']}/acao", json={
+        "action": "start", "expected_revision": run["revision"], "confirm_spend": True, "flow_project": FLOW_PROJECT})  # fmt: skip
+
+
+def _not_located(client, ext, task, piloto, reason="limite", terms=("Figure leaves babies",)):  # noqa: F811
+    from test_fila_pacotes import _event
+
+    miss = {"index": 0, "reason": reason, "terms": list(terms),
+            "candidates": [{"title": "Figure leaves babies at d…", "file_id": "outra-1"}]}  # fmt: skip
+    answer = _event(ext, task, "not_located", not_located=miss)
+    assert answer["ok"] and answer["state"] == "not_located", answer
+    return client.get(f"/api/projects/{piloto}/fila-pacote").json()
+
+
+def test_nao_localizada_pausa_o_item_sem_concluir_perda_e_oferece_saidas(settings, db, store, piloto):  # noqa: F811
+    client, ext, task = _ate_anexar(settings, db, store, piloto)
+    assert _seen(ext, task, "up-0001", "enviada").status_code == 200  # há mídia conhecida deste conteúdo
+    run = _not_located(client, ext, task, piloto)
+    item = run["items"][0]
+    assert item["state"] == "blocked" and item["recovery"]["not_located"]["reason"] == "limite"
+    assert item["status_label"] == "não localizada nesta busca (nada enviado)"
+    assert set(item["actions"]) == {"search_again", "allow_copy", "manual_pick", "skip"}
+    last = item["attempts"][-1]
+    assert (
+        last["state"] == "not_located"
+        and not last["may_have_spent"]
+        and "NÃO foi dada como perdida" in last["message"]
+    )
+    with db.read() as conn:  # a mídia continua no grupo, só a última busca fica registrada
+        from test_fila_flow import FLOW_PROJECT
+
+        group = media_group(conn, FLOW_PROJECT, task["references"][0]["sha256"])
+    assert [m.file_id for m in group] == ["up-0001"] and group[0].last_search["reason"] == "limite"
+    # “Procurar de novo” com termo digitado: volta à fila; a próxima tarefa leva o termo.
+    url = f"/api/filas-pacote/{run['id']}/itens/{item['id']}/acao"
+    again = client.post(url, json={"action": "search_again", "index": 0, "term": "Hooded figure",
+                                   "expected_revision": run["revision"]}).json()  # fmt: skip
+    assert again["items"][0]["state"] == "waiting" and again["items"][0]["recovery"]["terms"] == {
+        "0": ["Hooded figure"]
+    }
+    if again["status"] != "running":
+        assert _restart(client, again).status_code == 200
+    task = ext.post("pacotes/proxima").json()["task"]
+    assert task["references"][0]["search_terms"] == ["Hooded figure"]
+    assert [m["file_id"] for m in task["references"][0]["known_media"]] == ["up-0001"]
+
+
+def test_copia_nova_autorizada_tem_escopo_e_registro(settings, db, store, piloto):  # noqa: F811
+    client, ext, task = _ate_anexar(settings, db, store, piloto)
+    assert _seen(ext, task, "up-0001", "enviada").status_code == 200
+    run = _not_located(client, ext, task, piloto, reason="sem_candidata")
+    item = run["items"][0]
+    out = client.post(f"/api/filas-pacote/{run['id']}/itens/{item['id']}/acao",
+                      json={"action": "allow_copy", "index": 0, "expected_revision": run["revision"]}).json()  # fmt: skip
+    grant = out["items"][0]["recovery"]["copy_allowed"]["0"]
+    assert grant["by"] and grant["sha256"] == task["references"][0]["sha256"] and "consumed_at" not in grant
+    history = client.get(f"/api/projects/{piloto}/history").json()
+    rows = history if isinstance(history, list) else history.get("items", [])
+    assert any("cópia nova autorizada" in h["summary"] for h in rows)
+    if out["status"] != "running":
+        assert _restart(client, out).status_code == 200
+    task = ext.post("pacotes/proxima").json()["task"]
+    assert task["references"][0]["copy_allowed"] is True
+
+
+def test_escolha_manual_e_tempo_esgotado_continuam_recuperaveis(settings, db, store, piloto):  # noqa: F811
+    client, ext, task = _ate_anexar(settings, db, store, piloto)
+    assert _seen(ext, task, "up-0001", "enviada").status_code == 200
+    run = _not_located(client, ext, task, piloto)
+    item = run["items"][0]
+    out = client.post(f"/api/filas-pacote/{run['id']}/itens/{item['id']}/acao",
+                      json={"action": "manual_pick", "index": 0, "expected_revision": run["revision"]}).json()  # fmt: skip
+    if out["status"] != "running":
+        assert _restart(client, out).status_code == 200
+    task = ext.post("pacotes/proxima").json()["task"]
+    assert task["references"][0]["manual_pick"] is True
+    from test_fila_pacotes import GOOD, _event
+
+    assert _event(ext, task, "checking")["ok"]
+    assert _event(ext, task, "attaching", settings_seen=GOOD, agent_on=False, cost_credits=0)["ok"]
+    # D4: 5 min sem inclusão à mão — pausa recuperável, nada sobe nem é enviado.
+    run = _not_located(client, ext, task, piloto, reason="escolha_manual_sem_inclusao", terms=())
+    item = run["items"][0]
+    assert item["recovery"]["not_located"]["reason"] == "escolha_manual_sem_inclusao"
+    assert "skip" in item["actions"] and not any(a["may_have_spent"] for a in item["attempts"])
+    skipped = client.post(f"/api/filas-pacote/{run['id']}/itens/{item['id']}/acao",
+                          json={"action": "skip", "expected_revision": run["revision"]}).json()  # fmt: skip
+    assert skipped["items"][0]["state"] == "skipped"  # cancelar o item
