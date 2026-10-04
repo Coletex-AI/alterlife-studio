@@ -503,9 +503,10 @@
 
   /** Lê a caixa; se não bate com a fila, ajusta pelo menu e lê de novo. */
   async function lerOuAjustar(expected, flow, prefixo = "") {
-    let r = await naAba(flow.aba, { type: "AL_DIR_SETTINGS" });
+    let r = await naAba(flow.aba, { type: "AL_DIR_SETTINGS", fresh: true });
     if (expected && (!r.ok || !caixaConfere(r.settings, expected))) {
-      await ajustarCaixa(expected, flow, prefixo);
+      const ajuste = await ajustarCaixa(expected, flow, prefixo);
+      if (!ajuste.ok) return ajuste;
       r = await naAba(flow.aba, { type: "AL_DIR_SETTINGS", fresh: true });
     }
     return r;

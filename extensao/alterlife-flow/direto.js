@@ -285,8 +285,8 @@
     };
     inferirModo();
     let aviso = null;
-    if (!completo()) {
-      const guardada = fresco && lido.mode === "Vídeo" ? null : leituras.get(chave);
+    if (fresco || !completo()) {
+      const guardada = fresco ? null : leituras.get(chave);
       if (guardada && Date.now() - guardada.em < LEITURA_VALE_MS) {
         lido = Object.assign({}, guardada.lido);
         custo = guardada.custo;
@@ -319,7 +319,7 @@
                 }
               : {}),
           };
-          custo = custo.length ? custo : norm(textOf(menu)).match(S.credits) || [];
+          custo = norm(textOf(menu)).match(S.credits) || custo;
           fonte = "gatilho e menu";
           inferirModo();
           if (!(await fecharGatilho(gatilho, menu))) aviso = "o menu do gatilho de configurações ficou aberto; feche à mão";
@@ -362,16 +362,27 @@
    * resolução, duração e quantidade. Mudar o menu não gera nem gasta; só “Iniciar geração” gasta, e esse continua só
    * pela entrada confiável, depois do aceite do estúdio. Não afirma nada: a leitura seguinte (nova) é que confere.
    */
+  let ajustandoConfiguracoes = false;
   async function ajustarConfiguracoes(desejado) {
+    if (ajustandoConfiguracoes) throw new Error("já estou ajustando as configurações; nada foi enviado");
+    if (!desejado || !["Imagem", "Vídeo"].includes(desejado.mode) || !ASPECTS.includes(desejado.aspect) ||
+        !Number.isInteger(desejado.count) || desejado.count < 1 || desejado.count > 4 || !reDoModelo(desejado.model) ||
+        (desejado.mode === "Vídeo" && (!["Frames", "Elementos"].includes(desejado.video_mode) || desejado.resolution !== "720p" ||
+          !Number.isInteger(desejado.duration_s) || desejado.duration_s < 1 || desejado.duration_s > 30 || desejado.count !== 1))) {
+      throw new Error("parâmetros de configuração ausentes ou inválidos; nada foi enviado");
+    }
     const box = caixa();
     if (!box) return { ok: false, error: "não achei a caixa da grade (Agente ligado?)" };
-    if (agenteLigado(box)) return { ok: false, error: "o Agente está ligado: a fila não ajusta a caixa com ele ligado" };
+    if (agenteLigado(box) !== false) return { ok: false, error: "o Agente está ligado ou não foi confirmado: não ajustei a caixa" };
+    const vazia = () => caixa() && !norm(textOf(editor(caixa()))) && anexos(caixa()).length === 0;
+    if (!vazia()) throw new Error("a caixa não está vazia: preservei o comando e os anexos; nada foi enviado");
     const gatilho = box.querySelector(S.settingsTrigger);
     if (!gatilho) return { ok: false, error: "não achei o “Gatilho de configurações” na caixa da grade" };
     const abrir = async () => {
+      if (!vazia() || agenteLigado(caixa()) !== false) throw new Error("a caixa ou o Agente mudou durante o ajuste; nada foi enviado");
       const aberto = menuDoGatilho();
       if (aberto) return aberto;
-      clicar(gatilho, "abrir o gatilho de configurações (ajustar a caixa)");
+      clicar(caixa().querySelector(S.settingsTrigger), "abrir o gatilho de configurações (ajustar a caixa)");
       return esperar(menuDoGatilho, 4000);
     };
     const video = desejado.mode === "Vídeo";
@@ -384,45 +395,56 @@
       ...(video ? [["resolução", /720p/], ["duração", new RegExp(`${Number(desejado.duration_s)}\\s?s`)]] : []),
       ["quantidade", new RegExp(`x${Number(desejado.count) || 1}`)],
     ];
-    if (!(await abrir())) return { ok: false, error: "o menu do gatilho de configurações não abriu" };
-    for (const [nome, re] of alvos) {
-      const menu = await abrir();
-      if (!menu) {
-        passos.push(`${nome}: o menu fechou e não abriu de novo`);
-        break;
-      }
-      if (nome === "modelo") {
-        passos.push(...(await escolherModelo(menu, desejado.model, abrir)));
-        continue;
-      }
-      const achar = (m) => opcoesDoMenu(m).find((el) => opcaoE(el, re));
-      const opcao = achar(menu);
-      if (!opcao) {
-        passos.push(`${nome}: não achei a opção no menu`);
-        continue;
-      }
-      if (selecionado(opcao)) continue;
-      clicar(opcao, `ajustar a caixa: ${nome}`);
-      const marcou = await esperar(() => {
-        const m = menuDoGatilho();
-        const o = m && achar(m);
-        return !!o && selecionado(o);
-      }, 2500, 100);
-      passos.push(`${nome}: ${marcou ? "escolhido" : "cliquei, mas não vi marcado"}`);
-      await sleep(200);
-    }
+    ajustandoConfiguracoes = true;
     leituras.clear();
-    const menu = menuDoGatilho();
-    if (menu && !(await fecharGatilho(gatilho, menu))) passos.push("o menu do gatilho ficou aberto");
-    return { ok: true, passos };
+    try {
+      if (!(await abrir())) return { ok: false, error: "o menu do gatilho de configurações não abriu" };
+      for (const [nome, re] of alvos) {
+        const menu = await abrir();
+        if (!menu) {
+          throw new Error(`${nome}: o menu fechou e não abriu de novo`);
+        }
+        if (nome === "modelo") {
+          passos.push(...(await escolherModelo(menu, desejado.model, abrir)));
+          continue;
+        }
+        const achar = (m) => {
+          const candidatas = opcoesDoMenu(m).filter((el) => opcaoE(el, re));
+          if (candidatas.length > 1) throw new Error(`${nome}: opção ambígua no menu`);
+          return candidatas[0];
+        };
+        const opcao = achar(menu);
+        if (!opcao || !habilitado(opcao)) throw new Error(`${nome}: opção “${re.source}” indisponível no menu`);
+        if (selecionado(opcao)) continue;
+        clicar(opcao, `ajustar a caixa: ${nome}`);
+        await abrir();
+        const marcou = await esperar(() => {
+          const m = menuDoGatilho();
+          const o = m && achar(m);
+          return !!o && selecionado(o);
+        }, 2500, 100);
+        if (!marcou) throw new Error(`${nome}: não confirmei a seleção “${re.source}”; nada foi enviado`);
+        passos.push(`${nome}: escolhido`);
+        await sleep(200);
+      }
+      leituras.clear();
+      const menu = menuDoGatilho();
+      if (menu && !(await fecharGatilho(caixa().querySelector(S.settingsTrigger), menu))) throw new Error("o menu do gatilho ficou aberto");
+      return { ok: true, passos };
+    } finally {
+      const menu = menuDoGatilho();
+      if (menu && caixa()) await fecharGatilho(caixa().querySelector(S.settingsTrigger), menu);
+      leituras.clear();
+      ajustandoConfiguracoes = false;
+    }
   }
 
   /** Modelo: abre a lista pelo seletor do menu e escolhe pelo nome. */
   async function escolherModelo(menu, nome, abrir) {
     const re = reDoModelo(nome);
-    if (!re) return [`modelo: não conheço “${nome}”`];
+    if (!re) throw new Error(`modelo: não conheço “${nome}”`);
     const seletor = seletorDeModelo(menu);
-    if (!seletor) return ["modelo: não achei o seletor de modelo no menu"];
+    if (!seletor) throw new Error("modelo: não achei o seletor de modelo no menu");
     if (re.test(textoSemIcone(seletor))) return [];
     clicar(seletor, "abrir a lista de modelos (ajustar a caixa)");
     const opcao = await esperar(() =>
@@ -430,8 +452,9 @@
         .find((el) => el !== seletor && !el.contains(seletor) && !seletor.contains(el) && re.test(textoSemIcone(el))), 3000);
     if (!opcao) {
       fecharMenu();
-      return [`modelo: a lista não mostrou “${nome}”`];
+      throw new Error(`modelo: a lista não mostrou “${nome}”`);
     }
+    if (!habilitado(opcao)) throw new Error(`modelo: “${nome}” indisponível`);
     clicar(opcao, "ajustar a caixa: modelo");
     const escolhido = await esperar(() => {
       const m = menuDoGatilho();
@@ -442,7 +465,8 @@
     // A lista pode fechar o menu inteiro: abre de novo e confere.
     const m = await abrir();
     const s = m && seletorDeModelo(m);
-    return [`modelo: ${s && re.test(textoSemIcone(s)) ? "escolhido" : "cliquei, mas não vi escolhido"}`];
+    if (!(s && re.test(textoSemIcone(s)))) throw new Error(`modelo: não confirmei “${nome}”`);
+    return ["modelo: escolhido"];
   }
 
   // ── anexos e texto ────────────────────────────────────────────────────────────────────────────────────────

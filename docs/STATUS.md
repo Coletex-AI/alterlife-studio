@@ -35,6 +35,21 @@ dispositivo registrados como limitações).
 
 ## Etapa atual
 
+### Complemento isolado de revisão da extensão — 03/10/2026
+
+Preparado por Codex sobre `c12dc6f`, sem aplicar na cópia de trabalho do Claude. A troca automática e a leitura de
+Frames com ícones implementadas pelo Claude foram preservadas. O complemento recusa ajuste com texto/referências
+já presentes, parâmetros inválidos, opções desabilitadas/ambíguas e cliques sem confirmação; impede ajustes
+simultâneos, fecha o menu e invalida o cache mesmo em falha. `fresh` passa a forçar leitura nova também para imagens;
+o painel usa leitura atual e propaga falhas do ajuste. Manifesto `.10` para distinguir a versão complementar.
+
+Verificação executada na cópia isolada: **243 testes da interface passaram (30 arquivos)**, typecheck passou,
+sintaxe dos dois scripts e `git diff --check` passaram. Os 15 testes adicionais usam DOM simulado e as funções do
+painel. O simulador emite avisos existentes sobre `scrollTo`; nenhum teste falhou. **Flow real não validado nesta
+revisão; nada gerado, nenhuma aprovação de mídia, nenhum crédito gasto.** A integração deve preservar alterações
+posteriores do Claude. A extensão ainda prepara a caixa nas leituras periódicas de filas prontas, mas agora recusa
+ajuste se ela estiver ocupada; a política de quando preparar uma fila fica para uma mudança própria.
+
 - **Etapa 0 — concluída.** **Etapa 1 — concluída e validada pelo usuário no Windows.**
 - **Atualizador Windows** (`baixar-ou-atualizar.bat`): entregue e corrigido (código de saída pelo `cmd.exe`). **A
   correção foi verificada pelo usuário no Windows: os 38 testes de `tests/test_atualizador.py` passaram, inclusive
