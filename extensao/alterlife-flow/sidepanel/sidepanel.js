@@ -231,6 +231,7 @@
         desenharVinculo();
         situacao("Vinculada ao AlterLife Studio.", "ok");
         registrar("Vínculo autorizado no estúdio em " + p.estudio + ".", "ok");
+        await ligarEscutaSePreferida();
         return;
       }
     } catch (e) {
@@ -265,6 +266,7 @@
       $("codigo").value = "";
       situacao("Vinculada com sucesso.");
       registrar("Vínculo estabelecido com " + validado.url + ".", "ok");
+      await ligarEscutaSePreferida();
     } catch (e) {
       situacao(e.message, "erro");
       registrar(e.message, "erro");
@@ -287,9 +289,14 @@
       try {
         await batimento(flow);
         registrar("Conexão ativa com o estúdio restabelecida.", "ok");
+        await ligarEscutaSePreferida();
       } catch (e) {
         // 401: o vínculo foi desfeito no estúdio. Não se vincula de novo sozinha: a pessoa clica em Conectar.
-        if (e.status !== 401) situacao(e.message, "erro");
+        // Outro erro (estúdio reiniciando, por exemplo): a escuta liga assim mesmo e tenta de novo a cada rodada.
+        if (e.status !== 401) {
+          situacao(e.message, "erro");
+          await ligarEscutaSePreferida();
+        }
       }
     } else if (salvo.pedido) {
       // Painel reaberto com um pedido ainda em espera: continua esperando a autorização.
@@ -501,9 +508,13 @@
       .every((k) => expected[k] == null || String(lido[k] ?? "") === String(expected[k]));
   }
 
-  /** Lê a caixa; se não bate com a fila, ajusta pelo menu e lê de novo. */
-  async function lerOuAjustar(expected, flow, prefixo = "") {
-    let r = await naAba(flow.aba, { type: "AL_DIR_SETTINGS", fresh: true });
+  /**
+   * Lê a caixa; se não bate com a fila, ajusta pelo menu e lê de novo. `fresco`: abre o menu para ler (antes de enviar);
+   * a leitura periódica de uma fila pronta passa `false` e reaproveita a última leitura com o gatilho igual, para o
+   * menu não abrir a cada 20 s — o envio sempre lê de novo.
+   */
+  async function lerOuAjustar(expected, flow, prefixo = "", fresco = true) {
+    let r = await naAba(flow.aba, { type: "AL_DIR_SETTINGS", fresh: fresco });
     if (expected && (!r.ok || !caixaConfere(r.settings, expected))) {
       const ajuste = await ajustarCaixa(expected, flow, prefixo);
       if (!ajuste.ok) return ajuste;
@@ -514,7 +525,7 @@
 
   /** Ajusta a caixa ao que a fila pede, se preciso, e LÊ (configurações, Agente, custo) para o estúdio conferir. */
   async function lerCaixa(pedido, flow) {
-    const r = await lerOuAjustar(pedido.expected, flow);
+    const r = await lerOuAjustar(pedido.expected, flow, "", false);
     const corpo = r.ok
       ? {
           settings_seen: r.settings, agent_on: r.agent_on, cost_credits: r.cost_credits,
@@ -831,15 +842,26 @@
     registrar("Desconectada do estúdio.", "aviso");
   });
 
+  /** Liga a escuta da fila (nada é enviado sem “Iniciar” no estúdio). */
+  function ligarEscuta() {
+    if (!$("conectar") || estado.conectado) return;
+    $("conectar").checked = true;
+    estado.conectado = true;
+    atualizarFilaBadge(true);
+    situacao("Escutando a fila…");
+    agendar(0);
+  }
+
+  /** Escuta ligada por padrão; só fica desligada se a pessoa desligou (guardado). */
+  async function ligarEscutaSePreferida() {
+    const { escuta } = await chrome.storage.local.get(["escuta"]);
+    if (escuta !== false && estado.token) ligarEscuta();
+  }
+
   $("conectar")?.addEventListener("change", (e) => {
-    if (e.target.checked) {
-      estado.conectado = true;
-      atualizarFilaBadge(true);
-      situacao("Escutando a fila…");
-      agendar(0);
-    } else {
-      desconectar();
-    }
+    chrome.storage.local.set({ escuta: e.target.checked });
+    if (e.target.checked) ligarEscuta();
+    else desconectar();
   });
 
   $("limpar-log")?.addEventListener("click", () => {

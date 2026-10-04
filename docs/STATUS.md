@@ -35,7 +35,32 @@ dispositivo registrados como limitações).
 
 ## Etapa atual
 
-### Complemento isolado de revisão da extensão — 03/10/2026
+### Extensão 1.5.3-alterlife.11 — caixa ajustada sozinha, escuta ligada por padrão (03/10/2026)
+
+**Pedidos do usuário:**
+- a extensão troca modelo e tipo de geração sem intervenção dele;
+- a escuta da fila vem ligada ao carregar. Antes abria “Pausada”.
+
+**Situação:** commits locais, sem push. Testado só em DOM simulado; **no Flow real, a conferir**. Nada gerado.
+
+- **`c12dc6f` (Claude):** ajuste da caixa pelo menu do gatilho quando a leitura não confere com a fila (antes de
+  iniciar e antes de cada envio). A leitura passou a ignorar ícones por ligadura: “crop_free Frames” não era lido
+  no Flow real, e o vídeo da 07 ficou parado por isso (o estúdio recusou iniciar, como deve).
+- **`cb658ea` (Codex, revisado e integrado por cherry-pick do `3dffd9b`):** falha fechada. O ajuste é recusado com
+  caixa ocupada, parâmetros inválidos, opção indisponível ou ambígua e clique sem confirmação; não roda dois ajustes
+  ao mesmo tempo; o menu fecha mesmo na falha; o painel repassa o erro.
+- **Integração (Claude):**
+  - a leitura periódica (a cada 20 s, fila pronta) não força abrir o menu: reaproveita a última leitura com o
+    gatilho igual, para o menu não piscar. Antes de cada envio a leitura é sempre nova;
+  - **escuta ligada por padrão**, guardando a escolha se a pessoa desligar. Liga também com o estúdio fora do ar
+    (tenta a cada rodada). Nada é enviado sem “Iniciar” no estúdio;
+  - versão `1.5.3-alterlife.11`;
+  - testes: **243 da interface passaram**, `typecheck` e sintaxe dos scripts ok.
+- **Decisão do usuário (03/10/2026): o `hijack_bypass.js` NÃO é removido.** Fica como está. O agente não o amplia.
+  Registro do risco apontado: ele intercepta o reCAPTCHA do Flow em toda página, embora o modo direto não use os
+  caminhos que dependem dele (`AL_MINT_RECAPTCHA`, RPC).
+
+Notas da revisão do Codex (texto original):
 
 Preparado por Codex sobre `c12dc6f`, sem aplicar na cópia de trabalho do Claude. A troca automática e a leitura de
 Frames com ícones implementadas pelo Claude foram preservadas. O complemento recusa ajuste com texto/referências
