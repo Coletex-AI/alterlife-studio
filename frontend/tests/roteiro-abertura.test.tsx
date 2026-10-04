@@ -57,7 +57,10 @@ const revision = (extra: Partial<SynopsisRevision> = {}): SynopsisRevision => ({
   ...extra,
 }); // prettier-ignore
 
-const approvedView: StorySynopsisView = { project_id: PROJECT, current: revision(), approved: revision(), changes: [], needs_review: false, revisions: [revision()] };
+const approvedView: StorySynopsisView = {
+  project_id: PROJECT, current: revision(), approved: revision(), changes: [], needs_review: false,
+  shown: revision(), shown_changes: [], shown_needs_review: false, revisions: [revision()],
+}; // prettier-ignore
 
 function setup(synopsis: StorySynopsisView) {
   vi.spyOn(api, "getProject").mockResolvedValue(workspace());
@@ -100,19 +103,17 @@ describe("abertura do Roteiro", () => {
 
   it("roteiro usado mudou: precisa de revisão; registrar revisão nova com o mesmo texto não aprova nem altera roteiros", async () => {
     const user = userEvent.setup();
-    const changed: StorySynopsisView = {
-      ...approvedView,
-      changes: [{ kind: "revisao", block_id: "b2", position: 2, prompt_id: "p2", recorded_revision: 4, current_revision: 5, message: "Cena 02: roteiro na revisão 5 (a sinopse usou a 4)." }],
-      needs_review: true,
-    };
+    const change = { kind: "revisao" as const, block_id: "b2", position: 2, prompt_id: "p2", recorded_revision: 4, current_revision: 5, message: "Cena 02: roteiro na revisão 5 (a sinopse usou a 4)." };
+    const changed: StorySynopsisView = { ...approvedView, changes: [change], needs_review: true, shown_changes: [change], shown_needs_review: true };
     setup(changed);
-    const proposed = { ...approvedView, current: revision({ revision: 2, status: "proposed", status_label: "proposta", decided_by: null, decided_kind: null, decided_at: null, decision_note: null }) };
+    const two = revision({ revision: 2, status: "proposed", status_label: "proposta", decided_by: null, decided_kind: null, decided_at: null, decision_note: null });
+    const proposed = { ...approvedView, current: two, shown: two };
     const propose = vi.spyOn(api, "proposeStorySynopsis").mockResolvedValue(proposed);
     const decide = vi.spyOn(api, "decideStorySynopsis").mockResolvedValue({ ...proposed, current: revision({ revision: 2 }), approved: revision({ revision: 2 }) });
     renderApp(<ScriptOverviewPage projectId={PROJECT} />);
     const alert = await screen.findByTestId("story-synopsis-changes");
     expect(alert).toHaveTextContent("Cena 02: roteiro na revisão 5 (a sinopse usou a 4).");
-    expect(screen.getByText("precisa de revisão")).toBeInTheDocument();
+    expect(screen.getByText("aprovada · revisão 1 · precisa de revisão")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Aprovar a sinopse" })).not.toBeInTheDocument();
     await user.click(within(alert).getByRole("button", { name: /Registrar revisão nova com os roteiros atuais/ }));
     await waitFor(() =>
@@ -124,11 +125,59 @@ describe("abertura do Roteiro", () => {
   });
 
   it("sem sinopse: diz isso, sem inventar, e mantém o original sob demanda", async () => {
-    setup({ project_id: PROJECT, current: null, approved: null, changes: [], needs_review: false, revisions: [] });
+    setup({ project_id: PROJECT, current: null, approved: null, changes: [], needs_review: false, shown: null, shown_changes: [], shown_needs_review: false, revisions: [] });
     renderApp(<ScriptOverviewPage projectId={PROJECT} />);
     expect(await screen.findByTestId("story-synopsis-empty")).toHaveTextContent("Ainda não há sinopse da adaptação.");
     expect(screen.queryByTestId("story-logline")).not.toBeInTheDocument();
     expect(screen.getByTestId("story-original")).toBeInTheDocument();
+  });
+});
+
+describe("S1 (revisão do Codex de 03d3a04): o selo e o aviso descrevem o texto mostrado", () => {
+  const rejected = revision({ revision: 2, synopsis: "Outra sinopse, recusada.", status: "rejected", status_label: "recusada", decision_note: "não serve", decided_by: "Coletex", decided_kind: "human" });
+  const change = { kind: "revisao" as const, block_id: "b1", position: 1, prompt_id: "p1", recorded_revision: 4, current_revision: 5, message: "Cena 01: roteiro na revisão 5 (a sinopse usou a 4)." };
+
+  it("mais nova recusada + aprovada anterior desatualizada: mostra a 1 com o aviso dela e propõe com o texto dela, sem aprovar", async () => {
+    const user = userEvent.setup();
+    setup({ project_id: PROJECT, current: rejected, approved: revision(), changes: [], needs_review: false, shown: revision(), shown_changes: [change], shown_needs_review: true, revisions: [rejected, revision()] });
+    const propose = vi.spyOn(api, "proposeStorySynopsis").mockResolvedValue(approvedView);
+    const decide = vi.spyOn(api, "decideStorySynopsis");
+    renderApp(<ScriptOverviewPage projectId={PROJECT} />);
+    expect(await screen.findByTestId("story-synopsis-text")).toHaveTextContent("uma figura encapuzada deixa duas bebês na porta");
+    expect(screen.getByText("aprovada · revisão 1 · precisa de revisão")).toBeInTheDocument();
+    expect(screen.queryByText(/revisão 2 recusada/)).not.toBeInTheDocument();
+    expect(screen.getByTestId("story-synopsis-shown")).toHaveTextContent("Mostrando a revisão 1 (aprovada). A revisão 2, mais nova, foi recusada por Coletex");
+    expect(screen.getByTestId("story-synopsis-shown")).toHaveTextContent("(nota: não serve)");
+    const alert = screen.getByTestId("story-synopsis-changes");
+    expect(alert).toHaveTextContent("O texto mostrado (revisão 1, aprovada) precisa de revisão");
+    expect(alert).toHaveTextContent("Cena 01: roteiro na revisão 5 (a sinopse usou a 4).");
+    // Histórico preservado, com a recusa e quem decidiu.
+    expect(screen.getByTestId("story-synopsis-history")).toHaveTextContent("Revisão 2 · recusada");
+    expect(screen.getByTestId("story-synopsis-history")).toHaveTextContent("decidida por Coletex")
+    await user.click(within(alert).getByRole("button", { name: /Registrar revisão nova com os roteiros atuais \(texto da revisão 1\)/ }));
+    await waitFor(() =>
+      expect(propose).toHaveBeenCalledWith(PROJECT, expect.objectContaining({ expected_revision: 2, synopsis: revision().synopsis, logline: revision().logline })),
+    );
+    expect(decide).not.toHaveBeenCalled();
+  });
+
+  it("controle: mais nova recusada + aprovada anterior ainda válida: mostra a 1 aprovada, sem aviso de revisão", async () => {
+    setup({ project_id: PROJECT, current: rejected, approved: revision(), changes: [], needs_review: false, shown: revision(), shown_changes: [], shown_needs_review: false, revisions: [rejected, revision()] });
+    renderApp(<ScriptOverviewPage projectId={PROJECT} />);
+    expect(await screen.findByText("aprovada · revisão 1")).toBeInTheDocument();
+    expect(screen.getByTestId("story-synopsis-shown")).toHaveTextContent("Mostrando a revisão 1 (aprovada)");
+    expect(screen.queryByTestId("story-synopsis-changes")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Aprovar a sinopse" })).not.toBeInTheDocument();
+  });
+
+  it("recusada sem aprovada anterior: nenhum texto mostrado, o selo diz isso", async () => {
+    const only = revision({ revision: 1, status: "rejected", status_label: "recusada" });
+    setup({ project_id: PROJECT, current: only, approved: null, changes: [], needs_review: false, shown: null, shown_changes: [], shown_needs_review: false, revisions: [only] });
+    renderApp(<ScriptOverviewPage projectId={PROJECT} />);
+    expect(await screen.findByTestId("story-synopsis-empty")).toHaveTextContent("A última revisão da sinopse foi recusada e não há outra aprovada.");
+    expect(screen.getByText("revisão 1 recusada · nenhuma aprovada")).toBeInTheDocument();
+    expect(screen.queryByTestId("story-synopsis-text")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("story-synopsis-changes")).not.toBeInTheDocument();
   });
 });
 

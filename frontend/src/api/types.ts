@@ -1400,6 +1400,10 @@ export interface StorySynopsisView {
   /** Roteiros que mudaram desde a revisão mais nova: a sinopse precisa de revisão. */
   changes: SynopsisSourceChange[];
   needs_review: boolean;
+  /** O texto que a abertura mostra (a mais nova; se recusada, a aprovada anterior) e a validade DELE (revisão S1). */
+  shown?: SynopsisRevision | null;
+  shown_changes?: SynopsisSourceChange[];
+  shown_needs_review?: boolean;
   revisions: SynopsisRevision[];
 }
 

@@ -25,12 +25,23 @@ function minutes(us: number) {
   return `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, "0")} s`;
 }
 
+/** O texto mostrado: a mais nova; se ela foi recusada, a aprovada anterior (se houver). A API manda `shown` e a
+ * validade dele; respostas antigas (sem `shown`) caem na mesma regra, sem conferir as fontes. */
+function shownOf(view: StorySynopsisView | null): { shown: SynopsisRevision | null; changes: StorySynopsisView["changes"]; stale: boolean } {
+  if (!view?.current) return { shown: null, changes: [], stale: false };
+  if (view.shown !== undefined) return { shown: view.shown ?? null, changes: view.shown_changes ?? [], stale: !!view.shown_needs_review };
+  const shown = view.current.status === "rejected" ? view.approved : view.current;
+  return { shown, changes: shown === view.current ? view.changes : [], stale: shown === view.current && view.needs_review };
+}
+
+/** O selo descreve o TEXTO MOSTRADO (revisão S1 do Codex): qual revisão, o estado dela e se ela precisa de revisão. */
 function SynopsisStatus({ view }: { view: StorySynopsisView }) {
   const current = view.current!;
-  if (view.needs_review) return <span className="ws-badge ws-badge--warn">precisa de revisão</span>;
-  if (current.status === "approved") return <span className="ws-badge ws-badge--ok">aprovada · revisão {current.revision}</span>;
-  if (current.status === "rejected") return <span className="ws-badge ws-badge--danger">revisão {current.revision} recusada</span>;
-  return <span className="ws-badge ws-badge--purple">proposta · revisão {current.revision} · aguarda decisão</span>;
+  const { shown, stale } = shownOf(view);
+  if (!shown) return <span className="ws-badge ws-badge--danger">revisão {current.revision} recusada · nenhuma aprovada</span>;
+  const label = shown.status === "approved" ? `aprovada · revisão ${shown.revision}` : shown.status === "proposed" ? `proposta · revisão ${shown.revision} · aguarda decisão` : `revisão ${shown.revision} recusada`;
+  if (stale) return <span className="ws-badge ws-badge--warn">{label} · precisa de revisão</span>;
+  return <span className={cx("ws-badge", shown.status === "approved" ? "ws-badge--ok" : "ws-badge--purple")}>{label}</span>;
 }
 
 export function StoryOpening({
@@ -61,8 +72,10 @@ export function StoryOpening({
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
   const current = synopsis?.current ?? null;
-  // O texto mostrado: a revisão mais nova, se aprovada ou proposta; recusada, a última aprovada (se houver).
-  const shown: SynopsisRevision | null = current?.status === "rejected" ? (synopsis?.approved ?? null) : current;
+  // O texto mostrado: a revisão mais nova, se aprovada ou proposta; recusada, a última aprovada (se houver). A
+  // validade é a DO TEXTO MOSTRADO, pelas fontes dele (revisão S1).
+  const { shown, changes: shownChanges, stale: shownStale } = shownOf(synopsis);
+  const olderShown = !!shown && !!current && shown.revision !== current.revision;
   const scenes = pipeline.scenes;
   const entries = board.entries;
   const total = scenes.reduce((sum, s) => sum + (entries.find((e) => e.block_id === s.block_id)?.prompt?.fields.planned_duration_us || s.end_us - s.start_us), 0);
@@ -127,6 +140,13 @@ export function StoryOpening({
             {shown.status === "approved" && ` · aprovada por ${who(shown.decided_by, shown.decided_kind)} em ${formatDateTime(shown.decided_at!)}`}
             {shown.decision_note ? ` · nota: ${shown.decision_note}` : ""}
           </p>
+          {olderShown && current && (
+            <p className="ws-meta-note pipeline-warn" data-testid="story-synopsis-shown">
+              Mostrando a revisão {shown.revision} ({shown.status_label}). A revisão {current.revision}, mais nova, foi {current.status_label}
+              {current.decided_by ? ` por ${who(current.decided_by, current.decided_kind)} em ${formatDateTime(current.decided_at!)}` : ""}
+              {current.decision_note ? ` (nota: ${current.decision_note})` : ""} — o texto dela fica no histórico.
+            </p>
+          )}
         </div>
       ) : (
         <p className="ws-hint" data-testid="story-synopsis-empty">
@@ -134,11 +154,12 @@ export function StoryOpening({
         </p>
       )}
 
-      {synopsis?.needs_review && current && (
+      {shownStale && shown && current && (
         <div className="ws-refs__warning" role="alert" data-testid="story-synopsis-changes">
-          <TriangleAlert aria-hidden="true" size={13} /> <strong>A sinopse precisa de revisão:</strong> roteiros usados mudaram depois da revisão {current.revision}.
+          <TriangleAlert aria-hidden="true" size={13} /> <strong>O texto mostrado (revisão {shown.revision}, {shown.status_label}) precisa de revisão:</strong> roteiros
+          usados por ele mudaram depois.
           <ul style={{ margin: "4px 0 4px 18px" }}>
-            {synopsis.changes.map((c) => (
+            {shownChanges.map((c) => (
               <li key={`${c.kind}:${c.block_id}`}>{c.message}</li>
             ))}
           </ul>
@@ -148,12 +169,19 @@ export function StoryOpening({
             disabled={busy}
             onClick={() =>
               void run(
-                () => api.proposeStorySynopsis(projectId, { expected_revision: current.revision, logline: current.logline, synopsis: current.synopsis, source_map: current.source_map, note: "Mesmo texto, conferido com os roteiros atuais." }),
+                () =>
+                  api.proposeStorySynopsis(projectId, {
+                    expected_revision: current.revision,
+                    logline: shown.logline,
+                    synopsis: shown.synopsis,
+                    source_map: shown.source_map,
+                    note: `Mesmo texto da revisão ${shown.revision}, conferido com os roteiros atuais.`,
+                  }),
                 "Revisão nova da sinopse registrada com os roteiros atuais (aguarda decisão).",
               )
             }
           >
-            Registrar revisão nova com os roteiros atuais (mesmo texto)
+            Registrar revisão nova com os roteiros atuais (texto da revisão {shown.revision})
           </button>{" "}
           <span className="ws-meta-note">Se o texto precisar mudar, a revisão nova é proposta com o texto novo.</span>
         </div>

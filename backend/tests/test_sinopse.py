@@ -146,3 +146,89 @@ def test_revisao_esperada_errada_nao_grava(settings, db, store, piloto):  # noqa
     assert [
         r["revision"] for r in client.get(f"/api/projects/{piloto}/story-synopsis").json()["revisions"]
     ] == [1]
+
+
+# ------------------------------------------------------------------ S1 (revisão do Codex de 03d3a04): o que é mostrado
+
+
+def _propor(client, project, expected, **extra):
+    answer = client.post(
+        f"/api/projects/{project}/story-synopsis", json={"expected_revision": expected, **TEXT, **extra}
+    )
+    assert answer.status_code == 201, answer.text
+    return answer.json()
+
+
+def _decidir(client, project, revision, decision, note=None):
+    answer = client.post(f"/api/projects/{project}/story-synopsis/decision",
+                         json={"expected_revision": revision, "decision": decision, "note": note})  # fmt: skip
+    assert answer.status_code == 200, answer.text
+    return answer.json()
+
+
+def test_s1_recusada_mostra_a_aprovada_anterior_e_confere_as_fontes_dela(settings, db, store, piloto):  # noqa: F811
+    """Aprovada 1 sobre o roteiro rev. N; o roteiro muda; a 2 (com as fontes atuais) é recusada. A abertura mostra a 1
+    — e a 1 precisa de revisão, embora a 2 (mais nova) esteja em dia com os roteiros."""
+    one = _criar_aprovado(db, store, piloto, 1)
+    client = _client(settings)
+    _propor(client, piloto, 0)
+    _decidir(client, piloto, 1, "approved", "texto aprovado")
+    update_prompt(db, one.id, one.revision, PromptFieldsPatch(camera="Outra câmera."), "Coletex")
+    _propor(client, piloto, 1, synopsis="Outra sinopse, recusada.")
+    view = _decidir(client, piloto, 2, "rejected", "não serve")
+    # A mais nova (recusada) foi feita sobre os roteiros atuais: ela não precisa de revisão...
+    assert (
+        view["current"]["revision"] == 2
+        and view["current"]["status"] == "rejected"
+        and view["needs_review"] is False
+    )
+    # ...mas o texto mostrado é o da aprovada 1, e as fontes DELA mudaram.
+    assert (
+        view["shown"]["revision"] == 1
+        and view["shown"]["status"] == "approved"
+        and view["shown"]["synopsis"] == TEXT["synopsis"]
+    )
+    assert view["shown_needs_review"] is True
+    assert [
+        (c["kind"], c["position"], c["recorded_revision"], c["current_revision"])
+        for c in view["shown_changes"]
+    ] == [("revisao", 1, one.revision, one.revision + 1)]
+    # Nada aprovado sozinho; autoria, recusa e histórico preservados; a recusada não se decide de novo.
+    assert view["approved"]["revision"] == 1 and view["approved"]["decision_note"] == "texto aprovado"
+    assert [(r["revision"], r["status"], r["author"], r["decided_by"]) for r in view["revisions"]] == [
+        (2, "rejected", "Revisor de teste", "Revisor de teste"),
+        (1, "approved", "Revisor de teste", "Revisor de teste"),
+    ]
+    again = client.post(
+        f"/api/projects/{piloto}/story-synopsis/decision",
+        json={"expected_revision": 2, "decision": "approved"},
+    )
+    assert again.status_code == 422 and again.json()["detail"]["code"] == "synopsis_decided"
+
+
+def test_s1_controle_aprovada_anterior_ainda_valida(settings, db, store, piloto):  # noqa: F811
+    _criar_aprovado(db, store, piloto, 1)
+    client = _client(settings)
+    _propor(client, piloto, 0)
+    _decidir(client, piloto, 1, "approved")
+    _propor(client, piloto, 1, synopsis="Outra sinopse, recusada.")
+    view = _decidir(client, piloto, 2, "rejected")
+    assert (
+        view["shown"]["revision"] == 1 and view["shown_needs_review"] is False and view["shown_changes"] == []
+    )
+    assert view["current"]["revision"] == 2 and view["needs_review"] is False
+
+
+def test_s1_recusada_sem_aprovada_anterior_nao_mostra_texto(settings, db, store, piloto):  # noqa: F811
+    one = _criar_aprovado(db, store, piloto, 1)
+    client = _client(settings)
+    _propor(client, piloto, 0)
+    view = _decidir(client, piloto, 1, "rejected")
+    assert view["shown"] is None and view["approved"] is None
+    assert view["shown_changes"] == [] and view["shown_needs_review"] is False
+    # Mesmo com o roteiro mudando depois, nada é mostrado como válido nem aprovado.
+    update_prompt(db, one.id, one.revision, PromptFieldsPatch(camera="Outra câmera."), "Coletex")
+    later = client.get(f"/api/projects/{piloto}/story-synopsis").json()
+    assert (
+        later["shown"] is None and later["needs_review"] is True and later["current"]["status"] == "rejected"
+    )

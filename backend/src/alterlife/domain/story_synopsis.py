@@ -86,6 +86,16 @@ class StorySynopsisView(BaseModel):
         description="Roteiros que mudaram desde a revisão mais nova (vazio = a sinopse está em dia com os roteiros)."
     )
     needs_review: bool
+    shown: SynopsisRevision | None = Field(
+        default=None,
+        description="O texto que a abertura mostra: a revisão mais nova; se ela foi recusada, a aprovada mais nova "
+        "(se houver). Pode ser uma revisão diferente de `current` (revisão S1 do Codex, 04/10/2026).",
+    )
+    shown_changes: list[SourceChange] = Field(
+        default_factory=list,
+        description="Roteiros que mudaram desde a revisão MOSTRADA (conferidos pelas fontes dela, não da mais nova).",
+    )
+    shown_needs_review: bool = False
     revisions: list[SynopsisRevision] = Field(
         description="Todas as revisões, da mais nova para a mais antiga."
     )

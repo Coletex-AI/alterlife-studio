@@ -84,11 +84,18 @@ def synopsis_view(db: Database, project_id: str) -> StorySynopsisView:
         project_row(conn, project_id)
         revisions = [_revision(r) for r in _rows(conn, project_id)]
         current = revisions[0] if revisions else None
+        approved = next((r for r in revisions if r.status == "approved"), None)
+        # A mais nova decide a proposta/aprovação; a MOSTRADA é a mais nova, ou a aprovada anterior quando a mais nova
+        # foi recusada. Cada uma é conferida pelas próprias fontes (revisão S1 do Codex, 04/10/2026).
+        shown = approved if current is not None and current.status == "rejected" else current
         changes = _changes(conn, project_id, current.sources) if current else []
-    approved = next((r for r in revisions if r.status == "approved"), None)
+        shown_changes = (
+            changes if shown is current else (_changes(conn, project_id, shown.sources) if shown else [])
+        )
     return StorySynopsisView(
         project_id=project_id, current=current, approved=approved, changes=changes,
-        needs_review=bool(changes), revisions=revisions,
+        needs_review=bool(changes), shown=shown, shown_changes=shown_changes,
+        shown_needs_review=bool(shown_changes), revisions=revisions,
     )  # fmt: skip
 
 
