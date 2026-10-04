@@ -111,8 +111,10 @@ def _send(ext, task, seen, cost):
 
 
 def _anexo(ref) -> str:
-    """Id simulado da mídia no Flow: um por conteúdo (no Flow, o mesmo id nunca é de duas imagens)."""
-    return f"anexo-{ref['sha256'][:12]}"
+    """Id da mídia no anexo, como a extensão faz: a mídia conhecida preferida (reuso, sem subir cópia); sem mídia
+    conhecida, um id simulado por conteúdo (no Flow, o mesmo id nunca é de duas imagens)."""
+    known = ref.get("known_media") or []
+    return known[0]["file_id"] if known else f"anexo-{ref['sha256'][:12]}"
 
 
 def _prepare(ext, task, seen, cost):
@@ -136,7 +138,7 @@ def _prepare(ext, task, seen, cost):
 
 def _results(ext, task, key, text):
     url = f"pacotes/tentativas/{task['attempt_id']}/resultados"
-    seen = {"key": key, "edit_id": "ed-1", "file_id": "arq-1", "history_text": text,
+    seen = {"key": key, "edit_id": f"ed-{key}", "file_id": f"arq-{key}", "history_text": text,
             "history_ref_count": len(task["references"]),
             "history_ref_ids": [_anexo(r) for r in task["references"]]}  # fmt: skip
     decision = ext.post(url, {"results": [seen], "done": True}).json()
@@ -146,7 +148,9 @@ def _results(ext, task, key, text):
 
 def _deliver(client, ext, task, key, data):
     files = f"/api/ponte/pacotes/tentativas/{task['attempt_id']}/arquivos"
-    got = client.post(files, content=data, headers=ext.headers(**{"x-opcao": key, "x-arquivo-id": "arq-1"}))
+    got = client.post(
+        files, content=data, headers=ext.headers(**{"x-opcao": key, "x-arquivo-id": f"arq-{key}"})
+    )
     assert got.status_code in (200, 201), got.text
     assert ext.post(f"pacotes/tentativas/{task['attempt_id']}/concluir").json()["state"] == "done"
     return got.json()
@@ -304,7 +308,7 @@ def test_quadro_aprovado_vira_inicio_do_video_em_frames_com_custo_e_contrato(
     # Vídeo: o Flow não mostra o arquivo no editor; o navegador baixa pelo menu e a extensão manda o CAMINHO.
     _video(tmp_path / "ok.mp4", "720x1280", 4)
     url = f"/api/ponte/pacotes/tentativas/{task['attempt_id']}/arquivo-baixado"
-    got = client.post(url, json={"path": str(tmp_path / "ok.mp4"), "option": "video-1", "file_id": "arq-1"},
+    got = client.post(url, json={"path": str(tmp_path / "ok.mp4"), "option": "video-1", "file_id": "arq-video-1"},
                       headers=ext.headers())  # fmt: skip
     assert got.status_code in (200, 201), got.text
     assert ext.post(f"pacotes/tentativas/{task['attempt_id']}/concluir").json()["state"] == "done"

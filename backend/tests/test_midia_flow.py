@@ -332,3 +332,56 @@ def test_escolha_manual_e_tempo_esgotado_continuam_recuperaveis(settings, db, st
     skipped = client.post(f"/api/filas-pacote/{run['id']}/itens/{item['id']}/acao",
                           json={"action": "skip", "expected_revision": run["revision"]}).json()  # fmt: skip
     assert skipped["items"][0]["state"] == "skipped"  # cancelar o item
+
+
+# ------------------------------------------------------------------ Tarefa 8: resultado gerado vira mídia conhecida
+
+
+def test_resultado_de_imagem_vira_midia_gerada_preferida_e_a_proxima_tarefa_a_reusa(
+    settings, db, store, piloto
+):  # noqa: F811
+    from test_biblioteca import png
+    from test_fila_cenas import IMAGE, _anexo, _cena, _export, _queue, _send, _start
+    from test_fila_flow import FLOW_PROJECT
+
+    client, ext, prompt = _cena(settings, db, store, piloto)
+    frame = _export(client, piloto, media_kind="image", frame="inicio", block_ids=[prompt.block_id])
+    run = _queue(client, ext, piloto, frame, "scene_image", IMAGE, 0)
+    assert _start(client, run).status_code == 200
+    task = ext.post("pacotes/proxima").json()["task"]
+    _send(ext, task, IMAGE, 0)
+    seen = {"key": "q-1", "edit_id": "ed-1", "file_id": "arq-0001", "history_text": task["text"],
+            "history_ref_count": len(task["references"]), "title": "Green six opens the door",
+            "history_ref_ids": [_anexo(r) for r in task["references"]]}  # fmt: skip
+    decision = ext.post(
+        f"pacotes/tentativas/{task['attempt_id']}/resultados", {"results": [seen], "done": True}
+    )
+    assert decision.json()["decision"] == "download", decision.text
+    data = png(768, 1376, (10, 200, 10))
+    got = client.post(f"/api/ponte/pacotes/tentativas/{task['attempt_id']}/arquivos", content=data,
+                      headers=ext.headers(**{"x-opcao": "q-1", "x-arquivo-id": "arq-0001"}))  # fmt: skip
+    assert got.status_code in (200, 201), got.text
+    with db.read() as conn:
+        group = media_group(conn, FLOW_PROJECT, got.json()["sha256"])
+    assert [(m.file_id, m.origin, m.flow_title, m.edit_id, m.preferred, m.source) for m in group] == [
+        ("arq-0001", "gerada", "Green six opens the door", "ed-1", True, "resultado")
+    ]
+    # O quadro final parte do inicial aprovado: a tarefa já traz a ORIGINAL gerada no Flow (reuso, sem subir cópia).
+    still = next(
+        r
+        for r in client.get(f"/api/projects/{piloto}/flow/results").json()
+        if r["id"] == got.json()["result_id"]
+    )
+    ok = client.post(f"/api/flow-results/{still['id']}/decision", json={
+        "expected_revision": still["revision"], "decision": "provisional", "note": "quadro ok"})  # fmt: skip
+    assert ok.status_code == 200, ok.text
+    assert ext.post("pacotes/proxima").json()["action"] in ("wait", "probe")
+    end = _export(client, piloto, media_kind="image", frame="fim", block_ids=[prompt.block_id])
+    run = _queue(client, ext, piloto, end, "scene_image", IMAGE, 0)
+    assert _start(client, run).status_code == 200
+    task = ext.post("pacotes/proxima").json()["task"]
+    first = task["references"][0]
+    assert first["sha256"] == got.json()["sha256"]
+    assert first["known_media"] == [
+        {"file_id": "arq-0001", "title": "Green six opens the door", "origin": "gerada", "preferred": True}
+    ]

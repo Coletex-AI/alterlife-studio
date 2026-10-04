@@ -1451,8 +1451,8 @@ def report_results(
             r = seen_keys[key]
             conn.execute(
                 "INSERT INTO asset_attempt_options (attempt_id, option_key, ordinal, edit_id, file_id, history_check, "
-                "created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                (attempt_id, key, ordinal, r.edit_id, r.file_id, "confere", now),
+                "created_at, flow_title) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (attempt_id, key, ordinal, r.edit_id, r.file_id, "confere", now, r.title),
             )
         message = (f"{len(keys)} resultado(s) novo(s) conferido(s) no histórico (texto completo e anexos)"
                    + (f"; {'; '.join(notes)}" if notes else "") + ".")  # fmt: skip
@@ -1640,6 +1640,26 @@ def deliver_option(db: Database, store: MediaStore, link_id: str, attempt_id: st
             (result_id, name, sha, width, height, mime, utc_now(),
              dumps({"ok": contract[0], "text": contract[1]}) if contract else None, attempt_id, option_key),
         )  # fmt: skip
+        # Imagem gerada no Flow: passa a ser mídia conhecida daquele conteúdo no projeto do Flow (a original, que a
+        # fila reusa pelo id em vez de subir uma cópia).
+        option_row = conn.execute(
+            "SELECT * FROM asset_attempt_options WHERE attempt_id = ? AND option_key = ?",
+            (attempt_id, option_key),
+        ).fetchone()
+        attempt_row = conn.execute("SELECT * FROM asset_attempts WHERE id = ?", (attempt_id,)).fetchone()
+        _, run_row = _item_run(conn, attempt_row)
+        flow_project = attempt_row["flow_project"] or run_row["flow_project"]
+        if (mime or "").startswith("image/") and option_row["file_id"] and flow_project:
+            try:
+                record_media(conn, project_id=run_row["project_id"], flow_project=flow_project,
+                             file_id=option_row["file_id"], sha256=sha, origin="gerada", source="resultado",
+                             now=utc_now(), attempt_id=attempt_id, result_id=result_id, edit_id=option_row["edit_id"],
+                             flow_title=option_row["flow_title"])  # fmt: skip
+            except (
+                InvalidOperation
+            ) as conflict:  # o resultado está importado; só o vínculo fica de fora, com o motivo
+                record_history(conn, run_row["project_id"], "flow_media_conflict", conflict.message, ACTOR,
+                               subject_type="asset_run", subject_id=run_row["id"])  # fmt: skip
         conn.execute(
             "UPDATE asset_attempts SET state = 'retrieving', updated_at = ? WHERE id = ?",
             (utc_now(), attempt_id),

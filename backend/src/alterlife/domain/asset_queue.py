@@ -417,6 +417,11 @@ class AssetResultSeen(BaseModel):
     )
     history_ref_count: int | None = Field(default=None, ge=0)
     history_ref_ids: list[str] | None = Field(default=None, max_length=10)
+    title: str | None = Field(
+        default=None,
+        max_length=300,
+        description="Título do bloco na grade do Flow (rodapé), para buscar depois.",
+    )
 
 
 class AssetResultsReport(BaseModel):
