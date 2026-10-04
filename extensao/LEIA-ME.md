@@ -3,7 +3,7 @@
 | Pasta | O que é |
 | --- | --- |
 | [`original/ELTON-FLOW-v1.5.3/`](original/ELTON-FLOW-v1.5.3/) | Cópia **intacta** da ELTON FLOW 1.5.3, de [Elton Machado](https://www.youtube.com/@eltonmachadoIA), como veio no pacote do usuário (`integracao-flow-1.5.3-para-claude.zip`). Os SHA-256 de cada arquivo estão em [`original/ELTON-FLOW-v1.5.3.sha256`](original/ELTON-FLOW-v1.5.3.sha256) e o `.gitattributes` guarda os bytes como estão. Não é a pasta "v2" do usuário (aquela é a versão 1.3.4). |
-| [`alterlife-flow/`](alterlife-flow/) | **AlterLife Flow 1.5.3-alterlife.23**: versão adaptada, num lugar separado, que fala com o estúdio. É a que se instala para usar a fila e a inspeção da tela. |
+| [`alterlife-flow/`](alterlife-flow/) | **AlterLife Flow 1.5.3-alterlife.24**: versão adaptada, num lugar separado, que fala com o estúdio. É a que se instala para usar a fila e a inspeção da tela. |
 
 **Navegador:** por enquanto, o caminho é a extensão no **Microsoft Edge**, onde a conta do Flow já está logada.
 - **CDP fora:** o Google recusa o login no perfil separado do Chrome que o modo CDP pede.
@@ -107,6 +107,20 @@ vincular de novo.
    ou peça **Nova tentativa** e clique em **Continuar**.
 8. Um envio em andamento fica com quem o enviou. Se a extensão (ou o Chrome) que enviou sumiu, **Procurar de novo**
    libera a busca para outro consumidor da mesma fila, sem reenviar.
+
+## Clique de fallback conferido — versão 1.5.3-alterlife.24 (04/10/2026)
+
+**Situação:** implementado e testado só em simulação (revisão Codex de `4157cce`, R1-F). **Não observado no Flow
+real.**
+
+- **Antes do clique, nova conferência.** Quando o Enter não dá sinal de aceite, a extensão relê os anexos (ids,
+  posições e funções) **antes** do clique em “Iniciar geração”.
+- **Anexos mudaram depois do Enter:** imagem trocada, ordem invertida ou Início/Fim trocados.
+  - A extensão **não clica**.
+  - Como o Enter já tinha sido tentado, o resultado é **incerto**, não “nada enviado”: a fila procura o resultado sem
+    reenviar.
+- **Caixa intacta:** o clique de fallback continua como antes.
+- **Aceite logo depois do Enter:** nenhum clique.
 
 ## Conferência final dos anexos — versão 1.5.3-alterlife.23 (04/10/2026)
 

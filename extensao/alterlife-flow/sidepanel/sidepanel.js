@@ -766,6 +766,12 @@
       situacao(`${tarefa.file_prefix}: o Flow não aceitou o envio; nada foi enviado.`, "erro");
       mostrarTarefa(tarefa, "Não aceito pelo Flow (nada enviado).");
       return;
+    } else if (envio.incerto) {
+      // R1-F: os anexos mudaram depois do Enter e o clique de fallback NÃO foi feito. O Enter já tinha sido tentado:
+      // não é “nada enviado” — a fila procura o resultado sem reenviar (e fica incerta se nada aparecer).
+      registrar(`${tarefa.file_prefix}: ${envio.motivo}; vou procurar o resultado sem reenviar.`, "erro");
+      situacao(`${tarefa.file_prefix}: os anexos mudaram depois do Enter; não cliquei de novo. Procurando o resultado (sem reenviar).`, "aviso");
+      mostrarTarefa(tarefa, "Anexos mudaram depois do Enter: sem novo clique; procurando o resultado.");
     } else registrar(`${tarefa.file_prefix}: ${envio.motivo || "sem sinal de aceite"}; vou procurar sem reenviar.`, "aviso");
     await procurarPacote(Object.assign({}, tarefa, { baseline: antes.blocos }), flow);
   }

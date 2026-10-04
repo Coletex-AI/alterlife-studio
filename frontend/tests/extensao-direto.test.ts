@@ -673,3 +673,110 @@ describe("R1: leitura final dos anexos", { timeout: 60000 }, () => {
     expect(out.divergencias.filter((d: string) => /função/.test(d))).toHaveLength(2);
   });
 });
+
+// ── R1-F (revisão Codex de 4157cce): o clique de fallback depois de um Enter sem efeito ────────────────────────────
+// O clique também pode enviar: antes dele, os anexos (ids, posições, funções) são relidos. Mudaram depois do Enter →
+// sem clique; como o Enter já foi tentado, o resultado é INCERTO (nem aceito, nem “nada enviado”). Caixa intacta e sem
+// sinal de aceite → o clique de fallback continua; aceite logo depois do Enter → nenhum clique (não reenvia).
+
+describe("R1-F: clique de fallback só com os anexos conferidos de novo", { timeout: 60000 }, () => {
+  type Entrada = { tipo: string; ids: string[] };
+  const carregado = (img: Element) => {
+    Object.defineProperty(img, "complete", { value: true, configurable: true });
+    Object.defineProperty(img, "naturalWidth", { value: 768, configurable: true });
+  };
+  const idsNaCaixa = () => Array.from(document.querySelectorAll("flow-image-ingredient-chip img")).map((i) => (i as HTMLImageElement).src.split("/").pop()!);
+
+  /** Caixa com o texto do pedido e os anexos; a “entrada confiável” é simulada: `aoEnter`/`aoClique` mexem na página. */
+  function montar(chips: string, aoEnter: () => void, aoClique: () => void) {
+    const ed = document.querySelector("[contenteditable]") as HTMLElement;
+    Object.defineProperty(ed, "isContentEditable", { value: true, configurable: true });
+    ed.textContent = "pedido";
+    document.querySelector("flow-base-prompt-box")!.insertAdjacentHTML("afterbegin", chips);
+    document.querySelectorAll("flow-image-ingredient-chip img").forEach(carregado);
+    const entradas: Entrada[] = [];
+    let listener: Listener | null = null;
+    delete (globalThis as Record<string, unknown>).__alterlifeDireto;
+    new Function(SELECTORS)();
+    new Function("chrome", CODE)({
+      runtime: {
+        id: "ext",
+        onMessage: { addListener: (fn: Listener) => (listener = fn) },
+        sendMessage: async (m: any) => {
+          if (m.type === "AL_TRUSTED_INPUT") {
+            entradas.push({ tipo: m.tipo, ids: idsNaCaixa() });
+            if (m.tipo === "enter") aoEnter();
+            else if (m.tipo === "clique") aoClique();
+          }
+          return { ok: true };
+        },
+      },
+    });
+    return { listener: listener!, entradas, ed };
+  }
+  const chip = (id: string) => `<flow-image-ingredient-chip><img src="https://flow-content.google/image/${id}"></flow-image-ingredient-chip>`;
+  const dois = [{ index: 0, posicao: 0, slot: null, ids: [ID(1)] }, { index: 1, posicao: 1, slot: null, ids: [ID(2)] }];
+
+  it("troca de id durante a espera depois do Enter: nenhum clique; resultado incerto (não “nada enviado”)", async () => {
+    const { listener, entradas } = montar(`<div class="chips">${chip(ID(1))}</div>`, () => {
+      const img = document.querySelector("flow-image-ingredient-chip img") as HTMLImageElement;
+      img.src = `https://flow-content.google/image/${ID(9)}`;
+      carregado(img);
+    }, () => {});
+    const r = await call(listener, { type: "AL_DIR_SEND", text: "pedido", refs: 1, esperados: [dois[0]] });
+    expect(entradas.map((e) => e.tipo)).toEqual(["enter"]);
+    expect(r).toMatchObject({ ok: true, aceito: false, nao_aceito: false, incerto: true });
+    expect(r.divergencias.join(" ")).toMatch(/outra mídia/);
+    expect(r.motivo).toMatch(/não cliquei.*efeito é incerto/);
+  });
+
+  it("inversão dos anexos depois do Enter: nenhum clique", async () => {
+    const { listener, entradas } = montar(`<div class="chips">${chip(ID(1))}${chip(ID(2))}</div>`, () => {
+      const chips = document.querySelector(".chips")!;
+      chips.appendChild(chips.firstElementChild!);
+    }, () => {});
+    const r = await call(listener, { type: "AL_DIR_SEND", text: "pedido", refs: 2, esperados: dois });
+    expect(entradas.map((e) => e.tipo)).toEqual(["enter"]);
+    expect(r).toMatchObject({ aceito: false, nao_aceito: false, incerto: true });
+  });
+
+  it("Frames: Início e Fim trocados depois do Enter: nenhum clique", async () => {
+    const barra = `<flow-ingredient-bar><div>
+        <div><flow-image-ingredient-chip><button aria-label="Elemento de imagem"><img src="https://flow-content.google/image/${ID(1)}"></button></flow-image-ingredient-chip></div>
+        <button aria-label="Trocar o primeiro e o último frame">⇄</button>
+        <div><flow-image-ingredient-chip><button aria-label="Elemento de imagem"><img src="https://flow-content.google/image/${ID(2)}"></button></flow-image-ingredient-chip></div>
+      </div></flow-ingredient-bar>`;
+    const { listener, entradas } = montar(barra, () => {
+      const [a, b] = Array.from(document.querySelectorAll("flow-image-ingredient-chip img")) as HTMLImageElement[];
+      const fonte = a!.src;
+      a!.src = b!.src;
+      b!.src = fonte;
+    }, () => {});
+    const frames = [{ index: 0, posicao: 0, slot: "inicio", ids: [ID(1)] }, { index: 1, posicao: 1, slot: "fim", ids: [ID(2)] }];
+    const r = await call(listener, { type: "AL_DIR_SEND", text: "pedido", refs: 2, esperados: frames });
+    expect(entradas.map((e) => e.tipo)).toEqual(["enter"]);
+    expect(r).toMatchObject({ aceito: false, incerto: true });
+  });
+
+  it("caixa intacta e Enter sem efeito: o clique de fallback continua, com os anexos conferidos", async () => {
+    const { listener, entradas, ed } = montar(`<div class="chips">${chip(ID(1))}</div>`, () => {}, () => {
+      ed.textContent = ""; // o clique foi aceito: a caixa esvazia
+      document.querySelector(".chips")!.innerHTML = "";
+    });
+    const r = await call(listener, { type: "AL_DIR_SEND", text: "pedido", refs: 1, esperados: [dois[0]] });
+    expect(entradas.map((e) => e.tipo)).toEqual(["enter", "clique"]);
+    expect(entradas[1]!.ids).toEqual([ID(1)]); // clicou com a imagem conferida na caixa
+    expect(r).toMatchObject({ ok: true, aceito: true });
+    expect(r.como).toMatch(/clique/);
+  });
+
+  it("aceite logo depois do Enter: nenhum clique (não reenvia)", async () => {
+    const { listener, entradas, ed } = montar(`<div class="chips">${chip(ID(1))}</div>`, () => {
+      ed.textContent = "";
+      document.querySelector(".chips")!.innerHTML = "";
+    }, () => {});
+    const r = await call(listener, { type: "AL_DIR_SEND", text: "pedido", refs: 1, esperados: [dois[0]] });
+    expect(entradas.map((e) => e.tipo)).toEqual(["enter"]);
+    expect(r).toMatchObject({ ok: true, aceito: true });
+  });
+});

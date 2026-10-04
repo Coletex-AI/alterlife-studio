@@ -1106,6 +1106,8 @@
       texto: ed ? norm(textOf(ed)) : null, anexos: anexos(box).length, n: todos.length,
       chaves: todos.filter((b) => !b.falha).map((b) => b.key), progresso: todos.filter((b) => b.progresso).length,
       falhas: todos.filter((b) => b.falha).length, botao: habilitado(enviarBotao(box)),
+      // R1-F: os anexos pelo que SÃO (posição, função e id), não só pela quantidade.
+      anexos_ids: lerAnexos(box).map((l) => `${l.posicao}:${l.slot || "elemento"}:${l.file_id || "?"}`).join("|"),
     };  // prettier-ignore
   }
 
@@ -1122,7 +1124,7 @@
   /** Nada mudou: o mesmo texto e anexos na caixa, a mesma grade, sem progresso, o botão no mesmo estado. */
   function nadaMudou(antes) {
     const agora = retrato();
-    return agora.texto === antes.texto && agora.anexos === antes.anexos && agora.n === antes.n &&
+    return agora.texto === antes.texto && agora.anexos === antes.anexos && agora.anexos_ids === antes.anexos_ids && agora.n === antes.n &&
       agora.progresso === antes.progresso && agora.falhas === antes.falhas && agora.botao === antes.botao &&
       agora.chaves.every((k) => antes.chaves.includes(k));
   }
@@ -1206,6 +1208,19 @@
     const r1 = await confiavel("enter", ed, "enviar");
     if (!r1.ok) falhas.push("Enter: " + r1.error);
     let sinal = await esperar(() => aceitoDesde(antes), 8000, 100);
+    if (!sinal) {
+      // R1-F: o clique de fallback também é uma entrada que pode enviar — os anexos são relidos ANTES dele. Divergiram
+      // depois do Enter: não clica. Como o Enter JÁ foi tentado, o efeito é incerto (não “nada enviado”): a fila
+      // procura o resultado sem reenviar.
+      const depois = divergenciasDosAnexos(lerAnexos(caixa()), esperados);
+      if (depois.length) {
+        return {
+          ok: true, aceito: false, nao_aceito: false, incerto: true, como, divergencias: depois,
+          motivo: `depois do Enter sem sinal de aceite, os anexos da caixa mudaram (${depois.join("; ")}); não cliquei ` +
+            "em “Iniciar geração”. O Enter já tinha sido tentado: o efeito é incerto",
+        }; // prettier-ignore
+      }
+    }
     if (!sinal && nadaMudou(antes)) {
       como = "clique em “Iniciar geração” (entrada confiável)";
       const r2 = await confiavel("clique", enviarBotao(caixa()), "enviar");
