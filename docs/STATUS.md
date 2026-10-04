@@ -100,6 +100,7 @@ Regressões, todas falhando no código anterior: no backend, `test_sinopse.py` g
 - Como previsto, os pacotes do Quadro A dessas 11 cenas ficaram desatualizados, e a Esteira pede para montar de novo (isso não foi feito). A tentativa do Quadro A da 05 continua, marcada como feita sobre o roteiro anterior.
 - A sinopse ficou “precisa de revisão” nas 11 cenas. A **revisão 2** foi proposta com o mesmo texto e as fontes atuais, e **aguarda a decisão única de Coletex**; a revisão 1 aprovada continua no histórico.
 - Histórico da cópia: 1670 linhas.
+- **Sinopse revisão 2 aprovada por Coletex**, registrada pelo agente na cópia com nota: texto mantido e fontes atualizadas; a revisão 1 continua no histórico. Ela está em dia com os roteiros, e o histórico da cópia ficou em 1671 linhas. Por decisão de Coletex, nenhum pacote novo foi montado. A migração do banco real, a inspeção e os testes no Flow continuam como decisões separadas.
 
 **Banco real:** continua na v29, com 1634 linhas de histórico. A 8742 não foi reiniciada; nada foi enviado ao Flow
 nem gerado. Quando o banco real for migrado (v30 e v31), a sinopse e as propostas precisam ser gravadas de novo lá
