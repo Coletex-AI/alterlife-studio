@@ -35,6 +35,28 @@ dispositivo registrados como limitações).
 
 ## Etapa atual
 
+### Etapa visual ENCERRADA — Roteiro, Área da Cena e identidade Dramatika Studio (04/10/2026, noite)
+
+Coletex **aprovou a identidade Dramatika Studio aplicada na cópia** e encerrou a etapa visual. Ela foi validada só na cópia (8797) e não chegou ao estúdio real.
+
+**Aprovado por Coletex nesta etapa:**
+
+- organização da Área da Cena (protótipo Antigravity rev. 4);
+- apresentação do Roteiro: abertura com a sinopse da adaptação e o roteiro em sequência;
+- sinopse revisão 2 e as 11 correções dos roteiros;
+- identidade Dramatika Studio: logo, nome, slogan e cores, nos temas claro, escuro e sistema.
+
+**Pendências preservadas, cada uma para decisão separada:**
+
+1. **Migração do banco real.** A interface nova só chega à 8742 quando o estúdio real for reiniciado com o código novo, e isso também migra o banco: `start.ps1` faz backup e passa da v29 para a v31 (0030 e 0031). Depois disso, gravar de novo lá a sinopse e as correções aprovadas, com os scripts 09, 10 e 13 de `pesquisa/roteiro-cena-antigravity/`, só com autorização.
+2. **Inspeção e teste no Flow real:** reuso da mídia pelo id, Elementos e as correções R1/R2/R1-F/R1-G, que hoje estão verificadas só em simulação.
+3. **Pacotes do Quadro A desatualizados** nas 11 cenas corrigidas (05, 16, 17, 18, 19, 22, 24, 27, 28, 36 e 37). Montá-los de novo depende de decisão de Coletex; não foram montados.
+4. **Largura no celular** das páginas Estúdio (editor, 409 px em 390) e Produção (834 px em 390). O problema já existia e ficou fora desta etapa.
+5. **A marca ainda não chegou à extensão:** ela continua como “AlterLife Flow” até a reformulação dela. Os favicons definitivos dependem de avaliação nos tamanhos de uso.
+6. **Locutores incertos** nas cenas 03, 06, 07 e 08 (“Locutor não identificado”) e na 27 (“Guardiã das memórias, depois a rainha”): ficam como estão até uma decisão.
+7. **Tempo de abertura da Cena (~10 s):** depende do `GET /pipeline` (6,2 s sozinho); otimizar fica para outra etapa.
+8. **Commits só locais**, sem push.
+
 ### Identidade Dramatika Studio na cópia (04/10/2026, noite)
 
 Coletex aprovou a apresentação do Roteiro na cópia e pediu a identidade **Dramatika Studio**: logo, nome, slogan e
