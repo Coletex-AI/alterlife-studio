@@ -93,7 +93,15 @@ def _start(client, run):
         "action": "start", "expected_revision": run["revision"], "confirm_spend": True, "flow_project": FLOW_PROJECT})  # fmt: skip
 
 
+def _final(task):
+    """Leitura final dos anexos da caixa, como a extensão manda no “vou enviar” (R1): a caixa como foi preparada."""
+    return [{"index": r["index"], "sha256": r["sha256"], "file_id": _anexo(r), "position": r["index"],
+             "slot": r.get("slot")} for r in task["references"]]  # fmt: skip
+
+
 def _event(ext, task, state, **extra):
+    if state == "sending" and "attached" not in extra:
+        extra["attached"] = _final(task)
     return ext.post(f"pacotes/tentativas/{task['attempt_id']}/eventos", {"state": state, **extra}).json()
 
 

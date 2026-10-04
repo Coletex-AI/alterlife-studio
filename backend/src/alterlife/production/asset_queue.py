@@ -1114,7 +1114,9 @@ def record_event(
 ) -> AssetEventAnswer:
     now = utc_now()
     export: Source | None = None
-    if event.state == "ready_to_send":  # a conferência lê os pacotes (fora da transação de escrita)
+    # A conferência lê os pacotes (fora da transação de escrita): no preparo e de novo na autorização final do envio
+    # (R2: o quadro fixado pode ter deixado de ser o aprovado, ou o roteiro mudado, enquanto a grade era esperada).
+    if event.state in ("ready_to_send", "sending"):
         with db.read() as conn:
             _, run = _item_run(conn, _attempt(conn, attempt_id, link_id))
         export = _source_of_run(db, store, run)
@@ -1198,6 +1200,33 @@ def record_event(
                         pause="Projeto do Flow diferente do escolhido. Nada foi enviado.")  # fmt: skip
                 conn.execute("UPDATE asset_run_items SET state = 'waiting' WHERE id = ?", (item["id"],))
                 return AssetEventAnswer(ok=False, state="abandoned", abort=True, message=message)
+            # R1: a leitura FINAL dos anexos da caixa (feita logo antes deste aviso, depois da espera pela grade) passa
+            # de novo pela conferência completa — não a lista do preparo. Troca de imagem ou de ordem não segue.
+            refs = json.loads(attempt["references_json"])
+            accepted = {
+                r["index"]: {m.file_id for m in media_group(conn, run["flow_project"], r["sha256"])}
+                for r in refs
+            }
+            problems = (
+                attachment_problems(refs, event.attached, accepted)
+                if event.attached is not None
+                else ["faltou a leitura final dos anexos da caixa"]
+            )
+            if problems:
+                message = ("Na hora do envio, os anexos da caixa não conferem com o pacote: " + "; ".join(problems)
+                           + ". Nada foi enviado; a caixa é esvaziada antes da próxima tentativa.")  # fmt: skip
+                _finish(conn, attempt, "error", message, now, stage="anexos",
+                        pause="Anexos diferentes na hora do envio. Nada foi enviado.")  # fmt: skip
+                return AssetEventAnswer(ok=False, state="error", abort=True, message=message)
+            # R2: o pacote, o roteiro e os quadros fixados valem AGORA? (aprovação revogada, outro quadro aprovado,
+            # prompt ou dependência alterados, arquivo mudado). Senão, nada entra no Flow; o pacote fica como histórico.
+            reason = _problems(conn, store, run["project_id"], export, export.items.get(item["item_code"]))
+            if reason:
+                _block(conn, item, attempt_id, reason, now)
+                return AssetEventAnswer(
+                    ok=False, state="abandoned", abort=True,
+                    message=f"Na autorização do envio: {reason} Nada foi enviado.",
+                )  # fmt: skip
             # A leitura logo antes do clique (com os anexos na caixa): as configurações inteiras (o botão do vídeo não
             # mostra o modelo) e o custo — o mostrado ao iniciar e, no vídeo, o da tabela.
             if event.settings_seen is not None:

@@ -86,7 +86,15 @@ def _start(client, run):
     )
 
 
+def _final(task):
+    """Leitura final dos anexos da caixa, como a extensão manda no “vou enviar” (R1): a caixa como foi preparada."""
+    return [{"index": r["index"], "sha256": r["sha256"], "file_id": f"ref-{r['index']}", "position": r["index"],
+             "slot": r.get("slot")} for r in task["references"]]  # fmt: skip
+
+
 def _event(ext, task, state, **extra):
+    if state == "sending" and "attached" not in extra:
+        extra["attached"] = _final(task)
     return ext.post(f"pacotes/tentativas/{task['attempt_id']}/eventos", {"state": state, **extra}).json()
 
 
