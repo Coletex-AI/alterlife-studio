@@ -101,6 +101,7 @@ from ..domain.direction import (
 from ..domain.errors import DomainError, ImportRejected, InvalidOperation, PayloadTooLarge, ToolUnavailable
 from ..domain.flow_capabilities import CAPABILITIES as FLOW_CAPABILITIES
 from ..domain.flow_media import FlowMediaPreferred, FlowMediaView
+from ..domain.flow_occurrences import FlowOccurrencesView
 from ..domain.flow_queue import (
     AttemptEvent,
     BridgeRequestView,
@@ -224,7 +225,7 @@ from ..narrative.prompt_proposals import ReadingPromptsRequest, ReadingPromptsRe
 from ..narrative.titles import TitleProposal, TitlesApply, TitlesApplyResult
 from ..pipeline import service as pipeline
 from ..pipeline.service import PipelineRun, PipelineRunResult, PipelineView
-from ..production import asset_queue, bridge, flow, flow_media
+from ..production import asset_queue, bridge, flow, flow_media, flow_occurrences
 from ..production import inspection as flow_inspection
 from ..production import queue as flow_queue
 from ..production.playwright_bridge import _playwright_available, find_chrome, get_flow_pages
@@ -2230,6 +2231,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )  # fmt: skip
     def list_flow_media(project_id: str, sha256: str | None = None) -> list[FlowMediaView]:
         return flow_media.list_media(db, project_id, sha256)
+
+    @app.get(
+        "/api/projects/{project_id}/flow-occurrences", tags=["produção"], response_model=FlowOccurrencesView,
+        operation_id="list_flow_occurrences", responses=ERRORS,
+        summary="Só leitura: a última tentativa de cada operação (quadro A, quadro B, vídeo) por cena e as ocorrências "
+        "históricas do Flow (falha, incerto, Enter incerto, não aceito, não localizada)",
+    )  # fmt: skip
+    def list_flow_occurrences(project_id: str) -> FlowOccurrencesView:
+        return flow_occurrences.flow_occurrences(db, project_id)
 
     @app.post(
         "/api/flow-media/{media_id}/preferida", tags=["produção"], response_model=FlowMediaView,
