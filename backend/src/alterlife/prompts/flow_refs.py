@@ -7,7 +7,7 @@ modelo) é aplicado na EXPORTAÇÃO, que lista o que ficou de fora — nada é c
 
 Sem escolha manual vale a escolha automática, por importância narrativa: primeiro uma imagem de cada item marcado
 como ESSENCIAL na cena (ex.: o cartaz que dispara a história), depois uma de cada personagem, do cenário e dos
-objetos, e só então as demais, até ``AUTO_SIZE`` (o maior número confirmado em vídeo). Essenciais nunca ficam fora
+objetos, e só então as demais, até ``AUTO_SIZE`` (o maior número confirmado em qualquer operação). Essenciais nunca ficam fora
 da escolha automática, mesmo que passem desse número. As outras imagens continuam na Biblioteca.
 """
 
@@ -17,7 +17,9 @@ from ..domain.flow_capabilities import CAPABILITIES
 from ..domain.library import EntityKind
 from ..domain.prompts import CastVersion, FlowReference, PromptDependencies, PromptFields, ReferenceVersion
 
-AUTO_SIZE = max(c.confirmed_references for c in CAPABILITIES if c.operation == "video")
+# O maior número confirmado em QUALQUER operação (imagem: 6, em 03/10/2026). Antes era o do vídeo (4): numa cena com
+# 5 personagens, o quinto e o cenário ficavam fora do quadro inicial. O limite de cada operação continua na exportação.
+AUTO_SIZE = max(c.confirmed_references for c in CAPABILITIES)
 ROLE_KIND = {EntityKind.CHARACTER: "Personagem", EntityKind.SETTING: "Cenário", EntityKind.PROP: "Objeto"}
 _PRIORITY = {EntityKind.CHARACTER: 0, EntityKind.SETTING: 1, EntityKind.PROP: 2}
 
