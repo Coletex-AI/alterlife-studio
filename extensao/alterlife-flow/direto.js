@@ -71,6 +71,10 @@
   const habilitado = (b) => !!b && !b.disabled && b.getAttribute("aria-disabled") !== "true";
   // Apagar a caixa só para tirar o que a própria fila colocou, depois de um envio NÃO aceito (apagar não é envio).
   const LIMPAR = "apagar o que a fila colocou na caixa (o envio não foi aceito)";
+  // Pedido do usuário (03/10/2026): cada item começa da caixa VAZIA. O que sobrou (de um erro, de um teste à mão) é
+  // apagado por “Apagar comando” antes de ajustar e anexar — senão um erro trava a fila ou mistura pedidos.
+  const LIMPAR_INICIO = "apagar o que sobrou na caixa antes do item (a fila começa sempre da caixa vazia)";
+  const motivoDeLimpeza = (m) => m === LIMPAR || m === LIMPAR_INICIO;
 
   /** Centro do elemento, em px CSS da janela (coordenadas da entrada confiável). */
   function centro(el) {
@@ -102,7 +106,7 @@
     const ehCampo = !!el.closest("flow-rich-text-editor") && el.isContentEditable;
     const ehApagar = /^apagar comando$/i.test(r);
     const permitido = motivo === "enviar" ? (tipo === "enter" ? ehCampo : tipo === "clique" && ehEnviar)
-      : motivo === LIMPAR && tipo === "clique" && ehApagar;  // prettier-ignore
+      : motivoDeLimpeza(motivo) && tipo === "clique" && ehApagar;  // prettier-ignore
     if (!permitido) throw new Error(`recusei a entrada confiável em “${r || el.tagName}” (${motivo})`);
     if (tipo === "enter") focarNoFim(el);
     const ponto = tipo === "clique" ? centro(el) : {};
@@ -121,7 +125,7 @@
     if (!el) throw new Error("não achei o elemento para " + motivo);
     const r = rotulo(el);
     const subirPermitido = motivo === SUBIR && capturaArmada && /^enviar m[ií]dia$/i.test(r);
-    const limparPermitido = motivo === LIMPAR && /^apagar comando$/i.test(r);
+    const limparPermitido = motivoDeLimpeza(motivo) && /^apagar comando$/i.test(r);
     if (S.neverClick.test(r) && !subirPermitido && !limparPermitido) throw new Error(`recusei clicar em “${r}” (${motivo})`);
     const ehEnviar = !!el.closest("flow-generate-icon-button") || /iniciar gera/i.test(r);
     if (ehEnviar) throw new Error(`recusei clicar no botão de enviar (${motivo}): o envio é só pela entrada confiável`);
@@ -160,11 +164,21 @@
     return !!img && img.complete && img.naturalWidth > 0;
   };
   /**
-   * Vídeo em Frames: os espaços “Início” e “Fim” da caixa (aria-label ou o texto do próprio espaço). Vazio mostra o
-   * rótulo; preenchido, a imagem. A CONFERIR NO FLOW REAL (só o print do usuário mostra a caixa em Frames).
+   * Vídeo em Frames: os espaços “Início” e “Fim” na barra de ingredientes, PELA POSIÇÃO (o primeiro e o último em volta
+   * do botão “Trocar o primeiro e o último frame”). Vazio é um botão com o rótulo; preenchido vira o chip “Elemento de
+   * imagem”, sem o rótulo — por isso não dá para achar o espaço cheio pelo texto (inspeção de 04/10/2026).
    */
+  function espacosDeQuadro(box) {
+    const barra = box && box.querySelector(S.ingredientBar);
+    if (!barra || !barra.querySelector(S.frameSwap)) return null;
+    const espacos = Array.from(barra.querySelectorAll(`${S.chip}, ${S.frameEmpty}`)).filter((el) => !el.parentElement?.closest(S.chip));
+    return espacos.length === 2 ? espacos : null;
+  }
   function quadro(box, which) {
     if (!box) return null;
+    const espacos = espacosDeQuadro(box);
+    if (espacos) return which === "fim" ? espacos[1] : espacos[0];
+    // Sem a barra de Frames: o espaço vazio pelo rótulo (aria-label ou texto).
     const re = which === "fim" ? S.frameEnd : S.frameStart;
     return Array.from(box.querySelectorAll("button, [role='button'], div, span"))
       .filter((el) => visivel(el) && (re.test(norm(el.getAttribute("aria-label") || "")) || (re.test(norm(el.textContent)) && !el.querySelector("button"))))
@@ -172,8 +186,13 @@
   }
   const quadroCheio = (el) => !!el && !!el.querySelector("img");
   const quadros = (box) => ["inicio", "fim"].map((w) => quadro(box, w)).filter(quadroCheio);
-  // Anexos na caixa: os elementos (chips) e, em Frames, os espaços Início/Fim já preenchidos.
-  const anexos = (box) => (box ? [...Array.from(box.querySelectorAll(S.chip)), ...quadros(box)] : []);
+  // Anexos na caixa: os chips e, em Frames, os espaços preenchidos — sem contar duas vezes (o espaço cheio É um chip).
+  const anexos = (box) => {
+    if (!box) return [];
+    const lista = Array.from(box.querySelectorAll(S.chip));
+    for (const q of quadros(box)) if (!lista.some((c) => c === q || c.contains(q) || q.contains(c))) lista.push(q);
+    return lista;
+  };
   const enviarBotao = (box) => box && box.querySelector(S.generateButton);
 
   // ── grade ─────────────────────────────────────────────────────────────────────────────────────────────────
@@ -878,6 +897,33 @@
   }
 
   /**
+   * Antes de cada item: deixa a caixa VAZIA (sem texto, sem anexos, Início/Fim vazios), apagando o que sobrou por
+   * “Apagar comando” (clique comum; se não bastar, entrada confiável). Apagar não gera nem gasta. Com o Agente ligado
+   * ou a caixa que não esvazia, recusa: a fila não segue com uma caixa que ela não controla.
+   */
+  async function caixaVazia() {
+    const vazia = () => {
+      const b = caixa();
+      return !!b && !norm(textOf(editor(b))) && anexos(b).length === 0;
+    };
+    const box = caixa();
+    if (!box) throw new Error("não achei a caixa da grade (Agente ligado?)");
+    if (agenteLigado(box) !== false) throw new Error("o Agente está ligado ou não foi confirmado; não mexi na caixa");
+    if (vazia()) return { ok: true, limpou: false };
+    const antes = { texto: norm(textOf(editor(box))).length, anexos: anexos(box).length };
+    const apagar = box.querySelector(S.clearButton);
+    if (!apagar) throw new Error("a caixa tem sobras e não achei “Apagar comando”; nada foi enviado");
+    clicar(apagar, LIMPAR_INICIO);
+    if (!(await esperar(vazia, 2000, 100))) {
+      const r = await confiavel("clique", caixa()?.querySelector(S.clearButton) || apagar, LIMPAR_INICIO);
+      if (!(await esperar(vazia, 3000, 100))) {
+        throw new Error("não consegui esvaziar a caixa" + (r.ok ? "" : ` (${r.error})`) + "; nada foi enviado");
+      }
+    }
+    return { ok: true, limpou: true, antes };
+  }
+
+  /**
    * Envio com entrada CONFIÁVEL: Enter no campo do comando (o caminho do envio manual que funcionou); sem sinal de aceite
    * e com nada mudado, UM clique em “Iniciar geração”. Ainda nada → confere de novo a caixa e a grade e, só então,
    * “não aceito” (e a fila limpa o que colocou na caixa).
@@ -1028,6 +1074,8 @@
         return;
       case "AL_DIR_SETTINGS":
         return responder(() => lerConfiguracoes(!!message.fresh));
+      case "AL_DIR_RESET":
+        return responder(() => caixaVazia());
       case "AL_DIR_ADJUST":
         return responder(() => ajustarConfiguracoes(message.expected || {}));
       case "AL_DIR_PREPARE":

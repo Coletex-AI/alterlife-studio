@@ -58,8 +58,13 @@ globalThis.FLOW_DIRECT_SELECTORS = {
   tile: "flow-image-tile",
   // real (investigação): bloco de vídeo na grade (miniatura “Miniatura do vídeo gerada”)
   videoTile: "flow-video-tile",
-  // a conferir: vídeo no editor da mídia e os espaços Início/Fim da caixa em Frames (print do usuário)
+  // a conferir: vídeo no editor da mídia
   mainVideo: "flow-editor-page video",
+  // real (inspeção 04/10/2026): em Frames, a barra de ingredientes tem [Início] [trocar] [Fim]; vazio = botão
+  // .empty-chip com o rótulo; preenchido = flow-image-ingredient-chip (“Elemento de imagem”) com a miniatura.
+  ingredientBar: "flow-ingredient-bar",
+  frameSwap: "button[aria-label='Trocar o primeiro e o último frame']",
+  frameEmpty: "button.empty-chip",
   frameStart: /^in[ií]cio$/i,
   frameEnd: /^fim$/i,
   editorPage: "flow-editor-page",

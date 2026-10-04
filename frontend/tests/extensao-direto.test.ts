@@ -219,6 +219,41 @@ describe("modo direto do Flow pela fila", () => {
     expect(enviados).toBe(0);
   });
 
+  it("Frames real: o Início cheio vira chip sem rótulo (achado pela posição, contado uma vez); a caixa é esvaziada antes do item", async () => {
+    // Barra como na inspeção de 04/10/2026: [chip “Elemento de imagem” com a miniatura] [trocar] [botão vazio “Fim”].
+    const box = document.querySelector("flow-base-prompt-box")!;
+    box.insertAdjacentHTML(
+      "afterbegin",
+      `<flow-ingredient-bar><div>
+        <div><flow-image-ingredient-chip><button aria-label="Elemento de imagem" class="chip-container"><div>
+          <img alt="Imagem do elemento" src="https://flow-content.google/image/56d966c9-d473-49da-89b5-db750b151fd1"></div>
+          <mat-icon>cancel</mat-icon></button></flow-image-ingredient-chip></div>
+        <button aria-label="Trocar o primeiro e o último frame"><mat-icon>swap_horiz</mat-icon></button>
+        <div><button class="empty-chip">Fim</button></div>
+      </div></flow-ingredient-bar>
+      <button aria-label="Apagar comando" class="clear-button"><mat-icon>close</mat-icon></button>`,
+    );
+    document.querySelector("[contenteditable]")!.textContent = "sobra de um teste à mão";
+    let apagou = 0;
+    document.querySelector("button[aria-label='Apagar comando']")!.addEventListener("click", () => {
+      apagou++;
+      document.querySelector("[contenteditable]")!.textContent = "";
+      document.querySelector("flow-image-ingredient-chip")!.outerHTML = `<button class="empty-chip">Início</button>`;
+    });
+    const l = load();
+    expect((await call(l, { type: "AL_DIR_STATE" })).anexos).toBe(1); // o espaço cheio (chip sem rótulo) conta uma vez
+    const limpa = await call(l, { type: "AL_DIR_RESET" });
+    expect(limpa).toEqual({ ok: true, limpou: true, antes: { texto: 23, anexos: 1 } });
+    expect(apagou).toBe(1);
+    const depois = await call(l, { type: "AL_DIR_STATE" });
+    expect(depois.anexos).toBe(0);
+    expect(depois.texto_tamanho).toBe(0);
+    // Já vazia: não clica em nada.
+    expect(await call(l, { type: "AL_DIR_RESET" })).toEqual({ ok: true, limpou: false });
+    expect(apagou).toBe(1);
+    expect(counts.enviar).toBe(0);
+  });
+
   it("caixa vazia ou diferente: o passo “enviar” recusa e nada é clicado", async () => {
     const envio = await call(load(), { type: "AL_DIR_SEND", text: "Imagem de referência — x", refs: 0 });
     expect(envio.ok).toBe(false);

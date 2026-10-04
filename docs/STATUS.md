@@ -35,6 +35,40 @@ dispositivo registrados como limitações).
 
 ## Etapa atual
 
+### Extensão 1.5.3-alterlife.12 — caixa sempre limpa, Frames com Início e Fim, quadro final do inicial (04/10/2026)
+
+**O que aconteceu no 1º vídeo real (cena 07):** a fila pausou antes de enviar (nada gasto). O quadro inicial
+**tinha entrado** no espaço Início, mas a extensão não o reconheceu: o espaço cheio vira o chip “Elemento de imagem”,
+sem o rótulo, e ela procurava pelo texto “Início” (inspeção `inspecao-20261004-004712-3e68ce.json` e print `17.png`).
+
+**Fatos do Flow real (Coletex, 04/10/2026):** o modo **Frames só gera com Início E Fim**. O modo Elementos segue o texto
+e as imagens de referência.
+
+**Pedidos do usuário:** a extensão resolve sozinha — tira anexos e limpa o campo antes de cada sequência — para um
+erro não travar a fila nem gerar coisa sem sentido. O usuário deixou a escolha do caminho com o agente: **Frames com
+Início e Fim**, o final gerado a partir do inicial aprovado.
+
+**Entregue:**
+- **Caixa vazia antes de cada item** (`AL_DIR_RESET`): o que sobrou é apagado por “Apagar comando” (clique comum;
+  depois, entrada confiável) e conferido; não esvaziou → erro sem envio.
+- **Erro antes do envio volta sozinho uma vez** (estúdio): o item vai para “nova tentativa”, sem pausar; o segundo
+  erro seguido pausa com o motivo.
+- **Espaços Início/Fim pela posição** na barra de ingredientes (`flow-ingredient-bar`, em volta de “Trocar o
+  primeiro e o último frame”); o chip cheio conta uma vez nos anexos.
+- **Vídeo em Frames exige Início e Fim aprovados**; sem um deles a fila não é criada.
+- **Quadro final parte do inicial aprovado:** o pacote do final diz que a 1ª imagem anexada é o inicial aprovado, e
+  a fila a anexa antes do elenco. Sem inicial aprovado, o pacote avisa.
+
+**Testado:** estúdio **641 passaram** (1 pulado, 1 xfail conhecido); interface **244 passaram**; sintaxe dos scripts ok.
+
+**No Flow real (04/10/2026):**
+- **ajuste automático confirmado:** a `.12` trocou a caixa de Vídeo para Imagem sozinha (Nano Banana Pro, 9:16, x1,
+  0 créditos);
+- **quadro final da cena 07** (pacote `fa9673`, fila `ddc05d22`): gerado e importado em ~1 min, com 5 imagens (4 já
+  no projeto pelo nome exato, a do Pai subiu). Aguarda revisão;
+- **quadro inicial aprovado:** a versão corrigida no Flow por Coletex (`f44e1ba0`), aprovada pelo agente com a nota
+  do usuário; substituiu a tentativa 1, aprovada sem as correções pela interface às 20:53.
+
 ### Extensão 1.5.3-alterlife.11 — caixa ajustada sozinha, escuta ligada por padrão (03/10/2026)
 
 **Pedidos do usuário:**

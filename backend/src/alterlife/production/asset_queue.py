@@ -1072,6 +1072,20 @@ def record_event(
             return AssetEventAnswer(ok=True, state="uncertain", message=message)
         spent = state not in ASSET_PRE_SEND
         message = (event.message or "Erro na extensão.") + ("" if spent else " Nada foi enviado ao Flow.")
+        # Erro antes do envio (nada gasto): o item volta à fila sozinho UMA vez — a extensão esvazia a caixa antes de
+        # cada item. Pedido do usuário (03/10/2026): um erro não deve travar a fila. No segundo erro seguido, pausa.
+        earlier_free_errors = conn.execute(
+            "SELECT COUNT(*) FROM asset_attempts WHERE run_item_id = ? AND id <> ? AND state = 'error' "
+            "AND may_have_spent = 0",
+            (item["id"], attempt["id"]),
+        ).fetchone()[0]
+        if not spent and earlier_free_errors == 0:
+            message += (
+                " Voltou à fila sozinho para uma nova tentativa (sem gasto; a caixa é esvaziada antes)."
+            )
+            _finish(conn, attempt, "error", message, now, stage=state)
+            conn.execute("UPDATE asset_run_items SET state = 'retry' WHERE id = ?", (item["id"],))
+            return AssetEventAnswer(ok=True, state="error", message=message)
         _finish(conn, attempt, "error", message, now, stage=state,
                 pause=f"Erro na extensão no item {item['item_code']}: {message}")  # fmt: skip
         return AssetEventAnswer(ok=True, state="error", message=message)

@@ -208,8 +208,35 @@ def test_quadro_aprovado_vira_inicio_do_video_em_frames_com_custo_e_contrato(
     with db.read() as conn:  # o quadro aprovado não é o resultado da cena (fora da montagem)
         assert prompt.block_id not in approved_results(conn, piloto)
 
-    # 2. Fila de vídeo em Frames: o quadro aprovado vai como Início; custo da tabela (Omni 4 s = 7).
+    # Só o inicial aprovado: o Frames do Flow precisa de Início E Fim (04/10/2026) — a fila de vídeo nem é criada.
     assert ext.post("pacotes/proxima").json()["action"] in ("wait", "probe")  # a fila do quadro se fecha
+    early = client.post(f"/api/projects/{piloto}/fila-pacote", json={
+        "export_id": video["id"], "item_codes": ["B01"], "source": "scene_video", "expected": VIDEO})  # fmt: skip
+    assert early.status_code == 422 and "Sem quadro final aprovado" in early.text
+
+    # 1b. Quadro final: parte do inicial aprovado (1ª imagem anexada, e o texto do pacote diz isso).
+    end = _export(client, piloto, media_kind="image", frame="fim", block_ids=[prompt.block_id])
+    assert "A primeira imagem anexada é o QUADRO INICIAL APROVADO desta cena" in end["items"][0]["text"]
+    run = _queue(client, ext, piloto, end, "scene_image", IMAGE, 0)
+    assert _start(client, run).status_code == 200
+    task = ext.post("pacotes/proxima").json()["task"]
+    first = ext.client.post(task["references"][0]["url"], headers=ext.headers()).content
+    assert hashlib.sha256(first).hexdigest() == still["sha256"] and len(task["references"]) >= 2
+    _send(ext, task, IMAGE, 0)
+    _results(ext, task, "quadro-fim-1", task["text"])
+    delivered = _deliver(client, ext, task, "quadro-fim-1", png(768, 1376, (120, 120, 200)))
+    results = client.get(f"/api/projects/{piloto}/flow/results").json()
+    final = next(r for r in results if r["id"] == delivered["result_id"])
+    assert final["frame"] == "fim"
+    approved = client.post(f"/api/flow-results/{final['id']}/decision", json={
+        "expected_revision": final["revision"], "decision": "provisional", "note": "quadro final aprovado"})  # fmt: skip
+    assert approved.status_code == 200, approved.text
+
+    # 2. Fila de vídeo em Frames: o inicial aprovado é o Início e o final, o Fim; custo da tabela (Omni 4 s = 7).
+    assert ext.post("pacotes/proxima").json()["action"] in (
+        "wait",
+        "probe",
+    )  # a fila do quadro final se fecha
     wrong = _queue(client, ext, piloto, video, "scene_video", VIDEO, 10)
     refused = _start(client, wrong).json()["detail"]
     assert (
@@ -224,7 +251,7 @@ def test_quadro_aprovado_vira_inicio_do_video_em_frames_com_custo_e_contrato(
     assert run["expected"]["cost_credits"] == 7 and run["expected"]["resolution"] == "720p"
     assert _start(client, run).status_code == 200
     task = ext.post("pacotes/proxima").json()["task"]
-    assert task["media"] == "video" and [r["slot"] for r in task["references"]] == ["inicio"]
+    assert task["media"] == "video" and [r["slot"] for r in task["references"]] == ["inicio", "fim"]
     data = ext.client.post(task["references"][0]["url"], headers=ext.headers()).content
     assert hashlib.sha256(data).hexdigest() == still["sha256"]  # o Início é o quadro aprovado
     # Rótulo do Flow diferente na hora do envio: pausa sem enviar.

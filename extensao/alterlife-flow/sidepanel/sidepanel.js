@@ -582,6 +582,15 @@
     mostrarTarefa(tarefa, "Conferindo a caixa do Flow (só leitura)…");
     situacao(`Preparando ${tarefa.file_prefix}…`);
     if (!(await eventoPacote(tarefa, "checking")).ok) return;
+    // Cada item começa da caixa vazia: o que sobrou (de um erro, de um teste à mão) é apagado antes de tudo.
+    const limpa = await naAba(flow.aba, { type: "AL_DIR_RESET" });
+    if (!limpa.ok) {
+      await eventoPacote(tarefa, "error", { message: "Antes do item: " + (limpa.error || "não consegui esvaziar a caixa") });
+      return;
+    }
+    if (limpa.limpou) {
+      registrar(`${tarefa.file_prefix}: caixa esvaziada antes do item (sobravam ${limpa.antes.texto} caractere(s) e ${limpa.antes.anexos} anexo(s)).`, "aviso");
+    }
     const conf = await lerOuAjustar(tarefa.expected, flow, `${tarefa.file_prefix}: `);
     if (!conf.ok) {
       await eventoPacote(tarefa, "error", { message: "Não consegui ler a caixa do Flow: " + (conf.error || "") });

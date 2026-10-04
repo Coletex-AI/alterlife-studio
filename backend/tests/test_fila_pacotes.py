@@ -234,7 +234,7 @@ def test_custo_diferente_do_mostrado_ao_iniciar_pausa_sem_enviar(settings, db, s
     assert not run["items"][0]["attempts"][-1]["may_have_spent"]
 
 
-def test_erro_antes_do_envio_nao_conta_e_permite_tentar_de_novo(settings, db, store, piloto):  # noqa: F811
+def test_erro_antes_do_envio_volta_sozinho_uma_vez_e_depois_pausa(settings, db, store, piloto):  # noqa: F811
     client, ext, export, _ = _setup(settings, db, store, piloto)
     run = _probe(ext, _create(client, piloto, export))
     assert _start(client, run).status_code == 200
@@ -242,10 +242,24 @@ def test_erro_antes_do_envio_nao_conta_e_permite_tentar_de_novo(settings, db, st
     assert _event(ext, task, "checking")["ok"]
     assert _event(ext, task, "attaching", settings_seen=GOOD, agent_on=False, cost_credits=0)["ok"]
     _event(ext, task, "error", message="não consegui subir a imagem de apoio (soltar, colar, Enviar mídia)")
+    # 1º erro antes do envio (nada gasto): a fila NÃO trava; o item volta sozinho (a extensão esvazia a caixa antes).
+    run = client.get(f"/api/projects/{piloto}/fila-pacote").json()
+    item = run["items"][0]
+    first = item["attempts"][-1]
+    assert run["status"] == "running" and item["status_label"] == "nova tentativa pedida"
+    assert (
+        first["state"] == "error"
+        and not first["may_have_spent"]
+        and "Voltou à fila sozinho" in first["message"]
+    )
+    second = ext.post("pacotes/proxima").json()
+    assert second["action"] == "send" and second["task"]["attempt_number"] == 2
+    assert _event(ext, second["task"], "checking")["ok"]
+    _event(ext, second["task"], "error", message="não consegui subir a imagem de apoio (de novo)")
+    # 2º erro seguido: pausa com o motivo por extenso; nada gasto, então “Tentar de novo” continua valendo.
     run = client.get(f"/api/projects/{piloto}/fila-pacote").json()
     item = run["items"][0]
     attempt = item["attempts"][-1]
-    # O motivo aparece por extenso na pausa e no item; nada gasto, então o item pode tentar de novo na mesma fila.
     assert run["status"] == "paused" and run["pause_reason"].startswith(
         "Erro na extensão no item R01: não consegui subir"
     )
@@ -261,28 +275,30 @@ def test_erro_antes_do_envio_nao_conta_e_permite_tentar_de_novo(settings, db, st
     ).json()
     assert again["items"][0]["status_label"] == "nova tentativa pedida"
     assert _start(client, again).status_code == 200  # a leitura de há pouco ainda vale (até 2 min)
-    second = ext.post("pacotes/proxima").json()
-    assert second["action"] == "send" and second["task"]["attempt_number"] == 2
+    third = ext.post("pacotes/proxima").json()
+    assert third["action"] == "send" and third["task"]["attempt_number"] == 3
     # Anexos conferidos ficam no item, com o método de subida.
-    _ready(ext, second["task"])
+    _ready(ext, third["task"])
     view = client.get(f"/api/projects/{piloto}/fila-pacote").json()["items"][0]["attempts"][-1]
     assert view["attached"][0]["file_id"] == "ref-0"
 
 
 def test_iniciar_de_novo_sem_tentar_de_novo_devolve_o_item_sem_gasto(settings, db, store, piloto):  # noqa: F811
     # O caso do envio real: erro antes do envio e, em vez de “Tentar de novo”, “Iniciar”. Antes a fila se dava por
-    # concluída sem enviar nada; agora o item volta à fila.
+    # concluída sem enviar nada; agora o item volta à fila. (O 1º erro já volta sozinho; este é o 2º, que pausa.)
     client, ext, export, _ = _setup(settings, db, store, piloto)
     run = _probe(ext, _create(client, piloto, export))
     assert _start(client, run).status_code == 200
-    task = ext.post("pacotes/proxima").json()["task"]
-    assert _event(ext, task, "checking")["ok"]
-    _event(ext, task, "error", message="não achei a entrada de arquivo do seletor de recursos")
+    for _ in range(2):
+        task = ext.post("pacotes/proxima").json()["task"]
+        assert _event(ext, task, "checking")["ok"]
+        _event(ext, task, "error", message="não achei a entrada de arquivo do seletor de recursos")
     run = client.get(f"/api/projects/{piloto}/fila-pacote").json()
+    assert run["status"] == "paused"
     run = _start(client, run).json()
     assert run["status"] == "running" and run["items"][0]["status_label"] == "nova tentativa pedida"
     again = ext.post("pacotes/proxima").json()
-    assert again["action"] == "send" and again["task"]["attempt_number"] == 2
+    assert again["action"] == "send" and again["task"]["attempt_number"] == 3
 
 
 def test_envio_nao_aceito_pelo_flow_nao_conta_e_libera_tentar_de_novo(settings, db, store, piloto):  # noqa: F811

@@ -160,12 +160,16 @@ def _scene_source(db: Database, project_id: str, export_id: str, kind: str, vide
             refs: list[SourceRef] = []
             if kind == "scene_video" and (video_mode or "Frames") == "Frames":
                 # Frames: o quadro inicial aprovado é o Início; o final aprovado, se houver, é o Fim.
+                # O Flow só gera em Frames com Início E Fim (observado por Coletex em 04/10/2026).
                 for which in ("inicio", "fim"):
                     row = approved_frame(conn, item.block_id, which)
                     if row is None:
-                        if which == "inicio" and problem is None:
-                            problem = ("Sem quadro inicial aprovado: gere o quadro inicial da cena (pacote de imagem "
-                                       "da cena) e aprove na tela da cena antes do vídeo.")  # fmt: skip
+                        if problem is None:
+                            problem = (
+                                f"Sem quadro {'inicial' if which == 'inicio' else 'final'} aprovado: o Frames do Flow "
+                                "precisa de Início e Fim. Gere o quadro (pacote de imagem da cena) e aprove na tela "
+                                "da cena antes do vídeo."
+                            )
                         continue
                     refs.append(SourceRef(
                         index=len(refs), entity_name=f"{FRAME_SLOTS[which]} da cena {item.block_position:02d}",
@@ -175,9 +179,20 @@ def _scene_source(db: Database, project_id: str, export_id: str, kind: str, vide
                         result_id=row["id"], slot=which,
                     ))  # fmt: skip
             else:
-                for n, r in enumerate(item.reference_versions):
+                start = approved_frame(conn, item.block_id, "inicio") if export.frame == "fim" else None
+                if start is not None:
+                    # Quadro final: o inicial aprovado vai primeiro (o texto do pacote diz “a primeira imagem anexada”).
                     refs.append(SourceRef(
-                        index=n, entity_name=r.entity_name, variant_name=r.variant_name, role_label=r.role_label,
+                        index=0, entity_name=f"Quadro inicial aprovado da cena {item.block_position:02d}",
+                        variant_name=None, role_label="Quadro inicial aprovado (o final parte dele)",
+                        sha256=start["sha256"],
+                        upload_name=_upload(f"quadro inicio cena {item.block_position:02d}", start["sha256"],
+                                            start["relative_path"]),
+                        result_id=start["id"],
+                    ))  # fmt: skip
+                for r in item.reference_versions:
+                    refs.append(SourceRef(
+                        index=len(refs), entity_name=r.entity_name, variant_name=r.variant_name, role_label=r.role_label,
                         sha256=r.sha256, asset_id=r.asset_id,
                         upload_name=_upload(f"{r.entity_name} {r.variant_name or 'principal'}", r.sha256, r.file),
                     ))  # fmt: skip

@@ -117,6 +117,12 @@ gerar esse formato depois de conferirmos a extensão no seu computador.
 
 
 ORIGINAL_CROP = "recorte-do-video-original-"
+# Quadro final: a 1ª imagem anexada é o quadro inicial aprovado da cena (a fila o anexa antes do elenco).
+FRAME_END_FROM_START = (
+    "A primeira imagem anexada é o QUADRO INICIAL APROVADO desta cena: é a mesma cena, alguns segundos depois. "
+    "Mantenha dele o cenário, a luz, o enquadramento, as roupas e a aparência de cada personagem; mude só o que o "
+    "“Quadro final” abaixo descreve. As outras imagens anexadas são apoio de identidade."
+)
 
 
 def _original_name(row: sqlite3.Row | None) -> str:
@@ -408,6 +414,21 @@ def create_flow_export(
         if data.frame:  # quadro inicial/final: o instante e o enquadramento do roteiro de produção (com avisos)
             frame_value, frame_warnings = frame_text(prompt, data.frame)
             warnings = [*warnings, *frame_warnings]
+            if data.frame == "fim":
+                # O final parte do inicial APROVADO (a fila o anexa como 1ª imagem): os dois combinam e o vídeo em
+                # Frames só faz a passagem, sem inventar cenário, roupa ou rosto no meio.
+                from .queue_sources import approved_frame  # noqa: PLC0415 - evita ciclo
+
+                with db.read() as conn:
+                    start = approved_frame(conn, block.id, "inicio")
+                if start is not None:
+                    title, _, rest = frame_value.partition("\n")
+                    frame_value = f"{title}\n{FRAME_END_FROM_START}\n{rest}"
+                else:
+                    warnings.append(
+                        "Sem quadro inicial aprovado: o quadro final sai só do texto e das imagens do elenco. Aprove o "
+                        "inicial e monte este pacote de novo para os dois combinarem."
+                    )
         frame_name = None
         # Adaptação: o vídeo original é evidência de análise, não vai no pacote (nem como guia de enquadramento).
         frame_path = None if data.mode == "adaptation" else file_of(prompt.dependencies.composition_frame_id)
