@@ -1001,7 +1001,12 @@
     };
   }
 
-  /** Abre o bloco no editor e LÊ: id do editor, texto COMPLETO do histórico, anexos e o arquivo exibido. */
+  /** O editor aberto é de VÍDEO? (sem player: linha do tempo e histórico próprios do vídeo — inspeção de 04/10/2026) */
+  const editorDeVideo = () =>
+    !!document.querySelector("flow-thumbnail-strip, [class*='video-edit-history'], flow-editor-history-step-video") ||
+    Array.from(document.querySelectorAll("*")).some((e) => /^flow-video-edit/i.test(e.tagName));
+
+  /** Abre o bloco no editor e LÊ (ver `lerEditor`). */
   async function detalhes({ key }) {
     const bloco = blocos().find((b) => b.key === key);
     if (!bloco) throw new Error("o bloco novo não está mais na grade");
@@ -1009,13 +1014,25 @@
     clicar(alvo, "abrir a mídia no editor (só leitura; não gera nada)");
     const aberto = await esperar(() => /\/edit\/[0-9a-f-]{8,}/i.test(location.pathname) && document.querySelector(S.editorPage), 10000);
     if (!aberto) throw new Error("o editor da mídia não abriu");
+    return lerEditor();
+  }
+
+  /**
+   * LÊ o editor aberto: id do editor, texto COMPLETO do histórico, anexos e o arquivo exibido. No vídeo não há player
+   * nem endereço exibido: o arquivo vem pelo menu “Baixar mídia” (ver `baixarVideo`) e `url` fica vazio.
+   */
+  async function lerEditor() {
     const editId = (location.pathname.match(/\/edit\/([0-9a-f-]+)/i) || [])[1];
+    const video = editorDeVideo();
     const painel = await esperar(() => document.querySelector(S.historyPanel), 8000);
     if (!painel) throw new Error("não achei o histórico da mídia");
+    await esperar(() => painel.querySelector(S.historyPrompt), video ? 8000 : 3000);
     const passos = Array.from(painel.querySelectorAll(S.historyStep));
-    const passo = passos.find((p) => selecionado(p)) || passos[passos.length - 1] || painel;
+    // Vídeo: o passo do histórico com a miniatura do vídeo gerado; imagem: o passo marcado (ou o último).
+    const doVideo = video ? passos.find((p) => p.querySelector("img[alt*='vídeo' i], img[alt*='video' i]")) : null;
+    const passo = doVideo || passos.find((p) => selecionado(p)) || passos[passos.length - 1] || painel;
     let prompt = passo.querySelector(S.historyPrompt) || painel.querySelector(S.historyPrompt);
-    if (!prompt) throw new Error("não achei o comando no histórico");
+    if (!prompt) throw new Error(`não achei o comando no histórico${video ? " do vídeo" : ""}`);
     // Texto truncado na tela: expande (só leitura). O texto lido não inclui botões nem ícones do componente.
     const expandir = Array.from((prompt.closest(S.historyStep) || passo).querySelectorAll("button")).find((b) => S.expandLabels.test(rotulo(b)));
     if (expandir && expandir.getAttribute("aria-expanded") !== "true") {
@@ -1027,16 +1044,16 @@
     copia.querySelectorAll("button, mat-icon, .material-icons, .google-symbols").forEach((b) => b.remove());
     const texto = String(copia.textContent || "");
     const refs = Array.from(passo.querySelectorAll("img"))
-      .filter((i) => !i.closest(S.historyPrompt) && i.getBoundingClientRect().width < 80)
+      .filter((i) => !i.closest(S.historyPrompt) && i.getBoundingClientRect().width < 80 && !/v[íi]deo/i.test(i.alt || ""))
       .map((i) => idDoArquivo(i.currentSrc || i.src));
-    const principal = await esperar(() => {
+    const principal = video ? document.querySelector(S.mainVideo) : await esperar(() => {
       const v = document.querySelector(S.mainVideo);
       if (v && (v.currentSrc || v.src || v.querySelector("source")?.src) && v.readyState >= 1) return v;
       const i = document.querySelector(S.mainImage);
       return i && i.complete && i.naturalWidth > 0 ? i : null;
     }, 15000);
     const src = principal ? principal.currentSrc || principal.src || principal.querySelector?.("source")?.src || null : null;
-    const ehVideo = principal?.tagName === "VIDEO";
+    const ehVideo = video || principal?.tagName === "VIDEO";
     // No editor, “Baixar mídia” fica indisponível durante o processamento: mais um sinal de conclusão.
     const baixar = document.querySelector(S.downloadButton);
     return {
@@ -1055,14 +1072,49 @@
   }
 
   /**
+   * Vídeo: abre o bloco no editor e escolhe “720p Tamanho original” no menu “Baixar mídia” (o navegador baixa o MP4;
+   * o painel captura o download e manda o caminho ao estúdio). Nunca “Aprimorada” (1080p/4K) nem o GIF.
+   */
+  async function baixarVideo({ key }) {
+    if (!location.pathname.includes("/edit/")) {
+      const bloco = blocos().find((b) => b.key === key);
+      if (!bloco) throw new Error("o bloco do vídeo não está mais na grade");
+      clicar(bloco.el.querySelector("img") || bloco.el, "abrir o vídeo no editor para baixar");
+      if (!(await esperar(() => /\/edit\/[0-9a-f-]{8,}/i.test(location.pathname) && document.querySelector(S.editorPage), 10000))) {
+        throw new Error("o editor do vídeo não abriu");
+      }
+    }
+    const botao = await esperar(() => {
+      const b = document.querySelector(S.downloadButton);
+      return b && habilitado(b) ? b : null;
+    }, 15000);
+    if (!botao) throw new Error("“Baixar mídia” não apareceu ou está indisponível");
+    clicar(botao, "abrir o menu “Baixar mídia”");
+    const opcao = await esperar(() =>
+      Array.from(document.querySelectorAll(".cdk-overlay-pane [role='menuitem']")).filter(visivel)
+        .find((el) => S.download720.test(textoSemIcone(el))), 4000);
+    if (!opcao) {
+      fecharMenu();
+      throw new Error("o menu “Baixar mídia” não mostrou “720p Tamanho original”");
+    }
+    if (!habilitado(opcao)) {
+      fecharMenu();
+      throw new Error("“720p Tamanho original” está indisponível");
+    }
+    clicar(opcao, "baixar o vídeo em 720p (tamanho original)");
+    return { ok: true, opcao: textoSemIcone(opcao) };
+  }
+
+  /**
    * Diagnóstico do editor da mídia, para a inspeção (não gera nem baixa): a árvore resumida dos componentes de
    * histórico (o vídeo usa outro componente que a imagem) e as opções do menu “Baixar mídia” — abre o menu só se ele
    * for um menu (aria-haspopup="menu", então o clique não baixa nada), lê as opções e fecha com Esc.
    */
   async function diagnosticoDoEditor() {
     if (!location.pathname.includes("/edit/")) return { ok: false, error: "a aba não está no editor de uma mídia" };
+    let nos = 0;
     const resumo = (el, prof = 0) => {
-      if (!el || prof > 8) return null;
+      if (!el || prof > 18 || ++nos > 900) return null;
       const filhos = Array.from(el.children).slice(0, 30).map((c) => resumo(c, prof + 1)).filter(Boolean);
       const out = {
         tag: el.tagName.toLowerCase(),
@@ -1095,8 +1147,18 @@
       fecharMenu();
       await esperar(() => !document.querySelector(".cdk-overlay-pane [role='menuitem']"), 2000, 100);
     }
+    // O que a fila leria neste editor (texto do histórico resumido; o completo vai só na conferência).
+    let leitura;
+    try {
+      const l = await lerEditor();
+      leitura = { ...l, history_text: undefined, texto_tamanho: l.history_text.length, texto_inicio: norm(l.history_text).slice(0, 200) };
+    } catch (e) {
+      leitura = { ok: false, error: String(e?.message || e) };
+    }
     return {
       ok: true,
+      editor_de_video: editorDeVideo(),
+      leitura,
       tem_video: !!document.querySelector("video"),
       historico: raizes.map((r) => resumo(r)),
       menu_baixar: baixar ? { aria_haspopup: baixar.getAttribute("aria-haspopup"), ...menu } : null,
@@ -1123,6 +1185,8 @@
         return;
       case "AL_DIR_SETTINGS":
         return responder(() => lerConfiguracoes(!!message.fresh));
+      case "AL_DIR_DOWNLOAD_VIDEO":
+        return responder(() => baixarVideo(message));
       case "AL_DIR_EDITOR_DIAG":
         return responder(() => diagnosticoDoEditor());
       case "AL_DIR_RESET":

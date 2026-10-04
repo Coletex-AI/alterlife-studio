@@ -13,17 +13,20 @@ Cobre:
 from __future__ import annotations
 
 import hashlib
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 
 from alterlife.api.app import create_app
 from alterlife.domain.asset_queue import FlowSettings
+from alterlife.domain.errors import InvalidOperation
 from alterlife.domain.library import ReferenceAttach
 from alterlife.domain.models import Decision, ReviewState, SubjectType
 from alterlife.domain.prompts import PromptFieldsPatch
 from alterlife.library.service import attach_reference, record_library_decision, upload_reference_image
-from alterlife.production.asset_queue import video_contract
+from alterlife.production.asset_queue import read_browser_download, video_contract
 from alterlife.production.flow import approved_results
 from alterlife.prompts.service import get_prompt, record_prompt_decision
 from midia_sintetica import _run, needs_ffmpeg
@@ -278,7 +281,14 @@ def test_quadro_aprovado_vira_inicio_do_video_em_frames_com_custo_e_contrato(
     task = ext.post("pacotes/proxima").json()["task"]
     _send(ext, task, VIDEO, 7)
     _results(ext, task, "video-1", task["text"])
-    delivered = _deliver(client, ext, task, "video-1", _video(tmp_path / "ok.mp4", "720x1280", 4))
+    # Vídeo: o Flow não mostra o arquivo no editor; o navegador baixa pelo menu e a extensão manda o CAMINHO.
+    _video(tmp_path / "ok.mp4", "720x1280", 4)
+    url = f"/api/ponte/pacotes/tentativas/{task['attempt_id']}/arquivo-baixado"
+    got = client.post(url, json={"path": str(tmp_path / "ok.mp4"), "option": "video-1", "file_id": "arq-1"},
+                      headers=ext.headers())  # fmt: skip
+    assert got.status_code in (200, 201), got.text
+    assert ext.post(f"pacotes/tentativas/{task['attempt_id']}/concluir").json()["state"] == "done"
+    delivered = got.json()
     assert delivered["file_name"] == f"AL-{video['code']}-B01_tentativa1.mp4"
     attempt = client.get(f"/api/projects/{piloto}/fila-pacote").json()["items"][0]["attempts"][-1]
     assert attempt["results"][0]["contract"].startswith("confere: 720×1280 · 4.0")
@@ -289,6 +299,33 @@ def test_quadro_aprovado_vira_inicio_do_video_em_frames_com_custo_e_contrato(
         if r["id"] == delivered["result_id"]
     )
     assert result["media_kind"] == "video" and result["frame"] is None and result["audio_default"] == "mute"
+
+
+def test_download_do_navegador_so_le_video_recente_da_pasta_do_usuario(tmp_path):
+    home = tmp_path / "usuario"
+    (home / "Downloads").mkdir(parents=True)
+    ok = home / "Downloads" / "Pai_manda.mp4"
+    ok.write_bytes(b"mp4")
+    assert read_browser_download(str(ok), home=home) == b"mp4"
+    fora = tmp_path / "fora.mp4"
+    fora.write_bytes(b"x")
+    imagem = home / "Downloads" / "x.png"
+    imagem.write_bytes(b"x")
+    casos = {
+        "Downloads/Pai_manda.mp4": "download_path",  # relativo
+        str(fora): "download_path",  # fora da pasta do usuário
+        str(home / "Downloads" / ".." / ".." / "fora.mp4"): "download_path",  # escapa por ..
+        str(imagem): "download_type",
+        str(home / "Downloads" / "sumiu.mp4"): "download_missing",
+    }
+    for path, code in casos.items():
+        with pytest.raises(InvalidOperation) as caught:
+            read_browser_download(path, home=home)
+        assert caught.value.code == code, path
+    later = datetime.now(UTC) + timedelta(minutes=31)
+    with pytest.raises(InvalidOperation) as caught:
+        read_browser_download(str(ok), home=home, now=later)
+    assert caught.value.code == "download_old"
 
 
 def test_contrato_do_mp4_e_puro():

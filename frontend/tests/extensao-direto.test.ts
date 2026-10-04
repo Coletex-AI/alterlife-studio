@@ -254,6 +254,51 @@ describe("modo direto do Flow pela fila", () => {
     expect(counts.enviar).toBe(0);
   });
 
+  it("editor de VÍDEO (sem player): lê o histórico e baixa por “720p Tamanho original”, nunca “Aprimorada” nem GIF", async () => {
+    window.history.pushState({}, "", "/project/5a878cfb/edit/0aa34dcc-e690-4a4c-92b8-a85b9196be35");
+    document.body.innerHTML = `
+      <flow-editor-page>
+        <flow-editor-header><header><button aria-label="Baixar mídia" aria-haspopup="menu"><mat-icon>download</mat-icon></button></header></flow-editor-header>
+        <flow-thumbnail-strip><img src="data:image/png;base64,AA"></flow-thumbnail-strip>
+        <flow-editor-history-panel><div class="editor-history-content">
+          <flow-editor-history-step-video>
+            <img alt="Miniatura do vídeo gerada" src="https://flow-content.google/image/c47f072f-09af-4e66-bca6-95679b384607">
+            <flow-expandable-prompt>Bloco 07 — O pai manda a jabuticaba varrer<button>expand_more</button></flow-expandable-prompt>
+            <flow-ingredient-bar>
+              <img alt="Imagem do elemento" src="https://flow-content.google/image/56d966c9-d473-49da-89b5-db750b151fd1">
+              <img alt="Imagem do elemento" src="https://flow-content.google/image/ef63e553-e56e-4ce3-9cc6-00771a96915a">
+            </flow-ingredient-bar>
+          </flow-editor-history-step-video>
+        </div></flow-editor-history-panel>
+      </flow-editor-page>`;
+    const escolhidas: string[] = [];
+    document.querySelector("button[aria-label='Baixar mídia']")!.addEventListener("click", () => {
+      const c = document.createElement("div");
+      c.className = "cdk-overlay-container";
+      c.innerHTML = `<div class="cdk-overlay-pane"><div role="menu">
+        ${["270p GIF animado", "720p Tamanho original", "1080p Aprimorada", "4K Aprimorada"]
+          .map((t) => `<button role="menuitem"${t.startsWith("4K") ? ' disabled' : ""}><span>${t.split(" ")[0]}</span> <span>${t.split(" ").slice(1).join(" ")}</span></button>`)
+          .join("")}</div></div>`;
+      c.querySelectorAll("[role='menuitem']").forEach((b) => b.addEventListener("click", () => {
+        escolhidas.push(b.textContent!.replace(/\s+/g, " ").trim());
+        c.remove();
+      }));
+      document.body.appendChild(c);
+    });
+    const l = load();
+    const diag = await call(l, { type: "AL_DIR_EDITOR_DIAG" });
+    expect(diag.editor_de_video).toBe(true);
+    expect(diag.leitura).toMatchObject({ ok: true, midia: "video", url: null, history_ref_count: 2, baixar_disponivel: true,
+      history_ref_ids: ["56d966c9-d473-49da-89b5-db750b151fd1", "ef63e553-e56e-4ce3-9cc6-00771a96915a"] });
+    expect(diag.leitura.texto_inicio).toBe("Bloco 07 — O pai manda a jabuticaba varrer");
+    expect(diag.menu_baixar.opcoes.map((o: any) => o.texto)).toEqual(["270p GIF animado", "720p Tamanho original", "1080p Aprimorada", "4K Aprimorada"]);
+    expect(escolhidas).toEqual([]); // o diagnóstico só lê o menu
+    const baixou = await call(l, { type: "AL_DIR_DOWNLOAD_VIDEO", key: "x" });
+    expect(baixou).toEqual({ ok: true, opcao: "720p Tamanho original" });
+    expect(escolhidas).toEqual(["720p Tamanho original"]);
+    window.history.pushState({}, "", "/");
+  });
+
   it("caixa vazia ou diferente: o passo “enviar” recusa e nada é clicado", async () => {
     const envio = await call(load(), { type: "AL_DIR_SEND", text: "Imagem de referência — x", refs: 0 });
     expect(envio.ok).toBe(false);

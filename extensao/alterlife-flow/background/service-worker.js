@@ -169,6 +169,49 @@ async function baixarAssinado(url) {
 }
 
 /**
+ * Vídeo: o editor do Flow não mostra o arquivo; ele vem pelo menu “Baixar mídia → 720p Tamanho original”, que o
+ * NAVEGADOR baixa. Armada antes do clique, a captura pega o PRIMEIRO download que começar no prazo (só de MP4/vídeo),
+ * deixa terminar e devolve o caminho no disco — o estúdio (local) lê o arquivo dali. Não cancela nem apaga nada.
+ */
+let downloadArmado = null;
+function armarDownload(ms) {
+  downloadArmado = new Promise((resolve) => {
+    let item = null;
+    let feito = false;
+    const fim = (r) => {
+      if (feito) return;
+      feito = true;
+      chrome.downloads.onCreated.removeListener(criado);
+      chrome.downloads.onChanged.removeListener(mudou);
+      clearTimeout(prazo);
+      resolve(r);
+    };
+    const concluido = (id) =>
+      chrome.downloads.search({ id }, (achados) => {
+        const d = achados && achados[0];
+        if (!d) return fim({ ok: false, error: "o download sumiu da lista do navegador" });
+        if (!/^video\//i.test(d.mime || "") && !/\.(mp4|webm|mov)$/i.test(d.filename || "")) {
+          return fim({ ok: false, error: `o download não é um vídeo (${d.mime || "sem tipo"})` });
+        }
+        fim({ ok: true, arquivo: d.filename, tamanho: d.fileSize, mime: d.mime, host: (() => { try { return new URL(d.finalUrl || d.url).hostname; } catch (e) { return null; } })() });
+      });
+    const criado = (d) => {
+      if (item) return;
+      item = d;
+      if (d.state === "complete") concluido(d.id);
+    };
+    const mudou = (delta) => {
+      if (!item || delta.id !== item.id || !delta.state) return;
+      if (delta.state.current === "complete") concluido(item.id);
+      else if (delta.state.current === "interrupted") fim({ ok: false, error: "o download foi interrompido" + (delta.error ? ` (${delta.error.current})` : "") });
+    };
+    chrome.downloads.onCreated.addListener(criado);
+    chrome.downloads.onChanged.addListener(mudou);
+    const prazo = setTimeout(() => fim({ ok: false, error: item ? "o download começou mas não terminou no prazo" : "nenhum download começou" }), ms);
+  });
+}
+
+/**
  * Injetada no MAIN world da aba do Flow (fila de pacotes, “Enviar mídia”): arma por `ms` a CAPTURA da escolha de
  * arquivo que a página fizer — input file por click()/showPicker(), clique (de rótulo) que chegaria ao input, e
  * showOpenFilePicker — sem abrir a janela do Windows. O input capturado ganha `data-alterlife-captura` (e vai para o
@@ -373,6 +416,15 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   }
   if (msg?.type === "AL_FETCH_SIGNED") {
     baixarAssinado(msg.url).then(sendResponse);
+    return true;
+  }
+  if (msg?.type === "AL_DOWNLOAD_ARM") {
+    armarDownload(Math.min(Number(msg.ms) || 300000, 15 * 60000));
+    sendResponse({ ok: true });
+    return;
+  }
+  if (msg?.type === "AL_DOWNLOAD_WAIT") {
+    (downloadArmado || Promise.resolve({ ok: false, error: "a captura do download não estava armada" })).then(sendResponse);
     return true;
   }
   if (msg?.type === "AL_CAPTURE_TAB") {

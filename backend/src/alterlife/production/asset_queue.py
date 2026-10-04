@@ -20,7 +20,8 @@ import hashlib
 import json
 import sqlite3
 import uuid
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 from ..config import Settings
 from ..domain.asset_queue import (
@@ -55,7 +56,7 @@ from ..library.images import inspect_image
 from ..storage.database import Database, dumps, utc_now
 from ..storage.history import record_history
 from ..storage.media import MediaStore
-from .flow import import_result
+from .flow import MAX_RESULT_BYTES, import_result
 from .queue import _consumer, _parse, _stale
 from .queue_sources import (
     SOURCE_LABELS,
@@ -1247,6 +1248,35 @@ def video_contract(expected: FlowSettings, width: int | None, height: int | None
     if problems:
         return False, f"fora do contrato: {'; '.join(problems)} ({summary})"
     return True, f"confere: {summary}"
+
+
+BROWSER_DOWNLOAD_TYPES = (".mp4", ".webm", ".mov")
+BROWSER_DOWNLOAD_MAX_AGE = timedelta(minutes=30)
+
+
+def read_browser_download(path: str, *, home: Path | None = None, now: datetime | None = None) -> bytes:
+    """Lê o vídeo que o navegador acabou de baixar pelo menu do Flow. Travas: caminho absoluto dentro da pasta do
+    usuário, arquivo de vídeo, recente (até 30 min) e dentro do limite de tamanho — nada fora disso é lido."""
+    raw_path = Path(path)
+    if not raw_path.is_absolute():
+        raise InvalidOperation("O caminho do download precisa ser absoluto.", code="download_path")
+    target = raw_path.resolve()
+    root = (home or Path.home()).resolve()
+    if not target.is_relative_to(root):
+        raise InvalidOperation("Só leio downloads dentro da pasta do usuário.", code="download_path")
+    if target.suffix.lower() not in BROWSER_DOWNLOAD_TYPES:
+        raise InvalidOperation("O download não é um vídeo (.mp4, .webm ou .mov).", code="download_type")
+    if not target.is_file():
+        raise InvalidOperation("O arquivo baixado não está no disco.", code="download_missing")
+    info = target.stat()
+    if info.st_size > MAX_RESULT_BYTES:
+        raise InvalidOperation("O arquivo baixado é grande demais.", code="file_too_large")
+    moment = now or datetime.now(UTC)
+    if moment - datetime.fromtimestamp(info.st_mtime, UTC) > BROWSER_DOWNLOAD_MAX_AGE:
+        raise InvalidOperation(
+            "O arquivo baixado é antigo (mais de 30 min): não é deste envio.", code="download_old"
+        )
+    return target.read_bytes()
 
 
 def deliver_option(db: Database, store: MediaStore, link_id: str, attempt_id: str, option_key: str, raw: bytes,

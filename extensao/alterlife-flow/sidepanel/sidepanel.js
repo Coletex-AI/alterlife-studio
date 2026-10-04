@@ -793,12 +793,43 @@
     registrar(`${tarefa.file_prefix}: desconectada no meio da espera. Ao reconectar, só procura (não reenvia).`, "aviso");
   }
 
+  /**
+   * Vídeo: arma a captura do download, escolhe “720p Tamanho original” no editor do vídeo, espera o navegador terminar
+   * de baixar e volta para a grade. Devolve o caminho do arquivo no disco (o estúdio, local, lê dali).
+   */
+  async function baixarVideoPeloMenu(flow, key) {
+    await chrome.runtime.sendMessage({ type: "AL_DOWNLOAD_ARM", ms: 5 * 60000 });
+    const clique = await naAba(flow.aba, { type: "AL_DIR_DOWNLOAD_VIDEO", key });
+    const r = clique.ok ? await chrome.runtime.sendMessage({ type: "AL_DOWNLOAD_WAIT" }) : clique;
+    await naAba(flow.aba, { type: "AL_DIR_BACK" });
+    return r || { ok: false, error: "sem resposta da captura do download" };
+  }
+
   /** Baixa cada resultado conferido pelo endereço assinado exibido no editor e entrega ao estúdio com o id do arquivo. */
   async function baixarPacote(tarefa, flow, decisao, detalhes) {
     registrar(`${tarefa.file_prefix}: ${decisao.message || "resultados conferidos."}`, "ok");
     mostrarTarefa(tarefa, `Trazendo ${decisao.keys.length} resultado(s)…`);
     for (const key of decisao.keys) {
       let d = detalhes[key] || (await detalhesDoBloco(flow, key));
+      if (d.ok && d.midia === "video" && !d.url) {
+        // Vídeo: sem arquivo exibido no editor; vem pelo menu “Baixar mídia → 720p Tamanho original”.
+        mostrarTarefa(tarefa, "Baixando o vídeo (720p, tamanho original)…");
+        const baixado = await baixarVideoPeloMenu(flow, key);
+        if (!baixado.ok) {
+          registrar(`${tarefa.file_prefix}: não consegui baixar o vídeo (${baixado.error || "sem resposta"}).`, "erro");
+          continue;
+        }
+        try {
+          const entregue = await chamar(`/api/ponte/pacotes/tentativas/${tarefa.attempt_id}/arquivo-baixado`, {
+            json: { path: baixado.arquivo, option: key, file_id: d.file_id || null },
+          });
+          registrar(`${entregue.file_name} chegou ao estúdio (vídeo ${entregue.width}×${entregue.height}, SHA-256 ${entregue.sha256.slice(0, 12)}…).`, "ok");
+        } catch (e) {
+          registrar(`${tarefa.file_prefix}: o estúdio recusou o vídeo baixado (${e.message}).`, "erro");
+          return;
+        }
+        continue;
+      }
       let midia = d.ok ? await chrome.runtime.sendMessage({ type: "AL_FETCH_SIGNED", url: d.url }) : null;
       if (!midia || !midia.ok) {
         // O endereço assinado pode ter vencido: lê de novo no editor, uma vez.

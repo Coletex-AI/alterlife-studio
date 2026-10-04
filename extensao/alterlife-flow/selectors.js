@@ -73,6 +73,8 @@ globalThis.FLOW_DIRECT_SELECTORS = {
   historyPrompt: "flow-expandable-prompt",
   mainImage: "flow-image-editor img",
   downloadButton: "flow-editor-header button[aria-label='Baixar mídia']",
+  // real (inspeção 04/10/2026): menu de vídeo — 270p GIF animado · 720p Tamanho original · 1080p/4K Aprimorada
+  download720: /^720p\b.*tamanho original/i,
   // a conferir: progresso e falha num bloco novo; expandir o comando no histórico
   progress: /(\d{1,3}\s*%|gerando|generating|processando|na fila)/i,
   failure: /(falh|erro\b|n[ãa]o foi poss[íi]vel|recusad|pol[íi]tica|cota|limite de|sem cr[ée]ditos|tentar novamente|try again|failed|error)/i,

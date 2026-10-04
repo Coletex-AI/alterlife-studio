@@ -75,6 +75,7 @@ from ..domain.asset_prompts import (
     ImageResultView,
 )
 from ..domain.asset_queue import (
+    AssetBrowserDownload,
     AssetDelivered,
     AssetEvent,
     AssetEventAnswer,
@@ -2533,6 +2534,22 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         file_id = unquote(request.headers.get("x-arquivo-id", "")) or None
         delivered = await run_in_threadpool(
             asset_queue.deliver_option, db, store, link, attempt_id, option, bytes(body), file_id, settings
+        )
+        response.status_code = 201 if delivered.created else 200
+        return delivered
+
+    @app.post(
+        "/api/ponte/pacotes/tentativas/{attempt_id}/arquivo-baixado", tags=["ponte da extensão"],
+        response_model=AssetDelivered, operation_id="bridge_asset_downloaded", responses=ERRORS,
+        summary="Vídeo baixado pelo navegador (menu Baixar mídia do Flow): o estúdio lê o arquivo do disco",
+    )  # fmt: skip
+    def bridge_asset_downloaded(
+        attempt_id: str, body: AssetBrowserDownload, request: Request, response: Response
+    ) -> AssetDelivered:
+        link = linked(request)
+        raw = asset_queue.read_browser_download(body.path)
+        delivered = asset_queue.deliver_option(
+            db, store, link, attempt_id, body.option, raw, body.file_id, settings
         )
         response.status_code = 201 if delivered.created else 200
         return delivered

@@ -370,6 +370,14 @@ class AssetResultsDecision(BaseModel):
     message: str | None = None
 
 
+class AssetBrowserDownload(BaseModel):
+    """Vídeo baixado pelo navegador (menu “Baixar mídia” do Flow): o caminho no disco, lido pelo estúdio local."""
+
+    path: str = Field(min_length=3, max_length=1000)
+    option: str = Field(min_length=1, max_length=300)
+    file_id: str | None = Field(default=None, max_length=80)
+
+
 class AssetDelivered(BaseModel):
     file_name: str
     result_id: str
