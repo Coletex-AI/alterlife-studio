@@ -102,6 +102,7 @@ from ..domain.errors import DomainError, ImportRejected, InvalidOperation, Paylo
 from ..domain.flow_capabilities import CAPABILITIES as FLOW_CAPABILITIES
 from ..domain.flow_media import FlowMediaPreferred, FlowMediaView
 from ..domain.flow_occurrences import FlowOccurrencesView
+from ..domain.story_synopsis import StorySynopsisView, SynopsisDecision, SynopsisPropose
 from ..domain.flow_queue import (
     AttemptEvent,
     BridgeRequestView,
@@ -221,6 +222,7 @@ from ..narrative import prompt_proposals as reading_prompts
 from ..narrative import service as narrative
 from ..narrative import titles as narrative_titles
 from ..narrative.analysis_package import AnalysisPackageCreate, AnalysisPackageView
+from ..narrative import story_synopsis
 from ..narrative.prompt_proposals import ReadingPromptsRequest, ReadingPromptsResult
 from ..narrative.titles import TitleProposal, TitlesApply, TitlesApplyResult
 from ..pipeline import service as pipeline
@@ -2231,6 +2233,30 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )  # fmt: skip
     def list_flow_media(project_id: str, sha256: str | None = None) -> list[FlowMediaView]:
         return flow_media.list_media(db, project_id, sha256)
+
+    @app.get(
+        "/api/projects/{project_id}/story-synopsis", tags=["história"], response_model=StorySynopsisView,
+        operation_id="get_story_synopsis", responses=ERRORS,
+        summary="Sinopse da adaptação: revisões, a aprovada e se os roteiros usados mudaram (precisa de revisão)",
+    )  # fmt: skip
+    def get_story_synopsis(project_id: str) -> StorySynopsisView:
+        return story_synopsis.synopsis_view(db, project_id)
+
+    @app.post(
+        "/api/projects/{project_id}/story-synopsis", tags=["história"], response_model=StorySynopsisView,
+        status_code=201, operation_id="propose_story_synopsis", responses=ERRORS,
+        summary="Propõe uma revisão nova da sinopse, gravando as versões exatas dos roteiros de produção atuais",
+    )  # fmt: skip
+    def propose_story_synopsis(project_id: str, body: SynopsisPropose) -> StorySynopsisView:
+        return story_synopsis.propose_synopsis(db, project_id, body, actor, settings.reviewer_kind)
+
+    @app.post(
+        "/api/projects/{project_id}/story-synopsis/decision", tags=["história"], response_model=StorySynopsisView,
+        operation_id="decide_story_synopsis", responses=ERRORS,
+        summary="Aprova ou recusa a revisão mais nova da sinopse (aprovar exige os roteiros usados ainda atuais)",
+    )  # fmt: skip
+    def decide_story_synopsis(project_id: str, body: SynopsisDecision) -> StorySynopsisView:
+        return story_synopsis.decide_synopsis(db, project_id, body, actor, settings.reviewer_kind)
 
     @app.get(
         "/api/projects/{project_id}/flow-occurrences", tags=["produção"], response_model=FlowOccurrencesView,

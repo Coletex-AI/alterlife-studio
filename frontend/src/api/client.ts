@@ -87,6 +87,8 @@ import type {
   AssetRunView,
   FlowMedia,
   FlowOccurrencesView,
+  StorySynopsisView,
+  SynopsisExcerpt,
   VideoMode,
   FrameSlot,
   QueueSource,
@@ -324,6 +326,11 @@ export const api = {
     }),
   listFlowMedia: (projectId: string, sha256?: string) =>
     request<FlowMedia[]>("GET", `/api/projects/${enc(projectId)}/flow-media${sha256 ? `?sha256=${enc(sha256)}` : ""}`),
+  storySynopsis: (projectId: string) => request<StorySynopsisView>("GET", `/api/projects/${enc(projectId)}/story-synopsis`),
+  proposeStorySynopsis: (projectId: string, body: { expected_revision: number; logline: string; synopsis: string; source_map: SynopsisExcerpt[]; note?: string | null }) =>
+    request<StorySynopsisView>("POST", `/api/projects/${enc(projectId)}/story-synopsis`, body),
+  decideStorySynopsis: (projectId: string, body: { expected_revision: number; decision: "approved" | "rejected"; note?: string | null }) =>
+    request<StorySynopsisView>("POST", `/api/projects/${enc(projectId)}/story-synopsis/decision`, body),
   flowOccurrences: (projectId: string) => request<FlowOccurrencesView>("GET", `/api/projects/${enc(projectId)}/flow-occurrences`),
   setFlowMediaPreferred: (mediaId: string, note?: string) =>
     request<FlowMedia>("POST", `/api/flow-media/${enc(mediaId)}/preferida`, { note: note ?? null }),

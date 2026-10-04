@@ -100,3 +100,36 @@ export function matches(key: FilterKey, scene: PipelineScene, flow: SceneFlow): 
       return flow.history.length > 0;
   }
 }
+
+export interface SceneSequence {
+  /** Âncora estável na leitura em sequência. */
+  key: string;
+  setting: string;
+  /** O cenário veio da leitura do original (sem cenário ligado nem “Onde:” no roteiro). */
+  fromReading: boolean;
+  first: number;
+  last: number;
+  blockIds: string[];
+}
+
+/** Sequências para NAVEGAR: cenas seguidas com o mesmo cenário (agrupamento automático, dito assim na tela; não é a
+ * estrutura dramática da história). */
+export function sequencesOf(
+  scenes: PipelineScene[],
+  entries: Map<string, BlockPromptEntry>,
+  readings: Map<string, NarrativeBlockEntry>,
+): SceneSequence[] {
+  const out: SceneSequence[] = [];
+  for (const scene of scenes) {
+    const setting = settingOf(entries.get(scene.block_id), readings.get(scene.block_id));
+    const name = setting?.text ?? "Cenário não informado";
+    const last = out[out.length - 1];
+    if (last && last.setting === name) {
+      last.last = scene.position;
+      last.blockIds.push(scene.block_id);
+    } else {
+      out.push({ key: `seq-${scene.position}`, setting: name, fromReading: setting?.source === "leitura", first: scene.position, last: scene.position, blockIds: [scene.block_id] });
+    }
+  }
+  return out;
+}

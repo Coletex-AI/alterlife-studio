@@ -1354,6 +1354,55 @@ export interface FlowExport {
   video_mode_origin?: "pacote" | "fila" | "filas_divergentes" | "sem_registro" | null;
 }
 
+/** Sinopse da adaptação (04/10/2026): autoria, revisões, decisão e as versões exatas dos roteiros usados. */
+export interface SynopsisExcerpt {
+  excerpt: string;
+  positions: number[];
+}
+export interface SynopsisSource {
+  block_id: string;
+  position: number;
+  prompt_id: string;
+  prompt_revision: number;
+  review_state: string;
+  text_sha256: string;
+}
+export interface SynopsisRevision {
+  revision: number;
+  logline: string;
+  synopsis: string;
+  source_map: SynopsisExcerpt[];
+  sources: SynopsisSource[];
+  author: string;
+  author_kind: "human" | "agent";
+  note: string | null;
+  created_at: string;
+  status: "proposed" | "approved" | "rejected";
+  status_label: string;
+  decided_by: string | null;
+  decided_kind: "human" | "agent" | null;
+  decided_at: string | null;
+  decision_note: string | null;
+}
+export interface SynopsisSourceChange {
+  kind: "revisao" | "retirado" | "novo";
+  block_id: string;
+  position: number | null;
+  prompt_id: string | null;
+  recorded_revision: number | null;
+  current_revision: number | null;
+  message: string;
+}
+export interface StorySynopsisView {
+  project_id: string;
+  current: SynopsisRevision | null;
+  approved: SynopsisRevision | null;
+  /** Roteiros que mudaram desde a revisão mais nova: a sinopse precisa de revisão. */
+  changes: SynopsisSourceChange[];
+  needs_review: boolean;
+  revisions: SynopsisRevision[];
+}
+
 /** Ocorrências do Flow por cena (só leitura): a última tentativa de cada operação e o histórico (L4, 04/10/2026). */
 export type FlowOperation = "quadro_a" | "quadro_b" | "video" | "imagem";
 export interface FlowOccurrence {

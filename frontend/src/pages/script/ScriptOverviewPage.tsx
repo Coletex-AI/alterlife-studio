@@ -2,10 +2,12 @@
 // para abrir a Área de Trabalho de uma cena. Nada aqui é cadastro novo: a situação vem da Esteira (L7), o título e o
 // elenco da adaptação com o original como apoio (L1/L2), e as ocorrências do Flow pela consulta só de leitura (L4) —
 // a última tentativa separada do histórico. O filtro e a rolagem ficam ao voltar da cena.
+// No início, “Do que trata a história” (sinopse da adaptação, aprovada por Coletex em 04/10/2026, com o original e as
+// fontes sob demanda); dois modos de ver as cenas: a tabela e o roteiro em sequência (leitura compacta).
 import { ClipboardList } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api, errorMessage } from "../../api/client";
-import type { BlockPromptEntry, NarrativeBlockEntry } from "../../api/types";
+import type { BlockPromptEntry, NarrativeBlockEntry, StorySynopsisView } from "../../api/types";
 import { ProjectCrumbs, ProjectNav } from "../../components/ProjectNav";
 import { Callout, cx } from "../../components/ui";
 import { formatSeconds } from "../../lib/time";
@@ -13,17 +15,21 @@ import { gate } from "../../lib/afterFirst";
 import { useResource } from "../../lib/useResource";
 import { paths, useNavigation } from "../../navigation";
 import { PRODUCTION, pad } from "../pipeline/shared";
-import { FILTERS, OPERATION_ORDER, PRODUCTION_TONE, castOf, durationUs, flowOf, matches, occurrenceTone, settingOf, type FilterKey } from "./sceneInfo";
+import { FILTERS, OPERATION_ORDER, PRODUCTION_TONE, castOf, durationUs, flowOf, matches, occurrenceTone, sequencesOf, settingOf, type FilterKey, type SceneSequence } from "./sceneInfo";
+import { ScriptReading } from "./ScriptReading";
+import { StoryOpening } from "./StoryOpening";
 
 const stateKey = (projectId: string) => `alterlife:roteiro:${projectId}`;
 
-function savedState(projectId: string): { filter: FilterKey; scroll: number } {
+type ViewMode = "tabela" | "leitura";
+
+function savedState(projectId: string): { filter: FilterKey; scroll: number; view: ViewMode } {
   try {
-    const raw = JSON.parse(sessionStorage.getItem(stateKey(projectId)) ?? "null") as { filter?: string; scroll?: number } | null;
+    const raw = JSON.parse(sessionStorage.getItem(stateKey(projectId)) ?? "null") as { filter?: string; scroll?: number; view?: string } | null;
     const filter = FILTERS.find((f) => f.key === raw?.filter)?.key ?? "todas";
-    return { filter, scroll: typeof raw?.scroll === "number" ? raw.scroll : 0 };
+    return { filter, scroll: typeof raw?.scroll === "number" ? raw.scroll : 0, view: raw?.view === "leitura" ? "leitura" : "tabela" };
   } catch {
-    return { filter: "todas", scroll: 0 };
+    return { filter: "todas", scroll: 0, view: "tabela" };
   }
 }
 
@@ -36,8 +42,14 @@ export function ScriptOverviewPage({ projectId }: { projectId: string }) {
   const board = useResource(() => first.wait.then(() => api.promptsBoard(projectId)), `${projectId}:roteiro-prompts`);
   const narrative = useResource(() => first.wait.then(() => api.narrative(projectId)), `${projectId}:roteiro-leitura`);
   const occurrences = useResource(() => first.wait.then(() => api.flowOccurrences(projectId)).catch(() => null), `${projectId}:roteiro-flow`);
+  const synopsis = useResource(() => first.wait.then(() => api.storySynopsis(projectId)).catch(() => null), `${projectId}:roteiro-sinopse`);
+  const adaptation = useResource(() => first.wait.then(() => api.adaptationRoles(projectId)).catch(() => null), `${projectId}:roteiro-adaptacao`);
+  const library = useResource(() => first.wait.then(() => api.getLibrary(projectId)).catch(() => null), `${projectId}:roteiro-biblioteca`);
+  const [synopsisView, setSynopsisView] = useState<StorySynopsisView | null>(null);
   const initial = useRef(savedState(projectId));
   const [filter, setFilter] = useState<FilterKey>(initial.current.filter);
+  const [view, setView] = useState<ViewMode>(initial.current.view);
+  const [anchor, setAnchor] = useState<string | null>(null);
   const restored = useRef(false);
 
   const rows = useMemo(() => {
@@ -51,18 +63,34 @@ export function ScriptOverviewPage({ projectId }: { projectId: string }) {
     });
   }, [pipeline.data, board.data, narrative.data, occurrences.data]);
 
+  const entriesById = useMemo(() => new Map<string, BlockPromptEntry>((board.data?.entries ?? []).map((e) => [e.block_id, e])), [board.data]);
+  const sequences = useMemo(() => {
+    if (!pipeline.data) return [];
+    const readings = new Map<string, NarrativeBlockEntry>((narrative.data?.blocks ?? []).map((b) => [b.block_id, b]));
+    return sequencesOf(pipeline.data.scenes, entriesById, readings);
+  }, [pipeline.data, entriesById, narrative.data]);
   const counts = useMemo(() => Object.fromEntries(FILTERS.map((f) => [f.key, rows.filter((r) => matches(f.key, r.scene, r.flow)).length])), [rows]);
   const shown = rows.filter((r) => matches(filter, r.scene, r.flow));
   const ready = !!pipeline.data && !!board.data && !!narrative.data;
 
   useEffect(() => {
-    sessionStorage.setItem(stateKey(projectId), JSON.stringify({ filter, scroll: window.scrollY }));
-  }, [filter, projectId]);
+    sessionStorage.setItem(stateKey(projectId), JSON.stringify({ filter, view, scroll: window.scrollY }));
+  }, [filter, view, projectId]);
   useEffect(() => {
-    const save = () => sessionStorage.setItem(stateKey(projectId), JSON.stringify({ filter, scroll: window.scrollY }));
+    const save = () => sessionStorage.setItem(stateKey(projectId), JSON.stringify({ filter, view, scroll: window.scrollY }));
     window.addEventListener("scroll", save, { passive: true });
     return () => window.removeEventListener("scroll", save);
-  }, [filter, projectId]);
+  }, [filter, view, projectId]);
+  // Sequência escolhida na abertura: abre a leitura em sequência e leva até ela.
+  useEffect(() => {
+    if (!anchor || view !== "leitura") return;
+    document.getElementById(anchor)?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+    setAnchor(null);
+  }, [anchor, view]);
+  const goToSequence = (sequence: SceneSequence) => {
+    setView("leitura");
+    setAnchor(sequence.key);
+  };
   useLayoutEffect(() => {
     if (!ready || restored.current) return;
     restored.current = true;
@@ -94,6 +122,32 @@ export function ScriptOverviewPage({ projectId }: { projectId: string }) {
           Carregando as cenas (a situação vem da Esteira)…
         </p>
       ) : (
+        <>
+        <StoryOpening
+          projectId={projectId}
+          synopsis={synopsisView ?? synopsis.data}
+          onSynopsis={setSynopsisView}
+          pipeline={pipeline.data!}
+          board={board.data!}
+          narrative={narrative.data!}
+          adaptation={adaptation.data}
+          entities={library.data?.entities ?? []}
+          sequences={sequences}
+          onSequence={goToSequence}
+        />
+        <div className="ws-toolbar" style={{ margin: 0 }}>
+          <div className="ws-filters" role="group" aria-label="Modo de ver as cenas">
+            <button type="button" className="ws-filter" aria-pressed={view === "tabela"} onClick={() => setView("tabela")}>
+              Tabela das cenas
+            </button>
+            <button type="button" className="ws-filter" aria-pressed={view === "leitura"} onClick={() => setView("leitura")}>
+              Roteiro em sequência
+            </button>
+          </div>
+        </div>
+        {view === "leitura" ? (
+          <ScriptReading projectId={projectId} scenes={pipeline.data!.scenes} entries={entriesById} sequences={sequences} />
+        ) : (
         <section className="ws-card" aria-labelledby="roteiro-titulo">
           <h2 className="ws-card__title" id="roteiro-titulo">
             <span>
@@ -199,6 +253,8 @@ export function ScriptOverviewPage({ projectId }: { projectId: string }) {
             </table>
           </div>
         </section>
+        )}
+        </>
       )}
     </div>
   );
