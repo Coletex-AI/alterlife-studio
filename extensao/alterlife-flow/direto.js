@@ -906,6 +906,10 @@
       const b = caixa();
       return !!b && !norm(textOf(editor(b))) && anexos(b).length === 0;
     };
+    // A aba ficou no editor de uma mídia (leitura anterior, ou à mão): volta à grade antes de tudo.
+    if (location.pathname.includes("/edit/") && !(await voltar()).ok) {
+      throw new Error("a aba do Flow está no editor de uma mídia e não consegui voltar à grade");
+    }
     const box = caixa();
     if (!box) throw new Error("não achei a caixa da grade (Agente ligado?)");
     if (agenteLigado(box) !== false) throw new Error("o Agente está ligado ou não foi confirmado; não mexi na caixa");
@@ -979,11 +983,13 @@
 
   // ── resultados: só blocos novos ───────────────────────────────────────────────────────────────────────────
 
-  function resultados({ baseline }) {
+  function resultados({ baseline, media }) {
     const base = new Set(baseline || []);
     const marca = (baseline || []).find((k) => k.startsWith(FALHAS_ANTES));
     const falhasAntes = marca ? Number(marca.slice(FALHAS_ANTES.length)) || 0 : 0;
-    const todos = blocos();
+    const grade = blocos();
+    // Uma fila de vídeo não deve esperar nem conferir imagens antigas cujo endereço mudou.
+    const todos = media === "video" ? grade.filter((b) => b.el.matches(S.videoTile)) : grade;
     const comFalha = todos.filter((b) => b.falha);
     const novos = todos.filter((b) => !b.falha && !base.has(b.key));
     // Bloco com falha a mais do que antes do clique = falha deste pedido (o Flow põe o bloco novo no começo).
@@ -997,7 +1003,8 @@
       em_progresso: novos.filter((b) => b.progresso).length,
       falha: falha || alerta,
       // Na página da mídia (/edit/…) ou sem bloco nenhum, a grade não está à vista: nada aqui prova “0 bloco novo”.
-      grade_visivel: !location.pathname.includes("/edit/") && todos.length > 0,
+      grade_visivel: !location.pathname.includes("/edit/") && grade.length > 0,
+      no_editor: location.pathname.includes("/edit/"),
     };
   }
 
@@ -1007,21 +1014,21 @@
     Array.from(document.querySelectorAll("*")).some((e) => /^flow-video-edit/i.test(e.tagName));
 
   /** Abre o bloco no editor e LÊ (ver `lerEditor`). */
-  async function detalhes({ key }) {
+  async function detalhes({ key, expected_ref_count }) {
     const bloco = blocos().find((b) => b.key === key);
     if (!bloco) throw new Error("o bloco novo não está mais na grade");
     const alvo = bloco.el.querySelector("img") || bloco.el;
     clicar(alvo, "abrir a mídia no editor (só leitura; não gera nada)");
     const aberto = await esperar(() => /\/edit\/[0-9a-f-]{8,}/i.test(location.pathname) && document.querySelector(S.editorPage), 10000);
     if (!aberto) throw new Error("o editor da mídia não abriu");
-    return lerEditor();
+    return lerEditor(expected_ref_count);
   }
 
   /**
    * LÊ o editor aberto: id do editor, texto COMPLETO do histórico, anexos e o arquivo exibido. No vídeo não há player
    * nem endereço exibido: o arquivo vem pelo menu “Baixar mídia” (ver `baixarVideo`) e `url` fica vazio.
    */
-  async function lerEditor() {
+  async function lerEditor(expectedRefs) {
     const editId = (location.pathname.match(/\/edit\/([0-9a-f-]+)/i) || [])[1];
     const video = editorDeVideo();
     const painel = await esperar(() => document.querySelector(S.historyPanel), 8000);
@@ -1043,9 +1050,14 @@
     const copia = prompt.cloneNode(true);
     copia.querySelectorAll("button, mat-icon, .material-icons, .google-symbols").forEach((b) => b.remove());
     const texto = String(copia.textContent || "");
-    const refs = Array.from(passo.querySelectorAll("img"))
+    const lerRefs = () => Array.from(passo.querySelectorAll("img"))
       .filter((i) => !i.closest(S.historyPrompt) && i.getBoundingClientRect().width < 80 && !/v[íi]deo/i.test(i.alt || ""))
       .map((i) => idDoArquivo(i.currentSrc || i.src));
+    // O texto chega antes dos chips de Início/Fim. Esperar a quantidade pedida evita um falso “0 anexos”.
+    if (Number.isInteger(expectedRefs) && expectedRefs > 0) {
+      await esperar(() => { const refs = lerRefs(); return refs.length === expectedRefs && refs.every(Boolean); }, 8000);
+    }
+    const refs = lerRefs();
     const principal = video ? document.querySelector(S.mainVideo) : await esperar(() => {
       const v = document.querySelector(S.mainVideo);
       if (v && (v.currentSrc || v.src || v.querySelector("source")?.src) && v.readyState >= 1) return v;
@@ -1168,10 +1180,18 @@
     };
   }
 
+  /** Volta do editor de uma mídia para a grade: “voltar” do navegador; se não bastar, o botão “Voltar” do Flow. */
   async function voltar() {
-    if (location.pathname.includes("/edit/")) history.back();
-    const ok = await esperar(() => !location.pathname.includes("/edit/") && caixa(), 8000);
-    return { ok: !!ok };
+    const naGrade = () => !location.pathname.includes("/edit/") && caixa();
+    if (!location.pathname.includes("/edit/")) return { ok: !!(await esperar(naGrade, 8000)) };
+    history.back();
+    if (await esperar(naGrade, 5000)) return { ok: true };
+    const botao = Array.from(document.querySelectorAll(S.navBack)).find((b) => visivel(b) && habilitado(b));
+    if (botao) {
+      clicar(botao, "voltar do editor para a grade do projeto");
+      if (await esperar(naGrade, 6000)) return { ok: true, como: "botão Voltar do Flow" };
+    }
+    return { ok: false, error: "não consegui voltar do editor para a grade" };
   }
 
   // ── mensagens ─────────────────────────────────────────────────────────────────────────────────────────────

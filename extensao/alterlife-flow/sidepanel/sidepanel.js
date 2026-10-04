@@ -476,6 +476,7 @@
   // Vídeo demora mais para gerar: limite de observação maior (não é espera fixa nem motivo de reenvio).
   const ESPERA_VIDEO_MS = 15 * 60000;
   const MAX_FALHAS_LEITURA = 3;
+  const MAX_VOLTAS_GRADE = 3;
 
   async function eventoPacote(tarefa, state, extra) {
     const r = await chamar(`/api/ponte/pacotes/tentativas/${tarefa.attempt_id}/eventos`, {
@@ -691,9 +692,10 @@
   }
 
   /** Abre um bloco no editor da mídia, lê (histórico, anexos, arquivo exibido) e volta para a grade. */
-  async function detalhesDoBloco(flow, key) {
-    const d = await naAba(flow.aba, { type: "AL_DIR_DETAILS", key });
-    await naAba(flow.aba, { type: "AL_DIR_BACK" });
+  async function detalhesDoBloco(flow, key, manterEditor = false, expectedRefs) {
+    const d = await naAba(flow.aba, { type: "AL_DIR_DETAILS", key, expected_ref_count: expectedRefs });
+    // Vídeo conferido segue para o download no mesmo editor; erro e imagem voltam à grade.
+    if (!manterEditor || !d.ok) await naAba(flow.aba, { type: "AL_DIR_BACK" });
     return d;
   }
 
@@ -733,13 +735,21 @@
     let limite = Date.now() + (tarefa.media === "video" ? ESPERA_VIDEO_MS : ESPERA_PACOTE_MS);
     let avisouGerando = false;
     let falhasDeLeitura = 0;
+    let voltasAGrade = 0;
     while (estado.conectado) {
       await batimento(flow).catch(() => {});
       const final = Date.now() >= limite;
-      const r = await naAba(flow.aba, { type: "AL_DIR_RESULTS", baseline: tarefa.baseline });
+      const r = await naAba(flow.aba, { type: "AL_DIR_RESULTS", baseline: tarefa.baseline, media: tarefa.media });
       if (!r.ok) {
         if (final) return void (await eventoPacote(tarefa, "uncertain", { message: "Não consegui ler a grade: " + (r.error || "") }));
         await espera(PROCURA_MS);
+        continue;
+      }
+      if (!r.grade_visivel && r.no_editor && voltasAGrade < MAX_VOLTAS_GRADE) {
+        // A aba ficou no editor de uma mídia (leitura anterior, ou à mão): a extensão volta à grade sozinha.
+        voltasAGrade++;
+        const v = await naAba(flow.aba, { type: "AL_DIR_BACK" });
+        registrar(`${tarefa.file_prefix}: a aba do Flow estava no editor de uma mídia; ${v.ok ? "voltei à grade" : "não consegui voltar à grade (" + (v.error || "sem detalhe") + ")"}.`, v.ok ? undefined : "aviso");
         continue;
       }
       if (!r.grade_visivel) {
@@ -759,7 +769,8 @@
         avisouGerando = true;
         await eventoPacote(tarefa, "generating", { message: `${r.novos.length} bloco(s) novo(s) na grade.` });
       }
-      const pronto = r.novos.length >= esperados && !r.em_progresso && r.carregados.length === r.novos.length;
+      const pronto = tarefa.media === "video" ? r.carregados.length >= esperados
+        : r.novos.length >= esperados && !r.em_progresso && r.carregados.length === r.novos.length;
       let decisao;
       const detalhes = {};
       if (pronto) {
@@ -767,7 +778,8 @@
         let todos = true;
         for (const key of r.carregados.slice(0, 8)) {
           mostrarTarefa(tarefa, `Conferindo o histórico no editor (${resultados.length + 1} de ${r.carregados.length}, só leitura)…`);
-          const d = await detalhesDoBloco(flow, key);
+          // Com vários candidatos, precisa voltar à grade antes de abrir o seguinte.
+          const d = await detalhesDoBloco(flow, key, tarefa.media === "video" && r.carregados.length === 1, tarefa.references?.length);
           if (!d.ok) {
             // Não fica entrando e saindo para sempre: 3 leituras falhas seguidas → incerto, com o motivo (nada é reenviado).
             falhasDeLeitura++;
@@ -778,7 +790,8 @@
               return;
             }
           } else falhasDeLeitura = 0;
-          if (!d.ok || !d.baixar_disponivel) {
+          // Vídeo: o download espera o botão habilitar no editor, sem reabrir a mídia a cada rodada.
+          if (!d.ok || (tarefa.media !== "video" && !d.baixar_disponivel)) {
             todos = false;
             break;
           }
@@ -795,6 +808,7 @@
       }
       if (decisao.decision === "download") return await baixarPacote(tarefa, flow, decisao, detalhes);
       if (decisao.decision === "uncertain" || decisao.decision === "failed") {
+        await naAba(flow.aba, { type: "AL_DIR_BACK" });
         registrar(`${tarefa.file_prefix}: ${decisao.message || decisao.decision} Nada foi reenviado.`, "erro");
         mostrarTarefa(tarefa, "Veja o item no estúdio.");
         return;
@@ -829,7 +843,9 @@
         const baixado = await baixarVideoPeloMenu(flow, key);
         if (!baixado.ok) {
           registrar(`${tarefa.file_prefix}: não consegui baixar o vídeo (${baixado.error || "sem resposta"}).`, "erro");
-          continue;
+          await eventoPacote(tarefa, "uncertain", { message: `Não consegui baixar o vídeo em 720p: ${baixado.error || "sem resposta"}. O vídeo existente foi preservado; nada foi reenviado.` });
+          mostrarTarefa(tarefa, "O download não terminou: veja o motivo no estúdio.");
+          return;
         }
         try {
           const entregue = await chamar(`/api/ponte/pacotes/tentativas/${tarefa.attempt_id}/arquivo-baixado`, {

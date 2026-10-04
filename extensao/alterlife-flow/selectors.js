@@ -69,6 +69,8 @@ globalThis.FLOW_DIRECT_SELECTORS = {
   frameEnd: /^fim$/i,
   // real: o editor da imagem é flow-editor-page; o do VÍDEO é flow-scene-builder (inspeção 04/10/2026; não existe na grade)
   editorPage: "flow-editor-page, flow-scene-builder",
+  // real (inspeção 04/10/2026): botão “Voltar” do cabeçalho do editor (flow-navigation-header > nav > button)
+  navBack: "flow-navigation-header nav button",
   historyPanel: "flow-editor-history-panel",
   historyStep: "flow-editor-history-step-image, flow-editor-history-step-video, flow-editor-history-step",
   historyPrompt: "flow-expandable-prompt",

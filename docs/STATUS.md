@@ -35,6 +35,56 @@ dispositivo registrados como limitações).
 
 ## Etapa atual
 
+### Extensão 1.5.3-alterlife.19 — integração das .16–.18 (Codex) e volta sozinha do editor à grade (03/10/2026, 23:20 local)
+
+- **Revisado e integrado (Claude):** as mudanças locais do Codex (.16–.18): busca de vídeo só entre blocos de vídeo,
+  editor mantido aberto com candidato único, espera de até 8 s pelos anexos do histórico, download sem sucesso →
+  incerto sem reenvio, e volta à grade após resultado recusado. Testes do Codex: `scripts/tests/flow-video-download.test.cjs`.
+- **Novo (Claude):** a intervenção manual do ensaio da .18 (voltar do editor à grade) deixa de ser necessária.
+  - Na procura, aba parada no editor de uma mídia → a extensão volta à grade sozinha (até 3 vezes por procura).
+  - Antes de cada item (`AL_DIR_RESET`), o mesmo: volta à grade antes de esvaziar a caixa.
+  - `voltar()`: “voltar” do navegador; se a aba continuar no editor, o botão “Voltar” do cabeçalho do Flow.
+- **Executado:** 9 regressões do painel (Node, 1 nova), 14 testes da extensão no DOM simulado (1 novo), interface
+  completa e typecheck (ver o commit). **No Flow real: ainda não validado** — o próximo vídeo real é a validação
+  (não dá para repetir o download da 07 pela fila: os resultados dela já estão conferidos e importados).
+- **Dois vídeos da cena 07 no estúdio:** `21dcb200` (baixado à mão por Coletex, importado pelo agente) e
+  `AL-c18ec7-B07_tentativa2.mp4` (pela fila). Os arquivos diferem (SHA-256 diferente). A revisão escolhe um.
+
+### Vídeo da cena 07 baixado e importado no Flow real — .18 (03/10/2026, 23:04 local)
+
+Coletex confirmou o download após voltar manualmente do editor à grade. Conferido no banco em somente leitura: tentativa `done`; arquivo `AL-c18ec7-B07_tentativa2.mp4`, `video/mp4`, **720×1280**, **10,01 s**, **com áudio**; histórico confere e contrato técnico `ok`. Resultado importado como tentativa, **aguardando revisão artística na tela da cena**.
+
+O caminho de download/entrega real foi demonstrado. Não equivale a aprovação de atuação, fala ou sincronismo. Houve intervenção para voltar à grade: a busca atual exige grade visível para localizar os candidatos, e ficou esperando enquanto o usuário estava no editor. Retomar diretamente do editor continua como melhoria; não marcar o percurso inteiro como totalmente autônomo neste ensaio. Nenhuma geração nova foi feita nesta revisão do Codex.
+
+### Extensão 1.5.3-alterlife.18 — espera pelos anexos do histórico e retorno após recusa (03/10/2026, noite local)
+
+Evidência real nova: inspeção `inspecao-20261004-020014-6c884e.json`, versão .17, reconhece editor de vídeo, lê duas referências exatas e oferece 720p Tamanho original. A leitura automática anterior havia retornado zero. Reprodução: texto do histórico chega antes dos anexos; leitura imediata conta zero e recusa o resultado.
+
+- A leitura recebe a quantidade de referências da tarefa e espera até 8 s pelos anexos com IDs, antes de devolvê-los para a comparação existente no backend. Quantidade ou identidade incorreta continua recusada; não substitui os anexos lidos pelos esperados.
+- Resultado recusado retorna à grade, evitando deixar a escuta buscando a caixa de geração no editor.
+- **Executado:** 247 testes da interface, 8 regressões do painel, typecheck e sintaxe passaram. Download real da .18 **ainda não validado**; nenhum vídeo gerado ou baixado nesta sessão.
+- Para recuperar: recarregar extensão e aba; na Fila do Flow usar **Procurar de novo** no item existente, não criar nova tentativa. A ação `verify` preserva o envio e só repete a busca; não exige reiniciar a fila para gastar créditos.
+
+### Extensão 1.5.3-alterlife.17 — busca de vídeo separada de imagens e navegação entre candidatos (03/10/2026, noite local)
+
+Depois da .16, Coletex mostrou a grade com “11 blocos novos, 1 em andamento” para um pedido de vídeo. A .16 não cobria vários candidatos: manter o editor aberto impediria abrir o seguinte na grade. Corrigido e reproduzido com testes novos antes da alteração.
+
+- `AL_DIR_RESULTS` recebe o tipo da tarefa; vídeo considera somente `flow-video-tile`. Imagens antigas com endereço diferente não entram como candidatos de vídeo nem como processamento dele.
+- Um vídeo carregado pode ter seu histórico conferido sem esperar outros vídeos em processamento. A seleção final continua exigindo texto completo e referências compatíveis no backend.
+- Manter editor aberto somente para candidato único. Com vários candidatos carregados, ler cada histórico e voltar à grade antes do seguinte; o download abre o resultado que o estúdio conferiu.
+- Executado: **246 testes da interface**, **7 regressões do painel**, typecheck, sintaxe dos scripts e diff sem erros. **Flow real ainda não validado na .17.** Nenhum vídeo gerado nem baixado nesta sessão. Recarregar extensão e aba do Flow (F5); usar a tentativa existente.
+
+### Extensão 1.5.3-alterlife.16 — vídeo segue do histórico ao download no mesmo editor (03/10/2026, noite local)
+
+Correção do Codex integrada sobre `3888cf3`, depois de conferir que não havia alterações concorrentes nos arquivos envolvidos. Coletex relatou que a .15 ainda abria e fechava o vídeo. Reproduzido em simulação: leitura `ok` com `baixar_disponivel: false` não conta como falha, volta à grade e repete; cinco rodadas sem parar no limite de três.
+
+- Histórico de vídeo conferido mantém o editor aberto; a tentativa segue para o menu de download, que espera o botão habilitar. Não depende mais de `baixar_disponivel` na leitura anterior para iniciar essa etapa.
+- Erro de leitura volta à grade; imagens mantêm o percurso anterior.
+- Download de vídeo sem sucesso registra `uncertain` com o motivo e encerra, sem reenvio de geração.
+- Manifesto `.16`; testes de regressão em `scripts/tests/flow-video-download.test.cjs` (Node).
+- **Executado nesta revisão:** 245 testes da interface passaram; 6 regressões do painel passaram; typecheck, sintaxe do painel e `git diff --check` passaram.
+- **Flow real ainda não validado nesta correção.** Não gerado nem baixado vídeo por esta sessão; é necessário recarregar a extensão e a aba do Flow (F5) e retomar a escuta do item existente. A inspeção real disponível era da .14; o novo percurso ainda pode revelar uma falha específica do menu ou da captura de download.
+
 ### Extensão 1.5.3-alterlife.12 — caixa sempre limpa, Frames com Início e Fim, quadro final do inicial (04/10/2026)
 
 **O que aconteceu no 1º vídeo real (cena 07):** a fila pausou antes de enviar (nada gasto). O quadro inicial

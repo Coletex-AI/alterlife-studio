@@ -61,6 +61,31 @@ afterEach(() => {
 });
 
 describe("modo direto do Flow pela fila", () => {
+  it("espera as duas referências do vídeo carregarem depois do texto do histórico", async () => {
+    document.body.innerHTML = `<flow-video-tile><img src="https://flow-content.google/image/video"></flow-video-tile>`;
+    document.querySelector("img")!.addEventListener("click", () => {
+      window.history.pushState({}, "", "/project/teste/edit/0aa34dcc-e690-4a4c-92b8-a85b9196be35");
+      document.body.innerHTML = `<flow-scene-builder><flow-editor-history-panel><flow-editor-history-step-video><flow-video-tile><img alt="Miniatura do vídeo gerada"></flow-video-tile><flow-expandable-prompt>pedido completo</flow-expandable-prompt><flow-ingredient-bar></flow-ingredient-bar></flow-editor-history-step-video></flow-editor-history-panel></flow-scene-builder>`;
+      setTimeout(() => { document.querySelector("flow-ingredient-bar")!.innerHTML = `<flow-image-ingredient-chip><img alt="Imagem do elemento" src="https://flow-content.google/image/56d966c9-d473-49da-89b5-db750b151fd1"></flow-image-ingredient-chip><flow-image-ingredient-chip><img alt="Imagem do elemento" src="https://flow-content.google/image/ef63e553-e56e-4ce3-9cc6-00771a96915a"></flow-image-ingredient-chip>`; }, 50);
+    });
+    const result = await call(load(), { type: "AL_DIR_DETAILS", key: "https://flow-content.google/image/video", expected_ref_count: 2 });
+    expect(result.history_ref_count).toBe(2);
+    expect(result.history_ref_ids).toEqual(["56d966c9-d473-49da-89b5-db750b151fd1", "ef63e553-e56e-4ce3-9cc6-00771a96915a"]);
+    window.history.pushState({}, "", "/");
+  });
+  it("busca de vídeo ignora imagens antigas que mudaram de endereço e não confunde sua carga com progresso do vídeo", async () => {
+    document.body.innerHTML = `<flow-image-tile><img src="https://flow-content.google/image/imagem-antiga"></flow-image-tile><flow-image-tile><span>Processando</span></flow-image-tile><flow-video-tile><img src="https://flow-content.google/image/video-novo"></flow-video-tile>`;
+    document.querySelectorAll("img").forEach(img => {
+      Object.defineProperty(img, "complete", { value: true });
+      Object.defineProperty(img, "naturalWidth", { value: 720 });
+    });
+    const l = load();
+    const r = await call(l, { type: "AL_DIR_RESULTS", baseline: ["endereco-antigo"], media: "video" });
+    expect(r.novos).toHaveLength(1);
+    expect(r.carregados).toEqual(["https://flow-content.google/image/video-novo"]);
+    expect(r.em_progresso).toBe(0);
+    expect(r.grade_visivel).toBe(true);
+  });
   it("só dois cliques no código: o ponto de clique com as travas e o fundo de menu ao fechar", () => {
     expect(CODE.match(/\.click\(\)/g)).toHaveLength(2);
     expect(CODE).toMatch(/function clicar\(el, motivo\)/);
@@ -301,6 +326,27 @@ describe("modo direto do Flow pela fila", () => {
     expect(escolhidas).toEqual(["720p Tamanho original"]);
     window.history.pushState({}, "", "/");
   });
+
+  it("antes do item, a aba parada no editor volta à grade (o “voltar” do navegador não bastou: botão Voltar do Flow)", async () => {
+    const grade = document.body.innerHTML;
+    window.history.pushState({}, "", "/project/5a878cfb/edit/0aa34dcc-e690-4a4c-92b8-a85b9196be35");
+    document.body.innerHTML = `<header><flow-navigation-header><nav><button aria-label="Botão Voltar">arrow_back</button></nav></flow-navigation-header></header>
+      <flow-scene-builder><flow-base-prompt-box><flow-rich-text-editor><div contenteditable="true"></div></flow-rich-text-editor></flow-base-prompt-box></flow-scene-builder>`;
+    document.querySelector("flow-navigation-header button")!.addEventListener("click", () => {
+      window.history.pushState({}, "", "/project/5a878cfb");
+      document.body.innerHTML = grade;
+    });
+    const back = window.history.back;
+    window.history.back = () => {}; // o “voltar” do navegador não sai do editor
+    try {
+      const limpa = await call(load(), { type: "AL_DIR_RESET" });
+      expect(limpa).toEqual({ ok: true, limpou: false });
+      expect(window.location.pathname).toBe("/project/5a878cfb");
+    } finally {
+      window.history.back = back;
+      window.history.pushState({}, "", "/");
+    }
+  }, 15000);
 
   it("caixa vazia ou diferente: o passo “enviar” recusa e nada é clicado", async () => {
     const envio = await call(load(), { type: "AL_DIR_SEND", text: "Imagem de referência — x", refs: 0 });
