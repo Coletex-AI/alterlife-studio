@@ -652,7 +652,7 @@
       : !antes.ok
         ? "não consegui ler a grade: " + (antes.error || "")
         : antes.blocos_em_progresso
-          ? `há ${antes.blocos_em_progresso} geração(ões) em andamento na grade; espere terminar para a linha de base valer`
+          ? `há ${antes.blocos_em_progresso} geração(ões) em andamento na grade (${(antes.em_progresso_detalhe || []).join("; ")}); espere terminar para a linha de base valer`
           : antes.anexos !== refs.length || !antes.anexos_carregados
             ? "os anexos da caixa mudaram"
             : !antes.enviar_disponivel

@@ -208,17 +208,20 @@
       .filter((t) => !t.closest(S.editorPage) && !t.closest(S.historyPanel))
       .map((t, n) => {
         const img = t.querySelector("img");
-        const src = img ? img.currentSrc || img.src : "";
+        const video = t.querySelector("video");
+        const src = img ? img.currentSrc || img.src : video ? video.poster || video.currentSrc || video.src || "" : "";
         const texto = norm(textOf(t));
         const falha = S.failure.test(texto) ? texto.slice(0, 300) : null;
         return {
           el: t,
           key: src ? semQuery(src) : `sem-imagem:${n}`,
-          carregado: !!img && img.complete && img.naturalWidth > 0,
+          carregado: (!!img && img.complete && img.naturalWidth > 0) || (!img && !!video && video.readyState >= 2),
+          motivo: S.progress.test(texto) ? `texto “${(texto.match(S.progress) || [])[0]}”` : t.querySelector("[role='progressbar'], mat-progress-bar, mat-progress-spinner") ? "barra de progresso" : !img && !video ? "sem imagem à vista" : "",
           // Gerando = indicador explícito, ou bloco sem imagem À VISTA. Fora da tela, a miniatura só não carregou
           // ainda (grade preguiçosa): contar isso como geração travava a fila em projetos com muitas mídias.
           progresso: !falha && (S.progress.test(texto) || !!t.querySelector("[role='progressbar'], mat-progress-bar, mat-progress-spinner") ||
-            (!img && naJanela(t))),
+            (!img && !video && naJanela(t))),
+          // Para o diagnóstico: por que o bloco conta como “gerando”.
           falha,
         };
       });
@@ -242,6 +245,7 @@
       blocos: blocos().filter((b) => !b.falha && !b.key.startsWith("sem-imagem:")).map((b) => b.key)
         .concat([FALHAS_ANTES + blocos().filter((b) => b.falha).length]),
       blocos_em_progresso: blocos().filter((b) => b.progresso).length,
+      em_progresso_detalhe: blocos().filter((b) => b.progresso).slice(0, 4).map((b) => `${b.el.tagName.toLowerCase()}: ${b.motivo}`),
     };
   }
 
