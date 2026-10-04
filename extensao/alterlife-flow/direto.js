@@ -683,12 +683,14 @@
    * com a entrada capturada; cada método é conferido (+1 anexo, ou o nome exato no seletor) antes do seguinte. No fim:
    * exatamente +1 anexo e a imagem do anexo carregada. Subir não gasta crédito; nada aqui clica em “Iniciar geração”.
    */
-  async function anexar(ref) {
+  async function anexar(ref, { semBuscaPorNome = false } = {}) {
     const antes = anexos(caixa()).length;
     const mais1 = () => anexos(caixa()).length === antes + 1;
     let metodo = "já no projeto (nome exato)";
     let subiu = false;
-    const doProjeto = await acharPorNome(ref, 3000);
+    // Com mídias registradas (desde 04/10/2026), a busca pelo nome do estúdio não decide nada: só sobe (primeira vez ou
+    // cópia autorizada). O nome só serve, depois, para achar a subida DESTA tentativa que não acusou o anexo.
+    const doProjeto = semBuscaPorNome ? null : await acharPorNome(ref, 3000);
     if (doProjeto) await incluirOpcao(doProjeto, ref, mais1);
     else {
       const blob = await (await fetch(ref.dataUrl)).blob();
@@ -756,15 +758,15 @@
    * espaço abre o seletor; nome exato); senão, arrasta o arquivo PARA O ESPAÇO e espera a subida terminar (a imagem do
    * espaço carregada) — só então o próximo. A CONFERIR NO FLOW REAL.
    */
-  async function anexarQuadro(ref) {
+  async function anexarQuadro(ref, { semBuscaPorNome = false } = {}) {
     const nome = ref.slot === "fim" ? "Fim" : "Início";
     const alvo = () => quadro(caixa(), ref.slot);
     const cheio = () => quadroCheio(alvo());
     if (!alvo()) throw new Error(`não achei o espaço “${nome}” da caixa (o Gatilho está em Vídeo → Frames?)`);
     if (cheio()) throw new Error(`o espaço “${nome}” já tem uma imagem: limpe a caixa; nada foi enviado`);
     let metodo = null;
-    clicar(alvo(), `abrir o seletor do quadro ${nome}`);
-    const seletor = await esperar(() => document.querySelector(S.pickerContent), 3000);
+    if (!semBuscaPorNome) clicar(alvo(), `abrir o seletor do quadro ${nome}`);
+    const seletor = semBuscaPorNome ? null : await esperar(() => document.querySelector(S.pickerContent), 3000);
     if (seletor) {
       const busca = seletor.querySelector(S.pickerSearch);
       if (busca) {
@@ -833,6 +835,172 @@
     };
   }
 
+  // ── reuso das mídias já no projeto do Flow (04/10/2026) ──────────────────────────────────────────────────────
+  // O seletor “+” NÃO mostra o id da mídia (inspeções 20261004-132729 e -133206: só título e miniatura opaca). A
+  // identidade só se confirma no ANEXO: busca pelo título, inclui, lê o id do anexo e só aceita id do grupo daquela
+  // imagem. Candidata errada: a caixa é esvaziada e refeita, conferindo cada id de novo. Nada aqui envia.
+
+  const MAX_CANDIDATAS = 5;
+  const MAX_RECONSTRUCOES = 5;
+  const ESPERA_ESCOLHA_MANUAL_MS = 300000;
+
+  class NaoLocalizada extends Error {
+    constructor(info) {
+      super(`não localizei a imagem ${info.index + 1} nesta busca (${info.reason})`);
+      this.info = info;
+    }
+  }
+
+  /** Título do bloco da grade (rodapé), sem o ícone desenhado por ligadura (“image”, “play_circle”…). */
+  function tituloDoBloco(tile) {
+    const rodape = tile.querySelector("flow-tile-hover-footer [role='button']") || tile.querySelector("flow-tile-hover-footer");
+    if (!rodape) return null;
+    const copia = rodape.cloneNode(true);
+    copia.querySelectorAll("mat-icon, i, [class*='icon']").forEach((e) => e.remove());
+    const t = norm(textOf(copia)).replace(/^(image|play_circle|videocam|movie)\s*/i, "");
+    return t || null;
+  }
+
+  /** O seletor ATUAL para esta imagem: o “+” da caixa, ou o espaço Início/Fim (Frames). */
+  async function seletorPara(ref) {
+    if (!ref.slot) return abrirSeletor();
+    let seletor = document.querySelector(S.pickerContent);
+    if (!seletor) {
+      clicar(quadro(caixa(), ref.slot), `abrir o seletor do quadro ${ref.slot}`);
+      seletor = await esperar(() => document.querySelector(S.pickerContent), 6000);
+    }
+    if (!seletor) throw new Error("o seletor de recursos não abriu");
+    const busca = seletor.querySelector(S.pickerSearch);
+    if (!busca) throw new Error("não achei “Pesquisar recursos” no seletor");
+    return { seletor, busca };
+  }
+
+  /** As linhas de IMAGEM do seletor atual para um termo — lidas de novo a cada chamada (nada de interface antiga). */
+  async function linhasDeImagem(ref, termo) {
+    const { seletor, busca } = await seletorPara(ref);
+    escrever(busca, termo);
+    await sleep(500);
+    await esperar(() => opcoes(seletor).every((o) => o.querySelector("img")?.complete !== false), 3000, 200);
+    return opcoes(seletor).filter((o) => /imagem$/i.test(norm(textOf(o))));
+  }
+
+  /** Id da mídia no anexo da posição `pos` (ou no espaço Início/Fim, em Frames). */
+  function idDoAnexo(ref, pos) {
+    const alvo = ref.slot ? quadro(caixa(), ref.slot) : anexos(caixa())[pos];
+    const img = alvo && alvo.querySelector("img");
+    return idDoArquivo(img && (img.currentSrc || img.src));
+  }
+
+  /** Inclui a linha na caixa (ou no espaço): o clique, ou “Incluir no comando”; confere que entrou. */
+  async function incluirLinha(linha, ref, entrou) {
+    if (!ref.slot) return incluirOpcao(linha, ref, entrou);
+    clicar(linha, "selecionar o recurso");
+    if (await esperar(entrou, 2500)) return;
+    const incluir = await esperar(() => {
+      const painel = document.querySelector(S.pickerDetail);
+      return painel && Array.from(painel.querySelectorAll("button")).find((b) => S.includeText.test(norm(textOf(b))));
+    }, 4000);
+    if (!incluir) throw new Error(`selecionei a candidata para ${ref.slot}, mas não apareceu “Incluir no comando”`);
+    clicar(incluir, "incluir no comando");
+    if (!(await esperar(entrou, 8000))) throw new Error(`a candidata não entrou no espaço ${ref.slot}`);
+  }
+
+  /** Recoloca um anexo já conferido (pela mesma linha do seletor, ou pelo nome do arquivo enviado) e confere o id. */
+  async function recolocar(c, pos) {
+    const antes = anexos(caixa()).length;
+    const entrou = () => (c.ref.slot ? quadroCheio(quadro(caixa(), c.ref.slot)) : anexos(caixa()).length === antes + 1);
+    const termo = c.termo || c.name;
+    const linhas = await linhasDeImagem(c.ref, termo);
+    const { seletor } = await seletorPara(c.ref);
+    const linha = c.chave ? linhas.find((l) => chaveOpcao(l) === c.chave) : opcaoPorNome(seletor, c.name);
+    if (!linha) return false;
+    await incluirLinha(linha, c.ref, entrou);
+    await esperar(() => idDoAnexo(c.ref, pos), 8000, 250);
+    await fecharSeletor();
+    return idDoAnexo(c.ref, pos) === c.file_id;
+  }
+
+  /** Esvazia a caixa (“Apagar comando”) e recoloca os anexos já conferidos, conferindo cada id de novo. */
+  async function reconstruir(confirmados) {
+    await fecharSeletor();
+    await caixaVazia();
+    for (const [n, c] of confirmados.entries()) {
+      if (!(await recolocar(c, n))) return false;
+    }
+    return true;
+  }
+
+  /**
+   * Uma imagem. (1) Escolha manual: espera a pessoa incluir (até 5 min) e confere o id. (2) Mídia conhecida no projeto
+   * do Flow: busca pelos termos (digitados e títulos do grupo), inclui cada candidata NOVA do seletor atual e confere o
+   * id do anexo; errada → esvazia, refaz e segue (até 5 candidatas e 5 reconstruções). (3) Grupo vazio, ou cópia
+   * autorizada: sobe o arquivo. Nunca escolhe sem conferir o id; nunca sobe com mídia conhecida não localizada.
+   */
+  async function anexarConferido(ref, pos, confirmados) {
+    const ids = new Set((ref.known_media || []).map((m) => m.file_id));
+    const antes = anexos(caixa()).length;
+    const entrou = () => (ref.slot ? quadroCheio(quadro(caixa(), ref.slot)) : anexos(caixa()).length === antes + 1);
+    const desistir = async (info) => {
+      await fecharSeletor().catch(() => {});
+      await caixaVazia().catch(() => {});
+      throw new NaoLocalizada({ index: ref.index, terms: [], candidates: [], ...info });
+    };
+    if (ref.manual_pick) {
+      if (!(await esperar(entrou, ESPERA_ESCOLHA_MANUAL_MS, 500))) await desistir({ reason: "escolha_manual_sem_inclusao" });
+      await esperar(() => idDoAnexo(ref, pos), 8000, 250);
+      const id = idDoAnexo(ref, pos);
+      if (!id || !ids.has(id)) await desistir({ reason: "escolha_manual_errada", candidates: [{ file_id: id }] });
+      return { file_id: id, como: "escolha_manual", metodo: "incluída à mão (id conferido)", titulo: null };
+    }
+    if (ids.size && !ref.copy_allowed) {
+      const termos = [...new Set([...(ref.search_terms || []), ...(ref.known_media || []).map((m) => m.title).filter(Boolean)])];
+      if (!termos.length) await desistir({ reason: "sem_titulo" });
+      const vistas = new Set();
+      const conferidas = [];
+      let reconstrucoes = 0;
+      for (const termo of termos) {
+        while (conferidas.length < MAX_CANDIDATAS) {
+          let linha;
+          try {
+            linha = (await linhasDeImagem(ref, termo)).find((l) => !vistas.has(chaveOpcao(l)));
+          } catch {
+            await desistir({ reason: "falha_de_leitura", terms: termos, candidates: conferidas });
+          }
+          if (!linha) break; // nenhuma candidata nova para este termo
+          const chave = chaveOpcao(linha);
+          vistas.add(chave);
+          const titulo = norm(textOf(linha)).replace(/\s*imagem$/i, "");
+          try {
+            await incluirLinha(linha, ref, entrou);
+          } catch {
+            conferidas.push({ title: titulo, file_id: null });
+            await desistir({ reason: "falha_de_leitura", terms: termos, candidates: conferidas });
+          }
+          await esperar(() => idDoAnexo(ref, pos), 8000, 250);
+          const id = idDoAnexo(ref, pos);
+          conferidas.push({ title: titulo, file_id: id });
+          await fecharSeletor();
+          if (id && ids.has(id)) return { file_id: id, como: "reusada", metodo: `reusada (id conferido; termo “${termo}”)`, titulo, chave, termo };
+          // Candidata errada: esvazia e recoloca as já conferidas (cada id de novo) antes da próxima.
+          reconstrucoes += 1;
+          let refeita = false;
+          try {
+            refeita = reconstrucoes <= MAX_RECONSTRUCOES && (await reconstruir(confirmados));
+          } catch {
+            refeita = false;
+          }
+          if (!refeita) await desistir({ reason: "falha_de_leitura", terms: termos, candidates: conferidas });
+        }
+        if (conferidas.length >= MAX_CANDIDATAS) break;
+      }
+      const reason = conferidas.length >= MAX_CANDIDATAS ? "limite" : conferidas.length ? "nenhuma_confere" : "sem_candidata";
+      await desistir({ reason, terms: termos, candidates: conferidas });
+    }
+    // Grupo vazio (primeira subida desta imagem neste projeto do Flow) ou cópia autorizada: sobe o arquivo.
+    const r = ref.slot ? await anexarQuadro(ref, { semBuscaPorNome: true }) : await anexar(ref, { semBuscaPorNome: true });
+    return { file_id: r.file_id, como: "enviada", metodo: r.metodo, titulo: ref.name };
+  }
+
   async function preparar({ text, refs }) {
     const box = caixa();
     if (!box) throw new Error("não achei a caixa da grade (o Agente está ligado?)");
@@ -843,15 +1011,29 @@
       throw new Error("a caixa não está vazia (texto ou anexos de antes): limpe à mão; nada foi enviado");
     }
     const anexados = [];
+    const publico = (a) => ({
+      index: a.index, sha256: a.sha256, name: a.name, file_id: a.file_id, metodo: a.metodo, como: a.como,
+      posicao: a.posicao, slot: a.slot, titulo: a.titulo,
+    }); // prettier-ignore
     // Frames: o Início antes do Fim (cada um esperando a subida); imagem: na ordem do pacote.
     const ordem = refs.some((r) => r.slot) ? [...refs].sort((a, b) => (a.slot === "fim") - (b.slot === "fim")) : refs;
-    for (const ref of ordem) {
-      const r = ref.slot ? await anexarQuadro(ref) : await anexar(ref);
-      anexados.push({ index: ref.index, sha256: ref.sha256, name: ref.name, subiu: r.subiu, metodo: r.metodo, file_id: r.file_id });
+    try {
+      for (const ref of ordem) {
+        const r = await anexarConferido(ref, anexados.length, anexados);
+        anexados.push({
+          index: ref.index, sha256: ref.sha256, name: ref.name, file_id: r.file_id, metodo: r.metodo, como: r.como,
+          posicao: anexados.length, slot: ref.slot || null, titulo: r.titulo, ref, chave: r.chave, termo: r.termo,
+        }); // prettier-ignore
+      }
+    } catch (e) {
+      // O que já entrou vai junto (o painel registra cada mídia; uma retomada não sobe de novo a mesma imagem).
+      const parcial = anexados.map(publico);
+      if (e instanceof NaoLocalizada) return { ok: false, error: e.message, attached: parcial, nao_localizada: e.info };
+      return { ok: false, error: String(e?.message || e), attached: parcial };
     }
     if (norm(textOf(editor(caixa())))) throw new Error("apareceu texto na caixa durante os anexos; nada foi enviado");
     const texto = await colarTexto(text);
-    return { ok: true, attached: anexados, anexos: anexos(caixa()).length, texto };
+    return { ok: true, attached: anexados.map(publico), anexos: anexos(caixa()).length, texto };
   }
 
   // ── envio ─────────────────────────────────────────────────────────────────────────────────────────────────
@@ -1011,7 +1193,7 @@
       .map((a) => norm(textOf(a))).find((t) => S.failure.test(t)) || null;
     return {
       ok: true,
-      novos: novos.map((b) => ({ key: b.key, carregado: b.carregado, progresso: b.progresso })),
+      novos: novos.map((b) => ({ key: b.key, carregado: b.carregado, progresso: b.progresso, titulo: tituloDoBloco(b.el) })),
       carregados: novos.filter((b) => b.carregado && !b.progresso).map((b) => b.key),
       em_progresso: novos.filter((b) => b.progresso).length,
       falha: falha || alerta,

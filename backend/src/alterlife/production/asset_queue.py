@@ -1276,6 +1276,7 @@ def record_event(
                 "falha_de_leitura": "o seletor ou o anexo não deu para ler, ou a caixa não pôde ser refeita",
                 "escolha_manual_errada": "a imagem incluída à mão não é desta versão",
                 "escolha_manual_sem_inclusao": "ninguém incluiu a imagem à mão no tempo de espera (5 min)",
+                "nenhuma_confere": "as candidatas da busca não tinham o id desta imagem",
             }
             message = (
                 f"Não localizei “{ref['entity_name']}” nesta busca ({labels[miss.reason]}; termos: "

@@ -366,7 +366,7 @@ class NotLocated(BaseModel):
     index: int = Field(ge=0)
     reason: Literal[
         "limite", "sem_titulo", "sem_candidata", "falha_de_leitura", "escolha_manual_errada",
-        "escolha_manual_sem_inclusao",
+        "escolha_manual_sem_inclusao", "nenhuma_confere",
     ]  # fmt: skip
     terms: list[str] = Field(default_factory=list, max_length=10)
     candidates: list[dict] = Field(default_factory=list, max_length=10)

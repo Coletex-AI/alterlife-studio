@@ -385,3 +385,176 @@ describe("modo direto do Flow pela fila", () => {
     expect(counts.tentar).toBe(0);
   });
 });
+
+// ── Reuso das mídias já no projeto do Flow (04/10/2026) ──────────────────────────────────────────────────────────
+// O seletor “+” não mostra o id (só título e miniatura opaca): a extensão busca pelo título, inclui, lê o id do ANEXO
+// e só aceita id do grupo. Aqui o seletor é refeito a cada abertura e a cada termo (como o Flow), e “Apagar comando”
+// esvazia a caixa: elementos de um seletor fechado não podem ser reaproveitados (C3).
+
+type Linha = { titulo: string; id: string };
+const ID = (n: number) => `aaaaaaaa-0000-0000-0000-${String(n).padStart(12, "0")}`;
+
+function flowComSeletor(linhas: Linha[], opts: { aoApagar?: () => void } = {}) {
+  document.body.innerHTML = BOX;
+  const box = document.querySelector("flow-base-prompt-box")!;
+  box.insertAdjacentHTML(
+    "afterbegin",
+    `<flow-add-menu><button aria-label="Adicionar elementos à caixa de comando">+</button></flow-add-menu><div class="chips"></div>`,
+  );
+  box.insertAdjacentHTML("beforeend", `<button aria-label="Apagar comando">x</button>`);
+  const ed = document.querySelector<HTMLElement>("[contenteditable]")!;
+  ed.addEventListener("paste", (e: any) => (ed.textContent = e.clipboardData.getData("text/plain")));
+  const estado = { aberturas: 0, apagou: 0, linhas: [...linhas] };
+  const chips = box.querySelector(".chips")!;
+  const listar = (lista: Element, termo: string) => {
+    // Cada busca refaz as linhas (elementos novos), filtradas pelo título.
+    lista.innerHTML = estado.linhas
+      .map((l, n) => ({ l, n }))
+      .filter(({ l }) => !termo || l.titulo.toLowerCase().includes(termo.toLowerCase()))
+      .map(({ l, n }) => `<button role="option" data-n="${n}"><flow-add-menu-asset-item><div><img src="https://flow.google.com/asb/tok${n}=s512-rw"></div>${l.titulo} Imagem</flow-add-menu-asset-item></button>`)
+      .join("");
+    lista.querySelectorAll("button[role='option']").forEach((b) =>
+      b.addEventListener("click", () => {
+        const l = estado.linhas[Number((b as HTMLElement).dataset.n)]!;
+        chips.insertAdjacentHTML("beforeend", `<flow-image-ingredient-chip><img src="https://flow-content.google/image/${l.id}"></flow-image-ingredient-chip>`);
+      }),
+    );
+  };
+  box.querySelector("[aria-label='Adicionar elementos à caixa de comando']")!.addEventListener("click", () => {
+    if (document.querySelector("flow-add-menu-popover-content")) return;
+    estado.aberturas++;
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      `<div class="cdk-overlay-container"><flow-add-menu-popover-content><input aria-label="Pesquisar recursos"><flow-add-menu-asset-list></flow-add-menu-asset-list>
+        <flow-add-menu-detail-pane><button>Incluir no comando</button></flow-add-menu-detail-pane></flow-add-menu-popover-content></div>`,
+    );
+    const lista = document.querySelector("flow-add-menu-asset-list")!;
+    listar(lista, "");
+    document.querySelector("input[aria-label='Pesquisar recursos']")!.addEventListener("input", (e) => listar(lista, (e.target as HTMLInputElement).value));
+  });
+  box.querySelector("[aria-label='Apagar comando']")!.addEventListener("click", () => {
+    estado.apagou++;
+    chips.innerHTML = "";
+    ed.textContent = "";
+    opts.aoApagar?.();
+  });
+  return estado;
+}
+
+const refConhecida = (index: number, sha: string, conhecidas: { id: string; titulo: string | null }[], extra: object = {}) => ({
+  index, sha256: sha.repeat(64).slice(0, 64), name: `alterlife-x-${index}.jpg`, slot: null, dataUrl: "data:,",
+  known_media: conhecidas.map((c, n) => ({ file_id: c.id, title: c.titulo, origin: "gerada", preferred: n === 0 })),
+  search_terms: [], copy_allowed: false, manual_pick: false, ...extra,
+}); // prettier-ignore
+
+describe("reuso das mídias do Flow pelo id do anexo", { timeout: 60000 }, () => {
+  const original = { DataTransfer: (globalThis as any).DataTransfer, ClipboardEvent: (globalThis as any).ClipboardEvent };
+  beforeEach(() => {
+    // O jsdom não tem DataTransfer nem ClipboardEvent (o colar do texto do pedido): substitutos mínimos.
+    (globalThis as any).DataTransfer = class {
+      d: Record<string, string> = {};
+      items = { add: () => {} };
+      setData(k: string, v: string) { this.d[k] = v; }
+      getData(k: string) { return this.d[k] ?? ""; }
+    }; // prettier-ignore
+    (globalThis as any).ClipboardEvent = class extends Event {
+      clipboardData: unknown;
+      constructor(t: string, init: any) { super(t, init); this.clipboardData = init.clipboardData; }
+    }; // prettier-ignore
+  });
+  afterEach(() => Object.assign(globalThis, original));
+
+  it("reusa a mídia: busca pelo título, inclui e aceita o id do grupo — nada sobe", async () => {
+    const f = flowComSeletor([{ titulo: "Figure leaves babies at doorstep", id: ID(1) }]);
+    const r = await call(load(), { type: "AL_DIR_PREPARE", text: "pedido", refs: [refConhecida(0, "a", [{ id: ID(1), titulo: "Figure leaves babies at doorstep" }])] });
+    expect(r.ok).toBe(true);
+    expect(r.attached).toEqual([expect.objectContaining({ index: 0, como: "reusada", file_id: ID(1), posicao: 0, slot: null })]);
+    expect(f.apagou).toBe(0);
+    expect(document.querySelectorAll("flow-image-ingredient-chip")).toHaveLength(1);
+  });
+
+  it("C3: 1ª candidata errada e 2ª certa, com o mesmo título — a 2ª vem do seletor NOVO (o antigo foi removido)", async () => {
+    const titulo = "Couple finds babies at door";
+    const f = flowComSeletor([{ titulo, id: ID(9) }, { titulo, id: ID(2) }]);
+    const r = await call(load(), { type: "AL_DIR_PREPARE", text: "pedido", refs: [refConhecida(0, "b", [{ id: ID(2), titulo }])] });
+    expect(r.ok).toBe(true);
+    expect(r.attached[0]).toMatchObject({ como: "reusada", file_id: ID(2) });
+    expect(f.apagou).toBe(1); // a candidata errada saiu da caixa
+    expect(f.aberturas).toBeGreaterThanOrEqual(2); // o seletor foi fechado e aberto de novo
+    expect(document.querySelectorAll("flow-image-ingredient-chip")).toHaveLength(1);
+  });
+
+  it("C3: candidata errada na 2ª imagem — a caixa é refeita e a 1ª é recolocada e conferida pelo id", async () => {
+    const f = flowComSeletor([
+      { titulo: "Quadro inicial da cena", id: ID(1) },
+      { titulo: "Luna moça", id: ID(7) },
+      { titulo: "Luna moça", id: ID(8) },
+    ]);
+    const r = await call(load(), { type: "AL_DIR_PREPARE", text: "pedido", refs: [
+      refConhecida(0, "c", [{ id: ID(1), titulo: "Quadro inicial da cena" }]),
+      refConhecida(1, "d", [{ id: ID(8), titulo: "Luna moça" }]),
+    ] }); // prettier-ignore
+    expect(r.ok).toBe(true);
+    expect(r.attached.map((a: any) => [a.index, a.file_id, a.posicao])).toEqual([[0, ID(1), 0], [1, ID(8), 1]]);
+    expect(f.apagou).toBe(1);
+    const ids = Array.from(document.querySelectorAll("flow-image-ingredient-chip img")).map((i) => (i as HTMLImageElement).src.split("/").pop());
+    expect(ids).toEqual([ID(1), ID(8)]); // ordem e ids conferidos depois da reconstrução
+  });
+
+  it("C3: reconstrução sem sucesso — pausa por falha de leitura, caixa vazia, nada sobe", async () => {
+    const f = flowComSeletor(
+      [{ titulo: "Quadro inicial da cena", id: ID(1) }, { titulo: "Luna moça", id: ID(7) }, { titulo: "Luna moça", id: ID(8) }],
+      { aoApagar: () => { f.linhas = f.linhas.filter((l) => l.id !== ID(1)); } }, // a 1ª some do seletor após apagar
+    ); // prettier-ignore
+    const r = await call(load(), { type: "AL_DIR_PREPARE", text: "pedido", refs: [
+      refConhecida(0, "c", [{ id: ID(1), titulo: "Quadro inicial da cena" }]),
+      refConhecida(1, "d", [{ id: ID(8), titulo: "Luna moça" }]),
+    ] }); // prettier-ignore
+    expect(r.ok).toBe(false);
+    expect(r.nao_localizada).toMatchObject({ index: 1, reason: "falha_de_leitura" });
+    expect(r.attached.map((a: any) => a.file_id)).toEqual([ID(1)]); // o que já tinha entrado vai para o registro
+    expect(document.querySelectorAll("flow-image-ingredient-chip")).toHaveLength(0);
+  });
+
+  it("5 candidatas erradas: “não localizada” por limite, com as 5 conferidas; caixa vazia", async () => {
+    const titulo = "Couple finds babies at door";
+    flowComSeletor(Array.from({ length: 7 }, (_, n) => ({ titulo, id: ID(10 + n) })));
+    const r = await call(load(), { type: "AL_DIR_PREPARE", text: "pedido", refs: [refConhecida(0, "e", [{ id: ID(99), titulo }])] });
+    expect(r.ok).toBe(false);
+    expect(r.nao_localizada).toMatchObject({ index: 0, reason: "limite", terms: [titulo] });
+    expect(r.nao_localizada.candidates.map((c: any) => c.file_id)).toEqual([10, 11, 12, 13, 14].map(ID));
+    expect(document.querySelectorAll("flow-image-ingredient-chip")).toHaveLength(0);
+  });
+
+  it("candidatas erradas antes de 5 e sem outras: “nenhuma_confere”; sem título conhecido: “sem_titulo”", async () => {
+    flowComSeletor([{ titulo: "Babies waiting in rain", id: ID(3) }]);
+    const errada = await call(load(), { type: "AL_DIR_PREPARE", text: "pedido", refs: [refConhecida(0, "f", [{ id: ID(4), titulo: "Babies waiting" }])] });
+    expect(errada.nao_localizada).toMatchObject({ reason: "nenhuma_confere" });
+    flowComSeletor([]);
+    const semTitulo = await call(load(), { type: "AL_DIR_PREPARE", text: "pedido", refs: [refConhecida(0, "g", [{ id: ID(5), titulo: null }])] });
+    expect(semTitulo.nao_localizada).toMatchObject({ reason: "sem_titulo" });
+  });
+
+  it("termo digitado pela pessoa vem antes dos títulos (mídia renomeada no Flow)", async () => {
+    flowComSeletor([{ titulo: "Hooded figure renamed", id: ID(6) }]);
+    const r = await call(load(), { type: "AL_DIR_PREPARE", text: "pedido", refs: [
+      refConhecida(0, "h", [{ id: ID(6), titulo: "Figure leaves babies" }], { search_terms: ["Hooded figure"] }),
+    ] }); // prettier-ignore
+    expect(r.ok).toBe(true);
+    expect(r.attached[0].metodo).toMatch(/Hooded figure/);
+  });
+
+  it("escolha manual: a pessoa inclui, o id é conferido; id fora do grupo → “escolha_manual_errada”", async () => {
+    flowComSeletor([]);
+    const box = document.querySelector("flow-base-prompt-box .chips")!;
+    setTimeout(() => box.insertAdjacentHTML("beforeend", `<flow-image-ingredient-chip><img src="https://flow-content.google/image/${ID(77)}"></flow-image-ingredient-chip>`), 50);
+    const r = await call(load(), { type: "AL_DIR_PREPARE", text: "pedido", refs: [refConhecida(0, "i", [{ id: ID(5), titulo: "X" }], { manual_pick: true })] });
+    expect(r.nao_localizada).toMatchObject({ reason: "escolha_manual_errada", candidates: [{ file_id: ID(77) }] });
+  });
+
+  it("título do bloco da grade vem do rodapé, sem o ícone por ligadura", async () => {
+    document.body.innerHTML = `<main><flow-image-tile><img src="https://flow.google.com/asb/novo=s512-rw"><flow-tile-hover-footer><div role="button"><mat-icon>image</mat-icon>Figure leaves babies at doorstep</div></flow-tile-hover-footer></flow-image-tile></main>`;
+    const out = await call(load(), { type: "AL_DIR_RESULTS", baseline: [] });
+    expect(out.novos[0].titulo).toBe("Figure leaves babies at doorstep");
+  });
+});
