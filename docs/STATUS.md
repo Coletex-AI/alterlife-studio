@@ -116,6 +116,8 @@ gravado além da sessão do navegador):
 - **Banco real:** continua na v29, com 1634 linhas de histórico, antes e depois. O estúdio real na 8742 seguiu no ar
   sem ser reiniciado. A interface nova foi compilada fora de `frontend/dist` (`dist-depois`).
 
+**Revisão do Codex (`entrega-claude/REVISAO-ENTREGA-ROTEIRO-CENA-8e06ed7-2026-10-04.md`), ajuste C1 corrigido:** o cenário da tabela segue a ordem cenário ligado à Biblioteca → “Onde:” do roteiro de produção → leitura do original identificada (antes, o nome da leitura passava na frente do “Onde:” adaptado). Regressão `tests/roteiro-cenario.test.ts` (produção e original divergentes falha no código anterior; controles com cenário ligado e sem produção); interface 292 testes. Nas 41 cenas da cópia todas têm cenário ligado, então a tela da cópia não muda.
+
 **Limites e pendências:**
 
 - **Atuação e falas:** só são divididas quando o texto do prompt já tem essa forma; senão aparecem inteiras. A

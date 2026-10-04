@@ -23,15 +23,16 @@ export interface Sourced {
   source: "producao" | "leitura";
 }
 
-/** Cenário principal (como o protótipo: o nome curto). Pela ordem: o cenário da Biblioteca ligado à cena (adaptação),
- * o nome do cenário na leitura do original e, por fim, o “Onde” do roteiro de produção. */
+/** Cenário principal. Pela ordem (revisão C1 do Codex, 04/10/2026): o cenário da Biblioteca ligado à cena, o “Onde”
+ * do roteiro de produção (o local que será gerado) e só então a leitura do original, identificada como tal — o local
+ * do original nunca passa na frente do adaptado. */
 export function settingOf(entry: BlockPromptEntry | undefined, reading: NarrativeBlockEntry | undefined): Sourced | null {
   const named = (entry?.cast ?? []).filter((c) => c.kind === "setting").map((c) => c.name);
   if (named.length) return { text: named.join(", "), source: "producao" };
-  if (reading?.reading?.setting_name) return { text: reading.reading.setting_name, source: "leitura" };
   const where = parseAction(entry?.prompt?.fields.action)?.where;
   if (where) return { text: where, source: "producao" };
-  return reading?.reading?.setting?.text ? { text: reading.reading.setting.text, source: "leitura" } : null;
+  const original = reading?.reading?.setting_name ?? reading?.reading?.setting?.text;
+  return original ? { text: original, source: "leitura" } : null;
 }
 
 export function castOf(entry: BlockPromptEntry | undefined, reading: NarrativeBlockEntry | undefined): Sourced | null {
