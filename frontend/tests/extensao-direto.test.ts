@@ -417,6 +417,10 @@ function flowComSeletor(linhas: Linha[], opts: { aoApagar?: () => void } = {}) {
       b.addEventListener("click", () => {
         const l = estado.linhas[Number((b as HTMLElement).dataset.n)]!;
         chips.insertAdjacentHTML("beforeend", `<flow-image-ingredient-chip><img src="https://flow-content.google/image/${l.id}"></flow-image-ingredient-chip>`);
+        // A miniatura do anexo carrega (como no Flow).
+        const img = chips.lastElementChild!.querySelector("img")!;
+        Object.defineProperty(img, "complete", { value: true, configurable: true });
+        Object.defineProperty(img, "naturalWidth", { value: 768, configurable: true });
       }),
     );
   };
@@ -556,5 +560,116 @@ describe("reuso das mídias do Flow pelo id do anexo", { timeout: 60000 }, () =>
     document.body.innerHTML = `<main><flow-image-tile><img src="https://flow.google.com/asb/novo=s512-rw"><flow-tile-hover-footer><div role="button"><mat-icon>image</mat-icon>Figure leaves babies at doorstep</div></flow-tile-hover-footer></flow-image-tile></main>`;
     const out = await call(load(), { type: "AL_DIR_RESULTS", baseline: [] });
     expect(out.novos[0].titulo).toBe("Figure leaves babies at doorstep");
+  });
+});
+
+// ── R1 (revisão Codex de 5b4060c): a conferência final lê a caixa de NOVO ───────────────────────────────────────────
+// Os ids, as posições e as funções efetivos são relidos depois de colar o texto e imediatamente antes do Enter; troca de
+// imagem, inversão, Início/Fim trocados ou id ilegível recusam ANTES de qualquer entrada que possa enviar.
+
+describe("R1: leitura final dos anexos", { timeout: 60000 }, () => {
+  const original = { DataTransfer: (globalThis as any).DataTransfer, ClipboardEvent: (globalThis as any).ClipboardEvent };
+  beforeEach(() => {
+    (globalThis as any).DataTransfer = class {
+      d: Record<string, string> = {};
+      items = { add: () => {} };
+      setData(k: string, v: string) { this.d[k] = v; }
+      getData(k: string) { return this.d[k] ?? ""; }
+    }; // prettier-ignore
+    (globalThis as any).ClipboardEvent = class extends Event {
+      clipboardData: unknown;
+      constructor(t: string, init: any) { super(t, init); this.clipboardData = init.clipboardData; }
+    }; // prettier-ignore
+  });
+  afterEach(() => Object.assign(globalThis, original));
+
+  const carregar = () =>
+    document.querySelectorAll(".chips img").forEach((img) => {
+      Object.defineProperty(img, "complete", { value: true, configurable: true });
+      Object.defineProperty(img, "naturalWidth", { value: 768, configurable: true });
+    });
+  const refs = () => [refConhecida(0, "a", [{ id: ID(1), titulo: "Quadro A" }]), refConhecida(1, "b", [{ id: ID(2), titulo: "Elenco" }])];
+  const esperados = [{ index: 0, posicao: 0, slot: null, ids: [ID(1)] }, { index: 1, posicao: 1, slot: null, ids: [ID(2)] }];
+
+  for (const [tipo, mexer, motivo] of [
+    ["troca de imagem", (chips: Element) => ((chips.querySelector("img") as HTMLImageElement).src = `https://flow-content.google/image/${ID(99)}`), /outra mídia/],
+    ["inversão da ordem", (chips: Element) => chips.appendChild(chips.firstElementChild!), /outra mídia/],
+  ] as const) {
+    it(`${tipo} enquanto o texto é colado: o preparo NÃO confere (lê a caixa de novo) e guarda o que já foi registrado`, async () => {
+      flowComSeletor([{ titulo: "Quadro A", id: ID(1) }, { titulo: "Elenco", id: ID(2) }]);
+      document.querySelector("[contenteditable]")!.addEventListener("paste", () => { mexer(document.querySelector(".chips")!); carregar(); });
+      const r = await call(load(), { type: "AL_DIR_PREPARE", text: "pedido", refs: refs() });
+      expect(r.ok).toBe(false);
+      expect(r.divergencias.join(" ")).toMatch(motivo);
+      expect(r.attached.map((a: any) => a.file_id)).toEqual([ID(1), ID(2)]); // o que foi conferido vai para o registro
+    });
+  }
+
+  it("caixa intacta: o preparo confere pela leitura atual e a conferência final não acusa nada", async () => {
+    flowComSeletor([{ titulo: "Quadro A", id: ID(1) }, { titulo: "Elenco", id: ID(2) }]);
+    const l = load();
+    const r = await call(l, { type: "AL_DIR_PREPARE", text: "pedido", refs: refs() });
+    expect(r.ok).toBe(true);
+    expect(r.lidos.map((x: any) => [x.posicao, x.file_id])).toEqual([[0, ID(1)], [1, ID(2)]]);
+    carregar();
+    expect((await call(l, { type: "AL_DIR_CHECK_ATTACHED", esperados })).divergencias).toEqual([]);
+  });
+
+  it("troca durante a espera pela grade: a conferência final acusa e o envio recusa ANTES do Enter", async () => {
+    flowComSeletor([{ titulo: "Quadro A", id: ID(1) }, { titulo: "Elenco", id: ID(2) }]);
+    const l = load();
+    expect((await call(l, { type: "AL_DIR_PREPARE", text: "pedido", refs: refs() })).ok).toBe(true);
+    const chips = document.querySelector(".chips")!;
+    chips.appendChild(chips.firstElementChild!); // a ordem mudou depois do preparo
+    carregar();
+    expect((await call(l, { type: "AL_DIR_CHECK_ATTACHED", esperados })).divergencias.length).toBeGreaterThan(0);
+    const envio = await call(l, { type: "AL_DIR_SEND", text: "pedido", refs: 2, esperados });
+    expect(envio).toMatchObject({ ok: false, antes_de_enviar: true });
+    expect(envio.error).toMatch(/nada foi enviado/);
+    expect(counts.enviar).toBe(0);
+  });
+
+  it("id ilegível no anexo: recusa antes do Enter", async () => {
+    flowComSeletor([{ titulo: "Quadro A", id: ID(1) }, { titulo: "Elenco", id: ID(2) }]);
+    const l = load();
+    expect((await call(l, { type: "AL_DIR_PREPARE", text: "pedido", refs: refs() })).ok).toBe(true);
+    (document.querySelector(".chips img") as HTMLImageElement).src = "https://flow.google.com/asb/opaco=s512-rw";
+    carregar();
+    const envio = await call(l, { type: "AL_DIR_SEND", text: "pedido", refs: 2, esperados });
+    expect(envio).toMatchObject({ ok: false, antes_de_enviar: true });
+    expect(envio.divergencias.join(" ")).toMatch(/ilegível/);
+    expect(counts.enviar).toBe(0);
+  });
+
+  it("envio sem a conferência dos anexos é recusado (não basta a quantidade)", async () => {
+    flowComSeletor([{ titulo: "Quadro A", id: ID(1) }]);
+    const l = load();
+    await call(l, { type: "AL_DIR_PREPARE", text: "pedido", refs: [refConhecida(0, "a", [{ id: ID(1), titulo: "Quadro A" }])] });
+    const envio = await call(l, { type: "AL_DIR_SEND", text: "pedido", refs: 1 });
+    expect(envio.ok).toBe(false);
+    expect(envio.error).toMatch(/faltou a conferência dos anexos/);
+    expect(counts.enviar).toBe(0);
+  });
+
+  it("Frames: Início e Fim trocados acusam a função", async () => {
+    document.body.innerHTML = BOX;
+    document.querySelector("flow-base-prompt-box")!.insertAdjacentHTML(
+      "afterbegin",
+      `<flow-ingredient-bar><div>
+        <div><flow-image-ingredient-chip><button aria-label="Elemento de imagem"><img src="https://flow-content.google/image/${ID(1)}"></button></flow-image-ingredient-chip></div>
+        <button aria-label="Trocar o primeiro e o último frame">⇄</button>
+        <div><flow-image-ingredient-chip><button aria-label="Elemento de imagem"><img src="https://flow-content.google/image/${ID(2)}"></button></flow-image-ingredient-chip></div>
+      </div></flow-ingredient-bar>`,
+    );
+    document.querySelectorAll("flow-image-ingredient-chip img").forEach((img) => {
+      Object.defineProperty(img, "complete", { value: true });
+      Object.defineProperty(img, "naturalWidth", { value: 768 });
+    });
+    const l = load();
+    const certo = [{ index: 0, posicao: 0, slot: "inicio", ids: [ID(1)] }, { index: 1, posicao: 1, slot: "fim", ids: [ID(2)] }];
+    expect((await call(l, { type: "AL_DIR_CHECK_ATTACHED", esperados: certo })).divergencias).toEqual([]);
+    const trocado = [{ index: 0, posicao: 0, slot: "fim", ids: [ID(1)] }, { index: 1, posicao: 1, slot: "inicio", ids: [ID(2)] }];
+    const out = await call(l, { type: "AL_DIR_CHECK_ATTACHED", esperados: trocado });
+    expect(out.divergencias.filter((d: string) => /função/.test(d))).toHaveLength(2);
   });
 });

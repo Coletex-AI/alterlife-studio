@@ -676,6 +676,13 @@
       position: a.posicao, slot: a.slot,
     }));  // prettier-ignore
     if (!(await eventoPacote(tarefa, "ready_to_send", { attached: anexos })).ok) return;
+    // R1: o que a caixa precisa ter na hora do envio — por posição, a imagem do pacote, a função e os ids aceitos (o
+    // conferido e os equivalentes já conhecidos no projeto do Flow).
+    const porIndice = Object.fromEntries(tarefa.references.map((r) => [r.index, r]));
+    const esperados = preparo.attached.map((a) => ({
+      index: a.index, posicao: a.posicao, slot: a.slot || null,
+      ids: [...new Set([a.file_id, ...((porIndice[a.index]?.known_media || []).map((m) => m.file_id))])],
+    }));  // prettier-ignore
 
     // Custo com os anexos na caixa e linha de base da grade, imediatamente antes do aviso (vídeo: leitura nova do menu).
     const custo = await naAba(flow.aba, { type: "AL_DIR_SETTINGS", fresh: true });
@@ -698,10 +705,24 @@
             : !antes.enviar_disponivel
               ? "“Iniciar geração” está indisponível"
               : null;
-    if (problema) {
-      await eventoPacote(tarefa, "error", { message: `Antes do envio: ${problema}. Nada foi enviado; a caixa é esvaziada antes da próxima tentativa.` });
+    // R1: leitura final dos anexos efetivos (depois da espera pela grade), com ids, posições e funções.
+    const final = problema ? null : await naAba(flow.aba, { type: "AL_DIR_CHECK_ATTACHED", esperados });
+    const problemaAnexos = problema
+      ? null
+      : !final || !final.ok
+        ? "não consegui ler os anexos da caixa"
+        : final.divergencias.length
+          ? `os anexos da caixa não conferem com o pacote (${final.divergencias.join("; ")})`
+          : null;
+    if (problema || problemaAnexos) {
+      await eventoPacote(tarefa, "error", { message: `Antes do envio: ${problema || problemaAnexos}. Nada foi enviado; a caixa é esvaziada antes da próxima tentativa.` });
       return;
     }
+    // A leitura final vai ao estúdio (não a lista do preparo): cada posição com o id que está na caixa agora.
+    const anexosFinais = final.lidos.map((l) => {
+      const e = esperados.find((x) => x.posicao === l.posicao);
+      return { index: e ? e.index : -1, sha256: e ? porIndice[e.index]?.sha256 : null, file_id: l.file_id, position: l.posicao, slot: l.slot };
+    });
     if (!estado.conectado) {
       registrar(`${tarefa.file_prefix}: parei antes do envio; nada foi enviado (a caixa ficou preenchida).`, "aviso");
       return;
@@ -710,7 +731,7 @@
     // A leitura de agora (com os anexos na caixa) vai inteira: o estúdio confere modelo, duração, 720p e custo.
     const aviso = await eventoPacote(tarefa, "sending", {
       flow_project: flow.projeto, baseline: antes.blocos, cost_credits: custo.cost_credits,
-      settings_seen: custo.settings, agent_on: custo.agent_on,
+      settings_seen: custo.settings, agent_on: custo.agent_on, attached: anexosFinais,
     });  // prettier-ignore
     if (!aviso.ok) {
       // Nada foi enviado: a extensão tira da caixa o que ela mesma colocou (texto e anexos/Início/Fim).
@@ -720,7 +741,17 @@
     }
     mostrarTarefa(tarefa, "Enviando no Flow… (a faixa “começou a depurar este navegador” é a extensão: não cancele)");
     registrar(`${tarefa.file_prefix}: enviando com entrada confiável. O Edge mostra a faixa “AlterLife Flow começou a depurar este navegador” por alguns segundos — não clique em Cancelar.`, "aviso");
-    const envio = await naAba(flow.aba, { type: "AL_DIR_SEND", text: tarefa.text, refs: refs.length });
+    const envio = await naAba(flow.aba, { type: "AL_DIR_SEND", text: tarefa.text, refs: refs.length, esperados });
+    if (!envio.ok && envio.antes_de_enviar) {
+      // R1: a extensão recusou ANTES do Enter (anexos trocados, invertidos ou ilegíveis): nada foi enviado.
+      const limpeza = await naAba(flow.aba, { type: "AL_DIR_CLEAR", text: tarefa.text, refs: refs.length });
+      await eventoPacote(tarefa, "not_accepted", {
+        message: `Recusado pela extensão antes do Enter: ${envio.error}. ${limpeza.ok ? limpeza.limpeza : "Confira a caixa à mão."}`,
+      });
+      situacao(`${tarefa.file_prefix}: os anexos mudaram antes do envio; nada foi enviado.`, "erro");
+      mostrarTarefa(tarefa, "Anexos divergentes antes do envio: nada enviado.");
+      return;
+    }
     if (!envio.ok) {
       await eventoPacote(tarefa, "error", { message: "O envio não aconteceu: " + (envio.error || "sem detalhe") + " Confira o Flow antes de pedir outra tentativa." });
       return;

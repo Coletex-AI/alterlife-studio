@@ -3,7 +3,7 @@
 | Pasta | O que é |
 | --- | --- |
 | [`original/ELTON-FLOW-v1.5.3/`](original/ELTON-FLOW-v1.5.3/) | Cópia **intacta** da ELTON FLOW 1.5.3, de [Elton Machado](https://www.youtube.com/@eltonmachadoIA), como veio no pacote do usuário (`integracao-flow-1.5.3-para-claude.zip`). Os SHA-256 de cada arquivo estão em [`original/ELTON-FLOW-v1.5.3.sha256`](original/ELTON-FLOW-v1.5.3.sha256) e o `.gitattributes` guarda os bytes como estão. Não é a pasta "v2" do usuário (aquela é a versão 1.3.4). |
-| [`alterlife-flow/`](alterlife-flow/) | **AlterLife Flow 1.5.3-alterlife.22**: versão adaptada, num lugar separado, que fala com o estúdio. É a que se instala para usar a fila e a inspeção da tela. |
+| [`alterlife-flow/`](alterlife-flow/) | **AlterLife Flow 1.5.3-alterlife.23**: versão adaptada, num lugar separado, que fala com o estúdio. É a que se instala para usar a fila e a inspeção da tela. |
 
 **Navegador:** por enquanto, o caminho é a extensão no **Microsoft Edge**, onde a conta do Flow já está logada.
 - **CDP fora:** o Google recusa o login no perfil separado do Chrome que o modo CDP pede.
@@ -107,6 +107,22 @@ vincular de novo.
    ou peça **Nova tentativa** e clique em **Continuar**.
 8. Um envio em andamento fica com quem o enviou. Se a extensão (ou o Chrome) que enviou sumiu, **Procurar de novo**
    libera a busca para outro consumidor da mesma fila, sem reenviar.
+
+## Conferência final dos anexos — versão 1.5.3-alterlife.23 (04/10/2026)
+
+**Situação:** implementado e testado só em simulação (revisão Codex de `5b4060c`, R1). **Não observado no Flow real.**
+
+- **Leitura atual da caixa:** antes de enviar, a extensão **lê de novo** a caixa (id da mídia em cada anexo, posição e
+  função Início/Fim/elemento) em três momentos:
+  - logo depois de colar o texto;
+  - na leitura final, depois de esperar outras gerações da grade;
+  - **imediatamente antes do Enter**.
+- **O que ela compara:** a leitura com o pacote e com os ids aceitos de cada imagem.
+- **Divergência recusa antes do Enter:** imagem trocada, ordem invertida, Início/Fim trocados, anexo a mais ou a menos e
+  id ilegível. **Nada é enviado**, a caixa é limpa e as mídias já registradas continuam registradas (a retomada não sobe
+  de novo).
+- **No estúdio:** o “vou enviar” leva essa leitura final, e o estúdio a confere outra vez. Ele também confere outra vez
+  o pacote e os quadros fixados (R2).
 
 ## Reuso das imagens já no Flow e vídeo em Elementos — versão 1.5.3-alterlife.22 (04/10/2026)
 

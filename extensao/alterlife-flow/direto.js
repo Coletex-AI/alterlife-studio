@@ -227,6 +227,51 @@
       });
   }
 
+  /**
+   * Leitura ATUAL dos anexos da caixa, na ordem da tela: posição, função (Início/Fim em Frames; elemento) e o id da
+   * mídia lido na miniatura do anexo. É ela — não o que o preparo acumulou — que vale na conferência final (R1).
+   */
+  function lerAnexos(box = caixa()) {
+    const inicio = quadro(box, "inicio");
+    const fim = quadro(box, "fim");
+    const funcao = (el) => {
+      const mesmo = (q) => !!q && (q === el || q.contains(el) || el.contains(q));
+      return quadroCheio(inicio) && mesmo(inicio) ? "inicio" : quadroCheio(fim) && mesmo(fim) ? "fim" : null;
+    };
+    return anexos(box).map((el, posicao) => {
+      const img = el.querySelector("img");
+      return { posicao, slot: funcao(el), file_id: idDoArquivo(img && (img.currentSrc || img.src)), carregado: anexoCarregado(el) };
+    });
+  }
+
+  /**
+   * Compara a leitura atual com o esperado: [{index, posicao, slot, ids}] (ids = o conferido e os equivalentes aceitos
+   * daquela imagem). Devolve as divergências (vazio = confere). Troca de imagem, inversão, função trocada, anexo a mais
+   * ou a menos e id ilegível divergem.
+   */
+  function divergenciasDosAnexos(lidos, esperados) {
+    const out = [];
+    if (lidos.length !== esperados.length) out.push(`a caixa tem ${lidos.length} anexo(s), o pacote ${esperados.length}`);
+    for (const e of esperados) {
+      const l = lidos.find((x) => x.posicao === e.posicao);
+      const n = e.index + 1;
+      if (!l) {
+        out.push(`imagem ${n}: ausente na posição ${e.posicao + 1}`);
+        continue;
+      }
+      if (!l.file_id) out.push(`imagem ${n}: id do anexo ilegível na posição ${e.posicao + 1}`);
+      else if (!(e.ids || []).includes(l.file_id)) out.push(`imagem ${n}: na posição ${e.posicao + 1} está outra mídia (${l.file_id.slice(0, 8)})`);
+      if ((l.slot || null) !== (e.slot || null)) out.push(`imagem ${n}: função ${l.slot || "elemento"} (esperada ${e.slot || "elemento"})`);
+      if (!l.carregado) out.push(`imagem ${n}: anexo não carregado`);
+    }
+    return out;
+  }
+
+  function conferirAnexos({ esperados }) {
+    const lidos = lerAnexos();
+    return { ok: true, lidos, divergencias: divergenciasDosAnexos(lidos, esperados || []) };
+  }
+
   function estado() {
     const box = caixa();
     const ed = editor(box);
@@ -239,6 +284,7 @@
       texto_tamanho: ed ? norm(textOf(ed)).length : null,
       anexos: anexos(box).length,
       anexos_carregados: anexos(box).every(anexoCarregado),
+      anexos_lidos: lerAnexos(box),
       enviar_disponivel: !!botao && !botao.disabled,
       // Linha de base: blocos com imagem (carregada ou não: a grade carrega aos poucos) + quantos blocos com falha já
       // havia (blocos sem imagem não têm chave estável).
@@ -1033,7 +1079,20 @@
     }
     if (norm(textOf(editor(caixa())))) throw new Error("apareceu texto na caixa durante os anexos; nada foi enviado");
     const texto = await colarTexto(text);
-    return { ok: true, attached: anexados.map(publico), anexos: anexos(caixa()).length, texto };
+    // R1: depois de colar o texto, a caixa é LIDA de novo — ids, posições e funções efetivos — e comparada com o que
+    // foi conferido. O que vai ao estúdio é esta leitura, não a lista acumulada no preparo.
+    await esperar(() => anexos(caixa()).every(anexoCarregado), 15000, 250); // miniatura lenta não é divergência
+    const lidos = lerAnexos();
+    const esperados = anexados.map((a) => ({ index: a.index, posicao: a.posicao, slot: a.slot, ids: [a.file_id] }));
+    const divergencias = divergenciasDosAnexos(lidos, esperados);
+    if (divergencias.length) {
+      return {
+        ok: false, error: `os anexos da caixa mudaram depois de conferidos (${divergencias.join("; ")}); nada foi enviado`,
+        attached: anexados.map(publico), divergencias, lidos,
+      }; // prettier-ignore
+    }
+    const atual = anexados.map((a) => ({ ...publico(a), file_id: lidos.find((l) => l.posicao === a.posicao).file_id }));
+    return { ok: true, attached: atual, anexos: lidos.length, lidos, texto };
   }
 
   // ── envio ─────────────────────────────────────────────────────────────────────────────────────────────────
@@ -1127,11 +1186,18 @@
    * e com nada mudado, UM clique em “Iniciar geração”. Ainda nada → confere de novo a caixa e a grade e, só então,
    * “não aceito” (e a fila limpa o que colocou na caixa).
    */
-  async function enviar({ text, refs }) {
+  async function enviar({ text, refs, esperados }) {
     const box = caixa();
     const ed = editor(box);
     if (!ed || norm(textOf(ed)) !== norm(text)) throw new Error("o texto da caixa mudou antes do envio; nada foi enviado");
-    if (anexos(box).length !== refs || !anexos(box).every(anexoCarregado)) throw new Error("os anexos mudaram ou não carregaram; nada foi enviado");
+    // R1: imediatamente antes da primeira entrada que pode enviar, os anexos efetivos (ids, posições, funções) são
+    // relidos e comparados com o pacote. Qualquer divergência recusa ANTES do Enter: nada é enviado.
+    if (!Array.isArray(esperados)) throw new Error("faltou a conferência dos anexos (ids, posições e funções); nada foi enviado");
+    const divergencias = divergenciasDosAnexos(lerAnexos(box), esperados);
+    if (divergencias.length) {
+      return { ok: false, antes_de_enviar: true, divergencias, error: `os anexos da caixa não conferem com o pacote (${divergencias.join("; ")}); nada foi enviado` };
+    }
+    if (anexos(box).length !== (refs ?? esperados.length) || !anexos(box).every(anexoCarregado)) throw new Error("os anexos mudaram ou não carregaram; nada foi enviado");
     if (!habilitado(enviarBotao(box))) throw new Error("“Iniciar geração” está indisponível; nada foi enviado");
     const antes = retrato();
     const t0 = performance.now();
@@ -1415,6 +1481,9 @@
         return responder(() => preparar(message));
       case "AL_DIR_SEND":
         return responder(() => enviar(message));
+      case "AL_DIR_CHECK_ATTACHED":
+        sendResponse(conferirAnexos(message));
+        return;
       case "AL_DIR_RESULTS":
         sendResponse(resultados(message));
         return;
