@@ -70,7 +70,8 @@ class FlowSettings(BaseModel):
     mode: Literal["Imagem", "Vídeo"] = "Imagem"
     video_mode: Literal["Frames", "Elementos"] | None = Field(
         default=None,
-        description="Vídeo: Frames (quadro inicial/final como Início/Fim) — o padrão — ou Elementos.",
+        description="Vídeo: vem do pacote (Elementos é o padrão dos pacotes novos desde 04/10/2026; Frames quando o "
+        "pacote foi montado em Frames). Filas anteriores guardam o modo com que foram criadas.",
     )
     aspect: Literal["16:9", "4:3", "1:1", "3:4", "9:16"] = "9:16"
     count: int = Field(default=1, ge=1, le=4, description="Quantidade por envio (x1 a x4; vídeo: x1).")
@@ -100,7 +101,6 @@ class FlowSettings(BaseModel):
             raise ValueError(f"{cap.flow_label} tem {durations}; escolha uma dessas durações.")
         if self.count != 1:
             raise ValueError("Vídeo vai x1 (um envio por cena).")
-        self.video_mode = self.video_mode or "Frames"
         self.resolution = "720p"
         self.model = cap.flow_label
         self.cost_credits = video_cost(cap.flow_label, self.duration_s)

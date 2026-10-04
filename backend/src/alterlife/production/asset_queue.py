@@ -51,6 +51,7 @@ from ..domain.asset_queue import (
     FlowSettings,
 )
 from ..domain.errors import InvalidOperation, NotFound, RevisionConflict
+from ..domain.flow_capabilities import video_model
 from ..library.asset_prompts import import_asset_result
 from ..library.images import inspect_image
 from ..storage.database import Database, dumps, utc_now
@@ -333,7 +334,28 @@ def create_run(
             "Já existe uma fila aberta (de pacote ou de cenas). Termine ou pare a fila atual antes de criar outra.",
             code="run_active",
         )
-    export = load_source(db, store, project_id, data.source, data.export_id, data.expected.video_mode)
+    expected = data.expected
+    if data.source == "scene_video":
+        # O modo é DO PACOTE (o texto de Elementos tem abertura própria): a fila não troca o modo.
+        with db.read() as conn:
+            row = conn.execute(
+                "SELECT video_mode FROM flow_exports WHERE id = ? AND project_id = ?",
+                (data.export_id, project_id),
+            ).fetchone()
+        package_mode = row["video_mode"] if row else None
+        if package_mode and expected.video_mode and expected.video_mode != package_mode:
+            raise InvalidOperation(
+                f"O pacote é de vídeo em {package_mode}; a fila não troca o modo. Monte um pacote novo em "
+                f"{expected.video_mode} se quiser.",
+                code="video_mode_mismatch",
+            )
+        if row is not None and not package_mode and not expected.video_mode:
+            raise InvalidOperation(
+                "Pacote sem modo registrado (anterior a 04/10/2026): monte um pacote novo.",
+                code="video_mode_unknown",
+            )
+        expected = expected.model_copy(update={"video_mode": package_mode or expected.video_mode})
+    export = load_source(db, store, project_id, data.source, data.export_id, expected.video_mode)
     by_code = export.items
     codes = list(dict.fromkeys(c.upper() for c in data.item_codes))
     blocked: list[str] = []
@@ -346,6 +368,21 @@ def create_run(
         raise InvalidOperation(
             "Há itens que não podem ir para o Flow: " + " ".join(blocked), code="items_blocked"
         )
+    if data.source == "scene_video" and expected.video_mode == "Elementos":
+        # D8: o total (quadro inicial + escolhidas) pelo modelo EFETIVO da fila; nada é retirado sozinho.
+        cap = video_model(expected.model)
+        over = [
+            f"{c}: {len(by_code[c].refs)} imagens (quadro inicial + {len(by_code[c].refs) - 1})"
+            for c in codes
+            if cap and by_code.get(c) and len(by_code[c].refs) > cap.confirmed_references
+        ]
+        if over:
+            raise InvalidOperation(
+                f"Imagens demais para {cap.flow_label} ({cap.confirmed_references} confirmadas): "
+                + "; ".join(over)
+                + ". Escolha quais conservar na tela da cena. Nada foi retirado.",
+                code="reference_choice_required",
+            )
     run_id = str(uuid.uuid4())
     now = utc_now()
     with db.transaction() as conn:
@@ -357,7 +394,7 @@ def create_run(
                 project_id,
                 export.export_id,
                 data.max_attempts,
-                dumps(data.expected.model_dump()),
+                dumps(expected.model_dump()),
                 actor,
                 now,
                 now,
@@ -369,7 +406,7 @@ def create_run(
                 "INSERT INTO asset_run_items (id, run_id, item_code, position, state) VALUES (?, ?, ?, ?, 'waiting')",
                 (str(uuid.uuid4()), run_id, code, position),
             )
-        e = data.expected
+        e = expected
         video = (f", {e.video_mode}, {e.resolution}, {e.duration_s} s, custo pela tabela {e.cost_credits} crédito(s) "
                  "por envio") if e.mode == "Vídeo" else ""  # fmt: skip
         record_history(

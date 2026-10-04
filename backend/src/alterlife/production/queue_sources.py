@@ -51,12 +51,13 @@ class SourceRef:
     asset_id: str | None = None  # imagem da Biblioteca (assets)
     result_id: str | None = None  # quadro aprovado (generation_results)
     slot: str | None = None  # Frames: "inicio" | "fim"
+    pinned: bool = False  # quadro fixado no pacote (versão exata)
 
     def as_dict(self) -> dict:
         return {
             "index": self.index, "entity_name": self.entity_name, "variant_name": self.variant_name,
             "role_label": self.role_label, "sha256": self.sha256, "upload_name": self.upload_name,
-            "asset_id": self.asset_id, "result_id": self.result_id, "slot": self.slot,
+            "asset_id": self.asset_id, "result_id": self.result_id, "slot": self.slot, "pinned": self.pinned,
         }  # fmt: skip
 
 
@@ -84,6 +85,7 @@ class Source:
     code: str
     items: dict[str, SourceItem]
     frame: str | None = None
+    video_mode: str | None = None  # vídeo: o modo do pacote (ou o escolhido na fila, para pacote sem modo)
 
 
 def _upload(who: str, sha256: str, file: str | None) -> str:
@@ -158,28 +160,48 @@ def _scene_source(db: Database, project_id: str, export_id: str, kind: str, vide
             )
             label = f"{what} {item.block_position:02d} — {item.block_title}"
             refs: list[SourceRef] = []
-            if kind == "scene_video" and (video_mode or "Frames") == "Frames":
-                # Frames: o quadro inicial aprovado é o Início; o final aprovado, se houver, é o Fim.
-                # O Flow só gera em Frames com Início E Fim (observado por Coletex em 04/10/2026).
-                for which in ("inicio", "fim"):
-                    row = approved_frame(conn, item.block_id, which)
-                    if row is None:
-                        if problem is None:
-                            problem = (
-                                f"Sem quadro {'inicial' if which == 'inicio' else 'final'} aprovado: o Frames do Flow "
-                                "precisa de Início e Fim. Gere o quadro (pacote de imagem da cena) e aprove na tela "
-                                "da cena antes do vídeo."
-                            )
+            mode = export.video_mode or video_mode
+            if kind == "scene_video":
+                # O vídeo usa SÓ os quadros fixados no pacote (versão exata): nada é escolhido na hora da fila.
+                if not item.pinned_frames and problem is None:
+                    problem = (
+                        "Pacote anterior a 04/10/2026, sem versões fixadas dos quadros: monte um pacote novo (o quadro "
+                        "aprovado não é escolhido na hora, para não trocar a imagem em silêncio)."
+                    )
+                for pin in item.pinned_frames:
+                    if mode == "Elementos" and pin.role != "inicio":
                         continue
                     refs.append(SourceRef(
-                        index=len(refs), entity_name=f"{FRAME_SLOTS[which]} da cena {item.block_position:02d}",
-                        variant_name=None, role_label=f"{FRAME_SLOTS[which]} (Frames)", sha256=row["sha256"],
-                        upload_name=_upload(f"quadro {which} cena {item.block_position:02d}", row["sha256"],
-                                            row["relative_path"]),
-                        result_id=row["id"], slot=which,
+                        index=len(refs), entity_name=f"{FRAME_SLOTS[pin.role]} da cena {item.block_position:02d}",
+                        variant_name=None,
+                        role_label=("Quadro inicial aprovado (referência principal)" if mode == "Elementos"
+                                    else f"{FRAME_SLOTS[pin.role]} (Frames)"),
+                        sha256=pin.sha256,
+                        upload_name=_upload(f"quadro {pin.role} cena {item.block_position:02d}", pin.sha256, None),
+                        result_id=pin.result_id, slot=pin.role if mode == "Frames" else None, pinned=True,
                     ))  # fmt: skip
+                if mode == "Elementos":
+                    for r in item.reference_versions:
+                        refs.append(SourceRef(
+                            index=len(refs), entity_name=r.entity_name, variant_name=r.variant_name,
+                            role_label=r.role_label, sha256=r.sha256, asset_id=r.asset_id,
+                            upload_name=_upload(f"{r.entity_name} {r.variant_name or 'principal'}", r.sha256, r.file),
+                        ))  # fmt: skip
             else:
-                start = approved_frame(conn, item.block_id, "inicio") if export.frame == "fim" else None
+                pinned_start = next((p for p in item.pinned_frames if p.role == "inicio"), None)
+                start = None
+                if pinned_start is not None:
+                    refs.append(SourceRef(
+                        index=0, entity_name=f"Quadro inicial aprovado da cena {item.block_position:02d}",
+                        variant_name=None, role_label="Quadro inicial aprovado (o final parte dele)",
+                        sha256=pinned_start.sha256,
+                        upload_name=_upload(f"quadro inicio cena {item.block_position:02d}", pinned_start.sha256, None),
+                        result_id=pinned_start.result_id, pinned=True,
+                    ))  # fmt: skip
+                elif (
+                    export.frame == "fim"
+                ):  # pacote de quadro final anterior a 04/10/2026: como era (com o aviso)
+                    start = approved_frame(conn, item.block_id, "inicio")
                 if start is not None:
                     # Quadro final: o inicial aprovado vai primeiro (o texto do pacote diz “a primeira imagem anexada”).
                     refs.append(SourceRef(
@@ -201,7 +223,9 @@ def _scene_source(db: Database, project_id: str, export_id: str, kind: str, vide
                 entity_name=item.block_title, block_id=item.block_id, block_position=item.block_position,
                 planned_duration_us=item.planned_duration_us, refs=refs, problem=problem,
             )  # fmt: skip
-    return Source(kind, export.id, export.code, items, frame=export.frame)
+    return Source(
+        kind, export.id, export.code, items, frame=export.frame, video_mode=export.video_mode or video_mode
+    )
 
 
 def load_source(

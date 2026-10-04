@@ -273,3 +273,90 @@ def test_escolha_pendente_deixa_a_cena_fora_do_pacote(settings, db, store, pilot
     )
     assert out.status_code == 422 and "revise a escolha na tela da cena" in out.text
     assert "não está mais no elenco" in out.text
+
+
+# ------------------------------------------------------------------ Tarefa 5: fila com o modo e os quadros do pacote
+
+VIDEO_E = {"mode": "Vídeo", "aspect": "9:16", "count": 1, "model": "Omni 1.1 Flash", "resolution": "720p",
+           "duration_s": 4}  # fmt: skip
+
+
+def _fila(client, project, export, expected):
+    return client.post(f"/api/projects/{project}/fila-pacote", json={
+        "export_id": export["id"], "item_codes": ["B01"], "source": "scene_video", "expected": expected})  # fmt: skip
+
+
+def test_fila_usa_o_modo_e_o_quadro_do_pacote(settings, db, store, piloto):  # noqa: F811
+    from test_fila_cenas import _export, _queue, _start
+
+    client, ext, prompt = _cena(settings, db, store, piloto)
+    frame = _aprovar_quadro(client, ext, piloto, prompt)
+    video = _export(client, piloto, media_kind="video", model="video-omni", block_ids=[prompt.block_id])
+    wrong = _fila(client, piloto, video, {**VIDEO_E, "video_mode": "Frames"})
+    assert wrong.status_code == 422 and wrong.json()["detail"]["code"] == "video_mode_mismatch"
+    run = _queue(client, ext, piloto, video, "scene_video", {**VIDEO_E, "video_mode": "Elementos"}, 7)
+    assert run["expected"]["video_mode"] == "Elementos"
+    assert _start(client, run).status_code == 200
+    task = ext.post("pacotes/proxima").json()["task"]
+    assert [r["slot"] for r in task["references"]] == [None]  # Elementos: chip comum, sem espaço Início/Fim
+    assert task["references"][0]["sha256"] == frame["sha256"]
+    assert task["text"].split("\n")[1].startswith("A primeira imagem anexada é o QUADRO INICIAL APROVADO")
+
+
+def test_sem_modo_na_fila_vale_o_do_pacote(settings, db, store, piloto):  # noqa: F811
+    from test_fila_cenas import _export
+
+    client, ext, prompt = _cena(settings, db, store, piloto)
+    _aprovar_quadro(client, ext, piloto, prompt)
+    video = _export(client, piloto, media_kind="video", model="video-omni", block_ids=[prompt.block_id])
+    out = _fila(client, piloto, video, VIDEO_E)
+    assert out.status_code == 201, out.text
+    assert out.json()["expected"]["video_mode"] == "Elementos"
+
+
+def test_pacote_anterior_sem_versoes_fixadas_nao_abre_fila(settings, db, store, piloto):  # noqa: F811
+    import json
+
+    from test_fila_cenas import _export
+
+    client, ext, prompt = _cena(settings, db, store, piloto)
+    _aprovar_quadro(client, ext, piloto, prompt)
+    video = _export(client, piloto, media_kind="video", model="video-omni", block_ids=[prompt.block_id])
+    with db.transaction() as conn:  # um pacote de antes de 04/10: sem modo e sem quadros fixados no manifesto
+        row = conn.execute("SELECT manifest_json FROM flow_exports WHERE id = ?", (video["id"],)).fetchone()
+        manifest = json.loads(row["manifest_json"])
+        for item in manifest["items"]:
+            item.pop("pinned_frames", None)
+        conn.execute(
+            "UPDATE flow_exports SET manifest_json = ?, video_mode = NULL, video_mode_origin = 'sem_registro' "
+            "WHERE id = ?",
+            (json.dumps(manifest), video["id"]),
+        )
+    unknown = _fila(client, piloto, video, VIDEO_E)
+    assert unknown.status_code == 422 and unknown.json()["detail"]["code"] == "video_mode_unknown"
+    out = _fila(client, piloto, video, {**VIDEO_E, "video_mode": "Frames"})
+    assert out.status_code == 422 and "monte um pacote novo" in out.text and "sem versões fixadas" in out.text
+    # O pacote continua consultável e baixável (D1): só a fila nova é recusada.
+    assert client.get(f"/api/flow-exports/{video['id']}/package.zip").status_code == 200
+
+
+def test_excesso_na_criacao_da_fila_pelo_modelo_escolhido(settings, db, store, piloto, monkeypatch):  # noqa: F811
+    from alterlife.domain.models import Decision
+    from alterlife.prompts.service import record_prompt_decision
+    from test_fila_cenas import _export
+
+    client, ext, prompt = _cena(settings, db, store, piloto)
+    _aprovar_quadro(client, ext, piloto, prompt)
+    view = client.put(f"/api/prompts/{prompt.id}/video-references",
+                      json={"expected_revision": prompt.revision, "reference_ids": _ref_ids(prompt)[:1]}).json()  # fmt: skip
+    record_prompt_decision(db, prompt.id, view["revision"], Decision.APPROVED, "Coletex")
+    video = _export(
+        client, piloto, media_kind="video", block_ids=[prompt.block_id]
+    )  # sem modelo: não bloqueia aqui
+    _omni_com_limite(monkeypatch, 1)
+    out = _fila(client, piloto, video, VIDEO_E)
+    detail = out.json()["detail"]
+    assert (
+        detail["code"] == "reference_choice_required"
+        and "Omni 1.1 Flash (1 confirmadas)" in detail["message"]
+    )
