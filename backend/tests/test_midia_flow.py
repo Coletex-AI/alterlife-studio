@@ -338,8 +338,11 @@ def test_escolha_manual_e_tempo_esgotado_continuam_recuperaveis(settings, db, st
 
 
 def test_resultado_de_imagem_vira_midia_gerada_preferida_e_a_proxima_tarefa_a_reusa(
-    settings, db, store, piloto
-):  # noqa: F811
+    settings,
+    db,
+    store,
+    piloto,  # noqa: F811
+):
     from test_biblioteca import png
     from test_fila_cenas import IMAGE, _anexo, _cena, _export, _queue, _send, _start
     from test_fila_flow import FLOW_PROJECT
@@ -361,6 +364,7 @@ def test_resultado_de_imagem_vira_midia_gerada_preferida_e_a_proxima_tarefa_a_re
     got = client.post(f"/api/ponte/pacotes/tentativas/{task['attempt_id']}/arquivos", content=data,
                       headers=ext.headers(**{"x-opcao": "q-1", "x-arquivo-id": "arq-0001"}))  # fmt: skip
     assert got.status_code in (200, 201), got.text
+    assert ext.post(f"pacotes/tentativas/{task['attempt_id']}/concluir").json()["state"] == "done"
     with db.read() as conn:
         group = media_group(conn, FLOW_PROJECT, got.json()["sha256"])
     assert [(m.file_id, m.origin, m.flow_title, m.edit_id, m.preferred, m.source) for m in group] == [
