@@ -50,6 +50,7 @@ from ..domain.prompts import (
     PromptsOverview,
     PromptView,
     ReferenceVersion,
+    VideoReferencesUpdate,
 )
 from ..domain.revisions import check_item_decision, check_revision, derive_item_review, is_repeated_decision
 from ..library.ages import age_conflict
@@ -69,6 +70,8 @@ from .flow_refs import (
     flow_references,
     missing_essentials,
     support_lines,
+    video_references,
+    video_selection,
 )
 from .template import (
     TEMPLATE_VERSION,
@@ -648,6 +651,8 @@ def _view(ctx: _Context, prompt: sqlite3.Row, rev_row: sqlite3.Row, pending: int
         dependencies=deps,
         flow_references=flow_refs[0],
         flow_references_auto=flow_refs[1],
+        video_references=video_references(deps),
+        video_reference_problems=video_selection(deps)[1],
         essential_entity_ids=essential_ids(deps),
         missing_essentials=[c.entity_name for c in missing_essentials(deps)],
         changes=changes,
@@ -1427,6 +1432,59 @@ def set_flow_references(
         record_history(
             conn, prompt["project_id"], "prompt_flow_references",
             f"Prompt do bloco {deps.block_position:02d}: imagens para o Flow — {summary}. As outras ficam na Biblioteca.",
+            actor, subject_type=SubjectType.PROMPT.value, subject_id=prompt_id, subject_revision=revision,
+            details={"reference_ids": ids}, now=now,
+        )  # fmt: skip
+        return view
+
+
+def set_video_references(
+    db: Database, prompt_id: str, data: VideoReferencesUpdate, actor: str = "revisor local"
+) -> PromptView:
+    """Vídeo em Elementos: quais imagens do elenco vão junto do quadro inicial. Cria revisão nova, em rascunho.
+
+    Só imagens UTILIZÁVEIS desta cena (a principal retirada ou à espera da imagem certa não entra). Remover uma
+    imagem da escolha é esta mesma edição explícita, com revisão e histórico."""
+    with db.transaction() as conn:
+        prompt = _prompt_row(conn, prompt_id)
+        fields, _, deps = _snapshot(_current_revision_row(conn, prompt))
+        if prompt["revision"] != data.expected_revision:
+            raise RevisionConflict(
+                f"{_what(deps)} foi alterado (revisão atual {prompt['revision']}, esperada {data.expected_revision}). "
+                "Nada foi gravado; recarregue.",
+                current_revision=prompt["revision"],
+            )
+        ids = data.reference_ids
+        if len(set(ids)) != len(ids):
+            raise InvalidOperation(
+                "A mesma imagem aparece duas vezes na escolha.", code="video_reference_repeated"
+            )
+        known = {ref.reference_id for cast in deps.cast for ref in cast.references}
+        if unknown := [i for i in ids if i not in known]:
+            raise InvalidOperation(
+                "Só imagens do elenco desta cena (nas versões usadas pelo roteiro) podem ir ao vídeo.",
+                code="video_reference_unknown",
+                references=unknown,
+            )
+        trial = deps.model_copy(update={"video_reference_ids": ids or None})
+        if problems := video_selection(trial)[1]:
+            raise InvalidOperation(
+                "Imagem que não pode ir ao vídeo nesta cena: " + " ".join(problems),
+                code="video_reference_unusable",
+                problems=problems,
+            )
+        if trial == deps:
+            return prompt_view_in(conn, prompt_id)
+        now = utc_now()
+        revision = _write_revision(
+            conn, prompt, fields, trial, change_kind="video_references", changed=[],
+            provenance={"method": "video_references"}, base_state=ReviewState.DRAFT, actor=actor, note=None, now=now,
+        )  # fmt: skip
+        view = prompt_view_in(conn, prompt_id)
+        summary = "; ".join(r.role_label for r in view.video_references) or "só o quadro inicial"
+        record_history(
+            conn, prompt["project_id"], "prompt_video_references",
+            f"Roteiro do bloco {deps.block_position:02d}: imagens que vão no vídeo (Elementos) — {summary}.",
             actor, subject_type=SubjectType.PROMPT.value, subject_id=prompt_id, subject_revision=revision,
             details={"reference_ids": ids}, now=now,
         )  # fmt: skip

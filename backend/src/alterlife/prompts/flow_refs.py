@@ -107,6 +107,53 @@ def flow_references(deps: PromptDependencies) -> tuple[list[FlowReference], bool
     ], automatic  # fmt: skip
 
 
+def _unusable_reason(deps: PromptDependencies, reference_id: str) -> str | None:
+    """Por que uma imagem escolhida não pode ir ao Flow por esta cena (None = pode)."""
+    for cast in deps.cast:
+        for ref in cast.references:
+            if ref.reference_id != reference_id:
+                continue
+            if any(r.reference_id == reference_id for r in _usable(cast, manual=True)):
+                return None
+            decision = {"remover": "retirada", "preparar": "à espera da imagem certa (preparar)"}.get(
+                cast.support.decision if cast.support else "", "não utilizável"
+            )
+            return f"a imagem principal de “{cast.entity_name}” está {decision} na aparência “{cast.variant_name}”"
+    return "a imagem não está mais no elenco desta cena (nas versões usadas pelo roteiro)"
+
+
+def video_selection(
+    deps: PromptDependencies,
+) -> tuple[list[tuple[CastVersion, ReferenceVersion]], list[str]]:
+    """Vídeo em Elementos: (imagens escolhidas que vão junto do quadro inicial, em ordem; pendências com o motivo).
+
+    Nada é retirado nem trocado sozinho: uma imagem escolhida que deixou de existir ou de ser utilizável vira
+    pendência (o pacote de vídeo deixa a cena de fora até a pessoa revisar a escolha)."""
+    by_id = {ref.reference_id: (cast, ref) for cast in deps.cast for ref in _usable(cast, manual=True)}
+    pairs: list[tuple[CastVersion, ReferenceVersion]] = []
+    problems: list[str] = []
+    for i in deps.video_reference_ids or []:
+        if i in by_id:
+            pairs.append(by_id[i])
+        else:
+            problems.append(f"Imagem escolhida para o vídeo ({i[:8]}…): {_unusable_reason(deps, i)}.")
+    return pairs, problems
+
+
+def video_references(deps: PromptDependencies) -> list[FlowReference]:
+    essentials = set(essential_ids(deps))
+    return [
+        FlowReference(
+            reference_id=ref.reference_id, reference_revision=ref.reference_revision, asset_id=ref.asset_id,
+            sha256=ref.sha256, caption=ref.caption, entity_id=cast.entity_id, entity_name=cast.entity_name,
+            entity_kind=cast.entity_kind, variant_name=cast.variant_name,
+            role_label=role_label(cast, cast.entity_id in essentials, ref), essential=cast.entity_id in essentials,
+            use="apoio_identidade" if ref.scope == "principal" else "aparencia",
+        )
+        for cast, ref in video_selection(deps)[0]
+    ]  # fmt: skip
+
+
 def missing_essentials(deps: PromptDependencies) -> list[CastVersion]:
     """Essenciais sem nenhuma imagem na escolha (vão só pelo texto)."""
     chosen = {cast.entity_id for cast, _ in chosen_pairs(deps)[0]}
@@ -135,6 +182,9 @@ def carry_selection(old: PromptDependencies, new: PromptDependencies) -> PromptD
         update["flow_reference_ids"] = [i for i in old.flow_reference_ids if i in present_refs]
     if old.essential_entity_ids:
         update["essential_entity_ids"] = [i for i in old.essential_entity_ids if i in present_cast]
+    if old.video_reference_ids is not None:
+        # A escolha do vídeo fica como está: o que deixou de existir vira pendência visível (video_selection).
+        update["video_reference_ids"] = list(old.video_reference_ids)
     return new.model_copy(update=update) if update else new
 
 

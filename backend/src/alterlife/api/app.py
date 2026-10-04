@@ -178,6 +178,7 @@ from ..domain.prompts import (
     DurationDecision,
     EssentialsUpdate,
     FlowReferencesUpdate,
+    VideoReferencesUpdate,
     PromptCreate,
     PromptRefresh,
     PromptRevisionEntry,
@@ -1734,6 +1735,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     def prompt_flow_references(prompt_id: str, body: FlowReferencesUpdate) -> PromptView:
         return prompts.set_flow_references(db, prompt_id, body, actor)
+
+    @app.put(
+        "/api/prompts/{prompt_id}/video-references", tags=["prompts"], response_model=PromptView,
+        operation_id="set_prompt_video_references", responses=ERRORS,
+        summary="Vídeo em Elementos: imagens do elenco que vão junto do quadro inicial (vazio = só o quadro); nova revisão",
+    )  # fmt: skip
+    def prompt_video_references(prompt_id: str, body: VideoReferencesUpdate) -> PromptView:
+        return prompts.set_video_references(db, prompt_id, body, actor)
 
     @app.post(
         "/api/prompts/{prompt_id}/refresh",

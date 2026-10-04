@@ -182,6 +182,16 @@ class PromptDependencies(BaseModel):
         max_length=60,
         description="Itens que não podem faltar nesta cena (ex.: o objeto que dispara a história).",
     )
+    video_reference_ids: list[str] | None = Field(
+        default=None,
+        max_length=8,
+        description=(
+            "Vídeo em Elementos: imagens do elenco que vão JUNTO do quadro inicial aprovado, em ordem. Vazio ou "
+            "omitido = só o quadro inicial. Imagem escolhida que deixar de existir ou de ser utilizável fica como "
+            "pendência (nunca é retirada sozinha). O total (quadro + estas) acima do confirmado do modelo bloqueia a "
+            "preparação até a pessoa escolher quais conservar."
+        ),
+    )
 
 
 class FlowReference(BaseModel):
@@ -215,11 +225,24 @@ class FlowReferencesUpdate(BaseModel):
     )
 
 
+class VideoReferencesUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    expected_revision: int = Field(ge=1)
+    reference_ids: list[str] = Field(
+        default_factory=list,
+        max_length=8,
+        description="Imagens do elenco, em ordem; vazio = só o quadro inicial.",
+    )
+
+
 class EssentialsUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     expected_revision: int = Field(ge=1)
-    entity_ids: list[str] = Field(default_factory=list, max_length=60, description="Itens essenciais da cena.")
+    entity_ids: list[str] = Field(
+        default_factory=list, max_length=60, description="Itens essenciais da cena."
+    )
 
 
 class DependencyChange(BaseModel):
@@ -262,6 +285,15 @@ class PromptView(BaseModel):
         description="Imagens que vão ao Flow nesta geração (até 3); as outras ficam na Biblioteca.",
     )
     flow_references_auto: bool = Field(default=True, description="A escolha das imagens é a automática.")
+    video_references: list[FlowReference] = Field(
+        default_factory=list,
+        description="Vídeo em Elementos: imagens do elenco que vão junto do quadro inicial.",
+    )
+    video_reference_problems: list[str] = Field(
+        default_factory=list,
+        description="Imagens escolhidas para o vídeo que deixaram de existir ou de ser utilizáveis (com o motivo): "
+        "revise a escolha na tela da cena antes do pacote de vídeo.",
+    )
     essential_entity_ids: list[str] = Field(default_factory=list, description="Itens essenciais desta cena.")
     missing_essentials: list[str] = Field(
         default_factory=list, description="Essenciais sem imagem na escolha (vão só pelo texto)."
@@ -276,7 +308,8 @@ class PromptView(BaseModel):
     provenance: dict[str, Any]
     pending_proposals: int = 0
     duration_fits: list[dict] = Field(
-        default_factory=list, description="A cena cabe no clipe de cada modelo de vídeo com duração confirmada?"
+        default_factory=list,
+        description="A cena cabe no clipe de cada modelo de vídeo com duração confirmada?",
     )
     reading_notice: str | None = Field(
         default=None, description="O texto veio de uma leitura narrativa que já não é a atual da cena."
@@ -294,7 +327,8 @@ class PromptView(BaseModel):
         description="Notas técnicas da leitura (frames, cortes, análise): só revisão, não vão ao texto de geração.",
     )
     technical_markers: list[str] = Field(
-        default_factory=list, description="Notas da análise encontradas no texto de geração (não devem ir ao Flow)."
+        default_factory=list,
+        description="Notas da análise encontradas no texto de geração (não devem ir ao Flow).",
     )
     composition_without_origin: str | None = Field(
         default=None,
