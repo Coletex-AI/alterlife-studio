@@ -5,6 +5,9 @@
 > sequência autorizada. O estúdio real na 8742 fica como está: sem reiniciar, sem migrar o banco (v29), sem enviar ao
 > Flow, sem gerar mídia. A interface nova é compilada fora de `frontend/dist` (a 8742 serve essa pasta) e conferida
 > numa cópia nova dos dados na 8797.
+>
+> **Execução (04/10/2026, noite):** implementado e conferido em simulação (commits `c977223`, `b96a437`, `5534e75`);
+> resultados, medidas e pendências em `docs/STATUS.md`, seção “Roteiro e cena no layout do Antigravity rev. 4”.
 
 **Fontes:**
 - `entrega-claude/RECORTE-ANTIGRAVITY-ROTEIRO-CENA-PARA-CLAUDE-2026-10-04.md` (recorte consolidado);

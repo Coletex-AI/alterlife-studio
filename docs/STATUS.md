@@ -35,6 +35,97 @@ dispositivo registrados como limitações).
 
 ## Etapa atual
 
+### Roteiro e cena no layout do Antigravity rev. 4 — implementado e conferido em simulação (04/10/2026, noite)
+
+Coletex aprovou L1, L2, L3, L5, L6 e L7 e a consulta de L4 com os cuidados do Codex
+(`entrega-claude/REVISAO-PLANO-ANTIGRAVITY-9bf103a-2026-10-04.md`). O plano com as decisões está em
+[plano-roteiro-e-cena-antigravity-2026-10-04.md](planejamento/plano-roteiro-e-cena-antigravity-2026-10-04.md).
+Commits locais, sem push: `dc1a54d` (plano), `c977223` (L4 no backend), `b96a437` (interface) e `5534e75` (ordem
+de carga, foco contido, detalhes do membro).
+
+**O que mudou no produto:**
+
+- **Área nova “Roteiro”** no menu do projeto, ao lado de “Cena” (L5). Mostra a tabela de todas as cenas:
+  - título de produção, com a leitura do original abaixo e identificada (L1);
+  - cenário e elenco da adaptação; sem roteiro de produção, os da leitura, com o rótulo de origem (L2);
+  - duração e a situação real da Esteira (L7).
+
+  Os filtros mostram contagens. A 07 aparece ao mesmo tempo em “Vídeo validado” e “Com pendência”. “Última tentativa
+  com problema” e “Com ocorrência no Flow (histórico)” são filtros separados (L4). Ao voltar da cena, o filtro e a
+  rolagem continuam os mesmos.
+- **Área de Trabalho da Cena** (a página “Cena” refeita). De cima para baixo:
+  - cabeçalho com a troca de cena e a faixa do modo do próximo pacote de vídeo **desta cena**. Elementos é o padrão,
+    Frames é opcional e a escolha fica guardada só na sessão (L3). Pacotes e aprovações anteriores não mudam, e o
+    passo da Esteira continua em Elementos;
+  - o próximo passo real da Esteira, que não é bloqueado por ocorrências antigas;
+  - à esquerda: roteiro e decupagem (blocos só quando o texto já vem nessa forma), a leitura integral do original com
+    o JSON, a atuação por personagem e as falas com tempo e avisos;
+  - à direita: elenco e referências, mídias e textos.
+    - **Elenco e referências:** uma caixa “usar como referência extra” por membro. O limite é o do Omni: A + 3 = 4
+      permitido, e a quinta fica bloqueada sem nada ser retirado sozinho. Em Frames as caixas ficam desabilitadas e a
+      escolha é preservada.
+    - **Mídias:** Quadro A, Quadro B (dispensável em Elementos, obrigatório em Frames) e vídeo. Cada uma mostra a
+      decisão de resultado de sempre, “Gerar no Flow”, que abre a Fila, a **última tentativa** no Flow e, à parte, o
+      **histórico de ocorrências**. Há também “Montar o pacote de vídeo (modo)” só desta cena; ele não envia nada.
+    - **Textos integrais e pacotes:** o roteiro, o pacote de vídeo com o quadro fixado e as mudanças de texto, os
+      pacotes dos quadros e a tabela de pacotes da cena.
+  - o histórico de versões abre num `<dialog>`, com o foco preso dentro e devolvido ao botão.
+
+  Todas as operações anteriores continuam lá: execução da Esteira com escolhas, vizinhas no mesmo pacote, exigências
+  do arquivo, decisões de aparência, importação, revisão de resultado, áudio na montagem e detalhes técnicos. A
+  aprovação em conjunto continua em Prompts e na Esteira. Nenhum botão novo envia ao Flow.
+- **L4 no backend:** `GET /api/projects/{id}/flow-occurrences`, só leitura, uma chamada por projeto.
+  - A cena é identificada pelo item gravado no pacote. As operações são Quadro A, Quadro B e vídeo.
+  - `failed` continua sendo “o Flow recusou ou falhou”.
+  - `sending` com `enter_incerto` sai como Enter incerto, com o possível gasto; nunca vira “nada enviado”.
+  - Erro sem gasto não entra no histórico.
+  - R1/R2/R1-F/R1-G não foram tocados.
+- **Tema (L6):** tokens `--ws-*` com a paleta do protótipo no escuro e a mesma hierarquia no claro.
+- **Ordem de carga:** a Esteira (`GET /pipeline`) carrega primeiro e os pedidos secundários esperam por ela. O motivo
+  é medido: em paralelo, os pedidos disputam a CPU do servidor (pipeline 6,2 s sozinha, 10,3 s junto dos outros). O
+  card de mídias espera os dados dele para não mostrar “não gerado” antes de saber.
+- **Trocar de cena** não recarrega mais o projeto inteiro (a página não é remontada).
+
+**Testes (executados):** backend 695 (1 skipped, 1 xfail; 4 novos em `test_ocorrencias_flow.py`: sem tentativa,
+falha antiga seguida de sucesso, quadro mais novo que o vídeo e Enter incerto sem gravar nada); interface 288 (novos:
+`roteiro-texto` 4 e `roteiro-e-cena` 11; `tela-da-cena` ajustado à caixa por membro); painel 26.
+
+**Conferido numa cópia nova dos dados** (`pesquisa/roteiro-cena-antigravity/copia-dados`, porta 8797; agente; nada
+gravado além da sessão do navegador):
+
+- **Ocorrências:** a 01 tem o Quadro B que falhou no pacote `09e39b` e depois deu certo no `346a07` (histórico, sem
+  travar), e o vídeo `48797b` está incerto (última tentativa). A 07 tem o vídeo com erro sem gasto e depois concluído
+  (fica fora do histórico).
+- **Capturas lado a lado com a rev. 4** em `pesquisa/roteiro-cena-antigravity/lado-a-lado/`: visão geral; cenas 01,
+  04 e 07; a 04 em Frames; a 07 em 1024 e 390 px. Há também capturas no tema claro em `capturas/`. Nos três tamanhos
+  a página não rola para o lado, e o console não teve erros.
+- **Teclado** (`06-teclado.py`, Chromium): Tab alcança os filtros, “Abrir área”, o modo e o histórico; Espaço filtra;
+  Enter abre. No diálogo, o foco fica dentro em todos os Tabs, Esc fecha e o foco volta para “Histórico de versões”.
+  O filtro continua ao voltar.
+- **Tempo de abertura** (`03-medir-abertura.py`, página aberta direto, 15 s entre medidas, mediana de 3; o mesmo
+  backend, com a interface antiga e a nova):
+
+  | Página | Antes | Depois |
+  |---|---|---|
+  | Esteira | 6,5 s | 6,5 s |
+  | Cena 01, 04 e 07 | 11,05 / 11,10 / 11,11 s | 10,52 / 10,56 / 10,07 s |
+  | Roteiro (nova) | — | 7,5 s |
+
+  A primeira medida (≈ 10–18 s) estava contaminada: a lista de projetos, aberta antes, deixava pedidos rodando no
+  servidor. Ela foi refeita com o método corrigido.
+- **Banco real:** continua na v29, com 1634 linhas de histórico, antes e depois. O estúdio real na 8742 seguiu no ar
+  sem ser reiniciado. A interface nova foi compilada fora de `frontend/dist` (`dist-depois`).
+
+**Limites e pendências:**
+
+- **Atuação e falas:** só são divididas quando o texto do prompt já tem essa forma; senão aparecem inteiras. A
+  atribuição incerta de locutor fica na leitura integral e não é cruzada com as falas.
+- **Seletor de modo:** guarda Frames só na sessão do navegador, por cena. O pacote registra o modo quando é montado.
+- **Aceite pendente:** nada disso foi visto no Flow real. A aceitação visual e artística é de Coletex.
+- **Continuam separados:** inspeção no Flow, migração do banco real (`start.ps1` migra para a v30 com backup) e teste
+  real. A interface nova só chega ao estúdio real quando ele for reiniciado com o código novo, e isso também migra o
+  banco.
+
 ### Etapa 1 — rodada de correções R1/R2 ENCERRADA em simulação (04/10/2026, noite)
 
 O Codex conferiu os commits até `0af63ef`: `entrega-claude/REVISAO-R1-G-0af63ef-2026-10-04.md`. Coletex encerrou a
