@@ -35,6 +35,19 @@ dispositivo registrados como limitações).
 
 ## Etapa atual
 
+### Pesquisa de construção de roteiros — estudo entregue em documentos separados (04/10/2026, noite)
+
+A pesquisa segue a direção de Coletex (`entrega-claude/DIRECAO-PESQUISA-ROTEIRO-METODOS-CLAUDE-2026-10-04.md`) e
+fica em `pesquisa/roteiro-metodos-2026-10-04/`, fora do produto:
+
+- `01-ESTUDO.md`: fontes, as quatro camadas, 6 métodos e as skills avaliadas pelo conteúdo;
+- `02-EXEMPLOS-MESMO-BRIEFING.md`: cinco construções do mesmo briefing, “PATRÃO TESTE”;
+- `03-RECOMENDACAO-E-INTEGRACAO.md`: padrão, alternativas, base comum, integração e decisões D1–D5;
+- `lab/`: amostra de 9 vídeos do Notion, com transcrição, folhas de quadros e reconstruções.
+
+Nada mudou no produto: roteiros, aprovações, banco e Flow ficaram intocados, e nenhuma mídia foi gerada. As decisões
+D1–D5 estão com Coletex.
+
 ### Entrega aprovada APLICADA AO PRINCIPAL — 8742 (04/10/2026, noite)
 
 Coletex autorizou diretamente ao Codex: **“Pode aplicar no original”**. Codex ensaiou o procedimento numa cópia nova do banco original, aplicou no banco original e reiniciou somente a instância 8742. A cópia 8797 continua preservada.
