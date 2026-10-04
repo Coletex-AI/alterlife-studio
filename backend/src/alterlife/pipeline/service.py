@@ -85,6 +85,7 @@ ActionKind = Literal[
     "decidir_prompt",
     "aprovar_conjunto",
     "exportar_imagens",
+    "exportar_quadro",
     "exportar",
 ]
 ORDER: tuple[str, ...] = (
@@ -98,6 +99,7 @@ ORDER: tuple[str, ...] = (
     "decidir_prompt",
     "aprovar_conjunto",
     "exportar_imagens",
+    "exportar_quadro",
     "exportar",
 )
 FIELD_LABELS = {
@@ -184,6 +186,7 @@ class SceneView(BaseModel):
         "sem_pacote",
         "pacote_pronto",
         "pacote_desatualizado",
+        "aguarda_quadro",
         "video_em_revisao",
         "video_provisorio",
         "video_validado",
@@ -710,8 +713,14 @@ def build_pipeline(db: Database, store: MediaStore, project_id: str) -> Pipeline
             )
         }
     # Quadros das cenas (para o vídeo em Frames) não são o pacote nem o resultado da cena na Esteira.
-    exports = [x for x in list_flow_exports(db, project_id) if not x.frame]
-    results = [r for r in list_results(db, project_id) if not r.frame]
+    all_exports = list_flow_exports(db, project_id)
+    exports = [x for x in all_exports if not x.frame]
+    all_results = list_results(db, project_id)
+    results = [r for r in all_results if not r.frame]
+    # O pacote de vídeo fixa o quadro inicial APROVADO (04/10/2026): sem ele, a Esteira monta antes o pacote do quadro
+    # (imagem; nada é gerado) e reaproveita o quadro que já estiver aprovado.
+    frame_exports = [x for x in all_exports if x.frame == "inicio" and not x.superseded_by]
+    frames_approved = {r.block_id for r in all_results if r.frame == "inicio" and r.status == "approved"}
     entries = {e.block_id: e for e in view.blocks}
     adapt = is_adaptation(db, project_id)
     aview = adaptation_view(db, store, project_id) if adapt else None
@@ -1080,6 +1089,23 @@ def build_pipeline(db: Database, store: MediaStore, project_id: str) -> Pipeline
             push(Stage(key="producao", label="Produção", status="externo", area="producao", summary=why,
                        details=["Gere a imagem pelo pacote de imagens, importe e aprove: a esteira atualiza o prompt."]),
                  None, why + ": gere a imagem pelo pacote de imagens, importe e aprove")  # fmt: skip
+        elif production in ("sem_pacote", "pacote_desatualizado") and block.id not in frames_approved:
+            frame_pack = any(
+                any(i.block_id == block.id and not i.stale_reason for i in x.items) for x in frame_exports
+            )
+            if not frame_pack:
+                push(Stage(key="producao", label="Produção", status="pronto", area="producao",
+                           summary="Falta o quadro inicial: o vídeo (Elementos) parte dele"),
+                     NextAction(kind="exportar_quadro", stage="producao",
+                                label="Montar o pacote do quadro inicial (imagem; nada é gerado)",
+                                summary=[f"Quadro inicial da cena {_pad(block.position)} a partir do roteiro aprovado "
+                                         f"(revisão {prompt.revision})"]))  # fmt: skip
+            else:
+                production = "aguarda_quadro"
+                push(Stage(key="producao", label="Produção", status="externo", area="producao",
+                           summary="Gere o quadro inicial no Flow e aprove na tela da cena",
+                           details=["O pacote de vídeo fixa o quadro aprovado; ele é montado depois."]),
+                     None, "Gere o quadro inicial (Fila do Flow) e aprove na tela da cena")  # fmt: skip
         elif production in ("sem_pacote", "pacote_desatualizado"):
             what = (
                 "Pacote antigo desatualizado"
@@ -1292,6 +1318,19 @@ def _execute(
         return StepResult(kind=kind, scenes=positions, ok=True,
                           message=f"{len(details)} decisão(ões) sobre a imagem principal registrada(s) por {actor}; "
                                   "a consistência visual não é validada por isso.", details=details)  # fmt: skip
+    if kind == "exportar_quadro":
+        mode = data.export_mode or view.export_defaults.get("mode") or "reconstruction"
+        export = create_flow_export(
+            db, store, project_id,
+            FlowExportCreate(media_kind="image", frame="inicio", block_ids=ids, mode=mode),
+            actor, actor_kind,
+        )  # fmt: skip
+        return StepResult(
+            kind=kind, scenes=positions, ok=True,
+            message=f"Pacote do quadro inicial {export.code} montado ({len(export.items)} cena(s)). Gere no Flow e "
+            "aprove na tela da cena. Nada foi gerado.",
+            details=[f"{i.code} ({i.file_prefix}): quadro inicial" for i in export.items],
+        )  # fmt: skip
     if kind == "exportar_imagens":
         assets = asset_prompts(db, store, project_id)
         ready = {i.key for i in assets.items if i.ready}

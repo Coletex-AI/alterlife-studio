@@ -24,7 +24,7 @@ from alterlife.api.app import create_app
 from alterlife.projects.service import get_workspace
 from alterlife.review.sets import build_review_set
 from midia_sintetica import FFMPEG, make_video, needs_ffmpeg
-from quadro_aprovado import aprovar_quadro
+from quadro_aprovado import aprovar_quadro, aprovar_quadros_esperando
 from test_biblioteca import png
 from test_flow import cenario  # noqa: F401 - fixture (prompt aprovado no bloco 1)
 from test_prompts import _entidade, piloto  # noqa: F401 - fixture
@@ -329,14 +329,17 @@ def test_esteira_para_na_imagem_que_nao_aprova_e_segue_depois_de_rejeitada(setti
     assert images["status"] != "bloqueado", images
 
 
-def _walk_with(client, project_id, block_ids, requirements, rounds=14):
-    """A Esteira até não haver ação, exportando com as exigências da tarefa (como o lote da interface)."""
+def _walk_with(client, project_id, block_ids, requirements, rounds=20):
+    """A Esteira até não haver ação, exportando com as exigências da tarefa (como o lote da interface). Cena parada no
+    quadro inicial: o quadro do pacote montado é aprovado (como a pessoa faria) e a esteira segue."""
     from test_esteira import _answers
 
     for _ in range(rounds):
         view = client.get(f"/api/projects/{project_id}/pipeline").json()
         scenes = [s for s in view["scenes"] if s["block_id"] in block_ids and s["next"]]
         if not scenes:
+            if aprovar_quadros_esperando(client, project_id, view, block_ids):
+                continue
             return view
         out = client.post(f"/api/projects/{project_id}/pipeline/run", json={
             "block_ids": [s["block_id"] for s in scenes], "expected": {s["block_id"]: s["next"]["kind"] for s in scenes},

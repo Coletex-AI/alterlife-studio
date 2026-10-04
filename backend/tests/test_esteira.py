@@ -13,6 +13,7 @@ from alterlife.api.app import create_app
 from alterlife.domain.library import EntityCreate
 from alterlife.library.service import create_entity, library_view
 from alterlife.projects.service import get_workspace
+from quadro_aprovado import aprovar_quadro_montado, aprovar_quadros_esperando
 from test_prompts import piloto  # noqa: F401 - fixture (piloto com a Biblioteca aprovada)
 
 BASE = "http://127.0.0.1:8742"
@@ -121,8 +122,18 @@ def test_percurso_da_leitura_ao_pacote_sem_aprovacao_repetida(settings, db, stor
         "propor_prompt" in seen
         and "aceitar_proposta" in seen
         and "aprovar_conjunto" in seen
-        and seen[-1] == "exportar"
+        and seen[-1] == "exportar_quadro"
     )
+    # O pacote de vídeo fixa o quadro inicial aprovado: a Esteira monta o pacote do quadro (nada é gerado) e espera
+    # a pessoa gerar e aprovar o quadro na tela da cena.
+    assert scene["production"] == "aguarda_quadro" and scene["next"] is None
+    assert "Gere o quadro inicial no Flow e aprove na tela da cena" in scene["stages"][-1]["summary"]
+    aprovar_quadro_montado(client, piloto, block.id)
+    _view, scene = _scene(client, piloto, block.id)
+    assert scene["next"]["kind"] == "exportar"
+    result = _run(client, piloto, scene)
+    assert all(step["ok"] for step in result["steps"]), result
+    _view, scene = _scene(client, piloto, block.id)
     assert scene["production"] == "pacote_pronto" and scene["production"] != "video_validado"
     assert (
         "Pacote pronto para gerar" in scene["stages"][-1]["summary"]
@@ -137,8 +148,21 @@ def test_percurso_da_leitura_ao_pacote_sem_aprovacao_repetida(settings, db, stor
     raw = client.get(f"/api/flow-exports/{package['export_id']}/package.zip").content
     archive = zipfile.ZipFile(io.BytesIO(raw))
     text = next(n for n in archive.namelist() if n.endswith(f"{package['item_code']}.txt"))
-    # O pacote grava o texto da revisão aprovada mais o fim de linha final (flow.py), byte a byte.
-    assert archive.read(text) == f"{prompt['text']}\n".encode()
+    # O pacote grava o texto da revisão aprovada mais o fim de linha final (flow.py), byte a byte — em Elementos, com as
+    # transformações REGISTRADAS no item (abertura aprovada; declarações de apoio de imagens que não vão) e nada mais.
+    from alterlife.production.flow import ELEMENTS_FROM_START
+
+    exported = {e["id"]: e for e in client.get(f"/api/projects/{piloto}/flow/exports").json()}
+    item = next(i for i in exported[package["export_id"]]["items"] if i["code"] == package["item_code"])
+
+    def quoted(change: str) -> str:
+        return change.split("“", 1)[1].rsplit("”", 1)[0]
+
+    removed = [quoted(c) for c in item["text_changes"] if c.startswith("Retirada")]
+    added = [quoted(c) for c in item["text_changes"] if c.startswith("Acrescentada")]
+    lines = prompt["text"].split("\n")
+    expected = [lines[0], ELEMENTS_FROM_START, *added, *[line for line in lines[1:] if line not in removed]]
+    assert archive.read(text) == ("\n".join(expected) + "\n").encode()
 
     # Nada a executar de novo e nenhuma aprovação repetida.
     with db.read() as conn:
@@ -213,12 +237,15 @@ def test_resumo_da_biblioteca_nao_nomeia_a_ficha_sugerida_antes_da_escolha(setti
     assert "Vassoura e balde" not in summary and "“vassoura”" in summary and "conforme a escolha" in summary
 
 
-def _walk(client, project_id, block_ids, export_together=True, rounds=14):
-    """Executa a esteira nas cenas até não haver próxima ação (escolhas respondidas como um revisor)."""
+def _walk(client, project_id, block_ids, export_together=True, rounds=20):
+    """Executa a esteira nas cenas até não haver próxima ação (escolhas respondidas como um revisor). Cena parada no
+    quadro inicial: o quadro do pacote montado é aprovado (como a pessoa faria na tela da cena) e a esteira segue."""
     for _ in range(rounds):
         view = client.get(f"/api/projects/{project_id}/pipeline").json()
         scenes = [s for s in view["scenes"] if s["block_id"] in block_ids and s["next"]]
         if not scenes:
+            if aprovar_quadros_esperando(client, project_id, view, block_ids):
+                continue
             return view
         out = client.post(
             f"/api/projects/{project_id}/pipeline/run",

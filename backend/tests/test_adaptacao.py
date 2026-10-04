@@ -530,6 +530,23 @@ def _package(client, scene):
     return item, archive.read("prompts.txt").decode("utf-8")
 
 
+def _frame_package(client, project_id, block_id):
+    """O pacote do QUADRO INICIAL da cena (imagem): é nele que as imagens escolhidas do elenco vão como apoio desde
+    04/10/2026 — o vídeo em Elementos parte do quadro aprovado."""
+    import io
+    import zipfile
+
+    packs = [
+        x for x in client.get(f"/api/projects/{project_id}/flow/exports").json() if x["frame"] == "inicio"
+    ]
+    pack = next(x for x in packs if any(i["block_id"] == block_id for i in x["items"]))
+    raw = client.get(f"/api/flow-exports/{pack['id']}/package.zip").content
+    archive = zipfile.ZipFile(io.BytesIO(raw))
+    manifest = json.loads(archive.read("manifesto.json"))
+    item = next(i for i in manifest["items"] if i["block_id"] == block_id)
+    return item, archive.read("prompts.txt").decode("utf-8")
+
+
 def _import_images(client, db, store, project_id, package):
     """Uma imagem “gerada” por item do pacote de imagens (aqui, um frame qualquer), importada pelo prefixo."""
     from alterlife.projects.service import resolve_file
@@ -618,7 +635,7 @@ def test_imagem_principal_nao_vale_como_imagem_da_aparencia(settings, db, store,
     view = _walk(client, derived, [dblock.id])
     scene = next(s for s in view["scenes"] if s["block_id"] == dblock.id)
     assert scene["production"] == "pacote_pronto", scene["blocker"]
-    item, listing = _package(client, scene)
+    item, listing = _frame_package(client, derived, dblock.id)  # a imagem de apoio vai no quadro inicial
     sent = [r for r in item["reference_versions"] if r["entity_name"] == "Seis"]
     assert len(sent) == 1 and sent[0]["use"] == "apoio_identidade" and sent[0]["appearance_of"] == "principal"
     assert sent[0]["role_label"].startswith("Apoio de identidade: Seis")
@@ -629,6 +646,14 @@ def test_imagem_principal_nao_vale_como_imagem_da_aparencia(settings, db, store,
     assert any(g.startswith("Seis") and "apoio de identidade" in g for g in item["identity_gaps"])
     assert "não da aparência “Moça de avental”" in item["text"]
     assert "Consistência visual NÃO validada" in listing and "Apoio de identidade: Seis" in listing
+    # No vídeo (Elementos) a imagem de Seis não vai anexada: a declaração “a imagem anexada…” sai do texto (D7),
+    # registrada; a decisão sobre a aparência continua no pacote.
+    video_item, _ = _package(client, scene)
+    assert "não da aparência “Moça de avental”" not in video_item["text"]
+    assert any(c.startswith("Retirada") and "Seis" in c for c in video_item["text_changes"])
+    assert any(
+        d["entity_name"] == "Seis" and d["decision"] == "apoio" for d in video_item["appearance_references"]
+    )
     first = scene["package"]["code"]
 
     # Mudar a decisão desatualiza o prompt; a esteira atualiza, aprova e o pacote novo vai sem a imagem.
