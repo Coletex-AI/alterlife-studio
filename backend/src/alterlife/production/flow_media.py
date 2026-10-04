@@ -160,8 +160,8 @@ def list_media(db: Database, project_id: str, sha256: str | None = None) -> list
     with db.read() as conn:
         if sha256 is None:
             rows = conn.execute(
-                f"SELECT * FROM flow_media WHERE project_id = ? {_ORDER}",
-                (project_id,),  # noqa: S608
+                f"SELECT * FROM flow_media WHERE project_id = ? {_ORDER}",  # noqa: S608
+                (project_id,),
             ).fetchall()
         else:
             rows = conn.execute(
