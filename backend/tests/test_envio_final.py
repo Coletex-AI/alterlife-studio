@@ -172,3 +172,39 @@ def test_r2_roteiro_alterado_durante_a_espera_bloqueia(settings, db, store, pilo
     current = client.get(f"/api/prompts/{prompt.id}").json()
     update_prompt(db, prompt.id, current["revision"], PromptFieldsPatch(camera="Outra câmera."), "Coletex")
     _sem_envio_e_pacote_preservado(client, piloto, video, _vou_enviar(ext, task, expected), "prompt mudou")
+
+
+# ------------------------------------------------------------------ R1-G: incerteza depois do Enter preservada
+
+
+def test_enter_incerto_nao_vira_nada_enviado_e_a_retomada_sabe(settings, db, store, piloto):  # noqa: F811
+    """Revisão Codex de 2954e8c: depois do Enter, os anexos mudaram e o clique não foi feito. A tentativa continua
+    “enviando”, com o efeito incerto registrado; “não aceito / nada enviado” é recusado; a retomada (procurar de novo)
+    recebe a marca e o fim sem resultado fica INCERTO, com possível gasto."""
+    client, ext, _prompt, _video, task, expected, _a = _pronto(settings, db, store, piloto)
+    assert _vou_enviar(ext, task, expected)["ok"]
+    marked = _event(
+        ext, task, "enter_uncertain", message="os anexos mudaram depois do Enter (imagem 1 trocada)"
+    )
+    assert marked["ok"] and marked["state"] == "sending" and "efeito é incerto" in marked["message"]
+    refused = _event(ext, task, "not_accepted", message="a caixa ainda tem o pedido")
+    assert refused["abort"] and "não dá para afirmar que nada foi enviado" in refused["message"]
+    _item, last = _tentativa(client, piloto)
+    assert last["state"] == "sending" and last["may_have_spent"] and last["stage"] == "enter_incerto"
+    # Retomada: a extensão (de novo, ou outra) recebe a tentativa para procurar, com a marca do Enter incerto.
+    again = ext.post("pacotes/proxima").json()
+    assert again["action"] == "verify" and again["task"]["uncertain_after_enter"] is True
+    assert again["task"]["accepted"] is False
+    # Nada apareceu: fica incerto (pode ter gastado), nunca “nada enviado”.
+    final = _event(ext, task, "uncertain", message="Nenhum bloco novo no tempo de espera.")
+    assert final["state"] == "uncertain"
+    _item, last = _tentativa(client, piloto)
+    assert last["state"] == "uncertain" and last["may_have_spent"]
+
+
+def test_sem_enter_incerto_a_retomada_segue_como_antes(settings, db, store, piloto):  # noqa: F811
+    client, ext, _prompt, _video, task, expected, _a = _pronto(settings, db, store, piloto)
+    assert _vou_enviar(ext, task, expected)["ok"]
+    again = ext.post("pacotes/proxima").json()
+    assert again["action"] == "verify" and again["task"]["uncertain_after_enter"] is False
+    assert _event(ext, task, "not_accepted", message="a caixa ainda tem o pedido e a grade não mudou")["ok"]

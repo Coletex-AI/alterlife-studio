@@ -713,6 +713,7 @@ def _task(conn: sqlite3.Connection, attempt: sqlite3.Row) -> AssetBridgeTask:
         baseline=json.loads(attempt["baseline_json"]) if attempt["baseline_json"] else None,
         submitted_at=attempt["submitted_at"],
         accepted=bool(attempt["accepted_at"]) or attempt["state"] == "sent" or attempt["stage"] == HAND,
+        uncertain_after_enter=attempt["stage"] == ENTER_UNCERTAIN,
         previous_unsent=_previous_unsent(conn, attempt),
     )  # fmt: skip
 
@@ -1078,6 +1079,9 @@ def reference_file(
     return data, inspect_image(data).mime_type
 
 
+# Etapa da tentativa: o Enter foi tentado e os anexos mudaram sem sinal de aceite (o clique de fallback não foi feito).
+ENTER_UNCERTAIN = "enter_incerto"
+
 ALLOWED_FROM: dict[str, set[str]] = {
     "checking": {"claimed", "checking"},
     "attaching": {"checking", "attaching"},
@@ -1092,6 +1096,9 @@ ALLOWED_FROM: dict[str, set[str]] = {
     "not_accepted": {"sending", "sent", "generating"},
     # Uma imagem conhecida não foi localizada no seletor: antes do envio, nada gasto.
     "not_located": {"attaching"},
+    # O Enter foi tentado e os anexos mudaram sem sinal de aceite (o clique não foi feito): continua “enviando”, com o
+    # efeito incerto registrado — a procura segue sem reenviar e ninguém conclui “nada enviado” pela caixa.
+    "enter_uncertain": {"sending"},
 }
 
 
@@ -1325,7 +1332,23 @@ def record_event(
             record_history(conn, run["project_id"], "asset_run_item_not_located", f"Item {item['item_code']}: {message}",
                            ACTOR, subject_type="asset_run", subject_id=run["id"], now=now)  # fmt: skip
             return AssetEventAnswer(ok=True, state="not_located", message=message)
+        if event.state == "enter_uncertain":
+            message = (f"{event.message or 'Os anexos mudaram depois do Enter.'} O Enter já foi tentado: o efeito é "
+                       "incerto (pode ter gerado e gasto). Procurando o resultado, sem reenviar.")  # fmt: skip
+            conn.execute(
+                "UPDATE asset_attempts SET stage = ?, message = ?, updated_at = ? WHERE id = ?",
+                (ENTER_UNCERTAIN, message, now, attempt_id),
+            )
+            record_history(conn, run["project_id"], "asset_run_enter_uncertain", f"Item {item['item_code']}: {message}",
+                           ACTOR, subject_type="asset_run", subject_id=run["id"], now=now)  # fmt: skip
+            return AssetEventAnswer(ok=True, state=state, message=message)
         if event.state == "not_accepted":
+            if attempt["stage"] == ENTER_UNCERTAIN:
+                return AssetEventAnswer(
+                    ok=False, state=state, abort=True,
+                    message="O Enter já foi tentado e os anexos mudaram depois dele: não dá para afirmar que nada foi "
+                    "enviado pela caixa. Procure o resultado (sem reenviar); se nada aparecer, fica incerto.",
+                )  # fmt: skip
             if attempt["accepted_at"] or attempt["first_result_at"]:
                 return AssetEventAnswer(
                     ok=False, state=state, abort=True,

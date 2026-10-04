@@ -331,6 +331,11 @@ class AssetBridgeTask(BaseModel):
     )
     submitted_at: str | None = None
     accepted: bool = Field(default=False, description="O Flow já aceitou o envio (a caixa esvaziou)?")
+    uncertain_after_enter: bool = Field(
+        default=False,
+        description="O Enter já foi tentado e os anexos mudaram sem sinal de aceite: o efeito é incerto. A procura não "
+        "conclui “nada enviado” pela caixa; procura o resultado sem reenviar.",
+    )
     previous_unsent: dict | None = Field(
         default=None,
         description="Tentativa anterior do item que ficou “não aceito” e ainda não foi conferida: antes de enviar, a "
@@ -374,7 +379,7 @@ class NotLocated(BaseModel):
 
 class AssetEvent(BaseModel):
     state: Literal["checking", "attaching", "ready_to_send", "sending", "sent", "generating", "failed", "uncertain",
-                   "error", "not_accepted", "not_located"]  # fmt: skip
+                   "error", "not_accepted", "not_located", "enter_uncertain"]  # fmt: skip
     not_located: NotLocated | None = Field(
         default=None,
         description="“not_located”: qual imagem, o motivo, os termos e as candidatas conferidas.",
