@@ -35,6 +35,55 @@ dispositivo registrados como limitações).
 
 ## Etapa atual
 
+### Etapa 1 — R1-G: incerteza depois do Enter preservada na procura e na retomada (revisão Codex de `2954e8c`) — IMPLEMENTADO, testado em simulação (04/10/2026, noite)
+
+Fonte: `entrega-claude/REVISAO-R1-F-2954e8c-2026-10-04.md`. Reprodução do Codex:
+`pesquisa/etapa1-reuso/revisao-codex/codex-revisao-r1-incerto-procura.test.cjs`, que **agora passa (2 de 2)**. O
+Codex confirmou a proteção do clique (`.24`).
+
+**O que é cada coisa:**
+- **Implementado:** sim.
+- **Verificado em simulação:** sim.
+- **Observado no Flow real:** **não**.
+
+Banco real não migrado, nada enviado ao Flow, sem push. Commits locais: `94cbf0a` (extensão e painel, `.25`) e
+`82c74d0` (estúdio).
+
+- **A lacuna:**
+  - depois do Enter, com os anexos mudados e sem o clique, a procura chamava a checagem “o pedido continua na caixa”;
+  - essa checagem olhava só texto, **quantidade** e grade, e transformava o caso em “não aceito / nada enviado”;
+  - isso zerava a marca de possível gasto antes de procurar o resultado.
+- **A correção:**
+  - **No envio:** o painel registra no estúdio o evento novo `enter_uncertain`. A tentativa continua “enviando”, com
+    possível gasto, e a etapa fica `enter_incerto`. A procura recebe a marca e **não checa a caixa**: procura o
+    resultado sem reenviar.
+  - **No estúdio:** depois do Enter incerto, “não aceito / nada enviado” é **recusado**. A retomada (procurar de novo)
+    recebe `uncertain_after_enter`. Sem resultado, a tentativa fica **incerta**, com possível gasto.
+  - **Na checagem da caixa (`intacto`):** agora confere ids, posições e funções contra os ids aceitos de cada imagem.
+    Sem essa conferência, ou com divergência, não conclui “intacto”. A retomada sem a marca também não vira “nada
+    enviado” por causa da quantidade.
+  - **Preservado:** a proteção do clique da `.24`; com a caixa realmente intacta e a grade igual, “não aceito” como
+    antes; com aceite registrado, procura direto.
+- **Regressões novas:**
+  - `scripts/tests/flow-incerto-procura-painel.test.cjs`, com **10 testes** usando `enviarPacote` e
+    `procurarPacote` reais e `intacto` e `divergenciasDosAnexos` reais do `direto.js`, sem substituto da procura:
+    - imagem trocada, ordem invertida e Início/Fim trocados, no envio e na retomada sem marca;
+    - retomada com marca;
+    - 2 controles;
+    - a checagem sem conferência.
+    - **Contra o código anterior, 8 falham** e os 2 controles passam.
+  - `backend/tests/test_envio_final.py`: 2 testes (Enter incerto e retomada; controle sem a marca).
+  - O teste antigo do painel que usava a procura falsa saiu; ficou no lugar dele uma nota que aponta o arquivo novo.
+  - O teste antigo da checagem no DOM manda a conferência e afirma que, sem ela, a resposta não é “intacto”.
+- **Testes executados:**
+  - backend inteiro: **691 passaram** (1 pulado, 1 xfail);
+  - interface: **273** (30 arquivos), typecheck limpo, incluindo os 5 da proteção do clique;
+  - painel (Node): **26**;
+  - reprodução do Codex: 2 de 2;
+  - Ruff limpo; sintaxe da extensão ok.
+- **Para usar:** quando Coletex decidir, `scripts\start.ps1` migra o banco real para a v30 (com backup), e a extensão
+  deve ser recarregada na versão `.25`. Inspeção sem envio, migração de uso e teste real autorizado seguem separados.
+
 ### Etapa 1 — R1-F: clique de fallback conferido (revisão Codex de `4157cce`) — IMPLEMENTADO, testado em simulação (04/10/2026, noite)
 
 Fonte: `entrega-claude/REVISAO-CORRECOES-R1-R2-4157cce-2026-10-04.md`. Reprodução do Codex em
