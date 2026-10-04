@@ -16,6 +16,23 @@ dispositivo registrados como limitações).
 > STATUS, depois de conferir que não há divergência (o remoto estava em `7ec44c6`, ancestral da entrega). Sem force
 > push e sem reescrever histórico. As duas branches apontam para o mesmo commit.
 
+## Direção registrada pelo usuário (03/10/2026, noite)
+
+- **Rumo:** o processo do estúdio com o Flow deve ficar **mais automático, conduzido por agente** (Claude Code,
+  Codex ou Antigravity), com o usuário só nas decisões. Hoje as **aprovações na tela da cena ainda não são
+  intuitivas**: o quadro inicial da cena 07 sem as correções (tentativa 1) acabou aprovado pela interface às 20:53
+  e foi substituído pela versão corrigida.
+- **Prompt e roteiro são prioridade:** cada cena precisa de **emoções e expressões definidas por personagem**, num
+  roteiro que exista **logo que o projeto é importado**. O quadro inicial da 07 mostrou o porquê: “de cabeça baixa”
+  escondeu o rosto da jabuticaba.
+- **Descobertas no Flow real (Coletex):**
+  - **Imagem aceita pelo menos 6 referências.** O limite de 3 não se confirmou; corrigido em `bda9a56`.
+  - **Correção sobre a imagem gerada:** abrir a imagem no Flow e escrever a correção na caixa embaixo gera uma
+    versão nova, de graça. Exemplo: “a Jabuticaba ficou sem rosto e o pai caju precisa do bigode dele” corrigiu as
+    duas coisas. Também dá para subir a imagem no chat junto com a correção. Candidata a automação, como uma
+    operação “Corrigir no Flow” da fila.
+- **O plano em sequência continua.** Esta direção orienta as próximas rodadas, sem substituí-lo.
+
 ## Etapa atual
 
 - **Etapa 0 — concluída.** **Etapa 1 — concluída e validada pelo usuário no Windows.**
