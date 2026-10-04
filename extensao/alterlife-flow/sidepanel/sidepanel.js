@@ -482,9 +482,38 @@
     return `${s.mode || "?"}, ${s.model || "?"}, ${s.aspect || "?"}, x${s.count || "?"}, ${agente}, custo: ${r.cost_text || "não indicado"}`;
   };
 
-  /** Só LÊ a caixa da grade (configurações, Agente, custo) e manda ao estúdio, para a pessoa ver antes de iniciar. */
+  /**
+   * Ajusta a caixa ao que a fila pede (modo, Frames/Elementos, formato, modelo, resolução, duração, quantidade).
+   * Mudar o menu não gera nem gasta. Não confere nada: a leitura seguinte, nova, é que vai ao estúdio.
+   */
+  async function ajustarCaixa(expected, flow, prefixo = "") {
+    const r = await naAba(flow.aba, { type: "AL_DIR_ADJUST", expected });
+    const passos = (r.passos || []).join("; ");
+    if (!r.ok) registrar(`${prefixo}não consegui ajustar a caixa do Flow: ${r.error || ""}`, "aviso");
+    else registrar(`${prefixo}caixa do Flow ajustada (sem enviar): ${passos || "nada a mudar"}.`);
+    return r;
+  }
+
+  /** A leitura bate com o que a fila pede? (só as chaves que a fila define; o custo é o estúdio que confere) */
+  function caixaConfere(lido, expected) {
+    if (!lido) return false;
+    return ["mode", "video_mode", "aspect", "count", "model", "resolution", "duration_s"]
+      .every((k) => expected[k] == null || String(lido[k] ?? "") === String(expected[k]));
+  }
+
+  /** Lê a caixa; se não bate com a fila, ajusta pelo menu e lê de novo. */
+  async function lerOuAjustar(expected, flow, prefixo = "") {
+    let r = await naAba(flow.aba, { type: "AL_DIR_SETTINGS" });
+    if (expected && (!r.ok || !caixaConfere(r.settings, expected))) {
+      await ajustarCaixa(expected, flow, prefixo);
+      r = await naAba(flow.aba, { type: "AL_DIR_SETTINGS", fresh: true });
+    }
+    return r;
+  }
+
+  /** Ajusta a caixa ao que a fila pede, se preciso, e LÊ (configurações, Agente, custo) para o estúdio conferir. */
   async function lerCaixa(pedido, flow) {
-    const r = await naAba(flow.aba, { type: "AL_DIR_SETTINGS" });
+    const r = await lerOuAjustar(pedido.expected, flow);
     const corpo = r.ok
       ? {
           settings_seen: r.settings, agent_on: r.agent_on, cost_credits: r.cost_credits,
@@ -541,7 +570,7 @@
     mostrarTarefa(tarefa, "Conferindo a caixa do Flow (só leitura)…");
     situacao(`Preparando ${tarefa.file_prefix}…`);
     if (!(await eventoPacote(tarefa, "checking")).ok) return;
-    const conf = await naAba(flow.aba, { type: "AL_DIR_SETTINGS" });
+    const conf = await lerOuAjustar(tarefa.expected, flow, `${tarefa.file_prefix}: `);
     if (!conf.ok) {
       await eventoPacote(tarefa, "error", { message: "Não consegui ler a caixa do Flow: " + (conf.error || "") });
       return;

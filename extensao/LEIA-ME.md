@@ -3,7 +3,7 @@
 | Pasta | O que é |
 | --- | --- |
 | [`original/ELTON-FLOW-v1.5.3/`](original/ELTON-FLOW-v1.5.3/) | Cópia **intacta** da ELTON FLOW 1.5.3, de [Elton Machado](https://www.youtube.com/@eltonmachadoIA), como veio no pacote do usuário (`integracao-flow-1.5.3-para-claude.zip`). Os SHA-256 de cada arquivo estão em [`original/ELTON-FLOW-v1.5.3.sha256`](original/ELTON-FLOW-v1.5.3.sha256) e o `.gitattributes` guarda os bytes como estão. Não é a pasta "v2" do usuário (aquela é a versão 1.3.4). |
-| [`alterlife-flow/`](alterlife-flow/) | **AlterLife Flow 1.5.3-alterlife.8**: versão adaptada, num lugar separado, que fala com o estúdio. É a que se instala para usar a fila e a inspeção da tela. |
+| [`alterlife-flow/`](alterlife-flow/) | **AlterLife Flow 1.5.3-alterlife.9**: versão adaptada, num lugar separado, que fala com o estúdio. É a que se instala para usar a fila e a inspeção da tela. |
 
 **Navegador:** por enquanto, o caminho é a extensão no **Microsoft Edge**, onde a conta do Flow já está logada.
 - **CDP fora:** o Google recusa o login no perfil separado do Chrome que o modo CDP pede.
@@ -115,8 +115,8 @@ desligado** (não a conversa do Agente). A versão anterior (modo Agente, `agent
 
 **Antes, no Flow (à mão):**
 - deixe o **Agente desligado** na caixa;
-- no **Gatilho de configurações** da caixa, escolha Imagem, o modelo (padrão da fila: **Nano Banana Pro**), 9:16 e a
-  quantidade. A extensão só lê; nunca muda nem salva;
+- o **Gatilho de configurações** a extensão ajusta sozinha desde a 1.5.3-alterlife.9 (ver abaixo): quando a leitura
+  não confere com a fila, ela escolhe no menu o que a fila pede e lê de novo. Mudar o menu não gasta; nunca salva;
 - deixe a caixa vazia (sem texto nem anexos) e sem geração em andamento na grade.
 
 **No estúdio, página “Fila do Flow” do projeto** (ou “Gerar no Flow” no cartão do pacote, na Biblioteca, ou no item do elenco, na tela da cena; o indicador no topo também leva lá):
@@ -155,6 +155,20 @@ desligado** (não a conversa do Agente). A versão anterior (modo Agente, `agent
 Os resultados chegam como tentativas do item, **a revisar na tela da cena**, com editor, arquivo, SHA-256 e tempos.
 Recusa, falha ou alerta do Flow pausam a fila: nada é reenviado, e a extensão nunca clica em “Tentar novamente”.
 Pausar e Parar valem a qualquer momento.
+
+## A extensão ajusta a caixa sozinha — versão 1.5.3-alterlife.9
+
+Pedido do usuário (03/10/2026): trocar modelo e tipo de geração sem intervenção dele.
+- **Quando:** na leitura da caixa antes de iniciar (a cada 20 s, com a fila pronta) e antes de cada envio, só se a
+  leitura não confere com a fila.
+- **O quê:** pelo menu do gatilho, na ordem: Imagem/Vídeo, Frames/Elementos, formato, modelo (pela lista do seletor),
+  resolução, duração e quantidade. Depois, uma leitura nova vai ao estúdio, que confere tudo e o custo como antes.
+- **Travas mantidas:** o ajuste usa o mesmo ponto de clique com a lista proibida; nunca toca em “Iniciar geração”
+  (envio só pela entrada confiável, depois do aceite do estúdio); com o Agente ligado, não ajusta.
+- **Leitura corrigida:** no Flow real o texto dos botões traz o nome do ícone (“crop_free Frames”); a leitura agora
+  ignora os ícones. Era por isso que “Frames” não era lido.
+- **Testado:** no DOM simulado (jsdom), com ícones por ligadura e lista de modelos. No Flow real: a conferir.
+- **Atenção:** uma fila pronta e esquecida faz a extensão voltar a caixa ao que ela pede. Pare a fila que não for usar.
 
 ## Quadro inicial e vídeo das cenas em Frames — versão 1.5.3-alterlife.8
 

@@ -11,7 +11,9 @@
  *    “Iniciar geração” — o Flow ignora eventos criados pela página;
  *  - subida da imagem de apoio (quando não está no projeto): soltar na caixa → colar no campo → “Enviar mídia”, cada
  *    um conferido antes do seguinte;
- *  - configurações: lê o “Gatilho de configurações”; se precisar abrir o menu, só lê e fecha (Esc), sem escolher nada;
+ *  - configurações: a LEITURA lê o “Gatilho de configurações” e, se precisar abrir o menu, só lê e fecha (Esc); o
+ *    AJUSTE (`ajustarConfiguracoes`) escolhe no menu o que a fila pede — mudar o menu não gera nem gasta — e a leitura
+ *    seguinte, nova, é que confere antes de qualquer envio;
  *  - resultados: só blocos novos da grade (fora da linha de base); o editor da mídia é aberto só para ler o histórico
  *    e o endereço do arquivo exibido, e a página volta à grade;
  *  - nada de cookies, tokens ou download pela pasta Downloads: o painel busca o endereço exibido.
@@ -35,6 +37,17 @@
     return r.width > 1 && r.height > 1;
   };
   const rotulo = (el) => norm(el.getAttribute("aria-label") || el.getAttribute("title") || textOf(el));
+  // Texto sem os ícones: o Flow desenha ícones por ligadura, e o texto do botão vem “crop_free Frames”.
+  const ICONES = "mat-icon, i, .material-icons, .material-icons-outlined, .material-symbols-outlined, .material-symbols-rounded, .google-symbols";
+  function textoSemIcone(el) {
+    const copia = el.cloneNode(true);
+    copia.querySelectorAll(ICONES).forEach((i) => i.remove());
+    return norm(copia.textContent);
+  }
+  // A opção do menu é a última palavra do texto (sobra de ícone antes não atrapalha): “crop_free Frames” → Frames.
+  const opcaoE = (el, re) => new RegExp(`(?:^|\\s)(?:${re.source})$`, "i").test(textoSemIcone(el));
+  // Só os elementos mais internos (o botão de dentro de um mat-button-toggle, não o invólucro).
+  const folhas = (els) => els.filter((el) => !els.some((o) => o !== el && el.contains(o)));
   const selecionado = (el) =>
     ["aria-pressed", "aria-checked", "aria-selected"].some((a) => el.getAttribute(a) === "true") ||
     /\b(selected|checked|active|mat-mdc-button-toggle-checked|mdc-segmented-button--selected|mat-mdc-radio-checked)\b/.test(
@@ -283,26 +296,26 @@
         clicar(gatilho, "abrir o gatilho de configurações (só leitura)");
         const menu = await esperar(menuDoGatilho, 4000);
         if (menu) {
-          const botoes = Array.from(menu.querySelectorAll("button, [role='tab'], [role='radio'], [role='option'], mat-button-toggle"));
-          const marcado = (re) => botoes.find((b) => re.test(norm(textOf(b))) && selecionado(b));
-          const modo = marcado(/^(imagem|v[íi]deo)$/i);
-          const formato = botoes.find((b) => ASPECTS.includes((textOf(b).match(/(16:9|4:3|1:1|3:4|9:16)/) || [])[1]) && selecionado(b));
-          const qtd = marcado(/^x[1-4]$/i);
+          const botoes = opcoesDoMenu(menu);
+          const marcado = (re) => botoes.find((b) => opcaoE(b, re) && selecionado(b));
+          const modo = marcado(/imagem|v[íi]deo/);
+          const formato = marcado(/16:9|4:3|1:1|3:4|9:16/);
+          const qtd = marcado(/x[1-4]/);
           const doMenu = lerTexto(textOf(menu));
-          const modo2 = marcado(/^(frames|elementos)$/i);
-          const resolucao = botoes.find((b) => /^(360p|720p|1080p)/i.test(norm(textOf(b))) && selecionado(b));
-          const duracao = marcado(/^\d{1,2}\s?s$/i);
-          const modoLido = modo ? (/imagem/i.test(textOf(modo)) ? "Imagem" : "Vídeo") : lido.mode;
+          const modo2 = marcado(/frames|elementos/);
+          const resolucao = botoes.find((b) => /(360p|720p|1080p)/i.test(textoSemIcone(b)) && selecionado(b));
+          const duracao = marcado(/\d{1,2}\s?s/);
+          const modoLido = modo ? (/imagem/i.test(textoSemIcone(modo)) ? "Imagem" : "Vídeo") : lido.mode;
           lido = {
             mode: modoLido,
-            aspect: formato ? (textOf(formato).match(/(16:9|4:3|1:1|3:4|9:16)/) || [])[1] : lido.aspect,
-            count: qtd ? Number(norm(textOf(qtd)).slice(1)) : lido.count,
+            aspect: formato ? (textoSemIcone(formato).match(/(16:9|4:3|1:1|3:4|9:16)$/) || [])[1] : lido.aspect,
+            count: qtd ? Number((textoSemIcone(qtd).match(/x([1-4])$/i) || [])[1]) : lido.count,
             model: lido.model || doMenu.model,
             ...(modoLido === "Vídeo"
               ? {
-                  video_mode: modo2 ? (/frames/i.test(textOf(modo2)) ? "Frames" : "Elementos") : lido.video_mode,
-                  resolution: resolucao ? (norm(textOf(resolucao)).match(/^(\d+p)/i) || [])[1] : lido.resolution,
-                  duration_s: duracao ? Number(norm(textOf(duracao)).match(/\d+/)[0]) : lido.duration_s,
+                  video_mode: modo2 ? (/frames$/i.test(textoSemIcone(modo2)) ? "Frames" : "Elementos") : lido.video_mode,
+                  resolution: resolucao ? (textoSemIcone(resolucao).match(/(360p|720p|1080p)/i) || [])[1] : lido.resolution,
+                  duration_s: duracao ? Number(textoSemIcone(duracao).match(/(\d{1,2})\s?s$/i)[1]) : lido.duration_s,
                 }
               : {}),
           };
@@ -327,6 +340,109 @@
       cost_credits: custo.length ? Number(custo[1]) : null,
       cost_text: custo.length ? custo[0] : null,
     };
+  }
+
+  /** As opções visíveis do menu do gatilho (abas, toggles, rádios), só as mais internas. */
+  function opcoesDoMenu(menu) {
+    return folhas(Array.from(menu.querySelectorAll("button, [role='tab'], [role='radio'], [role='option'], mat-button-toggle")).filter(visivel));
+  }
+
+  const MODELOS = [
+    ...MODELOS_DE_VIDEO, [/nano banana 2 lite/i, "Nano Banana 2 Lite"], [/nano banana pro/i, "Nano Banana Pro"],
+    [/nano banana 2(?!\s*lite)/i, "Nano Banana 2"],
+  ];  // prettier-ignore
+  const reDoModelo = (nome) => (MODELOS.find(([, n]) => n === nome) || [])[0] || null;
+  /** O seletor de modelo do menu: o elemento que mostra o nome de um modelo conhecido e abre a lista. */
+  const seletorDeModelo = (menu) =>
+    folhas(Array.from(menu.querySelectorAll("button, [role='combobox'], [aria-haspopup], mat-select")).filter(visivel))
+      .find((el) => MODELOS.some(([re]) => re.test(textoSemIcone(el)))) || null;
+
+  /**
+   * Ajusta a caixa ao que a fila pede, escolhendo no menu do gatilho: modo, Frames/Elementos, formato, modelo,
+   * resolução, duração e quantidade. Mudar o menu não gera nem gasta; só “Iniciar geração” gasta, e esse continua só
+   * pela entrada confiável, depois do aceite do estúdio. Não afirma nada: a leitura seguinte (nova) é que confere.
+   */
+  async function ajustarConfiguracoes(desejado) {
+    const box = caixa();
+    if (!box) return { ok: false, error: "não achei a caixa da grade (Agente ligado?)" };
+    if (agenteLigado(box)) return { ok: false, error: "o Agente está ligado: a fila não ajusta a caixa com ele ligado" };
+    const gatilho = box.querySelector(S.settingsTrigger);
+    if (!gatilho) return { ok: false, error: "não achei o “Gatilho de configurações” na caixa da grade" };
+    const abrir = async () => {
+      const aberto = menuDoGatilho();
+      if (aberto) return aberto;
+      clicar(gatilho, "abrir o gatilho de configurações (ajustar a caixa)");
+      return esperar(menuDoGatilho, 4000);
+    };
+    const video = desejado.mode === "Vídeo";
+    const passos = [];
+    const alvos = [
+      ["modo", video ? /v[íi]deo/ : /imagem/],
+      ...(video ? [["Frames/Elementos", desejado.video_mode === "Elementos" ? /elementos/ : /frames/]] : []),
+      ["formato", new RegExp(desejado.aspect || "9:16")],
+      ["modelo", null],
+      ...(video ? [["resolução", /720p/], ["duração", new RegExp(`${Number(desejado.duration_s)}\\s?s`)]] : []),
+      ["quantidade", new RegExp(`x${Number(desejado.count) || 1}`)],
+    ];
+    if (!(await abrir())) return { ok: false, error: "o menu do gatilho de configurações não abriu" };
+    for (const [nome, re] of alvos) {
+      const menu = await abrir();
+      if (!menu) {
+        passos.push(`${nome}: o menu fechou e não abriu de novo`);
+        break;
+      }
+      if (nome === "modelo") {
+        passos.push(...(await escolherModelo(menu, desejado.model, abrir)));
+        continue;
+      }
+      const achar = (m) => opcoesDoMenu(m).find((el) => opcaoE(el, re));
+      const opcao = achar(menu);
+      if (!opcao) {
+        passos.push(`${nome}: não achei a opção no menu`);
+        continue;
+      }
+      if (selecionado(opcao)) continue;
+      clicar(opcao, `ajustar a caixa: ${nome}`);
+      const marcou = await esperar(() => {
+        const m = menuDoGatilho();
+        const o = m && achar(m);
+        return !!o && selecionado(o);
+      }, 2500, 100);
+      passos.push(`${nome}: ${marcou ? "escolhido" : "cliquei, mas não vi marcado"}`);
+      await sleep(200);
+    }
+    leituras.clear();
+    const menu = menuDoGatilho();
+    if (menu && !(await fecharGatilho(gatilho, menu))) passos.push("o menu do gatilho ficou aberto");
+    return { ok: true, passos };
+  }
+
+  /** Modelo: abre a lista pelo seletor do menu e escolhe pelo nome. */
+  async function escolherModelo(menu, nome, abrir) {
+    const re = reDoModelo(nome);
+    if (!re) return [`modelo: não conheço “${nome}”`];
+    const seletor = seletorDeModelo(menu);
+    if (!seletor) return ["modelo: não achei o seletor de modelo no menu"];
+    if (re.test(textoSemIcone(seletor))) return [];
+    clicar(seletor, "abrir a lista de modelos (ajustar a caixa)");
+    const opcao = await esperar(() =>
+      folhas(Array.from(document.querySelectorAll("[role='option'], [role='menuitem'], [role='menuitemradio'], mat-option, .cdk-overlay-pane button")).filter(visivel))
+        .find((el) => el !== seletor && !el.contains(seletor) && !seletor.contains(el) && re.test(textoSemIcone(el))), 3000);
+    if (!opcao) {
+      fecharMenu();
+      return [`modelo: a lista não mostrou “${nome}”`];
+    }
+    clicar(opcao, "ajustar a caixa: modelo");
+    const escolhido = await esperar(() => {
+      const m = menuDoGatilho();
+      const s = m && seletorDeModelo(m);
+      return !!s && re.test(textoSemIcone(s));
+    }, 2500, 100);
+    if (escolhido) return ["modelo: escolhido"];
+    // A lista pode fechar o menu inteiro: abre de novo e confere.
+    const m = await abrir();
+    const s = m && seletorDeModelo(m);
+    return [`modelo: ${s && re.test(textoSemIcone(s)) ? "escolhido" : "cliquei, mas não vi escolhido"}`];
   }
 
   // ── anexos e texto ────────────────────────────────────────────────────────────────────────────────────────
@@ -888,6 +1004,8 @@
         return;
       case "AL_DIR_SETTINGS":
         return responder(() => lerConfiguracoes(!!message.fresh));
+      case "AL_DIR_ADJUST":
+        return responder(() => ajustarConfiguracoes(message.expected || {}));
       case "AL_DIR_PREPARE":
         return responder(() => preparar(message));
       case "AL_DIR_SEND":

@@ -146,6 +146,79 @@ describe("modo direto do Flow pela fila", () => {
     expect(document.querySelector(".cdk-overlay-container")).toBeNull();
   });
 
+  it("ajusta a caixa pelo menu (ícones por ligadura, lista de modelos) e a leitura nova confere; nada é enviado", async () => {
+    // Como no Flow real: o texto dos botões traz o nome do ícone (“crop_free Frames”). O menu reage aos cliques.
+    const velho = document.querySelector("button[aria-label='Gatilho de configurações']")!;
+    const gatilho = velho.cloneNode(false) as HTMLButtonElement;
+    velho.replaceWith(gatilho);
+    const st = { mode: "Imagem", vmode: "Frames", aspect: "9:16", model: "Nano Banana Pro", res: "360p", dur: "4s", count: "x1" };
+    const custo = () => (st.mode === "Imagem" ? 0 : ({ "4s": 7, "6s": 10, "8s": 12, "10s": 15 } as Record<string, number>)[st.dur]);
+    const ic = (nome: string) => `<mat-icon class="google-symbols">${nome}</mat-icon>`;
+    const opt = (grupo: keyof typeof st, valor: string, icone = "") =>
+      `<button role="radio" data-g="${grupo}" data-v="${valor}" aria-checked="${st[grupo] === valor}">${icone ? ic(icone) : ""}${valor}</button>`;
+    const pintarGatilho = () => {
+      gatilho.textContent = st.mode === "Imagem" ? `${st.model} ${st.count}` : `Vídeo · ${st.res} · ${st.dur} ${st.count}`;
+    };
+    const pintar = () => {
+      document.querySelector(".cdk-overlay-container")?.remove();
+      const c = document.createElement("div");
+      c.className = "cdk-overlay-container";
+      c.innerHTML = `<div class="cdk-overlay-pane"><div role="dialog">
+        ${opt("mode", "Imagem", "image")}${opt("mode", "Vídeo", "videocam")}
+        ${st.mode === "Vídeo" ? opt("vmode", "Frames", "crop_free") + opt("vmode", "Elementos", "category") : ""}
+        ${opt("aspect", "16:9", "crop_16_9")}${opt("aspect", "9:16", "crop_portrait")}
+        <button aria-haspopup="listbox" id="modelo">${st.model}${ic("arrow_drop_down")}</button>
+        ${st.mode === "Vídeo" ? opt("res", "360p", "info") + opt("res", "720p") + ["4s", "6s", "8s", "10s"].map((d) => opt("dur", d)).join("") : ""}
+        ${opt("count", "x1")}${opt("count", "x2")}
+        <div>A geração vai usar ${custo()} créditos</div></div></div>`;
+      c.querySelectorAll<HTMLElement>("[data-g]").forEach((b) =>
+        b.addEventListener("click", () => {
+          (st as Record<string, string>)[b.dataset.g!] = b.dataset.v!;
+          if (b.dataset.g === "mode") st.model = b.dataset.v === "Vídeo" ? "Veo 3.1 Fast" : "Nano Banana Pro";
+          pintarGatilho();
+          pintar();
+        }),
+      );
+      c.querySelector("#modelo")!.addEventListener("click", () => {
+        const lista = document.createElement("div");
+        lista.className = "cdk-overlay-pane";
+        const nomes = st.mode === "Vídeo" ? ["Omni 1.1 Flash", "Veo 3.1 Lite", "Veo 3.1 Fast", "Veo 3.1 Quality"] : ["Nano Banana 2", "Nano Banana Pro"];
+        lista.innerHTML = `<div role="listbox">${nomes.map((n) => `<div role="option">${n}</div>`).join("")}</div>`;
+        lista.querySelectorAll<HTMLElement>("[role='option']").forEach((o) =>
+          o.addEventListener("click", () => {
+            st.model = o.textContent!;
+            lista.remove();
+            pintar();
+          }),
+        );
+        c.appendChild(lista);
+      });
+      document.body.appendChild(c);
+    };
+    pintarGatilho();
+    gatilho.addEventListener("click", pintar);
+    const enviar = document.querySelector("flow-generate-icon-button button")!;
+    let enviados = 0;
+    enviar.addEventListener("click", () => enviados++);
+
+    const l = load();
+    const ajuste = await call(l, {
+      type: "AL_DIR_ADJUST",
+      expected: { mode: "Vídeo", video_mode: "Frames", aspect: "9:16", count: 1, model: "Omni 1.1 Flash", resolution: "720p", duration_s: 10 },
+    });
+    expect(ajuste.ok).toBe(true);
+    expect(ajuste.passos).toEqual(["modo: escolhido", "modelo: escolhido", "resolução: escolhido", "duração: escolhido"]);
+    expect(st).toEqual({ mode: "Vídeo", vmode: "Frames", aspect: "9:16", model: "Omni 1.1 Flash", res: "720p", dur: "10s", count: "x1" });
+    expect(document.querySelector(".cdk-overlay-container")).toBeNull();
+    // A leitura nova lê Frames apesar do ícone no texto (antes, “crop_free Frames” não era reconhecido).
+    const lido = await call(l, { type: "AL_DIR_SETTINGS", fresh: true });
+    expect(lido.settings).toEqual({ mode: "Vídeo", aspect: "9:16", count: 1, model: "Omni 1.1 Flash", video_mode: "Frames", resolution: "720p", duration_s: 10 });
+    expect(lido.cost_credits).toBe(15);
+    // Já como a fila pede: o ajuste não muda nada.
+    expect((await call(l, { type: "AL_DIR_ADJUST", expected: { mode: "Vídeo", video_mode: "Frames", aspect: "9:16", count: 1, model: "Omni 1.1 Flash", resolution: "720p", duration_s: 10 } })).passos).toEqual([]);
+    expect(enviados).toBe(0);
+  });
+
   it("caixa vazia ou diferente: o passo “enviar” recusa e nada é clicado", async () => {
     const envio = await call(load(), { type: "AL_DIR_SEND", text: "Imagem de referência — x", refs: 0 });
     expect(envio.ok).toBe(false);
