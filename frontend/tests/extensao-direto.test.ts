@@ -102,9 +102,12 @@ describe("modo direto do Flow pela fila", () => {
     const l = load();
     const antes = await call(l, { type: "AL_DIR_STATE" });
     document.querySelector("[contenteditable]")!.textContent = "Imagem de referência — x";
-    expect((await call(l, { type: "AL_DIR_UNSENT", text: "Imagem de referência — x", refs: 0, baseline: antes.blocos })).intacto).toBe(true);
+    const pedido = { type: "AL_DIR_UNSENT", text: "Imagem de referência — x", refs: 0, baseline: antes.blocos };
+    expect((await call(l, { ...pedido, esperados: [] })).intacto).toBe(true); // anexos conferidos (nenhum, neste pedido)
+    // Sem a conferência dos anexos (ids, posições, funções), a quantidade não basta para afirmar “não aceito”.
+    expect((await call(l, pedido)).intacto).toBe(false);
     document.querySelector("[contenteditable]")!.textContent = "";
-    expect((await call(l, { type: "AL_DIR_UNSENT", text: "Imagem de referência — x", refs: 0, baseline: antes.blocos })).intacto).toBe(false);
+    expect((await call(l, { ...pedido, esperados: [] })).intacto).toBe(false);
   });
 
   it("lê modo, formato, quantidade, modelo e custo sem escolher nada, e fecha o menu", async () => {

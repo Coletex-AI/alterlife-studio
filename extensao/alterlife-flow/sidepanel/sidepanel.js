@@ -768,12 +768,14 @@
       return;
     } else if (envio.incerto) {
       // R1-F: os anexos mudaram depois do Enter e o clique de fallback NÃO foi feito. O Enter já tinha sido tentado:
-      // não é “nada enviado” — a fila procura o resultado sem reenviar (e fica incerta se nada aparecer).
+      // não é “nada enviado” — a fila procura o resultado sem reenviar (e fica incerta se nada aparecer). O estúdio
+      // registra a incerteza na tentativa: a procura e a retomada não a trocam por “não aceito”.
+      await eventoPacote(tarefa, "enter_uncertain", { message: envio.motivo });
       registrar(`${tarefa.file_prefix}: ${envio.motivo}; vou procurar o resultado sem reenviar.`, "erro");
       situacao(`${tarefa.file_prefix}: os anexos mudaram depois do Enter; não cliquei de novo. Procurando o resultado (sem reenviar).`, "aviso");
       mostrarTarefa(tarefa, "Anexos mudaram depois do Enter: sem novo clique; procurando o resultado.");
     } else registrar(`${tarefa.file_prefix}: ${envio.motivo || "sem sinal de aceite"}; vou procurar sem reenviar.`, "aviso");
-    await procurarPacote(Object.assign({}, tarefa, { baseline: antes.blocos }), flow);
+    await procurarPacote(Object.assign({}, tarefa, { baseline: antes.blocos, esperados, incerto: !!envio.incerto }), flow);
   }
 
   /** Abre um bloco no editor da mídia, lê (histórico, anexos, arquivo exibido) e volta para a grade. */
@@ -802,9 +804,16 @@
       await eventoPacote(tarefa, "uncertain", { message: "Sem linha de base da grade: não dá para separar os blocos novos." });
       return;
     }
-    if (!tarefa.accepted) {
-      // Envio sem aceite registrado: se a caixa ainda tem o pedido inteiro e a grade não mudou, o Flow não aceitou.
-      const i = await naAba(flow.aba, { type: "AL_DIR_UNSENT", text: tarefa.text, refs: tarefa.references.length, baseline: tarefa.baseline });
+    if (!tarefa.accepted && !tarefa.incerto && !tarefa.uncertain_after_enter) {
+      // Envio sem aceite registrado: se a caixa ainda tem o pedido inteiro — o texto e OS MESMOS anexos (ids, posições
+      // e funções; não só a quantidade) — e a grade não mudou, o Flow não aceitou. Enter incerto (anexos mudaram
+      // depois dele, no envio ou registrado no estúdio para a retomada): não conclui nada pela caixa; procura.
+      const esperados = tarefa.esperados || [...tarefa.references].sort((a, b) => a.index - b.index).map((r, posicao) => ({
+        index: r.index, posicao, slot: r.slot || null, ids: (r.known_media || []).map((m) => m.file_id),
+      }));  // prettier-ignore
+      const i = await naAba(flow.aba, {
+        type: "AL_DIR_UNSENT", text: tarefa.text, refs: tarefa.references.length, baseline: tarefa.baseline, esperados,
+      });  // prettier-ignore
       if (i.ok && i.intacto) {
         const motivo = "o Flow não aceitou o envio; nada foi enviado (a caixa ainda tem o texto e os anexos do pedido e a grade não mudou)";
         const r = await eventoPacote(tarefa, "not_accepted", { message: motivo });

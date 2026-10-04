@@ -3,7 +3,7 @@
 | Pasta | O que é |
 | --- | --- |
 | [`original/ELTON-FLOW-v1.5.3/`](original/ELTON-FLOW-v1.5.3/) | Cópia **intacta** da ELTON FLOW 1.5.3, de [Elton Machado](https://www.youtube.com/@eltonmachadoIA), como veio no pacote do usuário (`integracao-flow-1.5.3-para-claude.zip`). Os SHA-256 de cada arquivo estão em [`original/ELTON-FLOW-v1.5.3.sha256`](original/ELTON-FLOW-v1.5.3.sha256) e o `.gitattributes` guarda os bytes como estão. Não é a pasta "v2" do usuário (aquela é a versão 1.3.4). |
-| [`alterlife-flow/`](alterlife-flow/) | **AlterLife Flow 1.5.3-alterlife.24**: versão adaptada, num lugar separado, que fala com o estúdio. É a que se instala para usar a fila e a inspeção da tela. |
+| [`alterlife-flow/`](alterlife-flow/) | **AlterLife Flow 1.5.3-alterlife.25**: versão adaptada, num lugar separado, que fala com o estúdio. É a que se instala para usar a fila e a inspeção da tela. |
 
 **Navegador:** por enquanto, o caminho é a extensão no **Microsoft Edge**, onde a conta do Flow já está logada.
 - **CDP fora:** o Google recusa o login no perfil separado do Chrome que o modo CDP pede.
@@ -107,6 +107,20 @@ vincular de novo.
    ou peça **Nova tentativa** e clique em **Continuar**.
 8. Um envio em andamento fica com quem o enviou. Se a extensão (ou o Chrome) que enviou sumiu, **Procurar de novo**
    libera a busca para outro consumidor da mesma fila, sem reenviar.
+
+## Incerteza depois do Enter preservada na procura — versão 1.5.3-alterlife.25 (04/10/2026)
+
+**Situação:** implementado e testado só em simulação (revisão Codex de `2954e8c`). **Não observado no Flow real.**
+
+- **O caso:** depois do Enter, os anexos mudaram e o clique não foi feito (`.24`).
+  - O painel registra no estúdio “Enter tentado, efeito incerto”. A tentativa continua enviando, com possível gasto.
+  - A procura segue **sem** checar a caixa e **sem** reenviar. Se nada aparecer, fica incerta.
+  - O estúdio recusa “não aceito / nada enviado” para essa tentativa.
+- **Retomada:** a tarefa volta com a marca (`uncertain_after_enter`) e a procura também pula a checagem da caixa.
+- **Checagem “o pedido continua na caixa”:**
+  - agora confere ids, posições e funções, além do texto e da quantidade;
+  - sem essa conferência, ou com anexos diferentes, não conclui “nada enviado”;
+  - caixa realmente intacta e grade igual seguem como antes: “não aceito”.
 
 ## Clique de fallback conferido — versão 1.5.3-alterlife.24 (04/10/2026)
 

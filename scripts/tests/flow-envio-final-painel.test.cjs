@@ -88,13 +88,4 @@ test('a extensão recusa antes do Enter: “nada enviado”, caixa limpa, sem pr
   assert.ok(!ordem.some(([k]) => k === 'procurar'));
 });
 
-test('R1-F: anexos mudaram depois do Enter (sem clique): incerto — procura o resultado sem reenviar, sem “nada enviado”', async () => {
-  const ordem = [];
-  const envio = { ok: true, aceito: false, nao_aceito: false, incerto: true, como: 'Enter',
-    motivo: 'depois do Enter sem sinal de aceite, os anexos da caixa mudaram (...); não cliquei em “Iniciar geração”. O Enter já tinha sido tentado: o efeito é incerto' };
-  await load('enviarPacote', deps(ordem, { envio }))(tarefa(), { aba: 1, projeto: 'f1' });
-  assert.deepEqual(estados(ordem), ['checking', 'attaching', 'ready_to_send', 'sending']);
-  assert.ok(!ordem.some(([k]) => k === 'not_accepted' || k === 'sent'));
-  assert.ok(!abas(ordem).includes('AL_DIR_CLEAR'));
-  assert.ok(ordem.some(([k]) => k === 'procurar'));
-});
+// O caso R1-F (Enter incerto) é coberto com a PROCURA REAL em flow-incerto-procura-painel.test.cjs.

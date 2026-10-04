@@ -1246,15 +1246,22 @@
     return { ok: true, aceito: false, nao_aceito: false, como, motivo: "a caixa mudou sem sinal claro de envio" };
   }
 
-  /** Verificação (sem clicar): a caixa ainda tem o pedido inteiro e a grade não mudou → o envio não foi aceito. */
-  function intacto({ text, refs, baseline }) {
+  /**
+   * Verificação (sem clicar): a caixa ainda tem o pedido inteiro — o texto e OS MESMOS anexos (ids, posições e funções
+   * conferidos contra `esperados`, não só a quantidade) — e a grade não mudou → o envio não foi aceito. Sem a
+   * conferência dos anexos, ou com eles diferentes, não conclui “intacto”: a procura segue (incerteza preservada).
+   */
+  function intacto({ text, refs, baseline, esperados }) {
     const box = caixa();
     const ed = editor(box);
     const r = resultados({ baseline });
+    const divergencias = Array.isArray(esperados) ? divergenciasDosAnexos(lerAnexos(box), esperados) : ["sem a conferência dos anexos"];
     return {
       ok: true,
-      intacto: !!ed && norm(textOf(ed)) === norm(text) && anexos(box).length === refs && !r.novos.length && !r.em_progresso && !r.falha,
-    };
+      intacto: !!ed && norm(textOf(ed)) === norm(text) && anexos(box).length === refs && !divergencias.length &&
+        !r.novos.length && !r.em_progresso && !r.falha,
+      divergencias,
+    };  // prettier-ignore
   }
 
   // ── resultados: só blocos novos ───────────────────────────────────────────────────────────────────────────
