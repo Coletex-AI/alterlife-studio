@@ -87,6 +87,10 @@ push. **A Área da Cena não mudou.**
 **Testes (executados):** backend 699 (`test_sinopse.py` 4: sem roteiros, autoria/versões/decisão, roteiro mudado
 sinaliza e bloqueia, conflito de revisão); interface 296 (`roteiro-abertura` 4).
 
+**S1 corrigido** (Codex, `entrega-claude/REVISAO-ENTREGA-ABERTURA-03d3a04-2026-10-04.md`, commit `0d7b6ec`). Quando a revisão mais nova é recusada e a abertura mostra a aprovada anterior, a validade agora é conferida pelas fontes da revisão **mostrada**. A API passou a devolver `shown`, `shown_changes` e `shown_needs_review`; os campos `current`, `changes` e `needs_review` continuam sendo da mais nova e seguem protegendo a aprovação. O selo e o aviso dizem qual revisão está na tela (“Mostrando a revisão 1 (aprovada). A revisão 2, mais nova, foi recusada por …”), e “registrar revisão nova” usa o texto dela, sem aprovar nada.
+
+Regressões, todas falhando no código anterior: no backend, `test_sinopse.py` ganhou 3 casos (aprovada anterior desatualizada, aprovada anterior ainda válida e recusa sem aprovada anterior); na interface, `roteiro-abertura.test.tsx` ganhou os mesmos 3. Totais: backend 702, interface 299. A cópia foi reiniciada com o código corrigido; dados, sinopse e as 11 propostas ficaram como estavam (histórico da cópia em 1647 = 1634 + 2 da sinopse + 11 propostas).
+
 **Banco real:** continua na v29, com 1634 linhas de histórico. A 8742 não foi reiniciada; nada foi enviado ao Flow
 nem gerado. Quando o banco real for migrado (v30 e v31), a sinopse e as propostas precisam ser gravadas de novo lá
 com os scripts 09 e 10, e só com autorização.
