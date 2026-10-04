@@ -35,6 +35,30 @@ dispositivo registrados como limitações).
 
 ## Etapa atual
 
+### Novela inteira — preparada até as 41 cenas; vídeos parados a pedido (04/10/2026, ~01h45) — EM PAUSA
+
+Coletex pediu a novela inteira, depois encerrar com poucos vídeos (“gera 1 pelo menos, quero dormir”). Elenco, orçamento e
+áudio original aprovados por ele; o resto foi feito pelo agente com autonomia.
+
+- **Leitura do original:** 41/41 cenas lidas e aceitas (pacotes de análise L-33566d, L-b5d27e, L-eb6d02; scripts em
+  `pesquisa/novela-inteira/`).
+- **Elenco da adaptação:** Rei jabuticaba, Rainha lichia (tia), Guardiã uva, pais verdadeiros (jabuticaba e lichia),
+  Amora sombria, Figura encapuzada; aparências Bebê, Noiva, Terno de festa; 9 cenários novos; 40 papéis decididos;
+  glossário com 37 trocas (o áudio original continua dizendo “rosa”, decisão do usuário).
+- **Biblioteca:** 31 imagens novas aprovadas (3 refeitas; a Luna noiva com ressalva de proporção).
+- **Roteiros:** 38 propostos pela leitura, câmera e estilo preenchidos, dúvidas assumidas, títulos aplicados; 38 cenas
+  e 38 roteiros aprovados em conjunto.
+- **Quadros iniciais:** 01–05, 09 e 10 gerados; 01–03 e 09 aprovados com o quadro final. A fila dos outros foi parada.
+- **Vídeos:** cena 09 gerada e importada sozinha (720×1280, 4,01 s, 7 créditos), aprovada. Cena 01: o Flow RECUSOU o
+  vídeo por política de menores (bebês), sem cobrança; o quadro final da 01 também tinha sido recusado e passou com o
+  texto reescrito em tom acolhedor. Cenas 02–03 (bebês) não enviadas.
+- **Studio corrigido no caminho:** extensão .20 e .21 (grade preguiçosa e blocos de vídeo não travam a fila; o erro diz
+  o motivo) e escolha automática de até 6 imagens de apoio (`a20d6ef`).
+- **Aprendizados (20):** `docs/planejamento/aprendizados-novela-inteira-2026-10-04.md`. Os de prioridade A ainda
+  abertos: exportação final 720p no estúdio, fila concluída que fica pausada, continuidade de cenário, conflito
+  áudio × glossário, política de menores e vídeo recusado não reconhecido como falha.
+- **Para retomar:** quadros e vídeos das cenas 04–05 e 10–41 (sem bebês primeiro); ~390 créditos estimados.
+
 ### Piloto 06–08 completo no Flow real e montado em 720p (04/10/2026, ~00h) — ENTREGUE
 
 **Autonomia dada por Coletex** para completar o piloto, revisar e gerar o vídeo final. As aprovações abaixo são do
