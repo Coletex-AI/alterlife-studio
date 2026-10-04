@@ -1054,6 +1054,55 @@
     };
   }
 
+  /**
+   * Diagnóstico do editor da mídia, para a inspeção (não gera nem baixa): a árvore resumida dos componentes de
+   * histórico (o vídeo usa outro componente que a imagem) e as opções do menu “Baixar mídia” — abre o menu só se ele
+   * for um menu (aria-haspopup="menu", então o clique não baixa nada), lê as opções e fecha com Esc.
+   */
+  async function diagnosticoDoEditor() {
+    if (!location.pathname.includes("/edit/")) return { ok: false, error: "a aba não está no editor de uma mídia" };
+    const resumo = (el, prof = 0) => {
+      if (!el || prof > 8) return null;
+      const filhos = Array.from(el.children).slice(0, 30).map((c) => resumo(c, prof + 1)).filter(Boolean);
+      const out = {
+        tag: el.tagName.toLowerCase(),
+        cls: String(el.className && typeof el.className === "string" ? el.className : "").slice(0, 80) || undefined,
+        aria: el.getAttribute("aria-label") || undefined,
+        role: el.getAttribute("role") || undefined,
+        texto: el.children.length ? undefined : norm(el.textContent).slice(0, 300) || undefined,
+        arquivo: el.tagName === "IMG" || el.tagName === "VIDEO" ? idDoArquivo(el.currentSrc || el.src) || semQuery(el.currentSrc || el.src).slice(0, 80) : undefined,
+      };
+      if (filhos.length) out.filhos = filhos;
+      return out;
+    };
+    // Componentes de histórico (flow-editor-history-panel na imagem; flow-video-edit-history-* no vídeo): só os de fora.
+    const historicos = Array.from(document.querySelectorAll("*")).filter((e) => /history/i.test(e.tagName));
+    const raizes = historicos.filter((e) => !historicos.some((o) => o !== e && o.contains(e))).slice(0, 4);
+    const menu = { aberto: false, opcoes: [] };
+    const baixar = document.querySelector(S.downloadButton) || document.querySelector("button[aria-label='Baixar mídia']");
+    if (baixar && baixar.getAttribute("aria-haspopup") === "menu") {
+      clicar(baixar, "abrir o menu “Baixar mídia” só para ler as opções (não escolhe nada)");
+      const itens = await esperar(() => {
+        const achados = Array.from(document.querySelectorAll(".cdk-overlay-pane [role='menuitem'], .cdk-overlay-pane button, .cdk-overlay-pane a")).filter(visivel);
+        return achados.length ? achados : null;
+      }, 3000, 100);
+      menu.aberto = !!itens;
+      menu.opcoes = (itens || []).map((el) => ({
+        tag: el.tagName.toLowerCase(), role: el.getAttribute("role") || undefined, rotulo: rotulo(el),
+        texto: textoSemIcone(el).slice(0, 120), desabilitado: !habilitado(el) || undefined,
+        href: el.href ? semQuery(el.href).slice(0, 120) : undefined,
+      }));  // prettier-ignore
+      fecharMenu();
+      await esperar(() => !document.querySelector(".cdk-overlay-pane [role='menuitem']"), 2000, 100);
+    }
+    return {
+      ok: true,
+      tem_video: !!document.querySelector("video"),
+      historico: raizes.map((r) => resumo(r)),
+      menu_baixar: baixar ? { aria_haspopup: baixar.getAttribute("aria-haspopup"), ...menu } : null,
+    };
+  }
+
   async function voltar() {
     if (location.pathname.includes("/edit/")) history.back();
     const ok = await esperar(() => !location.pathname.includes("/edit/") && caixa(), 8000);
@@ -1074,6 +1123,8 @@
         return;
       case "AL_DIR_SETTINGS":
         return responder(() => lerConfiguracoes(!!message.fresh));
+      case "AL_DIR_EDITOR_DIAG":
+        return responder(() => diagnosticoDoEditor());
       case "AL_DIR_RESET":
         return responder(() => caixaVazia());
       case "AL_DIR_ADJUST":

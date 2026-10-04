@@ -356,6 +356,11 @@
         observacao_erro: rede?.ok ? undefined : rede?.error,
       });
       relatorio.extensao = { versao: VERSAO, navegador: navigator.userAgent, projeto: flow.projeto };
+      if (String(relatorio.pagina?.endereco || "").includes("/edit/")) {
+        // No editor da mídia: o histórico e as opções do menu “Baixar mídia” (abre e fecha o menu; não baixa).
+        aviso("Lendo o histórico e as opções de “Baixar mídia” (abre e fecha o menu, não baixa)…");
+        relatorio.editor = await naAba(flow.aba, { type: "AL_DIR_EDITOR_DIAG" });
+      }
       let captura = null;
       const aba = await chrome.tabs.get(flow.aba.id);
       if (aba.active) {
