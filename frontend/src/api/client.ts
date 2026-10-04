@@ -83,7 +83,9 @@ import type {
   FlowExport,
   FlowInspection,
   FlowSettings,
+  AssetItemActionKind,
   AssetRunView,
+  FlowMedia,
   FrameSlot,
   QueueSource,
   GenerationResult,
@@ -313,6 +315,15 @@ export const api = {
       expected_revision: expectedRevision,
       reference_ids: referenceIds,
     }),
+  setVideoReferences: (promptId: string, expectedRevision: number, referenceIds: string[]) =>
+    request<PromptView>("PUT", `/api/prompts/${enc(promptId)}/video-references`, {
+      expected_revision: expectedRevision,
+      reference_ids: referenceIds,
+    }),
+  listFlowMedia: (projectId: string, sha256?: string) =>
+    request<FlowMedia[]>("GET", `/api/projects/${enc(projectId)}/flow-media${sha256 ? `?sha256=${enc(sha256)}` : ""}`),
+  setFlowMediaPreferred: (mediaId: string, note?: string) =>
+    request<FlowMedia>("POST", `/api/flow-media/${enc(mediaId)}/preferida`, { note: note ?? null }),
   setEssentials: (promptId: string, expectedRevision: number, entityIds: string[]) =>
     request<PromptView>("PUT", `/api/prompts/${enc(promptId)}/essentials`, {
       expected_revision: expectedRevision,
@@ -499,7 +510,11 @@ export const api = {
     request<AssetRunView>("POST", `/api/projects/${enc(projectId)}/fila-pacote`, data),
   assetQueueAction: (runId: string, data: { action: "start" | "pause" | "stop"; expected_revision: number; confirm_spend?: boolean; flow_project?: string | null }) =>
     request<AssetRunView>("POST", `/api/filas-pacote/${enc(runId)}/acao`, data),
-  assetQueueItemAction: (runId: string, itemId: string, data: { action: "retry" | "verify" | "skip" | "not_sent" | "sent_by_hand" | "note"; expected_revision: number; note?: string }) =>
+  assetQueueItemAction: (
+    runId: string,
+    itemId: string,
+    data: { action: AssetItemActionKind | "note"; expected_revision: number; note?: string; index?: number; term?: string },
+  ) =>
     request<AssetRunView>("POST", `/api/filas-pacote/${enc(runId)}/itens/${enc(itemId)}/acao`, data),
   bridgePairingCode: () => request<PairingCode>("POST", "/api/flow-ponte/codigo"),
   bridgeRevoke: (linkId: string) => request<void>("DELETE", `/api/flow-ponte/vinculos/${enc(linkId)}`),

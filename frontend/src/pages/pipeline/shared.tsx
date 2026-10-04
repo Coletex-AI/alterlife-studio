@@ -33,6 +33,7 @@ export const PRODUCTION: Record<PipelineScene["production"], string> = {
   sem_pacote: "Sem pacote para o Flow",
   pacote_pronto: "Pacote pronto para gerar",
   pacote_desatualizado: "Pacote antigo desatualizado (o prompt mudou depois)",
+  aguarda_quadro: "Aguarda o quadro inicial aprovado (o pacote de vídeo parte dele)",
   video_em_revisao: "Vídeo gerado, aguardando a revisão audiovisual",
   video_provisorio: "Vídeo em uso provisório (revisão audiovisual não concluída)",
   video_validado: "Vídeo gerado e validado (revisão audiovisual concluída)",

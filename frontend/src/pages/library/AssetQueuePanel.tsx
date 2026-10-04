@@ -5,18 +5,23 @@
 // diferente do esperado → a fila não inicia ou pausa. Os resultados viram tentativas do item, “a revisar” na tela da
 // cena, com editor, arquivo, SHA-256 e tempos registrados.
 // Três origens, o mesmo caminho: pacote de imagens da Biblioteca; QUADROS das cenas (imagem parada do início ou do fim,
-// grátis); VÍDEO das cenas (pago), em Frames com o quadro inicial aprovado como Início (e o final como Fim), 720p, x1,
-// com o modelo e a duração escolhidos aqui e o custo da tabela mostrado antes e conferido com o rótulo do Flow.
+// grátis); VÍDEO das cenas (pago), no modo registrado NO PACOTE (Elementos, o padrão: o quadro inicial aprovado como
+// referência principal; Frames: o inicial e o final fixados como Início e Fim), 720p, x1, com o modelo e a duração
+// escolhidos aqui e o custo da tabela mostrado antes e conferido com o rótulo do Flow.
+// Reuso (04/10/2026): imagens que já estão no projeto do Flow são reusadas pelo id do anexo; a que não for localizada
+// pausa o item, sem subir nada, com as saídas (procurar de novo, escolher no Flow, cópia nova autorizada, pular).
 import { ListOrdered, Pause, Play, Square } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { api, errorMessage } from "../../api/client";
 import type {
   AssetAttemptView,
   AssetExportView,
+  AssetRunItemView,
   AssetRunView,
   BridgeStatus,
   FlowCapability,
   FlowExport,
+  FlowMedia,
   FlowSeen,
   FlowSettings,
   QueueSource,
@@ -27,7 +32,32 @@ import { formatSeconds, US_PER_SECOND } from "../../lib/time";
 
 const ASPECTS: FlowSettings["aspect"][] = ["9:16", "3:4", "1:1", "4:3", "16:9"];
 const MODELS = ["Nano Banana Pro", "Nano Banana 2", "Nano Banana 2 Lite"];
-const ACTIONS = { retry: "Nova tentativa (gasta crédito)", verify: "Procurar de novo (não gasta)", skip: "Pular", not_sent: "Nada foi enviado (confirmo)", sent_by_hand: "Foi enviado à mão (procurar o resultado)" } as const;
+const ACTIONS = {
+  retry: "Nova tentativa (gasta crédito)",
+  verify: "Procurar de novo (não gasta)",
+  skip: "Pular",
+  not_sent: "Nada foi enviado (confirmo)",
+  sent_by_hand: "Foi enviado à mão (procurar o resultado)",
+  search_again: "Procurar de novo no Flow",
+  manual_pick: "Escolher no Flow (incluo à mão; o id é conferido)",
+  allow_copy: "Subir uma cópia nova (autorizo, uma vez)",
+} as const;
+const HOW = { reusada: "reusada (id conferido)", enviada: "enviada (primeira vez ou cópia autorizada)", escolha_manual: "incluída à mão (id conferido)" } as const;
+const NOT_LOCATED = {
+  limite: "5 candidatas conferidas, nenhuma com o id desta imagem",
+  sem_titulo: "sem título conhecido para buscar",
+  sem_candidata: "a busca não trouxe nenhuma imagem",
+  nenhuma_confere: "as candidatas da busca não tinham o id desta imagem",
+  falha_de_leitura: "o seletor ou o anexo não deu para ler, ou a caixa não pôde ser refeita",
+  escolha_manual_errada: "a imagem incluída à mão não é desta versão",
+  escolha_manual_sem_inclusao: "ninguém incluiu a imagem à mão em 5 minutos",
+} as Record<string, string>;
+const MODE_ORIGIN = {
+  pacote: "do pacote",
+  fila: "das filas que usaram o pacote",
+  filas_divergentes: "modo não registrado: filas em modos diferentes",
+  sem_registro: "modo não registrado (pacote anterior a 04/10/2026)",
+} as const;
 const AGAIN = "Tentar de novo (nada foi gasto)";
 const PROBLEM = ["error", "failed", "uncertain", "abandoned", "not_accepted"];
 const TIMINGS = { clique: "clique", aceitacao: "aceito", primeiro_resultado: "1º bloco novo", fim: "conferido", download: "baixado" } as const;
@@ -57,7 +87,7 @@ export function tableCost(caps: FlowCapability[], model: string, duration: numbe
 /** O que se espera na caixa, em uma linha. */
 export function describeExpected(e: FlowSettings): string {
   if (e.mode === "Vídeo")
-    return `Vídeo (${e.video_mode ?? "Frames"}), ${e.model}, ${e.aspect}, ${e.resolution ?? "720p"}, ${e.duration_s ?? "?"} s, x1 · ${e.cost_credits ?? "?"} créditos por envio pela tabela`;
+    return `Vídeo (${e.video_mode ?? "modo do pacote"}), ${e.model}, ${e.aspect}, ${e.resolution ?? "720p"}, ${e.duration_s ?? "?"} s, x1 · ${e.cost_credits ?? "?"} créditos por envio pela tabela`;
   return `Imagem, ${e.model}, ${e.aspect}, x${e.count} · grátis`;
 }
 
@@ -78,7 +108,8 @@ export function seenDifferences(expected: FlowSettings, seen: FlowSeen | null): 
   const out: string[] = [];
   const video = expected.mode === "Vídeo";
   if ((s.mode ?? "Imagem") !== (expected.mode ?? "Imagem")) out.push(`modo ${s.mode ?? "?"}`);
-  if (video && s.video_mode !== (expected.video_mode ?? "Frames")) out.push(`${s.video_mode ?? "Frames/Elementos ?"} (esperado ${expected.video_mode ?? "Frames"})`);
+  if (video && expected.video_mode && s.video_mode !== expected.video_mode)
+    out.push(`${s.video_mode ?? "Frames/Elementos ?"} (esperado ${expected.video_mode})`);
   if (s.aspect !== expected.aspect) out.push(`formato ${s.aspect ?? "?"}`);
   if (s.count !== expected.count) out.push(`quantidade x${s.count ?? "?"}`);
   if (modelKey(s.model) !== modelKey(expected.model)) out.push(`modelo ${s.model ?? "?"}`);
@@ -91,8 +122,15 @@ export function seenDifferences(expected: FlowSettings, seen: FlowSeen | null): 
 }
 
 /** Um pacote como a fila precisa: itens com código, prefixo, rótulo e o motivo de não poder ir. */
-type PackItem = { code: string; file_prefix: string; label: string; stale_reason?: string | null; block_id?: string; planned_duration_us?: number };
-type Pack = { id: string; code: string; label: string; items: PackItem[] };
+type PackItem = {
+  code: string; file_prefix: string; label: string; stale_reason?: string | null; block_id?: string; planned_duration_us?: number;
+  /** Vídeo: quadros fixados no pacote (pacote anterior a 04/10/2026 não tem e não abre fila nova). */
+  pinned?: number;
+}; // prettier-ignore
+type Pack = {
+  id: string; code: string; label: string; items: PackItem[];
+  video_mode?: FlowExport["video_mode"]; video_mode_origin?: FlowExport["video_mode_origin"];
+}; // prettier-ignore
 
 export function packsFor(source: QueueSource, exports: AssetExportView[], sceneExports: FlowExport[]): Pack[] {
   if (source === "asset")
@@ -105,8 +143,11 @@ export function packsFor(source: QueueSource, exports: AssetExportView[], sceneE
     .map((x) => ({
       id: x.id,
       code: x.code,
-      label: `${x.code} · ${x.frame ? FRAME_LABELS[x.frame] : kind === "video" ? "vídeo" : "imagem da cena"} · ${x.items.length} cena(s)`,
+      label: `${x.code} · ${x.frame ? FRAME_LABELS[x.frame] : kind === "video" ? `vídeo em ${x.video_mode ?? "modo não registrado"}` : "imagem da cena"} · ${x.items.length} cena(s)`,
+      video_mode: x.video_mode,
+      video_mode_origin: x.video_mode_origin,
       items: x.items.map((i) => ({
+        pinned: i.pinned_frames?.length ?? 0,
         code: i.code,
         file_prefix: i.file_prefix,
         label: `Cena ${String(i.block_position).padStart(2, "0")} — ${i.block_title}`,
@@ -132,13 +173,57 @@ const delivered = (run: AssetRunView | null) =>
 const actionLabel = (action: keyof typeof ACTIONS, last: AssetAttemptView | undefined) =>
   action === "retry" && last && !last.may_have_spent ? AGAIN : ACTIONS[action];
 
-function AttemptDetails({ attempt }: { attempt: AssetAttemptView }) {
+/** As mídias do mesmo conteúdo já no projeto do Flow (original e cópias), com a preferida e a troca registrada. */
+function FlowMediaGroup({ projectId, sha256 }: { projectId: string; sha256: string }) {
+  const notify = useToast();
+  const [media, setMedia] = useState<FlowMedia[] | null>(null);
+  const load = useCallback(() => void api.listFlowMedia(projectId, sha256).then(setMedia).catch(() => setMedia([])), [projectId, sha256]);
+  return (
+    <details className="small" onToggle={(e) => (e.currentTarget.open && media === null ? load() : undefined)}>
+      <summary>Mídias desta imagem no Flow</summary>
+      {media === null ? (
+        <span className="muted">Carregando…</span>
+      ) : media.length === 0 ? (
+        <span className="muted">Nenhuma registrada.</span>
+      ) : (
+        <ul data-testid="asset-queue-flow-media">
+          {media.map((m) => (
+            <li key={m.id}>
+              <span className="mono">{m.file_id.slice(0, 8)}</span> · {m.origin === "gerada" ? "original gerada no Flow" : "cópia enviada"}
+              {m.flow_title ? ` · “${m.flow_title}”` : ""}
+              {m.preferred ? (
+                <strong> · preferida</strong>
+              ) : (
+                <Button size="sm" variant="ghost"
+                  onClick={() => void api.setFlowMediaPreferred(m.id).then(() => { notify("Mídia preferida trocada (registrado).", "success"); load(); })}>
+                  Tornar preferida
+                </Button>
+              )}
+              {m.preference_reason && m.preferred ? <span className="muted"> ({m.preference_reason})</span> : null}
+            </li>
+          ))}
+        </ul>
+      )}
+    </details>
+  );
+}
+
+function AttemptDetails({ attempt, projectId }: { attempt: AssetAttemptView; projectId: string }) {
   const times = Object.entries(TIMINGS).filter(([k]) => attempt.timings?.[k]);
   return (
     <>
       {attempt.attached?.length > 0 && (
         <div className="small" data-testid="asset-queue-attached">
-          Anexos: {attempt.attached.map((a) => `${a.name ?? "?"} — ${a.metodo ?? "?"}`).join("; ")}
+          Anexos:
+          <ul>
+            {attempt.attached.map((a, n) => (
+              <li key={`${a.index ?? n}`}>
+                {a.name ?? "?"} — {a.como ? HOW[a.como] : (a.metodo ?? "?")}
+                {a.file_id ? <> · id <span className="mono">{a.file_id.slice(0, 8)}</span></> : null}
+                {a.sha256 ? <FlowMediaGroup projectId={projectId} sha256={a.sha256} /> : null}
+              </li>
+            ))}
+          </ul>
         </div>
       )}
       {attempt.results.length > 0 && (
@@ -169,6 +254,39 @@ function AttemptDetails({ attempt }: { attempt: AssetAttemptView }) {
   );
 }
 
+/** Imagem conhecida não localizada nesta busca: o motivo, os termos e as candidatas; as saídas (nada sobe sozinho). */
+function NotLocatedBox({
+  item,
+  busy,
+  onAction,
+}: {
+  item: AssetRunItemView;
+  busy: boolean;
+  onAction: (action: "search_again" | "manual_pick" | "allow_copy" | "skip", term?: string) => void;
+}) {
+  const [term, setTerm] = useState("");
+  const miss = item.recovery!.not_located!;
+  return (
+    <Callout tone="warning" title={`Não localizada nesta busca: ${miss.entity_name ?? `imagem ${miss.index + 1}`}`}>
+      <p className="small" data-testid="asset-queue-not-located">
+        {NOT_LOCATED[miss.reason] ?? miss.reason}. Termos: {miss.terms.length ? miss.terms.join(", ") : "—"}. Nada foi enviado e a imagem não foi dada como perdida.
+      </p>
+      {miss.candidates.length > 0 && (
+        <p className="small muted">Candidatas conferidas: {miss.candidates.map((c) => `${c.title ?? "?"} (${(c.file_id ?? "sem id").slice(0, 8)})`).join("; ")}</p>
+      )}
+      <div className="button-row small">
+        <input aria-label="Termo de busca no Flow" placeholder="Título no Flow (opcional)" value={term} onChange={(e) => setTerm(e.target.value)} />
+        <Button size="sm" variant="secondary" disabled={busy} onClick={() => onAction("search_again", term.trim() || undefined)}>
+          {ACTIONS.search_again}
+        </Button>
+        <Button size="sm" variant="ghost" disabled={busy} onClick={() => onAction("manual_pick")}>{ACTIONS.manual_pick}</Button>
+        <Button size="sm" variant="ghost" disabled={busy} onClick={() => onAction("allow_copy")}>{ACTIONS.allow_copy}</Button>
+        <Button size="sm" variant="ghost" disabled={busy} onClick={() => onAction("skip")}>{ACTIONS.skip}</Button>
+      </div>
+    </Callout>
+  );
+}
+
 export function AssetQueuePanel({
   projectId,
   exports,
@@ -177,7 +295,6 @@ export function AssetQueuePanel({
   initialCodes,
   sceneExports,
   capabilities = [],
-  framesReady,
 }: {
   projectId: string;
   exports: AssetExportView[];
@@ -189,7 +306,7 @@ export function AssetQueuePanel({
   sceneExports?: FlowExport[];
   /** Tabela de modelos do Flow (durações e custo do vídeo). */
   capabilities?: FlowCapability[];
-  /** Cenas (block_id) com quadro inicial aprovado: em Frames, só elas podem ir ao vídeo. */
+  /** (Anterior a 04/10/2026; hoje o pacote de vídeo fixa os quadros e diz sozinho o que pode ir.) */
   framesReady?: Set<string>;
 }) {
   const notify = useToast();
@@ -204,7 +321,7 @@ export function AssetQueuePanel({
   const videoDefault = (): FlowSettings => {
     const omni = models.find((m) => modelKey(m.flow_label) === "omni11flash") ?? models[0];
     const durations = omni?.durations_s ?? [];
-    return { mode: "Vídeo", video_mode: "Frames", aspect: "9:16", count: 1, model: omni?.flow_label ?? "", resolution: "720p", duration_s: durations[durations.length - 1] ?? null };
+    return { mode: "Vídeo", video_mode: null, aspect: "9:16", count: 1, model: omni?.flow_label ?? "", resolution: "720p", duration_s: durations[durations.length - 1] ?? null };
   };
   const chooseSource = (next: QueueSource) => {
     setSource(next);
@@ -212,10 +329,10 @@ export function AssetQueuePanel({
     setCodes(new Set());
     setExpected(next === "scene_video" ? videoDefault() : IMAGE_DEFAULT);
   };
-  const frameBlocked = (item: PackItem) =>
-    source === "scene_video" && (expected.video_mode ?? "Frames") === "Frames" && !!framesReady && !!item.block_id && !framesReady.has(item.block_id);
+  // Vídeo: o pacote fixa os quadros aprovados (04/10/2026). Pacote anterior, sem versões fixadas, não abre fila nova.
+  const frameBlocked = (item: PackItem) => source === "scene_video" && !item.pinned;
   const blockedReason = (item: PackItem) =>
-    item.stale_reason || (frameBlocked(item) ? "sem quadro inicial aprovado (gere e aprove na tela da cena)" : null);
+    item.stale_reason || (frameBlocked(item) ? "pacote anterior sem versões fixadas dos quadros: monte um pacote novo na tela da cena" : null);
   useEffect(() => {
     // Abre com o pacote e os itens de “Gerar no Flow” assim que os pacotes chegam (uma vez).
     if (preset || !initialExportId) return;
@@ -339,18 +456,30 @@ export function AssetQueuePanel({
                       {last.message}
                     </div>
                   )}
-                  {last && <AttemptDetails attempt={last} />}
-                  {item.actions.map((a) => (
-                    <Button key={a} size="sm" variant="ghost" disabled={busy}
-                      onClick={() =>
+                  {last && <AttemptDetails attempt={last} projectId={projectId} />}
+                  {item.recovery?.not_located ? (
+                    <NotLocatedBox item={item} busy={busy}
+                      onAction={(action, term) =>
                         void act(
-                          () => api.assetQueueItemAction(run.id, item.id, { action: a, expected_revision: run.revision }),
-                          a === "retry" && last && !last.may_have_spent ? "O item volta para a fila. Clique em Iniciar." : ACTIONS[a],
+                          () => api.assetQueueItemAction(run.id, item.id, {
+                            action, expected_revision: run.revision, index: item.recovery?.not_located?.index, ...(term ? { term } : {}),
+                          }),
+                          action === "skip" ? "Item pulado." : `${ACTIONS[action]}: o item volta para a fila. Clique em Iniciar.`,
                         )
-                      }>
-                      {actionLabel(a, last)}
-                    </Button>
-                  ))}
+                      } />
+                  ) : (
+                    item.actions.map((a) => (
+                      <Button key={a} size="sm" variant="ghost" disabled={busy}
+                        onClick={() =>
+                          void act(
+                            () => api.assetQueueItemAction(run.id, item.id, { action: a, expected_revision: run.revision }),
+                            a === "retry" && last && !last.may_have_spent ? "O item volta para a fila. Clique em Iniciar." : ACTIONS[a],
+                          )
+                        }>
+                        {actionLabel(a, last)}
+                      </Button>
+                    ))
+                  )}
                 </li>
               );
             })}
@@ -434,14 +563,18 @@ export function AssetQueuePanel({
           )}
           {isVideo ? (
             <div className="button-row small" data-testid="asset-queue-video">
-              <label className="field field--inline">
-                <span>Vídeo em</span>
-                <select aria-label="Frames ou Elementos" value={expected.video_mode ?? "Frames"}
-                  onChange={(e) => setExpected({ ...expected, video_mode: e.target.value as "Frames" | "Elementos" })}>
-                  <option value="Frames">Frames (quadro inicial e final) — padrão</option>
-                  <option value="Elementos">Elementos (imagens do elenco)</option>
-                </select>
-              </label>
+              {pack && (
+                <span data-testid="asset-queue-video-mode">
+                  {pack.video_mode ? (
+                    <>
+                      Vídeo em <strong>{pack.video_mode}</strong> ({MODE_ORIGIN[pack.video_mode_origin ?? "pacote"]})
+                      {pack.video_mode === "Elementos" ? " — o quadro inicial aprovado é a 1ª imagem" : " — Início e Fim fixados no pacote"}
+                    </>
+                  ) : (
+                    <span className="pipeline-warn">{MODE_ORIGIN[pack.video_mode_origin ?? "sem_registro"]} — monte um pacote novo</span>
+                  )}
+                </span>
+              )}
               <label className="field field--inline">
                 <span>Modelo de vídeo</span>
                 <select aria-label="Modelo de vídeo" value={expected.model}
@@ -510,7 +643,7 @@ export function AssetQueuePanel({
               </label>
             </div>
           )}
-          <Button variant="secondary" disabled={busy || !pack || chosen.length === 0 || (isVideo && cost == null)}
+          <Button variant="secondary" disabled={busy || !pack || chosen.length === 0 || (isVideo && (cost == null || !pack?.video_mode))}
             onClick={() =>
               void act(
                 () =>
@@ -518,7 +651,7 @@ export function AssetQueuePanel({
                     export_id: exportId,
                     item_codes: chosen.map((i) => i.code),
                     max_attempts: maxAttempts,
-                    expected,
+                    expected: isVideo ? { ...expected, video_mode: pack?.video_mode ?? null } : expected,
                     ...(source !== "asset" ? { source } : {}),
                   }),
                 "Fila criada. Nada foi enviado.",

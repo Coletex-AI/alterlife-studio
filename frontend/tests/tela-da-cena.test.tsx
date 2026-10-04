@@ -181,3 +181,53 @@ describe("aprovação em conjunto com imagem gerada", () => {
     await waitFor(() => expect(approve).toHaveBeenCalledWith(PROJECT, ["b6"], [{ subject_type: "library_reference", subject_id: "ref1", revision: 1 }], "Seguir a cena"));
   });
 });
+
+describe("vídeo em Elementos na tela da cena (04/10/2026)", () => {
+  const OPENING = "A primeira imagem anexada é o QUADRO INICIAL APROVADO desta cena: use-a como referência principal de composição, cenário, luz, roupas e identidade dos personagens.";
+  const withDeps = {
+    ...prompt,
+    dependencies: {
+      video_reference_ids: [],
+      cast: [
+        { entity_id: "luna", entity_name: "Luna (jabuticaba)", variant_name: "Moça", references: [{ reference_id: "ref-luna", caption: "Jabuticaba", scope: "aparencia" }] },
+        { entity_id: "alba", entity_name: "Alba (lichia)", variant_name: "Moça", references: [{ reference_id: "ref-alba", caption: "Lichia", scope: "aparencia" }] },
+      ],
+    },
+    video_reference_problems: [],
+  } as unknown as PromptView;
+  const startFrame = { id: "r7", block_id: B7, frame: "inicio", status: "approved", sha256: "a".repeat(64), original_name: "quadro.png", stages: null };
+  const videoPack = {
+    id: "v1", code: "c0ffee", media_kind: "video", superseded_by: null, frame: null, video_mode: "Elementos", video_mode_origin: "pacote",
+    items: [{
+      code: "B07", block_id: B7, stale_reason: null, file_prefix: "AL-c0ffee-B07", reference_warnings: [],
+      text: `Bloco 07 — O pai manda a jabuticaba varrer\n${OPENING} O vídeo não precisa começar idêntico a ela.\nIdentidade: …`,
+      pinned_frames: [{ role: "inicio", result_id: "r7", sha256: "a".repeat(64), export_code: "69fb5e", item_code: "B07", decision: "approved", review: "provisorio", decided_by: "Coletex" }],
+      text_changes: ["Abertura de Elementos (aprovada em 04/10/2026) depois do título: o quadro inicial aprovado é a referência principal."],
+    }],
+  }; // prettier-ignore
+
+  it("quadro final só para Frames; imagens do vídeo com a conta do modelo; texto do pacote com a abertura e o quadro fixado", async () => {
+    const user = userEvent.setup();
+    setup(scene({ next: null, production: "pacote_pronto", blocker: null }));
+    vi.spyOn(api, "promptsBoard").mockResolvedValue({ project_id: PROJECT, entries: [{ ...entry, prompt: withDeps }], counts: {}, without_prompt: 0, pending_proposals: 0, orphans: [] } as unknown as PromptsBoard);
+    vi.spyOn(api, "listResults").mockResolvedValue([startFrame] as never);
+    vi.spyOn(api, "listFlowExports").mockResolvedValue([videoPack] as never);
+    vi.spyOn(api, "flowCapabilities").mockResolvedValue([
+      { key: "video-omni", operation: "video", label: "Vídeo — Omni 1.1 Flash", confirmed_references: 4, flow_label: "Omni 1.1 Flash", durations_s: [4], costs_720p: { "4": 7 } },
+    ] as never);
+    const pick = vi.spyOn(api, "setVideoReferences").mockResolvedValue(withDeps);
+    renderApp(<ScenePage projectId={PROJECT} blockId={B7} />);
+    expect(await screen.findByTestId("scene-frame-inicio")).toBeInTheDocument();
+    expect(screen.getByTestId("scene-frames")).toHaveTextContent("opcional — só para vídeo em Frames");
+    const refs = await screen.findByTestId("scene-video-refs");
+    expect(within(refs).getByTestId("scene-video-refs-count")).toHaveTextContent("1 de 4 no Omni 1.1 Flash (o quadro inicial conta)");
+    expect(within(refs).getAllByRole("checkbox")).toHaveLength(2);
+    await user.click(within(refs).getByLabelText(/Luna \(jabuticaba\) \(Moça\) — Jabuticaba/));
+    await waitFor(() => expect(pick).toHaveBeenCalledWith("p7", 6, ["ref-luna"]));
+    expect(screen.getByRole("link", { name: /Gerar vídeo no Flow \(Elementos\)/ })).toBeInTheDocument();
+    const text = screen.getByTestId("scene-video-text").textContent ?? "";
+    expect(text.split("\n")[1]).toMatch(/^A primeira imagem anexada é o QUADRO INICIAL APROVADO/);
+    expect(screen.getByTestId("scene-video-pinned")).toHaveTextContent("Quadro inicial fixado: pacote 69fb5e/B07 · provisorio por Coletex");
+    expect(screen.getByTestId("scene-video-text-changes")).toHaveTextContent("Abertura de Elementos");
+  });
+});

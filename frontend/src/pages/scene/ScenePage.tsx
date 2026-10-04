@@ -22,6 +22,7 @@ import type {
   PipelineRunResult,
   PipelineScene,
   PipelineView,
+  PromptView,
   TimelineClip,
 } from "../../api/types";
 import { useToast } from "../../components/feedback";
@@ -120,9 +121,87 @@ function packMates(scenes: PipelineScene[], index: number): PipelineScene[] {
 }
 
 const FRAMES: { which: FrameSlot; title: string; hint: string }[] = [
-  { which: "inicio", title: "Quadro inicial", hint: "o Início do vídeo em Frames" },
-  { which: "fim", title: "Quadro final", hint: "opcional: o Fim do vídeo, só se a cena pedir um fim definido" },
+  { which: "inicio", title: "Quadro inicial", hint: "a referência principal do vídeo (Elementos) e o Início em Frames" },
+  { which: "fim", title: "Quadro final", hint: "opcional — só para vídeo em Frames" },
 ];
+
+/**
+ * Vídeo em Elementos (padrão desde 04/10/2026): o quadro inicial aprovado vai sempre, como referência principal; aqui
+ * se marcam as imagens do elenco que vão JUNTO. A conta mostra o total contra o confirmado do modelo; passar dele não
+ * retira nada sozinho — a pessoa desmarca. Mudar a escolha cria uma revisão nova do roteiro.
+ */
+function VideoReferences({
+  prompt,
+  confirmed,
+  model,
+  onChanged,
+}: {
+  prompt: PromptView;
+  confirmed: number | null;
+  model: string;
+  onChanged: () => void;
+}) {
+  const notify = useToast();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const chosen = prompt.dependencies.video_reference_ids ?? [];
+  const images = prompt.dependencies.cast.flatMap((c) => c.references.map((r) => ({ cast: c, ref: r })));
+  const total = 1 + chosen.length;
+  const over = confirmed != null && total > confirmed;
+  const problems = prompt.video_reference_problems ?? [];
+
+  async function toggle(id: string, on: boolean) {
+    setBusy(true);
+    setError(null);
+    try {
+      const next = on ? [...chosen, id] : chosen.filter((x) => x !== id);
+      await api.setVideoReferences(prompt.id, prompt.revision, next);
+      notify("Imagens do vídeo atualizadas: revisão nova do roteiro (aprove de novo).", "success");
+      onChanged();
+    } catch (failure) {
+      setError(errorMessage(failure));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="small scene-video-refs" data-testid="scene-video-refs">
+      <strong>Imagens que vão no vídeo (Elementos)</strong>
+      <span className="muted"> — o quadro inicial aprovado vai sempre, como referência principal; marque as do elenco que também vão.</span>
+      <p className={over ? "pipeline-warn" : "muted"} data-testid="scene-video-refs-count">
+        {total} de {confirmed ?? "?"} no {model} (o quadro inicial conta)
+        {over ? " — passou do confirmado: desmarque até caber (nada é retirado sozinho)" : ""}
+      </p>
+      {problems.length > 0 && (
+        <ul className="pipeline-warn" data-testid="scene-video-refs-problems">
+          {problems.map((p) => (
+            <li key={p}>{p} Revise a escolha.</li>
+          ))}
+        </ul>
+      )}
+      {images.length === 0 ? (
+        <p className="muted">O elenco desta cena não tem imagens na Biblioteca: vai só o quadro inicial.</p>
+      ) : (
+        <ul>
+          {images.map(({ cast, ref }) => (
+            <li key={ref.reference_id}>
+              <label className="check">
+                <input type="checkbox" disabled={busy} checked={chosen.includes(ref.reference_id)}
+                  onChange={(e) => void toggle(ref.reference_id, e.target.checked)} />{" "}
+                {cast.entity_name}
+                {cast.variant_name ? ` (${cast.variant_name})` : ""}
+                {ref.caption ? ` — ${ref.caption}` : ""}
+              </label>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="muted">Mudar a escolha cria uma revisão nova do roteiro (aprove de novo antes de montar o pacote de vídeo).</p>
+      {error && <p className="field-error">{error}</p>}
+    </div>
+  );
+}
 
 /** O pacote atual (não substituído) desta cena e o item dela, sem estar desatualizado. */
 function currentPack(exports: FlowExport[], blockId: string, kind: "image" | "video", frame: FrameSlot | null) {
@@ -177,7 +256,8 @@ function SceneFrames({
       <h2 id="cena-quadro-titulo">Quadro inicial da cena</h2>
       <p className="small muted">
         Uma imagem parada do começo da cena, montada do roteiro de produção (o que acontece no início, quem aparece, o cenário e o enquadramento),
-        com as imagens do elenco como apoio. Imagem não gasta créditos no Flow. Aprovado aqui, o quadro inicial vira o Início do vídeo em Frames.
+        com as imagens do elenco como apoio. Imagem não gasta créditos no Flow. Aprovado aqui, o quadro inicial é a referência principal do vídeo
+        (Elementos, o padrão) — e o Início, se o vídeo for em Frames.
       </p>
       {FRAMES.map(({ which, title, hint }) => {
         const current = currentPack(exports, blockId, "image", which);
@@ -268,6 +348,7 @@ export function ScenePage({ projectId, blockId }: { projectId: string; blockId?:
   const exports = useResource(() => api.listFlowExports(projectId), `${projectId}:cena-pacotes:${version}`);
   const timeline = useResource(() => api.getTimeline(projectId).catch(() => null), `${projectId}:cena-montagem:${version}`);
   const assetExports = useResource(() => api.listAssetExports(projectId).catch(() => []), `${projectId}:cena-pacotes-imagem:${version}`);
+  const capabilities = useResource(() => api.flowCapabilities().catch(() => []), "flow-capabilities");
   const flow = useFlowStatus(projectId);
   const [answers, setAnswers] = useState<Answers>({});
   const [requirements, setRequirements] = useState<RequirementsDraft>({ width: "", height: "", maxSeconds: "" });
@@ -327,6 +408,7 @@ export function ScenePage({ projectId, blockId }: { projectId: string; blockId?:
   const sceneVideos: GenerationResult[] = (results.data ?? []).filter((r) => r.block_id === scene.block_id && !r.frame).reverse();
   const startFrame = (results.data ?? []).find((r) => r.block_id === scene.block_id && r.frame === "inicio" && r.status === "approved");
   const videoPack = currentPack(exports.data ?? [], scene.block_id, "video", null);
+  const omni = (capabilities.data ?? []).find((c) => c.key === "video-omni") ?? null;
   const clip: TimelineClip | undefined = timeline.data?.clips.find((c) => c.block_id === scene.block_id);
   const hasReading = scene.stages[0]?.status === "ok";
   const given = answers[scene.block_id] ?? {};
@@ -753,19 +835,41 @@ export function ScenePage({ projectId, blockId }: { projectId: string; blockId?:
         </p>
         <p className="small" data-testid="scene-video-flow">
           {!startFrame ? (
-            <span className="muted">Vídeo no Flow (Frames): aprove antes o quadro inicial, acima.</span>
+            <span className="muted">Vídeo no Flow (Elementos): aprove antes o quadro inicial, acima — ele é a referência principal do vídeo.</span>
           ) : !videoPack ? (
             <span className="muted">Quadro inicial aprovado. Falta o pacote de vídeo atual desta cena (o próximo passo, no topo).</span>
           ) : (
             <>
               Quadro inicial aprovado · pacote de vídeo <span className="mono">{videoPack.pack.code}</span>.{" "}
               <NavLink className="btn btn--secondary btn--sm" to={paths.queue(projectId, { packId: videoPack.pack.id, itemCodes: [videoPack.item.code] })}>
-                <Send aria-hidden="true" size={14} /> Gerar vídeo no Flow (Frames)
+                <Send aria-hidden="true" size={14} /> Gerar vídeo no Flow ({videoPack.pack.video_mode ?? "modo não registrado"})
               </NavLink>{" "}
               <span className="muted">Na fila: modelo e duração, com o custo da tabela antes de criar.</span>
             </>
           )}
         </p>
+        {startFrame && prompt && (
+          <VideoReferences prompt={prompt} confirmed={omni?.confirmed_references ?? null} model={omni?.flow_label ?? "Omni 1.1 Flash"} onChanged={reload} />
+        )}
+        {videoPack && (
+          <details className="small" data-testid="scene-video-package">
+            <summary>Texto do pacote de vídeo (vai ao Flow sem mudança)</summary>
+            {(videoPack.item.pinned_frames ?? []).map((pin) => (
+              <p key={pin.role} className="muted" data-testid="scene-video-pinned">
+                Quadro {pin.role === "inicio" ? "inicial" : "final"} fixado: pacote {pin.export_code}/{pin.item_code} · {pin.review ?? pin.decision}
+                {pin.decided_by ? ` por ${pin.decided_by}` : ""}
+              </p>
+            ))}
+            {(videoPack.item.text_changes ?? []).length > 0 && (
+              <ul className="muted" data-testid="scene-video-text-changes">
+                {videoPack.item.text_changes!.map((c) => (
+                  <li key={c}>{c}</li>
+                ))}
+              </ul>
+            )}
+            <pre className="prompt-text" data-testid="scene-video-text">{videoPack.item.text}</pre>
+          </details>
+        )}
         {sceneVideos.length === 0 ? (
           <p className="muted small">Nenhum vídeo importado para esta cena. Importe acima (o nome com o prefixo do item, ou escolha o item).</p>
         ) : (

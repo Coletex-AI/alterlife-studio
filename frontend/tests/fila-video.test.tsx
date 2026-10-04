@@ -1,11 +1,12 @@
-// Fila do Flow com as origens das cenas: quadro inicial (imagem, grátis) e vídeo em Frames (pago). O vídeo pede o quadro
-// inicial aprovado; o modelo e a duração são escolhidos ao criar, com o custo da tabela mostrado antes; a leitura do Flow
-// com outro custo, outra duração ou outra resolução não confere. “Gerar no Flow” sem itens a gerar (itens=-).
+// Fila do Flow com as origens das cenas: quadro inicial (imagem, grátis) e vídeo (pago), no modo registrado NO PACOTE
+// (Elementos, o padrão desde 04/10/2026). O pacote fixa o quadro aprovado: o anterior, sem versões fixadas, não abre fila
+// nova. O modelo e a duração são escolhidos ao criar, com o custo da tabela mostrado antes; a leitura do Flow com outro
+// custo, outra duração ou outra resolução não confere. Imagem não localizada: as saídas, sem subir nada.
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { api } from "../src/api/client";
-import type { BridgeStatus, FlowCapability, FlowExport, FlowSettings } from "../src/api/types";
+import type { AssetRunView, BridgeStatus, FlowCapability, FlowExport, FlowSettings } from "../src/api/types";
 import { parseHash, paths } from "../src/navigation";
 import { AssetQueuePanel, durationFit, seenDifferences, tableCost } from "../src/pages/library/AssetQueuePanel";
 import { renderApp } from "./render";
@@ -20,10 +21,14 @@ const CAPS = [
   { key: "video-veo-lite", operation: "video", label: "Vídeo — Veo 3.1 Lite", max_references: null, confirmed_references: 3, note: "",
     flow_label: "Veo 3.1 Lite", durations_s: [8], costs_720p: { "8": 10 } },
 ] as unknown as FlowCapability[];
-const scene = (block: string, position: number, planned: number) =>
-  ({ code: `B${position}`, file_prefix: `AL-v1-B${position}`, block_id: block, block_position: position, block_title: `Cena ${position}`, planned_duration_us: planned, stale_reason: null });
-const VIDEO = { id: "v1", code: "44264c", media_kind: "video", superseded_by: null, frame: null,
-  items: [scene("b6", 6, 9_810_000), scene("b7", 7, 10_220_000)] } as unknown as FlowExport;
+const PIN = [{ role: "inicio", result_id: "r7", sha256: "a".repeat(64), export_code: "69fb5e", item_code: "B7", decision: "approved", review: "provisorio" }];
+const scene = (block: string, position: number, planned: number, pinned: unknown[] = []) =>
+  ({ code: `B${position}`, file_prefix: `AL-v1-B${position}`, block_id: block, block_position: position, block_title: `Cena ${position}`,
+     planned_duration_us: planned, stale_reason: null, pinned_frames: pinned }); // prettier-ignore
+const VIDEO = { id: "v1", code: "44264c", media_kind: "video", superseded_by: null, frame: null, video_mode: "Elementos", video_mode_origin: "pacote",
+  items: [scene("b6", 6, 9_810_000), scene("b7", 7, 10_220_000, PIN)] } as unknown as FlowExport;
+const OLD = { id: "v0", code: "b0e0a5", media_kind: "video", superseded_by: null, frame: null, video_mode: null, video_mode_origin: "sem_registro",
+  items: [scene("b9", 9, 4_000_000)] } as unknown as FlowExport;
 const FRAME = { id: "q1", code: "69fb5e", media_kind: "image", superseded_by: null, frame: "inicio", items: [scene("b7", 7, 10_220_000)] } as unknown as FlowExport;
 const VIDEO_EXPECTED: FlowSettings = { mode: "Vídeo", video_mode: "Frames", aspect: "9:16", count: 1, model: "Omni 1.1 Flash", resolution: "720p", duration_s: 10, cost_credits: 15 };
 
@@ -46,6 +51,8 @@ describe("fila do Flow: quadro inicial e vídeo das cenas", () => {
       "duração 8 s",
     ]);
     expect(seenDifferences(VIDEO_EXPECTED, seen({ video_mode: "Elementos" }, 15))).toEqual(["Elementos (esperado Frames)"]);
+    // Fila de pacote em Elementos (o padrão): Frames na caixa não confere.
+    expect(seenDifferences({ ...VIDEO_EXPECTED, video_mode: "Elementos" }, seen({ video_mode: "Frames" }, 15))).toEqual(["Frames (esperado Elementos)"]);
     // Imagem é grátis: um custo lido na caixa de imagem não confere.
     const image = { aspect: "9:16", count: 1, model: "Nano Banana Pro" } as FlowSettings;
     expect(seenDifferences(image, { settings: { ...image, mode: "Imagem" }, agent_on: false, cost_credits: 2, cost_text: "2", flow_project: null, message: null })).toEqual([
@@ -53,7 +60,7 @@ describe("fila do Flow: quadro inicial e vídeo das cenas", () => {
     ]);
   });
 
-  it("vídeo das cenas: sem quadro inicial aprovado a cena não pode ir; modelo e duração com o custo antes de criar", async () => {
+  it("vídeo das cenas: modo do pacote; cena sem quadro fixado não pode ir; modelo e duração com o custo antes de criar", async () => {
     const user = userEvent.setup();
     vi.spyOn(api, "assetQueueCurrent").mockResolvedValue(null);
     vi.spyOn(api, "bridgeStatus").mockResolvedValue(BRIDGE);
@@ -66,7 +73,9 @@ describe("fila do Flow: quadro inicial e vídeo das cenas", () => {
     const panel = screen.getByTestId("asset-queue-new");
     const boxes = within(panel).getAllByRole("checkbox");
     expect(boxes[0]).toBeDisabled();
-    expect(panel).toHaveTextContent("sem quadro inicial aprovado");
+    expect(panel).toHaveTextContent("pacote anterior sem versões fixadas dos quadros");
+    expect(screen.getByTestId("asset-queue-video-mode")).toHaveTextContent("Vídeo em Elementos (do pacote) — o quadro inicial aprovado é a 1ª imagem");
+    expect(screen.queryByLabelText("Frames ou Elementos")).toBeNull(); // a fila não troca o modo do pacote
     await user.click(boxes[1]!);
     expect(screen.getByTestId("asset-queue-cost")).toHaveTextContent("15 créditos por envio · 1 cena(s) marcada(s), 1 envio cada: 15 créditos");
     expect(within(panel).getAllByTestId("asset-queue-fit")[1]).toHaveTextContent(/faltam 0[.,]22 s/);
@@ -77,8 +86,53 @@ describe("fila do Flow: quadro inicial e vídeo das cenas", () => {
     await waitFor(() =>
       expect(create).toHaveBeenCalledWith(PROJECT, {
         export_id: "v1", item_codes: ["B7"], max_attempts: 1, source: "scene_video",
-        expected: { mode: "Vídeo", video_mode: "Frames", aspect: "9:16", count: 1, model: "Veo 3.1 Lite", resolution: "720p", duration_s: 8 },
+        expected: { mode: "Vídeo", video_mode: "Elementos", aspect: "9:16", count: 1, model: "Veo 3.1 Lite", resolution: "720p", duration_s: 8 },
       }),
+    );
+  });
+
+  it("pacote anterior sem modo registrado: sinalizado e a fila não é criada", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "assetQueueCurrent").mockResolvedValue(null);
+    vi.spyOn(api, "bridgeStatus").mockResolvedValue(BRIDGE);
+    renderApp(<AssetQueuePanel projectId={PROJECT} exports={[]} sceneExports={[OLD]} capabilities={CAPS} onChanged={() => {}} />);
+    await user.selectOptions(screen.getByLabelText("Origem da fila"), "scene_video");
+    await user.selectOptions(screen.getByLabelText("Pacote da fila"), "v0");
+    expect(screen.getByTestId("asset-queue-video-mode")).toHaveTextContent("modo não registrado (pacote anterior a 04/10/2026) — monte um pacote novo");
+    expect(screen.getByRole("button", { name: /Criar fila/ })).toBeDisabled();
+  });
+
+  it("imagem não localizada: motivo, termos e as saídas; “Procurar de novo” leva o termo digitado", async () => {
+    const user = userEvent.setup();
+    const run = {
+      id: "run1", project_id: PROJECT, export_id: "v1", export_code: "44264c", source: "scene_video", source_label: "vídeo das cenas",
+      status: "paused", status_label: "pausada", pause_reason: null, max_attempts: 1, revision: 3,
+      expected: { ...VIDEO_EXPECTED, video_mode: "Elementos" }, flow_seen: null, flow_seen_at: null, flow_project: "f1",
+      created_at: "", updated_at: "",
+      items: [{
+        id: "it1", item_code: "B7", file_prefix: "AL-v1-B7", label: "Vídeo da cena 07", entity_name: "", variant_name: null, references: 1,
+        state: "blocked", status_label: "não localizada nesta busca (nada enviado)", blocked_reason: "Não localizei…",
+        actions: ["search_again", "allow_copy", "manual_pick", "skip"],
+        recovery: { not_located: { index: 0, reason: "limite", terms: ["Figure leaves babies"], candidates: [{ title: "Figure…", file_id: "0fc1cb75aa" }], entity_name: "Início da cena 07" } },
+        attempts: [{ id: "a1", number: 1, state: "not_located", state_label: "não localizada nesta busca (nada enviado)", may_have_spent: false,
+                     message: "Não localizei", stage: "anexos", settings_seen: null, results: [], timings: {}, updated_at: "",
+                     attached: [{ index: 1, name: "alterlife-luna.jpg", file_id: "54c52a6d11", como: "reusada", sha256: "b".repeat(64) }] }],
+      }],
+    } as unknown as AssetRunView; // prettier-ignore
+    vi.spyOn(api, "assetQueueCurrent").mockResolvedValue(run);
+    vi.spyOn(api, "bridgeStatus").mockResolvedValue(BRIDGE);
+    const act = vi.spyOn(api, "assetQueueItemAction").mockResolvedValue(run);
+    renderApp(<AssetQueuePanel projectId={PROJECT} exports={[]} sceneExports={[VIDEO]} capabilities={CAPS} onChanged={() => {}} />);
+    const box = await screen.findByTestId("asset-queue-not-located");
+    expect(box).toHaveTextContent("5 candidatas conferidas, nenhuma com o id desta imagem. Termos: Figure leaves babies.");
+    expect(box).toHaveTextContent("não foi dada como perdida");
+    expect(screen.getByTestId("asset-queue-attached")).toHaveTextContent("alterlife-luna.jpg — reusada (id conferido)");
+    for (const name of ["Procurar de novo no Flow", "Escolher no Flow (incluo à mão; o id é conferido)", "Subir uma cópia nova (autorizo, uma vez)", "Pular"])
+      expect(screen.getByRole("button", { name })).toBeEnabled();
+    await user.type(screen.getByLabelText("Termo de busca no Flow"), "Hooded figure");
+    await user.click(screen.getByRole("button", { name: "Procurar de novo no Flow" }));
+    await waitFor(() =>
+      expect(act).toHaveBeenCalledWith("run1", "it1", { action: "search_again", expected_revision: 3, index: 0, term: "Hooded figure" }),
     );
   });
 

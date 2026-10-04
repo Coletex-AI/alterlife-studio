@@ -516,6 +516,8 @@ export interface PromptDependencies {
   block_end_us: number;
   cast: CastVersion[];
   composition_frame_id?: string | null;
+  /** Vídeo em Elementos: imagens do elenco que vão JUNTO do quadro inicial aprovado (vazio = só o quadro). */
+  video_reference_ids?: string[] | null;
 }
 
 export interface DependencyChange {
@@ -601,6 +603,10 @@ export interface PromptView {
   /** Imagens escolhidas para o Flow, na ordem, com a função de cada uma. O limite vale por operação/modelo na exportação. */
   flow_references?: FlowReference[];
   flow_references_auto?: boolean;
+  /** Vídeo em Elementos: imagens do elenco que vão junto do quadro inicial. */
+  video_references?: FlowReference[];
+  /** Imagens escolhidas para o vídeo que deixaram de existir ou de ser utilizáveis (com o motivo). */
+  video_reference_problems?: string[];
   /** Itens marcados como essenciais nesta cena. */
   essential_entity_ids?: string[];
   /** Nomes dos essenciais sem imagem na escolha (vão só pelo texto). */
@@ -1299,7 +1305,27 @@ export interface FlowExportItem {
   excluded_references?: ExportedReference[];
   reference_warnings?: string[];
   composition_frame: string | null;
+  /** Quadros fixados no pacote, na versão exata (vazio nos pacotes anteriores a 04/10/2026). */
+  pinned_frames?: PinnedFrame[];
+  /** Transformações registradas do texto aprovado (Elementos: abertura; declarações de apoio retiradas). */
+  text_changes?: string[];
 }
+
+/** Quadro da cena fixado no pacote de vídeo (ou o inicial de partida no quadro final). */
+export interface PinnedFrame {
+  role: FrameSlot;
+  result_id: string;
+  sha256: string;
+  export_code: string;
+  item_code: string;
+  attempt_id?: string | null;
+  decided_at?: string | null;
+  decided_by?: string | null;
+  decision: string;
+  review?: string | null;
+}
+
+export type VideoMode = "Frames" | "Elementos";
 
 export type FlowExportMode = "reconstruction" | "adaptation";
 
@@ -1322,7 +1348,51 @@ export interface FlowExport {
   superseded_at?: string | null;
   /** Pacote de QUADRO da cena (imagem parada do início ou do fim): o aprovado vai ao vídeo em Frames. */
   frame?: FrameSlot | null;
+  /** Vídeo: modo registrado no pacote (Elementos é o padrão desde 04/10/2026). */
+  video_mode?: VideoMode | null;
+  /** pacote: escolhido ao montar; fila: pacotes anteriores pelo modo das filas; os outros: sem modo, sinalizados. */
+  video_mode_origin?: "pacote" | "fila" | "filas_divergentes" | "sem_registro" | null;
 }
+
+/** Mídia já no projeto do Flow (gerada lá ou enviada pela fila), por versão da imagem. */
+export interface FlowMedia {
+  id: string;
+  project_id: string;
+  flow_project: string;
+  file_id: string;
+  sha256: string;
+  origin: "gerada" | "enviada";
+  copy_of?: string | null;
+  edit_id?: string | null;
+  flow_title?: string | null;
+  attempt_id?: string | null;
+  result_id?: string | null;
+  preferred: boolean;
+  preference_reason?: string | null;
+  preference_actor?: string | null;
+  last_found_at?: string | null;
+  last_search?: Record<string, unknown> | null;
+  source: "resultado" | "anexo" | "carga_inicial" | "copia_autorizada";
+  created_at: string;
+}
+
+/** Recuperação de um item da fila (imagem não localizada nesta busca e as saídas escolhidas). */
+export interface AssetItemRecovery {
+  not_located?: {
+    index: number;
+    reason: string;
+    terms: string[];
+    candidates: { title?: string | null; file_id?: string | null }[];
+    entity_name?: string;
+    at?: string;
+  } | null;
+  terms?: Record<string, string[]>;
+  copy_allowed?: Record<string, { by: string; at: string; sha256: string; consumed_at?: string; file_id?: string }>;
+  manual_pick?: Record<string, { by: string; at: string }>;
+}
+
+export type AssetItemActionKind =
+  | "retry" | "verify" | "skip" | "not_sent" | "sent_by_hand" | "search_again" | "allow_copy" | "manual_pick";
 
 /** Quadro da cena: início ou fim (Frames do Flow). */
 export type FrameSlot = "inicio" | "fim";
@@ -1784,7 +1854,10 @@ export interface AssetAttemptView {
   stage: string | null;
   settings_seen: Record<string, unknown> | null;
   /** Anexos conferidos na caixa: nome, id do arquivo e como entraram (`metodo`). */
-  attached: { index?: number; name?: string; file_id?: string | null; metodo?: string }[];
+  attached: {
+    index?: number; name?: string; file_id?: string | null; metodo?: string; sha256?: string;
+    como?: "reusada" | "enviada" | "escolha_manual"; position?: number; slot?: FrameSlot | null;
+  }[];
   results: AssetResultView[];
   /** clique, aceitacao, primeiro_resultado, fim, download (ISO). */
   timings: Record<string, string | null>;
@@ -1809,7 +1882,8 @@ export interface AssetRunItemView {
   status_label: string;
   blocked_reason: string | null;
   attempts: AssetAttemptView[];
-  actions: ("retry" | "verify" | "skip" | "not_sent" | "sent_by_hand")[];
+  actions: AssetItemActionKind[];
+  recovery?: AssetItemRecovery | null;
 }
 
 /** Fila do Flow a partir de um pacote de imagens (modo direto do Flow, pela extensão). */
@@ -2207,6 +2281,7 @@ export type PipelineActionKind =
   | "decidir_prompt"
   | "aprovar_conjunto"
   | "exportar_imagens"
+  | "exportar_quadro"
   | "exportar";
 
 export interface PipelineStage {
@@ -2245,7 +2320,14 @@ export interface PipelineScene {
   blocker: string | null;
   next: { kind: PipelineActionKind; stage: string; label: string; summary: string[]; needs_choice: boolean; items?: string[] } | null;
   choices: PipelineChoice[];
-  production: "sem_pacote" | "pacote_pronto" | "pacote_desatualizado" | "video_em_revisao" | "video_provisorio" | "video_validado";
+  production:
+    | "sem_pacote"
+    | "pacote_pronto"
+    | "pacote_desatualizado"
+    | "aguarda_quadro"
+    | "video_em_revisao"
+    | "video_provisorio"
+    | "video_validado";
   package?: {
     export_id: string;
     code: string;
