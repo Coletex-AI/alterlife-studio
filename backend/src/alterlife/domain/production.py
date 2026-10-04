@@ -50,12 +50,33 @@ class ExportedReference(BaseModel):
     )
 
 
+class PinnedFrame(BaseModel):
+    """Quadro da cena fixado no pacote, na versão exata (resultado, tentativa da fila, decisão)."""
+
+    role: Literal["inicio", "fim"]
+    result_id: str
+    sha256: str
+    export_code: str = Field(description="Pacote do quadro que gerou este resultado.")
+    item_code: str
+    attempt_id: str | None = Field(
+        default=None, description="Tentativa da fila que trouxe o resultado (se veio da fila)."
+    )
+    decided_at: str | None = None
+    decided_by: str | None = None
+    decision: str = Field(description="Situação do resultado ao montar o pacote (approved).")
+    review: str | None = Field(
+        default=None, description="Etapa da revisão ao montar (aprovado, provisório…), quando registrada."
+    )
+
+
 class FlowExportItem(BaseModel):
     reference_mode: str = Field(
         default="nao_avaliado",
         description="completo | parcial | texto | sem_personagens: personagens com imagem de identidade no pacote.",
     )
-    identity_gaps: list[str] = Field(default_factory=list, description="Personagens que vão só pelo texto (e por quê).")
+    identity_gaps: list[str] = Field(
+        default_factory=list, description="Personagens que vão só pelo texto (e por quê)."
+    )
     appearance_references: list[dict] = Field(
         default_factory=list,
         description="Aparências sem imagem própria: a decisão sobre a imagem principal (apoio, remover, preparar), quem e quando.",
@@ -64,7 +85,9 @@ class FlowExportItem(BaseModel):
         default="nao_validada",
         description="O estúdio não valida consistência visual: só o resultado gerado e revisado.",
     )
-    duration_fit: dict | None = Field(default=None, description="A cena cabe no clipe do modelo? Opções se não.")
+    duration_fit: dict | None = Field(
+        default=None, description="A cena cabe no clipe do modelo? Opções se não."
+    )
     stale_reason: str | None = Field(
         default=None, description="O prompt mudou ou perdeu a aprovação depois desta exportação."
     )
@@ -80,12 +103,23 @@ class FlowExportItem(BaseModel):
     text: str
     reference_versions: list[ExportedReference]
     excluded_references: list[ExportedReference] = Field(
-        default_factory=list, description="Escolhidas no prompt, mas fora desta operação pelo limite do modelo."
+        default_factory=list,
+        description="Escolhidas no prompt, mas fora desta operação pelo limite do modelo.",
     )
     reference_warnings: list[str] = Field(default_factory=list)
     composition_frame: str | None = Field(
         default=None,
         description="Frame do vídeo original como guia de enquadramento (observação, não adaptação).",
+    )
+    pinned_frames: list[PinnedFrame] = Field(
+        default_factory=list,
+        description="Quadros fixados no pacote (vídeo: o inicial e, em Frames, o final; quadro final: o inicial de "
+        "partida). Vazio nos pacotes anteriores a 04/10/2026.",
+    )
+    text_changes: list[str] = Field(
+        default_factory=list,
+        description="Transformações registradas do texto aprovado para este pacote (ex.: vídeo em Elementos — "
+        "abertura aprovada; declarações de apoio retiradas porque a imagem não vai anexada).",
     )
 
 
@@ -108,11 +142,13 @@ class FlowExportView(BaseModel):
     package_sha256: str
     mode: Literal["reconstruction", "adaptation"] = "reconstruction"
     flow_model: dict[str, Any] | None = Field(
-        default=None, description="Modelo/modalidade do Flow para o qual o pacote foi montado (e o limite usado)."
+        default=None,
+        description="Modelo/modalidade do Flow para o qual o pacote foi montado (e o limite usado).",
     )
     note: str = "Pacote para gerar fora do estúdio: nada foi gerado e nenhum crédito foi gasto."
     superseded_by: str | None = Field(
-        default=None, description="Pacote mais novo que cobre todos os itens atuais deste: não use este para gerar."
+        default=None,
+        description="Pacote mais novo que cobre todos os itens atuais deste: não use este para gerar.",
     )
     superseded_by_code: str | None = None
     superseded_at: str | None = None
@@ -120,6 +156,15 @@ class FlowExportView(BaseModel):
         default=None,
         description="Pacote de QUADRO da cena (início ou fim), para o vídeo em Frames; o resultado aprovado não é o "
         "resultado final da cena nem entra na montagem.",
+    )
+    video_mode: Literal["Frames", "Elementos"] | None = Field(
+        default=None,
+        description="Vídeo: modo registrado no pacote (o texto de Elementos tem abertura própria).",
+    )
+    video_mode_origin: Literal["pacote", "fila", "filas_divergentes", "sem_registro"] | None = Field(
+        default=None,
+        description="pacote: escolhido ao montar; fila: pacotes anteriores, pelo modo das filas; filas_divergentes e "
+        "sem_registro: pacotes anteriores sem modo único — sinalizados.",
     )
 
 
@@ -158,10 +203,18 @@ class FlowExportCreate(BaseModel):
         "(o instante de “Começa:”/“Termina:” e o enquadramento). O aprovado vai como Início/Fim do vídeo em Frames.",
     )
 
+    video_mode: Literal["Frames", "Elementos"] | None = Field(
+        default=None,
+        description="Só vídeo: Elementos (padrão: o quadro inicial aprovado é a referência principal) ou Frames "
+        "(quadro inicial E final aprovados como Início e Fim).",
+    )
+
     @model_validator(mode="after")
     def _frame_only_image(self) -> FlowExportCreate:
         if self.frame is not None and self.media_kind != "image":
             raise ValueError("Quadro inicial/final é um pacote de imagem.")
+        if self.video_mode is not None and self.media_kind != "video":
+            raise ValueError("Frames/Elementos só vale para pacote de vídeo.")
         return self
 
 
@@ -178,7 +231,8 @@ class GenerationResultView(BaseModel):
     height: int | None
     has_audio: bool | None
     speech_end_us: int | None = Field(
-        default=None, description="Onde termina a última fala do vídeo (medida ao importar); None = não medida."
+        default=None,
+        description="Onde termina a última fala do vídeo (medida ao importar); None = não medida.",
     )
     media_check: Literal["ok", "invalid", "unchecked"] = Field(
         description="ok = conferido; invalid = arquivo inválido (não pode ser aprovado); unchecked = a ferramenta "
@@ -214,7 +268,8 @@ class GenerationResultView(BaseModel):
         default=None, description="human | agent | None (decisão anterior a 0025: tipo não registrado)."
     )
     frame: Literal["inicio", "fim"] | None = Field(
-        default=None, description="Resultado de um pacote de QUADRO da cena (início ou fim), não o resultado final."
+        default=None,
+        description="Resultado de um pacote de QUADRO da cena (início ou fim), não o resultado final.",
     )
     audio_default: str | None = Field(
         default=None,

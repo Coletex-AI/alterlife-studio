@@ -24,6 +24,7 @@ from alterlife.domain.prompts import PromptFieldsPatch
 from alterlife.library.service import attach_reference, record_library_decision, upload_reference_image
 from alterlife.prompts.service import update_prompt
 from midia_sintetica import make_video, needs_ffmpeg
+from quadro_aprovado import aprovar_quadro
 from test_biblioteca import png
 from test_prompts import _criar, _criar_aprovado, _entidade, piloto  # noqa: F401 - fixture
 
@@ -58,14 +59,19 @@ def _upload(client, project, data: bytes, name: str):
 
 def test_exporta_so_aprovados_com_manifesto_e_nada_gerado(cenario):
     client, project, approved, draft, asset = cenario
+    # Pacote de vídeo (Elementos, desde 04/10/2026): parte do quadro inicial aprovado, fixado no pacote. As imagens do
+    # elenco escolhidas para o prompt continuam no pacote de IMAGEM (mesma escolha, mesmas versões).
+    frame = aprovar_quadro(client, project, approved.block_id)
+    still = _export(client, project, media_kind="image", block_ids=[approved.block_id])
+    refs = still["items"][0]["reference_versions"]
+    assert any(r["asset_id"] == asset.id and r["sha256"] == asset.sha256 for r in refs)
     export = _export(client, project, media_kind="video")
     assert [i["code"] for i in export["items"]] == ["B01"]
     item = export["items"][0]
     assert item["prompt_id"] == approved.id and item["prompt_revision"] == approved.revision
     assert item["file_prefix"] == f"AL-{export['code']}-B01"
     assert item["planned_duration_us"] == approved.fields.planned_duration_us
-    refs = item["reference_versions"]
-    assert any(r["asset_id"] == asset.id and r["sha256"] == asset.sha256 for r in refs)
+    assert [p["sha256"] for p in item["pinned_frames"]] == [frame["sha256"]]
     skipped = {s["block_position"]: s["reason"] for s in export["skipped"]}
     assert skipped[2] == "prompt ainda não aprovado" and skipped[3] == "sem prompt"
     assert "nada foi gerado" in export["note"].lower()
@@ -173,6 +179,7 @@ def test_codigo_de_outro_projeto_e_formato_invalido(cenario):
 @needs_ffmpeg
 def test_video_importado_mede_duracao_e_compara_com_planejado(cenario, tmp_path: Path):
     client, project, approved, *_ = cenario
+    aprovar_quadro(client, project, approved.block_id)
     export = _export(client, project)
     prefix = export["items"][0]["file_prefix"]
     video = make_video(tmp_path / "v.mp4", [("grade", 2)], audio=[(0.2, 1.5)])
@@ -246,7 +253,8 @@ def test_resultado_desatualizado_nao_entra_na_selecao_da_montagem(cenario, db):
 
 def test_video_invalido_nao_pode_ser_aprovado(cenario):
     """P2: cabeçalho ftypisom sem vídeo de verdade: importado como inválido, aprovação recusada."""
-    client, project, *_ = cenario
+    client, project, approved, *_ = cenario
+    aprovar_quadro(client, project, approved.block_id)
     export = _export(client, project)
     broken = b"\x00\x00\x00\x18ftypisom\x00\x00\x02\x00isomiso2" + b"\x00" * 2000
     result = _upload(client, project, broken, f"{export['items'][0]['file_prefix']}.mp4").json()["result"]
@@ -270,7 +278,8 @@ def test_video_sem_ferramenta_fica_por_conferir_e_e_conferido_ao_aprovar(
     from alterlife.domain.errors import ToolUnavailable
     from alterlife.production import flow as flow_module
 
-    client, project, *_ = cenario
+    client, project, approved, *_ = cenario
+    aprovar_quadro(client, project, approved.block_id)
     export = _export(client, project)
     video = make_video(tmp_path / "ok.mp4", [("grade", 1)])
 
@@ -322,6 +331,7 @@ def test_falas_ptbr_so_no_texto_de_video(settings, db, store, piloto):  # noqa: 
     record_prompt_decision(db, changed.id, changed.revision, D.APPROVED, "Coletex")
     assert get_prompt(db, changed.id).review.state.value == "approved"
     client = TestClient(create_app(settings), base_url=BASE)
+    aprovar_quadro(client, piloto, changed.block_id)
     video = _export(client, piloto, media_kind="video", block_ids=[changed.block_id])
     image = _export(client, piloto, media_kind="image", block_ids=[changed.block_id])
     assert fala in video["items"][0]["text"]
@@ -388,8 +398,12 @@ def _cartaz_com_imagem(db, store, piloto):  # noqa: F811
     for name in ("6 verde", "7 dourado", "Cartaz WANTED"):
         entity = _entidade(db, store, piloto, name)
         asset = upload_reference_image(db, store, piloto, png(16, 16, (len(name) * 9 % 255, 40, 90))).asset
-        ref = attach_reference(db, store, entity.id, ReferenceAttach(asset_id=asset.id, caption=f"{name} frente"))
-        record_library_decision(db, store, SubjectType.LIBRARY_REFERENCE, ref.id, ref.revision, Decision.APPROVED, "Coletex")
+        ref = attach_reference(
+            db, store, entity.id, ReferenceAttach(asset_id=asset.id, caption=f"{name} frente")
+        )
+        record_library_decision(
+            db, store, SubjectType.LIBRARY_REFERENCE, ref.id, ref.revision, Decision.APPROVED, "Coletex"
+        )
     return _criar_aprovado(db, store, piloto, 1)
 
 
@@ -401,13 +415,15 @@ def test_objeto_essencial_aparece_no_texto_exportado_e_na_frente_das_imagens(set
     cartaz = _entidade(db, store, piloto, "Cartaz WANTED")
     client = TestClient(create_app(settings), base_url=BASE)
     marked = client.put(
-        f"/api/prompts/{prompt.id}/essentials", json={"expected_revision": prompt.revision, "entity_ids": [cartaz.id]}
+        f"/api/prompts/{prompt.id}/essentials",
+        json={"expected_revision": prompt.revision, "entity_ids": [cartaz.id]},
     )
     assert marked.status_code == 200, marked.text
     view = marked.json()
     assert view["essential_entity_ids"] == [cartaz.id] and view["flow_references"][0]["essential"] is True
     assert view["flow_references"][0]["role_label"] == "Objeto essencial: Cartaz WANTED"
     record_prompt_decision(db, view["id"], view["revision"], Decision.APPROVED, "Coletex")
+    aprovar_quadro(client, piloto, view["block_id"])
     for kind in ("video", "image"):
         export = _export(client, piloto, media_kind=kind, block_ids=[view["block_id"]])
         text = export["items"][0]["text"]
@@ -416,7 +432,12 @@ def test_objeto_essencial_aparece_no_texto_exportado_e_na_frente_das_imagens(set
         head = text.split("Identidade:")[0]
         assert "Essencial nesta cena (não pode faltar nem mudar):" in head
         assert "Cartaz WANTED" in head and "6 verde esguia" in head, head
-        assert export["items"][0]["reference_versions"][0]["role_label"] == "Objeto essencial: Cartaz WANTED"
+        if (
+            kind == "image"
+        ):  # vídeo (Elementos): o quadro inicial aprovado é a 1ª imagem; o elenco vai por escolha
+            assert (
+                export["items"][0]["reference_versions"][0]["role_label"] == "Objeto essencial: Cartaz WANTED"
+            )
 
 
 def test_limite_por_operacao_e_modelo_sem_corte_silencioso(settings, db, store, piloto):  # noqa: F811
@@ -426,8 +447,12 @@ def test_limite_por_operacao_e_modelo_sem_corte_silencioso(settings, db, store, 
     six = _entidade(db, store, piloto, "6 verde")
     for color in ((1, 200, 3), (2, 100, 50)):
         extra = upload_reference_image(db, store, piloto, png(16, 16, color)).asset
-        ref = attach_reference(db, store, six.id, ReferenceAttach(asset_id=extra.id, caption=f"outra {color}"))
-        record_library_decision(db, store, SubjectType.LIBRARY_REFERENCE, ref.id, ref.revision, Decision.APPROVED, "Coletex")
+        ref = attach_reference(
+            db, store, six.id, ReferenceAttach(asset_id=extra.id, caption=f"outra {color}")
+        )
+        record_library_decision(
+            db, store, SubjectType.LIBRARY_REFERENCE, ref.id, ref.revision, Decision.APPROVED, "Coletex"
+        )
     client = TestClient(create_app(settings), base_url=BASE)
     current = client.get(f"/api/prompts/{prompt.id}").json()
     refreshed = client.post(
@@ -442,7 +467,8 @@ def test_limite_por_operacao_e_modelo_sem_corte_silencioso(settings, db, store, 
     ids = [r["reference_id"] for c in view["dependencies"]["cast"] for r in c["references"]]
     assert len(ids) >= 5
     chosen = client.put(
-        f"/api/prompts/{prompt.id}/flow-references", json={"expected_revision": view["revision"], "reference_ids": ids[:5]}
+        f"/api/prompts/{prompt.id}/flow-references",
+        json={"expected_revision": view["revision"], "reference_ids": ids[:5]},
     ).json()
     assert len(chosen["flow_references"]) == 5  # a escolha não é cortada em 3
     record_prompt_decision(db, chosen["id"], chosen["revision"], Decision.APPROVED, "Coletex")
@@ -450,10 +476,23 @@ def test_limite_por_operacao_e_modelo_sem_corte_silencioso(settings, db, store, 
     # Imagem: 6 confirmadas (03/10/2026), sem máximo conhecido; 5 vão todas, sem aviso.
     assert len(image["reference_versions"]) == 5 and image["excluded_references"] == []
     assert not any("no máximo" in w or "mais do que o confirmado" in w for w in image["reference_warnings"])
+    # Vídeo em Elementos (04/10/2026): o quadro inicial aprovado + as imagens escolhidas PARA O VÍDEO. Omni tem 4
+    # confirmadas: quadro + 3 vão inteiras; quadro + 4 bloqueia e pede a escolha — nada sai sozinho.
+    aprovar_quadro(client, piloto, chosen["block_id"])
+    picked = client.put(f"/api/prompts/{prompt.id}/video-references",
+                        json={"expected_revision": chosen["revision"], "reference_ids": ids[:3]}).json()  # fmt: skip
+    record_prompt_decision(db, picked["id"], picked["revision"], Decision.APPROVED, "Coletex")
     omni = _export(client, piloto, media_kind="video", model="video-omni", block_ids=[chosen["block_id"]])
     item = omni["items"][0]
-    assert len(item["reference_versions"]) == 5 and item["excluded_references"] == []
-    assert any("mais do que o confirmado para Vídeo — Omni 1.1 Flash (4)" in w for w in item["reference_warnings"])
+    assert len(item["reference_versions"]) == 3 and item["excluded_references"] == []
+    assert len(item["pinned_frames"]) == 1
+    four = client.put(f"/api/prompts/{prompt.id}/video-references",
+                      json={"expected_revision": picked["revision"], "reference_ids": ids[:4]}).json()  # fmt: skip
+    record_prompt_decision(db, four["id"], four["revision"], Decision.APPROVED, "Coletex")
+    refused = client.post(f"/api/projects/{piloto}/flow/exports",
+                          json={"media_kind": "video", "model": "video-omni", "block_ids": [chosen["block_id"]]})  # fmt: skip
+    assert refused.status_code == 422 and refused.json()["detail"]["code"] == "reference_choice_required"
+    assert "Omni 1.1 Flash tem 4 confirmadas" in refused.json()["detail"]["message"]
     manifest_model = client.get(f"/api/flow-exports/{omni['id']}/package.zip")
     import io as _io
     import zipfile as _zip
@@ -461,22 +500,29 @@ def test_limite_por_operacao_e_modelo_sem_corte_silencioso(settings, db, store, 
     with _zip.ZipFile(_io.BytesIO(manifest_model.content)) as archive:
         manifest = json.loads(archive.read("manifesto.json"))
         listing = archive.read("prompts.txt").decode("utf-8")
-    assert manifest["flow_model"]["key"] == "video-omni" and manifest["flow_model"]["confirmed_references"] == 4
-    assert "Aviso:" in listing and "Vídeo — Omni" in listing
+    assert (
+        manifest["flow_model"]["key"] == "video-omni" and manifest["flow_model"]["confirmed_references"] == 4
+    )
+    assert "Vídeo — Omni" in listing and "Quadro inicial aprovado (referência principal)" in listing
 
 
 def test_modo_adaptacao_nao_leva_o_video_original(settings, db, store, piloto):  # noqa: F811
     prompt = _cartaz_com_imagem(db, store, piloto)
     client = TestClient(create_app(settings), base_url=BASE)
+    aprovar_quadro(client, piloto, prompt.block_id)
     rec = _export(client, piloto, media_kind="video", block_ids=[prompt.block_id])
     assert rec["items"][0]["composition_frame"] is not None  # reconstrução: guia de enquadramento do original
     adapt = _export(client, piloto, media_kind="video", mode="adaptation", block_ids=[prompt.block_id])
     assert adapt["items"][0]["composition_frame"] is None
     # Recorte do vídeo original (nome dado pelo MCP) não passa como identidade no modo adaptação.
     six = _entidade(db, store, piloto, "6 verde")
-    crop = upload_reference_image(db, store, piloto, png(20, 20, (9, 9, 9)), "recorte-do-video-original-x.png").asset
+    crop = upload_reference_image(
+        db, store, piloto, png(20, 20, (9, 9, 9)), "recorte-do-video-original-x.png"
+    ).asset
     ref = attach_reference(db, store, six.id, ReferenceAttach(asset_id=crop.id, caption="recorte"))
-    record_library_decision(db, store, SubjectType.LIBRARY_REFERENCE, ref.id, ref.revision, Decision.APPROVED, "Coletex")
+    record_library_decision(
+        db, store, SubjectType.LIBRARY_REFERENCE, ref.id, ref.revision, Decision.APPROVED, "Coletex"
+    )
     current = client.get(f"/api/prompts/{prompt.id}").json()
     client.post(
         f"/api/prompts/{prompt.id}/refresh",
@@ -486,13 +532,18 @@ def test_modo_adaptacao_nao_leva_o_video_original(settings, db, store, piloto): 
                                   for c in current["dependencies"]["cast"]], "mode": "keep_fields"},
     )  # fmt: skip
     view = client.get(f"/api/prompts/{prompt.id}").json()
-    client.put(f"/api/prompts/{prompt.id}/flow-references", json={"expected_revision": view["revision"], "reference_ids": [ref.id]})
+    # Vídeo em Elementos: o recorte escolhido para ir junto do quadro inicial (mesma regra: não passa na adaptação).
+    client.put(
+        f"/api/prompts/{prompt.id}/video-references",
+        json={"expected_revision": view["revision"], "reference_ids": [ref.id]},
+    )
     from alterlife.prompts.service import get_prompt, record_prompt_decision
 
     latest = get_prompt(db, prompt.id)
     record_prompt_decision(db, latest.id, latest.revision, Decision.APPROVED, "Coletex")
     refused = client.post(
-        f"/api/projects/{piloto}/flow/exports", json={"media_kind": "video", "mode": "adaptation", "block_ids": [prompt.block_id]}
+        f"/api/projects/{piloto}/flow/exports",
+        json={"media_kind": "video", "mode": "adaptation", "block_ids": [prompt.block_id]},
     )
     assert refused.status_code == 422 and refused.json()["detail"]["code"] == "adaptation_original_crop"
 
@@ -502,6 +553,7 @@ def test_fim_da_fala_medido_e_aviso_de_corte_na_montagem(settings, db, store, pi
     """O clip tem 8 s e fala até ~7 s; o bloco tem menos: a montagem avisa em vez de cortar a frase calada."""
     prompt = _cartaz_com_imagem(db, store, piloto)
     client = TestClient(create_app(settings), base_url=BASE)
+    aprovar_quadro(client, piloto, prompt.block_id)
     export = _export(client, piloto, media_kind="video", block_ids=[prompt.block_id])
     clip = make_video(tmp_path / "gerado.mp4", [("grade", 8.0)], audio=[(0.2, 7.0)]).read_bytes()
     uploaded = _upload(client, piloto, clip, f"{export['items'][0]['file_prefix']}_t1.mp4")

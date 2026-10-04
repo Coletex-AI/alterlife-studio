@@ -22,7 +22,7 @@ from typing import Any
 from .. import __version__
 from ..config import Settings
 from ..domain.errors import DomainError, InvalidOperation, NotFound, RevisionConflict, ToolUnavailable
-from ..domain.flow_capabilities import capability, split_for
+from ..domain.flow_capabilities import FlowCapability, capability, split_for
 from ..domain.models import ReviewState
 from ..domain.production import (
     FLOW_EXPORT_FORMAT,
@@ -33,6 +33,7 @@ from ..domain.production import (
     FlowExportItem,
     FlowExportView,
     GenerationResultView,
+    PinnedFrame,
     ResultAssign,
     ResultDecision,
     ResultImported,
@@ -51,6 +52,8 @@ from ..prompts.flow_refs import (
     frame_text,
     missing_essentials,
     role_label,
+    support_lines,
+    video_selection,
 )
 from ..prompts.service import prompt_view_in, prompts_board
 from ..storage.database import Database, dumps, utc_now
@@ -125,6 +128,55 @@ FRAME_END_FROM_START = (
 )
 
 
+# Vídeo em Elementos: a 1ª imagem anexada é o quadro inicial aprovado (texto aprovado por Coletex em 04/10/2026).
+ELEMENTS_FROM_START = (
+    "A primeira imagem anexada é o QUADRO INICIAL APROVADO desta cena: use-a como referência principal de composição, "
+    "cenário, luz, roupas e identidade dos personagens. O vídeo não precisa começar idêntico a ela; os personagens se "
+    "movem com naturalidade, conforme o roteiro abaixo. As outras imagens anexadas, se houver, são apoio de identidade."
+)
+
+
+def pin_frame(conn: sqlite3.Connection, block_id: str, which: str) -> PinnedFrame | None:
+    """O quadro aprovado mais recente da cena, como versão fixada (com a tentativa da fila que o trouxe)."""
+    from .queue_sources import approved_frame  # noqa: PLC0415 - evita ciclo
+
+    row = approved_frame(conn, block_id, which)
+    if row is None:
+        return None
+    option = conn.execute(
+        "SELECT attempt_id FROM asset_attempt_options WHERE result_id = ? ORDER BY created_at LIMIT 1",
+        (row["id"],),
+    ).fetchone()
+    review = json.loads(row["review_json"] or "{}").get("mode") if row["review_json"] else None
+    return PinnedFrame(
+        role=which, result_id=row["id"], sha256=row["sha256"], export_code=row["export_code"],
+        item_code=row["item_code"], attempt_id=option["attempt_id"] if option else None,
+        decided_at=row["decided_at"], decided_by=row["decided_by"], decision=row["status"], review=review,
+    )  # fmt: skip
+
+
+def elements_text(approved: str, deps, pairs) -> tuple[str, list[str]]:
+    """Texto do vídeo em Elementos a partir do texto APROVADO (D7): entra a abertura aprovada; das declarações
+    automáticas de apoio de identidade (“Imagem de apoio de X: a imagem anexada é…”) ficam só as das imagens que vão
+    anexadas. Todo o resto (identidade, aparência, cenário, objetos, ação, falas, câmera, estilo) fica como aprovado.
+    Devolve (texto, transformações registradas)."""
+    changes = ["Abertura de Elementos (aprovada em 04/10/2026) depois do título: o quadro inicial aprovado é a "
+               "referência principal."]  # fmt: skip
+    attached = support_lines(
+        deps.model_copy(update={"flow_reference_ids": [r.reference_id for _, r in pairs]})
+    )
+    text = approved
+    for line in support_lines(deps):
+        if line not in attached and (line + "\n") in text:
+            text = text.replace(line + "\n", "", 1)
+            changes.append(f"Retirada (a imagem não vai anexada ao vídeo): “{line}”")
+    missing = [line for line in attached if line not in text]
+    for line in missing:
+        changes.append(f"Acrescentada (a imagem vai anexada ao vídeo): “{line}”")
+    title, _, rest = text.partition("\n")
+    return "\n".join([title, ELEMENTS_FROM_START, *missing, rest]), changes
+
+
 def _original_name(row: sqlite3.Row | None) -> str:
     """Nome do arquivo enviado (fica na proveniência do asset)."""
     if row is None:
@@ -170,10 +222,14 @@ def _export_view(row: sqlite3.Row) -> FlowExportView:
         superseded_by=row["superseded_by"],
         superseded_at=row["superseded_at"],
         frame=row["frame"],
+        video_mode=row["video_mode"],
+        video_mode_origin=row["video_mode_origin"],
     )
 
 
-def _supersede_older(conn: sqlite3.Connection, project_id: str, new: FlowExportView, actor: str, now: str) -> list[str]:
+def _supersede_older(
+    conn: sqlite3.Connection, project_id: str, new: FlowExportView, actor: str, now: str
+) -> list[str]:
     """Pacote antigo cujos itens já não valem (prompt mudou) ou estão todos no pacote novo, na mesma revisão: fica
     marcado como substituído, para ninguém gerar a partir dele por engano. Nada é apagado."""
     current = {(i.block_id, i.prompt_revision) for i in new.items}
@@ -186,7 +242,8 @@ def _supersede_older(conn: sqlite3.Connection, project_id: str, new: FlowExportV
         old = _mark_stale(conn, _export_view(row))
         if old.items and all(i.stale_reason or (i.block_id, i.prompt_revision) in current for i in old.items):
             conn.execute(
-                "UPDATE flow_exports SET superseded_by = ?, superseded_at = ? WHERE id = ?", (new.id, now, old.id)
+                "UPDATE flow_exports SET superseded_by = ?, superseded_at = ? WHERE id = ?",
+                (new.id, now, old.id),
             )
             marked.append(old.code)
     if marked:
@@ -199,7 +256,12 @@ def _supersede_older(conn: sqlite3.Connection, project_id: str, new: FlowExportV
 
 
 def create_flow_export(
-    db: Database, store: MediaStore, project_id: str, data: FlowExportCreate, actor: str, actor_kind: str = "human"
+    db: Database,
+    store: MediaStore,
+    project_id: str,
+    data: FlowExportCreate,
+    actor: str,
+    actor_kind: str = "human",
 ) -> FlowExportView:
     """Monta o pacote só com prompts aprovados na revisão atual. Não gera nada."""
     workspace = get_workspace(db, store, project_id)
@@ -232,6 +294,11 @@ def create_flow_export(
         return path if path.is_file() else None
 
     cap = capability(data.media_kind, data.model)
+    # Vídeo: o modo fica NO PACOTE (Elementos é o padrão desde 04/10/2026; Frames quando a pessoa escolhe).
+    video_mode = (data.video_mode or "Elementos") if data.media_kind == "video" else None
+    over: list[
+        tuple[int, int, FlowCapability]
+    ] = []  # Elementos acima do confirmado do modelo: a pessoa escolhe
     items: list[FlowExportItem] = []
     skipped: list[SkippedBlock] = []
     files: dict[str, Path] = {}
@@ -251,11 +318,14 @@ def create_flow_export(
             reason = "prompt ainda não aprovado"
         elif prompt.technical_markers:
             reason = (
-                "o texto de geração tem notas da análise (" + ", ".join(prompt.technical_markers)
+                "o texto de geração tem notas da análise ("
+                + ", ".join(prompt.technical_markers)
                 + "): proponha de novo pela leitura ou edite, e aprove de novo"
             )
         elif any(d["decision"] is None for d in prompt.reading_doubts):
-            reason = "dúvidas da leitura sem decisão (locutor, identidade ou ação): resolva ou assuma em Prompts"
+            reason = (
+                "dúvidas da leitura sem decisão (locutor, identidade ou ação): resolva ou assuma em Prompts"
+            )
         elif any(b.kind == "appearance" for b in prompt.blockers):
             reason = (
                 "imagem principal no lugar de outra aparência, sem decisão: decida na Esteira (usar como apoio de "
@@ -269,6 +339,32 @@ def create_flow_export(
                 + ", ".join(f"“{c.entity_name}” na aparência “{c.variant_name}”" for c in waiting)
                 + " (decisão: preparar a imagem certa); gere, importe e aprove a imagem, e atualize o prompt"
             )
+        video_pairs: list = []
+        if reason is None and video_mode == "Elementos":
+            video_pairs, pending = video_selection(prompt.dependencies)
+            if pending:  # C4: imagem escolhida que deixou de valer — nada é retirado nem trocado sozinho
+                reason = (
+                    "imagens escolhidas para o vídeo indisponíveis — revise a escolha na tela da cena: "
+                    + " ".join(pending)
+                )
+        # Quadros fixados na versão exata: o vídeo (o inicial; em Frames, também o final) e o quadro final de imagem
+        # (o inicial de partida). Uma aprovação posterior não troca o que o pacote fixou.
+        pins: list[PinnedFrame] = []
+        if reason is None and (video_mode or data.frame == "fim"):
+            with db.read() as conn:
+                for which in ("inicio", "fim") if video_mode == "Frames" else ("inicio",):
+                    pin = pin_frame(conn, block.id, which)
+                    if pin is None:
+                        if data.frame == "fim":
+                            break  # quadro final sem inicial aprovado: segue como antes (com o aviso), sem fixar
+                        reason = (
+                            f"Sem quadro {'inicial' if which == 'inicio' else 'final'} aprovado: gere e aprove na tela "
+                            "da cena antes do pacote de vídeo"
+                            + (" (Frames precisa de Início e Fim)" if video_mode == "Frames" else "")
+                        )
+                        pins = []
+                        break
+                    pins.append(pin)
         if reason or prompt is None:
             skipped.append(
                 SkippedBlock(
@@ -282,7 +378,15 @@ def create_flow_export(
         item_code = f"B{block.position:02d}"
         refs: list[ExportedReference] = []
         excluded: list[ExportedReference] = []
-        pairs = chosen_pairs(prompt.dependencies)[0]
+        if video_mode == "Elementos":
+            pairs = video_pairs  # as escolhidas na cena para ir junto do quadro inicial (vazio = só o quadro)
+            if data.model and 1 + len(pairs) > cap.confirmed_references:
+                over.append((block.position, len(pairs), cap))
+                continue
+        elif video_mode == "Frames":
+            pairs = []  # Frames: só Início e Fim (os quadros fixados)
+        else:
+            pairs = chosen_pairs(prompt.dependencies)[0]
         essentials = set(essential_ids(prompt.dependencies))
         if data.mode == "adaptation":
             from_original = [
@@ -411,7 +515,9 @@ def create_flow_export(
                         "prompt_id": prompt.id, "planned_us": div["planned_us"], "scene_us": div["scene_us"],
                     })  # fmt: skip
         frame_value = None
-        if data.frame:  # quadro inicial/final: o instante e o enquadramento do roteiro de produção (com avisos)
+        if (
+            data.frame
+        ):  # quadro inicial/final: o instante e o enquadramento do roteiro de produção (com avisos)
             frame_value, frame_warnings = frame_text(prompt, data.frame)
             warnings = [*warnings, *frame_warnings]
             if data.frame == "fim":
@@ -435,6 +541,24 @@ def create_flow_export(
         if frame_path:
             frame_name = f"enquadramento/{item_code}{frame_path.suffix}"
             files[frame_name] = frame_path
+        # O quadro fixado vai NO PACOTE (quem gera à mão anexa o mesmo arquivo; a fila usa o resultado fixado).
+        if video_mode:
+            for n, pin in enumerate(pins):
+                try:
+                    pin_path, _ = result_file(db, store, pin.result_id)
+                except NotFound:
+                    warnings.append(
+                        f"O arquivo do quadro fixado ({pin.result_id}) sumiu da pasta do projeto."
+                    )
+                    continue
+                label = "quadro-inicial-aprovado" if pin.role == "inicio" else "quadro-final-aprovado"
+                files[f"referencias/{item_code}/0{n}-{label}{pin_path.suffix}"] = pin_path
+        text = (
+            frame_value if data.frame else (prompt.text if data.media_kind == "video" else prompt.image_text)
+        )
+        text_changes: list[str] = []
+        if video_mode == "Elementos":
+            text, text_changes = elements_text(text, prompt.dependencies, pairs)
         items.append(
             FlowExportItem(
                 code=item_code,
@@ -446,7 +570,7 @@ def create_flow_export(
                 prompt_id=prompt.id,
                 prompt_revision=prompt.revision,
                 planned_duration_us=prompt.fields.planned_duration_us,
-                text=frame_value if data.frame else (prompt.text if data.media_kind == "video" else prompt.image_text),
+                text=text,
                 reference_versions=refs,
                 excluded_references=excluded,
                 reference_warnings=warnings,
@@ -455,7 +579,20 @@ def create_flow_export(
                 appearance_references=appearance_refs,
                 duration_fit=fit,
                 composition_frame=frame_name,
+                pinned_frames=pins,
+                text_changes=text_changes,
             )
+        )
+    if over:
+        scenes = "; ".join(
+            f"cena {pos:02d}: quadro inicial + {n} = {n + 1} imagens; {c.label} tem {c.confirmed_references} confirmadas"
+            for pos, n, c in over
+        )
+        raise InvalidOperation(
+            f"Imagens demais para o vídeo ({scenes}). Escolha quais conservar na tela da cena (“Imagens que vão no "
+            "vídeo”). Nada foi retirado nem exportado.",
+            code="reference_choice_required",
+            blocks=[pos for pos, _, _ in over],
         )
     if undecided:
         scenes = ", ".join(
@@ -470,8 +607,12 @@ def create_flow_export(
             blocks=undecided,
         )
     if not items:
+        why = "; ".join(
+            f"cena {s.block_position:02d}: {s.reason}" for s in skipped if s.reason != "sem prompt"
+        )
         raise InvalidOperation(
-            "Nenhum prompt aprovado para exportar. Aprove os prompts na página Prompts antes de gerar no Flow.",
+            "Nenhum prompt aprovado para exportar. Aprove os prompts na página Prompts antes de gerar no Flow."
+            + (f" Fora deste pacote — {why}." if why else ""),
             code="nothing_approved",
             skipped=len(skipped),
         )
@@ -496,6 +637,7 @@ def create_flow_export(
         "aspect_ratio": workspace.project.aspect_ratio,
         "media_kind": data.media_kind,
         **({"frame": data.frame} if data.frame else {}),
+        **({"video_mode": video_mode} if video_mode else {}),
         "mode": data.mode,
         **(
             {"requirements": data.requirements.model_dump()}
@@ -517,7 +659,9 @@ def create_flow_export(
         "items": [item.model_dump(mode="json") for item in items],
         "skipped": [s.model_dump(mode="json") for s in skipped],
     }
-    kind_label = FRAME_LABELS[data.frame] + " (imagem parada)" if data.frame else MEDIA_KIND_LABELS[data.media_kind]
+    kind_label = (
+        FRAME_LABELS[data.frame] + " (imagem parada)" if data.frame else MEDIA_KIND_LABELS[data.media_kind]
+    )
     lines = [f"Exportação {code} · {kind_label} · {workspace.project.name}", ""]
     for item in items:
         lines += [
@@ -529,14 +673,43 @@ def create_flow_export(
                 if data.requirements and not data.requirements.empty()
                 else []
             ),
+            *([f"Vídeo em {video_mode}."] if video_mode else []),
+            *[
+                f"Quadro {'inicial' if p.role == 'inicio' else 'final'} fixado: resultado {p.result_id} "
+                f"(pacote {p.export_code}/{p.item_code}, sha256 {p.sha256[:12]}…, {p.review or p.decision})."
+                for p in item.pinned_frames
+            ],
+            *(
+                ["Transformações do texto aprovado para este pacote:"]
+                + [f"  - {c}" for c in item.text_changes]
+                if item.text_changes
+                else []
+            ),
             item.text,
             *(
-                [f"Imagens para anexar no Flow ({len(item.reference_versions)}; {cap.label}):"]
+                [
+                    f"Imagens para anexar no Flow ({len(item.pinned_frames) + len(item.reference_versions)}; "
+                    f"{cap.label}; nesta ordem):"
+                ]
+                + [
+                    (
+                        "  Início: quadro inicial aprovado"
+                        if video_mode == "Frames" and p.role == "inicio"
+                        else "  Fim: quadro final aprovado"
+                        if video_mode == "Frames"
+                        else "  1. Quadro inicial aprovado (referência principal)"
+                    )
+                    + f" — referencias/{item.code}/0{n}-…"
+                    for n, p in enumerate(item.pinned_frames)
+                    if video_mode
+                ]
                 + [
                     f"  {n}. {r.role_label} — {r.file or 'arquivo ausente'}"
-                    for n, r in enumerate(item.reference_versions, 1)
+                    for n, r in enumerate(
+                        item.reference_versions, 1 + (len(item.pinned_frames) if video_mode else 0)
+                    )
                 ]
-                if item.reference_versions
+                if item.reference_versions or (video_mode and item.pinned_frames)
                 else ["Sem imagem de referência: vai só pelo texto."]
             ),
             *(
@@ -616,8 +789,22 @@ def create_flow_export(
         _check_project(conn, project_id)
         conn.execute(
             "INSERT INTO flow_exports (id, project_id, code, media_kind, manifest_json, package_relative_path, "
-            "package_sha256, actor, created_at, frame) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (export_id, project_id, code, data.media_kind, dumps(manifest), relative, digest, actor, now, data.frame),
+            "package_sha256, actor, created_at, frame, video_mode, video_mode_origin) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                export_id,
+                project_id,
+                code,
+                data.media_kind,
+                dumps(manifest),
+                relative,
+                digest,
+                actor,
+                now,
+                data.frame,
+                video_mode,
+                "pacote" if video_mode else None,
+            ),  # fmt: skip
         )
         for item in items:
             conn.execute(
@@ -654,8 +841,22 @@ def create_flow_export(
 
 
 def _mark_stale(conn: sqlite3.Connection, view: FlowExportView) -> FlowExportView:
-    """Item cujo prompt mudou (outra revisão) ou não está mais aprovado desde a exportação."""
+    """Item cujo prompt mudou (outra revisão) ou não está mais aprovado desde a exportação, ou cujo quadro fixado
+    deixou de ser o aprovado (o pacote guarda o que fixou; nada é trocado em silêncio)."""
+    from .queue_sources import approved_frame  # noqa: PLC0415 - evita ciclo
+
     for item in view.items:
+        for pin in item.pinned_frames:
+            now_row = approved_frame(conn, item.block_id, pin.role)
+            if now_row is None or now_row["id"] != pin.result_id:
+                current = f"{now_row['sha256'][:10]}…" if now_row else "nenhum"
+                item.stale_reason = (
+                    f"o quadro {'inicial' if pin.role == 'inicio' else 'final'} aprovado mudou depois do pacote "
+                    f"(fixado: {pin.sha256[:10]}…; agora: {current}): monte um pacote novo"
+                )
+                break
+        if item.stale_reason:
+            continue
         row = conn.execute("SELECT revision FROM prompts WHERE id = ?", (item.prompt_id,)).fetchone()
         if row is None:
             item.stale_reason = "o prompt não existe mais"

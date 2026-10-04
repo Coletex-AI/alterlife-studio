@@ -25,6 +25,7 @@ from alterlife.projects.service import get_workspace
 from alterlife.storyboard.service import record_decision
 from alterlife.timeline.jobs import AssemblyHandlers
 from midia_sintetica import FFPROBE, make_video, needs_ffmpeg
+from quadro_aprovado import aprovar_quadro
 from test_biblioteca import png
 from test_prompts import _criar_aprovado, piloto  # noqa: F401 - fixture
 
@@ -40,7 +41,8 @@ def client(settings):
 def _approve_results(client, db, store, project, media: dict[int, bytes]) -> dict[int, dict]:
     """Prompt aprovado, exportação e resultado aprovado para cada posição de bloco em ``media``."""
     for position in media:
-        _criar_aprovado(db, store, project, position)
+        prompt = _criar_aprovado(db, store, project, position)
+        aprovar_quadro(client, project, prompt.block_id)  # o pacote de vídeo fixa o quadro inicial aprovado
     export = client.post(f"/api/projects/{project}/flow/exports", json={}).json()
     prefixes = {i["block_position"]: i["file_prefix"] for i in export["items"]}
     approved = {}

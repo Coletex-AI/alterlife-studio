@@ -1,0 +1,45 @@
+"""Quadro inicial (ou final) aprovado de uma cena, para testes que montam pacote de VÍDEO.
+
+Desde 04/10/2026 o pacote de vídeo fixa o quadro aprovado (Elementos: o inicial; Frames: inicial e final). Aqui o
+quadro vem por IMPORTAÇÃO MANUAL (o caminho do Flow assistido): pacote de imagem do quadro, arquivo com o prefixo do
+item, aprovação para uso provisório. Nenhuma fila, nada fala com o Flow.
+"""
+
+from __future__ import annotations
+
+from test_biblioteca import png
+
+
+def aprovar_quadro(
+    client, project: str, block_id: str, which: str = "inicio", color=(200, 120, 120), **export
+):
+    pack = client.post(
+        f"/api/projects/{project}/flow/exports",
+        json={"media_kind": "image", "frame": which, "block_ids": [block_id], **export},
+    )
+    assert pack.status_code == 201, pack.text
+    pack = pack.json()
+    item = pack["items"][0]
+    imported = client.post(
+        f"/api/projects/{project}/flow/results",
+        content=png(768, 1376, color),
+        headers={"x-nome-arquivo": f"{item['file_prefix']}_tentativa1.png"},
+    )
+    assert imported.status_code in (200, 201), imported.text
+    result = imported.json()["result"]
+    decided = client.post(
+        f"/api/flow-results/{result['id']}/decision",
+        json={
+            "expected_revision": result["revision"],
+            "decision": "provisional",
+            "note": f"quadro {which} aprovado (teste)",
+            "replace": True,
+        },
+    )
+    assert decided.status_code == 200, decided.text
+    return decided.json()
+
+
+def aprovar_quadros(client, project: str, block_ids, which: str = "inicio", **export) -> None:
+    for block_id in block_ids:
+        aprovar_quadro(client, project, block_id, which, **export)

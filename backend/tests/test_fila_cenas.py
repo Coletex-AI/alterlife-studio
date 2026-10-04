@@ -180,11 +180,15 @@ def test_quadro_aprovado_vira_inicio_do_video_em_frames_com_custo_e_contrato(
 ):
     client, ext, prompt = _cena(settings, db, store, piloto)
     frame = _export(client, piloto, media_kind="image", frame="inicio", block_ids=[prompt.block_id])
-    video = _export(client, piloto, media_kind="video", model="video-omni", block_ids=[prompt.block_id])
+    frames_video = {
+        "media_kind": "video",
+        "video_mode": "Frames",
+        "model": "video-omni",
+        "block_ids": [prompt.block_id],
+    }
 
-    # Vídeo em Frames sem quadro inicial aprovado: a fila nem é criada.
-    early = client.post(f"/api/projects/{piloto}/fila-pacote", json={
-        "export_id": video["id"], "item_codes": ["B01"], "source": "scene_video", "expected": VIDEO})  # fmt: skip
+    # Vídeo em Frames sem quadro inicial aprovado: nem o pacote de vídeo é montado (ele fixa os quadros aprovados).
+    early = client.post(f"/api/projects/{piloto}/flow/exports", json=frames_video)
     assert early.status_code == 422 and "Sem quadro inicial aprovado" in early.text
 
     # 1. Fila do quadro inicial (imagem, grátis).
@@ -211,10 +215,9 @@ def test_quadro_aprovado_vira_inicio_do_video_em_frames_com_custo_e_contrato(
     with db.read() as conn:  # o quadro aprovado não é o resultado da cena (fora da montagem)
         assert prompt.block_id not in approved_results(conn, piloto)
 
-    # Só o inicial aprovado: o Frames do Flow precisa de Início E Fim (04/10/2026) — a fila de vídeo nem é criada.
+    # Só o inicial aprovado: o Frames do Flow precisa de Início E Fim (04/10/2026) — o pacote em Frames é recusado.
     assert ext.post("pacotes/proxima").json()["action"] in ("wait", "probe")  # a fila do quadro se fecha
-    early = client.post(f"/api/projects/{piloto}/fila-pacote", json={
-        "export_id": video["id"], "item_codes": ["B01"], "source": "scene_video", "expected": VIDEO})  # fmt: skip
+    early = client.post(f"/api/projects/{piloto}/flow/exports", json=frames_video)
     assert early.status_code == 422 and "Sem quadro final aprovado" in early.text
 
     # 1b. Quadro final: parte do inicial aprovado (1ª imagem anexada, e o texto do pacote diz isso).
@@ -240,6 +243,11 @@ def test_quadro_aprovado_vira_inicio_do_video_em_frames_com_custo_e_contrato(
         "wait",
         "probe",
     )  # a fila do quadro final se fecha
+    video = _export(client, piloto, **frames_video)  # agora, com os dois quadros aprovados e fixados
+    assert video["video_mode"] == "Frames" and [p["role"] for p in video["items"][0]["pinned_frames"]] == [
+        "inicio",
+        "fim",
+    ]
     wrong = _queue(client, ext, piloto, video, "scene_video", VIDEO, 10)
     refused = _start(client, wrong).json()["detail"]
     assert (

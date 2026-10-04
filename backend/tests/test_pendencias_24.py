@@ -14,6 +14,7 @@ from alterlife.domain.flow_capabilities import capability
 from alterlife.production.duration import duration_fit
 from alterlife.projects.service import get_workspace
 from alterlife.prompts.service import get_prompt
+from quadro_aprovado import aprovar_quadro
 from test_prompts import _criar_aprovado, piloto  # noqa: F401 - fixture
 
 BASE = "http://127.0.0.1:8742"
@@ -32,7 +33,9 @@ def test_duracao_vem_do_perfil_e_oferece_dividir_ou_adaptar_sem_truncar():
     omni = duration_fit(sem_maximo, 10_220_000, 37_600_000, LINES)
     assert omni.status == "acima_do_confirmado" and omni.fits is None
     assert omni.confirmed_clip_us == 8_000_000 and omni.max_clip_us is None
-    assert "o máximo não é conhecido" in omni.message and "Nada é cortado nem acelerado sozinho" in omni.message
+    assert (
+        "o máximo não é conhecido" in omni.message and "Nada é cortado nem acelerado sozinho" in omni.message
+    )
     assert omni.options[-1].startswith("Manter a cena inteira e conferir no Flow")
     assert (
         omni.options[0].startswith("Dividir em 2 cortes nas pausas entre falas")
@@ -62,6 +65,7 @@ def test_duracao_vem_do_perfil_e_oferece_dividir_ou_adaptar_sem_truncar():
 def test_pacote_mostra_falta_de_referencia_de_identidade_e_duracao(settings, db, store, piloto):  # noqa: F811
     client = TestClient(create_app(settings), base_url=BASE)
     prompt = _criar_aprovado(db, store, piloto, 1)
+    aprovar_quadro(client, piloto, prompt.block_id)
     export = client.post(
         f"/api/projects/{piloto}/flow/exports",
         json={"media_kind": "video", "model": "video-omni", "block_ids": [prompt.block_id]},
@@ -99,18 +103,20 @@ def test_duracao_planejada_diferente_da_cena_pede_estrategia_na_exportacao(setti
     planned = scene + 400_000
     prompt = _criar(db, store, piloto, 1, fields=PromptFieldsPatch(
         camera="Plano médio, câmera parada.", style="Animação 3D realista.", planned_duration_us=planned))  # fmt: skip
-    assert record_prompt_decision(db, prompt.id, prompt.revision, Decision.APPROVED, "Coletex").review.state == (
-        ReviewState.APPROVED
-    )
+    assert record_prompt_decision(
+        db, prompt.id, prompt.revision, Decision.APPROVED, "Coletex"
+    ).review.state == (ReviewState.APPROVED)
     view = get_prompt(db, prompt.id)
     assert view.duration_divergence["decision"] is None and "Decida" in view.duration_divergence["message"]
     client = TestClient(create_app(settings), base_url=BASE)
+    aprovar_quadro(client, piloto, prompt.block_id, duration_strategies={prompt.block_id: "adaptar"})
     url = f"/api/projects/{piloto}/flow/exports"
     body = {"media_kind": "video", "model": "video-omni", "block_ids": [prompt.block_id]}
     refused = client.post(url, json=body)
     assert refused.status_code == 422 and refused.json()["detail"]["code"] == "duration_decision_required"
     assert refused.json()["detail"]["blocks"][0]["planned_us"] == planned
-    assert client.get(f"/api/projects/{piloto}/flow/exports").json() == []  # nada foi exportado
+    exported = client.get(f"/api/projects/{piloto}/flow/exports").json()
+    assert [e for e in exported if e["media_kind"] == "video"] == []  # nada foi exportado (só o quadro)
     # Confirmar a estratégia na exportação: registra quem decidiu e exporta.
     done = client.post(url, json={**body, "duration_strategies": {prompt.block_id: "adaptar"}})
     assert done.status_code == 201, done.text
@@ -119,7 +125,10 @@ def test_duracao_planejada_diferente_da_cena_pede_estrategia_na_exportacao(setti
     after = get_prompt(db, prompt.id).duration_divergence
     assert after["decision"]["strategy"] == "adaptar" and after["decision"]["actor"]
     again = client.post(url, json=body)  # decisão já registrada para estes valores
-    assert again.status_code == 201 and "Estratégia confirmada" in again.json()["items"][0]["duration_fit"]["message"]
+    assert (
+        again.status_code == 201
+        and "Estratégia confirmada" in again.json()["items"][0]["duration_fit"]["message"]
+    )
     # Decidir em Prompts com valores velhos é recusado (409).
     stale = client.post(f"/api/prompts/{prompt.id}/duration-decision",
                         json={"strategy": "dividir", "expected_planned_us": planned, "expected_scene_us": 1})  # fmt: skip
@@ -129,6 +138,7 @@ def test_duracao_planejada_diferente_da_cena_pede_estrategia_na_exportacao(setti
 def test_titulos_pela_leitura_com_revisao_e_aparencia_do_cenario(settings, db, store, piloto):  # noqa: F811
     client = TestClient(create_app(settings), base_url=BASE)
     prompt = _criar_aprovado(db, store, piloto, 1)
+    aprovar_quadro(client, piloto, prompt.block_id)
     package = client.post(
         f"/api/projects/{piloto}/flow/exports", json={"media_kind": "video", "block_ids": [prompt.block_id]}
     ).json()

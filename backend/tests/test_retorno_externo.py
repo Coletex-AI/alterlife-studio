@@ -24,6 +24,7 @@ from alterlife.api.app import create_app
 from alterlife.projects.service import get_workspace
 from alterlife.review.sets import build_review_set
 from midia_sintetica import FFMPEG, make_video, needs_ffmpeg
+from quadro_aprovado import aprovar_quadro
 from test_biblioteca import png
 from test_flow import cenario  # noqa: F401 - fixture (prompt aprovado no bloco 1)
 from test_prompts import _entidade, piloto  # noqa: F401 - fixture
@@ -56,6 +57,7 @@ def _receipt_doc(project, package, item, revision, data, **receipt):
 @needs_ffmpeg
 def test_video_sem_prefixo_recibo_e_revisao_do_agente(cenario, settings, tmp_path):  # noqa: F811
     client, project, approved, _draft, _asset = cenario
+    aprovar_quadro(client, project, approved.block_id)
     export = client.post(f"/api/projects/{project}/flow/exports", json={"model": "video-omni"}).json()
     item = export["items"][0]
     data = make_video(tmp_path / "saida.mp4", [("grade", 2.0)], audio=[(0.0, 1.0)]).read_bytes()
@@ -77,7 +79,9 @@ def test_video_sem_prefixo_recibo_e_revisao_do_agente(cenario, settings, tmp_pat
         and "à mão" in received["link_label"]
     )
     # O pedido pelo pacote é só sugestão: nada vira uso confirmado sem recibo.
-    assert received["requested"]["model_suggestion"] == "Vídeo — Omni 1.1 Flash" and received["receipt"] is None
+    assert (
+        received["requested"]["model_suggestion"] == "Vídeo — Omni 1.1 Flash" and received["receipt"] is None
+    )
     assert received["receipt_status"] == "nao_informado" and received["unknown"] == ["recibo não informado"]
     assert received["requested"]["revision"] == f"prompt revisão {approved.revision}"
     assert result["audio_default"] == "preserve"
@@ -170,7 +174,8 @@ def test_video_sem_prefixo_recibo_e_revisao_do_agente(cenario, settings, tmp_pat
 
 @needs_ffmpeg
 def test_video_horizontal_num_projeto_vertical_nao_aprova(cenario, tmp_path):  # noqa: F811
-    client, project, _approved, _draft, _asset = cenario
+    client, project, approved, _draft, _asset = cenario
+    aprovar_quadro(client, project, approved.block_id)
     export = client.post(f"/api/projects/{project}/flow/exports", json={}).json()
     path = tmp_path / "deitado.mp4"
     subprocess.run([FFMPEG, "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i",
