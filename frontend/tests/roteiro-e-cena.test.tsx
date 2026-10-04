@@ -290,6 +290,10 @@ describe("Área de Trabalho da Cena", () => {
     const items = await within(dialog).findAllByRole("listitem");
     expect(items[0]).toHaveTextContent("Revisão 3 (atual)");
     expect(items[0]).toHaveTextContent("Ajuste de atuação");
+    // Foco contido: do último botão, o Tab volta ao primeiro (não sai do diálogo).
+    within(dialog).getByRole("button", { name: "Fechar" }).focus();
+    await user.tab();
+    expect(within(dialog).getByRole("button", { name: "Fechar o histórico" })).toHaveFocus();
     await user.click(within(dialog).getByRole("button", { name: "Fechar" }));
     await waitFor(() => expect(screen.queryByTestId("scene-history-dialog")).not.toBeInTheDocument());
     expect(open).toHaveFocus();

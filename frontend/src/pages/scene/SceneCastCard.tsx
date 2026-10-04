@@ -40,7 +40,8 @@ export function SceneCastCard({
   prompt: PromptView | null;
   entities: Map<string, EntityView>;
   flow: FlowStatus;
-  assetExports: AssetExportView[];
+  /** null = ainda carregando (o “Gerar no Flow” espera, para não apontar o caminho errado). */
+  assetExports: AssetExportView[] | null;
   mode: VideoMode;
   startApproved: boolean;
   confirmed: number | null;
@@ -163,7 +164,7 @@ export function SceneCastCard({
             const queued = flow.run?.items.find(sameLook) ?? null;
             const queuedLast = queued?.attempts[queued.attempts.length - 1];
             const inQueue = !!queued && queueOpen(flow.run) && !["finished", "skipped", "blocked"].includes(queued.state);
-            const packItem = assetExports
+            const packItem = (assetExports ?? [])
               .filter((pack) => !pack.superseded_by)
               .flatMap((pack) => pack.items.filter((i) => sameLook(i) && !i.stale_reason).map((i) => ({ pack, item: i })))[0];
             const needsImage = look.tone !== "ok";
@@ -214,7 +215,7 @@ export function SceneCastCard({
                       {queuedLast?.message ? ` — ${queuedLast.message}` : null} <NavLink to={paths.queue(projectId)}>ver a fila</NavLink>
                     </p>
                   )}
-                  {needsImage && !inQueue && openAttempts.length === 0 && (
+                  {needsImage && !inQueue && openAttempts.length === 0 && assetExports && (
                     <p className="ws-entity__provenance" data-testid="scene-member-generate">
                       {packItem ? (
                         <NavLink
@@ -231,34 +232,35 @@ export function SceneCastCard({
                   )}
                   {imagesOf(member.entity_id).map(checkbox)}
                   {look.decision && <AppearanceDecisions projectId={projectId} items={[look.decision]} onChanged={onChanged} inline />}
-                  {attempts.length > 0 && (
-                    <details className="ws-fold" data-testid="scene-member-attempts">
-                      <summary>
-                        <span>
-                          Imagens importadas{member.variant_id ? " (desta aparência e da principal)" : ""} ({attempts.length})
-                          {openAttempts.length > 0 ? ` — ${openAttempts.length} para revisar ou concluir` : ""}
-                        </span>
-                      </summary>
-                      <div className="ws-fold__content">
-                        <ul className="pipeline-attempts">
-                          {attempts.map((r) => (
-                            <ImageAttempt key={r.id} result={r} onChanged={onChanged} compact />
-                          ))}
-                        </ul>
-                      </div>
-                    </details>
-                  )}
-                  <details className="ws-fold">
+                  {/* Detalhes do membro num só recolhível (como o card compacto do protótipo); nada sai da tela. */}
+                  <details className="ws-fold" data-testid="scene-member-attempts">
                     <summary>
-                      <span>Quem é (identidade, igual em todas as aparências)</span>
+                      <span>
+                        Imagens importadas ({attempts.length}){openAttempts.length > 0 ? ` — ${openAttempts.length} para revisar ou concluir` : ""}, identidade e ficha
+                      </span>
                     </summary>
-                    <div className="ws-fold__content">{entity?.identity_spec || <em>sem descrição</em>}</div>
+                    <div className="ws-fold__content">
+                      {attempts.length > 0 ? (
+                        <>
+                          <h4>Imagens importadas{member.variant_id ? " (desta aparência e da principal)" : ""}</h4>
+                          <ul className="pipeline-attempts">
+                            {attempts.map((r) => (
+                              <ImageAttempt key={r.id} result={r} onChanged={onChanged} compact />
+                            ))}
+                          </ul>
+                        </>
+                      ) : (
+                        <p className="ws-meta-note">Nenhuma imagem importada para este membro.</p>
+                      )}
+                      <h4>Quem é (identidade, igual em todas as aparências)</h4>
+                      <p>{entity?.identity_spec || <em>sem descrição</em>}</p>
+                      <p>
+                        <NavLink to={paths.libraryItem(projectId, member.entity_id, variant ? "aparencia" : "quem", scene.block_id)}>
+                          Ficha completa na Biblioteca <ExternalLink aria-hidden="true" size={11} />
+                        </NavLink>
+                      </p>
+                    </div>
                   </details>
-                  <p className="ws-entity__provenance">
-                    <NavLink to={paths.libraryItem(projectId, member.entity_id, variant ? "aparencia" : "quem", scene.block_id)}>
-                      Ficha completa na Biblioteca <ExternalLink aria-hidden="true" size={11} />
-                    </NavLink>
-                  </p>
                 </div>
               </li>
             );

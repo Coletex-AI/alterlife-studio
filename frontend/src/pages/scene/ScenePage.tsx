@@ -15,6 +15,7 @@ import { RequirementsFields, toRequirements, type RequirementsDraft } from "../.
 import { Callout, cx } from "../../components/ui";
 import { formatRange } from "../../lib/time";
 import { useFlowStatus } from "../../lib/useFlowStatus";
+import { gate } from "../../lib/afterFirst";
 import { useResource } from "../../lib/useResource";
 import { NavLink, paths, useNavigation } from "../../navigation";
 import { ChoiceBox, PRODUCTION, STATUS, pad, ready, type Answers } from "../pipeline/shared";
@@ -51,16 +52,20 @@ export function ScenePage({ projectId, blockId }: { projectId: string; blockId?:
   const { navigate } = useNavigation();
   const [version, setVersion] = useState(0);
   const reload = () => setVersion((v) => v + 1);
+  // A Esteira e o essencial para abrir a cena primeiro; resultados, pacotes, montagem e ocorrências do Flow depois que
+  // a Esteira termina (em paralelo, os pedidos disputam a CPU do servidor: ver lib/afterFirst). O card de mídias
+  // espera os dados dele, para nunca mostrar “não gerado” antes de saber.
+  const first = useMemo(() => gate(), [projectId, version]);
   const ws = useResource(() => api.getProject(projectId), `${projectId}:cena-ws:${version}`);
-  const pipeline = useResource(() => api.pipeline(projectId), `${projectId}:cena-esteira:${version}`);
+  const pipeline = useResource(() => api.pipeline(projectId).finally(first.open), `${projectId}:cena-esteira:${version}`);
   const board = useResource(() => api.promptsBoard(projectId), `${projectId}:cena-prompts:${version}`);
   const narrative = useResource(() => api.narrative(projectId), `${projectId}:cena-leitura:${version}`);
   const library = useResource(() => api.getLibrary(projectId), `${projectId}:cena-biblioteca:${version}`);
-  const results = useResource(() => api.listResults(projectId), `${projectId}:cena-resultados:${version}`);
-  const exports = useResource(() => api.listFlowExports(projectId), `${projectId}:cena-pacotes:${version}`);
-  const timeline = useResource(() => api.getTimeline(projectId).catch(() => null), `${projectId}:cena-montagem:${version}`);
-  const assetExports = useResource(() => api.listAssetExports(projectId).catch(() => []), `${projectId}:cena-pacotes-imagem:${version}`);
-  const occurrences = useResource(() => api.flowOccurrences(projectId).catch(() => null), `${projectId}:cena-flow:${version}`);
+  const results = useResource(() => first.wait.then(() => api.listResults(projectId)), `${projectId}:cena-resultados:${version}`);
+  const exports = useResource(() => first.wait.then(() => api.listFlowExports(projectId)), `${projectId}:cena-pacotes:${version}`);
+  const timeline = useResource(() => first.wait.then(() => api.getTimeline(projectId)).catch(() => null), `${projectId}:cena-montagem:${version}`);
+  const assetExports = useResource(() => first.wait.then(() => api.listAssetExports(projectId)).catch(() => []), `${projectId}:cena-pacotes-imagem:${version}`);
+  const occurrences = useResource(() => first.wait.then(() => api.flowOccurrences(projectId)).catch(() => null), `${projectId}:cena-flow:${version}`);
   const capabilities = useResource(() => api.flowCapabilities().catch(() => []), "flow-capabilities");
   const flow = useFlowStatus(projectId);
   const [answers, setAnswers] = useState<Answers>({});
@@ -389,13 +394,24 @@ export function ScenePage({ projectId, blockId }: { projectId: string; blockId?:
             prompt={prompt}
             entities={entities}
             flow={flow}
-            assetExports={assetExports.data ?? []}
+            assetExports={assetExports.data}
             mode={mode}
             startApproved={startApproved}
             confirmed={omni?.confirmed_references ?? null}
             model={omni?.flow_label ?? "Omni 1.1 Flash"}
             onChanged={reload}
           />
+          {!results.data || !exports.data ? (
+            <section className="ws-card" data-testid="scene-media-loading" role="status">
+              {results.error || exports.error ? (
+                <Callout tone="error" title="Não foi possível carregar as mídias e os pacotes desta cena.">
+                  <p>{errorMessage(results.error ?? exports.error)}</p>
+                </Callout>
+              ) : (
+                <p className="ws-hint">Carregando as mídias de produção e os pacotes desta cena…</p>
+              )}
+            </section>
+          ) : (
           <SceneMediaCard
             projectId={projectId}
             scene={scene}
@@ -409,6 +425,7 @@ export function ScenePage({ projectId, blockId }: { projectId: string; blockId?:
             castIds={castIds}
             onChanged={reload}
           />
+          )}
           <details className="ws-fold" data-testid="scene-details">
             <summary>
               <span>Detalhes técnicos da cena (etapas da Esteira)</span>

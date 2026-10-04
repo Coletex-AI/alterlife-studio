@@ -9,6 +9,7 @@ import type { BlockPromptEntry, NarrativeBlockEntry } from "../../api/types";
 import { ProjectCrumbs, ProjectNav } from "../../components/ProjectNav";
 import { Callout, cx } from "../../components/ui";
 import { formatSeconds } from "../../lib/time";
+import { gate } from "../../lib/afterFirst";
 import { useResource } from "../../lib/useResource";
 import { paths, useNavigation } from "../../navigation";
 import { PRODUCTION, pad } from "../pipeline/shared";
@@ -29,10 +30,12 @@ function savedState(projectId: string): { filter: FilterKey; scroll: number } {
 export function ScriptOverviewPage({ projectId }: { projectId: string }) {
   const { navigate } = useNavigation();
   const ws = useResource(() => api.getProject(projectId), `${projectId}:roteiro-ws`);
-  const pipeline = useResource(() => api.pipeline(projectId), `${projectId}:roteiro-esteira`);
-  const board = useResource(() => api.promptsBoard(projectId), `${projectId}:roteiro-prompts`);
-  const narrative = useResource(() => api.narrative(projectId), `${projectId}:roteiro-leitura`);
-  const occurrences = useResource(() => api.flowOccurrences(projectId).catch(() => null), `${projectId}:roteiro-flow`);
+  // A Esteira primeiro: em paralelo, os pedidos disputam a CPU do servidor e a página demora mais (ver lib/afterFirst).
+  const first = useMemo(() => gate(), [projectId]);
+  const pipeline = useResource(() => api.pipeline(projectId).finally(first.open), `${projectId}:roteiro-esteira`);
+  const board = useResource(() => first.wait.then(() => api.promptsBoard(projectId)), `${projectId}:roteiro-prompts`);
+  const narrative = useResource(() => first.wait.then(() => api.narrative(projectId)), `${projectId}:roteiro-leitura`);
+  const occurrences = useResource(() => first.wait.then(() => api.flowOccurrences(projectId)).catch(() => null), `${projectId}:roteiro-flow`);
   const initial = useRef(savedState(projectId));
   const [filter, setFilter] = useState<FilterKey>(initial.current.filter);
   const restored = useRef(false);

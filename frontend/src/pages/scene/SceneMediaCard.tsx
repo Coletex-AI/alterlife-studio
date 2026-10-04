@@ -166,7 +166,13 @@ function FrameCard({
         </div>
       )}
       <div className="ws-media__meta">
-        {shown ? resultLine(shown) : <p>{isA ? "A referência principal do vídeo (Elementos) e o Início em Frames." : "Opcional — só para vídeo em Frames (o Fim do movimento)."}</p>}
+        {shown ? resultLine(shown) : <p>
+            {isA
+              ? "A referência principal do vídeo (Elementos) e o Início em Frames."
+              : mode === "Frames"
+                ? "O Fim do movimento: obrigatório no modo Frames (aprovado antes de montar o pacote de vídeo)."
+                : "Opcional — só para vídeo em Frames (o Fim do movimento)."}
+          </p>}
         {current && (
           <p>
             Pacote atual do quadro: <span className="mono">{current.pack.code}</span>, item {current.item.code} · roteiro rev. {current.item.prompt_revision}

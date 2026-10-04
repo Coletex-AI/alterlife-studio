@@ -64,6 +64,21 @@ export function RevisionsDialog({
       onClick={(event) => {
         if (event.target === dialog.current) close();
       }}
+      onKeyDown={(event) => {
+        // Foco contido: o <dialog> do navegador deixa o Tab sair para a barra do navegador; aqui ele dá a volta.
+        if (event.key !== "Tab" || !dialog.current) return;
+        const items = Array.from(dialog.current.querySelectorAll<HTMLElement>("button:not([disabled]), [href], input:not([disabled]), select, textarea, [tabindex]:not([tabindex='-1'])"));
+        if (!items.length) return;
+        const first = items[0]!;
+        const last = items[items.length - 1]!;
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
+      }}
     >
       <div className="ws-dialog__head">
         <h2 className="ws-dialog__title" id="cena-historico-titulo">
