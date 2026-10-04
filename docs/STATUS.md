@@ -35,7 +35,59 @@ dispositivo registrados como limitações).
 
 ## Etapa atual
 
-### Etapa 1 — reuso das imagens no Flow e vídeo em Elementos — IMPLEMENTADA, testada em simulação, aguardando a avaliação de Coletex (04/10/2026, tarde)
+### Etapa 1 — correções R1 e R2 da revisão Codex de `5b4060c` — IMPLEMENTADAS, testadas em simulação (04/10/2026, noite)
+
+Fonte: `entrega-claude/REVISAO-ENTREGA-ETAPA1-5b4060c-2026-10-04.md`. Reproduções do Codex em
+`pesquisa/etapa1-reuso/revisao-codex/`.
+
+**O que é cada coisa:**
+- **Implementado:** sim.
+- **Verificado em simulação:** sim.
+- **Observado no Flow real:** **não**.
+
+Banco real não migrado, nada enviado ao Flow, nenhuma mídia gerada, sem push. Commits locais: `c619707` (extensão e
+painel, versão `.23`) e `d057e0c` (estúdio, R1 e R2).
+
+- **R1 — os anexos efetivos são relidos até o último momento.**
+  - A extensão lê a caixa de novo: id de cada anexo, posição e função (Início/Fim/elemento).
+    - **depois de colar o texto:** o preparo devolve essa leitura, não a lista acumulada;
+    - **na leitura final do painel**, depois da espera pelas gerações da grade;
+    - **dentro do envio, imediatamente antes do Enter.**
+  - Ela compara com o pacote e com os ids aceitos de cada imagem (o conferido e os equivalentes conhecidos).
+  - Divergência recusa **antes de qualquer entrada que possa enviar** e vira “não aceito, nada enviado”:
+    - troca de imagem com a mesma quantidade;
+    - inversão da ordem;
+    - Início/Fim trocados;
+    - id ilegível;
+    - anexo a mais ou a menos.
+  - Depois da recusa, a caixa é limpa e as mídias já registradas continuam registradas, então a retomada não sobe de
+    novo.
+  - O “vou enviar” agora **leva a leitura final** e o estúdio a confere outra vez com a mesma conferência completa.
+    Sem a leitura, o envio não é autorizado.
+- **R2 — o pacote e os quadros fixados são revalidados na autorização final.**
+  - No “vou enviar”, o estúdio recarrega o pacote e repete as verificações dele: estado do roteiro, quadros fixados
+    contra os aprovados e arquivos.
+  - Isso vale também durante a espera pela grade.
+  - Quadro rejeitado ou outro aprovado depois do preparo, final trocado em Frames, prompt alterado: o item é bloqueado
+    com o motivo, nada é enviado, nada é gasto, e o pacote (quadros fixados e texto) fica como histórico.
+  - Sem mudanças, o envio é autorizado.
+- **Regressões novas:**
+  - `backend/tests/test_envio_final.py`: 10 testes. **Contra o `asset_queue.py` anterior, 9 falham**; só “sem mudanças”
+    passa.
+  - `frontend/tests/extensao-direto.test.ts`: 7 casos R1.
+  - `scripts/tests/flow-envio-final-painel.test.cjs`: 3 casos.
+- **Ajuste no simulador:** os anexos simulados passaram a “carregar”, como no Flow. O preparo agora espera até 15 s
+  pelo carregamento antes da leitura final, para uma miniatura lenta não virar divergência falsa.
+- **Testes executados:**
+  - backend inteiro: **689 passaram** (1 pulado, 1 xfail);
+  - interface: **268** (30 arquivos), typecheck limpo;
+  - painel (Node): **16**;
+  - sintaxe da extensão ok; Ruff limpo nos arquivos tocados.
+- **Para usar:** quando Coletex decidir, `scripts\start.ps1` migra o banco real para a v30 (com backup) e recompila a
+  interface. A extensão deve ser recarregada na versão `.23`. A inspeção sem envio, a migração de uso e um eventual
+  teste real autorizado continuam como passos separados.
+
+### Etapa 1 — reuso das imagens no Flow e vídeo em Elementos — IMPLEMENTADA, testada em simulação (04/10/2026, tarde); R1/R2 acima
 
 **O que é cada coisa:**
 - **Implementado:** sim.
