@@ -181,8 +181,10 @@ ser considerada quando alguém decide isso explicitamente (fora do escopo desta 
   Com a abertura específica de Elementos, o texto depende do modo; por isso o modo passa a ser do **pacote**.
 - **Coluna nova `flow_exports.video_mode`** (`Elementos` | `Frames`; nula nos pacotes de imagem):
   - **pacotes novos de vídeo:** `Elementos` por padrão; Frames escolhido ao montar o pacote;
-  - **pacotes anteriores:** a migração registra **`Frames`** explicitamente, com nota “padrão da época”. O texto, as
-    referências e o manifesto deles **não mudam**;
+  - **pacotes anteriores:** a migração registra o modo **das filas que os usaram** (origem `fila`). Sem fila ou com
+    filas divergentes, ficam sem modo e sinalizados (`sem_registro`, `filas_divergentes`). O texto, as referências e
+    o manifesto deles **não mudam**. *(Corrigido em 04/10 pelo cuidado 1 de Coletex: antes dizia “registra Frames,
+    padrão da época”.)*
   - **filas anteriores:** mantêm o `video_mode` gravado no `expected_settings_json`.
 - **Fila nova:** o modo vem do pacote e não se escolhe de novo. Fila em modo diferente do pacote é recusada com
   “monte um pacote novo em *modo*”. Trocar o modo de uma cena é montar um pacote novo, que é uma revisão identificada;

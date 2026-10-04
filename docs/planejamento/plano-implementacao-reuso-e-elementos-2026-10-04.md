@@ -79,6 +79,109 @@ Detalhes que a rev. 2 deixou abertos ou que o código revelou:
 | D7 | **Texto em Elementos:** além da abertura, as linhas “Imagem de apoio de X: a imagem anexada é…” do texto aprovado ficam **só** para imagens que vão de fato no vídeo. As de imagens que não vão são retiradas. É uma transformação fixa, visível no texto do pacote. | Sem isso, o texto falaria de imagens que não estão anexadas. Exemplo real no pacote `b0e0a5` (cena 09: “Imagem de apoio de Sala da casa…”). |
 | D8 | **Limite em Elementos:** quadro A + imagens marcadas acima do **confirmado** do modelo bloqueia. Na montagem do pacote, só quando o modelo é informado; na criação da fila, sempre (o modelo é conhecido). Pacotes de imagem continuam como hoje (avisam acima do confirmado e nada é retirado). | Cuidado 3 e aprendizado 18. Hoje nenhum limite retira imagens (`max_references` é `None` em todos). |
 
+## Correções da revisão `1912510` (entrega-claude/REVISAO-PLANO-ETAPA1-1912510-2026-10-04.md) — VALEM SOBRE OS TRECHOS DAS TAREFAS
+
+Coletex aprovou a direção de D1–D8 em 04/10 com estas correções. Onde o código de uma tarefa diverge daqui, **vale
+esta seção**.
+
+**C1 — Conferência dos anexos (Tarefa 6, `attachment_problems`).** Correspondência exata, não só contagem e ordem:
+- cada referência exigida aparece **exatamente uma vez**: nenhuma repetida, nenhuma ausente, nenhum índice estranho;
+- as posições são inteiros **únicos** e formam exatamente `0..n-1`;
+- ordenando pela posição, os índices saem na ordem do pacote;
+- cada anexo tem o conteúdo da referência, a **função** (`slot`) dela e um **id do grupo**.
+
+Testes, todos impedindo o `ready_to_send`:
+- A repetido com B ausente;
+- índice duplicado;
+- posição duplicada;
+- posição inválida (ausente, negativa, fora da faixa ou não inteira);
+- ordem invertida;
+- troca entre Início e Fim;
+- id incompatível;
+- o caso correto passa.
+
+**C2 — Registro de mídia (Tarefa 6, `record_flow_media`).**
+- `how = "reusada"` ou `"escolha_manual"` **só confirma** um id que **já está no grupo** (`mark_found`). Id
+  desconhecido → recusa (`flow_media_unknown_id`), sem registrar. Nome ou conteúdo declarado não comprovam equivalência.
+- `how = "enviada"` (subida desta tentativa) só registra mídia nova quando:
+  - (a) o grupo está **vazio** neste projeto do Flow (primeira subida); ou
+  - (b) há **autorização de cópia** válida para **esta imagem** (índice e sha256) neste item, ainda **não consumida**.
+    O backend confere a autorização em `recovery_json.copy_allowed[índice]` (`by`, `at`, `sha256`) e a **consome** ao
+    registrar (`consumed_at`, `attempt_id`, `file_id`). A cópia entra com `source = "copia_autorizada"` e `copy_of`.
+- Fora disso → recusa (`flow_copy_not_authorized`).
+- O caminho “achada pelo nome” **sai**:
+  - com grupo vazio, a extensão sobe (primeira subida);
+  - a busca pelo nome exato do estúdio continua só como confirmação de uma subida **desta** tentativa que não acusou o
+    anexo (“o arquivo pode ter ido para o projeto”), e aí conta como `enviada`;
+  - as subidas anteriores estão em `flow_media` pela carga inicial.
+- O painel registra cada anexo **à medida que entra** (inclusive os anteriores a uma falha), para que uma retomada não
+  suba de novo a mesma imagem.
+
+Testes:
+- id desconhecido apresentado como reusado (recusa);
+- escolha manual de id desconhecido (recusa);
+- subida com grupo não vazio sem autorização (recusa);
+- autorização de outra imagem (recusa);
+- autorização já consumida (recusa);
+- primeira subida válida (aceita, preferida);
+- cópia autorizada válida (aceita, consumida, `copy_of`);
+- reuso correto (aceito, `last_found_at`).
+
+**C3 — Busca no seletor (Tarefa 10, `anexarConferido`).**
+- Nada de elementos de uma interface descartada.
+- A cada candidata, a lista é lida **de novo no seletor atual**, e escolhe-se a primeira linha cuja chave (miniatura +
+  texto) ainda não foi conferida.
+- Depois de candidata errada: fecha o seletor, reconstrói a caixa e repete a busca.
+- Limites: 5 candidatas e 5 reconstruções por imagem.
+- Reconstrução sem sucesso (id diferente do já confirmado ou anexo que não entra) → pausa “não localizada”, motivo
+  `falha_de_leitura`, com as candidatas já conferidas registradas, caixa esvaziada e nada enviado.
+
+Testes:
+- primeira candidata errada e segunda certa, com o seletor antigo removido de fato;
+- duas candidatas de mesmo título;
+- reconstrução recolocando anexos anteriores;
+- reconstrução sem sucesso.
+
+**C4 — Escolha das imagens do vídeo (Tarefa 3).**
+- `set_video_references` valida contra as referências **utilizáveis** (`_usable(cast, manual=True)`): imagem principal
+  retirada ou em “preparar” não entra (`video_reference_unusable`).
+- `carry_selection` **não filtra** a escolha do vídeo: ela é mantida como está.
+- `video_selection(deps) -> (pares, pendências)` diz, para cada id que deixou de existir ou de ser utilizável, o motivo.
+- `PromptView.video_reference_problems` mostra as pendências.
+- O pacote de vídeo **deixa de fora a cena** com pendência, com o motivo e “revise a escolha na tela da cena”.
+- Nada é retirado ou trocado sozinho. Remover é edição explícita, com revisão e histórico.
+
+Testes:
+- imagem escolhida perde elegibilidade por decisão de aparência;
+- imagem some das dependências;
+- escolha inválida no endpoint;
+- atualização de dependências deixa pendência visível;
+- escolha válida mantém exatamente as referências.
+
+**Cuidados nas decisões (mesma revisão e Coletex):**
+- **D1:** pacotes antigos continuam consultáveis, baixáveis e com resultados e tentativas. Só fila **nova** é
+  bloqueada. Nada é recriado nem reenviado.
+- **D3:** a Esteira só **monta o pacote** do quadro inicial (não gera mídia) e **reaproveita** quadro já aprovado.
+- **D4:** passados os 5 min de escolha manual, pausa recuperável: “não localizada”, motivo
+  `escolha_manual_sem_inclusao`, com as mesmas saídas, inclusive cancelar e retomar. O tempo-limite **não** autoriza
+  subida nem envio.
+- **D5/D6:** reconstrução e termo digitado são o caminho inicial. Retirada de um anexo e releitura do título **não**
+  são anunciadas como validadas antes da inspeção (Tarefa 13, separada).
+- **D7:**
+  - retirar **apenas** as declarações automáticas de apoio de identidade (“Imagem de apoio de X: a imagem anexada é…”)
+    de imagens que **não** serão anexadas;
+  - todo o resto do texto aprovado fica: identidade, aparência, cenário, objetos, ação, falas, câmera e estilo;
+  - a transformação fica registrada no item (`text_changes`: linhas retiradas e acrescentadas, com o motivo) e o texto
+    final aparece na tela;
+  - mudança narrativa continua sendo revisão do roteiro.
+- **D8:** contagem e mensagens usam o modelo **efetivo** (o do pacote, se informado; na fila, o escolhido), qualquer que
+  seja.
+
+**Execução:** autorizada por Coletex em 04/10 para a etapa inteira, em sequência, com testes e commits locais.
+- Para em bloqueio, contradição material ou mudança de escopo.
+- Ao concluir, aguarda a avaliação dele.
+- Acompanhamento em três blocos: migração/serviços (1–2), pacote/fila (3–9), extensão/interface/verificação (10–14).
+
 ## Mapa de arquivos
 
 | Arquivo | Responsabilidade |

@@ -53,8 +53,10 @@ desenho **não** autoriza geração de mídia.
   3. **Referências acima do confirmado do modelo:** bloqueiam a montagem e a fila e pedem quais conservar; nada é
      retirado sozinho (o quadro A conta).
   4. **Antes de qualquer envio,** conferência da lista completa de anexos: id, função e ordem.
-  5. **Modo registrado no pacote** (`flow_exports.video_mode`): Elementos nos pacotes novos; os anteriores ficam
-     marcados Frames, sem mudar texto nem referências; filas anteriores mantêm o modo gravado.
+  5. **Modo registrado no pacote** (`flow_exports.video_mode`): Elementos nos pacotes novos. Os anteriores recebem o
+     modo **das filas que os usaram** (origem `fila`). Sem fila ou com filas divergentes, ficam **sem modo e
+     sinalizados** (`sem_registro`, `filas_divergentes`), sem classificação pelo padrão da época e sem mudar texto
+     nem referências. Filas anteriores mantêm o modo gravado. *(Corrigido em 04/10: a rev. 2 dizia “marcados Frames”.)*
 - **Direção de 04/10 incorporada** (`entrega-claude/DIRECAO-ROTEIRO-LAYOUT-AUTOMACAO-2026-10-04.md`), seção 7 do
   desenho. A sequência é:
   1. reuso/Elementos;
