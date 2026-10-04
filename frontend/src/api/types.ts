@@ -1354,6 +1354,38 @@ export interface FlowExport {
   video_mode_origin?: "pacote" | "fila" | "filas_divergentes" | "sem_registro" | null;
 }
 
+/** Ocorrências do Flow por cena (só leitura): a última tentativa de cada operação e o histórico (L4, 04/10/2026). */
+export type FlowOperation = "quadro_a" | "quadro_b" | "video" | "imagem";
+export interface FlowOccurrence {
+  block_id: string;
+  operation: FlowOperation;
+  operation_label: string;
+  run_id: string;
+  run_source: "scene_image" | "scene_video";
+  export_id: string;
+  export_code: string;
+  item_code: string;
+  prompt_revision: number | null;
+  attempt_id: string;
+  attempt_number: number;
+  /** Estado gravado da tentativa, como está (failed = “o Flow recusou ou falhou”, sem classificação inventada). */
+  state: string;
+  state_label: string;
+  stage: string | null;
+  may_have_spent: boolean;
+  message: string | null;
+  /** Vazio = não é ocorrência. enter_incerto: o envio pode ter acontecido (nunca “nada enviado”). */
+  occurrence: "falhou" | "incerto" | "enter_incerto" | "erro" | "nao_aceito" | "nao_localizada" | null;
+  occurrence_label: string | null;
+  created_at: string;
+  updated_at: string;
+}
+export interface FlowOccurrencesView {
+  project_id: string;
+  last: FlowOccurrence[];
+  history: FlowOccurrence[];
+}
+
 /** Mídia já no projeto do Flow (gerada lá ou enviada pela fila), por versão da imagem. */
 export interface FlowMedia {
   id: string;

@@ -5,7 +5,7 @@ import { useConfirm } from "./components/feedback";
 const UUID = "[0-9a-fA-F-]{36}";
 
 /** Áreas de um projeto, cada uma com página própria: revisar o vídeo, cadastrar a biblioteca, preparar prompts. */
-export type ProjectArea = "estudio" | "esteira" | "cena" | "historia" | "biblioteca" | "prompts" | "analise" | "producao" | "fila";
+export type ProjectArea = "estudio" | "esteira" | "roteiro" | "cena" | "historia" | "biblioteca" | "prompts" | "analise" | "producao" | "fila";
 export type EntityKindParam = "character" | "setting" | "prop";
 export const LIBRARY_STEPS = ["quem", "aparencia", "imagens", "cenas", "conferir"] as const;
 export type LibraryStep = (typeof LIBRARY_STEPS)[number];
@@ -61,6 +61,8 @@ export function parseHash(hash: string): Route {
   }
   const pipeline = new RegExp(`^#/projeto/(${UUID})/esteira$`).exec(hash);
   if (pipeline?.[1]) return { page: "project", projectId: pipeline[1], area: "esteira" };
+  const script = new RegExp(`^#/projeto/(${UUID})/roteiro$`).exec(hash);
+  if (script?.[1]) return { page: "project", projectId: script[1], area: "roteiro" };
   const story = new RegExp(`^#/projeto/(${UUID})/historia$`).exec(hash);
   if (story?.[1]) return { page: "project", projectId: story[1], area: "historia" };
   const queue = new RegExp(`^#/projeto/(${UUID})/fila(?:\\?(.*))?$`).exec(hash);
@@ -118,6 +120,8 @@ export const paths = {
   analysis: (id: string, runId?: string | null) => `#/projeto/${id}/analise${runId ? `?execucao=${runId}` : ""}`,
   story: (id: string) => `#/projeto/${id}/historia`,
   pipeline: (id: string) => `#/projeto/${id}/esteira`,
+  /** Visão Geral do Roteiro: todas as cenas numa tabela, com filtros, para abrir a Área de Trabalho de uma cena. */
+  script: (id: string) => `#/projeto/${id}/roteiro`,
   /** Tela da cena: roteiro de produção, elenco e referências, falas e o próximo passo de UMA cena. */
   scene: (id: string, blockId?: string | null) => `#/projeto/${id}/cena${blockId ? `/${blockId}` : ""}`,
   library: (id: string) => `#/projeto/${id}/biblioteca`,

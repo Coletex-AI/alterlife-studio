@@ -86,6 +86,8 @@ import type {
   AssetItemActionKind,
   AssetRunView,
   FlowMedia,
+  FlowOccurrencesView,
+  VideoMode,
   FrameSlot,
   QueueSource,
   GenerationResult,
@@ -322,6 +324,7 @@ export const api = {
     }),
   listFlowMedia: (projectId: string, sha256?: string) =>
     request<FlowMedia[]>("GET", `/api/projects/${enc(projectId)}/flow-media${sha256 ? `?sha256=${enc(sha256)}` : ""}`),
+  flowOccurrences: (projectId: string) => request<FlowOccurrencesView>("GET", `/api/projects/${enc(projectId)}/flow-occurrences`),
   setFlowMediaPreferred: (mediaId: string, note?: string) =>
     request<FlowMedia>("POST", `/api/flow-media/${enc(mediaId)}/preferida`, { note: note ?? null }),
   setEssentials: (promptId: string, expectedRevision: number, entityIds: string[]) =>
@@ -400,6 +403,8 @@ export const api = {
       requirements?: TaskRequirements | null;
       /** Pacote de QUADRO da cena (só imagem): início ou fim. */
       frame?: FrameSlot | null;
+      /** Vídeo: Elementos (padrão) ou Frames — escolhido na Área da Cena para o próximo pacote. */
+      video_mode?: VideoMode | null;
     },
   ) =>
     request<FlowExport>("POST", `/api/projects/${enc(projectId)}/flow/exports`, data),

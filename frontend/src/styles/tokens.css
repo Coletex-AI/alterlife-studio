@@ -97,6 +97,42 @@
   --speech: #5f7391;
   --speech-active: #9dbdff;
   --playhead: #ffd166;
+
+  /* Roteiro e Área da Cena (protótipo Antigravity rev. 4, aprovado em 04/10/2026): paleta própria no escuro */
+  --ws-card: #162032;
+  --ws-inset: #0f172a;
+  --ws-deep: #0d1523;
+  --ws-code: #06090e;
+  --ws-fold: #090e17;
+  --ws-border: #243047;
+  --ws-border-soft: #1e293b;
+  --ws-border-strong: #334155;
+  --ws-text: #f3f4f6;
+  --ws-text-2: #e2e8f0;
+  --ws-text-3: #cbd5e1;
+  --ws-muted: #94a3b8;
+  --ws-dim: #64748b;
+  --ws-primary: #3b82f6;
+  --ws-primary-hover: #2563eb;
+  --ws-on-primary: #ffffff;
+  --ws-link: #93c5fd;
+  --ws-cyan: #38bdf8;
+  --ws-amber: #f59e0b;
+  --ws-ok: #34d399;
+  --ws-ok-bg: rgba(16, 185, 129, 0.12);
+  --ws-ok-border: #059669;
+  --ws-warn: #fbbf24;
+  --ws-warn-bg: rgba(245, 158, 11, 0.12);
+  --ws-warn-border: #d97706;
+  --ws-danger: #f87171;
+  --ws-danger-bg: rgba(239, 68, 68, 0.12);
+  --ws-danger-border: #dc2626;
+  --ws-purple: #c084fc;
+  --ws-purple-bg: rgba(168, 85, 247, 0.12);
+  --ws-purple-border: #a855f7;
+  --ws-gray-bg: #1e293b;
+  --ws-row-hover: #131c2e;
+  --ws-next-bg: rgba(30, 41, 59, 0.7);
 }
 
 :root[data-theme="light"] {
@@ -153,6 +189,42 @@
   --speech: #7c8ba1;
   --speech-active: #1d4ed8;
   --playhead: #b45309;
+
+  /* Roteiro e Área da Cena: a mesma hierarquia no claro, com os tons do tema papel */
+  --ws-card: var(--surface-1);
+  --ws-inset: var(--surface-2);
+  --ws-deep: var(--surface-2);
+  --ws-code: var(--surface-3);
+  --ws-fold: var(--surface-1);
+  --ws-border: var(--border-strong);
+  --ws-border-soft: var(--border);
+  --ws-border-strong: var(--border-strong);
+  --ws-text: var(--text);
+  --ws-text-2: var(--text);
+  --ws-text-3: #2b3442;
+  --ws-muted: var(--text-muted);
+  --ws-dim: var(--text-subtle);
+  --ws-primary: #1d4ed8;
+  --ws-primary-hover: #1e40af;
+  --ws-on-primary: #ffffff;
+  --ws-link: #1d4ed8;
+  --ws-cyan: #0369a1;
+  --ws-amber: #92400e;
+  --ws-ok: var(--approved);
+  --ws-ok-bg: var(--approved-soft);
+  --ws-ok-border: var(--approved-border);
+  --ws-warn: var(--stale);
+  --ws-warn-bg: var(--stale-soft);
+  --ws-warn-border: var(--stale-border);
+  --ws-danger: var(--rejected);
+  --ws-danger-bg: var(--rejected-soft);
+  --ws-danger-border: var(--rejected-border);
+  --ws-purple: var(--draft);
+  --ws-purple-bg: var(--draft-soft);
+  --ws-purple-border: var(--draft-border);
+  --ws-gray-bg: var(--surface-3);
+  --ws-row-hover: var(--surface-2);
+  --ws-next-bg: var(--surface-2);
 }
 
 @media (prefers-reduced-motion: reduce) {

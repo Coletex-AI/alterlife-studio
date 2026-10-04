@@ -221,8 +221,10 @@ describe("vídeo em Elementos na tela da cena (04/10/2026)", () => {
     expect(screen.getByTestId("scene-frames")).toHaveTextContent("opcional — só para vídeo em Frames");
     const refs = await screen.findByTestId("scene-video-refs");
     expect(within(refs).getByTestId("scene-video-refs-count")).toHaveTextContent("1 de 4 no Omni 1.1 Flash (o quadro inicial conta)");
-    expect(within(refs).getAllByRole("checkbox")).toHaveLength(2);
-    await user.click(within(refs).getByLabelText(/Luna \(jabuticaba\) \(Moça\) — Jabuticaba/));
+    // Layout do Antigravity: a caixa “usar como referência extra” fica em cada membro do elenco; a conta, no topo.
+    const cast = screen.getByTestId("scene-cast");
+    expect(within(cast).getAllByRole("checkbox")).toHaveLength(2);
+    await user.click(within(cast).getByLabelText(/Luna \(jabuticaba\) \(Moça\) — Jabuticaba/));
     await waitFor(() => expect(pick).toHaveBeenCalledWith("p7", 6, ["ref-luna"]));
     expect(screen.getByRole("link", { name: /Gerar vídeo no Flow \(Elementos\)/ })).toBeInTheDocument();
     const text = screen.getByTestId("scene-video-text").textContent ?? "";
