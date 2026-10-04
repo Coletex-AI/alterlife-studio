@@ -35,7 +35,83 @@ dispositivo registrados como limitações).
 
 ## Etapa atual
 
-### Reuso das imagens no Flow e vídeo em Elementos — DESENHO rev. 2 aguardando revisão (04/10/2026, manhã)
+### Etapa 1 — reuso das imagens no Flow e vídeo em Elementos — IMPLEMENTADA, testada em simulação, aguardando a avaliação de Coletex (04/10/2026, tarde)
+
+**O que é cada coisa:**
+- **Implementado:** sim.
+- **Verificado em simulação:** sim (números abaixo).
+- **Observado no Flow real:** **não**.
+- **Aceito artisticamente:** não se aplica.
+
+Nada foi gerado, enviado ao Flow, apagado ou publicado (sem push). Plano:
+[`planejamento/plano-implementacao-reuso-e-elementos-2026-10-04.md`](planejamento/plano-implementacao-reuso-e-elementos-2026-10-04.md),
+com as correções C1–C4 da revisão `1912510` e os cuidados D1–D8.
+
+- **Commits locais, em ordem:**
+  - `0ad4efe` migração 0030;
+  - `8b74eec`/`4431223` serviço das mídias do Flow;
+  - `a67588b` imagens do vídeo por cena;
+  - `c733633` pacote de vídeo;
+  - `901d0dc` fila com o modo do pacote;
+  - `7ce45f4` ponte (C1 e C2);
+  - `527fa07` não localizada;
+  - `e9e78cc`/`d42b8dd` resultado gerado como mídia (o `e9e78cc` entrou com um teste falhando, corrigido no seguinte);
+  - `0565e4b` Esteira;
+  - `7773e78` extensão (C3);
+  - `65dc8cd` painel e versão `.22`;
+  - `3e93101` interface;
+  - e o commit desta documentação.
+- **Testes executados:**
+  - backend inteiro: **679 passaram**, 1 pulado e 1 xfail (os mesmos de antes);
+  - interface: **261** (30 arquivos), com typecheck limpo;
+  - painel da extensão (Node): **13**;
+  - Ruff limpo nos arquivos tocados (os 2 avisos SIM105 de `app.py` são anteriores).
+- **Migração numa cópia nova dos dados reais** (`pesquisa/etapa1-reuso/`, servida na 8797 e depois desligada):
+  - **Banco real intocado:** continua na versão 29, com histórico de 1.634 antes e depois.
+  - **Manifestos e anexos anteriores:** idênticos byte a byte.
+  - **`flow_media`:** 83 mídias (50 geradas, 33 enviadas) em 61 grupos; 21 grupos com original e cópia, as cópias
+    ligadas à original e uma preferida por grupo.
+  - **Quadro final da 01:** `7e18655f` original preferida e `097b141c` cópia.
+  - **Sala `1148bcad78`:** 2 enviadas, a mais antiga (`f4f7bf9e`) preferida.
+  - **Pacotes de vídeo:** 4 `Frames/fila` e 13 `sem_registro`.
+  - Capturas no desktop e em tela menor em `pesquisa/etapa1-reuso/capturas/`: cena 09, cena 01 e Fila com o pacote
+    antigo `b0e0a5` bloqueado para fila nova.
+- **O que mudou para quem usa:**
+  - **Vídeo em Elementos por padrão.**
+    - O pacote fixa o quadro A aprovado: resultado, tentativa e decisão. O arquivo do quadro vai no `.zip` e o texto
+      leva a abertura aprovada.
+    - D7, com registro em `text_changes`: saem só as declarações “a imagem anexada é…” de imagens que não vão.
+    - Frames continua opcional e exige A e B fixados.
+    - Aprovação posterior deixa o pacote desatualizado; não troca a imagem.
+  - **Imagens do vídeo escolhidas por cena,** com a conta contra o confirmado do modelo. O excesso bloqueia e pede
+    escolha.
+  - **A Esteira monta o pacote do quadro inicial** antes do pacote de vídeo (D3).
+  - **Reuso das mídias no Flow.**
+    - A fila só aceita o id do anexo que pertence à imagem. Nada sobe quando a mídia é conhecida e não foi localizada.
+    - A pausa “não localizada nesta busca” tem motivo e quatro saídas.
+    - Antes do envio, o estúdio confere id, função, posição e ordem de cada anexo.
+- **Decisões tomadas na execução (dentro do aprovado; para a avaliação):**
+  1. **38 testes antigos adaptados**, sem perder o que cada um conferia.
+     - Eles montavam pacote de vídeo sem quadro ou com as imagens automáticas do elenco.
+     - O quadro passou a vir de importação manual (`tests/quadro_aprovado.py`).
+     - As asserções de escolha automática do elenco foram para o pacote de imagem ou de quadro.
+     - O teste de fidelidade do texto agora confere, byte a byte, o texto aprovado mais as transformações registradas.
+  2. **O caminho “achada pelo nome” saiu da extensão (C2).** Com mídia registrada, decide o id; sem ela, sobe e
+     registra.
+  3. **Motivo novo `nenhuma_confere`:** candidatas conferidas, menos de 5, nenhuma com o id. “Sem candidata” seria
+     inexato.
+  4. **O quadro fixado vai no `.zip` do pacote de vídeo.** Sem isso, quem gera à mão não teria o arquivo para anexar.
+  5. **O auxiliar de teste da fila simula ids únicos por conteúdo.** O registro passou a recusar o mesmo id com outro
+     conteúdo, como no Flow real.
+- **Pendências:**
+  - **Tarefa 13** (inspeção só de leitura: retirar um anexo, título no editor) não executada, por ser separada. D5 e D6
+    seguem: reconstrução da caixa e termo digitado.
+  - **Validação no Flow real:** separada, e depende de autorização.
+  - **Ao subir o estúdio de novo** (`scripts\start.ps1`): o banco real migra para a versão 30, com backup automático, e
+    a interface recompila. A extensão precisa ser recarregada na versão `.22`.
+  - A instância 8742 que ficou aberta nesta sessão roda o código anterior.
+
+### Reuso das imagens no Flow e vídeo em Elementos — desenho rev. 2 (04/10/2026, manhã) — implementado na etapa 1 acima
 
 Desenho completo em [`planejamento/reuso-de-midia-e-video-em-elementos-2026-10-04.md`](planejamento/reuso-de-midia-e-video-em-elementos-2026-10-04.md).
 **Nada implementado; nenhuma mídia gerada; nenhum crédito gasto.** A novela inteira fica **em pausa por decisão de

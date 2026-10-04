@@ -65,8 +65,8 @@ export function QueuePage({ projectId, packId, itemCodes }: { projectId: string;
           <h1>Fila do Flow</h1>
           <p className="page-header__lead">
             A extensão AlterLife Flow, no seu Edge, gera no Flow as imagens dos pacotes da Biblioteca, os quadros das cenas (imagem, grátis) e
-            o vídeo das cenas (em Frames, a partir do quadro inicial aprovado; pago), um item por vez, e traz os resultados para revisar na
-            tela da cena. Criar a fila não envia nada; só <strong>Iniciar</strong>, com a confirmação de gasto, deixa a extensão enviar.
+            o vídeo das cenas (em Elementos, o padrão, ou em Frames, a partir do quadro inicial aprovado e fixado no pacote; pago), um item por
+            vez, e traz os resultados para revisar na tela da cena. Imagens que já estão no projeto do Flow são reusadas pelo id, sem subir cópia. Criar a fila não envia nada; só <strong>Iniciar</strong>, com a confirmação de gasto, deixa a extensão enviar.
           </p>
         </div>
       </header>

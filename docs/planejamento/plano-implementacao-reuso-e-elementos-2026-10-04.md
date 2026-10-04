@@ -3,7 +3,11 @@
 > **Para quem executa:** use `superpowers:executing-plans`, em sequência, uma tarefa por vez, com parada para revisão
 > entre as tarefas. O `CLAUDE.md` do projeto proíbe equipes de agentes em paralelo. Os passos usam caixas (`- [ ]`).
 >
-> **Situação:** plano, **não implementado**.
+> **Situação (04/10, tarde):** **implementado**, de `0ad4efe` a `3e93101`, e verificado em simulação. Os números e as
+> decisões de execução estão no `STATUS.md`. **Não observado no Flow real.** A Tarefa 13 não foi executada: depende de
+> uma inspeção separada.
+>
+> **Situação anterior:** plano, **não implementado**.
 > - Autorizado por Coletex só para **elaboração**. A implementação depende da aprovação dele.
 > - Novela em pausa. **Nenhum envio de mídia** autorizado: nenhum teste aqui fala com o Flow.
 

@@ -26,3 +26,21 @@ C (acabamento).
 | 18 | A escolha automática de imagens de apoio parava em 4 (o confirmado em vídeo): na cena 12, o Rei e o cenário ficavam fora do quadro inicial. | Personagem principal sem referência. | Corrigido: até 6 (o maior confirmado em qualquer operação), personagens primeiro, depois o cenário. | A (feito) |
 | 19 | O Flow recusa imagem e vídeo com bebês quando o texto fala em deixar/abandonar (política de menores): o quadro final da 01 foi recusado e o vídeo da 01 também. | Cenas 01–05 (bebês) travam no vídeo. | Marcar no roteiro as cenas com crianças e revisar a redação antes de gerar (tom acolhedor, sem abandono); ter um plano B para essas cenas (outra composição ou narrar por objetos). Recusa não é cobrada. | A |
 | 20 | O vídeo recusado pelo Flow (política) não foi reconhecido como falha pela fila: ela ficou em “gerando”. | A fila esperaria até o tempo-limite. | Reconhecer o bloco de vídeo recusado na grade (texto “Falha … políticas”) como falha, como já acontece com imagem. | A |
+
+## Depois da etapa 1 (reuso no Flow e vídeo em Elementos, 04/10/2026)
+
+Situação conferida com evidência; nenhum item acima muda de estado por esta etapa, salvo o que está dito aqui.
+
+- **15, 16 e 18 — regressões preservadas** (suíte do backend inteira e os 24 testes da extensão no DOM simulado
+  passando).
+  - O item 18 ganhou uma proteção a mais no vídeo em Elementos: total acima do confirmado do modelo **bloqueia e pede
+    a escolha**; nada é retirado sozinho.
+  - A escolha automática de até 6 imagens não mudou.
+- **10 — só a base:** a tabela `flow_media` liga cada mídia do Flow ao conteúdo (sha256). A tela “mesmo arquivo de…”
+  continua pendente.
+- **Achados novos:**
+  - **21 (A, resolvido nesta etapa, em simulação).** Toda imagem gerada no Flow e reusada depois virava cópia, porque a
+    fila buscava pelo nome do estúdio. A carga inicial, conferida numa cópia dos dados reais, achou **83 mídias em 61
+    grupos, 21 deles com original e cópia do mesmo conteúdo**. Agora o reuso é pelo id do anexo.
+  - **22 (B, pendente).** A Esteira do projeto da novela leva cerca de 6 s para responder, igual com o código anterior.
+    A tela da cena espera por ela. É o caso de medir e definir uma meta na etapa de organização da interface.
