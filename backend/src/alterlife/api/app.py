@@ -99,6 +99,7 @@ from ..domain.direction import (
 )
 from ..domain.errors import DomainError, ImportRejected, InvalidOperation, PayloadTooLarge, ToolUnavailable
 from ..domain.flow_capabilities import CAPABILITIES as FLOW_CAPABILITIES
+from ..domain.flow_media import FlowMediaPreferred, FlowMediaView
 from ..domain.flow_queue import (
     AttemptEvent,
     BridgeRequestView,
@@ -221,7 +222,7 @@ from ..narrative.prompt_proposals import ReadingPromptsRequest, ReadingPromptsRe
 from ..narrative.titles import TitleProposal, TitlesApply, TitlesApplyResult
 from ..pipeline import service as pipeline
 from ..pipeline.service import PipelineRun, PipelineRunResult, PipelineView
-from ..production import asset_queue, bridge, flow
+from ..production import asset_queue, bridge, flow, flow_media
 from ..production import inspection as flow_inspection
 from ..production import queue as flow_queue
 from ..production.playwright_bridge import _playwright_available, find_chrome, get_flow_pages
@@ -2211,6 +2212,22 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def download_flow_export(export_id: str) -> FileResponse:
         path, name = flow.flow_export_file(db, store, export_id)
         return FileResponse(path, media_type="application/zip", filename=name)
+
+    @app.get(
+        "/api/projects/{project_id}/flow-media", tags=["produção"], response_model=list[FlowMediaView],
+        operation_id="list_flow_media", responses=ERRORS,
+        summary="Mídias já no Flow (original e cópias) por versão da imagem; a preferida primeiro",
+    )  # fmt: skip
+    def list_flow_media(project_id: str, sha256: str | None = None) -> list[FlowMediaView]:
+        return flow_media.list_media(db, project_id, sha256)
+
+    @app.post(
+        "/api/flow-media/{media_id}/preferida", tags=["produção"], response_model=FlowMediaView,
+        operation_id="set_flow_media_preferred", responses=ERRORS,
+        summary="Torna esta mídia a preferida do grupo (mesmo conteúdo); registra quem trocou",
+    )  # fmt: skip
+    def flow_media_preferred(media_id: str, body: FlowMediaPreferred) -> FlowMediaView:
+        return flow_media.set_preferred(db, media_id, actor, body.note)
 
     @app.get(
         "/api/projects/{project_id}/flow/results",
