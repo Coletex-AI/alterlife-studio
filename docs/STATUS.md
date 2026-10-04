@@ -35,6 +35,41 @@ dispositivo registrados como limitações).
 
 ## Etapa atual
 
+### Reuso das imagens no Flow e vídeo em Elementos — DESENHO aguardando aprovação (04/10/2026, manhã)
+
+Desenho completo em [`planejamento/reuso-de-midia-e-video-em-elementos-2026-10-04.md`](planejamento/reuso-de-midia-e-video-em-elementos-2026-10-04.md).
+**Nada implementado; nenhuma mídia gerada; nenhum crédito gasto.** A novela inteira fica **em pausa por decisão de
+Coletex** (“já ficou provado que tem bastante potencial”). Nenhum vídeo será gerado até nova decisão.
+
+- **Decisões de Coletex:**
+  - **Reuso “caminho 1”:** vínculo pelo id do Flow, por projeto do Flow e por versão da imagem (sha256). O nome só
+    ajuda a buscar; a escolha confere o id. Id conhecido e imagem não encontrada → avisar antes de subir outra cópia.
+  - **Vídeo em Elementos como padrão**, com Frames opcional. O quadro B só é exigido em Frames.
+  - Em Elementos, o quadro A aprovado é a referência principal (composição, cenário, luz, roupas, identidade), com
+    movimento natural pelo roteiro, **sem exigir reprodução exata**.
+  - As imagens do elenco que acompanham o quadro A são **escolhidas por cena** (padrão: só o quadro A).
+- **Confirmado (banco em leitura e duas inspeções só de leitura no Flow real):**
+  - **Causa da duplicação:** a busca pelo **nome do arquivo do estúdio** nunca acha imagem gerada no Flow, que tem
+    título próprio.
+    - Exemplo: quadro final 01, gerado com id `7e18655f`, entrou no vídeo como cópia nova `097b141c`.
+    - 9 imagens geradas e reusadas viraram cópia em 03–04/10.
+    - A sala `1148bcad78` subiu duas vezes porque o nome da variante mudou com o mesmo conteúdo.
+  - **Onde aparece o id:**
+    - **anexo da caixa: tem o id**, e é estável (21 imagens, sempre o mesmo id em até 10 usos);
+    - **linhas e prévia do seletor “+”: não têm o id**, só título e um link opaco `flow.google.com/asb/…`, o mesmo da grade
+      (`inspecao-20261004-132729-84429e`, `inspecao-20261004-133206-56ae08`);
+    - os títulos do Flow vêm cortados e se repetem.
+  - **Conclusão:** a identidade só se confirma depois de incluir. O processo é buscar pelo título, incluir, ler o id do
+    anexo e trocar de candidata se não bater.
+- **Proposto (detalhes e pontos “a conferir” no desenho):**
+  - tabela `flow_media_links` (projeto do Flow + sha256 → id, editor, título, origem, estado), com carga inicial
+    dos dados de 03–04/10;
+  - anexar conferindo o id, com remoção do anexo errado (a inspecionar);
+  - pausa “imagem perdida” com “Subir uma cópia nova” ou “Cancelar”;
+  - Elementos como padrão: quadro A + imagens marcadas na cena, abertura nova no texto do vídeo, quadro final opcional
+    na tela da cena.
+- **Próximo passo:** Coletex aprova (ou ajusta) o desenho; depois, plano de implementação e implementação.
+
 ### Novela inteira — preparada até as 41 cenas; vídeos parados a pedido (04/10/2026, ~01h45) — EM PAUSA
 
 Coletex pediu a novela inteira, depois encerrar com poucos vídeos (“gera 1 pelo menos, quero dormir”). Elenco, orçamento e
