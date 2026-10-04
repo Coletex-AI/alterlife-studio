@@ -20,6 +20,7 @@ import hashlib
 import json
 import sqlite3
 import uuid
+from collections import Counter
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -37,6 +38,7 @@ from ..domain.asset_queue import (
     AssetEvent,
     AssetEventAnswer,
     AssetItemAction,
+    AssetMediaSeen,
     AssetNextAction,
     AssetProbe,
     AssetRecheck,
@@ -49,15 +51,18 @@ from ..domain.asset_queue import (
     AssetRunItemView,
     AssetRunView,
     FlowSettings,
+    KnownMedia,
 )
 from ..domain.errors import InvalidOperation, NotFound, RevisionConflict
 from ..domain.flow_capabilities import video_model
+from ..domain.flow_media import FlowMediaView
 from ..library.asset_prompts import import_asset_result
 from ..library.images import inspect_image
 from ..storage.database import Database, dumps, utc_now
 from ..storage.history import record_history
 from ..storage.media import MediaStore
 from .flow import MAX_RESULT_BYTES, import_result
+from .flow_media import mark_found, media_group, record_media
 from .queue import _consumer, _parse, _stale
 from .queue_sources import (
     SOURCE_LABELS,
@@ -624,6 +629,21 @@ def _task(conn: sqlite3.Connection, attempt: sqlite3.Row) -> AssetBridgeTask:
     manifest = _manifest_item(conn, run, item["item_code"])
     refs = json.loads(attempt["references_json"])
     info = _item_info(conn, run, item["item_code"], refs)
+    recovery = json.loads(item["recovery_json"] or "{}")
+    flow_project = run["flow_project"]
+
+    def known(sha: str) -> list[KnownMedia]:
+        if not flow_project:
+            return []
+        return [
+            KnownMedia(file_id=m.file_id, title=m.flow_title, origin=m.origin, preferred=m.preferred)
+            for m in media_group(conn, flow_project, sha)
+        ]
+
+    def copy_allowed(r: dict) -> bool:
+        grant = (recovery.get("copy_allowed") or {}).get(str(r["index"]))
+        return bool(grant) and grant.get("sha256") == r["sha256"] and not grant.get("consumed_at")
+
     return AssetBridgeTask(
         queue_source=run["source"], media="video" if run["source"] == "scene_video" else "image",
         attempt_id=attempt["id"], run_id=run["id"], project_id=run["project_id"], export_code=code,
@@ -633,6 +653,8 @@ def _task(conn: sqlite3.Connection, attempt: sqlite3.Row) -> AssetBridgeTask:
             index=r["index"], entity_name=r["entity_name"], variant_name=r["variant_name"], role_label=r["role_label"],
             sha256=r["sha256"], upload_name=r["upload_name"], slot=r.get("slot"),
             url=f"/api/ponte/pacotes/tentativas/{attempt['id']}/referencias/{r['index']}",
+            known_media=known(r["sha256"]), search_terms=(recovery.get("terms") or {}).get(str(r["index"]), []),
+            copy_allowed=copy_allowed(r), manual_pick=str(r["index"]) in (recovery.get("manual_pick") or {}),
         ) for r in refs],
         expected=FlowSettings(**json.loads(run["expected_settings_json"])),
         required_flow_project=run["flow_project"], flow_project=attempt["flow_project"],
@@ -641,6 +663,94 @@ def _task(conn: sqlite3.Connection, attempt: sqlite3.Row) -> AssetBridgeTask:
         accepted=bool(attempt["accepted_at"]) or attempt["state"] == "sent" or attempt["stage"] == HAND,
         previous_unsent=_previous_unsent(conn, attempt),
     )  # fmt: skip
+
+
+def attachment_problems(refs: list[dict], attached: list[dict], accepted: dict[int, set[str]]) -> list[str]:
+    """Conferência COMPLETA dos anexos antes do envio (C1): cada imagem do pacote exatamente uma vez, posições únicas
+    0..n-1 na ordem do pacote, e cada anexo com o conteúdo, a função (Início/Fim/elemento) e um id do grupo daquela
+    imagem no projeto do Flow. Não basta contar nem ver se está em ordem crescente."""
+    out: list[str] = []
+    want = [r["index"] for r in sorted(refs, key=lambda r: r["index"])]
+    got = [a.get("index") for a in attached]
+    if not all(isinstance(i, int) and not isinstance(i, bool) for i in got):
+        out.append("anexo com índice inválido")
+    counts = Counter(i for i in got if isinstance(i, int) and not isinstance(i, bool))
+    if repeated := sorted(i for i, n in counts.items() if n > 1):
+        out.append("imagem repetida na caixa: " + ", ".join(str(i + 1) for i in repeated))
+    if missing := [i for i in want if i not in counts]:
+        out.append("imagem ausente da caixa: " + ", ".join(str(i + 1) for i in missing))
+    if extra := sorted(i for i in counts if i not in want):
+        out.append("anexo que não é deste pedido: " + ", ".join(str(i + 1) for i in extra))
+    if len(attached) != len(want):
+        out.append(f"quantidade: esperadas {len(want)}, na caixa {len(attached)}")
+    positions = [a.get("position") for a in attached]
+    valid = all(isinstance(p, int) and not isinstance(p, bool) for p in positions)
+    if not valid or sorted(positions) != list(range(len(attached))):
+        out.append("posições dos anexos inválidas ou repetidas (esperadas 0 a n-1, uma vez cada)")
+    elif [a.get("index") for a in sorted(attached, key=lambda a: a["position"])] != want:
+        out.append("ordem dos anexos diferente da do pacote")
+    by_index = {r["index"]: r for r in refs}
+    for a in attached:
+        ref = by_index.get(a.get("index"))
+        if ref is None:
+            continue
+        n = ref["index"] + 1
+        if a.get("sha256") != ref["sha256"]:
+            out.append(f"anexo {n}: conteúdo diferente do pacote")
+        if (a.get("slot") or None) != (ref.get("slot") or None):
+            out.append(
+                f"anexo {n}: função {a.get('slot') or 'elemento'} (esperada {ref.get('slot') or 'elemento'})"
+            )
+        file_id = a.get("file_id")
+        if not file_id or file_id not in accepted.get(ref["index"], set()):
+            out.append(f"anexo {n}: id {file_id or '(vazio)'} não é desta imagem no projeto do Flow")
+    return out
+
+
+def record_flow_media(db: Database, link_id: str, attempt_id: str, seen: AssetMediaSeen) -> FlowMediaView:
+    """A extensão confirmou um anexo na caixa (C2). Reuso e escolha manual só CONFIRMAM um id que já é do grupo;
+    mídia nova só entra por subida desta tentativa com o grupo vazio (primeira vez) ou por cópia AUTORIZADA para esta
+    imagem e ainda não usada (consumida aqui). Nome ou conteúdo declarado não comprovam equivalência."""
+    now = utc_now()
+    with db.transaction() as conn:
+        attempt = _attempt(conn, attempt_id, link_id)
+        if attempt["state"] not in ASSET_PRE_SEND:
+            raise InvalidOperation("Mídias só são registradas durante o preparo.", code="attempt_state")
+        ref = next((r for r in json.loads(attempt["references_json"]) if r["index"] == seen.index), None)
+        if ref is None or ref["sha256"] != seen.sha256:
+            raise InvalidOperation("Este anexo não é uma imagem desta tentativa.", code="reference_unknown")
+        item, run = _item_run(conn, attempt)
+        flow_project = run["flow_project"]
+        group = media_group(conn, flow_project, seen.sha256)
+        if seen.file_id in {
+            m.file_id for m in group
+        }:  # já conhecida: só confirma (inclui repetir o registro)
+            return record_media(conn, project_id=run["project_id"], flow_project=flow_project, file_id=seen.file_id,
+                                sha256=seen.sha256, origin="enviada", source="anexo", now=now)  # fmt: skip
+        if seen.how in ("reusada", "escolha_manual"):
+            raise InvalidOperation(
+                f"O id {seen.file_id} não é desta imagem no projeto do Flow: um id desconhecido não vira equivalente "
+                "pelo nome nem pelo conteúdo declarado. Nada foi registrado.",
+                code="flow_media_unknown_id",
+            )
+        source = "anexo"
+        if group:  # já existe mídia deste conteúdo: outra cópia só com autorização para ESTA imagem
+            recovery = json.loads(item["recovery_json"] or "{}")
+            grant = (recovery.get("copy_allowed") or {}).get(str(seen.index))
+            if not grant or grant.get("sha256") != seen.sha256 or grant.get("consumed_at"):
+                raise InvalidOperation(
+                    "Esta imagem já está no projeto do Flow e não há autorização (válida e não usada) para subir "
+                    "outra cópia. Nada foi registrado.",
+                    code="flow_copy_not_authorized",
+                )
+            grant.update({"consumed_at": now, "attempt_id": attempt_id, "file_id": seen.file_id})
+            conn.execute(
+                "UPDATE asset_run_items SET recovery_json = ? WHERE id = ?", (dumps(recovery), item["id"])
+            )
+            source = "copia_autorizada"
+        return record_media(conn, project_id=run["project_id"], flow_project=flow_project, file_id=seen.file_id,
+                            sha256=seen.sha256, origin="enviada", source=source, now=now, attempt_id=attempt_id,
+                            flow_title=seen.title)  # fmt: skip
 
 
 def _previous_unsent(conn: sqlite3.Connection, attempt: sqlite3.Row) -> dict | None:
@@ -999,16 +1109,19 @@ def record_event(
             return AssetEventAnswer(ok=True, state="attaching")
         if event.state == "ready_to_send":
             refs = json.loads(attempt["references_json"])
-            seen = sorted(
-                (int(a.get("index", -1)), str(a.get("sha256") or "")) for a in (event.attached or [])
-            )
-            wanted = sorted((r["index"], r["sha256"]) for r in refs)
-            if seen != wanted:
-                message = (f"As imagens de apoio na caixa não conferem: esperadas {len(wanted)}, confirmadas {len(seen)}. "
-                           "Nada foi enviado; confira a caixa do comando e tente de novo.")  # fmt: skip
+            accepted = {
+                r["index"]: {m.file_id for m in media_group(conn, run["flow_project"], r["sha256"])}
+                for r in refs
+            }
+            problems = attachment_problems(refs, event.attached or [], accepted)
+            if problems:
+                message = ("Os anexos na caixa não conferem com o pacote: " + "; ".join(problems)
+                           + ". Nada foi enviado; a caixa é esvaziada antes do próximo item.")  # fmt: skip
                 _finish(conn, attempt, "error", message, now, stage="anexos",
-                        pause="Imagens de apoio não confirmadas no Flow. Nada foi enviado.")  # fmt: skip
+                        pause="Anexos não conferidos no Flow. Nada foi enviado.")  # fmt: skip
                 return AssetEventAnswer(ok=False, state="error", abort=True, message=message)
+            for a in event.attached or []:
+                mark_found(conn, run["flow_project"], a["file_id"], now)
             reason = _problems(conn, store, run["project_id"], export, export.items.get(item["item_code"]))
             if reason:
                 _block(conn, item, attempt_id, reason, now)

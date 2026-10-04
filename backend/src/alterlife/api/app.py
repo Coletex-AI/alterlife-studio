@@ -80,6 +80,7 @@ from ..domain.asset_queue import (
     AssetEvent,
     AssetEventAnswer,
     AssetItemAction,
+    AssetMediaSeen,
     AssetNextAction,
     AssetProbe,
     AssetRecheck,
@@ -178,7 +179,6 @@ from ..domain.prompts import (
     DurationDecision,
     EssentialsUpdate,
     FlowReferencesUpdate,
-    VideoReferencesUpdate,
     PromptCreate,
     PromptRefresh,
     PromptRevisionEntry,
@@ -188,6 +188,7 @@ from ..domain.prompts import (
     ProposalAccept,
     ProposalImportResult,
     ProposalView,
+    VideoReferencesUpdate,
 )
 from ..domain.sounds import (
     SoundAnnotationCreate,
@@ -2514,6 +2515,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )  # fmt: skip
     def bridge_asset_event(attempt_id: str, body: AssetEvent, request: Request) -> AssetEventAnswer:
         return asset_queue.record_event(db, store, linked(request), attempt_id, body)
+
+    @app.post(
+        "/api/ponte/pacotes/tentativas/{attempt_id}/midia-flow", tags=["ponte da extensão"],
+        response_model=FlowMediaView, operation_id="bridge_asset_flow_media", responses=ERRORS,
+        summary="Anexo confirmado na caixa: a mídia do Flow (id do anexo) — subida agora ou reusada (conferida)",
+    )  # fmt: skip
+    def bridge_asset_flow_media(attempt_id: str, body: AssetMediaSeen, request: Request) -> FlowMediaView:
+        return asset_queue.record_flow_media(db, linked(request), attempt_id, body)
 
     @app.post(
         "/api/ponte/pacotes/filas/{run_id}/leitura", tags=["ponte da extensão"], response_model=AssetRunView,

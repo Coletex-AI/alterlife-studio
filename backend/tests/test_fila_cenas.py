@@ -110,6 +110,11 @@ def _send(ext, task, seen, cost):
     assert _event(ext, task, "sent", message="aceito pelo Enter confiável")["ok"]
 
 
+def _anexo(ref) -> str:
+    """Id simulado da mídia no Flow: um por conteúdo (no Flow, o mesmo id nunca é de duas imagens)."""
+    return f"anexo-{ref['sha256'][:12]}"
+
+
 def _prepare(ext, task, seen, cost):
     assert _event(ext, task, "checking")["ok"]
     assert _event(ext, task, "attaching", settings_seen=seen, agent_on=False, cost_credits=cost)["ok"]
@@ -118,7 +123,14 @@ def _prepare(ext, task, seen, cost):
         data = ext.client.post(ref["url"], headers=ext.headers()).content
         assert hashlib.sha256(data).hexdigest() == ref["sha256"]
         attached.append({"index": ref["index"], "sha256": ref["sha256"], "name": ref["upload_name"],
-                         "file_id": f"anexo-{ref['index']}", "slot": ref["slot"]})  # fmt: skip
+                         "file_id": _anexo(ref), "slot": ref["slot"], "position": ref["index"]})  # fmt: skip
+        known = {m["file_id"] for m in ref["known_media"]}
+        file_id = _anexo(ref)
+        how = "reusada" if file_id in known else "enviada"
+        seen = ext.post(f"pacotes/tentativas/{task['attempt_id']}/midia-flow", {
+            "index": ref["index"], "sha256": ref["sha256"], "file_id": file_id, "title": ref["upload_name"],
+            "how": how})  # fmt: skip
+        assert seen.status_code == 200, seen.text
     assert _event(ext, task, "ready_to_send", attached=attached)["ok"]
 
 
@@ -126,7 +138,7 @@ def _results(ext, task, key, text):
     url = f"pacotes/tentativas/{task['attempt_id']}/resultados"
     seen = {"key": key, "edit_id": "ed-1", "file_id": "arq-1", "history_text": text,
             "history_ref_count": len(task["references"]),
-            "history_ref_ids": [f"anexo-{r['index']}" for r in task["references"]]}  # fmt: skip
+            "history_ref_ids": [_anexo(r) for r in task["references"]]}  # fmt: skip
     decision = ext.post(url, {"results": [seen], "done": True}).json()
     assert decision["decision"] == "download", decision
     return decision

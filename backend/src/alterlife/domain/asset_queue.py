@@ -229,6 +229,28 @@ class AssetRunView(BaseModel):
     updated_at: str
 
 
+class KnownMedia(BaseModel):
+    """Mídia do mesmo conteúdo já no projeto do Flow (id lido num anexo ou num resultado)."""
+
+    file_id: str
+    title: str | None = None
+    origin: Literal["gerada", "enviada"]
+    preferred: bool
+
+
+class AssetMediaSeen(BaseModel):
+    """Anexo confirmado na caixa: a mídia do Flow (id lido no anexo) e como entrou."""
+
+    index: int = Field(ge=0)
+    sha256: str = Field(min_length=64, max_length=64)
+    file_id: str = Field(min_length=4, max_length=80)
+    title: str | None = Field(default=None, max_length=300)
+    how: Literal["enviada", "reusada", "escolha_manual"] = Field(
+        description="enviada: subida NESTA tentativa (primeira vez ou cópia autorizada); reusada: candidata do "
+        "seletor com id do grupo; escolha_manual: incluída à mão pela pessoa (id do grupo)."
+    )
+
+
 class AssetBridgeReference(BaseModel):
     index: int
     entity_name: str
@@ -242,6 +264,18 @@ class AssetBridgeReference(BaseModel):
     slot: Literal["inicio", "fim"] | None = Field(
         default=None, description="Vídeo em Frames: o espaço da caixa (Início ou Fim) onde a imagem entra."
     )
+    known_media: list[KnownMedia] = Field(
+        default_factory=list,
+        description="Mídias deste conteúdo já no projeto do Flow (a preferida primeiro).",
+    )
+    search_terms: list[str] = Field(
+        default_factory=list, description="Termos digitados pela pessoa para buscar."
+    )
+    copy_allowed: bool = Field(
+        default=False,
+        description="Subir uma cópia nova desta imagem foi autorizado (registrado, ainda não usado).",
+    )
+    manual_pick: bool = Field(default=False, description="Esperar a pessoa incluir à mão (o id é conferido).")
 
 
 class AssetBridgeTask(BaseModel):
