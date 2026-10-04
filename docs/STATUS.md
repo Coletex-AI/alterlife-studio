@@ -35,6 +35,40 @@ dispositivo registrados como limitações).
 
 ## Etapa atual
 
+### Etapa 1 — R1-F: clique de fallback conferido (revisão Codex de `4157cce`) — IMPLEMENTADO, testado em simulação (04/10/2026, noite)
+
+Fonte: `entrega-claude/REVISAO-CORRECOES-R1-R2-4157cce-2026-10-04.md`. Reprodução do Codex em
+`pesquisa/etapa1-reuso/revisao-codex/codex-revisao-r1-fallback.test.ts`. O Codex confirmou a R2 em simulação.
+
+**O que é cada coisa:**
+- **Implementado:** sim.
+- **Verificado em simulação:** sim.
+- **Observado no Flow real:** **não**.
+
+Banco real não migrado, nada enviado ao Flow, sem push. Commit local `7e1edab` (extensão `.24`).
+
+- **A lacuna:** depois de um Enter sem sinal de aceite, a extensão podia clicar em “Iniciar geração” comparando só a
+  quantidade de anexos. Uma imagem trocada durante a espera passava pelo clique.
+- **A correção:**
+  - antes do clique de fallback, a extensão relê os anexos (ids, posições e funções) e compara com o pacote;
+  - se mudaram depois do Enter, **não clica**;
+  - como o Enter já tinha sido tentado, o resultado é **incerto**, não “nada enviado”. O painel não limpa a caixa nem
+    registra “não aceito”: procura o resultado sem reenviar, e a tentativa fica incerta se nada aparecer;
+  - a igualdade usada para o clique e para concluir “não aceito” passou a comparar também os ids, posições e funções;
+  - caixa intacta: o clique de fallback continua; aceite logo depois do Enter: nenhum clique.
+- **Regressões novas:**
+  - `frontend/tests/extensao-direto.test.ts`: 5 casos (troca de id, inversão, Início/Fim trocados, caixa intacta, aceite
+    após o Enter). **Contra o `direto.js` anterior, os 3 de divergência falham** (o clique acontecia); os 2 de controle
+    passam nas duas versões.
+  - `scripts/tests/flow-envio-final-painel.test.cjs`: 1 caso (incerto: procura, sem “não aceito” e sem limpar).
+- **Testes executados:**
+  - interface: **273** (30 arquivos), typecheck limpo;
+  - painel (Node): **17**;
+  - sintaxe da extensão ok.
+  - O backend não mudou desde `d057e0c` (689 passaram naquela execução) e não foi rodado de novo.
+- **Para usar:** quando Coletex decidir, `scripts\start.ps1` migra o banco real para a v30 (com backup), e a extensão
+  deve ser recarregada na versão `.24`. Inspeção sem envio, migração de uso e teste real autorizado seguem separados.
+
 ### Etapa 1 — correções R1 e R2 da revisão Codex de `5b4060c` — IMPLEMENTADAS, testadas em simulação (04/10/2026, noite)
 
 Fonte: `entrega-claude/REVISAO-ENTREGA-ETAPA1-5b4060c-2026-10-04.md`. Reproduções do Codex em
