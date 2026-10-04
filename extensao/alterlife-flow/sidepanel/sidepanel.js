@@ -624,17 +624,57 @@
         await eventoPacote(tarefa, "error", { message: `A imagem de apoio “${ref.entity_name}” chegou diferente da do pacote.` });
         return;
       }
-      refs.push({ index: ref.index, sha256: ref.sha256, name: ref.upload_name, slot: ref.slot || null, dataUrl: await paraDataUrl(bytes, sniffMime(bytes)) });
+      refs.push({
+        index: ref.index, sha256: ref.sha256, name: ref.upload_name, slot: ref.slot || null,
+        dataUrl: await paraDataUrl(bytes, sniffMime(bytes)),
+        // Reuso (04/10/2026): as mídias deste conteúdo já no projeto do Flow, os termos digitados, a cópia autorizada
+        // e a escolha à mão — a extensão confere o id do anexo e nunca sobe com mídia conhecida não localizada.
+        known_media: ref.known_media || [], search_terms: ref.search_terms || [],
+        copy_allowed: !!ref.copy_allowed, manual_pick: !!ref.manual_pick,
+      });  // prettier-ignore
+      if (ref.manual_pick) {
+        mostrarTarefa(tarefa, `Inclua à mão, na caixa do Flow, a imagem “${ref.entity_name}” (o id do anexo é conferido; até 5 min).`);
+      }
     }
     const preparo = await naAba(flow.aba, { type: "AL_DIR_PREPARE", text: tarefa.text, refs });
+    // Cada anexo confirmado é registrado no estúdio — também os que entraram antes de uma falha, para que uma retomada
+    // não suba de novo a mesma imagem.
+    const registrarMidias = async (lista) => {
+      for (const a of lista || []) {
+        try {
+          await chamar(`/api/ponte/pacotes/tentativas/${tarefa.attempt_id}/midia-flow`, {
+            json: { index: a.index, sha256: a.sha256, file_id: a.file_id, title: a.titulo || null, how: a.como },
+          });
+        } catch (e) {
+          registrar(`${tarefa.file_prefix}: o estúdio não registrou a mídia da imagem ${a.index + 1} — ${e.message}`, "aviso");
+          if (preparo.ok) throw e;
+        }
+      }
+    };
     if (!preparo.ok) {
+      await registrarMidias(preparo.attached);
+      if (preparo.nao_localizada) {
+        await eventoPacote(tarefa, "not_located", { not_located: preparo.nao_localizada, message: preparo.error });
+        situacao(`${tarefa.file_prefix}: ${preparo.error}. Nada foi enviado; veja as saídas na Fila do Flow.`, "aviso");
+        mostrarTarefa(tarefa, "Imagem não localizada nesta busca: nada enviado. Escolha a saída na Fila do Flow.");
+        return;
+      }
       await eventoPacote(tarefa, "error", { message: preparo.error || "Não consegui preparar a caixa do comando." });
+      return;
+    }
+    try {
+      await registrarMidias(preparo.attached);
+    } catch (e) {
+      await eventoPacote(tarefa, "error", { message: `O estúdio recusou um anexo: ${e.message}` });
       return;
     }
     const comoEntrou = preparo.attached.map((a) => `${a.name}: ${a.metodo}`).join("; ");
     const t = preparo.texto || {};
     registrar(`${tarefa.file_prefix}: ${preparo.attached.length} imagem(ns) de apoio na caixa, carregada(s) (${comoEntrou}); texto por ${t.como || "colar"}, ${t.editor || "conferido na tela"}; “Iniciar geração” habilitado.`, "ok");
-    const anexos = preparo.attached.map((a) => ({ index: a.index, sha256: a.sha256, name: a.name, file_id: a.file_id, metodo: a.metodo }));
+    const anexos = preparo.attached.map((a) => ({
+      index: a.index, sha256: a.sha256, name: a.name, file_id: a.file_id, metodo: a.metodo, como: a.como,
+      position: a.posicao, slot: a.slot,
+    }));  // prettier-ignore
     if (!(await eventoPacote(tarefa, "ready_to_send", { attached: anexos })).ok) return;
 
     // Custo com os anexos na caixa e linha de base da grade, imediatamente antes do aviso (vídeo: leitura nova do menu).
@@ -804,9 +844,10 @@
             break;
           }
           detalhes[key] = d;
+          const titulo = (r.novos || []).find((n) => n.key === key)?.titulo || null;
           resultados.push({
             key, loaded: true, edit_id: d.edit_id, file_id: d.file_id, history_text: d.history_text,
-            history_ref_count: d.history_ref_count, history_ref_ids: d.history_ref_ids,
+            history_ref_count: d.history_ref_count, history_ref_ids: d.history_ref_ids, title: titulo,
           });  // prettier-ignore
         }
         if (todos) decisao = await relatar(tarefa, { results: resultados, done: true });

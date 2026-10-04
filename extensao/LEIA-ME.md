@@ -3,7 +3,7 @@
 | Pasta | O que é |
 | --- | --- |
 | [`original/ELTON-FLOW-v1.5.3/`](original/ELTON-FLOW-v1.5.3/) | Cópia **intacta** da ELTON FLOW 1.5.3, de [Elton Machado](https://www.youtube.com/@eltonmachadoIA), como veio no pacote do usuário (`integracao-flow-1.5.3-para-claude.zip`). Os SHA-256 de cada arquivo estão em [`original/ELTON-FLOW-v1.5.3.sha256`](original/ELTON-FLOW-v1.5.3.sha256) e o `.gitattributes` guarda os bytes como estão. Não é a pasta "v2" do usuário (aquela é a versão 1.3.4). |
-| [`alterlife-flow/`](alterlife-flow/) | **AlterLife Flow 1.5.3-alterlife.21**: versão adaptada, num lugar separado, que fala com o estúdio. É a que se instala para usar a fila e a inspeção da tela. |
+| [`alterlife-flow/`](alterlife-flow/) | **AlterLife Flow 1.5.3-alterlife.22**: versão adaptada, num lugar separado, que fala com o estúdio. É a que se instala para usar a fila e a inspeção da tela. |
 
 **Navegador:** por enquanto, o caminho é a extensão no **Microsoft Edge**, onde a conta do Flow já está logada.
 - **CDP fora:** o Google recusa o login no perfil separado do Chrome que o modo CDP pede.
@@ -107,6 +107,38 @@ vincular de novo.
    ou peça **Nova tentativa** e clique em **Continuar**.
 8. Um envio em andamento fica com quem o enviou. Se a extensão (ou o Chrome) que enviou sumiu, **Procurar de novo**
    libera a busca para outro consumidor da mesma fila, sem reenviar.
+
+## Reuso das imagens já no Flow e vídeo em Elementos — versão 1.5.3-alterlife.22 (04/10/2026)
+
+**Situação:** implementado e testado só em simulação (DOM simulado e painel com dependências simuladas). **Não
+observado no Flow real.** Nada foi gerado nem enviado para validar esta versão.
+
+- **Sem cópias repetidas.**
+  - Antes, a fila procurava a imagem pelo nome do arquivo do estúdio. A imagem gerada no Flow tem outro título, então
+    a fila não a achava e subia uma cópia.
+  - Agora o estúdio manda, para cada imagem, as **mídias já conhecidas** naquele projeto do Flow: a original gerada e
+    as cópias.
+  - A extensão busca no “+” pelo título, inclui a candidata, **lê o id do anexo** e só aceita id dessa imagem.
+  - Candidata errada: a caixa é esvaziada (“Apagar comando”) e refeita, conferindo cada id de novo. Limite de 5
+    candidatas e 5 reconstruções.
+  - O seletor do Flow não mostra o id (inspeções de 04/10); por isso a conferência é no anexo.
+- **Não localizada nesta busca.**
+  - Quando a imagem é conhecida e não é achada, **nada sobe e nada é enviado**. O item pausa com o motivo: limite,
+    sem título, sem candidata, nenhuma confere, falha de leitura ou escolha manual.
+  - Na Fila do Flow há quatro saídas:
+    - **Procurar de novo**, com termo digitado;
+    - **Escolher no Flow**: você inclui à mão na caixa (até 5 min) e o id é conferido;
+    - **Subir uma cópia nova**: vale uma vez, para aquela imagem;
+    - **Pular**.
+- **Primeira vez:** imagem sem mídia conhecida no projeto do Flow sobe como antes. O id lido no anexo é registrado no
+  estúdio, e a próxima vez já reusa.
+- **Antes de qualquer envio:** o estúdio confere a lista completa de anexos (id, função Início/Fim/elemento, posição e
+  ordem). Qualquer diferença impede o envio.
+- **Resultados:** o título do bloco na grade vai junto. A imagem gerada passa a ser mídia conhecida daquele conteúdo.
+- **Vídeo:** o modo (Elementos, o padrão, ou Frames) vem do pacote. Em Elementos, o primeiro anexo é o quadro inicial
+  aprovado.
+- **Ainda não conferidos (inspeção só de leitura pendente):** retirar um único anexo (hoje a caixa inteira é refeita)
+  e reler no editor o título de uma mídia renomeada (hoje, use o termo digitado).
 
 ## Fila de pacotes de imagens (modo direto do Flow) — versão 1.5.3-alterlife.7 (vale na .8)
 
