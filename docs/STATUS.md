@@ -35,6 +35,38 @@ dispositivo registrados como limitações).
 
 ## Etapa atual
 
+### Piloto 06–08 completo no Flow real e montado em 720p (04/10/2026, ~00h) — ENTREGUE
+
+**Autonomia dada por Coletex** para completar o piloto, revisar e gerar o vídeo final. As aprovações abaixo são do
+agente (instância 8799), com nota e ressalvas; a revisão artística de Coletex continua pendente.
+
+- **Escopo:** cenas 06–08, as únicas com roteiro de produção aprovado entre as 41 do projeto. As outras 38 exigem
+  roteiro, imagens e cerca de 15 créditos de vídeo cada; ficam para depois de roteiro, atuação e continuidade.
+- **Flow real, extensão .19, sem intervenção:**
+  - quadros iniciais 06+08: pacote `c53ca9`, fila `b4a23cb8`, ~2 min;
+  - quadros finais 06+08, cada um partindo do inicial aprovado: pacote `cc8800`, fila `c35d05dc`;
+  - vídeos 06+08 (Omni 1.1 Flash, Frames, 720p, 10 s): pacote `1bd40d`, fila `e96ef2d8`. A troca Imagem→Vídeo foi
+    automática; o rótulo de 15 créditos foi conferido; Início e Fim foram conferidos no histórico. Os vídeos foram
+    baixados por “Baixar mídia → 720p Tamanho original” e importados com contrato (720×1280, 10,01 s, com áudio), em
+    ~3 min, **sem retorno manual à grade**. Isso valida o caminho completo da .19.
+- **Aprovados:**
+  - cena 06: quadros `1e2fa912` e `c9ad6e7c`, vídeo `496eb4e8`;
+  - cena 07: vídeo `21dcb200`;
+  - cena 08: quadros `ef1bacdc` e `4b27b3a1`, vídeo `fdae5c5e`.
+  - Ressalvas registradas: fala e sincronia não conferidas (vale o áudio original); braços marrom-pele na 07; olhares
+    do quadro final da 08.
+- **Áudio:** política “mudo” (vale o original) também no vídeo da 07, que entrou com “preserve” por ter sido importado à
+  mão.
+- **Montagem 720p (fora do estúdio):** `pesquisa/piloto-06-08/montar.py` lê pela API os vídeos aprovados e os tempos
+  das cenas, ajusta cada clipe à duração planejada (corta ou segura o último quadro, sem acelerar) e usa o áudio
+  original. Conferência pelo ffprobe: **720×1280, 30,17 s** (esperado 30,21 s), AAC 48 kHz.
+- **Entrega:** `C:\Users\Coletex\Desktop\AlterLife Studio\entrega-piloto-06-08\`, com o vídeo final, as cenas (quadros,
+  vídeo, textos exatos dos pacotes, imagens de apoio, índice com aprovações), os scripts, o LEIA-ME e o plano visual
+  atualizado (`entrega-claude/PLANO-VISUAL-ALTERLIFE.html`; a versão anterior foi guardada).
+- **Achado para a próxima etapa:** o cenário muda entre as cenas 06, 07 e 08, porque o “Onde” de cada cena vem da
+  leitura do original. Pede uma continuidade de cenário (bíblia de continuidade).
+- **Créditos de vídeo do piloto:** 45 (07, 06 e 08, 15 cada).
+
 ### Extensão 1.5.3-alterlife.19 — integração das .16–.18 (Codex) e volta sozinha do editor à grade (03/10/2026, 23:20 local)
 
 - **Revisado e integrado (Claude):** as mudanças locais do Codex (.16–.18): busca de vídeo só entre blocos de vídeo,
@@ -47,8 +79,9 @@ dispositivo registrados como limitações).
 - **Executado:** 9 regressões do painel (Node, 1 nova), 14 testes da extensão no DOM simulado (1 novo), interface
   completa e typecheck (ver o commit). **No Flow real: ainda não validado** — o próximo vídeo real é a validação
   (não dá para repetir o download da 07 pela fila: os resultados dela já estão conferidos e importados).
-- **Dois vídeos da cena 07 no estúdio:** `21dcb200` (baixado à mão por Coletex, importado pelo agente) e
-  `AL-c18ec7-B07_tentativa2.mp4` (pela fila). Os arquivos diferem (SHA-256 diferente). A revisão escolhe um.
+- **Correção (04/10, 00h):** há **um só** vídeo da cena 07 (`21dcb200`). O arquivo que a fila baixou é idêntico, no
+  SHA-256, ao baixado à mão por Coletex; o estúdio ligou a tentativa ao mesmo resultado, sem duplicar. O registro
+  anterior, que falava em dois arquivos diferentes, estava errado.
 
 ### Vídeo da cena 07 baixado e importado no Flow real — .18 (03/10/2026, 23:04 local)
 
