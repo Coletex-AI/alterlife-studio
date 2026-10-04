@@ -35,6 +35,26 @@ dispositivo registrados como limitações).
 
 ## Etapa atual
 
+### Etapa 1 — rodada de correções R1/R2 ENCERRADA em simulação (04/10/2026, noite)
+
+O Codex conferiu os commits até `0af63ef`: `entrega-claude/REVISAO-R1-G-0af63ef-2026-10-04.md`. Coletex encerrou a
+rodada.
+
+| Rodada | Situação | Detalhe |
+| --- | --- | --- |
+| R1 | Implementada, verificada em simulação | Conferência final dos anexos. |
+| R2 | Implementada, verificada em simulação | Revalidação do pacote e dos quadros fixados na autorização. |
+| R1-F | Implementada, verificada em simulação | Clique de fallback conferido. |
+| R1-G | Implementada, verificada em simulação | Incerteza preservada na procura e na retomada. |
+
+- **Não observado no Flow real.** Não foi simulada uma interrupção física do navegador ou do processo no Windows.
+- **Banco real:** continua na versão 29, sem migração.
+- **Extensão:** `1.5.3-alterlife.25`.
+- **Próximo passo:** Coletex avalia a navegação, e o recorte de layout é consolidado com o Codex antes de qualquer
+  implementação no produto.
+- **Etapas separadas, que dependem de decisão de Coletex:** inspeção no Flow sem envio, migração de uso com backup
+  (`scripts\start.ps1`) e teste real. Nada é iniciado por causa deste encerramento.
+
 ### Etapa 1 — R1-G: incerteza depois do Enter preservada na procura e na retomada (revisão Codex de `2954e8c`) — IMPLEMENTADO, testado em simulação (04/10/2026, noite)
 
 Fonte: `entrega-claude/REVISAO-R1-F-2954e8c-2026-10-04.md`. Reprodução do Codex:
