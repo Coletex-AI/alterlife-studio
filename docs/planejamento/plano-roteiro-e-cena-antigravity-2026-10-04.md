@@ -1,7 +1,10 @@
 # Plano — Visão Geral do Roteiro e Área de Trabalho da Cena (protótipo Antigravity rev. 4) — 04/10/2026
 
-> **Situação:** plano, **não implementado**. Aguarda a avaliação de Coletex e as decisões da seção 2.
-> Nada foi gerado nem enviado ao Flow, `scripts/start.ps1` não foi rodado e o banco real continua na v29.
+> **Situação (04/10/2026, noite):** Coletex aprovou L1, L2, L3, L5, L6 e L7 como recomendadas e a consulta de L4 com
+> os cuidados de `entrega-claude/REVISAO-PLANO-ANTIGRAVITY-9bf103a-2026-10-04.md` (seção 2.1). Implementação em
+> sequência autorizada. O estúdio real na 8742 fica como está: sem reiniciar, sem migrar o banco (v29), sem enviar ao
+> Flow, sem gerar mídia. A interface nova é compilada fora de `frontend/dist` (a 8742 serve essa pasta) e conferida
+> numa cópia nova dos dados na 8797.
 
 **Fontes:**
 - `entrega-claude/RECORTE-ANTIGRAVITY-ROTEIRO-CENA-PARA-CLAUDE-2026-10-04.md` (recorte consolidado);
@@ -47,6 +50,34 @@ troca de cena, a faixa do modo, o banner do próximo passo e duas colunas de car
 | L5 | **Onde fica a Visão Geral.** O protótipo tem abas próprias. O estúdio tem o menu do projeto (Estúdio, Esteira, Cena, História…). | Área nova “Roteiro” no menu do projeto, ao lado de “Cena”. O menu atual fica. |
 | L6 | **Tema.** O protótipo só tem o escuro; o estúdio tem claro, escuro e sistema. | Reproduzir o protótipo no tema escuro com os tokens do estúdio e manter a mesma hierarquia no claro. Alternativa: fixar o escuro nessas duas telas. |
 | L7 | **Status da 04 e outras.** O protótipo diz “Sem pacote para o Flow”. O estúdio, desde a etapa 1, diz “Aguarda o quadro inicial aprovado”, com o pacote do quadro já montado. | Usar o estado real da Esteira (vocabulário do estúdio) nos filtros e na tabela. Os rótulos do protótipo valem onde coincidem. |
+
+Decisão de Coletex (04/10/2026): L1, L2, L3, L5, L6 e L7 aprovadas como recomendadas; L4 aprovada com os ajustes abaixo.
+
+### 2.1 L4 — última tentativa por operação e ocorrências históricas (ajustes do Codex, aprovados)
+
+- **Consulta só de leitura e agregada** (`GET /api/projects/{id}/flow-occurrences`): uma chamada para todas as cenas,
+  sem uma espera por linha, sem gravar nada e sem tocar nas regras R1/R2/R1-F/R1-G.
+- **Por operação, não por cena:** quadro A (pacote de imagem com quadro `inicio`), quadro B (`fim`) e vídeo
+  (`scene_video`); a imagem antiga da cena (pacote de imagem sem quadro) fica como operação própria. Uma tentativa
+  mais nova do B não substitui a última do vídeo.
+- **Pertencimento por ids:** cena pelo `block_id` do item no pacote gravado (nunca pelo título ou pela posição na
+  tela); cada linha traz a fila, o pacote (código e id), o item, a revisão do texto, a tentativa (número e id), a data
+  e a origem da fila.
+- **Duas listas separadas:**
+  - `last`: a última tentativa de cada operação, com o estado como está;
+  - `history`: as ocorrências que merecem registro (o Flow recusou ou falhou, incerto, erro com possível gasto, não
+    aceito, não localizada, Enter incerto), consultáveis mesmo depois de uma tentativa bem-sucedida.
+- **Sem classificação inventada:** `failed` continua “o Flow recusou ou falhou”, com a mensagem e o motivo gravados,
+  sem virar “recusa de conteúdo”.
+- **Enter incerto:** a tentativa em `sending` com `stage = enter_incerto` sai como incerta (`enter_incerto`) e mantém
+  `may_have_spent`; a tela não oferece reenvio nem diz “nada enviado” a partir desse resumo.
+- **Falha antiga não bloqueia:** o banner continua mostrando o próximo passo real da Esteira; o histórico aparece em
+  contexto próprio (no card de mídia e num filtro “Com ocorrência no Flow”, que consulta o histórico). O filtro que
+  olha só a última tentativa se chama “Última tentativa com problema”.
+- **Casos verificados:** falha antiga seguida de sucesso; quadro mais recente que a tentativa de vídeo; sem tentativa;
+  envio em andamento com Enter incerto.
+- **Medição:** linha de base de Cena e Esteira medidas separadamente, nas mesmas condições (cópia nova na 8797), antes
+  e depois.
 
 Sem decisão (seguem o recorte):
 - **Quadro B:** em Elementos aparece “dispensável/sob demanda” e não bloqueia; em Frames aparece “obrigatório”. Um B
@@ -111,6 +142,6 @@ As regras não mudam:
   - trocar modo ou cena não altera pacotes, aprovações nem a escolha de extras.
 - **Operações:** cada uma da seção 3 alcançável e funcionando (testes da interface atualizados, não apagados).
 - **Regras:** R1/R2/R1-F/R1-G intactas (suítes do backend, da extensão e do painel passando).
-- **Tempo:** abrir a cena não fica mais lento que a medida da etapa 1 (a Esteira leva cerca de 6 s nos dados da
-  novela).
+- **Tempo:** abrir a cena e a Esteira não fica mais lento que a linha de base medida no passo 1, cada uma separada e
+  nas mesmas condições (os cerca de 6 s citados antes não são medição nova). A consulta de L4 é uma chamada só.
 - **Registro:** em cada entrega, o que foi implementado, o que foi verificado em simulação e o que falta aceitar.
