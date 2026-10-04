@@ -35,6 +35,41 @@ dispositivo registrados como limitações).
 
 ## Etapa atual
 
+### Identidade Dramatika Studio na cópia (04/10/2026, noite)
+
+Coletex aprovou a apresentação do Roteiro na cópia e pediu a identidade **Dramatika Studio**: logo, nome, slogan e
+cores, a partir de `entrega-claude/identidade-dramatika-2026-10-04/README.md`. Commit local `4bf6ba1`, sem push. A
+organização do Roteiro e a Área da Cena continuam iguais; só as cores mudaram.
+
+**O que mudou na interface:**
+
+- **Cabeçalho:** o símbolo vai num chip carvão, com o nome e o slogan (“Crie a história. Dirija cada detalhe.”) como
+  texto real. Leva também uma luz âmbar/vinho discreta.
+- **Página Projetos:** marca completa sobre um painel carvão.
+- **Título e ícones:** título da aba “… · Dramatika Studio”; favicons e ícone do celular com o símbolo.
+- **Paleta:** aplicada pelos tokens compartilhados nos temas escuro e claro (“sistema” resolve para um dos dois),
+  inclusive na Área da Cena e no Roteiro. Os estados semânticos ficaram como estavam. Detalhes e contrastes em
+  `docs/design/direcao-visual.md`.
+- **Nada interno renomeado:** pastas, ids, API e a extensão “AlterLife Flow” ficam como estão.
+- **Correção de largura:** `.page` passou a ter coluna `minmax(0, 1fr)`. Com isso, a Esteira não rola mais para o lado
+  no celular. Antes chegava a 414 px em 390, também na interface anterior.
+
+**Conferência na cópia (8797):**
+
+- **Capturas** em `pesquisa/roteiro-cena-antigravity/capturas-dramatika/`: Projetos, Roteiro, Cena 07, Esteira e Fila;
+  no computador (1440) e no celular (390); nos temas escuro e claro. O console não teve erros.
+- **Largura** (`16-largura-celular.py`): nenhuma página rola para o lado no tablet (1024). No celular, todas cabem
+  menos duas, e as duas já transbordavam na interface anterior (conferido com ela num servidor temporário):
+  - **Estúdio:** 409 px em 390;
+  - **Produção:** 834 px em 390.
+
+  Ficam como pendência fora desta etapa.
+- **Teclado** (`06-teclado.py`): filtros, “Abrir área”, modo e histórico; o foco fica dentro do diálogo e volta ao
+  botão; o filtro continua ao voltar.
+- **Testes:** interface 299, typecheck ok.
+- **Banco:** a cópia continua na v31 (1671 linhas de histórico) e o banco real na v29 (1634). Nenhum pacote foi
+  montado, nada foi feito no Flow e a 8742 não foi reiniciada.
+
 ### Abertura do Roteiro e sinopse da adaptação — implementadas na cópia (04/10/2026, noite)
 
 Coletex aprovou a frase de abertura, a sinopse da adaptação e a direção da leitura consolidada
