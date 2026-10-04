@@ -28,6 +28,15 @@ export function Projects({ onOpen }: Props) {
 
   return (
     <div className="page">
+      <section className="brand-hero" aria-label="Dramatika Studio">
+        <img
+          src="/dramatika-marca-240.png"
+          srcSet="/dramatika-marca-240.png 1x, /dramatika-marca-480.png 2x"
+          alt="Dramatika Studio — Crie a história. Dirija cada detalhe."
+          width={190}
+          height={190}
+        />
+      </section>
       <header className="page-header">
         <div>
           <h1>Projetos</h1>

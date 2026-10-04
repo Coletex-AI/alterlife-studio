@@ -18,7 +18,10 @@
   min-height: 56px;
   padding: var(--space-2) var(--space-6);
   border-bottom: 1px solid var(--border);
-  background: var(--surface-1);
+  background:
+    radial-gradient(420px 120px at 0% 0%, rgba(228, 164, 72, 0.1), transparent 70%),
+    radial-gradient(520px 140px at 100% 0%, rgba(74, 23, 32, 0.18), transparent 70%),
+    var(--surface-1);
 }
 .brand {
   display: inline-flex;
@@ -33,14 +36,36 @@
 .brand:hover {
   color: var(--text);
 }
+/* Dramatika Studio: o símbolo (cobre/champanhe, raster com transparência) fica sempre sobre um chip carvão, legível
+   nos temas claro e escuro; nome e slogan são texto da interface (não a imagem comprimida da marca). */
 .brand__mark {
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 8px;
-  background: var(--accent);
-  color: var(--on-accent);
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: #1c1b19;
+  box-shadow: inset 0 0 0 1px rgba(232, 197, 142, 0.25);
+}
+.brand__mark img {
+  display: block;
+  width: 26px;
+  height: 26px;
+}
+.brand__text {
+  display: grid;
+  line-height: 1.15;
+}
+.brand__name {
+  font-size: 16px;
+  letter-spacing: 0.01em;
+}
+.brand__slogan {
+  color: var(--text-muted);
+  font-size: 11.5px;
+  font-weight: 500;
+  font-style: italic;
+  letter-spacing: 0;
 }
 .topnav {
   display: flex;
@@ -182,6 +207,9 @@ a.flow-status:hover {
 /* ------------------------------------------------------------ páginas */
 .page {
   display: grid;
+  /* Coluna que não cresce além da tela: sem isso, um item com conteúdo largo empurrava a página para o lado no
+     celular (a Esteira chegava a 414 px em 390). Tabelas e textos longos rolam ou quebram dentro do próprio bloco. */
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
   gap: var(--space-6);
   width: 100%;
@@ -698,6 +726,11 @@ a.flow-status:hover {
     padding: var(--space-6);
   }
 }
+@media (max-width: 900px) {
+  .brand__slogan {
+    display: none;
+  }
+}
 @media (max-width: 720px) {
   .topbar {
     gap: var(--space-2) var(--space-3);
@@ -766,5 +799,37 @@ a.flow-status:hover {
   }
   .theme-toggle__btn {
     width: 28px;
+  }
+}
+
+/* ------------------------------------------------------------ marca Dramatika Studio */
+:root[data-theme="light"] .topbar {
+  background:
+    radial-gradient(420px 120px at 0% 0%, rgba(200, 138, 74, 0.1), transparent 70%),
+    radial-gradient(520px 140px at 100% 0%, rgba(74, 23, 32, 0.05), transparent 70%),
+    var(--surface-1);
+}
+/* Marca completa onde há espaço (página Projetos): sempre sobre um painel carvão com a luz âmbar/vinho, nos dois
+   temas — o metálico cobre/champanhe foi feito para fundo escuro. A imagem não vai atrás de texto de leitura. */
+.brand-hero {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-4);
+  border: 1px solid #3a332b;
+  border-radius: var(--radius-lg);
+  background:
+    radial-gradient(520px 220px at 15% 0%, rgba(228, 164, 72, 0.14), transparent 70%),
+    radial-gradient(520px 220px at 85% 100%, rgba(74, 23, 32, 0.35), transparent 70%),
+    #100f0e;
+}
+.brand-hero img {
+  display: block;
+  width: 190px;
+  height: auto;
+}
+@media (max-width: 720px) {
+  .brand-hero img {
+    width: 150px;
   }
 }

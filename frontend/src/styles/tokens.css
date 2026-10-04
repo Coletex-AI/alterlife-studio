@@ -1,4 +1,5 @@
-/* Tokens do AlterLife Studio — fonte única de cor, tipografia, espaço, raio, elevação e movimento.
+/* Tokens do Dramatika Studio (identidade aprovada por Coletex em 04/10/2026: carvão quente, marfim, cobre e champanhe;
+   estados semânticos mantidos) — fonte única de cor, tipografia, espaço, raio, elevação e movimento.
    Tema escuro ("grafite") é o padrão; o claro ("papel") é aplicado com data-theme="light" no <html>.
    Contrastes conferidos (WCAG ≥ 4,5:1) — ver docs/design/direcao-visual.md. */
 :root {
@@ -37,31 +38,31 @@
   --z-modal: 40;
 
   /* superfícies */
-  --bg: #0f1217;
-  --bg-atmosphere: radial-gradient(1200px 600px at 10% -10%, rgba(122, 167, 255, 0.07), transparent 60%);
-  --surface-1: #161a21;
-  --surface-2: #1c212a;
-  --surface-3: #252b36;
-  --border: #262c36;
-  --border-strong: #3a4250;
-  --input-bg: #11151b;
-  --overlay: rgba(5, 8, 12, 0.66);
+  --bg: #100f0e;
+  --bg-atmosphere: radial-gradient(1100px 520px at 8% -12%, rgba(228, 164, 72, 0.09), transparent 62%), radial-gradient(900px 480px at 100% -10%, rgba(74, 23, 32, 0.22), transparent 60%);
+  --surface-1: #1c1b19;
+  --surface-2: #25221e;
+  --surface-3: #2e2a25;
+  --border: #3a332b;
+  --border-strong: #514333;
+  --input-bg: #151412;
+  --overlay: rgba(8, 7, 6, 0.7);
   --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.35);
   --shadow-2: 0 8px 24px rgba(0, 0, 0, 0.4);
   --shadow-3: 0 18px 48px rgba(0, 0, 0, 0.55);
 
   /* texto */
-  --text: #e7eaf0;
-  --text-muted: #a3acba;
-  --text-subtle: #8792a2;
+  --text: #f2e6d3;
+  --text-muted: #b9b1a5;
+  --text-subtle: #968d80;
 
   /* destaque e foco */
-  --accent: #7aa7ff;
-  --accent-hover: #9dbdff;
-  --accent-soft: rgba(122, 167, 255, 0.14);
-  --accent-border: rgba(122, 167, 255, 0.45);
-  --on-accent: #0b1220;
-  --focus: #ffd166;
+  --accent: #d58b45;
+  --accent-hover: #e8c58e;
+  --accent-soft: rgba(213, 139, 69, 0.14);
+  --accent-border: rgba(213, 139, 69, 0.5);
+  --on-accent: #17120c;
+  --focus: #e8c58e;
 
   /* estados de revisão */
   --approved: #4ade80;
@@ -84,7 +85,7 @@
 
   /* avisos */
   --info: var(--accent);
-  --info-soft: rgba(122, 167, 255, 0.1);
+  --info-soft: rgba(213, 139, 69, 0.1);
   --warning: var(--stale);
   --warning-soft: rgba(251, 191, 36, 0.1);
   --danger: var(--rejected);
@@ -93,31 +94,31 @@
   --success-soft: rgba(74, 222, 128, 0.1);
 
   /* linha do tempo */
-  --track-bg: #12161c;
-  --speech: #5f7391;
-  --speech-active: #9dbdff;
-  --playhead: #ffd166;
+  --track-bg: #151412;
+  --speech: #8a6a4a;
+  --speech-active: #e8c58e;
+  --playhead: #e8c58e;
 
   /* Roteiro e Área da Cena (protótipo Antigravity rev. 4, aprovado em 04/10/2026): paleta própria no escuro */
-  --ws-card: #162032;
-  --ws-inset: #0f172a;
-  --ws-deep: #0d1523;
-  --ws-code: #06090e;
-  --ws-fold: #090e17;
-  --ws-border: #243047;
-  --ws-border-soft: #1e293b;
-  --ws-border-strong: #334155;
-  --ws-text: #f3f4f6;
-  --ws-text-2: #e2e8f0;
-  --ws-text-3: #cbd5e1;
-  --ws-muted: #94a3b8;
-  --ws-dim: #64748b;
-  --ws-primary: #3b82f6;
-  --ws-primary-hover: #2563eb;
-  --ws-on-primary: #ffffff;
-  --ws-link: #93c5fd;
-  --ws-cyan: #38bdf8;
-  --ws-amber: #f59e0b;
+  --ws-card: #1c1b19;
+  --ws-inset: #171614;
+  --ws-deep: #141311;
+  --ws-code: #0e0d0c;
+  --ws-fold: #121110;
+  --ws-border: #3a332b;
+  --ws-border-soft: #2b2621;
+  --ws-border-strong: #514333;
+  --ws-text: #f2e6d3;
+  --ws-text-2: #eadcc6;
+  --ws-text-3: #d9ccba;
+  --ws-muted: #b9b1a5;
+  --ws-dim: #968d80;
+  --ws-primary: #d58b45;
+  --ws-primary-hover: #e4a448;
+  --ws-on-primary: #17120c;
+  --ws-link: #e8c58e;
+  --ws-cyan: #e8c58e;
+  --ws-amber: #e4a448;
   --ws-ok: #34d399;
   --ws-ok-bg: rgba(16, 185, 129, 0.12);
   --ws-ok-border: #059669;
@@ -130,35 +131,35 @@
   --ws-purple: #c084fc;
   --ws-purple-bg: rgba(168, 85, 247, 0.12);
   --ws-purple-border: #a855f7;
-  --ws-gray-bg: #1e293b;
-  --ws-row-hover: #131c2e;
-  --ws-next-bg: rgba(30, 41, 59, 0.7);
+  --ws-gray-bg: #2b2621;
+  --ws-row-hover: #22201d;
+  --ws-next-bg: rgba(37, 34, 30, 0.85);
 }
 
 :root[data-theme="light"] {
   color-scheme: light;
 
-  --bg: #f6f7f9;
-  --bg-atmosphere: radial-gradient(1200px 600px at 10% -10%, rgba(29, 78, 216, 0.06), transparent 60%);
-  --surface-1: #ffffff;
-  --surface-2: #f3f5f8;
-  --surface-3: #e9edf2;
-  --border: #e3e7ed;
-  --border-strong: #c9d0da;
-  --input-bg: #ffffff;
+  --bg: #f7f3ec;
+  --bg-atmosphere: radial-gradient(1100px 520px at 8% -12%, rgba(200, 138, 74, 0.1), transparent 62%), radial-gradient(900px 480px at 100% -10%, rgba(74, 23, 32, 0.06), transparent 60%);
+  --surface-1: #fffdf9;
+  --surface-2: #f3ede3;
+  --surface-3: #e9e1d4;
+  --border: #e3d9cb;
+  --border-strong: #cdbea9;
+  --input-bg: #fffdf9;
   --overlay: rgba(15, 18, 23, 0.4);
   --shadow-1: 0 1px 2px rgba(15, 23, 42, 0.08);
   --shadow-2: 0 8px 24px rgba(15, 23, 42, 0.12);
   --shadow-3: 0 18px 48px rgba(15, 23, 42, 0.2);
 
-  --text: #141a23;
-  --text-muted: #4d5768;
-  --text-subtle: #5b6677;
+  --text: #1e1914;
+  --text-muted: #574d42;
+  --text-subtle: #6b6052;
 
-  --accent: #1d4ed8;
-  --accent-hover: #1e40af;
-  --accent-soft: rgba(29, 78, 216, 0.08);
-  --accent-border: rgba(29, 78, 216, 0.35);
+  --accent: #9a5520;
+  --accent-hover: #7e4418;
+  --accent-soft: rgba(154, 85, 32, 0.08);
+  --accent-border: rgba(154, 85, 32, 0.35);
   --on-accent: #ffffff;
   --focus: #b45309;
 
@@ -180,14 +181,14 @@
   --needs-soft: #f1f5f9;
   --needs-border: #94a3b8;
 
-  --info-soft: #eef3ff;
+  --info-soft: #fbf1e6;
   --warning-soft: #fffbeb;
   --danger-soft: #fef2f2;
   --success-soft: #f0fdf4;
 
-  --track-bg: #eef1f5;
-  --speech: #7c8ba1;
-  --speech-active: #1d4ed8;
+  --track-bg: #f1eadf;
+  --speech: #a08566;
+  --speech-active: #9a5520;
   --playhead: #b45309;
 
   /* Roteiro e Área da Cena: a mesma hierarquia no claro, com os tons do tema papel */
@@ -204,11 +205,11 @@
   --ws-text-3: #2b3442;
   --ws-muted: var(--text-muted);
   --ws-dim: var(--text-subtle);
-  --ws-primary: #1d4ed8;
-  --ws-primary-hover: #1e40af;
+  --ws-primary: #9a5520;
+  --ws-primary-hover: #7e4418;
   --ws-on-primary: #ffffff;
-  --ws-link: #1d4ed8;
-  --ws-cyan: #0369a1;
+  --ws-link: #9a5520;
+  --ws-cyan: #8a4f1c;
   --ws-amber: #92400e;
   --ws-ok: var(--approved);
   --ws-ok-bg: var(--approved-soft);

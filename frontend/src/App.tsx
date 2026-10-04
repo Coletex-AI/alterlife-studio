@@ -1,4 +1,4 @@
-import { Clapperboard, FolderOpen, Monitor, Moon, Plus, Settings, Sun, type LucideIcon } from "lucide-react";
+import { FolderOpen, Monitor, Moon, Plus, Settings, Sun, type LucideIcon } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { ConfirmProvider, ToastProvider } from "./components/feedback";
 import { FlowStatusIndicator } from "./components/FlowStatus";
@@ -68,7 +68,7 @@ function Shell() {
       project: "Estúdio",
     };
     const areas = { estudio: "Estúdio", esteira: "Esteira", roteiro: "Roteiro", cena: "Cena", historia: "História", biblioteca: "Biblioteca", prompts: "Prompts", analise: "Análise", producao: "Produção", fila: "Fila do Flow" } as const;
-    document.title = `${route.page === "project" ? areas[route.area] : titles[route.page]} · AlterLife Studio`;
+    document.title = `${route.page === "project" ? areas[route.area] : titles[route.page]} · Dramatika Studio`;
     window.scrollTo(0, 0);
   }, [route]);
 
@@ -81,10 +81,14 @@ function Shell() {
       </a>
       <header className="topbar">
         <NavLink to={paths.projects} className="brand">
+          {/* Identidade Dramatika Studio (aprovada em 04/10/2026): o símbolo separado; nome e slogan como texto real. */}
           <span className="brand__mark" aria-hidden="true">
-            <Clapperboard size={16} strokeWidth={2} />
+            <img src="/dramatika-simbolo-64.png" srcSet="/dramatika-simbolo-64.png 1x, /dramatika-simbolo-128.png 2x" alt="" width={26} height={26} />
           </span>
-          <span className="brand__name">AlterLife Studio</span>
+          <span className="brand__text">
+            <span className="brand__name">Dramatika Studio</span>
+            <span className="brand__slogan">Crie a história. Dirija cada detalhe.</span>
+          </span>
         </NavLink>
         <nav className="topnav" aria-label="Principal">
           <NavLink to={paths.projects} className="topnav__link" current={route.page === "projects" || route.page === "project"}>

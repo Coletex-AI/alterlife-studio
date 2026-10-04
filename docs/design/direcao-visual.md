@@ -78,6 +78,30 @@ superfícies em que aparecem; botões ≥ 5:1.
   filtros por estado nas falas; botões desabilitados ficam neutros (não parecem clicáveis).
 - **Ambiente:** servidor, dados e backup, FFmpeg, pastas de importação, revisor, versões — cada um com o que fazer.
 
+## Identidade Dramatika Studio (04/10/2026)
+
+Nome **Dramatika Studio**, slogan **“Crie a história. Dirija cada detalhe.”**, símbolo cobre/champanhe e paleta
+aprovados por Coletex. O pacote de origem é `entrega-claude/identidade-dramatika-2026-10-04/`.
+
+- **Cabeçalho:** o símbolo separado vai num chip carvão (legível nos dois temas), com o nome e o slogan como texto. O
+  slogan sai abaixo de 900 px; o nome, abaixo de 480 px.
+- **Marca completa:** aparece só na página Projetos, sempre sobre um painel carvão com luz âmbar/vinho. Ela nunca fica
+  atrás de texto de leitura.
+- **Arquivos derivados**, recortados pela transparência, quadrados e sem distorção, em `frontend/public/`:
+  - `dramatika-simbolo-{32,64,128,192}.png`;
+  - `dramatika-marca-{240,480}.png`;
+  - `favicon-{32,64}.png` e `apple-touch-icon.png`, com o símbolo sobre carvão.
+- **Escuro:** fundo `#100f0e`, superfícies `#1c1b19`/`#25221e`, bordas `#3a332b`/`#514333`, texto `#f2e6d3`, secundário
+  `#b9b1a5`, ação/destaque `#d58b45` com texto `#17120c`, champanhe `#e8c58e` (foco, links, nomes na Área da Cena) e
+  luz âmbar/vinho de baixa opacidade.
+- **Claro:** papel quente (`#f7f3ec`/`#fffdf9`), texto `#1e1914`, cobre escuro `#9a5520` com texto branco.
+- **Contraste:** pares conferidos, todos ≥ 4,5:1 (por exemplo, `#f2e6d3`/`#100f0e` 15,5; `#d58b45`/`#1c1b19` 6,2;
+  `#17120c`/`#d58b45` 6,7; `#9a5520`/`#fffdf9` 5,6).
+- **Estados semânticos sem mudança:** aprovado, pendente, bloqueado, falha, incerto e rascunho. Eles continuam
+  diferentes do cobre da marca.
+- **Nada interno foi renomeado:** pastas, identificadores, protocolos, dados, API (`"app": "AlterLife Studio"`) e a
+  extensão “AlterLife Flow” ficam como estão; a extensão ganha a marca numa reformulação futura.
+
 ## Verificação
 
 - Contraste dos tokens conferido por script (WCAG) nos dois temas.
