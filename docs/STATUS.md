@@ -35,6 +35,28 @@ dispositivo registrados como limitações).
 
 ## Etapa atual
 
+### Pesquisa de roteiros — revisão 2 e recorte mínimo de integração (04/10/2026, noite)
+
+Revisão curta conforme o parecer do Codex (`entrega-claude/REVISAO-PESQUISA-ROTEIRO-6f19385-2026-10-04.md`):
+- **Finais da amostra:** 7 abertos e 2 fechados (o resumo anterior dizia 6).
+- **Métricas:** “segmentos da transcrição automática” e “cobertura dos intervalos do ASR”, sobre a duração do
+  arquivo; não são falas nem tempo real de fala.
+- **Cena dramática ≠ clipe de geração:** blocos são avaliados pela função, e a falta de virada não provoca corte
+  nem junção automática.
+- **V5:**
+  - passa a ser hipótese inicial, com o viés da avaliação declarado;
+  - câmera, bilhete e bolsa foram explicados;
+  - um bloco de 14 s aparece dividido em dois clipes, sem fala atravessando o limite.
+- **Laboratório:** a lacuna do YouTube Shorts está registrada, e o laboratório cresce sem bloquear a primeira
+  história.
+- **Novo `04-RECORTE-MINIMO-INTEGRACAO.md`:**
+  - ficha dramática ao lado da Biblioteca, sem tocar na identidade, nas aparências e nas aprovações;
+  - leitura e proposta pelo MCP, sem ferramenta de aprovar;
+  - partes só como organização;
+  - montagem e exportação por parte num passo separado.
+
+Só documentos: nada foi implementado, migrado ou gerado. D1–D5 continuam com Coletex.
+
 ### Pesquisa de construção de roteiros — estudo entregue em documentos separados (04/10/2026, noite)
 
 A pesquisa segue a direção de Coletex (`entrega-claude/DIRECAO-PESQUISA-ROTEIRO-METODOS-CLAUDE-2026-10-04.md`) e
