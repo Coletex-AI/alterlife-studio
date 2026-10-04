@@ -35,11 +35,35 @@ dispositivo registrados como limitações).
 
 ## Etapa atual
 
-### Reuso das imagens no Flow e vídeo em Elementos — DESENHO aguardando aprovação (04/10/2026, manhã)
+### Reuso das imagens no Flow e vídeo em Elementos — DESENHO rev. 2 aguardando revisão (04/10/2026, manhã)
 
 Desenho completo em [`planejamento/reuso-de-midia-e-video-em-elementos-2026-10-04.md`](planejamento/reuso-de-midia-e-video-em-elementos-2026-10-04.md).
 **Nada implementado; nenhuma mídia gerada; nenhum crédito gasto.** A novela inteira fica **em pausa por decisão de
-Coletex** (“já ficou provado que tem bastante potencial”). Nenhum vídeo será gerado até nova decisão.
+Coletex** (“já ficou provado que tem bastante potencial”). Nenhum vídeo será gerado até nova decisão; a aprovação do
+desenho **não** autoriza geração de mídia.
+
+- **Rev. 1 (`123dd2d`):** Coletex aprovou a direção (reuso pelo id, Elementos como padrão, abertura proposta), com
+  cinco ajustes que a **rev. 2 incorpora**:
+  1. **Original e cópias:** tabela `flow_media`, uma linha por mídia do Flow. Mais de uma mídia pode ter o mesmo
+     sha256 (`origin`, `copy_of`). A preferida é explícita (gerada > primeira enviada > troca registrada), e as
+     equivalentes também são aceitas.
+  2. **“Não localizada nesta busca”** com motivo (`limite`, `sem_titulo`, `sem_candidata`, `falha_de_leitura`), sem
+     concluir perda. Saídas: “Procurar de novo” (relê o título no editor; aceita termo digitado), “Escolher no Flow”
+     (confere o id), “Subir uma cópia nova” (autoria registrada) ou “Cancelar”.
+  3. **Referências acima do confirmado do modelo:** bloqueiam a montagem e a fila e pedem quais conservar; nada é
+     retirado sozinho (o quadro A conta).
+  4. **Antes de qualquer envio,** conferência da lista completa de anexos: id, função e ordem.
+  5. **Modo registrado no pacote** (`flow_exports.video_mode`): Elementos nos pacotes novos; os anteriores ficam
+     marcados Frames, sem mudar texto nem referências; filas anteriores mantêm o modo gravado.
+- **Direção de 04/10 incorporada** (`entrega-claude/DIRECAO-ROTEIRO-LAYOUT-AUTOMACAO-2026-10-04.md`), seção 7 do
+  desenho. A sequência é:
+  1. reuso/Elementos;
+  2. mapa do roteiro e da jornada, com a matriz campo → interface → agente;
+  3. visão geral do roteiro e área de trabalho da cena, com protótipo de conteúdo real;
+  4. fatia implementada;
+  5. políticas e retomada da automação com ou sem agente.
+
+  Simplificar preserva a riqueza dos dados.
 
 - **Decisões de Coletex:**
   - **Reuso “caminho 1”:** vínculo pelo id do Flow, por projeto do Flow e por versão da imagem (sha256). O nome só
@@ -61,14 +85,14 @@ Coletex** (“já ficou provado que tem bastante potencial”). Nenhum vídeo se
     - os títulos do Flow vêm cortados e se repetem.
   - **Conclusão:** a identidade só se confirma depois de incluir. O processo é buscar pelo título, incluir, ler o id do
     anexo e trocar de candidata se não bater.
-- **Proposto (detalhes e pontos “a conferir” no desenho):**
-  - tabela `flow_media_links` (projeto do Flow + sha256 → id, editor, título, origem, estado), com carga inicial
-    dos dados de 03–04/10;
-  - anexar conferindo o id, com remoção do anexo errado (a inspecionar);
-  - pausa “imagem perdida” com “Subir uma cópia nova” ou “Cancelar”;
-  - Elementos como padrão: quadro A + imagens marcadas na cena, abertura nova no texto do vídeo, quadro final opcional
-    na tela da cena.
-- **Próximo passo:** Coletex aprova (ou ajusta) o desenho; depois, plano de implementação e implementação.
+- **Proposto (rev. 2; detalhes e pontos “a conferir” no desenho):**
+  - tabela `flow_media` (original e cópias, preferida explícita), com carga inicial dos dados de 03–04/10, nada
+    descartado;
+  - anexar conferindo o id, com remoção do anexo errado (a inspecionar) ou reconstrução conferida;
+  - pausa “não localizada nesta busca”;
+  - Elementos padrão nos pacotes novos: quadro A + imagens marcadas na cena, abertura nova no texto do vídeo, quadro
+    final opcional na tela da cena.
+- **Próximo passo:** Coletex revisa a rev. 2; depois, plano de implementação (só da etapa 1) e implementação.
 
 ### Novela inteira — preparada até as 41 cenas; vídeos parados a pedido (04/10/2026, ~01h45) — EM PAUSA
 
