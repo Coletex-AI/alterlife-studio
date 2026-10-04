@@ -35,6 +35,62 @@ dispositivo registrados como limitações).
 
 ## Etapa atual
 
+### Abertura do Roteiro e sinopse da adaptação — implementadas na cópia (04/10/2026, noite)
+
+Coletex aprovou a frase de abertura, a sinopse da adaptação e a direção da leitura consolidada
+([proposta rev. 2](planejamento/proposta-abertura-e-leitura-do-roteiro-2026-10-04.md)). Commit local `2c3c45f`, sem
+push. **A Área da Cena não mudou.**
+
+**O que mudou no produto:**
+
+- **Sinopse da adaptação** (migração `0031_sinopse_da_adaptacao.sql`, tabela `story_synopses`):
+  - grava a frase, a sinopse e o mapa trecho → cenas;
+  - registra autoria, revisão, estado (proposta, aprovada ou recusada) e quem decidiu, com nota;
+  - guarda as **versões exatas dos roteiros usados** (prompt, revisão, estado e sha256 do texto).
+- **“Precisa de revisão”:** é calculado na leitura, quando um roteiro usado mudou de revisão, foi retirado ou surgiu
+  cena nova com roteiro. Uma revisão antiga não pode ser aprovada com fontes mudadas; registra-se uma revisão nova
+  (o mesmo texto é permitido), que volta a pedir decisão. Nada é alterado sozinho.
+- **API:**
+  - `GET /api/projects/{id}/story-synopsis`;
+  - `POST /api/projects/{id}/story-synopsis` para propor;
+  - `POST /api/projects/{id}/story-synopsis/decision` para decidir.
+- **Abertura do Roteiro, “Do que trata a história”**, antes da tabela:
+  - a frase e a sinopse da adaptação, com o estado e a autoria;
+  - os números e a ligação para as propostas pendentes em Prompts;
+  - os personagens da adaptação;
+  - a navegação por sequências, **agrupadas pelo cenário (automático, dito assim)**.
+
+  **Sob demanda:** sinopse, premissa e incertezas da leitura do original (com a procedência), correspondência do
+  elenco e glossário, fontes da sinopse (trecho → cenas e versões dos roteiros) e histórico da sinopse.
+- **Modos “Tabela das cenas” e “Roteiro em sequência”.** A leitura é compacta (o que acontece e as falas com tempo).
+  - **Cena sem fala:** aparece só como “cena sem falas”, sem aviso de lacuna.
+  - **Cena 08:** sinalizada como roteiro desatualizado, com o texto atual.
+  - **“Ver todos os campos”**, por cena ou geral: identidade, estilo, composição, ação inteira, quadro inicial,
+    câmera, falas, continuidade, evitar e duração, como estão.
+
+**Na cópia (8797)**, que foi migrada para a v31 ao reiniciar o servidor dela:
+
+- **Sinopse:** gravada como proposta do agente, com os 41 roteiros como fonte (40 aprovados e a cena 08
+  desatualizada), e aprovada. A aprovação foi registrada pelo agente com a nota “Frase de abertura e sinopse aprovadas
+  por Coletex na conversa de 04/10/2026 (registrado pelo agente)”. Script:
+  `pesquisa/roteiro-cena-antigravity/09-gravar-sinopse.py`.
+- **Correções dos roteiros:** viraram **11 propostas pendentes, uma por cena**: 05, 16, 17, 18, 19, 22, 24, 27, 28, 36
+  e 37. As cenas 17, 19, 27 e 37 só citam a fala corrigida noutra cena. Cada proposta troca só o trecho e explica o
+  motivo; nada foi aplicado nem aprovado.
+  - Script: `10-propostas-de-correcao.py`. Arquivos: `propostas-correcao/`.
+  - Enquanto estiverem pendentes, a Esteira mostra essas cenas com “proposta pendente: revise na página Prompts”
+    (comportamento de sempre).
+  - Aceitar uma proposta muda a revisão do roteiro, e a sinopse passa a “precisa de revisão”.
+- **Capturas:** `capturas/abertura-*.png` e `capturas/leitura-*.png`. Nem o desktop nem o celular rolam para o lado,
+  e o console não teve erros.
+
+**Testes (executados):** backend 699 (`test_sinopse.py` 4: sem roteiros, autoria/versões/decisão, roteiro mudado
+sinaliza e bloqueia, conflito de revisão); interface 296 (`roteiro-abertura` 4).
+
+**Banco real:** continua na v29, com 1634 linhas de histórico. A 8742 não foi reiniciada; nada foi enviado ao Flow
+nem gerado. Quando o banco real for migrado (v30 e v31), a sinopse e as propostas precisam ser gravadas de novo lá
+com os scripts 09 e 10, e só com autorização.
+
 ### Roteiro e cena no layout do Antigravity rev. 4 — implementado e conferido em simulação (04/10/2026, noite)
 
 Coletex aprovou L1, L2, L3, L5, L6 e L7 e a consulta de L4 com os cuidados do Codex

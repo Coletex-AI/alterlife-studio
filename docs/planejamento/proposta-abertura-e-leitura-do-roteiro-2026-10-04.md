@@ -1,6 +1,6 @@
 # Proposta: abertura do Roteiro e leitura consolidada — revisão 2 (04/10/2026)
 
-> **Situação:** proposta, **não implementada**. A sinopse da adaptação abaixo aguarda a revisão de Coletex.
+> **Situação:** frase, sinopse e direção da leitura **aprovadas por Coletex (04/10/2026)** e **implementadas na cópia** (commit `2c3c45f`; ver `docs/STATUS.md`). As correções dos roteiros viraram 11 propostas pendentes para avaliação.
 > **Não há mudança na Área da Cena:** Coletex aprovou essa organização, e ela continua como está.
 > As fontes foram lidas da cópia de 04/10 (8797), sem gravar nada. Roteiros, aprovações e contexto ficam intactos.
 
