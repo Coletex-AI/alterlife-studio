@@ -93,6 +93,14 @@ Regressões, todas falhando no código anterior: no backend, `test_sinopse.py` g
 
 **Comparação das 11 propostas de correção** para a avaliação de Coletex: [comparacao-propostas-correcao-roteiros-2026-10-04.md](planejamento/comparacao-propostas-correcao-roteiros-2026-10-04.md). Ela traz cena, trecho atual, texto proposto, motivo e contexto, separa grafia/nomes (A), transcrição que muda o sentido literal (B) e termo da adaptação (C), e mostra os grupos que devem ser decididos juntos (18 com 17 e 19; 28 com 27; 36 com 37). Os locutores incertos não mudam. Nada foi aplicado nem aprovado.
 
+**Correções dos roteiros aplicadas na cópia (04/10/2026).** Coletex aprovou as 11 exatamente como na comparação: na 05, “A lichia será criada como uma princesa.”; na 22, “Existe uma antiga história…”, registrada como reconstrução apoiada no contexto.
+
+- As propostas foram aceitas e as revisões resultantes aprovadas, registradas pelo agente com a nota da decisão de Coletex (script `13-aceitar-e-aprovar-correcoes.py`): 05 rev. 4→5, 37 rev. 4→5 e as outras rev. 5→6.
+- Conferido depois: só os trechos aprovados mudaram; tempos, locutores e instruções ficaram iguais; os grupos 17/18/19, 27/28 e 36/37 citam o mesmo texto; os locutores não identificados continuam 9 no projeto; não restou proposta pendente.
+- Como previsto, os pacotes do Quadro A dessas 11 cenas ficaram desatualizados, e a Esteira pede para montar de novo (isso não foi feito). A tentativa do Quadro A da 05 continua, marcada como feita sobre o roteiro anterior.
+- A sinopse ficou “precisa de revisão” nas 11 cenas. A **revisão 2** foi proposta com o mesmo texto e as fontes atuais, e **aguarda a decisão única de Coletex**; a revisão 1 aprovada continua no histórico.
+- Histórico da cópia: 1670 linhas.
+
 **Banco real:** continua na v29, com 1634 linhas de histórico. A 8742 não foi reiniciada; nada foi enviado ao Flow
 nem gerado. Quando o banco real for migrado (v30 e v31), a sinopse e as propostas precisam ser gravadas de novo lá
 com os scripts 09 e 10, e só com autorização.
