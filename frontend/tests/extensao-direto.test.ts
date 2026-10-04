@@ -348,6 +348,16 @@ describe("modo direto do Flow pela fila", () => {
     }
   }, 15000);
 
+  it("bloco sem miniatura FORA da tela não é geração em andamento (grade preguiçosa); à vista, é", async () => {
+    document.querySelector("main")!.insertAdjacentHTML("beforeend", `<flow-image-tile id="longe"></flow-image-tile><flow-image-tile id="perto"></flow-image-tile>`);
+    const longe = document.getElementById("longe")!;
+    longe.getBoundingClientRect = () => ({ left: 0, top: 5000, right: 10, bottom: 5010, width: 10, height: 10, x: 0, y: 5000, toJSON() {} }) as DOMRect;
+    const l = load();
+    expect((await call(l, { type: "AL_DIR_STATE" })).blocos_em_progresso).toBe(1); // só o de perto
+    document.getElementById("perto")!.remove();
+    expect((await call(l, { type: "AL_DIR_STATE" })).blocos_em_progresso).toBe(0);
+  });
+
   it("caixa vazia ou diferente: o passo “enviar” recusa e nada é clicado", async () => {
     const envio = await call(load(), { type: "AL_DIR_SEND", text: "Imagem de referência — x", refs: 0 });
     expect(envio.ok).toBe(false);

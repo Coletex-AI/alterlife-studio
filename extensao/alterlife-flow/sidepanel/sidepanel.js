@@ -477,6 +477,7 @@
   const ESPERA_VIDEO_MS = 15 * 60000;
   const MAX_FALHAS_LEITURA = 3;
   const MAX_VOLTAS_GRADE = 3;
+  const ESPERA_GRADE_MS = 3 * 60000;
 
   async function eventoPacote(tarefa, state, extra) {
     const r = await chamar(`/api/ponte/pacotes/tentativas/${tarefa.attempt_id}/eventos`, {
@@ -638,7 +639,14 @@
 
     // Custo com os anexos na caixa e linha de base da grade, imediatamente antes do aviso (vídeo: leitura nova do menu).
     const custo = await naAba(flow.aba, { type: "AL_DIR_SETTINGS", fresh: true });
-    const antes = await naAba(flow.aba, { type: "AL_DIR_STATE" });
+    let antes = await naAba(flow.aba, { type: "AL_DIR_STATE" });
+    // Geração em andamento na grade (de outro pedido): espera terminar, em vez de errar, para a linha de base valer.
+    const esperarAte = Date.now() + ESPERA_GRADE_MS;
+    while (antes.ok && antes.blocos_em_progresso && Date.now() < esperarAte && estado.conectado) {
+      mostrarTarefa(tarefa, `Esperando ${antes.blocos_em_progresso} geração(ões) em andamento na grade terminar(em)…`);
+      await espera(5000);
+      antes = await naAba(flow.aba, { type: "AL_DIR_STATE" });
+    }
     const problema = !custo.ok
       ? "não consegui ler a caixa de novo: " + (custo.error || "")
       : !antes.ok
@@ -651,7 +659,7 @@
               ? "“Iniciar geração” está indisponível"
               : null;
     if (problema) {
-      await eventoPacote(tarefa, "error", { message: `Antes do envio: ${problema}. A caixa ficou preenchida; limpe à mão.` });
+      await eventoPacote(tarefa, "error", { message: `Antes do envio: ${problema}. Nada foi enviado; a caixa é esvaziada antes da próxima tentativa.` });
       return;
     }
     if (!estado.conectado) {

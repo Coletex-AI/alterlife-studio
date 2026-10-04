@@ -197,6 +197,12 @@
 
   // ── grade ─────────────────────────────────────────────────────────────────────────────────────────────────
 
+  /** O elemento está dentro da área visível da janela (não só “visível” no layout). */
+  const naJanela = (el) => {
+    const r = el.getBoundingClientRect();
+    return r.width > 1 && r.height > 1 && r.bottom > 0 && r.right > 0 && r.top < innerHeight && r.left < innerWidth;
+  };
+
   function blocos() {
     return Array.from(document.querySelectorAll(`${S.tile}, ${S.videoTile}`))
       .filter((t) => !t.closest(S.editorPage) && !t.closest(S.historyPanel))
@@ -209,7 +215,10 @@
           el: t,
           key: src ? semQuery(src) : `sem-imagem:${n}`,
           carregado: !!img && img.complete && img.naturalWidth > 0,
-          progresso: !falha && (!img || S.progress.test(texto) || !!t.querySelector("[role='progressbar'], mat-progress-bar, mat-progress-spinner")),
+          // Gerando = indicador explícito, ou bloco sem imagem À VISTA. Fora da tela, a miniatura só não carregou
+          // ainda (grade preguiçosa): contar isso como geração travava a fila em projetos com muitas mídias.
+          progresso: !falha && (S.progress.test(texto) || !!t.querySelector("[role='progressbar'], mat-progress-bar, mat-progress-spinner") ||
+            (!img && naJanela(t))),
           falha,
         };
       });
