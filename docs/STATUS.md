@@ -35,6 +35,20 @@ dispositivo registrados como limitações).
 
 ## Etapa atual
 
+### Entrega aprovada APLICADA AO PRINCIPAL — 8742 (04/10/2026, noite)
+
+Coletex autorizou diretamente ao Codex: **“Pode aplicar no original”**. Codex ensaiou o procedimento numa cópia nova do banco original, aplicou no banco original e reiniciou somente a instância 8742. A cópia 8797 continua preservada.
+
+- **Banco original:** v29 → v31 (0030/0031). Backup manual consistente em `../entrega-claude/aplicacao-principal-2026-10-04/original-v29-backup.sqlite3` e backup automático em `data/alterlife/backups/studio-v29-20261004T230840Z.sqlite3`. Integridade e referências do SQLite conferidas.
+- **Decisões transferidas:** 11 correções aceitas e aprovadas (05, 16, 17, 18, 19, 22, 24, 27, 28, 36, 37), somente os trechos autorizados. Cena 22 mantém a nota de reconstrução contextual. Frase/sinopse mantidas; revisão 2 aprovada com as 41 fontes atuais. Autoria dos registros novos: Codex/agente, com notas da decisão de Coletex e da transferência autorizada. Não foi substituído o banco pelo da cópia.
+- **Conferência:** campos e revisões finais das 41 cenas e fontes da sinopse iguais à cópia aprovada. Sem propostas pendentes. Os 1634 registros históricos anteriores ficaram intactos; +37 registros = **1671**. Pacotes, tentativas e resultados anteriores preservados. Migração registrou **83 mídias** do Flow; 4 pacotes antigos em Frames pelas filas e 13 sem modo registrado.
+- **Interface:** build passou, servidor principal voltou em http://127.0.0.1:8742. Roteiro/abertura, Área da Cena e identidade Dramatika disponíveis no principal. Configuração normal mantida para Coletex; não foi deixada em modo de registro pelo agente. Roteiro e sinopse observados na interface da 8742. Relatório e captura em `../entrega-claude/aplicacao-principal-2026-10-04/`.
+- **Sem nova produção:** nenhum pacote remontado, geração, envio ou inspeção no Flow. Nenhum job ativo após o reinício. Não repetir 09/10/13 no principal para esta transferência: as decisões já estão lá.
+- **Git:** branch de entrega `claude/brave-fermat-zuqffm`; main local continua no pacote inicial c598698. Sem integração com main ou push. A aplicação à instalação local não publica os commits.
+
+**Pendências que permanecem:** pacotes das 11 cenas, Flow real, largura de editor/Produção no celular, extensão/favicons definitivos, locutores, desempenho e integração/publicação Git. Pesquisa de roteiro e demais frentes continuam na direção futura. As seções abaixo relatam o encerramento na cópia ANTES desta transferência.
+
+
 ### Etapa visual ENCERRADA — Roteiro, Área da Cena e identidade Dramatika Studio (04/10/2026, noite)
 
 Coletex **aprovou a identidade Dramatika Studio aplicada na cópia** e encerrou a etapa visual. Ela foi validada só na cópia (8797) e não chegou ao estúdio real.
