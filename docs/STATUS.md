@@ -35,6 +35,49 @@ dispositivo registrados como limitações).
 
 ## Etapa atual
 
+### Ficha dramática — correção FD1/FD2 da revisão do Codex (04/10/2026, noite)
+
+Parecer: `entrega-claude/REVISAO-FICHA-DRAMATICA-545b2c6-2026-10-04.md`. Tudo no ramo `claude/ficha-dramatica` e na
+cópia; nenhuma ficha aprovada; nada aplicado ao principal.
+
+**FD1, estado e decisão das fontes:**
+- Cada fonte grava a revisão, o **estado lido** e a **decisão** que produziu esse estado. Os estados são: aprovado,
+  a revisar, desatualizado, rascunho, e “registrado” no papel da adaptação.
+- Retirar ou refazer uma aprovação sem mudar a revisão conta como mudança:
+  - recusa a proposta feita com a leitura antiga;
+  - bloqueia aprovar (recusar continua possível);
+  - marca a ficha aprovada como “precisa de revisão”, e ela continua mostrada.
+- Vale para cadastro, aparências e roteiros. O estado dos roteiros é o mesmo do painel, inclusive “desatualizado”.
+- Uma fonte que **já** estava pendente na leitura pode ser usada: fica identificada e não conta como mudança.
+- A leitura enviada sem o estado é recusada.
+
+**FD2, validade da sinopse:**
+- A sinopse aprovada usada grava se estava em dia com os roteiros dela.
+- Se um roteiro da sinopse muda, mesmo de uma cena que não é fonte direta do personagem, a ficha percebe na
+  proposta, na aprovação e depois dela.
+- A fonte histórica não é substituída: a revisão gravada continua dizendo como a sinopse estava na leitura.
+
+**Revisões antigas e conteúdo:**
+- Revisões gravadas antes da correção aparecem como “estado não registrado”, sem reescrita.
+- As seis fichas da cópia ganharam a **revisão 2**, pelo MCP:
+  - mesmo texto da revisão 1;
+  - nota corrigida: 40 roteiros aprovados e o da cena 08 desatualizado, que está nas fontes de Luna, Alba, Pai e
+    Mãe com esse estado;
+  - nota de campo “Interpretação de Claude” em “O que quer” da Luna e em “Contradição” da Alba.
+- A revisão 1 fica no histórico, sem decisão, marcada como substituída.
+- A aparência “Depois da transformação” da Luna aparece nas fontes como rascunho, identificada.
+
+**Testes:**
+- 14 regressões novas em `tests/test_ficha_protecao_fontes.py`, com controles sem mudança;
+- as 4 reproduções do Codex, sem alteração, em `tests/test_ficha_reproducoes_codex.py`;
+- backend completo: 733 aprovados, 1 pulado e 1 falha esperada já documentada;
+- `npm run check`: 305 testes, tipos e build.
+
+**Verificação na cópia e no banco real:**
+- Cópia: as 18 tabelas protegidas ficaram idênticas, e entraram 6 revisões e 6 linhas de histórico.
+- Banco real: continua igual ao início (versão 31, 1671 linhas).
+- Capturas refeitas, sem erros no console.
+
 ### Ficha dramática do personagem (D2) — implementada e conferida só na cópia (04/10/2026, noite)
 
 Decisões de Coletex: **D1** aprovado como referência inicial flexível (os outros métodos continuam disponíveis) e
@@ -87,7 +130,7 @@ estúdio real: o `start.ps1` aplica migrações pendentes, e a 0032 não pode ch
   - **nenhuma aprovada**: a decisão é de Coletex.
   - **Ressalva:** a nota das seis propostas diz “41 roteiros aprovados”, mas são 40 aprovados e a cena 08 está
     desatualizada (as versões gravadas estão certas).
-- **Preservação:** as 19 tabelas protegidas da cópia ficaram idênticas (hash). O banco real continua na versão 31,
+- **Preservação:** as 18 tabelas protegidas que existem neste banco ficaram idênticas na cópia (hash); a 19ª da lista, `adaptation_appearances`, não existe aqui (correção: a primeira versão deste registro dizia 19). O banco real continua na versão 31,
   com 1671 linhas de histórico, igual ao início.
 - **Capturas:** computador e celular, temas claro e escuro; sem erros no console e sem rolagem lateral.
 
