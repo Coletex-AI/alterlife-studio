@@ -467,3 +467,62 @@ def test_proposta_de_item_da_biblioteca_vira_rascunho_com_evidencia(server, db, 
     assert any(
         h.event_kind == "library_entity_created" and h.actor.startswith("agente via MCP") for h in history
     )
+
+
+# ------------------------------------------------------------- ficha dramática (D2, 04/10/2026)
+
+FICHA = {
+    "role": "Rival elegante que provoca a transformação.",
+    "voice": "Frases curtas e irônicas.",
+}
+
+
+def test_ficha_dramatica_le_propoe_e_nao_aprova(server, db, store, piloto, prompts):  # noqa: F811
+    from alterlife.domain.prompts import PromptFieldsPatch
+    from alterlife.library import dramatic_profiles
+    from alterlife.prompts.service import update_prompt
+
+    async def tools():
+        async with Client(server) as client:
+            return {t.name: t for t in (await client.list_tools()).tools}
+
+    listed = run(tools())
+    for name in ("get_character_profiles", "get_story_synopsis"):
+        assert listed[name].annotations.read_only_hint is True
+    assert listed["propose_character_profile"].annotations.read_only_hint is False
+
+    lidas = data(run(call(server, "get_character_profiles", {"project_id": piloto})))
+    assert "note" in lidas
+    dourado = next(p for p in lidas["profiles"] if p["entity_name"] == "7 dourado")
+    assert dourado["current"] is None
+    sources = [{k: s[k] for k in ("kind", "ref_id", "revision")} for s in dourado["current_sources"]]
+    assert any(s["kind"] == "roteiro" for s in sources)
+
+    # Um roteiro do personagem muda depois da leitura: a proposta é recusada e nada é gravado.
+    roteiro = next(s for s in dourado["current_sources"] if s["kind"] == "roteiro")
+    prompt = next(p for p in prompts if p.id == roteiro["ref_id"])
+    update_prompt(db, prompt.id, prompt.revision, PromptFieldsPatch(camera="Plano aberto, câmera parada."))
+    args = {
+        "entity_id": dourado["entity_id"],
+        "agent": "Claude Code (teste)",
+        "expected_revision": 0,
+        "fields": FICHA,
+        "sources_read": sources,
+    }
+    stale = error_text(run(call(server, "propose_character_profile", args)))
+    assert "profile_sources_changed" in stale and prompt.id in stale
+    assert dramatic_profiles.profile_view(db, dourado["entity_id"]).current is None
+
+    # Relida, a proposta grava como do agente e fica pendente.
+    again = data(run(call(server, "get_character_profiles", {"project_id": piloto})))
+    dourado = next(p for p in again["profiles"] if p["entity_name"] == "7 dourado")
+    args["sources_read"] = [
+        {k: s[k] for k in ("kind", "ref_id", "revision")} for s in dourado["current_sources"]
+    ]
+    done = data(run(call(server, "propose_character_profile", args)))
+    assert done["revision"] == 1 and done["status"] == "proposed"
+    view = dramatic_profiles.profile_view(db, dourado["entity_id"])
+    assert view.current.author_kind == "agent" and view.current.author.startswith("agente via MCP")
+    assert view.approved is None
+
+    assert data(run(call(server, "get_story_synopsis", {"project_id": piloto})))["current"] is None
