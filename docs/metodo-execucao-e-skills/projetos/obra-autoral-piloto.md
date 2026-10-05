@@ -1,0 +1,106 @@
+# Obra autoral — piloto de ~1 minuto — registro do método
+
+**Tipo:** autoral, com uma referência opcional como repertório (drika7020, ver `referencia-drika7020.md`).
+
+**Estado:** planejamento. O caminho nativo está detalhado, e a Fase 1 não está autorizada.
+
+**Última atualização:** 05/10/2026 (esta sessão; o commit está no STATUS).
+
+“O bolo da mãe” é **só exemplo** de planejamento e dado de ensaio. A história não está escolhida (R-2).
+
+## Objetivo e entrada
+
+- **Objetivo:** um projeto **sem vídeo de origem** nasce de um roteiro e chega ao MP4 final pelo estúdio. Detalhes em
+  `docs/planejamento/plano-autoral-nativo-2026-10-05.md`.
+- **Formato proposto para o piloto:** Parte 1 de uma série, ~62 s, 9:16, PT-BR, personagens-fruta 3D, 2 cenários, até
+  3 personagens por plano, clipes de 4–8 s, sem criança em cena e sem marcas reais.
+  - Fonte: `docs/planejamento/referencia-drika7020-e-piloto-autoral-2026-10-05.md`, §2.
+- **Método de construção usado na proposta da história:** não ficou registrado como procedimento separado.
+  - O documento da revisão 2 diz o que foi aproveitado da referência, o que foi criado e o que foi evitado (§2.3).
+  - A pesquisa de 04/10 (`pesquisa/roteiro-metodos-2026-10-04/03-RECOMENDACAO-E-INTEGRACAO.md`) recomenda como padrão
+    inicial a ficha, a escada e a virada. **Não está registrado** se a proposta seguiu essa recomendação passo a passo.
+
+## Fontes e estado inicial
+
+| Fonte | Versão | Natureza |
+|---|---|---|
+| Referência drika7020, proposta de leitura `eb442242` | pendente na página História | observação e proposta (não aprovada) |
+| Piloto “O bolo da mãe”, revisão 2 | commit `15aabe2` | proposta criativa |
+| Plano do caminho nativo | `07dbd7b`, depois `fd68c69` e esta revisão | plano |
+| Parecer do Codex sobre o piloto | `entrega-claude/REVISAO-PILOTO-AUTORAL-09b3a89-2026-10-05.md` | revisão externa |
+| Parecer do Codex sobre o plano (AN1–AN4) | `entrega-claude/REVISAO-PLANO-AUTORAL-07dbd7b-2026-10-05.md` | revisão externa |
+| Código lido para detalhar os quatro pontos | HEAD `fd68c69` | fato do código |
+
+Nenhum projeto autoral existe no estúdio. O banco real não foi tocado.
+
+## Etapas
+
+| # | Etapa | Estado | Via | Entrada → saída | Evidência |
+|---|---|---|---|---|---|
+| 1 | Repertório: leitura da referência | proposta pendente (R-1) | MCP | pacote L-5eade3 → proposta `eb442242` | `referencia-drika7020.md` |
+| 2 | História proposta (rev. 1 e 2) | proposta; R-2 pendente | documento | leitura + aprendizados → logline, fichas curtas, 10 cenas | `09b3a89`, `15aabe2` |
+| 3 | Desenho técnico de ponta a ponta | reconstruída de registro | leitura do código | lacunas G1–G7 → caminho C | doc. drika §3 |
+| 4 | Plano em duas fases | planejada | documento | G1–G7 → tarefas 1–13 | `07dbd7b` |
+| 5 | Parecer do Codex | recebido | revisão externa | plano → AN1–AN4 e nota sobre `speech_cut` | REVISAO-PLANO-AUTORAL-07dbd7b |
+| 6 | Detalhamento dos quatro pontos | planejada (esta sessão) | leitura do código + documento | AN1–AN4 → regras, decisões D-P2/D-P2b/D-P3 e testes | plano, seção “Detalhamento dos quatro pontos” |
+| 7 | Fase 1 (fundação e entrada) | não iniciada; **sem autorização** | — | — | — |
+| 8 | Fase 2 (montagem e exportação final) | não iniciada | — | — | — |
+| 9 | Direção, assets, pacotes, geração, revisão e montagem do piloto | não iniciada | — | depende de R-2 e das fases 1–2 | — |
+
+## Prompts, ferramentas e skills
+
+**Etapa 6** (esta sessão, 05/10/2026):
+- **Executor:** Claude Code, modelo `claude-opus-5-5` (o id da própria sessão).
+- **Ferramentas:** leitura de arquivos e buscas no código (Read, Grep, Bash). Arquivos lidos:
+  - `mcp/server.py` (`propose_library_item`);
+  - `storyboard/service.py` (`update_block`, `split_block`, `merge_with_next`);
+  - `prompts/service.py` (`_changes`, `_blockers`, `_view`, `refresh_prompt`, `template_owned`);
+  - `prompts/template.py`;
+  - `production/flow.py` (`_mark_stale`, `_stale`);
+  - `domain/revisions.py`;
+  - `library/service.py` e `library/dramatic_profiles.py`;
+  - as migrações 0001, 0002, 0010 e 0015.
+- **Skills invocadas: nenhuma.**
+- **Prompts para outro modelo:** nenhum.
+- **Chamadas à API, geração, Flow e migração:** nenhuma.
+
+**Etapas 2–4:** os documentos e commits registram o resultado. Ferramentas e skills usadas nessas sessões **não
+ficaram registradas**.
+
+## Decisões
+
+| Decisão | Motivo breve | Alternativa | Quem decidiu | Criativa? |
+|---|---|---|---|---|
+| Origem planejada própria (`planned_sources`) | não fingir mídia física | linha sintética em `source_media` | proposta de Claude; validada pelo Codex só no SQL | não |
+| D-P2: aprovação de cenas e falas pela decisão do roteiro autoral | evita segundo clique por cena | aprovar cada cena na tabela | **proposta**, aguarda Coletex | não |
+| D-P2b: texto de geração sem posição na obra autoral | reordenar não deve invalidar vídeos já gerados | manter número e tempo no texto | **proposta** | não |
+| D-P3: roteiro autoral como fonte da verdade | sem duas fontes divergentes | sincronia nos dois sentidos | **proposta** | não |
+| “O bolo da mãe” como exemplo | dado de ensaio | — | Coletex (R-2 aberta) | sim (exemplo) |
+
+## Qualidade, falhas e correções
+
+| Defeito | Correção | Verificação |
+|---|---|---|
+| Rev. 1 do piloto disse que o “Projeto vazio” não existia na interface (parecer `09b3a89`) | rev. 2 (`15aabe2`) | conferido pelo Codex |
+| Plano `07dbd7b`: “cena mantida” recebia revisão sempre, sem deslocamento de tempo, sem fonte da verdade, sem cenários e objetos (AN1–AN4) | esta revisão do plano | aguarda nova conferência do Codex |
+| Números 216 cenas/392 falas no resumo; o banco lido pelo Codex tinha 236/430 | diferença explicada pelo Codex (20 cenas/38 falas da referência nova) | registrado; nada a corrigir no banco |
+| Detalhamento acrescenta `line_key` à 0033 | — | **pendente:** refazer a conferência em memória |
+
+## Continuidade e retomada
+
+**Ponto de retomada:**
+1. Codex confere o plano revisado.
+2. Coletex decide D-P2, D-P2b e D-P3 e a autorização da Fase 1.
+3. R-1 e R-2 seguem separadas.
+
+**Ao executar:** cada tarefa atualiza este registro (etapa, testes realmente rodados, falhas).
+
+## Autorização
+
+- **Autorizado:** documentação e planejamento.
+- **Não autorizado:**
+  - implementar a Fase 1;
+  - criar projeto no estúdio, migrar, gerar;
+  - chamar API;
+  - Flow;
+  - aplicar ao principal.

@@ -35,7 +35,69 @@ dispositivo registrados como limitações).
 
 ## Etapa atual
 
-### PONTO DE PARADA — 05/10/2026 (Coletex encerrou o dia)
+### PONTO DE RETOMADA — 05/10/2026: quatro pontos detalhados; registro do método iniciado (só documento)
+
+**Situação:**
+- **A Fase 1 do caminho autoral nativo continua NÃO autorizada.**
+- Nada foi implementado, migrado nem gerado.
+- Não houve chamada à API nem ação no Flow, e nenhum projeto foi criado.
+- R-1 (leitura `eb442242`) e R-2 (história do piloto) continuam pendentes. “O bolo da mãe” é só exemplo.
+
+**1. Os quatro pontos estão detalhados no plano** (`docs/planejamento/plano-autoral-nativo-2026-10-05.md`, seção
+“Detalhamento dos quatro pontos”). Responde às lacunas AN1–AN4 do parecer do Codex, com regras, códigos de recusa e
+testes nomeados, depois de reler o código no HEAD `fd68c69`:
+- **Ponto 1:** `propose_library_item` num projeto sem mídia.
+  - Sem frames: só com descrição (`notes` obrigatório) ou com imagens enviadas por Coletex.
+  - Ferramentas novas de leitura: `list_library_uploads` e `get_reference_image`.
+  - O item fica em rascunho até a decisão na Biblioteca, sem mecanismo novo.
+  - O ensaio MCP começa num projeto **sem mídia, sem cenas e sem Biblioteca**.
+- **Ponto 2:** separa conteúdo de posição.
+  - A cena que só muda de posição recebe a revisão `retimed`, que não invalida o roteiro de produção. Assim o pacote,
+    os vídeos gerados e as fichas continuam em dia.
+  - As falas ganham `key` estável. **Isso acrescenta uma coluna nula, `line_key`, à 0033**, e a conferência do Codex
+    em memória precisa ser refeita.
+  - A linha do tempo e as saídas ficam desatualizadas, o que é correto.
+- **Ponto 3:** o roteiro autoral aprovado é a fonte da verdade da história.
+  - A edição direta na obra autoral (dividir, unir, falas, vínculos) é recusada com `authored_owned` e levada ao
+    Roteiro autoral com um rascunho preenchido.
+  - `scene_key` nunca é reaproveitada, e `derived_from` rastreia a divisão e a união.
+  - Um campo do roteiro de produção editado à mão vira proposta pendente, sem ser sobrescrito.
+- **Ponto 4:** `setting` (0–1) e `props` (0–6) com aparência, gravados em `block_library_links`.
+  - As fontes FD1/FD2 de todos os itens são conferidas.
+  - O teste do pacote simulado inclui o modo Elementos e o limite de imagens.
+- **Fase 2:** `speech_cut` já existe e será reaproveitado. A ressalva é que vem da energia sonora.
+- **Decisões propostas para Coletex:** D-P2 (aprovação de cenas e falas pela decisão do roteiro autoral), D-P2b
+  (texto de geração sem posição na obra autoral) e D-P3 (fonte da verdade). O plano as usa como padrão.
+
+**2. Registro do método e preparação do Antigravity** (direção de Coletex,
+`entrega-claude/PLANO-METODO-SKILLS-E-EXECUTOR-ANTIGRAVITY-2026-10-05.md`). A pasta nova
+`docs/metodo-execucao-e-skills/` fica versionada; a `pesquisa/` de fora não tem Git. Ela traz:
+- `LEIA-ME.md`: regras (evidência ou “não registrado”, prompt exato, skill realmente invocada, modelo só se
+  observado), modelo do registro, estados e caminho da prática à skill;
+- **galeria de skills:** etapa futura, sem implementação nem instalação;
+- `projetos/`:
+  - obra autoral (em andamento);
+  - referência drika7020;
+  - novela “frutas” (reconstruída de registro, com as lacunas declaradas);
+- `procedimentos-candidatos.md`: P-A a P-G. Os primeiros recortes são P-A (leitura de referência com evidências) e
+  P-B (preparação autoral, ainda dependente da Fase 1);
+- `exercicios/E1-leitura-por-frame-drika7020.md`:
+  - diagnóstico da entrega do Antigravity (cobertura não declarada, agrupamento, papel social, intenção e marca
+    tratados como vistos);
+  - prompt E1 v1 com as colunas VISTO, MUDANÇA, INTERPRETAÇÃO (apoio; certeza) e DÚVIDA;
+  - execuções A, B, C e D, critérios de avaliação e o par audiovisual G1 para a investigação com o Gemini.
+  - **Não executado.**
+
+**Para retomar:**
+1. O Codex confere o plano revisado (inclusive `line_key` na 0033) e a pasta do método.
+2. Coletex decide D-P2, D-P2b e D-P3 e a autorização da Fase 1.
+3. Quando Coletex quiser, roda o E1 no Antigravity (execuções A e B), e Claude avalia.
+4. R-1 e R-2 seguem separadas.
+
+**Estado dos serviços:** nesta sessão, 8742, 8799 e 8797 não responderam ao `/api/health`. Pelo registro anterior, o
+principal estava na versão 32, com as fichas dramáticas.
+
+### Ponto de parada anterior — 05/10/2026, madrugada (Coletex encerrou o dia)
 
 **Situação:**
 - **A Fase 1 do caminho autoral nativo NÃO está autorizada.**
@@ -43,7 +105,7 @@ dispositivo registrados como limitações).
 - O Codex conferiu o SQL da migração 0033 numa cópia em memória: os dados existentes foram preservados.
 
 **Para retomar,** detalhar no plano (`docs/planejamento/plano-autoral-nativo-2026-10-05.md`, seção “Ponto de
-parada”) e nos testes:
+parada”, hoje “Detalhamento dos quatro pontos”) e nos testes:
 1. cadastro dos primeiros personagens pelo MCP num projeto vazio, sem frames;
 2. atualização dos tempos ao mudar a duração ou a ordem das cenas, preservando o que não mudou;
 3. coerência entre dividir e unir cenas, editar falas e revisar o roteiro autoral;
