@@ -35,6 +35,32 @@ dispositivo registrados como limitações).
 
 ## Etapa atual
 
+### PONTO DE PARADA — 05/10/2026 (Coletex encerrou o dia)
+
+**Situação:**
+- **A Fase 1 do caminho autoral nativo NÃO está autorizada.**
+- Nada foi implementado, migrado nem gerado, e não houve chamada nova à API.
+- O Codex conferiu o SQL da migração 0033 numa cópia em memória: os dados existentes foram preservados.
+
+**Para retomar,** detalhar no plano (`docs/planejamento/plano-autoral-nativo-2026-10-05.md`, seção “Ponto de
+parada”) e nos testes:
+1. cadastro dos primeiros personagens pelo MCP num projeto vazio, sem frames;
+2. atualização dos tempos ao mudar a duração ou a ordem das cenas, preservando o que não mudou;
+3. coerência entre dividir e unir cenas, editar falas e revisar o roteiro autoral;
+4. vínculos dos cenários e objetos da Biblioteca com as cenas e os pacotes.
+
+**Adotado no planejamento:** investigar a leitura audiovisual com o Gemini (melhorar os prompts; usos na importação
+de vídeos e em projetos criados do zero). Só estudo, sem chamada a API.
+
+**Continuam pendentes:**
+- R-2: escolha da história (“O bolo da mãe” é só exemplo);
+- R-1: leitura da referência `eb442242`, ainda sem decisão.
+
+**Estado dos serviços:**
+- o principal (8742) está no ar na versão 32, com as fichas dramáticas;
+- a 8799 está fechada;
+- a 8797 serve a cópia da ficha (`pesquisa/ficha-dramatica-2026-10-04`).
+
 ### Plano do caminho autoral nativo (duas fases), só documento (05/10/2026)
 
 Plano: `docs/planejamento/plano-autoral-nativo-2026-10-05.md`. “O bolo da mãe” aparece só como exemplo de

@@ -543,6 +543,55 @@ Em caso de falha, restaurar o backup e avisar antes de seguir.
 | A exportação final difere da prévia | O mesmo filtro do FFmpeg, mudando só tamanho e qualidade; teste por `ffprobe` |
 | A história do exemplo vira decisão por acaso | Rotulada como exemplo em todo dado de ensaio; nada no principal sem R-2 |
 
+## Ponto de parada (05/10/2026): a detalhar no plano e nos testes antes da Fase 1
+
+**Situação:**
+- A Fase 1 **não está autorizada**.
+- O Codex conferiu o SQL da migração 0033 numa cópia em memória: os dados existentes foram preservados.
+
+**Faltam quatro pontos, a detalhar no plano e cobrir com testes antes de executar:**
+
+1. **Primeiros personagens pelo MCP num projeto vazio, sem frames.**
+   - A ordem: cadastrar o elenco **antes** de existir roteiro ou cena (a obra autoral nasce sem cenas).
+   - O que muda: `propose_library_item` hoje exige frames e cenas.
+   - A detalhar:
+     - as regras da proposta só com descrição;
+     - a proposta com imagens que Coletex enviou;
+     - como o item fica pendente até a decisão;
+     - os testes no projeto vazio.
+2. **Tempos ao mudar a duração ou a ordem das cenas.**
+   - Recalcular o tempo da obra das cenas seguintes e das falas, **preservando** o que não mudou: ids, revisões,
+     aprovações de cenas e roteiros sem alteração de conteúdo.
+   - Definir o que conta como mudança: o tempo mudou, o conteúdo não.
+   - Definir o efeito nos roteiros de produção (`planned_duration_us`) e nos pacotes.
+   - Testes de reordenar, encurtar e alongar.
+3. **Coerência entre dividir e unir cenas, editar falas e revisar o roteiro autoral.**
+   - O ponto: editar pelo Estúdio ou pela tabela (dividir, unir, falas) altera cenas que o roteiro autoral também
+     descreve.
+   - A decidir:
+     - uma só fonte da verdade;
+     - o que vira revisão nova do roteiro;
+     - como a `scene_key` sobrevive a divisão e união;
+     - o que fica bloqueado ou é avisado.
+   - Testes de cada caminho, nas duas direções.
+4. **Cenários e objetos da Biblioteca ligados às cenas e aos pacotes.**
+   - Hoje o exemplo de roteiro só liga personagens. A detalhar:
+     - cenário (com aparência, como “manhã”) e objetos por cena, gravados como vínculos do elenco
+       (`block_library_links`), para que entrem nas versões do roteiro de produção e nos pacotes de imagem e vídeo;
+     - fontes FD1/FD2 desses itens;
+     - testes do pacote.
+
+**Também no planejamento, adotado por Coletex:** investigar a **leitura audiovisual com o Gemini**:
+- melhorar os prompts da leitura;
+- estudar usos na importação de vídeos e em projetos criados do zero.
+
+É estudo; não há chamada a API nem implementação neste ponto.
+
+**Pendentes:**
+- escolha da história (R-2);
+- leitura da referência `eb442242` (R-1);
+- autorização da Fase 1, depois de detalhados os quatro pontos.
+
 ## Decisões abertas (seguem com Coletex)
 
 - **R-1:** a leitura da referência.
