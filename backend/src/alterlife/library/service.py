@@ -17,6 +17,7 @@ import sqlite3
 import uuid
 from dataclasses import dataclass
 
+from ..authored.origin import ensure_not_authored
 from ..domain.errors import InvalidOperation, NotFound, RevisionConflict
 from ..domain.library import (
     KIND_LABELS,
@@ -985,6 +986,7 @@ def set_block_cast(
     with db.transaction() as conn:
         block, position = _block(conn, block_id)
         project_id = block["project_id"]
+        ensure_not_authored(conn, project_id, "Mudar os itens da cena")
         wanted: dict[str, str | None] = {}
         names: dict[str, str] = {}
         for link in update.links:
@@ -1052,6 +1054,7 @@ def set_entity_blocks(
     with db.transaction() as conn:
         entity = _entity_row(conn, entity_id)
         project_id = entity["project_id"]
+        ensure_not_authored(conn, project_id, "Mudar onde o item aparece")
         blocks = active_blocks(conn, project_id)
         positions = {b["id"]: p for p, b in enumerate(blocks, start=1)}
         wanted: dict[str, str | None] = {}

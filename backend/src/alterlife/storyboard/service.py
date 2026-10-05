@@ -40,6 +40,7 @@ from ..domain.revisions import (
     derive_item_review,
     is_repeated_decision,
 )
+from ..authored.origin import ensure_not_authored
 from ..domain.timecode import format_seconds_ptbr
 from ..library.service import copy_block_links, move_block_links
 from ..projects.service import record_history
@@ -282,6 +283,7 @@ def update_block(
     with db.transaction() as conn:
         row = _active_block(conn, block_id)
         project_id = row["project_id"]
+        ensure_not_authored(conn, project_id, "Editar a cena")
         blocks = active_blocks(conn, project_id)
         index = next(i for i, b in enumerate(blocks) if b["id"] == block_id)
         label = _block_label(index + 1, row["title"])
@@ -406,6 +408,7 @@ def split_block(
     with db.transaction() as conn:
         row = _active_block(conn, block_id)
         project_id = row["project_id"]
+        ensure_not_authored(conn, project_id, "Dividir a cena")
         blocks = active_blocks(conn, project_id)
         index = next(i for i, b in enumerate(blocks) if b["id"] == block_id)
         label = _block_label(index + 1, row["title"])
@@ -481,6 +484,7 @@ def merge_with_next(
     with db.transaction() as conn:
         row = _active_block(conn, block_id)
         project_id = row["project_id"]
+        ensure_not_authored(conn, project_id, "Unir as cenas")
         blocks = active_blocks(conn, project_id)
         index = next(i for i, b in enumerate(blocks) if b["id"] == block_id)
         label = _block_label(index + 1, row["title"])
@@ -634,6 +638,7 @@ def update_segment(
     with db.transaction() as conn:
         row = _active_segment(conn, segment_id)
         project_id = row["project_id"]
+        ensure_not_authored(conn, project_id, "Editar a fala")
         position = _segment_position(conn, project_id, segment_id)
         _check_item_revision(row, expected_revision, f"A fala {position:02d}")
         current = _segment_state(row)
@@ -679,6 +684,7 @@ def create_segment(
         raise InvalidOperation("O texto da fala não pode ficar vazio.")
     with db.transaction() as conn:
         project = project_row(conn, project_id)
+        ensure_not_authored(conn, project_id, "Acrescentar uma fala")
         check_revision(expected_transcript_revision, project["transcript_revision"], "A transcrição")
         media = conn.execute(
             "SELECT id, duration_us FROM source_media WHERE project_id = ? AND role = 'original' ORDER BY created_at",
@@ -741,6 +747,7 @@ def delete_segment(
     with db.transaction() as conn:
         row = _active_segment(conn, segment_id)
         project_id = row["project_id"]
+        ensure_not_authored(conn, project_id, "Excluir a fala")
         position = _segment_position(conn, project_id, segment_id)
         _check_item_revision(row, expected_revision, f"A fala {position:02d}")
         state = _segment_state(row)

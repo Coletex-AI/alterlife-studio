@@ -25,6 +25,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from .. import __version__
 from ..analysis import sounds as sounds_service
+from ..authored.origin import project_origin
 from ..domain.errors import InvalidOperation, NotFound
 from ..domain.narrative import NARRATIVE_FORMAT, NarrativeReadingDoc
 from ..domain.timecode import format_seconds_ptbr
@@ -486,6 +487,13 @@ def create_package(
     db: Database, store: MediaStore, project_id: str, data: AnalysisPackageCreate, actor: str, actor_kind: str
 ) -> AnalysisPackageView:
     block_ids = list(dict.fromkeys(data.block_ids))
+    with db.read() as conn:
+        if project_origin(conn, project_id) == "autoral":
+            raise InvalidOperation(
+                "O pacote de análise lê frames e falas de um vídeo; esta obra autoral não tem vídeo de origem. "
+                "A história dela está no Roteiro autoral.",
+                code="project_is_authored",
+            )
     snapshot = _snapshot(db, store, project_id, block_ids)
     package_id = str(uuid.uuid4())
     code = "L-" + package_id.replace("-", "")[:6]

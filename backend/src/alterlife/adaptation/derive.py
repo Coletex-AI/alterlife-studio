@@ -19,6 +19,7 @@ import uuid
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from ..authored.origin import project_origin
 from ..domain.errors import InvalidOperation
 from ..narrative.service import narrative_view
 from ..storage.database import Database, dumps, utc_now
@@ -64,6 +65,12 @@ def derive_project(
 ) -> DeriveResult:
     if actor_kind not in ("human", "agent"):
         raise InvalidOperation("Tipo de ator inválido.", code="invalid_actor_kind")
+    with db.read() as conn:
+        if project_origin(conn, source_id) == "autoral":
+            raise InvalidOperation(
+                "Uma obra autoral não é origem de adaptação: a adaptação parte da leitura de um vídeo. Nada foi criado.",
+                code="project_is_authored",
+            )
     view = narrative_view(db, source_id)  # leitura aceita da origem (lida antes de escrever no projeto novo)
     new_id = str(uuid.uuid4())
     now = utc_now()
