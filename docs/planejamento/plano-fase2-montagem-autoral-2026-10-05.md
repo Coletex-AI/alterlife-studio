@@ -279,7 +279,8 @@ preservar o rótulo antigo não preserva a falha numa operação nova.
 
 - Nenhum passo renderiza escondido: o `register` não remonta e o download nunca serve parcial.
 - Um arquivo publicado e ainda não registrado (interrupção depois do rename) não é oferecido até o `register`.
-- **Progresso:** o FFmpeg roda com `-progress pipe:1`, e o tempo lido vira fração.
+- **Progresso:** o FFmpeg roda com `-progress <arquivo>` (ao lado do parcial), lido no mesmo laço que confere o
+  cancelamento; o tempo lido vira fração. *(Harmonizado na execução: `run_process` não lê a saída em fluxo.)*
 - **Cancelar:** o FFmpeg é encerrado (`run_process(cancel=...)` já existe), o parcial é apagado e não fica saída.
 - **Falha:** a mensagem do FFmpeg (fim do stderr) fica na tarefa e nada é registrado.
 - **Interrupção** (estúdio fechado no meio): **todos** os passos de `render_final` são tratados como “não repetir
@@ -366,6 +367,8 @@ Nenhuma linha antiga muda de valor. As colunas novas vão no fim (o `test_migrac
 
 ## Mapa de arquivos
 
+*Harmonizado com a execução (Tarefas 5–10, 05/10/2026).*
+
 | Arquivo | Mudança | Responsabilidade |
 |---|---|---|
 | `backend/src/alterlife/storage/migrations/0034_montagem_autoral.sql` | criar | Contrato da migração |
@@ -373,19 +376,21 @@ Nenhuma linha antiga muda de valor. As colunas novas vão no fim (o `test_migrac
 | `backend/src/alterlife/production/flow.py` | modificar | A importação nova e “Medir o áudio de novo” gravam `speech_measure_json`; `speech_end_us` como hoje |
 | `backend/src/alterlife/timeline/authored.py` | criar | Ramo autoral: duração, política, conflitos novos, emendas novas, decisões |
 | `backend/src/alterlife/timeline/decisions.py` | criar | Ler e gravar `timeline_block_decisions` (superar, nunca apagar) |
-| `backend/src/alterlife/timeline/snapshot.py` | criar | `assembly_snapshot(conn, ws, timeline, audio_mode) -> tuple[str, dict]` |
+| `backend/src/alterlife/timeline/snapshot.py` | criar | `assembly_snapshot(conn, ws, *, clips, duration_us, origin_kind, script_revision, junction_keys, audio_mode) -> tuple[str, dict]`, `snapshot_of(conn, ws, timeline, audio_mode)`, `provisional_blocks(doc)` |
 | `backend/src/alterlife/timeline/service.py` | modificar | Desvia para o ramo autoral sem tocar no caminho com vídeo |
-| `backend/src/alterlife/timeline/outputs.py` | modificar | Snapshot nas saídas, finalize com emendas, MP4 final, parciais órfãos |
-| `backend/src/alterlife/timeline/jobs.py` | modificar | Handler `render_final` (render, verify, save) |
-| `backend/src/alterlife/exports/ffmpeg.py` | modificar | `montage_args(profile)`, `final_size`, conferência `verify_final` |
-| `backend/src/alterlife/exports/capcut.py` | modificar (pouco) | Nota de áudio da obra autoral |
-| `backend/src/alterlife/jobs/worker.py` | modificar | `network_of` trata `render_final/render` como “não repetir sozinho” |
+| `backend/src/alterlife/timeline/outputs.py` | modificar | Snapshot nas saídas, finalize com emendas, `export_eligibility`, prévia autoral desviada, CapCut autoral, download `video/mp4` do `final_mp4` |
+| `backend/src/alterlife/timeline/final_export.py` | criar | Tarefa `render_final` em cinco passos (prepare, render, verify, publish, register), prévia autoral no mesmo padrão (prepare, render, register), `montage_mode`, limpeza de parciais órfãos |
+| `backend/src/alterlife/timeline/jobs.py` | modificar | Registra `render_final` e desvia a prévia autoral para `final_export`; `housekeeping` (parciais órfãos) |
+| `backend/src/alterlife/exports/ffmpeg.py` | modificar | `montage_args(profile)` (prévia = argumentos de antes), congelar quadro, `final_size`, `render_montage` com progresso, `verify_final`, `upscaled_results` |
+| `backend/src/alterlife/exports/capcut.py` | modificar (pouco) | Obra autoral: sem áudio original, nota, LEIA-ME passos 2/4/5, rótulo “usar o áudio do clip” |
+| `backend/src/alterlife/jobs/worker.py`, `jobs/service.py` | modificar | `Step.manual_resume`: tarefa toda manual (todos os passos do `render_final`, também entre um passo e outro) fica `interrupted` pedindo Retomar, com mensagem própria; `housekeeping` |
+| `backend/src/alterlife/jobs/process.py`, `analysis/visual.py` | modificar | Achado do ensaio: no Windows, cada ferramenta entra no Job Object do estúdio (encerrar ao fechar) e não fica órfã |
 | `backend/src/alterlife/domain/assembly.py` | modificar | Tipos novos (medição, decisões, snapshot, saída `final_mp4`, pedido de exportação) |
-| `backend/src/alterlife/api/app.py` | modificar | Decisão por bloco, finalize com emendas, exportar MP4 final |
+| `backend/src/alterlife/api/app.py` | modificar | Decisão por bloco, finalize com emendas, exportar MP4 final, medir o som de novo (`/api/flow-results/{id}/measure-sound`), autoria e tipo nas rotas |
 | `backend/src/alterlife/mcp/server.py` | modificar | `get_assembly` (leitura) |
 | `frontend/src/api/types.ts`, `client.ts` | modificar | Tipos e chamadas |
-| `frontend/src/pages/production/AssemblySection.tsx` | modificar | Ramo autoral, decisões, MP4 final, histórico |
-| `backend/tests/test_migracao_0034.py`, `test_medicao_audio.py`, `test_montagem_autoral.py`, `test_saidas_snapshot.py`, `test_montagem_perfis.py`, `test_exportacao_final.py`, `test_mcp_montagem.py`; `frontend/tests/montagem-autoral.test.tsx` | criar | Testes nomeados abaixo |
+| `frontend/src/pages/production/AssemblySection.tsx`, `components/JobProgress.tsx`, `styles/project-pages.css` | modificar | Ramo autoral, decisões, emendas, MP4 final com progresso (passos do `render_final`), histórico |
+| `backend/tests/test_migracao_0034.py`, `test_medicao_audio.py`, `test_montagem_autoral.py`, `test_saidas_snapshot.py`, `test_montagem_perfis.py`, `test_exportacao_final.py`, `test_previa_autoral.py`, `test_mcp_montagem.py`, `test_processo_orfao.py`; `frontend/tests/montagem-autoral.test.tsx` | criar | Testes nomeados abaixo |
 | `pesquisa/fase2-montagem-<data>/` | criar | Clipes sintéticos, cópia, ensaio, preservação, relatório |
 
 ---

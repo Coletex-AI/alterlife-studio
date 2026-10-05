@@ -36,6 +36,48 @@ dispositivo registrados como limitações).
 
 ## Etapa atual
 
+### FASE 2 — Tarefas 0–10 entregues e ensaiadas em cópia; parado para avaliação (05/10/2026)
+
+Ramo `claude/fase2-montagem` (worktree `worktrees/fase2-montagem`, a partir de `c1c304b`), commits `6861f76` …
+`7c922cc` + documentação. Relatório: `pesquisa/fase2-montagem-2026-10-05/RELATORIO-ENSAIO-FASE2.md`. Registro do
+método: `docs/metodo-execucao-e-skills/projetos/fase2-montagem-autoral.md`.
+
+- **Entregue:**
+  - migração 0034;
+  - medição do som (MF1);
+  - linha do tempo autoral e decisões por bloco (MF4);
+  - snapshot e marcação nova (MF3);
+  - perfis prévia/final;
+  - `render_final` em 5 passos (MF2);
+  - prévia e CapCut autorais;
+  - MCP `get_assembly` (só leitura);
+  - interface.
+- **Testes:** backend 940 passados, 1 pulado, 1 xfail (base: 831/1/1); frontend 347, build ok (base: 335).
+- **Ensaio** na cópia nova na 8797 (revisor “Claude Code — agente (ensaio técnico)”):
+  - 7 clipes sintéticos, com conflitos e decisões como no Contrato 1;
+  - emendas novas confirmadas;
+  - MP4 final 720p conferido por ffprobe, quadros e níveis;
+  - validade testada (retirar aprovação → desatualizado; marcar e exportar de novo);
+  - interface por Playwright com capturas.
+- **Achados corrigidos no ramo:**
+  - (a) o MP4 autoral somava o áudio de clipe “mudo” (`0caa178`);
+  - (b) **FFmpeg órfão no Windows:** na interrupção real (`taskkill /F` só no servidor do ensaio), o FFmpeg filho
+    continuava escrevendo; agora cada ferramenta entra num Job Object “encerrar ao fechar” (`f93868d`), e a repetição
+    do ensaio confirmou que ele morre junto;
+  - (c) poluição visual na tabela (`7c922cc`).
+- **Preservação:**
+  - cópia linha a linha sem mudança nas linhas antigas;
+  - linhas novas só dos 2 projetos de ensaio;
+  - colunas novas nulas nas antigas;
+  - 7 projetos com vídeo idênticos às referências de ouro;
+  - banco real igual ao início (v33).
+- **Não feito:**
+  - Tarefa 11: integração e aplicação com a 0034 ao principal, só depois do aceite;
+  - publicação, R-1/R-2, Flow real;
+  - HTML de coordenação: a barra de progresso pedida por Coletex é do Codex.
+
+A cópia continua servida na 8797 para conferência (só o processo do ensaio).
+
 ### FASE 2 — decisões de Coletex e autorização da execução em cópia (05/10/2026)
 
 Registro do Codex: `entrega-claude/AUTORIZACAO-FASE2-MONTAGEM-2026-10-05.md`. Parecer técnico:

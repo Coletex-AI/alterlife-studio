@@ -1,0 +1,54 @@
+# Fase 2 — montagem autoral e MP4 final 720p — registro do método
+
+**Estado (05/10/2026):** Tarefas 0–10 entregues no ramo `claude/fase2-montagem` (worktree `worktrees/fase2-montagem`,
+a partir da `main` `c1c304b`), ensaiadas numa cópia nova na 8797. **Parado para avaliação.** A Tarefa 11 (integração e
+aplicação com a migração 0034) só vem depois do aceite, pelo procedimento coordenado.
+
+**Fontes:** plano `docs/planejamento/plano-fase2-montagem-autoral-2026-10-05.md` (revisão 2, `c6a3c40`), autorização
+`entrega-claude/AUTORIZACAO-FASE2-MONTAGEM-2026-10-05.md`, parecer `REVISAO-PLANO-FASE2-ead5fac-2026-10-05.md`,
+decisões D-F2-1 a D-F2-5 (no STATUS). Evidências: `pesquisa/fase2-montagem-2026-10-05/`.
+
+## Etapas
+
+| # | Tarefa | Commit | Testes novos | Observação de método |
+|---|---|---|---|---|
+| 0 | Base: worktree, linha de base congelada (831/1/1; 335), cópia nova, ouro | — (pesquisa) | — | `git archive` da HEAD para linha de base; ouro com o código da `main` |
+| 1 | Migração 0034 | `6861f76` | 7 | TDD |
+| 2 | Medição do som (MF1) | `90ffc15` | 18 | TDD |
+| 3 | Linha do tempo autoral e decisões (MF4) | `e7cab6d` | 24 | **Falha de método:** código antes dos testes; mitigado rodando os testes numa árvore congelada da base (24 falharam) |
+| 4 | Snapshot e marcação nova (MF3) | `6533c95` | 12 | TDD |
+| 5 | Perfis da montagem | `cc25f42`, `27c7b3e` | 11 | Ouro dos argumentos gravado ANTES de refatorar. **Falha de método:** código antes dos testes; os testes acharam 2 defeitos reais |
+| 6 | `render_final` em 5 passos | `52ca6c1` | 24 | TDD (falharam por import); interrupções simuladas com exceção que escapa do worker + lease vencido |
+| 7 | Prévia e CapCut autorais | `0caa178` | 7 + 1 | O teste do bloco mudo no MP4 final (escrito depois) achou o defeito do modo de áudio |
+| 8 | MCP `get_assembly` e autoria nas rotas | `958d122` | 3 | TDD |
+| 9 | Interface | `d4c6e61` | 12 (front) | TDD. **Falha:** Prettier reformatou arquivos inteiros (o front não usa Prettier); revertido e reaplicado só o diff |
+| 10 | Ensaio em cópia | `f93868d`, `7c922cc` | 1 | Dois achados corrigidos no ramo (FFmpeg órfão no Windows; poluição visual) |
+
+## Ferramentas e skills
+
+- Modelo observado na sessão: `claude-opus-5-5` (Claude Code). Skills invocadas: `superpowers:executing-plans` e
+  `superpowers:using-git-worktrees` (plugin superpowers 6.1.1), no início da execução. TDD praticado sem a skill de TDD
+  invocada; falhas registradas acima.
+- FFmpeg/FFprobe (Chocolatey) para clipes sintéticos, render e conferência; Playwright 1.63 para a interface;
+  MCP em processo (cliente real) apontado para a cópia; httpx2 para a instância de agente (REST, revisor
+  “Claude Code — agente (ensaio técnico)”, tipo agente).
+- Servidor do ensaio: `pesquisa/fase2-montagem-2026-10-05/servidor-ensaio.ps1` (variáveis de ambiente, nunca
+  `start.ps1`), com PID gravado; só os processos do ensaio foram encerrados.
+
+## Falhas e aprendizados (para skills futuras)
+
+- **Python do venv no Windows é um lançador:** o processo real do servidor é FILHO dele. Para interromper “o estúdio”,
+  encerrar o filho (o PID que o uvicorn imprime), não o lançador.
+- **`| tail` em comando que sobe servidor em segundo plano trava:** o servidor herda o pipe. Redirecionar para arquivo.
+- **Console cp1252:** scripts de ensaio com ✔/✘ exigem `PYTHONIOENCODING=utf-8`.
+- **Heredoc do Bash perde `\n` em strings Python:** usar arquivo escrito com Write (já estava na memória; repetiu).
+- **Tom sintético do `sine` sai em ~−27 dBFS** (amplitude padrão 1/8 × 0,5): limites de nível em testes de ensaio
+  devem comparar com o silêncio (~−91 dBFS), não com −20 dB.
+- **Achado de produto:** sem Job Object, um FFmpeg filho continua escrevendo depois que o estúdio morre no Windows.
+
+## Ponto de retomada
+
+Avaliação do Codex/Coletex sobre o relatório `pesquisa/fase2-montagem-2026-10-05/RELATORIO-ENSAIO-FASE2.md`. A cópia
+segue servida na 8797 (processo do ensaio) para conferência. Depois do aceite: Tarefa 11 (backup, impressão, avanço
+direto da `main`, suítes, `start.ps1` migrando o principal para v34 com backup, conferência estrita; nenhum projeto
+sintético vai para o principal).
