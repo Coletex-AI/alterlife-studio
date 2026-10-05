@@ -746,3 +746,65 @@ describe("Estúdio", () => {
     );
   });
 });
+
+describe("EA1: fonte alterada × aprovação atualizada no Roteiro", () => {
+  const approved1 = revision({ status: "approved", status_label: "aprovada", decided_by: "Revisor (agente)", decided_kind: "agent", materialized_at: "2026-10-05T12:10:00Z" }); // prettier-ignore
+  const update = {
+    kind: "estado" as const, source_kind: "identidade" as const, ref_id: "me", label: "Cadastro do personagem “Dona Melancia”",
+    recorded_revision: 1, current_revision: 1, message: "Cadastro do personagem “Dona Melancia”: era a revisar e agora está aprovado (mesma revisão 1).",
+  }; // prettier-ignore
+  const removed = {
+    kind: "retirado" as const, source_kind: "aparencia" as const, ref_id: "manha", label: "Aparência “manhã” de “Entrada da escola”",
+    recorded_revision: 1, current_revision: null, message: "Aparência “manhã” de “Entrada da escola”: não está mais ativo na Biblioteca.",
+  }; // prettier-ignore
+
+  it("aprovação atualizada é aviso: sem “precisa de revisão” e sem Renovar", async () => {
+    vi.spyOn(api, "authoredScript").mockResolvedValue(
+      view({ origin_kind: "autoral", current: approved1, approved: approved1, shown: approved1, approval_updates: [update],
+             shown_approval_updates: [update], approved_approval_updates: [update] }),
+    ); // prettier-ignore
+    renderApp(<AuthoredScript projectId={PROJECT} />);
+    expect(
+      await screen.findByTestId("authored-approval-updated"),
+    ).toHaveTextContent("Aprovação atualizada em 1 fonte");
+    expect(screen.getByTestId("authored-approval-updates")).toHaveTextContent(
+      "Dona Melancia",
+    );
+    expect(screen.getByTestId("authored-approval-updates")).toHaveTextContent(
+      "nada a renovar",
+    );
+    expect(screen.queryByTestId("authored-stale")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("authored-renew")).not.toBeInTheDocument();
+  });
+
+  it("item ou aparência retirados: mostra as cenas que citam e não oferece renovar com o mesmo texto", async () => {
+    vi.spyOn(api, "authoredScript").mockResolvedValue(
+      view({ origin_kind: "autoral", current: approved1, approved: approved1, shown: approved1, changes: [removed], needs_review: true,
+             shown_changes: [removed], shown_needs_review: true, approved_changes: [removed], approved_needs_review: true }),
+    ); // prettier-ignore
+    renderApp(<AuthoredScript projectId={PROJECT} />);
+    const box = await screen.findByTestId("authored-needs-review");
+    expect(box).toHaveTextContent("cenas c01, c02");
+    expect(box).toHaveTextContent("tire-o da cena ou escolha outro");
+    expect(screen.queryByTestId("authored-renew")).not.toBeInTheDocument();
+  });
+
+  it("aprovada seguida pela Esteira com fonte alterada e proposta em dia: aprovar a proposta resolve", async () => {
+    const proposed2 = revision({ revision: 2 });
+    const changed = { ...update, kind: "revisao" as const, ref_id: "cx", label: "Cadastro do objeto “Caixa de bolo”", current_revision: 2,
+                      message: "Cadastro do objeto “Caixa de bolo”: na revisão 2 (a leitura usou a 1)." }; // prettier-ignore
+    vi.spyOn(api, "authoredScript").mockResolvedValue(
+      view({ origin_kind: "autoral", current: proposed2, approved: approved1, shown: proposed2, approved_changes: [changed],
+             approved_needs_review: true, revisions: [proposed2, approved1] }),
+    ); // prettier-ignore
+    renderApp(<AuthoredScript projectId={PROJECT} />);
+    const box = await screen.findByTestId("authored-approved-stale");
+    expect(box).toHaveTextContent(
+      "A revisão aprovada 1, que a Esteira segue, tem fontes alteradas",
+    );
+    expect(box).toHaveTextContent("Aprovar a revisão 2 proposta resolve");
+    expect(
+      screen.getByRole("button", { name: /Aprovar a revisão 2/ }),
+    ).toBeInTheDocument();
+  });
+});
