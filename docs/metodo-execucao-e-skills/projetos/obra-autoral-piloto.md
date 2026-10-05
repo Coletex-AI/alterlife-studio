@@ -2,7 +2,7 @@
 
 **Tipo:** autoral, com uma referência opcional como repertório (drika7020, ver `referencia-drika7020.md`).
 
-**Estado:** Fase 1 implementada no ramo `claude/autoral-nativo` e ensaiada numa cópia (8797), aguardando a avaliação de Coletex.
+**Estado:** Fase 1 aceita por Coletex, integrada à `main` (`ba5ed71`) e aplicada ao banco principal (v33, conferência estrita OK) em 05/10/2026. Próximo recorte: Esteira autoral.
 
 **Última atualização:** 05/10/2026 (esta sessão; o commit está no STATUS).
 
@@ -120,6 +120,13 @@ ficaram registradas**.
 - AF1 (validade da revisão mostrada e renovação de fontes) e AF2 (união com conflitos explícitos);
 - VI1: ensaio só pela tela, 26/26.
 - Lições registradas em `registro-execucao.md` (F14 e regras).
+- **Skills invocadas:** nenhuma nova.
+
+**Etapa 8, integração e aplicação** (05/10):
+- procedimento coordenado executado: consumidores fechados; estado antes; backup com tags; fast-forward; suítes
+  (807 e 328); `start.ps1` migrou 32 → 33 com backup automático; conferência estrita OK; principal reaberto; ramo e
+  worktree encerrados.
+- **Incidente menor:** o diretório vazio do worktree ficou preso pelo shell, e foi removido com `rmdir`.
 - **Skills invocadas:** nenhuma nova.
 
 **Ao executar:** cada tarefa atualiza este registro (etapa, testes realmente rodados, falhas).

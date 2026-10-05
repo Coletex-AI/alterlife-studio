@@ -36,6 +36,42 @@ dispositivo registrados como limitações).
 
 ## Etapa atual
 
+### FASE 1 AUTORAL INTEGRADA À `main` E APLICADA AO PRINCIPAL (05/10/2026)
+
+Autorização de Coletex: aceite técnico da Fase 1 e autorização de integrar e aplicar **juntas**, pelo procedimento
+`docs/planejamento/integracao-e-aplicacao-fase1-autoral-2026-10-05.md`. Parecer favorável do Codex:
+`entrega-claude/REVISAO-FASE1-AUTORAL-ba5ed71-2026-10-05.md`. Evidências em `pesquisa/autoral-nativo-2026-10-05/aplicacao/`.
+
+1. **Consumidores fechados:** 8742, 8799 e MCP do principal fora do ar. A 8797 servia só a cópia.
+2. **Estado antes:**
+   - banco v32, SHA-256 `a11f8bd8…5f18f55` (igual ao conferido pelo Codex);
+   - 358 aprovações, 8 projetos, 1.687 linhas de histórico;
+   - impressão linha a linha e workspaces pelo código antigo (`antes-*.json`).
+3. **Backup:**
+   - `aplicacao/backup-principal-v32-20261005-1328`, com banco e 1.002 arquivos de `projects/`, conferidos iguais;
+   - tags `archive/main-antes-autoral` (`b41944a`) e `archive/autoral-aceito` (`ba5ed71`).
+4. **Integração:**
+   - fast-forward da `main` de `b41944a` para `ba5ed71`, sem conflito, sem push;
+   - suítes na `main`: backend **807 passaram, 1 pulado, 1 xfail**; frontend **328 passaram**, tipos e build OK.
+5. **Aplicação:** `start.ps1 -SemNavegador` migrou de 32 para 33, com backup automático
+   (`data\alterlife\backups\studio-v32-20261005T164002Z.sqlite3`). O estúdio foi fechado logo em seguida.
+6. **Conferência estrita: OK** (`aplicacao/conferencia.json`):
+   - versão 33;
+   - nenhuma linha antiga alterada; nenhuma tabela antiga com linha a mais ou a menos;
+   - `planned_sources` e `authored_scripts` vazias (nenhuma obra autoral criada);
+   - 358 aprovações antes e depois;
+   - os 8 workspaces iguais aos de antes (só `origin_kind` e as chaves vazias).
+7. **Reaberto:** o 8742 voltou com `start.ps1 -SemNavegador`, iniciado nesta sessão, sem nova migração. Se precisar,
+   reabra com `scripts\start.ps1`.
+8. **Ramo encerrado:** `claude/autoral-nativo` apagado (a tag `archive/autoral-aceito` guarda a ponta) e worktree
+   `worktrees/autoral-nativo` removido. Cópias de ensaio, scripts e relatórios preservados em
+   `pesquisa/autoral-nativo-2026-10-05/`.
+
+**Sem geração, Flow ou push.** Os ensaios na cópia continuam lá, sem servidor (a 8797 foi fechada).
+
+**Próximo:** recorte da **Esteira autoral**, antes da produção (plano em
+`docs/planejamento/plano-esteira-autoral-2026-10-05.md`, aguardando autorização). Fase 2, R-1 e R-2 seguem separadas.
+
 ### FASE 1 AUTORAL — complemento AF2-F corrigido na cópia (05/10/2026)
 
 Parecer: `entrega-claude/REVISAO-FASE1-AUTORAL-7703c6a-2026-10-05.md` (AF1 conferido; VI1 documentado pela tela).

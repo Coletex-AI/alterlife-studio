@@ -1,7 +1,7 @@
 # Fase 1 autoral — integração e aplicação ao principal, coordenadas (05/10/2026)
 
-**Situação:** procedimento proposto, ainda **não executado**. A Fase 1 está no ramo `claude/autoral-nativo` e foi
-ensaiada numa cópia (8797). O principal continua em `b41944a`, com o banco na versão 32.
+**Situação: EXECUTADO em 05/10/2026, com conferência estrita OK.** A `main` foi de `b41944a` para `ba5ed71` e o
+banco principal migrou de 32 para 33. Registro no STATUS; evidências em `pesquisa/autoral-nativo-2026-10-05/aplicacao/`.
 
 ## Por que integrar e aplicar juntos
 
