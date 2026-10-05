@@ -35,6 +35,42 @@ dispositivo registrados como limitações).
 
 ## Etapa atual
 
+### Estudo da divisão da novela em partes (D3) — só documento, para avaliação (04/10/2026, noite)
+
+- **Estudo:** `docs/planejamento/estudo-partes-d3-2026-10-04.md`.
+- **Dados e cálculos:** `pesquisa/partes-d3-2026-10-04/dados/`, lidos do principal só por GET:
+  - sinopse revisão 2, aprovada e em dia;
+  - 41 roteiros (40 aprovados e a cena 08 desatualizada);
+  - as seis fichas aprovadas;
+  - total de 259,1 s planejados.
+
+**Recomendação: 5 partes.** A proposta anterior, de 4 partes, foi avaliada como hipótese inicial e continua como
+alternativa (P4 e P5 juntas, 84,2 s).
+
+| Parte | Cenas | Duração | Termina em |
+|---|---|---|---|
+| 1 | 01–12 | 81,4 s | “Uma jabuticaba não pode ser.” |
+| 2 | 13–19 | 54,8 s | “…quem Luna realmente é.” |
+| 3 | 20–28 | 38,6 s | “…se Luna e Alba são filhas desse casal.” |
+| 4 | 29–35 | 37,9 s | “Então nada impede que você seja minha rainha.” (satisfação) |
+| 5 | 36–41 | 46,4 s | “…toda escolha tem um preço.” (gancho final) |
+
+**O estudo traz:**
+- para cada parte: resumo, progressão pelas fichas, começo e contexto necessário, final e ligação, motivo do corte e
+  dificuldades;
+- as emendas com fala atravessando: a fala fica inteira na parte seguinte;
+- a separação entre observação da amostra e hipótese não testada;
+- o desenho no Roteiro: etiquetas “Partes” na abertura, divisórias na tabela e na leitura, detalhes em `ws-fold`. A
+  Área da Cena não muda.
+
+**Propostas separadas (nada aplicado):**
+- S1–S3: textos de montagem (legenda de abertura, nomes, cartela “Antes…”);
+- S4: um plano novo de reação de Alba, que exige geração com autorização;
+- S5: correção da atuação das cenas 40–41, que descreve a Amora sombria como “jabuticaba” e “rosa”, enquanto a
+  identidade aprovada é uma amora-preta.
+
+Decisões P-1 a P-6 com Coletex. Sem implementação, alteração de roteiros ou aprovações, migração, geração ou Flow.
+
 ### Ficha dramática aplicada ao estúdio principal (04/10/2026, noite)
 
 Autorizado por Coletex. Executado por Claude seguindo
