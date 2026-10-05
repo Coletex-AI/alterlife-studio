@@ -1,4 +1,5 @@
-"""Tarefa ``render_preview``: monta a prévia MP4 da linha do tempo atual (FFmpeg) e registra a saída.
+"""Tarefas da montagem: ``render_preview`` (prévia MP4 da linha do tempo atual) e ``render_final`` (MP4 final em
+720p, cinco passos — ver ``final_export``).
 
 Sem FFmpeg a tarefa falha com o motivo; nada é registrado como prévia. A tarefa não aprova nem marca nada como final.
 """
@@ -13,6 +14,7 @@ from ..domain.jobs import JobView
 from ..jobs.worker import Step, StepContext
 from ..storage.database import Database
 from ..storage.media import MediaStore
+from . import final_export
 from .outputs import KIND_RENDER_PREVIEW, render_preview_now, save_output
 
 
@@ -23,7 +25,13 @@ class AssemblyHandlers:
         self.settings = settings
 
     def as_dict(self) -> dict[str, Any]:
-        return {KIND_RENDER_PREVIEW: self.render_preview}
+        return {KIND_RENDER_PREVIEW: self.render_preview, final_export.KIND_RENDER_FINAL: self.render_final}
+
+    def render_final(self, job: JobView) -> list[Step]:
+        return final_export.final_steps(self.db, self.store, self.settings, job)
+
+    def housekeeping(self) -> None:
+        final_export.clean_orphan_partials(self.db, self.store)
 
     def render_preview(self, job: JobView) -> list[Step]:
         project_id = job.params["project_id"]

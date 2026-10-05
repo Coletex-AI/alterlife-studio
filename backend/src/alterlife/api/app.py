@@ -64,6 +64,7 @@ from ..domain.assembly import (
     AssemblyOutputView,
     AudioChoice,
     BlockDecisionIn,
+    FinalExportRequest,
     FinalizeRequest,
     PackageCheck,
     PreviewRequest,
@@ -257,6 +258,7 @@ from ..storyboard.service import (
     update_block,
     update_segment,
 )
+from ..timeline import final_export
 from ..timeline import outputs as assembly
 from ..timeline import service as timeline_service
 from ..timeline.jobs import AssemblyHandlers
@@ -384,7 +386,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     voice = VoiceHandlers(db, store, settings)
     montage = AssemblyHandlers(db, store, settings)
     worker = Worker(
-        db, {**handlers.as_dict(), **voice.as_dict(), **montage.as_dict()}, lease_s=60, poll_s=1.0
+        db, {**handlers.as_dict(), **voice.as_dict(), **montage.as_dict()}, lease_s=60, poll_s=1.0,
+        housekeeping=montage.housekeeping,
     )
     playwright_manager = PlaywrightManager(db, store, settings, actor)
     _playwright_task: asyncio.Task | None = None  # type: ignore[type-arg]
@@ -2968,6 +2971,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     def finalize_assembly(project_id: str, body: FinalizeRequest) -> AssemblyOutputView:
         return assembly.finalize(db, store, project_id, body, actor, settings.reviewer_kind)
+
+    @app.post(
+        "/api/projects/{project_id}/assembly/final-mp4",
+        tags=["montagem"],
+        response_model=PreviewStarted,
+        status_code=202,
+        operation_id="start_final_mp4_export",
+        responses=ERRORS,
+        summary="Põe na fila o MP4 final (720p) da marcação de final atual; recusa marcação antiga ou desatualizada",
+    )
+    def start_final_mp4_export(project_id: str, body: FinalExportRequest) -> PreviewStarted:
+        return final_export.start_final_export(db, store, project_id, actor, settings.reviewer_kind, body)
 
     @app.head("/api/assembly-outputs/{output_id}/file", include_in_schema=False)
     @app.get(

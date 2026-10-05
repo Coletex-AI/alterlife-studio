@@ -47,6 +47,9 @@ class Step:
     label: str
     run: Callable[[StepContext], dict[str, Any]]
     network: bool = False
+    # Passo local que também não é repetido sozinho depois de uma interrupção (ex.: MP4 final): a tarefa fica
+    # ``interrupted`` e pede Retomar. Se todos os passos da tarefa forem assim, vale também entre um passo e outro.
+    manual_resume: bool = False
     weight: float = 1.0
     # O que define a entrada do passo (para reaproveitar). Padrão: parâmetros + saídas dos passos anteriores.
     input_key: Callable[[StepContext], Any] | None = None
@@ -106,12 +109,16 @@ class Worker:
         lease_s: float = 60,
         poll_s: float = 1.0,
         on_finish: Callable[[JobView], None] | None = None,
+        housekeeping: Callable[[], None] | None = None,
     ) -> None:
         self.db = db
         self.handlers = handlers
         self.lease_s = lease_s
         self.poll_s = poll_s
         self.on_finish = on_finish
+        # Limpeza (ex.: parciais órfãos): na primeira volta, quando o reconcile muda algo e depois de cada tarefa.
+        self.housekeeping = housekeeping
+        self._housekept = False
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
         self._attached: set[tuple[str, str]] = set()
@@ -123,12 +130,34 @@ class Worker:
         if handler is None:
             return False
         try:
-            return any(s.name == step and s.network for s in handler(job))
+            return any(s.name == step and (s.network or s.manual_resume) for s in handler(job))
         except Exception:  # noqa: BLE001 - na dúvida, trata como rede (não repete sozinho)
             return True
 
+    def _manual_of(self, job: JobView) -> bool:
+        handler = self.handlers.get(job.kind)
+        if handler is None:
+            return False
+        try:
+            steps = handler(job)
+        except Exception:  # noqa: BLE001 - na dúvida, não repete sozinho
+            return True
+        return bool(steps) and all(s.manual_resume for s in steps)
+
     def reconcile(self, now: datetime | None = None) -> list[str]:
-        return service.reconcile(self.db, now=now, network_of=self._network_of)
+        changed = service.reconcile(self.db, now=now, network_of=self._network_of, manual_of=self._manual_of)
+        if changed or not self._housekept:
+            self._housekeep()
+        return changed
+
+    def _housekeep(self) -> None:
+        self._housekept = True
+        if self.housekeeping is None:
+            return
+        try:
+            self.housekeeping()
+        except Exception:  # noqa: BLE001 - a limpeza nunca derruba o worker
+            log.exception("limpeza do worker falhou")
 
     def run_once(self) -> str | None:
         """Reconcilia, pega o próximo job da fila e o executa até o fim. Devolve o ID ou None (fila vazia)."""
@@ -144,6 +173,7 @@ class Worker:
         finally:
             stop_heartbeat.set()
             heartbeat.join(5)
+        self._housekeep()
         if self.on_finish is not None:
             try:
                 self.on_finish(service.get_job(self.db, job.id))

@@ -523,5 +523,5 @@ def output_file(db: Database, store: MediaStore, output_id: str) -> tuple[Path, 
     )
     if not path.is_file():
         raise NotFound("Arquivo da saída ausente.", code="file_missing")
-    mime = "video/mp4" if row["kind"] == "preview" else "application/zip"
+    mime = "video/mp4" if row["kind"] in ("preview", "final_mp4") else "application/zip"
     return path, mime, json.loads(row["manifest_json"]).get("file_name") or path.name

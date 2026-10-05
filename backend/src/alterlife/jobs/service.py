@@ -376,9 +376,11 @@ def reconcile(
     db: Database,
     now: datetime | None = None,
     network_of: Callable[[JobView, str], bool] | None = None,
+    manual_of: Callable[[JobView], bool] | None = None,
 ) -> list[str]:
     """Jobs ``running`` com lease vencido: o estúdio fechou no meio. Passo local volta para a fila; passo de rede
-    fica ``interrupted`` esperando o usuário. Devolve os IDs alterados."""
+    fica ``interrupted`` esperando o usuário. ``manual_of``: tarefa que nunca é repetida sozinha (todos os passos,
+    e também entre um passo e outro — ex.: o MP4 final). Devolve os IDs alterados."""
     moment = _iso(_now(now))
     changed: list[str] = []
     with db.transaction() as conn:
@@ -395,11 +397,23 @@ def reconcile(
                     "WHERE job_id = ? AND step = ?",
                     ("Interrompido: o estúdio foi fechado durante este passo.", moment, job.id, step.step),
                 )
-            network = any(
+            manual = manual_of(job) if manual_of is not None else False
+            network = manual or any(
                 (network_of(job, step.step) if network_of is not None else step.network) for step in running
             )
             where = f" durante “{running[0].label}”" if running else ""
-            if network:
+            if manual:
+                conn.execute(
+                    "UPDATE jobs SET status = 'interrupted', needs_confirmation = 1, lease_until = NULL, message = ?, "
+                    "updated_at = ? WHERE id = ?",
+                    (
+                        f"Interrompida{where} quando o estúdio foi fechado. Esta tarefa não é repetida sozinha: "
+                        "clique em Retomar quando quiser; o que já estava pronto e conferido será reaproveitado.",
+                        moment,
+                        job.id,
+                    ),
+                )
+            elif network:
                 conn.execute(
                     "UPDATE jobs SET status = 'interrupted', needs_confirmation = 1, lease_until = NULL, message = ?, "
                     "updated_at = ? WHERE id = ?",
