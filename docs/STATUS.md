@@ -36,9 +36,17 @@ dispositivo registrados como limitações).
 
 ## Etapa atual
 
-### ESTEIRA AUTORAL — Tarefas 1–6 no ramo, ensaiada na cópia (8797) para avaliação (05/10/2026)
+### ESTEIRA AUTORAL — Tarefas 1–6 e EA3 no ramo, ensaiada na cópia (8797) para avaliação (05/10/2026)
 
-**Ramo** `claude/esteira-autoral` (worktree `worktrees/esteira-autoral`), commits `7bb5bd0`…`1c34257`. Sem merge, sem
+**EA3** (parecer `REVISAO-ESTEIRA-AUTORAL-724c3df`): commit `3304f76`.
+- **O que mudou:** na obra autoral, a Esteira fala do “roteiro autoral aprovado” na introdução e na contagem, e
+  “Criar adaptação” some com o formulário. Nos projetos com vídeo nada muda.
+- **Testes rodados:** 2 testes de componente novos (autoral e controle com vídeo); 41 testes de tela, typecheck e
+  build. As suítes completas não foram reexecutadas (frontend esperado: 335).
+- **Na cópia:** 8 conferências (`07-conferir-ea3.py`); preservação medida de novo depois do projeto da conferência: OK.
+- **Limite:** o console da cena autoral **não** fica limpo, porque `/timeline` responde 422 `no_media` (Fase 2).
+
+**Ramo** `claude/esteira-autoral` (worktree `worktrees/esteira-autoral`), commits `7bb5bd0`…`3304f76`. Sem merge, sem
 push, sem migração; a 8742 e o banco real não foram tocados. Plano:
 `docs/planejamento/plano-esteira-autoral-2026-10-05.md` (D-E1–D-E3 aprovados por Coletex).
 
@@ -54,11 +62,11 @@ push, sem migração; a 8742 e o banco real não foram tocados. Plano:
 - **Achados corrigidos no ramo:**
   - `1ccdd41`: botão do próximo passo passava da tela de 390;
   - `1c34257`: tela da cena autoral travada falava em “leitura aceita”.
-- **Pendências para Coletex decidir** (no relatório):
-  - 422 de `/timeline` na cena autoral (Fase 2);
-  - textos da página da Esteira que falam de leitura, e o botão “Criar adaptação” num projeto autoral;
-  - “Envio de Coletex” na legenda das imagens enviadas pelo agente;
+- **Limites e pendências separadas** (no relatório):
+  - 422 de `/timeline` na cena autoral (Fase 2, sem autorização);
+  - “Envio de Coletex” na legenda das imagens enviadas pelo agente (pendência da entrada de referências e do MCP);
   - guarda das remoções na Biblioteca.
+  - Os textos da Esteira e o botão “Criar adaptação” foram resolvidos no EA3.
 - **Para conferir:** a 8797 segue aberta com o projeto “Conferência de Coletex — Esteira autoral”, parado antes do
   conjunto. Ali o revisor é o agente, então os cliques ficam registrados como do agente.
 - **Próximo:** aceite de Coletex → integração pela política. Sem migração, não há aplicação ao banco.
