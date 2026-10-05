@@ -38,7 +38,8 @@ dispositivo registrados como limitações).
 ### Ficha dramática (D2) em andamento fora desta árvore (04/10/2026, noite)
 
 A implementação está no ramo `claude/ficha-dramatica`, no worktree `worktrees/ficha-dramatica`, conferida só numa
-cópia dos dados (8797). Ela traz a migração 0032; por isso não foi trazida para esta árvore, de onde o `start.ps1`
+cópia dos dados (8797). FD1/FD2 (revisão do Codex) foram corrigidas e confirmadas pelo Codex como
+encerradas em simulação. As seis fichas estão sem aprovação e aguardam a avaliação de Coletex. Ela traz a migração 0032; por isso não foi trazida para esta árvore, de onde o `start.ps1`
 do estúdio real aplicaria migrações pendentes. Detalhes no STATUS daquele ramo.
 
 ### Pesquisa de roteiros — revisão 2 e recorte mínimo de integração (04/10/2026, noite)
