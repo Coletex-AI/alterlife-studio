@@ -35,6 +35,35 @@ dispositivo registrados como limitações).
 
 ## Etapa atual
 
+### Plano do caminho autoral nativo (duas fases), só documento (05/10/2026)
+
+Plano: `docs/planejamento/plano-autoral-nativo-2026-10-05.md`. “O bolo da mãe” aparece só como exemplo de
+planejamento; a história não está escolhida. Nada foi implementado, migrado ou gerado.
+
+**Fase 1 — fundação e entrada (G1, G2, G3, G4, G7):**
+- **Migração 0033:** `planned_sources` e `authored_scripts`; cenas e falas reconstruídas com origem **exclusiva**
+  (vídeo **ou** planejada), no padrão `_copia` da 0029, preservando ids, revisões e as 8 tabelas que as referenciam.
+- **Roteiro autoral:** revisões, autoria e fontes (FD1/FD2). A aprovação materializa cenas, falas, elenco e roteiros
+  de produção em rascunho, numa só transação, ligando revisões pela `scene_key`.
+- **Guardas nos consumidores:** um teste garante que nenhum caminho abre arquivo da origem planejada.
+- **REST, MCP e interface:**
+  - MCP: `get_authored_script`, `propose_authored_script`, `propose_story_synopsis` e item da Biblioteca sem frame
+    só na obra autoral;
+  - interface: “Roteiro autoral” no projeto vazio e Estúdio sem player.
+- **Ensaio em cópia pela interface (Playwright) e pelo MCP,** com preservação conferida por impressão de todas as
+  tabelas por projeto.
+
+**Fase 2 — montagem e exportação (G5, G6):**
+- linha do tempo pela duração planejada, com o áudio dos vídeos gerados como padrão;
+- conflitos `speech_cut` e `no_audio`;
+- prévia e pacote CapCut;
+- **exportação final 720p para todo projeto** (H.264 CRF 18, AAC);
+- `get_assembly` (leitura) no MCP;
+- **ensaio com clipes sintéticos do FFmpeg,** sem geração nem Flow.
+
+Aceite por fase, riscos e aplicação ao principal com autorização própria estão no plano. Aguarda autorização para
+executar.
+
 ### Piloto autoral — revisão 2 do documento, conforme o parecer do Codex (05/10/2026)
 
 Parecer: `entrega-claude/REVISAO-PILOTO-AUTORAL-09b3a89-2026-10-05.md`. Só o documento
