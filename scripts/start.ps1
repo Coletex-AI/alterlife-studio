@@ -1,12 +1,12 @@
 ﻿<#
 .SYNOPSIS
-  Prepara e inicia o AlterLife Studio no Windows (também roda no PowerShell 7 em Linux/macOS).
+  Prepara e inicia o Dramatika Studio no Windows (também roda no PowerShell 7 em Linux/macOS).
 
 .DESCRIPTION
-  1. Encontra Python 3.11+ (py launcher, python ou python3).
+  1. Encontra Python 3.11 a 3.14 (py launcher, python ou python3); o 3.14 é o recomendado.
   2. Cria backend\.venv e instala as dependências travadas com hash (backend\requirements.lock; com -ComCDP,
      backend\requirements-cdp.lock, que acrescenta o Playwright do modo opcional do Flow pelo Chrome via CDP).
-  3. Compila a interface com Node.js (frontend\dist) quando ela falta ou mudou.
+  3. Compila a interface com Node.js 22.13+ (24 LTS recomendado) em frontend\dist quando ela falta ou mudou.
   4. Inicia o servidor local em http://127.0.0.1:<porta> e abre o navegador.
   Nada é baixado além das dependências listadas nos lockfiles. Nenhuma API paga é usada.
 
@@ -35,7 +35,12 @@ $Backend = Join-Path $Raiz 'backend'
 $Frontend = Join-Path $Raiz 'frontend'
 $EhWindows = ($env:OS -eq 'Windows_NT')
 $VersaoMinimaPython = [version]'3.11'
-$VersaoMinimaNode = [version]'20.19'
+# A versão mais nova com pacotes prontos (wheels) de todas as dependências travadas em backend\requirements*.lock:
+# o pydantic-core 2.46.5 do lock não tem wheel para o Python 3.15, e sem ela o pip tentaria compilar (e falharia).
+# Ao atualizar os lockfiles, conferir as wheels no backend\uv.lock e subir este valor.
+$VersaoMaximaPython = [version]'3.14'
+# Faixas do frontend\package-lock.json: vite ^20.19 || >=22.12, jsdom ^22.13 || >=24, vitest ^22.12 || ^24.
+$VersaoMinimaNode = [version]'22.13'
 
 function Escrever-Etapa([string]$Texto) {
     Write-Host ''
@@ -69,7 +74,7 @@ function Hash-Arquivo([string]$Caminho) {
 }
 
 # ------------------------------------------------------------------ Python
-Escrever-Etapa 'Procurando Python 3.11 ou mais novo'
+Escrever-Etapa 'Procurando Python 3.11 a 3.14'
 $Python = $null
 $PythonPrefixo = @()
 $candidatos = @()
@@ -78,20 +83,30 @@ if ($EhWindows) {
     $candidatos += , @('py', @())
     $candidatos += , @('python', @())
 } else {
-    foreach ($nome in @('python3.13', 'python3.12', 'python3.11', 'python3')) { $candidatos += , @($nome, @()) }
+    foreach ($nome in @('python3.14', 'python3.13', 'python3.12', 'python3.11', 'python3')) { $candidatos += , @($nome, @()) }
 }
+$PythonNovoDemais = $null
 foreach ($c in $candidatos) {
     $versao = Ler-VersaoPython $c[0] $c[1]
-    if ($versao -and $versao -ge $VersaoMinimaPython) {
-        $Python = $c[0]
-        $PythonPrefixo = $c[1]
-        Write-Host ("    Python $versao (" + (@($c[0]) + $c[1] -join ' ') + ')')
-        break
+    if (-not $versao -or $versao -lt $VersaoMinimaPython) { continue }
+    if ([version]('{0}.{1}' -f $versao.Major, $versao.Minor) -gt $VersaoMaximaPython) {
+        if (-not $PythonNovoDemais) { $PythonNovoDemais = $versao }
+        continue
     }
+    $Python = $c[0]
+    $PythonPrefixo = $c[1]
+    Write-Host ("    Python $versao (" + (@($c[0]) + $c[1] -join ' ') + ')')
+    break
 }
 if (-not $Python) {
-    Parar ('Python 3.11+ não encontrado. Instale pelo python.org (marque "Add python.exe to PATH") ' +
-        'ou rode: winget install Python.Python.3.12 — depois abra um novo terminal.')
+    if ($PythonNovoDemais) {
+        Parar ("Só encontrei o Python $PythonNovoDemais, mais novo do que as dependências travadas do estúdio " +
+            "aceitam (até $VersaoMaximaPython): alguns pacotes ainda não têm versão pronta para ele. Instale também o " +
+            'Python 3.14 pelo python.org (marque "Add python.exe to PATH") ou rode: winget install Python.Python.3.14 ' +
+            '— as duas versões podem conviver. Depois abra um novo terminal.')
+    }
+    Parar ('Python 3.11 a 3.14 não encontrado. Instale o 3.14 pelo python.org (marque "Add python.exe to PATH") ' +
+        'ou rode: winget install Python.Python.3.14 — depois abra um novo terminal.')
 }
 
 # ------------------------------------------------------------------ ambiente virtual
@@ -144,14 +159,14 @@ if ($precisaCompilar) {
             Write-Host '    AVISO: Node.js não encontrado; usando a interface já compilada (pode estar desatualizada).' -ForegroundColor Yellow
             $precisaCompilar = $false
         } else {
-            Parar ('Node.js não encontrado e a interface ainda não foi compilada. Instale o Node.js 22 LTS ' +
+            Parar ('Node.js não encontrado e a interface ainda não foi compilada. Instale o Node.js 24 LTS ' +
                 '(winget install OpenJS.NodeJS.LTS), abra um novo terminal e rode este script de novo.')
         }
     }
 }
 if ($precisaCompilar) {
     $versaoNode = [version]((& node --version).Trim().TrimStart('v'))
-    if ($versaoNode -lt $VersaoMinimaNode) { Parar "Node.js $versaoNode é antigo; instale o 22 LTS (mínimo $VersaoMinimaNode)." }
+    if ($versaoNode -lt $VersaoMinimaNode) { Parar "Node.js $versaoNode é antigo para as dependências da interface; instale o 24 LTS (mínimo $VersaoMinimaNode)." }
     Write-Host "    Node.js $versaoNode"
     $LockNpm = Join-Path $Frontend 'package-lock.json'
     $MarcaNpm = Join-Path $Frontend 'node_modules\.alterlife-package-lock.sha256'
