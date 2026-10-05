@@ -30,7 +30,7 @@ from pathlib import Path
 from typing import Any
 
 from ..domain.errors import ToolFailed
-from ..jobs.process import ProcessCancelled, kill_tree, popen_options, run_process
+from ..jobs.process import ProcessCancelled, bind_to_studio, kill_tree, popen_options, run_process
 
 SCAN_WIDTH = 96
 MAX_SCAN_FRAMES = 2400
@@ -294,6 +294,7 @@ def _read_gray(
         stdin=subprocess.DEVNULL,
         **popen_options(),
     )
+    bind_to_studio(process)
     frames: list[bytes] = []
     errors: list[bytes] = []
     reader = threading.Thread(
