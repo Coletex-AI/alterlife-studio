@@ -228,3 +228,87 @@ def test_aprovada_com_fonte_alterada_e_proposta_em_dia_pede_aprovar_a_proposta(
     c01 = _scene(client, db, obra.project_id, "c01")
     assert c01["stages"][0]["status"] == "bloqueado"
     assert "Aprove no Roteiro autoral a revisão 2 proposta" in c01["blocker"]
+
+
+# ---------------------------------------------------------------- Biblioteca, Prompt e percurso
+
+LEITURA = {"aplicar_titulo", "aplicar_adaptacao", "aplicar_biblioteca", "propor_prompt", "aceitar_proposta"}
+
+
+def test_percurso_do_roteiro_aprovado_ao_pacote_pronto(client, db, obra) -> None:
+    from quadro_aprovado import aprovar_quadro_montado
+
+    scene = _scene(client, db, obra.project_id, "c01")
+    assert _stage(scene, "biblioteca")["status"] == "ok" and _stage(scene, "imagens")["status"] == "ok"
+    seen = []
+    for _ in range(8):
+        scene = _scene(client, db, obra.project_id, "c01")
+        if scene["next"] is None:
+            break
+        seen.append(scene["next"]["kind"])
+        result = _run(client, obra.project_id, scene)
+        assert all(step["ok"] for step in result["steps"]), result
+    assert seen[0] == "aprovar_conjunto" and seen[-1] == "exportar_quadro" and not LEITURA & set(seen)
+    assert scene["production"] == "aguarda_quadro" and scene["next"] is None
+    aprovar_quadro_montado(client, obra.project_id, scene["block_id"])  # imagem sintética; nada é gerado
+    scene = _scene(client, db, obra.project_id, "c01")
+    assert scene["next"]["kind"] == "exportar"
+    assert all(step["ok"] for step in _run(client, obra.project_id, scene)["steps"])
+    scene = _scene(client, db, obra.project_id, "c01")
+    assert scene["production"] == "pacote_pronto" and "ainda não gerado" in scene["stages"][-1]["summary"]
+
+
+def test_item_pendente_aprovado_no_conjunto_nao_trava_roteiro_nem_esteira(client, db, store) -> None:
+    """EA1, sem ciclo: roteiro aprovado citando item pendente → conjunto aprova o item → Roteiro e Esteira só avisam."""
+    e = elenco(db, store, projeto_vazio(db))
+    _com_imagens(db, store, e)
+    caixa = e.ids["caixa"]
+    update_entity(db, store, caixa, _rev(db, store, e.project_id, caixa),
+                  EntityPatch(identity_spec="Caixa de papelão com laço azul."), "Coletex")  # fmt: skip
+    propor(db, e, [cena(e, "Framboesa esconde a mãe", 6)])  # a fonte gravada: caixa sem aprovação
+    decidir(db, e.project_id)
+    scene = _scene(client, db, e.project_id, "c01")
+    assert any(
+        "Caixa de bolo: cadastro ainda sem aprovação" in w for w in _stage(scene, "biblioteca")["warnings"]
+    )
+    assert scene["next"]["kind"] == "aprovar_conjunto"
+    assert any("Caixa de bolo" in line for line in scene["next"]["summary"])
+    _run(client, e.project_id, scene)
+    origem = _scene(client, db, e.project_id, "c01")["stages"][0]
+    assert origem["status"] == "ok" and any(w.startswith("Aprovação atualizada:") for w in origem["warnings"])
+    view = authored.script_view(db, e.project_id)
+    assert not view.needs_review and view.approval_updates and len(view.revisions) == 1
+
+
+def test_proposta_pelo_roteiro_autoral_aparece_para_decidir_em_prompts(client, db, obra) -> None:
+    from alterlife.domain.prompts import PromptFieldsPatch
+    from alterlife.prompts import service as prompts
+    from obra_autoral_apoio import roteiros
+
+    p = roteiros(db, obra.project_id)["c02"]
+    prompts.update_prompt(db, p.id, p.revision, PromptFieldsPatch(camera="Close no rosto da mãe (direção)."))
+    scenes = cenas_atuais(authored.script_view(db, obra.project_id))
+    scenes[1]["camera"] = "Plano aberto."
+    propor(db, obra, scenes)
+    decidir(db, obra.project_id)
+    scene = _scene(client, db, obra.project_id, "c02")
+    prompt = _stage(scene, "prompt")
+    assert prompt["status"] == "bloqueado" and prompt["area"] == "prompts"
+    assert prompt["summary"].startswith("Proposta pelo roteiro autoral por decidir")
+    assert any("Câmera" in d for d in prompt["details"])
+    assert scene["next"] is None and "página Prompts" in scene["blocker"]
+    assert (
+        roteiros(db, obra.project_id)["c02"].fields.camera == "Close no rosto da mãe (direção)."
+    )  # nada sobrescrito
+
+
+def test_camera_vazia_volta_ao_roteiro_autoral_sem_pergunta_de_direcao(client, db, obra) -> None:
+    scenes = cenas_atuais(authored.script_view(db, obra.project_id))
+    scenes[0]["camera"] = ""
+    propor(db, obra, scenes)
+    decidir(db, obra.project_id)
+    scene = _scene(client, db, obra.project_id, "c01")
+    prompt = _stage(scene, "prompt")
+    assert prompt["status"] == "bloqueado" and prompt["area"] == "roteiro" and "Câmera" in prompt["summary"]
+    assert scene["next"] is None and "Roteiro autoral" in scene["blocker"]
+    assert not [c for c in scene["choices"] if c["kind"] == "campo" and c["key"] == "camera"]
