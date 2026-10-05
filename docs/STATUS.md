@@ -35,6 +35,42 @@ dispositivo registrados como limitações).
 
 ## Etapa atual
 
+### Referência drika7020: leitura proposta pelo MCP e piloto autoral “O bolo da mãe” (05/10/2026)
+
+Documento: `docs/planejamento/referencia-drika7020-e-piloto-autoral-2026-10-05.md`. Evidências e scripts:
+`pesquisa/referencia-drika7020-2026-10-04/`.
+
+**Leitura narrativa proposta pelo MCP no principal:**
+- proposta `eb442242`, **pendente** na História;
+- 20 cenas, contexto e 47 ligações de fala;
+- 66 frames recebidos por `get_frame` na mesma sessão;
+- observado, dito, inferido e proposto separados.
+- Um aviso do estúdio: na cena 03, um frame de fora do bloco foi citado para a aparência da tia.
+
+**Conferência das falas, sem escuta humana:**
+- transcrição do estúdio, uma 2ª passada base e uma 3ª com o modelo small;
+- correções prováveis: “Mana”, “uma à outra”, “eu entendo”, “egoísta”, “o mais importante”;
+- **nome em aberto: Liz × Alice**;
+- locutores inferidos pelos frames;
+- não há legenda gravada na imagem.
+
+**Piloto autoral proposto: “O bolo da mãe”.**
+- Formato: ~62 s, 10 cenas, 2 cenários, 5 personagens-fruta, nenhuma criança, Parte 1 com gancho.
+- Aproveita da referência só a construção: abertura na emoção, cadeia de revelações com close, ironia dramática,
+  material e figurino dizendo classe.
+
+**Verificado no código:**
+- a montagem exige vídeo original (`no_media`), e a linha do tempo segue os tempos do original;
+- cenas e falas exigem mídia de origem (`NOT NULL`);
+- não há criação de cenas por roteiro, nem na interface, nem no MCP.
+
+**Caminhos:**
+- recomendado: projeto autoral nativo, com as lacunas G1–G7 (G1, G2 e G5 primeiro);
+- vídeo-guia: só como ensaio;
+- derivar da referência: não recomendado.
+
+Nada aprovado, implementado, gerado ou enviado ao Flow. Decisões R-1 a R-4 com Coletex.
+
 ### Estudo D3 — revisão 2 do documento, conforme o parecer do Codex (04/10/2026, noite)
 
 Parecer: `entrega-claude/REVISAO-ESTUDO-PARTES-D3-78f2001-2026-10-04.md`. Só o documento
