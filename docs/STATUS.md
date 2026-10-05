@@ -36,6 +36,37 @@ dispositivo registrados como limitações).
 
 ## Etapa atual
 
+### ESTEIRA AUTORAL INTEGRADA À `main` (05/10/2026)
+
+**Aceite** de Coletex: `entrega-claude/ACEITE-ESTEIRA-AUTORAL-EA3-2026-10-05.md` (Tarefas 1–6 e EA3). Integração pelo
+procedimento combinado, **sem migração** (o ramo não trazia migração; o banco segue na v33). Evidências em
+`pesquisa/esteira-autoral-2026-10-05/integracao/`.
+
+1. A 8742 foi parada; a 8799 já estava fora do ar.
+2. Estado de antes do banco real, só leitura: v33, 358 aprovações, 8 projetos, 1687 linhas de histórico, nenhum
+   roteiro autoral. Backup com a API do SQLite e `projects/` (1002 arquivos), conferido igual
+   (`backup-principal-v33-20261005-1652/`).
+3. Etiquetas `antes-esteira-autoral` (`1588234`) e `archive/esteira-autoral-aceita` (`bafc019`). A `main` avançou
+   direto (fast-forward) de `1588234` para `bafc019`.
+4. Suítes na `main`: backend **828 passaram, 1 pulado, 1 xfail**; frontend `npm run check` **335 testes**, typecheck e
+   build.
+5. 8742 reaberta pelo `start.ps1`: sem migração, “Interface já compilada e atualizada”.
+6. Conferência estrita **OK** (`conferencia.json`):
+   - banco real com a impressão igual à de antes, linha a linha, e as mesmas contagens;
+   - nada da cópia de ensaio veio para o principal;
+   - a 8742 serve o `index.html` do `dist` da `main`;
+   - a Esteira dos 8 projetos responde 200, igual à calculada pelo código da `main`.
+7. A 8797 da cópia foi parada; ramo `claude/esteira-autoral` e worktree removidos. A cópia e as evidências ficam em
+   `pesquisa/esteira-autoral-2026-10-05/`.
+
+**Pendências mantidas** (não corrigidas):
+- 422 de `/timeline` na cena autoral (Fase 2);
+- legenda “Envio de Coletex” para imagem enviada pelo agente;
+- guarda das remoções na Biblioteca.
+
+**Próximo:** o Codex libera a retomada do ClaudeOMP (instalação limpa) sobre esta base. Fase 2, R-1/R-2, geração,
+Flow real e publicação seguem com decisões próprias.
+
 ### ESTEIRA AUTORAL — Tarefas 1–6 e EA3 no ramo, ensaiada na cópia (8797) para avaliação (05/10/2026)
 
 **EA3** (parecer `REVISAO-ESTEIRA-AUTORAL-724c3df`): commit `3304f76`.
