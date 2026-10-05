@@ -107,9 +107,32 @@ def source_changes(
     return sorted(out, key=lambda c: c.label.casefold())
 
 
-def _recorded_changes(conn: sqlite3.Connection, project_id: str, sources: list[AuthoredSource]):
-    """Para uma revisão gravada: as fontes que ela gravou comparadas com as de agora dos mesmos itens. Item que
-    sumiu da Biblioteca aparece como retirado."""
+def split_changes(
+    changes: list[AuthoredSourceChange], current: list[AuthoredSource]
+) -> tuple[list[AuthoredSourceChange], list[AuthoredSourceChange]]:
+    """EA1: separa “fonte alterada” de “aprovação atualizada”.
+
+    Aprovação atualizada = mesma revisão, só o estado ou a decisão mudou, e o item está aprovado agora (pendente que
+    foi aprovado, ou aprovado de novo depois de retirado). Vale só para o roteiro autoral: fichas dramáticas, sinopse e
+    autorização da fila continuam tratando toda mudança de estado como mudança (FD1/FD2). Todo o resto é fonte
+    alterada: outra revisão, item ou aparência retirados, aprovação retirada ou recusada."""
+    now = {(s.kind, s.ref_id): s for s in current}
+    altered: list[AuthoredSourceChange] = []
+    updated: list[AuthoredSourceChange] = []
+    for change in changes:
+        source = now.get((change.source_kind, change.ref_id))
+        if change.kind == "estado" and source is not None and source.state == "approved":
+            updated.append(change)
+        else:
+            altered.append(change)
+    return altered, updated
+
+
+def _recorded_changes(
+    conn: sqlite3.Connection, project_id: str, sources: list[AuthoredSource]
+) -> tuple[list[AuthoredSourceChange], list[AuthoredSourceChange]]:
+    """Para uma revisão gravada: as fontes que ela gravou comparadas com as de agora dos mesmos itens, separadas em
+    (alteradas, aprovações atualizadas). Item que sumiu da Biblioteca aparece como retirado (alterada)."""
     lib = load_library(conn, project_id)
     entity_ids = {s.ref_id for s in sources if s.kind == "identidade"}
     variant_ids = {s.ref_id for s in sources if s.kind == "aparencia"}
@@ -123,7 +146,7 @@ def _recorded_changes(conn: sqlite3.Connection, project_id: str, sources: list[A
                 recorded_revision=gone.revision, current_revision=None,
                 message=f"{gone.label}: não está mais ativo na Biblioteca.",
             ))  # fmt: skip
-    return changes
+    return split_changes(changes, current)
 
 
 # ------------------------------------------------------------------ leitura
@@ -154,15 +177,25 @@ def script_view_in(conn: sqlite3.Connection, project_id: str) -> AuthoredScriptV
     current = revisions[0] if revisions else None
     approved = next((r for r in revisions if r.status == "approved"), None)
     shown = approved if current is not None and current.status == "rejected" else current
-    changes = _recorded_changes(conn, project_id, current.sources) if current else []
-    shown_changes = (
-        changes if shown is current else (_recorded_changes(conn, project_id, shown.sources) if shown else [])
-    )
+    found: dict[int, tuple[list[AuthoredSourceChange], list[AuthoredSourceChange]]] = {}
+
+    def check(rev: AuthoredScriptRevision | None):
+        if rev is None:
+            return [], []
+        if rev.revision not in found:
+            found[rev.revision] = _recorded_changes(conn, project_id, rev.sources)
+        return found[rev.revision]
+
+    changes, updates = check(current)
+    shown_changes, shown_updates = check(shown)
+    approved_changes, approved_updates = check(approved)
     return AuthoredScriptView(
         project_id=project_id, origin_kind=project_origin(conn, project_id), current=current, approved=approved,
-        shown=shown, changes=changes, needs_review=bool(changes), shown_changes=shown_changes,
-        shown_needs_review=bool(shown_changes), current_sources=library_sources(load_library(conn, project_id)),
-        revisions=revisions,
+        shown=shown, changes=changes, needs_review=bool(changes), approval_updates=updates,
+        shown_changes=shown_changes, shown_needs_review=bool(shown_changes), shown_approval_updates=shown_updates,
+        approved_changes=approved_changes, approved_needs_review=bool(approved_changes),
+        approved_approval_updates=approved_updates,
+        current_sources=library_sources(load_library(conn, project_id)), revisions=revisions,
     )  # fmt: skip
 
 
@@ -412,10 +445,11 @@ def decide_script(
                 f"A revisão {latest.revision} já foi {latest.status_label}: proponha uma revisão nova.",
                 code="authored_script_decided",
             )
+        updates: list[AuthoredSourceChange] = []
         if data.decision == "approved":
             if project_origin(conn, project_id) == "video":
                 raise _fail("Este projeto tem vídeo de origem.", "project_has_media")
-            changes = _recorded_changes(conn, project_id, latest.sources)
+            changes, updates = _recorded_changes(conn, project_id, latest.sources)
             if changes:
                 raise _fail(
                     "As fontes mudaram depois desta revisão: proponha uma revisão nova com as fontes atuais antes de "
@@ -431,9 +465,11 @@ def decide_script(
         record_history(
             conn, project_id, "authored_script_decided",
             f"Roteiro autoral: revisão {latest.revision} {STATUS_LABELS[data.decision]}"
-            + (f" ({data.note})" if data.note else "") + ".",
+            + (f" ({data.note})" if data.note else "")
+            + (f"; aprovação atualizada desde a leitura: {', '.join(c.label for c in updates)}" if updates else "")
+            + ".",
             actor, subject_type="authored_script", subject_id=project_id, subject_revision=latest.revision,
-            details={"decided_kind": kind}, now=now,
+            details={"decided_kind": kind, "approval_updates": [c.model_dump() for c in updates]}, now=now,
         )  # fmt: skip
         if data.decision == "approved":
             previous = next((_revision(r) for r in rows[1:] if r["materialized_at"]), None)

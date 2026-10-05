@@ -650,9 +650,14 @@ def build_server(
         title="Ler roteiro autoral",
         description=(
             "Roteiro autoral de um projeto sem vídeo (obra autoral): origin_kind (vazio, autoral ou video), a revisão "
-            "mais nova, a aprovada (materializada), a mostrada, o que mudou nas fontes e current_sources: cadastro e "
-            "aparências de cada item da Biblioteca, com versão, estado e decisão de agora. Ao propor, envie em "
-            "sources_read as fontes dos itens que a revisão cita, como vieram."
+            "mais nova, a aprovada (materializada; é a que a Esteira segue), a mostrada e current_sources: cadastro e "
+            "aparências de cada item da Biblioteca, com versão, estado e decisão de agora. Validade das fontes: "
+            "needs_review/changes, shown_needs_review/shown_changes e approved_needs_review/approved_changes trazem só "
+            "FONTE ALTERADA (outra revisão, item ou aparência retirados, aprovação retirada ou recusada): aí é preciso "
+            "renovar as fontes ou ajustar a cena. approval_updates, shown_approval_updates e approved_approval_updates "
+            "são só AVISO (o item passou a aprovado na mesma revisão): não peça para renovar nem proponha de novo por "
+            "isso. Ao propor, envie em sources_read as fontes dos itens que a revisão cita, como vieram; leitura velha "
+            "é recusada (releia)."
         ),
         annotations=READ_ONLY,
     )
