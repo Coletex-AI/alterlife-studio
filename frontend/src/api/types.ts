@@ -1407,6 +1407,77 @@ export interface StorySynopsisView {
   revisions: SynopsisRevision[];
 }
 
+/** Ficha dramática do personagem (D2, 04/10/2026): registro próprio ao lado do item da Biblioteca, com revisões,
+ * autoria, decisão e as versões exatas das fontes, conferidas ao propor e de novo ao aprovar. */
+export type ProfileFieldKey = "role" | "wants" | "fear_secret" | "contradiction" | "voice" | "relationships" | "visual_note";
+export type ProfileFields = Record<ProfileFieldKey, string>;
+export type ProfileSourceKind = "identidade" | "aparencia" | "roteiro" | "papel" | "sinopse";
+export interface ProfileFieldSource {
+  field: ProfileFieldKey;
+  positions: number[];
+  note: string | null;
+}
+export interface ProfileSource {
+  kind: ProfileSourceKind;
+  ref_id: string;
+  revision: number;
+  label: string;
+  position: number | null;
+}
+export interface ProfileSourceRef {
+  kind: ProfileSourceKind;
+  ref_id: string;
+  revision: number;
+}
+export interface ProfileChange {
+  kind: "revisao" | "retirado" | "novo";
+  source_kind: ProfileSourceKind;
+  ref_id: string;
+  label: string;
+  recorded_revision: number | null;
+  current_revision: number | null;
+  message: string;
+}
+export interface ProfileRevision {
+  revision: number;
+  fields: ProfileFields;
+  field_sources: ProfileFieldSource[];
+  sources: ProfileSource[];
+  author: string;
+  author_kind: "human" | "agent";
+  note: string | null;
+  created_at: string;
+  status: "proposed" | "approved" | "rejected";
+  status_label: string;
+  decided_by: string | null;
+  decided_kind: "human" | "agent" | null;
+  decided_at: string | null;
+  decision_note: string | null;
+}
+export interface DramaticProfileView {
+  project_id: string;
+  entity_id: string;
+  entity_name: string;
+  current: ProfileRevision | null;
+  approved: ProfileRevision | null;
+  /** A mostrada: a mais nova; se ela foi recusada, a aprovada mais nova. */
+  shown: ProfileRevision | null;
+  changes: ProfileChange[];
+  needs_review: boolean;
+  shown_changes: ProfileChange[];
+  shown_needs_review: boolean;
+  /** As fontes de agora: uma proposta nova as envia em `sources_read`. */
+  current_sources: ProfileSource[];
+  revisions: ProfileRevision[];
+}
+export interface ProfileProposeBody {
+  expected_revision: number;
+  fields: ProfileFields;
+  sources_read: ProfileSourceRef[];
+  field_sources?: ProfileFieldSource[];
+  note?: string | null;
+}
+
 /** Ocorrências do Flow por cena (só leitura): a última tentativa de cada operação e o histórico (L4, 04/10/2026). */
 export type FlowOperation = "quadro_a" | "quadro_b" | "video" | "imagem";
 export interface FlowOccurrence {

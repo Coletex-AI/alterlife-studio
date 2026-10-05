@@ -890,3 +890,29 @@ details.ws-fold > summary:hover {
   padding: 0;
   margin: 0;
 }
+
+/* Ficha dramática do personagem (Biblioteca, passo Conferir; D2 de 04/10/2026) */
+.dramatic-profile {
+  margin-top: var(--space-5);
+}
+.dramatic-profile__fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: var(--space-3) var(--space-4);
+  margin: 0 0 var(--space-3);
+}
+.dramatic-profile__field {
+  min-width: 0;
+}
+.dramatic-profile__field dd {
+  margin: 2px 0 0;
+  overflow-wrap: anywhere;
+}
+.dramatic-profile__form textarea {
+  width: 100%;
+  resize: vertical;
+}
+.dramatic-profile__sources {
+  margin: 0;
+  padding-left: 18px;
+}
