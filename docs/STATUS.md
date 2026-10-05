@@ -36,6 +36,24 @@ dispositivo registrados como limitações).
 
 ## Etapa atual
 
+### FASE 1 AUTORAL — complemento AF2-F corrigido na cópia (05/10/2026)
+
+Parecer: `entrega-claude/REVISAO-FASE1-AUTORAL-7703c6a-2026-10-05.md` (AF1 conferido; VI1 documentado pela tela).
+
+- **AF2-F** (`ee14086`):
+  - editar, mover, tirar, dividir ou acrescentar cenas com uma união pendente **cancela o painel**, com aviso;
+  - confirmar confere que o par atual é exatamente o apresentado;
+  - as cenas ficam intactas até uma confirmação válida.
+- **Testes:**
+  - 6 de componente (controle sem mudanças, editar, mover, dividir, tirar, cena nova sem chave); sem a correção, os
+    5 casos de mudança falham;
+  - frontend **328 passaram**, tipos e build OK; backend autoral **74 passaram** (backend sem mudança).
+- **Navegador na 8797:** as duas reproduções do Codex cancelam o painel e mantêm as cenas; nenhuma escrita (tudo além
+  de GET bloqueado).
+- **Principal:** sem integração nem migração; hash do banco real igual (`a11f8bd8…`).
+- **Esteira autoral:** continua como o próximo recorte antes da produção.
+- **Para retomar:** aceite técnico de Coletex; depois, integração e aplicação na mesma sessão, pelo procedimento.
+
 ### FASE 1 AUTORAL — correções do parecer 199d3eb (AF1, AF2, VI1), reapresentada na cópia (05/10/2026)
 
 Parecer: `entrega-claude/REVISAO-FASE1-AUTORAL-199d3eb-2026-10-05.md`. Tudo no ramo `claude/autoral-nativo` e na
