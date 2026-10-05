@@ -1,7 +1,11 @@
-# AlterLife Studio
+# Dramatika Studio
 
-Estúdio pessoal para revisar e dirigir vídeos a partir de uma referência. Você dirige, revisa e aprova; o
-estúdio guarda tudo com histórico.
+*Crie a história. Dirija cada detalhe.* Estúdio pessoal para revisar e dirigir vídeos a partir de uma referência ou
+de um roteiro próprio. Você dirige, revisa e aprova; o estúdio guarda tudo com histórico. (Os nomes internos — pasta
+`alterlife-studio`, pacote `alterlife`, `alterlife.toml` — continuam os mesmos.)
+
+**Instalar num computador novo:** [`docs/INSTALACAO.md`](docs/INSTALACAO.md) (perfil completo e perfil básico de
+diagnóstico, dependências, TVideo, vTower e extensão).
 
 **Etapa atual: 6 entregue na nuvem — montagem (linha do tempo com o áudio original inteiro, prévia MP4 e pacote
 para montar no CapCut à mão). A etapa 5 trouxe o Flow assistido (pacote com os prompts aprovados e revisão dos
@@ -88,9 +92,9 @@ Use o **`baixar-ou-atualizar.bat`**, na raiz do repositório. Ele precisa do
 [Git para Windows](https://git-scm.com/download/win) (com o Git Credential Manager, que vem no instalador).
 
 - **Primeira vez**: entre no GitHub pelo navegador com a conta que tem acesso, abra
-  [o arquivo na branch da entrega](https://github.com/Coletex-AI/alterlife-studio/blob/claude/brave-fermat-zuqffm/baixar-ou-atualizar.bat)
+  [o arquivo na branch `main`](https://github.com/Coletex-AI/alterlife-studio/blob/main/baixar-ou-atualizar.bat)
   e clique em **Download raw file**. Salve-o na pasta onde o projeto deve ficar — a pasta **acima** da sua
-  cópia, se ela já existir (ex.: `C:\Users\Coletex\Desktop\AlterLife Studio\`) — e dê dois cliques. Ele
+  cópia, se ela já existir (ex.: `%USERPROFILE%\Desktop\Dramatika\`) — e dê dois cliques. Ele
   reconhece a cópia que estiver ao lado e a atualiza, ou pergunta a pasta e baixa o projeto (`git clone`).
 - **Atualizar**: feche o estúdio e dê dois cliques no `baixar-ou-atualizar.bat` de dentro da pasta do projeto.
   Ele confere tudo antes (estúdio aberto, arquivos alterados, conflitos, branch, commits locais), mostra o que
@@ -98,21 +102,21 @@ Use o **`baixar-ou-atualizar.bat`**, na raiz do repositório. Ele precisa do
   `reset --hard`, `clean` nem `stash`; **preserva** `data\alterlife`, o `alterlife.toml` e arquivos fora do Git.
 - **Acesso**: o repositório é privado; o login é o do próprio Git (janela do GitHub aberta pelo Git Credential
   Manager, ou `gh auth login` + `gh auth setup-git`). Nenhum token vai no .bat.
-- **Branch**: a linha `set "ALTERLIFE_BRANCH=claude/brave-fermat-zuqffm"`, no começo do .bat. Para uma entrega
-  em outra branch, edite essa linha no .bat da pasta de cima (fora da cópia); ele só troca a branch da cópia
-  com a sua confirmação, e para se a branch não existir.
+- **Branch**: a linha `set "ALTERLIFE_BRANCH=main"`, no começo do .bat. Uma cópia ainda na branch antiga da
+  entrega (`claude/brave-fermat-zuqffm`) troca para a `main` só com a sua confirmação. Para outra branch, edite essa
+  linha no .bat da pasta de cima (fora da cópia); ele para se a branch não existir.
 
 Passo a passo, mensagens e soluções: [`docs/OPERACAO.md`, seção 1](docs/OPERACAO.md#1-baixar-e-atualizar-o-projeto).
 
 ## Como rodar no Windows
 
-Pré-requisitos (uma vez):
+Pré-requisitos (uma vez; versões, origens e o perfil completo em [`docs/INSTALACAO.md`](docs/INSTALACAO.md)):
 
 | Programa | Para quê | Instalação sugerida |
 |---|---|---|
-| Python 3.11 ou mais novo | servidor local | `winget install Python.Python.3.12` |
-| Node.js 22 LTS | compilar a interface (só quando ela muda) | `winget install OpenJS.NodeJS.LTS` |
-| FFmpeg (opcional) | cópia de compatibilidade do vídeo | `winget install Gyan.FFmpeg` |
+| Python 3.14 (o script aceita 3.11 a 3.14) | servidor local | `winget install Python.Python.3.14` |
+| Node.js 24 LTS (o script aceita 22.13+) | compilar a interface (só quando ela muda) | `winget install OpenJS.NodeJS.LTS` |
+| FFmpeg | analisar vídeo, cópia de compatibilidade, prévia MP4 e pacote CapCut (abrir e revisar funcionam sem ele) | `winget install Gyan.FFmpeg` |
 | Chrome ou Edge | usar o estúdio | já instalado |
 
 Depois de instalar, abra um terminal novo. Para iniciar:
@@ -193,7 +197,7 @@ backend/            API FastAPI, domínio, SQLite, importação, exportações, 
   src/alterlife/    código; tests/ testes pytest; requirements*.lock dependências travadas com hash
 frontend/           interface React + TypeScript + Vite; tests/ (Vitest), e2e/ (Playwright)
 scripts/            start.ps1 e iniciar.cmd (Windows), start.sh (Linux/macOS), mcp-config.ps1 (conectar agentes)
-docs/               STATUS.md, OPERACAO.md, MCP.md, planejamento/ (requisitos aprovados das próximas etapas),
+docs/               INSTALACAO.md, STATUS.md, OPERACAO.md, MCP.md, planejamento/ (requisitos aprovados das próximas etapas),
                     design/ (direção visual), capturas/ (capturas reais)
 pacote/             briefing, especificação, plano e piloto — somente leitura
 data/alterlife/     dados locais (criado na primeira execução, fora do Git)

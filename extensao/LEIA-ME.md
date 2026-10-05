@@ -3,7 +3,7 @@
 | Pasta | O que é |
 | --- | --- |
 | [`original/ELTON-FLOW-v1.5.3/`](original/ELTON-FLOW-v1.5.3/) | Cópia **intacta** da ELTON FLOW 1.5.3, de [Elton Machado](https://www.youtube.com/@eltonmachadoIA), como veio no pacote do usuário (`integracao-flow-1.5.3-para-claude.zip`). Os SHA-256 de cada arquivo estão em [`original/ELTON-FLOW-v1.5.3.sha256`](original/ELTON-FLOW-v1.5.3.sha256) e o `.gitattributes` guarda os bytes como estão. Não é a pasta "v2" do usuário (aquela é a versão 1.3.4). |
-| [`alterlife-flow/`](alterlife-flow/) | **AlterLife Flow 1.5.3-alterlife.25**: versão adaptada, num lugar separado, que fala com o estúdio. É a que se instala para usar a fila e a inspeção da tela. |
+| [`alterlife-flow/`](alterlife-flow/) | **AlterLife Flow 1.5.3-alterlife.25**: versão própria do estúdio, num lugar separado, que fala com o estúdio. É a que se instala para usar a fila e a inspeção da tela. |
 
 **Navegador:** por enquanto, o caminho é a extensão no **Microsoft Edge**, onde a conta do Flow já está logada.
 - **CDP fora:** o Google recusa o login no perfil separado do Chrome que o modo CDP pede.
@@ -28,9 +28,11 @@
    código de 4 letras; confira e clique em **Autorizar esta extensão**. **Se já estava vinculada,** o painel mostra
    “Conectado”.
 
-O original não traz arquivo de licença. A adaptação mantém o crédito ao autor no painel, no manifesto e nos
-comentários do código, e é para uso pessoal do usuário. Antes de distribuí-la a terceiros, confirme a permissão com o
-autor.
+**Origem e distribuição.** A AlterLife Flow é uma versão própria de Coletex, derivada da ELTON FLOW 1.5.3 de
+[Elton Machado](https://www.youtube.com/@eltonmachadoIA) e alterada para falar com o estúdio. O original não traz
+arquivo de licença. Coletex declarou em 05/10/2026 que a versão própria pode ir na entrega do Dramatika Studio aos
+amigos que ele indicar. O crédito ao autor do original continua no painel, no manifesto e nos comentários do código,
+e a cópia intacta do original fica em `original/`, conferida por hash.
 
 ## O que a adaptada faz (e o que não faz)
 

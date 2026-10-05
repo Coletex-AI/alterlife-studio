@@ -1,7 +1,8 @@
-# Operação do AlterLife Studio (etapas 1 a 3)
+# Operação do Dramatika Studio (etapas 1 a 3)
 
 Guia prático para baixar, atualizar, instalar, usar, configurar e diagnosticar o estúdio no Windows.
-Linux/macOS funcionam igual com `scripts/start.sh`.
+Linux/macOS funcionam igual com `scripts/start.sh`. Para instalar num computador novo (perfis, dependências,
+TVideo, vTower e extensão), veja primeiro [`INSTALACAO.md`](INSTALACAO.md).
 
 > O que foi validado onde: tudo abaixo foi executado na nuvem (Linux, Python 3.11–3.14, Node 22,
 > Chromium 141, PowerShell 7.4 para o `start.ps1` e para a parte PowerShell do `baixar-ou-atualizar.bat`).
@@ -37,15 +38,15 @@ GitHub ou dentro da pasta do projeto. Usa o Git do computador e nunca pede, grav
 
 ### Obter o .bat na primeira vez
 
-1. No navegador, entre no GitHub com essa conta e abra o arquivo na branch da entrega:
-   <https://github.com/Coletex-AI/alterlife-studio/blob/claude/brave-fermat-zuqffm/baixar-ou-atualizar.bat>
-   (ou, na página do repositório, troque a branch para `claude/brave-fermat-zuqffm` e clique no arquivo).
+1. No navegador, entre no GitHub com essa conta e abra o arquivo na branch `main`:
+   <https://github.com/Coletex-AI/alterlife-studio/blob/main/baixar-ou-atualizar.bat>
+   (ou, na página do repositório, clique no arquivo `baixar-ou-atualizar.bat`).
 2. Clique em **Download raw file** (ícone de download acima do conteúdo). Não use "Salvar link como" na
    página (isso salva o HTML) e não repasse o endereço "raw": no repositório privado ele leva uma chave
    temporária.
 3. Salve o arquivo na pasta **onde o projeto deve ficar** — de preferência a pasta **acima** da sua cópia,
-   se ela já existir: `C:\Users\Coletex\Desktop\AlterLife Studio\` (a cópia fica em
-   `...\AlterLife Studio\alterlife-studio`). **Não salve dentro da cópia antiga**: a versão nova traz esse
+   se ela já existir: por exemplo `%USERPROFILE%\Desktop\Dramatika\` (a cópia fica em
+   `...\Dramatika\alterlife-studio`). **Não salve dentro da cópia antiga**: a versão nova traz esse
    mesmo arquivo, e o atualizador para em vez de sobrescrever o seu (a mensagem pede para movê-lo para a
    pasta de cima). Se o navegador perguntar, escolha **Manter**.
 4. Dê dois cliques. Se o Windows avisar que o arquivo veio da internet ("O Windows protegeu o computador" ou
@@ -128,11 +129,12 @@ uma cópia tiver usuário e senha no endereço, o .bat os esconde (`***`) em tud
 A branch fica numa linha, no começo do .bat:
 
 ```bat
-set "ALTERLIFE_BRANCH=claude/brave-fermat-zuqffm"
+set "ALTERLIFE_BRANCH=main"
 ```
 
-A entrega atual está em `claude/brave-fermat-zuqffm` (não em `main`). Quando uma entrega nova estiver em
-outra branch:
+A entrega está na `main`. Uma cópia feita antes, ainda na branch antiga da entrega (`claude/brave-fermat-zuqffm`),
+recebe do `.bat` novo o aviso de que está em outra branch e **só troca para a `main` com a sua confirmação** (o
+padrão é não). Quando uma entrega estiver em outra branch:
 
 1. Abra no Bloco de Notas o `baixar-ou-atualizar.bat` **da pasta de cima** (fora da cópia): botão direito →
    *Editar* (ou *Abrir com → Bloco de Notas*). Troque só o nome entre o `=` e a aspa final, mantenha as
@@ -147,13 +149,17 @@ branch seguinte, ele avisa no fim da atualização: basta rodá-lo de novo e con
 
 ## 2. Instalação (uma vez)
 
-1. **Python 3.11 ou mais novo** — `winget install Python.Python.3.12` ou o instalador do python.org
-   (marque *Add python.exe to PATH*). O script também encontra o Python pelo inicializador `py`.
-2. **Node.js 22 LTS** — `winget install OpenJS.NodeJS.LTS`. Só é usado para compilar a interface
-   quando ela muda; depois de compilada, o estúdio roda só com Python.
-3. **FFmpeg (opcional)** — `winget install Gyan.FFmpeg`. Só é usado se o navegador não reproduzir o vídeo
-   original; aí o estúdio oferece gerar uma cópia de compatibilidade. Sem FFmpeg o estúdio funciona e
-   mostra "ferramenta indisponível" quando a cópia for necessária.
+Versões, origens e o perfil completo (TVideo, vTower, extensão): [`INSTALACAO.md`](INSTALACAO.md).
+
+1. **Python 3.14** (o script aceita 3.11 a 3.14) — `winget install Python.Python.3.14` ou o instalador do
+   python.org (marque *Add python.exe to PATH*). O script também encontra o Python pelo inicializador `py`. Se só
+   houver um Python mais novo que o 3.14, o script para e pede o 3.14: as dependências travadas ainda não têm
+   pacotes prontos para ele.
+2. **Node.js 24 LTS** (o script aceita 22.13 ou mais novo) — `winget install OpenJS.NodeJS.LTS`. Só é usado para
+   compilar a interface quando ela muda; depois de compilada, o estúdio roda só com Python.
+3. **FFmpeg** — `winget install Gyan.FFmpeg`. Abrir e revisar projetos funciona sem ele; ele é necessário para
+   analisar vídeo, gerar a cópia de compatibilidade, a prévia MP4 e o pacote CapCut. Sem FFmpeg, essas funções
+   mostram "ferramenta indisponível".
 4. Abra um **terminal novo** depois das instalações (para o PATH atualizar).
 
 ## 3. Iniciar e encerrar
@@ -550,7 +556,7 @@ Arquivos em `data/alterlife/projects/<id>/flow/` (`exportacoes/` e `resultados/`
 ### Produção: imagens automáticas no Flow (extensão AlterLife Flow)
 
 Complemento da etapa 5, **só para imagens**. O estúdio continua sem abrir o Flow: quem envia é a extensão
-**AlterLife Flow** (adaptada da ELTON FLOW 1.5.3), no seu navegador e na sessão do Flow que você já abriu. Nada sai
+**AlterLife Flow** (versão própria do estúdio, derivada da ELTON FLOW 1.5.3), no seu navegador e na sessão do Flow que você já abriu. Nada sai
 antes de você clicar em **Iniciar**, e cada envio gasta créditos da sua conta.
 
 1. Instale e vincule a extensão: `scripts\extensao-flow.ps1` e [`extensao/LEIA-ME.md`](../extensao/LEIA-ME.md).
@@ -645,6 +651,7 @@ Copie `alterlife.example.toml` para `alterlife.toml` (na raiz) e ajuste. Também
 | `ALTERLIFE_FFMPEG` | caminho do `ffmpeg.exe` |
 | `ALTERLIFE_REVIEWER` | nome gravado nas decisões |
 | `ALTERLIFE_CONFIG` | caminho de outro arquivo de configuração |
+| `ALTERLIFE_INSPECTION_DIR` | pasta das inspeções da tela do Flow. Sem ela: `pesquisa\inspecao-flow\` ao lado do repositório, **se essa pasta já existir**; senão `inspecao-flow\` dentro da pasta de dados |
 
 Etapa 3, no `alterlife.toml` (todas opcionais; o exemplo comentado está em `alterlife.example.toml`):
 
@@ -660,7 +667,7 @@ Etapa 3, no `alterlife.toml` (todas opcionais; o exemplo comentado está em `alt
 | `[ferramentas] tempo_limite_download_s`, `tempo_limite_transcricao_s` | tempos limite (padrão 1800 e 3600 s) |
 | `[importacao] tamanho_maximo_video_mb` | limite do vídeo enviado pelo computador (padrão 4096) |
 
-Para revisar outros pilotos (ex.: `C:\Users\Coletex\Desktop\AlterLife Studio\pilotos\<id>`), acrescente a
+Para revisar outros pilotos (ex.: `%USERPROFILE%\Desktop\Dramatika\pilotos\<id>`), acrescente a
 pasta-mãe em `[importacao] raizes`: o estúdio lista cada subpasta que tiver `storyboard.json`.
 
 ## 7. Dados, backup e restauração
@@ -707,8 +714,9 @@ pasta-mãe em `[importacao] raizes`: o estúdio lista cada subpasta que tiver `s
 | Sintoma | O que fazer |
 |---|---|
 | "a execução de scripts foi desabilitada" | use `scripts\iniciar.cmd` ou `powershell -ExecutionPolicy Bypass -File scripts\start.ps1` |
-| "Python 3.11+ não encontrado" | instale o Python; se digitar `python` abrir a Microsoft Store, desative o alias em *Configurações → Aplicativos → Aliases de execução* |
-| "Node.js não encontrado" | instale o Node.js 22 LTS e abra um terminal novo |
+| "Python 3.11 a 3.14 não encontrado" | instale o Python 3.14; se digitar `python` abrir a Microsoft Store, desative o alias em *Configurações → Aplicativos → Aliases de execução* |
+| "Só encontrei o Python 3.15…" (ou mais novo) | instale também o Python 3.14 e abra um terminal novo: as dependências travadas ainda não têm pacotes prontos para a versão mais nova, e as duas podem conviver |
+| "Node.js não encontrado" ou "Node.js … é antigo" | instale o Node.js 24 LTS (mínimo 22.13) e abra um terminal novo |
 | "A porta 8742 já está em uso" | feche o outro programa ou use `-Porta 8750` |
 | Falha ao instalar dependências | confira a internet; rode com `-Reinstalar` |
 | Vídeo não toca | use o painel de cópia de compatibilidade; sem FFmpeg instale-o ou configure `[ferramentas] ffmpeg` |
