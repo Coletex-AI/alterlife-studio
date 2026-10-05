@@ -35,6 +35,45 @@ dispositivo registrados como limitações).
 
 ## Etapa atual
 
+### Ficha dramática — AP1 corrigido na preparação da aplicação (04/10/2026, noite)
+
+Parecer: `entrega-claude/REVISAO-APLICACAO-FICHA-ea9c348-2026-10-04.md`. O Codex confirmou:
+- as seis aprovações (cinco na revisão 2, Mãe na 3), que **continuam válidas**;
+- o resultado salvo do ensaio.
+
+AP1: a conferência final passava num banco v32 com zero fichas.
+
+**Correção** (scripts em `pesquisa/ficha-dramatica-2026-10-04/aplicacao/`):
+- **`03-conferir-depois.py`** agora falha (código 1) se faltar qualquer critério:
+  - versão 32;
+  - as 18 tabelas protegidas idênticas;
+  - histórico exatamente +12 (seis propostas e seis decisões);
+  - exatamente os seis personagens, só na revisão 1, aprovada, e nenhuma outra ficha;
+  - campos, notas por campo e fontes (com estado e decisão) iguais aos aprovados na cópia;
+  - autoria, decisão e procedência.
+
+  Ele identifica as fichas pelo id do personagem, porque os nomes se repetem em outros projetos.
+- **`02-transferir-fichas.py`** distingue a recusa inicial (“NADA GRAVADO”) da falha depois de começar a gravar
+  (“APLICAÇÃO PARCIAL”, com a lista do que foi gravado e a instrução de não repetir).
+- **Procedimento:**
+  - backup v32 logo antes da transferência (passo 5b), como ponto de recuperação;
+  - estúdio fechado durante a transferência;
+  - STATUS conciliado à mão no merge, preservando os registros dos dois lados.
+
+**Testes** (`aplicacao/test_conferir_depois.py`, 15, só com dados descartáveis):
+- aplicação completa e de ponta a ponta (02 + 03), com a repetição recusada;
+- v32 sem fichas (a reprodução do Codex), ficha faltando, aplicação parcial, decisão pendente;
+- revisão a mais, ficha inesperada;
+- campo, campo sem informação preenchido, nota de interpretação perdida, fonte pendente com estado mudado;
+- procedência, tabela protegida e versão.
+
+**Verificação:**
+- o 03 dá OK no ensaio completo e falha na pasta da reprodução do Codex (v32 sem fichas);
+- o banco do ensaio continuou idêntico (sha256);
+- o banco real continua igual ao início (versão 31, 1671 linhas).
+
+**Próximo passo:** autorização de Coletex para Claude executar a aplicação ao principal. Sem geração, Flow ou push.
+
 ### Ficha dramática — seis fichas aprovadas por Coletex na cópia; aplicação ao principal preparada (04/10/2026, noite)
 
 Coletex aprovou a apresentação e o conteúdo das seis fichas como base da novela atual, com um ajuste em

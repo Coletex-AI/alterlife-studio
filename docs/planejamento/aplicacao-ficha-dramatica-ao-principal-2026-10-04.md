@@ -1,5 +1,11 @@
 # Aplicar a ficha dramática ao estúdio principal — procedimento (04/10/2026)
 
+> **Revisão AP1 (parecer do Codex `REVISAO-APLICACAO-FICHA-ea9c348`):**
+> - a conferência final (03) passou a FALHAR se faltar qualquer resultado esperado;
+> - a transferência (02) distingue recusa inicial (“NADA GRAVADO”) de falha tardia (“APLICAÇÃO PARCIAL”);
+> - há um backup v32 logo antes da transferência;
+> - o STATUS é conciliado à mão no merge.
+>
 > **Aguarda autorização de Coletex.** Nada abaixo foi executado no principal. O procedimento foi **ensaiado** numa
 > cópia nova dos dados reais (`pesquisa/ficha-dramatica-2026-10-04/aplicacao/ensaio-dados`), com o mesmo código e
 > os mesmos scripts. Durante o ensaio, o banco real continuou na versão 31, com 1671 linhas de histórico.
@@ -43,7 +49,7 @@ as aprovações.
 - as 18 tabelas protegidas idênticas, e 12 linhas de histórico a mais;
 - repetir a transferência foi recusado, sem gravar.
 
-## Passos (quem executar: Codex ou Claude, conforme a autorização)
+## Passos (executor: Claude, se Coletex autorizar)
 
 Caminhos relativos a `C:\Users\Coletex\Desktop\AlterLife Studio\`. Use o Python do estúdio:
 `alterlife-studio\backend\.venv\Scripts\python.exe` (abaixo, `PY`).
@@ -59,9 +65,14 @@ Caminhos relativos a `C:\Users\Coletex\Desktop\AlterLife Studio\`. Use o Python 
    ```
    git merge --no-ff claude/ficha-dramatica
    ```
-   - O único conflito previsto é `docs/STATUS.md`, porque o principal só tem os ponteiros para o ramo.
-   - Resolver com `git checkout --theirs docs/STATUS.md`, acrescentar uma entrada “aplicado ao principal” e
-     confirmar o merge. Sem push.
+   - O único conflito previsto é `docs/STATUS.md`, porque o principal tem a entrada-ponteiro para o ramo.
+   - **Conciliar à mão, preservando os registros dos dois lados:**
+     - todas as entradas do ramo sobre a ficha;
+     - a entrada-ponteiro do principal, sem apagá-la;
+     - todo o restante do arquivo, que é igual nos dois.
+   - Não escolher o arquivo inteiro de um lado. Conferir com `git diff` contra os dois pais que nenhuma entrada
+     sumiu.
+   - Acrescentar a entrada “aplicado ao principal” só depois do passo 7. Sem push.
 4. **Interface e testes no principal:**
    - `npm run build` em `alterlife-studio\frontend` (o principal serve `frontend\dist`);
    - suíte do backend (esperado: 733 aprovados, 1 pulado, 1 falha esperada);
@@ -69,30 +80,60 @@ Caminhos relativos a `C:\Users\Coletex\Desktop\AlterLife Studio\`. Use o Python 
 5. **Abrir o estúdio:** `scripts\start.ps1 -SemNavegador`.
    - Ele aplica a migração 31 → 32 **com backup automático** (`data\alterlife\backups\studio-v31-*.sqlite3`).
    - Conferir no log a linha “Backup anterior à migração”.
+5b. **Fechar o 8742 depois de conferir o log** e fazer o backup v32 numa pasta nova. A transferência e a conferência
+   (passos 6 e 7) rodam com o estúdio fechado; ele só reabre no passo 8.
+   ```
+   py -3 pesquisa\ficha-dramatica-2026-10-04\aplicacao\01-backup-e-impressao.py --origem alterlife-studio\data\alterlife --destino pesquisa\ficha-dramatica-2026-10-04\aplicacao\backup-principal-v32-AAAAMMDD-HHMM
+   ```
+   É o ponto de recuperação se a transferência falhar no meio.
 6. **Transferir as fichas:**
    - primeiro a conferência, que não grava:
      ```
      set PYTHONPATH=alterlife-studio\backend\src
      PY pesquisa\ficha-dramatica-2026-10-04\aplicacao\02-transferir-fichas.py --destino alterlife-studio\data\alterlife
      ```
-   - se aparecer “Conferência OK”, repetir com `--executar`.
+   - se aparecer “Conferência OK”, repetir com `--executar`;
+   - **“NADA GRAVADO”:** recusa antes de gravar; o banco não mudou;
+   - **“APLICAÇÃO PARCIAL”:** a falha veio depois de começar a gravar (várias transações).
+     - **Não repetir** o script.
+     - Fechar o 8742 e o 8799 e restaurar o backup do passo 5b.
+     - Conferir que o banco voltou ao estado sem fichas, e só então repetir.
 7. **Conferir depois:**
    ```
    py -3 pesquisa\ficha-dramatica-2026-10-04\aplicacao\03-conferir-depois.py --dados alterlife-studio\data\alterlife --antes <backup do passo 2>\impressao-antes.json
    ```
-   Esperado:
+   **Falha (código 1) se faltar qualquer critério:**
    - versão 32;
    - as 18 tabelas protegidas idênticas;
-   - histórico +12;
-   - seis fichas na revisão 1, aprovadas.
-8. **Instância do agente:** reabrir a 8799 com o código novo (ela usa o mesmo banco).
+   - histórico exatamente +12 (seis propostas e seis decisões);
+   - exatamente os seis personagens, cada um só com a revisão 1, aprovada, e nenhuma outra ficha;
+   - campos, notas por campo e fontes (com estado e decisão) iguais aos aprovados na cópia;
+   - autoria, decisão e procedência registradas.
+
+   Testado com dados descartáveis em `aplicacao/test_conferir_depois.py`: 15 casos, entre eles:
+   - aplicação completa;
+   - v32 sem fichas;
+   - ficha faltando;
+   - aplicação parcial;
+   - decisão pendente;
+   - revisão a mais;
+   - ficha inesperada;
+   - campo, nota ou fonte divergente;
+   - procedência divergente;
+   - tabela protegida alterada;
+   - versão errada;
+   - ponta a ponta (02 + 03) com repetição recusada.
+8. **Reabrir** o 8742 (`scripts\start.ps1 -SemNavegador`; já na versão 32, sem migração) e a 8799 com o código
+   novo (ela usa o mesmo banco). Acrescentar no STATUS a entrada “aplicado ao principal”.
 9. **Conferência visual no 8742:** Biblioteca → Luna, Mãe → Conferir. Os campos aparecem com as notas, as fontes
    com estado, e a aprovação “por Claude Code — agente (agente)” com a nota de Coletex.
 
 ## Se algo falhar
 
 - **Até o passo 4:** os dados não mudaram. Basta não seguir (e, se o merge já foi feito, `git revert -m 1 <merge>`).
-- **Do passo 5 em diante:**
+- **Depois do passo 5b,** se o 03 falhar ou o 02 indicar “APLICAÇÃO PARCIAL”: restaurar o backup do passo 5b
+  (v32, sem fichas) e investigar antes de repetir.
+- **Do passo 5 em diante, para desfazer tudo:**
   - fechar o 8742 e o 8799;
   - restaurar `data\alterlife\studio.sqlite3` a partir do backup do passo 2 (ou do automático da migração);
   - voltar o código com `git revert -m 1 <merge>`; o histórico Git é preservado.
