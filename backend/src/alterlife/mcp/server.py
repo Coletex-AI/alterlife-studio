@@ -29,6 +29,7 @@ from .. import __version__
 from ..analysis import sounds as sounds_service
 from ..config import Settings
 from ..direction import service as direction
+from ..domain.dramatic_profile import ProfilePropose
 from ..domain.errors import DomainError, InvalidOperation
 from ..domain.library import (
     EntityBlockLink,
@@ -44,6 +45,7 @@ from ..domain.prompts import PROPOSAL_FORMAT
 from ..exports.storyboard import export_names, review_package_bytes
 from ..jobs import service as jobs_service
 from ..jobs.process import run_process
+from ..library import dramatic_profiles
 from ..library.images import inspect_image
 from ..library.service import (
     add_entity_variant,
@@ -55,6 +57,7 @@ from ..library.service import (
 )
 from ..media.compat import frame_file
 from ..media.probe import find_ffmpeg
+from ..narrative import story_synopsis
 from ..narrative.service import import_reading as import_narrative_reading
 from ..projects.service import get_workspace, list_projects
 from ..prompts.proposals import import_prompt_proposal, list_proposals
@@ -81,6 +84,8 @@ que o usuário revisa na interface do estúdio.
 - Separe observação (o que se vê/ouve) de inferência (narrative_inference) e registre dúvidas em
   uncertainty_notes.
 - Sons anotados (riso, música...) são separados das falas: não os escreva dentro do texto das falas.
+- Ficha dramática: leia get_character_profiles e envie em sources_read as current_sources como vieram (revisão,
+  estado e decisão). Se uma fonte mudar antes de gravar, mesmo só de estado, nada é gravado: releia e proponha.
 - {DATA_NOTE}
 """
 
@@ -254,6 +259,38 @@ def build_server(
     def list_references(project_id: str) -> dict[str, Any]:
         try:
             return {**_dump(library_view(db, store, project_id)), "note": DATA_NOTE}
+        except DomainError as exc:
+            raise _fail(exc) from exc
+
+    @server.tool(
+        title="Ler fichas dramáticas",
+        description=(
+            "Ficha dramática de cada personagem ativo (função, o que quer, medo ou segredo, contradição, voz, "
+            "relações, como o visual comunica): a revisão mostrada, a mais nova, o estado, quem escreveu e decidiu, "
+            "as fontes gravadas e o que mudou nelas (needs_review), e current_sources: a versão, o estado (aprovado, a "
+            "revisar, desatualizado…) e a decisão de agora da identidade, das aparências, dos roteiros das cenas do "
+            "personagem, do papel da adaptação e da sinopse aprovada (com a validade dela). Para propor, envie "
+            "current_sources como vieram em sources_read. A ficha não altera identidade nem aparências."
+        ),
+        annotations=READ_ONLY,
+    )
+    def get_character_profiles(project_id: str) -> dict[str, Any]:
+        try:
+            return {**_dump(dramatic_profiles.project_profiles(db, project_id)), "note": DATA_NOTE}
+        except DomainError as exc:
+            raise _fail(exc) from exc
+
+    @server.tool(
+        title="Ler sinopse da adaptação",
+        description=(
+            "Sinopse da história em produção: a revisão mostrada e a mais nova, estado, autoria, decisão, de onde vem "
+            "cada trecho (cenas) e se os roteiros usados mudaram (precisa de revisão)."
+        ),
+        annotations=READ_ONLY,
+    )
+    def get_story_synopsis(project_id: str) -> dict[str, Any]:
+        try:
+            return {**_dump(story_synopsis.synopsis_view(db, project_id)), "note": DATA_NOTE}
         except DomainError as exc:
             raise _fail(exc) from exc
 
@@ -808,6 +845,53 @@ def build_server(
             ),
         }
 
+    @server.tool(
+        title="Propor ficha dramática",
+        description=(
+            "Propõe uma revisão nova da ficha dramática de um personagem (entity_id de get_character_profiles). "
+            "fields: role (função, obrigatório), wants, fear_secret, contradiction, voice, relationships e "
+            "visual_note (cita a identidade e as aparências aprovadas, sem reescrevê-las). field_sources: de quais "
+            "cenas vem cada campo. expected_revision: a revisão mais nova da ficha que você leu (0 = não existe). "
+            "sources_read: as current_sources que você leu, como vieram (revisão, estado e decisão); se alguma fonte "
+            "mudou depois, inclusive só de estado ou de decisão, nada é gravado e as mudanças voltam no erro (releia). "
+            "Fonte pendente ou desatualizada pode ser usada: ela fica identificada. Use só o que está nas fontes; não invente parentesco nem passado. "
+            "A ficha fica proposta: quem decide é o usuário na Biblioteca (passo Conferir do personagem)."
+        ),
+        annotations=PROPOSE,
+    )
+    def propose_character_profile(
+        entity_id: str,
+        agent: Annotated[str, Field(min_length=1, max_length=80, description="Seu nome, ex.: Claude Code.")],
+        expected_revision: Annotated[int, Field(ge=0)],
+        fields: dict[str, Any],
+        sources_read: list[dict[str, Any]],
+        field_sources: list[dict[str, Any]] | None = None,
+        note: Annotated[str | None, Field(max_length=1000)] = None,
+    ) -> dict[str, Any]:
+        try:
+            data = ProfilePropose.model_validate(
+                {"expected_revision": expected_revision, "fields": fields, "sources_read": sources_read,
+                 "field_sources": field_sources or [], "note": note}
+            )  # fmt: skip
+        except ValidationError as exc:
+            first = exc.errors()[0]
+            where = ".".join(str(p) for p in first.get("loc", ()))
+            raise ToolError(f"[invalid_document] {where}: {first.get('msg')}") from exc
+        try:
+            view = dramatic_profiles.propose_profile(db, entity_id, data, _actor(agent), "agent")
+        except DomainError as exc:
+            raise _fail(exc) from exc
+        return {
+            "entity_id": entity_id,
+            "revision": view.current.revision if view.current else None,
+            "status": view.current.status if view.current else None,
+            "sources": len(view.current.sources) if view.current else 0,
+            "result": (
+                "Ficha proposta: nada foi aprovado. O usuário compara e decide na Biblioteca (passo Conferir do "
+                "personagem)."
+            ),
+        }
+
     # ------------------------------------------------------------------ exportação
 
     @server.tool(
@@ -850,6 +934,8 @@ TOOL_NAMES = (
     "get_storyboard",
     "get_transcript",
     "list_references",
+    "get_character_profiles",
+    "get_story_synopsis",
     "list_prompts",
     "get_frame",
     "list_direction_notes",
@@ -859,5 +945,6 @@ TOOL_NAMES = (
     "propose_prompt_revision",
     "propose_library_item",
     "propose_narrative_reading",
+    "propose_character_profile",
     "export_review_package",
 )

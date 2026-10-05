@@ -89,6 +89,8 @@ import type {
   FlowOccurrencesView,
   StorySynopsisView,
   SynopsisExcerpt,
+  DramaticProfileView,
+  ProfileProposeBody,
   VideoMode,
   FrameSlot,
   QueueSource,
@@ -331,6 +333,11 @@ export const api = {
     request<StorySynopsisView>("POST", `/api/projects/${enc(projectId)}/story-synopsis`, body),
   decideStorySynopsis: (projectId: string, body: { expected_revision: number; decision: "approved" | "rejected"; note?: string | null }) =>
     request<StorySynopsisView>("POST", `/api/projects/${enc(projectId)}/story-synopsis/decision`, body),
+  dramaticProfile: (entityId: string) => request<DramaticProfileView>("GET", `/api/library/entities/${enc(entityId)}/dramatic-profile`),
+  proposeDramaticProfile: (entityId: string, body: ProfileProposeBody) =>
+    request<DramaticProfileView>("POST", `/api/library/entities/${enc(entityId)}/dramatic-profile`, body),
+  decideDramaticProfile: (entityId: string, body: { expected_revision: number; decision: "approved" | "rejected"; note?: string | null }) =>
+    request<DramaticProfileView>("POST", `/api/library/entities/${enc(entityId)}/dramatic-profile/decision`, body),
   flowOccurrences: (projectId: string) => request<FlowOccurrencesView>("GET", `/api/projects/${enc(projectId)}/flow-occurrences`),
   setFlowMediaPreferred: (mediaId: string, note?: string) =>
     request<FlowMedia>("POST", `/api/flow-media/${enc(mediaId)}/preferida`, { note: note ?? null }),

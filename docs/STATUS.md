@@ -35,6 +35,209 @@ dispositivo registrados como limitações).
 
 ## Etapa atual
 
+### Ficha dramática — AP1 corrigido na preparação da aplicação (04/10/2026, noite)
+
+Parecer: `entrega-claude/REVISAO-APLICACAO-FICHA-ea9c348-2026-10-04.md`. O Codex confirmou:
+- as seis aprovações (cinco na revisão 2, Mãe na 3), que **continuam válidas**;
+- o resultado salvo do ensaio.
+
+AP1: a conferência final passava num banco v32 com zero fichas.
+
+**Correção** (scripts em `pesquisa/ficha-dramatica-2026-10-04/aplicacao/`):
+- **`03-conferir-depois.py`** agora falha (código 1) se faltar qualquer critério:
+  - versão 32;
+  - as 18 tabelas protegidas idênticas;
+  - histórico exatamente +12 (seis propostas e seis decisões);
+  - exatamente os seis personagens, só na revisão 1, aprovada, e nenhuma outra ficha;
+  - campos, notas por campo e fontes (com estado e decisão) iguais aos aprovados na cópia;
+  - autoria, decisão e procedência.
+
+  Ele identifica as fichas pelo id do personagem, porque os nomes se repetem em outros projetos.
+- **`02-transferir-fichas.py`** distingue a recusa inicial (“NADA GRAVADO”) da falha depois de começar a gravar
+  (“APLICAÇÃO PARCIAL”, com a lista do que foi gravado e a instrução de não repetir).
+- **Procedimento:**
+  - backup v32 logo antes da transferência (passo 5b), como ponto de recuperação;
+  - estúdio fechado durante a transferência;
+  - STATUS conciliado à mão no merge, preservando os registros dos dois lados.
+
+**Testes** (`aplicacao/test_conferir_depois.py`, 15, só com dados descartáveis):
+- aplicação completa e de ponta a ponta (02 + 03), com a repetição recusada;
+- v32 sem fichas (a reprodução do Codex), ficha faltando, aplicação parcial, decisão pendente;
+- revisão a mais, ficha inesperada;
+- campo, campo sem informação preenchido, nota de interpretação perdida, fonte pendente com estado mudado;
+- procedência, tabela protegida e versão.
+
+**Verificação:**
+- o 03 dá OK no ensaio completo e falha na pasta da reprodução do Codex (v32 sem fichas);
+- o banco do ensaio continuou idêntico (sha256);
+- o banco real continua igual ao início (versão 31, 1671 linhas).
+
+**Próximo passo:** autorização de Coletex para Claude executar a aplicação ao principal. Sem geração, Flow ou push.
+
+### Ficha dramática — seis fichas aprovadas por Coletex na cópia; aplicação ao principal preparada (04/10/2026, noite)
+
+Coletex aprovou a apresentação e o conteúdo das seis fichas como base da novela atual, com um ajuste em
+“Contradição” da Mãe.
+
+**Na cópia (8797):**
+- **Revisão 3 da Mãe,** pelo MCP:
+  - “Contradição” passa a “Defende Luna e questiona a decisão do Pai, mas a criação desigual das irmãs continua.”;
+  - nota de campo: “Redação de Coletex nesta conversa (04/10/2026), registrada pelo agente.”;
+  - os demais campos e notas são os da revisão 2, que fica no histórico.
+- **Conferência antes de aprovar,** nas seis fichas:
+  - a revisão esperada é a mais nova e está proposta;
+  - nenhuma fonte mudou (revisão, estado ou decisão);
+  - campos iguais aos aprovados;
+  - notas de interpretação presentes (Luna “O que quer”, Alba “Contradição”);
+  - campos sem informação vazios (Luna medo/segredo; Rei medo/segredo e contradição; Rainha contradição).
+- **Fontes que já estavam pendentes na leitura,** identificadas:
+  - roteiro da cena 08, desatualizado (Luna, Alba, Pai, Mãe);
+  - aparência “Depois da transformação”, em rascunho (Luna).
+- **Revisões aprovadas,** registradas pelo agente (“Claude Code — agente (ensaio técnico)”, tipo agent), com a nota
+  “Aprovada por Coletex nesta conversa (04/10/2026), registrada pelo agente”:
+
+  | Ficha | Revisão aprovada | Histórico |
+  |---|---|---|
+  | Luna (jabuticaba) | 2 | revisão 1 proposta, substituída |
+  | Alba (lichia) | 2 | revisão 1 proposta, substituída |
+  | Rei (jabuticaba) | 2 | revisão 1 proposta, substituída |
+  | Pai (caju) | 2 | revisão 1 proposta, substituída |
+  | Rainha (lichia), tia do rei | 2 | revisão 1 proposta, substituída |
+  | Mãe (goiaba) | 3 | revisões 1 e 2 propostas, substituídas |
+
+- **Preservação:**
+  - cópia: as 18 tabelas protegidas ficaram idênticas, com 7 linhas de histórico a mais (1 proposta e 6
+    aprovações);
+  - banco real: igual ao início (versão 31, 1671 linhas).
+
+**Aplicação ao principal: preparada, aguardando autorização.**
+- Procedimento: `docs/planejamento/aplicacao-ficha-dramatica-ao-principal-2026-10-04.md`.
+- Scripts: `pesquisa/ficha-dramatica-2026-10-04/aplicacao/`:
+  - backup e impressão;
+  - transferência pelo caminho oficial, que recusa fontes diferentes das aprovadas;
+  - conferência depois.
+- Ensaio numa cópia nova dos dados reais:
+  - migração 31 → 32 com backup;
+  - seis fichas transferidas na revisão 1 e aprovadas, com campos, notas e fontes idênticos aos da cópia;
+  - as 18 tabelas protegidas idênticas;
+  - repetir a transferência foi recusado.
+
+Sem geração, Flow ou publicação.
+
+### Ficha dramática — FD1/FD2 encerradas em simulação (04/10/2026, noite)
+
+O Codex conferiu a correção (`ab5249d`, STATUS `f8686b2`) e confirmou **FD1 e FD2 encerradas em simulação**. Quem
+relatou a confirmação foi Coletex; não há documento separado do Codex para esta conferência.
+
+**Situação:**
+- As seis fichas da cópia (revisão 2) continuam **sem aprovação**. Coletex está avaliando o conteúdo e a
+  apresentação.
+- A aplicação ao principal continua pendente e é uma decisão separada.
+- Próximo passo: **aguardar a avaliação de Coletex** antes de seguir para outra etapa. D3, laboratório, Shorts,
+  geração e publicação continuam no plano, sem execução.
+
+### Ficha dramática — correção FD1/FD2 da revisão do Codex (04/10/2026, noite)
+
+Parecer: `entrega-claude/REVISAO-FICHA-DRAMATICA-545b2c6-2026-10-04.md`. Tudo no ramo `claude/ficha-dramatica` e na
+cópia; nenhuma ficha aprovada; nada aplicado ao principal.
+
+**FD1, estado e decisão das fontes:**
+- Cada fonte grava a revisão, o **estado lido** e a **decisão** que produziu esse estado. Os estados são: aprovado,
+  a revisar, desatualizado, rascunho, e “registrado” no papel da adaptação.
+- Retirar ou refazer uma aprovação sem mudar a revisão conta como mudança:
+  - recusa a proposta feita com a leitura antiga;
+  - bloqueia aprovar (recusar continua possível);
+  - marca a ficha aprovada como “precisa de revisão”, e ela continua mostrada.
+- Vale para cadastro, aparências e roteiros. O estado dos roteiros é o mesmo do painel, inclusive “desatualizado”.
+- Uma fonte que **já** estava pendente na leitura pode ser usada: fica identificada e não conta como mudança.
+- A leitura enviada sem o estado é recusada.
+
+**FD2, validade da sinopse:**
+- A sinopse aprovada usada grava se estava em dia com os roteiros dela.
+- Se um roteiro da sinopse muda, mesmo de uma cena que não é fonte direta do personagem, a ficha percebe na
+  proposta, na aprovação e depois dela.
+- A fonte histórica não é substituída: a revisão gravada continua dizendo como a sinopse estava na leitura.
+
+**Revisões antigas e conteúdo:**
+- Revisões gravadas antes da correção aparecem como “estado não registrado”, sem reescrita.
+- As seis fichas da cópia ganharam a **revisão 2**, pelo MCP:
+  - mesmo texto da revisão 1;
+  - nota corrigida: 40 roteiros aprovados e o da cena 08 desatualizado, que está nas fontes de Luna, Alba, Pai e
+    Mãe com esse estado;
+  - nota de campo “Interpretação de Claude” em “O que quer” da Luna e em “Contradição” da Alba.
+- A revisão 1 fica no histórico, sem decisão, marcada como substituída.
+- A aparência “Depois da transformação” da Luna aparece nas fontes como rascunho, identificada.
+
+**Testes:**
+- 14 regressões novas em `tests/test_ficha_protecao_fontes.py`, com controles sem mudança;
+- as 4 reproduções do Codex, sem alteração, em `tests/test_ficha_reproducoes_codex.py`;
+- backend completo: 733 aprovados, 1 pulado e 1 falha esperada já documentada;
+- `npm run check`: 305 testes, tipos e build.
+
+**Verificação na cópia e no banco real:**
+- Cópia: as 18 tabelas protegidas ficaram idênticas, e entraram 6 revisões e 6 linhas de histórico.
+- Banco real: continua igual ao início (versão 31, 1671 linhas).
+- Capturas refeitas, sem erros no console.
+
+### Ficha dramática do personagem (D2) — implementada e conferida só na cópia (04/10/2026, noite)
+
+Decisões de Coletex: **D1** aprovado como referência inicial flexível (os outros métodos continuam disponíveis) e
+**D2** aprovado (começar pelas fichas). **D3** (partes) fica para depois; laboratório e Shorts seguem previstos sem
+bloquear. Plano: `docs/planejamento/plano-ficha-dramatica-2026-10-04.md`.
+
+**Onde está:** ramo `claude/ficha-dramatica`, no worktree `worktrees/ficha-dramatica`. Ele **não** está na árvore do
+estúdio real: o `start.ps1` aplica migrações pendentes, e a 0032 não pode chegar ao banco real nesta etapa.
+
+**O que faz:**
+- **Ficha** em registro próprio (`character_profiles`, migração 0032) ao lado do item da Biblioteca:
+  - campos: função, o que quer, medo ou segredo, contradição, voz, relações e como o visual comunica;
+  - de onde vem cada campo (cenas);
+  - revisões, autoria, decisão e histórico.
+- **Fontes com versão exata:** cadastro, aparências, roteiros das cenas do personagem, papéis da adaptação e
+  sinopse aprovada.
+  - **Conferidas ao propor:** o pedido traz as versões lidas (`sources_read`); se uma mudou, nada é gravado.
+  - **Conferidas de novo ao aprovar:** se uma fonte mudou, aprovar é recusado (recusar continua possível).
+  - Uma fonte que muda depois aparece como “precisa de revisão”, e a revisão aprovada continua mostrada.
+- **Autoria:** a decisão grava quem decidiu e o tipo (pessoa ou agente). Assim continua possível a autonomia já
+  registrada em tarefas delegadas; a delegação em si não foi implementada.
+- **MCP:**
+  - leitura: `get_character_profiles` e `get_story_synopsis`;
+  - proposta: `propose_character_profile`;
+  - **sem ferramenta de aprovar** (funcionamento padrão).
+- **Interface:** seção “Ficha dramática” no passo Conferir do personagem, com:
+  - selo de estado;
+  - campos, quem escreveu e quem decidiu;
+  - aviso do que mudou;
+  - aprovar e recusar;
+  - formulário que propõe uma revisão nova;
+  - fontes e histórico sob demanda.
+  - Cenários e objetos não mostram a seção.
+- **Fica igual:** identidade, aparências, imagens, roteiros, aprovações e pacotes. A ficha não entra no texto
+  compilado.
+
+**Testes executados:**
+- backend completo no código final: 715 aprovados (inclui 12 testes da ficha e 1 do MCP), 1 pulado e 1 falha
+  esperada já documentada;
+- `npm run check`: 304 testes, tipos e build;
+- testes de interface da ficha: 5.
+- Ruff e prettier só nos arquivos novos; os avisos que restam já existiam na HEAD.
+
+**Conferência na cópia** (`pesquisa/ficha-dramatica-2026-10-04/`):
+- **Cópia e servidor:** cópia nova dos dados reais, servida na 8797; a migração 0032 foi aplicada só nela, com
+  backup.
+- **Propostas pelo MCP** (protocolo real, apontado para a cópia):
+  - fichas de Luna, Alba, Rei, Pai, Mãe e Rainha, a partir dos roteiros, da sinopse revisão 2 e dos papéis;
+  - campo sem apoio nas fontes ficou vazio;
+  - **nenhuma aprovada**: a decisão é de Coletex.
+  - **Ressalva:** a nota das seis propostas diz “41 roteiros aprovados”, mas são 40 aprovados e a cena 08 está
+    desatualizada (as versões gravadas estão certas).
+- **Preservação:** as 18 tabelas protegidas que existem neste banco ficaram idênticas na cópia (hash); a 19ª da lista, `adaptation_appearances`, não existe aqui (correção: a primeira versão deste registro dizia 19). O banco real continua na versão 31,
+  com 1671 linhas de histórico, igual ao início.
+- **Capturas:** computador e celular, temas claro e escuro; sem erros no console e sem rolagem lateral.
+
+**Próximo passo:** Coletex avalia as fichas na cópia (8797 → Biblioteca → personagem → Conferir). Aplicar ao
+estúdio real é etapa separada, com backup. D3, geração e publicação seguem separadas.
+
 ### Ficha dramática (D2) em andamento fora desta árvore (04/10/2026, noite)
 
 A implementação está no ramo `claude/ficha-dramatica`, no worktree `worktrees/ficha-dramatica`, conferida só numa

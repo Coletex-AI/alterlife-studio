@@ -14,6 +14,7 @@ import { ENTITY_KIND_ORDER, ENTITY_KINDS, LIBRARY_CHANGE_KINDS } from "../../lib
 import { formatRange } from "../../lib/time";
 import { LIBRARY_STEPS, NavLink, paths, useNavigation, type LibraryStep } from "../../navigation";
 import { appearanceName, KIND_TEXT, missingParts, pad, sceneThumb, scenesOf, STEP_LABELS, stepDone } from "./model";
+import { DramaticProfile } from "./DramaticProfile";
 import { KIND_ICONS, NewVariantForm, PilotExample, ReferenceCard, ReferenceUpload, VariantCard } from "./parts";
 
 interface Props {
@@ -100,7 +101,7 @@ export function EntityFlow({ workspace, entity, newKind, step, example, mark, on
       ) : step === "cenas" ? (
         <ScenesStep workspace={workspace} entity={entity} mark={mark} onChanged={onChanged} footer={footer} />
       ) : (
-        <ReviewStep workspace={workspace} entity={entity} onChanged={onChanged} footer={footer} />
+        <ReviewStep workspace={workspace} entity={entity} mark={mark} onChanged={onChanged} footer={footer} />
       )}
     </div>
   );
@@ -610,7 +611,7 @@ function ScenesStep({
 
 // ------------------------------------------------------------------ 5. conferir
 
-function ReviewStep({ workspace, entity, onChanged, footer }: { workspace: Workspace; entity: EntityView; onChanged: () => Promise<void>; footer: Footer }) {
+function ReviewStep({ workspace, entity, mark, onChanged, footer }: { workspace: Workspace; entity: EntityView; mark: MarkDirty; onChanged: () => Promise<void>; footer: Footer }) {
   const notify = useToast();
   const confirm = useConfirm();
   const { navigate } = useNavigation();
@@ -765,6 +766,8 @@ function ReviewStep({ workspace, entity, onChanged, footer }: { workspace: Works
           />
         ))}
       </section>
+
+      {entity.kind === "character" && <DramaticProfile entity={entity} mark={mark} />}
 
       <div className="flow-next">
         <NavLink to={paths.prompts(projectId, firstScene)} className="btn btn--secondary">
