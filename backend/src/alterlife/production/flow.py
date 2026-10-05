@@ -59,6 +59,7 @@ from ..prompts.service import prompt_view_in, prompts_board
 from ..storage.database import Database, dumps, utc_now
 from ..storage.history import record_history
 from ..storage.media import MediaStore, UnsafePath
+from .audio_measure import SoundMeasure, measure_sound
 from .duration import duration_fit, record_duration_decision
 from .returns import (
     ATTEMPT_RE,
@@ -1233,6 +1234,8 @@ def _probe_video(target: Path, settings: Settings) -> dict[str, Any]:
             "media_check": "invalid",
             "media_problem": "O arquivo não tem imagem de vídeo legível. Substitua o arquivo: este não pode ser aprovado.",
         }
+    # Uma extração só: a classificação do som (Fase 2, MF1) e o fim antigo, calculado como sempre (speech_end_us).
+    measure, legacy_end = measure_sound(target, settings, probe.duration_us, has_audio=bool(probe.audio_tracks))
     return {
         "media_check": "ok",
         "media_problem": None,
@@ -1240,7 +1243,8 @@ def _probe_video(target: Path, settings: Settings) -> dict[str, Any]:
         "width": probe.width,
         "height": probe.height,
         "has_audio": bool(probe.audio_tracks),
-        "speech_end_us": speech_end_us(target, settings, probe.duration_us) if probe.audio_tracks else None,
+        "speech_end_us": legacy_end,
+        "speech_measure_json": measure.to_json(),
     }
 
 
@@ -1357,7 +1361,8 @@ def import_result(
                 "INSERT INTO generation_results (id, project_id, media_kind, relative_path, original_name, mime_type, "
                 "sha256, size_bytes, duration_us, width, height, has_audio, media_check, media_problem, export_id, "
                 "item_code, association, association_note, status, created_at, updated_at, speech_end_us, "
-                "audio_default) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'needs_review', ?, ?, ?, ?)",
+                "audio_default, speech_measure_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, "
+                "'needs_review', ?, ?, ?, ?, ?)",
                 (
                     result_id, project_id, media_kind, relative, name, mime, digest, len(raw), duration, width,
                     height, None if has_audio is None else int(has_audio), measured["media_check"],
@@ -1365,6 +1370,7 @@ def import_result(
                     measured.get("speech_end_us"),
                     # Resultado novo: o áudio aprovado do vídeo é preservado na montagem (no lugar do original).
                     "preserve" if media_kind == "video" else None,
+                    measured.get("speech_measure_json"),
                 ),
             )  # fmt: skip
             record_history(
@@ -1411,11 +1417,33 @@ def recheck_media(db: Database, store: MediaStore, settings: Settings, result_id
         conn.execute(
             "UPDATE generation_results SET media_check = ?, media_problem = ?, duration_us = COALESCE(?, duration_us), "
             "width = COALESCE(?, width), height = COALESCE(?, height), has_audio = COALESCE(?, has_audio), "
-            "speech_end_us = COALESCE(?, speech_end_us), updated_at = ? WHERE id = ? AND media_check = 'unchecked'",
+            "speech_end_us = COALESCE(?, speech_end_us), speech_measure_json = COALESCE(?, speech_measure_json), "
+            "updated_at = ? WHERE id = ? AND media_check = 'unchecked'",
             (measured["media_check"], measured["media_problem"], measured.get("duration_us"), measured.get("width"),
              measured.get("height"), None if measured.get("has_audio") is None else int(measured["has_audio"]),
-             measured.get("speech_end_us"), utc_now(), result_id),
+             measured.get("speech_end_us"), measured.get("speech_measure_json"), utc_now(), result_id),
         )  # fmt: skip
+
+
+def remeasure_sound(db: Database, store: MediaStore, settings: Settings, result_id: str) -> SoundMeasure:
+    """“Medir o áudio de novo” (Fase 2, MF1): grava SÓ ``speech_measure_json``. O ``speech_end_us`` antigo do resultado
+    nunca é reescrito por aqui (a montagem dos projetos com vídeo continua usando o valor de antes)."""
+    with db.read() as conn:
+        row = _row(conn, result_id)
+    if row["media_kind"] != "video":
+        raise InvalidOperation("Só vídeo tem som para medir.", code="not_video")
+    path = store.resolve(
+        project_id=row["project_id"], storage="project", relative_path=row["relative_path"], linked_root=None
+    )
+    if not path.is_file():
+        measure = SoundMeasure(status="nao_medido", reason="arquivo_ausente")
+    else:
+        measure, _legacy = measure_sound(path, settings, row["duration_us"] or 0, has_audio=bool(row["has_audio"]))
+    with db.transaction() as conn:
+        conn.execute(
+            "UPDATE generation_results SET speech_measure_json = ? WHERE id = ?", (measure.to_json(), result_id)
+        )
+    return measure
 
 
 def _check_revision(row: sqlite3.Row, expected: int) -> None:
