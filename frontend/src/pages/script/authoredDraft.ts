@@ -169,38 +169,185 @@ export function splitScene(
   };
 }
 
-function join(a: string, b: string): string {
-  if (!b || a === b) return a;
-  if (!a) return b;
-  return `${a} ${b}`;
+// ---------------------------------------------------------------- união de cenas (AF2 do parecer 199d3eb)
+
+export type MergeChoice = "a" | "b" | "ambos";
+
+/** O que não cabe numa cena única: a pessoa escolhe; nada é descartado em silêncio. ``a`` e ``b`` são os valores da
+ * cena de cima e da de baixo (texto, ou "item|aparência" para cenário e aparências). */
+export interface MergeConflict {
+  id: string;
+  kind: "texto" | "cenario" | "aparencia" | "atuacao";
+  label: string;
+  entity_id?: string;
+  a: string;
+  b: string;
+  options: MergeChoice[];
 }
 
-/** Rascunho da união com a cena seguinte: a de cima mantém a chave; textos juntos, elenco e objetos somados, falas da
- * de baixo deslocadas pela duração da de cima; derived_from com as duas chaves. */
+function joinText(a: string, b: string, sep = " "): string {
+  if (!b || a === b) return a;
+  if (!a) return b;
+  return `${a}${sep}${b}`;
+}
+
+const ref = (r: { entity_id: string; variant_id?: string | null } | null) =>
+  r ? `${r.entity_id}|${r.variant_id ?? ""}` : "";
+
+/** Conflitos da união da cena ``index`` com a seguinte. Vazio = tudo é compatível (a união não perde nada). */
+export function mergeConflicts(
+  scenes: AuthoredScene[],
+  index: number,
+): MergeConflict[] {
+  const a = scenes[index];
+  const b = scenes[index + 1];
+  if (!a || !b) return [];
+  const out: MergeConflict[] = [];
+  const text = (id: string, label: string, x: string, y: string) => {
+    if (x && y && x !== y)
+      out.push({
+        id,
+        kind: "texto",
+        label,
+        a: x,
+        b: y,
+        options: ["a", "b", "ambos"],
+      });
+  };
+  text("title", "Título", a.title, b.title);
+  text("where", "Onde", a.where, b.where);
+  text("camera", "Câmera", a.camera, b.camera);
+  if (a.setting && b.setting && ref(a.setting) !== ref(b.setting)) {
+    out.push({
+      id: "setting",
+      kind: "cenario",
+      label: "Cenário (uma cena tem um cenário)",
+      a: ref(a.setting),
+      b: ref(b.setting),
+      options: ["a", "b"],
+    });
+  }
+  for (const [field, label] of [
+    ["cast", "Aparência"],
+    ["props", "Aparência do objeto"],
+  ] as const) {
+    for (const x of a[field]) {
+      const y = b[field].find((c) => c.entity_id === x.entity_id);
+      if (y && (x.variant_id ?? null) !== (y.variant_id ?? null)) {
+        out.push({
+          id: `${field}:${x.entity_id}`,
+          kind: "aparencia",
+          label,
+          entity_id: x.entity_id,
+          a: ref(x),
+          b: ref(y),
+          options: ["a", "b"],
+        });
+      }
+    }
+  }
+  for (const x of a.acting) {
+    const y = b.acting.find((c) => c.entity_id === x.entity_id);
+    if (
+      y &&
+      (x.visible !== y.visible || x.emotion !== y.emotion) &&
+      (y.visible || y.emotion) &&
+      (x.visible || x.emotion)
+    ) {
+      out.push({
+        id: `acting:${x.entity_id}`,
+        kind: "atuacao",
+        label: "Atuação",
+        entity_id: x.entity_id,
+        a: [x.visible, x.emotion].filter(Boolean).join(" · "),
+        b: [y.visible, y.emotion].filter(Boolean).join(" · "),
+        options: ["a", "b", "ambos"],
+      });
+    }
+  }
+  return out;
+}
+
+function pick<T>(
+  choice: MergeChoice | undefined,
+  x: T,
+  y: T,
+  both: () => T,
+): T {
+  return choice === "b" ? y : choice === "ambos" ? both() : x;
+}
+
+/** Une a cena ``index`` à seguinte. Com conflito sem escolha, nada muda: devolve as cenas como estavam e a lista do que
+ * falta decidir (as duas cenas ficam preservadas até a decisão). O que é compatível é conservado: textos somados, a
+ * passagem do meio (Termina da de cima, Começa da de baixo) guardada no O que acontece, elencos e objetos unidos, falas
+ * da de baixo deslocadas pela duração da de cima; derived_from com as duas chaves. */
 export function mergeWithNext(
   scenes: AuthoredScene[],
   index: number,
-): AuthoredScene[] {
+  choices: Record<string, MergeChoice> = {},
+): { scenes: AuthoredScene[]; pending: MergeConflict[] } {
   const a = scenes[index];
   const b = scenes[index + 1];
-  if (!a || !b) return scenes;
-  const castIds = new Set(a.cast.map((c) => c.entity_id));
-  const propIds = new Set(a.props.map((c) => c.entity_id));
-  const actingIds = new Set(a.acting.map((c) => c.entity_id));
+  if (!a || !b) return { scenes, pending: [] };
+  const pending = mergeConflicts(scenes, index).filter((c) => !choices[c.id]);
+  if (pending.length) return { scenes, pending };
+  const passage = [a.ends, b.starts].filter(Boolean).join(" → ");
+  const what = [
+    a.what,
+    passage ? `Passagem no meio da cena: ${passage}.` : "",
+    b.what,
+  ]
+    .filter(Boolean)
+    .join(" ");
+  const mergeRefs = (field: "cast" | "props") => [
+    ...a[field].map((x) => {
+      const y = b[field].find((c) => c.entity_id === x.entity_id);
+      return y && choices[`${field}:${x.entity_id}`] === "b" ? y : x;
+    }),
+    ...b[field].filter(
+      (y) => !a[field].some((x) => x.entity_id === y.entity_id),
+    ),
+  ];
+  const acting = [
+    ...a.acting.map((x) => {
+      const y = b.acting.find((c) => c.entity_id === x.entity_id);
+      if (!y) return x;
+      if (!x.visible && !x.emotion) return y;
+      return pick(choices[`acting:${x.entity_id}`], x, y, () => ({
+        entity_id: x.entity_id,
+        visible: joinText(x.visible, y.visible, "; depois, "),
+        emotion: joinText(x.emotion, y.emotion, " → "),
+      }));
+    }),
+    ...b.acting.filter(
+      (y) => !a.acting.some((x) => x.entity_id === y.entity_id),
+    ),
+  ];
   const merged: AuthoredScene = {
     ...a,
+    title:
+      pick(choices.title, a.title, b.title, () => `${a.title} / ${b.title}`) ||
+      b.title,
+    where:
+      pick(choices.where, a.where, b.where, () =>
+        joinText(a.where, b.where, "; depois, "),
+      ) || b.where,
+    camera:
+      pick(choices.camera, a.camera, b.camera, () =>
+        joinText(a.camera, b.camera, "; depois, "),
+      ) || b.camera,
     planned_duration_us: a.planned_duration_us + b.planned_duration_us,
-    what: join(a.what, b.what),
+    what,
+    starts: a.starts || b.starts,
     ends: b.ends || a.ends,
-    objects: join(a.objects, b.objects),
-    camera: join(a.camera, b.camera),
-    where: a.where || b.where,
-    cast: [...a.cast, ...b.cast.filter((c) => !castIds.has(c.entity_id))],
-    props: [...a.props, ...b.props.filter((c) => !propIds.has(c.entity_id))],
-    acting: [
-      ...a.acting,
-      ...b.acting.filter((c) => !actingIds.has(c.entity_id)),
-    ],
+    objects: joinText(a.objects, b.objects),
+    setting:
+      a.setting && b.setting
+        ? pick(choices.setting, a.setting, b.setting, () => a.setting)
+        : (a.setting ?? b.setting),
+    cast: mergeRefs("cast"),
+    props: mergeRefs("props"),
+    acting,
     lines: [
       ...a.lines,
       ...b.lines.map((l) => ({
@@ -211,5 +358,8 @@ export function mergeWithNext(
     ],
     derived_from: [a.key, b.key].filter((k): k is string => !!k),
   };
-  return [...scenes.slice(0, index), merged, ...scenes.slice(index + 2)];
+  return {
+    scenes: [...scenes.slice(0, index), merged, ...scenes.slice(index + 2)],
+    pending: [],
+  };
 }

@@ -14,6 +14,7 @@ import type {
 import { Workbench } from "../src/pages/Workbench";
 import { AuthoredScript } from "../src/pages/script/AuthoredScript";
 import {
+  mergeConflicts,
   mergeWithNext,
   splitScene,
   validateDraft,
@@ -116,25 +117,113 @@ describe("regras do rascunho", () => {
     ).toBe(true);
   });
 
-  it("unir soma as durações, desloca as falas da de baixo e registra as duas origens", () => {
-    const merged = mergeWithNext(
-      [
-        scene("c01", "A", 4, [["oi", 1, 2]]),
-        scene("c02", "B", 3, [["tchau", 0.5, 1]]),
-      ],
-      0,
-    );
-    expect(merged).toHaveLength(1);
-    expect(merged[0]).toMatchObject({
+  it("unir cenas compatíveis conserva tudo: textos, passagem do meio, elenco, objetos e falas deslocadas", () => {
+    const a = {
+      ...scene("c01", "Na entrada", 4, [["oi", 1, 2]]),
+      what: "Ela chega.",
+      starts: "Abre a porta.",
+      ends: "Para no degrau.",
+      objects: "Caixa.",
+    };
+    const b = {
+      ...scene("c02", "Na entrada", 3, [["tchau", 0.5, 1]]), what: "Ela sai.", starts: "Vira de costas.", ends: "Some na rua.", objects: "Laço.",
+      cast: [{ entity_id: "fr", variant_id: "aluna" }, { entity_id: "me", variant_id: null }],
+      props: [{ entity_id: "cx", variant_id: null }],
+    }; // prettier-ignore
+    expect(mergeConflicts([a, b], 0)).toEqual([]);
+    const { scenes: out, pending } = mergeWithNext([a, b], 0);
+    expect(pending).toEqual([]);
+    expect(out).toHaveLength(1);
+    expect(out[0]).toMatchObject({
       key: "c01",
       planned_duration_us: 7 * S,
       derived_from: ["c01", "c02"],
+      starts: "Abre a porta.",
+      ends: "Some na rua.",
+      objects: "Caixa. Laço.",
     });
-    expect(merged[0]!.lines[1]).toMatchObject({
+    expect(out[0]!.what).toBe(
+      "Ela chega. Passagem no meio da cena: Para no degrau. → Vira de costas.. Ela sai.",
+    );
+    expect(out[0]!.cast.map((c) => c.entity_id)).toEqual(["fr", "me"]);
+    expect(out[0]!.props.map((c) => c.entity_id)).toEqual(["cx"]);
+    expect(out[0]!.lines[1]).toMatchObject({
       text: "tchau",
       start_us: 4.5 * S,
       end_us: 5 * S,
     });
+  });
+
+  it("caso do parecer: cenário, aparência e atuação distintos viram conflitos e as cenas ficam intactas", () => {
+    const a: AuthoredScene = {
+      ...scene("c01", "Jardim", 5), where: "Jardim", setting: { entity_id: "jardim", variant_id: null },
+      cast: [{ entity_id: "fr", variant_id: "manha" }], acting: [{ entity_id: "fr", visible: "sorri", emotion: "alegria" }],
+    }; // prettier-ignore
+    const b: AuthoredScene = {
+      ...scene("c02", "Cozinha", 5), where: "Cozinha", setting: { entity_id: "cozinha", variant_id: null },
+      cast: [{ entity_id: "fr", variant_id: "tarde" }], acting: [{ entity_id: "fr", visible: "chora", emotion: "tristeza" }],
+    }; // prettier-ignore
+    const before = [a, b];
+    const { scenes: same, pending } = mergeWithNext(before, 0);
+    expect(same).toBe(before); // nada muda até decidir
+    expect(pending.map((c) => c.id).sort()).toEqual([
+      "acting:fr",
+      "cast:fr",
+      "setting",
+      "title",
+      "where",
+    ]);
+    expect(pending.find((c) => c.id === "setting")!.options).toEqual([
+      "a",
+      "b",
+    ]); // uma cena tem um cenário: sem “os dois”
+    // Faltando uma escolha, continua sem unir.
+    expect(
+      mergeWithNext(before, 0, {
+        title: "ambos",
+        where: "b",
+        setting: "b",
+        "cast:fr": "b",
+      }).pending.map((c) => c.id),
+    ).toEqual(["acting:fr"]);
+    const { scenes: out } = mergeWithNext(before, 0, {
+      title: "ambos",
+      where: "b",
+      setting: "b",
+      "cast:fr": "b",
+      "acting:fr": "ambos",
+    });
+    expect(out).toHaveLength(1);
+    expect(out[0]).toMatchObject({
+      title: "Jardim / Cozinha",
+      where: "Cozinha",
+      setting: { entity_id: "cozinha", variant_id: null },
+      cast: [{ entity_id: "fr", variant_id: "tarde" }],
+    });
+    expect(out[0]!.acting).toEqual([
+      {
+        entity_id: "fr",
+        visible: "sorri; depois, chora",
+        emotion: "alegria → tristeza",
+      },
+    ]);
+  });
+
+  it("mesmo cenário com aparências diferentes e mesmo objeto com aparências diferentes são conflitos", () => {
+    const a = {
+      ...scene("c01", "T", 5),
+      props: [{ entity_id: "cx", variant_id: "fechada" }],
+    };
+    const b = {
+      ...scene("c02", "T", 5),
+      setting: { entity_id: "en", variant_id: "tarde" },
+      props: [{ entity_id: "cx", variant_id: "aberta" }],
+    };
+    expect(
+      mergeConflicts([a, b], 0)
+        .map((c) => c.id)
+        .sort(),
+    ).toEqual(["props:cx", "setting"]);
   });
 });
 
@@ -251,6 +340,45 @@ describe("Roteiro autoral", () => {
     expect(screen.getByTestId("authored-status")).toHaveTextContent(
       "Revisão 1 aprovada",
     );
+  });
+
+  it("unir com conflito abre a decisão: nada vem escolhido e as cenas ficam até confirmar", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "authoredScript").mockResolvedValue(view());
+    renderApp(<AuthoredScript projectId={PROJECT} splitKey="c01" />);
+    await user.click(
+      await screen.findByRole("button", { name: "Unir com a seguinte" }),
+    );
+    const panel = await screen.findByTestId("authored-merge");
+    expect(
+      within(panel).getAllByTestId("authored-merge-conflict"),
+    ).toHaveLength(1); // os títulos diferem
+    expect(
+      within(panel).getByText(
+        /De cima: “Framboesa esconde a mãe” · De baixo: “A caixa”/,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(panel)
+        .getAllByRole("radio")
+        .every((r) => !(r as HTMLInputElement).checked),
+    ).toBe(true);
+    expect(
+      within(panel).getByRole("button", { name: /Confirmar a união/ }),
+    ).toBeDisabled();
+    expect(screen.getAllByTestId("authored-scene")).toHaveLength(2);
+    await user.click(
+      within(panel).getByRole("radio", {
+        name: "Manter os dois, em sequência",
+      }),
+    );
+    await user.click(
+      within(panel).getByRole("button", { name: "Confirmar a união" }),
+    );
+    const scenes = screen.getAllByTestId("authored-scene");
+    expect(scenes).toHaveLength(1);
+    expect(scenes[0]).toHaveTextContent("Framboesa esconde a mãe / A caixa");
+    expect(scenes[0]).toHaveTextContent("(de c01 + c02)");
   });
 
   it("recusar a primeira revisão mantém o rascunho para ajustar e propor de novo", async () => {

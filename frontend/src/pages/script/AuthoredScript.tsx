@@ -35,6 +35,8 @@ import {
   emptyScene,
   emptyStory,
   mergeWithNext,
+  type MergeChoice,
+  type MergeConflict,
   sceneLabel,
   splitScene,
   totalUs,
@@ -165,6 +167,90 @@ function ItemPicker({
   );
 }
 
+const CHOICE_LABEL: Record<MergeChoice, string> = {
+  a: "Manter o da cena de cima",
+  b: "Manter o da cena de baixo",
+  ambos: "Manter os dois, em sequência",
+};
+
+/** Conflitos da união (AF2): cada um exige uma escolha explícita; nada vem escolhido. As duas cenas continuam como
+ * estão até “Confirmar a união”. */
+function MergePanel({
+  conflicts,
+  choices,
+  describe,
+  onChoose,
+  onCancel,
+  onConfirm,
+}: {
+  conflicts: MergeConflict[];
+  choices: Record<string, MergeChoice>;
+  describe: (value: string) => string;
+  onChoose: (id: string, choice: MergeChoice) => void;
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  const shown = (c: MergeConflict, value: string) =>
+    c.kind === "cenario" || c.kind === "aparencia" ? describe(value) : value;
+  const missing = conflicts.filter((c) => !choices[c.id]).length;
+  return (
+    <div
+      className="authored-merge"
+      role="group"
+      aria-label="Decidir a união das cenas"
+      data-testid="authored-merge"
+    >
+      <p>
+        <strong>Unir estas cenas pede {conflicts.length} decisão(ões).</strong>{" "}
+        O que é compatível já fica: textos somados, a passagem do meio, elenco e
+        objetos unidos, falas deslocadas. As duas cenas continuam como estão até
+        você confirmar.
+      </p>
+      {conflicts.map((c) => (
+        <fieldset
+          key={c.id}
+          className="authored-picker"
+          data-testid="authored-merge-conflict"
+        >
+          <legend>
+            {c.label}
+            {c.entity_id && c.kind === "atuacao"
+              ? ` de ${describe(`${c.entity_id}|`).replace(/ \(aparência principal\)$/, "")}`
+              : ""}
+          </legend>
+          <p className="ws-hint">
+            De cima: “{shown(c, c.a)}” · De baixo: “{shown(c, c.b)}”
+          </p>
+          {c.options.map((option) => (
+            <label key={option} className="authored-picker__row">
+              <input
+                type="radio"
+                name={`uniao-${c.id}`}
+                checked={choices[c.id] === option}
+                onChange={() => onChoose(c.id, option)}
+              />{" "}
+              {CHOICE_LABEL[option]}
+            </label>
+          ))}
+        </fieldset>
+      ))}
+      <div className="authored-scene__tools">
+        <Button
+          size="sm"
+          variant="primary"
+          disabled={missing > 0}
+          onClick={onConfirm}
+        >
+          Confirmar a união{missing > 0 ? ` (faltam ${missing})` : ""}
+        </Button>
+        <Button size="sm" onClick={onCancel}>
+          Cancelar
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 export function AuthoredScript({ projectId, splitKey, onMaterialized }: Props) {
   const [view, setView] = useState<AuthoredScriptView | null>(null);
   const [entities, setEntities] = useState<EntityView[]>([]);
@@ -176,6 +262,12 @@ export function AuthoredScript({ projectId, splitKey, onMaterialized }: Props) {
     lines: number[];
   } | null>(null);
   const [splitAt, setSplitAt] = useState<Record<number, number>>({});
+  // União com conflitos (AF2): as duas cenas ficam como estão até a pessoa escolher cada conflito.
+  const [merging, setMerging] = useState<{
+    index: number;
+    conflicts: MergeConflict[];
+    choices: Record<string, MergeChoice>;
+  } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState("");
@@ -209,6 +301,13 @@ export function AuthoredScript({ projectId, splitKey, onMaterialized }: Props) {
     () => new Map(entities.map((e) => [e.id, e.name])),
     [entities],
   );
+  /** "item|aparência" → “Nome (aparência)”, para mostrar os conflitos da união. */
+  const describeRef = (value: string) => {
+    const [entityId, variantId] = value.split("|");
+    const entity = entities.find((e) => e.id === entityId);
+    const variant = entity?.variants.find((v) => v.id === variantId);
+    return `${entity?.name ?? entityId} (${variant?.name ?? "aparência principal"})`;
+  };
   const problems = useMemo(() => validateDraft(story, scenes), [story, scenes]);
   const total = totalUs(scenes);
   const current = view?.current ?? null;
@@ -808,14 +907,60 @@ export function AuthoredScript({ projectId, splitKey, onMaterialized }: Props) {
                     <Button
                       size="sm"
                       disabled={index === scenes.length - 1}
-                      onClick={() => (
-                        edit(mergeWithNext(scenes, index)),
-                        setCrossing(null)
-                      )}
+                      onClick={() => {
+                        const result = mergeWithNext(scenes, index);
+                        setCrossing(null);
+                        if (result.pending.length) {
+                          setMerging({
+                            index,
+                            conflicts: result.pending,
+                            choices: {},
+                          });
+                        } else {
+                          edit(result.scenes);
+                          setMerging(null);
+                        }
+                      }}
                     >
                       Unir com a seguinte
                     </Button>
                   </div>
+                  {merging?.index === index && (
+                    <MergePanel
+                      conflicts={merging.conflicts}
+                      choices={merging.choices}
+                      describe={describeRef}
+                      onChoose={(id, choice) =>
+                        setMerging({
+                          ...merging,
+                          choices: { ...merging.choices, [id]: choice },
+                        })
+                      }
+                      onCancel={() => setMerging(null)}
+                      onConfirm={() => {
+                        const result = mergeWithNext(
+                          scenes,
+                          index,
+                          merging.choices,
+                        );
+                        if (result.pending.length === 0) {
+                          edit(result.scenes);
+                          setMerging(null);
+                        } else {
+                          // As cenas mudaram com o painel aberto: o conflito novo também precisa de escolha.
+                          setMerging({
+                            ...merging,
+                            conflicts: [
+                              ...merging.conflicts.filter(
+                                (c) => merging.choices[c.id],
+                              ),
+                              ...result.pending,
+                            ],
+                          });
+                        }
+                      }}
+                    />
+                  )}
                 </div>
               )}
             </li>
