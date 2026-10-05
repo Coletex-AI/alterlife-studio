@@ -108,3 +108,18 @@ aguardando revisão. E–H não iniciadas materialmente. O ramo não foi integra
   suítes e recorte E/F só como documento.
 - **Não autorizado:** criar a área de entrega, copiar TVideo/vTower, G/H, ensaio com serviços, push, integração do
   ramo na `main`, `docs/STATUS.md`, checkout principal, `start.ps1`, servidores e banco real.
+
+## Integração à `main` (05/10/2026, Claude Terminal)
+
+- **Procedimento:** o mesmo da Esteira, sem migração.
+  - Antes, com a 8742 no ar: diagnóstico e ferramentas.
+  - Com a 8742 parada e pelo código antigo: impressão, contagens, workspaces, caminhos efetivos de `load_settings()` e
+    backup.
+  - Etiquetas, depois avanço direto (fast-forward) de `785ca6a` para `7966251`.
+  - Suítes na `main`: 831/335; `ruff` com os mesmos 32 avisos da base.
+  - 8742 reaberta pelo `start.ps1`; conferência estrita OK.
+- **Conferência própria desta entrega:** os caminhos efetivos e as ferramentas foram comparados antes e depois. Com a
+  regra nova do `config.py`, a pasta de inspeções da instalação existente continua ao lado do repositório.
+- **Incidente:** a pasta vazia do worktree ficou presa por outro processo; o Git já a desregistrou.
+- **Evidências:** `pesquisa/integracao-instalacao-limpa-2026-10-05/`.
+- **Skills invocadas:** nenhuma.

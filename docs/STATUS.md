@@ -36,6 +36,49 @@ dispositivo registrados como limitações).
 
 ## Etapa atual
 
+### INSTALAÇÃO LIMPA A–D INTEGRADA À `main` (05/10/2026)
+
+**Aceite:** F2-02, F2-03 e F2-04 pela coordenação (`entrega-claude/REVISAO-CLAUDEOMP-F2-0{2,3,4}-2026-10-05.md`), com
+a autorização geral de Coletex para levar o aprovado ao principal. Integração pelo Claude Terminal, no padrão da
+Esteira, **sem migração**. Evidências em `pesquisa/integracao-instalacao-limpa-2026-10-05/`.
+
+1. **Antes, com a 8742 parada e pelo código antigo `785ca6a`:**
+   - diagnóstico e ferramentas da 8742 gravados enquanto ela estava no ar;
+   - impressão de todas as tabelas, contagens (v33, 358 aprovações, 8 projetos, 1687 linhas de histórico) e
+     workspaces dos 8 projetos;
+   - caminhos efetivos de `load_settings()`, sem segredos;
+   - backup do banco e de `projects/` (1002 arquivos), conferido (`backup-principal-v33-20261005-1730/`).
+2. **Etiquetas:** `antes-instalacao-limpa` (`785ca6a`) e `archive/instalacao-limpa-aceita` (`7966251`). A `main`
+   avançou direto (fast-forward) de `785ca6a` para `7966251`, preservando o merge `2c14614`. O STATUS veio idêntico,
+   porque o ramo não o editou.
+3. **Checks na `main`:**
+   - backend **831 passaram, 1 pulado, 1 xfail** (828 + 3 de `test_config.py`);
+   - frontend `npm run check` com **335**, typecheck e build;
+   - `ruff check` na árvore inteira: 32 avisos, os mesmos 32 da base `785ca6a`, nenhum novo.
+4. **Sem migração no diff.** A 8742 foi reaberta pelo `start.ps1` novo: Python 3.14.4 dentro da faixa 3.11–3.14,
+   dependências e interface já em dia. Node 24.14.1 também atende à nova faixa mínima, 22.13.
+5. **Conferência estrita OK** (`conferencia.json`):
+   - banco com a impressão igual, linha a linha, e as mesmas contagens;
+   - workspaces iguais pelo código novo;
+   - caminhos efetivos iguais; a pasta de inspeções continua `AlterLife Studio/pesquisa/inspecao-flow`, sem
+     intervenção;
+   - diagnóstico, ffmpeg, revisor (Coletex, humano) e ferramentas (vTower e TVideo, mesmas pastas) iguais;
+   - a 8742 serve o `dist` da `main`; a Esteira dos 8 projetos é igual e responde 200;
+   - nada sintético foi transferido;
+   - o `alterlife.toml` e o atualizador remoto não foram tocados nem usados.
+6. **Encerramento:** o ramo `claude/instalacao-limpa` foi apagado e o worktree saiu do Git. Sobrou só a pasta vazia
+   `worktrees/instalacao-limpa`, com 0 arquivos, presa por outro processo (provavelmente um terminal aberto nela). Pode
+   ser apagada quando esse terminal fechar. Os resultados do ClaudeOMP seguem em `entrega-claude/frentes/claude-omp/`.
+
+**Limites:** esta integração consolida **A–D**. Ela não certifica a instalação limpa em outra máquina. Continuam
+pendentes nos recortes próprios:
+- E (área instalável) e F (privacidade);
+- G (ensaio) e H (publicação);
+- as licenças do TVideo e do vTower;
+- o destino da publicação e os convites.
+
+Fase 2, R-1/R-2, geração, Flow e publicação não começaram.
+
 ### ESTEIRA AUTORAL INTEGRADA À `main` (05/10/2026)
 
 **Aceite** de Coletex: `entrega-claude/ACEITE-ESTEIRA-AUTORAL-EA3-2026-10-05.md` (Tarefas 1–6 e EA3). Integração pelo
