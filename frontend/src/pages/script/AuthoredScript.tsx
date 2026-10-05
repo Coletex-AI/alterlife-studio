@@ -8,6 +8,7 @@ import {
   ChevronDown,
   ChevronUp,
   Plus,
+  RefreshCw,
   Scissors,
   Send,
   Trash2,
@@ -312,6 +313,17 @@ export function AuthoredScript({ projectId, splitKey, onMaterialized }: Props) {
   const total = totalUs(scenes);
   const current = view?.current ?? null;
   const pending = current?.status === "proposed";
+  // AF1: a revisão MOSTRADA (a mais nova, ou a aprovada anterior quando a mais nova foi recusada) tem validade própria,
+  // conferida pelas fontes dela; a mais nova, pelas dela. Sem mostrada (nenhuma aprovada e a mais nova recusada), vale
+  // a mais nova.
+  const shown = view?.shown ?? current;
+  const shownIsCurrent =
+    !view?.shown || view.shown.revision === current?.revision;
+  const shownStale = shownIsCurrent
+    ? !!view?.needs_review
+    : !!view?.shown_needs_review;
+  const shownChanges =
+    (shownIsCurrent ? view?.changes : view?.shown_changes) ?? [];
 
   const edit = (next: AuthoredScene[]) => {
     setScenes(next);
@@ -426,8 +438,26 @@ export function AuthoredScript({ projectId, splitKey, onMaterialized }: Props) {
               Ainda sem revisão
             </span>
           )}
-          {view.needs_review && (
-            <span className="ws-badge ws-badge--warn">Precisa de revisão</span>
+          {shown && !shownIsCurrent && (
+            <span
+              className={cx(
+                "ws-badge",
+                `ws-badge--${STATUS_TONE[shown.status] ?? "gray"}`,
+              )}
+              data-testid="authored-shown-status"
+            >
+              Mostrada: revisão {shown.revision} {shown.status_label}
+            </span>
+          )}
+          {shownStale && (
+            <span
+              className="ws-badge ws-badge--warn"
+              data-testid="authored-stale"
+            >
+              {shownIsCurrent
+                ? "Precisa de revisão"
+                : `A revisão ${shown?.revision} precisa de revisão`}
+            </span>
           )}
           {dirty && (
             <span className="ws-badge ws-badge--gray">
@@ -1032,37 +1062,76 @@ export function AuthoredScript({ projectId, splitKey, onMaterialized }: Props) {
           </>
         )}
         {pending && view.needs_review && (
-          <>
-            <Callout
-              tone="warning"
-              title="As fontes mudaram depois desta revisão."
-              testId="authored-needs-review"
-            >
-              <ul>
-                {view.changes.map((c) => (
-                  <li key={`${c.source_kind}-${c.ref_id}`}>{c.message}</li>
-                ))}
-              </ul>
-              <p>
-                Proponha uma revisão nova com as fontes atuais antes de aprovar
-                (ou recuse esta).
-              </p>
-            </Callout>
-            <Button
-              icon={X}
-              disabled={busy}
-              onClick={() => void decide("rejected")}
-            >
-              Recusar
-            </Button>
-          </>
+          <Button
+            icon={X}
+            disabled={busy}
+            onClick={() => void decide("rejected")}
+          >
+            Recusar
+          </Button>
+        )}
+        {shownStale && !dirty && (
+          <Button
+            icon={RefreshCw}
+            disabled={busy || problems.length > 0}
+            onClick={() => void propose()}
+            data-testid="authored-renew"
+          >
+            Renovar as fontes (mesmo texto)
+          </Button>
         )}
       </div>
+      {shownStale && (
+        <Callout
+          tone="warning"
+          title={`As fontes mudaram depois da revisão ${shown?.revision} (${shown?.status_label}).`}
+          testId="authored-needs-review"
+        >
+          <ul>
+            {shownChanges.map((c) => (
+              <li key={`${c.source_kind}-${c.ref_id}`}>{c.message}</li>
+            ))}
+          </ul>
+          <p>
+            {shown?.status === "proposed"
+              ? "Esta proposta não pode ser aprovada assim: renove as fontes (fica uma revisão nova, proposta, com o mesmo texto) ou recuse esta."
+              : "O texto mostrado foi escrito sobre as versões acima. Para registrá-lo sobre as versões de agora, renove as fontes: fica uma revisão nova, proposta, com o mesmo texto. Nada é aprovado sozinho."}
+          </p>
+        </Callout>
+      )}
 
-      <details className="authored__more">
+      {shown && (
+        <details
+          className="authored__more"
+          data-testid="authored-recorded-sources"
+        >
+          <summary>
+            Fontes gravadas na revisão {shown.revision} ({shown.sources.length})
+          </summary>
+          <p className="ws-hint">
+            As versões da Biblioteca que esta revisão leu, como ficaram
+            gravadas.
+          </p>
+          <ul>
+            {shown.sources.map((s) => (
+              <li key={`${s.kind}-${s.ref_id}`}>
+                {s.label} · revisão {s.revision} · {s.state_label ?? s.state}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+      <details
+        className="authored__more"
+        data-testid="authored-current-sources"
+      >
         <summary>
-          Fontes lidas da Biblioteca ({view.current_sources.length})
+          Fontes de agora na Biblioteca ({view.current_sources.length})
         </summary>
+        <p className="ws-hint">
+          As versões de agora. Ao propor, o estúdio grava as dos itens que a
+          revisão cita.
+        </p>
         <ul>
           {view.current_sources.map((s) => (
             <li key={`${s.kind}-${s.ref_id}`}>

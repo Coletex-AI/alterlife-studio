@@ -174,3 +174,35 @@ def test_recusada_que_tirou_cena_nao_impede_manter_a_chave(db, base) -> None:
     decidir(db, base.project_id, "rejected")
     view = propor(db, base, [a, b])  # a c02 continua viva na aprovada
     assert [s.key for s in view.current.scenes] == ["c01", "c02"]
+
+
+def test_mostrada_aprovada_desatualizada_e_renovacao_com_o_mesmo_texto(db, store, base) -> None:
+    """AF1 (parecer 199d3eb): a validade da mostrada vem das fontes dela; renovar com o mesmo texto é uma proposta nova,
+    sem aprovação automática, e aprovar não reescreve as cenas (só o que depende do item mudado)."""
+    from obra_autoral_apoio import blocos, roteiros
+
+    propor(db, base, [cena(base, "A", 6), cena(base, "B", 4)])
+    decidir(db, base.project_id)
+    antes_b = blocos(db, base.project_id)
+    antes_p = {k: p.revision for k, p in roteiros(db, base.project_id).items()}
+    update_entity(
+        db, store, base.ids["framboesa"], 1, EntityPatch(identity_spec="Framboesa nova."), "Coletex"
+    )
+    view = authored.script_view(db, base.project_id)
+    assert view.current.status == "approved" and view.needs_review and view.shown_needs_review
+    mesmas = [s.model_dump() for s in view.current.scenes]
+    propor(db, base, mesmas)  # mesmo texto, fontes de agora
+    view = decidir(db, base.project_id, "rejected")
+    assert (
+        view.current.revision == 2 and not view.needs_review
+    )  # a recusada foi escrita sobre as fontes de agora
+    assert view.shown.revision == 1 and view.shown_needs_review  # a mostrada continua desatualizada
+    assert any(c.ref_id == base.ids["framboesa"] for c in view.shown_changes)
+    propor(db, base, mesmas)
+    view = authored.script_view(db, base.project_id)
+    assert view.current.status == "proposed" and not view.needs_review  # renovada: proposta, nada aprovado
+    decidir(db, base.project_id)
+    depois_b = blocos(db, base.project_id)
+    assert {k: r["revision"] for k, r in depois_b.items()} == {k: r["revision"] for k, r in antes_b.items()}
+    depois_p = {k: p.revision for k, p in roteiros(db, base.project_id).items()}
+    assert all(depois_p[k] == antes_p[k] + 1 for k in antes_p)  # Framboesa está nas duas cenas: versões novas

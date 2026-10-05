@@ -342,6 +342,145 @@ describe("Roteiro autoral", () => {
     );
   });
 
+  describe("AF1: validade da revisão mostrada e renovação das fontes", () => {
+    const change = {
+      kind: "revisao" as const, source_kind: "identidade" as const, ref_id: "fr", label: "Cadastro", recorded_revision: 1,
+      current_revision: 2, message: "Cadastro do personagem “Framboesa”: na revisão 2 (a leitura usou a 1).",
+    }; // prettier-ignore
+    const approved1 = revision({
+      status: "approved",
+      status_label: "aprovada",
+      materialized_at: "x",
+    });
+    const rejected2 = revision({
+      revision: 2,
+      status: "rejected",
+      status_label: "recusada",
+    });
+    const nowSources = [{ ...sources[0]!, revision: 2, decision_id: "d2" }];
+
+    it("aprovada anterior desatualizada com a mais nova recusada: mostra a validade e os motivos da mostrada", async () => {
+      const user = userEvent.setup();
+      vi.spyOn(api, "authoredScript").mockResolvedValue(
+        view({ origin_kind: "autoral", current: rejected2, approved: approved1, shown: approved1, changes: [], needs_review: false,
+               shown_changes: [change], shown_needs_review: true, current_sources: nowSources, revisions: [rejected2, approved1] }),
+      ); // prettier-ignore
+      const propose = vi
+        .spyOn(api, "proposeAuthoredScript")
+        .mockResolvedValue(view({ current: revision({ revision: 3 }) }));
+      const decide = vi.spyOn(api, "decideAuthoredScript");
+      renderApp(<AuthoredScript projectId={PROJECT} />);
+      expect(await screen.findByTestId("authored-status")).toHaveTextContent(
+        "Revisão 2 recusada",
+      );
+      expect(screen.getByTestId("authored-shown-status")).toHaveTextContent(
+        "Mostrada: revisão 1 aprovada",
+      );
+      expect(screen.getByTestId("authored-stale")).toHaveTextContent(
+        "A revisão 1 precisa de revisão",
+      );
+      expect(screen.getByTestId("authored-needs-review")).toHaveTextContent(
+        "na revisão 2 (a leitura usou a 1)",
+      );
+      // Fontes gravadas (da mostrada) e de agora, separadas.
+      expect(screen.getByTestId("authored-recorded-sources")).toHaveTextContent(
+        "Fontes gravadas na revisão 1",
+      );
+      expect(screen.getByTestId("authored-recorded-sources")).toHaveTextContent(
+        "revisão 1 · aprovado",
+      );
+      expect(screen.getByTestId("authored-current-sources")).toHaveTextContent(
+        "revisão 2 · aprovado",
+      );
+      // Renovar sem editar o texto: proposta nova com o mesmo texto e as fontes de agora; nada é aprovado.
+      expect(
+        screen.getByRole("button", { name: "Propor esta revisão" }),
+      ).toBeDisabled();
+      await user.click(screen.getByTestId("authored-renew"));
+      await waitFor(() => expect(propose).toHaveBeenCalled());
+      const body = propose.mock.calls[0]![1];
+      expect(body.expected_revision).toBe(2);
+      expect(body.sources_read).toEqual(nowSources);
+      expect(body.scenes.map((s) => s.title)).toEqual(
+        approved1.scenes.map((s) => s.title),
+      );
+      expect(decide).not.toHaveBeenCalled();
+    });
+
+    it("aprovada anterior em dia com a mais nova recusada: sem selo de revisão nem renovação", async () => {
+      vi.spyOn(api, "authoredScript").mockResolvedValue(
+        view({
+          origin_kind: "autoral",
+          current: rejected2,
+          approved: approved1,
+          shown: approved1,
+          revisions: [rejected2, approved1],
+        }),
+      );
+      renderApp(<AuthoredScript projectId={PROJECT} />);
+      expect(
+        await screen.findByTestId("authored-shown-status"),
+      ).toHaveTextContent("Mostrada: revisão 1 aprovada");
+      expect(screen.queryByTestId("authored-stale")).not.toBeInTheDocument();
+      expect(screen.queryByTestId("authored-renew")).not.toBeInTheDocument();
+    });
+
+    it("sem aprovada anterior: a recusada é a referência, com a validade dela", async () => {
+      const rejected1 = revision({
+        status: "rejected",
+        status_label: "recusada",
+      });
+      vi.spyOn(api, "authoredScript").mockResolvedValue(
+        view({
+          current: rejected1,
+          shown: null,
+          changes: [change],
+          needs_review: true,
+          revisions: [rejected1],
+        }),
+      );
+      renderApp(<AuthoredScript projectId={PROJECT} />);
+      expect(await screen.findByTestId("authored-rejected")).toHaveTextContent(
+        "parte da recusada",
+      );
+      expect(screen.getByTestId("authored-stale")).toHaveTextContent(
+        "Precisa de revisão",
+      );
+      expect(screen.getByTestId("authored-needs-review")).toHaveTextContent(
+        "na revisão 2 (a leitura usou a 1)",
+      );
+      expect(screen.getByTestId("authored-renew")).toBeInTheDocument();
+    });
+
+    it("mais nova aprovada e desatualizada: motivos aparecem e a renovação propõe sem editar", async () => {
+      const user = userEvent.setup();
+      vi.spyOn(api, "authoredScript").mockResolvedValue(
+        view({ origin_kind: "autoral", current: approved1, approved: approved1, shown: approved1, changes: [change], needs_review: true,
+               shown_changes: [change], shown_needs_review: true, current_sources: nowSources }),
+      ); // prettier-ignore
+      const propose = vi
+        .spyOn(api, "proposeAuthoredScript")
+        .mockResolvedValue(view({ current: revision({ revision: 2 }) }));
+      renderApp(<AuthoredScript projectId={PROJECT} />);
+      expect(
+        await screen.findByTestId("authored-needs-review"),
+      ).toHaveTextContent("Nada é aprovado sozinho");
+      expect(
+        screen.queryByRole("button", { name: /Aprovar a revisão/ }),
+      ).not.toBeInTheDocument();
+      await user.click(screen.getByTestId("authored-renew"));
+      await waitFor(() =>
+        expect(propose).toHaveBeenCalledWith(
+          PROJECT,
+          expect.objectContaining({
+            expected_revision: 1,
+            sources_read: nowSources,
+          }),
+        ),
+      );
+    });
+  });
+
   it("unir com conflito abre a decisão: nada vem escolhido e as cenas ficam até confirmar", async () => {
     const user = userEvent.setup();
     vi.spyOn(api, "authoredScript").mockResolvedValue(view());
