@@ -36,6 +36,31 @@ dispositivo registrados como limitações).
 
 ## Etapa atual
 
+### FASE 2 — decisões de Coletex e autorização da execução em cópia (05/10/2026)
+
+Registro do Codex: `entrega-claude/AUTORIZACAO-FASE2-MONTAGEM-2026-10-05.md`. Parecer técnico:
+`REVISAO-PLANO-FASE2-ead5fac-2026-10-05.md`. Plano: revisão 2 (`c6a3c40`).
+
+**Escolhas aprovadas**, iguais às recomendações do plano:
+- **D-F2-1:** nenhum preenchimento automático de clipe curto. Decisão por cena entre congelar o último quadro e preto;
+  o final fica bloqueado até decidir.
+- **D-F2-2:** permitido declarar que o som depois de X não é fala, com nota, autoria e validade ligada aos insumos.
+- **D-F2-3:** exportação permitida com uso provisório explicitamente identificado, sem declarar a revisão audiovisual
+  completa dessas cenas.
+- **D-F2-4:** histórico e alcance legado preservados; MP4 novo exige marcação nova e conferência das aprovações
+  atuais.
+- **D-F2-5:** pessoa ou agente delegado pode marcar e exportar, com autoria registrada; o MCP continua só leitura.
+
+**Autorizado:** Tarefas 0–10, em worktree próprio e cópia nova, com clipes sintéticos locais e ensaio de interrupção no
+Windows.
+
+**Não autorizado:**
+- aplicar ao principal durante o ensaio (a Tarefa 11 vem depois do aceite);
+- R-1/R-2, Flow real, geração paga, publicação e E/F/G/H.
+
+**Observação:** a resposta de Coletex também pediu “uma barra de progresso no html no topo”. O HTML de coordenação é
+do Codex e está fora do escopo do Claude Terminal; fica para o Codex.
+
 ### FASE 2 — plano, revisão 2 (MF1–MF4), aguardando as decisões e a autorização (05/10/2026)
 
 **Base:** antes `0fa4254`; depois `c6a3c40` (plano) e o commit deste registro. Só documento. Pedido:
