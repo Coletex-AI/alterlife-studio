@@ -7,6 +7,7 @@ import { api } from "../src/api/client";
 import type { PipelineScene, PipelineView } from "../src/api/types";
 import { parseHash, paths } from "../src/navigation";
 import { PipelinePage } from "../src/pages/pipeline/PipelinePage";
+import { areaLink } from "../src/pages/pipeline/shared";
 import { workspace } from "./fixtures";
 import { renderApp } from "./render";
 
@@ -58,6 +59,28 @@ function mockPage(v: PipelineView) {
 }
 
 describe("esteira por cena", () => {
+  it("obra autoral: a etapa do Roteiro autoral leva ao Roteiro e o motivo do bloqueio aparece", async () => {
+    expect(areaLink(PROJECT, "roteiro")).toBe(paths.script(PROJECT));
+    const authored = scene({
+      block_id: "b1", position: 1, title: "Framboesa esconde a mãe",
+      stages: [
+        { key: "leitura", label: "Roteiro autoral", status: "bloqueado", area: "roteiro", summary: "Fonte alterada desde a aprovação (rev. 1): veja o Roteiro autoral", details: ["Cadastro do objeto “Caixa de bolo”: na revisão 2 (a leitura usou a 1)."], warnings: [] },
+        { key: "titulo", label: "Título", status: "espera", summary: "Depende do roteiro autoral", details: [], warnings: [] },
+      ],
+      blocker: "Roteiro autoral: Cadastro do objeto “Caixa de bolo”: na revisão 2 (a leitura usou a 1). Renove as fontes no Roteiro autoral (mesmo texto) e aprove, ou ajuste a cena.",
+    }); // prettier-ignore
+    mockPage(view([authored]));
+    const ws = workspace();
+    vi.spyOn(api, "getProject").mockResolvedValue({ ...ws, project: { ...ws.project, origin_kind: "autoral" } });
+    renderApp(<PipelinePage projectId={PROJECT} />);
+    // obra autoral: a cena travada na origem aparece sem precisar de “mostrar também” (não há leitura a aceitar)
+    const card = await screen.findByTestId("pipeline-scene");
+    expect(screen.queryByText(/sem leitura aceita/)).not.toBeInTheDocument();
+    expect(within(card).getByTestId("pipeline-blocker")).toHaveTextContent("Renove as fontes");
+    // o link fica dentro de “Etapas em detalhe” (<details> fechado): procurar pelo texto, não pelo papel acessível
+    expect(within(card).getByText("abrir").closest("a")).toHaveAttribute("href", paths.script(PROJECT));
+  });
+
   it("tem endereço próprio", () => {
     expect(parseHash(paths.pipeline(PROJECT))).toEqual({ page: "project", projectId: PROJECT, area: "esteira" });
   });

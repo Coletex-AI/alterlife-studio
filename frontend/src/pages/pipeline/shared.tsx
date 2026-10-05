@@ -46,6 +46,7 @@ export function areaLink(projectId: string, area?: string | null, blockId?: stri
   if (area === "biblioteca") return paths.library(projectId);
   if (area === "prompts") return paths.prompts(projectId, blockId);
   if (area === "producao") return paths.production(projectId);
+  if (area === "roteiro") return paths.script(projectId);
   return null;
 }
 

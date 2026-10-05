@@ -214,7 +214,9 @@ export function PipelinePage({ projectId }: { projectId: string }) {
   const read = data.scenes.filter((s) => s.stages[0]?.status === "ok");
   const trecho = read.filter((s) => !unselected.has(s.block_id));
   const project = workspace.data.project;
-  const shown = showAll ? data.scenes : read;
+  // Obra autoral: não há leitura a aceitar; a cena travada na origem (fonte alterada) aparece com o motivo.
+  const authored = project.origin_kind === "autoral";
+  const shown = showAll || authored ? data.scenes : read;
   const groups = new Map<string, PipelineScene[]>();
   for (const s of batch) groups.set(s.next!.label, [...(groups.get(s.next!.label) ?? []), s]);
   const count = (k: PipelineScene["production"]) => data.scenes.filter((s) => s.production === k).length;
@@ -407,12 +409,14 @@ export function PipelinePage({ projectId }: { projectId: string }) {
         )}
       </section>
 
-      <div className="button-row small">
-        <label className="check">
-          <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} /> Mostrar também as {data.scenes.length - read.length} cenas sem
-          leitura aceita
-        </label>
-      </div>
+      {!authored && (
+        <div className="button-row small">
+          <label className="check">
+            <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} /> Mostrar também as {data.scenes.length - read.length} cenas sem
+            leitura aceita
+          </label>
+        </div>
+      )}
       <ol className="pipeline-scenes">
         {shown.map((s) => (
           <SceneCard
