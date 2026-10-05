@@ -18,8 +18,17 @@ from ..domain.timecode import format_seconds, format_seconds_ptbr
 from ..storage.database import utc_now
 
 AUDIO_NAME = "audio/audio-original.m4a"
+AUTHORED_AUDIO_NOTE = "áudio nos próprios clipes (obra autoral)"
 # Arquivos de apoio que todo pacote traz; o manifesto guarda o hash de cada um e a conferência exige todos.
 SUPPORT_FILES = ("falas.srt", "tempos.csv", "LEIA-ME.txt")
+# Obra autoral (Fase 2): não há vídeo original; os passos 2, 4 e 5 do LEIA-ME mudam (o resto é o mesmo).
+AUTHORED_STEPS = {
+    "2": "2. Não há áudio original (obra autoral): o som está nos próprios clipes. Duração total: {duration} s.\n",
+    "4": '4. Áudio dos clips, pela coluna de áudio de tempos.csv (decisão no estúdio): "usar o áudio do clip" =\n'
+    '   mantenha o som do clip; "mudo" = silencie o clip.\n',
+    "5": "5. Legendas: falas.srt tem as falas do roteiro aprovado, nos tempos da montagem; importe se a sua versão\n"
+    "   do CapCut aceitar arquivo .srt.\n",
+}
 
 README = """Pacote para montar no CapCut — {name}
 {status}
@@ -64,8 +73,10 @@ def package_bytes(
     audio_note: str,
     srt: str,
     aspect: str,
+    authored: bool = False,
 ) -> tuple[bytes, dict[str, Any]]:
-    """Zip e manifesto. ``clip_files``: arquivo de cada resultado usado, pelo id."""
+    """Zip e manifesto. ``clip_files``: arquivo de cada resultado usado, pelo id. ``authored``: obra autoral — sem
+    áudio original, o som fica nos clipes (nota no manifesto e no LEIA-ME)."""
     created_at = utc_now()
     entries: list[dict[str, Any]] = []
     csv_lines = ["ordem;bloco;arquivo;inicio_s;fim_s;usar_do_clip_s;falta_imagem_s;audio_do_clip;situacao"]
@@ -83,13 +94,12 @@ def package_bytes(
                 data = path.read_bytes()
                 file_sha = _sha(data)
                 archive.writestr(name, data, compress_type=zipfile.ZIP_STORED)
-            audio = (
-                {"generated": "somado ao original", "preserve": "preservado (no lugar do original)"}.get(
-                    clip.audio_policy, "mudo"
-                )
-                if clip.has_generated_audio
-                else "mudo"
+            labels = (
+                {"preserve": "usar o áudio do clip"}
+                if authored
+                else {"generated": "somado ao original", "preserve": "preservado (no lugar do original)"}
             )
+            audio = labels.get(clip.audio_policy, "mudo") if clip.has_generated_audio else "mudo"
             entries.append(
                 {
                     "order": order if usable else None,
@@ -154,7 +164,10 @@ def package_bytes(
             pending=pending,
             version=__version__,
             created_at=created_at,
-        ).replace("\n", "\r\n")
+        )
+        if authored:
+            readme = _authored_readme(readme, format_seconds_ptbr(timeline.duration_us))
+        readme = readme.replace("\n", "\r\n")
         support = {
             "falas.srt": srt.encode("utf-8"),
             "tempos.csv": csv_text.encode("utf-8"),
@@ -169,7 +182,12 @@ def package_bytes(
             "complete": timeline.complete,
             "status": "completa" if timeline.complete else INCOMPLETE_LABEL,
             "duration_us": timeline.duration_us,
-            "audio": {**timeline.audio_source, "packaged": audio_entry},
+            "audio": {
+                **timeline.audio_source,
+                "packaged": audio_entry,
+                **({"note": audio_note} if authored else {}),
+            },
+            **({"origin_kind": "autoral"} if authored else {}),
             "clips": entries,
             "speech": {
                 "sha256": timeline.speech_sha256,
@@ -231,6 +249,22 @@ def _span(start: Any, end: Any) -> str:
     if not isinstance(start, int) or not isinstance(end, int):
         return "?"
     return f"{format_seconds_ptbr(start)}–{format_seconds_ptbr(end)}"
+
+
+def _authored_readme(readme: str, duration: str) -> str:
+    """Troca os passos 2, 4 e 5 (com as linhas de continuação) pelos da obra autoral."""
+    out: list[str] = []
+    skip = False
+    for line in readme.splitlines(keepends=True):
+        if line[:2] in ("2.", "4.", "5.") and line[2:3] == " ":
+            out.append(AUTHORED_STEPS[line[0]].format(duration=duration))
+            skip = True
+            continue
+        if skip and line.startswith("   "):
+            continue
+        skip = False
+        out.append(line)
+    return "".join(out)
 
 
 def check_package(data: bytes | Path, timeline: TimelineView) -> PackageCheck:
@@ -307,7 +341,11 @@ def check_package(data: bytes | Path, timeline: TimelineView) -> PackageCheck:
     for block_id in missing_blocks:
         differences.append(f"B{current[block_id].block_position:02d}: bloco novo, fora do pacote.")
     if manifest.get("duration_us") != timeline.duration_us:
-        differences.append("A duração do áudio original mudou.")
+        differences.append(
+            "A duração da montagem mudou."
+            if manifest.get("origin_kind") == "autoral"
+            else "A duração do áudio original mudou."
+        )
     speech = manifest.get("speech")
     if not isinstance(speech, dict):
         differences.append(

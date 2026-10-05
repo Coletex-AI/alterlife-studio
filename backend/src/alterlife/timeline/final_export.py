@@ -21,6 +21,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import re
 from pathlib import Path
 from typing import Any
 
@@ -28,6 +29,7 @@ from ..config import Settings
 from ..domain.assembly import (
     AUTHORED_AUDIO_LABEL,
     PREVIEW_AUDIO_LABELS,
+    USABLE_STATUSES,
     FinalExportRequest,
     PreviewStarted,
     TimelineView,
@@ -45,6 +47,7 @@ from .outputs import clip_files, export_eligibility, save_output, source_file
 from .service import build_timeline, original_media
 
 log = logging.getLogger(__name__)
+JOB_ID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 
 KIND_RENDER_FINAL = "render_final"
 PROFILE = "final"
@@ -76,6 +79,13 @@ def _partial(store: MediaStore, project_id: str, job_id: str) -> Path:
 
 def _final_path(store: MediaStore, project_id: str, frozen: dict[str, Any]) -> Path:
     return _folder(store, project_id) / f"mp4-final-720p-{frozen['snapshot_sha256'][:12]}.mp4"
+
+
+def montage_mode(timeline: TimelineView, audio_mode: str) -> str:
+    """Modo de áudio passado ao FFmpeg. Na obra autoral não há áudio original: o modo ``original`` com a fonte ausente
+    monta uma base de silêncio e soma o áudio de cada clipe só onde a política libera (``preservar``); bloco ``mudo``
+    fica em silêncio. (O modo ``adaptation`` do FFmpeg somaria o áudio de todos os clipes, ignorando a política.)"""
+    return "original" if timeline.origin_kind == "autoral" else audio_mode
 
 
 def _drop(path: Path) -> None:
@@ -136,13 +146,18 @@ def clean_orphan_partials(db: Database, store: MediaStore) -> list[Path]:
         }
         projects = [r["id"] for r in conn.execute("SELECT id FROM projects")]
     removed: list[Path] = []
-    for project_id in projects:
-        folder = _folder(store, project_id)
+    folders = [
+        f(project_id) for project_id in projects
+        for f in (lambda pid: _folder(store, pid), lambda pid: store.project_dir(pid) / "montagem" / "previas")
+    ]  # fmt: skip
+    for folder in folders:
         if not folder.is_dir():
             continue
         for path in folder.glob(".*.parcial.mp4*"):
             owner = path.name[1:].split(".parcial.mp4", 1)[0]
-            if owner in alive:
+            # Só parciais com o nome da tarefa (Fase 2). A prévia dos projetos com vídeo usa outro nome e se limpa
+            # sozinha (como sempre); nunca é tocada aqui.
+            if owner in alive or not JOB_ID.fullmatch(owner):
                 continue
             try:
                 path.unlink()
@@ -286,7 +301,8 @@ def final_steps(db: Database, store: MediaStore, settings: Settings, job: JobVie
         try:
             render_montage(
                 ffmpeg, timeline, source, frozen["source_has_audio"], files, tuple(frozen["size"]), partial,
-                cancel=ctx.cancelled, audio_mode=frozen["audio_mode"], profile="final", on_progress=report,
+                cancel=ctx.cancelled, audio_mode=montage_mode(timeline, frozen["audio_mode"]), profile="final",
+                on_progress=report,
             )  # fmt: skip
             changed = _files_changed(frozen)
             if changed:
@@ -417,3 +433,192 @@ def final_steps(db: Database, store: MediaStore, settings: Settings, job: JobVie
              reusable=reusable_published),
         Step("register", "Registrar o MP4 final (nada é aprovado)", register, manual_resume=True, weight=0.1),
     ]  # fmt: skip
+
+
+# ------------------------------------------------------------------ prévia da obra autoral (mesmo padrão)
+
+
+def start_authored_preview(
+    db: Database,
+    store: MediaStore,
+    project_id: str,
+    actor: str,
+    timeline: TimelineView,
+    block_ids: list[str] | None,
+) -> PreviewStarted:
+    """Prévia da obra autoral: a chave é o snapshot de agora (+ trecho); o ``prepare`` confere de novo e congela."""
+    from .outputs import preview_segment  # noqa: PLC0415
+
+    _, segment, _ = preview_segment(timeline, block_ids, "original")  # valida o trecho já aqui
+    where = f"{segment['start_us']}-{segment['end_us']}" if segment else "tudo"
+    snapshot = timeline.snapshots["adaptation"]
+    job, created = jobs.enqueue_job(
+        db,
+        kind="render_preview",
+        project_id=project_id,
+        input_revision=None,
+        idempotency_key=f"previa-autoral:{project_id}:{snapshot}:{where}",
+        params={
+            "project_id": project_id, "timeline_sha256": timeline.timeline_sha256, "snapshot_sha256": snapshot,
+            "audio_mode": "adaptation", "actor": actor, "block_ids": segment["block_ids"] if segment else None,
+        },
+    )  # fmt: skip
+    return PreviewStarted(job_id=job.id, reused=not created)
+
+
+def authored_preview_steps(db: Database, store: MediaStore, settings: Settings, job: JobView) -> list[Step]:
+    """``prepare`` (congela; pedido velho = ``stale_snapshot``, sem arquivo) → ``render`` (parcial, conferência dos
+    arquivos, nome final) → ``register`` (idempotente pelo ``job_id``; mudança durante a montagem vai ao histórico).
+    Passos locais: depois de uma interrupção voltam sozinhos para a fila (como a prévia de sempre); o ``render`` apaga
+    o parcial que sobrou e monta de novo."""
+    from ..exports.ffmpeg import preview_size, stream_durations  # noqa: PLC0415
+    from .outputs import preview_segment  # noqa: PLC0415
+
+    project_id = job.params["project_id"]
+    snapshot = job.params["snapshot_sha256"]
+    block_ids = job.params.get("block_ids") or None
+    folder = store.project_dir(project_id) / "montagem" / "previas"
+    partial = folder / f".{job.id}.parcial.mp4"
+
+    def prepare(ctx: StepContext) -> dict[str, Any]:
+        from .snapshot import provisional_blocks, snapshot_of  # noqa: PLC0415
+
+        ctx.result["project_id"] = project_id
+        ws = get_workspace(db, store, project_id)
+        with db.read() as conn:
+            timeline = build_timeline(conn, ws, store)
+            current, doc = snapshot_of(conn, ws, timeline, "adaptation")
+        if current != snapshot:
+            raise InvalidOperation(
+                "A montagem mudou depois do pedido: nada foi montado. Peça a prévia de novo.",
+                code="stale_snapshot",
+            )
+        view, segment, _ = preview_segment(timeline, block_ids, "original")
+        silent = [
+            c.block_position for c in view.clips
+            if not (c.status in USABLE_STATUSES and c.has_generated_audio and c.audio_policy == "preserve")
+        ]  # fmt: skip
+        files = clip_files(db, store, view)
+        slim = {"outputs": [], "final": None}
+        return {
+            "snapshot_sha256": current,
+            "snapshot": doc,
+            "timeline": timeline.model_copy(update=slim).model_dump(mode="json"),
+            "view": view.model_copy(update=slim).model_dump(mode="json"),
+            "segment": segment,
+            "silent": silent,
+            "files": {rid: {"path": str(p), "sha256": _sha256(p), "size": p.stat().st_size} for rid, p in files.items()},
+            "source": None,
+            "size": list(preview_size(None, None)),
+            "provisional_blocks": provisional_blocks(doc),
+        }  # fmt: skip
+
+    def render(ctx: StepContext) -> dict[str, Any]:
+        frozen = ctx.outputs.get("prepare")
+        if not frozen:
+            raise InvalidOperation(RESUME_MESSAGE, code="resume_required")
+        ctx.result["project_id"] = project_id
+        _drop(partial)
+        changed = _files_changed(frozen)
+        if changed:
+            raise InvalidOperation(
+                "Um arquivo usado mudou no disco antes da montagem: nada foi registrado. Peça a prévia de novo.",
+                code="input_changed", changed=changed,
+            )  # fmt: skip
+        ffmpeg = find_ffmpeg(settings)
+        if ffmpeg is None:
+            raise InvalidOperation(
+                "O FFmpeg não foi encontrado: sem ele não há prévia.", code="ffmpeg_missing"
+            )
+        view = TimelineView.model_validate(frozen["view"])
+        files = {rid: Path(info["path"]) for rid, info in frozen["files"].items()}
+        segment = frozen["segment"]
+        where = (
+            f"-blocos-{segment['block_positions'][0]:02d}-{segment['block_positions'][-1]:02d}"
+            if segment
+            else ""
+        )
+        name = f"previa{'' if view.complete else '-incompleta'}-autoral{where}-{snapshot[:8]}.mp4"
+        target = folder / name
+        ctx.progress(0.1, "Montando a prévia com o FFmpeg…", force=True)
+        try:
+            render_montage(
+                ffmpeg, view, None, False, files, tuple(frozen["size"]), partial, cancel=ctx.cancelled,
+                audio_mode=montage_mode(view, "adaptation"), profile="preview",
+            )  # fmt: skip
+            changed = _files_changed(frozen)
+            if changed:
+                raise InvalidOperation(
+                    "Um arquivo usado mudou no disco durante a montagem: a prévia foi descartada.",
+                    code="input_changed", changed=changed,
+                )  # fmt: skip
+            partial.replace(target)
+        except Exception:
+            _drop(partial)  # cancelada, falhou ou insumo trocado: não fica arquivo
+            raise
+        ffprobe = find_ffprobe(settings)
+        measured = stream_durations(ffprobe, target) if ffprobe else {"video_us": None, "audio_us": None}
+        return {"file": name, "sha256": _sha256(target), "measured": measured, "complete": view.complete}
+
+    def register(ctx: StepContext) -> dict[str, Any]:
+        from .snapshot import SNAPSHOT_VERSION  # noqa: PLC0415
+
+        frozen = ctx.outputs.get("prepare")
+        rendered = ctx.outputs.get("render")
+        if not frozen or not rendered:
+            raise InvalidOperation(RESUME_MESSAGE, code="resume_required")
+        with db.read() as conn:
+            existing = conn.execute(
+                "SELECT id FROM assembly_outputs WHERE job_id = ? AND snapshot_sha256 IS NOT NULL", (job.id,)
+            ).fetchone()
+        if existing is not None:
+            return {
+                "output_id": existing["id"],
+                "_result": {"project_id": project_id, "output_id": existing["id"]},
+            }
+        target = folder / rendered["file"]
+        if not _matches(target, rendered["sha256"]):
+            raise InvalidOperation(
+                "A prévia montada não está mais lá (ou mudou): peça a prévia de novo.", code="resume_required"
+            )
+        changed = _check_snapshot(db, store, project_id, {"audio_mode": "adaptation"}) != snapshot
+        timeline = TimelineView.model_validate(frozen["timeline"])
+        view = TimelineView.model_validate(frozen["view"])
+        manifest = {
+            "file_name": rendered["file"],
+            "size": {"width": frozen["size"][0], "height": frozen["size"][1]},
+            "measured": rendered["measured"],
+            "expected_duration_us": view.duration_us,
+            "complete": view.complete,
+            "audio_mode": "adaptation",
+            "audio_label": AUTHORED_AUDIO_LABEL,
+            "origin_kind": "autoral",
+            "original_audio_used": False,
+            "segment": frozen["segment"],
+            "silent_blocks": frozen["silent"],
+            "issues": [i.message for i in view.issues if i.severity in ("conflict", "warning")],
+            "speech_notes": (frozen["segment"] or {}).get("speech_notes", []),
+            "snapshot_version": SNAPSHOT_VERSION,
+            "snapshot": frozen["snapshot"],
+            "provisional_blocks": frozen["provisional_blocks"],
+            "inputs": {rid: info["sha256"] for rid, info in frozen["files"].items()},
+            "changed_during_render": changed,
+            "clips": [
+                {"block_id": c.block_id, "result_id": c.result_id, "status": c.status, "audio_policy": c.audio_policy,
+                 "generated_audio_used": c.has_generated_audio and c.status in USABLE_STATUSES
+                 and c.audio_policy == "preserve"}
+                for c in view.clips
+            ],
+        }  # fmt: skip
+        saved = save_output(
+            db, store, project_id=project_id, kind="preview", timeline=timeline, file_path=target, manifest=manifest,
+            actor=job.params.get("actor") or "estúdio", job_id=job.id, complete=view.complete,
+            snapshot_sha256=snapshot,
+        )  # fmt: skip
+        return {"output_id": saved.id, "_result": {"project_id": project_id, "output_id": saved.id}}
+
+    return [
+        Step("prepare", "Conferir a montagem e congelar os insumos", prepare, weight=0.3),
+        Step("render", "Montar a prévia (FFmpeg, áudio dos próprios clipes)", render, weight=5),
+        Step("register", "Registrar a prévia (nada é aprovado)", register, weight=0.2),
+    ]

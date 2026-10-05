@@ -34,6 +34,9 @@ class AssemblyHandlers:
         final_export.clean_orphan_partials(self.db, self.store)
 
     def render_preview(self, job: JobView) -> list[Step]:
+        # Obra autoral (Fase 2): prepare congelado e register idempotente.
+        if job.params.get("snapshot_sha256"):
+            return final_export.authored_preview_steps(self.db, self.store, self.settings, job)
         project_id = job.params["project_id"]
         audio_mode = job.params.get("audio_mode") or "original"
         block_ids = job.params.get("block_ids") or None

@@ -233,6 +233,14 @@ def start_preview(
     """Põe a prévia na fila. A mesma linha do tempo (e modo e trecho) reaproveita a tarefa que já existe."""
     request = request or PreviewRequest()
     timeline = get_timeline(db, store, project_id)
+    if timeline.origin_kind == "autoral":  # Fase 2: áudio dos próprios clipes; não há áudio original
+        from .final_export import start_authored_preview  # noqa: PLC0415
+
+        if "audio_mode" in request.model_fields_set and request.audio_mode != "adaptation":
+            raise InvalidOperation(
+                "Na obra autoral o áudio é o dos próprios clipes (não há áudio original).", code="audio_mode_mismatch"
+            )
+        return start_authored_preview(db, store, project_id, actor, timeline, request.block_ids)
     _, segment, _ = preview_segment(
         timeline, request.block_ids, request.audio_mode
     )  # valida o trecho já aqui
@@ -353,23 +361,27 @@ def build_capcut_package(
     ws = get_workspace(db, store, project_id)
     with db.read() as conn:
         timeline = build_timeline(conn, ws, store)
-    original = original_media(ws)
-    source = source_file(db, store, timeline)
+    authored = timeline.origin_kind == "autoral"
     files = clip_files(db, store, timeline)
     folder = store.project_dir(project_id) / "montagem" / "capcut"
     work = folder / f".{uuid.uuid4().hex}"
     try:
-        audio, note = (None, "o vídeo original não tem áudio")
-        if original.audio_codec is not None:
-            audio, note = _extract_audio(settings, source, work / "audio.m4a")
-        aspect = (
-            f"{original.width}×{original.height}" if original.width and original.height else "do original"
-        )
-        if original.width and original.height and original.width * 16 == original.height * 9:
-            aspect = "9:16"
+        if authored:  # Fase 2: sem vídeo original; o som está nos próprios clipes
+            audio, note, aspect = None, capcut.AUTHORED_AUDIO_NOTE, "9:16"
+        else:
+            original = original_media(ws)
+            source = source_file(db, store, timeline)
+            audio, note = (None, "o vídeo original não tem áudio")
+            if original.audio_codec is not None:
+                audio, note = _extract_audio(settings, source, work / "audio.m4a")
+            aspect = (
+                f"{original.width}×{original.height}" if original.width and original.height else "do original"
+            )
+            if original.width and original.height and original.width * 16 == original.height * 9:
+                aspect = "9:16"
         data, manifest = capcut.package_bytes(
             project_name=ws.project.name, timeline=timeline, clip_files=files, audio_file=audio,
-            audio_note=note, srt=srt_text(ws), aspect=aspect,
+            audio_note=note, srt=srt_text(ws), aspect=aspect, authored=authored,
         )  # fmt: skip
         if len(data) > MAX_PACKAGE_BYTES:
             raise InvalidOperation("O pacote passou de 2 GB.", code="package_too_large")
@@ -387,9 +399,17 @@ def build_capcut_package(
         "audio": manifest["audio"]["packaged"],
         "measured": {},
     }
+    snapshot = None
+    if authored:  # saída da obra autoral: validade pelo snapshot (Contrato 3)
+        from .snapshot import SNAPSHOT_VERSION  # noqa: PLC0415
+
+        snapshot = timeline.snapshots.get("adaptation")
+        manifest_summary.update(
+            audio_mode="adaptation", origin_kind="autoral", audio_note=note, snapshot_version=SNAPSHOT_VERSION
+        )
     return save_output(
         db, store, project_id=project_id, kind="capcut", timeline=timeline, file_path=target,
-        manifest=manifest_summary, actor=actor,
+        manifest=manifest_summary, actor=actor, snapshot_sha256=snapshot,
     )  # fmt: skip
 
 

@@ -178,6 +178,24 @@ def test_exporta_confere_e_registra_com_hash_tamanho_e_insumos_congelados(
     assert r.status_code == 200 and r.headers["content-type"] == "video/mp4"
 
 
+def test_mp4_final_autoral_respeita_o_bloco_mudo(client, db, store, worker, tmp_path) -> None:
+    from test_previa_autoral import _pico_db
+
+    e, b = _pronta(client, db, store, tmp_path)
+    r = client.put(
+        f"/api/projects/{e.project_id}/timeline/blocks/{b['c02']['id']}/audio", json={"policy": "mute"}
+    )
+    assert r.status_code == 200, r.text
+    _marcar(client, e.project_id)
+    started = _exportar(client, e.project_id)
+    worker.run_once()
+    assert _job(db, started["job_id"]).status == "succeeded"
+    (row,) = _mp4s(db, e.project_id)
+    path = store.project_dir(e.project_id) / row["relative_path"]
+    assert _pico_db(path, 0.4, 1.4) > -30  # bloco 01: áudio do clipe (preservar)
+    assert _pico_db(path, 3.4, 1.4) < -60  # bloco 02 mudo: silêncio, mesmo com tom no clipe
+
+
 # ---------------------------------------------------------------- MF2: pedido e insumos
 
 
