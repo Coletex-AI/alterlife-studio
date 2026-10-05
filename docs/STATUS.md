@@ -71,6 +71,14 @@ Autorização de Coletex: aceite técnico da Fase 1 e autorização de integrar 
 
 **Próximo:** recorte da **Esteira autoral**, antes da produção (plano em
 `docs/planejamento/plano-esteira-autoral-2026-10-05.md`, aguardando autorização). Fase 2, R-1 e R-2 seguem separadas.
+- **Revisão 2 do plano (05/10), pelo parecer `REVISAO-PLANO-ESTEIRA-AUTORAL-2026-10-05`.**
+  - EA1: contrato “fonte alterada × aprovação atualizada”, igual no Roteiro e na Esteira.
+    - Aprovação atualizada é aviso, e a aprovação da proposta fica permitida.
+    - Propor com leitura velha continua recusado.
+    - Fichas e sinopse ficam com FD1/FD2.
+  - EA2: retirada e nova aprovação, aparência alterada ou retirada, item removido, revisão aprovada seguida de outra.
+  - 20 testes de backend e 4 de interface planejados.
+  - Só documento; D-E1 a D-E3 aguardam Coletex.
 
 ### FASE 1 AUTORAL — complemento AF2-F corrigido na cópia (05/10/2026)
 

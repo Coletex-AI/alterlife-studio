@@ -136,6 +136,18 @@ ficaram registradas**.
   (regra D-E2); e o MCP não tem ferramenta da Esteira (D-E3);
 - **Skills invocadas:** `superpowers:writing-plans`.
 
+**Etapa 8c, revisão 2 do plano da Esteira (parecer EA1/EA2)** (05/10):
+- só documento;
+- leitura de `authored/script.py` (`propose_script`, `decide_script`, `script_view_in`), `library/service.py`
+  (`update_variant`, `delete_variant`, `delete_entity`, `record_library_decision`), `AuthoredScript.tsx`, dos testes
+  `test_obra_autoral_roteiro.py`, `test_ficha_protecao_fontes.py` e `obra-autoral.test.tsx`, e do parecer FD1/FD2
+  (`REVISAO-FICHA-DRAMATICA-545b2c6`);
+- **decisão de desenho:** uma função de classificação, usada pela vista, pela aprovação e pela Esteira. Propor com
+  leitura velha continua recusado, para não gravar um estado que ninguém leu;
+- **achado lateral:** remover item ou aparência na Biblioteca mexe nos vínculos das cenas autorais sem
+  `authored_owned`; registrado, sem mudança neste recorte;
+- **Skills invocadas:** nenhuma nova (formato do `superpowers:writing-plans` mantido).
+
 **Ao executar:** cada tarefa atualiza este registro (etapa, testes realmente rodados, falhas).
 
 ## Autorização
