@@ -18,6 +18,7 @@ from ..domain.assembly import (
     PREVIEW_AUDIO_LABELS,
     USABLE_STATUSES,
     AssemblyOutputView,
+    Eligibility,
     FinalizeRequest,
     PackageCheck,
     PreviewRequest,
@@ -96,6 +97,7 @@ def save_output(
     actor: str,
     job_id: str | None = None,
     complete: bool | None = None,
+    snapshot_sha256: str | None = None,
 ) -> AssemblyOutputView:
     output_id = str(uuid.uuid4())
     now = utc_now()
@@ -111,20 +113,22 @@ def save_output(
         sha = data_hash.hexdigest()
         size = file_path.stat().st_size
     if complete is None:
-        complete = timeline.complete if kind != "final" else True
+        complete = timeline.complete if kind not in ("final", "final_mp4") else True
     with db.transaction() as conn:
         conn.execute(
             "INSERT INTO assembly_outputs (id, project_id, kind, complete, timeline_sha256, manifest_json, "
-            "relative_path, sha256, size_bytes, job_id, actor, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "relative_path, sha256, size_bytes, job_id, actor, created_at, snapshot_sha256) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (output_id, project_id, kind, int(complete), timeline.timeline_sha256, dumps(manifest), relative, sha,
-             size, job_id, actor, now),
+             size, job_id, actor, now, snapshot_sha256),
         )  # fmt: skip
         row = conn.execute("SELECT * FROM assembly_outputs WHERE id = ?", (output_id,)).fetchone()
-        view = output_view(row, timeline.timeline_sha256, timeline.speech_sha256)
+        view = output_view(row, timeline.timeline_sha256, timeline.speech_sha256, timeline.snapshots)
         summary = {
             "preview": f"Prévia MP4 montada ({view.label}). Nada foi gerado: só o que já estava aprovado.",
             "capcut": f"Pacote para o CapCut montado ({view.label}); não é um projeto do CapCut.",
             "final": "Montagem marcada como final: todos os blocos com cena aprovada e todas as falas revisadas.",
+            "final_mp4": f"MP4 final registrado ({view.label}), conferido por ffprobe. Nada foi gerado por modelo.",
         }[kind]
         record_history(
             conn, project_id, f"assembly_{kind}", summary, actor,
@@ -402,37 +406,109 @@ def verify_capcut_package(
 
 
 def finalize(
-    db: Database, store: MediaStore, project_id: str, request: FinalizeRequest, actor: str
+    db: Database,
+    store: MediaStore,
+    project_id: str,
+    request: FinalizeRequest,
+    actor: str,
+    actor_kind: str = "human",
 ) -> AssemblyOutputView:
+    """Marcação nova (Fase 2, MF3), em todo projeto: grava o snapshot de agora e o modo de áudio. Na obra autoral,
+    exige confirmar exatamente as emendas novas. Quem marca (pessoa ou agente delegado) fica registrado (D-F2-5)."""
+    from .snapshot import SNAPSHOT_VERSION, provisional_blocks, snapshot_of  # noqa: PLC0415
+
     if not actor.strip():
-        raise InvalidOperation("Decisões precisam identificar o revisor humano.")
-    timeline = get_timeline(db, store, project_id)
-    if timeline.timeline_sha256 != request.expected_timeline_sha256:
-        raise RevisionConflict(
-            "A linha do tempo mudou desde que você a viu. Nada foi marcado; confira de novo.",
-            current=timeline.timeline_sha256,
-        )
-    if timeline.final_blockers:
-        raise InvalidOperation(
-            "Ainda não dá para marcar como final: " + " ".join(timeline.final_blockers),
-            code="not_final",
-            blockers=timeline.final_blockers,
-        )
+        raise InvalidOperation("Decisões precisam identificar quem decidiu.")
+    ws = get_workspace(db, store, project_id)
+    with db.read() as conn:
+        timeline = build_timeline(conn, ws, store)
+        if timeline.timeline_sha256 != request.expected_timeline_sha256:
+            raise RevisionConflict(
+                "A linha do tempo mudou desde que você a viu. Nada foi marcado; confira de novo.",
+                current=timeline.timeline_sha256,
+            )
+        if timeline.final_blockers:
+            raise InvalidOperation(
+                "Ainda não dá para marcar como final: " + " ".join(timeline.final_blockers),
+                code="not_final",
+                blockers=timeline.final_blockers,
+            )
+        junctions = sorted(j.key for j in timeline.new_junctions)
+        if sorted(request.acknowledged_junctions) != junctions:
+            raise InvalidOperation(
+                "Confirme as emendas novas antes de marcar como final: "
+                + ("; ".join(j.message for j in timeline.new_junctions) or "a lista confirmada não é a atual."),
+                code="junctions_not_confirmed",
+                junctions=junctions,
+            )
+        mode = request.audio_mode or timeline.default_audio_mode
+        if timeline.origin_kind == "autoral" and mode != "adaptation":
+            raise InvalidOperation(
+                "Na obra autoral o áudio é o dos próprios clipes (não há áudio original).", code="audio_mode_mismatch"
+            )
+        snapshot, doc = snapshot_of(conn, ws, timeline, mode)
     manifest = {
         "file_name": None,
         "clips": [
             {"block_id": c.block_id, "block_revision": c.block_revision, "result_id": c.result_id,
              "timeline_start_us": c.timeline_start_us, "timeline_end_us": c.timeline_end_us,
-             "audio_policy": c.audio_policy}
+             "audio_policy": c.audio_policy, "fill_mode": c.fill_mode}
             for c in timeline.clips
         ],
         "speech": timeline.speech,
         "measured": {},
+        "audio_mode": mode,
+        "origin_kind": timeline.origin_kind,
+        "actor_kind": "agent" if actor_kind == "agent" else "human",
+        "snapshot_version": SNAPSHOT_VERSION,
+        "snapshot": doc,
+        "acknowledged_junctions": junctions,
+        "provisional_blocks": provisional_blocks(doc),
     }  # fmt: skip
     return save_output(
         db, store, project_id=project_id, kind="final", timeline=timeline, file_path=None,
-        manifest=manifest, actor=actor,
+        manifest=manifest, actor=actor, snapshot_sha256=snapshot,
     )  # fmt: skip
+
+
+def export_eligibility(db: Database, store: MediaStore, project_id: str, audio_mode: str | None) -> Eligibility:
+    """MF3: o MP4 novo só sai de uma marcação NOVA cujo snapshot é o de agora, sem bloqueios e no mesmo modo de
+    áudio. Marcação anterior à 0034 nunca libera, mesmo que a regra antiga ainda a mostre como atual."""
+    ws = get_workspace(db, store, project_id)
+    with db.read() as conn:
+        timeline = build_timeline(conn, ws, store)
+        row = conn.execute(
+            "SELECT * FROM assembly_outputs WHERE project_id = ? AND kind = 'final' ORDER BY created_at DESC, rowid DESC "
+            "LIMIT 1",
+            (project_id,),
+        ).fetchone()
+    mode = audio_mode or timeline.default_audio_mode
+    if row is None:
+        return Eligibility(ok=False, code="not_final", message="Marque a montagem como final antes de exportar.")
+    if row["snapshot_sha256"] is None:
+        return Eligibility(
+            ok=False, code="final_mark_legacy", final_id=row["id"],
+            message="A marcação de final é anterior à conferência completa: marque como final de novo (as aprovações "
+            "de agora são conferidas) antes de exportar o MP4.",
+        )  # fmt: skip
+    marked_mode = json.loads(row["manifest_json"]).get("audio_mode") or "original"
+    if marked_mode != mode:
+        return Eligibility(
+            ok=False, code="audio_mode_mismatch", final_id=row["id"],
+            message=f"A marcação de final é no modo de áudio “{marked_mode}”; o pedido é “{mode}”. Marque de novo.",
+        )  # fmt: skip
+    if timeline.snapshots.get(mode) != row["snapshot_sha256"]:
+        return Eligibility(
+            ok=False, code="stale_snapshot", final_id=row["id"],
+            message="A montagem mudou depois da marcação de final (aprovação, vídeo, ordem, duração, áudio ou "
+            "decisão): confira e marque como final de novo.",
+        )  # fmt: skip
+    if timeline.final_blockers:
+        return Eligibility(
+            ok=False, code="not_final", final_id=row["id"], blockers=timeline.final_blockers,
+            message="Ainda há bloqueios: " + " ".join(timeline.final_blockers),
+        )  # fmt: skip
+    return Eligibility(ok=True, final_id=row["id"], message="Pode exportar o MP4 final.")
 
 
 def output_file(db: Database, store: MediaStore, output_id: str) -> tuple[Path, str, str]:

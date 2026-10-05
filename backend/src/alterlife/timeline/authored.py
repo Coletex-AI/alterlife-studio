@@ -408,9 +408,18 @@ def build_authored_timeline(
     rows = conn.execute(
         "SELECT * FROM assembly_outputs WHERE project_id = ? ORDER BY created_at DESC", (project_id,)
     ).fetchall()
-    outputs = [output_view(r, sha, speech_sha) for r in rows]
+    from .snapshot import assembly_snapshot  # noqa: PLC0415
+
+    snapshot, _ = assembly_snapshot(
+        conn, ws, clips=clips, duration_us=duration, origin_kind="autoral",
+        script_revision=script.revision if script else None, junction_keys=[j.key for j in junctions],
+        audio_mode="adaptation",
+    )  # fmt: skip
+    snapshots = {"adaptation": snapshot}
+    outputs = [output_view(r, sha, speech_sha, snapshots) for r in rows]
     final = next((o for o in outputs if o.kind == "final"), None)
     return TimelineView(
+        snapshots=snapshots, default_audio_mode="adaptation",
         project_id=project_id, duration_us=duration,
         audio_source={"kind": "generated", "label": AUTHORED_AUDIO_LABEL, "duration_us": duration, "has_audio": None,
                       "policy": "áudio aprovado de cada clipe, sobre uma base de silêncio; nenhuma voz é trocada"},

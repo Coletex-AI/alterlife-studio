@@ -48,7 +48,12 @@ from ..storyboard.speech import Span, overlap, speech_owner
 # Diferença tolerada entre o clip e o bloco (pouco mais de um quadro a 30 fps): arredondamento, não lacuna.
 TOLERANCE_US = 40_000
 
-OUTPUT_LABELS = {"preview": "prévia", "capcut": "pacote CapCut", "final": "montagem final"}
+OUTPUT_LABELS = {
+    "preview": "prévia",
+    "capcut": "pacote CapCut",
+    "final": "montagem final",
+    "final_mp4": "MP4 final (720p)",
+}
 
 
 SMALL_CROSSING_US = 100_000
@@ -78,17 +83,44 @@ def _choices(conn: sqlite3.Connection, project_id: str) -> dict[str, sqlite3.Row
 
 
 def output_view(
-    row: sqlite3.Row, current_sha: str | None = None, current_speech_sha: str | None = None
+    row: sqlite3.Row,
+    current_sha: str | None = None,
+    current_speech_sha: str | None = None,
+    current_snapshots: dict[str, str] | None = None,
 ) -> AssemblyOutputView:
-    """``current``: a prévia só depende da linha do tempo; o pacote CapCut (``falas.srt``) e o final também das
-    falas. Saída antiga, sem o registro das falas, não conta como atual para pacote e final."""
+    """``current``:
+    - saída com ``snapshot_sha256`` (Fase 2: marcação nova, MP4 e saídas da obra autoral): só se o snapshot de agora,
+      no modo de áudio dela, for igual e o arquivo não tiver sido feito durante uma mudança;
+    - saída sem snapshot (anteriores à 0034; prévias e pacotes dos projetos com vídeo — D-F2-4): regra antiga — a
+      prévia só depende da linha do tempo; o pacote CapCut (``falas.srt``) e o final também das falas."""
+    from .snapshot import SNAPSHOT_VERSION  # noqa: PLC0415
+
     manifest = json.loads(row["manifest_json"])
     speech_sha = manifest.get("speech_sha256")
-    same_timeline = current_sha is not None and row["timeline_sha256"] == current_sha
-    same_speech = row["kind"] == "preview" or (speech_sha is not None and speech_sha == current_speech_sha)
+    snapshot = row["snapshot_sha256"] if "snapshot_sha256" in row.keys() else None  # noqa: SIM118 - sqlite3.Row
+    changed = bool(manifest.get("changed_during_render"))
+    if snapshot:
+        mode = manifest.get("audio_mode") or "original"
+        current = (
+            bool(current_snapshots)
+            and current_snapshots.get(mode) == snapshot
+            and manifest.get("snapshot_version", SNAPSHOT_VERSION) == SNAPSHOT_VERSION
+            and not changed
+        )
+    else:
+        same_timeline = current_sha is not None and row["timeline_sha256"] == current_sha
+        same_speech = row["kind"] == "preview" or (speech_sha is not None and speech_sha == current_speech_sha)
+        current = same_timeline and same_speech
+    final_kind = None
+    if row["kind"] == "final":
+        final_kind = "marcacao_nova" if snapshot else "marcacao_antiga"
+    elif row["kind"] == "final_mp4":
+        final_kind = "mp4"
     complete = bool(row["complete"])
     base = OUTPUT_LABELS[row["kind"]]
-    label = base if complete or row["kind"] == "final" else f"{base} ({INCOMPLETE_LABEL})"
+    label = base if complete or row["kind"] in ("final", "final_mp4") else f"{base} ({INCOMPLETE_LABEL})"
+    if final_kind == "marcacao_antiga":
+        label += " (marcação anterior à conferência completa)"
     if row["kind"] == "preview" and not complete:
         label = INCOMPLETE_LABEL
     segment = manifest.get("segment")
@@ -97,8 +129,12 @@ def output_view(
         if positions:
             first, last = positions[0], positions[-1]
             label += f" · bloco {first:02d}" if first == last else f" · blocos {first:02d}–{last:02d}"
-        if manifest.get("audio_mode") == "adaptation":
+        if manifest.get("audio_mode") == "adaptation" and manifest.get("origin_kind") != "autoral":
             label += " · só áudio da adaptação"
+    if changed:
+        label += " · mudou durante a montagem"
+    elif snapshot and not current:
+        label += " · desatualizada"
     return AssemblyOutputView(
         id=row["id"],
         project_id=row["project_id"],
@@ -107,7 +143,13 @@ def output_view(
         label=label,
         timeline_sha256=row["timeline_sha256"],
         speech_sha256=speech_sha,
-        current=same_timeline and same_speech,
+        current=current,
+        snapshot_sha256=snapshot,
+        final_kind=final_kind,
+        actor_kind=manifest.get("actor_kind"),
+        changed_during_render=changed,
+        provisional_blocks=manifest.get("provisional_blocks") or [],
+        checks=manifest.get("checks") or {},
         file_name=manifest.get("file_name"),
         sha256=row["sha256"],
         size_bytes=row["size_bytes"],
@@ -413,10 +455,18 @@ def build_timeline(conn: sqlite3.Connection, ws: Workspace, store: MediaStore) -
         )
     sha = _hash(duration, clips)
     items, speech_sha = speech_items(ws)
+    # Snapshot de agora por modo (Fase 2): só a marcação nova e o MP4 o usam; o hash acima não muda.
+    from .snapshot import assembly_snapshot  # noqa: PLC0415
+
+    snapshots = {
+        mode: assembly_snapshot(conn, ws, clips=clips, duration_us=duration, origin_kind="video",
+                                script_revision=None, junction_keys=[], audio_mode=mode)[0]
+        for mode in ("original", "adaptation")
+    }  # fmt: skip
     rows = conn.execute(
         "SELECT * FROM assembly_outputs WHERE project_id = ? ORDER BY created_at DESC", (project_id,)
     ).fetchall()
-    outputs = [output_view(r, sha, speech_sha) for r in rows]
+    outputs = [output_view(r, sha, speech_sha, snapshots) for r in rows]
     final = next((o for o in outputs if o.kind == "final"), None)
     return TimelineView(
         project_id=project_id,
@@ -439,6 +489,7 @@ def build_timeline(conn: sqlite3.Connection, ws: Workspace, store: MediaStore) -
         speech_sha256=speech_sha,
         outputs=outputs,
         final=final,
+        snapshots=snapshots,
     )
 
 

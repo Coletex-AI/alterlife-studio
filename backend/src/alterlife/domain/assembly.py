@@ -224,6 +224,20 @@ class AssemblyOutputView(BaseModel):
     )
     actor: str
     created_at: str
+    snapshot_sha256: str | None = Field(
+        default=None, description="Snapshot efetivamente usado (saídas novas); None = regra antiga (D-F2-4)."
+    )
+    final_kind: Literal["marcacao_antiga", "marcacao_nova", "mp4"] | None = Field(
+        default=None, description="MF3: marcação anterior à 0034, marcação nova ou MP4 final."
+    )
+    actor_kind: str | None = Field(default=None, description="Pessoa ou agente delegado (D-F2-5).")
+    changed_during_render: bool = Field(
+        default=False, description="O estado mudou durante a montagem: o arquivo é dos insumos congelados (histórico)."
+    )
+    provisional_blocks: list[int] = Field(
+        default_factory=list, description="D-F2-3: blocos em uso provisório (revisão audiovisual não concluída)."
+    )
+    checks: dict[str, Any] = Field(default_factory=dict, description="MP4 final: conferência por ffprobe.")
 
 
 class TimelineView(BaseModel):
@@ -251,6 +265,12 @@ class TimelineView(BaseModel):
     new_junctions: list[JunctionView] = Field(
         default_factory=list, description="Obra autoral: emendas novas a confirmar no “Marcar como final”."
     )
+    snapshots: dict[str, str] = Field(
+        default_factory=dict, description="Snapshot de agora por modo de áudio (para pedir marcação e exportação)."
+    )
+    default_audio_mode: PreviewAudioMode = Field(
+        default="original", description="Obra autoral: adaptation (só o áudio dos clipes, sem original)."
+    )
 
 
 class AudioChoice(BaseModel):
@@ -266,6 +286,29 @@ class FinalizeRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     expected_timeline_sha256: str = Field(min_length=64, max_length=64)
+    audio_mode: PreviewAudioMode | None = Field(
+        default=None, description="Modo de áudio da entrega (padrão: original; obra autoral: adaptation)."
+    )
+    acknowledged_junctions: list[str] = Field(
+        default_factory=list, max_length=500, description="Obra autoral: as emendas novas vistas e confirmadas."
+    )
+
+
+class Eligibility(BaseModel):
+    """MF3: o MP4 novo só sai de uma marcação nova atual, sem bloqueios e no mesmo modo de áudio."""
+
+    ok: bool
+    code: str | None = None
+    message: str = ""
+    blockers: list[str] = Field(default_factory=list)
+    final_id: str | None = None
+
+
+class FinalExportRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    expected_snapshot_sha256: str = Field(min_length=64, max_length=64)
+    audio_mode: PreviewAudioMode | None = None
 
 
 class PreviewRequest(BaseModel):

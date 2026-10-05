@@ -2967,7 +2967,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         summary="Marca a montagem como final (só com todos os blocos cobertos, sem conflito e falas aprovadas)",
     )
     def finalize_assembly(project_id: str, body: FinalizeRequest) -> AssemblyOutputView:
-        return assembly.finalize(db, store, project_id, body, actor)
+        return assembly.finalize(db, store, project_id, body, actor, settings.reviewer_kind)
 
     @app.head("/api/assembly-outputs/{output_id}/file", include_in_schema=False)
     @app.get(
