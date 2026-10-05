@@ -36,6 +36,33 @@ dispositivo registrados como limitações).
 
 ## Etapa atual
 
+### FASE 2 — plano revisado sobre a `main` consolidada, aguardando autorização (05/10/2026)
+
+**Base:** antes `6a1ac93`; depois `519f645` (plano) e o commit deste registro. Só documento: sem ramo, migração,
+serviço, geração ou Flow. Pedido: `entrega-claude/RETOMADA-CLAUDE-TERMINAL-PLANO-FASE2-2026-10-05.md`.
+
+- **Plano:** `docs/planejamento/plano-fase2-montagem-autoral-2026-10-05.md`, que substitui as Tarefas 9–13 do plano
+  autoral (preservado, com cabeçalho de estado).
+  - 7 contratos: duração × clipe, áudio e limites da energia, validade por snapshot, perfis
+    (prévia/CapCut/MP4 720p), tarefas e retomada, interface e agente, ensaio e aplicação.
+  - Tarefas 0–11, com testes nomeados.
+  - **Migração 0034 necessária:** `assembly_outputs` com `final_mp4` e `snapshot_sha256`; `speech_measure`;
+    `timeline_block_decisions`.
+- **Achados do código atual registrados no plano:**
+  - a linha do tempo exige vídeo original (422 na obra autoral);
+  - o hash do final não inclui aprovações;
+  - a prévia pode sair de outra linha do tempo que a pedida, sem aviso;
+  - uma exportação se repetiria sozinha depois de fechar o estúdio;
+  - parcial órfão;
+  - `speech_end_us = None` junta ausente, muda, contínua e não medida.
+- **Decisões novas para Coletex:** D-F2-1 (preencher clipe curto), D-F2-2 (declarar “não é fala”), D-F2-3 (MP4 com uso
+  provisório), D-F2-4 (regra de “atual” dos projetos com vídeo), D-F2-5 (quem marca e exporta).
+- **Correção de leitura:** `"fichas_dramaticas": 0` no resumo da integração da instalação limpa contava nomes de
+  tabela. São **6 fichas aprovadas** em `character_profiles`. Nota em
+  `pesquisa/integracao-instalacao-limpa-2026-10-05/NOTA-CORRECAO-MEDICAO-FICHAS.md`; os originais não foram editados.
+- **Ponto de retomada:** Coletex decide D-F2-1 a D-F2-5 e autoriza (ou não) a execução da Fase 2. E/F materiais,
+  G/H, R-1/R-2, geração, Flow e publicação seguem separados.
+
 ### INSTALAÇÃO LIMPA A–D INTEGRADA À `main` (05/10/2026)
 
 **Aceite:** F2-02, F2-03 e F2-04 pela coordenação (`entrega-claude/REVISAO-CLAUDEOMP-F2-0{2,3,4}-2026-10-05.md`), com

@@ -180,6 +180,27 @@ ficaram registradas**.
 - **candidato a skill “integrar recorte aceito sem migração”:** igual ao da Fase 1, mais a conferência de que a 8742
   serve o `dist` novo e de que a Esteira de cada projeto pela API é igual à do código da `main`.
 
+**Etapa 11, plano revisado da Fase 2** (05/10, só documento; base `6a1ac93` → `519f645`):
+- **Leitura do código atual:**
+  - `timeline/service.py`, `outputs.py`, `jobs.py`;
+  - `exports/ffmpeg.py`, `capcut.py`;
+  - `production/flow.py` (`speech_end_us`, `last_sound_us`, `approved_results`), `production/returns.py`
+    (`audio_check`);
+  - `jobs/service.py` (`reconcile`) e `worker.py`;
+  - `domain/assembly.py`, `authored/origin.py`;
+  - migrações 0008/0012/0025 (`assembly_outputs`, colunas de `generation_results`);
+  - rotas de montagem em `api/app.py`, ferramentas do MCP;
+  - `AssemblySection.tsx` e a tela da cena;
+  - nomes dos testes de `test_montagem.py` e `test_jobs.py`.
+- **Ferramentas:** Read, Grep, Bash, Write, Edit. Leitura somente do backup da integração, para conferir as fichas.
+- **Skills invocadas:** `superpowers:writing-plans`.
+- **Desvio de formato:** o plano dá contratos, interfaces e testes nomeados, sem o código completo de cada passo. É
+  um estudo pedido como documento; o código entra na execução, por TDD.
+- **Falha registrada:** um comando com `python -` sobrando ficou esperando entrada e foi parado; as tabelas foram
+  lidas direto das migrações.
+- **Lição para skill:** antes de planejar uma fase, ler os CHECKs das tabelas e o `reconcile` das tarefas. Os dois
+  mudaram o desenho (migração obrigatória; exportação que se repetiria sozinha).
+
 **Ao executar:** cada tarefa atualiza este registro (etapa, testes realmente rodados, falhas).
 
 ## Autorização
