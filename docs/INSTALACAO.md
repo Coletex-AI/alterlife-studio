@@ -36,8 +36,8 @@ quiser, o MCP (seção 5). Assim, se algo falhar, fica claro em qual camada.
 | Cliente MCP (ex.: Claude Code) | opcional | — | instalação e conta **suas** (seção 5.5) |
 | CapCut | opcional (montagem final à mão) | — | instalação sua |
 
-Os comandos `winget` acima vêm dos scripts do projeto; os IDs exatos que o `winget` instala hoje serão conferidos
-no ensaio.
+Os IDs do `winget` acima não foram conferidos contra o catálogo atual (o `Python.Python.3.14` segue o padrão dos IDs
+`Python.Python.3.x`); o ensaio confere o que cada um instala.
 
 **Python 3.15:** as dependências travadas do estúdio ainda não têm pacotes prontos para ele. Se só o 3.15 estiver
 instalado, o `start.ps1` para e pede o 3.14. As duas versões podem conviver; o script procura o 3.14 primeiro.

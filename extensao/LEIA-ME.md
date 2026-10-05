@@ -320,8 +320,9 @@ No painel da extensão, cartão **Inspeção da tela**, o botão **“Inspeciona
 - **Rede:** anota por 10 s só o **método e o caminho** das chamadas da própria página, sem query string, cabeçalhos ou
   corpo.
 - **Captura:** tira a captura da aba.
-- **Salva no estúdio**, em `pesquisa\inspecao-flow\`, como `inspecao-<data>-<hora>-<id>.json` e `.png`. A Produção
-  mostra as inspeções recebidas.
+- **Salva no estúdio**, como `inspecao-<data>-<hora>-<id>.json` e `.png`, na pasta de inspeções: `ALTERLIFE_INSPECTION_DIR`;
+  senão `pesquisa\inspecao-flow\` ao lado do repositório, se essa pasta já existir; senão `inspecao-flow\` dentro da
+  pasta de dados (instalação nova). A Produção mostra as inspeções recebidas.
 
 **Travas:**
 - não clica, não foca, não digita, não cola e não anexa;
