@@ -72,6 +72,7 @@ from ..review.sets import ReviewSetApprove, ReviewSetChoice, approve_review_set,
 from ..storage.database import Database, dumps, utc_now
 from ..storage.history import record_history
 from ..storage.media import MediaStore
+from .authored import load_origin, origin_state
 
 StageStatus = Literal["ok", "pronto", "escolha", "bloqueado", "externo", "espera"]
 ActionKind = Literal[
@@ -733,6 +734,10 @@ def build_pipeline(db: Database, store: MediaStore, project_id: str) -> Pipeline
     with db.read() as conn:
         decisions = load_appearance_decisions(conn, project_id)
         ptitles = production_titles(conn, project_id, {b.id: b.title for b in ws.blocks})
+    authored = ws.project.origin_kind == "autoral"
+    if authored:
+        with db.read() as conn:
+            origin = load_origin(conn, project_id)
     uses: dict[str, list[int]] = {}  # aparência → cenas que a usam (a decisão sobre a imagem vale para todas)
     for e in board.values():
         for m in e.cast:
@@ -756,25 +761,21 @@ def build_pipeline(db: Database, store: MediaStore, project_id: str) -> Pipeline
                 warn.append("Há leitura nova desta cena aguardando decisão na História.")
             push(Stage(key="leitura", label="Leitura", status="ok",
                        summary=f"Aceita ({(entry.proposal_id or '')[:8]}, {entry.agent})", warnings=warn, area="historia"))  # fmt: skip
-        elif ws.project.origin_kind == "autoral":
-            # Obra autoral: a cena vem do Roteiro autoral aprovado, não de uma leitura. A Esteira ainda não acompanha
-            # a obra autoral (recorte próprio, pendente); o roteiro de produção segue pela tela da cena e por Prompts.
-            push(
-                Stage(
-                    key="leitura", label="Roteiro autoral", status="espera", area="roteiro",
-                    summary="Cena do Roteiro autoral aprovado. A Esteira ainda não acompanha a obra autoral: siga pela "
-                    "tela da cena e por Prompts",
-                ),
-            )  # fmt: skip
-            for key, label in (("biblioteca", "Biblioteca"), ("prompt", "Prompt"), ("aprovacao", "Aprovação"),
-                               ("producao", "Produção")):  # fmt: skip
-                stages.append(Stage(key=key, label=label, status="espera",  # type: ignore[arg-type]
-                                    summary="Na tela da cena e em Prompts (Esteira da obra autoral pendente)"))  # fmt: skip
-            scenes.append(SceneView(block_id=block.id, position=block.position, title=block.title,
-                                    production_title=ptitles[block.id], start_us=block.source_start_us,
-                                    end_us=block.source_end_us, stages=stages, blocker=track.blocker, next=None,
-                                    production="sem_pacote"))  # fmt: skip
-            continue
+        elif authored:
+            # Obra autoral: a cena vem do roteiro autoral aprovado (não há leitura). Daqui em diante valem os
+            # mecanismos de hoje (plano da Esteira autoral).
+            state = origin_state(origin, block.scene_key)
+            push(Stage(key="leitura", label="Roteiro autoral", status=state.status, area="roteiro",  # type: ignore[arg-type]
+                       summary=state.summary, details=state.details, warnings=state.warnings), None, state.why)  # fmt: skip
+            if state.status != "ok":
+                for key, label in (("titulo", "Título"), ("biblioteca", "Biblioteca"), ("prompt", "Prompt"),
+                                   ("aprovacao", "Aprovação"), ("producao", "Produção")):  # fmt: skip
+                    stages.append(Stage(key=key, label=label, status="espera", summary="Depende do roteiro autoral"))  # type: ignore[arg-type]
+                scenes.append(SceneView(block_id=block.id, position=block.position, title=block.title,
+                                        production_title=ptitles[block.id], start_us=block.source_start_us,
+                                        end_us=block.source_end_us, stages=stages, blocker=track.blocker, next=None,
+                                        production="sem_pacote"))  # fmt: skip
+                continue
         else:
             waiting = entry.pending_proposals > 0
             push(
