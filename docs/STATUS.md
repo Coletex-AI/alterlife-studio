@@ -35,6 +35,65 @@ dispositivo registrados como limitações).
 
 ## Etapa atual
 
+### Ficha dramática do personagem (D2) — implementada e conferida só na cópia (04/10/2026, noite)
+
+Decisões de Coletex: **D1** aprovado como referência inicial flexível (os outros métodos continuam disponíveis) e
+**D2** aprovado (começar pelas fichas). **D3** (partes) fica para depois; laboratório e Shorts seguem previstos sem
+bloquear. Plano: `docs/planejamento/plano-ficha-dramatica-2026-10-04.md`.
+
+**Onde está:** ramo `claude/ficha-dramatica`, no worktree `worktrees/ficha-dramatica`. Ele **não** está na árvore do
+estúdio real: o `start.ps1` aplica migrações pendentes, e a 0032 não pode chegar ao banco real nesta etapa.
+
+**O que faz:**
+- **Ficha** em registro próprio (`character_profiles`, migração 0032) ao lado do item da Biblioteca:
+  - campos: função, o que quer, medo ou segredo, contradição, voz, relações e como o visual comunica;
+  - de onde vem cada campo (cenas);
+  - revisões, autoria, decisão e histórico.
+- **Fontes com versão exata:** cadastro, aparências, roteiros das cenas do personagem, papéis da adaptação e
+  sinopse aprovada.
+  - **Conferidas ao propor:** o pedido traz as versões lidas (`sources_read`); se uma mudou, nada é gravado.
+  - **Conferidas de novo ao aprovar:** se uma fonte mudou, aprovar é recusado (recusar continua possível).
+  - Uma fonte que muda depois aparece como “precisa de revisão”, e a revisão aprovada continua mostrada.
+- **Autoria:** a decisão grava quem decidiu e o tipo (pessoa ou agente). Assim continua possível a autonomia já
+  registrada em tarefas delegadas; a delegação em si não foi implementada.
+- **MCP:**
+  - leitura: `get_character_profiles` e `get_story_synopsis`;
+  - proposta: `propose_character_profile`;
+  - **sem ferramenta de aprovar** (funcionamento padrão).
+- **Interface:** seção “Ficha dramática” no passo Conferir do personagem, com:
+  - selo de estado;
+  - campos, quem escreveu e quem decidiu;
+  - aviso do que mudou;
+  - aprovar e recusar;
+  - formulário que propõe uma revisão nova;
+  - fontes e histórico sob demanda.
+  - Cenários e objetos não mostram a seção.
+- **Fica igual:** identidade, aparências, imagens, roteiros, aprovações e pacotes. A ficha não entra no texto
+  compilado.
+
+**Testes executados:**
+- backend completo no código final: 715 aprovados (inclui 12 testes da ficha e 1 do MCP), 1 pulado e 1 falha
+  esperada já documentada;
+- `npm run check`: 304 testes, tipos e build;
+- testes de interface da ficha: 5.
+- Ruff e prettier só nos arquivos novos; os avisos que restam já existiam na HEAD.
+
+**Conferência na cópia** (`pesquisa/ficha-dramatica-2026-10-04/`):
+- **Cópia e servidor:** cópia nova dos dados reais, servida na 8797; a migração 0032 foi aplicada só nela, com
+  backup.
+- **Propostas pelo MCP** (protocolo real, apontado para a cópia):
+  - fichas de Luna, Alba, Rei, Pai, Mãe e Rainha, a partir dos roteiros, da sinopse revisão 2 e dos papéis;
+  - campo sem apoio nas fontes ficou vazio;
+  - **nenhuma aprovada**: a decisão é de Coletex.
+  - **Ressalva:** a nota das seis propostas diz “41 roteiros aprovados”, mas são 40 aprovados e a cena 08 está
+    desatualizada (as versões gravadas estão certas).
+- **Preservação:** as 19 tabelas protegidas da cópia ficaram idênticas (hash). O banco real continua na versão 31,
+  com 1671 linhas de histórico, igual ao início.
+- **Capturas:** computador e celular, temas claro e escuro; sem erros no console e sem rolagem lateral.
+
+**Próximo passo:** Coletex avalia as fichas na cópia (8797 → Biblioteca → personagem → Conferir). Aplicar ao
+estúdio real é etapa separada, com backup. D3, geração e publicação seguem separadas.
+
 ### Pesquisa de roteiros — revisão 2 e recorte mínimo de integração (04/10/2026, noite)
 
 Revisão curta conforme o parecer do Codex (`entrega-claude/REVISAO-PESQUISA-ROTEIRO-6f19385-2026-10-04.md`):
