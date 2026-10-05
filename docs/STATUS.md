@@ -35,6 +35,56 @@ dispositivo registrados como limitações).
 
 ## Etapa atual
 
+### Ficha dramática — seis fichas aprovadas por Coletex na cópia; aplicação ao principal preparada (04/10/2026, noite)
+
+Coletex aprovou a apresentação e o conteúdo das seis fichas como base da novela atual, com um ajuste em
+“Contradição” da Mãe.
+
+**Na cópia (8797):**
+- **Revisão 3 da Mãe,** pelo MCP:
+  - “Contradição” passa a “Defende Luna e questiona a decisão do Pai, mas a criação desigual das irmãs continua.”;
+  - nota de campo: “Redação de Coletex nesta conversa (04/10/2026), registrada pelo agente.”;
+  - os demais campos e notas são os da revisão 2, que fica no histórico.
+- **Conferência antes de aprovar,** nas seis fichas:
+  - a revisão esperada é a mais nova e está proposta;
+  - nenhuma fonte mudou (revisão, estado ou decisão);
+  - campos iguais aos aprovados;
+  - notas de interpretação presentes (Luna “O que quer”, Alba “Contradição”);
+  - campos sem informação vazios (Luna medo/segredo; Rei medo/segredo e contradição; Rainha contradição).
+- **Fontes que já estavam pendentes na leitura,** identificadas:
+  - roteiro da cena 08, desatualizado (Luna, Alba, Pai, Mãe);
+  - aparência “Depois da transformação”, em rascunho (Luna).
+- **Revisões aprovadas,** registradas pelo agente (“Claude Code — agente (ensaio técnico)”, tipo agent), com a nota
+  “Aprovada por Coletex nesta conversa (04/10/2026), registrada pelo agente”:
+
+  | Ficha | Revisão aprovada | Histórico |
+  |---|---|---|
+  | Luna (jabuticaba) | 2 | revisão 1 proposta, substituída |
+  | Alba (lichia) | 2 | revisão 1 proposta, substituída |
+  | Rei (jabuticaba) | 2 | revisão 1 proposta, substituída |
+  | Pai (caju) | 2 | revisão 1 proposta, substituída |
+  | Rainha (lichia), tia do rei | 2 | revisão 1 proposta, substituída |
+  | Mãe (goiaba) | 3 | revisões 1 e 2 propostas, substituídas |
+
+- **Preservação:**
+  - cópia: as 18 tabelas protegidas ficaram idênticas, com 7 linhas de histórico a mais (1 proposta e 6
+    aprovações);
+  - banco real: igual ao início (versão 31, 1671 linhas).
+
+**Aplicação ao principal: preparada, aguardando autorização.**
+- Procedimento: `docs/planejamento/aplicacao-ficha-dramatica-ao-principal-2026-10-04.md`.
+- Scripts: `pesquisa/ficha-dramatica-2026-10-04/aplicacao/`:
+  - backup e impressão;
+  - transferência pelo caminho oficial, que recusa fontes diferentes das aprovadas;
+  - conferência depois.
+- Ensaio numa cópia nova dos dados reais:
+  - migração 31 → 32 com backup;
+  - seis fichas transferidas na revisão 1 e aprovadas, com campos, notas e fontes idênticos aos da cópia;
+  - as 18 tabelas protegidas idênticas;
+  - repetir a transferência foi recusado.
+
+Sem geração, Flow ou publicação.
+
 ### Ficha dramática — FD1/FD2 encerradas em simulação (04/10/2026, noite)
 
 O Codex conferiu a correção (`ab5249d`, STATUS `f8686b2`) e confirmou **FD1 e FD2 encerradas em simulação**. Quem
