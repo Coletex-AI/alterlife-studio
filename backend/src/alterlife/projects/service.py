@@ -7,7 +7,8 @@ import sqlite3
 import uuid
 from pathlib import Path
 
-from ..domain.errors import InvalidOperation, RevisionConflict
+from ..authored.origin import project_origin, timeline_duration_us
+from ..domain.errors import DomainError, InvalidOperation, RevisionConflict
 from ..domain.models import (
     Availability,
     Diagnostic,
@@ -62,7 +63,7 @@ def _summary(conn: sqlite3.Connection, row: sqlite3.Row) -> ProjectSummary:
         frame_count=frame_count,
         blocks_approved=sum(b.review.state == ReviewState.APPROVED for b in state.blocks),
         segments_approved=sum(s.review.state == ReviewState.APPROVED for s in state.segments),
-        duration_us=media["duration_us"] if media else None,
+        duration_us=media["duration_us"] if media else _planned_duration(conn, row["id"]),
         has_media=media is not None,
         storyboard_counts=state.storyboard_review.counts,
         transcript_counts=state.transcript_review.counts,
@@ -71,7 +72,16 @@ def _summary(conn: sqlite3.Connection, row: sqlite3.Row) -> ProjectSummary:
         cover_frame_id=cover,
         derived_from_project_id=row["derived_from_project_id"] if "derived_from_project_id" in keys else None,
         derived_from_name=derived_json.get("source_name"),
+        origin_kind=project_origin(conn, row["id"]),
     )
+
+
+def _planned_duration(conn: sqlite3.Connection, project_id: str) -> int | None:
+    """Obra autoral: duração planejada (soma das cenas); projeto vazio: nenhuma."""
+    try:
+        return timeline_duration_us(conn, project_id)
+    except (DomainError, sqlite3.OperationalError):
+        return None
 
 
 def create_project(db: Database, data: ProjectCreate, actor: str = "revisor local") -> ProjectSummary:

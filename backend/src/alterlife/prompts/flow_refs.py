@@ -197,7 +197,7 @@ def frame_text(prompt, which: str) -> tuple[str, list[str]]:
     Devolve (texto, avisos). O instante vem do Quadro inicial do prompt (se preenchido) ou de “Começa:”/“Termina:”
     da Ação; o enquadramento vem do campo da câmera; quem aparece e as imagens de apoio, do elenco do prompt.
     """
-    from .template import assemble_text, frame_moment  # noqa: PLC0415 - evita ciclo
+    from .template import assemble_for, frame_moment  # noqa: PLC0415 - evita ciclo
 
     fields = prompt.fields
     warnings: list[str] = []
@@ -214,12 +214,9 @@ def frame_text(prompt, which: str) -> tuple[str, list[str]]:
             "revisão do prompt, para fixar o texto)."
         )
     deps = prompt.dependencies
-    text = assemble_text(
+    text = assemble_for(
         fields.model_copy(update={"still": moment}),
-        deps.block_position,
-        deps.block_title,
-        deps.block_start_us,
-        deps.block_end_us,
+        deps,
         mode="frame",
         essentials=essential_lines(deps, fields),
         notes=support_lines(deps),

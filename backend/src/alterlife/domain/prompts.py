@@ -169,6 +169,16 @@ class PromptDependencies(BaseModel):
     composition_frame_id: str | None = Field(
         default=None, description="Frame observado do vídeo original usado como guia de enquadramento."
     )
+    block_content_revision: int | None = Field(
+        default=None,
+        description="Revisão de CONTEÚDO do bloco (A2): a última que não é só de posição (retimed). É ela que o "
+        "roteiro grava e compara; null nas revisões antigas, lidas como block_revision (iguais nos projetos com vídeo).",
+    )
+    origin_kind: str | None = Field(
+        default=None,
+        description="“autoral”: obra autoral, cujo texto de geração não leva número nem tempo absoluto (D-P2b). "
+        "null: projeto com vídeo (texto como sempre).",
+    )
     flow_reference_ids: list[str] | None = Field(
         default=None,
         max_length=8,

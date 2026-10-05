@@ -54,6 +54,7 @@ class TemplateInput:
     members: tuple[TemplateMember, ...] = ()
     previous: tuple[int, str] | None = None
     following: tuple[int, str] | None = None
+    authored: bool = False  # obra autoral: continuidade sem números de bloco nem vizinhos (D-P2b)
 
 
 def _seconds(us: int) -> str:
@@ -121,6 +122,8 @@ _SAME = {  # o que continua igual quando só a aparência muda
 
 
 def _continuity(data: TemplateInput) -> str:
+    if data.authored:
+        return _authored_continuity(data)
     lines = []
     for member in data.members:
         variant = f" (variante “{member.variant_name}”)" if member.variant_name else ""
@@ -142,6 +145,24 @@ def _continuity(data: TemplateInput) -> str:
     return "\n".join(lines)
 
 
+def _authored_continuity(data: TemplateInput) -> str:
+    """Obra autoral (D-P2b): cita o item e a aparência sem números de bloco e sem vizinhos — a passagem entre cenas
+    vem de Começa/Termina do roteiro autoral; reordenar não muda este texto."""
+    lines = []
+    for member in data.members:
+        variant = f" (variante “{member.variant_name}”)" if member.variant_name else ""
+        if member.other_positions:
+            lines.append(
+                f"• {member.name}{variant}: manter a mesma identidade em todas as cenas com esta aparência."
+            )
+        for name, _positions in member.other_appearances:
+            lines.append(
+                f"• {member.name} tem outra aparência (“{name}”) em outras cenas: não usar aquela aparência aqui; "
+                f"{_SAME[member.kind]}"
+            )
+    return "\n".join(lines)
+
+
 _NEIGHBOR = re.compile(r"^(• (?:Vem depois do|Segue para o) bloco (\d+) “)(.*)(”\.)$", re.MULTILINE)
 
 
@@ -155,7 +176,7 @@ def retitle_neighbors(continuity: str, titles: dict[int, str]) -> str:
 def draft_fields(data: TemplateInput) -> PromptFields:
     """Campos do rascunho determinístico. `camera` fica vazio: o original não registra o plano."""
     members = tuple(sorted(data.members, key=lambda m: (list(EntityKind).index(m.kind), m.name.casefold())))
-    data = TemplateInput(data.block, data.aspect_ratio, members, data.previous, data.following)
+    data = TemplateInput(data.block, data.aspect_ratio, members, data.previous, data.following, data.authored)
     return PromptFields(
         identity=_identity(members),
         style=_style(members),
@@ -179,6 +200,7 @@ def assemble_text(
     essentials: list[str] | tuple[str, ...] = (),
     notes: list[str] | tuple[str, ...] = (),
     frame_label: str = "Quadro inicial",
+    heading: str | None = None,
 ) -> str:
     """Texto final, na ordem dos campos. Campo vazio aparece como “(a definir)”.
 
@@ -190,7 +212,9 @@ def assemble_text(
     """
     span = f"{format_seconds_ptbr(start_us)}–{format_seconds_ptbr(end_us)} s"
     lines = [
-        f"{frame_label} da cena {position:02d} — {title} (imagem parada, um único instante; não é vídeo)"
+        heading
+        if heading is not None
+        else f"{frame_label} da cena {position:02d} — {title} (imagem parada, um único instante; não é vídeo)"
         if mode == "frame"
         else f"Bloco {position:02d} — {title} ({span})"
     ]
@@ -274,3 +298,31 @@ def frame_moment(fields: PromptFields, which: str) -> str | None:
     if parts["objetos"]:
         lines.append(f"Objetos: {parts['objetos']}")
     return "\n".join(lines)
+
+
+def generation_heading(deps, mode: str = "video", frame_label: str = "Quadro inicial") -> str | None:
+    """Cabeçalho do texto de geração (D-P2b). Obra autoral: sem número e sem tempo absoluto — só o título e a duração
+    da cena, para que mudar a posição não mude o texto enviado. Projeto com vídeo: None (cabeçalho de sempre)."""
+    if getattr(deps, "origin_kind", None) != "autoral":
+        return None
+    if mode == "frame":
+        return f"{frame_label} da cena “{deps.block_title}” (imagem parada, um único instante; não é vídeo)"
+    return f"Cena “{deps.block_title}” ({format_seconds_ptbr(deps.block_end_us - deps.block_start_us)} s)"
+
+
+def assemble_for(
+    fields: PromptFields,
+    deps,
+    *,
+    mode: str = "video",
+    essentials: list[str] | tuple[str, ...] = (),
+    notes: list[str] | tuple[str, ...] = (),
+    frame_label: str = "Quadro inicial",
+) -> str:
+    """Função única para os textos efetivamente enviados (vídeo, imagem, quadros, Elementos e tarefa da fila): monta
+    pelas dependências gravadas, com o cabeçalho de ``generation_heading``."""
+    return assemble_text(
+        fields, deps.block_position, deps.block_title, deps.block_start_us, deps.block_end_us, mode=mode,
+        essentials=essentials, notes=notes, frame_label=frame_label,
+        heading=generation_heading(deps, mode, frame_label),
+    )  # fmt: skip

@@ -54,6 +54,7 @@ class SubjectType(StrEnum):
 class BoundaryKind(StrEnum):
     APPROXIMATE_EDITORIAL_GROUP = "approximate_editorial_group"
     HUMAN_ADJUSTED = "human_adjusted"
+    PLANNED = "planned"  # cena da obra autoral (tempos = soma das durações planejadas)
 
 
 class Availability(StrEnum):
@@ -322,6 +323,10 @@ class ProjectSummary(BaseModel):
     cover_frame_id: str | None = Field(
         default=None, description="Frame candidato do primeiro bloco, para a capa do projeto (se disponível)."
     )
+    origin_kind: Literal["video", "autoral", "vazio"] = Field(
+        default="video",
+        description="video: há mídia de origem; autoral: obra autoral com roteiro aprovado; vazio: nenhuma das duas.",
+    )
 
 
 class MediaInfo(BaseModel):
@@ -379,6 +384,7 @@ class BlockView(BaseModel):
     )
     review: ReviewInfo
     updated_at: str
+    scene_key: str | None = Field(default=None, description="Chave estável da cena no roteiro autoral (obra autoral).")
 
 
 class SegmentView(BaseModel):
@@ -395,6 +401,7 @@ class SegmentView(BaseModel):
     block_ids: list[str] = Field(description="Blocos cujo intervalo a fala atravessa ou ocupa.")
     crosses_boundary: bool
     updated_at: str
+    line_key: str | None = Field(default=None, description="Chave estável da fala no roteiro autoral (obra autoral).")
 
 
 class ImportInfo(BaseModel):

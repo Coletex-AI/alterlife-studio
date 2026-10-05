@@ -61,6 +61,8 @@ from ..library.queries import LibraryData, blocks_by_entity_variant, cast_member
 from ..storage.approvals import decision_summary, insert_decision
 from ..storage.database import Database, dumps, utc_now
 from ..storage.history import record_history
+from ..authored.origin import project_origin
+from ..storyboard.content import content_revisions
 from ..storyboard.queries import active_blocks, build_state, decisions_by_subject, project_row
 from .flow_refs import (
     carry_selection,
@@ -78,7 +80,7 @@ from .template import (
     TemplateBlock,
     TemplateInput,
     TemplateMember,
-    assemble_text,
+    assemble_for,
     draft_fields,
     retitle_neighbors,
 )
@@ -100,6 +102,10 @@ STATE_WORDS = {
 SPEC_FIELDS = ("identity", "style")  # campos que o modelo escreve a partir das fichas da Biblioteca
 # Propostas pela leitura escrevem esses campos com o próprio modelo.
 READING_AGENT = "Estúdio — pela leitura narrativa"
+# Propostas e revisões pelo roteiro autoral escrevem os campos do roteiro com o próprio modelo (D-P3).
+AUTHORED_AGENT = "Estúdio — pelo roteiro autoral"
+# Dependências que só dizem a posição da cena (mudam numa revisão retimed sem mudar o conteúdo).
+POSITIONAL_DEPS = {"block_revision", "block_position", "block_start_us", "block_end_us"}
 
 
 def template_owned(conn: sqlite3.Connection, prompt_id: str, field_name: str) -> bool:
@@ -117,7 +123,9 @@ def template_owned(conn: sqlite3.Connection, prompt_id: str, field_name: str) ->
             return field_name not in provenance.get(
                 "human_fields", []
             )  # campo escrito por quem criou o prompt
-        if row["change_kind"] == "proposal_accepted" and provenance.get("agent") == READING_AGENT:
+        if row["change_kind"] == "proposal_accepted" and provenance.get("agent") in (READING_AGENT, AUTHORED_AGENT):
+            return True
+        if row["change_kind"] == "authored_script":  # campos escritos pelo modelo a partir do roteiro autoral
             return True
         return field_name in provenance.get("from_fichas", [])
 
@@ -140,6 +148,8 @@ class _Context:
     appearance_decisions: dict = field(
         default_factory=dict
     )  # (item, aparência) → decisão sobre a imagem principal
+    origin: str = "video"  # video | autoral | vazio
+    content_revisions: dict = field(default_factory=dict)  # bloco → revisão de conteúdo (A2)
 
 
 def _context(conn: sqlite3.Connection, project_id: str) -> _Context:
@@ -170,6 +180,8 @@ def _context(conn: sqlite3.Connection, project_id: str) -> _Context:
         decisions=decisions,
         adapted=adaptation is not None,
         appearance_decisions=load_appearance_decisions(conn, project_id),
+        origin=project_origin(conn, project_id),
+        content_revisions=content_revisions(conn, project_id),
     )
 
 
@@ -237,6 +249,8 @@ def _dependencies(ctx: _Context, block: BlockView, cast: list[CastVersion]) -> P
         block_end_us=block.source_end_us,
         cast=cast,
         composition_frame_id=block.frame_asset_ids[0] if block.frame_asset_ids else None,
+        block_content_revision=ctx.content_revisions.get(block.id, block.revision),
+        origin_kind="autoral" if ctx.origin == "autoral" else None,
     )
 
 
@@ -290,6 +304,7 @@ def _template_input(ctx: _Context, block: BlockView) -> TemplateInput:
         members=tuple(members),
         previous=(previous.position, previous.title) if previous else None,
         following=(following.position, following.title) if following else None,
+        authored=ctx.origin == "autoral",
     )
 
 
@@ -331,15 +346,19 @@ def _changes(ctx: _Context, deps: PromptDependencies, fields: PromptFields) -> l
                 message="o bloco foi unido a outro ou não existe mais no storyboard",
             )
         )
-    elif block.revision != deps.block_revision:
+    elif (current_content := ctx.content_revisions.get(block.id, block.revision)) != (
+        recorded_content := deps.block_content_revision or deps.block_revision
+    ):
+        # A2: conteúdo gravado × conteúdo atual (revisão só de posição, “retimed”, não conta). Nos projetos com vídeo
+        # as duas são a revisão real, como sempre.
         changes.append(
             DependencyChange(
                 kind="block",
                 subject_id=block.id,
                 label=f"Bloco {block.position:02d}",
-                recorded_revision=deps.block_revision,
-                current_revision=block.revision,
-                message=f"mudou da revisão {deps.block_revision} para a {block.revision} no storyboard",
+                recorded_revision=recorded_content,
+                current_revision=current_content,
+                message=f"mudou da revisão {recorded_content} para a {current_content} no storyboard",
             )
         )
     elif ctx.adapted:  # o glossário mudou depois desta revisão: o título no texto de geração também muda
@@ -638,15 +657,8 @@ def _view(ctx: _Context, prompt: sqlite3.Row, rev_row: sqlite3.Row, pending: int
         revision=prompt["revision"],
         fields=fields,
         text=text,
-        image_text=assemble_text(
-            fields,
-            deps.block_position,
-            deps.block_title,
-            deps.block_start_us,
-            deps.block_end_us,
-            mode="image",
-            essentials=essential_lines(deps, fields),
-            notes=support_lines(deps),
+        image_text=assemble_for(
+            fields, deps, mode="image", essentials=essential_lines(deps, fields), notes=support_lines(deps)
         ),
         dependencies=deps,
         flow_references=flow_refs[0],
@@ -874,10 +886,7 @@ def _write_revision(
     now: str,
 ) -> int:
     revision = prompt["revision"] + 1
-    text = assemble_text(
-        fields, deps.block_position, deps.block_title, deps.block_start_us, deps.block_end_us,
-        essentials=essential_lines(deps, fields), notes=support_lines(deps),
-    )  # fmt: skip
+    text = assemble_for(fields, deps, essentials=essential_lines(deps, fields), notes=support_lines(deps))
     cursor = conn.execute(
         "UPDATE prompts SET revision = ?, base_state = ?, updated_at = ? WHERE id = ? AND revision = ?",
         (revision, base_state.value, now, prompt["id"], prompt["revision"]),
@@ -919,6 +928,61 @@ def _active_block_view(ctx: _Context, block_id: str) -> BlockView:
     return block
 
 
+def create_prompt_in(
+    conn: sqlite3.Connection,
+    ctx: _Context,
+    block: BlockView,
+    fields: PromptFields,
+    *,
+    actor: str,
+    now: str,
+    provenance: dict,
+    base_state: ReviewState = ReviewState.NEEDS_REVIEW,
+    cast: list[CastVersion] | None = None,
+) -> str:
+    """Grava a revisão 1 do prompt do bloco dentro de uma transação já aberta (usada por ``create_prompt`` e pela
+    materialização do roteiro autoral, que precisa da mesma transação da aprovação)."""
+    cast = cast if cast is not None else _current_cast(ctx, block.id)
+    deps = _dependencies(ctx, block, cast)
+    text = assemble_for(fields, deps, essentials=essential_lines(deps, fields), notes=support_lines(deps))
+    prompt_id = str(uuid.uuid4())
+    project_id = ctx.project["id"]
+    conn.execute(
+        "INSERT INTO prompts (id, project_id, block_id, base_state, revision, created_at, updated_at) "
+        "VALUES (?, ?, ?, ?, 1, ?, ?)",
+        (prompt_id, project_id, block.id, base_state.value, now, now),
+    )
+    conn.execute(
+        "INSERT INTO prompt_revisions (prompt_id, revision, change_kind, changed_fields_json, snapshot_json, "
+        "provenance_json, actor, note, created_at) VALUES (?, 1, 'generated', ?, ?, ?, ?, NULL, ?)",
+        (
+            prompt_id,
+            dumps(list(ALL_FIELDS)),
+            dumps({"fields": fields.model_dump(), "text": text, "dependencies": deps.model_dump(mode="json")}),
+            dumps(provenance),
+            actor,
+            now,
+        ),
+    )
+    origin = (
+        "pelo roteiro autoral" if provenance.get("method") == "authored_script" else "pelo modelo determinístico"
+    )
+    record_history(
+        conn,
+        project_id,
+        "prompt_created",
+        f"Prompt do bloco {block.position:02d} criado {origin} (rascunho, sem aprovação).",
+        actor,
+        subject_type=SubjectType.PROMPT.value,
+        subject_id=prompt_id,
+        subject_revision=1,
+        details={"template_version": TEMPLATE_VERSION, "cast": [c.entity_id for c in cast]},
+        now=now,
+    )
+    conn.execute("UPDATE projects SET updated_at = ? WHERE id = ?", (now, project_id))
+    return prompt_id
+
+
 def create_prompt(
     db: Database, block_id: str, data: PromptCreate, actor: str = "revisor local"
 ) -> PromptView:
@@ -948,55 +1012,11 @@ def create_prompt(
         human = data.fields.changed_fields() if data.fields else {}
         if human:
             fields = _merge_fields(fields, human)
-        deps = _dependencies(ctx, block, cast)
-        text = assemble_text(
-            fields, deps.block_position, deps.block_title, deps.block_start_us, deps.block_end_us,
-            essentials=essential_lines(deps, fields), notes=support_lines(deps),
+        prompt_id = create_prompt_in(
+            conn, ctx, block, fields, actor=actor, now=utc_now(),
+            provenance={"method": "template", "template_version": TEMPLATE_VERSION, "human_fields": sorted(human)},
+            base_state=ReviewState.DRAFT if human else ReviewState.NEEDS_REVIEW, cast=cast,
         )  # fmt: skip
-        prompt_id = str(uuid.uuid4())
-        now = utc_now()
-        base_state = ReviewState.DRAFT if human else ReviewState.NEEDS_REVIEW
-        conn.execute(
-            "INSERT INTO prompts (id, project_id, block_id, base_state, revision, created_at, updated_at) "
-            "VALUES (?, ?, ?, ?, 1, ?, ?)",
-            (prompt_id, row["project_id"], block_id, base_state.value, now, now),
-        )
-        provenance = {
-            "method": "template",
-            "template_version": TEMPLATE_VERSION,
-            "human_fields": sorted(human),
-        }
-        conn.execute(
-            "INSERT INTO prompt_revisions (prompt_id, revision, change_kind, changed_fields_json, snapshot_json, "
-            "provenance_json, actor, note, created_at) VALUES (?, 1, 'generated', ?, ?, ?, ?, NULL, ?)",
-            (
-                prompt_id,
-                dumps(list(ALL_FIELDS)),
-                dumps(
-                    {
-                        "fields": fields.model_dump(),
-                        "text": text,
-                        "dependencies": deps.model_dump(mode="json"),
-                    }
-                ),
-                dumps(provenance),
-                actor,
-                now,
-            ),
-        )
-        record_history(
-            conn,
-            row["project_id"],
-            "prompt_created",
-            f"Prompt do bloco {block.position:02d} criado pelo modelo determinístico (rascunho, sem aprovação).",
-            actor,
-            subject_type=SubjectType.PROMPT.value,
-            subject_id=prompt_id,
-            subject_revision=1,
-            details={"template_version": TEMPLATE_VERSION, "cast": [c.entity_id for c in cast]},
-            now=now,
-        )
-        conn.execute("UPDATE projects SET updated_at = ? WHERE id = ?", (now, row["project_id"]))
         return prompt_view_in(conn, prompt_id)
 
 
@@ -1102,6 +1122,14 @@ def refresh_prompt(
                 update={"continuity": retitle_neighbors(new_fields.continuity, _neighbor_titles(ctx))}
             )
         if new_deps == deps and new_fields == fields:
+            return prompt_view_in(conn, prompt_id, ctx)
+        if (
+            ctx.origin == "autoral"
+            and new_fields == fields
+            and new_deps.model_dump(exclude=POSITIONAL_DEPS) == deps.model_dump(exclude=POSITIONAL_DEPS)
+        ):
+            # Obra autoral: só a posição da cena mudou (retimed). O texto de geração não tem posição (D-P2b), então
+            # não há revisão nova nem aprovação perdida (A2).
             return prompt_view_in(conn, prompt_id, ctx)
         changed = [name for name in ALL_FIELDS if getattr(new_fields, name) != getattr(fields, name)]
         now = utc_now()
