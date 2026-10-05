@@ -10,11 +10,12 @@ sem encerramento formal até o [roteiro curto](#roteiro-curto-de-validação-no-
 Windows (relatório comparativo e sons entregues em 01/10; tradução e OCR adiados; perfil preciso, tempos por palavra e
 dispositivo registrados como limitações).
 
-> **Branch da entrega: `claude/brave-fermat-zuqffm`** — é por ela que a etapa 3 chega, pelo `baixar-ou-atualizar.bat`
-> (que continua com `set "ALTERLIFE_BRANCH=claude/brave-fermat-zuqffm"`) ou por `git pull`. O trabalho é feito em
-> `claude/determined-hopper-cx0yy3` e `claude/brave-fermat-zuqffm` é **avançada por fast-forward** até o commit deste
-> STATUS, depois de conferir que não há divergência (o remoto estava em `7ec44c6`, ancestral da entrega). Sem force
-> push e sem reescrever histórico. As duas branches apontam para o mesmo commit.
+> **Branch principal local: `main`**, consolidada em 05/10/2026 após autorização de Coletex. As branches locais de
+> entrega e da ficha foram encerradas; cópias e evidências preservadas. Não houve push. `origin/main` ainda está no
+> pacote inicial, e o `baixar-ou-atualizar.bat` ainda seleciona a antiga branch remota de entrega; corrigir esse
+> destino junto da publicação, antes de voltar a usar o atualizador. Para abrir o principal, `scripts/start.ps1`
+> continua usando o checkout atual. Registro histórico: a entrega anterior era `claude/brave-fermat-zuqffm`, avançada
+> a partir de `claude/determined-hopper-cx0yy3`, sem force-push ou reescrita de histórico.
 
 ## Direção registrada pelo usuário (03/10/2026, noite)
 
@@ -34,6 +35,27 @@ dispositivo registrados como limitações).
 - **O plano em sequência continua.** Esta direção orienta as próximas rodadas, sem substituí-lo.
 
 ## Etapa atual
+
+### MAIN CONSOLIDADA — 05/10/2026 (Codex; autorização de Coletex)
+
+Coletex autorizou validar e integrar entregas já aprovadas antes de abrir outra branch. Executado fast-forward de
+`main` (`c598698` → `51f12ac`), checkout principal na `main`, mesma árvore de código testada. Ramos locais
+`claude/ficha-dramatica` e `claude/brave-fermat-zuqffm` encerrados após conferir inclusão. Cópia da ficha preservada
+no commit `862975c`, com HEAD fixo; nenhuma pasta ou evidência apagada. Tags locais de recuperação registradas.
+
+Validação: **733 backend, 305 frontend, 26 painel**, com typecheck/build concluídos; backend mantém 1 pulado e 1
+falha esperada. FFmpeg dos testes corrigido apenas no PATH da execução (instalação existente com `libx264`). Ruff
+0.16.9 aponta **32 pendências preexistentes**; não foi declarado limpo nem alterado código para esse fim.
+
+Sem migração, transferência de dados, geração, Flow ou push. Planos pendentes acompanharam a consolidação com seus
+estados explícitos: **Fase 1 autoral não autorizada**, D-P2/D-P2b/D-P3 e R-1/R-2 pendentes. A revisão documental
+de Codex pede corrigir A1 (excesso em Elementos bloqueia, sem exclusão automática) e detalhar A2 (gravar/comparar
+revisão de conteúdo após deslocamento). SQL atualizado ensaiado só em memória, com preservação das 70 tabelas.
+
+Procedimento, política vigente e limites: `docs/planejamento/consolidacao-main-e-politica-de-integracao-2026-10-05.md`.
+**Retomada:** trabalhar a partir da `main`; fechar entregas aceitas com integração local antes de abrir novo ramo.
+Concluir os ajustes do plano autoral, ainda sem implementar. Publicação e troca do destino do atualizador são
+etapa separada. Não repetir aprovações/transferências já aplicadas ao banco principal.
 
 ### PONTO DE RETOMADA — 05/10/2026: quatro pontos detalhados; registro do método iniciado (só documento)
 
