@@ -36,6 +36,32 @@ dispositivo registrados como limitações).
 
 ## Etapa atual
 
+### FASE 2 — plano, revisão 2 (MF1–MF4), aguardando as decisões e a autorização (05/10/2026)
+
+**Base:** antes `0fa4254`; depois `c6a3c40` (plano) e o commit deste registro. Só documento. Pedido:
+`entrega-claude/RETOMADA-CLAUDE-TERMINAL-AJUSTES-PLANO-FASE2-2026-10-05.md` (revisão
+`REVISAO-PLANO-FASE2-0fa4254`).
+
+- **MF1:** áudio classificado em ordem fixa:
+  - sem trilha → não medido → muda (abaixo de −60 dBFS; inclui o silêncio digital) → contínuo (sem dinâmica) →
+    `som_ate` (fim por energia, rotulado como som e não como fala);
+  - o legado (`speech_end_us`, `last_sound_us`) não muda;
+  - testes com resultado exato.
+- **MF2:**
+  - pedido velho é recusado sem arquivo (`stale_snapshot`);
+  - o `prepare` congela os insumos; uma mudança durante a montagem vai para o histórico com o snapshot efetivamente
+    usado;
+  - passos `prepare`/`render`/`verify`/`publish`/`register`, cada um com retomada definida; `register` idempotente;
+    nenhum render escondido; parcial nunca oferecido.
+- **MF3:** marcação antiga × marcação nova × MP4.
+  - Toda exportação revalida aprovações, bloqueios, snapshot e modo de áudio, em todo projeto.
+  - Marcação antiga nunca libera MP4.
+  - O D-F2-4 tem alcance exato.
+- **MF4:** decisões por bloco presas a clipe, revisão, hash, revisão audiovisual, duração, medição e conteúdo da cena;
+  ficam históricas quando um deles muda. O deslocamento puro (`retimed`) preserva. Limites de X definidos.
+- **Pendente:** Coletex escolhe D-F2-1 a D-F2-5 e autoriza (ou não) a execução na cópia. A aplicação com a 0034 é
+  etapa separada.
+
 ### FASE 2 — plano revisado sobre a `main` consolidada, aguardando autorização (05/10/2026)
 
 **Base:** antes `6a1ac93`; depois `519f645` (plano) e o commit deste registro. Só documento: sem ramo, migração,

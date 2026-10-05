@@ -201,6 +201,14 @@ ficaram registradas**.
 - **Lição para skill:** antes de planejar uma fase, ler os CHECKs das tabelas e o `reconcile` das tarefas. Os dois
   mudaram o desenho (migração obrigatória; exportação que se repetiria sozinha).
 
+**Etapa 11b, revisão 2 do plano da Fase 2 (MF1–MF4)** (05/10, só documento; base `0fa4254` → `c6a3c40`):
+- leitura da revisão do Codex e da evidência `audio-em-memoria.json`;
+- conta, à mão, de p10/p90/limiar para cada caso de teste da classificação. Um caso estava errado (estalos raros caem
+  em “contínuo”) e foi corrigido antes do commit;
+- **Skills:** nenhuma nova (formato do `superpowers:writing-plans` mantido);
+- **lição para skill:** quando um contrato classifica sinais, escrever a ordem das regras e conferir cada caso de
+  teste com números, porque categorias sobrepostas (silêncio × contínuo) só aparecem nas contas.
+
 **Ao executar:** cada tarefa atualiza este registro (etapa, testes realmente rodados, falhas).
 
 ## Autorização
