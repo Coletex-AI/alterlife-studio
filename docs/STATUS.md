@@ -36,6 +36,45 @@ dispositivo registrados como limitações).
 
 ## Etapa atual
 
+### FASE 1 AUTORAL IMPLEMENTADA E ENSAIADA EM CÓPIA — aguarda avaliação (05/10/2026, ramo `claude/autoral-nativo`)
+
+Autorização de Coletex: D-P2, D-P2b e D-P3 aprovadas; implementar a Fase 1 numa cópia nova, a partir da `main`
+(`b41944a`). Sem Fase 2, geração, chamadas pagas ou Flow. Worktree `worktrees/autoral-nativo`.
+
+- **Entregue (commits `7e6bb39` a `441abdd`):**
+  - migração 0033, com as colunas novas no fim das tabelas;
+  - roteiro autoral (propor, decidir, ler), com as fontes FD1/FD2 de personagens, cenários e objetos;
+  - materialização com `retimed` e revisão de conteúdo (A2), cabeçalho único sem posição (D-P2b), aprovação de cenas e
+    falas pela decisão do roteiro (D-P2) e campo editado à mão virando proposta (D-P3);
+  - guarda `authored_owned`; REST;
+  - MCP: `get_authored_script`, `propose_authored_script`, `list_library_uploads`, `get_reference_image`,
+    `propose_story_synopsis`, e Biblioteca sem frames num projeto vazio;
+  - interface: Roteiro autoral, Estúdio sem player, convites, selo “proposto pelo agente”.
+- **Testes:**
+  - backend: **806 passaram, 1 pulado, 1 xfail** (linha de base 733, 1, 1);
+  - frontend `npm run check`: **315 passaram**, tipos e build OK;
+  - ruff e prettier só nos arquivos tocados.
+- **Ensaio na cópia nova** (`pesquisa/autoral-nativo-2026-10-05/`, servida na **8797**):
+  - pelo MCP, começando do zero: **38/38 conferências**;
+  - pela interface (Playwright, computador e celular, claro e escuro): **28/28**;
+  - preservação: nenhuma linha antiga mudou (só o contador `sqlite_sequence`); os 8 workspaces existentes estão
+    iguais aos da `main`; **banco real igual ao início (v32)**.
+- **Achados corrigidos no caminho:**
+  - colunas no fim das tabelas;
+  - campos do modelo só nas cenas que mudaram;
+  - rascunho mantido depois de recusar a primeira revisão;
+  - nome acessível dos seletores de cenário;
+  - leiaute no celular.
+  - Registro completo em `registro-execucao.md`.
+- **Pendências reais:**
+  - a **Esteira não acompanha a obra autoral** (só a mensagem foi corrigida);
+  - Fase 2;
+  - R-1 e R-2.
+- **Para retomar:**
+  1. Coletex avalia a 8797 (`RELATORIO-ENSAIO-FASE1.md`).
+  2. Com o aceite, integrar o ramo à `main` local e encerrar o ramo.
+  3. Aplicar a 0033 ao principal depende de autorização separada.
+
 ### PLANO AUTORAL REVISÃO 2 — A1, A2 e E1 corrigidos (05/10/2026, só documento, na `main`)
 
 Parecer seguido: `entrega-claude/REVISAO-PLANO-AUTORAL-51f12ac-2026-10-05.md`. Trabalho feito na `main` local, sem

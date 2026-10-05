@@ -2,7 +2,7 @@
 
 **Tipo:** autoral, com uma referência opcional como repertório (drika7020, ver `referencia-drika7020.md`).
 
-**Estado:** planejamento. O caminho nativo está detalhado, e a Fase 1 não está autorizada.
+**Estado:** Fase 1 implementada no ramo `claude/autoral-nativo` e ensaiada numa cópia (8797), aguardando a avaliação de Coletex.
 
 **Última atualização:** 05/10/2026 (esta sessão; o commit está no STATUS).
 
@@ -45,7 +45,7 @@ Nenhum projeto autoral existe no estúdio. O banco real não foi tocado.
 | 6 | Detalhamento dos quatro pontos | planejada (esta sessão) | leitura do código + documento | AN1–AN4 → regras, decisões D-P2/D-P2b/D-P3 e testes | plano, seção “Detalhamento dos quatro pontos” |
 | 6b | Parecer do Codex sobre o detalhamento | recebido | revisão externa + SQL refeito em memória (70 tabelas preservadas) | detalhamento → A1 (Elementos bloqueia, não corta), A2 (revisão de conteúdo gravada e comparada igual; seis textos), melhorias do E1 | `entrega-claude/REVISAO-PLANO-AUTORAL-51f12ac-2026-10-05.md` |
 | 6c | Correção de A1, A2 e E1 | planejada (05/10, depois da consolidação da `main`) | leitura do código + documento | parecer → ponto 4 com tabela por caminho; regra única `block_content_revision` / `content_revision`; `generation_heading` nos seis textos; aceites 13–18; E1 com contextos separados, manifesto, lotes e omissões | plano, “Revisão 2”; `exercicios/E1-manifesto-frames.sha256` |
-| 7 | Fase 1 (fundação e entrada) | não iniciada; **sem autorização** | — | — | — |
+| 7 | Fase 1 (fundação e entrada) | **simulada (cópia)**; aguarda aceite | código + testes + ensaio pela interface (Playwright) e pelo MCP | plano → migração 0033, roteiro autoral, materialização, guardas, REST, MCP, interface | `pesquisa/autoral-nativo-2026-10-05/registro-execucao.md` e `RELATORIO-ENSAIO-FASE1.md`; commits `7e6bb39`…`441abdd` |
 | 8 | Fase 2 (montagem e exportação final) | não iniciada | — | — | — |
 | 9 | Direção, assets, pacotes, geração, revisão e montagem do piloto | não iniciada | — | depende de R-2 e das fases 1–2 | — |
 
@@ -93,25 +93,37 @@ ficaram registradas**.
 
 ## Continuidade e retomada
 
-**Ponto de retomada:**
-1. Coletex decide D-P2, D-P2b e D-P3 e a autorização da Fase 1. O Codex recomenda as três depois de A1 e A2, mas isso
-   é parecer, não aprovação.
-2. Se autorizada, a Fase 1 abre o ramo `claude/autoral-nativo` a partir da `main` consolidada, pela política de
+**Ponto de retomada (05/10, depois da Fase 1):**
+1. Coletex avalia a cópia na 8797 (`pesquisa/autoral-nativo-2026-10-05/RELATORIO-ENSAIO-FASE1.md`).
+2. Com o aceite: integrar o ramo `claude/autoral-nativo` à `main` local e encerrar o ramo, pela política de
    integração.
-3. R-1 e R-2 seguem separadas.
+3. Aplicar a 0033 ao banco principal depende de autorização separada.
+4. Pendentes: Esteira da obra autoral, Fase 2, R-1 e R-2.
 
-**Etapa 6c** (05/10): executada por Claude Code (`claude-opus-5-5`), lendo o código. **Skills invocadas: nenhuma.**
-Sem chamada à API, geração, Flow ou migração. O manifesto do E1 foi gerado por leitura dos 105 frames, sem
-alterá-los.
+**Etapa 7, execução da Fase 1** (05/10):
+- Claude Code (`claude-opus-5-5`).
+- **Skills invocadas:** `superpowers:executing-plans` e `superpowers:using-git-worktrees`.
+- Detalhes, falhas F1–F13 e correções em `pesquisa/autoral-nativo-2026-10-05/registro-execucao.md`.
+
+**Procedimento que funcionou** (candidato a skill de “implementar recorte com ensaio em cópia”):
+1. Linha de base numa árvore congelada (`git archive`).
+2. Implementação em TDD por tarefa, com commit a cada uma.
+3. Suíte inteira sem editar a árvore enquanto ela roda.
+4. Cópia nova dos dados com impressão linha a linha e workspaces pelo código antigo.
+5. Servidor da cópia com o código novo (migra com backup).
+6. Scripts de ensaio depurados numa cópia descartável e só depois rodados na cópia limpa.
+7. Preservação conferida (linhas antigas, workspaces e banco real).
+8. Capturas no computador e no celular, temas claro e escuro.
+9. Relatório para avaliação.
 
 **Ao executar:** cada tarefa atualiza este registro (etapa, testes realmente rodados, falhas).
 
 ## Autorização
 
-- **Autorizado:** documentação e planejamento.
+- **Autorizado (05/10):** D-P2, D-P2b e D-P3; implementar a Fase 1 numa cópia nova, a partir da `main`; integrar à
+  `main` depois do aceite.
 - **Não autorizado:**
-  - implementar a Fase 1;
-  - criar projeto no estúdio, migrar, gerar;
-  - chamar API;
-  - Flow;
-  - aplicar ao principal.
+  - Fase 2;
+  - geração, chamadas pagas, Flow;
+  - aplicar ao banco principal sem autorização própria;
+  - R-1 e R-2.
