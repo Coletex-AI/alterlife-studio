@@ -116,6 +116,12 @@ ficaram registradas**.
 8. Capturas no computador e no celular, temas claro e escuro.
 9. Relatório para avaliação.
 
+**Etapa 7b, correções do parecer 199d3eb** (05/10):
+- AF1 (validade da revisão mostrada e renovação de fontes) e AF2 (união com conflitos explícitos);
+- VI1: ensaio só pela tela, 26/26.
+- Lições registradas em `registro-execucao.md` (F14 e regras).
+- **Skills invocadas:** nenhuma nova.
+
 **Ao executar:** cada tarefa atualiza este registro (etapa, testes realmente rodados, falhas).
 
 ## Autorização

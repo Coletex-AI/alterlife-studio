@@ -36,6 +36,33 @@ dispositivo registrados como limitações).
 
 ## Etapa atual
 
+### FASE 1 AUTORAL — correções do parecer 199d3eb (AF1, AF2, VI1), reapresentada na cópia (05/10/2026)
+
+Parecer: `entrega-claude/REVISAO-FASE1-AUTORAL-199d3eb-2026-10-05.md`. Tudo no ramo `claude/autoral-nativo` e na
+cópia da 8797; o principal continua em `b41944a`, com o banco real igual (v32).
+
+- **AF1** (`1d1beac`):
+  - validade e motivos da revisão **mostrada**, separados da mais nova, inclusive quando a mostrada está aprovada;
+  - fontes gravadas × fontes de agora;
+  - **Renovar as fontes (mesmo texto)**: proposta nova, sem aprovar.
+- **AF2** (`027907e`):
+  - unir conserva o compatível, inclusive a passagem do meio, elenco, objetos e falas;
+  - cenário, aparência, atuação, título, Onde e câmera diferentes exigem escolha explícita; as duas cenas ficam até
+    confirmar.
+- **VI1:** ensaio de ponta a ponta **só pela tela**, inclusive cadastro e decisões da Biblioteca, união com conflitos
+  e renovação de fontes: **26/26** na cópia (projeto “ensaio, interface completa”). Decisões como agente, no ensaio
+  técnico.
+- **Testes:** backend **807 passaram, 1 pulado, 1 xfail**; frontend `npm run check` **322 passaram**, tipos e build OK.
+- **Lacuna registrada:** a **Esteira autoral não está implementada**. Recorte e critérios em
+  `docs/planejamento/lacuna-esteira-autoral-2026-10-05.md`, a resolver antes da produção.
+- **Integração e aplicação coordenadas:** como `start.ps1` migra sozinho, integrar a 0033 na `main` já autoriza a
+  migração na próxima abertura. Procedimento numa sessão só, em
+  `docs/planejamento/integracao-e-aplicacao-fase1-autoral-2026-10-05.md`.
+- **Para retomar:**
+  1. Coletex avalia a 8797 (`pesquisa/autoral-nativo-2026-10-05/RELATORIO-ENSAIO-FASE1.md`, seção Reapresentação).
+  2. Aceite técnico e, separadamente, autorização da aplicação.
+  3. Integração e aplicação na mesma sessão, pelo procedimento.
+
 ### FASE 1 AUTORAL IMPLEMENTADA E ENSAIADA EM CÓPIA — aguarda avaliação (05/10/2026, ramo `claude/autoral-nativo`)
 
 Autorização de Coletex: D-P2, D-P2b e D-P3 aprovadas; implementar a Fase 1 numa cópia nova, a partir da `main`
