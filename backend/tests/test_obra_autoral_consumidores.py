@@ -158,3 +158,14 @@ def test_obra_autoral_nao_e_origem_de_adaptacao(db, store, obra) -> None:
     with pytest.raises(InvalidOperation) as exc:
         derive_project(db, store, obra.project_id, DeriveRequest(name="Derivado"), "Coletex", "human")
     assert exc.value.code == "project_is_authored"
+
+
+def test_esteira_da_obra_autoral_nao_pede_leitura(db, store, obra) -> None:
+    from alterlife.pipeline.service import build_pipeline
+
+    view = build_pipeline(db, store, obra.project_id)
+    assert len(view.scenes) == 2
+    for scene in view.scenes:
+        first = scene.stages[0]
+        assert first.label == "Roteiro autoral" and "leia pelo MCP" not in first.summary
+        assert "Esteira ainda não acompanha a obra autoral" in first.summary
