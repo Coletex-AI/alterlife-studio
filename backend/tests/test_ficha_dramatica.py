@@ -31,7 +31,7 @@ FIELDS = {
 
 
 def _refs(view):
-    return [{"kind": s.kind, "ref_id": s.ref_id, "revision": s.revision} for s in view.current_sources]
+    return [s.model_dump() for s in view.current_sources]
 
 
 def _propose(db, entity_id, actor="Claude Code", kind="agent", **over):
@@ -214,7 +214,7 @@ def test_rest(settings, db, store, piloto):  # noqa: F811
     url = f"/api/library/entities/{dourado.id}/dramatic-profile"
     read = client.get(url)
     assert read.status_code == 200 and read.json()["current"] is None
-    sources = [{k: s[k] for k in ("kind", "ref_id", "revision")} for s in read.json()["current_sources"]]
+    sources = read.json()["current_sources"]  # como vieram (tipo, id, revisão, estado, decisão)
     body = {"expected_revision": 0, "fields": FIELDS, "sources_read": sources}
     created = client.post(url, json=body)
     assert created.status_code == 201, created.text

@@ -84,8 +84,8 @@ que o usuário revisa na interface do estúdio.
 - Separe observação (o que se vê/ouve) de inferência (narrative_inference) e registre dúvidas em
   uncertainty_notes.
 - Sons anotados (riso, música...) são separados das falas: não os escreva dentro do texto das falas.
-- Ficha dramática: leia get_character_profiles e envie em sources_read as current_sources que leu. Se uma
-  fonte mudar antes de gravar, nada é gravado: releia e proponha de novo.
+- Ficha dramática: leia get_character_profiles e envie em sources_read as current_sources como vieram (revisão,
+  estado e decisão). Se uma fonte mudar antes de gravar, mesmo só de estado, nada é gravado: releia e proponha.
 - {DATA_NOTE}
 """
 
@@ -267,9 +267,10 @@ def build_server(
         description=(
             "Ficha dramática de cada personagem ativo (função, o que quer, medo ou segredo, contradição, voz, "
             "relações, como o visual comunica): a revisão mostrada, a mais nova, o estado, quem escreveu e decidiu, "
-            "as fontes gravadas e o que mudou nelas (needs_review), e current_sources: as versões de agora da "
-            "identidade, das aparências, dos roteiros das cenas do personagem, do papel da adaptação e da sinopse "
-            "aprovada. Para propor, envie current_sources em sources_read. A ficha não altera identidade nem aparências."
+            "as fontes gravadas e o que mudou nelas (needs_review), e current_sources: a versão, o estado (aprovado, a "
+            "revisar, desatualizado…) e a decisão de agora da identidade, das aparências, dos roteiros das cenas do "
+            "personagem, do papel da adaptação e da sinopse aprovada (com a validade dela). Para propor, envie "
+            "current_sources como vieram em sources_read. A ficha não altera identidade nem aparências."
         ),
         annotations=READ_ONLY,
     )
@@ -851,8 +852,9 @@ def build_server(
             "fields: role (função, obrigatório), wants, fear_secret, contradiction, voice, relationships e "
             "visual_note (cita a identidade e as aparências aprovadas, sem reescrevê-las). field_sources: de quais "
             "cenas vem cada campo. expected_revision: a revisão mais nova da ficha que você leu (0 = não existe). "
-            "sources_read: as current_sources que você leu; se alguma fonte mudou depois, nada é gravado e as "
-            "mudanças voltam no erro (releia). Use só o que está nas fontes; não invente parentesco nem passado. "
+            "sources_read: as current_sources que você leu, como vieram (revisão, estado e decisão); se alguma fonte "
+            "mudou depois, inclusive só de estado ou de decisão, nada é gravado e as mudanças voltam no erro (releia). "
+            "Fonte pendente ou desatualizada pode ser usada: ela fica identificada. Use só o que está nas fontes; não invente parentesco nem passado. "
             "A ficha fica proposta: quem decide é o usuário na Biblioteca (passo Conferir do personagem)."
         ),
         annotations=PROPOSE,

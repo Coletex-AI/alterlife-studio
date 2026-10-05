@@ -99,6 +99,18 @@ def synopsis_view(db: Database, project_id: str) -> StorySynopsisView:
     )  # fmt: skip
 
 
+def approved_in_use(conn: sqlite3.Connection, project_id: str) -> tuple[int, bool] | None:
+    """A sinopse aprovada mais nova e se ela precisa de revisão (algum roteiro dela mudou). Usada como fonte pela
+    ficha dramática (FD2 da revisão do Codex): a validade muda sem mudar o número da revisão."""
+    row = conn.execute(
+        "SELECT * FROM story_synopses WHERE project_id = ? AND status = 'approved' ORDER BY revision DESC LIMIT 1",
+        (project_id,),
+    ).fetchone()
+    if row is None:
+        return None
+    return row["revision"], bool(_changes(conn, project_id, _revision(row).sources))
+
+
 def _sources(db: Database, project_id: str) -> list[SynopsisSource]:
     """As versões exatas de todos os roteiros de produção do projeto agora (o que a sinopse está resumindo)."""
     board = prompts.prompts_board(db, project_id)

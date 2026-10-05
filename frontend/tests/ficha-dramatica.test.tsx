@@ -28,6 +28,9 @@ const sources: ProfileSource[] = [
     revision: 3,
     label: "Cadastro “7 dourado”",
     position: null,
+    state: "approved",
+    state_label: "aprovado",
+    decision_id: "d-e7",
   },
   {
     kind: "aparencia",
@@ -35,6 +38,9 @@ const sources: ProfileSource[] = [
     revision: 2,
     label: "Aparência “De smoking”",
     position: null,
+    state: "approved",
+    state_label: "aprovado",
+    decision_id: "d-v1",
   },
   {
     kind: "roteiro",
@@ -42,6 +48,9 @@ const sources: ProfileSource[] = [
     revision: 4,
     label: "Cena 02: roteiro",
     position: 2,
+    state: "stale",
+    state_label: "desatualizado",
+    decision_id: "d-p2",
   },
 ];
 const FIELDS = {
@@ -80,19 +89,17 @@ describe("ficha dramática", () => {
     expect(
       await screen.findByTestId("dramatic-profile-empty"),
     ).toHaveTextContent("Ainda não há ficha dramática");
-    const propose = vi
-      .spyOn(api, "proposeDramaticProfile")
-      .mockResolvedValue(
-        viewOf({
-          current: revision({
-            status: "proposed",
-            status_label: "proposta",
-            decided_by: null,
-            decided_kind: null,
-            decided_at: null,
-          }),
+    const propose = vi.spyOn(api, "proposeDramaticProfile").mockResolvedValue(
+      viewOf({
+        current: revision({
+          status: "proposed",
+          status_label: "proposta",
+          decided_by: null,
+          decided_kind: null,
+          decided_at: null,
         }),
-      );
+      }),
+    );
     await user.type(
       screen.getByLabelText("Função na história"),
       "Rival elegante.",
@@ -106,7 +113,13 @@ describe("ficha dramática", () => {
     expect(body.expected_revision).toBe(0);
     expect(body.fields.role).toBe("Rival elegante.");
     expect(body.sources_read).toEqual(
-      sources.map(({ kind, ref_id, revision }) => ({ kind, ref_id, revision })),
+      sources.map(({ kind, ref_id, revision, state, decision_id }) => ({
+        kind,
+        ref_id,
+        revision,
+        state,
+        decision_id,
+      })),
     );
   });
 
@@ -195,16 +208,14 @@ describe("ficha dramática", () => {
       decided_at: null,
     });
     show(viewOf({ current: proposed, shown: proposed, revisions: [proposed] }));
-    const decide = vi
-      .spyOn(api, "decideDramaticProfile")
-      .mockResolvedValue(
-        viewOf({
-          current: revision(),
-          approved: revision(),
-          shown: revision(),
-          revisions: [revision()],
-        }),
-      );
+    const decide = vi.spyOn(api, "decideDramaticProfile").mockResolvedValue(
+      viewOf({
+        current: revision(),
+        approved: revision(),
+        shown: revision(),
+        revisions: [revision()],
+      }),
+    );
     await user.click(
       await screen.findByRole("button", {
         name: "Aprovar a ficha (revisão 1)",
@@ -241,5 +252,39 @@ describe("ficha dramática", () => {
     ).toBeInTheDocument();
     await waitFor(() => expect(reads).toHaveBeenCalledTimes(2));
     expect(screen.getByLabelText("Função na história")).toHaveValue("Rival.");
+  });
+
+  it("fontes mostram o estado lido; revisão proposta substituída aparece no histórico", async () => {
+    const user = userEvent.setup();
+    const older = revision({
+      revision: 1,
+      status: "proposed",
+      status_label: "proposta",
+      decided_by: null,
+      decided_kind: null,
+      decided_at: null,
+    });
+    const newer = revision({
+      revision: 2,
+      status: "proposed",
+      status_label: "proposta",
+      decided_by: null,
+      decided_kind: null,
+      decided_at: null,
+    });
+    show(viewOf({ current: newer, shown: newer, revisions: [newer, older] }));
+    const sourcesFold = await screen.findByTestId("dramatic-profile-sources");
+    await user.click(within(sourcesFold).getByText(/Fontes da revisão 2/));
+    expect(sourcesFold).toHaveTextContent(
+      "Cena 02: roteiro · rev. 4 · desatualizado",
+    );
+    expect(sourcesFold).toHaveTextContent(
+      "Cadastro “7 dourado” · rev. 3 · aprovado",
+    );
+    const history = screen.getByTestId("dramatic-profile-history");
+    await user.click(within(history).getByText(/Histórico da ficha/));
+    expect(history).toHaveTextContent(
+      "Revisão 1 · proposta (sem decisão; substituída pela revisão 2)",
+    );
   });
 });

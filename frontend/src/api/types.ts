@@ -1423,14 +1423,21 @@ export interface ProfileSource {
   revision: number;
   label: string;
   position: number | null;
+  /** Estado na leitura (aprovado, a revisar, desatualizado; na sinopse, se está em dia). null = não registrado. */
+  state: string | null;
+  state_label: string | null;
+  /** A decisão que produziu o estado, se houver. */
+  decision_id: string | null;
 }
 export interface ProfileSourceRef {
   kind: ProfileSourceKind;
   ref_id: string;
   revision: number;
+  state: string | null;
+  decision_id: string | null;
 }
 export interface ProfileChange {
-  kind: "revisao" | "retirado" | "novo";
+  kind: "revisao" | "estado" | "retirado" | "novo";
   source_kind: ProfileSourceKind;
   ref_id: string;
   label: string;

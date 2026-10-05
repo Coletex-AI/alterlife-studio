@@ -495,8 +495,8 @@ def test_ficha_dramatica_le_propoe_e_nao_aprova(server, db, store, piloto, promp
     assert "note" in lidas
     dourado = next(p for p in lidas["profiles"] if p["entity_name"] == "7 dourado")
     assert dourado["current"] is None
-    sources = [{k: s[k] for k in ("kind", "ref_id", "revision")} for s in dourado["current_sources"]]
-    assert any(s["kind"] == "roteiro" for s in sources)
+    sources = dourado["current_sources"]  # como vieram: revisão, estado e decisão de cada fonte
+    assert any(s["kind"] == "roteiro" for s in sources) and all(s["state"] for s in sources)
 
     # Um roteiro do personagem muda depois da leitura: a proposta é recusada e nada é gravado.
     roteiro = next(s for s in dourado["current_sources"] if s["kind"] == "roteiro")
@@ -516,9 +516,7 @@ def test_ficha_dramatica_le_propoe_e_nao_aprova(server, db, store, piloto, promp
     # Relida, a proposta grava como do agente e fica pendente.
     again = data(run(call(server, "get_character_profiles", {"project_id": piloto})))
     dourado = next(p for p in again["profiles"] if p["entity_name"] == "7 dourado")
-    args["sources_read"] = [
-        {k: s[k] for k in ("kind", "ref_id", "revision")} for s in dourado["current_sources"]
-    ]
+    args["sources_read"] = dourado["current_sources"]
     done = data(run(call(server, "propose_character_profile", args)))
     assert done["revision"] == 1 and done["status"] == "proposed"
     view = dramatic_profiles.profile_view(db, dourado["entity_id"])

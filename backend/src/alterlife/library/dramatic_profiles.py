@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from dataclasses import dataclass
 
 from ..domain.dramatic_profile import (
     CharacterProfilesView,
@@ -18,12 +19,17 @@ from ..domain.dramatic_profile import (
     ProfilePropose,
     ProfileRevision,
     ProfileSource,
+    STATE_LABELS,
 )
 from ..domain.errors import InvalidOperation, NotFound, RevisionConflict
+from ..domain.models import ReviewInfo
 from ..domain.story_synopsis import STATUS_LABELS
+from ..narrative.story_synopsis import approved_in_use
+from ..prompts.service import prompt_reviews_in
 from ..storage.database import Database, dumps, utc_now
 from ..storage.history import record_history
 from ..storyboard.queries import active_blocks, project_row
+from .queries import LibraryData, load_library
 
 KIND_ORDER = {"identidade": 0, "aparencia": 1, "papel": 2, "sinopse": 3, "roteiro": 4}
 
@@ -43,61 +49,101 @@ def _sort_key(source: ProfileSource) -> tuple[int, int, str]:
     return (KIND_ORDER[source.kind], source.position or 0, source.label)
 
 
-def current_sources(conn: sqlite3.Connection, entity: sqlite3.Row) -> list[ProfileSource]:
-    """As fontes do personagem agora, com as versões exatas."""
+@dataclass
+class _States:
+    """Estados de agora, lidos uma vez por conexão: aprovação do cadastro e das aparências, revisão dos roteiros
+    (o mesmo do painel, inclusive “desatualizado”) e a validade da sinopse aprovada mais nova."""
+
+    library: LibraryData
+    prompts: dict[str, ReviewInfo]
+    synopsis: tuple[int, bool] | None
+    positions: dict[str, int]
+
+
+def _states(conn: sqlite3.Connection, project_id: str) -> _States:
+    return _States(
+        library=load_library(conn, project_id),
+        prompts=prompt_reviews_in(conn, project_id),
+        synopsis=approved_in_use(conn, project_id),
+        positions={b["id"]: i + 1 for i, b in enumerate(active_blocks(conn, project_id))},
+    )
+
+
+def _source(kind: str, ref_id: str, revision: int, label: str, state: str, review: ReviewInfo | None = None,
+            position: int | None = None) -> ProfileSource:  # fmt: skip
+    return ProfileSource(
+        kind=kind, ref_id=ref_id, revision=revision, label=label, position=position, state=state,
+        state_label=STATE_LABELS.get(state, state),
+        decision_id=review.last_decision.id if review is not None and review.last_decision is not None else None,
+    )  # fmt: skip
+
+
+def current_sources(
+    conn: sqlite3.Connection, entity: sqlite3.Row, states: _States | None = None
+) -> list[ProfileSource]:
+    """As fontes do personagem agora, com a versão exata, o estado e a decisão que produziu o estado."""
     project_id, entity_id = entity["project_id"], entity["id"]
+    states = states or _states(conn, project_id)
+    lib = states.library
+    review = lib.entity_review(entity_id)
     out = [
-        ProfileSource(
-            kind="identidade",
-            ref_id=entity_id,
-            revision=entity["revision"],
-            label=f"Cadastro “{entity['name']}”",
+        _source(
+            "identidade",
+            entity_id,
+            entity["revision"],
+            f"Cadastro “{entity['name']}”",
+            review.state.value,
+            review,
         )
     ]
-    for v in conn.execute(
-        "SELECT id, name, revision FROM library_variants WHERE entity_id = ? AND deleted = 0 ORDER BY created_at, name",
-        (entity_id,),
-    ):
-        out.append(
-            ProfileSource(
-                kind="aparencia", ref_id=v["id"], revision=v["revision"], label=f"Aparência “{v['name']}”"
+    for v in lib.variants.values():
+        if v["entity_id"] == entity_id:
+            review = lib.variant_review(v["id"])
+            out.append(
+                _source(
+                    "aparencia",
+                    v["id"],
+                    v["revision"],
+                    f"Aparência “{v['name']}”",
+                    review.state.value,
+                    review,
+                )
             )
-        )
     for r in conn.execute(
         "SELECT id, original_name, revision FROM adaptation_roles WHERE entity_id = ? ORDER BY original_name",
         (entity_id,),
     ):
-        out.append(ProfileSource(
-            kind="papel", ref_id=r["id"], revision=r["revision"], label=f"Papel da adaptação “{r['original_name']}”"
-        ))  # fmt: skip
-    synopsis = conn.execute(
-        "SELECT revision FROM story_synopses WHERE project_id = ? AND status = 'approved' ORDER BY revision DESC LIMIT 1",
-        (project_id,),
-    ).fetchone()
-    if synopsis is not None:
         out.append(
-            ProfileSource(
-                kind="sinopse", ref_id=project_id, revision=synopsis["revision"], label="Sinopse aprovada"
+            _source(
+                "papel", r["id"], r["revision"], f"Papel da adaptação “{r['original_name']}”", "registrado"
             )
         )
-    positions = {b["id"]: i + 1 for i, b in enumerate(active_blocks(conn, project_id))}
+    if states.synopsis is not None:
+        revision, needs_review = states.synopsis
+        state = "synopsis_needs_review" if needs_review else "synopsis_ok"
+        out.append(_source("sinopse", project_id, revision, "Sinopse aprovada", state))
     linked = {
-        r["block_id"]
-        for r in conn.execute("SELECT block_id FROM block_library_links WHERE entity_id = ?", (entity_id,))
-        if r["block_id"] in positions
+        r["block_id"] for r in lib.links if r["entity_id"] == entity_id and r["block_id"] in states.positions
     }
     for p in conn.execute("SELECT id, block_id, revision FROM prompts WHERE project_id = ?", (project_id,)):
         if p["block_id"] in linked:
-            position = positions[p["block_id"]]
-            out.append(ProfileSource(
-                kind="roteiro", ref_id=p["id"], revision=p["revision"], label=f"Cena {position:02d}: roteiro",
-                position=position,
+            position = states.positions[p["block_id"]]
+            review = states.prompts.get(p["id"])
+            out.append(_source(
+                "roteiro", p["id"], p["revision"], f"Cena {position:02d}: roteiro",
+                review.state.value if review is not None else "draft", review, position,
             ))  # fmt: skip
     return sorted(out, key=_sort_key)
 
 
+def _state_text(source: ProfileSource) -> str:
+    return STATE_LABELS.get(source.state, source.state) if source.state else "estado não registrado"
+
+
 def _changes(recorded: list[ProfileSource], current: list[ProfileSource]) -> list[ProfileChange]:
-    """Fontes que mudaram: outra revisão, fonte que deixou de existir ou fonte nova não considerada."""
+    """Fontes que mudaram desde a leitura: outra revisão; mesma revisão com outro estado ou outra decisão (FD1/FD2);
+    fonte que deixou de existir; fonte nova não considerada. Revisões gravadas antes da correção não têm o estado: isso
+    aparece como mudança (“estado não registrado”), sem reescrever a revisão antiga."""
     now = {(s.kind, s.ref_id): s for s in current}
     then = {(s.kind, s.ref_id): s for s in recorded}
     out: list[tuple[ProfileSource, ProfileChange]] = []
@@ -114,6 +160,24 @@ def _changes(recorded: list[ProfileSource], current: list[ProfileSource]) -> lis
                 kind="revisao", source_kind=new.kind, ref_id=new.ref_id, label=label, recorded_revision=old.revision,
                 current_revision=new.revision,
                 message=f"{label}: na revisão {new.revision} (a ficha usou a {old.revision}).",
+            )))  # fmt: skip
+        elif old.state is None:
+            out.append((new, ProfileChange(
+                kind="estado", source_kind=new.kind, ref_id=new.ref_id, label=label, recorded_revision=old.revision,
+                current_revision=new.revision,
+                message=f"{label}: estado não registrado na leitura (agora {_state_text(new)}); confira e registre de novo.",
+            )))  # fmt: skip
+        elif new.state != old.state:
+            out.append((new, ProfileChange(
+                kind="estado", source_kind=new.kind, ref_id=new.ref_id, label=label, recorded_revision=old.revision,
+                current_revision=new.revision,
+                message=f"{label}: era {_state_text(old)} e agora está {_state_text(new)} (mesma revisão {new.revision}).",
+            )))  # fmt: skip
+        elif new.decision_id != old.decision_id:
+            out.append((new, ProfileChange(
+                kind="estado", source_kind=new.kind, ref_id=new.ref_id, label=label, recorded_revision=old.revision,
+                current_revision=new.revision,
+                message=f"{label}: a decisão foi refeita na mesma revisão {new.revision} ({_state_text(new)}).",
             )))  # fmt: skip
     for key, new in now.items():
         if key not in then:
@@ -141,9 +205,11 @@ def _rows(conn: sqlite3.Connection, entity_id: str) -> list[sqlite3.Row]:
     ).fetchall()
 
 
-def _view_in(conn: sqlite3.Connection, entity: sqlite3.Row) -> DramaticProfileView:
+def _view_in(
+    conn: sqlite3.Connection, entity: sqlite3.Row, states: _States | None = None
+) -> DramaticProfileView:
     revisions = [_revision(r) for r in _rows(conn, entity["id"])]
-    sources = current_sources(conn, entity)
+    sources = current_sources(conn, entity, states)
     current = revisions[0] if revisions else None
     approved = next((r for r in revisions if r.status == "approved"), None)
     # Como a sinopse (revisão S1 do Codex): a MOSTRADA é a mais nova, ou a aprovada anterior quando a mais nova foi
@@ -171,7 +237,10 @@ def project_profiles(db: Database, project_id: str) -> CharacterProfilesView:
             "ORDER BY name COLLATE NOCASE, created_at",
             (project_id,),
         ).fetchall()
-        return CharacterProfilesView(project_id=project_id, profiles=[_view_in(conn, e) for e in entities])
+        states = _states(conn, project_id)
+        return CharacterProfilesView(
+            project_id=project_id, profiles=[_view_in(conn, e, states) for e in entities]
+        )
 
 
 def _sources_changed(changes: list[ProfileChange], what: str) -> InvalidOperation:
@@ -199,9 +268,10 @@ def propose_profile(
             )
         sources = current_sources(conn, entity)
         read = [
-            ProfileSource(kind=s.kind, ref_id=s.ref_id, revision=s.revision, label="")
+            ProfileSource(kind=s.kind, ref_id=s.ref_id, revision=s.revision, label="", state=s.state,
+                          decision_id=s.decision_id)
             for s in data.sources_read
-        ]
+        ]  # fmt: skip
         changes = _changes(read, sources)
         if changes:
             raise _sources_changed(

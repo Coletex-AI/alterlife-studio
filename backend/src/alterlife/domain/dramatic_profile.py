@@ -29,6 +29,19 @@ FIELD_LABELS: dict[str, str] = {
     "visual_note": "Como o visual comunica",
 }
 
+# Estado de uma fonte no momento da leitura (FD1/FD2 da revisão do Codex): aprovação do cadastro, da aparência e do
+# roteiro; validade da sinopse aprovada usada; o papel da adaptação não tem aprovação própria.
+STATE_LABELS: dict[str, str] = {
+    "approved": "aprovado",
+    "needs_review": "a revisar",
+    "stale": "desatualizado",
+    "draft": "rascunho",
+    "rejected": "recusado",
+    "registrado": "registrado",
+    "synopsis_ok": "aprovada e em dia com os roteiros",
+    "synopsis_needs_review": "aprovada, mas precisa de revisão (roteiros dela mudaram)",
+}
+
 
 class ProfileFields(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -59,13 +72,18 @@ class ProfileFieldSource(BaseModel):
 
 
 class ProfileSourceRef(BaseModel):
-    """Uma fonte como quem escreveu a leu: tipo, id e revisão."""
+    """Uma fonte como quem escreveu a leu: tipo, id, revisão, estado e a decisão que o produziu. Envie as
+    current_sources como vieram (rótulo e posição são ignorados)."""
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="ignore")
 
     kind: SourceKind
     ref_id: str = Field(min_length=1, max_length=200)
     revision: int = Field(ge=1)
+    state: str | None = Field(
+        default=None, max_length=40, description="Estado lido. Sem ele, a leitura não vale."
+    )
+    decision_id: str | None = Field(default=None, max_length=200)
 
 
 class ProfileSource(BaseModel):
@@ -74,10 +92,17 @@ class ProfileSource(BaseModel):
     revision: int
     label: str
     position: int | None = None
+    state: str | None = Field(
+        default=None,
+        description="Estado no momento da leitura (STATE_LABELS). None = não registrado (revisões anteriores à "
+        "correção FD1/FD2).",
+    )
+    state_label: str | None = None
+    decision_id: str | None = Field(default=None, description="A decisão que produziu o estado, se houver.")
 
 
 class ProfileChange(BaseModel):
-    kind: Literal["revisao", "retirado", "novo"]
+    kind: Literal["revisao", "estado", "retirado", "novo"]
     source_kind: SourceKind
     ref_id: str
     label: str

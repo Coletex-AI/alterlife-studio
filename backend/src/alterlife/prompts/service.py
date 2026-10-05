@@ -1255,6 +1255,11 @@ def prompts_board(db: Database, project_id: str) -> PromptsBoard:
         return _board(conn, project_id)
 
 
+def prompt_reviews_in(conn: sqlite3.Connection, project_id: str) -> dict[str, ReviewInfo]:
+    """Estado de revisão de cada roteiro das cenas ativas (o mesmo do painel, inclusive “desatualizado”)."""
+    return {e.prompt.id: e.prompt.review for e in _board(conn, project_id).entries if e.prompt is not None}
+
+
 def adaptation_summaries(conn: sqlite3.Connection, project_id: str) -> list[BlockAdaptation]:
     """Elenco e estado do prompt de cada bloco, para mostrar no estúdio."""
     board = _board(conn, project_id)

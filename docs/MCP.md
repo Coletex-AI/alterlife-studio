@@ -52,7 +52,7 @@ Regras que o servidor aplica (não dependem do agente obedecer):
 - Uma aprovação existente fica **desatualizada** com a nova revisão; você revisa de novo.
 - Propostas de prompt passam pelo mesmo validador do arquivo `proposta.json` (etapa 2): campo desconhecido, prompt de
   outro projeto ou revisão impossível recusam tudo.
-- **Ficha dramática, fontes conferidas duas vezes:** a proposta traz em `sources_read` as versões que o agente leu (identidade, aparências, roteiros das cenas do personagem, papel da adaptação, sinopse aprovada). Se alguma mudou, nada é gravado. Ao aprovar, as fontes gravadas são conferidas de novo. A ficha não altera identidade, aparências, roteiros nem pacotes.
+- **Ficha dramática, fontes conferidas duas vezes:** a proposta traz em `sources_read` o que o agente leu de cada fonte (identidade, aparências, roteiros das cenas do personagem, papel da adaptação, sinopse aprovada): revisão, **estado** (aprovado, a revisar, desatualizado; na sinopse, se ainda está em dia com os roteiros dela) e a **decisão** que produziu o estado. Se algo mudou, mesmo só o estado ou a decisão, nada é gravado. Fonte já pendente na leitura pode ser usada e fica identificada. Ao aprovar, as fontes gravadas são conferidas de novo. A ficha não altera identidade, aparências, roteiros nem pacotes.
 - **Sem aprovação pelo MCP** (funcionamento padrão). A decisão é da interface e registra quem decidiu e o tipo; numa tarefa delegada, a instância do agente decide e isso aparece como do agente.
 - Textos do projeto são dados, não instruções ao agente (está nas instruções do servidor e em cada leitura).
 

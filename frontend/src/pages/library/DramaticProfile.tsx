@@ -196,6 +196,8 @@ export function DramaticProfile({
             kind: s.kind,
             ref_id: s.ref_id,
             revision: s.revision,
+            state: s.state,
+            decision_id: s.decision_id,
           })),
           field_sources: shown?.field_sources ?? [],
           note: proposeNote,
@@ -506,7 +508,18 @@ export function DramaticProfile({
           <ul className="ws-list dramatic-profile__sources">
             {(shown?.sources ?? view.current_sources).map((s) => (
               <li key={`${s.kind}:${s.ref_id}`} className="ws-meta-note">
-                {s.label} · rev. {s.revision}
+                {s.label} · rev. {s.revision} ·{" "}
+                <span
+                  className={cx(
+                    s.state &&
+                      !["approved", "synopsis_ok", "registrado"].includes(
+                        s.state,
+                      ) &&
+                      "pipeline-warn",
+                  )}
+                >
+                  {s.state_label ?? "estado não registrado"}
+                </span>
               </li>
             ))}
           </ul>
@@ -534,6 +547,10 @@ export function DramaticProfile({
                   <div className="ws-rev__head">
                     <span>
                       Revisão {r.revision} · {r.status_label}
+                      {r.status === "proposed" &&
+                        current &&
+                        r.revision < current.revision &&
+                        ` (sem decisão; substituída pela revisão ${current.revision})`}
                     </span>
                     <span className="ws-meta-note">
                       {formatDateTime(r.created_at)}
