@@ -17,7 +17,6 @@ from alterlife.domain.prompts import PromptFieldsPatch
 from alterlife.production import flow
 from alterlife.prompts import service as prompts
 from alterlife.prompts.proposals import list_proposals
-
 from obra_autoral_apoio import (
     S,
     aprovar_roteiros,
@@ -66,13 +65,17 @@ def test_dividir_pelo_roteiro(db, obra) -> None:
     b, f = blocos(db, obra.project_id), falas(db, obra.project_id)
     assert b["c02"]["id"] == antes_b["c02"]["id"] and b["c02"]["revision"] == antes_b["c02"]["revision"] + 1
     assert b["c04"]["source_start_us"] == 7 * S and b["c04"]["source_end_us"] == 10 * S
-    assert f["f03"]["revision"] == antes_f["f03"]["revision"]  # a fala às 8 s da obra continua às 8 s: nada escrito
+    assert (
+        f["f03"]["revision"] == antes_f["f03"]["revision"]
+    )  # a fala às 8 s da obra continua às 8 s: nada escrito
     assert f["f03"]["start_us"] == 8 * S
     assert "c04" in roteiros(db, obra.project_id)
     created = _history(db, obra.project_id)[-1]["criadas"]
     assert created == [{"key": "c04", "derived_from": ["c02"]}]
     with db.read() as conn:
-        links = conn.execute("SELECT COUNT(*) FROM block_library_links WHERE block_id = ?", (b["c04"]["id"],)).fetchone()[0]
+        links = conn.execute(
+            "SELECT COUNT(*) FROM block_library_links WHERE block_id = ?", (b["c04"]["id"],)
+        ).fetchone()[0]
     assert links == 4
 
 
@@ -87,7 +90,12 @@ def test_unir_pelo_roteiro(db, obra) -> None:
     with db.read() as conn:
         assert flow._stale(conn, {"block_id": b["c03"]["id"], "prompt_id": old_c03.id,
                                   "prompt_revision": old_c03.revision}, flow._positions(conn, obra.project_id))  # fmt: skip
-        assert conn.execute("SELECT COUNT(*) FROM prompt_revisions WHERE prompt_id = ?", (old_c03.id,)).fetchone()[0] >= 1
+        assert (
+            conn.execute(
+                "SELECT COUNT(*) FROM prompt_revisions WHERE prompt_id = ?", (old_c03.id,)
+            ).fetchone()[0]
+            >= 1
+        )
 
 
 def test_origem_e_chave_invalidas(db, obra) -> None:
@@ -102,7 +110,9 @@ def test_origem_e_chave_invalidas(db, obra) -> None:
 
 def test_campo_editado_vira_proposta_e_campo_do_modelo_acompanha(db, obra) -> None:
     p = roteiros(db, obra.project_id)["c02"]
-    edited = prompts.update_prompt(db, p.id, p.revision, PromptFieldsPatch(camera="Close no rosto da mãe (direção)."))
+    edited = prompts.update_prompt(
+        db, p.id, p.revision, PromptFieldsPatch(camera="Close no rosto da mãe (direção).")
+    )
     scenes = cenas_atuais(authored.script_view(db, obra.project_id))
     scenes[1]["camera"] = "Plano aberto."
     scenes[1]["what"] = "A mãe entrega a caixa e sai."

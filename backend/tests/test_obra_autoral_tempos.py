@@ -15,12 +15,17 @@ from alterlife.authored import script as authored
 from alterlife.domain.dramatic_profile import ProfileFields, ProfilePropose
 from alterlife.domain.errors import InvalidOperation, RevisionConflict
 from alterlife.domain.models import Decision, ReviewState
-from alterlife.domain.prompts import CastVersionRef, PromptCreate, PromptDependencies, PromptFieldsPatch, PromptRefresh
+from alterlife.domain.prompts import (
+    CastVersionRef,
+    PromptCreate,
+    PromptDependencies,
+    PromptFieldsPatch,
+    PromptRefresh,
+)
 from alterlife.imports.pilot import import_pilot
 from alterlife.library import dramatic_profiles
 from alterlife.production import flow
 from alterlife.prompts import service as prompts
-
 from obra_autoral_apoio import (
     S,
     aprovar_roteiros,
@@ -55,7 +60,10 @@ def _sha(text: str) -> str:
 
 def _textos(db, project_id) -> dict[str, tuple[int, str, str, str]]:
     """Chave → (revisão do roteiro, estado, hash do texto de vídeo, hash do texto de imagem)."""
-    return {k: (p.revision, p.review.state, _sha(p.text), _sha(p.image_text)) for k, p in roteiros(db, project_id).items()}
+    return {
+        k: (p.revision, p.review.state, _sha(p.text), _sha(p.image_text))
+        for k, p in roteiros(db, project_id).items()
+    }
 
 
 def _pacote_em_dia(db, project_id, key, prompt_id, revision) -> str | None:
@@ -80,7 +88,11 @@ def _rever(db, e, mudar):
 
 
 def test_trocar_c02_e_c03_so_desloca(db, obra) -> None:
-    antes_b, antes_f, antes_t = blocos(db, obra.project_id), falas(db, obra.project_id), _textos(db, obra.project_id)
+    antes_b, antes_f, antes_t = (
+        blocos(db, obra.project_id),
+        falas(db, obra.project_id),
+        _textos(db, obra.project_id),
+    )
     _rever(db, obra, lambda s: [s[0], s[2], s[1], *s[3:]])
     b, f, t = blocos(db, obra.project_id), falas(db, obra.project_id), _textos(db, obra.project_id)
     assert _revisoes(db, b["c02"]["id"])[-1] == "retimed" and _revisoes(db, b["c03"]["id"])[-1] == "retimed"
@@ -112,7 +124,9 @@ def test_alongar_c03_revisa_so_c03_e_desloca_as_seguintes(db, obra) -> None:
     assert _revisoes(db, b["c03"]["id"])[-1] == "authored"
     assert t["c03"][0] == antes_t["c03"][0] + 1 and t["c03"][1] == ReviewState.STALE
     assert roteiros(db, obra.project_id)["c03"].fields.planned_duration_us == 7 * S
-    assert _pacote_em_dia(db, obra.project_id, "c03", old.id, old.revision) is not None  # item e resultado de c03
+    assert (
+        _pacote_em_dia(db, obra.project_id, "c03", old.id, old.revision) is not None
+    )  # item e resultado de c03
     for i in range(4, 11):
         key = f"c{i:02d}"
         assert _revisoes(db, b[key]["id"])[-1] == "retimed"
@@ -152,7 +166,9 @@ def test_escritor_de_retimed_recusa_o_que_nao_e_so_posicao(db, obra) -> None:
     with db.transaction() as conn:
         row = conn.execute("SELECT * FROM storyboard_blocks WHERE id = ?", (row_id,)).fetchone()
         with pytest.raises(AssertionError):
-            materializer._write_retimed_block(conn, row, 0, 3 * S, note="x", actor="t", now="x")  # outra duração
+            materializer._write_retimed_block(
+                conn, row, 0, 3 * S, note="x", actor="t", now="x"
+            )  # outra duração
 
 
 def test_texto_do_projeto_com_video_nao_muda(db, store, mini_package) -> None:
@@ -286,7 +302,9 @@ def test_14_atualizar_depois_do_deslocamento(db, obra) -> None:
                            variant_revision=c.variant_revision) for c in p.dependencies.cast]  # fmt: skip
     same = prompts.refresh_prompt(db, p.id, PromptRefresh(expected_revision=p.revision, expected_block_revision=atual,
                                                           entity_versions=cast, mode="keep_fields"))  # fmt: skip
-    assert same.revision == p.revision and same.review.state == ReviewState.APPROVED  # nada a gravar: só posição
+    assert (
+        same.revision == p.revision and same.review.state == ReviewState.APPROVED
+    )  # nada a gravar: só posição
     edited = prompts.update_prompt(db, p.id, p.revision, PromptFieldsPatch(camera="Close no rosto."))
     assert edited.revision == p.revision + 1 and edited.changes == []
     assert edited.dependencies.block_content_revision == p.dependencies.block_content_revision
@@ -304,7 +322,11 @@ def test_15_dois_deslocamentos_seguidos(db, obra) -> None:
     for passo in (c02, c03):
         _rever(db, obra, passo)
         now = roteiros(db, obra.project_id)["c05"]
-        assert (now.revision, now.review.state, now.image_text) == (p.revision, ReviewState.APPROVED, p.image_text)
+        assert (now.revision, now.review.state, now.image_text) == (
+            p.revision,
+            ReviewState.APPROVED,
+            p.image_text,
+        )
         assert _pacote_em_dia(db, obra.project_id, "c05", p.id, p.revision) is None
     assert _revisoes(db, blocos(db, obra.project_id)["c05"]["id"])[-2:] == ["retimed", "retimed"]
 
@@ -334,7 +356,9 @@ def test_17_decisoes_na_mesma_revisao(db, obra) -> None:
         s[1]["planned_duration_us"] = 6 * S
 
     _rever(db, obra, c02)
-    assert roteiros(db, obra.project_id)["c06"].review.state == ReviewState.REJECTED  # recusa anterior continua
+    assert (
+        roteiros(db, obra.project_id)["c06"].review.state == ReviewState.REJECTED
+    )  # recusa anterior continua
     prompts.record_prompt_decision(db, p5.id, p5.revision, Decision.REVOKED, "Coletex")
     assert roteiros(db, obra.project_id)["c05"].review.state != ReviewState.APPROVED
     assert _pacote_em_dia(db, obra.project_id, "c05", p5.id, p5.revision) is not None  # pacote/fila bloqueiam

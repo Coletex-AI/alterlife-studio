@@ -11,7 +11,6 @@ from alterlife.domain.models import ReviewState
 from alterlife.imports.pilot import import_pilot
 from alterlife.projects.service import get_workspace
 from alterlife.storyboard.queries import build_state, project_row
-
 from obra_autoral_apoio import (
     S,
     aprovar_roteiros,
@@ -34,7 +33,12 @@ def base(db, store):
 
 def _tres(e):
     return [
-        cena(e, "Framboesa esconde a mãe", 6, [("Mãe, fica aqui fora.", 0.3, 1.8), ("Ninguém pode saber.", 2.0, 4.8)]),
+        cena(
+            e,
+            "Framboesa esconde a mãe",
+            6,
+            [("Mãe, fica aqui fora.", 0.3, 1.8), ("Ninguém pode saber.", 2.0, 4.8)],
+        ),
         cena(e, "A mãe entrega a caixa", 4, [("Toma, filha.", 0.5, 1.5)]),
         cena(e, "Framboesa entra sozinha", 5),
     ]
@@ -42,7 +46,14 @@ def _tres(e):
 
 def _fingerprint(db, project_id: str) -> dict:
     """Impressão de tudo o que é do projeto (para provar que um projeto com vídeo fica idêntico)."""
-    tables = ("storyboard_blocks", "transcript_segments", "block_library_links", "prompts", "approvals", "history")
+    tables = (
+        "storyboard_blocks",
+        "transcript_segments",
+        "block_library_links",
+        "prompts",
+        "approvals",
+        "history",
+    )
     with db.read() as conn:
         return {t: conn.execute(f"SELECT * FROM {t} WHERE project_id = ? ORDER BY rowid", (project_id,)).fetchall()  # noqa: S608
                 for t in tables}  # fmt: skip
@@ -56,7 +67,10 @@ def test_aprovar_cria_cenas_falas_vinculos_e_roteiros_em_rascunho(db, base) -> N
     assert [(k, r["source_start_us"], r["source_end_us"]) for k, r in sorted(b.items())] == [
         ("c01", 0, 6 * S), ("c02", 6 * S, 10 * S), ("c03", 10 * S, 15 * S),
     ]  # fmt: skip
-    assert all(r["planned_source_id"] and r["source_media_id"] is None and r["boundary_kind"] == "planned" for r in b.values())
+    assert all(
+        r["planned_source_id"] and r["source_media_id"] is None and r["boundary_kind"] == "planned"
+        for r in b.values()
+    )
     f = falas(db, base.project_id)
     assert [(k, r["start_us"], r["end_us"], r["source_method"]) for k, r in sorted(f.items())] == [
         ("f01", int(0.3 * S), int(1.8 * S), "roteiro"), ("f02", 2 * S, int(4.8 * S), "roteiro"),
@@ -67,7 +81,9 @@ def test_aprovar_cria_cenas_falas_vinculos_e_roteiros_em_rascunho(db, base) -> N
         links = conn.execute("SELECT entity_id, variant_id FROM block_library_links WHERE block_id = ?",
                              (b["c01"]["id"],)).fetchall()  # fmt: skip
         state = build_state(conn, project_row(conn, base.project_id))
-        duration = conn.execute("SELECT duration_us FROM planned_sources WHERE project_id = ?", (base.project_id,)).fetchone()[0]
+        duration = conn.execute(
+            "SELECT duration_us FROM planned_sources WHERE project_id = ?", (base.project_id,)
+        ).fetchone()[0]
     assert duration == 15 * S
     assert {(r[0], r[1]) for r in links} == {
         (base.ids["framboesa"], base.variants["aluna"]), (base.ids["melancia"], None),
@@ -85,7 +101,10 @@ def test_aprovar_cria_cenas_falas_vinculos_e_roteiros_em_rascunho(db, base) -> N
     assert all(p.review.state == ReviewState.NEEDS_REVIEW for p in prompts.values())
     c01 = prompts["c01"]
     assert "Onde: Entrada da escola de confeitaria, manhã." in c01.fields.action
-    assert "• Framboesa [moça, aluna]: o que se vê: olha para os lados · emoção a transmitir" in c01.fields.action
+    assert (
+        "• Framboesa [moça, aluna]: o que se vê: olha para os lados · emoção a transmitir"
+        in c01.fields.action
+    )
     assert c01.fields.dialogue.splitlines()[0] == "Framboesa: “Mãe, fica aqui fora.” (0,30–1,80 s nesta cena)"
     assert c01.fields.planned_duration_us == 6 * S and c01.fields.camera.startswith("Plano médio")
     assert "Entrada da escola" in c01.fields.identity and "Caixa de bolo" in c01.fields.identity
@@ -108,13 +127,20 @@ def test_revisao_que_muda_uma_cena_so_revisa_aquela(db, base) -> None:
     decidir(db, base.project_id)
     depois = blocos(db, base.project_id)
     assert depois["c02"]["revision"] == antes["c02"]["revision"] + 1
-    assert depois["c01"]["revision"] == antes["c01"]["revision"] and depois["c03"]["revision"] == antes["c03"]["revision"]
+    assert (
+        depois["c01"]["revision"] == antes["c01"]["revision"]
+        and depois["c03"]["revision"] == antes["c03"]["revision"]
+    )
     prompts = roteiros(db, base.project_id)
     assert prompts["c02"].revision == aprovados["c02"][1] + 1
-    assert prompts["c02"].review.state == ReviewState.STALE  # a aprovação da revisão anterior ficou desatualizada
+    assert (
+        prompts["c02"].review.state == ReviewState.STALE
+    )  # a aprovação da revisão anterior ficou desatualizada
     assert "sorri" in prompts["c02"].fields.action
     for key in ("c01", "c03"):
-        assert prompts[key].revision == aprovados[key][1] and prompts[key].review.state == ReviewState.APPROVED
+        assert (
+            prompts[key].revision == aprovados[key][1] and prompts[key].review.state == ReviewState.APPROVED
+        )
 
 
 def test_cena_removida_fica_no_historico(db, base) -> None:
@@ -129,7 +155,9 @@ def test_cena_removida_fica_no_historico(db, base) -> None:
     with db.read() as conn:
         kinds = [r[0] for r in conn.execute(
             "SELECT change_kind FROM storyboard_block_revisions WHERE block_id = ? ORDER BY revision", (b["c02"]["id"],))]  # fmt: skip
-        history = [r[0] for r in conn.execute("SELECT summary FROM history WHERE project_id = ?", (base.project_id,))]
+        history = [
+            r[0] for r in conn.execute("SELECT summary FROM history WHERE project_id = ?", (base.project_id,))
+        ]
     assert kinds[-1] == "authored_removed"
     assert any("1 retirada(s)" in h for h in history)
 

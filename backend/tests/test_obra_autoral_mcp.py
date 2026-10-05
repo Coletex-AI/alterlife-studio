@@ -17,7 +17,6 @@ from alterlife.domain.models import ReviewState
 from alterlife.library.service import library_view, upload_reference_image
 from alterlife.mcp.server import TOOL_NAMES, build_server
 from alterlife.projects.service import project_history
-
 from obra_autoral_apoio import S, cena, decidir, elenco, projeto_vazio, propor
 from test_biblioteca import png
 
@@ -55,7 +54,12 @@ def test_lista_de_ferramentas_sem_aprovacao(server) -> None:
 
     names = {t.name for t in run(go()).tools}
     assert names == set(TOOL_NAMES)
-    assert {"get_authored_script", "propose_authored_script", "list_library_uploads", "get_reference_image"} <= names
+    assert {
+        "get_authored_script",
+        "propose_authored_script",
+        "list_library_uploads",
+        "get_reference_image",
+    } <= names
     assert not [n for n in names if "approve" in n or "decide" in n or "aprovar" in n]
 
 
@@ -65,10 +69,16 @@ def test_primeiro_personagem_so_com_descricao_no_projeto_vazio(server, db, store
     async def go():
         async with Client(server) as client:
             missing = await client.call_tool("propose_library_item", _item(pid))
-            created = await client.call_tool("propose_library_item", _item(pid, notes="Do briefing de Coletex (05/10)."))
-            frame = await client.call_tool("propose_library_item", _item(pid, notes="x", evidence=[{"frame_id": "f", "caption": "x"}]))
+            created = await client.call_tool(
+                "propose_library_item", _item(pid, notes="Do briefing de Coletex (05/10).")
+            )
+            frame = await client.call_tool(
+                "propose_library_item", _item(pid, notes="x", evidence=[{"frame_id": "f", "caption": "x"}])
+            )
             scenes = await client.call_tool("propose_library_item", _item(pid, notes="x", block_ids=["b"]))
-            again = await client.call_tool("propose_library_item", _item(pid, notes="y", identity_spec="Outro texto."))
+            again = await client.call_tool(
+                "propose_library_item", _item(pid, notes="y", identity_spec="Outro texto.")
+            )
             return missing, created, frame, scenes, again
 
     missing, created, frame, scenes, again = run(go())
@@ -93,7 +103,9 @@ def test_personagem_com_imagem_enviada_por_coletex(server, db, store) -> None:
     other = projeto_vazio(db, "Outro projeto")
     content = png(48, 48, (220, 40, 90))
     asset = upload_reference_image(db, store, pid, content, "framboesa-rascunho.png", "Coletex").asset
-    foreign = upload_reference_image(db, store, other, png(40, 40, (10, 10, 200)), "alheia.png", "Coletex").asset
+    foreign = upload_reference_image(
+        db, store, other, png(40, 40, (10, 10, 200)), "alheia.png", "Coletex"
+    ).asset
 
     async def go():
         async with Client(server) as client:
@@ -137,7 +149,9 @@ def test_roteiro_autoral_pelo_mcp_e_decisao_pela_interface(server, db, store) ->
             stale = await client.call_tool("propose_authored_script", {
                 "project_id": e.project_id, "agent": AGENT, "expected_revision": 0, "story": story,
                 "scenes": [scene], "sources_read": stale_sources})  # fmt: skip
-            fresh = ok(await client.call_tool("get_authored_script", {"project_id": e.project_id}))["current_sources"]
+            fresh = ok(await client.call_tool("get_authored_script", {"project_id": e.project_id}))[
+                "current_sources"
+            ]
             proposed = await client.call_tool("propose_authored_script", {
                 "project_id": e.project_id, "agent": AGENT, "expected_revision": 0, "story": story,
                 "scenes": [scene], "sources_read": fresh})  # fmt: skip
@@ -158,14 +172,18 @@ def test_mcp_nao_edita_cena_nem_vincula_item_na_obra_autoral(server, db, store) 
     decidir(db, e.project_id)
     block = authored.script_view(db, e.project_id)
     with db.read() as conn:
-        row = conn.execute("SELECT id, revision FROM storyboard_blocks WHERE project_id = ?", (e.project_id,)).fetchone()
+        row = conn.execute(
+            "SELECT id, revision FROM storyboard_blocks WHERE project_id = ?", (e.project_id,)
+        ).fetchone()
 
     async def go():
         async with Client(server) as client:
             patch = await client.call_tool("propose_storyboard_patch", {
                 "block_id": row["id"], "expected_revision": row["revision"], "rationale": "x", "agent": AGENT,
                 "title": "Outro título"})  # fmt: skip
-            linked = await client.call_tool("propose_library_item", _item(e.project_id, notes="x", block_ids=[row["id"]]))
+            linked = await client.call_tool(
+                "propose_library_item", _item(e.project_id, notes="x", block_ids=[row["id"]])
+            )
             return patch, linked
 
     patch, linked = run(go())
@@ -186,5 +204,8 @@ def test_ficha_no_projeto_vazio_sem_fonte_roteiro(server, db, store) -> None:
                 "fields": {"role": "Protagonista, aluna de confeitaria."}, "sources_read": mine["current_sources"]})  # fmt: skip
 
     mine, proposed = run(go())
-    assert {s["kind"] for s in mine["current_sources"]} <= {"identidade", "aparencia"}  # sem cenas: sem “roteiro”
+    assert {s["kind"] for s in mine["current_sources"]} <= {
+        "identidade",
+        "aparencia",
+    }  # sem cenas: sem “roteiro”
     assert ok(proposed)["status"] == "proposed"

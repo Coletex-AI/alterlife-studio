@@ -22,7 +22,6 @@ from alterlife.library.service import (
     update_entity,
     upload_reference_image,
 )
-
 from obra_autoral_apoio import (
     aprovar_roteiros,
     blocos,
@@ -53,10 +52,14 @@ def obra(db, store, client):
     for key, variant in (("framboesa", "aluna"), ("melancia", None), ("ameixa", None), ("entrada", "manha"),
                          ("cozinha", None), ("caixa", None)):  # fmt: skip
         cor += 30
-        asset = upload_reference_image(db, store, e.project_id, png(64, 64, (cor, 80, 120)), f"{key}.png", "Coletex").asset
+        asset = upload_reference_image(
+            db, store, e.project_id, png(64, 64, (cor, 80, 120)), f"{key}.png", "Coletex"
+        ).asset
         ref = attach_reference(db, store, e.ids[key], ReferenceAttach(
             asset_id=asset.id, variant_id=e.variants.get(variant) if variant else None, caption=key), "Coletex")  # fmt: skip
-        record_library_decision(db, store, SubjectType.LIBRARY_REFERENCE, ref.id, ref.revision, Decision.APPROVED, "Coletex")
+        record_library_decision(
+            db, store, SubjectType.LIBRARY_REFERENCE, ref.id, ref.revision, Decision.APPROVED, "Coletex"
+        )
         e.refs[key] = ref.id
     propor(db, e, [cena(e, "Framboesa esconde a mãe", 6), cena(e, "A mãe entrega a caixa", 4)])
     decidir(db, e.project_id)
@@ -97,7 +100,9 @@ def test_pacote_de_imagem_leva_cenario_e_objeto_com_versoes(db, client, obra) ->
 def test_elementos_so_leva_o_quadro_a_e_o_escolhido(db, store, client, obra) -> None:
     block = blocos(db, obra.project_id)["c01"]["id"]
     aprovar_quadro(client, obra.project_id, block)
-    r = _export(client, obra.project_id, block, media_kind="video", video_mode="Elementos", model="video-omni")
+    r = _export(
+        client, obra.project_id, block, media_kind="video", video_mode="Elementos", model="video-omni"
+    )
     assert r.status_code == 201, r.text
     item = r.json()["items"][0]
     assert _ids(item) == [] and len(item["pinned_frames"]) == 1  # vinculados não vão sozinhos
@@ -107,15 +112,22 @@ def test_elementos_so_leva_o_quadro_a_e_o_escolhido(db, store, client, obra) -> 
                    json={"expected_revision": prompt.revision, "reference_ids": chosen})  # fmt: skip
     assert r.status_code == 200, r.text
     aprovar_roteiros(db, obra.project_id)
-    r = _export(client, obra.project_id, block, media_kind="video", video_mode="Elementos", model="video-omni")
+    r = _export(
+        client, obra.project_id, block, media_kind="video", video_mode="Elementos", model="video-omni"
+    )
     assert r.status_code == 201, r.text
     assert _ids(r.json()["items"][0]) == chosen  # na ordem escolhida
     # Escolha acima do confirmado do modelo (quadro + 4 > 4): bloqueia, sem reduzir a escolha.
     prompt = roteiros(db, obra.project_id)["c01"]
     big = [obra.refs[k] for k in ("framboesa", "melancia", "entrada", "caixa")]
-    client.put(f"/api/prompts/{prompt.id}/video-references", json={"expected_revision": prompt.revision, "reference_ids": big})
+    client.put(
+        f"/api/prompts/{prompt.id}/video-references",
+        json={"expected_revision": prompt.revision, "reference_ids": big},
+    )
     aprovar_roteiros(db, obra.project_id)
-    r = _export(client, obra.project_id, block, media_kind="video", video_mode="Elementos", model="video-omni")
+    r = _export(
+        client, obra.project_id, block, media_kind="video", video_mode="Elementos", model="video-omni"
+    )
     assert r.status_code == 422 and r.json()["detail"]["code"] == "reference_choice_required"
     assert roteiros(db, obra.project_id)["c01"].dependencies.video_reference_ids == big
     # Imagem escolhida que sai da Biblioteca: a cena sai do pacote com a pendência; nada é trocado.
@@ -124,9 +136,13 @@ def test_elementos_so_leva_o_quadro_a_e_o_escolhido(db, store, client, obra) -> 
                json={"expected_revision": prompt.revision, "reference_ids": chosen})  # fmt: skip
     aprovar_roteiros(db, obra.project_id)
     with db.read() as conn:
-        rev = conn.execute("SELECT revision FROM library_references WHERE id = ?", (obra.refs["caixa"],)).fetchone()[0]
+        rev = conn.execute(
+            "SELECT revision FROM library_references WHERE id = ?", (obra.refs["caixa"],)
+        ).fetchone()[0]
     detach_reference(db, obra.refs["caixa"], rev, "Coletex")
-    r = _export(client, obra.project_id, block, media_kind="video", video_mode="Elementos", model="video-omni")
+    r = _export(
+        client, obra.project_id, block, media_kind="video", video_mode="Elementos", model="video-omni"
+    )
     assert r.status_code == 422 and "desatualizada" in r.text  # a dependência mudou: a cena sai do pacote
     prompt = roteiros(db, obra.project_id)["c01"]
     cast = [{"entity_id": c.entity_id, "entity_revision": c.entity_revision, "variant_id": c.variant_id,
@@ -137,7 +153,9 @@ def test_elementos_so_leva_o_quadro_a_e_o_escolhido(db, store, client, obra) -> 
     assert r.status_code == 200, r.text
     assert r.json()["video_reference_problems"]  # a escolha continua, com a pendência visível
     aprovar_roteiros(db, obra.project_id, ["c01"])
-    r = _export(client, obra.project_id, block, media_kind="video", video_mode="Elementos", model="video-omni")
+    r = _export(
+        client, obra.project_id, block, media_kind="video", video_mode="Elementos", model="video-omni"
+    )
     assert r.status_code == 422 and "revise a escolha" in r.text
     assert roteiros(db, obra.project_id)["c01"].dependencies.video_reference_ids == chosen  # nada trocado
 

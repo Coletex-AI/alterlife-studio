@@ -38,7 +38,13 @@ from .origin import planned_source
 
 AUTHORED_AGENT = "Estúdio — pelo roteiro autoral"
 SCRIPT_FIELDS = ("action", "dialogue", "camera", "planned_duration_us")  # vêm do roteiro autoral (D-P3)
-TEMPLATE_FIELDS = ("identity", "style", "composition", "continuity", "negatives")  # vêm das fichas e do modelo
+TEMPLATE_FIELDS = (
+    "identity",
+    "style",
+    "composition",
+    "continuity",
+    "negatives",
+)  # vêm das fichas e do modelo
 POSITIONAL = {"block_revision", "block_position", "block_start_us", "block_end_us"}
 NEGATIVES_WITH_SPEECH = (
     "Sem legendas, textos sobrepostos ou marcas d'água; falas só em português do Brasil; não mudar forma, cor nem o "
@@ -129,7 +135,9 @@ def _row_state(row: sqlite3.Row) -> dict:
     }
 
 
-def _write_retimed_block(conn, row: sqlite3.Row, start: int, end: int, *, note: str, actor: str, now: str) -> int:
+def _write_retimed_block(
+    conn, row: sqlite3.Row, start: int, end: int, *, note: str, actor: str, now: str
+) -> int:
     """Só a posição: mesmo delta no início e no fim, mesma duração e mesmo conteúdo — senão falha (e desfaz)."""
     old = _row_state(row)
     if end - start != row["source_end_us"] - row["source_start_us"]:
@@ -149,7 +157,8 @@ def _approve(conn, project_id: str, subject_type: SubjectType, subject_id: str, 
         summary=f"{what} (rev {revision}) aprovado por {actor} — {note}.", now=now,
     )  # fmt: skip
     conn.execute(
-        "INSERT OR REPLACE INTO decision_actor_kinds (decision_id, actor_kind) VALUES (?, ?)", (decision_id, actor_kind)
+        "INSERT OR REPLACE INTO decision_actor_kinds (decision_id, actor_kind) VALUES (?, ?)",
+        (decision_id, actor_kind),
     )
 
 
@@ -303,7 +312,13 @@ def materialize(
             label = f"Fala {line.key}"
             if row is None:
                 seg_id = str(uuid.uuid4())
-                state = {"start_us": a, "end_us": b, "text": line.text, "speaker_label": speaker, "deleted": False}
+                state = {
+                    "start_us": a,
+                    "end_us": b,
+                    "text": line.text,
+                    "speaker_label": speaker,
+                    "deleted": False,
+                }
                 conn.execute(
                     "INSERT INTO transcript_segments (id, project_id, source_media_id, planned_source_id, line_key, "
                     "source_index, start_us, end_us, text, speaker_label, source_method, base_state, revision, deleted, "
@@ -313,7 +328,14 @@ def materialize(
                 conn.execute(
                     "INSERT INTO transcript_segment_revisions (segment_id, revision, change_kind, changed_fields_json, "
                     "snapshot_json, actor, note, created_at) VALUES (?, 1, 'authored', ?, ?, ?, ?, ?)",
-                    (seg_id, dumps(sorted(state)), dumps(state), actor, f"criada {note} (cena {scene.key})", now),
+                    (
+                        seg_id,
+                        dumps(sorted(state)),
+                        dumps(state),
+                        actor,
+                        f"criada {note} (cena {scene.key})",
+                        now,
+                    ),
                 )
                 approve_segments.append((seg_id, 1, label))
                 report["falas_novas"].append(line.key)
@@ -328,7 +350,13 @@ def materialize(
                 and row["end_us"] - row["start_us"] == b - a
                 and a - row["start_us"] == starts[scene.key] - (row["start_us"] - before[1].start_us)
             )  # fmt: skip
-            state = {"start_us": a, "end_us": b, "text": line.text, "speaker_label": speaker, "deleted": False}
+            state = {
+                "start_us": a,
+                "end_us": b,
+                "text": line.text,
+                "speaker_label": speaker,
+                "deleted": False,
+            }
             old = {"start_us": row["start_us"], "end_us": row["end_us"], "text": row["text"],
                    "speaker_label": row["speaker_label"], "deleted": False}  # fmt: skip
             changed = [k for k in state if state[k] != old[k]]
@@ -349,13 +377,18 @@ def materialize(
     # ---- itens de cada cena (personagens, cenário, objetos), com a aparência
     for scene in rev.scenes:
         block_id = block_of[scene.key]
-        wanted = {r.entity_id: r.variant_id for r in [*scene.cast, *scene.props, *([scene.setting] if scene.setting else [])]}
+        wanted = {
+            r.entity_id: r.variant_id
+            for r in [*scene.cast, *scene.props, *([scene.setting] if scene.setting else [])]
+        }
         have = {r["entity_id"]: r["variant_id"] for r in
                 conn.execute("SELECT entity_id, variant_id FROM block_library_links WHERE block_id = ?", (block_id,))}  # fmt: skip
         if wanted == have:
             continue
         for entity_id in have.keys() - wanted.keys():
-            conn.execute("DELETE FROM block_library_links WHERE block_id = ? AND entity_id = ?", (block_id, entity_id))
+            conn.execute(
+                "DELETE FROM block_library_links WHERE block_id = ? AND entity_id = ?", (block_id, entity_id)
+            )
         for entity_id, variant_id in wanted.items():
             if entity_id not in have:
                 conn.execute(
@@ -388,9 +421,12 @@ def materialize(
     if structure:
         _approve(conn, project_id, SubjectType.STORYBOARD, project_id, project["storyboard_revision"], "Storyboard",
                  actor=actor, actor_kind=actor_kind, note=note, now=now)  # fmt: skip
-    if speech and conn.execute(
-        "SELECT 1 FROM transcript_segments WHERE project_id = ? AND deleted = 0", (project_id,)
-    ).fetchone():
+    if (
+        speech
+        and conn.execute(
+            "SELECT 1 FROM transcript_segments WHERE project_id = ? AND deleted = 0", (project_id,)
+        ).fetchone()
+    ):
         _approve(conn, project_id, SubjectType.TRANSCRIPT, project_id, project["transcript_revision"], "Transcrição",
                  actor=actor, actor_kind=actor_kind, note=note, now=now)  # fmt: skip
 
@@ -408,14 +444,16 @@ def materialize(
         prompt = conn.execute("SELECT * FROM prompts WHERE block_id = ?", (block.id,)).fetchone()
         if prompt is None:
             fields = template.model_copy(update={**wanted, "negatives": negatives})
-            prompt_id = prompts.create_prompt_in(
+            prompts.create_prompt_in(
                 conn, ctx, block, fields, actor=actor, now=now,
                 provenance={"method": "authored_script", "script_revision": rev.revision, "human_fields": []},
             )  # fmt: skip
             report["roteiros_novos"].append(scene.key)
             continue
         fields, _, deps = prompts._snapshot(prompts._current_revision_row(conn, prompt))
-        new_deps = carry_selection(deps, prompts._dependencies(ctx, block, prompts._current_cast(ctx, block.id)))
+        new_deps = carry_selection(
+            deps, prompts._dependencies(ctx, block, prompts._current_cast(ctx, block.id))
+        )
         desired = {**wanted, "negatives": negatives}
         if scene.key in touched:
             desired.update({name: getattr(template, name) for name in TEMPLATE_FIELDS if name != "negatives"})
@@ -446,8 +484,12 @@ def materialize(
             )  # fmt: skip
             report["roteiros_revisados"].append(scene.key)
         if pending:
-            proposal_id = _propose(conn, project_id, prompt["id"], revision, pending, rev.revision, actor, now)
-            report["propostas"].append({"key": scene.key, "proposal_id": proposal_id, "fields": sorted(pending)})
+            proposal_id = _propose(
+                conn, project_id, prompt["id"], revision, pending, rev.revision, actor, now
+            )
+            report["propostas"].append(
+                {"key": scene.key, "proposal_id": proposal_id, "fields": sorted(pending)}
+            )
 
     record_history(
         conn, project_id, "authored_script_materialized",

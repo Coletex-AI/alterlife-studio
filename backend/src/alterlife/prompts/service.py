@@ -19,6 +19,7 @@ import sqlite3
 import uuid
 from dataclasses import dataclass, field, replace
 
+from ..authored.origin import project_origin
 from ..domain.errors import InvalidOperation, NotFound, RevisionConflict
 from ..domain.flow_capabilities import SELECTION_CEILING
 from ..domain.library import KIND_LABELS
@@ -61,7 +62,6 @@ from ..library.queries import LibraryData, blocks_by_entity_variant, cast_member
 from ..storage.approvals import decision_summary, insert_decision
 from ..storage.database import Database, dumps, utc_now
 from ..storage.history import record_history
-from ..authored.origin import project_origin
 from ..storyboard.content import content_revisions
 from ..storyboard.queries import active_blocks, build_state, decisions_by_subject, project_row
 from .flow_refs import (
@@ -123,7 +123,10 @@ def template_owned(conn: sqlite3.Connection, prompt_id: str, field_name: str) ->
             return field_name not in provenance.get(
                 "human_fields", []
             )  # campo escrito por quem criou o prompt
-        if row["change_kind"] == "proposal_accepted" and provenance.get("agent") in (READING_AGENT, AUTHORED_AGENT):
+        if row["change_kind"] == "proposal_accepted" and provenance.get("agent") in (
+            READING_AGENT,
+            AUTHORED_AGENT,
+        ):
             return True
         if row["change_kind"] == "authored_script":  # campos escritos pelo modelo a partir do roteiro autoral
             return True
@@ -958,14 +961,18 @@ def create_prompt_in(
         (
             prompt_id,
             dumps(list(ALL_FIELDS)),
-            dumps({"fields": fields.model_dump(), "text": text, "dependencies": deps.model_dump(mode="json")}),
+            dumps(
+                {"fields": fields.model_dump(), "text": text, "dependencies": deps.model_dump(mode="json")}
+            ),
             dumps(provenance),
             actor,
             now,
         ),
     )
     origin = (
-        "pelo roteiro autoral" if provenance.get("method") == "authored_script" else "pelo modelo determinístico"
+        "pelo roteiro autoral"
+        if provenance.get("method") == "authored_script"
+        else "pelo modelo determinístico"
     )
     record_history(
         conn,

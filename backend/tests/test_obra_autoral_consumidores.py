@@ -25,7 +25,6 @@ from alterlife.library.service import set_entity_blocks
 from alterlife.mcp.server import build_server
 from alterlife.storage.media import MediaStore
 from alterlife.storyboard import service as storyboard
-
 from obra_autoral_apoio import S, blocos, cena, decidir, elenco, falas, projeto_vazio, propor
 
 BASE = "http://127.0.0.1:8742"
@@ -51,7 +50,9 @@ def _fingerprint(db, project_id: str) -> dict:
         return out
 
 
-def test_rotas_get_e_leituras_do_mcp_nao_quebram_nem_abrem_midia(db, store, settings, obra, monkeypatch) -> None:
+def test_rotas_get_e_leituras_do_mcp_nao_quebram_nem_abrem_midia(
+    db, store, settings, obra, monkeypatch
+) -> None:
     opened: list[tuple[str, str]] = []
     original = MediaStore.resolve
 
@@ -64,7 +65,9 @@ def test_rotas_get_e_leituras_do_mcp_nao_quebram_nem_abrem_midia(db, store, sett
     b = blocos(db, obra.project_id)
     f = falas(db, obra.project_id)
     with db.read() as conn:
-        prompt_id = conn.execute("SELECT id FROM prompts WHERE project_id = ?", (obra.project_id,)).fetchone()[0]
+        prompt_id = conn.execute(
+            "SELECT id FROM prompts WHERE project_id = ?", (obra.project_id,)
+        ).fetchone()[0]
     values = {
         "project_id": obra.project_id, "block_id": b["c01"]["id"], "segment_id": f["f01"]["id"],
         "entity_id": obra.ids["framboesa"], "variant_id": obra.variants["manha"], "prompt_id": prompt_id,
@@ -73,7 +76,11 @@ def test_rotas_get_e_leituras_do_mcp_nao_quebram_nem_abrem_midia(db, store, sett
     client = TestClient(app, base_url=BASE)
     answers = {}
     for route in app.routes:
-        if not isinstance(route, APIRoute) or "GET" not in route.methods or not route.path.startswith("/api/"):
+        if (
+            not isinstance(route, APIRoute)
+            or "GET" not in route.methods
+            or not route.path.startswith("/api/")
+        ):
             continue
         path = re.sub(r"\{(\w+)\}", lambda m: values.get(m.group(1), str(uuid.uuid4())), route.path)
         response = client.get(path)
@@ -111,13 +118,19 @@ def test_rotas_get_e_leituras_do_mcp_nao_quebram_nem_abrem_midia(db, store, sett
 @pytest.mark.parametrize(
     "acao",
     [
-        lambda db, b, f, e: storyboard.update_block(db, b["c01"]["id"], b["c01"]["revision"], BlockPatch(title="X")),
-        lambda db, b, f, e: storyboard.update_block(db, b["c01"]["id"], b["c01"]["revision"],
-                                                    BlockPatch(source_end_us=5 * S)),  # fmt: skip
+        lambda db, b, f, e: storyboard.update_block(
+            db, b["c01"]["id"], b["c01"]["revision"], BlockPatch(title="X")
+        ),
+        lambda db, b, f, e: storyboard.update_block(
+            db, b["c01"]["id"], b["c01"]["revision"], BlockPatch(source_end_us=5 * S)
+        ),  # fmt: skip
         lambda db, b, f, e: storyboard.split_block(db, b["c01"]["id"], b["c01"]["revision"], 3 * S),
-        lambda db, b, f, e: storyboard.merge_with_next(db, b["c01"]["id"], b["c01"]["revision"], b["c02"]["id"],
-                                                       b["c02"]["revision"]),  # fmt: skip
-        lambda db, b, f, e: storyboard.update_segment(db, f["f01"]["id"], f["f01"]["revision"], SegmentPatch(text="Y")),
+        lambda db, b, f, e: storyboard.merge_with_next(
+            db, b["c01"]["id"], b["c01"]["revision"], b["c02"]["id"], b["c02"]["revision"]
+        ),  # fmt: skip
+        lambda db, b, f, e: storyboard.update_segment(
+            db, f["f01"]["id"], f["f01"]["revision"], SegmentPatch(text="Y")
+        ),
         lambda db, b, f, e: storyboard.delete_segment(db, f["f01"]["id"], f["f01"]["revision"]),
         lambda db, b, f, e: storyboard.create_segment(db, e.project_id, 2, 0, S, "Nova"),
     ],

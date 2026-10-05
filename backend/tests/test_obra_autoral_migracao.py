@@ -62,7 +62,9 @@ def _banco_v32(tmp_path: Path) -> Path:
     _insert(conn, "projects", id="p1", name="Novela", storyboard_revision=3, transcript_revision=2)
     _insert(conn, "source_media", id="m1", project_id="p1", role="original", storage="project",
             relative_path="source/video.mp4", mime_type="video/mp4", availability="available", duration_us=10_000_000)  # fmt: skip
-    for i, (start, end, deleted) in enumerate(((0, 4_000_000, 0), (4_000_000, 10_000_000, 0), (4_000_000, 6_000_000, 1))):
+    for i, (start, end, deleted) in enumerate(
+        ((0, 4_000_000, 0), (4_000_000, 10_000_000, 0), (4_000_000, 6_000_000, 1))
+    ):
         _insert(conn, "storyboard_blocks", id=f"b{i}", project_id="p1", source_media_id="m1", original_label=f"C{i}",
                 title=f"Cena {i}", source_start_us=start, source_end_us=end, observed_visual="visto",
                 narrative_inference="lido", uncertainty_notes="", boundary_kind="human_adjusted",
@@ -94,8 +96,12 @@ def _banco_v32(tmp_path: Path) -> Path:
 
 def _snapshot(conn: sqlite3.Connection) -> dict[str, list[tuple]]:
     out = {
-        "storyboard_blocks": conn.execute(f"SELECT {OLD_BLOCK_COLUMNS} FROM storyboard_blocks ORDER BY id").fetchall(),  # noqa: S608
-        "transcript_segments": conn.execute(f"SELECT {OLD_SEGMENT_COLUMNS} FROM transcript_segments ORDER BY id").fetchall(),  # noqa: S608
+        "storyboard_blocks": conn.execute(
+            f"SELECT {OLD_BLOCK_COLUMNS} FROM storyboard_blocks ORDER BY id"
+        ).fetchall(),  # noqa: S608
+        "transcript_segments": conn.execute(
+            f"SELECT {OLD_SEGMENT_COLUMNS} FROM transcript_segments ORDER BY id"
+        ).fetchall(),  # noqa: S608
     }
     for table in REFERENCING:
         out[table] = conn.execute(f"SELECT * FROM {table} ORDER BY rowid").fetchall()  # noqa: S608
@@ -124,15 +130,23 @@ def test_migracao_0033_preserva_linhas_colunas_e_chaves(tmp_path: Path) -> None:
     ):
         columns = [r[1] for r in conn.execute(f"PRAGMA table_info({table})")]  # noqa: S608
         assert columns == [c.strip() for c in old_columns.split(",")] + new_columns
-    assert conn.execute(
-        "SELECT COUNT(*) FROM storyboard_blocks WHERE planned_source_id IS NOT NULL OR scene_key IS NOT NULL"
-    ).fetchone()[0] == 0
-    assert conn.execute(
-        "SELECT COUNT(*) FROM transcript_segments WHERE planned_source_id IS NOT NULL OR line_key IS NOT NULL"
-    ).fetchone()[0] == 0
+    assert (
+        conn.execute(
+            "SELECT COUNT(*) FROM storyboard_blocks WHERE planned_source_id IS NOT NULL OR scene_key IS NOT NULL"
+        ).fetchone()[0]
+        == 0
+    )
+    assert (
+        conn.execute(
+            "SELECT COUNT(*) FROM transcript_segments WHERE planned_source_id IS NOT NULL OR line_key IS NOT NULL"
+        ).fetchone()[0]
+        == 0
+    )
     assert not conn.execute("PRAGMA foreign_key_check").fetchall()
     assert set(_references(conn)) == set(REFERENCING)
-    indexes = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'index' AND sql IS NOT NULL")}
+    indexes = {
+        r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'index' AND sql IS NOT NULL")
+    }
     assert {"blocks_by_project", "segments_by_project"} <= indexes
     triggers = conn.execute(
         "SELECT name FROM sqlite_master WHERE type IN ('trigger', 'view') AND tbl_name IN "
@@ -156,9 +170,20 @@ def test_migracao_0033_exige_exatamente_uma_origem(tmp_path: Path, table: str) -
         if table == "storyboard_blocks"
         else {"start_us": 0, "end_us": 1, "text": "f", "source_method": "roteiro", "base_state": "draft"}
     )  # fmt: skip
-    _insert(conn, table, id="ok", project_id="p1", planned_source_id="ps1", created_at="x", updated_at="x", **base)
+    _insert(
+        conn, table, id="ok", project_id="p1", planned_source_id="ps1", created_at="x", updated_at="x", **base
+    )
     with pytest.raises(sqlite3.IntegrityError):  # nenhuma origem
-        _insert(conn, table, id="nenhuma", project_id="p1", source_media_id=None, created_at="x", updated_at="x", **base)
+        _insert(
+            conn,
+            table,
+            id="nenhuma",
+            project_id="p1",
+            source_media_id=None,
+            created_at="x",
+            updated_at="x",
+            **base,
+        )
     with pytest.raises(sqlite3.IntegrityError):  # as duas
         _insert(conn, table, id="duas", project_id="p1", source_media_id="m1", planned_source_id="ps1",
                 created_at="x", updated_at="x", **base)  # fmt: skip

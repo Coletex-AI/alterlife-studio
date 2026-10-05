@@ -1,5 +1,6 @@
 import {
   ArrowLeft,
+  BookOpenText,
   ChevronDown,
   ChevronRight,
   CircleCheck,
@@ -14,6 +15,7 @@ import {
   ListChecks,
   RefreshCw,
   ScanSearch,
+  Scissors,
   TriangleAlert,
   X,
   type LucideIcon,
@@ -36,7 +38,7 @@ import { Button, Callout, cx, EmptyState, Kbd } from "../components/ui";
 import { VideoReview } from "../components/VideoReview";
 import { ProjectNav } from "../components/ProjectNav";
 import { NavLink, paths, replaceHash, useLeaveGuard, useNavigation } from "../navigation";
-import { formatDateTime, formatSeconds } from "../lib/time";
+import { formatDateTime, formatRange, formatSeconds } from "../lib/time";
 import { useResource } from "../lib/useResource";
 
 type Tab = "storyboard" | "transcricao" | "sons" | "direcao" | "historico";
@@ -97,6 +99,9 @@ function WorkbenchScreen({ projectId, initialBlockId, initialTimeUs }: Props) {
       </div>
     );
   }
+  if (workspace.project.origin_kind === "autoral") {
+    return <AuthoredStudio workspace={workspace} />;
+  }
   if (workspace.blocks.length === 0 && workspace.media.length === 0) {
     return <EmptyProject workspace={workspace} />;
   }
@@ -125,6 +130,77 @@ function Breadcrumbs({ name }: { name: string }) {
   );
 }
 
+/** Obra autoral (sem vídeo de origem): o Estúdio não tem player; mostra as cenas planejadas e leva ao Roteiro
+ * autoral, onde a estrutura muda (D-P3). Dividir também é uma revisão do roteiro. */
+function AuthoredStudio({ workspace }: { workspace: Workspace }) {
+  const { navigate } = useNavigation();
+  const overview = useResource<AdaptationOverview>(() => api.adaptationOverview(workspace.project.id), `${workspace.project.id}:resumo`);
+  const id = workspace.project.id;
+  const lines = (blockId: string) => workspace.segments.filter((s) => s.block_ids.includes(blockId)).length;
+  return (
+    <div className="page" data-testid="authored-studio">
+      <Breadcrumbs name={workspace.project.name} />
+      <header className="page-header">
+        <div>
+          <h1>{workspace.project.name}</h1>
+          <p className="page-header__lead">
+            Obra autoral, sem vídeo de origem · {workspace.blocks.length} cenas · {formatSeconds(workspace.project.duration_us ?? 0)} s planejados ·{" "}
+            {workspace.project.aspect_ratio}
+          </p>
+        </div>
+      </header>
+      <ProjectNav projectId={id} area="estudio" overview={overview.data} />
+      <Callout tone="info" title="As cenas vêm do Roteiro autoral aprovado.">
+        <p>
+          Não há vídeo para tocar. Para mudar uma cena, uma fala, a ordem ou a duração, ou para dividir e unir cenas, proponha uma revisão no Roteiro
+          autoral.
+        </p>
+        <div className="callout__actions">
+          <Button size="sm" variant="primary" icon={BookOpenText} onClick={() => void navigate(paths.script(id))}>
+            Abrir o Roteiro autoral
+          </Button>
+        </div>
+      </Callout>
+      <div className="ws-table-wrap">
+        <table className="ws-table" aria-label="Cenas planejadas">
+          <thead>
+            <tr>
+              <th style={{ width: 60 }}>Cena</th>
+              <th>Título</th>
+              <th style={{ width: 130 }}>Na obra</th>
+              <th style={{ width: 80 }}>Duração</th>
+              <th style={{ width: 60 }}>Falas</th>
+              <th style={{ textAlign: "right" }}>Ação</th>
+            </tr>
+          </thead>
+          <tbody>
+            {workspace.blocks.map((block) => (
+              <tr key={block.id} data-testid="authored-studio-scene">
+                <td>
+                  <strong>{String(block.position).padStart(2, "0")}</strong>
+                  <span className="ws-table__sub">{block.scene_key}</span>
+                </td>
+                <td>{block.title}</td>
+                <td className="mono">{formatRange(block.source_start_us, block.source_end_us)}</td>
+                <td className="mono">{formatSeconds(block.source_end_us - block.source_start_us)} s</td>
+                <td>{lines(block.id)}</td>
+                <td style={{ textAlign: "right" }}>
+                  <Button size="sm" onClick={() => void navigate(paths.scene(id, block.id))}>
+                    Abrir área
+                  </Button>{" "}
+                  <Button size="sm" icon={Scissors} onClick={() => void navigate(paths.script(id, block.scene_key ?? undefined))}>
+                    Dividir no Roteiro autoral
+                  </Button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
 function EmptyProject({ workspace }: { workspace: Workspace }) {
   const { navigate } = useNavigation();
   const overview = useResource<AdaptationOverview>(() => api.adaptationOverview(workspace.project.id), `${workspace.project.id}:resumo`);
@@ -144,14 +220,19 @@ function EmptyProject({ workspace }: { workspace: Workspace }) {
         icon={Download}
         title="Projeto vazio."
         actions={
-          <Button variant="primary" icon={Download} onClick={() => void navigate(paths.newProject({ targetProjectId: workspace.project.id }))}>
-            Importar um pacote neste projeto
-          </Button>
+          <>
+            <Button variant="primary" icon={BookOpenText} onClick={() => void navigate(paths.script(workspace.project.id))}>
+              Começar o roteiro autoral
+            </Button>
+            <Button icon={Download} onClick={() => void navigate(paths.newProject({ targetProjectId: workspace.project.id }))}>
+              Importar um pacote neste projeto
+            </Button>
+          </>
         }
       >
         <p>
-          Ainda não há vídeo, blocos nem falas. Este projeto recebe um pacote; para começar por um vídeo do computador ou por um
-          link público, crie um <NavLink to={paths.newProject()}>novo projeto</NavLink>. A Biblioteca já pode ser cadastrada.
+          Ainda não há vídeo, cenas nem falas. Para uma obra autoral, cadastre o elenco na Biblioteca e escreva o roteiro autoral; para partir de um
+          vídeo, importe um pacote neste projeto (ou crie um <NavLink to={paths.newProject()}>novo projeto</NavLink> a partir de um vídeo ou link).
         </p>
       </EmptyState>
     </div>

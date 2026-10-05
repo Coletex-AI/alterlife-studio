@@ -121,7 +121,8 @@ def storyboard_coverage(conn: sqlite3.Connection, block_rows: list[sqlite3.Row])
     media = conn.execute(
         "SELECT duration_us FROM source_media WHERE id = ?", (block_rows[0]["source_media_id"],)
     ).fetchone()
-    if media is None and "planned_source_id" in block_rows[0].keys() and block_rows[0]["planned_source_id"]:
+    # sqlite3.Row: “in row” procura entre os VALORES; as colunas estão em .keys() (banco antes da 0033 não as tem).
+    if media is None and "planned_source_id" in block_rows[0].keys() and block_rows[0]["planned_source_id"]:  # noqa: SIM118
         # Obra autoral: a partição vai de 0 à duração planejada (soma das cenas).
         media = conn.execute(
             "SELECT duration_us FROM planned_sources WHERE id = ?", (block_rows[0]["planned_source_id"],)
@@ -182,7 +183,7 @@ def build_state(conn: sqlite3.Connection, project: sqlite3.Row) -> StoryboardSta
                 transcript_segment_ids=links[row["id"]],
                 review=review,
                 updated_at=row["updated_at"],
-                scene_key=row["scene_key"] if "scene_key" in row.keys() else None,
+                scene_key=row["scene_key"] if "scene_key" in row.keys() else None,  # noqa: SIM118 - sqlite3.Row
             )
         )
 
@@ -209,7 +210,7 @@ def build_state(conn: sqlite3.Connection, project: sqlite3.Row) -> StoryboardSta
                 block_ids=owners,
                 crosses_boundary=len(owners) > 1,
                 updated_at=row["updated_at"],
-                line_key=row["line_key"] if "line_key" in row.keys() else None,
+                line_key=row["line_key"] if "line_key" in row.keys() else None,  # noqa: SIM118 - sqlite3.Row
             )
         )
 

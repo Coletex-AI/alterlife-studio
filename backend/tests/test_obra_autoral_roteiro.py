@@ -10,7 +10,6 @@ from alterlife.domain.errors import InvalidOperation, RevisionConflict
 from alterlife.domain.library import EntityPatch
 from alterlife.imports.pilot import import_pilot
 from alterlife.library.service import update_entity
-
 from obra_autoral_apoio import S, cena, decidir, elenco, fontes, projeto_vazio, propor
 
 
@@ -38,7 +37,9 @@ def test_propor_no_projeto_vazio_grava_proposta_autoria_e_fontes(db, base) -> No
 
 def test_fonte_mudada_entre_leitura_e_proposta_e_recusada(db, store, base) -> None:
     lidas = fontes(db, base.project_id)
-    entity = update_entity(db, store, base.ids["entrada"], 1, EntityPatch(identity_spec="Outra fachada."), "Coletex")
+    entity = update_entity(
+        db, store, base.ids["entrada"], 1, EntityPatch(identity_spec="Outra fachada."), "Coletex"
+    )
     assert entity.revision == 2
     with pytest.raises(InvalidOperation) as exc:
         propor(db, base, [cena(base, "A", 6)], sources=lidas)
@@ -50,7 +51,9 @@ def test_fonte_citada_sem_leitura_e_recusada(db, base) -> None:
     lidas = [s for s in fontes(db, base.project_id) if s["ref_id"] != base.ids["caixa"]]
     with pytest.raises(InvalidOperation) as exc:
         propor(db, base, [cena(base, "A", 6)], sources=lidas)
-    assert exc.value.code == "authored_sources_changed" and "não está entre as fontes lidas" in exc.value.message
+    assert (
+        exc.value.code == "authored_sources_changed" and "não está entre as fontes lidas" in exc.value.message
+    )
 
 
 @pytest.mark.parametrize(
@@ -59,14 +62,42 @@ def test_fonte_citada_sem_leitura_e_recusada(db, base) -> None:
         (lambda e: [cena(e, "Longa demais", 21)], None),  # pydantic: 1–20 s
         (lambda e: [cena(e, f"C{i}", 20) for i in range(10)], "total_too_long"),
         (lambda e: [cena(e, "Fala fora", 6, [("Oi", 5.5, 6.5)])], "line_outside_scene"),
-        (lambda e: [cena(e, "Locutor fora", 6, lines=[{"speaker_entity_id": e.ids["ameixa"], "text": "Oi",
-                                                         "start_us": 0, "end_us": S}])], "speaker_outside_cast"),  # fmt: skip
+        (
+            lambda e: [
+                cena(
+                    e,
+                    "Locutor fora",
+                    6,
+                    lines=[{"speaker_entity_id": e.ids["ameixa"], "text": "Oi", "start_us": 0, "end_us": S}],
+                )
+            ],
+            "speaker_outside_cast",
+        ),  # fmt: skip
         (lambda e: [cena(e, "Mesmo locutor", 6, [("Um", 0, 2), ("Dois", 1, 3)])], "line_overlap"),
         (lambda e: [cena(e, "Chave inventada", 6, key="c07")], "scene_key_invalid"),
-        (lambda e: [cena(e, "Cenário errado", 6, setting={"entity_id": e.ids["caixa"], "variant_id": None})], "wrong_kind"),
-        (lambda e: [cena(e, "Aparência alheia", 6, setting={"entity_id": e.ids["cozinha"],
-                                                            "variant_id": e.variants["manha"]})], "variant_mismatch"),  # fmt: skip
-        (lambda e: [cena(e, "Repetido", 6, props=[{"entity_id": e.ids["caixa"]}, {"entity_id": e.ids["caixa"]}])], "duplicate_item"),
+        (
+            lambda e: [
+                cena(e, "Cenário errado", 6, setting={"entity_id": e.ids["caixa"], "variant_id": None})
+            ],
+            "wrong_kind",
+        ),
+        (
+            lambda e: [
+                cena(
+                    e,
+                    "Aparência alheia",
+                    6,
+                    setting={"entity_id": e.ids["cozinha"], "variant_id": e.variants["manha"]},
+                )
+            ],
+            "variant_mismatch",
+        ),  # fmt: skip
+        (
+            lambda e: [
+                cena(e, "Repetido", 6, props=[{"entity_id": e.ids["caixa"]}, {"entity_id": e.ids["caixa"]}])
+            ],
+            "duplicate_item",
+        ),
     ],
 )
 def test_validacoes_recusam_sem_gravar(db, base, ajuste, code) -> None:

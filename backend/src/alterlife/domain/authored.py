@@ -82,7 +82,9 @@ class PlannedLine(BaseModel):
     @model_validator(mode="after")
     def _speaker(self) -> PlannedLine:
         if (self.speaker_entity_id is None) == (self.speaker_label is None):
-            raise ValueError("informe o locutor: um personagem do elenco (speaker_entity_id) ou um rótulo livre")
+            raise ValueError(
+                "informe o locutor: um personagem do elenco (speaker_entity_id) ou um rótulo livre"
+            )
         if self.end_us - self.start_us < MIN_LINE_US:
             raise ValueError("a fala precisa ter pelo menos 0,01 s")
         return self
@@ -146,7 +148,9 @@ class AuthoredSourceRef(BaseModel):
     kind: SourceKind
     ref_id: str = Field(min_length=1, max_length=200)
     revision: int = Field(ge=1)
-    state: str | None = Field(default=None, max_length=40, description="Estado lido. Sem ele, a leitura não vale.")
+    state: str | None = Field(
+        default=None, max_length=40, description="Estado lido. Sem ele, a leitura não vale."
+    )
     decision_id: str | None = Field(default=None, max_length=200)
 
 
@@ -213,12 +217,18 @@ OriginKind = Literal["video", "autoral", "vazio"]
 class AuthoredScriptView(BaseModel):
     project_id: str
     origin_kind: OriginKind
-    current: AuthoredScriptRevision | None = Field(description="A revisão mais nova (proposta, aprovada ou recusada).")
-    approved: AuthoredScriptRevision | None = Field(description="A aprovada mais nova (a que está materializada).")
+    current: AuthoredScriptRevision | None = Field(
+        description="A revisão mais nova (proposta, aprovada ou recusada)."
+    )
+    approved: AuthoredScriptRevision | None = Field(
+        description="A aprovada mais nova (a que está materializada)."
+    )
     shown: AuthoredScriptRevision | None = Field(
         description="A mostrada: a mais nova, ou a aprovada anterior quando a mais nova foi recusada."
     )
-    changes: list[AuthoredSourceChange] = Field(description="Fontes da mais nova que mudaram desde a proposta.")
+    changes: list[AuthoredSourceChange] = Field(
+        description="Fontes da mais nova que mudaram desde a proposta."
+    )
     needs_review: bool
     shown_changes: list[AuthoredSourceChange] = Field(default_factory=list)
     shown_needs_review: bool = False

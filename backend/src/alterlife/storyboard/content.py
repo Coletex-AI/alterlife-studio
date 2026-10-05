@@ -46,5 +46,7 @@ def content_revisions(conn: sqlite3.Connection, project_id: str) -> dict[str, in
         retimed[r["block_id"]].add(r["revision"])
     return {
         r["id"]: _walk_back(r["revision"], retimed.get(r["id"], set()))
-        for r in conn.execute("SELECT id, revision FROM storyboard_blocks WHERE project_id = ?", (project_id,))
+        for r in conn.execute(
+            "SELECT id, revision FROM storyboard_blocks WHERE project_id = ?", (project_id,)
+        )
     }

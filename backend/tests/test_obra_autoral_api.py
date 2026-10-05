@@ -17,7 +17,12 @@ def client(settings):
 
 
 def _item(client, project_id, kind, name, approve=True):
-    body = {"kind": kind, "name": name, "identity_spec": f"{name}, identidade.", "style_spec": "3D de bonequinho."}
+    body = {
+        "kind": kind,
+        "name": name,
+        "identity_spec": f"{name}, identidade.",
+        "style_spec": "3D de bonequinho.",
+    }
     entity = client.post(f"/api/projects/{project_id}/library/entities", json=body).json()
     if approve:
         r = client.post("/api/approvals", json={"subject_type": "library_entity", "subject_id": entity["id"],
@@ -53,7 +58,9 @@ def test_roteiro_autoral_pela_api(client) -> None:
     bad = {**body, "expected_revision": 1, "scenes": [_scene([framboesa], framboesa)]}
     r = client.post(f"/api/projects/{pid}/authored-script", json=bad)
     assert r.status_code == 422 and r.json()["detail"]["code"] == "wrong_kind"
-    r = client.post(f"/api/projects/{pid}/authored-script/decision", json={"expected_revision": 1, "decision": "approved"})
+    r = client.post(
+        f"/api/projects/{pid}/authored-script/decision", json={"expected_revision": 1, "decision": "approved"}
+    )
     assert r.status_code == 200, r.text
     assert r.json()["origin_kind"] == "autoral" and r.json()["current"]["materialized_at"]
     ws = client.get(f"/api/projects/{pid}").json()

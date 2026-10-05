@@ -16,6 +16,7 @@ import sqlite3
 import uuid
 from dataclasses import dataclass
 
+from ..authored.origin import ensure_not_authored
 from ..domain.errors import InvalidOperation, NotFound, RevisionConflict
 from ..domain.models import (
     MIN_BLOCK_US,
@@ -40,7 +41,6 @@ from ..domain.revisions import (
     derive_item_review,
     is_repeated_decision,
 )
-from ..authored.origin import ensure_not_authored
 from ..domain.timecode import format_seconds_ptbr
 from ..library.service import copy_block_links, move_block_links
 from ..projects.service import record_history

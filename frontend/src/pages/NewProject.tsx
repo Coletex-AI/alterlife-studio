@@ -1,6 +1,7 @@
 import {
   ArrowLeft,
   ArrowRight,
+  BookOpenText,
   CircleCheck,
   Clapperboard,
   Copy,
@@ -12,6 +13,7 @@ import {
   Link2,
   Package,
   RefreshCw,
+  Users,
 } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api, errorMessage } from "../api/client";
@@ -524,14 +526,18 @@ export function NewProject({ targetProjectId, initialPackageId, onOpen }: Props)
                 <h2 id="wizard-step" ref={heading} tabIndex={-1} className="wizard__title">
                   Projeto “{result.project.name}” criado
                 </h2>
-                <p className="muted">Ele ainda está vazio. O próximo passo é importar um pacote para dentro dele.</p>
+                <p className="muted">
+                  Ele ainda está vazio. Para uma obra autoral (sem vídeo de origem), cadastre o elenco na Biblioteca e escreva o roteiro autoral; para
+                  partir de um vídeo, importe um pacote.
+                </p>
                 <div className="wizard__footer wizard__footer--center">
-                  <Button onClick={() => onOpen(result.project.id)}>Abrir projeto</Button>
-                  <Button
-                    variant="primary"
-                    icon={Download}
-                    onClick={() => void navigate(paths.newProject({ targetProjectId: result.project.id }))}
-                  >
+                  <Button icon={Users} onClick={() => void navigate(paths.library(result.project.id))}>
+                    Cadastrar a Biblioteca
+                  </Button>
+                  <Button variant="primary" icon={BookOpenText} onClick={() => void navigate(paths.script(result.project.id))}>
+                    Começar o roteiro autoral
+                  </Button>
+                  <Button icon={Download} onClick={() => void navigate(paths.newProject({ targetProjectId: result.project.id }))}>
                     Importar um pacote agora
                   </Button>
                 </div>

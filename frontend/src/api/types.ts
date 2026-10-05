@@ -78,7 +78,11 @@ export interface ProjectSummary {
   storyboard_state?: ReviewState | null;
   transcript_state?: ReviewState | null;
   cover_frame_id?: string | null;
+  /** video: há mídia de origem; autoral: obra autoral com roteiro aprovado; vazio: nenhuma das duas. */
+  origin_kind?: OriginKind;
 }
+
+export type OriginKind = "video" | "autoral" | "vazio";
 
 export interface MediaInfo {
   id: string;
@@ -133,6 +137,8 @@ export interface BlockView {
   transcript_segment_ids: string[];
   review: ReviewInfo;
   updated_at: string;
+  /** Chave estável da cena no roteiro autoral (obra autoral). */
+  scene_key?: string | null;
 }
 
 export interface SegmentView {
@@ -149,6 +155,8 @@ export interface SegmentView {
   block_ids: string[];
   crosses_boundary: boolean;
   updated_at: string;
+  /** Chave estável da fala no roteiro autoral (obra autoral). */
+  line_key?: string | null;
 }
 
 export interface ImportInfo {
@@ -2795,4 +2803,112 @@ export interface ImageResult {
   actor: string;
   created_at: string;
   stages: ResultStages;
+}
+
+// ---------------------------------------------------------------- obra autoral (roteiro autoral)
+
+export interface AuthoredItemRef {
+  entity_id: string;
+  variant_id?: string | null;
+}
+
+export interface AuthoredActing {
+  entity_id: string;
+  visible: string;
+  emotion: string;
+}
+
+export interface AuthoredLine {
+  key: string | null;
+  speaker_entity_id: string | null;
+  speaker_label: string | null;
+  text: string;
+  start_us: number;
+  end_us: number;
+}
+
+export interface AuthoredScene {
+  key: string | null;
+  title: string;
+  planned_duration_us: number;
+  where: string;
+  what: string;
+  starts: string;
+  ends: string;
+  acting: AuthoredActing[];
+  objects: string;
+  camera: string;
+  cast: AuthoredItemRef[];
+  setting: AuthoredItemRef | null;
+  props: AuthoredItemRef[];
+  derived_from: string[];
+  lines: AuthoredLine[];
+}
+
+export interface AuthoredStory {
+  title: string;
+  logline: string;
+  synopsis: string;
+  cast: AuthoredItemRef[];
+}
+
+export interface AuthoredSource {
+  kind: "identidade" | "aparencia";
+  ref_id: string;
+  revision: number;
+  label: string;
+  state?: string | null;
+  state_label?: string | null;
+  decision_id?: string | null;
+}
+
+export interface AuthoredSourceChange {
+  kind: "revisao" | "estado" | "retirado" | "nao_lido";
+  source_kind: "identidade" | "aparencia";
+  ref_id: string;
+  label: string;
+  recorded_revision?: number | null;
+  current_revision?: number | null;
+  message: string;
+}
+
+export interface AuthoredScriptRevision {
+  revision: number;
+  story: AuthoredStory;
+  scenes: AuthoredScene[];
+  total_us: number;
+  sources: AuthoredSource[];
+  author: string;
+  author_kind: "human" | "agent";
+  note?: string | null;
+  created_at: string;
+  status: "proposed" | "approved" | "rejected";
+  status_label: string;
+  decided_by?: string | null;
+  decided_kind?: "human" | "agent" | null;
+  decided_at?: string | null;
+  decision_note?: string | null;
+  materialized_at?: string | null;
+}
+
+export interface AuthoredScriptView {
+  project_id: string;
+  origin_kind: OriginKind;
+  current: AuthoredScriptRevision | null;
+  approved: AuthoredScriptRevision | null;
+  shown: AuthoredScriptRevision | null;
+  changes: AuthoredSourceChange[];
+  needs_review: boolean;
+  shown_changes: AuthoredSourceChange[];
+  shown_needs_review: boolean;
+  current_sources: AuthoredSource[];
+  revisions: AuthoredScriptRevision[];
+}
+
+export interface AuthoredScriptProposeBody {
+  expected_revision: number;
+  story: AuthoredStory;
+  scenes: AuthoredScene[];
+  sources_read: AuthoredSource[];
+  note?: string | null;
 }

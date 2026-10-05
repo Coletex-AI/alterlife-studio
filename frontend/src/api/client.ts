@@ -1,6 +1,8 @@
 // Cliente da API local. Erros do servidor chegam como { detail: { code, message, ... } }.
 import type {
   AdaptationOverview,
+  AuthoredScriptProposeBody,
+  AuthoredScriptView,
   AdaptationRole,
   AdaptationView,
   AppearanceChoice,
@@ -328,6 +330,11 @@ export const api = {
     }),
   listFlowMedia: (projectId: string, sha256?: string) =>
     request<FlowMedia[]>("GET", `/api/projects/${enc(projectId)}/flow-media${sha256 ? `?sha256=${enc(sha256)}` : ""}`),
+  authoredScript: (projectId: string) => request<AuthoredScriptView>("GET", `/api/projects/${enc(projectId)}/authored-script`),
+  proposeAuthoredScript: (projectId: string, body: AuthoredScriptProposeBody) =>
+    request<AuthoredScriptView>("POST", `/api/projects/${enc(projectId)}/authored-script`, body),
+  decideAuthoredScript: (projectId: string, body: { expected_revision: number; decision: "approved" | "rejected"; note?: string | null }) =>
+    request<AuthoredScriptView>("POST", `/api/projects/${enc(projectId)}/authored-script/decision`, body),
   storySynopsis: (projectId: string) => request<StorySynopsisView>("GET", `/api/projects/${enc(projectId)}/story-synopsis`),
   proposeStorySynopsis: (projectId: string, body: { expected_revision: number; logline: string; synopsis: string; source_map: SynopsisExcerpt[]; note?: string | null }) =>
     request<StorySynopsisView>("POST", `/api/projects/${enc(projectId)}/story-synopsis`, body),

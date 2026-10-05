@@ -131,7 +131,7 @@ function Shell() {
           ) : route.area === "esteira" ? (
             <PipelinePage key={route.projectId} projectId={route.projectId} />
           ) : route.area === "roteiro" ? (
-            <ScriptOverviewPage key={route.projectId} projectId={route.projectId} />
+            <ScriptOverviewPage key={route.projectId} projectId={route.projectId} splitKey={route.splitKey} />
           ) : route.area === "cena" ? (
             <ScenePage key={route.projectId} projectId={route.projectId} blockId={route.blockId} />
           ) : route.area === "historia" ? (

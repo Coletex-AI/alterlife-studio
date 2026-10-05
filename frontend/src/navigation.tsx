@@ -30,6 +30,8 @@ export type Route =
       step?: LibraryStep;
       /** Biblioteca aberta a partir de uma cena em Prompts: o bloco para onde voltar. */
       backBlockId?: string;
+      /** Roteiro autoral: cena a dividir (vinda do Estúdio da obra autoral). */
+      splitKey?: string;
       /** Fila do Flow: pacote de imagens e itens já escolhidos (“Gerar no Flow”). */
       packId?: string;
       itemCodes?: string[];
@@ -61,8 +63,11 @@ export function parseHash(hash: string): Route {
   }
   const pipeline = new RegExp(`^#/projeto/(${UUID})/esteira$`).exec(hash);
   if (pipeline?.[1]) return { page: "project", projectId: pipeline[1], area: "esteira" };
-  const script = new RegExp(`^#/projeto/(${UUID})/roteiro$`).exec(hash);
-  if (script?.[1]) return { page: "project", projectId: script[1], area: "roteiro" };
+  const script = new RegExp(`^#/projeto/(${UUID})/roteiro(?:\\?(.*))?$`).exec(hash);
+  if (script?.[1]) {
+    const split = new URLSearchParams(script[2] ?? "").get("dividir");
+    return { page: "project", projectId: script[1], area: "roteiro", splitKey: split && /^c\d{2,4}$/.test(split) ? split : undefined };
+  }
   const story = new RegExp(`^#/projeto/(${UUID})/historia$`).exec(hash);
   if (story?.[1]) return { page: "project", projectId: story[1], area: "historia" };
   const queue = new RegExp(`^#/projeto/(${UUID})/fila(?:\\?(.*))?$`).exec(hash);
@@ -121,7 +126,7 @@ export const paths = {
   story: (id: string) => `#/projeto/${id}/historia`,
   pipeline: (id: string) => `#/projeto/${id}/esteira`,
   /** Visão Geral do Roteiro: todas as cenas numa tabela, com filtros, para abrir a Área de Trabalho de uma cena. */
-  script: (id: string) => `#/projeto/${id}/roteiro`,
+  script: (id: string, splitKey?: string) => `#/projeto/${id}/roteiro${splitKey ? `?dividir=${splitKey}` : ""}`,
   /** Tela da cena: roteiro de produção, elenco e referências, falas e o próximo passo de UMA cena. */
   scene: (id: string, blockId?: string | null) => `#/projeto/${id}/cena${blockId ? `/${blockId}` : ""}`,
   library: (id: string) => `#/projeto/${id}/biblioteca`,

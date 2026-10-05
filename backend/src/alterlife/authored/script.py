@@ -20,7 +20,6 @@ from ..domain.authored import (
     AuthoredScriptView,
     AuthoredSource,
     AuthoredSourceChange,
-    AuthoredSourceRef,
     AuthoredStory,
     ItemRef,
     PlannedScene,
@@ -49,7 +48,9 @@ def _source(kind: str, ref_id: str, revision: int, label: str, review: ReviewInf
     )  # fmt: skip
 
 
-def library_sources(lib: LibraryData, entity_ids: set[str] | None = None, variant_ids: set[str] | None = None):
+def library_sources(
+    lib: LibraryData, entity_ids: set[str] | None = None, variant_ids: set[str] | None = None
+):
     """Cadastro e aparências com versão, estado e decisão de agora (de todos os itens ativos, ou só dos citados)."""
     out: list[AuthoredSource] = []
     for entity_id, row in lib.entities.items():
@@ -59,7 +60,9 @@ def library_sources(lib: LibraryData, entity_ids: set[str] | None = None, varian
         out.append(_source("identidade", entity_id, row["revision"], f"Cadastro do {word} “{row['name']}”",
                            lib.entity_review(entity_id)))  # fmt: skip
         for variant_id, variant in lib.variants.items():
-            if variant["entity_id"] != entity_id or (variant_ids is not None and variant_id not in variant_ids):
+            if variant["entity_id"] != entity_id or (
+                variant_ids is not None and variant_id not in variant_ids
+            ):
                 continue
             out.append(_source("aparencia", variant_id, variant["revision"],
                                f"Aparência “{variant['name']}” de “{row['name']}”", lib.variant_review(variant_id)))  # fmt: skip
@@ -73,7 +76,9 @@ def cited_items(story: AuthoredStory, scenes: list[PlannedScene]) -> tuple[set[s
     return {r.entity_id for r in refs}, {r.variant_id for r in refs if r.variant_id}
 
 
-def source_changes(recorded: list[AuthoredSource], current: list[AuthoredSource]) -> list[AuthoredSourceChange]:
+def source_changes(
+    recorded: list[AuthoredSource], current: list[AuthoredSource]
+) -> list[AuthoredSourceChange]:
     """Fontes que mudaram desde a leitura: outra revisão; mesma revisão com outro estado ou outra decisão (FD1/FD2);
     fonte que deixou de existir. Fonte citada e não lida aparece como “não lida”."""
     now = {(s.kind, s.ref_id): s for s in current}
@@ -176,7 +181,9 @@ def _fail(message: str, code: str, **details) -> InvalidOperation:
 def _check_item(lib: LibraryData, ref: ItemRef, kind: str, where: str) -> None:
     row = lib.entities.get(ref.entity_id)
     if row is None:
-        raise _fail(f"{where}: item {ref.entity_id} não existe, não está ativo ou é de outro projeto.", "unknown_item")
+        raise _fail(
+            f"{where}: item {ref.entity_id} não existe, não está ativo ou é de outro projeto.", "unknown_item"
+        )
     if row["kind"] != kind:
         raise _fail(
             f"{where}: “{row['name']}” é {KIND_WORDS[row['kind']]}, não {KIND_WORDS[kind]}.", "wrong_kind"
@@ -184,7 +191,9 @@ def _check_item(lib: LibraryData, ref: ItemRef, kind: str, where: str) -> None:
     if ref.variant_id is not None:
         variant = lib.variants.get(ref.variant_id)
         if variant is None or variant["entity_id"] != ref.entity_id:
-            raise _fail(f"{where}: a aparência {ref.variant_id} não é de “{row['name']}”.", "variant_mismatch")
+            raise _fail(
+                f"{where}: a aparência {ref.variant_id} não é de “{row['name']}”.", "variant_mismatch"
+            )
 
 
 def _used_keys(conn: sqlite3.Connection, project_id: str) -> tuple[set[str], set[str]]:
@@ -221,7 +230,10 @@ def validate_and_key(
         _check_item(lib, ref, "character", f"Elenco da história, item {i + 1}")
     total = sum(s.planned_duration_us for s in data.scenes)
     if total > MAX_TOTAL_US:
-        raise _fail(f"A obra soma {total / 1e6:.1f} s; o máximo desta fase é {MAX_TOTAL_US / 1e6:.0f} s.", "total_too_long")
+        raise _fail(
+            f"A obra soma {total / 1e6:.1f} s; o máximo desta fase é {MAX_TOTAL_US / 1e6:.0f} s.",
+            "total_too_long",
+        )
     used_scenes, used_lines = _used_keys(conn, project_id)
     base_scenes = {s.key for b in bases for s in b.scenes}
     base_lines = {line.key for b in bases for s in b.scenes for line in s.lines}
@@ -233,7 +245,10 @@ def validate_and_key(
         where = f"Cena {number} (“{scene.title}”)"
         if scene.key is not None:
             if not SCENE_KEY.match(scene.key):
-                raise _fail(f"{where}: chave “{scene.key}” inválida (use a que o estúdio deu, ou null).", "scene_key_invalid")
+                raise _fail(
+                    f"{where}: chave “{scene.key}” inválida (use a que o estúdio deu, ou null).",
+                    "scene_key_invalid",
+                )
             if scene.key in seen_scenes:
                 raise _fail(f"{where}: a chave {scene.key} aparece em duas cenas.", "scene_key_invalid")
             if scene.key not in base_scenes:
@@ -246,7 +261,10 @@ def validate_and_key(
             seen_scenes.add(scene.key)
         for origin in scene.derived_from:
             if origin not in base_scenes:
-                raise _fail(f"{where}: derived_from cita {origin}, que não está na revisão anterior.", "unknown_origin")
+                raise _fail(
+                    f"{where}: derived_from cita {origin}, que não está na revisão anterior.",
+                    "unknown_origin",
+                )
         cast_ids = [r.entity_id for r in scene.cast]
         for i, ref in enumerate(scene.cast):
             _check_item(lib, ref, "character", f"{where}, elenco {i + 1}")
@@ -254,12 +272,18 @@ def validate_and_key(
             _check_item(lib, scene.setting, "setting", f"{where}, cenário")
         for i, ref in enumerate(scene.props):
             _check_item(lib, ref, "prop", f"{where}, objeto {i + 1}")
-        items = cast_ids + [r.entity_id for r in scene.props] + ([scene.setting.entity_id] if scene.setting else [])
+        items = (
+            cast_ids
+            + [r.entity_id for r in scene.props]
+            + ([scene.setting.entity_id] if scene.setting else [])
+        )
         if len(items) != len(set(items)):
             raise _fail(f"{where}: o mesmo item aparece duas vezes na cena.", "duplicate_item")
         for note in scene.acting:
             if note.entity_id not in cast_ids:
-                raise _fail(f"{where}: a atuação cita quem não está no elenco da cena.", "acting_outside_cast")
+                raise _fail(
+                    f"{where}: a atuação cita quem não está no elenco da cena.", "acting_outside_cast"
+                )
         duration = scene.planned_duration_us
         by_speaker: dict[str, list[tuple[int, int]]] = {}
         for j, line in enumerate(scene.lines, start=1):
@@ -270,11 +294,16 @@ def validate_and_key(
                     "line_outside_scene",
                 )
             if line.speaker_entity_id is not None and line.speaker_entity_id not in cast_ids:
-                raise _fail(f"{where}, fala {j}: o locutor precisa ser um personagem do elenco da cena.", "speaker_outside_cast")
+                raise _fail(
+                    f"{where}, fala {j}: o locutor precisa ser um personagem do elenco da cena.",
+                    "speaker_outside_cast",
+                )
             who = line.speaker_entity_id or f"rótulo:{line.speaker_label.casefold()}"
             for start, end in by_speaker.get(who, []):
                 if line.start_us < end and line.end_us > start:
-                    raise _fail(f"{where}, fala {j}: o mesmo locutor fala duas vezes ao mesmo tempo.", "line_overlap")
+                    raise _fail(
+                        f"{where}, fala {j}: o mesmo locutor fala duas vezes ao mesmo tempo.", "line_overlap"
+                    )
             by_speaker.setdefault(who, []).append((line.start_us, line.end_us))
             if line.key is not None:
                 if not LINE_KEY.match(line.key) or line.key in seen_lines or line.key not in base_lines:
@@ -309,7 +338,8 @@ def propose_script(
         project_row(conn, project_id)
         if project_origin(conn, project_id) == "video":
             raise _fail(
-                "Este projeto tem vídeo de origem: o roteiro autoral é só para projetos sem vídeo.", "project_has_media"
+                "Este projeto tem vídeo de origem: o roteiro autoral é só para projetos sem vídeo.",
+                "project_has_media",
             )
         rows = script_rows(conn, project_id)
         latest = rows[0]["revision"] if rows else 0

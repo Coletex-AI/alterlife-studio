@@ -16,6 +16,7 @@ import { useResource } from "../../lib/useResource";
 import { paths, useNavigation } from "../../navigation";
 import { PRODUCTION, pad } from "../pipeline/shared";
 import { FILTERS, OPERATION_ORDER, PRODUCTION_TONE, castOf, durationUs, flowOf, matches, occurrenceTone, sequencesOf, settingOf, type FilterKey, type SceneSequence } from "./sceneInfo";
+import { AuthoredScript } from "./AuthoredScript";
 import { ScriptReading } from "./ScriptReading";
 import { StoryOpening } from "./StoryOpening";
 
@@ -33,18 +34,20 @@ function savedState(projectId: string): { filter: FilterKey; scroll: number; vie
   }
 }
 
-export function ScriptOverviewPage({ projectId }: { projectId: string }) {
+export function ScriptOverviewPage({ projectId, splitKey }: { projectId: string; splitKey?: string }) {
   const { navigate } = useNavigation();
-  const ws = useResource(() => api.getProject(projectId), `${projectId}:roteiro-ws`);
+  // Obra autoral: aprovar o roteiro autoral cria/atualiza as cenas; a versão faz as leituras abaixo recarregarem.
+  const [version, setVersion] = useState(0);
+  const ws = useResource(() => api.getProject(projectId), `${projectId}:roteiro-ws:${version}`);
   // A Esteira primeiro: em paralelo, os pedidos disputam a CPU do servidor e a página demora mais (ver lib/afterFirst).
   const first = useMemo(() => gate(), [projectId]);
-  const pipeline = useResource(() => api.pipeline(projectId).finally(first.open), `${projectId}:roteiro-esteira`);
-  const board = useResource(() => first.wait.then(() => api.promptsBoard(projectId)), `${projectId}:roteiro-prompts`);
-  const narrative = useResource(() => first.wait.then(() => api.narrative(projectId)), `${projectId}:roteiro-leitura`);
-  const occurrences = useResource(() => first.wait.then(() => api.flowOccurrences(projectId)).catch(() => null), `${projectId}:roteiro-flow`);
-  const synopsis = useResource(() => first.wait.then(() => api.storySynopsis(projectId)).catch(() => null), `${projectId}:roteiro-sinopse`);
-  const adaptation = useResource(() => first.wait.then(() => api.adaptationRoles(projectId)).catch(() => null), `${projectId}:roteiro-adaptacao`);
-  const library = useResource(() => first.wait.then(() => api.getLibrary(projectId)).catch(() => null), `${projectId}:roteiro-biblioteca`);
+  const pipeline = useResource(() => api.pipeline(projectId).finally(first.open), `${projectId}:roteiro-esteira:${version}`);
+  const board = useResource(() => first.wait.then(() => api.promptsBoard(projectId)), `${projectId}:roteiro-prompts:${version}`);
+  const narrative = useResource(() => first.wait.then(() => api.narrative(projectId)), `${projectId}:roteiro-leitura:${version}`);
+  const occurrences = useResource(() => first.wait.then(() => api.flowOccurrences(projectId)).catch(() => null), `${projectId}:roteiro-flow:${version}`);
+  const synopsis = useResource(() => first.wait.then(() => api.storySynopsis(projectId)).catch(() => null), `${projectId}:roteiro-sinopse:${version}`);
+  const adaptation = useResource(() => first.wait.then(() => api.adaptationRoles(projectId)).catch(() => null), `${projectId}:roteiro-adaptacao:${version}`);
+  const library = useResource(() => first.wait.then(() => api.getLibrary(projectId)).catch(() => null), `${projectId}:roteiro-biblioteca:${version}`);
   const [synopsisView, setSynopsisView] = useState<StorySynopsisView | null>(null);
   const initial = useRef(savedState(projectId));
   const [filter, setFilter] = useState<FilterKey>(initial.current.filter);
@@ -98,6 +101,8 @@ export function ScriptOverviewPage({ projectId }: { projectId: string }) {
   }, [ready]);
 
   const failure = ws.error ?? pipeline.error ?? board.error ?? narrative.error;
+  const origin = ws.data?.project.origin_kind ?? "video";
+  const authored = origin === "autoral" || origin === "vazio";
   const open = (blockId: string) => void navigate(paths.scene(projectId, blockId));
 
   return (
@@ -113,7 +118,8 @@ export function ScriptOverviewPage({ projectId }: { projectId: string }) {
       </header>
       <ProjectNav projectId={projectId} area="roteiro" />
 
-      {failure ? (
+      {ws.data && authored && <AuthoredScript projectId={projectId} splitKey={splitKey} onMaterialized={() => setVersion((v) => v + 1)} />}
+      {origin === "vazio" ? null : failure ? (
         <Callout tone="error" title="Não foi possível abrir o roteiro." role="alert">
           <p>{errorMessage(failure)}</p>
         </Callout>

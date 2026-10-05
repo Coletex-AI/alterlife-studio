@@ -303,6 +303,11 @@ function EntityCard({ entity, projectId, hasScenes }: { entity: EntityView; proj
           <Icon aria-hidden="true" size={14} strokeWidth={2} />
           {ENTITY_KINDS[entity.kind].label}
           {entity.origin === "pilot_suggestion" && <span className="entity-card__origin">do exemplo do piloto</span>}
+          {/via MCP \(rascunho; nada aprovado\)/.test(entity.notes) && (
+            <span className="entity-card__origin" data-testid="proposed-by-agent">
+              proposto pelo agente
+            </span>
+          )}
         </p>
         <h3 className="entity-card__name">
           <NavLink to={paths.libraryItem(projectId, entity.id, "conferir")}>{entity.name}</NavLink>
