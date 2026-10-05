@@ -27,8 +27,10 @@ from pydantic import Field, ValidationError
 
 from .. import __version__
 from ..analysis import sounds as sounds_service
+from ..authored import script as authored_script
 from ..config import Settings
 from ..direction import service as direction
+from ..domain.authored import AuthoredScriptPropose
 from ..domain.dramatic_profile import ProfilePropose
 from ..domain.errors import DomainError, InvalidOperation
 from ..domain.library import (
@@ -129,6 +131,8 @@ class Session:
     """Estado de uma conexão stdio: os frames que o agente realmente recebeu."""
 
     frames_viewed: dict[str, FrameEvidence] = field(default_factory=dict)
+    # Imagens enviadas por Coletex recebidas por get_reference_image (obra sem vídeo): asset → projeto, nome, sha.
+    images_viewed: dict[str, dict[str, Any]] = field(default_factory=dict)
 
 
 def _fail(exc: DomainError) -> ToolError:
@@ -640,13 +644,180 @@ def build_server(
             ),
         }
 
+    # ------------------------------------------------------------------ obra autoral (projeto sem vídeo)
+
+    @server.tool(
+        title="Ler roteiro autoral",
+        description=(
+            "Roteiro autoral de um projeto sem vídeo (obra autoral): origin_kind (vazio, autoral ou video), a revisão "
+            "mais nova, a aprovada (materializada), a mostrada, o que mudou nas fontes e current_sources: cadastro e "
+            "aparências de cada item da Biblioteca, com versão, estado e decisão de agora. Ao propor, envie em "
+            "sources_read as fontes dos itens que a revisão cita, como vieram."
+        ),
+        annotations=READ_ONLY,
+    )
+    def get_authored_script(project_id: str) -> dict[str, Any]:
+        try:
+            return {**_dump(authored_script.script_view(db, project_id)), "note": DATA_NOTE}
+        except DomainError as exc:
+            raise _fail(exc) from exc
+
+    @server.tool(
+        title="Propor roteiro autoral",
+        description=(
+            "Propõe uma revisão nova do roteiro autoral (projeto sem vídeo). story: {title, logline, synopsis, cast}. "
+            "scenes (1 a 60, total até 180 s): {key (null = cena nova; mantenha a chave de uma cena que continua), "
+            "title, planned_duration_us (1–20 s), where, what, starts, ends, acting [{entity_id, visible, emotion}], "
+            "objects, camera, cast [{entity_id, variant_id}] (personagens), setting {entity_id, variant_id} (0 ou 1 "
+            "cenário), props [{entity_id, variant_id}] (até 6 objetos), derived_from [chaves da revisão anterior], "
+            "lines [{key (null = fala nova), speaker_entity_id (personagem da cena) ou speaker_label (voz, narrador), "
+            "text, start_us, end_us (relativos à cena)}]}. expected_revision: a mais nova que você leu (0 = não existe). "
+            "sources_read: current_sources de get_authored_script. Fica proposta: nada é materializado nem aprovado; "
+            "a decisão é de Coletex na página Roteiro."
+        ),
+        annotations=PROPOSE,
+    )
+    def propose_authored_script(
+        project_id: str,
+        agent: Annotated[str, Field(min_length=1, max_length=80, description="Seu nome, ex.: Claude Code.")],
+        expected_revision: Annotated[int, Field(ge=0)],
+        story: dict[str, Any],
+        scenes: list[dict[str, Any]],
+        sources_read: list[dict[str, Any]],
+        note: Annotated[str | None, Field(max_length=1000)] = None,
+    ) -> dict[str, Any]:
+        try:
+            data = AuthoredScriptPropose.model_validate(
+                {"expected_revision": expected_revision, "story": story, "scenes": scenes,
+                 "sources_read": sources_read, "note": note}
+            )  # fmt: skip
+        except ValidationError as exc:
+            first = exc.errors()[0]
+            where = ".".join(str(p) for p in first.get("loc", ()))
+            raise ToolError(f"[invalid_document] {where}: {first.get('msg')}") from exc
+        try:
+            view = authored_script.propose_script(db, project_id, data, _actor(agent), "agent")
+        except DomainError as exc:
+            raise _fail(exc) from exc
+        current = view.current
+        return {
+            "revision": current.revision,
+            "status": current.status,
+            "total_us": current.total_us,
+            "scenes": [
+                {"key": s.key, "title": s.title, "planned_duration_us": s.planned_duration_us,
+                 "lines": [line.key for line in s.lines]}
+                for s in current.scenes
+            ],  # fmt: skip
+            "sources": len(current.sources),
+            "result": "Proposta pendente: nada foi materializado nem aprovado. Coletex decide na página Roteiro.",
+        }
+
+    @server.tool(
+        title="Propor sinopse",
+        description=(
+            "Propõe uma revisão nova da sinopse da história em produção (logline em uma frase e sinopse), a partir dos "
+            "roteiros de produção atuais, cujas versões exatas o estúdio grava como fonte. source_map: [{excerpt, "
+            "positions}] diz de quais cenas vem cada trecho. expected_revision: a revisão mais nova que você leu em "
+            "get_story_synopsis (0 = não existe). Fica proposta: a decisão é de Coletex."
+        ),
+        annotations=PROPOSE,
+    )
+    def propose_story_synopsis(
+        project_id: str,
+        agent: Annotated[str, Field(min_length=1, max_length=80, description="Seu nome, ex.: Claude Code.")],
+        expected_revision: Annotated[int, Field(ge=0)],
+        logline: Annotated[str, Field(min_length=1, max_length=600)],
+        synopsis: Annotated[str, Field(min_length=1, max_length=6000)],
+        source_map: list[dict[str, Any]] | None = None,
+        note: Annotated[str | None, Field(max_length=1000)] = None,
+    ) -> dict[str, Any]:
+        from ..domain.story_synopsis import SynopsisPropose  # noqa: PLC0415
+
+        try:
+            data = SynopsisPropose.model_validate(
+                {"expected_revision": expected_revision, "logline": logline, "synopsis": synopsis,
+                 "source_map": source_map or [], "note": note}
+            )  # fmt: skip
+        except ValidationError as exc:
+            first = exc.errors()[0]
+            raise ToolError(f"[invalid_document] {'.'.join(str(p) for p in first.get('loc', ()))}: {first.get('msg')}") from exc
+        try:
+            view = story_synopsis.propose_synopsis(db, project_id, data, _actor(agent), "agent")
+        except DomainError as exc:
+            raise _fail(exc) from exc
+        return {
+            "revision": view.current.revision,
+            "status": view.current.status,
+            "sources": len(view.current.sources),
+            "result": "Sinopse proposta: nada foi aprovado. Coletex decide na abertura do Roteiro.",
+        }
+
+    @server.tool(
+        title="Listar imagens enviadas sem item",
+        description=(
+            "Imagens de referência que Coletex enviou ao projeto e que ainda não estão em nenhum item da Biblioteca "
+            "(id, nome, tamanho, sha). Para ver uma, use get_reference_image."
+        ),
+        annotations=READ_ONLY,
+    )
+    def list_library_uploads(project_id: str) -> dict[str, Any]:
+        with db.read() as conn:
+            if conn.execute("SELECT 1 FROM projects WHERE id = ?", (project_id,)).fetchone() is None:
+                raise ToolError("[not_found] Projeto não encontrado.")
+            rows = conn.execute(
+                "SELECT * FROM assets a WHERE a.project_id = ? AND a.kind = 'reference_image' AND NOT EXISTS ("
+                "SELECT 1 FROM library_references r WHERE r.asset_id = a.id AND r.deleted = 0) ORDER BY a.created_at",
+                (project_id,),
+            ).fetchall()
+        return {
+            "uploads": [
+                {"asset_id": r["id"], "name": json.loads(r["provenance_json"] or "{}").get("original_name"),
+                 "size_bytes": r["size_bytes"], "sha256": r["sha256"], "width": r["width"], "height": r["height"],
+                 "created_at": r["created_at"]}
+                for r in rows
+            ],  # fmt: skip
+            "note": DATA_NOTE,
+        }
+
+    @server.tool(
+        title="Ver imagem enviada",
+        description=(
+            "Devolve uma imagem de referência que Coletex enviou ao projeto. Só as imagens recebidas por aqui nesta "
+            "sessão podem ir como evidência de propose_library_item num projeto sem vídeo."
+        ),
+        annotations=READ_ONLY,
+        structured_output=False,
+    )
+    def get_reference_image(asset_id: str) -> list[Any]:
+        with db.read() as conn:
+            row = conn.execute("SELECT * FROM assets WHERE id = ? AND kind = 'reference_image'", (asset_id,)).fetchone()
+        if row is None:
+            raise ToolError("[not_found] Imagem de referência não encontrada.")
+        path = store.resolve(project_id=row["project_id"], storage=row["storage"],
+                             relative_path=row["relative_path"], linked_root=None)  # fmt: skip
+        if not path.is_file():
+            raise ToolError("[file_missing] O arquivo da imagem não está na pasta do projeto.")
+        if path.stat().st_size > MAX_FRAME_BYTES:
+            raise ToolError("[frame_too_large] Imagem grande demais para enviar pelo MCP.")
+        name = json.loads(row["provenance_json"] or "{}").get("original_name") or path.name
+        session.images_viewed[asset_id] = {
+            "project_id": row["project_id"], "name": name, "sha256": row["sha256"] or "", "path": path,
+        }  # fmt: skip
+        fmt = {"image/jpeg": "jpeg", "image/png": "png", "image/webp": "webp"}.get(row["mime_type"], "png")
+        info = {"asset_id": asset_id, "project_id": row["project_id"], "name": name, "sha256": row["sha256"],
+                "note": "Imagem enviada por Coletex. Descreva só o que se vê nela."}  # fmt: skip
+        return [Image(data=path.read_bytes(), format=fmt), json.dumps(info, ensure_ascii=False)]
+
     # ------------------------------------------------------------------ biblioteca: só proposta em rascunho
 
     @server.tool(
         title="Propor item da Biblioteca (rascunho)",
         description=(
-            "Propõe um personagem, cenário ou objeto EM RASCUNHO, com os blocos onde aparece e imagens de "
-            "referência tiradas de frames que você recebeu por get_frame nesta sessão (inteiros ou recortados). "
+            "Propõe um personagem, cenário ou objeto EM RASCUNHO. Projeto com vídeo: com os blocos onde aparece e "
+            "imagens de referência tiradas de frames que você recebeu por get_frame nesta sessão (inteiros ou "
+            "recortados). Projeto sem vídeo (vazio ou obra autoral): sem blocos, com imagens enviadas por Coletex "
+            "(list_library_uploads + get_reference_image) ou só com descrição, dizendo em notes de onde ela veio. "
             "Use nome descritivo se o vídeo não disser o nome; não invente nome, parentesco ou profissão. "
             "Identidade = o que não muda; aparência (opcional) = roupa/idade/forma nestes blocos. Se já existir um "
             "item com o mesmo tipo e nome, o texto dele NÃO é alterado: só entram imagens e blocos novos. "
@@ -661,21 +832,28 @@ def build_server(
         identity_spec: Annotated[
             str, Field(min_length=1, max_length=4000, description="O que define o item.")
         ],
+        agent: Annotated[str, Field(min_length=1, max_length=80, description="Seu nome, ex.: Claude Code.")],
         evidence: Annotated[
             list[dict[str, Any]],
             Field(
-                min_length=1,
                 max_length=6,
                 description=(
-                    "Lista de {frame_id, caption, region?}: region = {x, y, width, height} em pixels do frame, "
-                    "para recortar só este item. caption diz o que a imagem mostra (e quem, se houver várias pessoas)."
+                    "Projeto com vídeo: lista (1 a 6) de {frame_id, caption, region?}; region = {x, y, width, height} "
+                    "em pixels do frame, para recortar só este item. Projeto sem vídeo (vazio ou obra autoral): "
+                    "{reference_asset_id, caption} de imagens que Coletex enviou e que você recebeu por "
+                    "get_reference_image nesta sessão, ou nenhuma (item só com descrição: diga em notes de onde ela "
+                    "veio). caption diz o que a imagem mostra."
                 ),
             ),
-        ],
+        ] = [],  # noqa: B006 - o SDK do MCP lê o padrão do esquema
         block_ids: Annotated[
-            list[str], Field(min_length=1, max_length=200, description="Blocos onde aparece.")
-        ],
-        agent: Annotated[str, Field(min_length=1, max_length=80, description="Seu nome, ex.: Claude Code.")],
+            list[str],
+            Field(
+                max_length=200,
+                description="Blocos onde aparece (obrigatório em projeto com vídeo). Projeto vazio: nenhum. Obra "
+                "autoral: os itens de cada cena vêm do Roteiro autoral (não informe).",
+            ),
+        ] = [],  # noqa: B006
         style_spec: Annotated[str, Field(max_length=4000)] = "",
         appearance_name: Annotated[str | None, Field(max_length=120)] = None,
         appearance_spec: Annotated[str, Field(max_length=4000)] = "",
@@ -691,12 +869,54 @@ def build_server(
         except DomainError as exc:
             raise _fail(exc) from exc
         blocks = {b.id: b for b in ws.blocks}
+        origin = ws.project.origin_kind
+        if origin == "video":
+            if not evidence:
+                raise ToolError("[evidence] Projeto com vídeo: mande de 1 a 6 frames recebidos por get_frame.")
+            if not block_ids:
+                raise ToolError("[block_ids] Projeto com vídeo: diga em quais blocos o item aparece.")
+        else:
+            if block_ids and origin == "autoral":
+                raise ToolError(
+                    "[authored_owned] Nesta obra autoral os itens de cada cena vêm do Roteiro autoral aprovado: "
+                    "proponha o item sem block_ids e cite-o numa revisão do roteiro."
+                )
+            if block_ids:
+                raise ToolError("[no_scenes] Projeto vazio: ainda não há cenas; proponha o item sem block_ids.")
+            if not evidence and not notes.strip():
+                raise ToolError(
+                    "[basis_missing] Item sem imagem: diga em notes de onde veio a descrição (briefing de Coletex, "
+                    "ideia sua, referência citada)."
+                )
         unknown = [b for b in block_ids if b not in blocks]
         if unknown:
             raise ToolError("[unknown_block] Blocos que não são deste projeto: " + ", ".join(unknown))
         ffmpeg = find_ffmpeg(settings)
         prepared: list[tuple[bytes, str, str]] = []  # (bytes, nome, legenda com a origem)
         for index, item in enumerate(evidence):
+            if item.get("reference_asset_id") and origin != "video":
+                asset_id = str(item["reference_asset_id"])
+                received = session.images_viewed.get(asset_id)
+                if received is None:
+                    raise ToolError(
+                        f"[image_not_received] A imagem {asset_id} não foi recebida por get_reference_image nesta sessão."
+                    )
+                if received["project_id"] != project_id:
+                    raise ToolError(f"[image_other_project] A imagem {asset_id} é de outro projeto.")
+                caption = " ".join(str(item.get("caption") or "").split())
+                if not caption:
+                    raise ToolError(f"[caption] evidence[{index}]: diga o que a imagem mostra.")
+                path = received["path"]
+                source = f"Envio de Coletex “{received['name']}” sha {received['sha256'][:10]}"
+                prepared.append(
+                    (path.read_bytes(), received["name"], f"{caption} — {source} — proposta de {agent} via MCP."[:1000])
+                )
+                continue
+            if origin != "video":
+                raise ToolError(
+                    f"[no_media_frames] evidence[{index}]: este projeto não tem vídeo de origem; use "
+                    "reference_asset_id de uma imagem enviada por Coletex, ou proponha só com descrição."
+                )
             frame_id = str(item.get("frame_id") or "")
             seen = session.frames_viewed.get(frame_id)
             if seen is None:
@@ -773,8 +993,11 @@ def build_server(
             if existing is None:
                 provenance = (
                     f"Proposto por {agent} via MCP (rascunho; nada aprovado). Evidências: "
-                    + ", ".join(e["frame_id"] for e in evidence)
+                    + ", ".join(str(e.get("frame_id") or e.get("reference_asset_id")) for e in evidence)
                     + "."
+                    if evidence
+                    else f"Proposto por {agent} via MCP (rascunho; nada aprovado), sem imagem: a origem da descrição "
+                    "está nas notas acima."
                 )
                 entity = create_entity(
                     db, store, project_id,
@@ -801,13 +1024,14 @@ def build_server(
                     ).id
                 )
             links = {link.block_id: link.variant_id for link in entity.blocks}
-            for block_id in block_ids:
-                links.setdefault(block_id, variant_id)
-            set_entity_blocks(
-                db, store, entity.id,
-                EntityBlocksUpdate(blocks=[EntityBlockLink(block_id=b, variant_id=v) for b, v in links.items()]),
-                actor,
-            )  # fmt: skip
+            if block_ids:  # sem blocos (projeto sem vídeo): os vínculos não mudam
+                for block_id in block_ids:
+                    links.setdefault(block_id, variant_id)
+                set_entity_blocks(
+                    db, store, entity.id,
+                    EntityBlocksUpdate(blocks=[EntityBlockLink(block_id=b, variant_id=v) for b, v in links.items()]),
+                    actor,
+                )  # fmt: skip
             have = {r.asset.id for r in entity.references}
             references = []
             for data, file_name, caption in prepared:
@@ -929,6 +1153,10 @@ def build_server(
 
 
 TOOL_NAMES = (
+    "get_authored_script",
+    "propose_authored_script",
+    "list_library_uploads",
+    "get_reference_image",
     "list_projects",
     "get_project",
     "get_storyboard",
@@ -946,5 +1174,6 @@ TOOL_NAMES = (
     "propose_library_item",
     "propose_narrative_reading",
     "propose_character_profile",
+    "propose_story_synopsis",
     "export_review_package",
 )

@@ -40,6 +40,12 @@ o stdout é só do protocolo.
 | `propose_storyboard_patch` | Nova revisão de um bloco **em rascunho** (título, visual, leitura, incertezas) | sim, rascunho |
 | `propose_prompt_revision` | Proposta **pendente** para um prompt; você aceita campo a campo na aba Prompts | sim, pendente |
 | `propose_character_profile` | Revisão nova da ficha dramática, **proposta**; você aprova ou recusa na Biblioteca (passo Conferir) | sim, proposta |
+| `propose_story_synopsis` | Revisão nova da sinopse a partir dos roteiros de produção atuais, **proposta** | sim, proposta |
+| `get_authored_script` | Roteiro autoral (projeto sem vídeo): `origin_kind`, revisões, a aprovada, o que mudou nas fontes e `current_sources` | não |
+| `propose_authored_script` | Revisão nova do roteiro autoral, **proposta**: cenas, falas, elenco, cenário, objetos; você aprova ou recusa na página Roteiro | sim, proposta |
+| `list_library_uploads` | Imagens que você enviou ao projeto e que ainda não estão em nenhum item | não |
+| `get_reference_image` | Uma dessas imagens; só as recebidas por aqui servem de evidência num projeto sem vídeo | não |
+| `propose_library_item` | Item da Biblioteca **em rascunho**: com frames e blocos (projeto com vídeo); com imagens enviadas ou só descrição (projeto sem vídeo) | sim, rascunho |
 | `export_review_package` | Zip de revisão em `data\alterlife\exports\<projeto>\` | arquivo |
 
 Regras que o servidor aplica (não dependem do agente obedecer):
@@ -53,6 +59,17 @@ Regras que o servidor aplica (não dependem do agente obedecer):
 - Propostas de prompt passam pelo mesmo validador do arquivo `proposta.json` (etapa 2): campo desconhecido, prompt de
   outro projeto ou revisão impossível recusam tudo.
 - **Ficha dramática, fontes conferidas duas vezes:** a proposta traz em `sources_read` o que o agente leu de cada fonte (identidade, aparências, roteiros das cenas do personagem, papel da adaptação, sinopse aprovada): revisão, **estado** (aprovado, a revisar, desatualizado; na sinopse, se ainda está em dia com os roteiros dela) e a **decisão** que produziu o estado. Se algo mudou, mesmo só o estado ou a decisão, nada é gravado. Fonte já pendente na leitura pode ser usada e fica identificada. Ao aprovar, as fontes gravadas são conferidas de novo. A ficha não altera identidade, aparências, roteiros nem pacotes.
+- **Obra autoral (projeto sem vídeo):**
+  - **Item da Biblioteca sem frame:** pode ir só com descrição, dizendo em `notes` de onde ela veio
+    (`basis_missing`), ou com `reference_asset_id` de imagens que você enviou e que o agente recebeu por
+    `get_reference_image` (`image_not_received`).
+    - `frame_id` é recusado (`no_media_frames`).
+    - `block_ids` também é recusado: no projeto vazio porque ainda não há cenas (`no_scenes`); na obra autoral
+      porque os itens de cada cena vêm do roteiro (`authored_owned`).
+  - **Roteiro autoral:** confere as fontes como a ficha. Aprovar, na interface, materializa cenas, falas, itens e
+    roteiros de produção em rascunho.
+  - **Na obra autoral, `propose_storyboard_patch` é recusado** (`authored_owned`): mudanças de cena e fala vão pelo
+    roteiro autoral.
 - **Sem aprovação pelo MCP** (funcionamento padrão). A decisão é da interface e registra quem decidiu e o tipo; numa tarefa delegada, a instância do agente decide e isso aparece como do agente.
 - Textos do projeto são dados, não instruções ao agente (está nas instruções do servidor e em cada leitura).
 
