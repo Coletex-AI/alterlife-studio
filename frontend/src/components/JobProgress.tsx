@@ -13,7 +13,16 @@ const PLANNED: Record<string, { step: string; label: string }[]> = {
     { step: "register", label: "Registrar o vídeo no projeto" },
   ],
   analyze: [],
+  render_final: [
+    { step: "prepare", label: "Conferir a marcação de final e congelar os insumos" },
+    { step: "render", label: "Montar o MP4 final (720p, FFmpeg)" },
+    { step: "verify", label: "Conferir o MP4 (ffprobe e hash)" },
+    { step: "publish", label: "Publicar o arquivo conferido" },
+    { step: "register", label: "Registrar o MP4 final (nada é aprovado)" },
+  ],
 };
+// Os passos da análise só valem para as tarefas que analisam vídeo (e as de tipo sem passos previstos, como antes).
+const WITH_ANALYSIS = new Set(["import_url", "analyze"]);
 const ANALYSIS: { step: string; label: string }[] = [
   { step: "prepare", label: "Preparar a mídia (identificar e extrair o áudio)" },
   { step: "audio", label: "Medir o áudio (pausas e volume)" },
@@ -29,6 +38,8 @@ const ANALYSIS: { step: string; label: string }[] = [
 export const KIND_LABELS: Record<string, string> = {
   import_url: "Baixar o link e analisar",
   analyze: "Análise do vídeo",
+  render_preview: "Prévia da montagem",
+  render_final: "MP4 final (720p)",
 };
 
 export const STATUS_TEXT: Record<JobView["status"], string> = {
@@ -134,7 +145,7 @@ export function JobProgress({ jobId, initial, onSettled, onOpenProject, compact 
     }
   }
 
-  const planned = [...(PLANNED[job.kind] ?? []), ...ANALYSIS];
+  const planned = [...(PLANNED[job.kind] ?? []), ...(WITH_ANALYSIS.has(job.kind) || !PLANNED[job.kind] ? ANALYSIS : [])];
   const byStep = new Map(job.steps.map((s) => [s.step, s]));
   const rows = planned.map((p) => ({ ...p, view: byStep.get(p.step) }));
   for (const s of job.steps) if (!planned.some((p) => p.step === s.step)) rows.push({ step: s.step, label: s.label, view: s });
@@ -201,7 +212,7 @@ export function JobProgress({ jobId, initial, onSettled, onOpenProject, compact 
         </Callout>
       )}
       {job.status === "interrupted" && job.needs_confirmation && (
-        <Callout tone="warning" title="Interrompida num passo que usa a internet.">
+        <Callout tone="warning" title={job.kind === "render_final" ? "Interrompida: a montagem final não é repetida sozinha." : "Interrompida num passo que usa a internet."}>
           <p>{job.message}</p>
         </Callout>
       )}

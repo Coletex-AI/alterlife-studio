@@ -43,6 +43,9 @@ import type {
   PreflightItem,
   QueueItemAction,
   PreviewOptions,
+  PreviewAudioMode,
+  BlockDecisionBody,
+  SoundMeasureStatus,
   QueueRun,
   QueueTransport,
   PackageCheck,
@@ -584,8 +587,17 @@ export const api = {
       raw: file,
       contentType: "application/zip",
     }),
-  finalizeAssembly: (projectId: string, timelineSha: string) =>
-    request<AssemblyOutput>("POST", `/api/projects/${enc(projectId)}/assembly/final`, { expected_timeline_sha256: timelineSha }),
+  finalizeAssembly: (projectId: string, timelineSha: string, options: { acknowledged_junctions?: string[]; audio_mode?: PreviewAudioMode } = {}) =>
+    request<AssemblyOutput>("POST", `/api/projects/${enc(projectId)}/assembly/final`, { expected_timeline_sha256: timelineSha, ...options }),
+  decideTimelineBlock: (projectId: string, blockId: string, body: BlockDecisionBody) =>
+    request<TimelineView>("POST", `/api/projects/${enc(projectId)}/timeline/blocks/${enc(blockId)}/decisions`, body),
+  startFinalExport: (projectId: string, snapshotSha: string, audioMode?: PreviewAudioMode) =>
+    request<{ job_id: string; reused: boolean }>("POST", `/api/projects/${enc(projectId)}/assembly/final-mp4`, {
+      expected_snapshot_sha256: snapshotSha,
+      ...(audioMode ? { audio_mode: audioMode } : {}),
+    }),
+  remeasureSound: (resultId: string) =>
+    request<{ status: SoundMeasureStatus; end_us: number | null; label: string }>("POST", `/api/flow-results/${enc(resultId)}/measure-sound`),
   assignResult: (resultId: string, expectedRevision: number, exportId: string, itemCode: string) =>
     request<GenerationResult>("POST", `/api/flow-results/${enc(resultId)}/assign`, {
       expected_revision: expectedRevision,

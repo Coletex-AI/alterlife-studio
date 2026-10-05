@@ -1620,7 +1620,25 @@ export type ClipStatus = "ready" | "short" | "missing" | "stale" | "unusable";
 export type AudioPolicy = "mute" | "generated" | "preserve";
 
 export interface TimelineIssue {
-  kind: "missing" | "stale" | "file_missing" | "invalid_media" | "short" | "speech_uncovered" | "speech_cut" | "double_voice" | "image_still" | "coverage" | "speech_crosses";
+  kind:
+    | "missing"
+    | "stale"
+    | "file_missing"
+    | "invalid_media"
+    | "short"
+    | "speech_uncovered"
+    | "speech_cut"
+    | "double_voice"
+    | "image_still"
+    | "coverage"
+    | "speech_crosses"
+    // obra autoral (Fase 2)
+    | "no_audio"
+    | "speech_unmeasured"
+    | "trimmed"
+    | "new_junction"
+    | "filled"
+    | "sound_declared";
   severity: "conflict" | "warning" | "info";
   block_id: string | null;
   block_position: number | null;
@@ -1657,12 +1675,61 @@ export interface TimelineClip {
   audio_origin?: string | null;
   audio_treatment?: string | null;
   speech_segment_ids: string[];
+  // obra autoral (Fase 2); nos projetos com vídeo ficam vazios
+  /** Classificação do som (MF1): sem_trilha, nao_medido, muda, continuo ou som_ate; null = não medido (anterior). */
+  sound_status?: SoundMeasureStatus | null;
+  /** “som detectado até X s (energia; não reconhece fala)”, “trilha muda”… */
+  sound_label?: string | null;
+  sound_end_us?: number | null;
+  /** Como o fim que falta é preenchido, por decisão (D-F2-1); null = ainda não decidido. */
+  fill_mode?: "freeze" | "black" | null;
+  /** Revisão audiovisual do resultado: concluido ou provisorio (D-F2-3). */
+  review_mode?: string | null;
+  /** Decisões por bloco, vigentes e históricas (MF4). */
+  decisions?: BlockDecision[];
+}
+
+export type SoundMeasureStatus = "sem_trilha" | "nao_medido" | "muda" | "continuo" | "som_ate";
+export type BlockDecisionKind = "fill_freeze" | "fill_black" | "not_speech_after" | "speech_checked";
+
+export interface BlockDecision {
+  id: string;
+  block_id: string;
+  kind: BlockDecisionKind;
+  label: string;
+  value_us: number | null;
+  note: string | null;
+  actor: string;
+  actor_kind: string;
+  created_at: string;
+  superseded_at: string | null;
+  /** Vigente e com os insumos (clipe, duração, medição, cena) iguais aos de agora. */
+  valid: boolean;
+  invalid_reason: string | null;
+}
+
+export interface BlockDecisionBody {
+  kind: BlockDecisionKind;
+  /** Só em not_speech_after: µs relativos ao início do clipe. */
+  value_us?: number;
+  note?: string;
+  expected_timeline_sha256: string;
+}
+
+/** Emenda nova (obra autoral): dois clipes vizinhos agora que nunca foram aprovados vizinhos. */
+export interface Junction {
+  key: string;
+  before_block_id: string;
+  after_block_id: string;
+  before_position: number;
+  after_position: number;
+  message: string;
 }
 
 export interface AssemblyOutput {
   id: string;
   project_id: string;
-  kind: "preview" | "capcut" | "final";
+  kind: "preview" | "capcut" | "final" | "final_mp4";
   complete: boolean;
   label: string;
   timeline_sha256: string;
@@ -1682,6 +1749,16 @@ export interface AssemblyOutput {
   speech_notes?: string[];
   actor: string;
   created_at: string;
+  /** Snapshot usado (saídas da Fase 2); null = regra antiga (anteriores e prévias dos projetos com vídeo). */
+  snapshot_sha256?: string | null;
+  /** MF3: marcação anterior à conferência completa, marcação nova ou o MP4 final. */
+  final_kind?: "marcacao_antiga" | "marcacao_nova" | "mp4" | null;
+  actor_kind?: string | null;
+  changed_during_render?: boolean;
+  /** D-F2-3: blocos em uso provisório (revisão audiovisual não concluída). */
+  provisional_blocks?: number[];
+  /** MP4 final: conferência por ffprobe (ok, problems, width, height…). */
+  checks?: { ok?: boolean; problems?: string[]; width?: number; height?: number; fps?: string; faststart?: boolean };
 }
 
 export type PreviewAudioMode = "original" | "adaptation";
@@ -1705,7 +1782,8 @@ export interface SpeechItem {
 export interface TimelineView {
   project_id: string;
   duration_us: number;
-  audio_source: { media_id: string; file_name: string; duration_us: number; has_audio: boolean; policy: string };
+  /** Projeto com vídeo: o original (media_id, file_name…). Obra autoral: kind "generated" e label, sem original. */
+  audio_source: { media_id?: string; file_name?: string; kind?: string; label?: string; duration_us: number; has_audio: boolean | null; policy: string };
   clips: TimelineClip[];
   issues: TimelineIssue[];
   complete: boolean;
@@ -1717,6 +1795,13 @@ export interface TimelineView {
   speech_sha256: string;
   outputs: AssemblyOutput[];
   final: AssemblyOutput | null;
+  origin_kind?: "video" | "autoral";
+  script_revision?: number | null;
+  /** Obra autoral: emendas novas a confirmar no “Marcar como final”. */
+  new_junctions?: Junction[];
+  /** Snapshot de agora por modo de áudio (para pedir a exportação). */
+  snapshots?: Partial<Record<PreviewAudioMode, string>>;
+  default_audio_mode?: PreviewAudioMode;
 }
 
 export interface PackageCheck {

@@ -1,10 +1,14 @@
 // Etapa 6 na página Produção: a linha do tempo canônica (áudio original inteiro + o clip aprovado de cada bloco),
 // a prévia MP4, o pacote para montar no CapCut à mão e a marcação de final. Nada aqui gera mídia nova: só junta o
 // que a pessoa aprovou. Fala nunca é esticada; áudio dos clips é mudo por padrão.
-import { Clapperboard, Download, Film, FileSearch, Flag, PackageOpen } from "lucide-react";
+// Fase 2: na obra autoral (sem vídeo original) o som é o dos próprios clipes; cada bloco mostra a medição do som (por
+// energia, não reconhece fala) e as decisões (congelar ou preto; “o som depois de X não é fala”; “conferido: a fala
+// cabe”), com nota e autoria. Marcar final confirma as emendas novas; o MP4 final (720p) sai de uma marcação nova e
+// atual, com progresso, conferência e histórico com a validade de cada saída.
+import { Clapperboard, Download, Film, FileSearch, Flag, PackageOpen, Video } from "lucide-react";
 import { useRef, useState } from "react";
 import { api, ApiError, errorMessage, urls } from "../../api/client";
-import type { AssemblyOutput, AudioPolicy, PackageCheck, PreviewAudioMode, TimelineClip, TimelineView } from "../../api/types";
+import type { AssemblyOutput, AudioPolicy, BlockDecisionBody, PackageCheck, PreviewAudioMode, TimelineClip, TimelineView } from "../../api/types";
 import { useConfirm, useToast } from "../../components/feedback";
 import { JobProgress } from "../../components/JobProgress";
 import { Button, Callout, Section, cx } from "../../components/ui";
@@ -22,6 +26,20 @@ function latest(outputs: AssemblyOutput[], kind: AssemblyOutput["kind"]): Assemb
   return outputs.find((o) => o.kind === kind);
 }
 
+function pad(position: number): string {
+  return String(position).padStart(2, "0");
+}
+
+/** “1,5” ou “1.5” (segundos) → µs, no passo de 10 ms; null se não for um número ≥ 0. */
+function parseSeconds(text: string): number | null {
+  const value = Number(text.trim().replace(",", "."));
+  if (!text.trim() || !Number.isFinite(value) || value < 0) return null;
+  return Math.round(value * 100) * 10_000;
+}
+
+// Pedido de MP4 recusado sem arquivo (Contrato 5): a montagem mudou ou a marcação não serve.
+const REFUSED_CODES = new Set(["stale_snapshot", "final_mark_legacy", "not_final", "audio_mode_mismatch", "input_changed"]);
+
 export function AssemblySection({ projectId, timeline }: { projectId: string; timeline: Resource<TimelineView> }) {
   const notify = useToast();
   const confirm = useConfirm();
@@ -33,6 +51,10 @@ export function AssemblySection({ projectId, timeline }: { projectId: string; ti
   const [audioMode, setAudioMode] = useState<PreviewAudioMode>("original");
   const [fromBlock, setFromBlock] = useState<string>("");
   const [toBlock, setToBlock] = useState<string>("");
+  const [finalJobId, setFinalJobId] = useState<string | null>(null);
+  const [refused, setRefused] = useState<string | null>(null);
+  const [junctionsOpen, setJunctionsOpen] = useState(false);
+  const [junctionsSeen, setJunctionsSeen] = useState(false);
   const data = timeline.data;
   if (!data) {
     return (
@@ -81,19 +103,70 @@ export function AssemblySection({ projectId, timeline }: { projectId: string; ti
   const missingMessages = new Set(missing.map((i) => i.message));
   const blockers = grouped ? [missingLine, ...data.final_blockers.filter((b) => !missingMessages.has(b))] : data.final_blockers;
   const pending = blocking.length + (grouped ? missing.length : 0);
+  const authored = data.origin_kind === "autoral";
+  const junctions = data.new_junctions ?? [];
+  const final = data.final;
+  const exportMode: PreviewAudioMode = final?.audio_mode ?? data.default_audio_mode ?? "original";
+  const snapshot = data.snapshots?.[exportMode];
+  const mp4 = latest(data.outputs, "final_mp4");
+  const finalReady = Boolean(final && final.final_kind === "marcacao_nova" && final.current && data.final_blockers.length === 0 && snapshot);
+  const exportBlocked = !final
+    ? "Marque a montagem como final antes de exportar o MP4."
+    : final.final_kind !== "marcacao_nova"
+      ? "A marcação de final é anterior à conferência completa: marque como final de novo para exportar o MP4 (as aprovações de agora são conferidas)."
+      : !final.current
+        ? "A montagem mudou depois da marcação de final (aprovação, vídeo, ordem, duração, áudio ou decisão): confira e marque como final de novo."
+        : data.final_blockers.length > 0
+          ? "Ainda há bloqueios: resolva-os e marque como final de novo."
+          : null;
+
+  function finalizeOptions() {
+    return authored ? { acknowledged_junctions: junctions.map((j) => j.key), audio_mode: "adaptation" as const } : {};
+  }
+
+  function decide(clip: TimelineClip, body: Omit<BlockDecisionBody, "expected_timeline_sha256">) {
+    void act(`decide:${clip.block_id}`, () => api.decideTimelineBlock(projectId, clip.block_id, { ...body, expected_timeline_sha256: data!.timeline_sha256 }));
+  }
+
+  async function startExport() {
+    if (!snapshot) return;
+    setBusy("mp4");
+    setError(null);
+    setRefused(null);
+    try {
+      const started = await api.startFinalExport(projectId, snapshot, exportMode);
+      setFinalJobId(started.job_id);
+    } catch (failure) {
+      if (failure instanceof ApiError && REFUSED_CODES.has(failure.code)) setRefused(failure.message);
+      else setError(errorMessage(failure));
+    } finally {
+      setBusy(null);
+    }
+  }
 
   return (
     <Section
       icon={Clapperboard}
       title="3. Montagem"
-      hint="O áudio original inteiro guia tudo: a fala nunca é cortada, acelerada ou esticada. Cada bloco usa o resultado aprovado; o áudio dos clips fica mudo, a não ser que você libere."
+      hint={
+        authored
+          ? "Obra autoral, sem vídeo original: o som vem dos próprios clipes. Cada bloco usa o resultado aprovado; você decide como preencher o que falta e confere a fala onde a medição por energia não basta."
+          : "O áudio original inteiro guia tudo: a fala nunca é cortada, acelerada ou esticada. Cada bloco usa o resultado aprovado; o áudio dos clips fica mudo, a não ser que você libere."
+      }
     >
       <div className="assembly-summary" data-testid="assembly-summary">
         <span className={cx("badge", data.complete ? "badge--approved" : "badge--needs_review")}>{data.complete ? "linha do tempo completa" : data.label}</span>
-        <span className="small">
-          {secs(data.duration_us)} de áudio original ({data.audio_source.file_name}) · {data.clips.filter((c) => c.status === "ready").length} de {data.clips.length} blocos com cena
-          · falas aprovadas {data.speech.approved} de {data.speech.total}
-        </span>
+        {authored ? (
+          <span className="small">
+            {secs(data.duration_us)} · {data.audio_source.label} · {data.clips.filter((c) => c.status === "ready" || c.status === "short").length} de {data.clips.length} blocos com cena
+            · falas aprovadas {data.speech.approved} de {data.speech.total}
+          </span>
+        ) : (
+          <span className="small">
+            {secs(data.duration_us)} de áudio original ({data.audio_source.file_name}) · {data.clips.filter((c) => c.status === "ready").length} de {data.clips.length} blocos com cena
+            · falas aprovadas {data.speech.approved} de {data.speech.total}
+          </span>
+        )}
       </div>
 
       <ol className="timeline-strip" aria-label="Linha do tempo por bloco">
@@ -145,11 +218,19 @@ export function AssemblySection({ projectId, timeline }: { projectId: string; ti
               <th scope="col">Tempo</th>
               <th scope="col">Cena</th>
               <th scope="col">Áudio do clip</th>
+              {authored && <th scope="col">Decisões</th>}
             </tr>
           </thead>
           <tbody>
             {data.clips.map((clip) => (
-              <ClipRow key={clip.block_id} clip={clip} busy={busy !== null} onAudio={(policy) => void act(`audio:${clip.block_id}`, () => api.setTimelineAudio(projectId, clip.block_id, policy))} />
+              <ClipRow
+                key={clip.block_id}
+                clip={clip}
+                authored={authored}
+                busy={busy !== null}
+                onAudio={(policy) => void act(`audio:${clip.block_id}`, () => api.setTimelineAudio(projectId, clip.block_id, policy))}
+                onDecide={(body) => decide(clip, body)}
+              />
             ))}
           </tbody>
         </table>
@@ -164,13 +245,17 @@ export function AssemblySection({ projectId, timeline }: { projectId: string; ti
       <h4 className="subhead">Prévia MP4</h4>
       <p className="small muted">Junta o que já está aprovado para conferir sequência e sincronia. Cena faltando aparece cinza; trecho sem imagem, preto.</p>
       <div className="button-row" data-testid="preview-options">
-        <label className="field field--inline">
-          <span className="field__label">Áudio</span>
-          <select value={audioMode} onChange={(e) => setAudioMode(e.target.value as PreviewAudioMode)}>
-            <option value="original">Original inteiro (padrão)</option>
-            <option value="adaptation">Só o da adaptação (sem o original)</option>
-          </select>
-        </label>
+        {authored ? (
+          <span className="small">Áudio dos próprios clipes (obra autoral, sem áudio original)</span>
+        ) : (
+          <label className="field field--inline">
+            <span className="field__label">Áudio</span>
+            <select value={audioMode} onChange={(e) => setAudioMode(e.target.value as PreviewAudioMode)}>
+              <option value="original">Original inteiro (padrão)</option>
+              <option value="adaptation">Só o da adaptação (sem o original)</option>
+            </select>
+          </label>
+        )}
         <label className="field field--inline">
           <span className="field__label">Trecho: do bloco</span>
           <select value={fromBlock} onChange={(e) => setFromBlock(e.target.value)}>
@@ -195,7 +280,7 @@ export function AssemblySection({ projectId, timeline }: { projectId: string; ti
           </label>
         )}
       </div>
-      {audioMode === "adaptation" && (
+      {!authored && audioMode === "adaptation" && (
         <p className="small muted">Sem o áudio original: entra a fala gerada em cada vídeo aprovado; bloco sem vídeo com áudio fica em silêncio (e a prévia sai incompleta).</p>
       )}
       {badSegment && <p className="small result-card__warn">O bloco final do trecho vem antes do inicial.</p>}
@@ -213,7 +298,7 @@ export function AssemblySection({ projectId, timeline }: { projectId: string; ti
           disabled={busy !== null || jobId !== null || badSegment}
           onClick={() =>
             void act("preview", async () => {
-              const started = await api.startPreview(projectId, { audio_mode: audioMode, ...(segmentIds ? { block_ids: segmentIds } : {}) });
+              const started = await api.startPreview(projectId, { audio_mode: authored ? "adaptation" : audioMode, ...(segmentIds ? { block_ids: segmentIds } : {}) });
               setJobId(started.job_id);
             })
           }
@@ -248,7 +333,7 @@ export function AssemblySection({ projectId, timeline }: { projectId: string; ti
             </p>
             {preview.silent_blocks && preview.silent_blocks.length > 0 && (
               <p className="small result-card__warn">
-                Sem áudio da adaptação (silêncio): bloco(s) {preview.silent_blocks.map((p) => String(p).padStart(2, "0")).join(", ")}.
+                {authored ? "Em silêncio (mudo ou sem áudio no clipe)" : "Sem áudio da adaptação (silêncio)"}: bloco(s) {preview.silent_blocks.map((p) => String(p).padStart(2, "0")).join(", ")}.
               </p>
             )}
             {(preview.speech_notes ?? []).map((n) => (
@@ -265,7 +350,9 @@ export function AssemblySection({ projectId, timeline }: { projectId: string; ti
 
       <h4 className="subhead">Pacote para o CapCut</h4>
       <p className="small muted">
-        Mídia na ordem, áudio original, falas em SRT, tempos e manifesto para montar à mão num projeto novo. Não é um projeto (draft) do CapCut: o estúdio não abre nem altera o CapCut.
+        {authored
+          ? "Mídia na ordem (o som está nos próprios clipes; não há áudio original), falas do roteiro em SRT, tempos e manifesto para montar à mão num projeto novo. Não é um projeto (draft) do CapCut: o estúdio não abre nem altera o CapCut."
+          : "Mídia na ordem, áudio original, falas em SRT, tempos e manifesto para montar à mão num projeto novo. Não é um projeto (draft) do CapCut: o estúdio não abre nem altera o CapCut."}
       </p>
       <div className="button-row">
         <Button
@@ -326,6 +413,7 @@ export function AssemblySection({ projectId, timeline }: { projectId: string; ti
         <p className="small" data-testid="assembly-final">
           <span className="badge badge--approved">montagem final</span> marcada por {data.final.actor} em {formatDateTime(data.final.created_at)}
           {!data.final.current && " (a linha do tempo ou as falas mudaram depois)"}
+          {data.final.final_kind === "marcacao_antiga" && " · marcação anterior à conferência completa"}
         </p>
       ) : null}
       {blockers.length > 0 ? (
@@ -342,27 +430,161 @@ export function AssemblySection({ projectId, timeline }: { projectId: string; ti
       <div className="button-row">
         <Button
           icon={Flag}
-          disabled={busy !== null || data.final_blockers.length > 0 || Boolean(data.final?.current)}
+          disabled={busy !== null || data.final_blockers.length > 0 || Boolean(data.final?.current && data.final.final_kind !== "marcacao_antiga")}
           onClick={() =>
             void (async () => {
+              if (junctions.length > 0) {
+                setJunctionsSeen(false);
+                setJunctionsOpen(true);
+                return;
+              }
               const ok = await confirm({
                 title: "Marcar esta montagem como final?",
                 body: "Todos os blocos têm cena aprovada e todas as falas estão revisadas. Fica registrado no histórico.",
                 confirmLabel: "Marcar como final",
                 tone: "approve",
               });
-              if (ok) await act("final", () => api.finalizeAssembly(projectId, data.timeline_sha256));
+              if (ok) await act("final", () => api.finalizeAssembly(projectId, data.timeline_sha256, finalizeOptions()));
             })()
           }
         >
           Marcar como final
         </Button>
       </div>
+      {junctionsOpen && junctions.length > 0 && (
+        <Callout tone="warning" title="Emendas novas: confira antes de marcar como final" testId="final-junctions">
+          <p className="small">Estes clipes ficam vizinhos agora e nunca foram aprovados vizinhos. Confira o corte entre eles na prévia.</p>
+          <ul>
+            {junctions.map((j) => (
+              <li key={j.key}>{j.message}</li>
+            ))}
+          </ul>
+          <label className="field field--inline">
+            <input type="checkbox" checked={junctionsSeen} onChange={(e) => setJunctionsSeen(e.target.checked)} />
+            <span>Vi as emendas novas e confirmo</span>
+          </label>
+          <div className="button-row">
+            <Button
+              variant="primary"
+              icon={Flag}
+              disabled={!junctionsSeen || busy !== null}
+              onClick={() =>
+                void act("final", async () => {
+                  await api.finalizeAssembly(projectId, data.timeline_sha256, finalizeOptions());
+                  setJunctionsOpen(false);
+                })
+              }
+            >
+              Confirmar e marcar como final
+            </Button>
+            <Button variant="ghost" onClick={() => setJunctionsOpen(false)}>
+              Agora não
+            </Button>
+          </div>
+        </Callout>
+      )}
+
+      <h4 className="subhead">MP4 final (720p)</h4>
+      <p className="small muted">
+        Sai da marcação de final atual, com os insumos congelados no pedido, e é conferido (tamanho, 30 fps, H.264 e AAC, duração) antes de entrar no histórico. Nada é gerado por modelo.
+      </p>
+      {finalReady ? (
+        <div className="button-row">
+          <Button variant="primary" icon={Video} disabled={busy !== null || finalJobId !== null} onClick={() => void startExport()}>
+            Exportar MP4 final (720p)
+          </Button>
+        </div>
+      ) : (
+        exportBlocked && (
+          <p className="small" data-testid="final-mp4-blocked">
+            {exportBlocked}
+          </p>
+        )
+      )}
+      {refused && (
+        <Callout tone="warning" title="Pedido recusado" testId="final-mp4-refused">
+          <p>{refused}</p>
+          <p className="small">Nenhum arquivo foi gerado.</p>
+          <Button
+            size="sm"
+            onClick={() => {
+              setRefused(null);
+              void timeline.reload();
+            }}
+          >
+            Recarregar e pedir de novo
+          </Button>
+        </Callout>
+      )}
+      {finalJobId && (
+        <JobProgress
+          jobId={finalJobId}
+          title="MP4 final (720p)"
+          onSettled={(job) => {
+            if (job.status === "succeeded") {
+              setFinalJobId(null);
+              notify("MP4 final pronto e conferido. Nada foi gerado por modelo.", "success");
+            } else if (job.status === "failed" && job.error_code && REFUSED_CODES.has(job.error_code)) {
+              setFinalJobId(null);
+              setRefused(job.error_detail ?? "A montagem mudou durante o pedido.");
+            }
+            void timeline.reload();
+          }}
+        />
+      )}
+      {mp4 && (
+        <div className="small" data-testid="final-mp4">
+          <p>
+            <span className={cx("badge", mp4.current ? "badge--approved" : "badge--stale")}>{mp4.label}</span> {mp4.current ? "atual" : ""} · {formatDateTime(mp4.created_at)} · {mp4.actor}
+          </p>
+          {mp4.checks?.ok && (
+            <p className="muted">
+              conferido: {mp4.checks.width}×{mp4.checks.height}, {(mp4.checks.fps ?? "").replace("/1", "")} fps{mp4.checks.faststart ? ", pronto para tocar enquanto baixa" : ""}
+            </p>
+          )}
+          {(mp4.provisional_blocks ?? []).length > 0 && (
+            <p className="result-card__warn">uso provisório: bloco(s) {(mp4.provisional_blocks ?? []).map(pad).join(", ")} (revisão audiovisual não concluída)</p>
+          )}
+          <a className="link-button" href={urls.assemblyOutput(mp4.id, true)} download>
+            <Download aria-hidden="true" size={14} /> Baixar MP4 final
+          </a>
+        </div>
+      )}
+
+      {data.outputs.length > 0 && (
+        <>
+          <h4 className="subhead">Histórico de saídas</h4>
+          <ul className="small assembly-history" data-testid="assembly-history">
+            {data.outputs.map((o) => (
+              <li key={o.id}>
+                <span className={cx("badge", o.current ? "badge--approved" : "badge--stale")}>{o.label}</span> {o.current ? "atual" : o.snapshot_sha256 || o.final_kind ? "" : "feita antes da última mudança"} · {formatDateTime(o.created_at)} · {o.actor}
+                {o.actor_kind === "agent" ? " (agente)" : ""}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
     </Section>
   );
 }
 
-function ClipRow({ clip, busy, onAudio }: { clip: TimelineClip; busy: boolean; onAudio: (policy: AudioPolicy | "default") => void }) {
+
+type DecideFn = (body: Omit<BlockDecisionBody, "expected_timeline_sha256">) => void;
+
+function ClipRow({
+  clip,
+  authored,
+  busy,
+  onAudio,
+  onDecide,
+}: {
+  clip: TimelineClip;
+  authored: boolean;
+  busy: boolean;
+  onAudio: (policy: AudioPolicy | "default") => void;
+  onDecide: DecideFn;
+}) {
+  if (authored) return <AuthoredClipRow clip={clip} busy={busy} onAudio={onAudio} onDecide={onDecide} />;
   const tone = clip.status === "ready" ? "badge--approved" : clip.status === "missing" || clip.status === "unusable" ? "badge--rejected" : "badge--stale";
   const used = clip.status === "ready" || clip.status === "short";
   return (
@@ -412,5 +634,141 @@ function ClipRow({ clip, busy, onAudio }: { clip: TimelineClip; busy: boolean; o
         )}
       </td>
     </tr>
+  );
+}
+
+// Medição em que a energia não separa fala de fundo (som contínuo, não medido ou resultado anterior à medição).
+const UNSURE_SOUND = new Set(["continuo", "nao_medido"]);
+
+function AuthoredClipRow({ clip, busy, onAudio, onDecide }: { clip: TimelineClip; busy: boolean; onAudio: (policy: AudioPolicy | "default") => void; onDecide: DecideFn }) {
+  const tone = clip.status === "ready" ? "badge--approved" : clip.status === "missing" || clip.status === "unusable" ? "badge--rejected" : "badge--stale";
+  const used = clip.status === "ready" || clip.status === "short";
+  const video = clip.media_kind === "video" && used;
+  return (
+    <tr data-testid="assembly-row">
+      <th scope="row">
+        {pad(clip.block_position)} · {clip.block_title}
+      </th>
+      <td className="mono small">
+        {secs(clip.timeline_start_us)}–{secs(clip.timeline_end_us)}
+      </td>
+      <td>
+        <span className={cx("badge", tone)}>{clip.status_label}</span>{" "}
+        {clip.result_name && <span className="small mono">{clip.result_name}</span>}
+        {video && (
+          <span className="small muted">
+            {" "}
+            · usa {secs(clip.source_out_us)}
+            {clip.fill_us > 0 && `, faltam ${secs(clip.fill_us)}`}
+            {clip.trimmed_us > 0 && `, sobram ${secs(clip.trimmed_us)}`}
+          </span>
+        )}
+        {clip.review_mode === "provisorio" && <span className="small result-card__warn"> · uso provisório</span>}
+        {video && (
+          <p className="small" data-testid="sound-label">
+            {clip.sound_label ?? "não medido (resultado anterior)"}
+          </p>
+        )}
+      </td>
+      <td>
+        {clip.has_generated_audio ? (
+          <label className="field field--inline">
+            <span className="sr-only">Áudio do clip do bloco {clip.block_position}</span>
+            <select value={clip.audio_policy === "mute" ? "mute" : "preserve"} disabled={busy} onChange={(e) => onAudio(e.target.value as AudioPolicy)}>
+              <option value="preserve">Usar o áudio do clipe</option>
+              <option value="mute">Mudo</option>
+            </select>
+          </label>
+        ) : (
+          <span className="small muted">{video ? "clipe sem áudio" : "—"}</span>
+        )}
+      </td>
+      <td>{video ? <BlockDecisions clip={clip} busy={busy} onDecide={onDecide} /> : <span className="small muted">—</span>}</td>
+    </tr>
+  );
+}
+
+function BlockDecisions({ clip, busy, onDecide }: { clip: TimelineClip; busy: boolean; onDecide: DecideFn }) {
+  const [seconds, setSeconds] = useState("");
+  const [note, setNote] = useState("");
+  const decisions = clip.decisions ?? [];
+  const unsure = clip.sound_status == null || UNSURE_SOUND.has(clip.sound_status);
+  const speech = clip.has_generated_audio && clip.sound_status !== "muda" && clip.sound_status !== "sem_trilha";
+  const x = parseSeconds(seconds);
+  const xOk = x !== null && (clip.clip_duration_us == null || x <= clip.clip_duration_us);
+  const noteOk = note.trim().length > 0 && note.trim().length <= 500;
+  return (
+    <div className="block-decisions">
+      {clip.fill_us > 0 && (
+        <div className="button-row" role="group" aria-label={`Preencher o fim do bloco ${clip.block_position}`}>
+          <Button size="sm" variant={clip.fill_mode === "freeze" ? "primary" : "secondary"} aria-pressed={clip.fill_mode === "freeze"} disabled={busy} onClick={() => onDecide({ kind: "fill_freeze" })}>
+            Congelar o último quadro
+          </Button>
+          <Button size="sm" variant={clip.fill_mode === "black" ? "primary" : "secondary"} aria-pressed={clip.fill_mode === "black"} disabled={busy} onClick={() => onDecide({ kind: "fill_black" })}>
+            Deixar preto
+          </Button>
+        </div>
+      )}
+      {speech && (
+        <>
+          {unsure && (
+            <p className="small result-card__warn" data-testid="sound-limit">
+              a medição por energia não separa fala de fundo: confira se a fala cabe.
+            </p>
+          )}
+          <label className="field">
+            <span className="field__label">Nota da decisão do bloco {clip.block_position} (obrigatória)</span>
+            <textarea rows={2} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
+          </label>
+          <div className="button-row">
+            <label className="field field--inline">
+              <span className="field__label">O som depois de (s)</span>
+              <input type="text" inputMode="decimal" size={5} value={seconds} onChange={(e) => setSeconds(e.target.value)} />
+            </label>
+            <Button
+              size="sm"
+              disabled={busy || !xOk || !noteOk}
+              onClick={() => {
+                onDecide({ kind: "not_speech_after", value_us: x!, note: note.trim() });
+                setNote("");
+                setSeconds("");
+              }}
+            >
+              Registrar: o som depois de X não é fala
+            </Button>
+            <Button
+              size="sm"
+              disabled={busy || !noteOk}
+              onClick={() => {
+                onDecide({ kind: "speech_checked", note: note.trim() });
+                setNote("");
+              }}
+            >
+              Conferido: a fala cabe
+            </Button>
+          </div>
+          {seconds && !xOk && <p className="small result-card__warn">X tem de ser um número de segundos entre 0 e a duração do clipe.</p>}
+        </>
+      )}
+      {decisions.length > 0 && (
+        <ul className="small" data-testid="block-decisions">
+          {decisions.map((d) => (
+            <li key={d.id}>
+              <strong>{d.label}</strong>
+              {d.value_us != null && ` (X = ${secs(d.value_us)})`}
+              {d.note && ` — “${d.note}”`} · {d.actor}
+              {d.actor_kind === "agent" ? " (agente)" : ""} · {formatDateTime(d.created_at)} ·{" "}
+              {d.valid ? (
+                <span>vale</span>
+              ) : d.superseded_at ? (
+                <span className="muted">substituída</span>
+              ) : (
+                <span className="result-card__warn">deixou de valer: {d.invalid_reason ?? "os insumos mudaram"} — decida de novo</span>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
