@@ -152,10 +152,11 @@ scripts/start.sh            # opções: --porta 8750 --sem-navegador --reinstala
 ## Testes
 
 ```bash
-# backend (pytest): 448 testes; inclui conversões e análises reais de vídeo se o FFmpeg estiver instalado,
-# vTower e TVideo SIMULADOS (nunca os seus) e, com PowerShell e Git, o baixar-ou-atualizar.bat rodando em
-# repositórios temporários (sem PowerShell, 32 são pulados; os 3 que rodam o .bat inteiro pelo cmd.exe só
-# executam no Windows)
+# backend (pytest): inclui conversões e análises reais de vídeo se o FFmpeg estiver instalado, vTower e TVideo
+# SIMULADOS (nunca os seus) e, com PowerShell e Git, o baixar-ou-atualizar.bat rodando em repositórios temporários
+# (sem PowerShell, esses são pulados; os que rodam o .bat inteiro pelo cmd.exe só executam no Windows).
+# Quantos testes existem hoje: .venv/bin/python -m pytest --collect-only -q (última linha); o resumo do pytest diz
+# quantos passaram, foram pulados ou falharam.
 cd backend
 # requirements-dev.lock = padrão + perfil cdp (Playwright) + pytest, pytest-asyncio, httpx2 e ruff
 python -m venv .venv && .venv/bin/python -m pip install --require-hashes -r requirements-dev.lock
@@ -165,18 +166,17 @@ python -m venv .venv && .venv/bin/python -m pip install --require-hashes -r requ
 # interface (Vitest + build)
 cd frontend
 npm ci
-npm run check            # typecheck + 118 testes + build
+npm run check            # typecheck + testes (o Vitest mostra o total em "Tests") + build
 
-# ponta a ponta (Playwright): servidor real + piloto real, com auditoria de acessibilidade (axe-core);
-# 13 testes: fluxo da etapa 1 (começa com o estúdio vazio), recusa de caminho externo, dois da etapa 2
-# (Biblioteca e Prompts no piloto e num projeto novo), o ajuste de limites com o vídeo (compara o quadro
-# exibido com os quadros do arquivo pelo ffprobe, quando ele está instalado) e cinco da etapa 3 (vídeo do
-# computador, link, reanálise do piloto, relatório comparativo e sons no piloto, e ferramentas no Ambiente;
-# precisam do FFmpeg no PATH), um da etapa 4 (direção por voz com o microfone falso do Chromium) e um da etapa 5
-# (pacote para o Flow e revisão de resultados, com imagens feitas pelo próprio teste) e um da etapa 6 (prévia MP4
-# e pacote CapCut conferido; precisa do FFmpeg). Na etapa 3, o
-# vTower e o TVideo são SIMULADOS (pastas falsas criadas na pasta temporária do teste): suas ferramentas reais
-# nunca são usadas pelos testes
+# ponta a ponta (Playwright): servidor real + piloto real, com auditoria de acessibilidade (axe-core).
+# Quantos e quais: npx playwright test --list. Cobrem, entre outros: o fluxo da etapa 1 (começa com o estúdio vazio)
+# e a recusa de caminho externo; Biblioteca e Prompts (etapa 2), no piloto e num projeto novo; o ajuste de limites
+# com o vídeo (compara o quadro exibido com os do arquivo pelo ffprobe, quando ele está instalado); vídeo do
+# computador, link, reanálise do piloto, relatório comparativo, sons e ferramentas no Ambiente (etapa 3; precisam do
+# FFmpeg no PATH); direção por voz com o microfone falso do Chromium (etapa 4); pacote para o Flow e revisão de
+# resultados, com imagens feitas pelo próprio teste (etapa 5); prévia MP4 e pacote CapCut conferido (etapa 6;
+# precisa do FFmpeg). O vTower e o TVideo são SIMULADOS (pastas falsas na pasta temporária do teste): suas
+# ferramentas reais nunca são usadas pelos testes
 npm run build
 npx playwright install chromium                  # uma vez: o Chromium da versão do @playwright/test
 npx playwright test                              # Chromium do Playwright
@@ -185,7 +185,7 @@ ALTERLIFE_E2E_CHANNEL=msedge npx playwright test # ou o Edge/Chrome instalado
 
 No Windows troque `.venv/bin/python` por `.venv\Scripts\python.exe` e defina variáveis com
 `$env:ALTERLIFE_E2E_CHANNEL = "msedge"` no PowerShell. Os testes do atualizador
-(`tests/test_atualizador.py`) usam o `powershell.exe` do Windows (o mesmo do .bat), o `cmd.exe` (3 deles rodam
+(`tests/test_atualizador.py`) usam o `powershell.exe` do Windows (o mesmo do .bat), o `cmd.exe` (alguns deles rodam
 o .bat inteiro, como num duplo clique) e o Git do computador,
 isolados das suas configurações: sem login, sem tocar na sua cópia nem nos seus dados.
 
