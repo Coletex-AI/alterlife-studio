@@ -35,6 +35,32 @@ dispositivo registrados como limitações).
 
 ## Etapa atual
 
+### Piloto autoral — revisão 2 do documento, conforme o parecer do Codex (05/10/2026)
+
+Parecer: `entrega-claude/REVISAO-PILOTO-AUTORAL-09b3a89-2026-10-05.md`. Só o documento
+`docs/planejamento/referencia-drika7020-e-piloto-autoral-2026-10-05.md` mudou.
+
+1. **Projeto vazio:** corrigido. Ele já existe na interface (“Projeto vazio”, `createEmpty`). A lacuna é criar cenas e
+   falas planejadas e montar sem vídeo original.
+2. **Cena 7:** Pêssego fala só do que presenciou (a mentira e a revelação): “O bolo é da sua mãe? Você mentiu para a
+   jurada!” A alternativa de mostrá-la na cena 1 ficou registrada.
+3. **Cena 8:** reconhecimento moral sem prêmio: “Esse bolo sai do concurso. Mas a sua verdade, eu respeito.” A bolsa
+   fica em aberto para a Parte 2.
+4. **Desenho técnico completo:**
+   - percurso de ponta a ponta;
+   - entrada pela interface (“Roteiro autoral” no projeto vazio) e pelo MCP (`propose_authored_script`,
+     `get_authored_script`, item da Biblioteca sem frame, sinopse);
+   - **fonte planejada validada:** uma linha falsa em `source_media` foi rejeitada, porque 16 módulos tratam a mídia
+     como arquivo. A recomendação é uma origem planejada própria, com cena e fala ligadas a exatamente uma origem e
+     os consumidores listados;
+   - montagem com o áudio dos vídeos gerados como padrão, conflito de “fala cortada”, e troca de voz como etapa
+     própria;
+   - exportação final 720p no estúdio.
+
+   **Nova ordem:** fase 1 = G1, G2, G3, G4 e G7; fase 2 = G5 e G6.
+
+A história, a leitura `eb442242` e a implementação seguem aguardando Coletex.
+
 ### Referência drika7020: leitura proposta pelo MCP e piloto autoral “O bolo da mãe” (05/10/2026)
 
 Documento: `docs/planejamento/referencia-drika7020-e-piloto-autoral-2026-10-05.md`. Evidências e scripts:
