@@ -3,7 +3,8 @@
 A extensão lê a página do Flow aberta no navegador da pessoa (elementos, captura da aba, método e caminho das chamadas
 de rede) e manda o relatório para cá. O estúdio limpa de novo o que chegou — tira query string e fragmento de
 endereços, descarta chaves com cara de credencial, corta textos longos — e grava em arquivos na pasta de inspeções
-(por padrão ``pesquisa/inspecao-flow/`` ao lado do repositório). Nada aqui fala com o Google, envia ou gera.
+(``Settings.inspection_dir``: ``ALTERLIFE_INSPECTION_DIR``; a pasta ``pesquisa/inspecao-flow/`` ao lado do repositório,
+se ela já existir; senão ``inspecao-flow/`` dentro da pasta de dados). Nada aqui fala com o Google, envia ou gera.
 """
 
 from __future__ import annotations

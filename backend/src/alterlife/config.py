@@ -16,6 +16,9 @@ from typing import Any
 REPO_ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_PORT = 8742
 LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
+# Pasta das inspeções do Flow de quem já usava o estúdio antes de ela ir para os dados (a instalação de Coletex).
+# Só é usada se já existir: uma instalação nova grava em data_dir/inspecao-flow e nada cria ao lado do repositório.
+BESIDE_REPO_INSPECTION_DIR = REPO_ROOT.parent / "pesquisa" / "inspecao-flow"
 
 
 def default_tool_search_dirs() -> tuple[Path, ...]:
@@ -68,8 +71,8 @@ class Settings:
     tool_search_dirs: tuple[Path, ...] = field(default_factory=default_tool_search_dirs)
     dev_origins: tuple[str, ...] = ("http://127.0.0.1:5173", "http://localhost:5173")
     config_file: Path | None = None
-    # Inspeções da tela do Flow (só leitura) mandadas pela extensão. None = dentro de data_dir (testes); a instalação
-    # usa pesquisa/inspecao-flow/ ao lado do repositório (load_settings) ou ALTERLIFE_INSPECTION_DIR.
+    # Inspeções da tela do Flow (só leitura) mandadas pela extensão. None = dentro de data_dir (instalação nova e
+    # testes); load_settings usa ALTERLIFE_INSPECTION_DIR ou, se já existir, a pasta ao lado do repositório.
     inspection_dir_override: Path | None = None
 
     @property
@@ -120,6 +123,16 @@ def _resolve(path_text: str, base: Path) -> Path:
 def _read_toml(path: Path) -> dict[str, Any]:
     with path.open("rb") as handle:
         return tomllib.load(handle)
+
+
+def _inspection_dir_override(env: Mapping[str, str]) -> Path | None:
+    """ALTERLIFE_INSPECTION_DIR; senão a pasta ao lado do repositório, se já existir; senão None (= data_dir)."""
+    configured = env.get("ALTERLIFE_INSPECTION_DIR")
+    if configured:
+        return _resolve(configured, REPO_ROOT)
+    if BESIDE_REPO_INSPECTION_DIR.is_dir():
+        return BESIDE_REPO_INSPECTION_DIR
+    return None
 
 
 def load_settings(env: Mapping[str, str] | None = None, config_file: Path | None = None) -> Settings:
@@ -191,8 +204,6 @@ def load_settings(env: Mapping[str, str] | None = None, config_file: Path | None
         if (env.get("ALTERLIFE_REVIEWER_KIND") or reviewer.get("tipo") or "").strip().lower() in ("agent", "agente")
         else "human",
         config_file=config_file,
-        inspection_dir_override=_resolve(
-            env.get("ALTERLIFE_INSPECTION_DIR") or str(REPO_ROOT.parent / "pesquisa" / "inspecao-flow"), REPO_ROOT
-        ),
+        inspection_dir_override=_inspection_dir_override(env),
     )
     return settings
