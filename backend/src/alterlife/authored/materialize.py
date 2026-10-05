@@ -395,6 +395,10 @@ def materialize(
                  actor=actor, actor_kind=actor_kind, note=note, now=now)  # fmt: skip
 
     # ---- roteiros de produção
+    # Campos do modelo (identidade, estilo, composição, continuidade) só são refeitos nas cenas que mudaram de
+    # conteúdo ou de itens: a continuidade cita as aparências das OUTRAS cenas, e mudar a c02 não deve revisar a c01
+    # (plano, ponto 4). O conteúdo do roteiro (Ação, Falas, Câmera, duração) é sempre conferido.
+    touched = {c["key"] for c in report["criadas"]} | set(report["conteudo"]) | set(report["vinculos"])
     ctx = prompts._context(conn, project_id)
     for scene in rev.scenes:
         block = ctx.block_by_id[block_of[scene.key]]
@@ -412,8 +416,9 @@ def materialize(
             continue
         fields, _, deps = prompts._snapshot(prompts._current_revision_row(conn, prompt))
         new_deps = carry_selection(deps, prompts._dependencies(ctx, block, prompts._current_cast(ctx, block.id)))
-        desired = {**wanted, **{name: getattr(template, name) for name in TEMPLATE_FIELDS if name != "negatives"},
-                   "negatives": negatives}  # fmt: skip
+        desired = {**wanted, "negatives": negatives}
+        if scene.key in touched:
+            desired.update({name: getattr(template, name) for name in TEMPLATE_FIELDS if name != "negatives"})
         direct: dict = {}
         pending: dict = {}
         for name, value in desired.items():

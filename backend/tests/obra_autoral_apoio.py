@@ -127,14 +127,14 @@ def cenas_atuais(view) -> list[dict]:
     return [s.model_dump() for s in view.current.scenes]
 
 
-def aprovar_roteiros(db: Database, project_id: str) -> dict[str, tuple[str, int]]:
-    """Aprova (como Coletex) todos os roteiros de produção que podem ser aprovados; devolve chave → (id, revisão)."""
+def aprovar_roteiros(db: Database, project_id: str, chaves: list[str] | None = None) -> dict[str, tuple[str, int]]:
+    """Aprova (como Coletex) os roteiros de produção (todos, ou só os das chaves); devolve chave → (id, revisão)."""
     from alterlife.prompts import service as prompts
 
     out = {}
     for entry in prompts.prompts_board(db, project_id).entries:
         prompt = entry.prompt
-        if prompt is None:
+        if prompt is None or (chaves is not None and _key_of(db, entry.block_id) not in chaves):
             continue
         assert prompt.can_approve, [b.message for b in prompt.blockers]
         prompts.record_prompt_decision(db, prompt.id, prompt.revision, Decision.APPROVED, "Coletex")
