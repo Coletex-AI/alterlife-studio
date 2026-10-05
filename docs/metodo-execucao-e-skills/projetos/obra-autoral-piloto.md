@@ -93,12 +93,10 @@ ficaram registradas**.
 
 ## Continuidade e retomada
 
-**Ponto de retomada (05/10, depois da Fase 1):**
-1. Coletex avalia a cópia na 8797 (`pesquisa/autoral-nativo-2026-10-05/RELATORIO-ENSAIO-FASE1.md`).
-2. Com o aceite: integrar o ramo `claude/autoral-nativo` à `main` local e encerrar o ramo, pela política de
-   integração.
-3. Aplicar a 0033 ao banco principal depende de autorização separada.
-4. Pendentes: Esteira da obra autoral, Fase 2, R-1 e R-2.
+**Ponto de retomada (05/10, depois da integração e da aplicação):**
+1. Coletex decide o plano da Esteira autoral (`docs/planejamento/plano-esteira-autoral-2026-10-05.md`), com D-E1 a
+   D-E3, e autoriza ou não a execução.
+2. Pendentes e separados: Fase 2, R-1 e R-2.
 
 **Etapa 7, execução da Fase 1** (05/10):
 - Claude Code (`claude-opus-5-5`).
@@ -128,6 +126,15 @@ ficaram registradas**.
   worktree encerrados.
 - **Incidente menor:** o diretório vazio do worktree ficou preso pelo shell, e foi removido com `rmdir`.
 - **Skills invocadas:** nenhuma nova.
+
+**Etapa 8b, plano da Esteira autoral** (05/10):
+- só documento, sem implementar;
+- leitura de `pipeline/service.py` (`build_pipeline`, `_images_stage`, `run_pipeline`, `_execute`),
+  `authored/script.py`, `authored/materialize.py`, `review/sets.py`, `prompts/proposals.py`, dos testes
+  `test_esteira.py`, `test_obra_autoral_vinculos.py`, `quadro_aprovado.py` e da Esteira na interface;
+- **achados:** as fontes do roteiro guardam o estado do item, o que daria laço “aprovar item → roteiro desatualizado”
+  (regra D-E2); e o MCP não tem ferramenta da Esteira (D-E3);
+- **Skills invocadas:** `superpowers:writing-plans`.
 
 **Ao executar:** cada tarefa atualiza este registro (etapa, testes realmente rodados, falhas).
 
