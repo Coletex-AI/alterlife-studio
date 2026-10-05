@@ -61,13 +61,6 @@ export const PROFILE_FIELDS: {
   },
 ];
 
-const SOURCE_KIND: Record<string, string> = {
-  identidade: "cadastro",
-  aparencia: "aparência",
-  roteiro: "roteiro",
-  papel: "papel da adaptação",
-  sinopse: "sinopse",
-};
 const EMPTY: ProfileFields = {
   role: "",
   wants: "",
@@ -497,7 +490,7 @@ export function DramaticProfile({
               <tbody>
                 {shown.field_sources.map((s, i) => (
                   <tr key={`${s.field}-${i}`}>
-                    <td>
+                    <td className="dramatic-profile__field-name">
                       {PROFILE_FIELDS.find((f) => f.key === s.field)?.label ??
                         s.field}
                     </td>
@@ -513,7 +506,7 @@ export function DramaticProfile({
           <ul className="ws-list dramatic-profile__sources">
             {(shown?.sources ?? view.current_sources).map((s) => (
               <li key={`${s.kind}:${s.ref_id}`} className="ws-meta-note">
-                {s.label} · {SOURCE_KIND[s.kind] ?? s.kind} · rev. {s.revision}
+                {s.label} · rev. {s.revision}
               </li>
             ))}
           </ul>
