@@ -63,6 +63,7 @@ from ..domain.analysis import (
 from ..domain.assembly import (
     AssemblyOutputView,
     AudioChoice,
+    BlockDecisionIn,
     FinalizeRequest,
     PackageCheck,
     PreviewRequest,
@@ -2887,6 +2888,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     def set_timeline_audio(project_id: str, block_id: str, body: AudioChoice) -> TimelineView:
         return timeline_service.set_audio_choice(db, store, project_id, block_id, body, actor)
+
+    @app.post(
+        "/api/projects/{project_id}/timeline/blocks/{block_id}/decisions",
+        tags=["montagem"],
+        response_model=TimelineView,
+        operation_id="decide_timeline_block",
+        responses=ERRORS,
+        summary="Obra autoral: decisão por cena (congelar ou preto; “o som depois de X não é fala”; “conferido”)",
+    )
+    def decide_timeline_block(project_id: str, block_id: str, body: BlockDecisionIn) -> TimelineView:
+        return timeline_service.decide_block(
+            db, store, project_id, block_id, body, actor, settings.reviewer_kind
+        )
 
     @app.post(
         "/api/projects/{project_id}/assembly/preview",

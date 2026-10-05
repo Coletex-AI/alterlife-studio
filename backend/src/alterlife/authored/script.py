@@ -199,6 +199,12 @@ def script_view_in(conn: sqlite3.Connection, project_id: str) -> AuthoredScriptV
     )  # fmt: skip
 
 
+def approved_revisions(conn: sqlite3.Connection, project_id: str) -> list[AuthoredScriptRevision]:
+    """Revisões aprovadas do roteiro autoral, a mais nova primeiro (leitura leve, sem conferir fontes): a montagem
+    usa a ordem das cenas e o conteúdo delas (Fase 2)."""
+    return [_revision(r) for r in script_rows(conn, project_id) if r["status"] == "approved"]
+
+
 def script_view(db: Database, project_id: str) -> AuthoredScriptView:
     with db.read() as conn:
         return script_view_in(conn, project_id)

@@ -89,7 +89,7 @@ def test_rotas_get_e_leituras_do_mcp_nao_quebram_nem_abrem_midia(
     assert answers["/api/projects/{project_id}"] == 200
     assert answers["/api/projects/{project_id}/prompts"] == 200
     assert answers["/api/projects/{project_id}/exports/review-package.zip"] == 200  # sai sem mídia
-    assert answers["/api/projects/{project_id}/timeline"] in (404, 422)  # fase 2: no_media, sem 500
+    assert answers["/api/projects/{project_id}/timeline"] == 200  # Fase 2: linha do tempo da obra autoral
     project = client.get(f"/api/projects/{obra.project_id}").json()
     assert project["project"]["origin_kind"] == "autoral" and project["media"] == []
 

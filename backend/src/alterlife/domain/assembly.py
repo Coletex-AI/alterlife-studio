@@ -30,9 +30,25 @@ IssueKind = Literal[
     "image_still",
     "coverage",
     "speech_crosses",
+    # obra autoral (Fase 2): só no ramo autoral da linha do tempo
+    "no_audio",
+    "speech_unmeasured",
+    "trimmed",
+    "new_junction",
+    "filled",
+    "sound_declared",
 ]
 Severity = Literal["conflict", "warning", "info"]
-OutputKind = Literal["preview", "capcut", "final"]
+OutputKind = Literal["preview", "capcut", "final", "final_mp4"]
+DecisionKind = Literal["fill_freeze", "fill_black", "not_speech_after", "speech_checked"]
+DECISION_LABELS: dict[str, str] = {
+    "fill_freeze": "congelar o último quadro",
+    "fill_black": "deixar preto",
+    "not_speech_after": "o som depois de X não é fala",
+    "speech_checked": "conferido: a fala cabe",
+}
+AUTHORED_AUDIO_LABEL = "Áudio dos vídeos gerados (obra autoral, sem vídeo original)"
+X_STEP_US = 10_000  # “o som depois de X”: X em µs relativos ao início do clipe, arredondado para 10 ms
 
 CLIP_STATUS_LABELS: dict[str, str] = {
     "ready": "pronto",
@@ -67,6 +83,58 @@ class TimelineIssue(BaseModel):
     )
 
 
+class DecisionInputs(BaseModel):
+    """Impressão dos insumos de uma decisão por bloco (MF4): ela só vale enquanto todos forem iguais aos de agora.
+    Nenhum campo depende da posição do bloco na obra (deslocar a cena preserva a decisão)."""
+
+    result_id: str
+    result_revision: int
+    result_sha256: str
+    review_state: str | None = Field(description="Modo da revisão audiovisual do resultado (concluído ou provisório).")
+    block_duration_us: int
+    clip_duration_us: int | None
+    measure_sha256: str | None = Field(description="Hash da classificação do som usada (MF1).")
+    content_sha256: str = Field(description="Conteúdo da cena no roteiro aprovado, com as falas e tempos relativos.")
+
+
+class BlockDecisionView(BaseModel):
+    id: str
+    block_id: str
+    kind: DecisionKind
+    label: str
+    value_us: int | None
+    note: str | None
+    actor: str
+    actor_kind: str
+    created_at: str
+    superseded_at: str | None
+    valid: bool = Field(description="Vigente e com os insumos iguais aos de agora.")
+    invalid_reason: str | None = Field(default=None, description="Por que deixou de valer (fica no histórico).")
+    inputs: DecisionInputs
+
+
+class BlockDecisionIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    kind: DecisionKind
+    value_us: int | None = Field(
+        default=None, description="Só em not_speech_after: µs relativos ao início do clipe (0 a duração do clipe)."
+    )
+    note: str | None = Field(default=None, max_length=500)
+    expected_timeline_sha256: str = Field(min_length=64, max_length=64)
+
+
+class JunctionView(BaseModel):
+    """Emenda nova (obra autoral): dois clipes vizinhos agora que nunca foram aprovados vizinhos."""
+
+    key: str = Field(description="“c01>c03”: chave da cena de antes e da de depois.")
+    before_block_id: str
+    after_block_id: str
+    before_position: int
+    after_position: int
+    message: str
+
+
 class TimelineClip(BaseModel):
     block_id: str
     block_position: int
@@ -98,6 +166,17 @@ class TimelineClip(BaseModel):
     )
     audio_treatment: str | None = Field(default=None, description="Tratamento do áudio pelo recibo.")
     speech_segment_ids: list[str]
+    # obra autoral (Fase 2); nos projetos com vídeo ficam vazios
+    sound_status: str | None = Field(default=None, description="Classificação do som (MF1); None = não medido.")
+    sound_label: str | None = None
+    sound_end_us: int | None = Field(default=None, description="Fim do SOM medido por energia (não da fala).")
+    fill_mode: Literal["freeze", "black"] | None = Field(
+        default=None, description="Como o fim que falta é preenchido, por decisão (D-F2-1)."
+    )
+    review_mode: str | None = Field(
+        default=None, description="Revisão audiovisual do resultado: concluido ou provisorio (D-F2-3)."
+    )
+    decisions: list[BlockDecisionView] = Field(default_factory=list, description="Vigentes e históricas.")
 
 
 class SpeechItem(BaseModel):
@@ -167,6 +246,11 @@ class TimelineView(BaseModel):
     )
     outputs: list[AssemblyOutputView]
     final: AssemblyOutputView | None
+    origin_kind: Literal["video", "autoral"] = "video"
+    script_revision: int | None = Field(default=None, description="Obra autoral: revisão aprovada do roteiro.")
+    new_junctions: list[JunctionView] = Field(
+        default_factory=list, description="Obra autoral: emendas novas a confirmar no “Marcar como final”."
+    )
 
 
 class AudioChoice(BaseModel):

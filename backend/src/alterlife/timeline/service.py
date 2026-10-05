@@ -19,18 +19,22 @@ import json
 import sqlite3
 from typing import Any
 
+from ..authored.origin import project_origin
 from ..domain.assembly import (
     AUDIO_POLICY_LABELS,
     CLIP_STATUS_LABELS,
+    DECISION_LABELS,
     INCOMPLETE_LABEL,
+    X_STEP_US,
     AssemblyOutputView,
     AudioChoice,
+    BlockDecisionIn,
     SpeechItem,
     TimelineClip,
     TimelineIssue,
     TimelineView,
 )
-from ..domain.errors import InvalidOperation, NotFound
+from ..domain.errors import InvalidOperation, NotFound, RevisionConflict
 from ..domain.models import ReviewState, Workspace
 from ..domain.timecode import format_seconds_ptbr
 from ..production.flow import _positions, _stale, approved_results
@@ -180,6 +184,11 @@ def speech_items(ws: Workspace) -> tuple[list[SpeechItem], str]:
 
 def build_timeline(conn: sqlite3.Connection, ws: Workspace, store: MediaStore) -> TimelineView:
     project_id = ws.project.id
+    if project_origin(conn, project_id) == "autoral":
+        # Obra autoral (Fase 2): sem vídeo original; o caminho com vídeo abaixo não muda.
+        from .authored import build_authored_timeline  # noqa: PLC0415 - authored importa deste módulo
+
+        return build_authored_timeline(conn, ws, store)
     original = original_media(ws)
     duration = original.duration_us
     positions = _positions(conn, project_id)
@@ -467,7 +476,19 @@ def set_audio_choice(
         if block is None:
             raise NotFound("Bloco não encontrado neste projeto.", block_id=block_id)
         position = _positions(conn, project_id).get(block_id)
-        default, _ = default_policy(approved_results(conn, project_id, include_stale=True).get(block_id))
+        if project_origin(conn, project_id) == "autoral":
+            from .authored import authored_default_policy  # noqa: PLC0415
+
+            if choice.policy == "generated":
+                raise InvalidOperation(
+                    "Na obra autoral não há áudio original para somar: escolha preservar o áudio do clipe ou mudo.",
+                    code="policy_not_available",
+                )
+            default, _ = authored_default_policy(
+                approved_results(conn, project_id, include_stale=True).get(block_id)
+            )
+        else:
+            default, _ = default_policy(approved_results(conn, project_id, include_stale=True).get(block_id))
         if choice.policy in ("default", default):
             conn.execute(
                 "DELETE FROM timeline_audio_choices WHERE project_id = ? AND block_id = ?",
@@ -486,5 +507,80 @@ def set_audio_choice(
             f"Bloco {position:02d}: {label}." if position else label, actor,
             subject_type="storyboard_block", subject_id=block_id,
             details={"policy": choice.policy, "note": choice.note}, now=now,
+        )  # fmt: skip
+    return get_timeline(db, store, project_id)
+
+
+def decide_block(
+    db: Database,
+    store: MediaStore,
+    project_id: str,
+    block_id: str,
+    data: BlockDecisionIn,
+    actor: str,
+    actor_kind: str,
+) -> TimelineView:
+    """Decisão por bloco da obra autoral (D-F2-1, D-F2-2; MF4). Confere a linha do tempo vista, a aplicabilidade e os
+    limites; grava com a impressão dos insumos de agora e supera a decisão anterior da mesma família."""
+    from .authored import BlockState, build_authored_timeline  # noqa: PLC0415
+    from .decisions import limits_problem, record_decision  # noqa: PLC0415
+
+    if not actor.strip():
+        raise InvalidOperation("Decisões precisam identificar quem decidiu.")
+    kind = "agent" if actor_kind == "agent" else "human"
+    ws = get_workspace(db, store, project_id)
+    now = utc_now()
+    with db.transaction() as conn:
+        if project_origin(conn, project_id) != "autoral":
+            raise InvalidOperation("Decisões por bloco são da montagem da obra autoral.", code="not_authored")
+        states: dict[str, BlockState] = {}
+        timeline = build_authored_timeline(conn, ws, store, states)
+        if timeline.timeline_sha256 != data.expected_timeline_sha256:
+            raise RevisionConflict(
+                "A montagem mudou desde que você a viu. Nada foi gravado; confira de novo.",
+                current=timeline.timeline_sha256,
+            )
+        state = states.get(block_id)
+        if state is None:
+            raise NotFound("Cena não encontrada neste projeto.", block_id=block_id)
+        if state.inputs is None or not state.usable_video:
+            raise InvalidOperation(
+                "Esta cena não tem vídeo aprovado utilizável: não há o que decidir.", code="decision_not_applicable"
+            )
+        # Os limites valem para o X recebido E para o arredondado (−1 µs não pode virar 0 e passar).
+        value = data.value_us
+        problem = limits_problem(data.kind, value, data.note, state.clip_us)
+        if problem is None and data.kind == "not_speech_after" and value is not None:
+            value = round(value / X_STEP_US) * X_STEP_US
+            problem = limits_problem(data.kind, value, data.note, state.clip_us)
+        if problem:
+            raise InvalidOperation(f"Decisão recusada: {problem}.", code="decision_invalid")
+        status = state.measure.status if state.measure else None
+        applicable = {
+            "fill_freeze": state.fill_us > 0 and not state.uncovered,
+            "fill_black": state.fill_us > 0 and not state.uncovered,
+            "not_speech_after": status in ("som_ate", "continuo"),
+            "speech_checked": state.has_planned_speech and status in ("continuo", "nao_medido", None),
+        }[data.kind]
+        if not applicable:
+            why = {
+                "fill_freeze": "só vale para vídeo mais curto que a cena, sem fala planejada depois do fim dele",
+                "fill_black": "só vale para vídeo mais curto que a cena, sem fala planejada depois do fim dele",
+                "not_speech_after": "só vale quando há som medido (som detectado ou som contínuo)",
+                "speech_checked": "só vale para cena com fala planejada e som contínuo ou não medido",
+            }[data.kind]
+            raise InvalidOperation(f"Esta decisão não se aplica aqui: {why}.", code="decision_not_applicable")
+        record_decision(
+            conn, project_id=project_id, block_id=block_id, kind=data.kind, value_us=value, note=data.note,
+            inputs=state.inputs, actor=actor, actor_kind=kind, now=now,
+        )  # fmt: skip
+        record_history(
+            conn, project_id, "timeline_block_decided",
+            f"Cena {state.position:02d}: {DECISION_LABELS[data.kind]}"
+            + (f" (X = {format_seconds_ptbr(value)} s)" if value is not None else "")
+            + (f" — {data.note.strip()}" if data.note and data.note.strip() else "") + ".",
+            actor, subject_type="storyboard_block", subject_id=block_id,
+            details={"kind": data.kind, "value_us": value, "actor_kind": kind, "inputs": state.inputs.model_dump()},
+            now=now,
         )  # fmt: skip
     return get_timeline(db, store, project_id)
