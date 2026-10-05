@@ -72,6 +72,11 @@ ensaio.
 | Revisão aprovada com fonte alterada e uma proposta posterior **sem** fonte alterada | quadro “A revisão aprovada N, que a Esteira segue, tem fontes alteradas… Aprovar a revisão M proposta resolve” | permitido para a proposta | aparece para a mostrada só se ela precisar | trava quem cita, com “Aprove no Roteiro autoral a revisão M proposta…” |
 | Proposta posterior com fonte alterada que a aprovada não cita | “Precisa de revisão” na proposta | recusado para a proposta | aparece | **não muda**: a Esteira segue as fontes da aprovada |
 
+**Item só no elenco da história:** o item pode estar em `story.cast` sem aparecer em nenhuma cena. Se ele virar fonte
+alterada, o Roteiro mostra “Precisa de revisão”, e o quadro diz “não citado em nenhuma cena” em vez de uma lista vazia.
+Na Esteira, todas as cenas seguem com o aviso de fonte alterada que elas não citam. É intencional: a regra é “trava só
+quem cita”, e nenhuma cena cita o item.
+
 **Propor com uma leitura velha continua recusado**, mesmo quando a única mudança é a aprovação de um item. A proposta
 grava as fontes que foram lidas. Aceitar uma leitura velha obrigaria a gravar um estado que ninguém leu, e o parecer
 pede para não reescrever o que foi lido. A pessoa ou o agente relê **uma vez**. Isso não é ciclo: depois da proposta,
@@ -120,6 +125,8 @@ recorte.
 | `backend/src/alterlife/authored/script.py` | modificar | `split_changes`; `_recorded_changes` devolve as duas listas; `script_view_in` preenche as listas de cada revisão; `decide_script` recusa só fonte alterada e registra as aprovações atualizadas |
 | `backend/src/alterlife/domain/authored.py` (`AuthoredScriptView`, linha ~217) | modificar | Campos `approval_updates`, `shown_approval_updates`, `approved_changes`, `approved_needs_review`, `approved_approval_updates` |
 | `backend/tests/test_obra_autoral_fontes.py` | criar | Contrato EA1 no roteiro autoral |
+| `backend/src/alterlife/mcp/server.py` (`get_authored_script`, linha ~651) | modificar (só a descrição da ferramenta) | Diz ao agente que `needs_review`/`changes` trazem só fonte alterada e que `approval_updates`, `shown_approval_updates` e `approved_*` são aviso |
+| `backend/tests/test_obra_autoral_mcp.py` | modificar (novo teste) | Os campos novos aparecem na resposta de `get_authored_script` |
 | `frontend/src/api/types.ts` (`AuthoredScriptView`, linha ~2894) | modificar | Os campos novos (opcionais) |
 | `frontend/src/pages/script/AuthoredScript.tsx` | modificar | Selo e quadro “Aprovação atualizada”; cenas que citam cada fonte alterada; sem Renovar quando há item retirado; quadro da revisão aprovada seguida pela Esteira |
 | `frontend/tests/obra-autoral.test.tsx` | modificar | 3 testes do contrato na página Roteiro |
@@ -139,7 +146,9 @@ recorte.
 - Modificar: `backend/src/alterlife/authored/script.py` (`_recorded_changes` ~110, `script_view_in` ~151,
   `decide_script` ~391)
 - Modificar: `backend/src/alterlife/domain/authored.py` (`AuthoredScriptView`)
+- Modificar: `backend/src/alterlife/mcp/server.py` (descrição de `get_authored_script`, linha ~651)
 - Criar: `backend/tests/test_obra_autoral_fontes.py`
+- Modificar: `backend/tests/test_obra_autoral_mcp.py` (novo teste)
 
 **Interfaces:**
 - Produz:
@@ -273,11 +282,43 @@ def test_proposta_com_leitura_velha_continua_recusada(db, store, pendente) -> No
     assert exc.value.code == "authored_sources_changed"  # relê uma vez: a proposta grava o que foi lido
 ```
 
+Em `backend/tests/test_obra_autoral_mcp.py`, acrescentar (os auxiliares `run`, `ok`, `library_view`, `elenco`,
+`cena`, `propor` e `decidir` já estão no arquivo):
+
+```python
+def test_get_authored_script_separa_fonte_alterada_de_aprovacao_atualizada(server, db, store) -> None:
+    """EA1 pelo MCP: needs_review/changes só com fonte alterada; approval_updates e approved_* chegam como aviso."""
+    from alterlife.domain.models import Decision, SubjectType  # noqa: PLC0415
+    from alterlife.library.service import record_library_decision  # noqa: PLC0415
+
+    e = elenco(db, store, projeto_vazio(db))
+    melancia = next(x for x in library_view(db, store, e.project_id).entities if x.id == e.ids["melancia"])
+    record_library_decision(db, store, SubjectType.LIBRARY_ENTITY, melancia.id, melancia.revision, Decision.REVOKED,
+                            "Coletex", "teste")  # fmt: skip
+    propor(db, e, [cena(e, "A", 6)])  # cita a Dona Melancia pendente
+    decidir(db, e.project_id)
+    record_library_decision(db, store, SubjectType.LIBRARY_ENTITY, melancia.id, melancia.revision, Decision.APPROVED,
+                            "Coletex", "teste")  # fmt: skip
+
+    async def go():
+        async with Client(server) as client:
+            return ok(await client.call_tool("get_authored_script", {"project_id": e.project_id}))
+
+    view = run(go())
+    assert view["needs_review"] is False and view["changes"] == []
+    assert view["approved_needs_review"] is False and view["approved_changes"] == []
+    assert [c["ref_id"] for c in view["approval_updates"]] == [e.ids["melancia"]]
+    assert [c["ref_id"] for c in view["approved_approval_updates"]] == [e.ids["melancia"]]
+    assert "shown_approval_updates" in view
+```
+
 - [ ] **Passo 2: rodar e ver falhar**
 
-Run: `cd backend && export PATH="/c/ProgramData/chocolatey/bin:$PATH" && .venv/Scripts/python.exe -m pytest -q -p no:cacheprovider tests/test_obra_autoral_fontes.py`
-Expected: falham os testes de aviso e o de aprovação refeita, porque hoje toda mudança de estado pede revisão e
-`approval_updates` não existe. Os dois testes de recusa passam já: são controles.
+Run: `cd backend && export PATH="/c/ProgramData/chocolatey/bin:$PATH" && .venv/Scripts/python.exe -m pytest -q -p no:cacheprovider tests/test_obra_autoral_fontes.py tests/test_obra_autoral_mcp.py`
+Expected:
+- falham os testes de aviso, o de aprovação refeita e o teste novo do MCP, porque hoje toda mudança de estado pede
+  revisão e `approval_updates` não existe;
+- os dois testes de recusa passam já: são controles.
 
 - [ ] **Passo 3: implementar**
 
@@ -378,6 +419,23 @@ Em `decide_script`:
 
 `propose_script` **não muda**: a leitura precisa bater exatamente (ver o contrato).
 
+Em `mcp/server.py`, trocar a `description` de `get_authored_script` (o código da ferramenta não muda; os campos novos
+saem pela própria vista):
+
+```python
+        description=(
+            "Roteiro autoral de um projeto sem vídeo (obra autoral): origin_kind (vazio, autoral ou video), a revisão "
+            "mais nova, a aprovada (materializada; é a que a Esteira segue), a mostrada e current_sources: cadastro e "
+            "aparências de cada item da Biblioteca, com versão, estado e decisão de agora. Validade das fontes: "
+            "needs_review/changes, shown_needs_review/shown_changes e approved_needs_review/approved_changes trazem só "
+            "FONTE ALTERADA (outra revisão, item ou aparência retirados, aprovação retirada ou recusada): aí é preciso "
+            "renovar as fontes ou ajustar a cena. approval_updates, shown_approval_updates e approved_approval_updates "
+            "são só AVISO (o item passou a aprovado na mesma revisão): não peça para renovar nem proponha de novo por "
+            "isso. Ao propor, envie em sources_read as fontes dos itens que a revisão cita, como vieram; leitura velha "
+            "é recusada (releia)."
+        ),
+```
+
 - [ ] **Passo 4: rodar e ver passar**
 
 Run: `cd backend && export PATH="/c/ProgramData/chocolatey/bin:$PATH" && .venv/Scripts/python.exe -m pytest -q -p no:cacheprovider tests/test_obra_autoral_fontes.py tests/test_obra_autoral_roteiro.py tests/test_obra_autoral_api.py tests/test_obra_autoral_mcp.py tests/test_ficha_protecao_fontes.py tests/test_ficha_dramatica.py tests/test_sinopse.py`
@@ -389,8 +447,8 @@ mudá-lo.
 
 ```bash
 cd backend && .venv/Scripts/python.exe -m ruff format tests/test_obra_autoral_fontes.py
-.venv/Scripts/python.exe -m ruff check src/alterlife/authored/script.py src/alterlife/domain/authored.py tests/test_obra_autoral_fontes.py
-git add src/alterlife/authored/script.py src/alterlife/domain/authored.py tests/test_obra_autoral_fontes.py
+.venv/Scripts/python.exe -m ruff check src/alterlife/authored/script.py src/alterlife/domain/authored.py src/alterlife/mcp/server.py tests/test_obra_autoral_fontes.py tests/test_obra_autoral_mcp.py
+git add src/alterlife/authored/script.py src/alterlife/domain/authored.py src/alterlife/mcp/server.py tests/test_obra_autoral_fontes.py tests/test_obra_autoral_mcp.py
 git commit -m "Roteiro autoral: fonte alterada × aprovação atualizada (EA1); aprovar a proposta com aviso, sem reescrever o lido"
 ```
 
@@ -524,7 +582,7 @@ No quadro `authored-needs-review`, trocar o item da lista e o parágrafo final:
               return (
                 <li key={`${c.source_kind}-${c.ref_id}`}>
                   {c.message}
-                  {keys.length > 0 && ` — cenas ${keys.join(", ")}`}
+                  {keys.length > 0 ? ` — cenas ${keys.join(", ")}` : " — não citado em nenhuma cena"}
                 </li>
               );
             })}
@@ -1196,7 +1254,7 @@ Expected: PASS.
 - [ ] **Passo 5: suíte inteira e commit**
 
 Run: `cd backend && export PATH="/c/ProgramData/chocolatey/bin:$PATH" && .venv/Scripts/python.exe -m pytest -q -p no:cacheprovider`
-Expected: tudo passa (linha de base + 20 novos: 6 de fontes e 14 da Esteira). Rodar sem editar a árvore enquanto a
+Expected: tudo passa (linha de base + 21 novos: 6 de fontes, 1 do MCP e 14 da Esteira). Rodar sem editar a árvore enquanto a
 suíte roda.
 
 ```bash
@@ -1459,6 +1517,8 @@ sem migração, não há aplicação ao banco.
 | EA2 aparência alterada ou retirada; item removido | `test_aparencia_alterada_trava_so_quem_a_usa`, `test_aparencia_retirada_pede_ajustar_a_cena`, `test_item_removido_trava_so_quem_o_cita`; Roteiro sem Renovar para retirado (Tarefa 2) |
 | EA2 aprovada com posterior recusada ou proposta | `test_esteira_segue_as_fontes_da_aprovada_e_nao_as_da_posterior`; `test_aprovada_com_fonte_alterada_e_proposta_em_dia_pede_aprovar_a_proposta`; Roteiro `authored-approved-stale` (Tarefa 2) |
 | **D-E3** canais | tabela da Tarefa 6, passo 4 |
+| EA1 no MCP | descrição de `get_authored_script` (Tarefa 1, passo 3); `test_get_authored_script_separa_fonte_alterada_de_aprovacao_atualizada` |
+| EA1 item só no elenco da história | contrato (“trava só quem cita”); Roteiro mostra “não citado em nenhuma cena” (Tarefa 2, passo 3) |
 
 **Riscos conhecidos:**
 - Cena autoral com origem travada mostra `sem_pacote` mesmo se já tiver pacote. É o mesmo comportamento da cena com

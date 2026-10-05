@@ -148,6 +148,16 @@ ficaram registradas**.
   `authored_owned`; registrado, sem mudança neste recorte;
 - **Skills invocadas:** nenhuma nova (formato do `superpowers:writing-plans` mantido).
 
+**Etapa 8d, ajustes da validação da revisão 2** (05/10):
+- Coletex aceitou a revisão 2 (`d7dc5ca`) depois de conferir as premissas contra o código: 7 de 7, numa pasta fora do
+  repositório;
+- dois ajustes de documento:
+  - descrição de `get_authored_script` (`mcp/server.py`) e um teste no MCP, levando a 21 testes de backend;
+  - item só no elenco da história (“não citado em nenhuma cena”; a Esteira não trava nenhuma cena);
+- **lição:** contrato novo de uma vista também precisa chegar à descrição da ferramenta do MCP que a devolve, senão o
+  agente interpreta os campos pela regra antiga;
+- **Skills invocadas:** nenhuma.
+
 **Ao executar:** cada tarefa atualiza este registro (etapa, testes realmente rodados, falhas).
 
 ## Autorização

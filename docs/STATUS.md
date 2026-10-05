@@ -77,8 +77,13 @@ Autorização de Coletex: aceite técnico da Fase 1 e autorização de integrar 
     - Propor com leitura velha continua recusado.
     - Fichas e sinopse ficam com FD1/FD2.
   - EA2: retirada e nova aprovação, aparência alterada ou retirada, item removido, revisão aprovada seguida de outra.
-  - 20 testes de backend e 4 de interface planejados.
+  - 21 testes de backend e 4 de interface planejados.
   - Só documento; D-E1 a D-E3 aguardam Coletex.
+- **Revisão 2 aceita por Coletex, com 2 ajustes de documento (feitos):**
+  - descrição de `get_authored_script` no MCP (só fonte alterada em `needs_review`/`changes`; `approval_updates` e
+    `approved_*` são aviso), com 1 teste em `test_obra_autoral_mcp.py`;
+  - item só em `story.cast`: “Precisa de revisão” com “não citado em nenhuma cena”, e na Esteira todas as cenas seguem
+    com aviso.
 
 ### FASE 1 AUTORAL — complemento AF2-F corrigido na cópia (05/10/2026)
 
