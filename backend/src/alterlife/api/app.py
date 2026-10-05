@@ -50,6 +50,8 @@ from ..analysis.jobs import Handlers, enqueue_analysis, enqueue_url_import
 from ..config import Settings, load_settings
 from ..direction import service as direction
 from ..direction.jobs import VoiceHandlers
+from ..authored import script as authored_script
+from ..domain.authored import AuthoredScriptDecision, AuthoredScriptPropose, AuthoredScriptView
 from ..domain.analysis import (
     AnalysisParams,
     AnalysisRunSummary,
@@ -2292,6 +2294,30 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )  # fmt: skip
     def decide_story_synopsis(project_id: str, body: SynopsisDecision) -> StorySynopsisView:
         return story_synopsis.decide_synopsis(db, project_id, body, actor, settings.reviewer_kind)
+
+    @app.get(
+        "/api/projects/{project_id}/authored-script", tags=["história"], response_model=AuthoredScriptView,
+        operation_id="get_authored_script", responses=ERRORS,
+        summary="Roteiro autoral (obra sem vídeo): revisões, a aprovada, fontes de agora e o que mudou nelas",
+    )  # fmt: skip
+    def get_authored_script(project_id: str) -> AuthoredScriptView:
+        return authored_script.script_view(db, project_id)
+
+    @app.post(
+        "/api/projects/{project_id}/authored-script", tags=["história"], response_model=AuthoredScriptView,
+        status_code=201, operation_id="propose_authored_script", responses=ERRORS,
+        summary="Propõe uma revisão nova do roteiro autoral (confere as fontes lidas; nada é materializado ainda)",
+    )  # fmt: skip
+    def propose_authored_script(project_id: str, body: AuthoredScriptPropose) -> AuthoredScriptView:
+        return authored_script.propose_script(db, project_id, body, actor, settings.reviewer_kind)
+
+    @app.post(
+        "/api/projects/{project_id}/authored-script/decision", tags=["história"], response_model=AuthoredScriptView,
+        operation_id="decide_authored_script", responses=ERRORS,
+        summary="Aprova (materializa cenas, falas, itens e roteiros de produção em rascunho) ou recusa a revisão mais nova",
+    )  # fmt: skip
+    def decide_authored_script(project_id: str, body: AuthoredScriptDecision) -> AuthoredScriptView:
+        return authored_script.decide_script(db, project_id, body, actor, settings.reviewer_kind)
 
     @app.get(
         "/api/projects/{project_id}/flow-occurrences", tags=["produção"], response_model=FlowOccurrencesView,
