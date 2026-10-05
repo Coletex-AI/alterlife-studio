@@ -103,6 +103,7 @@ from ..domain.flow_capabilities import CAPABILITIES as FLOW_CAPABILITIES
 from ..domain.flow_media import FlowMediaPreferred, FlowMediaView
 from ..domain.flow_occurrences import FlowOccurrencesView
 from ..domain.story_synopsis import StorySynopsisView, SynopsisDecision, SynopsisPropose
+from ..domain.dramatic_profile import CharacterProfilesView, DramaticProfileView, ProfileDecision, ProfilePropose
 from ..domain.flow_queue import (
     AttemptEvent,
     BridgeRequestView,
@@ -223,6 +224,7 @@ from ..narrative import service as narrative
 from ..narrative import titles as narrative_titles
 from ..narrative.analysis_package import AnalysisPackageCreate, AnalysisPackageView
 from ..narrative import story_synopsis
+from ..library import dramatic_profiles
 from ..narrative.prompt_proposals import ReadingPromptsRequest, ReadingPromptsResult
 from ..narrative.titles import TitleProposal, TitlesApply, TitlesApplyResult
 from ..pipeline import service as pipeline
@@ -978,6 +980,39 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     def entity_history(entity_id: str) -> list[RevisionEntry]:
         return library.entity_revisions(db, entity_id)
+
+    @app.get(
+        "/api/library/entities/{entity_id}/dramatic-profile", tags=["biblioteca"],
+        response_model=DramaticProfileView, operation_id="get_dramatic_profile", responses=ERRORS,
+        summary="Ficha dramática do personagem: revisões, a mostrada, as fontes de agora e o que mudou",
+    )  # fmt: skip
+    def get_dramatic_profile(entity_id: str) -> DramaticProfileView:
+        return dramatic_profiles.profile_view(db, entity_id)
+
+    @app.post(
+        "/api/library/entities/{entity_id}/dramatic-profile", tags=["biblioteca"],
+        response_model=DramaticProfileView, status_code=201, operation_id="propose_dramatic_profile",
+        responses=ERRORS,
+        summary="Propõe uma revisão nova da ficha; recusa se as fontes lidas (sources_read) já mudaram",
+    )  # fmt: skip
+    def propose_dramatic_profile(entity_id: str, body: ProfilePropose) -> DramaticProfileView:
+        return dramatic_profiles.propose_profile(db, entity_id, body, actor, settings.reviewer_kind)
+
+    @app.post(
+        "/api/library/entities/{entity_id}/dramatic-profile/decision", tags=["biblioteca"],
+        response_model=DramaticProfileView, operation_id="decide_dramatic_profile", responses=ERRORS,
+        summary="Aprova ou recusa a revisão mais nova da ficha (aprovar confere as fontes de novo)",
+    )  # fmt: skip
+    def decide_dramatic_profile(entity_id: str, body: ProfileDecision) -> DramaticProfileView:
+        return dramatic_profiles.decide_profile(db, entity_id, body, actor, settings.reviewer_kind)
+
+    @app.get(
+        "/api/projects/{project_id}/dramatic-profiles", tags=["biblioteca"],
+        response_model=CharacterProfilesView, operation_id="list_dramatic_profiles", responses=ERRORS,
+        summary="Fichas dramáticas de todos os personagens ativos do projeto (com ou sem ficha)",
+    )  # fmt: skip
+    def list_dramatic_profiles(project_id: str) -> CharacterProfilesView:
+        return dramatic_profiles.project_profiles(db, project_id)
 
     @app.post(
         "/api/library/entities/{entity_id}/variants",
