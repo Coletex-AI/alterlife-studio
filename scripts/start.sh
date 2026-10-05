@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Prepara e inicia o AlterLife Studio em Linux/macOS.
+# Prepara e inicia o Dramatika Studio em Linux/macOS (mesmas faixas de versão do scripts/start.ps1).
 # Uso: scripts/start.sh [--porta 8742] [--sem-navegador] [--reinstalar] [--somente-preparar]
 set -euo pipefail
 
@@ -25,14 +25,20 @@ etapa() { printf '\n==> %s\n' "$1"; }
 parar() { printf '\nERRO: %s\n' "$1" >&2; exit 1; }
 sha() { if command -v sha256sum >/dev/null; then sha256sum "$1" | cut -d' ' -f1; else shasum -a 256 "$1" | cut -d' ' -f1; fi; }
 
-etapa "Procurando Python 3.11 ou mais novo"
+# Python 3.11 a 3.14: o pydantic-core do backend/requirements.lock ainda não tem wheel para o 3.15 (ver start.ps1).
+etapa "Procurando Python 3.11 a 3.14"
 PYTHON=""
+NOVO_DEMAIS=""
 for candidato in python3.14 python3.13 python3.12 python3.11 python3; do
-  if command -v "$candidato" >/dev/null 2>&1 && "$candidato" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)' 2>/dev/null; then
-    PYTHON="$candidato"; break
-  fi
+  command -v "$candidato" >/dev/null 2>&1 || continue
+  faixa="$("$candidato" -c 'import sys; v = sys.version_info[:2]; print("baixo" if v < (3, 11) else "alto" if v > (3, 14) else "ok")' 2>/dev/null || true)"
+  if [ "$faixa" = ok ]; then PYTHON="$candidato"; break; fi
+  if [ "$faixa" = alto ] && [ -z "$NOVO_DEMAIS" ]; then NOVO_DEMAIS="$("$candidato" --version 2>&1)"; fi
 done
-[ -n "$PYTHON" ] || parar "Python 3.11+ não encontrado."
+if [ -z "$PYTHON" ]; then
+  [ -z "$NOVO_DEMAIS" ] || parar "Só encontrei o $NOVO_DEMAIS, mais novo do que as dependências travadas do estúdio aceitam (até 3.14). Instale também o Python 3.14; as duas versões podem conviver."
+  parar "Python 3.11 a 3.14 não encontrado. Instale o Python 3.14."
+fi
 echo "    $("$PYTHON" --version) ($PYTHON)"
 
 VENV="$BACKEND/.venv"
@@ -60,7 +66,10 @@ elif [ -n "$(find "$FRONTEND/src" "$FRONTEND/public" "$FRONTEND/index.html" "$FR
 fi
 if [ "$PRECISA" = 1 ]; then
   etapa "Compilando a interface (Node.js)"
-  command -v node >/dev/null 2>&1 || parar "Node.js 22 LTS é necessário para compilar a interface."
+  command -v node >/dev/null 2>&1 || parar "Node.js 24 LTS (mínimo 22.13) é necessário para compilar a interface."
+  # Faixas do frontend/package-lock.json: vite ^20.19 || >=22.12, jsdom ^22.13 || >=24, vitest ^22.12 || ^24.
+  node -e 'const [a, b] = process.versions.node.split(".").map(Number); process.exit(a > 22 || (a === 22 && b >= 13) ? 0 : 1)' \
+    || parar "Node.js $(node --version) é antigo para as dependências da interface; instale o 24 LTS (mínimo 22.13)."
   echo "    Node.js $(node --version)"
   MARCA_NPM="$FRONTEND/node_modules/.alterlife-package-lock.sha256"
   if [ "$(cat "$MARCA_NPM" 2>/dev/null || true)" != "$(sha "$FRONTEND/package-lock.json")" ]; then
@@ -77,7 +86,7 @@ if [ "$SOMENTE_PREPARAR" = 1 ]; then
   exit 0
 fi
 
-etapa "Iniciando o AlterLife Studio"
+etapa "Iniciando o Dramatika Studio"
 ARGS=(-m alterlife)
 [ -n "$PORTA" ] && ARGS+=(--port "$PORTA")
 [ "$NAVEGADOR" = 1 ] && ARGS+=(--abrir-navegador)
