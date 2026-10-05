@@ -60,6 +60,7 @@ from ..storage.database import Database, dumps, utc_now
 from ..storage.history import record_history
 from ..storage.media import MediaStore, UnsafePath
 from .audio_measure import SoundMeasure, measure_sound
+from .audio_measure import label as sound_label
 from .duration import duration_fit, record_duration_decision
 from .returns import (
     ATTEMPT_RE,
@@ -1425,9 +1426,17 @@ def recheck_media(db: Database, store: MediaStore, settings: Settings, result_id
         )  # fmt: skip
 
 
-def remeasure_sound(db: Database, store: MediaStore, settings: Settings, result_id: str) -> SoundMeasure:
+def remeasure_sound(
+    db: Database,
+    store: MediaStore,
+    settings: Settings,
+    result_id: str,
+    actor: str = "estúdio",
+    actor_kind: str = "human",
+) -> SoundMeasure:
     """“Medir o áudio de novo” (Fase 2, MF1): grava SÓ ``speech_measure_json``. O ``speech_end_us`` antigo do resultado
-    nunca é reescrito por aqui (a montagem dos projetos com vídeo continua usando o valor de antes)."""
+    nunca é reescrito por aqui (a montagem dos projetos com vídeo continua usando o valor de antes). Quem pediu
+    (pessoa ou agente delegado) fica no histórico."""
     with db.read() as conn:
         row = _row(conn, result_id)
     if row["media_kind"] != "video":
@@ -1443,6 +1452,13 @@ def remeasure_sound(db: Database, store: MediaStore, settings: Settings, result_
         conn.execute(
             "UPDATE generation_results SET speech_measure_json = ? WHERE id = ?", (measure.to_json(), result_id)
         )
+        record_history(
+            conn, row["project_id"], "result_sound_measured",
+            f"Som medido de novo: {sound_label(measure)}. A fala de antes (speech_end_us) não foi reescrita.", actor,
+            subject_type="generation_result", subject_id=result_id,
+            details={"status": measure.status, "end_us": measure.end_us, "measure_sha256": measure.sha256(),
+                     "actor_kind": "agent" if actor_kind == "agent" else "human"},
+        )  # fmt: skip
     return measure
 
 

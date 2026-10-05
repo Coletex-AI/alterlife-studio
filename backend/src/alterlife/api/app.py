@@ -18,7 +18,7 @@ import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any
 from urllib.parse import unquote
 
 from fastapi import FastAPI, Query, Request, Response
@@ -386,7 +386,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     voice = VoiceHandlers(db, store, settings)
     montage = AssemblyHandlers(db, store, settings)
     worker = Worker(
-        db, {**handlers.as_dict(), **voice.as_dict(), **montage.as_dict()}, lease_s=60, poll_s=1.0,
+        db,
+        {**handlers.as_dict(), **voice.as_dict(), **montage.as_dict()},
+        lease_s=60,
+        poll_s=1.0,
         housekeeping=montage.housekeeping,
     )
     playwright_manager = PlaywrightManager(db, store, settings, actor)
@@ -2417,6 +2420,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return flow.decide_result(
             db, result_id, body, actor, store=store, settings=settings, actor_kind=settings.reviewer_kind
         )
+
+    @app.post(
+        "/api/flow-results/{result_id}/measure-sound",
+        tags=["produção"],
+        response_model=dict[str, Any],
+        operation_id="remeasure_generation_result_sound",
+        responses=ERRORS,
+        summary="Mede o som do vídeo de novo (energia; não reconhece fala); não reescreve a medição antiga da fala",
+    )
+    async def remeasure_generation_result_sound(result_id: str) -> dict[str, Any]:
+        measure = await run_in_threadpool(
+            flow.remeasure_sound, db, store, settings, result_id, actor, settings.reviewer_kind
+        )
+        return {**measure.model_dump(mode="json"), "label": flow.sound_label(measure)}
 
     # ------------------------------------------------------------ fila do Flow pela extensão (complemento etapa 5)
 

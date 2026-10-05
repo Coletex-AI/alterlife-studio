@@ -67,6 +67,8 @@ from ..prompts.service import prompts_board
 from ..storage.database import Database
 from ..storage.media import MediaStore
 from ..storyboard.service import update_block
+from ..timeline import outputs as assembly_outputs
+from ..timeline import service as timeline_service
 
 log = logging.getLogger("alterlife.mcp")
 
@@ -86,6 +88,8 @@ que o usuário revisa na interface do estúdio.
 - Separe observação (o que se vê/ouve) de inferência (narrative_inference) e registre dúvidas em
   uncertainty_notes.
 - Sons anotados (riso, música...) são separados das falas: não os escreva dentro do texto das falas.
+- Montagem: get_assembly só lê (linha do tempo, medições, decisões, snapshot e saídas). Decidir por bloco, marcar
+  final e exportar ficam na interface ou na instância de agente do estúdio; aqui não há ferramenta para isso.
 - Ficha dramática: leia get_character_profiles e envie em sources_read as current_sources como vieram (revisão,
   estado e decisão). Se uma fonte mudar antes de gravar, mesmo só de estado, nada é gravado: releia e proponha.
 - {DATA_NOTE}
@@ -644,6 +648,34 @@ def build_server(
             ),
         }
 
+    # ------------------------------------------------------------------ montagem (Fase 2; só leitura)
+
+    @server.tool(
+        title="Ler montagem",
+        description=(
+            "Linha do tempo da montagem (só leitura): origem do áudio, blocos com a medição do som (energia; não "
+            "reconhece fala), conflitos, decisões por bloco com a validade e o motivo, snapshot atual por modo de "
+            "áudio, saídas com validade e rótulo (atual, desatualizada, mudou durante a montagem, marcação anterior, "
+            "prévia incompleta) e se o MP4 final pode sair agora. Não renderiza, não decide e não marca final."
+        ),
+        annotations=READ_ONLY,
+    )
+    def get_assembly(project_id: str) -> dict[str, Any]:
+        try:
+            timeline = timeline_service.get_timeline(db, store, project_id)
+            eligibility = assembly_outputs.export_eligibility(db, store, project_id, None)
+        except DomainError as exc:
+            raise _fail(exc) from exc
+        return {
+            "timeline": _dump(timeline),
+            "export": _dump(eligibility),
+            "limits": (
+                "Este MCP não renderiza, não decide e não marca final. Decidir por bloco, marcar final, exportar o MP4 "
+                "e medir de novo exigem a interface ou a instância de agente do estúdio (REST, actor_kind = agent)."
+            ),
+            "note": DATA_NOTE,
+        }
+
     # ------------------------------------------------------------------ obra autoral (projeto sem vídeo)
 
     @server.tool(
@@ -1172,6 +1204,7 @@ TOOL_NAMES = (
     "list_prompts",
     "get_frame",
     "list_direction_notes",
+    "get_assembly",
     "get_job",
     "list_jobs",
     "propose_storyboard_patch",

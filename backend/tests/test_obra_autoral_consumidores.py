@@ -100,7 +100,7 @@ def test_rotas_get_e_leituras_do_mcp_nao_quebram_nem_abrem_midia(
             out = {}
             for name in ("list_projects", "get_project", "get_storyboard", "get_transcript", "list_references",
                          "get_character_profiles", "get_story_synopsis", "list_prompts", "list_direction_notes",
-                         "list_jobs"):  # fmt: skip
+                         "list_jobs", "get_assembly"):  # fmt: skip
                 args = {} if name in ("list_projects", "list_jobs") else {"project_id": obra.project_id}
                 out[name] = await mcp.call_tool(name, args)
             out["get_frame"] = await mcp.call_tool("get_frame", {"frame_id": str(uuid.uuid4())})
