@@ -35,6 +35,30 @@ dispositivo registrados como limitações).
 
 ## Etapa atual
 
+### Estudo D3 — revisão 2 do documento, conforme o parecer do Codex (04/10/2026, noite)
+
+Parecer: `entrega-claude/REVISAO-ESTUDO-PARTES-D3-78f2001-2026-10-04.md`. Só o documento
+`docs/planejamento/estudo-partes-d3-2026-10-04.md` mudou.
+
+1. **Cenários pela Biblioteca:** a P1 tem 3 cenários ligados, com 2 transições (Porta 01–03, Sala 04–10, Jardim
+   11–12). As 12 descrições de “Onde:” não são 12 cenários. A revisão 1 dizia 11. As demais partes também ganharam a
+   contagem pela Biblioteca.
+2. **Falas nos cortes 12|13 e 35|36:** os roteiros fazem a voz entrar 2,54 s e 1,71 s antes, sobre a cena anterior.
+   - Ficou explícito que isso é **pendência de montagem**. As opções são A (sem corte em J na emenda, +0 s) e B
+     (repetir o fim da cena anterior: +2,54 s na P2 e +1,71 s na P5).
+   - O registro de partes só anota a emenda.
+   - Roteiros preservados; nada é cortado nem deslocado automaticamente.
+3. **Contexto “Antes…”:** versões de 36–43 caracteres (~2,9–3,4 s de leitura, a 15 caracteres/s mais 0,5 s,
+   referência de legendagem e hipótese no celular).
+   - Como cartela: +12,7 s nas P2–P5.
+   - Como texto sobre os primeiros planos: +0 s, disputando a atenção com a fala.
+   - A duração base continua 259,1 s, com o acréscimo separado.
+4. **S5:** o levantamento passa a incluir **Objetos** além da Atuação nas cenas 40 e 41 (“Jabuticaba com luz
+   violeta…”, “A jabuticaba com a luz violeta”). Inclui o texto proposto e o que se preserva. Nada foi aplicado.
+
+A amostra deixou de ser usada como duração mínima. As cinco partes continuam a recomendação, e as quatro, a
+alternativa. P-1 a P-6 seguem pendentes, sem implementação, correção aplicada ou geração.
+
 ### Estudo da divisão da novela em partes (D3) — só documento, para avaliação (04/10/2026, noite)
 
 - **Estudo:** `docs/planejamento/estudo-partes-d3-2026-10-04.md`.

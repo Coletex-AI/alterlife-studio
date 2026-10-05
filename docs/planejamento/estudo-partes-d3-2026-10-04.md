@@ -4,6 +4,14 @@
 > aprovações, migração, geração nem ação no Flow. “D3” aqui é a decisão de **partes** da pesquisa de roteiros
 > (`pesquisa/roteiro-metodos-2026-10-04/03-RECOMENDACAO-E-INTEGRACAO.md`), não a D3 antiga do plano consolidado.
 > Dados e scripts de cálculo: `pesquisa/partes-d3-2026-10-04/dados/`.
+>
+> **Revisão 2 (parecer do Codex `REVISAO-ESTUDO-PARTES-D3-78f2001`):**
+> - cenários contados pela Biblioteca;
+> - as falas dos cortes 12|13 e 35|36 ficam como pendência de montagem, explicitada;
+> - cartelas “Antes…” mais curtas, com o tempo adicional separado da duração base;
+> - a proposta S5 passa a incluir o campo Objetos.
+>
+> As cinco partes continuam a recomendação, e as quatro, a alternativa. P-1 a P-6 seguem pendentes.
 
 ## 0. Fontes (lidas do estúdio principal, só leitura)
 
@@ -12,7 +20,8 @@
 | Sinopse da adaptação | Revisão 2, aprovada e em dia com os roteiros |
 | Roteiros de produção | 41 cenas: 40 aprovados e o da **cena 08 desatualizado** (revisão 7) |
 | Fichas dramáticas | Seis aprovadas no principal (revisão 1): Luna, Alba, Rei, Pai, Mãe (com a “Contradição” de Coletex), Rainha |
-| Durações | Duração planejada de cada roteiro; total **259,1 s** (4 min 19 s) |
+| Durações | Duração planejada de cada roteiro: total **259,1 s** (4 min 19 s), a **duração base**. É tempo planejado, antes de qualquer abertura, cartela ou plano a mais. Por parte, em µs arredondados: 81,40 · 54,82 · 38,63 · 37,88 · 46,37 s |
+| Cenários | Os ligados a cada cena na Biblioteca. A variação do texto de “Onde:” não conta como troca de cenário nem de plano |
 | Laboratório | `pesquisa/roteiro-metodos-2026-10-04/lab/RECONSTRUCOES.md`: 9 vídeos do TikTok, amostra escolhida, sem Shorts |
 
 ## 1. O que a pesquisa observou e o que ainda é hipótese
@@ -54,18 +63,48 @@
 01|02, 02|03, 03|04, 05|06, 06|07, 11|12, 14|15, 15|16, 19|20, 21|22, 23|24, 28|29, 30|31, 31|32, 32|33, 37|38,
 40|41.
 
-**Nas demais emendas, uma fala começa numa cena e termina na outra.** Quando o corte de parte cai numa delas, vale a
-regra já usada na novela:
-- a fala fica **inteira** na parte seguinte, no clipe que tem a maior parte dela;
-- a parte anterior termina com o trecho final do clipe sem fala, um respiro de reação.
+**Nas demais emendas, uma fala começa numa cena e termina na outra.** A regra da novela para a **geração** é que a
+fala vai inteira para o clipe que tem a maior parte dela, e o outro clipe recebe “sem fala gerada”. O **momento** em
+que a voz entra continua sendo o do roteiro. Por isso, um corte de parte numa dessas emendas deixa uma decisão
+para a **montagem** (seção 2.1).
+
+### 2.1 Falas nos cortes 12|13 e 35|36: pendência de montagem
+
+O que os roteiros atuais dizem (preservados como estão):
+
+| Corte | Fala | Gerada no clipe | Entrada da voz pelo roteiro | Fim da cena anterior |
+|---|---|---|---|---|
+| 12\|13 (P1 → P2) | Rei: “Então era verdade.” | 13 (0,00–3,14 s nesta cena) | **2,54 s antes** do início da 13, sobre o fim da 12 | 12: “sem fala gerada no fim desta cena (2,54 s)” |
+| 35\|36 (P4 → P5) | Mãe: “Tudo pronto para o casamento.” | 36 (0,00–4,22 s nesta cena) | **1,71 s antes** do início da 36, sobre o fim da 35 | 35: “sem fala gerada no fim desta cena (1,71 s)” |
+
+**No vídeo inteiro da novela,** a montagem faz o corte em J: a voz do clipe seguinte entra antes da imagem dele,
+sobre o fim da cena anterior.
+
+**Num corte de parte isso não fecha sozinho:**
+- a parte anterior termina na cena 12 (ou 35), cujo fim foi planejado para ter essa voz por cima;
+- a parte seguinte começa no clipe 13 (ou 36), e o começo da fala ficaria fora dela.
+
+**Opções para a montagem futura** (nenhuma está decidida; nada é cortado nem deslocado automaticamente):
+
+| Opção | Parte anterior | Parte seguinte | Tempo adicional |
+|---|---|---|---|
+| **A. Sem corte em J na emenda** | Termina no fim do clipe 12 (ou 35): o trecho final fica sem fala, como reação (2,54 s ou 1,71 s) | Começa no clipe 13 (ou 36) com a fala inteira, sem a antecipação do roteiro | 0 s |
+| **B. Repetir o fim da cena anterior** | Igual a A | Começa repetindo os últimos 2,54 s (ou 1,71 s) do clipe 12 (ou 35), com a voz entrando como no roteiro | +2,54 s na P2 e +1,71 s na P5 |
+| C. Voz no fim da parte anterior | Termina com o começo da fala | Repete a fala | — **Não recomendada:** divide a fala entre partes |
+
+**O que falta saber:**
+- A posição real da fala dentro dos clipes 13 e 36 só se confere no resultado gerado. Hoje as cenas 12, 13 e 35
+  aguardam o Quadro A, e a 36 está sem pacote.
+- O **registro de partes** só grava os intervalos e anota “emenda com fala atravessando: 2,54 s / 1,71 s; tratamento
+  na montagem”. O **tratamento do áudio** (A ou B) é decisão da montagem por parte, que é etapa futura.
 
 ## 3. Opções comparadas
 
 | Opção | Partes (cenas · duração) | Finais | Avaliação |
 |---|---|---|---|
 | **Anterior (4), hipótese inicial** | 01–12 · 81,4 · 13–19 · 54,8 · 20–28 · 38,6 · 29–41 · 84,2 | choque · pergunta · pergunta · gancho final | P1–P3 bons. A **P4** resolve a pergunta central (35) e abre um arco novo (Alba e a Amora): dois finais numa parte de 84 s. Quem só quer saber “são irmãs do rei?” recebe a resposta no meio e o resto parece outra história. |
-| **Recomendada (5)** | 01–12 · 81,4 · 13–19 · 54,8 · 20–28 · 38,6 · 29–35 · 37,9 · 36–41 · 46,4 | choque · pergunta · pergunta · satisfação · gancho final | **Cada parte tem um foco e uma pergunta.** A P4 entrega a resposta; a P5 é a virada de Alba, com o gancho de continuação. As duas partes curtas (37,9 e 38,6 s) ficam perto do mínimo da amostra (40,7 s). |
-| C (4) | 01–12 · 81,4 · 13–19 · 54,8 · 20–35 · 76,5 · 36–41 · 46,4 | choque · pergunta · satisfação · gancho | Junta a busca e a resposta numa parte de 76 s. Uma parte a menos, mas a P3 perde o gancho natural da cena 28 e muda de lugar três vezes (palácio → bosque → visão). |
+| **Recomendada (5)** | 01–12 · 81,4 · 13–19 · 54,8 · 20–28 · 38,6 · 29–35 · 37,9 · 36–41 · 46,4 | choque · pergunta · pergunta · satisfação · gancho final | **Cada parte tem um foco e uma pergunta.** A P4 entrega a resposta; a P5 é a virada de Alba, com o gancho de continuação. As duas partes curtas (37,9 e 38,6 s) são as menores. A amostra (9 vídeos escolhidos, de 40,7 a 102 s) é referência, não define mínimo. |
+| C (4) | 01–12 · 81,4 · 13–19 · 54,8 · 20–35 · 76,5 · 36–41 · 46,4 | choque · pergunta · satisfação · gancho | Junta a busca e a resposta numa parte de 76 s. Uma parte a menos, mas a P3 perde o gancho natural da cena 28 e passa por cinco cenários ligados (palácio, jardim do palácio, bosque da guardiã, lembrança, campo de flores), com cinco transições. |
 | D (5) | 01–12 · 13–17 · 46,4 · 18–28 · 47,1 · 29–35 · 36–41 | choque · “O quê?” · pergunta · satisfação · gancho | Termina a P2 no auge emocional (“O quê?”). Mas a P3 abriria com “Todos vocês virão comigo”, sem dizer quem nem por quê, e a emenda 17\|18 tem fala atravessando. |
 
 **Recomendação:** a opção de **5 partes**. A anterior continua válida se Coletex preferir menos partes. Ela é a
@@ -76,7 +115,11 @@ pergunta.
 
 ### Parte 1 — “A princesa e a serva” · cenas 01–12 · 81,4 s
 
-- **Números:** 34 falas, 156 palavras, 11 cenários em sequência (10 trocas).
+- **Números:** 34 falas e 156 palavras.
+- **Cenários ligados na Biblioteca:** 3 cenários, com 2 transições: Porta da casa da família (01–03), Sala da casa
+  da família (04–10) e Jardim diante da casa (11–12). O texto de “Onde:” é diferente em cada uma das 12 cenas;
+  isso descreve variações de enquadramento e luz, não 12 cenários. A revisão 1 contava “11 cenários”, tomando esse
+  texto como cenário.
 - **Produção hoje:** 3 vídeos validados, 3 pacotes prontos, 4 aguardam o Quadro A, 1 sem pacote e 1 pacote
   desatualizado.
 
@@ -95,12 +138,14 @@ pergunta.
 - **Como começa:** 7,8 s sem fala (cenas 01–02): a figura toca a campainha e as bebês dormem protegidas da chuva.
   - A primeira fala vem em 7,76 s: “Meu Deus, uma lichia imperial branca.”
   - É a primeira parte, então não falta contexto. A premissa é visual.
-- **Como termina:** com o espanto do rei e um respiro de 2,5 s, porque “Então era verdade.” fica inteira na P2.
+- **Como termina:** com o espanto do rei. O roteiro prevê a voz de “Então era verdade.” entrando nos últimos
+  2,54 s da cena 12; a fala é gerada no clipe 13. O fim exato da parte depende da opção de montagem (seção 2.1).
   - **Pergunta deixada:** por que uma jabuticaba espanta o rei?
   - **Ligação:** a P2 abre com a resposta começando (“Então era verdade.”).
 - **Motivo do corte:** é a primeira virada externa. Fecha o arco da criação desigual e abre o mistério de Luna.
 - **Dificuldades:**
-  - **Duração:** a parte é a mais longa, mas fica dentro da faixa observada (40,7–102 s).
+  - **Duração:** é a parte mais longa (81,4 s), dentro da faixa dos vídeos da amostra (40,7–102 s), que é
+    referência e não regra.
   - **Roteiro desatualizado:** a cena 08 precisa ser resolvida antes de produzir a parte.
   - **Locutores não identificados:** 9 falas, nas cenas 03, 06 e 07. Elas continuam assim, sem atribuição
     inventada.
@@ -111,7 +156,8 @@ pergunta.
 
 ### Parte 2 — “Não nasceram de nós” · cenas 13–19 · 54,8 s
 
-- **Números:** 18 falas, 109 palavras, 13 delas do Rei. Um único cenário (o jardim diante da casa).
+- **Números:** 18 falas e 109 palavras, 13 delas do Rei.
+- **Cenário ligado:** um só, o Jardim diante da casa (13–19), sem transição.
 - **Produção hoje:** 3 cenas aguardam o Quadro A e 4 estão sem pacote.
 
 - **O que acontece:**
@@ -127,7 +173,7 @@ pergunta.
   - **Mãe:** revela o segredo que guardava (ficha: medo ou segredo).
   - **Pai:** passa do esforço de agradar ao choque.
   - **Rei:** passa do assombro à decisão.
-- **Como começa:** “Então era verdade.”
+- **Como começa:** “Então era verdade.” O roteiro faz essa voz entrar antes da imagem; ver a seção 2.1.
   - **Contexto necessário:** Luna é a jabuticaba criada como serva, e o rei veio por Alba.
   - **O que a própria parte entrega:** na cena 15, o pedido da visita por Alba; o espanto do rei; o nome de Luna só
     na cena 19.
@@ -142,7 +188,8 @@ pergunta.
 
 ### Parte 3 — “O mesmo sangue?” · cenas 20–28 · 38,6 s
 
-- **Números:** 11 falas, 83 palavras, 7 delas da Rainha.
+- **Números:** 11 falas e 83 palavras, 7 delas da Rainha.
+- **Cenários ligados:** 3, com 2 transições: Palácio (20), Jardim do palácio (21–25) e Bosque da guardiã (26–28).
 - **Produção hoje:** 5 cenas aguardam o Quadro A e 4 estão sem pacote.
 
 - **O que acontece:**
@@ -165,12 +212,14 @@ pergunta.
   - **Ligação:** a P4 abre com a guardiã mostrando (“Observem.”).
 - **Motivo do corte:** é o arco da busca pela origem, com emendas limpas nas duas pontas (19|20 e 28|29).
 - **Dificuldades:**
-  - Com 38,6 s, fica um pouco abaixo do mínimo da amostra.
+  - Com 38,6 s, é uma das partes mais curtas. Não há mínimo definido: a amostra é referência.
   - A cena 27 tem uma fala dita por dois locutores (a guardiã e depois a rainha), que segue preservada.
 
 ### Parte 4 — “A verdadeira história” · cenas 29–35 · 37,9 s
 
-- **Números:** 7 falas, 54 palavras, 6 delas da Guardiã. A parte é mais visual.
+- **Números:** 7 falas e 54 palavras, 6 delas da Guardiã. A parte é mais visual.
+- **Cenários ligados:** 3, com 3 transições: Bosque da guardiã (29), Lembrança mostrada pela guardiã (30–33),
+  Bosque da guardiã (34) e Campo de flores (35).
 - **Produção hoje:** as 7 cenas aguardam o Quadro A.
 
 - **O que acontece:**
@@ -188,8 +237,10 @@ pergunta.
     importa (decide se o rei pode se casar com Luna).
   - **O que a própria parte entrega:** a cena 34 diz “sem ligação de sangue com o rei”.
   - **O que falta:** o porquê, que foi dito na cena 21 (proposta S3).
-- **Como termina:** com satisfação, a resposta à pergunta central da série, e um respiro de 1,7 s com as lágrimas
-  de Luna, porque “Tudo pronto para o casamento.” fica inteira na P5.
+- **Como termina:** com satisfação, a resposta à pergunta central da série, e as lágrimas de Luna.
+  - O roteiro prevê a voz de “Tudo pronto para o casamento.” nos últimos 1,71 s da cena 35; a fala é gerada no
+    clipe 36.
+  - O fim exato da parte depende da opção de montagem (seção 2.1).
   - **Ligação:** a P5 abre com o casamento.
 - **Motivo do corte:** a resposta fecha o arco da origem, e o foco passa para Alba.
 - **Dificuldade:** terminar em satisfação no meio de uma série.
@@ -199,7 +250,9 @@ pergunta.
 
 ### Parte 5 — “Toda escolha tem um preço” · cenas 36–41 · 46,4 s
 
-- **Números:** 10 falas, 77 palavras, 4 de Alba e 3 da Amora sombria.
+- **Números:** 10 falas e 77 palavras, 4 de Alba e 3 da Amora sombria.
+- **Cenários ligados:** 3, com 2 transições: Jardim do palácio (36), Jardim de flores brancas (37–38) e Caminho de
+  espinhos (39–41).
 - **Produção hoje:** 4 cenas aguardam o Quadro A e 2 estão sem pacote.
 
 - **O que acontece:**
@@ -214,7 +267,7 @@ pergunta.
   - **Rainha:** corrige Alba.
   - **Luna:** aparece como noiva encantada.
   - **Mãe e Pai:** alegria e orgulho.
-- **Como começa:** “Tudo pronto para o casamento.”
+- **Como começa:** “Tudo pronto para o casamento.” O roteiro faz essa voz entrar antes da imagem; ver a seção 2.1.
   - **Contexto necessário:** Luna vai casar com o rei, e Alba é a irmã criada como princesa.
   - **O que a própria parte entrega:** as falas de Alba nomeiam Luna e explicam a rivalidade. O contexto é quase
     suficiente.
@@ -223,26 +276,65 @@ pergunta.
 - **Motivo do corte:** é o arco novo, da virada de Alba.
 - **Dificuldades:**
   - A Amora sombria é uma voz e um brilho, sem ficha.
-  - **Incoerência nos roteiros atuais:** a atuação da cena 40 descreve “uma jabuticaba que brilha em violeta”, e a
-    da 41, “a rosa brilhante”. A identidade aprovada é uma amora-preta (planta). Ver a proposta S5.
+  - **Incoerência nos roteiros atuais:**
+    - na **Atuação**, a cena 40 diz “uma jabuticaba que brilha em violeta”, e a 41, “a rosa brilhante”;
+    - nos **Objetos**, a 40 diz “Jabuticaba com luz violeta no centro, num caule espinhoso”, e a 41, “A jabuticaba
+      com a luz violeta”;
+    - a identidade aprovada é uma amora-preta (planta).
+    - Ver a proposta S5.
 
 ## 5. Propostas separadas (conteúdo novo ou correção; nada aplicado)
 
 | # | Proposta | Motivo | Tipo | Observação × hipótese |
 |---|---|---|---|---|
-| S1 | P1: uma legenda ou linha de contexto nos primeiros 2–3 s (ex.: “Numa noite de chuva, alguém deixou duas bebês na porta.”) | A primeira fala vem em 7,76 s | Montagem: texto sobre a imagem, sem gerar vídeo. Ou narração (voz própria ainda é futuro) | A janela de ~10 s é observação; o efeito, hipótese |
-| S2 | P2–P5: nome sobre a imagem na primeira aparição de Luna e Alba em cada parte | Os nomes só são ditos a partir das cenas 19 e 28 | Montagem: texto sobre a imagem | Na amostra, a identidade visual diz o papel; a necessidade de nomes é hipótese |
-| S3 | P2–P5: uma cartela “Antes…” de 2–3 s, tirada da sinopse aprovada | Quem chega no meio precisa do contexto (ver “O que falta” em cada parte) | Montagem: texto. Proposta de textos abaixo | Hipótese: o tempo extra pode custar atenção |
+| S1 | P1: texto curto sobre as cenas 01–02, que não têm fala (ex.: “Noite de chuva. Duas bebês na porta.”, 36 caracteres) | A primeira fala vem em 7,76 s | Montagem: texto sobre a imagem, sem gerar vídeo. **Tempo adicional: 0 s** | A janela de ~10 s é observação; o efeito, hipótese |
+| S2 | P2–P5: nome sobre a imagem na primeira aparição de Luna e Alba em cada parte | Os nomes só são ditos a partir das cenas 19 e 28 | Montagem: texto sobre a imagem. **Tempo adicional: 0 s** | Na amostra, a identidade visual diz o papel; a necessidade de nomes é hipótese |
+| S3 | P2–P5: contexto “Antes…” curto, como cartela ou sobre os primeiros planos | Quem chega no meio precisa do contexto (ver “O que falta” em cada parte) | Montagem: texto. Versões e tempos abaixo | Hipótese: o tempo extra ou o texto sobre a fala pode custar atenção |
 | S4 | P4: um plano curto (2–3 s, sem fala) da reação de Alba depois da cena 35 | Ligar a satisfação ao ciúme que abre a P5 | **Geração nova (créditos):** só com autorização própria | Hipótese |
-| S5 | Corrigir a atuação das cenas 40 e 41 para “a amora sombria” | Coerência com a identidade aprovada (amora-preta) | Proposta de correção de roteiro, pelo fluxo de propostas, com aprovação de Coletex | Fato do roteiro atual |
+| S5 | Corrigir **Atuação e Objetos** das cenas 40 e 41 para a amora sombria (levantamento abaixo) | Coerência com a identidade aprovada (amora-preta) | Proposta de correção de roteiro, pelo fluxo de propostas, com aprovação de Coletex | Fato do roteiro atual |
 
-**Textos sugeridos para S3** (tirados da sinopse revisão 2; são proposta e não entram sem aprovação):
-- **P2:** “Luna, a jabuticaba, foi criada para servir a irmã. Hoje o rei veio conhecer Alba… e parou diante de
-  Luna.”
-- **P3:** “O rei descobriu que Luna e Alba foram deixadas na porta e levou todos ao palácio.”
-- **P4:** “O rei quer Luna como rainha, mas eles podem ter o mesmo sangue. A guardiã das memórias vai mostrar a
-  verdade.”
-- **P5:** “Luna e Alba são filhas de um amor proibido, sem sangue em comum com o rei. Ele escolheu Luna.”
+**S3: versões curtas e tempo de leitura.**
+- **Premissa de leitura:** cerca de 15 caracteres por segundo, mais 0,5 s para a pessoa achar o texto. É uma
+  referência usual de legendagem, não medida da amostra; num celular vertical é hipótese.
+- Com essa conta, 40 caracteres pedem cerca de 3,2 s.
+
+| Parte | Versão curta (proposta) | Caracteres | Leitura estimada |
+|---|---|---|---|
+| P2 | “Criada para servir, Luna espantou o rei.” | 40 | ~3,2 s |
+| P3 | “Deixadas na porta, as irmãs vão ao palácio.” | 43 | ~3,4 s |
+| P4 | “O rei quer Luna. Têm o mesmo sangue?” | 36 | ~2,9 s |
+| P5 | “Sem laço de sangue, o rei escolheu Luna.” | 40 | ~3,2 s |
+
+As versões longas da revisão 1 (de duas frases cada) ficam descartadas: não cabem em 2–3 s.
+
+**Duas formas de mostrar, com o tempo separado da duração base (259,1 s):**
+
+| Forma | Como | Tempo adicional | Cuidado |
+|---|---|---|---|
+| Cartela antes da primeira cena | Tela de texto de ~3 s | +2,9 a 3,4 s por parte; **+12,7 s** nas P2–P5 juntas (P2 58,0 · P3 42,0 · P4 40,8 · P5 49,6 s) | Atrasa a primeira fala, que hoje está em 0 s nas P2–P5 |
+| Texto sobre os primeiros planos | Faixa curta sobre a imagem, sem pausa | **0 s** | As P2–P5 começam falando: o texto disputa a atenção com a fala e com uma eventual legenda |
+
+Se a opção B da seção 2.1 for escolhida, o tempo dela (+2,54 s na P2, +1,71 s na P5) soma-se a este. Nenhuma forma
+está decidida.
+
+**S5: levantamento dos campos das cenas 40 e 41** (roteiros na revisão 5, aguardando o Quadro A).
+
+| Cena | Campo | Texto atual | Proposta (não aplicada) |
+|---|---|---|---|
+| 40 | Atuação (Alba) | “…depois estende a mão para uma jabuticaba que brilha em violeta” | “…depois estende a mão para a amora sombria, que brilha em violeta” |
+| 40 | Objetos | “Jabuticaba com luz violeta no centro, num caule espinhoso.” | “Amora sombria: amora-preta grande no alto de um caule espinhoso, com luz violeta pulsando entre as drupas.” |
+| 41 | Atuação (Alba) | “Estende a mão para a rosa brilhante, depois recolhe, pensativa” | “Estende a mão para a amora sombria que brilha, depois recolhe, pensativa” |
+| 41 | Objetos | “A jabuticaba com a luz violeta.” | “A amora sombria, com a luz violeta pulsando entre as drupas.” |
+
+**O que se preserva:**
+- o brilho violeta e o caule espinhoso;
+- a intenção e a emoção de Alba (raiva, espanto e tentação na 40; tentação e hesitação na 41);
+- a atuação da Amora (“Brilha quando Alba se aproxima” e “Brilha mais forte”).
+
+**Já coerentes e sem mudança:** Identidade, Câmera (já diz “amora”), Falas e Continuidade.
+
+**Efeito se Coletex aprovar:** a correção cria uma revisão nova dos dois roteiros, que precisa de nova aprovação.
+Não há imagem nem vídeo dessas cenas para ficar desatualizado.
 
 S1, S2 e S3 dependem da **montagem por parte**, que ainda é etapa futura (pendência 1 dos aprendizados, exportação
 final). Organizar em partes não exige nenhuma delas.
@@ -282,13 +374,15 @@ Reaproveita os componentes existentes (`ws-card`, `ws-fold`, `ws-badge`, `ws-fil
 |---|---|---|
 | P-1 | Divisão | **5 partes** (01–12, 13–19, 20–28, 29–35, 36–41); a anterior (4) como alternativa |
 | P-2 | Títulos e textos das partes (seção 4) | Ajustar o que quiser; viram o conteúdo da proposta registrada |
-| P-3 | S1–S3 (textos de montagem) | Aprovar como direção para a montagem futura, sem efeito agora |
+| P-3 | S1–S3 (textos de montagem) e o tratamento das falas nos cortes (seção 2.1, opção A ou B) | Aprovar como direção para a montagem futura, sem efeito agora; o tempo adicional fica à parte dos 259,1 s |
 | P-4 | S4 (plano novo de Alba) | Só com autorização de geração própria; não é necessário para organizar |
-| P-5 | S5 (correção das cenas 40–41) | Abrir como proposta de correção de roteiro, separada |
+| P-5 | S5 (Atuação e Objetos das cenas 40–41) | Abrir como proposta de correção de roteiro, separada, com o levantamento da seção 5 |
 | P-6 | Implementar a camada de partes no Roteiro (seção 6) | Depois de P-1 e P-2, em worktree, com testes e aplicação autorizada |
 
 ## 8. Limites
 
-- As durações são planejadas, não medidas no vídeo montado. As partes 3 e 4 dependem disso para ficar perto de 40 s.
-- A comparação com a amostra serve de referência, não de regra: são 9 vídeos do TikTok, escolhidos, sem Shorts.
+- As durações são planejadas, não medidas no vídeo montado. Cartelas, repetição de trecho (opção B) e planos novos
+  são tempo adicional, mostrado à parte da duração base.
+- A comparação com a amostra serve de referência, não de regra (nem de duração mínima): são 9 vídeos do TikTok,
+  escolhidos, sem Shorts.
 - O efeito de cada corte no público só se mede com publicação (D5), com autorização própria.
