@@ -1,8 +1,9 @@
-# AlterLife Studio — exemplo de configuração local (sem segredos).
+# Dramatika Studio — exemplo de configuração local (sem segredos).
 # Para usar: copie para "alterlife.toml" na raiz do repositório e ajuste. O alterlife.toml fica fora do Git.
 # Tudo é opcional: sem este arquivo, os valores padrão abaixo são usados.
-# Caminhos relativos partem da raiz do repositório. No Windows, use aspas simples (texto literal):
-#   'C:\Users\Coletex\Desktop\AlterLife Studio\pilotos'
+# Caminhos relativos partem da raiz do repositório. "~" é a sua pasta de usuário, e variáveis como %USERPROFILE%
+# também valem. No Windows, use aspas simples (texto literal):
+#   '~\Desktop\Dramatika\pilotos'
 
 [servidor]
 # 127.0.0.1 = só este computador. Não troque sem motivo: o estúdio não tem login.
@@ -11,14 +12,14 @@ porta = 8742
 
 [dados]
 # Banco SQLite, cópias de mídia e backups. Se a Área de Trabalho for sincronizada pelo OneDrive,
-# prefira uma pasta fora dela, ex.: 'C:\Users\Coletex\AppData\Local\AlterLifeStudio'.
+# prefira uma pasta fora dela, ex.: '~\AppData\Local\DramatikaStudio'.
 diretorio = "data/alterlife"
 
 [importacao]
 # Pastas onde o estúdio procura pacotes (a própria pasta e suas subpastas diretas com storyboard.json).
 raizes = [
   "pacote/piloto",
-  # 'C:\Users\Coletex\Desktop\AlterLife Studio\pilotos',
+  # '~\Desktop\Dramatika\pilotos',
 ]
 # Limite por arquivo do pacote (vídeo, frames, JSON).
 tamanho_maximo_mb = 100
@@ -34,13 +35,14 @@ tempo_limite_ffmpeg_s = 900
 # Ferramentas locais do usuário (etapa 3). O estúdio só as executa como processos separados, no Python delas;
 # não copia, instala nem altera nada nelas, e não baixa modelos. Vazio = procurar pastas chamadas "vtower" e
 # "Tvideo" na Área de Trabalho (também a do OneDrive); a página Ambiente diz o que foi detectado.
+# Como preparar as duas num computador novo: docs/INSTALACAO.md.
 # vTower: baixa vídeos de links públicos. O estúdio sempre passa um cookiefile VAZIO (o vTower usaria sozinho
 # o arquivo padrão de cookies dele). Se a plataforma pedir login ou cookies, o estúdio para e explica.
-# vtower = 'C:\Users\Coletex\Desktop\vtower'
-# vtower_python = 'C:\Users\Coletex\Desktop\vtower\.venv\Scripts\python.exe'   # vazio = .venv, venv ou env da pasta
+# vtower = '~\Desktop\vtower'
+# vtower_python = '~\Desktop\vtower\.venv\Scripts\python.exe'   # vazio = .venv, venv ou env da pasta
 # TVideo: transcreve as falas com o Whisper que já está instalado nele.
-# tvideo = 'C:\Users\Coletex\Desktop\Tvideo'
-# tvideo_python = 'C:\Users\Coletex\Desktop\Tvideo\.venv\Scripts\python.exe'
+# tvideo = '~\Desktop\Tvideo'
+# tvideo_python = '~\Desktop\Tvideo\.venv\Scripts\python.exe'
 # Modelo do perfil "básico" e, opcional, do perfil "mais preciso". Precisam já estar baixados no TVideo.
 # Só valem se a função transcribe_audio do TVideo receber o modelo. O TVideo atual (transcribe_audio(audio_path,
 # language=None)) usa o modelo da própria configuração: aí o perfil básico é esse modelo e o preciso fica indisponível.
