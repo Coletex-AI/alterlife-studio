@@ -158,6 +158,15 @@ ficaram registradas**.
   agente interpreta os campos pela regra antiga;
 - **Skills invocadas:** nenhuma.
 
+**Etapa 9, Esteira autoral executada** (05/10, ramo `claude/esteira-autoral`):
+- Tarefas 1–5 em TDD (`7bb5bd0`…`577b5d0`). Tarefa 6: cópia nova, critério 1, ensaios pelo MCP e pela instância de
+  agente e pela tela, preservação.
+- Correções achadas no ensaio: `1ccdd41` e `1c34257`.
+- **Skills invocadas:** `superpowers:executing-plans`.
+- Detalhes, falhas (E1–E3 e T6-1…T6-6) e lições em `pesquisa/esteira-autoral-2026-10-05/registro-execucao.md` e
+  `RELATORIO-ENSAIO.md`.
+- **Lição para skill:** olhar as capturas, não só as conferências. Dois defeitos de tela só apareceram nelas.
+
 **Ao executar:** cada tarefa atualiza este registro (etapa, testes realmente rodados, falhas).
 
 ## Autorização

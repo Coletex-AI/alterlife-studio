@@ -36,6 +36,33 @@ dispositivo registrados como limitações).
 
 ## Etapa atual
 
+### ESTEIRA AUTORAL — Tarefas 1–6 no ramo, ensaiada na cópia (8797) para avaliação (05/10/2026)
+
+**Ramo** `claude/esteira-autoral` (worktree `worktrees/esteira-autoral`), commits `7bb5bd0`…`1c34257`. Sem merge, sem
+push, sem migração; a 8742 e o banco real não foram tocados. Plano:
+`docs/planejamento/plano-esteira-autoral-2026-10-05.md` (D-E1–D-E3 aprovados por Coletex).
+
+- **Testes:** backend 828 passaram, 1 pulado, 1 xfail (807 + 21); frontend `npm run check` com 333 testes (328 + 5),
+  typecheck e build ok.
+- **Critério 1:** a Esteira dos 8 projetos com vídeo ficou idêntica, código da `main` × código do ramo:
+  `"diferentes": []`.
+- **Ensaios na cópia nova** (`pesquisa/esteira-autoral-2026-10-05/`, relatório em `RELATORIO-ENSAIO.md`):
+  - MCP e instância de agente: 30 conferências, 0 falhas; 7 passos pelo MCP e 17 pela REST, com a tabela de canais;
+  - interface: 35 conferências e 25 capturas (1440/390, claro/escuro), sem rolagem lateral;
+  - EA1 sem ciclo e renovação legítima, percorridos até “pacote pronto” (quadro A sintético; nada gerado);
+  - preservação OK.
+- **Achados corrigidos no ramo:**
+  - `1ccdd41`: botão do próximo passo passava da tela de 390;
+  - `1c34257`: tela da cena autoral travada falava em “leitura aceita”.
+- **Pendências para Coletex decidir** (no relatório):
+  - 422 de `/timeline` na cena autoral (Fase 2);
+  - textos da página da Esteira que falam de leitura, e o botão “Criar adaptação” num projeto autoral;
+  - “Envio de Coletex” na legenda das imagens enviadas pelo agente;
+  - guarda das remoções na Biblioteca.
+- **Para conferir:** a 8797 segue aberta com o projeto “Conferência de Coletex — Esteira autoral”, parado antes do
+  conjunto. Ali o revisor é o agente, então os cliques ficam registrados como do agente.
+- **Próximo:** aceite de Coletex → integração pela política. Sem migração, não há aplicação ao banco.
+
 ### FASE 1 AUTORAL INTEGRADA À `main` E APLICADA AO PRINCIPAL (05/10/2026)
 
 Autorização de Coletex: aceite técnico da Fase 1 e autorização de integrar e aplicar **juntas**, pelo procedimento
