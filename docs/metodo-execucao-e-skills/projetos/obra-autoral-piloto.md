@@ -158,6 +158,28 @@ ficaram registradas**.
   agente interpreta os campos pela regra antiga;
 - **Skills invocadas:** nenhuma.
 
+**Etapa 9, Esteira autoral executada** (05/10, ramo `claude/esteira-autoral`):
+- Tarefas 1–5 em TDD (`7bb5bd0`…`577b5d0`). Tarefa 6: cópia nova, critério 1, ensaios pelo MCP e pela instância de
+  agente e pela tela, preservação.
+- Correções achadas no ensaio: `1ccdd41` e `1c34257`.
+- **Skills invocadas:** `superpowers:executing-plans`.
+- Detalhes, falhas (E1–E3 e T6-1…T6-6) e lições em `pesquisa/esteira-autoral-2026-10-05/registro-execucao.md` e
+  `RELATORIO-ENSAIO.md`.
+- **Lição para skill:** olhar as capturas, não só as conferências. Dois defeitos de tela só apareceram nelas.
+
+**Etapa 9b, EA3** (05/10):
+- acabamento pedido pelo Codex (`3304f76`): a Esteira autoral fala do roteiro autoral aprovado e esconde “Criar
+  adaptação”;
+- 2 testes de componente e 8 conferências na cópia.
+
+**Etapa 10, integração da Esteira autoral** (05/10, aceite de Coletex):
+- mesmo procedimento coordenado da Fase 1, sem migração;
+- passos: 8742 parada → impressão e backup do real → etiquetas → fast-forward para `bafc019` → suítes na `main`
+  (828/335) → 8742 reaberta pelo `start.ps1` → conferência estrita OK → 8797 parada, ramo e worktree encerrados;
+- **Skills invocadas:** nenhuma nova;
+- **candidato a skill “integrar recorte aceito sem migração”:** igual ao da Fase 1, mais a conferência de que a 8742
+  serve o `dist` novo e de que a Esteira de cada projeto pela API é igual à do código da `main`.
+
 **Ao executar:** cada tarefa atualiza este registro (etapa, testes realmente rodados, falhas).
 
 ## Autorização

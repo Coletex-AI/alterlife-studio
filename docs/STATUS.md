@@ -36,6 +36,72 @@ dispositivo registrados como limitações).
 
 ## Etapa atual
 
+### ESTEIRA AUTORAL INTEGRADA À `main` (05/10/2026)
+
+**Aceite** de Coletex: `entrega-claude/ACEITE-ESTEIRA-AUTORAL-EA3-2026-10-05.md` (Tarefas 1–6 e EA3). Integração pelo
+procedimento combinado, **sem migração** (o ramo não trazia migração; o banco segue na v33). Evidências em
+`pesquisa/esteira-autoral-2026-10-05/integracao/`.
+
+1. A 8742 foi parada; a 8799 já estava fora do ar.
+2. Estado de antes do banco real, só leitura: v33, 358 aprovações, 8 projetos, 1687 linhas de histórico, nenhum
+   roteiro autoral. Backup com a API do SQLite e `projects/` (1002 arquivos), conferido igual
+   (`backup-principal-v33-20261005-1652/`).
+3. Etiquetas `antes-esteira-autoral` (`1588234`) e `archive/esteira-autoral-aceita` (`bafc019`). A `main` avançou
+   direto (fast-forward) de `1588234` para `bafc019`.
+4. Suítes na `main`: backend **828 passaram, 1 pulado, 1 xfail**; frontend `npm run check` **335 testes**, typecheck e
+   build.
+5. 8742 reaberta pelo `start.ps1`: sem migração, “Interface já compilada e atualizada”.
+6. Conferência estrita **OK** (`conferencia.json`):
+   - banco real com a impressão igual à de antes, linha a linha, e as mesmas contagens;
+   - nada da cópia de ensaio veio para o principal;
+   - a 8742 serve o `index.html` do `dist` da `main`;
+   - a Esteira dos 8 projetos responde 200, igual à calculada pelo código da `main`.
+7. A 8797 da cópia foi parada; ramo `claude/esteira-autoral` e worktree removidos. A cópia e as evidências ficam em
+   `pesquisa/esteira-autoral-2026-10-05/`.
+
+**Pendências mantidas** (não corrigidas):
+- 422 de `/timeline` na cena autoral (Fase 2);
+- legenda “Envio de Coletex” para imagem enviada pelo agente;
+- guarda das remoções na Biblioteca.
+
+**Próximo:** o Codex libera a retomada do ClaudeOMP (instalação limpa) sobre esta base. Fase 2, R-1/R-2, geração,
+Flow real e publicação seguem com decisões próprias.
+
+### ESTEIRA AUTORAL — Tarefas 1–6 e EA3 no ramo, ensaiada na cópia (8797) para avaliação (05/10/2026)
+
+**EA3** (parecer `REVISAO-ESTEIRA-AUTORAL-724c3df`): commit `3304f76`.
+- **O que mudou:** na obra autoral, a Esteira fala do “roteiro autoral aprovado” na introdução e na contagem, e
+  “Criar adaptação” some com o formulário. Nos projetos com vídeo nada muda.
+- **Testes rodados:** 2 testes de componente novos (autoral e controle com vídeo); 41 testes de tela, typecheck e
+  build. As suítes completas não foram reexecutadas (frontend esperado: 335).
+- **Na cópia:** 8 conferências (`07-conferir-ea3.py`); preservação medida de novo depois do projeto da conferência: OK.
+- **Limite:** o console da cena autoral **não** fica limpo, porque `/timeline` responde 422 `no_media` (Fase 2).
+
+**Ramo** `claude/esteira-autoral` (worktree `worktrees/esteira-autoral`), commits `7bb5bd0`…`3304f76`. Sem merge, sem
+push, sem migração; a 8742 e o banco real não foram tocados. Plano:
+`docs/planejamento/plano-esteira-autoral-2026-10-05.md` (D-E1–D-E3 aprovados por Coletex).
+
+- **Testes:** backend 828 passaram, 1 pulado, 1 xfail (807 + 21); frontend `npm run check` com 333 testes (328 + 5),
+  typecheck e build ok.
+- **Critério 1:** a Esteira dos 8 projetos com vídeo ficou idêntica, código da `main` × código do ramo:
+  `"diferentes": []`.
+- **Ensaios na cópia nova** (`pesquisa/esteira-autoral-2026-10-05/`, relatório em `RELATORIO-ENSAIO.md`):
+  - MCP e instância de agente: 30 conferências, 0 falhas; 7 passos pelo MCP e 17 pela REST, com a tabela de canais;
+  - interface: 35 conferências e 25 capturas (1440/390, claro/escuro), sem rolagem lateral;
+  - EA1 sem ciclo e renovação legítima, percorridos até “pacote pronto” (quadro A sintético; nada gerado);
+  - preservação OK.
+- **Achados corrigidos no ramo:**
+  - `1ccdd41`: botão do próximo passo passava da tela de 390;
+  - `1c34257`: tela da cena autoral travada falava em “leitura aceita”.
+- **Limites e pendências separadas** (no relatório):
+  - 422 de `/timeline` na cena autoral (Fase 2, sem autorização);
+  - “Envio de Coletex” na legenda das imagens enviadas pelo agente (pendência da entrada de referências e do MCP);
+  - guarda das remoções na Biblioteca.
+  - Os textos da Esteira e o botão “Criar adaptação” foram resolvidos no EA3.
+- **Para conferir:** a 8797 segue aberta com o projeto “Conferência de Coletex — Esteira autoral”, parado antes do
+  conjunto. Ali o revisor é o agente, então os cliques ficam registrados como do agente.
+- **Próximo:** aceite de Coletex → integração pela política. Sem migração, não há aplicação ao banco.
+
 ### FASE 1 AUTORAL INTEGRADA À `main` E APLICADA AO PRINCIPAL (05/10/2026)
 
 Autorização de Coletex: aceite técnico da Fase 1 e autorização de integrar e aplicar **juntas**, pelo procedimento

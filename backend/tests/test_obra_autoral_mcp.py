@@ -209,3 +209,29 @@ def test_ficha_no_projeto_vazio_sem_fonte_roteiro(server, db, store) -> None:
         "aparencia",
     }  # sem cenas: sem “roteiro”
     assert ok(proposed)["status"] == "proposed"
+
+
+def test_get_authored_script_separa_fonte_alterada_de_aprovacao_atualizada(server, db, store) -> None:
+    """EA1 pelo MCP: needs_review/changes só com fonte alterada; approval_updates e approved_* chegam como aviso."""
+    from alterlife.domain.models import Decision, SubjectType  # noqa: PLC0415
+    from alterlife.library.service import record_library_decision  # noqa: PLC0415
+
+    e = elenco(db, store, projeto_vazio(db))
+    melancia = next(x for x in library_view(db, store, e.project_id).entities if x.id == e.ids["melancia"])
+    record_library_decision(db, store, SubjectType.LIBRARY_ENTITY, melancia.id, melancia.revision, Decision.REVOKED,
+                            "Coletex", "teste")  # fmt: skip
+    propor(db, e, [cena(e, "A", 6)])  # cita a Dona Melancia pendente
+    decidir(db, e.project_id)
+    record_library_decision(db, store, SubjectType.LIBRARY_ENTITY, melancia.id, melancia.revision, Decision.APPROVED,
+                            "Coletex", "teste")  # fmt: skip
+
+    async def go():
+        async with Client(server) as client:
+            return ok(await client.call_tool("get_authored_script", {"project_id": e.project_id}))
+
+    view = run(go())
+    assert view["needs_review"] is False and view["changes"] == []
+    assert view["approved_needs_review"] is False and view["approved_changes"] == []
+    assert [c["ref_id"] for c in view["approval_updates"]] == [e.ids["melancia"]]
+    assert [c["ref_id"] for c in view["approved_approval_updates"]] == [e.ids["melancia"]]
+    assert "shown_approval_updates" in view

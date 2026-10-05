@@ -72,6 +72,7 @@ from ..review.sets import ReviewSetApprove, ReviewSetChoice, approve_review_set,
 from ..storage.database import Database, dumps, utc_now
 from ..storage.history import record_history
 from ..storage.media import MediaStore
+from .authored import load_origin, origin_state, script_gaps, unapproved_items
 
 StageStatus = Literal["ok", "pronto", "escolha", "bloqueado", "externo", "espera"]
 ActionKind = Literal[
@@ -733,6 +734,10 @@ def build_pipeline(db: Database, store: MediaStore, project_id: str) -> Pipeline
     with db.read() as conn:
         decisions = load_appearance_decisions(conn, project_id)
         ptitles = production_titles(conn, project_id, {b.id: b.title for b in ws.blocks})
+    authored = ws.project.origin_kind == "autoral"
+    if authored:
+        with db.read() as conn:
+            origin = load_origin(conn, project_id)
     uses: dict[str, list[int]] = {}  # aparência → cenas que a usam (a decisão sobre a imagem vale para todas)
     for e in board.values():
         for m in e.cast:
@@ -756,25 +761,21 @@ def build_pipeline(db: Database, store: MediaStore, project_id: str) -> Pipeline
                 warn.append("Há leitura nova desta cena aguardando decisão na História.")
             push(Stage(key="leitura", label="Leitura", status="ok",
                        summary=f"Aceita ({(entry.proposal_id or '')[:8]}, {entry.agent})", warnings=warn, area="historia"))  # fmt: skip
-        elif ws.project.origin_kind == "autoral":
-            # Obra autoral: a cena vem do Roteiro autoral aprovado, não de uma leitura. A Esteira ainda não acompanha
-            # a obra autoral (recorte próprio, pendente); o roteiro de produção segue pela tela da cena e por Prompts.
-            push(
-                Stage(
-                    key="leitura", label="Roteiro autoral", status="espera", area="roteiro",
-                    summary="Cena do Roteiro autoral aprovado. A Esteira ainda não acompanha a obra autoral: siga pela "
-                    "tela da cena e por Prompts",
-                ),
-            )  # fmt: skip
-            for key, label in (("biblioteca", "Biblioteca"), ("prompt", "Prompt"), ("aprovacao", "Aprovação"),
-                               ("producao", "Produção")):  # fmt: skip
-                stages.append(Stage(key=key, label=label, status="espera",  # type: ignore[arg-type]
-                                    summary="Na tela da cena e em Prompts (Esteira da obra autoral pendente)"))  # fmt: skip
-            scenes.append(SceneView(block_id=block.id, position=block.position, title=block.title,
-                                    production_title=ptitles[block.id], start_us=block.source_start_us,
-                                    end_us=block.source_end_us, stages=stages, blocker=track.blocker, next=None,
-                                    production="sem_pacote"))  # fmt: skip
-            continue
+        elif authored:
+            # Obra autoral: a cena vem do roteiro autoral aprovado (não há leitura). Daqui em diante valem os
+            # mecanismos de hoje (plano da Esteira autoral).
+            state = origin_state(origin, block.scene_key)
+            push(Stage(key="leitura", label="Roteiro autoral", status=state.status, area="roteiro",  # type: ignore[arg-type]
+                       summary=state.summary, details=state.details, warnings=state.warnings), None, state.why)  # fmt: skip
+            if state.status != "ok":
+                for key, label in (("titulo", "Título"), ("biblioteca", "Biblioteca"), ("prompt", "Prompt"),
+                                   ("aprovacao", "Aprovação"), ("producao", "Produção")):  # fmt: skip
+                    stages.append(Stage(key=key, label=label, status="espera", summary="Depende do roteiro autoral"))  # type: ignore[arg-type]
+                scenes.append(SceneView(block_id=block.id, position=block.position, title=block.title,
+                                        production_title=ptitles[block.id], start_us=block.source_start_us,
+                                        end_us=block.source_end_us, stages=stages, blocker=track.blocker, next=None,
+                                        production="sem_pacote"))  # fmt: skip
+                continue
         else:
             waiting = entry.pending_proposals > 0
             push(
@@ -876,7 +877,7 @@ def build_pipeline(db: Database, store: MediaStore, project_id: str) -> Pipeline
                             summary=pending_lines))  # fmt: skip
         else:
             push(Stage(key="biblioteca", label="Biblioteca", status="ok", summary="Elenco vinculado", details=[cast_line],
-                       warnings=missing, area="biblioteca"))  # fmt: skip
+                       warnings=[*missing, *(unapproved_items(cast) if authored else [])], area="biblioteca"))  # fmt: skip
         if aview is None:
             _images_stage(
                 push, block, cast, asset_items, image_exports, library, decisions, choices, uses, blocked
@@ -890,8 +891,11 @@ def build_pipeline(db: Database, store: MediaStore, project_id: str) -> Pipeline
             for p in proposals
             if prompt is not None and p.prompt_id == prompt.id and p.superseded_by is None
         ]
-        current_reading = [p for p in mine if from_reading.get(p.id) == entry.proposal_id]
+        # Obra autoral: não há leitura (entry.proposal_id é None, e uma proposta que não veio de leitura também daria
+        # None == None); nenhuma proposta é “pela leitura”, e as dela vão para as de outra origem.
+        current_reading = [] if authored else [p for p in mine if from_reading.get(p.id) == entry.proposal_id]
         others = [p for p in mine if p.id not in {x.id for x in current_reading}]
+        authored_pending = [p for p in others if p.agent == prompts.AUTHORED_AGENT] if authored else []
         p_warn: list[str] = []
         if prompt is not None:
             for fit in prompt.duration_fits:
@@ -905,7 +909,11 @@ def build_pipeline(db: Database, store: MediaStore, project_id: str) -> Pipeline
         needs_reading = prompt is not None and (
             bool(prompt.reading_notice) or bool(prompt.technical_markers) or not prompt.fields.action.strip()
         )
-        if prompt is None:
+        gaps = script_gaps(prompt) if authored and prompt is not None else []
+        if prompt is None and authored:
+            push(Stage(key="prompt", label="Prompt", status="bloqueado", area="roteiro",
+                       summary="Sem roteiro de produção: ele nasce da aprovação do roteiro autoral"))  # fmt: skip
+        elif prompt is None:
             push(Stage(key="prompt", label="Prompt", status="pronto", summary="Sem prompt", area="prompts"),
                  NextAction(kind="propor_prompt", stage="prompt", label="Criar o prompt pela leitura",
                             summary=["Prompt novo com Ação e Falas da leitura e Identidade e Estilo das fichas"]))  # fmt: skip
@@ -928,7 +936,22 @@ def build_pipeline(db: Database, store: MediaStore, project_id: str) -> Pipeline
                  NextAction(kind="atualizar_prompt", stage="prompt", label="Atualizar o prompt para as versões atuais",
                             summary=["Mantém o texto editado; passa a usar as versões atuais da cena e do elenco "
                                      "(Identidade e Estilo que vieram só das fichas seguem as fichas atuais)", *changes]))  # fmt: skip
-        elif needs_reading:
+        elif authored_pending:
+            p = authored_pending[0]
+            names = ", ".join(FIELD_LABELS.get(f, "Duração planejada" if f == "planned_duration_us" else f)
+                              for f in p.fields)  # fmt: skip
+            push(Stage(key="prompt", label="Prompt", status="bloqueado", area="prompts",
+                       summary="Proposta pelo roteiro autoral por decidir (campo editado na direção)",
+                       details=[f"Campos: {names} (proposta {p.id[:8]})",
+                                "Compare e aceite ou descarte na página Prompts: nada foi sobrescrito."],
+                       warnings=p_warn),
+                 None, f"Prompt: decida na página Prompts a proposta pelo roteiro autoral ({names})")  # fmt: skip
+        elif gaps:
+            names = ", ".join(FIELD_LABELS[g] for g in gaps)
+            push(Stage(key="prompt", label="Prompt", status="bloqueado", area="roteiro",
+                       summary=f"{names} vazia(s) no roteiro autoral", warnings=p_warn),
+                 None, f"Prompt: complete {names} da cena no Roteiro autoral (fonte da verdade, D-P3)")  # fmt: skip
+        elif needs_reading and not authored:
             why = prompt.reading_notice or (
                 "O texto tem notas da análise: " + ", ".join(prompt.technical_markers)
                 if prompt.technical_markers

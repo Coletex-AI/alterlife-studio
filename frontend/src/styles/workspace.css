@@ -265,6 +265,11 @@
   gap: 8px;
   flex-wrap: wrap;
 }
+/* O rótulo da ação vem da Esteira e pode ser longo: no celular quebra a linha em vez de passar da tela. */
+.ws-next__actions .ws-btn {
+  white-space: normal;
+  max-width: 100%;
+}
 .ws-next__extra {
   margin-top: 10px;
   font-size: 12px;

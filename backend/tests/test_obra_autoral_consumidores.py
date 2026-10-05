@@ -168,4 +168,4 @@ def test_esteira_da_obra_autoral_nao_pede_leitura(db, store, obra) -> None:
     for scene in view.scenes:
         first = scene.stages[0]
         assert first.label == "Roteiro autoral" and "leia pelo MCP" not in first.summary
-        assert "Esteira ainda não acompanha a obra autoral" in first.summary
+        assert first.summary.startswith("Roteiro autoral aprovado (rev. 1")

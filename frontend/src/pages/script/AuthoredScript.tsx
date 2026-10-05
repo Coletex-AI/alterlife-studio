@@ -327,6 +327,27 @@ export function AuthoredScript({ projectId, splitKey, onMaterialized }: Props) {
     : !!view?.shown_needs_review;
   const shownChanges =
     (shownIsCurrent ? view?.changes : view?.shown_changes) ?? [];
+  // EA1: aprovação atualizada (mesma revisão, agora aprovada) é aviso; não pede revisão nem renovação.
+  const shownUpdates =
+    (shownIsCurrent ? view?.approval_updates : view?.shown_approval_updates) ??
+    [];
+  // Item ou aparência retirados: renovar com o mesmo texto seria recusado (o item não existe mais).
+  const shownRemoved = shownChanges.some((c) => c.kind === "retirado");
+  // A revisão aprovada (a que a Esteira segue), quando não é a mostrada.
+  const followed =
+    view?.approved && view.approved.revision !== shown?.revision
+      ? view.approved
+      : null;
+  const followedStale = !!followed && !!view?.approved_needs_review;
+  const citing = (refId: string) =>
+    (shown?.scenes ?? [])
+      .filter((s) =>
+        [...s.cast, ...s.props, ...(s.setting ? [s.setting] : [])].some(
+          (r) => r.entity_id === refId || r.variant_id === refId,
+        ),
+      )
+      .map((s) => s.key)
+      .filter((k): k is string => !!k);
 
   const pairOf = (list: AuthoredScene[], index: number) =>
     JSON.stringify([list[index] ?? null, list[index + 1] ?? null]);
@@ -498,6 +519,15 @@ export function AuthoredScript({ projectId, splitKey, onMaterialized }: Props) {
               {shownIsCurrent
                 ? "Precisa de revisão"
                 : `A revisão ${shown?.revision} precisa de revisão`}
+            </span>
+          )}
+          {!shownStale && shownUpdates.length > 0 && (
+            <span
+              className="ws-badge ws-badge--gray"
+              data-testid="authored-approval-updated"
+            >
+              Aprovação atualizada em {shownUpdates.length} fonte
+              {shownUpdates.length > 1 ? "s" : ""}
             </span>
           )}
           {dirty && (
@@ -1090,7 +1120,7 @@ export function AuthoredScript({ projectId, splitKey, onMaterialized }: Props) {
             Recusar
           </Button>
         )}
-        {shownStale && !dirty && (
+        {shownStale && !dirty && !shownRemoved && (
           <Button
             icon={RefreshCw}
             disabled={busy || problems.length > 0}
@@ -1108,14 +1138,59 @@ export function AuthoredScript({ projectId, splitKey, onMaterialized }: Props) {
           testId="authored-needs-review"
         >
           <ul>
-            {shownChanges.map((c) => (
+            {shownChanges.map((c) => {
+              const keys = citing(c.ref_id);
+              return (
+                <li key={`${c.source_kind}-${c.ref_id}`}>
+                  {c.message}
+                  {keys.length > 0
+                    ? ` — cenas ${keys.join(", ")}`
+                    : " — não citado em nenhuma cena"}
+                </li>
+              );
+            })}
+          </ul>
+          <p>
+            {shownRemoved
+              ? "Item ou aparência retirado da Biblioteca: tire-o da cena ou escolha outro antes de propor. Renovar com o mesmo texto seria recusado."
+              : shown?.status === "proposed"
+                ? "Esta proposta não pode ser aprovada assim: renove as fontes (fica uma revisão nova, proposta, com o mesmo texto) ou recuse esta."
+                : "O texto mostrado foi escrito sobre as versões acima. Para registrá-lo sobre as versões de agora, renove as fontes: fica uma revisão nova, proposta, com o mesmo texto. Nada é aprovado sozinho."}
+          </p>
+        </Callout>
+      )}
+      {!shownStale && shownUpdates.length > 0 && (
+        <Callout
+          tone="info"
+          title="Itens aprovados depois da leitura (mesma revisão)"
+          testId="authored-approval-updates"
+        >
+          <ul>
+            {shownUpdates.map((c) => (
               <li key={`${c.source_kind}-${c.ref_id}`}>{c.message}</li>
             ))}
           </ul>
           <p>
-            {shown?.status === "proposed"
-              ? "Esta proposta não pode ser aprovada assim: renove as fontes (fica uma revisão nova, proposta, com o mesmo texto) ou recuse esta."
-              : "O texto mostrado foi escrito sobre as versões acima. Para registrá-lo sobre as versões de agora, renove as fontes: fica uma revisão nova, proposta, com o mesmo texto. Nada é aprovado sozinho."}
+            As fontes gravadas continuam como foram lidas. Não há nada a
+            renovar: aprovar o item não muda o texto do roteiro.
+          </p>
+        </Callout>
+      )}
+      {followedStale && followed && (
+        <Callout
+          tone="warning"
+          title={`A revisão aprovada ${followed.revision}, que a Esteira segue, tem fontes alteradas`}
+          testId="authored-approved-stale"
+        >
+          <ul>
+            {(view?.approved_changes ?? []).map((c) => (
+              <li key={`${c.source_kind}-${c.ref_id}`}>{c.message}</li>
+            ))}
+          </ul>
+          <p>
+            {pending && !view?.needs_review
+              ? `Aprovar a revisão ${current?.revision} proposta resolve: ela foi escrita sobre as fontes atuais.`
+              : "Na Esteira, as cenas que citam essas fontes ficam travadas até uma revisão nova ser aprovada."}
           </p>
         </Callout>
       )}

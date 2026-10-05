@@ -227,13 +227,26 @@ class AuthoredScriptView(BaseModel):
         description="A mostrada: a mais nova, ou a aprovada anterior quando a mais nova foi recusada."
     )
     changes: list[AuthoredSourceChange] = Field(
-        description="Fontes da mais nova que mudaram desde a proposta."
+        description="Fontes da mais nova que mudaram desde a proposta: só fontes alteradas (EA1)."
     )
     needs_review: bool
-    shown_changes: list[AuthoredSourceChange] = Field(default_factory=list)
+    shown_changes: list[AuthoredSourceChange] = Field(
+        default_factory=list, description="Fontes alteradas da mostrada (EA1)."
+    )
     shown_needs_review: bool = False
     current_sources: list[AuthoredSource] = Field(
         description="Cadastro e aparências de cada item ativo da Biblioteca, com versão, estado e decisão de agora. "
         "Ao propor, envie em sources_read as dos itens que a revisão cita."
     )
     revisions: list[AuthoredScriptRevision]
+    approval_updates: list[AuthoredSourceChange] = Field(
+        default_factory=list,
+        description="EA1: fontes da revisão mais nova que só passaram a aprovadas (mesma revisão): aviso, não pede "
+        "revisão.",
+    )
+    shown_approval_updates: list[AuthoredSourceChange] = Field(default_factory=list)
+    approved_changes: list[AuthoredSourceChange] = Field(
+        default_factory=list, description="Fontes alteradas da revisão APROVADA (a que a Esteira segue)."
+    )
+    approved_needs_review: bool = False
+    approved_approval_updates: list[AuthoredSourceChange] = Field(default_factory=list)

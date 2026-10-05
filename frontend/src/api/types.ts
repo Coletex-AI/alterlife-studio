@@ -2903,6 +2903,11 @@ export interface AuthoredScriptView {
   shown_needs_review: boolean;
   current_sources: AuthoredSource[];
   revisions: AuthoredScriptRevision[];
+  approval_updates?: AuthoredSourceChange[];
+  shown_approval_updates?: AuthoredSourceChange[];
+  approved_changes?: AuthoredSourceChange[];
+  approved_needs_review?: boolean;
+  approved_approval_updates?: AuthoredSourceChange[];
 }
 
 export interface AuthoredScriptProposeBody {

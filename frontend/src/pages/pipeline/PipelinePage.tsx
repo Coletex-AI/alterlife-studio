@@ -214,7 +214,9 @@ export function PipelinePage({ projectId }: { projectId: string }) {
   const read = data.scenes.filter((s) => s.stages[0]?.status === "ok");
   const trecho = read.filter((s) => !unselected.has(s.block_id));
   const project = workspace.data.project;
-  const shown = showAll ? data.scenes : read;
+  // Obra autoral: não há leitura a aceitar; a cena travada na origem (fonte alterada) aparece com o motivo.
+  const authored = project.origin_kind === "autoral";
+  const shown = showAll || authored ? data.scenes : read;
   const groups = new Map<string, PipelineScene[]>();
   for (const s of batch) groups.set(s.next!.label, [...(groups.get(s.next!.label) ?? []), s]);
   const count = (k: PipelineScene["production"]) => data.scenes.filter((s) => s.production === k).length;
@@ -281,13 +283,14 @@ export function PipelinePage({ projectId }: { projectId: string }) {
         <div>
           <h1>Esteira</h1>
           <p className="page-header__lead">
-            Cada cena da leitura aceita ao pacote para o Flow: o estado de cada etapa, o que trava agora e a próxima ação. O lote executa só o que já
-            tem decisão, pelos mecanismos de sempre, e mostra antes o que vai aplicar. Nada é gerado aqui.
+            {authored ? "Cada cena do roteiro autoral aprovado ao pacote para o Flow" : "Cada cena da leitura aceita ao pacote para o Flow"}: o estado de cada
+            etapa, o que trava agora e a próxima ação. O lote executa só o que já tem decisão, pelos mecanismos de sempre, e mostra antes o que vai aplicar.
+            Nada é gerado aqui.
           </p>
         </div>
         <p className="library-summary mono" data-testid="pipeline-counts">
-          {read.length} de {data.scenes.length} cenas com leitura · {count("pacote_pronto")} pacote(s) pronto(s) para gerar · {count("video_validado")} vídeo(s)
-          validado(s) · {data.scenes.filter((s) => s.next).length} com próxima ação
+          {read.length} de {data.scenes.length} {authored ? "cenas em dia com o roteiro autoral aprovado" : "cenas com leitura"} · {count("pacote_pronto")}{" "}
+          pacote(s) pronto(s) para gerar · {count("video_validado")} vídeo(s) validado(s) · {data.scenes.filter((s) => s.next).length} com próxima ação
         </p>
       </header>
       <ProjectNav projectId={projectId} area="esteira" />
@@ -297,7 +300,8 @@ export function PipelinePage({ projectId }: { projectId: string }) {
           <GitFork aria-hidden="true" size={15} /> Adaptação derivada de “{project.derived_from_name ?? "projeto de origem"}”: mídia e frames por vínculo, leitura copiada; o
           projeto de origem não muda. <NavLink to={paths.pipeline(project.derived_from_project_id)}>abrir a origem</NavLink>
         </p>
-      ) : (
+      ) : authored ? null : (
+        // Obra autoral não é origem de adaptação (o backend recusa com project_is_authored): sem o controle.
         <div className="button-row small">
           {deriving === null ? (
             <Button size="sm" variant="ghost" icon={GitFork} onClick={() => setDeriving(`${project.name} — adaptação`)}>
@@ -407,12 +411,14 @@ export function PipelinePage({ projectId }: { projectId: string }) {
         )}
       </section>
 
-      <div className="button-row small">
-        <label className="check">
-          <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} /> Mostrar também as {data.scenes.length - read.length} cenas sem
-          leitura aceita
-        </label>
-      </div>
+      {!authored && (
+        <div className="button-row small">
+          <label className="check">
+            <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} /> Mostrar também as {data.scenes.length - read.length} cenas sem
+            leitura aceita
+          </label>
+        </div>
+      )}
       <ol className="pipeline-scenes">
         {shown.map((s) => (
           <SceneCard
