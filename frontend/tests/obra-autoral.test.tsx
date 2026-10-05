@@ -520,6 +520,144 @@ describe("Roteiro autoral", () => {
     expect(scenes[0]).toHaveTextContent("(de c01 + c02)");
   });
 
+  describe("AF2-F: escolhas da união valem só para o conteúdo mostrado", () => {
+    async function openAndChooseBelow(
+      user: ReturnType<typeof userEvent.setup>,
+    ) {
+      vi.spyOn(api, "authoredScript").mockResolvedValue(view());
+      renderApp(<AuthoredScript projectId={PROJECT} splitKey="c01" />);
+      await user.click(
+        await screen.findByRole("button", { name: "Unir com a seguinte" }),
+      );
+      const panel = await screen.findByTestId("authored-merge");
+      await user.click(
+        within(panel).getByRole("radio", { name: "Manter o da cena de baixo" }),
+      );
+      expect(
+        within(panel).getByRole("button", { name: "Confirmar a união" }),
+      ).toBeEnabled();
+    }
+    const titles = () =>
+      screen
+        .getAllByTestId("authored-scene")
+        .map(
+          (s) => s.querySelector(".authored-scene__toggle")?.textContent ?? "",
+        );
+
+    it("controle sem mudanças: confirmar conserva a escolha", async () => {
+      const user = userEvent.setup();
+      await openAndChooseBelow(user);
+      await user.click(
+        screen.getByRole("button", { name: "Confirmar a união" }),
+      );
+      expect(screen.getAllByTestId("authored-scene")).toHaveLength(1);
+      expect(titles()[0]).toContain("A caixa");
+      expect(
+        screen.queryByTestId("authored-merge-cancelled"),
+      ).not.toBeInTheDocument();
+    });
+
+    it("editar a cena de baixo depois da escolha cancela a união; reabrir mostra o conteúdo atual sem escolha", async () => {
+      const user = userEvent.setup();
+      await openAndChooseBelow(user);
+      await user.click(screen.getByRole("button", { name: /^Cena c02 ·/ }));
+      const title = screen.getAllByRole("textbox", { name: "Título" }).at(-1)!;
+      await user.clear(title);
+      await user.type(title, "C");
+      expect(screen.queryByTestId("authored-merge")).not.toBeInTheDocument();
+      expect(screen.getByTestId("authored-merge-cancelled")).toHaveTextContent(
+        "Nada foi unido",
+      );
+      expect(screen.getAllByTestId("authored-scene")).toHaveLength(2); // as cenas ficam intactas
+      await user.click(screen.getByRole("button", { name: /^Cena c01 ·/ }));
+      await user.click(
+        screen.getAllByRole("button", { name: "Unir com a seguinte" })[0]!,
+      );
+      const panel = await screen.findByTestId("authored-merge");
+      expect(within(panel).getByText(/De baixo: “C”/)).toBeInTheDocument();
+      expect(
+        within(panel)
+          .getAllByRole("radio")
+          .every((r) => !(r as HTMLInputElement).checked),
+      ).toBe(true);
+      expect(
+        within(panel).getByRole("button", { name: /Confirmar a união/ }),
+      ).toBeDisabled();
+    });
+
+    it("mover as cenas depois da escolha cancela a união e mantém as duas, na ordem nova", async () => {
+      const user = userEvent.setup();
+      await openAndChooseBelow(user);
+      await user.click(screen.getByRole("button", { name: "Descer Cena c01" }));
+      expect(screen.queryByTestId("authored-merge")).not.toBeInTheDocument();
+      expect(
+        screen.getByTestId("authored-merge-cancelled"),
+      ).toBeInTheDocument();
+      expect(titles().map((t) => t.slice(0, 8))).toEqual([
+        "Cena c02",
+        "Cena c01",
+      ]);
+    });
+
+    it("dividir uma cena depois da escolha cancela a união; nada é unido", async () => {
+      const user = userEvent.setup();
+      await openAndChooseBelow(user);
+      await user.click(screen.getByRole("button", { name: "Dividir aqui" }));
+      expect(screen.queryByTestId("authored-merge")).not.toBeInTheDocument();
+      expect(
+        screen.getByTestId("authored-merge-cancelled"),
+      ).toBeInTheDocument();
+      expect(screen.getAllByTestId("authored-scene")).toHaveLength(3); // dividiu, não uniu
+    });
+
+    it("tirar uma cena depois da escolha cancela a união", async () => {
+      const user = userEvent.setup();
+      await openAndChooseBelow(user);
+      await user.click(screen.getByRole("button", { name: "Tirar Cena c02" }));
+      expect(screen.queryByTestId("authored-merge")).not.toBeInTheDocument();
+      expect(
+        screen.getByTestId("authored-merge-cancelled"),
+      ).toBeInTheDocument();
+      expect(titles()).toHaveLength(1);
+      expect(titles()[0]).toContain("Framboesa esconde a mãe");
+    });
+
+    it("cena nova ainda sem chave: escolher e depois editar a cena nova também cancela", async () => {
+      const user = userEvent.setup();
+      vi.spyOn(api, "authoredScript").mockResolvedValue(view());
+      renderApp(<AuthoredScript projectId={PROJECT} />);
+      await user.click(
+        await screen.findByRole("button", { name: "Acrescentar cena" }),
+      );
+      const fresh = screen.getAllByTestId("authored-scene")[2]!;
+      await user.type(
+        within(fresh).getByRole("textbox", { name: "Título" }),
+        "Nova",
+      );
+      await user.click(screen.getByRole("button", { name: /^Cena c02 ·/ }));
+      await user.click(
+        screen.getAllByRole("button", { name: "Unir com a seguinte" })[0]!,
+      );
+      const panel = await screen.findByTestId("authored-merge");
+      expect(
+        within(panel).getByText(/De cima: “A caixa” · De baixo: “Nova”/),
+      ).toBeInTheDocument();
+      await user.click(
+        within(panel).getByRole("radio", { name: "Manter o da cena de cima" }),
+      );
+      await user.click(screen.getByRole("button", { name: /^Cena nova 3 ·/ }));
+      const title = within(
+        screen.getAllByTestId("authored-scene")[2]!,
+      ).getByRole("textbox", { name: "Título" });
+      await user.type(title, " mudada");
+      expect(screen.queryByTestId("authored-merge")).not.toBeInTheDocument();
+      expect(
+        screen.getByTestId("authored-merge-cancelled"),
+      ).toBeInTheDocument();
+      expect(screen.getAllByTestId("authored-scene")).toHaveLength(3);
+    });
+  });
+
   it("recusar a primeira revisão mantém o rascunho para ajustar e propor de novo", async () => {
     const user = userEvent.setup();
     vi.spyOn(api, "authoredScript").mockResolvedValue(view());

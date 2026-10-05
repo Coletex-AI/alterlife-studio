@@ -263,12 +263,15 @@ export function AuthoredScript({ projectId, splitKey, onMaterialized }: Props) {
     lines: number[];
   } | null>(null);
   const [splitAt, setSplitAt] = useState<Record<number, number>>({});
-  // União com conflitos (AF2): as duas cenas ficam como estão até a pessoa escolher cada conflito.
+  // União com conflitos (AF2): as duas cenas ficam como estão até a pessoa escolher cada conflito. As escolhas valem
+  // só para o par e o conteúdo apresentados (AF2-F): `pair` guarda o par como estava ao abrir o painel.
   const [merging, setMerging] = useState<{
     index: number;
+    pair: string;
     conflicts: MergeConflict[];
     choices: Record<string, MergeChoice>;
   } | null>(null);
+  const [mergeCancelled, setMergeCancelled] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState("");
@@ -325,8 +328,46 @@ export function AuthoredScript({ projectId, splitKey, onMaterialized }: Props) {
   const shownChanges =
     (shownIsCurrent ? view?.changes : view?.shown_changes) ?? [];
 
+  const pairOf = (list: AuthoredScene[], index: number) =>
+    JSON.stringify([list[index] ?? null, list[index + 1] ?? null]);
   const edit = (next: AuthoredScene[]) => {
     setScenes(next);
+    setDirty(true);
+    // AF2-F: qualquer mudança nas cenas (editar, mover, tirar, dividir, acrescentar) cancela a união pendente. As
+    // escolhas foram feitas sobre o conteúdo apresentado; a pessoa reabre e decide sobre o conteúdo atual.
+    if (merging) {
+      setMerging(null);
+      setMergeCancelled(true);
+    }
+  };
+  const openMerge = (index: number) => {
+    const result = mergeWithNext(scenes, index);
+    setCrossing(null);
+    setMergeCancelled(false);
+    if (result.pending.length) {
+      setMerging({
+        index,
+        pair: pairOf(scenes, index),
+        conflicts: result.pending,
+        choices: {},
+      });
+    } else {
+      setMerging(null);
+      edit(result.scenes);
+    }
+  };
+  const confirmMerge = () => {
+    if (!merging) return;
+    // Defesa extra: o par atual precisa ser exatamente o apresentado; senão, nada é unido.
+    if (pairOf(scenes, merging.index) !== merging.pair) {
+      setMerging(null);
+      setMergeCancelled(true);
+      return;
+    }
+    const result = mergeWithNext(scenes, merging.index, merging.choices);
+    if (result.pending.length) return; // não acontece com o mesmo par: a confirmação fica bloqueada até escolher tudo
+    setMerging(null);
+    setScenes(result.scenes);
     setDirty(true);
   };
   const editScene = (index: number, patch: Partial<AuthoredScene>) =>
@@ -540,6 +581,19 @@ export function AuthoredScript({ projectId, splitKey, onMaterialized }: Props) {
         {scenes.length} cena(s)
       </p>
 
+      {mergeCancelled && (
+        <Callout
+          tone="warning"
+          title="A união pendente foi cancelada."
+          testId="authored-merge-cancelled"
+        >
+          <p>
+            As cenas mudaram depois das escolhas, e elas valiam só para o
+            conteúdo mostrado. Nada foi unido. Abra “Unir com a seguinte” de
+            novo para decidir sobre o conteúdo atual.
+          </p>
+        </Callout>
+      )}
       <ol className="authored-scenes">
         {scenes.map((scene, index) => {
           const expanded = open === index;
@@ -937,20 +991,7 @@ export function AuthoredScript({ projectId, splitKey, onMaterialized }: Props) {
                     <Button
                       size="sm"
                       disabled={index === scenes.length - 1}
-                      onClick={() => {
-                        const result = mergeWithNext(scenes, index);
-                        setCrossing(null);
-                        if (result.pending.length) {
-                          setMerging({
-                            index,
-                            conflicts: result.pending,
-                            choices: {},
-                          });
-                        } else {
-                          edit(result.scenes);
-                          setMerging(null);
-                        }
-                      }}
+                      onClick={() => openMerge(index)}
                     >
                       Unir com a seguinte
                     </Button>
@@ -967,28 +1008,7 @@ export function AuthoredScript({ projectId, splitKey, onMaterialized }: Props) {
                         })
                       }
                       onCancel={() => setMerging(null)}
-                      onConfirm={() => {
-                        const result = mergeWithNext(
-                          scenes,
-                          index,
-                          merging.choices,
-                        );
-                        if (result.pending.length === 0) {
-                          edit(result.scenes);
-                          setMerging(null);
-                        } else {
-                          // As cenas mudaram com o painel aberto: o conflito novo também precisa de escolha.
-                          setMerging({
-                            ...merging,
-                            conflicts: [
-                              ...merging.conflicts.filter(
-                                (c) => merging.choices[c.id],
-                              ),
-                              ...result.pending,
-                            ],
-                          });
-                        }
-                      }}
+                      onConfirm={confirmMerge}
                     />
                   )}
                 </div>
