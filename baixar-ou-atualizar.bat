@@ -6,7 +6,7 @@ rem  AlterLife Studio - baixar ou atualizar (dois cliques)
 rem
 rem  BRANCH DA ENTREGA: quando uma entrega nova estiver em outra branch, troque
 rem  o nome na linha abaixo (mantenha as aspas), salve e rode de novo.
-set "ALTERLIFE_BRANCH=claude/brave-fermat-zuqffm"
+set "ALTERLIFE_BRANCH=main"
 rem ===========================================================================
 rem  Este arquivo e ao mesmo tempo um .bat e um script do PowerShell: o trecho
 rem  de lote abaixo so chama o PowerShell do Windows, que executa a parte de

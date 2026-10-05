@@ -26,7 +26,9 @@ import pytest
 
 RAIZ = Path(__file__).resolve().parents[2]
 BAT = RAIZ / "baixar-ou-atualizar.bat"
-BRANCH = "claude/brave-fermat-zuqffm"
+BRANCH = "main"
+# Outra branch do mesmo repositório: a da entrega antiga, onde estão as cópias feitas antes da troca para a main.
+OUTRA = "claude/brave-fermat-zuqffm"
 ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 
 
@@ -176,7 +178,7 @@ class Remoto:
 def remoto(tmp_path: Path, ambiente: dict[str, str]) -> Remoto:
     """Repositório com a mesma forma do projeto: o .bat na raiz, scripts/iniciar.cmd e a versão do estúdio."""
     autor = tmp_path / "autor"
-    subprocess.run(["git", "init", "-q", "-b", "main", str(autor)], env=ambiente, check=True)
+    subprocess.run(["git", "init", "-q", "-b", OUTRA, str(autor)], env=ambiente, check=True)
     (autor / "scripts").mkdir()
     (autor / "scripts" / "iniciar.cmd").write_bytes(b"@echo off\r\n")
     (autor / "backend" / "src" / "alterlife").mkdir(parents=True)
@@ -640,11 +642,11 @@ def test_bat_baixado_dentro_da_copia_antiga_e_preservado_e_rodado_da_pasta_de_ci
 
 @precisa_powershell
 def test_copia_em_outra_branch_so_troca_com_confirmacao(tmp_path, remoto, ambiente):
-    copia = _clonar(remoto, tmp_path / "copia", branch="main")
+    copia = _clonar(remoto, tmp_path / "copia", branch=OUTRA)
     recusada = rodar(copia / "baixar-ou-atualizar.bat", ambiente, remoto.url, [""])
     assert recusada.codigo == 1, recusada.saida
-    assert "A cópia está na branch 'main'" in recusada.saida
-    assert _git(copia, "rev-parse", "--abbrev-ref", "HEAD", env=ambiente) == "main"
+    assert f"A cópia está na branch '{OUTRA}'" in recusada.saida
+    assert _git(copia, "rev-parse", "--abbrev-ref", "HEAD", env=ambiente) == OUTRA
     aceita = rodar(copia / "baixar-ou-atualizar.bat", ambiente, remoto.url, ["s", "n"])
     assert aceita.codigo == 0, aceita.saida
     assert _git(copia, "rev-parse", "--abbrev-ref", "HEAD", env=ambiente) == BRANCH
@@ -654,7 +656,7 @@ def test_copia_em_outra_branch_so_troca_com_confirmacao(tmp_path, remoto, ambien
 @precisa_powershell
 def test_troca_para_branch_local_mais_antiga_e_avanca(tmp_path, remoto, ambiente):
     copia = _clonar(remoto, tmp_path / "copia")
-    _git(copia, "checkout", "-q", "-b", "main", "origin/main", env=ambiente)
+    _git(copia, "checkout", "-q", "-b", OUTRA, f"origin/{OUTRA}", env=ambiente)
     novo = remoto.publicar("entrega 2", {"novo.txt": "novo\n"})
     resultado = rodar(copia / "baixar-ou-atualizar.bat", ambiente, remoto.url, ["s", "s", "n"])
     assert resultado.codigo == 0, resultado.saida
@@ -669,18 +671,18 @@ def test_branch_local_divergente_para_antes_de_trocar(tmp_path, remoto, ambiente
     (copia / "local.txt").write_text("local\n", encoding="utf-8")
     _git(copia, "add", "local.txt", env=ambiente)
     _git(copia, "commit", "-q", "-m", "commit local na branch da entrega", env=ambiente)
-    _git(copia, "checkout", "-q", "-b", "main", "origin/main", env=ambiente)
+    _git(copia, "checkout", "-q", "-b", OUTRA, f"origin/{OUTRA}", env=ambiente)
     remoto.publicar("entrega 2", {"novo.txt": "novo\n"})
     resultado = rodar(copia / "baixar-ou-atualizar.bat", ambiente, remoto.url, ["s", "n"])
     assert resultado.codigo == 1, resultado.saida
     assert "seguiram caminhos diferentes: há 1 commit(s) só nesta cópia e 1 só no GitHub" in resultado.saida
-    assert _git(copia, "rev-parse", "--abbrev-ref", "HEAD", env=ambiente) == "main"  # não trocou
+    assert _git(copia, "rev-parse", "--abbrev-ref", "HEAD", env=ambiente) == OUTRA  # não trocou
 
 
 @precisa_powershell
 def test_cancelar_depois_de_trocar_de_branch_diz_o_que_mudou(tmp_path, remoto, ambiente):
     copia = _clonar(remoto, tmp_path / "copia")
-    _git(copia, "checkout", "-q", "-b", "main", "origin/main", env=ambiente)
+    _git(copia, "checkout", "-q", "-b", OUTRA, f"origin/{OUTRA}", env=ambiente)
     remoto.publicar("entrega 2", {"novo.txt": "novo\n"})
     resultado = rodar(copia / "baixar-ou-atualizar.bat", ambiente, remoto.url, ["s", "n"])
     assert resultado.codigo == 1, resultado.saida
