@@ -5,7 +5,7 @@
   "type": "module",
   "description": "Interface do AlterLife Studio (etapa 1: revisar o piloto).",
   "engines": {
-    "node": ">=20.19"
+    "node": "^22.13.0 || ^24.0.0 || >=26.0.0"
   },
   "scripts": {
     "dev": "vite",
