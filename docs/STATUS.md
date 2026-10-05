@@ -35,6 +35,56 @@ dispositivo registrados como limitações).
 
 ## Etapa atual
 
+### Ficha dramática aplicada ao estúdio principal (04/10/2026, noite)
+
+Autorizado por Coletex. Executado por Claude seguindo
+`docs/planejamento/aplicacao-ficha-dramatica-ao-principal-2026-10-04.md` (revisão AP1). Evidências em
+`pesquisa/ficha-dramatica-2026-10-04/aplicacao/`.
+
+1. **Antes de começar:** banco real igual ao início da etapa (versão 31, 1671 linhas). O 8742 foi fechado; a 8799
+   já estava fechada.
+2. **Backup completo:** `backup-principal-20261004-2254` (banco, `projects/` e impressão).
+3. **Merge** de `claude/ficha-dramatica` no principal (`50d5014`, sem push).
+   - O STATUS foi conciliado à mão: as entradas da ficha vindas do ramo e a entrada-ponteiro do principal.
+   - Nenhuma linha dos dois lados se perdeu (conferido).
+4. **Testes no principal:**
+   - backend: 733 aprovados, 1 pulado, 1 falha esperada;
+   - `npm run check`: 305, com o `frontend/dist` reconstruído.
+5. **Migração:** `start.ps1` migrou da versão 31 para a 32, com backup automático
+   (`data/alterlife/backups/studio-v31-20261005T020228Z.sqlite3`).
+   - **5b:** estúdio fechado e backup v32 antes da transferência em `backup-principal-v32-20261004-2302` (versão 32,
+     sem fichas, tabelas protegidas iguais às do backup v31).
+6. **Transferência:** a conferência prévia deu OK, sem gravar; depois a gravação concluiu sem erro, e não houve
+   aplicação parcial.
+7. **Conferência final estrita:** OK (código 0).
+   - versão 32, com as 18 tabelas protegidas idênticas, inclusive as aprovações existentes;
+   - histórico 1671 → 1683 (+12);
+   - seis fichas na revisão 1, aprovadas, com campos, notas por campo e fontes iguais aos da cópia;
+   - autoria e procedência registradas.
+8. **Reabertura:** 8742 reaberto com `start.ps1` (já na versão 32, sem nova migração). A 8799 continua fechada, como
+   estava.
+   - **Conferência visual** (Luna e Mãe → Conferir; computador e celular, claro e escuro):
+     - campos, notas de interpretação e campos sem informação no lugar;
+     - fontes com estado;
+     - aprovação registrada pelo agente com a nota de Coletex;
+     - sem erros no console.
+
+**Fichas no principal**, todas na revisão 1, aprovadas e em dia:
+
+| Ficha | Revisão aprovada na cópia |
+|---|---|
+| Luna (jabuticaba) | 2 |
+| Alba (lichia) | 2 |
+| Rei (jabuticaba) | 2 |
+| Pai (caju) | 2 |
+| Rainha (lichia), tia do rei | 2 |
+| Mãe (goiaba) | 3 |
+
+As revisões são registradas por “Claude Code — agente” (tipo agent), com a nota “Aprovada por Coletex na conversa de
+04/10/2026”.
+
+Sem geração, Flow, publicação ou push. D3 (partes), laboratório e Shorts continuam no plano.
+
 ### Ficha dramática — AP1 corrigido na preparação da aplicação (04/10/2026, noite)
 
 Parecer: `entrega-claude/REVISAO-APLICACAO-FICHA-ea9c348-2026-10-04.md`. O Codex confirmou:
