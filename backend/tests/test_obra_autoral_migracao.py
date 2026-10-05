@@ -115,7 +115,8 @@ def test_migracao_0033_preserva_linhas_colunas_e_chaves(tmp_path: Path) -> None:
     before = _snapshot(conn)
     conn.close()
 
-    report = Database(path).migrate(tmp_path / "backups")
+    # Até a 0033, que é o que este teste confere (a 0034 tem teste próprio em test_migracao_0034.py).
+    report = Database(path, migrations=available_migrations()[:33]).migrate(tmp_path / "backups")
     assert report.applied[-1] == "0033_obra_autoral.sql"
     assert report.backup_path is not None and report.backup_path.is_file()
 
