@@ -81,6 +81,31 @@ describe("esteira por cena", () => {
     expect(within(card).getByText("abrir").closest("a")).toHaveAttribute("href", paths.script(PROJECT));
   });
 
+  it("EA3: na obra autoral, introdução e contagem falam do roteiro autoral aprovado e não há “Criar adaptação”", async () => {
+    const authored = scene({ block_id: "b1", position: 1, title: "Framboesa esconde a mãe", stages: [ok("leitura", "Roteiro autoral", "Roteiro autoral aprovado (rev. 1)")] });
+    mockPage(view([authored]));
+    const ws = workspace();
+    vi.spyOn(api, "getProject").mockResolvedValue({ ...ws, project: { ...ws.project, origin_kind: "autoral" } });
+    renderApp(<PipelinePage projectId={PROJECT} />);
+    await screen.findByTestId("pipeline-scene");
+    const lead = document.querySelector(".page-header__lead")!;
+    expect(lead).toHaveTextContent("Cada cena do roteiro autoral aprovado ao pacote para o Flow");
+    expect(lead).not.toHaveTextContent("leitura");
+    expect(screen.getByTestId("pipeline-counts")).toHaveTextContent("1 de 1 cenas em dia com o roteiro autoral aprovado");
+    expect(screen.getByTestId("pipeline-counts")).not.toHaveTextContent("leitura");
+    expect(screen.queryByRole("button", { name: /Criar adaptação/ })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Nome do projeto derivado")).not.toBeInTheDocument();
+  });
+
+  it("EA3: no projeto com vídeo, os textos da leitura e a adaptação continuam", async () => {
+    mockPage(view([six, seven, eight]));
+    renderApp(<PipelinePage projectId={PROJECT} />);
+    await screen.findAllByTestId("pipeline-scene");
+    expect(document.querySelector(".page-header__lead")).toHaveTextContent("Cada cena da leitura aceita ao pacote para o Flow");
+    expect(screen.getByTestId("pipeline-counts")).toHaveTextContent("3 de 3 cenas com leitura");
+    expect(screen.getByRole("button", { name: /Criar adaptação \(projeto derivado\)/ })).toBeInTheDocument();
+  });
+
   it("tem endereço próprio", () => {
     expect(parseHash(paths.pipeline(PROJECT))).toEqual({ page: "project", projectId: PROJECT, area: "esteira" });
   });
