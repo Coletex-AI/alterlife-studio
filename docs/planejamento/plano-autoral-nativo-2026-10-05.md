@@ -1,5 +1,13 @@
 # Caminho autoral nativo — plano de implementação (05/10/2026)
 
+> **Estado em 05/10/2026 (base `6a1ac93`):**
+> - **Fase 1** (Tarefas 1–8, com AF1/AF2/AF2-F) foi executada, aceita, integrada à `main` e aplicada ao banco principal
+>   (v33). A Esteira autoral, recorte próprio, também foi integrada.
+> - **Fase 2:** as Tarefas 9–13 abaixo ficam como registro do planejamento original. Elas foram **substituídas** pela
+>   revisão `docs/planejamento/plano-fase2-montagem-autoral-2026-10-05.md`, feita sobre o código atual.
+> - A revisão ainda não foi executada nem autorizada.
+> - As decisões D-P2, D-P2b e D-P3 continuam valendo.
+
 > **Para quem executa:** seguir as tarefas em sequência (CLAUDE.md: sem agentes paralelos). Os passos usam caixas
 > `- [ ]`. **Este documento só planeja:** nada foi implementado, migrado ou gerado. Executar exige autorização de
 > Coletex, e aplicar ao principal, outra autorização.
@@ -470,6 +478,9 @@ materializado.
 ---
 
 # FASE 2 — Montagem com áudio gerado e exportação final (G5, G6)
+
+> Substituída pela revisão de 05/10/2026: `plano-fase2-montagem-autoral-2026-10-05.md`. O texto abaixo fica como
+> registro.
 
 ### Tarefa 9: linha do tempo da obra autoral
 
