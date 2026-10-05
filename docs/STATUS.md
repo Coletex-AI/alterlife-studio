@@ -36,6 +36,48 @@ dispositivo registrados como limitações).
 
 ## Etapa atual
 
+### PLANO AUTORAL REVISÃO 2 — A1, A2 e E1 corrigidos (05/10/2026, só documento, na `main`)
+
+Parecer seguido: `entrega-claude/REVISAO-PLANO-AUTORAL-51f12ac-2026-10-05.md`. Trabalho feito na `main` local, sem
+ramo novo, sem push.
+
+- **A1** (ponto 4 do plano): cada caminho mantém a regra aprovada, conferida em `production/flow.py` e
+  `prompts/flow_refs.py`.
+  - Imagem e quadro A: seleção, essenciais e exclusões atuais, com aviso.
+  - Elementos: quadro A obrigatório + só o que foi escolhido para o vídeo. Nada é anexado sozinho. Excesso bloqueia
+    (`reference_choice_required`) sem reduzir a escolha, e imagem escolhida indisponível bloqueia a cena.
+  - Frames: só os quadros fixados.
+  - Na obra autoral, cenário e objetos aparecem como opções. Testes 4.1–4.6.
+- **A2** (ponto 2): regra única. `block_content_revision` é gravado por `_dependencies` em todo caminho que grava
+  revisão e comparado por igualdade com `content_revision(...)` em `_changes`, `_blockers`, `_view`, `_mark_stale`,
+  `_stale` e `_revalidate`.
+  - A concorrência continua pela revisão real.
+  - D-P2b vale para os **seis** textos enviados (vídeo, imagem, quadros inicial e final, Elementos e tarefa da fila),
+    por meio de `generation_heading`. A duração e os tempos relativos de fala ficam.
+  - Aceites 13–18: criar e atualizar depois do deslocamento, dois deslocamentos seguidos, conteúdo depois do
+    deslocamento, decisões na mesma revisão e snapshots antigos.
+- **SQL com `line_key`:** conferido pelo Codex em memória (70 tabelas, 236 cenas e 430 falas preservadas). O plano
+  registra isso.
+- **D-P2, D-P2b e D-P3:** reescritas com as precisões do parecer. O Codex as recomenda, mas isso não é aprovação de
+  Coletex.
+- **Plano alinhado à política de integração:** ramo a partir da `main`, integração e encerramento a cada aceite.
+- **E1:**
+  - contextos separados para A e B;
+  - manifesto `docs/metodo-execucao-e-skills/exercicios/E1-manifesto-frames.sha256`, com 105 frames, gerado só por
+    leitura;
+  - os mesmos lotes nas duas condições, com a tabela de identidades mantida dentro de cada execução;
+  - omissões medidas contra uma lista feita antes de ler as saídas;
+  - a amostra de 20 frames não prova os 105;
+  - a cobertura do relatório guardado é desconhecida.
+  - **Não executado.**
+
+**Para retomar:**
+1. Coletex decide D-P2, D-P2b e D-P3 e a execução da Fase 1.
+2. Se autorizada: ramo `claude/autoral-nativo` a partir da `main`.
+3. R-1 e R-2 pendentes.
+
+Nada implementado, migrado ou gerado. Sem API e sem Flow.
+
 ### MAIN CONSOLIDADA — 05/10/2026 (Codex; autorização de Coletex)
 
 Coletex autorizou validar e integrar entregas já aprovadas antes de abrir outra branch. Executado fast-forward de

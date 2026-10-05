@@ -20,7 +20,7 @@ pode mostrar.
 
 | # | Padrão | Exemplo no relatório | Por que importa | Regra proposta |
 |---|---|---|---|---|
-| 1 | Cobertura não declarada | O trecho guardado mostra 17 frames abertos (um por bloco, C04–C20) de 105; C01–C03 são descritos sem abertura registrada | Não dá para saber o que foi visto | Listar os frames abertos e não descrever frame não aberto |
+| 1 | Cobertura não declarada | O trecho guardado mostra 17 frames abertos (um por bloco, C04–C20) de 105. C01–C03 são descritos sem abertura **no trecho guardado**, o que não prova que não foram vistos. A cobertura real é **desconhecida** | Não dá para saber o que foi visto | Listar os frames abertos e não descrever frame não aberto |
 | 2 | Agrupamento largo | “Cenas C03 a C08”, “Cenas C09 a C18” em um parágrafo cada | Perde mudanças de plano, pose e figurino | Uma linha por frame; resumo por bloco só depois |
 | 3 | Papel social como fato | “Matriarca / Rainha de Diamante”, “uniforme de empregada doméstica”, “uniforme de serviçal” | O figurino é visível, mas o papel é interpretação. A leitura de Claude, com frames e falas (documento drika, §1.2), fala em “mãe (disfarçada de empregada)”, ou seja, o papel pode até estar certo e mesmo assim não é visível | Na coluna “visto”, descrever o figurino; o papel vai para interpretação, com o apoio |
 | 4 | Fala e movimento numa imagem parada | “estão conversando”, “dialogam”, “caminhando juntas” | Um frame mostra boca aberta ou passo, não diálogo nem caminhada | “Boca aberta” e “perna à frente” são vistos; “conversa” e “caminha” são interpretação |
@@ -35,6 +35,11 @@ pode mostrar.
 
 - **Para o executor:** os 105 frames de `pesquisa/referencia-drika7020-2026-10-04/pacote/frames/`, na ordem de cena
   e instante, e o nome de cada arquivo, que já traz bloco e instante.
+- **Conjunto exato:** `E1-manifesto-frames.sha256`, nesta pasta.
+  - Tem 105 linhas, com o sha256 e o nome de cada frame, na ordem de entrega.
+  - O próprio manifesto tem sha256 `1915d1f3…`.
+  - Antes de cada execução, conferir os arquivos contra o manifesto (`sha256sum -c`). Se divergir, a execução não
+    conta.
 - **Não entregar ao executor:**
   - este documento, salvo o bloco do prompt;
   - a leitura `eb442242`;
@@ -52,12 +57,26 @@ pode mostrar.
 | C (depois) | Rascunho da skill P-A, parte visual | Comparar a skill com o prompt solto |
 | D (depois) | B ou C numa **referência nova**, a escolher | Ver se o executor não só repete o exemplo |
 
+**Condições iguais e sem contaminação:**
+- **Contexto separado:** cada execução começa numa conversa nova do Antigravity, sem a resposta anterior, sem
+  histórico e sem arquivos de saída de outra execução na pasta de trabalho. A ordem é A e depois B, e a B não vê a
+  saída da A.
+- **Mesmos arquivos:** os do manifesto, na mesma ordem.
+- **Lotes:** se o executor precisar de lotes, as duas condições usam **os mesmos lotes** (por exemplo, C01–C05,
+  C06–C10, C11–C15 e C16–C20), na mesma ordem.
+  - Dentro de uma execução, a tabela de identidades (P1, L1, O1…) do lote anterior é entregue ao lote seguinte, para
+    conservar os ids.
+  - Entre execuções, nada é carregado.
+- **Mesmas configurações:** as do executor, quando a ferramenta deixar escolher.
+
 Em cada execução, registrar:
 - data;
 - modelo exibido pela ferramenta;
+- confirmação do manifesto;
+- lotes usados;
 - frames abertos;
 - duração;
-- saída integral num arquivo com sha256;
+- prompt e saída integrais em arquivos com sha256;
 - se houve bloqueio.
 
 ## Prompt E1 v1 (entregar só este bloco)
@@ -92,13 +111,26 @@ E) Resumo por bloco, em no máximo duas frases, marcando o que é interpretaçã
 
 ## Avaliação, depois da execução
 
-**Conferência na fonte:** Claude abre os mesmos frames e confere uma amostra fixa de **20 frames**, o primeiro de cada
-bloco, mais todos os frames citados em interpretações de certeza alta.
+**Lista de elementos importantes, feita antes de ler as saídas:**
+- Para os 20 frames da amostra (o primeiro de cada bloco), Claude faz uma lista do que uma boa leitura não pode
+  omitir: pessoas presentes, cenário, objetos com papel na cena, figurino que muda e mudança em relação ao bloco
+  anterior.
+- A lista é feita a partir das imagens, **antes** de abrir qualquer saída do executor, e fica guardada com sha256 e
+  data. Assim a régua não se ajusta às respostas.
+- Itens duvidosos entram como “discutível” e não contam como omissão.
+
+**Conferência na fonte:** Claude abre os mesmos frames e confere a amostra fixa de **20 frames**, mais todos os frames
+citados em interpretações de certeza alta.
+
+**Limite da amostra:** é um ponto de partida para comparar A e B, **não prova a qualidade dos 105 frames**. Os
+resumos dos resultados repetem esse limite. Uma ampliação, com mais frames sorteados por bloco, fica para depois, se a
+diferença entre A e B for pequena ou ambígua.
 
 | Critério | Medida |
 |---|---|
 | Cobertura | frames abertos / 105; frames descritos sem abertura (deve ser 0) |
 | Vistos corretos | afirmações da coluna VISTO confirmadas na amostra / total conferido |
+| **Omissões** | itens da lista de elementos importantes ausentes na leitura do frame / itens da lista. Uma resposta curta pode acertar tudo o que diz e mesmo assim perder pessoas, objetos ou mudanças; por isso precisão e omissão são lidas **juntas** |
 | Camada errada | itens de interpretação escritos como VISTO (os padrões 3–8 acima) |
 | Identidade | o mesmo id para a mesma figura entre blocos; trocas e fusões |
 | Mudanças | mudanças de figurino, cenário e plano captadas na amostra |

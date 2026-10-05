@@ -43,6 +43,8 @@ Nenhum projeto autoral existe no estúdio. O banco real não foi tocado.
 | 4 | Plano em duas fases | planejada | documento | G1–G7 → tarefas 1–13 | `07dbd7b` |
 | 5 | Parecer do Codex | recebido | revisão externa | plano → AN1–AN4 e nota sobre `speech_cut` | REVISAO-PLANO-AUTORAL-07dbd7b |
 | 6 | Detalhamento dos quatro pontos | planejada (esta sessão) | leitura do código + documento | AN1–AN4 → regras, decisões D-P2/D-P2b/D-P3 e testes | plano, seção “Detalhamento dos quatro pontos” |
+| 6b | Parecer do Codex sobre o detalhamento | recebido | revisão externa + SQL refeito em memória (70 tabelas preservadas) | detalhamento → A1 (Elementos bloqueia, não corta), A2 (revisão de conteúdo gravada e comparada igual; seis textos), melhorias do E1 | `entrega-claude/REVISAO-PLANO-AUTORAL-51f12ac-2026-10-05.md` |
+| 6c | Correção de A1, A2 e E1 | planejada (05/10, depois da consolidação da `main`) | leitura do código + documento | parecer → ponto 4 com tabela por caminho; regra única `block_content_revision` / `content_revision`; `generation_heading` nos seis textos; aceites 13–18; E1 com contextos separados, manifesto, lotes e omissões | plano, “Revisão 2”; `exercicios/E1-manifesto-frames.sha256` |
 | 7 | Fase 1 (fundação e entrada) | não iniciada; **sem autorização** | — | — | — |
 | 8 | Fase 2 (montagem e exportação final) | não iniciada | — | — | — |
 | 9 | Direção, assets, pacotes, geração, revisão e montagem do piloto | não iniciada | — | depende de R-2 e das fases 1–2 | — |
@@ -84,14 +86,23 @@ ficaram registradas**.
 | Rev. 1 do piloto disse que o “Projeto vazio” não existia na interface (parecer `09b3a89`) | rev. 2 (`15aabe2`) | conferido pelo Codex |
 | Plano `07dbd7b`: “cena mantida” recebia revisão sempre, sem deslocamento de tempo, sem fonte da verdade, sem cenários e objetos (AN1–AN4) | esta revisão do plano | aguarda nova conferência do Codex |
 | Números 216 cenas/392 falas no resumo; o banco lido pelo Codex tinha 236/430 | diferença explicada pelo Codex (20 cenas/38 falas da referência nova) | registrado; nada a corrigir no banco |
-| Detalhamento acrescenta `line_key` à 0033 | — | **pendente:** refazer a conferência em memória |
+| Detalhamento acrescenta `line_key` à 0033 | — | conferência refeita pelo Codex em memória: 70 tabelas, 236 cenas e 430 falas preservadas; sem erro de chave estrangeira (só o SQL, não o migrador) |
+| A1: o ponto 4 reinstalava o corte automático no vídeo em Elementos | tabela por caminho; Elementos bloqueia (`reference_choice_required`) e nada é anexado sozinho | conferido em `production/flow.py` e `prompts/flow_refs.py`; testes 4.1–4.6 planejados |
+| A2: o plano só comparava a revisão de conteúdo em `_changes` e `_blockers`; um roteiro gravado logo depois de um deslocamento podia nascer desatualizado | campo `block_content_revision` gravado e comparado por igualdade; `generation_heading` nos seis textos | seis pontos de recomposição localizados no código; aceites 13–18 planejados |
+| E1: comparação podia se contaminar e medir só acertos | contextos separados, manifesto sha256, mesmos lotes, omissões contra lista feita antes | documento; não executado |
 
 ## Continuidade e retomada
 
 **Ponto de retomada:**
-1. Codex confere o plano revisado.
-2. Coletex decide D-P2, D-P2b e D-P3 e a autorização da Fase 1.
+1. Coletex decide D-P2, D-P2b e D-P3 e a autorização da Fase 1. O Codex recomenda as três depois de A1 e A2, mas isso
+   é parecer, não aprovação.
+2. Se autorizada, a Fase 1 abre o ramo `claude/autoral-nativo` a partir da `main` consolidada, pela política de
+   integração.
 3. R-1 e R-2 seguem separadas.
+
+**Etapa 6c** (05/10): executada por Claude Code (`claude-opus-5-5`), lendo o código. **Skills invocadas: nenhuma.**
+Sem chamada à API, geração, Flow ou migração. O manifesto do E1 foi gerado por leitura dos 105 frames, sem
+alterá-los.
 
 **Ao executar:** cada tarefa atualiza este registro (etapa, testes realmente rodados, falhas).
 

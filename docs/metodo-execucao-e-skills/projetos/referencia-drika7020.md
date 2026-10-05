@@ -60,7 +60,8 @@ imagens; Gemini, vídeo pela API), guardados sem conferência independente.
   `ef1166e1…`).
 - **Prompt usado, modelo efetivo e configuração:** **não registrados**.
 - **Frames vistos:** o trecho guardado do registro de execução mostra 17 visualizações, uma por bloco (C04–C20), de 105
-  frames. C01–C03 aparecem no relatório sem visualização no trecho guardado. O registro pode estar incompleto.
+  frames. C01–C03 aparecem no relatório sem visualização no trecho guardado. Isso não prova que não foram vistos, porque o
+  registro pode estar incompleto. A cobertura real é **desconhecida**.
 - **A primeira resposta foi interrompida** por um filtro de conteúdo do provedor. A causa específica não está
   comprovada. A segunda resposta se diz “puramente descritiva”, mas mantém interpretações (ver o exercício E1).
 - **Avaliação e plano de melhoria:** `../exercicios/E1-leitura-por-frame-drika7020.md`.

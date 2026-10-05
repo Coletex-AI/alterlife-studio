@@ -35,7 +35,11 @@ Playwright para o ensaio.
 ## Restrições globais
 
 - **Onde se trabalha:**
-  - worktree `worktrees/autoral-nativo`, ramo `claude/autoral-nativo`, criado a partir do principal (HEAD atual);
+  - worktree `worktrees/autoral-nativo`, ramo `claude/autoral-nativo`, criado a partir da `main` local consolidada
+    (política de 05/10, `docs/planejamento/consolidacao-main-e-politica-de-integracao-2026-10-05.md`);
+  - antes de abrir o ramo: conferir que não há outra entrega aceita esperando integração;
+  - com o aceite de cada fase: integrar localmente à `main`, conferir e encerrar o ramo antes de abrir outro;
+  - integrar o código não transfere dados: a aplicação ao banco principal continua com autorização própria;
   - o principal (8742) não recebe a migração até a aplicação autorizada, porque `start.ps1` migra sozinho.
 - **Ensaio:**
   - numa **cópia nova** dos dados reais (`pesquisa/autoral-nativo-AAAA-MM-DD/copia-dados`), servida na 8797 com o
@@ -561,7 +565,7 @@ materializado.
 É o mesmo procedimento da ficha dramática, já ensaiado:
 1. Fechar o 8742 e a 8799.
 2. Backup completo e impressão de **todas** as tabelas por projeto.
-3. Merge com o STATUS conciliado à mão.
+3. Integração do ramo à `main` local, com o STATUS conciliado à mão, e encerramento do ramo integrado.
 4. Testes no principal.
 5. `start.ps1`, que migra com backup automático.
 6. Conferência estrita: projetos existentes idênticos, versão nova, nenhuma obra autoral criada sem pedido.
@@ -585,13 +589,23 @@ Em caso de falha, restaurar o backup e avisar antes de seguir.
 Responde às lacunas AN1–AN4 do parecer do Codex (`entrega-claude/REVISAO-PLANO-AUTORAL-07dbd7b-2026-10-05.md`)
 e à nota da Fase 2 sobre `speech_cut` (Tarefa 9).
 
+**Revisão 2 (parecer `entrega-claude/REVISAO-PLANO-AUTORAL-51f12ac-2026-10-05.md`):**
+- **A1:** excesso de referências. Elementos bloqueia e não corta, e cada caminho mantém a regra aprovada (ponto 4).
+- **A2:** revisão de conteúdo gravada e comparada com a mesma identificação. D-P2b vale para os seis textos enviados.
+  Há aceites de gravação depois do deslocamento (ponto 2, testes 13–18).
+
 **Situação:**
 - A Fase 1 **não está autorizada**. Este detalhamento é só documento.
 - O Codex conferiu o SQL da migração 0033 numa cópia em memória: os dados existentes foram preservados.
 - **Mudança no SQL da 0033: uma coluna nula a mais**, `line_key` em `transcript_segments`, que identifica a fala entre
   revisões (ponto 2).
   - Fica NULL em todas as linhas existentes.
-  - A conferência do Codex em memória precisa ser refeita com esse acréscimo.
+  - O Codex refez a conferência em memória com esse acréscimo (parecer `51f12ac`):
+    - as colunas antigas das 70 tabelas foram preservadas, assim como 236 cenas e 430 falas;
+    - as colunas novas ficaram NULL;
+    - os dois índices foram preservados;
+    - `foreign_key_check` não deu erro.
+  - Isso valida o SQL sobre esses dados. Não equivale a executar o migrador nem a validar os serviços.
   - O resto não muda:
     - `change_kind` das revisões é texto livre;
     - os vínculos de cenário e objeto já cabem em `block_library_links`;
@@ -707,12 +721,31 @@ e à nota da Fase 2 sobre `speech_cut` (Tarefa 9).
 **A revisão de posição (`retimed`):**
 - Só o materializador a escreve. O escritor confere que a duração e todos os campos de conteúdo são iguais e que o
   bloco e as falas dele se deslocam pelo mesmo delta; senão, falha e desfaz a transação.
-- **Revisão de conteúdo:** é a última revisão do bloco que não é `retimed`.
-  - Quem depende do **conteúdo** compara com ela: as dependências do roteiro de produção (`_changes`) e os bloqueios
-    (`_blockers`).
-  - Quem depende do **tempo** continua com a revisão real: linha do tempo, hash, pacote CapCut e exportação final.
-    Essas saídas ficam desatualizadas, o que é correto, porque a montagem mudou.
+- **Revisão de conteúdo:** é a última revisão do bloco que não é `retimed`. É calculada por uma função só,
+  `content_revision(conn, block_id)`, a partir de `storyboard_block_revisions`. Nos projetos com vídeo não existe
+  `retimed`, então ela é sempre igual à revisão real.
+- Quem depende do **tempo** continua com a revisão real: linha do tempo, hash, pacote CapCut e exportação final.
+  Essas saídas ficam desatualizadas, o que é correto, porque a montagem mudou.
 - No histórico, aparece como “Cena c04 passou a começar em 14,0 s (antes 12,0 s): só a posição mudou”.
+
+**Regra única de gravação e comparação (A2 do parecer `51f12ac`):** a dependência de conteúdo é **gravada e
+comparada com a mesma identificação**.
+- **Gravação:** `PromptDependencies` ganha o campo `block_content_revision`, preenchido por `_dependencies` com
+  `content_revision(...)`.
+  - Vale para todo caminho que grava revisão: `create_prompt`, `update_prompt`, `refresh_prompt`,
+    `write_proposal_revision`, propostas pela leitura e a materialização.
+  - `block_revision` (a real) continua gravada só como informação.
+- **Comparação:** `_changes`, `_blockers`, `_view`, `_mark_stale`, `_stale` e a conferência final da fila
+  (`_revalidate`) comparam `block_content_revision` gravada com `content_revision` atual, **por igualdade**.
+  - Nunca se compara a revisão real gravada com a de conteúdo atual, nem o contrário. Um roteiro criado logo depois de
+    um deslocamento grava a revisão de conteúdo e nasce em dia, não desatualizado.
+- **Revisões antigas**, sem o campo: leem `block_revision` como revisão de conteúdo. É exato nos projetos com vídeo,
+  onde as duas coincidem.
+- **Concorrência:** continua pela revisão real. `expected_block_revision` em `create_prompt` e `refresh_prompt` segue
+  conferindo a revisão atual do bloco, para que ninguém grave sobre uma tela velha.
+- **Decisões na mesma revisão do roteiro de produção:** `retimed` não cria nem apaga decisões.
+  - Aprovação retirada ou recusada continua valendo depois do deslocamento.
+  - Aprovar de novo a mesma revisão funciona como hoje.
 
 **Aprovação de cenas e falas na obra autoral** (decisão proposta, **D-P2**):
 - A aprovação do roteiro autoral é a decisão sobre as cenas e as falas daquela revisão.
@@ -727,15 +760,27 @@ e à nota da Fase 2 sobre `speech_cut` (Tarefa 9).
 - A continuidade gerada pelo modelo cita o item e a aparência sem números de bloco (“manter a mesma identidade em todas
   as cenas com esta aparência”).
 - A continuidade não cita os vizinhos: Começa e Termina, escritos no roteiro autoral, carregam a passagem.
+- **Ficam no texto:** a duração planejada e os tempos de fala relativos à cena (“(0,3–1,8 s nesta cena)”), que são
+  conteúdo essencial.
 - O número da cena continua na interface e no nome dos arquivos do pacote, que já é calculado na exportação.
+- **Alcança todo texto efetivamente enviado, não só o cabeçalho salvo** (A2):
+  - hoje o texto é recomposto em seis pontos, todos a partir de `deps.block_position`, `block_start_us` e
+    `block_end_us`: `create_prompt` e `_write_revision` (texto do vídeo), `_view` (texto de imagem), `frame_text`
+    (quadros inicial e final), `elements_text` (Elementos, sobre o texto salvo) e `_task` da fila (reconstrução a
+    partir do snapshot);
+  - na obra autoral, todos passam a usar uma função única, `generation_heading(deps, origin, mode)`, sem número nem
+    tempo absoluto; os seis pontos não montam o cabeçalho por conta própria;
+  - o hash conferido na exportação e em `_revalidate` é o do texto produzido por essa função.
 - **Reordenar cria emendas novas:** a montagem mostra o aviso não bloqueante `new_junction` (“emenda nova entre c04 e
-  c07: confira a continuidade”).
-- **Projeto com vídeo:** cabeçalho e continuidade continuam como hoje.
+  c07: confira a continuidade”). O material da cena continua utilizável.
+- **Projeto com vídeo:** cabeçalho e continuidade continuam como hoje, nos seis pontos.
 
 **Efeito no que já foi gerado:**
-- **Cena que só mudou de posição:** o roteiro de produção tem a mesma revisão e a mesma aprovação. Por isso o item do
-  pacote, o resultado gerado e a fila não ficam desatualizados, porque `_mark_stale` e `_stale` olham o roteiro, não a
-  revisão do bloco. A ficha dramática também continua em dia, porque a fonte “roteiro” tem a mesma revisão.
+- **Cena que só mudou de posição:** o roteiro de produção tem a mesma revisão e a mesma aprovação, e a revisão de
+  conteúdo do bloco não mudou (regra única acima). Por isso não ficam desatualizados:
+  - o item do pacote e o resultado gerado (`_mark_stale` e `_stale` olham o roteiro);
+  - a conferência da fila, porque o texto enviado tem o mesmo hash (D-P2b);
+  - a ficha dramática, porque a fonte “roteiro” tem a mesma revisão.
 - **Cena que mudou de duração:** `planned_duration_us` muda, então o roteiro de produção recebe revisão nova e o item
   do pacote e o resultado dela ficam desatualizados. É o correto, porque o clipe tem outra duração.
 - **Encurtar a cena deixando fala depois do novo fim:** recusado na validação (`line_outside_scene`), sem gravar. A
@@ -760,8 +805,10 @@ e à nota da Fase 2 sobre `speech_cut` (Tarefa 9).
 3. **Encurtar c03 com fala depois do novo fim:** recusado. Encurtar e ajustar a fala na mesma revisão: aceito.
 4. **Mover c10 para o início:** só `retimed`, nenhuma revisão de conteúdo.
 5. **Escritor de `retimed`:** recusa duração diferente, conteúdo diferente ou delta diferente entre o bloco e as falas.
-6. **Texto do roteiro de produção:** na obra autoral, sem número nem tempo absoluto; no projeto com vídeo, igual ao de
-   hoje (comparação com o texto atual).
+6. **Textos enviados:** na obra autoral, os seis textos (vídeo, imagem, quadro inicial, quadro final, Elementos e
+   tarefa da fila) saem sem número nem tempo absoluto, mantendo a duração e os tempos relativos de fala. Antes e
+   depois de um `retimed`, os seis têm o mesmo hash. No projeto com vídeo, os seis ficam iguais aos de hoje
+   (comparação com o texto atual).
 7. **Consumidores do tempo:** linha do tempo, CapCut e exportação final ficam desatualizados após `retimed`, e o aviso
    `new_junction` aparece só depois de reordenar.
 8. **Ficha dramática:** não passa a “precisa de revisão” só porque a ordem mudou.
@@ -778,6 +825,29 @@ e à nota da Fase 2 sobre `speech_cut` (Tarefa 9).
     - remover `f04`: `deleted = 1`;
     - fala nova com `key: null`: recebe `fNN` novo;
     - `key` repetida ou desconhecida: `line_key_invalid`.
+
+**Aceites de gravação depois do deslocamento (A2).** Em cada caso, conferir:
+- o estado do roteiro de produção aprovado;
+- o quadro A fixado;
+- o item do pacote exportado;
+- o resultado gerado;
+- a conferência final da fila (`_revalidate`).
+
+13. **Criar o roteiro de produção depois de um `retimed`:**
+    - grava `block_content_revision` igual à revisão de conteúdo e nasce sem mudança de dependência;
+    - um pacote exportado logo depois não nasce desatualizado.
+14. **Atualizar o roteiro depois de um `retimed`:** `refresh_prompt` e `update_prompt` gravam a revisão de conteúdo.
+    Com o mesmo `expected_block_revision` antigo, a gravação é recusada por concorrência; com o atual, é aceita.
+15. **Dois `retimed` seguidos** (alongar c02 e depois c03): os roteiros, o quadro A, o pacote, o resultado e a fila de
+    c05 continuam em dia nos dois passos.
+16. **Conteúdo mudado depois de um `retimed`:** o roteiro de c05 fica desatualizado, assim como o item do pacote, o
+    resultado e a fila, que bloqueia com o motivo.
+17. **Decisões na mesma revisão:**
+    - aprovação retirada depois de um `retimed` deixa o roteiro sem aprovação, e o pacote e a fila bloqueiam;
+    - aprovar de novo a mesma revisão volta a liberar;
+    - uma recusa feita antes do `retimed` continua valendo depois dele.
+18. **Revisões antigas sem `block_content_revision`** (snapshot de um projeto com vídeo): a leitura usa
+    `block_revision`, e o estado de todos os roteiros da novela, num banco de teste, fica igual antes e depois.
 
 ### Ponto 3 — dividir, unir e editar falas: uma só fonte da verdade
 
@@ -882,10 +952,17 @@ roteiro. Ajustar a fala ao que saiu é uma revisão nova proposta explicitamente
 - Imagens por item:
   - cenário ou objeto sem imagem da aparência usa o bloqueio `_stands_in`, já existente (decidir na Esteira);
   - a imagem da aparência (“manhã”) é preparada na Esteira, como a dos personagens.
-- **Limite de imagens do modo do Flow:**
-  - a ordem de escolha é personagens, cenário e objetos, e o que estiver marcado como essencial vem antes;
-  - o que exceder sai em `excluded_references`, com o motivo (mecanismo atual);
-  - o teste fixa essa ordem.
+- **Limite de imagens: mantém a regra já aprovada de cada caminho** (A1 do parecer `51f12ac`; conferido em
+  `production/flow.py` e `prompts/flow_refs.py`). Ter cenário e objetos vinculados não muda nenhum dos três caminhos:
+
+| Caminho | Quais imagens vão | Excesso conhecido | Imagem escolhida indisponível |
+|---|---|---|---|
+| **Imagem e quadro A/B como imagem** | Mecanismo atual (`chosen_pairs`): escolha manual (`flow_reference_ids`) ou automática (essenciais primeiro, depois um de cada item, pela prioridade de tipo) | O que passa do limite do modelo sai em `excluded_references`, com aviso (essencial fora gera aviso próprio) | Fora da escolha, com o motivo (`_usable`) |
+| **Vídeo em Elementos** | Quadro A obrigatório (o inicial aprovado e fixado) + **só** as imagens escolhidas explicitamente para o vídeo (`video_reference_ids`). **Nada é anexado automaticamente** por estar vinculado à cena: o cenário e o objeto só vão se a pessoa os escolher | **Bloqueia** o pacote (`reference_choice_required`) e a fila, sem reduzir a seleção: a pessoa escolhe quais conservar na tela da cena | **Bloqueia** a cena (`video_selection` → pendência) e pede revisão da escolha; nada é retirado nem trocado sozinho |
+| **Vídeo em Frames** | Só os quadros inicial e final fixados (`pin_frame`) | Não se aplica | Quadro fixado que deixou de ser o aprovado: o item fica desatualizado, como hoje |
+
+- **Na obra autoral:** cenário e objetos com imagem aprovada passam a aparecer **como opções** em “Imagens que vão no
+  vídeo” na tela da cena. A escolha continua da pessoa, e o agente só a propõe.
 
 **Testes** (`test_obra_autoral_vinculos.py`):
 1. **Roteiro com cenário “manhã” e 2 objetos:**
@@ -894,10 +971,19 @@ roteiro. Ajustar a fala ao que saiu é uma revisão nova proposta explicitamente
    - texto com o cenário.
 2. **Recusas:** `wrong_kind` e `variant_mismatch`.
 3. **Fontes:** aparência do cenário mudada entre a leitura e a proposta dá `authored_sources_changed`.
-4. **Pacote simulado de c01, sem envio ao Flow:**
-   - traz as imagens do cenário e dos objetos, com as versões gravadas;
-   - também no modo Elementos, com as referências do Quadro A;
-   - acima do limite, exclui com o motivo, na ordem fixada.
+4. **Pacotes simulados de c01, sem envio ao Flow** (A1):
+   1. **Imagem e quadro A:**
+      - escolha automática com 3 personagens, cenário e 2 objetos: essenciais primeiro, pela ordem atual;
+      - o excedente fica em `excluded_references`, com aviso;
+      - as versões são gravadas.
+   2. **Elementos sem escolha para o vídeo:** vai só o quadro A. O cenário e os objetos vinculados **não** são anexados.
+   3. **Elementos com cenário e objeto escolhidos:** vão o quadro A e os dois, nessa ordem, com as versões gravadas.
+   4. **Elementos com escolha acima do confirmado do modelo:** `reference_choice_required`.
+      - Nada é exportado, e a escolha gravada não muda.
+      - A fila também não aceita a cena.
+   5. **Elementos com uma imagem escolhida que foi retirada da Biblioteca:** a cena sai do pacote com a pendência
+      “revise a escolha”, e nenhuma imagem é trocada.
+   6. **Frames:** só os quadros inicial e final fixados, nenhuma imagem do elenco.
 5. **Aparência trocada no roteiro:** trocar a aparência do cenário só em c02 afeta só o roteiro de produção de c02.
 6. **Mudança na Biblioteca:** editar a identidade do cenário mostra a dependência mudada em todas as cenas que o usam e
    “precisa de revisão” no roteiro autoral, sem rematerializar.
@@ -908,14 +994,22 @@ roteiro. Ajustar a fala ao que saiu é uma revisão nova proposta explicitamente
 | Ponto | Tarefas |
 |---|---|
 | 1 | 6 (MCP), 7 (selo “proposto pelo agente” na Biblioteca), 8 (ensaio) |
-| 2 | 3 (materializador e `retimed`), 4 (revisão de conteúdo em `prompts/service.py`; modelo de texto autoral), 9 (`new_junction`) |
+| 2 | 3 (materializador e `retimed`); 4 (`content_revision` e `block_content_revision` em `prompts/service.py`, comparação em `production/flow.py` e `production/queue.py`; `generation_heading` em `prompts/template.py` e `prompts/flow_refs.py`, usada pelos seis textos); 9 (`new_junction`) |
 | 3 | 3 (`derived_from`, propostas pendentes), 4 (guarda `authored_owned`), 6 e 7 (MCP e interface) |
-| 4 | 2 (validação e fontes), 3 (vínculos), 8 (ensaio com pacote simulado) |
+| 4 | 2 (validação e fontes); 3 (vínculos); 7 (cenário e objetos como opções em “Imagens que vão no vídeo”); 8 (ensaio com pacotes simulados nos três caminhos) |
 
-**Decisões propostas para Coletex confirmar:**
-- **D-P2:** aprovação de cenas e falas pela decisão do roteiro autoral.
-- **D-P2b:** texto de geração sem posição na obra autoral.
-- **D-P3:** roteiro autoral como fonte da verdade, com edição direta recusada e levada ao roteiro.
+**Decisões propostas para Coletex confirmar** (o Codex recomenda as três depois de A1 e A2; isso é parecer, não
+aprovação):
+- **D-P2:** aprovar o roteiro autoral decide as cenas e as falas daquela revisão, com rastreabilidade.
+  - **Não aprova automaticamente** a Biblioteca, o roteiro de produção, a geração nem os resultados. Esses continuam
+    com aprovação própria.
+- **D-P2b:** o texto de geração da obra autoral fica sem número e sem tempo absoluto, nos seis textos enviados.
+  - A duração e os tempos relativos de fala continuam no texto.
+  - A posição continua na interface.
+  - Reordenar mantém o material utilizável e pede conferência das emendas novas.
+- **D-P3:** a história e a estrutura têm uma fonte única, o roteiro autoral.
+  - Dividir, unir e editar abrem uma proposta nessa fonte.
+  - Direção de produção editada à mão é preservada e recebe proposta, em vez de ser sobrescrita.
 
 Este plano usa as três como padrão. Se Coletex escolher outra, mudam as tarefas 3, 4 e 7.
 
