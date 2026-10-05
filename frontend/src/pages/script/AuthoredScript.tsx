@@ -58,7 +58,9 @@ function fromRevision(view: AuthoredScriptView | null): {
   story: AuthoredStory;
   scenes: AuthoredScene[];
 } {
-  const base = view?.shown ?? null;
+  // A mostrada (a mais nova, ou a aprovada quando a mais nova foi recusada); sem nenhuma aprovada, a recusada mesmo,
+  // para a pessoa ajustar e propor de novo sem redigitar tudo.
+  const base = view?.shown ?? view?.current ?? null;
   if (!base) return { story: emptyStory(), scenes: [] };
   // derived_from só vale na revisão em que a cena nasceu de outra: não é carregado para a próxima.
   return {
@@ -342,10 +344,16 @@ export function AuthoredScript({ projectId, splitKey, onMaterialized }: Props) {
         de produção e a geração continuam com aprovação própria.
       </p>
 
-      {view.shown && view.shown !== view.current && (
-        <Callout tone="info" title="A revisão mais nova foi recusada.">
+      {current?.status === "rejected" && (
+        <Callout
+          tone="info"
+          title={`A revisão ${current.revision} foi recusada.`}
+          testId="authored-rejected"
+        >
           <p>
-            O rascunho abaixo parte da aprovada (revisão {view.shown.revision}).
+            {view.approved
+              ? `O rascunho abaixo parte da aprovada (revisão ${view.approved.revision}).`
+              : "Ainda não há revisão aprovada: o rascunho abaixo parte da recusada, para você ajustar e propor de novo."}
           </p>
         </Callout>
       )}
@@ -527,6 +535,7 @@ export function AuthoredScript({ projectId, splitKey, onMaterialized }: Props) {
                   <label className="field">
                     <span>Cenário</span>
                     <select
+                      aria-label="Cenário"
                       value={scene.setting?.entity_id ?? ""}
                       onChange={(e) =>
                         editScene(index, {
@@ -550,6 +559,7 @@ export function AuthoredScript({ projectId, splitKey, onMaterialized }: Props) {
                       <label className="field">
                         <span>Aparência do cenário</span>
                         <select
+                          aria-label="Aparência do cenário"
                           value={scene.setting.variant_id ?? ""}
                           onChange={(e) =>
                             editScene(index, {

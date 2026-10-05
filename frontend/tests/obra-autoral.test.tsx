@@ -253,6 +253,21 @@ describe("Roteiro autoral", () => {
     );
   });
 
+  it("recusar a primeira revisão mantém o rascunho para ajustar e propor de novo", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "authoredScript").mockResolvedValue(view());
+    const rejected = revision({ status: "rejected", status_label: "recusada" });
+    vi.spyOn(api, "decideAuthoredScript").mockResolvedValue(
+      view({ current: rejected, shown: null, revisions: [rejected] }),
+    );
+    renderApp(<AuthoredScript projectId={PROJECT} />);
+    await user.click(await screen.findByRole("button", { name: "Recusar" }));
+    expect(await screen.findByTestId("authored-rejected")).toHaveTextContent(
+      "o rascunho abaixo parte da recusada",
+    );
+    expect(screen.getAllByTestId("authored-scene")).toHaveLength(2);
+  });
+
   it("dividir vindo do Estúdio abre a cena; a fala que atravessa o ponto fica marcada", async () => {
     const user = userEvent.setup();
     vi.spyOn(api, "authoredScript").mockResolvedValue(view());
