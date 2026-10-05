@@ -564,6 +564,11 @@ describe("Montagem da obra autoral", () => {
     expect(within(row(2)).getByTestId("sound-label")).not.toHaveTextContent(
       "som detectado",
     );
+    // Som medido que cabe na cena: a decisão sobre a fala fica recolhida (ensaio: não poluir os blocos sem pendência).
+    const details = within(row(1)).getByText("Decisão sobre a fala (só se precisar)").closest("details")!;
+    expect(details.open).toBe(false);
+    // A autoria já diz “agente”: não repete “(agente)”.
+    expect(row(1).textContent).not.toMatch(/\(agente\)/);
   });
 
   it("pedido recusado por montagem mudada explica e oferece pedir de novo, sem arquivo", async () => {

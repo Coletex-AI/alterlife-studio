@@ -558,7 +558,7 @@ export function AssemblySection({ projectId, timeline }: { projectId: string; ti
             {data.outputs.map((o) => (
               <li key={o.id}>
                 <span className={cx("badge", o.current ? "badge--approved" : "badge--stale")}>{o.label}</span> {o.current ? "atual" : o.snapshot_sha256 || o.final_kind ? "" : "feita antes da última mudança"} · {formatDateTime(o.created_at)} · {o.actor}
-                {o.actor_kind === "agent" ? " (agente)" : ""}
+                {o.actor_kind === "agent" && !o.actor.includes("agente") ? " (agente)" : ""}
               </li>
             ))}
           </ul>
@@ -674,7 +674,7 @@ function AuthoredClipRow({ clip, busy, onAudio, onDecide }: { clip: TimelineClip
         {clip.has_generated_audio ? (
           <label className="field field--inline">
             <span className="sr-only">Áudio do clip do bloco {clip.block_position}</span>
-            <select value={clip.audio_policy === "mute" ? "mute" : "preserve"} disabled={busy} onChange={(e) => onAudio(e.target.value as AudioPolicy)}>
+            <select className="assembly-authored-audio" value={clip.audio_policy === "mute" ? "mute" : "preserve"} disabled={busy} onChange={(e) => onAudio(e.target.value as AudioPolicy)}>
               <option value="preserve">Usar o áudio do clipe</option>
               <option value="mute">Mudo</option>
             </select>
@@ -694,6 +694,8 @@ function BlockDecisions({ clip, busy, onDecide }: { clip: TimelineClip; busy: bo
   const decisions = clip.decisions ?? [];
   const unsure = clip.sound_status == null || UNSURE_SOUND.has(clip.sound_status);
   const speech = clip.has_generated_audio && clip.sound_status !== "muda" && clip.sound_status !== "sem_trilha";
+  // Aberto só quando a medição não basta ou há som além do trecho usado; nos outros blocos fica recolhido.
+  const needed = unsure || (clip.sound_status === "som_ate" && clip.sound_end_us != null && clip.sound_end_us > clip.source_out_us + 40_000);
   const x = parseSeconds(seconds);
   const xOk = x !== null && (clip.clip_duration_us == null || x <= clip.clip_duration_us);
   const noteOk = note.trim().length > 0 && note.trim().length <= 500;
@@ -710,7 +712,8 @@ function BlockDecisions({ clip, busy, onDecide }: { clip: TimelineClip; busy: bo
         </div>
       )}
       {speech && (
-        <>
+        <details open={needed}>
+          <summary className="small">{needed ? "Decisão sobre a fala" : "Decisão sobre a fala (só se precisar)"}</summary>
           {unsure && (
             <p className="small result-card__warn" data-testid="sound-limit">
               a medição por energia não separa fala de fundo: confira se a fala cabe.
@@ -748,7 +751,7 @@ function BlockDecisions({ clip, busy, onDecide }: { clip: TimelineClip; busy: bo
             </Button>
           </div>
           {seconds && !xOk && <p className="small result-card__warn">X tem de ser um número de segundos entre 0 e a duração do clipe.</p>}
-        </>
+        </details>
       )}
       {decisions.length > 0 && (
         <ul className="small" data-testid="block-decisions">
@@ -757,7 +760,7 @@ function BlockDecisions({ clip, busy, onDecide }: { clip: TimelineClip; busy: bo
               <strong>{d.label}</strong>
               {d.value_us != null && ` (X = ${secs(d.value_us)})`}
               {d.note && ` — “${d.note}”`} · {d.actor}
-              {d.actor_kind === "agent" ? " (agente)" : ""} · {formatDateTime(d.created_at)} ·{" "}
+              {d.actor_kind === "agent" && !d.actor.includes("agente") ? " (agente)" : ""} · {formatDateTime(d.created_at)} ·{" "}
               {d.valid ? (
                 <span>vale</span>
               ) : d.superseded_at ? (

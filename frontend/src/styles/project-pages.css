@@ -1275,6 +1275,17 @@
 .assembly-table select {
   max-width: 100%;
 }
+/* Obra autoral: o rótulo “Usar o áudio do clipe” não pode ser cortado na coluna estreita. */
+.assembly-table select.assembly-authored-audio {
+  min-width: 11rem;
+}
+.block-decisions {
+  display: grid;
+  gap: 6px;
+}
+.block-decisions details > summary {
+  cursor: pointer;
+}
 .assembly-output {
   display: grid;
   grid-template-columns: minmax(160px, 260px) 1fr;
