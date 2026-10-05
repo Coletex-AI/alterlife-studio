@@ -35,6 +35,18 @@ dispositivo registrados como limitações).
 
 ## Etapa atual
 
+### Ficha dramática — FD1/FD2 encerradas em simulação (04/10/2026, noite)
+
+O Codex conferiu a correção (`ab5249d`, STATUS `f8686b2`) e confirmou **FD1 e FD2 encerradas em simulação**. Quem
+relatou a confirmação foi Coletex; não há documento separado do Codex para esta conferência.
+
+**Situação:**
+- As seis fichas da cópia (revisão 2) continuam **sem aprovação**. Coletex está avaliando o conteúdo e a
+  apresentação.
+- A aplicação ao principal continua pendente e é uma decisão separada.
+- Próximo passo: **aguardar a avaliação de Coletex** antes de seguir para outra etapa. D3, laboratório, Shorts,
+  geração e publicação continuam no plano, sem execução.
+
 ### Ficha dramática — correção FD1/FD2 da revisão do Codex (04/10/2026, noite)
 
 Parecer: `entrega-claude/REVISAO-FICHA-DRAMATICA-545b2c6-2026-10-04.md`. Tudo no ramo `claude/ficha-dramatica` e na
