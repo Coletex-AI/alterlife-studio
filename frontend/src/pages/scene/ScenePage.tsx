@@ -139,6 +139,8 @@ export function ScenePage({ projectId, blockId }: { projectId: string; blockId?:
   const clip: TimelineClip | undefined = timeline.data?.clips.find((c) => c.block_id === scene.block_id);
   const sceneFlow = flowOf(occurrences.data, scene.block_id);
   const hasReading = scene.stages[0]?.status === "ok";
+  // Obra autoral: a primeira etapa é o roteiro autoral aprovado, não uma leitura (a cena travada volta ao Roteiro).
+  const authored = ws.data?.project.origin_kind === "autoral";
   const given = answers[scene.block_id] ?? {};
   const canRun = !!scene.next && ready(scene, answers);
   const target = scene.next ? null : targetFor(scene);
@@ -209,7 +211,7 @@ export function ScenePage({ projectId, blockId }: { projectId: string; blockId?:
             {data.scenes.map((s) => (
               <option key={s.block_id} value={s.block_id}>
                 {pad(s.position)} · {s.production_title ?? s.title}
-                {s.stages[0]?.status === "ok" ? "" : " (sem leitura)"}
+                {s.stages[0]?.status === "ok" ? "" : authored ? " (travada no roteiro autoral)" : " (sem leitura)"}
               </option>
             ))}
           </select>
@@ -259,9 +261,16 @@ export function ScenePage({ projectId, blockId }: { projectId: string; blockId?:
             </h2>
             {!hasReading ? (
               <div className="ws-next__desc" data-testid="scene-no-reading">
-                <p>
-                  <strong>Esta cena ainda não tem leitura aceita</strong>, então não tem roteiro de produção: o estúdio não inventa a cena.
-                </p>
+                {authored ? (
+                  <p>
+                    <strong>A cena depende do roteiro autoral aprovado</strong>: resolva no Roteiro autoral; o estúdio não renova nem aprova
+                    sozinho.
+                  </p>
+                ) : (
+                  <p>
+                    <strong>Esta cena ainda não tem leitura aceita</strong>, então não tem roteiro de produção: o estúdio não inventa a cena.
+                  </p>
+                )}
                 <p>{scene.blocker}</p>
               </div>
             ) : scene.next ? (
@@ -296,7 +305,11 @@ export function ScenePage({ projectId, blockId }: { projectId: string; blockId?:
                 <History aria-hidden="true" size={13} /> Histórico de versões
               </button>
             )}
-            {!hasReading ? (
+            {!hasReading && authored ? (
+              <NavLink to={paths.script(projectId)} className="ws-btn ws-btn--primary">
+                Abrir o Roteiro autoral
+              </NavLink>
+            ) : !hasReading ? (
               <NavLink to={paths.story(projectId)} className="ws-btn ws-btn--primary">
                 Ler ou aceitar a leitura na História
               </NavLink>

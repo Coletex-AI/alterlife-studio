@@ -162,6 +162,23 @@ describe("tela da cena", () => {
     expect(await screen.findByTestId("scene-no-reading")).toHaveTextContent("não tem roteiro de produção");
     expect(screen.getByRole("link", { name: /Ler ou aceitar a leitura na História/ })).toBeInTheDocument();
   });
+
+  it("obra autoral travada na origem: fala do roteiro autoral e leva ao Roteiro, não à leitura", async () => {
+    const blocked = scene({ block_id: "b9", position: 9, title: "Framboesa esconde a mãe", production_title: "Framboesa esconde a mãe",
+      stages: [{ key: "leitura", label: "Roteiro autoral", status: "bloqueado", area: "roteiro", summary: "Fonte alterada desde a aprovação (rev. 1): veja o Roteiro autoral", details: [], warnings: [] }] as never,
+      next: null, production: "sem_pacote",
+      blocker: "Roteiro autoral: Cadastro do objeto “Caixa de bolo”: na revisão 2 (a leitura usou a 1). Renove as fontes no Roteiro autoral (mesmo texto) e aprove, ou ajuste a cena." }); // prettier-ignore
+    setup(scene(), { scenes: [scene(), blocked] });
+    vi.spyOn(api, "getProject").mockResolvedValue(workspace({ project: { ...workspace().project, origin_kind: "autoral" } }));
+    renderApp(<ScenePage projectId={PROJECT} blockId="b9" />);
+    const box = await screen.findByTestId("scene-no-reading");
+    expect(box).toHaveTextContent("roteiro autoral aprovado");
+    expect(box).toHaveTextContent("Renove as fontes");
+    expect(box).not.toHaveTextContent("leitura aceita");
+    expect(screen.getByRole("link", { name: /Abrir o Roteiro autoral/ })).toHaveAttribute("href", `#/projeto/${PROJECT}/roteiro`);
+    expect(screen.queryByRole("link", { name: /Ler ou aceitar a leitura/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: /sem leitura/ })).not.toBeInTheDocument();
+  });
 });
 
 describe("aprovação em conjunto com imagem gerada", () => {
