@@ -314,6 +314,20 @@ ficaram registradas**.
   resolução cheia a região do contato físico pedido; (3) o teste de variável (dois anexos) é um par de amostras — registrar
   sem conclusão causal. **Skills:** nenhuma.
 
+**Etapa 19 — conclusão autônoma do piloto (C11, C01, C12, montagem final)** (06/10;
+`entrega-claude/frentes/claude-terminal/conclusao-2026-10-06/AVALIACAO-CONSOLIDADA-PILOTO.md`):
+- ciclo por cena: revisão explícita do roteiro (só a Continuidade e as imagens do vídeo) → pacote com o texto conferido
+  nos bytes do zip → envio com leitura de preço → `verify` se incerto (sem reenvio) → hash, quadros inteiros contra o
+  quadro A, recorte do contato físico, ASR/energia como indício → uso provisório (agente) ou refação com hipótese;
+- refação da C11 justificada por defeito concreto (pele humana nas duas sem referência) e hipótese explícita (as três
+  referências + frase de corpos e rostos) → corrigiu; C01 sem refação (o remédio mudaria a direção);
+- montagem: prévia completa, **marcação final pelo agente delegado** (o estúdio grava autor e blocos provisórios), MP4
+  final; nenhuma edição de áudio fora do estúdio (o estúdio não tem ganho por bloco);
+- **ferramentas:** REST 8799, fila + extensão .26, TVideo/FFmpeg (ASR, loudness por cena), Read para quadros;
+  **skills:** nenhuma; **gasto:** 40 (piloto 132 conservador).
+- **Candidatos a skill:** “cena no Flow com conferência visual” (o ciclo acima) e “fechamento de obra” (linha do tempo
+  completa → prévia → marcação final com provisórios explícitos → MP4 → loudness por cena).
+
 ## Autorização
 
 - **Autorizado (05/10):** D-P2, D-P2b e D-P3; implementar a Fase 1 numa cópia nova, a partir da `main`; integrar à

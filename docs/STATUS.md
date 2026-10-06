@@ -44,6 +44,22 @@ dispositivo registrados como limitações).
 
 ## Etapa atual
 
+### PILOTO “O bolo da mãe” — CONCLUÍDO com autonomia: 12 cenas, montagem final e MP4 720p pelo estúdio (06/10/2026)
+
+Autorização: `entrega-claude/AUTORIZACAO-CONCLUSAO-AUTONOMA-PILOTO-2026-10-06.md`. Avaliação consolidada:
+`entrega-claude/frentes/claude-terminal/conclusao-2026-10-06/AVALIACAO-CONSOLIDADA-PILOTO.md`.
+
+- **C11:** tentativa 1 (quadro A + Romã) com pele humana em Melancia/Framboesa → rejeitada pelo agente; refação com as
+  três referências + frase de corpos e rostos → `165e627c`, uso provisório (ação, mãos e abraço depois da fala certos).
+- **C01** `c416548b` (uso provisório; não leva a mãe pelo braço para trás da coluna — ressalva, sem refação) e **C12**
+  `1baa21e3` (uso provisório). Envios incertos resolvidos com `verify`, sem reenvio.
+- **Montagem:** linha do tempo completa (62 s, sem conflitos, falas 11/11); prévia completa; **marcação final `ee641eec`
+  e MP4 final `e0b2e05d`** (720×1280, 30 fps, 62,0 s, sha `fc6ef3fa…`) pelo agente delegado; manifesto com blocos
+  provisórios **1, 6, 11, 12**.
+- **Gasto conservador: 132 créditos** (40 nesta rodada); cobrança efetiva não auditada.
+- **Sem escuta humana:** C01, C06, C11, C12. Ressalvas candidatas a nova geração: C01 (braço/coluna), C08 (salão), C10
+  (mão com a Romã), C04 (nível −27,7 LUFS; o estúdio não tem ganho por bloco).
+
 ### PILOTO — conclusão autônoma autorizada por Coletex (06/10/2026, Codex)
 
 Coletex: “Então eu nao quero ter que ficar toda hr aprovando , os creditos tao lá, use.” Autorizada a conclusão do piloto atual com os créditos disponíveis, incluindo refações justificadas, sem novo aceite por cena/lote. Substitui as pausas e tetos anteriores para essa conclusão; não autoriza compras, novas assinaturas, publicação ou outro projeto. Registro e instruções: `entrega-claude/AUTORIZACAO-CONCLUSAO-AUTONOMA-PILOTO-2026-10-06.md` (fora do repositório).
