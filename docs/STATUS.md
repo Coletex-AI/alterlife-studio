@@ -36,6 +36,23 @@ dispositivo registrados como limitações).
 
 ## Etapa atual
 
+### F2-08 (M1/M2) integrada à main sem migração: `2924e83`, conferência estrita OK, ramo encerrado (06/10/2026)
+
+Aceite técnico do Codex: `entrega-claude/REVISAO-CLAUDEOMP-F2-08-2026-10-06.md` (`bf8cc52`). Evidências e passos:
+`pesquisa/integracao-f208-2026-10-06/REGISTRO.md`.
+
+- **M1:** renovar o roteiro autoral leva a ficha corrigida à Identidade/Estilo ainda do modelo; campo editado segura
+  a dependência até o refresh consciente. **M2/R6:** Evitar autoral sem fala (“ninguém fala… som ambiente leve, sem
+  música”); cena antiga intacta não é reescrita.
+- 8742/8799 paradas; retrato e backup `backup-principal-v34-20261006-1111`; tags `antes-f208` e
+  `archive/f208-correcoes-aceitas`; `merge --no-ff` sobre `f393932` (só documentos depois da base).
+- **Backend na main: 962 passados, 1 pulado, 1 xfail.** Frontend, extensão e migrações sem mudança (suíte do
+  frontend não reexecutada por isso).
+- Reaberta pelo `start.ps1` sem migração (v34, sem backup novo). Conferência estrita 12/12: banco idêntico linha a
+  linha (exceto o heartbeat `bridge_links.last_seen_at`), `projects/` com os mesmos hashes, workspaces, caminhos e
+  `/prompts`, `/pipeline` e `/timeline` dos 9 projetos iguais; revisores mantidos.
+- Worktree `correcoes-prompts-autoral` removido e ramo apagado depois de provar que estava inteiro na main. Sem push.
+
 ### PILOTO “O bolo da mãe” — C07 aprovada por Coletex; lote 1 (C02, C03, C04) gerado no Flow real; aguarda avaliação (06/10/2026)
 
 **Origem:** `entrega-claude/RETOMADA-CLAUDE-TERMINAL-LOTE1-2026-10-06.md` e a mensagem de Coletex nesta conversa
