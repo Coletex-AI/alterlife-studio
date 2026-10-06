@@ -295,6 +295,25 @@ ficaram registradas**.
   antigo; (3) gravar evidência de texto sempre com bytes, nunca com `write_text`; (4) teste de variável única: registrar
   o diff exato do texto e dos anexos antes de enviar.
 
+**Etapa 17 — integração F2-09/FQ1** (06/10; `pesquisa/integracao-f209-2026-10-06/REGISTRO.md`):
+- mesmo procedimento da F2-08 (retrato pela API → parar só o estúdio → impressão/backup/hashes → tags → `merge --no-ff`
+  da ponta aceita → suítes → reabrir → conferência estrita → encerrar ramo), com **`docs/STATUS.md` alterado nos dois
+  lados**: `merge --no-commit` e conferência à mão de que todas as linhas novas de cada lado ficaram (4 + 30) antes do
+  commit;
+- verificações em coletas separadas: backend 979/1/1, frontend `npm run check` 347, extensão 34/34 (`node --test` um a um);
+  o frontend depois do backend, não em paralelo (teste do FFmpeg sensível a tempo);
+- extensão sem empacotar no **Edge** (descoberto em `Secure Preferences`, leitura): recarregar é clique humano; vigia no
+  batimento até `.26`. **Skills:** nenhuma.
+
+**Etapa 18 — recuperação da C10 sem reenvio** (06/10; `refacao-c10-2026-10-06/REGISTRO-REFACAO-C10.md`, etapa 2):
+- `search_result` na mesma tentativa; provas de não reenvio: 1 tentativa no item, `timings.clique` igual, `may_have_spent`
+  inalterado; candidatos conhecidos excluídos com motivo; candidato único; sha diferente do antigo antes de comparar;
+- comparação com o quadro A por folha de quadros, quadros inteiros na mesma altura e recorte das mãos em resolução cheia
+  (o recorte mostrou um segundo contato, com a Romã, que a folha só sugeria);
+- **lições para skills:** (1) a recuperação é etapa separada da integração, com pré-condições conferidas; (2) recortar em
+  resolução cheia a região do contato físico pedido; (3) o teste de variável (dois anexos) é um par de amostras — registrar
+  sem conclusão causal. **Skills:** nenhuma.
+
 ## Autorização
 
 - **Autorizado (05/10):** D-P2, D-P2b e D-P3; implementar a Fase 1 numa cópia nova, a partir da `main`; integrar à

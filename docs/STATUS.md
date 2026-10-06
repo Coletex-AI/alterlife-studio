@@ -44,6 +44,22 @@ dispositivo registrados como limitações).
 
 ## Etapa atual
 
+### PILOTO — C10 recuperada sem reenvio pela procura nativa; a revisar (06/10/2026, depois da integração F2-09)
+
+Registro: `entrega-claude/frentes/claude-terminal/refacao-c10-2026-10-06/REGISTRO-REFACAO-C10.md` (etapa 2).
+
+- Extensão **`.26`** no batimento (Edge recarregado por Coletex). Ação **“Procurar o resultado deste envio”** na fila
+  `ed40a7ff`, tentativa `a5bba178`: mesma tentativa, **sem novo Enter nem gasto novo**; 7 blocos já conhecidos e
+  `28116cdf` ficaram de fora; **1 candidato único** conferiu (texto, dois anexos, contrato).
+- **Resultado `260aa50e`**, sha `8f7e00a9…` (≠ `ee25373e…`), **a revisar, sem decisão**, fora da montagem. `2fa502d4` e a
+  rejeição de `28116cdf` preservadas.
+- Comparação com o quadro A: identidades e figurinos **ok** (Romã com rosto desenhado; Melancia de lenço e membros
+  verdes); bolo liso com o vão ok, pratinho com a fatia ausente; salão com cortinas e mesa menor; **mãos: mãe e filha
+  de mãos dadas como orientado, mas Framboesa também segura a mão da Romã** (fora do roteiro). Fala: só indícios (ASR
+  com o texto); escuta de Coletex pendente.
+- Teste dos dois anexos: um par de amostras; **sem conclusão causal**. Gasto conservador **92**; C06 provisória;
+  C11/C01/C12 paradas.
+
 ### F2-09/FQ1 integrada à main sem migração: `6642e6a`, conferência estrita OK, ramo encerrado (06/10/2026)
 
 Aceite: `entrega-claude/REVISAO-CLAUDEOMP-F2-09-FECHAMENTO-2fbc5e7-2026-10-06.md` (ponta `2fbc5e7`, código `bf8f2c5`).
