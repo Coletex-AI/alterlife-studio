@@ -135,23 +135,39 @@ def montage_args(
             chains.append(f"[{index}:v]{fit},trim=duration={_sec(length)}[v{index}]")
         else:
             inputs.extend(["-i", str(path)])
-            pad = _sec(clip.fill_us + 100_000)
-            # Preencher o fim que falta: preto (sempre foi assim) ou o último quadro, por decisão (obra autoral).
-            tpad = (
-                f"tpad=stop_mode=clone:stop_duration={pad}"
-                if clip.fill_mode == "freeze"
-                else f"tpad=stop_mode=add:stop_duration={pad}:color={FILL_COLOR}"
-            )
-            chains.append(
-                f"[{index}:v]trim=end={_sec(clip.source_out_us)},setpts=PTS-STARTPTS,{fit},"
-                f"{tpad},trim=duration={_sec(length)}[v{index}]"
-            )
+            cut = clip.edit is not None and clip.edit.in_frame is not None
+            if cut:
+                # Montagem fina: primeiro a grade de 30 fps (o fit tem fps=30), depois o corte por tempo — que cai
+                # exatamente num quadro —, no mesmo intervalo do áudio; sem preenchimento (a cena dura o trecho).
+                chains.append(
+                    f"[{index}:v]{fit},trim=start={_sec(clip.source_in_us)}:end={_sec(clip.source_out_us)},"
+                    f"setpts=PTS-STARTPTS,trim=duration={_sec(length)}[v{index}]"
+                )
+            else:
+                pad = _sec(clip.fill_us + 100_000)
+                # Preencher o fim que falta: preto (sempre foi assim) ou o último quadro, por decisão (obra autoral).
+                tpad = (
+                    f"tpad=stop_mode=clone:stop_duration={pad}"
+                    if clip.fill_mode == "freeze"
+                    else f"tpad=stop_mode=add:stop_duration={pad}:color={FILL_COLOR}"
+                )
+                chains.append(
+                    f"[{index}:v]trim=end={_sec(clip.source_out_us)},setpts=PTS-STARTPTS,{fit},"
+                    f"{tpad},trim=duration={_sec(length)}[v{index}]"
+                )
             wanted = clip.audio_policy in ("generated", "preserve") if audio_mode == "original" else True
             if wanted and clip.has_generated_audio:
                 delay = round(clip.timeline_start_us / 1000)
+                trim = (
+                    f"atrim=start={_sec(clip.source_in_us)}:end={_sec(clip.source_out_us)}"
+                    if cut
+                    else f"atrim=end={_sec(clip.source_out_us)}"
+                )
+                # Ganho do ajuste: só quando tem efeito (áudio preservado) e é diferente de 0 dB.
+                gain = f",volume={clip.gain_db:.1f}dB" if clip.gain_applied and clip.gain_db else ""
                 chains.append(
-                    f"[{index}:a:0]atrim=end={_sec(clip.source_out_us)},asetpts=PTS-STARTPTS,aresample=48000,"
-                    f"aformat=channel_layouts=stereo,adelay=delays={delay}:all=1[g{index}]"
+                    f"[{index}:a:0]{trim},asetpts=PTS-STARTPTS,aresample=48000,"
+                    f"aformat=channel_layouts=stereo{gain},adelay=delays={delay}:all=1[g{index}]"
                 )
                 generated_audio.append(f"[g{index}]")
         labels.append(f"[v{index}]")

@@ -25,6 +25,7 @@ from fastapi import FastAPI, Query, Request, Response
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from starlette.background import BackgroundTask
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.trustedhost import TrustedHostMiddleware
@@ -3040,10 +3041,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         responses=ERRORS,
     )
     def assembly_output_file(output_id: str, download: bool = False) -> FileResponse:
-        path, mime, name = assembly.output_file(db, store, output_id)
+        # MF-P3-C: saída com snapshot sai de uma cópia privada conferida pelo SHA-256 (apagada depois da resposta).
+        path, mime, name, temporary = assembly.output_delivery(db, store, settings, output_id)
+        cleanup = BackgroundTask(path.unlink, missing_ok=True) if temporary else None
         if download or mime == "application/zip":
-            return FileResponse(path, media_type=mime, filename=name)
-        return FileResponse(path, media_type=mime)
+            return FileResponse(path, media_type=mime, filename=name, background=cleanup)
+        return FileResponse(path, media_type=mime, background=cleanup)
 
     # ------------------------------------------------------------ notas de direção (voz)
 

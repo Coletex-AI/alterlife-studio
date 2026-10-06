@@ -19,6 +19,12 @@ from ..storage.database import utc_now
 
 AUDIO_NAME = "audio/audio-original.m4a"
 AUTHORED_AUDIO_NOTE = "áudio nos próprios clipes (obra autoral)"
+# Montagem fina: passo a mais do LEIA-ME quando há ajuste (o pacote continua com os arquivos aprovados inteiros).
+EDITED_STEP = (
+    '5b. Ajustes da montagem fina (tempos.csv): corte cada clip entre "entrada_do_clip_s" e "usar_do_clip_s"\n'
+    '   (tempos dentro do clip) e aplique "ganho_db" ao volume do clip. Os arquivos de midia/ são os aprovados,\n'
+    "   inteiros: o corte e o ganho são feitos à mão no CapCut, como estão na tabela.\n"
+)
 # Arquivos de apoio que todo pacote traz; o manifesto guarda o hash de cada um e a conferência exige todos.
 SUPPORT_FILES = ("falas.srt", "tempos.csv", "LEIA-ME.txt")
 # Obra autoral (Fase 2): não há vídeo original; os passos 2, 4 e 5 do LEIA-ME mudam (o resto é o mesmo).
@@ -79,7 +85,10 @@ def package_bytes(
     áudio original, o som fica nos clipes (nota no manifesto e no LEIA-ME)."""
     created_at = utc_now()
     entries: list[dict[str, Any]] = []
-    csv_lines = ["ordem;bloco;arquivo;inicio_s;fim_s;usar_do_clip_s;falta_imagem_s;audio_do_clip;situacao"]
+    # Montagem fina: com algum ajuste vigente, duas colunas a mais (entrada no clip e ganho); sem ajuste, o de hoje.
+    edited = any(c.edit is not None for c in timeline.clips)
+    header = "ordem;bloco;arquivo;inicio_s;fim_s;usar_do_clip_s;falta_imagem_s;audio_do_clip;situacao"
+    csv_lines = [header + (";entrada_do_clip_s;ganho_db" if edited else "")]
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as archive:
         order = 0
@@ -122,6 +131,14 @@ def package_bytes(
                     "speech_segment_ids": clip.speech_segment_ids,
                     "start_s": format_seconds(clip.timeline_start_us),
                     "end_s": format_seconds(clip.timeline_end_us),
+                    **(
+                        {
+                            "edit_id": clip.edit.id,
+                            "gain_tenths_db": round(clip.gain_db * 10) if clip.gain_applied else 0,
+                        }
+                        if clip.edit is not None
+                        else {}
+                    ),
                 }
             )
             csv_lines.append(
@@ -136,6 +153,14 @@ def package_bytes(
                         format_seconds_ptbr(clip.fill_us),
                         audio if usable else "-",
                         clip.status_label,
+                        *(
+                            [
+                                format_seconds_ptbr(clip.source_in_us) if usable else "-",
+                                f"{clip.gain_db if clip.gain_applied else 0.0:.1f}".replace(".", ","),
+                            ]
+                            if edited
+                            else []
+                        ),
                     ]
                 )
             )
@@ -167,6 +192,8 @@ def package_bytes(
         )
         if authored:
             readme = _authored_readme(readme, format_seconds_ptbr(timeline.duration_us))
+        if edited:
+            readme = readme.replace("6. Confira:", EDITED_STEP + "6. Confira:", 1)
         readme = readme.replace("\n", "\r\n")
         support = {
             "falas.srt": srt.encode("utf-8"),
@@ -333,8 +360,15 @@ def check_package(data: bytes | Path, timeline: TimelineView) -> PackageCheck:
         usable = clip.status in USABLE_STATUSES
         if (clip.result_id if usable else None) != entry.get("result_id"):
             differences.append(f"{code}: o resultado aprovado mudou.")
-        elif usable and clip.source_out_us != entry.get("source_out_us"):
+        elif usable and (
+            clip.source_out_us != entry.get("source_out_us")
+            or clip.source_in_us != entry.get("source_in_us", 0)
+        ):
             differences.append(f"{code}: o trecho usado do clip mudou.")
+        elif usable and (round(clip.gain_db * 10) if clip.gain_applied else 0) != entry.get(
+            "gain_tenths_db", 0
+        ):
+            differences.append(f"{code}: o ganho do clip mudou.")
         if clip.audio_policy != entry.get("audio_policy"):
             differences.append(f"{code}: a decisão de áudio mudou.")
     missing_blocks = set(current) - {e.get("block_id") for e in packaged}

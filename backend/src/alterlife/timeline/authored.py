@@ -632,8 +632,10 @@ def build_authored_timeline(
         audio_mode="adaptation",
     )  # fmt: skip
     snapshots = {"adaptation": snapshot}
-    outputs = [output_view(r, sha, speech_sha, snapshots) for r in rows]
-    final = next((o for o in outputs if o.kind == "final"), None)
+    outputs = [output_view(r, sha, speech_sha, snapshots, store) for r in rows]
+    from .service import compatible_final  # noqa: PLC0415
+
+    final = compatible_final(outputs)
     return TimelineView(
         snapshots=snapshots, default_audio_mode="adaptation",
         project_id=project_id, duration_us=duration, planned_duration_us=planned_duration,
