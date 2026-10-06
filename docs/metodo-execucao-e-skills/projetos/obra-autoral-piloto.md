@@ -275,6 +275,26 @@ ficaram registradas**.
 - C08 nova concluída por aprovação geral; C06 provisória; C10 com divergência de identidade. Claude parou antes de C11. Total identificado 82; os 10 restantes eram para C11, redistribuição para refação C10 ainda depende de Coletex;
 - comparar menos referências na mesma cena é proposta, não execução nem prova de que quatro causam deriva. Nenhuma skill criada/instalada/validada. Autorizações históricas abaixo não substituem as posteriores registradas na coordenação.
 
+**Etapa 16 — teste de refação da C10 com dois anexos (quadro A + Framboesa)** (06/10; registro em
+`entrega-claude/frentes/claude-terminal/refacao-c10-2026-10-06/REGISTRO-REFACAO-C10.md`):
+- **Variável do teste:** só as imagens do vídeo (de quadro A + 3 para quadro A + Framboesa). Roteiro rev. 7 com `fields`
+  e texto compilado iguais (conferido); texto do pacote `8ed9a9` **idêntico byte a byte** ao da tentativa anterior
+  (`cmp`, sha `d4f606b5…`); referências “parcial” (Romã e Melancia só pelo texto e pelo quadro A), como desenhado.
+- **Resultado do teste: nenhum.** O envio foi aceito (10 créditos lidos), mas a fila importou de novo o arquivo da
+  tentativa anterior (mesmo sha `ee25373e…`, mesmo bloco `2cf56236`, mesmo `edit_id`).
+- **Causa verificada (defeito de produto, não corrigido aqui):** linha de base com `…/video/<id>` e resultado com
+  `…/image/<id>` para o mesmo bloco → bloco antigo tratado como novo; com texto idêntico, o histórico “confere”.
+  Antes não aparecia porque cada envio tinha texto diferente.
+- **Nada se conclui sobre a quantidade de imagens.** O teste continua em aberto até o vídeo novo ser trazido.
+- **Ferramentas:** REST 8799, fila + extensão .25, sqlite em leitura (linha de base e opções), `cmp`/sha256.
+  **Skills invocadas:** nenhuma.
+- **Falha minha:** cópia do texto gravada com `write_text` (CRLF no Windows) deu sha diferente; regravada byte a byte
+  do zip.
+- **Lições para skills:** (1) **refação com o mesmo texto exige conferir que o sha do arquivo importado é diferente
+  de todas as tentativas anteriores** do item; (2) um “resultado” em ~17 s para um vídeo de 6 s é sinal de bloco
+  antigo; (3) gravar evidência de texto sempre com bytes, nunca com `write_text`; (4) teste de variável única: registrar
+  o diff exato do texto e dos anexos antes de enviar.
+
 ## Autorização
 
 - **Autorizado (05/10):** D-P2, D-P2b e D-P3; implementar a Fase 1 numa cópia nova, a partir da `main`; integrar à

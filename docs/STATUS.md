@@ -44,6 +44,20 @@ dispositivo registrados como limitações).
 
 ## Etapa atual
 
+### PILOTO “O bolo da mãe” — refação da C10 com dois anexos: envio aceito, vídeo novo NÃO importado (defeito da fila) (06/10/2026)
+
+Autorização de Coletex: uma tentativa, até 10 créditos, quadro A + Framboesa; C11 parada; C06 provisória.
+Registro: `entrega-claude/frentes/claude-terminal/refacao-c10-2026-10-06/REGISTRO-REFACAO-C10.md`.
+
+- C10 rev. 7: só as imagens do vídeo mudaram (texto do pacote `8ed9a9` idêntico byte a byte ao anterior). Leitura do
+  Flow: **10 créditos**; 1 envio aceito → **piloto 92** (gasto provável).
+- **Defeito:** a fila importou de novo o arquivo da tentativa anterior (`28116cdf` = `2fa502d4`, sha `ee25373e…`): a
+  linha de base guarda `…/video/<id>` e o resultado vem como `…/image/<id>`; com texto idêntico, o histórico “confere”.
+  `28116cdf` rejeitado com o motivo; `2fa502d4` intacta, sem decisão, fora da montagem.
+- O vídeo novo está só no Flow; sem reenvio. **Teste sem resultado; nada concluído sobre a quantidade de imagens.**
+- **Próximo (Coletex):** trazer o vídeo novo pela importação do estúdio (baixado do Flow), ou corrigir a fila antes
+  (recorte de produto), ou deixar a C10 para depois.
+
 ### PILOTO “O bolo da mãe” — lote 3: C06 em uso provisório; C10 com divergência importante; C11 não enviada (06/10/2026)
 
 Autorização de Coletex: C06, C10, C11, até 30 créditos, uma tentativa por cena, parar em divergência importante.
