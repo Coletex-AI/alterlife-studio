@@ -12,6 +12,8 @@ from alterlife.domain.assembly import ClipEditProposal, IntervalMeasure
 from alterlife.domain.authored import PlannedLine
 from alterlife.timeline import edits
 from alterlife.timeline.edits import EditInputs, Norm
+from midia_sintetica import needs_ffmpeg
+from montagem_autoral_apoio import clipe, clipe_tom
 
 S = 1_000_000
 H = "f" * 64
@@ -186,3 +188,43 @@ def test_falas_montadas_deslocam_e_saem_quando_fora_do_trecho() -> None:
     assert edits.montage_span(100_000, 300_000, 400_000, 4_700_000) is None  # inteira antes da entrada
     assert edits.montage_span(4_800_000, 5_000_000, 400_000, 4_700_000) is None  # inteira depois da saída
     assert edits.montage_span(500_000, 2_000_000, 0, 6 * S) == (500_000, 2_000_000)  # sem corte: igual
+
+
+# ---------------------------------------------------------------- Tarefa 3: medição do trecho (FFmpeg real)
+
+
+def _medir(settings, path, in_us, out_us, *, has_audio=True):
+    from alterlife.timeline.edit_measure import measure_interval  # noqa: PLC0415
+
+    return measure_interval(settings, path, file_sha256=H, in_us=in_us, out_us=out_us, has_audio=has_audio)
+
+
+@needs_ffmpeg
+def test_mede_pico_de_tom_sintetico_a_menos_20_dbfs(settings, tmp_path) -> None:
+    path = clipe_tom(tmp_path, "tom", 6.0, amplitude=0.1)
+    m = _medir(settings, path, 400_000, 4_700_000)
+    assert m.reason is None and m.peak_dbfs is not None and abs(m.peak_dbfs - (-20.0)) <= 0.5
+    assert (m.in_us, m.out_us, m.file_sha256) == (400_000, 4_700_000, H)
+
+
+@needs_ffmpeg
+def test_mede_som_retirado_no_comeco_e_no_fim(settings, tmp_path) -> None:
+    path = clipe_tom(tmp_path, "pontas", 6.0, amplitude=0.3, trechos=[(0.0, 0.5), (2.0, 3.0), (5.5, 6.0)])
+    m = _medir(settings, path, 1_000_000, 5_000_000)
+    assert abs(m.head_sound_us - 500_000) <= 100_000 and abs(m.tail_sound_us - 500_000) <= 100_000
+    m = _medir(settings, path, 0, 6_000_000)
+    assert m.head_sound_us == 0 and m.tail_sound_us == 0
+    m = _medir(settings, path, 1_500_000, 4_000_000)  # o meio (2–3 s) fica; as pontas saem
+    assert abs(m.head_sound_us - 500_000) <= 100_000 and abs(m.tail_sound_us - 500_000) <= 100_000
+
+
+@needs_ffmpeg
+def test_sem_trilha_ou_sem_ffmpeg_diz_o_motivo(settings, tmp_path, monkeypatch) -> None:
+    path = clipe(tmp_path, "mudo", 3.0, None)
+    m = _medir(settings, path, 0, 3_000_000, has_audio=False)
+    assert m.reason == "sem_trilha" and m.peak_dbfs is None and m.head_sound_us is None
+    from alterlife.timeline import edit_measure  # noqa: PLC0415
+
+    monkeypatch.setattr(edit_measure, "find_ffmpeg", lambda settings: None)
+    m = _medir(settings, clipe_tom(tmp_path, "tom2", 3.0), 0, 3_000_000)
+    assert m.reason == "ffmpeg_ausente" and m.peak_dbfs is None
