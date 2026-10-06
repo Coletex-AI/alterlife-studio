@@ -225,6 +225,23 @@ ficaram registradas**.
   com o custo lido igual ao previsto → medidas como indício → uso provisório → prévia do trecho → parar para a escuta.
   Detalhes em `entrega-claude/frentes/claude-terminal/lote1-2026-10-06/REGISTRO-EXECUCAO-LOTE1.md`.
 
+**Etapa 13, integração F2-08 + piloto real — lote 2 C09/C05/C08** (06/10):
+- integração sem migração antes de qualquer decisão do piloto (`pesquisa/integracao-f208-2026-10-06/REGISTRO.md`):
+  retrato pela API com os serviços no ar → parar só os processos do estúdio (porta + linha de comando) → impressão,
+  backup, hashes de `projects/` → tags → `merge --no-ff` → suíte backend (962/1/1) → reabrir → conferência estrita →
+  encerrar ramo/worktree;
+- lote 2: C02–C04 concluídas com a avaliação de Coletex; Evitar R6 só na C05; quadros em 3 rodadas grátis; 3 vídeos em
+  1 tentativa (21 créditos); prévias 02–05 e 07–09;
+- **ferramentas:** git, REST 8799, fila + extensão .25, pytest, TVideo/FFmpeg, Read para as imagens;
+- **skills invocadas:** nenhuma;
+- **falhas:** conferência estrita comparando campos voláteis (heartbeat da extensão, `checked_at` das ferramentas) —
+  1ª execução falhou só por eles; critérios de fala enviados para cena sem fala (422); errata do ASR da C04 no lote 1;
+- **lições para a skill “lote de cenas no Flow”:** (1) quadro A grátis: refazer com redação melhor em vez de aceitar
+  rosto escondido; (2) “virar-se para X” → pôr a câmera do lado de X; (3) descrever objetos recorrentes como na cena
+  aprovada (o bolo “liso, sem cobertura”); (4) com 4 imagens no Elementos o vídeo pode ignorar o quadro A — conferir
+  o primeiro quadro do vídeo contra o quadro A; (5) conferências de integração devem listar os campos voláteis
+  conhecidos.
+
 **Ao executar:** cada tarefa atualiza este registro (etapa, testes realmente rodados, falhas).
 
 ## Autorização

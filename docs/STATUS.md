@@ -36,6 +36,30 @@ dispositivo registrados como limitações).
 
 ## Etapa atual
 
+### PILOTO “O bolo da mãe” — lote 1 aprovado por Coletex; lote 2 (C09, C05, C08) gerado no Flow real; aguarda avaliação (06/10/2026)
+
+**Origem:** `entrega-claude/RETOMADA-CLAUDE-TERMINAL-INTEGRAR-CORRECOES-E-LOTE2-2026-10-06.md` e a mensagem de
+Coletex (“Aprovei o lote C02–C04. Na C04, “Fui eu” está correto e acompanha claramente a boca.”). Registro:
+`entrega-claude/frentes/claude-terminal/lote2-2026-10-06/` (`REGISTRO-EXECUCAO-LOTE2.md`, `AVALIACAO-LOTE2.md`).
+Feito depois da integração F2-08 abaixo, na main `2924e83`.
+
+**Estados reais:**
+- **C02–C04:** revisão **concluída** com a avaliação de Coletex registrada pelo agente (C04: fala e sincronia ok;
+  C02/C03: fala e sincronia com ressalva — aprovação geral, não respondidas individualmente).
+- **C05:** só o **Evitar** trocado pela redação R6 (revisão explícita, rev. 5); demais campos iguais (conferido).
+- **Quadros A** (12 imagens, **0 créditos**, 3 rodadas): aprovados C05 `b0756af6`, C09 `0b69e570` (2ª redação, bolo
+  liso) e C08 `49d32c8a` (3ª redação, câmera junto à porta para Romã ficar de frente).
+- **Vídeos** (pacote `b4e273`, Elementos, Omni 1.1 Flash, 4 s; anexos por id conferido; custo lido igual à tabela):
+  C09 `5a81c358`, C05 `bb82092c`, C08 `ebdedf8d`; **1 tentativa cada; 21 créditos no lote, 55 no piloto.**
+  Importados com contrato; **uso provisório**.
+- **Prévias** “blocos 02–05” (18 s) e “blocos 07–09” (14 s), sem conflitos.
+
+**Indícios, não conferência:** ASR com o texto da C09 e “Melancia?” na C08 (voz em duas rajadas); C05 sem fala, ambiente
+−48 LUFS. **Ressalva forte na C08:** o vídeo não seguiu o quadro A (outro salão; figurinos de Romã e Melancia
+diferentes); candidata a refação (+7) só por decisão de Coletex. C05 com a mesa sem os bolos.
+
+**Próximo:** escuta e avaliação de Coletex. Nenhuma refação nem cena nova (C10, C11, C01, C06, C12) sem decisão dele.
+
 ### F2-08 (M1/M2) integrada à main sem migração: `2924e83`, conferência estrita OK, ramo encerrado (06/10/2026)
 
 Aceite técnico do Codex: `entrega-claude/REVISAO-CLAUDEOMP-F2-08-2026-10-06.md` (`bf8cc52`). Evidências e passos:
@@ -76,7 +100,7 @@ inalterado); 8799 de agente. Trabalho do ClaudeOMP (F2-08, worktree próprio) n�
   (4 s, 7). **1 tentativa cada; 24 créditos no lote, 34 no piloto.** Importados com contrato; **uso provisório**.
 - **Prévia** “blocos 02–04” (14,0 s) montada pelo estúdio, sem conflitos.
 
-**Indícios, não conferência:** o ASR reconheceu o texto exato das três falas, dentro dos clipes. Ressalvas para a
+**Indícios, não conferência:** o ASR reconheceu o texto do roteiro em C02 e C03; na C04 transcreveu “Foi eu.” (roteiro: “Fui eu.”; errata — Coletex confirmou depois “Fui eu” correto). Ressalvas para a
 escuta: C04 com fala baixa (−27,7 LUFS) e parte de uma personagem na borda; C03 sem apontar com a colher; C02 com
 troféu de base marrom.
 
