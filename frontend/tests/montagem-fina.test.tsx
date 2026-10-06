@@ -339,7 +339,9 @@ describe("Montagem fina na seção Montagem", () => {
     const user = userEvent.setup();
     renderStudio(<Harness />);
     await user.click(await screen.findByRole("button", { name: "Ajustar corte e volume" }));
-    expect(screen.getByTestId("clip-edit-panel")).toBeInTheDocument();
+    // A-3 (ensaio em 390 px): o painel abre depois da tabela, em largura total, nunca dentro da tabela que rola de lado
+    expect(screen.getByTestId("clip-edit-panel").closest("table")).toBeNull();
+    expect(screen.getByTestId("clip-edit-box")).toHaveTextContent("Corte e volume · cena 01");
   });
 
   it("projeto com vídeo não mostra o painel", async () => {

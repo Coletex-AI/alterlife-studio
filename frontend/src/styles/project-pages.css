@@ -1308,9 +1308,15 @@
   margin-bottom: var(--space-3);
 }
 
-/* Montagem fina: painel de corte e volume da cena, logo abaixo da linha (largura total; empilha no celular). */
-.clip-edit-row > td {
-  background: var(--surface-2, transparent);
+/* Montagem fina: painel de corte e volume da cena, logo depois da tabela (largura total; empilha no celular). */
+.clip-edit-box {
+  margin: var(--space-3) 0;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-2);
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 .clip-edit {
   display: grid;
