@@ -20,6 +20,13 @@ projeto autoral). P-B continua candidato enquanto o caminho nativo não existir 
 | P-E | Pacote do Flow, fila e revisão de quadros e vídeos | piloto 06–08, Flow real | entregue; aprovação artística de Coletex pendente | candidato (operação) | depende da extensão e do Flow; validar interface e MCP separadamente; política de menores |
 | P-F | Ensaio seguro: cópia dos dados, impressão antes e depois, 8797, backup, conferência estrita | ficha dramática (cópia e aplicação) | aceito e aplicado | **candidato forte** (segurança) | script genérico para todas as tabelas por projeto (previsto na Tarefa 8 do plano autoral) |
 | P-G | Montagem fora do estúdio com áudio original, ajuste por quadro e ffprobe | piloto 06–08 | entregue | provisório | será substituído pela exportação final no estúdio (Fase 2 do plano autoral) |
+| **P-H** | Revisar resultado contra quadro/referências/texto enviado; localizar incoerências, propor correção e reavaliar | piloto “O bolo da mãe”, revisões de 06/10: C05, C08, C06/C10, feedback de Coletex | erros reais documentados; correção parcial C08 aceita com ressalvas; C10 divergente, teste ainda não executado | **candidato em consolidação**, sem skill criada | [registro detalhado](projetos/piloto-revisao-visual-2026-10-06.md), cobertura de movimento/áudio, casos negativos, novo vídeo e exercício independente; não assumir causalidade da quantidade de anexos |
+
+## Complemento de 06/10 — revisão visual do piloto
+
+A cronologia e os estados das linhas anteriores são históricos. O recorte P-H guarda o método de comparar, evidências por caso, pequenos erros, correções do próprio parecer, diferenças de frame/objeto/porta e critérios de certeza. [Catálogo de casos](exercicios/casos-revisao-visual-piloto-2026-10-06.json). Não substituir o registro do executor ou instalar uma skill sem ensaio.
+
+P-E pode aproveitar os casos de envio real, reuso e procura sem reenvio, mas a amostra não certifica todas as falhas do Flow. O padrão observado em três tentativas com quatro imagens não vira regra de limite: P-H precisa distinguir hipótese, teste e resultado. As revisões feitas com folhas de frames são amostradas, não inspeção de todos os frames ou escuta.
 
 **Regras ao virar rascunho:**
 - **Separar o estável do artístico:** a skill oferece métodos e critérios de escolha, não um gênero, elenco ou virada

@@ -268,6 +268,13 @@ ficaram registradas**.
 
 **Ao executar:** cada tarefa atualiza este registro (etapa, testes realmente rodados, falhas).
 
+**Etapa 15b — revisão visual do Codex e futura skill** (06/10, somente registro):
+- detalhamento em [Revisão visual do piloto](piloto-revisao-visual-2026-10-06.md): fontes, arquivos/hashes, método de comparação, casos C05/C08/C06/C10, erros da direção proposta, adendo da porta ausente do texto enviado, feedback de Coletex e propostas não executadas;
+- catálogo de casos em `../exercicios/casos-revisao-visual-piloto-2026-10-06.json`, candidato P-H;
+- **limite corrigido:** Codex viu quadros amostrados; não conferiu todos os frames ou ouviu áudio. “Pixel a pixel” não descreve a cobertura demonstrada;
+- C08 nova concluída por aprovação geral; C06 provisória; C10 com divergência de identidade. Claude parou antes de C11. Total identificado 82; os 10 restantes eram para C11, redistribuição para refação C10 ainda depende de Coletex;
+- comparar menos referências na mesma cena é proposta, não execução nem prova de que quatro causam deriva. Nenhuma skill criada/instalada/validada. Autorizações históricas abaixo não substituem as posteriores registradas na coordenação.
+
 ## Autorização
 
 - **Autorizado (05/10):** D-P2, D-P2b e D-P3; implementar a Fase 1 numa cópia nova, a partir da `main`; integrar à
