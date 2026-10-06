@@ -209,6 +209,22 @@ ficaram registradas**.
 - **lição para skill:** quando um contrato classifica sinais, escrever a ordem das regras e conferir cada caso de
   teste com números, porque categorias sobrepostas (silêncio × contínuo) só aparecem nas contas.
 
+**Etapa 12, piloto real — lote 1 C02–C04** (06/10, Flow real, agente; a 1ª prova C07 de 05/10 está em
+`entrega-claude/frentes/claude-terminal/piloto-execucao-2026-10-05/REGISTRO-EXECUCAO.md`):
+- C07 com revisão concluída (aprovação de Coletex registrada pelo agente); C02–C04 do roteiro aprovado ao clipe
+  importado em uso provisório, 1 tentativa cada, 24 créditos; prévia do trecho 02–04;
+- **ferramentas:** REST da 8799 (fichas, roteiros, Esteira, filas, revisões, montagem), fila do estúdio + extensão
+  .25, TVideo (faster-whisper small offline) e FFmpeg para as medidas; Read para olhar cada imagem e as folhas de
+  quadros;
+- **skills invocadas:** nenhuma;
+- **falhas:** script esperando 200 onde a criação de fila responde 201 (fila retomada, sem duplicar); extensão
+  offline até Coletex abrir o painel lateral;
+- **candidato a skill “lote de cenas no Flow”:** conferir a Identidade compilada contra as fichas (F2-07) → “Quadro
+  inicial” quando o começo da cena esconde alguém → imagens do vídeo (quem fala primeiro) → aprovar → quadros x2 →
+  escolher olhando continuidade com as cenas já aprovadas (o mesmo bolo, o mesmo troféu) → vídeo uma cena por fila,
+  com o custo lido igual ao previsto → medidas como indício → uso provisório → prévia do trecho → parar para a escuta.
+  Detalhes em `entrega-claude/frentes/claude-terminal/lote1-2026-10-06/REGISTRO-EXECUCAO-LOTE1.md`.
+
 **Ao executar:** cada tarefa atualiza este registro (etapa, testes realmente rodados, falhas).
 
 ## Autorização

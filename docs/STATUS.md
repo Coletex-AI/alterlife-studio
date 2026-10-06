@@ -36,6 +36,35 @@ dispositivo registrados como limitações).
 
 ## Etapa atual
 
+### PILOTO “O bolo da mãe” — C07 aprovada por Coletex; lote 1 (C02, C03, C04) gerado no Flow real; aguarda avaliação (06/10/2026)
+
+**Origem:** `entrega-claude/RETOMADA-CLAUDE-TERMINAL-LOTE1-2026-10-06.md` e a mensagem de Coletex nesta conversa
+(gerar C02–C04 pelo estúdio e pelo Flow, conferir preços, parar ao fim do lote). Registro:
+`entrega-claude/frentes/claude-terminal/lote1-2026-10-06/` (`REGISTRO-EXECUCAO-LOTE1.md`, `AVALIACAO-LOTE1.md`).
+
+**Base:** main `f98c05e`, banco v34, sem migração, código ou merge. 8742 subida pelo `start.ps1` (revisor humano
+inalterado); 8799 de agente. Trabalho do ClaudeOMP (F2-08, worktree próprio) não incorporado.
+
+**Estados reais:**
+- **C07:** revisão **concluída** com a aprovação de Coletex registrada pelo agente (“Ficou bom sim , o lip  sync/
+  sincronização ficou top!”): sincronia ok; fala com ressalva (avaliação geral positiva, sem confirmação individual
+  de texto e voz).
+- **Conferência F2-07:** Identidade compilada de C02–C04 igual às fichas atuais; nenhum refresh necessário.
+- **Roteiros de produção** C02 (rev. 5, com “Quadro inicial”), C03 (rev. 4) e C04 (rev. 3) **aprovados** pelo agente;
+  falas, duração e elenco sem mudança.
+- **Quadros A:** pacote `b3324a`, x2, **0 créditos**; aprovados `42867152`, `65c27e5c`, `09be7c3e` (um rejeitado por
+  cena, com motivo).
+- **Vídeos** (pacote Elementos `8d1255`, Omni 1.1 Flash, 720p; anexos reaproveitados com o id conferido; custo lido
+  no Flow antes de cada envio igual à tabela): C02 `5d0013dc` (6 s, 10), C03 `254e6168` (4 s, 7), C04 `511ae318`
+  (4 s, 7). **1 tentativa cada; 24 créditos no lote, 34 no piloto.** Importados com contrato; **uso provisório**.
+- **Prévia** “blocos 02–04” (14,0 s) montada pelo estúdio, sem conflitos.
+
+**Indícios, não conferência:** o ASR reconheceu o texto exato das três falas, dentro dos clipes. Ressalvas para a
+escuta: C04 com fala baixa (−27,7 LUFS) e parte de uma personagem na borda; C03 sem apontar com a colher; C02 com
+troféu de base marrom.
+
+**Próximo:** escuta e avaliação de Coletex. Nenhuma refação nem lote novo sem decisão dele; C05 espera a R6.
+
 ### PILOTO “O bolo da mãe” — projeto real preparado e 1ª prova da C07 gerada no Flow real; aguarda avaliação (05/10/2026)
 
 **Origem:**
