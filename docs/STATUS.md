@@ -36,6 +36,21 @@ dispositivo registrados como limitações).
 
 ## Etapa atual
 
+### PILOTO “O bolo da mãe” — lote 3: C06 em uso provisório; C10 com divergência importante; C11 não enviada (06/10/2026)
+
+Autorização de Coletex: C06, C10, C11, até 30 créditos, uma tentativa por cena, parar em divergência importante.
+Registro: `entrega-claude/frentes/claude-terminal/lote3-preparo-2026-10-06/REGISTRO-LOTE3.md`.
+
+- Quadros A x2 (0 créditos): aprovados C06 `b28d8451`, C10 `e5240722`, C11 `c0e07b0d`. Continuidade e contato físico
+  (colher, mãos, abraço depois da fala) escritos contra cada quadro A e **conferidos no texto do pacote** `1846bf`.
+- **C06** `88655e8f` (10): colherada antes da fala, sem corte, bolo e salão como na C07 → **uso provisório**.
+- **C10** `2fa502d4` (10): Romã com rosto humano, Melancia com pele humana e roupa fora da ficha → **sem decisão**;
+  mãos dadas e salão certos.
+- **C11 não enviada.** Gasto do lote 20; **piloto 82**. Prévia “blocos 05–07” (16 s).
+- Achado: os três vídeos com quadro A + 3 imagens derivaram (C08 ×2, C10); padrão, não prova.
+
+**Próximo:** decisão de Coletex sobre a C10 e a C11. Sem refação nem envio automático; C01/C12 fora.
+
 ### PILOTO “O bolo da mãe” — C08 aprovada; próximo lote preparado, aguarda decisão de Coletex (06/10/2026)
 
 - **C08** (refação `f2257fc1`): revisão **concluída** com a aprovação geral de Coletex (“Gostei da C08 nova…”),

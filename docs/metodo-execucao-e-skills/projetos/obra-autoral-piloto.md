@@ -255,6 +255,17 @@ ficaram registradas**.
   (2) envio incerto → `verify`, nunca reenvio; (3) trocar resultado em uso = `replace` + motivo no anterior; (4) texto
   explícito corrigiu roupas e objetos, não a arquitetura do cenário (falha registrada, causa não assumida).
 
+**Etapa 15, piloto real — lote 3 (C06, C10; C11 parada)** (06/10; registro em
+`entrega-claude/frentes/claude-terminal/lote3-preparo-2026-10-06/REGISTRO-LOTE3.md`):
+- quadros A → continuidade e contato físico escritos contra o quadro A real → **grep de cada orientação no texto do
+  pacote** antes de enviar → um vídeo por vez com conferência antes do próximo → parada na divergência importante;
+- **ferramentas:** REST 8799, fila + extensão .25, TVideo/FFmpeg, Read para quadros e folhas;
+- **skills invocadas:** nenhuma;
+- **falhas/achados:** C10 com identidade humanizada apesar de quadro A e direção corretos; os três vídeos com 4 imagens
+  derivaram (padrão, não prova);
+- **lição para a skill “lote de cenas no Flow”:** com orçamento por cena e parada em divergência, conferir cada clipe
+  antes de enviar o seguinte é o que segura o gasto (a C11 não foi gasta).
+
 **Ao executar:** cada tarefa atualiza este registro (etapa, testes realmente rodados, falhas).
 
 ## Autorização
