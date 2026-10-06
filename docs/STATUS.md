@@ -44,6 +44,20 @@ dispositivo registrados como limitações).
 
 ## Etapa atual
 
+### F2-09/FQ1 integrada à main sem migração: `6642e6a`, conferência estrita OK, ramo encerrado (06/10/2026)
+
+Aceite: `entrega-claude/REVISAO-CLAUDEOMP-F2-09-FECHAMENTO-2fbc5e7-2026-10-06.md` (ponta `2fbc5e7`, código `bf8f2c5`).
+Evidências e passos: `pesquisa/integracao-f209-2026-10-06/REGISTRO.md`.
+
+- Retrato pela API e backup `backup-principal-v34-20261006-1509` (426 aprovações, 2.100 de histórico, 1.074 arquivos);
+  tags `antes-f209` e `archive/f209-fila-identidade-aceita`; `merge --no-ff` de `2fbc5e7` com `docs/STATUS.md`
+  conferido à mão (entradas dos dois lados inteiras).
+- **Na main:** backend **979/1 pulado/1 xfail**; frontend `npm run check` **347**; extensão **34/34**.
+- Reaberta sem migração; conferência estrita **12/12** antes de qualquer recuperação (banco idêntico, exceto o
+  heartbeat; nenhuma ação automática). Worktree removido e ramo apagado. Sem push.
+- **Extensão `.26`:** está na pasta do repositório, carregada sem empacotar no **Edge**; falta recarregar (clique de
+  Coletex). A procura da C10 é a próxima etapa, separada.
+
 ### FILA DO FLOW — identidade do resultado e procura sem reenvio (F2-09 + FQ1), no ramo; aguarda aceite (06/10/2026)
 
 Ramo `claude/fila-identidade-resultados` (worktree `worktrees/fila-identidade-resultados`), base `fd8f8dc`. Código
