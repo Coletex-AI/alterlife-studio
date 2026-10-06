@@ -44,6 +44,15 @@ dispositivo registrados como limitações).
 
 ## Etapa atual
 
+### PILOTO — C10 recuperada aceita no geral por Coletex; registro nativo pendente (06/10/2026, Codex)
+
+Coletex respondeu “Aceito” à C10 recuperada `260aa50e`, SHA `8f7e00a9…`. Ressalvas de contato extra com Romã,
+prato/fatia ausentes na amostra e continuidade preservadas; fala/sincronia não confirmadas individualmente.
+Aceitação registrada em `entrega-claude/APROVACAO-C10-RECUPERADA-2026-10-06.md`; Terminal deve concluir a revisão
+no estúdio como registro do agente da decisão humana. Codex não gravou decisão nativa nem mudou montagem.
+C06 provisória; C11/C01/C12 sem envio; 92 créditos conservadores. Próximo: registro da C10 e proposta da C11,
+sem geração ou novo gasto autorizado nesta aceitação. Não houve código, migração, Flow ou push neste registro.
+
 ### PILOTO — C10 recuperada sem reenvio pela procura nativa; a revisar (06/10/2026, depois da integração F2-09)
 
 Registro: `entrega-claude/frentes/claude-terminal/refacao-c10-2026-10-06/REGISTRO-REFACAO-C10.md` (etapa 2).
