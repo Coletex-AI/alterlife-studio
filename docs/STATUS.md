@@ -44,6 +44,12 @@ dispositivo registrados como limitações).
 
 ## Etapa atual
 
+### Conferência independente da entrega do piloto — 06/10/2026 (Codex)
+
+Produção entregue, escuta artística integral pendente. Codex reexecutou nove conferências em arquivos/GET: MP4 62 s, 720×1280/30 fps, H.264/AAC 48 kHz, hash nativo correto, timeline completa sem bloqueios/emendas novas, saídas atuais, autoria de agente e cenas provisórias 1/6/11/12. Parecer: `entrega-claude/REVISAO-CONCLUSAO-PILOTO-2026-10-06.md`; evidência própria em `entrega-claude/revisao-conclusao-piloto-2026-10-06/conferencia.json`. Viu folhas C11 corrigida/C01, sem escuta ou reprodução contínua. Gastos 132 conservadores; cobrança efetiva não auditada.
+
+Método e catálogo atualizados para 12 casos; C11 mostra que poucos anexos não são regra universal, C01 preserva ação incompleta, C04 registra lacuna de ganho por cena. Nenhuma nova geração, decisão nativa ou aprovação humana nesta revisão. Plano visual atualizado com produção entregue e quatro provisórias; histórico e pedidos preservados.
+
 ### PILOTO “O bolo da mãe” — CONCLUÍDO com autonomia: 12 cenas, montagem final e MP4 720p pelo estúdio (06/10/2026)
 
 Autorização: `entrega-claude/AUTORIZACAO-CONCLUSAO-AUTONOMA-PILOTO-2026-10-06.md`. Avaliação consolidada:
