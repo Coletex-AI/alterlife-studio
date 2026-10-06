@@ -37,8 +37,10 @@ from ..domain.assembly import (
     ClipEditView,
     EditRisk,
     IntervalMeasure,
+    TimelineClip,
 )
 from ..domain.authored import PlannedLine
+from ..domain.models import Workspace
 from ..domain.timecode import format_seconds_ptbr
 
 ACTION_NOTICE = "Ações e reações não são medidas: assista à cena na prévia antes de gravar."
@@ -271,6 +273,34 @@ def montage_span(start_us: int, end_us: int, in_us: int, out_us: int) -> tuple[i
     return start - in_us, end - in_us
 
 
+def montage_workspace(ws: Workspace, clips: Sequence[TimelineClip]) -> Workspace:
+    """As falas nos tempos da montagem (para o ``falas.srt`` e o hash das falas exportadas). Fala inteira fora do trecho
+    cortado sai; as do banco (texto, tempos planejados, aprovação) não mudam. Sem nenhum deslocamento, devolve ``ws``."""
+    if all(c.timeline_start_us == (c.planned_start_us or 0) and c.edit is None for c in clips):
+        return ws
+    spans = [
+        (c.planned_start_us or 0, (c.planned_start_us or 0) + (c.planned_duration_us or 0), c) for c in clips
+    ]
+    moved = []
+    for seg in ws.segments:
+        clip = next((c for a, b, c in spans if a <= seg.start_us < b), None)
+        if clip is None:
+            moved.append(seg)
+            continue
+        planned_start = clip.planned_start_us or 0
+        if clip.edit is not None and clip.edit.in_frame is not None:
+            span = montage_span(seg.start_us - planned_start, seg.end_us - planned_start, clip.source_in_us,
+                                clip.source_out_us)  # fmt: skip
+            if span is None:
+                continue
+            start, end = clip.timeline_start_us + span[0], clip.timeline_start_us + span[1]
+        else:
+            shift = clip.timeline_start_us - planned_start
+            start, end = seg.start_us + shift, seg.end_us + shift
+        moved.append(seg.model_copy(update={"start_us": start, "end_us": end}))
+    return ws.model_copy(update={"segments": moved})
+
+
 # ------------------------------------------------------------------ linhas gravadas
 
 
@@ -323,10 +353,10 @@ REASONS = {
 }
 
 
-def mismatch(row: sqlite3.Row, inputs: EditInputs | None) -> str | None:
+def mismatch(row: sqlite3.Row, inputs: EditInputs | None, unusable: str | None = None) -> str | None:
     """Por que um ``set`` não se aplica aos insumos de agora (None = mesmos insumos)."""
     if inputs is None:
-        return "a cena não tem vídeo aprovado utilizável"
+        return unusable or "a cena não tem vídeo aprovado utilizável"
     changed = [why for key, why in REASONS.items() if row[key] != getattr(inputs, key)]
     return "; ".join(changed) or None
 

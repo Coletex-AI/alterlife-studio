@@ -613,6 +613,13 @@ def decide_block(
             "not_speech_after": status in ("som_ate", "continuo"),
             "speech_checked": state.has_planned_speech and status in ("continuo", "nao_medido", None),
         }[data.kind]
+        if state.cut_key is not None and data.kind in ("fill_freeze", "fill_black", "not_speech_after"):
+            # Montagem fina (R-MF-4): com corte não há preenchimento, e o som retirado é confirmado no próprio corte.
+            raise InvalidOperation(
+                "Esta decisão não se aplica a uma cena com corte de montagem: o trecho escolhido não é preenchido e o "
+                "som retirado é confirmado no próprio corte.",
+                code="decision_not_applicable",
+            )
         if not applicable:
             why = {
                 "fill_freeze": "só vale para vídeo mais curto que a cena, sem fala planejada depois do fim dele",
