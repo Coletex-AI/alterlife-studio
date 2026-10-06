@@ -1,8 +1,8 @@
 # Montagem fina autoral — corte de entrada/saída e ganho por cena — registro do método
 
-**Estado (06/10/2026):** **plano revisado, não implementado.** Revisão do Codex em `84412ff` pede MF-P1–MF-P4
-documentais antes do aceite técnico para implementar. Nenhum ramo ou worktree de implementação, migração de dados
-reais, serviço ou render do piloto.
+**Estado (06/10/2026):** **plano revisado, não implementado.** Revisão 1 (`2a91e98`) conferida pelo Codex:
+MF-P1, MF-P2 e MF-P4 encerrados; MF-P3/R-MF-9 aceitos, com complemento de cache MF-P3-C pendente em R-MF-10.
+Nenhum ramo ou worktree de implementação, migração de dados reais, serviço ou render do piloto.
 
 **Fontes:** encaminhamento `entrega-claude/RETOMADA-CLAUDE-TERMINAL-MONTAGEM-FINA-2026-10-06.md`; plano
 `docs/planejamento/plano-montagem-fina-autoral-2026-10-06.md`; sequência em
@@ -44,6 +44,12 @@ reais, serviço ou render do piloto.
   Nenhuma skill criada, instalada ou validada por esta revisão.
 
 ## Lições candidatas a procedimento
+
+- Revisão 1: [parecer](../../../../entrega-claude/REVISAO-PLANO-MONTAGEM-FINA-2a91e98-2026-10-06.md) e
+  [prova de cache](../../../../entrega-claude/revisao-montagem-fina-2a91e98-2026-10-06/cache-conferencia.json).
+  Metadados podem permanecer iguais após mudança de bytes: uma otimização de cache não é prova nova de integridade.
+  Conferências usadas: diff documental, código dos chamadores, SQL em memória, seis intervalos sintéticos e fixture
+  de arquivo do mesmo tamanho com data preservada. Nenhuma skill criada ou dados reais escritos.
 
 - Antes de pôr um campo novo num documento de validade versionado, conferir se subir a versão desatualiza saídas já
   aceitas. Aqui, subir `SNAPSHOT_VERSION` marcaria o MP4 aceito do piloto como desatualizado: daí os campos

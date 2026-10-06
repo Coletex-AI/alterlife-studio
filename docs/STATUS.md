@@ -44,6 +44,20 @@ dispositivo registrados como limitações).
 
 ## Etapa atual
 
+### Montagem fina autoral — revisão 1 conferida; complemento de cache pendente — 06/10/2026 (Codex)
+
+Commit documental `2a91e98`: [parecer](../../entrega-claude/REVISAO-PLANO-MONTAGEM-FINA-2a91e98-2026-10-06.md)
+e [retomada pontual](../../entrega-claude/RETOMADA-CLAUDE-TERMINAL-CACHE-MONTAGEM-FINA-2026-10-06.md).
+MF-P1, MF-P2 e MF-P4 encerrados; desenho de MF-P3 e R-MF-9 aceito. Falta MF-P3-C: cache por tamanho/data não prova
+integridade quando bytes mudam mantendo os dois. Prova sintética confirmou essa limitação da regra documental;
+não é falha reproduzida no produto. Conferir bytes nas decisões de atualidade, exportação e entrega; acrescentar
+controle com tamanho e data preservados, sem reabrir os demais pontos.
+
+SQL revisado passou em memória; seis cortes sintéticos passaram; caminho autoral `mute` conferido. As tabelas
+anteriores da prova estavam vazias: preservação real continua para o ensaio. Só documentos/evidências próprias,
+sem implementação, banco real, serviço, render do piloto, Flow ou créditos. Piloto/aceite e 132 créditos
+conservadores preservados. **Próximo:** complemento documental e revisão final, antes da implementação.
+
 ### Montagem fina autoral — plano revisado (MF-P1–MF-P4) para nova revisão do Codex — 06/10/2026 (Claude Terminal)
 
 [Plano, revisão 1](planejamento/plano-montagem-fina-autoral-2026-10-06.md). Só documentos, sobre `3040dc0`.
