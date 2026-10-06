@@ -11,6 +11,8 @@ Nenhum ramo ou worktree de implementação, migração de dados reais, serviço 
 
 ## Etapas
 
+06/10/2026 — Codex: revisão final do complemento **628defa**, diff conferido sobre f628840. MF-P3-C aceito; nenhuma pendência documental restante. Parecer `entrega-claude/REVISAO-PLANO-MONTAGEM-FINA-628defa-2026-10-06.md`. Execução Tarefas 0–10 encaminhada em texto para cópia/worktree, seguindo o pedido prévio de Coletex; aplicação ao principal (11) permanece separada. Não repetir a prova anterior de metadados nem suítes do produto para alteração documental. Implementação ainda não validada nesta revisão. O custo da releitura e a proteção do conteúdo realmente entregue continuam verificações da execução.
+
 | # | Etapa | Commit | Observação de método |
 |---|---|---|---|
 | P | Desenho e plano (documental) | este commit | Código lido antes de desenhar; dados do piloto conferidos só em leitura (`GET` na 8742 e SQLite `mode=ro`). O plano fixa as referências de ouro do piloto (`6b50c577…`/`7efeb751…`) para provar que, sem ajuste, nada muda |

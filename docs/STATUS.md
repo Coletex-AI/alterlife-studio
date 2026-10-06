@@ -44,6 +44,16 @@ dispositivo registrados como limitações).
 
 ## Etapa atual
 
+### Montagem fina — plano aceito; laboratório GeminiOMP separado — 06/10/2026 (Codex)
+
+Plano documental **628defa aceito tecnicamente**. MF-P3-C encerra a pendência: bytes relidos, sem cache por tamanho/data, antes de reativar saída compatível e entregar arquivo; erro de leitura não libera. MF-P1/P2/P4 e R-MF-1–R-MF-9 preservados. Parecer: `entrega-claude/REVISAO-PLANO-MONTAGEM-FINA-628defa-2026-10-06.md`.
+
+Instruções preparadas para o Claude Terminal executar **Tarefas 0–10 em cópia/worktree**, conforme o pedido anterior de seguir nesta entrega; `entrega-claude/RETOMADA-CLAUDE-TERMINAL-IMPLEMENTACAO-MONTAGEM-FINA-2026-10-06.md`. Tarefa 11, integração e migração 0035 do principal aguardam aceite posterior. Nenhuma implementação comprovada por esta revisão e nenhuma alteração de dados/serviços/piloto pelo Codex.
+
+Coletex autorizou frente de laboratório no OMP: **GeminiOMP**, sessão própria, `google-antigravity/gemini-3.8-flash` / High verificados. L01 enviada para executar partes do OpenMontage e ViMax com dados sintéticos e dependências próprias; resultado ainda não aceito/integrado. ClaudeOMP não foi reconfigurado. [Escopo e registro](planejamento/laboratorio-geminiomp-repositorios-2026-10-06.md). Nenhum Flow/crédito, instalação global de skills ou escrita no produto autorizada ao laboratório.
+
+Revisão documental não repete suítes de produto. Preservados piloto aceito de 62 s, banco v34 e 132 créditos conservadores.
+
 ### Montagem fina autoral — complemento MF-P3-C escrito, para revisão final — 06/10/2026 (Claude Terminal)
 
 [Plano](planejamento/plano-montagem-fina-autoral-2026-10-06.md), Contrato 7 e R-MF-10. Só documentos, sobre `f628840`.
