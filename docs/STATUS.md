@@ -36,6 +36,58 @@ dispositivo registrados como limitações).
 
 ## Etapa atual
 
+### PILOTO “O bolo da mãe” — projeto real preparado e 1ª prova da C07 gerada no Flow real; aguarda avaliação (05/10/2026)
+
+**Origem:**
+- história escolhida por Coletex nesta conversa (rev. 3.1, com rival);
+- referências geradas no Flow pelo agente (`entrega-claude/AUTORIZACAO-PILOTO-FLOW-2026-10-05.md`);
+- registro: `entrega-claude/frentes/claude-terminal/piloto-execucao-2026-10-05/` (`REGISTRO-EXECUCAO.md`,
+  `AVALIACAO-C07.md`).
+
+**Autoria:**
+- instância de agente 8799, “Claude Code — agente (delegação de Coletex)”, tipo agente;
+- a 8742 ficou intocada;
+- sem mudança de código, migração ou push.
+
+**Estados reais:**
+- **Projeto:** “O bolo da mãe — piloto 62 s” (`270a0139-03f6-40b8-baea-2130f5dcbf15`), **criado**.
+- **Biblioteca:** 4 personagens e 2 cenários, **aprovados** pelo agente.
+- **Roteiro autoral:** 12 cenas, 62 s, **aprovado**; na rev. 2, mesmo texto e fontes renovadas.
+- **Referências:** 6, **geradas** no Flow real pela fila e **aprovadas** pelo agente.
+  - 16 imagens no total, contando a correção da Romã (ficha rev. 2: a 1ª geração saiu com rosto humano realista).
+  - **0 créditos**, custo lido no Flow.
+- **C07:**
+  - roteiro de produção **aprovado** (rev. 5), com o “Quadro inicial” de rosto visível;
+  - quadro A **gerado** (x2) e **aprovado** (`576e9e36`);
+  - pacote de vídeo **Elementos** `667781`, **enviado** e **gerado** em 1 tentativa (Omni 1.1 Flash, 6 s, 720p,
+    **10 créditos**, custo lido no Flow igual à tabela);
+  - **importado** com contrato (720×1280, 6,02 s, com áudio);
+  - em **uso provisório** (fala e sincronia não conferidas por escuta);
+  - prévia do trecho **montada** pelo estúdio.
+
+**Primeira observação no Flow real:**
+- Elementos com o quadro A fixado;
+- reuso por id dos 3 anexos, com posições conferidas;
+- Enter aceito em 0,2 s;
+- download e importação sem intervenção.
+
+**Inspeção:** o relatório completo do botão “Inspecionar” exige um clique no painel, e o agente não controla a tela.
+Foi usada a leitura sem envio da própria fila (projeto, modo, modelo, duração e custo), que recusa o início se algo
+diverge.
+
+**Indícios da C07, não conferência:**
+- ASR faster-whisper small: o texto exato, em pt;
+- energia: fala de ~0,5 a ~5,1 s;
+- sem saturação;
+- nos quadros, a boca de Romã se move e Framboesa fica calada.
+
+**Achados para recortes próprios:**
+- R6, texto autoral sem diálogo, antes da C05;
+- ficha corrigida só chega ao texto de geração com refresh do roteiro de produção.
+
+**Próximo:** escuta e avaliação de Coletex. O lote (C02, C03, C04, C09…) só depois disso. A 8799 foi encerrada ao
+fim da rodada.
+
 ### FASE 2 — aplicada ao principal (Tarefa 11): main `cd26f7f`, banco v34, conferência estrita OK (05/10/2026)
 
 Aceite técnico do Codex: `entrega-claude/REVISAO-FASE2-F2-I1-531e53d-2026-10-05.md`. Evidências:
