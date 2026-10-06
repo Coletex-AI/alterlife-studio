@@ -44,6 +44,39 @@ dispositivo registrados como limitações).
 
 ## Etapa atual
 
+### FILA DO FLOW — identidade do resultado e procura sem reenvio (F2-09 + FQ1), no ramo; aguarda aceite (06/10/2026)
+
+Ramo `claude/fila-identidade-resultados` (worktree `worktrees/fila-identidade-resultados`), base `fd8f8dc`. Código
+final em `bf8f2c5` (inclui o FQ1); os commits seguintes são só documentação. **Não integrado; aceite técnico do Codex
+pendente.** Relatório: `entrega-claude/frentes/claude-omp/resultados/F2-09/RELATORIO.md`.
+
+- **Causa do incidente da C10:**
+  - o mesmo bloco aparece como `/video/<id>` na linha de base e `/image/<id>` depois;
+  - a comparação era pelo texto do endereço e o histórico tinha o texto idêntico;
+  - o estúdio não excluía o que já tinha sido importado.
+- **Correção:**
+  - identidade pelo recurso, na extensão `1.5.3-alterlife.26` e no estúdio;
+  - bloco da base, ou já importado no mesmo projeto do Flow (recurso, editor, arquivo), não vira resultado;
+  - arquivo com SHA repetido não entra como novo;
+  - ação **"Procurar o resultado deste envio"**: a mesma tentativa só procura, sem envio nem gasto, e o candidato
+    antigo fica no histórico;
+  - **FQ1:** um download que repete bytes antigos sai das pendentes, com diagnóstico; o candidato tem um download a
+    mais e depois fica de fora; uma falha comum de download não é diagnóstico.
+- **Testes no ramo** (só fixtures sintéticas):
+  - novos: 17 do backend e 8 da extensão;
+  - extensão 34/34; recorte de filas e Flow 144; frontend `npm run check` com 347 (em `5c83407`).
+  - **Backend completo:**
+    - 1ª execução, em `5c83407`: 973, **1 falha** (cancelamento do FFmpeg na exportação, `WinError 32`; fora do diff;
+      isolado, passou 3/3 no ramo e 3/3 na base), 1 pulado, 1 xfail;
+    - **2ª execução, em `bf8f2c5`: 979, 0 falhas**, 1 pulado, 1 xfail.
+  - A causa da falha da 1ª execução continua incerta (provável corrida de tempo no Windows, não provada).
+- **Sem migração.** Filas legadas não mudam até alguém usar uma ação. A ação nova só se aplica à tentativa
+  `a5bba178`; o replay só leitura mostra 1 de 85 tentativas.
+- **C10:** não recuperada. Nada prova que o vídeo novo está no Flow. Gasto conservador **92 créditos**, cobrança efetiva
+  não auditada. C11, C01 e C12 paradas; C06 provisória.
+- **Próximo:** aceite do Codex. Depois, integração pelo Terminal, atualização da extensão e procura da C10 sem custo,
+  por instrução da coordenação.
+
 ### PILOTO “O bolo da mãe” — refação da C10 com dois anexos: envio aceito, vídeo novo NÃO importado (defeito da fila) (06/10/2026)
 
 Autorização de Coletex: uma tentativa, até 10 créditos, quadro A + Framboesa; C11 parada; C06 provisória.
