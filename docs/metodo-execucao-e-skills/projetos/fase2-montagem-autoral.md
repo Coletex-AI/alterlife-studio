@@ -1,6 +1,6 @@
 # Fase 2 — montagem autoral e MP4 final 720p — registro do método
 
-**Estado (05/10/2026):** Tarefas 0–10 entregues no ramo `claude/fase2-montagem` (worktree `worktrees/fase2-montagem`,
+**Estado (05/10/2026):** Tarefas 0–10 entregues; correção F2-I1 (`531e53d`) reapresentada no ramo `claude/fase2-montagem` (worktree `worktrees/fase2-montagem`,
 a partir da `main` `c1c304b`), ensaiadas numa cópia nova na 8797. **Parado para avaliação.** A Tarefa 11 (integração e
 aplicação com a migração 0034) só vem depois do aceite, pelo procedimento coordenado.
 
@@ -23,6 +23,7 @@ decisões D-F2-1 a D-F2-5 (no STATUS). Evidências: `pesquisa/fase2-montagem-202
 | 8 | MCP `get_assembly` e autoria nas rotas | `958d122` | 3 | TDD |
 | 9 | Interface | `d4c6e61` | 12 (front) | TDD. **Falha:** Prettier reformatou arquivos inteiros (o front não usa Prettier); revertido e reaplicado só o diff |
 | 10 | Ensaio em cópia | `f93868d`, `7c922cc` | 1 | Dois achados corrigidos no ramo (FFmpeg órfão no Windows; poluição visual) |
+| F2-I1 | Revisão do Codex: arquivo trocado antes do prepare | `531e53d` | 5 | Regressões escritas antes da correção (falharam como a reprodução; o controle passou). Ensaio na cópia: 15 conferências |
 
 ## Ferramentas e skills
 
@@ -45,6 +46,10 @@ decisões D-F2-1 a D-F2-5 (no STATUS). Evidências: `pesquisa/fase2-montagem-202
 - **Tom sintético do `sine` sai em ~−27 dBFS** (amplitude padrão 1/8 × 0,5): limites de nível em testes de ensaio
   devem comparar com o silêncio (~−91 dBFS), não com −20 dB.
 - **Achado de produto:** sem Job Object, um FFmpeg filho continua escrevendo depois que o estúdio morre no Windows.
+- **F2-I1 (achado do Codex):** “congelar os insumos” não basta. É preciso conferir a **identidade** do arquivo (hash
+  aprovado) antes de congelar, e não só a presença. O executor testou a troca **durante** o render, mas não **antes**
+  do prepare. Para skills de exportação: listar todas as janelas de troca (antes do pedido, entre o pedido e o
+  prepare, durante, depois) e testar cada uma.
 
 ## Ponto de retomada
 

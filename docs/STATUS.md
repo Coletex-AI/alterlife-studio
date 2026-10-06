@@ -36,6 +36,23 @@ dispositivo registrados como limitações).
 
 ## Etapa atual
 
+### FASE 2 — correção F2-I1 reapresentada; Tarefa 11 continua parada (05/10/2026)
+
+Revisão do Codex sobre `ac827bd`: `entrega-claude/REVISAO-FASE2-ac827bd-2026-10-05.md`.
+
+- **F2-I1:** arquivo aprovado trocado no disco antes do `prepare` era congelado e saía como atual.
+- **Correção `531e53d`:**
+  - antes de congelar, cada arquivo é conferido contra o hash do resultado aprovado que o snapshot cita;
+  - a fonte original do novo MP4 dos projetos com vídeo é conferida contra o hash da mídia autorizada;
+  - divergência: `input_changed` no `prepare`, sem renderizar nem registrar, sem tocar em hashes, aprovações ou
+    medições.
+- **Testes:**
+  - 5 regressões novas, incluindo as reproduções do Codex com Retomar depois de devolver o arquivo;
+  - recorte afetado com 150 testes passando;
+  - na cópia 8797, 15 conferências passaram;
+  - preservação e banco real (v33) iguais.
+- **Evidências:** `pesquisa/fase2-montagem-2026-10-05/f2-i1/` e §0 do relatório.
+
 ### FASE 2 — Tarefas 0–10 entregues e ensaiadas em cópia; parado para avaliação (05/10/2026)
 
 Ramo `claude/fase2-montagem` (worktree `worktrees/fase2-montagem`, a partir de `c1c304b`), commits `6861f76` …
