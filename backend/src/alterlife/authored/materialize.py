@@ -50,6 +50,13 @@ NEGATIVES_WITH_SPEECH = (
     "Sem legendas, textos sobrepostos ou marcas d'água; falas só em português do Brasil; não mudar forma, cor nem o "
     "número dos personagens; não acrescentar personagens fora do elenco do bloco."
 )
+# R6: na obra autoral não há original para trazer as falas. Ausência de diálogo não é ausência de som: ambiente leve.
+# Não pode conter “sem voz gerada” (o bloqueio Falas × Evitar continua só para o texto antigo e o da direção).
+NEGATIVES_SILENT = (
+    "Sem legendas, textos sobrepostos ou marcas d'água; ninguém fala nesta cena: sem diálogo e sem voz; som ambiente "
+    "leve do lugar, sem música; não mudar forma, cor nem o número dos personagens; não acrescentar personagens fora do "
+    "elenco do bloco."
+)
 
 
 def _s(us: int) -> str:
@@ -206,7 +213,8 @@ def materialize(
     note = f"pela aprovação do roteiro autoral rev. {rev.revision}"
     report: dict[str, list] = {k: [] for k in ("criadas", "conteudo", "posicao", "removidas", "falas_novas",
                                                "falas_conteudo", "falas_posicao", "falas_removidas", "vinculos",
-                                               "roteiros_novos", "roteiros_revisados", "propostas")}  # fmt: skip
+                                               "roteiros_novos", "roteiros_revisados", "propostas",
+                                               "fichas_pendentes")}  # fmt: skip
     total = sum(s.planned_duration_us for s in rev.scenes)
     source = planned_source(conn, project_id)
     if source is None:
@@ -434,13 +442,16 @@ def materialize(
     # Campos do modelo (identidade, estilo, composição, continuidade) só são refeitos nas cenas que mudaram de
     # conteúdo ou de itens: a continuidade cita as aparências das OUTRAS cenas, e mudar a c02 não deve revisar a c01
     # (plano, ponto 4). O conteúdo do roteiro (Ação, Falas, Câmera, duração) é sempre conferido.
+    # M1: nas outras cenas, uma ficha ou aparência com revisão nova só entra nas dependências com o texto: Identidade e
+    # Estilo do modelo seguem a ficha (a regra do refresh); campo editado pela direção fica, e o item fica na revisão
+    # gravada até o refresh explícito (prompts.hold_unreconciled).
     touched = {c["key"] for c in report["criadas"]} | set(report["conteudo"]) | set(report["vinculos"])
     ctx = prompts._context(conn, project_id)
     for scene in rev.scenes:
         block = ctx.block_by_id[block_of[scene.key]]
         wanted = authored_fields(scene, names, variant_names)
         template = draft_fields(prompts._template_input(ctx, block))
-        negatives = NEGATIVES_WITH_SPEECH if wanted["dialogue"] else DEFAULT_NEGATIVES
+        negatives = NEGATIVES_WITH_SPEECH if wanted["dialogue"] else NEGATIVES_SILENT
         prompt = conn.execute("SELECT * FROM prompts WHERE block_id = ?", (block.id,)).fetchone()
         if prompt is None:
             fields = template.model_copy(update={**wanted, "negatives": negatives})
@@ -451,12 +462,28 @@ def materialize(
             report["roteiros_novos"].append(scene.key)
             continue
         fields, _, deps = prompts._snapshot(prompts._current_revision_row(conn, prompt))
-        new_deps = carry_selection(
+        current_deps = carry_selection(
             deps, prompts._dependencies(ctx, block, prompts._current_cast(ctx, block.id))
         )
+        new_deps = prompts.hold_unreconciled(conn, prompt["id"], deps, current_deps)
         desired = {**wanted, "negatives": negatives}
+        if (
+            scene.key not in touched
+            and not wanted["dialogue"]
+            and not fields.dialogue.strip()
+            and fields.negatives == DEFAULT_NEGATIVES
+        ):
+            # R6 sem reescrita: cena sem fala materializada antes, intacta nesta revisão, fica com o texto que tem; o
+            # novo vem com uma decisão sobre ela (conteúdo, itens ou falas novos) ou com a edição do “Evitar”.
+            del desired["negatives"]
+        synced: list[str] = []
         if scene.key in touched:
             desired.update({name: getattr(template, name) for name in TEMPLATE_FIELDS if name != "negatives"})
+        elif prompts.cast_revised(deps, current_deps):
+            synced = prompts.sync_from_fichas(conn, prompt["id"], fields, template)
+            desired.update({name: getattr(template, name) for name in synced})
+        if new_deps != current_deps:
+            report["fichas_pendentes"].append(scene.key)
         direct: dict = {}
         pending: dict = {}
         for name, value in desired.items():
@@ -472,7 +499,8 @@ def materialize(
             new_fields = PromptFields(**{**fields.model_dump(), **direct})
             revision = prompts._write_revision(
                 conn, prompt, new_fields, new_deps, change_kind="authored_script", changed=sorted(direct),
-                provenance={"method": "authored_script", "script_revision": rev.revision, "fields": sorted(direct)},
+                provenance={"method": "authored_script", "script_revision": rev.revision, "fields": sorted(direct),
+                            **({"from_fichas": synced} if synced else {})},
                 base_state=ReviewState.NEEDS_REVIEW, actor=actor, note=note, now=now,
             )  # fmt: skip
             record_history(

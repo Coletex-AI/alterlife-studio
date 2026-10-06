@@ -137,6 +137,97 @@ def template_owned(conn: sqlite3.Connection, prompt_id: str, field_name: str) ->
     )
 
 
+def sync_from_fichas(
+    conn: sqlite3.Connection, prompt_id: str, fields: PromptFields, template: PromptFields
+) -> list[str]:
+    """Identidade e Estilo que só o modelo escreveu (nunca editados) seguem as fichas atuais; senão o texto continuaria
+    com a ficha antiga (ex.: uma idade tirada da identidade). Nunca esvazia um campo: sem nada das fichas, fica o texto
+    atual. Mesma regra no refresh ``keep_fields`` e na aprovação do roteiro autoral."""
+    return [
+        name
+        for name in SPEC_FIELDS
+        if getattr(template, name)
+        and getattr(template, name) != getattr(fields, name)
+        and template_owned(conn, prompt_id, name)
+    ]
+
+
+# O que o modelo usa de cada item para escrever cada campo (prompts/template.py: _identity e _style).
+_ENTITY_SOURCES = {"identity": ("kind", "name", "identity_spec"), "style": ("name", "style_spec")}
+_VARIANT_SOURCES = {"identity": ("name", "variant_spec")}
+
+
+def _snapshot_at(
+    conn: sqlite3.Connection, table: str, key: str, item_id: str, revision: int | None
+) -> dict | None:
+    row = conn.execute(
+        f"SELECT snapshot_json FROM {table} WHERE {key} = ? AND revision = ?",  # noqa: S608 - nomes fixos
+        (item_id, revision),
+    ).fetchone()
+    return json.loads(row["snapshot_json"]) if row else None
+
+
+def _fields_touched(before: dict | None, after: dict | None, sources: dict[str, tuple[str, ...]]) -> set[str]:
+    """Campos cujo texto do modelo muda entre as duas versões do item (sem uma delas: todos, por cautela)."""
+    if before is None or after is None:
+        return set(sources)
+    return {name for name, keys in sources.items() if any(before.get(k) != after.get(k) for k in keys)}
+
+
+def cast_revised(recorded: PromptDependencies, current: PromptDependencies) -> bool:
+    """Algum item do elenco gravado tem revisão nova de ficha ou da mesma aparência."""
+    before = {c.entity_id: c for c in recorded.cast}
+    return any(
+        (r := before.get(c.entity_id)) is not None
+        and (r.entity_revision != c.entity_revision
+             or (c.variant_id and r.variant_id == c.variant_id and r.variant_revision != c.variant_revision))
+        for c in current.cast
+    )  # fmt: skip
+
+
+def hold_unreconciled(
+    conn: sqlite3.Connection, prompt_id: str, recorded: PromptDependencies, current: PromptDependencies
+) -> PromptDependencies:
+    """M1: a revisão nova de uma ficha ou aparência só entra nas dependências se o texto acompanha. Se ela muda o que
+    o modelo escreveria num campo editado pela direção (Identidade ou Estilo), esse item fica com a revisão gravada: a
+    mudança continua visível e bloqueando até o refresh explícito, que mantém a edição. Mudança que não mexe no texto
+    de nenhum campo editado (ex.: só as notas da ficha) entra normalmente. Fora daqui (refresh), nada muda."""
+    edited = {name for name in SPEC_FIELDS if not template_owned(conn, prompt_id, name)}
+    if not edited:
+        return current
+    before = {c.entity_id: c for c in recorded.cast}
+    cast = []
+    for c in current.cast:
+        r, keep = before.get(c.entity_id), {}
+        if r is not None and r.entity_revision != c.entity_revision:
+            touched = _fields_touched(
+                _snapshot_at(conn, "library_entity_revisions", "entity_id", c.entity_id, r.entity_revision),
+                _snapshot_at(conn, "library_entity_revisions", "entity_id", c.entity_id, c.entity_revision),
+                _ENTITY_SOURCES,
+            )
+            if touched & edited:
+                keep["entity_revision"] = r.entity_revision
+        if (
+            r is not None
+            and c.variant_id
+            and r.variant_id == c.variant_id
+            and r.variant_revision != c.variant_revision
+        ):
+            touched = _fields_touched(
+                _snapshot_at(
+                    conn, "library_variant_revisions", "variant_id", c.variant_id, r.variant_revision
+                ),
+                _snapshot_at(
+                    conn, "library_variant_revisions", "variant_id", c.variant_id, c.variant_revision
+                ),
+                _VARIANT_SOURCES,
+            )
+            if touched & edited:
+                keep["variant_revision"] = r.variant_revision
+        cast.append(c.model_copy(update=keep) if keep else c)
+    return current.model_copy(update={"cast": cast})
+
+
 @dataclass
 class _Context:
     project: sqlite3.Row
@@ -1112,17 +1203,9 @@ def refresh_prompt(
         new_deps = carry_selection(deps, _dependencies(ctx, block, cast))
         new_fields = draft_fields(_template_input(ctx, block)) if data.mode == "regenerate" else fields
         synced: list[str] = []
-        if data.mode == "keep_fields":
-            # Identidade e Estilo que só o modelo escreveu (nunca editados) vêm das fichas: seguem as fichas atuais,
-            # senão o texto continuaria com a ficha antiga (ex.: uma idade tirada da identidade).
+        if data.mode == "keep_fields":  # Identidade e Estilo que vieram só das fichas seguem as fichas atuais
             template = draft_fields(_template_input(ctx, block))
-            synced = [
-                name
-                for name in SPEC_FIELDS
-                if getattr(template, name)  # nunca esvazia um campo: sem nada das fichas, fica o texto atual
-                and getattr(template, name) != getattr(fields, name)
-                and template_owned(conn, prompt_id, name)
-            ]
+            synced = sync_from_fichas(conn, prompt_id, fields, template)
             new_fields = new_fields.model_copy(update={name: getattr(template, name) for name in synced})
         if ctx.adapted:  # títulos dos vizinhos pelo glossário atual; o resto do texto fica como está
             new_fields = new_fields.model_copy(
