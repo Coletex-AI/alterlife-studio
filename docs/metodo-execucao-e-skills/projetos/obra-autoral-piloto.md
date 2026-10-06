@@ -242,6 +242,19 @@ ficaram registradas**.
   o primeiro quadro do vídeo contra o quadro A; (5) conferências de integração devem listar os campos voláteis
   conhecidos.
 
+**Etapa 14, refação autorizada da C08** (06/10, 1 tentativa, 7 créditos; registro em
+`entrega-claude/frentes/claude-terminal/refacao-c08-2026-10-06/REGISTRO-REFACAO-C08.md`):
+- C05/C09 concluídas com aprovação geral; C08 rev. 8 só com a Continuidade (direção do Codex corrigida contra o quadro A
+  real); pacote `7a8598`; envio único incerto resolvido por “verify” (procura sem reenvio); novo em uso provisório com
+  `replace`; anterior rejeitado com motivo, arquivo intacto; prévia 07–09;
+- **ferramentas:** REST 8799, fila + extensão .25, TVideo/FFmpeg, Read para quadro A e folhas de quadros;
+- **skills invocadas:** nenhuma;
+- **falhas:** leitura da caixa com a aba fora da grade (clique de Coletex); blocos estranhos na grade → envio incerto;
+  `already_approved` ao pôr o novo em uso;
+- **lições para a skill “refação”:** (1) conferir a direção proposta pixel a pixel contra o quadro A antes de enviar;
+  (2) envio incerto → `verify`, nunca reenvio; (3) trocar resultado em uso = `replace` + motivo no anterior; (4) texto
+  explícito corrigiu roupas e objetos, não a arquitetura do cenário (falha registrada, causa não assumida).
+
 **Ao executar:** cada tarefa atualiza este registro (etapa, testes realmente rodados, falhas).
 
 ## Autorização

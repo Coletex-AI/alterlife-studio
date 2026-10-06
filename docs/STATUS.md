@@ -36,6 +36,25 @@ dispositivo registrados como limitações).
 
 ## Etapa atual
 
+### PILOTO “O bolo da mãe” — C05/C09 concluídas; refação da C08 (1 tentativa, 7 créditos) em uso provisório; aguarda avaliação (06/10/2026)
+
+**Origem:** `entrega-claude/RETOMADA-CLAUDE-TERMINAL-REFACAO-C08-2026-10-06.md` e a autorização de Coletex (“uma
+tentativa de refação da C08, até 7 créditos”). Registro e avaliação:
+`entrega-claude/frentes/claude-terminal/refacao-c08-2026-10-06/REGISTRO-REFACAO-C08.md`.
+
+- **C05 e C09:** revisão **concluída** com a aprovação geral de Coletex, registrada pelo agente (C09: fala e sincronia
+  com ressalva; C05 sem critérios de fala, como o estúdio define).
+- **C08 rev. 8:** só a Continuidade mudou (salão, roupas e objetos do quadro A, conferidos contra a imagem aprovada).
+  Pacote Elementos `7a8598`, mesmas 4 imagens; custo lido **7**; **1 envio**, que ficou incerto (2 blocos estranhos na
+  grade) e foi resolvido pela procura sem reenvio. Resultado `f2257fc1` em **uso provisório**; o anterior `ebdedf8d`
+  ficou como histórico (rejeitado com o motivo; arquivo e hash intactos). **Piloto: 62 créditos.**
+- **Resultado:** figurinos e bolo com o vão agora como no quadro A; **o salão continua diferente** (janelas em arco,
+  arandelas, mesa pequena) — falha registrada, sem nova refação. Voz em duas rajadas de novo (ASR “Melancia?”); só a
+  escuta decide.
+- Prévia “blocos 07–09” (14 s) sem conflitos.
+
+**Próximo:** avaliação de Coletex da C08. Nenhuma outra refação nem cena nova (C10, C11, C01, C06, C12) sem decisão dele.
+
 ### PILOTO “O bolo da mãe” — lote 1 aprovado por Coletex; lote 2 (C09, C05, C08) gerado no Flow real; aguarda avaliação (06/10/2026)
 
 **Origem:** `entrega-claude/RETOMADA-CLAUDE-TERMINAL-INTEGRAR-CORRECOES-E-LOTE2-2026-10-06.md` e a mensagem de
