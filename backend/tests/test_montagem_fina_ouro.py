@@ -140,7 +140,7 @@ def estado(db, store, project_id: str, tmp_path: Path) -> tuple[dict, str, str]:
     return normalizar(data, tmp_path), timeline.timeline_sha256, anterior
 
 
-def test_obra_autoral_sem_ajuste_igual_a_referencia_de_ouro(client, db, store, tmp_path: Path) -> None:
+def test_sem_ajuste_hash_snapshot_e_conflitos_iguais_ao_ouro(client, db, store, tmp_path: Path) -> None:
     """Com ALTERLIFE_GERAR_OURO_AUTORAL=1 grava a referência (UMA vez, com o código da `main` anterior)."""
     e = obra_de_referencia(client, db, store, tmp_path)
     atual, sha, anterior = estado(db, store, e.project_id, tmp_path)

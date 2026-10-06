@@ -12,11 +12,11 @@ from dataclasses import replace
 
 import pytest
 from fastapi.testclient import TestClient
+
+from alterlife.api.app import create_app
 from midia_sintetica import needs_ffmpeg
 from montagem_autoral_apoio import S, blocos, clip_de, clipe, clipe_tom, importar, linha, nova_revisao, obra
 from obra_autoral_apoio import cena
-
-from alterlife.api.app import create_app
 
 BASE = "http://127.0.0.1:8742"
 pytestmark = needs_ffmpeg

@@ -44,6 +44,24 @@ dispositivo registrados como limitações).
 
 ## Etapa atual
 
+### Montagem fina autoral — Tarefas 0–10 executadas em worktree e cópia; para revisão do Codex — 06/10/2026 (Claude Terminal)
+
+Ramo `claude/montagem-fina` (base `a160daa`), worktree `worktrees/montagem-fina`. **Parado antes da Tarefa 11:**
+nada integrado à `main`, banco principal na v34, sem `start.ps1`, sem push. Relatório e evidências:
+`pesquisa/montagem-fina-2026-10-06/RELATORIO.md`.
+
+- Implementado: migração 0035; corte de entrada/saída (quadros de 30 fps) e ganho por cena autoral; `check` e `set`/
+  `restore` pela REST; linha do tempo, snapshot, FFmpeg, CapCut e falas nos tempos montados; validade MF-P3 com
+  marcação compatível (R-MF-9) e bytes relidos (R-MF-10/MF-P3-C, sem cache); entrega por cópia conferida; MCP
+  `check_clip_edit` só de leitura; painel na Montagem.
+- Testes: backend 979 → **1108 passados** (129 novos; 1 pulado e 1 xfail como na base); frontend 347 → 364. Ensaio na cópia (8797, agente em ensaio técnico):
+  64/64 + 5/5 (sem FFmpeg) + 21/21 (interface, 1440/390, claro/escuro); preservação ok; ouro dos 9 projetos idêntico; piloto
+  `6b50c577…`/`7efeb751…`, `ee641eec`/`e0b2e05d` atuais e MP4 entregue com `fc6ef3fa…`.
+- Achados: A-1 (refazer a saída alterada esbarra na reutilização da tarefa; para decisão), A-2 (fonte mono −3 dB,
+  anterior; piloto é estéreo), A-3 (painel em 390 px; corrigido).
+- Nada no Flow, crédito, corte no piloto real ou publicação; 132 créditos conservadores. **Próximo:** revisão do Codex;
+  a Tarefa 11 só com aceite e procedimento coordenado.
+
 ### Montagem fina — plano aceito; laboratório GeminiOMP separado — 06/10/2026 (Codex)
 
 Plano documental **628defa aceito tecnicamente**. MF-P3-C encerra a pendência: bytes relidos, sem cache por tamanho/data, antes de reativar saída compatível e entregar arquivo; erro de leitura não libera. MF-P1/P2/P4 e R-MF-1–R-MF-9 preservados. Parecer: `entrega-claude/REVISAO-PLANO-MONTAGEM-FINA-628defa-2026-10-06.md`.
