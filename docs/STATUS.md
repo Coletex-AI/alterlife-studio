@@ -44,6 +44,12 @@ dispositivo registrados como limitações).
 
 ## Etapa atual
 
+### Painel OMP delegado e acompanhamento agendado — 06/10/2026 (Codex)
+
+Coletex pediu tela visual para acompanhar tarefa e qualquer sessão do OMP. [Desenho/registro](planejamento/painel-local-sessoes-omp-2026-10-06.md). PA1 enviada ao Gemini em sessão própria `01a1133a-eb23-7426-b37b-805138cc9786`, Gemini 3.8 Flash / High conferidos, execução observada. Implementação somente em `entrega-claude/frentes/gemini-omp/painel-omp/`; painel ainda não entregue/aceito. Sessões não instrumentadas mostram última atividade, sem fingir acompanhamento ao vivo. Leitura de metadados sem comandos de agente ou dados sensíveis.
+
+Pesquisa L02 terminou e aguarda revisão; não foi interrompida. Heartbeat `acompanhar-geminiomp-laborat-rio-e-painel` criado ACTIVE a cada 10 minutos: silencioso sem mudança, avisa após revisão/impedimento; sem novas tarefas/integrar produto/Flow/créditos. Principal/piloto preservados.
+
 ### GeminiOMP — L01 parcialmente conferida; L02 enviada com funções ampliadas — 06/10/2026 (Codex)
 
 Coletex autorizou continuar testes de repositórios e ampliar funções do laboratório. L01 entregue: oito provas independentes do Codex passaram; conclusões/candidatos precisam dos ajustes L1-A–L1-E. [Registro atualizado](planejamento/laboratorio-geminiomp-repositorios-2026-10-06.md). Não integrar protótipos nem tratar schemas como prova de qualidade visual.
