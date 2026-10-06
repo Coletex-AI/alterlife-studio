@@ -23,6 +23,7 @@ from alterlife.timeline.jobs import AssemblyHandlers
 from midia_sintetica import needs_ffmpeg
 from montagem_autoral_apoio import blocos, clipe, decidir_bloco, importar, linha, obra
 from obra_autoral_apoio import cena
+from test_prompts import piloto  # noqa: F401 - fixture (piloto com vídeo)
 
 BASE = "http://127.0.0.1:8742"
 pytestmark = needs_ffmpeg
@@ -273,6 +274,106 @@ def test_arquivo_trocado_no_disco_durante_o_render_falha_sem_arquivo(
     job = _job(db, started["job_id"])
     assert (job.status, job.error_code) == ("failed", "input_changed")
     assert _arquivos(store, e.project_id) == [] and _mp4s(db, e.project_id) == []
+
+
+# ---------------------------------------------------------------- F2-I1: arquivo trocado antes do prepare
+
+
+def trocar_antes_do_prepare(db, store, project_id, tmp_path: Path):
+    """Troca, no MESMO caminho, o arquivo de um resultado aprovado por outro MP4 válido — sem importar nem aprovar
+    nada (reprodução do Codex, `entrega-claude/revisao-fase2-ac827bd-2026-10-05/`). Devolve a linha do resultado
+    antes da troca e os bytes aprovados (para devolver o arquivo)."""
+    from alterlife.production.flow import result_file
+
+    with db.read() as conn:
+        row = conn.execute(
+            "SELECT id, sha256, revision, status, decided_at, review_json, speech_measure_json FROM generation_results "
+            "WHERE project_id = ? AND media_kind = 'video' AND status = 'approved' ORDER BY created_at LIMIT 1",
+            (project_id,),
+        ).fetchone()
+    path, _ = result_file(db, store, row["id"])
+    approved = path.read_bytes()
+    path.write_bytes(clipe(tmp_path, "substituto-sem-nova-aprovacao", 3.0, [(0.2, 1.0)]).read_bytes())
+    return dict(row), approved, path
+
+
+def resultado(db, result_id: str) -> dict:
+    with db.read() as conn:
+        return dict(
+            conn.execute(
+                "SELECT id, sha256, revision, status, decided_at, review_json, speech_measure_json "
+                "FROM generation_results WHERE id = ?",
+                (result_id,),
+            ).fetchone()
+        )
+
+
+def test_mp4_recusa_insumo_trocado_antes_do_prepare(client, db, store, worker, tmp_path) -> None:
+    e, _ = _pronta(client, db, store, tmp_path)
+    started = _exportar(client, e.project_id)
+    before, approved, path = trocar_antes_do_prepare(db, store, e.project_id, tmp_path)
+    worker.run_once()
+    job = _job(db, started["job_id"])
+    assert (job.status, job.error_code) == ("failed", "input_changed")
+    assert "Bloco 01" in job.error_detail and "aprovad" in job.error_detail
+    prepare = _passo(job, "prepare")
+    assert prepare.status == "failed" and "files" not in prepare.output  # nada congelado
+    assert [s.step for s in job.steps] == ["prepare"]  # nada renderizado
+    assert _arquivos(store, e.project_id) == [] and _mp4s(db, e.project_id) == []
+    assert resultado(db, before["id"]) == before  # hash, aprovação e medição intocados
+    # Devolver o arquivo aprovado e Retomar: monta com o arquivo aprovado.
+    path.write_bytes(approved)
+    jobs.retry_job(db, started["job_id"])
+    worker.run_once()
+    job = _job(db, started["job_id"])
+    assert job.status == "succeeded", job
+    assert _passo(job, "prepare").output["files"][before["id"]]["sha256"] == before["sha256"]
+
+
+def test_mp4_controle_congela_o_hash_aprovado_do_snapshot(client, db, store, worker, tmp_path) -> None:
+    e, _ = _pronta(client, db, store, tmp_path)
+    started = _exportar(client, e.project_id)
+    worker.run_once()
+    job = _job(db, started["job_id"])
+    assert job.status == "succeeded"
+    frozen = _passo(job, "prepare").output
+    approved = {b["result"]["id"]: b["result"]["sha256"] for b in frozen["snapshot"]["blocks"] if b["result"]}
+    assert {rid: f["sha256"] for rid, f in frozen["files"].items()} == approved
+
+
+def test_mp4_de_projeto_com_video_confere_a_fonte_original(
+    client,
+    db,
+    store,
+    settings,
+    piloto,  # noqa: F811 - fixture
+    tmp_path,
+    monkeypatch,
+) -> None:
+    from alterlife.domain.errors import InvalidOperation
+    from test_saidas_snapshot import _marcar, _piloto_completo
+
+    _piloto_completo(client, db, store, piloto)
+    _marcar(client, piloto)
+    started = client.post(
+        f"/api/projects/{piloto}/assembly/final-mp4",
+        json={"expected_snapshot_sha256": linha(client, piloto)["snapshots"]["original"]},
+    )
+    assert started.status_code == 202, started.text
+    job = _job(db, started.json()["job_id"])
+    prepare = final_export.final_steps(db, store, settings, job)[0]
+    out = prepare.run(StepContext(db=db, job=job))
+    with db.read() as conn:
+        media = conn.execute(
+            "SELECT id, sha256 FROM source_media WHERE project_id = ? AND role = 'original'", (piloto,)
+        ).fetchone()
+    assert (out["source"]["media_id"], out["source"]["sha256"]) == (media["id"], media["sha256"])
+    fake = tmp_path / "original-trocado.mp4"
+    fake.write_bytes(b"outro arquivo no lugar do original autorizado")
+    monkeypatch.setattr(final_export, "source_file", lambda *a, **kw: fake)
+    with pytest.raises(InvalidOperation) as refused:
+        prepare.run(StepContext(db=db, job=job))
+    assert refused.value.code == "input_changed" and "original" in refused.value.message
 
 
 def test_register_nunca_remonta(db, store, settings, monkeypatch) -> None:

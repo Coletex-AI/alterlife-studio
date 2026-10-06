@@ -129,6 +129,26 @@ def test_previa_autoral_recusa_modo_original(client, db, store, tmp_path) -> Non
     assert refused["detail"]["code"] == "audio_mode_mismatch"
 
 
+def test_previa_autoral_recusa_insumo_trocado_antes_do_prepare(client, db, store, worker, tmp_path) -> None:
+    """F2-I1 (reprodução do Codex): arquivo aprovado trocado no disco entre o pedido e o prepare."""
+    from test_exportacao_final import resultado, trocar_antes_do_prepare
+
+    e, _ = _obra_dois_blocos(client, db, store, tmp_path)
+    started = _previa(client, e.project_id)
+    before, approved, path = trocar_antes_do_prepare(db, store, e.project_id, tmp_path)
+    worker.run_once()
+    job = jobs.get_job(db, started["job_id"])
+    assert (job.status, job.error_code) == ("failed", "input_changed")
+    assert [s.step for s in job.steps] == ["prepare"]
+    assert _arquivos(store, e.project_id) == [] and _saida(client, e.project_id) is None
+    assert resultado(db, before["id"]) == before
+    path.write_bytes(approved)
+    jobs.retry_job(db, started["job_id"])
+    worker.run_once()
+    assert jobs.get_job(db, started["job_id"]).status == "succeeded"
+    assert _saida(client, e.project_id)["current"] is True
+
+
 def test_previa_autoral_pedido_velho_e_recusado_sem_arquivo(client, db, store, worker, tmp_path) -> None:
     e, b = _obra_dois_blocos(client, db, store, tmp_path)
     started = _previa(client, e.project_id)

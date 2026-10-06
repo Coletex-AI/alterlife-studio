@@ -194,6 +194,58 @@ def _files_changed(frozen: dict[str, Any]) -> list[str]:
     return changed
 
 
+def approved_files(files: dict[str, Path], doc: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """F2-I1: antes de congelar, cada arquivo tem de ser EXATAMENTE o do resultado aprovado que o snapshot cita (mesmo
+    hash). Um arquivo trocado no disco depois da aprovação — mesmo antes do pedido — recusa a montagem: nada é
+    renderizado nem registrado, e o hash, a aprovação e a medição do resultado não mudam."""
+    approved = {
+        b["result"]["id"]: (b["position"], b["result"]["sha256"]) for b in doc["blocks"] if b.get("result")
+    }
+    frozen: dict[str, dict[str, Any]] = {}
+    wrong: list[tuple[int, str]] = []
+    for rid, path in files.items():
+        position, expected = approved.get(rid, (None, None))
+        actual = _sha256(path)
+        if expected is None or actual != expected:
+            wrong.append((position or 0, rid))
+            continue
+        frozen[rid] = {"path": str(path), "sha256": actual, "size": path.stat().st_size}
+    if wrong:
+        blocks = ", ".join(f"Bloco {p:02d}" for p, _ in sorted(wrong))
+        raise InvalidOperation(
+            f"{blocks}: o arquivo no disco não é o que foi aprovado (o conteúdo mudou depois da aprovação). Nada foi "
+            "montado nem registrado. Devolva o arquivo aprovado ao lugar e clique em Retomar, ou importe o arquivo "
+            "novo pelo retorno externo e aprove-o antes de pedir de novo.",
+            code="input_changed",
+            results=[rid for _, rid in sorted(wrong)],
+        )
+    return frozen
+
+
+def approved_source(db: Database, media_id: str, path: Path) -> dict[str, Any]:
+    """F2-I1: a fonte original do MP4 final (projeto com vídeo) é a mídia autorizada do projeto: o arquivo usado tem de
+    ter o hash registrado na importação. Sem hash registrado ou com hash diferente, recusa sem montar."""
+    with db.read() as conn:
+        row = conn.execute("SELECT sha256 FROM source_media WHERE id = ?", (media_id,)).fetchone()
+    expected = row["sha256"] if row is not None else None
+    actual = _sha256(path)
+    if not expected or actual != expected:
+        raise InvalidOperation(
+            "O vídeo original no disco não é o arquivo autorizado na importação do projeto (hash diferente ou não "
+            "registrado). Nada foi montado nem registrado. Devolva o original importado ao lugar e clique em Retomar.",
+            code="input_changed",
+            media_id=media_id,
+        )
+    stat = path.stat()
+    return {
+        "path": str(path),
+        "media_id": media_id,
+        "sha256": actual,
+        "size": stat.st_size,
+        "mtime_ns": stat.st_mtime_ns,
+    }
+
+
 def final_steps(db: Database, store: MediaStore, settings: Settings, job: JobView) -> list[Step]:
     project_id = job.params["project_id"]
     snapshot = job.params["snapshot_sha256"]
@@ -217,6 +269,7 @@ def final_steps(db: Database, store: MediaStore, settings: Settings, job: JobVie
                 code="stale_snapshot",
             )
         files = clip_files(db, store, timeline)
+        frozen_files = approved_files(files, doc)  # F2-I1: antes de congelar, o arquivo aprovado (mesmo hash)
         with db.read() as conn:
             marks = ",".join("?" for _ in files) or "''"
             dims = {
@@ -235,15 +288,15 @@ def final_steps(db: Database, store: MediaStore, settings: Settings, job: JobVie
             size = final_size(original.width, original.height)
             has_audio = original.audio_codec is not None
             if audio_mode == "original":
-                path = source_file(db, store, timeline)
-                stat = path.stat()
-                source = {"path": str(path), "size": stat.st_size, "mtime_ns": stat.st_mtime_ns}
+                source = approved_source(
+                    db, str(timeline.audio_source["media_id"]), source_file(db, store, timeline)
+                )
         frozen_timeline = timeline.model_copy(update={"outputs": [], "final": None})
         return {
             "snapshot_sha256": current,
             "snapshot": doc,
             "timeline": frozen_timeline.model_dump(mode="json"),
-            "files": {rid: {"path": str(p), "sha256": _sha256(p), "size": p.stat().st_size} for rid, p in files.items()},
+            "files": frozen_files,
             "source": source,
             "source_has_audio": has_audio,
             "audio_mode": audio_mode,
@@ -402,6 +455,11 @@ def final_steps(db: Database, store: MediaStore, settings: Settings, job: JobVie
             "provisional_blocks": frozen["provisional_blocks"],
             "upscaled": frozen["upscaled"],
             "inputs": {rid: info["sha256"] for rid, info in frozen["files"].items()},
+            "source": (
+                {"media_id": frozen["source"]["media_id"], "sha256": frozen["source"]["sha256"]}
+                if frozen.get("source")
+                else None
+            ),
             "decisions": frozen["decisions"],
             "final_id": frozen.get("final_id"),
             "checks": check,
@@ -498,7 +556,7 @@ def authored_preview_steps(db: Database, store: MediaStore, settings: Settings, 
             c.block_position for c in view.clips
             if not (c.status in USABLE_STATUSES and c.has_generated_audio and c.audio_policy == "preserve")
         ]  # fmt: skip
-        files = clip_files(db, store, view)
+        frozen_files = approved_files(clip_files(db, store, view), doc)  # F2-I1
         slim = {"outputs": [], "final": None}
         return {
             "snapshot_sha256": current,
@@ -507,7 +565,7 @@ def authored_preview_steps(db: Database, store: MediaStore, settings: Settings, 
             "view": view.model_copy(update=slim).model_dump(mode="json"),
             "segment": segment,
             "silent": silent,
-            "files": {rid: {"path": str(p), "sha256": _sha256(p), "size": p.stat().st_size} for rid, p in files.items()},
+            "files": frozen_files,
             "source": None,
             "size": list(preview_size(None, None)),
             "provisional_blocks": provisional_blocks(doc),
