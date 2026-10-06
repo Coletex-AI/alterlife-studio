@@ -44,6 +44,17 @@ dispositivo registrados como limitações).
 
 ## Etapa atual
 
+### PILOTO — C10 aprovada por Coletex; proposta da C11 preparada, sem gerar (06/10/2026)
+
+- **C10** `260aa50e`: revisão **concluída** com a aprovação geral de Coletex, registrada pelo agente; identidade ok;
+  ação (mão com a Romã), continuidade, fala e sincronia **com ressalva** (fala/sincronia não confirmadas
+  individualmente). `2fa502d4` (sem decisão) e `28116cdf` (rejeitado) preservados.
+- Linha do tempo: **02–10 prontas**; faltam C01, C11, C12. C06 **provisória**. Gasto conservador **92**.
+- **Proposta C11** (`entrega-claude/frentes/claude-terminal/c11-proposta-2026-10-06/PROPOSTA-C11.md`): 6 s, 10 créditos
+  (→ 102), precisa de autorização nova. Pronto: roteiro rev. 6, quadro A `c0e07b0d`, pacote `1846bf` B11 (quadro A + 3).
+  Recomendado: quadro A + Romã (como a C10 recuperada; sem conclusão causal). Opcional: “Romã não segura a mão de
+  ninguém” na Continuidade. Nada enviado nem alterado.
+
 ### PILOTO — C10 recuperada aceita no geral por Coletex; registro nativo pendente (06/10/2026, Codex)
 
 Coletex respondeu “Aceito” à C10 recuperada `260aa50e`, SHA `8f7e00a9…`. Ressalvas de contato extra com Romã,
