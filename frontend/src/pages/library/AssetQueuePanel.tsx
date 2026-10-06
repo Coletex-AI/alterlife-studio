@@ -41,6 +41,7 @@ const ACTIONS = {
   search_again: "Procurar de novo no Flow",
   manual_pick: "Escolher no Flow (incluo à mão; o id é conferido)",
   allow_copy: "Subir uma cópia nova (autorizo, uma vez)",
+  search_result: "Procurar o resultado deste envio (só procura; não reenvia nem gasta)",
 } as const;
 const HOW = { reusada: "reusada (id conferido)", enviada: "enviada (primeira vez ou cópia autorizada)", escolha_manual: "incluída à mão (id conferido)" } as const;
 const NOT_LOCATED = {

@@ -151,6 +151,7 @@ class AssetItemAction(BaseModel):
         "search_again",
         "allow_copy",
         "manual_pick",
+        "search_result",
     ]
     expected_revision: int = Field(ge=1)
     index: int | None = Field(
@@ -225,13 +226,22 @@ class AssetRunItemView(BaseModel):
     attempts: list[AssetAttemptView]
     actions: list[
         Literal[
-            "retry", "verify", "skip", "not_sent", "sent_by_hand", "search_again", "allow_copy", "manual_pick"
+            "retry",
+            "verify",
+            "skip",
+            "not_sent",
+            "sent_by_hand",
+            "search_again",
+            "allow_copy",
+            "manual_pick",
+            "search_result",
         ]
     ]
     recovery: dict | None = Field(
         default=None,
         description="Recuperação do item: não localizada (motivo, termos, candidatas), termos digitados, cópia "
-        "autorizada (por quem, quando, consumida) e escolha manual.",
+        "autorizada (por quem, quando, consumida), escolha manual e a procura sem reenvio do resultado de um envio já "
+        "aceito (``result_search``: tentativa, candidatos antigos fora da procura, situação e resultado encontrado).",
     )
 
 
