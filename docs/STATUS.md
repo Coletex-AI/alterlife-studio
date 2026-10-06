@@ -44,6 +44,12 @@ dispositivo registrados como limitações).
 
 ## Etapa atual
 
+### Coletex aceitou o piloto completo no geral — 06/10/2026
+
+Feedback: “Ficou bacana” / “Eu gostei do resultado até o momento”; alcance confirmado como “Gostei do vídeo inteiro”. Aceite geral do MP4 62 s, SHA `fc6ef3fa…`, com ressalva de finais de alguns planos sobrando, sem cenas/tempos indicados. Fonte: `entrega-claude/ACEITE-GERAL-PILOTO-COMPLETO-2026-10-06.md`. Não equivale a confirmação individual de texto/voz/lip sync; C01/C06/C11/C12 estavam provisórias na entrega e não receberam escrita nativa nesta revisão.
+
+Codex registrou somente documentos. Elton portátil indicado pelo usuário contém módulos de draft CapCut; guia e código conferidos em leitura, sem execução/compatibilidade real testada. Próximo acabamento possível: ritmo/cortes e ganho por cena, preservando fala e ações. Produção e resultado geral aceitos; nenhuma refação ou gasto novo nesta rodada.
+
 ### Conferência independente da entrega do piloto — 06/10/2026 (Codex)
 
 Produção entregue, escuta artística integral pendente. Codex reexecutou nove conferências em arquivos/GET: MP4 62 s, 720×1280/30 fps, H.264/AAC 48 kHz, hash nativo correto, timeline completa sem bloqueios/emendas novas, saídas atuais, autoria de agente e cenas provisórias 1/6/11/12. Parecer: `entrega-claude/REVISAO-CONCLUSAO-PILOTO-2026-10-06.md`; evidência própria em `entrega-claude/revisao-conclusao-piloto-2026-10-06/conferencia.json`. Viu folhas C11 corrigida/C01, sem escuta ou reprodução contínua. Gastos 132 conservadores; cobrança efetiva não auditada.
