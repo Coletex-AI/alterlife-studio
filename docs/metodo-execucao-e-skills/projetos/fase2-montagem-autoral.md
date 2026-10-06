@@ -1,8 +1,9 @@
 # Fase 2 — montagem autoral e MP4 final 720p — registro do método
 
-**Estado (05/10/2026):** Tarefas 0–10 entregues; correção F2-I1 (`531e53d`) reapresentada no ramo `claude/fase2-montagem` (worktree `worktrees/fase2-montagem`,
-a partir da `main` `c1c304b`), ensaiadas numa cópia nova na 8797. **Parado para avaliação.** A Tarefa 11 (integração e
-aplicação com a migração 0034) só vem depois do aceite, pelo procedimento coordenado.
+**Estado (05/10/2026):** **aplicada ao principal** (Tarefa 11): main `cd26f7f` (avanço direto de `c1c304b`), banco
+v34, conferência estrita OK. Ramo `claude/fase2-montagem` encerrado; código na etiqueta `archive/fase2-montagem-aceita`;
+evidências em `pesquisa/fase2-montagem-2026-10-05/` (execução e ensaio) e `pesquisa/fase2-aplicacao-2026-10-05/`
+(aplicação).
 
 **Fontes:** plano `docs/planejamento/plano-fase2-montagem-autoral-2026-10-05.md` (revisão 2, `c6a3c40`), autorização
 `entrega-claude/AUTORIZACAO-FASE2-MONTAGEM-2026-10-05.md`, parecer `REVISAO-PLANO-FASE2-ead5fac-2026-10-05.md`,
@@ -24,6 +25,7 @@ decisões D-F2-1 a D-F2-5 (no STATUS). Evidências: `pesquisa/fase2-montagem-202
 | 9 | Interface | `d4c6e61` | 12 (front) | TDD. **Falha:** Prettier reformatou arquivos inteiros (o front não usa Prettier); revertido e reaplicado só o diff |
 | 10 | Ensaio em cópia | `f93868d`, `7c922cc` | 1 | Dois achados corrigidos no ramo (FFmpeg órfão no Windows; poluição visual) |
 | F2-I1 | Revisão do Codex: arquivo trocado antes do prepare | `531e53d` | 5 | Regressões escritas antes da correção (falharam como a reprodução; o controle passou). Ensaio na cópia: 15 conferências |
+| 11 | Aplicação ao principal | ff para `cd26f7f` | — | Procedimento coordenado: antes pela main antiga, backup, etiquetas, suítes na main (944/1/1; 347), `start.ps1` migrando v33→v34 com backup automático, conferência estrita (OK), interface só leitura |
 
 ## Ferramentas e skills
 
@@ -51,9 +53,11 @@ decisões D-F2-1 a D-F2-5 (no STATUS). Evidências: `pesquisa/fase2-montagem-202
   do prepare. Para skills de exportação: listar todas as janelas de troca (antes do pedido, entre o pedido e o
   prepare, durante, depois) e testar cada uma.
 
+- **Aplicação:** a medição de rolagem lateral achou 35 px na Produção a 390 px. Antes de atribuir à entrega, o código
+  antigo foi servido numa pasta temporária (worktree em `%TEMP%`, junção do `node_modules`, cópia do backup, porta 8796)
+  e mostrou o mesmo valor: o achado é anterior. Comparar com o código antigo antes de culpar a entrega.
+
 ## Ponto de retomada
 
-Avaliação do Codex/Coletex sobre o relatório `pesquisa/fase2-montagem-2026-10-05/RELATORIO-ENSAIO-FASE2.md`. A cópia
-segue servida na 8797 (processo do ensaio) para conferência. Depois do aceite: Tarefa 11 (backup, impressão, avanço
-direto da `main`, suítes, `start.ps1` migrando o principal para v34 com backup, conferência estrita; nenhum projeto
-sintético vai para o principal).
+Fase 2 encerrada e aplicada. Próximo recorte: o que Coletex e o Codex definirem no roadmap. A rolagem lateral do
+cartão de resultado a 390 px (anterior à Fase 2) fica registrada para correção futura.

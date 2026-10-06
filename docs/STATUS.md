@@ -36,6 +36,46 @@ dispositivo registrados como limitações).
 
 ## Etapa atual
 
+### FASE 2 — aplicada ao principal (Tarefa 11): main `cd26f7f`, banco v34, conferência estrita OK (05/10/2026)
+
+Aceite técnico do Codex: `entrega-claude/REVISAO-FASE2-F2-I1-531e53d-2026-10-05.md`. Evidências:
+`pesquisa/fase2-aplicacao-2026-10-05/`.
+
+- **Antes**, com a 8742 parada e o código da main antiga `c1c304b`:
+  - impressão linha a linha, resumo, workspaces, caminhos, diagnóstico, ferramentas, revisor e linhas do tempo pela
+    API;
+  - ouro dos 7 projetos com vídeo;
+  - backup completo `backup-principal-v33-20261005-2122` (banco + 1.002 arquivos), igual à impressão.
+- **Git:**
+  - etiquetas `antes-fase2` (`c1c304b`) e `archive/fase2-montagem-aceita` (`cd26f7f`);
+  - `git merge --ff-only`: main `c1c304b` → `cd26f7f`.
+- **Suítes na main:** backend 944 passados, 1 pulado, 1 xfail; frontend 347 testes, build ok; ruff com os mesmos 32
+  avisos antigos.
+- **Migração:** `start.ps1 -SemNavegador` aplicou `0034_montagem_autoral.sql`, com backup automático
+  `data/alterlife/backups/studio-v33-20261006T003551Z.sqlite3`, igual ao antes.
+- **Conferência estrita: OK.**
+  - Banco: v34. Nenhuma linha antiga alterada; nenhuma tabela antiga com linha a mais ou a menos.
+  - Colunas novas vazias: `assembly_outputs.snapshot_sha256` e `generation_results.speech_measure_json`.
+  - `timeline_block_decisions` vazia; **nenhum projeto sintético transferido**.
+  - 358 aprovações, 1.687 linhas de histórico e 8 projetos, iguais.
+  - Workspaces e caminhos iguais.
+  - Os 7 projetos com vídeo estão idênticos ao ouro (hash, conflitos, saídas e argumentos da prévia). `/timeline`
+    com o mesmo status e o mesmo núcleo; “Rosinha”, projeto vazio, continua 422.
+  - Diagnóstico igual, exceto `schema_version` 33→34; ffmpeg, revisor e ferramentas iguais.
+  - A 8742 serve o `dist` da main; Esteira 8 de 8.
+- **Interface do principal** (só leitura, escritas bloqueadas): Montagem como antes, com a seção nova “MP4 final
+  (720p)” pedindo marcar como final; sem erros no console.
+- **Achado anterior, fora do escopo:** a 390 px a Produção rola 35 px na horizontal, por causa dos critérios do cartão
+  de resultado. Os mesmos 35 px e os mesmos elementos aparecem no código antigo `c1c304b`, servido sobre uma cópia
+  do backup na 8796. Não é da Fase 2; fica registrado para correção futura.
+- **Encerramento:**
+  - servidor da cópia de ensaio (8797) encerrado;
+  - worktree `worktrees/fase2-montagem` removido e ramo `claude/fase2-montagem` apagado;
+  - o código fica na etiqueta `archive/fase2-montagem-aceita`; a cópia e as evidências ficam em
+    `pesquisa/fase2-montagem-2026-10-05/`.
+- **Serviços:** 8742 no ar com a main nova (banco v34). Sem push.
+- **Não feito nesta rodada:** geração, Flow, publicação e outra fase.
+
 ### FASE 2 — correção F2-I1 reapresentada; Tarefa 11 continua parada (05/10/2026)
 
 Revisão do Codex sobre `ac827bd`: `entrega-claude/REVISAO-FASE2-ac827bd-2026-10-05.md`.
