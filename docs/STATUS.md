@@ -44,6 +44,12 @@ dispositivo registrados como limitações).
 
 ## Etapa atual
 
+### PILOTO — conclusão autônoma autorizada por Coletex (06/10/2026, Codex)
+
+Coletex: “Então eu nao quero ter que ficar toda hr aprovando , os creditos tao lá, use.” Autorizada a conclusão do piloto atual com os créditos disponíveis, incluindo refações justificadas, sem novo aceite por cena/lote. Substitui as pausas e tetos anteriores para essa conclusão; não autoriza compras, novas assinaturas, publicação ou outro projeto. Registro e instruções: `entrega-claude/AUTORIZACAO-CONCLUSAO-AUTONOMA-PILOTO-2026-10-06.md` (fora do repositório).
+
+C11: direção recomendada pelo Codex com quadro A + Romã; só mãe e filha de mãos dadas e abraço depois da fala, Romã sem contato. A emenda com a C10 conserva a ressalva conhecida. Depois C01/C12, avaliação técnica e montagem completa pelo estúdio, sem inventar escuta humana ou contornar bloqueios. Previsão inicial 30 adicionais / 122 conservadores sem refações; previsão não é teto. C10 aprovada, C06 provisória e 92 de partida preservados. Documento preparado para encaminhamento ao Claude Terminal; ainda não enviado automaticamente. Nenhuma geração ou escrita nativa pelo Codex nesta rodada.
+
 ### PILOTO — C10 aprovada por Coletex; proposta da C11 preparada, sem gerar (06/10/2026)
 
 - **C10** `260aa50e`: revisão **concluída** com a aprovação geral de Coletex, registrada pelo agente; identidade ok;
