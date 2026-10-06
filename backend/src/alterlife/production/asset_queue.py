@@ -326,7 +326,7 @@ def _wrong_import(conn: sqlite3.Connection, attempt: sqlite3.Row | None) -> list
     item = conn.execute("SELECT * FROM asset_run_items WHERE id = ?", (attempt["run_item_id"],)).fetchone()
     excluded = _excluded_keys(item, attempt["id"])
     options = [o for o in conn.execute("SELECT * FROM asset_attempt_options WHERE attempt_id = ? ORDER BY ordinal",
-                                       (attempt["id"],)) if o["option_key"] not in excluded]  # fmt: skip
+                                       (attempt["id"],)) if o["option_key"] not in excluded and not _diagnosed(o)]  # fmt: skip
     if not options:
         return []
     known = _known_results(conn, attempt)
@@ -350,6 +350,30 @@ def _set_search(conn: sqlite3.Connection, item: sqlite3.Row, attempt_id: str, **
         conn.execute(
             "UPDATE asset_run_items SET recovery_json = ? WHERE id = ?", (dumps(recovery), item["id"])
         )
+
+
+# FQ1: candidato NOVO (recurso, editor e arquivo diferentes; histórico confere) cujo download trouxe os bytes de um
+# resultado anterior. O que se descarta é aquele DOWNLOAD (os bytes repetidos), não o candidato: ele ganha UM download a
+# mais (o primeiro pode ter apontado para o arquivo errado) e só se nenhum outro candidato novo conferir. Na segunda
+# repetição fica fora desta tentativa (diagnóstico e histórico preservados, gasto possível mantido) e a procura segue
+# sem reenviar. Falha comum de download ou de importação NÃO é diagnóstico: o candidato continua pendente, como antes.
+REPEATED_DOWNLOAD_MAX = 2
+REPEATED_MARK = "arquivo repetido"
+
+
+def _repeated(item: sqlite3.Row, attempt_id: str) -> dict[str, dict]:
+    """Downloads repetidos desta tentativa: chave da opção → {count, sha256, repeats, at}."""
+    return (json.loads(item["recovery_json"] or "{}").get("repeated_downloads") or {}).get(attempt_id) or {}
+
+
+def _diagnosed(option: sqlite3.Row) -> bool:
+    """A opção está com o último download recusado por repetir bytes (fora das pendentes até um novo download)."""
+    return str(option["history_check"] or "").startswith(REPEATED_MARK)
+
+
+def _exhausted_keys(item: sqlite3.Row, attempt_id: str) -> set[str]:
+    """Candidatos que já repetiram bytes antigos no limite: ficam fora desta tentativa (e da linha de base enviada)."""
+    return {k for k, v in _repeated(item, attempt_id).items() if v.get("count", 0) >= REPEATED_DOWNLOAD_MAX}
 
 
 def _actions(item: sqlite3.Row, last: AssetAttemptView | None, used: int, max_attempts: int,
@@ -862,7 +886,9 @@ def _task(conn: sqlite3.Connection, attempt: sqlite3.Row) -> AssetBridgeTask:
         required_flow_project=run["flow_project"], flow_project=attempt["flow_project"],
         # Procura sem reenvio: os candidatos antigos entram na linha de base enviada à extensão (também a anterior, que
         # compara o texto do endereço); a gravada na tentativa não muda.
-        baseline=(json.loads(attempt["baseline_json"]) + sorted(_excluded_keys(item, attempt["id"]))
+        # Também os candidatos cujo download repetiu bytes antigos no limite (FQ1): a extensão não os espera de novo.
+        baseline=(json.loads(attempt["baseline_json"]) + sorted(_excluded_keys(item, attempt["id"])
+                                                                | _exhausted_keys(item, attempt["id"]))
                   if attempt["baseline_json"] else None),  # fmt: skip
         submitted_at=attempt["submitted_at"],
         accepted=bool(attempt["accepted_at"]) or attempt["state"] == "sent" or attempt["stage"] == HAND,
@@ -1586,9 +1612,14 @@ def report_results(
         item, run = _item_run(conn, attempt)
         search = _result_search(item, attempt_id)  # procura sem reenvio (candidatos antigos fora)
         excluded = _excluded_keys(item, attempt_id)
-        assigned = [r for r in conn.execute(
+        options = [r for r in conn.execute(
             "SELECT * FROM asset_attempt_options WHERE attempt_id = ? ORDER BY ordinal", (attempt_id,)
         ) if r["option_key"] not in excluded]  # fmt: skip
+        # FQ1: opção com o último download recusado por repetir bytes não é pendente (senão a procura pediria sempre o
+        # mesmo arquivo); ela entra abaixo como candidata, com o limite de downloads.
+        diagnosed = {media_identity(o["option_key"]): o for o in options if _diagnosed(o)}
+        repeats = _repeated(item, attempt_id)
+        assigned = [o for o in options if not _diagnosed(o)]
         if assigned:
             pending = [r["option_key"] for r in assigned if r["result_id"] is None]
             if pending and state in ASSET_IN_FLIGHT and state not in ("retrieving", "importing"):
@@ -1620,9 +1651,21 @@ def report_results(
         base = {media_identity(k) for k in json.loads(attempt["baseline_json"] or "[]")}
         known = _known_results(conn, attempt)
         fresh: dict[str, object] = {}
+        # Candidatos diagnosticados (download repetido), ainda com um download a mais.
+        again: dict[str, tuple[object, sqlite3.Row]] = {}
         old: dict[str, str] = {}
         for r in report.results:
             identity = media_identity(r.key) or r.key
+            option = diagnosed.get(identity)
+            if option is not None:
+                count = repeats.get(option["option_key"], {}).get("count", 0)
+                if count >= REPEATED_DOWNLOAD_MAX:
+                    old.setdefault(
+                        r.key, f"o download deste candidato repetiu {count}× um resultado anterior"
+                    )
+                else:
+                    again.setdefault(identity, (r, option))
+                continue
             reason = ("bloco da linha de base (o mesmo recurso de antes do envio)" if identity in base
                       else known.why(r.key, r.edit_id, r.file_id))  # fmt: skip
             if reason:
@@ -1632,7 +1675,7 @@ def report_results(
         results = list(fresh.values())
         old_note = (f"{len(old)} bloco(s) já conhecido(s) ficaram de fora ({'; '.join(sorted(set(old.values())))})"
                     if old else None)  # fmt: skip
-        if results and not attempt["first_result_at"]:
+        if (results or again) and not attempt["first_result_at"]:
             conn.execute("UPDATE asset_attempts SET first_result_at = ? WHERE id = ?", (now, attempt_id))
         if not report.done:
             if report.final:
@@ -1676,6 +1719,31 @@ def report_results(
                     pause="A procura do resultado ficou ambígua. Veja o item.")  # fmt: skip
             _set_search(conn, item, attempt_id, status="pendente", message=message, at=now)
             return AssetResultsDecision(decision="uncertain", state="uncertain", message=message)
+        if len(keys) < expected.count and again:
+            # Faltando candidato novo, um diagnosticado ganha UM download a mais (o anterior pode ter trazido o arquivo
+            # errado). Precisa conferir no histórico como qualquer outro; a linha da opção é a mesma (sem duplicar).
+            for r, option in again.values():
+                if len(keys) >= expected.count:
+                    break
+                check = _check_result(r, text, refs, attached_ids)
+                if check != "confere":
+                    wrong[option["option_key"]] = check
+                    continue
+                conn.execute(
+                    "UPDATE asset_attempt_options SET history_check = 'confere', sha256 = NULL, delivered_at = NULL, "
+                    "edit_id = ?, file_id = ? WHERE attempt_id = ? AND option_key = ?",
+                    (r.edit_id, r.file_id, attempt_id, option["option_key"]),
+                )  # fmt: skip
+                keys.append(option["option_key"])
+                notes.append(f"candidato {option['option_key'][-12:]} baixado mais uma vez (o download anterior repetiu "
+                             "um resultado anterior)")  # fmt: skip
+            retried = [k for k in keys if k not in seen_keys]
+        else:
+            retried = []
+            if again:
+                notes.append(
+                    f"{len(again)} candidato(s) com download repetido ficaram de fora (há candidato novo)"
+                )
         if not keys:
             message = (
                 "Nenhum bloco novo conferiu com o pedido" + (": " + "; ".join(notes) if notes else "") + "."
@@ -1687,7 +1755,7 @@ def report_results(
             return AssetResultsDecision(decision="uncertain", state="uncertain", message=message)
         first = conn.execute("SELECT COALESCE(MAX(ordinal), 0) FROM asset_attempt_options WHERE attempt_id = ?",
                              (attempt_id,)).fetchone()[0]  # fmt: skip
-        for ordinal, key in enumerate(keys, start=first + 1):
+        for ordinal, key in enumerate([k for k in keys if k not in retried], start=first + 1):
             r = seen_keys[key]
             conn.execute(
                 "INSERT INTO asset_attempt_options (attempt_id, option_key, ordinal, edit_id, file_id, history_check, "
@@ -1795,12 +1863,34 @@ def deliver_option(db: Database, store: MediaStore, link_id: str, attempt_id: st
         # Os mesmos bytes de um resultado anterior da fila (mesmo projeto do Flow): não entra como resultado novo. O
         # SHA-256 é um sinal auxiliar: não prova que a geração se repetiu, só que ESTE arquivo já existe. O gasto
         # possível fica; a procura pode continuar sem reenviar.
-        repeated = _known_results(conn, attempt).shas.get(hashlib.sha256(raw).hexdigest())
+        digest = hashlib.sha256(raw).hexdigest()
+        repeated = _known_results(conn, attempt).shas.get(digest)
         if repeated:
+            # FQ1: o que se descarta é ESTE download (estes bytes). A opção fica no histórico com o diagnóstico e sai das
+            # pendentes; o candidato pode ter um download a mais (ver REPEATED_DOWNLOAD_MAX) e a procura avalia outros.
+            recovery = json.loads(item["recovery_json"] or "{}")
+            seen = recovery.setdefault("repeated_downloads", {}).setdefault(attempt_id, {})
+            count = seen.get(option_key, {}).get("count", 0) + 1
+            seen[option_key] = {"count": count, "sha256": digest, "repeats": repeated, "at": now,
+                                "edit_id": option["edit_id"], "file_id": option["file_id"]}  # fmt: skip
+            conn.execute(
+                "UPDATE asset_run_items SET recovery_json = ? WHERE id = ?", (dumps(recovery), item["id"])
+            )
+            conn.execute(
+                "UPDATE asset_attempt_options SET history_check = ?, sha256 = ?, delivered_at = ? "
+                "WHERE attempt_id = ? AND option_key = ?",
+                (f"{REPEATED_MARK} ({count}×): mesmo SHA-256 de um resultado anterior ({repeated})", digest, now,
+                 attempt_id, option_key),
+            )  # fmt: skip
+            last = count >= REPEATED_DOWNLOAD_MAX
             message = (f"O arquivo baixado tem o mesmo SHA-256 de um resultado anterior ({repeated}): não foi importado "
-                       "como resultado novo. O envio pode ter gerado; nada foi reenviado — procure de novo.")  # fmt: skip
+                       "como resultado novo. O envio pode ter gerado; nada foi reenviado — procure de novo"
+                       + (f" (este candidato repetiu {count}× e fica fora desta procura)." if last
+                          else " (este candidato pode ser baixado mais uma vez, se não houver outro).")
+                       )  # fmt: skip
             _finish(conn, attempt, "uncertain", message, now, stage="importing",
                     pause="Um arquivo baixado repete um resultado anterior. Veja o item.")  # fmt: skip
+            item = conn.execute("SELECT * FROM asset_run_items WHERE id = ?", (item["id"],)).fetchone()
             _set_search(conn, item, attempt_id, status="pendente", message=message, at=now)
         else:
             code = _export_code(conn, run)
@@ -1935,9 +2025,10 @@ def finish_attempt(db: Database, link_id: str, attempt_id: str) -> AssetEventAns
             return AssetEventAnswer(ok=attempt["state"] == "done", state=attempt["state"])
         item, run = _item_run(conn, attempt)
         excluded = _excluded_keys(item, attempt_id)  # candidatos antigos da procura sem reenvio: só histórico
+        # E as opções com o download recusado por repetir bytes (FQ1): ficam no histórico, não são resultado.
         rows = [r for r in conn.execute(
             "SELECT * FROM asset_attempt_options WHERE attempt_id = ?", (attempt_id,)
-        ) if r["option_key"] not in excluded]  # fmt: skip
+        ) if r["option_key"] not in excluded and not _diagnosed(r)]  # fmt: skip
         missing = [r for r in rows if r["result_id"] is None]
         if not rows or missing:
             message = (f"Recuperação incompleta: {len(missing)} de {len(rows)} resultado(s) não chegaram ao estúdio."

@@ -287,3 +287,96 @@ def test_procura_nao_vale_para_fila_concluida_valida(cena) -> None:
     item = _fila(client, project)["items"][0]
     assert item["attempts"][-1]["state"] == "done" and "search_result" not in item["actions"]
     assert _acao(client, project, "search_result").status_code == 422
+
+
+# ------------------------------------------------------------------ FQ1: download que repetiu bytes antigos
+
+
+def _repete(client, ext, project, prompt, *blocos):
+    """Tentativa nova com os candidatos dados (o primeiro baixa os bytes do resultado anterior: recusado)."""
+    _anterior(client, ext, project, prompt)
+    task = _envio(client, ext, project, prompt, [])
+    decision = _relatar(ext, task, *[_bloco(task, _img(i), i, i) for i in blocos])
+    assert decision["decision"] == "download" and decision["keys"][0] == _img(blocos[0])
+    got = _entregar(client, ext, task, _img(blocos[0]), RED, blocos[0])  # os bytes de A
+    assert got.status_code == 422 and got.json()["detail"]["code"] == "repeated_file"
+    return task
+
+
+def _procurar(client, ext, project) -> dict:
+    assert _acao(client, project, "verify").status_code == 200
+    answer = ext.post("pacotes/proxima").json()
+    assert answer["action"] == "verify"
+    return answer["task"]
+
+
+def test_fq1_bytes_repetidos_e_a_procura_importa_o_candidato_novo_uma_vez(cena, db) -> None:
+    client, ext, prompt, project = cena
+    task = _repete(client, ext, project, prompt, ID_B)
+    count, antes = _tentativas(db), set(_resultados(client, project))
+    attempt = _tentativa(client, project)
+    assert attempt["state"] == "uncertain" and attempt["may_have_spent"]
+    assert attempt["results"][0]["history_check"].startswith("arquivo repetido (1×)")  # B fica no histórico
+    _procurar(client, ext, project)
+    decision = _relatar(ext, task, _bloco(task, _img(ID_D), ID_D, ID_D))
+    assert decision["decision"] == "download" and decision["keys"] == [_img(ID_D)]
+    got = _entregar(client, ext, task, _img(ID_D), BLUE, ID_D)
+    assert got.status_code in (200, 201) and got.json()["created"]
+    assert not _entregar(client, ext, task, _img(ID_D), BLUE, ID_D).json()["created"]  # repetir não duplica
+    assert _concluir(ext, task)["state"] == "done"
+    attempt = _tentativa(client, project)
+    assert attempt["id"] == task["attempt_id"] and attempt["may_have_spent"] and _tentativas(db) == count
+    assert set(_resultados(client, project)) - antes == {got.json()["result_id"]}
+    assert [r["history_check"][:16] for r in attempt["results"]] == ["arquivo repetido", "confere"]
+
+
+def test_fq1_candidato_repetido_ganha_um_download_a_mais_e_depois_fica_de_fora(cena, db) -> None:
+    client, ext, prompt, project = cena
+    task = _repete(client, ext, project, prompt, ID_B)
+    count, antes = _tentativas(db), set(_resultados(client, project))
+    _procurar(client, ext, project)
+    decision = _relatar(ext, task, _bloco(task, _img(ID_B), ID_B, ID_B))  # só B: um download a mais
+    assert decision["decision"] == "download" and decision["keys"] == [_img(ID_B)]
+    again = _entregar(client, ext, task, _img(ID_B), RED, ID_B)  # repetiu de novo
+    assert again.status_code == 422 and "fica fora desta procura" in again.json()["detail"]["message"]
+    retomada = _procurar(client, ext, project)  # também depois de reiniciar: a mesma tentativa, só procura
+    assert _img(ID_B) in retomada["baseline"]  # a extensão não espera mais por B
+    decision = _relatar(ext, task, _bloco(task, _img(ID_B), ID_B, ID_B))
+    assert decision["decision"] == "uncertain" and "repetiu 2×" in decision["message"]
+    assert set(_resultados(client, project)) == antes and _tentativas(db) == count
+    assert _tentativa(client, project)["may_have_spent"]
+
+
+def test_fq1_download_a_mais_traz_o_arquivo_certo(cena) -> None:
+    client, ext, prompt, project = cena
+    task = _repete(client, ext, project, prompt, ID_B)
+    _procurar(client, ext, project)
+    assert _relatar(ext, task, _bloco(task, _img(ID_B), ID_B, ID_B))["keys"] == [_img(ID_B)]
+    # O primeiro download tinha trazido o arquivo errado; o segundo traz o certo.
+    got = _entregar(client, ext, task, _img(ID_B), BLUE, ID_B)
+    assert got.status_code in (200, 201) and got.json()["created"]
+    assert _concluir(ext, task)["state"] == "done"
+
+
+def test_fq1_falha_comum_de_download_nao_e_diagnostico(cena) -> None:
+    client, ext, prompt, project = cena
+    _anterior(client, ext, project, prompt)
+    task = _envio(client, ext, project, prompt, [])
+    assert _relatar(ext, task, _bloco(task, _img(ID_B), ID_B, ID_B))["keys"] == [_img(ID_B)]
+    small = _entregar(client, ext, task, _img(ID_B), png(100, 100, (5, 5, 5)), ID_B)  # prévia, não o original
+    assert small.status_code == 422 and small.json()["detail"]["code"] == "preview_not_full"
+    _procurar(client, ext, project)
+    decision = _relatar(ext, task, _bloco(task, _img(ID_D), ID_D, ID_D))
+    assert decision["keys"] == [_img(ID_B)]  # B continua pendente: a falha não é prova de candidato antigo
+    assert _entregar(client, ext, task, _img(ID_B), BLUE, ID_B).json()["created"]
+    assert _concluir(ext, task)["state"] == "done"
+
+
+def test_fq1_outras_opcoes_nao_se_perdem(cena) -> None:
+    client, ext, prompt, project = cena
+    task = _repete(client, ext, project, prompt, ID_B, ID_C)  # B (repete) e C, os dois atribuídos
+    _procurar(client, ext, project)
+    decision = _relatar(ext, task)  # C continua pendente: é ela que se baixa (B não)
+    assert decision["decision"] == "download" and decision["keys"] == [_img(ID_C)]
+    assert _entregar(client, ext, task, _img(ID_C), GREEN, ID_C).json()["created"]
+    assert _concluir(ext, task)["state"] == "done"
