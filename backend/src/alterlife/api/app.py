@@ -64,6 +64,9 @@ from ..domain.assembly import (
     AssemblyOutputView,
     AudioChoice,
     BlockDecisionIn,
+    ClipEditCheck,
+    ClipEditIn,
+    ClipEditProposal,
     FinalExportRequest,
     FinalizeRequest,
     PackageCheck,
@@ -258,6 +261,7 @@ from ..storyboard.service import (
     update_block,
     update_segment,
 )
+from ..timeline import edit_service as clip_edit_service
 from ..timeline import final_export
 from ..timeline import outputs as assembly
 from ..timeline import service as timeline_service
@@ -2920,6 +2924,33 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def decide_timeline_block(project_id: str, block_id: str, body: BlockDecisionIn) -> TimelineView:
         return timeline_service.decide_block(
             db, store, project_id, block_id, body, actor, settings.reviewer_kind
+        )
+
+    @app.post(
+        "/api/projects/{project_id}/timeline/blocks/{block_id}/edit/check",
+        tags=["montagem"],
+        response_model=ClipEditCheck,
+        operation_id="check_timeline_clip_edit",
+        responses=ERRORS,
+        summary="Obra autoral: confere um corte/volume proposto (mede o trecho; riscos e impressão). Não grava nada",
+    )
+    async def check_timeline_clip_edit(project_id: str, block_id: str, body: ClipEditProposal) -> ClipEditCheck:
+        return await run_in_threadpool(
+            clip_edit_service.check_clip_edit, db, store, settings, project_id, block_id, body
+        )
+
+    @app.post(
+        "/api/projects/{project_id}/timeline/blocks/{block_id}/edit",
+        tags=["montagem"],
+        response_model=TimelineView,
+        operation_id="edit_timeline_clip",
+        responses=ERRORS,
+        summary="Obra autoral: grava o corte/volume conferido (set) ou volta ao padrão (restore), com autoria",
+    )
+    async def edit_timeline_clip(project_id: str, block_id: str, body: ClipEditIn) -> TimelineView:
+        return await run_in_threadpool(
+            clip_edit_service.edit_clip, db, store, settings, project_id, block_id, body, actor,
+            settings.reviewer_kind,
         )
 
     @app.post(
