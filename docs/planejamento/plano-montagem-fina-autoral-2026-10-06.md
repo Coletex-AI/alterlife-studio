@@ -337,9 +337,28 @@ A conferência (`check`) e a escrita calculam, a partir do ajuste proposto:
   2. a mesma `snapshot_version`;
   3. não foi feita durante uma mudança (`changed_during_render`; essa saída nunca volta a ser atual, porque o
      registro diz que a montagem mudou durante o render);
-  4. **se tem arquivo, ele existe e está íntegro:** o tamanho é igual a `size_bytes` e o SHA-256 é igual a `sha256`.
-     O hash é recalculado só quando o par (tamanho, `mtime_ns`) muda, com cache em memória por caminho (R-MF-10).
-     Arquivo ausente ou alterado → não atual, com o motivo “arquivo ausente” ou “arquivo alterado”.
+  4. **se tem arquivo, ele existe e está íntegro:** o tamanho é igual a `size_bytes` e o SHA-256 **dos bytes lidos
+     agora** é igual a `sha256` (R-MF-10, MF-P3-C).
+     - Tamanho e `mtime_ns` iguais não provam bytes iguais: um arquivo pode ser trocado por outro do mesmo tamanho com
+       a data anterior restaurada. Por isso **não há cache por metadados** na decisão de “atual”.
+     - Arquivo ausente, alterado ou com erro de leitura → não atual, com o motivo “arquivo ausente”, “arquivo
+       alterado” ou “arquivo ilegível”. Erro de leitura nunca libera a saída.
+- **Onde os bytes são lidos** (MF-P3-C), sempre por inteiro, contra o `sha256` registrado, mesmo com tamanho e data
+  iguais:
+  - **Ao selecionar como atual** (`output_view`, inclusive ao reativar no A → B → A): só nas saídas que passam nos
+    itens 1–3, as compatíveis com o snapshot de agora. As históricas incompatíveis não são relidas (já não são
+    atuais), e o histórico continua sem varredura: para elas basta `stat` (“arquivo ausente” ou nada). A releitura vale
+    por uma construção da linha do tempo; na próxima, lê de novo.
+  - **Ao liberar a exportação** (`export_eligibility`, R-MF-9): a marcação não tem arquivo, então a escolha da
+    marcação compatível não lê bytes de saída. A exportação continua conferindo os **insumos** pela F2-I1, sem
+    mudança.
+  - **Ao entregar o arquivo** (`output_file`, rota `GET`/`HEAD /api/assembly-outputs/{id}/file`, com ou sem `Range`,
+    para baixar ou tocar): saída com snapshot só é servida depois de reler os bytes e conferir o SHA-256. Se não
+    bater, `file_changed` (409); se não der para ler, `file_unreadable` (409). Em nenhum dos dois casos sai byte algum.
+    As saídas sem snapshot (D-F2-4) são entregues como hoje.
+  - **Custo:** uma leitura por saída compatível a cada construção da linha do tempo e a cada pedido do arquivo (no
+    piloto, a prévia `32b41864` e o MP4 `e0b2e05d`, de dezenas de MB). O ensaio mede o tempo do `GET /timeline` e do
+    pedido do arquivo; isso não muda a regra.
 - **Consequências:**
   - mudar o ajuste muda o snapshot: as saídas de antes ficam “desatualizadas”, no histórico e baixáveis. Uma saída de
     outra montagem nunca é rebatizada como atual;
@@ -436,8 +455,9 @@ A conferência (`check`) e a escrita calculam, a partir do ajuste proposto:
   ausência de saturação depois do AAC (MF-P4).
 - **R-MF-9:** a exportação usa a marcação compatível mais recente (snapshot igual ao de agora), não só a mais nova,
   para que A → B → A não exija marcar de novo uma montagem idêntica (MF-P3).
-- **R-MF-10:** ser atual exige o arquivo íntegro (tamanho e SHA-256, com cache por tamanho e `mtime_ns`), para que
-  restaurar não reative uma saída cujo arquivo sumiu ou mudou (MF-P3).
+- **R-MF-10:** ser atual exige o arquivo íntegro: o tamanho e o SHA-256 dos bytes lidos agora, sem cache por
+  metadados. Assim, restaurar não reativa uma saída cujo arquivo sumiu ou mudou (MF-P3). A releitura é feita só nas
+  saídas compatíveis com o snapshot e na entrega do arquivo (MF-P3-C).
 
 **Decisões de Coletex:** nenhuma nova nesta etapa. A escolha artística dos cortes do piloto é dele, depois do aceite
 técnico (seção final).
@@ -637,8 +657,11 @@ class ClipEditView(BaseModel):
   `edit_invalid`, `gain_clips`, `gain_unmeasured`, `gain_not_applicable`, `risks_not_confirmed` (com `risks`),
   `proposal_mismatch` (com `proposal_sha256` e `risks` atuais), `input_changed`, `ffmpeg_missing` e `no_change`.
   Os únicos possíveis em `restore` são `RevisionConflict`, `not_authored`, `block_removed`, `NotFound` e `no_change`.
-- `AssemblyOutputView` ganha `file_state: Literal["ok", "ausente", "alterado"] | None` (só nas saídas com arquivo e
-  snapshot); `current` passa a incluir essa conferência (R-MF-10).
+- `AssemblyOutputView` ganha `file_state: Literal["ok", "ausente", "alterado", "ilegivel"] | None` (só nas saídas com
+  arquivo e snapshot; `ok`, `alterado` e `ilegivel` só nas compatíveis, que são as relidas); `current` passa a incluir
+  essa conferência (R-MF-10).
+- `GET`/`HEAD /api/assembly-outputs/{id}/file`: em saída com snapshot, relê e confere os bytes antes de servir. Erros
+  `file_changed` e `file_unreadable` (409), além do `file_missing` de hoje (MF-P3-C).
 
 ### MCP
 
@@ -660,7 +683,8 @@ class ClipEditView(BaseModel):
 | `backend/src/alterlife/timeline/decisions.py` | modificar | `cut_key` em `_inputs`, `REASONS` e `record_decision` |
 | `backend/src/alterlife/timeline/service.py` | modificar | `decide_block`: aplicabilidade com corte; `speech_items` aceita falas montadas; `output_view` com arquivo íntegro (R-MF-10); `final` = marcação compatível (R-MF-9) |
 | `backend/src/alterlife/timeline/outputs.py` | modificar | `export_eligibility` escolhe a marcação compatível mais recente (R-MF-9) |
-| `backend/src/alterlife/timeline/file_integrity.py` | criar | `file_state(path, size, sha256)` com cache por (caminho, tamanho, `mtime_ns`) |
+| `backend/src/alterlife/timeline/file_integrity.py` | criar | `file_state(path, size, sha256)`: releitura integral dos bytes, sem cache; `ausente`/`alterado`/`ilegivel` |
+| `backend/src/alterlife/timeline/outputs.py` (`output_file`) e `api/app.py` (rota do arquivo) | modificar | Entrega só depois de conferir os bytes (MF-P3-C) |
 | `backend/src/alterlife/timeline/snapshot.py` | modificar | Bloco `edit` condicional |
 | `backend/src/alterlife/exports/ffmpeg.py` | modificar | Cadeias de vídeo e áudio com corte e `volume` |
 | `backend/src/alterlife/exports/capcut.py`, `timeline/outputs.py` | modificar | Colunas, LEIA-ME, manifesto, `check_package`, SRT montado |
@@ -690,9 +714,9 @@ class ClipEditView(BaseModel):
 - [ ] Cópia nova pela API de backup (só leitura do real) e servidor da 8797 com o código da **`main`**:
   - gravar o `GET /timeline` do piloto e de cada projeto com vídeo (hash, snapshot, conflitos, saídas e `current`);
   - gravar os argumentos da prévia (`montage_args`) do piloto, nos perfis `preview` e `final`;
-  - gravar, para cada saída com snapshot de todos os projetos, se o arquivo existe e se tamanho e hash batem. Com
-    R-MF-10, uma saída cujo arquivo já esteja ausente hoje mudaria de rótulo: o caso é relatado antes de implementar,
-    nunca descoberto depois.
+  - gravar, para cada saída com snapshot de todos os projetos, se o arquivo existe e se tamanho e SHA-256 (dos bytes
+    lidos) batem. Com R-MF-10, uma saída cujo arquivo já esteja ausente ou alterado hoje mudaria de rótulo, ou deixaria
+    de ser entregue: o caso é relatado antes de implementar, nunca descoberto depois.
 - [ ] `tests/dados/montagem_autoral_ouro.json`, gerado com o código da `main`: obra autoral sintética de três cenas
   (certa, curta com congelar, longa) → `timeline_sha256`, snapshot e argumentos. **Commit** só do ouro.
 
@@ -881,11 +905,27 @@ Mudanças no laço de `build_authored_timeline`:
   - restaurar A: as de A atuais de novo, com `TimelineView.final` = marcação de A; as de B desatualizadas;
   - `export_eligibility` libera pela marcação de A (R-MF-9), e o `prepare` confere de novo.
 - `test_restaurar_nao_reativa_saida_com_arquivo_ausente_ou_alterado` (MF-P3, R-MF-10: apagar o MP4 de A, ou mudar um
-  byte sem mudar o tamanho, antes de restaurar).
+  byte sem mudar o tamanho, com a data nova, antes de restaurar). Controle com data diferente.
+- `test_ciclo_a_b_a_nao_reativa_saida_trocada_com_mesmo_tamanho_e_data` (MF-P3-C):
+  1. em A, construir a linha do tempo (as saídas de A são relidas e ficam atuais);
+  2. em B, sobrescrever o MP4 de A com bytes diferentes do mesmo tamanho e devolver o `mtime_ns` anterior
+     (`os.utime(..., ns=...)`), conferindo que tamanho e data são os de antes;
+  3. restaurar A: o MP4 de A não é atual (`file_state = "alterado"`), e a prévia e a marcação intactas de A voltam a
+     valer;
+  4. devolver os bytes originais: o MP4 volta a ser atual (controle intacto).
+- `test_entrega_recusa_bytes_trocados_com_mesmo_tamanho_e_data` (MF-P3-C): depois de uma entrega bem-sucedida, o
+  arquivo é trocado como acima. `GET` com e sem `download`, com `Range` e `HEAD` → 409 `file_changed`, nenhum byte
+  servido. Controles: intacto → 200; ausente → `file_missing`; alterado com data diferente → `file_changed`.
+- `test_erro_de_leitura_nao_libera_a_saida` (MF-P3-C: a leitura do arquivo falha com `OSError`) → não atual
+  (`ilegivel`) e entrega recusada com `file_unreadable`.
+- `test_so_saidas_compativeis_sao_relidas` (MF-P3-C: com um contador de leituras, as saídas históricas incompatíveis
+  não são lidas; as compatíveis são lidas a cada construção).
+- `test_saida_sem_snapshot_e_entregue_como_hoje` (D-F2-4 inalterada).
+- `test_f2_i1_dos_insumos_continua_igual` (controle: os testes atuais de `input_changed` antes do `prepare` e durante
+  o render passam sem mudança).
 - `test_restaurar_nao_reativa_quando_outra_fonte_mudou` (MF-P3: retirar a aprovação de uma fala durante B).
 - `test_saida_mudou_durante_a_montagem_nunca_volta_a_ser_atual` (MF-P3, item 3).
 - `test_elegibilidade_sem_marcacao_compativel_responde_como_hoje` (R-MF-9: mesmos códigos e mensagens de hoje).
-- `test_integridade_do_arquivo_usa_cache_por_tamanho_e_mtime` (R-MF-10: o hash não é recalculado a cada leitura).
 - `test_projetos_com_video_mesmas_saidas_atuais_sem_o_ciclo` (R-MF-9 e R-MF-10 não mudam nada fora do ciclo).
 
 **Commit.**
@@ -927,6 +967,7 @@ Mudanças no laço de `build_authored_timeline`:
 - `sem mudanças a confirmação continua e salvar envia o proposal_sha256 da conferência` (MF-P1, controle).
 - `voltar ao padrão funciona com o vídeo indisponível` (MF-P2: botão habilitado com o clipe `unusable` ou `missing`).
 - `marcação anterior que voltou a valer aparece com a data` (MF-P3).
+- `saída com arquivo alterado ou ilegível aparece com o motivo e sem oferecer o arquivo como atual` (MF-P3-C).
 - `voltar ao padrão envia restore com o ajuste visto`.
 - `ajuste não aplicado aparece com o motivo e usar estes valores carrega o painel`.
 - `conflito 409 recarrega sem gravar e avisa`.
@@ -965,8 +1006,17 @@ Mudanças no laço de `build_authored_timeline`:
      e depois, em outra cena, subir o servidor sem FFmpeg (`ALTERLIFE_FFMPEG` inválido). “Voltar ao padrão” funciona
      nos dois casos, com autoria e sem mexer no resultado.
   8c. **A → B → A** (MF-P3): A com prévia, marcação e MP4; corte B com prévia e marcação; restaurar A. Registrar o
-     estado de cada saída em cada passo. Exportar pela marcação de A, que voltou a valer. Controle: repetir com o MP4
-     de A apagado, e outra vez com uma fala desaprovada durante B; nada de A volta a valer.
+     estado de cada saída em cada passo. Exportar pela marcação de A, que voltou a valer. Controles:
+     - repetir com o MP4 de A apagado: ele não volta a valer, e a marcação e a prévia intactas de A, sim;
+     - repetir com uma fala desaprovada durante B: nada de A volta a valer.
+  8d. **Mesmo tamanho e mesma data** (MF-P3-C):
+     1. em A, abrir a Montagem para que as saídas de A sejam lidas e fiquem atuais, e baixar o MP4 uma vez;
+     2. em B, trocar o MP4 de A por outro arquivo do mesmo tamanho e devolver o `mtime_ns` anterior; registrar
+        tamanho, data e SHA de antes e de depois;
+     3. restaurar A: o MP4 de A aparece com “arquivo alterado” e não atual;
+     4. baixar e tocar pela interface, e pedir pelo REST com `Range`: tudo recusado com `file_changed`, sem bytes;
+     5. devolver o original: ele volta a valer e é entregue;
+     6. controles registrados: intacto, ausente e alterado com data diferente.
   9. Marcar como final e exportar o MP4; `ffprobe` com a duração montada.
   10. Pacote CapCut: conferir de volta.
 - [ ] **Telas:** claro e escuro, 1440 e 390, capturas em `pesquisa/…/capturas/`.
@@ -1047,6 +1097,8 @@ Fora desta entrega. Proposta para quando a montagem fina estiver no principal:
 | Confirmação de um corte vale para outro (resposta atrasada; mesma chave de fala) | `proposal_sha256` exigido na escrita; resposta antiga descartada no painel; confirmações limpas a cada mudança (MF-P1) |
 | “Voltar ao padrão” indisponível justo quando o vídeo some | Caminho `restore` sem arquivo, FFmpeg nem medição (MF-P2) |
 | Restaurar reativa uma saída cujo arquivo sumiu ou mudou | Ser atual exige arquivo íntegro (R-MF-10); controles no ensaio A → B → A (MF-P3) |
+| Arquivo trocado com o mesmo tamanho e a mesma data passa por íntegro | Sem cache por metadados: os bytes são relidos ao selecionar como atual e ao entregar; erro de leitura não libera (MF-P3-C); ensaio 8d |
+| Releitura deixa a Montagem lenta | Só as saídas compatíveis são relidas; o tempo é medido no ensaio. Se pesar, isso vira achado a apresentar, sem afrouxar a regra |
 | Exportação pela marcação compatível muda o comportamento de hoje | Só muda no ciclo A → B → A; fora dele, códigos e mensagens iguais; teste de controle nos projetos com vídeo (R-MF-9) |
 | A 0035 abre o banco real pelo worktree | Servidor do ensaio só com `ALTERLIFE_DATA_DIR` da cópia; nunca `start.ps1` no worktree |
 | O pacote CapCut diverge da prévia | Colunas e conferência de entrada e ganho; SRT montado; arquivo inteiro com hash do aprovado |
@@ -1072,6 +1124,7 @@ Fora desta entrega. Proposta para quando a montagem fina estiver no principal:
 | **MF-P2** `restore` sem vídeo, arquivo ou FFmpeg; autoria, bloco, base e concorrência | Contrato 3 (dois caminhos); Tarefa 5; Tarefa 9; Tarefa 10 (8b); aceite 4a |
 | **MF-P3** regra única de validade; A → B → A; controle com arquivo ou outra fonte alterada; aceite sem contradizer R-MF-6 | Contrato 7; R-MF-9 e R-MF-10; Tarefas 0, 4, 6 e 10 (8c); aceite 4 |
 | **MF-P4** ganho neutro e atenuação em fonte acima do teto; alcance do pico de amostra; sem limitador | Contrato 5; R-MF-8; Contrato 8; Tarefas 2, 5, 9 e 10; riscos |
+| **MF-P3-C** tamanho e data iguais não provam bytes; releitura ao selecionar como atual e ao entregar; erro de leitura não libera; F2-I1 igual | Contrato 7 (item 4 e “Onde os bytes são lidos”); R-MF-10; rotas; Tarefas 0, 6, 9 e 10 (8d); riscos |
 
 ## Método, ferramentas e evidências desta preparação
 
@@ -1097,3 +1150,8 @@ Fora desta entrega. Proposta para quando a montagem fina estiver no principal:
   - As provas independentes do Codex (seis intervalos, SQL em memória, `mute` via `montage_mode`) foram aceitas como
     estão e não foram tratadas como defeitos.
   - Nenhum código, banco, render, serviço, Flow ou crédito; nenhuma suíte rodada.
+- **Complemento MF-P3-C:** sobre `f628840`, só documentos.
+  - Lidos: o encaminhamento do cache e o parecer `REVISAO-PLANO-MONTAGEM-FINA-2a91e98-2026-10-06.md`, cuja prova
+    sintética mostra mesmo tamanho e mesmo `mtime_ns` com bytes diferentes.
+  - O cache por metadados saiu da regra de “atual” e da entrega.
+  - Os demais ajustes, R-MF-1–R-MF-9 e as 12 tarefas ficaram iguais.

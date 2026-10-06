@@ -44,6 +44,22 @@ dispositivo registrados como limitações).
 
 ## Etapa atual
 
+### Montagem fina autoral — complemento MF-P3-C escrito, para revisão final — 06/10/2026 (Claude Terminal)
+
+[Plano](planejamento/plano-montagem-fina-autoral-2026-10-06.md), Contrato 7 e R-MF-10. Só documentos, sobre `f628840`.
+
+- **Regra nova:** saiu o cache por (tamanho, `mtime_ns`). “Atual” exige o SHA-256 dos bytes lidos agora.
+- **Onde os bytes são lidos:** ao selecionar ou reativar como atual (só nas saídas compatíveis com o snapshot; o
+  histórico incompatível não é relido) e ao entregar o arquivo de saída com snapshot (`GET`/`HEAD`, com ou sem
+  `Range`).
+  - Bytes trocados → `file_changed`; erro de leitura → `file_unreadable`. Nenhum dos dois libera nem entrega.
+  - A exportação escolhe a marcação, que não tem arquivo, e confere os insumos pela F2-I1, sem mudança.
+- **Testes e ensaio:** 7 testes novos e 1 removido (o do cache). Ensaio 8d com cache preenchido, mesmo tamanho e
+  mesma data: A → B → A não reativa o MP4 alterado, e a entrega o recusa. Controles intacto, ausente e com data
+  diferente.
+- Preservados MF-P1, MF-P2, MF-P4, R-MF-1–R-MF-9 e as 12 tarefas. Nada implementado, migrado ou renderizado; sem
+  serviço, Flow ou crédito; sem push. **Próximo:** revisão final do Codex.
+
 ### Montagem fina autoral — revisão 1 conferida; complemento de cache pendente — 06/10/2026 (Codex)
 
 Commit documental `2a91e98`: [parecer](../../entrega-claude/REVISAO-PLANO-MONTAGEM-FINA-2a91e98-2026-10-06.md)

@@ -1,7 +1,8 @@
 # Montagem fina autoral — corte de entrada/saída e ganho por cena — registro do método
 
 **Estado (06/10/2026):** **plano revisado, não implementado.** Revisão 1 (`2a91e98`) conferida pelo Codex:
-MF-P1, MF-P2 e MF-P4 encerrados; MF-P3/R-MF-9 aceitos, com complemento de cache MF-P3-C pendente em R-MF-10.
+MF-P1, MF-P2 e MF-P4 encerrados; MF-P3/R-MF-9 aceitos. O complemento MF-P3-C de R-MF-10 está escrito e aguarda a
+revisão final.
 Nenhum ramo ou worktree de implementação, migração de dados reais, serviço ou render do piloto.
 
 **Fontes:** encaminhamento `entrega-claude/RETOMADA-CLAUDE-TERMINAL-MONTAGEM-FINA-2026-10-06.md`; plano
@@ -15,6 +16,7 @@ Nenhum ramo ou worktree de implementação, migração de dados reais, serviço 
 | P | Desenho e plano (documental) | este commit | Código lido antes de desenhar; dados do piloto conferidos só em leitura (`GET` na 8742 e SQLite `mode=ro`). O plano fixa as referências de ouro do piloto (`6b50c577…`/`7efeb751…`) para provar que, sem ajuste, nada muda |
 | R | Revisão independente do plano pelo Codex | posterior a 84412ff; somente documentos | Conferiu o plano contra o código; pediu identidade da proposta/consentimentos, caminho independente de restauração, validade ao retornar ao padrão e alcance do ganho medido. Seis intervalos sintéticos com quadros/hashes corretos; SQL em memória; caminho autoral `mute` conferido via `montage_mode`. HTML: 24 conferências, 65 pedidos atuais e 48 históricos preservados |
 | P1 | Revisão 1 do plano (MF-P1–MF-P4) | este commit (sobre `3040dc0`) | Só documentos. Antes de escrever a regra de validade, o código foi relido (`export_eligibility`, `output_view`, `TimelineView.final`), e daí saíram R-MF-9 e R-MF-10. Mantidos R-MF-1–R-MF-8 (R-MF-8 só reescrito) e as 12 tarefas; 32 testes nomeados novos (3 renomeados) e 3 passos de ensaio (8a–8c) acrescentados |
+| P1-C | Complemento MF-P3-C (R-MF-10) | este commit (sobre `f628840`) | Só documentos. Saiu o cache por (tamanho, `mtime_ns`). Os bytes são relidos ao selecionar como atual (só nas saídas compatíveis) e ao entregar; erro de leitura não libera; a F2-I1 fica igual. 7 testes novos, 1 removido (o do cache) e o passo de ensaio 8d; nos controles do 8c, o MP4 apagado não derruba a marcação e a prévia intactas |
 
 ## Ferramentas e skills
 
@@ -62,3 +64,5 @@ Nenhum ramo ou worktree de implementação, migração de dados reais, serviço 
   insumo que pode ter sumido.
 - (Revisão 1) Afirmações absolutas (“nunca volta a ser atual”) precisam ser testadas contra o ciclo A → B → A antes de
   entrar num plano.
+- (MF-P3-C) Num plano, uma otimização (cache) não pode ser a prova de uma garantia (integridade). Onde a garantia
+  decide algo, como “atual” ou a entrega, a prova é refeita; o cache, quando houver, serve só para o que não decide.
