@@ -1,7 +1,8 @@
 # Montagem fina autoral — corte de entrada/saída e ganho por cena — registro do método
 
-**Estado (06/10/2026):** **plano preparado, não implementado.** Aguarda a revisão do Codex. Nenhum ramo, worktree,
-migração, serviço ou render.
+**Estado (06/10/2026):** **plano revisado, não implementado.** Revisão do Codex em `84412ff` pede MF-P1–MF-P4
+documentais antes do aceite técnico para implementar. Nenhum ramo ou worktree de implementação, migração de dados
+reais, serviço ou render do piloto.
 
 **Fontes:** encaminhamento `entrega-claude/RETOMADA-CLAUDE-TERMINAL-MONTAGEM-FINA-2026-10-06.md`; plano
 `docs/planejamento/plano-montagem-fina-autoral-2026-10-06.md`; sequência em
@@ -12,6 +13,7 @@ migração, serviço ou render.
 | # | Etapa | Commit | Observação de método |
 |---|---|---|---|
 | P | Desenho e plano (documental) | este commit | Código lido antes de desenhar; dados do piloto conferidos só em leitura (`GET` na 8742 e SQLite `mode=ro`). O plano fixa as referências de ouro do piloto (`6b50c577…`/`7efeb751…`) para provar que, sem ajuste, nada muda |
+| R | Revisão independente do plano pelo Codex | posterior a 84412ff; somente documentos | Conferiu o plano contra o código; pediu identidade da proposta/consentimentos, caminho independente de restauração, validade ao retornar ao padrão e alcance do ganho medido. Seis intervalos sintéticos com quadros/hashes corretos; SQL em memória; caminho autoral `mute` conferido via `montage_mode`. HTML: 24 conferências, 65 pedidos atuais e 48 históricos preservados |
 
 ## Ferramentas e skills
 
@@ -20,6 +22,25 @@ migração, serviço ou render.
   planos do projeto (contratos, tarefas, testes nomeados), com código só nos pontos críticos (migração, modelos,
   quadros e cadeia do FFmpeg).
 - Sem subagentes. Suítes de produto não rodadas, porque a alteração é só documental.
+
+## Revisão do Codex — evidências e limites
+
+- [Parecer MF-P1–MF-P4](../../../../entrega-claude/REVISAO-PLANO-MONTAGEM-FINA-84412ff-2026-10-06.md).
+- [Evidência das provas locais](../../../../entrega-claude/revisao-montagem-fina-84412ff-2026-10-06/conferencia.json).
+- Ferramentas: leitura de código/documentos e histórico Git, Python do ambiente instalado, FFmpeg com fonte sintética
+  em memória, SQLite em memória, navegador automatizado apenas sobre o HTML documental local. Skills lidas nesta
+  retomada da revisão: `superpowers:using-superpowers` e `superpowers:verification-before-completion` (6.4.1).
+- A hipótese inicial de diferença nos quadros pelo arredondamento foi testada e descartada em seis casos. Não
+  afirmar que um defeito existe antes da reprodução.
+- Uma conferência do helper de áudio isolado sugeriu problema com `mute`; a leitura do chamador mostrou que o
+  caminho autoral converte o modo antes do render. A prova foi corrigida para usar esse caminho e passou. Não
+  confundir comportamento de helper isolado com o produto completo.
+- O SQL foi composto com as migrações existentes e aplicado com sucesso, mas as tabelas anteriores estavam vazias.
+  Não chamar isso de prova de preservação de linhas reais. Essa prova continua no ensaio da implementação.
+- As quatro correções pedidas são lacunas/contradições do plano, não reproduções de um recurso já implementado.
+  As recomendações de ganho neutro e validade ao restaurar precisam ficar explícitas no documento reapresentado.
+- Nenhuma escrita em dados reais, decisão de produção, render do piloto, Flow, crédito ou reinício de serviço.
+  Nenhuma skill criada, instalada ou validada por esta revisão.
 
 ## Lições candidatas a procedimento
 

@@ -44,6 +44,24 @@ dispositivo registrados como limitações).
 
 ## Etapa atual
 
+### Montagem fina autoral — revisão do plano 84412ff; ajustes documentais pendentes — 06/10/2026 (Codex)
+
+Parecer: [revisão independente](../../entrega-claude/REVISAO-PLANO-MONTAGEM-FINA-84412ff-2026-10-06.md).
+Retomada: [ajustes para o Claude Terminal](../../entrega-claude/RETOMADA-CLAUDE-TERMINAL-AJUSTES-PLANO-MONTAGEM-FINA-2026-10-06.md).
+
+O desenho segue adequado à próxima entrega; antes do aceite técnico para implementar, detalhar MF-P1–MF-P4:
+conferência/consentimentos da proposta exata; restauração sem exigir vídeo ou medição; validade de saídas ao
+restaurar a montagem anterior; ganho neutro em fonte alta e limite do pico medido. Manter R-MF-1–R-MF-8 e as 12 tarefas.
+
+Conferência independente: seis cortes de fonte sintética com quadros/hashes corretos; SQL da 0035 aplicado em
+memória após as migrações existentes, com 73 tabelas antigas vazias preservadas e sem erro de chave estrangeira;
+caminho de render autoral respeita `mute` via `montage_mode`. Isto não prova preservação de dados reais nem
+implementação do recurso. Sem suítes completas, render do piloto, banco real, serviço, Flow ou créditos nesta revisão.
+
+**Estado:** plano recebido e revisado, ajustes somente documentais pedidos; montagem fina não implementada.
+Aceite geral do piloto preservado, 132 créditos conservadores sem auditoria de cobrança. Nenhum ajuste de montagem
+aplicado ao piloto e nenhuma autorização de implementação ou migração acrescentada por este parecer.
+
 ### Montagem fina autoral — plano preparado para a revisão do Codex — 06/10/2026 (Claude Terminal)
 
 Plano: [plano-montagem-fina-autoral-2026-10-06.md](planejamento/plano-montagem-fina-autoral-2026-10-06.md).
