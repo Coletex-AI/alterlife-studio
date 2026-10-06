@@ -44,6 +44,12 @@ dispositivo registrados como limitações).
 
 ## Etapa atual
 
+### GeminiOMP — L01 parcialmente conferida; L02 enviada com funções ampliadas — 06/10/2026 (Codex)
+
+Coletex autorizou continuar testes de repositórios e ampliar funções do laboratório. L01 entregue: oito provas independentes do Codex passaram; conclusões/candidatos precisam dos ajustes L1-A–L1-E. [Registro atualizado](planejamento/laboratorio-geminiomp-repositorios-2026-10-06.md). Não integrar protótipos nem tratar schemas como prova de qualidade visual.
+
+L02 enviada ao `google-antigravity/gemini-3.8-flash` / High na sessão exclusiva já existente. Corrigir L01 preservando recebida; ensaiar mais fontes e implementar demonstrador/validações locais com dados sintéticos, dependências próprias e proveniência/licenças. Skills em avaliação local, sem instalação global. Nenhuma tarefa nova ao ClaudeOMP ou Antigravity. Claude Terminal segue a implementação da montagem fina em worktree separado; principal/piloto e dados não alterados pelo laboratório.
+
 ### Montagem fina — plano aceito; laboratório GeminiOMP separado — 06/10/2026 (Codex)
 
 Plano documental **628defa aceito tecnicamente**. MF-P3-C encerra a pendência: bytes relidos, sem cache por tamanho/data, antes de reativar saída compatível e entregar arquivo; erro de leitura não libera. MF-P1/P2/P4 e R-MF-1–R-MF-9 preservados. Parecer: `entrega-claude/REVISAO-PLANO-MONTAGEM-FINA-628defa-2026-10-06.md`.
