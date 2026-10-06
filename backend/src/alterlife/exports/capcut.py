@@ -14,6 +14,7 @@ from typing import Any
 
 from .. import __version__
 from ..domain.assembly import CAPCUT_FORMAT, INCOMPLETE_LABEL, USABLE_STATUSES, PackageCheck, TimelineView
+from ..domain.errors import InvalidOperation
 from ..domain.timecode import format_seconds, format_seconds_ptbr
 from ..storage.database import utc_now
 
@@ -102,6 +103,16 @@ def package_bytes(
                 name = clip_entry_name(order, clip.block_position, clip.result_id or "", path)
                 data = path.read_bytes()
                 file_sha = _sha(data)
+                # MF-I3: só entram os bytes aprovados. Os mesmos bytes conferidos são os escritos no zip (sem
+                # reler o arquivo); divergência recusa o pacote inteiro, sem nada apresentado como atual.
+                if file_sha != clip.result_sha256:
+                    raise InvalidOperation(
+                        f"Bloco {clip.block_position:02d}: o arquivo no disco não é o que foi aprovado (o conteúdo "
+                        "mudou depois da aprovação). Nenhum pacote foi montado. Devolva o arquivo aprovado ao lugar, "
+                        "ou importe o novo e aprove-o antes.",
+                        code="input_changed",
+                        results=[clip.result_id],
+                    )
                 archive.writestr(name, data, compress_type=zipfile.ZIP_STORED)
             labels = (
                 {"preserve": "usar o áudio do clip"}

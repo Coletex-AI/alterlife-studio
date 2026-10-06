@@ -5,6 +5,8 @@ com conferência e concorrência, é da Tarefa 5). Clipes sintéticos (FFmpeg); 
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -14,6 +16,7 @@ from alterlife.projects.service import get_workspace
 from alterlife.storage.database import utc_now
 from alterlife.timeline import edits
 from alterlife.timeline.authored import build_authored_timeline
+from alterlife.timeline.edit_measure import measure_interval
 from midia_sintetica import needs_ffmpeg
 from montagem_autoral_apoio import (
     S,
@@ -55,9 +58,22 @@ def ajustar(db, store, project_id, block_id, *, i=None, o=None, g=0.0, restore=F
             ClipEditProposal(source_in_us=i, source_out_us=o, gain_db=g), st.clip_us, st.default_out_us
         )
         assert not problems, problems
-        risks, _ = edits.edit_risks(
-            norm, st.lines, default_out_us=st.default_out_us, sound_status=st.sound_status, measure=None
+        # Mede o trecho como o `set` mede (MF-I1: um ajuste sem medição não se aplica num clipe som_ate)
+        path = (
+            store.project_dir(project_id)
+            / conn.execute(
+                "SELECT relative_path FROM generation_results WHERE id = ?", (st.edit_inputs.result_id,)
+            ).fetchone()[0]
         )
+        measure = measure_interval(
+            SimpleNamespace(ffmpeg_path=None), path, file_sha256=st.edit_inputs.result_sha256, in_us=norm.in_us(),
+            out_us=norm.out_us(st.default_out_us), has_audio=st.has_audio,
+            threshold_db=st.measure.threshold_db if st.measure is not None else None,
+        )  # fmt: skip
+        risks, _ = edits.edit_risks(
+            norm, st.lines, default_out_us=st.default_out_us, sound_status=st.sound_status, measure=measure
+        )
+        common["measure"] = measure
         return edits.record_edit(
             **common, action="set", norm=norm, note="conferido no teste" if risks else None,
             acknowledged=[r.key for r in risks], inputs=st.edit_inputs, proposal="0" * 64,

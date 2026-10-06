@@ -239,6 +239,10 @@ def _evaluate_edit(
             reason = "dado fora das regras: o trecho não cabe no clipe"
         elif norm.gain_tenths_db and not has_audio:
             reason = "o clipe não tem áudio para o ganho"
+        elif clip_edits.sound_measure_problem(norm, clip_us=inputs.clip_duration_us, sound_status=sound_status,
+                                              measure=clip_edits.row_measure(cur)):  # fmt: skip
+            # MF-I1 na leitura: uma linha gravada com a medição falha não libera a montagem
+            reason = "a medição do som do trecho falhou quando o ajuste foi gravado: confira de novo"
         else:
             risks, _ = clip_edits.edit_risks(norm, lines, default_out_us=default_out_us, sound_status=sound_status,
                                              measure=clip_edits.row_measure(cur))  # fmt: skip

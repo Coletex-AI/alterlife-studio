@@ -371,3 +371,83 @@ describe("Montagem fina na seção Montagem", () => {
     expect(screen.getByTestId("final-mp4")).toHaveTextContent("arquivo alterado");
   });
 });
+
+// ---------------------------------------------------------------- MF-I2 (revisão 1d6a68b): trocar de cena com o painel aberto
+
+describe("Trocar de cena com o painel aberto (MF-I2)", () => {
+  function duas(b2: Partial<TimelineClip> = {}) {
+    return timeline({
+      clips: [
+        clip({ edit: edicao(), edits: [edicao()], gain_db: -3, gain_applied: true }),
+        clip({ block_id: "b2", block_position: 2, block_title: "Cena 2", result_id: "r2", timeline_start_us: 4_300_000, ...b2 }),
+      ],
+    });
+  }
+
+  it("A → B com ajuste: carrega os valores de B, não os de A", async () => {
+    const b2 = edicao({ id: "e2", block_id: "b2", in_frame: 30, out_frame: 120, source_in_us: 1_000_000, source_out_us: 4_000_000, gain_db: -6 });
+    vi.spyOn(api, "getTimeline").mockResolvedValue(duas({ edit: b2, edits: [b2], gain_db: -6, gain_applied: true }));
+    vi.spyOn(api, "checkClipEdit").mockResolvedValue(conferencia());
+    const user = userEvent.setup();
+    renderStudio(<Harness />);
+    const buttons = await screen.findAllByRole("button", { name: "Ajustar corte e volume" });
+    await user.click(buttons[0]!);
+    expect(screen.getByLabelText(/Entrada \(s\)/)).toHaveValue("0,40");
+    await user.click(screen.getAllByRole("button", { name: /Ajustar corte e volume|abertos abaixo/ })[1]!);
+    expect(screen.getByTestId("clip-edit-box")).toHaveTextContent("cena 02");
+    expect(screen.getByLabelText(/Entrada \(s\)/)).toHaveValue("1,00");
+    expect(screen.getByLabelText(/Saída \(s\)/)).toHaveValue("4,00");
+    expect(screen.getByLabelText(/Volume do clipe/)).toHaveValue("-6");
+  });
+
+  it("A → B sem ajuste: campos no padrão de B e sem a nota de A; nada de A é enviado para B", async () => {
+    vi.spyOn(api, "getTimeline").mockResolvedValue(duas());
+    const check = vi.spyOn(api, "checkClipEdit").mockResolvedValue(conferencia());
+    const edit = vi.spyOn(api, "editTimelineClip").mockResolvedValue(timeline());
+    const user = userEvent.setup();
+    renderStudio(<Harness />);
+    const buttons = await screen.findAllByRole("button", { name: "Ajustar corte e volume" });
+    await user.click(buttons[0]!);
+    await user.type(screen.getByLabelText(/Nota do ajuste/), "Conferi a cena A");
+    await user.click(screen.getAllByRole("button", { name: /Ajustar corte e volume|abertos abaixo/ })[1]!);
+    expect(screen.getByLabelText(/Entrada \(s\)/)).toHaveValue("");
+    expect(screen.getByLabelText(/Saída \(s\)/)).toHaveValue("");
+    expect(screen.getByLabelText(/Volume do clipe/)).toHaveValue("0");
+    expect(screen.getByLabelText(/Nota do ajuste/)).toHaveValue("");
+    await new Promise((r) => setTimeout(r, 400));
+    expect(check.mock.calls.filter(([, block]) => block === "b2")).toEqual([]); // B no padrão: nada a conferir
+    expect(edit).not.toHaveBeenCalled();
+  });
+
+  it("fechar e reabrir a mesma cena recomeça do que está gravado", async () => {
+    vi.spyOn(api, "getTimeline").mockResolvedValue(duas());
+    vi.spyOn(api, "checkClipEdit").mockResolvedValue(conferencia());
+    const user = userEvent.setup();
+    renderStudio(<Harness />);
+    await user.click((await screen.findAllByRole("button", { name: "Ajustar corte e volume" }))[0]!);
+    await digitar(user, /Saída \(s\)/, "3,0");
+    await user.type(screen.getByLabelText(/Nota do ajuste/), "rascunho");
+    await user.click(screen.getByRole("button", { name: "Fechar corte e volume" }));
+    await user.click((await screen.findAllByRole("button", { name: "Ajustar corte e volume" }))[0]!);
+    expect(screen.getByLabelText(/Saída \(s\)/)).toHaveValue("4,70");
+    expect(screen.getByLabelText(/Nota do ajuste/)).toHaveValue("");
+  });
+
+  it("resposta atrasada da conferência de A não aparece no painel de B", async () => {
+    const pending: Array<(value: ClipEditCheck) => void> = [];
+    vi.spyOn(api, "getTimeline").mockResolvedValue(duas());
+    vi.spyOn(api, "checkClipEdit").mockImplementation(() => new Promise((resolve) => pending.push(resolve)));
+    const user = userEvent.setup();
+    renderStudio(<Harness />);
+    await user.click((await screen.findAllByRole("button", { name: "Ajustar corte e volume" }))[0]!);
+    await digitar(user, /Saída \(s\)/, "4,6");
+    await waitFor(() => expect(pending.length).toBeGreaterThan(0));
+    await user.click(screen.getAllByRole("button", { name: /Ajustar corte e volume|abertos abaixo/ })[1]!);
+    pending.forEach((resolve) => resolve(conferencia({ risks: [FALA], out_frame: 138 })));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.getByTestId("clip-edit-box")).toHaveTextContent("cena 02");
+    expect(screen.queryByTestId("clip-edit-range")).toBeNull();
+    expect(screen.queryByTestId("clip-edit-risks")).toBeNull();
+    expect(salvar()).toBeDisabled();
+  });
+});

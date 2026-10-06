@@ -264,6 +264,7 @@ export function AssemblySection({ projectId, timeline }: { projectId: string; ti
               Corte e volume · cena {pad(target.block_position)} · {target.block_title}
             </h4>
             <ClipEditPanel
+              key={target.block_id} // MF-I2: rascunho por cena; trocar de cena recomeça do que está gravado nela
               projectId={projectId}
               clip={target}
               timelineSha256={data.timeline_sha256}

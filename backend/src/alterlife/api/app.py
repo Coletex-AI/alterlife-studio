@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import math
 import mimetypes
 import platform
 import re
@@ -527,7 +528,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(_: Request, exc: RequestValidationError) -> JSONResponse:
-        errors = jsonable_encoder(exc.errors(), custom_encoder={Exception: str})
+        # MF-I4: o valor recebido pode ser NaN/infinito (JSON aceita), e o JSON da resposta não: vira texto.
+        errors = jsonable_encoder(
+            exc.errors(), custom_encoder={Exception: str, float: lambda v: v if math.isfinite(v) else str(v)}
+        )
         first = errors[0] if errors else {}
         where = ".".join(str(p) for p in first.get("loc", [])[1:])
         message = str(first.get("msg", "Dados inválidos.")).removeprefix("Value error, ")

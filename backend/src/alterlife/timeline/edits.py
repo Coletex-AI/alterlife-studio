@@ -104,7 +104,9 @@ class EditInputs:
 
 
 def gain_tenths(gain_db: float) -> int | None:
-    """Décimos de dB, ou None se não for múltiplo de 0,5 dB na faixa."""
+    """Décimos de dB, ou None se não for múltiplo de 0,5 dB na faixa (inclusive não finito ou enorme: MF-I4)."""
+    if not math.isfinite(gain_db) or not GAIN_MIN_TENTHS_DB / 10 <= gain_db <= GAIN_MAX_TENTHS_DB / 10:
+        return None
     tenths = round(gain_db * 10)
     if abs(gain_db * 10 - tenths) > 1e-6 or tenths % GAIN_STEP_TENTHS_DB:
         return None
@@ -241,6 +243,31 @@ def edit_risks(
     if in_us > 0 or out_us < default_out_us:
         notices.append(ACTION_NOTICE)
     return risks, notices
+
+
+MEASURE_FAILED = (
+    "A medição do som do trecho falhou: não dá para saber se o corte retira som (a falta de medição não conta como "
+    "silêncio). Meça de novo; o volume sem corte e voltar ao padrão continuam possíveis."
+)
+
+
+def sound_measure_problem(
+    norm: Norm, *, clip_us: int, sound_status: str | None, measure: IntervalMeasure | None
+) -> str | None:
+    """MF-I1: num clipe ``som_ate``, um corte que retira algo do clipe depende do envelope (som retirado do começo e do
+    fim até o fim do arquivo); sem ele, recusa — a falta de medição nunca vira “sem som retirado”."""
+    if not norm.cut or sound_status != "som_ate":
+        return None
+    if norm.in_frame == 0 and norm.out_frame >= max_frame(clip_us):
+        return None
+    if (
+        measure is None
+        or measure.reason is not None
+        or measure.head_sound_us is None
+        or measure.tail_sound_us is None
+    ):
+        return MEASURE_FAILED
+    return None
 
 
 def proposal_sha256(

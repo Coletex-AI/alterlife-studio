@@ -180,7 +180,10 @@ class ClipEditProposal(BaseModel):
 
     source_in_us: int | None = Field(default=None, description="Ausente = 0 (ou sem corte, se os dois faltarem).")
     source_out_us: int | None = Field(default=None, description="Ausente = o fim usado hoje.")
-    gain_db: float = Field(default=0.0, description="Múltiplo de 0,5, de −24 a +12; 0 = neutro.")
+    # MF-I4: finito e na faixa ANTES de qualquer conta (1e308, 1e400, NaN → 422 de validação, nunca 500)
+    gain_db: float = Field(
+        default=0.0, ge=-24.0, le=12.0, allow_inf_nan=False, description="Múltiplo de 0,5, de −24 a +12; 0 = neutro."
+    )
 
 
 class ClipEditIn(ClipEditProposal):

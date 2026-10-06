@@ -101,6 +101,11 @@ def _assess(
         return None, problems, [], [], None
     peak = measure.peak_dbfs if measure else None
     problems += edits.gain_problems(norm.gain_tenths_db, peak, has_audio=state.has_audio, policy=state.policy)
+    failed = edits.sound_measure_problem(
+        norm, clip_us=inputs.clip_duration_us, sound_status=state.sound_status, measure=measure
+    )
+    if failed:  # MF-I1: medição falha não vira “sem som retirado”
+        problems.append(("measure_failed", failed))
     risks, notices = edits.edit_risks(
         norm,
         state.lines,
