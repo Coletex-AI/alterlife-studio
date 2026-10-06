@@ -55,8 +55,10 @@ Registro: `entrega-claude/frentes/claude-terminal/refacao-c10-2026-10-06/REGISTR
   linha de base guarda `…/video/<id>` e o resultado vem como `…/image/<id>`; com texto idêntico, o histórico “confere”.
   `28116cdf` rejeitado com o motivo; `2fa502d4` intacta, sem decisão, fora da montagem.
 - O vídeo novo está só no Flow; sem reenvio. **Teste sem resultado; nada concluído sobre a quantidade de imagens.**
-- **Próximo (Coletex):** trazer o vídeo novo pela importação do estúdio (baixado do Flow), ou corrigir a fila antes
-  (recorte de produto), ou deixar a C10 para depois.
+- **Decisão de Coletex (06/10):** o Codex confirmou o defeito e passou a correção (identificação dos resultados e
+  recuperação sem reenvio) ao ClaudeOMP. **Em espera** até a revisão e a integração desse recorte; depois, recuperar o
+  vídeo do envio já aceito sem novo Enter nem créditos. Sem nova tentativa da C10 e sem C11/C01/C12; C06 provisória.
+  **92 créditos = contabilização conservadora** (cobrança efetiva não auditada). Teste dos dois anexos inconclusivo.
 
 ### PILOTO “O bolo da mãe” — lote 3: C06 em uso provisório; C10 com divergência importante; C11 não enviada (06/10/2026)
 
