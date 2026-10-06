@@ -44,6 +44,14 @@ dispositivo registrados como limitações).
 
 ## Etapa atual
 
+### Pesquisa de direção e próxima etapa depois do piloto — 06/10/2026 (Codex)
+
+Coletex enviou seis repositórios. Codex examinou documentação e trechos de código em versões fixadas, sem instalação ou execução. Parecer em `entrega-claude/AVALIACAO-REPOSITORIOS-DIRECAO-E-PROXIMA-ETAPA-2026-10-06.md`, fora do repositório do produto; fontes públicas e hashes em `entrega-claude/pesquisa-direcao-repos-2026-10-06/`.
+
+Recomendação: primeiro definir acabamento nativo (cortes de entrada/saída e ganho por cena) para as sobras observadas e o volume da C04; em paralelo, adaptar direção de `director`/`ai-media-generator`, com continuidade espacial de ViMax e referências de análise do OpenMontage. Futuro laboratório comparativo em três casos curtos, antes de outra produção completa ou compra. Foram encontrados limites reais: tabela de áudio desatualizada, controles de câmera que compõem texto e código atual não publicado continuamente pelo BigBanana.
+
+Somente pesquisa e proposta. Nenhuma tarefa externa enviada, feature implementada, skill instalada, Flow operado, crédito gasto ou aprovação nativa alterada. Aceite geral do piloto preservado; 132 créditos continuam conservadores. Não muda a contagem de entregas do plano visual.
+
 ### Coletex aceitou o piloto completo no geral — 06/10/2026
 
 Feedback: “Ficou bacana” / “Eu gostei do resultado até o momento”; alcance confirmado como “Gostei do vídeo inteiro”. Aceite geral do MP4 62 s, SHA `fc6ef3fa…`, com ressalva de finais de alguns planos sobrando, sem cenas/tempos indicados. Fonte: `entrega-claude/ACEITE-GERAL-PILOTO-COMPLETO-2026-10-06.md`. Não equivale a confirmação individual de texto/voz/lip sync; C01/C06/C11/C12 estavam provisórias na entrega e não receberam escrita nativa nesta revisão.
