@@ -44,6 +44,14 @@ dispositivo registrados como limitações).
 
 ## Etapa atual
 
+### Ordem de construção pós-piloto e pesquisa Flow2API — 06/10/2026 (Codex)
+
+Coletex pediu avaliar o plano completo e trouxe Token Updater/flow2api. Pesquisa em documentos e código público fixados, sem instalação/execução, sessão real, Flow ou gasto. [Recomendação versionada](planejamento/proxima-entrega-pos-piloto-2026-10-06.md); relatório e fontes em `entrega-claude/AVALIACAO-FLOW2API-E-ORDEM-DE-CONSTRUCAO-2026-10-06.md` e `entrega-claude/pesquisa-flow2api-2026-10-06/`.
+
+Próximo recorte recomendado: acabamento nativo (entrada/saída e ganho por cena), depois avaliação/correção audiovisual e direção/skills ensaiadas. Instalação limpa pode seguir em paralelo. Flow2API fica como pesquisa de transporte alternativo: fork já traz extensão; sincroniza sessão e possui tentativas/fallback que precisam preservar nossa procura sem reenvio. Não substituiu a fila existente. Colab de geração permanece restrito a imagens/assets pelo plano específico vigente; leitura Gemini é outra frente.
+
+Nenhuma nova tarefa enviada ou implementação autorizada nesta avaliação. Aceite geral do piloto, arquivos e 132 créditos conservadores preservados. Percentual de entregas inalterado.
+
 ### Pesquisa de direção e próxima etapa depois do piloto — 06/10/2026 (Codex)
 
 Coletex enviou seis repositórios. Codex examinou documentação e trechos de código em versões fixadas, sem instalação ou execução. Parecer em `entrega-claude/AVALIACAO-REPOSITORIOS-DIRECAO-E-PROXIMA-ETAPA-2026-10-06.md`, fora do repositório do produto; fontes públicas e hashes em `entrega-claude/pesquisa-direcao-repos-2026-10-06/`.
