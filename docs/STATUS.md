@@ -36,6 +36,17 @@ dispositivo registrados como limitações).
 
 ## Etapa atual
 
+### PILOTO “O bolo da mãe” — C08 aprovada; próximo lote preparado, aguarda decisão de Coletex (06/10/2026)
+
+- **C08** (refação `f2257fc1`): revisão **concluída** com a aprovação geral de Coletex (“Gostei da C08 nova…”),
+  registrada pelo agente; fala e sincronia com ressalva; ressalva de continuidade do salão preservada. Sem refação.
+- **Aprovadas:** C02, C03, C04, C05, C07, C08, C09. **Gasto: 62 créditos.**
+- **Preparo sem Flow** das 5 restantes (C01, C06, C10, C11, C12; todas 6 s, 10 créditos cada pela tabela): F2-07 sem
+  divergência; roteiros aprovados pelo agente com “Quadro inicial” (rostos visíveis, bolo liso com o vão) e imagens do
+  vídeo escolhidas. Proposta: lote 3 = C06, C10, C11 (30 → 92); lote 4 = C01, C12 (20 → 112).
+  `entrega-claude/frentes/claude-terminal/lote3-preparo-2026-10-06/PROPOSTA-LOTE3.md`.
+- **Próximo:** decisão de Coletex sobre as cenas e o custo antes de qualquer envio (inclusive dos quadros).
+
 ### PILOTO “O bolo da mãe” — C05/C09 concluídas; refação da C08 (1 tentativa, 7 créditos) em uso provisório; aguarda avaliação (06/10/2026)
 
 **Origem:** `entrega-claude/RETOMADA-CLAUDE-TERMINAL-REFACAO-C08-2026-10-06.md` e a autorização de Coletex (“uma
