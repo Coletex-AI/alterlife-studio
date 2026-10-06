@@ -119,8 +119,21 @@ def estado(db, store, project_id: str, tmp_path: Path) -> tuple[dict, str, str]:
         "duration_us": timeline.duration_us,
         "complete": timeline.complete,
         "issues": [[i.kind, i.severity, i.block_position, i.message] for i in timeline.issues],
-        "clips": [[c.block_position, c.timeline_start_us, c.timeline_end_us, c.source_in_us, c.source_out_us,
-                   c.fill_us, c.trimmed_us, c.fill_mode, c.audio_policy, c.status] for c in timeline.clips],  # fmt: skip
+        "clips": [
+            [
+                c.block_position,
+                c.timeline_start_us,
+                c.timeline_end_us,
+                c.source_in_us,
+                c.source_out_us,
+                c.fill_us,
+                c.trimmed_us,
+                c.fill_mode,
+                c.audio_policy,
+                c.status,
+            ]
+            for c in timeline.clips
+        ],  # fmt: skip
         "snapshot_doc": doc,
         "args": args,
     }

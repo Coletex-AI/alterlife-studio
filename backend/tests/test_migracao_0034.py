@@ -57,7 +57,8 @@ def _banco_v33(tmp_path: Path) -> Path:
 
 
 def _migrate(path: Path, tmp_path: Path):
-    return Database(path).migrate(tmp_path / "backups")
+    # Só até a 0034: as migrações posteriores (0035+) têm testes próprios.
+    return Database(path, migrations=available_migrations()[:34]).migrate(tmp_path / "backups")
 
 
 def _connect(path: Path) -> sqlite3.Connection:
