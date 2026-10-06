@@ -88,8 +88,10 @@ que o usuário revisa na interface do estúdio.
 - Separe observação (o que se vê/ouve) de inferência (narrative_inference) e registre dúvidas em
   uncertainty_notes.
 - Sons anotados (riso, música...) são separados das falas: não os escreva dentro do texto das falas.
-- Montagem: get_assembly só lê (linha do tempo, medições, decisões, snapshot e saídas). Decidir por bloco, marcar
-  final e exportar ficam na interface ou na instância de agente do estúdio; aqui não há ferramenta para isso.
+- Montagem: get_assembly só lê (linha do tempo, medições, decisões, cortes e volume por cena, snapshot e saídas).
+  check_clip_edit confere um corte/volume proposto sem gravar (mede o trecho; riscos e impressão da proposta).
+  Decidir por bloco, gravar ou desfazer corte/volume, marcar final e exportar ficam na interface ou na instância de
+  agente do estúdio (REST, actor_kind = agent); aqui não há ferramenta para isso.
 - Ficha dramática: leia get_character_profiles e envie em sources_read as current_sources como vieram (revisão,
   estado e decisão). Se uma fonte mudar antes de gravar, mesmo só de estado, nada é gravado: releia e proponha.
 - {DATA_NOTE}
@@ -670,8 +672,47 @@ def build_server(
             "timeline": _dump(timeline),
             "export": _dump(eligibility),
             "limits": (
-                "Este MCP não renderiza, não decide e não marca final. Decidir por bloco, marcar final, exportar o MP4 "
-                "e medir de novo exigem a interface ou a instância de agente do estúdio (REST, actor_kind = agent)."
+                "Este MCP não renderiza, não decide e não marca final. Decidir por bloco, gravar ou desfazer corte e "
+                "volume por cena, marcar final, exportar o MP4 e medir de novo exigem a interface ou a instância de "
+                "agente do estúdio (REST, actor_kind = agent); check_clip_edit só confere."
+            ),
+            "note": DATA_NOTE,
+        }
+
+    @server.tool(
+        title="Conferir corte e volume de uma cena",
+        description=(
+            "Obra autoral: confere um corte de entrada/saída (µs, arredondados a quadros de 30 fps) e/ou um ganho (dB, "
+            "passos de 0,5, de −24 a +12) para uma cena, SEM GRAVAR. Mede o trecho (pico de amostra — não é true peak "
+            "— e som por energia, que não reconhece fala) e devolve limites, teto do ganho para aumento, riscos que "
+            "exigiriam confirmação com nota, avisos e a impressão da proposta. Gravar fica na interface ou na "
+            "instância de agente (REST)."
+        ),
+        annotations=READ_ONLY,
+    )
+    def check_clip_edit(
+        project_id: str,
+        block_id: str,
+        source_in_us: Annotated[int | None, Field(description="Entrada no clipe, em µs (omitido = 0).")] = None,
+        source_out_us: Annotated[int | None, Field(description="Saída no clipe, em µs (omitido = o fim usado).")] = None,
+        gain_db: Annotated[float, Field(description="Ganho em dB, múltiplo de 0,5 (0 = neutro).")] = 0.0,
+    ) -> dict[str, Any]:
+        from ..domain.assembly import ClipEditProposal  # noqa: PLC0415
+        from ..timeline import edit_service  # noqa: PLC0415
+
+        try:
+            proposal = ClipEditProposal(source_in_us=source_in_us, source_out_us=source_out_us, gain_db=gain_db)
+            check = edit_service.check_clip_edit(db, store, settings, project_id, block_id, proposal)
+        except ValidationError as exc:
+            raise ToolError(f"Proposta inválida: {exc.errors()[0].get('msg')}") from exc
+        except DomainError as exc:
+            raise _fail(exc) from exc
+        return {
+            "check": _dump(check),
+            "limits": (
+                "Só confere: não grava, não renderiza e não aprova. Para gravar, a interface ou a instância de agente "
+                "(REST, actor_kind = agent) mandam o proposal_sha256 desta conferência, com os riscos confirmados e "
+                "nota quando houver."
             ),
             "note": DATA_NOTE,
         }
@@ -1205,6 +1246,7 @@ TOOL_NAMES = (
     "get_frame",
     "list_direction_notes",
     "get_assembly",
+    "check_clip_edit",
     "get_job",
     "list_jobs",
     "propose_storyboard_patch",
