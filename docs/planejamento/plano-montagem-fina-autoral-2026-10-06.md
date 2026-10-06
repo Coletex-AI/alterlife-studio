@@ -1,0 +1,872 @@
+# Montagem fina autoral — corte de entrada/saída e ganho por cena — plano (06/10/2026)
+
+> **Para quem executar:** use `superpowers:executing-plans` (ou `superpowers:subagent-driven-development`) tarefa por
+> tarefa, num worktree criado com `superpowers:using-git-worktrees`. Os passos usam caixas (`- [ ]`). TDD: cada teste
+> nomeado é escrito antes do código e visto falhando.
+
+**Estado:** só desenho e plano. **Não implementado e sem autorização de execução.** Não há ramo, worktree, migração,
+serviço, render, geração nem Flow. Aguarda a revisão do Codex.
+
+**Base:** `main` em `1bc1483` (registro documental da retomada sobre `b381423`). Banco principal na v34. Piloto
+“O bolo da mãe” (`270a0139…`) entregue e aceito no geral; preservado.
+
+**Origem:** `entrega-claude/RETOMADA-CLAUDE-TERMINAL-MONTAGEM-FINA-2026-10-06.md` (8 pontos e ensaio) e
+`docs/planejamento/proxima-entrega-pos-piloto-2026-10-06.md` (sequência pós-piloto, item 1).
+
+**Objetivo:** em cada cena de vídeo de uma obra autoral, escolher a entrada, a saída e o ganho do áudio. A prévia, a
+marcação final, o MP4 final e o pacote CapCut saem com essas escolhas, reaproveitando os clipes aprovados, sem Flow e
+sem geração. Os projetos com vídeo de origem continuam exatamente como hoje.
+
+**Arquitetura (resumo):**
+- **Ajuste de montagem** é uma linha nova, com histórico, numa tabela própria (`timeline_clip_edits`). Fica presa à
+  cena estável (bloco), ao resultado exato (id, revisão, hash) e ao conteúdo da cena. Não toca roteiro, falas, prompts,
+  resultados nem aprovações.
+- **A linha do tempo autoral** passa a posicionar as cenas pela **duração montada** (o trecho escolhido). Mostra lado
+  a lado três durações: planejada, da fonte e montada. Reaproveita `source_in_us`, `source_out_us` e `trimmed_us`, que
+  já existem; não há segunda linha do tempo.
+- **Um único filtro do FFmpeg** (`montage_args`) aplica o corte (vídeo e áudio, mesmo intervalo, grade de 30 quadros
+  por segundo) e o ganho (`volume=…dB`). Prévia e MP4 final mudam só o perfil, como hoje.
+- **Validade:** o ajuste aplicado entra no hash da linha do tempo e no snapshot **só quando existe**. Sem ajuste, os
+  hashes, o snapshot e os argumentos do FFmpeg ficam idênticos aos de hoje, e o MP4 aceito do piloto continua atual.
+- **Migração 0035:** necessária (tabela nova e coluna `cut_key` nas decisões por bloco).
+
+**Tecnologia:** Python 3.14, FastAPI, SQLite e FFmpeg/FFprobe (Gyan 8.1, Chocolatey); React 19 e Vitest; SDK MCP;
+Playwright 1.63 no ensaio.
+
+## Restrições globais
+
+- Interface em português do Brasil, identidade Dramatika, temas claro e escuro, 1440 px e 390 px.
+- **Projetos com vídeo de origem idênticos:** mesmo hash da linha do tempo, mesmos conflitos, mesmos argumentos da
+  prévia (`tests/dados/previa_argumentos_ouro.json`) e mesma regra de “atual”. Neles, o ajuste é recusado
+  (`not_authored`).
+- **Obra autoral sem ajuste idêntica:** mesmo `timeline_sha256`, mesmo snapshot e mesmos argumentos. No piloto:
+  `6b50c577…a5b042` e `7efeb751…ba23e6da`, com a marcação `ee641eec` e o MP4 `e0b2e05d` atuais.
+- **Ajuste ≠ roteiro.** Duração planejada, falas, prompts, resultados e aprovações não mudam. Encurtar o trecho
+  exibido não invalida a aprovação da geração.
+- **Nenhum corte automático.** O estúdio mede, avisa e grava o que alguém escolheu, com autoria. Energia não reconhece
+  fala; silêncio não quer dizer sobra.
+- **Sem voz nova, trilha, normalização automática, limitador ou tratamento externo** nesta entrega.
+- **Pacote CapCut continua “pacote”, não draft.** Sem integração nova com Elton ou CapCut.
+- **Sem geração, Flow, API paga ou publicação.** Ensaio com clipes sintéticos do FFmpeg, numa cópia nova na 8797.
+- **Nada sintético no principal.** O worktree nunca abre o banco real: o servidor do ensaio sobe com
+  `ALTERLIFE_DATA_DIR` apontando para a cópia, nunca pelo `start.ps1` (a aplicação migra o banco ao abrir:
+  `api/app.py:382`, `db.migrate`).
+- Formatar com ruff só os arquivos tocados; no frontend, não rodar Prettier em arquivo inteiro. Python com `\` vai por
+  Edit/Write, nunca por heredoc.
+- Registrar o método em `docs/metodo-execucao-e-skills/projetos/montagem-fina-autoral.md`.
+
+## O que o código já tem (lido em `1bc1483`)
+
+| Peça | Hoje | O que reaproveita / o que falta |
+|---|---|---|
+| `domain/assembly.py` `TimelineClip` | `source_in_us` (sempre 0), `source_out_us`, `fill_us`, `trimmed_us`, `fill_mode`, `audio_policy`, `decisions` | Reaproveita os campos. Faltam: duração planejada e montada, ganho, ajuste aplicado e histórico |
+| `timeline/authored.py` `build_authored_timeline` | Posição = `block.source_start_us` (planejada). `used = min(clipe, planejada)`. Curto pede preencher; longo corta no fim com `trimmed`; som além do fim é `speech_cut` | Posição passa a ser a soma das durações montadas. Ramo novo para cena com corte. O ramo sem corte fica igual |
+| `timeline/decisions.py` | Decisões presas a `DecisionInputs` (MF4), nunca apagadas | Falta a identidade do corte (`cut_key`) nos insumos |
+| `timeline/snapshot.py` | Documento canônico; `SNAPSHOT_VERSION = 1` entra na regra de “atual” | **Subir a versão desatualizaria o MP4 aceito do piloto.** Por isso, campos condicionais (R-MF-6) |
+| `exports/ffmpeg.py` `montage_args` | Vídeo: `trim=end=out` antes do `fit` (que tem `fps=30`). Áudio: `atrim=end=out`. Não há início nem `volume` | Para cena com ajuste: `fit` → `trim=start:end`; `atrim=start:end`; `volume=…dB`. Sem ajuste, a mesma string de hoje |
+| `timeline/outputs.py`, `final_export.py`, `jobs.py` | Prévia e MP4 autorais pelo snapshot; `prepare` congela e confere hashes (F2-I1); cinco passos com Retomar | Nada novo no mecanismo. O snapshot carrega o ajuste, e o resto segue |
+| `exports/capcut.py` | `tempos.csv` com início, fim e “usar até”; manifesto já tem `source_in_us`; `check_package` compara `source_out_us` | Faltam entrada e ganho no CSV e na conferência; `falas.srt` nos tempos montados |
+| `mcp/server.py` | `get_assembly` só lê; não há ferramenta para gravar na montagem | Ferramenta nova só de leitura `check_clip_edit`; gravar continua na interface ou na instância de agente |
+| `AssemblySection.tsx` (777 linhas) | `AuthoredClipRow` e `BlockDecisions` | Painel novo em arquivo próprio (`ClipEditPanel.tsx`) |
+| `authored/materialize.py` | Reordenar = `retimed` (mesmo bloco); retirar = `deleted`; a mesma chave reaparecendo vira **bloco novo** | Remover e reinserir não traz o ajuste antigo; reordenar o preserva |
+| `production/audio_measure.py`, `analysis/audio.py` | `SoundMeasure` guarda só o fim do som (`som_ate`); `extract_wav` e `envelope` (janelas de 50 ms) | Medição do trecho (início e fim retirados e pico) feita na conferência do ajuste, sem mudar `SoundMeasure` |
+
+## Evidência do piloto (só leitura, sem escrita)
+
+Fontes: `GET /api/projects/270a0139…/timeline` na 8742 e `studio.sqlite3` aberto com `mode=ro`. `user_version` = 34.
+Nenhuma decisão por bloco (`timeline_block_decisions` vazio), nenhuma escolha de áudio, marcação `ee641eec` e MP4
+`e0b2e05d` com o snapshot `7efeb751…`, ambos atuais.
+
+| Cena | Planejada | Clipe | Usado | Som medido (energia) | Revisão |
+|---|---|---|---|---|---|
+| C01 | 6,0 s | 6,016 s | 6,0 s | até 5,75 s | provisória |
+| C02 | 6,0 s | 6,016 s | 6,0 s | até 4,75 s | concluída |
+| C03 | 4,0 s | 4,01 s | 4,0 s | até 2,25 s | concluída |
+| C04 | 4,0 s | 4,01 s | 4,0 s | até 4,00 s (nível −27,7 LUFS na avaliação) | concluída |
+| C05 | 4,0 s | 4,01 s | 4,0 s | contínuo (sem fala planejada) | concluída |
+| C06 | 6,0 s | 6,016 s | 6,0 s | até 4,95 s | provisória |
+| C07 | 6,0 s | 6,016 s | 6,0 s | até 5,95 s | concluída |
+| C08–C09 | 4,0 s | 4,01 s | 4,0 s | até 4,00 s | concluída |
+| C10 | 6,0 s | 6,016 s | 6,0 s | até 4,45 s | concluída |
+| C11 | 6,0 s | 6,016 s | 6,0 s | até 6,00 s | provisória |
+| C12 | 6,0 s | 6,016 s | 6,0 s | até 5,25 s | provisória |
+
+Leitura: hoje a montagem nunca encurta uma cena. As sobras que Coletex notou só saem com um corte escolhido. O fim do
+som medido não é o fim da fala nem da ação (em C11, por exemplo, o abraço vem depois da fala).
+
+## Desenho
+
+### Contrato 1 — três durações e as posições da montagem
+
+- **Planejada** (`planned_duration_us`): do roteiro autoral aprovado (`block.source_end_us − source_start_us`). Não muda.
+- **Da fonte** (`clip_duration_us`): do resultado aprovado. Não muda.
+- **Montada** (`montage_duration_us`):
+  - **sem corte:** a de hoje, igual à planejada (cobre preenchimento e sobra);
+  - **com corte:** `source_out_us − source_in_us`, sem preenchimento. Cortar uma pausa é escolha editorial: o estúdio
+    não completa até a duração planejada.
+- **Posições:** `timeline_start_us` de cada cena = soma das durações montadas das anteriores, na ordem do roteiro.
+  `TimelineView.duration_us` = soma das montadas. Também passam a existir `TimelineView.planned_duration_us` e, por
+  clipe, `planned_start_us` e `planned_duration_us`. A checagem de cobertura (`coverage`) continua nos tempos
+  planejados.
+- Sem nenhum corte, as posições ficam iguais às planejadas, o que mantém hash e snapshot de hoje.
+- **Emendas:** são calculadas na ordem da montagem. Um corte que muda o fim de A ou o começo de B torna a passagem
+  A>B uma **emenda alterada pelo corte**: entra em `new_junctions` (`reason = "corte"`) e é confirmada no “Marcar como
+  final”, como as emendas novas de hoje (R-MF-5).
+- **Falas na montagem:** cada fala planejada da cena é levada para o tempo montado:
+  `início_montado = início_da_cena_montada + (início_relativo − source_in_us)`, limitado ao trecho. Fala inteira fora
+  do trecho sai do `falas.srt`, e a ficha do ajuste diz isso. O segmento no banco (texto, tempos planejados e
+  aprovação) não muda.
+
+### Contrato 2 — o corte: unidade, quadros e limites
+
+- **Unidade:** a API recebe e devolve µs (como o resto do estúdio). O banco guarda **quadros inteiros a 30 fps**
+  (`in_frame`, `out_frame`, `frame_rate = 30`), que é a grade da saída (`FPS = 30`). Assim, a imagem e o som cortam no
+  mesmo instante exato, e as durações somam sem deriva.
+- **Arredondamento:** para o quadro mais próximo; meio quadro arredonda para cima.
+
+  ```python
+  FRAME_RATE = 30
+
+  def frame_of(us: int) -> int:
+      return (us * FRAME_RATE + 500_000) // 1_000_000
+
+  def us_of(frame: int) -> int:
+      return (frame * 1_000_000 + FRAME_RATE // 2) // FRAME_RATE
+
+  def max_frame(clip_us: int) -> int:  # último quadro inteiro do clipe
+      return clip_us * FRAME_RATE // 1_000_000
+  ```
+
+  Exemplo do ensaio: 0,4 s → quadro 12 → 400 000 µs; 4,7 s → quadro 141 → 4 700 000 µs; trecho de 129 quadros, 4,3 s.
+- **Limites:** valem para o valor recebido **e** para o arredondado, como no X das decisões (−1 µs não pode virar 0 e
+  passar):
+  - `0 ≤ in`;
+  - `out ≤ duração do clipe`, e `out_frame ≤ max_frame(clipe)`;
+  - `out_frame − in_frame ≥ 15` (0,5 s);
+  - só um dos dois informado → o outro assume o padrão (`in` = 0; `out` = o fim usado hoje);
+  - nenhum dos dois → ajuste só de ganho, com o intervalo padrão (preenchimento e decisões continuam como hoje).
+- Recusas com `edit_invalid`: vazio, invertido, curto demais, fora do arquivo, valor negativo, imagem (cena de imagem
+  não tem corte) e cena sem vídeo aprovado utilizável (`edit_not_applicable`).
+- **Velocidade e sincronia:** o mesmo intervalo vale para imagem e som; não há `setpts` de escala nem `atempo`.
+- **Clipe curto, congelar e preto:** o corte nunca passa do fim do clipe. Com corte, não há preenchimento. A decisão de
+  preencher que já existir **deixa de se aplicar** enquanto o corte vigorar (o `cut_key` mudou). Voltar ao padrão a
+  faz valer de novo, porque os insumos voltam a ser os mesmos (Contrato 3).
+
+### Contrato 3 — persistência, histórico, validade e concorrência
+
+- **Tabela `timeline_clip_edits`** (só cresce; nunca apaga; só supera, uma vez). Cada linha guarda:
+  - `action`: `set` ou `restore`;
+  - quadros, ganho e nota;
+  - riscos confirmados e a medição do trecho;
+  - autoria (`actor` e `actor_kind`), `created_at`, `superseded_at` e `base_edit_id` (o ajuste que a pessoa viu);
+  - impressão dos insumos: `result_id`, `result_revision`, `result_sha256`, `clip_duration_us`, `block_duration_us`
+    e `content_sha256` (o mesmo `content_sha256` das decisões, com as falas e os tempos relativos).
+- **Ajuste vigente da cena** = a linha mais recente não superada.
+  - `restore` → sem ajuste.
+  - `set` → só se aplica se **todos** os insumos forem iguais aos de agora, o resultado estiver utilizável, os limites
+    valerem e os riscos recalculados forem exatamente os confirmados.
+  - Senão, fica **não aplicado**, com o motivo, e a cena usa o padrão. Aparece um aviso informativo
+    `edit_not_applied` com o botão “Usar estes valores no vídeo de agora”, que conferiria e gravaria um ajuste novo.
+- **Efeitos:**
+
+  | Mudança | Efeito no ajuste |
+  |---|---|
+  | Trocar o resultado aprovado | Não aplicado (“era de outro vídeo”). Um ajuste velho nunca se aplica sozinho ao arquivo novo |
+  | Aprovar ou revisar de novo o mesmo resultado | Não aplicado (a revisão mudou), como nas decisões (MF4) |
+  | Arquivo mudou no disco | Recusa na escrita (`input_changed`). No `prepare`, a F2-I1 recusa sem montar |
+  | Editar a cena ou uma fala no roteiro | Não aplicado (`content_sha256`) |
+  | Reordenar (retimed puro) | Continua valendo; as posições são recalculadas; as emendas mudam |
+  | Retirar a cena e reinserir a mesma chave | O materializador cria **bloco novo**: o ajuste antigo fica na história do bloco retirado |
+  | Mudar a política de áudio para mudo | O corte vale; o ganho fica gravado, mas “sem efeito: áudio do clipe mudo” (`gain_applied = false`) |
+
+- **Restaurar o padrão:** grava uma linha `restore`, com autoria, que supera a vigente. A montagem volta exatamente à
+  de antes (mesmo hash e mesmo snapshot). Reaplicar um ajuste antigo = carregar os valores dele no painel e gravar uma
+  linha `set` nova, com conferência nova.
+- **Concorrência (como `decide_block`):** a escrita recebe `expected_timeline_sha256` e `base_edit_id`. Dentro da
+  transação, refaz a linha do tempo e confere os dois (`RevisionConflict`, nada gravado). Antes da transação,
+  confere o hash do arquivo aprovado no disco (o da F2-I1) e mede o trecho; dentro dela, confirma que o resultado
+  medido ainda é o aprovado.
+- **Decisões por bloco (`DecisionInputs`):** ganham `cut_key` (`"12-141"` ou nulo). As linhas antigas ficam com nulo,
+  igual ao “sem corte” de agora, e continuam valendo. Com corte:
+  - `fill_freeze`, `fill_black` e `not_speech_after` não se aplicam (escrita recusada com `decision_not_applicable`:
+    o som retirado é confirmado no próprio corte);
+  - `speech_checked` continua o mecanismo para som contínuo ou não medido com fala planejada, mas **precisa ser
+    renovada** quando o corte muda (R-MF-4);
+  - o ganho não entra no `cut_key`: ajustar só o volume não renova decisão nenhuma.
+
+### Contrato 4 — proteção de fala e ação
+
+A conferência (`check`) e a escrita calculam, a partir do ajuste proposto:
+- **tempo usado:** entrada, saída, montada, retirado do começo e do fim;
+- **riscos que exigem confirmação** (chave exata + nota obrigatória de 1 a 500 caracteres):
+  - `fala:<line_key>` — uma fala **planejada** da cena (tempo relativo do roteiro) começa antes da entrada ou termina
+    depois da saída. A mensagem diz que o tempo é planejado e que o clipe pode não segui-lo;
+  - `som:inicio` / `som:fim` — **som medido por energia** (trechos de pelo menos 100 ms acima do limiar da medição do
+    clipe) dentro da parte retirada. Só para clipe com medição `som_ate`. Com `continuo`, `nao_medido`, `muda` ou
+    `sem_trilha`, a energia não diz nada útil; nesses casos vale o Contrato 3 (`speech_checked` renovada).
+- **avisos sem confirmação:**
+  - fala planejada a menos de 200 ms de uma borda;
+  - “ações e reações não são medidas: assista à cena na prévia antes de gravar”, sempre que algo é retirado.
+- A escrita exige `acknowledged_risks` **igual** à lista calculada; senão, `risks_not_confirmed` com a lista, e nada é
+  gravado. Ajuste sem risco não pede confirmação: não há microaprovação além da escolha do próprio corte.
+- **Continua valendo:** `no_audio`, `speech_unmeasured`, `new_junction` (ordem), `image_still` e as decisões de
+  cenas sem corte.
+- **Não se aplica com corte:** `short`, `filled`, `speech_uncovered`, `speech_cut`, `sound_declared` e `trimmed`.
+  Ficam no lugar `edited` (informativo: trecho, durações, riscos confirmados com nota e autoria) e, quando a passagem
+  muda, a emenda alterada pelo corte.
+- Nenhum texto diz que a análise comprova fala inteira. Testes sintéticos validam o mecanismo, não arte nem lip sync.
+
+### Contrato 5 — ganho de áudio reversível
+
+- **Unidade e faixa:** dB, de −24 a +12, em passos de 0,5 dB. Fica guardado em décimos (`gain_tenths_db`, de −240 a
+  120, múltiplo de 5), para não haver ponto flutuante nos hashes. Justificativa:
+  - +12 dB cobre a C04 (−27,7 LUFS) até a faixa usual de fala no celular, sem levantar demais o ruído de fundo;
+  - −24 dB atenua um clipe alto; abaixo disso, use mudo;
+  - 0,5 dB fica abaixo da menor diferença perceptível (cerca de 1 dB).
+- **Neutro:** 0 dB não emite filtro nenhum. Gravar “sem corte e 0 dB” equivale ao padrão: o servidor grava como
+  `restore` se houver ajuste vigente; senão, não grava nada (`no_change`).
+- **Saturação:** o pico de amostra do trecho é medido (`volumedetect`, `max_volume`).
+  - Ganho máximo seguro = maior múltiplo de 0,5 dB com `pico + ganho ≤ −1,0 dBFS`, limitado a +12.
+  - Acima dele, a escrita é recusada (`gain_clips`), com o máximo na mensagem.
+  - Sem medição possível (FFmpeg ausente ou falha), ganho positivo é recusado (`gain_unmeasured`); negativo é aceito.
+  - Não há limitador nem normalização.
+- **Ganho e política:** só tem efeito com `preserve` e clipe com áudio. A escrita recusa ganho ≠ 0 em clipe sem
+  trilha ou com `mute` (`gain_not_applicable`). `generated` não existe na obra autoral. Nos projetos com vídeo, nada
+  disso entra nesta entrega.
+
+### Contrato 6 — uma montagem de referência
+
+- **A mesma linha do tempo** (ordem, intervalos, ganho e duração) alimenta a prévia, o trecho de prévia por cena, a
+  marcação final (snapshot), o MP4 final e o pacote CapCut. Não existe cálculo paralelo na interface: o painel lê os
+  números do servidor.
+- **FFmpeg, só para cena com ajuste aplicado** (sem ajuste, a mesma string de hoje):
+
+  ```python
+  # vídeo: CFR 30 fps primeiro (fit inclui fps=30), depois o corte por tempo, que cai exatamente num quadro
+  f"[{index}:v]{fit},trim=start={_sec(clip.source_in_us)}:end={_sec(clip.source_out_us)},"
+  f"setpts=PTS-STARTPTS,trim=duration={_sec(length)}[v{index}]"
+  # áudio: o mesmo intervalo; o ganho só quando aplicado e diferente de zero
+  gain = f",volume={clip.gain_db:.1f}dB" if clip.gain_applied and clip.gain_db else ""
+  f"[{index}:a:0]atrim=start={_sec(clip.source_in_us)}:end={_sec(clip.source_out_us)},asetpts=PTS-STARTPTS,"
+  f"aresample=48000,aformat=channel_layouts=stereo{gain},adelay=delays={delay}:all=1[g{index}]"
+  ```
+
+  O ajuste só de ganho (sem corte) mantém a cadeia de vídeo de hoje e acrescenta `volume` ao áudio.
+- **Pacote CapCut** (continua pacote, não draft):
+  - com algum ajuste vigente, `tempos.csv` ganha as colunas `entrada_do_clip_s` e `ganho_db`, e o LEIA-ME ganha o
+    passo “corte o clip entre `entrada_do_clip_s` e `usar_do_clip_s`; aplique `ganho_db` no volume do clip”;
+  - os arquivos de mídia continuam os aprovados, inteiros (o hash bate com o resultado);
+  - `falas.srt` sai nos tempos montados; o manifesto ganha `gain_tenths_db` e `edit_id` por clipe;
+  - `check_package` passa a comparar também `source_in_us` e o ganho (“o trecho usado do clip mudou”, “o ganho do clip
+    mudou”). Ajuste diferente nunca sai em silêncio;
+  - sem ajuste, o pacote é o de hoje.
+
+### Contrato 7 — validade e retomada
+
+- **Hash da linha do tempo autoral** (`authored._hash`): a lista `extra` de cada clipe ganha
+  `["edit", edit.id, in_us, out_us, gain_tenths_db, gain_applied]` **só quando há ajuste aplicado**.
+- **Snapshot:** o bloco ganha `"edit": {id, in_us, out_us, gain_tenths_db, gain_applied, acknowledged_risks}` **só
+  quando há ajuste aplicado**. As posições (`start_us`/`end_us`) e `duration_us` já são as montadas.
+  `SNAPSHOT_VERSION` continua 1 (R-MF-6). As emendas alteradas pelo corte entram em `junctions`.
+- **Saídas:**
+  - mudar ou restaurar um ajuste muda o snapshot: a prévia, a marcação e o MP4 anteriores ficam “desatualizados”, no
+    histórico e baixáveis;
+  - pedido velho → `stale_snapshot` sem arquivo;
+  - mudança durante o render → “mudou durante a montagem”, registrada com os insumos congelados;
+  - o arquivo aceito (`fc6ef3fa…`) nunca é substituído: cada MP4 tem nome pelo snapshot, e o registro é idempotente
+    pela tarefa.
+- **F2-I1:** o `prepare` continua conferindo o hash de cada arquivo aprovado antes de congelar. Os quadros e o ganho
+  vêm do snapshot congelado.
+- **Tarefas, interrupção, parcial e retomada:** sem mudança de mecanismo. Os testes de hoje continuam e ganham casos
+  com corte.
+
+### Contrato 8 — interface e agente
+
+- **Interface (Produção → Montagem, identidade de hoje):** na linha da cena autoral, o botão “Ajustar corte e volume”
+  abre o painel `ClipEditPanel` logo abaixo (largura total; em 390 px, empilhado). O painel tem:
+  - **Durações:** “Planejada 4,00 s · Clipe 4,01 s · Montada 3,20 s”.
+  - **Player do clipe aprovado** (`get_generation_result_content`) com “Marcar entrada aqui”, “Marcar saída aqui”,
+    “−1 quadro” e “+1 quadro”, campos em segundos com quadro, “Tocar o trecho” (entrada → saída, em laço) e “Tocar o
+    padrão” para comparar antes e depois.
+  - **Ganho:** seletor de −24 a +12 dB, com “máximo sem saturar: +X dB” vindo do `check`. A escuta no navegador usa
+    Web Audio (`GainNode`) e é rotulada “aproximação; a referência é a prévia”.
+  - **Riscos** do `check`: uma caixa por risco, com nota obrigatória, e avisos de ação e reação.
+  - **Botões:** “Salvar o ajuste” e “Voltar ao padrão”.
+  - **Depois de salvar:** “Prévia desta cena com as vizinhas” (`start_preview` com `block_ids` = anterior, esta e
+    próxima), a referência real.
+  - **Histórico de ajustes** com autoria, “vale / substituído / não aplicado: motivo” e “Usar estes valores”.
+  - A faixa da linha do tempo já cresce pela duração montada.
+  - Nada disso aparece em projeto com vídeo.
+- **Agente:**
+
+  | Ação | Interface | Instância de agente (REST, 8799, `actor_kind = agent`) | MCP (stdio) |
+  |---|---|---|---|
+  | Ler cortes, durações, validade, autoria | Painel | `GET /timeline` | `get_assembly` (já devolve o `TimelineView`) |
+  | Conferir uma proposta sem gravar | Painel (`check`) | `POST …/edit/check` | **`check_clip_edit`** (nova, só leitura) |
+  | Gravar ou restaurar | “Salvar” e “Voltar ao padrão” | `POST …/edit` | **não existe** |
+  | Prévia | Botões de prévia | `POST …/assembly/preview` | não existe |
+
+  - **Autoria efetiva:** `actor` = `ALTERLIFE_REVIEWER` da instância e `actor_kind` = tipo dela, gravados na linha e
+    no histórico; a interface mostra “(agente)”.
+  - O REST da instância de agente não é apresentado como MCP. O MCP continua sem escrita na montagem e sem permissão
+    nova.
+  - **Delegação:** o agente grava ajustes em cópias durante esta entrega. No piloto real, a escolha dos cortes é de
+    Coletex, ou de uma delegação nova e explícita. A delegação de conclusão do piloto não cobre recortar o vídeo
+    aceito.
+  - O agente segue as mesmas regras de risco da pessoa, sem aprovações extras.
+
+### Escolhas técnicas recomendadas (para a revisão do Codex)
+
+- **R-MF-1:** com corte, a cena dura o trecho escolhido, e as seguintes andam. Não há preenchimento até a planejada.
+- **R-MF-2:** quadros inteiros a 30 fps no banco; µs na API; meio quadro arredonda para cima.
+- **R-MF-3:** mínimo de 0,5 s (15 quadros) por trecho.
+- **R-MF-4:** com corte, as decisões de preencher e “não é fala” não se aplicam. `speech_checked` se renova a cada
+  corte novo. O ganho não renova decisões.
+- **R-MF-5:** a emenda alterada por corte é confirmada no “Marcar como final”, na mesma lista das emendas novas.
+- **R-MF-6:** campos condicionais no hash e no snapshot, sem subir `SNAPSHOT_VERSION`. Subir a versão marcaria
+  como desatualizadas todas as saídas existentes, o MP4 aceito incluído, sem nada ter mudado. **Custo:** um campo
+  condicional esquecido é mais difícil de notar; por isso há teste parametrizado por campo (Tarefa 4).
+- **R-MF-7:** ajuste não aplicado é aviso informativo, não bloqueio. A cena usa o padrão, visível na linha e no
+  `get_assembly`.
+- **R-MF-8:** a saturação recusa ganho acima de −1 dBFS de pico, em vez de limitar.
+
+**Decisões de Coletex:** nenhuma nova nesta etapa. A escolha artística dos cortes do piloto é dele, depois do aceite
+técnico (seção final).
+
+## Interfaces e dados
+
+### Migração `0035_montagem_fina.sql`
+
+```sql
+-- AlterLife Studio — migração 0035 (montagem fina autoral: corte de entrada/saída e ganho por cena).
+-- Plano: docs/planejamento/plano-montagem-fina-autoral-2026-10-06.md.
+-- timeline_clip_edits é nova (só cresce; superar uma vez). timeline_block_decisions ganha cut_key (nulo nas linhas
+-- antigas = sem corte), e o gatilho de “só superar” é recriado incluindo a coluna. Nenhuma linha antiga muda.
+
+CREATE TABLE timeline_clip_edits (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL REFERENCES projects (id),
+    block_id TEXT NOT NULL REFERENCES storyboard_blocks (id),
+    action TEXT NOT NULL CHECK (action IN ('set', 'restore')),
+    frame_rate INTEGER NOT NULL DEFAULT 30 CHECK (frame_rate = 30),
+    in_frame INTEGER,
+    out_frame INTEGER,
+    gain_tenths_db INTEGER,
+    note TEXT,
+    acknowledged_risks_json TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(acknowledged_risks_json)),
+    measure_json TEXT CHECK (measure_json IS NULL OR json_valid(measure_json)),
+    actor TEXT NOT NULL,
+    actor_kind TEXT NOT NULL CHECK (actor_kind IN ('human', 'agent')),
+    created_at TEXT NOT NULL,
+    superseded_at TEXT,
+    base_edit_id TEXT REFERENCES timeline_clip_edits (id),
+    -- impressão dos insumos (como MF4): o ajuste só se aplica enquanto todos forem iguais aos de agora
+    result_id TEXT REFERENCES generation_results (id),
+    result_revision INTEGER,
+    result_sha256 TEXT,
+    clip_duration_us INTEGER,
+    block_duration_us INTEGER,
+    content_sha256 TEXT,
+    CHECK ((in_frame IS NULL) = (out_frame IS NULL)),
+    CHECK (action = 'restore' OR (gain_tenths_db IS NOT NULL AND result_id IS NOT NULL AND result_revision IS NOT NULL
+           AND result_sha256 IS NOT NULL AND clip_duration_us IS NOT NULL AND block_duration_us IS NOT NULL
+           AND content_sha256 IS NOT NULL)),
+    CHECK (action = 'set' OR (in_frame IS NULL AND gain_tenths_db IS NULL)),
+    CHECK (in_frame IS NULL OR (in_frame >= 0 AND out_frame - in_frame >= 15)),
+    CHECK (gain_tenths_db IS NULL OR (gain_tenths_db BETWEEN -240 AND 120 AND gain_tenths_db % 5 = 0)),
+    CHECK (acknowledged_risks_json = '[]' OR (note IS NOT NULL AND length(trim(note)) BETWEEN 1 AND 500)),
+    CHECK (note IS NULL OR length(note) <= 500)
+);
+CREATE INDEX timeline_clip_edits_by_block ON timeline_clip_edits (project_id, block_id, superseded_at);
+
+CREATE TRIGGER timeline_clip_edits_never_delete BEFORE DELETE ON timeline_clip_edits
+BEGIN
+    SELECT RAISE (ABORT, 'ajustes da montagem nunca são apagados: supere com um novo');
+END;
+CREATE TRIGGER timeline_clip_edits_only_supersede BEFORE UPDATE ON timeline_clip_edits
+WHEN OLD.superseded_at IS NOT NULL OR NEW.superseded_at IS NULL
+     OR NEW.id IS NOT OLD.id OR NEW.project_id IS NOT OLD.project_id OR NEW.block_id IS NOT OLD.block_id
+     OR NEW.action IS NOT OLD.action OR NEW.frame_rate IS NOT OLD.frame_rate
+     OR NEW.in_frame IS NOT OLD.in_frame OR NEW.out_frame IS NOT OLD.out_frame
+     OR NEW.gain_tenths_db IS NOT OLD.gain_tenths_db OR NEW.note IS NOT OLD.note
+     OR NEW.acknowledged_risks_json IS NOT OLD.acknowledged_risks_json OR NEW.measure_json IS NOT OLD.measure_json
+     OR NEW.actor IS NOT OLD.actor OR NEW.actor_kind IS NOT OLD.actor_kind OR NEW.created_at IS NOT OLD.created_at
+     OR NEW.base_edit_id IS NOT OLD.base_edit_id OR NEW.result_id IS NOT OLD.result_id
+     OR NEW.result_revision IS NOT OLD.result_revision OR NEW.result_sha256 IS NOT OLD.result_sha256
+     OR NEW.clip_duration_us IS NOT OLD.clip_duration_us OR NEW.block_duration_us IS NOT OLD.block_duration_us
+     OR NEW.content_sha256 IS NOT OLD.content_sha256
+BEGIN
+    SELECT RAISE (ABORT, 'ajuste da montagem: só é possível marcar como superado, uma vez');
+END;
+
+ALTER TABLE timeline_block_decisions ADD COLUMN cut_key TEXT;  -- "in-out" em quadros; NULL = sem corte
+DROP TRIGGER timeline_block_decisions_only_supersede;
+CREATE TRIGGER timeline_block_decisions_only_supersede BEFORE UPDATE ON timeline_block_decisions
+WHEN OLD.superseded_at IS NOT NULL
+     OR NEW.superseded_at IS NULL
+     OR NEW.id IS NOT OLD.id OR NEW.project_id IS NOT OLD.project_id OR NEW.block_id IS NOT OLD.block_id
+     OR NEW.kind IS NOT OLD.kind OR NEW.value_us IS NOT OLD.value_us OR NEW.note IS NOT OLD.note
+     OR NEW.actor IS NOT OLD.actor OR NEW.actor_kind IS NOT OLD.actor_kind OR NEW.created_at IS NOT OLD.created_at
+     OR NEW.result_id IS NOT OLD.result_id OR NEW.result_revision IS NOT OLD.result_revision
+     OR NEW.result_sha256 IS NOT OLD.result_sha256 OR NEW.review_state IS NOT OLD.review_state
+     OR NEW.block_duration_us IS NOT OLD.block_duration_us OR NEW.clip_duration_us IS NOT OLD.clip_duration_us
+     OR NEW.measure_sha256 IS NOT OLD.measure_sha256 OR NEW.content_sha256 IS NOT OLD.content_sha256
+     OR NEW.params_json IS NOT OLD.params_json OR NEW.cut_key IS NOT OLD.cut_key
+BEGIN
+    SELECT RAISE (ABORT, 'decisão da montagem: só é possível marcar como superada, uma vez');
+END;
+```
+
+**Relação com o `start.ps1`:**
+- A aplicação migra ao abrir (`db.migrate`, com backup automático em `data/alterlife/backups`).
+- Abrir o principal com o código novo migra o banco real de 34 para 35. Por isso, a integração é coordenada (Tarefa
+  11) e o worktree só abre cópias.
+- A 0035 não reconstrói tabela nenhuma: só cria e acrescenta coluna. O risco de perder linhas é baixo e, mesmo
+  assim, é conferido linha a linha.
+
+### Modelos (`domain/assembly.py`)
+
+```python
+FRAME_RATE = 30
+MIN_EDIT_FRAMES = 15                 # 0,5 s
+GAIN_MIN_TENTHS_DB, GAIN_MAX_TENTHS_DB, GAIN_STEP_TENTHS_DB = -240, 120, 5
+HEADROOM_DBFS = -1.0
+NEAR_EDGE_US = 200_000
+EDIT_LABELS = {"set": "corte/volume escolhido", "restore": "volta ao padrão"}
+# IssueKind ganha: "edited", "edit_not_applied"
+
+class ClipEditProposal(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    source_in_us: int | None = None   # ausente = 0 (ou sem corte, se os dois faltarem)
+    source_out_us: int | None = None  # ausente = fim usado hoje
+    gain_db: float = 0.0              # múltiplo de 0,5, de −24 a +12
+
+class ClipEditIn(ClipEditProposal):
+    action: Literal["set", "restore"] = "set"
+    note: str | None = Field(default=None, max_length=500)
+    acknowledged_risks: list[str] = Field(default_factory=list, max_length=100)
+    expected_timeline_sha256: str = Field(min_length=64, max_length=64)
+    base_edit_id: str | None = None   # o ajuste vigente que a pessoa viu (None = nenhum)
+
+class EditRisk(BaseModel):
+    key: str                          # "fala:<line_key>", "som:inicio", "som:fim"
+    kind: Literal["speech_planned", "sound_removed"]
+    message: str
+
+class IntervalMeasure(BaseModel):
+    version: int = 1
+    file_sha256: str
+    in_us: int
+    out_us: int
+    peak_dbfs: float | None           # pico de amostra no trecho (volumedetect)
+    head_sound_us: int | None         # som (energia) retirado do começo
+    tail_sound_us: int | None         # som (energia) retirado do fim
+    reason: str | None = None         # por que não mediu
+
+class ClipEditCheck(BaseModel):
+    ok: bool
+    problems: list[str]               # o que impede gravar (limites, ganho)
+    in_frame: int | None
+    out_frame: int | None
+    source_in_us: int
+    source_out_us: int
+    planned_duration_us: int
+    source_duration_us: int
+    montage_duration_us: int
+    removed_head_us: int
+    removed_tail_us: int
+    gain_tenths_db: int
+    gain_max_safe_db: float | None
+    peak_dbfs: float | None
+    risks: list[EditRisk]             # exigem confirmação exata + nota
+    notices: list[str]                # perto da borda; ação/reação não medidas
+    measure: IntervalMeasure | None
+
+class ClipEditView(BaseModel):
+    id: str
+    block_id: str
+    action: Literal["set", "restore"]
+    in_frame: int | None
+    out_frame: int | None
+    source_in_us: int | None
+    source_out_us: int | None
+    gain_db: float | None
+    note: str | None
+    acknowledged_risks: list[str]
+    actor: str
+    actor_kind: str
+    created_at: str
+    superseded_at: str | None
+    applied: bool                     # é o vigente e se aplica agora
+    not_applied_reason: str | None
+    result_id: str | None
+    result_revision: int | None
+
+# TimelineClip ganha (com padrão; o ramo com vídeo não os preenche):
+#   planned_start_us: int | None = None; planned_duration_us: int | None = None
+#   montage_duration_us: int | None = None; gain_db: float = 0.0; gain_applied: bool = False
+#   edit: ClipEditView | None = None; edits: list[ClipEditView] = []; edit_limits: dict[str, Any] = {}
+# TimelineView ganha: planned_duration_us: int | None = None
+# JunctionView ganha: reason: Literal["ordem", "corte"] = "ordem"
+# DecisionInputs ganha: cut_key: str | None = None   (REASONS: "o corte de montagem da cena mudou")
+```
+
+### Rotas REST (`api/app.py`, tag `montagem`)
+
+- `POST /api/projects/{project_id}/timeline/blocks/{block_id}/edit/check` → `ClipEditCheck` (`check_timeline_clip_edit`;
+  não grava).
+- `POST /api/projects/{project_id}/timeline/blocks/{block_id}/edit` → `TimelineView` (`edit_timeline_clip`; `actor`
+  e `settings.reviewer_kind`).
+- Erros: 409 `RevisionConflict`. 422 com os códigos `not_authored`, `edit_not_applicable`, `edit_invalid`,
+  `gain_clips`, `gain_unmeasured`, `gain_not_applicable`, `risks_not_confirmed` (com `risks`), `input_changed`,
+  `ffmpeg_missing` e `no_change`.
+
+### MCP
+
+`check_clip_edit(project_id, block_id, source_in_us?, source_out_us?, gain_db?)`:
+- só leitura, `READ_ONLY`; chama o mesmo `check` do serviço;
+- a descrição e as `INSTRUCTIONS` dizem: “confere sem gravar; gravar fica na interface ou na instância de agente”;
+- o texto `limits` de `get_assembly` ganha a frase sobre corte e ganho.
+
+## Arquivos
+
+| Caminho | Ação | Responsabilidade |
+|---|---|---|
+| `backend/src/alterlife/storage/migrations/0035_montagem_fina.sql` | criar | Migração acima |
+| `backend/src/alterlife/domain/assembly.py` | modificar | Constantes e modelos do corte; campos novos com padrão |
+| `backend/src/alterlife/timeline/edits.py` | criar | Puro: quadros, limites, `load_edits`, `view`/validade, riscos, `record_edit`, falas montadas |
+| `backend/src/alterlife/timeline/edit_measure.py` | criar | FFmpeg: `measure_interval` (pico por `volumedetect`; som retirado pelo `envelope`) |
+| `backend/src/alterlife/timeline/edit_service.py` | criar | `check_clip_edit` e `edit_clip` (confere, mede, transação, histórico) |
+| `backend/src/alterlife/timeline/authored.py` | modificar | Posições montadas, ramo com corte, ganho, `cut_key`, emendas por corte, hash condicional |
+| `backend/src/alterlife/timeline/decisions.py` | modificar | `cut_key` em `_inputs`, `REASONS` e `record_decision` |
+| `backend/src/alterlife/timeline/service.py` | modificar | `decide_block`: aplicabilidade com corte; `speech_items` aceita falas montadas |
+| `backend/src/alterlife/timeline/snapshot.py` | modificar | Bloco `edit` condicional |
+| `backend/src/alterlife/exports/ffmpeg.py` | modificar | Cadeias de vídeo e áudio com corte e `volume` |
+| `backend/src/alterlife/exports/capcut.py`, `timeline/outputs.py` | modificar | Colunas, LEIA-ME, manifesto, `check_package`, SRT montado |
+| `backend/src/alterlife/api/app.py` | modificar | Duas rotas |
+| `backend/src/alterlife/mcp/server.py` | modificar | `check_clip_edit`; textos |
+| `backend/tests/test_migracao_0035.py`, `test_corte_fino.py`, `test_corte_fino_render.py` | criar | Testes nomeados abaixo |
+| `backend/tests/montagem_autoral_apoio.py` | modificar | `ajustar(...)`, `conferir_ajuste(...)`, clipe com marcador |
+| `backend/tests/dados/montagem_autoral_ouro.json` | criar | Ouro da obra autoral sem ajuste (hash, snapshot, argumentos) com o código da `main` |
+| `backend/tests/test_mcp_montagem.py`, `test_mcp.py` | modificar | Ferramenta nova; lista de ferramentas |
+| `frontend/src/api/types.ts`, `frontend/src/api/client.ts` | modificar | Tipos e `checkClipEdit` / `editTimelineClip` |
+| `frontend/src/lib/frames.ts` | criar | `frameOf`, `usOf` e formatação “4,30 s · q. 129”, iguais ao backend |
+| `frontend/src/pages/production/ClipEditPanel.tsx` | criar | Painel do corte e do volume |
+| `frontend/src/pages/production/AssemblySection.tsx` | modificar | Botão e linha expandida; três durações |
+| `frontend/tests/montagem-fina.test.tsx` | criar | Testes da interface |
+| `docs/metodo-execucao-e-skills/projetos/montagem-fina-autoral.md` | modificar | Etapas reais da execução |
+| `pesquisa/montagem-fina-<data>/` (fora do repositório) | criar | Cópia, clipes sintéticos, ensaio, capturas, relatório |
+
+## Tarefas
+
+### Tarefa 0: base e ouro
+
+- [ ] Conferir que não há outra entrega aceita esperando integração e que a `main` é a revisada. Criar o worktree
+  `worktrees/montagem-fina` e o ramo `claude/montagem-fina` com `superpowers:using-git-worktrees`. Não abrir o
+  servidor do worktree contra `data/alterlife`.
+- [ ] Linha de base numa árvore congelada (`git archive` da HEAD e `tar -xf`): contagens do backend e do frontend
+  gravadas em `pesquisa/montagem-fina-<data>/linha-de-base-*.txt`.
+- [ ] Cópia nova pela API de backup (só leitura do real) e servidor da 8797 com o código da **`main`**:
+  - gravar o `GET /timeline` do piloto e de cada projeto com vídeo (hash, snapshot, conflitos, saídas e `current`);
+  - gravar os argumentos da prévia (`montage_args`) do piloto, nos perfis `preview` e `final`.
+- [ ] `tests/dados/montagem_autoral_ouro.json`, gerado com o código da `main`: obra autoral sintética de três cenas
+  (certa, curta com congelar, longa) → `timeline_sha256`, snapshot e argumentos. **Commit** só do ouro.
+
+### Tarefa 1: migração 0035
+
+**Testes (antes):**
+- `test_0035_preserva_todas_as_linhas_e_ids`: banco v34 com decisões e saídas; impressão linha a linha igual, só
+  `cut_key` nulo; `foreign_key_check` vazio.
+- `test_0035_ajustes_nunca_apagam_e_so_superam_uma_vez`.
+- `test_0035_checks_do_ajuste` (parametrizado): 14 quadros, `in` negativo, só um dos quadros, ganho 7 (não múltiplo
+  de 5), −245, 125, risco sem nota, `restore` com quadros, `set` sem impressão → recusados; casos válidos aceitos.
+- `test_0035_gatilho_das_decisoes_protege_cut_key`.
+
+**Commit.**
+
+### Tarefa 2: quadros, limites e riscos (puro)
+
+**Arquivos:** `domain/assembly.py`, `timeline/edits.py`.
+
+**Testes (antes), em `test_corte_fino.py`:**
+- `test_quadros_arredondam_para_o_mais_proximo_a_30_fps`: 0 → 0; 16 666 → 0; 16 667 → 1; 400 000 → 12;
+  4 700 000 → 141; `us_of(141)` = 4 700 000; `max_frame(6_016_000)` = 180.
+- `test_limites_valem_para_o_recebido_e_para_o_arredondado`: −1 µs; `out` = duração + 1; trecho de 14 quadros;
+  invertido; vazio.
+- `test_um_lado_so_assume_o_padrao_do_outro`.
+- `test_riscos_de_fala_planejada_pela_borda` e `test_fala_perto_da_borda_so_avisa`.
+- `test_risco_de_som_retirado_so_com_medicao_som_ate`.
+- `test_ganho_maximo_seguro_pelo_pico` (pico −8,3 dBFS → +7,0 dB; −0,5 → recusa positivo; sem medição → só negativo).
+- `test_falas_montadas_deslocam_e_saem_quando_fora_do_trecho`.
+
+**Commit.**
+
+### Tarefa 3: medição do trecho
+
+**Arquivo:** `timeline/edit_measure.py` — `measure_interval(settings, path, in_us, out_us, threshold_db) ->
+IntervalMeasure`. Faz um `extract_wav` e um `envelope` do clipe para o som retirado (trechos ≥ 100 ms acima do
+limiar). O pico vem de `atrim` + `volumedetect`, com saída lida do stderr e tempo-limite de 60 s.
+
+**Testes (antes):**
+- `test_mede_pico_de_tom_sintetico_a_menos_20_dbfs` (± 0,5).
+- `test_mede_som_retirado_no_comeco_e_no_fim` (tons em 0–0,5 s e 5,5–6 s).
+- `test_sem_trilha_ou_sem_ffmpeg_diz_o_motivo`.
+
+**Commit.**
+
+### Tarefa 4: linha do tempo autoral com corte e ganho
+
+**Arquivos:** `timeline/authored.py`, `decisions.py`, `service.py`, `snapshot.py`.
+
+Mudanças no laço de `build_authored_timeline`:
+- carregar os ajustes por bloco (`edits.load_edits`);
+- calcular os insumos de agora (os mesmos de `DecisionInputs` mais o `cut_key`) e o ajuste aplicado;
+- `cursor` montado: `timeline_start_us = cursor`; `cursor += montada`;
+- cena com corte aplicado:
+  - `source_in_us` e `source_out_us` = `us_of` dos quadros; `fill_us = 0`; `trimmed_us = clipe − out`;
+  - nada de `short`, `filled`, `speech_uncovered`, `speech_cut`, `sound_declared` nem `trimmed`; no lugar, `edited`;
+- ganho aplicado = `policy == "preserve" and has_audio and gain != 0`;
+- `edit_not_applied` para um vigente não aplicado;
+- `_junctions` ganha as passagens alteradas pelo corte;
+- `extra` e snapshot ganham o ajuste só quando aplicado;
+- falas montadas alimentam `speech_items`;
+- `decide_block`: aplicabilidade com corte (Contrato 3) e `cut_key` gravado.
+
+**Testes (antes):**
+- `test_sem_ajuste_hash_snapshot_e_conflitos_iguais_ao_ouro`.
+- `test_corte_0_4_a_4_7_num_clipe_de_6_s_monta_4_3_s_e_desloca_as_seguintes`.
+- `test_tres_duracoes_aparecem_por_cena`.
+- `test_restaurar_o_padrao_volta_ao_hash_e_snapshot_de_antes`.
+- `test_ajuste_so_de_ganho_mantem_preenchimento_e_decisoes`.
+- `test_corte_suspende_o_preenchimento_e_restaurar_o_devolve` (decisão antiga de congelar).
+- `test_com_corte_nao_e_fala_e_preencher_nao_se_aplicam`.
+- `test_conferido_a_fala_cabe_precisa_ser_renovado_a_cada_corte`.
+- `test_trocar_resultado_nao_aplica_o_corte_antigo_e_avisa`.
+- `test_aprovar_de_novo_o_mesmo_resultado_nao_reaplica`.
+- `test_mudar_cena_ou_fala_no_roteiro_deixa_o_corte_nao_aplicado`.
+- `test_reordenar_preserva_o_corte_e_recalcula_posicoes_e_emendas`.
+- `test_retirar_e_reinserir_a_cena_nao_traz_o_corte`.
+- `test_emenda_alterada_pelo_corte_entra_na_confirmacao_do_final`.
+- `test_ganho_sem_efeito_com_audio_mudo`.
+- `test_snapshot_muda_com_cada_campo_do_ajuste` (parametrizado: entrada, saída, ganho, aplicado, riscos).
+- `test_projeto_com_video_nao_tem_ajuste_e_continua_igual`.
+
+**Commit.**
+
+### Tarefa 5: conferir e gravar (serviço e REST)
+
+**Arquivos:** `timeline/edit_service.py`, `api/app.py`.
+
+`edit_clip` em ordem:
+1. Confere a autoria.
+2. Lê a linha do tempo.
+3. Exige obra autoral e vídeo utilizável.
+4. Confere o hash do arquivo no disco igual ao aprovado.
+5. Mede o trecho.
+6. Na transação: refaz a linha do tempo; confere `expected_timeline_sha256`, `base_edit_id` e o resultado medido;
+   recalcula os riscos; exige a confirmação exata; supera o vigente; grava `set` ou `restore`; registra
+   `timeline_clip_edited` no histórico com os insumos.
+
+**Testes (antes):**
+- `test_check_nao_grava_nada` (contagem de linhas e histórico iguais).
+- `test_intervalo_vazio_invertido_ou_fora_do_arquivo_e_recusado` (parametrizado, `edit_invalid`).
+- `test_imagem_ou_cena_sem_video_nao_tem_corte`.
+- `test_clipe_sem_audio_aceita_corte_e_recusa_ganho`.
+- `test_ganho_que_satura_e_recusado_com_o_maximo_seguro`.
+- `test_ganho_positivo_sem_medicao_e_recusado`.
+- `test_fala_planejada_cortada_exige_confirmacao_exata_e_nota`.
+- `test_som_medido_no_trecho_retirado_exige_confirmacao`.
+- `test_acao_e_reacao_sempre_avisadas_sem_bloquear`.
+- `test_linha_do_tempo_velha_ou_base_diferente_e_recusada` (409, nada gravado).
+- `test_arquivo_trocado_no_disco_recusa_o_ajuste` (`input_changed`; hash e aprovação do resultado intactos).
+- `test_sem_corte_e_zero_db_equivale_ao_padrao`.
+- `test_autoria_e_tipo_do_agente_gravados` (cliente com `reviewer_kind = agent`).
+- `test_projeto_com_video_recusa_ajuste` (`not_authored`).
+
+**Commit.**
+
+### Tarefa 6: render com corte e ganho
+
+**Arquivo:** `exports/ffmpeg.py`.
+
+**Testes (antes), em `test_corte_fino_render.py`:**
+- `test_argumentos_sem_ajuste_iguais_aos_ouros` (`previa_argumentos_ouro.json` e `montagem_autoral_ouro.json`).
+- `test_previa_com_corte_alinha_video_e_audio`. O clipe sintético de 6 s tem um quadro branco e um bipe de 1 kHz
+  juntos em 1,0 s, 2,5 s e 4,0 s. Com o corte de 0,4 a 4,7 s, a saída tem 4,3 s ± 1 quadro, e os quadros brancos e os
+  bipes aparecem em 0,6, 2,1 e 3,6 s, com diferença de até 1 quadro entre vídeo e áudio. Medição com `blackframe` (ou
+  sinal invertido) e `silencedetect`.
+- `test_ganho_mais_6_db_medido_em_fonte_sintetica`: tom de −20 dBFS, sem saturação prévia, sai a −14 dBFS ± 0,5 (RMS
+  por `astats`) no trecho da cena. Ganho de 0 dB sai igual à fonte.
+- `test_mp4_final_com_corte_tem_a_duracao_montada_e_passa_na_conferencia`.
+- `test_corte_antes_do_prepare_do_final_da_stale_snapshot_sem_arquivo`.
+- `test_corte_durante_a_previa_vai_para_o_historico_com_os_insumos_usados`.
+- `test_corte_durante_o_mp4_final_nao_vira_atual_e_o_anterior_continua_baixavel`.
+
+**Commit.**
+
+### Tarefa 7: pacote CapCut e falas
+
+**Testes (antes):**
+- `test_capcut_sem_ajuste_igual_ao_de_hoje` (CSV, LEIA-ME e manifesto, salvo a data).
+- `test_capcut_com_ajuste_leva_entrada_saida_e_ganho_e_srt_montado`.
+- `test_conferir_pacote_acusa_entrada_ou_ganho_diferentes`.
+
+**Commit.**
+
+### Tarefa 8: MCP
+
+**Testes (antes):**
+- `test_check_clip_edit_so_le_e_nao_grava`.
+- `test_get_assembly_mostra_ajustes_validade_e_autoria`.
+- `test_mcp_continua_sem_ferramenta_de_gravar_na_montagem`.
+- Atualizar a lista de ferramentas em `test_mcp.py`.
+
+**Commit.**
+
+### Tarefa 9: interface
+
+**Arquivos:** `ClipEditPanel.tsx`, `AssemblySection.tsx`, `frames.ts`, `types.ts`, `client.ts`.
+
+**Testes (antes), em `frontend/tests/montagem-fina.test.tsx`:**
+- `mostra planejada, clipe e montada em cada cena autoral`.
+- `marcar entrada e saída arredonda ao quadro e mostra o trecho`.
+- `riscos exigem confirmação e nota antes de salvar`.
+- `ganho acima do máximo seguro desabilita salvar e explica`.
+- `voltar ao padrão envia restore com o ajuste visto`.
+- `ajuste não aplicado aparece com o motivo e usar estes valores carrega o painel`.
+- `conflito 409 recarrega sem gravar e avisa`.
+- `projeto com vídeo não mostra o painel`.
+- `agente aparece como autor no histórico`.
+
+**Commit.**
+
+### Tarefa 10: ensaio em cópia e relatório
+
+- [ ] **Cópia nova** pela API de backup (só leitura do real). Servidor da 8797 com o código do worktree e revisor
+  agente “Claude Code — agente (ensaio técnico)”. A 0035 migra só a cópia, com backup.
+- [ ] **Obra autoral de ensaio** criada como na Esteira. Clipes sintéticos do FFmpeg importados pelo retorno externo
+  e aprovados como “agente, ensaio técnico”:
+  - um de 6 s com marcadores (quadro branco + bipe);
+  - um com tom de −20 dBFS;
+  - um sem trilha;
+  - um curto com decisão de congelar;
+  - um com som contínuo;
+  - um com tom além do fim.
+- [ ] **Roteiro do ensaio** (interface pelo Playwright e agente pelo REST da 8799 da cópia; MCP apontado para a cópia):
+  1. Montagem sem ajuste: hash e snapshot iguais aos gravados antes da migração.
+  2. Corte de 0,4 a 4,7 s com prévia da cena e das vizinhas; medir o alinhamento na saída.
+  3. +6 dB e medição; ganho que satura recusado; restaurar o padrão.
+  4. Intervalo vazio, invertido e fora do arquivo; bordas de arredondamento; fonte sem áudio.
+  5. Clipe curto com a decisão antiga de congelar: suspensa com o corte, de volta ao restaurar.
+  6. Fala e ação perto do corte: risco, confirmação e nota.
+  7. Encurtar e depois reordenar: emendas na confirmação do final.
+  8. Trocar o resultado; alterar o ajuste durante a prévia e durante o MP4 final: as saídas antigas ficam
+     históricas, baixáveis e nunca atuais.
+  9. Marcar como final e exportar o MP4; `ffprobe` com a duração montada.
+  10. Pacote CapCut: conferir de volta.
+- [ ] **Telas:** claro e escuro, 1440 e 390, capturas em `pesquisa/…/capturas/`.
+- [ ] **Preservação na cópia:**
+  - impressão linha a linha de todas as tabelas: só linhas novas no projeto de ensaio; `cut_key` nulo nas antigas;
+    `timeline_clip_edits` vazio fora do ensaio;
+  - piloto com `6b50c577…`, `7efeb751…`, marcação e MP4 atuais e o arquivo `fc6ef3fa…` intacto;
+  - projetos com vídeo iguais ao ouro;
+  - banco real igual ao início.
+- [ ] **Relatório** em `pesquisa/montagem-fina-<data>/RELATORIO.md`: critérios, testes realmente rodados, tabela de
+  canais e limites (sintético valida mecanismo, não arte nem lip sync). Atualizar o registro do método e o STATUS.
+  **Parar para a avaliação do Codex e de Coletex.**
+
+**Aceite:**
+1. Corte e ganho por cena autoral escolhidos pela interface e pelo agente, com autoria, histórico e restauração.
+2. Prévia, marcação, MP4 final e pacote usam o mesmo intervalo, ganho, ordem e duração; o vídeo e o áudio ficam
+   alinhados a ±1 quadro no ensaio; +6 dB medido a ±0,5 dB.
+3. Nenhum corte automático. Risco de fala ou som retirado só se grava confirmado com nota. Ganho que satura é
+   recusado.
+4. Ajuste velho nunca se aplica a outro arquivo, revisão ou conteúdo. Saída antiga nunca vira atual; o histórico
+   continua baixável; o MP4 aceito não é substituído.
+5. Sem ajuste, tudo fica idêntico: obra autoral (piloto), projetos com vídeo, argumentos e regra de “atual”.
+6. O MCP só lê. Gravar é pela interface ou pela instância de agente, com o tipo de autor registrado.
+7. Suítes verdes; ensaio e preservação registrados.
+
+### Tarefa 11: integração e aplicação (só depois do aceite)
+
+Procedimento coordenado, igual ao da Fase 2:
+1. Parar a 8742 e a 8799.
+2. Registrar o estado de antes pela `main` antiga: impressão das tabelas, contagens e o `GET /timeline` do piloto e
+   dos projetos com vídeo. Fazer o backup.
+3. Etiquetas `antes-montagem-fina` e `archive/montagem-fina-aceita`; avanço direto da `main`; suítes na `main`.
+4. `start.ps1` migra de 34 para 35 com o backup automático.
+5. Conferência estrita:
+   - linhas antigas idênticas; `cut_key` nulo; `timeline_clip_edits` vazio;
+   - nenhuma decisão, ajuste ou saída nova sem pedido;
+   - piloto com `6b50c577…`/`7efeb751…`, `ee641eec` e `e0b2e05d` atuais e o MP4 `fc6ef3fa…` intacto;
+   - projetos com vídeo iguais;
+   - campos voláteis excluídos da comparação, como na conferência da F2-09.
+6. Reabrir a 8742 com a `main` e a 8799. Encerrar o ramo e o worktree, conferindo o lock do worktree.
+
+**Recuperação:** se qualquer conferência falhar, parar a 8742 e restaurar o backup automático da 0035 (ou o manual
+do passo 2). Voltar a `main` para a etiqueta `antes-montagem-fina`. Conferir de novo o piloto e relatar antes de
+tentar outra vez. A 0035 só cria tabela e coluna; o código antigo não lê `cut_key`. Mesmo assim, a volta é sempre
+pelo backup, nunca editando o banco à mão.
+
+## Depois do aceite: conferência de uma montagem alternativa do piloto (proposta, outra autorização)
+
+Fora desta entrega. Proposta para quando a montagem fina estiver no principal:
+1. Cópia nova; nada no principal.
+2. Medir a sonoridade integrada (EBU R128) de cada clipe do piloto, só leitura.
+3. O agente grava na cópia ajustes **candidatos**, rotulados “proposta do agente para conferência”. Regra explícita:
+   só o fim, só onde a sobra depois do som medido passa de 0,8 s, saída = fim do som + 0,5 s arredondado ao quadro,
+   nunca cortando som. Pela medição atual, isso daria C02 → ~5,27 s, C03 → ~2,77 s, C06 → ~5,47 s e C10 → ~4,97 s
+   (fim do som + 0,5 s, arredondado ao quadro), e 62,0 s viraria cerca de 58,5 s. Ganho da C04 em direção à mediana dos outros, limitado pelo máximo seguro.
+4. MP4 alternativo na cópia, ao lado do aceito. Tabela por cena: planejada, montada, retirado e som medido, com o
+   aviso de que fim do som ≠ fim da fala ou da ação (C11, C01).
+5. Coletex assiste e escolhe. Os pontos de corte são dele; os candidatos são só material de conferência, não escolhas
+   já feitas. Gravar no piloto real é um passo próprio, com a autoria de quem escolheu.
+
+## Riscos e respostas
+
+| Risco | Resposta |
+|---|---|
+| Campo condicional esquecido deixa uma saída “atual” errada (R-MF-6) | Teste parametrizado por campo do ajuste; ouro sem ajuste; conferência do piloto na cópia |
+| Deriva entre imagem e som ao somar durações fracionárias | Grade de 30 fps no banco; vídeo em CFR antes do corte; teste com marcadores |
+| `start_time` diferente de zero no clipe ou no áudio | Corte por tempo nos dois; teste com fonte sintética; ensaio confere marcadores |
+| Interface mostra um trecho, e o servidor monta outro | O painel só exibe os quadros devolvidos pelo `check`; “Prévia desta cena” é a referência |
+| Pessoa ou agente corta fala sem perceber | Riscos de fala planejada e som retirado com confirmação exata e nota; aviso de ação sempre; nada automático |
+| Ajuste some sem aviso depois de trocar o vídeo | `edit_not_applied` visível na linha, no `get_assembly` e no histórico; “Usar estes valores” |
+| Ganho satura no AAC | Pico medido no trecho; máximo seguro a −1 dBFS; recusa acima |
+| A 0035 abre o banco real pelo worktree | Servidor do ensaio só com `ALTERLIFE_DATA_DIR` da cópia; nunca `start.ps1` no worktree |
+| O pacote CapCut diverge da prévia | Colunas e conferência de entrada e ganho; SRT montado; arquivo inteiro com hash do aprovado |
+| A medição sintética é tomada por qualidade | Relatório e STATUS dizem: mecanismo, não arte nem lip sync |
+| Candidatos do agente no piloto parecem escolha de Coletex | Rótulo “proposta do agente”, só na cópia, com outra autorização |
+
+## Autoavaliação contra o encaminhamento
+
+| Ponto | Onde |
+|---|---|
+| 1. Edição separada da história; três durações; emendas pela montagem; aprovações intactas | Contrato 1; Restrições; Tarefa 4 |
+| 2. Persistência, revisões, hash, autoria, histórico, restauração; trocar, remover, reinserir, reordenar, editar; ajuste velho; conferir antes de gravar | Contrato 3; migração; Tarefas 1, 4 e 5 |
+| 3. Corte conjunto; unidade; quadro; limites; curto, congelar e preto; pausa editorial | Contrato 2; Contrato 6 (FFmpeg); Tarefas 2 e 6 |
+| 4. Fala e ação; energia ≠ fala; sem corte automático; o que continua e o que se renova | Contrato 4; Contrato 3 (decisões); Tarefas 2, 4 e 5 |
+| 5. Ganho: unidade, faixa, neutro, saturação, sem áudio, políticas; sem voz, trilha ou normalização | Contrato 5; Tarefas 2, 3, 5 e 6 |
+| 6. Uma montagem de referência; pacote CapCut sem divergência silenciosa; sem Elton | Contrato 6; Tarefa 7 |
+| 7. Snapshot, durante e depois do render, histórico, F2-I1, jobs e retomada | Contrato 7; Tarefa 6 |
+| 8. Interface, temas, 1440 e 390, agente, autoria, REST ≠ MCP, sem microaprovações | Contrato 8; Tarefas 8, 9 e 10 |
+| Ensaio pedido (0,4–4,7 s; +6 dB; padrão; bordas; riscos; troca; durante o render; interface; preservação) | Tarefas 6 e 10 |
+| Montagem alternativa do piloto sem editar o principal e sem inventar escolha | Seção “Depois do aceite” |
+| Migração e `start.ps1` | Migração 0035; Tarefa 11 |
+
+## Método, ferramentas e evidências desta preparação
+
+- **Base:** antes `1bc1483` (main); depois, o commit documental deste plano.
+- **Skills:** `superpowers:using-superpowers` (início da sessão) e `superpowers:writing-plans`, com o formato adaptado
+  ao dos planos do projeto (contratos, tarefas e testes nomeados, sem código completo de cada passo).
+- **Ferramentas:** leitura de código e documentos; `git log/status/worktree`; uma leitura `GET /timeline` do piloto na
+  8742; uma consulta SQLite com `mode=ro` (versão, decisões, escolhas, saídas). Nenhuma escrita, render, migração,
+  serviço reiniciado, `start.ps1`, Flow ou crédito. Suítes de produto não rodadas (alteração só documental).
+- **Evidências consultadas:**
+  - documentos: o encaminhamento; `STATUS.md`; `proxima-entrega-pos-piloto-2026-10-06.md`;
+    `plano-fase2-montagem-autoral-2026-10-05.md`; o registro `fase2-montagem-autoral.md`;
+  - código: `domain/assembly.py`, `timeline/{authored,service,decisions,snapshot,outputs,jobs,final_export}.py`,
+    `exports/{ffmpeg,capcut}.py`, `authored/{origin,materialize}.py`, `production/audio_measure.py`, rotas de
+    montagem em `api/app.py`, `mcp/server.py`, `AssemblySection.tsx`;
+  - migração e testes: `0034_montagem_autoral.sql`, `tests/montagem_autoral_apoio.py` e os nomes dos testes de
+    montagem existentes.

@@ -44,6 +44,30 @@ dispositivo registrados como limitações).
 
 ## Etapa atual
 
+### Montagem fina autoral — plano preparado para a revisão do Codex — 06/10/2026 (Claude Terminal)
+
+Plano: [plano-montagem-fina-autoral-2026-10-06.md](planejamento/plano-montagem-fina-autoral-2026-10-06.md).
+Registro do método: [montagem-fina-autoral.md](metodo-execucao-e-skills/projetos/montagem-fina-autoral.md).
+Base `1bc1483`. **Só documentos:** nenhum código, banco, serviço, render, `start.ps1`, Flow ou crédito.
+
+- **Desenho:** ajuste por cena autoral (entrada/saída em quadros de 30 fps + ganho de −24 a +12 dB) numa tabela nova
+  com histórico, presa ao resultado exato e ao conteúdo da cena.
+  - A cena passa a durar o trecho escolhido, e as posições, emendas e falas do SRT seguem a montagem.
+  - Roteiro, falas e aprovações não mudam.
+  - Riscos de fala planejada ou de som retirado só são gravados com confirmação e nota.
+  - Ganho que satura (pico > −1 dBFS) é recusado.
+  - O MCP ganha só a conferência `check_clip_edit`, de leitura; gravar fica na interface ou na instância de agente.
+- **Preservação:** hash e snapshot recebem o ajuste só quando ele existe, sem subir `SNAPSHOT_VERSION`. Assim, o
+  piloto continua com `6b50c577…`/`7efeb751…`, a marcação `ee641eec` e o MP4 `e0b2e05d` (`fc6ef3fa…`) atuais.
+  Projetos com vídeo: ajuste recusado, nada muda.
+- **Migração 0035** necessária (tabela nova e coluna `cut_key` nas decisões). A aplicação migra ao abrir, pelo
+  `start.ps1`; por isso o ensaio é só em cópia na 8797, e a integração, coordenada.
+- **Evidência lida do piloto** (`GET` na 8742 e SQLite `mode=ro`): nenhuma decisão por bloco; todas as cenas usam a
+  duração planejada; som medido termina antes do fim em C02, C03, C06 e C10.
+- **Próximo:** revisão do plano pelo Codex. A conferência de uma montagem alternativa do piloto fica proposta para
+  depois do aceite, em cópia, com candidatos rotulados como proposta do agente; os cortes são escolha de Coletex.
+  Percentual de entregas inalterado.
+
 ### Montagem fina — continuação autorizada, encaminhamento preparado — 06/10/2026 (Codex)
 
 Coletex respondeu “Vamos seguir na proxima entrega” à sequência recomendada. Codex preparou `entrega-claude/RETOMADA-CLAUDE-TERMINAL-MONTAGEM-FINA-2026-10-06.md`: Claude Terminal detalha desenho/plano de cortes de entrada/saída e ganho por cena autoral, com interface, canal de agente, snapshots, validade, testes em cópia e preservação. Encaminhamento pronto para Coletex copiar; envio/execução ainda não confirmados.
