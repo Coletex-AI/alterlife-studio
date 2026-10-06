@@ -44,6 +44,12 @@ dispositivo registrados como limitações).
 
 ## Etapa atual
 
+### Montagem fina — continuação autorizada, encaminhamento preparado — 06/10/2026 (Codex)
+
+Coletex respondeu “Vamos seguir na proxima entrega” à sequência recomendada. Codex preparou `entrega-claude/RETOMADA-CLAUDE-TERMINAL-MONTAGEM-FINA-2026-10-06.md`: Claude Terminal detalha desenho/plano de cortes de entrada/saída e ganho por cena autoral, com interface, canal de agente, snapshots, validade, testes em cópia e preservação. Encaminhamento pronto para Coletex copiar; envio/execução ainda não confirmados.
+
+Nesta primeira etapa, somente preparação documental, antes da revisão do plano e da implementação. Nenhum código de produto, banco, serviço, clipe ou aprovação alterado. Piloto aceito preservado; 132 créditos conservadores. Flow2API, geração, instalação limpa e publicação não foram iniciados por este encaminhamento. Não conta como nova entrega concluída no percentual.
+
 ### Ordem de construção pós-piloto e pesquisa Flow2API — 06/10/2026 (Codex)
 
 Coletex pediu avaliar o plano completo e trouxe Token Updater/flow2api. Pesquisa em documentos e código público fixados, sem instalação/execução, sessão real, Flow ou gasto. [Recomendação versionada](planejamento/proxima-entrega-pos-piloto-2026-10-06.md); relatório e fontes em `entrega-claude/AVALIACAO-FLOW2API-E-ORDEM-DE-CONSTRUCAO-2026-10-06.md` e `entrega-claude/pesquisa-flow2api-2026-10-06/`.
