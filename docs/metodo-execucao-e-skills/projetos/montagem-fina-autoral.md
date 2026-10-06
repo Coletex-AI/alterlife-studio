@@ -14,6 +14,7 @@ reais, serviço ou render do piloto.
 |---|---|---|---|
 | P | Desenho e plano (documental) | este commit | Código lido antes de desenhar; dados do piloto conferidos só em leitura (`GET` na 8742 e SQLite `mode=ro`). O plano fixa as referências de ouro do piloto (`6b50c577…`/`7efeb751…`) para provar que, sem ajuste, nada muda |
 | R | Revisão independente do plano pelo Codex | posterior a 84412ff; somente documentos | Conferiu o plano contra o código; pediu identidade da proposta/consentimentos, caminho independente de restauração, validade ao retornar ao padrão e alcance do ganho medido. Seis intervalos sintéticos com quadros/hashes corretos; SQL em memória; caminho autoral `mute` conferido via `montage_mode`. HTML: 24 conferências, 65 pedidos atuais e 48 históricos preservados |
+| P1 | Revisão 1 do plano (MF-P1–MF-P4) | este commit (sobre `3040dc0`) | Só documentos. Antes de escrever a regra de validade, o código foi relido (`export_eligibility`, `output_view`, `TimelineView.final`), e daí saíram R-MF-9 e R-MF-10. Mantidos R-MF-1–R-MF-8 (R-MF-8 só reescrito) e as 12 tarefas; 32 testes nomeados novos (3 renomeados) e 3 passos de ensaio (8a–8c) acrescentados |
 
 ## Ferramentas e skills
 
@@ -49,3 +50,9 @@ reais, serviço ou render do piloto.
   condicionais com teste por campo (R-MF-6).
 - Somar durações cortadas em µs fracionários deriva imagem e som; a grade de quadros da saída precisa ser a unidade
   guardada.
+- (Revisão 1) Uma confirmação de risco precisa ser presa à proposta exata, não só à chave do risco: chaves iguais
+  podem descrever cortes diferentes.
+- (Revisão 1) A operação de desfazer não pode herdar as pré-condições da operação de fazer: restaurar não depende do
+  insumo que pode ter sumido.
+- (Revisão 1) Afirmações absolutas (“nunca volta a ser atual”) precisam ser testadas contra o ciclo A → B → A antes de
+  entrar num plano.

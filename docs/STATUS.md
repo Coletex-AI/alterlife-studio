@@ -44,6 +44,29 @@ dispositivo registrados como limitações).
 
 ## Etapa atual
 
+### Montagem fina autoral — plano revisado (MF-P1–MF-P4) para nova revisão do Codex — 06/10/2026 (Claude Terminal)
+
+[Plano, revisão 1](planejamento/plano-montagem-fina-autoral-2026-10-06.md). Só documentos, sobre `3040dc0`.
+Mantidos R-MF-1–R-MF-8 (R-MF-8 reescrito), as 12 tarefas, o piloto, a migração 0035 apenas planejada e a aplicação
+coordenada.
+
+- **MF-P1:** `proposal_sha256` (proposta normalizada + insumos vistos + medição) é devolvido pelo `check`, exigido no
+  `set` e guardado na linha. No painel, resposta atrasada é descartada, e mudar o corte limpa as confirmações (a nota
+  fica como rascunho).
+- **MF-P2:** `restore` tem caminho próprio: confere autoria, obra autoral, bloco, ajuste-base e concorrência; não
+  exige vídeo utilizável, arquivo, FFmpeg nem medição.
+- **MF-P3:** regra única de “atual”: snapshot igual, mesma versão, não mudou durante o render e arquivo íntegro.
+  - A → B → A reativa as saídas de A; montagem diferente ou outra fonte alterada não reativa nada.
+  - R-MF-9: exportação pela marcação compatível mais recente.
+  - R-MF-10: arquivo íntegro (tamanho + SHA-256, com cache por `mtime`).
+- **MF-P4:** o teto pelo pico de amostra medido vale só para aumentar o ganho. 0 dB e atenuação são sempre aceitos,
+  com aviso se a fonte já passa de −1 dBFS. Sem promessa de *true peak* nem de ausência de saturação depois do AAC;
+  sem limitador.
+- **Testes:** 32 testes nomeados novos (3 renomeados) e 3 passos de ensaio (8a–8c).
+
+Nada implementado, migrado, renderizado ou gerado; nenhum serviço reiniciado; sem push. **Próximo:** revisão do
+Codex.
+
 ### Montagem fina autoral — revisão do plano 84412ff; ajustes documentais pendentes — 06/10/2026 (Codex)
 
 Parecer: [revisão independente](../../entrega-claude/REVISAO-PLANO-MONTAGEM-FINA-84412ff-2026-10-06.md).

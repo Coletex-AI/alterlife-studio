@@ -7,8 +7,22 @@
 **Estado:** só desenho e plano. **Não implementado e sem autorização de execução.** Não há ramo, worktree, migração,
 serviço, render, geração nem Flow. Aguarda a revisão do Codex.
 
-**Base:** `main` em `1bc1483` (registro documental da retomada sobre `b381423`). Banco principal na v34. Piloto
-“O bolo da mãe” (`270a0139…`) entregue e aceito no geral; preservado.
+**Revisão 1 (06/10/2026):** ajustes MF-P1 a MF-P4 do parecer do Codex
+(`entrega-claude/REVISAO-PLANO-MONTAGEM-FINA-84412ff-2026-10-06.md`). R-MF-1 a R-MF-8 e as 12 tarefas se mantêm:
+- **MF-P1:** a conferência e as confirmações de risco ficam presas à proposta exata e aos insumos vistos
+  (`proposal_sha256`). Uma resposta atrasada ou um corte alterado nunca reaproveita a confirmação de outro corte
+  (Contratos 3, 4 e 8; Tarefas 5 e 9).
+- **MF-P2:** `restore` tem caminho próprio, sem exigir vídeo utilizável, arquivo, FFmpeg nem medição. Continuam valendo
+  a autoria, o bloco, o ajuste-base e a concorrência (Contrato 3; Tarefa 5).
+- **MF-P3:** regra única de validade. Uma saída é atual quando o snapshot de agora é o dela e as verificações
+  passam, inclusive o arquivo íntegro. Restaurar exatamente uma montagem anterior pode reativar as saídas dela;
+  montagem diferente nunca vira atual (Contrato 7, R-MF-9 e R-MF-10; Tarefas 6 e 10; aceite 4).
+- **MF-P4:** o teto vale só para **aumentar** o ganho. Corte com 0 dB e atenuação são aceitos, com aviso, mesmo em
+  fonte já acima do teto. O limite é “pelo pico de amostra medido”, sem prometer pico real nem ausência de saturação
+  depois do AAC (Contrato 5, R-MF-8 e riscos).
+
+**Base:** `main` em `1bc1483` (registro documental da retomada sobre `b381423`); revisão 1 sobre `3040dc0`. Banco
+principal na v34. Piloto “O bolo da mãe” (`270a0139…`) entregue e aceito no geral; preservado.
 
 **Origem:** `entrega-claude/RETOMADA-CLAUDE-TERMINAL-MONTAGEM-FINA-2026-10-06.md` (8 pontos e ensaio) e
 `docs/planejamento/proxima-entrega-pos-piloto-2026-10-06.md` (sequência pós-piloto, item 1).
@@ -179,13 +193,45 @@ som medido não é o fim da fala nem da ação (em C11, por exemplo, o abraço v
   | Retirar a cena e reinserir a mesma chave | O materializador cria **bloco novo**: o ajuste antigo fica na história do bloco retirado |
   | Mudar a política de áudio para mudo | O corte vale; o ganho fica gravado, mas “sem efeito: áudio do clipe mudo” (`gain_applied = false`) |
 
-- **Restaurar o padrão:** grava uma linha `restore`, com autoria, que supera a vigente. A montagem volta exatamente à
-  de antes (mesmo hash e mesmo snapshot). Reaplicar um ajuste antigo = carregar os valores dele no painel e gravar uma
-  linha `set` nova, com conferência nova.
-- **Concorrência (como `decide_block`):** a escrita recebe `expected_timeline_sha256` e `base_edit_id`. Dentro da
-  transação, refaz a linha do tempo e confere os dois (`RevisionConflict`, nada gravado). Antes da transação,
-  confere o hash do arquivo aprovado no disco (o da F2-I1) e mede o trecho; dentro dela, confirma que o resultado
-  medido ainda é o aprovado.
+- **Restaurar o padrão** (MF-P2) grava uma linha `restore`, com autoria, que supera a vigente.
+  - Se nada mais mudou desde o ajuste, a montagem volta exatamente à de antes (mesmo hash e mesmo snapshot). Se
+    outra coisa mudou (fala, decisão, resultado), volta ao padrão de agora.
+  - Reaplicar um ajuste antigo = carregar os valores dele no painel e gravar uma linha `set` nova, com conferência
+    nova.
+- **Dois caminhos de escrita** (MF-P2):
+
+  | Confere | `set` | `restore` |
+  |---|---|---|
+  | Autoria (`actor` não vazio e tipo) | sim | sim |
+  | Obra autoral (`not_authored`) | sim | sim |
+  | Bloco do projeto, não retirado (`NotFound` / `block_removed`) | sim | sim |
+  | `expected_timeline_sha256` e `base_edit_id` iguais aos de agora (`RevisionConflict`) | sim | sim |
+  | Existe ajuste vigente `set` (senão `no_change`) | — | sim |
+  | Vídeo aprovado utilizável (`edit_not_applicable`) | sim | **não** |
+  | Hash do arquivo no disco = o aprovado (`input_changed`, F2-I1) | sim | **não** |
+  | FFmpeg e medição do trecho (`ffmpeg_missing`) | sim | **não** |
+  | Limites, ganho, riscos e `expected_proposal_sha256` (MF-P1) | sim | **não** |
+
+  - Restaurar não cria intervalo nem aumenta volume. Por isso funciona com a aprovação retirada, com o arquivo
+    ausente e sem FFmpeg.
+  - A linha `restore` guarda os campos do resultado nulos (permitido pela migração). Não toca resultado, aprovação,
+    arquivo nem decisão.
+  - “Sem corte e 0 dB” recebido como `set` vai pelo caminho de `restore` (Contrato 5).
+- **Concorrência (como `decide_block`):**
+  - os dois caminhos recebem `expected_timeline_sha256` e `base_edit_id`; dentro da transação, refazem a linha do
+    tempo e conferem os dois (`RevisionConflict`, nada gravado);
+  - só no `set`: antes da transação, confere o hash do arquivo aprovado no disco (o da F2-I1) e mede o trecho; dentro
+    dela, confirma que o resultado medido ainda é o aprovado e que a proposta é a conferida (MF-P1).
+- **Proposta conferida** (MF-P1): `proposal_sha256` = SHA-256 do JSON canônico com:
+  - a proposta normalizada: `in_frame`, `out_frame` (ou nulos) e `gain_tenths_db`;
+  - os insumos vistos: `block_id`, `result_id`, `result_revision`, `result_sha256`, `content_sha256`,
+    `timeline_sha256` e `base_edit_id`;
+  - `file_sha256` e o resumo da medição (pico e som retirado do começo e do fim).
+
+  O `check` devolve esse valor com os riscos. O `set` exige `expected_proposal_sha256` igual ao que o servidor
+  recalcula, com os valores recebidos e os insumos de agora. Senão: `proposal_mismatch`, com o valor atual e os riscos
+  atuais, e nada é gravado. A impressão fica na linha gravada (`proposal_sha256`) para auditoria. Não é outra
+  aprovação: é a identidade do que foi conferido e confirmado.
 - **Decisões por bloco (`DecisionInputs`):** ganham `cut_key` (`"12-141"` ou nulo). As linhas antigas ficam com nulo,
   igual ao “sem corte” de agora, e continuam valendo. Com corte:
   - `fill_freeze`, `fill_black` e `not_speech_after` não se aplicam (escrita recusada com `decision_not_applicable`:
@@ -209,6 +255,13 @@ A conferência (`check`) e a escrita calculam, a partir do ajuste proposto:
   - “ações e reações não são medidas: assista à cena na prévia antes de gravar”, sempre que algo é retirado.
 - A escrita exige `acknowledged_risks` **igual** à lista calculada; senão, `risks_not_confirmed` com a lista, e nada é
   gravado. Ajuste sem risco não pede confirmação: não há microaprovação além da escolha do próprio corte.
+- **A confirmação vale para uma proposta só** (MF-P1). A chave do risco sozinha não basta: mover a saída dentro da
+  mesma fala continua dando `fala:<line_key>`. Por isso:
+  - a escrita confere `acknowledged_risks` **e** `expected_proposal_sha256` (Contrato 3). Uma confirmação dada ao
+    corte A nunca autoriza o corte B, mesmo com as mesmas chaves;
+  - a mensagem do risco traz a borda e o quanto a fala atravessa (“a fala termina em 4,90 s; a saída em 4,70 s corta
+    0,20 s”). A pessoa confirma o que de fato vê;
+  - o servidor sempre recalcula os riscos e recusa insumo velho; não confia na lista que o cliente manda.
 - **Continua valendo:** `no_audio`, `speech_unmeasured`, `new_junction` (ordem), `image_still` e as decisões de
   cenas sem corte.
 - **Não se aplica com corte:** `short`, `filled`, `speech_uncovered`, `speech_cut`, `sound_declared` e `trimmed`.
@@ -225,11 +278,20 @@ A conferência (`check`) e a escrita calculam, a partir do ajuste proposto:
   - 0,5 dB fica abaixo da menor diferença perceptível (cerca de 1 dB).
 - **Neutro:** 0 dB não emite filtro nenhum. Gravar “sem corte e 0 dB” equivale ao padrão: o servidor grava como
   `restore` se houver ajuste vigente; senão, não grava nada (`no_change`).
-- **Saturação:** o pico de amostra do trecho é medido (`volumedetect`, `max_volume`).
-  - Ganho máximo seguro = maior múltiplo de 0,5 dB com `pico + ganho ≤ −1,0 dBFS`, limitado a +12.
-  - Acima dele, a escrita é recusada (`gain_clips`), com o máximo na mensagem.
-  - Sem medição possível (FFmpeg ausente ou falha), ganho positivo é recusado (`gain_unmeasured`); negativo é aceito.
-  - Não há limitador nem normalização.
+- **Limite pelo pico medido** (MF-P4):
+  - **Medição:** pico de **amostra** do trecho (`volumedetect`, `max_volume`). Não mede o pico real entre amostras
+    (*true peak*) nem garante a ausência de saturação depois da codificação AAC. A folga de −1 dBFS é conservadora,
+    não uma prova. A interface diz “limite pelo pico medido”, nunca “sem saturar”.
+  - **Ganho positivo:** o teto é o maior múltiplo de 0,5 dB com `pico + ganho ≤ −1,0 dBFS`, limitado a +12 (campo
+    `gain_max_by_peak_db`). Acima dele, a escrita é recusada (`gain_clips`), com o teto na mensagem. Sem medição
+    (FFmpeg ausente ou falha), ganho positivo é recusado (`gain_unmeasured`).
+  - **Ganho 0 e atenuação:** sempre aceitos, com corte ou sem, mesmo quando a fonte já passa do teto. Corte e
+    atenuação não aumentam o volume. Se o pico medido do trecho já passa de −1 dBFS, aparece o aviso “a fonte já passa
+    do limite pelo pico medido (pico X dBFS); o estúdio não corrige: considere atenuar”, sem bloquear. O teto,
+    negativo nesse caso, não se aplica a 0 dB nem a atenuação.
+  - **Sem medição, ganho 0 ou negativo:** aceito, sem nenhuma afirmação sobre o nível. A ficha diz “nível não
+    medido”.
+  - Não há limitador, normalização nem tratamento de voz; isso fica fora desta entrega.
 - **Ganho e política:** só tem efeito com `preserve` e clipe com áudio. A escrita recusa ganho ≠ 0 em clipe sem
   trilha ou com `mute` (`gain_not_applicable`). `generated` não existe na obra autoral. Nos projetos com vídeo, nada
   disso entra nesta entrega.
@@ -268,13 +330,43 @@ A conferência (`check`) e a escrita calculam, a partir do ajuste proposto:
 - **Snapshot:** o bloco ganha `"edit": {id, in_us, out_us, gain_tenths_db, gain_applied, acknowledged_risks}` **só
   quando há ajuste aplicado**. As posições (`start_us`/`end_us`) e `duration_us` já são as montadas.
   `SNAPSHOT_VERSION` continua 1 (R-MF-6). As emendas alteradas pelo corte entram em `junctions`.
-- **Saídas:**
-  - mudar ou restaurar um ajuste muda o snapshot: a prévia, a marcação e o MP4 anteriores ficam “desatualizados”, no
-    histórico e baixáveis;
+- **Regra única de “atual”** (MF-P3), para toda saída com `snapshot_sha256` (a regra antiga D-F2-4 das saídas sem
+  snapshot não muda). Uma saída é atual se, e somente se:
+  1. o snapshot de agora, no modo de áudio dela, é **igual** ao dela (a mesma montagem e os mesmos insumos: ordem,
+     intervalos, ganho, resultados, aprovações, falas, decisões e emendas);
+  2. a mesma `snapshot_version`;
+  3. não foi feita durante uma mudança (`changed_during_render`; essa saída nunca volta a ser atual, porque o
+     registro diz que a montagem mudou durante o render);
+  4. **se tem arquivo, ele existe e está íntegro:** o tamanho é igual a `size_bytes` e o SHA-256 é igual a `sha256`.
+     O hash é recalculado só quando o par (tamanho, `mtime_ns`) muda, com cache em memória por caminho (R-MF-10).
+     Arquivo ausente ou alterado → não atual, com o motivo “arquivo ausente” ou “arquivo alterado”.
+- **Consequências:**
+  - mudar o ajuste muda o snapshot: as saídas de antes ficam “desatualizadas”, no histórico e baixáveis. Uma saída de
+    outra montagem nunca é rebatizada como atual;
+  - **restaurar exatamente** uma montagem anterior (A → B → A, sem outra mudança) torna o snapshot de agora igual ao
+    de A. As saídas de A voltam a ser atuais se passarem nos itens 1–4. Não se exige render novo só porque a saída é
+    antiga;
+  - se outra fonte mudou entretanto (fala, aprovação, decisão, resultado), o snapshot difere e nada de A volta a ser
+    atual;
   - pedido velho → `stale_snapshot` sem arquivo;
   - mudança durante o render → “mudou durante a montagem”, registrada com os insumos congelados;
   - o arquivo aceito (`fc6ef3fa…`) nunca é substituído: cada MP4 tem nome pelo snapshot, e o registro é idempotente
     pela tarefa.
+- **Marcação de final compatível** (R-MF-9). Hoje `export_eligibility` e `TimelineView.final` usam só a marcação
+  **mais recente**. Depois de A → B (marcado) → A, a marcação de B fica desatualizada, e a de A, mais antiga, volta a
+  valer pela regra acima. Passa a valer:
+  - `export_eligibility` escolhe a marcação nova (com snapshot) **mais recente cujo snapshot é o de agora, no modo
+    pedido**. Se não houver, responde como hoje, pela mais recente (`stale_snapshot`, `final_mark_legacy`,
+    `audio_mode_mismatch` e `not_final`). Os bloqueios de agora (`final_blockers`) continuam conferidos, e a marcação
+    antiga sem snapshot nunca libera;
+  - `TimelineView.final` = essa marcação compatível, se houver; senão, a mais recente. A interface mostra “a marcação
+    de <data> voltou a valer: a montagem de agora é a mesma” quando ela não é a mais nova;
+  - o `prepare` do MP4 final continua conferindo tudo de novo (elegibilidade, snapshot e hashes dos arquivos
+    aprovados). A igualdade do snapshot não pula nenhuma condição de exportação;
+  - nos projetos com vídeo, isso só muda o resultado no mesmo ciclo A → B → A (por exemplo, trocar a política de
+    áudio e voltar). A saída e a marcação daquela montagem já aparecem como atuais pela regra de hoje; a mudança só
+    alinha a exportação com o que a tela já mostra. A Tarefa 0 registra o estado das saídas para provar que nada
+    muda sem o ciclo.
 - **F2-I1:** o `prepare` continua conferindo o hash de cada arquivo aprovado antes de congelar. Os quadros e o ganho
   vêm do snapshot congelado.
 - **Tarefas, interrupção, parcial e retomada:** sem mudança de mecanismo. Os testes de hoje continuam e ganham casos
@@ -288,9 +380,20 @@ A conferência (`check`) e a escrita calculam, a partir do ajuste proposto:
   - **Player do clipe aprovado** (`get_generation_result_content`) com “Marcar entrada aqui”, “Marcar saída aqui”,
     “−1 quadro” e “+1 quadro”, campos em segundos com quadro, “Tocar o trecho” (entrada → saída, em laço) e “Tocar o
     padrão” para comparar antes e depois.
-  - **Ganho:** seletor de −24 a +12 dB, com “máximo sem saturar: +X dB” vindo do `check`. A escuta no navegador usa
-    Web Audio (`GainNode`) e é rotulada “aproximação; a referência é a prévia”.
+  - **Ganho:** seletor de −24 a +12 dB, com “limite pelo pico medido: +X dB (pico de amostra; não garante ausência
+    de saturação depois da codificação)” vindo do `check`. Mostra o aviso de fonte acima do teto quando houver. A
+    escuta no navegador usa Web Audio (`GainNode`) e é rotulada “aproximação; a referência é a prévia”.
   - **Riscos** do `check`: uma caixa por risco, com nota obrigatória, e avisos de ação e reação.
+  - **Conferência da proposta de agora** (MF-P1):
+    - o painel calcula uma impressão local da proposta: quadros e ganho normalizados por `frames.ts`, mais `block_id`,
+      `result_id`, `result_revision`, `timeline_sha256` e `base_edit_id` vistos;
+    - cada pedido de `check` sai marcado com essa impressão. A resposta só é usada se a impressão ainda for a de
+      agora; resposta atrasada de uma proposta anterior é descartada;
+    - mudar entrada, saída ou ganho (inclusive para um valor que dá a mesma chave de fala), ou receber uma linha do
+      tempo nova com outro resultado, revisão, hash ou ajuste-base, **limpa as confirmações** e pede nova
+      conferência. A nota fica como rascunho;
+    - “Salvar o ajuste” só habilita com a resposta do `check` da proposta de agora e todos os riscos dela marcados.
+      Envia o `proposal_sha256` daquela resposta. O servidor confere de novo e recusa o que estiver velho (Contrato 3).
   - **Botões:** “Salvar o ajuste” e “Voltar ao padrão”.
   - **Depois de salvar:** “Prévia desta cena com as vizinhas” (`start_preview` com `block_ids` = anterior, esta e
     próxima), a referência real.
@@ -328,7 +431,13 @@ A conferência (`check`) e a escrita calculam, a partir do ajuste proposto:
   condicional esquecido é mais difícil de notar; por isso há teste parametrizado por campo (Tarefa 4).
 - **R-MF-7:** ajuste não aplicado é aviso informativo, não bloqueio. A cena usa o padrão, visível na linha e no
   `get_assembly`.
-- **R-MF-8:** a saturação recusa ganho acima de −1 dBFS de pico, em vez de limitar.
+- **R-MF-8:** em vez de limitar, recusa o **aumento** de ganho que passaria de −1 dBFS pelo pico de amostra medido.
+  0 dB e atenuação são sempre aceitos (com aviso se a fonte já passa do teto). O limite não promete *true peak* nem
+  ausência de saturação depois do AAC (MF-P4).
+- **R-MF-9:** a exportação usa a marcação compatível mais recente (snapshot igual ao de agora), não só a mais nova,
+  para que A → B → A não exija marcar de novo uma montagem idêntica (MF-P3).
+- **R-MF-10:** ser atual exige o arquivo íntegro (tamanho e SHA-256, com cache por tamanho e `mtime_ns`), para que
+  restaurar não reative uma saída cujo arquivo sumiu ou mudou (MF-P3).
 
 **Decisões de Coletex:** nenhuma nova nesta etapa. A escolha artística dos cortes do piloto é dele, depois do aceite
 técnico (seção final).
@@ -367,11 +476,12 @@ CREATE TABLE timeline_clip_edits (
     clip_duration_us INTEGER,
     block_duration_us INTEGER,
     content_sha256 TEXT,
+    proposal_sha256 TEXT,                   -- MF-P1: a proposta conferida e confirmada (só em set)
     CHECK ((in_frame IS NULL) = (out_frame IS NULL)),
     CHECK (action = 'restore' OR (gain_tenths_db IS NOT NULL AND result_id IS NOT NULL AND result_revision IS NOT NULL
            AND result_sha256 IS NOT NULL AND clip_duration_us IS NOT NULL AND block_duration_us IS NOT NULL
-           AND content_sha256 IS NOT NULL)),
-    CHECK (action = 'set' OR (in_frame IS NULL AND gain_tenths_db IS NULL)),
+           AND content_sha256 IS NOT NULL AND proposal_sha256 IS NOT NULL)),
+    CHECK (action = 'set' OR (in_frame IS NULL AND gain_tenths_db IS NULL AND proposal_sha256 IS NULL)),
     CHECK (in_frame IS NULL OR (in_frame >= 0 AND out_frame - in_frame >= 15)),
     CHECK (gain_tenths_db IS NULL OR (gain_tenths_db BETWEEN -240 AND 120 AND gain_tenths_db % 5 = 0)),
     CHECK (acknowledged_risks_json = '[]' OR (note IS NOT NULL AND length(trim(note)) BETWEEN 1 AND 500)),
@@ -394,7 +504,7 @@ WHEN OLD.superseded_at IS NOT NULL OR NEW.superseded_at IS NULL
      OR NEW.base_edit_id IS NOT OLD.base_edit_id OR NEW.result_id IS NOT OLD.result_id
      OR NEW.result_revision IS NOT OLD.result_revision OR NEW.result_sha256 IS NOT OLD.result_sha256
      OR NEW.clip_duration_us IS NOT OLD.clip_duration_us OR NEW.block_duration_us IS NOT OLD.block_duration_us
-     OR NEW.content_sha256 IS NOT OLD.content_sha256
+     OR NEW.content_sha256 IS NOT OLD.content_sha256 OR NEW.proposal_sha256 IS NOT OLD.proposal_sha256
 BEGIN
     SELECT RAISE (ABORT, 'ajuste da montagem: só é possível marcar como superado, uma vez');
 END;
@@ -447,6 +557,8 @@ class ClipEditIn(ClipEditProposal):
     acknowledged_risks: list[str] = Field(default_factory=list, max_length=100)
     expected_timeline_sha256: str = Field(min_length=64, max_length=64)
     base_edit_id: str | None = None   # o ajuste vigente que a pessoa viu (None = nenhum)
+    expected_proposal_sha256: str | None = Field(default=None, min_length=64, max_length=64)
+    # MF-P1: obrigatório em set (o proposal_sha256 do check da proposta de agora); ignorado em restore
 
 class EditRisk(BaseModel):
     key: str                          # "fala:<line_key>", "som:inicio", "som:fim"
@@ -465,6 +577,9 @@ class IntervalMeasure(BaseModel):
 
 class ClipEditCheck(BaseModel):
     ok: bool
+    proposal_sha256: str              # MF-P1: proposta normalizada + insumos vistos + medição (Contrato 3)
+    timeline_sha256: str              # a linha do tempo em que a conferência foi feita
+    base_edit_id: str | None
     problems: list[str]               # o que impede gravar (limites, ganho)
     in_frame: int | None
     out_frame: int | None
@@ -476,10 +591,11 @@ class ClipEditCheck(BaseModel):
     removed_head_us: int
     removed_tail_us: int
     gain_tenths_db: int
-    gain_max_safe_db: float | None
-    peak_dbfs: float | None
-    risks: list[EditRisk]             # exigem confirmação exata + nota
-    notices: list[str]                # perto da borda; ação/reação não medidas
+    gain_max_by_peak_db: float | None # teto para AUMENTAR, pelo pico de amostra medido (MF-P4); None = não medido
+    peak_dbfs: float | None           # pico de amostra (não é true peak)
+    source_above_ceiling: bool        # o trecho já passa de −1 dBFS: 0 dB e atenuação aceitos, com aviso
+    risks: list[EditRisk]             # exigem confirmação exata + nota, para ESTA proposta
+    notices: list[str]                # perto da borda; ação/reação não medidas; fonte acima do teto; nível não medido
     measure: IntervalMeasure | None
 
 class ClipEditView(BaseModel):
@@ -517,9 +633,12 @@ class ClipEditView(BaseModel):
   não grava).
 - `POST /api/projects/{project_id}/timeline/blocks/{block_id}/edit` → `TimelineView` (`edit_timeline_clip`; `actor`
   e `settings.reviewer_kind`).
-- Erros: 409 `RevisionConflict`. 422 com os códigos `not_authored`, `edit_not_applicable`, `edit_invalid`,
-  `gain_clips`, `gain_unmeasured`, `gain_not_applicable`, `risks_not_confirmed` (com `risks`), `input_changed`,
-  `ffmpeg_missing` e `no_change`.
+- Erros: 409 `RevisionConflict`. 422 com os códigos `not_authored`, `block_removed`, `edit_not_applicable`,
+  `edit_invalid`, `gain_clips`, `gain_unmeasured`, `gain_not_applicable`, `risks_not_confirmed` (com `risks`),
+  `proposal_mismatch` (com `proposal_sha256` e `risks` atuais), `input_changed`, `ffmpeg_missing` e `no_change`.
+  Os únicos possíveis em `restore` são `RevisionConflict`, `not_authored`, `block_removed`, `NotFound` e `no_change`.
+- `AssemblyOutputView` ganha `file_state: Literal["ok", "ausente", "alterado"] | None` (só nas saídas com arquivo e
+  snapshot); `current` passa a incluir essa conferência (R-MF-10).
 
 ### MCP
 
@@ -539,7 +658,9 @@ class ClipEditView(BaseModel):
 | `backend/src/alterlife/timeline/edit_service.py` | criar | `check_clip_edit` e `edit_clip` (confere, mede, transação, histórico) |
 | `backend/src/alterlife/timeline/authored.py` | modificar | Posições montadas, ramo com corte, ganho, `cut_key`, emendas por corte, hash condicional |
 | `backend/src/alterlife/timeline/decisions.py` | modificar | `cut_key` em `_inputs`, `REASONS` e `record_decision` |
-| `backend/src/alterlife/timeline/service.py` | modificar | `decide_block`: aplicabilidade com corte; `speech_items` aceita falas montadas |
+| `backend/src/alterlife/timeline/service.py` | modificar | `decide_block`: aplicabilidade com corte; `speech_items` aceita falas montadas; `output_view` com arquivo íntegro (R-MF-10); `final` = marcação compatível (R-MF-9) |
+| `backend/src/alterlife/timeline/outputs.py` | modificar | `export_eligibility` escolhe a marcação compatível mais recente (R-MF-9) |
+| `backend/src/alterlife/timeline/file_integrity.py` | criar | `file_state(path, size, sha256)` com cache por (caminho, tamanho, `mtime_ns`) |
 | `backend/src/alterlife/timeline/snapshot.py` | modificar | Bloco `edit` condicional |
 | `backend/src/alterlife/exports/ffmpeg.py` | modificar | Cadeias de vídeo e áudio com corte e `volume` |
 | `backend/src/alterlife/exports/capcut.py`, `timeline/outputs.py` | modificar | Colunas, LEIA-ME, manifesto, `check_package`, SRT montado |
@@ -568,7 +689,10 @@ class ClipEditView(BaseModel):
   gravadas em `pesquisa/montagem-fina-<data>/linha-de-base-*.txt`.
 - [ ] Cópia nova pela API de backup (só leitura do real) e servidor da 8797 com o código da **`main`**:
   - gravar o `GET /timeline` do piloto e de cada projeto com vídeo (hash, snapshot, conflitos, saídas e `current`);
-  - gravar os argumentos da prévia (`montage_args`) do piloto, nos perfis `preview` e `final`.
+  - gravar os argumentos da prévia (`montage_args`) do piloto, nos perfis `preview` e `final`;
+  - gravar, para cada saída com snapshot de todos os projetos, se o arquivo existe e se tamanho e hash batem. Com
+    R-MF-10, uma saída cujo arquivo já esteja ausente hoje mudaria de rótulo: o caso é relatado antes de implementar,
+    nunca descoberto depois.
 - [ ] `tests/dados/montagem_autoral_ouro.json`, gerado com o código da `main`: obra autoral sintética de três cenas
   (certa, curta com congelar, longa) → `timeline_sha256`, snapshot e argumentos. **Commit** só do ouro.
 
@@ -579,7 +703,8 @@ class ClipEditView(BaseModel):
   `cut_key` nulo; `foreign_key_check` vazio.
 - `test_0035_ajustes_nunca_apagam_e_so_superam_uma_vez`.
 - `test_0035_checks_do_ajuste` (parametrizado): 14 quadros, `in` negativo, só um dos quadros, ganho 7 (não múltiplo
-  de 5), −245, 125, risco sem nota, `restore` com quadros, `set` sem impressão → recusados; casos válidos aceitos.
+  de 5), −245, 125, risco sem nota, `restore` com quadros ou com `proposal_sha256`, `set` sem impressão ou sem
+  `proposal_sha256` → recusados; casos válidos aceitos.
 - `test_0035_gatilho_das_decisoes_protege_cut_key`.
 
 **Commit.**
@@ -596,7 +721,11 @@ class ClipEditView(BaseModel):
 - `test_um_lado_so_assume_o_padrao_do_outro`.
 - `test_riscos_de_fala_planejada_pela_borda` e `test_fala_perto_da_borda_so_avisa`.
 - `test_risco_de_som_retirado_so_com_medicao_som_ate`.
-- `test_ganho_maximo_seguro_pelo_pico` (pico −8,3 dBFS → +7,0 dB; −0,5 → recusa positivo; sem medição → só negativo).
+- `test_teto_de_ganho_pelo_pico_medido` (pico −8,3 dBFS → +7,0 dB; −0,5 → recusa positivo e aceita 0 e negativo;
+  sem medição → recusa positivo e aceita 0 e negativo, sem afirmar nível).
+- `test_impressao_da_proposta_muda_com_cada_valor_e_insumo` (parametrizado: entrada, saída, ganho, bloco, resultado,
+  revisão, hash do arquivo, conteúdo, linha do tempo, ajuste-base e medição). Mover a saída dentro da mesma fala
+  mantém a chave `fala:<line_key>` e muda a impressão.
 - `test_falas_montadas_deslocam_e_saem_quando_fora_do_trecho`.
 
 **Commit.**
@@ -636,7 +765,9 @@ Mudanças no laço de `build_authored_timeline`:
 - `test_sem_ajuste_hash_snapshot_e_conflitos_iguais_ao_ouro`.
 - `test_corte_0_4_a_4_7_num_clipe_de_6_s_monta_4_3_s_e_desloca_as_seguintes`.
 - `test_tres_duracoes_aparecem_por_cena`.
-- `test_restaurar_o_padrao_volta_ao_hash_e_snapshot_de_antes`.
+- `test_restaurar_o_padrao_volta_ao_hash_e_snapshot_de_antes` (sem outra mudança no meio).
+- `test_restaurar_depois_de_outra_mudanca_volta_ao_padrao_de_agora` (controle: outra fonte mudou; o snapshot não é o
+  de antes).
 - `test_ajuste_so_de_ganho_mantem_preenchimento_e_decisoes`.
 - `test_corte_suspende_o_preenchimento_e_restaurar_o_devolve` (decisão antiga de congelar).
 - `test_com_corte_nao_e_fala_e_preencher_nao_se_aplicam`.
@@ -657,23 +788,65 @@ Mudanças no laço de `build_authored_timeline`:
 
 **Arquivos:** `timeline/edit_service.py`, `api/app.py`.
 
-`edit_clip` em ordem:
-1. Confere a autoria.
-2. Lê a linha do tempo.
-3. Exige obra autoral e vídeo utilizável.
-4. Confere o hash do arquivo no disco igual ao aprovado.
-5. Mede o trecho.
-6. Na transação: refaz a linha do tempo; confere `expected_timeline_sha256`, `base_edit_id` e o resultado medido;
-   recalcula os riscos; exige a confirmação exata; supera o vigente; grava `set` ou `restore`; registra
-   `timeline_clip_edited` no histórico com os insumos.
+`check_clip_edit`:
+1. Lê a linha do tempo.
+2. Exige obra autoral e vídeo utilizável.
+3. Confere o hash do arquivo.
+4. Mede o trecho.
+5. Calcula limites, teto de ganho, riscos e avisos.
+6. Devolve `proposal_sha256` (Contrato 3). Não grava nada.
+
+`edit_clip` tem dois caminhos (MF-P2):
+- **`set`:**
+  1. Confere a autoria.
+  2. Lê a linha do tempo.
+  3. Exige obra autoral, bloco não retirado e vídeo utilizável.
+  4. Confere o hash do arquivo no disco igual ao aprovado.
+  5. Mede o trecho.
+  6. Na transação:
+     - refaz a linha do tempo;
+     - confere `expected_timeline_sha256`, `base_edit_id` e o resultado medido;
+     - recalcula a impressão e exige `expected_proposal_sha256` igual (`proposal_mismatch`);
+     - recalcula os riscos e exige a confirmação exata;
+     - supera o vigente e grava `set` com `proposal_sha256`;
+     - registra `timeline_clip_edited` no histórico, com os insumos.
+- **`restore`** (também “sem corte e 0 dB”):
+  1. Confere a autoria.
+  2. Exige obra autoral e bloco do projeto não retirado.
+  3. Na transação:
+     - refaz a linha do tempo;
+     - confere `expected_timeline_sha256` e `base_edit_id`;
+     - exige um vigente `set` (senão `no_change`);
+     - supera-o e grava `restore` com os campos do resultado nulos;
+     - registra `timeline_clip_restored`.
+
+  Não lê o arquivo, não chama o FFmpeg e não exige resultado utilizável.
 
 **Testes (antes):**
 - `test_check_nao_grava_nada` (contagem de linhas e histórico iguais).
 - `test_intervalo_vazio_invertido_ou_fora_do_arquivo_e_recusado` (parametrizado, `edit_invalid`).
 - `test_imagem_ou_cena_sem_video_nao_tem_corte`.
 - `test_clipe_sem_audio_aceita_corte_e_recusa_ganho`.
-- `test_ganho_que_satura_e_recusado_com_o_maximo_seguro`.
+- `test_ganho_acima_do_teto_pelo_pico_e_recusado_com_o_teto`.
 - `test_ganho_positivo_sem_medicao_e_recusado`.
+- `test_fonte_acima_do_teto_aceita_corte_com_0_db_e_avisa` (MF-P4).
+- `test_fonte_acima_do_teto_aceita_atenuacao_e_avisa` (MF-P4).
+- `test_fonte_acima_do_teto_recusa_ganho_positivo` (MF-P4).
+- `test_sem_medicao_aceita_0_db_e_atenuacao_sem_afirmar_nivel` (MF-P4).
+- `test_confirmacao_de_outra_proposta_e_recusada_mesmo_com_a_mesma_chave_de_fala` (MF-P1): conferir A, confirmar
+  `fala:L`, gravar B (saída movida dentro da mesma fala) com a impressão de A → `proposal_mismatch`, nada gravado.
+- `test_proposta_conferida_antes_de_trocar_o_resultado_e_recusada` (MF-P1): `check`, troca do resultado aprovado,
+  `set` com a impressão antiga → recusado.
+- `test_proposta_conferida_antes_de_outro_ajuste_gravado_e_recusada` (MF-P1): o ajuste-base mudou entre o `check` e o
+  `set`.
+- `test_controle_sem_mudancas_mantem_a_confirmacao_e_grava` (MF-P1).
+- `test_restaurar_ajuste_nao_aplicado_com_resultado_indisponivel` (MF-P2: aprovação retirada).
+- `test_restaurar_com_arquivo_ausente` (MF-P2).
+- `test_restaurar_sem_ffmpeg` (MF-P2: `find_ffmpeg` devolve `None`; nenhuma chamada a processo).
+- `test_restaurar_com_ajuste_base_antigo_e_recusado` (MF-P2: 409, nada gravado).
+- `test_restaurar_sem_ajuste_vigente_e_no_change`.
+- `test_restaurar_cena_retirada_e_recusado` (`block_removed`).
+- `test_restaurar_nao_altera_resultado_aprovacao_arquivo_nem_decisoes` (MF-P2: linhas e hash do arquivo iguais).
 - `test_fala_planejada_cortada_exige_confirmacao_exata_e_nota`.
 - `test_som_medido_no_trecho_retirado_exige_confirmacao`.
 - `test_acao_e_reacao_sempre_avisadas_sem_bloquear`.
@@ -685,9 +858,10 @@ Mudanças no laço de `build_authored_timeline`:
 
 **Commit.**
 
-### Tarefa 6: render com corte e ganho
+### Tarefa 6: render com corte e ganho; validade das saídas
 
-**Arquivo:** `exports/ffmpeg.py`.
+**Arquivos:** `exports/ffmpeg.py`; `timeline/file_integrity.py`, `service.py` (`output_view`, `final`) e
+`outputs.py` (`export_eligibility`), para MF-P3.
 
 **Testes (antes), em `test_corte_fino_render.py`:**
 - `test_argumentos_sem_ajuste_iguais_aos_ouros` (`previa_argumentos_ouro.json` e `montagem_autoral_ouro.json`).
@@ -701,6 +875,18 @@ Mudanças no laço de `build_authored_timeline`:
 - `test_corte_antes_do_prepare_do_final_da_stale_snapshot_sem_arquivo`.
 - `test_corte_durante_a_previa_vai_para_o_historico_com_os_insumos_usados`.
 - `test_corte_durante_o_mp4_final_nao_vira_atual_e_o_anterior_continua_baixavel`.
+- `test_ciclo_a_b_a_reativa_as_saidas_da_montagem_a` (MF-P3). Estado explícito das saídas em cada passo:
+  - A: prévia, marcação e MP4 de A atuais;
+  - B (corte): as de A desatualizadas; prévia e marcação de B atuais;
+  - restaurar A: as de A atuais de novo, com `TimelineView.final` = marcação de A; as de B desatualizadas;
+  - `export_eligibility` libera pela marcação de A (R-MF-9), e o `prepare` confere de novo.
+- `test_restaurar_nao_reativa_saida_com_arquivo_ausente_ou_alterado` (MF-P3, R-MF-10: apagar o MP4 de A, ou mudar um
+  byte sem mudar o tamanho, antes de restaurar).
+- `test_restaurar_nao_reativa_quando_outra_fonte_mudou` (MF-P3: retirar a aprovação de uma fala durante B).
+- `test_saida_mudou_durante_a_montagem_nunca_volta_a_ser_atual` (MF-P3, item 3).
+- `test_elegibilidade_sem_marcacao_compativel_responde_como_hoje` (R-MF-9: mesmos códigos e mensagens de hoje).
+- `test_integridade_do_arquivo_usa_cache_por_tamanho_e_mtime` (R-MF-10: o hash não é recalculado a cada leitura).
+- `test_projetos_com_video_mesmas_saidas_atuais_sem_o_ciclo` (R-MF-9 e R-MF-10 não mudam nada fora do ciclo).
 
 **Commit.**
 
@@ -731,7 +917,16 @@ Mudanças no laço de `build_authored_timeline`:
 - `mostra planejada, clipe e montada em cada cena autoral`.
 - `marcar entrada e saída arredonda ao quadro e mostra o trecho`.
 - `riscos exigem confirmação e nota antes de salvar`.
-- `ganho acima do máximo seguro desabilita salvar e explica`.
+- `ganho acima do teto pelo pico medido desabilita salvar e explica o limite da medição` (MF-P4).
+- `fonte acima do teto mostra aviso e aceita 0 dB e atenuação` (MF-P4).
+- `resposta da conferência A chegando depois da proposta B é descartada` (MF-P1: duas respostas simuladas fora de
+  ordem; só a de B é usada).
+- `mudar o corte depois de confirmar limpa as confirmações e mantém a nota como rascunho` (MF-P1, inclusive quando a
+  chave da fala é a mesma).
+- `linha do tempo nova com outro resultado ou ajuste-base com o painel aberto invalida a conferência` (MF-P1).
+- `sem mudanças a confirmação continua e salvar envia o proposal_sha256 da conferência` (MF-P1, controle).
+- `voltar ao padrão funciona com o vídeo indisponível` (MF-P2: botão habilitado com o clipe `unusable` ou `missing`).
+- `marcação anterior que voltou a valer aparece com a data` (MF-P3).
 - `voltar ao padrão envia restore com o ajuste visto`.
 - `ajuste não aplicado aparece com o motivo e usar estes valores carrega o painel`.
 - `conflito 409 recarrega sem gravar e avisa`.
@@ -755,13 +950,23 @@ Mudanças no laço de `build_authored_timeline`:
 - [ ] **Roteiro do ensaio** (interface pelo Playwright e agente pelo REST da 8799 da cópia; MCP apontado para a cópia):
   1. Montagem sem ajuste: hash e snapshot iguais aos gravados antes da migração.
   2. Corte de 0,4 a 4,7 s com prévia da cena e das vizinhas; medir o alinhamento na saída.
-  3. +6 dB e medição; ganho que satura recusado; restaurar o padrão.
+  3. +6 dB e medição; ganho acima do teto recusado; clipe com pico acima de −1 dBFS: corte com 0 dB e atenuação
+     aceitos, com aviso; restaurar o padrão.
   4. Intervalo vazio, invertido e fora do arquivo; bordas de arredondamento; fonte sem áudio.
   5. Clipe curto com a decisão antiga de congelar: suspensa com o corte, de volta ao restaurar.
   6. Fala e ação perto do corte: risco, confirmação e nota.
   7. Encurtar e depois reordenar: emendas na confirmação do final.
-  8. Trocar o resultado; alterar o ajuste durante a prévia e durante o MP4 final: as saídas antigas ficam
-     históricas, baixáveis e nunca atuais.
+  8. Trocar o resultado; alterar o ajuste durante a prévia e durante o MP4 final: as saídas feitas durante a mudança
+     ficam históricas, baixáveis e nunca atuais.
+  8a. **Proposta conferida** (MF-P1): conferir A com risco de fala, confirmar, mover a saída dentro da mesma fala
+     (B): as confirmações somem e o salvar volta a pedir conferência. Pelo REST do agente, gravar B com a impressão
+     de A → `proposal_mismatch`.
+  8b. **Restaurar sem vídeo** (MF-P2): numa cena com ajuste, retirar a aprovação do resultado e renomear o arquivo,
+     e depois, em outra cena, subir o servidor sem FFmpeg (`ALTERLIFE_FFMPEG` inválido). “Voltar ao padrão” funciona
+     nos dois casos, com autoria e sem mexer no resultado.
+  8c. **A → B → A** (MF-P3): A com prévia, marcação e MP4; corte B com prévia e marcação; restaurar A. Registrar o
+     estado de cada saída em cada passo. Exportar pela marcação de A, que voltou a valer. Controle: repetir com o MP4
+     de A apagado, e outra vez com uma fala desaprovada durante B; nada de A volta a valer.
   9. Marcar como final e exportar o MP4; `ffprobe` com a duração montada.
   10. Pacote CapCut: conferir de volta.
 - [ ] **Telas:** claro e escuro, 1440 e 390, capturas em `pesquisa/…/capturas/`.
@@ -779,10 +984,14 @@ Mudanças no laço de `build_authored_timeline`:
 1. Corte e ganho por cena autoral escolhidos pela interface e pelo agente, com autoria, histórico e restauração.
 2. Prévia, marcação, MP4 final e pacote usam o mesmo intervalo, ganho, ordem e duração; o vídeo e o áudio ficam
    alinhados a ±1 quadro no ensaio; +6 dB medido a ±0,5 dB.
-3. Nenhum corte automático. Risco de fala ou som retirado só se grava confirmado com nota. Ganho que satura é
-   recusado.
-4. Ajuste velho nunca se aplica a outro arquivo, revisão ou conteúdo. Saída antiga nunca vira atual; o histórico
-   continua baixável; o MP4 aceito não é substituído.
+3. Nenhum corte automático. Risco de fala ou som retirado só se grava confirmado com nota, **para a proposta exata
+   conferida** (MF-P1). Aumento de ganho acima do teto pelo pico medido é recusado; 0 dB e atenuação são aceitos, com
+   aviso quando a fonte já passa do teto. Nada promete *true peak* nem ausência de saturação depois do AAC (MF-P4).
+4. Ajuste velho nunca se aplica a outro arquivo, revisão ou conteúdo. Uma saída só é atual quando o snapshot de agora
+   é o dela e o arquivo, se houver, está íntegro. Saída de outra montagem nunca vira atual; restaurar exatamente uma
+   montagem anterior reativa as saídas dela que passam nas verificações (MF-P3). O histórico continua baixável; o MP4
+   aceito não é substituído.
+4a. Voltar ao padrão funciona sem vídeo utilizável, sem arquivo e sem FFmpeg, com autoria e concorrência (MF-P2).
 5. Sem ajuste, tudo fica idêntico: obra autoral (piloto), projetos com vídeo, argumentos e regra de “atual”.
 6. O MCP só lê. Gravar é pela interface ou pela instância de agente, com o tipo de autor registrado.
 7. Suítes verdes; ensaio e preservação registrados.
@@ -816,7 +1025,8 @@ Fora desta entrega. Proposta para quando a montagem fina estiver no principal:
 3. O agente grava na cópia ajustes **candidatos**, rotulados “proposta do agente para conferência”. Regra explícita:
    só o fim, só onde a sobra depois do som medido passa de 0,8 s, saída = fim do som + 0,5 s arredondado ao quadro,
    nunca cortando som. Pela medição atual, isso daria C02 → ~5,27 s, C03 → ~2,77 s, C06 → ~5,47 s e C10 → ~4,97 s
-   (fim do som + 0,5 s, arredondado ao quadro), e 62,0 s viraria cerca de 58,5 s. Ganho da C04 em direção à mediana dos outros, limitado pelo máximo seguro.
+   (fim do som + 0,5 s, arredondado ao quadro), e 62,0 s viraria cerca de 58,5 s. Ganho da C04 em direção à mediana
+   dos outros, limitado pelo teto pelo pico medido.
 4. MP4 alternativo na cópia, ao lado do aceito. Tabela por cena: planejada, montada, retirado e som medido, com o
    aviso de que fim do som ≠ fim da fala ou da ação (C11, C01).
 5. Coletex assiste e escolhe. Os pontos de corte são dele; os candidatos são só material de conferência, não escolhas
@@ -832,7 +1042,12 @@ Fora desta entrega. Proposta para quando a montagem fina estiver no principal:
 | Interface mostra um trecho, e o servidor monta outro | O painel só exibe os quadros devolvidos pelo `check`; “Prévia desta cena” é a referência |
 | Pessoa ou agente corta fala sem perceber | Riscos de fala planejada e som retirado com confirmação exata e nota; aviso de ação sempre; nada automático |
 | Ajuste some sem aviso depois de trocar o vídeo | `edit_not_applied` visível na linha, no `get_assembly` e no histórico; “Usar estes valores” |
-| Ganho satura no AAC | Pico medido no trecho; máximo seguro a −1 dBFS; recusa acima |
+| Aumento de ganho satura (inclusive entre amostras ou depois do AAC) | Teto de −1 dBFS pelo pico de **amostra** medido, só para aumento. **Limite declarado:** não mede *true peak* nem garante ausência de saturação depois do AAC; a interface diz “limite pelo pico medido”. Sem limitador nem normalização nesta entrega |
+| Fonte já acima do teto bloqueia um corte que não aumenta o volume | 0 dB e atenuação sempre aceitos, com aviso (MF-P4) |
+| Confirmação de um corte vale para outro (resposta atrasada; mesma chave de fala) | `proposal_sha256` exigido na escrita; resposta antiga descartada no painel; confirmações limpas a cada mudança (MF-P1) |
+| “Voltar ao padrão” indisponível justo quando o vídeo some | Caminho `restore` sem arquivo, FFmpeg nem medição (MF-P2) |
+| Restaurar reativa uma saída cujo arquivo sumiu ou mudou | Ser atual exige arquivo íntegro (R-MF-10); controles no ensaio A → B → A (MF-P3) |
+| Exportação pela marcação compatível muda o comportamento de hoje | Só muda no ciclo A → B → A; fora dele, códigos e mensagens iguais; teste de controle nos projetos com vídeo (R-MF-9) |
 | A 0035 abre o banco real pelo worktree | Servidor do ensaio só com `ALTERLIFE_DATA_DIR` da cópia; nunca `start.ps1` no worktree |
 | O pacote CapCut diverge da prévia | Colunas e conferência de entrada e ganho; SRT montado; arquivo inteiro com hash do aprovado |
 | A medição sintética é tomada por qualidade | Relatório e STATUS dizem: mecanismo, não arte nem lip sync |
@@ -853,6 +1068,10 @@ Fora desta entrega. Proposta para quando a montagem fina estiver no principal:
 | Ensaio pedido (0,4–4,7 s; +6 dB; padrão; bordas; riscos; troca; durante o render; interface; preservação) | Tarefas 6 e 10 |
 | Montagem alternativa do piloto sem editar o principal e sem inventar escolha | Seção “Depois do aceite” |
 | Migração e `start.ps1` | Migração 0035; Tarefa 11 |
+| **MF-P1** conferência e confirmações presas à proposta exata e aos insumos; resposta atrasada; mudança após confirmar | Contrato 3 (proposta conferida); Contrato 4; Contrato 8; migração (`proposal_sha256`); Tarefas 2, 5, 9 e 10 (8a) |
+| **MF-P2** `restore` sem vídeo, arquivo ou FFmpeg; autoria, bloco, base e concorrência | Contrato 3 (dois caminhos); Tarefa 5; Tarefa 9; Tarefa 10 (8b); aceite 4a |
+| **MF-P3** regra única de validade; A → B → A; controle com arquivo ou outra fonte alterada; aceite sem contradizer R-MF-6 | Contrato 7; R-MF-9 e R-MF-10; Tarefas 0, 4, 6 e 10 (8c); aceite 4 |
+| **MF-P4** ganho neutro e atenuação em fonte acima do teto; alcance do pico de amostra; sem limitador | Contrato 5; R-MF-8; Contrato 8; Tarefas 2, 5, 9 e 10; riscos |
 
 ## Método, ferramentas e evidências desta preparação
 
@@ -870,3 +1089,11 @@ Fora desta entrega. Proposta para quando a montagem fina estiver no principal:
     montagem em `api/app.py`, `mcp/server.py`, `AssemblySection.tsx`;
   - migração e testes: `0034_montagem_autoral.sql`, `tests/montagem_autoral_apoio.py` e os nomes dos testes de
     montagem existentes.
+- **Revisão 1 (MF-P1–MF-P4):** sobre `3040dc0`, só documentos.
+  - Lidos: o encaminhamento de ajustes, o parecer do Codex e o STATUS.
+  - Para MF-P3, conferidos de novo no código `export_eligibility` (usa só a marcação mais recente), `output_view`
+    (snapshot igual, mesma versão e sem `changed_during_render`; não confere o arquivo) e `TimelineView.final` (a
+    mais recente).
+  - As provas independentes do Codex (seis intervalos, SQL em memória, `mute` via `montage_mode`) foram aceitas como
+    estão e não foram tratadas como defeitos.
+  - Nenhum código, banco, render, serviço, Flow ou crédito; nenhuma suíte rodada.
