@@ -14,8 +14,9 @@
  *  - configurações: a LEITURA lê o “Gatilho de configurações” e, se precisar abrir o menu, só lê e fecha (Esc); o
  *    AJUSTE (`ajustarConfiguracoes`) escolhe no menu o que a fila pede — mudar o menu não gera nem gasta — e a leitura
  *    seguinte, nova, é que confere antes de qualquer envio;
- *  - resultados: só blocos novos da grade (fora da linha de base); o editor da mídia é aberto só para ler o histórico
- *    e o endereço do arquivo exibido, e a página volta à grade;
+ *  - resultados: só blocos novos da grade (fora da linha de base, pelo RECURSO: `/video/<id>` e `/image/<id>` do mesmo
+ *    id são o mesmo bloco); o editor da mídia é aberto só para ler o histórico e o endereço do arquivo exibido, e a
+ *    página volta à grade;
  *  - nada de cookies, tokens ou download pela pasta Downloads: o painel busca o endereço exibido.
  * Seletores em selectors.js (FLOW_DIRECT_SELECTORS).
  */
@@ -32,6 +33,16 @@
   const textOf = (el) => String(typeof el.innerText === "string" ? el.innerText : el.textContent || "");
   const semQuery = (u) => String(u || "").split(/[?#]/)[0];
   const idDoArquivo = (u) => (String(u || "").match(/\/(?:image|video)\/([0-9a-f-]{8,})/i) || [])[1] || null;
+  /**
+   * Identidade de um bloco da grade, só para COMPARAR (abrir e baixar usam o endereço real). O mesmo recurso aparece
+   * como /image/<uuid> (miniatura, pôster do vídeo) ou /video/<uuid>: os dois viram “flow-content.google:<uuid>”. Outro
+   * host, id incompleto ou outro formato ficam como estão (nunca são juntados). Vale para linhas de base antigas.
+   */
+  function identidadeDaMidia(key) {
+    const texto = String(key || "").split(/[?#]/)[0];
+    const m = texto.match(/^https:\/\/flow-content\.google\/(?:image|video)\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i);
+    return m ? `flow-content.google:${m[1].toLowerCase()}` : texto;
+  }
   const visivel = (el) => {
     const r = el.getBoundingClientRect();
     return r.width > 1 && r.height > 1;
@@ -1267,14 +1278,22 @@
   // ── resultados: só blocos novos ───────────────────────────────────────────────────────────────────────────
 
   function resultados({ baseline, media }) {
-    const base = new Set(baseline || []);
+    // Pelo RECURSO, não pelo texto do endereço: o bloco antigo /video/<id> da base pode voltar como /image/<id>.
+    const base = new Set((baseline || []).map(identidadeDaMidia));
     const marca = (baseline || []).find((k) => k.startsWith(FALHAS_ANTES));
     const falhasAntes = marca ? Number(marca.slice(FALHAS_ANTES.length)) || 0 : 0;
     const grade = blocos();
     // Uma fila de vídeo não deve esperar nem conferir imagens antigas cujo endereço mudou.
     const todos = media === "video" ? grade.filter((b) => b.el.matches(S.videoTile)) : grade;
     const comFalha = todos.filter((b) => b.falha);
-    const novos = todos.filter((b) => !b.falha && !base.has(b.key));
+    const vistos = new Set();
+    // O mesmo recurso na grade duas vezes conta uma (fica o primeiro endereço, o real, para abrir e baixar).
+    const novos = todos.filter((b) => {
+      const id = identidadeDaMidia(b.key);
+      if (b.falha || base.has(id) || vistos.has(id)) return false;
+      vistos.add(id);
+      return true;
+    });
     // Bloco com falha a mais do que antes do clique = falha deste pedido (o Flow põe o bloco novo no começo).
     const falha = comFalha.length > falhasAntes ? comFalha[0].falha : null;
     const alerta = Array.from(document.querySelectorAll("[role='alert'], mat-snack-bar-container"))
@@ -1298,7 +1317,7 @@
 
   /** Abre o bloco no editor e LÊ (ver `lerEditor`). */
   async function detalhes({ key, expected_ref_count }) {
-    const bloco = blocos().find((b) => b.key === key);
+    const bloco = blocos().find((b) => b.key === key) || blocos().find((b) => identidadeDaMidia(b.key) === identidadeDaMidia(key));
     if (!bloco) throw new Error("o bloco novo não está mais na grade");
     const alvo = bloco.el.querySelector("img") || bloco.el;
     clicar(alvo, "abrir a mídia no editor (só leitura; não gera nada)");
@@ -1372,7 +1391,7 @@
    */
   async function baixarVideo({ key }) {
     if (!location.pathname.includes("/edit/")) {
-      const bloco = blocos().find((b) => b.key === key);
+      const bloco = blocos().find((b) => b.key === key) || blocos().find((b) => identidadeDaMidia(b.key) === identidadeDaMidia(key));
       if (!bloco) throw new Error("o bloco do vídeo não está mais na grade");
       clicar(bloco.el.querySelector("img") || bloco.el, "abrir o vídeo no editor para baixar");
       if (!(await esperar(() => /\/edit\/[0-9a-f-]{8,}/i.test(location.pathname) && document.querySelector(S.editorPage), 10000))) {

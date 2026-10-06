@@ -10,17 +10,25 @@ Garantias:
   linha de base da grade. Depois disso nada é reenviado sozinho: se a extensão reinicia, ela só procura (``verify``).
 - Pertencimento: só os blocos NOVOS da grade (fora da linha de base); cada um é aberto no editor e o histórico precisa
   trazer o texto COMPLETO (espaços normalizados, sem aceitar prefixo) e os anexos na quantidade e ordem pedidas.
+  “Novo” é pelo RECURSO (``media_identity``): ``/video/<uuid>`` e ``/image/<uuid>`` do mesmo id são o mesmo bloco. Um
+  bloco que outra tentativa (anterior, no mesmo projeto do Flow) já importou — mesmo recurso, editor ou arquivo — também
+  não é resultado novo (F2-09).
 - Download: o arquivo exibido no editor (o mesmo /image/<uuid> conferido), tipo e dimensões conferidos; SHA-256,
-  projeto, editor e arquivo ficam registrados. Recusa, cota, falha ou alerta: pausa, sem reenviar.
+  projeto, editor e arquivo ficam registrados. Arquivo com o mesmo SHA-256 de outro resultado da fila não entra como
+  resultado novo. Recusa, cota, falha ou alerta: pausa, sem reenviar.
+- Importação equivocada (resultado que repete um anterior): “procurar o resultado” (``search_result``) só procura o
+  envio já aceito, sem nova tentativa nem envio; o candidato antigo fica no histórico e fora da procura.
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
+import re
 import sqlite3
 import uuid
 from collections import Counter
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -229,7 +237,123 @@ def _attempt_view(conn: sqlite3.Connection, row: sqlite3.Row) -> AssetAttemptVie
     )  # fmt: skip
 
 
-def _actions(item: sqlite3.Row, last: AssetAttemptView | None, used: int, max_attempts: int) -> list[str]:
+# ------------------------------------------------------------------ identidade dos resultados (F2-09)
+
+# Endereço reconhecido de uma mídia do Flow. O MESMO recurso aparece como /image/<uuid> (miniatura, pôster do vídeo) ou
+# /video/<uuid>; o id é o UUID inteiro (nunca um prefixo). Outro host, id incompleto ou outro formato: não reconhecido.
+_FLOW_MEDIA = re.compile(
+    r"^https://flow-content\.google/(?:image|video)/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$",
+    re.IGNORECASE,
+)
+
+
+def media_identity(key: str | None) -> str | None:
+    """Identidade estável de um bloco da grade, para comparar (nunca para abrir ou baixar: o endereço real fica como
+    veio). Endereço reconhecido → ``flow-content.google:<uuid>``; o resto (outro host, id incompleto, ``sem-imagem:``,
+    marca de falhas) → o próprio texto, sem query. Função pura; vale para linhas de base gravadas antes (legadas)."""
+    if not key:
+        return None
+    text = str(key).split("?", 1)[0].split("#", 1)[0]
+    match = _FLOW_MEDIA.match(text)
+    return f"flow-content.google:{match[1].lower()}" if match else text
+
+
+@dataclass
+class KnownResults:
+    """Resultados já importados por tentativas ANTERIORES no mesmo projeto do Flow (e, na procura sem reenvio, os
+    candidatos antigos desta tentativa), por recurso, editor, arquivo e SHA-256 → de onde vieram (para o diagnóstico)."""
+
+    identities: dict[str, str] = field(default_factory=dict)
+    edit_ids: dict[str, str] = field(default_factory=dict)
+    file_ids: dict[str, str] = field(default_factory=dict)
+    shas: dict[str, str] = field(default_factory=dict)
+
+    def add(self, option: sqlite3.Row | dict, origin: str) -> None:
+        for table, value in ((self.identities, media_identity(option["option_key"])), (self.edit_ids, option["edit_id"]),
+                             (self.file_ids, option["file_id"]), (self.shas, option["sha256"])):  # fmt: skip
+            if value:
+                table.setdefault(value, origin)
+
+    def why(self, key: str, edit_id: str | None, file_id: str | None) -> str | None:
+        """Por que este bloco não é resultado novo (ou None). O SHA-256 não entra aqui (só no arquivo baixado)."""
+        if (found := self.identities.get(media_identity(key) or "")) is not None:
+            return f"mesmo recurso {found}"
+        if edit_id and (found := self.edit_ids.get(edit_id)) is not None:
+            return f"mesmo editor {found}"
+        if file_id and (found := self.file_ids.get(file_id)) is not None:
+            return f"mesmo arquivo {found}"
+        return None
+
+
+def _result_search(item: sqlite3.Row, attempt_id: str) -> dict | None:
+    """A procura sem reenvio desta tentativa (``recovery_json.result_search``), se houver."""
+    search = json.loads(item["recovery_json"] or "{}").get("result_search")
+    return search if search and search.get("attempt_id") == attempt_id else None
+
+
+def _excluded_keys(item: sqlite3.Row, attempt_id: str) -> set[str]:
+    search = _result_search(item, attempt_id)
+    return {e["option_key"] for e in search["excluded"]} if search else set()
+
+
+def _known_results(conn: sqlite3.Connection, attempt: sqlite3.Row) -> KnownResults:
+    """O que já foi importado ANTES desta tentativa no mesmo projeto do Flow, mais os candidatos antigos que a procura
+    sem reenvio desta tentativa descartou. Outro projeto do Flow não conta (o mesmo arquivo pode valer lá)."""
+    known = KnownResults()
+    if attempt["flow_project"]:
+        for row in conn.execute(
+            "SELECT o.*, a.number FROM asset_attempt_options o JOIN asset_attempts a ON a.id = o.attempt_id "
+            "WHERE a.flow_project = ? AND a.id <> ? AND a.created_at < ? ORDER BY a.created_at",
+            (attempt["flow_project"], attempt["id"], attempt["created_at"]),
+        ):
+            known.add(
+                row,
+                f"já importado pela tentativa {row['attempt_id'][:8]} (resultado {str(row['result_id'])[:8]})",
+            )
+    item = conn.execute("SELECT * FROM asset_run_items WHERE id = ?", (attempt["run_item_id"],)).fetchone()
+    search = _result_search(item, attempt["id"])
+    for old in search["excluded"] if search else []:
+        known.add(old, f"já importado por engano nesta tentativa (resultado {str(old['result_id'])[:8]})")
+    return known
+
+
+def _wrong_import(conn: sqlite3.Connection, attempt: sqlite3.Row | None) -> list[dict]:
+    """Importação equivocada: a tentativa concluiu (pode ter gastado) e TODOS os resultados que ela importou repetem um
+    resultado anterior do mesmo projeto do Flow (recurso, editor ou arquivo) ou um bloco da própria linha de base. Só
+    então a procura sem reenvio vale; uma tentativa com resultado novo nunca é reaberta. Devolve os candidatos antigos."""
+    if attempt is None or attempt["state"] != "done" or not attempt["may_have_spent"]:
+        return []
+    item = conn.execute("SELECT * FROM asset_run_items WHERE id = ?", (attempt["run_item_id"],)).fetchone()
+    excluded = _excluded_keys(item, attempt["id"])
+    options = [o for o in conn.execute("SELECT * FROM asset_attempt_options WHERE attempt_id = ? ORDER BY ordinal",
+                                       (attempt["id"],)) if o["option_key"] not in excluded]  # fmt: skip
+    if not options:
+        return []
+    known = _known_results(conn, attempt)
+    base = {media_identity(k) for k in json.loads(attempt["baseline_json"] or "[]")}
+    found = []
+    for o in options:
+        reason = ("mesmo recurso de um bloco da linha de base" if media_identity(o["option_key"]) in base
+                  else known.why(o["option_key"], o["edit_id"], o["file_id"]))  # fmt: skip
+        if reason is None:
+            return []
+        found.append({"option_key": o["option_key"], "edit_id": o["edit_id"], "file_id": o["file_id"],
+                      "sha256": o["sha256"], "result_id": o["result_id"], "reason": reason})  # fmt: skip
+    return found
+
+
+def _set_search(conn: sqlite3.Connection, item: sqlite3.Row, attempt_id: str, **changes) -> None:
+    recovery = json.loads(item["recovery_json"] or "{}")
+    search = recovery.get("result_search")
+    if search and search.get("attempt_id") == attempt_id:
+        search.update(changes)
+        conn.execute(
+            "UPDATE asset_run_items SET recovery_json = ? WHERE id = ?", (dumps(recovery), item["id"])
+        )
+
+
+def _actions(item: sqlite3.Row, last: AssetAttemptView | None, used: int, max_attempts: int,
+             wrong_import: bool = False) -> list[str]:  # fmt: skip
     recovery = json.loads(item["recovery_json"] or "{}")
     if item["state"] == "blocked" and recovery.get("not_located"):
         # Não localizada nesta busca: procurar de novo, autorizar uma cópia, escolher à mão ou pular (cancelar).
@@ -258,6 +382,10 @@ def _actions(item: sqlite3.Row, last: AssetAttemptView | None, used: int, max_at
     # A pessoa enviou à mão depois do “não aceito”: procurar o resultado, sem novo envio.
     if last is not None and last.state == "not_accepted":
         actions.append("sent_by_hand")
+    # Importação equivocada (tudo o que veio repete um resultado anterior): procurar o resultado deste envio, sem
+    # reenviar. Só nesse caso; uma tentativa concluída com resultado novo não é reaberta.
+    if wrong_import and item["state"] == "finished" and last is not None and last.state == "done":
+        actions.append("search_result")
     if last is None or last.state not in ASSET_IN_FLIGHT:
         actions.append("skip")
     return actions
@@ -293,7 +421,8 @@ def _run_view(conn: sqlite3.Connection, run: sqlite3.Row) -> AssetRunView:
             entity_id=info["entity_id"], variant_id=info["variant_id"], block_id=info.get("block_id"),
             block_position=info.get("block_position"), references=info["references"], state=item["state"],
             status_label=status, blocked_reason=item["blocked_reason"], attempts=attempts,
-            actions=_actions(item, last, used, run["max_attempts"]), recovery=recovery,
+            actions=_actions(item, last, used, run["max_attempts"], bool(rows) and bool(_wrong_import(conn, rows[-1]))),
+            recovery=recovery,
         ))  # fmt: skip
     return AssetRunView(
         id=run["id"], project_id=run["project_id"], export_id=run["export_id"], export_code=code,
@@ -655,8 +784,29 @@ def item_action(db: Database, run_id: str, item_id: str, data: AssetItemAction, 
                 ("Procurando de novo os resultados no Flow (não envia de novo).", now, last.id),
             )
             conn.execute("UPDATE asset_run_items SET state = 'waiting' WHERE id = ?", (item_id,))
+            _set_search(conn, item, last.id, status="procurando", at=now, by=actor)
             conn.execute(bump, (now, run_id))
             text = f"Item {item['item_code']}: procurar os resultados de novo no Flow (sem novo envio)."
+        elif data.action == "search_result":
+            # Importação equivocada: a MESMA tentativa (aceita, com o gasto possível) volta a procurar, como “verify”;
+            # os candidatos antigos ficam no histórico e fora da procura. Nada é enviado, nenhuma tentativa é criada.
+            assert last is not None
+            row = conn.execute("SELECT * FROM asset_attempts WHERE id = ?", (last.id,)).fetchone()
+            old = _wrong_import(conn, row)
+            recovery = json.loads(item["recovery_json"] or "{}")
+            recovery["result_search"] = {"attempt_id": last.id, "status": "procurando", "by": actor, "at": now,
+                                         "excluded": old, "found": []}  # fmt: skip
+            conn.execute("UPDATE asset_run_items SET state = 'waiting', recovery_json = ? WHERE id = ?",
+                         (dumps(recovery), item_id))  # fmt: skip
+            listed = "; ".join(f"{str(o['result_id'])[:8]} ({o['reason']})" for o in old)
+            conn.execute(
+                "UPDATE asset_attempts SET state = 'sent', link_id = NULL, message = ?, updated_at = ? WHERE id = ?",
+                (f"Procurando o resultado deste envio no Flow, sem reenviar (nenhuma tentativa nova, nenhum gasto "
+                 f"novo). Fora da procura, por repetir um resultado anterior: {listed}.", now, last.id),
+            )  # fmt: skip
+            conn.execute(bump, (now, run_id))
+            text = (f"Item {item['item_code']}: procurar o resultado do envio já aceito, sem reenviar. Candidatos "
+                    f"antigos fora da procura (continuam no histórico): {listed}.")  # fmt: skip
         else:
             conn.execute("UPDATE asset_run_items SET state = 'skipped' WHERE id = ?", (item_id,))
             if last is not None and last.state in ASSET_PRE_SEND:
@@ -710,7 +860,10 @@ def _task(conn: sqlite3.Connection, attempt: sqlite3.Row) -> AssetBridgeTask:
         ) for r in refs],
         expected=FlowSettings(**json.loads(run["expected_settings_json"])),
         required_flow_project=run["flow_project"], flow_project=attempt["flow_project"],
-        baseline=json.loads(attempt["baseline_json"]) if attempt["baseline_json"] else None,
+        # Procura sem reenvio: os candidatos antigos entram na linha de base enviada à extensão (também a anterior, que
+        # compara o texto do endereço); a gravada na tentativa não muda.
+        baseline=(json.loads(attempt["baseline_json"]) + sorted(_excluded_keys(item, attempt["id"]))
+                  if attempt["baseline_json"] else None),  # fmt: skip
         submitted_at=attempt["submitted_at"],
         accepted=bool(attempt["accepted_at"]) or attempt["state"] == "sent" or attempt["stage"] == HAND,
         uncertain_after_enter=attempt["stage"] == ENTER_UNCERTAIN,
@@ -1423,14 +1576,19 @@ def _check_result(result, text: str, refs: int, attached_ids: list[str] | None) 
 def report_results(
     db: Database, link_id: str, attempt_id: str, report: AssetResultsReport
 ) -> AssetResultsDecision:
-    """Blocos NOVOS da grade (fora da linha de base), conferidos no histórico do editor."""
+    """Blocos NOVOS da grade (fora da linha de base, pelo RECURSO), conferidos no histórico do editor. Bloco da linha de
+    base, ou já importado por uma tentativa anterior no mesmo projeto do Flow, não vira resultado mesmo se a extensão o
+    declarar novo e o histórico conferir (o texto pode ser idêntico numa refação)."""
     now = utc_now()
     with db.transaction() as conn:
         attempt = _attempt(conn, attempt_id, link_id)
         state = attempt["state"]
-        assigned = conn.execute(
+        item, run = _item_run(conn, attempt)
+        search = _result_search(item, attempt_id)  # procura sem reenvio (candidatos antigos fora)
+        excluded = _excluded_keys(item, attempt_id)
+        assigned = [r for r in conn.execute(
             "SELECT * FROM asset_attempt_options WHERE attempt_id = ? ORDER BY ordinal", (attempt_id,)
-        ).fetchall()
+        ) if r["option_key"] not in excluded]  # fmt: skip
         if assigned:
             pending = [r["option_key"] for r in assigned if r["result_id"] is None]
             if pending and state in ASSET_IN_FLIGHT and state not in ("retrieving", "importing"):
@@ -1457,50 +1615,79 @@ def report_results(
                 pause="O Flow recusou ou falhou um pedido. Veja o item.",
             )
             return AssetResultsDecision(decision="failed", state="failed", message=message)
-        if report.results and not attempt["first_result_at"]:
+        # Defesa: fora tudo o que já existia (linha de base pelo recurso; resultado de tentativa anterior ou candidato
+        # antigo desta procura, por recurso, editor ou arquivo). O mesmo recurso informado duas vezes conta uma.
+        base = {media_identity(k) for k in json.loads(attempt["baseline_json"] or "[]")}
+        known = _known_results(conn, attempt)
+        fresh: dict[str, object] = {}
+        old: dict[str, str] = {}
+        for r in report.results:
+            identity = media_identity(r.key) or r.key
+            reason = ("bloco da linha de base (o mesmo recurso de antes do envio)" if identity in base
+                      else known.why(r.key, r.edit_id, r.file_id))  # fmt: skip
+            if reason:
+                old.setdefault(r.key, reason)
+            else:
+                fresh.setdefault(identity, r)
+        results = list(fresh.values())
+        old_note = (f"{len(old)} bloco(s) já conhecido(s) ficaram de fora ({'; '.join(sorted(set(old.values())))})"
+                    if old else None)  # fmt: skip
+        if results and not attempt["first_result_at"]:
             conn.execute("UPDATE asset_attempts SET first_result_at = ? WHERE id = ?", (now, attempt_id))
         if not report.done:
             if report.final:
-                message = (f"{len(report.results)} bloco(s) novo(s) na grade, sem conclusão confirmada no tempo de "
-                           "observação.")  # fmt: skip
+                message = (f"{len(results)} bloco(s) novo(s) na grade, sem conclusão confirmada no tempo de "
+                           "observação" + (f"; {old_note}" if old_note else "") + ".")  # fmt: skip
                 _finish(conn, attempt, "uncertain", message + " Pode ter gerado; nada foi reenviado.", now,
                         pause="Um envio ficou sem resultado confirmado.")  # fmt: skip
+                _set_search(conn, item, attempt_id, status="pendente", message=message, at=now)
                 return AssetResultsDecision(decision="uncertain", state="uncertain", message=message)
             conn.execute(
                 "UPDATE asset_attempts SET state = 'generating', updated_at = ? WHERE id = ?",
                 (now, attempt_id),
             )
             return AssetResultsDecision(decision="wait", state="generating",
-                                        message=f"{len(report.results)} bloco(s) novo(s) até agora; esperando concluir.")  # fmt: skip
-        item, run = _item_run(conn, attempt)
+                                        message=f"{len(results)} bloco(s) novo(s) até agora; esperando concluir.")  # fmt: skip
         text = _manifest_item(conn, run, item["item_code"])["text"]
         refs = len(json.loads(attempt["references_json"]))
         attached = json.loads(attempt["attached_json"] or "[]")
         attached_ids = [a.get("file_id") for a in sorted(attached, key=lambda a: a.get("index", 0))]
         attached_ids = attached_ids if attached_ids and all(attached_ids) else None
         expected = FlowSettings(**json.loads(run["expected_settings_json"]))
-        seen_keys: dict[str, object] = {}
-        for r in report.results:
-            seen_keys.setdefault(r.key, r)
+        seen_keys: dict[str, object] = {r.key: r for r in results}
         checks = {k: _check_result(r, text, refs, attached_ids) for k, r in seen_keys.items()}
         keys = [k for k, c in checks.items() if c == "confere"][:MAX_RESULTS]
         wrong = {k: c for k, c in checks.items() if c != "confere"}
         conn.execute("UPDATE asset_attempts SET results_done_at = ? WHERE id = ?", (now, attempt_id))
-        notes = []
+        notes = [old_note] if old_note else []
         if len(seen_keys) != expected.count:
             notes.append(f"{len(seen_keys)} bloco(s) novo(s), esperado(s) {expected.count}")
         if wrong:
             notes.append(
                 f"{len(wrong)} sem conferir ({'; '.join(sorted(set(wrong.values())))}) ficaram de fora"
             )
+        if search and len(keys) > expected.count:
+            # Na procura sem reenvio, mais candidatos conferindo do que o pedido: ambíguo. Nada é escolhido (nem pelo
+            # mais recente, nem pelo tempo de geração).
+            message = (f"Procura ambígua: {len(keys)} blocos novos conferem com o pedido (esperado(s) "
+                       f"{expected.count}); nenhum foi escolhido nem importado" + (f"; {'; '.join(notes)}" if notes else "")
+                       + ".")  # fmt: skip
+            _finish(conn, attempt, "uncertain", message + " Nada foi reenviado.", now,
+                    pause="A procura do resultado ficou ambígua. Veja o item.")  # fmt: skip
+            _set_search(conn, item, attempt_id, status="pendente", message=message, at=now)
+            return AssetResultsDecision(decision="uncertain", state="uncertain", message=message)
         if not keys:
             message = (
                 "Nenhum bloco novo conferiu com o pedido" + (": " + "; ".join(notes) if notes else "") + "."
             )
-            _finish(conn, attempt, "uncertain", message + " Nada foi importado nem reenviado.", now,
+            _finish(conn, attempt, "uncertain", message + " Nada foi importado nem reenviado; o envio pode ter "
+                    "gerado: procure de novo, sem reenviar.", now,
                     pause="Os resultados não conferem com o pedido. Veja o item.")  # fmt: skip
+            _set_search(conn, item, attempt_id, status="pendente", message=message, at=now)
             return AssetResultsDecision(decision="uncertain", state="uncertain", message=message)
-        for ordinal, key in enumerate(keys, start=1):
+        first = conn.execute("SELECT COALESCE(MAX(ordinal), 0) FROM asset_attempt_options WHERE attempt_id = ?",
+                             (attempt_id,)).fetchone()[0]  # fmt: skip
+        for ordinal, key in enumerate(keys, start=first + 1):
             r = seen_keys[key]
             conn.execute(
                 "INSERT INTO asset_attempt_options (attempt_id, option_key, ordinal, edit_id, file_id, history_check, "
@@ -1605,14 +1792,28 @@ def deliver_option(db: Database, store: MediaStore, link_id: str, attempt_id: st
                 code="file_id_mismatch",
             )
         item, run = _item_run(conn, attempt)
-        code = _export_code(conn, run)
-        export_id = run["export_id"]
-        source = run["source"]
-        expected = _expected(run)
-        settings_seen = json.loads(attempt["settings_seen_json"] or "{}")
-        conn.execute(
-            "UPDATE asset_attempts SET state = 'importing', updated_at = ? WHERE id = ?", (now, attempt_id)
-        )
+        # Os mesmos bytes de um resultado anterior da fila (mesmo projeto do Flow): não entra como resultado novo. O
+        # SHA-256 é um sinal auxiliar: não prova que a geração se repetiu, só que ESTE arquivo já existe. O gasto
+        # possível fica; a procura pode continuar sem reenviar.
+        repeated = _known_results(conn, attempt).shas.get(hashlib.sha256(raw).hexdigest())
+        if repeated:
+            message = (f"O arquivo baixado tem o mesmo SHA-256 de um resultado anterior ({repeated}): não foi importado "
+                       "como resultado novo. O envio pode ter gerado; nada foi reenviado — procure de novo.")  # fmt: skip
+            _finish(conn, attempt, "uncertain", message, now, stage="importing",
+                    pause="Um arquivo baixado repete um resultado anterior. Veja o item.")  # fmt: skip
+            _set_search(conn, item, attempt_id, status="pendente", message=message, at=now)
+        else:
+            code = _export_code(conn, run)
+            export_id = run["export_id"]
+            source = run["source"]
+            expected = _expected(run)
+            settings_seen = json.loads(attempt["settings_seen_json"] or "{}")
+            conn.execute(
+                "UPDATE asset_attempts SET state = 'importing', updated_at = ? WHERE id = ?",
+                (now, attempt_id),
+            )
+    if repeated:  # fora da transação: o registro acima fica gravado
+        raise InvalidOperation(message, code="repeated_file")
     contract: tuple[bool, str] | None = None
     try:
         if source == "scene_video":
@@ -1732,9 +1933,11 @@ def finish_attempt(db: Database, link_id: str, attempt_id: str) -> AssetEventAns
         attempt = _attempt(conn, attempt_id, link_id)
         if attempt["state"] in ASSET_FINAL:
             return AssetEventAnswer(ok=attempt["state"] == "done", state=attempt["state"])
-        rows = conn.execute(
+        item, run = _item_run(conn, attempt)
+        excluded = _excluded_keys(item, attempt_id)  # candidatos antigos da procura sem reenvio: só histórico
+        rows = [r for r in conn.execute(
             "SELECT * FROM asset_attempt_options WHERE attempt_id = ?", (attempt_id,)
-        ).fetchall()
+        ) if r["option_key"] not in excluded]  # fmt: skip
         missing = [r for r in rows if r["result_id"] is None]
         if not rows or missing:
             message = (f"Recuperação incompleta: {len(missing)} de {len(rows)} resultado(s) não chegaram ao estúdio."
@@ -1742,17 +1945,18 @@ def finish_attempt(db: Database, link_id: str, attempt_id: str) -> AssetEventAns
             _finish(conn, attempt, "error", message, now, stage="retrieving",
                     pause="A recuperação de resultados ficou incompleta. Veja o item.")  # fmt: skip
             return AssetEventAnswer(ok=False, state="error", message=message)
-        _, run = _item_run(conn, attempt)
+        found = " (procura sem reenvio: o resultado deste envio)" if excluded else ""
         _finish(
             conn,
             attempt,
             "done",
-            f"{len(rows)} resultado(s) importado(s) como tentativas: revise na tela da cena.",
+            f"{len(rows)} resultado(s) importado(s) como tentativas{found}: revise na tela da cena.",
             now,
         )
+        _set_search(conn, item, attempt_id, status="encontrado", found=[r["result_id"] for r in rows], at=now)
         record_history(
             conn, run["project_id"], "asset_run_attempt_done",
-            f"{len(rows)} resultado(s) do Flow importados: "
+            f"{len(rows)} resultado(s) do Flow importados{found}: "
             + "; ".join(f"{r['file_name']} (editor {r['edit_id']}, arquivo {r['file_id']}, sha256 {str(r['sha256'])[:12]}…)"
                         for r in rows) + f". Projeto do Flow {attempt['flow_project']}.",
             ACTOR, subject_type="asset_run", subject_id=run["id"], now=now,

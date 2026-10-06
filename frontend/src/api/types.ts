@@ -1563,7 +1563,8 @@ export interface AssetItemRecovery {
 }
 
 export type AssetItemActionKind =
-  | "retry" | "verify" | "skip" | "not_sent" | "sent_by_hand" | "search_again" | "allow_copy" | "manual_pick";
+  | "retry" | "verify" | "skip" | "not_sent" | "sent_by_hand" | "search_again" | "allow_copy" | "manual_pick"
+  | "search_result";
 
 /** Quadro da cena: início ou fim (Frames do Flow). */
 export type FrameSlot = "inicio" | "fim";

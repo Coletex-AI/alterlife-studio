@@ -3,7 +3,7 @@
 | Pasta | O que é |
 | --- | --- |
 | [`original/ELTON-FLOW-v1.5.3/`](original/ELTON-FLOW-v1.5.3/) | Cópia **intacta** da ELTON FLOW 1.5.3, de [Elton Machado](https://www.youtube.com/@eltonmachadoIA), como veio no pacote do usuário (`integracao-flow-1.5.3-para-claude.zip`). Os SHA-256 de cada arquivo estão em [`original/ELTON-FLOW-v1.5.3.sha256`](original/ELTON-FLOW-v1.5.3.sha256) e o `.gitattributes` guarda os bytes como estão. Não é a pasta "v2" do usuário (aquela é a versão 1.3.4). |
-| [`alterlife-flow/`](alterlife-flow/) | **AlterLife Flow 1.5.3-alterlife.25**: versão própria do estúdio, num lugar separado, que fala com o estúdio. É a que se instala para usar a fila e a inspeção da tela. |
+| [`alterlife-flow/`](alterlife-flow/) | **AlterLife Flow 1.5.3-alterlife.26**: versão própria do estúdio, num lugar separado, que fala com o estúdio. É a que se instala para usar a fila e a inspeção da tela. |
 
 **Navegador:** por enquanto, o caminho é a extensão no **Microsoft Edge**, onde a conta do Flow já está logada.
 - **CDP fora:** o Google recusa o login no perfil separado do Chrome que o modo CDP pede.
@@ -109,6 +109,26 @@ vincular de novo.
    ou peça **Nova tentativa** e clique em **Continuar**.
 8. Um envio em andamento fica com quem o enviou. Se a extensão (ou o Chrome) que enviou sumiu, **Procurar de novo**
    libera a busca para outro consumidor da mesma fila, sem reenviar.
+
+## Bloco antigo com outro endereço não volta como resultado — versão 1.5.3-alterlife.26 (06/10/2026)
+
+**Situação:** implementado e testado só em simulação (F2-09, incidente da refação da C10). **Não observado no Flow
+real.**
+
+- **O caso:** o mesmo bloco da grade aparece como `/video/<id>` na linha de base e `/image/<id>` depois (o pôster do
+  vídeo). A comparação pelo texto do endereço tomava o bloco antigo por novo; com o mesmo texto do pedido, o histórico
+  conferia, e o arquivo da tentativa anterior foi importado de novo.
+- **Agora:**
+  - “novo” é pelo recurso: `/video/<id>` e `/image/<id>` do mesmo id (UUID inteiro, no host `flow-content.google`) são
+    o mesmo bloco, também em linhas de base gravadas antes;
+  - outro host, id incompleto e outros formatos não são juntados;
+  - o endereço real continua o usado para abrir e baixar; abrir o bloco também o acha se o endereço mudou;
+  - o mesmo recurso duas vezes na grade conta uma.
+- **No estúdio (independe da versão da extensão):**
+  - bloco da linha de base, ou já importado por tentativa anterior no mesmo projeto do Flow (mesmo recurso, editor ou
+    arquivo), não vira resultado; arquivo com o mesmo SHA-256 de outro resultado da fila não entra como novo;
+  - **Procurar o resultado deste envio** (item concluído com importação equivocada): só procura o envio já aceito,
+    sem nova tentativa nem envio; o candidato antigo fica no histórico e fora da procura.
 
 ## Incerteza depois do Enter preservada na procura — versão 1.5.3-alterlife.25 (04/10/2026)
 
