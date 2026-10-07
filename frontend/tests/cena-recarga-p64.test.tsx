@@ -75,16 +75,22 @@ function control(initial: Policy) {
   let policy = initial;
   const calls: Call[] = [];
   const unexpected: string[] = [];
-  for (const key of Object.keys(api) as (keyof typeof api)[]) {
-    if (typeof api[key] !== "function") continue;
-    vi.spyOn(api, key).mockImplementation(((...args: unknown[]) => {
+  const target = api as unknown as Record<string, (...args: unknown[]) => unknown>;
+  for (const key of Object.keys(target)) {
+    if (typeof target[key] !== "function") continue;
+    vi.spyOn(target, key).mockImplementation(((...args: unknown[]) => {
       const pid = typeof args[0] === "string" && TAG[args[0]] ? (args[0] as string) : null;
       const values = pid ? dataFor(pid) : SHARED;
       if (!(key in values)) {
         unexpected.push(key);
         return Promise.reject(new Error(`chamada inesperada: ${key}`));
       }
-      const { promise, resolve, reject } = Promise.withResolvers<unknown>();
+      let resolve: (v: unknown) => void = () => undefined;
+      let reject: (e: Error) => void = () => undefined;
+      const promise = new Promise<unknown>((ok, fail) => {
+        resolve = ok;
+        reject = fail;
+      });
       const call: Call = {
         seq: calls.length + 1, name: key, pid, estado: "pendente",
         deliver: () => { call.estado = "ok"; resolve(values[key]); },

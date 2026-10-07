@@ -268,9 +268,7 @@ def original_traces(text: str, adaptation: Adaptation) -> list[tuple[str, str]]:
     """Termos do original que ainda aparecem no texto (termo, como a adaptação chama)."""
     # Função pura do texto e da adaptação: a abertura da Cena a chama várias vezes por cena com os mesmos dados
     # (P64), então o resultado é memorizado pela chave completa (texto, nomes, termos vigiados).
-    return list(
-        _original_traces(text, tuple(sorted(adaptation.names.values())), tuple(adaptation.watch))
-    )
+    return list(_original_traces(text, tuple(sorted(adaptation.names.values())), tuple(adaptation.watch)))
 
 
 @functools.lru_cache(maxsize=1024)

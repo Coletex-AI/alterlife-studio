@@ -104,6 +104,8 @@ def test_prompt_view_shared_igual_a_prompt_view_in(db, store, mini_package):
         ids = [r["id"] for r in conn.execute("SELECT id FROM prompts WHERE project_id = ?", (pid,))]
         contextos: dict = {}
         for prompt_id in ids:
-            assert prompts_service.prompt_view_shared(conn, prompt_id, contextos) == prompts_service.prompt_view_in(conn, prompt_id)
+            assert prompts_service.prompt_view_shared(
+                conn, prompt_id, contextos
+            ) == prompts_service.prompt_view_in(conn, prompt_id)
         assert set(contextos) <= {pid}
     assert adaptation._original_traces.cache_info().maxsize == 1024
