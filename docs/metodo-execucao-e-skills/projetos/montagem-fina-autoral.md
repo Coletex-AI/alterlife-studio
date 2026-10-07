@@ -1,6 +1,6 @@
 # Montagem fina autoral — corte de entrada/saída e ganho por cena — registro do método
 
-**Estado (06/10/2026):** **Tarefas 0–10 executadas em worktree e cópia; aguardando revisão do Codex.** Ramo
+**Estado (06/10/2026):** **aplicada ao principal (Tarefa 11): main `cb2dcff`, banco v35.** Antes: Tarefas 0–10 executadas em worktree e cópia. Ramo
 `claude/montagem-fina` (base `main` `a160daa`), worktree `worktrees/montagem-fina`. Parado antes da Tarefa 11: nada
 integrado, banco principal na v34. Relatório: `pesquisa/montagem-fina-2026-10-06/RELATORIO.md`.
 
@@ -30,6 +30,7 @@ integrado, banco principal na v34. Relatório: `pesquisa/montagem-fina-2026-10-0
 | 9 | Interface | `b5dbc87` | 17 (front) | **Falha de método:** código antes dos testes. Brecha achada ao revisar: voltar a valores já vistos reativaria confirmações; corrigido antes do commit |
 | 10 | Ensaio em cópia, preservação, relatório | `1fd1295` + este | 1 (front) | Suíte final 1108/1/1 e 364. 64/64 + 5/5 + 21/21; preservação ok; ouro dos 9 projetos idêntico. Achado A-3 (painel largo em 390 px) só apareceu nas **capturas**, não nas conferências: olhar as imagens é parte do ensaio |
 | R2 | Correções MF-I1–MF-I4 da revisão do Codex sobre `1d6a68b` | `190552f`, `362a71e` + este | 24 (back) + 4 (front) | Regressões escritas antes e **vistas falhando** na ponta revisada (14 + 2), com os controles passando; só então a correção. Reproduções do Codex rodadas sem alteração (hash conferido); a de evidência do frontend passou a falhar porque o defeito sumiu. Falha: rodar só os testes focados escondeu que um teste antigo (faixa no `normalize`) dependia do comportamento mudado — a suíte completa pegou. Suíte final 1132/1/1 e 368 |
+| 11 | Aplicação ao principal | `cb2dcff` (merge) + este | — | Autorização específica pedida a Coletex antes de tocar no principal (o aceite do Codex não basta). Merge simulado com `git merge-tree` antes; `--no-ff` porque a main tinha documentos próprios; STATUS resolvido mantendo os dois lados e conferido por contagem de linhas. Suítes na main com o banco ainda na v34; só então `start.ps1`. Conferência estrita 23/23 comparando colunas antigas (o esquema mudou) e aceitando só campos novos na API. **Falha:** `sed` com `\U` estragou um caminho (nada aberto nem criado); scripts por arquivo, não por `sed`, quando há barra invertida |
 
 ## Ferramentas e skills
 

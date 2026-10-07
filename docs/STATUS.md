@@ -44,6 +44,21 @@ dispositivo registrados como limitações).
 
 ## Etapa atual
 
+### Montagem fina autoral — APLICADA ao principal (Tarefa 11), banco v35 — 06/10/2026 (Claude Terminal)
+
+Autorizada por Coletex nesta sessão; aceite técnico do Codex em `17e09d6`. Registro e evidências:
+`pesquisa/aplicacao-montagem-fina-2026-10-06/REGISTRO.md`.
+
+- main `cb2dcff` (merge `--no-ff` de `claude/montagem-fina`; conflito só neste STATUS, os dois lados mantidos).
+  Etiquetas `antes-montagem-fina` (`ef1c04d`) e `archive/montagem-fina-aceita` (`17e09d6`).
+- Suítes na main antes de migrar: backend 1132/1/1 (0 falhas), frontend 368. `start.ps1` aplicou a 0035 (v34 → v35) com
+  backup `studio-v34-20261007T011411Z`; backup manual `pesquisa/aplicacao-montagem-fina-2026-10-06/backup-principal-v34-20261006-2158`.
+- Conferência estrita 23/23: linhas antigas, contagens e `projects/` idênticos; `timeline_clip_edits` vazio; `cut_key` nulo;
+  ouro dos 9 projetos idêntico; piloto `6b50c577…`/`7efeb751…`, `ee641eec`/`e0b2e05d` atuais e MP4 `fc6ef3fa…`.
+  Interface só leitura ok (35 px de rolagem lateral no projeto com vídeo: achado anterior à Fase 2).
+- 8742 (Coletex, humano) e 8799 (agente) no ar com o código integrado. Nenhum corte, ganho, saída ou decisão nova;
+  A1/A2 seguem limites declarados; 132 créditos conservadores.
+
 ### Painel OMP delegado e acompanhamento agendado — 06/10/2026 (Codex)
 
 Coletex pediu tela visual para acompanhar tarefa e qualquer sessão do OMP. [Desenho/registro](planejamento/painel-local-sessoes-omp-2026-10-06.md). PA1 enviada ao Gemini em sessão própria `01a1133a-eb23-7426-b37b-805138cc9786`, Gemini 3.8 Flash / High conferidos, execução observada. Implementação somente em `entrega-claude/frentes/gemini-omp/painel-omp/`; painel ainda não entregue/aceito. Sessões não instrumentadas mostram última atividade, sem fingir acompanhamento ao vivo. Leitura de metadados sem comandos de agente ou dados sensíveis.
