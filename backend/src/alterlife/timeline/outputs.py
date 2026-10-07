@@ -38,6 +38,7 @@ from ..projects.service import get_workspace
 from ..storage.database import Database, dumps, utc_now
 from ..storage.history import record_history
 from ..storage.media import MediaStore
+from . import edits
 from .service import build_timeline, get_timeline, original_media, output_view
 
 KIND_RENDER_PREVIEW = "render_preview"
@@ -381,7 +382,8 @@ def build_capcut_package(
                 aspect = "9:16"
         data, manifest = capcut.package_bytes(
             project_name=ws.project.name, timeline=timeline, clip_files=files, audio_file=audio,
-            audio_note=note, srt=srt_text(ws), aspect=aspect, authored=authored,
+            audio_note=note, srt=srt_text(edits.montage_workspace(ws, timeline.clips) if authored else ws),
+            aspect=aspect, authored=authored,
         )  # fmt: skip
         if len(data) > MAX_PACKAGE_BYTES:
             raise InvalidOperation("O pacote passou de 2 GB.", code="package_too_large")
@@ -493,16 +495,25 @@ def finalize(
 
 def export_eligibility(db: Database, store: MediaStore, project_id: str, audio_mode: str | None) -> Eligibility:
     """MF3: o MP4 novo só sai de uma marcação NOVA cujo snapshot é o de agora, sem bloqueios e no mesmo modo de
-    áudio. Marcação anterior à 0034 nunca libera, mesmo que a regra antiga ainda a mostre como atual."""
+    áudio. Marcação anterior à 0034 nunca libera, mesmo que a regra antiga ainda a mostre como atual.
+
+    R-MF-9 (montagem fina): vale a marcação nova **mais recente cujo snapshot é o de agora no modo pedido** — depois de
+    A → B (marcada) → A, a marcação de A volta a liberar. Sem nenhuma assim, a resposta é a de antes, pela mais recente.
+    Os bloqueios de agora continuam conferidos; o ``prepare`` confere tudo de novo."""
     ws = get_workspace(db, store, project_id)
     with db.read() as conn:
         timeline = build_timeline(conn, ws, store)
-        row = conn.execute(
-            "SELECT * FROM assembly_outputs WHERE project_id = ? AND kind = 'final' ORDER BY created_at DESC, rowid DESC "
-            "LIMIT 1",
+        marks = conn.execute(
+            "SELECT * FROM assembly_outputs WHERE project_id = ? AND kind = 'final' ORDER BY created_at DESC, rowid DESC",
             (project_id,),
-        ).fetchone()
+        ).fetchall()
     mode = audio_mode or timeline.default_audio_mode
+    compatible = next(
+        (m for m in marks if m["snapshot_sha256"] and m["snapshot_sha256"] == timeline.snapshots.get(mode)
+         and (json.loads(m["manifest_json"]).get("audio_mode") or "original") == mode),
+        None,
+    )  # fmt: skip
+    row = compatible if compatible is not None else (marks[0] if marks else None)
     if row is None:
         return Eligibility(ok=False, code="not_final", message="Marque a montagem como final antes de exportar.")
     if row["snapshot_sha256"] is None:
@@ -545,3 +556,23 @@ def output_file(db: Database, store: MediaStore, output_id: str) -> tuple[Path, 
         raise NotFound("Arquivo da saída ausente.", code="file_missing")
     mime = "video/mp4" if row["kind"] in ("preview", "final_mp4") else "application/zip"
     return path, mime, json.loads(row["manifest_json"]).get("file_name") or path.name
+
+
+def output_delivery(
+    db: Database, store: MediaStore, settings: Settings, output_id: str
+) -> tuple[Path, str, str, bool]:
+    """(arquivo a servir, mime, nome, é cópia temporária). Saída com snapshot (MF-P3-C): os bytes são conferidos contra
+    o SHA-256 registrado numa cópia privada, e é ESSA cópia que é servida (inteira, ``Range``, ``HEAD`` ou condicional);
+    bytes trocados ou ilegíveis não saem. Saída sem snapshot (D-F2-4): como antes, direto do arquivo."""
+    from .file_integrity import clean_stale_copies, verified_copy  # noqa: PLC0415
+
+    path, mime, name = output_file(db, store, output_id)
+    with db.read() as conn:
+        row = conn.execute(
+            "SELECT snapshot_sha256, sha256, size_bytes FROM assembly_outputs WHERE id = ?", (output_id,)
+        ).fetchone()
+    if not row["snapshot_sha256"]:
+        return path, mime, name, False
+    folder = settings.data_dir / "tmp" / "entregas"
+    clean_stale_copies(folder)
+    return verified_copy(path, row["size_bytes"], row["sha256"], folder), mime, name, True

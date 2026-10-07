@@ -6,7 +6,7 @@
 // cabe”), com nota e autoria. Marcar final confirma as emendas novas; o MP4 final (720p) sai de uma marcação nova e
 // atual, com progresso, conferência e histórico com a validade de cada saída.
 import { Clapperboard, Download, Film, FileSearch, Flag, PackageOpen, Video } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, ApiError, errorMessage, urls } from "../../api/client";
 import type { AssemblyOutput, AudioPolicy, BlockDecisionBody, PackageCheck, PreviewAudioMode, TimelineClip, TimelineView } from "../../api/types";
 import { useConfirm, useToast } from "../../components/feedback";
@@ -15,6 +15,7 @@ import { Button, Callout, Section, cx } from "../../components/ui";
 import { edgeSpeechNotes } from "../../lib/boundaries";
 import { formatDateTime, formatSeconds } from "../../lib/time";
 import type { Resource } from "../../lib/useResource";
+import { ClipEditPanel } from "./ClipEditPanel";
 
 function secs(us: number): string {
   return `${formatSeconds(us, 1)} s`;
@@ -55,6 +56,12 @@ export function AssemblySection({ projectId, timeline }: { projectId: string; ti
   const [refused, setRefused] = useState<string | null>(null);
   const [junctionsOpen, setJunctionsOpen] = useState(false);
   const [junctionsSeen, setJunctionsSeen] = useState(false);
+  // Montagem fina: a cena cujo painel de corte e volume está aberto (o painel fica logo depois da tabela).
+  const [editing, setEditing] = useState<string | null>(null);
+  const editBox = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (editing) editBox.current?.scrollIntoView?.({ block: "nearest" });
+  }, [editing]);
   const data = timeline.data;
   if (!data) {
     return (
@@ -122,6 +129,16 @@ export function AssemblySection({ projectId, timeline }: { projectId: string; ti
 
   function finalizeOptions() {
     return authored ? { acknowledged_junctions: junctions.map((j) => j.key), audio_mode: "adaptation" as const } : {};
+  }
+
+  // Montagem fina: a prévia da cena com as vizinhas é a referência do corte (mesma montagem do MP4).
+  function previewAround(clip: TimelineClip) {
+    const index = ordered.findIndex((c) => c.block_id === clip.block_id);
+    const ids = ordered.slice(Math.max(0, index - 1), index + 2).map((c) => c.block_id);
+    void act("preview", async () => {
+      const started = await api.startPreview(projectId, { audio_mode: "adaptation", block_ids: ids });
+      setJobId(started.job_id);
+    });
   }
 
   function decide(clip: TimelineClip, body: Omit<BlockDecisionBody, "expected_timeline_sha256">) {
@@ -230,11 +247,36 @@ export function AssemblySection({ projectId, timeline }: { projectId: string; ti
                 busy={busy !== null}
                 onAudio={(policy) => void act(`audio:${clip.block_id}`, () => api.setTimelineAudio(projectId, clip.block_id, policy))}
                 onDecide={(body) => decide(clip, body)}
+                editOpen={editing === clip.block_id}
+                onToggleEdit={() => setEditing(editing === clip.block_id ? null : clip.block_id)}
               />
             ))}
           </tbody>
         </table>
       </div>
+
+      {(() => {
+        const target = authored && editing ? data.clips.find((c) => c.block_id === editing) : undefined;
+        if (!target) return null;
+        return (
+          <div className="clip-edit-box" ref={editBox} data-testid="clip-edit-box">
+            <h4 className="subhead">
+              Corte e volume · cena {pad(target.block_position)} · {target.block_title}
+            </h4>
+            <ClipEditPanel
+              key={target.block_id} // MF-I2: rascunho por cena; trocar de cena recomeça do que está gravado nela
+              projectId={projectId}
+              clip={target}
+              timelineSha256={data.timeline_sha256}
+              onSaved={() => void timeline.reload()}
+              onPreview={target.media_kind === "video" && (target.status === "ready" || target.status === "short") ? () => previewAround(target) : undefined}
+            />
+            <Button size="sm" variant="ghost" onClick={() => setEditing(null)}>
+              Fechar corte e volume
+            </Button>
+          </div>
+        );
+      })()}
 
       {error && (
         <Callout tone="error" role="alert">
@@ -414,6 +456,12 @@ export function AssemblySection({ projectId, timeline }: { projectId: string; ti
           <span className="badge badge--approved">montagem final</span> marcada por {data.final.actor} em {formatDateTime(data.final.created_at)}
           {!data.final.current && " (a linha do tempo ou as falas mudaram depois)"}
           {data.final.final_kind === "marcacao_antiga" && " · marcação anterior à conferência completa"}
+          {data.final.current && latest(data.outputs, "final")?.id !== data.final.id && (
+            <span data-testid="final-revived">
+              {" "}
+              · a marcação de {formatDateTime(data.final.created_at)} voltou a valer: a montagem de agora é a mesma
+            </span>
+          )}
         </p>
       ) : null}
       {blockers.length > 0 ? (
@@ -545,9 +593,15 @@ export function AssemblySection({ projectId, timeline }: { projectId: string; ti
           {(mp4.provisional_blocks ?? []).length > 0 && (
             <p className="result-card__warn">uso provisório: bloco(s) {(mp4.provisional_blocks ?? []).map(pad).join(", ")} (revisão audiovisual não concluída)</p>
           )}
-          <a className="link-button" href={urls.assemblyOutput(mp4.id, true)} download>
-            <Download aria-hidden="true" size={14} /> Baixar MP4 final
-          </a>
+          {mp4.file_state && mp4.file_state !== "ok" ? (
+            <p className="result-card__warn" data-testid="final-mp4-file">
+              {mp4.file_state === "ausente" ? "Arquivo ausente" : mp4.file_state === "alterado" ? "Arquivo alterado (os bytes não são os registrados)" : "Arquivo ilegível"}: não é oferecido.
+            </p>
+          ) : (
+            <a className="link-button" href={urls.assemblyOutput(mp4.id, true)} download>
+              <Download aria-hidden="true" size={14} /> Baixar MP4 final
+            </a>
+          )}
         </div>
       )}
 
@@ -577,14 +631,19 @@ function ClipRow({
   busy,
   onAudio,
   onDecide,
+  editOpen,
+  onToggleEdit,
 }: {
   clip: TimelineClip;
   authored: boolean;
   busy: boolean;
   onAudio: (policy: AudioPolicy | "default") => void;
   onDecide: DecideFn;
+  editOpen: boolean;
+  onToggleEdit: () => void;
 }) {
-  if (authored) return <AuthoredClipRow clip={clip} busy={busy} onAudio={onAudio} onDecide={onDecide} />;
+  if (authored)
+    return <AuthoredClipRow clip={clip} busy={busy} onAudio={onAudio} onDecide={onDecide} editOpen={editOpen} onToggleEdit={onToggleEdit} />;
   const tone = clip.status === "ready" ? "badge--approved" : clip.status === "missing" || clip.status === "unusable" ? "badge--rejected" : "badge--stale";
   const used = clip.status === "ready" || clip.status === "short";
   return (
@@ -640,10 +699,27 @@ function ClipRow({
 // Medição em que a energia não separa fala de fundo (som contínuo, não medido ou resultado anterior à medição).
 const UNSURE_SOUND = new Set(["continuo", "nao_medido"]);
 
-function AuthoredClipRow({ clip, busy, onAudio, onDecide }: { clip: TimelineClip; busy: boolean; onAudio: (policy: AudioPolicy | "default") => void; onDecide: DecideFn }) {
+function AuthoredClipRow({
+  clip,
+  busy,
+  onAudio,
+  onDecide,
+  editOpen,
+  onToggleEdit,
+}: {
+  clip: TimelineClip;
+  busy: boolean;
+  onAudio: (policy: AudioPolicy | "default") => void;
+  onDecide: DecideFn;
+  editOpen: boolean;
+  onToggleEdit: () => void;
+}) {
   const tone = clip.status === "ready" ? "badge--approved" : clip.status === "missing" || clip.status === "unusable" ? "badge--rejected" : "badge--stale";
   const used = clip.status === "ready" || clip.status === "short";
   const video = clip.media_kind === "video" && used;
+  const vigente = clip.edits?.[0] && clip.edits[0].superseded_at === null ? clip.edits[0] : null;
+  // O painel abre para vídeo utilizável e, sem ele, quando ainda há um ajuste a desfazer (MF-P2).
+  const editable = (video && Boolean(clip.edit_limits?.max_out_us)) || vigente?.action === "set";
   return (
     <tr data-testid="assembly-row">
       <th scope="row">
@@ -658,12 +734,19 @@ function AuthoredClipRow({ clip, busy, onAudio, onDecide }: { clip: TimelineClip
         {video && (
           <span className="small muted">
             {" "}
-            · usa {secs(clip.source_out_us)}
+            · usa {clip.source_in_us > 0 ? `${secs(clip.source_in_us)}–` : ""}
+            {secs(clip.source_out_us)}
             {clip.fill_us > 0 && `, faltam ${secs(clip.fill_us)}`}
             {clip.trimmed_us > 0 && `, sobram ${secs(clip.trimmed_us)}`}
           </span>
         )}
         {clip.review_mode === "provisorio" && <span className="small result-card__warn"> · uso provisório</span>}
+        {clip.planned_duration_us != null && (
+          <p className="small" data-testid="clip-durations">
+            planejada {secs(clip.planned_duration_us)} · clipe {clip.clip_duration_us != null ? secs(clip.clip_duration_us) : "—"} · montada {secs(clip.montage_duration_us ?? clip.planned_duration_us)}
+            {clip.edit && (clip.edit.gain_db ?? 0) !== 0 && ` · volume ${clip.gain_applied ? "" : "(sem efeito) "}${(clip.edit.gain_db ?? 0) > 0 ? "+" : ""}${String(clip.edit.gain_db).replace(".", ",")} dB`}
+          </p>
+        )}
         {video && (
           <p className="small" data-testid="sound-label">
             {clip.sound_label ?? "não medido (resultado anterior)"}
@@ -683,7 +766,14 @@ function AuthoredClipRow({ clip, busy, onAudio, onDecide }: { clip: TimelineClip
           <span className="small muted">{video ? "clipe sem áudio" : "—"}</span>
         )}
       </td>
-      <td>{video ? <BlockDecisions clip={clip} busy={busy} onDecide={onDecide} /> : <span className="small muted">—</span>}</td>
+      <td>
+        {video ? <BlockDecisions clip={clip} busy={busy} onDecide={onDecide} /> : <span className="small muted">—</span>}
+        {editable && (
+          <Button size="sm" variant={editOpen ? "primary" : "secondary"} aria-expanded={editOpen} onClick={onToggleEdit}>
+            {editOpen ? "Corte e volume abertos abaixo da tabela" : "Ajustar corte e volume"}
+          </Button>
+        )}
+      </td>
     </tr>
   );
 }

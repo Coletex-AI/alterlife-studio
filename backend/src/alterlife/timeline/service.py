@@ -87,10 +87,14 @@ def output_view(
     current_sha: str | None = None,
     current_speech_sha: str | None = None,
     current_snapshots: dict[str, str] | None = None,
+    store: MediaStore | None = None,
 ) -> AssemblyOutputView:
     """``current``:
     - saída com ``snapshot_sha256`` (Fase 2: marcação nova, MP4 e saídas da obra autoral): só se o snapshot de agora,
-      no modo de áudio dela, for igual e o arquivo não tiver sido feito durante uma mudança;
+      no modo de áudio dela, for igual, a versão for a mesma, o arquivo não tiver sido feito durante uma mudança e —
+      montagem fina, R-MF-10/MF-P3-C — o arquivo, se houver, estiver íntegro pelos bytes relidos agora (só nas
+      compatíveis; ``store`` informado). Assim, restaurar exatamente uma montagem anterior reativa as saídas dela que
+      passam nessas verificações, e saída de outra montagem nunca vira atual;
     - saída sem snapshot (anteriores à 0034; prévias e pacotes dos projetos com vídeo — D-F2-4): regra antiga — a
       prévia só depende da linha do tempo; o pacote CapCut (``falas.srt``) e o final também das falas."""
     from .snapshot import SNAPSHOT_VERSION  # noqa: PLC0415
@@ -99,6 +103,7 @@ def output_view(
     speech_sha = manifest.get("speech_sha256")
     snapshot = row["snapshot_sha256"] if "snapshot_sha256" in row.keys() else None  # noqa: SIM118 - sqlite3.Row
     changed = bool(manifest.get("changed_during_render"))
+    file_state = None
     if snapshot:
         mode = manifest.get("audio_mode") or "original"
         current = (
@@ -107,6 +112,15 @@ def output_view(
             and manifest.get("snapshot_version", SNAPSHOT_VERSION) == SNAPSHOT_VERSION
             and not changed
         )
+        if store is not None and row["relative_path"]:
+            from .file_integrity import file_state as read_state  # noqa: PLC0415
+
+            path = store.project_dir(row["project_id"]) / row["relative_path"]
+            if current:
+                file_state = read_state(path, row["size_bytes"], row["sha256"])
+                current = file_state == "ok"
+            elif not path.is_file():
+                file_state = "ausente"
     else:
         same_timeline = current_sha is not None and row["timeline_sha256"] == current_sha
         same_speech = row["kind"] == "preview" or (speech_sha is not None and speech_sha == current_speech_sha)
@@ -133,6 +147,11 @@ def output_view(
             label += " · só áudio da adaptação"
     if changed:
         label += " · mudou durante a montagem"
+    elif file_state in ("ausente", "alterado", "ilegivel"):
+        label += {"ausente": " · arquivo ausente", "alterado": " · arquivo alterado",
+                  "ilegivel": " · arquivo ilegível"}[file_state]  # fmt: skip
+        if snapshot and current_snapshots and current_snapshots.get(manifest.get("audio_mode") or "original") != snapshot:
+            label += " · desatualizada"
     elif snapshot and not current:
         label += " · desatualizada"
     return AssemblyOutputView(
@@ -150,6 +169,7 @@ def output_view(
         changed_during_render=changed,
         provisional_blocks=manifest.get("provisional_blocks") or [],
         checks=manifest.get("checks") or {},
+        file_state=file_state,
         file_name=manifest.get("file_name"),
         sha256=row["sha256"],
         size_bytes=row["size_bytes"],
@@ -162,6 +182,13 @@ def output_view(
         actor=row["actor"],
         created_at=row["created_at"],
     )
+
+
+def compatible_final(outputs: list[AssemblyOutputView]) -> AssemblyOutputView | None:
+    """R-MF-9: a marcação de final mostrada é a nova (com snapshot) mais recente que é atual; sem nenhuma, a mais
+    recente, como antes. ``outputs`` vem do mais novo para o mais antigo."""
+    marks = [o for o in outputs if o.kind == "final"]
+    return next((o for o in marks if o.snapshot_sha256 and o.current), marks[0] if marks else None)
 
 
 def _hash(duration_us: int, clips: list[TimelineClip]) -> str:
@@ -466,8 +493,8 @@ def build_timeline(conn: sqlite3.Connection, ws: Workspace, store: MediaStore) -
     rows = conn.execute(
         "SELECT * FROM assembly_outputs WHERE project_id = ? ORDER BY created_at DESC", (project_id,)
     ).fetchall()
-    outputs = [output_view(r, sha, speech_sha, snapshots) for r in rows]
-    final = next((o for o in outputs if o.kind == "final"), None)
+    outputs = [output_view(r, sha, speech_sha, snapshots, store) for r in rows]
+    final = compatible_final(outputs)
     return TimelineView(
         project_id=project_id,
         duration_us=duration,
@@ -613,6 +640,13 @@ def decide_block(
             "not_speech_after": status in ("som_ate", "continuo"),
             "speech_checked": state.has_planned_speech and status in ("continuo", "nao_medido", None),
         }[data.kind]
+        if state.cut_key is not None and data.kind in ("fill_freeze", "fill_black", "not_speech_after"):
+            # Montagem fina (R-MF-4): com corte não há preenchimento, e o som retirado é confirmado no próprio corte.
+            raise InvalidOperation(
+                "Esta decisão não se aplica a uma cena com corte de montagem: o trecho escolhido não é preenchido e o "
+                "som retirado é confirmado no próprio corte.",
+                code="decision_not_applicable",
+            )
         if not applicable:
             why = {
                 "fill_freeze": "só vale para vídeo mais curto que a cena, sem fala planejada depois do fim dele",

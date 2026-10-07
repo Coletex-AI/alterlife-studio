@@ -1639,7 +1639,9 @@ export interface TimelineIssue {
     | "trimmed"
     | "new_junction"
     | "filled"
-    | "sound_declared";
+    | "sound_declared"
+    | "edited"
+    | "edit_not_applied";
   severity: "conflict" | "warning" | "info";
   block_id: string | null;
   block_position: number | null;
@@ -1688,6 +1690,91 @@ export interface TimelineClip {
   review_mode?: string | null;
   /** Decisões por bloco, vigentes e históricas (MF4). */
   decisions?: BlockDecision[];
+  // montagem fina (obra autoral): corte de entrada/saída e ganho por cena
+  planned_start_us?: number | null;
+  /** Duração planejada no roteiro autoral. */
+  planned_duration_us?: number | null;
+  /** Duração na montagem (o trecho escolhido; sem corte, a planejada). */
+  montage_duration_us?: number | null;
+  /** Ganho do ajuste aplicado (0 = neutro). */
+  gain_db?: number;
+  /** O ganho tem efeito (áudio do clipe preservado e diferente de 0). */
+  gain_applied?: boolean;
+  /** O ajuste aplicado agora; null = a cena usa o padrão. */
+  edit?: ClipEdit | null;
+  /** Histórico de ajustes, do mais novo ao mais antigo. */
+  edits?: ClipEdit[];
+  /** Limites do painel (vazio sem vídeo utilizável). */
+  edit_limits?: { frame_rate?: number; max_out_us?: number; default_out_us?: number; min_frames?: number; gain_min_db?: number; gain_max_db?: number };
+}
+
+export interface ClipEdit {
+  id: string;
+  block_id: string;
+  action: "set" | "restore";
+  in_frame: number | null;
+  out_frame: number | null;
+  source_in_us: number | null;
+  source_out_us: number | null;
+  gain_db: number | null;
+  note: string | null;
+  acknowledged_risks: string[];
+  actor: string;
+  actor_kind: string;
+  created_at: string;
+  superseded_at: string | null;
+  /** É o vigente e se aplica agora. */
+  applied: boolean;
+  not_applied_reason: string | null;
+  result_id: string | null;
+  result_revision: number | null;
+}
+
+export interface ClipEditProposal {
+  source_in_us?: number;
+  source_out_us?: number;
+  gain_db: number;
+}
+
+export interface EditRisk {
+  key: string;
+  kind: "speech_planned" | "sound_removed";
+  message: string;
+}
+
+export interface ClipEditCheck {
+  ok: boolean;
+  /** Impressão da proposta conferida (MF-P1): vai no salvar; outra proposta não a reaproveita. */
+  proposal_sha256: string | null;
+  timeline_sha256: string;
+  base_edit_id: string | null;
+  problems: string[];
+  codes: string[];
+  in_frame: number | null;
+  out_frame: number | null;
+  source_in_us: number;
+  source_out_us: number;
+  planned_duration_us: number;
+  source_duration_us: number;
+  montage_duration_us: number;
+  removed_head_us: number;
+  removed_tail_us: number;
+  gain_tenths_db: number;
+  /** Teto para AUMENTAR, pelo pico de amostra medido (não é true peak); null = não medido. */
+  gain_max_by_peak_db: number | null;
+  peak_dbfs: number | null;
+  source_above_ceiling: boolean;
+  risks: EditRisk[];
+  notices: string[];
+}
+
+export interface ClipEditBody extends ClipEditProposal {
+  action: "set" | "restore";
+  note?: string;
+  acknowledged_risks?: string[];
+  expected_timeline_sha256: string;
+  base_edit_id: string | null;
+  expected_proposal_sha256?: string;
 }
 
 export type SoundMeasureStatus = "sem_trilha" | "nao_medido" | "muda" | "continuo" | "som_ate";
@@ -1725,6 +1812,8 @@ export interface Junction {
   before_position: number;
   after_position: number;
   message: string;
+  /** ordem: vizinhos nunca aprovados juntos; corte: a passagem mudou por um corte de montagem. */
+  reason?: "ordem" | "corte";
 }
 
 export interface AssemblyOutput {
@@ -1760,6 +1849,8 @@ export interface AssemblyOutput {
   provisional_blocks?: number[];
   /** MP4 final: conferência por ffprobe (ok, problems, width, height…). */
   checks?: { ok?: boolean; problems?: string[]; width?: number; height?: number; fps?: string; faststart?: boolean };
+  /** Saída com arquivo e snapshot: bytes relidos agora (só nas compatíveis) ou arquivo ausente (MF-P3-C). */
+  file_state?: "ok" | "ausente" | "alterado" | "ilegivel" | null;
 }
 
 export type PreviewAudioMode = "original" | "adaptation";
@@ -1803,6 +1894,8 @@ export interface TimelineView {
   /** Snapshot de agora por modo de áudio (para pedir a exportação). */
   snapshots?: Partial<Record<PreviewAudioMode, string>>;
   default_audio_mode?: PreviewAudioMode;
+  /** Obra autoral: soma planejada no roteiro (duration_us é a da montagem). */
+  planned_duration_us?: number | null;
 }
 
 export interface PackageCheck {

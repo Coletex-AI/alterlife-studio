@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import math
 import mimetypes
 import platform
 import re
@@ -25,6 +26,7 @@ from fastapi import FastAPI, Query, Request, Response
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from starlette.background import BackgroundTask
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.trustedhost import TrustedHostMiddleware
@@ -64,6 +66,9 @@ from ..domain.assembly import (
     AssemblyOutputView,
     AudioChoice,
     BlockDecisionIn,
+    ClipEditCheck,
+    ClipEditIn,
+    ClipEditProposal,
     FinalExportRequest,
     FinalizeRequest,
     PackageCheck,
@@ -258,6 +263,7 @@ from ..storyboard.service import (
     update_block,
     update_segment,
 )
+from ..timeline import edit_service as clip_edit_service
 from ..timeline import final_export
 from ..timeline import outputs as assembly
 from ..timeline import service as timeline_service
@@ -522,7 +528,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(_: Request, exc: RequestValidationError) -> JSONResponse:
-        errors = jsonable_encoder(exc.errors(), custom_encoder={Exception: str})
+        # MF-I4: o valor recebido pode ser NaN/infinito (JSON aceita), e o JSON da resposta não: vira texto.
+        errors = jsonable_encoder(
+            exc.errors(), custom_encoder={Exception: str, float: lambda v: v if math.isfinite(v) else str(v)}
+        )
         first = errors[0] if errors else {}
         where = ".".join(str(p) for p in first.get("loc", [])[1:])
         message = str(first.get("msg", "Dados inválidos.")).removeprefix("Value error, ")
@@ -2923,6 +2932,33 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
 
     @app.post(
+        "/api/projects/{project_id}/timeline/blocks/{block_id}/edit/check",
+        tags=["montagem"],
+        response_model=ClipEditCheck,
+        operation_id="check_timeline_clip_edit",
+        responses=ERRORS,
+        summary="Obra autoral: confere um corte/volume proposto (mede o trecho; riscos e impressão). Não grava nada",
+    )
+    async def check_timeline_clip_edit(project_id: str, block_id: str, body: ClipEditProposal) -> ClipEditCheck:
+        return await run_in_threadpool(
+            clip_edit_service.check_clip_edit, db, store, settings, project_id, block_id, body
+        )
+
+    @app.post(
+        "/api/projects/{project_id}/timeline/blocks/{block_id}/edit",
+        tags=["montagem"],
+        response_model=TimelineView,
+        operation_id="edit_timeline_clip",
+        responses=ERRORS,
+        summary="Obra autoral: grava o corte/volume conferido (set) ou volta ao padrão (restore), com autoria",
+    )
+    async def edit_timeline_clip(project_id: str, block_id: str, body: ClipEditIn) -> TimelineView:
+        return await run_in_threadpool(
+            clip_edit_service.edit_clip, db, store, settings, project_id, block_id, body, actor,
+            settings.reviewer_kind,
+        )
+
+    @app.post(
         "/api/projects/{project_id}/assembly/preview",
         tags=["montagem"],
         response_model=PreviewStarted,
@@ -3009,10 +3045,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         responses=ERRORS,
     )
     def assembly_output_file(output_id: str, download: bool = False) -> FileResponse:
-        path, mime, name = assembly.output_file(db, store, output_id)
+        # MF-P3-C: saída com snapshot sai de uma cópia privada conferida pelo SHA-256 (apagada depois da resposta).
+        path, mime, name, temporary = assembly.output_delivery(db, store, settings, output_id)
+        cleanup = BackgroundTask(path.unlink, missing_ok=True) if temporary else None
         if download or mime == "application/zip":
-            return FileResponse(path, media_type=mime, filename=name)
-        return FileResponse(path, media_type=mime)
+            return FileResponse(path, media_type=mime, filename=name, background=cleanup)
+        return FileResponse(path, media_type=mime, background=cleanup)
 
     # ------------------------------------------------------------ notas de direção (voz)
 

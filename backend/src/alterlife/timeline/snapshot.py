@@ -67,7 +67,7 @@ def assembly_snapshot(
     }
     for c in ordered:
         row = results.get(c.result_id or "")
-        doc["blocks"].append({
+        block = {
             "block_id": c.block_id, "position": c.block_position, "block_revision": c.block_revision,
             "start_us": c.timeline_start_us, "end_us": c.timeline_end_us, "status": c.status,
             "media_kind": c.media_kind, "source_out_us": c.source_out_us, "fill_us": c.fill_us,
@@ -78,7 +78,16 @@ def assembly_snapshot(
                 "id": row["id"], "revision": row["revision"], "sha256": row["sha256"], "status": row["status"],
                 "decided_at": row["decided_at"], "decided_by": row["decided_by"], "review_mode": _review_mode(row),
             },
-        })  # fmt: skip
+        }  # fmt: skip
+        if (
+            c.edit is not None
+        ):  # montagem fina (R-MF-6): só quando há ajuste aplicado; sem ajuste, o documento de antes
+            block["edit"] = {
+                "id": c.edit.id, "in_us": c.edit.source_in_us, "out_us": c.edit.source_out_us,
+                "gain_tenths_db": round((c.edit.gain_db or 0) * 10), "gain_applied": c.gain_applied,
+                "acknowledged_risks": sorted(c.edit.acknowledged_risks),
+            }  # fmt: skip
+        doc["blocks"].append(block)
     for s in sorted(ws.segments, key=lambda s: (s.start_us, s.end_us, s.id)):
         decision = s.review.last_decision
         doc["speech"].append({

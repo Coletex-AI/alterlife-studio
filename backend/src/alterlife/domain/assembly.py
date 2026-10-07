@@ -37,6 +37,9 @@ IssueKind = Literal[
     "new_junction",
     "filled",
     "sound_declared",
+    # montagem fina (corte e ganho por cena): só no ramo autoral
+    "edited",
+    "edit_not_applied",
 ]
 Severity = Literal["conflict", "warning", "info"]
 OutputKind = Literal["preview", "capcut", "final", "final_mp4"]
@@ -49,6 +52,16 @@ DECISION_LABELS: dict[str, str] = {
 }
 AUTHORED_AUDIO_LABEL = "Áudio dos vídeos gerados (obra autoral, sem vídeo original)"
 X_STEP_US = 10_000  # “o som depois de X”: X em µs relativos ao início do clipe, arredondado para 10 ms
+
+# Montagem fina (corte de entrada/saída e ganho por cena; plano de 06/10/2026, aceito em 628defa).
+FRAME_RATE = 30  # a grade da saída: entrada e saída são guardadas em quadros inteiros a 30 fps
+MIN_EDIT_FRAMES = 15  # 0,5 s
+GAIN_MIN_TENTHS_DB, GAIN_MAX_TENTHS_DB, GAIN_STEP_TENTHS_DB = -240, 120, 5  # −24 a +12 dB, passos de 0,5 dB
+HEADROOM_DBFS = -1.0  # teto para AUMENTAR o ganho, pelo pico de amostra medido (não é true peak)
+NEAR_EDGE_US = 200_000  # fala planejada a menos disto de uma borda: só aviso
+MIN_SOUND_RUN_US = 100_000  # som (energia) retirado que pede confirmação
+EditAction = Literal["set", "restore"]
+FileState = Literal["ok", "ausente", "alterado", "ilegivel"]
 
 CLIP_STATUS_LABELS: dict[str, str] = {
     "ready": "pronto",
@@ -95,6 +108,9 @@ class DecisionInputs(BaseModel):
     clip_duration_us: int | None
     measure_sha256: str | None = Field(description="Hash da classificação do som usada (MF1).")
     content_sha256: str = Field(description="Conteúdo da cena no roteiro aprovado, com as falas e tempos relativos.")
+    cut_key: str | None = Field(
+        default=None, description="Corte de montagem vigente quando decidiu (“12-141”, em quadros); None = sem corte."
+    )
 
 
 class BlockDecisionView(BaseModel):
@@ -133,6 +149,99 @@ class JunctionView(BaseModel):
     before_position: int
     after_position: int
     message: str
+    reason: Literal["ordem", "corte"] = Field(
+        default="ordem", description="ordem: vizinhos nunca aprovados juntos; corte: a passagem mudou por um corte."
+    )
+
+
+class EditRisk(BaseModel):
+    """Risco de uma proposta de corte que exige confirmação exata (com nota) para ESTA proposta (MF-P1)."""
+
+    key: str = Field(description="“fala:<chave da fala>”, “som:inicio” ou “som:fim”.")
+    kind: Literal["speech_planned", "sound_removed"]
+    message: str
+
+
+class IntervalMeasure(BaseModel):
+    """Medição do trecho proposto: pico de amostra (``volumedetect``; não é true peak) e som (energia) retirado."""
+
+    version: int = 1
+    file_sha256: str
+    in_us: int
+    out_us: int
+    peak_dbfs: float | None = None
+    head_sound_us: int | None = None
+    tail_sound_us: int | None = None
+    reason: str | None = Field(default=None, description="Por que não mediu (sem trilha, sem FFmpeg, falha).")
+
+
+class ClipEditProposal(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    source_in_us: int | None = Field(default=None, description="Ausente = 0 (ou sem corte, se os dois faltarem).")
+    source_out_us: int | None = Field(default=None, description="Ausente = o fim usado hoje.")
+    # MF-I4: finito e na faixa ANTES de qualquer conta (1e308, 1e400, NaN → 422 de validação, nunca 500)
+    gain_db: float = Field(
+        default=0.0, ge=-24.0, le=12.0, allow_inf_nan=False, description="Múltiplo de 0,5, de −24 a +12; 0 = neutro."
+    )
+
+
+class ClipEditIn(ClipEditProposal):
+    action: EditAction = "set"
+    note: str | None = Field(default=None, max_length=500)
+    acknowledged_risks: list[str] = Field(default_factory=list, max_length=100)
+    expected_timeline_sha256: str = Field(min_length=64, max_length=64)
+    base_edit_id: str | None = Field(default=None, description="O ajuste vigente que a pessoa viu (None = nenhum).")
+    expected_proposal_sha256: str | None = Field(
+        default=None, min_length=64, max_length=64,
+        description="MF-P1: obrigatório em set (o proposal_sha256 do check da proposta de agora); ignorado em restore.",
+    )  # fmt: skip
+
+
+class ClipEditCheck(BaseModel):
+    ok: bool
+    proposal_sha256: str | None = Field(description="Proposta normalizada + insumos vistos + medição (MF-P1).")
+    timeline_sha256: str
+    base_edit_id: str | None
+    problems: list[str] = Field(description="O que impede gravar (limites, ganho).")
+    codes: list[str] = Field(default_factory=list, description="Códigos dos problemas (edit_invalid, gain_clips…).")
+    in_frame: int | None
+    out_frame: int | None
+    source_in_us: int
+    source_out_us: int
+    planned_duration_us: int
+    source_duration_us: int
+    montage_duration_us: int
+    removed_head_us: int
+    removed_tail_us: int
+    gain_tenths_db: int
+    gain_max_by_peak_db: float | None = Field(description="Teto para AUMENTAR, pelo pico de amostra medido.")
+    peak_dbfs: float | None = Field(description="Pico de amostra do trecho (não é true peak).")
+    source_above_ceiling: bool
+    risks: list[EditRisk]
+    notices: list[str]
+    measure: IntervalMeasure | None
+
+
+class ClipEditView(BaseModel):
+    id: str
+    block_id: str
+    action: EditAction
+    in_frame: int | None
+    out_frame: int | None
+    source_in_us: int | None
+    source_out_us: int | None
+    gain_db: float | None
+    note: str | None
+    acknowledged_risks: list[str]
+    actor: str
+    actor_kind: str
+    created_at: str
+    superseded_at: str | None
+    applied: bool = Field(description="É o vigente e se aplica agora.")
+    not_applied_reason: str | None = None
+    result_id: str | None
+    result_revision: int | None
 
 
 class TimelineClip(BaseModel):
@@ -177,6 +286,15 @@ class TimelineClip(BaseModel):
         default=None, description="Revisão audiovisual do resultado: concluido ou provisorio (D-F2-3)."
     )
     decisions: list[BlockDecisionView] = Field(default_factory=list, description="Vigentes e históricas.")
+    # montagem fina (obra autoral); nos projetos com vídeo ficam no padrão
+    planned_start_us: int | None = Field(default=None, description="Início planejado no roteiro autoral.")
+    planned_duration_us: int | None = Field(default=None, description="Duração planejada no roteiro autoral.")
+    montage_duration_us: int | None = Field(default=None, description="Duração na montagem (o trecho escolhido).")
+    gain_db: float = Field(default=0.0, description="Ganho do ajuste vigente aplicado (0 = neutro).")
+    gain_applied: bool = Field(default=False, description="O ganho tem efeito (áudio preservado e diferente de 0).")
+    edit: ClipEditView | None = Field(default=None, description="O ajuste aplicado (corte e/ou ganho).")
+    edits: list[ClipEditView] = Field(default_factory=list, description="Histórico de ajustes (mais novo primeiro).")
+    edit_limits: dict[str, Any] = Field(default_factory=dict, description="Limites do painel de corte e volume.")
 
 
 class SpeechItem(BaseModel):
@@ -238,6 +356,11 @@ class AssemblyOutputView(BaseModel):
         default_factory=list, description="D-F2-3: blocos em uso provisório (revisão audiovisual não concluída)."
     )
     checks: dict[str, Any] = Field(default_factory=dict, description="MP4 final: conferência por ffprobe.")
+    file_state: FileState | None = Field(
+        default=None,
+        description="Saída com arquivo e snapshot: ok/alterado/ilegivel (bytes relidos agora, só nas compatíveis) ou "
+        "ausente (R-MF-10, MF-P3-C).",
+    )
 
 
 class TimelineView(BaseModel):
@@ -270,6 +393,9 @@ class TimelineView(BaseModel):
     )
     default_audio_mode: PreviewAudioMode = Field(
         default="original", description="Obra autoral: adaptation (só o áudio dos clipes, sem original)."
+    )
+    planned_duration_us: int | None = Field(
+        default=None, description="Obra autoral: soma planejada no roteiro (duration_us é a montada)."
     )
 
 

@@ -45,6 +45,9 @@ import type {
   PreviewOptions,
   PreviewAudioMode,
   BlockDecisionBody,
+  ClipEditBody,
+  ClipEditCheck,
+  ClipEditProposal,
   SoundMeasureStatus,
   QueueRun,
   QueueTransport,
@@ -591,6 +594,10 @@ export const api = {
     request<AssemblyOutput>("POST", `/api/projects/${enc(projectId)}/assembly/final`, { expected_timeline_sha256: timelineSha, ...options }),
   decideTimelineBlock: (projectId: string, blockId: string, body: BlockDecisionBody) =>
     request<TimelineView>("POST", `/api/projects/${enc(projectId)}/timeline/blocks/${enc(blockId)}/decisions`, body),
+  checkClipEdit: (projectId: string, blockId: string, proposal: ClipEditProposal) =>
+    request<ClipEditCheck>("POST", `/api/projects/${enc(projectId)}/timeline/blocks/${enc(blockId)}/edit/check`, proposal),
+  editTimelineClip: (projectId: string, blockId: string, body: ClipEditBody) =>
+    request<TimelineView>("POST", `/api/projects/${enc(projectId)}/timeline/blocks/${enc(blockId)}/edit`, body),
   startFinalExport: (projectId: string, snapshotSha: string, audioMode?: PreviewAudioMode) =>
     request<{ job_id: string; reused: boolean }>("POST", `/api/projects/${enc(projectId)}/assembly/final-mp4`, {
       expected_snapshot_sha256: snapshotSha,

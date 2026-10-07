@@ -32,6 +32,7 @@ REASONS: dict[str, str] = {
     "clip_duration_us": "a duração do clipe mudou",
     "measure_sha256": "a medição do som mudou",
     "content_sha256": "a cena ou uma fala mudou no roteiro",
+    "cut_key": "o corte de montagem da cena mudou",
 }
 
 
@@ -51,7 +52,7 @@ def _inputs(row: sqlite3.Row) -> DecisionInputs:
         result_id=row["result_id"], result_revision=row["result_revision"], result_sha256=row["result_sha256"],
         review_state=row["review_state"], block_duration_us=row["block_duration_us"],
         clip_duration_us=row["clip_duration_us"], measure_sha256=row["measure_sha256"],
-        content_sha256=row["content_sha256"],
+        content_sha256=row["content_sha256"], cut_key=row["cut_key"],
     )  # fmt: skip
 
 
@@ -127,11 +128,11 @@ def record_decision(
     conn.execute(
         "INSERT INTO timeline_block_decisions (id, project_id, block_id, kind, value_us, note, actor, actor_kind, "
         "created_at, superseded_at, result_id, result_revision, result_sha256, review_state, block_duration_us, "
-        "clip_duration_us, measure_sha256, content_sha256, params_json) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "clip_duration_us, measure_sha256, content_sha256, params_json, cut_key) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (decision_id, project_id, block_id, kind, value_us, (note or "").strip() or None, actor, actor_kind, now,
          inputs.result_id, inputs.result_revision, inputs.result_sha256, inputs.review_state,
          inputs.block_duration_us, inputs.clip_duration_us, inputs.measure_sha256, inputs.content_sha256,
-         json.dumps({"kind": kind, "value_us": value_us}, sort_keys=True)),
+         json.dumps({"kind": kind, "value_us": value_us}, sort_keys=True), inputs.cut_key),
     )  # fmt: skip
     return decision_id

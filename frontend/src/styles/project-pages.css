@@ -1308,6 +1308,58 @@
   margin-bottom: var(--space-3);
 }
 
+/* Montagem fina: painel de corte e volume da cena, logo depois da tabela (largura total; empilha no celular). */
+.clip-edit-box {
+  margin: var(--space-3) 0;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-2);
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.clip-edit {
+  display: grid;
+  grid-template-columns: minmax(180px, 280px) 1fr;
+  gap: 8px 16px;
+  align-items: start;
+}
+.clip-edit > :not(.clip-edit__player) {
+  grid-column: 2;
+}
+.clip-edit__player {
+  grid-column: 1;
+  grid-row: 1 / span 8;
+}
+.clip-edit__player video {
+  width: 100%;
+  max-height: 360px;
+  background: #000;
+  border-radius: 6px;
+}
+.clip-edit__fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+.clip-edit__risks {
+  display: grid;
+  gap: 4px;
+  border: 1px solid var(--border, currentColor);
+  border-radius: 6px;
+  padding: 6px 10px;
+}
+@media (max-width: 640px) {
+  .clip-edit {
+    grid-template-columns: 1fr;
+  }
+  .clip-edit > :not(.clip-edit__player),
+  .clip-edit__player {
+    grid-column: 1;
+    grid-row: auto;
+  }
+}
+
 /* Fila do Flow pela extensão (complemento da etapa 5) */
 .queue-bridge {
   display: flex;
