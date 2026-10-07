@@ -1,6 +1,7 @@
 # Montagem fina autoral — corte de entrada/saída e ganho por cena — registro do método
 
-**Estado (06/10/2026):** **aplicada ao principal (Tarefa 11): main `cb2dcff`, banco v35.** Antes: Tarefas 0–10 executadas em worktree e cópia. Ramo
+**Estado (06/10/2026):** **aplicada ao principal (Tarefa 11): main `cb2dcff`, banco v35. Primeiro uso real: a
+montagem alternativa do piloto (59,67 s), escolhida por Coletex, é a final atual (U1–U2).** Antes: Tarefas 0–10 executadas em worktree e cópia. Ramo
 `claude/montagem-fina` (base `main` `a160daa`), worktree `worktrees/montagem-fina`. Parado antes da Tarefa 11: nada
 integrado, banco principal na v34. Relatório: `pesquisa/montagem-fina-2026-10-06/RELATORIO.md`.
 
@@ -31,6 +32,8 @@ integrado, banco principal na v34. Relatório: `pesquisa/montagem-fina-2026-10-0
 | 10 | Ensaio em cópia, preservação, relatório | `1fd1295` + este | 1 (front) | Suíte final 1108/1/1 e 364. 64/64 + 5/5 + 21/21; preservação ok; ouro dos 9 projetos idêntico. Achado A-3 (painel largo em 390 px) só apareceu nas **capturas**, não nas conferências: olhar as imagens é parte do ensaio |
 | R2 | Correções MF-I1–MF-I4 da revisão do Codex sobre `1d6a68b` | `190552f`, `362a71e` + este | 24 (back) + 4 (front) | Regressões escritas antes e **vistas falhando** na ponta revisada (14 + 2), com os controles passando; só então a correção. Reproduções do Codex rodadas sem alteração (hash conferido); a de evidência do frontend passou a falhar porque o defeito sumiu. Falha: rodar só os testes focados escondeu que um teste antigo (faixa no `normalize`) dependia do comportamento mudado — a suíte completa pegou. Suíte final 1132/1/1 e 368 |
 | 11 | Aplicação ao principal | `cb2dcff` (merge) + este | — | Autorização específica pedida a Coletex antes de tocar no principal (o aceite do Codex não basta). Merge simulado com `git merge-tree` antes; `--no-ff` porque a main tinha documentos próprios; STATUS resolvido mantendo os dois lados e conferido por contagem de linhas. Suítes na main com o banco ainda na v34; só então `start.ps1`. Conferência estrita 23/23 comparando colunas antigas (o esquema mudou) e aceitando só campos novos na API. **Falha:** `sed` com `\U` estragou um caminho (nada aberto nem criado); scripts por arquivo, não por `sed`, quando há barra invertida |
+| U1 | Primeiro uso: montagem alternativa do piloto numa cópia (proposta do agente) | — (dados; `pesquisa/montagem-alternativa-piloto-2026-10-06/`) | — | Candidatos do plano tratados como ponto de partida, conferidos por quadros (o agente não ouve): C02 recusado (reação e sorriso depois do som), C03 e C06 mais longos que o candidato, C10 mantido; C04 levada à mediana pelo teto do Estúdio. Tudo pela API nativa (conferir → gravar com a impressão), sem edição externa. **Falha:** o primeiro relatório trazia títulos de cena e descrições de quadros de memória; conferido contra `medicao.json` antes de entregar e corrigido |
+| U2 | Escolha de Coletex levada ao principal | este commit | — | Antes de gravar, ler o que entra no hash: o id sorteado de cada ajuste entra, então “hash igual ao da cópia” era impossível por construção. Perguntar **antes** de gravar, e não gravar para depois parar com o principal pela metade. Conferência equivalente: conteúdo campo a campo + hash recalculado num rascunho com os ids trocados (igual). MP4 com bytes diferentes, mas fluxos idênticos (`streamhash`); só o comentário com o hash muda. Na preservação, `sqlite_sequence` é contador (só cresce), não linha fixa |
 
 ## Ferramentas e skills
 

@@ -44,6 +44,25 @@ dispositivo registrados como limitações).
 
 ## Etapa atual
 
+### Piloto “O bolo da mãe”: montagem alternativa (59,67 s) é a final atual no principal — 06/10/2026 (Claude Terminal)
+
+Alternativa feita antes só numa cópia (8797, proposta do agente; `pesquisa/montagem-alternativa-piloto-2026-10-06/`,
+entrega `entrega-claude/frentes/claude-terminal/montagem-alternativa-piloto-2026-10-06/`). Coletex a escolheu
+(`entrega-claude/ESCOLHA-MONTAGEM-ALTERNATIVA-PILOTO-2026-10-06.md`) e autorizou levá-la ao principal pela 8799, com
+autoria de agente. Registro: `pesquisa/escolha-alternativa-principal-2026-10-06/REGISTRO.md`.
+
+- Ajustes gravados (sem risco a confirmar): C03 saída no quadro 93, C06 no 168, C10 no 149, C04 +10,5 dB; nota
+  “escolha de Coletex em 06/10/2026, versão alternativa”. Backup antes: `…/backup-principal-v35-20261006-2314`.
+- O hash da montagem inclui o id sorteado de cada ajuste, então não sai igual ao da cópia. Conferência escolhida por
+  Coletex: conteúdo campo a campo igual ao da cópia, e o hash recalculado, com os 4 ids trocados num rascunho, igual
+  (`d7a10f44…`/`b47c2ee5…`).
+- Atual: montagem `5a0b8212…`, retrato `adb9ce53…`, marcação `9e42aaf3`, MP4 `eb114604` com arquivo `2db575af…`
+  (59,666667 s, 1.790 quadros, 720×1280 a 30 fps; C04 −17,2 LUFS). Os fluxos de vídeo e áudio são idênticos aos do
+  MP4 da cópia (`01b328c7…`); só o comentário com o hash da montagem difere.
+- Preservado: nenhuma linha antiga mudou, os 1.089 arquivos estão iguais e os outros 8 projetos idênticos pela API.
+  Aprovações (430) e resultados (70) iguais. C01/C06/C11/C12 continuam provisórias; 132 créditos conservadores.
+  `ee641eec`/`e0b2e05d`/`fc6ef3fa…` (62 s) continuam como histórico.
+
 ### Montagem fina autoral — APLICADA ao principal (Tarefa 11), banco v35 — 06/10/2026 (Claude Terminal)
 
 Autorizada por Coletex nesta sessão; aceite técnico do Codex em `17e09d6`. Registro e evidências:
