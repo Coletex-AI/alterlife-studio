@@ -218,7 +218,8 @@ def _attempt_view(conn: sqlite3.Connection, row: sqlite3.Row) -> AssetAttemptVie
         "SELECT * FROM asset_attempt_options WHERE attempt_id = ? ORDER BY ordinal", (row["id"],)
     ).fetchall()
     results = [
-        AssetResultView(file_name=o["file_name"], edit_id=o["edit_id"], file_id=o["file_id"], sha256=o["sha256"],
+        AssetResultView(file_name=o["file_name"], result_id=o["result_id"], edit_id=o["edit_id"], file_id=o["file_id"],
+                        sha256=o["sha256"],
                         width=o["width"], height=o["height"], mime=o["mime"], history_check=o["history_check"],
                         contract=json.loads(o["contract_json"])["text"] if o["contract_json"] else None)
         for o in options

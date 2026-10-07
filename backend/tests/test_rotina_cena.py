@@ -1,0 +1,289 @@
+# ruff: noqa: F811 - o fixture "piloto" vem de test_prompts (import necessário para o pytest)
+"""Rotina por cena v1 — cadeia completa com a extensão SIMULADA (nada fala com o Flow), retomada sem reenvio e as
+paradas por exceção (teto, conferência, bytes, recusa). O "provedor" é a FakeExtension dos testes da fila, acionada a
+cada espera da rotina (o ``sleep`` injetado)."""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+from pathlib import Path
+
+import pytest
+
+from alterlife.domain.models import Decision
+from alterlife.prompts.service import get_prompt, record_prompt_decision
+from alterlife.routine.client import StudioApi
+from alterlife.routine.engine import RoutineConfig, SceneRoutine, SceneTask, run_batch
+from alterlife.routine.records import RoutineFiles
+from midia_sintetica import needs_ffmpeg
+from test_fila_cenas import _cena, _export, _results, _send, _video
+from test_fila_flow import FLOW_PROJECT
+from test_prompts import piloto  # noqa: F401 - fixture
+from test_video_elementos import _aprovar_quadro, _ref_ids
+
+FAST = RoutineConfig(poll_s=0, reading_timeout_s=5, run_timeout_s=5, verify_wait_s=0)
+
+
+class Interrupted(Exception):
+    """Queda da rotina no meio (processo morto): não é tratada pelo motor."""
+
+
+class Provider:
+    """Extensão simulada: lê a caixa quando há fila pronta e, com a fila em curso, envia, gera e entrega o vídeo."""
+
+    def __init__(self, client, ext, project, tmp_path: Path, outcome: str = "ok") -> None:
+        self.client, self.ext, self.project, self.tmp, self.outcome = client, ext, project, tmp_path, outcome
+        self.sends = 0
+        self.clock = 0.0
+
+    def monotonic(self) -> float:
+        return self.clock
+
+    def __call__(self, _seconds: float) -> None:
+        self.clock += 0.1
+        run = self.client.get(f"/api/projects/{self.project}/fila-pacote").json()
+        if run is None:
+            return
+        exp = run["expected"]
+        seen = {k: v for k, v in exp.items() if k != "cost_credits"}
+        if run["status"] in ("ready", "paused") and not run.get("flow_seen_fresh_done"):
+            answer = self.ext.post("pacotes/proxima").json()
+            if answer["action"] == "probe":
+                self.ext.post(f"pacotes/filas/{run['id']}/leitura", {"settings_seen": seen, "agent_on": False,
+                              "cost_credits": exp["cost_credits"], "cost_text": f"{exp['cost_credits']} créditos"})  # fmt: skip
+            return
+        if run["status"] != "running":
+            return
+        answer = self.ext.post("pacotes/proxima").json()
+        task = answer.get("task")
+        if not task:
+            return
+        self.sends += 1
+        _send(self.ext, task, seen, exp["cost_credits"])
+        if self.outcome == "refuse":
+            self.ext.post(f"pacotes/tentativas/{task['attempt_id']}/eventos", {
+                "state": "failed", "message": "Esse comando pode violar nossas políticas. Não houve cobrança."})  # fmt: skip
+            return
+        key = f"video-{self.sends}"
+        _results(self.ext, task, key, task["text"])
+        path = self.tmp / f"{key}.mp4"
+        _video(path, "720x1280", exp["duration_s"])
+        got = self.client.post(f"/api/ponte/pacotes/tentativas/{task['attempt_id']}/arquivo-baixado",
+                               json={"path": str(path), "option": key, "file_id": f"arq-{key}"},
+                               headers=self.ext.headers())  # fmt: skip
+        assert got.status_code in (200, 201), got.text
+        assert self.ext.post(f"pacotes/tentativas/{task['attempt_id']}/concluir").json()["state"] == "done"
+
+
+def _scene(settings, db, store, piloto):  # noqa: F811
+    """Cena 01 com quadro A aprovado, imagem do elenco escolhida para o vídeo e pacote Elementos montado."""
+    client, ext, prompt = _cena(settings, db, store, piloto)
+    _aprovar_quadro(client, ext, piloto, prompt)
+    ids = _ref_ids(prompt)[:1]
+    out = client.put(f"/api/prompts/{prompt.id}/video-references",
+                     json={"expected_revision": prompt.revision, "reference_ids": ids})  # fmt: skip
+    assert out.status_code == 200, out.text
+    prompt = get_prompt(db, prompt.id)
+    record_prompt_decision(db, prompt.id, prompt.revision, Decision.APPROVED, "Coletex")
+    video = _export(client, piloto, media_kind="video", model="video-omni", block_ids=[prompt.block_id])
+    assert video["video_mode"] == "Elementos" and video["items"][0]["reference_mode"] != "texto"
+    return client, ext, prompt, video
+
+
+def _task(piloto, block_id, **extra) -> SceneTask:  # noqa: F811
+    base = dict(project_id=piloto, block_id=block_id, mode="completo", max_credits=180, spent_credits=0,
+                flow_project=FLOW_PROJECT)  # fmt: skip
+    return SceneTask(**{**base, **extra})
+
+
+def _count(db, sql: str, *args) -> int:
+    with db.read() as conn:
+        return conn.execute(sql, args).fetchone()[0]
+
+
+@needs_ffmpeg
+def test_cadeia_completa_ate_o_material_de_revisao(settings, db, store, piloto, tmp_path):  # noqa: F811
+    client, ext, prompt, video = _scene(settings, db, store, piloto)
+    provider = Provider(client, ext, piloto, tmp_path)
+    files = RoutineFiles(tmp_path / "rotina")
+    out = SceneRoutine(StudioApi(client), _task(piloto, prompt.block_id), files, config=FAST, sleep=provider,
+                       monotonic=provider.monotonic).run()  # fmt: skip
+    assert out.status == "revisao_pendente", out.exception
+    assert out.ids["export_id"] == video["id"] and provider.sends == 1  # reaproveitou o pacote; um envio
+    assert out.possible_credits == 10  # 6 s (bloco de 5,5 s) no Omni = 10 créditos, como possível gasto
+    folder = Path(out.review["folder"])
+    manifest = json.loads((folder / "manifesto.json").read_text(encoding="utf-8"))
+    assert manifest["stable"]["target"]["result_id"] == out.ids["result_id"] == out.review["result_id"]
+    assert not list(folder.parent.glob("*.parcial"))
+    doc = json.loads(files.execution_path(out.execution_id).read_text(encoding="utf-8"))
+    steps = [s["step"] for s in doc["steps"]]
+    assert steps[:2] == ["pacote", "conferencia"] and "acompanhamento" in steps and steps[-1] == "resultado"
+    assert all(s["started_at"] and s["ended_at"] for s in doc["steps"])
+    assert next(s for s in doc["steps"] if s["step"] == "acompanhamento")["wait"] == "provedor"
+    with db.read() as conn:  # nada foi decidido pela rotina
+        status = conn.execute(
+            "SELECT status FROM generation_results WHERE id = ?", (out.ids["result_id"],)
+        ).fetchone()[0]
+    assert status == "needs_review"
+
+
+@needs_ffmpeg
+@pytest.mark.parametrize("cut", ["create_queue", "queue_action", "item_review", "materialize"])
+def test_interrupcao_em_cada_etapa_retoma_sem_duplicar(
+    settings, db, store, piloto, tmp_path, monkeypatch, cut
+):  # noqa: F811
+    client, ext, prompt, _video_pkg = _scene(settings, db, store, piloto)
+    provider = Provider(client, ext, piloto, tmp_path)
+    files = RoutineFiles(tmp_path / "rotina")
+    api = StudioApi(client)
+    exports_before = _count(db, "SELECT COUNT(*) FROM flow_exports WHERE project_id = ?", piloto)
+    import alterlife.routine.engine as engine_mod
+
+    if cut in ("create_queue", "queue_action"):
+        real = getattr(StudioApi, cut)
+
+        def crash(self, *a, **kw):
+            real(self, *a, **kw)
+            raise Interrupted(cut)  # o efeito aconteceu; a rotina caiu antes de gravar/seguir
+
+        monkeypatch.setattr(StudioApi, cut, crash)
+    elif cut == "item_review":
+        monkeypatch.setattr(SceneRoutine, "_review", lambda self: (_ for _ in ()).throw(Interrupted(cut)))
+    else:
+        real_mat = engine_mod.materialize
+
+        def crash_mat(*a, **kw):
+            real_mat(*a, **kw)
+            raise Interrupted(cut)
+
+        monkeypatch.setattr(engine_mod, "materialize", crash_mat)
+    with pytest.raises(Interrupted):
+        SceneRoutine(api, _task(piloto, prompt.block_id), files, config=FAST, sleep=provider,
+                     monotonic=provider.monotonic).run()  # fmt: skip
+    monkeypatch.undo()
+    out = SceneRoutine(StudioApi(client), _task(piloto, prompt.block_id), files, config=FAST, sleep=provider,
+                       monotonic=provider.monotonic).run()  # fmt: skip
+    assert out.status == "revisao_pendente", out.exception
+    assert provider.sends == 1  # um envio só, mesmo com a queda
+    assert (
+        _count(db, "SELECT COUNT(*) FROM asset_runs WHERE project_id = ? AND source = 'scene_video'", piloto)
+        == 1
+    )
+    assert _count(db, "SELECT COUNT(*) FROM asset_attempts a JOIN asset_run_items i ON i.id = a.run_item_id "
+                      "JOIN asset_runs r ON r.id = i.run_id WHERE r.source = 'scene_video'") == 1  # fmt: skip
+    assert _count(db, "SELECT COUNT(*) FROM flow_exports WHERE project_id = ?", piloto) == exports_before
+    if cut == "materialize":
+        assert out.review["reread"] is True  # a saída publicada antes da queda é relida, não reescrita
+
+
+@needs_ffmpeg
+def test_resultado_mais_recente_na_mesma_cena_nao_vira_alvo(
+    settings, db, store, piloto, tmp_path, monkeypatch
+):  # noqa: F811
+    client, ext, prompt, video = _scene(settings, db, store, piloto)
+    provider = Provider(client, ext, piloto, tmp_path)
+    files = RoutineFiles(tmp_path / "rotina")
+    monkeypatch.setattr(
+        SceneRoutine, "_review", lambda self: (_ for _ in ()).throw(Interrupted("antes da revisão"))
+    )
+    with pytest.raises(Interrupted):
+        SceneRoutine(StudioApi(client), _task(piloto, prompt.block_id), files, config=FAST, sleep=provider,
+                     monotonic=provider.monotonic).run()  # fmt: skip
+    monkeypatch.undo()
+    # Outro vídeo da mesma cena chega depois (importação manual com o prefixo do mesmo item), mais recente
+    other = tmp_path / "outro.mp4"
+    _video(other, "720x1280", 5)  # bytes diferentes do vídeo da tentativa
+    item = video["items"][0]
+    imported = client.post(f"/api/projects/{piloto}/flow/results", content=other.read_bytes(),
+                           headers={"x-nome-arquivo": f"{item['file_prefix']}_manual.mp4"})  # fmt: skip
+    assert imported.status_code == 201, imported.text
+    newer = imported.json()["result"]["id"]
+    out = SceneRoutine(StudioApi(client), _task(piloto, prompt.block_id), files, config=FAST, sleep=provider,
+                       monotonic=provider.monotonic).run()  # fmt: skip
+    assert out.status == "revisao_pendente", out.exception
+    assert out.ids["result_id"] != newer and provider.sends == 1
+
+
+@needs_ffmpeg
+def test_bytes_divergentes_preservam_a_parcial_sem_publicar(
+    settings, db, store, piloto, tmp_path, monkeypatch
+):  # noqa: F811
+    client, ext, prompt, _v = _scene(settings, db, store, piloto)
+    provider = Provider(client, ext, piloto, tmp_path)
+    files = RoutineFiles(tmp_path / "rotina")
+
+    def corrupt(self, result_id, dest, max_bytes):
+        data = b"bytes trocados no caminho"
+        dest.write_bytes(data)
+        return len(data)
+
+    monkeypatch.setattr(StudioApi, "download_result", corrupt)
+    out = SceneRoutine(StudioApi(client), _task(piloto, prompt.block_id), files, config=FAST, sleep=provider,
+                       monotonic=provider.monotonic).run()  # fmt: skip
+    assert out.status == "excecao" and out.exception["code"] == "bytes_divergentes"
+    root = files.review_root
+    assert [p.name.endswith(".parcial") for p in root.iterdir()] == [True]
+    assert (next(root.iterdir()) / "DIAGNOSTICO.json").is_file()
+
+
+def test_teto_atingido_nao_cria_fila(settings, db, store, piloto, tmp_path):  # noqa: F811
+    client, _ext, prompt, _v = _scene(settings, db, store, piloto)
+    runs_before = _count(db, "SELECT COUNT(*) FROM asset_runs WHERE project_id = ?", piloto)
+    out = SceneRoutine(StudioApi(client), _task(piloto, prompt.block_id, max_credits=180, spent_credits=175),
+                       RoutineFiles(tmp_path / "rotina"), config=FAST, sleep=lambda s: None).run()  # fmt: skip
+    assert out.status == "excecao" and out.exception["code"] == "teto_creditos"
+    assert out.exception["data"] == {"spent": 175, "cost": 10, "max": 180}
+    assert _count(db, "SELECT COUNT(*) FROM asset_runs WHERE project_id = ?", piloto) == runs_before
+
+
+def test_conferencia_falha_para_antes_da_fila(settings, db, store, piloto, tmp_path):  # noqa: F811
+    client, _ext, prompt, _v = _scene(settings, db, store, piloto)
+    runs_before = _count(db, "SELECT COUNT(*) FROM asset_runs WHERE project_id = ?", piloto)
+    out = SceneRoutine(StudioApi(client), _task(piloto, prompt.block_id, required_lines=["Porta azul.", "linha que não existe"]),
+                       RoutineFiles(tmp_path / "rotina"), config=FAST, sleep=lambda s: None).run()  # fmt: skip
+    assert out.status == "excecao" and out.exception["code"] == "conferencia_divergente"
+    assert (
+        "linha que não existe" in out.exception["message"] and "Porta azul." not in out.exception["message"]
+    )
+    assert _count(db, "SELECT COUNT(*) FROM asset_runs WHERE project_id = ?", piloto) == runs_before
+
+
+def test_ate_fila_so_monta_e_confere(settings, db, store, piloto, tmp_path):  # noqa: F811
+    client, _ext, prompt, video = _scene(settings, db, store, piloto)
+    files = RoutineFiles(tmp_path / "rotina")
+    out = SceneRoutine(StudioApi(client), _task(piloto, prompt.block_id, mode="ate_fila"), files, config=FAST,
+                       sleep=lambda s: None).run()  # fmt: skip
+    assert out.status == "pronto_para_fila" and out.package["export_id"] == video["id"]
+    text = Path(out.package["text_file"]).read_text(encoding="utf-8")
+    assert text == video["items"][0]["text"]
+
+
+@needs_ffmpeg
+def test_recusa_do_flow_para_e_nao_segue_o_lote(settings, db, store, piloto, tmp_path):  # noqa: F811
+    client, ext, prompt, _v = _scene(settings, db, store, piloto)
+    provider = Provider(client, ext, piloto, tmp_path, outcome="refuse")
+    outs = run_batch(StudioApi(client), [_task(piloto, prompt.block_id), _task(piloto, prompt.block_id)],
+                     RoutineFiles(tmp_path / "rotina"), config=FAST, sleep=provider, monotonic=provider.monotonic)  # fmt: skip
+    assert len(outs) == 1 and outs[0].status == "excecao" and outs[0].exception["code"] == "recusa"
+    assert "Não houve cobrança" in outs[0].exception["message"] and provider.sends == 1
+
+
+def test_esteira_pendente_sem_pacote(settings, db, store, piloto, tmp_path):  # noqa: F811
+    client, _ext, prompt = _cena(settings, db, store, piloto)
+    out = SceneRoutine(StudioApi(client), _task(piloto, prompt.block_id, mode="ate_fila"),
+                       RoutineFiles(tmp_path / "rotina"), config=FAST, sleep=lambda s: None).run()  # fmt: skip
+    assert out.status == "excecao" and out.exception["code"] == "esteira_pendente"
+
+
+def test_resultado_da_tentativa_traz_o_id_do_resultado(settings, db, store, piloto, tmp_path):  # noqa: F811
+    """R1d: a visão da tentativa expõe o vínculo `result_id` gravado na entrega (quadro A da cena, imagem)."""
+    client, ext, prompt = _cena(settings, db, store, piloto)
+    frame = _aprovar_quadro(client, ext, piloto, prompt)
+    with sqlite3.connect(settings.db_path) as conn:
+        run_id = conn.execute(
+            "SELECT r.id FROM asset_runs r WHERE r.source = 'scene_image' ORDER BY created_at DESC"
+        ).fetchone()[0]
+    run = client.get(f"/api/filas-pacote/{run_id}").json()
+    linked = [o["result_id"] for o in run["items"][0]["attempts"][-1]["results"]]
+    assert frame["id"] in linked

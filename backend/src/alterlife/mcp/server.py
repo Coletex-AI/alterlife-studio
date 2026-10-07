@@ -1269,6 +1269,30 @@ def build_server(
             "transcript_revision": ws.project.transcript_revision,
         }
 
+    @server.tool(
+        title="Ler a rotina de uma cena",
+        description=(
+            "Rotina por cena v1 (só leitura): os ids da cadeia já alcançados pela rotina nesta cena (pacote, fila, "
+            "tentativa, resultado) e a última execução com as etapas (início, fim, ator, tipo de espera) e o desfecho "
+            "— pronto para a fila, revisão pendente ou a exceção com motivo e dados para o agente decidir. Executar a "
+            "rotina fica no CLI `python -m alterlife.routine` contra a instância de agente; este MCP não cria pacote, "
+            "fila nem envio, e nada é aprovado pela rotina."
+        ),
+        annotations=READ_ONLY,
+    )
+    def get_scene_routine(project_id: str, block_id: str) -> dict[str, Any]:
+        from ..routine.records import RoutineFiles  # noqa: PLC0415
+
+        try:
+            get_workspace(db, store, project_id)  # o projeto tem de existir (e o id vira pasta)
+            files = RoutineFiles(settings.projects_dir / project_id / "rotina")
+            state = files.load_scene(block_id)
+        except DomainError as exc:
+            raise _fail(exc) from exc
+        except ValueError as exc:
+            raise ToolError(str(exc)) from exc
+        return {"state": state, "last_execution": files.latest_execution(block_id), "note": DATA_NOTE}
+
     return server
 
 
@@ -1290,6 +1314,7 @@ TOOL_NAMES = (
     "get_assembly",
     "check_clip_edit",
     "check_segment",
+    "get_scene_routine",
     "get_job",
     "list_jobs",
     "propose_storyboard_patch",
