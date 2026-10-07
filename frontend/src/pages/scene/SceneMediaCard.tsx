@@ -9,6 +9,7 @@ import { api, errorMessage, urls } from "../../api/client";
 import type { AudioPolicy, FlowExport, FlowExportMode, FlowOccurrence, FrameSlot, GenerationResult, PipelineScene, PipelineView, PromptView, TimelineClip, VideoMode } from "../../api/types";
 import { useToast } from "../../components/feedback";
 import { cx } from "../../components/ui";
+import { useMutationGuard } from "../../lib/mutationGuard";
 import { formatDateTime } from "../../lib/time";
 import { NavLink, paths } from "../../navigation";
 import { ResultCard } from "../production/FlowSection";
@@ -102,6 +103,8 @@ function FrameCard({
 }) {
   const notify = useToast();
   const [busy, setBusy] = useState(false);
+  const { guard, blocked } = useMutationGuard();
+  const off = busy || blocked(["results", "exports"]);
   const [error, setError] = useState<string | null>(null);
   const isA = which === "inicio";
   const current = currentPack(exports, scene.block_id, "image", which);
@@ -132,7 +135,12 @@ function FrameCard({
     setBusy(true);
     setError(null);
     try {
-      const pack = await api.createFlowExport(projectId, { media_kind: "image", block_ids: [scene.block_id], frame: which, ...(exportMode ? { mode: exportMode } : {}) });
+      const pack = await guard(
+        "createFlowExport",
+        ["results", "exports"],
+        () => api.createFlowExport(projectId, { media_kind: "image", block_ids: [scene.block_id], frame: which, ...(exportMode ? { mode: exportMode } : {}) }),
+        scene.block_id,
+      );
       notify(`Pacote ${pack.code} montado (${isA ? "quadro inicial" : "quadro final"}). Nada foi enviado.`, "success");
       onChanged();
     } catch (failure) {
@@ -185,12 +193,12 @@ function FrameCard({
             <NavLink className="ws-btn ws-btn--primary ws-btn--sm" to={paths.queue(projectId, { packId: current.pack.id, itemCodes: [current.item.code] })}>
               <Send aria-hidden="true" size={12} /> Gerar {isA ? "o quadro inicial" : "o quadro final"} no Flow
             </NavLink>
-            <button type="button" className="ws-btn ws-btn--outline ws-btn--sm" disabled={busy} onClick={() => void build()}>
+            <button type="button" className="ws-btn ws-btn--outline ws-btn--sm" disabled={off} onClick={() => void build()}>
               Montar de novo
             </button>
           </>
         ) : (
-          <button type="button" className="ws-btn ws-btn--outline ws-btn--sm" disabled={busy} onClick={() => void build()}>
+          <button type="button" className="ws-btn ws-btn--outline ws-btn--sm" disabled={off} onClick={() => void build()}>
             Montar o pacote do {isA ? "quadro inicial" : "quadro final"}
           </button>
         )}
@@ -252,6 +260,7 @@ export function SceneMediaCard({
 }) {
   const notify = useToast();
   const [busy, setBusy] = useState(false);
+  const { guard, blocked } = useMutationGuard();
   const [error, setError] = useState<string | null>(null);
   const exportMode = (data.export_defaults.mode as FlowExportMode | null) ?? null;
   const videos = results.filter((r) => r.block_id === scene.block_id && !r.frame).reverse();
@@ -269,13 +278,19 @@ export function SceneMediaCard({
     setBusy(true);
     setError(null);
     try {
-      const pack = await api.createFlowExport(projectId, {
-        media_kind: "video",
-        block_ids: [scene.block_id],
-        video_mode: mode,
-        ...(data.export_defaults.model ? { model: data.export_defaults.model } : {}),
-        ...(exportMode ? { mode: exportMode } : {}),
-      });
+      const pack = await guard(
+        "createFlowExport",
+        ["results", "exports"],
+        () =>
+          api.createFlowExport(projectId, {
+            media_kind: "video",
+            block_ids: [scene.block_id],
+            video_mode: mode,
+            ...(data.export_defaults.model ? { model: data.export_defaults.model } : {}),
+            ...(exportMode ? { mode: exportMode } : {}),
+          }),
+        scene.block_id,
+      );
       notify(`Pacote de vídeo ${pack.code} montado em ${mode}. Nada foi enviado.`, "success");
       onChanged();
     } catch (failure) {
@@ -287,7 +302,7 @@ export function SceneMediaCard({
 
   async function setAudio(policy: AudioPolicy) {
     try {
-      await api.setTimelineAudio(projectId, scene.block_id, policy);
+      await guard("setTimelineAudio", ["timeline"], () => api.setTimelineAudio(projectId, scene.block_id, policy), scene.block_id);
       onChanged();
     } catch (failure) {
       setError(errorMessage(failure));
@@ -362,7 +377,7 @@ export function SceneMediaCard({
             <button
               type="button"
               className="ws-btn ws-btn--outline ws-btn--sm"
-              disabled={busy || !canBuild}
+              disabled={busy || !canBuild || blocked(["results", "exports"])}
               title={canBuild ? `Monta um pacote de vídeo novo só desta cena, em ${mode}. Nada é enviado.` : "Frames precisa do Quadro B aprovado."}
               data-testid="scene-video-build"
               onClick={() => void buildVideo()}
@@ -381,7 +396,7 @@ export function SceneMediaCard({
             <div className="ws-fold__content">
               <ul className="result-list">
                 {videos.map((r) => (
-                  <ResultCard key={r.id} result={r} exports={exports} onChanged={onChanged} compact />
+                  <ResultCard key={`${r.id}:${r.revision}`} result={r} exports={exports} onChanged={onChanged} compact />
                 ))}
               </ul>
             </div>
@@ -393,7 +408,7 @@ export function SceneMediaCard({
           <div className="ws-occ scene-audio" data-testid="scene-audio">
             <label className="field field--inline">
               <span>Áudio na montagem</span>
-              <select aria-label="Áudio desta cena na montagem" value={clip.audio_policy} onChange={(e) => void setAudio(e.target.value as AudioPolicy)}>
+              <select aria-label="Áudio desta cena na montagem" value={clip.audio_policy} disabled={blocked(["timeline"])} onChange={(e) => void setAudio(e.target.value as AudioPolicy)}>
                 <option value="preserve">Preservar o áudio aprovado (no lugar do original)</option>
                 <option value="mute">Mudo (fica o áudio original)</option>
                 <option value="generated">Somar ao original (risco de dupla voz)</option>

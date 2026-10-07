@@ -1,6 +1,6 @@
 // Estado da conexão com o Flow para o indicador do topo e a tela da cena: a extensão vinculada (online, projeto do
 // Flow aberto) e a fila de pacote mais recente do projeto. Lê de tempos em tempos; erros só deixam o último estado.
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api/client";
 import type { AssetRunView, BridgeStatus } from "../api/types";
 
@@ -17,11 +17,16 @@ export interface FlowStatus {
 export function useFlowStatus(projectId?: string | null, pollMs = POLL_MS): FlowStatus {
   const [bridge, setBridge] = useState<BridgeStatus | null>(null);
   const [run, setRun] = useState<AssetRunView | null>(null);
+  // Só a resposta do último pedido grava (P64, contrato F2-15 C3): sem isso, a fila de um projeto anterior chegando por
+  // último aparecia no indicador do topo do projeto atual.
+  const sequence = useRef(0);
   const reload = useCallback(async () => {
+    const ticket = ++sequence.current;
     const [status, current] = await Promise.all([
       api.bridgeStatus().catch(() => null),
       projectId ? api.assetQueueCurrent(projectId).catch(() => null) : Promise.resolve(null),
     ]);
+    if (ticket !== sequence.current) return;
     if (status) setBridge(status);
     setRun(current);
   }, [projectId]);

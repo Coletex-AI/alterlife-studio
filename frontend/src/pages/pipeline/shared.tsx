@@ -16,6 +16,7 @@ import type {
 import { useToast } from "../../components/feedback";
 import { ConcludeReview, ResultStagesPanel, ReviewDecision, withCriteria } from "../../components/ResultStages";
 import { Button } from "../../components/ui";
+import { useMutationGuard } from "../../lib/mutationGuard";
 import { formatDateTime } from "../../lib/time";
 import { paths } from "../../navigation";
 
@@ -141,6 +142,7 @@ export function AppearanceDecisions({
   const [choice, setChoice] = useState<AppearanceChoice | null>(null);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
+  const { guard, blocked } = useMutationGuard();
   const [error, setError] = useState<string | null>(null);
 
   function start(d: AppearanceDecision) {
@@ -155,7 +157,9 @@ export function AppearanceDecisions({
     setBusy(true);
     setError(null);
     try {
-      await api.decideAppearanceReference(projectId, { entity_id: d.entity_id, variant_id: d.variant_id, decision: choice, note: note.trim() || null });
+      await guard("decideAppearanceReference", [], () =>
+        api.decideAppearanceReference(projectId, { entity_id: d.entity_id, variant_id: d.variant_id, decision: choice, note: note.trim() || null }),
+      );
       notify(`Decisão de “${d.variant_name}” revista: ${d.options.find((o) => o.value === choice)?.label ?? choice}. A anterior fica no histórico.`, "success");
       setOpen(null);
       onChanged();
@@ -239,7 +243,7 @@ export function AppearanceDecisions({
                 )}
                 {error && <p className="field-error">{error}</p>}
                 <div className="button-row">
-                  <Button size="sm" variant="primary" disabled={busy || !choice || choice === d.decision} onClick={() => void confirm(d)}>
+                  <Button size="sm" variant="primary" disabled={busy || blocked() || !choice || choice === d.decision} onClick={() => void confirm(d)}>
                     Confirmar a mudança
                   </Button>
                   <Button size="sm" variant="ghost" disabled={busy} onClick={() => setOpen(null)}>
@@ -259,6 +263,8 @@ export function AppearanceDecisions({
 export function ImageAttempt({ result, onChanged, compact = false }: { result: ImageResult; onChanged: () => void; compact?: boolean }) {
   const notify = useToast();
   const [busy, setBusy] = useState(false);
+  const { guard, blocked } = useMutationGuard();
+  const off = busy || blocked();
   const [error, setError] = useState<string | null>(null);
   const [criteria, setCriteria] = useState<CriteriaBody>({});
   const review = result.stages.review;
@@ -267,7 +273,7 @@ export function ImageAttempt({ result, onChanged, compact = false }: { result: I
     setBusy(true);
     setError(null);
     try {
-      await action();
+      await guard("reviewAssetResult", [], action);
       notify(done, "success");
       onChanged();
       return true;
@@ -301,15 +307,15 @@ export function ImageAttempt({ result, onChanged, compact = false }: { result: I
       <ResultStagesPanel
         stages={result.stages}
         mediaKind="image"
-        busy={busy}
+        busy={off}
         onReceipt={(body) => act(() => api.setAssetReceipt(result.id, body), "Recibo gravado (o recibo não aprova).")}
         criteria={criteria}
         onCriteria={open ? setCriteria : undefined}
         compact={compact}
       />
-      {provisional && !concluding && result.reference_revision != null && <ConcludeReview busy={busy} onOpen={() => setConcluding(true)} />}
+      {provisional && !concluding && result.reference_revision != null && <ConcludeReview busy={off} onOpen={() => setConcluding(true)} />}
       {open && result.reference_revision != null && (
-        <ReviewDecision stages={result.stages} criteria={criteria} busy={busy} noun={result.label} onDecide={(decision, note) => void decide(decision, note)} />
+        <ReviewDecision stages={result.stages} criteria={criteria} busy={off} noun={result.label} onDecide={(decision, note) => void decide(decision, note)} />
       )}
       {result.stages.technical.status === "bloqueada" && open && (
         <p className="small result-card__warn" data-testid="attempt-blocked">
@@ -338,12 +344,25 @@ export function ResultImport({
   only?: { blockId?: string; entityIds?: string[] };
 }) {
   const [importing, setImporting] = useState(false);
+  const { guard, blocked } = useMutationGuard();
   const [imported, setImported] = useState<string[]>([]);
   const [unlinked, setUnlinked] = useState<Unlinked[]>([]);
 
   async function importFiles(files: FileList | null) {
     if (!files || files.length === 0) return;
     setImporting(true);
+    try {
+      // Um lote de importação adquire a trava da Cena uma vez e libera depois do último arquivo (sem provedor, só roda).
+      await guard("importResult", ["exports"], () => importBatch(files));
+      onChanged();
+    } catch (failure) {
+      setImported([`✗ ${errorMessage(failure)}`]);
+    } finally {
+      setImporting(false);
+    }
+  }
+
+  async function importBatch(files: FileList) {
     const lines: string[] = [];
     const all = Array.from(files);
     const receipts = all.filter((f) => /\.json$/i.test(f.name));
@@ -380,20 +399,20 @@ export function ResultImport({
     }
     setImported(lines);
     setUnlinked((current) => [...current, ...pending]);
-    setImporting(false);
-    onChanged();
   }
 
   async function importLinked(entry: Unlinked) {
     const [first, item] = entry.target.split("|");
     try {
-      if (entry.kind === "image") {
-        const out = await api.importAssetResult(projectId, entry.file, undefined, { package: first!, item: item! });
-        setImported((lines) => [...lines, `✓ ${entry.file.name}: ${out.message}`]);
-      } else {
-        const out = await api.importResult(projectId, entry.file, { exportId: first!, item: item! });
-        setImported((lines) => [...lines, `✓ ${entry.file.name}: vídeo ligado à mão ao item ${out.result.item_code}; revise na tela da cena (ou em Produção).`]);
-      }
+      await guard("importResult", ["exports"], async () => {
+        if (entry.kind === "image") {
+          const out = await api.importAssetResult(projectId, entry.file, undefined, { package: first!, item: item! });
+          setImported((lines) => [...lines, `✓ ${entry.file.name}: ${out.message}`]);
+        } else {
+          const out = await api.importResult(projectId, entry.file, { exportId: first!, item: item! });
+          setImported((lines) => [...lines, `✓ ${entry.file.name}: vídeo ligado à mão ao item ${out.result.item_code}; revise na tela da cena (ou em Produção).`]);
+        }
+      });
       setUnlinked((current) => current.filter((u) => u !== entry));
       onChanged();
     } catch (failure) {
@@ -411,6 +430,7 @@ export function ResultImport({
               multiple
               hidden
               aria-label="Importar resultados gerados"
+              disabled={importing || blocked(["exports"])}
               onChange={(e) => void importFiles(e.target.files)}
             />
           </label>
@@ -444,7 +464,7 @@ export function ResultImport({
                         </option>
                       ))}
                     </select>{" "}
-                    <Button size="sm" disabled={!u.target} onClick={() => void importLinked(u)}>
+                    <Button size="sm" disabled={!u.target || blocked(["exports"])} onClick={() => void importLinked(u)}>
                       Importar ligado a este item
                     </Button>
                   </li>

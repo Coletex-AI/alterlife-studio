@@ -13,6 +13,7 @@ import { StatusBadge } from "../../components/ReviewStatus";
 import { cx } from "../../components/ui";
 import { queueOpen, type FlowStatus } from "../../lib/useFlowStatus";
 import { NavLink, paths } from "../../navigation";
+import { useMutationGuard } from "../../lib/mutationGuard";
 import { AppearanceDecisions, ImageAttempt } from "../pipeline/shared";
 import { imageFor } from "./sceneLogic";
 
@@ -50,6 +51,7 @@ export function SceneCastCard({
 }) {
   const notify = useToast();
   const [busy, setBusy] = useState(false);
+  const { guard, blocked } = useMutationGuard();
   const [error, setError] = useState<string | null>(null);
   const imageResults = data.image_results ?? [];
   const cast = entry?.cast ?? [];
@@ -60,7 +62,7 @@ export function SceneCastCard({
   const full = confirmed != null && total >= confirmed;
   const problems = prompt?.video_reference_problems ?? [];
   const frames = mode === "Frames";
-  const locked = busy || frames || !startApproved || !prompt;
+  const locked = busy || frames || !startApproved || !prompt || blocked(["results", "capabilities"]);
 
   async function toggle(id: string, on: boolean) {
     if (!prompt) return;
@@ -68,7 +70,7 @@ export function SceneCastCard({
     setError(null);
     try {
       const next = on ? [...chosen, id] : chosen.filter((x) => x !== id);
-      await api.setVideoReferences(prompt.id, prompt.revision, next);
+      await guard("setVideoReferences", ["results", "capabilities"], () => api.setVideoReferences(prompt.id, prompt.revision, next), scene.block_id);
       notify("Imagens do vídeo atualizadas: revisão nova do roteiro (aprove de novo).", "success");
       onChanged();
     } catch (failure) {
@@ -245,7 +247,7 @@ export function SceneCastCard({
                           <h4>Imagens importadas{member.variant_id ? " (desta aparência e da principal)" : ""}</h4>
                           <ul className="pipeline-attempts">
                             {attempts.map((r) => (
-                              <ImageAttempt key={r.id} result={r} onChanged={onChanged} compact />
+                              <ImageAttempt key={`${r.id}:${r.reference_revision ?? ""}:${r.stages.review.status}`} result={r} onChanged={onChanged} compact />
                             ))}
                           </ul>
                         </>

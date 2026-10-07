@@ -6,7 +6,7 @@
 // usa o mesmo serviço de antes (execução da Esteira só com esta cena, decisão por aparência, importação, revisão de
 // resultado, política de áudio). Nenhum botão envia ao Flow: “Gerar no Flow” abre a Fila, onde só “Iniciar” envia.
 import { History, Play, SquarePlay } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api, errorMessage } from "../../api/client";
 import type { BlockPromptEntry, EntityView, NarrativeBlockEntry, PipelineRunResult, TimelineClip, VideoMode } from "../../api/types";
 import { useToast } from "../../components/feedback";
@@ -16,6 +16,7 @@ import { Callout, cx } from "../../components/ui";
 import { formatRange } from "../../lib/time";
 import { useFlowStatus } from "../../lib/useFlowStatus";
 import { gate } from "../../lib/afterFirst";
+import { MutationGuardContext, MutationRefused, type MutationDep, type MutationGuard } from "../../lib/mutationGuard";
 import { useResource } from "../../lib/useResource";
 import { NavLink, paths, useNavigation } from "../../navigation";
 import { ChoiceBox, PRODUCTION, STATUS, pad, ready, type Answers } from "../pipeline/shared";
@@ -51,31 +52,94 @@ export function ScenePage({ projectId, blockId }: { projectId: string; blockId?:
   const notify = useToast();
   const { navigate } = useNavigation();
   const [version, setVersion] = useState(0);
-  const reload = () => setVersion((v) => v + 1);
+  // Revisão pedida (P64): muda de forma síncrona no reload, antes do render seguinte; a trava a compara com a última
+  // revisão em que os cinco principais estavam confirmados.
+  const requested = useRef(0);
+  const reload = () => {
+    requested.current += 1;
+    setVersion((v) => v + 1);
+  };
   // A Esteira e o essencial para abrir a cena primeiro; resultados, pacotes, montagem e ocorrências do Flow depois que
   // a Esteira termina (em paralelo, os pedidos disputam a CPU do servidor: ver lib/afterFirst). O card de mídias
   // espera os dados dele, para nunca mostrar “não gerado” antes de saber.
   const first = useMemo(() => gate(), [projectId, version]);
-  const ws = useResource(() => api.getProject(projectId), `${projectId}:cena-ws:${version}`);
-  const pipeline = useResource(() => api.pipeline(projectId).finally(first.open), `${projectId}:cena-esteira:${version}`);
-  const board = useResource(() => api.promptsBoard(projectId), `${projectId}:cena-prompts:${version}`);
-  const narrative = useResource(() => api.narrative(projectId), `${projectId}:cena-leitura:${version}`);
-  const library = useResource(() => api.getLibrary(projectId), `${projectId}:cena-biblioteca:${version}`);
-  const results = useResource(() => first.wait.then(() => api.listResults(projectId)), `${projectId}:cena-resultados:${version}`);
-  const exports = useResource(() => first.wait.then(() => api.listFlowExports(projectId)), `${projectId}:cena-pacotes:${version}`);
-  const timeline = useResource(() => first.wait.then(() => api.getTimeline(projectId)).catch(() => null), `${projectId}:cena-montagem:${version}`);
-  const assetExports = useResource(() => first.wait.then(() => api.listAssetExports(projectId)).catch(() => []), `${projectId}:cena-pacotes-imagem:${version}`);
-  const occurrences = useResource(() => first.wait.then(() => api.flowOccurrences(projectId)).catch(() => null), `${projectId}:cena-flow:${version}`);
-  const capabilities = useResource(() => api.flowCapabilities().catch(() => []), "flow-capabilities");
+  // Identidade = projeto; a versão é só revisão: na recarga depois de uma ação a página continua com os dados de antes,
+  // marcados como desatualizados, em vez de voltar a “Carregando…” (P64). As falhas dos auxiliares ficam registradas no
+  // recurso (antes viravam “vazio” num .catch): a leitura usa o valor de reserva, mas a mutação que depende deles trava.
+  const ws = useResource(() => api.getProject(projectId), `${projectId}:cena-ws:${version}`, projectId);
+  const pipeline = useResource(() => api.pipeline(projectId).finally(first.open), `${projectId}:cena-esteira:${version}`, projectId);
+  const board = useResource(() => api.promptsBoard(projectId), `${projectId}:cena-prompts:${version}`, projectId);
+  const narrative = useResource(() => api.narrative(projectId), `${projectId}:cena-leitura:${version}`, projectId);
+  const library = useResource(() => api.getLibrary(projectId), `${projectId}:cena-biblioteca:${version}`, projectId);
+  const results = useResource(() => first.wait.then(() => api.listResults(projectId)), `${projectId}:cena-resultados:${version}`, projectId);
+  const exports = useResource(() => first.wait.then(() => api.listFlowExports(projectId)), `${projectId}:cena-pacotes:${version}`, projectId);
+  const timeline = useResource(() => first.wait.then(() => api.getTimeline(projectId)), `${projectId}:cena-montagem:${version}`, projectId);
+  const assetExports = useResource(() => first.wait.then(() => api.listAssetExports(projectId)), `${projectId}:cena-pacotes-imagem:${version}`, projectId);
+  const occurrences = useResource(() => first.wait.then(() => api.flowOccurrences(projectId)), `${projectId}:cena-flow:${version}`, projectId);
+  const capabilities = useResource(() => api.flowCapabilities(), "flow-capabilities", "global");
   const flow = useFlowStatus(projectId);
   const [answers, setAnswers] = useState<Answers>({});
   const [requirements, setRequirements] = useState<RequirementsDraft>({ width: "", height: "", maxSeconds: "" });
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [outcome, setOutcome] = useState<PipelineRunResult | null>(null);
+  // Resultado e erro da execução ficam ligados à cena em que a ação foi pedida e só aparecem nela.
+  const [errorAt, setError] = useState<{ blockId: string; message: string } | null>(null);
+  const [outcomeAt, setOutcome] = useState<{ blockId: string; value: PipelineRunResult } | null>(null);
   const [leftOut, setLeftOut] = useState<Set<string>>(new Set());
   const [history, setHistory] = useState(false);
   const data = pipeline.data;
+  const principals = [ws, pipeline, board, narrative, library];
+  const principalsConfirmed = principals.every((r) => r.confirmed);
+  const depsConfirmed: Record<MutationDep, boolean> = {
+    results: results.confirmed,
+    exports: exports.confirmed,
+    timeline: timeline.confirmed,
+    capabilities: capabilities.confirmed,
+  };
+  // Trava comum (F215-P1): fonte de verdade num ref, consultada antes do disparo; o estado só serve ao render.
+  const lockRef = useRef<{ token: number; kind: string; blockId: string | null } | null>(null);
+  const tokens = useRef(0);
+  const [lock, setLock] = useState<{ token: number; kind: string; blockId: string | null } | null>(null);
+  const confirmedVersion = useRef(-1);
+  if (principalsConfirmed) confirmedVersion.current = requested.current === version ? version : confirmedVersion.current;
+  const depsRef = useRef(depsConfirmed);
+  depsRef.current = depsConfirmed;
+  const reloadedByGuard = useRef(false);
+  const guard: MutationGuard = {
+    blocked: (deps) => !!lock || !principalsConfirmed || deps.some((d) => !depsConfirmed[d]),
+    run: async (kind, blockId, deps, fn) => {
+      if (lockRef.current) throw new MutationRefused("Aguarde a ação em curso terminar.");
+      if (confirmedVersion.current !== requested.current || deps.some((d) => !depsRef.current[d]))
+        throw new MutationRefused("Atualizando os dados da cena: aguarde e tente de novo.");
+      const token = ++tokens.current;
+      lockRef.current = { token, kind, blockId };
+      setLock(lockRef.current);
+      reloadedByGuard.current = false;
+      try {
+        return await fn();
+      } finally {
+        // Liberar e pedir a revisão nova no mesmo bloco síncrono, também na falha (pode ter aplicado parte no servidor):
+        // não existe render com a trava livre e a revisão antiga confirmada. Conclusão antiga (outro token) não libera.
+        if (lockRef.current?.token === token) {
+          lockRef.current = null;
+          setLock(null);
+          reloadedByGuard.current = true;
+          reload();
+        }
+      }
+    },
+  };
+  // Os filhos avisam `onChanged` depois de uma ação: se a trava já pediu a revisão nova, não pede de novo.
+  const afterChange = () => {
+    if (reloadedByGuard.current) {
+      reloadedByGuard.current = false;
+      return;
+    }
+    reload();
+  };
+  // “Tentar de novo”: só os recursos não confirmados, na mesma revisão (sem nova versão).
+  const retry = () => {
+    for (const r of [...principals, results, exports, timeline, assetExports, occurrences, capabilities]) if (!r.confirmed) void r.reload();
+  };
 
   const scene = useMemo(() => {
     if (!data) return null;
@@ -109,6 +173,9 @@ export function ScenePage({ projectId, blockId }: { projectId: string; blockId?:
         {failure ? (
           <Callout tone="error" title="Não foi possível abrir a cena." role="alert">
             <p>{errorMessage(failure)}</p>
+            <button type="button" className="ws-btn ws-btn--outline" onClick={retry}>
+              Tentar de novo
+            </button>
           </Callout>
         ) : (
           <p className="page-loading">Carregando…</p>
@@ -150,42 +217,52 @@ export function ScenePage({ projectId, blockId }: { projectId: string; blockId?:
   const together = mates.filter((s) => !leftOut.has(s.block_id));
   const title = scene.production_title ?? scene.title;
   const nextTone = !hasReading ? "danger" : scene.next ? "" : scene.production === "video_validado" ? "success" : "warning";
+  const outcome = outcomeAt?.blockId === scene.block_id ? outcomeAt.value : null;
+  const error = errorAt?.blockId === scene.block_id ? errorAt.message : null;
+  const principalFailure = principals.find((r) => r.error)?.error ?? null;
+  const updating = principals.some((r) => r.stale);
 
   async function runNext() {
     if (!scene?.next) return;
+    const origin = scene.block_id;
     setBusy(true);
     setError(null);
     try {
-      // Exportar: as vizinhas marcadas que também estão no passo de exportar entram no mesmo lote; as que já têm pacote
-      // atual (ou esperam a imagem certa) vão como trecho, como no lote da Esteira.
-      const runIds = [scene.block_id, ...together.filter((s) => s.next?.kind === "exportar").map((s) => s.block_id)];
-      const trecho = data!.scenes.filter((s) => s.block_id === scene.block_id || together.includes(s)).map((s) => s.block_id);
-      const out = await api.runPipeline(projectId, {
-        block_ids: runIds,
-        expected: Object.fromEntries(runIds.map((id) => [id, data!.scenes.find((s) => s.block_id === id)!.next!.kind])),
-        choices: scene.choices
-          .filter((c) => given[c.key]?.value.trim() && (scene.next!.kind === "aplicar_biblioteca") === (c.kind === "biblioteca"))
-          .map((c) => ({ block_id: scene.block_id, kind: c.kind, key: c.key, value: given[c.key]!.value, note: given[c.key]!.note || null })),
-        export_model: data!.export_defaults.model ?? null,
-        export_mode: (data!.export_defaults.mode as "reconstruction" | "adaptation" | null) ?? null,
-        export_together: true,
-        trecho_ids: trecho,
-        ...(exporting ? { export_requirements: toRequirements(requirements, scene.next.kind === "exportar") } : {}),
-      });
-      setOutcome(out);
-      notify(out.message, out.steps.every((s) => s.ok) ? "success" : "info");
-      setAnswers((current) => ({ ...current, [scene.block_id]: {} }));
-      reload();
+      await guard.run("runPipeline", origin, [], () => runPipelineNow(origin));
     } catch (failure) {
-      setError(errorMessage(failure));
+      setError({ blockId: origin, message: errorMessage(failure) });
     } finally {
       setBusy(false);
     }
   }
 
+  async function runPipelineNow(origin: string) {
+    if (!scene?.next) return;
+    // Exportar: as vizinhas marcadas que também estão no passo de exportar entram no mesmo lote; as que já têm pacote
+    // atual (ou esperam a imagem certa) vão como trecho, como no lote da Esteira.
+    const runIds = [scene.block_id, ...together.filter((s) => s.next?.kind === "exportar").map((s) => s.block_id)];
+    const trecho = data!.scenes.filter((s) => s.block_id === scene.block_id || together.includes(s)).map((s) => s.block_id);
+    const out = await api.runPipeline(projectId, {
+      block_ids: runIds,
+      expected: Object.fromEntries(runIds.map((id) => [id, data!.scenes.find((s) => s.block_id === id)!.next!.kind])),
+      choices: scene.choices
+        .filter((c) => given[c.key]?.value.trim() && (scene.next!.kind === "aplicar_biblioteca") === (c.kind === "biblioteca"))
+        .map((c) => ({ block_id: scene.block_id, kind: c.kind, key: c.key, value: given[c.key]!.value, note: given[c.key]!.note || null })),
+      export_model: data!.export_defaults.model ?? null,
+      export_mode: (data!.export_defaults.mode as "reconstruction" | "adaptation" | null) ?? null,
+      export_together: true,
+      trecho_ids: trecho,
+      ...(exporting ? { export_requirements: toRequirements(requirements, scene.next.kind === "exportar") } : {}),
+    });
+    setOutcome({ blockId: origin, value: out });
+    notify(out.message, out.steps.every((s) => s.ok) ? "success" : "info");
+    setAnswers((current) => ({ ...current, [origin]: {} }));
+  }
+
   const go = (id: string) => void navigate(paths.scene(projectId, id));
 
   return (
+    <MutationGuardContext.Provider value={guard}>
     <div className="page ws scene-page">
       <ProjectCrumbs projectId={projectId} name={ws.data.project.name} page="Roteiro" pageTo={paths.script(projectId)} current={`Cena ${pad(scene.position)}`} />
       <header className="ws-header">
@@ -221,6 +298,20 @@ export function ScenePage({ projectId, blockId }: { projectId: string; blockId?:
         </nav>
       </header>
       <ProjectNav projectId={projectId} area="cena" blockId={scene.block_id} />
+      {principalFailure ? (
+        <Callout tone="warning" testId="scene-stale-error" title="Dados desatualizados: não foi possível atualizar a cena." role="alert">
+          <p>{errorMessage(principalFailure)} O que aparece é a revisão anterior; as ações ficam indisponíveis até atualizar.</p>
+          <button type="button" className="ws-btn ws-btn--outline" onClick={retry}>
+            Tentar de novo
+          </button>
+        </Callout>
+      ) : (
+        updating && (
+          <p className="ws-meta-note" role="status" data-testid="scene-updating">
+            Atualizando…
+          </p>
+        )
+      )}
 
       {/* Faixa do modo do próximo pacote de vídeo desta cena */}
       <div className="ws-mode" data-testid="scene-mode">
@@ -314,7 +405,7 @@ export function ScenePage({ projectId, blockId }: { projectId: string; blockId?:
                 Ler ou aceitar a leitura na História
               </NavLink>
             ) : scene.next ? (
-              <button type="button" className="ws-btn ws-btn--primary" disabled={busy || !canRun} onClick={() => void runNext()}>
+              <button type="button" className="ws-btn ws-btn--primary" disabled={busy || !canRun || guard.blocked([])} onClick={() => void runNext()}>
                 <Play aria-hidden="true" size={13} /> {scene.next.label}
               </button>
             ) : (
@@ -412,7 +503,7 @@ export function ScenePage({ projectId, blockId }: { projectId: string; blockId?:
             startApproved={startApproved}
             confirmed={omni?.confirmed_references ?? null}
             model={omni?.flow_label ?? "Omni 1.1 Flash"}
-            onChanged={reload}
+            onChanged={afterChange}
           />
           {!results.data || !exports.data ? (
             <section className="ws-card" data-testid="scene-media-loading" role="status">
@@ -436,7 +527,7 @@ export function ScenePage({ projectId, blockId }: { projectId: string; blockId?:
             mode={mode}
             clip={clip}
             castIds={castIds}
-            onChanged={reload}
+            onChanged={afterChange}
           />
           )}
           <details className="ws-fold" data-testid="scene-details">
@@ -478,5 +569,6 @@ export function ScenePage({ projectId, blockId }: { projectId: string; blockId?:
         <RevisionsDialog promptId={prompt.id} revision={prompt.revision} title={`Cena ${pad(scene.position)} · ${title}`} blockId={scene.block_id} exports={allExports} onClose={() => setHistory(false)} />
       )}
     </div>
+    </MutationGuardContext.Provider>
   );
 }

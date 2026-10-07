@@ -9,6 +9,7 @@ import type { CriteriaBody, FlowExport, FlowExportMode, GenerationResult, MediaK
 import { useConfirm, useToast } from "../../components/feedback";
 import { ConcludeReview, RequirementsFields, ResultStagesPanel, ReviewDecision, toRequirements, withCriteria, type RequirementsDraft } from "../../components/ResultStages";
 import { Button, Callout, Section, cx } from "../../components/ui";
+import { useMutationGuard } from "../../lib/mutationGuard";
 import { formatDateTime, formatSeconds } from "../../lib/time";
 import { useResource, type Resource } from "../../lib/useResource";
 
@@ -394,6 +395,8 @@ export function ResultCard({ result, exports, onChanged, compact = false }: { re
   const notify = useToast();
   const confirm = useConfirm();
   const [busy, setBusy] = useState(false);
+  const { guard, blocked } = useMutationGuard();
+  const off = busy || blocked(["results", "exports"]);
   const [error, setError] = useState<string | null>(null);
   const [target, setTarget] = useState("");
   const [criteria, setCriteria] = useState<CriteriaBody>({});
@@ -420,7 +423,7 @@ export function ResultCard({ result, exports, onChanged, compact = false }: { re
     setBusy(true);
     setError(null);
     try {
-      await action();
+      await guard("decideResult", ["results", "exports"], action, result.block_id ?? null);
       notify(done, "success");
       onChanged();
       return true;
@@ -498,7 +501,7 @@ export function ResultCard({ result, exports, onChanged, compact = false }: { re
           <ResultStagesPanel
             stages={result.stages}
             mediaKind={result.media_kind}
-            busy={busy}
+            busy={off}
             onReceipt={(body) => run(() => api.setResultReceipt(result.id, body), "Recibo gravado (o recibo não aprova).")}
             criteria={criteria}
             onCriteria={reviewOpen ? setCriteria : undefined}
@@ -521,7 +524,7 @@ export function ResultCard({ result, exports, onChanged, compact = false }: { re
               </select>
             </label>
             <Button
-              disabled={busy || !target}
+              disabled={off || !target}
               onClick={() => {
                 const [exportId, code] = target.split(":");
                 void run(() => api.assignResult(result.id, result.revision, exportId!, code!), "Arquivo ligado ao item.");
@@ -532,12 +535,12 @@ export function ResultCard({ result, exports, onChanged, compact = false }: { re
           </div>
         )}
         {provisional && !concluding && result.association !== "unassigned" && !result.stale ? (
-          <ConcludeReview busy={busy} onOpen={() => setConcluding(true)} />
+          <ConcludeReview busy={off} onOpen={() => setConcluding(true)} />
         ) : result.stages && reviewOpen && result.association !== "unassigned" && !result.stale ? (
           <ReviewDecision
             stages={result.stages}
             criteria={criteria}
-            busy={busy}
+            busy={off}
             noun={result.original_name ?? result.id}
             onDecide={(decision, note) =>
               void run(() => decide(decision, note), DONE[decision], () => decide(decision, note, { replace: true }))
@@ -546,7 +549,7 @@ export function ResultCard({ result, exports, onChanged, compact = false }: { re
         ) : (
           result.status !== "rejected" && (
             <div className="button-row">
-              <Button variant="ghost" icon={X} disabled={busy} onClick={() => void run(() => decide("rejected"), DONE.rejected)}>
+              <Button variant="ghost" icon={X} disabled={off} onClick={() => void run(() => decide("rejected"), DONE.rejected)}>
                 Rejeitar
               </Button>
             </div>
