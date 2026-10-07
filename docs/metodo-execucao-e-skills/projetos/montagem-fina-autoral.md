@@ -29,6 +29,7 @@ integrado, banco principal na v34. Relatório: `pesquisa/montagem-fina-2026-10-0
 | 8 | MCP `check_clip_edit` | `5c009bf` | 3 | **Falha de método:** testes escritos antes, mas não rodados para ver falhar |
 | 9 | Interface | `b5dbc87` | 17 (front) | **Falha de método:** código antes dos testes. Brecha achada ao revisar: voltar a valores já vistos reativaria confirmações; corrigido antes do commit |
 | 10 | Ensaio em cópia, preservação, relatório | `1fd1295` + este | 1 (front) | Suíte final 1108/1/1 e 364. 64/64 + 5/5 + 21/21; preservação ok; ouro dos 9 projetos idêntico. Achado A-3 (painel largo em 390 px) só apareceu nas **capturas**, não nas conferências: olhar as imagens é parte do ensaio |
+| R2 | Correções MF-I1–MF-I4 da revisão do Codex sobre `1d6a68b` | `190552f`, `362a71e` + este | 24 (back) + 4 (front) | Regressões escritas antes e **vistas falhando** na ponta revisada (14 + 2), com os controles passando; só então a correção. Reproduções do Codex rodadas sem alteração (hash conferido); a de evidência do frontend passou a falhar porque o defeito sumiu. Falha: rodar só os testes focados escondeu que um teste antigo (faixa no `normalize`) dependia do comportamento mudado — a suíte completa pegou. Suíte final 1132/1/1 e 368 |
 
 ## Ferramentas e skills
 
@@ -91,3 +92,6 @@ integrado, banco principal na v34. Relatório: `pesquisa/montagem-fina-2026-10-0
 - (Execução) O ouro de um projeto sintético não pode ser o hash bruto (ids e datas mudam): normalizar a estrutura e
   congelar a fórmula anterior; o ouro com ids fixos é o do piloto na cópia.
 - (Execução) Captura de tela pega o que a conferência por número não pega (A-3).
+- (Revisão) Ausência de medição tem de ser tratada como ausência, nunca como zero: `None` em contadores de som virou “sem
+  som retirado”. Conferir cada `or 0` e `?? 0` que transforme “não sei” em “nada”.
+- (Revisão) Componente reutilizado para outro item precisa de identidade (`key`), senão o rascunho de um vai para o outro.

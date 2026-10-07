@@ -44,6 +44,20 @@ dispositivo registrados como limitações).
 
 ## Etapa atual
 
+### Montagem fina autoral — correções MF-I1–MF-I4 no ramo, para nova revisão do Codex — 06/10/2026 (Claude Terminal)
+
+Parecer: `entrega-claude/REVISAO-MONTAGEM-FINA-1d6a68b-2026-10-06.md`. Relatório:
+`pesquisa/montagem-fina-2026-10-06/RELATORIO-REVISAO-1d6a68b.md`. Ramo `claude/montagem-fina`, ponta de código `362a71e`;
+só na cópia. Nada integrado; banco principal na v34; Tarefa 11 parada.
+
+- MF-I1: medição do envelope falha bloqueia `check`/`set` (`measure_failed`) e não libera na leitura; MF-I2: painel com
+  identidade por cena; MF-I3: CapCut só com os bytes do hash aprovado (senão `input_changed`, sem pacote); MF-I4: ganho
+  finito e na faixa validado antes da conta (422, nunca 500).
+- Regressões vistas falhando antes (14 back + 2 front), passando depois; reproduções do Codex preservadas e rodadas sem
+  alteração. Backend 1132/1/1 (0 falhas), frontend 368. Cenários sintéticos na cópia: 17/17 e 10/10 (tela); ouro dos 9
+  projetos idêntico; preservação ok.
+- A1 e A2 continuam limites declarados, não corrigidos. **Próximo:** revisão do Codex.
+
 ### Montagem fina autoral — Tarefas 0–10 executadas em worktree e cópia; para revisão do Codex — 06/10/2026 (Claude Terminal)
 
 Ramo `claude/montagem-fina` (base `a160daa`), worktree `worktrees/montagem-fina`. **Parado antes da Tarefa 11:**
