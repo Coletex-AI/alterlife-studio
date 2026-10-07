@@ -1,7 +1,18 @@
 # Avaliação audiovisual: régua, gabarito do piloto e ensaio cego dos leitores (registro do método)
 
-**Tipo:** método transversal (P56), aplicado ao piloto autoral “O bolo da mãe”. **Estado:** planejada.
-**Última atualização:** 06/10/2026 (commit do plano).
+**Tipo:** método transversal (P56), aplicado ao piloto autoral “O bolo da mãe”. **Estado:** plano aceito pelo
+orquestrador com AV-1 a AV-5 (revisão 1); decisões D-1 a D-7 de Coletex registradas; entrega 2 em preparação.
+**Última atualização:** 06/10/2026 (revisão 1 do plano).
+
+**Revisão 1:** parecer `entrega-claude/REVISAO-PLANO-AVALIACAO-AUDIOVISUAL-73a5834-2026-10-06.md`. Mudanças:
+- G-06 em C (AV-1);
+- um caso por execução (AV-2);
+- nomes neutros em tudo (AV-3);
+- acerto firme × suspeita e alarme brando (AV-4);
+- R1-A primeiro, com registro de consumo (AV-5);
+- R3 fora (D-2) e R4 pelo `omp` CLI com `--no-tools` (D-3).
+
+Na revisão o texto enviado passou a ser tirado do ZIP exportado, onde já vem o roteiro compilado e as fichas.
 
 ## Objetivo e entrada
 

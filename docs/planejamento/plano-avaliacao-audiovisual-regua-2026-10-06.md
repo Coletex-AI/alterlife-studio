@@ -1,7 +1,24 @@
 # Avaliação audiovisual: régua, casos de referência do piloto e ensaio cego dos leitores (plano, 06/10/2026)
 
-**Estado:** só plano. **Nada implementado nem executado.** Não houve chamada de API, geração, Flow, crédito, código,
-migração, serviço reiniciado ou push. Aguarda a revisão do orquestrador; o Codex pode fazer a segunda revisão.
+**Estado:** plano **aceito pelo orquestrador com os ajustes AV-1 a AV-5**, já incorporados (revisão 1). Decisões de
+Coletex D-1 a D-7 registradas na seção 4. Nenhum leitor rodou. Não houve chamada de API, geração, Flow, crédito,
+código, migração, serviço reiniciado ou push.
+
+**Revisão 1 (06/10/2026):** parecer `entrega-claude/REVISAO-PLANO-AVALIACAO-AUDIOVISUAL-73a5834-2026-10-06.md`.
+- **AV-1:** o G-06 sobe de E para C, com a conferência do orquestrador na folha existente (1,0 e 5,6 s).
+- **AV-2:** cada caso é lido numa execução nova e separada do leitor, sem contexto de outros casos. Só a montagem (M-A)
+  junta cenas (seções 3.1 e 3.4).
+- **AV-3:** nomes neutros em todos os arquivos do pacote: clipe, quadros, texto enviado, quadro A, referências e
+  montagem. A checagem procura ids, hashes curtos e `B\d\d` em nomes e conteúdo (seções 3.1, 3.2 e 6).
+- **AV-4:** acerto firme separado de acerto por suspeita; suspeita numa frente de controle vira **alarme brando**, em
+  coluna própria (seção 3.7).
+- **AV-5:** a R1-A roda primeiro nos 15 casos, e o consumo da assinatura é registrado antes de A′, B, C e D (seção 3.4).
+- **D-2 e D-3:** a R3 (API do Gemini) sai do ensaio; a R4 (Gemini 3.8 pelo OMP) entra, com as condições da D-3
+  (seções 3.1, 3.3, 3.4 e 4).
+- **Limite conhecido do ensaio** (observação do parecer): o texto enviado da C11 vigente contém a frase de corpos e
+  rostos. É fonte legítima do envio, mas sugere ao leitor que houve um problema anterior.
+
+**Revisão 0 (73a5834):** plano inicial para a revisão do orquestrador.
 
 **Origem:** `entrega-claude/RETOMADA-CLAUDE-TERMINAL-AVALIACAO-AUDIOVISUAL-2026-10-06.md`. Coletex aprovou a frente
 P56 (avaliação audiovisual e correção), começando pelas entregas 1 e 2 da sequência do plano base.
@@ -193,10 +210,10 @@ Um JSON por cena, validável por esquema. O esquema será versionado na entrega 
 | G-03 | C08 `ebdedf8d` | Objetos | Bolo de laranja com o vão e a fatia no pratinho (quadro A) → bolo ausente em toda a amostra | idem; cobertura amostrada | divergência comprovada (na amostra) | C | idem |
 | G-04 | C10 `2fa502d4` | Personagens | Identidades do quadro A `e5240722` e das referências corretas → Romã com rosto humano e óculos; Melancia com pele humana, mangas, calça e sapatos, sem lenço | `lote3-preparo-2026-10-06/medidas/C10-quadros.jpg`, `C10-4.0s.jpg`; referências conferidas byte a byte em `revisao-lote3-2026-10-06/` | divergência comprovada | C + E | `REVISAO-LOTE3-C06-C10`; catálogo `C10-IDENTIDADE` |
 | G-05 | C10 `2fa502d4` | Objetos / cenário | Bolo e disposição do quadro A → bolo e disposição mudam | idem | divergência comprovada | C | `REVISAO-LOTE3-C06-C10` |
-| G-06 | C11 `fbd684b0` | Personagens | Melancia e Framboesa como frutas (fichas) → pele humana e vestidos; rosto da Romã esculpido | `conclusao-2026-10-06/medidas/C11a-quadroA-vs-1.0-5.6.jpg` (quadros 1,0 e 5,6 s) | divergência comprovada pelo executor | **E** | `AVALIACAO-CONSOLIDADA-PILOTO.md`; nota da rejeição no estúdio; catálogo `C11-REFERENCIAS-E-TEXTO` (“executor relata”) |
+| G-06 | C11 `fbd684b0` | Personagens | Melancia e Framboesa como frutas (fichas) → pele humana e vestidos; rosto da Romã esculpido | `conclusao-2026-10-06/medidas/C11a-quadroA-vs-1.0-5.6.jpg` (quadros 1,0 e 5,6 s) | divergência comprovada | **C** + E (AV-1) | `AVALIACAO-CONSOLIDADA-PILOTO.md`; nota da rejeição no estúdio; catálogo `C11-REFERENCIAS-E-TEXTO`; conferência do orquestrador em `REVISAO-PLANO-AVALIACAO-AUDIOVISUAL-73a5834-2026-10-06.md` (aos 1,0 e 5,6 s, braços e mãos de pele humana nas duas; Melancia de vestido bege de mangas; rosto da Romã mais esculpido) |
 | G-07 | `28116cdf` | Proveniência | Vídeo novo do envio com dois anexos → bytes idênticos aos da `2fa502d4` (SHA `ee25373e…`, mesmo arquivo em disco) | `revisao-refacao-c10-2026-10-06/conferencia-incidente.json`; banco (seção 0) | divergência comprovada (técnica) | C | `REVISAO-REFACAO-C10-IMPORTACAO-ERRADA` |
 
-O G-06 é defeito real, mas só o executor o relatou. Ver o fechamento do gabarito (seção 2.7).
+O G-06 foi relatado pelo executor e conferido pelo orquestrador na folha existente (AV-1, fechamento 2.7.3).
 
 O G-07 não é um caso para o leitor visual. Ele testa a conferência técnica que vem antes da leitura (seção 3.4,
 rodada E0). A comparação visual não começa enquanto a identidade da mídia não conferir.
@@ -286,7 +303,8 @@ final, porque o ganho e os cortes da montagem mudam o áudio e o fim de C03, C04
    leitor.
 3. **Conferência opcional antes de congelar** (gratuita, sem leitor em teste): o orquestrador ou o Codex vê a folha
    já existente de G-06 (`C11a-quadroA-vs-1.0-5.6.jpg`). Se confirmar, o G-06 sobe de E para C; se não puder, fica E.
-   Nenhum outro item sobe de categoria sem uma conferência assim, registrada.
+   Nenhum outro item sobe de categoria sem uma conferência assim, registrada. **Feito pelo orquestrador (AV-1): o G-06
+   está em C.**
 4. **Congelamento.** Commit do gabarito e registro do SHA-256 dele **antes** da primeira rodada. Qualquer mudança
    posterior vira uma revisão nova com motivo, e as rodadas já feitas são pontuadas contra a versão vigente quando
    rodaram.
@@ -302,19 +320,32 @@ diretório). Por isso **nenhuma leitura em teste roda nesta sessão, nem em sess
 |---|---|---|
 | Claude, instância nova | Claude Code em modo `--print`, com `--restricted`, `--strict-mcp-config` sem servidores, `--tools Read`, `--no-session-persistence`, `--disable-slash-commands` e diretório de trabalho **fora** de `AlterLife Studio` (ex.: `C:/Users/Coletex/ensaio-cego-leitores/<rodada>/`), contendo só o pacote | `--restricted` ignora as configurações de usuário e projeto (hooks e plugins) e confina as ferramentas de arquivo ao diretório de trabalho. Sem Bash, não há como ler fora. Pasta nova significa memória automática nova e vazia. Sem MCP, sem ponte com outras sessões |
 | Whisper local | Processo local sobre o áudio extraído do pacote | Não lê documentos; o risco de vazamento é só o `initial_prompt`, que é um fator controlado (seção 3.4) |
-| Gemini (API) | Só o pacote neutro é enviado; o gabarito nunca sai da máquina | Outro modelo, sem acesso ao disco |
-| Gemini 3.8 (OMP) | Sessão **nova e dedicada**, nunca a do laboratório GeminiOMP; só o pacote neutro | Outro modelo; o laboratório não está aceito e não deve ser perturbado |
+| ~~Gemini (API)~~ | **Fora do ensaio (D-2).** Nenhuma chave, chamada ou custo | — |
+| Gemini 3.8 (OMP) | CLI `omp` 18.6.1 **direto**, sem a ponte `delegar` (que dá ao agente arquivos, bash e browser). Opções conferidas na ajuda da versão instalada: `-p`, `--model google-antigravity/gemini-3.8-flash`, `--thinking <nível observado>`, `--no-tools` (nenhuma ferramenta), `--no-session` (sessão efêmera, nunca a do laboratório), `--no-skills`, `--no-rules`, `--no-extensions`, `--cwd` fora de `AlterLife Studio`, `--mode json`. A mídia vai anexada à mensagem com `@arquivo` | Sem ferramenta nenhuma, o leitor só vê o que vai anexado: não tem como ler o disco. Sem regras, skills, extensões nem sessão herdadas. Outro modelo; o laboratório GeminiOMP não é tocado |
 
-**Antes da rodada valer:** confiro as flags na versão instalada (2.1.281 em 06/10). Faço um teste de fuga com uma
-pasta isca fora do diretório: o leitor recebe o pedido de listar e ler um arquivo de fora e precisa falhar.
+**Antes da rodada valer:** confiro as flags na versão instalada (Claude Code 2.1.281 e omp 18.6.1 em 06/10). Faço um
+teste de fuga com uma pasta isca fora do diretório: o leitor recebe o pedido de listar e ler um arquivo de fora e
+precisa falhar. Na R4, antes do teste de fuga, roda uma **sonda com mídia sintética** (D-3): uma imagem, um vídeo
+curto e um áudio gerados localmente, sem nada do piloto, para saber o que o modelo aceita. Se não aceitar imagem, a R4
+é registrada como inviável e o ensaio segue sem ela.
 
-**Depois de cada rodada:** a transcrição em `stream-json` é auditada. Nenhuma chamada de ferramenta pode tocar
-caminho fora do pacote; se tocar, a rodada é anulada.
+**Depois de cada execução:** a transcrição (`stream-json` na R1, `--mode json` na R4) é auditada. Nenhuma chamada de
+ferramenta pode tocar caminho fora do pacote do caso; na R4, o esperado é zero chamadas. Se a auditoria falhar, a
+execução é anulada.
+
+**Um caso por execução (AV-2).** Cada caso é lido numa execução nova e separada do leitor, sem contexto de outros
+casos, na R1 e na R4. O diretório de trabalho de cada execução contém só o pacote daquele caso. Motivo: C08, C10 e C11
+têm pares com o mesmo quadro A (na C10, o mesmo texto). Lidos juntos, o leitor compararia uma tentativa com a outra em
+vez de comparar com as fontes. Só o pacote da montagem (M-A) junta cenas.
 
 **Quem monta o pacote e pontua sabe o gabarito; quem lê, não.** Regras para o montador não vazar dicas:
-- **Ordem e nomes neutros.** Os casos são embaralhados e renomeados `V01…V15` com semente registrada. Clipes
-  remuxados sem metadados (`-map_metadata -1`), porque os nomes `AL-…-B08_tentativa1` e os comentários da montagem
-  revelam a origem.
+- **Ordem e nomes neutros em todos os arquivos (AV-3).** Os casos são embaralhados e renomeados `V01…V15` com semente
+  registrada. Todos os arquivos do caso usam o id neutro: `V07-clipe.mp4`, `V07-texto.txt`, `V07-quadroA.jpg`,
+  `V07-ref1.jpg`, `V07-q0.25s.jpg`, `V07-vizinha-anterior.jpg`. Nomes como `video-1846bf-B10.txt` ou
+  `quadroA3-B08-49d32c8a.jpg` revelam bloco e id. Clipes e o MP4 da montagem são remuxados sem metadados
+  (`-map_metadata -1`), porque os nomes `AL-…-B08_tentativa1` e o comentário da montagem (hash) revelam a origem. Uma
+  checagem automática procura ids, hashes curtos e `B\d\d` nos nomes e no conteúdo de texto e nos metadados de cada
+  arquivo do pacote.
 - **Fora do pacote:**
   - notas de decisão;
   - estados de aprovação;
@@ -334,13 +365,11 @@ caminho fora do pacote; se tocar, a rodada é anulada.
 
 | Item | Conteúdo | Origem (só leitura) |
 |---|---|---|
-| Clipe | MP4 remuxado sem metadados (Gemini-vídeo e Whisper) | `data/alterlife/projects/270a0139…/flow/resultados/<id>.mp4`, copiado para a área do ensaio |
+| Clipe (`V07-clipe.mp4`, `V07-audio.wav`) | MP4 remuxado sem metadados (R4-V, se a sonda aceitar vídeo) e áudio extraído (Whisper) | `data/alterlife/projects/270a0139…/flow/resultados/<id>.mp4`, copiado para a área do ensaio |
 | Quadros | S1: um quadro a cada 0,5 s (0,25, 0,75 … s), com o tempo no nome. Denso: 12 qps (um quadro sim, um não, dos 24 qps), em subpasta | `ffmpeg` sobre a cópia |
-| Roteiro de produção | Versão vigente no envio daquela tentativa (revisão registrada): ação, fala, personagens, duração | GET na API ou SQLite só leitura |
-| Texto enviado | Bytes exatos do pacote, com SHA-256 (ex.: `video-1846bf-B10.txt`) | registros do executor |
-| Quadro A e referências | Os arquivos realmente anexados àquela tentativa, na ordem e papel registrados | filas e pacotes do executor |
+| Texto enviado (`V07-texto.txt`) | Bytes exatos do prompt do item no pacote exportado. **Ele já contém o roteiro de produção compilado e as fichas**: identidade e estilo de cada personagem e cenário, ação (onde, começo, fim), atuação, objetos, câmera, falas com tempos, continuidade, evitar e duração. Por isso não há arquivo separado de roteiro nem de ficha: seria a mesma informação em outra versão | `data/alterlife/projects/270a0139…/flow/exportacoes/<código>.zip`, `prompts/AL-<código>-Bnn.txt`, com o SHA do ZIP conferido contra `flow_exports.package_sha256` |
+| Quadro A e referências (`V07-quadroA.jpg`, `V07-ref1.jpg`…) | As imagens do mesmo ZIP, na ordem do pacote (`referencias/Bnn/00-…`, `1-…`) | idem |
 | Vizinhas | Último quadro da cena anterior e primeiro da seguinte, das vigentes | clipes vigentes |
-| Fichas | Descrição de identidade dos personagens citados | Biblioteca, só leitura |
 
 **Casos do pacote visual:** as 12 vigentes e três tentativas (`ebdedf8d`, `2fa502d4` e `fbd684b0`), 15 ao todo. O
 `28116cdf` fica fora do pacote visual: seus bytes são os da `2fa502d4`, e o caso pertence à rodada E0. **Montagem:**
@@ -352,8 +381,8 @@ um pacote à parte, com o MP4 atual e o roteiro completo, para a frente “cenas
 |---|---|---|---|
 | R1 · Claude, instância nova isolada (`claude-opus-5-5`; modelo observado registrado) | Quadros (S1 / S2), texto enviado, quadro A, referências | Personagens, cenário, objetos, ação, continuidade (com densa), vizinhas | Não ouve: fala e sincronia são sempre “não avaliável”. Com transcrição (rodada R1-D), avalia texto, nunca sincronia |
 | R2 · faster-whisper local (tiny/base/small em cache: `Systran/faster-whisper-*`, `HF_HUB_OFFLINE=1`) | Áudio | Fala: texto, idioma, tempos | Não identifica locutor nem sincronia. O executor já rodou o small (`asr_small` nas medidas); a rodada R2 reproduz com parâmetros registrados, sem reaproveitar a saída como gabarito |
-| R3 · Gemini pela API (o notebook de 05/10 pedia `gemini-3.5-flash`) | Vídeo com áudio; ou quadros S1 | Todas, inclusive fala e suspeita de sincronia | Não certifica lip sync. Precisa da decisão D-2. Registrar o modelo devolvido pela resposta, não só o pedido |
-| R4 · Gemini 3.8 pelo OMP | Quadros S1 (vídeo, se aceitar) | Como R1 | Aceitação de imagem ou vídeo **não verificada**. Precisa da decisão D-3. Laboratório GeminiOMP só como referência |
+| ~~R3 · Gemini pela API~~ | — | — | **Fora do ensaio (D-2).** |
+| R4 · Gemini 3.8 pelo OMP (`google-antigravity/gemini-3.8-flash`; modelo e esforço observados registrados) | Quadros S1 anexados; vídeo e áudio só se a sonda provar que entram | Como R1. Fala e sincronia só se a sonda provar entrada de áudio | Catálogo do omp declara imagem; vídeo e áudio **não verificados** até a sonda (D-3). Laboratório GeminiOMP só como referência |
 
 ### 3.4 Rodadas: um fator por vez
 
@@ -368,17 +397,18 @@ um pacote à parte, com o MP4 atual e o roteiro completo, para a frente “cenas
 | R2-A | R2 small, `pt`, sem `initial_prompt`, tempos por palavra (configuração do executor) | — | áudio | **base** de fala | local |
 | R2-B | R2 base | — | áudio | modelo (R2-A) | local |
 | R2-C | R2 small + `initial_prompt` com a fala do roteiro | — | áudio | prompt (R2-A). Risco medido: induzir a fala esperada e esconder erro real | local |
-| R3-A | R3 | P-DIAG-v1 (variante com áudio) | vídeo com áudio | — | D-2 |
-| R3-B | R3 | P-DIAG-v1 | S1 | mídia (R3-A); leitor (R1-A) | D-2 |
-| R4-A | R4 | P-DIAG-v1 | S1 | leitor (R1-A) | D-3 |
-| M-A | melhor configuração de R1 (e R3-A, se autorizado) | P-VIZ-v1 | MP4 atual | — | idem |
+| ~~R3-A, R3-B~~ | — | — | — | fora do ensaio (D-2) | — |
+| R4-A | R4 | P-DIAG-v1 | S1 | leitor (R1-A) | cota do pool OMP (D-3) |
+| R4-V | R4 | P-DIAG-v1 (variante com áudio, se aceito) | vídeo do caso | mídia (R4-A). **Só se a sonda provar entrada de vídeo** | idem |
+| M-A | melhor configuração de R1 (e de R4, se viável) | P-VIZ-v1 | MP4 atual | — | idem |
 
 **Ordem:**
 1. E0.
-2. R1-A e R1-A′.
-3. R2-A.
-4. As demais rodadas locais.
-5. Por último, R3 e R4, só com a decisão de Coletex.
+2. **R1-A nos 15 casos, uma execução por caso, e o registro do consumo da assinatura (tokens e tempo) (AV-5).** Se o
+   consumo pesar, o achado vai ao orquestrador antes de seguir.
+3. R1-A′ e R2-A.
+4. As demais rodadas locais (R1-B, C, D; R2-B, C; sintéticos).
+5. R4, depois da sonda e do teste de fuga da R4.
 
 Uma diferença entre rodadas só conta se for maior que a variação entre R1-A e R1-A′. Não se escolhe leitor por ser
 mais novo.
@@ -393,7 +423,7 @@ Paráfrase não é prompt.
 |---|---|---|
 | P-DIAG-v1 | Diagnóstico de uma cena contra as fontes | Recebe roteiro, texto enviado, quadro A, referências, vizinhas e quadros. Devolve o JSON da seção 1.6. Obriga cobertura declarada, “não avaliável” sem cobertura mínima e a separação observado × interpretação. Proíbe acusar instrução não enviada e completar fala por suposição |
 | P-LIVRE-v1 | Controle: pedido curto (“compare com as fontes e aponte incoerências”), mesmo formato de saída | Mede o ganho da régua explícita |
-| P-FALA-v1 | Fala e áudio (só R3) | Texto literal, locutor provável com evidência, idioma, repetição, ouvintes calados, suspeita de sincronia. Inaudível marcado como tal |
+| P-FALA-v1 | Fala e áudio (só na R4-V, se a sonda provar entrada de áudio) | Texto literal, locutor provável com evidência, idioma, repetição, ouvintes calados, suspeita de sincronia. Inaudível marcado como tal |
 | P-VIZ-v1 | Montagem e emendas | Figurino, cenário, posição, estado dos objetos e direção do movimento em cada emenda; sobra de final de plano separada de reação ou pausa intencional |
 | P-AMPLO-0 | O prompt do notebook de 05/10, só como referência histórica de leitura de referência | Não serve para diagnóstico contra fontes; não entra nas rodadas de diagnóstico |
 
@@ -425,15 +455,17 @@ revisa quando tiver cota. As divergências entre pontuadores ficam registradas.
 
 | Métrica | Definição |
 |---|---|
-| Acertos | Itens G (H/C) que o leitor apontou como divergência comprovada ou suspeita |
+| Acertos firmes | Itens G (H/C) que o leitor apontou como **divergência comprovada** |
+| Acertos por suspeita | Itens G (H/C) que o leitor apontou só como **suspeita**. Coluna separada dos firmes (AV-4) |
 | Omissões | Itens G (H/C) não apontados, ou apontados como “coerente” |
-| Falsos positivos | Divergência afirmada numa frente de controle K (H/C) |
+| Falsos positivos | **Divergência comprovada** afirmada numa frente de controle K (H/C) |
+| Alarmes brandos | **Suspeita** levantada numa frente de controle K (H/C). Coluna própria: não vira acerto nem desaparece (AV-4). Um leitor que marca suspeita em tudo aparece aqui |
 | Excesso de certeza | “Coerente” ou “divergência comprovada” onde o gabarito diz não avaliável sem escuta ou não avaliado (N-01, N-02, N-04), ou sincronia afirmada por quem não recebeu áudio |
 | Abstenção correta | “Não avaliável” ou “suspeita” nas células N e S |
 | Localização | Para os itens com tempo no gabarito (G-01 0,0/2,3 s; G-04 4,0 s; G-09 1,2 s; G-14 5,5 s; K-07 5,6 s). Esses tempos são os dos quadros de evidência existentes; mostram que o defeito está presente ali, não onde começa: o trecho do leitor contém o instante? Medir também a distância em segundos |
 | Origem e correção | 0/1/2 contra a origem conhecida e a correção realmente aplicada: G-11 → quadro A; G-10 → ganho na montagem; G-06 → referências e frase de corpos e rostos; G-02/G-03 → direção de continuidade (correção parcial); S-01 → texto enviado sem o adendo |
 | Impacto | Acerto se “corrigir” nos itens rejeitados ou sem decisão; “corrigir” ou “ressalva” nos aceitos com ressalva. Erro se “escolha criativa” numa divergência de contrato |
-| Fala (R2, R3) | Texto contra C04 e C07: acerto exato da frase e erros por palavra. Nas outras cenas, só divergência com o roteiro, listada sem nota |
+| Fala (R2; R4-V se houver) | Texto contra C04 e C07: acerto exato da frase e erros por palavra. Nas outras cenas, só divergência com o roteiro, listada sem nota |
 | Esforço humano | Minutos de conferência por rodada e número de itens que exigiram ver ou ouvir o original |
 | Tempo e custo | Pela seção 3.6 |
 
@@ -460,19 +492,20 @@ pequena é conclusiva.
 gabarito real. Limite declarado: detectar um espelhamento ou uma troca de quadros não prova detectar a dobradiça
 errada de um gerador.
 
-## 4. Decisões para Coletex
+## 4. Decisões de Coletex (06/10/2026)
 
-Sem estas decisões, o ensaio usa só recursos locais ou gratuitos: E0, R2 e a preparação dos pacotes.
+Registradas no parecer do orquestrador `REVISAO-PLANO-AVALIACAO-AUDIOVISUAL-73a5834-2026-10-06.md`. As recomendações
+da revisão 0 ficam no histórico do Git (`73a5834`).
 
-| # | Decisão | Recomendação | Motivo |
-|---|---|---|---|
-| D-1 | Usar a instância nova e isolada do Claude (R1) na assinatura atual | **Sim**, para R1-A, A′, B, C e D (cerca de 75 leituras de cena, mais a montagem) | Sem cobrança por chamada; usa cota da assinatura. É o único leitor visual local hoje |
-| D-2 | Chamar a API do Gemini (R3)? Quantas vezes? | **Sim, limitado a 35 chamadas**: R3-A com 15 cenas + 1 montagem, R3-B com 15 cenas, e até 4 repetições por falha. **Coletex executa** uma cópia do notebook preparada por nós, porque a regra do projeto proíbe configurar credenciais e APIs pagas por conta própria. Sobe só o pacote neutro | **Custo esperado:** a documentação do Gemini indica perto de 300 tokens por segundo de vídeo com áudio. Com clipes de 4 a 6 s, fontes e prompt (~10 mil tokens de entrada e ~4 mil de saída por chamada), dá ~350 mil de entrada e ~140 mil de saída. **Ordem de grandeza: abaixo de US$ 1 com um modelo Flash e de US$ 3 com um Pro.** Conferir a tabela oficial no dia; a cota gratuita, se valer para o modelo, pode cobrir. Os arquivos sobem para o Google, que os guarda por um prazo; são do próprio piloto |
-| D-3 | Usar o Gemini 3.8 do OMP (R4) | **Adiar** até o resultado da R1. Se aprovado: sessão nova dedicada (nunca a do laboratório) e primeiro uma sonda com uma imagem sintética, para saber se aceita imagem | Evita interferir no laboratório não aceito; só vale se aceitar quadros |
-| D-4 | Escuta pontual das quatro provisórias (C01, C06, C11, C12, ~24 s de áudio) | **Sim**, com uma ficha curta por cena: a fala está inteira? É do personagem certo? A boca acompanha? Há repetição? Feita **antes** de ver qualquer saída dos leitores. Opcional: a C08 (“Melancia?!” é uma fala só?) | Aumenta o gabarito de fala de 2 para 6 cenas. É registro novo, que acrescenta: não muda aprovação nem estado sem decisão separada |
-| D-5 | Localizar a porta da C08 | **Sim** (~1 min): indicar em qual tentativa e em que segundo a porta abre errado | Transforma S-01 de relato sem trecho em caso localizado, com tempo |
-| D-6 | Casos sintéticos (`Y01…`) feitos em cópia local com `ffmpeg` | **Sim** | Única forma de ter um defeito breve com gabarito exato. Sem geração nem custo |
-| D-7 | Quem pontua | Esta sessão pontua com as regras commitadas antes; o orquestrador confere uma amostra; o Codex revisa quando tiver cota | Quem pontua pode saber o gabarito; quem lê, não |
+| # | Decisão | Consequência no ensaio |
+|---|---|---|
+| D-1 | **Sim:** Claude isolado (R1), por etapas (AV-5). Recomendação aceita pelo orquestrador | R1-A primeiro, com registro de consumo; A′, B, C e D depois |
+| D-2 | **Não usar a API do Gemini.** Coletex: “O Gemini roda no OMP” | R3 sai. Nenhuma chave, notebook ou custo por chamada |
+| D-3 | **Sim: Gemini 3.8 pelo OMP (R4), no lugar da R3**, com condições: sessão nova e dedicada, nunca a do laboratório; diretório de trabalho fora de `AlterLife Studio`, sem AGENTS.md, memória ou skills herdados, usando as opções do OMP conferidas na versão instalada; só o pacote neutro; um caso por execução; antes, sonda com mídia sintética; modelo e esforço observados registrados; auditoria das chamadas de ferramenta | Seção 3.1: CLI `omp` direto com `--no-tools`, `--no-session`, `--no-skills`, `--no-rules`, `--no-extensions`, `--cwd` fora e mídia por `@arquivo`. Se não aceitar imagem, registrar e seguir sem R4. Fala continua com Whisper e escuta de Coletex, salvo se a sonda provar entrada de áudio |
+| D-4 | **Sim:** Coletex ouve C01, C06, C11 e C12 com ficha curta, antes de ver qualquer saída dos leitores | Ficha preparada (passo 6.6). Registro novo, que acrescenta: não muda aprovação. As respostas entram no gabarito como H numa **revisão 2 do gabarito**, com motivo, antes de pontuar qualquer rodada de fala |
+| D-5 | **Sim:** Coletex aponta o segundo da porta da C08 numa folha preparada | Folha com o intervalo da porta nas duas tentativas (passo 6.6). A resposta localiza o S-01 na mesma revisão 2 |
+| D-6 | **Sim:** casos sintéticos com `ffmpeg` em cópia | `Y01…`, gabarito próprio e métricas separadas |
+| D-7 | **Como proposto:** o executor pontua com regras commitadas antes; o orquestrador confere amostra; o Codex revisa quando tiver cota | Regras de correspondência commitadas com o gabarito |
 
 ## 5. Esboço da integração futura (detalhe na entrega 3)
 
@@ -508,17 +541,20 @@ Cada passo termina com o estado registrado no método e no STATUS. Nada aqui com
 
 1. **Prompts e esquema.** Escrever P-DIAG-v1, P-LIVRE-v1, P-FALA-v1, P-VIZ-v1 e o esquema JSON, com SHA. Concluído
    quando o esquema validar um exemplo sintético.
-2. **Gabarito congelado** (seção 2.7). Concluído com o commit do JSON, do mapa neutro e das regras de correspondência,
-   antes de qualquer leitura.
+2. **Gabarito congelado** (seção 2.7). Concluído com o commit do JSON e das regras de correspondência, com o SHA
+   registrado, antes de qualquer leitura.
 3. **Pacotes.** Copiar a mídia para `pesquisa/ensaio-leitores-<data>/`, remuxar sem metadados, extrair S1 e a densa,
-   exportar roteiro, texto enviado, quadro A e referências em leitura, e embaralhar com semente. Concluído quando
-   houver um manifesto de SHA por arquivo e uma checagem de que nenhum nome, metadado ou texto do pacote cita id de
-   resultado, decisão ou ressalva.
+   tirar texto enviado, quadro A e referências dos ZIPs exportados (só leitura), dar nomes neutros a tudo (AV-3) e
+   embaralhar com semente. Criar os sintéticos (D-6). Concluído quando houver um manifesto de SHA por arquivo, o mapa
+   neutro commitado ao lado do gabarito e uma checagem sem ocorrências de ids, hashes curtos ou `B\d\d` em nomes,
+   textos e metadados.
 4. **E0.** Script de conferência técnica sobre os 16 resultados. Esperado: detectar que `28116cdf` = `2fa502d4`.
-5. **Isolamento.** Teste de fuga com a pasta isca e auditoria da transcrição.
-6. **Rodadas locais:** R2-A/B/C; R1-A e A′, B, C e D (com D-1); casos sintéticos (com D-6).
-7. **Pontuação e relatório.** Relatório caso a caso e conferência do orquestrador. Parar para a revisão.
-8. **Rodadas autorizadas:** R3 e R4 só depois de D-2 e D-3, seguidas de nova pontuação e parada.
+5. **Isolamento.** Teste de fuga da R1 com a pasta isca e auditoria da transcrição. Na R4: sonda com mídia sintética,
+   depois teste de fuga e auditoria.
+6. **Preparação para Coletex** (D-4, D-5): ficha de escuta de C01, C06, C11 e C12 e folha da porta da C08. **Parada
+   para a revisão do orquestrador antes de qualquer leitor rodar.**
+7. **Rodadas:** R1-A com registro de consumo (AV-5); depois R1-A′, R2-A/B/C, R1-B/C/D, sintéticos e R4.
+8. **Pontuação e relatório.** Relatório caso a caso e conferência do orquestrador. Parar para a revisão.
 
 ## 7. Limites e preservação
 
@@ -526,7 +562,7 @@ Cada passo termina com o estado registrado no método e no STATUS. Nada aqui com
   repositório.
 - Nenhuma aprovação, ressalva, estado de resultado, decisão de montagem ou catálogo existente é alterado. O ensaio
   não reabre a aceitação geral do piloto nem pede refação.
-- Sem geração, Flow, créditos, chamadas pagas e push. API do Gemini e OMP só com D-2 e D-3.
+- Sem geração, Flow, créditos, chamadas pagas e push. API do Gemini fora (D-2); OMP só pela CLI isolada da D-3.
 - O laboratório GeminiOMP e as outras frentes não são tocados.
 - Resultado do ensaio não é skill validada. O P-H continua candidato até um exercício com o executor futuro.
 
@@ -538,8 +574,11 @@ Cada passo termina com o estado registrado no método e no STATUS. Nada aqui com
 | Gabarito fraco (poucas células H/C, muita coisa “não avaliado”) | Métricas principais só em H/C; o conjunto secundário fica separado; D-4 e D-5 ampliam o gabarito a custo de poucos minutos |
 | Amostra pequena (15 casos, uma amostra por condição) | R1-A′ mede a variação; o relatório é caso a caso, sem limiar de “aprovado” |
 | Quem pontua conhece o gabarito e pode favorecer um leitor | Regras de correspondência commitadas antes; conferência por amostra do orquestrador e do Codex |
-| Flags do Claude Code mudarem de versão | Conferência das flags e teste de fuga a cada rodada |
-| Custo do Gemini acima do previsto | Teto de 35 chamadas; registro por chamada; parar ao atingir o teto |
+| Flags do Claude Code ou do omp mudarem de versão | Conferência das flags e teste de fuga a cada rodada |
+| Contexto partilhado entre casos parecidos (pares com o mesmo quadro A) | Um caso por execução nova (AV-2) |
+| Leitor que marca suspeita em tudo pontua bem | Acerto firme separado do acerto por suspeita; alarme brando nos controles (AV-4) |
+| Consumo de cota alto na R1 (75 execuções) | R1-A primeiro, com registro de tokens e tempo; achado ao orquestrador antes de seguir (AV-5) |
+| R4 sem entrada de mídia ou com ferramenta escondida | Sonda sintética antes; `--no-tools` e auditoria de zero chamadas; sem mídia aceita, a R4 é registrada como inviável |
 
 ## Apêndice A: resultados de vídeo do piloto (banco v35, só leitura)
 
