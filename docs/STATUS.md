@@ -1,5 +1,23 @@
 # STATUS — AlterLife Studio
 
+## P64 — abertura da Cena no computador aplicada — 07/10/2026 (Claude Terminal)
+
+Main `aeab3d1` (avanço direto do ramo `claude/p64-abertura-cena`, aceito tecnicamente pelo Codex), banco v35, **sem
+migração**. Medido numa cópia descartável dos dados reais, na Área da Cena do projeto da novela: título de 7,0 s para
+0,9 s e Mídias de 9,9 s para 1,2 s (1ª abertura com o servidor recém-iniciado: 1,9 s e 2,2 s); piloto também mais rápido.
+
+- **Backend:** busca de traços do original e glossário da adaptação memorizadas (funções puras); a Esteira calcula o
+  painel de prompts uma vez; pacotes e resultados reaproveitam o contexto de prompt do projeto. Respostas das rotas da
+  abertura idênticas byte a byte antes e depois.
+- **Frontend (contrato F2-15):** a recarga depois de uma ação mantém a cena com a marca "Atualizando…" em vez de
+  "Carregando…"; trava comum das mutações da Cena; falha de dado principal mostra "Dados desatualizados" e "Tentar de
+  novo". Só desktop; o celular não mudou.
+- **Verificação:** backend 1.137 passaram (1 pulado, 1 xfail, os mesmos de antes); frontend 39 arquivos e 383 testes, tipos e
+  build. Conferência estrita 12/12: banco idêntico linha a linha (exceto o batimento da extensão), `projects/`,
+  workspaces, caminhos, 72 rotas da API, revisores e `dist`.
+- Evidências: `pesquisa/p64-abertura-cena-2026-10-07/` (medição) e `pesquisa/integracao-p64-2026-10-07/`
+  (backup, conferência). Etiquetas `antes-p64` e `archive/p64-abertura-cena-aceita`. Sem push.
+
 ## Registro da revisão visual para futuras skills — 06/10/2026 (Codex, somente documentos)
 
 Pedido de Coletex: guardar o que foi analisado, diferenças percebidas, pequenos erros e correções do piloto para refinar o executor. [Registro detalhado](metodo-execucao-e-skills/projetos/piloto-revisao-visual-2026-10-06.md), [oito casos estruturados](metodo-execucao-e-skills/exercicios/casos-revisao-visual-piloto-2026-10-06.json) e candidato P-H vinculados ao método e ao P63 do plano visual. Incluem fontes/hashes/prompts exatos, C05/C08/C06/C10, porta, figurinos, objetos, identidade, feedback humano, correção parcial e erros da direção proposta pelo próprio revisor.
