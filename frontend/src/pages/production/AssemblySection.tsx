@@ -16,6 +16,7 @@ import { edgeSpeechNotes } from "../../lib/boundaries";
 import { formatDateTime, formatSeconds } from "../../lib/time";
 import type { Resource } from "../../lib/useResource";
 import { ClipEditPanel } from "./ClipEditPanel";
+import { SegmentFinalPanel } from "./SegmentFinalPanel";
 
 function secs(us: number): string {
   return `${formatSeconds(us, 1)} s`;
@@ -388,6 +389,24 @@ export function AssemblySection({ projectId, timeline }: { projectId: string; ti
             </a>
           </div>
         </div>
+      )}
+
+      {!authored && segmentIds && !badSegment && (
+        <>
+          <h4 className="subhead">Final do trecho (720p)</h4>
+          <p className="small muted">
+            Marcação final e MP4 só deste trecho: valem os blocos dele sem conflito e as falas ouvidas nele aprovadas. O final do projeto inteiro não muda.
+          </p>
+          <SegmentFinalPanel
+            projectId={projectId}
+            blockIds={segmentIds}
+            audioMode={audioMode}
+            timelineSha256={data.timeline_sha256}
+            outputsKey={data.outputs.map((o) => `${o.id}:${o.current}`).join(",")}
+            disabled={busy !== null}
+            onChanged={() => void timeline.reload()}
+          />
+        </>
       )}
 
       <h4 className="subhead">Pacote para o CapCut</h4>

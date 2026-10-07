@@ -52,6 +52,8 @@ import type {
   QueueRun,
   QueueTransport,
   PackageCheck,
+  SegmentFinalCheck,
+  SegmentFinalRequest,
   TimelineView,
   AnalysisParams,
   AnalysisReport,
@@ -602,6 +604,17 @@ export const api = {
     request<{ job_id: string; reused: boolean }>("POST", `/api/projects/${enc(projectId)}/assembly/final-mp4`, {
       expected_snapshot_sha256: snapshotSha,
       ...(audioMode ? { audio_mode: audioMode } : {}),
+    }),
+  checkSegmentFinal: (projectId: string, body: SegmentFinalRequest) =>
+    request<SegmentFinalCheck>("POST", `/api/projects/${enc(projectId)}/assembly/segment-final/check`, body),
+  finalizeSegment: (
+    projectId: string,
+    body: SegmentFinalRequest & { expected_timeline_sha256: string; acknowledged_silenced_speech: string[]; note?: string },
+  ) => request<AssemblyOutput>("POST", `/api/projects/${enc(projectId)}/assembly/segment-final`, body),
+  startSegmentFinalExport: (projectId: string, finalId: string, snapshotSha: string) =>
+    request<{ job_id: string; reused: boolean }>("POST", `/api/projects/${enc(projectId)}/assembly/segment-final-mp4`, {
+      final_id: finalId,
+      expected_snapshot_sha256: snapshotSha,
     }),
   remeasureSound: (resultId: string) =>
     request<{ status: SoundMeasureStatus; end_us: number | null; label: string }>("POST", `/api/flow-results/${enc(resultId)}/measure-sound`),

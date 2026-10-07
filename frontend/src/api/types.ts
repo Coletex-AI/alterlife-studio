@@ -1819,7 +1819,7 @@ export interface Junction {
 export interface AssemblyOutput {
   id: string;
   project_id: string;
-  kind: "preview" | "capcut" | "final" | "final_mp4";
+  kind: "preview" | "capcut" | "final" | "final_mp4" | "segment_final" | "segment_final_mp4";
   complete: boolean;
   label: string;
   timeline_sha256: string;
@@ -1833,7 +1833,16 @@ export interface AssemblyOutput {
   measured: { video_us?: number | null; audio_us?: number | null };
   /** Prévia: "original" (áudio original inteiro) ou "adaptation" (só o áudio dos vídeos gerados). */
   audio_mode?: PreviewAudioMode;
-  segment?: { start_us: number; end_us: number; block_ids: string[]; block_positions: number[] } | null;
+  /** Prévia de trecho e final de um trecho (F2-20: silêncio do original no fim, falas que ficam fora e motivo). */
+  segment?: {
+    start_us: number;
+    end_us: number;
+    block_ids: string[];
+    block_positions: number[];
+    tail_silence_from_us?: number | null;
+    silenced_speech?: { id: string; text: string; start_us: number; end_us: number }[];
+    note?: string | null;
+  } | null;
   silent_blocks?: number[];
   /** Falas que começam antes ou terminam depois do trecho da prévia (o texto e o tempo originais não mudam). */
   speech_notes?: string[];
@@ -1859,6 +1868,36 @@ export interface PreviewOptions {
   audio_mode: PreviewAudioMode;
   /** Trecho: blocos vizinhos; omitido = vídeo inteiro. */
   block_ids?: string[];
+}
+
+/** F2-20: pedido de conferência do final de um trecho (projeto com vídeo). */
+export interface SegmentFinalRequest {
+  block_ids: string[];
+  audio_mode: PreviewAudioMode;
+  /** Só no modo original: silencia o original deste instante (µs do original, dentro do último bloco) até o fim. */
+  tail_silence_from_us?: number | null;
+}
+
+export interface SegmentFinalCheck {
+  ok: boolean;
+  block_ids: string[];
+  block_positions: number[];
+  start_us: number;
+  end_us: number;
+  duration_us: number;
+  audio_mode: PreviewAudioMode;
+  tail_silence_from_us: number | null;
+  suggested_tail_silence_from_us: number | null;
+  speech: { total: number; approved: number };
+  silenced_speech: SpeechItem[];
+  crossing_start: SpeechItem[];
+  crossing_end: SpeechItem[];
+  blockers: string[];
+  codes: string[];
+  snapshot_sha256: string;
+  timeline_sha256: string;
+  final: AssemblyOutput | null;
+  mp4: AssemblyOutput | null;
 }
 
 export interface SpeechItem {
