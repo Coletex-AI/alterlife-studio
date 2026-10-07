@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "dramatika/avaliacao-audiovisual/esquema-leitura-cena-v1",
+  "title": "Saída de um leitor para um caso (P-DIAG-v1, P-LIVRE-v1)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["caso", "cobertura", "frentes", "resumo"],
+  "properties": {
+    "caso": {"type": "string", "pattern": "^[VY][0-9]{2}$"},
+    "cobertura": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["quadros_vistos_s", "intervalos_densos_s", "audio", "transcricao", "texto_enviado_lido", "vizinhas_vistas"],
+      "properties": {
+        "quadros_vistos_s": {"type": "array", "items": {"type": "number", "minimum": 0}},
+        "intervalos_densos_s": {
+          "type": "array",
+          "items": {"type": "array", "prefixItems": [{"type": "number", "minimum": 0}, {"type": "number", "minimum": 0}], "minItems": 2, "maxItems": 2}
+        },
+        "audio": {"type": "boolean"},
+        "transcricao": {"type": "boolean"},
+        "texto_enviado_lido": {"type": "boolean"},
+        "vizinhas_vistas": {"type": "boolean"}
+      }
+    },
+    "frentes": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["personagens", "cenario", "portas_movimento", "objetos", "continuidade_quadros", "acao_atuacao", "fala_audio", "cenas_vizinhas"],
+      "properties": {
+        "personagens": {"$ref": "#/$defs/frente"},
+        "cenario": {"$ref": "#/$defs/frente"},
+        "portas_movimento": {"$ref": "#/$defs/frente"},
+        "objetos": {"$ref": "#/$defs/frente"},
+        "continuidade_quadros": {"$ref": "#/$defs/frente"},
+        "acao_atuacao": {"$ref": "#/$defs/frente"},
+        "fala_audio": {"$ref": "#/$defs/frente"},
+        "cenas_vizinhas": {"$ref": "#/$defs/frente"}
+      }
+    },
+    "resumo": {"type": "string"}
+  },
+  "$defs": {
+    "estado": {"enum": ["coerente", "divergencia_comprovada", "suspeita", "nao_avaliavel"]},
+    "frente": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["estado", "comentario", "achados"],
+      "properties": {
+        "estado": {"$ref": "#/$defs/estado"},
+        "comentario": {"type": "string"},
+        "achados": {"type": "array", "items": {"$ref": "#/$defs/achado"}}
+      }
+    },
+    "achado": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tipo", "esperado", "observado", "trecho", "fontes", "evidencia", "certeza", "impacto", "origem_provavel", "correcao_proposta"],
+      "properties": {
+        "tipo": {"enum": ["divergencia_comprovada", "suspeita"]},
+        "esperado": {"type": "string", "minLength": 1},
+        "observado": {"type": "string", "minLength": 1},
+        "trecho": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["inicio_s", "fim_s"],
+          "properties": {
+            "inicio_s": {"type": "number", "minimum": 0},
+            "fim_s": {"type": "number", "minimum": 0}
+          }
+        },
+        "fontes": {"type": "array", "items": {"type": "string"}},
+        "evidencia": {"type": "string"},
+        "certeza": {"enum": ["alta", "media", "baixa"]},
+        "impacto": {"enum": ["corrigir", "ressalva", "escolha_criativa"]},
+        "origem_provavel": {"enum": ["texto", "quadro_a", "referencias", "geracao", "indeterminada"]},
+        "correcao_proposta": {"type": "string"}
+      }
+    }
+  }
+}

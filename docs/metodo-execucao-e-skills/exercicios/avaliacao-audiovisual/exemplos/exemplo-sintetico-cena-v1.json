@@ -1,0 +1,26 @@
+{
+  "caso": "V99",
+  "cobertura": {
+    "quadros_vistos_s": [0.25, 0.75, 1.25, 1.75, 2.25, 2.75, 3.25, 3.75],
+    "intervalos_densos_s": [[1.0, 2.0]],
+    "audio": false,
+    "transcricao": false,
+    "texto_enviado_lido": true,
+    "vizinhas_vistas": true
+  },
+  "frentes": {
+    "personagens": {"estado": "coerente", "comentario": "Exemplo sintético: o personagem mantém casca, cor e avental do quadro A nos quadros de 0,25, 1,75 e 3,75 s.", "achados": []},
+    "cenario": {"estado": "coerente", "comentario": "Mesma cozinha do quadro A; só o enquadramento muda.", "achados": []},
+    "portas_movimento": {"estado": "coerente", "comentario": "Não há porta nem movimento relevante no clipe.", "achados": []},
+    "objetos": {"estado": "suspeita", "comentario": "O copo sai do quadro com o movimento da câmera.", "achados": [
+      {"tipo": "suspeita", "esperado": "Copo sobre a mesa durante todo o clipe (texto, Objetos)", "observado": "O copo não aparece de 2,75 s em diante; a câmera sobe e a mesa sai do quadro", "trecho": {"inicio_s": 2.75, "fim_s": 3.75}, "fontes": ["V99-texto.txt", "V99-quadroA.jpg"], "evidencia": "V99-q2.25s.jpg (copo visível na borda inferior); V99-q2.75s.jpg (mesa fora do quadro)", "certeza": "baixa", "impacto": "ressalva", "origem_provavel": "indeterminada", "correcao_proposta": "nenhuma: provável saída do quadro, não desaparecimento"}
+    ]},
+    "continuidade_quadros": {"estado": "coerente", "comentario": "Densa de 1,0 a 2,0 s sem saltos; fora desse intervalo, só quadros de 0,5 s.", "achados": []},
+    "acao_atuacao": {"estado": "divergencia_comprovada", "comentario": "Pega a xícara, mas não se senta.", "achados": [
+      {"tipo": "divergencia_comprovada", "esperado": "Pega a xícara e se senta (texto, Ação)", "observado": "Pega a xícara em 1,25 s e continua de pé até o fim", "trecho": {"inicio_s": 1.25, "fim_s": 3.75}, "fontes": ["V99-texto.txt"], "evidencia": "V99-q1.25s.jpg, V99-q2.75s.jpg, V99-q3.75s.jpg", "certeza": "alta", "impacto": "corrigir", "origem_provavel": "geracao", "correcao_proposta": "quadro A com o personagem já sentado, ou dividir a ação em dois clipes"}
+    ]},
+    "fala_audio": {"estado": "nao_avaliavel", "comentario": "Sem áudio nem transcrição.", "achados": []},
+    "cenas_vizinhas": {"estado": "coerente", "comentario": "Avental e cozinha iguais ao último quadro da cena anterior.", "achados": []}
+  },
+  "resumo": "Exemplo sintético: ação incompleta (não se senta); copo provavelmente fora do quadro; fala não avaliável."
+}

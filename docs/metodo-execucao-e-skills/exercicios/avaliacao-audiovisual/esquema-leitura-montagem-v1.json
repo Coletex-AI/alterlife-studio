@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "dramatika/avaliacao-audiovisual/esquema-leitura-montagem-v1",
+  "title": "Saída de um leitor para a montagem (P-VIZ-v1)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["caso", "emendas", "resumo"],
+  "properties": {
+    "caso": {"const": "M"},
+    "emendas": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["emenda", "estado", "comentario", "achados"],
+        "properties": {
+          "emenda": {"type": "string", "pattern": "^[0-9]{2}-[0-9]{2}$"},
+          "estado": {"enum": ["coerente", "divergencia_comprovada", "suspeita", "nao_avaliavel"]},
+          "comentario": {"type": "string"},
+          "achados": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["tipo", "esperado", "observado", "trecho", "evidencia", "certeza", "impacto", "correcao_proposta"],
+              "properties": {
+                "tipo": {"enum": ["divergencia_comprovada", "suspeita"]},
+                "esperado": {"type": "string", "minLength": 1},
+                "observado": {"type": "string", "minLength": 1},
+                "trecho": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["inicio_s", "fim_s"],
+                  "properties": {
+                    "inicio_s": {"type": "number", "minimum": 0},
+                    "fim_s": {"type": "number", "minimum": 0}
+                  }
+                },
+                "evidencia": {"type": "string"},
+                "certeza": {"enum": ["alta", "media", "baixa"]},
+                "impacto": {"enum": ["corrigir", "ressalva", "escolha_criativa"]},
+                "correcao_proposta": {"type": "string"}
+              }
+            }
+          }
+        }
+      }
+    },
+    "resumo": {"type": "string"}
+  }
+}
