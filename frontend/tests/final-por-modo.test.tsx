@@ -96,12 +96,19 @@ describe("final do projeto conforme o modo de áudio (C12)", () => {
     vi.spyOn(api, "getTimeline").mockResolvedValue(video({ final_blockers_by_mode: { original: [], adaptation: [CORTE] } }));
     renderStudio(<Harness />);
     expect(await marcar()).toBeEnabled();
+    // C12-R2: o aviso bruto continua visível, com título que não contradiz o final disponível neste modo
+    const issues = screen.getByTestId("assembly-issues");
+    expect(issues).toHaveTextContent(CORTE);
+    expect(issues).toHaveTextContent("nenhuma impede o final no modo de áudio da entrega");
+    expect(issues).not.toHaveTextContent("a saída será uma prévia incompleta");
+    expect(screen.getByTestId("assembly-issues-mode")).toHaveTextContent("isso não aprova áudio nem sincronia");
   });
 
   it("o bloqueio do modo continua valendo", async () => {
     vi.spyOn(api, "getTimeline").mockResolvedValue(video({ final_blockers_by_mode: { original: [CORTE], adaptation: [CORTE] } }));
     renderStudio(<Harness />);
     expect(await marcar()).toBeDisabled();
+    expect(screen.getByTestId("assembly-issues")).toHaveTextContent("a saída será uma prévia incompleta");
   });
 
   it("sem o campo novo, vale final_blockers (comportamento de antes)", async () => {

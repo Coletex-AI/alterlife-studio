@@ -56,7 +56,12 @@ export function AssemblySection({ projectId, timeline }: { projectId: string; ti
   const [finalJobId, setFinalJobId] = useState<string | null>(null);
   const [refused, setRefused] = useState<string | null>(null);
   const [junctionsOpen, setJunctionsOpen] = useState(false);
-  const [junctionsSeen, setJunctionsSeen] = useState(false);
+  // “Vi as emendas” vale só para a identidade vista (projeto, linha do tempo, snapshot, modo e emendas): C12-R1.
+  const [junctionsAck, setJunctionsAck] = useState<string | null>(null);
+  // O que está na tela AGORA, para conferir depois do diálogo (o closure do clique é do render de antes), e a trava
+  // síncrona do envio (dois cliques antes do próximo render não enviam duas vezes). Mesmo padrão do painel do trecho.
+  const finalLive = useRef({ key: "", blocked: true });
+  const sendingFinal = useRef(false);
   // Montagem fina: a cena cujo painel de corte e volume está aberto (o painel fica logo depois da tabela).
   const [editing, setEditing] = useState<string | null>(null);
   const editBox = useRef<HTMLDivElement>(null);
@@ -112,7 +117,8 @@ export function AssemblySection({ projectId, timeline }: { projectId: string; ti
   const authored = data.origin_kind === "autoral";
   // C12: marcar e exportar seguem os bloqueios do modo de áudio da entrega (a ocorrência bruta continua em issues).
   const blockersFor = (mode: PreviewAudioMode) => data.final_blockers_by_mode?.[mode] ?? data.final_blockers;
-  const markBlockers = blockersFor(authored ? "adaptation" : (data.default_audio_mode ?? "original"));
+  const markMode: PreviewAudioMode = authored ? "adaptation" : (data.default_audio_mode ?? "original");
+  const markBlockers = blockersFor(markMode);
   const blockers = grouped ? [missingLine, ...markBlockers.filter((b) => !missingMessages.has(b))] : markBlockers;
   const pending = blocking.length + (grouped ? missing.length : 0);
   const junctions = data.new_junctions ?? [];
@@ -131,6 +137,36 @@ export function AssemblySection({ projectId, timeline }: { projectId: string; ti
         : exportBlockers.length > 0
           ? "Ainda há bloqueios: resolva-os e marque como final de novo."
           : null;
+
+  // C12-R1: identidade do que a pessoa confirma ao marcar o final inteiro.
+  const finalSha = data.timeline_sha256;
+  const finalKey = [projectId, data.timeline_sha256, data.snapshots?.[markMode] ?? "", markMode, junctions.map((j) => j.key).join(",")].join("|");
+  const finalBlocked = busy !== null || markBlockers.length > 0 || Boolean(data.final?.current && data.final.final_kind !== "marcacao_antiga");
+  finalLive.current = { key: finalKey, blocked: finalBlocked };
+  const junctionsSeen = junctionsAck === finalKey;
+
+  /** Envia a marcação só se a tela de AGORA é a que foi confirmada, sem bloqueio nem outra ação (C12-R1). */
+  async function sendFinal(confirmedKey: string, after?: () => void) {
+    if (sendingFinal.current) return; // segundo clique do mesmo pedido: já está indo
+    if (finalLive.current.key !== confirmedKey) {
+      setError("A montagem mudou durante a confirmação (projeto, linha do tempo, modo ou emendas): nada foi marcado. Confira e marque de novo.");
+      return;
+    }
+    if (finalLive.current.blocked) {
+      setError("Chegou um bloqueio ou havia outra ação em andamento quando você confirmou: nada foi marcado. Confira e marque de novo.");
+      return;
+    }
+    sendingFinal.current = true;
+    const [project, sha, options] = [projectId, finalSha, finalizeOptions()];
+    try {
+      await act("final", async () => {
+        await api.finalizeAssembly(project, sha, options);
+        after?.();
+      });
+    } finally {
+      sendingFinal.current = false;
+    }
+  }
 
   function finalizeOptions() {
     return authored ? { acknowledged_junctions: junctions.map((j) => j.key), audio_mode: "adaptation" as const } : {};
@@ -206,7 +242,20 @@ export function AssemblySection({ projectId, timeline }: { projectId: string; ti
       </ol>
 
       {pending > 0 && (
-        <Callout tone="warning" title={`${pending} pendência(s): a saída será uma prévia incompleta`} testId="assembly-issues">
+        <Callout
+          tone="warning"
+          title={
+            markBlockers.length > 0
+              ? `${pending} pendência(s): a saída será uma prévia incompleta`
+              : `${pending} ocorrência(s) na linha do tempo; nenhuma impede o final no modo de áudio da entrega`
+          }
+          testId="assembly-issues"
+        >
+          {markBlockers.length === 0 && (
+            <p className="small" data-testid="assembly-issues-mode">
+              As ocorrências abaixo continuam registradas na linha do tempo (valem para outro modo de áudio ou outra escolha de áudio do bloco). No modo de áudio desta entrega elas não bloqueiam a marcação de final; isso não aprova áudio nem sincronia.
+            </p>
+          )}
           <ul className="assembly-issues">
             {grouped && (
               <li>
@@ -501,21 +550,23 @@ export function AssemblySection({ projectId, timeline }: { projectId: string; ti
       <div className="button-row">
         <Button
           icon={Flag}
-          disabled={busy !== null || markBlockers.length > 0 || Boolean(data.final?.current && data.final.final_kind !== "marcacao_antiga")}
+          disabled={finalBlocked}
           onClick={() =>
             void (async () => {
+              if (finalLive.current.blocked || sendingFinal.current) return;
               if (junctions.length > 0) {
-                setJunctionsSeen(false);
+                setJunctionsAck(null);
                 setJunctionsOpen(true);
                 return;
               }
+              const wanted = finalKey;
               const ok = await confirm({
                 title: "Marcar esta montagem como final?",
                 body: "Todos os blocos têm cena aprovada e todas as falas estão revisadas. Fica registrado no histórico.",
                 confirmLabel: "Marcar como final",
                 tone: "approve",
               });
-              if (ok) await act("final", () => api.finalizeAssembly(projectId, data.timeline_sha256, finalizeOptions()));
+              if (ok) await sendFinal(wanted);
             })()
           }
         >
@@ -531,7 +582,7 @@ export function AssemblySection({ projectId, timeline }: { projectId: string; ti
             ))}
           </ul>
           <label className="field field--inline">
-            <input type="checkbox" checked={junctionsSeen} onChange={(e) => setJunctionsSeen(e.target.checked)} />
+            <input type="checkbox" checked={junctionsSeen} onChange={(e) => setJunctionsAck(e.target.checked ? finalKey : null)} />
             <span>Vi as emendas novas e confirmo</span>
           </label>
           <div className="button-row">
@@ -539,12 +590,11 @@ export function AssemblySection({ projectId, timeline }: { projectId: string; ti
               variant="primary"
               icon={Flag}
               disabled={!junctionsSeen || busy !== null}
-              onClick={() =>
-                void act("final", async () => {
-                  await api.finalizeAssembly(projectId, data.timeline_sha256, finalizeOptions());
-                  setJunctionsOpen(false);
-                })
-              }
+              onClick={() => {
+                // A confirmação das emendas tem de ser da tela de agora; senão nada é enviado.
+                if (!junctionsSeen || junctionsAck === null) return;
+                void sendFinal(junctionsAck, () => setJunctionsOpen(false));
+              }}
             >
               Confirmar e marcar como final
             </Button>
