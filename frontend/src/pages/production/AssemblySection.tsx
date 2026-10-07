@@ -60,8 +60,19 @@ export function AssemblySection({ projectId, timeline }: { projectId: string; ti
   const [junctionsAck, setJunctionsAck] = useState<string | null>(null);
   // O que está na tela AGORA, para conferir depois do diálogo (o closure do clique é do render de antes), e a trava
   // síncrona do envio (dois cliques antes do próximo render não enviam duas vezes). Mesmo padrão do painel do trecho.
-  const finalLive = useRef({ key: "", blocked: true });
+  // `epoch` muda a cada render sem leitura atual confirmada (C12-R1-L1): uma confirmação capturada antes
+  // disso não volta a valer quando a leitura se recupera — é preciso conferir de novo.
+  const finalLive = useRef({ key: "", blocked: true, epoch: 0 });
   const sendingFinal = useRef(false);
+  // O callback do diálogo vive no ConfirmProvider, fora desta seção: desmontada (troca de projeto pela key, saída da
+  // seção), a confirmação antiga perde validade (`mounted`).
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false; // sem trocar a época: na remontagem do StrictMode o render atual continua valendo
+    };
+  }, []);
   // Montagem fina: a cena cujo painel de corte e volume está aberto (o painel fica logo depois da tabela).
   const [editing, setEditing] = useState<string | null>(null);
   const editBox = useRef<HTMLDivElement>(null);
@@ -69,6 +80,10 @@ export function AssemblySection({ projectId, timeline }: { projectId: string; ti
     if (editing) editBox.current?.scrollIntoView?.({ block: "nearest" });
   }, [editing]);
   const data = timeline.data;
+  // Leitura atual confirmada: sem dados, com erro, `confirmed=false` ou `stale=true` (campos opcionais: ausente = como
+  // antes) o valor visível não confirma a revisão de agora e nenhuma marcação de final pode sair dele.
+  const readCurrent = Boolean(data) && !timeline.error && timeline.confirmed !== false && timeline.stale !== true;
+  if (!readCurrent) finalLive.current = { key: "", blocked: true, epoch: finalLive.current.epoch + 1 };
   if (!data) {
     return (
       <Section icon={Clapperboard} title="3. Montagem">
@@ -141,18 +156,22 @@ export function AssemblySection({ projectId, timeline }: { projectId: string; ti
   // C12-R1: identidade do que a pessoa confirma ao marcar o final inteiro.
   const finalSha = data.timeline_sha256;
   const finalKey = [projectId, data.timeline_sha256, data.snapshots?.[markMode] ?? "", markMode, junctions.map((j) => j.key).join(",")].join("|");
-  const finalBlocked = busy !== null || markBlockers.length > 0 || Boolean(data.final?.current && data.final.final_kind !== "marcacao_antiga");
-  finalLive.current = { key: finalKey, blocked: finalBlocked };
-  const junctionsSeen = junctionsAck === finalKey;
+  const finalBlocked =
+    !readCurrent || busy !== null || markBlockers.length > 0 || Boolean(data.final?.current && data.final.final_kind !== "marcacao_antiga");
+  if (readCurrent) finalLive.current = { key: finalKey, blocked: finalBlocked, epoch: finalLive.current.epoch };
+  // O que a pessoa confirma: a identidade E a época da leitura (uma invalidação no meio derruba a confirmação).
+  const finalSeen = `${finalLive.current.epoch}#${finalKey}`;
+  const junctionsSeen = readCurrent && junctionsAck === finalSeen;
 
   /** Envia a marcação só se a tela de AGORA é a que foi confirmada, sem bloqueio nem outra ação (C12-R1). */
-  async function sendFinal(confirmedKey: string, after?: () => void) {
+  async function sendFinal(confirmedSeen: string, after?: () => void) {
     if (sendingFinal.current) return; // segundo clique do mesmo pedido: já está indo
-    if (finalLive.current.key !== confirmedKey) {
+    const live = finalLive.current;
+    if (!mounted.current || live.key === "" || `${live.epoch}#${live.key}` !== confirmedSeen) {
       setError("A montagem mudou durante a confirmação (projeto, linha do tempo, modo ou emendas): nada foi marcado. Confira e marque de novo.");
       return;
     }
-    if (finalLive.current.blocked) {
+    if (live.blocked) {
       setError("Chegou um bloqueio ou havia outra ação em andamento quando você confirmou: nada foi marcado. Confira e marque de novo.");
       return;
     }
@@ -553,13 +572,13 @@ export function AssemblySection({ projectId, timeline }: { projectId: string; ti
           disabled={finalBlocked}
           onClick={() =>
             void (async () => {
-              if (finalLive.current.blocked || sendingFinal.current) return;
+              if (!mounted.current || finalLive.current.blocked || sendingFinal.current) return;
               if (junctions.length > 0) {
                 setJunctionsAck(null);
                 setJunctionsOpen(true);
                 return;
               }
-              const wanted = finalKey;
+              const wanted = finalSeen;
               const ok = await confirm({
                 title: "Marcar esta montagem como final?",
                 body: "Todos os blocos têm cena aprovada e todas as falas estão revisadas. Fica registrado no histórico.",
@@ -582,7 +601,7 @@ export function AssemblySection({ projectId, timeline }: { projectId: string; ti
             ))}
           </ul>
           <label className="field field--inline">
-            <input type="checkbox" checked={junctionsSeen} onChange={(e) => setJunctionsAck(e.target.checked ? finalKey : null)} />
+            <input type="checkbox" checked={junctionsSeen} onChange={(e) => setJunctionsAck(e.target.checked && readCurrent ? finalSeen : null)} />
             <span>Vi as emendas novas e confirmo</span>
           </label>
           <div className="button-row">
