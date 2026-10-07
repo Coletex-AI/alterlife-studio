@@ -44,6 +44,27 @@ dispositivo registrados como limitações).
 
 ## Etapa atual
 
+### Avaliação audiovisual (P56): gabarito v2, R2 e R1-A rodadas e pontuadas; parada antes de A′ — 07/10/2026 (Claude Terminal)
+
+Entrega `8e9593d` aceita sem ajustes (`entrega-claude/revisao-orquestrador-avaliacao-8e9593d/PARECER.md`). Detalhe na
+seção 10 do [plano](planejamento/plano-avaliacao-audiovisual-regua-2026-10-06.md) e no
+[relatório](metodo-execucao-e-skills/exercicios/avaliacao-audiovisual/relatorios/relatorio-R1-A-R2-2026-10-07.md).
+
+- **Gabarito v2** (`8f67636`, `f515eea2…`), antes de qualquer leitor: escuta H de C01, C06, C11, C12 e C08 vigente;
+  porta errada só em `ebdedf8d` (G-16); porta certa em `f2257fc1` (K-19).
+- **R2 (Whisper local):** small 5/7 frases exatas; base 6/7; small com a fala no prompt 6/7, mas estragou a C06.
+- **R1-A (Claude isolado, 17 execuções):**
+  - 7 acertos firmes e 4 por suspeita em 14 defeitos;
+  - 5 falsos positivos (3 do nariz da Romã, conflito texto × referência) e 7 alarmes brandos nos controles;
+  - Y02 achado, Y01 abstenção correta;
+  - consumo: US$ 7,51 equivalentes, 31 min; auditoria 17/17.
+- **Defeito do pacote:** vizinha anterior errada em 13 casos, com vazamento do par em V07 e V15. A rodada fica como
+  R1-A0. Recomendado corrigir e repetir os 13 casos antes de A′.
+- **Achados sem gabarito conferidos:** letras nas plaquinhas da C07; troféu contraditório no texto da C06 (revisão 3
+  do gabarito, a decidir).
+- Nada mudou no piloto: aprovações, estados e créditos. Sem API paga, geração, Flow, código do produto, migração ou
+  push. **Próximo:** conferência do orquestrador (pontuação por amostra e consumo) e decisão sobre a correção.
+
 ### Avaliação audiovisual (P56): entrega 2 até o passo 6, parada antes de qualquer leitor — 07/10/2026 (Claude Terminal)
 
 Parecer `entrega-claude/REVISAO-PLANO-AVALIACAO-AUDIOVISUAL-73a5834-2026-10-06.md`: plano aceito com AV-1 a AV-5,

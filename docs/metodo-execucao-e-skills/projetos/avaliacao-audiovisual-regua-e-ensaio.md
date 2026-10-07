@@ -48,7 +48,12 @@ piloto cujo diagnóstico já existe.
 | 5c | E0 (conferência técnica) | **real** | script `05_e0_conferencia.py` | 16 resultados → 1 bloqueado (`28116cdf`) | esperado = obtido | `pesquisa/…/05-e0.json` |
 | 5d | Isolamento R1 e R4, sonda D-3, funcionamento com V99 sintético | **real** (só material sintético e iscas) | `claude`, `omp`, `06_executar_leitor.py` | iscas → recusas; sonda → imagem sim, vídeo não (folha do omp), áudio não | fugas recusadas; zero ferramentas na R4; JSON válido nos dois | `pesquisa/…/isolamento/` |
 | 5e | Ficha de escuta e folha da porta para Coletex | **real** (entregue, sem resposta ainda) | página local | clipes vigentes e C08 → `ESCUTA-E-PORTA.html` | arquivos e script da página conferidos | `entrega-claude/frentes/claude-terminal/avaliacao-audiovisual-2026-10-06/para-coletex/` |
-| 6 | Rodadas (R1-A com consumo; depois A′, B, C, D; R2; sintéticos; R4-A) | não iniciada | — | — | revisão do orquestrador; respostas de Coletex (revisão 2 do gabarito) | — |
+| 5f | Gabarito v2 (escuta e porta de Coletex) | **real** (`8f67636`, SHA `f515eea2…`) | script `07_gabarito_v2.py` | v1 + respostas → 54 itens | antes de qualquer leitor | `exercicios/avaliacao-audiovisual/gabarito-…-v2.json` |
+| 6a | R2-A/B/C (Whisper local) | **real** | `08_r2_whisper.py` (venv do TVideo, offline) | 17 áudios → transcrições | pontuação §4 | `pesquisa/…/rodadas/R2-*`, `pontuacao-R2.json` |
+| 6b | R1-A (Claude isolado, P-DIAG-v1, S1) | **real, com defeito de pacote (R1-A0)** | `09_rodada_r1a.py` + `06_executar_leitor.py` | 17 execuções → leituras JSON | auditoria 17/17; consumo registrado | `pesquisa/…/rodadas/R1-A/`, `consumo-R1-A.json` |
+| 6c | Pontuação e relatório | **real** (julgamento do executor; falta a amostra do orquestrador) | `11_planilha_r1a.py`, `12_pontuar_r1a.py`, `13_relatorio_r1a_r2.py` | planilha → classes por célula | regras v1 | `relatorios/relatorio-R1-A-R2-2026-10-07.md` |
+| 6d | Correção do pacote e repetição da R1-A nos 13 casos | não iniciada | — | — | decisão do orquestrador | — |
+| 7 | A′, B, C, D; R4-A; montagem | não iniciada | — | — | depois da 6d | — |
 | 7 | ~~R3 (API do Gemini)~~ | fora (D-2) | — | — | — | — |
 
 ## Arquivos congelados e scripts (SHA-256)
@@ -137,6 +142,16 @@ Scripts em `pesquisa/ensaio-leitores-2026-10-06/scripts/` (fora do Git):
   - **Rótulos de tempo da folha da porta:** saíram em centésimos; refeitos em segundos antes da entrega.
 - **Lição para a skill:** uma checagem que dá zero precisa de um controle positivo antes de valer. Um leitor sem
   ferramentas precisa saber como os arquivos chegam.
+- **Falha da montagem dos pacotes, achada depois da R1-A:**
+  - a vizinha anterior saiu como o 1º quadro da própria cena em 13 casos, e as emendas 01 a 09 da montagem têm o
+    mesmo erro;
+  - causa: `-ss` com o tempo `início − 1/30` formatado com 4 casas, que arredonda para cima;
+  - dois leitores anotaram que o quadro 0,25 s era igual à “cena anterior”; o executor confirmou por PSNR;
+  - a checagem de vazamento não pegaria isso, porque não é vazamento de texto nem de metadado.
+- **Lição:** quadro tirado por tempo arredondado pode cair no vizinho. Escolher pelo número do quadro e conferir cada
+  quadro de fronteira contra o esperado (PSNR) antes de entregar o pacote.
+- **R2-C:** pôr a fala planejada no `initial_prompt` do Whisper corrigiu um erro (C04) e criou outro pior (C06
+  virou “O que é isso?”). Não usar a fala esperada como prompt de ASR em conferência.
 
 ## Continuidade e retomada
 

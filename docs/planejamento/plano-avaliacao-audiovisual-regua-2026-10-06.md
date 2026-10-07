@@ -636,6 +636,41 @@ fora de `AlterLife Studio`.
 **Próximo, depois da revisão:** as respostas de Coletex entram como revisão 2 do gabarito, antes de qualquer
 pontuação de fala ou porta. Depois, a R1-A nos 15 casos, uma execução por caso, com registro de consumo (AV-5).
 
+## 10. Gabarito v2, R2 e R1-A (07/10/2026)
+
+Parecer `entrega-claude/revisao-orquestrador-avaliacao-8e9593d/PARECER.md`: a entrega `8e9593d` foi aceita sem ajustes.
+Relatório completo: `docs/metodo-execucao-e-skills/exercicios/avaliacao-audiovisual/relatorios/relatorio-R1-A-R2-2026-10-07.md`.
+
+- **Gabarito v2** (`8f67636`, SHA `f515eea2…`), congelado antes de qualquer leitor. Respostas de Coletex em
+  `para-coletex/RESPOSTAS-COLETEX-2026-10-07.md`, com a leitura do orquestrador:
+  - fala H em C01, C06, C11, C12 e C08 vigente (K-14 a K-18);
+  - G-16, porta errada em `ebdedf8d` desde 0,00 s;
+  - K-19, porta certa em `f2257fc1`;
+  - S-02 mantido para `ebdedf8d`.
+
+  A v1 fica intacta.
+- **R2** (faster-whisper 1.2.1 do TVideo, CPU, offline; 17 casos), nas 7 cenas com gabarito de fala:
+  - R2-A (small, configuração do executor): 5/7 frases exatas; repete “Foi eu” na C04;
+  - R2-B (base): 6/7;
+  - R2-C (small com a fala planejada no `initial_prompt`): 6/7, mas apagou a C06 (“O que é isso?”).
+- **R1-A** (17 execuções isoladas, P-DIAG-v1, S1): auditoria limpa em todas; 2 saídas fora do esquema.
+  - **Consumo:** US$ 7,51 equivalentes da assinatura, 31 min, 1,63 milhão de tokens lidos do cache e 189 mil de saída.
+  - **Principal:**
+    - 7 acertos firmes e 4 por suspeita em 14 defeitos; 3 omissões (G-11, G-12, G-15);
+    - nos controles: 5 falsos positivos (3 deles o nariz da Romã, conflito texto × referência) e 7 alarmes brandos;
+    - 2 excessos de certeza nas abstenções.
+  - **Sintéticos:** Y02 acerto firme; Y01 abstenção correta na S1.
+- **Defeito do pacote, achado depois da rodada:** em 13 casos a vizinha anterior é o 1º quadro da própria cena, por
+  arredondamento do tempo `início − 1/30`. Em V07 e V15 houve vazamento do par (a vizinha mostrava a tentativa
+  vigente). As emendas 01 a 09 da montagem têm o mesmo erro. A rodada fica como **R1-A0**, com o defeito registrado.
+- **Achados sem gabarito conferidos pelo executor:**
+  - letras nas plaquinhas da C07, que o texto proíbe;
+  - troféu contraditório no texto da C06.
+
+  Candidatos a uma revisão 3 do gabarito, decisão do orquestrador.
+- **Parada** antes de A′, B, C, D e R4. A recomendação está no relatório: corrigir o pacote e repetir a R1-A nos 13
+  casos afetados.
+
 ## Apêndice A: resultados de vídeo do piloto (banco v35, só leitura)
 
 Caminhos relativos a `data/alterlife/projects/270a0139-03f6-40b8-baea-2130f5dcbf15/`. Clipes em 720×1280.
