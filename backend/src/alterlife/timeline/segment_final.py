@@ -2,12 +2,15 @@
 com vídeo (adaptação). O final do projeto inteiro não muda: os tipos ``segment_final`` e ``segment_final_mp4`` são
 outros e nenhuma consulta do final inteiro os vê.
 
-- **Completude só do trecho:** os blocos do trecho sem conflito nem lacuna, e as falas OUVIDAS no trecho aprovadas.
-  Fala fora do trecho não bloqueia.
+- **Completude só do trecho, no modo de áudio montado:** os blocos do trecho sem conflito nem lacuna, e as falas
+  OUVIDAS no trecho aprovadas. Fala fora do trecho não bloqueia. No modo ``adaptation`` (sem o original), bloco sem
+  áudio aprovado da adaptação sairia em silêncio e bloqueia; o aviso de dupla voz (original somado ao clipe) não se
+  aplica e não bloqueia — a mesma regra da prévia do trecho (``preview_segment``).
 - **Fala que atravessa a borda (modo original):** o áudio original é cortado nas bordas do trecho. Fala que começa
   antes do trecho é bloqueio (sairia cortada no começo). Fala que continua depois do fim também, a não ser que a
   marcação silencie o original a partir de um instante do último bloco (``tail_silence_from_us``): a fala que começa
-  ali fica inteira para o trecho seguinte. O silêncio exige confirmar quais falas ficam fora e um motivo; quem marca,
+  ali fica **fora deste trecho**. O começo do trecho seguinte ainda não a recupera (pré-rolo não implementado: começar
+  no bloco seguinte a corta no começo). O silêncio exige confirmar quais falas ficam fora e um motivo; quem marca,
   o motivo e o instante ficam na marcação (manifesto + histórico) e no snapshot do trecho, e o MP4 aplica o mesmo
   silêncio. É uma decisão do corte da parte, não do bloco: o final do projeto inteiro continua tocando a fala.
 - **Snapshot do trecho:** o documento do projeto inteiro só com os blocos do trecho, as falas que tocam o trecho e os
@@ -100,7 +103,7 @@ def _cut_by(items: list[SpeechItem], instant: int) -> list[SpeechItem]:
 
 
 def _suggest_tail(touching: list[SpeechItem], crossing: list[SpeechItem], last: TimelineClip) -> int | None:
-    """Onde o silêncio deixa as falas que atravessam o fim inteiras para o trecho seguinte, sem cortar outra."""
+    """Onde o silêncio deixa as falas que atravessam o fim inteiramente fora deste trecho, sem cortar outra."""
     if not crossing:
         return None
     candidate = min(s.start_us for s in crossing)
@@ -120,7 +123,7 @@ def plan_segment(
     from .outputs import preview_segment  # noqa: PLC0415 - outputs importa deste módulo
 
     _require_video(timeline)
-    view, segment, _ = preview_segment(timeline, block_ids, audio_mode)
+    view, segment, silent = preview_segment(timeline, block_ids, audio_mode)
     assert segment is not None
     wanted = set(segment["block_ids"])
     clips = sorted((c for c in timeline.clips if c.block_id in wanted), key=lambda c: c.timeline_start_us)
@@ -160,9 +163,20 @@ def plan_segment(
     blockers: list[str] = []
     codes: list[str] = []
     for issue in timeline.issues:
-        if issue.severity in ("conflict", "warning") and (issue.block_id is None or issue.block_id in wanted):
+        # Mesma filtragem da prévia do trecho: sem o original (adaptação), não há dupla voz.
+        if (
+            issue.severity in ("conflict", "warning")
+            and (issue.block_id is None or issue.block_id in wanted)
+            and not (audio_mode == "adaptation" and issue.kind == "double_voice")
+        ):
             blockers.append(issue.message)
             codes.append(issue.kind)
+    for position in silent:  # modo adaptação: o trecho sairia sem a voz deste bloco
+        blockers.append(
+            f"Bloco {position:02d}: sem áudio aprovado da adaptação; no modo adaptação (sem o original) o bloco "
+            "sairia em silêncio. Aprove um vídeo com áudio ou use o áudio original."
+        )
+        codes.append("no_adaptation_audio")
     if approved < len(audible):
         blockers.append(
             f"Falas do trecho: {approved} de {len(audible)} aprovadas. Revise as do trecho na aba Transcrição do "
@@ -177,7 +191,8 @@ def plan_segment(
         codes.append("speech_cut_start")
     for s in crossing_end:
         way = (
-            f"silencie o original a partir de {_s(suggested)} (a fala fica inteira para o trecho seguinte) ou "
+            f"silencie o original a partir de {_s(suggested)} (a fala fica fora deste trecho; o começo do trecho "
+            "seguinte ainda não a recupera) ou "
             "escolha outro fim."
             if suggested is not None
             else "escolha outro fim (o começo dela não está no último bloco do trecho)."

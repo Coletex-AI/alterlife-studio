@@ -484,7 +484,8 @@ class SegmentFinalCheckRequest(BaseModel):
         default=None,
         ge=0,
         description="Só no modo original: silencia o áudio original deste instante (tempo do vídeo original, dentro "
-        "do último bloco) até o fim do trecho. A fala que começa aí fica para o trecho seguinte.",
+        "do último bloco) até o fim do trecho. A fala que começa aí fica fora deste trecho (o começo do trecho "
+        "seguinte ainda não a recupera).",
     )
 
 

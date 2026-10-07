@@ -10,8 +10,8 @@ perfil (tamanho, qualidade e trilha). Só junta o que já existe e foi aprovado;
   adaptação; na obra autoral, o áudio de cada clipe), no tempo do seu bloco; bloco sem esse áudio fica em silêncio.
 - Trecho: a linha do tempo recebida já pode ser só de alguns blocos (tempos a partir de zero); o áudio original,
   quando usado, é cortado a partir de ``source_offset_us``. Final de um trecho (F2-20): ``silence_after_us`` deixa o
-  áudio original em silêncio desse instante (tempo do trecho) até o fim — a fala que começa ali fica para o trecho
-  seguinte; o áudio liberado dos clipes não muda.
+  áudio original em silêncio desse instante (tempo do trecho) até o fim — a fala que começa ali fica fora deste
+  trecho; o áudio liberado dos clipes não muda.
 - Perfil ``preview``: os argumentos de sempre (referência de ouro em ``tests/dados/previa_argumentos_ouro.json``).
   Perfil ``final``: lado menor 720 (9:16 → 720×1280), 30 fps, H.264 High CRF 18, AAC 192 kbps 48 kHz, ``+faststart``.
   Exportar em 720p não melhora fonte menor: ``upscaled_results`` diz quais clipes foram ampliados.

@@ -144,7 +144,7 @@ describe("Final de um trecho (projeto com vídeo)", () => {
 
     await user.click(within(panel).getByRole("checkbox", { name: /Silenciar o áudio original a partir de 5,00 s/ }));
     await waitFor(() => expect(check).toHaveBeenLastCalledWith(PROJECT, { block_ids: ["b1", "b2"], audio_mode: "original", tail_silence_from_us: 5_000_000 }));
-    expect(await within(panel).findByTestId("segment-final-silenced")).toHaveTextContent("Fica fora: “Então era verdade.”");
+    expect(await within(panel).findByTestId("segment-final-silenced")).toHaveTextContent("Fica fora deste trecho: “Então era verdade.”");
     expect(within(panel).queryByTestId("segment-final-blockers")).toBeNull();
     expect(markButton).toBeDisabled(); // falta o motivo
     await user.type(within(panel).getByRole("textbox", { name: /Motivo/ }), "fica na parte 2");

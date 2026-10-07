@@ -11,6 +11,7 @@ emenda 01|02; as falas de 01–02 vão até 14,56 s e a próxima começa em 16,5
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 
@@ -21,6 +22,7 @@ from alterlife.api.app import create_app
 from alterlife.domain.models import Decision, SubjectType
 from alterlife.jobs import service as jobs
 from alterlife.jobs.worker import Worker
+from alterlife.mcp.server import build_server
 from alterlife.projects.service import get_workspace
 from alterlife.storyboard.service import record_decision
 from alterlife.timeline import outputs as assembly
@@ -29,7 +31,7 @@ from alterlife.timeline.jobs import AssemblyHandlers
 from midia_sintetica import needs_ffmpeg
 from montagem_autoral_apoio import linha
 from test_biblioteca import png
-from test_montagem import _approve_results
+from test_montagem import _approve_results, _video
 from test_prompts import piloto  # noqa: F401 - fixture (piloto com vídeo)
 
 BASE = "http://127.0.0.1:8742"
@@ -150,7 +152,7 @@ def test_fala_que_atravessa_o_fim_fica_fora_com_silencio_confirmado(client, db, 
     assert _marcar(client, piloto, ids, status=422, **body)["detail"]["code"] == "silence_not_confirmed"
     body["acknowledged_silenced_speech"] = [crossing.id]
     assert _marcar(client, piloto, ids, status=422, **body)["detail"]["code"] == "note_required"
-    mark = _marcar(client, piloto, ids, note="a fala fica inteira na parte 2", **body)
+    mark = _marcar(client, piloto, ids, note="a fala fica fora desta parte", **body)
     assert mark["current"] and "original em silêncio a partir de 4,2" in mark["label"]
     assert mark["segment"]["silenced_speech"][0]["id"] == crossing.id
     assert mark["actor"] == "Revisor de teste" and mark["actor_kind"] in ("human", "agent")
@@ -158,7 +160,7 @@ def test_fala_que_atravessa_o_fim_fica_fora_com_silencio_confirmado(client, db, 
         row = conn.execute(
             "SELECT summary, actor, details_json FROM history WHERE subject_id = ?", (mark["id"],)
         ).fetchone()
-    assert "motivo: a fala fica inteira na parte 2" in row["summary"] and row["actor"] == "Revisor de teste"
+    assert "motivo: a fala fica fora desta parte" in row["summary"] and row["actor"] == "Revisor de teste"
     assert json.loads(row["details_json"])["segment"]["tail_silence_from_us"] == CRUZA
 
 
@@ -182,6 +184,71 @@ def test_fala_que_comeca_antes_do_trecho_bloqueia(client, db, store, piloto) -> 
     assert check["codes"] == ["speech_cut_start"] and "cortada no começo" in check["blockers"][0]
     adaptation = _conferir(client, piloto, _ids(db, store, piloto, 2), audio_mode="adaptation")
     assert "speech_cut_start" not in adaptation["codes"]  # sem áudio original, a borda não corta fala
+
+
+# ---------------------------------------------------------------- modo de áudio (revisão Codex, P3) e MCP (P1)
+
+
+def test_adaptacao_sem_audio_da_adaptacao_nao_confere_nem_marca(client, db, store, piloto) -> None:  # noqa: F811
+    _cenas(client, db, store, piloto, 1, 2)  # imagens: sem áudio de clipe
+    _aprovar_falas(db, store, piloto, 16_500_000)
+    ids = _ids(db, store, piloto, 1, 2)
+    assert _conferir(client, piloto, ids)["ok"]  # controle: com o original, imagem basta
+    check = _conferir(client, piloto, ids, audio_mode="adaptation")
+    assert check["codes"] == ["no_adaptation_audio", "no_adaptation_audio"]
+    assert "Bloco 01" in check["blockers"][0] and "silêncio" in check["blockers"][0]
+    refused = _marcar(client, piloto, ids, status=422, audio_mode="adaptation")["detail"]
+    assert refused["code"] == "not_final" and "no_adaptation_audio" in refused["codes"]
+
+
+@needs_ffmpeg
+def test_dupla_voz_do_original_nao_bloqueia_a_adaptacao(client, db, store, piloto, tmp_path) -> None:  # noqa: F811
+    _approve_results(client, db, store, piloto, {1: _video(tmp_path, "b1.mp4", 5.5)})  # vídeo com áudio
+    (b1,) = _ids(db, store, piloto, 1)
+    r = client.put(f"/api/projects/{piloto}/timeline/blocks/{b1}/audio", json={"policy": "generated"})
+    assert r.status_code == 200, r.text
+    assert any(i["kind"] == "double_voice" for i in linha(client, piloto)["issues"])
+    _aprovar_falas(db, store, piloto, 5_500_000)
+    original = _conferir(client, piloto, [b1], tail_silence_from_us=CRUZA)
+    assert original["codes"] == ["double_voice"]  # controle: com o original somado, continua bloqueando
+    check = _conferir(client, piloto, [b1], audio_mode="adaptation")
+    assert check["ok"] and check["codes"] == []
+    mark = _marcar(client, piloto, [b1], audio_mode="adaptation")
+    assert mark["kind"] == "segment_final" and mark["audio_mode"] == "adaptation" and mark["current"]
+    assert segment_final.segment_export_eligibility(db, store, piloto, mark["id"]).ok
+    r = client.post(
+        f"/api/projects/{piloto}/assembly/segment-final-mp4",
+        json={"final_id": mark["id"], "expected_snapshot_sha256": mark["snapshot_sha256"]},
+    )
+    assert r.status_code == 202, r.text
+    assert jobs.get_job(db, r.json()["job_id"]).params["audio_mode"] == "adaptation"
+
+
+def test_mcp_check_segment_so_le(settings, db, store, piloto) -> None:  # noqa: F811
+    _cenas(TestClient(create_app(settings), base_url=BASE), db, store, piloto, 1)
+    _aprovar_falas(db, store, piloto, CRUZA)
+    (b1,) = _ids(db, store, piloto, 1)
+    server = build_server(settings, db=db, store=store)
+
+    async def go():
+        from mcp import Client  # noqa: PLC0415
+
+        async with Client(server) as mcp:
+            tools = {t.name: t for t in (await mcp.list_tools()).tools}
+            result = await mcp.call_tool(
+                "check_segment", {"project_id": piloto, "block_ids": [b1], "tail_silence_from_us": CRUZA}
+            )
+            return tools, result
+
+    with db.read() as conn:
+        before = conn.execute("SELECT COUNT(*) FROM assembly_outputs").fetchone()[0]
+    tools, result = asyncio.run(go())
+    assert "check_segment_final" not in tools and tools["check_segment"].annotations.read_only_hint is True
+    assert not result.is_error, result.content
+    check = result.structured_content["check"]
+    assert check["ok"] and check["silenced_speech"][0]["start_us"] == CRUZA
+    with db.read() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM assembly_outputs").fetchone()[0] == before
 
 
 # ---------------------------------------------------------------- snapshot do trecho

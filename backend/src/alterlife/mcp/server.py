@@ -676,25 +676,27 @@ def build_server(
                 "Este MCP não renderiza, não decide e não marca final. Decidir por bloco, gravar ou desfazer corte e "
                 "volume por cena, marcar final (do projeto ou de um trecho), exportar o MP4 e medir de novo exigem a "
                 "interface ou a instância de agente do estúdio (REST, actor_kind = agent); check_clip_edit e "
-                "check_segment_final só conferem."
+                "check_segment só conferem."
             ),
             "note": DATA_NOTE,
         }
 
     @server.tool(
-        title="Conferir final de um trecho",
+        title="Conferir um trecho para a entrega",
         description=(
-            "Projeto com vídeo (adaptação): confere, SEM GRAVAR, o final de um trecho de blocos vizinhos (block_ids "
-            "em ordem, sem buraco). Devolve os bloqueios só do trecho (conflitos dos blocos dele, falas ouvidas nele "
-            "não aprovadas), as falas que atravessam o começo ou o fim (modo original: sairiam cortadas), a sugestão "
-            "de silêncio do original no fim (tail_silence_from_us, dentro do último bloco: a fala que começa ali fica "
-            "para o trecho seguinte), as falas que ficariam fora com o silêncio pedido, o snapshot do trecho e a "
-            "marcação e o MP4 deste trecho, se houver. Marcar e exportar ficam na interface ou na instância de agente "
-            "(REST), com as falas que ficam fora confirmadas e o motivo."
+            "Projeto com vídeo (adaptação): confere, SEM GRAVAR, se um trecho de blocos vizinhos (block_ids em ordem, "
+            "sem buraco) pode ser marcado como entrega do trecho. Devolve os bloqueios só do trecho, no modo de áudio "
+            "pedido (conflitos dos blocos dele, falas ouvidas nele não aprovadas, bloco sem áudio da adaptação no "
+            "modo adaptation), as falas que atravessam o começo ou o fim (modo original: sairiam cortadas), a "
+            "sugestão de silêncio do original no fim (tail_silence_from_us, dentro do último bloco: a fala que começa "
+            "ali fica fora DESTE trecho; o começo do trecho seguinte ainda não a recupera), as falas que ficariam "
+            "fora com o silêncio pedido, o snapshot do trecho e a marcação e o MP4 deste trecho, se houver. Marcar e "
+            "exportar ficam na interface ou na instância de agente (REST), com as falas que ficam fora confirmadas e "
+            "o motivo."
         ),
         annotations=READ_ONLY,
     )
-    def check_segment_final(
+    def check_segment(
         project_id: str,
         block_ids: Annotated[list[str], Field(min_length=1, max_length=500)],
         audio_mode: Annotated[str, Field(description="original (padrão) ou adaptation.")] = "original",
@@ -1287,7 +1289,7 @@ TOOL_NAMES = (
     "list_direction_notes",
     "get_assembly",
     "check_clip_edit",
-    "check_segment_final",
+    "check_segment",
     "get_job",
     "list_jobs",
     "propose_storyboard_patch",
