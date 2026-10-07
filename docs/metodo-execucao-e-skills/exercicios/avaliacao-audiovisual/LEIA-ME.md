@@ -16,6 +16,7 @@ Registro: `docs/metodo-execucao-e-skills/projetos/avaliacao-audiovisual-regua-e-
 | `esquema-leitura-cena-v1.json`, `esquema-leitura-montagem-v1.json` | JSON Schema da saída | não (o formato vai dentro do prompt) |
 | `exemplos/exemplo-sintetico-cena-v1.json` | Saída sintética que valida no esquema | não |
 | `gabarito-avaliacao-audiovisual-piloto-v1.json` | **Gabarito v1**, congelado antes de qualquer leitor | **nunca** |
+| `gabarito-avaliacao-audiovisual-piloto-v2.json` | **Gabarito v2** (07/10): v1 + escuta de Coletex e porta da C08; vigente para pontuar | **nunca** |
 | `regras-correspondencia-v1.md` | Como pontuar, commitado com o gabarito | **nunca** |
 | `mapa-neutro-v1.json` (passo 3) | Id neutro → resultado | **nunca** |
 | `gabarito-sinteticos-v1.json` (passo 3) | Gabarito dos casos `Y..` | **nunca** |
