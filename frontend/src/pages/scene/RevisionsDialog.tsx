@@ -5,7 +5,7 @@ import { History, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { api, errorMessage } from "../../api/client";
 import type { FlowExport, PromptRevisionEntry } from "../../api/types";
-import { CHANGE_KINDS, FIELD_LABELS } from "../../lib/labels";
+import { CHANGE_KINDS, FIELD_LABELS, PROMPT_CHANGE_KINDS } from "../../lib/labels";
 import { formatDateTime } from "../../lib/time";
 import { cx } from "../../components/ui";
 import { scenePacks } from "./sceneLogic";
@@ -101,7 +101,7 @@ export function RevisionsDialog({
               <li key={r.revision} className={cx("ws-rev", r.revision === revision && "ws-rev--current")}>
                 <div className="ws-rev__head">
                   <span>
-                    Revisão {r.revision} {r.revision === revision ? "(atual)" : ""} · {CHANGE_KINDS[r.change_kind] ?? r.change_kind}
+                    Revisão {r.revision} {r.revision === revision ? "(atual)" : ""} · {PROMPT_CHANGE_KINDS[r.change_kind] ?? CHANGE_KINDS[r.change_kind] ?? r.change_kind}
                   </span>
                   <span className="ws-meta-note">{formatDateTime(r.created_at)}</span>
                 </div>

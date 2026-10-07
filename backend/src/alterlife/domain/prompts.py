@@ -246,6 +246,54 @@ class VideoReferencesUpdate(BaseModel):
     )
 
 
+class VideoReferencesDefaultApply(BaseModel):
+    """Aplica a escolha padrão das imagens do vídeo (regra do agente) numa cena SEM escolha. Revisão nova, rascunho."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    expected_revision: int = Field(ge=1)
+    model: str = Field(
+        description="Modelo de vídeo (chave de /api/flow/capabilities, ex.: video-omni): o confirmado dele é o "
+        "limite, contando o Quadro A."
+    )
+
+
+class VideoReferenceCandidate(BaseModel):
+    reference_id: str
+    entity_id: str
+    entity_name: str
+    role_label: str
+    reason: str = Field(description="Por que a regra a escolhe (ex.: essencial com imagem da própria aparência).")
+
+
+class VideoReferenceDefault(BaseModel):
+    """Escolha padrão PROPOSTA (regra do agente) para uma cena sem escolha das imagens do vídeo. Não vale até ser
+    aplicada; aplicada, vira revisão em rascunho com autor “regra do agente”."""
+
+    rule: str
+    rule_label: str
+    candidates: list[VideoReferenceCandidate] = Field(
+        default_factory=list, description="Em ordem, sem corte; o limite do modelo vale ao aplicar."
+    )
+    pending: list[str] = Field(
+        default_factory=list, description="Essenciais sem imagem utilizável (vão só pelo texto e pelo Quadro A)."
+    )
+
+
+class VideoReferenceChoice(BaseModel):
+    """De onde veio a escolha das imagens do vídeo em vigor nesta revisão."""
+
+    origin: Literal["manual", "regra_padrao"] = Field(
+        description="manual: escolhida por alguém na cena; regra_padrao: escolha padrão aplicada (regra do agente)."
+    )
+    actor: str
+    revision: int | None = Field(default=None, description="Revisão do roteiro que gravou a escolha.")
+    at: str | None = None
+    requested_by: str | None = Field(default=None, description="Regra padrão: quem pediu a aplicação.")
+    requested_by_kind: str | None = None
+    reasons: list[str] = Field(default_factory=list, description="Regra padrão: o motivo de cada imagem e o que ficou fora.")
+
+
 class EssentialsUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -303,6 +351,15 @@ class PromptView(BaseModel):
         default_factory=list,
         description="Imagens escolhidas para o vídeo que deixaram de existir ou de ser utilizáveis (com o motivo): "
         "revise a escolha na tela da cena antes do pacote de vídeo.",
+    )
+    video_reference_choice: VideoReferenceChoice | None = Field(
+        default=None,
+        description="Origem da escolha das imagens do vídeo (pessoa ou regra do agente); null = cena sem escolha "
+        "(em Elementos o pacote leva só o Quadro A).",
+    )
+    video_reference_default: VideoReferenceDefault | None = Field(
+        default=None,
+        description="Cena sem escolha: a escolha padrão proposta (regra do agente), para aplicar explicitamente.",
     )
     essential_entity_ids: list[str] = Field(default_factory=list, description="Itens essenciais desta cena.")
     missing_essentials: list[str] = Field(

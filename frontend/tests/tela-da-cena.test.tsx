@@ -249,4 +249,45 @@ describe("vídeo em Elementos na tela da cena (04/10/2026)", () => {
     expect(screen.getByTestId("scene-video-pinned")).toHaveTextContent("Quadro inicial fixado: pacote 69fb5e/B07 · provisorio por Coletex");
     expect(screen.getByTestId("scene-video-text-changes")).toHaveTextContent("Abertura de Elementos");
   });
+
+  it("cena sem escolha: mostra que vai só o Quadro A e aplica a escolha padrão como regra do agente (F2-21)", async () => {
+    const user = userEvent.setup();
+    const proposal = {
+      rule: "essenciais-v1", rule_label: "Escolha padrão (regra do agente): essenciais…",
+      candidates: [
+        { reference_id: "ref-alba", entity_id: "alba", entity_name: "Alba (lichia)", role_label: "Personagem essencial: Alba", reason: "essencial com imagem da própria aparência" },
+        { reference_id: "ref-luna", entity_id: "luna", entity_name: "Luna (jabuticaba)", role_label: "Apoio de identidade: Luna", reason: "essencial só com a imagem principal (apoio de identidade)" },
+      ],
+      pending: ["“Rei” é essencial e não tem imagem utilizável nesta cena: vai só pelo texto (e pelo Quadro A)."],
+    };
+    const noChoice = { ...withDeps, dependencies: { ...withDeps.dependencies, video_reference_ids: null }, video_reference_choice: null, video_reference_default: proposal } as unknown as PromptView;
+    const applied = {
+      ...withDeps, revision: 7, dependencies: { ...withDeps.dependencies, video_reference_ids: ["ref-alba"] }, video_reference_default: null,
+      video_reference_choice: { origin: "regra_padrao", actor: "regra do agente (escolha padrão)", revision: 7, at: "t", requested_by: "Coletex", requested_by_kind: "human",
+        reasons: ["Alba (lichia): essencial com imagem da própria aparência", "“Luna (jabuticaba)” ficou fora pelo limite de Vídeo — Omni 1.1 Flash (2 no total, com o Quadro A)."] },
+    } as unknown as PromptView; // prettier-ignore
+    setup(scene({ next: null, production: "pacote_pronto", blocker: null }));
+    const board = vi.spyOn(api, "promptsBoard").mockResolvedValue({ project_id: PROJECT, entries: [{ ...entry, prompt: noChoice }], counts: {}, without_prompt: 0, pending_proposals: 0, orphans: [] } as unknown as PromptsBoard);
+    vi.spyOn(api, "listResults").mockResolvedValue([startFrame] as never);
+    vi.spyOn(api, "listFlowExports").mockResolvedValue([videoPack] as never);
+    vi.spyOn(api, "flowCapabilities").mockResolvedValue([
+      { key: "video-omni", operation: "video", label: "Vídeo — Omni 1.1 Flash", confirmed_references: 2, flow_label: "Omni 1.1 Flash", durations_s: [4], costs_720p: { "4": 7 } },
+    ] as never);
+    const apply = vi.spyOn(api, "applyDefaultVideoReferences").mockImplementation(async () => {
+      board.mockResolvedValue({ project_id: PROJECT, entries: [{ ...entry, prompt: applied }], counts: {}, without_prompt: 0, pending_proposals: 0, orphans: [] } as unknown as PromptsBoard);
+      return applied;
+    });
+    renderApp(<ScenePage projectId={PROJECT} blockId={B7} />);
+    const box = await screen.findByTestId("scene-video-refs-default");
+    expect(box).toHaveTextContent("Sem escolha das imagens do vídeo: o pacote em Elementos leva só o Quadro A");
+    expect(box).toHaveTextContent("Alba (lichia) — essencial com imagem da própria aparência");
+    expect(box).toHaveTextContent("Luna (jabuticaba) — essencial só com a imagem principal (apoio de identidade) (fica fora pelo limite do Omni 1.1 Flash)");
+    expect(within(box).getByTestId("scene-video-refs-default-pending")).toHaveTextContent("“Rei” é essencial");
+    await user.click(within(box).getByRole("button", { name: "Aplicar escolha padrão" }));
+    await waitFor(() => expect(apply).toHaveBeenCalledWith("p7", 6, "video-omni"));
+    const rule = await screen.findByTestId("scene-video-refs-rule");
+    expect(rule).toHaveTextContent("Escolha padrão (regra do agente, não escolha humana), aplicada a pedido de Coletex na revisão 7.");
+    expect(rule).toHaveTextContent("ficou fora pelo limite");
+    expect(screen.queryByTestId("scene-video-refs-default")).not.toBeInTheDocument();
+  });
 });

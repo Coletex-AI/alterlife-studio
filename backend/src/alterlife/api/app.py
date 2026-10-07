@@ -19,7 +19,7 @@ import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 from urllib.parse import unquote
 
 from fastapi import FastAPI, Query, Request, Response
@@ -182,6 +182,7 @@ from ..domain.narrative import (
 from ..domain.production import (
     FlowExportCreate,
     FlowExportView,
+    FlowPackageCheck,
     GenerationResultView,
     ResultAssign,
     ResultDecision,
@@ -204,6 +205,7 @@ from ..domain.prompts import (
     ProposalAccept,
     ProposalImportResult,
     ProposalView,
+    VideoReferencesDefaultApply,
     VideoReferencesUpdate,
 )
 from ..domain.sounds import (
@@ -242,7 +244,7 @@ from ..narrative.prompt_proposals import ReadingPromptsRequest, ReadingPromptsRe
 from ..narrative.titles import TitleProposal, TitlesApply, TitlesApplyResult
 from ..pipeline import service as pipeline
 from ..pipeline.service import PipelineRun, PipelineRunResult, PipelineView
-from ..production import asset_queue, bridge, flow, flow_media, flow_occurrences
+from ..production import asset_queue, bridge, flow, flow_media, flow_occurrences, package_check
 from ..production import inspection as flow_inspection
 from ..production import queue as flow_queue
 from ..production.playwright_bridge import _playwright_available, find_chrome, get_flow_pages
@@ -1806,6 +1808,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return prompts.set_video_references(db, prompt_id, body, actor)
 
     @app.post(
+        "/api/prompts/{prompt_id}/video-references/default", tags=["prompts"], response_model=PromptView,
+        operation_id="apply_default_video_references", responses=ERRORS,
+        summary="Cena sem escolha: aplica a escolha padrão das imagens do vídeo (regra do agente; essenciais até o "
+        "limite do modelo); nova revisão em rascunho; nunca troca escolha existente",
+    )  # fmt: skip
+    def prompt_video_references_default(prompt_id: str, body: VideoReferencesDefaultApply) -> PromptView:
+        return prompts.apply_default_video_references(db, prompt_id, body, actor, settings.reviewer_kind)
+
+    @app.post(
         "/api/prompts/{prompt_id}/refresh",
         tags=["prompts"],
         response_model=PromptView,
@@ -2282,6 +2293,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def download_flow_export(export_id: str) -> FileResponse:
         path, name = flow.flow_export_file(db, store, export_id)
         return FileResponse(path, media_type="application/zip", filename=name)
+
+    @app.get(
+        "/api/flow-exports/{export_id}/check", tags=["produção"], response_model=FlowPackageCheck,
+        operation_id="check_flow_export", responses=ERRORS,
+        summary="Confere o pacote de vídeo contra o roteiro aprovado, pelo texto exato do zip: linhas de direção, "
+        "modo, imagens (ids e SHA), duração e escolha das imagens (ok/falta/diverge). Só leitura",
+    )  # fmt: skip
+    def check_flow_export(
+        export_id: str, item_code: str | None = None, video_mode: Literal["Elementos", "Frames"] | None = None
+    ) -> FlowPackageCheck:
+        return package_check.check_flow_export(db, store, export_id, item_code, video_mode)
 
     @app.get(
         "/api/projects/{project_id}/flow-media", tags=["produção"], response_model=list[FlowMediaView],

@@ -503,6 +503,7 @@ export function ScenePage({ projectId, blockId }: { projectId: string; blockId?:
             startApproved={startApproved}
             confirmed={omni?.confirmed_references ?? null}
             model={omni?.flow_label ?? "Omni 1.1 Flash"}
+            modelKey={omni?.key ?? "video-omni"}
             onChanged={afterChange}
           />
           {!results.data || !exports.data ? (

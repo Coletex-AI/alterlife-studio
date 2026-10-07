@@ -121,6 +121,11 @@ class FlowExportItem(BaseModel):
         description="Transformações registradas do texto aprovado para este pacote (ex.: vídeo em Elementos — "
         "abertura aprovada; declarações de apoio retiradas porque a imagem não vai anexada).",
     )
+    video_reference_choice: dict | None = Field(
+        default=None,
+        description="Elementos: de onde veio a escolha das imagens do vídeo (manual ou regra padrão do agente, quem, "
+        "revisão e motivos). null = sem escolha (só o Quadro A) ou outro tipo de pacote.",
+    )
 
 
 class SkippedBlock(BaseModel):
@@ -166,6 +171,47 @@ class FlowExportView(BaseModel):
         description="pacote: escolhido ao montar; fila: pacotes anteriores, pelo modo das filas; filas_divergentes e "
         "sem_registro: pacotes anteriores sem modo único — sinalizados.",
     )
+
+
+CheckStatus = Literal["ok", "falta", "diverge"]
+
+
+class PackageCheckEntry(BaseModel):
+    """Um item conferido do pacote, com o trecho exato esperado e o encontrado."""
+
+    key: str
+    label: str
+    status: CheckStatus
+    expected: str | None = None
+    found: str | None = None
+    detail: str = ""
+
+
+class PackageItemCheck(BaseModel):
+    item_code: str
+    file_prefix: str
+    block_position: int
+    prompt_id: str
+    prompt_revision: int
+    status: CheckStatus = Field(description="O pior dos itens: diverge > falta > ok.")
+    entries: list[PackageCheckEntry]
+    warnings: list[str] = Field(
+        default_factory=list, description="Avisos do pacote para este item, como estão no manifesto."
+    )
+
+
+class FlowPackageCheck(BaseModel):
+    """Conferência de um pacote de VÍDEO exportado contra o roteiro aprovado, pelo texto exato do zip (o que vai ao
+    Flow). Só leitura: não grava, não gera, não envia."""
+
+    export_id: str
+    code: str
+    video_mode: str | None
+    flow_model: str | None
+    package_sha256: str
+    package_file: CheckStatus = Field(description="O zip existe e o SHA-256 confere com o registrado.")
+    status: CheckStatus
+    items: list[PackageItemCheck]
 
 
 class FlowExportCreate(BaseModel):

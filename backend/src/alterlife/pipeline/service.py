@@ -905,6 +905,12 @@ def build_pipeline(db: Database, store: MediaStore, project_id: str) -> Pipeline
                 p_warn.append(
                     "Essenciais sem imagem (vão só pelo texto): " + ", ".join(prompt.missing_essentials)
                 )
+            default = prompt.video_reference_default
+            if default is not None and default.candidates:
+                p_warn.append(
+                    "Imagens do vídeo sem escolha: em Elementos vai só o Quadro A. Escolha padrão disponível (regra do "
+                    "agente): " + ", ".join(c.entity_name for c in default.candidates) + "."
+                )
         kinds = {b.kind for b in prompt.blockers} if prompt else set()
         needs_reading = prompt is not None and (
             bool(prompt.reading_notice) or bool(prompt.technical_markers) or not prompt.fields.action.strip()
