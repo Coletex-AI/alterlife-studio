@@ -44,6 +44,38 @@ dispositivo registrados como limitações).
 
 ## Etapa atual
 
+### Avaliação audiovisual (P56): plano da régua, do gabarito e do ensaio cego — 06/10/2026 (Claude Terminal)
+
+Encaminhamento: `entrega-claude/RETOMADA-CLAUDE-TERMINAL-AVALIACAO-AUDIOVISUAL-2026-10-06.md`. **Só plano**, num commit
+documental local, sem implementação. Plano em
+[`planejamento/plano-avaliacao-audiovisual-regua-2026-10-06.md`](planejamento/plano-avaliacao-audiovisual-regua-2026-10-06.md);
+registro em `metodo-execucao-e-skills/projetos/avaliacao-audiovisual-regua-e-ensaio.md`.
+
+- **Régua:** oito frentes, cada uma com a cobertura mínima para afirmar “coerente”; estados coerente / divergência
+  comprovada / suspeita / não avaliável; achado com esperado → observado → trecho → fontes → evidência → certeza →
+  impacto → correção. Separa corrigir, ressalva aceitável e escolha criativa.
+- **Gabarito do piloto:** só com evidência existente, marcando quem confirmou cada fato (Coletex, Codex/orquestrador,
+  executor ou não verificado).
+  - Defeitos conhecidos: C08 `ebdedf8d`, C10 `2fa502d4` (continua sem decisão), C11 `fbd684b0` (só relato do
+    executor) e `28116cdf` (mesmo arquivo da `2fa502d4`, testado na conferência técnica).
+  - Ressalvas das 12 finais; controles por frente, porque nenhuma cena está sem ressalva.
+  - Fala só C04 e C07 como gabarito.
+- **Ensaio cego:**
+  - o leitor nunca é esta sessão;
+  - Claude numa instância nova em `--restricted`, só `Read`, sem MCP, fora da pasta do projeto, com teste de fuga;
+  - Whisper local; Gemini API e Gemini 3.8 do OMP dependem de decisão;
+  - um fator por vez, com repetição da base para medir variação.
+- **Decisões para Coletex:** D-1 a D-7. Recomendado:
+  - Claude isolado: sim;
+  - Gemini API: até 35 chamadas, custo esperado abaixo de US$ 1 a 3;
+  - OMP: adiar;
+  - escuta das quatro provisórias: sim;
+  - porta da C08 localizada: sim;
+  - sintéticos: sim.
+- Conferido só em leitura: v35, os 16 vídeos e os finais. Catálogo de 12 casos intocado (`6ba0fb52…`). Nada mudou no
+  piloto: aprovações, ressalvas, C01/C06/C11/C12 provisórias, 132 créditos.
+- Sem API, geração, Flow, código, migração ou push. **Próximo:** revisão do orquestrador e decisões de Coletex.
+
 ### Piloto “O bolo da mãe”: montagem alternativa (59,67 s) é a final atual no principal — 06/10/2026 (Claude Terminal)
 
 Alternativa feita antes só numa cópia (8797, proposta do agente; `pesquisa/montagem-alternativa-piloto-2026-10-06/`,

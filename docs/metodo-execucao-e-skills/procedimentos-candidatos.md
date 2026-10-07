@@ -33,3 +33,13 @@ P-E pode aproveitar os casos de envio real, reuso e procura sem reenvio, mas a a
   fixos.
 - **GENAI-V1:** as dez skills são referências a avaliar, não método aprovado.
 - **Validação por meio:** MCP e interface são validados separadamente.
+
+## Complemento de 06/10 — P-H: régua e ensaio cego planejados
+
+O plano `docs/planejamento/plano-avaliacao-audiovisual-regua-2026-10-06.md` define:
+- a régua: oito frentes com cobertura mínima, quatro estados, campos obrigatórios e classes de impacto;
+- um gabarito do piloto só com evidência existente e quem confirmou cada fato;
+- o ensaio cego de leitores, com isolamento, um fator por vez e métricas.
+
+[Registro](projetos/avaliacao-audiovisual-regua-e-ensaio.md). P-H continua **candidato em consolidação**. Nenhuma
+rodada executada, nenhuma skill criada; a linha da tabela acima não muda.
