@@ -55,7 +55,7 @@ from ..prompts.flow_refs import (
     support_lines,
     video_selection,
 )
-from ..prompts.service import prompt_view_in, prompts_board
+from ..prompts.service import prompt_view_in, prompt_view_shared, prompts_board
 from ..storage.database import Database, dumps, utc_now
 from ..storage.history import record_history
 from ..storage.media import MediaStore, UnsafePath
@@ -842,7 +842,7 @@ def create_flow_export(
         return view
 
 
-def _mark_stale(conn: sqlite3.Connection, view: FlowExportView) -> FlowExportView:
+def _mark_stale(conn: sqlite3.Connection, view: FlowExportView, contexts: dict | None = None) -> FlowExportView:
     """Item cujo prompt mudou (outra revisão) ou não está mais aprovado desde a exportação, ou cujo quadro fixado
     deixou de ser o aprovado (o pacote guarda o que fixou; nada é trocado em silêncio)."""
     from .queue_sources import approved_frame  # noqa: PLC0415 - evita ciclo
@@ -878,7 +878,11 @@ def _mark_stale(conn: sqlite3.Connection, view: FlowExportView) -> FlowExportVie
             or approved["subject_revision"] != item.prompt_revision
         ):
             item.stale_reason = "o prompt perdeu a aprovação depois da exportação"
-        elif prompt_view_in(conn, item.prompt_id).review.state == ReviewState.STALE:
+        elif (
+            prompt_view_in(conn, item.prompt_id)
+            if contexts is None
+            else prompt_view_shared(conn, item.prompt_id, contexts)
+        ).review.state == ReviewState.STALE:
             item.stale_reason = (
                 "o prompt ficou desatualizado depois da exportação (mudou a cena, uma ficha ou uma aparência de que "
                 "ele depende): atualize, aprove e exporte de novo"
@@ -893,7 +897,8 @@ def list_flow_exports(db: Database, project_id: str) -> list[FlowExportView]:
             "SELECT * FROM flow_exports WHERE project_id = ? ORDER BY created_at DESC, rowid DESC",
             (project_id,),
         ).fetchall()
-        views = [_mark_stale(conn, _export_view(row)) for row in rows]
+        contexts: dict = {}  # um contexto de prompt por projeto para a listagem inteira (P64)
+        views = [_mark_stale(conn, _export_view(row), contexts) for row in rows]
         codes = {v.id: v.code for v in views}
         for v in views:
             v.superseded_by_code = codes.get(v.superseded_by or "")
@@ -937,13 +942,19 @@ def _item(conn: sqlite3.Connection, export_id: str | None, item_code: str | None
     ).fetchone()
 
 
-def _stale(conn: sqlite3.Connection, item: sqlite3.Row | None, positions: dict[str, int]) -> str | None:
+def _stale(
+    conn: sqlite3.Connection, item: sqlite3.Row | None, positions: dict[str, int], contexts: dict | None = None
+) -> str | None:
     if item is None:
         return None
     if item["block_id"] not in positions:
         return "O bloco deste item não existe mais (foi unido ou removido)."
     try:
-        prompt = prompt_view_in(conn, item["prompt_id"])
+        prompt = (
+            prompt_view_in(conn, item["prompt_id"])
+            if contexts is None
+            else prompt_view_shared(conn, item["prompt_id"], contexts)
+        )
     except DomainError:
         return "O prompt deste item não existe mais."
     if prompt.revision != item["prompt_revision"]:
@@ -1055,7 +1066,7 @@ def _stages(
 
 
 def _result_view(
-    conn: sqlite3.Connection, row: sqlite3.Row, positions: dict[str, int]
+    conn: sqlite3.Connection, row: sqlite3.Row, positions: dict[str, int], contexts: dict | None = None
 ) -> GenerationResultView:
     item = _item(conn, row["export_id"], row["item_code"])
     block_id = item["block_id"] if item else None
@@ -1068,7 +1079,7 @@ def _result_view(
             "AND COALESCE(e.frame, '') = ?",
             (block_id, row["id"], item["export_frame"] or ""),
         ).fetchone()[0]
-    stale = _stale(conn, item, positions)
+    stale = _stale(conn, item, positions, contexts)
     planned = item["planned_duration_us"] if item else None
     delta = row["duration_us"] - planned if planned is not None and row["duration_us"] is not None else None
     return GenerationResultView(
@@ -1128,7 +1139,8 @@ def list_results(db: Database, project_id: str) -> list[GenerationResultView]:
         rows = conn.execute(
             "SELECT * FROM generation_results WHERE project_id = ? ORDER BY created_at, rowid", (project_id,)
         ).fetchall()
-        return [_result_view(conn, row, positions) for row in rows]
+        contexts: dict = {}  # um contexto de prompt por projeto para a listagem inteira (P64)
+        return [_result_view(conn, row, positions, contexts) for row in rows]
 
 
 def get_result(db: Database, result_id: str) -> GenerationResultView:

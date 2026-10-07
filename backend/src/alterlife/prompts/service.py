@@ -810,6 +810,15 @@ def prompt_view_in(conn: sqlite3.Connection, prompt_id: str, ctx: _Context | Non
     )
 
 
+def prompt_view_shared(conn: sqlite3.Connection, prompt_id: str, contexts: dict[str, _Context]) -> PromptView:
+    """Igual a prompt_view_in, reaproveitando o contexto do projeto entre várias chamadas na mesma conexão (como o
+    painel já faz com todos os blocos). As listagens de pacotes e resultados conferem um prompt por item (P64)."""
+    project_id = _prompt_row(conn, prompt_id)["project_id"]
+    if project_id not in contexts:
+        contexts[project_id] = _context(conn, project_id)
+    return prompt_view_in(conn, prompt_id, contexts[project_id])
+
+
 def _with_reading(conn: sqlite3.Connection, view: PromptView) -> PromptView:
     from ..adaptation.service import original_doubts  # noqa: PLC0415 - evita ciclo de importação
     from ..domain.flow_capabilities import CAPABILITIES  # noqa: PLC0415

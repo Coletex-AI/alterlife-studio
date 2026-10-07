@@ -15,6 +15,7 @@
 
 from __future__ import annotations
 
+import functools
 import json
 import re
 import sqlite3
@@ -204,6 +205,12 @@ def _pattern(term: str) -> re.Pattern:
 
 def adapt_text(text: str, glossary: list[tuple[str, str]]) -> str:
     """Troca os termos do original pelos equivalentes (do mais longo ao mais curto; mantém a maiúscula inicial)."""
+    # Função pura do texto e do glossário, chamada milhares de vezes por abertura da Cena (P64): memorizada.
+    return _adapt_text(text, tuple((g[0], g[1]) for g in glossary))
+
+
+@functools.lru_cache(maxsize=4096)
+def _adapt_text(text: str, glossary: tuple[tuple[str, str], ...]) -> str:
     for original, replacement in sorted(glossary, key=lambda g: -len(g[0])):
         if not replacement:
             continue
@@ -259,18 +266,27 @@ def production_titles(conn: sqlite3.Connection, project_id: str, titles: dict[st
 
 def original_traces(text: str, adaptation: Adaptation) -> list[tuple[str, str]]:
     """Termos do original que ainda aparecem no texto (termo, como a adaptação chama)."""
+    # Função pura do texto e da adaptação: a abertura da Cena a chama várias vezes por cena com os mesmos dados
+    # (P64), então o resultado é memorizado pela chave completa (texto, nomes, termos vigiados).
+    return list(
+        _original_traces(text, tuple(sorted(adaptation.names.values())), tuple(adaptation.watch))
+    )
+
+
+@functools.lru_cache(maxsize=1024)
+def _original_traces(
+    text: str, names: tuple[str, ...], watch: tuple[tuple[str, str], ...]
+) -> tuple[tuple[str, str], ...]:
     # O que já é da adaptação (nomes novos e equivalentes) não conta como resto do original: “vassoura de palha” não
     # acusa “vassoura”. Do termo mais longo ao mais curto, cada trecho achado sai antes de procurar o próximo.
-    for own in sorted(
-        {*adaptation.names.values(), *(r for _t, r in adaptation.watch if r)}, key=len, reverse=True
-    ):
+    for own in sorted({*names, *(r for _t, r in watch if r)}, key=len, reverse=True):
         text = _pattern(own).sub(" ", text)
     found: dict[str, tuple[str, str]] = {}
-    for term, replacement in sorted(adaptation.watch, key=lambda w: -len(w[0])):
+    for term, replacement in sorted(watch, key=lambda w: -len(w[0])):
         if term and norm(term) not in found and _pattern(term).search(text):
             found[norm(term)] = (term, replacement)
             text = _pattern(term).sub(" ", text)
-    return list(found.values())
+    return tuple(found.values())
 
 
 # --------------------------------------------------------------------------------------------------------------- papéis

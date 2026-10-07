@@ -700,8 +700,8 @@ def build_pipeline(db: Database, store: MediaStore, project_id: str) -> Pipeline
     view = narrative_view(db, project_id)
     titles = {t.block_id: t for t in title_proposals(db, project_id)}
     plan = build_plan(db, store, project_id)
-    board = {e.block_id: e for e in prompts.prompts_board(db, project_id).entries}
-    board_all = prompts.prompts_board(db, project_id)
+    board_all = prompts.prompts_board(db, project_id)  # uma vez só (P64): era calculado duas vezes seguidas
+    board = {e.block_id: e for e in board_all.entries}
     styles = _approved_styles(board_all)
     proposals = prompt_proposals.list_proposals(db, project_id, status="pending")
     with db.read() as conn:
