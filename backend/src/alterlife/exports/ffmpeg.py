@@ -9,7 +9,9 @@ perfil (tamanho, qualidade e trilha). Só junta o que já existe e foi aprovado;
 - Som, modo ``adaptation``: **nenhum áudio original**; entra o áudio de cada vídeo gerado aprovado (a fala da
   adaptação; na obra autoral, o áudio de cada clipe), no tempo do seu bloco; bloco sem esse áudio fica em silêncio.
 - Trecho: a linha do tempo recebida já pode ser só de alguns blocos (tempos a partir de zero); o áudio original,
-  quando usado, é cortado a partir de ``source_offset_us``.
+  quando usado, é cortado a partir de ``source_offset_us``. Final de um trecho (F2-20): ``silence_after_us`` deixa o
+  áudio original em silêncio desse instante (tempo do trecho) até o fim — a fala que começa ali fica fora deste
+  trecho; o áudio liberado dos clipes não muda.
 - Perfil ``preview``: os argumentos de sempre (referência de ouro em ``tests/dados/previa_argumentos_ouro.json``).
   Perfil ``final``: lado menor 720 (9:16 → 720×1280), 30 fps, H.264 High CRF 18, AAC 192 kbps 48 kHz, ``+faststart``.
   Exportar em 720p não melhora fonte menor: ``upscaled_results`` diz quais clipes foram ampliados.
@@ -99,6 +101,7 @@ def montage_args(
     audio_mode: str = "original",
     source_offset_us: int = 0,
     profile: Profile = "preview",
+    silence_after_us: int | None = None,
     progress_file: Path | None = None,
 ) -> list[str]:
     """Argumentos do FFmpeg (sem shell). ``clip_files``: arquivo de cada resultado usado, pelo id."""
@@ -193,6 +196,8 @@ def montage_args(
             and c.status in USABLE_STATUSES
             and clip_files.get(c.result_id or "") is not None
         )
+        if silence_after_us is not None:
+            silence += f",volume=enable='gte(t,{_sec(silence_after_us)})':volume=0"
         chains.append(f"[{index}:a:0]{trim}aresample=48000,aformat=channel_layouts=stereo{silence}[orig]")
     else:  # sem áudio original (o vídeo não tem, modo adaptação ou obra autoral): base de silêncio na duração
         inputs.extend(["-f", "lavfi", "-t", total, "-i", "anullsrc=r=48000:cl=stereo"])
@@ -277,6 +282,7 @@ def render_montage(
     audio_mode: str = "original",
     source_offset_us: int = 0,
     profile: Profile = "preview",
+    silence_after_us: int | None = None,
     on_progress: Callable[[float], None] | None = None,
 ) -> Path:
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -284,6 +290,7 @@ def render_montage(
     args = montage_args(
         ffmpeg, timeline, source, source_has_audio, clip_files, size, out,
         audio_mode=audio_mode, source_offset_us=source_offset_us, profile=profile, progress_file=progress_file,
+        silence_after_us=silence_after_us,
     )  # fmt: skip
     timeout = max(300.0, timeline.duration_us / 1_000_000 * (40 if profile == "final" else 20))
     reader = (

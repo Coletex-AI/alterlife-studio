@@ -96,8 +96,12 @@ def assembly_snapshot(
             "state": s.review.state.value if hasattr(s.review.state, "value") else str(s.review.state),
             "decision_id": decision.id if decision is not None else None,
         })  # fmt: skip
+    return digest(doc), doc
+
+
+def digest(doc: dict[str, Any]) -> str:
     raw = json.dumps(doc, sort_keys=True, separators=(",", ":"), ensure_ascii=False, default=str)
-    return hashlib.sha256(raw.encode("utf-8")).hexdigest(), doc
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
 def provisional_blocks(doc: dict[str, Any]) -> list[int]:
@@ -118,3 +122,30 @@ def snapshot_of(
         script_revision=timeline.script_revision, junction_keys=[j.key for j in timeline.new_junctions],
         audio_mode=audio_mode,
     )  # fmt: skip
+
+
+def segment_snapshot(
+    conn: sqlite3.Connection,
+    ws: Workspace,
+    *,
+    clips: list[TimelineClip],
+    start_us: int,
+    end_us: int,
+    audio_mode: str,
+    tail_silence_from_us: int | None,
+) -> tuple[str, dict[str, Any]]:
+    """F2-20: snapshot do final de um trecho. O mesmo documento do projeto inteiro, só com os blocos do trecho (tempos
+    do vídeo original), as falas que tocam o trecho e o trecho em si (limites e silêncio no fim). Mudança fora do
+    trecho não o desatualiza; mudança dentro, sim."""
+    _, doc = assembly_snapshot(
+        conn, ws, clips=clips, duration_us=end_us - start_us, origin_kind="video", script_revision=None,
+        junction_keys=[], audio_mode=audio_mode,
+    )  # fmt: skip
+    doc["speech"] = [s for s in doc["speech"] if s["start_us"] < end_us and s["end_us"] > start_us]
+    doc["segment"] = {
+        "block_ids": [c.block_id for c in sorted(clips, key=lambda c: c.timeline_start_us)],
+        "start_us": start_us,
+        "end_us": end_us,
+        "tail_silence_from_us": tail_silence_from_us,
+    }
+    return digest(doc), doc

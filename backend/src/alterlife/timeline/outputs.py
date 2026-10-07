@@ -114,7 +114,7 @@ def save_output(
         sha = data_hash.hexdigest()
         size = file_path.stat().st_size
     if complete is None:
-        complete = timeline.complete if kind not in ("final", "final_mp4") else True
+        complete = timeline.complete if kind in ("preview", "capcut") else True
     with db.transaction() as conn:
         conn.execute(
             "INSERT INTO assembly_outputs (id, project_id, kind, complete, timeline_sha256, manifest_json, "
@@ -124,17 +124,40 @@ def save_output(
              size, job_id, actor, now, snapshot_sha256),
         )  # fmt: skip
         row = conn.execute("SELECT * FROM assembly_outputs WHERE id = ?", (output_id,)).fetchone()
-        view = output_view(row, timeline.timeline_sha256, timeline.speech_sha256, timeline.snapshots)
+        # F2-20: a saída de um trecho acabou de sair do snapshot do trecho de agora (não do projeto inteiro).
+        segment = manifest.get("segment") or {}
+        snapshots_now = (
+            {manifest.get("audio_mode") or "original": snapshot_sha256}
+            if kind in ("segment_final", "segment_final_mp4") and snapshot_sha256
+            else timeline.snapshots
+        )
+        view = output_view(row, timeline.timeline_sha256, timeline.speech_sha256, snapshots_now)
+        positions = segment.get("block_positions") or []
+        where = f"{positions[0]:02d}–{positions[-1]:02d}" if positions else ""
         summary = {
             "preview": f"Prévia MP4 montada ({view.label}). Nada foi gerado: só o que já estava aprovado.",
             "capcut": f"Pacote para o CapCut montado ({view.label}); não é um projeto do CapCut.",
             "final": "Montagem marcada como final: todos os blocos com cena aprovada e todas as falas revisadas.",
             "final_mp4": f"MP4 final registrado ({view.label}), conferido por ffprobe. Nada foi gerado por modelo.",
+            "segment_final": f"Trecho {where} marcado como final: blocos do trecho sem conflito e falas do trecho "
+            "aprovadas"
+            + (
+                f"; áudio original em silêncio a partir de {format_seconds_ptbr(segment['tail_silence_from_us'])} s "
+                f"({len(segment.get('silenced_speech') or [])} fala(s) fora do trecho) — motivo: {segment.get('note')}"
+                if segment.get("tail_silence_from_us") is not None
+                else ""
+            )
+            + ".",
+            "segment_final_mp4": f"MP4 final do trecho {where} registrado ({view.label}), conferido por ffprobe. "
+            "Nada foi gerado por modelo.",
         }[kind]
         record_history(
             conn, project_id, f"assembly_{kind}", summary, actor,
             subject_type="assembly_output", subject_id=output_id,
-            details={"timeline_sha256": timeline.timeline_sha256, "complete": complete, "sha256": sha}, now=now,
+            details={"timeline_sha256": timeline.timeline_sha256, "complete": complete, "sha256": sha,
+                     **({"segment": segment, "actor_kind": manifest.get("actor_kind"), "snapshot_sha256": snapshot_sha256}
+                        if segment and kind in ("segment_final", "segment_final_mp4") else {})},
+            now=now,
         )  # fmt: skip
     return view
 
@@ -554,7 +577,7 @@ def output_file(db: Database, store: MediaStore, output_id: str) -> tuple[Path, 
     )
     if not path.is_file():
         raise NotFound("Arquivo da saída ausente.", code="file_missing")
-    mime = "video/mp4" if row["kind"] in ("preview", "final_mp4") else "application/zip"
+    mime = "video/mp4" if row["kind"] in ("preview", "final_mp4", "segment_final_mp4") else "application/zip"
     return path, mime, json.loads(row["manifest_json"]).get("file_name") or path.name
 
 

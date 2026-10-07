@@ -42,7 +42,7 @@ IssueKind = Literal[
     "edit_not_applied",
 ]
 Severity = Literal["conflict", "warning", "info"]
-OutputKind = Literal["preview", "capcut", "final", "final_mp4"]
+OutputKind = Literal["preview", "capcut", "final", "final_mp4", "segment_final", "segment_final_mp4"]
 DecisionKind = Literal["fill_freeze", "fill_black", "not_speech_after", "speech_checked"]
 DECISION_LABELS: dict[str, str] = {
     "fill_freeze": "congelar o último quadro",
@@ -468,3 +468,68 @@ class PackageCheck(BaseModel):
     files_ok: bool = Field(description="Arquivos do pacote batem com os hashes do manifesto.")
     clips_checked: int
     differences: list[str]
+
+
+# ------------------------------------------------------------------ final de um trecho (F2-20)
+
+
+class SegmentFinalCheckRequest(BaseModel):
+    """Trecho de blocos vizinhos de um projeto com vídeo e, no modo ``original``, o silêncio do original no fim."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    block_ids: list[str] = Field(min_length=1, max_length=500, description="Blocos vizinhos, sem buraco.")
+    audio_mode: PreviewAudioMode = Field(default="original", description="Modo de áudio da entrega do trecho.")
+    tail_silence_from_us: int | None = Field(
+        default=None,
+        ge=0,
+        description="Só no modo original: silencia o áudio original deste instante (tempo do vídeo original, dentro "
+        "do último bloco) até o fim do trecho. A fala que começa aí fica fora deste trecho (o começo do trecho "
+        "seguinte ainda não a recupera).",
+    )
+
+
+class SegmentFinalizeRequest(SegmentFinalCheckRequest):
+    expected_timeline_sha256: str = Field(min_length=64, max_length=64)
+    acknowledged_silenced_speech: list[str] = Field(
+        default_factory=list, max_length=500, description="Os ids das falas que ficam fora (vistas e confirmadas)."
+    )
+    note: str | None = Field(
+        default=None, max_length=500, description="Motivo; obrigatório quando há silêncio no fim do trecho."
+    )
+
+
+class SegmentFinalCheck(BaseModel):
+    """Conferência do final de um trecho, sem gravar nada (REST e MCP)."""
+
+    ok: bool = Field(description="Sem bloqueios: pode marcar o trecho como final.")
+    block_ids: list[str]
+    block_positions: list[int]
+    start_us: int = Field(description="Início do trecho no tempo do vídeo original.")
+    end_us: int
+    duration_us: int
+    audio_mode: PreviewAudioMode
+    tail_silence_from_us: int | None
+    suggested_tail_silence_from_us: int | None = Field(
+        description="Modo original: onde silenciar para que a fala que atravessa o fim fique inteira no trecho "
+        "seguinte (None = não há fala atravessando ou não cabe no último bloco)."
+    )
+    speech: dict[str, int] = Field(description="Falas ouvidas no trecho: total e aprovadas.")
+    silenced_speech: list[SpeechItem] = Field(description="Falas que ficam fora (silêncio no fim do trecho).")
+    crossing_start: list[SpeechItem] = Field(description="Falas que começam antes do trecho e entram nele.")
+    crossing_end: list[SpeechItem] = Field(description="Falas ouvidas que continuam depois do fim do trecho.")
+    blockers: list[str]
+    codes: list[str] = Field(description="Códigos dos bloqueios (issue, speech_not_approved, speech_cut_start…).")
+    snapshot_sha256: str = Field(description="Snapshot do trecho agora (blocos, falas do trecho, modo e silêncio).")
+    timeline_sha256: str
+    final: AssemblyOutputView | None = Field(
+        default=None, description="Marcação deste trecho: a atual com estes parâmetros ou, sem ela, a mais recente."
+    )
+    mp4: AssemblyOutputView | None = Field(default=None, description="MP4 mais recente deste trecho.")
+
+
+class SegmentFinalExportRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    final_id: str = Field(min_length=1, max_length=64, description="A marcação do trecho que libera o MP4.")
+    expected_snapshot_sha256: str = Field(min_length=64, max_length=64)

@@ -53,6 +53,8 @@ OUTPUT_LABELS = {
     "capcut": "pacote CapCut",
     "final": "montagem final",
     "final_mp4": "MP4 final (720p)",
+    "segment_final": "final do trecho",
+    "segment_final_mp4": "MP4 final do trecho (720p)",
 }
 
 
@@ -132,17 +134,19 @@ def output_view(
         final_kind = "mp4"
     complete = bool(row["complete"])
     base = OUTPUT_LABELS[row["kind"]]
-    label = base if complete or row["kind"] in ("final", "final_mp4") else f"{base} ({INCOMPLETE_LABEL})"
+    label = base if complete or row["kind"] not in ("preview", "capcut") else f"{base} ({INCOMPLETE_LABEL})"
     if final_kind == "marcacao_antiga":
         label += " (marcação anterior à conferência completa)"
     if row["kind"] == "preview" and not complete:
         label = INCOMPLETE_LABEL
     segment = manifest.get("segment")
-    if row["kind"] == "preview":
+    if row["kind"] in ("preview", "segment_final", "segment_final_mp4"):
         positions = (segment or {}).get("block_positions") or []
         if positions:
             first, last = positions[0], positions[-1]
             label += f" · bloco {first:02d}" if first == last else f" · blocos {first:02d}–{last:02d}"
+        if row["kind"] != "preview" and (segment or {}).get("tail_silence_from_us") is not None:
+            label += f" · original em silêncio a partir de {_s(segment['tail_silence_from_us'])}"
         if manifest.get("audio_mode") == "adaptation" and manifest.get("origin_kind") != "autoral":
             label += " · só áudio da adaptação"
     if changed:
@@ -493,7 +497,15 @@ def build_timeline(conn: sqlite3.Connection, ws: Workspace, store: MediaStore) -
     rows = conn.execute(
         "SELECT * FROM assembly_outputs WHERE project_id = ? ORDER BY created_at DESC", (project_id,)
     ).fetchall()
-    outputs = [output_view(r, sha, speech_sha, snapshots, store) for r in rows]
+    from .segment_final import SEGMENT_KINDS, current_segment_snapshots  # noqa: PLC0415
+
+    # F2-20: a saída de um trecho é atual pelo snapshot DO TRECHO (no modo dela), não pelo do projeto inteiro.
+    segment_now = current_segment_snapshots(conn, ws, clips, rows)
+    outputs = [
+        output_view(r, sha, speech_sha, segment_now.get(r["id"], {}) if r["kind"] in SEGMENT_KINDS else snapshots,
+                    store)
+        for r in rows
+    ]  # fmt: skip
     final = compatible_final(outputs)
     return TimelineView(
         project_id=project_id,

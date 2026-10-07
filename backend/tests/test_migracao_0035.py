@@ -96,7 +96,7 @@ def test_0035_preserva_todas_as_linhas_e_ids(tmp_path: Path) -> None:
     conn = sqlite3.connect(path)
     before = _todas(conn)
     conn.close()
-    report = Database(path).migrate(tmp_path / "backups")
+    report = Database(path, migrations=available_migrations()[:35]).migrate(tmp_path / "backups")
     assert report.applied[-1] == "0035_montagem_fina.sql"
     conn = _connect(path)
     assert conn.execute("PRAGMA user_version").fetchone()[0] == 35
@@ -116,7 +116,7 @@ def test_0035_preserva_todas_as_linhas_e_ids(tmp_path: Path) -> None:
 @pytest.fixture
 def migrado(tmp_path: Path) -> sqlite3.Connection:
     path = _banco_v34(tmp_path)
-    Database(path).migrate(tmp_path / "backups")
+    Database(path, migrations=available_migrations()[:35]).migrate(tmp_path / "backups")
     return _connect(path)
 
 
