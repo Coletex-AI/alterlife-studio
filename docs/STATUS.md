@@ -1,5 +1,45 @@
 # STATUS — AlterLife Studio
 
+## F2-20 e C12 aplicadas — final de um trecho e bloqueio por modo de áudio — 07/10/2026 (Claude Terminal)
+
+Main `7a1a795`, avanço direto do ramo `claude/f220-c12-speech-cut` aceito tecnicamente pelo Codex. Cadeia:
+
+- `6ac4a5d` (main com P64);
+- merge `cbfb790` da F2-20 `e136eb0`;
+- `fe11455`, `6f53e89` e `7a1a795` (C12).
+
+Banco **v35 → v36** (migração 0036, `start.ps1` aberto por Coletex, backup automático `studio-v35-20261007T205900Z`).
+
+- **F2-20:**
+  - final de um trecho contíguo de blocos, com marcação, snapshot e MP4 em 720p;
+  - silêncio opcional do áudio original a partir da fala que atravessa o fim do trecho, com motivo e confirmação. A
+    fala fica fora deste trecho; o começo do trecho seguinte ainda não a recupera;
+  - MCP `check_segment` só de leitura;
+  - a 0036 reconstrói `assembly_outputs` para aceitar `segment_final` e `segment_final_mp4`, com as linhas antigas
+    intactas.
+- **C12:**
+  - no modo de áudio original com o clipe mudo, a fala do vídeo gerado que passa do bloco deixa de bloquear o final; a
+    ocorrência bruta continua na linha do tempo;
+  - continua bloqueando em adaptação e com o áudio do clipe liberado;
+  - campo novo `final_blockers_by_mode` usado pela prévia do trecho, pelo final do trecho e pelo final inteiro;
+  - "Marcar como final" confere a tela de agora depois da confirmação (projeto, linha do tempo, modo, emendas,
+    bloqueios, desmontagem e leitura não confirmada), com trava contra clique duplo;
+  - o aviso distingue a ocorrência do bloqueio efetivo.
+- **Verificação na árvore final `7a1a795`:** backend 1.170 passaram (1 pulado, 1 xfail); frontend 44 arquivos e 410
+  testes, tipos e build. 0036 ensaiada numa cópia do backup (integridade, regras e reversão pelo backup automático).
+- **Conferência estrita 18/18:**
+  - banco v36 idêntico linha a linha ao de antes (exceto o batimento da extensão), sem tabela nova, chaves e
+    integridade ok;
+  - exatamente um backup automático v35, idêntico ao retrato;
+  - `projects/`, workspaces e caminhos iguais;
+  - 72 rotas com os campos antigos iguais (único campo novo: `final_blockers_by_mode`);
+  - MP4 final do piloto `fc6ef3fa…` e prévia da Parte 1 no disco;
+  - revisores, ferramentas e `dist` novo.
+- **Pendente:** `double_voice` em adaptação no final inteiro, recorte separado. A geração continua pausada (Parte 1:
+  130 créditos, prévia 01–12 com seis imagens paradas).
+- Evidências em `pesquisa/integracao-f220-2026-10-07/` (registro, backup, conferência, diagnóstico C12, entregas). Etiquetas
+  `antes-f220`, `archive/final-trecho-aceita` e `archive/c12-aceita`. Sem push.
+
 ## P64 — abertura da Cena no computador aplicada — 07/10/2026 (Claude Terminal)
 
 Main `aeab3d1` (avanço direto do ramo `claude/p64-abertura-cena`, aceito tecnicamente pelo Codex), banco v35, **sem
