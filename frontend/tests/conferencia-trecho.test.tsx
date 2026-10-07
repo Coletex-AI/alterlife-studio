@@ -51,11 +51,14 @@ function withCrossing(body: SegmentFinalRequest): SegmentFinalCheck {
 function Harness() {
   const [id, setId] = useState("b1");
   const [mode, setMode] = useState<PreviewAudioMode>("original");
+  const [locked, setLocked] = useState(false);
   return (
     <>
       <button onClick={() => setId("b2")}>Escolher bloco 02</button>
       <button onClick={() => setMode("adaptation")}>Modo adaptação</button>
-      <SegmentFinalPanel projectId="sintetico" blockIds={[id]} audioMode={mode} timelineSha256={SHA} outputsKey="" disabled={false} onChanged={() => {}} />
+      <button onClick={() => setLocked(true)}>Travar</button>
+      <button onClick={() => setLocked(false)}>Destravar</button>
+      <SegmentFinalPanel projectId="sintetico" blockIds={[id]} audioMode={mode} timelineSha256={SHA} outputsKey="" disabled={locked} onChanged={() => {}} />
     </>
   );
 }
@@ -150,5 +153,38 @@ describe("Conferência de trecho acompanha a escolha atual", () => {
     await user.click(screen.getByRole("button", { name: "Conferir de novo" }));
     expect(await screen.findByRole("button", { name: "Marcar trecho como final" })).toBeEnabled();
     expect(check).toHaveBeenCalledTimes(2);
+  });
+
+  // Revisão Codex F220C-P2-R1 (revisao-f220c-codex-2026-10-07/frontend/tests/trava-confirmacao-codex.test.tsx).
+  it("trava que chegou com o diálogo aberto impede gravar", async () => {
+    vi.spyOn(api, "checkSegmentFinal").mockImplementation(async (_p, b) => checked(b));
+    const finalize = vi.spyOn(api, "finalizeSegment").mockResolvedValue({} as never);
+    const user = userEvent.setup();
+    renderApp(<Harness />);
+    const button = await screen.findByRole("button", { name: "Marcar trecho como final" });
+    await waitFor(() => expect(button).toBeEnabled());
+    await user.click(button);
+    await screen.findByRole("dialog");
+    await user.click(screen.getByRole("button", { name: "Travar" }));
+    expect(button).toBeDisabled();
+    await answerDialog(user, "Marcar trecho como final");
+    expect(finalize).not.toHaveBeenCalled();
+    expect(await screen.findByTestId("segment-final-action-error")).toHaveTextContent("outra ação em andamento");
+  });
+
+  it("trava que passou antes de confirmar não impede a escolha confirmada", async () => {
+    vi.spyOn(api, "checkSegmentFinal").mockImplementation(async (_p, b) => checked(b));
+    const finalize = vi.spyOn(api, "finalizeSegment").mockResolvedValue({} as never);
+    const user = userEvent.setup();
+    renderApp(<Harness />);
+    const button = await screen.findByRole("button", { name: "Marcar trecho como final" });
+    await waitFor(() => expect(button).toBeEnabled());
+    await user.click(button);
+    await screen.findByRole("dialog");
+    await user.click(screen.getByRole("button", { name: "Travar" }));
+    await user.click(screen.getByRole("button", { name: "Destravar" }));
+    await answerDialog(user, "Marcar trecho como final");
+    await waitFor(() => expect(finalize).toHaveBeenCalledTimes(1));
+    expect(finalize.mock.calls[0]![1]).toMatchObject({ block_ids: ["b1"], audio_mode: "original", expected_timeline_sha256: SHA });
   });
 });

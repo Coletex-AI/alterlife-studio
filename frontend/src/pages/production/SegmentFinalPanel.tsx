@@ -82,9 +82,11 @@ export function SegmentFinalPanel({
   const [refused, setRefused] = useState<Scoped<string> | null>(null);
   const [job, setJob] = useState<Scoped<string> | null>(null);
   const [busy, setBusy] = useState(false);
-  // O que está na tela AGORA, para conferir depois de um diálogo (o closure do clique é da escolha de antes).
-  const live = useRef({ context, requestKey, ready: false, note: "" });
-  live.current = { context, requestKey, ready: check !== null, note: choice.note.trim() };
+  // O que está na tela AGORA, para conferir depois de um diálogo (o closure do clique é da escolha de antes). `blocked`
+  // é a trava de agora: `disabled` vindo de fora (outra ação da Montagem) ou um envio deste painel ainda em curso.
+  const sending = useRef(false);
+  const live = useRef({ context, requestKey, ready: false, note: "", blocked: false });
+  live.current = { context, requestKey, ready: check !== null, note: choice.note.trim(), blocked: disabled || busy };
 
   function updateChoice(patch: Partial<Choice>) {
     setChoiceState((prev) => ({ ...(prev.context === context ? prev : blank(context)), ...patch }));
@@ -139,7 +141,7 @@ export function SegmentFinalPanel({
   const jobId = job?.key === context ? job.value : null;
 
   async function markFinal() {
-    if (!check) return;
+    if (!check || live.current.blocked || sending.current) return;
     const wanted = requestKey;
     const sent = check;
     const sentNote = choice.note.trim();
@@ -160,6 +162,12 @@ export function SegmentFinalPanel({
       setActionError({ key: live.current.context, value: "O trecho mudou durante a confirmação: nada foi gravado. Confira e marque de novo." });
       return;
     }
+    // Uma trava chegou com o diálogo aberto (ou outro envio começou): nada é gravado.
+    if (live.current.blocked || sending.current) {
+      setActionError({ key: live.current.context, value: "Havia outra ação em andamento na Montagem quando você confirmou: nada foi gravado. Marque de novo quando ela terminar." });
+      return;
+    }
+    sending.current = true;
     setBusy(true);
     setActionError(null);
     try {
@@ -177,14 +185,16 @@ export function SegmentFinalPanel({
         value: failure instanceof ApiError && failure.isConflict ? "A linha do tempo mudou em outra janela. Nada foi gravado; confira de novo." : errorMessage(failure),
       });
     } finally {
+      sending.current = false;
       setBusy(false);
       onChanged();
     }
   }
 
   async function startExport() {
-    if (!exportReady || !mark?.snapshot_sha256) return;
+    if (!exportReady || !mark?.snapshot_sha256 || live.current.blocked || sending.current) return;
     const sentContext = context;
+    sending.current = true;
     setBusy(true);
     setRefused(null);
     try {
@@ -194,6 +204,7 @@ export function SegmentFinalPanel({
       if (failure instanceof ApiError && REFUSED_CODES[failure.code]) setRefused({ key: sentContext, value: failure.message });
       else setActionError({ key: sentContext, value: errorMessage(failure) });
     } finally {
+      sending.current = false;
       setBusy(false);
     }
   }
