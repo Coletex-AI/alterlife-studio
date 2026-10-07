@@ -7,6 +7,7 @@ da proposta muda com cada valor e insumo (MF-P1)."""
 from __future__ import annotations
 
 import pytest
+from pydantic import ValidationError
 
 from alterlife.domain.assembly import ClipEditProposal, IntervalMeasure
 from alterlife.domain.authored import PlannedLine
@@ -59,10 +60,17 @@ def test_um_lado_so_assume_o_padrao_do_outro() -> None:
     assert norm.cut_key is None and norm.gain_tenths_db == 35 and not norm.cut
 
 
-@pytest.mark.parametrize("g", [0.3, -24.5, 12.5, 7.25])
-def test_ganho_fora_da_faixa_ou_do_passo_e_recusado(g) -> None:
+@pytest.mark.parametrize("g", [0.3, 7.25])
+def test_ganho_fora_do_passo_e_recusado(g) -> None:
     norm, problems = _norm(None, None, g=g)
     assert problems and norm is None
+
+
+@pytest.mark.parametrize("g", [-24.5, 12.5, 1e308, float("inf"), float("nan")])
+def test_ganho_fora_da_faixa_e_recusado_na_validacao(g) -> None:
+    """MF-I4: fora da faixa (ou não finito) nem chega à conta: o modelo recusa (a API responde 422)."""
+    with pytest.raises(ValidationError):
+        ClipEditProposal(gain_db=g)
 
 
 def test_teto_de_ganho_pelo_pico_medido() -> None:
