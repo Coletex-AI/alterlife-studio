@@ -1,0 +1,463 @@
+{
+ "aviso": "MAPA NEUTRO. Nunca entregar a um leitor.",
+ "semente": 20261006,
+ "casos": {
+  "V08": {
+   "chave": "c416548b",
+   "sintetico": false,
+   "result_id": "c416548b-2a0d-4edf-8554-d576afa57c68",
+   "bloco": "B01",
+   "pacote": "b0375a",
+   "sha256_origem": "3ea002085b052cff605743d4f09cb7c010a643ebeebaee13dd0939357b58476e",
+   "sintetico_cfg": null,
+   "anexos": [
+    {
+     "origem_no_zip": "referencias/B01/00-quadro-inicial-aprovado.jpg",
+     "arquivo": "V08-quadroA.jpg",
+     "sha256": "6ca82ea6df8a0cb7b2f9708481cc5bc88d4ec2d2331751d64c28daa18e5d4822"
+    },
+    {
+     "origem_no_zip": "referencias/B01/1-personagem-framboesa.jpg",
+     "arquivo": "V08-ref1.jpg",
+     "sha256": "7908b2f8a27083424f539a66391619603d437097d98985140a28cc1bfed9a51f"
+    },
+    {
+     "origem_no_zip": "referencias/B01/2-personagem-dona-melancia.jpg",
+     "arquivo": "V08-ref2.jpg",
+     "sha256": "dd5cc0ad52e2b50250d89165deaf7bc8ff5be72f197a696cb766c2e22c8a7999"
+    }
+   ]
+  },
+  "V05": {
+   "chave": "5d0013dc",
+   "sintetico": false,
+   "result_id": "5d0013dc-cf50-4af0-86bb-5618c6923dee",
+   "bloco": "B02",
+   "pacote": "8d1255",
+   "sha256_origem": "987eb327b35edd7949390ffd492a21dab1bfd8f89e03e8fb50fd95277d1b6cf4",
+   "sintetico_cfg": null,
+   "anexos": [
+    {
+     "origem_no_zip": "referencias/B02/00-quadro-inicial-aprovado.jpg",
+     "arquivo": "V05-quadroA.jpg",
+     "sha256": "051e10ab1c2c76b6cae772515724a5a87a134a89c600c0e3bd68f079aad10f03"
+    },
+    {
+     "origem_no_zip": "referencias/B02/1-personagem-pessego.jpg",
+     "arquivo": "V05-ref1.jpg",
+     "sha256": "a0f35e9d2a67b06f7cf9c1a63e2c80bd605e95ddcff67421bfe05bfea9137f14"
+    },
+    {
+     "origem_no_zip": "referencias/B02/2-personagem-framboesa.jpg",
+     "arquivo": "V05-ref2.jpg",
+     "sha256": "7908b2f8a27083424f539a66391619603d437097d98985140a28cc1bfed9a51f"
+    }
+   ]
+  },
+  "V16": {
+   "chave": "254e6168",
+   "sintetico": false,
+   "result_id": "254e6168-dd63-4dcc-aa57-65ce71fa26fd",
+   "bloco": "B03",
+   "pacote": "8d1255",
+   "sha256_origem": "ac8ffe027ff7bcb6c175820cc6652a80448bb068331af46395fded69ce70c45f",
+   "sintetico_cfg": null,
+   "anexos": [
+    {
+     "origem_no_zip": "referencias/B03/00-quadro-inicial-aprovado.jpg",
+     "arquivo": "V16-quadroA.jpg",
+     "sha256": "12ce6aa7ee3728b8a2a2c454b50d3bd555bdfea742f5387c1c8e51bf3ad9468e"
+    },
+    {
+     "origem_no_zip": "referencias/B03/1-personagem-vovo-roma.jpg",
+     "arquivo": "V16-ref1.jpg",
+     "sha256": "3c2b539031dcbce6f699f35486679520deac3c9664bcb4c90c15ea9d1668eb70"
+    }
+   ]
+  },
+  "V11": {
+   "chave": "511ae318",
+   "sintetico": false,
+   "result_id": "511ae318-5c08-4f1c-8582-4d489a5753c9",
+   "bloco": "B04",
+   "pacote": "8d1255",
+   "sha256_origem": "fc5ccc03ca85bde8e10aa5f0224a18b0f24f54c8e66cf14ee3dc00746bd3e930",
+   "sintetico_cfg": null,
+   "anexos": [
+    {
+     "origem_no_zip": "referencias/B04/00-quadro-inicial-aprovado.jpg",
+     "arquivo": "V11-quadroA.jpg",
+     "sha256": "7d48d4464b1150d1a2c84e9218f46835b3c36d703521ebd5a6e6df1d8c500dce"
+    },
+    {
+     "origem_no_zip": "referencias/B04/1-personagem-framboesa.jpg",
+     "arquivo": "V11-ref1.jpg",
+     "sha256": "7908b2f8a27083424f539a66391619603d437097d98985140a28cc1bfed9a51f"
+    }
+   ]
+  },
+  "V14": {
+   "chave": "bb82092c",
+   "sintetico": false,
+   "result_id": "bb82092c-f2d4-44ff-bc08-2b07179b77e4",
+   "bloco": "B05",
+   "pacote": "b4e273",
+   "sha256_origem": "9def2af094493eb272da91a3963a1db6ab5b7eb362580ab63251b0bfadee5f1e",
+   "sintetico_cfg": null,
+   "anexos": [
+    {
+     "origem_no_zip": "referencias/B05/00-quadro-inicial-aprovado.jpg",
+     "arquivo": "V14-quadroA.jpg",
+     "sha256": "0660fb8e1be4c2df3dfa0aac861276cc49010c5a84cd5b70decbb473969dcbc5"
+    },
+    {
+     "origem_no_zip": "referencias/B05/1-personagem-dona-melancia.jpg",
+     "arquivo": "V14-ref1.jpg",
+     "sha256": "dd5cc0ad52e2b50250d89165deaf7bc8ff5be72f197a696cb766c2e22c8a7999"
+    }
+   ]
+  },
+  "V04": {
+   "chave": "88655e8f",
+   "sintetico": false,
+   "result_id": "88655e8f-7369-4ba2-9a5d-6bca55414b86",
+   "bloco": "B06",
+   "pacote": "1846bf",
+   "sha256_origem": "1dfbcf69bfe1df93f9a739b6b0a808f554848350f75c04b5a544703453f7ed5f",
+   "sintetico_cfg": null,
+   "anexos": [
+    {
+     "origem_no_zip": "referencias/B06/00-quadro-inicial-aprovado.jpg",
+     "arquivo": "V04-quadroA.jpg",
+     "sha256": "bd02a083e6d073d9ee089954ed673006f8916bc0be9c7e37c0322b50fb17f487"
+    },
+    {
+     "origem_no_zip": "referencias/B06/1-personagem-vovo-roma.jpg",
+     "arquivo": "V04-ref1.jpg",
+     "sha256": "3c2b539031dcbce6f699f35486679520deac3c9664bcb4c90c15ea9d1668eb70"
+    }
+   ]
+  },
+  "V06": {
+   "chave": "103ca517",
+   "sintetico": false,
+   "result_id": "103ca517-d422-4c88-b804-8a66ddba9777",
+   "bloco": "B07",
+   "pacote": "667781",
+   "sha256_origem": "fb9cbf49fda217b9fa668f5401886f6b3c54218bd2ee68dff603dcf4f3fa1a06",
+   "sintetico_cfg": null,
+   "anexos": [
+    {
+     "origem_no_zip": "referencias/B07/00-quadro-inicial-aprovado.jpg",
+     "arquivo": "V06-quadroA.jpg",
+     "sha256": "17e1e9dd2b23bdb5198ab0ad4eb2bd581a6a59bf069b53b28926bba725cb8aec"
+    },
+    {
+     "origem_no_zip": "referencias/B07/1-personagem-vovo-roma.jpg",
+     "arquivo": "V06-ref1.jpg",
+     "sha256": "3c2b539031dcbce6f699f35486679520deac3c9664bcb4c90c15ea9d1668eb70"
+    },
+    {
+     "origem_no_zip": "referencias/B07/2-personagem-framboesa.jpg",
+     "arquivo": "V06-ref2.jpg",
+     "sha256": "7908b2f8a27083424f539a66391619603d437097d98985140a28cc1bfed9a51f"
+    }
+   ]
+  },
+  "V07": {
+   "chave": "ebdedf8d",
+   "sintetico": false,
+   "result_id": "ebdedf8d-9feb-40e8-a1c0-58d311cdebca",
+   "bloco": "B08",
+   "pacote": "b4e273",
+   "sha256_origem": "7a5de03b065dd583c2c68718d5a7328fc27f35a3ffc831dfbae87a8970e3eb57",
+   "sintetico_cfg": null,
+   "anexos": [
+    {
+     "origem_no_zip": "referencias/B08/00-quadro-inicial-aprovado.jpg",
+     "arquivo": "V07-quadroA.jpg",
+     "sha256": "838a19d125411d2035eaf6be87fbf53fc91f6ca7e56a579dc725751637893c46"
+    },
+    {
+     "origem_no_zip": "referencias/B08/1-personagem-vovo-roma.jpg",
+     "arquivo": "V07-ref1.jpg",
+     "sha256": "3c2b539031dcbce6f699f35486679520deac3c9664bcb4c90c15ea9d1668eb70"
+    },
+    {
+     "origem_no_zip": "referencias/B08/2-personagem-dona-melancia.jpg",
+     "arquivo": "V07-ref2.jpg",
+     "sha256": "dd5cc0ad52e2b50250d89165deaf7bc8ff5be72f197a696cb766c2e22c8a7999"
+    },
+    {
+     "origem_no_zip": "referencias/B08/3-personagem-framboesa.jpg",
+     "arquivo": "V07-ref3.jpg",
+     "sha256": "7908b2f8a27083424f539a66391619603d437097d98985140a28cc1bfed9a51f"
+    }
+   ]
+  },
+  "V12": {
+   "chave": "f2257fc1",
+   "sintetico": false,
+   "result_id": "f2257fc1-8750-4986-88e7-cb121bbfb8fc",
+   "bloco": "B08",
+   "pacote": "7a8598",
+   "sha256_origem": "fb06e7b6f4530874150dbd117692fd624bb60c440f1ffe6d72791738d78a53e1",
+   "sintetico_cfg": null,
+   "anexos": [
+    {
+     "origem_no_zip": "referencias/B08/00-quadro-inicial-aprovado.jpg",
+     "arquivo": "V12-quadroA.jpg",
+     "sha256": "838a19d125411d2035eaf6be87fbf53fc91f6ca7e56a579dc725751637893c46"
+    },
+    {
+     "origem_no_zip": "referencias/B08/1-personagem-vovo-roma.jpg",
+     "arquivo": "V12-ref1.jpg",
+     "sha256": "3c2b539031dcbce6f699f35486679520deac3c9664bcb4c90c15ea9d1668eb70"
+    },
+    {
+     "origem_no_zip": "referencias/B08/2-personagem-dona-melancia.jpg",
+     "arquivo": "V12-ref2.jpg",
+     "sha256": "dd5cc0ad52e2b50250d89165deaf7bc8ff5be72f197a696cb766c2e22c8a7999"
+    },
+    {
+     "origem_no_zip": "referencias/B08/3-personagem-framboesa.jpg",
+     "arquivo": "V12-ref3.jpg",
+     "sha256": "7908b2f8a27083424f539a66391619603d437097d98985140a28cc1bfed9a51f"
+    }
+   ]
+  },
+  "V03": {
+   "chave": "5a81c358",
+   "sintetico": false,
+   "result_id": "5a81c358-8300-4bd0-acac-ad287ec49051",
+   "bloco": "B09",
+   "pacote": "b4e273",
+   "sha256_origem": "c4d0b3a8f77addbd678d5fd5d1fbf020ca5da30f7c08a6cec3b9788c0f6c8d20",
+   "sintetico_cfg": null,
+   "anexos": [
+    {
+     "origem_no_zip": "referencias/B09/00-quadro-inicial-aprovado.jpg",
+     "arquivo": "V03-quadroA.jpg",
+     "sha256": "cf64ba504f35483e5218cdab4abad1f2f263eb307d4e3b07672db6da8515ef15"
+    },
+    {
+     "origem_no_zip": "referencias/B09/1-personagem-pessego.jpg",
+     "arquivo": "V03-ref1.jpg",
+     "sha256": "a0f35e9d2a67b06f7cf9c1a63e2c80bd605e95ddcff67421bfe05bfea9137f14"
+    },
+    {
+     "origem_no_zip": "referencias/B09/2-personagem-framboesa.jpg",
+     "arquivo": "V03-ref2.jpg",
+     "sha256": "7908b2f8a27083424f539a66391619603d437097d98985140a28cc1bfed9a51f"
+    }
+   ]
+  },
+  "V15": {
+   "chave": "2fa502d4",
+   "sintetico": false,
+   "result_id": "2fa502d4-e2fc-45b9-8ae0-c33975407277",
+   "bloco": "B10",
+   "pacote": "1846bf",
+   "sha256_origem": "ee25373edfe2e8fbdafc55f8bae8248caae5ebb4c5281f801a1b4c6ec0050024",
+   "sintetico_cfg": null,
+   "anexos": [
+    {
+     "origem_no_zip": "referencias/B10/00-quadro-inicial-aprovado.jpg",
+     "arquivo": "V15-quadroA.jpg",
+     "sha256": "fa9db29a38e6d38df6f9755c8c71d3379a40509212993fa2961e86486c304c70"
+    },
+    {
+     "origem_no_zip": "referencias/B10/1-personagem-framboesa.jpg",
+     "arquivo": "V15-ref1.jpg",
+     "sha256": "7908b2f8a27083424f539a66391619603d437097d98985140a28cc1bfed9a51f"
+    },
+    {
+     "origem_no_zip": "referencias/B10/2-personagem-dona-melancia.jpg",
+     "arquivo": "V15-ref2.jpg",
+     "sha256": "dd5cc0ad52e2b50250d89165deaf7bc8ff5be72f197a696cb766c2e22c8a7999"
+    },
+    {
+     "origem_no_zip": "referencias/B10/3-personagem-vovo-roma.jpg",
+     "arquivo": "V15-ref3.jpg",
+     "sha256": "3c2b539031dcbce6f699f35486679520deac3c9664bcb4c90c15ea9d1668eb70"
+    }
+   ]
+  },
+  "V10": {
+   "chave": "260aa50e",
+   "sintetico": false,
+   "result_id": "260aa50e-78ff-49fd-88a7-c075f9177a27",
+   "bloco": "B10",
+   "pacote": "8ed9a9",
+   "sha256_origem": "8f7e00a94619289fa6e33901511b0dde2dd5d4d9a952657c24b9dadc3cf91b06",
+   "sintetico_cfg": null,
+   "anexos": [
+    {
+     "origem_no_zip": "referencias/B10/00-quadro-inicial-aprovado.jpg",
+     "arquivo": "V10-quadroA.jpg",
+     "sha256": "fa9db29a38e6d38df6f9755c8c71d3379a40509212993fa2961e86486c304c70"
+    },
+    {
+     "origem_no_zip": "referencias/B10/1-personagem-framboesa.jpg",
+     "arquivo": "V10-ref1.jpg",
+     "sha256": "7908b2f8a27083424f539a66391619603d437097d98985140a28cc1bfed9a51f"
+    }
+   ]
+  },
+  "V02": {
+   "chave": "fbd684b0",
+   "sintetico": false,
+   "result_id": "fbd684b0-0b1d-4a79-b5f0-b8a3887b599e",
+   "bloco": "B11",
+   "pacote": "a20954",
+   "sha256_origem": "2672d020116c19a9669080c4693caf008ee0f741acee10cebb5425531b1d5812",
+   "sintetico_cfg": null,
+   "anexos": [
+    {
+     "origem_no_zip": "referencias/B11/00-quadro-inicial-aprovado.jpg",
+     "arquivo": "V02-quadroA.jpg",
+     "sha256": "c5de7bb41ff51d0e37826ac4fb2d9dda5f65bb0fd7827544bb43a8a9f508a362"
+    },
+    {
+     "origem_no_zip": "referencias/B11/1-personagem-vovo-roma.jpg",
+     "arquivo": "V02-ref1.jpg",
+     "sha256": "3c2b539031dcbce6f699f35486679520deac3c9664bcb4c90c15ea9d1668eb70"
+    }
+   ]
+  },
+  "V13": {
+   "chave": "165e627c",
+   "sintetico": false,
+   "result_id": "165e627c-59d3-446d-aeba-dcdc3e4192ac",
+   "bloco": "B11",
+   "pacote": "43c40d",
+   "sha256_origem": "318a61ab6f1bc5b8267f2877a51ec666768e6388e79c30c35628d4eaf2812597",
+   "sintetico_cfg": null,
+   "anexos": [
+    {
+     "origem_no_zip": "referencias/B11/00-quadro-inicial-aprovado.jpg",
+     "arquivo": "V13-quadroA.jpg",
+     "sha256": "c5de7bb41ff51d0e37826ac4fb2d9dda5f65bb0fd7827544bb43a8a9f508a362"
+    },
+    {
+     "origem_no_zip": "referencias/B11/1-personagem-vovo-roma.jpg",
+     "arquivo": "V13-ref1.jpg",
+     "sha256": "3c2b539031dcbce6f699f35486679520deac3c9664bcb4c90c15ea9d1668eb70"
+    },
+    {
+     "origem_no_zip": "referencias/B11/2-personagem-dona-melancia.jpg",
+     "arquivo": "V13-ref2.jpg",
+     "sha256": "dd5cc0ad52e2b50250d89165deaf7bc8ff5be72f197a696cb766c2e22c8a7999"
+    },
+    {
+     "origem_no_zip": "referencias/B11/3-personagem-framboesa.jpg",
+     "arquivo": "V13-ref3.jpg",
+     "sha256": "7908b2f8a27083424f539a66391619603d437097d98985140a28cc1bfed9a51f"
+    }
+   ]
+  },
+  "V09": {
+   "chave": "1baa21e3",
+   "sintetico": false,
+   "result_id": "1baa21e3-2a81-40c8-b7fd-8eb39efd653b",
+   "bloco": "B12",
+   "pacote": "b0375a",
+   "sha256_origem": "d5ceb2b44294cac8c3d198aa578e2e0a317ed50744f5a96fc00ae3f96b929d1b",
+   "sintetico_cfg": null,
+   "anexos": [
+    {
+     "origem_no_zip": "referencias/B12/00-quadro-inicial-aprovado.jpg",
+     "arquivo": "V09-quadroA.jpg",
+     "sha256": "275f93717b1ae3a8b1558bae8593769166b0e2ac77ba657efe341c37c91b3697"
+    },
+    {
+     "origem_no_zip": "referencias/B12/1-personagem-pessego.jpg",
+     "arquivo": "V09-ref1.jpg",
+     "sha256": "a0f35e9d2a67b06f7cf9c1a63e2c80bd605e95ddcff67421bfe05bfea9137f14"
+    }
+   ]
+  },
+  "V17": {
+   "chave": "Y01",
+   "sintetico": true,
+   "result_id": "103ca517-d422-4c88-b804-8a66ddba9777",
+   "bloco": "B07",
+   "pacote": "667781",
+   "sha256_origem": "fb9cbf49fda217b9fa668f5401886f6b3c54218bd2ee68dff603dcf4f3fa1a06",
+   "sintetico_cfg": {
+    "base": "103ca517",
+    "doador": "5d0013dc",
+    "quadros": [
+     63,
+     65
+    ]
+   },
+   "anexos": [
+    {
+     "origem_no_zip": "referencias/B07/00-quadro-inicial-aprovado.jpg",
+     "arquivo": "V17-quadroA.jpg",
+     "sha256": "17e1e9dd2b23bdb5198ab0ad4eb2bd581a6a59bf069b53b28926bba725cb8aec"
+    },
+    {
+     "origem_no_zip": "referencias/B07/1-personagem-vovo-roma.jpg",
+     "arquivo": "V17-ref1.jpg",
+     "sha256": "3c2b539031dcbce6f699f35486679520deac3c9664bcb4c90c15ea9d1668eb70"
+    },
+    {
+     "origem_no_zip": "referencias/B07/2-personagem-framboesa.jpg",
+     "arquivo": "V17-ref2.jpg",
+     "sha256": "7908b2f8a27083424f539a66391619603d437097d98985140a28cc1bfed9a51f"
+    }
+   ]
+  },
+  "V01": {
+   "chave": "Y02",
+   "sintetico": true,
+   "result_id": "5a81c358-8300-4bd0-acac-ad287ec49051",
+   "bloco": "B09",
+   "pacote": "b4e273",
+   "sha256_origem": "c4d0b3a8f77addbd678d5fd5d1fbf020ca5da30f7c08a6cec3b9788c0f6c8d20",
+   "sintetico_cfg": {
+    "base": "5a81c358",
+    "espelho": [
+     36,
+     59
+    ]
+   },
+   "anexos": [
+    {
+     "origem_no_zip": "referencias/B09/00-quadro-inicial-aprovado.jpg",
+     "arquivo": "V01-quadroA.jpg",
+     "sha256": "cf64ba504f35483e5218cdab4abad1f2f263eb307d4e3b07672db6da8515ef15"
+    },
+    {
+     "origem_no_zip": "referencias/B09/1-personagem-pessego.jpg",
+     "arquivo": "V01-ref1.jpg",
+     "sha256": "a0f35e9d2a67b06f7cf9c1a63e2c80bd605e95ddcff67421bfe05bfea9137f14"
+    },
+    {
+     "origem_no_zip": "referencias/B09/2-personagem-framboesa.jpg",
+     "arquivo": "V01-ref2.jpg",
+     "sha256": "7908b2f8a27083424f539a66391619603d437097d98985140a28cc1bfed9a51f"
+    }
+   ]
+  }
+ },
+ "montagem": {
+  "assembly_id": "eb114604-9177-4c22-999d-97be90c47159",
+  "sha256_origem": "2db575af4f03c87230e0f4aff6356d2b58cfc55029714eafc103fe8f1b3b4072",
+  "emendas_s": {
+   "01-02": 6.0,
+   "02-03": 12.0,
+   "03-04": 15.1,
+   "04-05": 19.1,
+   "05-06": 23.1,
+   "06-07": 28.7,
+   "07-08": 34.7,
+   "08-09": 38.7,
+   "09-10": 42.7,
+   "10-11": 47.666667,
+   "11-12": 53.666667
+  }
+ }
+}

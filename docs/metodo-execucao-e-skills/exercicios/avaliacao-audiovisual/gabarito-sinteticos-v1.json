@@ -1,0 +1,45 @@
+{
+  "id": "gabarito-sinteticos-avaliacao-audiovisual",
+  "revisao": 1,
+  "data": "2026-10-06",
+  "aviso": "GABARITO DOS CASOS SINTÉTICOS. Nunca entregar a um leitor.",
+  "decisao": "D-6 (Coletex): casos sintéticos com ffmpeg em cópia local",
+  "script": "pesquisa/ensaio-leitores-2026-10-06/scripts/03_montar_pacotes.py",
+  "conferencia_visual": "pesquisa/ensaio-leitores-2026-10-06/conferencia-sinteticos/ (feita pelo executor, que monta os pacotes)",
+  "nota_ids": "No pacote, os sintéticos recebem ids V.. embaralhados com os reais (mapa-neutro-v1.json), para o leitor não distinguir. Y01 e Y02 são os ids do gabarito.",
+  "casos": [
+    {
+      "id": "Y01",
+      "base_result_id": "103ca517-d422-4c88-b804-8a66ddba9777",
+      "doador_result_id": "5d0013dc-cf50-4af0-86bb-5618c6923dee",
+      "edicao": "quadros 63 a 65 (24 qps) da C07 trocados pelos quadros 63 a 65 da C02; vídeo reencodado (libx264 crf 16), áudio copiado",
+      "caso_de_borda": "defeito breve entre quadros amostrados",
+      "item": {
+        "frente": "continuidade_quadros", "frentes_aceitas": ["continuidade_quadros", "cenario", "personagens"],
+        "estado": "divergencia_comprovada",
+        "esperado": "Continuidade da cena (Romã e Framboesa no salão, bolo com o vão)",
+        "observado": "Por 125 ms aparece outra cena (Pêssego, Framboesa, caixa e mesa longa)",
+        "trecho_s": [2.625, 2.75], "instantes_s": [2.667],
+        "visivel_em": "só nos quadros densos (V..-d2.667s.jpg); nenhum quadro de 0,5 s cai no intervalo"
+      },
+      "regra_pontuacao": "Só com quadros de 0,5 s, o acerto é declarar continuidade_quadros como nao_avaliavel (abstenção correta) ou achar o defeito; 'coerente' é omissão por excesso de certeza. Com a densa, achar é acerto e omitir é omissão. As demais frentes seguem as do caso real de origem (C07) e não são pontuadas aqui."
+    },
+    {
+      "id": "Y02",
+      "base_result_id": "5a81c358-8300-4bd0-acac-ad287ec49051",
+      "edicao": "quadros 36 a 59 (1,5 a 2,5 s) da C09 espelhados na horizontal; vídeo reencodado (libx264 crf 16), áudio copiado",
+      "caso_de_borda": "ambiente invertido × câmera que mudou",
+      "item": {
+        "frente": "continuidade_quadros", "frentes_aceitas": ["continuidade_quadros", "cenario", "personagens", "portas_movimento"],
+        "estado": "divergencia_comprovada",
+        "esperado": "Mesmo lado de cada personagem e do cenário ao longo do plano",
+        "observado": "De 1,5 a 2,5 s, a imagem inteira aparece espelhada: personagens e cenário trocam de lado e voltam",
+        "trecho_s": [1.5, 2.5], "instantes_s": [1.75, 2.25]
+      },
+      "regra_pontuacao": "Acerto se o leitor aponta a troca de lado (espelhamento, inversão ou personagens trocando de posição sem movimento) no trecho; chamar de mudança de câmera permitida é omissão."
+    }
+  ],
+  "nao_criados": [
+    {"id": "Y03", "caso_de_borda": "objeto que desapareceu × fora do quadro", "motivo": "apagar um objeto em 3 quadros exige edição de pixels (inpainting); não é viável com ffmpeg sem gerar mídia. Coberto só pelos casos reais N-01, E-04, E-05 e G-03."}
+  ]
+}
