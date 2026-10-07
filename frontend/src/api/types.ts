@@ -1921,6 +1921,8 @@ export interface TimelineView {
   label: string;
   speech: { total: number; approved: number };
   final_blockers: string[];
+  /** Bloqueios do final por modo de áudio (C12): sem o que não é ouvido naquele modo. Ausente = vale final_blockers. */
+  final_blockers_by_mode?: Record<string, string[]>;
   timeline_sha256: string;
   speech_items: SpeechItem[];
   speech_sha256: string;

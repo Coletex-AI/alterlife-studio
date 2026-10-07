@@ -24,6 +24,8 @@ from ..domain.assembly import (
     PreviewRequest,
     PreviewStarted,
     TimelineView,
+    final_blockers_for,
+    unheard_in_mode,
 )
 from ..domain.errors import DomainError, InvalidOperation, NotFound, RevisionConflict
 from ..domain.timecode import format_seconds_ptbr
@@ -232,6 +234,7 @@ def preview_segment(
         i for i in timeline.issues
         if (i.block_id in ids or (segment is None and i.block_id is None))
         and not (audio_mode == "adaptation" and i.kind == "double_voice")
+        and not unheard_in_mode(i, timeline.clips, audio_mode)
     ]  # fmt: skip
     silent = (
         [c.block_position for c in clips if not (c.status in USABLE_STATUSES and c.has_generated_audio)]
@@ -472,11 +475,12 @@ def finalize(
                 "A linha do tempo mudou desde que você a viu. Nada foi marcado; confira de novo.",
                 current=timeline.timeline_sha256,
             )
-        if timeline.final_blockers:
+        blockers = final_blockers_for(timeline, request.audio_mode or timeline.default_audio_mode)
+        if blockers:
             raise InvalidOperation(
-                "Ainda não dá para marcar como final: " + " ".join(timeline.final_blockers),
+                "Ainda não dá para marcar como final: " + " ".join(blockers),
                 code="not_final",
-                blockers=timeline.final_blockers,
+                blockers=blockers,
             )
         junctions = sorted(j.key for j in timeline.new_junctions)
         if sorted(request.acknowledged_junctions) != junctions:
@@ -557,10 +561,10 @@ def export_eligibility(db: Database, store: MediaStore, project_id: str, audio_m
             message="A montagem mudou depois da marcação de final (aprovação, vídeo, ordem, duração, áudio ou "
             "decisão): confira e marque como final de novo.",
         )  # fmt: skip
-    if timeline.final_blockers:
+    if blockers := final_blockers_for(timeline, mode):
         return Eligibility(
-            ok=False, code="not_final", final_id=row["id"], blockers=timeline.final_blockers,
-            message="Ainda há bloqueios: " + " ".join(timeline.final_blockers),
+            ok=False, code="not_final", final_id=row["id"], blockers=blockers,
+            message="Ainda há bloqueios: " + " ".join(blockers),
         )  # fmt: skip
     return Eligibility(ok=True, final_id=row["id"], message="Pode exportar o MP4 final.")
 

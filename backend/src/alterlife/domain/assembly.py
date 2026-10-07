@@ -375,6 +375,11 @@ class TimelineView(BaseModel):
     label: str
     speech: dict[str, int] = Field(description="Falas: total e aprovadas.")
     final_blockers: list[str] = Field(description="O que impede marcar a montagem como final.")
+    final_blockers_by_mode: dict[str, list[str]] = Field(
+        default_factory=dict,
+        description="Bloqueios do final por modo de áudio da entrega (C12): `final_blockers` sem o que não é ouvido "
+        "naquele modo. Vazio (obra autoral) = vale `final_blockers`.",
+    )
     timeline_sha256: str
     speech_items: list[SpeechItem] = Field(default_factory=list, description="Falas na ordem do falas.srt.")
     speech_sha256: str = Field(
@@ -533,3 +538,33 @@ class SegmentFinalExportRequest(BaseModel):
 
     final_id: str = Field(min_length=1, max_length=64, description="A marcação do trecho que libera o MP4.")
     expected_snapshot_sha256: str = Field(min_length=64, max_length=64)
+
+
+# ---------------------------------------------------------------- bloqueio conforme o modo de áudio (C12)
+
+
+def unheard_in_mode(issue: TimelineIssue, clips: list[TimelineClip], audio_mode: str) -> bool:
+    """A ocorrência existe na linha do tempo (vale para todos os modos), mas o som dela NÃO toca neste modo.
+
+    C12: ``speech_cut`` é a fala do VÍDEO GERADO passando do trecho usado. No modo original, o áudio do clipe só entra
+    com a política ``generated``/``preserve`` (``exports/ffmpeg.py``); com o clipe ``mute`` a fala gerada não é ouvida,
+    e a imagem já é aparada no fim do bloco. Só isso deixa de bloquear: o clipe precisa ser o vídeo aprovado e usável do
+    próprio bloco (sem resultado, desatualizado ou inválido, nada muda), e em adaptação ou com o áudio liberado o
+    conflito continua bloqueando."""
+    if issue.kind != "speech_cut" or audio_mode != "original" or issue.block_id is None:
+        return False
+    clip = next((c for c in clips if c.block_id == issue.block_id), None)
+    return (
+        clip is not None
+        and clip.result_id is not None
+        and clip.media_kind == "video"
+        and clip.status in USABLE_STATUSES
+        and clip.audio_policy == "mute"
+    )
+
+
+def final_blockers_for(timeline: TimelineView, audio_mode: str) -> list[str]:
+    """Bloqueios do final do projeto inteiro no modo pedido (marcar, elegibilidade do MP4 e o ``prepare``)."""
+    if audio_mode in timeline.final_blockers_by_mode:
+        return timeline.final_blockers_by_mode[audio_mode]
+    return timeline.final_blockers

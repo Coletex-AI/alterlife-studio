@@ -37,6 +37,7 @@ from ..domain.assembly import (
     SpeechItem,
     TimelineClip,
     TimelineView,
+    unheard_in_mode,
 )
 from ..domain.errors import InvalidOperation, RevisionConflict
 from ..domain.models import ReviewState, Workspace
@@ -168,6 +169,7 @@ def plan_segment(
             issue.severity in ("conflict", "warning")
             and (issue.block_id is None or issue.block_id in wanted)
             and not (audio_mode == "adaptation" and issue.kind == "double_voice")
+            and not unheard_in_mode(issue, timeline.clips, audio_mode)  # C12: fala gerada que não toca neste modo
         ):
             blockers.append(issue.message)
             codes.append(issue.kind)

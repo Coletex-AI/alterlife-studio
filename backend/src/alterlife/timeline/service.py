@@ -33,6 +33,7 @@ from ..domain.assembly import (
     TimelineClip,
     TimelineIssue,
     TimelineView,
+    unheard_in_mode,
 )
 from ..domain.errors import InvalidOperation, NotFound, RevisionConflict
 from ..domain.models import ReviewState, Workspace
@@ -484,6 +485,10 @@ def build_timeline(conn: sqlite3.Connection, ws: Workspace, store: MediaStore) -
         blockers.append(
             f"Falas: {approved_speech} de {len(ws.segments)} aprovadas. Revise todas na aba Transcrição do Estúdio."
         )
+    by_mode = {
+        mode: [b for b in blockers if b not in {i.message for i in issues if unheard_in_mode(i, clips, mode)}]
+        for mode in ("original", "adaptation")
+    }  # C12: a ocorrência bruta fica em `issues`/`final_blockers`; por modo sai o que não é ouvido naquele modo
     sha = _hash(duration, clips)
     items, speech_sha = speech_items(ws)
     # Snapshot de agora por modo (Fase 2): só a marcação nova e o MP4 o usam; o hash acima não muda.
@@ -523,6 +528,7 @@ def build_timeline(conn: sqlite3.Connection, ws: Workspace, store: MediaStore) -
         label="completa" if complete else INCOMPLETE_LABEL,
         speech={"total": len(ws.segments), "approved": approved_speech},
         final_blockers=blockers,
+        final_blockers_by_mode=by_mode,
         timeline_sha256=sha,
         speech_items=items,
         speech_sha256=speech_sha,

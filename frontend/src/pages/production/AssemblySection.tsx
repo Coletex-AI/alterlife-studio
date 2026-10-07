@@ -109,22 +109,26 @@ export function AssemblySection({ projectId, timeline }: { projectId: string; ti
   const missingLine = `${missing.length} blocos sem resultado aprovado (${missing.map((i) => String(i.block_position).padStart(2, "0")).join(", ")}): as cenas faltam.`;
   const blocking = data.issues.filter((i) => i.severity !== "info" && !(grouped && i.kind === "missing"));
   const missingMessages = new Set(missing.map((i) => i.message));
-  const blockers = grouped ? [missingLine, ...data.final_blockers.filter((b) => !missingMessages.has(b))] : data.final_blockers;
-  const pending = blocking.length + (grouped ? missing.length : 0);
   const authored = data.origin_kind === "autoral";
+  // C12: marcar e exportar seguem os bloqueios do modo de áudio da entrega (a ocorrência bruta continua em issues).
+  const blockersFor = (mode: PreviewAudioMode) => data.final_blockers_by_mode?.[mode] ?? data.final_blockers;
+  const markBlockers = blockersFor(authored ? "adaptation" : (data.default_audio_mode ?? "original"));
+  const blockers = grouped ? [missingLine, ...markBlockers.filter((b) => !missingMessages.has(b))] : markBlockers;
+  const pending = blocking.length + (grouped ? missing.length : 0);
   const junctions = data.new_junctions ?? [];
   const final = data.final;
   const exportMode: PreviewAudioMode = final?.audio_mode ?? data.default_audio_mode ?? "original";
   const snapshot = data.snapshots?.[exportMode];
   const mp4 = latest(data.outputs, "final_mp4");
-  const finalReady = Boolean(final && final.final_kind === "marcacao_nova" && final.current && data.final_blockers.length === 0 && snapshot);
+  const exportBlockers = blockersFor(exportMode);
+  const finalReady = Boolean(final && final.final_kind === "marcacao_nova" && final.current && exportBlockers.length === 0 && snapshot);
   const exportBlocked = !final
     ? "Marque a montagem como final antes de exportar o MP4."
     : final.final_kind !== "marcacao_nova"
       ? "A marcação de final é anterior à conferência completa: marque como final de novo para exportar o MP4 (as aprovações de agora são conferidas)."
       : !final.current
         ? "A montagem mudou depois da marcação de final (aprovação, vídeo, ordem, duração, áudio ou decisão): confira e marque como final de novo."
-        : data.final_blockers.length > 0
+        : exportBlockers.length > 0
           ? "Ainda há bloqueios: resolva-os e marque como final de novo."
           : null;
 
@@ -497,7 +501,7 @@ export function AssemblySection({ projectId, timeline }: { projectId: string; ti
       <div className="button-row">
         <Button
           icon={Flag}
-          disabled={busy !== null || data.final_blockers.length > 0 || Boolean(data.final?.current && data.final.final_kind !== "marcacao_antiga")}
+          disabled={busy !== null || markBlockers.length > 0 || Boolean(data.final?.current && data.final.final_kind !== "marcacao_antiga")}
           onClick={() =>
             void (async () => {
               if (junctions.length > 0) {
