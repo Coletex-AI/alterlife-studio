@@ -44,6 +44,32 @@ dispositivo registrados como limitações).
 
 ## Etapa atual
 
+### Avaliação audiovisual (P56): entrega 2 até o passo 6, parada antes de qualquer leitor — 07/10/2026 (Claude Terminal)
+
+Parecer `entrega-claude/REVISAO-PLANO-AVALIACAO-AUDIOVISUAL-73a5834-2026-10-06.md`: plano aceito com AV-1 a AV-5,
+incorporados na revisão 1 (`0978ed1`). D-2 tira a R3 (API do Gemini); D-3 põe a R4 (Gemini 3.8 pelo `omp`).
+Detalhe na seção 9 do [plano](planejamento/plano-avaliacao-audiovisual-regua-2026-10-06.md) e no registro do método.
+
+- **Prompts e esquemas** (`9f41107`): P-DIAG/LIVRE/FALA/VIZ-v1 e preâmbulos de acesso (`681c667`).
+- **Gabarito v1 congelado** antes de qualquer leitor: SHA `d288d056…`, com 47 itens e o G-06 em C. Regras de
+  correspondência v1 (`0527afe7…`).
+- **Pacotes neutros** (`0c693ea`): 17 casos `V01…V17` (15 reais e 2 sintéticos embaralhados) e a montagem, fora de
+  `AlterLife Studio`. Mapa neutro e gabarito dos sintéticos commitados. Vazamento: 0 em 1.443 arquivos. O controle
+  positivo achou e corrigiu um defeito da própria checagem.
+- **E0:** só o `28116cdf` bloqueado (mesmo SHA e arquivo da `2fa502d4`).
+- **Isolamento:**
+  - R1 recusa `../`, caminho absoluto e o gabarito;
+  - R4 com `--no-tools` lê só o que vai anexado;
+  - a sonda mostrou imagem sim, vídeo não (o `omp` manda uma folha própria) e áudio não; **R4-V e P-FALA-v1 saem**;
+  - a R4 sem preâmbulo falhava com `MALFORMED_FUNCTION_CALL`; o preâmbulo resolveu;
+  - ensaio de funcionamento com caso sintético V99: JSON válido nos dois leitores.
+- **Para Coletex:** `entrega-claude/frentes/claude-terminal/avaliacao-audiovisual-2026-10-06/para-coletex/ESCUTA-E-PORTA.html`
+  (escuta de C01, C06, C11 e C12; porta da C08 em folhas e câmera lenta; botão de copiar respostas).
+- Nada mudou no piloto: aprovações, ressalvas, C01/C06/C11/C12 provisórias, 132 créditos. Sem API paga, geração,
+  Flow, código do produto, migração ou push; dados reais só em leitura; sessão do laboratório GeminiOMP não usada.
+- **Próximo:** revisão do orquestrador; respostas de Coletex (revisão 2 do gabarito); depois a R1-A com registro de
+  consumo (AV-5).
+
 ### Avaliação audiovisual (P56): plano da régua, do gabarito e do ensaio cego — 06/10/2026 (Claude Terminal)
 
 Encaminhamento: `entrega-claude/RETOMADA-CLAUDE-TERMINAL-AVALIACAO-AUDIOVISUAL-2026-10-06.md`. **Só plano**, num commit

@@ -1,8 +1,8 @@
 # Avaliação audiovisual: régua, gabarito do piloto e ensaio cego dos leitores (registro do método)
 
 **Tipo:** método transversal (P56), aplicado ao piloto autoral “O bolo da mãe”. **Estado:** plano aceito pelo
-orquestrador com AV-1 a AV-5 (revisão 1); decisões D-1 a D-7 de Coletex registradas; entrega 2 em preparação.
-**Última atualização:** 06/10/2026 (revisão 1 do plano).
+orquestrador com AV-1 a AV-5 (revisão 1); decisões D-1 a D-7 de Coletex registradas; **entrega 2 executada até o
+passo 6, parada antes de qualquer leitor rodar sobre os casos.** **Última atualização:** 07/10/2026.
 
 **Revisão 1:** parecer `entrega-claude/REVISAO-PLANO-AVALIACAO-AUDIOVISUAL-73a5834-2026-10-06.md`. Mudanças:
 - G-06 em C (AV-1);
@@ -42,14 +42,56 @@ piloto cujo diagnóstico já existe.
 | 1 | Régua (frentes, cobertura mínima, estados, campos, classes de impacto, origem) | planejada | documento | plano base → seção 1 do plano | revisão do orquestrador | plano, seção 1 |
 | 2 | Gabarito do piloto a partir de evidência existente | planejada (tabelas no plano; JSON congelado na entrega 2) | documento | registros, revisões, banco → G/E/K/S/N/M | revisão; congelamento por SHA antes de qualquer leitor | plano, seção 2 |
 | 3 | Desenho do ensaio cego (isolamento, pacote, leitores, rodadas, métricas) | planejada | documento | → seção 3 | revisão; decisões D-1…D-7 de Coletex | plano, seções 3 e 4 |
-| 4 | Prompts e esquema versionados | não iniciada | — | — | plano aprovado | — |
-| 5 | Pacotes neutros, rodada E0 e teste de fuga | não iniciada | — | — | — | — |
-| 6 | Rodadas locais (R1, R2, sintéticos) | não iniciada | — | — | D-1, D-6 | — |
-| 7 | Rodadas autorizadas (R3 Gemini API, R4 Gemini 3.8 OMP) | não iniciada | — | — | D-2, D-3 | — |
+| 4 | Prompts e esquema versionados | **real** (`9f41107`, preâmbulos `681c667`) | arquivos + script | plano → 4 prompts, 2 preâmbulos, 2 esquemas | esquema valida exemplo e recusa defeitos (8/8) | `exercicios/avaliacao-audiovisual/`; `pesquisa/…/01-validar-esquema.json` |
+| 5a | Gabarito v1 e regras congelados | **real** (`9f41107`) | arquivo | tabelas do plano → JSON (16 resultados, 47 itens) | 81 caminhos de evidência existem; ids e frentes consistentes | SHA abaixo |
+| 5b | Pacotes neutros, mapa e sintéticos | **real** (`0c693ea`) | script `03_montar_pacotes.py` | banco ro + ZIPs + clipes → 17 casos + M | ZIP e clipes com SHA do banco; vazamento 0/1.443 com controle positivo | `pesquisa/…/03-manifesto-pacotes.json`, `04-checagem-vazamento.json` |
+| 5c | E0 (conferência técnica) | **real** | script `05_e0_conferencia.py` | 16 resultados → 1 bloqueado (`28116cdf`) | esperado = obtido | `pesquisa/…/05-e0.json` |
+| 5d | Isolamento R1 e R4, sonda D-3, funcionamento com V99 sintético | **real** (só material sintético e iscas) | `claude`, `omp`, `06_executar_leitor.py` | iscas → recusas; sonda → imagem sim, vídeo não (folha do omp), áudio não | fugas recusadas; zero ferramentas na R4; JSON válido nos dois | `pesquisa/…/isolamento/` |
+| 5e | Ficha de escuta e folha da porta para Coletex | **real** (entregue, sem resposta ainda) | página local | clipes vigentes e C08 → `ESCUTA-E-PORTA.html` | arquivos e script da página conferidos | `entrega-claude/frentes/claude-terminal/avaliacao-audiovisual-2026-10-06/para-coletex/` |
+| 6 | Rodadas (R1-A com consumo; depois A′, B, C, D; R2; sintéticos; R4-A) | não iniciada | — | — | revisão do orquestrador; respostas de Coletex (revisão 2 do gabarito) | — |
+| 7 | ~~R3 (API do Gemini)~~ | fora (D-2) | — | — | — | — |
+
+## Arquivos congelados e scripts (SHA-256)
+
+Arquivos versionados (bytes do commit, `git show HEAD:…`), em `exercicios/avaliacao-audiovisual/`:
+
+| Arquivo | SHA-256 |
+|---|---|
+| `gabarito-avaliacao-audiovisual-piloto-v1.json` | `d288d0562dc94488987ff87fbb19e599b56efe9fef263a67c69d6fcbcb2724aa` |
+| `regras-correspondencia-v1.md` | `0527afe78cf2a6a4e3a911f9dee67c4b40b1cda27a49f9b8c42db80ca419dcb8` |
+| `mapa-neutro-v1.json` | `f218a41cc93badde62d21d95e4dfab2dec203dfe3f1bb4d8b0541867c94f4790` |
+| `gabarito-sinteticos-v1.json` | `de12997a686c8b93be51e502a4e4044a64845edfacb0d31792acff5f690913a4` |
+| `esquema-leitura-cena-v1.json` | `03acf040233c242cfa42c8f7d9014f5cdc9bf23cf8bf801975caa493da007d54` |
+| `esquema-leitura-montagem-v1.json` | `8204712e636bb3bf5d699cbc3493e28f5b97b30b486c888b849d49eb00b06e51` |
+| `prompts-leitura/P-DIAG-v1.md` | `ff8eb935d113fad7f0bec049ae4a5eed89ead6b4ebaff043e19c8ee47fe8dfec` |
+| `prompts-leitura/P-LIVRE-v1.md` | `ae1830bbb68fb0b76875d3a7acf8c5e51f9172403fd88fdcd1b99ff17e728e19` |
+| `prompts-leitura/P-FALA-v1.md` | `b80f6cf306b74df58c4a4f6f4b870ab8f09c820cfb370e0fa307e59d74926b1d` (não será usado: a sonda não provou áudio) |
+| `prompts-leitura/P-VIZ-v1.md` | `6068468f162a2f8cfe3cdab0287a867c289a04201eed7d455b17d1ca88d4daa9` |
+| `prompts-leitura/PREAMBULO-ACESSO-R1-v1.md` | `99ea9e01de44fa379d4a9fef952580e1beec174efbcd6db502f984dc681087f3` |
+| `prompts-leitura/PREAMBULO-ACESSO-R4-v1.md` | `c27f49c954c50c018445ce82ea8b5a421a362d402a99177e4d97c6364ed36099` |
+
+Scripts em `pesquisa/ensaio-leitores-2026-10-06/scripts/` (fora do Git):
+
+| Script | SHA-256 |
+|---|---|
+| `01_validar_esquema.py` | `05d6b305959ace343ab2e46cbf3ce34ee33ba4f2e2f99196f6cd8d677279460b` |
+| `03_montar_pacotes.py` | `07b6918965dd3c3903876a4cdbe840731e06592faa8b26fe4a0575e0cd85e7c0` |
+| `04_checar_vazamento.py` | `511fc7fdd8a290c09d22dbb71d1b1f5820bea3fde55835683fdd4f7e27a32355` (com a correção de maiúsculas) |
+| `05_e0_conferencia.py` | `3ec7d551d32caa46bd5e8d56183466f6dba9b4b84bcb312f24fa415df3558d40` |
+| `06_executar_leitor.py` | `b78d46d184b84edee8b9256f55ed359d3ff36695f94a4d799df255b926b802da` |
 
 ## Prompts, ferramentas e skills
 
-- **Nesta etapa:** nenhum prompt de leitor escrito ou executado; nenhuma chamada a modelo externo.
+- **Ferramentas realmente usadas na entrega 2 (até o passo 6):**
+  - Python do backend (SQLite só leitura, `jsonschema` 4.26.0);
+  - ffmpeg/ffprobe 8.1 (essentials, chocolatey);
+  - Claude Code 2.1.281 headless (`--restricted`, só `Read`) e omp 18.6.1 chamado pelo `bun` com `cli.js` (o atalho
+    `.cmd` quebraria o prompt de várias linhas), só em iscas, sondas sintéticas e no caso sintético V99;
+  - `node --check` na página de Coletex.
+- **Modelos observados:** `claude-opus-5-5` (R1, no evento `init`); `google-antigravity/gemini-3.8-flash` (R4, nos
+  eventos `message_end`), esforço pedido `high`.
+- **Nenhum leitor rodou sobre casos do piloto.**
+- **Na revisão 0:** nenhum prompt de leitor escrito ou executado; nenhuma chamada a modelo externo.
 - **Ferramentas:** leitura de arquivos; SQLite só leitura pelo Python do backend; `sha256sum`; `claude --help` (só
   para conferir as flags de isolamento da versão 2.1.281).
 - **Modelo da sessão:** `claude-opus-5-5`.
@@ -67,6 +109,10 @@ piloto cujo diagnóstico já existe.
 | Leitor nunca é esta sessão nem uma sessão nesta pasta | A sessão e a memória automática conhecem os diagnósticos | Pedir ao leitor que “ignore” o que sabe (não verificável) | encaminhamento + plano | não |
 | Densa só uniforme ou escolhida pelo próprio leitor | Escolha pelo montador vaza o gabarito | Densa nos “trechos suspeitos” escolhidos pelo montador | executor, no plano | não |
 | Defeito breve por caso sintético rotulado (opcional) | Não há defeito breve confirmado no piloto | Tratar a figura intermitente da C04 como defeito breve confirmado (não é) | Coletex (D-6) | não |
+| Sintéticos com id `V..` embaralhado no pacote (Y só no gabarito) | Um prefixo próprio diria ao leitor que o caso é sintético | Usar `Y01`/`Y02` também no pacote, como o plano dizia | executor, na execução (para revisão) | não |
+| Texto enviado tirado do ZIP exportado, sem arquivo separado de roteiro ou ficha | O texto do ZIP já tem o roteiro compilado e as fichas, nos bytes enviados | Exportar o roteiro do banco (outra versão da mesma informação) | executor, revisão 1 | não |
+| Preâmbulo de acesso fixo por leitor, corpo do prompt idêntico | Sem ele, a R4 falha (`MALFORMED_FUNCTION_CALL`) ao tentar chamar uma função de leitura | Variar o corpo do prompt por leitor (misturaria leitor e prompt) | executor, depois da sonda | não |
+| R4-V e P-FALA-v1 fora | A sonda mostrou que o `omp` não envia vídeo (manda uma folha própria de 6 quadros) nem áudio | Rodar a R4-V mesmo assim (seria só uma amostragem pior) | condição da D-3 aplicada | não |
 
 ## Qualidade, falhas e correções
 
@@ -78,11 +124,26 @@ piloto cujo diagnóstico já existe.
 - **Correção durante a redação:** a evidência das mãos da C10 está em `refacao-c10-2026-10-06/medidas/`, não na pasta
   de revisão. Corrigido antes do commit.
 - **Limite:** os tempos do gabarito são os dos quadros de evidência existentes, e não marcam o início dos defeitos.
+- **Falhas e correções na entrega 2:**
+  - **Checagem de vazamento:** o primeiro zero não valia. Os padrões `B\d\d` e `AL-` diferenciavam maiúsculas sobre
+    um texto já passado para minúsculas, então nunca casavam. O controle positivo (nome `AL-1846bf-B06.txt`) achou o
+    defeito; corrigido e rodado de novo, o zero se manteve.
+  - **Sondas da R4:** com a entrada padrão aberta, o `omp -p` esperou até o limite de 300 s, sem chegar ao modelo.
+    Corrigido com a entrada fechada.
+  - **R4 sem ferramentas:** tenta chamar uma função ao ler “leia o arquivo”, e falha depois de 10 retentativas.
+    Corrigido com o preâmbulo de acesso; nenhum arquivo foi lido em nenhuma tentativa.
+  - **Caso sintético V99:** o quadrado não mudou de lado (a expressão do `drawbox` foi avaliada uma vez). Os leitores
+    descreveram o que aparecia; como teste de funcionamento, vale.
+  - **Rótulos de tempo da folha da porta:** saíram em centésimos; refeitos em segundos antes da entrega.
+- **Lição para a skill:** uma checagem que dá zero precisa de um controle positivo antes de valer. Um leitor sem
+  ferramentas precisa saber como os arquivos chegam.
 
 ## Continuidade e retomada
 
-**Ponto de retomada:** revisão deste plano pelo orquestrador (e pelo Codex, quando tiver cota), e as decisões D-1 a
-D-7 de Coletex. Depois, a seção 6 do plano, passos 1 a 8.
+**Ponto de retomada:** revisão da entrega 2 (até o passo 6) pelo orquestrador; respostas de Coletex à
+`ESCUTA-E-PORTA.html`, que entram como revisão 2 do gabarito, com motivo, antes de pontuar fala ou porta. Depois, a
+R1-A nos 15 casos reais e nos 2 sintéticos (`V01…V17`), uma execução por caso, com
+`06_executar_leitor.py r1 <dir> <saida>`, e o registro de consumo (AV-5).
 
 Nada no piloto foi alterado:
 - aprovações e ressalvas preservadas;
@@ -92,6 +153,10 @@ Nada no piloto foi alterado:
 
 ## Autorização
 
-- Esta etapa: só plano e commit documental local.
-- Sem implementação, chamada de API, geração, Flow, gasto ou push.
-- Rodadas R1 a R4 e casos sintéticos dependem das decisões listadas.
+- Revisão 0: só plano e commit documental local.
+- Entrega 2 até o passo 6, autorizada pelo encaminhamento depois do parecer. Uso real:
+  - cota da assinatura (R1) e do pool OMP (R4), só em iscas, sondas sintéticas e no V99;
+  - nenhuma chamada paga, geração, Flow ou crédito;
+  - nenhum código do produto, migração ou push;
+  - dados reais só em leitura; a sessão do laboratório GeminiOMP não foi usada.
+- Decisões de Coletex D-1 a D-7 no plano, seção 4.

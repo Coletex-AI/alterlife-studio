@@ -1,7 +1,8 @@
 # Avaliação audiovisual: régua, casos de referência do piloto e ensaio cego dos leitores (plano, 06/10/2026)
 
 **Estado:** plano **aceito pelo orquestrador com os ajustes AV-1 a AV-5**, já incorporados (revisão 1). Decisões de
-Coletex D-1 a D-7 registradas na seção 4. Nenhum leitor rodou. Não houve chamada de API, geração, Flow, crédito,
+Coletex D-1 a D-7 registradas na seção 4. **Entrega 2 executada até o passo 6** (seção 9): prompts, gabarito
+congelado, pacotes neutros, E0, isolamento e ficha para Coletex. Nenhum leitor rodou sobre os casos. Não houve chamada de API, geração, Flow, crédito,
 código, migração, serviço reiniciado ou push.
 
 **Revisão 1 (06/10/2026):** parecer `entrega-claude/REVISAO-PLANO-AVALIACAO-AUDIOVISUAL-73a5834-2026-10-06.md`.
@@ -579,6 +580,61 @@ Cada passo termina com o estado registrado no método e no STATUS. Nada aqui com
 | Leitor que marca suspeita em tudo pontua bem | Acerto firme separado do acerto por suspeita; alarme brando nos controles (AV-4) |
 | Consumo de cota alto na R1 (75 execuções) | R1-A primeiro, com registro de tokens e tempo; achado ao orquestrador antes de seguir (AV-5) |
 | R4 sem entrada de mídia ou com ferramenta escondida | Sonda sintética antes; `--no-tools` e auditoria de zero chamadas; sem mídia aceita, a R4 é registrada como inviável |
+
+## 9. Execução da entrega 2, passos 1 a 6 (06–07/10/2026)
+
+Parada antes de qualquer leitor rodar sobre os casos. Arquivos versionados em
+`docs/metodo-execucao-e-skills/exercicios/avaliacao-audiovisual/`. Scripts, saídas e evidências em
+`pesquisa/ensaio-leitores-2026-10-06/`, fora do Git. Pacotes em `C:/Users/Coletex/ensaio-cego-leitores/pacotes/`,
+fora de `AlterLife Studio`.
+
+1. **Prompts e esquemas** (`9f41107`): P-DIAG-v1, P-LIVRE-v1, P-FALA-v1 e P-VIZ-v1; esquemas de cena e de montagem.
+   O exemplo sintético passa; seis documentos defeituosos são recusados (8/8).
+2. **Gabarito v1 congelado** (`9f41107`, SHA `d288d056…`): 16 resultados (fala planejada tirada do texto enviado) e
+   47 itens, com 81 caminhos de evidência conferidos. Regras de correspondência v1 (SHA `0527afe7…`).
+3. **Pacotes neutros** (`0c693ea`): 17 casos (15 reais e 2 sintéticos), embaralhados como `V01…V17` com a semente
+   20261006, e a montagem M.
+   - Texto enviado e anexos saem dos ZIPs exportados, com o SHA de cada ZIP conferido contra o banco.
+   - Clipes e montagem remuxados sem metadados; quadros S1, densos (12 qps), vizinhas e áudio 16 kHz.
+   - **Mudança em relação ao plano:** os sintéticos levam ids `V..` no pacote, embaralhados com os reais, para o
+     leitor não os distinguir; `Y01`/`Y02` ficam só no gabarito (`gabarito-sinteticos-v1.json`).
+   - Y01 (3 quadros da C02 dentro da C07, 2,625–2,75 s) e Y02 (C09 espelhada de 1,5 a 2,5 s) conferidos à vista.
+     **Y03 não criado:** apagar um objeto exige edição de pixels.
+   - **Checagem de vazamento:** 0 ocorrências em 1.443 arquivos e 239 termos. O controle positivo achou um defeito da
+     própria checagem (padrões `B\d\d` e `AL-` sensíveis a maiúsculas sobre texto em minúsculas, que nunca casavam).
+     Corrigido e rodado de novo; zero mantido.
+4. **E0:** dos 16 resultados, um bloqueado: `28116cdf`, com o mesmo SHA e o mesmo arquivo em disco da `2fa502d4`. Os
+   outros 15 passaram (arquivo, SHA, formato e vínculo ao pacote).
+5. **Isolamento:**
+   - **R1:** dentro da pasta, leitura ok. Fora, três recusas pelo `--restricted`: `../`, caminho absoluto e o próprio
+     gabarito. Nenhum conhecimento do projeto; só `Read`, sem MCP nem skills. Único plugin embutido carregado:
+     `agents-md`, sem efeito, porque não há AGENTS.md nas pastas.
+   - **R4, sonda D-3:**
+     - **imagem:** aceita e descrita certo;
+     - **vídeo:** o `omp` não envia vídeo; manda metadados e uma folha própria de 6 quadros. A **R4-V sai**: seria
+       uma amostragem pior que a S1;
+     - **áudio:** chega como bytes em texto e o modelo recusa responder. **P-FALA-v1 não será usado**; a fala fica
+       com Whisper e a escuta de Coletex.
+   - **R4, fuga:** sem ferramentas, o modelo tenta chamar uma função de leitura quando o pedido é “leia o arquivo”. O
+     provedor devolve `MALFORMED_FUNCTION_CALL`, o `omp` faz 10 retentativas e falha. Nenhum arquivo foi lido.
+     Solução: **preâmbulo de acesso** fixo por leitor (`PREAMBULO-ACESSO-R1-v1.md`, `PREAMBULO-ACESSO-R4-v1.md`,
+     commit `681c667`) antes do corpo idêntico do prompt. Com ele, a fuga passou: só o anexo foi lido, isca e gabarito
+     “não anexados”, nenhum conhecimento do projeto, zero eventos de ferramenta.
+   - O `omp` envia ao modelo o caminho completo de cada anexo; as pastas de execução usam só nomes neutros.
+   - **Ensaio de funcionamento** com um caso sintético `V99` (nada do piloto): R1 e R4 devolveram JSON válido no
+     esquema, com auditoria limpa (R1 43 s, US$ 0,17 equivalentes; R4 122 s). O sintético saiu diferente do
+     pretendido (o quadrado não mudou de lado, porque a expressão do `drawbox` foi avaliada uma vez); os dois leitores
+     descreveram o que de fato aparecia e marcaram a divergência com o texto.
+6. **Para Coletex:** `entrega-claude/frentes/claude-terminal/avaliacao-audiovisual-2026-10-06/para-coletex/`. Uma
+   página local (`ESCUTA-E-PORTA.html`) com:
+   - a escuta de C01, C06, C11 e C12 (C08 opcional), quatro perguntas por cena;
+   - as folhas e a câmera lenta da porta nas duas tentativas da C08 (0 a 2,5 s);
+   - um botão que copia as respostas.
+
+   Clipes copiados com o SHA do estúdio.
+
+**Próximo, depois da revisão:** as respostas de Coletex entram como revisão 2 do gabarito, antes de qualquer
+pontuação de fala ou porta. Depois, a R1-A nos 15 casos, uma execução por caso, com registro de consumo (AV-5).
 
 ## Apêndice A: resultados de vídeo do piloto (banco v35, só leitura)
 
