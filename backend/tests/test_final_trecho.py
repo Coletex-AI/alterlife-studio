@@ -1,0 +1,253 @@
+"""F2-20: final de um trecho de blocos (projeto com vídeo, áudio original).
+
+Piloto: bloco 01 = 0–5,5 s, 02 = 5,5–16,5 s, 03 = 16,5–21,5 s. A fala “Skinnier than me.” (4,20–5,76 s) atravessa a
+emenda 01|02; as falas de 01–02 vão até 14,56 s e a próxima começa em 16,56 s (bloco 03).
+
+- L1: a completude vale só para o trecho (conflitos dos blocos dele, falas ouvidas nele); o final do projeto inteiro
+  não muda; o snapshot do trecho só muda com o trecho; o MP4 sai em 720p com o trecho identificado e é entregue por
+  cópia conferida.
+- L2: fala que continua depois do fim bloqueia até o silêncio do original a partir do começo dela, com as falas que
+  ficam fora confirmadas e o motivo; o MP4 aplica o silêncio. Fala que começa antes do trecho bloqueia."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+
+import pytest
+from fastapi.testclient import TestClient
+
+from alterlife.api.app import create_app
+from alterlife.domain.models import Decision, SubjectType
+from alterlife.jobs import service as jobs
+from alterlife.jobs.worker import Worker
+from alterlife.projects.service import get_workspace
+from alterlife.storyboard.service import record_decision
+from alterlife.timeline import outputs as assembly
+from alterlife.timeline import segment_final
+from alterlife.timeline.jobs import AssemblyHandlers
+from midia_sintetica import needs_ffmpeg
+from montagem_autoral_apoio import linha
+from test_biblioteca import png
+from test_montagem import _approve_results
+from test_prompts import piloto  # noqa: F401 - fixture (piloto com vídeo)
+
+BASE = "http://127.0.0.1:8742"
+S = 1_000_000
+CRUZA = 4_200_000  # “Skinnier than me.” (4,20–5,76 s): atravessa 01|02
+
+
+@pytest.fixture
+def client(settings):
+    return TestClient(create_app(settings), base_url=BASE)
+
+
+def _ids(db, store, project, *positions) -> list[str]:
+    blocks = {b.position: b.id for b in get_workspace(db, store, project).blocks}
+    return [blocks[p] for p in positions]
+
+
+def _cenas(client, db, store, project, *positions) -> None:
+    _approve_results(client, db, store, project, {p: png(9, 16, (p * 20, 80, 120)) for p in positions})
+
+
+def _aprovar_falas(db, store, project, until_us: int, *, skip: tuple[int, ...] = ()) -> None:
+    """Aprova as falas que começam antes de ``until_us`` (menos as que começam em ``skip``)."""
+    for seg in get_workspace(db, store, project).segments:
+        if seg.start_us < until_us and seg.start_us not in skip:
+            record_decision(db, SubjectType.TRANSCRIPT_SEGMENT, seg.id, seg.revision, Decision.APPROVED, "Coletex")
+
+
+def _conferir(client, project, block_ids, **extra) -> dict:
+    r = client.post(f"/api/projects/{project}/assembly/segment-final/check", json={"block_ids": block_ids, **extra})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def _marcar(client, project, block_ids, *, status=201, **extra) -> dict:
+    body = {"block_ids": block_ids, "expected_timeline_sha256": linha(client, project)["timeline_sha256"], **extra}
+    r = client.post(f"/api/projects/{project}/assembly/segment-final", json=body)
+    assert r.status_code == status, r.text
+    return r.json()
+
+
+def _saida(client, project, output_id) -> dict:
+    return next(o for o in linha(client, project)["outputs"] if o["id"] == output_id)
+
+
+def _fala(db, store, project, start_us):
+    return next(s for s in get_workspace(db, store, project).segments if s.start_us == start_us)
+
+
+# ---------------------------------------------------------------- L1: completude só do trecho
+
+
+def test_trecho_completo_marca_sem_mexer_no_final_do_projeto(client, db, store, piloto) -> None:  # noqa: F811
+    _cenas(client, db, store, piloto, 1, 2)
+    _aprovar_falas(db, store, piloto, 16_500_000)  # só as do trecho; as de 03–12 continuam sem aprovação
+    whole = linha(client, piloto)
+    assert whole["final_blockers"]  # o projeto inteiro continua sem poder ser final
+    ids = _ids(db, store, piloto, 1, 2)
+    check = _conferir(client, piloto, ids)
+    assert check["ok"] and check["blockers"] == [] and check["speech"] == {"total": 6, "approved": 6}
+    assert (check["start_us"], check["end_us"], check["block_positions"]) == (0, 16_500_000, [1, 2])
+    mark = _marcar(client, piloto, ids)
+    assert mark["kind"] == "segment_final" and mark["current"] and mark["snapshot_sha256"] == check["snapshot_sha256"]
+    assert mark["label"] == "final do trecho · blocos 01–02"
+    assert mark["segment"]["block_ids"] == ids and mark["segment"]["tail_silence_from_us"] is None
+    after = linha(client, piloto)
+    assert after["final"] is None and _saida(client, piloto, mark["id"])["current"]
+    assert assembly.export_eligibility(db, store, piloto, "original").code == "not_final"  # final inteiro intacto
+    again = _conferir(client, piloto, ids)
+    assert again["final"]["id"] == mark["id"] and again["mp4"] is None
+
+
+def test_trecho_com_conflito_nao_marca(client, db, store, piloto) -> None:  # noqa: F811
+    _cenas(client, db, store, piloto, 1)  # bloco 02 sem cena
+    _aprovar_falas(db, store, piloto, 16_500_000)
+    ids = _ids(db, store, piloto, 1, 2)
+    check = _conferir(client, piloto, ids)
+    assert not check["ok"] and check["codes"] == ["missing"]
+    refused = _marcar(client, piloto, ids, status=422)["detail"]
+    assert refused["code"] == "not_final" and any("Bloco 02" in b for b in refused["blockers"])
+    assert _conferir(client, piloto, _ids(db, store, piloto, 1), tail_silence_from_us=CRUZA)["ok"]  # o 01 sozinho
+
+
+def test_fala_nao_aprovada_dentro_do_trecho_bloqueia(client, db, store, piloto) -> None:  # noqa: F811
+    _cenas(client, db, store, piloto, 1, 2)
+    _aprovar_falas(db, store, piloto, 16_500_000, skip=(11_960_000,))
+    check = _conferir(client, piloto, _ids(db, store, piloto, 1, 2))
+    assert check["codes"] == ["speech_not_approved"] and check["speech"] == {"total": 6, "approved": 5}
+    assert "5 de 6" in check["blockers"][0]
+
+
+def test_trecho_que_nao_e_de_vizinhos_e_recusado(client, db, store, piloto) -> None:  # noqa: F811
+    r = client.post(
+        f"/api/projects/{piloto}/assembly/segment-final/check", json={"block_ids": _ids(db, store, piloto, 1, 3)}
+    )
+    assert r.status_code == 422 and r.json()["detail"]["code"] == "segment_not_contiguous"
+
+
+# ---------------------------------------------------------------- L2: fala que atravessa a borda
+
+
+def test_fala_que_atravessa_o_fim_fica_fora_com_silencio_confirmado(client, db, store, piloto) -> None:  # noqa: F811
+    _cenas(client, db, store, piloto, 1)
+    _aprovar_falas(db, store, piloto, CRUZA)  # a fala que atravessa NÃO é aprovada: ela fica fora
+    ids = _ids(db, store, piloto, 1)
+    crossing = _fala(db, store, piloto, CRUZA)
+    check = _conferir(client, piloto, ids)
+    assert not check["ok"] and set(check["codes"]) == {"speech_cut_end", "speech_not_approved"}
+    assert check["suggested_tail_silence_from_us"] == CRUZA
+    assert [s["id"] for s in check["crossing_end"]] == [crossing.id]
+    assert any("silencie o original a partir de 4,2" in b for b in check["blockers"])
+
+    silent = _conferir(client, piloto, ids, tail_silence_from_us=CRUZA)
+    assert silent["ok"] and [s["id"] for s in silent["silenced_speech"]] == [crossing.id]
+    assert silent["speech"] == {"total": 2, "approved": 2} and silent["snapshot_sha256"] != check["snapshot_sha256"]
+
+    body = {"tail_silence_from_us": CRUZA}
+    assert _marcar(client, piloto, ids, status=422, **body)["detail"]["code"] == "silence_not_confirmed"
+    body["acknowledged_silenced_speech"] = [crossing.id]
+    assert _marcar(client, piloto, ids, status=422, **body)["detail"]["code"] == "note_required"
+    mark = _marcar(client, piloto, ids, note="a fala fica inteira na parte 2", **body)
+    assert mark["current"] and "original em silêncio a partir de 4,2" in mark["label"]
+    assert mark["segment"]["silenced_speech"][0]["id"] == crossing.id
+    assert mark["actor"] == "Revisor de teste" and mark["actor_kind"] in ("human", "agent")
+    with db.read() as conn:
+        row = conn.execute(
+            "SELECT summary, actor, details_json FROM history WHERE subject_id = ?", (mark["id"],)
+        ).fetchone()
+    assert "motivo: a fala fica inteira na parte 2" in row["summary"] and row["actor"] == "Revisor de teste"
+    assert json.loads(row["details_json"])["segment"]["tail_silence_from_us"] == CRUZA
+
+
+@pytest.mark.parametrize(
+    ("tail", "mode"),
+    [(4_500_000, "original"), (6_000_000, "original"), (CRUZA, "adaptation")],
+    ids=["no-meio-da-fala", "fora-do-ultimo-bloco", "modo-adaptacao"],
+)
+def test_silencio_invalido_e_recusado(client, db, store, piloto, tail, mode) -> None:  # noqa: F811
+    r = client.post(
+        f"/api/projects/{piloto}/assembly/segment-final/check",
+        json={"block_ids": _ids(db, store, piloto, 1), "tail_silence_from_us": tail, "audio_mode": mode},
+    )
+    assert r.status_code == 422 and r.json()["detail"]["code"] == "tail_silence_invalid"
+
+
+def test_fala_que_comeca_antes_do_trecho_bloqueia(client, db, store, piloto) -> None:  # noqa: F811
+    _cenas(client, db, store, piloto, 2)
+    _aprovar_falas(db, store, piloto, 16_500_000)
+    check = _conferir(client, piloto, _ids(db, store, piloto, 2))
+    assert check["codes"] == ["speech_cut_start"] and "cortada no começo" in check["blockers"][0]
+    adaptation = _conferir(client, piloto, _ids(db, store, piloto, 2), audio_mode="adaptation")
+    assert "speech_cut_start" not in adaptation["codes"]  # sem áudio original, a borda não corta fala
+
+
+# ---------------------------------------------------------------- snapshot do trecho
+
+
+def test_snapshot_do_trecho_muda_so_com_o_trecho(client, db, store, piloto) -> None:  # noqa: F811
+    _cenas(client, db, store, piloto, 1, 2)
+    _aprovar_falas(db, store, piloto, 70 * S)
+    ids = _ids(db, store, piloto, 1, 2)
+    mark = _marcar(client, piloto, ids)
+    whole_before = linha(client, piloto)["snapshots"]["original"]
+    outside = _fala(db, store, piloto, 25_080_000)  # bloco 05
+    record_decision(db, SubjectType.TRANSCRIPT_SEGMENT, outside.id, outside.revision, Decision.REVOKED, "Coletex")
+    (b3,) = _ids(db, store, piloto, 3)
+    r = client.put(f"/api/projects/{piloto}/timeline/blocks/{b3}/audio", json={"policy": "generated"})
+    assert r.status_code == 200, r.text
+    assert linha(client, piloto)["snapshots"]["original"] != whole_before  # o projeto inteiro mudou…
+    assert _saida(client, piloto, mark["id"])["current"]  # …o trecho, não
+    assert segment_final.segment_export_eligibility(db, store, piloto, mark["id"]).ok
+    inside = _fala(db, store, piloto, 11_960_000)
+    record_decision(db, SubjectType.TRANSCRIPT_SEGMENT, inside.id, inside.revision, Decision.REVOKED, "Coletex")
+    assert not _saida(client, piloto, mark["id"])["current"]
+    assert segment_final.segment_export_eligibility(db, store, piloto, mark["id"]).code == "stale_snapshot"
+    r = client.post(
+        f"/api/projects/{piloto}/assembly/segment-final-mp4",
+        json={"final_id": mark["id"], "expected_snapshot_sha256": mark["snapshot_sha256"]},
+    )
+    assert r.status_code == 422 and r.json()["detail"]["code"] == "stale_snapshot"
+
+
+# ---------------------------------------------------------------- MP4 do trecho
+
+
+@needs_ffmpeg
+def test_mp4_do_trecho_em_720p_com_silencio_no_fim_e_entrega_conferida(
+    client, db, store, settings, piloto  # noqa: F811
+) -> None:
+    from test_previa_autoral import _pico_db
+
+    _cenas(client, db, store, piloto, 1)
+    _aprovar_falas(db, store, piloto, CRUZA)
+    ids = _ids(db, store, piloto, 1)
+    crossing = _fala(db, store, piloto, CRUZA)
+    mark = _marcar(
+        client, piloto, ids, tail_silence_from_us=CRUZA, acknowledged_silenced_speech=[crossing.id],
+        note="fala fica para a parte 2",
+    )  # fmt: skip
+    r = client.post(
+        f"/api/projects/{piloto}/assembly/segment-final-mp4",
+        json={"final_id": mark["id"], "expected_snapshot_sha256": mark["snapshot_sha256"]},
+    )
+    assert r.status_code == 202, r.text
+    worker = Worker(db, AssemblyHandlers(db, store, settings).as_dict(), lease_s=60, poll_s=0.1)
+    assert worker.run_once() == r.json()["job_id"]
+    job = jobs.get_job(db, r.json()["job_id"])
+    assert job.status == "succeeded", (job.error_code, job.error_detail)
+    out = next(o for o in linha(client, piloto)["outputs"] if o["kind"] == "segment_final_mp4")
+    assert out["current"] and out["checks"]["ok"] and (out["checks"]["width"], out["checks"]["height"]) == (720, 1280)
+    assert out["label"].startswith("MP4 final do trecho (720p) · bloco 01 · original em silêncio")
+    assert out["file_name"].startswith("mp4-final-trecho-01-01-720p-") and out["segment"]["end_us"] == 5_500_000
+    assert abs(out["measured"]["video_us"] - 5_500_000) <= 40_000
+    assert linha(client, piloto)["final"] is None  # nada do final inteiro
+    with db.read() as conn:
+        relative = conn.execute("SELECT relative_path FROM assembly_outputs WHERE id = ?", (out["id"],)).fetchone()[0]
+    path = store.project_dir(piloto) / relative
+    assert _pico_db(path, 0.5, 3.4) > -50  # fala do original antes do silêncio
+    assert _pico_db(path, 4.3, 1.1) < -80  # silêncio a partir de 4,2 s até o fim
+    got = client.get(f"/api/assembly-outputs/{out['id']}/file")
+    assert got.status_code == 200 and hashlib.sha256(got.content).hexdigest() == out["sha256"]

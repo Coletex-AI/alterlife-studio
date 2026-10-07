@@ -74,6 +74,10 @@ from ..domain.assembly import (
     PackageCheck,
     PreviewRequest,
     PreviewStarted,
+    SegmentFinalCheck,
+    SegmentFinalCheckRequest,
+    SegmentFinalExportRequest,
+    SegmentFinalizeRequest,
     TimelineView,
 )
 from ..domain.asset_prompts import (
@@ -264,7 +268,7 @@ from ..storyboard.service import (
     update_segment,
 )
 from ..timeline import edit_service as clip_edit_service
-from ..timeline import final_export
+from ..timeline import final_export, segment_final
 from ..timeline import outputs as assembly
 from ..timeline import service as timeline_service
 from ..timeline.jobs import AssemblyHandlers
@@ -3036,6 +3040,45 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     def start_final_mp4_export(project_id: str, body: FinalExportRequest) -> PreviewStarted:
         return final_export.start_final_export(db, store, project_id, actor, settings.reviewer_kind, body)
+
+    @app.post(
+        "/api/projects/{project_id}/assembly/segment-final/check",
+        tags=["montagem"],
+        response_model=SegmentFinalCheck,
+        operation_id="check_segment_final",
+        responses=ERRORS,
+        summary="Confere o final de um trecho de blocos vizinhos (bloqueios só do trecho, falas na borda, silêncio "
+        "no fim e snapshot do trecho). Não grava nada",
+    )
+    def check_segment_final(project_id: str, body: SegmentFinalCheckRequest) -> SegmentFinalCheck:
+        return segment_final.check_segment_final(db, store, project_id, body)
+
+    @app.post(
+        "/api/projects/{project_id}/assembly/segment-final",
+        tags=["montagem"],
+        response_model=AssemblyOutputView,
+        status_code=201,
+        operation_id="finalize_segment",
+        responses=ERRORS,
+        summary="Marca um trecho de blocos como final (projeto com vídeo); o silêncio no fim exige confirmar as falas "
+        "que ficam fora e o motivo. O final do projeto inteiro não muda",
+    )
+    def finalize_segment(project_id: str, body: SegmentFinalizeRequest) -> AssemblyOutputView:
+        return segment_final.finalize_segment(db, store, project_id, body, actor, settings.reviewer_kind)
+
+    @app.post(
+        "/api/projects/{project_id}/assembly/segment-final-mp4",
+        tags=["montagem"],
+        response_model=PreviewStarted,
+        status_code=202,
+        operation_id="start_segment_final_mp4_export",
+        responses=ERRORS,
+        summary="Põe na fila o MP4 final (720p) de um trecho marcado como final; recusa marcação desatualizada",
+    )
+    def start_segment_final_mp4_export(project_id: str, body: SegmentFinalExportRequest) -> PreviewStarted:
+        return segment_final.start_segment_final_export(
+            db, store, project_id, actor, settings.reviewer_kind, body
+        )
 
     @app.head("/api/assembly-outputs/{output_id}/file", include_in_schema=False)
     @app.get(

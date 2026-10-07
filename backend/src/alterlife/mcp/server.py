@@ -68,6 +68,7 @@ from ..storage.database import Database
 from ..storage.media import MediaStore
 from ..storyboard.service import update_block
 from ..timeline import outputs as assembly_outputs
+from ..timeline import segment_final
 from ..timeline import service as timeline_service
 
 log = logging.getLogger("alterlife.mcp")
@@ -673,9 +674,48 @@ def build_server(
             "export": _dump(eligibility),
             "limits": (
                 "Este MCP não renderiza, não decide e não marca final. Decidir por bloco, gravar ou desfazer corte e "
-                "volume por cena, marcar final, exportar o MP4 e medir de novo exigem a interface ou a instância de "
-                "agente do estúdio (REST, actor_kind = agent); check_clip_edit só confere."
+                "volume por cena, marcar final (do projeto ou de um trecho), exportar o MP4 e medir de novo exigem a "
+                "interface ou a instância de agente do estúdio (REST, actor_kind = agent); check_clip_edit e "
+                "check_segment_final só conferem."
             ),
+            "note": DATA_NOTE,
+        }
+
+    @server.tool(
+        title="Conferir final de um trecho",
+        description=(
+            "Projeto com vídeo (adaptação): confere, SEM GRAVAR, o final de um trecho de blocos vizinhos (block_ids "
+            "em ordem, sem buraco). Devolve os bloqueios só do trecho (conflitos dos blocos dele, falas ouvidas nele "
+            "não aprovadas), as falas que atravessam o começo ou o fim (modo original: sairiam cortadas), a sugestão "
+            "de silêncio do original no fim (tail_silence_from_us, dentro do último bloco: a fala que começa ali fica "
+            "para o trecho seguinte), as falas que ficariam fora com o silêncio pedido, o snapshot do trecho e a "
+            "marcação e o MP4 deste trecho, se houver. Marcar e exportar ficam na interface ou na instância de agente "
+            "(REST), com as falas que ficam fora confirmadas e o motivo."
+        ),
+        annotations=READ_ONLY,
+    )
+    def check_segment_final(
+        project_id: str,
+        block_ids: Annotated[list[str], Field(min_length=1, max_length=500)],
+        audio_mode: Annotated[str, Field(description="original (padrão) ou adaptation.")] = "original",
+        tail_silence_from_us: Annotated[
+            int | None, Field(ge=0, description="Silêncio do original a partir deste instante (µs do original).")
+        ] = None,
+    ) -> dict[str, Any]:
+        from ..domain.assembly import SegmentFinalCheckRequest  # noqa: PLC0415
+
+        try:
+            request = SegmentFinalCheckRequest(
+                block_ids=block_ids, audio_mode=audio_mode, tail_silence_from_us=tail_silence_from_us
+            )
+            check = segment_final.check_segment_final(db, store, project_id, request)
+        except ValidationError as exc:
+            raise ToolError(f"Pedido inválido: {exc.errors()[0].get('msg')}") from exc
+        except DomainError as exc:
+            raise _fail(exc) from exc
+        return {
+            "check": _dump(check),
+            "limits": "Só confere: não marca, não renderiza e não aprova. O final do projeto inteiro não muda.",
             "note": DATA_NOTE,
         }
 
@@ -1247,6 +1287,7 @@ TOOL_NAMES = (
     "list_direction_notes",
     "get_assembly",
     "check_clip_edit",
+    "check_segment_final",
     "get_job",
     "list_jobs",
     "propose_storyboard_patch",

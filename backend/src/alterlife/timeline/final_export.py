@@ -10,6 +10,10 @@
 - ``publish``: renomeia o parcial conferido para o nome final.
 - ``register``: grava a saída ``final_mp4`` com o ``job_id`` — idempotente: se a linha já existe, devolve a mesma.
 
+Final de um trecho (F2-20, ``segment_final_id`` nos parâmetros): os mesmos passos, com a marcação e o snapshot do
+trecho (``segment_final``); o ``prepare`` congela também o trecho (tempos, deslocamento do original e silêncio no fim)
+e o ``register`` grava ``segment_final_mp4``.
+
 Nenhum passo é repetido sozinho depois de uma interrupção (``manual_resume``): a tarefa pede Retomar, e cada passo
 confere o que já estava pronto pelo hash. O ``register`` nunca remonta; o download só serve saídas registradas.
 Se a montagem mudar DURANTE o render, o arquivo é registrado com o snapshot congelado e vai para o histórico como
@@ -78,6 +82,11 @@ def _partial(store: MediaStore, project_id: str, job_id: str) -> Path:
 
 
 def _final_path(store: MediaStore, project_id: str, frozen: dict[str, Any]) -> Path:
+    segment = frozen.get("segment")
+    if segment:
+        first, last = segment["block_positions"][0], segment["block_positions"][-1]
+        name = f"mp4-final-trecho-{first:02d}-{last:02d}-720p-{frozen['snapshot_sha256'][:12]}.mp4"
+        return _folder(store, project_id) / name
     return _folder(store, project_id) / f"mp4-final-720p-{frozen['snapshot_sha256'][:12]}.mp4"
 
 
@@ -171,9 +180,19 @@ def clean_orphan_partials(db: Database, store: MediaStore) -> list[Path]:
 # ------------------------------------------------------------------ passos
 
 
-def _check_snapshot(db: Database, store: MediaStore, project_id: str, frozen: dict[str, Any]) -> str:
+def _check_snapshot(db: Database, store: MediaStore, project_id: str, frozen: dict[str, Any]) -> str | None:
     from .snapshot import snapshot_of  # noqa: PLC0415
 
+    segment = frozen.get("segment")
+    if segment:
+        from .segment_final import current_plan  # noqa: PLC0415
+
+        try:
+            return current_plan(
+                db, store, project_id, segment["block_ids"], frozen["audio_mode"], segment["tail_silence_from_us"]
+            )[2]
+        except InvalidOperation:
+            return None  # o trecho não existe mais como estava
     ws = get_workspace(db, store, project_id)
     with db.read() as conn:
         timeline = build_timeline(conn, ws, store)
@@ -250,25 +269,49 @@ def final_steps(db: Database, store: MediaStore, settings: Settings, job: JobVie
     project_id = job.params["project_id"]
     snapshot = job.params["snapshot_sha256"]
     audio_mode = job.params.get("audio_mode") or "original"
+    segment_final_id = job.params.get("segment_final_id")  # F2-20: MP4 do final de um trecho
 
     def prepare(ctx: StepContext) -> dict[str, Any]:
         from .snapshot import provisional_blocks, snapshot_of  # noqa: PLC0415
 
         ctx.result["project_id"] = project_id
         clean_orphan_partials(db, store)
-        eligibility = export_eligibility(db, store, project_id, audio_mode)
-        if not eligibility.ok:
-            raise InvalidOperation(eligibility.message, code=eligibility.code)
-        ws = get_workspace(db, store, project_id)
-        with db.read() as conn:
-            timeline = build_timeline(conn, ws, store)
-            current, doc = snapshot_of(conn, ws, timeline, audio_mode)
+        segment: dict[str, Any] | None = None
+        if segment_final_id:
+            from .segment_final import (  # noqa: PLC0415
+                current_plan,
+                mark_params,
+                segment_doc,
+                segment_export_eligibility,
+                segment_mark,
+            )
+
+            eligibility = segment_export_eligibility(db, store, project_id, segment_final_id)
+            if not eligibility.ok:
+                raise InvalidOperation(eligibility.message, code=eligibility.code)
+            mark = segment_mark(db, project_id, segment_final_id)
+            assert mark is not None
+            manifest = json.loads(mark["manifest_json"])
+            block_ids, _, tail = mark_params(manifest)
+            timeline, plan, current, doc = current_plan(db, store, project_id, block_ids, audio_mode, tail)
+            ws = get_workspace(db, store, project_id)
+            view = plan.view
+            segment = segment_doc(plan, (manifest.get("segment") or {}).get("note"))
+        else:
+            eligibility = export_eligibility(db, store, project_id, audio_mode)
+            if not eligibility.ok:
+                raise InvalidOperation(eligibility.message, code=eligibility.code)
+            ws = get_workspace(db, store, project_id)
+            with db.read() as conn:
+                timeline = build_timeline(conn, ws, store)
+                current, doc = snapshot_of(conn, ws, timeline, audio_mode)
+            view = timeline
         if current != snapshot:
             raise InvalidOperation(
                 "A montagem mudou depois do pedido: nada foi montado. Confira e marque como final de novo.",
                 code="stale_snapshot",
             )
-        files = clip_files(db, store, timeline)
+        files = clip_files(db, store, view)
         frozen_files = approved_files(files, doc)  # F2-I1: antes de congelar, o arquivo aprovado (mesmo hash)
         with db.read() as conn:
             marks = ",".join("?" for _ in files) or "''"
@@ -291,11 +334,20 @@ def final_steps(db: Database, store: MediaStore, settings: Settings, job: JobVie
                 source = approved_source(
                     db, str(timeline.audio_source["media_id"]), source_file(db, store, timeline)
                 )
-        frozen_timeline = timeline.model_copy(update={"outputs": [], "final": None})
+        slim = {"outputs": [], "final": None}
+        frozen_timeline = timeline.model_copy(update=slim)
         return {
             "snapshot_sha256": current,
             "snapshot": doc,
             "timeline": frozen_timeline.model_dump(mode="json"),
+            "view": view.model_copy(update=slim).model_dump(mode="json") if segment else None,
+            "segment": segment,
+            "source_offset_us": segment["start_us"] if segment else 0,
+            "silence_after_us": (
+                segment["tail_silence_from_us"] - segment["start_us"]
+                if segment and segment["tail_silence_from_us"] is not None
+                else None
+            ),
             "files": frozen_files,
             "source": source,
             "source_has_audio": has_audio,
@@ -344,7 +396,7 @@ def final_steps(db: Database, store: MediaStore, settings: Settings, job: JobVie
             raise InvalidOperation(
                 "O FFmpeg não foi encontrado: sem ele não há MP4 final.", code="ffmpeg_missing"
             )
-        timeline = TimelineView.model_validate(frozen["timeline"])
+        timeline = TimelineView.model_validate(frozen.get("view") or frozen["timeline"])
         files = {rid: Path(info["path"]) for rid, info in frozen["files"].items()}
         source = Path(frozen["source"]["path"]) if frozen.get("source") else None
 
@@ -355,7 +407,8 @@ def final_steps(db: Database, store: MediaStore, settings: Settings, job: JobVie
             render_montage(
                 ffmpeg, timeline, source, frozen["source_has_audio"], files, tuple(frozen["size"]), partial,
                 cancel=ctx.cancelled, audio_mode=montage_mode(timeline, frozen["audio_mode"]), profile="final",
-                on_progress=report,
+                on_progress=report, source_offset_us=frozen.get("source_offset_us") or 0,
+                silence_after_us=frozen.get("silence_after_us"),
             )  # fmt: skip
             changed = _files_changed(frozen)
             if changed:
@@ -466,10 +519,13 @@ def final_steps(db: Database, store: MediaStore, settings: Settings, job: JobVie
             "changed_during_render": changed,
             "warnings": [REDONE_NOTE] if rendered.get("redone") else [],
         }
+        segment = frozen.get("segment")
+        if segment:
+            manifest["segment"] = segment
         view = save_output(
-            db, store, project_id=project_id, kind="final_mp4", timeline=timeline, file_path=target,
-            manifest=manifest, actor=job.params.get("actor") or "estúdio", job_id=job.id, complete=True,
-            snapshot_sha256=frozen["snapshot_sha256"],
+            db, store, project_id=project_id, kind="segment_final_mp4" if segment else "final_mp4",
+            timeline=timeline, file_path=target, manifest=manifest, actor=job.params.get("actor") or "estúdio",
+            job_id=job.id, complete=True, snapshot_sha256=frozen["snapshot_sha256"],
         )  # fmt: skip
         return {"output_id": view.id, "_result": {"project_id": project_id, "output_id": view.id}}
 
