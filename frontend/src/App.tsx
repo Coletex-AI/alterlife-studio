@@ -1,4 +1,4 @@
-import { FolderOpen, Monitor, Moon, Plus, Settings, Sun, type LucideIcon } from "lucide-react";
+import { FlaskConical, FolderOpen, Monitor, Moon, Plus, Settings, Sun, type LucideIcon } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { ConfirmProvider, ToastProvider } from "./components/feedback";
 import { FlowStatusIndicator } from "./components/FlowStatus";
@@ -10,6 +10,7 @@ import { ScenePage } from "./pages/scene/ScenePage";
 import { ScriptOverviewPage } from "./pages/script/ScriptOverviewPage";
 import { StoryPage } from "./pages/story/StoryPage";
 import { Environment } from "./pages/Environment";
+import { LaboratoryPage } from "./pages/laboratory/LaboratoryPage";
 import { LibraryPage } from "./pages/library/LibraryPage";
 import { NewProject } from "./pages/NewProject";
 import { Projects } from "./pages/Projects";
@@ -65,6 +66,7 @@ function Shell() {
       projects: "Projetos",
       new: "Novo projeto",
       environment: "Ambiente",
+      laboratory: "Laboratório",
       project: "Estúdio",
     };
     const areas = { estudio: "Estúdio", esteira: "Esteira", roteiro: "Roteiro", cena: "Cena", historia: "História", biblioteca: "Biblioteca", prompts: "Prompts", analise: "Análise", producao: "Produção", fila: "Fila do Flow" } as const;
@@ -94,6 +96,10 @@ function Shell() {
           <NavLink to={paths.projects} className="topnav__link" current={route.page === "projects" || route.page === "project"}>
             <FolderOpen aria-hidden="true" size={16} strokeWidth={2} />
             Projetos
+          </NavLink>
+          <NavLink to={paths.laboratory()} className="topnav__link" current={route.page === "laboratory"}>
+            <FlaskConical aria-hidden="true" size={16} strokeWidth={2} />
+            Laboratório
           </NavLink>
           <NavLink to={paths.environment} className="topnav__link" current={route.page === "environment"}>
             <Settings aria-hidden="true" size={16} strokeWidth={2} />
@@ -161,6 +167,14 @@ function Shell() {
           />
         ) : route.page === "environment" ? (
           <Environment />
+        ) : route.page === "laboratory" ? (
+          <LaboratoryPage
+            key={`${route.refCode ?? ""}:${route.mechanismName ?? ""}:${route.ideaId ?? ""}:${route.subview ?? ""}`}
+            refCode={route.refCode}
+            mechanismName={route.mechanismName}
+            ideaId={route.ideaId}
+            subview={route.subview}
+          />
         ) : (
           <Projects onOpen={open} />
         )}

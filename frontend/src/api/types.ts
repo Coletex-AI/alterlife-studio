@@ -3137,3 +3137,149 @@ export interface AuthoredScriptProposeBody {
   sources_read: AuthoredSource[];
   note?: string | null;
 }
+// ------------------------------------------------------------------ Laboratório Narrativo
+
+export type EstadoReferencia = "so_link" | "analise_disponivel" | "ficha_revisada";
+
+export interface ReferenciaResumo {
+  id: number;
+  codigo: string;
+  titulo: string;
+  origem_notion: string;
+  url_publica: string;
+  estado: EstadoReferencia;
+  metricas_publicas: string;
+  tem_analise: boolean;
+  tem_ficha: boolean;
+  estado_ficha?: string | null;
+  criado_em: string;
+}
+
+export interface ReferenciaDetalhe extends ReferenciaResumo {
+  caminho_dados_analise: string;
+  dados_analise_json: Record<string, unknown>;
+  atualizado_em: string;
+}
+
+export interface EstatisticasLaboratorio {
+  total_referencias: number;
+  so_link: number;
+  analise_disponivel: number;
+  ficha_proposta: number;
+  ficha_revisada: number;
+  total_mecanismos: number;
+  total_exercicios: number;
+  importacao_automatica_pendente: boolean;
+  mensagem_status: string;
+}
+
+export interface SegmentoTranscricao {
+  inicio_s?: number | null;
+  fim_s?: number | null;
+  texto: string;
+  locutor?: string | null;
+}
+
+export interface QuadroAmostrado {
+  nome: string;
+  caminho_relativo: string;
+  tempo_s?: number | null;
+  rotulo_tempo?: string;
+}
+
+export interface EvidenciaDetalhe {
+  valido: boolean;
+  codigo: string;
+  titulo: string;
+  caminho: string;
+  arquivo_transcricao?: string | null;
+  tipo_transcricao?: "json" | "txt" | null;
+  transcricao_texto: string;
+  segmentos: SegmentoTranscricao[];
+  frames_dir?: string | null;
+  folhas_contato: string[];
+  frames: QuadroAmostrado[];
+  aviso_ambiguidade?: string | null;
+  motivo?: string | null;
+}
+
+export interface FichaDramaticaView {
+  id: number;
+  referencia_id: number;
+  codigo_referencia: string;
+  titulo_ficha: string;
+  genero: string;
+  gancho_tempo: string;
+  gancho_desc: string;
+  gancho_base: string;
+  conflito_desc: string;
+  conflito_base: string;
+  escalada_tempo: string;
+  escalada_desc: string;
+  escalada_base: string;
+  virada_tempo: string;
+  virada_desc: string;
+  virada_base: string;
+  desfecho_tempo: string;
+  desfecho_desc: string;
+  desfecho_base: string;
+  desfecho_tipo: string;
+  papeis_json: Array<Record<string, unknown>>;
+  mecanismos_json: Array<Record<string, unknown>>;
+  cenas_json: Array<Record<string, unknown>>;
+  observado_resumo: string;
+  dito_resumo: string;
+  inferido_resumo: string;
+  lacunas: string;
+  estado_revisao: string;
+  revisado_por: string;
+  revisado_em: string;
+}
+
+export interface MecanismoView {
+  id: number;
+  nome: string;
+  categoria: string;
+  definicao: string;
+  como_reaproveitar: string;
+  origem_exemplo: string;
+}
+
+export interface BatidaAutoral {
+  numero: number;
+  tempo_estimado_s: number;
+  titulo: string;
+  descricao: string;
+  personagens: string[];
+}
+
+export interface ExercicioReutilizacaoIn {
+  mecanismo_nome: string;
+  titulo_exercicio: string;
+  premissa_autoral: string;
+  personagens_alocados: string;
+  cenarios_previstos: string;
+  grade_batidas: BatidaAutoral[];
+}
+
+export interface ExercicioReutilizacaoView {
+  id: number;
+  mecanismo_nome: string;
+  titulo_exercicio: string;
+  premissa_autoral: string;
+  personagens_alocados: string;
+  cenarios_previstos: string;
+  grade_batidas: BatidaAutoral[];
+  criado_em: string;
+}
+
+export interface ExportarIdeiaAutoralOut {
+  titulo: string;
+  logline: string;
+  sinopse: string;
+  mecanismo_origem: string;
+  personagens_provisorios: Array<{ nome: string; papel_provisorio: string; nota: string }>;
+  cenarios_provisorios: Array<{ nome: string; tipo: string }>;
+  cenas_planejadas: Array<Record<string, unknown>>;
+  proposta_roteiro_nativo: AuthoredScriptProposeBody;
+}

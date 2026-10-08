@@ -54,6 +54,7 @@ from ..direction import service as direction
 from ..direction.jobs import VoiceHandlers
 from ..authored import script as authored_script
 from ..domain.authored import AuthoredScriptDecision, AuthoredScriptPropose, AuthoredScriptView
+from ..laboratory.router import router as laboratory_router
 from ..domain.analysis import (
     AnalysisParams,
     AnalysisRunSummary,
@@ -464,8 +465,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "name": "sons",
                 "description": "Anotações de sons (riso, música...) separadas das falas; sugestões com origem e incerteza.",
             },
+            {
+                "name": "laboratório",
+                "description": "Acervo narrativo, evidências de referência, fichas e oficina de ideias autorais.",
+            },
         ],
     )
+    app.include_router(laboratory_router)
     app.state.settings = settings
     app.state.db = db
     app.state.migration = migration
@@ -492,7 +498,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 content={"detail": {"code": "origin_not_allowed", "message": "Origem não autorizada."}},
             )
         if request.method in UNSAFE_METHODS:
-            if not bridge_path and origin is not None and origin not in settings.allowed_origins:
+            allowed = set(settings.allowed_origins)
+            host_hdr = request.headers.get("host")
+            if host_hdr:
+                allowed.add(f"http://{host_hdr}")
+                allowed.add(f"https://{host_hdr}")
+            if not bridge_path and origin is not None and origin not in allowed:
                 return JSONResponse(
                     status_code=403,
                     content={"detail": {"code": "origin_not_allowed", "message": "Origem não autorizada."}},
