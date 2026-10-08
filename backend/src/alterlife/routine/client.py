@@ -128,10 +128,10 @@ class StudioApi:
     def exports(self, project_id: str) -> list[dict]:
         return self.get(f"/api/projects/{project_id}/flow/exports")
 
-    def check_export(self, export_id: str, item_code: str, video_mode: str) -> dict:
-        """Conferência do pacote de vídeo pelo produto (F2-21): só leitura."""
-        query = urllib.parse.urlencode({"item_code": item_code, "video_mode": video_mode})
-        return self.get(f"/api/flow-exports/{export_id}/check?{query}")
+    def check_export(self, export_id: str, item_code: str, video_mode: str | None) -> dict:
+        """Conferência do pacote pelo produto (F2-21; F2-25 também o de quadro, sem modo de vídeo): só leitura."""
+        params = {"item_code": item_code, **({"video_mode": video_mode} if video_mode else {})}
+        return self.get(f"/api/flow-exports/{export_id}/check?{urllib.parse.urlencode(params)}")
 
     def prompts_board(self, project_id: str) -> dict:
         return self.get(f"/api/projects/{project_id}/prompts")

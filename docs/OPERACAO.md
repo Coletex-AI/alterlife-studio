@@ -578,11 +578,17 @@ volta o que você gerou. A fila automática de imagens pela extensão está na s
      personagem e objeto: base + variante, marcada “a variante substitui o que contradiz a base”. Roteiros escritos
      antes da F2-25 seguem a regra nova ao atualizar o roteiro (refresh), se a Identidade não foi editada à mão; a
      conferência aponta `diverge`/`falta` até lá.
+   - **Cenário vazio.** A descrição do cenário é escrita para a imagem VAZIA da Biblioteca (“Sem personagens, sem
+     pessoas…, cenário vazio.”). No texto da CENA (quadro, imagem e vídeo) essas orações saem da Identidade do cenário
+     (no roteiro gerado e, para roteiros antigos, no pacote, com a transformação listada); na imagem do item da
+     Biblioteca elas continuam. Se sobrar alguma, a conferência dá `identidade:cenario-vazio` = `diverge`.
 7. **Rotina por cena** (`python -m alterlife.routine`, instância de agente 8799). Em Elementos, numa cena sem escolha
    das imagens do vídeo, com o roteiro aprovado e escolha padrão disponível, aplica a escolha padrão (modelo da tarefa)
    e aprova só essa revisão, como agente, pelo conjunto; nunca troca uma escolha existente. A fila só é criada com a
    conferência acima em `ok` e com as linhas pedidas em `--linha` presentes no texto exato; senão, exceção com os itens
-   `falta`/`diverge`.
+   `falta`/`diverge`. Cena que ainda espera o Quadro A: a rotina monta o pacote do quadro pela Esteira, se faltar
+   (nada é gerado), e o confere pela mesma conferência antes da fila do quadro — `conferencia_quadro_divergente` ou,
+   conferido, `quadro_a_pendente` (a rotina não cria a fila do quadro).
 8. **Travas de identidade antes do vídeo (F2-24).** Lição do ep. 4: quadro A com personagem diferente da referência,
    quadro rejeitado enviado e quadro rejeitado reaprovado por outro agente.
    - **Conferência de identidade:** aprovar (ou usar em provisório) uma imagem de cena exige, para **cada personagem

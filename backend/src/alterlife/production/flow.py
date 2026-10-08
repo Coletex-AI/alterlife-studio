@@ -55,7 +55,7 @@ from ..prompts.flow_refs import (
     support_lines,
     video_selection,
 )
-from ..prompts.package_text import attachment_labels, with_inputs
+from ..prompts.package_text import attachment_labels, scene_settings, with_inputs
 from ..prompts.service import prompt_view_in, prompt_view_shared, prompts_board
 from ..storage.database import Database, dumps, utc_now
 from ..storage.history import record_history
@@ -214,10 +214,11 @@ def item_text(
     text: str, deps, pin_roles, refs, *, video_mode: str | None, frame: str | None, still: bool
 ) -> tuple[str, list[str], list[str]]:
     """Texto do item no pacote (F2-25): a linha INPUTS pela ordem real dos anexos (quadros fixados, depois as imagens
-    do elenco que vão), sem numeração de imagens escrita à mão e, na imagem parada, sem texto de clipe. Devolve
-    (texto, transformações, avisos). A fila antiga e a conferência usam a mesma função."""
+    do elenco que vão), sem numeração de imagens escrita à mão, sem as orações de cenário vazio na Identidade dos
+    cenários e, na imagem parada, sem texto de clipe. Devolve (texto, transformações, avisos). A fila antiga e a
+    conferência usam a mesma função."""
     labels = attachment_labels(deps, pin_roles, refs, video_mode=video_mode, frame=frame)
-    return with_inputs(text, labels, keep=PACKAGE_OPENINGS, still=still)
+    return with_inputs(text, labels, keep=PACKAGE_OPENINGS, still=still, settings=scene_settings(deps))
 
 
 def _choice_line(choice: dict | None) -> str:

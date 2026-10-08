@@ -87,8 +87,86 @@ def clean_lines(lines: Iterable[str], *, still: bool) -> tuple[list[str], list[s
     return out, removed_numbers, removed_clip
 
 
-def clean_block(block: str, *, still: bool) -> str:
-    return "\n".join(clean_lines(block.split("\n"), still=still)[0])
+def clean_block(block: str, *, still: bool, settings: Sequence[str] = ()) -> str:
+    lines = clean_lines(block.split("\n"), still=still)[0]
+    return "\n".join(strip_empty_settings(lines, settings)[0])
+
+
+# ------------------------------------------------------------------ cenário vazio no texto da cena
+
+# A descrição de um cenário é escrita para gerar a imagem VAZIA do cenário na Biblioteca (“Sem personagens, sem
+# pessoas, sem figuras humanas ou frutas, cenário vazio.”). No texto de uma CENA isso contradiz os personagens
+# anexados — a mesma ordem oposta da mesa (F2-25). Sai só da Identidade do cenário na cena; a ficha não muda.
+_EMPTY = re.compile(
+    r"\b(?:sem|nenhum|nenhuma|nenhuns|nenhumas|nem)\s+(?:\w+\s+){0,2}?"
+    r"(?:personage\w*|pessoas?|figuras?\s+humanas?|seres?\s+humanos?|humanos?|gente|ningu[ée]m|figurantes?)\b"
+    r"|\b(?:ambiente|cen[áa]rio|lugar|espa[çc]o|sala|quarto|cozinha|jardim|local)\s+(?:\w+\s+)?vazi[oa]\b"
+    r"|\bvazi[oa]\s+de\s+(?:pessoas|personagens|gente)\b|\bno\s+(?:people|characters|humans)\b"
+    r"|\b(?:empty|unoccupied)\s+(?:room|scene|set|environment)\b",
+    re.IGNORECASE,
+)
+_CLAUSE = re.compile(r"(\s*[,;]\s*)")
+_END = re.compile(r"^(.*?)([.!?…]*)$", re.DOTALL)
+
+
+def empty_phrases(text: str) -> list[str]:
+    """Trechos que pedem o cenário vazio (“sem personagens”, “cenário vazio”, “nenhum personagem”…)."""
+    return [m.group() for m in _EMPTY.finditer(text)]
+
+
+def strip_empty(text: str) -> tuple[str, list[str]]:
+    """Retira as orações que pedem o cenário vazio; o resto da frase (e das outras) fica igual. Oração que só começa
+    depois de outro conteúdo (“chão livre sem personagens”) perde do pedido de vazio até o fim. Devolve (texto,
+    trechos retirados); sem nada a retirar, o texto volta idêntico."""
+    if not _EMPTY.search(text):
+        return text, []
+    removed: list[str] = []
+    out: list[str] = []
+    for sentence in _SENTENCE.split(text):
+        if not _EMPTY.search(sentence):
+            out.append(sentence)
+            continue
+        body, end = _END.match(sentence).groups()
+        parts = _CLAUSE.split(body)  # oração, separador, oração, …
+        kept = ""
+        for i in range(0, len(parts), 2):
+            clause = parts[i]
+            if found := _EMPTY.search(clause):
+                head = clause[: found.start()].rstrip(" ,;")
+                removed.append(clause[found.start() :].strip() if head else clause.strip())
+                clause = head
+                if not clause:
+                    continue
+            kept += (parts[i - 1] if kept and i else "") + clause
+        kept = kept.strip(" ,;")
+        if kept:
+            out.append((kept[0].upper() + kept[1:] if body[:1].isupper() else kept) + end)
+    return " ".join(out), removed
+
+
+def scene_settings(deps: PromptDependencies) -> list[str]:
+    """Nomes dos cenários do elenco da cena."""
+    return [c.entity_name for c in deps.cast if c.entity_kind == EntityKind.SETTING]
+
+
+def _is_setting_line(line: str, settings: Sequence[str]) -> bool:
+    return any(line.startswith(f"• {name} (cenário)") for name in settings)
+
+
+def strip_empty_settings(lines: Iterable[str], settings: Sequence[str]) -> tuple[list[str], list[str]]:
+    """Nas linhas da Identidade (e dos essenciais) de cada cenário da cena, sem as orações de cenário vazio."""
+    out: list[str] = []
+    removed: list[str] = []
+    for line in lines:
+        if _is_setting_line(line, settings) and _EMPTY.search(line):
+            line, gone = strip_empty(line)
+            removed += gone
+        out.append(line)
+    return out, removed
+
+
+def empty_setting_lines(lines: Iterable[str], settings: Sequence[str]) -> list[str]:
+    return [line for line in lines if _is_setting_line(line, settings) and _EMPTY.search(line)]
 
 
 # ------------------------------------------------------------------ linha INPUTS
@@ -149,13 +227,15 @@ def inputs_line(labels: Sequence[str]) -> str:
 
 
 def with_inputs(
-    text: str, labels: Sequence[str], *, keep: Sequence[str], still: bool
+    text: str, labels: Sequence[str], *, keep: Sequence[str], still: bool, settings: Sequence[str] = ()
 ) -> tuple[str, list[str], list[str]]:
     """Texto do item no pacote: título e abertura fixa (``keep``) como estão, a linha INPUTS logo depois, o resto
-    limpo. Devolve (texto, transformações registradas, avisos)."""
+    limpo (e, na Identidade dos cenários da cena, ``settings``, sem as orações de cenário vazio). Devolve (texto,
+    transformações registradas, avisos)."""
     lines = text.split("\n")
     head = 1 + (1 if len(lines) > 1 and lines[1] in keep else 0)
     body, removed_numbers, removed_clip = clean_lines(lines[head:], still=still)
+    body, removed_empty = strip_empty_settings(body, settings)
     changes = [
         "Linha INPUTS escrita pelo Estúdio pela ordem real dos anexos deste pacote, logo depois da abertura."
     ]
@@ -164,6 +244,10 @@ def with_inputs(
         for r in removed_numbers
     ]
     changes += [f"Retirado (texto de clipe numa imagem parada): “{r}”" for r in removed_clip]
+    changes += [
+        f"Retirado da Identidade do cenário (pede o cenário vazio, contradiz os personagens da cena): “{r}”"
+        for r in dict.fromkeys(removed_empty)
+    ]
     warnings = (
         [
             "O roteiro aprovado numera imagens à mão (“"

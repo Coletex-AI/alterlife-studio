@@ -358,11 +358,59 @@ def test_recusa_do_flow_para_e_nao_segue_o_lote(settings, db, store, piloto, tmp
     assert "Não houve cobrança" in outs[0].exception["message"] and provider.sends == 1
 
 
-def test_esteira_pendente_sem_pacote(settings, db, store, piloto, tmp_path):  # noqa: F811
-    client, _ext, prompt = _cena(settings, db, store, piloto)
+def test_esteira_pendente_sem_roteiro_aprovado(settings, db, store, piloto, tmp_path):  # noqa: F811
+    from test_prompts import _criar
+
+    client = TestClient(create_app(settings), base_url=BASE)
+    prompt = _criar(db, store, piloto, 1)  # rascunho: a Esteira pede a aprovação, nada de pacote
     out = SceneRoutine(StudioApi(client), _task(piloto, prompt.block_id, mode="ate_fila"),
                        RoutineFiles(tmp_path / "rotina"), config=FAST, sleep=lambda s: None).run()  # fmt: skip
     assert out.status == "excecao" and out.exception["code"] == "esteira_pendente"
+
+
+def test_rotina_confere_o_pacote_do_quadro_antes_da_fila_dele(settings, db, store, obra, tmp_path):
+    """F2-25: cena à espera do Quadro A — a rotina monta o pacote do quadro pela Esteira e o confere pelo produto, como
+    o de vídeo; divergência para antes de qualquer fila; conferido, para com ``quadro_a_pendente``."""
+    from alterlife.production.flow import flow_export_file
+    from test_qualidade_pacote import _adulterar
+
+    client = TestClient(create_app(settings), base_url=BASE)
+    project = obra.project_id
+    block_id = blocos(db, project)["c01"]["id"]
+    for _ in range(10):  # a Esteira até a cena pedir o pacote do quadro (a rotina é quem o monta)
+        scene = _autoral_cena(client, db, project, "c01")
+        if (scene["next"] or {}).get("kind") == "exportar_quadro":
+            break
+        assert all(step["ok"] for step in _autoral_run(client, project, scene)["steps"])
+    assert scene["next"]["kind"] == "exportar_quadro"
+    runs_before = _count(db, "SELECT COUNT(*) FROM asset_runs WHERE project_id = ?", project)
+    files = RoutineFiles(tmp_path / "rotina")
+
+    def run():
+        return SceneRoutine(StudioApi(client), SceneTask(project_id=project, block_id=block_id, mode="ate_fila"),
+                            files, config=FAST, sleep=lambda s: None).run()  # fmt: skip
+
+    def frames():
+        return [e for e in client.get(f"/api/projects/{project}/flow/exports").json() if e.get("frame") == "inicio"]
+
+    out = run()
+    assert out.status == "excecao" and out.exception["code"] == "quadro_a_pendente", out.exception
+    package = out.exception["data"]["package"]
+    assert [e["id"] for e in frames()] == [package["export_id"]] and package["check_status"] == "ok"
+    text = Path(package["text_file"]).read_text(encoding="utf-8")
+    assert text == frames()[0]["items"][0]["text"] and "INPUTS (imagens anexadas, nesta ordem):" in text
+    steps = [s["step"] for s in json.loads(files.execution_path(out.execution_id).read_text(encoding="utf-8"))["steps"]]
+    assert steps[-3:] == ["pacote", "pacote_quadro", "conferencia_quadro"]
+    # Pacote do quadro já montado e adulterado (linha INPUTS trocada): diverge antes da fila; nada montado de novo.
+    path, _ = flow_export_file(db, store, package["export_id"])
+    prefix = "INPUTS (imagens anexadas, nesta ordem):"
+    _adulterar(path, lambda t: t.replace(prefix, f"{prefix} Imagem 9: outra;"), swap_reference=False)
+    out = run()
+    assert out.status == "excecao" and out.exception["code"] == "conferencia_quadro_divergente"
+    keys = {i["key"] for i in out.exception["data"]["itens"]}
+    assert "inputs:ordem" in keys and "texto" in keys
+    assert len(frames()) == 1
+    assert _count(db, "SELECT COUNT(*) FROM asset_runs WHERE project_id = ?", project) == runs_before
 
 
 def _agente(settings):

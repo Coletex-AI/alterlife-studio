@@ -15,7 +15,7 @@ from ..domain.library import KIND_LABELS, EntityKind
 from ..domain.prompts import FIELD_LABELS, TEXT_FIELDS, PromptFields
 from ..domain.timecode import format_seconds_ptbr
 from ..library.ages import describes_appearance
-from .package_text import VARIANT_OVERRIDES
+from .package_text import VARIANT_OVERRIDES, strip_empty
 
 TEMPLATE_VERSION = 3  # 2: continuidade por aparência; 3: Identidade do cenário com variante = só a variante (F2-25)
 DEFAULT_NEGATIVES = (
@@ -81,19 +81,20 @@ def _member_label(member: TemplateMember) -> str:
 def _identity(members: tuple[TemplateMember, ...]) -> str:
     """Uma linha por item. Com variante (F2-25): o CENÁRIO usa só a descrição da variante, que é completa (base “mesa
     longa” + variante “nenhuma mesa” deixava a mesa no quadro); personagem e objeto levam a base e a variante, marcada
-    “a variante substitui o que contradiz a base”. Cenário com variante sem descrição fica com a base."""
+    “a variante substitui o que contradiz a base”. Cenário com variante sem descrição fica com a base. No cenário saem
+    as orações de cenário vazio (“Sem personagens…”), escritas para a imagem da Biblioteca: esta é a cena."""
     lines = []
     for member in members:
         line = f"• {_member_label(member)}"
         if member.variant_name and member.kind == EntityKind.SETTING and member.variant_spec:
-            lines.append(f"{line}, variante “{member.variant_name}”: {member.variant_spec}")
-            continue
-        if member.identity_spec:
-            line += f": {member.identity_spec}"
-        if member.variant_name:
-            line += f" Variante “{member.variant_name}” ({VARIANT_OVERRIDES})"
-            line += f": {member.variant_spec}" if member.variant_spec else "."
-        lines.append(line)
+            line = f"{line}, variante “{member.variant_name}”: {member.variant_spec}"
+        else:
+            if member.identity_spec:
+                line += f": {member.identity_spec}"
+            if member.variant_name:
+                line += f" Variante “{member.variant_name}” ({VARIANT_OVERRIDES})"
+                line += f": {member.variant_spec}" if member.variant_spec else "."
+        lines.append(strip_empty(line)[0] if member.kind == EntityKind.SETTING else line)
     return "\n".join(lines)
 
 

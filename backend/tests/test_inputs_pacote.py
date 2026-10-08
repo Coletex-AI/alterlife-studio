@@ -33,7 +33,7 @@ from alterlife.library.service import (
     upload_reference_image,
 )
 from alterlife.production.package_check import identity_entry
-from alterlife.prompts.package_text import INPUTS_PREFIX, VARIANT_OVERRIDES, clean_lines
+from alterlife.prompts.package_text import INPUTS_PREFIX, VARIANT_OVERRIDES, clean_lines, strip_empty
 from alterlife.prompts.service import get_prompt, record_prompt_decision
 from alterlife.prompts.template import TemplateBlock, TemplateInput, TemplateMember, draft_fields
 from quadro_aprovado import aprovar_quadro
@@ -51,10 +51,14 @@ SALA_BASE = (
     "Sala de jantar de mansão, à noite: mesa longa de madeira escura com toalha de renda branca, cadeiras de espaldar "
     "alto estofadas em vinho, candelabros dourados acesos sobre a mesa. Nenhum texto, letreiro ou logotipo."
 )
-SALA_COFRE = (
-    "Sala de jantar de mansão, à noite: parede com cofre imponente de metal dourado sobre pedestal de madeira escura; "
-    "chão livre diante do cofre; nenhuma mesa de jantar ou cadeira no enquadramento. Sem personagens."
+# A variante real da C03 do ep. 4 (escrita para gerar a imagem VAZIA do cenário na Biblioteca).
+SALA_COFRE_CENA = (
+    "Sala de jantar de mansão, à noite: parede da sala com cofre imponente de metal dourado sobre pedestal de madeira "
+    "escura, fechadura trabalhada em metal e detalhes em relevo; chão livre diante do cofre, iluminação quente e suave "
+    "de lustres e velas; nenhuma mesa de jantar ou cadeira no enquadramento."
 )
+VAZIO = "Sem personagens, sem pessoas, sem figuras humanas ou frutas, cenário vazio."
+SALA_COFRE = f"{SALA_COFRE_CENA} {VAZIO}"
 CONTINUIDADE = (
     "INPUTS: Imagem 1 (quadro inicial) define cenário, enquadramento e posições; Imagem 2 define a identidade do 7 "
     "dourado; Imagem 3, a do 6 verde.\n"
@@ -130,7 +134,8 @@ def test_cenario_com_variante_usa_so_a_variante_e_personagem_vem_marcado():
     identity = draft_fields(TemplateInput(block=block, aspect_ratio="9:16", members=members)).identity
     lines = identity.split("\n")
     assert "mesa longa" not in identity and "candelabros" not in identity
-    assert f"• Sala de jantar da mansão (cenário), variante “junto ao cofre”: {SALA_COFRE}" in lines
+    # O “Sem personagens… cenário vazio.” da variante real (feito para a imagem da Biblioteca) não entra na cena.
+    assert f"• Sala de jantar da mansão (cenário), variante “junto ao cofre”: {SALA_COFRE_CENA}" in lines
     assert (
         f"• Morango (personagem): Cabeça de morango vermelho-vivo. Variante “Pintado” ({VARIANT_OVERRIDES}): Rosto "
         "pintado de roxo." in lines
@@ -200,6 +205,57 @@ def test_limpeza_tira_numeracao_a_mao_e_texto_de_clipe_so_na_imagem():
     assert clean_lines(untouched, still=True)[0] == untouched  # linha sem nada a retirar fica idêntica
 
 
+def test_cenario_vazio_sai_so_da_oracao_que_pede_o_vazio():
+    assert strip_empty(SALA_COFRE) == (
+        SALA_COFRE_CENA,
+        ["Sem personagens", "sem pessoas", "sem figuras humanas ou frutas", "cenário vazio"],
+    )
+    assert strip_empty("Quarto azul; chão livre sem personagens, janela aberta. Luz fria.") == (
+        "Quarto azul; chão livre, janela aberta. Luz fria.",
+        ["sem personagens"],
+    )
+    assert strip_empty("Nenhum personagem em cena. Ambiente vazio.") == (
+        "",
+        ["Nenhum personagem em cena", "Ambiente vazio"],
+    )
+    kept = "Cozinha com mesa sem toalha;\nnenhuma cadeira."  # nada de vazio: idêntico (até a quebra de linha)
+    assert strip_empty(kept) == (kept, [])
+
+
+def test_cenario_vazio_fica_na_biblioteca_e_sai_do_texto_da_cena(settings, db, store, piloto):  # noqa: F811
+    from alterlife.library.asset_prompts import asset_prompts
+    from alterlife.production.flow import flow_export_file
+    from alterlife.prompts.service import update_prompt
+    from test_qualidade_pacote import _adulterar
+
+    client, prompt = _cena_com_sala(settings, db, store, piloto)
+    sala = _entidade(db, store, piloto, "Sala de jantar da mansão")
+    # Na geração da imagem da variante (Biblioteca), o pedido de cenário vazio continua.
+    key = f"{sala.id}:{sala.variants[0].id}"
+    assert VAZIO in next(i for i in asset_prompts(db, store, piloto).items if i.key == key).text
+    # Roteiro com a Identidade antiga (editada, com o vazio): o pacote retira, registra e a conferência fica ok.
+    line = next(x for x in prompt.fields.identity.split("\n") if x.startswith("• Sala"))
+    edited = update_prompt(db, prompt.id, prompt.revision, PromptFieldsPatch(
+        identity=prompt.fields.identity.replace(line, f"{line} {VAZIO}")), "Coletex")  # fmt: skip
+    record_prompt_decision(db, edited.id, edited.revision, Decision.APPROVED, "Coletex")
+    aprovar_quadro(client, piloto, prompt.block_id)
+    for body in ({"media_kind": "image", "frame": "inicio"}, {"media_kind": "video", "model": "video-omni"}):
+        export = _export(client, piloto, block_ids=[prompt.block_id], **body)
+        item = export["items"][0]
+        assert line in item["text"].split("\n") and "Sem personagens" not in item["text"], body
+        assert any(c.startswith("Retirado da Identidade do cenário") and "Sem personagens" in c
+                   for c in item["text_changes"])  # fmt: skip
+        entry = _entries(client.get(f"/api/flow-exports/{export['id']}/check").json())[
+            "identidade:cenario-vazio"
+        ]
+        assert entry["status"] == "ok" and entry["found"] == "Sala de jantar da mansão"
+    # Se sobrar (zip adulterado), a conferência acusa.
+    path, _ = flow_export_file(db, store, export["id"])
+    _adulterar(path, lambda t: t.replace(line, f"{line} Sem pessoas, cenário vazio."), swap_reference=False)
+    entry = _entries(client.get(f"/api/flow-exports/{export['id']}/check").json())["identidade:cenario-vazio"]
+    assert entry["status"] == "diverge" and "Sem pessoas, cenário vazio" in entry["detail"]
+
+
 # ------------------------------------------------------------------ pacotes de quadro e de vídeo
 
 
@@ -223,7 +279,7 @@ def test_pacote_de_quadro_numera_pelos_anexos_e_a_conferencia_confere(settings, 
     # Nada da numeração escrita para o vídeo, nem texto de clipe numa imagem parada, nem a mesa da base.
     assert "Imagem 1 (quadro inicial)" not in text and "Imagem 3, a do 6 verde" not in text
     assert "do começo ao fim do clipe" not in text and "ouvindo." in text
-    assert "mesa longa" not in text and SALA_COFRE in text
+    assert "mesa longa" not in text and SALA_COFRE_CENA in text and "Sem personagens" not in text
     assert any("numera imagens à mão" in w for w in item["reference_warnings"])
     assert any(c.startswith("Retirada (numeração de imagens escrita à mão") for c in item["text_changes"])
     assert "Retirado (texto de clipe numa imagem parada): “do começo ao fim do clipe”" in item["text_changes"]
@@ -237,6 +293,7 @@ def test_pacote_de_quadro_numera_pelos_anexos_e_a_conferencia_confere(settings, 
         "6 verde — “Antes da transformação”; 7 dourado — “Roupas rústicas”; Sala de jantar da mansão — “junto ao cofre”"
     )
     assert entries["campo:continuity"]["status"] == "ok" and "campo:camera" not in entries
+    assert entries["identidade:cenario-vazio"]["status"] == "ok"
 
 
 def test_pacote_de_video_numera_o_quadro_a_primeiro(settings, db, store, piloto):  # noqa: F811

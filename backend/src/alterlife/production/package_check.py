@@ -40,8 +40,12 @@ from ..prompts.package_text import (
     VARIANT_OVERRIDES,
     attachment_labels,
     clean_block,
+    empty_phrases,
+    empty_setting_lines,
     inputs_line,
     numbered,
+    scene_settings,
+    strip_empty,
     variant_conflicts,
 )
 from ..prompts.service import cast_specs, prompt_snapshot, prompt_view_in, video_choice_origin
@@ -310,7 +314,12 @@ def identity_entry(
         if line is None:
             problems.append(("falta", f"{name}: sem linha na Identidade do texto."))
             continue
-        probe = base.strip()[:40]
+        base = strip_empty(base)[0].strip()
+        # O trecho da base que a variante não repete (as duas costumam abrir igual: “Sala de jantar de mansão, à
+        # noite: …”), para não tomar o começo comum como “a base veio junto”.
+        same = next((i for i, (a, b) in enumerate(zip(base, variant, strict=False)) if a != b), len(base))
+        rest = base[same:].strip()
+        probe = (rest if len(rest) >= 12 else base)[:40]
         has_base = bool(probe) and probe in line
         conflicts = variant_conflicts(base, variant) if has_base else []
         opposed = f" A variante nega {', '.join(conflicts)}, que a base afirma." if conflicts else ""
@@ -335,6 +344,26 @@ def identity_entry(
         key=key, label=label, status=_worst(s for s, _ in problems), expected=expected, found="; ".join(checked),
         detail=" ".join(m for _, m in problems),
     )  # fmt: skip
+
+
+def empty_setting_entry(deps: PromptDependencies, lines: list[str]) -> PackageCheckEntry:
+    """Cenário da cena com oração de cenário VAZIO (“sem personagens”, “cenário vazio”…) na Identidade ou nos
+    essenciais: a descrição foi escrita para a imagem da Biblioteca e contradiz os personagens da cena."""
+    key, label = "identidade:cenario-vazio", "Cenário vazio na Identidade da cena"
+    settings = scene_settings(deps)
+    expected = "a Identidade do cenário sem “sem personagens”, “sem pessoas”, “cenário vazio”, “nenhum personagem”"
+    if not settings:
+        return PackageCheckEntry(key=key, label=label, status="ok", expected=expected,
+                                 detail="Nenhum cenário no elenco desta cena.")  # fmt: skip
+    left = empty_setting_lines(lines, settings)
+    if left:
+        phrases = ", ".join(dict.fromkeys(p for line in left for p in empty_phrases(line)))
+        return PackageCheckEntry(
+            key=key, label=label, status="diverge", expected=expected, found=left[0],
+            detail=f"Sobrou pedido de cenário vazio ({phrases}): contradiz os personagens da cena. Monte o pacote de "
+            "novo (o Estúdio retira) ou atualize o roteiro.",
+        )  # fmt: skip
+    return PackageCheckEntry(key=key, label=label, status="ok", expected=expected, found=", ".join(settings))
 
 
 def duration_entry(fit: dict | None) -> PackageCheckEntry:
@@ -446,7 +475,7 @@ def check_item(
         entries.append(_mode_entry(text, video_mode, expected_mode))
     essentials = [c for i in essential_ids(deps) for c in deps.cast if c.entity_id == i]
     for n, (cast, line) in enumerate(zip(essentials, essential_lines(deps, fields), strict=True)):
-        line = clean_block(line, still=still)
+        line = clean_block(line, still=still, settings=scene_settings(deps))
         if n == 0 and ESSENTIAL_HEADER not in lines:
             entries.append(PackageCheckEntry(key="essencial:titulo", label="Bloco dos essenciais", status="falta",
                                              expected=ESSENTIAL_HEADER))  # fmt: skip
@@ -470,6 +499,7 @@ def check_item(
         ))  # fmt: skip
     entries.append(inputs_entry(item, deps, lines, video_mode, frame))
     entries.append(identity_entry(deps, lines, specs or {}))
+    entries.append(empty_setting_entry(deps, lines))
     if still:
         entries += _attached_entries(item, package_files)
     elif video_mode == "Frames":
