@@ -30,6 +30,7 @@ from ..domain.assembly import (
 from ..domain.errors import DomainError, InvalidOperation, NotFound, RevisionConflict
 from ..domain.timecode import format_seconds_ptbr
 from ..exports import capcut
+from ..exports.ffmpeg import loudness_key
 from ..exports.storyboard import slugify, srt_text
 from ..jobs import service as jobs
 from ..jobs.process import run_process
@@ -267,7 +268,9 @@ def start_preview(
             raise InvalidOperation(
                 "Na obra autoral o áudio é o dos próprios clipes (não há áudio original).", code="audio_mode_mismatch"
             )
-        return start_authored_preview(db, store, project_id, actor, timeline, request.block_ids)
+        return start_authored_preview(
+            db, store, project_id, actor, timeline, request.block_ids, normalize_audio=request.normalize_audio
+        )
     _, segment, _ = preview_segment(
         timeline, request.block_ids, request.audio_mode
     )  # valida o trecho já aqui
@@ -277,10 +280,14 @@ def start_preview(
         kind=KIND_RENDER_PREVIEW,
         project_id=project_id,
         input_revision=None,
-        idempotency_key=f"previa:{project_id}:{timeline.timeline_sha256}:{request.audio_mode}:{where}",
+        idempotency_key=(
+            f"previa:{project_id}:{timeline.timeline_sha256}:{request.audio_mode}:{where}"
+            f":{loudness_key(request.normalize_audio)}"
+        ),
         params={
             "project_id": project_id, "timeline_sha256": timeline.timeline_sha256, "actor": actor,
             "audio_mode": request.audio_mode, "block_ids": segment["block_ids"] if segment else None,
+            "normalize_audio": request.normalize_audio,
         },
     )  # fmt: skip
     return PreviewStarted(job_id=job.id, reused=not created)
@@ -296,6 +303,7 @@ def render_preview_now(
     progress=None,
     audio_mode: str = "original",
     block_ids: list[str] | None = None,
+    normalize_audio: bool = True,
 ) -> tuple[TimelineView, Path, dict[str, Any]]:
     """Monta a prévia com a linha do tempo atual e devolve (linha do tempo inteira, arquivo, manifesto)."""
     from ..exports.ffmpeg import preview_size, render_preview, stream_durations
@@ -323,9 +331,10 @@ def render_preview_now(
     if progress:
         progress(0.1, "Montando a prévia com o FFmpeg…")
     try:
-        render_preview(
+        loudness = render_preview(
             ffmpeg, view, source, original.audio_codec is not None, files, size, partial, cancel=cancel,
             audio_mode=audio_mode, source_offset_us=segment["start_us"] if segment else 0,
+            normalize_audio=normalize_audio,
         )  # fmt: skip
         target = folder / name
         partial.replace(target)
@@ -337,6 +346,7 @@ def render_preview_now(
         "file_name": name,
         "size": {"width": size[0], "height": size[1]},
         "measured": measured,
+        "loudness": loudness,
         "expected_duration_us": view.duration_us,
         "complete": view.complete,
         "audio_mode": audio_mode,

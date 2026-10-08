@@ -4,7 +4,8 @@
   snapshot, linha do tempo, arquivos com hash, modo de áudio, perfil e tamanho.
 - ``render``: FFmpeg com os insumos congelados, num parcial ``montagem/finais/.<tarefa>.parcial.mp4``. Antes, o
   snapshot de agora tem de ser o congelado (senão ``stale_snapshot``, sem arquivo); depois, os arquivos têm de ser os
-  mesmos (senão ``input_changed``, sem arquivo).
+  mesmos (senão ``input_changed``, sem arquivo). Volume padronizado (F2-23, ``normalize_audio``, padrão ligado; ver
+  ``exports/ffmpeg.py``): as medidas antes e depois vão para ``loudness`` no manifesto e na API.
 - ``verify``: conferência por ffprobe (tamanho, 30 fps, H.264 High, AAC 48 kHz, durações, ``moov`` antes de ``mdat``)
   e hash do parcial.
 - ``publish``: renomeia o parcial conferido para o nome final.
@@ -40,7 +41,7 @@ from ..domain.assembly import (
 )
 from ..domain.errors import InvalidOperation, ToolFailed
 from ..domain.jobs import JobView
-from ..exports.ffmpeg import final_size, render_montage, upscaled_results, verify_final
+from ..exports.ffmpeg import final_size, loudness_key, render_montage, upscaled_results, verify_final
 from ..jobs import service as jobs
 from ..jobs.worker import Step, StepContext
 from ..media.probe import find_ffmpeg, find_ffprobe
@@ -56,6 +57,7 @@ JOB_ID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{1
 KIND_RENDER_FINAL = "render_final"
 PROFILE = "final"
 REDONE_NOTE = "montagem refeita do começo (a anterior foi interrompida ou não conferiu)"
+LOUDNESS_NOTE = "volume fora do alvo depois da normalização (−14 ± 1 LUFS, pico ≤ −1,0 dBTP): confira as medidas"
 RESUME_MESSAGE = (
     "Falta a saída de um passo anterior desta tarefa: clique em Retomar para refazê-lo (nada foi remontado)."
 )
@@ -108,8 +110,8 @@ def _drop(path: Path) -> None:
 def start_final_export(
     db: Database, store: MediaStore, project_id: str, actor: str, actor_kind: str, request: FinalExportRequest
 ) -> PreviewStarted:
-    """Põe o MP4 final na fila. O mesmo pedido (snapshot + perfil + modo) reaproveita a tarefa; um pedido diferente
-    entra na fila e confere o snapshot quando rodar."""
+    """Põe o MP4 final na fila. O mesmo pedido (snapshot + perfil + modo + volume) reaproveita a tarefa; um pedido
+    diferente entra na fila e confere o snapshot quando rodar."""
     if not actor.strip():
         raise InvalidOperation("Exportar precisa identificar quem pediu.")
     eligibility = export_eligibility(db, store, project_id, request.audio_mode)
@@ -132,10 +134,11 @@ def start_final_export(
         kind=KIND_RENDER_FINAL,
         project_id=project_id,
         input_revision=None,
-        idempotency_key=f"final:{project_id}:{snapshot}:{PROFILE}:{mode}",
+        idempotency_key=f"final:{project_id}:{snapshot}:{PROFILE}:{mode}:{loudness_key(request.normalize_audio)}",
         params={
             "project_id": project_id, "snapshot_sha256": snapshot, "audio_mode": mode, "profile": PROFILE,
             "final_id": eligibility.final_id, "actor": actor, "actor_kind": "agent" if actor_kind == "agent" else "human",
+            "normalize_audio": request.normalize_audio,
         },
     )  # fmt: skip
     return PreviewStarted(job_id=job.id, reused=not created)
@@ -269,6 +272,7 @@ def final_steps(db: Database, store: MediaStore, settings: Settings, job: JobVie
     project_id = job.params["project_id"]
     snapshot = job.params["snapshot_sha256"]
     audio_mode = job.params.get("audio_mode") or "original"
+    normalize_audio = job.params.get("normalize_audio", True)
     segment_final_id = job.params.get("segment_final_id")  # F2-20: MP4 do final de um trecho
 
     def prepare(ctx: StepContext) -> dict[str, Any]:
@@ -404,11 +408,11 @@ def final_steps(db: Database, store: MediaStore, settings: Settings, job: JobVie
             ctx.progress(fraction, f"Montando o MP4 final (720p)… {round(fraction * 100)}%")
 
         try:
-            render_montage(
+            loudness = render_montage(
                 ffmpeg, timeline, source, frozen["source_has_audio"], files, tuple(frozen["size"]), partial,
                 cancel=ctx.cancelled, audio_mode=montage_mode(timeline, frozen["audio_mode"]), profile="final",
                 on_progress=report, source_offset_us=frozen.get("source_offset_us") or 0,
-                silence_after_us=frozen.get("silence_after_us"),
+                silence_after_us=frozen.get("silence_after_us"), normalize_audio=normalize_audio,
             )  # fmt: skip
             changed = _files_changed(frozen)
             if changed:
@@ -424,6 +428,7 @@ def final_steps(db: Database, store: MediaStore, settings: Settings, job: JobVie
             "sha256": _sha256(partial),
             "size": partial.stat().st_size,
             "redone": redone,
+            "loudness": loudness,
         }
 
     def verify(ctx: StepContext) -> dict[str, Any]:
@@ -516,9 +521,12 @@ def final_steps(db: Database, store: MediaStore, settings: Settings, job: JobVie
             "decisions": frozen["decisions"],
             "final_id": frozen.get("final_id"),
             "checks": check,
+            "loudness": rendered.get("loudness"),
             "changed_during_render": changed,
             "warnings": [REDONE_NOTE] if rendered.get("redone") else [],
         }
+        if (rendered.get("loudness") or {}).get("applied") and not rendered["loudness"].get("on_target"):
+            manifest["warnings"].append(LOUDNESS_NOTE)
         segment = frozen.get("segment")
         if segment:
             manifest["segment"] = segment
@@ -559,6 +567,7 @@ def start_authored_preview(
     actor: str,
     timeline: TimelineView,
     block_ids: list[str] | None,
+    normalize_audio: bool = True,
 ) -> PreviewStarted:
     """Prévia da obra autoral: a chave é o snapshot de agora (+ trecho); o ``prepare`` confere de novo e congela."""
     from .outputs import preview_segment  # noqa: PLC0415
@@ -571,10 +580,11 @@ def start_authored_preview(
         kind="render_preview",
         project_id=project_id,
         input_revision=None,
-        idempotency_key=f"previa-autoral:{project_id}:{snapshot}:{where}",
+        idempotency_key=f"previa-autoral:{project_id}:{snapshot}:{where}:{loudness_key(normalize_audio)}",
         params={
             "project_id": project_id, "timeline_sha256": timeline.timeline_sha256, "snapshot_sha256": snapshot,
             "audio_mode": "adaptation", "actor": actor, "block_ids": segment["block_ids"] if segment else None,
+            "normalize_audio": normalize_audio,
         },
     )  # fmt: skip
     return PreviewStarted(job_id=job.id, reused=not created)
@@ -591,6 +601,7 @@ def authored_preview_steps(db: Database, store: MediaStore, settings: Settings, 
     project_id = job.params["project_id"]
     snapshot = job.params["snapshot_sha256"]
     block_ids = job.params.get("block_ids") or None
+    normalize_audio = job.params.get("normalize_audio", True)
     folder = store.project_dir(project_id) / "montagem" / "previas"
     partial = folder / f".{job.id}.parcial.mp4"
 
@@ -656,9 +667,9 @@ def authored_preview_steps(db: Database, store: MediaStore, settings: Settings, 
         target = folder / name
         ctx.progress(0.1, "Montando a prévia com o FFmpeg…", force=True)
         try:
-            render_montage(
+            loudness = render_montage(
                 ffmpeg, view, None, False, files, tuple(frozen["size"]), partial, cancel=ctx.cancelled,
-                audio_mode=montage_mode(view, "adaptation"), profile="preview",
+                audio_mode=montage_mode(view, "adaptation"), profile="preview", normalize_audio=normalize_audio,
             )  # fmt: skip
             changed = _files_changed(frozen)
             if changed:
@@ -672,7 +683,10 @@ def authored_preview_steps(db: Database, store: MediaStore, settings: Settings, 
             raise
         ffprobe = find_ffprobe(settings)
         measured = stream_durations(ffprobe, target) if ffprobe else {"video_us": None, "audio_us": None}
-        return {"file": name, "sha256": _sha256(target), "measured": measured, "complete": view.complete}
+        return {
+            "file": name, "sha256": _sha256(target), "measured": measured, "complete": view.complete,
+            "loudness": loudness,
+        }  # fmt: skip
 
     def register(ctx: StepContext) -> dict[str, Any]:
         from .snapshot import SNAPSHOT_VERSION  # noqa: PLC0415
@@ -702,6 +716,7 @@ def authored_preview_steps(db: Database, store: MediaStore, settings: Settings, 
             "file_name": rendered["file"],
             "size": {"width": frozen["size"][0], "height": frozen["size"][1]},
             "measured": rendered["measured"],
+            "loudness": rendered.get("loudness"),
             "expected_duration_us": view.duration_us,
             "complete": view.complete,
             "audio_mode": "adaptation",

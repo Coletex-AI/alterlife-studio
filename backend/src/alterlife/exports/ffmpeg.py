@@ -15,11 +15,20 @@ perfil (tamanho, qualidade e trilha). Só junta o que já existe e foi aprovado;
 - Perfil ``preview``: os argumentos de sempre (referência de ouro em ``tests/dados/previa_argumentos_ouro.json``).
   Perfil ``final``: lado menor 720 (9:16 → 720×1280), 30 fps, H.264 High CRF 18, AAC 192 kbps 48 kHz, ``+faststart``.
   Exportar em 720p não melhora fonte menor: ``upscaled_results`` diz quais clipes foram ampliados.
+- Volume (F2-23, os dois perfis, padrão ligado): ``loudnorm`` em duas passadas sobre a mistura final — a 1ª só lê o
+  áudio (mesmo filtro, sem imagem) e mede; a 2ª aplica os valores medidos e codifica só o som. Alvo do arquivo
+  pronto: −14 LUFS integrado, pico verdadeiro ≤ −1,0 dBTP, LRA 11. O limitador do ``loudnorm`` começa a −2,0 dBTP
+  porque a codificação AAC sobe o pico verdadeiro (medido: +0,3 a +0,9 dB em ruído sintético); o pico do AAC é
+  conferido pelo ``ebur128`` e, se passou, o som é codificado de novo com o limitador mais baixo. A imagem é montada
+  uma vez, com o som pronto copiado. Ganho único quando cabe abaixo do limitador; senão o ``loudnorm`` limita (modo
+  dinâmico). Mistura em silêncio não é mexida. Desligado no pedido: um passo só, o som sai como antes.
 """
 
 from __future__ import annotations
 
 import json
+import math
+import re
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Literal
@@ -34,6 +43,10 @@ FINAL_SHORT_SIDE = 720
 MISSING_COLOR = "0x262626"
 FILL_COLOR = "black"
 FRAME_TOLERANCE_US = 34_000  # um quadro a 30 fps, arredondado para cima
+LOUDNESS_TARGET = {"integrated_lufs": -14.0, "true_peak_dbtp": -1.0, "lra_lu": 11.0, "limiter_dbtp": -2.0}
+LOUDNESS_TOLERANCE_LU = 1.0
+SILENCE_LUFS = -70.0  # portão absoluto do EBU R128: abaixo disso não há o que normalizar
+LIMITER_ATTEMPTS = 3  # codificações do som; cada nova baixa o limitador pelo excesso de pico medido no AAC
 
 Profile = Literal["preview", "final"]
 PROFILE_ARGS: dict[str, dict[str, list[str]]] = {
@@ -59,6 +72,12 @@ PROFILE_ARGS: dict[str, dict[str, list[str]]] = {
         "audio": ["-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2"],
     },
 }
+
+
+def loudness_key(normalize_audio: bool) -> str:
+    """Parte da chave da tarefa: o mesmo pedido com e sem o volume são tarefas diferentes (e as tarefas anteriores à
+    F2-23, sem esta parte, não são reaproveitadas)."""
+    return "volume-14" if normalize_audio else "volume-sem-mexer"
 
 
 def _sec(us: int) -> str:
@@ -96,15 +115,22 @@ def montage_args(
     source_has_audio: bool,
     clip_files: dict[str, Path],
     size: tuple[int, int],
-    out: Path,
+    out: Path | None,
     *,
     audio_mode: str = "original",
     source_offset_us: int = 0,
     profile: Profile = "preview",
     silence_after_us: int | None = None,
     progress_file: Path | None = None,
+    audio_filter: str | None = None,
+    audio_only: bool = False,
+    audio_file: Path | None = None,
 ) -> list[str]:
-    """Argumentos do FFmpeg (sem shell). ``clip_files``: arquivo de cada resultado usado, pelo id."""
+    """Argumentos do FFmpeg (sem shell). ``clip_files``: arquivo de cada resultado usado, pelo id.
+
+    Volume (F2-23): ``audio_filter`` vai depois da mistura final. ``audio_only``: só as cadeias de som, registro em
+    nível ``info`` (para o JSON do ``loudnorm``) e saída de áudio em ``out`` — ou descartada, com ``out=None`` (a 1ª
+    passada, que só mede). ``audio_file``: o som já pronto entra copiado, e o filtro fica só com a imagem."""
     w, h = size
     fit = (
         f"scale={w}:{h}:force_original_aspect_ratio=decrease,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:color=black,"
@@ -112,6 +138,7 @@ def montage_args(
     )
     inputs: list[str] = []
     chains: list[str] = []
+    audio_chains: list[str] = []  # as cadeias de som, na mesma ordem: a medição usa só estas
     labels: list[str] = []
     generated_audio: list[str] = []
     index = 0
@@ -168,10 +195,11 @@ def montage_args(
                 )
                 # Ganho do ajuste: só quando tem efeito (áudio preservado) e é diferente de 0 dB.
                 gain = f",volume={clip.gain_db:.1f}dB" if clip.gain_applied and clip.gain_db else ""
-                chains.append(
+                audio_chains.append(
                     f"[{index}:a:0]{trim},asetpts=PTS-STARTPTS,aresample=48000,"
                     f"aformat=channel_layouts=stereo{gain},adelay=delays={delay}:all=1[g{index}]"
                 )
+                chains.append(audio_chains[-1])
                 generated_audio.append(f"[g{index}]")
         labels.append(f"[v{index}]")
         index += 1
@@ -198,16 +226,33 @@ def montage_args(
         )
         if silence_after_us is not None:
             silence += f",volume=enable='gte(t,{_sec(silence_after_us)})':volume=0"
-        chains.append(f"[{index}:a:0]{trim}aresample=48000,aformat=channel_layouts=stereo{silence}[orig]")
+        audio_chains.append(f"[{index}:a:0]{trim}aresample=48000,aformat=channel_layouts=stereo{silence}[orig]")
     else:  # sem áudio original (o vídeo não tem, modo adaptação ou obra autoral): base de silêncio na duração
         inputs.extend(["-f", "lavfi", "-t", total, "-i", "anullsrc=r=48000:cl=stereo"])
-        chains.append(f"[{index}:a]anull[orig]")
+        audio_chains.append(f"[{index}:a]anull[orig]")
+    mixed = "[mix]" if audio_filter else "[aout]"
     if generated_audio:
-        chains.append(
-            f"[orig]{''.join(generated_audio)}amix=inputs={1 + len(generated_audio)}:duration=first:normalize=0[aout]"
+        audio_chains.append(
+            f"[orig]{''.join(generated_audio)}amix=inputs={1 + len(generated_audio)}:duration=first:normalize=0{mixed}"
         )
     else:
-        chains.append("[orig]anull[aout]")
+        audio_chains.append(f"[orig]anull{mixed}")
+    if audio_filter:
+        audio_chains.append(f"[mix]{audio_filter}[aout]")
+    chains.extend(audio_chains[-3 if audio_filter else -2 :])
+    if audio_only:
+        output = ["-f", "null", "-"] if out is None else [*PROFILE_ARGS[profile]["audio"], str(out)]
+        return [
+            ffmpeg, "-hide_banner", "-nostdin", "-nostats", "-loglevel", "info", "-y",
+            *inputs,
+            "-filter_complex", ";".join(audio_chains),
+            "-map", "[aout]", "-vn", "-t", total, *output,
+        ]  # fmt: skip
+    audio_map, audio_codec = "[aout]", PROFILE_ARGS[profile]["audio"]
+    if audio_file is not None:
+        inputs.extend(["-i", str(audio_file)])
+        chains = [c for c in chains if c not in audio_chains]
+        audio_map, audio_codec = f"{index + 1}:a:0", ["-c:a", "copy"]
     if profile == "final":
         title = "Dramatika — MP4 final"
     else:
@@ -219,9 +264,9 @@ def montage_args(
         ffmpeg, "-hide_banner", "-nostdin", "-loglevel", "error", "-y", *progress,
         *inputs,
         "-filter_complex", ";".join(chains),
-        "-map", "[vout]", "-map", "[aout]",
+        "-map", "[vout]", "-map", audio_map,
         *PROFILE_ARGS[profile]["video"],
-        *PROFILE_ARGS[profile]["audio"],
+        *audio_codec,
         "-t", total, "-movflags", "+faststart",
         "-metadata", f"title={title}", "-metadata", f"comment=linha do tempo {timeline.timeline_sha256}",
         str(out),
@@ -269,6 +314,85 @@ def _progress_reader(
     return read
 
 
+def _number(value: Any) -> float | None:
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if math.isfinite(number) else None
+
+
+def _loudnorm_report(stderr: str) -> dict[str, Any] | None:
+    """O JSON que o ``loudnorm`` (``print_format=json``) escreve no fim do registro."""
+    start, end = stderr.rfind("{"), stderr.rfind("}")
+    if start < 0 or end < start:
+        return None
+    try:
+        data = json.loads(stderr[start : end + 1])
+    except json.JSONDecodeError:
+        return None
+    return data if isinstance(data, dict) and "input_i" in data else None
+
+
+def _loudnorm(ceiling_dbtp: float) -> str:
+    target = LOUDNESS_TARGET
+    return f"loudnorm=I={target['integrated_lufs']:g}:TP={ceiling_dbtp:g}:LRA={target['lra_lu']:g}"
+
+
+def loudness_filter(report: dict[str, Any], ceiling_dbtp: float) -> str:
+    """2ª passada: o ``loudnorm`` com os valores medidos na 1ª (ganho único quando cabe; senão, limitador)."""
+    return (
+        f"{_loudnorm(ceiling_dbtp)}:measured_I={report['input_i']}:measured_TP={report['input_tp']}"
+        f":measured_LRA={report['input_lra']}:measured_thresh={report['input_thresh']}"
+        f":offset={report['target_offset']}:linear=true,aresample=48000"
+    )
+
+
+def _linear(before: dict[str, float | None], ceiling_dbtp: float) -> bool:
+    """Mesma regra do loudnorm (af_loudnorm.c, FFmpeg 8): ganho único só se o pico, com esse ganho, fica no limitador
+    e a LRA medida é maior que 0 e cabe no alvo; senão, modo dinâmico (com limitador)."""
+    peak, lra, level = before["true_peak_dbtp"], before["lra_lu"], before["integrated_lufs"]
+    if peak is None or lra is None or level is None:
+        return False
+    gain = LOUDNESS_TARGET["integrated_lufs"] - level
+    return peak + gain <= ceiling_dbtp and 0 < lra <= LOUDNESS_TARGET["lra_lu"]
+
+
+_EBUR128 = re.compile(
+    r"I:\s+(?P<i>\S+) LUFS.*?LRA:\s+(?P<lra>\S+) LU.*?Peak:\s+(?P<tp>\S+) dBFS", re.DOTALL
+)
+
+
+def measure_loudness(ffmpeg: str, path: Path, timeout_s: float = 300.0) -> dict[str, float | None] | None:
+    """Volume do arquivo pronto pelo ``ebur128`` (EBU R128): integrado (LUFS), LRA (LU) e pico verdadeiro (dBTP).
+    None se o FFmpeg não mediu."""
+    run = run_process(
+        [ffmpeg, "-hide_banner", "-nostdin", "-nostats", "-loglevel", "info", "-i", str(path), "-map", "0:a:0",
+         "-af", "ebur128=peak=true:framelog=verbose", "-f", "null", "-"],
+        timeout_s=timeout_s,
+    )  # fmt: skip
+    summary = run.stderr_tail[run.stderr_tail.rfind("Summary:") :] if "Summary:" in run.stderr_tail else ""
+    found = _EBUR128.search(summary)
+    if run.returncode != 0 or found is None:
+        return None
+    return {
+        "integrated_lufs": _number(found["i"]),
+        "true_peak_dbtp": _number(found["tp"]),
+        "lra_lu": _number(found["lra"]),
+    }
+
+
+def on_loudness_target(measured: dict[str, float | None] | None) -> bool:
+    """−14 ± 1 LUFS e pico verdadeiro ≤ −1,0 dBTP."""
+    if not measured or measured.get("integrated_lufs") is None:
+        return False
+    peak = measured.get("true_peak_dbtp")
+    return (
+        abs(measured["integrated_lufs"] - LOUDNESS_TARGET["integrated_lufs"]) <= LOUDNESS_TOLERANCE_LU
+        and (peak is None or peak <= LOUDNESS_TARGET["true_peak_dbtp"])
+    )
+
+
 def render_montage(
     ffmpeg: str,
     timeline: TimelineView,
@@ -284,37 +408,114 @@ def render_montage(
     profile: Profile = "preview",
     silence_after_us: int | None = None,
     on_progress: Callable[[float], None] | None = None,
-) -> Path:
-    out.parent.mkdir(parents=True, exist_ok=True)
-    progress_file = out.with_name(out.name + ".progresso") if on_progress is not None else None
-    args = montage_args(
-        ffmpeg, timeline, source, source_has_audio, clip_files, size, out,
-        audio_mode=audio_mode, source_offset_us=source_offset_us, profile=profile, progress_file=progress_file,
-        silence_after_us=silence_after_us,
-    )  # fmt: skip
-    timeout = max(300.0, timeline.duration_us / 1_000_000 * (40 if profile == "final" else 20))
-    reader = (
-        _progress_reader(progress_file, timeline.duration_us, on_progress)
-        if progress_file is not None and on_progress is not None
-        else None
-    )
+    normalize_audio: bool = True,
+) -> dict[str, Any]:
+    """Monta o arquivo e devolve o registro do volume (``loudness``): alvo, se foi aplicado (e por quê, se não),
+    modo do ``loudnorm``, limitador usado e medidas antes (1ª passada, mistura) e depois (``ebur128`` no arquivo).
 
-    def poll() -> bool:
-        if reader is not None:
-            reader()
-        return bool(cancel and cancel())
+    Com o volume: 1) mede a mistura (só som); 2) codifica só o som com o ``loudnorm`` e confere o pico verdadeiro do
+    AAC — se passou de −1,0 dBTP, codifica de novo com o limitador mais baixo pelo excesso (+0,2 dB), até
+    ``LIMITER_ATTEMPTS`` vezes; 3) monta a imagem uma vez só, com esse som copiado (sem nova codificação)."""
+    out.parent.mkdir(parents=True, exist_ok=True)
+    timeout = max(300.0, timeline.duration_us / 1_000_000 * (40 if profile == "final" else 20))
+    what = "o MP4 final" if profile == "final" else "a prévia"
+    stop = lambda: bool(cancel and cancel())  # noqa: E731
+    loudness: dict[str, Any] = {
+        "target": dict(LOUDNESS_TARGET), "requested": normalize_audio, "applied": False, "mode": None,
+        "note": None, "before": None, "after": None, "on_target": False,
+    }  # fmt: skip
+    sound = dict(
+        audio_mode=audio_mode, source_offset_us=source_offset_us, profile=profile, silence_after_us=silence_after_us
+    )
+    audio_file = out.with_name(out.name + ".som.m4a")
+    audio_file.unlink(missing_ok=True)
+    ready_audio: Path | None = None
+
+    def first_pass(ceiling: float) -> dict[str, Any]:
+        """1ª passada: mede a mistura. As medidas de entrada não dependem do limitador; a correção de
+        ``target_offset`` (modo dinâmico) depende, por isso é medida de novo quando o limitador muda."""
+        args = montage_args(
+            ffmpeg, timeline, source, source_has_audio, clip_files, size, None, **sound,
+            audio_filter=f"{_loudnorm(ceiling)}:print_format=json", audio_only=True,
+        )  # fmt: skip
+        run = run_process(args, timeout_s=timeout, cancel=stop)
+        report = _loudnorm_report(run.stderr_tail) if run.returncode == 0 else None
+        if report is None:
+            raise ToolFailed(
+                f"O FFmpeg não mediu o volume para {what}. {run.stderr_tail.strip()[-400:]}", code="ffmpeg_failed"
+            )
+        return report
 
     try:
-        run = run_process(args, timeout_s=timeout, cancel=poll)
+        if normalize_audio:
+            ceiling = LOUDNESS_TARGET["limiter_dbtp"]
+            report = first_pass(ceiling)
+            before = {
+                "integrated_lufs": _number(report.get("input_i")),
+                "true_peak_dbtp": _number(report.get("input_tp")),
+                "lra_lu": _number(report.get("input_lra")),
+                "threshold_lufs": _number(report.get("input_thresh")),
+            }
+            loudness["before"] = before
+            if before["integrated_lufs"] is None or before["integrated_lufs"] < SILENCE_LUFS:
+                loudness["note"] = "mistura em silêncio: o volume não foi mexido"
+            else:
+                for attempt in range(1, LIMITER_ATTEMPTS + 1):
+                    if attempt > 1:
+                        report = first_pass(ceiling)
+                    encode = montage_args(
+                        ffmpeg, timeline, source, source_has_audio, clip_files, size, audio_file, **sound,
+                        audio_filter=loudness_filter(report, ceiling), audio_only=True,
+                    )  # fmt: skip
+                    run = run_process(encode, timeout_s=timeout, cancel=stop)
+                    measured = measure_loudness(ffmpeg, audio_file, timeout) if run.returncode == 0 else None
+                    if measured is None:
+                        raise ToolFailed(
+                            f"O FFmpeg não preparou o som de {what}. {run.stderr_tail.strip()[-400:]}",
+                            code="ffmpeg_failed",
+                        )
+                    peak = measured["true_peak_dbtp"]
+                    if peak is None or peak <= LOUDNESS_TARGET["true_peak_dbtp"] or attempt == LIMITER_ATTEMPTS:
+                        break
+                    ceiling = round(ceiling - (peak - LOUDNESS_TARGET["true_peak_dbtp"]) - 0.2, 1)
+                ready_audio = audio_file
+                gain = LOUDNESS_TARGET["integrated_lufs"] - before["integrated_lufs"]
+                loudness.update(
+                    applied=True, mode="linear" if _linear(before, ceiling) else "dynamic", gain_db=round(gain, 2),
+                    limiter_dbtp=ceiling, attempts=attempt,
+                )  # fmt: skip
+        else:
+            loudness["note"] = "volume não normalizado: desligado no pedido"
+        progress_file = out.with_name(out.name + ".progresso") if on_progress is not None else None
+        args = montage_args(
+            ffmpeg, timeline, source, source_has_audio, clip_files, size, out, **sound,
+            progress_file=progress_file, audio_file=ready_audio,
+        )  # fmt: skip
+        reader = (
+            _progress_reader(progress_file, timeline.duration_us, on_progress)
+            if progress_file is not None and on_progress is not None
+            else None
+        )
+
+        def poll() -> bool:
+            if reader is not None:
+                reader()
+            return stop()
+
+        try:
+            run = run_process(args, timeout_s=timeout, cancel=poll)
+        finally:
+            if progress_file is not None:
+                progress_file.unlink(missing_ok=True)
     finally:
-        if progress_file is not None:
-            progress_file.unlink(missing_ok=True)
+        audio_file.unlink(missing_ok=True)
     if run.returncode != 0 or not out.is_file():
-        what = "o MP4 final" if profile == "final" else "a prévia"
         raise ToolFailed(
             f"O FFmpeg não montou {what}. {run.stderr_tail.strip()[-400:]}", code="ffmpeg_failed"
         )
-    return out
+    loudness["after"] = measure_loudness(ffmpeg, out, timeout)
+    loudness["on_target"] = loudness["applied"] and on_loudness_target(loudness["after"])
+    return loudness
 
 
 def render_preview(
@@ -329,10 +530,12 @@ def render_preview(
     cancel: Callable[[], bool] | None = None,
     audio_mode: str = "original",
     source_offset_us: int = 0,
-) -> Path:
+    normalize_audio: bool = True,
+) -> dict[str, Any]:
     return render_montage(
         ffmpeg, timeline, source, source_has_audio, clip_files, size, out,
         cancel=cancel, audio_mode=audio_mode, source_offset_us=source_offset_us, profile="preview",
+        normalize_audio=normalize_audio,
     )  # fmt: skip
 
 

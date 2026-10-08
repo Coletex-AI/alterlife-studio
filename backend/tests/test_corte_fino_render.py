@@ -63,8 +63,8 @@ def _restaurar(client, pid, bid):
     return gravar(client, pid, bid, action="restore")
 
 
-def _previa(client, worker, db, pid) -> dict:
-    r = client.post(f"/api/projects/{pid}/assembly/preview", json=None)
+def _previa(client, worker, db, pid, body: dict | None = None) -> dict:
+    r = client.post(f"/api/projects/{pid}/assembly/preview", json=body)
     assert r.status_code == 202, r.text
     if not r.json()["reused"]:
         assert worker.run_once() == r.json()["job_id"]
@@ -221,12 +221,13 @@ def test_previa_com_corte_alinha_video_e_audio(client, db, store, worker, tmp_pa
 
 
 def test_ganho_mais_6_db_medido_em_fonte_sintetica(client, db, store, worker, tmp_path) -> None:
+    sem_volume = {"normalize_audio": False}  # F2-23: sem o volume padronizado, o nível medido é o do ajuste
     neutro, _ = _obra(client, db, store, tmp_path, path=clipe_tom(tmp_path, "tom0", 6.0, amplitude=0.1))
-    out0 = _previa(client, worker, db, neutro)
+    out0 = _previa(client, worker, db, neutro, sem_volume)
     assert abs(_pico(_caminho(db, store, out0["id"]), 0.5, 5.0) - (-20.0)) <= 0.5  # 0 dB = a fonte
     pid, bid = _obra(client, db, store, tmp_path, path=clipe_tom(tmp_path, "tom6", 6.0, amplitude=0.1))
     _cortar(client, pid, bid, None, None, 6.0)
-    out = _previa(client, worker, db, pid)
+    out = _previa(client, worker, db, pid, sem_volume)
     assert abs(_pico(_caminho(db, store, out["id"]), 0.5, 5.0) - (-14.0)) <= 0.5
 
 
