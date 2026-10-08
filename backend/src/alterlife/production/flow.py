@@ -62,6 +62,7 @@ from ..storage.media import MediaStore, UnsafePath
 from .audio_measure import SoundMeasure, measure_sound
 from .audio_measure import label as sound_label
 from .duration import duration_fit, record_duration_decision
+from .identity import characters_of, check_reapproval, describe_author, identity_record, rejection_author
 from .returns import (
     ATTEMPT_RE,
     DIALOGUE_MARK,
@@ -1589,10 +1590,15 @@ def decide_result(
     store: MediaStore | None = None,
     settings: Settings | None = None,
     actor_kind: str = "human",
+    agent: str | None = None,
 ) -> GenerationResultView:
     """Revisão audiovisual (usuário ou agente, com o nome e o tipo). Aprovar exige item escolhido, prompt ainda aprovado, mídia conferida e válida (e o arquivo
     presente) e, havendo outro aprovado para o bloco, `replace` (o anterior vira substituído). Rejeitar nunca
-    apaga."""
+    apaga.
+
+    F2-24: ``agent`` é o agente do pedido (cabeçalho ``X-Alterlife-Agente``), gravado na decisão. Rejeitado só volta a
+    ser aprovado pelo autor da rejeição ou por uma pessoa com nota (``check_reapproval``); imagem de cena só é aprovada
+    com a conferência de identidade de cada personagem do elenco (``identity_record``)."""
     if not actor or not actor.strip():
         raise InvalidOperation("Decisões precisam identificar o revisor humano.")
     if actor_kind not in ("human", "agent"):
@@ -1609,6 +1615,8 @@ def decide_result(
         now = utc_now()
         replaced: list[str] = []
         requested = _requested(conn, item, positions)
+        rejected_by = rejection_author(row)
+        override = check_reapproval(rejected_by, actor, actor_kind, agent, data.note) if approving else False
         if approving:
             if item is None:
                 raise InvalidOperation("Escolha antes a qual bloco o arquivo pertence.", code="unassigned")
@@ -1662,6 +1670,19 @@ def decide_result(
                     code="technical_block",
                     blocking=stages.technical.blocking,
                 )
+        # Depois das exigências técnicas: um arquivo não conforme mostra esse motivo primeiro; depois os critérios e
+        # a conferência de identidade (imagem de cena, F2-24). Nada foi gravado até aqui.
+        review = decide_review(data.decision, data.criteria, data.note, row["media_kind"],
+                               bool(requested and requested.has_dialogue))  # fmt: skip
+        if row["media_kind"] == "image" and item is not None:
+            review["identity"] = identity_record(data.identity, characters_of(conn, item), approving)
+        elif data.identity:
+            raise InvalidOperation(
+                "A conferência de identidade vale para imagem de cena ligada a um item do pacote.",
+                code="identity_not_applicable",
+            )
+        review["author"] = {"by": actor, "kind": actor_kind, "agent": agent, "at": now}
+        if approving:
             for other in others:
                 conn.execute(
                     "UPDATE generation_results SET status = 'superseded', revision = revision + 1, updated_at = ?, "
@@ -1669,9 +1690,6 @@ def decide_result(
                     (now, f"Substituído por outro resultado, por {actor}.", other["id"]),
                 )
                 replaced.append(other["id"])
-        # Depois das exigências técnicas: um arquivo não conforme mostra esse motivo primeiro.
-        review = decide_review(data.decision, data.criteria, data.note, row["media_kind"],
-                               bool(requested and requested.has_dialogue))  # fmt: skip
         criteria = review["criteria"]
         conn.execute(
             "UPDATE generation_results SET status = ?, decided_by = ?, decided_at = ?, decision_note = ?, "
@@ -1691,6 +1709,7 @@ def decide_result(
         labels = dict(criteria_keys(row["media_kind"], bool(requested and requested.has_dialogue)))
         pending = [labels[k].lower() for k, c in criteria.items() if c["status"] == "nao_avaliado"]
         label = f"item {row['item_code']}" if row["item_code"] else "sem item"
+        who = "agente" + (f": {agent}" if agent else " não identificado") if actor_kind == "agent" else "usuário"
         record_history(
             conn,
             project_id,
@@ -1701,9 +1720,15 @@ def decide_result(
                 "provisional": "em uso provisório (revisão audiovisual não concluída)",
                 "rejected": "rejeitado (continua na lista)",
             }[data.decision]
-            + f" por {actor} ({'agente' if actor_kind == 'agent' else 'usuário'})"
+            + f" por {actor} ({who})"
+            + (f", desfazendo a rejeição de {describe_author(rejected_by)}" if override and rejected_by else "")
             + (f"; {len(replaced)} anterior(es) substituído(s)" if replaced else "")
             + (f"; critérios não avaliados: {', '.join(pending)}" if pending else "")
+            + (
+                "; identidade: " + ", ".join(f"{c['entity_name']} {c['status']}" for c in review["identity"])
+                if review.get("identity")
+                else ""
+            )
             + ".",
             actor,
             subject_type="generation_result",
@@ -1713,8 +1738,10 @@ def decide_result(
                 "replaced": replaced,
                 "note": data.note,
                 "actor_kind": actor_kind,
+                "agent": agent,
                 "decision": data.decision,
                 "review": review,
+                "overrides_rejection_by": rejected_by if override else None,
             },
             now=now,
         )

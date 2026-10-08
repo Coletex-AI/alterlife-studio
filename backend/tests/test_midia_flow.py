@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 from alterlife.api.app import create_app
 from alterlife.domain.errors import InvalidOperation
 from alterlife.production.flow_media import list_media, media_group, record_media, set_preferred
+from quadro_aprovado import identidade_ok
 from test_fila_flow import BASE
 from test_prompts import piloto  # noqa: F401 - fixture
 
@@ -377,7 +378,8 @@ def test_resultado_de_imagem_vira_midia_gerada_preferida_e_a_proxima_tarefa_a_re
         if r["id"] == got.json()["result_id"]
     )
     ok = client.post(f"/api/flow-results/{still['id']}/decision", json={
-        "expected_revision": still["revision"], "decision": "provisional", "note": "quadro ok"})  # fmt: skip
+        "expected_revision": still["revision"], "decision": "provisional", "note": "quadro ok",
+        "identity": identidade_ok(client, still["id"])})  # fmt: skip
     assert ok.status_code == 200, ok.text
     assert ext.post("pacotes/proxima").json()["action"] in ("wait", "probe")
     end = _export(client, piloto, media_kind="image", frame="fim", block_ids=[prompt.block_id])

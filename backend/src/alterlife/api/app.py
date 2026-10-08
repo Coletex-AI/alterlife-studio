@@ -185,6 +185,7 @@ from ..domain.production import (
     FlowExportView,
     FlowPackageCheck,
     GenerationResultView,
+    IdentitySheet,
     ResultAssign,
     ResultDecision,
     ResultImported,
@@ -246,6 +247,7 @@ from ..narrative.titles import TitleProposal, TitlesApply, TitlesApplyResult
 from ..pipeline import service as pipeline
 from ..pipeline.service import PipelineRun, PipelineRunResult, PipelineView
 from ..production import asset_queue, bridge, flow, flow_media, flow_occurrences, package_check
+from ..production import identity as identity_sheets
 from ..production import inspection as flow_inspection
 from ..production import queue as flow_queue
 from ..production.playwright_bridge import _playwright_available, find_chrome, get_flow_pages
@@ -255,6 +257,7 @@ from ..projects.service import create_project, get_workspace, list_projects, pro
 from ..prompts import proposals as proposals_service
 from ..prompts import service as prompts
 from ..prompts.package import prompt_package_bytes
+from ..request_agent import AgentHeaderMiddleware, current_agent
 from ..review import sets as review_sets
 from ..review.sets import ReviewSetApprove, ReviewSetResult, ReviewSetView
 from ..storage.database import Database
@@ -480,6 +483,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.worker = worker
 
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=settings.allowed_hosts)
+    app.add_middleware(AgentHeaderMiddleware)  # F2-24: o agente de cada pedido (X-Alterlife-Agente)
 
     @app.middleware("http")
     async def local_guard(request: Request, call_next):
@@ -2464,8 +2468,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     def decide_generation_result(result_id: str, body: ResultDecision) -> GenerationResultView:
         return flow.decide_result(
-            db, result_id, body, actor, store=store, settings=settings, actor_kind=settings.reviewer_kind
-        )
+            db, result_id, body, actor, store=store, settings=settings, actor_kind=settings.reviewer_kind,
+            agent=current_agent(),
+        )  # fmt: skip
 
     @app.post(
         "/api/flow-results/{result_id}/measure-sound",
@@ -2565,7 +2570,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         summary="Iniciar (com confirmação de gasto e projeto do Flow), pausar ou parar",
     )  # fmt: skip
     def asset_queue_action(run_id: str, body: AssetRunAction) -> AssetRunView:
-        return asset_queue.run_action(db, run_id, body, actor)
+        return asset_queue.run_action(db, store, run_id, body, actor)
 
     @app.post(
         "/api/filas-pacote/{run_id}/itens/{item_id}/acao", tags=["fila de pacotes"], response_model=AssetRunView,
@@ -2930,6 +2935,29 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def generation_result_content(result_id: str) -> FileResponse:
         path, mime = flow.result_file(db, store, result_id)
         return FileResponse(path, media_type=mime)
+
+    @app.get(
+        "/api/flow-results/{result_id}/identity",
+        tags=["produção"],
+        response_model=IdentitySheet,
+        operation_id="get_generation_result_identity",
+        responses=ERRORS,
+        summary="Folha de identidade do quadro: a referência aprovada de cada personagem lado a lado (URLs) e a "
+        "conferência registrada; se está aprovado agora",
+    )
+    def generation_result_identity(result_id: str) -> IdentitySheet:
+        return identity_sheets.identity_sheet(db, result_id)
+
+    @app.get(
+        "/api/flow-results/{result_id}/identity-sheet.jpg",
+        tags=["produção"],
+        operation_id="get_generation_result_identity_sheet",
+        responses={**ERRORS, 502: {"model": ErrorResponse}, 503: {"model": ErrorResponse}},
+        summary="A folha de identidade montada (JPEG): o quadro à esquerda e as referências, na ordem do elenco",
+    )
+    async def generation_result_identity_sheet(result_id: str) -> Response:
+        data = await run_in_threadpool(identity_sheets.identity_sheet_image, db, store, settings, result_id)
+        return Response(data, media_type="image/jpeg")
 
     # ------------------------------------------------------------ montagem: linha do tempo, prévia e CapCut (etapa 6)
 

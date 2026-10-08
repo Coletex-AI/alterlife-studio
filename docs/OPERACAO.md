@@ -571,6 +571,26 @@ volta o que você gerou. A fila automática de imagens pela extensão está na s
    e aprova só essa revisão, como agente, pelo conjunto; nunca troca uma escolha existente. A fila só é criada com a
    conferência acima em `ok` e com as linhas pedidas em `--linha` presentes no texto exato; senão, exceção com os itens
    `falta`/`diverge`.
+8. **Travas de identidade antes do vídeo (F2-24).** Lição do ep. 4: quadro A com personagem diferente da referência,
+   quadro rejeitado enviado e quadro rejeitado reaprovado por outro agente.
+   - **Conferência de identidade:** aprovar (ou usar em provisório) uma imagem de cena exige, para **cada personagem
+     do elenco**, ok/falha + nota (formato da cabeça, rosto, cor, roupa), comparando com a referência aprovada. Na
+     tela da cena, o quadro aparece **lado a lado** com a referência aprovada de cada personagem; a decisão só libera
+     com todos conferidos. API: `GET /api/flow-results/{id}/identity` (URLs, conferência registrada e se está aprovado
+     agora) e `GET /api/flow-results/{id}/identity-sheet.jpg` (a folha montada); na decisão, `identity: [{entity_id,
+     status: ok|falha, note}]`. Recusas: `identity_check_required` (falta alguém) e `identity_check_failed` (uma falha).
+   - **Trava no envio:** item de vídeo cujo quadro anexado não está aprovado **agora** (rejeitado, substituído, de
+     volta à revisão ou outro aprovado depois) não vai ao Flow: a fila não é criada, não inicia nem retoma, e o item é
+     bloqueado antes do envio — código `start_frame_not_approved` (no item da fila: `blocked_code`). Nada é enviado.
+   - **Trava na reaprovação:** resultado rejeitado só volta a ser aprovado pelo **próprio autor** da rejeição ou por
+     uma **pessoa, com nota** (`rejection_override_note_required` sem nota). Outro agente é recusado
+     (`rejection_locked`). Na instância de agente (8799), revisor e operador têm o mesmo nome: cada pedido diz qual
+     agente é pelo cabeçalho **`X-Alterlife-Agente`** (ex.: `Claude`, `GeminiOMP`), gravado na decisão e no histórico;
+     sem o cabeçalho, o pedido é de **agente não identificado** e também não desfaz rejeição de outro. A rotina envia o
+     agente com `--agente` (ou `ALTERLIFE_AGENTE`).
+   - **Rotina:** antes de criar a fila de vídeo, exige o quadro aprovado agora (`quadro_a_nao_aprovado`) e a
+     conferência de identidade registrada, toda ok (`identidade_nao_conferida`). Quadro aprovado antes da F2-24 (sem a
+     conferência) precisa de uma decisão nova com ela.
 
 Arquivos em `data/alterlife/projects/<id>/flow/` (`exportacoes/` e `resultados/`); tudo entra no histórico.
 

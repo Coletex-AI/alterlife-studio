@@ -12,6 +12,7 @@ import { Button, Callout, Section, cx } from "../../components/ui";
 import { useMutationGuard } from "../../lib/mutationGuard";
 import { formatDateTime, formatSeconds } from "../../lib/time";
 import { useResource, type Resource } from "../../lib/useResource";
+import { IdentityCompare, identityBody, identityMissing, useIdentitySheet, type IdentityDraft } from "./IdentityCompare";
 
 const REFERENCE_MODE: Record<string, string> = {
   completo: "com referências de identidade (todos os personagens)",
@@ -400,15 +401,31 @@ export function ResultCard({ result, exports, onChanged, compact = false }: { re
   const [error, setError] = useState<string | null>(null);
   const [target, setTarget] = useState("");
   const [criteria, setCriteria] = useState<CriteriaBody>({});
+  const [identity, setIdentity] = useState<IdentityDraft>({});
   const [concluding, setConcluding] = useState(false);
   // Uso provisório: o resultado está liberado, mas a revisão audiovisual não foi concluída — o selo não diz “aprovado”.
   const provisional = result.stages?.review.status === "provisorio";
   // Uso provisório: os critérios ficam recolhidos até “Concluir a revisão”.
   const reviewOpen = result.stages ? result.stages.review.status === "pendente" || (provisional && concluding) : result.status !== "approved";
+  // Imagem de cena (quadro): a referência aprovada de cada personagem ao lado, e a conferência dela na decisão (F2-24).
+  const sceneImage = result.media_kind === "image" && result.association !== "unassigned";
+  const identitySheet = useIdentitySheet(result.id, result.revision, sceneImage);
+  const deciding = Boolean(result.stages && reviewOpen && result.association !== "unassigned" && !result.stale);
+  const identityLeft = identityMissing(identitySheet.sheet, identity);
+  const approvalBlock = !sceneImage
+    ? undefined
+    : identityLeft === null
+      ? identitySheet.error
+        ? "Sem a folha de identidade não dá para aprovar (só rejeitar)."
+        : "Carregando a folha de identidade…"
+      : identitySheet.sheet?.required && identityLeft.length
+        ? `Confira a identidade lado a lado (ok/falha + nota) de: ${identityLeft.join(", ")}.`
+        : undefined;
   const tone = provisional || result.status === "needs_review" ? "badge--needs_review" : result.status === "approved" ? "badge--approved" : "badge--rejected";
   // Aprovar = revisão concluída (todos os critérios); uso provisório exige nota; quem decide fica registrado.
   const decide = (decision: "approved" | "provisional" | "rejected", note = "", extra?: { replace: boolean }) => {
-    const options = withCriteria(criteria, { ...(note.trim() ? { note: note.trim() } : {}), ...(extra ?? {}) });
+    const checks = sceneImage ? identityBody(identitySheet.sheet, identity) : [];
+    const options = withCriteria(criteria, { ...(note.trim() ? { note: note.trim() } : {}), ...(extra ?? {}), ...(checks.length ? { identity: checks } : {}) });
     return options && Object.keys(options).length
       ? api.decideResult(result.id, result.revision, decision, options)
       : api.decideResult(result.id, result.revision, decision);
@@ -508,6 +525,9 @@ export function ResultCard({ result, exports, onChanged, compact = false }: { re
             compact={compact}
           />
         )}
+        {sceneImage && (
+          <IdentityCompare sheet={identitySheet.sheet} error={identitySheet.error} draft={identity} onDraft={deciding ? setIdentity : undefined} />
+        )}
         {result.association === "unassigned" && (
           <div className="button-row">
             <label className="field field--inline">
@@ -536,12 +556,13 @@ export function ResultCard({ result, exports, onChanged, compact = false }: { re
         )}
         {provisional && !concluding && result.association !== "unassigned" && !result.stale ? (
           <ConcludeReview busy={off} onOpen={() => setConcluding(true)} />
-        ) : result.stages && reviewOpen && result.association !== "unassigned" && !result.stale ? (
+        ) : deciding && result.stages ? (
           <ReviewDecision
             stages={result.stages}
             criteria={criteria}
             busy={off}
             noun={result.original_name ?? result.id}
+            approvalBlock={approvalBlock}
             onDecide={(decision, note) =>
               void run(() => decide(decision, note), DONE[decision], () => decide(decision, note, { replace: true }))
             }

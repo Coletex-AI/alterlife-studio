@@ -11,7 +11,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from ..production.returns import CriterionIn, ResultStages, TaskRequirements
+from ..production.returns import CriterionIn, IdentityCheck, IdentityCheckIn, ResultStages, TaskRequirements
 
 MediaKind = Literal["image", "video"]
 Association = Literal["matched", "chosen", "unassigned"]
@@ -356,3 +356,55 @@ class ResultDecision(BaseModel):
         default_factory=dict,
         description="Critérios da revisão audiovisual; os omitidos ficam “não avaliado” (pendentes).",
     )
+    identity: list[IdentityCheckIn] = Field(
+        default_factory=list,
+        max_length=30,
+        description="Imagem de cena (quadro A/B): conferência de identidade de CADA personagem do elenco contra a "
+        "referência aprovada dele (ok/falha + nota). Obrigatória para aprovar ou usar em provisório (F2-24); "
+        "veja GET /api/flow-results/{id}/identity.",
+    )
+
+
+class IdentityReference(BaseModel):
+    reference_id: str
+    asset_id: str
+    sha256: str
+    caption: str = ""
+    appearance: str | None = Field(default=None, description="De que aparência é a imagem (ou “principal”).")
+    in_package: bool = Field(description="A imagem foi anexada ao pacote que gerou este quadro.")
+    url: str = Field(description="Conteúdo da imagem (GET).")
+
+
+class IdentityCharacter(BaseModel):
+    entity_id: str
+    entity_name: str
+    variant_name: str | None = None
+    references: list[IdentityReference] = Field(
+        description="Referência(s) aprovada(s) do personagem: as anexadas ao pacote do quadro; sem nenhuma anexada, "
+        "as da revisão do roteiro."
+    )
+    check: IdentityCheck | None = Field(default=None, description="Conferência registrada na decisão atual.")
+
+
+class IdentitySheet(BaseModel):
+    """Folha de identidade de um resultado de imagem da cena (F2-24): o quadro e a referência aprovada de cada
+    personagem do elenco, lado a lado. Só leitura."""
+
+    result_id: str
+    project_id: str
+    block_id: str | None
+    block_position: int | None
+    frame: Literal["inicio", "fim"] | None
+    media_kind: MediaKind
+    status: ResultStatus
+    result_url: str
+    sheet_url: str = Field(description="A composição (JPEG): o quadro à esquerda e as referências, na ordem do elenco.")
+    required: bool = Field(description="Aprovar este resultado exige a conferência (imagem de cena com personagens).")
+    characters: list[IdentityCharacter]
+    complete: bool = Field(description="A decisão atual registra a conferência de todos os personagens.")
+    passed: bool = Field(description="Completa e sem falha (ou não exigida).")
+    approved_now: bool = Field(
+        description="Aprovado agora: aprovado, o aprovado vigente da cena para este quadro e não desatualizado."
+    )
+    problem: str | None = Field(default=None, description="Por que não está aprovado agora.")
+    checklist: str = Field(description="O que conferir, por personagem.")
