@@ -26,6 +26,7 @@ from pathlib import PurePosixPath
 from ..domain.errors import NotFound
 from ..exports.storyboard import slugify
 from ..library.asset_prompts import list_asset_exports
+from ..prompts.package_text import INPUTS_PREFIX
 from ..storage.database import Database
 from ..storage.media import MediaStore
 from .flow import list_flow_exports
@@ -254,8 +255,9 @@ def _scene_source(db: Database, project_id: str, export_id: str, kind: str, vide
                         result_id=pinned_start.result_id, pinned=True, frame="inicio",
                     ))  # fmt: skip
                 elif (
-                    export.frame == "fim"
-                ):  # pacote de quadro final anterior a 04/10/2026: como era (com o aviso)
+                    export.frame == "fim" and INPUTS_PREFIX not in item.text
+                ):  # pacote de quadro final anterior a 04/10/2026: como era (com o aviso). Desde a F2-25 o texto lista os
+                    # anexos (INPUTS): o que ele não lista não é anexado.
                     start = approved_frame(conn, item.block_id, "inicio")
                 if start is not None:
                     # Quadro final: o inicial aprovado vai primeiro (o texto do pacote diz “a primeira imagem anexada”).

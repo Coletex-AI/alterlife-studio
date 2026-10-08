@@ -154,9 +154,12 @@ def test_rascunho_pelo_modelo_usa_biblioteca_e_bloco_sem_inventar(db, store, pil
     block = _blocos(db, store, piloto)[0]
     fields = prompt.fields
     assert prompt.revision == 1 and prompt.review.state == ReviewState.NEEDS_REVIEW
-    assert prompt.provenance == {"method": "template", "template_version": 2, "human_fields": []}
+    assert prompt.provenance == {"method": "template", "template_version": 3, "human_fields": []}
     assert fields.identity.startswith("• 6 verde (personagem): Personagem verde em forma do número 6")
-    assert "Variante “Antes da transformação”: Corpo baixo e arredondado" in fields.identity
+    assert (
+        "Variante “Antes da transformação” (a variante substitui o que contradiz a base): Corpo baixo e arredondado"
+        in fields.identity
+    )
     assert "• 7 dourado (personagem):" in fields.identity and "• Cartaz WANTED (objeto):" in fields.identity
     assert fields.action == block.observed_visual
     # Sem nota de origem (tempo e bloco do original) no texto de geração: só a instrução de direção.

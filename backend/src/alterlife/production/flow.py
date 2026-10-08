@@ -55,6 +55,7 @@ from ..prompts.flow_refs import (
     support_lines,
     video_selection,
 )
+from ..prompts.package_text import attachment_labels, with_inputs
 from ..prompts.service import prompt_view_in, prompt_view_shared, prompts_board
 from ..storage.database import Database, dumps, utc_now
 from ..storage.history import record_history
@@ -204,6 +205,19 @@ def elements_warnings(prompt, pairs) -> list[str]:
             )
         )
     return warnings
+
+
+PACKAGE_OPENINGS = (ELEMENTS_FROM_START, FRAME_END_FROM_START)
+
+
+def item_text(
+    text: str, deps, pin_roles, refs, *, video_mode: str | None, frame: str | None, still: bool
+) -> tuple[str, list[str], list[str]]:
+    """Texto do item no pacote (F2-25): a linha INPUTS pela ordem real dos anexos (quadros fixados, depois as imagens
+    do elenco que vão), sem numeração de imagens escrita à mão e, na imagem parada, sem texto de clipe. Devolve
+    (texto, transformações, avisos). A fila antiga e a conferência usam a mesma função."""
+    labels = attachment_labels(deps, pin_roles, refs, video_mode=video_mode, frame=frame)
+    return with_inputs(text, labels, keep=PACKAGE_OPENINGS, still=still)
 
 
 def _choice_line(choice: dict | None) -> str:
@@ -607,6 +621,12 @@ def create_flow_export(
         text_changes: list[str] = []
         if video_mode == "Elementos":
             text, text_changes = elements_text(text, prompt.dependencies, pairs)
+        text, inputs_changes, inputs_warnings = item_text(
+            text, prompt.dependencies, [p.role for p in pins], refs, video_mode=video_mode, frame=data.frame,
+            still=data.media_kind == "image",
+        )  # fmt: skip
+        text_changes += inputs_changes
+        warnings = [*warnings, *inputs_warnings]
         items.append(
             FlowExportItem(
                 code=item_code,

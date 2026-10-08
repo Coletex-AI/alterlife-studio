@@ -1,10 +1,14 @@
-"""Conferência do pacote de VÍDEO exportado contra o roteiro aprovado (F2-21), no lugar do grep à mão.
+"""Conferência do pacote exportado contra o roteiro aprovado (F2-21; F2-25 também nos pacotes de imagem e de quadro), no
+lugar do grep à mão.
 
 Confere, pelo texto EXATO do zip (``prompts/<prefixo>.txt``, o mesmo que a fila manda ao Flow), cada item com
 ``ok`` / ``falta`` / ``diverge`` e o trecho exato:
 
 - as linhas obrigatórias do roteiro aprovado: identidade dos essenciais, Ação, Câmera, Continuidade, Falas e a duração
-  planejada;
+  planejada (no pacote de imagem e de quadro, a Continuidade), com a mesma limpeza da exportação (sem numeração de
+  imagens escrita à mão; na imagem parada, sem texto de clipe);
+- a linha INPUTS do Estúdio contra os anexos do item (``inputs:ordem``) e base × variante na Identidade
+  (``identidade:contradicao``);
 - o modo (Elementos/Frames) e a abertura de Elementos;
 - as imagens esperadas × anexadas (ids e SHA-256 do manifesto e dos arquivos do zip) e o limite do modelo;
 - a escolha das imagens do vídeo (cena com personagens indo só com o Quadro A sem escolha de ninguém é divergência); a
@@ -19,7 +23,7 @@ from __future__ import annotations
 import hashlib
 import zipfile
 
-from ..domain.errors import InvalidOperation, NotFound
+from ..domain.errors import NotFound
 from ..domain.library import EntityKind
 from ..domain.production import (
     CheckStatus,
@@ -31,10 +35,19 @@ from ..domain.production import (
 from ..domain.prompts import FIELD_LABELS, PromptDependencies, PromptFields, VideoReferenceChoice
 from ..domain.timecode import format_seconds_ptbr
 from ..prompts.flow_refs import default_video_choice, essential_ids, essential_lines, video_selection
-from ..prompts.service import prompt_snapshot, prompt_view_in, video_choice_origin
+from ..prompts.package_text import (
+    INPUTS_PREFIX,
+    VARIANT_OVERRIDES,
+    attachment_labels,
+    clean_block,
+    inputs_line,
+    numbered,
+    variant_conflicts,
+)
+from ..prompts.service import cast_specs, prompt_snapshot, prompt_view_in, video_choice_origin
 from ..storage.database import Database
 from ..storage.media import MediaStore
-from .flow import ELEMENTS_FROM_START, _export_view, _mark_stale, flow_export_file
+from .flow import ELEMENTS_FROM_START, PACKAGE_OPENINGS, _export_view, _mark_stale, flow_export_file
 from .returns import DURATION_TOLERANCE_US
 
 ESSENTIAL_HEADER = "Essencial nesta cena (não pode faltar nem mudar):"
@@ -228,6 +241,102 @@ def _reference_entries(
     return out
 
 
+def _attached_entries(item: FlowExportItem, files: dict[str, str]) -> list[PackageCheckEntry]:
+    """Pacote de imagem ou de quadro: cada imagem do elenco do manifesto está no zip, com o SHA-256 dela."""
+    out: list[PackageCheckEntry] = []
+    for ref in item.reference_versions:
+        key, label = f"imagem:{ref.reference_id}", f"Imagem de {ref.entity_name}"
+        expected = f"{ref.reference_id} sha256 {ref.sha256}"
+        if not ref.file or ref.file not in files:
+            out.append(PackageCheckEntry(key=key, label=label, status="falta", expected=expected,
+                                         detail=f"Arquivo ausente no zip ({ref.file or 'sem nome'})."))  # fmt: skip
+        elif files[ref.file] != ref.sha256:
+            out.append(PackageCheckEntry(key=key, label=label, status="diverge", expected=expected,
+                                         found=f"{ref.file} sha256 {files[ref.file]}",
+                                         detail="Imagem trocada: o arquivo do zip não é a imagem esperada."))  # fmt: skip
+        else:
+            out.append(PackageCheckEntry(key=key, label=label, status="ok", expected=expected,
+                                         found=f"{ref.file} sha256 {files[ref.file]}"))  # fmt: skip
+    return out
+
+
+def inputs_entry(
+    item: FlowExportItem, deps: PromptDependencies, lines: list[str], video_mode: str | None, frame: str | None
+) -> PackageCheckEntry:
+    """A linha INPUTS do texto bate com os anexos do item (quadros fixados, depois as imagens do elenco, na ordem do
+    manifesto), e nenhuma outra linha numera imagens."""
+    key, label = "inputs:ordem", "Linha INPUTS × anexos"
+    expected = inputs_line(attachment_labels(
+        deps, [p.role for p in item.pinned_frames], item.reference_versions, video_mode=video_mode, frame=frame,
+    ))  # fmt: skip
+    found = [x for x in lines if x.startswith(INPUTS_PREFIX)]
+    if not found:
+        return PackageCheckEntry(
+            key=key, label=label, status="falta", expected=expected,
+            detail="Texto sem a linha INPUTS do Estúdio (pacote anterior à F2-25): monte um pacote novo.",
+        )  # fmt: skip
+    if len(found) > 1 or found[0] != expected:
+        return PackageCheckEntry(
+            key=key, label=label, status="diverge", expected=expected, found=" | ".join(found),
+            detail="A linha INPUTS não bate com a ordem e o papel dos anexos deste item.",
+        )  # fmt: skip
+    stray = [x for x in lines[1:] if x not in PACKAGE_OPENINGS and not x.startswith(INPUTS_PREFIX) and numbered(x)]
+    if stray:
+        return PackageCheckEntry(
+            key=key, label=label, status="diverge", expected=expected, found=stray[0],
+            detail="Numeração de imagens fora da linha INPUTS: o gerador recebe duas numerações.",
+        )  # fmt: skip
+    return PackageCheckEntry(key=key, label=label, status="ok", expected=expected, found=found[0])
+
+
+def identity_entry(
+    deps: PromptDependencies, lines: list[str], specs: dict[str, tuple[str, str | None]]
+) -> PackageCheckEntry:
+    """Base × variante na Identidade do texto. Cenário com variante: só a descrição da variante (falta se ela estiver
+    vazia; diverge se a base vier junto). Personagem e objeto: base + variante com a marca “a variante substitui o que
+    contradiz a base” (sem a marca: diverge se a variante nega o que a base afirma, falta nos outros casos, porque
+    oposição de cor ou forma não se detecta pelo texto)."""
+    key, label = "identidade:contradicao", "Base × variante na Identidade"
+    expected = f"cenário com variante: só a variante; personagem e objeto: base + variante marcada “{VARIANT_OVERRIDES}”"
+    checked: list[str] = []
+    problems: list[tuple[CheckStatus, str]] = []
+    for cast in deps.cast:
+        if not cast.variant_id:
+            continue
+        base, variant = specs.get(cast.entity_id, ("", ""))
+        name, look, variant = cast.entity_name, cast.variant_name, variant or ""
+        checked.append(f"{name} — “{look}”")
+        line = next((x for x in lines if x.startswith(f"• {name} (")), None)
+        if line is None:
+            problems.append(("falta", f"{name}: sem linha na Identidade do texto."))
+            continue
+        probe = base.strip()[:40]
+        has_base = bool(probe) and probe in line
+        conflicts = variant_conflicts(base, variant) if has_base else []
+        opposed = f" A variante nega {', '.join(conflicts)}, que a base afirma." if conflicts else ""
+        if cast.entity_kind == EntityKind.SETTING:
+            if not variant.strip():
+                problems.append(("falta", f"{name}: a variante “{look}” não tem descrição, e a Identidade fica com a "
+                                 "base. Escreva a descrição completa da variante na Biblioteca."))  # fmt: skip
+            elif has_base:
+                problems.append(("diverge", f"{name}: a Identidade junta a base e a variante “{look}”; cenário com "
+                                 f"variante usa só a descrição da variante.{opposed} Atualize o roteiro."))  # fmt: skip
+        elif has_base and VARIANT_OVERRIDES not in line:
+            problems.append((
+                "diverge" if conflicts else "falta",
+                f"{name}: base e variante “{look}” sem a marca “{VARIANT_OVERRIDES}”."
+                + (opposed or " Oposição de cor ou forma não se detecta pelo texto.")
+                + " Atualize o roteiro.",
+            ))  # fmt: skip
+    if not checked:
+        return PackageCheckEntry(key=key, label=label, status="ok", expected=expected,
+                                 detail="Nenhum item com variante nesta cena.")  # fmt: skip
+    return PackageCheckEntry(
+        key=key, label=label, status=_worst(s for s, _ in problems), expected=expected, found="; ".join(checked),
+        detail=" ".join(m for _, m in problems),
+    )  # fmt: skip
+
+
 def duration_entry(fit: dict | None) -> PackageCheckEntry:
     """Duração que cabe no clipe. Até 40 ms acima do máximo do modelo cabe pela tolerância da linha do tempo (o clipe
     fica no máximo um quadro mais curto que o bloco, como na Parte 1 com 10,03 s e 10,04 s)."""
@@ -312,9 +421,15 @@ def check_item(
     approved_frames: dict[str, str | None],
     choice: VideoReferenceChoice | None,
     superseded_by: str | None = None,
+    media_kind: str = "video",
+    frame: str | None = None,
+    specs: dict[str, tuple[str, str | None]] | None = None,
 ) -> PackageItemCheck:
-    """Confere um item do pacote de vídeo. Puro: recebe o texto exato do zip, os SHA-256 dos arquivos do zip, a
-    revisão aprovada do roteiro (campos e dependências) e os quadros aprovados agora."""
+    """Confere um item do pacote (vídeo, imagem ou quadro). Puro: recebe o texto exato do zip, os SHA-256 dos arquivos
+    do zip, a revisão aprovada do roteiro (campos, dependências e as descrições base/variante do elenco) e os quadros
+    aprovados agora. No pacote de imagem e de quadro: texto, aprovação, essenciais, Continuidade, INPUTS, base ×
+    variante e as imagens do zip (modo, câmera, falas, escolha do vídeo e duração são do vídeo)."""
+    still = media_kind == "image"
     text = package_text if package_text is not None else item.text
     lines = text.split("\n")
     entries = [_text_entry(item, package_text, recorded_text_sha)]
@@ -327,9 +442,11 @@ def check_item(
         key="aprovacao", label="Roteiro aprovado em dia", status="diverge" if item.stale_reason else "ok",
         expected=f"revisão {item.prompt_revision} aprovada", detail=item.stale_reason or "",
     ))  # fmt: skip
-    entries.append(_mode_entry(text, video_mode, expected_mode))
+    if not still:
+        entries.append(_mode_entry(text, video_mode, expected_mode))
     essentials = [c for i in essential_ids(deps) for c in deps.cast if c.entity_id == i]
     for n, (cast, line) in enumerate(zip(essentials, essential_lines(deps, fields), strict=True)):
+        line = clean_block(line, still=still)
         if n == 0 and ESSENTIAL_HEADER not in lines:
             entries.append(PackageCheckEntry(key="essencial:titulo", label="Bloco dos essenciais", status="falta",
                                              expected=ESSENTIAL_HEADER))  # fmt: skip
@@ -338,18 +455,24 @@ def check_item(
         entries.append(PackageCheckEntry(key=f"essencial:{cast.entity_id}", label=f"Identidade do essencial: "
                                          f"{cast.entity_name}", status=status, expected=line,
                                          found=line if status == "ok" else found))  # fmt: skip
-    for name in DIRECTION_FIELDS:
+    for name in ("continuity",) if still else DIRECTION_FIELDS:
         value = getattr(fields, name)
         if name == "dialogue" and not value:
             continue  # sem falas no roteiro: o texto não tem a linha
         label = FIELD_LABELS[name]
-        entries.append(_line_entry(f"campo:{name}", label, field_block(label, value), lines, label))
-    duration_label = FIELD_LABELS["planned_duration_us"]
-    entries.append(_line_entry(
-        "campo:planned_duration_us", duration_label,
-        f"{duration_label}: {format_seconds_ptbr(fields.planned_duration_us)} s", lines, duration_label,
-    ))  # fmt: skip
-    if video_mode == "Frames":
+        block = clean_block(field_block(label, value), still=still)
+        entries.append(_line_entry(f"campo:{name}", label, block, lines, label))
+    if not still:
+        duration_label = FIELD_LABELS["planned_duration_us"]
+        entries.append(_line_entry(
+            "campo:planned_duration_us", duration_label,
+            f"{duration_label}: {format_seconds_ptbr(fields.planned_duration_us)} s", lines, duration_label,
+        ))  # fmt: skip
+    entries.append(inputs_entry(item, deps, lines, video_mode, frame))
+    entries.append(identity_entry(deps, lines, specs or {}))
+    if still:
+        entries += _attached_entries(item, package_files)
+    elif video_mode == "Frames":
         entries += _frame_entries(item, ("inicio", "fim"), package_files, approved_frames)
         if item.reference_versions:
             entries.append(PackageCheckEntry(key="imagens:frames", label="Imagens do elenco em Frames",
@@ -367,7 +490,8 @@ def check_item(
         characters = [c.entity_name for c in deps.cast if c.entity_kind == EntityKind.CHARACTER]
         defaults = [] if choice else [c.entity_name for c, _, _ in default_video_choice(deps).chosen]
         entries.append(_choice_entry(choice, characters, defaults))
-    entries.append(duration_entry(item.duration_fit))
+    if not still:
+        entries.append(duration_entry(item.duration_fit))
     return PackageItemCheck(
         item_code=item.code, file_prefix=item.file_prefix, block_position=item.block_position,
         prompt_id=item.prompt_id, prompt_revision=item.prompt_revision,
@@ -383,7 +507,7 @@ def check_flow_export(
     item_code: str | None = None,
     expected_mode: str | None = None,
 ) -> FlowPackageCheck:
-    """Confere o pacote de vídeo (todos os itens ou um) contra o roteiro aprovado. Só leitura."""
+    """Confere o pacote (vídeo, imagem ou quadro; todos os itens ou um) contra o roteiro aprovado. Só leitura."""
     from .queue_sources import approved_frame  # noqa: PLC0415 - evita ciclo
 
     with db.read() as conn:
@@ -391,11 +515,6 @@ def check_flow_export(
         if row is None:
             raise NotFound("Exportação não encontrada.", export_id=export_id)
         view = _mark_stale(conn, _export_view(row))
-        if view.media_kind != "video" or view.frame:
-            raise InvalidOperation(
-                "A conferência é do pacote de VÍDEO (Elementos ou Frames); este pacote é de imagem ou de quadro.",
-                code="package_check_video_only",
-            )
         items = [i for i in view.items if item_code is None or i.code == item_code]
         if not items:
             raise NotFound("Item não encontrado neste pacote.", code="item_not_found", item_code=item_code)
@@ -425,7 +544,9 @@ def check_flow_export(
                 (export_id, item.code),
             ).fetchone()
             choice = video_choice_origin(conn, item.prompt_id, item.prompt_revision, deps)
-            evidence.append((item, fields, deps, frames, sha["prompt_text_sha256"] if sha else None, choice))
+            evidence.append(
+                (item, fields, deps, frames, sha["prompt_text_sha256"] if sha else None, choice, cast_specs(conn, deps))
+            )
     files: dict[str, str] = {}
     texts: dict[str, str] = {}
     package_file: CheckStatus = "falta"
@@ -454,9 +575,10 @@ def check_flow_export(
             model_label=model.get("label") or "modelo não informado",
             package_text=texts.get(f"prompts/{item.file_prefix}.txt"), recorded_text_sha=sha,
             package_files=files, fields=fields, deps=deps, approved_frames=frames, choice=choice,
-            superseded_by=(newer["code"] if newer else view.superseded_by),
+            superseded_by=(newer["code"] if newer else view.superseded_by), media_kind=view.media_kind,
+            frame=view.frame, specs=specs,
         )
-        for item, fields, deps, frames, sha, choice in evidence
+        for item, fields, deps, frames, sha, choice, specs in evidence
     ]  # fmt: skip
     return FlowPackageCheck(
         export_id=view.id, code=view.code, video_mode=view.video_mode, flow_model=model.get("key"),

@@ -386,7 +386,11 @@ def test_textos_de_imagem_e_video_coerentes_e_falas_sem_voz_gerada_bloqueiam(set
     assert get_prompt(db, fixed.id).review.state.value == "approved"
     client = TestClient(create_app(settings), base_url=BASE)
     exported = _export(client, piloto, media_kind="image", block_ids=[fixed.block_id])
-    assert exported["items"][0]["text"] == get_prompt(db, fixed.id).image_text
+    # O pacote leva o texto de imagem com a linha INPUTS do Estúdio logo depois do título (F2-25).
+    title, _, rest = get_prompt(db, fixed.id).image_text.partition("\n")
+    assert exported["items"][0]["text"] == "\n".join(
+        [title, "INPUTS (imagens anexadas, nesta ordem): nenhuma; identidade e cenário só pelo texto.", rest]
+    )
 
 
 # ------------------------------------------------------------------ capacidade por operação, essenciais e adaptação

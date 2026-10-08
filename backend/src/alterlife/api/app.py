@@ -2301,8 +2301,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get(
         "/api/flow-exports/{export_id}/check", tags=["produção"], response_model=FlowPackageCheck,
         operation_id="check_flow_export", responses=ERRORS,
-        summary="Confere o pacote de vídeo contra o roteiro aprovado, pelo texto exato do zip: linhas de direção, "
-        "modo, imagens (ids e SHA), duração e escolha das imagens (ok/falta/diverge). Só leitura",
+        summary="Confere o pacote (vídeo, imagem ou quadro) contra o roteiro aprovado, pelo texto exato do zip: linhas "
+        "de direção, linha INPUTS × anexos, base × variante, modo, imagens (ids e SHA), duração e escolha das imagens "
+        "(ok/falta/diverge). Só leitura",
     )  # fmt: skip
     def check_flow_export(
         export_id: str, item_code: str | None = None, video_mode: Literal["Elementos", "Frames"] | None = None

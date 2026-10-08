@@ -176,6 +176,23 @@ def _snapshot_at(
     return json.loads(row["snapshot_json"]) if row else None
 
 
+def cast_specs(conn: sqlite3.Connection, deps: PromptDependencies) -> dict[str, tuple[str, str | None]]:
+    """(descrição base, descrição da variante ou None sem variante) de cada item do elenco, nas revisões que o roteiro
+    gravou. Só leitura; usada pela conferência do pacote (base × variante, F2-25)."""
+    out: dict[str, tuple[str, str | None]] = {}
+    for c in deps.cast:
+        entity = _snapshot_at(conn, "library_entity_revisions", "entity_id", c.entity_id, c.entity_revision) or {}
+        variant = (
+            _snapshot_at(conn, "library_variant_revisions", "variant_id", c.variant_id, c.variant_revision) or {}
+            if c.variant_id
+            else None
+        )
+        out[c.entity_id] = (
+            entity.get("identity_spec") or "", None if variant is None else (variant.get("variant_spec") or "")
+        )
+    return out
+
+
 def _fields_touched(before: dict | None, after: dict | None, sources: dict[str, tuple[str, ...]]) -> set[str]:
     """Campos cujo texto do modelo muda entre as duas versões do item (sem uma delas: todos, por cautela)."""
     if before is None or after is None:

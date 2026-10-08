@@ -15,8 +15,9 @@ from ..domain.library import KIND_LABELS, EntityKind
 from ..domain.prompts import FIELD_LABELS, TEXT_FIELDS, PromptFields
 from ..domain.timecode import format_seconds_ptbr
 from ..library.ages import describes_appearance
+from .package_text import VARIANT_OVERRIDES
 
-TEMPLATE_VERSION = 2  # 2: continuidade por aparência (vínculo exato de variante por bloco)
+TEMPLATE_VERSION = 3  # 2: continuidade por aparência; 3: Identidade do cenário com variante = só a variante (F2-25)
 DEFAULT_NEGATIVES = (
     "Sem legendas, textos sobrepostos ou marcas d'água; sem voz gerada (as falas do original entram na montagem); "
     "não mudar forma, cor nem o número dos personagens; não acrescentar personagens fora do elenco do bloco."
@@ -78,13 +79,19 @@ def _member_label(member: TemplateMember) -> str:
 
 
 def _identity(members: tuple[TemplateMember, ...]) -> str:
+    """Uma linha por item. Com variante (F2-25): o CENÁRIO usa só a descrição da variante, que é completa (base “mesa
+    longa” + variante “nenhuma mesa” deixava a mesa no quadro); personagem e objeto levam a base e a variante, marcada
+    “a variante substitui o que contradiz a base”. Cenário com variante sem descrição fica com a base."""
     lines = []
     for member in members:
         line = f"• {_member_label(member)}"
+        if member.variant_name and member.kind == EntityKind.SETTING and member.variant_spec:
+            lines.append(f"{line}, variante “{member.variant_name}”: {member.variant_spec}")
+            continue
         if member.identity_spec:
             line += f": {member.identity_spec}"
         if member.variant_name:
-            line += f" Variante “{member.variant_name}”"
+            line += f" Variante “{member.variant_name}” ({VARIANT_OVERRIDES})"
             line += f": {member.variant_spec}" if member.variant_spec else "."
         lines.append(line)
     return "\n".join(lines)
