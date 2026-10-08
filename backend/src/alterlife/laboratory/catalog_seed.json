@@ -1,5 +1,5 @@
 {
-  "exportado_em": "2026-10-08T21:59:53.861271+00:00",
+  "exportado_em": "2026-10-08T22:27:46.169547+00:00",
   "total_referencias": 307,
   "total_fichas": 48,
   "total_mecanismos": 9,
@@ -93,7 +93,7 @@
       "caminho_dados_analise": "entrega-claude/frentes/gemini-estudo/c",
       "dados_analise_json": "{\"origem_arquivo\": \"2 CABEÇAS 72c6da2081d882ffa67d8138e256ed75.md\"}",
       "criado_em": "2026-10-07T22:09:42.491863+00:00",
-      "atualizado_em": "2026-10-08T21:59:53.828320+00:00"
+      "atualizado_em": "2026-10-08T22:27:46.094540+00:00"
     },
     {
       "id": 8,
@@ -197,7 +197,7 @@
       "caminho_dados_analise": "entrega-claude/frentes/gemini-estudo/a",
       "dados_analise_json": "{\"origem_arquivo\": \"AMIGO PEGA MUIÉ b996da2081d882ecb1a98120ad4acff6.md\"}",
       "criado_em": "2026-10-07T22:09:42.491863+00:00",
-      "atualizado_em": "2026-10-08T21:59:53.656030+00:00"
+      "atualizado_em": "2026-10-08T22:27:45.976191+00:00"
     },
     {
       "id": 16,
@@ -210,7 +210,7 @@
       "caminho_dados_analise": "entrega-claude/frentes/gemini-estudo/b",
       "dados_analise_json": "{\"origem_arquivo\": \"AMOR X DINHEIRO b0f6da2081d88380924a81bf9d4df9b7.md\"}",
       "criado_em": "2026-10-07T22:09:42.491863+00:00",
-      "atualizado_em": "2026-10-08T21:59:53.760834+00:00"
+      "atualizado_em": "2026-10-08T22:27:46.084837+00:00"
     },
     {
       "id": 17,
@@ -223,7 +223,7 @@
       "caminho_dados_analise": "entrega-claude/frentes/gemini-estudo/c",
       "dados_analise_json": "{\"origem_arquivo\": \"ASMR ad86da2081d8834f9d8481a64c9e5264.md\"}",
       "criado_em": "2026-10-07T22:09:42.491863+00:00",
-      "atualizado_em": "2026-10-08T21:59:53.802481+00:00"
+      "atualizado_em": "2026-10-08T22:27:46.013850+00:00"
     },
     {
       "id": 18,
@@ -249,7 +249,7 @@
       "caminho_dados_analise": "entrega-claude/frentes/gemini-estudo/c",
       "dados_analise_json": "{\"origem_arquivo\": \"ASMR LIMPEZA 49a6da2081d88298b5b901500ff8c0e3.md\"}",
       "criado_em": "2026-10-07T22:09:42.491863+00:00",
-      "atualizado_em": "2026-10-08T21:59:53.844067+00:00"
+      "atualizado_em": "2026-10-08T22:27:46.126581+00:00"
     },
     {
       "id": 20,
@@ -262,7 +262,7 @@
       "caminho_dados_analise": "entrega-claude/frentes/gemini-estudo/a",
       "dados_analise_json": "{\"origem_arquivo\": \"BEBE PAI CORNO 01e6da2081d88297b9b0012ac8d5190c.md\"}",
       "criado_em": "2026-10-07T22:09:42.491863+00:00",
-      "atualizado_em": "2026-10-08T21:59:53.717998+00:00"
+      "atualizado_em": "2026-10-08T22:27:46.163856+00:00"
     },
     {
       "id": 21,
@@ -275,7 +275,7 @@
       "caminho_dados_analise": "entrega-claude/frentes/gemini-estudo/b",
       "dados_analise_json": "{\"origem_arquivo\": \"BEBÊ LÁPIS SEM COR 6b46da2081d8824087c70198de24619a.md\"}",
       "criado_em": "2026-10-07T22:09:42.491863+00:00",
-      "atualizado_em": "2026-10-08T21:59:53.739755+00:00"
+      "atualizado_em": "2026-10-08T22:27:46.036502+00:00"
     },
     {
       "id": 22,
@@ -288,7 +288,7 @@
       "caminho_dados_analise": "entrega-claude/frentes/gemini-estudo/c",
       "dados_analise_json": "{\"origem_arquivo\": \"BLOBFISH 7aa6da2081d882ca9aa981244a761e42.md\"}",
       "criado_em": "2026-10-07T22:09:42.491863+00:00",
-      "atualizado_em": "2026-10-08T21:59:53.838126+00:00"
+      "atualizado_em": "2026-10-08T22:27:46.114140+00:00"
     },
     {
       "id": 23,
@@ -418,7 +418,7 @@
       "caminho_dados_analise": "entrega-claude/frentes/gemini-estudo/a",
       "dados_analise_json": "{\"origem_arquivo\": \"CARTAZ DISFARCE 7046da2081d8827197f00158967f4bc4.md\"}",
       "criado_em": "2026-10-07T22:09:42.491863+00:00",
-      "atualizado_em": "2026-10-08T21:59:53.662099+00:00"
+      "atualizado_em": "2026-10-08T22:27:46.003794+00:00"
     },
     {
       "id": 33,
@@ -470,7 +470,7 @@
       "caminho_dados_analise": "entrega-claude/frentes/gemini-estudo/c",
       "dados_analise_json": "{\"origem_arquivo\": \"DENTÃO f9e6da2081d883eba2ae011bb5637ecc.md\"}",
       "criado_em": "2026-10-07T22:09:42.491863+00:00",
-      "atualizado_em": "2026-10-08T21:59:53.854214+00:00"
+      "atualizado_em": "2026-10-08T22:27:46.154104+00:00"
     },
     {
       "id": 37,
@@ -483,7 +483,7 @@
       "caminho_dados_analise": "entrega-claude/frentes/gemini-estudo/a",
       "dados_analise_json": "{\"origem_arquivo\": \"DESTINO FILHOS fef6da2081d883af99c881f1950b744b.md\"}",
       "criado_em": "2026-10-07T22:09:42.491863+00:00",
-      "atualizado_em": "2026-10-08T21:59:53.707053+00:00"
+      "atualizado_em": "2026-10-08T22:27:46.132498+00:00"
     },
     {
       "id": 38,
@@ -548,7 +548,7 @@
       "caminho_dados_analise": "entrega-claude/frentes/gemini-estudo/b",
       "dados_analise_json": "{\"origem_arquivo\": \"DIVISÃO d666da2081d883d3bcc181edd3e8315e.md\"}",
       "criado_em": "2026-10-07T22:09:42.491863+00:00",
-      "atualizado_em": "2026-10-08T21:59:53.745438+00:00"
+      "atualizado_em": "2026-10-08T22:27:46.043583+00:00"
     },
     {
       "id": 43,
@@ -574,7 +574,7 @@
       "caminho_dados_analise": "entrega-claude/frentes/gemini-estudo/c",
       "dados_analise_json": "{\"origem_arquivo\": \"ESTUDAR b7e6da2081d883128f070178409056c7.md\"}",
       "criado_em": "2026-10-07T22:09:42.491863+00:00",
-      "atualizado_em": "2026-10-08T21:59:53.816668+00:00"
+      "atualizado_em": "2026-10-08T22:27:46.061397+00:00"
     },
     {
       "id": 45,
@@ -639,7 +639,7 @@
       "caminho_dados_analise": "entrega-claude/frentes/gemini-estudo/b",
       "dados_analise_json": "{\"origem_arquivo\": \"FILHO HUMILHADO f4c6da2081d883f69b88815be71b3749.md\"}",
       "criado_em": "2026-10-07T22:09:42.491863+00:00",
-      "atualizado_em": "2026-10-08T21:59:53.766459+00:00"
+      "atualizado_em": "2026-10-08T22:27:46.104656+00:00"
     },
     {
       "id": 50,
@@ -652,7 +652,7 @@
       "caminho_dados_analise": "entrega-claude/frentes/gemini-estudo/c",
       "dados_analise_json": "{\"origem_arquivo\": \"FINGE SER MUIÉ 3426da2081d8836fa1e981650750db58.md\"}",
       "criado_em": "2026-10-07T22:09:42.491863+00:00",
-      "atualizado_em": "2026-10-08T21:59:53.811818+00:00"
+      "atualizado_em": "2026-10-08T22:27:46.026102+00:00"
     },
     {
       "id": 51,
@@ -665,7 +665,7 @@
       "caminho_dados_analise": "entrega-claude/frentes/gemini-estudo/c",
       "dados_analise_json": "{\"origem_arquivo\": \"FINGE SER POBRE 7b86da2081d88283a0c881ff03bfcb62.md\"}",
       "criado_em": "2026-10-07T22:09:42.491863+00:00",
-      "atualizado_em": "2026-10-08T21:59:53.798016+00:00"
+      "atualizado_em": "2026-10-08T22:27:46.000075+00:00"
     },
     {
       "id": 52,
@@ -691,7 +691,7 @@
       "caminho_dados_analise": "entrega-claude/frentes/gemini-estudo/a",
       "dados_analise_json": "{\"origem_arquivo\": \"FOTO DA CALABRESA 5666da2081d8821fb959015d923e2385.md\"}",
       "criado_em": "2026-10-07T22:09:42.491863+00:00",
-      "atualizado_em": "2026-10-08T21:59:53.673613+00:00"
+      "atualizado_em": "2026-10-08T22:27:46.032578+00:00"
     },
     {
       "id": 54,
@@ -704,7 +704,7 @@
       "caminho_dados_analise": "entrega-claude/frentes/gemini-estudo/b",
       "dados_analise_json": "{\"origem_arquivo\": \"GRUDADOS BUNDA e996da2081d88337ae8581cd3b50f095.md\"}",
       "criado_em": "2026-10-07T22:09:42.491863+00:00",
-      "atualizado_em": "2026-10-08T21:59:53.781686+00:00"
+      "atualizado_em": "2026-10-08T22:27:46.159503+00:00"
     },
     {
       "id": 55,
@@ -717,7 +717,7 @@
       "caminho_dados_analise": "entrega-claude/frentes/gemini-estudo/a",
       "dados_analise_json": "{\"origem_arquivo\": \"HUMILHAÇÃ DINHEIRO INFINITO 8a46da2081d8824e8a418160a7c1ad6a.md\"}",
       "criado_em": "2026-10-07T22:09:42.491863+00:00",
-      "atualizado_em": "2026-10-08T21:59:53.712670+00:00"
+      "atualizado_em": "2026-10-08T22:27:46.148222+00:00"
     },
     {
       "id": 56,
@@ -743,7 +743,7 @@
       "caminho_dados_analise": "entrega-claude/frentes/gemini-estudo/a",
       "dados_analise_json": "{\"origem_arquivo\": \"Joga do Helicoptero c926da2081d8834f825381ed48b52425.md\"}",
       "criado_em": "2026-10-07T22:09:42.491863+00:00",
-      "atualizado_em": "2026-10-08T21:59:53.695175+00:00"
+      "atualizado_em": "2026-10-08T22:27:46.088602+00:00"
     },
     {
       "id": 58,
@@ -821,7 +821,7 @@
       "caminho_dados_analise": "entrega-claude/frentes/gemini-estudo/b",
       "dados_analise_json": "{\"origem_arquivo\": \"Jogador 0c66da2081d882ed986c812e7938abbe.md\"}",
       "criado_em": "2026-10-07T22:09:42.491863+00:00",
-      "atualizado_em": "2026-10-08T21:59:53.723951+00:00"
+      "atualizado_em": "2026-10-08T22:27:45.982221+00:00"
     },
     {
       "id": 64,
@@ -847,7 +847,7 @@
       "caminho_dados_analise": "entrega-claude/frentes/gemini-estudo/c",
       "dados_analise_json": "{\"origem_arquivo\": \"LUTA 88a6da2081d88259b18a0108384c2539.md\"}",
       "criado_em": "2026-10-07T22:09:42.491863+00:00",
-      "atualizado_em": "2026-10-08T21:59:53.792892+00:00"
+      "atualizado_em": "2026-10-08T22:27:45.970717+00:00"
     },
     {
       "id": 66,
@@ -873,7 +873,7 @@
       "caminho_dados_analise": "entrega-claude/frentes/gemini-estudo/c",
       "dados_analise_json": "{\"origem_arquivo\": \"LÁ ELE 8826da2081d883b992f1815cb7e04a39.md\"}",
       "criado_em": "2026-10-07T22:09:42.491863+00:00",
-      "atualizado_em": "2026-10-08T21:59:53.786994+00:00"
+      "atualizado_em": "2026-10-08T22:27:45.964502+00:00"
     },
     {
       "id": 68,
@@ -886,7 +886,7 @@
       "caminho_dados_analise": "entrega-claude/frentes/gemini-estudo/a",
       "dados_analise_json": "{\"origem_arquivo\": \"MOSQUITO MOSCA CREEPY c2b6da2081d88302914801a356d55346.md\"}",
       "criado_em": "2026-10-07T22:09:42.491863+00:00",
-      "atualizado_em": "2026-10-08T21:59:53.683590+00:00"
+      "atualizado_em": "2026-10-08T22:27:46.055781+00:00"
     },
     {
       "id": 69,
@@ -912,7 +912,7 @@
       "caminho_dados_analise": "entrega-claude/frentes/gemini-estudo/a",
       "dados_analise_json": "{\"origem_arquivo\": \"MUIÉ DERRETE e6e6da2081d8835b801f018baf9cc666.md\"}",
       "criado_em": "2026-10-07T22:09:42.491863+00:00",
-      "atualizado_em": "2026-10-08T21:59:53.650517+00:00"
+      "atualizado_em": "2026-10-08T22:27:45.959633+00:00"
     },
     {
       "id": 71,
@@ -1133,7 +1133,7 @@
       "caminho_dados_analise": "entrega-claude/frentes/gemini-estudo/b",
       "dados_analise_json": "{\"origem_arquivo\": \"NUMERAÇÃO f876da2081d882db9d440175b68018a6.md\"}",
       "criado_em": "2026-10-07T22:09:42.491863+00:00",
-      "atualizado_em": "2026-10-08T21:59:53.777527+00:00"
+      "atualizado_em": "2026-10-08T22:27:46.144159+00:00"
     },
     {
       "id": 88,
@@ -1224,7 +1224,7 @@
       "caminho_dados_analise": "entrega-claude/frentes/gemini-estudo/a",
       "dados_analise_json": "{\"origem_arquivo\": \"OVO 9f36da2081d883f5a4fb01fdc0c3e06d.md\"}",
       "criado_em": "2026-10-07T22:09:42.491863+00:00",
-      "atualizado_em": "2026-10-08T21:59:53.700829+00:00"
+      "atualizado_em": "2026-10-08T22:27:46.120847+00:00"
     },
     {
       "id": 95,
@@ -1289,7 +1289,7 @@
       "caminho_dados_analise": "entrega-claude/frentes/gemini-estudo/b",
       "dados_analise_json": "{\"origem_arquivo\": \"PEIDO 6c66da2081d8833c8a3d8196311e83b2.md\"}",
       "criado_em": "2026-10-07T22:09:42.491863+00:00",
-      "atualizado_em": "2026-10-08T21:59:53.734660+00:00"
+      "atualizado_em": "2026-10-08T22:27:45.994227+00:00"
     },
     {
       "id": 100,
@@ -2472,7 +2472,7 @@
       "caminho_dados_analise": "entrega-claude/frentes/gemini-estudo/b",
       "dados_analise_json": "{\"origem_arquivo\": \"PREÇOS 3376da2081d882219947816c8d0ff669.md\"}",
       "criado_em": "2026-10-07T22:09:42.491863+00:00",
-      "atualizado_em": "2026-10-08T21:59:53.755774+00:00"
+      "atualizado_em": "2026-10-08T22:27:46.081141+00:00"
     },
     {
       "id": 191,
@@ -2498,7 +2498,7 @@
       "caminho_dados_analise": "entrega-claude/frentes/gemini-estudo/c",
       "dados_analise_json": "{\"origem_arquivo\": \"PREÇOS PICANHA edb6da2081d883bf8f550196bfa6ee42.md\"}",
       "criado_em": "2026-10-07T22:09:42.491863+00:00",
-      "atualizado_em": "2026-10-08T21:59:53.832286+00:00"
+      "atualizado_em": "2026-10-08T22:27:46.099832+00:00"
     },
     {
       "id": 193,
@@ -2537,7 +2537,7 @@
       "caminho_dados_analise": "entrega-claude/frentes/gemini-estudo/c",
       "dados_analise_json": "{\"origem_arquivo\": \"PRISÃO 7416da2081d8827aba5501e64b438e56.md\"}",
       "criado_em": "2026-10-07T22:09:42.491863+00:00",
-      "atualizado_em": "2026-10-08T21:59:53.850198+00:00"
+      "atualizado_em": "2026-10-08T22:27:46.138141+00:00"
     },
     {
       "id": 196,
@@ -2550,7 +2550,7 @@
       "caminho_dados_analise": "entrega-claude/frentes/gemini-estudo/c",
       "dados_analise_json": "{\"origem_arquivo\": \"PRIVADA 9c66da2081d88250a7b581f91104e0ba.md\"}",
       "criado_em": "2026-10-07T22:09:42.491863+00:00",
-      "atualizado_em": "2026-10-08T21:59:53.806816+00:00"
+      "atualizado_em": "2026-10-08T22:27:46.019471+00:00"
     },
     {
       "id": 197,
@@ -2576,7 +2576,7 @@
       "caminho_dados_analise": "entrega-claude/frentes/gemini-estudo/a",
       "dados_analise_json": "{\"origem_arquivo\": \"PÉ DE FEIJAO (1) 81b6da2081d883fd9efc8132f3785b0a.md\"}",
       "criado_em": "2026-10-07T22:09:42.491863+00:00",
-      "atualizado_em": "2026-10-08T21:59:53.679525+00:00"
+      "atualizado_em": "2026-10-08T22:27:46.049296+00:00"
     },
     {
       "id": 199,
@@ -3720,7 +3720,7 @@
       "caminho_dados_analise": "entrega-claude/frentes/gemini-estudo/a",
       "dados_analise_json": "{\"origem_arquivo\": \"ROUBO f736da2081d8827cbcaf81830967ce20.md\"}",
       "criado_em": "2026-10-07T22:09:42.491863+00:00",
-      "atualizado_em": "2026-10-08T21:59:53.668005+00:00"
+      "atualizado_em": "2026-10-08T22:27:46.009622+00:00"
     },
     {
       "id": 287,
@@ -3746,7 +3746,7 @@
       "caminho_dados_analise": "entrega-claude/frentes/gemini-estudo/b",
       "dados_analise_json": "{\"origem_arquivo\": \"Se pinta d786da2081d882d7b65201234e022aa6.md\"}",
       "criado_em": "2026-10-07T22:09:42.491863+00:00",
-      "atualizado_em": "2026-10-08T21:59:53.728041+00:00"
+      "atualizado_em": "2026-10-08T22:27:45.988743+00:00"
     },
     {
       "id": 289,
@@ -3772,7 +3772,7 @@
       "caminho_dados_analise": "entrega-claude/frentes/gemini-estudo/b",
       "dados_analise_json": "{\"origem_arquivo\": \"TOCA BEBE FORA 7136da2081d8821988f4818f0fa5e837.md\"}",
       "criado_em": "2026-10-07T22:09:42.491863+00:00",
-      "atualizado_em": "2026-10-08T21:59:53.751023+00:00"
+      "atualizado_em": "2026-10-08T22:27:46.065596+00:00"
     },
     {
       "id": 291,
@@ -3785,7 +3785,7 @@
       "caminho_dados_analise": "entrega-claude/frentes/gemini-estudo/c",
       "dados_analise_json": "{\"origem_arquivo\": \"TRANS b8b6da2081d883f3bc6201ee988b4950.md\"}",
       "criado_em": "2026-10-07T22:09:42.491863+00:00",
-      "atualizado_em": "2026-10-08T21:59:53.822173+00:00"
+      "atualizado_em": "2026-10-08T22:27:46.071834+00:00"
     },
     {
       "id": 292,
@@ -3824,7 +3824,7 @@
       "caminho_dados_analise": "entrega-claude/frentes/gemini-estudo/a",
       "dados_analise_json": "{\"origem_arquivo\": \"Video Pai Teste 5776da2081d8833ebae6819132180e43.md\"}",
       "criado_em": "2026-10-07T22:09:42.491863+00:00",
-      "atualizado_em": "2026-10-08T21:59:53.689496+00:00"
+      "atualizado_em": "2026-10-08T22:27:46.077181+00:00"
     },
     {
       "id": 295,
@@ -3993,7 +3993,7 @@
       "caminho_dados_analise": "entrega-claude/frentes/gemini-estudo/b",
       "dados_analise_json": "{\"origem_arquivo\": \"ÁRVORE DE OURO a0e6da2081d883b29e6301fda80b8101.md\"}",
       "criado_em": "2026-10-07T22:09:42.491863+00:00",
-      "atualizado_em": "2026-10-08T21:59:53.771561+00:00"
+      "atualizado_em": "2026-10-08T22:27:46.110395+00:00"
     }
   ],
   "fichas": [
@@ -4142,7 +4142,7 @@
       "estado_revisao": "ficha proposta (estudo Gemini)",
       "revisado_por": "",
       "revisado_em": "",
-      "gancho_2s_detalhe": "0–0,5s: Close dramático no rosto da mulher de chocolate perdendo a rigidez; marido grita no segundo zero. | 0,5–1s: O corpo da mulher amolece e começa a desabar na sala. | 1–2s: O marido ajoelha tentando segurá-la enquanto partes de chocolate líquido escorrem no chão.",
+      "gancho_2s_detalhe": "0–0,5s: Homem banana de bermuda e mulher de chocolate de biquíni deitados tomando sol na praia; poça escura de chocolate derretido visível sob as costas dela. | 0,5–1,0s: O homem banana permanece imóvel relaxando de olhos fechados; a poça marrom de chocolate líquido se expande pela toalha. | 1,0–2,0s: A poça de chocolate derretido cobre toda a toalha sob o corpo da mulher enquanto o homem descansa.",
       "tipo_gancho": "choque_visual",
       "texto_na_tela": "nao",
       "origem_sessao": "a",
@@ -4180,7 +4180,7 @@
       "estado_revisao": "ficha proposta (estudo Gemini)",
       "revisado_por": "",
       "revisado_em": "",
-      "gancho_2s_detalhe": "0–0,5s: Laranjinha sentado no sofá ao lado da esposa anuncia no segundo zero que convidará o amigo Banana para ver o Flamengo. | 0,5–1s: A esposa arregala os olhos e muda de postura com sorriso dissimulado. | 1–2s: Laranjinha pega o celular para discar enquanto a esposa ajeita o cabelo em expectativa suspeita.",
+      "gancho_2s_detalhe": "0–0,5s: Homem cabeça de laranja com camisa do Flamengo segura a cintura da esposa de costas mexendo panela no fogão e começa a falar. | 0,5–1,0s: Ele sorri animado falando nas costas dela enquanto a panela solta vapor. | 1,0–2,0s: A mulher continua mexendo a comida no fogão e ele mantém as mãos na cintura dela gesticulando com a cabeça ao propor convidar o amigo.",
       "tipo_gancho": "dilema_imediato",
       "texto_na_tela": "nao",
       "origem_sessao": "a",
@@ -4218,7 +4218,7 @@
       "estado_revisao": "ficha proposta (estudo Gemini)",
       "revisado_por": "",
       "revisado_em": "",
-      "gancho_2s_detalhe": "0–0,5s: O personagem Número 7 caminha pela calçada e para bruscamente diante de poste com cartaz de recompensa. | 0,5–1s: Cartaz com \".7M\" ocupa o plano com rosto da foragida idêntico ao da parceira. | 1–2s: Número 7 arregala os olhos, aproxima o rosto do papel e verbaliza a cifra milionária.",
+      "gancho_2s_detalhe": "0–0,5s: Mulher verde de avental e homem com cabeça de número 7 dourado de paletó encaram cartaz de procurada de $6.7 milhões na cerca de madeira; legenda \"$6.7 million\". | 0,5–1,0s: A mulher verde abre a boca olhando para cima para a recompensa milionária. | 1,0–2,0s: O homem 7 dourado vira a cabeça em direção à mulher comparando o rosto dela com a versão magra do cartaz.",
       "tipo_gancho": "texto_impacto",
       "texto_na_tela": "sim",
       "origem_sessao": "a",
@@ -4256,9 +4256,9 @@
       "estado_revisao": "ficha proposta (estudo Gemini)",
       "revisado_por": "",
       "revisado_em": "",
-      "gancho_2s_detalhe": "0–0,5s: Vizinhos rivais na janela avistam clarão místico no quintal dos batatas; grito de alerta no áudio. | 0,5–1s: Pai batata abre guarda-chuva brilhante que começa a expelir notas no chão. | 1–2s: Vizinhos espiam com luneta em choque vendo a riqueza instantânea surgir no quintal.",
+      "gancho_2s_detalhe": "0–0,5s: Pai e filho batata de terno branco e corrente de ouro espiam cúpula cravada de rubis sobre mesa vermelha de luxo. | 0,5–1,0s: O pai batata estende a mão e levanta a cúpula de joias, liberando jatos e faíscas douradas brilhantes no ar. | 1,0–2,0s: O pai ergue a cúpula que emite chuva de faíscas douradas e corre em fuga com o artefato roubado ao lado do filho.",
       "tipo_gancho": "choque_visual",
-      "texto_na_tela": "nao",
+      "texto_na_tela": "sim",
       "origem_sessao": "a",
       "origem_arquivo": "7647862005671546126.json",
       "origem_hash": "7996b2b2da38d1930e1c0533d093fb4adf9a6af980855710a767acb3e03cb501"
@@ -4294,9 +4294,9 @@
       "estado_revisao": "ficha proposta (estudo Gemini)",
       "revisado_por": "",
       "revisado_em": "",
-      "gancho_2s_detalhe": "0–0,5s: Tela do celular em primeiro plano mostrando envio de arquivo confidencial com pedido urgente de sigilo. | 0,5–1s: Áudio do protagonista pedindo confidencialidade estrita; notificação de entrega aparece. | 1–2s: Corte rápido para a destinatária abrindo a foto no quarto com sorriso debochado.",
-      "tipo_gancho": "dilema_imediato",
-      "texto_na_tela": "sim",
+      "gancho_2s_detalhe": "0–0,5s: Homem sem camisa com cabeça de gabinete de PC gamer (cooler RGB e rosto esculpido) segura celular laranja no quarto e começa a falar. | 0,5–1,0s: Ele segura o celular na frente do peito com cara séria e encara a câmera com olhar tenso. | 1,0–2,0s: Ele abaixa a mão direita e enfia o celular laranja para dentro da toalha azul na altura da virilha, escondendo o aparelho.",
+      "tipo_gancho": "choque_visual",
+      "texto_na_tela": "nao",
       "origem_sessao": "a",
       "origem_arquivo": "7653955576816291086.json",
       "origem_hash": "859fb74cd6885ded528c8cd906b68e59ecebafb4a79da0cef43cc3ffed81e682"
@@ -4332,9 +4332,9 @@
       "estado_revisao": "ficha proposta (estudo Gemini)",
       "revisado_por": "",
       "revisado_em": "",
-      "gancho_2s_detalhe": "0–0,5s: Pequeno batata corre esbaforido na cabana simples gritando por socorro (\"Mama!\"). | 0,5–1s: A mãe batata se vira assustada no fogão com a entrada abrupta do filho. | 1–2s: O menino aponta freneticamente pela porta aberta mostrando o quintal dos vizinhos.",
+      "gancho_2s_detalhe": "0–0,5s: Pai e filho batata de terno preto e gravata regam muda no chão de estufa agrícola com regador de metal. | 0,5–1,0s: Clarão mágico de energia verde brilhante brota do solo ao redor da muda recém-regada. | 1,0–2,0s: Caule fluorescente gigante de feijão verde explode da terra e cresce em espiral vertiginosa até o teto da estufa.",
       "tipo_gancho": "choque_visual",
-      "texto_na_tela": "nao",
+      "texto_na_tela": "sim",
       "origem_sessao": "a",
       "origem_arquivo": "7654889247748427041.json",
       "origem_hash": "c3671fb74f887bd45c12d8bf46754018074052cbdcb8eb45af5d28bcf2ff4657"
@@ -4370,9 +4370,9 @@
       "estado_revisao": "ficha proposta (estudo Gemini)",
       "revisado_por": "",
       "revisado_em": "",
-      "gancho_2s_detalhe": "0–0,5s: Cozinha suburbana modesta; esposa mosquito grávida serve prato com carinho no segundo zero. | 0,5–1s: Marido mosquito Reggie come apressado com expressão de cansaço e apreensão. | 1–2s: Esposa beija a cabeça dele desejando boa sorte no trabalho perigoso do dia.",
+      "gancho_2s_detalhe": "0–0,5s: Inseto humanoide pai de terno azul e gravata lê jornal enquanto filho inseto come bacon em mesa de cozinha suburbana. | 0,5–1,0s: O filho mastiga o bacon com as mãos e o pai folheia o jornal diante de prato vazio. | 1,0–2,0s: Corte seco para mãe inseto de vestido vermelho de bolinhas e avental que surge com frigideira e serve ovo frito no prato do pai; legendas \"EAT\" e \"UP,\".",
       "tipo_gancho": "quebra_expectativa",
-      "texto_na_tela": "nao",
+      "texto_na_tela": "sim",
       "origem_sessao": "a",
       "origem_arquivo": "7654952595076746518.json",
       "origem_hash": "459f381f42dbc6431988248e9a9c8a0bac5a5ff8cedd6bec237354671d715a81"
@@ -4446,8 +4446,8 @@
       "estado_revisao": "ficha proposta (estudo Gemini)",
       "revisado_por": "",
       "revisado_em": "",
-      "gancho_2s_detalhe": "0–0,5s: Patriarca milionário diante do espelho de mansão segura avental e touca humilde de empregada. | 0,5–1s: Ele veste a touca e declara a premissa: hoje testará qual filha herdará sua fortuna. | 1–2s: Ajusta o avental no peito com olhar severo de determinação e sai do aposento.",
-      "tipo_gancho": "dilema_imediato",
+      "gancho_2s_detalhe": "0–0,5s: Homem nobre de cristais verdes esmeralda em terno verde segura peruca loira na mão esquerda e vestido vermelho na direita diante de espelho dourado. | 0,5–1,0s: Ele fala em espanhol contemplando o disfarce e levanta a peruca loira acima da cabeça de cristais pontudos. | 1,0–2,0s: Ele coloca a peruca loira sobre os cristais verdes da cabeça e ajeita os fios loiros no espelho com o vestido na mão.",
+      "tipo_gancho": "quebra_expectativa",
       "texto_na_tela": "nao",
       "origem_sessao": "a",
       "origem_arquivo": "7658004500740836610.json",
@@ -4484,7 +4484,7 @@
       "estado_revisao": "ficha proposta (estudo Gemini)",
       "revisado_por": "",
       "revisado_em": "",
-      "gancho_2s_detalhe": "0–0,5s: Helicóptero militar em voo rasante; porta lateral aberta bruscamente com vento forte. | 0,5–1s: Passageira é empurrada para fora sem paraquedas despencando em queda livre. | 1–2s: Vítima cai estrondosamente na lama do solo com rosto deformado estilo palhaço; exclamação \"Wow\" no áudio.",
+      "gancho_2s_detalhe": "0–0,5s: Aeromoça laranja de uniforme azul caminha pelo corredor de carpete vermelho de avião segurando bandeja com café ao lado de passageiro brócolis na poltrona. | 0,5–1,0s: Um jato de lama/sujeira marrom espirra da poltrona e atinge em cheio a barriga e saia azul da aeromoça. | 1,0–2,0s: A lama cobre o rosto e quepe da comissária em explosão de sujeira; ela grita em horror e derruba a bandeja de café no chão.",
       "tipo_gancho": "choque_visual",
       "texto_na_tela": "nao",
       "origem_sessao": "a",
@@ -4560,9 +4560,9 @@
       "estado_revisao": "ficha proposta (estudo Gemini)",
       "revisado_por": "",
       "revisado_em": "",
-      "gancho_2s_detalhe": "0–0,5s: Close em ovo dourado brilhante repousando nas mãos trêmulas do protagonista no segundo zero. | 0,5–1s: O homem entrega o ovo à parceira afirmando que o artefato é sua própria vida. | 1–2s: Ele decreta a consequência fatal: se o ovo quebrar, ele sumirá do mundo em quatro dias.",
+      "gancho_2s_detalhe": "0–0,5s: Homem cabeça de laranja de roupa branca e maleta preta entrega um ovo branco comum na mão de mulher cabeça de couve-flor; legenda \"BROCCOLI.\". | 0,5–1,0s: A mulher couve-flor segura o ovo branco na palma da mão; o homem gesticula aflito; legenda \"THIS\" e \"EGG\". | 1,0–2,0s: O homem afirma que o ovo é toda a sua vida; legendas \"IS\", \"WHOLE\", \"LIFE.\".",
       "tipo_gancho": "dilema_imediato",
-      "texto_na_tela": "nao",
+      "texto_na_tela": "sim",
       "origem_sessao": "a",
       "origem_arquivo": "7666095697883745558.json",
       "origem_hash": "79e11ac607ee2a464d65a40055df74698b850bc8d85b3e5b17e7e4bfd76e142e"
@@ -4598,9 +4598,9 @@
       "estado_revisao": "ficha proposta (estudo Gemini)",
       "revisado_por": "",
       "revisado_em": "",
-      "gancho_2s_detalhe": "0–0,5s: Berçário luxuoso; mãe segura a primeira bebê nos braços decretando no segundo zero seu destino. | 0,5–1s: Mãe afirma que a menina será fashionista e todos admirarão sua vaidade fútil. | 1–2s: Mãe se volta para o segundo berço com olhar rígido preparando a regra oposta da irmã.",
+      "gancho_2s_detalhe": "0–0,5s: Mãe de resina bordô de camisa polo segura roupinha rosa de bebê sobre berço de maternidade com bebê rosa choque; legenda \"você\" e \"será\". | 0,5–1,0s: A mãe estende o macacão rosa sobre o peito do bebê rosa; ao lado, bebê branco jaz ignorado em berço de metal; legenda \"uma\" e \"fashionista\". | 1,0–2,0s: A mãe acaricia a cabeça do bebê rosa contemplando o futuro vaidoso e vira os olhos para o segundo berço; legenda \"todos\".",
       "tipo_gancho": "dilema_imediato",
-      "texto_na_tela": "nao",
+      "texto_na_tela": "sim",
       "origem_sessao": "a",
       "origem_arquivo": "7673190427817692436.json",
       "origem_hash": "dae3190b74ddda0ada0f0e8b96e4f55907103dc8c8b1003028324c57f5722841"
@@ -4636,7 +4636,7 @@
       "estado_revisao": "ficha proposta (estudo Gemini)",
       "revisado_por": "",
       "revisado_em": "",
-      "gancho_2s_detalhe": "0–0,5s: Morador de rua maracujá em roupas rasgadas arremessa uma moeda de cobre no poço antigo. | 0,5–1s: O poço emite brilho dourado ressonante e cospe de volta um maço espesso de cédulas. | 1–2s: Maracujá arregala os olhos, recolhe o dinheiro do chão e verbaliza o espanto imediato.",
+      "gancho_2s_detalhe": "0–0,5s: Menino roxo com camiseta cinza do \"VASCO FC\" e calça marrom segura osso de cachorro na mão direita ao lado de poço de pedra mágica. | 0,5–1,0s: Ele ergue o osso na altura do ombro e o arremessa para dentro da água do poço. | 1,0–2,0s: O osso atinge a água e uma erupção de jatos de água azul mágica brilhante salta da boca do poço iluminando o cenário.",
       "tipo_gancho": "choque_visual",
       "texto_na_tela": "nao",
       "origem_sessao": "a",
@@ -4674,9 +4674,9 @@
       "estado_revisao": "ficha proposta (estudo Gemini)",
       "revisado_por": "",
       "revisado_em": "",
-      "gancho_2s_detalhe": "0–0,5s: Sala de parto; médico surge segurando três bebês recém-nascidos anunciando o nascimento. | 0,5–1s: Médico apresenta uma banana, uma berinjela e um pepino viçoso ao lado da mãe. | 1–2s: O pai banana paralisa em choque encarando a incompatibilidade genética gritante do pepino.",
+      "gancho_2s_detalhe": "0–0,5s: Médico pepino de jaleco branco examina com estetoscópio berço hospitalar com três bebês (verde, amarelo e roxo) diante dos pais; legenda \"parabéns\". | 0,5–1,0s: O médico guarda o estetoscópio e se vira para os pais; o pai berinjela encara os três recém-nascidos; legenda \"vocês\". | 1,0–2,0s: O pai berinjela arregala os olhos em choque ao notar que o bebê verde é idêntico ao médico pepino; o médico parabeniza; legendas \"tiveram\", \"três\", \"filhos\".",
       "tipo_gancho": "quebra_expectativa",
-      "texto_na_tela": "nao",
+      "texto_na_tela": "sim",
       "origem_sessao": "a",
       "origem_arquivo": "7678449022746578197.json",
       "origem_hash": "0108655cca16a8d91dc6b423309c5361159369daf52352fde3cf1720ba2025e0"
@@ -4712,9 +4712,9 @@
       "estado_revisao": "ficha proposta (estudo Gemini)",
       "revisado_por": "",
       "revisado_em": "",
-      "gancho_2s_detalhe": "0–0,5s: Barraco paupérrimo com paredes de tábua; esposa uva estende mãos trêmulas entregando moedas. | 0,5–1s: Ela suplica ao marido berinjela que não falhe na peneira do clube de futebol. | 1–2s: Marido pega as moedas com indiferença fria e vira as costas saindo pela porta de madeira.",
+      "gancho_2s_detalhe": "0–0,5s: Mulher cabeça de uva com vestido esfarrapado estende notas amassadas suplicando para homem berinjela em cômodo escuro de madeira; legenda \"TOMA ES TODO\". | 0,5–1,0s: A mulher dá um passo à frente com lágrimas nos olhos; o homem berinjela olha cabisbaixo; legenda \"LO QUE NOS\". | 1,0–2,0s: A mulher gesticula pedindo que ele vença no futebol e entrega as cédulas nas mãos do marido; legendas \"VE Y HAZTE\" e \"FUTBOLISTA NO ME\".",
       "tipo_gancho": "dilema_imediato",
-      "texto_na_tela": "nao",
+      "texto_na_tela": "sim",
       "origem_sessao": "b",
       "origem_arquivo": "7629004653358796063.json",
       "origem_hash": "74f8ead36eb473cc20cdefd51394e2480b471fb7b0cb74441afc2908cb1e03d4"
@@ -4750,9 +4750,9 @@
       "estado_revisao": "ficha proposta (estudo Gemini)",
       "revisado_por": "",
       "revisado_em": "",
-      "gancho_2s_detalhe": "0–0,5s: Banheiro escuro com espelho; homem berinjela encara o reflexo abrindo zíper no couro cabeludo. | 0,5–1s: A pele de berinjela se afasta revelando uma casca verde listrada de melancia oculta por baixo. | 1–2s: Melancia sorri com dentes afiados no espelho sussurrando que ninguém sabe sua verdadeira espécie.",
+      "gancho_2s_detalhe": "0–0,5s: Homem cabeça de berinjela roxa de camisa azul descola uma borda de pele da testa diante do espelho do banheiro; reflexo mostra textura verde listrada; legenda \"JA JA\". | 0,5–1,0s: Ele puxa a máscara de berinjela para baixo com sorriso cínico revelando topo de melancia verde; legenda \"NADIE SABE\". | 1,0–2,0s: A máscara é descolada até a sobrancelha revelando uma melancia completa zombando do reflexo; legendas \"QUE SOY\" e \"SANDÍA\".",
       "tipo_gancho": "quebra_expectativa",
-      "texto_na_tela": "nao",
+      "texto_na_tela": "sim",
       "origem_sessao": "b",
       "origem_arquivo": "7632723567825800479.json",
       "origem_hash": "09eb8272caa1227317d371548899631cb017b9bcc27b7731d278066361e586e1"
@@ -4788,7 +4788,7 @@
       "estado_revisao": "ficha proposta (estudo Gemini)",
       "revisado_por": "",
       "revisado_em": "",
-      "gancho_2s_detalhe": "0–0,5s: Quarto de hospital em alerta vermelho; garota na maca expele nuvem densa de gás azul no segundo zero. | 0,5–1s: Médicos e enfermeiros tossem desesperados cobrindo o rosto em fuga pelo corredor. | 1–2s: Policiais de máscara entram empunhando armas e gritando ordem ríspida de parada (\"Stay right there\").",
+      "gancho_2s_detalhe": "0–0,5s: Mulher de vestido azul deitada de bruços na maca cirúrgica cercada por 5 médicos com pranchetas; fumaça azul tóxica começa a sair de trás do vestido. | 0,5–1,0s: Uma nuvem gigante de fumaça azul em cogumelo explode da paciente atingindo o teto do hospital; médicos recuam horrorizados. | 1,0–2,0s: A fumaça azul densa cobre a sala e, aos 2,0s, duas policiais fardadas de preto entram e prendem a jovem pelos braços arrastando-a para fora.",
       "tipo_gancho": "choque_visual",
       "texto_na_tela": "nao",
       "origem_sessao": "b",
@@ -4826,8 +4826,8 @@
       "estado_revisao": "ficha proposta (estudo Gemini)",
       "revisado_por": "",
       "revisado_em": "",
-      "gancho_2s_detalhe": "0–0,5s: Enfermeira na maternidade apresenta berço com seis bebês lápis coloridos vibrantes. | 0,5–1s: No canto do berço jaz um sétimo bebê lápis cinza apagado sem nenhuma pigmentação. | 1–2s: Mãe lápis rosa encara o recém-nascido cinza com nojo explícito e expressão de repúdio.",
-      "tipo_gancho": "dilema_imediato",
+      "gancho_2s_detalhe": "0–0,5s: Médico giz de cera verde segura bebê cinza feio nos braços ao lado da cama onde mãe giz rosa e pai azul encaram 6 berços com bebês coloridos; título \"PART 1\" e legenda \"SIX\". | 0,5–1,0s: O médico balança o bebê cinza; a mãe observa os berços coloridos satisfeita; legendas \"BRIGHT\" e \"CHILDREN\". | 1,0–2,0s: O médico estende o bebê cinza encardido para a mãe e o entrega em seus braços sob o olhar do pai; legendas \"MA'AM\" e \"AND\".",
+      "tipo_gancho": "quebra_expectativa",
       "texto_na_tela": "sim",
       "origem_sessao": "b",
       "origem_arquivo": "7653962281641889055.json",
@@ -4864,9 +4864,9 @@
       "estado_revisao": "ficha proposta (estudo Gemini)",
       "revisado_por": "",
       "revisado_em": "",
-      "gancho_2s_detalhe": "0–0,5s: Cobertura luxuosa com varanda panorâmica; mãe alface posiciona barras de ouro maciço sobre a mesa. | 0,5–1s: Mãe comunica às duas filhas que viajará para o Rio por 7 anos deixando o legado. | 1–2s: As duas filhas encaram as barras de 1 milhão de reais com reações opostas de ambição e responsabilidade.",
+      "gancho_2s_detalhe": "0–0,5s: Salão luxuoso com vista para o Cristo Redentor; mãe alface de vestido verde apoia as mãos sobre pilha de barras de ouro diante das filhas cebola e alho. | 0,5–1,0s: A filha cebola de dourado encara o ouro com ambição e a filha alho de macacão junta as mãos com timidez. | 1,0–2,0s: A mãe alface abre os braços anunciando a partilha da herança de barras de ouro antes de viajar por 7 anos para o Rio.",
       "tipo_gancho": "dilema_imediato",
-      "texto_na_tela": "nao",
+      "texto_na_tela": "sim",
       "origem_sessao": "b",
       "origem_arquivo": "7654281796560948501.json",
       "origem_hash": "14639441c9b99a97ac83c3c4d7cfe5c34ce3fc9102d969785d15888099b6c43e"
@@ -4902,8 +4902,8 @@
       "estado_revisao": "ficha proposta (estudo Gemini)",
       "revisado_por": "",
       "revisado_em": "",
-      "gancho_2s_detalhe": "0–0,5s: Tempestade de neve diante de portão dourado fechado; mulher humilde caminha trêmula na calçada. | 0,5–1s: Ela avista caixa de papelão úmida abandonada ao lado de sacos de lixo cobertos de gelo. | 1–2s: Mulher corre, abre a caixa e encontra bebê chorando de frio; ajoelha para agasalhá-lo com o casaco.",
-      "tipo_gancho": "choque_visual",
+      "gancho_2s_detalhe": "0–0,5s: Casal sentado em sofá dourado de mansão assiste a dois bebês no tapete; o menino de cinza engatinha e mexe em um carrinho de brinquedo. | 0,5–1,0s: O menino atira o carrinho de brinquedo pelo tapete e a menina de rosa observa. | 1,0–2,0s: A menina começa a chorar levantando os braços, o menino também chora esperneando com a boca aberta no tapete, e a mãe no sofá começa a levantar irritada.",
+      "tipo_gancho": "outro",
       "texto_na_tela": "nao",
       "origem_sessao": "b",
       "origem_arquivo": "7655988930004798750.json",
@@ -4940,8 +4940,8 @@
       "estado_revisao": "ficha proposta (estudo Gemini)",
       "revisado_por": "",
       "revisado_em": "",
-      "gancho_2s_detalhe": "0–0,5s: Rua comercial com duas bancas vizinhas; placa amarela em destaque oferecendo carne a .00. | 0,5–1s: Cliente aborda o vendedor cabeça-de-bife perguntando se o preço inacreditável está correto. | 1–2s: Vendedor concorrente ao lado encara a multidão na banca vizinha com fúria e indignação.",
-      "tipo_gancho": "dilema_imediato",
+      "gancho_2s_detalhe": "0–0,5s: Duas bancas de açougue vizinhas; vendedor bife na esquerda segura placa com \"$1.00\" enquanto vendedor almôndega na direita mantém \"BEEF $8.50\". | 0,5–1,0s: O vendedor bife estica o braço e cola a placa de $1.00 cobrindo o preço antigo de sua banca. | 1,0–2,0s: A placa de $1.00 fica fixada com o vendedor bife comemorando de braço erguido, enquanto o vendedor almôndega de braços cruzados bufa de fúria.",
+      "tipo_gancho": "texto_impacto",
       "texto_na_tela": "sim",
       "origem_sessao": "b",
       "origem_arquivo": "7659342881412468001.json",
@@ -4978,9 +4978,9 @@
       "estado_revisao": "ficha proposta (estudo Gemini)",
       "revisado_por": "",
       "revisado_em": "",
-      "gancho_2s_detalhe": "0–0,5s: Tela dividida verticalmente: lado esquerdo poço cheio de dólares, lado direito poço de corações vermelhos. | 0,5–1s: A pergunta \"What kind of car do you drive?\" surge centralizada acompanhada de locução impactante. | 1–2s: Transição para dois competidores posicionados em pista suspensa escolhendo seus caminhos.",
-      "tipo_gancho": "pergunta_direta",
-      "texto_na_tela": "sim",
+      "gancho_2s_detalhe": "0–0,5s: Vala retangular cavada no asfalto com mulher maçã dourada de vestido vermelho e mulher maçã marrom esfarrapada no fundo; homem de terno preto na borda esquerda começa a desenrolar fita de dólares. | 0,5–1,0s: Uma cascata contínua de cédulas de dinheiro cai sobre a mulher de vermelho; na direita, homem pobre começa a arremessar corações vermelhos brilhantes. | 1,0–2,0s: Pilha espessa de dólares cobre os pés da mulher de vermelho enquanto chuva de corações luminosos cai sobre a mulher de azul no fundo da cova.",
+      "tipo_gancho": "choque_visual",
+      "texto_na_tela": "nao",
       "origem_sessao": "b",
       "origem_arquivo": "7659752467072044310.json",
       "origem_hash": "0f8ff02949b66f1e2f903cb3be63893db69f445fc1b00cc55384eed654c721f7"
@@ -5130,9 +5130,9 @@
       "estado_revisao": "ficha proposta (estudo Gemini)",
       "revisado_por": "",
       "revisado_em": "",
-      "gancho_2s_detalhe": "0–0,5s: Cozinha humilde com mesa gasta; filho gari de uniforme senta faminto elogiando o aroma da carne. | 0,5–1s: Mãe coloca prato fundo cheio de arroz e feijão puro na frente do rapaz. | 1–2s: Gari procura a carne no prato e questiona a mãe com mágoa contida.",
+      "gancho_2s_detalhe": "0–0,5s: Irmão de camisa branca elegante sorri diante de prato farto com fatias generosas de carne assada; título \"A HISTÓRIA DOS IRMÃOS\" e legenda \"ESSA\". | 0,5–1,0s: Garfo espeta pedaço suculento de carne no prato do irmão favorecido; legendas \"CARNE\" e \"TÁ\". | 1,0–2,0s: O irmão elogia o aroma da carne olhando para a mãe enquanto o irmão gari cabisbaixo assiste sem comida; legendas \"CHEIROSA\", \"VIU\", \"MÃE\".",
       "tipo_gancho": "dilema_imediato",
-      "texto_na_tela": "nao",
+      "texto_na_tela": "sim",
       "origem_sessao": "b",
       "origem_arquivo": "7663188505350114581.json",
       "origem_hash": "aab5e07520a706b9e4b1ee65f7401a400b3a77be0e03081dc84db59f0d916ff9"
@@ -5168,9 +5168,9 @@
       "estado_revisao": "ficha proposta (estudo Gemini)",
       "revisado_por": "",
       "revisado_em": "",
-      "gancho_2s_detalhe": "0–0,5s: Deserto arenoso escaldante; casal de alhos caminha cambaleando até avistar árvore seca ressecada. | 0,5–1s: Da copa ressecada começa a jorrar cascata cristalina de diamantes brilhantes caindo no solo. | 1–2s: Casal corre aos gritos de euforia e começa a encher baldes com pedras preciosas reluzentes.",
+      "gancho_2s_detalhe": "0–0,5s: Mulher alho grávida de vestido rosa esfarrapado observa marido alho desferir golpe com machado de madeira contra tronco de árvore seca no deserto. | 0,5–1,0s: O machado atinge a casca da árvore e um jato espesso de líquido prateado brilhante como mercúrio começa a jorrar do corte. | 1,0–2,0s: Cascata contínua de metal líquido prateado reluzente escorre do tronco formando poça cintilante na areia enquanto o casal assiste atônito.",
       "tipo_gancho": "choque_visual",
-      "texto_na_tela": "nao",
+      "texto_na_tela": "sim",
       "origem_sessao": "b",
       "origem_arquivo": "7663449122648771854.json",
       "origem_hash": "14d3b56a5d4fa0ccc55e9c0d79a3a2a29a50f9a04dc3595fe606350eda293979"
@@ -5206,7 +5206,7 @@
       "estado_revisao": "ficha proposta (estudo Gemini)",
       "revisado_por": "",
       "revisado_em": "",
-      "gancho_2s_detalhe": "0–0,5s: Academia movimentada; close na testa de mulher atraente exibindo número \"172\" brilhando. | 0,5–1s: Protagonista com número \"8\" na testa comenta boquiaberto no segundo zero sobre a contagem alheia. | 1–2s: Ele aponta o celular filmando a garota de costas enquanto compartilha o choque com amigo.",
+      "gancho_2s_detalhe": "0–0,5s: Mulher coxinha de vestido roxo desfila confiante pela calçada ostentando o número \"172\" tatuado na testa; vizinhas com números \"6\" e \"7\" atrás olham boquiabertas. | 0,5–1,0s: A mulher 172 avança caminhando altiva enquanto as vizinhas cochicham apontando para a contagem escandalosa. | 1,0–2,0s: A protagonista 172 desfila no centro da tela exibindo o número 172 em destaque para todos os transeuntes da rua.",
       "tipo_gancho": "texto_impacto",
       "texto_na_tela": "sim",
       "origem_sessao": "b",
@@ -5244,9 +5244,9 @@
       "estado_revisao": "ficha proposta (estudo Gemini)",
       "revisado_por": "",
       "revisado_em": "",
-      "gancho_2s_detalhe": "0–0,5s: Centro cirúrgico iluminado; cirurgião uva abaixa bisturi ensanguentado respirando aliviado. | 0,5–1s: O médico declara no segundo zero que a separação dos gêmeos unidos pelas nádegas teve sucesso. | 1–2s: Pais recebem os bebês em berços separados e trocam olhares frios de rompimento definitivo.",
+      "gancho_2s_detalhe": "0–0,5s: Dois bebês banana unidos pelas nádegas deitados sobre mesa cirúrgica sob lâmpada acesa com médico uva apoiando as mãos na junção diante dos pais aflitos. | 0,5–1,0s: O médico uva faz força extrema com os dentes cerrados pressionando a separação dos quadris dos bebês; legenda \"YEAH\". | 1,0–2,0s: Um clarão dourado de energia explode da fenda entre os bebês separando os corpos com feixe luminoso amarelo na mesa.",
       "tipo_gancho": "choque_visual",
-      "texto_na_tela": "nao",
+      "texto_na_tela": "sim",
       "origem_sessao": "b",
       "origem_arquivo": "7678175826080320800.json",
       "origem_hash": "fd3724cf14d373cdbaae416325c25b36a42468f86424a44975ae5dd98d19298b"
@@ -5282,9 +5282,9 @@
       "estado_revisao": "ficha proposta (estudo Gemini)",
       "revisado_por": "",
       "revisado_em": "",
-      "gancho_2s_detalhe": "0–0,5s: Cozinha residencial; sogro idoso de barba branca se aproxima por trás do genro morango na pia. | 0,5–1s: Sogro passa a mão na nádega do rapaz segurando pote de suplemento na outra mão. | 1–2s: Genro paralisa assustado enquanto o idoso sussurra proposta indecente de visita noturna.",
+      "gancho_2s_detalhe": "0–0,5s: Genro morango de cueca samba-canção bebe água na pia da cozinha de costas; sogro idoso de camisa polo e bengala avança atrás dele; legenda \"PENSA\". | 0,5–1,0s: O sogro aproxima a mão esquerda aberta das nádegas do genro morango; legendas \"MINHA\" e \"PROPOSTA\". | 1,0–2,0s: O genro tenta dar um passo para a frente assustado com o copo na mão enquanto o sogro encosta a mão aberta diretamente em suas nádegas; legendas \"MEU\" e \"GENRO\".",
       "tipo_gancho": "choque_visual",
-      "texto_na_tela": "nao",
+      "texto_na_tela": "sim",
       "origem_sessao": "c",
       "origem_arquivo": "7623858013278932245.json",
       "origem_hash": "06187cf9e1c8d9a820f23706688be59b998b3d53aeb06de50978e0042b8169fb"
@@ -5320,9 +5320,9 @@
       "estado_revisao": "ficha proposta (estudo Gemini)",
       "revisado_por": "",
       "revisado_em": "",
-      "gancho_2s_detalhe": "0–0,5s: Arena de boxe subterrânea lotada sob holofotes; abacaxi musculoso ruge no centro do ringue. | 0,5–1s: Abacaxi soca o ar com luvas pretas gritando que substância ilegal o tornou invencível. | 1–2s: Câmera corta para o adversário maçã pai de família respirando tenso no corner oposto.",
+      "gancho_2s_detalhe": "0–0,5s: Abacaxi boxeador musculoso com calção \"PINEAPPLE POWER\" sentado no vestiário segura seringa espetada no músculo do peitoral; legenda \"HOY NADIE ME\". | 0,5–1,0s: Ele empurra o êmbolo e filete de sangue vermelho escorre do peito até a barriga musculosa; legendas \"PARA\" e \"ESTA MIERDA ME\". | 1,0–2,0s: Ele arranca a agulha ensanguentada do peito, larga a seringa no ar e flexiona o bíceps com a luva preta sorrindo com olhar furioso; legenda \"HACE INVENCIBLE\".",
       "tipo_gancho": "choque_visual",
-      "texto_na_tela": "nao",
+      "texto_na_tela": "sim",
       "origem_sessao": "c",
       "origem_arquivo": "7626765334267088159.json",
       "origem_hash": "3a337006ce00c0715af9cf755acc40b886d4d523be11162a399f28adb7223259"
@@ -5358,9 +5358,9 @@
       "estado_revisao": "ficha proposta (estudo Gemini)",
       "revisado_por": "",
       "revisado_em": "",
-      "gancho_2s_detalhe": "0–0,5s: Interior de limusine luxuosa; bilionário melancia chora segurando taça de champanhe no segundo zero. | 0,5–1s: Ele desabafa que todas as pretendentes só amam sua fortuna e nenhuma quer seu coração. | 1–2s: Melancia joga a gravata de seda fora e decide se vestir com farrapos para testar o amor real.",
-      "tipo_gancho": "dilema_imediato",
-      "texto_na_tela": "nao",
+      "gancho_2s_detalhe": "0–0,5s: Homem melancia de terno verde risca de giz, relógio de ouro e colar de cifrão chora copiosamente no banco de trás de limusine com maços de $100; legenda \"EVERY\". | 0,5–1,0s: Lágrimas grossas escorrem pela casca verde enquanto duas mulheres na janela de trás encaram com deboche; legendas \"GIRL\" e \"LOVES\". | 1,0–2,0s: A melancia soluça enxugando o rosto com a mão dourada de anéis desabafando sobre a falta de amor verdadeiro; legendas \"MY\", \"MONEY\", \"BUT\".",
+      "tipo_gancho": "quebra_expectativa",
+      "texto_na_tela": "sim",
       "origem_sessao": "c",
       "origem_arquivo": "7642096147447827742.json",
       "origem_hash": "7fb6b7d4a72b6a39c93b5e124c52297f73add5b28db807d4a08644289daa32ab"
@@ -5396,7 +5396,7 @@
       "estado_revisao": "ficha proposta (estudo Gemini)",
       "revisado_por": "",
       "revisado_em": "",
-      "gancho_2s_detalhe": "0–0,5s: Interior de carro; boneco de tronco de madeira vivo com olhos esbugalhados segura coxa de frango empanado. | 0,5–1s: Ele aproxima o pedaço crocante da boca fazendo microfone captar ruído hipersensível de mordida. | 1–2s: Mastigação crocante intensa em primeiro plano com molho denso escorrendo pela casca.",
+      "gancho_2s_detalhe": "0–0,5s: Boneco de tronco de madeira vivo com olhos esbugalhados no banco do carro segura coxa de frango frito com molho cheddar cremoso e abre a boca para morder. | 0,5–1,0s: Ele crava os dentes no frango crocante fechando os olhos em êxtase com molho escorrendo na boca. | 1,0–2,0s: Ele mastiga o pedaço crocante emitindo ruído mastigatório hipersensível, afasta o frango mordido e saboreia com boca cheia e olhos fechados.",
       "tipo_gancho": "outro",
       "texto_na_tela": "nao",
       "origem_sessao": "c",
@@ -5434,9 +5434,9 @@
       "estado_revisao": "ficha proposta (estudo Gemini)",
       "revisado_por": "",
       "revisado_em": "",
-      "gancho_2s_detalhe": "0–0,5s: Banheiro requintado de mármore; jovem uva de vestido vermelho dá descarga em privada dourada. | 0,5–1s: Vaso entope bruscamente e água escura com dejetos começa a borbulhar e subir até a borda. | 1–2s: Uva entra em pânico total com as mãos na cabeça vendo o esgoto transbordar pelo piso branco.",
+      "gancho_2s_detalhe": "0–0,5s: Mulher cabeça de uva de vestido vermelho de festa aperta a descarga de vaso sanitário de ouro barroco entupido até a borda por espiral marrom de fezes. | 0,5–1,0s: Água turva sobe violentamente pela borda do vaso de ouro transbordando para o chão de mármore. | 1,0–2,0s: Cachoeira violenta de água e resíduos inunda o piso de mármore com a mulher uva recuando de salto alto em pânico total com as mãos na cabeça.",
       "tipo_gancho": "choque_visual",
-      "texto_na_tela": "nao",
+      "texto_na_tela": "sim",
       "origem_sessao": "c",
       "origem_arquivo": "7649132927237754130.json",
       "origem_hash": "6a59aadba4784f066a450863395beef137cc267a799f535489ce8d2eb7b9db36"
@@ -5472,9 +5472,9 @@
       "estado_revisao": "ficha proposta (estudo Gemini)",
       "revisado_por": "",
       "revisado_em": "",
-      "gancho_2s_detalhe": "0–0,5s: Quarto adolescente; personagem garfo segura peruca rosa sintética diante do espelho de mesa. | 0,5–1s: Ele ajusta a peruca na cabeça e confessa em voz alta estar apaixonado pelo melhor amigo. | 1–2s: Aplica batom nos lábios afirmando que só disfarçado de garota conseguirá conquistá-lo.",
+      "gancho_2s_detalhe": "0–0,5s: Rapaz com cabeça de garfo prateado de camisa jeans aberta segura peruca rosa choque com as duas mãos diante de espelho de corpo inteiro em quarto neon. | 0,5–1,0s: Ele confessa paixão pelo melhor amigo e ergue a peruca rosa na altura do queixo e rosto metálico. | 1,0–2,0s: Ele encaixa a peruca rosa na base dos dentes do garfo diante do espelho e ajeita os cabelos ondulados rosa encarando o próprio reflexo com olhar tenso.",
       "tipo_gancho": "dilema_imediato",
-      "texto_na_tela": "nao",
+      "texto_na_tela": "sim",
       "origem_sessao": "c",
       "origem_arquivo": "7653878469335469332.json",
       "origem_hash": "7f045dfe84dea4d079457c1f8e8dca541cf4a6c42c392a6b061027f5665d7e5e"
@@ -5510,9 +5510,9 @@
       "estado_revisao": "ficha proposta (estudo Gemini)",
       "revisado_por": "",
       "revisado_em": "",
-      "gancho_2s_detalhe": "0–0,5s: Varanda de casarão refinado; rapaz diamante de terno bate na porta de madeira com educação. | 0,5–1s: Matriarca diamante abre a porta com expressão austera e cenho franzido. | 1–2s: Rapaz pergunta educadamente se pode entrar para estudar com a filha dela no quarto.",
+      "gancho_2s_detalhe": "0–0,5s: Mulher diamante branco de braços cruzados na porta da casa encara severamente estudante diamante dourado de blazer escolar e mochila; legenda \"HELLO\". | 0,5–1,0s: O estudante diamante junta as mãos educadamente pedindo atenção da matriarca imóvel; legenda \"MA'AM\". | 1,0–2,0s: O estudante abre os braços gesticulando e pergunta se pode entrar para estudar com a filha dela; legendas \"CAN\", \"I\", \"STUDY\".",
       "tipo_gancho": "pergunta_direta",
-      "texto_na_tela": "nao",
+      "texto_na_tela": "sim",
       "origem_sessao": "c",
       "origem_arquivo": "7655859707722206477.json",
       "origem_hash": "9a373655328d7128956fb3607ebeb0aedf0ea24c2ee0f3ee5d744265f92ef2f9"
@@ -5548,7 +5548,7 @@
       "estado_revisao": "ficha proposta (estudo Gemini)",
       "revisado_por": "",
       "revisado_em": "",
-      "gancho_2s_detalhe": "0–0,5s: Banheiro com luz de neon; homem com cabeça de console PS5 espalha tinta preta rápida na carcaça. | 0,5–1s: Ele treme em frente ao espelho dizendo que perderá a esposa se descobrirem que não é Xbox. | 1–2s: Guarda a lata de tinta no bolso e sai em disparada com respiração ofegante.",
+      "gancho_2s_detalhe": "0–0,5s: Homem com cabeça de gabinete de PC gamer branco e moletom cinza segura copo com tinta preta e passa pincel na bochecha esquerda diante do espelho do banheiro. | 0,5–1,0s: Ele abre a boca em agonia e continua espalhando tinta preta fosca cobrindo a carcaça branca do gabinete. | 1,0–2,0s: Ele espalha a tinta preta com o pincel até a têmpora e a lateral do gabinete de computador, encarando o reflexo manchado em desespero.",
       "tipo_gancho": "choque_visual",
       "texto_na_tela": "nao",
       "origem_sessao": "c",
@@ -5586,7 +5586,7 @@
       "estado_revisao": "ficha proposta (estudo Gemini)",
       "revisado_por": "",
       "revisado_em": "",
-      "gancho_2s_detalhe": "0–0,5s: Calçada pública; mulher com duas cabeças siamesas de banana (uma madura e uma verde) para na calçada. | 0,5–1s: Dois esqueletos vestidos de terno se ajoelham simultaneamente diante dela com anéis de noivado. | 1–2s: Cada esqueleto pede uma das cabeças em casamento gerando discussão cômica entre as duas metades.",
+      "gancho_2s_detalhe": "0–0,5s: Mulher de vestido florido com duas cabeças siamesas de banana (uma amarela e uma verde) na avenida de Nova York diante de dois esqueletos ajoelhados estendendo caixinhas de aliança. | 0,5–1,0s: Esqueleto de couve-flor oferece anel à banana amarela e esqueleto de milho oferece anel à banana verde. | 1,0–2,0s: As duas cabeças de banana trocam olhares entre si no mesmo pescoço e sorriem cada uma para seu respectivo pretendente esqueleto.",
       "tipo_gancho": "choque_visual",
       "texto_na_tela": "nao",
       "origem_sessao": "c",
@@ -5624,8 +5624,8 @@
       "estado_revisao": "ficha proposta (estudo Gemini)",
       "revisado_por": "",
       "revisado_em": "",
-      "gancho_2s_detalhe": "0–0,5s: Praça de alimentação ao ar livre; vendedor garrafa verde ergue placa chamativa de  na barraca. | 0,5–1s: Ao lado, barraca vizinha ostenta cartaz de 2 com vendedor laranja desolado e sem clientes. | 1–2s: Garrafa verde sorri com expressão maquiavélica declarando que falirá o concorrente hoje mesmo.",
-      "tipo_gancho": "dilema_imediato",
+      "gancho_2s_detalhe": "0–0,5s: Homem com cabeça de garrafa verde de camiseta preta e calça cáqui rasteja de barriga pelo chão de paralelepípedos empurrando uma placa vermelha de $12 diante de banca de suco. | 0,5–1,0s: Ele rasteja até o balcão e ergue a placa de $12 cobrindo a placa de $4 da banca vizinha. | 1,0–2,0s: Ele se ajoelha na calçada com o preço de $12 já adulterado na banca da esquerda, enquanto a sua própria banca na direita mantém $4.",
+      "tipo_gancho": "choque_visual",
       "texto_na_tela": "sim",
       "origem_sessao": "c",
       "origem_arquivo": "7660846482517445920.json",
@@ -5662,9 +5662,9 @@
       "estado_revisao": "ficha proposta (estudo Gemini)",
       "revisado_por": "",
       "revisado_em": "",
-      "gancho_2s_detalhe": "0–0,5s: Sala de estar modesta; pai peixe-gota entra cansado com marmita de trabalho na mão. | 0,5–1s: No chão, bebês peixe-gota engatinham cobertos de sujeira chorando sem assistência. | 1–2s: Pai olha para o sofá e confronta a esposa deitada no celular sem dar banho ou jantar aos filhos.",
+      "gancho_2s_detalhe": "0–0,5s: Pai peixe-gota operário de capacete amarelo de obra e lancheira na mão entra em sala humilde entulhada de jornais; esposa peixe-gota na poltrona está hipnotizada no celular. | 0,5–1,0s: O pai blobfish para no meio da sala encarando a esposa com desgosto enquanto os três filhos engatinham no chão sujo. | 1,0–2,0s: O pai balança a cabeça negativamente confrontando a negligência da esposa, que não desvia os olhos da tela do smartphone.",
       "tipo_gancho": "dilema_imediato",
-      "texto_na_tela": "nao",
+      "texto_na_tela": "sim",
       "origem_sessao": "c",
       "origem_arquivo": "7664992001212894477.json",
       "origem_hash": "a4df5f4fedcee910f672b2dc461af1adde2577a96f379f72bc3e3d3d50746c74"
@@ -5700,9 +5700,9 @@
       "estado_revisao": "ficha proposta (estudo Gemini)",
       "revisado_por": "",
       "revisado_em": "",
-      "gancho_2s_detalhe": "0–0,5s: Salão de estética silencioso; Bob Esponja decrépito entra mancando segurando revista velha. | 0,5–1s: Revista \"VOGUE DA ESPONJA\" em destaque enquanto o personagem senta na cadeira de tratamento. | 1–2s: Espanador e escova especial se aproximam em plano macro para iniciar raspagem da sujeira.",
-      "tipo_gancho": "outro",
-      "texto_na_tela": "sim",
+      "gancho_2s_detalhe": "0–0,5s: Estúdio fotográfico com fundo branco sob fade-in escuro que clareia revelando Bob Esponja enrugado e decrépito com bigode ralo mancando devagar em direção a cadeira de barbeiro. | 0,5–1,0s: O Bob Esponja idoso arrasta os pés no chão branco e para ao lado do assento de couro vinho com a cabeça baixa. | 1,0–2,0s: Ele sobe com lentidão na cadeira de barbeiro, apoia as mãos nos descansos de braço e senta o corpo murcho cabisbaixo em silêncio total.",
+      "tipo_gancho": "choque_visual",
+      "texto_na_tela": "nao",
       "origem_sessao": "c",
       "origem_arquivo": "7667933341508816149.json",
       "origem_hash": "23be7d9c62757a52630cc8eec120429f9523ed32165f4cb52535a9965e2106a3"
@@ -5738,9 +5738,9 @@
       "estado_revisao": "ficha proposta (estudo Gemini)",
       "revisado_por": "",
       "revisado_em": "",
-      "gancho_2s_detalhe": "0–0,5s: Acostamento de rodovia à noite sob giroflex de viatura; policial pepino aborda porta-malas aberto. | 0,5–1s: Brendan pitaya sorri com desdém afirmando com calma que não tem nada a esconder. | 1–2s: Policial puxa pacote suspeito embrulhado em fita do fundo do porta-malas iluminado pela lanterna.",
-      "tipo_gancho": "choque_visual",
-      "texto_na_tela": "nao",
+      "gancho_2s_detalhe": "0–0,5s: Rapaz cabeça de pitaya rosa caminha até a traseira de carro azul escoltado por policial pepino fardado à noite sob chuva; legendas \"SURE\" e \"OFFICER\". | 0,5–1,0s: A pitaya para na traseira do carro sorrindo cinicamente para o policial; legendas \"I'VE\" e \"NOTHING\". | 1,0–2,0s: A pitaya aperta o botão do porta-malas (legenda \"HIDE\") e aos 2,0s corte seco revela saco transparente tipo ziploc com pó branco suspeito no compartimento.",
+      "tipo_gancho": "dilema_imediato",
+      "texto_na_tela": "sim",
       "origem_sessao": "c",
       "origem_arquivo": "7673250775950167329.json",
       "origem_hash": "7c138df60c2111d95b3e30c569c59ac741f06eff7a2616bb9cdc2107f9a73e24"
@@ -5776,8 +5776,8 @@
       "estado_revisao": "ficha proposta (estudo Gemini)",
       "revisado_por": "",
       "revisado_em": "",
-      "gancho_2s_detalhe": "0–0,5s: Porta de casa humilde; lenhador laranja de dentes gigantescos beija o parceiro pera se despedindo. | 0,5–1s: Ele pega o machado no ombro anunciando que vai derrubar árvores na floresta. | 1–2s: Vira as costas com sorriso confiante exibindo arcada dentária desproporcional fora da boca.",
-      "tipo_gancho": "quebra_expectativa",
+      "gancho_2s_detalhe": "0–0,5s: Homem cabeça de pera beija a bochecha do parceiro cabeça de laranja de camisa xadrez na soleira da porta, revelando arcada dentária gigantesca para fora da boca. | 0,5–1,0s: A pera afasta o rosto com carinho e o homem laranja apoia as mãos na cintura exibindo com orgulho os dentes humanos desproporcionais. | 1,0–2,0s: O homem laranja gargalha abrindo a boca com os dentes colossais e pisca os olhos se despedindo da pera para ir trabalhar.",
+      "tipo_gancho": "choque_visual",
       "texto_na_tela": "nao",
       "origem_sessao": "c",
       "origem_arquivo": "7678008364172954912.json",
