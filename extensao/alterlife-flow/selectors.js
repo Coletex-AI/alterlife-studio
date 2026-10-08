@@ -85,7 +85,9 @@ globalThis.FLOW_DIRECT_SELECTORS = {
   download720: /^720p\b.*tamanho original/i,
   // a conferir: progresso e falha num bloco novo; expandir o comando no histórico
   progress: /(\d{1,3}\s*%|gerando|generating|processando|na fila)/i,
-  failure: /(falh|erro\b|n[ãa]o foi poss[íi]vel|recusad|pol[íi]tica|cota|limite de|sem cr[ée]ditos|tentar novamente|try again|failed|error)/i,
+  // Palavras inteiras: o texto do bloco inclui o título do pedido, e “ferro”/“terror”/“cotovelo” no prompt marcavam
+  // falha (ep. 5, 08/10/2026).
+  failure: /(\bfalh|\berro\b|\bn[ãa]o foi poss[íi]vel|\brecusad|\bpol[íi]tica\b|\bcota\b|\blimite de|\bsem cr[ée]ditos|\btentar novamente|\btry again|\bfailed\b|\berror\b)/i,
   expandLabels: /(expandir|ampliar|mostrar mais|ver mais|expand|show more|expand_more)/i,
   credits: /(\d+)\s*cr[ée]ditos?/i,
   // nunca clicados pela fila
