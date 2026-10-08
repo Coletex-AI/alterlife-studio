@@ -48,14 +48,85 @@ from alterlife.storage.database import Database
 
 
 @pytest.fixture
-def workspace_root() -> Path:
-    # Localiza o workspace de forma robusta
-    current = REPO_ROOT.resolve()
-    for parent in [current, *current.parents]:
-        if (parent / "pesquisa").is_dir() and (parent / "entrega-claude").is_dir():
-            return parent
-    return REPO_ROOT.parent.parent
+def workspace_root(tmp_path: Path) -> Path:
+    """Workspace sintético 100% hermético em tmp_path: não depende do disco do host."""
+    ws = tmp_path / "workspace_sintetico"
+    ws.mkdir(parents=True, exist_ok=True)
 
+    # 1. Cria evidências sintéticas de 'ref_filhas_diferentes'
+    ev_dir = ws / "pesquisa" / "roteiro-metodos-2026-10-04" / "lab" / "observacao"
+    ev_dir.mkdir(parents=True, exist_ok=True)
+    quadros_dir = ev_dir / "filhas-diferentes-quadros"
+    quadros_dir.mkdir(parents=True, exist_ok=True)
+
+    # Transcrição com 26 falas
+    segmentos = [
+        {"start": float(i), "end": float(i + 1), "text": f"Fala sintética {i + 1}"}
+        for i in range(26)
+    ]
+    (ev_dir / "filhas-diferentes-transcricao.json").write_text(
+        json.dumps({"language": "en", "probability": 0.99, "segments": segmentos}, indent=2),
+        encoding="utf-8",
+    )
+
+    # Bytes mínimos de JPEG válido
+    jpeg_bytes = (
+        b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x01\x00H\x00H\x00\x00\xff\xdb\x00C\x00"
+        b"\x08\x06\x06\x07\x06\x05\x08\x07\x07\x07\t\t\x08\n\x0c\x14\r\x0c\x0b\x0b\x0c\x19\x12\x13\x0f"
+        b"\x14\x1d\x1a\x1f\x1e\x1d\x1a\x1c\x1c $.' \",#\x1c\x1c(7),01444\x1f'9=82<.342\xff\xc0"
+        b"\x00\x0b\x08\x00\x01\x00\x01\x01\x01\x11\x00\xff\xc4\x00\x1f\x00\x00\x01\x05\x01\x01\x01"
+        b"\x01\x01\x01\x00\x00\x00\x00\x00\x00\x00\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\xff"
+        b"\xda\x00\x08\x01\x01\x00\x00?\x00\xbf\x00\xff\xd9"
+    )
+    (quadros_dir / "q001.jpg").write_bytes(jpeg_bytes)
+    (ev_dir / "filhas-diferentes-folha-1.jpg").write_bytes(jpeg_bytes)
+
+    # 2. Cria 3 fichas de estudo sintéticas (sessões a, b, c) para testar importador
+    estudo_dir = ws / "entrega-claude" / "frentes" / "gemini-estudo"
+    for sessao, vid, tema in [
+        ("a", "7660532211170561302", "Joga do Helicoptero"),
+        ("b", "7673521400606428449", "NUMERACAO"),
+        ("c", "7660534151359089950", "2 CABECAS"),
+    ]:
+        f_dir = estudo_dir / sessao / "fichas"
+        f_dir.mkdir(parents=True, exist_ok=True)
+        ficha_exemplo = {
+            "ref_id": 50 + len(sessao),
+            "video_id": vid,
+            "url": f"https://www.tiktok.com/@estudo/video/{vid}",
+            "tema_notion": tema,
+            "estado": "estudada",
+            "duracao_s": 60,
+            "parte": "Parte 1",
+            "idioma": "pt",
+            "views_na_coleta": 1000000,
+            "curtidas_na_coleta": 50000,
+            "data_coleta": "2026-10-07",
+            "logline": f"Logline sintética de teste para {tema}",
+            "gancho": {"texto": f"Gancho de {tema}", "segundo": 0, "base": "visto 0-2s"},
+            "conflito": {"texto": f"Conflito de {tema}", "base": "dito 5-15s"},
+            "escada": [{"segundo": 10, "texto": "Passo 1", "base": "visto"}],
+            "virada": {"texto": f"Virada de {tema}", "segundo": 35, "base": "visto"},
+            "desfecho": {"texto": f"Desfecho de {tema}", "segundo": 55, "tipo": "fecha", "base": "visto"},
+            "personagens": [{"nome": "Personagem 1", "tipo": "protagonista"}],
+            "cenarios": [{"nome": "Cenário 1"}],
+            "estilo_visual": "3D estilizado",
+            "falas": {"total_falas": 10},
+            "reaproveitar": "Mecanismo sintético de reaproveitamento",
+            "cuidados": "Nenhum",
+            "duvidas": "",
+        }
+        (f_dir / f"{vid}.json").write_text(json.dumps(ficha_exemplo, indent=2), encoding="utf-8")
+
+    # 3. Cria vídeo sintético curto com som usando make_video
+    try:
+        from tests.midia_sintetica import make_video
+        vid_path = ws / "pesquisa" / "videos" / "video_sintetico.mp4"
+        make_video(vid_path, [("grade", 3.0)], audio=[(0.0, 2.0)])
+    except Exception:
+        pass
+
+    return ws
 
 @pytest.fixture
 def isolated_settings(tmp_path: Path, workspace_root: Path) -> Settings:
@@ -357,13 +428,13 @@ def test_handoff_aplicar_ideia_ao_projeto_autoral(app_client: TestClient, isolat
         assert len(rows) == 1  # Mantém apenas a revisão 1 da aplicação válida anterior!
 
 
-def test_importador_45_fichas_estudo_e_idempotencia(isolated_settings: Settings, workspace_root: Path) -> None:
-    """Valida o importador de fichas de estudo:
-    - Traz 45 fichas das sessões a/b/c para o acervo;
+def test_importador_fichas_estudo_e_idempotencia(isolated_settings: Settings, workspace_root: Path) -> None:
+    """Valida o importador de fichas de estudo com fixture hermética:
+    - Traz fichas das sessões a/b/c para o acervo;
     - Estado 'ficha proposta (estudo Gemini)' estrito (nunca 'revisada');
     - Origem rastreável (sessão, arquivo, sha256);
     - Campo '2 primeiros segundos' preenchido como 'pendente' sem invenção;
-    - Idempotência estrita: segunda execução ignora 45 duplicatas por ID de vídeo.
+    - Idempotência estrita: segunda execução ignora duplicatas por ID de vídeo.
     """
     from alterlife.laboratory.importer import importar_fichas_estudo
 
@@ -373,27 +444,27 @@ def test_importador_45_fichas_estudo_e_idempotencia(isolated_settings: Settings,
 
     # 1. Primeira importação
     res1 = importar_fichas_estudo(db_path, raiz_estudo=raiz_estudo)
-    assert res1["total_arquivos"] == 45
-    assert res1["importadas"] == 45
+    assert res1["total_arquivos"] == 3
+    assert res1["importadas"] == 3
     assert res1["duplicatas_ignoradas"] == 0
     assert res1["erros"] == 0
 
     with get_connection(db_path) as conn:
-        # Total de fichas: 3 do seed + 45 importadas = 48
+        # Total de fichas: 3 do seed inicial + 3 importadas = 6
         total_fichas = conn.execute("SELECT COUNT(*) FROM fichas_dramaticas").fetchone()[0]
-        assert total_fichas == 48
+        assert total_fichas == 6
 
         # NENHUMA ficha é revisada
         revisadas = conn.execute("SELECT COUNT(*) FROM fichas_dramaticas WHERE estado_revisao = 'revisada'").fetchone()[0]
         assert revisadas == 0
 
-        # Todas as 45 importadas possuem estado 'ficha proposta (estudo Gemini)'
+        # Todas as 3 importadas possuem estado 'ficha proposta (estudo Gemini)'
         estudo_fichas = conn.execute(
             "SELECT * FROM fichas_dramaticas WHERE estado_revisao = 'ficha proposta (estudo Gemini)'"
         ).fetchall()
-        assert len(estudo_fichas) == 45
+        assert len(estudo_fichas) == 3
 
-        # Validação de integridade de metadados das 45 importadas
+        # Validação de integridade de metadados das importadas
         for f in estudo_fichas:
             assert f["origem_sessao"] in {"a", "b", "c"}
             assert f["origem_arquivo"].endswith(".json")
@@ -403,21 +474,21 @@ def test_importador_45_fichas_estudo_e_idempotencia(isolated_settings: Settings,
             assert f["tipo_gancho"] == "pendente"
             assert f["texto_na_tela"] == "pendente"
 
-        # Estatísticas refletem 48 fichas propostas
+        # Estatísticas refletem 6 fichas propostas
         stats = obter_estatisticas(conn)
-        assert stats.ficha_proposta == 48
+        assert stats.ficha_proposta == 6
         assert stats.ficha_revisada == 0
 
     # 2. Segunda execução (idempotência: duplicatas ignoradas)
     res2 = importar_fichas_estudo(db_path, raiz_estudo=raiz_estudo)
-    assert res2["total_arquivos"] == 45
+    assert res2["total_arquivos"] == 3
     assert res2["importadas"] == 0
-    assert res2["duplicatas_ignoradas"] == 45
+    assert res2["duplicatas_ignoradas"] == 3
     assert res2["erros"] == 0
 
     with get_connection(db_path) as conn:
         total_depois = conn.execute("SELECT COUNT(*) FROM fichas_dramaticas").fetchone()[0]
-        assert total_depois == 48
+        assert total_depois == 6
 
 
 def test_rota_proposta_ficha_e_filtro_gancho(app_client: TestClient, isolated_settings: Settings) -> None:
@@ -480,7 +551,7 @@ def test_rota_proposta_ficha_e_filtro_gancho(app_client: TestClient, isolated_se
 
 
 def test_gerador_material_leitura_e_rotas(app_client: TestClient, workspace_root: Path) -> None:
-    """Valida o gerador de material de leitura e o endpoint associado."""
+    """Valida o gerador de material de leitura e o endpoint associado de forma hermética."""
     # 1. URL externa sem vídeo local retorna pendência explícita honesta
     res_url = app_client.post(
         "/api/laboratorio/material/gerar",
@@ -499,8 +570,8 @@ def test_gerador_material_leitura_e_rotas(app_client: TestClient, workspace_root
     )
     assert res_invalido.status_code == 400
 
-    # 3. Vídeo local existente em pesquisa/
-    video_local = workspace_root / "pesquisa" / "roteiro-metodos-2026-10-04" / "lab" / "amostra" / "traicao-pt.mp4"
+    # 3. Vídeo sintético hermético gerado pelo fixture em pesquisa/
+    video_local = workspace_root / "pesquisa" / "videos" / "video_sintetico.mp4"
     if video_local.is_file():
         res_gerar = app_client.post(
             "/api/laboratorio/material/gerar",

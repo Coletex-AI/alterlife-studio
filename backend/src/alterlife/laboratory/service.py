@@ -130,7 +130,9 @@ def get_connection(db_path: Path) -> sqlite3.Connection:
 
 
 def semear_dados_iniciais(conn: sqlite3.Connection) -> None:
-    seed_file = Path(__file__).parent / "data" / "laboratorio_seed.json"
+    seed_file = Path(__file__).parent / "catalog_seed.json"
+    if not seed_file.is_file():
+        seed_file = Path(__file__).parent / "data" / "laboratorio_seed.json"
     if not seed_file.is_file():
         return
     try:
@@ -306,7 +308,16 @@ def localizar_evidencias_referencia(
     p = Path(caminho_str)
     if not p.is_absolute():
         p = workspace_root / caminho_str
-
+    else:
+        # Se for caminho absoluto mas contiver pasta de evidências autorizada, relativiza contra workspace_root
+        parts = p.parts
+        for trigger in ("pesquisa", "entrega-claude"):
+            if trigger in parts:
+                idx = parts.index(trigger)
+                cand = workspace_root / Path(*parts[idx:])
+                if cand.exists() or not p.exists():
+                    p = cand
+                    break
     try:
         p_resolved = p.resolve()
     except Exception as e:

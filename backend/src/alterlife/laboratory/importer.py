@@ -49,19 +49,26 @@ def importar_fichas_estudo(
     Retorna um dicionário com métricas do processo de importação.
     """
     if raiz_estudo is None:
-        # Tenta localizar em relação ao workspace root
-        base_candidates = [
-            Path("C:/Users/Coletex/Desktop/AlterLife Studio/entrega-claude/frentes/gemini-estudo"),
-            Path(__file__).resolve().parents[5] / "entrega-claude" / "frentes" / "gemini-estudo",
-            Path(__file__).resolve().parents[4] / "entrega-claude" / "frentes" / "gemini-estudo",
-        ]
-        for cand in base_candidates:
-            if cand.is_dir():
-                raiz_estudo = cand
-                break
+        env_ws = os.environ.get("ALTERLIFE_WORKSPACE_ROOT")
+        if env_ws:
+            cand_ws = Path(env_ws) / "entrega-claude" / "frentes" / "gemini-estudo"
+            if cand_ws.is_dir():
+                raiz_estudo = cand_ws
         if raiz_estudo is None:
-            raise FileNotFoundError("Diretório raiz de gemini-estudo não encontrado.")
-
+            base_candidates = [
+                Path("C:/Users/Coletex/Desktop/AlterLife Studio/entrega-claude/frentes/gemini-estudo"),
+                Path(__file__).resolve().parents[5] / "entrega-claude" / "frentes" / "gemini-estudo",
+                Path(__file__).resolve().parents[4] / "entrega-claude" / "frentes" / "gemini-estudo",
+            ]
+            for cand in base_candidates:
+                if cand.is_dir():
+                    raiz_estudo = cand
+                    break
+        if raiz_estudo is None:
+            raise FileNotFoundError(
+                "Diretório raiz de gemini-estudo não encontrado. Forneça o caminho via argumento "
+                "'raiz_estudo' ou configure a variável de ambiente ALTERLIFE_WORKSPACE_ROOT."
+            )
     padrao = str(raiz_estudo / "*" / "fichas" / "*.json")
     arquivos = sorted(glob.glob(padrao))
     if not arquivos:
