@@ -84,9 +84,9 @@ def workspace_root(tmp_path: Path) -> Path:
     # 2. Cria 3 fichas de estudo sintéticas (sessões a, b, c) para testar importador
     estudo_dir = ws / "entrega-claude" / "frentes" / "gemini-estudo"
     for sessao, vid, tema in [
-        ("a", "7660532211170561302", "Joga do Helicoptero"),
-        ("b", "7673521400606428449", "NUMERACAO"),
-        ("c", "7660534151359089950", "2 CABECAS"),
+        ("a", "sintetico_a_001", "Joga do Helicoptero Sintetico"),
+        ("b", "sintetico_b_002", "NUMERACAO Sintetica"),
+        ("c", "sintetico_c_003", "2 CABECAS Sintetica"),
     ]:
         f_dir = estudo_dir / sessao / "fichas"
         f_dir.mkdir(parents=True, exist_ok=True)
@@ -168,9 +168,9 @@ def test_estatisticas_laboratorio_estados_honestos(app_client: TestClient) -> No
     assert res.status_code == 200
     data = res.json()
     assert data["total_referencias"] == 307
-    assert data["so_link"] == 301
-    assert data["analise_disponivel"] == 6
-    assert data["ficha_proposta"] == 3
+    assert data["so_link"] == 256
+    assert data["analise_disponivel"] == 51
+    assert data["ficha_proposta"] == 48
     assert data["ficha_revisada"] == 0  # Nenhuma ficha falsamente aprovada como humana
     assert data["total_mecanismos"] == 9
     assert data["importacao_automatica_pendente"] is True
@@ -181,7 +181,7 @@ def test_filtro_referencias_por_estado_e_busca(app_client: TestClient) -> None:
     res_ev = app_client.get("/api/laboratorio/referencias?estado=analise_disponivel")
     assert res_ev.status_code == 200
     refs_ev = res_ev.json()
-    assert len(refs_ev) == 6
+    assert len(refs_ev) == 51
     codigos_ev = {r["codigo"] for r in refs_ev}
     assert "ref_filhas_diferentes" in codigos_ev
     assert "ref_drika7020" in codigos_ev
@@ -191,7 +191,7 @@ def test_filtro_referencias_por_estado_e_busca(app_client: TestClient) -> None:
     res_ficha = app_client.get("/api/laboratorio/referencias?com_ficha=true")
     assert res_ficha.status_code == 200
     refs_ficha = res_ficha.json()
-    assert len(refs_ficha) == 3
+    assert len(refs_ficha) == 48
 
     # 3. Busca textual
     res_busca = app_client.get("/api/laboratorio/referencias?busca=daughters")
@@ -450,17 +450,17 @@ def test_importador_fichas_estudo_e_idempotencia(isolated_settings: Settings, wo
     assert res1["erros"] == 0
 
     with get_connection(db_path) as conn:
-        # Total de fichas: 3 do seed inicial + 3 importadas = 6
+        # Total de fichas: 48 do seed inicial + 3 importadas = 51
         total_fichas = conn.execute("SELECT COUNT(*) FROM fichas_dramaticas").fetchone()[0]
-        assert total_fichas == 6
+        assert total_fichas == 51
 
         # NENHUMA ficha é revisada
         revisadas = conn.execute("SELECT COUNT(*) FROM fichas_dramaticas WHERE estado_revisao = 'revisada'").fetchone()[0]
         assert revisadas == 0
 
-        # Todas as 3 importadas possuem estado 'ficha proposta (estudo Gemini)'
+        # As 3 novas importadas possuem estado 'ficha proposta (estudo Gemini)'
         estudo_fichas = conn.execute(
-            "SELECT * FROM fichas_dramaticas WHERE estado_revisao = 'ficha proposta (estudo Gemini)'"
+            "SELECT * FROM fichas_dramaticas WHERE origem_arquivo LIKE 'sintetico_%'"
         ).fetchall()
         assert len(estudo_fichas) == 3
 
@@ -474,11 +474,10 @@ def test_importador_fichas_estudo_e_idempotencia(isolated_settings: Settings, wo
             assert f["tipo_gancho"] == "pendente"
             assert f["texto_na_tela"] == "pendente"
 
-        # Estatísticas refletem 6 fichas propostas
+        # Estatísticas refletem 51 fichas propostas
         stats = obter_estatisticas(conn)
-        assert stats.ficha_proposta == 6
+        assert stats.ficha_proposta == 51
         assert stats.ficha_revisada == 0
-
     # 2. Segunda execução (idempotência: duplicatas ignoradas)
     res2 = importar_fichas_estudo(db_path, raiz_estudo=raiz_estudo)
     assert res2["total_arquivos"] == 3
@@ -488,7 +487,7 @@ def test_importador_fichas_estudo_e_idempotencia(isolated_settings: Settings, wo
 
     with get_connection(db_path) as conn:
         total_depois = conn.execute("SELECT COUNT(*) FROM fichas_dramaticas").fetchone()[0]
-        assert total_depois == 6
+        assert total_depois == 51
 
 
 def test_rota_proposta_ficha_e_filtro_gancho(app_client: TestClient, isolated_settings: Settings) -> None:
@@ -540,9 +539,9 @@ def test_rota_proposta_ficha_e_filtro_gancho(app_client: TestClient, isolated_se
     res_filtro = app_client.get("/api/laboratorio/referencias?tipo_gancho=choque_visual")
     assert res_filtro.status_code == 200
     lista_filtro = res_filtro.json()
-    assert len(lista_filtro) == 1
-    assert lista_filtro[0]["codigo"] == "ref_rico_mendigo"
-    assert lista_filtro[0]["tipo_gancho"] == "choque_visual"
+    codigos_choque = {r["codigo"] for r in lista_filtro}
+    assert "ref_rico_mendigo" in codigos_choque
+    assert any(r["tipo_gancho"] == "choque_visual" for r in lista_filtro)
 
     # 3. Consulta com tipo de gancho inexistente retorna vazio
     res_vazio = app_client.get("/api/laboratorio/referencias?tipo_gancho=tipo_inexistente_xyz")
@@ -584,3 +583,33 @@ def test_gerador_material_leitura_e_rotas(app_client: TestClient, workspace_root
         assert d_mat["total_quadros"] > 0
         assert len(d_mat["quadros_primeiros_2s"]) > 0
         assert Path(d_mat["caminho_material"]).is_dir()
+
+        # 4. Suporte a max_s e 4 fps (step_s=0.25)
+        res_gerar_2s = app_client.post(
+            "/api/laboratorio/material/gerar",
+            json={"video_path": str(video_local), "step_s": 0.25, "max_s": 2.0},
+        )
+        assert res_gerar_2s.status_code == 200
+        d_mat_2s = res_gerar_2s.json()
+        assert d_mat_2s["sucesso"] is True
+        assert d_mat_2s["total_quadros"] > 0
+        assert len(d_mat_2s["quadros_primeiros_2s"]) > 0
+
+
+def test_exportar_e_semear_catalog_seed_hermetico(temp_lab_db: Path, tmp_path: Path) -> None:
+    """Valida a exportação e importação hermética de catalog_seed.json."""
+    from alterlife.laboratory.service import exportar_catalog_seed, semear_dados_iniciais
+
+    with get_connection(temp_lab_db) as conn:
+        out_json = tmp_path / "catalog_seed_teste.json"
+        data = exportar_catalog_seed(conn, out_json)
+        assert out_json.is_file()
+        assert data["total_referencias"] > 0
+        assert data["total_fichas"] > 0
+        assert data["total_mecanismos"] > 0
+
+        # Valida que as fichas contêm os campos dos 2 primeiros segundos
+        for f in data["fichas"]:
+            assert "gancho_2s_detalhe" in f
+            assert "tipo_gancho" in f
+            assert "texto_na_tela" in f

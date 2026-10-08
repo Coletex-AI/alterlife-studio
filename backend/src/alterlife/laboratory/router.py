@@ -234,7 +234,7 @@ def api_gerar_material_leitura(
 
     out_dir = settings.data_dir / "leituras" / video_p.stem
     try:
-        res = gerar_material_leitura(video_p, out_dir, step_s=dados.step_s)
+        res = gerar_material_leitura(video_p, out_dir, step_s=dados.step_s, max_s=dados.max_s)
         return MaterialLeituraResponse(
             sucesso=True,
             pendente_download=False,
