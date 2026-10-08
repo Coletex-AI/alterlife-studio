@@ -74,7 +74,8 @@ class Settings:
     # Inspeções da tela do Flow (só leitura) mandadas pela extensão. None = dentro de data_dir (instalação nova e
     # testes); load_settings usa ALTERLIFE_INSPECTION_DIR ou, se já existir, a pasta ao lado do repositório.
     inspection_dir_override: Path | None = None
-
+    laboratory_db_override: Path | None = None
+    workspace_root_override: Path | None = None
     @property
     def inspection_dir(self) -> Path:
         return self.inspection_dir_override or self.data_dir / "inspecao-flow"
@@ -90,6 +91,29 @@ class Settings:
     @property
     def backups_dir(self) -> Path:
         return self.data_dir / "backups"
+    @property
+    def workspace_root(self) -> Path:
+        if self.workspace_root_override is not None:
+            return self.workspace_root_override
+        env_ws = os.environ.get("ALTERLIFE_WORKSPACE_ROOT")
+        if env_ws:
+            return Path(env_ws).resolve()
+        # Procura ancestral que contém pesquisa/ e entrega-claude/ (funciona no checkout principal e em worktrees)
+        current = REPO_ROOT.resolve()
+        for parent in [current, *current.parents]:
+            if (parent / "pesquisa").is_dir() and (parent / "entrega-claude").is_dir():
+                return parent
+        if current.parent.name == "worktrees":
+            return current.parent.parent
+        return current.parent
+
+    @property
+    def laboratory_db_path(self) -> Path:
+        if self.laboratory_db_override is not None:
+            return self.laboratory_db_override
+        # Por padrão estrito, fica sempre dentro de data_dir do ambiente configurado.
+        # NUNCA aponta automaticamente para bases de outras frentes ou da L13 compartilhada.
+        return self.data_dir / "laboratorio.sqlite3"
 
     @property
     def is_loopback(self) -> bool:
@@ -175,6 +199,10 @@ def load_settings(env: Mapping[str, str] | None = None, config_file: Path | None
         raise ValueError("importacao.tamanho_maximo_video_mb deve ser positivo")
     frontend_dist = _resolve(env.get("ALTERLIFE_FRONTEND_DIST") or "frontend/dist", REPO_ROOT)
 
+    lab_db_env = env.get("ALTERLIFE_LABORATORY_DB")
+    lab_db_override = _resolve(lab_db_env, REPO_ROOT) if lab_db_env else None
+    ws_env = env.get("ALTERLIFE_WORKSPACE_ROOT")
+    ws_override = _resolve(ws_env, REPO_ROOT) if ws_env else None
     settings = Settings(
         data_dir=data_dir,
         import_roots=import_roots,
@@ -205,5 +233,7 @@ def load_settings(env: Mapping[str, str] | None = None, config_file: Path | None
         else "human",
         config_file=config_file,
         inspection_dir_override=_inspection_dir_override(env),
+        laboratory_db_override=lab_db_override,
+        workspace_root_override=ws_override,
     )
     return settings

@@ -35,6 +35,13 @@ export type Route =
       /** Fila do Flow: pacote de imagens e itens já escolhidos (“Gerar no Flow”). */
       packId?: string;
       itemCodes?: string[];
+    }
+  | {
+      page: "laboratory";
+      refCode?: string;
+      mechanismName?: string;
+      ideaId?: number;
+      subview?: "acervo" | "mecanismos" | "oficina";
     };
 
 const KINDS: EntityKindParam[] = ["character", "setting", "prop"];
@@ -101,6 +108,21 @@ export function parseHash(hash: string): Route {
   const prompts = new RegExp(`^#/projeto/(${UUID})/prompts(?:/(${UUID}))?$`).exec(hash);
   if (prompts?.[1]) return { page: "project", projectId: prompts[1], area: "prompts", blockId: prompts[2] };
   if (hash === "#/ambiente") return { page: "environment" };
+  const lab = new RegExp(`^#/laboratorio(?:\\?(.*))?$`).exec(hash);
+  if (lab) {
+    const params = new URLSearchParams(lab[1] ?? "");
+    const sub = params.get("aba");
+    const subview = sub === "acervo" || sub === "mecanismos" || sub === "oficina" ? sub : undefined;
+    const ideaRaw = Number(params.get("ideia"));
+    const ideaId = Number.isFinite(ideaRaw) && ideaRaw > 0 ? ideaRaw : undefined;
+    return {
+      page: "laboratory",
+      refCode: params.get("ref") ?? undefined,
+      mechanismName: params.get("mecanismo") ?? undefined,
+      ideaId,
+      subview,
+    };
+  }
   const novo = /^#\/novo(?:\?(.*))?$/.exec(hash);
   if (novo) {
     const params = new URLSearchParams(novo[1] ?? "");
@@ -155,6 +177,15 @@ export const paths = {
     if (options.packageId) params.set("pacote", options.packageId);
     const query = params.toString();
     return query ? `#/novo?${query}` : "#/novo";
+  },
+  laboratory: (options?: { refCode?: string; mechanismName?: string; ideaId?: number; subview?: "acervo" | "mecanismos" | "oficina" }) => {
+    const params = new URLSearchParams();
+    if (options?.refCode) params.set("ref", options.refCode);
+    if (options?.mechanismName) params.set("mecanismo", options.mechanismName);
+    if (options?.ideaId) params.set("ideia", String(options.ideaId));
+    if (options?.subview) params.set("aba", options.subview);
+    const q = params.toString();
+    return q ? `#/laboratorio?${q}` : "#/laboratorio";
   },
 };
 

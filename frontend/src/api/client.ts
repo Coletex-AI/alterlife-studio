@@ -1,5 +1,17 @@
 // Cliente da API local. Erros do servidor chegam como { detail: { code, message, ... } }.
 import type {
+  EstatisticasLaboratorio,
+  EvidenciaDetalhe,
+  ExercicioReutilizacaoIn,
+  ExercicioReutilizacaoView,
+  ExportarIdeiaAutoralOut,
+  FichaDramaticaView,
+  FichaPropostaIn,
+  MaterialLeituraRequest,
+  MaterialLeituraResponse,
+  MecanismoView,
+  ReferenciaDetalhe,
+  ReferenciaResumo,
   AdaptationOverview,
   AuthoredScriptProposeBody,
   AuthoredScriptView,
@@ -662,6 +674,43 @@ export const api = {
   /** Envia um vídeo do computador com progresso (ver uploadVideo). */
   uploadVideo: (file: File, options: VideoUploadOptions, onProgress: (fraction: number) => void, signal?: AbortSignal) =>
     uploadVideo(file, options, onProgress, signal),
+  // ------------------------------------------------------------------ Laboratório Narrativo
+  getLaboratoryStats: () => request<EstatisticasLaboratorio>("GET", "/api/laboratorio/estatisticas"),
+  listLaboratoryReferences: (params?: { estado?: string; com_ficha?: boolean; tipo_gancho?: string; busca?: string; limite?: number; offset?: number }) => {
+    const qs = new URLSearchParams();
+    if (params?.estado) qs.set("estado", params.estado);
+    if (params?.com_ficha !== undefined) qs.set("com_ficha", String(params.com_ficha));
+    if (params?.tipo_gancho) qs.set("tipo_gancho", params.tipo_gancho);
+    if (params?.busca) qs.set("busca", params.busca);
+    if (params?.limite) qs.set("limite", String(params.limite));
+    if (params?.offset) qs.set("offset", String(params.offset));
+    const q = qs.toString();
+    return request<ReferenciaResumo[]>("GET", `/api/laboratorio/referencias${q ? `?${q}` : ""}`);
+  },
+  getLaboratoryReference: (idOrCode: string | number) =>
+    request<ReferenciaDetalhe>("GET", `/api/laboratorio/referencias/${enc(String(idOrCode))}`),
+  getLaboratoryEvidence: (idOrCode: string | number) =>
+    request<EvidenciaDetalhe>("GET", `/api/laboratorio/referencias/${enc(String(idOrCode))}/evidencias`),
+  getLaboratoryFicha: (idOrCode: string | number) =>
+    request<FichaDramaticaView>("GET", `/api/laboratorio/referencias/${enc(String(idOrCode))}/ficha`),
+  listLaboratoryMechanisms: () => request<MecanismoView[]>("GET", "/api/laboratorio/mecanismos"),
+  getLaboratoryMechanism: (idOrName: string | number) =>
+    request<MecanismoView>("GET", `/api/laboratorio/mecanismos/${enc(String(idOrName))}`),
+  listLaboratoryIdeas: () => request<ExercicioReutilizacaoView[]>("GET", "/api/laboratorio/ideias"),
+  getLaboratoryIdea: (id: number) => request<ExercicioReutilizacaoView>("GET", `/api/laboratorio/ideias/${id}`),
+  createLaboratoryIdea: (data: ExercicioReutilizacaoIn) =>
+    request<ExercicioReutilizacaoView>("POST", "/api/laboratorio/ideias", data),
+  updateLaboratoryIdea: (id: number, data: ExercicioReutilizacaoIn) =>
+    request<ExercicioReutilizacaoView>("PUT", `/api/laboratorio/ideias/${id}`, data),
+  deleteLaboratoryIdea: (id: number) => request<{ ok: boolean }>("DELETE", `/api/laboratorio/ideias/${id}`),
+  exportLaboratoryIdeaScript: (id: number) =>
+    request<ExportarIdeiaAutoralOut>("GET", `/api/laboratorio/ideias/${id}/exportar-roteiro`),
+  applyLaboratoryIdeaToProject: (ideaId: number, projectId: string) =>
+    request<AuthoredScriptView>("POST", `/api/laboratorio/ideias/${ideaId}/aplicar-projeto?project_id=${enc(projectId)}`),
+  proposeLaboratoryFicha: (data: FichaPropostaIn) =>
+    request<FichaDramaticaView>("POST", "/api/laboratorio/fichas/proposta", data),
+  generateLaboratoryMaterial: (data: MaterialLeituraRequest) =>
+    request<MaterialLeituraResponse>("POST", "/api/laboratorio/material/gerar", data),
 };
 
 export interface VideoUploadOptions {
@@ -735,8 +784,9 @@ export const urls = {
       | "prompt-package.zip"
       | "relatorio-comparativo.md",
   ) => `/api/projects/${encodeURIComponent(projectId)}/exports/${file}`,
+  laboratoryFrame: (caminho: string, codigoRef?: string) =>
+    `/api/laboratorio/evidencias/frame?caminho=${encodeURIComponent(caminho)}${codigoRef ? `&codigo_ref=${encodeURIComponent(codigoRef)}` : ""}`,
 };
-
 export function errorMessage(error: unknown): string {
   if (error instanceof ApiError) return error.message;
   if (error instanceof Error) return error.message;
