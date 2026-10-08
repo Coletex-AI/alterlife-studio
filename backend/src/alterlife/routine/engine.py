@@ -1,0 +1,502 @@
+"""Motor da rotina por cena e por lote (v1). Ver ``alterlife.routine``.
+
+Cada etapa consulta o estado antes de agir (retomada sem reenvio) e grava o id do efeito logo depois dele:
+1. ``pacote`` — usa o pacote de vídeo atual da cena (no modo pedido) ou monta um pela Esteira (``exportar``) ou, se o
+   atual é de outro modo, pela exportação direta; qualquer outra pendência da Esteira é exceção (``esteira_pendente``);
+2. ``conferencia`` — texto exato, modo, quadro A, imagens do elenco, duração, linhas obrigatórias (package_check);
+   no modo ``ate_fila`` a rotina para aqui com ``pronto_para_fila``;
+3. ``fila`` — duração e custo pela tabela do modelo; teto de créditos (informado na chamada); uma fila aberta de
+   outro pacote é conflito; cria só se não houver a desta cena;
+4. ``leitura`` — espera a leitura sem envio da extensão e confere projeto do Flow, agente, custo e configurações;
+5. ``inicio`` — só com a leitura conferida e sem tentativa que possa ter gasto;
+6. ``acompanhamento`` — espera do provedor; ``uncertain`` → ``verify`` da MESMA tentativa (nunca reenvio);
+   ``not_located`` → exceção (ou ``allow_copy`` se a chamada permitir); falha/recusa → exceção (nada segue sozinho,
+   nem com "Não houve cobrança");
+7. ``resultado`` — alvo exato da tentativa (R1d) e material de revisão; desfecho ``revisao_pendente``.
+A rotina nunca aprova, rejeita nem decide uso provisório."""
+
+from __future__ import annotations
+
+import shutil
+import subprocess
+import time
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from ..analysis.visual import _ffprobe_for
+from ..domain.asset_queue import AssetRunView
+from ..domain.flow_capabilities import CAPABILITIES
+from ..domain.production import GenerationResultView
+from ..production.review_target import ReviewRefusal, ReviewTask, select_review_target
+from .client import ApiError, StudioApi
+from .frames import dense_review_material
+from .package_check import check_package
+from .records import Execution, RoutineFiles, utc_now
+from .review import VIDEO, ReviewStop, materialize
+
+TOLERANCE_US = 40_000  # mesma tolerância da linha do tempo para clipe mais curto que o bloco
+CURRENT_PACKAGE = {"pacote_pronto", "video_em_revisao", "video_provisorio", "video_validado"}
+
+
+class SceneTask(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    project_id: str
+    block_id: str
+    mode: Literal["ate_fila", "completo"] = "ate_fila"
+    export_model: str = "video-omni"
+    video_mode: Literal["Elementos", "Frames"] = "Elementos"
+    required_lines: list[str] = Field(default_factory=list)
+    max_credits: int | None = Field(
+        default=None, ge=0, description="Teto informado na chamada (obrigatório no completo)."
+    )
+    spent_credits: int = Field(default=0, ge=0, description="Já gastos (possíveis) antes desta cena.")
+    flow_project: str | None = Field(
+        default=None, description="Projeto do Flow esperado na leitura (completo)."
+    )
+    allow_copy: bool = Field(
+        default=False, description="Autoriza subir cópia de imagem não localizada (decisão do agente)."
+    )
+    actor: str = "rotina (Claude Code — agente)"
+
+
+@dataclass
+class RoutineConfig:
+    poll_s: float = 2.0
+    reading_timeout_s: float = 180.0
+    run_timeout_s: float = 40 * 60.0
+    max_verify: int = 3
+    verify_wait_s: float = 25.0
+    ffmpeg: str | None = None  # None: o do PATH
+    ffprobe: str | None = None
+
+
+class RoutineStop(Exception):
+    """Parada por exceção: volta ao agente com o motivo e os dados para decidir."""
+
+    def __init__(self, code: str, message: str, **data: Any) -> None:
+        super().__init__(message)
+        self.code, self.message, self.data = code, message, data
+
+
+@dataclass
+class SceneOutcome:
+    status: Literal["pronto_para_fila", "revisao_pendente", "excecao"]
+    block_id: str
+    execution_id: str
+    ids: dict = field(default_factory=dict)
+    exception: dict | None = None
+    package: dict | None = None
+    review: dict | None = None
+    possible_credits: int = 0
+
+    def as_dict(self) -> dict:
+        return dict(self.__dict__)
+
+
+def _capability(key: str):
+    cap = next((c for c in CAPABILITIES if c.key == key), None)
+    if cap is None or not cap.flow_label or not cap.costs_720p:
+        raise RoutineStop("modelo_desconhecido", f"modelo {key} sem rótulo/custos de vídeo na tabela")
+    return cap
+
+
+def choose_duration(cap, planned_us: int | None) -> tuple[int, int]:
+    """Menor duração do modelo que cobre o bloco (com a tolerância de 0,04 s) e o custo dela."""
+    if not planned_us:
+        raise RoutineStop("duracao_desconhecida", "o item do pacote não tem duração planejada")
+    costs = dict(cap.costs_720p)
+    for seconds in sorted(costs):
+        if seconds * 1_000_000 >= planned_us - TOLERANCE_US:
+            return seconds, costs[seconds]
+    raise RoutineStop(
+        "duracao_nao_cabe", f"{planned_us / 1e6:.3f} s não cabe em {max(costs)} s de {cap.flow_label}"
+    )
+
+
+class SceneRoutine:
+    def __init__(self, api: StudioApi, task: SceneTask, files: RoutineFiles, config: RoutineConfig | None = None,
+                 sleep: Callable[[float], None] = time.sleep, monotonic: Callable[[], float] = time.monotonic) -> None:  # fmt: skip
+        self.api, self.task, self.files = api, task, files
+        self.config = config or RoutineConfig()
+        self.sleep, self.monotonic = sleep, monotonic
+        self.state = files.load_scene(task.block_id)
+        self.execution = Execution(files, task.model_dump(mode="json"))
+        self.possible = 0
+
+    # ------------------------------------------------------------------ estado
+    def _save(self, **ids: Any) -> None:
+        self.state.update({k: v for k, v in ids.items()})
+        self.state["updated_at"] = utc_now()
+        self.files.save_scene(self.task.block_id, self.state)
+
+    def _ids(self) -> dict:
+        keys = ("export_id", "export_code", "item_code", "run_id", "attempt_id", "result_id")
+        return {k: self.state.get(k) for k in keys if self.state.get(k)}
+
+    # ------------------------------------------------------------------ execução
+    def run(self) -> SceneOutcome:
+        try:
+            report = self._package()
+            outcome = SceneOutcome("pronto_para_fila", self.task.block_id, self.execution.id, package=report)
+            if self.task.mode == "completo":
+                self._queue_and_watch(report)
+                outcome = SceneOutcome("revisao_pendente", self.task.block_id, self.execution.id, package=report,
+                                       review=self._review())  # fmt: skip
+        except RoutineStop as stop:
+            outcome = SceneOutcome("excecao", self.task.block_id, self.execution.id,
+                                   exception={"code": stop.code, "message": stop.message, "data": stop.data})  # fmt: skip
+        except ApiError as err:
+            outcome = SceneOutcome("excecao", self.task.block_id, self.execution.id,
+                                   exception={"code": "erro_api", "message": err.message,
+                                              "data": {"status": err.status, "api_code": err.code, "path": err.path}})  # fmt: skip
+        outcome.ids = self._ids()
+        outcome.possible_credits = self.possible
+        self.execution.finish(outcome.as_dict())
+        return outcome
+
+    # ------------------------------------------------------------------ 1–2. pacote e conferência
+    def _scene(self) -> dict:
+        pipe = self.api.pipeline(self.task.project_id)
+        scenes = [s for s in pipe["scenes"] if s["block_id"] == self.task.block_id]
+        if len(scenes) != 1:
+            raise RoutineStop(
+                "cena_inexistente", f"bloco {self.task.block_id} não está na Esteira do projeto"
+            )
+        return {**scenes[0], "_defaults": pipe.get("export_defaults") or {}}
+
+    def _current_exports(self) -> tuple[dict | None, dict | None]:
+        """(pacote de vídeo atual da cena no modo pedido, pacote atual em outro modo) — o mais recente de cada, só com o
+        item desta cena sem motivo de desatualização."""
+
+        def fresh(e: dict) -> bool:
+            return (e.get("media_kind") == "video" and not e.get("frame") and any(
+                i.get("block_id") == self.task.block_id and not i.get("stale_reason") for i in e.get("items", [])))  # fmt: skip
+
+        videos = sorted(
+            (e for e in self.api.exports(self.task.project_id) if fresh(e)), key=lambda e: e["created_at"]
+        )
+        same = [e for e in videos if e.get("video_mode") == self.task.video_mode]
+        other = [e for e in videos if e.get("video_mode") != self.task.video_mode]
+        return (same[-1] if same else None), (other[-1] if other else None)
+
+    def _package(self) -> dict:
+        with self.execution.step("pacote") as entry:
+            scene = self._scene()
+            current, other = self._current_exports()
+            nxt = scene.get("next") or {}
+            if current:  # pacote de vídeo da cena, no modo pedido, sem item desatualizado: reaproveita (não monta outro)
+                export_id, entry["result"] = current["id"], f"reutilizado (pacote {current['code']})"
+            elif nxt.get("kind") == "exportar":
+                bid = self.task.block_id
+                self.api.run_pipeline(self.task.project_id, {"block_ids": [bid], "expected": {bid: "exportar"},
+                                                             "export_model": self.task.export_model})  # fmt: skip
+                export_id = (self._scene().get("package") or {}).get("export_id")
+                entry["result"] = "montado pela Esteira (exportar)"
+            elif other is not None or scene.get("production") in CURRENT_PACKAGE:
+                # pacote atual em outro modo (ex.: Frames): exportação direta no modo pedido, com o roteiro aprovado
+                created = self.api.create_export(self.task.project_id, {
+                    "media_kind": "video", "video_mode": self.task.video_mode, "model": self.task.export_model,
+                    "block_ids": [self.task.block_id], "mode": scene["_defaults"].get("mode") or "adaptation"})  # fmt: skip
+                export_id = created["id"]
+                entry["result"] = f"montado direto (o atual era {other.get('video_mode') if other else '?'})"
+            else:
+                raise RoutineStop("esteira_pendente", nxt.get("label") or scene.get("blocker") or "cena sem pacote",
+                                  next=nxt, production=scene.get("production"), blocker=scene.get("blocker"))  # fmt: skip
+            if not export_id:
+                raise RoutineStop("pacote_ausente", "a Esteira não devolveu o pacote da cena")
+            if (
+                self.state.get("export_id") != export_id
+            ):  # pacote novo: a cadeia anterior não vale mais para ele
+                for key in ("run_id", "attempt_id", "result_id", "verifies", "copies"):
+                    self.state.pop(key, None)
+            zip_bytes = self.api.package_zip(export_id)
+            entry["ids"]["export_id"] = export_id
+        with self.execution.step("conferencia", export_id=export_id) as entry:
+            report = check_package(zip_bytes, self.task.block_id, video_mode=self.task.video_mode,
+                                   required_lines=tuple(self.task.required_lines))  # fmt: skip
+            path = self.files.package_text_path(report.export_code, report.item_code)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(report.text, encoding="utf-8")
+            self._save(export_id=report.export_id, export_code=report.export_code, item_code=report.item_code)
+            summary = {**report.summary(), "text_file": str(path)}
+            entry["ids"].update(export_code=report.export_code, item_code=report.item_code)
+            if report.problems:
+                raise RoutineStop("conferencia_divergente", "; ".join(report.problems), package=summary)
+            self._report = report
+        return summary
+
+    # ------------------------------------------------------------------ 3–6. fila
+    def _expected(self) -> dict:
+        report = self._report
+        cap = _capability(report.flow_model_key or self.task.export_model)
+        seconds, cost = choose_duration(cap, report.planned_duration_us)
+        return {"mode": "Vídeo", "video_mode": self.task.video_mode, "aspect": "9:16", "count": 1,
+                "model": cap.flow_label, "resolution": "720p", "duration_s": seconds, "cost_credits": cost}  # fmt: skip
+
+    def _our_item(self, run: dict) -> dict:
+        items = [i for i in run["items"] if i["item_code"] == self.state.get("item_code")]
+        if len(items) != 1:
+            raise RoutineStop("fila_inconsistente", f"a fila {run['id']} não tem exatamente um item da cena")
+        return items[0]
+
+    def _exclusive_item(self, run: dict) -> dict:
+        if len(run["items"]) != 1:
+            raise RoutineStop(
+                "fila_nao_exclusiva",
+                "a rotina da cena não inicia nem adota fila com outros itens",
+                run_id=run["id"],
+                item_codes=[i["item_code"] for i in run["items"]],
+            )
+        item = self._our_item(run)
+        if item.get("block_id") != self.task.block_id:
+            raise RoutineStop("fila_inconsistente", "o item da fila é de outra cena", run_id=run["id"])
+        return item
+
+    def _ceiling(self, cost: int) -> None:
+        if self.task.max_credits is None:
+            raise RoutineStop("teto_ausente", "o modo completo exige o teto de créditos na chamada")
+        if self.task.spent_credits + cost > self.task.max_credits:
+            raise RoutineStop("teto_creditos", f"{self.task.spent_credits} + {cost} passaria do teto {self.task.max_credits}",
+                              spent=self.task.spent_credits, cost=cost, max=self.task.max_credits)  # fmt: skip
+
+    def _queue_and_watch(self, report: dict) -> None:
+        if not self.task.flow_project:
+            raise RoutineStop("flow_project_ausente", "o modo completo exige o projeto do Flow esperado")
+        expected = self._expected()
+        with self.execution.step(
+            "fila", export_id=self.state["export_id"], item_code=self.state["item_code"]
+        ) as entry:
+            run = self._existing_run(expected)
+            if run is None:
+                self._ceiling(expected["cost_credits"])
+                run = self.api.create_queue(self.task.project_id, {
+                    "export_id": self.state["export_id"], "item_codes": [self.state["item_code"]], "max_attempts": 1,
+                    "expected": expected, "source": "scene_video"})  # fmt: skip
+                self._save(run_id=run["id"])
+                entry["result"] = "criada"
+            else:
+                entry["result"] = "retomada (fila já existente da cena)"
+            entry["ids"]["run_id"] = run["id"]
+        while True:
+            run = self.api.queue(self.state["run_id"])
+            item = self._our_item(run)
+            # Só inicia a fila pronta/pausada com o item esperando; em curso ou já terminada, só acompanha e avalia.
+            if run["status"] in ("ready", "paused") and item["state"] == "waiting":
+                self._start(run, expected)
+            if self._watch() == "done":
+                return
+            # not_located com cópia autorizada: volta ao início com leitura nova (a mesma fila)
+
+    def _existing_run(self, expected: dict) -> dict | None:
+        if self.state.get("run_id"):
+            run = self.api.queue(self.state["run_id"])
+            if run["export_id"] != self.state["export_id"]:
+                raise RoutineStop("fila_inconsistente", "a fila gravada é de outro pacote")
+            self._exclusive_item(run)
+            return run
+        runs = self.api.runs(self.task.project_id)
+        mine = [r for r in runs if r["export_id"] == self.state["export_id"] and r["status"] != "stopped"
+                and any(i["item_code"] == self.state["item_code"] for i in r["items"])]  # fmt: skip
+        if mine:  # a desta cena, criada antes de gravar o id (queda): adota a mais nova, não cria outra
+            self._exclusive_item(mine[0])
+            self._save(run_id=mine[0]["id"])
+            return mine[0]
+        busy = [r for r in runs if r["status"] in ("ready", "running", "paused")]
+        if busy:
+            raise RoutineStop("fila_ocupada", "há outra fila aberta no projeto", run_id=busy[0]["id"],
+                              export_code=busy[0].get("export_code"))  # fmt: skip
+        return None
+
+    def _start(self, run: dict, expected: dict) -> None:
+        item = self._exclusive_item(run)
+        if run["status"] not in ("ready", "paused") or item["state"] != "waiting":
+            raise RoutineStop("fila_parada", f"fila {run['status']}, item {item['state']}: decisão do agente",
+                              run_id=run["id"], pause_reason=run.get("pause_reason"), item=item.get("status_label"))  # fmt: skip
+        if any(a["may_have_spent"] for a in item["attempts"]):
+            raise RoutineStop("tentativa_com_gasto", "o item já tem tentativa que pode ter gasto: não reinicia sozinho",
+                              run_id=run["id"])  # fmt: skip
+        self._ceiling(expected["cost_credits"])
+        with self.execution.step("leitura", wait="leitura", run_id=run["id"]) as entry:
+            deadline = self.monotonic() + self.config.reading_timeout_s
+            while True:
+                run = self.api.queue(run["id"])
+                self._exclusive_item(run)  # a leitura atual também precisa continuar sendo só desta cena
+                seen = run.get("flow_seen") or {}
+                problems = self._reading_problems(seen, expected) if seen else ["sem leitura"]
+                if not problems:
+                    try:
+                        self.api.queue_action(run["id"], {"action": "start", "expected_revision": run["revision"],
+                                                          "confirm_spend": True, "flow_project": seen["flow_project"]})  # fmt: skip
+                        entry["result"] = "iniciada com a leitura conferida"
+                        break
+                    except ApiError as err:
+                        if err.code != "flow_not_seen":
+                            raise
+                elif seen and problems != ["sem leitura"] and seen.get("cost_credits") is not None:
+                    raise RoutineStop("leitura_divergente", "; ".join(problems), run_id=run["id"], seen=seen,
+                                      expected=expected)  # fmt: skip
+                if self.monotonic() > deadline:
+                    raise RoutineStop("leitura_ausente", "a extensão não leu a caixa do Flow a tempo (extensão online?)",
+                                      run_id=run["id"])  # fmt: skip
+                self.sleep(self.config.poll_s)
+
+    def _reading_problems(self, seen: dict, expected: dict) -> list[str]:
+        problems = []
+        if seen.get("flow_project") != self.task.flow_project:
+            problems.append(f"projeto do Flow {seen.get('flow_project')} ≠ {self.task.flow_project}")
+        if seen.get("agent_on"):
+            problems.append("agente do Flow ligado")
+        if seen.get("cost_credits") != expected["cost_credits"]:
+            problems.append(f"custo lido {seen.get('cost_credits')} ≠ {expected['cost_credits']}")
+        for key, value in (seen.get("settings") or seen.get("settings_seen") or {}).items():
+            if key in expected and expected[key] != value:
+                problems.append(f"{key}: lido {value} ≠ {expected[key]}")
+        return problems
+
+    def _watch(self) -> str:
+        with self.execution.step(
+            "acompanhamento", actor="provedor", wait="provedor", run_id=self.state["run_id"]
+        ) as entry:
+            deadline = self.monotonic() + self.config.run_timeout_s
+            while True:
+                run = self.api.queue(self.state["run_id"])
+                item = self._our_item(run)
+                last = item["attempts"][-1] if item["attempts"] else None
+                if last:
+                    if last["may_have_spent"] and self.state.get("charged_attempt") != last["id"]:
+                        self.possible += run["expected"].get("cost_credits") or 0
+                        self._save(charged_attempt=last["id"])
+                    self._save(attempt_id=last["id"])
+                    entry["ids"]["attempt_id"] = last["id"]
+                if run["status"] in (
+                    "done",
+                    "stopped",
+                    "paused",
+                ):  # a fila para sozinha em incerto/não localizada
+                    break
+                if self.monotonic() > deadline:
+                    raise RoutineStop("tempo_esgotado", "a fila não terminou a tempo", run_id=run["id"])
+                self.sleep(self.config.poll_s)
+            state = last["state"] if last else None
+            entry["result"] = state
+        if state == "done":
+            return "done"
+        if state == "uncertain":
+            return self._verify(run, item)
+        if state == "not_located":
+            return self._not_located(run, item)
+        raise RoutineStop("recusa" if state == "failed" else "tentativa_parada",
+                          (last or {}).get("message") or item.get("blocked_reason") or f"fila {run['status']}",
+                          run_id=run["id"], attempt_id=(last or {}).get("id"), state=state,
+                          may_have_spent=(last or {}).get("may_have_spent"))  # fmt: skip
+
+    def _verify(self, run: dict, item: dict) -> str:
+        done = int(self.state.get("verifies", 0))
+        if done >= self.config.max_verify:
+            raise RoutineStop("incerto", f"envio incerto depois de {done} procura(s) sem reenvio", run_id=run["id"],
+                              attempt_id=self.state.get("attempt_id"))  # fmt: skip
+        with self.execution.step(
+            "recuperacao", wait="recuperacao", run_id=run["id"], attempt_id=self.state.get("attempt_id")
+        ) as entry:
+            self.sleep(self.config.verify_wait_s)
+            run = self.api.queue(run["id"])
+            item = self._our_item(run)
+            if "verify" not in item.get("actions", []):
+                raise RoutineStop(
+                    "incerto", "envio incerto sem a ação de procura disponível", run_id=run["id"]
+                )
+            self.api.item_action(
+                run["id"], item["id"], {"action": "verify", "expected_revision": run["revision"]}
+            )
+            self._save(verifies=done + 1)
+            entry["result"] = f"procura {done + 1} do mesmo envio (sem reenvio)"
+        return self._watch()
+
+    def _not_located(self, run: dict, item: dict) -> str:
+        miss = (item.get("recovery") or {}).get("not_located") or {}
+        if not self.task.allow_copy:
+            raise RoutineStop("imagem_nao_localizada", item.get("blocked_reason") or "imagem não localizada no Flow",
+                              run_id=run["id"], entity=miss.get("entity_name"), index=miss.get("index"),
+                              reason=miss.get("reason"), actions=item.get("actions"))  # fmt: skip
+        copies = int(self.state.get("copies", 0))
+        if copies >= 6:
+            raise RoutineStop(
+                "imagem_nao_localizada", "cópias demais autorizadas nesta cena", run_id=run["id"]
+            )
+        with self.execution.step("recuperacao", wait="recuperacao", run_id=run["id"]) as entry:
+            self.api.item_action(run["id"], item["id"], {"action": "allow_copy", "expected_revision": run["revision"],
+                                                          "index": miss.get("index")})  # fmt: skip
+            self._save(copies=copies + 1)
+            entry["result"] = f"cópia autorizada de {miss.get('entity_name')} (índice {miss.get('index')})"
+        return "again"
+
+    # ------------------------------------------------------------------ 7. resultado exato
+    def _review(self) -> dict:
+        with self.execution.step(
+            "resultado", run_id=self.state["run_id"], attempt_id=self.state.get("attempt_id")
+        ) as entry:
+            run = AssetRunView.model_validate(self.api.queue(self.state["run_id"]))
+            results = [GenerationResultView.model_validate(r) for r in self.api.results(self.task.project_id)]
+            item = next(i for i in run.items if i.item_code == self.state["item_code"])
+            task = ReviewTask(task_id=f"rotina:{self.task.project_id}:{self.task.block_id}:{self.state['attempt_id']}",
+                              project_id=self.task.project_id, run_id=run.id, export_id=run.export_id,
+                              export_code=run.export_code, item_code=self.state["item_code"],
+                              block_id=item.block_id or "", attempt_id=self.state["attempt_id"])  # fmt: skip
+            target = select_review_target(task, run, results)
+            if isinstance(target, ReviewRefusal):
+                raise RoutineStop(
+                    "alvo_recusado", target.message, refusal=target.code, attempt_id=task.attempt_id
+                )
+            try:
+                material = materialize(self.api, target, self.files.review_root, created_by=self.task.actor,
+                                       now=datetime.now(UTC).isoformat())  # fmt: skip
+            except ReviewStop as stop:
+                raise RoutineStop(
+                    stop.code, stop.message, folder=stop.path, result_id=target.result_id
+                ) from None
+            self._save(result_id=target.result_id)
+            entry["ids"]["result_id"] = target.result_id
+            entry["result"] = "releitura" if material.reread else "material publicado"
+        return {"result_id": target.result_id, "sha256": target.sha256, "folder": material.folder,
+                "reread": material.reread, "folha_densa": self._dense_sheet(Path(material.folder)),
+                "note": "revisão e decisão ficam com o agente ou Coletex"}  # fmt: skip
+
+    def _dense_sheet(self, folder: Path) -> dict:
+        """Folha densa (0,2 s, com tempo) e lista de 6 itens ao lado do vídeo exato. Falha vira aviso: o material
+        já está publicado e a revisão continua obrigatória (ver dramatika-revisao-de-cena)."""
+        ffmpeg = self.config.ffmpeg or shutil.which("ffmpeg")
+        if not ffmpeg or not (Path(ffmpeg).is_file() or shutil.which(ffmpeg)):
+            return {"erro": "FFmpeg não encontrado: gere a folha densa à mão antes de revisar"}
+        ffprobe = self.config.ffprobe or _ffprobe_for(ffmpeg)
+        if not ffprobe:
+            return {"erro": "ffprobe não encontrado: gere a folha densa à mão antes de revisar"}
+        try:
+            dense = dense_review_material(folder / VIDEO, folder, scene=self.state["item_code"], ffmpeg=ffmpeg,
+                                          ffprobe=ffprobe)  # fmt: skip
+        except (OSError, subprocess.SubprocessError) as exc:
+            return {"erro": f"folha densa não gerada: {exc}"[:300]}
+        return {"folha": str(dense.dense_path), "visao_geral": str(dense.overview_path), "lista": str(dense.checklist_path),
+                "quadros": dense.frames, "tempo_nos_quadros": dense.timestamps}  # fmt: skip
+
+
+def run_scene(api: StudioApi, task: SceneTask, files: RoutineFiles, **kw: Any) -> SceneOutcome:
+    return SceneRoutine(api, task, files, **kw).run()
+
+
+def run_batch(api: StudioApi, tasks: list[SceneTask], files: RoutineFiles, **kw: Any) -> list[SceneOutcome]:
+    """Cenas em sequência; o gasto possível de cada cena soma no teto das seguintes; para na primeira exceção."""
+    outcomes: list[SceneOutcome] = []
+    spent = tasks[0].spent_credits if tasks else 0
+    for task in tasks:
+        outcome = run_scene(api, task.model_copy(update={"spent_credits": spent}), files, **kw)
+        outcomes.append(outcome)
+        spent += outcome.possible_credits
+        if outcome.status == "excecao":
+            break
+    return outcomes

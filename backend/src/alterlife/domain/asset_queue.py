@@ -171,6 +171,10 @@ class AssetItemAction(BaseModel):
 
 class AssetResultView(BaseModel):
     file_name: str | None
+    result_id: str | None = Field(
+        default=None,
+        description="Resultado importado desta opção (vínculo gravado na entrega); None = ainda não importada.",
+    )
     edit_id: str | None = Field(
         description="Id do editor (/edit/<id>): abre o histórico; não identifica a versão."
     )
