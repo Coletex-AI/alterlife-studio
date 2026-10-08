@@ -559,18 +559,36 @@ volta o que você gerou. A fila automática de imagens pela extensão está na s
    aprove de novo antes do pacote. Uma escolha existente (sua, mesmo “só o Quadro A”, ou da própria regra) nunca é
    trocada. “Só o Quadro A” vale como escolha quando é gravado na cena (lista vazia em
    `PUT /api/prompts/{id}/video-references`, mesmo numa cena ainda sem escolha).
-6. **Conferir o pacote de vídeo antes de enviar.** `GET /api/flow-exports/{id}/check` (opcional `item_code` e
+6. **Conferir o pacote antes de enviar.** `GET /api/flow-exports/{id}/check` (opcional `item_code` e
    `video_mode`) confere o texto exato do zip contra o roteiro aprovado: identidade dos essenciais, Ação, Câmera,
    Continuidade, Falas e duração planejada; modo; imagens esperadas × anexadas (ids e SHA-256, inclusive o arquivo no
    zip); limite do modelo; escolha das imagens; duração que cabe (até 40 ms acima do máximo do modelo cabe, pela
-   tolerância da linha do tempo); aprovação em dia. Cada item volta `ok`, `falta` ou `diverge`, com o trecho esperado e
-   o encontrado. Só leitura. **Cena com personagens indo só com o Quadro A sem escolha gravada é `diverge`** (lição da
-   humanização da C11).
+   tolerância da linha do tempo); aprovação em dia; a linha INPUTS × anexos (`inputs:ordem`) e base × variante na
+   Identidade (`identidade:contradicao`). Desde a F2-25 vale também para o pacote de **imagem e de quadro** (texto,
+   aprovação, essenciais, Continuidade, INPUTS, base × variante e as imagens do zip). Cada item volta `ok`, `falta` ou
+   `diverge`, com o trecho esperado e o encontrado. Só leitura. **Cena com personagens indo só com o Quadro A sem
+   escolha gravada é `diverge`** (lição da humanização da C11).
+   - **Linha INPUTS (F2-25).** O Estúdio escreve, logo depois do título (e da abertura de Elementos ou do quadro
+     final), `INPUTS (imagens anexadas, nesta ordem): Imagem 1: …; Imagem 2: …`, pela ordem real dos anexos daquele
+     pacote: no quadro, os personagens, o cenário e os objetos; no vídeo, o quadro inicial primeiro. Frases com
+     “Imagem N” (ou “a segunda imagem”) escritas à mão no roteiro saem do texto do pacote, com a transformação
+     listada e um aviso; o roteiro aprovado não muda. No pacote de imagem sai também texto de clipe (“do começo ao fim
+     do clipe”). Lição do quadro A da C03 do ep. 4, em que a foto do Limão virou “o quadro inicial”.
+   - **Base × variante.** Cenário com variante: a Identidade usa **só a descrição da variante** (escreva-a completa);
+     personagem e objeto: base + variante, marcada “a variante substitui o que contradiz a base”. Roteiros escritos
+     antes da F2-25 seguem a regra nova ao atualizar o roteiro (refresh), se a Identidade não foi editada à mão; a
+     conferência aponta `diverge`/`falta` até lá.
+   - **Cenário vazio.** A descrição do cenário é escrita para a imagem VAZIA da Biblioteca (“Sem personagens, sem
+     pessoas…, cenário vazio.”). No texto da CENA (quadro, imagem e vídeo) essas orações saem da Identidade do cenário
+     (no roteiro gerado e, para roteiros antigos, no pacote, com a transformação listada); na imagem do item da
+     Biblioteca elas continuam. Se sobrar alguma, a conferência dá `identidade:cenario-vazio` = `diverge`.
 7. **Rotina por cena** (`python -m alterlife.routine`, instância de agente 8799). Em Elementos, numa cena sem escolha
    das imagens do vídeo, com o roteiro aprovado e escolha padrão disponível, aplica a escolha padrão (modelo da tarefa)
    e aprova só essa revisão, como agente, pelo conjunto; nunca troca uma escolha existente. A fila só é criada com a
    conferência acima em `ok` e com as linhas pedidas em `--linha` presentes no texto exato; senão, exceção com os itens
-   `falta`/`diverge`.
+   `falta`/`diverge`. Cena que ainda espera o Quadro A: a rotina monta o pacote do quadro pela Esteira, se faltar
+   (nada é gerado), e o confere pela mesma conferência antes da fila do quadro — `conferencia_quadro_divergente` ou,
+   conferido, `quadro_a_pendente` (a rotina não cria a fila do quadro).
 8. **Travas de identidade antes do vídeo (F2-24).** Lição do ep. 4: quadro A com personagem diferente da referência,
    quadro rejeitado enviado e quadro rejeitado reaprovado por outro agente.
    - **Conferência de identidade:** aprovar (ou usar em provisório) uma imagem de cena exige, para **cada personagem

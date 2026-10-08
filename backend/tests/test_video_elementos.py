@@ -182,11 +182,15 @@ def test_pacote_em_elementos_fixa_o_quadro_aprovado_e_traz_a_abertura(settings, 
     assert item["reference_versions"] == []
     assert item["text_changes"][0].startswith("Abertura de Elementos")
     # D7: o texto aprovado tinha a declaração de apoio do 6 verde (imagem que não vai anexada): só ela sai, registrada;
-    # todo o resto (identidade, aparência, ação, câmera, falas, duração) continua, na mesma ordem.
+    # todo o resto (identidade, aparência, ação, câmera, falas, duração) continua, na mesma ordem, depois da linha INPUTS
+    # do Estúdio (F2-25: só o quadro inicial vai anexado).
     approved = prompt.text.split("\n")[1:]
     removed = [line for line in approved if line.startswith("Imagem de apoio de ")]
     assert removed and any("Retirada" in c and removed[0] in c for c in item["text_changes"])
-    assert rest.split("\n")[1:] == [line for line in approved if line not in removed]
+    assert rest.split("\n")[1] == (
+        "INPUTS (imagens anexadas, nesta ordem): Imagem 1: quadro inicial (cenário, enquadramento e posições)."
+    )
+    assert rest.split("\n")[2:] == [line for line in approved if line not in removed]
 
 
 def test_d7_retira_so_a_declaracao_de_apoio_de_imagem_que_nao_vai():
@@ -233,9 +237,16 @@ def test_frames_fixa_inicio_e_fim_e_texto_sem_abertura(settings, db, store, pilo
                     block_ids=[prompt.block_id])  # fmt: skip
     item = video["items"][0]
     assert video["video_mode"] == "Frames" and [p["role"] for p in item["pinned_frames"]] == ["inicio", "fim"]
-    assert (
-        ELEMENTS_FROM_START not in item["text"] and item["text"] == prompt.text and item["text_changes"] == []
-    )
+    title, _, rest = prompt.text.partition("\n")
+    assert ELEMENTS_FROM_START not in item["text"] and item["text"] == "\n".join([
+        title,
+        "INPUTS (imagens anexadas, nesta ordem): Imagem 1: quadro inicial aprovado (como a cena começa); Imagem 2: "
+        "quadro final aprovado (como a cena termina).",
+        rest,
+    ])  # fmt: skip
+    assert item["text_changes"] == [
+        "Linha INPUTS escrita pelo Estúdio pela ordem real dos anexos deste pacote, logo depois da abertura."
+    ]
 
 
 def test_excesso_de_imagens_pede_escolha_e_nada_sai_sozinho(settings, db, store, piloto, monkeypatch):  # noqa: F811

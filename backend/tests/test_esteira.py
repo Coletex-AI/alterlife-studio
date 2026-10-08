@@ -160,8 +160,12 @@ def test_percurso_da_leitura_ao_pacote_sem_aprovacao_repetida(settings, db, stor
 
     removed = [quoted(c) for c in item["text_changes"] if c.startswith("Retirada")]
     added = [quoted(c) for c in item["text_changes"] if c.startswith("Acrescentada")]
+    # F2-25: a linha INPUTS do Estúdio (pela ordem dos anexos) entra logo depois da abertura, registrada.
+    inputs = archive.read(text).decode("utf-8").split("\n")[2]
+    assert inputs.startswith("INPUTS (imagens anexadas, nesta ordem): Imagem 1: quadro inicial")
+    assert any(c.startswith("Linha INPUTS escrita pelo Estúdio") for c in item["text_changes"])
     lines = prompt["text"].split("\n")
-    expected = [lines[0], ELEMENTS_FROM_START, *added, *[line for line in lines[1:] if line not in removed]]
+    expected = [lines[0], ELEMENTS_FROM_START, inputs, *added, *[line for line in lines[1:] if line not in removed]]
     assert archive.read(text) == ("\n".join(expected) + "\n").encode()
 
     # Nada a executar de novo e nenhuma aprovação repetida.

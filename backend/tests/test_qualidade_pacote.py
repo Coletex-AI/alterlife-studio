@@ -277,9 +277,6 @@ def test_conferencia_frames_x_elementos(settings, db, store, piloto):  # noqa: F
     assert entries["modo"]["status"] == "diverge" and entries["modo"]["expected"] == "Frames"
     old = _entries(client.get(f"/api/flow-exports/{frames['id']}/check").json())  # o de Frames foi substituído
     assert old["substituido"]["status"] == "diverge" and old["substituido"]["found"] == f"substituído por {elements['code']}"
-    image = _export(client, piloto, media_kind="image", block_ids=[prompt.block_id])
-    refused = client.get(f"/api/flow-exports/{image['id']}/check")
-    assert refused.status_code == 422 and refused.json()["detail"]["code"] == "package_check_video_only"
 
 
 def test_conferencia_aponta_cena_sem_escolha_e_quadro_que_mudou(settings, db, store, piloto):  # noqa: F811

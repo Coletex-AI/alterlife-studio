@@ -57,7 +57,7 @@ from ..domain.flow_queue import (
     RunView,
 )
 from ..domain.models import ReviewState
-from ..domain.production import FlowExportCreate
+from ..domain.production import ExportedReference, FlowExportCreate
 from ..domain.prompts import PromptDependencies, PromptFields
 from ..library.images import inspect_image
 from ..projects.service import resolve_file
@@ -540,8 +540,10 @@ def _revalidate(
     if stale:
         return f"{stale} O pedido antigo não é adaptado: crie uma fila nova com o prompt aprovado.", []
     prompt = prompt_view_in(conn, export_item["prompt_id"])
-    # A fila é de imagens: o texto exportado (e enviado) é o texto para imagem do prompt.
-    if hashlib.sha256(prompt.image_text.encode("utf-8")).hexdigest() != export_item["prompt_text_sha256"]:
+    # A fila é de imagens: o texto exportado (e enviado) é o texto para imagem do prompt, como o pacote o escreve (linha
+    # INPUTS pela ordem dos anexos, F2-25).
+    text = _package_text(prompt.image_text, prompt.dependencies, export_item)
+    if hashlib.sha256(text.encode("utf-8")).hexdigest() != export_item["prompt_text_sha256"]:
         return "O texto do prompt mudou depois da exportação. Crie uma fila nova com o prompt aprovado.", []
     refs, problems, _ = _references(conn, store, run["project_id"], prompt)
     exported = [(r["reference_id"], r["reference_revision"], r["sha256"]) for r in
@@ -549,6 +551,11 @@ def _revalidate(
     if [(r.reference_id, r.reference_revision, r.sha256) for r in refs] != exported:
         problems.append("As referências do prompt mudaram depois da exportação. Crie uma fila nova.")
     return (" ".join(problems) or None), refs
+
+
+def _package_text(image_text: str, deps: PromptDependencies, export_item: sqlite3.Row) -> str:
+    refs = [ExportedReference(**r) for r in json.loads(export_item["reference_versions_json"])]
+    return flow.item_text(image_text, deps, [], refs, video_mode=None, frame=None, still=True)[0]
 
 
 def _task(conn: sqlite3.Connection, attempt: sqlite3.Row) -> BridgeTask:
@@ -562,8 +569,10 @@ def _task(conn: sqlite3.Connection, attempt: sqlite3.Row) -> BridgeTask:
     snapshot = json.loads(prompt_text["snapshot_json"])
     fields, deps = PromptFields(**snapshot["fields"]), PromptDependencies(**snapshot["dependencies"])
     # Mesmo texto da exportação de imagem (sem câmera nem falas), na revisão exata do pedido.
-    text = assemble_for(
-        fields, deps, mode="image", essentials=essential_lines(deps, fields), notes=support_lines(deps)
+    text = _package_text(
+        assemble_for(fields, deps, mode="image", essentials=essential_lines(deps, fields), notes=support_lines(deps)),
+        deps,
+        export_item,
     )
     refs = [QueueReference(**r) for r in json.loads(attempt["references_json"])]
     return BridgeTask(
@@ -749,7 +758,8 @@ def next_action(db: Database, store: MediaStore, link_id: str) -> NextAction:
                 "SELECT COALESCE(MAX(number), 0) + 1 FROM flow_attempts WHERE run_item_id = ?", (item["id"],)
             ).fetchone()[0]
             export_item = flow._item(conn, item["export_id"], item["item_code"])
-            text = prompt_view_in(conn, export_item["prompt_id"]).image_text
+            prompt = prompt_view_in(conn, export_item["prompt_id"])
+            text = _package_text(prompt.image_text, prompt.dependencies, export_item)
             attempt_id = str(uuid.uuid4())
             conn.execute(
                 "INSERT INTO flow_attempts (id, run_item_id, number, state, prompt_text_sha256, prompt_key, "

@@ -23,6 +23,7 @@ from alterlife.domain.models import Decision, SubjectType
 from alterlife.domain.prompts import PromptFieldsPatch
 from alterlife.library.service import attach_reference, record_library_decision, upload_reference_image
 from alterlife.production.queue import classify_candidates, prompt_key
+from alterlife.prompts.package_text import INPUTS_PREFIX
 from alterlife.prompts.service import get_prompt, update_prompt
 from test_biblioteca import png
 from test_prompts import _criar_aprovado, _entidade, piloto  # noqa: F401 - fixture
@@ -481,8 +482,11 @@ def test_fila_completa_com_referencias_certas_nomes_e_aprovacao_humana(cena, db)
     assert task["action"] == "send"
     t1 = task["task"]
     prompt = get_prompt(db, p1.id)
-    # Fila de imagens: o texto para imagem do prompt (sem câmera nem falas); multilinha = um item só, texto exato.
-    assert t1["text"] == prompt.image_text and "\n" in t1["text"]
+    # Fila de imagens: o texto para imagem do prompt (sem câmera nem falas), com a linha INPUTS do pacote pela ordem dos
+    # anexos (F2-25) logo depois do título; multilinha = um item só, texto exato.
+    lines = t1["text"].split("\n")
+    assert lines[1].startswith(INPUTS_PREFIX + " Imagem 1: apoio de identidade de 6 verde") and "Imagem 2:" in lines[1]
+    assert "\n".join([lines[0], *lines[2:]]) == prompt.image_text
     assert "Câmera" not in t1["text"] and "Falas (pt-BR)" not in t1["text"]
     assert "AL-" not in t1["text"] and t1["export_code"] not in t1["text"]  # identificador fica fora do texto
     assert t1["file_stem"] == f"AL-{run['export_code']}-B01_tentativa1"

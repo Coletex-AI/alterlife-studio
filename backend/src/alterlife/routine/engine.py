@@ -6,7 +6,10 @@ Cada etapa consulta o estado antes de agir (retomada sem reenvio) e grava o id d
    SÓ a revisão nova, pelo conjunto (o serviço e o ator da aprovação dos textos pela Esteira, ``aprovar_conjunto``).
    Uma escolha existente (de pessoa, mesmo “só o Quadro A”, ou da regra) nunca é trocada; o motivo fica no passo;
 1. ``pacote`` — usa o pacote de vídeo atual da cena (no modo pedido) ou monta um pela Esteira (``exportar``) ou, se o
-   atual é de outro modo, pela exportação direta; qualquer outra pendência da Esteira é exceção (``esteira_pendente``);
+   atual é de outro modo, pela exportação direta; qualquer outra pendência da Esteira é exceção (``esteira_pendente``).
+   Cena que espera o Quadro A (F2-25): monta o pacote do quadro pela Esteira se faltar (``exportar_quadro``, nada é
+   gerado) e o confere pela mesma conferência do produto ANTES da fila do quadro (``conferencia_quadro``):
+   ``conferencia_quadro_divergente`` ou, conferido, ``quadro_a_pendente`` (a rotina não cria a fila do quadro);
 1b. ``quadro_a`` (F2-24) — o quadro fixado no item (Quadro A; em Frames, também o B) precisa estar aprovado AGORA
    (``quadro_a_nao_aprovado``: rejeitado, substituído, de volta à revisão ou outro aprovado depois) e com a conferência
    de identidade de cada personagem do elenco registrada, toda ok (``identidade_nao_conferida``). Nada vai à fila antes;
@@ -268,6 +271,7 @@ class SceneRoutine:
             scene = self._scene()
             current, other = self._current_exports()
             nxt = scene.get("next") or {}
+            waiting_frame = False
             if current:  # pacote de vídeo da cena, no modo pedido, sem item desatualizado: reaproveita (não monta outro)
                 export_id, entry["result"] = current["id"], f"reutilizado (pacote {current['code']})"
             elif nxt.get("kind") == "exportar":
@@ -283,50 +287,96 @@ class SceneRoutine:
                     "block_ids": [self.task.block_id], "mode": scene["_defaults"].get("mode") or "adaptation"})  # fmt: skip
                 export_id = created["id"]
                 entry["result"] = f"montado direto (o atual era {other.get('video_mode') if other else '?'})"
+            elif nxt.get("kind") == "exportar_quadro" or scene.get("production") == "aguarda_quadro":
+                export_id, waiting_frame = None, True
+                entry["result"] = "a cena espera o Quadro A: confere o pacote do quadro antes da fila dele"
             else:
                 raise RoutineStop("esteira_pendente", nxt.get("label") or scene.get("blocker") or "cena sem pacote",
                                   next=nxt, production=scene.get("production"), blocker=scene.get("blocker"))  # fmt: skip
-            if not export_id:
-                raise RoutineStop("pacote_ausente", "a Esteira não devolveu o pacote da cena")
-            if (
-                self.state.get("export_id") != export_id
-            ):  # pacote novo: a cadeia anterior não vale mais para ele
-                for key in ("run_id", "attempt_id", "result_id", "verifies", "copies"):
-                    self.state.pop(key, None)
-            entry["ids"]["export_id"] = export_id
-            export = next((e for e in self.api.exports(self.task.project_id) if e["id"] == export_id), None)
-            items = [i for i in (export or {}).get("items", []) if i.get("block_id") == self.task.block_id]
-            if export is None or len(items) != 1:
-                raise RoutineStop("pacote_inconsistente", f"o pacote {export_id} não tem exatamente um item desta cena",
-                                  export_id=export_id, items=len(items))  # fmt: skip
-            item = items[0]
-            entry["ids"].update(export_code=export["code"], item_code=item["code"])
+            if not waiting_frame:
+                if not export_id:
+                    raise RoutineStop("pacote_ausente", "a Esteira não devolveu o pacote da cena")
+                if (
+                    self.state.get("export_id") != export_id
+                ):  # pacote novo: a cadeia anterior não vale mais para ele
+                    for key in ("run_id", "attempt_id", "result_id", "verifies", "copies"):
+                        self.state.pop(key, None)
+                entry["ids"]["export_id"] = export_id
+                export = next((e for e in self.api.exports(self.task.project_id) if e["id"] == export_id), None)
+                items = [i for i in (export or {}).get("items", []) if i.get("block_id") == self.task.block_id]
+                if export is None or len(items) != 1:
+                    raise RoutineStop("pacote_inconsistente",
+                                      f"o pacote {export_id} não tem exatamente um item desta cena",
+                                      export_id=export_id, items=len(items))  # fmt: skip
+                item = items[0]
+                entry["ids"].update(export_code=export["code"], item_code=item["code"])
+        if waiting_frame:
+            self._frame_package(nxt)
         with self.execution.step("quadro_a", export_id=export_id, item_code=item["code"]) as entry:
             entry["result"] = self._frame_gate(item, entry)
-        with self.execution.step("conferencia", export_id=export_id, item_code=item["code"]) as entry:
-            check = self.api.check_export(export_id, item["code"], self.task.video_mode)
+        summary = self._confer(export, item, step="conferencia", stop="conferencia_divergente",
+                               video_mode=self.task.video_mode, required=self.task.required_lines)  # fmt: skip
+        self._model_key = (export.get("flow_model") or {}).get("key")
+        self._planned_us = item["planned_duration_us"]
+        return summary
+
+    def _confer(self, export: dict, item: dict, *, step: str, stop: str, video_mode: str | None,
+                required: list[str]) -> dict:  # fmt: skip
+        """Conferência do produto (``GET /api/flow-exports/{id}/check``) pelo texto exato do zip: segue só com ``ok``;
+        senão, ``RoutineStop(stop)`` com os itens ``falta``/``diverge``. O texto exato fica gravado ao lado."""
+        with self.execution.step(step, export_id=export["id"], item_code=item["code"]) as entry:
+            check = self.api.check_export(export["id"], item["code"], video_mode)
             text = item["text"]  # o texto exato do zip quando a conferência dá "texto" ok
             path = self.files.package_text_path(export["code"], item["code"])
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(text, encoding="utf-8")
-            self._save(export_id=export_id, export_code=export["code"], item_code=item["code"])
+            if video_mode is not None:  # o estado da cena segue o pacote de vídeo; o do quadro não entra nele
+                self._save(export_id=export["id"], export_code=export["code"], item_code=item["code"])
             wrong = [e for c in check["items"] for e in c["entries"] if e["status"] != "ok"]
             problems = [f"arquivo do pacote: {check['package_file']}"] if check["package_file"] != "ok" else []  # fmt: skip
             problems += [f"{e['label']} ({e['status']})" + (f": {e['detail']}" if e.get("detail") else "") for e in wrong]  # fmt: skip
-            problems += [f"linha obrigatória ausente do texto exato: {line!r}"
-                         for line in self.task.required_lines if line not in text]  # fmt: skip
-            summary = {"export_id": export_id, "export_code": export["code"], "item_code": item["code"],
+            problems += [f"linha obrigatória ausente do texto exato: {line!r}" for line in required if line not in text]
+            summary = {"export_id": export["id"], "export_code": export["code"], "item_code": item["code"],
                        "prompt_revision": item["prompt_revision"], "planned_duration_us": item["planned_duration_us"],
                        "reference_mode": item.get("reference_mode"), "video_mode": check["video_mode"],
                        "check_status": check["status"], "text_sha256": hashlib.sha256(text.encode("utf-8")).hexdigest(),
                        "warnings": [w for c in check["items"] for w in c["warnings"]], "text_file": str(path)}  # fmt: skip
+            entry["result"] = check["status"]
             if problems:
-                raise RoutineStop("conferencia_divergente", "; ".join(problems), package=summary,
+                raise RoutineStop(stop, "; ".join(problems), package=summary,
                                   itens=[{k: e.get(k) for k in ("key", "label", "status", "expected", "found", "detail")}
                                          for e in wrong])  # fmt: skip
-            self._model_key = (export.get("flow_model") or {}).get("key")
-            self._planned_us = item["planned_duration_us"]
         return summary
+
+    def _frame_package(self, nxt: dict) -> None:
+        """A cena espera o Quadro A (F2-25): monta o pacote do quadro pela Esteira, se faltar (``exportar_quadro``; nada é
+        gerado), e o confere como o de vídeo, ANTES da fila do quadro. Divergência → ``conferencia_quadro_divergente``;
+        conferido → ``quadro_a_pendente`` (a rotina não cria a fila do quadro: gere-o e aprove na tela da cena)."""
+        with self.execution.step("pacote_quadro") as entry:
+            bid = self.task.block_id
+            if nxt.get("kind") == "exportar_quadro":
+                self.api.run_pipeline(self.task.project_id, {"block_ids": [bid], "expected": {bid: "exportar_quadro"}})
+                entry["result"] = "montado pela Esteira (exportar_quadro)"
+            frames = sorted(
+                (e for e in self.api.exports(self.task.project_id)
+                 if e.get("media_kind") == "image" and e.get("frame") == "inicio" and not e.get("superseded_by")
+                 and any(i.get("block_id") == bid and not i.get("stale_reason") for i in e.get("items", []))),
+                key=lambda e: e["created_at"],
+            )  # fmt: skip
+            if not frames:
+                raise RoutineStop("pacote_ausente", "a cena espera o Quadro A, mas não há pacote do quadro em dia")
+            export = frames[-1]
+            item = next(i for i in export["items"] if i.get("block_id") == bid)
+            entry["ids"].update(export_id=export["id"], export_code=export["code"], item_code=item["code"])
+            entry["result"] = entry["result"] or f"pacote do quadro {export['code']} (já montado)"
+        summary = self._confer(export, item, step="conferencia_quadro", stop="conferencia_quadro_divergente",
+                               video_mode=None, required=[])  # fmt: skip
+        raise RoutineStop(
+            "quadro_a_pendente",
+            f"pacote do Quadro A {export['code']}/{item['code']} conferido (ok): gere o quadro pela fila do quadro e "
+            "aprove na tela da cena; depois a rotina segue para o vídeo (nada foi gerado)",
+            package=summary,
+        )
 
     def _frame_gate(self, item: dict, entry: dict) -> str:
         """F2-24: o vídeo só segue com o quadro fixado aprovado AGORA e com a identidade de cada personagem do elenco
