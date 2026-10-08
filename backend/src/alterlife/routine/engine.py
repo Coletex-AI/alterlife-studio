@@ -17,22 +17,27 @@ A rotina nunca aprova, rejeita nem decide uso provisório."""
 
 from __future__ import annotations
 
+import shutil
+import subprocess
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from ..analysis.visual import _ffprobe_for
 from ..domain.asset_queue import AssetRunView
 from ..domain.flow_capabilities import CAPABILITIES
 from ..domain.production import GenerationResultView
 from ..production.review_target import ReviewRefusal, ReviewTask, select_review_target
 from .client import ApiError, StudioApi
+from .frames import dense_review_material
 from .package_check import check_package
 from .records import Execution, RoutineFiles, utc_now
-from .review import ReviewStop, materialize
+from .review import VIDEO, ReviewStop, materialize
 
 TOLERANCE_US = 40_000  # mesma tolerância da linha do tempo para clipe mais curto que o bloco
 CURRENT_PACKAGE = {"pacote_pronto", "video_em_revisao", "video_provisorio", "video_validado"}
@@ -67,6 +72,8 @@ class RoutineConfig:
     run_timeout_s: float = 40 * 60.0
     max_verify: int = 3
     verify_wait_s: float = 25.0
+    ffmpeg: str | None = None  # None: o do PATH
+    ffprobe: str | None = None
 
 
 class RoutineStop(Exception):
@@ -457,7 +464,25 @@ class SceneRoutine:
             entry["ids"]["result_id"] = target.result_id
             entry["result"] = "releitura" if material.reread else "material publicado"
         return {"result_id": target.result_id, "sha256": target.sha256, "folder": material.folder,
-                "reread": material.reread, "note": "revisão e decisão ficam com o agente ou Coletex"}  # fmt: skip
+                "reread": material.reread, "folha_densa": self._dense_sheet(Path(material.folder)),
+                "note": "revisão e decisão ficam com o agente ou Coletex"}  # fmt: skip
+
+    def _dense_sheet(self, folder: Path) -> dict:
+        """Folha densa (0,2 s, com tempo) e lista de 6 itens ao lado do vídeo exato. Falha vira aviso: o material
+        já está publicado e a revisão continua obrigatória (ver dramatika-revisao-de-cena)."""
+        ffmpeg = self.config.ffmpeg or shutil.which("ffmpeg")
+        if not ffmpeg or not (Path(ffmpeg).is_file() or shutil.which(ffmpeg)):
+            return {"erro": "FFmpeg não encontrado: gere a folha densa à mão antes de revisar"}
+        ffprobe = self.config.ffprobe or _ffprobe_for(ffmpeg)
+        if not ffprobe:
+            return {"erro": "ffprobe não encontrado: gere a folha densa à mão antes de revisar"}
+        try:
+            dense = dense_review_material(folder / VIDEO, folder, scene=self.state["item_code"], ffmpeg=ffmpeg,
+                                          ffprobe=ffprobe)  # fmt: skip
+        except (OSError, subprocess.SubprocessError) as exc:
+            return {"erro": f"folha densa não gerada: {exc}"[:300]}
+        return {"folha": str(dense.dense_path), "visao_geral": str(dense.overview_path), "lista": str(dense.checklist_path),
+                "quadros": dense.frames, "tempo_nos_quadros": dense.timestamps}  # fmt: skip
 
 
 def run_scene(api: StudioApi, task: SceneTask, files: RoutineFiles, **kw: Any) -> SceneOutcome:

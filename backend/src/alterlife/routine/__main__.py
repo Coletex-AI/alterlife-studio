@@ -13,12 +13,15 @@ from __future__ import annotations
 
 import argparse
 import json
+import shutil
 import sys
 from pathlib import Path
 
+from ..analysis.visual import _ffprobe_for
 from ..config import load_settings
 from .client import HttpClient, StudioApi
 from .engine import RoutineConfig, SceneTask, run_batch
+from .frames import dense_review_material
 from .records import RoutineFiles
 
 
@@ -39,6 +42,17 @@ def _blocks(api: StudioApi, project_id: str, positions: list[int]) -> list[str]:
     if missing:
         raise SystemExit(f"cenas inexistentes no projeto: {missing}")
     return [scenes[p] for p in positions]
+
+
+def _sheet_cmd(args: argparse.Namespace) -> int:
+    ffmpeg = args.ffmpeg or load_settings().ffmpeg_path or shutil.which("ffmpeg")
+    ffprobe = _ffprobe_for(ffmpeg) if ffmpeg else None
+    if not ffmpeg or not ffprobe:
+        raise SystemExit("FFmpeg/ffprobe não encontrado")
+    res = dense_review_material(args.video, args.saida, scene=args.cena, ffmpeg=ffmpeg, ffprobe=ffprobe)
+    print(json.dumps({"folha": str(res.dense_path), "visao_geral": str(res.overview_path), "lista": str(res.checklist_path),
+                      "quadros": res.frames, "tempo_nos_quadros": res.timestamps}, ensure_ascii=False, indent=1))  # fmt: skip
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -70,7 +84,14 @@ def main(argv: list[str] | None = None) -> int:
         p.add_argument("--modo-video", choices=["Elementos", "Frames"], default="Elementos")
         p.add_argument("--url", default="http://127.0.0.1:8799", help="instância do estúdio (padrão: agente)")
         p.add_argument("--pasta", type=Path, help="pasta da rotina (padrão: projects/<projeto>/rotina)")
+    f = sub.add_parser("folha", help="folha densa (0,2 s, com tempo) e lista de 6 itens de um vídeo")
+    f.add_argument("video", type=Path)
+    f.add_argument("--cena", required=True, help="código da cena, ex.: C09")
+    f.add_argument("--saida", type=Path, required=True, help="pasta onde ficam a folha e a lista")
+    f.add_argument("--ffmpeg", help="caminho do FFmpeg (padrão: o configurado no estúdio ou o do PATH)")
     args = parser.parse_args(argv)
+    if args.cmd == "folha":
+        return _sheet_cmd(args)
     if args.modo == "completo" and (args.teto is None or args.gasto is None or not args.flow_project):
         parser.error(
             "o modo completo exige --teto, --gasto e --flow-project (nada é presumido sobre créditos)"
@@ -89,7 +110,9 @@ def main(argv: list[str] | None = None) -> int:
                   spent_credits=args.gasto or 0, flow_project=args.flow_project, allow_copy=args.permitir_copia)
         for b in blocks
     ]  # fmt: skip
-    outcomes = run_batch(api, tasks, RoutineFiles(root), config=RoutineConfig())
+    outcomes = run_batch(
+        api, tasks, RoutineFiles(root), config=RoutineConfig(ffmpeg=load_settings().ffmpeg_path)
+    )
     print(json.dumps([o.as_dict() for o in outcomes], ensure_ascii=False, indent=1))
     return 3 if any(o.status == "excecao" for o in outcomes) else 0
 

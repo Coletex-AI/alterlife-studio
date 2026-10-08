@@ -129,6 +129,35 @@ def test_cadeia_completa_ate_o_material_de_revisao(settings, db, store, piloto, 
 
 
 @needs_ffmpeg
+def test_material_de_revisao_traz_folha_densa_e_lista(settings, db, store, piloto, tmp_path):  # noqa: F811
+    client, ext, prompt, _ = _scene(settings, db, store, piloto)
+    provider = Provider(client, ext, piloto, tmp_path)
+    files = RoutineFiles(tmp_path / "rotina")
+    out = SceneRoutine(StudioApi(client), _task(piloto, prompt.block_id), files, config=FAST, sleep=provider,
+                       monotonic=provider.monotonic).run()  # fmt: skip
+    assert out.status == "revisao_pendente", out.exception
+    dense = out.review["folha_densa"]
+    folder = Path(out.review["folder"])
+    assert dense["quadros"] >= 25 and Path(dense["folha"]).parent == folder and Path(dense["folha"]).is_file()
+    assert Path(dense["lista"]).is_file() and "Corpo × móvel" in Path(dense["lista"]).read_text(
+        encoding="utf-8"
+    )
+
+
+@needs_ffmpeg
+def test_sem_ffmpeg_a_folha_densa_vira_aviso_sem_derrubar_a_cena(settings, db, store, piloto, tmp_path):  # noqa: F811
+    client, ext, prompt, _ = _scene(settings, db, store, piloto)
+    provider = Provider(client, ext, piloto, tmp_path)
+    files = RoutineFiles(tmp_path / "rotina")
+    config = RoutineConfig(poll_s=0, reading_timeout_s=5, run_timeout_s=5, verify_wait_s=0,
+                           ffmpeg=str(tmp_path / "sem-ffmpeg.exe"))  # fmt: skip
+    out = SceneRoutine(StudioApi(client), _task(piloto, prompt.block_id), files, config=config, sleep=provider,
+                       monotonic=provider.monotonic).run()  # fmt: skip
+    assert out.status == "revisao_pendente", out.exception
+    assert "erro" in out.review["folha_densa"] and "quadros" not in out.review["folha_densa"]
+
+
+@needs_ffmpeg
 @pytest.mark.parametrize("cut", ["create_queue", "queue_action", "item_review", "materialize"])
 def test_interrupcao_em_cada_etapa_retoma_sem_duplicar(
     settings, db, store, piloto, tmp_path, monkeypatch, cut
