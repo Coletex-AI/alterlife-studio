@@ -3152,6 +3152,7 @@ export interface ReferenciaResumo {
   tem_analise: boolean;
   tem_ficha: boolean;
   estado_ficha?: string | null;
+  tipo_gancho?: string | null;
   criado_em: string;
 }
 
@@ -3234,6 +3235,12 @@ export interface FichaDramaticaView {
   estado_revisao: string;
   revisado_por: string;
   revisado_em: string;
+  gancho_2s_detalhe?: string;
+  tipo_gancho?: string;
+  texto_na_tela?: string;
+  origem_sessao?: string;
+  origem_arquivo?: string;
+  origem_hash?: string;
 }
 
 export interface MecanismoView {
@@ -3282,4 +3289,58 @@ export interface ExportarIdeiaAutoralOut {
   cenarios_provisorios: Array<{ nome: string; tipo: string }>;
   cenas_planejadas: Array<Record<string, unknown>>;
   proposta_roteiro_nativo: AuthoredScriptProposeBody;
+}
+
+export interface FichaPropostaIn {
+  codigo_referencia: string;
+  titulo_ficha: string;
+  genero?: string;
+  gancho_tempo?: string;
+  gancho_desc?: string;
+  gancho_base?: string;
+  gancho_2s_detalhe?: string;
+  tipo_gancho?: string;
+  texto_na_tela?: string;
+  conflito_desc?: string;
+  conflito_base?: string;
+  escalada_tempo?: string;
+  escalada_desc?: string;
+  escalada_base?: string;
+  virada_tempo?: string;
+  virada_desc?: string;
+  virada_base?: string;
+  desfecho_tempo?: string;
+  desfecho_desc?: string;
+  desfecho_base?: string;
+  desfecho_tipo?: "aberto_cliffhanger" | "fechado_moral" | "outro";
+  papeis_json?: Array<Record<string, unknown>>;
+  mecanismos_json?: Array<Record<string, unknown>>;
+  cenas_json?: Array<Record<string, unknown>>;
+  observado_resumo?: string;
+  dito_resumo?: string;
+  inferido_resumo?: string;
+  lacunas?: string;
+  origem_sessao?: string;
+  origem_arquivo?: string;
+  origem_hash?: string;
+}
+
+export interface MaterialLeituraRequest {
+  video_path?: string | null;
+  codigo_referencia?: string | null;
+  url?: string | null;
+  step_s?: number;
+}
+
+export interface MaterialLeituraResponse {
+  sucesso: boolean;
+  pendente_download: boolean;
+  motivo: string;
+  video_path: string;
+  duracao_s: number;
+  total_quadros: number;
+  total_segmentos: number;
+  caminho_material: string;
+  quadros_primeiros_2s: string[];
+  segmentos_primeiros_2s: Array<Record<string, unknown>>;
 }

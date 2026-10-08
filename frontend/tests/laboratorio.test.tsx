@@ -564,4 +564,93 @@ describe("Interface da aba Laboratório", () => {
       revisions: [],
     });
   });
+
+  it("exibe bloco dos 2 primeiros segundos e origem na aba de ficha", async () => {
+    vi.spyOn(api, "getLaboratoryStats").mockResolvedValue(MOCK_STATS);
+    vi.spyOn(api, "listLaboratoryReferences").mockResolvedValue(MOCK_REFS);
+    vi.spyOn(api, "getLaboratoryReference").mockResolvedValue({
+      ...MOCK_REFS[0]!,
+      caminho_dados_analise: "pesquisa/amostra",
+      dados_analise_json: {},
+      atualizado_em: "2026-10-07T00:00:00Z",
+    });
+    vi.spyOn(api, "getLaboratoryEvidence").mockResolvedValue({
+      valido: true,
+      codigo: "ref_filhas_diferentes",
+      titulo: "He raised both daughters differently",
+      caminho: "pesquisa/amostra",
+      transcricao_texto: "Texto",
+      segmentos: [],
+      folhas_contato: [],
+      frames: [],
+    });
+    vi.spyOn(api, "getLaboratoryFicha").mockResolvedValue({
+      id: 1,
+      referencia_id: 1,
+      codigo_referencia: "ref_filhas_diferentes",
+      titulo_ficha: "Criação Assimétrica e a Virada do Treino Secreto",
+      genero: "Drama familiar",
+      gancho_tempo: "0-5s",
+      gancho_desc: "Pai dá tarefas diferentes",
+      gancho_base: "observado",
+      gancho_2s_detalhe: "0-2s: Pai entrega espada de ouro a uma filha e cabo de vassoura a outra.",
+      tipo_gancho: "quebra_expectativa",
+      texto_na_tela: "sim",
+      origem_sessao: "a",
+      origem_arquivo: "7663853286755241247.json",
+      origem_hash: "abcdef1234567890",
+      conflito_desc: "Injustiça percebida",
+      conflito_base: "observado",
+      escalada_tempo: "5-15s",
+      escalada_desc: "Filha treina escondido",
+      escalada_base: "observado",
+      virada_tempo: "15-20s",
+      virada_desc: "Filha demonstra habilidade",
+      virada_base: "observado",
+      desfecho_tempo: "20-25s",
+      desfecho_desc: "Pai reconhece esforço",
+      desfecho_base: "observado",
+      desfecho_tipo: "fechado_moral",
+      papeis_json: [],
+      mecanismos_json: [],
+      cenas_json: [],
+      observado_resumo: "Resumo observado",
+      dito_resumo: "Resumo dito",
+      inferido_resumo: "Resumo inferido",
+      lacunas: "Nenhuma lacuna",
+      estado_revisao: "ficha proposta (estudo Gemini)",
+      revisado_por: "",
+      revisado_em: "",
+    });
+
+    renderApp(<LaboratoryPage subview="acervo" />);
+
+    // Clica na sub-aba "Ficha Dramática"
+    const btnFichaTab = await screen.findByRole("button", { name: /Ficha Dramática Proposta/i });
+    fireEvent.click(btnFichaTab);
+
+    // Deve exibir o bloco de 2 segundos com dados do gancho e da origem
+    expect(await screen.findByText(/Análise dos 2 Primeiros Segundos/i)).toBeInTheDocument();
+    expect(screen.getByText(/Pai entrega espada de ouro/i)).toBeInTheDocument();
+    expect(screen.getByText(/quebra_expectativa/i)).toBeInTheDocument();
+    expect(screen.getByText(/Origem do Estudo: Sessão/i)).toBeInTheDocument();
+  });
+
+  it("permite filtrar referências por tipo de gancho", async () => {
+    vi.spyOn(api, "getLaboratoryStats").mockResolvedValue(MOCK_STATS);
+    const listSpy = vi.spyOn(api, "listLaboratoryReferences").mockResolvedValue(MOCK_REFS);
+
+    renderApp(<LaboratoryPage subview="acervo" />);
+
+    const selectGancho = await screen.findByDisplayValue("Todos os tipos de gancho");
+    expect(selectGancho).toBeInTheDocument();
+
+    fireEvent.change(selectGancho, { target: { value: "choque_visual" } });
+
+    await waitFor(() => {
+      expect(listSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ tipo_gancho: "choque_visual" })
+      );
+    });
+  });
 });

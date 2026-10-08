@@ -6,6 +6,9 @@ import type {
   ExercicioReutilizacaoView,
   ExportarIdeiaAutoralOut,
   FichaDramaticaView,
+  FichaPropostaIn,
+  MaterialLeituraRequest,
+  MaterialLeituraResponse,
   MecanismoView,
   ReferenciaDetalhe,
   ReferenciaResumo,
@@ -668,10 +671,11 @@ export const api = {
     uploadVideo(file, options, onProgress, signal),
   // ------------------------------------------------------------------ Laboratório Narrativo
   getLaboratoryStats: () => request<EstatisticasLaboratorio>("GET", "/api/laboratorio/estatisticas"),
-  listLaboratoryReferences: (params?: { estado?: string; com_ficha?: boolean; busca?: string; limite?: number; offset?: number }) => {
+  listLaboratoryReferences: (params?: { estado?: string; com_ficha?: boolean; tipo_gancho?: string; busca?: string; limite?: number; offset?: number }) => {
     const qs = new URLSearchParams();
     if (params?.estado) qs.set("estado", params.estado);
     if (params?.com_ficha !== undefined) qs.set("com_ficha", String(params.com_ficha));
+    if (params?.tipo_gancho) qs.set("tipo_gancho", params.tipo_gancho);
     if (params?.busca) qs.set("busca", params.busca);
     if (params?.limite) qs.set("limite", String(params.limite));
     if (params?.offset) qs.set("offset", String(params.offset));
@@ -698,6 +702,10 @@ export const api = {
     request<ExportarIdeiaAutoralOut>("GET", `/api/laboratorio/ideias/${id}/exportar-roteiro`),
   applyLaboratoryIdeaToProject: (ideaId: number, projectId: string) =>
     request<AuthoredScriptView>("POST", `/api/laboratorio/ideias/${ideaId}/aplicar-projeto?project_id=${enc(projectId)}`),
+  proposeLaboratoryFicha: (data: FichaPropostaIn) =>
+    request<FichaDramaticaView>("POST", "/api/laboratorio/fichas/proposta", data),
+  generateLaboratoryMaterial: (data: MaterialLeituraRequest) =>
+    request<MaterialLeituraResponse>("POST", "/api/laboratorio/material/gerar", data),
 };
 
 export interface VideoUploadOptions {

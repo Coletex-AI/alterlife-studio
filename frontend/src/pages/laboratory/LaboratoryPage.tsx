@@ -67,6 +67,7 @@ export function LaboratoryPage({ refCode, mechanismName, ideaId, subview: initia
   // Filtros e busca do Acervo
   const [search, setSearch] = useState("");
   const [filterMode, setFilterMode] = useState<"todos" | "analise_disponivel" | "com_ficha" | "so_link">("todos");
+  const [hookFilter, setHookFilter] = useState<string>("todos");
   const [selectedCode, setSelectedCode] = useState<string>(refCode ?? "ref_filhas_diferentes");
   const [detailTab, setDetailTab] = useState<"evidencias" | "ficha">("evidencias");
 
@@ -187,11 +188,14 @@ export function LaboratoryPage({ refCode, mechanismName, ideaId, subview: initia
   const refreshReferences = useCallback(async () => {
     setLoadingRefs(true);
     try {
-      const params: { estado?: string; com_ficha?: boolean; busca?: string } = {};
+      const params: { estado?: string; com_ficha?: boolean; tipo_gancho?: string; busca?: string } = {};
       if (filterMode === "analise_disponivel" || filterMode === "so_link") {
         params.estado = filterMode;
       } else if (filterMode === "com_ficha") {
         params.com_ficha = true;
+      }
+      if (hookFilter && hookFilter !== "todos") {
+        params.tipo_gancho = hookFilter;
       }
       if (search.trim()) {
         params.busca = search.trim();
@@ -209,7 +213,7 @@ export function LaboratoryPage({ refCode, mechanismName, ideaId, subview: initia
     } finally {
       setLoadingRefs(false);
     }
-  }, [filterMode, search, selectedCode, toast]);
+  }, [filterMode, hookFilter, search, selectedCode, toast]);
 
   // Carrega mecanismos
   const refreshMechanisms = useCallback(async () => {
@@ -639,22 +643,49 @@ export function LaboratoryPage({ refCode, mechanismName, ideaId, subview: initia
                   className={cx("lab-chip", filterMode === "analise_disponivel" && "is-active")}
                   onClick={() => setFilterMode("analise_disponivel")}
                 >
-                  Com Evidências (6)
+                  Com Evidências ({stats?.analise_disponivel ?? "—"})
                 </button>
                 <button
                   type="button"
                   className={cx("lab-chip", filterMode === "com_ficha" && "is-active")}
                   onClick={() => setFilterMode("com_ficha")}
                 >
-                  Com Ficha (3)
+                  Com Ficha ({stats?.ficha_proposta ? stats.ficha_proposta + stats.ficha_revisada : "—"})
                 </button>
                 <button
                   type="button"
                   className={cx("lab-chip", filterMode === "so_link" && "is-active")}
                   onClick={() => setFilterMode("so_link")}
                 >
-                  Só link (301)
+                  Só link ({stats?.so_link ?? "—"})
                 </button>
+              </div>
+
+              {/* Filtro por tipo de gancho */}
+              <div style={{ display: "flex", alignItems: "center", gap: "6px", marginTop: "6px", fontSize: "11px" }}>
+                <span style={{ color: "var(--text-muted)" }}>Gancho:</span>
+                <select
+                  value={hookFilter}
+                  onChange={(e) => setHookFilter(e.target.value)}
+                  style={{
+                    fontSize: "11px",
+                    padding: "2px 6px",
+                    borderRadius: "var(--radius-sm)",
+                    border: "1px solid var(--border-default)",
+                    background: "var(--bg-surface)",
+                    color: "var(--text-primary)",
+                    maxWidth: "200px",
+                  }}
+                >
+                  <option value="todos">Todos os tipos de gancho</option>
+                  <option value="choque_visual">Choque visual</option>
+                  <option value="quebra_expectativa">Quebra de expectativa</option>
+                  <option value="dilema_imediato">Dilema imediato</option>
+                  <option value="pergunta_direta">Pergunta direta</option>
+                  <option value="texto_impacto">Texto de impacto</option>
+                  <option value="pendente">Pendente</option>
+                  <option value="outro">Outro</option>
+                </select>
               </div>
             </div>
 
@@ -678,7 +709,7 @@ export function LaboratoryPage({ refCode, mechanismName, ideaId, subview: initia
                       <div className="lab-ref-card__header">
                         <span className="lab-ref-card__code">{r.codigo}</span>
                         {r.estado === "analise_disponivel" ? (
-                          <span className="lab-badge lab-badge--evidence">Evidências (6)</span>
+                          <span className="lab-badge lab-badge--evidence">Evidências</span>
                         ) : (
                           <span className="lab-badge lab-badge--link">Só link</span>
                         )}
@@ -687,7 +718,14 @@ export function LaboratoryPage({ refCode, mechanismName, ideaId, subview: initia
                       <div className="lab-ref-card__footer">
                         <span>{r.origem_notion}</span>
                         {r.tem_ficha && (
-                          <span className="lab-badge lab-badge--ficha-prop">Ficha proposta</span>
+                          <span className="lab-badge lab-badge--ficha-prop">
+                            {r.estado_ficha || "Ficha proposta"}
+                          </span>
+                        )}
+                        {r.tipo_gancho && r.tipo_gancho !== "pendente" && (
+                          <span className="lab-badge" style={{ background: "rgba(234, 88, 12, 0.15)", color: "#ea580c" }}>
+                            {r.tipo_gancho}
+                          </span>
                         )}
                       </div>
                     </button>
@@ -877,6 +915,39 @@ export function LaboratoryPage({ refCode, mechanismName, ideaId, subview: initia
                                 Gênero identificado: <strong>{ficha.genero}</strong> · Estado: <strong>{ficha.estado_revisao}</strong>
                               </span>
                             </Callout>
+
+                            {/* Bloco Prioritário: 2 Primeiros Segundos (Retenção e Gancho) */}
+                            <div style={{
+                              marginTop: "12px",
+                              marginBottom: "16px",
+                              padding: "12px 14px",
+                              borderRadius: "var(--radius-md)",
+                              background: "linear-gradient(135deg, rgba(234, 88, 12, 0.08), rgba(245, 158, 11, 0.04))",
+                              border: "1px solid rgba(234, 88, 12, 0.3)",
+                            }}>
+                              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
+                                <h4 style={{ margin: 0, fontSize: "13px", fontWeight: 700, color: "#ea580c", display: "flex", alignItems: "center", gap: "6px" }}>
+                                  <Sparkles size={14} /> Análise dos 2 Primeiros Segundos (Ganchos & Retenção)
+                                </h4>
+                                <div style={{ display: "flex", gap: "6px" }}>
+                                  <span className="lab-chip" style={{ fontSize: "10px", padding: "2px 8px" }}>
+                                    Tipo: <strong>{ficha.tipo_gancho || "pendente"}</strong>
+                                  </span>
+                                  <span className="lab-chip" style={{ fontSize: "10px", padding: "2px 8px" }}>
+                                    Texto na tela: <strong>{ficha.texto_na_tela || "pendente"}</strong>
+                                  </span>
+                                </div>
+                              </div>
+                              <p style={{ margin: "0 0 6px 0", fontSize: "12px", lineHeight: 1.5, color: "var(--text-primary)" }}>
+                                <strong>Visto e ouvido (0 a 2s):</strong> {ficha.gancho_2s_detalhe || "pendente"}
+                              </p>
+                              {ficha.origem_arquivo && (
+                                <div style={{ fontSize: "10px", color: "var(--text-muted)", marginTop: "4px" }}>
+                                  Origem do Estudo: Sessão <strong>{(ficha.origem_sessao || "—").toUpperCase()}</strong> · Arquivo: <code>{ficha.origem_arquivo}</code>
+                                  {ficha.origem_hash ? ` · SHA256: ${ficha.origem_hash.slice(0, 10)}...` : ""}
+                                </div>
+                              )}
+                            </div>
 
                             <h3 style={{ fontSize: "15px", fontWeight: 700, margin: "16px 0 12px 0" }}>
                               {ficha.titulo_ficha}

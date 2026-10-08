@@ -22,6 +22,7 @@ class ReferenciaResumo(BaseModel):
     tem_analise: bool = False
     tem_ficha: bool = False
     estado_ficha: str | None = None
+    tipo_gancho: str | None = None
     criado_em: str
 
 
@@ -40,9 +41,9 @@ class ReferenciaDetalhe(BaseModel):
     tem_analise: bool = False
     tem_ficha: bool = False
     estado_ficha: str | None = None
+    tipo_gancho: str | None = None
     criado_em: str
     atualizado_em: str
-
 
 class EstatisticasLaboratorio(BaseModel):
     model_config = ConfigDict(extra="ignore")
@@ -129,7 +130,12 @@ class FichaDramaticaView(BaseModel):
     estado_revisao: str = "proposta"
     revisado_por: str = ""
     revisado_em: str = ""
-
+    gancho_2s_detalhe: str = "pendente"
+    tipo_gancho: str = "pendente"
+    texto_na_tela: str = "pendente"
+    origem_sessao: str = ""
+    origem_arquivo: str = ""
+    origem_hash: str = ""
 
 class MecanismoView(BaseModel):
     model_config = ConfigDict(extra="ignore")
@@ -189,3 +195,63 @@ class ExportarIdeiaAutoralOut(BaseModel):
     cenarios_provisorios: list[dict[str, str]]
     cenas_planejadas: list[dict[str, Any]]
     proposta_roteiro_nativo: AuthoredScriptPropose
+
+
+class FichaPropostaIn(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    codigo_referencia: str
+    titulo_ficha: str
+    genero: str = "Geral"
+    gancho_tempo: str = "0s"
+    gancho_desc: str = ""
+    gancho_base: str = ""
+    gancho_2s_detalhe: str = "pendente"
+    tipo_gancho: str = "pendente"
+    texto_na_tela: str = "pendente"
+    conflito_desc: str = ""
+    conflito_base: str = ""
+    escalada_tempo: str = ""
+    escalada_desc: str = ""
+    escalada_base: str = ""
+    virada_tempo: str = ""
+    virada_desc: str = ""
+    virada_base: str = ""
+    desfecho_tempo: str = ""
+    desfecho_desc: str = ""
+    desfecho_base: str = ""
+    desfecho_tipo: Literal["aberto_cliffhanger", "fechado_moral", "outro"] = "outro"
+    papeis_json: list[dict[str, Any]] = Field(default_factory=list)
+    mecanismos_json: list[dict[str, Any]] = Field(default_factory=list)
+    cenas_json: list[dict[str, Any]] = Field(default_factory=list)
+    observado_resumo: str = ""
+    dito_resumo: str = ""
+    inferido_resumo: str = ""
+    lacunas: str = ""
+    origem_sessao: str = "agente"
+    origem_arquivo: str = ""
+    origem_hash: str = ""
+
+
+class MaterialLeituraRequest(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    video_path: str | None = None
+    codigo_referencia: str | None = None
+    url: str | None = None
+    step_s: float = 0.5
+
+
+class MaterialLeituraResponse(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    sucesso: bool
+    pendente_download: bool = False
+    motivo: str = ""
+    video_path: str = ""
+    duracao_s: float = 0.0
+    total_quadros: int = 0
+    total_segmentos: int = 0
+    caminho_material: str = ""
+    quadros_primeiros_2s: list[str] = Field(default_factory=list)
+    segmentos_primeiros_2s: list[dict[str, Any]] = Field(default_factory=list)

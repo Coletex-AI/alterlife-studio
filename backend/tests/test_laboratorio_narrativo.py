@@ -355,3 +355,161 @@ def test_handoff_aplicar_ideia_ao_projeto_autoral(app_client: TestClient, isolat
     with db.read() as conn:
         rows = script_rows(conn, proj.id)
         assert len(rows) == 1  # Mantém apenas a revisão 1 da aplicação válida anterior!
+
+
+def test_importador_45_fichas_estudo_e_idempotencia(isolated_settings: Settings, workspace_root: Path) -> None:
+    """Valida o importador de fichas de estudo:
+    - Traz 45 fichas das sessões a/b/c para o acervo;
+    - Estado 'ficha proposta (estudo Gemini)' estrito (nunca 'revisada');
+    - Origem rastreável (sessão, arquivo, sha256);
+    - Campo '2 primeiros segundos' preenchido como 'pendente' sem invenção;
+    - Idempotência estrita: segunda execução ignora 45 duplicatas por ID de vídeo.
+    """
+    from alterlife.laboratory.importer import importar_fichas_estudo
+
+    db_path = isolated_settings.laboratory_db_path
+    raiz_estudo = workspace_root / "entrega-claude" / "frentes" / "gemini-estudo"
+    assert raiz_estudo.is_dir()
+
+    # 1. Primeira importação
+    res1 = importar_fichas_estudo(db_path, raiz_estudo=raiz_estudo)
+    assert res1["total_arquivos"] == 45
+    assert res1["importadas"] == 45
+    assert res1["duplicatas_ignoradas"] == 0
+    assert res1["erros"] == 0
+
+    with get_connection(db_path) as conn:
+        # Total de fichas: 3 do seed + 45 importadas = 48
+        total_fichas = conn.execute("SELECT COUNT(*) FROM fichas_dramaticas").fetchone()[0]
+        assert total_fichas == 48
+
+        # NENHUMA ficha é revisada
+        revisadas = conn.execute("SELECT COUNT(*) FROM fichas_dramaticas WHERE estado_revisao = 'revisada'").fetchone()[0]
+        assert revisadas == 0
+
+        # Todas as 45 importadas possuem estado 'ficha proposta (estudo Gemini)'
+        estudo_fichas = conn.execute(
+            "SELECT * FROM fichas_dramaticas WHERE estado_revisao = 'ficha proposta (estudo Gemini)'"
+        ).fetchall()
+        assert len(estudo_fichas) == 45
+
+        # Validação de integridade de metadados das 45 importadas
+        for f in estudo_fichas:
+            assert f["origem_sessao"] in {"a", "b", "c"}
+            assert f["origem_arquivo"].endswith(".json")
+            assert len(f["origem_hash"]) == 64  # SHA-256 válido
+            # Campo novo: 2 primeiros segundos como 'pendente'
+            assert f["gancho_2s_detalhe"] == "pendente"
+            assert f["tipo_gancho"] == "pendente"
+            assert f["texto_na_tela"] == "pendente"
+
+        # Estatísticas refletem 48 fichas propostas
+        stats = obter_estatisticas(conn)
+        assert stats.ficha_proposta == 48
+        assert stats.ficha_revisada == 0
+
+    # 2. Segunda execução (idempotência: duplicatas ignoradas)
+    res2 = importar_fichas_estudo(db_path, raiz_estudo=raiz_estudo)
+    assert res2["total_arquivos"] == 45
+    assert res2["importadas"] == 0
+    assert res2["duplicatas_ignoradas"] == 45
+    assert res2["erros"] == 0
+
+    with get_connection(db_path) as conn:
+        total_depois = conn.execute("SELECT COUNT(*) FROM fichas_dramaticas").fetchone()[0]
+        assert total_depois == 48
+
+
+def test_rota_proposta_ficha_e_filtro_gancho(app_client: TestClient, isolated_settings: Settings) -> None:
+    """Valida a rota para agente propor ficha e a busca/filtro por tipo de gancho."""
+    # 1. Agente propõe ficha para 'ref_rico_mendigo' (que existe no seed sem ficha)
+    payload = {
+        "codigo_referencia": "ref_rico_mendigo",
+        "titulo_ficha": "Ficha Proposta: O Teste do Mendigo Disfarçado",
+        "genero": "Melodrama Moral",
+        "gancho_tempo": "0s",
+        "gancho_desc": "Mulher rica desce de carro importado e ridiculariza o mendigo na calçada.",
+        "gancho_base": "visto nos quadros 0-4s",
+        "gancho_2s_detalhe": "0.0s-2.0s: Pneu de luxo espirra lama no mendigo sentado, zoom no relógio de ouro dela.",
+        "tipo_gancho": "choque_visual",
+        "texto_na_tela": "sim",
+        "conflito_desc": "A arrogância da mulher contra a dignidade silenciosa do homem.",
+        "conflito_base": "dito no áudio 10-25s",
+        "escalada_tempo": "15s-35s",
+        "escalada_desc": "Ela faz aposta pública humilhante.",
+        "escalada_base": "visto nos quadros 15-35s",
+        "virada_tempo": "45s",
+        "virada_desc": "O mendigo se levanta e revela ser o sócio majoritário da empresa da mulher.",
+        "virada_base": "dito aos 45s",
+        "desfecho_tempo": "58s",
+        "desfecho_desc": "A mulher pede perdão em lágrimas enquanto ele se retira.",
+        "desfecho_base": "visto aos 58s",
+        "desfecho_tipo": "fechado_moral",
+        "observado_resumo": "Cenário urbano cinza, contraste visual luxo vs andrajos.",
+        "dito_resumo": "Voz over dramática com música crescente.",
+        "inferido_resumo": "Reaproveitamento de inversão súbita de poder social.",
+        "lacunas": "Identidade da testemunha não especificada.",
+        "origem_sessao": "agente_l15",
+        "origem_arquivo": "proposta_agente_rico_mendigo.json",
+        "origem_hash": "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90",
+    }
+
+    res = app_client.post("/api/laboratorio/fichas/proposta", json=payload)
+    assert res.status_code == 201
+    dados_ficha = res.json()
+
+    assert dados_ficha["codigo_referencia"] == "ref_rico_mendigo"
+    assert dados_ficha["estado_revisao"] == "ficha proposta (estudo Gemini)"
+    assert dados_ficha["gancho_2s_detalhe"] == "0.0s-2.0s: Pneu de luxo espirra lama no mendigo sentado, zoom no relógio de ouro dela."
+    assert dados_ficha["tipo_gancho"] == "choque_visual"
+    assert dados_ficha["texto_na_tela"] == "sim"
+    assert dados_ficha["origem_sessao"] == "agente_l15"
+
+    # 2. Consulta referências filtrando pelo tipo de gancho 'choque_visual'
+    res_filtro = app_client.get("/api/laboratorio/referencias?tipo_gancho=choque_visual")
+    assert res_filtro.status_code == 200
+    lista_filtro = res_filtro.json()
+    assert len(lista_filtro) == 1
+    assert lista_filtro[0]["codigo"] == "ref_rico_mendigo"
+    assert lista_filtro[0]["tipo_gancho"] == "choque_visual"
+
+    # 3. Consulta com tipo de gancho inexistente retorna vazio
+    res_vazio = app_client.get("/api/laboratorio/referencias?tipo_gancho=tipo_inexistente_xyz")
+    assert res_vazio.status_code == 200
+    assert len(res_vazio.json()) == 0
+
+
+def test_gerador_material_leitura_e_rotas(app_client: TestClient, workspace_root: Path) -> None:
+    """Valida o gerador de material de leitura e o endpoint associado."""
+    # 1. URL externa sem vídeo local retorna pendência explícita honesta
+    res_url = app_client.post(
+        "/api/laboratorio/material/gerar",
+        json={"url": "https://www.tiktok.com/@peachina0/video/7660532211170561302"},
+    )
+    assert res_url.status_code == 200
+    d_url = res_url.json()
+    assert d_url["sucesso"] is False
+    assert d_url["pendente_download"] is True
+    assert "Download direto de URL externa" in d_url["motivo"]
+
+    # 2. Arquivo inexistente retorna 400
+    res_invalido = app_client.post(
+        "/api/laboratorio/material/gerar",
+        json={"video_path": "arquivo_inexistente_12345.mp4"},
+    )
+    assert res_invalido.status_code == 400
+
+    # 3. Vídeo local existente em pesquisa/
+    video_local = workspace_root / "pesquisa" / "roteiro-metodos-2026-10-04" / "lab" / "amostra" / "traicao-pt.mp4"
+    if video_local.is_file():
+        res_gerar = app_client.post(
+            "/api/laboratorio/material/gerar",
+            json={"video_path": str(video_local), "step_s": 0.5},
+        )
+        assert res_gerar.status_code == 200
+        d_mat = res_gerar.json()
+        assert d_mat["sucesso"] is True
+        assert d_mat["duracao_s"] > 0
+        assert d_mat["total_quadros"] > 0
+        assert len(d_mat["quadros_primeiros_2s"]) > 0
+        assert Path(d_mat["caminho_material"]).is_dir()

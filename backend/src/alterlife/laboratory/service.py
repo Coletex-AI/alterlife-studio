@@ -30,6 +30,7 @@ from .models import (
     ExercicioReutilizacaoView,
     ExportarIdeiaAutoralOut,
     FichaDramaticaView,
+    FichaPropostaIn,
     MecanismoView,
     QuadroAmostrado,
     ReferenciaDetalhe,
@@ -80,9 +81,15 @@ CREATE TABLE IF NOT EXISTS fichas_dramaticas (
     dito_resumo TEXT NOT NULL DEFAULT '',
     inferido_resumo TEXT NOT NULL DEFAULT '',
     lacunas TEXT NOT NULL DEFAULT '',
-    estado_revisao TEXT NOT NULL CHECK(estado_revisao IN ('rascunho', 'proposta', 'revisada')) DEFAULT 'proposta',
+    estado_revisao TEXT NOT NULL DEFAULT 'proposta',
     revisado_por TEXT DEFAULT '',
-    revisado_em TEXT DEFAULT ''
+    revisado_em TEXT DEFAULT '',
+    gancho_2s_detalhe TEXT NOT NULL DEFAULT 'pendente',
+    tipo_gancho TEXT NOT NULL DEFAULT 'pendente',
+    texto_na_tela TEXT NOT NULL DEFAULT 'pendente',
+    origem_sessao TEXT NOT NULL DEFAULT '',
+    origem_arquivo TEXT NOT NULL DEFAULT '',
+    origem_hash TEXT NOT NULL DEFAULT ''
 );
 
 CREATE TABLE IF NOT EXISTS mecanismos_repertorio (
@@ -227,10 +234,30 @@ def semear_dados_iniciais(conn: sqlite3.Connection) -> None:
     conn.commit()
 
 
+
+def aplicar_migracoes(conn: sqlite3.Connection) -> None:
+    """Garante a existência das novas colunas de metadados em bancos já existentes."""
+    cursor = conn.execute("PRAGMA table_info(fichas_dramaticas)")
+    cols = {row["name"] for row in cursor.fetchall()}
+    if cols:
+        novas = [
+            ("gancho_2s_detalhe", "TEXT DEFAULT 'pendente'"),
+            ("tipo_gancho", "TEXT DEFAULT 'pendente'"),
+            ("texto_na_tela", "TEXT DEFAULT 'pendente'"),
+            ("origem_sessao", "TEXT DEFAULT ''"),
+            ("origem_arquivo", "TEXT DEFAULT ''"),
+            ("origem_hash", "TEXT DEFAULT ''"),
+        ]
+        for col_nome, col_tipo in novas:
+            if col_nome not in cols:
+                conn.execute(f"ALTER TABLE fichas_dramaticas ADD COLUMN {col_nome} {col_tipo}")
+        conn.commit()
+
 def init_laboratory_db(db_path: Path, seed: bool = True) -> None:
     db_path.parent.mkdir(parents=True, exist_ok=True)
     with get_connection(db_path) as conn:
         conn.executescript(SCHEMA)
+        aplicar_migracoes(conn)
         if seed:
             count = conn.execute("SELECT COUNT(*) FROM referencias").fetchone()[0]
             if count == 0:
@@ -346,6 +373,14 @@ def localizar_evidencias_referencia(
                 f"nenhum corresponde especificamente a '{codigo_ref}'. Seleção explícita necessária."
             )
 
+    if not arquivo_transcricao:
+        sub_trans = p_resolved / "transcricoes"
+        if sub_trans.exists() and sub_trans.is_dir():
+            for slug in candidatos_slug:
+                cand_st = sub_trans / f"{slug}.json"
+                if cand_st.exists():
+                    arquivo_transcricao = cand_st
+                    break
     tipo_transcricao: Any = None
     texto_transcricao = ""
     segmentos: list[SegmentoTranscricao] = []
@@ -418,6 +453,19 @@ def localizar_evidencias_referencia(
                 folhas_especificas.append(str(f.resolve()))
     # SEM fallback cego: se nenhuma folha pertencer a esta referência, folhas_especificas permanece vazia
 
+    sub_quadros = p_resolved / "quadros"
+    if sub_quadros.exists() and sub_quadros.is_dir():
+        for slug in candidatos_slug:
+            cand_q = sub_quadros / f"{slug}.jpg"
+            if cand_q.exists():
+                folhas_especificas.append(str(cand_q.resolve()))
+        if not frames_dir and list(sub_quadros.glob("q*.jpg")):
+            frames_dir = sub_quadros
+
+    sub_folhas = p_resolved / "folhas"
+    if sub_folhas.exists() and sub_folhas.is_dir():
+        for f in sorted(sub_folhas.glob("*.jpg")):
+            folhas_especificas.append(str(f.resolve()))
     if frames_dir and frames_dir.exists() and frames_dir.is_dir():
         todos_quadros = sorted(
             list(frames_dir.glob("*.jpg")) + list(frames_dir.glob("*.png")),
@@ -481,23 +529,34 @@ def obter_estatisticas(conn: sqlite3.Connection) -> EstatisticasLaboratorio:
     total_mecanismos = conn.execute("SELECT COUNT(*) FROM mecanismos_repertorio").fetchone()[0]
     total_exercicios = conn.execute("SELECT COUNT(*) FROM exercicios_reutilizacao").fetchone()[0]
     total_refs = conn.execute("SELECT COUNT(*) FROM referencias").fetchone()[0]
+    analise_disp = totais_estado.get("analise_disponivel", 0)
+
+    ficha_proposta = sum(count for estado, count in fichas_estado.items() if estado != "revisada")
+    ficha_revisada = fichas_estado.get("revisada", 0)
+
+    mensagem = (
+        f"{total_refs} referências catalogadas: {analise_disp} com material de análise, "
+        f"{ficha_proposta} com fichas propostas (não revisadas por humano). "
+        "Análise automática de novos links pendente neste recorte."
+    )
 
     return EstatisticasLaboratorio(
         total_referencias=total_refs,
         so_link=totais_estado.get("so_link", 0),
-        analise_disponivel=totais_estado.get("analise_disponivel", 0),
-        ficha_proposta=fichas_estado.get("proposta", 0) + fichas_estado.get("rascunho", 0),
-        ficha_revisada=fichas_estado.get("revisada", 0),
+        analise_disponivel=analise_disp,
+        ficha_proposta=ficha_proposta,
+        ficha_revisada=ficha_revisada,
         total_mecanismos=total_mecanismos,
         total_exercicios=total_exercicios,
         importacao_automatica_pendente=True,
+        mensagem_status=mensagem,
     )
-
 
 def listar_referencias(
     conn: sqlite3.Connection,
     estado: str | None = None,
     com_ficha: bool | None = None,
+    tipo_gancho: str | None = None,
     busca: str | None = None,
     limite: int = 400,
     offset: int = 0,
@@ -506,7 +565,8 @@ def listar_referencias(
         SELECT r.id, r.codigo, r.titulo, r.origem_notion, r.url_publica, r.estado,
                r.metricas_publicas, r.criado_em,
                (f.id IS NOT NULL) AS tem_ficha,
-               f.estado_revisao AS estado_ficha
+               f.estado_revisao AS estado_ficha,
+               f.tipo_gancho AS tipo_gancho
         FROM referencias r
         LEFT JOIN fichas_dramaticas f ON f.referencia_id = r.id
         WHERE 1=1
@@ -521,6 +581,10 @@ def listar_referencias(
         query += " AND f.id IS NOT NULL"
     elif com_ficha is False:
         query += " AND f.id IS NULL"
+
+    if tipo_gancho and tipo_gancho.strip() and tipo_gancho.strip().lower() != "todos":
+        query += " AND LOWER(f.tipo_gancho) = LOWER(?)"
+        params.append(tipo_gancho.strip())
 
     if busca and busca.strip():
         termo = f"%{busca.strip()}%"
@@ -548,6 +612,7 @@ def listar_referencias(
                 tem_analise=(r["estado"] == "analise_disponivel"),
                 tem_ficha=bool(r["tem_ficha"]),
                 estado_ficha=r["estado_ficha"],
+                tipo_gancho=r["tipo_gancho"] if "tipo_gancho" in r.keys() else None,
                 criado_em=r["criado_em"],
             )
         )
@@ -556,7 +621,7 @@ def listar_referencias(
 
 def obter_referencia(conn: sqlite3.Connection, id_ou_codigo: int | str) -> ReferenciaDetalhe | None:
     query = """
-        SELECT r.*, (f.id IS NOT NULL) AS tem_ficha, f.estado_revisao AS estado_ficha
+        SELECT r.*, (f.id IS NOT NULL) AS tem_ficha, f.estado_revisao AS estado_ficha, f.tipo_gancho AS tipo_gancho
         FROM referencias r
         LEFT JOIN fichas_dramaticas f ON f.referencia_id = r.id
         WHERE r.id = ? OR r.codigo = ?
@@ -583,10 +648,10 @@ def obter_referencia(conn: sqlite3.Connection, id_ou_codigo: int | str) -> Refer
         tem_analise=(row["estado"] == "analise_disponivel"),
         tem_ficha=bool(row["tem_ficha"]),
         estado_ficha=row["estado_ficha"],
+        tipo_gancho=row["tipo_gancho"] if "tipo_gancho" in row.keys() else None,
         criado_em=row["criado_em"],
         atualizado_em=row["atualizado_em"],
     )
-
 
 def obter_ficha_referencia(conn: sqlite3.Connection, id_ou_codigo: int | str) -> FichaDramaticaView | None:
     query = """
@@ -637,7 +702,178 @@ def obter_ficha_referencia(conn: sqlite3.Connection, id_ou_codigo: int | str) ->
         estado_revisao=row["estado_revisao"] or "proposta",
         revisado_por=row["revisado_por"] or "",
         revisado_em=row["revisado_em"] or "",
+        gancho_2s_detalhe=row["gancho_2s_detalhe"] if "gancho_2s_detalhe" in row.keys() and row["gancho_2s_detalhe"] else "pendente",
+        tipo_gancho=row["tipo_gancho"] if "tipo_gancho" in row.keys() and row["tipo_gancho"] else "pendente",
+        texto_na_tela=row["texto_na_tela"] if "texto_na_tela" in row.keys() and row["texto_na_tela"] else "pendente",
+        origem_sessao=row["origem_sessao"] if "origem_sessao" in row.keys() and row["origem_sessao"] else "",
+        origem_arquivo=row["origem_arquivo"] if "origem_arquivo" in row.keys() and row["origem_arquivo"] else "",
+        origem_hash=row["origem_hash"] if "origem_hash" in row.keys() and row["origem_hash"] else "",
     )
+
+
+def salvar_ficha_proposta(conn: sqlite3.Connection, proposta: FichaPropostaIn) -> FichaDramaticaView:
+    """Insere ou atualiza uma proposta de ficha dramática submetida por um agente ou estudo.
+
+    A ficha é SEMPRE gravada no estado 'ficha proposta (estudo Gemini)' e NUNCA como revisada.
+    """
+    row_ref = conn.execute(
+        "SELECT id, codigo, caminho_dados_analise FROM referencias WHERE codigo = ? OR id = ?",
+        (proposta.codigo_referencia, proposta.codigo_referencia),
+    ).fetchone()
+
+    if not row_ref:
+        raise ValueError(f"Referência '{proposta.codigo_referencia}' não encontrada.")
+
+    ref_id = row_ref["id"]
+    cod_ref = row_ref["codigo"]
+
+    estado_rev = "ficha proposta (estudo Gemini)"
+
+    papeis_str = json.dumps(proposta.papeis_json, ensure_ascii=False)
+    mecanismos_str = json.dumps(proposta.mecanismos_json, ensure_ascii=False)
+    cenas_str = json.dumps(proposta.cenas_json, ensure_ascii=False)
+
+    existente = conn.execute("SELECT id FROM fichas_dramaticas WHERE referencia_id = ?", (ref_id,)).fetchone()
+
+    if existente:
+        ficha_id = existente["id"]
+        conn.execute(
+            """
+            UPDATE fichas_dramaticas SET
+                titulo_ficha = ?,
+                genero = ?,
+                gancho_tempo = ?,
+                gancho_desc = ?,
+                gancho_base = ?,
+                gancho_2s_detalhe = ?,
+                tipo_gancho = ?,
+                texto_na_tela = ?,
+                conflito_desc = ?,
+                conflito_base = ?,
+                escalada_tempo = ?,
+                escalada_desc = ?,
+                escalada_base = ?,
+                virada_tempo = ?,
+                virada_desc = ?,
+                virada_base = ?,
+                desfecho_tempo = ?,
+                desfecho_desc = ?,
+                desfecho_base = ?,
+                desfecho_tipo = ?,
+                papeis_json = ?,
+                mecanismos_json = ?,
+                cenas_json = ?,
+                observado_resumo = ?,
+                dito_resumo = ?,
+                inferido_resumo = ?,
+                lacunas = ?,
+                estado_revisao = ?,
+                origem_sessao = ?,
+                origem_arquivo = ?,
+                origem_hash = ?
+            WHERE id = ?
+            """,
+            (
+                proposta.titulo_ficha,
+                proposta.genero,
+                proposta.gancho_tempo,
+                proposta.gancho_desc,
+                proposta.gancho_base,
+                proposta.gancho_2s_detalhe,
+                proposta.tipo_gancho,
+                proposta.texto_na_tela,
+                proposta.conflito_desc,
+                proposta.conflito_base,
+                proposta.escalada_tempo,
+                proposta.escalada_desc,
+                proposta.escalada_base,
+                proposta.virada_tempo,
+                proposta.virada_desc,
+                proposta.virada_base,
+                proposta.desfecho_tempo,
+                proposta.desfecho_desc,
+                proposta.desfecho_base,
+                proposta.desfecho_tipo,
+                papeis_str,
+                mecanismos_str,
+                cenas_str,
+                proposta.observado_resumo,
+                proposta.dito_resumo,
+                proposta.inferido_resumo,
+                proposta.lacunas,
+                estado_rev,
+                proposta.origem_sessao,
+                proposta.origem_arquivo,
+                proposta.origem_hash,
+                ficha_id,
+            ),
+        )
+    else:
+        conn.execute(
+            """
+            INSERT INTO fichas_dramaticas (
+                referencia_id, codigo_referencia, titulo_ficha, genero,
+                gancho_tempo, gancho_desc, gancho_base,
+                gancho_2s_detalhe, tipo_gancho, texto_na_tela,
+                conflito_desc, conflito_base,
+                escalada_tempo, escalada_desc, escalada_base,
+                virada_tempo, virada_desc, virada_base,
+                desfecho_tempo, desfecho_desc, desfecho_base, desfecho_tipo,
+                papeis_json, mecanismos_json, cenas_json,
+                observado_resumo, dito_resumo, inferido_resumo, lacunas,
+                estado_revisao, revisado_por, revisado_em,
+                origem_sessao, origem_arquivo, origem_hash
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                ref_id,
+                cod_ref,
+                proposta.titulo_ficha,
+                proposta.genero,
+                proposta.gancho_tempo,
+                proposta.gancho_desc,
+                proposta.gancho_base,
+                proposta.gancho_2s_detalhe,
+                proposta.tipo_gancho,
+                proposta.texto_na_tela,
+                proposta.conflito_desc,
+                proposta.conflito_base,
+                proposta.escalada_tempo,
+                proposta.escalada_desc,
+                proposta.escalada_base,
+                proposta.virada_tempo,
+                proposta.virada_desc,
+                proposta.virada_base,
+                proposta.desfecho_tempo,
+                proposta.desfecho_desc,
+                proposta.desfecho_base,
+                proposta.desfecho_tipo,
+                papeis_str,
+                mecanismos_str,
+                cenas_str,
+                proposta.observado_resumo,
+                proposta.dito_resumo,
+                proposta.inferido_resumo,
+                proposta.lacunas,
+                estado_rev,
+                "",
+                "",
+                proposta.origem_sessao,
+                proposta.origem_arquivo,
+                proposta.origem_hash,
+            ),
+        )
+
+    conn.execute(
+        "UPDATE referencias SET atualizado_em = ? WHERE id = ?",
+        (utc_iso_now(), ref_id),
+    )
+    conn.commit()
+
+    ficha_gravada = obter_ficha_referencia(conn, cod_ref)
+    if not ficha_gravada:
+        raise RuntimeError("Falha ao recuperar ficha gravada.")
+    return ficha_gravada
 
 
 def listar_mecanismos(conn: sqlite3.Connection) -> list[MecanismoView]:

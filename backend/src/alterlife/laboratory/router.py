@@ -41,10 +41,14 @@ from .models import (
     ExercicioReutilizacaoView,
     ExportarIdeiaAutoralOut,
     FichaDramaticaView,
+    FichaPropostaIn,
+    MaterialLeituraRequest,
+    MaterialLeituraResponse,
     MecanismoView,
     ReferenciaDetalhe,
     ReferenciaResumo,
 )
+from .material import gerar_material_leitura
 from .service import (
     atualizar_exercicio,
     criar_exercicio,
@@ -63,6 +67,7 @@ from .service import (
     obter_ficha_referencia,
     obter_mecanismo,
     obter_referencia,
+    salvar_ficha_proposta,
 )
 
 router = APIRouter(prefix="/api/laboratorio", tags=["laboratório"])
@@ -91,6 +96,7 @@ def api_listar_referencias(
     db_path: Annotated[Path, Depends(get_db_path)],
     estado: str | None = Query(None, description="Filtrar por estado: so_link, analise_disponivel, ficha_revisada"),
     com_ficha: bool | None = Query(None, description="Filtrar por presença de ficha dramática"),
+    tipo_gancho: str | None = Query(None, description="Filtrar por tipo de gancho"),
     busca: str | None = Query(None, description="Busca textual por título, código ou origem"),
     limite: int = Query(400, ge=1, le=1000),
     offset: int = Query(0, ge=0),
@@ -100,6 +106,7 @@ def api_listar_referencias(
             conn,
             estado=estado,
             com_ficha=com_ficha,
+            tipo_gancho=tipo_gancho,
             busca=busca,
             limite=limite,
             offset=offset,
@@ -153,6 +160,98 @@ def api_obter_ficha_referencia(
                 detail="Ficha dramática não encontrada para esta referência.",
             )
         return ficha
+
+
+@router.post("/fichas/proposta", response_model=FichaDramaticaView, status_code=status.HTTP_201_CREATED)
+def api_salvar_proposta_ficha(
+    dados: FichaPropostaIn,
+    db_path: Annotated[Path, Depends(get_db_path)],
+) -> FichaDramaticaView:
+    """Permite que um agente proponha uma ficha dramática ligada a uma referência e evidências.
+
+    A ficha é gravada SEMPRE com estado 'ficha proposta (estudo Gemini)' e NUNCA como revisada.
+    """
+    with get_connection(db_path) as conn:
+        try:
+            return salvar_ficha_proposta(conn, dados)
+        except ValueError as e:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+
+
+@router.post("/material/gerar", response_model=MaterialLeituraResponse)
+def api_gerar_material_leitura(
+    dados: MaterialLeituraRequest,
+    settings: Annotated[Settings, Depends(get_settings)],
+    db_path: Annotated[Path, Depends(get_db_path)],
+) -> MaterialLeituraResponse:
+    """Gera material de leitura (quadros a cada 0.5s + transcrição com tempos) para um vídeo local.
+
+    Se apenas uma URL externa for informada sem arquivo local, registra explicitamente como pendente.
+    """
+    if dados.url and not dados.video_path:
+        return MaterialLeituraResponse(
+            sucesso=False,
+            pendente_download=True,
+            motivo="Download direto de URL externa (TikTok/YouTube) requer credenciais/cookies externos não integrados no ambiente local. Forneça o arquivo .mp4 local no workspace.",
+            video_path=dados.url,
+        )
+
+    video_p: Path | None = None
+    if dados.video_path:
+        p = Path(dados.video_path)
+        if not p.is_absolute():
+            p = settings.workspace_root / p
+        if p.is_file():
+            video_p = p
+
+    if not video_p and dados.codigo_referencia:
+        with get_connection(db_path) as conn:
+            ref = obter_referencia(conn, dados.codigo_referencia)
+            if ref and ref.caminho_dados_analise:
+                cand_dir = settings.workspace_root / ref.caminho_dados_analise
+                for ext in (".mp4", ".mov", ".mkv"):
+                    cand_v = cand_dir / f"{dados.codigo_referencia}{ext}"
+                    if cand_v.is_file():
+                        video_p = cand_v
+                        break
+                    cand_v2 = cand_dir / f"{ref.codigo.replace('ref_', '')}{ext}"
+                    if cand_v2.is_file():
+                        video_p = cand_v2
+                        break
+
+    if not video_p:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Arquivo de vídeo não encontrado. Informe um caminho válido para o arquivo .mp4 local.",
+        )
+
+    allowed_areas = get_allowed_evidence_areas(settings.workspace_root)
+    if not is_path_contained(video_p, allowed_areas):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Arquivo de vídeo fora das áreas de evidência autorizadas (pesquisa/ e entrega-claude/).",
+        )
+
+    out_dir = settings.data_dir / "leituras" / video_p.stem
+    try:
+        res = gerar_material_leitura(video_p, out_dir, step_s=dados.step_s)
+        return MaterialLeituraResponse(
+            sucesso=True,
+            pendente_download=False,
+            motivo="Material de leitura gerado com sucesso.",
+            video_path=str(video_p.resolve()),
+            duracao_s=res.get("duracao_estimada_s", 0.0),
+            total_quadros=res.get("total_quadros", 0),
+            total_segmentos=res.get("total_segmentos", 0),
+            caminho_material=str(out_dir.resolve()),
+            quadros_primeiros_2s=[q["arquivo"] for q in res.get("quadros_primeiros_2s", [])],
+            segmentos_primeiros_2s=res.get("segmentos_primeiros_2s", []),
+        )
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Erro ao processar vídeo: {e}",
+        )
 
 
 @router.get("/mecanismos", response_model=list[MecanismoView])
