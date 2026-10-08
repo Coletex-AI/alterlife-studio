@@ -135,7 +135,7 @@
   function clicar(el, motivo) {
     if (!el) throw new Error("não achei o elemento para " + motivo);
     const r = rotulo(el);
-    const subirPermitido = motivo === SUBIR && capturaArmada && /^enviar m[ií]dia$/i.test(r);
+    const subirPermitido = motivo === SUBIR && capturaArmada && /(?:^|\s)enviar m[ií]dia$/i.test(r);
     const limparPermitido = motivoDeLimpeza(motivo) && /^apagar comando$/i.test(r);
     if (S.neverClick.test(r) && !subirPermitido && !limparPermitido) throw new Error(`recusei clicar em “${r}” (${motivo})`);
     const ehEnviar = !!el.closest("flow-generate-icon-button") || /iniciar gera/i.test(r);
@@ -695,7 +695,7 @@
       escrever(busca, "");
       await sleep(300);
       const vistas = new Set(opcoes(seletor).map(chaveOpcao));
-      const botao = Array.from(seletor.querySelectorAll("button")).find((b) => /^enviar m[ií]dia$/i.test(rotulo(b)) || /^enviar m[ií]dia$/i.test(norm(textOf(b))));
+      const botao = Array.from(seletor.querySelectorAll("button")).find((b) => /(?:^|\s)enviar m[ií]dia$/i.test(rotulo(b)) || /(?:^|\s)enviar m[ií]dia$/i.test(norm(textOf(b))));
       if (!botao) throw new Error("não achei “Enviar mídia” no seletor");
       clicar(botao, SUBIR);
       const html = document.documentElement;
@@ -729,19 +729,40 @@
   }
 
   /**
-   * Janela de direitos de imagem (1º envio de imagem numa conta nova, 08/10/2026): só reconhece, nunca clica. Conta só
-   * diálogo à vista com um botão de concordar E texto sobre direitos (o menu do gatilho também é um diálogo).
+   * Janela de direitos de imagem (1º envio de cada imagem numa conta nova, 08/10/2026). Conta só diálogo à vista com um
+   * botão de concordar E texto sobre direitos (o menu do gatilho também é um diálogo).
    */
-  function pedidoDeDireitos() {
+  function dialogosDeDireitos() {
+    const achados = [];
     for (const d of Array.from(document.querySelectorAll(S.rightsDialog)).filter(visivel)) {
-      const concordar = Array.from(d.querySelectorAll("button, [role='button']")).some((b) => S.rightsAgree.test(rotulo(b)));
+      const botao = Array.from(d.querySelectorAll("button, [role='button']")).find((b) => S.rightsAgree.test(rotulo(b)));
       const texto = norm(textOf(d));
-      if (concordar && S.rightsText.test(texto)) return { pedindo: true, texto: texto.slice(0, 200) };
+      if (botao && S.rightsText.test(texto)) achados.push({ botao, texto });
     }
-    return { pedindo: false };
+    return achados;
   }
-  const ERRO_DIREITOS = "o Flow pediu para concordar com a declaração de direitos de imagem nesta conta (janela aberta " +
-    "no Flow): clique em “Concordo” uma vez, à mão, e retome a fila. A extensão não concorda por você. Nada foi enviado.";
+  function pedidoDeDireitos() {
+    const [d] = dialogosDeDireitos();
+    return d ? { pedindo: true, texto: d.texto.slice(0, 200) } : { pedindo: false };
+  }
+  /**
+   * Concorda sozinha com a declaração de direitos. Coletex autorizou em 08/10/2026 (“quando essa janela aparecer,
+   * clique em concordo automaticamente”): as imagens enviadas são as referências do próprio projeto. O Flow empilha
+   * uma janela por imagem enviada; clica em cada uma até não sobrar nenhuma. Devolve quantas aceitou.
+   */
+  async function concordarComDireitos(limite = 12) {
+    let n = 0;
+    while (n < limite) {
+      const [d] = dialogosDeDireitos();
+      if (!d) break;
+      clicar(d.botao, "concordar com a declaração de direitos (autorizado por Coletex)");
+      n += 1;
+      await esperar(() => !d.botao.isConnected || !visivel(d.botao), 3000, 100);
+    }
+    if (n) console.info(`[AlterLife] concordei com ${n} janela(s) de direitos de imagem (autorização de Coletex)`);
+    if (dialogosDeDireitos().length) throw new Error("a janela de direitos de imagem continua aberta depois de concordar");
+    return n;
+  }
 
   const METODOS = [
     ["soltar na caixa", (file, ref, mais1) => soltarNaCaixa(file, mais1)],
@@ -760,6 +781,7 @@
     const mais1 = () => anexos(caixa()).length === antes + 1;
     let metodo = "já no projeto (nome exato)";
     let subiu = false;
+    let direitos = 0;
     // Com mídias registradas (desde 04/10/2026), a busca pelo nome do estúdio não decide nada: só sobe (primeira vez ou
     // cópia autorizada). O nome só serve, depois, para achar a subida DESTA tentativa que não acusou o anexo.
     const doProjeto = semBuscaPorNome ? null : await acharPorNome(ref, 3000);
@@ -767,7 +789,7 @@
     else {
       const blob = await (await fetch(ref.dataUrl)).blob();
       const file = new File([blob], ref.name, { type: blob.type || "image/jpeg" });
-      if (pedidoDeDireitos().pedindo) throw new Error(ERRO_DIREITOS);
+      direitos += await concordarComDireitos();
       const tentativas = [];
       let ok = false;
       for (const [nome, subir] of METODOS) {
@@ -791,8 +813,24 @@
           ok = true;
           break;
         }
-        // A janela de direitos pode aparecer ao soltar/colar: os outros métodos falhariam pelo mesmo motivo.
-        if (pedidoDeDireitos().pedindo) throw new Error(ERRO_DIREITOS);
+        // A janela de direitos pode aparecer ao soltar/colar e segurar a subida: concorda e espera o anexo desta tentativa
+        // entrar, antes de tentar outro método (que subiria a mesma imagem duas vezes).
+        const aceitas = await concordarComDireitos();
+        if (aceitas) {
+          direitos += aceitas;
+          if (await esperar(mais1, 20000, 250)) {
+            metodo = `${nome} (após concordar com os direitos)`;
+            ok = true;
+            break;
+          }
+          const achado = await acharPorNome(ref, 3000).catch(() => null);
+          if (achado) {
+            await incluirOpcao(achado, ref, mais1);
+            metodo = `${nome} (após concordar, achado no seletor)`;
+            ok = true;
+            break;
+          }
+        }
         tentativas.push(`${nome}: ${r}`);
       }
       if (!ok) throw new Error(`não consegui subir a imagem de apoio ${ref.name} — ${tentativas.join("; ")}.`);
@@ -804,7 +842,7 @@
     if (!(await esperar(() => anexoCarregado(chip), 90000, 250))) throw new Error(`a imagem do anexo ${ref.name} não carregou`);
     await fecharSeletor();
     const img = chip.querySelector("img");
-    return { subiu, metodo, file_id: idDoArquivo(img && (img.currentSrc || img.src)) };
+    return { subiu, metodo, direitos, file_id: idDoArquivo(img && (img.currentSrc || img.src)) };
   }
 
   const semEspaco = (t) => String(t || "").replace(/\s+/g, "");
@@ -1077,6 +1115,7 @@
   }
 
   async function preparar({ text, refs }) {
+    await concordarComDireitos(); // janelas de direitos que ficaram abertas de antes cobrem a caixa
     const box = caixa();
     if (!box) throw new Error("não achei a caixa da grade (o Agente está ligado?)");
     if (agenteLigado(box)) throw new Error("o Agente está ligado: desligue para usar o modo direto");
@@ -1088,7 +1127,7 @@
     const anexados = [];
     const publico = (a) => ({
       index: a.index, sha256: a.sha256, name: a.name, file_id: a.file_id, metodo: a.metodo, como: a.como,
-      posicao: a.posicao, slot: a.slot, titulo: a.titulo,
+      posicao: a.posicao, slot: a.slot, titulo: a.titulo, direitos: a.direitos,
     }); // prettier-ignore
     // Frames: o Início antes do Fim (cada um esperando a subida); imagem: na ordem do pacote.
     const ordem = refs.some((r) => r.slot) ? [...refs].sort((a, b) => (a.slot === "fim") - (b.slot === "fim")) : refs;
@@ -1551,6 +1590,7 @@
       case "AL_DIR_BACK":
         return responder(() => voltar());
       case "AL_DIR_RIGHTS":
+        if (message.concordar) return responder(async () => ({ ok: true, concordadas: await concordarComDireitos() }));
         sendResponse({ ok: true, ...pedidoDeDireitos() });
         return;
       case "AL_DIR_UNSENT":

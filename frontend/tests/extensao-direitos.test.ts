@@ -1,6 +1,7 @@
 // Janela de direitos de imagem do Flow (08/10/2026): no 1º envio de imagem de uma conta nova, o Flow pede para
-// concordar com a declaração de direitos sobre a imagem. A extensão só RECONHECE a janela e avisa (nunca clica em
-// “Concordo”: é uma declaração da pessoa). A janela de configurações do gatilho, que também é um diálogo, não conta.
+// concordar com a declaração de direitos sobre a imagem, uma janela por imagem. Coletex autorizou (08/10/2026) a
+// extensão a concordar sozinha (1.5.3-alterlife.30). A janela de configurações do gatilho, que também é um diálogo,
+// e diálogos com “Concordo” que não falam de direitos não contam: nesses ela não clica.
 // @vitest-environment jsdom
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -41,13 +42,41 @@ afterEach(() => {
 });
 
 describe("janela de direitos de imagem", () => {
-  it("reconhece a declaração em português, sem clicar em Concordo", async () => {
+  it("reconhece a declaração em português; só a leitura não clica", async () => {
     overlay(`<p>Ao enviar, você confirma que tem os direitos necessários sobre esta imagem.</p>
       <button>Cancelar</button><button>Concordo</button>`);
     document.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => clicks++));
     const r = await call(load(), { type: "AL_DIR_RIGHTS" });
     expect(r.ok).toBe(true);
     expect(r.pedindo).toBe(true);
+    expect(clicks).toBe(0);
+  });
+
+  it("concorda sozinha com cada janela empilhada (uma por imagem) e nunca clica em Cancelar", async () => {
+    const cancelados: string[] = [];
+    for (let i = 0; i < 4; i++) {
+      const c = overlay(`<h2>Direitos de uso desta imagem</h2><p>Confira se você tem os direitos necessários.</p>
+        <button class="cancelar">Cancelar</button><button class="ok">Concordo</button>`);
+      c.querySelector(".ok")!.addEventListener("click", () => {
+        clicks++;
+        c.remove();
+      });
+      c.querySelector(".cancelar")!.addEventListener("click", () => cancelados.push("x"));
+    }
+    const l = load();
+    const r = await call(l, { type: "AL_DIR_RIGHTS", concordar: true });
+    expect(r.ok).toBe(true);
+    expect(r.concordadas).toBe(4);
+    expect(clicks).toBe(4);
+    expect(cancelados).toHaveLength(0);
+    expect((await call(l, { type: "AL_DIR_RIGHTS" })).pedindo).toBe(false);
+  });
+
+  it("não clica em Concordo de diálogo que não fala de direitos", async () => {
+    const c = overlay(`<p>Atualizamos os termos do serviço.</p><button>Concordo</button>`);
+    c.querySelector("button")!.addEventListener("click", () => clicks++);
+    const r = await call(load(), { type: "AL_DIR_RIGHTS", concordar: true });
+    expect(r.concordadas).toBe(0);
     expect(clicks).toBe(0);
   });
 
