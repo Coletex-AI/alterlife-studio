@@ -122,6 +122,17 @@
           <strong>Não clique em Cancelar.</strong>
         </p>
 
+        <label class="switch">
+          <input id="revezar" type="checkbox" checked />
+          <span class="switch__slider"></span>
+          <span class="switch__text">Trocar de conta sozinho ao atingir o limite de uso</span>
+        </label>
+        <p class="ajuda">
+          Contas já logadas neste Edge, na ordem (o N de flow.google.com/u/<strong>N</strong>/):
+          <input id="contas-ordem" type="text" value="0,1,2,3,4" size="12" aria-label="Ordem das contas" />
+        </p>
+        <p class="ajuda" id="contas-situacao"></p>
+
         <div id="fila-status-box" class="status-box">
           <div class="status-box__header">
             <span class="status-box__title">Situação da Fila</span>

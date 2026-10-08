@@ -32,7 +32,7 @@
   // continua aceito. A tela nova ainda não foi inspecionada: seletores e API ficam para a conferência no Windows.
   const ENDERECOS_FLOW = ["https://flow.google.com/*", "https://labs.google/fx/*"];
   const PROJETO_FLOW = [
-    /^https:\/\/flow\.google\.com\/(?:[a-z-]+\/)?project\/([0-9a-f-]{36})(?:[/?#]|$)/i,
+    /^https:\/\/flow\.google\.com\/(?:u\/\d+\/)?(?:[a-z-]+\/)?project\/([0-9a-f-]{36})(?:[/?#]|$)/i,
     /^https:\/\/labs\.google\/fx\/(?:[a-z-]+\/)?tools\/flow\/project\/([0-9a-f-]{36})(?:[/?#]|$)/i,
   ];
 
@@ -43,6 +43,54 @@
       if (m) return m[1];
     }
     return null;
+  }
+
+  // ── contas do Flow (08/10/2026) ──────────────────────────────────────────────────────────────────────────
+  // O Flow escolhe a conta Google pelo endereço: flow.google.com/u/N/… (sem /u/ = conta 0). Trocar de conta é só
+  // trocar o N — nada de tela de login, senha ou cookie.
+  const VALIDADE_LIMITE_MS = 20 * 3600 * 1000;
+
+  /** Número da conta Google no endereço do Flow (0 sem /u/), ou null fora do Flow. */
+  function contaDoFlow(url) {
+    const m = /^https:\/\/flow\.google\.com\/(?:u\/(\d+)\/)?/i.exec(String(url || ""));
+    if (!m) return null;
+    return m[1] === undefined ? 0 : Number(m[1]);
+  }
+
+  /** A falha mostrada pelo Flow é o limite de uso da conta (nada cobrado). */
+  function limiteDeUso(texto) {
+    return /limite de uso|chegou ao limite|usage limit|reached your (?:daily )?limit/i.test(String(texto || ""));
+  }
+
+  /** Próxima conta da ordem depois da atual, pulando as que chegaram ao limite há menos de 20 h; null se nenhuma. */
+  function proximaConta(ordem, atual, esgotadas, agora) {
+    const lista = ordem || [];
+    if (!lista.length) return null;
+    const inicio = lista.indexOf(atual);
+    for (let i = 1; i <= lista.length; i++) {
+      const conta = lista[(inicio + i) % lista.length];
+      if (conta === atual) continue;
+      const quando = (esgotadas || {})[String(conta)];
+      if (quando && agora - quando < VALIDADE_LIMITE_MS) continue;
+      return conta;
+    }
+    return null;
+  }
+
+  /** Endereço da conta: o projeto já conhecido dela, ou a página inicial (para abrir/criar um projeto). */
+  function enderecoDaConta(conta, projeto) {
+    return projeto ? `https://flow.google.com/u/${conta}/project/${projeto}` : `https://flow.google.com/u/${conta}/`;
+  }
+
+  /** “0, 1,2 ; 3” → [0, 1, 2, 3]; só números de 0 a 19, sem repetir, na ordem digitada. */
+  function lerOrdemDeContas(texto) {
+    const vistas = [];
+    for (const parte of String(texto || "").split(/[^0-9-]+/)) {
+      if (!/^\d+$/.test(parte)) continue;
+      const n = Number(parte);
+      if (n <= 19 && !vistas.includes(n)) vistas.push(n);
+    }
+    return vistas;
   }
 
   /** Mídias de imagem novas (fora da linha de base) com o mesmo texto enviado. */
@@ -72,7 +120,8 @@
       .join("");
   }
 
-  const api = { PORTA_PADRAO, ENDERECOS_FLOW, projetoDoFlow, validarEstudio, normalizarTexto, novasDoPedido, estavel, extensaoDe, sha256Hex };
+  const api = { PORTA_PADRAO, ENDERECOS_FLOW, projetoDoFlow, validarEstudio, normalizarTexto, novasDoPedido, estavel, extensaoDe, sha256Hex,
+    contaDoFlow, limiteDeUso, proximaConta, enderecoDaConta, lerOrdemDeContas, VALIDADE_LIMITE_MS };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.ALUtil = api;
 })(typeof self !== "undefined" ? self : this);

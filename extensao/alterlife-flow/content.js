@@ -603,6 +603,20 @@
     return { count, reason };
   }
 
+  /** Página inicial do Flow numa conta sem projeto conhecido: clica em “Novo projeto” (revezamento de contas). */
+  function clickNewProject() {
+    const alvo = /^\s*(?:\+|add)?\s*(novo projeto|new project)\s*$/i;
+    const candidatos = [...document.querySelectorAll("button, a, [role='button']")].filter((el) => alvo.test(el.innerText || ""));
+    if (!candidatos.length) {
+      const texto = [...document.querySelectorAll("span, div, p")].find((el) => el.children.length === 0 && alvo.test(el.textContent || ""));
+      const clicavel = texto && (texto.closest("button, a, [role='button']") || texto.parentElement);
+      if (clicavel) candidatos.push(clicavel);
+    }
+    if (!candidatos.length) return { ok: false, error: "botão “Novo projeto” não encontrado na página inicial do Flow" };
+    candidatos[0].click();
+    return { ok: true };
+  }
+
   chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (sender.id !== chrome.runtime.id) return;
     const reply = (promise) => {
@@ -627,6 +641,9 @@
         return reply(clearAll());
       case "AL_SUBMIT":
         return reply(submit(message));
+      case "AL_NOVO_PROJETO":
+        sendResponse(clickNewProject());
+        return;
       case "AL_LIST_MEDIA":
         return reply(fetchProjectMediaList().then((media) => ({ ok: true, media, projectId: getProjectIdFromUrl() })));
       case "AL_FAILURES": {

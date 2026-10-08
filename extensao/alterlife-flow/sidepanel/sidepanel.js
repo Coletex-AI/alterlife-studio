@@ -312,7 +312,98 @@
     if (!projetos.length) return { erro: "Abra um projeto do Flow (flow.google.com/project/… ou labs.google/fx/…) e entre na sua conta." };
     if (projetos.length > 1) return { erro: "Há mais de um projeto do Flow aberto. Deixe apenas uma aba ativa." };
     const aba = projetos[0];
-    return { aba, projeto: U.projetoDoFlow(aba.url) };
+    const projeto = U.projetoDoFlow(aba.url);
+    aprenderProjeto(aba.url, projeto);
+    return { aba, projeto };
+  }
+
+  // ── revezamento de contas do Flow (08/10/2026) ──────────────────────────────────────────────────────────────
+  // O Flow escolhe a conta Google pelo endereço (/u/N/). Ao ver “limite de uso” (nada cobrado), a extensão marca a
+  // conta, abre a próxima da lista já logada no Edge, no projeto que conhece dela (ou cria um) e avisa no console.
+  // A fila parada não é retomada aqui: o agente recria a fila no projeto novo (as imagens que faltarem sobem como
+  // cópia). Nada de tela de login, senha ou cookie.
+  const contas = { revezar: true, ordem: [0, 1, 2, 3, 4], projetos: {}, esgotadas: {} };
+
+  async function carregarContas() {
+    const { contasFlow } = await chrome.storage.local.get(["contasFlow"]);
+    Object.assign(contas, contasFlow || {});
+    if ($("revezar")) $("revezar").checked = contas.revezar !== false;
+    if ($("contas-ordem")) $("contas-ordem").value = contas.ordem.join(",");
+    desenharContas();
+  }
+
+  async function salvarContas() {
+    await chrome.storage.local.set({ contasFlow: { ...contas } });
+    desenharContas();
+  }
+
+  function desenharContas() {
+    const el = $("contas-situacao");
+    if (!el) return;
+    const agora = Date.now();
+    const conhecidos = Object.entries(contas.projetos).map(([c, p]) => `${c}→${String(p).slice(0, 8)}`).join(", ") || "nenhum";
+    const limite = Object.entries(contas.esgotadas)
+      .filter(([, t]) => agora - t < U.VALIDADE_LIMITE_MS)
+      .map(([c, t]) => `${c} (há ${Math.max(1, Math.round((agora - t) / 60000))} min)`)
+      .join(", ");
+    el.textContent = `Projetos conhecidos: ${conhecidos}.` + (limite ? ` No limite: ${limite}.` : "");
+  }
+
+  function aprenderProjeto(url, projeto) {
+    const conta = U.contaDoFlow(url);
+    if (conta === null || !projeto || contas.projetos[String(conta)] === projeto) return;
+    contas.projetos[String(conta)] = projeto;
+    salvarContas();
+  }
+
+  async function esperarAba(tabId, condicao, ms) {
+    const fim = Date.now() + ms;
+    while (Date.now() < fim) {
+      const aba = await chrome.tabs.get(tabId).catch(() => null);
+      if (aba && condicao(aba)) return aba;
+      await espera(1000);
+    }
+    return null;
+  }
+
+  async function trocarConta(aba) {
+    const atual = U.contaDoFlow(aba.url) ?? 0;
+    if (!contas.revezar) {
+      registrar(`Conta ${atual}: limite de uso do Flow (nada cobrado). Revezamento desligado: troque de conta no Flow.`, "aviso");
+      return;
+    }
+    contas.esgotadas[String(atual)] = Date.now();
+    const proxima = U.proximaConta(contas.ordem, atual, contas.esgotadas, Date.now());
+    await salvarContas();
+    if (proxima === null) {
+      registrar("Todas as contas da lista estão no limite de uso. A fila fica pausada.", "erro");
+      return;
+    }
+    const conhecido = contas.projetos[String(proxima)] || null;
+    registrar(`Conta ${atual} chegou ao limite de uso (nada cobrado). Abrindo a conta ${proxima}` +
+      (conhecido ? ` no projeto ${conhecido.slice(0, 8)}…` : " e criando um projeto nela…"), "aviso");  // prettier-ignore
+    await chrome.tabs.update(aba.id, { url: U.enderecoDaConta(proxima, conhecido) });
+    if (!conhecido) {
+      const carregada = await esperarAba(aba.id, (a) => a.status === "complete" && U.contaDoFlow(a.url) === proxima, 30000);
+      if (!carregada) {
+        registrar(`A conta ${proxima} não abriu em 30 s. Abra um projeto nela à mão.`, "erro");
+        return;
+      }
+      await espera(3000); // a página inicial do Flow termina de desenhar os cartões
+      const r = await naAba(carregada, { type: "AL_NOVO_PROJETO" });
+      if (!r.ok) {
+        registrar(`Não consegui criar o projeto na conta ${proxima}: ${r.error}. Abra um projeto nela à mão.`, "erro");
+        return;
+      }
+    }
+    const aberta = await esperarAba(aba.id, (a) => U.contaDoFlow(a.url) === proxima && !!U.projetoDoFlow(a.url), 60000);
+    if (!aberta) {
+      registrar(`A conta ${proxima} abriu, mas sem projeto em 60 s. Abra um projeto nela à mão.`, "erro");
+      return;
+    }
+    aprenderProjeto(aberta.url, U.projetoDoFlow(aberta.url));
+    registrar(`Conta ${proxima} pronta no projeto ${U.projetoDoFlow(aberta.url).slice(0, 8)}. O agente recria a fila neste ` +
+      "projeto; as imagens que faltarem sobem como cópia.", "ok");  // prettier-ignore
   }
 
   async function naAba(aba, mensagem) {
@@ -643,7 +734,7 @@
       for (const a of lista || []) {
         try {
           await chamar(`/api/ponte/pacotes/tentativas/${tarefa.attempt_id}/midia-flow`, {
-            json: { index: a.index, sha256: a.sha256, file_id: a.file_id, title: a.titulo || null, how: a.como },
+            json: { index: a.index, sha256: a.sha256, file_id: a.file_id, title: a.titulo?.slice(0, 300) || null, how: a.como },
           });
         } catch (e) {
           registrar(`${tarefa.file_prefix}: o estúdio não registrou a mídia da imagem ${a.index + 1} — ${e.message}`, "aviso");
@@ -857,6 +948,7 @@
         const decisao = await relatar(tarefa, { results: [], done: false, failure: r.falha.slice(0, 1000) });
         registrar(`${tarefa.file_prefix}: ${decisao.message || decisao.decision}`, "erro");
         mostrarTarefa(tarefa, "O Flow recusou ou falhou: fila pausada.");
+        if (U.limiteDeUso(r.falha)) await trocarConta(flow.aba);
         return;
       }
       if (r.novos.length && !avisouGerando) {
@@ -890,7 +982,8 @@
             break;
           }
           detalhes[key] = d;
-          const titulo = (r.novos || []).find((n) => n.key === key)?.titulo || null;
+          // O estúdio aceita até 300 caracteres no título do bloco (só serve para buscar depois): corta antes de enviar.
+          const titulo = (r.novos || []).find((n) => n.key === key)?.titulo?.slice(0, 300) || null;
           resultados.push({
             key, loaded: true, edit_id: d.edit_id, file_id: d.file_id, history_text: d.history_text,
             history_ref_count: d.history_ref_count, history_ref_ids: d.history_ref_ids, title: titulo,
@@ -1036,5 +1129,18 @@
     $("registro").innerHTML = "";
   });
 
+  $("revezar")?.addEventListener("change", (e) => {
+    contas.revezar = e.target.checked;
+    salvarContas();
+  });
+
+  $("contas-ordem")?.addEventListener("change", (e) => {
+    const ordem = U.lerOrdemDeContas(e.target.value);
+    if (ordem.length) contas.ordem = ordem;
+    e.target.value = contas.ordem.join(",");
+    salvarContas();
+  });
+
+  carregarContas();
   carregarVinculo();
 })();
