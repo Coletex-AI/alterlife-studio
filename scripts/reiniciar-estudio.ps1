@@ -18,7 +18,7 @@
 param(
     [switch]$SemAgente,
     [switch]$Simular,
-    [int]$EsperaSegundos = 180
+    [int]$EsperaSegundos = 300
 )
 
 $ErrorActionPreference = 'Stop'
@@ -52,7 +52,7 @@ if ($LASTEXITCODE -ne 0) { Write-Output 'O estúdio não parou; nada foi religad
 
 $start = Join-Path $PSScriptRoot 'start.ps1'
 Start-Process -FilePath 'powershell.exe' -WorkingDirectory $Raiz -WindowStyle Minimized `
-    -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $start, '-SemNavegador')
+    -ArgumentList @('-NoExit', '-ExecutionPolicy', 'Bypass', '-File', $start, '-SemNavegador')
 if (-not (Wait-Porta 8742 $EsperaSegundos)) { Write-Output '8742 não respondeu a tempo (veja a janela do start.ps1).'; exit 1 }
 Write-Output '8742 no ar (start.ps1).'
 

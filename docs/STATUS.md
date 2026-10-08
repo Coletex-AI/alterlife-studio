@@ -1,5 +1,28 @@
 # STATUS — AlterLife Studio
 
+## Rotina por cena v1 + folha densa + extensão 1.5.3.28 na main — 08/10/2026 (Claude Code)
+
+- **Extensão 1.5.3-alterlife.28** (`ee667ab`):
+  - reconhece o projeto do Flow em `flow.google.com/u/N/project/<id>`;
+  - no “limite de uso”, troca sozinha para a próxima conta logada no Edge (só muda o N do endereço) e guarda conta → projeto;
+  - inclui a correção .27 (título truncado);
+  - testes da extensão: 64/64.
+  - Teste real: conta 0 no limite → conta 1, projeto `2ae3a48d`.
+  - No 1º envio de imagem de cada conta nova, o Flow pede para concordar com a declaração de direitos de imagem: aceite manual (não automatizar).
+- **Backend** (`2cd84de`, avanço direto):
+  - rotina por cena v1 (`68feb02`, `python -m alterlife.routine cena|lote`);
+  - correção P1 do Codex (`05b2314`, fila da cena exclusiva);
+  - folha densa (`ca9cb0a`): folha a 0,2 s com o tempo em cada quadro + `REVISAO-DENSA-<cena>.md` (lista de 6 itens) ao lado do vídeo exato, e o comando `folha`.
+  - Sem migração (v36).
+- **Testes:** suíte backend 1202 passed, 1 skipped, 1 xfailed (`pesquisa/integracao-rotina-2026-10-08/suite-backend-2cd84de.txt`).
+- **Aplicação** (`pesquisa/integracao-rotina-2026-10-08/`): retrato pela API, parada só do estúdio, retrato + cópia de segurança `backup-principal-v36-*`, tag `antes-rotina` → `ee667ab`, avanço da main.
+  - O religamento automático não subiu a 8742 em 180 s (causa não vista: a janela fechou). Coletex religou à mão: `start.ps1 -SemNavegador` + `instancia-agente-8799.ps1`.
+  - Conferência estrita: 12/12 (banco v36 idêntico, exceto `bridge_links.last_seen_at`; `projects/`, workspaces, caminhos, API e revisores iguais).
+  - `reiniciar-estudio.ps1` agora abre o `start.ps1` com `-NoExit` (o erro fica visível), sem `-NoProfile`, com espera de 300 s.
+- **Produção:**
+  - eps. 1, 2 e 3 da Herança prontos para postar;
+  - eps. 4–9 com roteiro aprovado (`producao/heranca-seu-abacaxi/FILA-DE-EPISODIOS.md`).
+
 ## F2-20 e C12 aplicadas — final de um trecho e bloqueio por modo de áudio — 07/10/2026 (Claude Terminal)
 
 Main `7a1a795`, avanço direto do ramo `claude/f220-c12-speech-cut` aceito tecnicamente pelo Codex. Cadeia:
