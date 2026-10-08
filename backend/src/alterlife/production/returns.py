@@ -432,6 +432,35 @@ class Criterion(BaseModel):
     note: str = ""
 
 
+IdentityStatus = Literal["ok", "falha"]
+
+
+class IdentityCheckIn(BaseModel):
+    """Conferência de identidade de UM personagem do elenco contra a referência aprovada dele (F2-24)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    entity_id: str = Field(min_length=1, max_length=64)
+    status: IdentityStatus
+    note: str = Field(
+        max_length=500, description="O que foi comparado: formato da cabeça, rosto, cor, roupa (obrigatória)."
+    )
+
+    @model_validator(mode="after")
+    def _noted(self) -> IdentityCheckIn:
+        self.note = " ".join(self.note.split())
+        if not self.note:
+            raise ValueError("A conferência de identidade precisa de nota (formato da cabeça, rosto, cor, roupa).")
+        return self
+
+
+class IdentityCheck(BaseModel):
+    entity_id: str
+    entity_name: str
+    status: IdentityStatus
+    note: str
+
+
 class ReviewView(BaseModel):
     status: Literal["pendente", "aprovado", "provisorio", "rejeitado", "substituido"] = Field(
         description="aprovado = revisão audiovisual concluída (todos os critérios avaliados); provisorio = uso "
@@ -444,7 +473,14 @@ class ReviewView(BaseModel):
     )
     at: str | None = None
     note: str | None = None
+    agent: str | None = Field(
+        default=None, description="Agente que fez o pedido (cabeçalho X-Alterlife-Agente), quando informado."
+    )
     criteria: list[Criterion] = Field(default_factory=list)
+    identity: list[IdentityCheck] = Field(
+        default_factory=list,
+        description="Imagem de cena (quadro): conferência de identidade de cada personagem do elenco (F2-24).",
+    )
     pending: list[str] = Field(default_factory=list, description="Critérios não avaliados.")
     caveats: list[str] = Field(default_factory=list, description="Critérios com ressalva (com a nota).")
 
@@ -485,9 +521,14 @@ def review_view(status: str, by: str | None, kind: str | None, at: str | None, n
         Criterion(key=k, label=label, **(given.get(k) or {"status": "nao_avaliado", "note": ""}))
         for k, label in criteria_keys(media_kind, has_dialogue)
     ]
+    decided = status != "pendente"
+    author = ((stored or {}).get("author") or {}) if decided else {}
+    agent = author.get("agent") if kind == "agent" else None
+    identity = [IdentityCheck(**c) for c in (stored or {}).get("identity") or []] if decided else []
     who = None
     if by:
-        who = f"{by} ({'agente' if kind == 'agent' else 'usuário' if kind == 'human' else 'tipo não registrado'})"
+        who = f"{by} ({'agente' if kind == 'agent' else 'usuário' if kind == 'human' else 'tipo não registrado'}"
+        who += f": {agent})" if agent else ")"
     labels = {
         "pendente": "revisão audiovisual pendente",
         "aprovado": f"revisão concluída e aprovada por {who}" if who else "revisão concluída e aprovada",
@@ -501,7 +542,8 @@ def review_view(status: str, by: str | None, kind: str | None, at: str | None, n
         "substituido": "substituído por outro resultado aprovado",
     }
     return ReviewView(
-        status=status, status_label=labels[status], by=by, kind=kind, at=at, note=note, criteria=criteria,  # type: ignore[arg-type]
+        status=status, status_label=labels[status], by=by, kind=kind, at=at, note=note, agent=agent,  # type: ignore[arg-type]
+        criteria=criteria, identity=identity,
         pending=[c.label for c in criteria if c.status == "nao_avaliado"] if status not in ("pendente", "rejeitado") else [],
         caveats=[f"{c.label}: {c.note}" for c in criteria if c.status == "ressalva"],
     )  # fmt: skip

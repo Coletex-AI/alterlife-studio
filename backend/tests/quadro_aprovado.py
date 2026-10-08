@@ -2,12 +2,27 @@
 
 Desde 04/10/2026 o pacote de vídeo fixa o quadro aprovado (Elementos: o inicial; Frames: inicial e final). Aqui o
 quadro vem por IMPORTAÇÃO MANUAL (o caminho do Flow assistido): pacote de imagem do quadro, arquivo com o prefixo do
-item, aprovação para uso provisório. Nenhuma fila, nada fala com o Flow.
+item, aprovação para uso provisório. Nenhuma fila, nada fala com o Flow. Desde a F2-24 a aprovação leva a conferência
+de identidade de cada personagem do elenco (``identidade_ok``).
 """
 
 from __future__ import annotations
 
 from test_biblioteca import png
+
+
+def identidade_ok(client, result_id: str) -> list[dict]:
+    """Conferência de identidade (F2-24) de cada personagem do elenco, toda ok, pela folha do produto."""
+    sheet = client.get(f"/api/flow-results/{result_id}/identity")
+    assert sheet.status_code == 200, sheet.text
+    return [
+        {
+            "entity_id": c["entity_id"],
+            "status": "ok",
+            "note": "cabeça, rosto, cor e roupa iguais à referência (teste)",
+        }
+        for c in sheet.json()["characters"]
+    ]
 
 
 def aprovar_quadro(
@@ -34,6 +49,7 @@ def aprovar_quadro(
             "decision": "provisional",
             "note": f"quadro {which} aprovado (teste)",
             "replace": True,
+            "identity": identidade_ok(client, result["id"]),
         },
     )
     assert decided.status_code == 200, decided.text
@@ -69,6 +85,7 @@ def aprovar_quadro_montado(client, project: str, block_id: str, color=(200, 120,
             "decision": "provisional",
             "note": "quadro inicial aprovado (teste)",
             "replace": True,
+            "identity": identidade_ok(client, result["id"]),
         },
     )
     assert decided.status_code == 200, decided.text

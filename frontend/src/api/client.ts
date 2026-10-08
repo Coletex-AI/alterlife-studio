@@ -105,6 +105,8 @@ import type {
   FrameSlot,
   QueueSource,
   GenerationResult,
+  IdentityCheckBody,
+  IdentitySheet,
   MediaKind,
   VoiceNoteCreated,
   DecisionResult,
@@ -633,13 +635,15 @@ export const api = {
     resultId: string,
     expectedRevision: number,
     decision: "approved" | "provisional" | "rejected",
-    options: { note?: string; replace?: boolean; criteria?: CriteriaBody } = {},
+    options: { note?: string; replace?: boolean; criteria?: CriteriaBody; identity?: IdentityCheckBody[] } = {},
   ) =>
     request<GenerationResult>("POST", `/api/flow-results/${enc(resultId)}/decision`, {
       expected_revision: expectedRevision,
       decision,
       ...options,
     }),
+  /** Folha de identidade do quadro: o quadro e a referência aprovada de cada personagem (F2-24). */
+  resultIdentity: (resultId: string) => request<IdentitySheet>("GET", `/api/flow-results/${enc(resultId)}/identity`),
   // Notas de direção: voz → rascunho editável → instrução confirmada (nada é gerado).
   listDirectionNotes: (projectId: string) => request<DirectionNote[]>("GET", `/api/projects/${enc(projectId)}/direction-notes`),
   createDirectionNote: (projectId: string, data: { text: string; block_id?: string | null }) =>

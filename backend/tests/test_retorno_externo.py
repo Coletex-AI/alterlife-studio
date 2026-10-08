@@ -167,7 +167,7 @@ def test_video_sem_prefixo_recibo_e_revisao_do_agente(cenario, settings, tmp_pat
     ]
     history = client.get(f"/api/projects/{project}/history").json()
     assert (
-        "por Claude Code — agente (teste) (agente)" in history[0]["summary"]
+        "por Claude Code — agente (teste) (agente" in history[0]["summary"]
         and "critérios não avaliados" in history[0]["summary"]
     )
 

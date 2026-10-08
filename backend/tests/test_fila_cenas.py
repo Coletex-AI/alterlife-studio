@@ -30,6 +30,7 @@ from alterlife.production.asset_queue import read_browser_download, video_contra
 from alterlife.production.flow import approved_results
 from alterlife.prompts.service import get_prompt, record_prompt_decision
 from midia_sintetica import _run, needs_ffmpeg
+from quadro_aprovado import identidade_ok
 from test_biblioteca import png
 from test_fila_flow import BASE, FLOW_PROJECT, FakeExtension
 from test_prompts import _apoio_onde_falta, _criar, _entidade, piloto  # noqa: F401 - fixture
@@ -234,7 +235,8 @@ def test_quadro_aprovado_vira_inicio_do_video_em_frames_com_custo_e_contrato(
         and still["status"] == "needs_review"
     )
     approved = client.post(f"/api/flow-results/{still['id']}/decision", json={
-        "expected_revision": still["revision"], "decision": "provisional", "note": "quadro inicial aprovado"})  # fmt: skip
+        "expected_revision": still["revision"], "decision": "provisional", "note": "quadro inicial aprovado",
+        "identity": identidade_ok(client, still["id"])})  # fmt: skip
     assert approved.status_code == 200, approved.text
     with db.read() as conn:  # o quadro aprovado não é o resultado da cena (fora da montagem)
         assert prompt.block_id not in approved_results(conn, piloto)
@@ -259,7 +261,8 @@ def test_quadro_aprovado_vira_inicio_do_video_em_frames_com_custo_e_contrato(
     final = next(r for r in results if r["id"] == delivered["result_id"])
     assert final["frame"] == "fim"
     approved = client.post(f"/api/flow-results/{final['id']}/decision", json={
-        "expected_revision": final["revision"], "decision": "provisional", "note": "quadro final aprovado"})  # fmt: skip
+        "expected_revision": final["revision"], "decision": "provisional", "note": "quadro final aprovado",
+        "identity": identidade_ok(client, final["id"])})  # fmt: skip
     assert approved.status_code == 200, approved.text
 
     # 2. Fila de vídeo em Frames: o inicial aprovado é o Início e o final, o Fim; custo da tabela (Omni 4 s = 7).

@@ -291,3 +291,69 @@ describe("vídeo em Elementos na tela da cena (04/10/2026)", () => {
     expect(screen.queryByTestId("scene-video-refs-default")).not.toBeInTheDocument();
   });
 });
+
+describe("identidade lado a lado antes do vídeo (F2-24)", () => {
+  const checks = [
+    { key: "identidade", label: "Identidade e aparência conforme a ficha", status: "nao_avaliado", note: "" },
+  ];
+  const frameA = {
+    id: "q1", project_id: PROJECT, media_kind: "image", original_name: "quadro-c03.png", mime_type: "image/png", sha256: "b".repeat(64),
+    block_id: B7, block_position: 7, frame: "inicio", export_id: "f1", export_code: "fa11ad", item_code: "B07", association: "matched",
+    status: "needs_review", status_label: "a revisar", stale: false, stale_reason: null, revision: 1, competing: 0,
+    stages: {
+      received: { file_name: "quadro-c03.png", sha256: "b".repeat(64), link: "prefixo", link_label: "ligado pelo prefixo", receipt_status: "nao_informado", unknown: [] },
+      technical: { status: "ok", status_label: "verificação técnica sem pendências", blocking: [], caveats: [], checks: [] },
+      review: { status: "pendente", status_label: "revisão audiovisual pendente", pending: [], caveats: [], criteria: checks },
+    },
+  }; // prettier-ignore
+  const sheet = {
+    result_id: "q1", project_id: PROJECT, block_id: B7, block_position: 7, frame: "inicio", media_kind: "image", status: "needs_review",
+    result_url: "/api/flow-results/q1/content", sheet_url: "/api/flow-results/q1/identity-sheet.jpg", required: true,
+    complete: false, passed: false, approved_now: false, problem: "voltou para a revisão (não está aprovado)",
+    checklist: "Confira POR PERSONAGEM, lado a lado com a referência aprovada: formato e proporção da cabeça…",
+    characters: [
+      { entity_id: "abacaxi", entity_name: "Seu Abacaxi", variant_name: "Terno azul", check: null,
+        references: [{ reference_id: "ref-abx", asset_id: "a-abx", sha256: "c".repeat(64), caption: "frente", appearance: "Terno azul", in_package: true, url: "/api/assets/a-abx/content" }] },
+      { entity_id: "limao", entity_name: "Limão", variant_name: null, check: null, references: [] },
+    ],
+  }; // prettier-ignore
+
+  it("mostra o quadro ao lado da referência aprovada de cada personagem e só decide com a conferência de todos", async () => {
+    const user = userEvent.setup();
+    setup(scene({ next: null, production: "aguarda_quadro", blocker: null }));
+    vi.spyOn(api, "listResults").mockResolvedValue([frameA] as never);
+    vi.spyOn(api, "resultIdentity").mockResolvedValue(sheet as never);
+    const decide = vi.spyOn(api, "decideResult").mockResolvedValue({ ...frameA, status: "approved" } as never);
+    renderApp(<ScenePage projectId={PROJECT} blockId={B7} />);
+    const card = await screen.findByTestId("scene-frame-inicio");
+    const compares = await within(card).findAllByTestId("identity-compare");
+    // No cartão do Quadro A: o quadro e as referências, lado a lado; personagem sem imagem aprovada aparece assim.
+    const shown = compares[0]!;
+    expect(within(shown).getByAltText("Quadro gerado")).toHaveAttribute("src", "/api/flow-results/q1/content");
+    expect(within(shown).getByAltText("Referência aprovada de Seu Abacaxi")).toHaveAttribute("src", "/api/assets/a-abx/content");
+    expect(within(shown).getByText("Sem imagem aprovada: confira pela ficha.")).toBeInTheDocument();
+    expect(shown).toHaveTextContent("não aprovado agora");
+    // Na decisão (tentativa a revisar): sem ok/falha + nota de todos, nem aprovar nem uso provisório.
+    const decision = within(card).getByTestId("review-decision");
+    await user.type(within(decision).getByLabelText(/Nota da decisão/), "quadro A da C03");
+    const provisional = within(decision).getByRole("button", { name: "Autorizar uso provisório" });
+    expect(provisional).toBeDisabled();
+    expect(within(decision).getByTestId("review-approval-block")).toHaveTextContent("Seu Abacaxi, Limão");
+    await user.selectOptions(within(card).getByLabelText("Identidade de Seu Abacaxi"), "ok");
+    await user.type(within(card).getByLabelText("Nota da identidade de Seu Abacaxi"), "coroa alta, terno azul");
+    expect(provisional).toBeDisabled();
+    await user.selectOptions(within(card).getByLabelText("Identidade de Limão"), "ok");
+    await user.type(within(card).getByLabelText("Nota da identidade de Limão"), "limão verde, camisa cinza");
+    expect(provisional).toBeEnabled();
+    await user.click(provisional);
+    await waitFor(() =>
+      expect(decide).toHaveBeenCalledWith("q1", 1, "provisional", {
+        note: "quadro A da C03",
+        identity: [
+          { entity_id: "abacaxi", status: "ok", note: "coroa alta, terno azul" },
+          { entity_id: "limao", status: "ok", note: "limão verde, camisa cinza" },
+        ],
+      }),
+    );
+  });
+});

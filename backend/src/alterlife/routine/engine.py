@@ -7,6 +7,9 @@ Cada etapa consulta o estado antes de agir (retomada sem reenvio) e grava o id d
    Uma escolha existente (de pessoa, mesmo “só o Quadro A”, ou da regra) nunca é trocada; o motivo fica no passo;
 1. ``pacote`` — usa o pacote de vídeo atual da cena (no modo pedido) ou monta um pela Esteira (``exportar``) ou, se o
    atual é de outro modo, pela exportação direta; qualquer outra pendência da Esteira é exceção (``esteira_pendente``);
+1b. ``quadro_a`` (F2-24) — o quadro fixado no item (Quadro A; em Frames, também o B) precisa estar aprovado AGORA
+   (``quadro_a_nao_aprovado``: rejeitado, substituído, de volta à revisão ou outro aprovado depois) e com a conferência
+   de identidade de cada personagem do elenco registrada, toda ok (``identidade_nao_conferida``). Nada vai à fila antes;
 2. ``conferencia`` — a do produto (``GET /api/flow-exports/{id}/check``): segue só com ``ok``; senão, exceção com os
    itens ``falta``/``diverge``. À parte, só as linhas obrigatórias da chamada (``--linha``), que o produto não conhece;
    no modo ``ate_fila`` a rotina para aqui com ``pronto_para_fila``;
@@ -46,6 +49,9 @@ from .review import VIDEO, ReviewStop, materialize
 
 TOLERANCE_US = 40_000  # mesma tolerância da linha do tempo para clipe mais curto que o bloco
 CURRENT_PACKAGE = {"pacote_pronto", "video_em_revisao", "video_provisorio", "video_validado"}
+FRAME_NAMES = {"inicio": "Quadro A", "fim": "Quadro B"}
+# Código do produto (trava no envio da fila) → código da rotina.
+API_CODES = {"start_frame_not_approved": "quadro_a_nao_aprovado"}
 
 
 class SceneTask(BaseModel):
@@ -161,7 +167,7 @@ class SceneRoutine:
                                    exception={"code": stop.code, "message": stop.message, "data": stop.data})  # fmt: skip
         except ApiError as err:
             outcome = SceneOutcome("excecao", self.task.block_id, self.execution.id,
-                                   exception={"code": "erro_api", "message": err.message,
+                                   exception={"code": API_CODES.get(err.code, "erro_api"), "message": err.message,
                                               "data": {"status": err.status, "api_code": err.code, "path": err.path}})  # fmt: skip
         outcome.ids = self._ids()
         outcome.possible_credits = self.possible
@@ -295,6 +301,8 @@ class SceneRoutine:
                                   export_id=export_id, items=len(items))  # fmt: skip
             item = items[0]
             entry["ids"].update(export_code=export["code"], item_code=item["code"])
+        with self.execution.step("quadro_a", export_id=export_id, item_code=item["code"]) as entry:
+            entry["result"] = self._frame_gate(item, entry)
         with self.execution.step("conferencia", export_id=export_id, item_code=item["code"]) as entry:
             check = self.api.check_export(export_id, item["code"], self.task.video_mode)
             text = item["text"]  # o texto exato do zip quando a conferência dá "texto" ok
@@ -319,6 +327,46 @@ class SceneRoutine:
             self._model_key = (export.get("flow_model") or {}).get("key")
             self._planned_us = item["planned_duration_us"]
         return summary
+
+    def _frame_gate(self, item: dict, entry: dict) -> str:
+        """F2-24: o vídeo só segue com o quadro fixado aprovado AGORA e com a identidade de cada personagem do elenco
+        conferida (ok) na aprovação dele. Lê a folha de identidade do produto; nada é gravado nem enviado."""
+        roles = ("inicio",) if self.task.video_mode == "Elementos" else ("inicio", "fim")
+        pins = {p["role"]: p for p in item.get("pinned_frames") or []}
+        if missing := [FRAME_NAMES[r] for r in roles if r not in pins]:
+            raise RoutineStop("quadro_a_nao_aprovado", f"o pacote não fixou {', '.join(missing)}: monte um pacote novo",
+                              item_code=item["code"])  # fmt: skip
+        done = []
+        for role in roles:
+            sheet = self.api.result_identity(pins[role]["result_id"])
+            name = f"{FRAME_NAMES[role]} {sheet['result_id'][:8]}"
+            entry["ids"][f"quadro_{role}"] = sheet["result_id"]
+            if not sheet["approved_now"]:
+                raise RoutineStop("quadro_a_nao_aprovado", f"{name} {sheet['problem']}: aprove um quadro NOVO e monte um "
+                                  "pacote novo (nada foi para a fila)", result_id=sheet["result_id"], frame=role)  # fmt: skip
+            if not sheet["passed"]:
+                pending = [c["entity_name"] for c in sheet["characters"] if not c.get("check")]
+                failed = [
+                    c["entity_name"]
+                    for c in sheet["characters"]
+                    if (c.get("check") or {}).get("status") == "falha"
+                ]
+                raise RoutineStop(
+                    "identidade_nao_conferida",
+                    f"{name} aprovado sem a conferência de identidade lado a lado"
+                    + (f" de {', '.join(pending)}" if pending else "")
+                    + (f"; falha em {', '.join(failed)}" if failed else "")
+                    + f": compare com as referências aprovadas ({sheet['sheet_url']}) e registre ok/falha + nota de cada "
+                    "personagem numa decisão nova do quadro (nada foi para a fila)",
+                    result_id=sheet["result_id"], frame=role, sem_conferencia=pending, falha=failed,
+                    folha=sheet["sheet_url"],
+                )  # fmt: skip
+            checked = ", ".join(f"{c['entity_name']} ok" for c in sheet["characters"])
+            done.append(
+                f"{name} aprovado agora; "
+                + (f"identidade conferida: {checked}" if checked else "sem personagens")
+            )
+        return "; ".join(done)
 
     # ------------------------------------------------------------------ 3–6. fila
     def _expected(self) -> dict:

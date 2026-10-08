@@ -52,12 +52,14 @@ class SourceRef:
     result_id: str | None = None  # quadro aprovado (generation_results)
     slot: str | None = None  # Frames: "inicio" | "fim"
     pinned: bool = False  # quadro fixado no pacote (versão exata)
+    frame: str | None = None  # quadro fixado: "inicio" (Quadro A) | "fim" (Quadro B)
 
     def as_dict(self) -> dict:
         return {
             "index": self.index, "entity_name": self.entity_name, "variant_name": self.variant_name,
             "role_label": self.role_label, "sha256": self.sha256, "upload_name": self.upload_name,
             "asset_id": self.asset_id, "result_id": self.result_id, "slot": self.slot, "pinned": self.pinned,
+            "frame": self.frame,
         }  # fmt: skip
 
 
@@ -137,6 +139,58 @@ def approved_frame(conn: sqlite3.Connection, block_id: str, which: str) -> sqlit
     ).fetchone()
 
 
+# F2-24, trava no envio: um item de VÍDEO só vai ao Flow com o quadro anexado aprovado AGORA (C02, ep. 4: o quadro
+# foi rejeitado depois de o pacote ser montado e o vídeo foi enviado com ele).
+FRAME_LOCK_CODE = "start_frame_not_approved"
+FRAME_LOCK_PREFIX = "Quadro não aprovado agora"
+FRAME_NAMES = {"inicio": "Quadro A (inicial)", "fim": "Quadro B (final)"}
+
+
+def frame_now_problem(
+    conn: sqlite3.Connection, result_id: str, block_id: str | None, role: str
+) -> str | None:
+    """Por que o quadro fixado não está aprovado AGORA (None = está): rejeitado, substituído, de volta à revisão, ou
+    desatualizado (outro quadro foi aprovado depois e o vigente da cena é outro)."""
+    row = conn.execute("SELECT * FROM generation_results WHERE id = ?", (result_id,)).fetchone()
+    if row is None:
+        return "não existe mais no estúdio"
+    if row["status"] == "rejected":
+        author = (json.loads(row["review_json"] or "{}").get("author") or {}) if row["review_json"] else {}
+        who = row["decided_by"] or "um revisor"
+        if author.get("agent"):
+            who += f" (agente: {author['agent']})"
+        return f"foi rejeitado por {who}" + (f" — “{row['decision_note']}”" if row["decision_note"] else "")
+    if row["status"] == "superseded":
+        return "foi substituído por outro quadro"
+    if row["status"] != "approved":
+        return "voltou para a revisão (não está aprovado)"
+    current = approved_frame(conn, block_id, role) if block_id else None
+    if current is None or current["id"] != result_id:
+        return "está desatualizado: outro quadro foi aprovado depois e é ele o vigente da cena"
+    return None
+
+
+def frame_lock(conn: sqlite3.Connection, item: SourceItem | None) -> str | None:
+    """Trava no envio (vídeo): o motivo, começando por ``FRAME_LOCK_PREFIX``, ou None. Nada é enviado com ela."""
+    if item is None:
+        return None
+    for ref in item.refs:
+        if not ref.frame or not ref.result_id:
+            continue
+        if problem := frame_now_problem(conn, ref.result_id, item.block_id, ref.frame):
+            return (
+                f"{FRAME_LOCK_PREFIX}: o {FRAME_NAMES.get(ref.frame, 'quadro')} anexado ao item {item.code} "
+                f"(sha256 {ref.sha256[:10]}…) {problem}. Nada foi enviado: aprove um quadro NOVO na tela da cena e "
+                "monte um pacote novo."
+            )
+    return None
+
+
+def lock_code(reason: str | None) -> str | None:
+    """Código próprio do motivo de bloqueio (o motivo fica gravado como texto no item da fila)."""
+    return FRAME_LOCK_CODE if (reason or "").startswith(FRAME_LOCK_PREFIX) else None
+
+
 def _scene_source(db: Database, project_id: str, export_id: str, kind: str, video_mode: str | None) -> Source:
     export = next((x for x in list_flow_exports(db, project_id) if x.id == export_id), None)
     if export is None:
@@ -179,6 +233,7 @@ def _scene_source(db: Database, project_id: str, export_id: str, kind: str, vide
                         sha256=pin.sha256,
                         upload_name=_upload(f"quadro {pin.role} cena {item.block_position:02d}", pin.sha256, None),
                         result_id=pin.result_id, slot=pin.role if mode == "Frames" else None, pinned=True,
+                        frame=pin.role,
                     ))  # fmt: skip
                 if mode == "Elementos":
                     for r in item.reference_versions:
@@ -196,7 +251,7 @@ def _scene_source(db: Database, project_id: str, export_id: str, kind: str, vide
                         variant_name=None, role_label="Quadro inicial aprovado (o final parte dele)",
                         sha256=pinned_start.sha256,
                         upload_name=_upload(f"quadro inicio cena {item.block_position:02d}", pinned_start.sha256, None),
-                        result_id=pinned_start.result_id, pinned=True,
+                        result_id=pinned_start.result_id, pinned=True, frame="inicio",
                     ))  # fmt: skip
                 elif (
                     export.frame == "fim"

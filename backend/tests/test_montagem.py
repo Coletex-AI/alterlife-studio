@@ -25,7 +25,7 @@ from alterlife.projects.service import get_workspace
 from alterlife.storyboard.service import record_decision
 from alterlife.timeline.jobs import AssemblyHandlers
 from midia_sintetica import FFPROBE, make_video, needs_ffmpeg
-from quadro_aprovado import aprovar_quadro
+from quadro_aprovado import aprovar_quadro, identidade_ok
 from test_biblioteca import png
 from test_prompts import _criar_aprovado, piloto  # noqa: F401 - fixture
 
@@ -55,10 +55,10 @@ def _approve_results(client, db, store, project, media: dict[int, bytes]) -> dic
         )
         assert uploaded.status_code == 201, uploaded.text
         result = uploaded.json()["result"]
-        decided = client.post(
-            f"/api/flow-results/{result['id']}/decision",
-            json={"expected_revision": 1, "decision": "provisional", "note": "teste: uso provisório"},
-        )
+        body = {"expected_revision": 1, "decision": "provisional", "note": "teste: uso provisório"}
+        if ext == ".png":  # imagem de cena: a conferência de identidade de cada personagem (F2-24)
+            body["identity"] = identidade_ok(client, result["id"])
+        decided = client.post(f"/api/flow-results/{result['id']}/decision", json=body)
         assert decided.status_code == 200, decided.text
         approved[position] = decided.json()
     return approved

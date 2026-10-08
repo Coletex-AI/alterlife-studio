@@ -127,7 +127,7 @@ def test_cadeia_completa_ate_o_material_de_revisao(settings, db, store, piloto, 
     assert not list(folder.parent.glob("*.parcial"))
     doc = json.loads(files.execution_path(out.execution_id).read_text(encoding="utf-8"))
     steps = [s["step"] for s in doc["steps"]]
-    assert steps[:3] == ["escolha_padrao", "pacote", "conferencia"] and "acompanhamento" in steps
+    assert steps[:4] == ["escolha_padrao", "pacote", "quadro_a", "conferencia"] and "acompanhamento" in steps
     assert steps[-1] == "resultado" and doc["steps"][0]["result"].startswith("mantida: a cena já tem escolha de")
     assert all(s["started_at"] and s["ended_at"] for s in doc["steps"])
     assert next(s for s in doc["steps"] if s["step"] == "acompanhamento")["wait"] == "provedor"

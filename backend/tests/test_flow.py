@@ -24,7 +24,7 @@ from alterlife.domain.prompts import PromptFieldsPatch
 from alterlife.library.service import attach_reference, record_library_decision, upload_reference_image
 from alterlife.prompts.service import update_prompt
 from midia_sintetica import make_video, needs_ffmpeg
-from quadro_aprovado import aprovar_quadro
+from quadro_aprovado import aprovar_quadro, identidade_ok
 from test_biblioteca import png
 from test_prompts import _criar, _criar_aprovado, _entidade, piloto  # noqa: F401 - fixture
 
@@ -125,12 +125,14 @@ def test_resultados_associacao_escolha_rejeicao_e_desatualizado(cenario, db):
 
     ok = client.post(
         f"/api/flow-results/{one['id']}/decision",
-        json={"expected_revision": 1, "decision": "provisional", "note": "teste: uso provisório"},
+        json={"expected_revision": 1, "decision": "provisional", "note": "teste: uso provisório",
+              "identity": identidade_ok(client, one["id"])},
     ).json()
     assert ok["status"] == "approved" and ok["decided_by"] == "Revisor de teste"
     clash = client.post(
         f"/api/flow-results/{loose['id']}/decision",
-        json={"expected_revision": 2, "decision": "provisional", "note": "teste: uso provisório"},
+        json={"expected_revision": 2, "decision": "provisional", "note": "teste: uso provisório",
+              "identity": identidade_ok(client, loose["id"])},
     )
     assert clash.status_code == 422 and clash.json()["detail"]["code"] == "already_approved"
     swapped = client.post(
@@ -140,6 +142,7 @@ def test_resultados_associacao_escolha_rejeicao_e_desatualizado(cenario, db):
             "decision": "provisional",
             "note": "teste: uso provisório",
             "replace": True,
+            "identity": identidade_ok(client, loose["id"]),
         },
     ).json()
     assert swapped["status"] == "approved"
@@ -195,14 +198,10 @@ def test_video_importado_mede_duracao_e_compara_com_planejado(cenario, tmp_path:
 
 
 def _approve(client, result):
-    return client.post(
-        f"/api/flow-results/{result['id']}/decision",
-        json={
-            "expected_revision": result["revision"],
-            "decision": "provisional",
-            "note": "teste: uso provisório",
-        },
-    )
+    body = {"expected_revision": result["revision"], "decision": "provisional", "note": "teste: uso provisório"}
+    if result["media_kind"] == "image":
+        body["identity"] = identidade_ok(client, result["id"])
+    return client.post(f"/api/flow-results/{result['id']}/decision", json=body)
 
 
 def test_mesmo_arquivo_com_prefixo_de_outro_pacote_cria_a_ligacao_nova(cenario):

@@ -14,6 +14,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
 
+from ..request_agent import AGENT_HEADER
+
 CHUNK = 1024 * 1024
 
 
@@ -46,16 +48,19 @@ class HttpClient:
         self.base_url = base_url.rstrip("/")
         self.timeout = timeout
 
-    def _open(self, method: str, url: str, json_body: Any = None):
+    def _open(self, method: str, url: str, json_body: Any = None, headers: dict[str, str] | None = None):
         data = None if json_body is None else json.dumps(json_body).encode("utf-8")
         req = urllib.request.Request(self.base_url + url, data=data, method=method)  # noqa: S310 - base validada
         if data is not None:
             req.add_header("Content-Type", "application/json")
+        for key, value in (headers or {}).items():
+            req.add_header(key, value)
         return urllib.request.urlopen(req, timeout=self.timeout)  # noqa: S310 - só 127.0.0.1/localhost
 
-    def request(self, method: str, url: str, json: Any = None, **_: Any) -> HttpResponse:  # noqa: A002
+    def request(self, method: str, url: str, json: Any = None, headers: dict[str, str] | None = None,  # noqa: A002
+                **_: Any) -> HttpResponse:  # fmt: skip
         try:
-            with self._open(method, url, json) as resp:
+            with self._open(method, url, json, headers) as resp:
                 return HttpResponse(resp.status, resp.read())
         except urllib.error.HTTPError as exc:
             return HttpResponse(exc.code, exc.read())
@@ -82,16 +87,19 @@ class ApiError(Exception):
 
 
 class StudioApi:
-    """As rotas que a rotina usa — nenhuma rota nova."""
+    """As rotas que a rotina usa. ``agent`` vai em cada pedido no cabeçalho ``X-Alterlife-Agente`` (F2-24): o
+    histórico registra qual agente agiu, e sem ele o pedido é de agente não identificado."""
 
-    def __init__(self, client: _Client) -> None:
+    def __init__(self, client: _Client, agent: str | None = None) -> None:
         self.client = client
+        self.headers = {AGENT_HEADER: agent} if agent else {}
 
     def _call(self, method: str, path: str, body: Any = None, ok: tuple[int, ...] = (200,)) -> Any:
+        extra = {"headers": self.headers} if self.headers else {}
         resp = (
-            self.client.request(method, path, json=body)
+            self.client.request(method, path, json=body, **extra)
             if body is not None
-            else self.client.request(method, path)
+            else self.client.request(method, path, **extra)
         )
         if resp.status_code not in ok:
             try:
@@ -144,6 +152,10 @@ class StudioApi:
 
     def results(self, project_id: str) -> list[dict]:
         return self.get(f"/api/projects/{project_id}/flow/results")
+
+    def result_identity(self, result_id: str) -> dict:
+        """Folha de identidade do quadro (F2-24): aprovado agora, referências e a conferência registrada."""
+        return self.get(f"/api/flow-results/{result_id}/identity")
 
     def download_result(self, result_id: str, dest: Path, max_bytes: int) -> int:
         """Bytes do resultado em ``dest`` (em partes, quando o cliente sabe); -1 = passou do limite."""

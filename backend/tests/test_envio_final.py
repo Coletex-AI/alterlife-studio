@@ -127,8 +127,9 @@ def test_r1_sem_a_leitura_final_nao_autoriza(settings, db, store, piloto):  # no
 # ------------------------------------------------------------------ R2: pacote e quadros fixados na autorização
 
 
-def _sem_envio_e_pacote_preservado(client, project, video, answer, motivo):
+def _sem_envio_e_pacote_preservado(client, project, video, answer, motivo, code=None):
     assert answer["abort"] and motivo in answer["message"] and "Nada foi enviado" in answer["message"], answer
+    assert answer.get("code") == code, answer
     item, last = _tentativa(client, project)
     assert last["state"] == "abandoned" and not last["may_have_spent"] and item["state"] == "blocked"
     listed = next(
@@ -146,8 +147,8 @@ def test_r2_quadro_rejeitado_depois_do_preparo_bloqueia(settings, db, store, pil
     rejected = client.post(f"/api/flow-results/{first['id']}/decision", json={
         "expected_revision": current["revision"], "decision": "rejected", "note": "revisto enquanto a fila esperava"})  # fmt: skip
     assert rejected.status_code == 200, rejected.text
-    _sem_envio_e_pacote_preservado(
-        client, piloto, video, _vou_enviar(ext, task, expected), "quadro inicial aprovado mudou"
+    _sem_envio_e_pacote_preservado(  # F2-24: a trava própria do quadro anexado, com quem rejeitou
+        client, piloto, video, _vou_enviar(ext, task, expected), "foi rejeitado por", "start_frame_not_approved"
     )
 
 
@@ -155,7 +156,8 @@ def test_r2_outro_quadro_aprovado_depois_do_preparo_bloqueia(settings, db, store
     client, ext, prompt, video, task, expected, _a = _pronto(settings, db, store, piloto)
     aprovar_quadro(client, piloto, prompt.block_id, color=(10, 200, 10))  # aprovado à mão, sem fila
     _sem_envio_e_pacote_preservado(
-        client, piloto, video, _vou_enviar(ext, task, expected), "quadro inicial aprovado mudou"
+        client, piloto, video, _vou_enviar(ext, task, expected), "foi substituído por outro quadro",
+        "start_frame_not_approved",
     )
 
 
@@ -163,7 +165,7 @@ def test_r2_quadro_final_trocado_em_frames_bloqueia(settings, db, store, piloto)
     client, ext, prompt, video, task, expected, _a = _pronto(settings, db, store, piloto, frames=True)
     aprovar_quadro(client, piloto, prompt.block_id, "fim", color=(250, 10, 10))
     _sem_envio_e_pacote_preservado(
-        client, piloto, video, _vou_enviar(ext, task, expected), "quadro final aprovado mudou"
+        client, piloto, video, _vou_enviar(ext, task, expected), "Quadro B (final)", "start_frame_not_approved"
     )
 
 

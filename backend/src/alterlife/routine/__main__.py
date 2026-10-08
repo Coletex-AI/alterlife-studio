@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import shutil
 import sys
 from pathlib import Path
@@ -84,6 +85,12 @@ def main(argv: list[str] | None = None) -> int:
         p.add_argument("--modelo", default="video-omni")
         p.add_argument("--modo-video", choices=["Elementos", "Frames"], default="Elementos")
         p.add_argument("--url", default="http://127.0.0.1:8799", help="instância do estúdio (padrão: agente)")
+        p.add_argument(
+            "--agente",
+            default=os.environ.get("ALTERLIFE_AGENTE"),
+            help="agente que roda a rotina (ex.: Claude, GeminiOMP), enviado em X-Alterlife-Agente; padrão: a "
+            "variável ALTERLIFE_AGENTE. Sem ele, os pedidos são de agente não identificado",
+        )
         p.add_argument("--pasta", type=Path, help="pasta da rotina (padrão: projects/<projeto>/rotina)")
     f = sub.add_parser("folha", help="folha densa (0,2 s, com tempo) e lista de 6 itens de um vídeo")
     f.add_argument("video", type=Path)
@@ -97,7 +104,7 @@ def main(argv: list[str] | None = None) -> int:
         parser.error(
             "o modo completo exige --teto, --gasto e --flow-project (nada é presumido sobre créditos)"
         )
-    api = StudioApi(HttpClient(args.url))
+    api = StudioApi(HttpClient(args.url), agent=args.agente)
     if args.cmd == "cena":
         if not args.bloco and args.cena is None:
             parser.error("informe --cena ou --bloco")

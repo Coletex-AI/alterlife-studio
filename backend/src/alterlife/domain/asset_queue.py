@@ -227,6 +227,11 @@ class AssetRunItemView(BaseModel):
     state: str
     status_label: str
     blocked_reason: str | None
+    blocked_code: str | None = Field(
+        default=None,
+        description="Código próprio do bloqueio, quando há (start_frame_not_approved: o quadro anexado não está "
+        "aprovado agora; nada foi enviado).",
+    )
     attempts: list[AssetAttemptView]
     actions: list[
         Literal[
@@ -420,6 +425,7 @@ class AssetEventAnswer(BaseModel):
         default=False, description="Não siga: algo mudou ou não foi confirmado. Nada é enviado."
     )
     message: str | None = None
+    code: str | None = Field(default=None, description="Código próprio da recusa (ex.: start_frame_not_approved).")
 
 
 class AssetResultSeen(BaseModel):

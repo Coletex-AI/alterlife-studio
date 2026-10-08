@@ -2295,6 +2295,8 @@ export interface AssetRunItemView {
   state: string;
   status_label: string;
   blocked_reason: string | null;
+  /** start_frame_not_approved: o quadro anexado não está aprovado agora (nada foi enviado). */
+  blocked_code?: string | null;
   attempts: AssetAttemptView[];
   actions: AssetItemActionKind[];
   recovery?: AssetItemRecovery | null;
@@ -3020,13 +3022,58 @@ export interface ResultStages {
     kind?: string | null;
     at?: string | null;
     note?: string | null;
+    /** Agente do pedido (cabeçalho X-Alterlife-Agente), quando informado. */
+    agent?: string | null;
     criteria: Criterion[];
+    /** Imagem de cena: conferência de identidade de cada personagem do elenco (F2-24). */
+    identity?: IdentityCheck[];
     pending: string[];
     caveats: string[];
   };
 }
 
 export type CriteriaBody = Record<string, { status: Criterion["status"]; note?: string }>;
+
+/** Conferência de identidade de um personagem contra a referência aprovada dele (F2-24). */
+export interface IdentityCheck {
+  entity_id: string;
+  entity_name: string;
+  status: "ok" | "falha";
+  note: string;
+}
+export type IdentityCheckBody = Pick<IdentityCheck, "entity_id" | "status" | "note">;
+
+export interface IdentityReference {
+  reference_id: string;
+  asset_id: string;
+  sha256: string;
+  caption: string;
+  appearance?: string | null;
+  /** A imagem foi anexada ao pacote que gerou o quadro. */
+  in_package: boolean;
+  url: string;
+}
+
+/** Folha de identidade de um resultado de imagem da cena: o quadro e a referência aprovada de cada personagem. */
+export interface IdentitySheet {
+  result_id: string;
+  project_id: string;
+  block_id: string | null;
+  block_position: number | null;
+  frame: FrameSlot | null;
+  media_kind: MediaKind;
+  status: GenerationResult["status"];
+  result_url: string;
+  sheet_url: string;
+  /** Aprovar exige a conferência (imagem de cena com personagens). */
+  required: boolean;
+  characters: { entity_id: string; entity_name: string; variant_name?: string | null; references: IdentityReference[]; check?: IdentityCheck | null }[];
+  complete: boolean;
+  passed: boolean;
+  approved_now: boolean;
+  problem?: string | null;
+  checklist: string;
+}
 
 /** Uma tentativa de imagem gerada fora, ligada ao item/aparência do pacote. */
 export interface ImageResult {

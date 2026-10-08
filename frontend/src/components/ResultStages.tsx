@@ -387,17 +387,20 @@ export function ReviewDecision({
   busy,
   onDecide,
   noun = "",
+  approvalBlock,
 }: {
   stages: ResultStages;
   criteria: CriteriaBody;
   busy: boolean;
   onDecide: (decision: "approved" | "provisional" | "rejected", note: string) => void;
   noun?: string;
+  /** Motivo que impede aprovar e o uso provisório (ex.: conferência de identidade incompleta); rejeitar continua. */
+  approvalBlock?: string;
 }) {
   const [note, setNote] = useState("");
-  const blocked = stages.technical.status === "bloqueada";
+  const blocked = stages.technical.status === "bloqueada" || Boolean(approvalBlock);
   const missing = stages.review.criteria.filter((c) => (criteria[c.key]?.status ?? "nao_avaliado") === "nao_avaliado").map((c) => c.label);
-  const reason = blocked ? `Bloqueado: ${stages.technical.blocking.join("; ")}` : undefined;
+  const reason = stages.technical.status === "bloqueada" ? `Bloqueado: ${stages.technical.blocking.join("; ")}` : approvalBlock;
   return (
     <div className="result-decision" data-testid="review-decision">
       <label className="field small">
@@ -421,6 +424,11 @@ export function ReviewDecision({
           Rejeitar
         </Button>
       </div>
+      {approvalBlock && stages.technical.status !== "bloqueada" && (
+        <p className="small result-card__warn" data-testid="review-approval-block">
+          {approvalBlock}
+        </p>
+      )}
       {missing.length > 0 && !blocked && (
         <p className="small muted" data-testid="review-missing">
           Para aprovar como revisão concluída, avalie: {missing.join(", ")}. Sem isso, só uso provisório (com nota), que não conta como validado.

@@ -120,6 +120,7 @@ def test_escolha_de_imagem_nao_utilizavel_e_recusada_no_endpoint(settings, db, s
 
 def _aprovar_quadro(client, ext, project, prompt, which="inicio", color=(200, 120, 120)):
     """Quadro da cena pela fila de imagem (grátis, simulada), aprovado para uso provisório."""
+    from quadro_aprovado import identidade_ok
     from test_biblioteca import png
     from test_fila_cenas import IMAGE, _deliver, _export, _queue, _results, _send, _start
 
@@ -138,7 +139,7 @@ def _aprovar_quadro(client, ext, project, prompt, which="inicio", color=(200, 12
     )
     ok = client.post(f"/api/flow-results/{result['id']}/decision", json={
         "expected_revision": result["revision"], "decision": "provisional", "note": f"quadro {which} aprovado",
-        "replace": True})  # fmt: skip
+        "replace": True, "identity": identidade_ok(client, result["id"])})  # fmt: skip
     assert ok.status_code == 200, ok.text
     assert ext.post("pacotes/proxima").json()["action"] in ("wait", "probe")
     return result

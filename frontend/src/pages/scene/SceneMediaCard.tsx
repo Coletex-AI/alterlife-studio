@@ -13,6 +13,7 @@ import { useMutationGuard } from "../../lib/mutationGuard";
 import { formatDateTime } from "../../lib/time";
 import { NavLink, paths } from "../../navigation";
 import { ResultCard } from "../production/FlowSection";
+import { IdentityCompare, useIdentitySheet } from "../production/IdentityCompare";
 import { PRODUCTION, ResultImport } from "../pipeline/shared";
 import { occurrenceTone, type SceneFlow, type Tone } from "../script/sceneInfo";
 import { currentPack, scenePacks } from "./sceneLogic";
@@ -78,6 +79,12 @@ function FlowAttempts({ operation, flow, testId }: { operation: FlowOccurrence["
       )}
     </div>
   );
+}
+
+/** O quadro que vale agora ao lado da referência aprovada de cada personagem, com a conferência registrada (F2-24). */
+function FrameIdentity({ result }: { result: GenerationResult }) {
+  const { sheet, error } = useIdentitySheet(result.id, result.revision, true);
+  return <IdentityCompare sheet={sheet} error={error} />;
 }
 
 function FrameCard({
@@ -187,6 +194,7 @@ function FrameCard({
           </p>
         )}
       </div>
+      {shown && <FrameIdentity key={`${shown.id}:${shown.revision}`} result={shown} />}
       <div className="ws-media__actions">
         {current ? (
           <>

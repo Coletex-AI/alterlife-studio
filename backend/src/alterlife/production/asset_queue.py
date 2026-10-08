@@ -3,6 +3,9 @@
 Garantias:
 - Item desatualizado (“não gere por este item”), pacote substituído ou imagem de apoio que sumiu/mudou: o item fica
   bloqueado antes do envio, com o motivo. O texto enviado é o texto do item, como está.
+- Vídeo (F2-24): o quadro anexado (A; em Frames, também o B) precisa estar aprovado AGORA — ao criar a fila, ao
+  iniciar ou retomar, ao pegar o item e na autorização do envio. Rejeitado, substituído, de volta à revisão ou outro
+  aprovado depois: recusa ``start_frame_not_approved`` (no item, ``blocked_code``); nada é enviado.
 - Antes de iniciar, a extensão lê a caixa da grade SEM enviar (modo, modelo, formato, quantidade e o custo indicado pelo
   Flow); a fila só inicia depois dessa leitura e com tudo conferindo. Antes de cada item, lê de novo: diferente do
   esperado (ou Agente ligado) → a fila pausa e nada é enviado.
@@ -73,11 +76,14 @@ from .flow import MAX_RESULT_BYTES, import_result
 from .flow_media import mark_found, media_group, record_media, record_search
 from .queue import _consumer, _parse, _stale
 from .queue_sources import (
+    FRAME_LOCK_CODE,
     SOURCE_LABELS,
     Source,
     SourceItem,
     export_code,
+    frame_lock,
     load_source,
+    lock_code,
     manifest_text,
     ref_bytes,
     ref_problem,
@@ -112,12 +118,31 @@ def _source_of_run(db: Database, store: MediaStore, run: sqlite3.Row) -> Source:
 
 def _problems(conn: sqlite3.Connection, store: MediaStore, project_id: str, source: Source,
               item: SourceItem | None) -> str | None:  # fmt: skip
-    """Por que o item não pode ir agora (ou None). Confere de novo logo antes de cada envio."""
+    """Por que o item não pode ir agora (ou None). Confere de novo logo antes de cada envio. Vídeo: primeiro, a trava
+    do quadro anexado (aprovado AGORA, F2-24), com o motivo próprio."""
     if item is None:
         return "O item não existe mais no pacote."
+    if source.kind == "scene_video" and (lock := frame_lock(conn, item)):
+        return lock
     if item.problem:
         return item.problem
     return ref_problem(conn, store, project_id, item)
+
+
+def _frame_locks(db: Database, source: Source, codes: list[str]) -> list[str]:
+    """Itens de vídeo cujo quadro anexado não está aprovado agora (com o motivo)."""
+    if source.kind != "scene_video":
+        return []
+    with db.read() as conn:
+        return [f"{c}: {lock}" for c in codes if (lock := frame_lock(conn, source.items.get(c)))]
+
+
+def _refuse_frames(locks: list[str]) -> None:
+    if locks:
+        raise InvalidOperation(
+            "Quadro anexado não aprovado agora — nada foi enviado. " + " ".join(locks),
+            code=FRAME_LOCK_CODE, items=locks,
+        )  # fmt: skip
 
 
 def settings_differences(
@@ -445,7 +470,8 @@ def _run_view(conn: sqlite3.Connection, run: sqlite3.Row) -> AssetRunView:
             label=info["label"], entity_name=info["entity_name"], variant_name=info["variant_name"],
             entity_id=info["entity_id"], variant_id=info["variant_id"], block_id=info.get("block_id"),
             block_position=info.get("block_position"), references=info["references"], state=item["state"],
-            status_label=status, blocked_reason=item["blocked_reason"], attempts=attempts,
+            status_label=status, blocked_reason=item["blocked_reason"], blocked_code=lock_code(item["blocked_reason"]),
+            attempts=attempts,
             actions=_actions(item, last, used, run["max_attempts"], bool(rows) and bool(_wrong_import(conn, rows[-1]))),
             recovery=recovery,
         ))  # fmt: skip
@@ -524,6 +550,7 @@ def create_run(
     export = load_source(db, store, project_id, data.source, data.export_id, expected.video_mode)
     by_code = export.items
     codes = list(dict.fromkeys(c.upper() for c in data.item_codes))
+    _refuse_frames(_frame_locks(db, export, codes))  # F2-24: código próprio, antes dos outros motivos
     blocked: list[str] = []
     with db.read() as conn:
         for code in codes:
@@ -607,7 +634,31 @@ def _abandon_pre_send(conn: sqlite3.Connection, run_id: str, message: str, now: 
     )
 
 
-def run_action(db: Database, run_id: str, data: AssetRunAction, actor: str) -> AssetRunView:
+def _sendable(conn: sqlite3.Connection, run_id: str) -> list[str]:
+    """Itens que ainda podem ir ao Flow ao iniciar: esperando, nova tentativa pedida e os que voltam à fila (pararam
+    antes do envio, nada gasto)."""
+    codes = []
+    for it in conn.execute("SELECT * FROM asset_run_items WHERE run_id = ? ORDER BY position", (run_id,)).fetchall():
+        if it["state"] in ("waiting", "retry"):
+            codes.append(it["item_code"])
+        elif it["state"] == "finished":
+            last = conn.execute(
+                "SELECT state, may_have_spent FROM asset_attempts WHERE run_item_id = ? ORDER BY number DESC LIMIT 1",
+                (it["id"],),
+            ).fetchone()
+            if last is not None and not last["may_have_spent"] and last["state"] in RETRY_FREE:
+                codes.append(it["item_code"])
+    return codes
+
+
+def run_action(db: Database, store: MediaStore, run_id: str, data: AssetRunAction, actor: str) -> AssetRunView:
+    if data.action == "start":
+        # F2-24: iniciar (ou retomar a fila pausada) não segue com quadro anexado que deixou de estar aprovado.
+        with db.read() as conn:
+            run = _run_row(conn, run_id)
+            codes = _sendable(conn, run_id) if run["source"] == "scene_video" else []
+        if codes:
+            _refuse_frames(_frame_locks(db, _source_of_run(db, store, run), codes))
     now = utc_now()
     with db.transaction() as conn:
         run = _run_row(conn, run_id)
@@ -1078,7 +1129,7 @@ def _block(
     run = _run_row(conn, item["run_id"])
     record_history(conn, run["project_id"], "asset_run_item_blocked",
                    f"Item {item['item_code']} bloqueado antes do envio: {reason}", ACTOR,
-                   subject_type="asset_run", subject_id=run["id"], now=now)  # fmt: skip
+                   subject_type="asset_run", subject_id=run["id"], details={"code": lock_code(reason)}, now=now)  # fmt: skip
 
 
 def _probe_due(run: sqlite3.Row, now: str) -> bool:
@@ -1368,7 +1419,8 @@ def record_event(
             reason = _problems(conn, store, run["project_id"], export, export.items.get(item["item_code"]))
             if reason:
                 _block(conn, item, attempt_id, reason, now)
-                return AssetEventAnswer(ok=False, state="abandoned", abort=True, message=reason)
+                return AssetEventAnswer(ok=False, state="abandoned", abort=True, message=reason,
+                                        code=lock_code(reason))  # fmt: skip
             conn.execute(
                 "UPDATE asset_attempts SET state = 'ready_to_send', attached_json = ?, updated_at = ? WHERE id = ?",
                 (dumps(event.attached), now, attempt_id),
@@ -1411,8 +1463,8 @@ def record_event(
             if reason:
                 _block(conn, item, attempt_id, reason, now)
                 return AssetEventAnswer(
-                    ok=False, state="abandoned", abort=True,
-                    message=f"Na autorização do envio: {reason} Nada foi enviado.",
+                    ok=False, state="abandoned", abort=True, code=lock_code(reason),
+                    message=f"Na autorização do envio: {reason}" + ("" if lock_code(reason) else " Nada foi enviado."),
                 )  # fmt: skip
             # A leitura logo antes do clique (com os anexos na caixa): as configurações inteiras (o botão do vídeo não
             # mostra o modelo) e o custo — o mostrado ao iniciar e, no vídeo, o da tabela.
