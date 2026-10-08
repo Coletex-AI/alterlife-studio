@@ -13,6 +13,8 @@ da escolha automática, mesmo que passem desse número. As outras imagens contin
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 from ..domain.flow_capabilities import CAPABILITIES
 from ..domain.library import EntityKind
 from ..domain.prompts import CastVersion, FlowReference, PromptDependencies, PromptFields, ReferenceVersion
@@ -160,6 +162,56 @@ def missing_essentials(deps: PromptDependencies) -> list[CastVersion]:
     return [
         c for i in essential_ids(deps) for c in deps.cast if c.entity_id == i and c.entity_id not in chosen
     ]
+
+
+# Escolha padrão das imagens do VÍDEO (Elementos), como regra do agente (F2-21). Só é proposta quando a cena não tem
+# escolha; é aplicada por ação explícita, que grava revisão nova em rascunho com autor "regra do agente". Nunca troca
+# uma escolha existente e nunca é aplicada sozinha na exportação.
+DEFAULT_VIDEO_RULE = "essenciais-v1"
+DEFAULT_VIDEO_RULE_LABEL = (
+    "Escolha padrão (regra do agente): os essenciais com imagem da própria aparência, depois os essenciais só com a "
+    "imagem principal (apoio de identidade), na ordem do elenco, uma imagem por item, até o limite do modelo (o "
+    "Quadro A conta)."
+)
+AGENT_RULE_ACTOR = "regra do agente (escolha padrão)"
+
+
+@dataclass(frozen=True)
+class DefaultVideoChoice:
+    """(item, imagem, motivo) que entram, os que ficam fora pelo limite e as pendências (essencial sem imagem)."""
+
+    chosen: list[tuple[CastVersion, ReferenceVersion, str]]
+    left_out: list[tuple[CastVersion, ReferenceVersion, str]]
+    pending: list[str]
+
+
+def default_video_choice(deps: PromptDependencies, limit: int | None = None) -> DefaultVideoChoice:
+    """Escolha padrão determinística das imagens que vão JUNTO do Quadro A (``limit`` = extras cabíveis; None = sem
+    corte). Ordem: essenciais com imagem da própria aparência; depois essenciais só com a principal; empate pela
+    ordem do elenco. Essencial sem imagem utilizável fica como pendência, com o motivo."""
+    essentials = set(essential_ids(deps))
+    own: list[tuple[CastVersion, ReferenceVersion, str]] = []
+    support: list[tuple[CastVersion, ReferenceVersion, str]] = []
+    pending: list[str] = []
+    seen: set[str] = set()
+    for cast in deps.cast:
+        if cast.entity_id not in essentials or cast.entity_id in seen:
+            continue
+        seen.add(cast.entity_id)
+        usable = _usable(cast, manual=False)
+        if not usable:
+            pending.append(
+                f"“{cast.entity_name}” é essencial e não tem imagem utilizável nesta cena: vai só pelo texto (e pelo "
+                "Quadro A)."
+            )
+        elif usable[0].scope != "principal":
+            own.append((cast, usable[0], "essencial com imagem da própria aparência"))
+        else:
+            support.append((cast, usable[0], "essencial só com a imagem principal (apoio de identidade)"))
+    ordered = [*own, *support]
+    if limit is None:
+        return DefaultVideoChoice(ordered, [], pending)
+    return DefaultVideoChoice(ordered[:limit], ordered[limit:], pending)
 
 
 def essential_lines(deps: PromptDependencies, fields: PromptFields) -> list[str]:

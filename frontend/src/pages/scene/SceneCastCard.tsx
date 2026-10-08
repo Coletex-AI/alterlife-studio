@@ -3,7 +3,9 @@
 // vídeo. Em Elementos (padrão), o Quadro A aprovado vai sempre e cada imagem do elenco pode ir JUNTO, até o limite
 // confirmado do modelo (Omni: 4 no total = A + 3); passar disso bloqueia, e nada é retirado sozinho. Em Frames, as
 // extras não vão: as caixas ficam desabilitadas e a escolha gravada fica como está. Mudar a escolha cria uma revisão
-// nova do roteiro (aprove de novo antes de montar o pacote de vídeo).
+// nova do roteiro (aprove de novo antes de montar o pacote de vídeo). Cena SEM escolha (F2-21): mostra que vai só o
+// Quadro A e a escolha padrão proposta (regra do agente), que só vale ao clicar em “Aplicar escolha padrão”; aplicada,
+// fica identificada como da regra, nunca como escolha humana.
 import { ExternalLink, ImageOff, Send, Users } from "lucide-react";
 import { useState } from "react";
 import { api, errorMessage, urls } from "../../api/client";
@@ -32,6 +34,7 @@ export function SceneCastCard({
   startApproved,
   confirmed,
   model,
+  modelKey,
   onChanged,
 }: {
   projectId: string;
@@ -47,6 +50,8 @@ export function SceneCastCard({
   startApproved: boolean;
   confirmed: number | null;
   model: string;
+  /** Chave do modelo de vídeo (ex.: video-omni): o limite dele vale ao aplicar a escolha padrão. */
+  modelKey: string;
   onChanged: () => void;
 }) {
   const notify = useToast();
@@ -61,6 +66,9 @@ export function SceneCastCard({
   const over = confirmed != null && total > confirmed;
   const full = confirmed != null && total >= confirmed;
   const problems = prompt?.video_reference_problems ?? [];
+  const choice = prompt?.video_reference_choice ?? null;
+  const proposal = prompt && !choice ? prompt.video_reference_default ?? null : null;
+  const fitting = confirmed != null ? Math.max(0, confirmed - 1) : null; // o Quadro A ocupa uma das confirmadas
   const frames = mode === "Frames";
   const locked = busy || frames || !startApproved || !prompt || blocked(["results", "capabilities"]);
 
@@ -72,6 +80,21 @@ export function SceneCastCard({
       const next = on ? [...chosen, id] : chosen.filter((x) => x !== id);
       await guard("setVideoReferences", ["results", "capabilities"], () => api.setVideoReferences(prompt.id, prompt.revision, next), scene.block_id);
       notify("Imagens do vídeo atualizadas: revisão nova do roteiro (aprove de novo).", "success");
+      onChanged();
+    } catch (failure) {
+      setError(errorMessage(failure));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function applyDefault() {
+    if (!prompt) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await guard("applyDefaultVideoReferences", ["results", "capabilities"], () => api.applyDefaultVideoReferences(prompt.id, prompt.revision, modelKey), scene.block_id);
+      notify("Escolha padrão aplicada como regra do agente: revisão nova do roteiro (aprove de novo).", "success");
       onChanged();
     } catch (failure) {
       setError(errorMessage(failure));
@@ -143,6 +166,52 @@ export function SceneCastCard({
               <li key={p}>{p} Revise a escolha.</li>
             ))}
           </ul>
+        )}
+        {!frames && choice?.origin === "regra_padrao" && (
+          <div className="ws-meta-note" data-testid="scene-video-refs-rule">
+            <strong>Escolha padrão (regra do agente, não escolha humana)</strong>
+            {choice.requested_by ? `, aplicada a pedido de ${choice.requested_by}` : ""}
+            {choice.revision ? ` na revisão ${choice.revision}` : ""}.
+            {choice.reasons.length > 0 && (
+              <ul style={{ margin: "2px 0 0" }}>
+                {choice.reasons.map((r) => (
+                  <li key={r}>{r}</li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
+        {!frames && proposal && (proposal.candidates.length > 0 || proposal.pending.length > 0) && (
+          <div className="ws-refs__warning" data-testid="scene-video-refs-default">
+            <p style={{ margin: 0 }}>
+              <strong>Sem escolha das imagens do vídeo:</strong> o pacote em Elementos leva só o Quadro A, sem as referências do elenco.
+            </p>
+            {proposal.candidates.length > 0 && (
+              <>
+                <p style={{ margin: "4px 0 0" }}>{proposal.rule_label}</p>
+                <ol style={{ margin: "2px 0 0" }}>
+                  {proposal.candidates.map((c, i) => (
+                    <li key={c.reference_id}>
+                      {c.entity_name} — {c.reason}
+                      {fitting != null && i >= fitting ? ` (fica fora pelo limite do ${model})` : ""}
+                    </li>
+                  ))}
+                </ol>
+              </>
+            )}
+            {proposal.pending.length > 0 && (
+              <ul style={{ margin: "2px 0 0" }} data-testid="scene-video-refs-default-pending">
+                {proposal.pending.map((p) => (
+                  <li key={p}>{p}</li>
+                ))}
+              </ul>
+            )}
+            {proposal.candidates.length > 0 && (
+              <button type="button" className="ws-btn ws-btn--outline ws-btn--sm" style={{ marginTop: 6 }} disabled={locked} onClick={() => void applyDefault()}>
+                Aplicar escolha padrão
+              </button>
+            )}
+          </div>
         )}
         {loose.length > 0 && <div>{loose.map(checkbox)}</div>}
         {prompt && <p className="ws-meta-note" style={{ margin: "4px 0 0" }}>Mudar a escolha cria uma revisão nova do roteiro (aprove de novo antes de montar o pacote de vídeo).</p>}

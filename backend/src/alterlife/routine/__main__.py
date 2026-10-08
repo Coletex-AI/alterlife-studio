@@ -7,7 +7,8 @@ Exemplos:
   python -m alterlife.routine lote --projeto P --cenas 1-12 --modo ate_fila
 
 Imprime o desfecho em JSON (pronto_para_fila, revisao_pendente ou excecao com motivo e dados). Código de saída: 0 sem
-exceção, 3 com exceção (decisão do agente), 2 erro de uso. Nada é aprovado pela rotina."""
+exceção, 3 com exceção (decisão do agente), 2 erro de uso. A rotina só aprova a revisão da escolha padrão que ela mesma
+aplica (cena sem escolha das imagens do vídeo); o resto continua com o agente ou Coletex."""
 
 from __future__ import annotations
 

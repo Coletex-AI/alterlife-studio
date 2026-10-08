@@ -21,7 +21,7 @@ from dataclasses import dataclass, field, replace
 
 from ..authored.origin import project_origin
 from ..domain.errors import InvalidOperation, NotFound, RevisionConflict
-from ..domain.flow_capabilities import SELECTION_CEILING
+from ..domain.flow_capabilities import SELECTION_CEILING, capability
 from ..domain.library import KIND_LABELS
 from ..domain.models import BlockView, Decision, DecisionInfo, ReviewInfo, ReviewState, SubjectType
 from ..domain.prompts import (
@@ -51,6 +51,10 @@ from ..domain.prompts import (
     PromptsOverview,
     PromptView,
     ReferenceVersion,
+    VideoReferenceCandidate,
+    VideoReferenceChoice,
+    VideoReferenceDefault,
+    VideoReferencesDefaultApply,
     VideoReferencesUpdate,
 )
 from ..domain.revisions import check_item_decision, check_revision, derive_item_review, is_repeated_decision
@@ -65,12 +69,17 @@ from ..storage.history import record_history
 from ..storyboard.content import content_revisions
 from ..storyboard.queries import active_blocks, build_state, decisions_by_subject, project_row
 from .flow_refs import (
+    AGENT_RULE_ACTOR,
+    DEFAULT_VIDEO_RULE,
+    DEFAULT_VIDEO_RULE_LABEL,
     carry_selection,
     chosen_pairs,
+    default_video_choice,
     essential_ids,
     essential_lines,
     flow_references,
     missing_essentials,
+    role_label,
     support_lines,
     video_references,
     video_selection,
@@ -728,6 +737,16 @@ def _snapshot(rev_row: sqlite3.Row) -> tuple[PromptFields, str, PromptDependenci
     return PromptFields(**data["fields"]), data["text"], PromptDependencies(**data["dependencies"])
 
 
+def prompt_snapshot(
+    conn: sqlite3.Connection, prompt_id: str, revision: int
+) -> tuple[PromptFields, str, PromptDependencies] | None:
+    """Campos, texto e dependências gravados numa revisão exata do prompt (None = revisão inexistente)."""
+    row = conn.execute(
+        "SELECT snapshot_json FROM prompt_revisions WHERE prompt_id = ? AND revision = ?", (prompt_id, revision)
+    ).fetchone()
+    return _snapshot(row) if row else None
+
+
 def _view(ctx: _Context, prompt: sqlite3.Row, rev_row: sqlite3.Row, pending: int) -> PromptView:
     fields, text, deps = _snapshot(rev_row)
     deps = _with_scopes(ctx, deps)
@@ -831,6 +850,7 @@ def _with_reading(conn: sqlite3.Connection, view: PromptView) -> PromptView:
     from ..production.duration import duration_divergence, duration_fit  # noqa: PLC0415
 
     view.reading_notice = reading_notice(conn, view.id, view.block_id)
+    _with_video_choice(conn, view)
     block = conn.execute(
         "SELECT source_start_us, source_end_us FROM storyboard_blocks WHERE id = ?", (view.block_id,)
     ).fetchone()
@@ -1576,7 +1596,8 @@ def set_video_references(
     """Vídeo em Elementos: quais imagens do elenco vão junto do quadro inicial. Cria revisão nova, em rascunho.
 
     Só imagens UTILIZÁVEIS desta cena (a principal retirada ou à espera da imagem certa não entra). Remover uma
-    imagem da escolha é esta mesma edição explícita, com revisão e histórico."""
+    imagem da escolha é esta mesma edição explícita, com revisão e histórico. “Só o Quadro A” (lista vazia) numa cena
+    ainda sem escolha também grava revisão: é a escolha explícita que a conferência do pacote exige."""
     with db.transaction() as conn:
         prompt = _prompt_row(conn, prompt_id)
         fields, _, deps = _snapshot(_current_revision_row(conn, prompt))
@@ -1605,7 +1626,7 @@ def set_video_references(
                 code="video_reference_unusable",
                 problems=problems,
             )
-        if trial == deps:
+        if trial == deps and video_choice_origin(conn, prompt_id, prompt["revision"], deps) is not None:
             return prompt_view_in(conn, prompt_id)
         now = utc_now()
         revision = _write_revision(
@@ -1621,6 +1642,148 @@ def set_video_references(
             details={"reference_ids": ids}, now=now,
         )  # fmt: skip
         return view
+
+
+VIDEO_CHOICE_KINDS = ("video_references", "video_references_default")
+
+
+def video_choice_origin(
+    conn: sqlite3.Connection, prompt_id: str, revision: int, deps: PromptDependencies
+) -> VideoReferenceChoice | None:
+    """A escolha das imagens do vídeo em vigor nesta revisão: a última revisão que gravou uma escolha (pessoa ou
+    regra do agente). “Só o Quadro A” escolhido explicitamente também é escolha (é gravado como lista vazia → null)."""
+    row = conn.execute(
+        "SELECT revision, change_kind, actor, created_at, provenance_json FROM prompt_revisions WHERE prompt_id = ? "
+        "AND revision <= ? AND change_kind IN (?, ?) ORDER BY revision DESC LIMIT 1",
+        (prompt_id, revision, *VIDEO_CHOICE_KINDS),
+    ).fetchone()
+    if row is None:
+        if deps.video_reference_ids is None:
+            return None
+        return VideoReferenceChoice(origin="manual", actor="não registrado")
+    if row["change_kind"] == "video_references":
+        return VideoReferenceChoice(
+            origin="manual", actor=row["actor"], revision=row["revision"], at=row["created_at"]
+        )
+    provenance = json.loads(row["provenance_json"] or "{}")
+    return VideoReferenceChoice(
+        origin="regra_padrao", actor=row["actor"], revision=row["revision"], at=row["created_at"],
+        requested_by=provenance.get("requested_by"), requested_by_kind=provenance.get("requested_by_kind"),
+        reasons=[*(f"{c['entity_name']}: {c['reason']}" for c in provenance.get("chosen", [])),
+                 *provenance.get("left_out", []), *provenance.get("pending", [])],
+    )  # fmt: skip
+
+
+def _with_video_choice(conn: sqlite3.Connection, view: PromptView) -> None:
+    """Origem da escolha das imagens do vídeo e, na cena sem escolha, a escolha padrão proposta (sem aplicar)."""
+    deps = view.dependencies
+    view.video_reference_choice = video_choice_origin(conn, view.id, view.revision, deps)
+    if view.video_reference_choice is not None:
+        return
+    proposal = default_video_choice(deps)
+    essentials = set(essential_ids(deps))
+    view.video_reference_default = VideoReferenceDefault(
+        rule=DEFAULT_VIDEO_RULE, rule_label=DEFAULT_VIDEO_RULE_LABEL, pending=proposal.pending,
+        candidates=[
+            VideoReferenceCandidate(
+                reference_id=ref.reference_id, entity_id=cast.entity_id, entity_name=cast.entity_name,
+                role_label=role_label(cast, cast.entity_id in essentials, ref), reason=reason,
+            )
+            for cast, ref, reason in proposal.chosen
+        ],
+    )  # fmt: skip
+
+
+def apply_default_video_references(
+    db: Database, prompt_id: str, data: VideoReferencesDefaultApply, actor: str, actor_kind: str
+) -> PromptView:
+    """Vídeo em Elementos, cena SEM escolha: grava a escolha padrão (regra do agente) como revisão nova, em rascunho
+    (aprove de novo). O autor da revisão é a regra; quem pediu fica na proveniência e no histórico. Nunca troca uma
+    escolha existente (de pessoa ou da própria regra)."""
+    cap = capability("video", data.model)
+    if cap.key != data.model:
+        raise InvalidOperation(
+            f"Modelo de vídeo desconhecido: {data.model}. Use uma chave de /api/flow/capabilities.",
+            code="video_model_unknown",
+        )
+    with db.transaction() as conn:
+        prompt = _prompt_row(conn, prompt_id)
+        fields, _, deps = _snapshot(_current_revision_row(conn, prompt))
+        if prompt["revision"] != data.expected_revision:
+            raise RevisionConflict(
+                f"{_what(deps)} foi alterado (revisão atual {prompt['revision']}, esperada {data.expected_revision}). "
+                "Nada foi gravado; recarregue.",
+                current_revision=prompt["revision"],
+            )
+        current = prompt_view_in(conn, prompt_id)
+        if (choice := current.video_reference_choice) is not None:
+            who = "a regra do agente" if choice.origin == "regra_padrao" else choice.actor
+            raise InvalidOperation(
+                f"{_what(deps)} já tem escolha das imagens do vídeo (por {who}"
+                + (f", revisão {choice.revision}" if choice.revision else "")
+                + "). A escolha padrão não troca uma escolha existente: mude na tela da cena. Nada foi gravado.",
+                code="video_reference_choice_exists",
+                choice=choice.model_dump(),
+            )
+        limit = max(0, cap.confirmed_references - 1)  # o Quadro A ocupa uma das confirmadas
+        proposal = default_video_choice(current.dependencies, limit)
+        if not proposal.chosen:
+            raise InvalidOperation(
+                "Sem escolha padrão: "
+                + (
+                    f"o limite de {cap.label} ({cap.confirmed_references} no total) não deixa imagem além do Quadro A."
+                    if proposal.left_out
+                    else "nenhum essencial desta cena tem imagem utilizável."
+                )
+                + (" " + " ".join(proposal.pending) if proposal.pending else "")
+                + " Nada foi gravado.",
+                code="video_reference_default_empty",
+                pending=proposal.pending,
+            )
+        ids = [ref.reference_id for _, ref, _ in proposal.chosen]
+        if problems := video_selection(current.dependencies.model_copy(update={"video_reference_ids": ids}))[1]:
+            raise InvalidOperation(  # defensivo: a regra só escolhe imagens utilizáveis
+                "Imagem que não pode ir ao vídeo nesta cena: " + " ".join(problems),
+                code="video_reference_unusable",
+                problems=problems,
+            )
+        chosen = [
+            {"reference_id": ref.reference_id, "entity_id": cast.entity_id, "entity_name": cast.entity_name,
+             "reason": reason}
+            for cast, ref, reason in proposal.chosen
+        ]  # fmt: skip
+        left_out = [
+            f"“{cast.entity_name}” ficou fora pelo limite de {cap.label} ({cap.confirmed_references} no total, com o "
+            "Quadro A)."
+            for cast, _, _ in proposal.left_out
+        ]
+        reasons = [f"{c['entity_name']}: {c['reason']}" for c in chosen]
+        now = utc_now()
+        revision = _write_revision(
+            conn, prompt, fields, deps.model_copy(update={"video_reference_ids": ids}),
+            change_kind="video_references_default", changed=[],
+            provenance={"method": "video_references_default", "rule": DEFAULT_VIDEO_RULE, "author": "regra_do_agente",
+                        "requested_by": actor, "requested_by_kind": actor_kind, "model": cap.key,
+                        "limit_total": cap.confirmed_references, "chosen": chosen, "left_out": left_out,
+                        "pending": proposal.pending},
+            base_state=ReviewState.DRAFT, actor=AGENT_RULE_ACTOR,
+            note="; ".join([*reasons, *left_out, *proposal.pending]), now=now,
+        )  # fmt: skip
+        who = "agente" if actor_kind == "agent" else "usuário"
+        record_history(
+            conn, prompt["project_id"], "prompt_video_references_default",
+            f"Roteiro do bloco {deps.block_position:02d}: imagens que vão no vídeo (Elementos) pela ESCOLHA PADRÃO — "
+            f"regra do agente, não escolha humana; pedida por {actor} ({who}). {'; '.join(reasons)}."
+            + (" " + " ".join(left_out) if left_out else "")
+            + (" " + " ".join(proposal.pending) if proposal.pending else "")
+            + " Aprove de novo antes do pacote de vídeo.",
+            AGENT_RULE_ACTOR, subject_type=SubjectType.PROMPT.value, subject_id=prompt_id, subject_revision=revision,
+            details={"reference_ids": ids, "rule": DEFAULT_VIDEO_RULE, "actor_kind": "agent", "requested_by": actor,
+                     "requested_by_kind": actor_kind, "model": cap.key, "left_out": left_out,
+                     "pending": proposal.pending},
+            now=now,
+        )  # fmt: skip
+        return prompt_view_in(conn, prompt_id)
 
 
 def set_essentials(

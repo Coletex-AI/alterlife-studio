@@ -1,9 +1,14 @@
-"""Motor da rotina por cena e por lote (v1). Ver ``alterlife.routine``.
+"""Motor da rotina por cena e por lote. Ver ``alterlife.routine``.
 
 Cada etapa consulta o estado antes de agir (retomada sem reenvio) e grava o id do efeito logo depois dele:
+0. ``escolha_padrao`` — em Elementos, cena SEM escolha das imagens do vídeo, roteiro aprovado e escolha padrão
+   disponível: aplica a escolha padrão (``POST /api/prompts/{id}/video-references/default``, modelo da tarefa) e aprova
+   SÓ a revisão nova, pelo conjunto (o serviço e o ator da aprovação dos textos pela Esteira, ``aprovar_conjunto``).
+   Uma escolha existente (de pessoa, mesmo “só o Quadro A”, ou da regra) nunca é trocada; o motivo fica no passo;
 1. ``pacote`` — usa o pacote de vídeo atual da cena (no modo pedido) ou monta um pela Esteira (``exportar``) ou, se o
    atual é de outro modo, pela exportação direta; qualquer outra pendência da Esteira é exceção (``esteira_pendente``);
-2. ``conferencia`` — texto exato, modo, quadro A, imagens do elenco, duração, linhas obrigatórias (package_check);
+2. ``conferencia`` — a do produto (``GET /api/flow-exports/{id}/check``): segue só com ``ok``; senão, exceção com os
+   itens ``falta``/``diverge``. À parte, só as linhas obrigatórias da chamada (``--linha``), que o produto não conhece;
    no modo ``ate_fila`` a rotina para aqui com ``pronto_para_fila``;
 3. ``fila`` — duração e custo pela tabela do modelo; teto de créditos (informado na chamada); uma fila aberta de
    outro pacote é conflito; cria só se não houver a desta cena;
@@ -13,10 +18,11 @@ Cada etapa consulta o estado antes de agir (retomada sem reenvio) e grava o id d
    ``not_located`` → exceção (ou ``allow_copy`` se a chamada permitir); falha/recusa → exceção (nada segue sozinho,
    nem com "Não houve cobrança");
 7. ``resultado`` — alvo exato da tentativa (R1d) e material de revisão; desfecho ``revisao_pendente``.
-A rotina nunca aprova, rejeita nem decide uso provisório."""
+A rotina só aprova a revisão da escolha padrão que ela mesma criou; não rejeita nem decide uso provisório."""
 
 from __future__ import annotations
 
+import hashlib
 import shutil
 import subprocess
 import time
@@ -35,7 +41,6 @@ from ..domain.production import GenerationResultView
 from ..production.review_target import ReviewRefusal, ReviewTask, select_review_target
 from .client import ApiError, StudioApi
 from .frames import dense_review_material
-from .package_check import check_package
 from .records import Execution, RoutineFiles, utc_now
 from .review import VIDEO, ReviewStop, materialize
 
@@ -128,6 +133,8 @@ class SceneRoutine:
         self.state = files.load_scene(task.block_id)
         self.execution = Execution(files, task.model_dump(mode="json"))
         self.possible = 0
+        self._model_key: str | None = None  # do pacote conferido: modelo e duração planejada para a fila
+        self._planned_us: int | None = None
 
     # ------------------------------------------------------------------ estado
     def _save(self, **ids: Any) -> None:
@@ -142,6 +149,7 @@ class SceneRoutine:
     # ------------------------------------------------------------------ execução
     def run(self) -> SceneOutcome:
         try:
+            self._default_choice()
             report = self._package()
             outcome = SceneOutcome("pronto_para_fila", self.task.block_id, self.execution.id, package=report)
             if self.task.mode == "completo":
@@ -159,6 +167,70 @@ class SceneRoutine:
         outcome.possible_credits = self.possible
         self.execution.finish(outcome.as_dict())
         return outcome
+
+    # ------------------------------------------------------------------ 0. escolha padrão das imagens do vídeo
+    def _default_choice(self) -> None:
+        with self.execution.step("escolha_padrao") as entry:
+            entry["result"] = self._apply_default_choice(entry)
+
+    def _apply_default_choice(self, entry: dict) -> str:
+        if self.task.video_mode != "Elementos":
+            return "não se aplica: Frames leva só os quadros Início e Fim"
+        board = self.api.prompts_board(self.task.project_id)
+        found = next((e for e in board["entries"] if e["block_id"] == self.task.block_id), None)
+        if found is None or found.get("prompt") is None:
+            return "cena sem roteiro de produção: segue a Esteira"
+        prompt = self.api.prompt(found["prompt"]["id"])
+        entry["ids"].update(prompt_id=prompt["id"], prompt_revision=prompt["revision"])
+        approved = prompt["review"]["state"] == "approved"
+        choice = prompt.get("video_reference_choice")
+        if choice is not None:
+            mine = choice["origin"] == "regra_padrao" and choice.get("revision") == prompt["revision"]
+            if mine and not approved and self.state.get("default_revision") == prompt["revision"]:
+                if refusal := self._not_agent():
+                    return refusal
+                self._approve(prompt)  # queda entre aplicar e aprovar: aprova a revisão que esta rotina criou
+                return f"escolha padrão da revisão {prompt['revision']} (aplicada pela rotina) aprovada na retomada"
+            who = "escolha padrão (regra do agente)" if choice["origin"] == "regra_padrao" else f"escolha de {choice['actor']}"  # fmt: skip
+            return f"mantida: a cena já tem {who}" + (f", revisão {choice['revision']}" if choice.get("revision") else "")  # fmt: skip
+        if not ((prompt.get("video_reference_default") or {}).get("candidates")):
+            return "sem escolha padrão: nenhum essencial com imagem utilizável (a conferência decide)"
+        if not approved:
+            return (f"não aplicada: a revisão {prompt['revision']} do roteiro não está aprovada (a rotina só aprova a "
+                    "revisão que ela cria sobre um roteiro aprovado)")  # fmt: skip
+        if refusal := self._not_agent():
+            return refusal
+        applied = self.api.apply_default_video_references(
+            prompt["id"], {"expected_revision": prompt["revision"], "model": self.task.export_model}
+        )
+        self._save(default_revision=applied["revision"])
+        entry["ids"]["prompt_revision"] = applied["revision"]
+        self._approve(applied)
+        reasons = (applied.get("video_reference_choice") or {}).get("reasons") or []
+        return (f"aplicada e aprovada (regra do agente, {self.task.export_model}): revisão {applied['revision']}"
+                + (" — " + "; ".join(reasons) if reasons else ""))  # fmt: skip
+
+    def _not_agent(self) -> str | None:
+        """A aprovação da rotina é de agente: numa instância que decide como usuário, não aplica nem aprova."""
+        who = self.api.reviewer()
+        if who.get("kind") == "agent":
+            return None
+        return (f"não aplicada: esta instância decide como usuário ({who.get('name')}); a rotina só aprova como agente "
+                "(instância de agente, 8799)")  # fmt: skip
+
+    def _approve(self, prompt: dict) -> None:
+        """Aprova só o roteiro na revisão exata (pelo conjunto, como a Esteira aprova os textos), com o ator da instância."""
+        body = {"block_ids": [self.task.block_id],
+                "items": [{"subject_type": "prompt", "subject_id": prompt["id"], "revision": prompt["revision"]}]}  # fmt: skip
+        why = None
+        try:
+            out = self.api.approve_review_set(self.task.project_id, body)
+            why = "; ".join(out.get("failed") or []) or None
+        except ApiError as err:
+            why = err.message
+        if why:
+            raise RoutineStop("aprovacao_escolha_padrao", f"a revisão {prompt['revision']} com a escolha padrão ficou "
+                              f"em rascunho: {why}", prompt_id=prompt["id"], revision=prompt["revision"])  # fmt: skip
 
     # ------------------------------------------------------------------ 1–2. pacote e conferência
     def _scene(self) -> dict:
@@ -215,27 +287,43 @@ class SceneRoutine:
             ):  # pacote novo: a cadeia anterior não vale mais para ele
                 for key in ("run_id", "attempt_id", "result_id", "verifies", "copies"):
                     self.state.pop(key, None)
-            zip_bytes = self.api.package_zip(export_id)
             entry["ids"]["export_id"] = export_id
-        with self.execution.step("conferencia", export_id=export_id) as entry:
-            report = check_package(zip_bytes, self.task.block_id, video_mode=self.task.video_mode,
-                                   required_lines=tuple(self.task.required_lines))  # fmt: skip
-            path = self.files.package_text_path(report.export_code, report.item_code)
+            export = next((e for e in self.api.exports(self.task.project_id) if e["id"] == export_id), None)
+            items = [i for i in (export or {}).get("items", []) if i.get("block_id") == self.task.block_id]
+            if export is None or len(items) != 1:
+                raise RoutineStop("pacote_inconsistente", f"o pacote {export_id} não tem exatamente um item desta cena",
+                                  export_id=export_id, items=len(items))  # fmt: skip
+            item = items[0]
+            entry["ids"].update(export_code=export["code"], item_code=item["code"])
+        with self.execution.step("conferencia", export_id=export_id, item_code=item["code"]) as entry:
+            check = self.api.check_export(export_id, item["code"], self.task.video_mode)
+            text = item["text"]  # o texto exato do zip quando a conferência dá "texto" ok
+            path = self.files.package_text_path(export["code"], item["code"])
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(report.text, encoding="utf-8")
-            self._save(export_id=report.export_id, export_code=report.export_code, item_code=report.item_code)
-            summary = {**report.summary(), "text_file": str(path)}
-            entry["ids"].update(export_code=report.export_code, item_code=report.item_code)
-            if report.problems:
-                raise RoutineStop("conferencia_divergente", "; ".join(report.problems), package=summary)
-            self._report = report
+            path.write_text(text, encoding="utf-8")
+            self._save(export_id=export_id, export_code=export["code"], item_code=item["code"])
+            wrong = [e for c in check["items"] for e in c["entries"] if e["status"] != "ok"]
+            problems = [f"arquivo do pacote: {check['package_file']}"] if check["package_file"] != "ok" else []  # fmt: skip
+            problems += [f"{e['label']} ({e['status']})" + (f": {e['detail']}" if e.get("detail") else "") for e in wrong]  # fmt: skip
+            problems += [f"linha obrigatória ausente do texto exato: {line!r}"
+                         for line in self.task.required_lines if line not in text]  # fmt: skip
+            summary = {"export_id": export_id, "export_code": export["code"], "item_code": item["code"],
+                       "prompt_revision": item["prompt_revision"], "planned_duration_us": item["planned_duration_us"],
+                       "reference_mode": item.get("reference_mode"), "video_mode": check["video_mode"],
+                       "check_status": check["status"], "text_sha256": hashlib.sha256(text.encode("utf-8")).hexdigest(),
+                       "warnings": [w for c in check["items"] for w in c["warnings"]], "text_file": str(path)}  # fmt: skip
+            if problems:
+                raise RoutineStop("conferencia_divergente", "; ".join(problems), package=summary,
+                                  itens=[{k: e.get(k) for k in ("key", "label", "status", "expected", "found", "detail")}
+                                         for e in wrong])  # fmt: skip
+            self._model_key = (export.get("flow_model") or {}).get("key")
+            self._planned_us = item["planned_duration_us"]
         return summary
 
     # ------------------------------------------------------------------ 3–6. fila
     def _expected(self) -> dict:
-        report = self._report
-        cap = _capability(report.flow_model_key or self.task.export_model)
-        seconds, cost = choose_duration(cap, report.planned_duration_us)
+        cap = _capability(self._model_key or self.task.export_model)
+        seconds, cost = choose_duration(cap, self._planned_us)
         return {"mode": "Vídeo", "video_mode": self.task.video_mode, "aspect": "9:16", "count": 1,
                 "model": cap.flow_label, "resolution": "720p", "duration_s": seconds, "cost_credits": cost}  # fmt: skip
 

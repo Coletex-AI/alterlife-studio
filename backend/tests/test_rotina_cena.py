@@ -5,21 +5,30 @@ cada espera da rotina (o ``sleep`` injetado)."""
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import sqlite3
 from pathlib import Path
 
 import pytest
+from fastapi.testclient import TestClient
 
+from alterlife.api.app import create_app
 from alterlife.domain.models import Decision
 from alterlife.prompts.service import get_prompt, record_prompt_decision
 from alterlife.routine.client import StudioApi
 from alterlife.routine.engine import RoutineConfig, SceneRoutine, SceneTask, run_batch
 from alterlife.routine.records import RoutineFiles
 from midia_sintetica import needs_ffmpeg
+from obra_autoral_apoio import blocos
+from quadro_aprovado import aprovar_quadro, aprovar_quadro_montado
 from test_fila_cenas import _cena, _export, _results, _send, _video
-from test_fila_flow import FLOW_PROJECT
+from test_fila_flow import BASE, FLOW_PROJECT
+from test_obra_autoral_esteira import _run as _autoral_run
+from test_obra_autoral_esteira import _scene as _autoral_cena
+from test_obra_autoral_esteira import obra  # noqa: F401 - fixture
 from test_prompts import piloto  # noqa: F401 - fixture
+from test_qualidade_pacote import _essenciais, _ids
 from test_video_elementos import _aprovar_quadro, _ref_ids
 
 FAST = RoutineConfig(poll_s=0, reading_timeout_s=5, run_timeout_s=5, verify_wait_s=0)
@@ -118,7 +127,8 @@ def test_cadeia_completa_ate_o_material_de_revisao(settings, db, store, piloto, 
     assert not list(folder.parent.glob("*.parcial"))
     doc = json.loads(files.execution_path(out.execution_id).read_text(encoding="utf-8"))
     steps = [s["step"] for s in doc["steps"]]
-    assert steps[:2] == ["pacote", "conferencia"] and "acompanhamento" in steps and steps[-1] == "resultado"
+    assert steps[:3] == ["escolha_padrao", "pacote", "conferencia"] and "acompanhamento" in steps
+    assert steps[-1] == "resultado" and doc["steps"][0]["result"].startswith("mantida: a cena já tem escolha de")
     assert all(s["started_at"] and s["ended_at"] for s in doc["steps"])
     assert next(s for s in doc["steps"] if s["step"] == "acompanhamento")["wait"] == "provedor"
     with db.read() as conn:  # nada foi decidido pela rotina
@@ -353,6 +363,87 @@ def test_esteira_pendente_sem_pacote(settings, db, store, piloto, tmp_path):  # 
     out = SceneRoutine(StudioApi(client), _task(piloto, prompt.block_id, mode="ate_fila"),
                        RoutineFiles(tmp_path / "rotina"), config=FAST, sleep=lambda s: None).run()  # fmt: skip
     assert out.status == "excecao" and out.exception["code"] == "esteira_pendente"
+
+
+def _agente(settings):
+    """A instância de agente (8799): a rotina só aprova a escolha padrão como agente."""
+    agent = dataclasses.replace(settings, reviewer_name="rotina (agente)", reviewer_kind="agent")
+    return StudioApi(TestClient(create_app(agent), base_url=BASE))
+
+
+def _ate_o_pacote(client, db, project_id: str, key: str) -> dict:
+    """Obra autoral: a Esteira da cena até o pacote de vídeo (quadro A por imagem sintética; nada é gerado)."""
+    for _ in range(10):
+        scene = _autoral_cena(client, db, project_id, key)
+        if scene["next"] is None and scene["production"] == "aguarda_quadro":
+            aprovar_quadro_montado(client, project_id, scene["block_id"])
+            continue
+        if scene["next"] is None:
+            return scene
+        assert all(step["ok"] for step in _autoral_run(client, project_id, scene)["steps"])
+    raise AssertionError("a Esteira não chegou ao pacote")
+
+
+def test_cena_sem_escolha_aplica_a_padrao_aprova_como_agente_e_passa(settings, db, obra, tmp_path):
+    client = TestClient(create_app(settings), base_url=BASE)
+    project = obra.project_id
+    block_id = blocos(db, project)["c01"]["id"]
+    _ate_o_pacote(client, db, project, "c01")
+    prompt_id = next(e["prompt"]["id"] for e in client.get(f"/api/projects/{project}/prompts").json()["entries"]
+                     if e["block_id"] == block_id)  # fmt: skip
+    marked = _essenciais(client, prompt_id, [obra.ids["framboesa"]])  # essencial com imagem: há escolha padrão
+    record_prompt_decision(db, prompt_id, marked["revision"], Decision.APPROVED, "Coletex")
+    old = _ate_o_pacote(client, db, project, "c01")["package"]
+    exports = client.get(f"/api/projects/{project}/flow/exports").json()
+    assert next(e for e in exports if e["id"] == old["export_id"])["items"][0]["reference_versions"] == []  # C11
+    files = RoutineFiles(tmp_path / "rotina")
+    out = SceneRoutine(_agente(settings), SceneTask(project_id=project, block_id=block_id, mode="ate_fila"), files,
+                       config=FAST, sleep=lambda s: None).run()  # fmt: skip
+    assert out.status == "pronto_para_fila", out.exception
+    assert out.package["check_status"] == "ok" and out.ids["export_id"] != old["export_id"]  # pela Esteira, de novo
+    view = client.get(f"/api/prompts/{prompt_id}").json()
+    assert view["revision"] == marked["revision"] + 1 and view["video_reference_choice"]["origin"] == "regra_padrao"
+    assert view["review"]["state"] == "approved" and view["review"]["last_decision"]["actor_kind"] == "agent"
+    new = next(e for e in client.get(f"/api/projects/{project}/flow/exports").json() if e["id"] == out.ids["export_id"])
+    assert [r["entity_id"] for r in new["items"][0]["reference_versions"]] == [obra.ids["framboesa"]]
+    step = json.loads(files.execution_path(out.execution_id).read_text(encoding="utf-8"))["steps"][0]
+    assert step["step"] == "escolha_padrao" and step["result"].startswith("aplicada e aprovada (regra do agente")
+    assert step["ids"] == {"prompt_id": prompt_id, "prompt_revision": view["revision"]}
+
+
+def test_escolha_humana_so_quadro_a_nao_e_trocada(settings, db, store, piloto, tmp_path):  # noqa: F811
+    client, _ext, prompt = _cena(settings, db, store, piloto)
+    marked = _essenciais(client, prompt.id, [_ids(db, store, piloto)["6 verde"]])  # há escolha padrão disponível
+    only_a = client.put(f"/api/prompts/{prompt.id}/video-references",
+                        json={"expected_revision": marked["revision"], "reference_ids": []}).json()  # fmt: skip
+    record_prompt_decision(db, prompt.id, only_a["revision"], Decision.APPROVED, "Coletex")
+    aprovar_quadro(client, piloto, prompt.block_id)
+    video = _export(client, piloto, media_kind="video", model="video-omni", block_ids=[prompt.block_id])
+    files = RoutineFiles(tmp_path / "rotina")
+    out = SceneRoutine(_agente(settings), _task(piloto, prompt.block_id, mode="ate_fila"), files, config=FAST,
+                       sleep=lambda s: None).run()  # fmt: skip
+    assert out.status == "pronto_para_fila", out.exception
+    assert out.ids["export_id"] == video["id"]
+    view = client.get(f"/api/prompts/{prompt.id}").json()
+    assert view["revision"] == only_a["revision"] and view["dependencies"]["video_reference_ids"] is None
+    step = json.loads(files.execution_path(out.execution_id).read_text(encoding="utf-8"))["steps"][0]
+    assert step["result"] == f"mantida: a cena já tem escolha de {settings.reviewer_name}, revisão {only_a['revision']}"
+
+
+def test_pacote_divergente_para_sem_fila(settings, db, store, piloto, tmp_path):  # noqa: F811
+    client, _ext, prompt = _cena(settings, db, store, piloto)  # sem essenciais: não há escolha padrão
+    aprovar_quadro(client, piloto, prompt.block_id)
+    video = _export(client, piloto, media_kind="video", model="video-omni", block_ids=[prompt.block_id])
+    runs_before = _count(db, "SELECT COUNT(*) FROM asset_runs WHERE project_id = ?", piloto)
+    files = RoutineFiles(tmp_path / "rotina")
+    out = SceneRoutine(_agente(settings), _task(piloto, prompt.block_id), files, config=FAST,
+                       sleep=lambda s: None).run()  # fmt: skip
+    assert out.status == "excecao" and out.exception["code"] == "conferencia_divergente"
+    itens = out.exception["data"]["itens"]
+    assert [(i["key"], i["status"]) for i in itens] == [("escolha", "diverge")]
+    assert out.ids["export_id"] == video["id"] and "run_id" not in out.ids
+    assert _count(db, "SELECT COUNT(*) FROM asset_runs WHERE project_id = ?", piloto) == runs_before
+    assert client.get(f"/api/prompts/{prompt.id}").json()["revision"] == prompt.revision  # nada foi gravado
 
 
 def test_resultado_da_tentativa_traz_o_id_do_resultado(settings, db, store, piloto, tmp_path):  # noqa: F811

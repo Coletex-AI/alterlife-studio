@@ -356,6 +356,12 @@ class AssemblyOutputView(BaseModel):
         default_factory=list, description="D-F2-3: blocos em uso provisório (revisão audiovisual não concluída)."
     )
     checks: dict[str, Any] = Field(default_factory=dict, description="MP4 final: conferência por ffprobe.")
+    loudness: dict[str, Any] | None = Field(
+        default=None,
+        description="Volume (F2-23): alvo (−14 LUFS, pico verdadeiro ≤ −1,0 dBTP, LRA 11), se foi aplicado (ou o "
+        "motivo), modo do loudnorm (linear/dynamic), limitador usado e medidas antes (mistura) e depois (arquivo). "
+        "None = saída anterior à F2-23.",
+    )
     file_state: FileState | None = Field(
         default=None,
         description="Saída com arquivo e snapshot: ok/alterado/ilegivel (bytes relidos agora, só nas compatíveis) ou "
@@ -435,11 +441,18 @@ class Eligibility(BaseModel):
     final_id: str | None = None
 
 
+NORMALIZE_AUDIO_DESCRIPTION = (
+    "Volume padronizado (F2-23): loudnorm em duas passadas, alvo −14 LUFS, pico verdadeiro ≤ −1,0 dBTP. "
+    "false = o som sai sem mexer no volume."
+)
+
+
 class FinalExportRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     expected_snapshot_sha256: str = Field(min_length=64, max_length=64)
     audio_mode: PreviewAudioMode | None = None
+    normalize_audio: bool = Field(default=True, description=NORMALIZE_AUDIO_DESCRIPTION)
 
 
 class PreviewRequest(BaseModel):
@@ -459,6 +472,7 @@ class PreviewRequest(BaseModel):
         max_length=500,
         description="Trecho: blocos vizinhos, sem buraco; omitido = vídeo inteiro.",
     )
+    normalize_audio: bool = Field(default=True, description=NORMALIZE_AUDIO_DESCRIPTION)
 
 
 class PreviewStarted(BaseModel):
@@ -538,6 +552,7 @@ class SegmentFinalExportRequest(BaseModel):
 
     final_id: str = Field(min_length=1, max_length=64, description="A marcação do trecho que libera o MP4.")
     expected_snapshot_sha256: str = Field(min_length=64, max_length=64)
+    normalize_audio: bool = Field(default=True, description=NORMALIZE_AUDIO_DESCRIPTION)
 
 
 # ---------------------------------------------------------------- bloqueio conforme o modo de áudio (C12)

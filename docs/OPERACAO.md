@@ -550,6 +550,27 @@ volta o que você gerou. A fila automática de imagens pela extensão está na s
    **substituído**. Vídeo mais curto que o planejado ganha aviso; o áudio do vídeo gerado fica mudo na montagem.
    Se o prompt mudar depois da exportação, o resultado fica **desatualizado** e não pode ser aprovado: exporte de
    novo e gere outra vez.
+5. **Imagens do vídeo em Elementos (escolha padrão).** Sem escolha na tela da cena, o pacote de vídeo leva **só o
+   Quadro A**, sem as referências do elenco — isso aparece como aviso no pacote, na Esteira e na tela da cena. A tela
+   da cena mostra a **escolha padrão** proposta (regra do agente: os essenciais com imagem da própria aparência, depois
+   os só com a imagem principal, na ordem do elenco, até o limite do modelo contando o Quadro A). Ela só vale ao
+   clicar em *Aplicar escolha padrão* (ou `POST /api/prompts/{id}/video-references/default` com `model`): grava uma
+   revisão nova do roteiro, em rascunho, com autor **“regra do agente (escolha padrão)”** e o motivo de cada imagem;
+   aprove de novo antes do pacote. Uma escolha existente (sua, mesmo “só o Quadro A”, ou da própria regra) nunca é
+   trocada. “Só o Quadro A” vale como escolha quando é gravado na cena (lista vazia em
+   `PUT /api/prompts/{id}/video-references`, mesmo numa cena ainda sem escolha).
+6. **Conferir o pacote de vídeo antes de enviar.** `GET /api/flow-exports/{id}/check` (opcional `item_code` e
+   `video_mode`) confere o texto exato do zip contra o roteiro aprovado: identidade dos essenciais, Ação, Câmera,
+   Continuidade, Falas e duração planejada; modo; imagens esperadas × anexadas (ids e SHA-256, inclusive o arquivo no
+   zip); limite do modelo; escolha das imagens; duração que cabe (até 40 ms acima do máximo do modelo cabe, pela
+   tolerância da linha do tempo); aprovação em dia. Cada item volta `ok`, `falta` ou `diverge`, com o trecho esperado e
+   o encontrado. Só leitura. **Cena com personagens indo só com o Quadro A sem escolha gravada é `diverge`** (lição da
+   humanização da C11).
+7. **Rotina por cena** (`python -m alterlife.routine`, instância de agente 8799). Em Elementos, numa cena sem escolha
+   das imagens do vídeo, com o roteiro aprovado e escolha padrão disponível, aplica a escolha padrão (modelo da tarefa)
+   e aprova só essa revisão, como agente, pelo conjunto; nunca troca uma escolha existente. A fila só é criada com a
+   conferência acima em `ok` e com as linhas pedidas em `--linha` presentes no texto exato; senão, exceção com os itens
+   `falta`/`diverge`.
 
 Arquivos em `data/alterlife/projects/<id>/flow/` (`exportacoes/` e `resultados/`); tudo entra no histórico.
 

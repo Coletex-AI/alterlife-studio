@@ -142,6 +142,8 @@ export const PROMPT_CHANGE_KINDS: Record<string, string> = {
   refreshed: "passou a usar as versões atuais",
   regenerated: "refeito pelo modelo com as versões atuais",
   proposal_accepted: "proposta do agente aceita",
+  video_references: "imagens do vídeo escolhidas",
+  video_references_default: "escolha padrão das imagens do vídeo (regra do agente)",
 };
 
 export const PROMPT_FIELDS: { id: PromptField; label: string; hint: string; required: boolean }[] = [

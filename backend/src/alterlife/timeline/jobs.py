@@ -40,6 +40,7 @@ class AssemblyHandlers:
         project_id = job.params["project_id"]
         audio_mode = job.params.get("audio_mode") or "original"
         block_ids = job.params.get("block_ids") or None
+        normalize_audio = job.params.get("normalize_audio", True)
         state: dict[str, Any] = {}
 
         def render(ctx: StepContext) -> dict[str, Any]:
@@ -47,6 +48,7 @@ class AssemblyHandlers:
             timeline, path, manifest = render_preview_now(
                 self.db, self.store, self.settings, project_id, cancel=ctx.cancelled,
                 progress=lambda f, m: ctx.progress(f, m, force=True), audio_mode=audio_mode, block_ids=block_ids,
+                normalize_audio=normalize_audio,
             )  # fmt: skip
             state.update(timeline=timeline, path=path, manifest=manifest)
             return {

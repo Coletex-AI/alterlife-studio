@@ -336,6 +336,11 @@ export const api = {
       expected_revision: expectedRevision,
       reference_ids: referenceIds,
     }),
+  applyDefaultVideoReferences: (promptId: string, expectedRevision: number, model: string) =>
+    request<PromptView>("POST", `/api/prompts/${enc(promptId)}/video-references/default`, {
+      expected_revision: expectedRevision,
+      model,
+    }),
   listFlowMedia: (projectId: string, sha256?: string) =>
     request<FlowMedia[]>("GET", `/api/projects/${enc(projectId)}/flow-media${sha256 ? `?sha256=${enc(sha256)}` : ""}`),
   authoredScript: (projectId: string) => request<AuthoredScriptView>("GET", `/api/projects/${enc(projectId)}/authored-script`),

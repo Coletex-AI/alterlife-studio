@@ -179,6 +179,48 @@ def elements_text(approved: str, deps, pairs) -> tuple[str, list[str]]:
     return "\n".join([title, ELEMENTS_FROM_START, *missing, rest]), changes
 
 
+def elements_warnings(prompt, pairs) -> list[str]:
+    """Avisos do vídeo em Elementos sobre as imagens do elenco: essencial que vai sem imagem própria e cena SEM escolha
+    (vai só o Quadro A), com a escolha padrão disponível (regra do agente). Nada é anexado sozinho (F2-21)."""
+    sent = {cast.entity_id for cast, _ in pairs}
+    deps = prompt.dependencies
+    warnings = [
+        f"“{cast.entity_name}” é essencial nesta cena e vai sem imagem própria no vídeo (só o Quadro A e o texto)."
+        for cast in (c for i in essential_ids(deps) for c in deps.cast if c.entity_id == i)
+        if cast.entity_id not in sent
+    ]
+    if prompt.video_reference_choice is None:
+        default = prompt.video_reference_default
+        names = ", ".join(c.entity_name for c in default.candidates) if default else ""
+        warnings.append(
+            "Sem escolha das imagens do vídeo: vai só o Quadro A, sem as referências do elenco."
+            + (
+                f" Escolha padrão disponível (regra do agente): {names}. Aplique na tela da cena "
+                f"(ou POST /api/prompts/{prompt.id}/video-references/default) e aprove de novo antes de montar outro "
+                "pacote."
+                if names
+                else ""
+            )
+        )
+    return warnings
+
+
+def _choice_line(choice: dict | None) -> str:
+    """Linha do prompts.txt: quem escolheu as imagens do vídeo (pessoa ou regra do agente), ou que não há escolha."""
+    if choice is None:
+        return "Imagens do vídeo: sem escolha (só o Quadro A)."
+    if choice["origin"] == "regra_padrao":
+        return (
+            f"Imagens do vídeo: ESCOLHA PADRÃO (regra do agente, não escolha humana), pedida por "
+            f"{choice.get('requested_by') or 'não registrado'} na revisão {choice.get('revision')} — "
+            + "; ".join(choice.get("reasons") or [])
+            + "."
+        )
+    return f"Imagens do vídeo: escolha de {choice['actor']}" + (
+        f" (revisão {choice['revision']})." if choice.get("revision") else "."
+    )
+
+
 def _original_name(row: sqlite3.Row | None) -> str:
     """Nome do arquivo enviado (fica na proveniência do asset)."""
     if row is None:
@@ -402,8 +444,11 @@ def create_flow_export(
                     code="adaptation_original_crop",
                 )
         sent_count, warnings = split_for(cap, len(pairs))
-        for cast in missing_essentials(prompt.dependencies):
-            warnings.append(f"“{cast.entity_name}” é essencial nesta cena e vai sem imagem (só pelo texto).")
+        if video_mode == "Elementos":
+            warnings += elements_warnings(prompt, pairs)
+        else:
+            for cast in missing_essentials(prompt.dependencies):
+                warnings.append(f"“{cast.entity_name}” é essencial nesta cena e vai sem imagem (só pelo texto).")
         # As imagens escolhidas no prompt, na ordem; o limite do modelo vale aqui e o que sobra é listado.
         for order, (cast, ref) in enumerate(pairs, start=1):
             path = file_of(ref.asset_id)
@@ -583,6 +628,11 @@ def create_flow_export(
                 composition_frame=frame_name,
                 pinned_frames=pins,
                 text_changes=text_changes,
+                video_reference_choice=(
+                    prompt.video_reference_choice.model_dump()
+                    if video_mode == "Elementos" and prompt.video_reference_choice
+                    else None
+                ),
             )
         )
     if over:
@@ -676,6 +726,7 @@ def create_flow_export(
                 else []
             ),
             *([f"Vídeo em {video_mode}."] if video_mode else []),
+            *([_choice_line(item.video_reference_choice)] if video_mode == "Elementos" else []),
             *[
                 f"Quadro {'inicial' if p.role == 'inicio' else 'final'} fixado: resultado {p.result_id} "
                 f"(pacote {p.export_code}/{p.item_code}, sha256 {p.sha256[:12]}…, {p.review or p.decision})."

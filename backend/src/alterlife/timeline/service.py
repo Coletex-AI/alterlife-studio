@@ -174,6 +174,7 @@ def output_view(
         changed_during_render=changed,
         provisional_blocks=manifest.get("provisional_blocks") or [],
         checks=manifest.get("checks") or {},
+        loudness=manifest.get("loudness"),
         file_state=file_state,
         file_name=manifest.get("file_name"),
         sha256=row["sha256"],

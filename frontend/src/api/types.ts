@@ -598,6 +598,25 @@ export interface ApprovalBlocker {
   message: string;
 }
 
+/** Origem da escolha das imagens do vídeo em vigor (F2-21). */
+export interface VideoReferenceChoice {
+  origin: "manual" | "regra_padrao";
+  actor: string;
+  revision: number | null;
+  at: string | null;
+  requested_by: string | null;
+  requested_by_kind: string | null;
+  reasons: string[];
+}
+
+/** Escolha padrão proposta (regra do agente): candidatos em ordem, sem corte; o limite do modelo vale ao aplicar. */
+export interface VideoReferenceDefault {
+  rule: string;
+  rule_label: string;
+  candidates: { reference_id: string; entity_id: string; entity_name: string; role_label: string; reason: string }[];
+  pending: string[];
+}
+
 export interface PromptView {
   id: string;
   project_id: string;
@@ -615,6 +634,10 @@ export interface PromptView {
   video_references?: FlowReference[];
   /** Imagens escolhidas para o vídeo que deixaram de existir ou de ser utilizáveis (com o motivo). */
   video_reference_problems?: string[];
+  /** De onde veio a escolha das imagens do vídeo (pessoa ou regra padrão do agente); null = sem escolha (só o Quadro A). */
+  video_reference_choice?: VideoReferenceChoice | null;
+  /** Cena sem escolha: a escolha padrão proposta (regra do agente), aplicada só por ação explícita. */
+  video_reference_default?: VideoReferenceDefault | null;
   /** Itens marcados como essenciais nesta cena. */
   essential_entity_ids?: string[];
   /** Nomes dos essenciais sem imagem na escolha (vão só pelo texto). */
