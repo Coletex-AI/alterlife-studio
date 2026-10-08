@@ -12,8 +12,14 @@ from pathlib import Path
 
 import pytest
 
-FFMPEG = shutil.which("ffmpeg")
-FFPROBE = shutil.which("ffprobe")
+def _find_tool(name: str) -> str | None:
+    choco = Path(rf"C:\ProgramData\chocolatey\bin\{name}.exe")
+    if choco.is_file():
+        return str(choco)
+    return shutil.which(name)
+
+FFMPEG = _find_tool("ffmpeg")
+FFPROBE = _find_tool("ffprobe")
 needs_ffmpeg = pytest.mark.skipif(FFMPEG is None or FFPROBE is None, reason="precisa do FFmpeg e do ffprobe")
 
 SIZE = "144x256"  # retrato 9:16, pequeno para os testes serem rápidos

@@ -97,16 +97,25 @@ class Settings:
             return self.workspace_root_override
         env_ws = os.environ.get("ALTERLIFE_WORKSPACE_ROOT")
         if env_ws:
-            return Path(env_ws).resolve()
+            p = Path(env_ws).resolve()
+            if not p.is_dir():
+                raise FileNotFoundError(
+                    f"ALTERLIFE_WORKSPACE_ROOT aponta para diretório inexistente: {env_ws}"
+                )
+            return p
         # Procura ancestral que contém pesquisa/ e entrega-claude/ (funciona no checkout principal e em worktrees)
         current = REPO_ROOT.resolve()
         for parent in [current, *current.parents]:
             if (parent / "pesquisa").is_dir() and (parent / "entrega-claude").is_dir():
                 return parent
         if current.parent.name == "worktrees":
-            return current.parent.parent
-        return current.parent
-
+            cand = current.parent.parent
+            if (cand / "pesquisa").is_dir() or (cand / "entrega-claude").is_dir():
+                return cand
+        raise RuntimeError(
+            "Raiz do workspace não configurada ou não localizada. Defina a variável de ambiente "
+            "ALTERLIFE_WORKSPACE_ROOT ou configure 'workspace.raiz' no alterlife.toml."
+        )
     @property
     def laboratory_db_path(self) -> Path:
         if self.laboratory_db_override is not None:
@@ -202,7 +211,9 @@ def load_settings(env: Mapping[str, str] | None = None, config_file: Path | None
     lab_db_env = env.get("ALTERLIFE_LABORATORY_DB")
     lab_db_override = _resolve(lab_db_env, REPO_ROOT) if lab_db_env else None
     ws_env = env.get("ALTERLIFE_WORKSPACE_ROOT")
-    ws_override = _resolve(ws_env, REPO_ROOT) if ws_env else None
+    ws_toml = data.get("workspace", {}).get("raiz") or data.get("workspace_root")
+    ws_text = ws_env or ws_toml
+    ws_override = _resolve(str(ws_text), REPO_ROOT) if ws_text else None
     settings = Settings(
         data_dir=data_dir,
         import_roots=import_roots,
