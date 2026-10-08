@@ -61,6 +61,8 @@ video_path = Path(sys.argv[1])
 out_dir = Path(sys.argv[2])
 step_s = float(sys.argv[3])
 ffmpeg_bin = sys.argv[4]
+max_s = float(sys.argv[5]) if len(sys.argv) > 5 and sys.argv[5] and sys.argv[5] != "None" else 0.0
+trans_in = Path(sys.argv[6]) if len(sys.argv) > 6 and sys.argv[6] and sys.argv[6] != "None" else None
 
 quadros_dir = out_dir / "quadros"
 folhas_dir = out_dir / "folhas"
@@ -71,10 +73,14 @@ folhas_dir.mkdir(parents=True, exist_ok=True)
 fps_val = f"fps=1/{step_s},scale=240:-2"
 cmd_ffmpeg = [
     ffmpeg_bin, "-loglevel", "error", "-y",
+]
+if max_s > 0:
+    cmd_ffmpeg.extend(["-t", str(max_s)])
+cmd_ffmpeg.extend([
     "-i", str(video_path),
     "-vf", fps_val,
     str(quadros_dir / "q%04d.jpg"),
-]
+])
 subprocess.run(cmd_ffmpeg, check=True)
 
 # 2. Folhas de contato via PIL
@@ -84,9 +90,10 @@ files = sorted(quadros_dir.glob("q*.jpg"))
 if files:
     thumbs = [Image.open(f) for f in files]
     w, h = thumbs[0].size
-    cols = 6
-    for page in range(0, len(thumbs), 24):
-        chunk = thumbs[page : page + 24]
+    cols = 3 if len(thumbs) <= 9 else 6
+    chunk_size = len(thumbs) if len(thumbs) <= 9 else 24
+    for page in range(0, len(thumbs), chunk_size):
+        chunk = thumbs[page : page + chunk_size]
         rows = (len(chunk) + cols - 1) // cols
         sheet = Image.new("RGB", (cols * w, rows * (h + 18)), (20, 20, 20))
         draw = ImageDraw.Draw(sheet)
@@ -95,30 +102,48 @@ if files:
             y = (i // cols) * (h + 18)
             sheet.paste(im, (x, y + 18))
             t_sec = (page + i) * step_s
-            draw.text((x + 4, y + 2), f"{t_sec:.1f}s", fill=(255, 220, 120))
-        sheet.save(folhas_dir / f"folha-{page // 24 + 1:02d}.jpg", quality=85)
+            draw.text((x + 4, y + 2), f"{t_sec:.2f}s", fill=(255, 220, 120))
+        sheet.save(folhas_dir / f"folha-{page // chunk_size + 1:02d}.jpg", quality=85)
 
-# 3. Transcrição com faster_whisper
-transcricao_info = {"language": "pt", "probability": 0.0, "segments": []}
-try:
-    from faster_whisper import WhisperModel
+# 3. Transcrição
+transcricao_info = {"language": "und", "probability": 0.0, "segments": []}
+if trans_in and trans_in.is_file():
     try:
-        model = WhisperModel("base", device="cuda", compute_type="float16")
-    except Exception:
-        model = WhisperModel("base", device="cpu", compute_type="int8")
+        t_data = json.loads(trans_in.read_text(encoding="utf-8"))
+        segs = t_data.get("segments", [])
+        norm_segs = []
+        for s in segs:
+            ini = s.get("start", s.get("inicio_s", 0.0))
+            fim = s.get("end", s.get("fim_s", 0.0))
+            txt = s.get("text", s.get("texto", "")).strip()
+            norm_segs.append({"inicio_s": round(float(ini), 2), "fim_s": round(float(fim), 2), "texto": txt})
+        transcricao_info = {
+            "language": t_data.get("language", "und"),
+            "probability": round(float(t_data.get("probability", 1.0)), 2),
+            "segments": norm_segs,
+        }
+    except Exception as e:
+        transcricao_info["erro_leitura_transcricao"] = str(e)
+else:
+    try:
+        from faster_whisper import WhisperModel
+        try:
+            model = WhisperModel("base", device="cuda", compute_type="float16")
+        except Exception:
+            model = WhisperModel("base", device="cpu", compute_type="int8")
 
-    segments, info = model.transcribe(str(video_path), vad_filter=False, word_timestamps=False)
-    lines = [
-        {"inicio_s": round(s.start, 2), "fim_s": round(s.end, 2), "texto": s.text.strip()}
-        for s in segments
-    ]
-    transcricao_info = {
-        "language": getattr(info, "language", "und"),
-        "probability": round(getattr(info, "language_probability", 0.0), 2),
-        "segments": lines,
-    }
-except Exception as e:
-    transcricao_info["erro_asr"] = str(e)
+        segments, info = model.transcribe(str(video_path), vad_filter=False, word_timestamps=False)
+        lines = [
+            {"inicio_s": round(s.start, 2), "fim_s": round(s.end, 2), "texto": s.text.strip()}
+            for s in segments
+        ]
+        transcricao_info = {
+            "language": getattr(info, "language", "und"),
+            "probability": round(getattr(info, "language_probability", 0.0), 2),
+            "segments": lines,
+        }
+    except Exception as e:
+        transcricao_info["erro_asr"] = str(e)
 
 (out_dir / "transcricao.json").write_text(
     json.dumps(transcricao_info, ensure_ascii=False, indent=2),
@@ -158,6 +183,8 @@ def gerar_material_leitura(
     video_path: Path,
     output_dir: Path,
     step_s: float = 0.5,
+    max_s: float | None = None,
+    transcricao_path: Path | None = None,
 ) -> dict[str, Any]:
     """Processa um arquivo .mp4 local e gera o material de leitura completo."""
     if not video_path.exists() or not video_path.is_file():
@@ -170,9 +197,20 @@ def gerar_material_leitura(
     script_tmp = output_dir / "_run_extrator.py"
     script_tmp.write_text(SCRIPT_EXTRATOR_INTERNO, encoding="utf-8")
 
+    cmd = [
+        python_bin,
+        str(script_tmp),
+        str(video_path),
+        str(output_dir),
+        str(step_s),
+        ffmpeg_bin,
+        str(max_s if max_s is not None else 0.0),
+        str(transcricao_path if transcricao_path is not None else ""),
+    ]
+
     try:
         proc = subprocess.run(
-            [python_bin, str(script_tmp), str(video_path), str(output_dir), str(step_s), ffmpeg_bin],
+            cmd,
             capture_output=True,
             text=True,
             check=True,
@@ -193,6 +231,8 @@ def main() -> None:
     parser.add_argument("video", type=str, help="Caminho do arquivo de vídeo .mp4")
     parser.add_argument("output", type=str, nargs="?", default="", help="Diretório de saída para o material")
     parser.add_argument("--step", type=float, default=0.5, help="Intervalo entre quadros em segundos (padrão: 0.5s)")
+    parser.add_argument("--max-s", type=float, default=None, help="Duração máxima em segundos a extrair (ex: 2.0)")
+    parser.add_argument("--transcription", type=str, default=None, help="Caminho de arquivo de transcrição pré-existente JSON")
     args = parser.parse_args()
 
     v_path = Path(args.video).resolve()
@@ -201,9 +241,8 @@ def main() -> None:
     else:
         out_dir = Path(args.output).resolve()
 
-    res = gerar_material_leitura(v_path, out_dir, step_s=args.step)
+    t_path = Path(args.transcription).resolve() if args.transcription else None
+    res = gerar_material_leitura(v_path, out_dir, step_s=args.step, max_s=args.max_s, transcricao_path=t_path)
     print(json.dumps(res, indent=2, ensure_ascii=False))
-
-
 if __name__ == "__main__":
     main()

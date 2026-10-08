@@ -240,6 +240,7 @@ class MaterialLeituraRequest(BaseModel):
     codigo_referencia: str | None = None
     url: str | None = None
     step_s: float = 0.5
+    max_s: float | None = None
 
 
 class MaterialLeituraResponse(BaseModel):

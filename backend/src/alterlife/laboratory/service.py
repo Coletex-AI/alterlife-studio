@@ -175,14 +175,16 @@ def semear_dados_iniciais(conn: sqlite3.Connection) -> None:
             INSERT OR IGNORE INTO fichas_dramaticas (
                 referencia_id, codigo_referencia, titulo_ficha, genero,
                 gancho_tempo, gancho_desc, gancho_base,
+                gancho_2s_detalhe, tipo_gancho, texto_na_tela,
                 conflito_desc, conflito_base,
                 escalada_tempo, escalada_desc, escalada_base,
                 virada_tempo, virada_desc, virada_base,
                 desfecho_tempo, desfecho_desc, desfecho_base, desfecho_tipo,
                 papeis_json, mecanismos_json, cenas_json,
                 observado_resumo, dito_resumo, inferido_resumo, lacunas,
-                estado_revisao, revisado_por, revisado_em
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                estado_revisao, revisado_por, revisado_em,
+                origem_sessao, origem_arquivo, origem_hash
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 ref_id,
@@ -192,6 +194,9 @@ def semear_dados_iniciais(conn: sqlite3.Connection) -> None:
                 f.get("gancho_tempo", ""),
                 f.get("gancho_desc", ""),
                 f.get("gancho_base", ""),
+                f.get("gancho_2s_detalhe", "pendente"),
+                f.get("tipo_gancho", "pendente"),
+                f.get("texto_na_tela", "pendente"),
                 f.get("conflito_desc", ""),
                 f.get("conflito_base", ""),
                 f.get("escalada_tempo", ""),
@@ -214,6 +219,9 @@ def semear_dados_iniciais(conn: sqlite3.Connection) -> None:
                 f.get("estado_revisao", "proposta"),
                 f.get("revisado_por", ""),
                 f.get("revisado_em", ""),
+                f.get("origem_sessao", ""),
+                f.get("origem_arquivo", ""),
+                f.get("origem_hash", ""),
             ),
         )
 
@@ -234,6 +242,33 @@ def semear_dados_iniciais(conn: sqlite3.Connection) -> None:
             ),
         )
     conn.commit()
+
+def exportar_catalog_seed(conn: sqlite3.Connection, output_path: Path | None = None) -> dict[str, Any]:
+    """Exporta o estado atual do catálogo de referências, fichas e mecanismos para catalog_seed.json."""
+    if output_path is None:
+        output_path = Path(__file__).parent / "catalog_seed.json"
+
+    cursor_refs = conn.execute("SELECT * FROM referencias ORDER BY id ASC")
+    refs = [dict(row) for row in cursor_refs.fetchall()]
+
+    cursor_fichas = conn.execute("SELECT * FROM fichas_dramaticas ORDER BY id ASC")
+    fichas = [dict(row) for row in cursor_fichas.fetchall()]
+
+    cursor_mecs = conn.execute("SELECT * FROM mecanismos_repertorio ORDER BY id ASC")
+    mecs = [dict(row) for row in cursor_mecs.fetchall()]
+
+    data = {
+        "exportado_em": utc_iso_now(),
+        "total_referencias": len(refs),
+        "total_fichas": len(fichas),
+        "total_mecanismos": len(mecs),
+        "referencias": refs,
+        "fichas": fichas,
+        "mecanismos": mecs,
+    }
+
+    output_path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    return data
 
 
 
