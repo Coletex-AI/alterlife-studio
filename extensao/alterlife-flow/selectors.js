@@ -54,6 +54,11 @@ globalThis.FLOW_DIRECT_SELECTORS = {
   clearButton: "button[aria-label='Apagar comando']",
   // a conferir: botão “Agente” na caixa (ligado/desligado)
   agentToggle: /^agente$/i,
+  // 08/10/2026: janela de direitos de imagem no 1º envio de imagem de uma conta nova. Só reconhecer: quem concorda é a
+  // pessoa. Precisa dos dois — botão de concordar E texto sobre direitos — para não confundir com outros diálogos.
+  rightsDialog: "[role='dialog'], [role='alertdialog'], mat-dialog-container",
+  rightsAgree: /^(eu )?(concordo|aceito)$|^(i )?(agree|accept)$/i,
+  rightsText: /direitos|rights/i,
   // real: grade e editor da mídia
   tile: "flow-image-tile",
   // real (investigação): bloco de vídeo na grade (miniatura “Miniatura do vídeo gerada”)
