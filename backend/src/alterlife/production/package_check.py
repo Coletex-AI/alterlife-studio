@@ -7,7 +7,8 @@ Confere, pelo texto EXATO do zip (``prompts/<prefixo>.txt``, o mesmo que a fila 
   planejada;
 - o modo (Elementos/Frames) e a abertura de Elementos;
 - as imagens esperadas × anexadas (ids e SHA-256 do manifesto e dos arquivos do zip) e o limite do modelo;
-- se a cena tem escolha das imagens do vídeo; a duração que cabe; a aprovação ainda em dia; os avisos do pacote.
+- a escolha das imagens do vídeo (cena com personagens indo só com o Quadro A sem escolha de ninguém é divergência); a
+  duração que cabe (com a tolerância de 40 ms da linha do tempo); a aprovação ainda em dia; os avisos do pacote.
 
 Só leitura: não grava, não gera, não envia. A parte que decide (``check_item``) é pura; ``check_flow_export`` só junta
 as evidências do banco e do zip.
@@ -19,6 +20,7 @@ import hashlib
 import zipfile
 
 from ..domain.errors import InvalidOperation, NotFound
+from ..domain.library import EntityKind
 from ..domain.production import (
     CheckStatus,
     FlowExportItem,
@@ -33,6 +35,7 @@ from ..prompts.service import prompt_snapshot, prompt_view_in, video_choice_orig
 from ..storage.database import Database
 from ..storage.media import MediaStore
 from .flow import ELEMENTS_FROM_START, _export_view, _mark_stale, flow_export_file
+from .returns import DURATION_TOLERANCE_US
 
 ESSENTIAL_HEADER = "Essencial nesta cena (não pode faltar nem mudar):"
 DIRECTION_FIELDS = ("action", "camera", "continuity", "dialogue")
@@ -225,8 +228,9 @@ def _reference_entries(
     return out
 
 
-def _duration_entry(item: FlowExportItem) -> PackageCheckEntry:
-    fit = item.duration_fit
+def duration_entry(fit: dict | None) -> PackageCheckEntry:
+    """Duração que cabe no clipe. Até 40 ms acima do máximo do modelo cabe pela tolerância da linha do tempo (o clipe
+    fica no máximo um quadro mais curto que o bloco, como na Parte 1 com 10,03 s e 10,04 s)."""
     label = "Duração que cabe no clipe"
     if not fit:
         return PackageCheckEntry(
@@ -238,6 +242,13 @@ def _duration_entry(item: FlowExportItem) -> PackageCheckEntry:
             key="duracao", label=label, status="ok", found=fit.get("status"), detail=detail
         )
     if fit.get("fits") is False:
+        over = (fit.get("planned_us") or 0) - (fit.get("max_clip_us") or 0)
+        if fit.get("max_clip_us") and 0 < over <= DURATION_TOLERANCE_US:
+            return PackageCheckEntry(
+                key="duracao", label=label, status="ok", found=fit.get("status"),
+                detail=f"{over / 1000:.0f} ms acima do máximo do modelo: cabe pela tolerância de "
+                f"{DURATION_TOLERANCE_US // 1000} ms da linha do tempo.",
+            )  # fmt: skip
         return PackageCheckEntry(
             key="duracao", label=label, status="diverge", found=fit.get("status"), detail=detail
         )
@@ -247,7 +258,12 @@ def _duration_entry(item: FlowExportItem) -> PackageCheckEntry:
     )  # fmt: skip
 
 
-def _choice_entry(choice: VideoReferenceChoice | None, default_names: list[str]) -> PackageCheckEntry:
+def _choice_entry(
+    choice: VideoReferenceChoice | None, characters: list[str], default_names: list[str]
+) -> PackageCheckEntry:
+    """Escolha das imagens do vídeo em Elementos. Cena com personagens que vai só com o Quadro A é divergência, a menos
+    que alguém tenha escolhido isso na cena (escolha explícita, mesmo “só o Quadro A”): é a lição da humanização da
+    C11, em que personagens sem imagem própria no vídeo viraram pessoas."""
     label = "Escolha das imagens do vídeo"
     if choice is not None:
         who = (
@@ -257,15 +273,28 @@ def _choice_entry(choice: VideoReferenceChoice | None, default_names: list[str])
         )
         return PackageCheckEntry(key="escolha", label=label, status="ok", found=who,
                                  detail="; ".join(choice.reasons))  # fmt: skip
+    expected = "escolha padrão: " + ", ".join(default_names) if default_names else None
+    if characters:
+        return PackageCheckEntry(
+            key="escolha", label=label, status="diverge",
+            expected=expected or "imagens dos personagens ou “só o Quadro A” escolhido na cena",
+            found="sem escolha: vai só o Quadro A",
+            detail=f"Cena com personagens ({', '.join(characters)}) indo só com o Quadro A sem ninguém ter escolhido "
+            "isso (lição da humanização da C11). "
+            + ("Aplique a escolha padrão (regra do agente) ou escolha na tela da cena"
+               if default_names else "Nenhum essencial tem imagem utilizável: aprove uma imagem ou escolha na tela "
+               "da cena (inclusive “só o Quadro A”)")
+            + ", aprove e monte o pacote de novo.",
+        )  # fmt: skip
     if default_names:
         return PackageCheckEntry(
-            key="escolha", label=label, status="falta", expected="escolha padrão: " + ", ".join(default_names),
+            key="escolha", label=label, status="falta", expected=expected,
             found="sem escolha: vai só o Quadro A",
             detail="A cena tem essenciais com imagem e nenhuma escolha: aplique a escolha padrão (regra do agente) ou "
             "escolha na tela da cena, aprove e monte o pacote de novo.",
         )  # fmt: skip
     return PackageCheckEntry(key="escolha", label=label, status="ok", found="sem escolha: só o Quadro A",
-                             detail="Nenhum essencial com imagem utilizável nesta cena.")  # fmt: skip
+                             detail="Cena sem personagens e sem essencial com imagem utilizável.")  # fmt: skip
 
 
 def check_item(
@@ -335,9 +364,10 @@ def check_item(
             status="ok" if total <= confirmed_references else "diverge",
             expected=f"até {confirmed_references} (o Quadro A conta)", found=str(total),
         ))  # fmt: skip
-        entries.append(_choice_entry(choice, [] if choice else [c.entity_name for c, _, _ in
-                                                                 default_video_choice(deps).chosen]))  # fmt: skip
-    entries.append(_duration_entry(item))
+        characters = [c.entity_name for c in deps.cast if c.entity_kind == EntityKind.CHARACTER]
+        defaults = [] if choice else [c.entity_name for c, _, _ in default_video_choice(deps).chosen]
+        entries.append(_choice_entry(choice, characters, defaults))
+    entries.append(duration_entry(item.duration_fit))
     return PackageItemCheck(
         item_code=item.code, file_prefix=item.file_prefix, block_position=item.block_position,
         prompt_id=item.prompt_id, prompt_revision=item.prompt_revision,

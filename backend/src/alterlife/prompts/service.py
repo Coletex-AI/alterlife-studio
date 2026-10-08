@@ -1596,7 +1596,8 @@ def set_video_references(
     """Vídeo em Elementos: quais imagens do elenco vão junto do quadro inicial. Cria revisão nova, em rascunho.
 
     Só imagens UTILIZÁVEIS desta cena (a principal retirada ou à espera da imagem certa não entra). Remover uma
-    imagem da escolha é esta mesma edição explícita, com revisão e histórico."""
+    imagem da escolha é esta mesma edição explícita, com revisão e histórico. “Só o Quadro A” (lista vazia) numa cena
+    ainda sem escolha também grava revisão: é a escolha explícita que a conferência do pacote exige."""
     with db.transaction() as conn:
         prompt = _prompt_row(conn, prompt_id)
         fields, _, deps = _snapshot(_current_revision_row(conn, prompt))
@@ -1625,7 +1626,7 @@ def set_video_references(
                 code="video_reference_unusable",
                 problems=problems,
             )
-        if trial == deps:
+        if trial == deps and video_choice_origin(conn, prompt_id, prompt["revision"], deps) is not None:
             return prompt_view_in(conn, prompt_id)
         now = utc_now()
         revision = _write_revision(

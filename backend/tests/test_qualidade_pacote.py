@@ -21,6 +21,7 @@ from alterlife.api.app import create_app
 from alterlife.domain.library import EntityKind
 from alterlife.domain.models import Decision
 from alterlife.domain.prompts import AppearanceSupport, CastVersion, PromptDependencies, ReferenceVersion
+from alterlife.production.package_check import duration_entry
 from alterlife.prompts.flow_refs import AGENT_RULE_ACTOR, default_video_choice
 from alterlife.prompts.service import record_prompt_decision
 from quadro_aprovado import aprovar_quadro
@@ -289,7 +290,39 @@ def test_conferencia_aponta_cena_sem_escolha_e_quadro_que_mudou(settings, db, st
     aprovar_quadro(client, piloto, prompt.block_id)
     export = _export(client, piloto, media_kind="video", model="video-omni", block_ids=[prompt.block_id])
     entries = _entries(client.get(f"/api/flow-exports/{export['id']}/check").json())
-    assert entries["escolha"]["status"] == "falta" and entries["escolha"]["expected"] == "escolha padrão: 6 verde"
+    escolha = entries["escolha"]  # personagens indo só com o Quadro A sem escolha de ninguém: divergência (C11)
+    assert escolha["status"] == "diverge" and escolha["expected"] == "escolha padrão: 6 verde"
     aprovar_quadro(client, piloto, prompt.block_id, color=(10, 200, 10))  # outro Quadro A aprovado depois
     entries = _entries(client.get(f"/api/flow-exports/{export['id']}/check").json())
     assert entries["imagem:quadro-inicio"]["status"] == "diverge" and entries["aprovacao"]["status"] == "diverge"
+
+
+def test_so_quadro_a_com_personagens_diverge_salvo_escolha_explicita(settings, db, store, piloto):  # noqa: F811
+    client, _ext, prompt = _cena(settings, db, store, piloto)  # sem essenciais: não há escolha padrão
+    aprovar_quadro(client, piloto, prompt.block_id)
+    export = _export(client, piloto, media_kind="video", model="video-omni", block_ids=[prompt.block_id])
+    check = client.get(f"/api/flow-exports/{export['id']}/check").json()
+    escolha = _entries(check)["escolha"]
+    assert check["status"] == "diverge" and escolha["status"] == "diverge" and "C11" in escolha["detail"]
+    assert escolha["expected"] == "imagens dos personagens ou “só o Quadro A” escolhido na cena"
+    # A pessoa escolhe “só o Quadro A” numa cena ainda sem escolha: vira revisão (escolha explícita) e passa.
+    view = client.get(f"/api/prompts/{prompt.id}").json()
+    only_a = client.put(f"/api/prompts/{prompt.id}/video-references",
+                        json={"expected_revision": view["revision"], "reference_ids": []}).json()  # fmt: skip
+    assert only_a["revision"] == view["revision"] + 1 and only_a["video_reference_choice"]["origin"] == "manual"
+    record_prompt_decision(db, prompt.id, only_a["revision"], Decision.APPROVED, "Coletex")
+    export = _export(client, piloto, media_kind="video", model="video-omni", block_ids=[prompt.block_id])
+    entries = _entries(client.get(f"/api/flow-exports/{export['id']}/check").json())
+    assert entries["escolha"]["status"] == "ok" and export["items"][0]["reference_versions"] == []
+
+
+def test_duracao_cabe_pela_tolerancia_de_40ms_e_nao_alem():
+    def fit(planned_us, fits=False):
+        return {"fits": fits, "status": "nao_cabe", "planned_us": planned_us, "max_clip_us": 10_000_000,
+                "message": "não cabe num clipe"}  # fmt: skip
+
+    assert duration_entry(fit(10_030_000)).status == "ok"  # Parte 1: 10,03 s no máximo de 10 s
+    assert duration_entry(fit(10_040_000)).status == "ok"
+    assert duration_entry(fit(10_041_000)).status == "diverge"
+    assert duration_entry(fit(10_030_000, fits=None)).status == "falta"  # máximo não conhecido: não conferida
+    assert duration_entry(None).status == "falta"

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import urllib.error
+import urllib.parse
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
@@ -119,8 +120,20 @@ class StudioApi:
     def exports(self, project_id: str) -> list[dict]:
         return self.get(f"/api/projects/{project_id}/flow/exports")
 
-    def package_zip(self, export_id: str) -> bytes:
-        return self._call("GET", f"/api/flow-exports/{export_id}/package.zip").content
+    def check_export(self, export_id: str, item_code: str, video_mode: str) -> dict:
+        """Conferência do pacote de vídeo pelo produto (F2-21): só leitura."""
+        query = urllib.parse.urlencode({"item_code": item_code, "video_mode": video_mode})
+        return self.get(f"/api/flow-exports/{export_id}/check?{query}")
+
+    def prompts_board(self, project_id: str) -> dict:
+        return self.get(f"/api/projects/{project_id}/prompts")
+
+    def prompt(self, prompt_id: str) -> dict:
+        return self.get(f"/api/prompts/{prompt_id}")
+
+    def reviewer(self) -> dict:
+        """Quem decide nesta instância: nome e tipo (``human`` ou ``agent``)."""
+        return self.get("/api/reviewer")
 
     def runs(self, project_id: str) -> list[dict]:
         """Filas de pacote do projeto, da mais nova para a mais antiga (as 20 últimas)."""
@@ -147,6 +160,12 @@ class StudioApi:
     # efeitos (todos já existentes; a rotina consulta antes de chamar)
     def run_pipeline(self, project_id: str, body: dict) -> dict:
         return self.post(f"/api/projects/{project_id}/pipeline/run", body)
+
+    def apply_default_video_references(self, prompt_id: str, body: dict) -> dict:
+        return self.post(f"/api/prompts/{prompt_id}/video-references/default", body)
+
+    def approve_review_set(self, project_id: str, body: dict) -> dict:
+        return self.post(f"/api/projects/{project_id}/review-set/approve", body)
 
     def create_export(self, project_id: str, body: dict) -> dict:
         return self.post(f"/api/projects/{project_id}/flow/exports", body, ok=(201,))
