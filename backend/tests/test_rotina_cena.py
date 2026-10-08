@@ -237,6 +237,56 @@ def test_teto_atingido_nao_cria_fila(settings, db, store, piloto, tmp_path):  # 
     assert _count(db, "SELECT COUNT(*) FROM asset_runs WHERE project_id = ?", piloto) == runs_before
 
 
+@pytest.mark.parametrize("where", ["descoberta", "persistida", "leitura"])
+def test_fila_com_outro_item_nao_inicia(settings, db, store, piloto, tmp_path, where):  # noqa: F811
+    client, ext, prompt, _video_pkg = _scene(settings, db, store, piloto)
+    api = StudioApi(client)
+    files = RoutineFiles(tmp_path / "rotina")
+    routine = SceneRoutine(api, _task(piloto, prompt.block_id, max_credits=10), files, config=FAST)
+    routine._package()
+    run = api.create_queue(
+        piloto,
+        {
+            "export_id": routine.state["export_id"],
+            "item_codes": [routine.state["item_code"]],
+            "max_attempts": 1,
+            "expected": routine._expected(),
+            "source": "scene_video",
+        },
+    )
+    if where == "persistida":
+        routine._save(run_id=run["id"])
+
+    def add_other_item():
+        # Outra cena pendente na fila; o motor deve recusar mesmo antes de conferir sua elegibilidade.
+        with db.transaction() as conn:
+            conn.execute(
+                "INSERT INTO asset_run_items (id, run_id, item_code, position, state) "
+                "VALUES (?, ?, 'B02', 2, 'waiting')",
+                ("outra-cena", run["id"]),
+            )
+
+    provider = Provider(client, ext, piloto, tmp_path, outcome="refuse")
+    added = False
+
+    def read_then_provider(seconds):
+        nonlocal added
+        if where == "leitura" and not added:
+            add_other_item()
+            added = True
+        provider(seconds)
+
+    if where != "leitura":
+        add_other_item()
+    out = SceneRoutine(api, _task(piloto, prompt.block_id, max_credits=10), files, config=FAST,
+                       sleep=read_then_provider, monotonic=provider.monotonic).run()  # fmt: skip
+    assert out.status == "excecao" and out.exception["code"] == "fila_nao_exclusiva"
+    assert api.queue(run["id"])["status"] == "ready"
+    assert provider.sends == 0
+    assert _count(db, "SELECT COUNT(*) FROM asset_attempts WHERE run_item_id IN "
+                      "(SELECT id FROM asset_run_items WHERE run_id = ?)", run["id"]) == 0  # fmt: skip
+
+
 def test_conferencia_falha_para_antes_da_fila(settings, db, store, piloto, tmp_path):  # noqa: F811
     client, _ext, prompt, _v = _scene(settings, db, store, piloto)
     runs_before = _count(db, "SELECT COUNT(*) FROM asset_runs WHERE project_id = ?", piloto)

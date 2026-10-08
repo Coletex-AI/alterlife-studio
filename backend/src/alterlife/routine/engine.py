@@ -238,6 +238,19 @@ class SceneRoutine:
             raise RoutineStop("fila_inconsistente", f"a fila {run['id']} não tem exatamente um item da cena")
         return items[0]
 
+    def _exclusive_item(self, run: dict) -> dict:
+        if len(run["items"]) != 1:
+            raise RoutineStop(
+                "fila_nao_exclusiva",
+                "a rotina da cena não inicia nem adota fila com outros itens",
+                run_id=run["id"],
+                item_codes=[i["item_code"] for i in run["items"]],
+            )
+        item = self._our_item(run)
+        if item.get("block_id") != self.task.block_id:
+            raise RoutineStop("fila_inconsistente", "o item da fila é de outra cena", run_id=run["id"])
+        return item
+
     def _ceiling(self, cost: int) -> None:
         if self.task.max_credits is None:
             raise RoutineStop("teto_ausente", "o modo completo exige o teto de créditos na chamada")
@@ -278,11 +291,13 @@ class SceneRoutine:
             run = self.api.queue(self.state["run_id"])
             if run["export_id"] != self.state["export_id"]:
                 raise RoutineStop("fila_inconsistente", "a fila gravada é de outro pacote")
+            self._exclusive_item(run)
             return run
         runs = self.api.runs(self.task.project_id)
         mine = [r for r in runs if r["export_id"] == self.state["export_id"] and r["status"] != "stopped"
                 and any(i["item_code"] == self.state["item_code"] for i in r["items"])]  # fmt: skip
         if mine:  # a desta cena, criada antes de gravar o id (queda): adota a mais nova, não cria outra
+            self._exclusive_item(mine[0])
             self._save(run_id=mine[0]["id"])
             return mine[0]
         busy = [r for r in runs if r["status"] in ("ready", "running", "paused")]
@@ -292,7 +307,7 @@ class SceneRoutine:
         return None
 
     def _start(self, run: dict, expected: dict) -> None:
-        item = self._our_item(run)
+        item = self._exclusive_item(run)
         if run["status"] not in ("ready", "paused") or item["state"] != "waiting":
             raise RoutineStop("fila_parada", f"fila {run['status']}, item {item['state']}: decisão do agente",
                               run_id=run["id"], pause_reason=run.get("pause_reason"), item=item.get("status_label"))  # fmt: skip
@@ -304,6 +319,7 @@ class SceneRoutine:
             deadline = self.monotonic() + self.config.reading_timeout_s
             while True:
                 run = self.api.queue(run["id"])
+                self._exclusive_item(run)  # a leitura atual também precisa continuar sendo só desta cena
                 seen = run.get("flow_seen") or {}
                 problems = self._reading_problems(seen, expected) if seen else ["sem leitura"]
                 if not problems:
