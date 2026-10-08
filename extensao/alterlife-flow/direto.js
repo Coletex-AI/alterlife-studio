@@ -728,6 +728,21 @@
     }
   }
 
+  /**
+   * Janela de direitos de imagem (1º envio de imagem numa conta nova, 08/10/2026): só reconhece, nunca clica. Conta só
+   * diálogo à vista com um botão de concordar E texto sobre direitos (o menu do gatilho também é um diálogo).
+   */
+  function pedidoDeDireitos() {
+    for (const d of Array.from(document.querySelectorAll(S.rightsDialog)).filter(visivel)) {
+      const concordar = Array.from(d.querySelectorAll("button, [role='button']")).some((b) => S.rightsAgree.test(rotulo(b)));
+      const texto = norm(textOf(d));
+      if (concordar && S.rightsText.test(texto)) return { pedindo: true, texto: texto.slice(0, 200) };
+    }
+    return { pedindo: false };
+  }
+  const ERRO_DIREITOS = "o Flow pediu para concordar com a declaração de direitos de imagem nesta conta (janela aberta " +
+    "no Flow): clique em “Concordo” uma vez, à mão, e retome a fila. A extensão não concorda por você. Nada foi enviado.";
+
   const METODOS = [
     ["soltar na caixa", (file, ref, mais1) => soltarNaCaixa(file, mais1)],
     ["colar no campo", (file, ref, mais1) => colarArquivo(file, mais1)],
@@ -752,6 +767,7 @@
     else {
       const blob = await (await fetch(ref.dataUrl)).blob();
       const file = new File([blob], ref.name, { type: blob.type || "image/jpeg" });
+      if (pedidoDeDireitos().pedindo) throw new Error(ERRO_DIREITOS);
       const tentativas = [];
       let ok = false;
       for (const [nome, subir] of METODOS) {
@@ -775,6 +791,8 @@
           ok = true;
           break;
         }
+        // A janela de direitos pode aparecer ao soltar/colar: os outros métodos falhariam pelo mesmo motivo.
+        if (pedidoDeDireitos().pedindo) throw new Error(ERRO_DIREITOS);
         tentativas.push(`${nome}: ${r}`);
       }
       if (!ok) throw new Error(`não consegui subir a imagem de apoio ${ref.name} — ${tentativas.join("; ")}.`);
@@ -1532,6 +1550,9 @@
         return responder(() => detalhes(message));
       case "AL_DIR_BACK":
         return responder(() => voltar());
+      case "AL_DIR_RIGHTS":
+        sendResponse({ ok: true, ...pedidoDeDireitos() });
+        return;
       case "AL_DIR_UNSENT":
         sendResponse(intacto(message));
         return;
