@@ -64,6 +64,18 @@ def _load(conn, project_id: str) -> dict:
     }
 
 
+def current_waiting(db: Database, store: MediaStore, state: dict) -> dict | None:
+    """A espera vigente: a do checkpoint ou, depois do “pronto para postar”, a edição que mudou desde a decisão."""
+    if state["decisions"].get("postar"):
+        from ..editing.service import get_render
+        render = get_render(db, store, state["effects"]["edit_render"])
+        with db.read() as conn:
+            plan = conn.execute("SELECT MAX(revision) FROM edit_plans WHERE project_id = ?", (state["project_id"],)).fetchone()[0]
+        if render.status != "pronto_para_postar" or not render.file_ok or plan != render.plan_revision:
+            return {"code": "edicao_alterada", "gate": "postar", "message": "Edição mudou ou revisão foi retirada. Retome para renderizar o plano atual e confira antes de postar."}
+    return state["waiting"]
+
+
 def _check(state: dict, revision: int) -> None:
     if state["revision"] != revision:
         raise RevisionConflict("A esteira mudou; releia antes de decidir.")
@@ -91,12 +103,7 @@ def view(db: Database, store: MediaStore, project_id: str) -> dict:
         state = _load(conn, project_id)
         state["credits"] = _credits(conn, project_id)
     state["steps"] = [{"key": k, "status": "espera" if state["waiting"] and k == state["stage"] else "feito" if k in state["completed"] else "agora" if k == state["stage"] else "espera"} for k in STAGES]
-    if state["decisions"].get("postar"):
-        from ..editing.service import editing_view, get_render
-        editing = editing_view(db, store, project_id)
-        render = get_render(db, store, state["effects"]["edit_render"])
-        if render.status != "pronto_para_postar" or not render.file_ok or editing.plan.revision != render.plan_revision:
-            state["waiting"] = {"code": "edicao_alterada", "gate": "postar", "message": "Edição mudou ou revisão foi retirada. Retome para renderizar o plano atual e confira antes de postar."}
+    state["waiting"] = current_waiting(db, store, state)
     state["status"] = "pronto_para_postar" if state["decisions"].get("postar") and not state["waiting"] else "espera" if state["waiting"] else "em_andamento"
     return state
 

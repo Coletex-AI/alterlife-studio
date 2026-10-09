@@ -16,6 +16,7 @@ import "./styles/workspace.css";
 import "./styles/laboratory.css";
 import "./styles/influencer.css";
 import "./styles/publication.css";
+import "./styles/inbox.css";
 
 // Aplica o tema antes do primeiro desenho, para não piscar o tema errado.
 applyTheme(readThemeChoice());

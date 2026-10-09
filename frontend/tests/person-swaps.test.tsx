@@ -10,7 +10,7 @@ import { renderApp } from "./render";
 const request: SwapRequest = {
   id: "intent", post_id: "post", engine: "genjutsu", estimate_cents: 159, reserved_cents: 0,
   state: "awaiting_confirmation", state_label: "aguardando confirmação", error: null, review: "candidate",
-  author: "Agente MCP", confirmed_by: null, reviewed_by: null,
+  author: "Agente MCP", confirmed_by: null, reviewed_by: null, sent_kind: null,
   intent: { id: "intent", post_id: "post", motion_id: "motion", motion_revision: 1, people: [], engine: "genjutsu", format: "source", duration: 5, resolution: "480p", keep_audio: false },
   people: [{ name: "Zeca", revision: 1, replace: "o homem", images: [{ asset_id: "asset", url: "/image", sha256: "hash" }] }],
   video_url: null, sheet_url: null,
@@ -21,6 +21,18 @@ const overview = (requests: SwapRequest[] = [request]): SwapOverview => ({
 });
 afterEach(() => vi.restoreAllMocks());
 const render = (posts: InfluencerPostView[] = [], motions: MotionView[] = []) => renderApp(<PersonSwaps projectId="project" posts={posts} motions={motions} influencers={[]} reloadPosts={async () => {}} />);
+
+it("envio do simulado pelo agente não aparece como confirmação; confirmação humana fica só no motor pago", async () => {
+  vi.spyOn(api, "personSwaps").mockResolvedValue(overview([
+    { ...request, id: "sim", engine: "simulado", estimate_cents: 0, state: "sent", state_label: "enviado", confirmed_by: "GeminiOMP", sent_kind: "agent" },
+    { ...request, id: "pago", state: "sent", state_label: "enviado", confirmed_by: "Coletex", sent_kind: "human" },
+  ]));
+  render();
+  const [simulated, paid] = await screen.findAllByTestId("swap-request");
+  expect(simulated).toHaveTextContent("enviado pelo agente GeminiOMP (simulado, sem custo)");
+  expect(simulated).not.toHaveTextContent(/confirmação/);
+  expect(paid).toHaveTextContent("confirmação humana: Coletex");
+});
 
 it("não autoriza envio pago com valor ausente, menor ou maior; valor exato habilita", async () => {
   vi.spyOn(api, "personSwaps").mockResolvedValue(overview());

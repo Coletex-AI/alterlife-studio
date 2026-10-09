@@ -72,6 +72,7 @@ o stderr; o stdout é só do protocolo.
 | `fill_publication_agenda` | Fichas prontas sem vaga ganham os dias livres, 1 por dia, na hora sugerida | sim, vagas planejadas |
 | `get_tiktok_studio_fill` | O que se preenche no TikTok Studio para a vaga: arquivo congelado, descrição, rótulo de IA, data e hora, capa | não |
 | `get_continuations` | Continuar deste vídeo (F2-34): de onde cada cena continua (vídeo, instante e sha256 do quadro, candidatos e nitidez), as correntes (“continua de C01 → C02 → C03”) e as emendas na montagem com o salto medido; com `block_id`, só a cena | não |
+| `get_inbox` | Para aprovar (T38): tudo o que espera decisão, em todos os projetos — paradas da Esteira, fichas em rascunho, vagas de hoje e amanhã não agendadas, post sem URL ou sem leitura, Trocar a pessoa, Fila do Flow, fichas propostas do Laboratório — com projeto/episódio, desde quando, quem pediu e quem decide | não |
 
 **Publicação (F2-31):** pronto para postar, postado (URL/data) e números manuais são exclusivamente do **revisor
 humano**, não do agente revisor. Não existem ferramentas MCP para essas decisões; o agente também não pode editar
@@ -97,6 +98,11 @@ Refazer exige nova intenção e nova confirmação; recuperação de recibo perd
 **Agenda (T36-R1):** o agente só cria, replaneja ou cancela vagas **planejadas**. **Agendado** (“agendei no TikTok
 Studio”) é só da pessoa, assim como replanejar ou cancelar uma vaga agendada; não há ferramenta MCP para isso.
 Nada é enviado ao TikTok.
+
+**Para aprovar (T38):** `get_inbox` é só leitura. `decider` diz quem decide: `pessoa` (Coletex, decisão
+humana), `revisor` (Claude ou Coletex) ou `pessoa_ou_agente` (só o envio do simulado grátis do “Trocar a pessoa”).
+O operador usa a caixa para saber o que espera Coletex e **não insiste** nem contorna um item de `pessoa`; `open`
+indica a tela onde a decisão é tomada.
 
 Regras que o servidor aplica (não dependem do agente obedecer):
 

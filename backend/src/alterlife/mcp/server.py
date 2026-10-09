@@ -119,6 +119,8 @@ que o usuário revisa na interface do estúdio.
   da pessoa: aqui não se agenda, nem se replaneja ou cancela uma vaga agendada.
 - Continuar deste vídeo (F2-34): get_continuations lê de onde cada cena continua, as correntes e as emendas (salto
   medido). Continuar e escolher a emenda gravam aprovação: ficam na interface ou na instância de agente (REST).
+- Para aprovar: get_inbox lê, num lugar só, o que espera decisão e quem decide (pessoa = Coletex;
+  revisor = Claude ou Coletex). Só leitura: decida na tela/rota de cada item; o que é da pessoa, não insista.
 - {DATA_NOTE}
 """
 
@@ -1377,6 +1379,9 @@ def build_server(
     from .publicacao import register_publication
 
     register_publication(server, db, store)
+    from .caixa import register_inbox
+
+    register_inbox(server, settings, db, store)
     return server
 
 
@@ -1435,4 +1440,5 @@ TOOL_NAMES = (
     "propose_publication_slot",
     "fill_publication_agenda",
     "get_tiktok_studio_fill",
+    "get_inbox",
 )

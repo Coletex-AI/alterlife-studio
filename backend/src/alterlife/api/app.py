@@ -51,6 +51,7 @@ from ..analysis import store as analysis_store
 from ..analysis.jobs import Handlers, enqueue_analysis, enqueue_url_import
 from ..config import Settings, load_settings
 from ..publicacao.api import register_publication_routes
+from ..caixa.api import register_inbox_routes
 from ..direction import service as direction
 from ..direction.jobs import VoiceHandlers
 from ..authored import script as authored_script
@@ -540,6 +541,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.worker = worker
     register_publication_routes(app, settings, db, store)
     register_swap_routes(app, settings, db, store)
+    register_inbox_routes(app, settings, db, store)
 
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=settings.allowed_hosts)
     app.add_middleware(AgentHeaderMiddleware)  # F2-24: o agente de cada pedido (X-Alterlife-Agente)
