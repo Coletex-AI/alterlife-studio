@@ -94,7 +94,7 @@ sem input, a confirmação do arquivo escolhido é humana, não inferida dos MB 
 - Smoke: na raiz, `node extensao/dramatika-tiktok/tests/smoke.cjs`; requer dependências frontend/backend, **Chrome
   ou Edge** e FFmpeg com `libx264`. `F236_BROWSER=edge` (padrão) ou `F236_BROWSER=chrome` escolhe o navegador;
   `F236_PYTHON`, `F236_EDGE`, `F236_CHROME` e `F236_FFMPEG` escolhem os binários.
-  `F236_AGENDA_SRC` opcional aponta ao `backend/src` da agenda para ensaio em memória, sem merge.
+  Usa o backend integrado com a agenda: ficha com vaga travada e ficha sem vaga, sem injetar rotas.
   Perfil, downloads, banco e vídeo são descartáveis; servidor recebe porta livre (não 8742/8799).
   Página local replica os contêineres/rótulos do retrato 2: campos após vídeo, IA recolhida, Agora/Programar
   e data/hora montadas depois do radio. Editor controlado do simulado só aceita `InputEvent.isTrusted`;
@@ -102,7 +102,7 @@ sem input, a confirmação do arquivo escolhido é humana, não inferida dos MB 
   No Chrome de marca, o **runner de teste** carrega a extensão pela API CDP `Extensions.loadUnpacked` em perfil
   temporário (não é código/permissão de depuração da extensão nem instrução para o perfil de Coletex).
   Evidências novas em `resultados/F2-36/retomada-2/{chrome,edge}/`; anteriores preservadas.
-  O teste simula a pessoa no botão final **somente na página falsa**, se rodado com a agenda.
+  O teste simula a pessoa no botão final **somente na página falsa**, nunca no TikTok.
 
 ## AlterLife Flow
 

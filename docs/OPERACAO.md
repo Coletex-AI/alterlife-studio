@@ -1158,7 +1158,7 @@ Também mostra os **dias seguidos com post** e quantos dos 7 dias estão coberto
   - vaga agendada cuja hora passou sem post: confirme o post e registre a URL;
   - vaga planejada que venceu sem ser agendada.
 - A extensão `extensao/dramatika-tiktok` lê `GET /api/projects/{id}/publicacao/vaga/tiktok-studio`
-  devolve, só para leitura e só de ficha pronta com vaga ativa:
+  que devolve, só para leitura e só de ficha pronta com vaga ativa:
   - o arquivo congelado (caminho, SHA-256, duração);
   - a descrição (legenda + 5 tags);
   - o rótulo de IA (`ai_generated: true`);
@@ -1231,6 +1231,6 @@ no LEIA-ME. `F236_BROWSER=edge|chrome` escolhe o navegador. Usa app real com ban
 página TikTok falsa com contêineres/rótulos reais e editor controlado que recusa input sintético. Prova
 texto multilinha aceito por eventos nativos, zero sugestões/publicações, DataTransfer e manual sem input.
 Não abre o TikTok real nem usa o perfil de Coletex.
-`F236_AGENDA_SRC` permite testar o contrato da agenda no app dela, registrando esta rota em memória, sem alterar
-arquivos dessa frente. Evidências novas em `resultados/F2-36/retomada-2/{chrome,edge}/`; histórico preservado.
+O smoke usa a agenda e a rota de arquivo do backend integrado, sem registrar rotas em memória.
+Evidências em `resultados/F2-36/retomada-2/{chrome,edge}/`; histórico preservado.
 

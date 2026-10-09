@@ -1,7 +1,5 @@
 """Servidor do smoke: app real, banco/MP4 temporários; nunca usa configuração da instalação."""
 
-import argparse
-import importlib.util
 import json
 import os
 import shutil
@@ -13,11 +11,8 @@ import threading
 from datetime import date, timedelta
 from pathlib import Path
 
-parser = argparse.ArgumentParser()
-parser.add_argument("--agenda-src", type=Path)
-args = parser.parse_args()
 repo = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(args.agenda_src or repo / "backend" / "src"))
+sys.path.insert(0, str(repo / "backend" / "src"))
 
 import uvicorn
 from fastapi.responses import FileResponse, HTMLResponse
@@ -58,17 +53,11 @@ with tempfile.TemporaryDirectory(prefix="f236-smoke-data-") as temporary:
     for p in publications:
         service.mark_ready(db, store, p.project_id, p.revision, "Pessoa smoke", "human")
     scheduled_date = (date.today() + timedelta(days=1)).isoformat()
-    if args.agenda_src:
-        from alterlife.domain.publicacao import SlotPlan
-        from alterlife.publicacao import agenda
-        agenda.plan_slot(db, store, publications[0].project_id,
-                         SlotPlan(expected_revision=0, planned_date=scheduled_date, planned_time="19:00"),
-                         "Pessoa smoke", "human")
-        # Ensaio de integração em memória: registra só a rota isolada desta entrega no app da agenda.
-        spec = importlib.util.spec_from_file_location("alterlife.publicacao.f236_download", repo / "backend/src/alterlife/publicacao/download.py")
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-        module.register_download_route(app, db, store)
+    from alterlife.domain.publicacao import SlotPlan
+    from alterlife.publicacao import agenda
+    agenda.plan_slot(db, store, publications[0].project_id,
+                     SlotPlan(expected_revision=0, planned_date=scheduled_date, planned_time="19:00"),
+                     "Pessoa smoke", "human")
 
     @app.get("/studio-smoke")
     def studio_smoke():
@@ -92,7 +81,7 @@ with tempfile.TemporaryDirectory(prefix="f236-smoke-data-") as temporary:
         raise RuntimeError("Porta proibida sorteada pelo sistema.")
     print(json.dumps({"port": port, "project_id": publications[0].project_id,
                       "second_project_id": publications[1].project_id, "date": scheduled_date,
-                      "agenda": bool(args.agenda_src)}), flush=True)
+                      "agenda": True}), flush=True)
     server = uvicorn.Server(uvicorn.Config(app, log_level="error", lifespan="off"))
 
     def stop_on_stdin():

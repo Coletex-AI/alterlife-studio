@@ -1,5 +1,5 @@
 /* Executar na raiz: node extensao/dramatika-tiktok/tests/smoke.cjs
- * F236_PYTHON, F236_BROWSER=edge|chrome, F236_EDGE, F236_CHROME e F236_AGENDA_SRC opcionais.
+ * F236_PYTHON, F236_BROWSER=edge|chrome, F236_EDGE e F236_CHROME opcionais.
  */
 const { chromium } = require('../../../frontend/node_modules/playwright');
 const { spawn } = require('node:child_process');
@@ -21,7 +21,6 @@ const executable = browserName === 'chrome' ? process.env.F236_CHROME || 'C:/Pro
 
 async function run() {
   const args = ['-B', path.join(__dirname, 'smoke_server.py')];
-  if (process.env.F236_AGENDA_SRC) args.push('--agenda-src', process.env.F236_AGENDA_SRC);
   const server = spawn(python, args, { cwd: repo, env: { ...process.env, PYTHONDONTWRITEBYTECODE: '1' }, stdio: ['pipe', 'pipe', 'pipe'] });
   let errors = '';
   server.stderr.on('data', chunk => { errors += chunk; });
@@ -177,7 +176,7 @@ async function run() {
     // Pós-upload real não expôs input: simula seu desaparecimento e troca para EN.
     // Não há byte/hash remoto disponível; conferir manual exige declaração humana e nome/status.
     let manualEvidence = null;
-    if (!info.agenda) {
+    {
       await upload.evaluate(() => { document.querySelector('input[type=file]').remove(); window.simulatedLanguage('en'); document.getElementById('schedule-date').value = ''; });
       const beforeRefusal = await upload.evaluate(() => ({ html: document.body.innerHTML, ...window.simulated }));
       await panel.click('#fill');
