@@ -2,7 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 import { api } from "../src/api/client";
-import type { PublicationQueue, PublicationView } from "../src/api/types";
+import type { PublicationAgenda, PublicationQueue, PublicationSlot, PublicationView } from "../src/api/types";
 import { PublicationPage } from "../src/pages/publication/PublicationPage";
 import { answerDialog, renderApp } from "./render";
 
@@ -22,10 +22,18 @@ function queue(): PublicationQueue {
     goal: { start_date: "2026-09-10", end_date: "2026-10-09", followers: 1200, followers_date: "2026-10-08", followers_target: 10000, views_30_days: 229, views_target: 100000, incomplete: true, notes: ["Diferença de contadores cumulativos, não soma de leituras."] } };
 }
 
+const days = ["2026-10-09", "2026-10-10", "2026-10-11", "2026-10-12", "2026-10-13", "2026-10-14", "2026-10-15"] as const;
+let week: PublicationAgenda;
+function slotOf(view: PublicationView, state: PublicationSlot["state"], planned_date: string): PublicationSlot {
+  return { project_id: view.project_id, project_name: view.project_name, series: view.draft.series, episode: view.draft.episode, channel: "tiktok_studio", planned_date, planned_time: "11:00", state, revision: 1, planned_by: "GeminiOMP", planned_kind: "agent", scheduled_by: state === "agendado" ? "Coletex" : null, scheduled_at: null, publication_status: view.status, posted_at: null, updated_at: "2026-10-09T12:00:00Z" };
+}
+
 beforeEach(() => {
   vi.restoreAllMocks();
   current = structuredClone(post); other = [];
   vi.spyOn(api, "publicationQueue").mockImplementation(async () => queue());
+  week = { today: days[0], days: days.map((day) => ({ day, slots: [], posts: [], covered: false })), streak_days: 0, streak_last_day: null, covered_until: null, missing_days: 7, ready_without_slot: 0, warnings: [] };
+  vi.spyOn(api, "publicationAgenda").mockImplementation(async () => week);
   vi.spyOn(api, "reviewer").mockResolvedValue({ name: "Coletex", kind: "human" });
   vi.spyOn(api, "listProjects").mockResolvedValue([]);
 });
@@ -123,4 +131,62 @@ it("não descarta números ainda digitados ao corrigir o registro do post", asyn
   expect(screen.getByRole("spinbutton", { name: "Views" })).toHaveValue(900);
   await user.clear(screen.getByRole("spinbutton", { name: "Views" }));
   expect(screen.getByRole("button", { name: "Salvar registro" })).toBeEnabled();
+});
+
+it("mostra os 7 dias, a sequência e os avisos, e preenche a semana com vagas planejadas", async () => {
+  const user = userEvent.setup();
+  current = { ...post, status: "pronto_para_postar", revision: 2 };
+  week = { ...week, streak_days: 1, streak_last_day: "2026-10-08", ready_without_slot: 1,
+    warnings: ["Hoje ainda não tem post nem vaga de ficha pronta.", "1 ficha(s) pronta(s) sem vaga: use “Preencher a semana”."] };
+  const fill = vi.spyOn(api, "fillPublicationAgenda").mockImplementation(async () => {
+    const slot = slotOf(current, "planejado", days[1]);
+    current = { ...current, slot };
+    week = { ...week, ready_without_slot: 0, missing_days: 6, warnings: ["Hoje ainda não tem post nem vaga de ficha pronta."],
+      days: week.days.map((d) => d.day === days[1] ? { ...d, slots: [slot], covered: true } : d) };
+    return week;
+  });
+  renderApp(<PublicationPage />);
+  const agenda = await screen.findByRole("list", { name: "Agenda dos próximos 7 dias" });
+  expect(within(agenda).getAllByRole("listitem")).toHaveLength(7);
+  expect(within(agenda).getAllByText("Livre")).toHaveLength(7);
+  expect(screen.getByText("1 dia seguido")).toBeInTheDocument();
+  expect(screen.getByText(/com post · até 08\/10/)).toBeInTheDocument();
+  expect(screen.getByText("0 de 7 dias cobertos")).toBeInTheDocument();
+  expect(screen.getByText(/1 ficha\(s\) pronta\(s\) sem vaga/)).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Preencher a semana" }));
+  expect(fill).toHaveBeenCalledTimes(1);
+  await waitFor(() => expect(screen.getByText("1 de 7 dias cobertos")).toBeInTheDocument());
+  const tomorrow = within(screen.getByRole("list", { name: "Agenda dos próximos 7 dias" })).getAllByRole("listitem")[1];
+  expect(tomorrow).toHaveTextContent("Ep. 3 · 11:00");
+  expect(tomorrow).toHaveTextContent("Planejado");
+  expect(screen.queryByText(/sem vaga: use/)).not.toBeInTheDocument();
+});
+
+it("agendado só depois da confirmação humana e trava a ficha; o agente não mexe na vaga agendada", async () => {
+  const user = userEvent.setup();
+  current = { ...post, status: "pronto_para_postar", revision: 2 };
+  current = { ...current, slot: slotOf(current, "planejado", days[2]) };
+  const schedule = vi.spyOn(api, "schedulePublicationSlot").mockImplementation(async (_id, revision) => {
+    const slot = { ...current.slot!, state: "agendado" as const, revision: revision + 1, scheduled_by: "Coletex" };
+    current = { ...current, slot }; return slot;
+  });
+  const { unmount } = renderApp(<PublicationPage projectId={P} />);
+  const slotForm = await screen.findByRole("form", { name: "Vaga na agenda" });
+  expect(within(slotForm).getByText(/Planejado · 11\/10 às 11:00 · planejado por GeminiOMP \(agente\)/)).toBeInTheDocument();
+  await user.click(within(slotForm).getByRole("button", { name: "Agendei no TikTok Studio (humano)" }));
+  expect(schedule).not.toHaveBeenCalled();
+  await answerDialog(user, "Agendei no TikTok Studio");
+  expect(schedule).toHaveBeenCalledWith(P, 1);
+  await waitFor(() => expect(screen.getByText(/Agendado no TikTok Studio · 11\/10 às 11:00/)).toBeInTheDocument());
+  expect(screen.getByRole("textbox", { name: "Legenda" })).toBeDisabled();
+  expect(screen.getByText("Para editar a ficha, cancele a vaga e o agendamento no TikTok Studio.")).toBeInTheDocument();
+  unmount();
+  vi.spyOn(api, "reviewer").mockResolvedValue({ name: "Agente", kind: "agent" });
+  renderApp(<PublicationPage projectId={P} />);
+  const agentForm = await screen.findByRole("form", { name: "Vaga na agenda" });
+  await screen.findByText(/Modo agente\/leitura/);
+  expect(within(agentForm).getByText("Vaga agendada pela pessoa: só ela replaneja ou cancela.")).toBeInTheDocument();
+  expect(within(agentForm).getByRole("button", { name: "Cancelar a vaga" })).toBeDisabled();
+  expect(within(agentForm).getByLabelText("Data da vaga (Brasília)")).toBeDisabled();
+  expect(within(agentForm).queryByRole("button", { name: /Agendei/ })).not.toBeInTheDocument();
 });

@@ -64,6 +64,10 @@ o stderr; o stdout é só do protocolo.
 | `get_publication_queue` | Fila por série, próximo episódio e metas calculadas das leituras manuais | não |
 | `get_publication`, `get_publication_draft` | Ficha/histórico ou sugestão local a partir do plano, título e roteiro | não |
 | `propose_publication_draft` | Cria/edita apenas rascunho, com revisão esperada e autoria do agente | sim, rascunho |
+| `get_publication_agenda` | Agenda dos próximos 7 dias (Brasília): vagas, posts, dias seguidos com post, cobertura e avisos | não |
+| `propose_publication_slot` | Planeja ou replaneja a data e a hora da vaga de uma ficha (uma por dia), com autoria do agente; recusa vaga agendada | sim, vaga planejada |
+| `fill_publication_agenda` | Fichas prontas sem vaga ganham os dias livres, 1 por dia, na hora sugerida | sim, vagas planejadas |
+| `get_tiktok_studio_fill` | O que se preenche no TikTok Studio para a vaga: arquivo congelado, descrição, rótulo de IA, data e hora, capa | não |
 | `get_continuations` | Continuar deste vídeo (F2-34): de onde cada cena continua (vídeo, instante e sha256 do quadro, candidatos e nitidez), as correntes (“continua de C01 → C02 → C03”) e as emendas na montagem com o salto medido; com `block_id`, só a cena | não |
 
 **Publicação (F2-31):** pronto para postar, postado (URL/data) e números manuais são exclusivamente do **revisor
@@ -72,6 +76,10 @@ uma ficha pronta/postada para retirar a decisão humana. A API recusa a instânc
 `X-Alterlife-Agente` nessas ações. Isso usa a fronteira local de confiança já existente: não é autenticação de pessoas
 contra um cliente que omita deliberadamente o cabeçalho e use a instância humana. Nunca expor essa instância como
 endpoint de agentes ou serviço público.
+
+**Agenda (T36-R1):** o agente só cria, replaneja ou cancela vagas **planejadas**. **Agendado** (“agendei no TikTok
+Studio”) é só da pessoa, assim como replanejar ou cancelar uma vaga agendada; não há ferramenta MCP para isso.
+Nada é enviado ao TikTok.
 
 Regras que o servidor aplica (não dependem do agente obedecer):
 

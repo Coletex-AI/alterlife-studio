@@ -113,6 +113,10 @@ que o usuário revisa na interface do estúdio.
 - Publicação: get_publication_queue, get_publication e get_publication_draft leem; propose_publication_draft grava
   apenas rascunhos. Pronto para postar, postado (URL/data) e números manuais são exclusivamente do revisor HUMANO.
   Não existe ferramenta MCP para essas decisões. Nenhum envio ao TikTok.
+- Agenda da semana: get_publication_agenda lê os próximos 7 dias, os dias seguidos com post e os avisos;
+  propose_publication_slot e fill_publication_agenda criam só vagas PLANEJADAS (uma por dia, data e hora de Brasília);
+  get_tiktok_studio_fill lê o que se preenche no TikTok Studio. “Agendado” (a pessoa agendou no TikTok Studio) é só
+  da pessoa: aqui não se agenda, nem se replaneja ou cancela uma vaga agendada.
 - Continuar deste vídeo (F2-34): get_continuations lê de onde cada cena continua, as correntes e as emendas (salto
   medido). Continuar e escolher a emenda gravam aprovação: ficam na interface ou na instância de agente (REST).
 - {DATA_NOTE}
@@ -1421,4 +1425,8 @@ TOOL_NAMES = (
     "get_publication",
     "get_publication_draft",
     "propose_publication_draft",
+    "get_publication_agenda",
+    "propose_publication_slot",
+    "fill_publication_agenda",
+    "get_tiktok_studio_fill",
 )

@@ -122,6 +122,7 @@ class PublicationView(Strict):
     updated_at: str
     readings: list[ReadingView]
     warnings: list[str]
+    slot: SlotView | None = None
 
 
 class PublicationSuggestion(Strict):
@@ -151,3 +152,102 @@ class SeriesQueue(Strict):
 class PublicationQueue(Strict):
     series: list[SeriesQueue]
     goal: GoalView
+
+
+# ------------------------------------------------------------------ agenda da semana (T36-R1)
+
+HHMM = r"^(?:[01]\d|2[0-3]):[0-5]\d$"
+SlotState = Literal["planejado", "agendado", "cancelado"]
+
+
+class SlotPlan(Strict):
+    """Planejar (ou replanejar) a vaga da ficha: data e hora de Brasília. Revisão 0 cria."""
+
+    expected_revision: int = Field(ge=0)
+    planned_date: date
+    planned_time: str = Field(pattern=HHMM)
+
+
+class SlotDecision(Strict):
+    expected_revision: int = Field(ge=1)
+
+
+class AgendaFill(Strict):
+    """Preencher dias livres com as fichas prontas sem vaga, 1 por dia, na ordem série/episódio."""
+
+    start_date: date | None = None
+    days: int = Field(default=7, ge=1, le=31)
+
+
+class SlotView(Strict):
+    project_id: str
+    project_name: str
+    series: str
+    episode: int
+    channel: Literal["tiktok_studio"]
+    planned_date: date
+    planned_time: str
+    state: SlotState
+    revision: int
+    planned_by: str
+    planned_kind: Literal["human", "agent"]
+    scheduled_by: str | None
+    scheduled_at: str | None
+    publication_status: Literal["rascunho", "pronto_para_postar", "postado"]
+    posted_at: str | None
+    updated_at: str
+
+
+class PostedOnDay(Strict):
+    project_id: str
+    project_name: str
+    series: str
+    episode: int
+    posted_at: str
+    posted_url: str | None
+
+
+class AgendaDay(Strict):
+    day: date
+    slots: list[SlotView]
+    posts: list[PostedOnDay]
+    covered: bool = Field(description="Tem post nesse dia ou vaga ativa de ficha pronta.")
+
+
+class AgendaView(Strict):
+    today: date
+    days: list[AgendaDay]
+    streak_days: int = Field(
+        description="Dias seguidos com post, até hoje (ou até ontem, se hoje ainda não teve)."
+    )
+    streak_last_day: date | None
+    covered_until: date | None = Field(
+        description="Último dia coberto sem buraco a partir de hoje, dentro dos 7."
+    )
+    missing_days: int = Field(description="Dias dos próximos 7 sem post nem vaga de ficha pronta.")
+    ready_without_slot: int
+    warnings: list[str]
+
+
+class TikTokStudioFill(Strict):
+    """O que uma futura extensão própria preenche no TikTok Studio a partir da vaga. Só leitura; nada é enviado."""
+
+    project_id: str
+    channel: Literal["tiktok_studio"]
+    slot_state: SlotState
+    slot_revision: int
+    file: PublicationFile
+    description: str = Field(description="Legenda + as 5 tags, exatamente como vai no campo de descrição.")
+    caption: str
+    tags: list[str]
+    hook: str
+    ai_generated: bool = Field(
+        description="Rótulo “conteúdo gerado por IA” do TikTok: sempre ligado no Dramatika."
+    )
+    scheduled_for: datetime = Field(description="Data e hora da vaga, com o fuso de Brasília (-03:00).")
+    cover_seconds: float
+
+
+# A ficha mostra a vaga dela (SlotView é declarado depois de PublicationView).
+for _model in (PublicationView, SeriesQueue, PublicationQueue):
+    _model.model_rebuild()
