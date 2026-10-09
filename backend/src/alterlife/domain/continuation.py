@@ -1,7 +1,7 @@
 """F2-34 — “continuar deste vídeo”: a cena B continua do último quadro nítido do vídeo da cena A.
 
 O quadro vira o quadro inicial APROVADO de B (pacote de quadro da cena + resultado aprovado, o caminho de sempre); a
-proveniência e a emenda na montagem ficam em ``scene_continuations`` (migração 0043)."""
+proveniência e a emenda na montagem ficam em ``scene_continuations`` (migração 0041)."""
 
 from __future__ import annotations
 
