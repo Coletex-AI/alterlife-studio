@@ -199,6 +199,7 @@ A barra superior leva às telas; cada uma tem uma tarefa:
 | ↳ Prompts | preparar e revisar o prompt de cada cena ([Prompts](#prompts-etapa-2)) |
 | ↳ Análise | o que a análise automática encontrou, *Analisar de novo* e o relatório comparativo ([Análise](#página-análise-etapa-3)) |
 | ↳ Produção | pacote dos prompts aprovados para gerar no Flow, revisão dos arquivos gerados ([Produção](#produção-flow-assistido-etapa-5)) e montagem ([Montagem](#montagem-linha-do-tempo-prévia-e-capcut-etapa-6)) |
+| ↳ Influencer | ficha do influencer ligada a um personagem, banco de movimentos e rascunhos de post, sem envio ([Influencer](#influencer-f2-26-mvp1)) |
 | **Ambiente** | como o estúdio está rodando: servidor, pasta de dados e backup, FFmpeg, pastas de pacotes, revisor e as **ferramentas locais** (vTower, TVideo) |
 
 Os três botões ao lado de *Novo projeto* escolhem o tema: **escuro**, **claro** ou **seguir o sistema** (a escolha
@@ -652,6 +653,35 @@ ou esticada. Cada bloco usa o resultado que você aprovou, nos tempos do bloco.
 
 Arquivos em `data/alterlife/projects/<id>/montagem/` (`previas/` e `capcut/`).
 
+### Influencer (F2-26, MVP1)
+
+Aba **Influencer** do projeto, para criar um personagem próprio de posts curtos. **Nada é gerado, enviado, posto em
+fila ou publicado por esta aba.** Uso no computador.
+
+- **Ficha:** liga-se a um **personagem da Biblioteca** (uma pessoa adulta fictícia com um traço absurdo-marca). Tem
+  persona, faixa adulta, nicho, 3 bordões, dança-assinatura, “coisa maluca” recorrente, limites, voz opcional (com
+  origem e consentimento) e os campos da pessoa (rosto, cabelo, barba ou bigode, pele, corpo, traço-marca). A aparência
+  **não é copiada**: escolha a aparência, a **imagem-mestra** e as vistas entre as imagens da Biblioteca; a ficha guarda
+  a revisão e a aprovação de cada uma. **Gravar revisão** cria uma revisão nova em **rascunho**; **Aprovar** só fica
+  disponível com o cadastro e as imagens aprovados na Biblioteca e os campos essenciais preenchidos.
+- **Biblioteca mudou** (cadastro, aparência ou imagem): a ficha mostra *precisa de revisão* com o que mudou, e os
+  posts que a usam perdem *pronto*. Ficha nova aprovada **não troca o rosto do post sozinha**: o post mostra
+  *Usar a revisão N*.
+- **Banco de movimentos:** importe um vídeo curto do computador (dança ou gesto) com a origem, quem aparece e os
+  direitos: **gravado por nós**, **licenciado** (com a licença) ou **só pesquisa** — este fica visível, mas **nunca vai
+  para um post** (o banco também recusa). O estúdio guarda o original (SHA-256), faz o trecho (3–10 s, sem áudio até
+  você marcar *Manter o áudio*), a miniatura e a folha de quadros (2 por segundo) com o FFmpeg, e mede duração e
+  formato (precisa ser 9:16). *Corpo inteiro*, *uma pessoa* e *sem cortes* são conferidos por você; aparar de novo
+  refaz os derivados e zera a conferência. Cada alteração é uma revisão.
+- **Rascunho de post:** escolha o influencer (só ficha aprovada), a rota (**imagem → vídeo** ou **movimento
+  guiado**), o movimento quando for o caso, o **gancho dos 0–2 s**, a legenda e o **rótulo de IA** (vai junto da
+  legenda). Na rota guiada, a tela mostra a imagem-mestra, o corpo, o trecho e a folha lado a lado. Post pronto oferece
+  o **pacote de entrada** (`manifesto.json`, imagens, `movimento/trecho.mp4` e `roteiro.md`, com revisões, hashes e
+  direitos) para uso manual autorizado; baixar o pacote fica no histórico e não envia nada.
+
+Arquivos dos movimentos em `data/alterlife/projects/<id>/influencer/movimentos/<movimento>/` (original e os derivados
+de cada revisão).
+
 ### Aprovar
 
 - Estados: **Precisa revisar** (automático, nunca revisado), **Rascunho** (editado, sem decisão),
@@ -739,7 +769,8 @@ pasta-mãe em `[importacao] raizes`: o estúdio lista cada subpasta que tiver `s
   etapa 1 recebe a migração `0002` (biblioteca e prompts) e o backup `studio-v1-…` é gravado antes; projetos,
   revisões e aprovações da etapa 1 continuam como estavam. Na primeira abertura com a etapa 3, a migração `0003`
   (tarefas e análises) **só acrescenta tabelas**, com o backup `studio-v2-…` antes; nada existente é alterado. A
-  migração `0004` (anotações de sons) também **só acrescenta tabelas**, com o backup `studio-v3-…` antes.
+  migração `0004` (anotações de sons) também **só acrescenta tabelas**, com o backup `studio-v3-…` antes. A migração
+  `0037` (módulo Influencer: fichas, movimentos e rascunhos de post) também **só acrescenta tabelas**.
 - A etapa 3 grava, por projeto, o vídeo enviado ou baixado em `projects\<id>\source\` e os frames de cada análise
   em `projects\<id>\analysis\<tarefa>\frames\`. Envios e downloads em andamento ficam em `data\alterlife\tmp\`
   e são apagados ao terminar; o áudio extraído para a análise é apagado ao gravar.

@@ -117,6 +117,19 @@ from ..domain.flow_media import FlowMediaPreferred, FlowMediaView
 from ..domain.flow_occurrences import FlowOccurrencesView
 from ..domain.story_synopsis import StorySynopsisView, SynopsisDecision, SynopsisPropose
 from ..domain.dramatic_profile import CharacterProfilesView, DramaticProfileView, ProfileDecision, ProfilePropose
+from ..domain.influencer import (
+    InfluencerListView,
+    InfluencerProfileView,
+    MotionKind,
+    MotionPatch,
+    MotionView,
+    PostView,
+    PostWrite,
+    ProfileSave,
+    RevisionLog,
+    Rights,
+)
+from ..domain.influencer import ProfileDecision as InfluencerDecision
 from ..domain.flow_queue import (
     AttemptEvent,
     BridgeRequestView,
@@ -241,6 +254,9 @@ from ..narrative import titles as narrative_titles
 from ..narrative.analysis_package import AnalysisPackageCreate, AnalysisPackageView
 from ..narrative import story_synopsis
 from ..library import dramatic_profiles
+from ..influencer import motions as influencer_motions
+from ..influencer import posts as influencer_posts
+from ..influencer import profiles as influencer_profiles
 from ..narrative.prompt_proposals import ReadingPromptsRequest, ReadingPromptsResult
 from ..narrative.titles import TitleProposal, TitlesApply, TitlesApplyResult
 from ..pipeline import service as pipeline
@@ -317,6 +333,7 @@ _BRIDGE_FILE_PATH = re.compile(r"^/api/ponte/tentativas/[^/]+/arquivos$")
 _BRIDGE_CAPTURE_PATH = re.compile(r"^/api/ponte/inspecoes/[^/]+/captura$")
 _BRIDGE_ASSET_FILE_PATH = re.compile(r"^/api/ponte/pacotes/tentativas/[^/]+/arquivos$")
 _VOICE_UPLOAD_PATH = re.compile(r"^/api/projects/[^/]+/direction-notes/voice$")
+_MOTION_UPLOAD_PATH = re.compile(r"^/api/projects/[^/]+/influencer-motions$")
 LIBRARY_SUBJECTS = {SubjectType.LIBRARY_ENTITY, SubjectType.LIBRARY_VARIANT, SubjectType.LIBRARY_REFERENCE}
 IMAGE_BODY = {
     "required": True,
@@ -469,6 +486,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "name": "sons",
                 "description": "Anotações de sons (riso, música...) separadas das falas; sugestões com origem e incerteza.",
             },
+            {
+                "name": "influencer",
+                "description": "Ficha do influencer, banco de movimentos e rascunho de post (sem envio, sem fila).",
+            },
         ],
     )
     app.state.settings = settings
@@ -518,6 +539,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 limit = assembly.MAX_PACKAGE_BYTES + 64 * 1024
             elif _VOICE_UPLOAD_PATH.match(request.url.path):
                 limit = direction.MAX_VOICE_BYTES + 64 * 1024
+            elif _MOTION_UPLOAD_PATH.match(request.url.path):
+                limit = influencer_motions.MAX_MOTION_BYTES
             else:
                 limit = MAX_JSON_BODY_BYTES
             if length is not None and length.isdigit() and int(length) > limit:
@@ -1041,6 +1064,167 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )  # fmt: skip
     def list_dramatic_profiles(project_id: str) -> CharacterProfilesView:
         return dramatic_profiles.project_profiles(db, project_id)
+
+    # ------------------------------------------------------------ influencer (F2-26, MVP1: sem envio nem fila)
+
+    @app.get(
+        "/api/projects/{project_id}/influencers", tags=["influencer"], response_model=InfluencerListView,
+        operation_id="list_influencers", responses=ERRORS,
+        summary="Influencers do projeto (personagens com ficha) e os personagens que ainda podem ganhar ficha",
+    )  # fmt: skip
+    def list_influencers(project_id: str) -> InfluencerListView:
+        return influencer_posts.list_influencers(db, store, project_id)
+
+    @app.get(
+        "/api/library/entities/{entity_id}/influencer", tags=["influencer"], response_model=InfluencerProfileView,
+        operation_id="get_influencer_profile", responses=ERRORS,
+        summary="Ficha de influencer do personagem: revisões, a que vale, opções da Biblioteca e o que mudou",
+    )  # fmt: skip
+    def get_influencer_profile(entity_id: str) -> InfluencerProfileView:
+        return influencer_profiles.profile_view(db, store, entity_id)
+
+    @app.post(
+        "/api/library/entities/{entity_id}/influencer", tags=["influencer"], response_model=InfluencerProfileView,
+        status_code=201, operation_id="save_influencer_profile", responses=ERRORS,
+        summary="Grava uma revisão nova da ficha em rascunho; recusa se a Biblioteca lida (sources_read) mudou",
+    )  # fmt: skip
+    def save_influencer_profile(entity_id: str, body: ProfileSave) -> InfluencerProfileView:
+        return influencer_profiles.save_profile(db, store, entity_id, body, actor, settings.reviewer_kind)
+
+    @app.post(
+        "/api/library/entities/{entity_id}/influencer/decision", tags=["influencer"],
+        response_model=InfluencerProfileView, operation_id="decide_influencer_profile", responses=ERRORS,
+        summary="Aprova ou recusa a revisão mais nova (aprovar exige fontes iguais e aprovadas e os campos essenciais)",
+    )  # fmt: skip
+    def decide_influencer_profile(entity_id: str, body: InfluencerDecision) -> InfluencerProfileView:
+        return influencer_profiles.decide_profile(db, store, entity_id, body, actor, settings.reviewer_kind)
+
+    @app.get(
+        "/api/projects/{project_id}/influencer-motions", tags=["influencer"], response_model=list[MotionView],
+        operation_id="list_influencer_motions", responses=ERRORS, summary="Banco de movimentos (drivers) do projeto",
+    )  # fmt: skip
+    def list_influencer_motions(project_id: str) -> list[MotionView]:
+        return influencer_motions.list_motions(db, project_id)
+
+    @app.post(
+        "/api/projects/{project_id}/influencer-motions", tags=["influencer"], response_model=MotionView,
+        status_code=201, operation_id="import_influencer_motion",
+        responses={**ERRORS, 413: {"model": ErrorResponse}, 502: {"model": ErrorResponse},
+                   503: {"model": ErrorResponse}},
+        summary="Importa um vídeo curto local de dança ou gesto, com origem e direitos; prepara trecho, miniatura e "
+        "folha (FFmpeg)",
+        openapi_extra={"requestBody": {
+            "required": True, "description": "Bytes do vídeo, como estão. O navegador nunca envia um caminho.",
+            "content": {"application/octet-stream": {"schema": {"type": "string", "format": "binary"}}},
+        }},
+    )  # fmt: skip
+    async def import_influencer_motion(
+        project_id: str,
+        request: Request,
+        titulo: Annotated[str, Query(min_length=1, max_length=120)],
+        tipo: MotionKind,
+        direitos: Rights,
+        arquivo: Annotated[str, Query(max_length=255)] = "movimento.mp4",
+        origem: Annotated[str, Query(max_length=1000)] = "",
+        quem: Annotated[str, Query(max_length=300)] = "",
+        licenca: Annotated[str, Query(max_length=1000)] = "",
+    ) -> MotionView:
+        tmp = settings.data_dir / "tmp"
+        tmp.mkdir(parents=True, exist_ok=True)
+        part = tmp / f"movimento-{uuid.uuid4()}.part"
+        size = 0
+        try:
+            with part.open("wb") as out:
+                async for chunk in request.stream():
+                    size += len(chunk)
+                    if size > influencer_motions.MAX_MOTION_BYTES:
+                        raise PayloadTooLarge("O vídeo passa do limite de 300 MB do banco de movimentos.")
+                    out.write(chunk)
+            if size == 0:
+                raise ImportRejected("O arquivo enviado está vazio.")
+            return await run_in_threadpool(
+                influencer_motions.import_motion, db, store, settings, project_id, part, original_name=arquivo,
+                title=titulo, kind=tipo, rights=direitos, origin=origem, performer=quem, rights_note=licenca,
+                actor=actor,
+            )  # fmt: skip
+        finally:
+            part.unlink(missing_ok=True)
+
+    @app.get(
+        "/api/influencer-motions/{motion_id}", tags=["influencer"], response_model=MotionView,
+        operation_id="get_influencer_motion", responses=ERRORS,
+    )  # fmt: skip
+    def get_influencer_motion(motion_id: str) -> MotionView:
+        return influencer_motions.get_motion(db, motion_id)
+
+    @app.patch(
+        "/api/influencer-motions/{motion_id}", tags=["influencer"], response_model=MotionView,
+        operation_id="update_influencer_motion", responses={**ERRORS, 502: {"model": ErrorResponse}},
+        summary="Revisão nova do movimento (trecho, direitos, conferência); trecho ou áudio novos refazem os derivados",
+    )  # fmt: skip
+    async def update_influencer_motion(motion_id: str, body: MotionPatch) -> MotionView:
+        return await run_in_threadpool(
+            influencer_motions.update_motion, db, store, settings, motion_id, body, actor
+        )
+
+    @app.get(
+        "/api/influencer-motions/{motion_id}/revisions", tags=["influencer"], response_model=list[RevisionLog],
+        operation_id="list_influencer_motion_revisions", responses=ERRORS,
+    )  # fmt: skip
+    def influencer_motion_revisions(motion_id: str) -> list[RevisionLog]:
+        return influencer_motions.motion_revisions(db, motion_id)
+
+    @app.head("/api/influencer-motions/{motion_id}/files/{which}", include_in_schema=False)
+    @app.get(
+        "/api/influencer-motions/{motion_id}/files/{which}", tags=["influencer"],
+        operation_id="get_influencer_motion_file", responses=ERRORS,
+        summary="Original, trecho, miniatura ou folha (os derivados são os da revisão atual)",
+    )  # fmt: skip
+    def influencer_motion_file(motion_id: str, which: str) -> FileResponse:
+        path, mime = influencer_motions.motion_file(db, store, motion_id, which)
+        return FileResponse(path, media_type=mime, headers={"Cache-Control": "private, max-age=0, must-revalidate"})
+
+    @app.get(
+        "/api/projects/{project_id}/influencer-posts", tags=["influencer"], response_model=list[PostView],
+        operation_id="list_influencer_posts", responses=ERRORS,
+        summary="Rascunhos de post (sem envio): cada um com as pendências das entradas",
+    )  # fmt: skip
+    def list_influencer_posts(project_id: str) -> list[PostView]:
+        return influencer_posts.list_posts(db, store, project_id)
+
+    @app.post(
+        "/api/projects/{project_id}/influencer-posts", tags=["influencer"], response_model=PostView,
+        status_code=201, operation_id="create_influencer_post", responses=ERRORS,
+        summary="Cria um rascunho de post (ficha aprovada; movimento usável, nunca “só pesquisa”). Não envia",
+    )  # fmt: skip
+    def create_influencer_post(project_id: str, body: PostWrite) -> PostView:
+        return influencer_posts.save_post(db, store, project_id, None, body, actor)
+
+    @app.put(
+        "/api/projects/{project_id}/influencer-posts/{post_id}", tags=["influencer"], response_model=PostView,
+        operation_id="update_influencer_post", responses=ERRORS,
+        summary="Grava uma revisão nova do rascunho de post. Não envia",
+    )  # fmt: skip
+    def update_influencer_post(project_id: str, post_id: str, body: PostWrite) -> PostView:
+        return influencer_posts.save_post(db, store, project_id, post_id, body, actor)
+
+    @app.get(
+        "/api/influencer-posts/{post_id}/revisions", tags=["influencer"], response_model=list[RevisionLog],
+        operation_id="list_influencer_post_revisions", responses=ERRORS,
+    )  # fmt: skip
+    def influencer_post_revisions(post_id: str) -> list[RevisionLog]:
+        return influencer_posts.post_revisions(db, post_id)
+
+    @app.get(
+        "/api/influencer-posts/{post_id}/package.zip", tags=["influencer"],
+        operation_id="download_influencer_post_package", responses=ERRORS,
+        summary="Pacote de entrada rastreável (manifesto, imagens, trecho, roteiro) para uso manual; só de post pronto",
+    )  # fmt: skip
+    def influencer_post_package(post_id: str) -> FileResponse:
+        path, name = influencer_posts.build_package(db, store, post_id, settings.data_dir / "tmp", actor)
+        return FileResponse(
+            path, media_type="application/zip", filename=name, background=BackgroundTask(path.unlink, missing_ok=True)
+        )
 
     @app.post(
         "/api/library/entities/{entity_id}/variants",

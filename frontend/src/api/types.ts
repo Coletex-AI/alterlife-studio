@@ -3207,3 +3207,276 @@ export interface AuthoredScriptProposeBody {
   sources_read: AuthoredSource[];
   note?: string | null;
 }
+
+// ------------------------------------------------------------------ influencer (F2-26, MVP1)
+
+export type InfluencerStatus = "draft" | "approved" | "rejected";
+export type InfluencerSourceKind = "identidade" | "aparencia" | "imagem";
+export type InfluencerViewKind = "frente" | "tres_quartos" | "perfil" | "corpo_inteiro" | "outra";
+export type MotionKind = "danca" | "gesto";
+export type MotionRights = "own" | "licensed" | "research_only";
+export type PostRoute = "image_to_video" | "guided_motion";
+
+export interface InfluencerFields {
+  handle: string;
+  adult_age: string;
+  persona: string;
+  niche: string;
+  language: string;
+  catchphrases: string[];
+  signature_dance: string;
+  recurring_bit: string;
+  limits: string;
+  face: string;
+  hair: string;
+  beard: string;
+  skin: string;
+  body: string;
+  signature_trait: string;
+  voice: string;
+  voice_rights: string;
+  disclosure: string;
+}
+
+export interface InfluencerLook {
+  variant_id: string | null;
+  master_reference_id: string | null;
+  views: { reference_id: string; view: InfluencerViewKind }[];
+}
+
+export interface InfluencerSource {
+  kind: InfluencerSourceKind;
+  ref_id: string;
+  revision: number;
+  label: string;
+  state: string | null;
+  state_label: string | null;
+  decision_id: string | null;
+}
+
+export interface InfluencerChange {
+  kind: "revisao" | "estado" | "retirado";
+  source_kind: InfluencerSourceKind;
+  ref_id: string;
+  label: string;
+  recorded_revision: number | null;
+  current_revision: number | null;
+  message: string;
+}
+
+export interface InfluencerRevision {
+  revision: number;
+  fields: InfluencerFields;
+  look: InfluencerLook;
+  sources: InfluencerSource[];
+  author: string;
+  author_kind: string;
+  note: string | null;
+  created_at: string;
+  status: InfluencerStatus;
+  status_label: string;
+  decided_by: string | null;
+  decided_kind: string | null;
+  decided_at: string | null;
+  decision_note: string | null;
+}
+
+export interface InfluencerVariantOption {
+  id: string;
+  name: string;
+  revision: number;
+  state: string;
+  state_label: string;
+  decision_id: string | null;
+}
+
+export interface InfluencerReferenceOption {
+  id: string;
+  variant_id: string | null;
+  caption: string;
+  asset: ImageAsset;
+  revision: number;
+  state: string;
+  state_label: string;
+  decision_id: string | null;
+}
+
+export interface InfluencerOptions {
+  entity_revision: number;
+  entity_state: string;
+  entity_state_label: string;
+  entity_decision_id: string | null;
+  identity_spec: string;
+  variants: InfluencerVariantOption[];
+  references: InfluencerReferenceOption[];
+}
+
+export interface InfluencerProfileView {
+  project_id: string;
+  entity_id: string;
+  entity_name: string;
+  current: InfluencerRevision | null;
+  approved: InfluencerRevision | null;
+  shown: InfluencerRevision | null;
+  changes: InfluencerChange[];
+  needs_review: boolean;
+  shown_changes: InfluencerChange[];
+  shown_needs_review: boolean;
+  approval_blockers: string[];
+  options: InfluencerOptions;
+  revisions: InfluencerRevision[];
+}
+
+export interface InfluencerSourceRead {
+  kind: InfluencerSourceKind;
+  ref_id: string;
+  revision: number;
+  state: string | null;
+  decision_id: string | null;
+}
+
+export interface InfluencerProfileSaveBody {
+  expected_revision: number;
+  fields: InfluencerFields;
+  look: InfluencerLook;
+  sources_read: InfluencerSourceRead[];
+  note?: string | null;
+}
+
+export interface InfluencerSummary {
+  entity_id: string;
+  entity_name: string;
+  handle: string;
+  niche: string;
+  signature_trait: string;
+  status: InfluencerStatus;
+  status_label: string;
+  revision: number;
+  approved_revision: number | null;
+  needs_review: boolean;
+  master: ImageAsset | null;
+  posts: number;
+  ready_posts: number;
+}
+
+export interface InfluencerListView {
+  project_id: string;
+  project_name: string;
+  influencers: InfluencerSummary[];
+  candidates: { entity_id: string; name: string; revision: number }[];
+}
+
+export interface MotionChecks {
+  full_body: boolean | null;
+  single_person: boolean | null;
+  no_cuts: boolean | null;
+}
+
+export interface MotionView {
+  id: string;
+  project_id: string;
+  title: string;
+  kind: MotionKind;
+  kind_label: string;
+  original_name: string | null;
+  original_sha256: string;
+  original_bytes: number;
+  duration_us: number;
+  width: number | null;
+  height: number | null;
+  fps: string | null;
+  has_audio: boolean;
+  origin: string;
+  performer: string;
+  rights: MotionRights;
+  rights_label: string;
+  rights_note: string;
+  keep_audio: boolean;
+  trim_start_us: number;
+  trim_end_us: number;
+  checks: MotionChecks;
+  notes: string;
+  derived: {
+    revision: number;
+    trim_sha256: string;
+    trim_bytes: number;
+    trim_has_audio: boolean;
+    sheet_frames: number;
+    sheet_fps: number;
+  } | null;
+  compat: {
+    trim_duration_us: number;
+    duration_ok: boolean;
+    aspect_label: string;
+    aspect_ok: boolean;
+    blockers: string[];
+    warnings: string[];
+    usable: boolean;
+  };
+  revision: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface MotionImportParams {
+  title: string;
+  kind: MotionKind;
+  rights: MotionRights;
+  origin: string;
+  performer: string;
+  rightsNote: string;
+}
+
+export interface MotionPatchBody {
+  expected_revision: number;
+  title?: string;
+  kind?: MotionKind;
+  origin?: string;
+  performer?: string;
+  rights?: MotionRights;
+  rights_note?: string;
+  keep_audio?: boolean;
+  trim_start_us?: number;
+  trim_end_us?: number;
+  checks?: Partial<MotionChecks>;
+  notes?: string;
+  note?: string | null;
+}
+
+export interface InfluencerPostView {
+  id: string;
+  project_id: string;
+  entity_id: string;
+  entity_name: string;
+  profile_revision: number;
+  title: string;
+  route: PostRoute;
+  route_label: string;
+  motion_id: string | null;
+  motion_revision: number | null;
+  motion_title: string | null;
+  hook: string;
+  caption: string;
+  ai_label: string;
+  full_caption: string;
+  status: "draft";
+  ready: boolean;
+  blockers: string[];
+  revision: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface InfluencerPostBody {
+  expected_revision: number;
+  entity_id: string;
+  profile_revision: number;
+  title: string;
+  route: PostRoute;
+  motion_id: string | null;
+  motion_revision: number | null;
+  hook: string;
+  caption: string;
+  ai_label: string;
+  note?: string | null;
+}

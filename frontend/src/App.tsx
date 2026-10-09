@@ -13,6 +13,7 @@ import { Environment } from "./pages/Environment";
 import { LibraryPage } from "./pages/library/LibraryPage";
 import { NewProject } from "./pages/NewProject";
 import { Projects } from "./pages/Projects";
+import { InfluencerPage } from "./pages/influencer/InfluencerPage";
 import { ProductionPage } from "./pages/production/ProductionPage";
 import { PromptsPage } from "./pages/prompts/PromptsPage";
 import { QueuePage } from "./pages/queue/QueuePage";
@@ -67,7 +68,7 @@ function Shell() {
       environment: "Ambiente",
       project: "Estúdio",
     };
-    const areas = { estudio: "Estúdio", esteira: "Esteira", roteiro: "Roteiro", cena: "Cena", historia: "História", biblioteca: "Biblioteca", prompts: "Prompts", analise: "Análise", producao: "Produção", fila: "Fila do Flow" } as const;
+    const areas = { estudio: "Estúdio", esteira: "Esteira", roteiro: "Roteiro", cena: "Cena", historia: "História", biblioteca: "Biblioteca", prompts: "Prompts", analise: "Análise", producao: "Produção", fila: "Fila do Flow", influencer: "Influencer" } as const;
     document.title = `${route.page === "project" ? areas[route.area] : titles[route.page]} · Dramatika Studio`;
     window.scrollTo(0, 0);
   }, [route]);
@@ -147,6 +148,8 @@ function Shell() {
               packId={route.packId}
               itemCodes={route.itemCodes}
             />
+          ) : route.area === "influencer" ? (
+            <InfluencerPage key={route.projectId} projectId={route.projectId} entityId={route.entityId} />
           ) : route.area === "prompts" ? (
             <PromptsPage key={route.projectId} projectId={route.projectId} blockId={route.blockId} />
           ) : (

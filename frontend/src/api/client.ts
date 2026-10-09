@@ -101,6 +101,14 @@ import type {
   SynopsisExcerpt,
   DramaticProfileView,
   ProfileProposeBody,
+  InfluencerListView,
+  InfluencerPostBody,
+  InfluencerPostView,
+  InfluencerProfileSaveBody,
+  InfluencerProfileView,
+  MotionImportParams,
+  MotionPatchBody,
+  MotionView,
   VideoMode,
   FrameSlot,
   QueueSource,
@@ -360,6 +368,36 @@ export const api = {
     request<DramaticProfileView>("POST", `/api/library/entities/${enc(entityId)}/dramatic-profile`, body),
   decideDramaticProfile: (entityId: string, body: { expected_revision: number; decision: "approved" | "rejected"; note?: string | null }) =>
     request<DramaticProfileView>("POST", `/api/library/entities/${enc(entityId)}/dramatic-profile/decision`, body),
+  // Influencer (F2-26, MVP1): ficha, banco de movimentos e rascunho de post. Nada é enviado nem posto em fila.
+  influencers: (projectId: string) => request<InfluencerListView>("GET", `/api/projects/${enc(projectId)}/influencers`),
+  influencerProfile: (entityId: string) => request<InfluencerProfileView>("GET", `/api/library/entities/${enc(entityId)}/influencer`),
+  saveInfluencerProfile: (entityId: string, body: InfluencerProfileSaveBody) =>
+    request<InfluencerProfileView>("POST", `/api/library/entities/${enc(entityId)}/influencer`, body),
+  decideInfluencerProfile: (entityId: string, body: { expected_revision: number; decision: "approved" | "rejected"; note?: string | null }) =>
+    request<InfluencerProfileView>("POST", `/api/library/entities/${enc(entityId)}/influencer/decision`, body),
+  influencerMotions: (projectId: string) => request<MotionView[]>("GET", `/api/projects/${enc(projectId)}/influencer-motions`),
+  importInfluencerMotion: (projectId: string, file: File, params: MotionImportParams) => {
+    const query = new URLSearchParams({
+      titulo: params.title,
+      tipo: params.kind,
+      direitos: params.rights,
+      origem: params.origin,
+      quem: params.performer,
+      licenca: params.rightsNote,
+      arquivo: file.name,
+    });
+    return request<MotionView>("POST", `/api/projects/${enc(projectId)}/influencer-motions?${query.toString()}`, undefined, {
+      raw: file,
+      contentType: "application/octet-stream",
+    });
+  },
+  updateInfluencerMotion: (motionId: string, body: MotionPatchBody) =>
+    request<MotionView>("PATCH", `/api/influencer-motions/${enc(motionId)}`, body),
+  influencerPosts: (projectId: string) => request<InfluencerPostView[]>("GET", `/api/projects/${enc(projectId)}/influencer-posts`),
+  saveInfluencerPost: (projectId: string, postId: string | null, body: InfluencerPostBody) =>
+    postId
+      ? request<InfluencerPostView>("PUT", `/api/projects/${enc(projectId)}/influencer-posts/${enc(postId)}`, body)
+      : request<InfluencerPostView>("POST", `/api/projects/${enc(projectId)}/influencer-posts`, body),
   flowOccurrences: (projectId: string) => request<FlowOccurrencesView>("GET", `/api/projects/${enc(projectId)}/flow-occurrences`),
   setFlowMediaPreferred: (mediaId: string, note?: string) =>
     request<FlowMedia>("POST", `/api/flow-media/${enc(mediaId)}/preferida`, { note: note ?? null }),
@@ -728,6 +766,10 @@ export const urls = {
   assemblyOutput: (outputId: string, download = false) =>
     `/api/assembly-outputs/${encodeURIComponent(outputId)}/file${download ? "?download=true" : ""}`,
   directionAudio: (noteId: string) => `/api/direction-notes/${encodeURIComponent(noteId)}/audio`,
+  /** Arquivo do movimento; `revision` só muda o endereço para o navegador não reaproveitar o derivado anterior. */
+  motionFile: (motionId: string, which: "original" | "trecho" | "miniatura" | "folha", revision?: number) =>
+    `/api/influencer-motions/${encodeURIComponent(motionId)}/files/${which}${revision ? `?r=${revision}` : ""}`,
+  influencerPostPackage: (postId: string) => `/api/influencer-posts/${encodeURIComponent(postId)}/package.zip`,
   export: (
     projectId: string,
     file:
