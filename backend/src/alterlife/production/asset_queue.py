@@ -170,6 +170,8 @@ def settings_differences(
     if not seen:
         return ["não consegui ler as configurações da caixa"]
     out: list[str] = []
+    if expected.count != 1:
+        out.append("envios do Flow são sempre x1; recrie a fila antiga com uma imagem por vez")
     if (seen.get("mode") or "Imagem") != expected.mode:
         out.append(f"modo {seen.get('mode')} (esperado {expected.mode})")
     if seen.get("aspect") != expected.aspect:

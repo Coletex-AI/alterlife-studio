@@ -1924,3 +1924,20 @@
     max-width: 260px;
   }
 }
+
+.episode-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  list-style: none;
+  padding: 0;
+}
+.episode-steps li {
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  padding: 8px 12px;
+}
+.episode-steps [aria-current="step"] {
+  background: var(--approved-soft);
+  color: var(--approved);
+}

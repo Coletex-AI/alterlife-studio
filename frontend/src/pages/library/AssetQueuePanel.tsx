@@ -111,6 +111,7 @@ export function seenDifferences(expected: FlowSettings, seen: FlowSeen | null): 
   const s = seen.settings;
   if (!s) return ["não deu para ler as configurações"];
   const out: string[] = [];
+  if (expected.count !== 1) out.push("envios do Flow são sempre x1; recrie esta fila com uma imagem por vez");
   const video = expected.mode === "Vídeo";
   if ((s.mode ?? "Imagem") !== (expected.mode ?? "Imagem")) out.push(`modo ${s.mode ?? "?"}`);
   if (video && expected.video_mode && s.video_mode !== expected.video_mode)
@@ -699,9 +700,7 @@ export function AssetQueuePanel({
               </label>
               <label className="field field--inline">
                 <span>Quantidade esperada</span>
-                <select aria-label="Quantidade esperada" value={expected.count} onChange={(e) => setExpected({ ...expected, count: Number(e.target.value) })}>
-                  {[1, 2, 3, 4].map((n) => <option key={n} value={n}>x{n}</option>)}
-                </select>
+                <span aria-label="Quantidade esperada">x1 · uma imagem por vez; refaça se der errado</span>
               </label>
               <label className="field field--inline">
                 <span>Envios por item</span>

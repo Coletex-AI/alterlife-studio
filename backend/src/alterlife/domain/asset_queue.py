@@ -82,7 +82,7 @@ class FlowSettings(BaseModel):
         "pacote foi montado em Frames). Filas anteriores guardam o modo com que foram criadas.",
     )
     aspect: Literal["16:9", "4:3", "1:1", "3:4", "9:16"] = "9:16"
-    count: int = Field(default=1, ge=1, le=4, description="Quantidade por envio (x1 a x4; vídeo: x1).")
+    count: int = Field(default=1, ge=1, le=4, description="Leitura/histórico x1 a x4; novos envios sempre x1.")
     model: str = Field(
         default="Nano Banana Pro", max_length=60, description="O mesmo das imagens já aprovadas."
     )
@@ -118,7 +118,7 @@ class FlowSettings(BaseModel):
 class AssetRunCreate(BaseModel):
     export_id: str
     item_codes: list[str] = Field(min_length=1, max_length=MAX_ASSET_RUN_ITEMS)
-    max_attempts: int = Field(default=1, ge=1, le=3, description="Envios por item (cada envio traz x1 a x4).")
+    max_attempts: int = Field(default=1, ge=1, le=3, description="Envios por item (cada envio traz x1).")
     expected: FlowSettings = Field(default_factory=FlowSettings)
     source: Literal["asset", "scene_image", "scene_video"] = Field(
         default="asset",
@@ -127,6 +127,8 @@ class AssetRunCreate(BaseModel):
 
     @model_validator(mode="after")
     def _source_matches_mode(self) -> AssetRunCreate:
+        if self.expected.count != 1:
+            raise ValueError("Envios do Flow são sempre x1: uma imagem por vez; refaça se der errado.")
         if (self.source == "scene_video") != (self.expected.mode == "Vídeo"):
             raise ValueError(
                 "Vídeo das cenas pede o modo Vídeo; imagem (Biblioteca ou quadros) pede o modo Imagem."

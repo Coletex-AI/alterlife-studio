@@ -110,7 +110,7 @@ def _send(ext, task, seen, cost):
     """Da leitura ao envio aceito, com os anexos na ordem (e os espaços Início/Fim, no vídeo)."""
     _prepare(ext, task, seen, cost)
     sending = {
-        "flow_project": FLOW_PROJECT,
+        "flow_project": ext.flow_project,
         "baseline": ["antigo"],
         "cost_credits": cost,
         "settings_seen": seen,

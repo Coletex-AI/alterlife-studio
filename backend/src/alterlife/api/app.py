@@ -289,6 +289,7 @@ from ..prompts.package import prompt_package_bytes
 from ..request_agent import AgentHeaderMiddleware, current_agent
 from ..review import sets as review_sets
 from ..review.sets import ReviewSetApprove, ReviewSetResult, ReviewSetView
+from ..routine import episode_state
 from ..storage.database import Database
 from ..storage.media import MediaStore
 from ..storyboard.service import (
@@ -1762,6 +1763,26 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     def get_origins(project_id: str) -> list[OriginView]:
         return copying.origins(db, project_id)
+
+    @app.get("/api/projects/{project_id}/episode", tags=["esteira"])
+    def get_episode(project_id: str) -> dict:
+        return episode_state.view(db, store, project_id)
+
+    @app.put("/api/projects/{project_id}/episode/config", tags=["esteira"])
+    def configure_episode(project_id: str, body: episode_state.EpisodeConfig) -> dict:
+        return episode_state.configure(db, store, project_id, body, actor, settings.reviewer_kind)
+
+    @app.post("/api/projects/{project_id}/episode/checkpoint", tags=["esteira"])
+    def checkpoint_episode(project_id: str, body: episode_state.Checkpoint) -> dict:
+        return episode_state.checkpoint(db, store, project_id, body, actor)
+
+    @app.post("/api/projects/{project_id}/episode/decision", tags=["esteira"])
+    def decide_episode(project_id: str, body: episode_state.EpisodeDecision) -> dict:
+        return episode_state.decide(db, store, project_id, body, actor, settings.reviewer_kind)
+
+    @app.post("/api/projects/{project_id}/episode/redo", tags=["esteira"])
+    def redo_episode(project_id: str, body: episode_state.EpisodeRedo) -> dict:
+        return episode_state.redo(db, store, project_id, body, actor)
 
     @app.get(
         "/api/projects/{project_id}/pipeline",

@@ -33,6 +33,7 @@ describe("fila no Flow a partir de um pacote (modo direto)", () => {
     renderApp(<AssetQueuePanel projectId={PROJECT} exports={[PACK]} onChanged={() => {}} />);
     expect(screen.queryByText(/Instruções para o agente/)).not.toBeInTheDocument();
     await user.selectOptions(screen.getByLabelText("Pacote da fila"), "x1");
+    expect(screen.queryByRole("combobox", { name: "Quantidade esperada" })).not.toBeInTheDocument();
     const boxes = within(screen.getByTestId("asset-queue-new")).getAllByRole("checkbox");
     expect(boxes[2]).toBeDisabled();
     await user.click(boxes[0]!);
@@ -43,6 +44,18 @@ describe("fila no Flow a partir de um pacote (modo direto)", () => {
         export_id: "x1", item_codes: ["R02", "R03"], max_attempts: 1, expected: { aspect: "9:16", count: 1, model: "Nano Banana Pro" },
       }),
     );
+  });
+
+  it("fila histórica x2 não inicia mesmo quando a leitura do Flow confere", async () => {
+    const user = userEvent.setup();
+    const expected = { ...EXPECTED, count: 2 };
+    vi.spyOn(api, "assetQueueCurrent").mockResolvedValue({ ...RUN, expected, flow_seen: { ...SEEN, settings: expected }, flow_seen_at: new Date().toISOString() });
+    vi.spyOn(api, "bridgeStatus").mockResolvedValue(BRIDGE);
+    renderApp(<AssetQueuePanel projectId={PROJECT} exports={[PACK]} onChanged={() => {}} />);
+    const start = await screen.findByRole("button", { name: "Iniciar" });
+    await user.selectOptions(screen.getByLabelText("Projeto do Flow"), FLOW);
+    await user.click(screen.getByRole("checkbox", { name: /pode gastar créditos/ }));
+    expect(start).toBeDisabled();
   });
 
   it("com a leitura da caixa diferente (e nenhuma outra fila ativa), não dá para iniciar", async () => {

@@ -8,6 +8,7 @@ import { Callout } from "../../components/ui";
 import { useResource } from "../../lib/useResource";
 import { AssemblySection } from "./AssemblySection";
 import { EditingSection } from "./EditingSection";
+import { EpisodeSection } from "./EpisodeSection";
 import { FlowQueueSection } from "./FlowQueueSection";
 import { FlowExportSection, FlowResultsSection } from "./FlowSection";
 
@@ -51,6 +52,7 @@ export function ProductionPage({ projectId }: { projectId: string }) {
         </div>
       </header>
       <ProjectNav projectId={projectId} area="producao" />
+      <EpisodeSection projectId={projectId} />
       <FlowExportSection projectId={projectId} exports={exports} onCreated={() => void exports.reload()} />
       <FlowQueueSection projectId={projectId} workspace={ws} onResults={onQueueResults} />
       <FlowResultsSection
