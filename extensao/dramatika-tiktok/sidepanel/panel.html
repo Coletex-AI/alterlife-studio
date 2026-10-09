@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Assistente TikTok Studio</title><link rel="stylesheet" href="panel.css"></head>
+<body><main>
+<h1>Assistente de postagem</h1>
+<p class="warning">Seletores real-1: contêineres do retrato real 2. Preenchimento no site ainda não conferido. Nada publica sozinho.</p>
+<button id="refresh">Atualizar abas</button>
+<label>Aba de envio <select id="upload-tab"></select></label>
+<section><h2>1. Inspeção · só leitura</h2>
+<p class="warning" id="inspection-guide">Escolha o arquivo do episódio no TikTok Studio, espere carregar e só então Inspecione; não clique em Publicar ou Programar-confirmar.</p>
+<p>Para expor IA, abra Exibir mais/See more manualmente. Para inspecionar data/hora, escolha o radio Programar/Schedule, não o botão final. Pode repetir: cada retrato ganha um número.</p>
+<p>Grava textos da interface e estrutura. Redige dados pessoais, conteúdo digitado e nome do arquivo; não lê cookies nem grava prints ou HTML.</p>
+<button id="inspect">Inspecionar e baixar JSON numerado</button></section>
+<section><h2>2. Ficha ou vaga</h2><label>Aba aberta do Estúdio <select id="studio-tab"></select></label><button id="load">Ler fichas e agenda</button><label>Publicação <select id="publication"></select></label><button id="select">Escolher ficha/vaga</button><p id="agenda-info"></p><pre id="preview"></pre>
+<label>Data (Brasília) <input id="date" type="date"></label><label>Hora (Brasília) <input id="time" type="time"></label>
+<p>Confira também o fuso no TikTok: data/hora são de Brasília, não convertidas para o fuso do navegador. Capa, conta, privacidade e direitos permanecem para sua revisão.</p>
+<label>MP4 <select id="upload-mode"><option value="manual">Já escolhido por mim no site (padrão)</option><option value="attach">Tentar anexar da ficha via DataTransfer</option></select></label>
+<label><input id="manual-file-confirm" type="checkbox">Escolhi o arquivo exato da ficha, conferi nome/tamanho no arquivo local e o site terminou o upload.</label>
+<p>Sem input de arquivo após upload, a extensão reconhece nome/Enviado, mas não confere bytes/hash do arquivo remoto. Sua confirmação é obrigatória. DataTransfer exige input disponível e confere nome, tamanho e SHA-256.</p>
+<button id="fill" disabled>Conferir MP4 e preencher</button><button id="verify" disabled>Conferir novamente</button></section>
+<section id="confirmation" hidden><h2>3. Sua decisão no site</h2><p>Confira vídeo, legenda, hashtags, IA, data/hora e clique em Publicar ou Programar-confirmar no TikTok Studio. A extensão apenas destaca o botão.</p><label><input id="human-click" type="checkbox">Eu cliquei no botão final e o TikTok confirmou o agendamento.</label><button id="scheduled" disabled>Sim, agendei · registrar pela pessoa</button><button id="not-scheduled">Não agendei · não registrar</button></section>
+<p id="status" role="status" aria-live="polite">Escolha a aba para inspecionar.</p>
+</main><script src="../bridge.js"></script><script src="panel.js"></script></body></html>

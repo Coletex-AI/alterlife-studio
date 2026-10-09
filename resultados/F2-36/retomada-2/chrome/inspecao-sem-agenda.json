@@ -1,0 +1,679 @@
+{
+  "aiLabelPresent": true,
+  "controls": [
+    {
+      "attributes": {},
+      "disabled": false,
+      "kinds": [
+        "upload"
+      ],
+      "labels": [
+        "Carregar"
+      ],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > label:nth-of-type(1) > input:nth-of-type(1)",
+      "required": false,
+      "role": null,
+      "tag": "input",
+      "type": "file",
+      "visible": true
+    },
+    {
+      "attributes": {
+        "data-e2e": "upload_status_container"
+      },
+      "disabled": false,
+      "kinds": [],
+      "labels": [],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > div:nth-of-type(1)",
+      "required": false,
+      "role": null,
+      "tag": "div",
+      "type": null,
+      "visible": true
+    },
+    {
+      "attributes": {},
+      "disabled": false,
+      "kinds": [],
+      "labels": [
+        "Substituir"
+      ],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > div:nth-of-type(1) > button:nth-of-type(1)",
+      "required": false,
+      "role": null,
+      "tag": "button",
+      "type": "button",
+      "visible": true
+    },
+    {
+      "attributes": {
+        "data-e2e": "caption_container"
+      },
+      "disabled": false,
+      "kinds": [],
+      "labels": [],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > div:nth-of-type(2)",
+      "required": false,
+      "role": null,
+      "tag": "div",
+      "type": null,
+      "visible": true
+    },
+    {
+      "attributes": {
+        "role": "combobox"
+      },
+      "disabled": false,
+      "kinds": [],
+      "labels": [],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > div:nth-of-type(2) > div:nth-of-type(2) > div:nth-of-type(1)",
+      "required": false,
+      "role": "combobox",
+      "tag": "div",
+      "type": null,
+      "visible": true
+    },
+    {
+      "attributes": {},
+      "disabled": false,
+      "kinds": [],
+      "labels": [],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > div:nth-of-type(2) > div:nth-of-type(2) > div:nth-of-type(1) > div:nth-of-type(1)",
+      "required": false,
+      "role": null,
+      "tag": "div",
+      "type": null,
+      "visible": true
+    },
+    {
+      "attributes": {},
+      "disabled": false,
+      "kinds": [],
+      "labels": [
+        "Hashtags"
+      ],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > div:nth-of-type(2) > div:nth-of-type(2) > button:nth-of-type(1)",
+      "required": false,
+      "role": null,
+      "tag": "button",
+      "type": "button",
+      "visible": true
+    },
+    {
+      "attributes": {},
+      "disabled": false,
+      "kinds": [],
+      "labels": [
+        "Mencionar"
+      ],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > div:nth-of-type(2) > div:nth-of-type(2) > button:nth-of-type(2)",
+      "required": false,
+      "role": null,
+      "tag": "button",
+      "type": "button",
+      "visible": true
+    },
+    {
+      "attributes": {
+        "data-e2e": "schedule_container"
+      },
+      "disabled": false,
+      "kinds": [],
+      "labels": [],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > div:nth-of-type(3)",
+      "required": false,
+      "role": null,
+      "tag": "div",
+      "type": null,
+      "visible": true
+    },
+    {
+      "attributes": {},
+      "disabled": false,
+      "kinds": [],
+      "labels": [
+        "Agora"
+      ],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > div:nth-of-type(3) > label:nth-of-type(1) > span:nth-of-type(1) > input:nth-of-type(1)",
+      "required": false,
+      "role": null,
+      "tag": "input",
+      "type": "radio",
+      "visible": true
+    },
+    {
+      "attributes": {},
+      "disabled": false,
+      "kinds": [
+        "schedule"
+      ],
+      "labels": [
+        "Programar"
+      ],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > div:nth-of-type(3) > label:nth-of-type(2) > span:nth-of-type(1) > input:nth-of-type(1)",
+      "required": false,
+      "role": null,
+      "tag": "input",
+      "type": "radio",
+      "visible": true
+    },
+    {
+      "attributes": {
+        "data-e2e": "video_visibility_container"
+      },
+      "disabled": false,
+      "kinds": [],
+      "labels": [],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > div:nth-of-type(4)",
+      "required": false,
+      "role": null,
+      "tag": "div",
+      "type": null,
+      "visible": true
+    },
+    {
+      "attributes": {
+        "aria-label": "Quem pode assistir"
+      },
+      "disabled": false,
+      "kinds": [],
+      "labels": [
+        "Quem pode assistir"
+      ],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > div:nth-of-type(4) > select:nth-of-type(1)",
+      "required": false,
+      "role": null,
+      "tag": "select",
+      "type": null,
+      "visible": true
+    },
+    {
+      "attributes": {},
+      "disabled": false,
+      "kinds": [],
+      "labels": [
+        "Exibir mais"
+      ],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > button:nth-of-type(1)",
+      "required": false,
+      "role": null,
+      "tag": "button",
+      "type": "button",
+      "visible": true
+    },
+    {
+      "attributes": {},
+      "disabled": false,
+      "kinds": [],
+      "labels": [
+        "Comentário"
+      ],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > div:nth-of-type(5) > label:nth-of-type(1) > input:nth-of-type(1)",
+      "required": false,
+      "role": null,
+      "tag": "input",
+      "type": "checkbox",
+      "visible": true
+    },
+    {
+      "attributes": {},
+      "disabled": true,
+      "kinds": [],
+      "labels": [
+        "Reutilização de conteúdo"
+      ],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > div:nth-of-type(5) > label:nth-of-type(2) > input:nth-of-type(1)",
+      "required": false,
+      "role": null,
+      "tag": "input",
+      "type": "checkbox",
+      "visible": true
+    },
+    {
+      "attributes": {
+        "data-e2e": "aigc_container"
+      },
+      "disabled": false,
+      "kinds": [],
+      "labels": [],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > div:nth-of-type(5) > div:nth-of-type(1)",
+      "required": false,
+      "role": null,
+      "tag": "div",
+      "type": null,
+      "visible": true
+    },
+    {
+      "attributes": {
+        "role": "switch"
+      },
+      "disabled": false,
+      "kinds": [],
+      "labels": [],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > div:nth-of-type(5) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > input:nth-of-type(1)",
+      "required": false,
+      "role": "switch",
+      "tag": "input",
+      "type": "checkbox",
+      "visible": false
+    },
+    {
+      "attributes": {
+        "data-e2e": "cover_container"
+      },
+      "disabled": false,
+      "kinds": [],
+      "labels": [],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > div:nth-of-type(6)",
+      "required": false,
+      "role": null,
+      "tag": "div",
+      "type": null,
+      "visible": true
+    },
+    {
+      "attributes": {
+        "aria-label": "Editar capa",
+        "data-e2e": "edit-cover"
+      },
+      "disabled": false,
+      "kinds": [],
+      "labels": [
+        "Editar capa"
+      ],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > div:nth-of-type(6) > button:nth-of-type(1)",
+      "required": false,
+      "role": null,
+      "tag": "button",
+      "type": "button",
+      "visible": true
+    },
+    {
+      "attributes": {
+        "placeholder": "Buscar locais",
+        "role": "input"
+      },
+      "disabled": false,
+      "kinds": [],
+      "labels": [
+        "Buscar locais"
+      ],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > input:nth-of-type(1)",
+      "required": false,
+      "role": "input",
+      "tag": "input",
+      "type": null,
+      "visible": true
+    },
+    {
+      "attributes": {},
+      "disabled": false,
+      "kinds": [],
+      "labels": [
+        "Editar"
+      ],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > button:nth-of-type(2)",
+      "required": false,
+      "role": null,
+      "tag": "button",
+      "type": "button",
+      "visible": true
+    },
+    {
+      "attributes": {},
+      "disabled": false,
+      "kinds": [],
+      "labels": [
+        "Sons"
+      ],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > button:nth-of-type(3)",
+      "required": false,
+      "role": null,
+      "tag": "button",
+      "type": "button",
+      "visible": true
+    },
+    {
+      "attributes": {},
+      "disabled": false,
+      "kinds": [],
+      "labels": [
+        "Texto"
+      ],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > button:nth-of-type(4)",
+      "required": false,
+      "role": null,
+      "tag": "button",
+      "type": "button",
+      "visible": true
+    },
+    {
+      "attributes": {
+        "data-e2e": "post_video_button",
+        "role": "button"
+      },
+      "disabled": false,
+      "kinds": [
+        "publish"
+      ],
+      "labels": [
+        "Publicar"
+      ],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > button:nth-of-type(5)",
+      "required": false,
+      "role": "button",
+      "tag": "button",
+      "type": "button",
+      "visible": true
+    },
+    {
+      "attributes": {
+        "data-e2e": "save_draft_button"
+      },
+      "disabled": false,
+      "kinds": [],
+      "labels": [
+        "Salvar rascunho"
+      ],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > button:nth-of-type(6)",
+      "required": false,
+      "role": null,
+      "tag": "button",
+      "type": "button",
+      "visible": true
+    },
+    {
+      "attributes": {
+        "data-e2e": "discard_post_button"
+      },
+      "disabled": false,
+      "kinds": [],
+      "labels": [
+        "Descartar"
+      ],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > button:nth-of-type(7)",
+      "required": false,
+      "role": null,
+      "tag": "button",
+      "type": "button",
+      "visible": true
+    },
+    {
+      "attributes": {
+        "role": "status"
+      },
+      "disabled": false,
+      "kinds": [],
+      "labels": [],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > p:nth-of-type(3)",
+      "required": false,
+      "role": "status",
+      "tag": "p",
+      "type": null,
+      "visible": true
+    },
+    {
+      "attributes": {
+        "data-e2e": "user-info"
+      },
+      "disabled": false,
+      "kinds": [],
+      "labels": [],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > div:nth-of-type(7)",
+      "required": false,
+      "role": null,
+      "tag": "div",
+      "type": null,
+      "visible": true
+    },
+    {
+      "attributes": {
+        "aria-label": "Ajuda [redacted]",
+        "data-e2e": "item-[redacted]"
+      },
+      "disabled": false,
+      "kinds": [],
+      "labels": [
+        "Ajuda [redacted]",
+        "[redacted]"
+      ],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > button:nth-of-type(8)",
+      "required": false,
+      "role": null,
+      "tag": "button",
+      "type": null,
+      "visible": true
+    }
+  ],
+  "labels": [
+    {
+      "kinds": [],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > h1:nth-of-type(1)",
+      "text": "TikTok Studio · envio SIMULADO",
+      "visible": true
+    },
+    {
+      "kinds": [],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > p:nth-of-type(1)",
+      "text": "[redacted]",
+      "visible": true
+    },
+    {
+      "kinds": [
+        "upload"
+      ],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > label:nth-of-type(1)",
+      "text": "Carregar",
+      "visible": true
+    },
+    {
+      "kinds": [],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > div:nth-of-type(1) > span:nth-of-type(1)",
+      "text": "[redacted]",
+      "visible": true
+    },
+    {
+      "kinds": [
+        "uploaded"
+      ],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > div:nth-of-type(1) > span:nth-of-type(2)",
+      "text": "Enviado (27 bytes)",
+      "visible": true
+    },
+    {
+      "kinds": [],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > div:nth-of-type(1) > button:nth-of-type(1)",
+      "text": "Substituir",
+      "visible": true
+    },
+    {
+      "kinds": [],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > p:nth-of-type(2)",
+      "text": "Escolha um vídeo para abrir os campos do envio.",
+      "visible": true
+    },
+    {
+      "kinds": [
+        "caption"
+      ],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > div:nth-of-type(2) > div:nth-of-type(1) > span:nth-of-type(1)",
+      "text": "Descrição",
+      "visible": true
+    },
+    {
+      "kinds": [],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > div:nth-of-type(2) > div:nth-of-type(2) > button:nth-of-type(1)",
+      "text": "Hashtags",
+      "visible": true
+    },
+    {
+      "kinds": [],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > div:nth-of-type(2) > div:nth-of-type(2) > button:nth-of-type(2)",
+      "text": "Mencionar",
+      "visible": true
+    },
+    {
+      "kinds": [],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > div:nth-of-type(3) > span:nth-of-type(1)",
+      "text": "Quando publicar",
+      "visible": true
+    },
+    {
+      "kinds": [],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > div:nth-of-type(3) > label:nth-of-type(1) > span:nth-of-type(2)",
+      "text": "Agora",
+      "visible": true
+    },
+    {
+      "kinds": [
+        "schedule"
+      ],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > div:nth-of-type(3) > label:nth-of-type(2) > span:nth-of-type(2)",
+      "text": "Programar",
+      "visible": true
+    },
+    {
+      "kinds": [],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > h2:nth-of-type(1)",
+      "text": "Privacidade",
+      "visible": true
+    },
+    {
+      "kinds": [],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > div:nth-of-type(4) > select:nth-of-type(1) > option:nth-of-type(1)",
+      "text": "Todos",
+      "visible": true
+    },
+    {
+      "kinds": [],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > div:nth-of-type(4) > select:nth-of-type(1) > option:nth-of-type(2)",
+      "text": "Somente eu",
+      "visible": true
+    },
+    {
+      "kinds": [],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > button:nth-of-type(1)",
+      "text": "Exibir mais",
+      "visible": true
+    },
+    {
+      "kinds": [],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > div:nth-of-type(5) > label:nth-of-type(1)",
+      "text": "Comentário",
+      "visible": true
+    },
+    {
+      "kinds": [],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > div:nth-of-type(5) > label:nth-of-type(2)",
+      "text": "Reutilização de conteúdo",
+      "visible": true
+    },
+    {
+      "kinds": [
+        "ai"
+      ],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > div:nth-of-type(5) > div:nth-of-type(1) > span:nth-of-type(1)",
+      "text": "Conteúdo gerado por IA",
+      "visible": true
+    },
+    {
+      "kinds": [],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > h2:nth-of-type(2)",
+      "text": "Capa do vídeo",
+      "visible": true
+    },
+    {
+      "kinds": [],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > div:nth-of-type(6) > button:nth-of-type(1)",
+      "text": "Editar capa",
+      "visible": true
+    },
+    {
+      "kinds": [],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > button:nth-of-type(2)",
+      "text": "Editar",
+      "visible": true
+    },
+    {
+      "kinds": [],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > button:nth-of-type(3)",
+      "text": "Sons",
+      "visible": true
+    },
+    {
+      "kinds": [],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > button:nth-of-type(4)",
+      "text": "Texto",
+      "visible": true
+    },
+    {
+      "kinds": [
+        "publish"
+      ],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > button:nth-of-type(5)",
+      "text": "Publicar",
+      "visible": true
+    },
+    {
+      "kinds": [],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > button:nth-of-type(6)",
+      "text": "Salvar rascunho",
+      "visible": true
+    },
+    {
+      "kinds": [],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > button:nth-of-type(7)",
+      "text": "Descartar",
+      "visible": true
+    },
+    {
+      "kinds": [],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > p:nth-of-type(3)",
+      "text": "Ainda não agendado.",
+      "visible": true
+    },
+    {
+      "kinds": [],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > div:nth-of-type(7) > span:nth-of-type(1)",
+      "text": "[redacted]",
+      "visible": true
+    },
+    {
+      "kinds": [],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > div:nth-of-type(7) > span:nth-of-type(2)",
+      "text": "[redacted]",
+      "visible": true
+    },
+    {
+      "kinds": [],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > button:nth-of-type(8)",
+      "text": "[redacted]",
+      "visible": true
+    }
+  ],
+  "limits": "Textos UI até 80 caracteres; identidade por marcadores/links de perfil e nome vizinho do @. Sem valores, cookies, screenshot, HTML bruto, iframe ou shadow DOM.",
+  "schedulingPresent": true,
+  "schema": "dramatika.tiktok.inspection/2",
+  "sections": [
+    {
+      "attributes": {},
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > h1:nth-of-type(1)",
+      "text": "TikTok Studio · envio SIMULADO",
+      "visible": true
+    },
+    {
+      "attributes": {},
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > h2:nth-of-type(1)",
+      "text": "Privacidade",
+      "visible": true
+    },
+    {
+      "attributes": {},
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > h2:nth-of-type(2)",
+      "text": "Capa do vídeo",
+      "visible": true
+    }
+  ],
+  "selectorVersion": "real-1",
+  "verifiedReal": true
+}

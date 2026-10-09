@@ -1,0 +1,375 @@
+{
+  "aiLabelPresent": true,
+  "controls": [
+    {
+      "attributes": {},
+      "disabled": false,
+      "kinds": [
+        "upload"
+      ],
+      "labels": [
+        "Upload video"
+      ],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > label:nth-of-type(1) > input:nth-of-type(1)",
+      "required": false,
+      "role": null,
+      "tag": "input",
+      "type": "file",
+      "visible": true
+    },
+    {
+      "attributes": {
+        "data-e2e": "video-caption",
+        "role": "textbox"
+      },
+      "disabled": false,
+      "kinds": [
+        "caption"
+      ],
+      "labels": [
+        "Description"
+      ],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > div:nth-of-type(1)",
+      "required": false,
+      "role": "textbox",
+      "tag": "div",
+      "type": null,
+      "visible": true
+    },
+    {
+      "attributes": {},
+      "disabled": false,
+      "kinds": [
+        "ai"
+      ],
+      "labels": [
+        "AI-generated content"
+      ],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > label:nth-of-type(3) > input:nth-of-type(1)",
+      "required": false,
+      "role": null,
+      "tag": "input",
+      "type": "checkbox",
+      "visible": true
+    },
+    {
+      "attributes": {},
+      "disabled": false,
+      "kinds": [
+        "schedule"
+      ],
+      "labels": [
+        "Schedule"
+      ],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > label:nth-of-type(4) > input:nth-of-type(1)",
+      "required": false,
+      "role": null,
+      "tag": "input",
+      "type": "radio",
+      "visible": true
+    },
+    {
+      "attributes": {},
+      "disabled": false,
+      "kinds": [
+        "date"
+      ],
+      "labels": [
+        "Schedule date"
+      ],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > label:nth-of-type(5) > input:nth-of-type(1)",
+      "required": false,
+      "role": null,
+      "tag": "input",
+      "type": "date",
+      "visible": true
+    },
+    {
+      "attributes": {},
+      "disabled": false,
+      "kinds": [
+        "time"
+      ],
+      "labels": [
+        "Schedule time"
+      ],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > label:nth-of-type(6) > input:nth-of-type(1)",
+      "required": false,
+      "role": null,
+      "tag": "input",
+      "type": "time",
+      "visible": true
+    },
+    {
+      "attributes": {
+        "aria-label": "Editar capa",
+        "data-e2e": "edit-cover"
+      },
+      "disabled": false,
+      "kinds": [],
+      "labels": [
+        "Editar capa"
+      ],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > button:nth-of-type(1)",
+      "required": false,
+      "role": null,
+      "tag": "button",
+      "type": "button",
+      "visible": true
+    },
+    {
+      "attributes": {
+        "aria-label": "Quem pode assistir",
+        "data-e2e": "privacy-selector"
+      },
+      "disabled": false,
+      "kinds": [],
+      "labels": [
+        "Quem pode assistir"
+      ],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > select:nth-of-type(1)",
+      "required": false,
+      "role": null,
+      "tag": "select",
+      "type": null,
+      "visible": true
+    },
+    {
+      "attributes": {},
+      "disabled": false,
+      "kinds": [
+        "schedule"
+      ],
+      "labels": [
+        "Schedule"
+      ],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > button:nth-of-type(2)",
+      "required": false,
+      "role": null,
+      "tag": "button",
+      "type": "button",
+      "visible": true
+    },
+    {
+      "attributes": {
+        "role": "status"
+      },
+      "disabled": false,
+      "kinds": [],
+      "labels": [],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > p:nth-of-type(4)",
+      "required": false,
+      "role": "status",
+      "tag": "p",
+      "type": null,
+      "visible": true
+    },
+    {
+      "attributes": {
+        "data-e2e": "user-info"
+      },
+      "disabled": false,
+      "kinds": [],
+      "labels": [],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > div:nth-of-type(2)",
+      "required": false,
+      "role": null,
+      "tag": "div",
+      "type": null,
+      "visible": true
+    },
+    {
+      "attributes": {
+        "aria-label": "Ajuda [redacted]",
+        "data-e2e": "item-[redacted]"
+      },
+      "disabled": false,
+      "kinds": [],
+      "labels": [
+        "Ajuda [redacted]",
+        "[redacted]"
+      ],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > button:nth-of-type(3)",
+      "required": false,
+      "role": null,
+      "tag": "button",
+      "type": null,
+      "visible": true
+    }
+  ],
+  "labels": [
+    {
+      "kinds": [],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > h1:nth-of-type(1)",
+      "text": "TikTok Studio · envio SIMULADO",
+      "visible": true
+    },
+    {
+      "kinds": [],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > p:nth-of-type(1)",
+      "text": "[redacted]",
+      "visible": true
+    },
+    {
+      "kinds": [],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > p:nth-of-type(2)",
+      "text": "[redacted]",
+      "visible": true
+    },
+    {
+      "kinds": [
+        "upload"
+      ],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > label:nth-of-type(1)",
+      "text": "Upload video",
+      "visible": true
+    },
+    {
+      "kinds": [],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > p:nth-of-type(3)",
+      "text": "Escolha um vídeo para abrir os campos do envio.",
+      "visible": true
+    },
+    {
+      "kinds": [
+        "caption"
+      ],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > h2:nth-of-type(1)",
+      "text": "Descrição",
+      "visible": true
+    },
+    {
+      "kinds": [
+        "caption"
+      ],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > label:nth-of-type(2)",
+      "text": "Description",
+      "visible": true
+    },
+    {
+      "kinds": [
+        "ai"
+      ],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > label:nth-of-type(3)",
+      "text": "AI-generated content",
+      "visible": true
+    },
+    {
+      "kinds": [
+        "schedule"
+      ],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > label:nth-of-type(4)",
+      "text": "Schedule",
+      "visible": true
+    },
+    {
+      "kinds": [
+        "date"
+      ],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > label:nth-of-type(5)",
+      "text": "Schedule date",
+      "visible": true
+    },
+    {
+      "kinds": [
+        "time"
+      ],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > label:nth-of-type(6)",
+      "text": "Schedule time",
+      "visible": true
+    },
+    {
+      "kinds": [],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > h2:nth-of-type(2)",
+      "text": "Capa do vídeo",
+      "visible": true
+    },
+    {
+      "kinds": [],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > button:nth-of-type(1)",
+      "text": "Editar capa",
+      "visible": true
+    },
+    {
+      "kinds": [],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > h2:nth-of-type(3)",
+      "text": "Privacidade",
+      "visible": true
+    },
+    {
+      "kinds": [],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > select:nth-of-type(1) > option:nth-of-type(1)",
+      "text": "Todos",
+      "visible": true
+    },
+    {
+      "kinds": [],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > select:nth-of-type(1) > option:nth-of-type(2)",
+      "text": "Somente eu",
+      "visible": true
+    },
+    {
+      "kinds": [
+        "schedule"
+      ],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > button:nth-of-type(2)",
+      "text": "Schedule",
+      "visible": true
+    },
+    {
+      "kinds": [],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > p:nth-of-type(4)",
+      "text": "Ainda não agendado.",
+      "visible": true
+    },
+    {
+      "kinds": [],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > div:nth-of-type(2) > span:nth-of-type(1)",
+      "text": "[redacted]",
+      "visible": true
+    },
+    {
+      "kinds": [],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > div:nth-of-type(2) > span:nth-of-type(2)",
+      "text": "[redacted]",
+      "visible": true
+    },
+    {
+      "kinds": [],
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > button:nth-of-type(3)",
+      "text": "[redacted]",
+      "visible": true
+    }
+  ],
+  "limits": "Textos UI até 80 caracteres; identidade por marcadores/links de perfil e nome vizinho do @. Sem valores, cookies, screenshot, HTML bruto, iframe ou shadow DOM.",
+  "schedulingPresent": true,
+  "schema": "dramatika.tiktok.inspection/2",
+  "sections": [
+    {
+      "attributes": {},
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > h1:nth-of-type(1)",
+      "text": "TikTok Studio · envio SIMULADO",
+      "visible": true
+    },
+    {
+      "attributes": {},
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > h2:nth-of-type(1)",
+      "text": "Descrição",
+      "visible": true
+    },
+    {
+      "attributes": {},
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > h2:nth-of-type(2)",
+      "text": "Capa do vídeo",
+      "visible": true
+    },
+    {
+      "attributes": {},
+      "path": "html:nth-of-type(1) > body:nth-of-type(1) > h2:nth-of-type(3)",
+      "text": "Privacidade",
+      "visible": true
+    }
+  ],
+  "selectorVersion": "hypothesis-2",
+  "verifiedReal": false
+}

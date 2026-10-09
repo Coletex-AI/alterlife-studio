@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>TikTok Studio · simulado</title><style>
+body { font: 16px system-ui; margin: 40px auto; max-width: 860px; color: #222; background: #fafafa; }
+label { display: block; margin: 16px 0; } textarea { display: block; width: 95%; height: 100px; } button { padding: 14px; }
+.notice { background: #ffeac1; padding: 16px; } #description { border: 1px solid #aaa; padding: 12px; min-height: 80px; }
+</style></head><body>
+<h1>TikTok Studio · envio SIMULADO</h1><p class="notice">Contêineres/rótulos baseados no retrato real 2. Editor interno e campos pós-Programar são hipóteses, não cópia do aplicativo. Nenhum envio externo.</p>
+<label>Carregar <input type="file" accept="video/mp4"></label>
+<div data-e2e="upload_status_container" hidden><span id="uploaded-name"></span><span id="uploaded-status"></span><button type="button">Substituir</button></div>
+<p>Escolha um vídeo para abrir os campos do envio.</p>
+<template id="upload-fields">
+<div data-e2e="caption_container"><div><span data-i18n="description">Descrição</span></div>
+<div><div role="combobox"><div id="description" contenteditable="true"></div></div>
+<button type="button" data-i18n="hashtags">Hashtags</button><button type="button" data-i18n="mention">Mencionar</button></div></div>
+<div data-e2e="schedule_container"><span data-i18n="when">Quando publicar</span>
+<label><span><input id="now" type="radio" name="mode" checked></span><span data-i18n="now">Agora</span></label>
+<label><span><input id="schedule" type="radio" name="mode"></span><span data-i18n="schedule">Programar</span></label>
+<template id="schedule-fields"><label><span data-i18n="date">Data</span><input id="schedule-date" type="text" placeholder="DD/MM/AAAA"></label><label><span data-i18n="time">Hora</span><input id="schedule-time" type="text" placeholder="HH:mm"></label></template></div>
+<h2>Privacidade</h2><div data-e2e="video_visibility_container"><select aria-label="Quem pode assistir"><option>Todos</option><option>Somente eu</option></select></div>
+<button id="expand" type="button" data-i18n="expand">Exibir mais</button>
+<div id="more-settings" hidden><label><input type="checkbox">Comentário</label><label><input type="checkbox" disabled>Reutilização de conteúdo</label>
+<div data-e2e="aigc_container"><span data-i18n="ai">Conteúdo gerado por IA</span><div><div><input id="ai" type="checkbox" role="switch" style="display:none"></div></div></div></div>
+<h2>Capa do vídeo</h2><div data-e2e="cover_container"><button type="button" aria-label="Editar capa" data-e2e="edit-cover">Editar capa</button></div>
+<input placeholder="Buscar locais" role="input">
+<button type="button">Editar</button><button type="button">Sons</button><button type="button">Texto</button>
+<button id="final" data-e2e="post_video_button" type="button" role="button" data-i18n="publish">Publicar</button>
+<button data-e2e="save_draft_button" type="button" data-i18n="draft">Salvar rascunho</button><button data-e2e="discard_post_button" type="button" data-i18n="discard">Descartar</button>
+<p id="result" role="status">Ainda não agendado.</p>
+</template>
+<script src="tiktok-simulado.js"></script>
+</body></html>

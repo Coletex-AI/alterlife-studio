@@ -1,0 +1,30 @@
+{
+  "browser": "154.0.8037.98",
+  "extensionLoaded": "hlkheelgdacmpfigkalkdmnnlpbbhemh",
+  "port": 64687,
+  "browserName": "chrome",
+  "beforeUploadFieldsAbsent": true,
+  "interfaceTextPreserved": true,
+  "numberedDownloads": [
+    2,
+    3,
+    4
+  ],
+  "sequenceSurvivesPanelReload": true,
+  "agenda": false,
+  "inspectionReadOnly": true,
+  "privateValuesOmitted": true,
+  "actualDownload": true,
+  "fieldsVerified": true,
+  "file": {
+    "name": "dramatika-publicacao.mp4",
+    "size": 2261,
+    "type": "video/mp4"
+  },
+  "publicationClicksByExtension": 0,
+  "humanClicksSimulatedByTest": 0,
+  "changedTimeRejected": true,
+  "slot": null,
+  "pageErrors": [],
+  "blockedNetworkRequests": []
+}

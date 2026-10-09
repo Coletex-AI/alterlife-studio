@@ -351,3 +351,39 @@ def test_importa_capa_minuto_segundo_e_fonte_final_quando_indica_edicao_pro(db, 
     assert post.draft.cover_seconds == 67
     Path(post.file.path).unlink()
     assert service.get_publication(db, store, post.project_id).file.path.endswith("master.mp4")
+
+
+def test_download_pronto_revision_hash_e_sem_escrita(settings, db, store, publication):
+    p = publication[3]
+    client = TestClient(create_app(settings), base_url="http://127.0.0.1")
+    route = f"/api/projects/{p.project_id}/publicacao/arquivo"
+    response = client.get(route, params={"expected_revision": p.revision})
+    assert response.status_code == 422
+    assert response.json()["detail"]["code"] == "publication_not_ready"
+    ready = service.mark_ready(db, store, p.project_id, p.revision, "Pessoa", "human")
+    response = client.get(route, params={"expected_revision": ready.revision})
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "video/mp4"
+    assert response.content == Path(ready.file.path).read_bytes()
+    assert response.headers["cache-control"] == "no-store"
+    assert service.get_publication(db, store, p.project_id) == ready
+    assert client.get(route, params={"expected_revision": p.revision}).status_code == 409
+    Path(ready.file.path).write_bytes(b"MP4 trocado depois da conferencia humana")
+    response = client.get(route, params={"expected_revision": ready.revision})
+    assert response.status_code == 422
+    assert response.json()["detail"]["code"] == "file_changed"
+    Path(ready.file.path).unlink()
+    response = client.get(route, params={"expected_revision": ready.revision})
+    assert response.status_code == 422
+    assert response.json()["detail"]["code"] == "file_missing"
+
+
+def test_download_sem_ficha_ou_revisao_e_origem_extensao(settings):
+    client = TestClient(create_app(settings), base_url="http://127.0.0.1")
+    route = "/api/projects/inexistente/publicacao/arquivo"
+    assert client.get(route, params={"expected_revision": 1}).status_code == 404
+    assert client.get(route).status_code == 422
+    assert client.get(route, params={"expected_revision": 0}).status_code == 422
+    assert client.get(
+        route, params={"expected_revision": 1}, headers={"Origin": "chrome-extension://" + "a" * 32}
+    ).status_code == 403

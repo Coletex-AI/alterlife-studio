@@ -21,9 +21,12 @@ from ..domain.publicacao import (
 from ..storage.database import Database
 from ..storage.media import MediaStore
 from . import agenda, service
+from .download import register_download_route
 
 
 def register_publication_routes(app: FastAPI, settings: Settings, db: Database, store: MediaStore) -> None:
+    register_download_route(app, db, store)
+
     @app.get(
         "/api/publicacao",
         tags=["publicação"],
