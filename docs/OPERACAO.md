@@ -617,6 +617,10 @@ Com o roteiro autoral aprovado e as referências da Biblioteca prontas, registre
 o teto de créditos e o projeto/conta do Flow. Execute `python -m alterlife.routine episodio <projeto> --ate edicao
 --url <instancia-autorizada> --agente <operador>`. `--ate` aceita `roteiro`, `objetos`, `quadros`, `identidade`,
 `videos`, `revisao`, `final` e `edicao`; repetir retoma o que existe, inclusive após fechar a CLI.
+Toda imagem no Flow é **×1** (quadro A, objeto e referência), por decisão de Coletex em 09/10/2026.
+O único candidato aprovado segue; rejeitado fica sem `selected_frame` e exige `refazer Cxx --motivo …
+--prompt-patch …`, revisão do patch e um novo envio ×1. Filas novas recusam ×2/×3/×4; filas antigas
+continuam legíveis como histórico, mas não podem enviar nessa quantidade.
 
 As três paradas normais são **quadros A**, **vídeos** e **pronto para postar**. A primeira exige seleção e
 conferência de identidade por personagem, comparando começo e fim. A segunda exige seleção, folha densa de

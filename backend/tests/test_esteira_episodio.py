@@ -140,10 +140,10 @@ def finish_setup(client, settings, db, store, tmp_path, project):
 def approve_results(client, state, image=True):
     for scene in state["scenes"].values():
         ids = scene["frame" if image else "video"]
-        for i, rid in enumerate(ids):
+        for rid in ids:
             result = client.get(f"/api/projects/{state['project_id']}/flow/results").json()
             result = next(r for r in result if r["id"] == rid)
-            body = {"expected_revision": result["revision"], "decision": "provisional" if i == 0 else "rejected", "replace": True, "note": "Revisor: identidade e estado inicial conferidos; ensaio"}
+            body = {"expected_revision": result["revision"], "decision": "provisional", "replace": True, "note": "Revisor: identidade e estado inicial conferidos; ensaio"}
             if image:
                 body["identity"] = identidade_ok(client, rid)
             r = client.post(f"/api/flow-results/{rid}/decision", json=body)
@@ -178,8 +178,9 @@ def test_retomada_nao_gera_e_nunca_aprova(settings, db, store, tmp_path):
     again = run()
     assert again["waiting"]["gate"] == "quadros" and provider.images == 2
     approve_results(client, state)
-    state = run()
-    decide_gate(client, state, "quadros")
+    state = client.get(f"/api/projects/{project}/episode").json()
+    state = decide_gate(client, state, "quadros")
+    assert all(s["selected_frame"] == s["frame"][0] for s in state["scenes"].values())
     state = run("videos")
     assert state["waiting"] is None and provider.videos == 2, state["waiting"]
     assert state["credits"]["spent"] == 14  # duas tentativas de 4 s, 7 créditos cada, conforme a fila conferida
@@ -190,6 +191,14 @@ def test_refacao_preserva_outras_cenas_e_repeticao_do_pedido(settings, db, store
     client, provider, run, project = setup_episode(settings, db, store, tmp_path)
     state = run()
     other = state["scenes"]["C02"]["frame"]
+    rid = state["scenes"]["C01"]["frame"][0]
+    result = next(r for r in client.get(f"/api/projects/{project}/flow/results").json() if r["id"] == rid)
+    r = client.post(f"/api/flow-results/{rid}/decision", json={"expected_revision": result["revision"], "decision": "rejected", "note": "Estado final indevido"})
+    assert r.status_code == 200, r.text
+    state = run()
+    assert state["waiting"]["code"] == "quadro_rejeitado"
+    assert state["scenes"]["C01"]["selected_frame"] is None and provider.images == 2
+    assert state["scenes"]["C01"]["frame"] == [rid]
     body = {"expected_revision": state["revision"], "scene": "C01", "reason": "estado final indevido", "prompt_patch": "Antes da ação: caixa fechada."}
     r = client.post(f"/api/projects/{project}/episode/redo", json=body)
     assert r.status_code == 200, r.text
@@ -203,6 +212,11 @@ def test_refacao_preserva_outras_cenas_e_repeticao_do_pedido(settings, db, store
     state = run()
     assert state["waiting"]["gate"] == "quadros", state["waiting"]
     assert provider.images == 3 and state["scenes"]["C02"]["frame"] == other
+    assert len(state["scenes"]["C01"]["frame"]) == 1
+    assert state["scenes"]["C01"]["frame"] != [rid]
+    approve_results(client, state)
+    state = run()
+    assert state["scenes"]["C01"]["selected_frame"] == state["scenes"]["C01"]["frame"][0]
     assert state["redos"][0]["reason"] == "estado final indevido"
 
 

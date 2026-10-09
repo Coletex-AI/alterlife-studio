@@ -46,7 +46,7 @@ class EpisodeScene(SceneRoutine):
 
     def _expected(self) -> dict:
         if self.image:
-            return {"mode": "Imagem", "aspect": "9:16", "count": 2, "model": "Nano Banana Pro", "cost_credits": 0}
+            return {"mode": "Imagem", "aspect": "9:16", "count": 1, "model": "Nano Banana Pro", "cost_credits": 0}
         return super()._expected()
     def _our_item(self, run: dict) -> dict:
         item = super()._our_item(run)
@@ -98,7 +98,7 @@ class EpisodeScene(SceneRoutine):
         item = self._our_item(run)
         attempt = next((a for a in item["attempts"] if a["id"] == self.state.get("attempt_id")), None)
         ids = [r["result_id"] for r in (attempt or {}).get("results", []) if r.get("result_id")]
-        if len(ids) != (2 if self.image else 1):
+        if len(ids) != 1:
             raise RoutineStop("item_nao_voltou", "Resultado incompleto: procure a mesma tentativa na fila; não reenvie.", run_id=run["id"], attempt_id=self.state.get("attempt_id"), results=ids)
         self._save(result_ids=ids)
         return ids
@@ -125,7 +125,7 @@ class EpisodeRoutine:
         for scene in self.state["scenes"].values():
             candidates = scene.get("frame" if kind == "quadros" else "video") or []
             approved = [r for r in candidates if results.get(r, {}).get("status") == "approved"]
-            scene["selected_frame" if kind == "quadros" else "selected_video"] = approved[0] if len(approved) == 1 else (candidates[0] if candidates else None)
+            scene["selected_frame" if kind == "quadros" else "selected_video"] = approved[0] if len(approved) == 1 else None
 
     def gate(self, key: str) -> bool:
         if key != "postar":
@@ -149,6 +149,12 @@ class EpisodeRoutine:
                 if valid:
                     return True
         extra = {}
+        if key == "quadros":
+            results = {r["id"]: r for r in self.api.results(self.project_id)}
+            rejected = [code for code, scene in self.state["scenes"].items() if any(results.get(r, {}).get("status") == "rejected" for r in scene.get("frame", [])) and not scene.get("selected_frame")]
+            if rejected:
+                self.stop("quadro_rejeitado", "Quadro A rejeitado: " + ", ".join(rejected) + ". Use episodio <projeto> refazer Cxx --motivo … --prompt-patch …; revise o patch e retome para gerar uma imagem.", gate=key, scenes=rejected)
+                return False
         if key == "videos":
             timeline = self.api.get(self.path + "/timeline")
             extra = {"junctions": timeline["new_junctions"], "blockers": timeline["final_blockers"]}

@@ -11,7 +11,9 @@ registrados; recusa/falha pausa sem reenviar; tempo esgotado fica incerto; item 
 from __future__ import annotations
 
 import hashlib
+import json
 
+import pytest
 from fastapi.testclient import TestClient
 
 from alterlife.api.app import create_app
@@ -30,7 +32,7 @@ from test_fila_flow import BASE, FLOW_PROJECT, FakeExtension
 from test_prompts import _entidade, piloto  # noqa: F401 - fixture
 
 ART = "Animação 3D cinematográfica."
-GOOD = {"mode": "Imagem", "aspect": "9:16", "count": 2, "model": "Nano Banana Pro"}
+GOOD = {"mode": "Imagem", "aspect": "9:16", "count": 1, "model": "Nano Banana Pro"}
 
 
 def _approved_reference(db, store, project, entity, color) -> str:
@@ -533,3 +535,23 @@ def test_nota_no_item_de_fila_encerrada_nao_envia_e_fica_no_historico(settings, 
         note in (h.get("summary") or "")
         for h in (history if isinstance(history, list) else history.get("items", []))
     )
+
+
+@pytest.mark.parametrize("source", ["asset", "scene_image"])
+@pytest.mark.parametrize("count", [2, 3, 4])
+def test_imagens_multiplas_nao_criam_fila(settings, db, store, piloto, source, count):  # noqa: F811
+    client, ext, export, _ = _setup(settings, db, store, piloto)
+    r = client.post(f"/api/projects/{piloto}/fila-pacote", json={"export_id": export["id"], "item_codes": ["R01"], "source": source, "expected": {**GOOD, "count": count}})
+    assert r.status_code == 422
+    assert client.get(f"/api/projects/{piloto}/fila-pacote").json() is None
+
+
+def test_fila_antiga_x2_nao_pode_ser_confirmada(settings, db, store, piloto):  # noqa: F811
+    client, ext, export, _ = _setup(settings, db, store, piloto)
+    run = _create(client, piloto, export)
+    old = {**GOOD, "count": 2}
+    with db.transaction() as conn:
+        conn.execute("UPDATE asset_runs SET expected_settings_json = ? WHERE id = ?", (json.dumps(old), run["id"]))
+    run = _probe(ext, run, settings_seen=old)
+    assert _start(client, run).status_code == 422
+    assert client.get(f"/api/projects/{piloto}/fila-pacote").json()["status"] == "ready"

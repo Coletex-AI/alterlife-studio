@@ -128,9 +128,17 @@ def checkpoint(db, store, project_id: str, body: Checkpoint, actor: str) -> dict
     return view(db, store, project_id)
 
 
-def _targets(state: dict, gate: str) -> list[str]:
+def _targets(state: dict, gate: str) -> list[str | None]:
     key = "selected_frame" if gate == "quadros" else "selected_video"
-    return [s.get(key) for s in state["scenes"].values()]
+    candidates_key = "frame" if gate == "quadros" else "video"
+    targets = []
+    for scene in state["scenes"].values():
+        target = scene.get(key)
+        candidates = scene.get(candidates_key, [])
+        if target is None and len(candidates) == 1:
+            target = candidates[0]
+        targets.append(target)
+    return targets
 
 
 def decide(db, store, project_id: str, body: EpisodeDecision, actor: str, kind: str) -> dict:
@@ -176,6 +184,10 @@ def decide(db, store, project_id: str, body: EpisodeDecision, actor: str, kind: 
     with db.transaction() as conn:
         state = _load(conn, project_id)
         _check(state, body.expected_revision)
+        if body.gate != "postar":
+            key = "selected_frame" if body.gate == "quadros" else "selected_video"
+            for scene, target in zip(state["scenes"].values(), targets, strict=True):
+                scene[key] = target  # só depois da aprovação/identidade atual ter sido validada
         state["decisions"][body.gate] = {"actor": actor, "actor_kind": kind, "note": body.note, "targets": targets}
         if timeline is not None:
             state["decisions"][body.gate].update(timeline_sha256=timeline.timeline_sha256, snapshot=timeline.snapshots["adaptation"], acknowledged_junctions=body.acknowledged_junctions)
