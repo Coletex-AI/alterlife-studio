@@ -84,7 +84,7 @@ def test_migration_41_42_preserves_data(tmp_path):
     from alterlife.projects.service import create_project
 
     create_project(db, ProjectCreate(name="Preservado"), "Teste")
-    db = Database(db.path)
+    db = Database(db.path, available_migrations()[:42])  # só a 0042; a sequência v41 → v43 está em test_publicacao_agenda
     report = db.migrate(tmp_path / "backups")
     assert (report.from_version, report.to_version) == (41, 42)
     assert report.backup_path.is_file()

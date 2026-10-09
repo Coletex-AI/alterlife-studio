@@ -1,7 +1,7 @@
-import { Copy, FolderOpen, Megaphone } from "lucide-react";
+import { CalendarDays, Copy, FolderOpen, Megaphone } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { api, errorMessage } from "../../api/client";
-import type { PublicationDraft, PublicationReadingBody, PublicationSuggestion, PublicationView } from "../../api/types";
+import type { PublicationAgenda, PublicationDraft, PublicationReadingBody, PublicationSuggestion, PublicationView } from "../../api/types";
 import { useConfirm, useToast } from "../../components/feedback";
 import { ProjectNav } from "../../components/ProjectNav";
 import { Button, Callout, Section, cx } from "../../components/ui";
@@ -13,9 +13,13 @@ const number = (value: number | null | undefined) => value == null ? "não infor
 const postTime = (value: string) => new Date(value).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" });
 const dateToday = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
 const inputPostTime = (value: string | null) => value ? new Date(new Date(value).getTime() - 3 * 3600000).toISOString().slice(0, 16) : "";
+const SLOT_STATE = { planejado: "Planejado", agendado: "Agendado no TikTok Studio", cancelado: "Cancelado" } as const;
+const dayMonth = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 
 export function PublicationPage({ projectId }: { projectId?: string }) {
   const queue = useResource(api.publicationQueue, "publication-queue");
+  const agenda = useResource(api.publicationAgenda, "publication-agenda");
+  const reloadAll = async () => { await Promise.all([queue.reload(), agenda.reload()]); };
   const reviewer = useResource(api.reviewer, "publication-reviewer");
   const projects = useResource(api.listProjects, "publication-projects");
   const { navigate } = useNavigation();
@@ -24,9 +28,10 @@ export function PublicationPage({ projectId }: { projectId?: string }) {
   const existing = new Set(queue.data?.series.flatMap((s) => s.episodes.map((p) => p.project_id)) ?? []);
 
   return <div className="page publication-page">
-    <header className="page-header"><div><h1>Publicação</h1><p className="page-header__lead">Um episódio por dia, na ordem da série. Prepare a ficha, poste manualmente e registre os números do TikTok Studio. Nada é enviado pelo Estúdio.</p></div><Button disabled={queue.loading} onClick={() => void queue.reload()}>Atualizar fila</Button></header>
+    <header className="page-header"><div><h1>Publicação</h1><p className="page-header__lead">Um episódio por dia, na ordem da série. Prepare a ficha, agende no TikTok Studio e registre os números. Nada é enviado pelo Estúdio.</p></div><Button disabled={queue.loading || agenda.loading} onClick={() => void reloadAll()}>Atualizar fila</Button></header>
     {projectId && <ProjectNav projectId={projectId} area="publicacao" />}
     {queue.error ? <Callout tone="error" role="alert">{errorMessage(queue.error)}</Callout> : !queue.data ? <p role="status">Carregando publicação…</p> : <>
+      <WeekAgenda agenda={agenda.data} error={agenda.error} projectId={projectId} onChanged={reloadAll} />
       <Section title="Meta da conta" hint="Leituras manuais; vídeos com mais de 1 minuto. Não é confirmação de elegibilidade.">
         <div className="publication-goals">
           <div><strong>{number(queue.data.goal.followers)} / 10.000</strong><p>Seguidores{queue.data.goal.followers_date ? ` · leitura de ${queue.data.goal.followers_date}` : " · falta leitura"}</p></div>
@@ -52,12 +57,98 @@ export function PublicationPage({ projectId }: { projectId?: string }) {
         </aside>
         <main aria-label="Ficha de publicação">
           {!projectId ? <Section title="Escolha um episódio"><p>A fila mostra o próximo, os arquivos, a legenda e o histórico, sem abrir o TikTok.</p></Section> : post ?
-            <PublicationEditor key={`${post.project_id}:${post.revision}`} projectId={projectId} post={post} human={reviewer.data?.kind === "human" && reviewer.confirmed} onSaved={queue.reload} /> :
-            <NewPublication key={projectId} projectId={projectId} human={reviewer.data?.kind === "human" && reviewer.confirmed} onSaved={queue.reload} />}
+            <PublicationEditor key={`${post.project_id}:${post.revision}`} projectId={projectId} post={post} human={reviewer.data?.kind === "human" && reviewer.confirmed} onSaved={reloadAll} /> :
+            <NewPublication key={projectId} projectId={projectId} human={reviewer.data?.kind === "human" && reviewer.confirmed} onSaved={reloadAll} />}
         </main>
       </div>
     </>}
   </div>;
+}
+
+function WeekAgenda({ agenda, error, projectId, onChanged }: { agenda: PublicationAgenda | null; error: unknown; projectId?: string; onChanged: () => Promise<void> }) {
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+  const toast = useToast();
+  async function fill() {
+    setBusy(true); setFailure(null);
+    try { await api.fillPublicationAgenda(); toast("Vagas planejadas. Agende no TikTok Studio e confirme na ficha.", "success"); await onChanged(); }
+    catch (problem) { setFailure(errorMessage(problem)); }
+    finally { setBusy(false); }
+  }
+  const covered = agenda ? agenda.days.filter((day) => day.covered).length : 0;
+  return <Section title="Próximos 7 dias" icon={CalendarDays} hint="Uma vaga por dia, em horário de Brasília. Planejado é proposta; agendado é você confirmando que agendou no TikTok Studio. Nada é enviado pelo Estúdio."
+    actions={<Button disabled={busy || !agenda} onClick={() => void fill()}>Preencher a semana</Button>}>
+    {error ? <Callout tone="error" role="alert">{errorMessage(error)}</Callout> : !agenda ? <p role="status">Carregando agenda…</p> : <>
+      <div className="publication-goals">
+        <div><strong>{agenda.streak_days} {agenda.streak_days === 1 ? "dia seguido" : "dias seguidos"}</strong><p>com post{agenda.streak_last_day ? ` · até ${dayMonth(agenda.streak_last_day)}` : ""}</p></div>
+        <div><strong>{covered} de 7 dias cobertos</strong><p>{agenda.covered_until ? `Sem buraco até ${dayMonth(agenda.covered_until)}` : "Hoje ainda sem post nem vaga pronta"}</p></div>
+      </div>
+      {failure && <Callout tone="error" role="alert">{failure}</Callout>}
+      {agenda.warnings.map((warning, i) => <Callout key={i} tone="warning">{warning}</Callout>)}
+      <ol className="publication-week" aria-label="Agenda dos próximos 7 dias">{agenda.days.map((day) =>
+        <li key={day.day} className={cx("publication-day", !day.covered && "publication-day--open", day.day === agenda.today && "publication-day--today")}>
+          <h3>{day.day === agenda.today ? "Hoje" : new Date(`${day.day}T12:00:00-03:00`).toLocaleDateString("pt-BR", { weekday: "short", timeZone: "America/Sao_Paulo" }).replace(".", "")} · {dayMonth(day.day)}</h3>
+          {day.posts.map((p) => <p key={p.project_id} className="publication-day__posted">Postado · Ep. {p.episode}<small>{p.series}</small></p>)}
+          {day.slots.filter((slot) => !day.posts.some((p) => p.project_id === slot.project_id)).map((slot) => <p key={slot.project_id}>
+            <NavLink to={paths.publication(slot.project_id)} current={projectId === slot.project_id}>Ep. {slot.episode} · {slot.planned_time}</NavLink>
+            <small>{slot.series}</small>
+            <span className={cx("publication-slot-state", `publication-slot-state--${slot.state}`)}>{slot.publication_status === "postado" ? "Postado" : SLOT_STATE[slot.state]}</span>
+            {slot.publication_status === "rascunho" && <small>ficha em rascunho</small>}
+          </p>)}
+          {!day.posts.length && !day.slots.length && <p className="publication-day__free">Livre</p>}
+        </li>)}</ol>
+    </>}
+  </Section>;
+}
+
+function SlotPanel({ post, human, onSaved }: { post: PublicationView; human: boolean; onSaved: () => Promise<void> }) {
+  const slot = post.slot && post.slot.state !== "cancelado" ? post.slot : null;
+  const [day, setDay] = useState(slot?.planned_date ?? "");
+  const [time, setTime] = useState(slot?.planned_time ?? post.draft.suggested_time);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const confirm = useConfirm();
+  const toast = useToast();
+  const revision = post.slot?.revision ?? 0;
+  const scheduled = slot?.state === "agendado";
+  const editable = post.status !== "postado" && (human || !scheduled);
+  const unchanged = !!slot && day === slot.planned_date && time === slot.planned_time;
+  async function run(action: () => Promise<unknown>, message: string) {
+    setBusy(true); setError(null);
+    try { await action(); toast(message, "success"); await onSaved(); }
+    catch (failure) { setError(errorMessage(failure)); }
+    finally { setBusy(false); }
+  }
+  async function plan(event: FormEvent) {
+    event.preventDefault();
+    if (scheduled && !(await confirm({ title: "Replanejar a vaga agendada?", body: "A vaga volta para planejada. Mude também o agendamento no TikTok Studio e confirme de novo aqui.", confirmLabel: "Replanejar", tone: "danger" }))) return;
+    await run(() => api.planPublicationSlot(post.project_id, revision, day, time), scheduled ? "Vaga replanejada. Ajuste o TikTok Studio e confirme de novo." : "Vaga planejada.");
+  }
+  async function schedule() {
+    if (!slot) return;
+    if (await confirm({ title: "Agendou no TikTok Studio?", body: `Confirme que o Ep. ${post.draft.episode} está agendado no TikTok Studio para ${dayMonth(slot.planned_date)} às ${slot.planned_time}, com o arquivo e a legenda desta ficha. O Estúdio não envia nada.`, confirmLabel: "Agendei no TikTok Studio", tone: "approve" }))
+      await run(() => api.schedulePublicationSlot(post.project_id, revision), "Agendamento registrado. Depois do post, cole a URL aqui.");
+  }
+  async function cancel() {
+    if (scheduled && !(await confirm({ title: "Cancelar a vaga agendada?", body: "Cancele também o agendamento no TikTok Studio, senão o post sai mesmo assim.", confirmLabel: "Cancelar a vaga", tone: "danger" }))) return;
+    await run(() => api.cancelPublicationSlot(post.project_id, revision), "Vaga cancelada.");
+  }
+  return <form onSubmit={(event) => void plan(event)} className="publication-post" aria-label="Vaga na agenda">
+    <h3>Vaga na agenda</h3>
+    {error && <Callout tone="error" role="alert">{error}</Callout>}
+    <p>{slot ? `${SLOT_STATE[slot.state]} · ${dayMonth(slot.planned_date)} às ${slot.planned_time} · planejado por ${slot.planned_by}${slot.planned_kind === "agent" ? " (agente)" : ""}${slot.scheduled_by ? ` · agendado por ${slot.scheduled_by}` : ""}` : "Sem vaga na agenda."}</p>
+    {scheduled && post.status !== "postado" && <p className="field__hint">{human ? "Para editar a ficha, cancele a vaga e o agendamento no TikTok Studio." : "Vaga agendada pela pessoa: só ela replaneja ou cancela."}</p>}
+    {post.status !== "postado" && <fieldset disabled={busy || !editable} className="publication-fields">
+      <div className="field-row"><label className="field"><span className="field__label">Data da vaga (Brasília)</span><input required type="date" value={day} onChange={(e) => setDay(e.target.value)} /></label>
+        <label className="field"><span className="field__label">Hora da vaga (Brasília)</span><input required type="time" value={time} onChange={(e) => setTime(e.target.value)} /></label></div>
+      <div className="publication-actions">
+        <Button type="submit" disabled={!day || !time || unchanged}>{slot ? "Replanejar a vaga" : "Planejar a vaga"}</Button>
+        {human && slot?.state === "planejado" && <Button variant="approve" disabled={post.status !== "pronto_para_postar"} onClick={() => void schedule()}>Agendei no TikTok Studio (humano)</Button>}
+        {slot && <Button variant="ghost" onClick={() => void cancel()}>Cancelar a vaga</Button>}
+      </div>
+      {human && slot?.state === "planejado" && post.status !== "pronto_para_postar" && <p className="field__hint">Marque a ficha como pronta para postar antes de agendar.</p>}
+    </fieldset>}
+  </form>;
 }
 
 function NewPublication({ projectId, human, onSaved }: { projectId: string; human: boolean; onSaved: () => Promise<void> }) {
@@ -81,7 +172,7 @@ function PublicationEditor({ projectId, post, suggestion, human, onSaved }: { pr
   useLeaveGuard(dirty || metadataDirty || readingDirty);
   const confirm = useConfirm();
   const toast = useToast();
-  const locked = post?.status === "postado" || (post?.status === "pronto_para_postar" && !human);
+  const locked = post?.status === "postado" || (post?.status === "pronto_para_postar" && !human) || post?.slot?.state === "agendado";
   const file = post?.file ?? suggestion?.file;
   const revision = post?.revision ?? 0;
 
@@ -137,6 +228,7 @@ function PublicationEditor({ projectId, post, suggestion, human, onSaved }: { pr
       {dirty && <p className="field__hint">Salve as alterações antes de marcar pronto.</p>}
       {post?.ready_by && <p>Conferido por {post.ready_by}{post.ready_at ? ` · ${postTime(post.ready_at)} (Brasília)` : ""}.</p>}
       {post?.posted_at && <p>Postado em {postTime(post.posted_at)} (Brasília) · {post.posted_url ? <a href={post.posted_url} target="_blank" rel="noreferrer">Abrir post no TikTok</a> : "URL ainda não informada"}</p>}
+      {post && <SlotPanel key={post.slot?.revision ?? 0} post={post} human={human} onSaved={onSaved} />}
       {human && post && post.status !== "rascunho" && <form onSubmit={posted} className="publication-post">
         <h3>{post.status === "postado" ? "Completar/corrigir registro" : "Já publicou manualmente?"}</h3>
         <fieldset disabled={busy} className="publication-fields"><label className="field"><span className="field__label">URL do post</span><input required type="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://www.tiktok.com/@conta/video/…" /></label>

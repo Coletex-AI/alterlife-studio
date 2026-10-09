@@ -18,6 +18,8 @@ import type {
   PublicationQueue,
   PublicationSuggestion,
   PublicationReadingBody,
+  PublicationAgenda,
+  PublicationSlot,
   AdaptationOverview,
   AuthoredScriptProposeBody,
   AuthoredScriptView,
@@ -275,6 +277,15 @@ export const api = {
     request<PublicationView>("POST", `/api/projects/${enc(id)}/publicacao/leituras`, body),
   openPublicationFolder: (id: string) =>
     request<{ folder: string }>("POST", `/api/projects/${enc(id)}/publicacao/pasta`),
+  // Agenda da semana (T36-R1): vagas por dia; “agendado” = a pessoa agendou no TikTok Studio. Nada é enviado.
+  publicationAgenda: () => request<PublicationAgenda>("GET", "/api/publicacao/agenda"),
+  fillPublicationAgenda: () => request<PublicationAgenda>("POST", "/api/publicacao/agenda/preencher", {}),
+  planPublicationSlot: (id: string, revision: number, plannedDate: string, plannedTime: string) =>
+    request<PublicationSlot>("PUT", `/api/projects/${enc(id)}/publicacao/vaga`, { expected_revision: revision, planned_date: plannedDate, planned_time: plannedTime }),
+  schedulePublicationSlot: (id: string, revision: number) =>
+    request<PublicationSlot>("POST", `/api/projects/${enc(id)}/publicacao/vaga/agendado`, { expected_revision: revision }),
+  cancelPublicationSlot: (id: string, revision: number) =>
+    request<PublicationSlot>("POST", `/api/projects/${enc(id)}/publicacao/vaga/cancelar`, { expected_revision: revision }),
 
   listProjects: () => request<ProjectSummary[]>("GET", "/api/projects"),
   createProject: (data: { name: string; language: string; aspect_ratio: string }) =>

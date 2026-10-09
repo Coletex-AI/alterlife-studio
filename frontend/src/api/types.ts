@@ -3956,6 +3956,43 @@ export interface PublicationView {
   updated_at: string;
   readings: PublicationReading[];
   warnings: string[];
+  /** Vaga da ficha na agenda (T36-R1); ausente se nunca foi planejada. */
+  slot?: PublicationSlot | null;
+}
+export type PublicationSlotState = "planejado" | "agendado" | "cancelado";
+export interface PublicationSlot {
+  project_id: string;
+  project_name: string;
+  series: string;
+  episode: number;
+  channel: "tiktok_studio";
+  planned_date: string;
+  planned_time: string;
+  state: PublicationSlotState;
+  revision: number;
+  planned_by: string;
+  planned_kind: "human" | "agent";
+  scheduled_by: string | null;
+  scheduled_at: string | null;
+  publication_status: PublicationView["status"];
+  posted_at: string | null;
+  updated_at: string;
+}
+export interface PublicationAgendaDay {
+  day: string;
+  slots: PublicationSlot[];
+  posts: { project_id: string; project_name: string; series: string; episode: number; posted_at: string; posted_url: string | null }[];
+  covered: boolean;
+}
+export interface PublicationAgenda {
+  today: string;
+  days: PublicationAgendaDay[];
+  streak_days: number;
+  streak_last_day: string | null;
+  covered_until: string | null;
+  missing_days: number;
+  ready_without_slot: number;
+  warnings: string[];
 }
 export interface PublicationSuggestion {
   draft: PublicationDraft;

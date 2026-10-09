@@ -24,6 +24,7 @@ from ..domain.publicacao import (
     ReadingCreate,
     ReadingView,
     SeriesQueue,
+    SlotView,
 )
 from ..request_agent import current_agent
 from ..storage.database import Database, utc_now
@@ -57,6 +58,31 @@ def _row(conn: sqlite3.Connection, project_id: str) -> sqlite3.Row:
     if row is None:
         raise NotFound("Este projeto ainda não tem ficha de publicação.")
     return row
+
+
+def slot_row(conn: sqlite3.Connection, project_id: str) -> sqlite3.Row | None:
+    return conn.execute("SELECT * FROM publication_slots WHERE project_id = ?", (project_id,)).fetchone()
+
+
+def slot_view(conn: sqlite3.Connection, slot: sqlite3.Row, publication: sqlite3.Row) -> SlotView:
+    return SlotView(
+        project_id=slot["project_id"],
+        project_name=project_row(conn, slot["project_id"])["name"],
+        series=publication["series"],
+        episode=publication["episode"],
+        channel=slot["channel"],
+        planned_date=date.fromisoformat(slot["planned_date"]),
+        planned_time=slot["planned_time"],
+        state=slot["state"],
+        revision=slot["revision"],
+        planned_by=slot["planned_by"],
+        planned_kind=slot["planned_kind"],
+        scheduled_by=slot["scheduled_by"],
+        scheduled_at=slot["scheduled_at"],
+        publication_status=publication["status"],
+        posted_at=publication["posted_at"],
+        updated_at=slot["updated_at"],
+    )
 
 
 def _revision(row: sqlite3.Row | None, expected: int) -> None:
@@ -215,6 +241,7 @@ def _view(conn: sqlite3.Connection, store: MediaStore, row: sqlite3.Row) -> Publ
         updated_at=row["updated_at"],
         readings=_readings(conn, row["project_id"]),
         warnings=warnings,
+        slot=slot_view(conn, slot, row) if (slot := slot_row(conn, row["project_id"])) else None,
     )
 
 
@@ -236,6 +263,11 @@ def save_draft(
             raise InvalidOperation(
                 "Esta ficha não é rascunho editável. Agente não altera decisão humana; postado fica preservado.",
                 code="publication_locked",
+            )
+        if row and (slot := slot_row(conn, project_id)) and slot["state"] == "agendado":
+            raise InvalidOperation(
+                "Esta ficha está agendada no TikTok Studio: cancele a vaga (e o agendamento lá) antes de editar.",
+                code="publication_scheduled",
             )
         draft = body.draft
         conn.execute(

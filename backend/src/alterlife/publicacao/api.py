@@ -4,6 +4,8 @@ from fastapi import FastAPI
 
 from ..config import Settings
 from ..domain.publicacao import (
+    AgendaFill,
+    AgendaView,
     DraftSave,
     PostedRequest,
     PublicationQueue,
@@ -11,10 +13,14 @@ from ..domain.publicacao import (
     PublicationView,
     ReadingCreate,
     ReadyRequest,
+    SlotDecision,
+    SlotPlan,
+    SlotView,
+    TikTokStudioFill,
 )
 from ..storage.database import Database
 from ..storage.media import MediaStore
-from . import service
+from . import agenda, service
 
 
 def register_publication_routes(app: FastAPI, settings: Settings, db: Database, store: MediaStore) -> None:
@@ -106,3 +112,66 @@ def register_publication_routes(app: FastAPI, settings: Settings, db: Database, 
     )
     def open_folder(project_id: str) -> dict:
         return {"folder": service.open_folder(db, store, project_id, settings.reviewer_kind)}
+
+    # ---------------------------------------------------------------- agenda da semana (T36-R1)
+    @app.get(
+        "/api/publicacao/agenda",
+        tags=["publicação"],
+        response_model=AgendaView,
+        operation_id="get_publication_agenda",
+        summary="Próximos 7 dias, dias seguidos com post e avisos de cobertura (Brasília)",
+    )
+    def get_agenda() -> AgendaView:
+        return agenda.agenda(db, store)
+
+    @app.post(
+        "/api/publicacao/agenda/preencher",
+        tags=["publicação"],
+        response_model=AgendaView,
+        operation_id="fill_publication_agenda",
+        summary="Fichas prontas sem vaga ganham os dias livres, 1 por dia (vagas planejadas; nada é agendado)",
+    )
+    def fill_agenda(body: AgendaFill) -> AgendaView:
+        return agenda.fill_week(db, store, body, settings.reviewer_name, settings.reviewer_kind)
+
+    @app.put(
+        "/api/projects/{project_id}/publicacao/vaga",
+        tags=["publicação"],
+        response_model=SlotView,
+        operation_id="plan_publication_slot",
+        summary="Planeja ou replaneja a vaga da ficha (replanejar uma agendada é só da pessoa)",
+    )
+    def plan_slot(project_id: str, body: SlotPlan) -> SlotView:
+        return agenda.plan_slot(db, store, project_id, body, settings.reviewer_name, settings.reviewer_kind)
+
+    @app.post(
+        "/api/projects/{project_id}/publicacao/vaga/agendado",
+        tags=["publicação"],
+        response_model=SlotView,
+        operation_id="mark_publication_slot_scheduled",
+        summary="A pessoa agendou no TikTok Studio (decisão humana; nada é enviado)",
+    )
+    def schedule_slot(project_id: str, body: SlotDecision) -> SlotView:
+        return agenda.schedule_slot(
+            db, store, project_id, body, settings.reviewer_name, settings.reviewer_kind
+        )
+
+    @app.post(
+        "/api/projects/{project_id}/publicacao/vaga/cancelar",
+        tags=["publicação"],
+        response_model=SlotView,
+        operation_id="cancel_publication_slot",
+        summary="Tira a ficha da agenda (vaga agendada: só a pessoa)",
+    )
+    def cancel_slot(project_id: str, body: SlotDecision) -> SlotView:
+        return agenda.cancel_slot(db, store, project_id, body, settings.reviewer_name, settings.reviewer_kind)
+
+    @app.get(
+        "/api/projects/{project_id}/publicacao/vaga/tiktok-studio",
+        tags=["publicação"],
+        response_model=TikTokStudioFill,
+        operation_id="get_tiktok_studio_fill",
+        summary="Arquivo, descrição, rótulo de IA, data e hora da vaga para preencher o TikTok Studio (só leitura)",
+    )
+    def tiktok_studio_fill(project_id: str) -> TikTokStudioFill:
+        return agenda.tiktok_studio_fill(db, store, project_id)

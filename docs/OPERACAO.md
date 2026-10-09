@@ -1094,3 +1094,54 @@ humana no Estúdio. A importação não executa planos Python, geração, Flow o
 - Migração **0040_publicacao.sql**, sobre v39: acrescenta `publications` e `publication_readings`; backup automático
   antes de migrar banco existente. Não alterar o banco real sem a integração/conferência autorizada.
 
+### Agenda da semana (T36-R1)
+
+No topo da **Publicação**, **Próximos 7 dias** mostra um cartão por dia (Brasília): posts feitos, vagas e “Livre”.
+Também mostra os **dias seguidos com post** e quantos dos 7 dias estão cobertos, além de avisos. Canal único:
+`tiktok_studio` (postar e agendar no próprio TikTok Studio). **O Estúdio não envia nada.**
+
+- **Vaga** = data e hora de Brasília de uma ficha, **uma vaga ativa por dia**. Ela fica separada do estado da ficha,
+  que continua `rascunho → pronto para postar → postado`.
+- Estados da vaga:
+  - **planejado**: proposta da pessoa ou do agente;
+  - **agendado**: a **pessoa** confirma que agendou no TikTok Studio;
+  - **cancelado**: fora da agenda; o dia fica livre.
+- **Preencher a semana**: as fichas **prontas** sem vaga ganham os dias livres a partir de hoje, 1 por dia, na ordem
+  série/episódio, na hora sugerida da ficha. Dia livre é o dia sem vaga ativa e sem post; se a hora de hoje já passou,
+  começa amanhã. O preenchimento só cria vagas planejadas; repetir não duplica nem move nada.
+- Na ficha, **Vaga na agenda**: planejar ou replanejar (data e hora futuras), **Agendei no TikTok Studio (humano)** e
+  **Cancelar a vaga**.
+  - Agendar exige ficha pronta, MP4 congelado intacto e vaga no futuro.
+  - Com a vaga agendada, a ficha não é editável: cancele a vaga e o agendamento no TikTok Studio antes.
+  - Replanejar uma vaga agendada é só da pessoa e volta a vaga para planejada; confirme de novo depois de mudar o
+    TikTok Studio.
+  - O agente planeja e cancela só vagas planejadas.
+- **Dias seguidos**: dias consecutivos com pelo menos 1 post (data de `posted_at` em Brasília). A contagem termina
+  hoje, se já houve post; senão, ontem, porque o dia ainda pode ter post. Um dia sem post zera. Post registrado
+  depois, com data antiga, entra no dia dele.
+- **Coberto** = dia com post, ou com vaga ativa de ficha pronta/postada. Vaga de ficha em rascunho não cobre e gera
+  aviso.
+- Outros avisos:
+  - até quando a agenda cobre sem buraco;
+  - quantos episódios prontos faltam para os 7 dias;
+  - fichas prontas sem vaga;
+  - vaga agendada cuja hora passou sem post: confirme o post e registre a URL;
+  - vaga planejada que venceu sem ser agendada.
+- Para uma futura extensão própria preencher o TikTok Studio, `GET /api/projects/{id}/publicacao/vaga/tiktok-studio`
+  devolve, só para leitura e só de ficha pronta com vaga ativa:
+  - o arquivo congelado (caminho, SHA-256, duração);
+  - a descrição (legenda + 5 tags);
+  - o rótulo de IA (`ai_generated: true`);
+  - a data e a hora com `-03:00`;
+  - a capa (segundos).
+
+  A extensão ainda não existe.
+- REST:
+  - `GET /api/publicacao/agenda`;
+  - `POST /api/publicacao/agenda/preencher`;
+  - `PUT …/publicacao/vaga`;
+  - `POST …/vaga/agendado` (recusa agente, 403);
+  - `POST …/vaga/cancelar`.
+- Migração **0043_agenda_publicacao.sql** (tabela nova `publication_slots`; nada antigo muda). No ramo
+  `claude/agenda-publicacao`, a 0042 é uma reserva vazia da F2-35: na integração, troque-a pela migração real da F2-35.
+
