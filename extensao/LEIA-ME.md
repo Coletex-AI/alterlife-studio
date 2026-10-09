@@ -33,6 +33,8 @@
 - Caixa da grade ainda ausente: leitura inicial e até **3 novas tentativas**, com **400 ms** antes de cada uma.
   Cada tentativa aparece no console da aba (`[AlterLife] caixa da grade: nova tentativa N/3`); após a terceira,
   informa a falha. O ajuste não reinicia esse contador depois de uma leitura sem grade.
+- **INT3:** removido o bloco antigo duplicado de aceite após a subida. Ele redeclarava `const aceitas` no mesmo
+  escopo e impedia carregar `direto.js`. Mantido o aceite atual após cada subida e a reserva de espera humana.
 
 ### Coletex: recarregar a .32
 

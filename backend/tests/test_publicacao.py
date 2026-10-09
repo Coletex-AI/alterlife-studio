@@ -65,7 +65,7 @@ def test_0040_sobre_v39_preserva_dados_backup_e_chaves(tmp_path):
     before = _todas(conn)
     conn.commit()
     conn.close()
-    report = Database(path).migrate(tmp_path / "backups")
+    report = Database(path, migrations=available_migrations()[:40]).migrate(tmp_path / "backups")
     assert report.from_version == 39 and report.to_version == 40
     assert report.backup_path.is_file()
     backup = _connect(report.backup_path)

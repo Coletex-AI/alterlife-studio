@@ -848,24 +848,6 @@
           ok = true;
           break;
         }
-        // A janela de direitos pode aparecer ao soltar/colar e segurar a subida: concorda e espera o anexo desta tentativa
-        // entrar, antes de tentar outro método (que subiria a mesma imagem duas vezes).
-        const aceitas = await concordarComDireitos();
-        if (aceitas) {
-          direitos += aceitas;
-          if (await esperar(mais1, 20000, 250)) {
-            metodo = `${nome} (após concordar com os direitos)`;
-            ok = true;
-            break;
-          }
-          const achado = await acharPorNome(ref, 3000).catch(() => null);
-          if (achado) {
-            await incluirOpcao(achado, ref, mais1);
-            metodo = `${nome} (após concordar, achado no seletor)`;
-            ok = true;
-            break;
-          }
-        }
         tentativas.push(`${nome}: ${r}`);
       }
       if (!ok) throw new Error(`não consegui subir a imagem de apoio ${ref.name} — ${tentativas.join("; ")}.`);
