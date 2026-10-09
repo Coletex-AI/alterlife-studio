@@ -631,6 +631,32 @@ antes de você clicar em **Iniciar**, e cada envio gasta créditos da sua conta.
 Situação: testado na nuvem só com um Flow simulado; o aceite real é seu (primeiro uma cena, depois duas com
 referências diferentes). Detalhes: [`docs/planejamento/integracao-flow-referencias.md`](planejamento/integracao-flow-referencias.md).
 
+### Vez global do Flow: uma fila ativa por vez, entre projetos (F2-29)
+
+A extensão é uma só, numa aba só do Flow. Por isso o estúdio deixa **uma fila de pacote ativa por vez, em todos os
+projetos**, na ordem de chegada. Cada projeto pode ter a sua fila aberta (uma por projeto); quem serializa é o estúdio.
+
+- **Iniciar com outra fila ativa** (em andamento, na vez ou com envio ainda sem resultado confirmado, de qualquer
+  projeto) não falha: o botão vira **Pedir a vez** e a fila fica **aguardando a vez**, com a posição. A confirmação de
+  gasto e o projeto do Flow vão no pedido. Sem a leitura da caixa de agora, iniciar também entra na vez.
+- **A vez chega** quando a ativa termina: concluída, parada, ou pausada (por você ou por falha). Envio sem resultado
+  confirmado segura a vez: a extensão procura esse resultado antes. Então a extensão **lê a caixa sem enviar**, e só
+  essa leitura, feita na vez, decide (a de antes da espera não vale):
+  - confere → a fila começa sozinha, com a confirmação dada ao pedir;
+  - a extensão está em **outro projeto do Flow** (conta ou projeto trocado) → a fila **pausa com o motivo**, nada
+    enviado. Marcando **seguir no projeto aberto** (`allow_copy`) ao pedir, ela segue no projeto aberto e as imagens
+    que ainda não estão lá sobem de novo (primeira subida naquele projeto);
+  - caixa diferente (modelo, custo, Agente ligado…) → pausa com o motivo.
+- **Onde ver:** na **Fila do Flow** de cada projeto e em **Ambiente**, o quadro *Vez do Flow (todos os projetos)*: a
+  ativa agora, as que aguardam (posição, projeto, quem pediu — pessoa ou agente) e **Tirar da espera** (não envia
+  nada; a fila volta a *pronta* ou *pausada* e, iniciada de novo, entra no fim). O indicador do topo mostra a posição.
+- **Agente:** `GET /api/flow-vez` (ou `get_flow_turn` no MCP) lê a vez; `POST /api/filas-pacote/{id}/acao` com
+  `start` (confirmação, projeto do Flow e, se quiser, `allow_copy`) devolve `queued` quando há outra à frente, e
+  `leave` tira da espera. Quem pediu vem do cabeçalho `X-Alterlife-Agente`. A rotina por cena pede a vez sozinha e
+  espera (`vez`); desfechos: `projeto_flow_trocado`, `leitura_divergente`, `vez_retirada`, `vez_esgotada`.
+- **Banco:** migração **0039** (estados `queued` e `turn` da fila e o pedido de vez); a tabela das filas é refeita com
+  as mesmas linhas.
+
 ### Montagem: linha do tempo, prévia e CapCut (etapa 6)
 
 Seção **3. Montagem** da página Produção. O **áudio original inteiro** é a base: a fala nunca é cortada, acelerada

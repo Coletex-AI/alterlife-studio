@@ -170,6 +170,30 @@ a.flow-status:hover {
   margin: 0;
   padding-left: 1.1rem;
 }
+/* Vez global do Flow (F2-29): quem aguarda a vez, de todos os projetos */
+.flow-turn__list {
+  margin: 0;
+  padding-left: 0;
+  list-style: none;
+  display: grid;
+  gap: 6px;
+}
+.flow-turn__list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+.flow-turn__list li.is-here {
+  border-color: var(--accent);
+}
+.flow-status__queue.is-waiting {
+  color: var(--warning);
+}
 .asset-exports-old > summary {
   cursor: pointer;
   color: var(--text-muted);

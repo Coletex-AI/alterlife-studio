@@ -2302,6 +2302,21 @@ export interface AssetRunItemView {
   recovery?: AssetItemRecovery | null;
 }
 
+/** Vez global do Flow (F2-29): o último pedido de vez da fila — quem pediu, quando e, na espera, a posição. */
+export interface AssetTurnView {
+  waiting: boolean;
+  /** Na espera: 1 = a próxima a receber a vez. */
+  position?: number | null;
+  waiting_total?: number | null;
+  requested_at: string;
+  requested_by: string;
+  requested_kind: "human" | "agent";
+  allow_copy: boolean;
+  flow_project?: string | null;
+  granted_at?: string | null;
+  outcome?: { code: string; message: string; at: string } | null;
+}
+
 /** Fila do Flow a partir de um pacote de imagens (modo direto do Flow, pela extensão). */
 export interface AssetRunView {
   id: string;
@@ -2310,7 +2325,8 @@ export interface AssetRunView {
   export_code: string;
   source?: QueueSource;
   source_label?: string;
-  status: "ready" | "running" | "paused" | "stopped" | "done";
+  /** queued = aguardando a vez; turn = na vez (a extensão lê a caixa, sem enviar). */
+  status: "ready" | "queued" | "turn" | "running" | "paused" | "stopped" | "done";
   status_label: string;
   pause_reason: string | null;
   max_attempts: number;
@@ -2322,6 +2338,35 @@ export interface AssetRunView {
   items: AssetRunItemView[];
   created_at: string;
   updated_at: string;
+  turn?: AssetTurnView | null;
+}
+
+/** Uma fila na vez global do Flow (de qualquer projeto). */
+export interface FlowTurnEntry {
+  run_id: string;
+  project_id: string;
+  project_name: string;
+  export_code: string;
+  source: QueueSource;
+  source_label: string;
+  status: AssetRunView["status"];
+  status_label: string;
+  revision: number;
+  position?: number | null;
+  requested_at?: string | null;
+  requested_by?: string | null;
+  requested_kind?: "human" | "agent" | null;
+  granted_at?: string | null;
+  flow_project?: string | null;
+  allow_copy: boolean;
+  in_flight: boolean;
+}
+
+/** A vez global do Flow: a fila ativa agora e as que aguardam, na ordem de chegada. */
+export interface FlowTurnOverview {
+  active: FlowTurnEntry | null;
+  active_note?: string | null;
+  waiting: FlowTurnEntry[];
 }
 
 /** Inspeção da tela do Flow (só leitura) recebida da extensão e gravada em arquivo. */

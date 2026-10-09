@@ -39,8 +39,8 @@ export function useFlowStatus(projectId?: string | null, pollMs = POLL_MS): Flow
   return { bridge, run, online, reload };
 }
 
-/** A fila está aberta (pronta, em andamento ou pausada)? */
-export const queueOpen = (run: AssetRunView | null) => !!run && ["ready", "running", "paused"].includes(run.status);
+/** A fila está aberta (pronta, aguardando a vez, na vez, em andamento ou pausada)? */
+export const queueOpen = (run: AssetRunView | null) => !!run && ["ready", "queued", "turn", "running", "paused"].includes(run.status);
 
 /** O item da fila que está andando agora (tentativa a caminho), para mostrar no topo. */
 export function queueActiveItem(run: AssetRunView | null) {

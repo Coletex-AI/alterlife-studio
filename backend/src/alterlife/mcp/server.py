@@ -63,6 +63,7 @@ from ..media.compat import frame_file
 from ..media.probe import find_ffmpeg
 from ..narrative import story_synopsis
 from ..narrative.service import import_reading as import_narrative_reading
+from ..production import asset_queue
 from ..projects.service import get_workspace, list_projects
 from ..prompts.proposals import import_prompt_proposal, list_proposals
 from ..prompts.service import prompts_board
@@ -105,6 +106,10 @@ que o usuário revisa na interface do estúdio.
 - Influencer: list_influencers, get_influencer_profile, list_influencer_motions e list_influencer_posts leem;
   propose_influencer_profile grava a ficha em rascunho (Coletex decide); import_influencer_motion só lê vídeo de uma
   pasta autorizada; “só pesquisa” nunca vai para post; create_influencer_post cria só rascunho (nada é enviado).
+- Vez global do Flow: get_flow_turn lê a fila ativa agora (de qualquer projeto) e as que aguardam, com a posição, o
+  projeto e quem pediu; com run_id, também a situação daquela fila. Criar e iniciar a fila (com a confirmação de
+  gasto) é pela instância de agente do estúdio (REST); com outra fila ativa, ela aguarda a vez e começa sozinha
+  depois da leitura da caixa feita na vez. Aqui não se cria, inicia nem envia.
 - {DATA_NOTE}
 """
 
@@ -1304,6 +1309,33 @@ def build_server(
             raise ToolError(str(exc)) from exc
         return {"state": state, "last_execution": files.latest_execution(block_id), "note": DATA_NOTE}
 
+    @server.tool(
+        title="Ler a vez global do Flow",
+        description=(
+            "Só leitura. Uma fila do Flow ativa por vez, entre todos os projetos (a extensão é uma só). Devolve a fila "
+            "ativa agora (em andamento, na vez lendo a caixa, ou com envio sem resultado confirmado) e as que "
+            "aguardam a vez, na ordem de chegada, com a posição (1 = a próxima), o projeto, quem pediu (agente ou "
+            "pessoa) e o projeto do Flow escolhido. Com run_id, traz também a situação dessa fila (status, posição, "
+            "desfecho da vez: started, followed_open_project, flow_project_changed, flow_settings_differ, left, "
+            "stopped). Criar/iniciar a fila fica na instância de agente (REST); aqui nada é criado nem enviado."
+        ),
+        annotations=READ_ONLY,
+    )
+    def get_flow_turn(run_id: str | None = None) -> dict[str, Any]:
+        try:
+            out: dict[str, Any] = {"turn": _dump(asset_queue.turn_overview(db))}
+            if run_id:
+                run = asset_queue.get_run(db, run_id)
+                out["run"] = {
+                    "id": run.id, "project_id": run.project_id, "export_code": run.export_code,
+                    "status": run.status, "status_label": run.status_label, "pause_reason": run.pause_reason,
+                    "flow_project": run.flow_project, "revision": run.revision,
+                    "turn": _dump(run.turn) if run.turn else None,
+                }  # fmt: skip
+        except DomainError as exc:
+            raise _fail(exc) from exc
+        return out
+
     from .edicao_influencer import register_editing_and_influencer  # noqa: PLC0415 - usa os auxiliares daqui
 
     register_editing_and_influencer(server, settings, db, store)
@@ -1329,6 +1361,7 @@ TOOL_NAMES = (
     "check_clip_edit",
     "check_segment",
     "get_scene_routine",
+    "get_flow_turn",
     "get_job",
     "list_jobs",
     "propose_storyboard_patch",

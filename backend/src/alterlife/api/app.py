@@ -103,6 +103,7 @@ from ..domain.asset_queue import (
     AssetRunAction,
     AssetRunCreate,
     AssetRunView,
+    FlowTurnOverview,
 )
 from ..domain.direction import (
     DirectionNoteCreate,
@@ -2864,13 +2865,22 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def asset_queue_get(run_id: str) -> AssetRunView:
         return asset_queue.get_run(db, run_id)
 
+    @app.get(
+        "/api/flow-vez", tags=["fila de pacotes"], response_model=FlowTurnOverview, operation_id="flow_turn",
+        responses=ERRORS,
+        summary="Vez global do Flow: a fila ativa agora (de qualquer projeto) e as que aguardam, com posição e quem pediu",
+    )  # fmt: skip
+    def flow_turn() -> FlowTurnOverview:
+        return asset_queue.turn_overview(db)
+
     @app.post(
         "/api/filas-pacote/{run_id}/acao", tags=["fila de pacotes"], response_model=AssetRunView,
         operation_id="asset_queue_action", responses=ERRORS,
-        summary="Iniciar (com confirmação de gasto e projeto do Flow), pausar ou parar",
+        summary="Iniciar (com confirmação de gasto e projeto do Flow; com outra fila ativa, aguarda a vez), pausar, "
+        "parar ou sair da espera",
     )  # fmt: skip
     def asset_queue_action(run_id: str, body: AssetRunAction) -> AssetRunView:
-        return asset_queue.run_action(db, store, run_id, body, actor)
+        return asset_queue.run_action(db, store, run_id, body, actor, settings.reviewer_kind)
 
     @app.post(
         "/api/filas-pacote/{run_id}/itens/{item_id}/acao", tags=["fila de pacotes"], response_model=AssetRunView,

@@ -337,7 +337,7 @@ describe("assistente de novo projeto", () => {
 describe("ambiente", () => {
   it("mostra servidor, FFmpeg indisponível e as pastas de pacotes", async () => {
     vi.spyOn(api, "diagnostics").mockResolvedValue(diagnostics(false));
-    render(<Environment />);
+    renderApp(<Environment />); // a página tem o quadro da vez do Flow (usa os avisos do app)
     expect(await screen.findByRole("region", { name: "Servidor" })).toHaveTextContent("Só este computador");
     expect(screen.getByRole("region", { name: "FFmpeg" })).toHaveTextContent("Indisponível");
     expect(screen.getByRole("region", { name: "FFmpeg" })).toHaveTextContent("FFmpeg não encontrado no PATH.");

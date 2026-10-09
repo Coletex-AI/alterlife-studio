@@ -28,6 +28,7 @@ import type {
   NarrativeView,
   ReviewerIdentity,
   AssetExportView,
+  FlowTurnOverview,
   AssetImportResult,
   AssetPromptsView,
   CriteriaBody,
@@ -609,8 +610,12 @@ export const api = {
   assetQueueGet: (runId: string) => request<AssetRunView>("GET", `/api/filas-pacote/${enc(runId)}`),
   assetQueueCreate: (projectId: string, data: { export_id: string; item_codes: string[]; max_attempts: number; expected: FlowSettings; source?: QueueSource }) =>
     request<AssetRunView>("POST", `/api/projects/${enc(projectId)}/fila-pacote`, data),
-  assetQueueAction: (runId: string, data: { action: "start" | "pause" | "stop"; expected_revision: number; confirm_spend?: boolean; flow_project?: string | null }) =>
-    request<AssetRunView>("POST", `/api/filas-pacote/${enc(runId)}/acao`, data),
+  assetQueueAction: (
+    runId: string,
+    data: { action: "start" | "pause" | "stop" | "leave"; expected_revision: number; confirm_spend?: boolean; flow_project?: string | null; allow_copy?: boolean },
+  ) => request<AssetRunView>("POST", `/api/filas-pacote/${enc(runId)}/acao`, data),
+  /** Vez global do Flow (todos os projetos): a fila ativa agora e as que aguardam. */
+  flowTurn: () => request<FlowTurnOverview>("GET", "/api/flow-vez"),
   assetQueueItemAction: (
     runId: string,
     itemId: string,

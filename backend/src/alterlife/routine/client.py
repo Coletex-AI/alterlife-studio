@@ -150,6 +150,10 @@ class StudioApi:
     def queue(self, run_id: str) -> dict:
         return self.get(f"/api/filas-pacote/{run_id}")
 
+    def flow_turn(self) -> dict:
+        """Vez global do Flow (F2-29): a fila ativa agora e as que aguardam, de todos os projetos."""
+        return self.get("/api/flow-vez")
+
     def results(self, project_id: str) -> list[dict]:
         return self.get(f"/api/projects/{project_id}/flow/results")
 

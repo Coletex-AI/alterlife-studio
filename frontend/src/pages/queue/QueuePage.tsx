@@ -6,6 +6,7 @@ import { useMemo, useState } from "react";
 import { api, errorMessage } from "../../api/client";
 import type { AssetRunView } from "../../api/types";
 import { FlowConnection } from "../../components/FlowConnection";
+import { FlowTurnPanel } from "../../components/FlowTurnPanel";
 import { ProjectCrumbs, ProjectNav } from "../../components/ProjectNav";
 import { Callout } from "../../components/ui";
 import { queueOpen, useFlowStatus } from "../../lib/useFlowStatus";
@@ -67,11 +68,13 @@ export function QueuePage({ projectId, packId, itemCodes }: { projectId: string;
             A extensão AlterLife Flow, no seu Edge, gera no Flow as imagens dos pacotes da Biblioteca, os quadros das cenas (imagem, grátis) e
             o vídeo das cenas (em Elementos, o padrão, ou em Frames, a partir do quadro inicial aprovado e fixado no pacote; pago), um item por
             vez, e traz os resultados para revisar na tela da cena. Imagens que já estão no projeto do Flow são reusadas pelo id, sem subir cópia. Criar a fila não envia nada; só <strong>Iniciar</strong>, com a confirmação de gasto, deixa a extensão enviar.
+            Com outra fila ativa (de qualquer projeto), iniciar vira <strong>pedir a vez</strong>: uma fila por vez, na ordem de chegada.
           </p>
         </div>
       </header>
       <ProjectNav projectId={projectId} area="fila" />
       <FlowConnection bridge={status.bridge} onChanged={() => void status.reload()} />
+      <FlowTurnPanel projectId={projectId} onChanged={() => void status.reload()} />
       {chosenPack && queueOpen(current) && current!.export_id !== chosenPack.id && (
         <Callout tone="warning" title={`Há uma fila aberta (pacote ${current!.export_code}).`} testId="queue-open-elsewhere">
           <p className="small">
