@@ -1,0 +1,42 @@
+{
+  "browser": "154.0.4258.62",
+  "extensionLoaded": "hlkheelgdacmpfigkalkdmnnlpbbhemh",
+  "port": 50265,
+  "browserName": "edge",
+  "beforeUploadFieldsAbsent": true,
+  "interfaceTextPreserved": true,
+  "numberedDownloads": [
+    2,
+    3,
+    4
+  ],
+  "sequenceSurvivesPanelReload": true,
+  "agenda": false,
+  "inspectionReadOnly": true,
+  "privateValuesOmitted": true,
+  "actualDownload": true,
+  "selectorVersion": "real-1",
+  "fieldsVerified": true,
+  "file": {
+    "name": "final.mp4",
+    "size": 2261,
+    "type": "video/mp4"
+  },
+  "manualEvidence": {
+    "language": "EN",
+    "inputAbsent": true,
+    "confirmationRequired": true,
+    "nameAndUploadedRecognized": true,
+    "sizeAndHashRemoteNotClaimed": true
+  },
+  "nativeEditorAcceptedCaption": "A coroa entregou o disfarce.\n\n#historias #frutas #drama #serie #familia",
+  "nativeEditorInputs": 8,
+  "suggestionClicks": 0,
+  "delayedScheduleFields": true,
+  "publicationClicksByExtension": 0,
+  "humanClicksSimulatedByTest": 0,
+  "changedTimeRejected": true,
+  "slot": null,
+  "pageErrors": [],
+  "blockedNetworkRequests": []
+}

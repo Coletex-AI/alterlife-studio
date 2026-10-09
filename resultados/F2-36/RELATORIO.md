@@ -1,7 +1,8 @@
 # F2-36 — Assistente de postagem TikTok Studio
 
-> Histórico da entrega inicial 0.1.0. Correção vigente 0.1.1: [RETOMADA-1.md](RETOMADA-1.md);
-> orienta upload manual antes de inspecionar, mantém textos UI e numera os retratos. Evidências novas em `retomada-1/`.
+> Histórico da entrega inicial 0.1.0. Versão vigente 0.1.2: [RETOMADA-2.md](RETOMADA-2.md);
+> seletores real-1, edição nativa, Programar/Schedule e upload manual/DataTransfer. Evidências em `retomada-2/`.
+> Inspeção/sanitização anterior preservada em [RETOMADA-1.md](RETOMADA-1.md).
 
 ## Isolamento e entrega
 

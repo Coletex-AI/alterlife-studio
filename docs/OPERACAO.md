@@ -1051,11 +1051,12 @@ humana no Estúdio. A importação não executa planos Python, geração, Flow o
 
 ### Assistente de postagem no TikTok Studio (F2-36)
 
-Extensão **nova e separada** em `extensao/dramatika-tiktok/` (MV3, **Chrome e Edge**, versão 0.1.1).
+Extensão **nova e separada** em `extensao/dramatika-tiktok/` (MV3, **Chrome e Edge**, versão 0.1.2).
 Não usa API TikTok nem parceiro pago.
 Instalação/inspeção: [extensao/LEIA-ME.md](../extensao/LEIA-ME.md#assistente-tiktok-studio--f2-36).
-**Coletex escolhe o arquivo do episódio no site, espera carregar e só então Inspeciona; não clica em Postar.**
-Legenda, capa, IA, privacidade e agendamento só aparecem após upload. Abra o painel, escolha a aba e clique
+**Coletex escolhe o MP4 exato da ficha, espera Enviado e só então Inspeciona; não clica em Publicar.**
+Abra **Exibir mais/See more** para expor IA e escolha só o **radio Programar/Schedule** para expor data/hora,
+nunca o botão final de confirmação. Esses campos não estavam todos visíveis no retrato real 2.
 **Inspecionar e baixar JSON numerado**. A inspeção real 1 antes do vídeo fica preservada; os retratos corrigidos
 começam em 2, seguem 3, 4, … e contêm o número no JSON. O contador persiste na instalação ao reabrir o painel.
 Pode inspecionar várias vezes, sem clicar/publicar nem modificar os campos.
@@ -1064,13 +1065,22 @@ O JSON `dramatika.tiktok.inspection/2` preserva texto UI de botões, rótulos, `
 `data-e2e` e títulos de seção, junto da estrutura sem IDs/classes. Redige conteúdo digitado, nome/@ da conta,
 e-mails, números com 7+ dígitos, nome do arquivo e textos acima de 80 caracteres. Não grava cookies/HTML/prints.
 Identidade depende de sinais de conta/perfil e @ no DOM, não de adivinhar se um nome isolado é pessoal.
-Revise o JSON e envie a Claude antes de ajustar os seletores. `hypothesis-2` continua marcada
-**não conferidos na página real**; todos os testes usam página simulada.
+Revise o JSON antes de entregar a Claude. Seletores **`real-1`** usam os contêineres observados no retrato
+real 2 (`caption_container`, `aigc_container`, `schedule_container`, `upload_status_container`,
+`post_video_button`). Reconhecem **Programar/Schedule** mesmo antes de aparecer data/hora.
+Editor interno, EN e campos pós-Programar não foram exercitados no site; testes/smokes são só no simulado.
 
-A ponte exige uma aba aberta do Estúdio local. Escolha a ficha/vaga pronta; o assistente lê o MP4 congelado,
-legenda e cinco hashtags, liga IA, escolhe o **modo** Agendar, põe data/hora de Brasília e confere os campos/hash.
-Não escolhe conta, privacidade, capa ou direitos; Coletex confere essas opções e o fuso do TikTok.
-Só destaca a **ação final**: nunca clica em Postar/Agendar nem envia Enter/submit de publicação.
+A ponte exige uma aba aberta do Estúdio local. Escolha ficha/vaga pronta e data/hora de Brasília.
+MP4 **manual é o padrão**: confira nome/tamanho do arquivo local e declare upload do arquivo exato no painel.
+Com FileList, confere nome/tamanho/SHA-256; sem input após upload, exige nome exato e Enviado/Uploaded visíveis
+e confirmação humana, sem alegar conferência de bytes/hash remotos. DataTransfer é opcional, somente com
+input disponível, e verifica nome/tamanho após anexar. Não reanexa o arquivo no modo manual.
+Legenda/cinco hashtags são texto puro; editor contenteditable recebe edição nativa (`insertText` e
+`insertLineBreak`), sem clique em sugestão. Só aciona checkbox IA e radio Programar/Schedule; espera os inputs
+de data/hora montarem. Inputs nativos ou textuais identificados por rótulo/placeholder são preenchidos;
+ausência, formato desconhecido, readonly ou ambiguidade pede inspeção pós-Programar, não publica.
+Não escolhe conta, privacidade, capa ou direitos; Coletex confere essas opções, arquivo e fuso do TikTok.
+Só destaca **Publicar/Publish ou Programar/Schedule-confirmar**: nunca clica ou envia Enter/submit final.
 Após a confirmação do TikTok, Coletex declara que agendou no painel e registra a vaga `agendado` pela pessoa.
 Não marca `postado`, não infere sucesso pelo DOM e não faz envio na hora planejada.
 
@@ -1092,7 +1102,9 @@ Chamadas vêm da origem da aba do Estúdio, sem ampliar as exceções da ponte F
 
 Smoke reproduzível: `node extensao/dramatika-tiktok/tests/smoke.cjs` na raiz, com dependências e binários descritos
 no LEIA-ME. `F236_BROWSER=edge|chrome` escolhe o navegador. Usa app real com banco/vídeo/perfil temporários e
-página TikTok falsa; campos surgem após escolher vídeo. Não abre o TikTok real nem usa o perfil de Coletex.
+página TikTok falsa com contêineres/rótulos reais e editor controlado que recusa input sintético. Prova
+texto multilinha aceito por eventos nativos, zero sugestões/publicações, DataTransfer e manual sem input.
+Não abre o TikTok real nem usa o perfil de Coletex.
 `F236_AGENDA_SRC` permite testar o contrato da agenda no app dela, registrando esta rota em memória, sem alterar
-arquivos dessa frente. Evidências da retomada em `resultados/F2-36/retomada-1/{chrome,edge}/`; histórico preservado.
+arquivos dessa frente. Evidências novas em `resultados/F2-36/retomada-2/{chrome,edge}/`; histórico preservado.
 

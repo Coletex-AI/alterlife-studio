@@ -14,7 +14,7 @@ const repo = path.resolve(__dirname, '../../..');
 const extension = path.resolve(__dirname, '..');
 const browserName = process.env.F236_BROWSER || 'edge';
 if (!['edge', 'chrome'].includes(browserName)) throw new Error('F236_BROWSER precisa ser edge ou chrome.');
-const output = path.join(repo, 'resultados/F2-36/retomada-1', browserName);
+const output = path.join(repo, 'resultados/F2-36/retomada-2', browserName);
 const python = process.env.F236_PYTHON || path.join(repo, 'backend/.venv/Scripts/python.exe');
 const edge = process.env.F236_EDGE || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
 const executable = browserName === 'chrome' ? process.env.F236_CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe' : edge;
@@ -75,6 +75,7 @@ async function run() {
     await panel.selectOption('#studio-tab', String(ids.studio));
     await panel.setViewportSize({ width: 440, height: 900 });
     assert.equal(await panel.locator('#inspection-guide').isVisible(), true);
+    const initialState = await upload.evaluate(() => window.simulated);
     const beforeUpload = await panel.evaluate(id => DTTBridge.page(id, 'inspect'), ids.upload);
     assert.equal(beforeUpload.aiLabelPresent, false); assert.equal(beforeUpload.schedulingPresent, false);
     // Usa o botão real e download real; saveAs é dispensado só no perfil descartável do teste.
@@ -90,10 +91,13 @@ async function run() {
     assert.equal(await firstDownload.failure(), null);
     assert.deepEqual(await panel.evaluate(() => window.smokeFilenames), ['dramatika-tiktok-inspecao-2.json']);
     assert.deepEqual(JSON.parse(await readFile(await firstDownload.path(), 'utf8')), { ...beforeUpload, number: 2 });
-    assert.deepEqual(await upload.evaluate(() => window.simulated), { publicationClicks: 0, fieldEvents: 0 });
+    assert.deepEqual(await upload.evaluate(() => window.simulated), initialState);
     // Pessoa simulada escolhe vídeo; os campos não existiam antes desse upload manual.
     await upload.locator('input[type=file]').setInputFiles({ name: 'episodio-pessoal.mp4', mimeType: 'video/mp4', buffer: Buffer.from('video de inspecao sintetico') });
     await upload.locator('#final').waitFor();
+    assert.equal(await upload.locator('#schedule-date').count(), 0);
+    assert.equal(await upload.locator('[data-e2e="aigc_container"]').isVisible(), false);
+    await upload.click('#expand'); // pessoa simulada abre configurações, extensão não toca em Exibir mais
     await upload.evaluate(() => {
       document.querySelector('[contenteditable]').textContent = 'LEGENDA-PRIVADA';
       document.body.insertAdjacentHTML('beforeend', '<div data-e2e="user-info"><span>Marina Teste</span><span>@marina_teste</span></div><button aria-label="Ajuda pessoa@example.com" data-e2e="item-1234567890123456789">episodio-pessoal.mp4</button>');
@@ -137,25 +141,65 @@ async function run() {
     await panel.waitForFunction(() => !document.getElementById('fill').disabled);
     if (!info.agenda) { await panel.fill('#date', info.date); await panel.fill('#time', '19:00'); }
     else { assert.equal(await panel.locator('#date').inputValue(), info.date); assert.equal(await panel.locator('#date').isDisabled(), true); }
+    await panel.selectOption('#upload-mode', 'attach');
     await panel.click('#fill');
-    await panel.waitForFunction(() => !document.getElementById('confirmation').hidden);
-    assert.equal(await upload.locator('[contenteditable]').textContent(), 'A coroa entregou o disfarce.\n\n#historias #frutas #drama #serie #familia');
-    assert.equal(await upload.locator('input[type=checkbox]').isChecked(), true);
-    assert.equal(await upload.locator('input[type=radio]').isChecked(), true);
-    assert.equal(await upload.locator('input[type=date]').inputValue(), info.date);
-    assert.equal(await upload.locator('input[type=time]').inputValue(), '19:00');
+    await panel.waitForFunction(() => !document.getElementById('fill').disabled);
+    assert.equal(await panel.locator('#confirmation').isHidden(), false, JSON.stringify({
+      status: await panel.locator('#status').innerText(),
+      editor: await upload.evaluate(() => ({ html: document.getElementById('description').innerHTML, text: document.getElementById('description').innerText, ...window.simulated })),
+    }));
+    const caption = 'A coroa entregou o disfarce.\n\n#historias #frutas #drama #serie #familia';
+    assert.equal(await upload.locator('[contenteditable]').innerText(), caption);
+    assert.equal(await upload.evaluate(() => window.simulated.acceptedCaption), caption);
+    assert.ok(await upload.evaluate(() => window.simulated.nativeEditorInputs > 0));
+    assert.equal(await upload.evaluate(() => window.simulated.suggestionClicks), 0);
+    assert.equal(await upload.locator('#ai').isChecked(), true);
+    assert.equal(await upload.locator('#schedule').isChecked(), true);
+    assert.equal(await upload.locator('#now').isChecked(), false);
+    const [year, month, day] = info.date.split('-');
+    assert.equal(await upload.locator('#schedule-date').inputValue(), `${day}/${month}/${year}`);
+    assert.equal(await upload.locator('#schedule-time').inputValue(), '19:00');
     const file = await upload.evaluate(() => {
       const f = document.querySelector('input[type=file]').files[0]; return { name: f.name, size: f.size, type: f.type };
     });
     assert.equal(file.type, 'video/mp4'); assert.ok(file.size > 0);
+    const publication = await studio.evaluate(async id => (await fetch(`/api/projects/${id}/publicacao`)).json(), info.project_id);
+    assert.equal(file.name, publication.file.path.split(/[\\/]/).pop());
+    assert.equal(await panel.locator('#status').innerText().then(text => text.includes('nome, bytes e SHA-256 conferidos')), true);
     assert.equal(await upload.evaluate(() => window.simulated.publicationClicks), 0);
     assert.equal(await panel.locator('#scheduled').isDisabled(), true);
     // Alteração externa é detectada pela conferência, sem publicação; restaurar manualmente e conferir de novo.
-    await upload.locator('input[type=time]').fill('18:59'); await panel.click('#verify');
+    await upload.locator('#schedule-time').fill('18:59'); await panel.click('#verify');
     await panel.waitForFunction(() => document.getElementById('status').textContent.includes('Conferência falhou: time'));
     assert.equal(await panel.locator('#confirmation').isHidden(), true);
-    await upload.locator('input[type=time]').fill('19:00'); await panel.click('#verify');
+    await upload.locator('#schedule-time').fill('19:00'); await panel.click('#verify');
     await panel.waitForFunction(() => !document.getElementById('confirmation').hidden);
+    // Pós-upload real não expôs input: simula seu desaparecimento e troca para EN.
+    // Não há byte/hash remoto disponível; conferir manual exige declaração humana e nome/status.
+    let manualEvidence = null;
+    if (!info.agenda) {
+      await upload.evaluate(() => { document.querySelector('input[type=file]').remove(); window.simulatedLanguage('en'); document.getElementById('schedule-date').value = ''; });
+      const beforeRefusal = await upload.evaluate(() => ({ html: document.body.innerHTML, ...window.simulated }));
+      await panel.click('#fill');
+      await panel.waitForFunction(() => document.getElementById('status').textContent.includes('Sem input disponível'));
+      assert.deepEqual(await upload.evaluate(() => ({ html: document.body.innerHTML, ...window.simulated })), beforeRefusal);
+      await panel.selectOption('#upload-mode', 'manual'); await panel.click('#fill');
+      await panel.waitForFunction(() => document.getElementById('status').textContent.includes('confirme nome/tamanho'));
+      assert.deepEqual(await upload.evaluate(() => ({ html: document.body.innerHTML, ...window.simulated })), beforeRefusal);
+      await panel.check('#manual-file-confirm'); await panel.click('#fill');
+      await panel.waitForFunction(() => !document.getElementById('fill').disabled);
+      assert.equal(await panel.locator('#confirmation').isHidden(), false, JSON.stringify({
+        status: await panel.locator('#status').innerText(),
+        editor: await upload.evaluate(() => ({ html: document.getElementById('description').innerHTML, text: document.getElementById('description').innerText, ...window.simulated })),
+      }));
+      assert.equal(await upload.locator('#schedule-date').inputValue(), `${month}/${day}/${year}`);
+      assert.equal(await upload.evaluate(() => window.simulated.acceptedCaption), caption);
+      assert.equal(await upload.evaluate(() => window.simulated.suggestionClicks), 0);
+      assert.ok((await panel.locator('#status').innerText()).includes('confirmados por você, não pelo site'));
+      await panel.click('#verify');
+      await panel.waitForFunction(() => !document.getElementById('confirmation').hidden);
+      manualEvidence = { language: 'EN', inputAbsent: true, confirmationRequired: true, nameAndUploadedRecognized: true, sizeAndHashRemoteNotClaimed: true };
+    }
     await mkdir(output, { recursive: true });
     const suffix = info.agenda ? 'agenda' : 'sem-agenda';
     await upload.screenshot({ path: path.join(output, `preenchido-${suffix}.png`), fullPage: true });
@@ -199,7 +243,11 @@ async function run() {
     const evidence = { browser: await context.browser().version(), extensionLoaded: extensionId, port: info.port,
       browserName, beforeUploadFieldsAbsent: true, interfaceTextPreserved: true, numberedDownloads: [2, 3, 4], sequenceSurvivesPanelReload: true,
       agenda: info.agenda, inspectionReadOnly: true, privateValuesOmitted: true, actualDownload: true,
-      fieldsVerified: true, file, publicationClicksByExtension: 0,
+      selectorVersion: inspection.selectorVersion, fieldsVerified: true, file, manualEvidence,
+      nativeEditorAcceptedCaption: await upload.evaluate(() => window.simulated.acceptedCaption),
+      nativeEditorInputs: await upload.evaluate(() => window.simulated.nativeEditorInputs),
+      suggestionClicks: await upload.evaluate(() => window.simulated.suggestionClicks),
+      delayedScheduleFields: true, publicationClicksByExtension: 0,
       humanClicksSimulatedByTest: await upload.evaluate(() => window.simulated.publicationClicks),
       changedTimeRejected: true, slot, pageErrors: failures, blockedNetworkRequests: blocked };
     await writeFile(path.join(output, `smoke-${suffix}.json`), JSON.stringify(evidence, null, 2));

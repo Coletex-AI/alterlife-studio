@@ -10,7 +10,7 @@ const bytes = Buffer.from('MP4 sintetico isolado');
 const sha256 = createHash('sha256').update(bytes).digest('hex');
 const data = () => ({ status: 'pronto_para_postar', caption: 'A coroa entregou o disfarce.',
   tags: ['#historias', '#frutas', '#drama', '#serie', '#familia'], date: '2026-10-15', time: '19:00',
-  file: { available: true, path: 'teste.mp4', sha256 } });
+  file: { available: true, path: 'teste.mp4', sha256 }, fileMeta: { name: 'teste.mp4', size: bytes.length } });
 interface Inspection {
   controls: { type: string | null; labels: string[]; role: string | null; attributes: Record<string, string | null> }[];
   labels: { text: string }[];
@@ -20,7 +20,7 @@ interface Inspection {
 }
 interface Assistant {
   inspect(): Inspection;
-  fill(data: unknown, base64: string): Promise<{ checks: Record<string, boolean> }>;
+  fill(data: unknown, base64: string): Promise<{ checks: Record<string, boolean>; fileEvidence: { method: string; sizeVerifiedAutomatically: boolean } }>;
   verify(data: unknown): Promise<{ checks: Record<string, boolean> }>;
 }
 let assistant: Assistant;
@@ -33,6 +33,18 @@ beforeEach(() => {
   document.body.innerHTML = new DOMParser().parseFromString(html, 'text/html').body.innerHTML;
   // Os testes de preenchimento começam na etapa pós-upload do simulado.
   document.body.appendChild(document.querySelector<HTMLTemplateElement>('#upload-fields')!.content.cloneNode(true));
+  document.documentElement.lang = 'pt-BR';
+  document.querySelector<HTMLDivElement>('#more-settings')!.hidden = false;
+  document.querySelector('[data-e2e="schedule_container"]')!.appendChild(document.querySelector<HTMLTemplateElement>('#schedule-fields')!.content.cloneNode(true));
+  // jsdom também não implementa execCommand. Adapta só edição da seleção; aceitação de input nativo é provada no smoke Chromium.
+  Object.defineProperty(document, 'execCommand', { configurable: true, value: (command: string, _showUI: boolean, text: string) => {
+    const selection = window.getSelection()!;
+    const range = selection.getRangeAt(0);
+    const node = document.createTextNode(command === 'insertLineBreak' ? '\n' : text);
+    range.deleteContents(); range.insertNode(node); range.setStartAfter(node); range.collapse(true);
+    selection.removeAllRanges(); selection.addRange(range);
+    return true;
+  } });
   vi.stubGlobal('crypto', webcrypto);
   // jsdom não implementa DataTransfer/File.arrayBuffer. Só a fronteira do arquivo é adaptada; DOM/eventos reais.
   vi.stubGlobal('DataTransfer', class {
@@ -67,6 +79,7 @@ afterEach(() => {
   document.cookie = 'segredo=; max-age=0';
   vi.unstubAllGlobals();
   Reflect.deleteProperty(File.prototype, 'arrayBuffer');
+  Reflect.deleteProperty(document, 'execCommand');
 });
 
 it('preserva textos UI, atributos e títulos sem valores digitados nem identidade', () => {
@@ -94,8 +107,8 @@ it('preserva textos UI, atributos e títulos sem valores digitados nem identidad
   expect(caption?.attributes['aria-label']).toBe('Descrição');
   expect(snapshot.sections.map(s => s.text)).toContain('Privacidade');
   expect(snapshot.sections.map(s => s.text)).toContain('Capa do vídeo');
-  expect(snapshot.controls.find(c => c.role === 'textbox')?.attributes.role).toBe('textbox');
-  expect(snapshot.controls.find(c => c.type === 'date')?.labels).toContain('Schedule date');
+  expect(snapshot.controls.find(c => c.role === 'combobox')?.attributes.role).toBe('combobox');
+  expect(snapshot.controls.some(c => c.labels.includes('Programar'))).toBe(true);
   expect(snapshot.aiLabelPresent).toBe(true); expect(snapshot.schedulingPresent).toBe(true);
   expect(document.body.innerHTML).toBe(before);
   expect(clicks).toBe(0); expect(inputEvents).toBe(0);
@@ -173,7 +186,7 @@ it('inspeções repetidas captam a transição manual antes/depois do vídeo sem
 });
 
 it('detecta rótulo IA solto, mas não confunde legenda existente com declaração IA', () => {
-  document.querySelector('input[type=checkbox]')!.parentElement!.remove();
+  document.querySelector('[data-e2e="aigc_container"]')!.remove();
   document.querySelector('[contenteditable]')!.textContent = 'AI-generated content';
   expect(assistant.inspect().aiLabelPresent).toBe(false);
   document.body.insertAdjacentHTML('beforeend', '<span>AI-generated content</span><span>pessoa@example.com</span>');
@@ -182,14 +195,15 @@ it('detecta rótulo IA solto, mas não confunde legenda existente com declaraç�
   expect(inputEvents).toBe(0); expect(clicks).toBe(0);
 });
 
-it.each(['Schedule', 'Post', 'Agendar', 'Postar'])('preenche, confere e destaca %s sem clicar ou submeter', async text => {
+it.each(['Programar', 'Publicar', 'Schedule', 'Publish'])('preenche, confere e destaca %s sem clicar ou submeter', async text => {
   const final = document.getElementById('final')!; final.textContent = text;
   const result = await assistant.fill(data(), bytes.toString('base64'));
   expect(document.querySelector('[contenteditable]')!.textContent).toBe(data().caption + '\n\n' + data().tags.join(' '));
-  expect((document.querySelector('input[type=checkbox]') as HTMLInputElement).checked).toBe(true);
-  expect((document.querySelector('input[type=radio]') as HTMLInputElement).checked).toBe(true);
-  expect((document.querySelector('input[type=date]') as HTMLInputElement).value).toBe('2026-10-15');
-  expect((document.querySelector('input[type=time]') as HTMLInputElement).value).toBe('19:00');
+  expect(document.querySelector<HTMLInputElement>('#ai')!.checked).toBe(true);
+  expect(document.querySelector<HTMLInputElement>('#schedule')!.checked).toBe(true);
+  expect(document.querySelector<HTMLInputElement>('#now')!.checked).toBe(false);
+  expect(document.querySelector<HTMLInputElement>('#schedule-date')!.value).toBe('15/10/2026');
+  expect(document.querySelector<HTMLInputElement>('#schedule-time')!.value).toBe('19:00');
   expect(result.checks).toEqual({ file: true, caption: true, ai: true, schedule: true, date: true, time: true });
   expect(final.style.outline).toContain('4px'); expect(clicks).toBe(0);
 });
@@ -208,30 +222,86 @@ it('recusa rascunho e arquivo com hash diferente antes de anexar', async () => {
 it.each(['caption', 'ai', 'date', 'time', 'file'])('conferência acusa adulteração de %s', async field => {
   await assistant.fill(data(), bytes.toString('base64'));
   if (field === 'caption') document.querySelector('[contenteditable]')!.textContent = 'Texto alterado';
-  if (field === 'ai') (document.querySelector('input[type=checkbox]') as HTMLInputElement).checked = false;
-  if (field === 'date') (document.querySelector('input[type=date]') as HTMLInputElement).value = '2026-10-16';
-  if (field === 'time') (document.querySelector('input[type=time]') as HTMLInputElement).value = '18:59';
+  if (field === 'ai') document.querySelector<HTMLInputElement>('#ai')!.checked = false;
+  if (field === 'date') document.querySelector<HTMLInputElement>('#schedule-date')!.value = '16/10/2026';
+  if (field === 'time') document.querySelector<HTMLInputElement>('#schedule-time')!.value = '18:59';
   if (field === 'file') Object.defineProperty(document.querySelector('input[type=file]')!, 'files', { value: [new File(['alterado'], 'outro.mp4')] });
   await expect(assistant.verify(data())).rejects.toThrow(`Conferência falhou: ${field}`);
   expect(clicks).toBe(0);
 });
 it('ambiguidade de descrição não escreve em campos nem publica', async () => {
-  document.body.insertAdjacentHTML('beforeend', '<textarea aria-label="Description"></textarea>');
+  document.querySelector('[data-e2e="caption_container"]')!.insertAdjacentHTML('beforeend', '<textarea aria-label="Description"></textarea>');
   await expect(assistant.fill(data(), bytes.toString('base64'))).rejects.toThrow('2 candidatos');
   expect(document.querySelector('[contenteditable]')!.textContent).toBe(''); expect(clicks).toBe(0);
 });
 it.each(['type="submit"', ''])('submit disfarçado de switch (%s) não recebe clique', async type => {
-  document.querySelector('input[type=checkbox]')!.parentElement!.outerHTML = `<button ${type} role="switch" aria-label="AI-generated content" aria-checked="false"></button>`;
+  document.querySelector('[data-e2e="aigc_container"]')!.innerHTML = `<button ${type} role="switch" aria-label="AI-generated content" aria-checked="false"></button>`;
   await expect(assistant.fill(data(), bytes.toString('base64'))).rejects.toThrow('Controle inseguro');
   expect(clicks).toBe(0);
 });
 
-it('altera switches ARIA de IA e modo sem clicar na ação final', async () => {
-  document.querySelector('input[type=checkbox]')!.parentElement!.outerHTML = '<button type="button" role="switch" aria-label="AI-generated content" aria-checked="false"></button>';
-  document.querySelector('input[type=radio]')!.parentElement!.outerHTML = '<button type="button" role="radio" aria-label="Schedule" aria-checked="false"></button>';
-  for (const el of document.querySelectorAll('[aria-checked]')) el.addEventListener('click', () => el.setAttribute('aria-checked', 'true'));
-  const result = await assistant.fill(data(), bytes.toString('base64'));
-  expect(result.checks.ai).toBe(true);
-  expect(result.checks.schedule).toBe(true);
-  expect(clicks).toBe(0); // contador instalado no botão final original, não nos controles adicionados
+it.each(['Programar', 'Schedule'])('detecta agendamento %s sem campos de data/hora', text => {
+  document.querySelector('#schedule-date')!.parentElement!.remove();
+  document.querySelector('#schedule-time')!.parentElement!.remove();
+  document.querySelector('[data-i18n="schedule"]')!.textContent = text;
+  expect(assistant.inspect().schedulingPresent).toBe(true);
+  expect(clicks).toBe(0); expect(inputEvents).toBe(0);
+});
+
+it('recusa editor sem edição nativa sem substituir o DOM por textContent', async () => {
+  Reflect.deleteProperty(document, 'execCommand');
+  const before = document.querySelector('#description')!.innerHTML;
+  await expect(assistant.fill(data(), bytes.toString('base64'))).rejects.toThrow('edição nativa');
+  expect(document.querySelector('#description')!.innerHTML).toBe(before);
+  expect(clicks).toBe(0);
+});
+
+it.each(['name', 'size'])('recusa DataTransfer que não preserva %s', async field => {
+  const upload = document.querySelector<HTMLInputElement>('input[type=file]')!;
+  Object.defineProperty(upload, 'files', { configurable: true, get: () => [new File([field === 'size' ? 'menor' : bytes], field === 'name' ? 'outro.mp4' : 'teste.mp4')], set: () => undefined });
+  await expect(assistant.fill(data(), bytes.toString('base64'))).rejects.toThrow('nome/tamanho');
+  expect(document.querySelector('#description')!.textContent).toBe(''); expect(clicks).toBe(0);
+});
+
+it('usa MP4 manual sem input apenas com confirmação humana e status/nome correspondentes', async () => {
+  document.querySelector('input[type=file]')!.remove();
+  const status = document.querySelector<HTMLElement>('[data-e2e="upload_status_container"]')!;
+  status.hidden = false; status.innerHTML = '<span>teste.mp4</span><span>Enviado (19.83MB)</span>';
+  const manual = { ...data(), uploadMode: 'manual', manualFileConfirmed: true };
+  const before = document.body.innerHTML;
+  await expect(assistant.fill({ ...manual, manualFileConfirmed: false }, bytes.toString('base64'))).rejects.toThrow('confirme nome/tamanho');
+  expect(document.body.innerHTML).toBe(before);
+  const result = await assistant.fill(manual, bytes.toString('base64'));
+  expect(result.fileEvidence).toMatchObject({ method: 'manual-human', sizeVerifiedAutomatically: false });
+  status.querySelector('span')!.textContent = 'outro.mp4';
+  await expect(assistant.verify(manual)).rejects.toThrow('Conferência falhou: file');
+  status.querySelector('span')!.textContent = 'prefixo_teste.mp4';
+  await expect(assistant.verify(manual)).rejects.toThrow('Conferência falhou: file');
+  expect(clicks).toBe(0);
+});
+
+it('recusa DataTransfer ausente e pede escolha manual', async () => {
+  document.querySelector('input[type=file]')!.remove();
+  await expect(assistant.fill(data(), bytes.toString('base64'))).rejects.toThrow('use o modo manual');
+  expect(document.querySelector('#description')!.textContent).toBe('');
+});
+
+it('preenche data EN e ignora campo de busca fora do contêiner de agendamento', async () => {
+  document.documentElement.lang = 'en';
+  document.querySelector('[data-i18n="schedule"]')!.textContent = 'Schedule';
+  document.querySelector<HTMLInputElement>('#schedule-date')!.placeholder = 'MM/DD/YYYY';
+  document.querySelector('[data-e2e="aigc_container"] span')!.textContent = 'AI-generated content';
+  const search = document.querySelector<HTMLInputElement>('input[placeholder="Buscar locais"]')!;
+  search.value = 'Não alterar';
+  await assistant.fill(data(), bytes.toString('base64'));
+  expect(document.querySelector<HTMLInputElement>('#schedule-date')!.value).toBe('10/15/2026');
+  expect(search.value).toBe('Não alterar'); expect(clicks).toBe(0);
+});
+
+it('não clica ação final mesmo disfarçada de radio Programar', async () => {
+  document.querySelector('#schedule')!.parentElement!.outerHTML = '<button type="button" role="radio" aria-label="Programar" data-e2e="post_video_button" aria-checked="false"></button>';
+  const trap = document.querySelector('[role="radio"]')!;
+  trap.addEventListener('click', () => clicks++);
+  await expect(assistant.fill(data(), bytes.toString('base64'))).rejects.toThrow('Controle inseguro');
+  expect(clicks).toBe(0);
 });

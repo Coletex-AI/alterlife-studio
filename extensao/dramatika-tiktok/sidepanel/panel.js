@@ -73,20 +73,23 @@
     clearVerification();
     if (!state.prepared) throw new Error('Escolha a ficha.');
     await unchanged();
-    const data = { ...state.prepared, date: $('date').value, time: $('time').value };
+    const data = { ...state.prepared, date: $('date').value, time: $('time').value,
+      uploadMode: $('upload-mode').value, manualFileConfirmed: $('manual-file-confirm').checked };
     if (!data.date || !data.time) throw new Error('Informe data/hora em Brasília.');
     const file = await studio({ path: `${apiPath(data.project_id)}/arquivo?expected_revision=${data.revision}`, binary: true });
     const result = await B.page(tab('upload-tab'), 'fill', data, file);
+    state.prepared = { ...state.prepared, fileMeta: result.expectedFile };
     state.verified = { data, studioTab: tab('studio-tab'), uploadTab: tab('upload-tab') };
     $('verify').disabled = false;
     $('confirmation').hidden = false;
-    $('status').textContent = `${result.message}${result.finalEnabled ? '' : ' Botão ainda indisponível: aguarde o processamento e confira novamente.'}${state.agenda ? '' : ' Sem agenda instalada: registre o agendamento no Estúdio após a integração.'}`;
+    $('status').textContent = `${result.expectedFile.name} · ${result.expectedFile.size} bytes. ${result.message}${result.finalEnabled ? '' : ' Botão ainda indisponível: aguarde o processamento e confira novamente.'}${state.agenda ? '' : ' Sem agenda instalada: registre o agendamento no Estúdio após a integração.'}`;
   }
   async function verify() {
     clearVerification();
     if (!state.prepared) throw new Error('Escolha e preencha primeiro.');
     await unchanged();
-    const data = { ...state.prepared, date: $('date').value, time: $('time').value };
+    const data = { ...state.prepared, date: $('date').value, time: $('time').value,
+      uploadMode: $('upload-mode').value, manualFileConfirmed: $('manual-file-confirm').checked };
     const result = await B.page(tab('upload-tab'), 'verify', data);
     state.verified = { data, studioTab: tab('studio-tab'), uploadTab: tab('upload-tab') };
     $('confirmation').hidden = false;
@@ -135,12 +138,13 @@
     const number = Math.max(1, Number.isSafeInteger(saved.inspectionSequence) ? saved.inspectionSequence : 1) + 1;
     await chrome.storage.local.set({ inspectionSequence: number });
     await B.download({ ...report, number }, `dramatika-tiktok-inspecao-${number}.json`);
-    $('status').textContent = `Retrato ${number} sanitizado baixado. Envie o JSON ao Claude; nenhum campo alterado. Se faltarem IA/agendamento, escolha o vídeo à mão, espere carregar e inspecione novamente; não clique em Postar.`;
+    $('status').textContent = `Retrato ${number} sanitizado baixado. Envie o JSON ao Claude; nenhum campo alterado. Abra Exibir mais para IA e escolha o radio Programar para expor data/hora antes de repetir; não clique em Publicar/Programar-confirmar.`;
   });
   action('fill', prepare); action('verify', verify); action('scheduled', scheduled);
   action('not-scheduled', () => { clearVerification(); $('status').textContent = 'Não registrado. Nenhuma vaga marcada agendada.'; });
   for (const id of ['upload-tab', 'studio-tab', 'publication']) $(id).addEventListener('change', clearSelection);
   for (const id of ['date', 'time']) $(id).addEventListener('input', clearVerification);
+  for (const id of ['upload-mode', 'manual-file-confirm']) $(id).addEventListener('change', clearVerification);
   $('human-click').addEventListener('change', () => { $('scheduled').disabled = !state.agenda || !state.verified || !$('human-click').checked; });
   refresh().catch(e => { $('status').textContent = e.message; });
 })();

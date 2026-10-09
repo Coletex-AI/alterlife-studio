@@ -8,33 +8,36 @@
 
 ## Assistente TikTok Studio — F2-36
 
-**Situação:** inspeção real 1 recebida no Chrome **antes do vídeo**; versão corrigida conferida no simulado.
-`selectors.js` versão `hypothesis-2`, **não conferidos na página real**. Chrome e Edge (116 ou mais novos) suportados.
+**Situação:** inspeção real 2 recebida no Chrome após upload. `selectors.js` **`real-1`** usa os contêineres
+reais `caption_container`, `aigc_container`, `schedule_container`, `upload_status_container` e `post_video_button`.
+PT-BR e EN suportados no simulado. Chrome e Edge (116 ou mais novos) suportados. **Preenchimento no site real
+ainda não exercitado**: o retrato não expôs editor interno, input MP4 pós-upload nem data/hora após Programar.
 Não há API TikTok, parceiro pago, login pela extensão, acesso a cookies, debugger, robô de feed ou publicação automática.
 
-### Instalar/atualizar e fazer a segunda inspeção — Chrome ou Edge
+### Instalar/atualizar e repetir inspeção — Chrome ou Edge
 
 1. Depois da revisão de Claude, abra **`chrome://extensions` no Chrome** ou **`edge://extensions` no Edge**.
    Ligue **Modo de desenvolvedor** → **Carregar sem compactação/descompactada** → `extensao\dramatika-tiktok` da
    cópia disponibilizada. Se já instalada, atualize essa cópia e clique **Recarregar** no cartão da extensão.
-   Não escolha `alterlife-flow`; ela fica intacta. Confira **0.1.1**.
-2. **Coletex**, à mão, abre o envio do TikTok Studio na conta correta. **Escolha o arquivo do episódio, espere
-   carregar e só então Inspecione; não clique em Postar.** Os campos de legenda, capa, IA, privacidade e agendamento
-   só aparecem depois de escolher/carregar o vídeo. A extensão não abre o TikTok nem escolhe o arquivo na inspeção.
+   Não escolha `alterlife-flow`; ela fica intacta. Confira **0.1.2**.
+2. **Coletex**, à mão, abre o envio do TikTok Studio na conta correta, escolhe o MP4 exato da ficha e espera
+   **Enviado**. Abra **Exibir mais/See more** para expor IA e escolha apenas o **radio Programar/Schedule**
+   para expor data/hora. **Não clique em Publicar nem em Programar-confirmar.** A inspeção não abre o site,
+   não escolhe arquivo, não altera campos nem expande configurações.
 3. Clique no ícone **Dramatika · Assistente TikTok Studio** para abrir o painel lateral.
 4. **Atualizar abas** → escolha **Aba de envio** pelo número da aba (sem mostrar nome/conta).
-5. Clique **Inspecionar e baixar JSON numerado** e salve `dramatika-tiktok-inspecao-2.json`.
-   A inspeção real 1 fica preservada. Pode inspecionar novamente: os próximos retratos são **3, 4, …**.
-   O número também fica dentro do JSON e persiste ao fechar/reabrir o painel. Só o contador é salvo na extensão,
-   não os retratos nem dados de conta; uma reinstalação/remoção dos dados reinicia em 2.
-6. Envie o JSON ao Claude. Se faltarem campos, espere terminar o carregamento e faça outra inspeção.
-   **Não clique em Postar/Agendar**, nem **Anexar MP4 e preencher** nesta rodada de inspeção.
-   A próxima rodada ajusta os seletores com os textos/atributos reais.
+5. Clique **Inspecionar e baixar JSON numerado**. Depois dos retratos 1 e 2, a próxima inspeção será 3
+   se o contador da instalação foi preservado. Pode repetir; cada JSON tem seu número.
+   O contador persiste ao fechar/reabrir o painel. Só o número é salvo, não retratos nem dados de conta.
+   Uma reinstalação/remoção dos dados reinicia em 2; preserve o histórico ao entregar o arquivo.
+6. Revise e envie o JSON ao Claude, especialmente se faltar editor, IA visível ou campos pós-Programar.
+   Não clique no botão final nem preencha durante a inspeção.
 
 O retrato (`dramatika.tiktok.inspection/2`) mantém caminhos CSS estruturais (`tag:nth-of-type`, sem IDs/classes),
 controles, rótulos/textos UI de botões, `aria-label`, `placeholder`, `role`, `data-e2e`, títulos de seção,
 visibilidade e estado desabilitado/obrigatório. Não depende de uma lista fechada de palavras: “Editar capa”,
-“Quem pode assistir” e outros textos curtos da interface permanecem, além de Postar/Agendar/IA/Descrição.
+“Quem pode assistir” e outros textos curtos permanecem. Reconhece **Programar/Schedule** como agendamento,
+mesmo sem campos de data/hora, além de Publicar/Publish/IA/Descrição.
 
 Redige conteúdo digitado (inclusive quando repetido fora do campo), nome e @ da conta, e-mails, números com
 **7 ou mais dígitos**, nome do arquivo e textos **acima de 80 caracteres**. Campos editáveis não fornecem texto
@@ -44,20 +47,33 @@ Marcadores estáticos da interface permanecem; trechos pessoais viram `[redacted
 Não grava URL/título da aba, cookies, HTML bruto ou screenshot, nem emite eventos, altera campos ou clica.
 Iframe e shadow DOM não são inspecionados.
 
-### Preencher e confirmar, após conferir os seletores reais
+### Primeiro preenchimento assistido — conferência humana obrigatória
 
-1. Mantenha uma aba do **Estúdio local** aberta (`http://localhost` ou `http://127.0.0.1`, porta da sua instalação).
-   No painel selecione-a e clique **Ler fichas e agenda**. Não é necessário usar o vínculo/token da extensão Flow.
+1. Recarregue a extensão 0.1.2 conforme acima. Escolha o vídeo no site e espere Enviado. Abra
+   **Exibir mais/See more** manualmente para deixar IA disponível. Não clique no botão final.
+   Mantenha uma aba do **Estúdio local** aberta (`http://localhost` ou `http://127.0.0.1`, porta da instalação).
+   No painel escolha abas de envio/Estúdio → **Ler fichas e agenda**. Não usa vínculo/token da extensão Flow.
 2. Escolha a ficha ou a vaga → **Escolher ficha/vaga**. Só aceita ficha `pronto_para_postar` com MP4 disponível e hash.
    Vaga já agendada é recusada para impedir nova preparação acidental.
 3. Vaga planejada usa sua data/hora e não permite editá-las aqui. Sem vaga ou sem API da agenda, digite data/hora.
    São de **Brasília**: confira o fuso exibido pelo TikTok, conta, vídeo, capa, direitos, privacidade e demais opções.
-4. **Anexar MP4 e preencher** anexa o arquivo congelado, escreve legenda + cinco hashtags, liga IA, escolhe o
-   modo Agendar e preenche data/hora. Confere hash do anexo e os campos. Ambiguidade/erro não publica nada.
-5. O botão final fica contornado, **sem clique, Enter ou submit automático**. Use **Conferir novamente** depois de
-   qualquer ajuste no site. Se o botão ainda estiver desabilitado pelo processamento, aguarde e confira.
-6. **Coletex clica em Agendar no site** e espera a confirmação. Só então marque a declaração humana no painel e
-   clique **Sim, agendei · registrar pela pessoa**. **Não agendei** não grava nada.
+4. Deixe **Já escolhido por mim no site** (padrão). Confira nome/tamanho do arquivo local contra a ficha e
+   marque a declaração de arquivo exato/upload concluído. Se o site mantém FileList, nome, bytes e SHA-256
+   são conferidos automaticamente. Sem input após upload (como no retrato real 2), exige nome exato/Enviado
+   visíveis no contêiner real e sua confirmação: **não promete conferir bytes/hash do arquivo remoto**.
+   A opção **Tentar anexar da ficha via DataTransfer** só funciona com input MP4 disponível; confere nome e
+   tamanho imediatamente e SHA-256 depois. Se o site recusar/remover o input, pare e use escolha manual.
+5. **Conferir MP4 e preencher** escreve legenda + cinco hashtags como texto, sem clicar em sugestões.
+   No contenteditable usa comandos de edição nativos do Chromium (`insertText`/`insertLineBreak`), não
+   `textContent` + evento sintético. Aciona somente checkbox IA e radio **Programar/Schedule**; espera os
+   campos de data/hora aparecerem. Aceita inputs nativos ou textuais com rótulo/placeholder Data/Date,
+   Hora/Time; data `YYYY-MM-DD`, `DD/MM/AAAA` ou `MM/DD/YYYY` conforme tipo, placeholder e idioma; hora 24h `HH:mm`.
+   Campo ausente, somente leitura, formato desconhecido ou ambíguo interrompe a conferência: faça nova
+   inspeção com **Programar escolhido**. Não adivinha ordem de inputs nem manipula calendário desconhecido.
+6. A ação final **Publicar/Publish ou Programar/Schedule-confirmar** fica contornada, **sem clique, Enter
+   ou submit automático**. Confira visualmente todos os campos. Use **Conferir novamente** após ajustes.
+   Depois da sua revisão, **Coletex decide clicar no botão final do site** e aguarda a confirmação do TikTok.
+   Só então declare no painel → **Sim, agendei · registrar pela pessoa**. **Não agendei** não grava nada.
 7. Com agenda instalada, registra `agendado` na vaga pela pessoa, com revisão esperada. Se a ficha não tiver vaga,
    cria uma planejada com a data/hora preenchidas e registra a confirmação. Não muda a ficha para `postado`.
    Conflito de revisão/dia ocupado é exibido; não significa que o Estúdio registrou o agendamento.
@@ -68,7 +84,8 @@ Iframe e shadow DOM não são inspecionados.
 **Ponte:** `bridge.js` usa `chrome.scripting` só nas abas escolhidas. Requisições de Publicação são feitas na
 origem da aba local do Estúdio, com rotas delimitadas e sem cookies; a API continua recusando a origem direta da
 extensão. Não há fila, timer de envio, ação em segundo plano ou armazenamento de conta. O MP4 passa em memória
-como base64 por exigência da serialização da extensão, e é validado por SHA-256 antes e depois do anexo.
+como base64 e validado por SHA-256 antes de editar. Pós-upload via input permite conferir nome/tamanho/hash;
+sem input, a confirmação do arquivo escolhido é humana, não inferida dos MB arredondados mostrados pelo site.
 
 ### Testes reproduzíveis, sem TikTok
 
@@ -79,10 +96,12 @@ como base64 por exigência da serialização da extensão, e é validado por SHA
   `F236_PYTHON`, `F236_EDGE`, `F236_CHROME` e `F236_FFMPEG` escolhem os binários.
   `F236_AGENDA_SRC` opcional aponta ao `backend/src` da agenda para ensaio em memória, sem merge.
   Perfil, downloads, banco e vídeo são descartáveis; servidor recebe porta livre (não 8742/8799).
-  Páginas locais: campos só aparecem após upload manual simulado; extensão real carregada, rede externa bloqueada.
+  Página local replica os contêineres/rótulos do retrato 2: campos após vídeo, IA recolhida, Agora/Programar
+  e data/hora montadas depois do radio. Editor controlado do simulado só aceita `InputEvent.isTrusted`;
+  o smoke prova texto multilinha aceito, hashtags sem sugestões, DataTransfer e manual sem input em PT-BR/EN.
   No Chrome de marca, o **runner de teste** carrega a extensão pela API CDP `Extensions.loadUnpacked` em perfil
   temporário (não é código/permissão de depuração da extensão nem instrução para o perfil de Coletex).
-  Evidências novas em `resultados/F2-36/retomada-1/{chrome,edge}/`; anteriores preservadas.
+  Evidências novas em `resultados/F2-36/retomada-2/{chrome,edge}/`; anteriores preservadas.
   O teste simula a pessoa no botão final **somente na página falsa**, se rodado com a agenda.
 
 ## AlterLife Flow
