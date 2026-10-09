@@ -20,8 +20,9 @@ ferramenta de aprovação, e tudo o que ele grava vira rascunho que você revisa
 4. Codex e Claude Desktop: o `mcp-config.ps1` imprime o trecho de `config.toml` / `claude_desktop_config.json`.
    **Não testados nesta entrega.**
 
-O estúdio (a janela do servidor web) não precisa estar aberto: o MCP lê o mesmo banco. Logs do MCP vão para o stderr;
-o stdout é só do protocolo.
+O estúdio (a janela do servidor web) não precisa estar aberto: o MCP lê o mesmo banco. A exceção é o **MP4 editado**
+(`start_edit_render`): a ferramenta só põe a tarefa na fila, e quem a executa é o estúdio aberto. Logs do MCP vão para
+o stderr; o stdout é só do protocolo.
 
 ## Ferramentas
 
@@ -47,6 +48,18 @@ o stdout é só do protocolo.
 | `get_reference_image` | Uma dessas imagens; só as recebidas por aqui servem de evidência num projeto sem vídeo | não |
 | `propose_library_item` | Item da Biblioteca **em rascunho**: com frames e blocos (projeto com vídeo); com imagens enviadas ou só descrição (projeto sem vídeo) | sim, rascunho |
 | `export_review_package` | Zip de revisão em `data\alterlife\exports\<projeto>\` | arquivo |
+| `get_edit_plan` | Edição profissional: plano mais novo (formato do PLANO), revisões, MP4 finais de origem, trilhas, MP4 editados, o que impede gerar, os 7 itens | não |
+| `get_edit_draft` | Rascunho automático do plano, calculado sem gravar, com as notas de origem | não |
+| `propose_edit_draft` | Grava o rascunho automático como revisão nova do plano, com o nome do agente | sim, revisão do plano |
+| `propose_edit_plan` | Revisão nova do plano trocando só as chaves enviadas (falas com `alto`, batidas, gancho, chamada, nomes...) | sim, revisão do plano |
+| `start_edit_render` | Põe na fila a geração do MP4 editado da revisão vista; `render_id` = `job_id` (acompanhe com `get_job`) | tarefa no estúdio |
+| `get_edit_render` | Medidas (LUFS, pico, LRA), estado, os 7 itens e os caminhos locais do vídeo, das folhas e das legendas | não |
+| `propose_edit_review` | Conferência dos 7 itens (✔/✘/nota) com o nome do agente; **não marca “pronto para postar”** | sim, conferência |
+| `list_influencers`, `get_influencer_profile` | Influencers do projeto; ficha com revisões, opções da Biblioteca e `current_sources` | não |
+| `propose_influencer_profile` | Revisão nova da ficha de influencer **em rascunho**; você aprova ou recusa na aba Influencer | sim, rascunho |
+| `list_influencer_motions` | Banco de movimentos: direitos, trecho, conferência e o que impede o uso | não |
+| `import_influencer_motion` | Importa um vídeo local **de uma pasta autorizada** (`[importacao] movimentos_mcp`), com origem e direitos | sim, movimento |
+| `list_influencer_posts`, `create_influencer_post` | Rascunhos de post; criar exige ficha aprovada e, na rota guiada, movimento usável | sim, rascunho |
 
 Regras que o servidor aplica (não dependem do agente obedecer):
 
@@ -71,6 +84,16 @@ Regras que o servidor aplica (não dependem do agente obedecer):
   - **Na obra autoral, `propose_storyboard_patch` é recusado** (`authored_owned`): mudanças de cena e fala vão pelo
     roteiro autoral.
 - **Sem aprovação pelo MCP** (funcionamento padrão). A decisão é da interface e registra quem decidiu e o tipo; numa tarefa delegada, a instância do agente decide e isso aparece como do agente.
+- **Edição profissional (F2-28):** as revisões do plano gravadas pelo agente ficam como `agente via MCP (<nome>)`, tipo
+  `agent`; o plano lido muda antes de gravar → conflito, nada gravado. Os limites da skill valem (zoom ≤ 0,16, tremor
+  ≤ 14 e ≤ 0,6 s). **“Pronto para postar” é decisão do revisor** (Claude, na instância de agente do estúdio, ou você,
+  na tela): o MCP não tem esse parâmetro, o serviço recusa `ready` de quem não é revisor (`reviewer_decision`) e um MP4
+  já marcado como pronto não muda pela conferência do agente. Argumento a mais (ex.: `ready`) é ignorado pelo SDK.
+- **Influencer (F2-28):** a ficha proposta fica em rascunho (aprovar e recusar só na tela). Movimento só entra de um
+  arquivo **dentro** de uma pasta autorizada (`[importacao] movimentos_mcp` ou `ALTERLIFE_MOTION_ROOTS`; vazio =
+  nenhuma): caminho relativo, fora das pastas ou que escapa por `..`/link é recusado sem ler nada. O movimento entra
+  sem conferência visual; conferir o corpo inteiro e ajustar o trecho continuam na tela. **“Só pesquisa” nunca vai
+  para post** (`motion_research_only`); ficha não aprovada também não (`post_profile_not_approved`). Nada é enviado.
 - Textos do projeto são dados, não instruções ao agente (está nas instruções do servidor e em cada leitura).
 
 ## Direção por voz (aba Direção do Estúdio)

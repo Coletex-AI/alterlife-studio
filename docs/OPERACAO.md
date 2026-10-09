@@ -687,7 +687,7 @@ Para o agente: `GET /api/projects/{id}/editing/draft`, `PUT /api/projects/{id}/e
 PLANO do `editor_pro.py`; um PLANO antigo pode ser enviado como está — `fonte`, `nome` e `musica.arquivo` são
 ignorados: a fonte é `fonte_id` e a trilha, `musica.trilha_id`), `POST /api/projects/{id}/editing/renders` e
 `POST /api/edit-renders/{id}/review`. Arquivos em `data/alterlife/projects/<id>/edicao/` (`trilhas/`, `geradas/<tarefa>/`
-e os efeitos sonoros sintetizados em `efeitos-v1/`).
+e os efeitos sonoros sintetizados em `efeitos-v1/`). Pelo MCP, veja [Editar um episódio pelo MCP](#editar-um-episódio-pelo-mcp-agente-f2-28).
 
 ### Influencer (F2-26, MVP1)
 
@@ -717,6 +717,32 @@ fila ou publicado por esta aba.** Uso no computador.
 
 Arquivos dos movimentos em `data/alterlife/projects/<id>/influencer/movimentos/<movimento>/` (original e os derivados
 de cada revisão).
+
+### Editar um episódio pelo MCP (agente, F2-28)
+
+Para o agente operador (ex.: Gemini) conectado ao MCP do estúdio ([`MCP.md`](MCP.md)). O agente se identifica em
+`agent` em toda gravação; o que ele grava fica com o nome dele. **Ele não marca “pronto para postar”**: isso é do
+revisor (Claude ou Coletex). O estúdio precisa estar aberto para o passo 5.
+
+1. `get_edit_plan(project_id)`: confira `sources` (precisa de um MP4 final exportado na Montagem), o plano atual
+   (`plan.revision`; `null` = ainda não há) e `problems`.
+2. `get_edit_draft(project_id)` mostra o rascunho automático sem gravar; `propose_edit_draft(project_id, agent,
+   expected_revision)` grava-o como revisão nova (use a revisão lida no passo 1; 0 se não havia plano).
+3. `propose_edit_plan(project_id, agent, expected_revision, changes)` ajusta o plano: mande só as chaves que mudam, com
+   as listas inteiras — `falas` (com `alto: true` para subir a legenda), `batidas`, `gancho`, `cta_final`, `nomes`,
+   `cortes`, `musica`... `null` tira a chave. Cada chamada é uma revisão nova; se outra entrou antes, nada é gravado
+   (releia).
+4. Releia `problems` em `get_edit_plan`: plano com problema fica gravado, mas não pode ser gerado.
+5. `start_edit_render(project_id, agent, expected_revision)` põe o MP4 editado na fila; acompanhe com `get_job(job_id)`.
+6. `get_edit_render(render_id)` (o mesmo id da tarefa): medidas, se o volume está no alvo e `files` com os caminhos
+   do vídeo, da folha de 1 quadro/s, da folha 0–3 s e das legendas. Abra as folhas para conferir.
+7. `propose_edit_review(render_id, agent, items)`: ✔/✘ e nota em cada um dos 7 itens. Item 5 (áudio) ou 7 (duração)
+   reprovados pela conferência automática não aceitam ✔: corrija o plano (passo 3) e gere de novo.
+8. Avise o revisor. Ele confere e marca **Pronto para postar** na tela Edição (ou na instância de agente do estúdio);
+   depois disso, a conferência do agente não muda mais esse MP4.
+
+No Influencer, o agente lê fichas, movimentos e posts, propõe a ficha (fica em rascunho), importa movimento só de uma
+pasta autorizada (`[importacao] movimentos_mcp`) e cria rascunho de post; “só pesquisa” nunca vai para post.
 
 ### Aprovar
 
@@ -777,6 +803,7 @@ Copie `alterlife.example.toml` para `alterlife.toml` (na raiz) e ajuste. Também
 | `ALTERLIFE_REVIEWER` | nome gravado nas decisões |
 | `ALTERLIFE_CONFIG` | caminho de outro arquivo de configuração |
 | `ALTERLIFE_INSPECTION_DIR` | pasta das inspeções da tela do Flow. Sem ela: `pesquisa\inspecao-flow\` ao lado do repositório, **se essa pasta já existir**; senão `inspecao-flow\` dentro da pasta de dados |
+| `ALTERLIFE_MOTION_ROOTS` | pastas de onde o agente pode importar movimentos do Influencer pelo MCP, separadas por `;` (o mesmo que `[importacao] movimentos_mcp`; vazio = nenhuma) |
 
 Etapa 3, no `alterlife.toml` (todas opcionais; o exemplo comentado está em `alterlife.example.toml`):
 

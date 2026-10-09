@@ -74,6 +74,8 @@ class Settings:
     # Inspeções da tela do Flow (só leitura) mandadas pela extensão. None = dentro de data_dir (instalação nova e
     # testes); load_settings usa ALTERLIFE_INSPECTION_DIR ou, se já existir, a pasta ao lado do repositório.
     inspection_dir_override: Path | None = None
+    # Pastas de onde um agente pode importar movimentos do Influencer pelo MCP (caminho local). Vazio = nenhuma.
+    motion_roots: tuple[Path, ...] = ()
 
     @property
     def inspection_dir(self) -> Path:
@@ -159,6 +161,12 @@ def load_settings(env: Mapping[str, str] | None = None, config_file: Path | None
     else:
         root_texts = list(imports.get("raizes") or ["pacote/piloto"])
     import_roots = tuple(_resolve(text, REPO_ROOT) for text in root_texts)
+    motion_env = env.get("ALTERLIFE_MOTION_ROOTS")
+    motion_texts = (
+        [item for item in motion_env.split(os.pathsep) if item.strip()]
+        if motion_env
+        else list(imports.get("movimentos_mcp") or [])
+    )
 
     max_mb = float(imports.get("tamanho_maximo_mb", 100))
     if max_mb <= 0:
@@ -205,5 +213,6 @@ def load_settings(env: Mapping[str, str] | None = None, config_file: Path | None
         else "human",
         config_file=config_file,
         inspection_dir_override=_inspection_dir_override(env),
+        motion_roots=tuple(_resolve(text, REPO_ROOT) for text in motion_texts),
     )
     return settings

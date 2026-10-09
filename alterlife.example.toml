@@ -25,6 +25,11 @@ raizes = [
 tamanho_maximo_mb = 100
 # Limite do vídeo enviado pelo assistente "Vídeo do computador" (etapa 3).
 tamanho_maximo_video_mb = 4096
+# Pastas de onde um agente pode importar movimentos do Influencer pelo MCP (import_influencer_motion, caminho local).
+# Vazio = nenhuma: o agente não importa movimento. Na tela, o envio de arquivo continua valendo sem isto.
+movimentos_mcp = [
+  # '~\Desktop\Dramatika\movimentos',
+]
 
 [ferramentas]
 # FFmpeg (e o ffprobe da mesma pasta): cópia de compatibilidade e, desde a etapa 3, a análise do vídeo

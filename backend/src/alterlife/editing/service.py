@@ -457,18 +457,32 @@ def get_render(db: Database, store: MediaStore, render_id: str) -> EditRenderVie
 
 
 def review_render(
-    db: Database, store: MediaStore, render_id: str, body: EditReviewIn, actor: str, actor_kind: str
-) -> EditRenderView:
+    db: Database, store: MediaStore, render_id: str, body: EditReviewIn, actor: str, actor_kind: str, *,
+    reviewer: bool = True,
+) -> EditRenderView:  # fmt: skip
     """Grava os ✔/✘ dos 7 itens (e a nota). “Pronto para postar” só com os 7 ✔, as conferências automáticas (áudio e
     duração) passando e o arquivo intacto; desmarcar volta para “gerado”. Um item que a conferência automática
-    reprova não pode ser ✔."""
+    reprova não pode ser ✔. ``reviewer=False`` (agente pelo MCP): grava só a conferência; marcar ou desfazer “pronto
+    para postar” é decisão do revisor (Claude ou Coletex)."""
     kind = "agent" if actor_kind == "agent" else "human"
     keys = [i.key for i in body.items]
     if len(set(keys)) != len(keys):
         raise InvalidOperation("Cada item da revisão aparece uma vez só.", code="review_items")
+    if body.ready and not reviewer:
+        raise InvalidOperation(
+            "Marcar “pronto para postar” é decisão do revisor (Claude ou Coletex), na tela Edição ou na instância de "
+            "agente do estúdio. Nada foi gravado.",
+            code="reviewer_decision",
+        )
     now = utc_now()
     with db.transaction() as conn:
         row = _render_row(conn, render_id)
+        if not reviewer and row["status"] == "pronto_para_postar":
+            raise InvalidOperation(
+                f"Este MP4 editado já foi marcado como pronto para postar por {row['reviewed_by']}: só o revisor "
+                "(Claude ou Coletex) muda a revisão dele. Nada foi gravado.",
+                code="reviewer_decision",
+            )
         details = json.loads(row["details_json"])
         auto = _auto_checks(details)
         stored = {
