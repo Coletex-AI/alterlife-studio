@@ -23,16 +23,96 @@
     return parts.join(' > ');
   }
   function inspect() {
-    // Allowlist de rótulos fixos: nunca serializar valores, HTML, IDs, classes, URL, título, imagens ou texto livre.
+    const privateTexts = new Set();
+    const accountNodes = [...document.querySelectorAll(S.account)];
+    for (const el of document.querySelectorAll(S.userContent)) {
+      const value = el.matches('input, textarea') ? el.value : el.textContent;
+      // O conteúdo do campo nunca é exportado; um valor igual a rótulo fixo não apaga o próprio rótulo UI.
+      if (value?.trim() && !kinds(value.trim()).length) privateTexts.add(value.trim());
+    }
+    for (const el of document.querySelectorAll('input[type="file"]')) {
+      for (const file of el.files || []) privateTexts.add(file.name);
+    }
+    function collectIdentity(root) {
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      while (walker.nextNode()) {
+        const element = walker.currentNode.parentElement;
+        const action = element?.closest('button, [role="button"], [role="menuitem"]');
+        if (action && action !== root && !action.matches(S.account)) continue;
+        const text = walker.currentNode.textContent.trim();
+        if (text) privateTexts.add(text);
+        const name = text.replace(/@[\p{L}\p{N}_.]+/gu, '').trim();
+        if (name && name !== text) privateTexts.add(name);
+      }
+      for (const el of [root, ...root.querySelectorAll('[aria-label], img[alt], [title]')]) {
+        const action = el.closest('button, [role="button"], [role="menuitem"]');
+        if (action && action !== root && !el.matches(S.account)) continue;
+        for (const attr of ['aria-label', 'alt', 'title']) {
+          const text = el.getAttribute(attr)?.trim();
+          if (text) privateTexts.add(text);
+        }
+      }
+    }
+    for (const el of accountNodes) collectIdentity(el);
+    // Nome vizinho do @ também é identidade, mesmo sem class/data-e2e conhecido.
+    const identityWalker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    while (identityWalker.nextNode()) {
+      const node = identityWalker.currentNode;
+      const parent = node.parentElement;
+      if (!parent || parent.closest(S.userContent) || !/(?:^|[^\p{L}\p{N}_.+-])@[\p{L}\p{N}_.]+/u.test(node.textContent)) continue;
+      const group = parent.parentElement;
+      if (group && !group.matches('body, html') && group.textContent.trim().length <= 80 &&
+          !group.querySelector('input, textarea, button, [contenteditable]')) {
+        accountNodes.push(group);
+        collectIdentity(group);
+      }
+    }
+    const secrets = [...privateTexts].sort((a, b) => b.length - a.length);
+    function redact(value) {
+      if (value == null) return null;
+      let text = value.trim().replace(/\s+/g, ' ');
+      if (text.length > 80) return '[redacted]';
+      for (const secret of secrets) {
+        const escaped = secret.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+');
+        text = text.replace(new RegExp(escaped, 'giu'), '[redacted]');
+      }
+      return text
+        .replace(/[\p{L}\p{N}_.+-]+@[\p{L}\p{N}.-]+\.[\p{L}]{2,}/gu, '[redacted]')
+        .replace(/@[\p{L}\p{N}_.]+/gu, '[redacted]')
+        .replace(/\+?\d(?:[\d\s().-]*\d)?/g, match => match.replace(/\D/g, '').length >= 7 ? '[redacted]' : match)
+        .replace(/[^\s/\\<>:"|?*]+\.(?:mp4|mov|webm|m4v|avi|mkv|jpg|jpeg|png|wav|mp3)\b/giu, '[redacted]');
+    }
+    function interfaceText(el) {
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      const parts = [];
+      while (walker.nextNode()) {
+        const node = walker.currentNode;
+        if (node.parentElement?.closest('script, style, textarea, [contenteditable], [role="textbox"]')) continue;
+        parts.push(node.textContent);
+      }
+      return redact(parts.join(' '));
+    }
+    function attributes(el) {
+      const result = {};
+      for (const key of ['aria-label', 'placeholder', 'role', 'data-e2e']) {
+        if (el.hasAttribute(key)) result[key] = redact(el.getAttribute(key));
+      }
+      return result;
+    }
     const controls = [...document.querySelectorAll(S.inspection)].map(el => {
-      const recognized = kinds(label(el));
-      const role = el.getAttribute('role');
-      const type = el.getAttribute('type');
+      const attrs = attributes(el);
+      const texts = [attrs['aria-label'], attrs.placeholder];
+      for (const id of (el.getAttribute('aria-labelledby') || '').split(/\s+/).filter(Boolean)) {
+        const target = document.getElementById(id);
+        if (target) texts.push(interfaceText(target));
+      }
+      for (const l of el.labels || []) texts.push(interfaceText(l));
+      if (el.matches('button, [role="button"], [role="radio"], [role="switch"], [role="checkbox"]')) texts.push(interfaceText(el));
+      const labels = [...new Set(texts.filter(Boolean))];
       return {
-        path: path(el), tag: el.localName,
-        role: ['button', 'textbox', 'combobox', 'switch', 'checkbox', 'radio'].includes(role) ? role : null,
-        type: ['file', 'text', 'date', 'time', 'checkbox', 'radio', 'submit', 'button', 'password', 'email', 'number'].includes(type) ? type : null,
-        labels: recognized.length ? recognized : ['redacted'],
+        path: path(el), tag: el.localName, role: attrs.role || null,
+        type: redact(el.getAttribute('type')), attributes: attrs,
+        labels, kinds: [...new Set(labels.flatMap(kinds))],
         visible: visible(el), disabled: !!el.disabled, required: !!el.required,
       };
     });
@@ -42,14 +122,17 @@
       const node = walker.currentNode;
       const parent = node.parentElement;
       if (!parent || parent.closest('script, style, textarea, [contenteditable], [role="textbox"]')) continue;
-      const recognized = kinds(node.textContent.trim());
-      if (recognized.length) labels.push({ path: path(parent), labels: recognized, visible: visible(parent) });
+      const block = parent.closest('p, button, label, h1, h2, h3, h4, h5, h6, [role="heading"], [role="button"]');
+      const text = block && block.textContent.trim().replace(/\s+/g, ' ').length > 80 ? '[redacted]' : redact(node.textContent);
+      if (text) labels.push({ path: path(parent), text, kinds: kinds(text), visible: visible(parent) });
     }
-    return { schema: 'dramatika.tiktok.inspection/1', selectorVersion: S.version,
-      verifiedReal: S.verifiedReal, controls, labels,
-      aiLabelPresent: [...controls, ...labels].some(c => c.labels.includes('ai')),
-      schedulingPresent: [...controls, ...labels].some(c => c.labels.includes('schedule')) || controls.some(c => c.type === 'date' || c.type === 'time'),
-      limits: 'Rótulos desconhecidos omitidos por privacidade; sem screenshot, iframe fechado ou shadow DOM fechado.' };
+    const sections = [...document.querySelectorAll('h1, h2, h3, h4, h5, h6, legend, [role="heading"]')]
+      .map(el => ({ path: path(el), text: interfaceText(el), attributes: attributes(el), visible: visible(el) }));
+    return { schema: 'dramatika.tiktok.inspection/2', selectorVersion: S.version,
+      verifiedReal: S.verifiedReal, controls, labels, sections,
+      aiLabelPresent: [...controls, ...labels].some(c => c.kinds.includes('ai')),
+      schedulingPresent: [...controls, ...labels].some(c => c.kinds.includes('schedule')) || controls.some(c => c.type === 'date' || c.type === 'time'),
+      limits: 'Textos UI até 80 caracteres; identidade por marcadores/links de perfil e nome vizinho do @. Sem valores, cookies, screenshot, HTML bruto, iframe ou shadow DOM.' };
   }
   function find(key) {
     const candidates = [...document.querySelectorAll(S.fields[key])].filter(visible)

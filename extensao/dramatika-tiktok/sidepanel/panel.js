@@ -130,8 +130,12 @@
   action('refresh', refresh); action('load', load); action('select', select);
   action('inspect', async () => {
     const report = await B.page(tab('upload-tab'), 'inspect');
-    await B.download(report, 'dramatika-tiktok-inspecao.json');
-    $('status').textContent = 'Retrato sanitizado baixado. Envie o JSON ao Claude para ajustar os seletores; nenhum campo alterado.';
+    const saved = await chrome.storage.local.get('inspectionSequence');
+    // A inspeção real 1 já foi entregue; contador persiste só o número, nunca o retrato.
+    const number = Math.max(1, Number.isSafeInteger(saved.inspectionSequence) ? saved.inspectionSequence : 1) + 1;
+    await chrome.storage.local.set({ inspectionSequence: number });
+    await B.download({ ...report, number }, `dramatika-tiktok-inspecao-${number}.json`);
+    $('status').textContent = `Retrato ${number} sanitizado baixado. Envie o JSON ao Claude; nenhum campo alterado. Se faltarem IA/agendamento, escolha o vídeo à mão, espere carregar e inspecione novamente; não clique em Postar.`;
   });
   action('fill', prepare); action('verify', verify); action('scheduled', scheduled);
   action('not-scheduled', () => { clearVerification(); $('status').textContent = 'Não registrado. Nenhuma vaga marcada agendada.'; });

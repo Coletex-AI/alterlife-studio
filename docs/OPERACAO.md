@@ -1051,12 +1051,21 @@ humana no Estúdio. A importação não executa planos Python, geração, Flow o
 
 ### Assistente de postagem no TikTok Studio (F2-36)
 
-Extensão **nova e separada** em `extensao/dramatika-tiktok/` (MV3, Edge). Não usa API TikTok nem parceiro pago.
+Extensão **nova e separada** em `extensao/dramatika-tiktok/` (MV3, **Chrome e Edge**, versão 0.1.1).
+Não usa API TikTok nem parceiro pago.
 Instalação/inspeção: [extensao/LEIA-ME.md](../extensao/LEIA-ME.md#assistente-tiktok-studio--f2-36).
-Primeiro Coletex abre o envio no site, abre o painel, escolhe a aba e clica **Inspecionar e baixar JSON**.
-O JSON contém estrutura sem IDs/classes e rótulos fixos reconhecidos, sem valores pessoais/cookies/HTML/prints;
-nada é alterado/clicado na inspeção. Envie o retrato a Claude antes de ajustar os seletores. `hypothesis-1` está
-marcada **não conferidos na página real**; todos os testes usam página simulada.
+**Coletex escolhe o arquivo do episódio no site, espera carregar e só então Inspeciona; não clica em Postar.**
+Legenda, capa, IA, privacidade e agendamento só aparecem após upload. Abra o painel, escolha a aba e clique
+**Inspecionar e baixar JSON numerado**. A inspeção real 1 antes do vídeo fica preservada; os retratos corrigidos
+começam em 2, seguem 3, 4, … e contêm o número no JSON. O contador persiste na instalação ao reabrir o painel.
+Pode inspecionar várias vezes, sem clicar/publicar nem modificar os campos.
+
+O JSON `dramatika.tiktok.inspection/2` preserva texto UI de botões, rótulos, `aria-label`, `placeholder`, `role`,
+`data-e2e` e títulos de seção, junto da estrutura sem IDs/classes. Redige conteúdo digitado, nome/@ da conta,
+e-mails, números com 7+ dígitos, nome do arquivo e textos acima de 80 caracteres. Não grava cookies/HTML/prints.
+Identidade depende de sinais de conta/perfil e @ no DOM, não de adivinhar se um nome isolado é pessoal.
+Revise o JSON e envie a Claude antes de ajustar os seletores. `hypothesis-2` continua marcada
+**não conferidos na página real**; todos os testes usam página simulada.
 
 A ponte exige uma aba aberta do Estúdio local. Escolha a ficha/vaga pronta; o assistente lê o MP4 congelado,
 legenda e cinco hashtags, liga IA, escolhe o **modo** Agendar, põe data/hora de Brasília e confere os campos/hash.
@@ -1082,7 +1091,8 @@ a extensão valida novamente os bytes recebidos para não anexar arquivo trocado
 Chamadas vêm da origem da aba do Estúdio, sem ampliar as exceções da ponte Flow/CORS.
 
 Smoke reproduzível: `node extensao/dramatika-tiktok/tests/smoke.cjs` na raiz, com dependências e binários descritos
-no LEIA-ME. Usa app real com banco/vídeo/perfil temporários e página TikTok falsa; não abre o TikTok real.
+no LEIA-ME. `F236_BROWSER=edge|chrome` escolhe o navegador. Usa app real com banco/vídeo/perfil temporários e
+página TikTok falsa; campos surgem após escolher vídeo. Não abre o TikTok real nem usa o perfil de Coletex.
 `F236_AGENDA_SRC` permite testar o contrato da agenda no app dela, registrando esta rota em memória, sem alterar
-arquivos dessa frente. Evidências, capturas desktop e relatório em `resultados/F2-36/`.
+arquivos dessa frente. Evidências da retomada em `resultados/F2-36/retomada-1/{chrome,edge}/`; histórico preservado.
 

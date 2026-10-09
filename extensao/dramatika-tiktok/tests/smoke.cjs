@@ -1,5 +1,5 @@
 /* Executar na raiz: node extensao/dramatika-tiktok/tests/smoke.cjs
- * F236_PYTHON, F236_EDGE e F236_AGENDA_SRC opcionais. Tudo em perfil/banco temporário.
+ * F236_PYTHON, F236_BROWSER=edge|chrome, F236_EDGE, F236_CHROME e F236_AGENDA_SRC opcionais.
  */
 const { chromium } = require('../../../frontend/node_modules/playwright');
 const { spawn } = require('node:child_process');
@@ -12,9 +12,12 @@ const assert = require('node:assert/strict');
 const { setTimeout: delay } = require('node:timers/promises');
 const repo = path.resolve(__dirname, '../../..');
 const extension = path.resolve(__dirname, '..');
-const output = path.join(repo, 'resultados/F2-36');
+const browserName = process.env.F236_BROWSER || 'edge';
+if (!['edge', 'chrome'].includes(browserName)) throw new Error('F236_BROWSER precisa ser edge ou chrome.');
+const output = path.join(repo, 'resultados/F2-36/retomada-1', browserName);
 const python = process.env.F236_PYTHON || path.join(repo, 'backend/.venv/Scripts/python.exe');
 const edge = process.env.F236_EDGE || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
+const executable = browserName === 'chrome' ? process.env.F236_CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe' : edge;
 
 async function run() {
   const args = ['-B', path.join(__dirname, 'smoke_server.py')];
@@ -27,23 +30,36 @@ async function run() {
   lines.once('line', line => { try { ready.resolve(JSON.parse(line)); } catch (e) { ready.reject(e); } });
   server.once('exit', code => { if (code !== 0) ready.reject(new Error(`Servidor encerrou ${code}: ${errors}`)); });
   server.once('error', ready.reject);
-  const profile = await mkdtemp(path.join(tmpdir(), 'f236-edge-'));
+  const profile = await mkdtemp(path.join(tmpdir(), `f236-${browserName}-`));
   let context;
   try {
     const info = await Promise.race([ready.promise, delay(30000, undefined, { ref: false }).then(() => { throw new Error(`Servidor não ficou pronto: ${errors}`); })]);
     const origin = `http://127.0.0.1:${info.port}`;
-    context = await chromium.launchPersistentContext(profile, { executablePath: edge, headless: true, viewport: { width: 1366, height: 900 },
+    context = await chromium.launchPersistentContext(profile, { executablePath: executable, headless: true, viewport: { width: 1366, height: 900 },
       acceptDownloads: true, downloadsPath: path.join(profile, 'downloads'),
-      args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`, '--disable-background-networking', '--no-first-run'],
+      ignoreDefaultArgs: ['--disable-extensions'],
+      args: [
+        ...(browserName === 'chrome' ? ['--enable-unsafe-extension-debugging'] : [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`]),
+        '--disable-background-networking', '--no-first-run',
+      ],
     });
+    let extensionId;
+    if (browserName === 'chrome') {
+      // Chrome de marca não aceita --load-extension. API CDP oficial, só no perfil temporário do teste.
+      const cdp = await context.browser().newBrowserCDPSession();
+      ({ id: extensionId } = await cdp.send('Extensions.loadUnpacked', { path: extension }));
+      await cdp.detach();
+    }
     const blocked = [];
     await context.route('**/*', route => {
       const url = route.request().url();
       if (url.startsWith(origin + '/') || url.startsWith('chrome-extension://') || url.startsWith('blob:') || url.startsWith('data:')) return route.continue();
       blocked.push(url); return route.abort();
     });
-    const worker = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker');
-    const extensionId = new URL(worker.url()).hostname;
+    if (!extensionId) {
+      const worker = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker');
+      extensionId = new URL(worker.url()).hostname;
+    }
     const studio = await context.newPage(); await studio.goto(origin + '/studio-smoke');
     const upload = await context.newPage(); await upload.goto(origin + '/tiktok-simulado.html');
     const panel = await context.newPage(); await panel.goto(`chrome-extension://${extensionId}/sidepanel/panel.html`);
@@ -57,28 +73,64 @@ async function run() {
     });
     await panel.selectOption('#upload-tab', String(ids.upload));
     await panel.selectOption('#studio-tab', String(ids.studio));
-    // Valores privados deliberados; inspeção deve omiti-los e não alterar nenhum controle.
+    await panel.setViewportSize({ width: 440, height: 900 });
+    assert.equal(await panel.locator('#inspection-guide').isVisible(), true);
+    const beforeUpload = await panel.evaluate(id => DTTBridge.page(id, 'inspect'), ids.upload);
+    assert.equal(beforeUpload.aiLabelPresent, false); assert.equal(beforeUpload.schedulingPresent, false);
+    // Usa o botão real e download real; saveAs é dispensado só no perfil descartável do teste.
+    await panel.evaluate(() => {
+      window.smokeFilenames = [];
+      const realDownload = chrome.downloads.download.bind(chrome.downloads);
+      chrome.downloads.download = options => { window.smokeFilenames.push(options.filename); return realDownload({ ...options, saveAs: false }); };
+    });
+    const firstDownloadEvent = panel.waitForEvent('download');
+    await panel.click('#inspect');
+    await panel.waitForFunction(() => document.getElementById('status').textContent.includes('Retrato 2 sanitizado baixado'));
+    const firstDownload = await firstDownloadEvent;
+    assert.equal(await firstDownload.failure(), null);
+    assert.deepEqual(await panel.evaluate(() => window.smokeFilenames), ['dramatika-tiktok-inspecao-2.json']);
+    assert.deepEqual(JSON.parse(await readFile(await firstDownload.path(), 'utf8')), { ...beforeUpload, number: 2 });
+    assert.deepEqual(await upload.evaluate(() => window.simulated), { publicationClicks: 0, fieldEvents: 0 });
+    // Pessoa simulada escolhe vídeo; os campos não existiam antes desse upload manual.
+    await upload.locator('input[type=file]').setInputFiles({ name: 'episodio-pessoal.mp4', mimeType: 'video/mp4', buffer: Buffer.from('video de inspecao sintetico') });
+    await upload.locator('#final').waitFor();
     await upload.evaluate(() => {
       document.querySelector('[contenteditable]').textContent = 'LEGENDA-PRIVADA';
-      document.body.insertAdjacentHTML('beforeend', '<label>E-mail pessoal<input type="email" value="pessoa@example.com"></label>');
+      document.body.insertAdjacentHTML('beforeend', '<div data-e2e="user-info"><span>Marina Teste</span><span>@marina_teste</span></div><button aria-label="Ajuda pessoa@example.com" data-e2e="item-1234567890123456789">episodio-pessoal.mp4</button>');
     });
+    const beforeInspection = await upload.evaluate(() => ({ html: document.body.innerHTML, ...window.simulated }));
     const inspection = await panel.evaluate(id => DTTBridge.page(id, 'inspect'), ids.upload);
     assert.equal(inspection.aiLabelPresent, true); assert.equal(inspection.schedulingPresent, true);
-    assert.equal(JSON.stringify(inspection).includes('pessoa@example.com'), false);
-    assert.equal(JSON.stringify(inspection).includes('LEGENDA-PRIVADA'), false);
-    assert.deepEqual(await upload.evaluate(() => window.simulated), { publicationClicks: 0, fieldEvents: 0 });
-    // Usa o botão real do painel e a API de downloads da extensão; dispensa diálogo apenas no teste.
-    await panel.evaluate(() => {
-      const realDownload = chrome.downloads.download.bind(chrome.downloads);
-      chrome.downloads.download = options => realDownload({ ...options, saveAs: false });
-    });
-    const downloadEvent = panel.waitForEvent('download');
+    for (const secret of ['pessoa@example.com', 'LEGENDA-PRIVADA', 'Marina Teste', '@marina_teste', '1234567890123456789', 'episodio-pessoal.mp4']) {
+      assert.equal(JSON.stringify(inspection).includes(secret), false);
+    }
+    assert.equal(inspection.controls.find(c => c.attributes['data-e2e'] === 'edit-cover').attributes['aria-label'], 'Editar capa');
+    assert.ok(inspection.sections.some(s => s.text === 'Privacidade'));
+    assert.deepEqual(await upload.evaluate(() => ({ html: document.body.innerHTML, ...window.simulated })), beforeInspection);
+    const secondDownloadEvent = panel.waitForEvent('download');
     await panel.click('#inspect');
-    await panel.waitForFunction(() => document.getElementById('status').textContent.includes('Retrato sanitizado baixado'));
-    const downloaded = await downloadEvent;
-    assert.equal(await downloaded.failure(), null);
-    const downloadedContent = JSON.parse(await readFile(await downloaded.path(), 'utf8'));
-    assert.deepEqual(downloadedContent, inspection);
+    await panel.waitForFunction(() => document.getElementById('status').textContent.includes('Retrato 3 sanitizado baixado'));
+    const secondDownload = await secondDownloadEvent;
+    assert.equal(await secondDownload.failure(), null);
+    assert.deepEqual(await panel.evaluate(() => window.smokeFilenames), ['dramatika-tiktok-inspecao-2.json', 'dramatika-tiktok-inspecao-3.json']);
+    assert.deepEqual(JSON.parse(await readFile(await secondDownload.path(), 'utf8')), { ...inspection, number: 3 });
+    // Reabrir painel não reinicia contador e permite outra inspeção da mesma aba/página.
+    await panel.reload();
+    await panel.locator('#upload-tab option').nth(1).waitFor({ state: 'attached' });
+    await panel.selectOption('#upload-tab', String(ids.upload));
+    await panel.selectOption('#studio-tab', String(ids.studio));
+    await panel.evaluate(() => {
+      window.smokeFilenames = [];
+      const realDownload = chrome.downloads.download.bind(chrome.downloads);
+      chrome.downloads.download = options => { window.smokeFilenames.push(options.filename); return realDownload({ ...options, saveAs: false }); };
+    });
+    const thirdDownloadEvent = panel.waitForEvent('download');
+    await panel.click('#inspect');
+    await panel.waitForFunction(() => document.getElementById('status').textContent.includes('Retrato 4 sanitizado baixado'));
+    const thirdDownload = await thirdDownloadEvent;
+    assert.deepEqual(await panel.evaluate(() => window.smokeFilenames), ['dramatika-tiktok-inspecao-4.json']);
+    assert.equal(await thirdDownload.failure(), null);
+    assert.deepEqual(JSON.parse(await readFile(await thirdDownload.path(), 'utf8')), { ...inspection, number: 4 });
     await panel.click('#load');
     await panel.locator('#publication option').nth(1).waitFor({ state: 'attached' });
     await panel.selectOption('#publication', info.project_id); await panel.click('#select');
@@ -145,6 +197,7 @@ async function run() {
     assert.deepEqual(failures, []);
     assert.deepEqual(blocked, []);
     const evidence = { browser: await context.browser().version(), extensionLoaded: extensionId, port: info.port,
+      browserName, beforeUploadFieldsAbsent: true, interfaceTextPreserved: true, numberedDownloads: [2, 3, 4], sequenceSurvivesPanelReload: true,
       agenda: info.agenda, inspectionReadOnly: true, privateValuesOmitted: true, actualDownload: true,
       fieldsVerified: true, file, publicationClicksByExtension: 0,
       humanClicksSimulatedByTest: await upload.evaluate(() => window.simulated.publicationClicks),

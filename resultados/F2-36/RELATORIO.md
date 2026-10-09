@@ -1,5 +1,8 @@
 # F2-36 — Assistente de postagem TikTok Studio
 
+> Histórico da entrega inicial 0.1.0. Correção vigente 0.1.1: [RETOMADA-1.md](RETOMADA-1.md);
+> orienta upload manual antes de inspecionar, mantém textos UI e numera os retratos. Evidências novas em `retomada-1/`.
+
 ## Isolamento e entrega
 
 - Base `6a9874c86f829667369c4630245409229d2d0e2c`; ramo `codex/extensao-tiktok`; worktree `worktrees/extensao-tiktok`, checkout próprio sem junções. Sessão nova validada pelo canal: `01a1227f-27e9-7776-b287-6b8ab8171570`, `messageCount=0` antes do prompt; sessão anterior diferente. Coordenação Claude; nenhum subagente.

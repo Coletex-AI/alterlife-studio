@@ -4,29 +4,45 @@
 | --- | --- |
 | [`original/ELTON-FLOW-v1.5.3/`](original/ELTON-FLOW-v1.5.3/) | Cópia **intacta** da ELTON FLOW 1.5.3, de [Elton Machado](https://www.youtube.com/@eltonmachadoIA), como veio no pacote do usuário (`integracao-flow-1.5.3-para-claude.zip`). Os SHA-256 de cada arquivo estão em [`original/ELTON-FLOW-v1.5.3.sha256`](original/ELTON-FLOW-v1.5.3.sha256) e o `.gitattributes` guarda os bytes como estão. Não é a pasta "v2" do usuário (aquela é a versão 1.3.4). |
 | [`alterlife-flow/`](alterlife-flow/) | **AlterLife Flow 1.5.3-alterlife.32**: versão própria do estúdio, num lugar separado, que fala com o estúdio. É a que se instala para usar a fila e a inspeção da tela. |
-| [`dramatika-tiktok/`](dramatika-tiktok/) | **Assistente TikTok Studio 0.1.0**: extensão MV3 separada para inspecionar e preencher o envio. Coletex faz o clique final. Não altera nem substitui a AlterLife Flow. |
+| [`dramatika-tiktok/`](dramatika-tiktok/) | **Assistente TikTok Studio 0.1.1**: extensão MV3 separada, para **Chrome e Edge**, para inspecionar e preencher o envio. Coletex faz o clique final. Não altera nem substitui a AlterLife Flow. |
 
 ## Assistente TikTok Studio — F2-36
 
-**Situação:** somente simulação verificada; `selectors.js` versão `hypothesis-1`, **não conferidos na página real**.
+**Situação:** inspeção real 1 recebida no Chrome **antes do vídeo**; versão corrigida conferida no simulado.
+`selectors.js` versão `hypothesis-2`, **não conferidos na página real**. Chrome e Edge (116 ou mais novos) suportados.
 Não há API TikTok, parceiro pago, login pela extensão, acesso a cookies, debugger, robô de feed ou publicação automática.
 
-### Instalar e fazer a primeira inspeção
+### Instalar/atualizar e fazer a segunda inspeção — Chrome ou Edge
 
-1. Depois da revisão de Claude, no Edge: `edge://extensions` → **Modo de desenvolvedor** → **Carregar descompactada**.
-   Escolha `extensao\dramatika-tiktok` da cópia disponibilizada. Não escolha `alterlife-flow`; ela fica intacta.
-2. **Coletex**, à mão, abre a página de envio do TikTok Studio na conta correta. A extensão não abre essa página.
+1. Depois da revisão de Claude, abra **`chrome://extensions` no Chrome** ou **`edge://extensions` no Edge**.
+   Ligue **Modo de desenvolvedor** → **Carregar sem compactação/descompactada** → `extensao\dramatika-tiktok` da
+   cópia disponibilizada. Se já instalada, atualize essa cópia e clique **Recarregar** no cartão da extensão.
+   Não escolha `alterlife-flow`; ela fica intacta. Confira **0.1.1**.
+2. **Coletex**, à mão, abre o envio do TikTok Studio na conta correta. **Escolha o arquivo do episódio, espere
+   carregar e só então Inspecione; não clique em Postar.** Os campos de legenda, capa, IA, privacidade e agendamento
+   só aparecem depois de escolher/carregar o vídeo. A extensão não abre o TikTok nem escolhe o arquivo na inspeção.
 3. Clique no ícone **Dramatika · Assistente TikTok Studio** para abrir o painel lateral.
 4. **Atualizar abas** → escolha **Aba de envio** pelo número da aba (sem mostrar nome/conta).
-5. Clique **Inspecionar e baixar JSON** e escolha onde salvar `dramatika-tiktok-inspecao.json`.
-6. Envie esse JSON ao Claude. Nesta primeira rodada use só a inspeção; não clique **Anexar MP4 e preencher**.
-   A próxima rodada ajusta e versiona os seletores com o retrato real.
+5. Clique **Inspecionar e baixar JSON numerado** e salve `dramatika-tiktok-inspecao-2.json`.
+   A inspeção real 1 fica preservada. Pode inspecionar novamente: os próximos retratos são **3, 4, …**.
+   O número também fica dentro do JSON e persiste ao fechar/reabrir o painel. Só o contador é salvo na extensão,
+   não os retratos nem dados de conta; uma reinstalação/remoção dos dados reinicia em 2.
+6. Envie o JSON ao Claude. Se faltarem campos, espere terminar o carregamento e faça outra inspeção.
+   **Não clique em Postar/Agendar**, nem **Anexar MP4 e preencher** nesta rodada de inspeção.
+   A próxima rodada ajusta os seletores com os textos/atributos reais.
 
-A inspeção só lê: caminhos CSS estruturais (`tag:nth-of-type`, sem IDs/classes), controles, tipos/roles permitidos,
-visibilidade, desabilitado/obrigatório e rótulos fixos reconhecidos (vídeo, descrição, IA, agendamento, data, hora,
-Postar/Publicar). Rótulos desconhecidos viram `redacted`; também detecta rótulos fixos fora dos controles.
-Não grava valores, descrição existente, arquivos anexados, conta, e-mail, título/URL da página, cookies, HTML bruto
-ou screenshot. Não emite eventos nem clica. Elementos em iframe/shadow DOM fechados não são inspecionados.
+O retrato (`dramatika.tiktok.inspection/2`) mantém caminhos CSS estruturais (`tag:nth-of-type`, sem IDs/classes),
+controles, rótulos/textos UI de botões, `aria-label`, `placeholder`, `role`, `data-e2e`, títulos de seção,
+visibilidade e estado desabilitado/obrigatório. Não depende de uma lista fechada de palavras: “Editar capa”,
+“Quem pode assistir” e outros textos curtos da interface permanecem, além de Postar/Agendar/IA/Descrição.
+
+Redige conteúdo digitado (inclusive quando repetido fora do campo), nome e @ da conta, e-mails, números com
+**7 ou mais dígitos**, nome do arquivo e textos **acima de 80 caracteres**. Campos editáveis não fornecem texto
+ao retrato. Identidade é localizada por links `/@`, marcadores semânticos de conta/perfil/username/nickname e
+nome vizinho do @; nome isolado sem esses sinais não é classificável com segurança como conta só pelo texto.
+Marcadores estáticos da interface permanecem; trechos pessoais viram `[redacted]`. Revise o JSON antes de enviá-lo.
+Não grava URL/título da aba, cookies, HTML bruto ou screenshot, nem emite eventos, altera campos ou clica.
+Iframe e shadow DOM não são inspecionados.
 
 ### Preencher e confirmar, após conferir os seletores reais
 
@@ -58,12 +74,16 @@ como base64 por exigência da serialização da extensão, e é validado por SHA
 
 - Unitários: em `frontend`, `npm ci` → `npm test -- tests/extensao-tiktok.test.ts`.
 - Backend: em `backend`, ambiente de desenvolvimento preparado → `python -m pytest tests/test_publicacao.py -q`.
-- Smoke: na raiz, `node extensao/dramatika-tiktok/tests/smoke.cjs`; requer dependências frontend/backend, Edge e
-  FFmpeg com `libx264`. `F236_PYTHON`, `F236_EDGE` e `F236_FFMPEG` escolhem os binários.
-  `F236_AGENDA_SRC` opcional aponta ao `backend/src` da agenda para ensaio de integração em memória, sem merge.
+- Smoke: na raiz, `node extensao/dramatika-tiktok/tests/smoke.cjs`; requer dependências frontend/backend, **Chrome
+  ou Edge** e FFmpeg com `libx264`. `F236_BROWSER=edge` (padrão) ou `F236_BROWSER=chrome` escolhe o navegador;
+  `F236_PYTHON`, `F236_EDGE`, `F236_CHROME` e `F236_FFMPEG` escolhem os binários.
+  `F236_AGENDA_SRC` opcional aponta ao `backend/src` da agenda para ensaio em memória, sem merge.
   Perfil, downloads, banco e vídeo são descartáveis; servidor recebe porta livre (não 8742/8799).
-  As páginas são locais, a extensão real é carregada e requisições externas são bloqueadas.
-  Evidências em `resultados/F2-36/`. O teste simula a pessoa no botão final **somente na página falsa**.
+  Páginas locais: campos só aparecem após upload manual simulado; extensão real carregada, rede externa bloqueada.
+  No Chrome de marca, o **runner de teste** carrega a extensão pela API CDP `Extensions.loadUnpacked` em perfil
+  temporário (não é código/permissão de depuração da extensão nem instrução para o perfil de Coletex).
+  Evidências novas em `resultados/F2-36/retomada-1/{chrome,edge}/`; anteriores preservadas.
+  O teste simula a pessoa no botão final **somente na página falsa**, se rodado com a agenda.
 
 ## AlterLife Flow
 

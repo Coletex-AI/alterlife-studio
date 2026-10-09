@@ -7,10 +7,16 @@ label { display: block; margin: 16px 0; } textarea { display: block; width: 95%;
 <h1>TikTok Studio · envio SIMULADO</h1><p class="notice">Hipótese baseada em fontes públicas. Não reproduz DOM autenticado. Nenhum TikTok ou envio externo.</p>
 <p>Formato: vídeo, descrição, rótulo IA, modo agendamento, data e hora. Seletores reais não conferidos.</p>
 <label>Upload video <input type="file" accept="video/mp4"></label>
-<label id="caption-label">Description</label><div id="description" contenteditable="true" role="textbox" aria-labelledby="caption-label"></div>
+<p>Escolha um vídeo para abrir os campos do envio.</p>
+<template id="upload-fields">
+<h2>Descrição</h2>
+<label id="caption-label">Description</label><div id="description" contenteditable="true" role="textbox" aria-labelledby="caption-label" data-e2e="video-caption"></div>
 <label><input type="checkbox">AI-generated content</label>
 <label><input type="radio" name="mode">Schedule</label>
 <label>Schedule date <input type="date"></label><label>Schedule time <input type="time"></label>
+<h2>Capa do vídeo</h2><button type="button" aria-label="Editar capa" data-e2e="edit-cover">Editar capa</button>
+<h2>Privacidade</h2><select aria-label="Quem pode assistir" data-e2e="privacy-selector"><option>Todos</option><option>Somente eu</option></select>
 <button id="final" type="button">Schedule</button><p id="result" role="status">Ainda não agendado.</p>
+</template>
 <script src="tiktok-simulado.js"></script>
 </body></html>

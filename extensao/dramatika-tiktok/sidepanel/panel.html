@@ -5,7 +5,11 @@
 <p class="warning">Seletores não conferidos na página real. Nada publica sozinho.</p>
 <button id="refresh">Atualizar abas</button>
 <label>Aba de envio <select id="upload-tab"></select></label>
-<section><h2>1. Inspeção · só leitura</h2><p>Grava estrutura e rótulos reconhecidos. Não grava valores pessoais, cookies, prints ou HTML.</p><button id="inspect">Inspecionar e baixar JSON</button></section>
+<section><h2>1. Inspeção · só leitura</h2>
+<p class="warning" id="inspection-guide">Escolha o arquivo do episódio no TikTok Studio, espere carregar e só então Inspecione; não clique em Postar.</p>
+<p>Legenda, capa, IA, privacidade e agendamento só aparecem depois do upload. Pode inspecionar várias vezes: cada retrato ganha um número.</p>
+<p>Grava textos da interface e estrutura. Redige dados pessoais, conteúdo digitado e nome do arquivo; não lê cookies nem grava prints ou HTML.</p>
+<button id="inspect">Inspecionar e baixar JSON numerado</button></section>
 <section><h2>2. Ficha ou vaga</h2><label>Aba aberta do Estúdio <select id="studio-tab"></select></label><button id="load">Ler fichas e agenda</button><label>Publicação <select id="publication"></select></label><button id="select">Escolher ficha/vaga</button><p id="agenda-info"></p><pre id="preview"></pre>
 <label>Data (Brasília) <input id="date" type="date"></label><label>Hora (Brasília) <input id="time" type="time"></label>
 <p>Confira também o fuso no TikTok: data/hora são de Brasília, não convertidas para o fuso do navegador. Capa, conta, privacidade e direitos permanecem para sua revisão.</p>
