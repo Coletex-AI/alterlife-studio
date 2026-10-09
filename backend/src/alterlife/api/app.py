@@ -50,6 +50,7 @@ from ..analysis import sounds as sounds_service
 from ..analysis import store as analysis_store
 from ..analysis.jobs import Handlers, enqueue_analysis, enqueue_url_import
 from ..config import Settings, load_settings
+from ..publicacao.api import register_publication_routes
 from ..direction import service as direction
 from ..direction.jobs import VoiceHandlers
 from ..authored import script as authored_script
@@ -509,12 +510,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "description": "Edição profissional (F2-27): plano de edição, MP4 editado para o TikTok a partir do "
                 "MP4 final e revisão de 7 itens. Nada é publicado.",
             },
+            {
+                "name": "publicação",
+                "description": "Fila de episódios, ficha e números manuais; pronto/postado só pelo humano. Sem envio.",
+            },
         ],
     )
     app.state.settings = settings
     app.state.db = db
     app.state.migration = migration
     app.state.worker = worker
+    register_publication_routes(app, settings, db, store)
 
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=settings.allowed_hosts)
     app.add_middleware(AgentHeaderMiddleware)  # F2-24: o agente de cada pedido (X-Alterlife-Agente)

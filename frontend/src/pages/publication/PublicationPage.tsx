@@ -1,0 +1,182 @@
+import { Copy, FolderOpen, Megaphone } from "lucide-react";
+import { useEffect, useState, type FormEvent } from "react";
+import { api, errorMessage } from "../../api/client";
+import type { PublicationDraft, PublicationReadingBody, PublicationSuggestion, PublicationView } from "../../api/types";
+import { useConfirm, useToast } from "../../components/feedback";
+import { ProjectNav } from "../../components/ProjectNav";
+import { Button, Callout, Section, cx } from "../../components/ui";
+import { useResource } from "../../lib/useResource";
+import { NavLink, paths, useLeaveGuard, useNavigation } from "../../navigation";
+
+const STATUS = { rascunho: "Rascunho", pronto_para_postar: "Pronto para postar", postado: "Postado" };
+const number = (value: number | null | undefined) => value == null ? "não informado" : value.toLocaleString("pt-BR");
+const postTime = (value: string) => new Date(value).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" });
+const dateToday = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
+const inputPostTime = (value: string | null) => value ? new Date(new Date(value).getTime() - 3 * 3600000).toISOString().slice(0, 16) : "";
+
+export function PublicationPage({ projectId }: { projectId?: string }) {
+  const queue = useResource(api.publicationQueue, "publication-queue");
+  const reviewer = useResource(api.reviewer, "publication-reviewer");
+  const projects = useResource(api.listProjects, "publication-projects");
+  const { navigate } = useNavigation();
+  const post = queue.data?.series.flatMap((s) => s.episodes).find((p) => p.project_id === projectId) ?? null;
+  const [candidate, setCandidate] = useState("");
+  const existing = new Set(queue.data?.series.flatMap((s) => s.episodes.map((p) => p.project_id)) ?? []);
+
+  return <div className="page publication-page">
+    <header className="page-header"><div><h1>Publicação</h1><p className="page-header__lead">Um episódio por dia, na ordem da série. Prepare a ficha, poste manualmente e registre os números do TikTok Studio. Nada é enviado pelo Estúdio.</p></div><Button disabled={queue.loading} onClick={() => void queue.reload()}>Atualizar fila</Button></header>
+    {projectId && <ProjectNav projectId={projectId} area="publicacao" />}
+    {queue.error ? <Callout tone="error" role="alert">{errorMessage(queue.error)}</Callout> : !queue.data ? <p role="status">Carregando publicação…</p> : <>
+      <Section title="Meta da conta" hint="Leituras manuais; vídeos com mais de 1 minuto. Não é confirmação de elegibilidade.">
+        <div className="publication-goals">
+          <div><strong>{number(queue.data.goal.followers)} / 10.000</strong><p>Seguidores{queue.data.goal.followers_date ? ` · leitura de ${queue.data.goal.followers_date}` : " · falta leitura"}</p></div>
+          <div><strong>{number(queue.data.goal.views_30_days)} / 100.000</strong><p>Views nos últimos 30 dias · {queue.data.goal.start_date} a {queue.data.goal.end_date}{queue.data.goal.incomplete ? " · parcial/aproximado" : ""}</p></div>
+        </div>
+        <details><summary>Como a janela de views é calculada</summary>{queue.data.goal.notes.map((note, i) => <p key={i}>{note}</p>)}</details>
+      </Section>
+      <div className="publication-layout">
+        <aside aria-label="Fila por série">
+          {queue.data.series.length === 0 && <p>Nenhuma ficha. Escolha um projeto abaixo ou importe a fila existente.</p>}
+          {queue.data.series.map((series) => <Section key={series.series} title={series.series} icon={Megaphone}>
+            <ol className="publication-queue">{series.episodes.map((episode) => <li key={episode.project_id} className={cx(series.next_project_id === episode.project_id && "publication-next")}>
+              {series.next_project_id === episode.project_id && <strong>Próximo a postar · </strong>}
+              <NavLink to={paths.publication(episode.project_id)} current={projectId === episode.project_id}>Ep. {episode.draft.episode} · {episode.project_name}</NavLink>
+              <p>{STATUS[episode.status]}{episode.status === "postado" ? ` · ${episode.readings[0] ? number(episode.readings[0].views) + " views · " + episode.readings[0].reading_date : "sem leitura"}` : ""}</p>
+            </li>)}</ol>
+          </Section>)}
+          <Section title="Ficha para outro projeto">
+            <label className="field"><span className="field__label">Projeto sem ficha</span><select value={candidate} onChange={(e) => setCandidate(e.target.value)}><option value="">Escolha…</option>{projects.data?.filter((p) => !existing.has(p.id)).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+            {!!projects.error && <p role="alert">{errorMessage(projects.error)}</p>}
+            <Button disabled={!candidate} onClick={() => void navigate(paths.publication(candidate))}>Preparar rascunho</Button>
+          </Section>
+        </aside>
+        <main aria-label="Ficha de publicação">
+          {!projectId ? <Section title="Escolha um episódio"><p>A fila mostra o próximo, os arquivos, a legenda e o histórico, sem abrir o TikTok.</p></Section> : post ?
+            <PublicationEditor key={`${post.project_id}:${post.revision}`} projectId={projectId} post={post} human={reviewer.data?.kind === "human" && reviewer.confirmed} onSaved={queue.reload} /> :
+            <NewPublication key={projectId} projectId={projectId} human={reviewer.data?.kind === "human" && reviewer.confirmed} onSaved={queue.reload} />}
+        </main>
+      </div>
+    </>}
+  </div>;
+}
+
+function NewPublication({ projectId, human, onSaved }: { projectId: string; human: boolean; onSaved: () => Promise<void> }) {
+  const draft = useResource(() => api.publicationDraft(projectId), `${projectId}:publication-draft`);
+  if (draft.error) return <Callout tone="error" role="alert">{errorMessage(draft.error)}</Callout>;
+  if (!draft.data) return <p role="status">Preparando sugestão local…</p>;
+  return <PublicationEditor projectId={projectId} post={null} suggestion={draft.data} human={human} onSaved={onSaved} />;
+}
+
+function PublicationEditor({ projectId, post, suggestion, human, onSaved }: { projectId: string; post: PublicationView | null; suggestion?: PublicationSuggestion; human: boolean; onSaved: () => Promise<void> }) {
+  const initial = post?.draft ?? suggestion!.draft;
+  const [draft, setDraft] = useState<PublicationDraft>(initial);
+  const [tags, setTags] = useState(initial.tags.join(" "));
+  const [url, setUrl] = useState(post?.posted_url ?? "");
+  const [postedAt, setPostedAt] = useState(inputPostTime(post?.posted_at ?? null));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const dirty = JSON.stringify(draft) !== JSON.stringify(initial) || tags !== initial.tags.join(" ");
+  const metadataDirty = url !== (post?.posted_url ?? "") || postedAt !== inputPostTime(post?.posted_at ?? null);
+  const [readingDirty, setReadingDirty] = useState(false);
+  useLeaveGuard(dirty || metadataDirty || readingDirty);
+  const confirm = useConfirm();
+  const toast = useToast();
+  const locked = post?.status === "postado" || (post?.status === "pronto_para_postar" && !human);
+  const file = post?.file ?? suggestion?.file;
+  const revision = post?.revision ?? 0;
+
+  async function run(action: () => Promise<unknown>, message: string) {
+    setBusy(true); setError(null);
+    try { await action(); toast(message, "success"); await onSaved(); }
+    catch (failure) { setError(errorMessage(failure)); }
+    finally { setBusy(false); }
+  }
+  async function copy(text: string) {
+    try { await navigator.clipboard.writeText(text); toast("Copiado.", "success"); }
+    catch { setError("Não foi possível copiar. Selecione o texto da ficha e copie manualmente."); }
+  }
+  function save(event: FormEvent) {
+    event.preventDefault();
+    const next = tags.trim().split(/\s+/).filter(Boolean);
+    if (next.length !== 5 || new Set(next.map((t) => t.toLowerCase())).size !== 5) { setError("Use exatamente 5 tags distintas."); return; }
+    void run(() => api.savePublication(projectId, revision, { ...draft, tags: next }), "Rascunho salvo. Editar uma ficha pronta retira a aprovação.");
+  }
+  async function ready() {
+    if (await confirm({ title: "Marcar pronto para postar?", body: "Confirme que ouviu e revisou o MP4, o gancho, a legenda, as 5 tags e a capa. Esta decisão é humana e não publica nada.", confirmLabel: "Conferido por mim", tone: "approve" }))
+      await run(() => api.readyPublication(projectId, revision), "Pronto para postar. Nenhum envio foi feito.");
+  }
+  function posted(event: FormEvent) {
+    event.preventDefault();
+    void run(() => api.postedPublication(projectId, revision, url, `${postedAt}:00-03:00`, post?.status === "postado"), "Registro de postagem salvo.");
+  }
+  const field = <K extends keyof PublicationDraft>(key: K, value: PublicationDraft[K]) => setDraft({ ...draft, [key]: value });
+  return <>
+    <Section title={post ? `Ep. ${post.draft.episode} · ${post.project_name}` : "Novo rascunho automático"} hint={post ? `${STATUS[post.status]} · revisão ${revision} · ${post.actor} (${post.actor_kind === "human" ? "humano" : "agente"})` : "Sugestão local; nenhum uso de IA paga."}>
+      {error && <Callout tone="error" role="alert">{error}</Callout>}
+      {!human && <Callout>Modo agente/leitura: apenas rascunhos editáveis. Pronto, postado e números são do humano.</Callout>}
+      {suggestion?.notes.map((note, i) => <p key={i} className="field__hint">{note}</p>)}
+      {post?.warnings.map((warning, i) => <Callout key={i} tone="warning">{warning}</Callout>)}
+      <div className="publication-file"><strong>Arquivo para postar · {file?.kind === "edicao_pro" ? "Edição pro" : "MP4 final"}</strong><p className="mono">{file?.path ?? "MP4 ainda não disponível"}</p>
+        {file?.duration_seconds != null && <p>{number(file.duration_seconds)} s{file.duration_seconds <= 60 ? " · não tem mais de 1 minuto" : ""}</p>}
+        <Button icon={FolderOpen} disabled={!post || !file?.available || !human || busy} onClick={() => void run(() => api.openPublicationFolder(projectId), "Pasta aberta no computador do Estúdio.")}>Abrir a pasta do arquivo</Button>
+      </div>
+      <form onSubmit={save}>
+        <fieldset disabled={locked || busy} className="publication-fields">
+          <div className="field-row"><label className="field"><span className="field__label">Série</span><input required maxLength={200} value={draft.series} onChange={(e) => field("series", e.target.value)} /></label><label className="field"><span className="field__label">Episódio (ordem)</span><input required type="number" min={1} max={9999} value={draft.episode} onChange={(e) => field("episode", Number(e.target.value))} /></label></div>
+          <label className="field"><span className="field__label">Texto na tela (gancho)</span><textarea rows={2} maxLength={500} value={draft.hook} onChange={(e) => field("hook", e.target.value)} /></label>
+          <label className="field"><span className="field__label">Legenda</span><textarea rows={4} maxLength={4000} value={draft.caption} onChange={(e) => field("caption", e.target.value)} /></label>
+          <label className="field"><span className="field__label">5 tags (separadas por espaço)</span><input value={tags} onChange={(e) => setTags(e.target.value)} /></label>
+          <div className="field-row"><label className="field"><span className="field__label">Horário sugerido (Brasília)</span><input required type="time" value={draft.suggested_time} onChange={(e) => field("suggested_time", e.target.value)} /></label><label className="field"><span className="field__label">Tempo do quadro da capa (s)</span><input required type="number" min={0} step="0.1" value={draft.cover_seconds} onChange={(e) => field("cover_seconds", Number(e.target.value))} /></label></div>
+          <label className="field"><span className="field__label">Capa sugerida</span><textarea rows={2} maxLength={2000} value={draft.cover} onChange={(e) => field("cover", e.target.value)} /></label>
+          {!locked && <Button type="submit" variant="primary">Salvar rascunho{post?.status === "pronto_para_postar" ? " (retira pronto)" : ""}</Button>}
+        </fieldset>
+      </form>
+      <div className="publication-actions"><Button icon={Copy} onClick={() => void copy(draft.caption)}>Copiar legenda</Button><Button icon={Copy} onClick={() => void copy(tags)}>Copiar tags</Button>
+        {human && post?.status === "rascunho" && <Button variant="approve" disabled={busy || dirty || !file?.available} onClick={() => void ready()}>Pronto para postar (humano)</Button>}
+      </div>
+      {dirty && <p className="field__hint">Salve as alterações antes de marcar pronto.</p>}
+      {post?.ready_by && <p>Conferido por {post.ready_by}{post.ready_at ? ` · ${postTime(post.ready_at)} (Brasília)` : ""}.</p>}
+      {post?.posted_at && <p>Postado em {postTime(post.posted_at)} (Brasília) · {post.posted_url ? <a href={post.posted_url} target="_blank" rel="noreferrer">Abrir post no TikTok</a> : "URL ainda não informada"}</p>}
+      {human && post && post.status !== "rascunho" && <form onSubmit={posted} className="publication-post">
+        <h3>{post.status === "postado" ? "Completar/corrigir registro" : "Já publicou manualmente?"}</h3>
+        <fieldset disabled={busy} className="publication-fields"><label className="field"><span className="field__label">URL do post</span><input required type="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://www.tiktok.com/@conta/video/…" /></label>
+          <label className="field"><span className="field__label">Data e hora do post (Brasília)</span><input required type="datetime-local" value={postedAt} onChange={(e) => setPostedAt(e.target.value)} /></label>
+          <Button type="submit" disabled={dirty || readingDirty} variant="primary">{post.status === "postado" ? "Salvar registro" : "Registrar como postado (humano)"}</Button>
+        </fieldset>
+        {readingDirty && <p className="field__hint">Guarde a leitura pendente antes de corrigir o registro do post.</p>}
+      </form>}
+    </Section>
+    {post?.status === "postado" && <ReadingPanel post={post} human={human} onSaved={onSaved} onDirty={setReadingDirty} />}
+  </>;
+}
+
+const METRICS = [
+  ["views", "Views", null], ["likes", "Curtidas", null], ["comments", "Comentários", null], ["shares", "Compartilhamentos", null],
+  ["completion_pct", "% que assistiu até o fim", 100], ["average_seconds", "Tempo médio (s)", null],
+  ["exit_2s_pct", "% que saiu nos primeiros 2 s", 100], ["followers", "Seguidores da conta no dia", null],
+] as const;
+
+function ReadingPanel({ post, human, onSaved, onDirty }: { post: PublicationView; human: boolean; onSaved: () => Promise<void>; onDirty: (dirty: boolean) => void }) {
+  const [values, setValues] = useState<Record<string, string>>({ reading_date: dateToday() });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const dirty = METRICS.some(([key]) => !!values[key]);
+  useEffect(() => { onDirty(dirty); }, [dirty, onDirty]);
+  async function submit(event: FormEvent) {
+    event.preventDefault(); setBusy(true); setError(null);
+    const body = { reading_date: values.reading_date, ...Object.fromEntries(METRICS.map(([key]) => [key, values[key]?.trim() ? Number(values[key]) : null])) } as PublicationReadingBody;
+    try { await api.addPublicationReading(post.project_id, body); setValues({ reading_date: dateToday() }); await onSaved(); }
+    catch (failure) { setError(errorMessage(failure)); }
+    finally { setBusy(false); }
+  }
+  return <Section title="Números manuais · TikTok Studio" hint="Views e interações são contadores acumulados do post. Campos em branco são desconhecidos, não zero. Leituras novas nunca apagam as anteriores.">
+    {error && <Callout tone="error" role="alert">{error}</Callout>}
+    {human && <form onSubmit={submit}><fieldset disabled={busy} className="publication-fields">
+      <label className="field"><span className="field__label">Data da leitura</span><input required type="date" max={dateToday()} value={values.reading_date} onChange={(e) => setValues({ ...values, reading_date: e.target.value })} /></label>
+      <div className="publication-metrics">{METRICS.map(([key, label, max]) => <label className="field" key={key}><span className="field__label">{label}</span><input type="number" required={key === "views"} min={0} max={max ?? undefined} step={key.endsWith("pct") || key === "average_seconds" ? "0.1" : "1"} value={values[key] ?? ""} onChange={(e) => setValues({ ...values, [key]: e.target.value })} /></label>)}</div>
+      <Button type="submit" variant="primary">Guardar leitura</Button>
+    </fieldset></form>}
+    <h3>Histórico das leituras</h3>
+    {post.readings.length === 0 ? <p>Sem leituras.</p> : <div className="publication-history"><table><thead><tr><th>Data</th>{METRICS.map(([key, label]) => <th key={key}>{label}</th>)}<th>Registrado por</th></tr></thead><tbody>{post.readings.map((reading) => <tr key={reading.id}><td>{reading.reading_date}</td>{METRICS.map(([key]) => <td key={key}>{number(reading[key])}</td>)}<td>{reading.actor}</td></tr>)}</tbody></table></div>}
+  </Section>;
+}
