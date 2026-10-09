@@ -2,7 +2,7 @@
 
 - Falas: as da linha do tempo da montagem (``speech_items``), no tempo do MP4 final escolhido.
 - Cortes com clarão: só nas trocas de cenário, pela variação de cenário (item + aparência) de cada cena do roteiro
-  autoral aprovado que a montagem usa.
+  autoral aprovado que a montagem usa; nunca na emenda de uma continuação (F2-34).
 - Etiquetas de nome: na primeira aparição de cada personagem, pelo elenco das cenas (duas no mesmo instante: uma de
   cada lado).
 - Gancho: a “Promessa na tela” do roteiro autoral (logline ou sinopse), se houver, em duas linhas e sem emoji.
@@ -164,7 +164,9 @@ def build_draft(
                 continue
             t = max(0.0, at(clip.timeline_start_us))
             setting = (scene.setting.entity_id, scene.setting.variant_id) if scene.setting else None
-            if previous is not None and setting is not None and setting != previous and 0 < t < dur:
+            # F2-34: a cena que continua da anterior (último quadro) nunca recebe clarão na emenda.
+            continued = clip.continues_from is not None
+            if previous is not None and setting is not None and setting != previous and 0 < t < dur and not continued:
                 cortes.append({"t": t, "tipo": "flash"})
             if setting is not None:
                 previous = setting

@@ -147,6 +147,14 @@ export function ScenePage({ projectId, blockId }: { projectId: string; blockId?:
     return data.scenes.find((s) => s.block_id === blockId) ?? withReading ?? data.scenes[0] ?? null;
   }, [data, blockId]);
   const [mode, setMode] = useNextVideoMode(projectId, scene?.block_id ?? null);
+  // F2-34: de onde a cena continua (último quadro do vídeo anterior), quem continua dela e a corrente. Falha na leitura
+  // = sem corrente mostrada (nada depende dela para decidir).
+  const sceneId = scene?.block_id ?? null;
+  const continuation = useResource(
+    () => (sceneId ? first.wait.then(() => api.sceneContinuation(projectId, sceneId)) : Promise.resolve(null)),
+    `${projectId}:cena-continuacao:${sceneId}:${version}`,
+    projectId,
+  );
 
   // Trocar de cena (sem recarregar os dados do projeto): o resultado e o erro da execução anterior são de outra cena.
   useEffect(() => {
@@ -277,6 +285,11 @@ export function ScenePage({ projectId, blockId }: { projectId: string; blockId?:
           {scene.production_title && scene.production_title !== scene.title && (
             <p className="ws-header__original" data-testid="scene-original-title">
               Título original (leitura): {scene.title}
+            </p>
+          )}
+          {continuation.data?.chain && (
+            <p className="ws-header__original" data-testid="scene-chain">
+              Corrente: {continuation.data.chain.label}
             </p>
           )}
         </div>
@@ -529,6 +542,8 @@ export function ScenePage({ projectId, blockId }: { projectId: string; blockId?:
             clip={clip}
             castIds={castIds}
             onChanged={afterChange}
+            continuation={continuation.data ?? null}
+            authored={authored}
           />
           )}
           <details className="ws-fold" data-testid="scene-details">

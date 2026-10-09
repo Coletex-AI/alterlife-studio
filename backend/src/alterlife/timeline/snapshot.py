@@ -87,6 +87,11 @@ def assembly_snapshot(
                 "gain_tenths_db": round((c.edit.gain_db or 0) * 10), "gain_applied": c.gain_applied,
                 "acknowledged_risks": sorted(c.edit.acknowledged_risks),
             }  # fmt: skip
+        if c.continues_from is not None:  # F2-34: só com continuação; sem ela, o documento de antes
+            block["continues_from"] = {
+                "id": c.continues_from.continuation_id, "from_block_id": c.continues_from.from_block_id,
+                "mode": c.continues_from.mode, "frames": c.continues_from.frames, "exact": c.continues_from.exact,
+            }  # fmt: skip
         doc["blocks"].append(block)
     for s in sorted(ws.segments, key=lambda s: (s.start_us, s.end_us, s.id)):
         decision = s.review.last_decision

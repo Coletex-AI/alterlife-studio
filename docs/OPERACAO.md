@@ -657,6 +657,39 @@ projetos**, na ordem de chegada. Cada projeto pode ter a sua fila aberta (uma po
 - **Banco:** migração **0039** (estados `queued` e `turn` da fila e o pedido de vez); a tabela das filas é refeita com
   as mesmas linhas.
 
+### Continuar deste vídeo: emendar clipes pelo último quadro (F2-34)
+
+Um clipe do Flow tem no máximo 8 s (Omni 1.1 Flash). Para a cena seguir de onde parou, na tela da cena, em **Vídeo
+gerado no Flow**, use **Continuar deste vídeo** no vídeo aprovado (revisão concluída ou uso provisório escolhido pelo
+revisor). Nada é gerado nem enviado.
+
+- **O quadro:** o estúdio lê **todos** os quadros dos últimos 0,5 s e escolhe o **mais nítido** (gradiente médio em
+  tons de cinza; empate até 5 % fica com o mais perto do fim), para não pegar o borrado do movimento. Ficam
+  registrados o instante, a nitidez de cada candidato e o escolhido.
+- **A cena que continua:** na obra autoral, por padrão o estúdio cria a cena **logo depois** no roteiro autoral (revisão
+  nova, proposta e aprovada pelo mesmo pedido, com o seu nome), com o mesmo elenco, cenário, objetos, aparências,
+  câmera e duração, e a **Ação vazia**: escreva no roteiro o que acontece a seguir e aprove. Também dá para escolher
+  uma cena existente (no projeto com vídeo, é sempre assim); se ela já tem Quadro A aprovado, só com a troca marcada.
+  Com uma revisão do roteiro autoral esperando decisão, a criação é recusada.
+- **Quadro A aprovado com a proveniência:** o quadro vira o Quadro A da cena em **uso provisório** (confira a
+  identidade lado a lado, como em todo quadro), com o vídeo de origem, o instante e o sha256. O pacote do quadro fica
+  no histórico, mas **não vai ao Flow**.
+- **Pacote de vídeo:** o quadro vai como imagem 1, e a abertura diz que o vídeo **continua exatamente desta pose, sem
+  corte**. Vale em Elementos e em Frames; em Frames o **Quadro B é opcional** (vai se houver um quadro final aprovado).
+- **Corrente:** C02 pode continuar de C01, C03 de C02, e assim por diante. O cabeçalho da cena mostra “Corrente:
+  continua de C01 → C02 → C03”; o vídeo de A mostra quem continua dele.
+- **Montagem:** a cena que continua entra **sem clarão**: corte seco (padrão) ou fusão de 2 a 4 quadros, sem mudar
+  nenhuma duração. Se A é mais curto que a cena e ninguém decidiu, o fim congela o último quadro de A (nada de preto
+  entre os dois). Em **Emendas de continuação** aparece o **salto** (diferença média de pixels entre o último quadro
+  usado de A e o primeiro de B: até 4 % suave, até 10 % visível, acima disso **aviso**), além de avisos se as cenas
+  não estiverem vizinhas ou se o vídeo aprovado de A mudou. Quando o quadro saiu antes do fim de A, uma dica mostra
+  onde cortar a saída de A (montagem fina) para emendar exatamente na pose.
+- **Agente:** `POST /api/flow-results/{id}/continuation` (`expected_revision`; `target_block_id` e `replace`
+  opcionais), `GET /api/projects/{id}/continuations`, `GET /api/projects/{id}/continuations/{block_id}`,
+  `PUT /api/continuations/{id}/join` (`mode` `cut`|`dissolve`, `frames` 2–4, `expected_timeline_sha256`). No MCP,
+  `get_continuations` só lê.
+- **Banco:** migração **0043** (`scene_continuations`; só acrescenta).
+
 ### Montagem: linha do tempo, prévia e CapCut (etapa 6)
 
 Seção **3. Montagem** da página Produção. O **áudio original inteiro** é a base: a fala nunca é cortada, acelerada

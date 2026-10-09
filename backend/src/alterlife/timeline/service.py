@@ -45,6 +45,7 @@ from ..storage.database import Database, utc_now
 from ..storage.history import record_history
 from ..storage.media import MediaStore
 from ..storyboard.speech import Span, overlap, speech_owner
+from .joins import apply_joins
 
 # Diferença tolerada entre o clip e o bloco (pouco mais de um quadro a 30 fps): arredondamento, não lacuna.
 TOLERANCE_US = 40_000
@@ -197,12 +198,14 @@ def compatible_final(outputs: list[AssemblyOutputView]) -> AssemblyOutputView | 
     return next((o for o in marks if o.snapshot_sha256 and o.current), marks[0] if marks else None)
 
 
-def _hash(duration_us: int, clips: list[TimelineClip]) -> str:
-    data = [duration_us] + [
+def _hash(duration_us: int, clips: list[TimelineClip], joins: list[list[Any]] | None = None) -> str:
+    data: list[Any] = [duration_us] + [
         [c.block_id, c.block_revision, c.timeline_start_us, c.timeline_end_us, c.result_id, c.result_sha256,
          c.source_out_us, c.audio_policy]
         for c in clips
     ]  # fmt: skip
+    if joins:  # F2-34: só com continuação (o hash dos projetos sem continuação não muda)
+        data.append(joins)
     return hashlib.sha256(json.dumps(data, separators=(",", ":")).encode()).hexdigest()
 
 
@@ -479,6 +482,7 @@ def build_timeline(conn: sqlite3.Connection, ws: Workspace, store: MediaStore) -
             )
         )  # fmt: skip
 
+    joins = apply_joins(conn, project_id, clips, issues)  # F2-34: emendas de continuação, sem clarão
     complete = bool(clips) and not any(i.severity in ("conflict", "warning") for i in issues)
     approved_speech = sum(1 for s in ws.segments if s.review.state == ReviewState.APPROVED)
     blockers = [i.message for i in issues if i.severity in ("conflict", "warning")]
@@ -490,7 +494,7 @@ def build_timeline(conn: sqlite3.Connection, ws: Workspace, store: MediaStore) -
         mode: [b for b in blockers if b not in {i.message for i in issues if unheard_in_mode(i, clips, mode)}]
         for mode in ("original", "adaptation")
     }  # C12: a ocorrência bruta fica em `issues`/`final_blockers`; por modo sai o que não é ouvido naquele modo
-    sha = _hash(duration, clips)
+    sha = _hash(duration, clips, joins)
     items, speech_sha = speech_items(ws)
     # Snapshot de agora por modo (Fase 2): só a marcação nova e o MP4 o usam; o hash acima não muda.
     from .snapshot import assembly_snapshot  # noqa: PLC0415

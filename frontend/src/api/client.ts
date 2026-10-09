@@ -58,6 +58,12 @@ import type {
   PreviewOptions,
   PreviewAudioMode,
   BlockDecisionBody,
+  ContinuationCreateBody,
+  ContinuationCreated,
+  ContinuationsView,
+  ContinuationView,
+  JoinMode,
+  SceneContinuation,
   ClipEditBody,
   ClipEditCheck,
   ClipEditProposal,
@@ -721,6 +727,14 @@ export const api = {
     }),
   /** Folha de identidade do quadro: o quadro e a referência aprovada de cada personagem (F2-24). */
   resultIdentity: (resultId: string) => request<IdentitySheet>("GET", `/api/flow-results/${enc(resultId)}/identity`),
+  // Continuar deste vídeo (F2-34): o último quadro nítido vira o quadro inicial aprovado da cena seguinte.
+  continueFromVideo: (resultId: string, body: ContinuationCreateBody) =>
+    request<ContinuationCreated>("POST", `/api/flow-results/${enc(resultId)}/continuation`, body),
+  sceneContinuation: (projectId: string, blockId: string) =>
+    request<SceneContinuation>("GET", `/api/projects/${enc(projectId)}/continuations/${enc(blockId)}`),
+  listContinuations: (projectId: string) => request<ContinuationsView>("GET", `/api/projects/${enc(projectId)}/continuations`),
+  setContinuationJoin: (continuationId: string, body: { mode: JoinMode; frames: number | null; expected_timeline_sha256: string }) =>
+    request<ContinuationView>("PUT", `/api/continuations/${enc(continuationId)}/join`, body),
   // Notas de direção: voz → rascunho editável → instrução confirmada (nada é gerado).
   listDirectionNotes: (projectId: string) => request<DirectionNote[]>("GET", `/api/projects/${enc(projectId)}/direction-notes`),
   createDirectionNote: (projectId: string, data: { text: string; block_id?: string | null }) =>

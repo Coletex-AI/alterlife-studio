@@ -70,10 +70,11 @@ export function packMates(scenes: PipelineScene[], index: number): PipelineScene
   return out;
 }
 
-/** O pacote atual (não substituído) desta cena e o item dela, sem estar desatualizado. */
+/** O pacote atual (não substituído) desta cena e o item dela, sem estar desatualizado. O pacote do quadro de
+ * continuação (F2-34) não conta: ele não vai ao Flow. */
 export function currentPack(exports: FlowExport[], blockId: string, kind: "image" | "video", frame: FrameSlot | null) {
   for (const pack of [...exports].reverse()) {
-    if (pack.media_kind !== kind || pack.superseded_by || (pack.frame ?? null) !== frame) continue;
+    if (pack.media_kind !== kind || pack.superseded_by || pack.continuation || (pack.frame ?? null) !== frame) continue;
     const item = pack.items.find((i) => i.block_id === blockId && !i.stale_reason);
     if (item) return { pack, item };
   }

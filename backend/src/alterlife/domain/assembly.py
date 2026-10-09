@@ -13,6 +13,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from .continuation import ClipJoin
+
 CAPCUT_FORMAT = "alterlife.capcut_package/1"
 INCOMPLETE_LABEL = "prévia incompleta"
 
@@ -295,6 +297,10 @@ class TimelineClip(BaseModel):
     edit: ClipEditView | None = Field(default=None, description="O ajuste aplicado (corte e/ou ganho).")
     edits: list[ClipEditView] = Field(default_factory=list, description="Histórico de ajustes (mais novo primeiro).")
     edit_limits: dict[str, Any] = Field(default_factory=dict, description="Limites do painel de corte e volume.")
+    continues_from: ClipJoin | None = Field(
+        default=None,
+        description="F2-34: este clipe continua do anterior (último quadro do vídeo dele): corte seco ou fusão.",
+    )
 
 
 class SpeechItem(BaseModel):

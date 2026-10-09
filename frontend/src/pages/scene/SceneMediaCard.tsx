@@ -6,12 +6,12 @@
 import { Film, ImageIcon, ScrollText, Send, Video } from "lucide-react";
 import { useState } from "react";
 import { api, errorMessage, urls } from "../../api/client";
-import type { AudioPolicy, FlowExport, FlowExportMode, FlowOccurrence, FrameSlot, GenerationResult, PipelineScene, PipelineView, PromptView, TimelineClip, VideoMode } from "../../api/types";
+import type { AudioPolicy, ContinuationView, FlowExport, FlowExportMode, FlowOccurrence, FrameSlot, GenerationResult, PipelineScene, PipelineView, PromptView, SceneContinuation, TimelineClip, VideoMode } from "../../api/types";
 import { useToast } from "../../components/feedback";
 import { cx } from "../../components/ui";
 import { useMutationGuard } from "../../lib/mutationGuard";
-import { formatDateTime } from "../../lib/time";
-import { NavLink, paths } from "../../navigation";
+import { formatDateTime, formatSeconds } from "../../lib/time";
+import { NavLink, paths, useNavigation } from "../../navigation";
 import { ResultCard } from "../production/FlowSection";
 import { IdentityCompare, useIdentitySheet } from "../production/IdentityCompare";
 import { PRODUCTION, ResultImport } from "../pipeline/shared";
@@ -87,6 +87,24 @@ function FrameIdentity({ result }: { result: GenerationResult }) {
   return <IdentityCompare sheet={sheet} error={error} />;
 }
 
+function code(position: number | null) {
+  return position ? `C${String(position).padStart(2, "0")}` : "C??";
+}
+
+/** F2-34: de onde veio o quadro de continuação (vídeo, instante e como foi escolhido). */
+function ContinuationOrigin({ from }: { from: ContinuationView }) {
+  const chosen = from.selection.chosen_frames_from_end;
+  return (
+    <p data-testid="scene-frame-continuation">
+      <strong>Continuação de {code(from.source_position)}</strong>: último quadro nítido do vídeo{" "}
+      <span className="mono">{from.source_result_id.slice(0, 8)}</span> em {formatSeconds(from.frame_time_us, 2)} s (
+      {chosen === 0 ? "o último quadro" : `${chosen} quadro(s) antes do fim, o mais nítido dos últimos ${formatSeconds(from.selection.window_us, 1)} s`}) · sha256{" "}
+      <span className="mono">{from.frame_sha256.slice(0, 12)}…</span>. O vídeo desta cena continua exatamente desta pose, sem corte.
+      {!from.source_current && <span className="pipeline-warn"> O vídeo aprovado de {code(from.source_position)} mudou depois: continue de novo do vídeo novo.</span>}
+    </p>
+  );
+}
+
 function FrameCard({
   projectId,
   which,
@@ -96,6 +114,7 @@ function FrameCard({
   flow,
   mode,
   exportMode,
+  continuedFrom,
   onChanged,
 }: {
   projectId: string;
@@ -106,6 +125,7 @@ function FrameCard({
   flow: SceneFlow;
   mode: VideoMode;
   exportMode: FlowExportMode | null;
+  continuedFrom: ContinuationView | null;
   onChanged: () => void;
 }) {
   const notify = useToast();
@@ -121,22 +141,25 @@ function FrameCard({
   const shown = approved ?? mine[0] ?? null;
   const provisional = approved?.stages?.review.status === "provisorio";
   const name = isA ? "Quadro A" : "Quadro B";
+  const fromVideo = isA && continuedFrom && shown?.id === continuedFrom.frame_result_id ? continuedFrom : null;
+  // Na continuação, o Fim é opcional também em Frames (o Início é o último quadro do vídeo anterior).
+  const endOptional = !isA && !!continuedFrom;
 
   let title: string;
   let badge: [string, Tone];
   if (isA) {
-    title = "Quadro A (referência principal / início)";
+    title = fromVideo ? `Quadro A (último quadro de ${code(fromVideo.source_position)} · continuação)` : "Quadro A (referência principal / início)";
     badge = approved ? [provisional ? "Aprovado (uso provisório)" : "Aprovado", "ok"] : mine.length ? [`Em revisão (${mine.length})`, "warn"] : current ? ["Pacote montado, não gerado", "gray"] : ["Não gerado", "gray"];
   } else if (approved) {
-    title = mode === "Frames" ? "Quadro B (aprovado · obrigatório em Frames)" : "Quadro B (aprovado · sob demanda no próximo pacote)";
+    title = mode === "Frames" ? `Quadro B (aprovado · ${endOptional ? "opcional na continuação" : "obrigatório em Frames"})` : "Quadro B (aprovado · sob demanda no próximo pacote)";
     badge = [provisional ? "Aprovado (uso provisório)" : "Aprovado", "ok"];
   } else {
-    title = mode === "Frames" ? "Quadro B (fim do movimento · obrigatório em Frames)" : "Quadro B (fim do movimento)";
-    badge = mode === "Frames" ? ["Obrigatório em Frames", "purple"] : ["Dispensável em Elementos", "gray"];
-    if (mine.length) badge = [`Em revisão (${mine.length})`, mode === "Frames" ? "warn" : "gray"];
+    title = mode === "Frames" ? (endOptional ? "Quadro B (fim do movimento · opcional na continuação)" : "Quadro B (fim do movimento · obrigatório em Frames)") : "Quadro B (fim do movimento)";
+    badge = mode === "Frames" ? (endOptional ? ["Opcional na continuação", "gray"] : ["Obrigatório em Frames", "purple"]) : ["Dispensável em Elementos", "gray"];
+    if (mine.length) badge = [`Em revisão (${mine.length})`, mode === "Frames" && !endOptional ? "warn" : "gray"];
   }
   const last = flow.last.find((o) => o.operation === (isA ? "quadro_a" : "quadro_b"));
-  const tone = approved ? "approved" : last?.occurrence === "falhou" ? "failed" : mine.length || (isA && !approved) || (mode === "Frames" && !approved) ? "pending" : null;
+  const tone = approved ? "approved" : last?.occurrence === "falhou" ? "failed" : mine.length || (isA && !approved) || (mode === "Frames" && !approved && !endOptional) ? "pending" : null;
 
   async function build() {
     setBusy(true);
@@ -175,9 +198,11 @@ function FrameCard({
         <div className="ws-media__placeholder">
           {isA
             ? "Quadro A ainda não gerado: monte o pacote do quadro e gere na Fila do Flow (imagem não gasta créditos)."
-            : mode === "Frames"
+            : mode === "Frames" && !endOptional
               ? "Quadro B pendente (obrigatório no modo Frames)."
-              : "Quadro B — opcional — só para vídeo em Frames. No padrão Elementos, ele é dispensável/sob demanda."}
+              : endOptional
+                ? "Quadro B — opcional na continuação: o vídeo parte do último quadro da cena anterior; o Fim só vai se um quadro final for aprovado."
+                : "Quadro B — opcional — só para vídeo em Frames. No padrão Elementos, ele é dispensável/sob demanda."}
         </div>
       )}
       <div className="ws-media__meta">
@@ -188,6 +213,7 @@ function FrameCard({
                 ? "O Fim do movimento: obrigatório no modo Frames (aprovado antes de montar o pacote de vídeo)."
                 : "Opcional — só para vídeo em Frames (o Fim do movimento)."}
           </p>}
+        {fromVideo && <ContinuationOrigin from={fromVideo} />}
         {current && (
           <p>
             Pacote atual do quadro: <span className="mono">{current.pack.code}</span>, item {current.item.code} · roteiro rev. {current.item.prompt_revision}
@@ -240,6 +266,88 @@ function FrameCard({
   );
 }
 
+/** F2-34: “Continuar deste vídeo” — o último quadro nítido deste vídeo (escolhido pelo revisor) vira o quadro inicial
+ * aprovado da cena seguinte: criada no roteiro autoral (mesmo elenco, cenário e aparências; Ação vazia) ou indicada.
+ * Nada é gerado nem enviado. */
+function ContinueFromVideo({
+  projectId,
+  scene,
+  scenes,
+  video,
+  results,
+  authored,
+}: {
+  projectId: string;
+  scene: PipelineScene;
+  scenes: PipelineScene[];
+  video: GenerationResult;
+  results: GenerationResult[];
+  authored: boolean;
+}) {
+  const notify = useToast();
+  const { navigate } = useNavigation();
+  const { guard, blocked } = useMutationGuard();
+  const others = scenes.filter((s) => s.block_id !== scene.block_id);
+  const following = scenes[scenes.findIndex((s) => s.block_id === scene.block_id) + 1];
+  const [target, setTarget] = useState<string>(authored ? "" : (following?.block_id ?? ""));
+  const [replace, setReplace] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const targetHasStart = !!target && results.some((r) => r.block_id === target && r.frame === "inicio" && r.status === "approved");
+  const ready = (authored || !!target) && (!targetHasStart || replace);
+
+  async function run() {
+    setBusy(true);
+    setError(null);
+    try {
+      const out = await guard(
+        "continueFromVideo",
+        ["results", "exports"],
+        () => api.continueFromVideo(video.id, { expected_revision: video.revision, ...(target ? { target_block_id: target, replace: targetHasStart && replace } : {}) }),
+        scene.block_id,
+      );
+      notify(out.message, "success");
+      for (const warning of out.warnings) notify(warning, "info");
+      void navigate(paths.scene(projectId, out.continuation.block_id));
+    } catch (failure) {
+      setError(errorMessage(failure));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="ws-occ" data-testid="scene-continue">
+      <p className="ws-meta-note">
+        <strong>Continuar deste vídeo</strong>: o quadro mais nítido dos últimos 0,5 s vira o quadro inicial aprovado da cena que continua (o vídeo dela
+        começa exatamente desta pose, sem corte). Nada é gerado.
+      </p>
+      <label className="field field--inline">
+        <span>Cena que continua</span>
+        <select aria-label="Cena que continua deste vídeo" value={target} onChange={(e) => { setTarget(e.target.value); setReplace(false); }}>
+          {authored && <option value="">Criar a cena seguinte no roteiro autoral (mesmo elenco, cenário e aparências; Ação vazia)</option>}
+          {!authored && !target && <option value="">Escolha a cena</option>}
+          {others.map((s) => (
+            <option key={s.block_id} value={s.block_id}>
+              Usar a cena {String(s.position).padStart(2, "0")} · {s.production_title ?? s.title}
+            </option>
+          ))}
+        </select>
+      </label>
+      {targetHasStart && (
+        <label className="checkbox-row">
+          <input type="checkbox" checked={replace} onChange={(e) => setReplace(e.target.checked)} /> A cena indicada já tem quadro inicial aprovado: trocar pelo
+          último quadro deste vídeo (o anterior vira substituído)
+        </label>
+      )}
+      <button type="button" className="ws-btn ws-btn--outline ws-btn--sm" disabled={busy || !ready || blocked(["results", "exports"])} data-testid="scene-continue-run" onClick={() => void run()}>
+        Continuar deste vídeo
+      </button>
+      {error && <p className="field-error">{error}</p>}
+    </div>
+  );
+}
+
 export function SceneMediaCard({
   projectId,
   scene,
@@ -252,6 +360,8 @@ export function SceneMediaCard({
   clip,
   castIds,
   onChanged,
+  continuation = null,
+  authored = false,
 }: {
   projectId: string;
   scene: PipelineScene;
@@ -265,6 +375,10 @@ export function SceneMediaCard({
   mode: VideoMode;
   clip: TimelineClip | undefined;
   onChanged: () => void;
+  /** F2-34: de onde esta cena continua, quem continua dela e a corrente (null = sem continuação ou sem leitura). */
+  continuation?: SceneContinuation | null;
+  /** Obra autoral: “continuar deste vídeo” pode criar a cena seguinte no roteiro autoral. */
+  authored?: boolean;
 }) {
   const notify = useToast();
   const [busy, setBusy] = useState(false);
@@ -280,7 +394,9 @@ export function SceneMediaCard({
   const framePacks = (["inicio", "fim"] as FrameSlot[]).map((w) => ({ which: w, current: currentPack(exports, scene.block_id, "image", w) }));
   const videoLast = flow.last.find((o) => o.operation === "video");
   const [label, tone] = VIDEO_BADGE[scene.production];
-  const canBuild = !!startFrame && (mode === "Elementos" || !!endFrame);
+  const continuedFrom = continuation?.continues_from?.active ? continuation.continues_from : null;
+  // Frames: o Fim é obrigatório, menos na continuação (o Início é o último quadro do vídeo anterior).
+  const canBuild = !!startFrame && (mode === "Elementos" || !!endFrame || !!continuedFrom);
 
   async function buildVideo() {
     setBusy(true);
@@ -327,8 +443,8 @@ export function SceneMediaCard({
       </h2>
 
       <div data-testid="scene-frames">
-        <FrameCard projectId={projectId} which="inicio" scene={scene} exports={exports} results={results} flow={flow} mode={mode} exportMode={exportMode} onChanged={onChanged} />
-        <FrameCard projectId={projectId} which="fim" scene={scene} exports={exports} results={results} flow={flow} mode={mode} exportMode={exportMode} onChanged={onChanged} />
+        <FrameCard projectId={projectId} which="inicio" scene={scene} exports={exports} results={results} flow={flow} mode={mode} exportMode={exportMode} continuedFrom={continuedFrom} onChanged={onChanged} />
+        <FrameCard projectId={projectId} which="fim" scene={scene} exports={exports} results={results} flow={flow} mode={mode} exportMode={exportMode} continuedFrom={continuedFrom} onChanged={onChanged} />
       </div>
 
       <div
@@ -393,8 +509,25 @@ export function SceneMediaCard({
               {videoPack ? `Montar novo pacote de vídeo (${mode})` : `Montar o pacote de vídeo (${mode})`}
             </button>
           )}
-          {mode === "Frames" && startFrame && !endFrame && <span className="ws-meta-note">Frames precisa do Quadro B aprovado.</span>}
+          {mode === "Frames" && startFrame && !endFrame && !continuedFrom && <span className="ws-meta-note">Frames precisa do Quadro B aprovado.</span>}
         </div>
+        {shownVideo?.status === "approved" && (
+          <ContinueFromVideo projectId={projectId} scene={scene} scenes={data.scenes} video={shownVideo} results={results} authored={authored} />
+        )}
+        {(continuation?.continued_by.length ?? 0) > 0 && (
+          <p className="ws-meta-note" data-testid="scene-continued-by">
+            Continuam deste vídeo:{" "}
+            {continuation!.continued_by.map((c, n) => (
+              <span key={c.id}>
+                {n > 0 ? ", " : ""}
+                <NavLink to={paths.scene(projectId, c.block_id)}>
+                  {code(c.block_position)} · {c.block_title}
+                </NavLink>{" "}
+                ({c.join.label} na montagem)
+              </span>
+            ))}
+          </p>
+        )}
         <FlowAttempts operation="video" flow={flow} testId="scene-video-occurrences" />
         {videos.length > 0 ? (
           <details className="ws-fold" open={videos.some((r) => r.status === "needs_review" || r.stages?.review.status === "provisorio") || undefined} data-testid="scene-video-results">

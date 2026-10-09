@@ -4,6 +4,9 @@ perfil (tamanho, qualidade e trilha). Só junta o que já existe e foi aprovado;
 - Imagem: o clip aprovado de cada bloco, cortado no fim do bloco; o que falta do bloco fica **preto** — ou, na obra
   autoral com a decisão “congelar o último quadro” (D-F2-1), o último quadro repetido; bloco sem resultado fica
   **cinza escuro** (cena faltando). Tudo no mesmo tamanho e a 30 quadros por segundo.
+- Emenda de continuação (F2-34): a cena que continua da anterior entra por corte seco (o concat de sempre) ou por
+  fusão de 2–4 quadros — o fim da anterior ganha esses quadros congelados e o ``xfade`` os mistura com o começo da
+  seguinte, sem mudar nenhuma duração (falas e som no mesmo tempo).
 - Som, modo ``original`` (padrão): o **áudio original inteiro**, do começo ao fim, sem corte nem mudança de
   velocidade. O áudio dos clips só entra nos blocos em que a pessoa liberou; no resto fica mudo.
 - Som, modo ``adaptation``: **nenhum áudio original**; entra o áudio de cada vídeo gerado aprovado (a fala da
@@ -108,6 +111,22 @@ def upscaled_results(dims: dict[str, tuple[int | None, int | None]], size: tuple
     return sorted(rid for rid, (w, h) in dims.items() if w and h and min(w, h) < target)
 
 
+def _dissolve(chains: list[str], labels: list[str], lengths: list[int], dissolves: list[int | None]) -> list[str]:
+    """F2-34: funde cada trecho com fusão ao anterior. O anterior ganha N quadros congelados no fim (``tpad``) e o
+    ``xfade`` (``fade``) mistura esses N quadros com os N primeiros do seguinte: a soma das durações não muda."""
+    merged: list[tuple[str, int]] = []
+    for n, (label, length, frames) in enumerate(zip(labels, lengths, dissolves, strict=True)):
+        if frames and merged:
+            before, before_len = merged[-1]
+            seconds = f"{frames / FPS:.6f}"
+            chains.append(f"{before}tpad=stop_mode=clone:stop_duration={seconds}[fx{n}]")
+            chains.append(f"[fx{n}]{label}xfade=transition=fade:duration={seconds}:offset={_sec(before_len)}[f{n}]")
+            merged[-1] = (f"[f{n}]", before_len + length)
+        else:
+            merged.append((label, length))
+    return [label for label, _ in merged]
+
+
 def montage_args(
     ffmpeg: str,
     timeline: TimelineView,
@@ -140,14 +159,20 @@ def montage_args(
     chains: list[str] = []
     audio_chains: list[str] = []  # as cadeias de som, na mesma ordem: a medição usa só estas
     labels: list[str] = []
+    lengths: list[int] = []  # duração de cada trecho de imagem (µs), na ordem dos rótulos
+    dissolves: list[int | None] = []  # F2-34: quadros de fusão com o trecho anterior (None = corte seco)
     generated_audio: list[str] = []
     index = 0
+    previous_block: str | None = None  # bloco do trecho anterior, se ele é um clipe utilizável
 
     def blank(length_us: int, color: str) -> None:
-        nonlocal index
+        nonlocal index, previous_block
         inputs.extend(["-f", "lavfi", "-t", _sec(length_us), "-i", f"color=c={color}:s={w}x{h}:r={FPS}"])
         chains.append(f"[{index}:v]setsar=1,format=yuv420p,trim=duration={_sec(length_us)}[v{index}]")
         labels.append(f"[v{index}]")
+        lengths.append(length_us)
+        dissolves.append(None)
+        previous_block = None
         index += 1
 
     cursor = 0
@@ -201,12 +226,22 @@ def montage_args(
                 )
                 chains.append(audio_chains[-1])
                 generated_audio.append(f"[g{index}]")
+        join = clip.continues_from
+        dissolves.append(
+            join.frames
+            if join is not None and join.mode == "dissolve" and join.from_block_id == previous_block
+            else None
+        )
         labels.append(f"[v{index}]")
+        lengths.append(length)
+        previous_block = clip.block_id
         index += 1
     if cursor < timeline.duration_us:
         blank(timeline.duration_us - cursor, FILL_COLOR)
 
     total = _sec(timeline.duration_us)
+    if any(dissolves):
+        labels = _dissolve(chains, labels, lengths, dissolves)
     chains.append(f"{''.join(labels)}concat=n={len(labels)}:v=1:a=0,trim=duration={total}[vout]")
     if audio_mode == "original" and source_has_audio and source is not None:
         inputs.extend(["-i", str(source)])
