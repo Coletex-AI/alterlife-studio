@@ -1,5 +1,4 @@
-// Aba “Influencer” (F2-26, MVP1): influencers do projeto (personagens da Biblioteca com ficha), banco de movimentos
-// e rascunhos de post. Uso no computador. Nada é gerado, enviado, posto em fila ou publicado por esta aba.
+// Influencer: fichas, movimentos, posts e troca plugável de pessoa (F2-35).
 import { Plus, UserRoundCheck } from "lucide-react";
 import { useState } from "react";
 import { api, errorMessage } from "../../api/client";
@@ -10,6 +9,7 @@ import { NavLink, paths, useNavigation } from "../../navigation";
 import { InfluencerProfile } from "./InfluencerProfile";
 import { MotionBank } from "./MotionBank";
 import { PostDrafts } from "./PostDrafts";
+import { PersonSwaps } from "./PersonSwaps";
 import { LibraryImage } from "./shared";
 
 export function InfluencerPage({ projectId, entityId }: { projectId: string; entityId?: string }) {
@@ -50,7 +50,7 @@ export function InfluencerPage({ projectId, entityId }: { projectId: string; ent
           <h1>Influencer</h1>
           <p className="page-header__lead">
             Uma pessoa adulta fictícia, com um traço absurdo-marca, ligada a um personagem da Biblioteca. Aqui ficam a ficha, o banco de
-            movimentos e os rascunhos de post. Nada é gerado, enviado, posto em fila ou publicado por esta aba.
+            movimentos e os rascunhos de post. “Trocar a pessoa” produz candidatos; gasto pago exige confirmação humana.
           </p>
         </div>
         <p className="library-summary mono" data-testid="influencer-summary">
@@ -167,6 +167,8 @@ export function InfluencerPage({ projectId, entityId }: { projectId: string; ent
               <p>{errorMessage(posts.error)}</p>
             </Callout>
           ) : null}
+          {posts.data && motions.data && <PersonSwaps projectId={projectId} posts={posts.data} motions={motions.data}
+            influencers={view.influencers} reloadPosts={posts.reload} />}
         </>
       )}
     </div>

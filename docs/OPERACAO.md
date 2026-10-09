@@ -787,8 +787,9 @@ e os efeitos sonoros sintetizados em `efeitos-v1/`). Pelo MCP, veja [Editar um e
 
 ### Influencer (F2-26, MVP1)
 
-Aba **Influencer** do projeto, para criar um personagem próprio de posts curtos. **Nada é gerado, enviado, posto em
-fila ou publicado por esta aba.** Uso no computador.
+Aba **Influencer** do projeto, para criar um personagem próprio de posts curtos. Fichas, banco e rascunhos não enviam
+nada; a seção **Trocar a pessoa (F2-35)** executa o motor simulado grátis ou, após confirmação humana, o Genjutsu.
+Nenhum resultado é aprovado ou publicado automaticamente. Uso no computador.
 
 - **Ficha:** liga-se a um **personagem da Biblioteca** (uma pessoa adulta fictícia com um traço absurdo-marca). Tem
   persona, faixa adulta, nicho, 3 bordões, dança-assinatura, “coisa maluca” recorrente, limites, voz opcional (com
@@ -813,6 +814,51 @@ fila ou publicado por esta aba.** Uso no computador.
 
 Arquivos dos movimentos em `data/alterlife/projects/<id>/influencer/movimentos/<movimento>/` (original e os derivados
 de cada revisão).
+
+#### Trocar a pessoa (F2-35, banco v42)
+
+1. Crie um **rascunho de post de movimento guiado**. Na seção **Trocar a pessoa**, escolha esse post e o vídeo dele
+   no banco: somente **gravado por nós** (adulto identificado) ou **licenciado** (licença registrada). **Só pesquisa**
+   é recusado. Corte de **4 a 10 s** para a troca; o aparador já permite essa faixa. Cortes antigos de 3 s continuam
+   válidos no percurso manual anterior, mas não entram na troca.
+2. O primeiro personagem é o influencer do post; pode adicionar mais dois, todos com **ficha aprovada em vigor**,
+   sem fontes alteradas. Preencha **quem trocar** para cada um (ex.: “o homem de terno verde”).
+   Imagem-mestra e vistas vêm da revisão aprovada; o limite do Genjutsu é **8 imagens no pedido inteiro**, não 8
+   por pessoa. Se as três fichas somarem mais de oito, ajuste e aprove as fichas antes de propor.
+3. Formato **segue o vídeo** (banco guiado anterior usa 9:16), duração **5 ou 10 s**, resolução **480p/720p** e
+   **manter áudio original**. Fonte maior é cortada; fonte menor segura o último quadro e completa áudio com silêncio.
+   Isso não inventa movimento. Genjutsu segue a duração da fonte preparada e não possui opção nativa de áudio:
+   o Estúdio recoloca o áudio original preparado, ou remove áudio do resultado.
+4. Configure **teto por projeto**, em centavos USD, e preços USD/s em **Configurar preço e teto**. Os valores iniciais
+   de referência (480p `0.318`, 720p `0.681`) estão **não confirmados**; Coletex precisa conferir a tarifa antes do uso
+   pago. Estimativa arredondada para cima em centavos, sempre visível; teto inicial **zero** bloqueia gasto.
+   A estimativa fica congelada no pedido. Alterar tarifa afeta só pedidos novos. Reservas existentes não são liberadas
+   automaticamente, nem após falha: o teto controla exposição máxima, não é saldo auditado do provedor.
+5. **Propor pedido** não envia. Estados: **rascunho → aguardando confirmação → enviado → pronto/falhou**.
+   **Executar simulado grátis** produz MP4 determinístico com fonte, imagem-mestra de cada influencer sobreposta
+   e rótulo **SIMULADO**: não é face swap, não promete qualidade/identidade real.
+   Para Genjutsu, humano digita **exatamente o valor USD estimado** antes de confirmar e enviar.
+   Instância de agente e cabeçalho `X-Alterlife-Agente` são recusados para gasto, orçamento e aprovação.
+6. Motor Genjutsu fica desativado sem `HIGGSFIELD_API_KEY`, exclusivamente no ambiente do backend, no formato
+   **`ID:SECRET`** exigido pela [autenticação oficial](https://docs.higgsfield.ai/docs/authentication).
+   Nunca ponha chave no banco, no prompt ou no navegador. O adaptador usa
+   [Motion Transfer v1.0](https://docs.higgsfield.ai/docs/models/genjutsu/motion-transfer), uploads presignados,
+   consulta e download. Nesta entrega foi testado **somente com HTTP simulado**, sem gasto ou acesso real.
+7. Cada intenção tem UUID e corpo imutáveis. O worker existente executa o pedido; reinício/interrupção permite
+   **Retomar pedido (mesma intenção)**. URLs e corpo de submissão são persistidos antes do POST, com
+   [Idempotency-Key](https://docs.higgsfield.ai/docs/concepts/idempotency) estável: recibo perdido não cria outro
+   envio cobrável. Falha ambígua mantém **enviado**, reserva e indicação de retomada; erro definitivo fica **falhou**.
+   Não troque UUID para recuperar um recibo perdido. **Refazer** é intenção nova e requer nova confirmação paga.
+8. Resultado entra em **vídeos candidatos do post**, sem mexer nas aprovações da ficha/Biblioteca. A tela compara
+   **imagens congeladas usadas no envio** e **folha de 1 quadro/s**, lado a lado; vídeo pode ser reproduzido/baixado.
+   Confira rosto, cabelo, corpo, roupa e traço-marca; escreva nota humana e escolha **Aprovar candidato** ou **Refazer**.
+   Aprovar candidato não publica e não marca “pronto para postar”. Histórico registra proposta, confirmação,
+   reserva, retomada, resultado, falha e decisão com autoria.
+
+Arquivos de troca em `data/alterlife/projects/<id>/influencer/trocas/<pedido>/`; tabelas próprias
+`influencer_swap_config` e `influencer_swaps` (migração `0042_trocar_pessoa.sql`). Sem Wan Animate nesta etapa.
+Na pausa de gerações/gasto, use **somente simulado**: configurar chave não constitui autorização de uso pago.
+
 
 ### Editar um episódio pelo MCP (agente, F2-28)
 

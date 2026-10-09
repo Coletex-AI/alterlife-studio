@@ -60,6 +60,9 @@ o stderr; o stdout é só do protocolo.
 | `list_influencer_motions` | Banco de movimentos: direitos, trecho, conferência e o que impede o uso | não |
 | `import_influencer_motion` | Importa um vídeo local **de uma pasta autorizada** (`[importacao] movimentos_mcp`), com origem e direitos | sim, movimento |
 | `list_influencer_posts`, `create_influencer_post` | Rascunhos de post; criar exige ficha aprovada e, na rota guiada, movimento usável | sim, rascunho |
+| `list_person_swaps` | Pedidos de troca (F2-35), custo estimado USD, teto/reservas e motores disponíveis | não |
+| `get_person_swap` | Estado e vídeo candidato de um pedido; imagens usadas e folha de 1 q/s | não |
+| `propose_person_swap` | Propõe troca no post guiado, com UUID imutável, até 3 influencers aprovados e quem trocar | sim, proposta; **nunca confirma gasto/envia** |
 | `get_flow_turn` | Vez global do Flow: a fila ativa agora (de qualquer projeto) e as que aguardam, com posição, projeto e quem pediu; com `run_id`, a situação e o desfecho da vez dessa fila | não |
 | `get_publication_queue` | Fila por série, próximo episódio e metas calculadas das leituras manuais | não |
 | `get_publication`, `get_publication_draft` | Ficha/histórico ou sugestão local a partir do plano, título e roteiro | não |
@@ -72,6 +75,21 @@ uma ficha pronta/postada para retirar a decisão humana. A API recusa a instânc
 `X-Alterlife-Agente` nessas ações. Isso usa a fronteira local de confiança já existente: não é autenticação de pessoas
 contra um cliente que omita deliberadamente o cabeçalho e use a instância humana. Nunca expor essa instância como
 endpoint de agentes ou serviço público.
+
+**Trocar a pessoa (F2-35):** `propose_person_swap(project_id, agent, request)` deixa o pedido **aguardando confirmação**.
+O objeto `request` contém `id` (UUID criado uma vez por intenção), `post_id`, `motion_id`, `motion_revision`,
+`people: [{entity_id, profile_revision, replace}]`, `engine` (`simulado`/`genjutsu`), `format: "source"`,
+`duration` (5/10), `resolution` (`480p`/`720p`) e `keep_audio` (booleano).
+O primeiro influencer/revisão e movimento devem ser os do post guiado. Até três pessoas, **1–8 imagens juntas**
+extraídas das fichas aprovadas; fonte do banco com 4–10 s e direitos próprios/licenciados. “Só pesquisa” é recusado.
+Repetir UUID com os mesmos campos retorna a proposta existente; UUID com campos diferentes é recusado.
+Use `list_person_swaps(project_id)` e `get_person_swap(request_id)` para acompanhar. **Não existe ferramenta
+MCP de confirmar, enviar ou aprovar troca**, nem de alterar preço/teto. Pessoa humana confirma o valor na interface;
+REST também recusa instância `reviewer_kind=agent` e cabeçalho de agente para gasto/orçamento/revisão.
+A fronteira local de confiança é a mesma da Publicação: não exponha a instância humana aos agentes.
+Nenhuma chave é argumento ou resposta MCP. Resultado continua candidato do post até conferência humana.
+Refazer exige nova intenção e nova confirmação; recuperação de recibo perdido usa a intenção anterior.
+
 
 Regras que o servidor aplica (não dependem do agente obedecer):
 

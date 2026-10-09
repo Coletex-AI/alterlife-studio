@@ -14,7 +14,7 @@ def test_v39_para_final_preserva_linhas_e_backup(tmp_path: Path) -> None:
     with sqlite3.connect(path) as conn:
         _insert(conn, "projects", id="p-int3", name="Preservar INT3")
         before = _todas(conn)
-    report = Database(path).migrate(tmp_path / "backups")
+    report = Database(path, migrations=migrations[:41]).migrate(tmp_path / "backups")
     assert report.applied == ["0040_publicacao.sql", "0041_continuar_do_video.sql"]
     with _connect(path) as conn:
         assert conn.execute("PRAGMA user_version").fetchone()[0] == 41
