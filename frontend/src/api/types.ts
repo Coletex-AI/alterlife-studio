@@ -3746,6 +3746,7 @@ export interface InfluencerPostView {
   revision: number;
   created_at: string;
   updated_at: string;
+  video_candidates?: { request_id: string; engine: string; review: string; video_url: string; sheet_url: string }[];
 }
 
 export interface InfluencerPostBody {

@@ -1,4 +1,5 @@
 // Cliente da API local. Erros do servidor chegam como { detail: { code, message, ... } }.
+import type { SwapConfig, SwapIntent, SwapOverview, SwapRequest } from "./swaps";
 import type {
   EstatisticasLaboratorio,
   EvidenciaDetalhe,
@@ -250,6 +251,11 @@ export interface EpisodeView {
 
 
 export const api = {
+  personSwaps: (projectId: string) => request<SwapOverview>("GET", `/api/projects/${enc(projectId)}/influencer-swaps`),
+  configurePersonSwaps: (projectId: string, body: SwapConfig) => request<SwapOverview>("PUT", `/api/projects/${enc(projectId)}/influencer-swaps/config`, body),
+  proposePersonSwap: (projectId: string, body: SwapIntent) => request<SwapRequest>("POST", `/api/projects/${enc(projectId)}/influencer-swaps`, body),
+  sendPersonSwap: (id: string, amount: string) => request<SwapRequest>("POST", `/api/influencer-swaps/${enc(id)}/send`, { amount }),
+  reviewPersonSwap: (id: string, decision: "approved" | "redo", note: string) => request<SwapRequest>("POST", `/api/influencer-swaps/${enc(id)}/review`, { decision, note }),
   getEpisode: (id: string) => request<EpisodeView>("GET", `/api/projects/${enc(id)}/episode`),
   configureEpisode: (id: string, body: { expected_revision: number; ceiling: number; flow_project: string; model: string; allow_copy: boolean; required_lines: string[] }) =>
     request<EpisodeView>("PUT", `/api/projects/${enc(id)}/episode/config`, body),

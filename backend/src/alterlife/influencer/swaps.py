@@ -1,0 +1,575 @@
+"""F2-35. Intenção imutável, confirmação humana, reserva atômica e envio idempotente.
+
+A submissão (URLs incluídas) é persistida ANTES de chamar o motor. Falha de rede
+mantém sent: Retomar usa o mesmo corpo e chave; jamais cria outra cobrança.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import time
+import uuid
+from decimal import Decimal
+from decimal import InvalidOperation as InvalidDecimal
+from pathlib import Path
+
+from ..domain.errors import DomainError, InvalidOperation, NotFound
+from ..domain.swaps import SwapConfig, SwapPropose
+from ..jobs.service import enqueue_job_in
+from ..jobs.worker import Step
+from ..library.queries import load_library
+from ..media.probe import probe_media
+from ..storage.database import dumps, utc_now
+from ..storage.history import record_history
+from ..storage.media import sha256_file
+from ..storyboard.queries import project_row
+from .motions import _ffmpeg, file_of, motion_row
+from .profiles import character_row, view_in
+from .swap_engines import Genjutsu, engine_for
+
+KIND = "trocar_pessoa"
+LABELS = {
+    "draft": "rascunho",
+    "awaiting_confirmation": "aguardando confirmação",
+    "sent": "enviado",
+    "ready": "pronto",
+    "failed": "falhou",
+}
+
+
+def row_of(conn, request_id):
+    row = conn.execute("SELECT * FROM influencer_swaps WHERE id=?", (request_id,)).fetchone()
+    if row is None:
+        raise NotFound("Pedido de troca não encontrado.")
+    return row
+
+
+def config_in(conn, project_id):
+    project_row(conn, project_id)
+    row = conn.execute("SELECT * FROM influencer_swap_config WHERE project_id=?", (project_id,)).fetchone()
+    return SwapConfig(**{k: row[k] for k in SwapConfig.model_fields}) if row else SwapConfig()
+
+
+def log(conn, row, event, actor, details=None):
+    record_history(
+        conn,
+        row["project_id"],
+        "influencer_swap_" + event,
+        f"Trocar a pessoa: {event} ({row['engine']}, pedido {row['id']}).",
+        actor,
+        subject_type="influencer_swap",
+        subject_id=row["id"],
+        details=details,
+        now=utc_now(),
+    )
+
+
+def configure(db, project_id, data, actor):
+    with db.transaction() as conn:
+        project_row(conn, project_id)
+        reserved = conn.execute(
+            "SELECT COALESCE(SUM(reserved_cents),0) FROM influencer_swaps WHERE project_id=?", (project_id,)
+        ).fetchone()[0]
+        if data.ceiling_cents < reserved:
+            raise InvalidOperation("O teto não pode ser menor que o valor já reservado.", code="swap_ceiling")
+        conn.execute(
+            "INSERT INTO influencer_swap_config VALUES (?,?,?,?,?) ON CONFLICT(project_id) DO UPDATE SET "
+            "ceiling_cents=excluded.ceiling_cents,rate_480=excluded.rate_480,rate_720=excluded.rate_720,price_confirmed=excluded.price_confirmed",
+            (
+                project_id,
+                data.ceiling_cents,
+                str(data.rate_480),
+                str(data.rate_720),
+                int(data.price_confirmed),
+            ),
+        )
+        record_history(
+            conn,
+            project_id,
+            "influencer_swap_config",
+            "Configuração de preço e teto de troca atualizada.",
+            actor,
+            details=data.model_dump(mode="json"),
+        )
+
+
+def public(row):
+    snapshot = json.loads(row["snapshot_json"])
+    intent = json.loads(row["intent_json"])
+    return {
+        k: row[k]
+        for k in (
+            "id",
+            "project_id",
+            "post_id",
+            "engine",
+            "estimate_cents",
+            "reserved_cents",
+            "state",
+            "error",
+            "review",
+            "author",
+            "author_kind",
+            "confirmed_by",
+            "reviewed_by",
+            "job_id",
+            "created_at",
+            "updated_at",
+        )
+    } | {
+        "state_label": LABELS[row["state"]],
+        "intent": intent,
+        "people": [
+            {
+                **{k: p[k] for k in ("entity_id", "name", "revision", "replace")},
+                "images": [
+                    {
+                        "asset_id": image["asset_id"],
+                        "sha256": image["sha256"],
+                        "url": f"/api/influencer-swaps/{row['id']}/files/image-{sum(len(x['images']) for x in snapshot['people'][:i]) + j + 1}",
+                    }
+                    for j, image in enumerate(p["images"])
+                ],
+            }
+            for i, p in enumerate(snapshot["people"])
+        ],
+        "video_url": f"/api/influencer-swaps/{row['id']}/files/video" if row["state"] == "ready" else None,
+        "sheet_url": f"/api/influencer-swaps/{row['id']}/files/sheet" if row["state"] == "ready" else None,
+    }
+
+
+def get(db, request_id):
+    with db.read() as conn:
+        return public(row_of(conn, request_id))
+
+
+def overview(db, project_id):
+    with db.read() as conn:
+        config = config_in(conn, project_id)
+        rows = conn.execute(
+            "SELECT * FROM influencer_swaps WHERE project_id=? ORDER BY created_at DESC", (project_id,)
+        ).fetchall()
+    key = os.environ.get("HIGGSFIELD_API_KEY", "")
+    return {
+        "config": config.model_dump(mode="json"),
+        "reserved_cents": sum(r["reserved_cents"] for r in rows),
+        "engines": [
+            {"id": "simulado", "enabled": True, "paid": False},
+            {
+                "id": "genjutsu",
+                "enabled": bool(key and ":" in key and not any(c.isspace() for c in key)),
+                "paid": True,
+            },
+        ],
+        "requests": [public(r) for r in rows],
+    }
+
+
+def _snapshot(conn, store, project_id, data):
+    post = conn.execute(
+        "SELECT * FROM influencer_posts WHERE id=? AND project_id=?", (data.post_id, project_id)
+    ).fetchone()
+    if post is None or post["route"] != "guided_motion" or post["motion_id"] != data.motion_id:
+        raise InvalidOperation("Escolha um rascunho de movimento guiado e o vídeo dele.", code="swap_post")
+    if (
+        data.people[0].entity_id != post["entity_id"]
+        or data.people[0].profile_revision != post["profile_revision"]
+    ):
+        raise InvalidOperation(
+            "O primeiro influencer deve ser o da revisão usada pelo post.", code="swap_post"
+        )
+    motion = motion_row(conn, data.motion_id)
+    if (
+        motion["project_id"] != project_id
+        or motion["revision"] != data.motion_revision
+        or post["motion_revision"] != data.motion_revision
+    ):
+        raise InvalidOperation("O movimento mudou; atualize o post e releia.", code="swap_stale")
+    if motion["rights"] == "research_only":
+        raise InvalidOperation("Só pesquisa nunca entra em troca.", code="motion_research_only")
+    if not 4_000_000 <= motion["trim_end_us"] - motion["trim_start_us"] <= 10_000_000:
+        raise InvalidOperation("Troca exige trecho de 4 a 10 s.", code="swap_duration")
+    if (
+        motion["rights"] == "licensed"
+        and not motion["rights_note"].strip()
+        or motion["rights"] == "own"
+        and not motion["performer"].strip()
+    ):
+        raise InvalidOperation("Registre licença ou adulto que autorizou o uso.", code="swap_rights")
+    if data.keep_audio and not motion["has_audio"]:
+        raise InvalidOperation("O vídeo não tem áudio original.", code="swap_audio")
+    lib = load_library(conn, project_id)
+    people, all_images, seen = [], [], set()
+    for person in data.people:
+        if person.entity_id in seen:
+            raise InvalidOperation("Escolha influencers distintos.", code="swap_people")
+        seen.add(person.entity_id)
+        entity = character_row(conn, person.entity_id)
+        profile = view_in(conn, store, entity, lib)
+        revision = profile.shown
+        if (
+            entity["project_id"] != project_id
+            or revision is None
+            or revision.status != "approved"
+            or revision.revision != person.profile_revision
+            or profile.shown_needs_review
+        ):
+            raise InvalidOperation(
+                "Cada influencer exige ficha aprovada em vigor, sem fontes alteradas.", code="swap_profile"
+            )
+        ids = list(
+            dict.fromkeys([revision.look.master_reference_id] + [v.reference_id for v in revision.look.views])
+        )
+        images = []
+        for ref_id in ids:
+            asset = lib.assets[lib.references[ref_id]["asset_id"]]
+            path = store.resolve(
+                project_id=project_id,
+                storage=asset["storage"],
+                relative_path=asset["relative_path"],
+                linked_root=None,
+            )
+            if not path.is_file() or sha256_file(path)[0] != asset["sha256"]:
+                raise InvalidOperation(
+                    "Uma imagem aprovada está ausente ou mudou no disco.", code="swap_image"
+                )
+            images.append({"asset_id": asset["id"], "path": str(path), "sha256": asset["sha256"]})
+        all_images += images
+        people.append(
+            {
+                "entity_id": entity["id"],
+                "name": entity["name"],
+                "revision": revision.revision,
+                "replace": person.replace,
+                "images": images,
+            }
+        )
+    if not 1 <= len(all_images) <= 8:
+        raise InvalidOperation(
+            "Imagem-mestra e vistas dos personagens juntas devem ter de 1 a 8 imagens.", code="swap_images"
+        )
+    original, _ = file_of(store, motion, "original")
+    if sha256_file(original)[0] != motion["original_sha256"]:
+        raise InvalidOperation("O vídeo original mudou no disco.", code="swap_source")
+    return {
+        "people": people,
+        "source": str(original),
+        "sha256": motion["original_sha256"],
+        "start_us": motion["trim_start_us"],
+        "end_us": motion["trim_end_us"],
+        "width": motion["width"],
+        "height": motion["height"],
+        "rights": motion["rights"],
+        "rights_note": motion["rights_note"],
+    }
+
+
+def propose(db, store, settings, project_id, data: SwapPropose, actor, actor_kind):
+    try:
+        request_id = str(uuid.UUID(data.id))
+    except ValueError as exc:
+        raise InvalidOperation("O pedido exige UUID.", code="swap_id") from exc
+    intent = data.model_dump(mode="json") | {"id": request_id}
+    with db.transaction() as conn:
+        existing = conn.execute("SELECT * FROM influencer_swaps WHERE id=?", (request_id,)).fetchone()
+        if existing:
+            if existing["project_id"] != project_id or json.loads(existing["intent_json"]) != intent:
+                raise InvalidOperation(
+                    "Chave de intenção já usada com outro pedido.", code="swap_idempotency"
+                )
+            return public(existing)
+        config = config_in(conn, project_id)
+        snapshot = _snapshot(conn, store, project_id, data)
+        rate = config.rate_480 if data.resolution == "480p" else config.rate_720
+        estimate = engine_for(data.engine, settings).estimate(data.duration, rate)
+        now = utc_now()
+        conn.execute(
+            "INSERT INTO influencer_swaps (id,project_id,post_id,intent_json,snapshot_json,engine,estimate_cents,state,author,author_kind,created_at,updated_at) "
+            "VALUES (?,?,?,?,?,?,?,'draft',?,?,?,?)",
+            (
+                request_id,
+                project_id,
+                data.post_id,
+                dumps(intent),
+                dumps(snapshot),
+                data.engine,
+                estimate,
+                actor,
+                actor_kind,
+                now,
+                now,
+            ),
+        )
+        log(conn, row_of(conn, request_id), "draft", actor)
+        conn.execute("UPDATE influencer_swaps SET state='awaiting_confirmation' WHERE id=?", (request_id,))
+        log(
+            conn,
+            row_of(conn, request_id),
+            "awaiting_confirmation",
+            actor,
+            {"estimate_cents": estimate, "price_confirmed": config.price_confirmed},
+        )
+        return public(row_of(conn, request_id))
+
+
+def send(db, store, settings, request_id, actor, actor_kind, amount=None):
+    with db.transaction() as conn:
+        row = row_of(conn, request_id)
+        if row["engine"] == "genjutsu" and actor_kind != "human":
+            raise InvalidOperation("Agente pode propor, nunca confirmar gasto.", code="swap_human_only")
+        if row["state"] in ("ready", "failed"):
+            return public(row)
+        if row["state"] == "awaiting_confirmation":
+            data = SwapPropose.model_validate_json(row["intent_json"])
+            _snapshot(conn, store, row["project_id"], data)
+            if row["engine"] == "genjutsu":
+                Genjutsu().headers()
+                try:
+                    value = Decimal(amount or "")
+                    valid = value.is_finite() and value == Decimal(row["estimate_cents"]) / 100
+                except InvalidDecimal:
+                    valid = False
+                if not valid:
+                    raise InvalidOperation(
+                        "Digite exatamente o valor estimado em USD.", code="swap_confirmation"
+                    )
+                config = config_in(conn, row["project_id"])
+                reserved = conn.execute(
+                    "SELECT COALESCE(SUM(reserved_cents),0) FROM influencer_swaps WHERE project_id=?",
+                    (row["project_id"],),
+                ).fetchone()[0]
+                if reserved + row["estimate_cents"] > config.ceiling_cents:
+                    raise InvalidOperation("O pedido ultrapassa o teto do projeto.", code="swap_ceiling")
+            conn.execute(
+                "UPDATE influencer_swaps SET state='sent',reserved_cents=?,confirmed_by=?,updated_at=? WHERE id=?",
+                (row["estimate_cents"], actor, utc_now(), request_id),
+            )
+            log(conn, row, "sent", actor, {"reserved_cents": row["estimate_cents"]})
+        elif row["state"] == "sent":
+            log(conn, row, "resume_requested", actor)
+        job, _ = enqueue_job_in(
+            conn,
+            kind=KIND,
+            project_id=row["project_id"],
+            input_revision=1,
+            idempotency_key=request_id,
+            params={"request_id": request_id},
+        )
+        conn.execute("UPDATE influencer_swaps SET job_id=? WHERE id=?", (job.id, request_id))
+        return public(row_of(conn, request_id))
+
+
+def folder_of(store, row):
+    return store.project_dir(row["project_id"]) / "influencer" / "trocas" / row["id"]
+
+
+def process(db, store, settings, request_id, transport=None):
+    """Um avanço retomável; motor pago só chega aqui depois de reserva/confirmador persistidos."""
+    with db.read() as conn:
+        row = dict(row_of(conn, request_id))
+    if row["state"] != "sent":
+        return public(row)
+    folder = folder_of(store, row)
+    folder.mkdir(parents=True, exist_ok=True)
+    data = json.loads(row["intent_json"])
+    snapshot = json.loads(row["snapshot_json"])
+    engine = engine_for(row["engine"], settings, transport)
+    try:
+        if not row["submission_json"]:
+            source = Path(snapshot["source"])
+            if sha256_file(source)[0] != snapshot["sha256"]:
+                raise InvalidOperation("Vídeo mudou depois da confirmação.", code="swap_source")
+            tier = 480 if data["resolution"] == "480p" else 720
+            # Formato segue a fonte. 4 s → 5 s: segura último quadro; áudio é completado com silêncio.
+            audio = ["-map", "0:a:0", "-af", "apad", "-c:a", "aac"] if data["keep_audio"] else ["-an"]
+            _ffmpeg(
+                settings,
+                [
+                    "-ss",
+                    str(snapshot["start_us"] / 1e6),
+                    "-t",
+                    str((snapshot["end_us"] - snapshot["start_us"]) / 1e6),
+                    "-i",
+                    str(source),
+                    "-vf",
+                    f"scale=-2:{tier},tpad=stop_mode=clone:stop_duration=10",
+                    "-t",
+                    str(data["duration"]),
+                    "-map",
+                    "0:v:0",
+                    *audio,
+                    "-c:v",
+                    "libx264",
+                    "-preset",
+                    "veryfast",
+                    "-pix_fmt",
+                    "yuv420p",
+                    "-movflags",
+                    "+faststart",
+                    str(folder / "source.mp4"),
+                ],
+            )
+            images, prompt = [], []
+            for p in snapshot["people"]:
+                start = len(images) + 1
+                for image in p["images"]:
+                    path = Path(image["path"])
+                    if sha256_file(path)[0] != image["sha256"]:
+                        raise InvalidOperation("Imagem mudou depois da confirmação.", code="swap_image")
+                    target = folder / f"image-{len(images) + 1}{path.suffix}"
+                    shutil.copyfile(path, target)
+                    images.append(target)
+                prompt.append(
+                    f"Replace {p['replace']} with {p['name']}, image references {start}–{len(images)}. Preserve scene and motion."
+                )
+            submission = engine.prepare(
+                folder / "source.mp4",
+                images
+                if row["engine"] == "genjutsu"
+                else [
+                    images[sum(len(x["images"]) for x in snapshot["people"][:i])]
+                    for i in range(len(snapshot["people"]))
+                ],
+                "\n".join(prompt),
+                data["resolution"],
+            )
+            with db.transaction() as conn:
+                conn.execute(
+                    "UPDATE influencer_swaps SET submission_json=? WHERE id=?",
+                    (dumps(submission), request_id),
+                )
+            row["submission_json"] = dumps(submission)
+        if not row["remote_id"]:
+            handle = engine.send(request_id, json.loads(row["submission_json"]), folder)
+            with db.transaction() as conn:
+                conn.execute(
+                    "UPDATE influencer_swaps SET remote_id=?,error=NULL WHERE id=?", (handle, request_id)
+                )
+            row["remote_id"] = handle
+        result = engine.query(row["remote_id"], folder)
+        if result["status"] in ("failed", "nsfw", "canceled", "cancelled"):
+            raise InvalidOperation("O provedor recusou ou falhou no pedido.", code="swap_provider_failed")
+        if result["status"] != "completed":
+            return get(db, request_id)
+        engine.download(result, folder / "raw.mp4")
+        # A API não possui opção de áudio: substitui pelo áudio original preparado, ou remove.
+        _ffmpeg(
+            settings,
+            [
+                "-i",
+                str(folder / "raw.mp4"),
+                "-i",
+                str(folder / "source.mp4"),
+                "-map",
+                "0:v:0",
+                *(["-map", "1:a:0", "-c:a", "aac"] if data["keep_audio"] else ["-an"]),
+                "-c:v",
+                "copy",
+                "-t",
+                str(data["duration"]),
+                "-movflags",
+                "+faststart",
+                str(folder / "video.mp4"),
+            ],
+        )
+        measured = probe_media(folder / "video.mp4", settings)
+        if abs(measured.duration_us - data["duration"] * 1_000_000) > 200_000:
+            raise InvalidOperation("Resultado com duração diferente da pedida.", code="swap_result")
+        _ffmpeg(
+            settings,
+            [
+                "-i",
+                str(folder / "video.mp4"),
+                "-vf",
+                f"fps=1,scale=180:-2,tile=5x{(data['duration'] + 4) // 5}",
+                "-frames:v",
+                "1",
+                "-q:v",
+                "3",
+                str(folder / "sheet.jpg"),
+            ],
+        )
+        with db.transaction() as conn:
+            conn.execute(
+                "UPDATE influencer_swaps SET state='ready',error=NULL,updated_at=? WHERE id=?",
+                (utc_now(), request_id),
+            )
+            log(
+                conn,
+                row,
+                "ready_candidate",
+                row["confirmed_by"],
+                {"sha256": sha256_file(folder / "video.mp4")[0], "sheet_fps": 1},
+            )
+    except Exception as exc:
+        # Mensagens externas, URLs e credenciais nunca chegam ao banco, logs ou respostas.
+        ambiguous = row["engine"] == "genjutsu" and not isinstance(exc, DomainError)
+        message = (
+            "Comunicação interrompida; retome com a mesma intenção, sem novo gasto."
+            if ambiguous
+            else f"Falha na troca: {exc.message}"
+            if isinstance(exc, DomainError)
+            else "Falha na troca; confira fontes e ferramentas, ou refaça como nova intenção."
+        )
+        with db.transaction() as conn:
+            conn.execute(
+                "UPDATE influencer_swaps SET state=?,error=?,updated_at=? WHERE id=?",
+                ("sent" if ambiguous else "failed", message, utc_now(), request_id),
+            )
+            log(conn, row, "interrupted" if ambiguous else "failed", row["confirmed_by"])
+        if ambiguous:
+            raise InvalidOperation(message, code="swap_resume") from None
+    return get(db, request_id)
+
+
+def review(db, request_id, decision, note, actor, actor_kind):
+    if actor_kind != "human":
+        raise InvalidOperation("Conferência de identidade e decisão são humanas.", code="swap_human_only")
+    with db.transaction() as conn:
+        row = row_of(conn, request_id)
+        if row["state"] != "ready":
+            raise InvalidOperation("Só resultado pronto pode ser conferido.", code="swap_state")
+        conn.execute(
+            "UPDATE influencer_swaps SET review=?,reviewed_by=?,updated_at=? WHERE id=?",
+            (decision, actor, utc_now(), request_id),
+        )
+        log(conn, row, "review_" + decision, actor, {"note": note})
+    return get(db, request_id)
+
+
+def result_file(db, store, request_id, which):
+    with db.read() as conn:
+        row = row_of(conn, request_id)
+        folder = folder_of(store, row)
+    names = {"video": "video.mp4", "sheet": "sheet.jpg"}
+    if which.startswith("image-"):
+        images = [image for p in json.loads(row["snapshot_json"])["people"] for image in p["images"]]
+        names.update(
+            {f"image-{i + 1}": f"image-{i + 1}{Path(image['path']).suffix}" for i, image in enumerate(images)}
+        )
+    if row["state"] != "ready" or which not in names or not (folder / names[which]).is_file():
+        raise NotFound("Resultado não disponível.")
+    return folder / names[which]
+
+
+class SwapHandlers:
+    def __init__(self, db, store, settings):
+        self.db, self.store, self.settings = db, store, settings
+
+    def as_dict(self):
+        return {KIND: self.steps}
+
+    def steps(self, job):
+        def run(ctx):
+            while True:
+                ctx.check_cancel()
+                result = process(self.db, self.store, self.settings, job.params["request_id"])
+                if result["state"] in ("ready", "failed"):
+                    return {"request_id": result["id"], "state": result["state"]}
+                ctx.progress(0.5, "Aguardando resultado da troca.")
+                time.sleep(3)
+
+        # Interrupções pedem Retomar na UI; chave/corpo persistidos impedem envio duplicado.
+        return [Step("swap", "Trocar a pessoa", run, manual_resume=True)]

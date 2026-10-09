@@ -1367,6 +1367,9 @@ def build_server(
     from .edicao_influencer import register_editing_and_influencer  # noqa: PLC0415 - usa os auxiliares daqui
 
     register_editing_and_influencer(server, settings, db, store)
+    from .swaps import register_swaps
+
+    register_swaps(server, settings, db, store)
     from .publicacao import register_publication
 
     register_publication(server, db, store)
@@ -1417,6 +1420,9 @@ TOOL_NAMES = (
     "import_influencer_motion",
     "list_influencer_posts",
     "create_influencer_post",
+    "list_person_swaps",
+    "get_person_swap",
+    "propose_person_swap",
     "get_publication_queue",
     "get_publication",
     "get_publication_draft",

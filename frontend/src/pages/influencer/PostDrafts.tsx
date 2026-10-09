@@ -321,6 +321,10 @@ export function PostDrafts({
                   ))}
                 </ul>
               )}
+              {p.video_candidates?.map(candidate => <p key={candidate.request_id}>
+                <a href={candidate.video_url}>Vídeo candidato · {candidate.engine}</a> · {candidate.review === "approved" ? "aprovado por pessoa humana" : "sem aprovação"}
+                {" · "}<a href={candidate.sheet_url}>Folha 1 q/s</a>
+              </p>)}
               <div className="button-row">
                 <Button size="sm" variant="ghost" icon={PenLine} onClick={() => setEditing(p)}>
                   Editar

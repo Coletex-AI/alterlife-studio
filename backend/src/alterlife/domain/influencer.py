@@ -401,6 +401,14 @@ class PostWrite(BaseModel):
         return _text(value)
 
 
+class PostVideoCandidate(BaseModel):
+    request_id: str
+    engine: str
+    review: str
+    video_url: str
+    sheet_url: str
+
+
 class PostView(BaseModel):
     id: str
     project_id: str
@@ -425,3 +433,4 @@ class PostView(BaseModel):
     revision: int
     created_at: str
     updated_at: str
+    video_candidates: list[PostVideoCandidate] = Field(default_factory=list)

@@ -279,6 +279,8 @@ from ..editing.jobs import EditingHandlers
 from ..influencer import motions as influencer_motions
 from ..influencer import posts as influencer_posts
 from ..influencer import profiles as influencer_profiles
+from ..influencer.swap_api import register_swap_routes
+from ..influencer.swaps import SwapHandlers
 from ..narrative.prompt_proposals import ReadingPromptsRequest, ReadingPromptsResult
 from ..narrative.titles import TitleProposal, TitlesApply, TitlesApplyResult
 from ..pipeline import service as pipeline
@@ -397,7 +399,7 @@ API local do AlterLife Studio (etapa 1: revisar o piloto; etapa 2: biblioteca e 
   de estar aprovado), a aprovação do prompt fica desatualizada. Prompts que não dependem da mudança não mudam.
 * Propostas de agente são só dados: ficam pendentes, nunca aprovam nem substituem texto sem aceite humano.
 * Mídia, frames e imagens são servidos por ID. O navegador nunca envia caminhos de arquivo.
-* Não há geração de mídia, APIs pagas nem integração com Flow/CapCut nestas etapas.
+* Trocar a pessoa: simulado local ou Genjutsu opcional, com confirmação humana de gasto e resultado candidato.
 """
 
 
@@ -442,9 +444,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     voice = VoiceHandlers(db, store, settings)
     montage = AssemblyHandlers(db, store, settings)
     editing_jobs = EditingHandlers(db, store, settings)
+    swap_jobs = SwapHandlers(db, store, settings)
     worker = Worker(
         db,
-        {**handlers.as_dict(), **voice.as_dict(), **montage.as_dict(), **editing_jobs.as_dict()},
+        {**handlers.as_dict(), **voice.as_dict(), **montage.as_dict(), **editing_jobs.as_dict(), **swap_jobs.as_dict()},
         lease_s=60,
         poll_s=1.0,
         housekeeping=montage.housekeeping,
@@ -517,7 +520,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             },
             {
                 "name": "influencer",
-                "description": "Ficha do influencer, banco de movimentos e rascunho de post (sem envio, sem fila).",
+                "description": "Fichas, movimentos, posts e troca plugável de pessoa; gasto pago e identidade exigem pessoa humana.",
             },
             {
                 "name": "edição",
@@ -536,6 +539,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.migration = migration
     app.state.worker = worker
     register_publication_routes(app, settings, db, store)
+    register_swap_routes(app, settings, db, store)
 
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=settings.allowed_hosts)
     app.add_middleware(AgentHeaderMiddleware)  # F2-24: o agente de cada pedido (X-Alterlife-Agente)

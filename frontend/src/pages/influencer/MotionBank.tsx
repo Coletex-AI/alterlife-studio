@@ -71,7 +71,7 @@ function MotionImport({ projectId, onImported }: { projectId: string; onImported
       <h3 id={`${formId}-title`}>Importar movimento</h3>
       <div className="field-row">
         <label className="field">
-          <span className="field__label">Vídeo (3–10 s, vertical, corpo inteiro)</span>
+          <span className="field__label">Vídeo (3–10 s; Trocar a pessoa exige 4–10 s, vertical, corpo inteiro)</span>
           <input type="file" accept="video/*" onChange={(e) => setFile(e.target.files?.[0] ?? null)} data-testid="motion-file" />
         </label>
         <label className="field">
@@ -261,7 +261,7 @@ function MotionEditor({ motion, onSaved }: { motion: MotionView; onSaved: () => 
           <Button type="submit" variant="primary" size="sm" icon={Scissors} disabled={busy}>
             {busy ? "Refazendo o trecho…" : "Salvar (revisão nova)"}
           </Button>
-          <span className="ws-meta-note">Trecho ou áudio novos refazem trecho, miniatura e folha a partir do original e zeram a conferência.</span>
+          <span className="ws-meta-note">Trocar a pessoa exige corte de 4 a 10 s. Cortes de 3 s anteriores continuam válidos para o pacote manual. Trecho ou áudio novos refazem derivados e zeram a conferência.</span>
         </div>
         {error && (
           <p className="field-error" role="alert">

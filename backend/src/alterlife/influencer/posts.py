@@ -88,6 +88,12 @@ def _view(conn: sqlite3.Connection, row: sqlite3.Row, profile: InfluencerProfile
         motion_title=motion_title, hook=row["hook"], caption=row["caption"], ai_label=row["ai_label"],
         full_caption=full_caption(row["caption"], row["ai_label"]), status=row["status"], ready=not blockers,
         blockers=blockers, revision=row["revision"], created_at=row["created_at"], updated_at=row["updated_at"],
+        video_candidates=[
+            {"request_id": r["id"], "engine": r["engine"], "review": r["review"],
+             "video_url": f'/api/influencer-swaps/{r["id"]}/files/video',
+             "sheet_url": f'/api/influencer-swaps/{r["id"]}/files/sheet'}
+            for r in conn.execute("SELECT id,engine,review FROM influencer_swaps WHERE post_id=? AND state='ready' ORDER BY created_at DESC", (row["id"],))
+        ],
     )  # fmt: skip
 
 
