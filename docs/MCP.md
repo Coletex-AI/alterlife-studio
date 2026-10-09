@@ -61,6 +61,16 @@ o stderr; o stdout é só do protocolo.
 | `import_influencer_motion` | Importa um vídeo local **de uma pasta autorizada** (`[importacao] movimentos_mcp`), com origem e direitos | sim, movimento |
 | `list_influencer_posts`, `create_influencer_post` | Rascunhos de post; criar exige ficha aprovada e, na rota guiada, movimento usável | sim, rascunho |
 | `get_flow_turn` | Vez global do Flow: a fila ativa agora (de qualquer projeto) e as que aguardam, com posição, projeto e quem pediu; com `run_id`, a situação e o desfecho da vez dessa fila | não |
+| `get_publication_queue` | Fila por série, próximo episódio e metas calculadas das leituras manuais | não |
+| `get_publication`, `get_publication_draft` | Ficha/histórico ou sugestão local a partir do plano, título e roteiro | não |
+| `propose_publication_draft` | Cria/edita apenas rascunho, com revisão esperada e autoria do agente | sim, rascunho |
+
+**Publicação (F2-31):** pronto para postar, postado (URL/data) e números manuais são exclusivamente do **revisor
+humano**, não do agente revisor. Não existem ferramentas MCP para essas decisões; o agente também não pode editar
+uma ficha pronta/postada para retirar a decisão humana. A API recusa a instância `reviewer_kind=agent` e pedidos com
+`X-Alterlife-Agente` nessas ações. Isso usa a fronteira local de confiança já existente: não é autenticação de pessoas
+contra um cliente que omita deliberadamente o cabeçalho e use a instância humana. Nunca expor essa instância como
+endpoint de agentes ou serviço público.
 
 Regras que o servidor aplica (não dependem do agente obedecer):
 

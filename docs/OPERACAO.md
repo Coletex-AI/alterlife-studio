@@ -922,3 +922,59 @@ pasta-mãe em `[importacao] raizes`: o estúdio lista cada subpasta que tiver `s
 - Interface com recarga automática: `cd frontend`, `npm run dev` (abre em `http://127.0.0.1:5173`, com
   `/api` encaminhado para `127.0.0.1:8742`).
 - Testes: veja a seção *Testes* do [README](../README.md). OpenAPI da API: `http://127.0.0.1:8742/docs`.
+
+## 11. Publicação por episódio e números manuais (F2-31)
+
+No menu **Publicação**, escolha a série/episódio: fila em ordem, próximo destacado, arquivo (Edição pro se existir,
+senão MP4 final), gancho, legenda, cinco tags, horário em Brasília e capa com tempo do quadro em segundos. A mesma
+tela é acessível no menu de cada projeto. Projetos sem ficha aparecem no seletor **Preparar rascunho**.
+
+- O rascunho automático usa gancho do plano de edição, título e roteiro disponível; não chama IA nem provedor.
+  Horário, tags e capa inicial são sugestões editáveis. Salve as alterações antes de marcar pronto.
+- **Pronto para postar** exige confirmação humana e MP4 presente/intacto; congela caminho e hash do arquivo visto.
+  Editar uma ficha pronta pelo humano retira pronto e exige nova conferência. Agente só cria/edita rascunho.
+- **Copiar legenda**, **Copiar tags** e **Abrir a pasta do arquivo** não publicam nada. A pasta abre no computador
+  do servidor; mantenha servidor e interface no mesmo computador. Escute e confira o vídeo inteiro.
+- Depois de postar manualmente, registre URL HTTPS do TikTok e data/hora do post (Brasília). Ficha postada não volta
+  a rascunho; o humano pode completar/corrigir URL/data, sem colocar o post depois das leituras existentes.
+- Em **Números manuais · TikTok Studio**, registre data, views cumulativas, curtidas, comentários, compartilhamentos,
+  retenção até o fim (%), tempo médio (s), saída nos primeiros 2 s (%) e seguidores da conta naquele dia. Views e
+  data são obrigatórios; branco é desconhecido, não zero. O histórico é preservado; nova leitura na mesma data
+  também fica guardada, e a última inserida naquela data prevalece na fila.
+
+### Importação inicial (somente local; idempotente)
+
+No ambiente Python do backend, com `backend/src` no `PYTHONPATH`:
+
+```powershell
+$env:PYTHONPATH = (Resolve-Path .\src).Path
+python -m alterlife.publicacao importar "C:\...\producao\heranca-seu-abacaxi"
+# Ensaio sem tocar o banco configurado:
+python -m alterlife.publicacao importar "C:\...\producao\heranca-seu-abacaxi" --data-dir "C:\...\dados-descartaveis"
+```
+
+Também aceita a pasta `producao` ou a pasta que a contém. Lê `FILA-DE-EPISODIOS.md`, `epXX/POSTAGEM.md`,
+`epXX/ROTEIRO.md` quando disponível e vincula `producao/edicao/epXX/EPXX-edicao-pro.mp4`/MP4 final, sem copiar ou
+alterar as mídias. Reutiliza projeto identificado pelo pacote importado ou por nome inequívoco; se não existir,
+cria projeto apenas de metadados, **sem cenas**. Correspondência ambígua recusa a transação; fichas já existentes
+não são substituídas. A chave pasta/episódio impede duplicação ao repetir o comando. Não apaga nada.
+
+Na série `heranca-seu-abacaxi`, ep. 1 recebe o registro histórico autorizado: **08/10/2026 11:01 Brasília**
+(`14:01Z`), 229 views, 9,2% até o fim, 20,9 s de tempo médio. URL/interações/seguidores ausentes ficam desconhecidos;
+complete a URL pela tela. Os demais estados “pronto” do Markdown entram como **rascunho**: não substituem decisão
+humana no Estúdio. A importação não executa planos Python, geração, Flow ou postagem.
+
+### Metas e limites de interpretação
+
+- Seguidores: último valor não vazio pela data da leitura, de qualquer episódio da mesma conta local.
+- Janela de 30 dias: hoje e os 29 dias anteriores, em Brasília. Para cada post, última leitura no período menos
+  última leitura anterior à janela; post nascido na janela tem base zero. **Não soma os snapshots de views.**
+- Post antigo sem base, sem leitura no período ou com contador diminuindo não contribui; o quadro informa
+  parcial/incompleto. Base ou leitura fora das bordas diárias torna a janela aproximada, não uma medida exata.
+- Os dados são manuais/cumulativos, não garantem views elegíveis nem monetização. Meta: 10 mil seguidores,
+  100 mil views/30 dias e vídeos **com mais de 1 minuto**. Duração desconhecida não é atestado de elegibilidade.
+- Instância humana e cabeçalho de agente são a fronteira local de confiança; não há login/autenticação TikTok.
+  MCP lê fila/ficha/sugestão e grava rascunho apenas. REST de decisões/números e abertura de pasta recusa agentes.
+- Migração **0040_publicacao.sql**, sobre v39: acrescenta `publications` e `publication_readings`; backup automático
+  antes de migrar banco existente. Não alterar o banco real sem a integração/conferência autorizada.
+

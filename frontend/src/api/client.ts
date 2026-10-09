@@ -12,6 +12,11 @@ import type {
   MecanismoView,
   ReferenciaDetalhe,
   ReferenciaResumo,
+  PublicationDraft,
+  PublicationView,
+  PublicationQueue,
+  PublicationSuggestion,
+  PublicationReadingBody,
   AdaptationOverview,
   AuthoredScriptProposeBody,
   AuthoredScriptView,
@@ -227,6 +232,19 @@ const enc = encodeURIComponent;
 
 export const api = {
   diagnostics: () => request<Diagnostics>("GET", "/api/diagnostics"),
+  publicationQueue: () => request<PublicationQueue>("GET", "/api/publicacao"),
+  publication: (id: string) => request<PublicationView>("GET", `/api/projects/${enc(id)}/publicacao`),
+  publicationDraft: (id: string) => request<PublicationSuggestion>("GET", `/api/projects/${enc(id)}/publicacao/draft`),
+  savePublication: (id: string, revision: number, draft: PublicationDraft) =>
+    request<PublicationView>("PUT", `/api/projects/${enc(id)}/publicacao`, { expected_revision: revision, draft }),
+  readyPublication: (id: string, revision: number) =>
+    request<PublicationView>("POST", `/api/projects/${enc(id)}/publicacao/pronto`, { expected_revision: revision }),
+  postedPublication: (id: string, revision: number, url: string, postedAt: string, complete = false) =>
+    request<PublicationView>(complete ? "PATCH" : "POST", `/api/projects/${enc(id)}/publicacao/postado`, { expected_revision: revision, url, posted_at: postedAt }),
+  addPublicationReading: (id: string, body: PublicationReadingBody) =>
+    request<PublicationView>("POST", `/api/projects/${enc(id)}/publicacao/leituras`, body),
+  openPublicationFolder: (id: string) =>
+    request<{ folder: string }>("POST", `/api/projects/${enc(id)}/publicacao/pasta`),
 
   listProjects: () => request<ProjectSummary[]>("GET", "/api/projects"),
   createProject: (data: { name: string; language: string; aspect_ratio: string }) =>

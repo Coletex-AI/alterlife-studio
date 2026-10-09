@@ -3875,3 +3875,74 @@ export interface EditDraft {
   plan: EditPlan;
   notes: string[];
 }
+
+// Publicação manual por episódio (F2-31).
+export interface PublicationDraft {
+  series: string;
+  episode: number;
+  hook: string;
+  caption: string;
+  tags: string[];
+  suggested_time: string;
+  cover: string;
+  cover_seconds: number;
+}
+export interface PublicationFile {
+  path: string;
+  kind: "edicao_pro" | "final";
+  sha256: string | null;
+  available: boolean;
+  duration_seconds: number | null;
+}
+export interface PublicationReadingBody {
+  reading_date: string;
+  views: number;
+  likes: number | null;
+  comments: number | null;
+  shares: number | null;
+  completion_pct: number | null;
+  average_seconds: number | null;
+  exit_2s_pct: number | null;
+  followers: number | null;
+}
+export interface PublicationReading extends PublicationReadingBody {
+  id: number;
+  actor: string;
+  created_at: string;
+}
+export interface PublicationView {
+  project_id: string;
+  project_name: string;
+  revision: number;
+  draft: PublicationDraft;
+  status: "rascunho" | "pronto_para_postar" | "postado";
+  file: PublicationFile | null;
+  ready_by: string | null;
+  ready_at: string | null;
+  posted_url: string | null;
+  posted_at: string | null;
+  actor: string;
+  actor_kind: "human" | "agent";
+  updated_at: string;
+  readings: PublicationReading[];
+  warnings: string[];
+}
+export interface PublicationSuggestion {
+  draft: PublicationDraft;
+  file: PublicationFile | null;
+  notes: string[];
+}
+export interface PublicationQueue {
+  series: { series: string; next_project_id: string | null; episodes: PublicationView[] }[];
+  goal: {
+    start_date: string;
+    end_date: string;
+    followers: number | null;
+    followers_date: string | null;
+    followers_target: number;
+    views_30_days: number;
+    views_target: number;
+    incomplete: boolean;
+    notes: string[];
+  };
+}

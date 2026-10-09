@@ -1,5 +1,31 @@
 # STATUS — AlterLife Studio
 
+## F2-31 — Publicação e números manuais — 09/10/2026 (CodexOMP; ramo de entrega, não integrado)
+
+- Base `5be655d` (`claude/fila-global-flow`), worktree `worktrees/publicacao`, ramo `codex/publicacao`, sem junções.
+- **0040_publicacao.sql**: duas tabelas novas, `publications` e `publication_readings`; v39 ensaiada com dados
+  preservados, backup v39 e chaves estrangeiras íntegras.
+- Tela desktop **Publicação** no menu principal e no projeto: fila por série/episódio, próximo destacado, ficha
+  editável com arquivo preferido Edição pro/final, gancho/legenda/cinco tags/horário/capa e histórico dos números.
+- Pronto/postado exclusivamente humanos, por revisão esperada; arquivo/caminho/hash congelados ao marcar pronto;
+  agente não retira decisão pronta nem altera postado. URL e horário guardados sem enviar nada.
+- CLI `python -m alterlife.publicacao importar <pasta>`: fichas ausentes apenas, referências locais aos MP4s,
+  nenhum apagamento ou criação de cenas. Importação dos nove episódios em banco **descartável** repetida com zero
+  novas fichas. Ep. 1: 08/10 11:01 Brasília, 229 views, 9,2% e 20,9 s; URL e demais números desconhecidos.
+- REST de leitura/rascunho/decisões/leituras/pasta; MCP de fila/ficha/sugestão e rascunho apenas. A identificação de
+  agentes usa a fronteira local de instância/cabeçalho existente; não é autenticação contra cliente dissimulado.
+- Meta manual: seguidores da leitura mais recente e views por diferença dos acumulados em 30 dias, com aviso de
+  janela parcial/aproximada. Não soma snapshots, não atesta elegibilidade/monetização.
+- Regressões específicas: **9 backend** e **6 frontend**. A leitura pendente bloqueia salvar correção de URL/data,
+  para não perder números digitados; regressão falhando antes/passando depois e smoke de navegador real.
+- Smoke Windows/Chromium 1440×1000, porta isolada 8886: fila/MP4, clipboard de legenda/tags, pedido de abertura da
+  pasta, rascunho → pronto → postado, duas leituras preservadas ao recarregar, meta e agente recusado com 403;
+  sem erro JavaScript. Capturas/JSON em `entrega-claude/frentes/codex-omp/resultados/F2-31/`.
+- Banco real, serviços/portas de produção, publicação TikTok, APIs externas, geração e Flow não usados nesta
+  implementação. Sem `start.ps1`, merge ou push. Mobile existente intocado. Integração/conferência real é da
+  coordenação; comandos e limites em [Operação, seção 11](OPERACAO.md#11-publicação-por-episódio-e-números-manuais-f2-31)
+  e [MCP](MCP.md).
+
 ## Rotina por cena v1 + folha densa + extensão 1.5.3.28 na main — 08/10/2026 (Claude Code)
 
 - **Extensão 1.5.3-alterlife.28** (`ee667ab`):

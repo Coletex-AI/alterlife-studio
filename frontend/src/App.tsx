@@ -1,4 +1,4 @@
-import { FlaskConical, FolderOpen, Monitor, Moon, Plus, Settings, Sun, type LucideIcon } from "lucide-react";
+import { FlaskConical, FolderOpen, Megaphone, Monitor, Moon, Plus, Settings, Sun, type LucideIcon } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { ConfirmProvider, ToastProvider } from "./components/feedback";
 import { FlowStatusIndicator } from "./components/FlowStatus";
@@ -19,6 +19,7 @@ import { ProductionPage } from "./pages/production/ProductionPage";
 import { PromptsPage } from "./pages/prompts/PromptsPage";
 import { QueuePage } from "./pages/queue/QueuePage";
 import { Workbench } from "./pages/Workbench";
+import { PublicationPage } from "./pages/publication/PublicationPage";
 import { NavigationProvider, NavLink, parseHash, paths, useNavigation, type Route } from "./navigation";
 
 // ------------------------------------------------------------------ tema
@@ -68,9 +69,10 @@ function Shell() {
       new: "Novo projeto",
       environment: "Ambiente",
       laboratory: "Laboratório",
+      publication: "Publicação",
       project: "Estúdio",
     };
-    const areas = { estudio: "Estúdio", esteira: "Esteira", roteiro: "Roteiro", cena: "Cena", historia: "História", biblioteca: "Biblioteca", prompts: "Prompts", analise: "Análise", producao: "Produção", fila: "Fila do Flow", influencer: "Influencer" } as const;
+    const areas = { estudio: "Estúdio", esteira: "Esteira", roteiro: "Roteiro", cena: "Cena", historia: "História", biblioteca: "Biblioteca", prompts: "Prompts", analise: "Análise", producao: "Produção", fila: "Fila do Flow", influencer: "Influencer", publicacao: "Publicação" } as const;
     document.title = `${route.page === "project" ? areas[route.area] : titles[route.page]} · Dramatika Studio`;
     window.scrollTo(0, 0);
   }, [route]);
@@ -101,6 +103,10 @@ function Shell() {
           <NavLink to={paths.laboratory()} className="topnav__link" current={route.page === "laboratory"}>
             <FlaskConical aria-hidden="true" size={16} strokeWidth={2} />
             Laboratório
+          </NavLink>
+          <NavLink to={paths.publication()} className="topnav__link" current={route.page === "publication"}>
+            <Megaphone aria-hidden="true" size={16} strokeWidth={2} />
+            Publicação
           </NavLink>
           <NavLink to={paths.environment} className="topnav__link" current={route.page === "environment"}>
             <Settings aria-hidden="true" size={16} strokeWidth={2} />
@@ -158,6 +164,8 @@ function Shell() {
             <InfluencerPage key={route.projectId} projectId={route.projectId} entityId={route.entityId} />
           ) : route.area === "prompts" ? (
             <PromptsPage key={route.projectId} projectId={route.projectId} blockId={route.blockId} />
+          ) : route.area === "publicacao" ? (
+            <PublicationPage key={route.projectId} projectId={route.projectId} />
           ) : (
             <Workbench key={route.projectId} projectId={route.projectId} initialBlockId={route.blockId} initialTimeUs={route.timeUs} />
           )
@@ -178,6 +186,8 @@ function Shell() {
             ideaId={route.ideaId}
             subview={route.subview}
           />
+        ) : route.page === "publication" ? (
+          <PublicationPage key={route.projectId ?? "queue"} projectId={route.projectId} />
         ) : (
           <Projects onOpen={open} />
         )}

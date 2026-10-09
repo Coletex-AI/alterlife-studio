@@ -110,6 +110,9 @@ que o usuário revisa na interface do estúdio.
   projeto e quem pediu; com run_id, também a situação daquela fila. Criar e iniciar a fila (com a confirmação de
   gasto) é pela instância de agente do estúdio (REST); com outra fila ativa, ela aguarda a vez e começa sozinha
   depois da leitura da caixa feita na vez. Aqui não se cria, inicia nem envia.
+- Publicação: get_publication_queue, get_publication e get_publication_draft leem; propose_publication_draft grava
+  apenas rascunhos. Pronto para postar, postado (URL/data) e números manuais são exclusivamente do revisor HUMANO.
+  Não existe ferramenta MCP para essas decisões. Nenhum envio ao TikTok.
 - {DATA_NOTE}
 """
 
@@ -1339,6 +1342,9 @@ def build_server(
     from .edicao_influencer import register_editing_and_influencer  # noqa: PLC0415 - usa os auxiliares daqui
 
     register_editing_and_influencer(server, settings, db, store)
+    from .publicacao import register_publication
+
+    register_publication(server, db, store)
     return server
 
 
@@ -1385,4 +1391,8 @@ TOOL_NAMES = (
     "import_influencer_motion",
     "list_influencer_posts",
     "create_influencer_post",
+    "get_publication_queue",
+    "get_publication",
+    "get_publication_draft",
+    "propose_publication_draft",
 )

@@ -85,6 +85,13 @@ export function ProjectNav({ projectId, area, blockId, overview, analysis }: Pro
       Icon: UserRoundCheck,
       to: paths.influencer(projectId),
     },
+    {
+      area: "publicacao",
+      label: "Publicação",
+      hint: "fila de episódios, legenda, arquivo e números manuais (nenhum envio)",
+      Icon: Send,
+      to: paths.projectPublication(projectId),
+    },
   ];
   return (
     <nav className="project-nav" aria-label="Páginas do projeto">

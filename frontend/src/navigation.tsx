@@ -5,7 +5,7 @@ import { useConfirm } from "./components/feedback";
 const UUID = "[0-9a-fA-F-]{36}";
 
 /** Áreas de um projeto, cada uma com página própria: revisar o vídeo, cadastrar a biblioteca, preparar prompts. */
-export type ProjectArea = "estudio" | "esteira" | "roteiro" | "cena" | "historia" | "biblioteca" | "prompts" | "analise" | "producao" | "fila" | "influencer";
+export type ProjectArea = "estudio" | "esteira" | "roteiro" | "cena" | "historia" | "biblioteca" | "prompts" | "analise" | "producao" | "fila" | "influencer" | "publicacao";
 export type EntityKindParam = "character" | "setting" | "prop";
 export const LIBRARY_STEPS = ["quem", "aparencia", "imagens", "cenas", "conferir"] as const;
 export type LibraryStep = (typeof LIBRARY_STEPS)[number];
@@ -14,6 +14,7 @@ export type Route =
   | { page: "projects" }
   | { page: "new"; targetProjectId?: string; packageId?: string }
   | { page: "environment" }
+  | { page: "publication"; projectId?: string }
   | {
       page: "project";
       projectId: string;
@@ -88,6 +89,8 @@ export function parseHash(hash: string): Route {
   }
   const production = new RegExp(`^#/projeto/(${UUID})/producao$`).exec(hash);
   if (production?.[1]) return { page: "project", projectId: production[1], area: "producao" };
+  const publication = new RegExp(`^#/projeto/(${UUID})/publicacao$`).exec(hash);
+  if (publication?.[1]) return { page: "project", projectId: publication[1], area: "publicacao" };
   const library = new RegExp(`^#/projeto/(${UUID})/biblioteca(?:/(${UUID}|novo))?(?:\\?(.*))?$`).exec(hash);
   if (library?.[1]) {
     const params = new URLSearchParams(library[3] ?? "");
@@ -125,6 +128,8 @@ export function parseHash(hash: string): Route {
       subview,
     };
   }
+  const publicationQueue = /^#\/publicacao(?:\?(.*))?$/.exec(hash);
+  if (publicationQueue) return { page: "publication", projectId: uuid(new URLSearchParams(publicationQueue[1] ?? "").get("projeto")) };
   const novo = /^#\/novo(?:\?(.*))?$/.exec(hash);
   if (novo) {
     const params = new URLSearchParams(novo[1] ?? "");
@@ -141,6 +146,8 @@ export function parseHash(hash: string): Route {
 export const paths = {
   projects: "#/",
   environment: "#/ambiente",
+  publication: (id?: string) => `#/publicacao${id ? `?projeto=${id}` : ""}`,
+  projectPublication: (id: string) => `#/projeto/${id}/publicacao`,
   /** Estúdio (revisar o vídeo); com o bloco, abre nele. */
   project: (id: string, blockId?: string | null) => `#/projeto/${id}${blockId ? `?bloco=${blockId}` : ""}`,
   /** Estúdio aberto num instante (e no bloco que o contém, se houver). */
