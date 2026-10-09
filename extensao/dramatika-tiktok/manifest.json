@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "minimum_chrome_version": "116",
+  "name": "Dramatika · Assistente TikTok Studio",
+  "version": "0.1.0",
+  "description": "Inspeção sanitizada e preenchimento assistido. Publicação/agendamento final exclusivamente humano.",
+  "permissions": ["sidePanel", "scripting", "downloads"],
+  "host_permissions": ["https://www.tiktok.com/tiktokstudio/upload*", "https://www.tiktok.com/creator-center/upload*", "http://127.0.0.1/*", "http://localhost/*"],
+  "action": { "default_title": "Assistente TikTok Studio" },
+  "side_panel": { "default_path": "sidepanel/panel.html" },
+  "background": { "service_worker": "background.js" }
+}

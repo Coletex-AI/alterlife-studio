@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Assistente TikTok Studio</title><link rel="stylesheet" href="panel.css"></head>
+<body><main>
+<h1>Assistente de postagem</h1>
+<p class="warning">Seletores não conferidos na página real. Nada publica sozinho.</p>
+<button id="refresh">Atualizar abas</button>
+<label>Aba de envio <select id="upload-tab"></select></label>
+<section><h2>1. Inspeção · só leitura</h2><p>Grava estrutura e rótulos reconhecidos. Não grava valores pessoais, cookies, prints ou HTML.</p><button id="inspect">Inspecionar e baixar JSON</button></section>
+<section><h2>2. Ficha ou vaga</h2><label>Aba aberta do Estúdio <select id="studio-tab"></select></label><button id="load">Ler fichas e agenda</button><label>Publicação <select id="publication"></select></label><button id="select">Escolher ficha/vaga</button><p id="agenda-info"></p><pre id="preview"></pre>
+<label>Data (Brasília) <input id="date" type="date"></label><label>Hora (Brasília) <input id="time" type="time"></label>
+<p>Confira também o fuso no TikTok: data/hora são de Brasília, não convertidas para o fuso do navegador. Capa, conta, privacidade e direitos permanecem para sua revisão.</p>
+<button id="fill" disabled>Anexar MP4 e preencher</button><button id="verify" disabled>Conferir novamente</button></section>
+<section id="confirmation" hidden><h2>3. Sua decisão no site</h2><p>Confira e clique em Postar ou Agendar no TikTok Studio. A extensão apenas destaca o botão.</p><label><input id="human-click" type="checkbox">Eu cliquei em Agendar e o TikTok confirmou o agendamento.</label><button id="scheduled" disabled>Sim, agendei · registrar pela pessoa</button><button id="not-scheduled">Não agendei · não registrar</button></section>
+<p id="status" role="status" aria-live="polite">Escolha a aba para inspecionar.</p>
+</main><script src="../bridge.js"></script><script src="panel.js"></script></body></html>

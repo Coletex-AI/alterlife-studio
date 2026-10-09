@@ -1,0 +1,8 @@
+:root { color-scheme: dark; font: 14px system-ui, sans-serif; background: #151922; color: #edf0f7; }
+body { margin: 0; } main { padding: 18px; max-width: 600px; } h1 { font-size: 22px; } h2 { font-size: 17px; }
+section { border-top: 1px solid #465064; padding: 12px 0; } label { display: block; margin: 10px 0; }
+select, input:not([type=checkbox]), button { font: inherit; padding: 8px; border: 1px solid #6d7a92; border-radius: 5px; }
+select, input:not([type=checkbox]) { display: block; width: 100%; box-sizing: border-box; margin-top: 5px; }
+button { cursor: pointer; margin: 4px 3px 4px 0; background: #283b59; color: white; } button:disabled { opacity: .45; cursor: not-allowed; }
+p { line-height: 1.5; } pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.warning, #status { border-left: 4px solid #dfa027; padding: 9px; background: #302a21; }

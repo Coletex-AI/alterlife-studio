@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>TikTok Studio · simulado</title><style>
+body { font: 16px system-ui; margin: 40px auto; max-width: 860px; color: #222; background: #fafafa; }
+label { display: block; margin: 16px 0; } textarea { display: block; width: 95%; height: 100px; } button { padding: 14px; }
+.notice { background: #ffeac1; padding: 16px; } #description { border: 1px solid #aaa; padding: 12px; min-height: 80px; }
+</style></head><body>
+<h1>TikTok Studio · envio SIMULADO</h1><p class="notice">Hipótese baseada em fontes públicas. Não reproduz DOM autenticado. Nenhum TikTok ou envio externo.</p>
+<p>Formato: vídeo, descrição, rótulo IA, modo agendamento, data e hora. Seletores reais não conferidos.</p>
+<label>Upload video <input type="file" accept="video/mp4"></label>
+<label id="caption-label">Description</label><div id="description" contenteditable="true" role="textbox" aria-labelledby="caption-label"></div>
+<label><input type="checkbox">AI-generated content</label>
+<label><input type="radio" name="mode">Schedule</label>
+<label>Schedule date <input type="date"></label><label>Schedule time <input type="time"></label>
+<button id="final" type="button">Schedule</button><p id="result" role="status">Ainda não agendado.</p>
+<script src="tiktok-simulado.js"></script>
+</body></html>

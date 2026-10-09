@@ -1,9 +1,71 @@
-# Extensões do Flow
+# Extensões do Estúdio
 
 | Pasta | O que é |
 | --- | --- |
 | [`original/ELTON-FLOW-v1.5.3/`](original/ELTON-FLOW-v1.5.3/) | Cópia **intacta** da ELTON FLOW 1.5.3, de [Elton Machado](https://www.youtube.com/@eltonmachadoIA), como veio no pacote do usuário (`integracao-flow-1.5.3-para-claude.zip`). Os SHA-256 de cada arquivo estão em [`original/ELTON-FLOW-v1.5.3.sha256`](original/ELTON-FLOW-v1.5.3.sha256) e o `.gitattributes` guarda os bytes como estão. Não é a pasta "v2" do usuário (aquela é a versão 1.3.4). |
 | [`alterlife-flow/`](alterlife-flow/) | **AlterLife Flow 1.5.3-alterlife.32**: versão própria do estúdio, num lugar separado, que fala com o estúdio. É a que se instala para usar a fila e a inspeção da tela. |
+| [`dramatika-tiktok/`](dramatika-tiktok/) | **Assistente TikTok Studio 0.1.0**: extensão MV3 separada para inspecionar e preencher o envio. Coletex faz o clique final. Não altera nem substitui a AlterLife Flow. |
+
+## Assistente TikTok Studio — F2-36
+
+**Situação:** somente simulação verificada; `selectors.js` versão `hypothesis-1`, **não conferidos na página real**.
+Não há API TikTok, parceiro pago, login pela extensão, acesso a cookies, debugger, robô de feed ou publicação automática.
+
+### Instalar e fazer a primeira inspeção
+
+1. Depois da revisão de Claude, no Edge: `edge://extensions` → **Modo de desenvolvedor** → **Carregar descompactada**.
+   Escolha `extensao\dramatika-tiktok` da cópia disponibilizada. Não escolha `alterlife-flow`; ela fica intacta.
+2. **Coletex**, à mão, abre a página de envio do TikTok Studio na conta correta. A extensão não abre essa página.
+3. Clique no ícone **Dramatika · Assistente TikTok Studio** para abrir o painel lateral.
+4. **Atualizar abas** → escolha **Aba de envio** pelo número da aba (sem mostrar nome/conta).
+5. Clique **Inspecionar e baixar JSON** e escolha onde salvar `dramatika-tiktok-inspecao.json`.
+6. Envie esse JSON ao Claude. Nesta primeira rodada use só a inspeção; não clique **Anexar MP4 e preencher**.
+   A próxima rodada ajusta e versiona os seletores com o retrato real.
+
+A inspeção só lê: caminhos CSS estruturais (`tag:nth-of-type`, sem IDs/classes), controles, tipos/roles permitidos,
+visibilidade, desabilitado/obrigatório e rótulos fixos reconhecidos (vídeo, descrição, IA, agendamento, data, hora,
+Postar/Publicar). Rótulos desconhecidos viram `redacted`; também detecta rótulos fixos fora dos controles.
+Não grava valores, descrição existente, arquivos anexados, conta, e-mail, título/URL da página, cookies, HTML bruto
+ou screenshot. Não emite eventos nem clica. Elementos em iframe/shadow DOM fechados não são inspecionados.
+
+### Preencher e confirmar, após conferir os seletores reais
+
+1. Mantenha uma aba do **Estúdio local** aberta (`http://localhost` ou `http://127.0.0.1`, porta da sua instalação).
+   No painel selecione-a e clique **Ler fichas e agenda**. Não é necessário usar o vínculo/token da extensão Flow.
+2. Escolha a ficha ou a vaga → **Escolher ficha/vaga**. Só aceita ficha `pronto_para_postar` com MP4 disponível e hash.
+   Vaga já agendada é recusada para impedir nova preparação acidental.
+3. Vaga planejada usa sua data/hora e não permite editá-las aqui. Sem vaga ou sem API da agenda, digite data/hora.
+   São de **Brasília**: confira o fuso exibido pelo TikTok, conta, vídeo, capa, direitos, privacidade e demais opções.
+4. **Anexar MP4 e preencher** anexa o arquivo congelado, escreve legenda + cinco hashtags, liga IA, escolhe o
+   modo Agendar e preenche data/hora. Confere hash do anexo e os campos. Ambiguidade/erro não publica nada.
+5. O botão final fica contornado, **sem clique, Enter ou submit automático**. Use **Conferir novamente** depois de
+   qualquer ajuste no site. Se o botão ainda estiver desabilitado pelo processamento, aguarde e confira.
+6. **Coletex clica em Agendar no site** e espera a confirmação. Só então marque a declaração humana no painel e
+   clique **Sim, agendei · registrar pela pessoa**. **Não agendei** não grava nada.
+7. Com agenda instalada, registra `agendado` na vaga pela pessoa, com revisão esperada. Se a ficha não tiver vaga,
+   cria uma planejada com a data/hora preenchidas e registra a confirmação. Não muda a ficha para `postado`.
+   Conflito de revisão/dia ocupado é exibido; não significa que o Estúdio registrou o agendamento.
+   Prefira planejar a vaga no Estúdio antes do envio para reservar o dia.
+8. Sem API da agenda, preencher funciona, mas o botão de registrar permanece desabilitado: não existe vaga a
+   marcar nesse backend. Não inventa `agendado`. Depois de postagem efetiva, URL/data ficam na Publicação do Estúdio.
+
+**Ponte:** `bridge.js` usa `chrome.scripting` só nas abas escolhidas. Requisições de Publicação são feitas na
+origem da aba local do Estúdio, com rotas delimitadas e sem cookies; a API continua recusando a origem direta da
+extensão. Não há fila, timer de envio, ação em segundo plano ou armazenamento de conta. O MP4 passa em memória
+como base64 por exigência da serialização da extensão, e é validado por SHA-256 antes e depois do anexo.
+
+### Testes reproduzíveis, sem TikTok
+
+- Unitários: em `frontend`, `npm ci` → `npm test -- tests/extensao-tiktok.test.ts`.
+- Backend: em `backend`, ambiente de desenvolvimento preparado → `python -m pytest tests/test_publicacao.py -q`.
+- Smoke: na raiz, `node extensao/dramatika-tiktok/tests/smoke.cjs`; requer dependências frontend/backend, Edge e
+  FFmpeg com `libx264`. `F236_PYTHON`, `F236_EDGE` e `F236_FFMPEG` escolhem os binários.
+  `F236_AGENDA_SRC` opcional aponta ao `backend/src` da agenda para ensaio de integração em memória, sem merge.
+  Perfil, downloads, banco e vídeo são descartáveis; servidor recebe porta livre (não 8742/8799).
+  As páginas são locais, a extensão real é carregada e requisições externas são bloqueadas.
+  Evidências em `resultados/F2-36/`. O teste simula a pessoa no botão final **somente na página falsa**.
+
+## AlterLife Flow
 
 **Navegador:** por enquanto, o caminho é a extensão no **Microsoft Edge**, onde a conta do Flow já está logada.
 - **CDP fora:** o Google recusa o login no perfil separado do Chrome que o modo CDP pede.

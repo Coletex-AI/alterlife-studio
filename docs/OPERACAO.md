@@ -1048,3 +1048,41 @@ humana no Estúdio. A importação não executa planos Python, geração, Flow o
 - Migração **0040_publicacao.sql**, sobre v39: acrescenta `publications` e `publication_readings`; backup automático
   antes de migrar banco existente. Não alterar o banco real sem a integração/conferência autorizada.
 
+
+### Assistente de postagem no TikTok Studio (F2-36)
+
+Extensão **nova e separada** em `extensao/dramatika-tiktok/` (MV3, Edge). Não usa API TikTok nem parceiro pago.
+Instalação/inspeção: [extensao/LEIA-ME.md](../extensao/LEIA-ME.md#assistente-tiktok-studio--f2-36).
+Primeiro Coletex abre o envio no site, abre o painel, escolhe a aba e clica **Inspecionar e baixar JSON**.
+O JSON contém estrutura sem IDs/classes e rótulos fixos reconhecidos, sem valores pessoais/cookies/HTML/prints;
+nada é alterado/clicado na inspeção. Envie o retrato a Claude antes de ajustar os seletores. `hypothesis-1` está
+marcada **não conferidos na página real**; todos os testes usam página simulada.
+
+A ponte exige uma aba aberta do Estúdio local. Escolha a ficha/vaga pronta; o assistente lê o MP4 congelado,
+legenda e cinco hashtags, liga IA, escolhe o **modo** Agendar, põe data/hora de Brasília e confere os campos/hash.
+Não escolhe conta, privacidade, capa ou direitos; Coletex confere essas opções e o fuso do TikTok.
+Só destaca a **ação final**: nunca clica em Postar/Agendar nem envia Enter/submit de publicação.
+Após a confirmação do TikTok, Coletex declara que agendou no painel e registra a vaga `agendado` pela pessoa.
+Não marca `postado`, não infere sucesso pelo DOM e não faz envio na hora planejada.
+
+Com a agenda instalada, usa `GET /api/publicacao/agenda`, `PublicationView.slot` e
+`GET /api/projects/{id}/publicacao/vaga/tiktok-studio`. Data/hora da vaga planejada são travadas.
+Confirmação humana: `POST /api/projects/{id}/publicacao/vaga/agendado` com `expected_revision`.
+Ficha sem vaga pode usar data/hora digitada: só após a declaração humana cria a planejada por
+`PUT /api/projects/{id}/publicacao/vaga` e registra o agendamento. Prefira reservar a vaga no Estúdio antes,
+pois conflito diário/revisão pode impedir o registro local mesmo após agendamento no site.
+Sem API da agenda (404), data/hora são digitadas e preencher funciona, mas registrar `agendado` fica
+desabilitado porque não existe vaga nesse backend. Outros erros da agenda não são tratados como ausência.
+
+**Rota isolada para integração:** `GET /api/projects/{id}/publicacao/arquivo?expected_revision=N`,
+em `publicacao/download.py`, registrada por `publicacao/api.py`. Devolve `video/mp4`/`Cache-Control: no-store`
+somente para ficha pronta com revisão atual e arquivo/hash intactos. Não aceita caminho arbitrário do cliente,
+não copia mídia nem grava banco, não acrescenta migração. Alteração/revisão inválida é recusada antes da resposta;
+a extensão valida novamente os bytes recebidos para não anexar arquivo trocado durante a leitura.
+Chamadas vêm da origem da aba do Estúdio, sem ampliar as exceções da ponte Flow/CORS.
+
+Smoke reproduzível: `node extensao/dramatika-tiktok/tests/smoke.cjs` na raiz, com dependências e binários descritos
+no LEIA-ME. Usa app real com banco/vídeo/perfil temporários e página TikTok falsa; não abre o TikTok real.
+`F236_AGENDA_SRC` permite testar o contrato da agenda no app dela, registrando esta rota em memória, sem alterar
+arquivos dessa frente. Evidências, capturas desktop e relatório em `resultados/F2-36/`.
+
