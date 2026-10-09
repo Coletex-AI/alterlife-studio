@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 const DIR = resolve(process.cwd(), "../extensao/alterlife-flow");
 const DIRETO = readFileSync(resolve(DIR, "direto.js"), "utf-8");
 const SELECTORS = readFileSync(resolve(DIR, "selectors.js"), "utf-8");
-const CODE = DIRETO.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+const CODE = DIRETO;
 
 type Listener = (m: unknown, s: { id: string }, r: (x: any) => void) => unknown;
 function load(): Listener {

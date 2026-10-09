@@ -32,11 +32,17 @@ def _row(conn: sqlite3.Connection, media_id: str) -> sqlite3.Row:
     return conn.execute("SELECT * FROM flow_media WHERE id = ?", (media_id,)).fetchone()
 
 
-def media_group(conn: sqlite3.Connection, flow_project: str, sha256: str) -> list[FlowMediaView]:
-    """As mídias do mesmo conteúdo neste projeto do Flow: a preferida primeiro, depois geradas e enviadas por data."""
+def media_group(conn: sqlite3.Connection, flow_project: str, sha256: str, account: dict | None = None) -> list[FlowMediaView]:
+    """Mídias deste conteúdo/projeto; com conta conhecida, só as confirmadas nessa conta."""
+    scope = ""
+    params: tuple = (flow_project, sha256)
+    if account is not None:
+        scope = (" AND attempt_id IN (SELECT id FROM asset_attempts WHERE "
+                 "json_extract(settings_seen_json, '$.conta_flow.indice') = ?)")
+        params += (account["indice"],)
     rows = conn.execute(
-        f"SELECT * FROM flow_media WHERE flow_project = ? AND sha256 = ? {_ORDER}",  # noqa: S608
-        (flow_project, sha256),
+        f"SELECT * FROM flow_media WHERE flow_project = ? AND sha256 = ?{scope} {_ORDER}",  # noqa: S608
+        params,
     ).fetchall()
     return [_view(r) for r in rows]
 

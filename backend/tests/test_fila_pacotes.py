@@ -98,7 +98,7 @@ def _event(ext, task, state, **extra):
     return ext.post(f"pacotes/tentativas/{task['attempt_id']}/eventos", {"state": state, **extra}).json()
 
 
-def _ready(ext, task, cost=0):
+def _ready(ext, task, cost=0, *, file_id_prefix="ref"):
     assert _event(ext, task, "checking")["ok"]
     assert _event(ext, task, "attaching", settings_seen=GOOD, agent_on=False, cost_credits=cost)["ok"]
     attached = []
@@ -110,17 +110,18 @@ def _ready(ext, task, cost=0):
                 "index": ref["index"],
                 "sha256": ref["sha256"],
                 "name": ref["upload_name"],
-                "file_id": f"ref-{ref['index']}",
+                "file_id": f"{file_id_prefix}-{ref['index']}",
                 "position": ref["index"],
                 "slot": ref.get("slot"),
             }
         )
         # Cada anexo é registrado ao entrar na caixa (primeira subida desta imagem neste projeto do Flow).
         seen = ext.post(f"pacotes/tentativas/{task['attempt_id']}/midia-flow", {
-            "index": ref["index"], "sha256": ref["sha256"], "file_id": f"ref-{ref['index']}",
+            "index": ref["index"], "sha256": ref["sha256"], "file_id": f"{file_id_prefix}-{ref['index']}",
             "title": ref["upload_name"], "how": "enviada"})  # fmt: skip
         assert seen.status_code == 200, seen.text
     assert _event(ext, task, "ready_to_send", attached=attached)["ok"]
+    return attached
 
 
 def _running_task(client, ext, project, export):
