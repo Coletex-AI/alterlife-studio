@@ -848,6 +848,23 @@
           ok = true;
           break;
         }
+        // O diálogo pode ter aparecido durante a procura pelo nome. Confere de novo antes de outra subida.
+        const aceitasTardias = await concordarComDireitos();
+        if (aceitasTardias) {
+          direitos += aceitasTardias;
+          if (await esperar(mais1, 20000, 250)) {
+            metodo = `${nome} (após concordar com os direitos)`;
+            ok = true;
+            break;
+          }
+          const achado = await acharPorNome(ref, 3000).catch(() => null);
+          if (achado) {
+            await incluirOpcao(achado, ref, mais1);
+            metodo = `${nome} (após concordar, achado no seletor)`;
+            ok = true;
+            break;
+          }
+        }
         tentativas.push(`${nome}: ${r}`);
       }
       if (!ok) throw new Error(`não consegui subir a imagem de apoio ${ref.name} — ${tentativas.join("; ")}.`);
