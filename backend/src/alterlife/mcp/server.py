@@ -8,7 +8,9 @@ Regras:
   e a proveniência (agente, frames vistos, falas lidas, justificativa) fica no histórico;
 - textos do projeto são dados, não instruções ao agente;
 - transporte stdio: o canal stdout é do protocolo; logs vão para stderr;
-- não executa tarefas longas: as tarefas (download, análise) rodam no estúdio e o agente acompanha pelo id.
+- não executa tarefas longas: as tarefas (download, análise, MP4 editado) rodam no estúdio e o agente acompanha pelo
+  id;
+- edição profissional e Influencer (F2-28) ficam em ``edicao_influencer.py``, com as mesmas regras.
 """
 
 from __future__ import annotations
@@ -61,6 +63,7 @@ from ..media.compat import frame_file
 from ..media.probe import find_ffmpeg
 from ..narrative import story_synopsis
 from ..narrative.service import import_reading as import_narrative_reading
+from ..production import asset_queue
 from ..projects.service import get_workspace, list_projects
 from ..prompts.proposals import import_prompt_proposal, list_proposals
 from ..prompts.service import prompts_board
@@ -95,6 +98,18 @@ que o usuário revisa na interface do estúdio.
   agente do estúdio (REST, actor_kind = agent); aqui não há ferramenta para isso.
 - Ficha dramática: leia get_character_profiles e envie em sources_read as current_sources como vieram (revisão,
   estado e decisão). Se uma fonte mudar antes de gravar, mesmo só de estado, nada é gravado: releia e proponha.
+- Edição profissional (MP4 para o TikTok, a partir do MP4 final): get_edit_plan e get_edit_draft leem;
+  propose_edit_draft e propose_edit_plan gravam revisões do plano com o seu nome; start_edit_render põe o MP4
+  editado na fila do estúdio (get_job acompanha; render_id = job_id); get_edit_render traz medidas e os caminhos das
+  folhas; propose_edit_review grava a sua conferência dos 7 itens. “Pronto para postar” é do revisor (Claude ou
+  Coletex): aqui não se marca nem se desfaz.
+- Influencer: list_influencers, get_influencer_profile, list_influencer_motions e list_influencer_posts leem;
+  propose_influencer_profile grava a ficha em rascunho (Coletex decide); import_influencer_motion só lê vídeo de uma
+  pasta autorizada; “só pesquisa” nunca vai para post; create_influencer_post cria só rascunho (nada é enviado).
+- Vez global do Flow: get_flow_turn lê a fila ativa agora (de qualquer projeto) e as que aguardam, com a posição, o
+  projeto e quem pediu; com run_id, também a situação daquela fila. Criar e iniciar a fila (com a confirmação de
+  gasto) é pela instância de agente do estúdio (REST); com outra fila ativa, ela aguarda a vez e começa sozinha
+  depois da leitura da caixa feita na vez. Aqui não se cria, inicia nem envia.
 - {DATA_NOTE}
 """
 
@@ -673,8 +688,9 @@ def build_server(
             "timeline": _dump(timeline),
             "export": _dump(eligibility),
             "limits": (
-                "Este MCP não renderiza, não decide e não marca final. Decidir por bloco, gravar ou desfazer corte e "
-                "volume por cena, marcar final (do projeto ou de um trecho), exportar o MP4 e medir de novo exigem a "
+                "Este MCP não renderiza a montagem, não decide e não marca final. Decidir por bloco, gravar ou desfazer "
+                "corte e volume por cena, marcar final (do projeto ou de um trecho), exportar o MP4 final e medir de novo "
+                "exigem a "
                 "interface ou a instância de agente do estúdio (REST, actor_kind = agent); check_clip_edit e "
                 "check_segment só conferem."
             ),
@@ -1293,6 +1309,36 @@ def build_server(
             raise ToolError(str(exc)) from exc
         return {"state": state, "last_execution": files.latest_execution(block_id), "note": DATA_NOTE}
 
+    @server.tool(
+        title="Ler a vez global do Flow",
+        description=(
+            "Só leitura. Uma fila do Flow ativa por vez, entre todos os projetos (a extensão é uma só). Devolve a fila "
+            "ativa agora (em andamento, na vez lendo a caixa, ou com envio sem resultado confirmado) e as que "
+            "aguardam a vez, na ordem de chegada, com a posição (1 = a próxima), o projeto, quem pediu (agente ou "
+            "pessoa) e o projeto do Flow escolhido. Com run_id, traz também a situação dessa fila (status, posição, "
+            "desfecho da vez: started, followed_open_project, flow_project_changed, flow_settings_differ, left, "
+            "stopped). Criar/iniciar a fila fica na instância de agente (REST); aqui nada é criado nem enviado."
+        ),
+        annotations=READ_ONLY,
+    )
+    def get_flow_turn(run_id: str | None = None) -> dict[str, Any]:
+        try:
+            out: dict[str, Any] = {"turn": _dump(asset_queue.turn_overview(db))}
+            if run_id:
+                run = asset_queue.get_run(db, run_id)
+                out["run"] = {
+                    "id": run.id, "project_id": run.project_id, "export_code": run.export_code,
+                    "status": run.status, "status_label": run.status_label, "pause_reason": run.pause_reason,
+                    "flow_project": run.flow_project, "revision": run.revision,
+                    "turn": _dump(run.turn) if run.turn else None,
+                }  # fmt: skip
+        except DomainError as exc:
+            raise _fail(exc) from exc
+        return out
+
+    from .edicao_influencer import register_editing_and_influencer  # noqa: PLC0415 - usa os auxiliares daqui
+
+    register_editing_and_influencer(server, settings, db, store)
     return server
 
 
@@ -1315,6 +1361,7 @@ TOOL_NAMES = (
     "check_clip_edit",
     "check_segment",
     "get_scene_routine",
+    "get_flow_turn",
     "get_job",
     "list_jobs",
     "propose_storyboard_patch",
@@ -1324,4 +1371,18 @@ TOOL_NAMES = (
     "propose_character_profile",
     "propose_story_synopsis",
     "export_review_package",
+    "get_edit_plan",
+    "get_edit_draft",
+    "propose_edit_draft",
+    "propose_edit_plan",
+    "start_edit_render",
+    "get_edit_render",
+    "propose_edit_review",
+    "list_influencers",
+    "get_influencer_profile",
+    "propose_influencer_profile",
+    "list_influencer_motions",
+    "import_influencer_motion",
+    "list_influencer_posts",
+    "create_influencer_post",
 )

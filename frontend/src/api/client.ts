@@ -40,6 +40,7 @@ import type {
   NarrativeView,
   ReviewerIdentity,
   AssetExportView,
+  FlowTurnOverview,
   AssetImportResult,
   AssetPromptsView,
   CriteriaBody,
@@ -113,6 +114,19 @@ import type {
   SynopsisExcerpt,
   DramaticProfileView,
   ProfileProposeBody,
+  EditDraft,
+  EditingView,
+  EditPlan,
+  EditRender,
+  EditTrack,
+  InfluencerListView,
+  InfluencerPostBody,
+  InfluencerPostView,
+  InfluencerProfileSaveBody,
+  InfluencerProfileView,
+  MotionImportParams,
+  MotionPatchBody,
+  MotionView,
   VideoMode,
   FrameSlot,
   QueueSource,
@@ -372,6 +386,53 @@ export const api = {
     request<DramaticProfileView>("POST", `/api/library/entities/${enc(entityId)}/dramatic-profile`, body),
   decideDramaticProfile: (entityId: string, body: { expected_revision: number; decision: "approved" | "rejected"; note?: string | null }) =>
     request<DramaticProfileView>("POST", `/api/library/entities/${enc(entityId)}/dramatic-profile/decision`, body),
+  // Influencer (F2-26, MVP1): ficha, banco de movimentos e rascunho de post. Nada é enviado nem posto em fila.
+  influencers: (projectId: string) => request<InfluencerListView>("GET", `/api/projects/${enc(projectId)}/influencers`),
+  influencerProfile: (entityId: string) => request<InfluencerProfileView>("GET", `/api/library/entities/${enc(entityId)}/influencer`),
+  saveInfluencerProfile: (entityId: string, body: InfluencerProfileSaveBody) =>
+    request<InfluencerProfileView>("POST", `/api/library/entities/${enc(entityId)}/influencer`, body),
+  decideInfluencerProfile: (entityId: string, body: { expected_revision: number; decision: "approved" | "rejected"; note?: string | null }) =>
+    request<InfluencerProfileView>("POST", `/api/library/entities/${enc(entityId)}/influencer/decision`, body),
+  influencerMotions: (projectId: string) => request<MotionView[]>("GET", `/api/projects/${enc(projectId)}/influencer-motions`),
+  importInfluencerMotion: (projectId: string, file: File, params: MotionImportParams) => {
+    const query = new URLSearchParams({
+      titulo: params.title,
+      tipo: params.kind,
+      direitos: params.rights,
+      origem: params.origin,
+      quem: params.performer,
+      licenca: params.rightsNote,
+      arquivo: file.name,
+    });
+    return request<MotionView>("POST", `/api/projects/${enc(projectId)}/influencer-motions?${query.toString()}`, undefined, {
+      raw: file,
+      contentType: "application/octet-stream",
+    });
+  },
+  updateInfluencerMotion: (motionId: string, body: MotionPatchBody) =>
+    request<MotionView>("PATCH", `/api/influencer-motions/${enc(motionId)}`, body),
+  influencerPosts: (projectId: string) => request<InfluencerPostView[]>("GET", `/api/projects/${enc(projectId)}/influencer-posts`),
+  saveInfluencerPost: (projectId: string, postId: string | null, body: InfluencerPostBody) =>
+    postId
+      ? request<InfluencerPostView>("PUT", `/api/projects/${enc(projectId)}/influencer-posts/${enc(postId)}`, body)
+      : request<InfluencerPostView>("POST", `/api/projects/${enc(projectId)}/influencer-posts`, body),
+  // Edição profissional (F2-27): plano por revisões, trilhas locais, MP4 editado e revisão de 7 itens. Nada é publicado.
+  editing: (projectId: string) => request<EditingView>("GET", `/api/projects/${enc(projectId)}/editing`),
+  editingDraft: (projectId: string, sourceId?: string) =>
+    request<EditDraft>("GET", `/api/projects/${enc(projectId)}/editing/draft${sourceId ? `?fonte=${enc(sourceId)}` : ""}`),
+  saveEditPlan: (projectId: string, expectedRevision: number, plan: EditPlan, note?: string | null) =>
+    request<EditingView>("PUT", `/api/projects/${enc(projectId)}/editing/plan`, { expected_revision: expectedRevision, plan, note: note ?? null }),
+  importEditTrack: (projectId: string, file: File, params: { name: string; origin: string; series: boolean }) => {
+    const query = new URLSearchParams({ nome: params.name, origem: params.origin, serie: String(params.series), arquivo: file.name });
+    return request<EditTrack>("POST", `/api/projects/${enc(projectId)}/editing/tracks?${query.toString()}`, undefined, {
+      raw: file,
+      contentType: "application/octet-stream",
+    });
+  },
+  startEditRender: (projectId: string, expectedRevision: number) =>
+    request<{ job_id: string; reused: boolean }>("POST", `/api/projects/${enc(projectId)}/editing/renders`, { expected_revision: expectedRevision }),
+  reviewEditRender: (renderId: string, body: { items: { key: number; ok: boolean | null; note?: string | null }[]; ready: boolean; note?: string | null }) =>
+    request<EditRender>("POST", `/api/edit-renders/${enc(renderId)}/review`, body),
   flowOccurrences: (projectId: string) => request<FlowOccurrencesView>("GET", `/api/projects/${enc(projectId)}/flow-occurrences`),
   setFlowMediaPreferred: (mediaId: string, note?: string) =>
     request<FlowMedia>("POST", `/api/flow-media/${enc(mediaId)}/preferida`, { note: note ?? null }),
@@ -561,8 +622,12 @@ export const api = {
   assetQueueGet: (runId: string) => request<AssetRunView>("GET", `/api/filas-pacote/${enc(runId)}`),
   assetQueueCreate: (projectId: string, data: { export_id: string; item_codes: string[]; max_attempts: number; expected: FlowSettings; source?: QueueSource }) =>
     request<AssetRunView>("POST", `/api/projects/${enc(projectId)}/fila-pacote`, data),
-  assetQueueAction: (runId: string, data: { action: "start" | "pause" | "stop"; expected_revision: number; confirm_spend?: boolean; flow_project?: string | null }) =>
-    request<AssetRunView>("POST", `/api/filas-pacote/${enc(runId)}/acao`, data),
+  assetQueueAction: (
+    runId: string,
+    data: { action: "start" | "pause" | "stop" | "leave"; expected_revision: number; confirm_spend?: boolean; flow_project?: string | null; allow_copy?: boolean },
+  ) => request<AssetRunView>("POST", `/api/filas-pacote/${enc(runId)}/acao`, data),
+  /** Vez global do Flow (todos os projetos): a fila ativa agora e as que aguardam. */
+  flowTurn: () => request<FlowTurnOverview>("GET", "/api/flow-vez"),
   assetQueueItemAction: (
     runId: string,
     itemId: string,
@@ -777,6 +842,13 @@ export const urls = {
   assemblyOutput: (outputId: string, download = false) =>
     `/api/assembly-outputs/${encodeURIComponent(outputId)}/file${download ? "?download=true" : ""}`,
   directionAudio: (noteId: string) => `/api/direction-notes/${encodeURIComponent(noteId)}/audio`,
+  /** Arquivo do movimento; `revision` só muda o endereço para o navegador não reaproveitar o derivado anterior. */
+  motionFile: (motionId: string, which: "original" | "trecho" | "miniatura" | "folha", revision?: number) =>
+    `/api/influencer-motions/${encodeURIComponent(motionId)}/files/${which}${revision ? `?r=${revision}` : ""}`,
+  influencerPostPackage: (postId: string) => `/api/influencer-posts/${encodeURIComponent(postId)}/package.zip`,
+  editRenderFile: (renderId: string, which: "video" | "folha" | "folha-inicio" | "legendas", download = false) =>
+    `/api/edit-renders/${encodeURIComponent(renderId)}/files/${which}${download ? "?download=true" : ""}`,
+  editTrackFile: (trackId: string) => `/api/edit-tracks/${encodeURIComponent(trackId)}/file`,
   export: (
     projectId: string,
     file:

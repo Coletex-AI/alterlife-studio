@@ -137,7 +137,12 @@ def _running_task(client, ext, project, export):
 def test_leitura_previa_e_inicio_so_com_a_caixa_conferindo(settings, db, store, piloto):  # noqa: F811
     client, ext, export, _ = _setup(settings, db, store, piloto)
     run = _create(client, piloto, export)
-    assert _start(client, run).json()["detail"]["code"] == "flow_not_seen"
+    # Sem a leitura de agora, iniciar não começa: a fila aguarda a vez, e só a leitura feita na vez decide (F2-29).
+    queued = _start(client, run).json()
+    assert queued["status"] == "queued" and queued["turn"]["position"] == 1
+    run = client.post(f"/api/filas-pacote/{run['id']}/acao",
+                      json={"action": "leave", "expected_revision": queued["revision"]}).json()  # fmt: skip
+    assert run["status"] == "ready" and run["turn"]["outcome"]["code"] == "left"
     # A extensão lê a caixa (sem enviar): modelo diferente e Agente ligado aparecem antes de iniciar.
     run = _probe(ext, run, settings_seen={**GOOD, "model": "Nano Banana 2"}, cost_text="0 créditos")
     assert (

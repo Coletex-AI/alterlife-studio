@@ -45,7 +45,7 @@ describe("fila no Flow a partir de um pacote (modo direto)", () => {
     );
   });
 
-  it("sem leitura da caixa, ou com ela diferente, não dá para iniciar", async () => {
+  it("com a leitura da caixa diferente (e nenhuma outra fila ativa), não dá para iniciar", async () => {
     vi.spyOn(api, "assetQueueCurrent").mockResolvedValue({ ...RUN, flow_seen: { ...SEEN, settings: { ...EXPECTED, model: "Nano Banana 2" } }, flow_seen_at: new Date().toISOString() });
     vi.spyOn(api, "bridgeStatus").mockResolvedValue(BRIDGE);
     renderApp(<AssetQueuePanel projectId={PROJECT} exports={[PACK]} onChanged={() => {}} />);

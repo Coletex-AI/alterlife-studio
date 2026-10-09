@@ -198,7 +198,8 @@ A barra superior leva às telas; cada uma tem uma tarefa:
 | ↳ Biblioteca | cadastrar personagens, cenários e objetos e dizer onde aparecem ([Biblioteca](#biblioteca-etapa-2)) |
 | ↳ Prompts | preparar e revisar o prompt de cada cena ([Prompts](#prompts-etapa-2)) |
 | ↳ Análise | o que a análise automática encontrou, *Analisar de novo* e o relatório comparativo ([Análise](#página-análise-etapa-3)) |
-| ↳ Produção | pacote dos prompts aprovados para gerar no Flow, revisão dos arquivos gerados ([Produção](#produção-flow-assistido-etapa-5)) e montagem ([Montagem](#montagem-linha-do-tempo-prévia-e-capcut-etapa-6)) |
+| ↳ Produção | pacote dos prompts aprovados para gerar no Flow, revisão dos arquivos gerados ([Produção](#produção-flow-assistido-etapa-5)), montagem ([Montagem](#montagem-linha-do-tempo-prévia-e-capcut-etapa-6)) e edição profissional para o TikTok ([Edição](#edição-profissional-f2-27)) |
+| ↳ Influencer | ficha do influencer ligada a um personagem, banco de movimentos e rascunhos de post, sem envio ([Influencer](#influencer-f2-26-mvp1)) |
 | **Ambiente** | como o estúdio está rodando: servidor, pasta de dados e backup, FFmpeg, pastas de pacotes, revisor e as **ferramentas locais** (vTower, TVideo) |
 
 Os três botões ao lado de *Novo projeto* escolhem o tema: **escuro**, **claro** ou **seguir o sistema** (a escolha
@@ -630,6 +631,32 @@ antes de você clicar em **Iniciar**, e cada envio gasta créditos da sua conta.
 Situação: testado na nuvem só com um Flow simulado; o aceite real é seu (primeiro uma cena, depois duas com
 referências diferentes). Detalhes: [`docs/planejamento/integracao-flow-referencias.md`](planejamento/integracao-flow-referencias.md).
 
+### Vez global do Flow: uma fila ativa por vez, entre projetos (F2-29)
+
+A extensão é uma só, numa aba só do Flow. Por isso o estúdio deixa **uma fila de pacote ativa por vez, em todos os
+projetos**, na ordem de chegada. Cada projeto pode ter a sua fila aberta (uma por projeto); quem serializa é o estúdio.
+
+- **Iniciar com outra fila ativa** (em andamento, na vez ou com envio ainda sem resultado confirmado, de qualquer
+  projeto) não falha: o botão vira **Pedir a vez** e a fila fica **aguardando a vez**, com a posição. A confirmação de
+  gasto e o projeto do Flow vão no pedido. Sem a leitura da caixa de agora, iniciar também entra na vez.
+- **A vez chega** quando a ativa termina: concluída, parada, ou pausada (por você ou por falha). Envio sem resultado
+  confirmado segura a vez: a extensão procura esse resultado antes. Então a extensão **lê a caixa sem enviar**, e só
+  essa leitura, feita na vez, decide (a de antes da espera não vale):
+  - confere → a fila começa sozinha, com a confirmação dada ao pedir;
+  - a extensão está em **outro projeto do Flow** (conta ou projeto trocado) → a fila **pausa com o motivo**, nada
+    enviado. Marcando **seguir no projeto aberto** (`allow_copy`) ao pedir, ela segue no projeto aberto e as imagens
+    que ainda não estão lá sobem de novo (primeira subida naquele projeto);
+  - caixa diferente (modelo, custo, Agente ligado…) → pausa com o motivo.
+- **Onde ver:** na **Fila do Flow** de cada projeto e em **Ambiente**, o quadro *Vez do Flow (todos os projetos)*: a
+  ativa agora, as que aguardam (posição, projeto, quem pediu — pessoa ou agente) e **Tirar da espera** (não envia
+  nada; a fila volta a *pronta* ou *pausada* e, iniciada de novo, entra no fim). O indicador do topo mostra a posição.
+- **Agente:** `GET /api/flow-vez` (ou `get_flow_turn` no MCP) lê a vez; `POST /api/filas-pacote/{id}/acao` com
+  `start` (confirmação, projeto do Flow e, se quiser, `allow_copy`) devolve `queued` quando há outra à frente, e
+  `leave` tira da espera. Quem pediu vem do cabeçalho `X-Alterlife-Agente`. A rotina por cena pede a vez sozinha e
+  espera (`vez`); desfechos: `projeto_flow_trocado`, `leitura_divergente`, `vez_retirada`, `vez_esgotada`.
+- **Banco:** migração **0039** (estados `queued` e `turn` da fila e o pedido de vez); a tabela das filas é refeita com
+  as mesmas linhas.
+
 ### Montagem: linha do tempo, prévia e CapCut (etapa 6)
 
 Seção **3. Montagem** da página Produção. O **áudio original inteiro** é a base: a fala nunca é cortada, acelerada
@@ -651,6 +678,97 @@ ou esticada. Cada bloco usa o resultado que você aprovou, nos tempos do bloco.
   histórico.
 
 Arquivos em `data/alterlife/projects/<id>/montagem/` (`previas/` e `capcut/`).
+
+### Edição profissional (F2-27)
+
+Seção **4. Edição profissional (TikTok)** da Produção, logo depois da Montagem. Faz, dentro do estúdio, o que o script
+`producao/edicao/editor_pro.py` fazia, pelo método da skill `dramatika-edicao-profissional`: você (ou o agente) monta
+e revisa o **plano de edição**, e o estúdio gera um **MP4 editado** a partir do **MP4 final** do projeto. O MP4 final,
+a montagem e as aprovações não mudam; **nada é publicado** (só Coletex publica). Uso no computador.
+
+- **Precisa de um MP4 final** exportado na Montagem (inteiro ou de um trecho). Sem ele, a seção pede para exportar.
+- **Rascunho automático** preenche o editor (não grava nada): as falas da linha do tempo; **clarões** só nas trocas
+  de cenário (variação de cenário de cada cena do roteiro autoral); **etiquetas de nome** na 1ª aparição de cada
+  personagem do elenco (duas no mesmo instante: uma de cada lado); o **gancho** = a “Promessa na tela” do roteiro
+  autoral (sem emoji, em duas linhas); **zoom curto** no começo de cada fala; e, na cena cujo título ou “o que
+  acontece” começa com “Revelação”, o pacote da revelação (silêncio da música 0,5 s antes, subida até 0,1 s antes,
+  clarão e zoom 0,16). A caixa *De onde veio o rascunho* diz o que faltou decidir (papéis, chamada final, revelação).
+- **Editor:** gancho e chamada final; **batidas** (tempo, tipo, duração, força, efeito sonoro e volume); **falas**
+  com *subir legenda* (quando a legenda cobriria a prova ou um rosto); palavras em destaque; etiquetas; clarões;
+  trilha, ganho, silêncios e subidas; no *Avançado*, duração, corte inicial, tempos do master ou da edição, volume e
+  barra de progresso. O vídeo de origem fica ao lado: um botão leva o vídeo ao tempo da linha, outro usa o tempo do
+  vídeo. Os limites da skill valem ao salvar: zoom ≤ 0,16; tremor ≤ 14 e ≤ 0,6 s.
+- **Trilha:** só arquivo de áudio do computador, enviado com a origem (sem música de terceiros). A marcada como
+  *trilha original da série* é a do rascunho automático; sem trilha, sem música.
+- **Salvar plano** grava uma revisão nova (as anteriores ficam). **Gerar MP4 editado** pede a revisão salva
+  (tarefa `render_edicao`; o MP4 final e a trilha são conferidos pelo hash). O mesmo plano com a mesma fonte e trilha
+  reaproveita a tarefa.
+- **Resultado:** o vídeo, a folha de 1 quadro por segundo, a folha de 0–3 s e as medidas (LUFS integrado, pico
+  verdadeiro e LRA), além do download do MP4 e das legendas (`.ass`).
+- **Revisão de 7 itens** (skill, seção 6): ✔/✘ e nota em cada item; o áudio (−15 a −13 LUFS, pico ≤ −1 dBTP) e a
+  duração (não perde fala, ≤ master − corte) também são conferidos sozinhos — item que não passa não pode ser ✔.
+  **Pronto para postar** só com os 7 ✔; *Voltar para revisão* desfaz.
+
+Para o agente: `GET /api/projects/{id}/editing/draft`, `PUT /api/projects/{id}/editing/plan` (os mesmos campos do
+PLANO do `editor_pro.py`; um PLANO antigo pode ser enviado como está — `fonte`, `nome` e `musica.arquivo` são
+ignorados: a fonte é `fonte_id` e a trilha, `musica.trilha_id`), `POST /api/projects/{id}/editing/renders` e
+`POST /api/edit-renders/{id}/review`. Arquivos em `data/alterlife/projects/<id>/edicao/` (`trilhas/`, `geradas/<tarefa>/`
+e os efeitos sonoros sintetizados em `efeitos-v1/`). Pelo MCP, veja [Editar um episódio pelo MCP](#editar-um-episódio-pelo-mcp-agente-f2-28).
+
+### Influencer (F2-26, MVP1)
+
+Aba **Influencer** do projeto, para criar um personagem próprio de posts curtos. **Nada é gerado, enviado, posto em
+fila ou publicado por esta aba.** Uso no computador.
+
+- **Ficha:** liga-se a um **personagem da Biblioteca** (uma pessoa adulta fictícia com um traço absurdo-marca). Tem
+  persona, faixa adulta, nicho, 3 bordões, dança-assinatura, “coisa maluca” recorrente, limites, voz opcional (com
+  origem e consentimento) e os campos da pessoa (rosto, cabelo, barba ou bigode, pele, corpo, traço-marca). A aparência
+  **não é copiada**: escolha a aparência, a **imagem-mestra** e as vistas entre as imagens da Biblioteca; a ficha guarda
+  a revisão e a aprovação de cada uma. **Gravar revisão** cria uma revisão nova em **rascunho**; **Aprovar** só fica
+  disponível com o cadastro e as imagens aprovados na Biblioteca e os campos essenciais preenchidos.
+- **Biblioteca mudou** (cadastro, aparência ou imagem): a ficha mostra *precisa de revisão* com o que mudou, e os
+  posts que a usam perdem *pronto*. Ficha nova aprovada **não troca o rosto do post sozinha**: o post mostra
+  *Usar a revisão N*.
+- **Banco de movimentos:** importe um vídeo curto do computador (dança ou gesto) com a origem, quem aparece e os
+  direitos: **gravado por nós**, **licenciado** (com a licença) ou **só pesquisa** — este fica visível, mas **nunca vai
+  para um post** (o banco também recusa). O estúdio guarda o original (SHA-256), faz o trecho (3–10 s, sem áudio até
+  você marcar *Manter o áudio*), a miniatura e a folha de quadros (2 por segundo) com o FFmpeg, e mede duração e
+  formato (precisa ser 9:16). *Corpo inteiro*, *uma pessoa* e *sem cortes* são conferidos por você; aparar de novo
+  refaz os derivados e zera a conferência. Cada alteração é uma revisão.
+- **Rascunho de post:** escolha o influencer (só ficha aprovada), a rota (**imagem → vídeo** ou **movimento
+  guiado**), o movimento quando for o caso, o **gancho dos 0–2 s**, a legenda e o **rótulo de IA** (vai junto da
+  legenda). Na rota guiada, a tela mostra a imagem-mestra, o corpo, o trecho e a folha lado a lado. Post pronto oferece
+  o **pacote de entrada** (`manifesto.json`, imagens, `movimento/trecho.mp4` e `roteiro.md`, com revisões, hashes e
+  direitos) para uso manual autorizado; baixar o pacote fica no histórico e não envia nada.
+
+Arquivos dos movimentos em `data/alterlife/projects/<id>/influencer/movimentos/<movimento>/` (original e os derivados
+de cada revisão).
+
+### Editar um episódio pelo MCP (agente, F2-28)
+
+Para o agente operador (ex.: Gemini) conectado ao MCP do estúdio ([`MCP.md`](MCP.md)). O agente se identifica em
+`agent` em toda gravação; o que ele grava fica com o nome dele. **Ele não marca “pronto para postar”**: isso é do
+revisor (Claude ou Coletex). O estúdio precisa estar aberto para o passo 5.
+
+1. `get_edit_plan(project_id)`: confira `sources` (precisa de um MP4 final exportado na Montagem), o plano atual
+   (`plan.revision`; `null` = ainda não há) e `problems`.
+2. `get_edit_draft(project_id)` mostra o rascunho automático sem gravar; `propose_edit_draft(project_id, agent,
+   expected_revision)` grava-o como revisão nova (use a revisão lida no passo 1; 0 se não havia plano).
+3. `propose_edit_plan(project_id, agent, expected_revision, changes)` ajusta o plano: mande só as chaves que mudam, com
+   as listas inteiras — `falas` (com `alto: true` para subir a legenda), `batidas`, `gancho`, `cta_final`, `nomes`,
+   `cortes`, `musica`... `null` tira a chave. Cada chamada é uma revisão nova; se outra entrou antes, nada é gravado
+   (releia).
+4. Releia `problems` em `get_edit_plan`: plano com problema fica gravado, mas não pode ser gerado.
+5. `start_edit_render(project_id, agent, expected_revision)` põe o MP4 editado na fila; acompanhe com `get_job(job_id)`.
+6. `get_edit_render(render_id)` (o mesmo id da tarefa): medidas, se o volume está no alvo e `files` com os caminhos
+   do vídeo, da folha de 1 quadro/s, da folha 0–3 s e das legendas. Abra as folhas para conferir.
+7. `propose_edit_review(render_id, agent, items)`: ✔/✘ e nota em cada um dos 7 itens. Item 5 (áudio) ou 7 (duração)
+   reprovados pela conferência automática não aceitam ✔: corrija o plano (passo 3) e gere de novo.
+8. Avise o revisor. Ele confere e marca **Pronto para postar** na tela Edição (ou na instância de agente do estúdio);
+   depois disso, a conferência do agente não muda mais esse MP4.
+
+No Influencer, o agente lê fichas, movimentos e posts, propõe a ficha (fica em rascunho), importa movimento só de uma
+pasta autorizada (`[importacao] movimentos_mcp`) e cria rascunho de post; “só pesquisa” nunca vai para post.
 
 ### Aprovar
 
@@ -711,6 +829,7 @@ Copie `alterlife.example.toml` para `alterlife.toml` (na raiz) e ajuste. Também
 | `ALTERLIFE_REVIEWER` | nome gravado nas decisões |
 | `ALTERLIFE_CONFIG` | caminho de outro arquivo de configuração |
 | `ALTERLIFE_INSPECTION_DIR` | pasta das inspeções da tela do Flow. Sem ela: `pesquisa\inspecao-flow\` ao lado do repositório, **se essa pasta já existir**; senão `inspecao-flow\` dentro da pasta de dados |
+| `ALTERLIFE_MOTION_ROOTS` | pastas de onde o agente pode importar movimentos do Influencer pelo MCP, separadas por `;` (o mesmo que `[importacao] movimentos_mcp`; vazio = nenhuma) |
 
 Etapa 3, no `alterlife.toml` (todas opcionais; o exemplo comentado está em `alterlife.example.toml`):
 
@@ -739,7 +858,9 @@ pasta-mãe em `[importacao] raizes`: o estúdio lista cada subpasta que tiver `s
   etapa 1 recebe a migração `0002` (biblioteca e prompts) e o backup `studio-v1-…` é gravado antes; projetos,
   revisões e aprovações da etapa 1 continuam como estavam. Na primeira abertura com a etapa 3, a migração `0003`
   (tarefas e análises) **só acrescenta tabelas**, com o backup `studio-v2-…` antes; nada existente é alterado. A
-  migração `0004` (anotações de sons) também **só acrescenta tabelas**, com o backup `studio-v3-…` antes.
+  migração `0004` (anotações de sons) também **só acrescenta tabelas**, com o backup `studio-v3-…` antes. A migração
+  `0037` (módulo Influencer: fichas, movimentos e rascunhos de post) também **só acrescenta tabelas**, assim como a
+  `0038` (edição profissional: planos, trilhas e MP4 editados).
 - A etapa 3 grava, por projeto, o vídeo enviado ou baixado em `projects\<id>\source\` e os frames de cada análise
   em `projects\<id>\analysis\<tarefa>\frames\`. Envios e downloads em andamento ficam em `data\alterlife\tmp\`
   e são apagados ao terminar; o áudio extraído para a análise é apagado ao gravar.

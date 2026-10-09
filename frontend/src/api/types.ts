@@ -2302,6 +2302,21 @@ export interface AssetRunItemView {
   recovery?: AssetItemRecovery | null;
 }
 
+/** Vez global do Flow (F2-29): o último pedido de vez da fila — quem pediu, quando e, na espera, a posição. */
+export interface AssetTurnView {
+  waiting: boolean;
+  /** Na espera: 1 = a próxima a receber a vez. */
+  position?: number | null;
+  waiting_total?: number | null;
+  requested_at: string;
+  requested_by: string;
+  requested_kind: "human" | "agent";
+  allow_copy: boolean;
+  flow_project?: string | null;
+  granted_at?: string | null;
+  outcome?: { code: string; message: string; at: string } | null;
+}
+
 /** Fila do Flow a partir de um pacote de imagens (modo direto do Flow, pela extensão). */
 export interface AssetRunView {
   id: string;
@@ -2310,7 +2325,8 @@ export interface AssetRunView {
   export_code: string;
   source?: QueueSource;
   source_label?: string;
-  status: "ready" | "running" | "paused" | "stopped" | "done";
+  /** queued = aguardando a vez; turn = na vez (a extensão lê a caixa, sem enviar). */
+  status: "ready" | "queued" | "turn" | "running" | "paused" | "stopped" | "done";
   status_label: string;
   pause_reason: string | null;
   max_attempts: number;
@@ -2322,6 +2338,35 @@ export interface AssetRunView {
   items: AssetRunItemView[];
   created_at: string;
   updated_at: string;
+  turn?: AssetTurnView | null;
+}
+
+/** Uma fila na vez global do Flow (de qualquer projeto). */
+export interface FlowTurnEntry {
+  run_id: string;
+  project_id: string;
+  project_name: string;
+  export_code: string;
+  source: QueueSource;
+  source_label: string;
+  status: AssetRunView["status"];
+  status_label: string;
+  revision: number;
+  position?: number | null;
+  requested_at?: string | null;
+  requested_by?: string | null;
+  requested_kind?: "human" | "agent" | null;
+  granted_at?: string | null;
+  flow_project?: string | null;
+  allow_copy: boolean;
+  in_flight: boolean;
+}
+
+/** A vez global do Flow: a fila ativa agora e as que aguardam, na ordem de chegada. */
+export interface FlowTurnOverview {
+  active: FlowTurnEntry | null;
+  active_note?: string | null;
+  waiting: FlowTurnEntry[];
 }
 
 /** Inspeção da tela do Flow (só leitura) recebida da extensão e gravada em arquivo. */
@@ -3413,4 +3458,420 @@ export interface MaterialLeituraResponse {
   caminho_material: string;
   quadros_primeiros_2s: string[];
   segmentos_primeiros_2s: Array<Record<string, unknown>>;
+}
+
+// ------------------------------------------------------------------ influencer (F2-26, MVP1)
+
+export type InfluencerStatus = "draft" | "approved" | "rejected";
+export type InfluencerSourceKind = "identidade" | "aparencia" | "imagem";
+export type InfluencerViewKind = "frente" | "tres_quartos" | "perfil" | "corpo_inteiro" | "outra";
+export type MotionKind = "danca" | "gesto";
+export type MotionRights = "own" | "licensed" | "research_only";
+export type PostRoute = "image_to_video" | "guided_motion";
+
+export interface InfluencerFields {
+  handle: string;
+  adult_age: string;
+  persona: string;
+  niche: string;
+  language: string;
+  catchphrases: string[];
+  signature_dance: string;
+  recurring_bit: string;
+  limits: string;
+  face: string;
+  hair: string;
+  beard: string;
+  skin: string;
+  body: string;
+  signature_trait: string;
+  voice: string;
+  voice_rights: string;
+  disclosure: string;
+}
+
+export interface InfluencerLook {
+  variant_id: string | null;
+  master_reference_id: string | null;
+  views: { reference_id: string; view: InfluencerViewKind }[];
+}
+
+export interface InfluencerSource {
+  kind: InfluencerSourceKind;
+  ref_id: string;
+  revision: number;
+  label: string;
+  state: string | null;
+  state_label: string | null;
+  decision_id: string | null;
+}
+
+export interface InfluencerChange {
+  kind: "revisao" | "estado" | "retirado";
+  source_kind: InfluencerSourceKind;
+  ref_id: string;
+  label: string;
+  recorded_revision: number | null;
+  current_revision: number | null;
+  message: string;
+}
+
+export interface InfluencerRevision {
+  revision: number;
+  fields: InfluencerFields;
+  look: InfluencerLook;
+  sources: InfluencerSource[];
+  author: string;
+  author_kind: string;
+  note: string | null;
+  created_at: string;
+  status: InfluencerStatus;
+  status_label: string;
+  decided_by: string | null;
+  decided_kind: string | null;
+  decided_at: string | null;
+  decision_note: string | null;
+}
+
+export interface InfluencerVariantOption {
+  id: string;
+  name: string;
+  revision: number;
+  state: string;
+  state_label: string;
+  decision_id: string | null;
+}
+
+export interface InfluencerReferenceOption {
+  id: string;
+  variant_id: string | null;
+  caption: string;
+  asset: ImageAsset;
+  revision: number;
+  state: string;
+  state_label: string;
+  decision_id: string | null;
+}
+
+export interface InfluencerOptions {
+  entity_revision: number;
+  entity_state: string;
+  entity_state_label: string;
+  entity_decision_id: string | null;
+  identity_spec: string;
+  variants: InfluencerVariantOption[];
+  references: InfluencerReferenceOption[];
+}
+
+export interface InfluencerProfileView {
+  project_id: string;
+  entity_id: string;
+  entity_name: string;
+  current: InfluencerRevision | null;
+  approved: InfluencerRevision | null;
+  shown: InfluencerRevision | null;
+  changes: InfluencerChange[];
+  needs_review: boolean;
+  shown_changes: InfluencerChange[];
+  shown_needs_review: boolean;
+  approval_blockers: string[];
+  options: InfluencerOptions;
+  revisions: InfluencerRevision[];
+}
+
+export interface InfluencerSourceRead {
+  kind: InfluencerSourceKind;
+  ref_id: string;
+  revision: number;
+  state: string | null;
+  decision_id: string | null;
+}
+
+export interface InfluencerProfileSaveBody {
+  expected_revision: number;
+  fields: InfluencerFields;
+  look: InfluencerLook;
+  sources_read: InfluencerSourceRead[];
+  note?: string | null;
+}
+
+export interface InfluencerSummary {
+  entity_id: string;
+  entity_name: string;
+  handle: string;
+  niche: string;
+  signature_trait: string;
+  status: InfluencerStatus;
+  status_label: string;
+  revision: number;
+  approved_revision: number | null;
+  needs_review: boolean;
+  master: ImageAsset | null;
+  posts: number;
+  ready_posts: number;
+}
+
+export interface InfluencerListView {
+  project_id: string;
+  project_name: string;
+  influencers: InfluencerSummary[];
+  candidates: { entity_id: string; name: string; revision: number }[];
+}
+
+export interface MotionChecks {
+  full_body: boolean | null;
+  single_person: boolean | null;
+  no_cuts: boolean | null;
+}
+
+export interface MotionView {
+  id: string;
+  project_id: string;
+  title: string;
+  kind: MotionKind;
+  kind_label: string;
+  original_name: string | null;
+  original_sha256: string;
+  original_bytes: number;
+  duration_us: number;
+  width: number | null;
+  height: number | null;
+  fps: string | null;
+  has_audio: boolean;
+  origin: string;
+  performer: string;
+  rights: MotionRights;
+  rights_label: string;
+  rights_note: string;
+  keep_audio: boolean;
+  trim_start_us: number;
+  trim_end_us: number;
+  checks: MotionChecks;
+  notes: string;
+  derived: {
+    revision: number;
+    trim_sha256: string;
+    trim_bytes: number;
+    trim_has_audio: boolean;
+    sheet_frames: number;
+    sheet_fps: number;
+  } | null;
+  compat: {
+    trim_duration_us: number;
+    duration_ok: boolean;
+    aspect_label: string;
+    aspect_ok: boolean;
+    blockers: string[];
+    warnings: string[];
+    usable: boolean;
+  };
+  revision: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface MotionImportParams {
+  title: string;
+  kind: MotionKind;
+  rights: MotionRights;
+  origin: string;
+  performer: string;
+  rightsNote: string;
+}
+
+export interface MotionPatchBody {
+  expected_revision: number;
+  title?: string;
+  kind?: MotionKind;
+  origin?: string;
+  performer?: string;
+  rights?: MotionRights;
+  rights_note?: string;
+  keep_audio?: boolean;
+  trim_start_us?: number;
+  trim_end_us?: number;
+  checks?: Partial<MotionChecks>;
+  notes?: string;
+  note?: string | null;
+}
+
+export interface InfluencerPostView {
+  id: string;
+  project_id: string;
+  entity_id: string;
+  entity_name: string;
+  profile_revision: number;
+  title: string;
+  route: PostRoute;
+  route_label: string;
+  motion_id: string | null;
+  motion_revision: number | null;
+  motion_title: string | null;
+  hook: string;
+  caption: string;
+  ai_label: string;
+  full_caption: string;
+  status: "draft";
+  ready: boolean;
+  blockers: string[];
+  revision: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface InfluencerPostBody {
+  expected_revision: number;
+  entity_id: string;
+  profile_revision: number;
+  title: string;
+  route: PostRoute;
+  motion_id: string | null;
+  motion_revision: number | null;
+  hook: string;
+  caption: string;
+  ai_label: string;
+  note?: string | null;
+}
+
+// ------------------------------------------------------------------ edição profissional (F2-27)
+
+export type EditBeatKind = "zoom" | "zoom_lento" | "tremor" | "flash";
+export type EditSfx = "whoosh" | "impacto" | "pop" | "brilho" | "boing" | "riser";
+
+/** Fala do plano (segundos). `alto`: “subir legenda” (não cobre a prova). */
+export interface EditSpeech {
+  inicio: number;
+  fim: number;
+  texto: string;
+  alto?: boolean;
+}
+
+export interface EditBeat {
+  t: number;
+  tipo: EditBeatKind;
+  dur?: number | null;
+  forca?: number | null;
+  sfx?: EditSfx | null;
+  sfx_db?: number | null;
+}
+
+export interface EditCut {
+  t: number;
+  tipo: "flash" | "corte";
+  sfx_db?: number;
+}
+
+export interface EditNameTag {
+  t: number;
+  nome: string;
+  papel?: string | null;
+  lado?: "esquerda" | "direita" | null;
+  dur?: number;
+}
+
+/** O PLANO de edição: os mesmos campos do editor_pro.py; fonte_id e musica.trilha_id no lugar de caminhos. */
+export interface EditPlan {
+  fonte_id?: string | null;
+  tempo?: "edicao" | "master";
+  corte_inicio_s?: number;
+  duracao_s: number;
+  falas: EditSpeech[];
+  destaques: string[];
+  gancho?: { texto: string; fim: number } | null;
+  cta_final?: { texto: string; inicio: number } | null;
+  nomes: EditNameTag[];
+  cortes: EditCut[];
+  batidas: EditBeat[];
+  musica: { trilha_id?: string | null; ganho_db: number; silencios: [number, number][]; riser_ate: number[] };
+  cor?: { contraste: number; saturacao: number; vinheta: boolean };
+  barra_progresso?: boolean;
+  loudness?: { alvo: number; pico: number };
+}
+
+export interface EditPlanRevision {
+  revision: number;
+  plan: EditPlan;
+  actor: string;
+  actor_kind: "human" | "agent";
+  note: string | null;
+  created_at: string;
+}
+
+export interface EditSourceOption {
+  output_id: string;
+  kind: "final_mp4" | "segment_final_mp4";
+  label: string;
+  file_name: string | null;
+  duration_us: number | null;
+  current: boolean;
+  created_at: string;
+}
+
+export interface EditTrack {
+  id: string;
+  name: string;
+  original_name: string | null;
+  sha256: string;
+  size_bytes: number;
+  duration_us: number;
+  series_original: boolean;
+  origin_note: string;
+  actor: string;
+  created_at: string;
+}
+
+export interface EditReviewItem {
+  key: number;
+  title: string;
+  description: string;
+  ok: boolean | null;
+  note: string | null;
+  /** Conferência automática (itens 5 e 7); null = só no olho. */
+  auto: boolean | null;
+  auto_note: string | null;
+}
+
+export interface EditRender {
+  id: string;
+  job_id: string;
+  plan_revision: number;
+  plan: EditPlan;
+  source_output_id: string;
+  track_id: string | null;
+  track_name: string | null;
+  file_name: string;
+  sha256: string;
+  size_bytes: number;
+  duration_us: number;
+  measures: { I_LUFS?: number | null; LRA?: number | null; pico_dBTP?: number | null };
+  on_target: boolean;
+  file_ok: boolean;
+  review: EditReviewItem[];
+  review_note: string | null;
+  status: "gerado" | "pronto_para_postar";
+  status_label: string;
+  ready_blockers: string[];
+  reviewed_by: string | null;
+  reviewed_kind: "human" | "agent" | null;
+  reviewed_at: string | null;
+  actor: string;
+  created_at: string;
+}
+
+export interface EditingView {
+  project_id: string;
+  plan: EditPlanRevision | null;
+  revisions: EditPlanRevision[];
+  sources: EditSourceOption[];
+  tracks: EditTrack[];
+  renders: EditRender[];
+  problems: string[];
+  review_items: EditReviewItem[];
+  sfx: EditSfx[];
+  limits: { zoom_max: number; tremor_max: number; tremor_max_s: number };
+}
+
+export interface EditDraft {
+  plan: EditPlan;
+  notes: string[];
 }

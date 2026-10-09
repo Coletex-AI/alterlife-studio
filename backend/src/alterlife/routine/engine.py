@@ -19,6 +19,8 @@ Cada etapa consulta o estado antes de agir (retomada sem reenvio) e grava o id d
 3. ``fila`` — duração e custo pela tabela do modelo; teto de créditos (informado na chamada); uma fila aberta de
    outro pacote é conflito; cria só se não houver a desta cena;
 4. ``leitura`` — espera a leitura sem envio da extensão e confere projeto do Flow, agente, custo e configurações;
+   com outra fila ativa ou à frente (vez global, F2-29), pede a vez já (``vez``) e espera; a leitura que vale é a feita
+   na vez, conferida pelo estúdio (projeto trocado → ``projeto_flow_trocado``; caixa diferente → ``leitura_divergente``);
 5. ``inicio`` — só com a leitura conferida e sem tentativa que possa ter gasto;
 6. ``acompanhamento`` — espera do provedor; ``uncertain`` → ``verify`` da MESMA tentativa (nunca reenvio);
    ``not_located`` → exceção (ou ``allow_copy`` se a chamada permitir); falha/recusa → exceção (nada segue sozinho,
@@ -55,6 +57,10 @@ CURRENT_PACKAGE = {"pacote_pronto", "video_em_revisao", "video_provisorio", "vid
 FRAME_NAMES = {"inicio": "Quadro A", "fim": "Quadro B"}
 # Código do produto (trava no envio da fila) → código da rotina.
 API_CODES = {"start_frame_not_approved": "quadro_a_nao_aprovado"}
+# Vez global do Flow (F2-29): a fila aguardando a vez ou na vez; desfecho da vez (do estúdio) → código da rotina.
+TURN_WAIT = ("queued", "turn")
+TURN_STOPS = {"flow_project_changed": "projeto_flow_trocado", "flow_settings_differ": "leitura_divergente",
+              "left": "vez_retirada", "stopped": "fila_parada"}  # fmt: skip
 
 
 class SceneTask(BaseModel):
@@ -84,6 +90,7 @@ class RoutineConfig:
     poll_s: float = 2.0
     reading_timeout_s: float = 180.0
     run_timeout_s: float = 40 * 60.0
+    turn_timeout_s: float = 3 * 60 * 60.0  # espera da vez global (outra fila de qualquer projeto na frente)
     max_verify: int = 3
     verify_wait_s: float = 25.0
     ffmpeg: str | None = None  # None: o do PATH
@@ -475,6 +482,8 @@ class SceneRoutine:
             # Só inicia a fila pronta/pausada com o item esperando; em curso ou já terminada, só acompanha e avalia.
             if run["status"] in ("ready", "paused") and item["state"] == "waiting":
                 self._start(run, expected)
+            elif run["status"] in TURN_WAIT:  # retomada com a fila já aguardando a vez
+                self._await_turn(run["id"])
             if self._watch() == "done":
                 return
             # not_located com cópia autorizada: volta ao início com leitura nova (a mesma fila)
@@ -493,7 +502,7 @@ class SceneRoutine:
             self._exclusive_item(mine[0])
             self._save(run_id=mine[0]["id"])
             return mine[0]
-        busy = [r for r in runs if r["status"] in ("ready", "running", "paused")]
+        busy = [r for r in runs if r["status"] in ("ready", "queued", "turn", "running", "paused")]
         if busy:
             raise RoutineStop("fila_ocupada", "há outra fila aberta no projeto", run_id=busy[0]["id"],
                               export_code=busy[0].get("export_code"))  # fmt: skip
@@ -508,6 +517,18 @@ class SceneRoutine:
             raise RoutineStop("tentativa_com_gasto", "o item já tem tentativa que pode ter gasto: não reinicia sozinho",
                               run_id=run["id"])  # fmt: skip
         self._ceiling(expected["cost_credits"])
+        turn = self.api.flow_turn()
+        active = turn.get("active") or {}
+        others = [w for w in [active, *turn.get("waiting", [])] if w and w.get("run_id") != run["id"]]
+        if others:
+            # Vez global (F2-29): outra fila (de qualquer projeto) está ativa ou chegou antes. Pede a vez agora, com a
+            # confirmação de gasto; a leitura que vale é a feita na vez, conferida pelo estúdio.
+            with self.execution.step("vez", wait="vez", run_id=run["id"]) as entry:
+                queued = self.api.queue_action(run["id"], {"action": "start", "expected_revision": run["revision"],
+                                                           "confirm_spend": True, "flow_project": self.task.flow_project})  # fmt: skip
+                entry["result"] = f"pedida: {queued['status_label']}"
+            self._await_turn(run["id"])
+            return
         with self.execution.step("leitura", wait="leitura", run_id=run["id"]) as entry:
             deadline = self.monotonic() + self.config.reading_timeout_s
             while True:
@@ -516,21 +537,40 @@ class SceneRoutine:
                 seen = run.get("flow_seen") or {}
                 problems = self._reading_problems(seen, expected) if seen else ["sem leitura"]
                 if not problems:
-                    try:
-                        self.api.queue_action(run["id"], {"action": "start", "expected_revision": run["revision"],
-                                                          "confirm_spend": True, "flow_project": seen["flow_project"]})  # fmt: skip
-                        entry["result"] = "iniciada com a leitura conferida"
-                        break
-                    except ApiError as err:
-                        if err.code != "flow_not_seen":
-                            raise
-                elif seen and problems != ["sem leitura"] and seen.get("cost_credits") is not None:
+                    started = self.api.queue_action(run["id"], {"action": "start", "expected_revision": run["revision"],
+                                                                "confirm_spend": True, "flow_project": seen["flow_project"]})  # fmt: skip
+                    entry["result"] = ("iniciada com a leitura conferida" if started["status"] == "running"
+                                       else f"pedida: {started['status_label']}")  # fmt: skip
+                    break
+                if seen and problems != ["sem leitura"] and seen.get("cost_credits") is not None:
                     raise RoutineStop("leitura_divergente", "; ".join(problems), run_id=run["id"], seen=seen,
                                       expected=expected)  # fmt: skip
                 if self.monotonic() > deadline:
                     raise RoutineStop("leitura_ausente", "a extensão não leu a caixa do Flow a tempo (extensão online?)",
                                       run_id=run["id"])  # fmt: skip
                 self.sleep(self.config.poll_s)
+        if started["status"] in TURN_WAIT:  # outra fila chegou entre a leitura e o início
+            self._await_turn(run["id"])
+
+    def _await_turn(self, run_id: str) -> None:
+        """Espera a vez global; só a leitura feita na vez decide (o estúdio confere). Desfecho diferente de “começou”
+        volta ao agente com o motivo; a fila continua como o estúdio a deixou (nada é retirado da espera aqui)."""
+        with self.execution.step("vez", wait="vez", run_id=run_id) as entry:
+            deadline = self.monotonic() + self.config.turn_timeout_s
+            while True:
+                run = self.api.queue(run_id)
+                if run["status"] not in TURN_WAIT:
+                    break
+                if self.monotonic() > deadline:
+                    raise RoutineStop("vez_esgotada", "a fila não recebeu a vez a tempo (continua aguardando a vez)",
+                                      run_id=run_id, position=(run.get("turn") or {}).get("position"))  # fmt: skip
+                self.sleep(self.config.poll_s)
+            outcome = ((run.get("turn") or {}).get("outcome") or {}).get("code")
+            entry["result"] = outcome or run["status"]
+        if outcome in ("started", "followed_open_project"):
+            return
+        raise RoutineStop(TURN_STOPS.get(outcome or "", "fila_parada"), run.get("pause_reason") or f"fila {run['status']}",
+                          run_id=run_id, turn_outcome=outcome)  # fmt: skip
 
     def _reading_problems(self, seen: dict, expected: dict) -> list[str]:
         problems = []

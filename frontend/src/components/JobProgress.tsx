@@ -20,6 +20,11 @@ const PLANNED: Record<string, { step: string; label: string }[]> = {
     { step: "publish", label: "Publicar o arquivo conferido" },
     { step: "register", label: "Registrar o MP4 final (nada é aprovado)" },
   ],
+  render_edicao: [
+    { step: "prepare", label: "Conferir o plano, a fonte e a trilha (hash) e congelar" },
+    { step: "render", label: "Editar (FFmpeg: legendas, zoom, clarões, trilha, efeitos, volume)" },
+    { step: "register", label: "Registrar o MP4 editado (nada é publicado)" },
+  ],
 };
 // Os passos da análise só valem para as tarefas que analisam vídeo (e as de tipo sem passos previstos, como antes).
 const WITH_ANALYSIS = new Set(["import_url", "analyze"]);
@@ -40,6 +45,7 @@ export const KIND_LABELS: Record<string, string> = {
   analyze: "Análise do vídeo",
   render_preview: "Prévia da montagem",
   render_final: "MP4 final (720p)",
+  render_edicao: "MP4 editado (TikTok)",
 };
 
 export const STATUS_TEXT: Record<JobView["status"], string> = {

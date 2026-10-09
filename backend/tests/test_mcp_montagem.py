@@ -95,7 +95,8 @@ def test_mcp_nao_tem_ferramenta_que_renderiza_decide_ou_marca_final(agent_settin
     assert set(tools) == set(TOOL_NAMES) and "get_assembly" in tools
     assert tools["get_assembly"].annotations.read_only_hint is True
     forbidden = ("render", "decide", "final", "export_final", "mp4", "measure", "approve", "mark", "preview")
-    assert [n for n in tools if n != "export_review_package" and any(w in n for w in forbidden)] == []
+    edicao = {"export_review_package", "start_edit_render", "get_edit_render"}  # F2-28: MP4 editado, não a montagem
+    assert [n for n in tools if n not in edicao and any(w in n for w in forbidden)] == []
 
 
 def test_rotas_de_decisao_e_exportacao_registram_quem_e_o_tipo(client, db, store, tmp_path) -> None:

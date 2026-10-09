@@ -10,7 +10,9 @@
 // escolhidos aqui e o custo da tabela mostrado antes e conferido com o rótulo do Flow.
 // Reuso (04/10/2026): imagens que já estão no projeto do Flow são reusadas pelo id do anexo; a que não for localizada
 // pausa o item, sem subir nada, com as saídas (procurar de novo, escolher no Flow, cópia nova autorizada, pular).
-import { ListOrdered, Pause, Play, Square } from "lucide-react";
+// Vez global (F2-29): com outra fila ativa (de qualquer projeto), “Pedir a vez” põe esta fila aguardando, na ordem de
+// chegada; na vez, só a leitura feita na hora decide o início. “Tirar da espera” não envia nada.
+import { ListOrdered, LogOut, Pause, Play, Square } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { api, errorMessage } from "../../api/client";
 import type {
@@ -23,11 +25,13 @@ import type {
   FlowExport,
   FlowMedia,
   FlowSeen,
+  FlowTurnOverview,
   FlowSettings,
   QueueSource,
 } from "../../api/types";
 import { useToast } from "../../components/feedback";
 import { Button, Callout, cx } from "../../components/ui";
+import { who } from "../../components/FlowTurnPanel";
 import { formatSeconds, US_PER_SECOND } from "../../lib/time";
 
 const ASPECTS: FlowSettings["aspect"][] = ["9:16", "3:4", "1:1", "4:3", "16:9"];
@@ -350,18 +354,25 @@ export function AssetQueuePanel({
   }, [exports, sceneExports, capabilities, initialExportId, initialCodes, preset]);
   const [maxAttempts, setMaxAttempts] = useState(1);
   const [spend, setSpend] = useState(false);
+  const [allowCopy, setAllowCopy] = useState(false);
+  const [turn, setTurn] = useState<FlowTurnOverview | null>(null);
   const [project, setProject] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     try {
-      const [current, status] = await Promise.all([api.assetQueueCurrent(projectId), api.bridgeStatus().catch(() => null)]);
+      const [current, status, global] = await Promise.all([
+        api.assetQueueCurrent(projectId),
+        api.bridgeStatus().catch(() => null),
+        api.flowTurn().catch(() => null),
+      ]);
       setRun((before) => {
         if (before && current && delivered(before) !== delivered(current)) onChanged();
         return current;
       });
       setBridge(status);
+      setTurn(global);
     } catch {
       /* a próxima volta tenta de novo */
     }
@@ -372,7 +383,8 @@ export function AssetQueuePanel({
     return () => window.clearInterval(timer);
   }, [refresh]);
 
-  const open = run && ["ready", "running", "paused"].includes(run.status);
+  const open = run && ["ready", "queued", "turn", "running", "paused"].includes(run.status);
+  const waitingTurn = run?.status === "queued" || run?.status === "turn";
   const usable = packsFor(source, exports, sceneExports ?? []);
   const pack = usable.find((x) => x.id === exportId) ?? null;
   const isVideo = expected.mode === "Vídeo";
@@ -382,13 +394,17 @@ export function AssetQueuePanel({
   const projects = Array.from(new Set((bridge?.links ?? []).filter((l) => l.online && l.flow_project).map((l) => l.flow_project as string)));
   const seen = run?.flow_seen ?? null;
   const differs = run ? seenDifferences(run.expected, seen) : [];
+  // Outra fila (de qualquer projeto) ativa ou à frente: iniciar vira pedir a vez (a leitura desta fila virá na vez).
+  const ahead = run && turn ? [turn.active, ...turn.waiting].filter((e) => e && e.run_id !== run.id) : [];
+  const othersActive = ahead.length > 0;
 
-  async function act(work: () => Promise<AssetRunView>, done: string) {
+  async function act(work: () => Promise<AssetRunView>, done: string | ((run: AssetRunView) => string)) {
     setBusy(true);
     setError(null);
     try {
-      setRun(await work());
-      notify(done, "success");
+      const next = await work();
+      setRun(next);
+      notify(typeof done === "string" ? done : done(next), "success");
     } catch (failure) {
       setError(errorMessage(failure));
     } finally {
@@ -427,7 +443,31 @@ export function AssetQueuePanel({
                 ))}
             </Callout>
           )}
-          {open && run.status !== "running" && (
+          {waitingTurn && run.turn && (
+            <Callout
+              tone="info"
+              testId="asset-queue-turn"
+              title={
+                run.status === "queued"
+                  ? `Aguardando a vez: posição ${run.turn.position ?? "?"} de ${run.turn.waiting_total ?? "?"} (todos os projetos)`
+                  : "Na vez: a extensão lê a caixa do Flow (sem enviar)"
+              }
+            >
+              <p className="small">
+                Pedida por <strong>{who(run.turn)}</strong> às {clock(run.turn.requested_at)}, com a confirmação de gasto
+                {run.turn.flow_project ? <> · projeto do Flow escolhido <span className="mono">{run.turn.flow_project.slice(0, 8)}…</span></> : null}
+                {run.turn.allow_copy
+                  ? " · se o Flow estiver em outro projeto na vez, segue nele e sobe de novo as imagens que faltarem."
+                  : " · se o Flow estiver em outro projeto na vez (conta ou projeto trocado), a fila pausa com o motivo."}
+              </p>
+              <p className="small muted">
+                {run.status === "queued"
+                  ? "Quando a fila ativa terminar (concluída, parada ou pausada por falha), esta recebe a vez sozinha. Leitura feita antes da espera não vale."
+                  : "Só esta leitura, feita na vez, decide: confere → começa; diferente → pausa com o motivo, sem enviar nada."}
+              </p>
+            </Callout>
+          )}
+          {open && run.status !== "running" && run.status !== "queued" && (
             <div className="small" data-testid="asset-queue-seen">
               {seen ? (
                 <>
@@ -487,7 +527,7 @@ export function AssetQueuePanel({
           </ul>
           {open && (
             <div className="button-row">
-              {run.status !== "running" && (
+              {(run.status === "ready" || run.status === "paused") && (
                 <>
                   <label className="field field--inline small">
                     <span>Projeto do Flow</span>
@@ -503,11 +543,38 @@ export function AssetQueuePanel({
                     {run.expected.mode === "Vídeo" ? ` um vídeo: ${run.expected.cost_credits ?? "?"} créditos pela tabela` : ""}
                     {seen?.cost_text ? `; o Flow indica ${seen.cost_text}` : ""})
                   </label>
-                  <Button icon={Play} variant="primary" disabled={busy || !spend || !project || !seen || differs.length > 0}
-                    onClick={() => void act(() => api.assetQueueAction(run.id, { action: "start", expected_revision: run.revision, confirm_spend: true, flow_project: project }), "Fila iniciada.")}>
-                    Iniciar
+                  <label className="check small">
+                    <input type="checkbox" checked={allowCopy} onChange={(e) => setAllowCopy(e.target.checked)} /> Se na vez o Flow estiver em outro
+                    projeto (conta ou projeto trocado), seguir no projeto aberto e subir de novo as imagens que faltarem lá
+                  </label>
+                  <Button icon={Play} variant="primary" disabled={busy || !spend || !project || (!othersActive && !!seen && differs.length > 0)}
+                    onClick={() =>
+                      void act(
+                        () => api.assetQueueAction(run.id, {
+                          action: "start", expected_revision: run.revision, confirm_spend: true, flow_project: project, ...(allowCopy ? { allow_copy: true } : {}),
+                        }),
+                        (next) =>
+                          next.status === "queued"
+                            ? `Aguardando a vez (posição ${next.turn?.position ?? "?"}). Nada foi enviado; ela começa sozinha na vez dela.`
+                            : next.status === "turn"
+                              ? "Na vez: a extensão lê a caixa do Flow (sem enviar)."
+                              : "Fila iniciada.",
+                      )
+                    }>
+                    {othersActive ? "Pedir a vez" : "Iniciar"}
                   </Button>
+                  {othersActive && (
+                    <p className="small muted" data-testid="asset-queue-ahead">
+                      Outra fila do Flow está ativa ou à frente ({ahead.map((e) => `${e!.project_name}: pacote ${e!.export_code}`).join("; ")}). Esta aguarda a vez,
+                      na ordem de chegada; a leitura da caixa que vale é a feita na vez.
+                    </p>
+                  )}
                 </>
+              )}
+              {waitingTurn && (
+                <Button icon={LogOut} disabled={busy} onClick={() => void act(() => api.assetQueueAction(run.id, { action: "leave", expected_revision: run.revision }), "Saiu da espera (nada foi enviado).")}>
+                  Tirar da espera
+                </Button>
               )}
               {run.status === "running" && (
                 <Button icon={Pause} disabled={busy} onClick={() => void act(() => api.assetQueueAction(run.id, { action: "pause", expected_revision: run.revision }), "Fila pausada.")}>

@@ -104,6 +104,7 @@ from ..domain.asset_queue import (
     AssetRunAction,
     AssetRunCreate,
     AssetRunView,
+    FlowTurnOverview,
 )
 from ..domain.direction import (
     DirectionNoteCreate,
@@ -118,6 +119,28 @@ from ..domain.flow_media import FlowMediaPreferred, FlowMediaView
 from ..domain.flow_occurrences import FlowOccurrencesView
 from ..domain.story_synopsis import StorySynopsisView, SynopsisDecision, SynopsisPropose
 from ..domain.dramatic_profile import CharacterProfilesView, DramaticProfileView, ProfileDecision, ProfilePropose
+from ..domain.editing import (
+    EditDraft,
+    EditingView,
+    EditPlanSave,
+    EditRenderRequest,
+    EditRenderView,
+    EditReviewIn,
+    EditTrackView,
+)
+from ..domain.influencer import (
+    InfluencerListView,
+    InfluencerProfileView,
+    MotionKind,
+    MotionPatch,
+    MotionView,
+    PostView,
+    PostWrite,
+    ProfileSave,
+    RevisionLog,
+    Rights,
+)
+from ..domain.influencer import ProfileDecision as InfluencerDecision
 from ..domain.flow_queue import (
     AttemptEvent,
     BridgeRequestView,
@@ -242,6 +265,11 @@ from ..narrative import titles as narrative_titles
 from ..narrative.analysis_package import AnalysisPackageCreate, AnalysisPackageView
 from ..narrative import story_synopsis
 from ..library import dramatic_profiles
+from ..editing import service as editing
+from ..editing.jobs import EditingHandlers
+from ..influencer import motions as influencer_motions
+from ..influencer import posts as influencer_posts
+from ..influencer import profiles as influencer_profiles
 from ..narrative.prompt_proposals import ReadingPromptsRequest, ReadingPromptsResult
 from ..narrative.titles import TitleProposal, TitlesApply, TitlesApplyResult
 from ..pipeline import service as pipeline
@@ -318,6 +346,8 @@ _BRIDGE_FILE_PATH = re.compile(r"^/api/ponte/tentativas/[^/]+/arquivos$")
 _BRIDGE_CAPTURE_PATH = re.compile(r"^/api/ponte/inspecoes/[^/]+/captura$")
 _BRIDGE_ASSET_FILE_PATH = re.compile(r"^/api/ponte/pacotes/tentativas/[^/]+/arquivos$")
 _VOICE_UPLOAD_PATH = re.compile(r"^/api/projects/[^/]+/direction-notes/voice$")
+_MOTION_UPLOAD_PATH = re.compile(r"^/api/projects/[^/]+/influencer-motions$")
+_TRACK_UPLOAD_PATH = re.compile(r"^/api/projects/[^/]+/editing/tracks$")
 LIBRARY_SUBJECTS = {SubjectType.LIBRARY_ENTITY, SubjectType.LIBRARY_VARIANT, SubjectType.LIBRARY_REFERENCE}
 IMAGE_BODY = {
     "required": True,
@@ -401,9 +431,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     handlers = Handlers(db, store, settings, actor)
     voice = VoiceHandlers(db, store, settings)
     montage = AssemblyHandlers(db, store, settings)
+    editing_jobs = EditingHandlers(db, store, settings)
     worker = Worker(
         db,
-        {**handlers.as_dict(), **voice.as_dict(), **montage.as_dict()},
+        {**handlers.as_dict(), **voice.as_dict(), **montage.as_dict(), **editing_jobs.as_dict()},
         lease_s=60,
         poll_s=1.0,
         housekeeping=montage.housekeeping,
@@ -474,6 +505,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "name": "laboratório",
                 "description": "Acervo narrativo, evidências de referência, fichas e oficina de ideias autorais.",
             },
+            {
+                "name": "influencer",
+                "description": "Ficha do influencer, banco de movimentos e rascunho de post (sem envio, sem fila).",
+            },
+            {
+                "name": "edição",
+                "description": "Edição profissional (F2-27): plano de edição, MP4 editado para o TikTok a partir do "
+                "MP4 final e revisão de 7 itens. Nada é publicado.",
+            },
         ],
     )
     app.include_router(laboratory_router)
@@ -529,6 +569,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 limit = assembly.MAX_PACKAGE_BYTES + 64 * 1024
             elif _VOICE_UPLOAD_PATH.match(request.url.path):
                 limit = direction.MAX_VOICE_BYTES + 64 * 1024
+            elif _MOTION_UPLOAD_PATH.match(request.url.path):
+                limit = influencer_motions.MAX_MOTION_BYTES
+            elif _TRACK_UPLOAD_PATH.match(request.url.path):
+                limit = editing.MAX_TRACK_BYTES
             else:
                 limit = MAX_JSON_BODY_BYTES
             if length is not None and length.isdigit() and int(length) > limit:
@@ -1052,6 +1096,273 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )  # fmt: skip
     def list_dramatic_profiles(project_id: str) -> CharacterProfilesView:
         return dramatic_profiles.project_profiles(db, project_id)
+
+    # ------------------------------------------------------------ influencer (F2-26, MVP1: sem envio nem fila)
+
+    @app.get(
+        "/api/projects/{project_id}/influencers", tags=["influencer"], response_model=InfluencerListView,
+        operation_id="list_influencers", responses=ERRORS,
+        summary="Influencers do projeto (personagens com ficha) e os personagens que ainda podem ganhar ficha",
+    )  # fmt: skip
+    def list_influencers(project_id: str) -> InfluencerListView:
+        return influencer_posts.list_influencers(db, store, project_id)
+
+    @app.get(
+        "/api/library/entities/{entity_id}/influencer", tags=["influencer"], response_model=InfluencerProfileView,
+        operation_id="get_influencer_profile", responses=ERRORS,
+        summary="Ficha de influencer do personagem: revisões, a que vale, opções da Biblioteca e o que mudou",
+    )  # fmt: skip
+    def get_influencer_profile(entity_id: str) -> InfluencerProfileView:
+        return influencer_profiles.profile_view(db, store, entity_id)
+
+    @app.post(
+        "/api/library/entities/{entity_id}/influencer", tags=["influencer"], response_model=InfluencerProfileView,
+        status_code=201, operation_id="save_influencer_profile", responses=ERRORS,
+        summary="Grava uma revisão nova da ficha em rascunho; recusa se a Biblioteca lida (sources_read) mudou",
+    )  # fmt: skip
+    def save_influencer_profile(entity_id: str, body: ProfileSave) -> InfluencerProfileView:
+        return influencer_profiles.save_profile(db, store, entity_id, body, actor, settings.reviewer_kind)
+
+    @app.post(
+        "/api/library/entities/{entity_id}/influencer/decision", tags=["influencer"],
+        response_model=InfluencerProfileView, operation_id="decide_influencer_profile", responses=ERRORS,
+        summary="Aprova ou recusa a revisão mais nova (aprovar exige fontes iguais e aprovadas e os campos essenciais)",
+    )  # fmt: skip
+    def decide_influencer_profile(entity_id: str, body: InfluencerDecision) -> InfluencerProfileView:
+        return influencer_profiles.decide_profile(db, store, entity_id, body, actor, settings.reviewer_kind)
+
+    @app.get(
+        "/api/projects/{project_id}/influencer-motions", tags=["influencer"], response_model=list[MotionView],
+        operation_id="list_influencer_motions", responses=ERRORS, summary="Banco de movimentos (drivers) do projeto",
+    )  # fmt: skip
+    def list_influencer_motions(project_id: str) -> list[MotionView]:
+        return influencer_motions.list_motions(db, project_id)
+
+    @app.post(
+        "/api/projects/{project_id}/influencer-motions", tags=["influencer"], response_model=MotionView,
+        status_code=201, operation_id="import_influencer_motion",
+        responses={**ERRORS, 413: {"model": ErrorResponse}, 502: {"model": ErrorResponse},
+                   503: {"model": ErrorResponse}},
+        summary="Importa um vídeo curto local de dança ou gesto, com origem e direitos; prepara trecho, miniatura e "
+        "folha (FFmpeg)",
+        openapi_extra={"requestBody": {
+            "required": True, "description": "Bytes do vídeo, como estão. O navegador nunca envia um caminho.",
+            "content": {"application/octet-stream": {"schema": {"type": "string", "format": "binary"}}},
+        }},
+    )  # fmt: skip
+    async def import_influencer_motion(
+        project_id: str,
+        request: Request,
+        titulo: Annotated[str, Query(min_length=1, max_length=120)],
+        tipo: MotionKind,
+        direitos: Rights,
+        arquivo: Annotated[str, Query(max_length=255)] = "movimento.mp4",
+        origem: Annotated[str, Query(max_length=1000)] = "",
+        quem: Annotated[str, Query(max_length=300)] = "",
+        licenca: Annotated[str, Query(max_length=1000)] = "",
+    ) -> MotionView:
+        tmp = settings.data_dir / "tmp"
+        tmp.mkdir(parents=True, exist_ok=True)
+        part = tmp / f"movimento-{uuid.uuid4()}.part"
+        size = 0
+        try:
+            with part.open("wb") as out:
+                async for chunk in request.stream():
+                    size += len(chunk)
+                    if size > influencer_motions.MAX_MOTION_BYTES:
+                        raise PayloadTooLarge("O vídeo passa do limite de 300 MB do banco de movimentos.")
+                    out.write(chunk)
+            if size == 0:
+                raise ImportRejected("O arquivo enviado está vazio.")
+            return await run_in_threadpool(
+                influencer_motions.import_motion, db, store, settings, project_id, part, original_name=arquivo,
+                title=titulo, kind=tipo, rights=direitos, origin=origem, performer=quem, rights_note=licenca,
+                actor=actor,
+            )  # fmt: skip
+        finally:
+            part.unlink(missing_ok=True)
+
+    @app.get(
+        "/api/influencer-motions/{motion_id}", tags=["influencer"], response_model=MotionView,
+        operation_id="get_influencer_motion", responses=ERRORS,
+    )  # fmt: skip
+    def get_influencer_motion(motion_id: str) -> MotionView:
+        return influencer_motions.get_motion(db, motion_id)
+
+    @app.patch(
+        "/api/influencer-motions/{motion_id}", tags=["influencer"], response_model=MotionView,
+        operation_id="update_influencer_motion", responses={**ERRORS, 502: {"model": ErrorResponse}},
+        summary="Revisão nova do movimento (trecho, direitos, conferência); trecho ou áudio novos refazem os derivados",
+    )  # fmt: skip
+    async def update_influencer_motion(motion_id: str, body: MotionPatch) -> MotionView:
+        return await run_in_threadpool(
+            influencer_motions.update_motion, db, store, settings, motion_id, body, actor
+        )
+
+    @app.get(
+        "/api/influencer-motions/{motion_id}/revisions", tags=["influencer"], response_model=list[RevisionLog],
+        operation_id="list_influencer_motion_revisions", responses=ERRORS,
+    )  # fmt: skip
+    def influencer_motion_revisions(motion_id: str) -> list[RevisionLog]:
+        return influencer_motions.motion_revisions(db, motion_id)
+
+    @app.head("/api/influencer-motions/{motion_id}/files/{which}", include_in_schema=False)
+    @app.get(
+        "/api/influencer-motions/{motion_id}/files/{which}", tags=["influencer"],
+        operation_id="get_influencer_motion_file", responses=ERRORS,
+        summary="Original, trecho, miniatura ou folha (os derivados são os da revisão atual)",
+    )  # fmt: skip
+    def influencer_motion_file(motion_id: str, which: str) -> FileResponse:
+        path, mime = influencer_motions.motion_file(db, store, motion_id, which)
+        return FileResponse(path, media_type=mime, headers={"Cache-Control": "private, max-age=0, must-revalidate"})
+
+    @app.get(
+        "/api/projects/{project_id}/influencer-posts", tags=["influencer"], response_model=list[PostView],
+        operation_id="list_influencer_posts", responses=ERRORS,
+        summary="Rascunhos de post (sem envio): cada um com as pendências das entradas",
+    )  # fmt: skip
+    def list_influencer_posts(project_id: str) -> list[PostView]:
+        return influencer_posts.list_posts(db, store, project_id)
+
+    @app.post(
+        "/api/projects/{project_id}/influencer-posts", tags=["influencer"], response_model=PostView,
+        status_code=201, operation_id="create_influencer_post", responses=ERRORS,
+        summary="Cria um rascunho de post (ficha aprovada; movimento usável, nunca “só pesquisa”). Não envia",
+    )  # fmt: skip
+    def create_influencer_post(project_id: str, body: PostWrite) -> PostView:
+        return influencer_posts.save_post(db, store, project_id, None, body, actor)
+
+    @app.put(
+        "/api/projects/{project_id}/influencer-posts/{post_id}", tags=["influencer"], response_model=PostView,
+        operation_id="update_influencer_post", responses=ERRORS,
+        summary="Grava uma revisão nova do rascunho de post. Não envia",
+    )  # fmt: skip
+    def update_influencer_post(project_id: str, post_id: str, body: PostWrite) -> PostView:
+        return influencer_posts.save_post(db, store, project_id, post_id, body, actor)
+
+    @app.get(
+        "/api/influencer-posts/{post_id}/revisions", tags=["influencer"], response_model=list[RevisionLog],
+        operation_id="list_influencer_post_revisions", responses=ERRORS,
+    )  # fmt: skip
+    def influencer_post_revisions(post_id: str) -> list[RevisionLog]:
+        return influencer_posts.post_revisions(db, post_id)
+
+    @app.get(
+        "/api/influencer-posts/{post_id}/package.zip", tags=["influencer"],
+        operation_id="download_influencer_post_package", responses=ERRORS,
+        summary="Pacote de entrada rastreável (manifesto, imagens, trecho, roteiro) para uso manual; só de post pronto",
+    )  # fmt: skip
+    def influencer_post_package(post_id: str) -> FileResponse:
+        path, name = influencer_posts.build_package(db, store, post_id, settings.data_dir / "tmp", actor)
+        return FileResponse(
+            path, media_type="application/zip", filename=name, background=BackgroundTask(path.unlink, missing_ok=True)
+        )
+
+    # ------------------------------------------------------------ edição profissional (F2-27: nada é publicado)
+
+    @app.get(
+        "/api/projects/{project_id}/editing", tags=["edição"], response_model=EditingView,
+        operation_id="get_editing", responses=ERRORS,
+        summary="Plano de edição (revisões), MP4 finais de origem, trilhas, MP4 editados com a revisão e o que falta",
+    )  # fmt: skip
+    def get_editing(project_id: str) -> EditingView:
+        return editing.editing_view(db, store, project_id)
+
+    @app.get(
+        "/api/projects/{project_id}/editing/draft", tags=["edição"], response_model=EditDraft,
+        operation_id="draft_edit_plan", responses=ERRORS,
+        summary="Rascunho automático do plano (falas, clarões nas trocas de cenário, etiquetas, gancho, batidas e "
+        "revelação). Não grava: ajuste e salve com save_edit_plan",
+    )  # fmt: skip
+    def draft_edit_plan(project_id: str, fonte: Annotated[str | None, Query(max_length=80)] = None) -> EditDraft:
+        return editing.draft_plan(db, store, project_id, fonte)
+
+    @app.put(
+        "/api/projects/{project_id}/editing/plan", tags=["edição"], response_model=EditingView,
+        operation_id="save_edit_plan", responses=ERRORS,
+        summary="Grava uma revisão nova do plano (os mesmos campos do PLANO do editor_pro.py; fonte_id e "
+        "musica.trilha_id no lugar de caminhos). Recusa se a revisão vista não é a mais nova",
+    )  # fmt: skip
+    def save_edit_plan(project_id: str, body: EditPlanSave) -> EditingView:
+        return editing.save_plan(db, store, project_id, body, actor, settings.reviewer_kind)
+
+    @app.post(
+        "/api/projects/{project_id}/editing/tracks", tags=["edição"], response_model=EditTrackView,
+        status_code=201, operation_id="import_edit_track",
+        responses={**ERRORS, 413: {"model": ErrorResponse}, 503: {"model": ErrorResponse}},
+        summary="Envia uma trilha local (áudio), com a origem; a marcada como original da série é a padrão do rascunho",
+        openapi_extra={"requestBody": {
+            "required": True, "description": "Bytes do áudio, como estão. O navegador nunca envia um caminho.",
+            "content": {"application/octet-stream": {"schema": {"type": "string", "format": "binary"}}},
+        }},
+    )  # fmt: skip
+    async def import_edit_track(
+        project_id: str,
+        request: Request,
+        nome: Annotated[str, Query(min_length=1, max_length=120)],
+        origem: Annotated[str, Query(min_length=1, max_length=500)],
+        serie: bool = False,
+        arquivo: Annotated[str, Query(max_length=255)] = "trilha.wav",
+    ) -> EditTrackView:
+        tmp = settings.data_dir / "tmp"
+        tmp.mkdir(parents=True, exist_ok=True)
+        part = tmp / f"trilha-{uuid.uuid4()}.part"
+        size = 0
+        try:
+            with part.open("wb") as out:
+                async for chunk in request.stream():
+                    size += len(chunk)
+                    if size > editing.MAX_TRACK_BYTES:
+                        raise PayloadTooLarge("A trilha passa do limite de 200 MB.")
+                    out.write(chunk)
+            if size == 0:
+                raise ImportRejected("O arquivo enviado está vazio.")
+            return await run_in_threadpool(
+                editing.import_track, db, store, settings, project_id, part, original_name=arquivo, name=nome,
+                origin_note=origem, series_original=serie, actor=actor,
+            )  # fmt: skip
+        finally:
+            part.unlink(missing_ok=True)
+
+    @app.head("/api/edit-tracks/{track_id}/file", include_in_schema=False)
+    @app.get("/api/edit-tracks/{track_id}/file", tags=["edição"], operation_id="get_edit_track_file", responses=ERRORS)
+    def edit_track_file(track_id: str) -> FileResponse:
+        path = editing.track_file(db, store, track_id)
+        return FileResponse(path, media_type=mimetypes.guess_type(path.name)[0] or "application/octet-stream")
+
+    @app.post(
+        "/api/projects/{project_id}/editing/renders", tags=["edição"], response_model=PreviewStarted,
+        status_code=202, operation_id="start_edit_render", responses=ERRORS,
+        summary="Gera o MP4 editado da revisão do plano vista (tarefa render_edicao). Nada é publicado",
+    )  # fmt: skip
+    def start_edit_render(project_id: str, body: EditRenderRequest) -> PreviewStarted:
+        return editing.start_render(db, store, project_id, body, actor, settings.reviewer_kind)
+
+    @app.get(
+        "/api/edit-renders/{render_id}", tags=["edição"], response_model=EditRenderView,
+        operation_id="get_edit_render", responses=ERRORS,
+    )  # fmt: skip
+    def get_edit_render(render_id: str) -> EditRenderView:
+        return editing.get_render(db, store, render_id)
+
+    @app.post(
+        "/api/edit-renders/{render_id}/review", tags=["edição"], response_model=EditRenderView,
+        operation_id="review_edit_render", responses=ERRORS,
+        summary="Grava os ✔/✘ dos 7 itens (skill, seção 6); ready=true marca “pronto para postar” (só com os 7 ✔)",
+    )  # fmt: skip
+    def review_edit_render(render_id: str, body: EditReviewIn) -> EditRenderView:
+        return editing.review_render(db, store, render_id, body, actor, settings.reviewer_kind)
+
+    @app.head("/api/edit-renders/{render_id}/files/{which}", include_in_schema=False)
+    @app.get(
+        "/api/edit-renders/{render_id}/files/{which}", tags=["edição"], operation_id="get_edit_render_file",
+        responses=ERRORS, summary="video (MP4 editado), folha (1 quadro/s), folha-inicio (0–3 s) ou legendas (ASS)",
+    )  # fmt: skip
+    def edit_render_file(render_id: str, which: str, download: bool = False) -> FileResponse:
+        path, mime, name = editing.render_file(db, store, render_id, which)
+        if download:
+            return FileResponse(path, media_type=mime, filename=name)
+        return FileResponse(path, media_type=mime, headers={"Cache-Control": "private, max-age=0, must-revalidate"})
 
     @app.post(
         "/api/library/entities/{entity_id}/variants",
@@ -2565,13 +2876,22 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def asset_queue_get(run_id: str) -> AssetRunView:
         return asset_queue.get_run(db, run_id)
 
+    @app.get(
+        "/api/flow-vez", tags=["fila de pacotes"], response_model=FlowTurnOverview, operation_id="flow_turn",
+        responses=ERRORS,
+        summary="Vez global do Flow: a fila ativa agora (de qualquer projeto) e as que aguardam, com posição e quem pediu",
+    )  # fmt: skip
+    def flow_turn() -> FlowTurnOverview:
+        return asset_queue.turn_overview(db)
+
     @app.post(
         "/api/filas-pacote/{run_id}/acao", tags=["fila de pacotes"], response_model=AssetRunView,
         operation_id="asset_queue_action", responses=ERRORS,
-        summary="Iniciar (com confirmação de gasto e projeto do Flow), pausar ou parar",
+        summary="Iniciar (com confirmação de gasto e projeto do Flow; com outra fila ativa, aguarda a vez), pausar, "
+        "parar ou sair da espera",
     )  # fmt: skip
     def asset_queue_action(run_id: str, body: AssetRunAction) -> AssetRunView:
-        return asset_queue.run_action(db, store, run_id, body, actor)
+        return asset_queue.run_action(db, store, run_id, body, actor, settings.reviewer_kind)
 
     @app.post(
         "/api/filas-pacote/{run_id}/itens/{item_id}/acao", tags=["fila de pacotes"], response_model=AssetRunView,

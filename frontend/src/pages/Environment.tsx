@@ -3,6 +3,7 @@ import { useState, type ReactNode } from "react";
 import { api, errorMessage } from "../api/client";
 import type { ProfileModel, ToolReport } from "../api/types";
 import { megabytes } from "../lib/analysis";
+import { FlowTurnPanel } from "../components/FlowTurnPanel";
 import { Button, Callout, cx } from "../components/ui";
 import { useResource } from "../lib/useResource";
 
@@ -226,6 +227,8 @@ export function Environment() {
           <p>{errorMessage(diagnostics.error)}</p>
         </Callout>
       ) : null}
+
+      <FlowTurnPanel />
 
       {data && (
         <div className="env-grid">

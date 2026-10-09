@@ -21,6 +21,13 @@ Garantias:
   resultado novo. Recusa, cota, falha ou alerta: pausa, sem reenviar.
 - Importação equivocada (resultado que repete um anterior): “procurar o resultado” (``search_result``) só procura o
   envio já aceito, sem nova tentativa nem envio; o candidato antigo fica no histórico e fora da procura.
+- Vez global do Flow (F2-29): uma fila ativa por vez, entre TODOS os projetos (a extensão é uma só, numa aba só).
+  Iniciar com outra fila ativa (em andamento, na vez, ou com envio sem resultado confirmado) — ou sem a leitura de agora
+  — põe a fila em “aguardando a vez”, na ordem de chegada, com quem pediu. Quando a ativa termina (concluída, parada,
+  pausada por falha ou pela pessoa), a próxima recebe a vez: a extensão lê a caixa SEM enviar e só essa leitura, feita
+  na vez, decide: confere → começa com a confirmação de gasto dada ao pedir; projeto do Flow trocado (conta ou projeto)
+  → pausa com o motivo, ou, com ``allow_copy``, segue no projeto aberto (as imagens que faltam lá sobem de novo);
+  caixa diferente → pausa com o motivo. Sair da espera (``leave``) não envia nada.
 """
 
 from __future__ import annotations
@@ -42,6 +49,7 @@ from ..domain.asset_queue import (
     ASSET_IN_FLIGHT,
     ASSET_PRE_SEND,
     ASSET_RUN_LABELS,
+    ASSET_TURN_STATES,
     AssetAttemptView,
     AssetBridgeReference,
     AssetBridgeTask,
@@ -61,7 +69,11 @@ from ..domain.asset_queue import (
     AssetRunCreate,
     AssetRunItemView,
     AssetRunView,
+    AssetTurnOutcome,
+    AssetTurnView,
     FlowSettings,
+    FlowTurnEntry,
+    FlowTurnOverview,
     KnownMedia,
 )
 from ..domain.errors import InvalidOperation, NotFound, RevisionConflict
@@ -69,6 +81,7 @@ from ..domain.flow_capabilities import video_model
 from ..domain.flow_media import FlowMediaView
 from ..library.asset_prompts import import_asset_result
 from ..library.images import inspect_image
+from ..request_agent import current_agent
 from ..storage.database import Database, dumps, utc_now
 from ..storage.history import record_history
 from ..storage.media import MediaStore
@@ -481,7 +494,7 @@ def _run_view(conn: sqlite3.Connection, run: sqlite3.Row) -> AssetRunView:
         max_attempts=run["max_attempts"], expected=FlowSettings(**json.loads(run["expected_settings_json"])),
         flow_seen=json.loads(run["flow_seen_json"]) if run["flow_seen_json"] else None,
         flow_seen_at=run["flow_seen_at"], flow_project=run["flow_project"], revision=run["revision"], items=items,
-        created_at=run["created_at"], updated_at=run["updated_at"],
+        created_at=run["created_at"], updated_at=run["updated_at"], turn=_turn_view(conn, run),
     )  # fmt: skip
 
 
@@ -509,21 +522,223 @@ def list_runs(db: Database, project_id: str, limit: int = 20) -> list[AssetRunVi
         return [_run_view(conn, row) for row in rows]
 
 
+# ------------------------------------------------------------------ vez global do Flow (F2-29)
+
+
+def _turn(run: sqlite3.Row) -> dict:
+    return json.loads(run["turn_json"]) if run["turn_json"] else {}
+
+
+def _waiting_runs(conn: sqlite3.Connection) -> list[sqlite3.Row]:
+    """As filas aguardando a vez, na ordem de chegada (de todos os projetos)."""
+    return conn.execute(
+        "SELECT * FROM asset_runs WHERE status = 'queued' ORDER BY turn_requested_at, rowid"
+    ).fetchall()
+
+
+def _in_flight_run(conn: sqlite3.Connection) -> sqlite3.Row | None:
+    return conn.execute(
+        "SELECT r.* FROM asset_attempts a JOIN asset_run_items i ON i.id = a.run_item_id JOIN asset_runs r "
+        "ON r.id = i.run_id WHERE a.state IN ('sending', 'sent', 'generating', 'retrieving', 'importing') "
+        "ORDER BY a.created_at LIMIT 1"
+    ).fetchone()
+
+
+def _holder(conn: sqlite3.Connection) -> sqlite3.Row | None:
+    """A fila que tem a vez agora: na vez ou em andamento; senão, a de um envio ainda sem resultado confirmado (a
+    extensão procura esse resultado antes de qualquer outra coisa, então a vez não passa)."""
+    row = conn.execute(
+        "SELECT * FROM asset_runs WHERE status IN ('turn', 'running') ORDER BY updated_at LIMIT 1"
+    ).fetchone()
+    return row if row is not None else _in_flight_run(conn)
+
+
+def _turn_view(conn: sqlite3.Connection, run: sqlite3.Row) -> AssetTurnView | None:
+    turn = _turn(run)
+    if not turn:
+        return None
+    position = total = None
+    if run["status"] == "queued":
+        queue = [r["id"] for r in _waiting_runs(conn)]
+        position, total = queue.index(run["id"]) + 1, len(queue)
+    outcome = turn.get("outcome")
+    return AssetTurnView(
+        waiting=run["status"] == "queued", position=position, waiting_total=total,
+        requested_at=turn["requested_at"], requested_by=turn["requested_by"], requested_kind=turn["requested_kind"],
+        allow_copy=bool(turn.get("allow_copy")), flow_project=turn.get("flow_project"),
+        granted_at=turn.get("granted_at"), outcome=AssetTurnOutcome(**outcome) if outcome else None,
+    )  # fmt: skip
+
+
+def _turn_request(actor: str, actor_kind: str, flow_project: str, allow_copy: bool, now: str) -> dict:
+    """Quem pede a vez: o agente do pedido (cabeçalho X-Alterlife-Agente, ou a instância de agente) ou a pessoa."""
+    agent = current_agent()
+    kind = "agent" if actor_kind == "agent" or agent else "human"
+    return {
+        "requested_at": now, "requested_by": agent or actor, "requested_kind": kind, "actor": actor, "agent": agent,
+        "confirm_spend_at": now, "flow_project": flow_project, "allow_copy": allow_copy,
+    }  # fmt: skip
+
+
+def _who(turn: dict) -> str:
+    return f"{turn['requested_by']} ({'agente' if turn['requested_kind'] == 'agent' else 'pessoa'})"
+
+
+def _end_turn(conn: sqlite3.Connection, run: sqlite3.Row, status: str, reason: str, code: str, now: str) -> None:
+    """A fila sai da espera ou da vez sem começar (nada enviado); o desfecho fica no pedido."""
+    turn = _turn(run)
+    turn["outcome"] = {"code": code, "message": reason, "at": now}
+    conn.execute(
+        "UPDATE asset_runs SET status = ?, pause_reason = ?, turn_json = ?, revision = revision + 1, updated_at = ? "
+        "WHERE id = ?",
+        (status, reason, dumps(turn), now, run["id"]),
+    )
+
+
+def _grant_turn(conn: sqlite3.Connection, now: str) -> None:
+    """Ninguém com a vez e alguém esperando: a primeira da fila recebe a vez (ainda nada é enviado)."""
+    if _holder(conn) is not None:
+        return
+    waiting = _waiting_runs(conn)
+    if not waiting:
+        return
+    run = waiting[0]
+    turn = _turn(run)
+    turn["granted_at"] = now
+    conn.execute(
+        "UPDATE asset_runs SET status = 'turn', pause_reason = NULL, turn_json = ?, revision = revision + 1, "
+        "updated_at = ? WHERE id = ?",
+        (dumps(turn), now, run["id"]),
+    )
+    record_history(
+        conn, run["project_id"], "asset_run_turn",
+        f"Chegou a vez da fila do pacote {_export_code(conn, run)} (pedida por {_who(turn)} em "
+        f"{turn['requested_at']}). A extensão lê a caixa do Flow agora, sem enviar; só essa leitura decide o início.",
+        ACTOR, subject_type="asset_run", subject_id=run["id"], now=now,
+    )  # fmt: skip
+
+
+def _begin(conn: sqlite3.Connection, run: sqlite3.Row, flow_project: str, seen: dict, now: str) -> str:
+    """A fila começa (pode gastar) no projeto do Flow dado. Item que parou sem gasto possível (erro antes do envio,
+    descartado, não aceito pelo Flow) volta à fila: iniciar de novo é tentar de novo, sem precisar de outra fila."""
+    conn.execute("UPDATE asset_runs SET flow_project = ? WHERE id = ?", (flow_project, run["id"]))
+    requeued = []
+    for it in conn.execute(
+        "SELECT * FROM asset_run_items WHERE run_id = ? AND state = 'finished' ORDER BY position", (run["id"],)
+    ).fetchall():
+        last = conn.execute(
+            "SELECT state, may_have_spent FROM asset_attempts WHERE run_item_id = ? ORDER BY number DESC LIMIT 1",
+            (it["id"],),
+        ).fetchone()
+        if last is not None and not last["may_have_spent"] and last["state"] in RETRY_FREE:
+            conn.execute("UPDATE asset_run_items SET state = 'retry' WHERE id = ?", (it["id"],))
+            requeued.append(it["item_code"])
+    _set_run(conn, run, "running", None, now)
+    cost = seen.get("cost_text") or "custo não indicado pelo Flow"
+    text = (f"Fila do pacote iniciada: a extensão pode enviar ao projeto do Flow {flow_project} "
+            f"(gasta créditos; o Flow indicava: {cost}).")  # fmt: skip
+    if requeued:
+        text += f" De volta à fila (pararam antes do envio, nada gasto): {', '.join(requeued)}."
+    return text
+
+
+def _decide_turn(conn: sqlite3.Connection, run_id: str, now: str) -> None:
+    """A leitura sem envio feita NA VEZ decide: começa, segue no projeto aberto (``allow_copy``) ou pausa com o
+    motivo. Leitura sem configurações ou sem projeto do Flow aberto não decide (a extensão lê de novo)."""
+    run = _run_row(conn, run_id)
+    seen = json.loads(run["flow_seen_json"]) if run["flow_seen_json"] else {}
+    open_project = seen.get("flow_project")
+    if not seen.get("settings") or not open_project:
+        return
+    turn = _turn(run)
+    chosen = run["flow_project"] or turn.get("flow_project")
+    code = _export_code(conn, run)
+    followed = open_project != chosen
+    if followed and not turn.get("allow_copy"):
+        reason = (f"Na vez, a extensão estava no projeto do Flow {open_project}, não no escolhido ao iniciar "
+                  f"({chosen}): a conta ou o projeto do Flow mudou. Nada foi enviado. Abra o projeto {chosen} e "
+                  "inicie de novo, ou inicie com “seguir no projeto aberto” (as imagens que faltarem lá sobem de "
+                  "novo).")  # fmt: skip
+        _end_turn(conn, run, "paused", reason, "flow_project_changed", now)
+        record_history(conn, run["project_id"], "asset_run_turn_refused", f"Fila do pacote {code}: {reason}", ACTOR,
+                       subject_type="asset_run", subject_id=run_id, now=now)  # fmt: skip
+        return
+    differences = settings_differences(_expected(run), seen.get("settings"), seen.get("agent_on"),
+                                       seen.get("cost_credits"))  # fmt: skip
+    if differences:
+        reason = ("Na vez, a caixa do Flow não conferiu com a fila: " + "; ".join(differences)
+                  + ". Nada foi enviado. Ajuste no Flow e inicie de novo.")  # fmt: skip
+        _end_turn(conn, run, "paused", reason, "flow_settings_differ", now)
+        record_history(conn, run["project_id"], "asset_run_turn_refused", f"Fila do pacote {code}: {reason}", ACTOR,
+                       subject_type="asset_run", subject_id=run_id, now=now)  # fmt: skip
+        return
+    text = _begin(conn, run, open_project, seen, now)
+    if followed:
+        outcome = ("followed_open_project", f"Começou na vez no projeto do Flow aberto {open_project} (escolhido: "
+                   f"{chosen}), com “seguir no projeto aberto”: as imagens que faltarem lá sobem de novo.")  # fmt: skip
+    else:
+        outcome = ("started", "Começou na vez, com a leitura feita na vez.")
+    turn["outcome"] = {"code": outcome[0], "message": outcome[1], "at": now}
+    conn.execute("UPDATE asset_runs SET turn_json = ? WHERE id = ?", (dumps(turn), run_id))
+    record_history(
+        conn, run["project_id"], "asset_run_start",
+        f"{outcome[1]} {text} Confirmação de gasto dada por {_who(turn)} ao pedir a vez ({turn['requested_at']}).",
+        turn.get("actor") or ACTOR, subject_type="asset_run", subject_id=run_id, now=now,
+    )  # fmt: skip
+
+
+def _turn_entry(conn: sqlite3.Connection, run: sqlite3.Row, position: int | None) -> FlowTurnEntry:
+    turn = _turn(run)
+    name = conn.execute("SELECT name FROM projects WHERE id = ?", (run["project_id"],)).fetchone()
+    in_flight = conn.execute(
+        "SELECT 1 FROM asset_attempts a JOIN asset_run_items i ON i.id = a.run_item_id WHERE i.run_id = ? AND "
+        "a.state IN ('sending', 'sent', 'generating', 'retrieving', 'importing') LIMIT 1",
+        (run["id"],),
+    ).fetchone()
+    return FlowTurnEntry(
+        run_id=run["id"], project_id=run["project_id"], project_name=name["name"] if name else run["project_id"],
+        export_code=_export_code(conn, run), source=run["source"], source_label=SOURCE_LABELS[run["source"]],
+        status=run["status"], status_label=ASSET_RUN_LABELS[run["status"]], revision=run["revision"],
+        position=position, requested_at=turn.get("requested_at"), requested_by=turn.get("requested_by"),
+        requested_kind=turn.get("requested_kind"), granted_at=turn.get("granted_at"),
+        flow_project=run["flow_project"] or turn.get("flow_project"), allow_copy=bool(turn.get("allow_copy")),
+        in_flight=in_flight is not None,
+    )  # fmt: skip
+
+
+def turn_overview(db: Database) -> FlowTurnOverview:
+    """A vez global do Flow: a fila ativa agora e as que aguardam, com a posição, o projeto e quem pediu."""
+    with db.read() as conn:
+        holder = _holder(conn)
+        note = None
+        if holder is not None and holder["status"] == "turn":
+            note = "Na vez: a extensão lê a caixa do Flow (sem enviar) para decidir o início."
+        elif holder is not None and holder["status"] != "running":
+            note = "Envio sem resultado confirmado: a extensão procura esse resultado antes de passar a vez."
+        return FlowTurnOverview(
+            active=_turn_entry(conn, holder, None) if holder is not None else None, active_note=note,
+            waiting=[_turn_entry(conn, r, n) for n, r in enumerate(_waiting_runs(conn), start=1)],
+        )  # fmt: skip
+
+
 # ------------------------------------------------------------------ ações da pessoa
 
 
 def create_run(
     db: Database, store: MediaStore, project_id: str, data: AssetRunCreate, actor: str
 ) -> AssetRunView:
-    """Confere cada item e cria a fila — pronta, sem enviar nada."""
+    """Confere cada item e cria a fila — pronta, sem enviar nada. Outros projetos podem ter fila aberta (a vez global
+    serializa o envio); no mesmo projeto, uma fila aberta por vez."""
     with db.read() as conn:
         busy = conn.execute(
-            "SELECT 1 FROM asset_runs WHERE status IN ('ready', 'running', 'paused') UNION ALL "
-            "SELECT 1 FROM flow_runs WHERE status IN ('ready', 'running', 'paused') LIMIT 1"
+            "SELECT 1 FROM asset_runs WHERE project_id = ? AND status IN ('ready', 'queued', 'turn', 'running', "
+            "'paused') UNION ALL SELECT 1 FROM flow_runs WHERE status IN ('ready', 'running', 'paused') LIMIT 1",
+            (project_id,),
         ).fetchone()
     if busy:
         raise InvalidOperation(
-            "Já existe uma fila aberta (de pacote ou de cenas). Termine ou pare a fila atual antes de criar outra.",
+            "Este projeto já tem uma fila aberta (ou há uma fila de cenas antiga aberta). Termine ou pare a fila atual "
+            "antes de criar outra. Filas de outros projetos não impedem: elas esperam a vez.",
             code="run_active",
         )
     expected = data.expected
@@ -651,7 +866,9 @@ def _sendable(conn: sqlite3.Connection, run_id: str) -> list[str]:
     return codes
 
 
-def run_action(db: Database, store: MediaStore, run_id: str, data: AssetRunAction, actor: str) -> AssetRunView:
+def run_action(
+    db: Database, store: MediaStore, run_id: str, data: AssetRunAction, actor: str, actor_kind: str = "human"
+) -> AssetRunView:
     if data.action == "start":
         # F2-24: iniciar (ou retomar a fila pausada) não segue com quadro anexado que deixou de estar aprovado.
         with db.read() as conn:
@@ -680,18 +897,40 @@ def run_action(db: Database, store: MediaStore, run_id: str, data: AssetRunActio
                 raise InvalidOperation(
                     "Escolha o projeto do Flow antes de iniciar.", code="flow_project_required"
                 )
+            chosen = data.flow_project.strip()
+            request = _turn_request(actor, actor_kind, chosen, data.allow_copy, now)
+            holder = _holder(conn)
+            other = holder if holder is not None and holder["id"] != run_id else None
+            ahead = _waiting_runs(conn)
             seen = json.loads(run["flow_seen_json"]) if run["flow_seen_json"] else None
             seen_at = _parse(run["flow_seen_at"])
-            if not seen or seen_at is None or _parse(now) - seen_at > PROBE_MAX_AGE:
-                raise InvalidOperation(
-                    "O estúdio ainda não leu a caixa do Flow agora há pouco (modelo e custo). Abra o projeto do Flow com "
-                    "a extensão ligada (escuta da fila ativa) e espere a leitura aparecer aqui.",
-                    code="flow_not_seen",
+            fresh = bool(seen) and seen_at is not None and _parse(now) - seen_at <= PROBE_MAX_AGE
+            if other is not None or ahead or not fresh:
+                # Vez global: espera na ordem de chegada; a leitura que vale é a feita na vez (a de agora não serve).
+                conn.execute(
+                    "UPDATE asset_runs SET status = 'queued', pause_reason = NULL, flow_project = ?, "
+                    "turn_requested_at = ?, turn_json = ?, revision = revision + 1, updated_at = ? WHERE id = ?",
+                    (chosen, now, dumps(request), now, run_id),
                 )
-            if seen.get("flow_project") and seen["flow_project"] != data.flow_project.strip():
+                if other is not None:
+                    why = (f"a fila do pacote {_export_code(conn, other)} (projeto "
+                           f"{_turn_entry(conn, other, None).project_name}) está ativa")  # fmt: skip
+                elif ahead:
+                    why = f"{len(ahead)} fila(s) chegaram antes"
+                else:
+                    why = "a extensão ainda não leu a caixa do Flow para esta fila agora há pouco"
+                text = (f"Fila do pacote aguardando a vez (posição {len(ahead) + 1}; pedida por {_who(request)}): "
+                        f"{why}. Nada foi enviado. Na vez, a extensão lê a caixa sem enviar e só essa leitura decide "
+                        "o início, com a confirmação de gasto dada agora.")  # fmt: skip
+                record_history(conn, run["project_id"], "asset_run_queued", text, actor, subject_type="asset_run",
+                               subject_id=run_id, now=now)  # fmt: skip
+                return _run_view(conn, _run_row(conn, run_id))
+            open_project = seen.get("flow_project")
+            followed = bool(open_project) and open_project != chosen
+            if followed and not data.allow_copy:
                 raise InvalidOperation(
-                    f"A leitura veio do projeto do Flow {seen['flow_project']}, não do escolhido. Abra o projeto "
-                    "escolhido e espere a nova leitura.",
+                    f"A leitura veio do projeto do Flow {open_project}, não do escolhido. Abra o projeto "
+                    "escolhido e espere a nova leitura (ou inicie com “seguir no projeto aberto”).",
                     code="flow_project_differs",
                 )
             differences = settings_differences(
@@ -708,38 +947,47 @@ def run_action(db: Database, store: MediaStore, run_id: str, data: AssetRunActio
                     "nova leitura.",
                     code="flow_settings_differ",
                 )
+            target = open_project if followed else chosen
+            request["granted_at"] = now
+            request["outcome"] = (
+                {"code": "followed_open_project", "at": now,
+                 "message": f"Começou na hora no projeto do Flow aberto {target} (escolhido: {chosen}), com “seguir no "
+                            "projeto aberto”: as imagens que faltarem lá sobem de novo."}
+                if followed else
+                {"code": "started", "at": now,
+                 "message": "Começou na hora: nenhuma outra fila ativa e a leitura de agora conferiu."}
+            )  # fmt: skip
             conn.execute(
-                "UPDATE asset_runs SET flow_project = ? WHERE id = ?", (data.flow_project.strip(), run_id)
+                "UPDATE asset_runs SET turn_requested_at = ?, turn_json = ? WHERE id = ?",
+                (now, dumps(request), run_id),
             )
-            # Item que parou sem gasto possível (erro antes do envio, descartado, não aceito pelo Flow) volta à fila:
-            # iniciar de novo é tentar de novo, sem precisar de outra fila.
-            requeued = []
-            for it in conn.execute(
-                "SELECT * FROM asset_run_items WHERE run_id = ? AND state = 'finished' ORDER BY position",
-                (run_id,),
-            ).fetchall():
-                last = conn.execute(
-                    "SELECT state, may_have_spent FROM asset_attempts WHERE run_item_id = ? ORDER BY number DESC LIMIT 1",
-                    (it["id"],),
-                ).fetchone()
-                if last is not None and not last["may_have_spent"] and last["state"] in RETRY_FREE:
-                    conn.execute("UPDATE asset_run_items SET state = 'retry' WHERE id = ?", (it["id"],))
-                    requeued.append(it["item_code"])
-            _set_run(conn, run, "running", None, now)
-            cost = seen.get("cost_text") or "custo não indicado pelo Flow"
-            text = (f"Fila do pacote iniciada: a extensão pode enviar ao projeto do Flow {data.flow_project.strip()} "
-                    f"(gasta créditos; o Flow indicava: {cost}).")  # fmt: skip
-            if requeued:
-                text += f" De volta à fila (pararam antes do envio, nada gasto): {', '.join(requeued)}."
+            text = _begin(conn, run, target, seen, now)
         elif data.action == "pause":
             if status != "running":
                 raise InvalidOperation(f"A fila está {ASSET_RUN_LABELS[status]}.", code="run_state")
             _set_run(conn, run, "paused", "Pausada por você. O que já foi enviado ainda é recuperado.", now)
             text = "Fila do pacote pausada."
+        elif data.action == "leave":
+            if status not in ASSET_TURN_STATES:
+                raise InvalidOperation(
+                    f"A fila está {ASSET_RUN_LABELS[status]}; só sai da espera quem aguarda a vez.", code="run_state"
+                )
+            tried = conn.execute(
+                "SELECT 1 FROM asset_attempts a JOIN asset_run_items i ON i.id = a.run_item_id WHERE i.run_id = ? "
+                "LIMIT 1",
+                (run_id,),
+            ).fetchone()
+            reason = (f"Saiu da espera da vez ({actor}). Nada foi enviado; inicie de novo quando quiser (entra no fim "
+                      "da fila).")  # fmt: skip
+            _end_turn(conn, run, "paused" if tried else "ready", reason, "left", now)
+            text = f"Fila do pacote: {reason}"
         else:
             if status in ("stopped", "done"):
                 raise InvalidOperation(f"A fila já está {ASSET_RUN_LABELS[status]}.", code="run_state")
-            _set_run(conn, run, "stopped", "Parada por você.", now)
+            if status in ASSET_TURN_STATES:
+                _end_turn(conn, run, "stopped", "Parada por você.", "stopped", now)
+            else:
+                _set_run(conn, run, "stopped", "Parada por você.", now)
             _abandon_pre_send(conn, run_id, "Fila parada antes do envio: nada foi gasto.", now)
             text = "Fila do pacote parada. O que já tinha sido enviado ainda pode ser recuperado."
         record_history(conn, run["project_id"], f"asset_run_{data.action}", text, actor, subject_type="asset_run",
@@ -1139,12 +1387,21 @@ def _probe_due(run: sqlite3.Row, now: str) -> bool:
 
 
 def next_action(db: Database, store: MediaStore, link_id: str) -> AssetNextAction:
-    """A próxima coisa que a extensão deve fazer nesta fila. Nunca devolve um reenvio do que pode ter sido enviado."""
+    """A próxima coisa que a extensão deve fazer nesta fila. Nunca devolve um reenvio do que pode ter sido enviado.
+
+    Ordem: envio sem resultado confirmado (procurar) → a fila que tem a vez global (na vez: só ler a caixa; em
+    andamento: enviar) → sem ninguém na vez nem esperando, a leitura sem envio da fila pronta/pausada mais antiga."""
     now = utc_now()
+    with db.transaction() as conn:
+        _grant_turn(conn, now)
     with db.read() as conn:
         run_row = conn.execute(
-            "SELECT * FROM asset_runs WHERE status IN ('ready', 'running', 'paused') ORDER BY created_at LIMIT 1"
+            "SELECT * FROM asset_runs WHERE status IN ('turn', 'running') ORDER BY updated_at LIMIT 1"
         ).fetchone()
+        if run_row is None and conn.execute("SELECT 1 FROM asset_runs WHERE status = 'queued'").fetchone() is None:
+            run_row = conn.execute(
+                "SELECT * FROM asset_runs WHERE status IN ('ready', 'paused') ORDER BY created_at LIMIT 1"
+            ).fetchone()
         flying_any = conn.execute(
             "SELECT 1 FROM asset_attempts WHERE state IN ('sending', 'sent', 'generating', 'retrieving', 'importing') "
             "LIMIT 1"
@@ -1186,6 +1443,19 @@ def next_action(db: Database, store: MediaStore, link_id: str) -> AssetNextActio
         if run["status"] != "running":
             if pending is not None:
                 _abandon_pre_send(conn, run["id"], "A fila não está em andamento; nada foi enviado.", now)
+            if run["status"] == "turn":
+                # Na vez: só a leitura feita AGORA decide (a de antes da espera não vale).
+                granted, seen_at = _parse(_turn(run).get("granted_at")), _parse(run["flow_seen_at"])
+                if not seen_project:
+                    return AssetNextAction(
+                        action="wait",
+                        reason=f"Na vez: abra o projeto do Flow {run['flow_project']} para a leitura (sem enviar).",
+                    )
+                if seen_at is None or (granted is not None and seen_at < granted) or _probe_due(run, now):
+                    return AssetNextAction(action="probe", probe_run_id=run["id"], expected=expected,
+                                           reason="Na vez: ler a caixa do Flow (sem enviar); a leitura decide o "
+                                           "início.")  # fmt: skip
+                return AssetNextAction(action="wait", reason="Na vez: esperando a leitura da caixa do Flow.")
             if seen_project and _probe_due(run, now):
                 # Só ler a caixa (configurações e custo), sem enviar: a pessoa vê antes de iniciar.
                 return AssetNextAction(action="probe", probe_run_id=run["id"], expected=expected,
@@ -1258,7 +1528,8 @@ def next_action(db: Database, store: MediaStore, link_id: str) -> AssetNextActio
 
 
 def record_probe(db: Database, link_id: str, run_id: str, probe: AssetProbe) -> AssetRunView:
-    """A extensão leu a caixa da grade, sem enviar: configurações e custo indicado ficam visíveis antes de iniciar."""
+    """A extensão leu a caixa da grade, sem enviar: configurações e custo indicado ficam visíveis antes de iniciar. Na
+    vez global (``turn``), esta leitura decide o início (``_decide_turn``)."""
     now = utc_now()
     with db.transaction() as conn:
         run = _run_row(conn, run_id)
@@ -1271,6 +1542,8 @@ def record_probe(db: Database, link_id: str, run_id: str, probe: AssetProbe) -> 
             "UPDATE asset_runs SET flow_seen_json = ?, flow_seen_at = ?, updated_at = ? WHERE id = ?",
             (dumps(seen), now, now, run_id),
         )
+        if run["status"] == "turn":
+            _decide_turn(conn, run_id, now)
         return _run_view(conn, _run_row(conn, run["id"]))
 
 

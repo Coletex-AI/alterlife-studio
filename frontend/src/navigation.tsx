@@ -5,7 +5,7 @@ import { useConfirm } from "./components/feedback";
 const UUID = "[0-9a-fA-F-]{36}";
 
 /** Áreas de um projeto, cada uma com página própria: revisar o vídeo, cadastrar a biblioteca, preparar prompts. */
-export type ProjectArea = "estudio" | "esteira" | "roteiro" | "cena" | "historia" | "biblioteca" | "prompts" | "analise" | "producao" | "fila";
+export type ProjectArea = "estudio" | "esteira" | "roteiro" | "cena" | "historia" | "biblioteca" | "prompts" | "analise" | "producao" | "fila" | "influencer";
 export type EntityKindParam = "character" | "setting" | "prop";
 export const LIBRARY_STEPS = ["quem", "aparencia", "imagens", "cenas", "conferir"] as const;
 export type LibraryStep = (typeof LIBRARY_STEPS)[number];
@@ -24,7 +24,7 @@ export type Route =
       timeUs?: number;
       /** Análise: execução escolhida. */
       runId?: string;
-      /** Biblioteca: item aberto no percurso, ou "novo" com o tipo. */
+      /** Biblioteca: item aberto no percurso, ou "novo" com o tipo. Influencer: ficha aberta. */
       entityId?: string;
       newKind?: EntityKindParam;
       step?: LibraryStep;
@@ -107,6 +107,8 @@ export function parseHash(hash: string): Route {
   if (scene?.[1]) return { page: "project", projectId: scene[1], area: "cena", blockId: scene[2] };
   const prompts = new RegExp(`^#/projeto/(${UUID})/prompts(?:/(${UUID}))?$`).exec(hash);
   if (prompts?.[1]) return { page: "project", projectId: prompts[1], area: "prompts", blockId: prompts[2] };
+  const influencer = new RegExp(`^#/projeto/(${UUID})/influencer(?:/(${UUID}))?$`).exec(hash);
+  if (influencer?.[1]) return { page: "project", projectId: influencer[1], area: "influencer", entityId: influencer[2] };
   if (hash === "#/ambiente") return { page: "environment" };
   const lab = new RegExp(`^#/laboratorio(?:\\?(.*))?$`).exec(hash);
   if (lab) {
@@ -171,6 +173,8 @@ export const paths = {
   },
   libraryNew: (id: string, kind: EntityKindParam = "character") => `#/projeto/${id}/biblioteca/novo?tipo=${kind}`,
   prompts: (id: string, blockId?: string | null) => `#/projeto/${id}/prompts${blockId ? `/${blockId}` : ""}`,
+  /** Módulo Influencer: lista, ficha (com o personagem), banco de movimentos e rascunhos de post. */
+  influencer: (id: string, entityId?: string | null) => `#/projeto/${id}/influencer${entityId ? `/${entityId}` : ""}`,
   newProject: (options: { targetProjectId?: string; packageId?: string } = {}) => {
     const params = new URLSearchParams();
     if (options.targetProjectId) params.set("destino", options.targetProjectId);

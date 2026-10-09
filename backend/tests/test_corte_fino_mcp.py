@@ -97,4 +97,5 @@ def test_mcp_continua_sem_ferramenta_de_gravar_na_montagem(agent_settings, db, s
     tools = _tools(agent_settings, db, store)
     assert set(tools) == set(TOOL_NAMES) and "check_clip_edit" in tools
     gravadores = ("edit_clip", "set_clip", "restore", "save", "write", "render", "mark", "decide", "approve")
-    assert [n for n in tools if any(w in n for w in gravadores)] == []
+    edicao = {"start_edit_render", "get_edit_render"}  # F2-28: o MP4 editado (edição profissional), não a montagem
+    assert [n for n in tools if n not in edicao and any(w in n for w in gravadores)] == []

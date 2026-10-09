@@ -14,7 +14,9 @@ export function FlowStatusIndicator({ projectId }: { projectId?: string | null }
   const open = queueOpen(run);
   const active = open ? queueActiveItem(run) : null;
   const last = active?.attempts[active.attempts.length - 1];
-  const queue = open ? `fila ${run!.status_label}${active ? ` · ${active.item_code} ${last?.state_label ?? ""}` : ""}` : null;
+  // Aguardando a vez: rótulo curto, para a posição caber no topo.
+  const label = run?.status === "queued" ? `aguardando a vez${run.turn?.position ? ` · posição ${run.turn.position}` : ""}` : run?.status_label;
+  const queue = open ? `fila ${label}${active ? ` · ${active.item_code} ${last?.state_label ?? ""}` : ""}` : null;
   const title = [
     online ? `Extensão AlterLife Flow conectada${online.extension_version ? ` (v${online.extension_version})` : ""}` : connection,
     project,
@@ -30,7 +32,7 @@ export function FlowStatusIndicator({ projectId }: { projectId?: string | null }
       <span className="flow-status__text">{connection}</span>
       {project && <span className="flow-status__extra mono">{online?.flow_project ? online.flow_project.slice(0, 8) : "sem projeto"}</span>}
       {queue && (
-        <span className={cx("flow-status__queue", run!.status === "running" && "is-running", run!.status === "paused" && "is-paused")}>
+        <span className={cx("flow-status__queue", run!.status === "running" && "is-running", run!.status === "paused" && "is-paused", (run!.status === "queued" || run!.status === "turn") && "is-waiting")}>
           <Send aria-hidden="true" size={12} /> {queue}
         </span>
       )}

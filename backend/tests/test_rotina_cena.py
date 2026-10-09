@@ -24,11 +24,13 @@ from obra_autoral_apoio import blocos
 from quadro_aprovado import aprovar_quadro, aprovar_quadro_montado
 from test_fila_cenas import _cena, _export, _results, _send, _video
 from test_fila_flow import BASE, FLOW_PROJECT
+from test_fila_pacotes import GOOD, _approved_reference
 from test_obra_autoral_esteira import _run as _autoral_run
 from test_obra_autoral_esteira import _scene as _autoral_cena
 from test_obra_autoral_esteira import obra  # noqa: F401 - fixture
-from test_prompts import piloto  # noqa: F401 - fixture
+from test_prompts import _entidade, piloto  # noqa: F401 - fixture
 from test_qualidade_pacote import _essenciais, _ids
+from test_vez_global_flow import _obra
 from test_video_elementos import _aprovar_quadro, _ref_ids
 
 FAST = RoutineConfig(poll_s=0, reading_timeout_s=5, run_timeout_s=5, verify_wait_s=0)
@@ -56,7 +58,10 @@ class Provider:
             return
         exp = run["expected"]
         seen = {k: v for k, v in exp.items() if k != "cost_credits"}
-        if run["status"] in ("ready", "paused") and not run.get("flow_seen_fresh_done"):
+        if run["status"] == "queued":  # aguardando a vez: a extensão só volta a perguntar (a vez chega por aí)
+            self.ext.post("pacotes/proxima")
+            return
+        if run["status"] in ("ready", "paused", "turn") and not run.get("flow_seen_fresh_done"):
             answer = self.ext.post("pacotes/proxima").json()
             if answer["action"] == "probe":
                 self.ext.post(f"pacotes/filas/{run['id']}/leitura", {"settings_seen": seen, "agent_on": False,
@@ -324,6 +329,47 @@ def test_fila_com_outro_item_nao_inicia(settings, db, store, piloto, tmp_path, w
     assert provider.sends == 0
     assert _count(db, "SELECT COUNT(*) FROM asset_attempts WHERE run_item_id IN "
                       "(SELECT id FROM asset_run_items WHERE run_id = ?)", run["id"]) == 0  # fmt: skip
+
+
+@needs_ffmpeg
+def test_com_outra_fila_ativa_a_rotina_pede_a_vez_e_segue_quando_ela_chega(settings, db, store, piloto, tmp_path):  # noqa: F811
+    client, ext, prompt, _v = _scene(settings, db, store, piloto)
+    # Outro projeto com uma fila de imagem em andamento (a mesma extensão; o Flow é um só).
+    other = _obra(db, store, "Influencer")
+    six = _entidade(db, store, other, "6 verde")
+    support = _approved_reference(db, store, other, six, (20, 160, 60))
+    pack = client.post(f"/api/projects/{other}/asset-exports", json={
+        "art_direction": "Animação 3D.", "items": [{"entity_id": six.id, "support_reference_ids": [support]}]}).json()  # fmt: skip
+    busy = client.post(f"/api/projects/{other}/fila-pacote",
+                       json={"export_id": pack["id"], "item_codes": ["R01"], "expected": GOOD}).json()  # fmt: skip
+    busy = ext.post(f"pacotes/filas/{busy['id']}/leitura", {"settings_seen": GOOD, "agent_on": False,
+                    "cost_credits": 0, "cost_text": "0 créditos"}).json()  # fmt: skip
+    busy = client.post(f"/api/filas-pacote/{busy['id']}/acao", json={"action": "start", "confirm_spend": True,
+                       "expected_revision": busy["revision"], "flow_project": FLOW_PROJECT}).json()  # fmt: skip
+    assert busy["status"] == "running"
+    provider = Provider(client, ext, piloto, tmp_path)
+    waited = []
+
+    def other_ends_later(seconds):
+        mine = client.get(f"/api/projects/{piloto}/fila-pacote").json()
+        waited.append(mine["status"])
+        if waited.count("queued") == 3:  # a outra fila termina (parada) depois de algumas voltas
+            other_run = client.get(f"/api/filas-pacote/{busy['id']}").json()
+            client.post(f"/api/filas-pacote/{busy['id']}/acao",
+                        json={"action": "stop", "expected_revision": other_run["revision"]})  # fmt: skip
+        provider(seconds)
+
+    files = RoutineFiles(tmp_path / "rotina")
+    out = SceneRoutine(StudioApi(client, agent="Claude"), _task(piloto, prompt.block_id), files, config=FAST,
+                       sleep=other_ends_later, monotonic=provider.monotonic).run()  # fmt: skip
+    assert out.status == "revisao_pendente", out.exception
+    assert waited.count("queued") >= 3 and "turn" in waited and provider.sends == 1
+    run = client.get(f"/api/projects/{piloto}/fila-pacote").json()
+    assert run["turn"]["requested_by"] == "Claude" and run["turn"]["outcome"]["code"] == "started"
+    doc = json.loads(files.execution_path(out.execution_id).read_text(encoding="utf-8"))
+    vez = [s for s in doc["steps"] if s["step"] == "vez"]
+    assert vez[0]["result"].startswith("pedida: aguardando a vez") and vez[-1]["result"] == "started"
+    assert "leitura" not in [s["step"] for s in doc["steps"]]  # a leitura que valeu foi a da vez
 
 
 def test_conferencia_falha_para_antes_da_fila(settings, db, store, piloto, tmp_path):  # noqa: F811

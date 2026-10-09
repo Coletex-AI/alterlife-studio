@@ -18,7 +18,7 @@ from pydantic import BaseModel, Field, model_validator
 
 from .flow_capabilities import video_cost, video_model
 
-AssetRunStatus = Literal["ready", "running", "paused", "stopped", "done"]
+AssetRunStatus = Literal["ready", "queued", "turn", "running", "paused", "stopped", "done"]
 AssetItemState = Literal["waiting", "retry", "skipped", "blocked", "finished"]
 AssetAttemptState = Literal[
     "claimed", "checking", "attaching", "ready_to_send", "sending", "sent", "generating", "retrieving", "importing",
@@ -53,11 +53,16 @@ ASSET_ATTEMPT_LABELS: dict[str, str] = {
 }
 ASSET_RUN_LABELS: dict[str, str] = {
     "ready": "pronta (nada enviado)",
+    "queued": "aguardando a vez (nada enviado)",
+    "turn": "na vez: lendo a caixa do Flow (nada enviado)",
     "running": "em andamento",
     "paused": "pausada",
     "stopped": "parada",
     "done": "concluída",
 }
+# Vez global (F2-29): uma fila ativa por vez, entre todos os projetos. “queued” espera na ordem de chegada; “turn” é a
+# vez dela, até a leitura sem envio feita NA VEZ decidir o início.
+ASSET_TURN_STATES: frozenset[str] = frozenset({"queued", "turn"})
 ASPECTS = ("16:9", "4:3", "1:1", "3:4", "9:16")
 IMAGE_MODELS = ("Nano Banana Pro", "Nano Banana 2", "Nano Banana 2 Lite")
 
@@ -130,13 +135,23 @@ class AssetRunCreate(BaseModel):
 
 
 class AssetRunAction(BaseModel):
-    action: Literal["start", "pause", "stop"]
+    action: Literal["start", "pause", "stop", "leave"] = Field(
+        description="start: inicia ou, com outra fila ativa (de qualquer projeto), entra na vez global; leave: sai da "
+        "espera (aguardando a vez ou na vez, antes de começar), sem enviar nada."
+    )
     expected_revision: int = Field(ge=1)
     confirm_spend: bool = Field(
-        default=False, description="Iniciar exige confirmar que a fila pode gastar créditos."
+        default=False,
+        description="Iniciar exige confirmar que a fila pode gastar créditos. Na espera, a confirmação vale para a "
+        "vez desta fila, conferida pela leitura feita na vez.",
     )
     flow_project: str | None = Field(
         default=None, max_length=80, description="Projeto do Flow escolhido ao iniciar."
+    )
+    allow_copy: bool = Field(
+        default=False,
+        description="Se na vez a extensão estiver em outro projeto do Flow (conta ou projeto trocado), seguir no "
+        "projeto aberto e subir de novo as imagens que faltam lá. Sem isto, a fila pausa com o motivo.",
     )
 
 
@@ -254,6 +269,30 @@ class AssetRunItemView(BaseModel):
     )
 
 
+class AssetTurnOutcome(BaseModel):
+    code: str = Field(
+        description="started (começou na vez), followed_open_project (começou no projeto aberto, com allow_copy), "
+        "flow_project_changed / flow_settings_differ (pausada na vez; nada enviado), left (saiu da espera), stopped."
+    )
+    message: str
+    at: str
+
+
+class AssetTurnView(BaseModel):
+    """O último pedido de vez desta fila (F2-29): quem pediu e quando; na espera, a posição."""
+
+    waiting: bool = Field(description="Aguardando a vez agora.")
+    position: int | None = Field(default=None, description="Na espera: 1 = a próxima a receber a vez.")
+    waiting_total: int | None = None
+    requested_at: str
+    requested_by: str = Field(description="Quem pediu: o agente (cabeçalho X-Alterlife-Agente) ou a pessoa.")
+    requested_kind: Literal["human", "agent"]
+    allow_copy: bool
+    flow_project: str | None = Field(default=None, description="Projeto do Flow escolhido ao pedir a vez.")
+    granted_at: str | None = Field(default=None, description="Quando a vez chegou.")
+    outcome: AssetTurnOutcome | None = None
+
+
 class AssetRunView(BaseModel):
     id: str
     project_id: str
@@ -276,6 +315,37 @@ class AssetRunView(BaseModel):
     items: list[AssetRunItemView]
     created_at: str
     updated_at: str
+    turn: AssetTurnView | None = Field(
+        default=None, description="Vez global do Flow: o último pedido (aguardando, na vez, ou o desfecho)."
+    )
+
+
+class FlowTurnEntry(BaseModel):
+    run_id: str
+    project_id: str
+    project_name: str
+    export_code: str
+    source: str
+    source_label: str
+    status: str
+    status_label: str
+    revision: int
+    position: int | None = Field(default=None, description="Na espera: 1 = a próxima.")
+    requested_at: str | None = None
+    requested_by: str | None = None
+    requested_kind: Literal["human", "agent"] | None = None
+    granted_at: str | None = None
+    flow_project: str | None = None
+    allow_copy: bool = False
+    in_flight: bool = Field(default=False, description="Tem envio ainda sem resultado confirmado.")
+
+
+class FlowTurnOverview(BaseModel):
+    """A vez global do Flow: a fila ativa agora (de qualquer projeto) e as que aguardam, na ordem de chegada."""
+
+    active: FlowTurnEntry | None
+    active_note: str | None = None
+    waiting: list[FlowTurnEntry]
 
 
 class KnownMedia(BaseModel):

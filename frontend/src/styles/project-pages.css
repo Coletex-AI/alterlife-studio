@@ -1726,3 +1726,201 @@
   object-fit: cover;
   border-radius: 4px;
 }
+
+/* Edição profissional (F2-27): plano de edição, MP4 editado e revisão de 7 itens. Para computador; empilha em telas
+   estreitas sem tratamento especial (uso no celular fora do escopo). */
+.edit-pro__top {
+  align-items: flex-end;
+}
+.edit-pro__editor {
+  display: grid;
+  grid-template-columns: minmax(200px, 240px) minmax(0, 1fr);
+  gap: var(--space-4);
+  align-items: start;
+  margin-top: var(--space-3);
+}
+.edit-pro__source {
+  position: sticky;
+  top: var(--space-3);
+  margin: 0;
+}
+.edit-pro__source video,
+.edit-pro__media video {
+  width: 100%;
+  aspect-ratio: 9 / 16;
+  background: #000;
+  border-radius: var(--radius-md);
+}
+.edit-pro__fields {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.edit-pro__fields .subhead {
+  margin-top: var(--space-3);
+}
+.edit-pro__num {
+  width: 4.8em;
+}
+.edit-pro__time {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.edit-pro__table td {
+  vertical-align: middle;
+  padding: 4px 6px;
+}
+.edit-pro__table select {
+  min-width: 7.2em;
+}
+.edit-pro__text {
+  width: 100%;
+}
+.edit-pro__text input {
+  width: 100%;
+  min-width: 16em;
+}
+.edit-pro__check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-sm);
+}
+.edit-pro__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.edit-pro__chips > li {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+}
+.edit-pro__audio {
+  width: 100%;
+  max-width: 420px;
+}
+.edit-pro__upload {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: var(--space-3);
+  align-items: end;
+  padding: var(--space-3);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-md);
+}
+.edit-pro__advanced .field-row {
+  padding: 0 14px 12px;
+}
+.edit-pro__render {
+  margin-top: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+.edit-pro__render > summary {
+  cursor: pointer;
+  font-weight: 650;
+}
+.edit-pro__media {
+  display: grid;
+  grid-template-columns: minmax(200px, 270px) minmax(0, 1fr);
+  gap: var(--space-4);
+  margin: var(--space-3) 0;
+}
+.edit-pro__media figure {
+  margin: 0;
+}
+.edit-pro__media figcaption {
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+.edit-pro__sheets {
+  display: grid;
+  gap: var(--space-3);
+}
+.edit-pro__sheets img {
+  display: block;
+  max-width: 100%;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+.edit-pro__review {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.edit-pro__review ol {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+  padding: 0;
+  list-style: none;
+}
+.edit-pro__item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 380px);
+  gap: var(--space-3);
+  align-items: center;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border);
+}
+.edit-pro__item .badge {
+  margin-left: 6px;
+}
+.edit-pro__tri {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+.edit-pro__tri input {
+  flex: 1;
+  min-width: 0;
+}
+.edit-pro__tri-btn {
+  min-width: 2.2em;
+  padding: 4px 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface-1);
+  color: var(--text-muted);
+  font-weight: 700;
+  cursor: pointer;
+}
+.edit-pro__tri-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+.edit-pro__tri-btn.is-on {
+  color: var(--text);
+  background: var(--surface-2);
+}
+.edit-pro__tri-btn.is-on.is-ok {
+  border-color: var(--approved-border);
+  background: var(--approved-soft);
+  color: var(--approved);
+}
+.edit-pro__tri-btn.is-on.is-bad {
+  border-color: var(--rejected-border);
+  background: var(--rejected-soft);
+  color: var(--rejected);
+}
+@media (max-width: 900px) {
+  .edit-pro__editor,
+  .edit-pro__media,
+  .edit-pro__item {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .edit-pro__source {
+    position: static;
+    max-width: 260px;
+  }
+}
