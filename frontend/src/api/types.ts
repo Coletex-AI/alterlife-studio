@@ -3480,3 +3480,146 @@ export interface InfluencerPostBody {
   ai_label: string;
   note?: string | null;
 }
+
+// ------------------------------------------------------------------ edição profissional (F2-27)
+
+export type EditBeatKind = "zoom" | "zoom_lento" | "tremor" | "flash";
+export type EditSfx = "whoosh" | "impacto" | "pop" | "brilho" | "boing" | "riser";
+
+/** Fala do plano (segundos). `alto`: “subir legenda” (não cobre a prova). */
+export interface EditSpeech {
+  inicio: number;
+  fim: number;
+  texto: string;
+  alto?: boolean;
+}
+
+export interface EditBeat {
+  t: number;
+  tipo: EditBeatKind;
+  dur?: number | null;
+  forca?: number | null;
+  sfx?: EditSfx | null;
+  sfx_db?: number | null;
+}
+
+export interface EditCut {
+  t: number;
+  tipo: "flash" | "corte";
+  sfx_db?: number;
+}
+
+export interface EditNameTag {
+  t: number;
+  nome: string;
+  papel?: string | null;
+  lado?: "esquerda" | "direita" | null;
+  dur?: number;
+}
+
+/** O PLANO de edição: os mesmos campos do editor_pro.py; fonte_id e musica.trilha_id no lugar de caminhos. */
+export interface EditPlan {
+  fonte_id?: string | null;
+  tempo?: "edicao" | "master";
+  corte_inicio_s?: number;
+  duracao_s: number;
+  falas: EditSpeech[];
+  destaques: string[];
+  gancho?: { texto: string; fim: number } | null;
+  cta_final?: { texto: string; inicio: number } | null;
+  nomes: EditNameTag[];
+  cortes: EditCut[];
+  batidas: EditBeat[];
+  musica: { trilha_id?: string | null; ganho_db: number; silencios: [number, number][]; riser_ate: number[] };
+  cor?: { contraste: number; saturacao: number; vinheta: boolean };
+  barra_progresso?: boolean;
+  loudness?: { alvo: number; pico: number };
+}
+
+export interface EditPlanRevision {
+  revision: number;
+  plan: EditPlan;
+  actor: string;
+  actor_kind: "human" | "agent";
+  note: string | null;
+  created_at: string;
+}
+
+export interface EditSourceOption {
+  output_id: string;
+  kind: "final_mp4" | "segment_final_mp4";
+  label: string;
+  file_name: string | null;
+  duration_us: number | null;
+  current: boolean;
+  created_at: string;
+}
+
+export interface EditTrack {
+  id: string;
+  name: string;
+  original_name: string | null;
+  sha256: string;
+  size_bytes: number;
+  duration_us: number;
+  series_original: boolean;
+  origin_note: string;
+  actor: string;
+  created_at: string;
+}
+
+export interface EditReviewItem {
+  key: number;
+  title: string;
+  description: string;
+  ok: boolean | null;
+  note: string | null;
+  /** Conferência automática (itens 5 e 7); null = só no olho. */
+  auto: boolean | null;
+  auto_note: string | null;
+}
+
+export interface EditRender {
+  id: string;
+  job_id: string;
+  plan_revision: number;
+  plan: EditPlan;
+  source_output_id: string;
+  track_id: string | null;
+  track_name: string | null;
+  file_name: string;
+  sha256: string;
+  size_bytes: number;
+  duration_us: number;
+  measures: { I_LUFS?: number | null; LRA?: number | null; pico_dBTP?: number | null };
+  on_target: boolean;
+  file_ok: boolean;
+  review: EditReviewItem[];
+  review_note: string | null;
+  status: "gerado" | "pronto_para_postar";
+  status_label: string;
+  ready_blockers: string[];
+  reviewed_by: string | null;
+  reviewed_kind: "human" | "agent" | null;
+  reviewed_at: string | null;
+  actor: string;
+  created_at: string;
+}
+
+export interface EditingView {
+  project_id: string;
+  plan: EditPlanRevision | null;
+  revisions: EditPlanRevision[];
+  sources: EditSourceOption[];
+  tracks: EditTrack[];
+  renders: EditRender[];
+  problems: string[];
+  review_items: EditReviewItem[];
+  sfx: EditSfx[];
+  limits: { zoom_max: number; tremor_max: number; tremor_max_s: number };
+}
+
+export interface EditDraft {
+  plan: EditPlan;
+  notes: string[];
+}

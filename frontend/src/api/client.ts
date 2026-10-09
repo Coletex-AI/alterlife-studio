@@ -101,6 +101,11 @@ import type {
   SynopsisExcerpt,
   DramaticProfileView,
   ProfileProposeBody,
+  EditDraft,
+  EditingView,
+  EditPlan,
+  EditRender,
+  EditTrack,
   InfluencerListView,
   InfluencerPostBody,
   InfluencerPostView,
@@ -398,6 +403,23 @@ export const api = {
     postId
       ? request<InfluencerPostView>("PUT", `/api/projects/${enc(projectId)}/influencer-posts/${enc(postId)}`, body)
       : request<InfluencerPostView>("POST", `/api/projects/${enc(projectId)}/influencer-posts`, body),
+  // Edição profissional (F2-27): plano por revisões, trilhas locais, MP4 editado e revisão de 7 itens. Nada é publicado.
+  editing: (projectId: string) => request<EditingView>("GET", `/api/projects/${enc(projectId)}/editing`),
+  editingDraft: (projectId: string, sourceId?: string) =>
+    request<EditDraft>("GET", `/api/projects/${enc(projectId)}/editing/draft${sourceId ? `?fonte=${enc(sourceId)}` : ""}`),
+  saveEditPlan: (projectId: string, expectedRevision: number, plan: EditPlan, note?: string | null) =>
+    request<EditingView>("PUT", `/api/projects/${enc(projectId)}/editing/plan`, { expected_revision: expectedRevision, plan, note: note ?? null }),
+  importEditTrack: (projectId: string, file: File, params: { name: string; origin: string; series: boolean }) => {
+    const query = new URLSearchParams({ nome: params.name, origem: params.origin, serie: String(params.series), arquivo: file.name });
+    return request<EditTrack>("POST", `/api/projects/${enc(projectId)}/editing/tracks?${query.toString()}`, undefined, {
+      raw: file,
+      contentType: "application/octet-stream",
+    });
+  },
+  startEditRender: (projectId: string, expectedRevision: number) =>
+    request<{ job_id: string; reused: boolean }>("POST", `/api/projects/${enc(projectId)}/editing/renders`, { expected_revision: expectedRevision }),
+  reviewEditRender: (renderId: string, body: { items: { key: number; ok: boolean | null; note?: string | null }[]; ready: boolean; note?: string | null }) =>
+    request<EditRender>("POST", `/api/edit-renders/${enc(renderId)}/review`, body),
   flowOccurrences: (projectId: string) => request<FlowOccurrencesView>("GET", `/api/projects/${enc(projectId)}/flow-occurrences`),
   setFlowMediaPreferred: (mediaId: string, note?: string) =>
     request<FlowMedia>("POST", `/api/flow-media/${enc(mediaId)}/preferida`, { note: note ?? null }),
@@ -770,6 +792,9 @@ export const urls = {
   motionFile: (motionId: string, which: "original" | "trecho" | "miniatura" | "folha", revision?: number) =>
     `/api/influencer-motions/${encodeURIComponent(motionId)}/files/${which}${revision ? `?r=${revision}` : ""}`,
   influencerPostPackage: (postId: string) => `/api/influencer-posts/${encodeURIComponent(postId)}/package.zip`,
+  editRenderFile: (renderId: string, which: "video" | "folha" | "folha-inicio" | "legendas", download = false) =>
+    `/api/edit-renders/${encodeURIComponent(renderId)}/files/${which}${download ? "?download=true" : ""}`,
+  editTrackFile: (trackId: string) => `/api/edit-tracks/${encodeURIComponent(trackId)}/file`,
   export: (
     projectId: string,
     file:

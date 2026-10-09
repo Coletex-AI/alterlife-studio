@@ -7,6 +7,7 @@ import { ProjectCrumbs, ProjectNav } from "../../components/ProjectNav";
 import { Callout } from "../../components/ui";
 import { useResource } from "../../lib/useResource";
 import { AssemblySection } from "./AssemblySection";
+import { EditingSection } from "./EditingSection";
 import { FlowQueueSection } from "./FlowQueueSection";
 import { FlowExportSection, FlowResultsSection } from "./FlowSection";
 
@@ -63,6 +64,7 @@ export function ProductionPage({ projectId }: { projectId: string }) {
         }}
       />
       <AssemblySection projectId={projectId} timeline={timeline} />
+      <EditingSection projectId={projectId} finals={(timeline.data?.outputs ?? []).filter((o) => o.kind === "final_mp4" || o.kind === "segment_final_mp4").length} />
     </div>
   );
 }

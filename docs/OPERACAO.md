@@ -198,7 +198,7 @@ A barra superior leva às telas; cada uma tem uma tarefa:
 | ↳ Biblioteca | cadastrar personagens, cenários e objetos e dizer onde aparecem ([Biblioteca](#biblioteca-etapa-2)) |
 | ↳ Prompts | preparar e revisar o prompt de cada cena ([Prompts](#prompts-etapa-2)) |
 | ↳ Análise | o que a análise automática encontrou, *Analisar de novo* e o relatório comparativo ([Análise](#página-análise-etapa-3)) |
-| ↳ Produção | pacote dos prompts aprovados para gerar no Flow, revisão dos arquivos gerados ([Produção](#produção-flow-assistido-etapa-5)) e montagem ([Montagem](#montagem-linha-do-tempo-prévia-e-capcut-etapa-6)) |
+| ↳ Produção | pacote dos prompts aprovados para gerar no Flow, revisão dos arquivos gerados ([Produção](#produção-flow-assistido-etapa-5)), montagem ([Montagem](#montagem-linha-do-tempo-prévia-e-capcut-etapa-6)) e edição profissional para o TikTok ([Edição](#edição-profissional-f2-27)) |
 | ↳ Influencer | ficha do influencer ligada a um personagem, banco de movimentos e rascunhos de post, sem envio ([Influencer](#influencer-f2-26-mvp1)) |
 | **Ambiente** | como o estúdio está rodando: servidor, pasta de dados e backup, FFmpeg, pastas de pacotes, revisor e as **ferramentas locais** (vTower, TVideo) |
 
@@ -653,6 +653,42 @@ ou esticada. Cada bloco usa o resultado que você aprovou, nos tempos do bloco.
 
 Arquivos em `data/alterlife/projects/<id>/montagem/` (`previas/` e `capcut/`).
 
+### Edição profissional (F2-27)
+
+Seção **4. Edição profissional (TikTok)** da Produção, logo depois da Montagem. Faz, dentro do estúdio, o que o script
+`producao/edicao/editor_pro.py` fazia, pelo método da skill `dramatika-edicao-profissional`: você (ou o agente) monta
+e revisa o **plano de edição**, e o estúdio gera um **MP4 editado** a partir do **MP4 final** do projeto. O MP4 final,
+a montagem e as aprovações não mudam; **nada é publicado** (só Coletex publica). Uso no computador.
+
+- **Precisa de um MP4 final** exportado na Montagem (inteiro ou de um trecho). Sem ele, a seção pede para exportar.
+- **Rascunho automático** preenche o editor (não grava nada): as falas da linha do tempo; **clarões** só nas trocas
+  de cenário (variação de cenário de cada cena do roteiro autoral); **etiquetas de nome** na 1ª aparição de cada
+  personagem do elenco (duas no mesmo instante: uma de cada lado); o **gancho** = a “Promessa na tela” do roteiro
+  autoral (sem emoji, em duas linhas); **zoom curto** no começo de cada fala; e, na cena cujo título ou “o que
+  acontece” começa com “Revelação”, o pacote da revelação (silêncio da música 0,5 s antes, subida até 0,1 s antes,
+  clarão e zoom 0,16). A caixa *De onde veio o rascunho* diz o que faltou decidir (papéis, chamada final, revelação).
+- **Editor:** gancho e chamada final; **batidas** (tempo, tipo, duração, força, efeito sonoro e volume); **falas**
+  com *subir legenda* (quando a legenda cobriria a prova ou um rosto); palavras em destaque; etiquetas; clarões;
+  trilha, ganho, silêncios e subidas; no *Avançado*, duração, corte inicial, tempos do master ou da edição, volume e
+  barra de progresso. O vídeo de origem fica ao lado: um botão leva o vídeo ao tempo da linha, outro usa o tempo do
+  vídeo. Os limites da skill valem ao salvar: zoom ≤ 0,16; tremor ≤ 14 e ≤ 0,6 s.
+- **Trilha:** só arquivo de áudio do computador, enviado com a origem (sem música de terceiros). A marcada como
+  *trilha original da série* é a do rascunho automático; sem trilha, sem música.
+- **Salvar plano** grava uma revisão nova (as anteriores ficam). **Gerar MP4 editado** pede a revisão salva
+  (tarefa `render_edicao`; o MP4 final e a trilha são conferidos pelo hash). O mesmo plano com a mesma fonte e trilha
+  reaproveita a tarefa.
+- **Resultado:** o vídeo, a folha de 1 quadro por segundo, a folha de 0–3 s e as medidas (LUFS integrado, pico
+  verdadeiro e LRA), além do download do MP4 e das legendas (`.ass`).
+- **Revisão de 7 itens** (skill, seção 6): ✔/✘ e nota em cada item; o áudio (−15 a −13 LUFS, pico ≤ −1 dBTP) e a
+  duração (não perde fala, ≤ master − corte) também são conferidos sozinhos — item que não passa não pode ser ✔.
+  **Pronto para postar** só com os 7 ✔; *Voltar para revisão* desfaz.
+
+Para o agente: `GET /api/projects/{id}/editing/draft`, `PUT /api/projects/{id}/editing/plan` (os mesmos campos do
+PLANO do `editor_pro.py`; um PLANO antigo pode ser enviado como está — `fonte`, `nome` e `musica.arquivo` são
+ignorados: a fonte é `fonte_id` e a trilha, `musica.trilha_id`), `POST /api/projects/{id}/editing/renders` e
+`POST /api/edit-renders/{id}/review`. Arquivos em `data/alterlife/projects/<id>/edicao/` (`trilhas/`, `geradas/<tarefa>/`
+e os efeitos sonoros sintetizados em `efeitos-v1/`).
+
 ### Influencer (F2-26, MVP1)
 
 Aba **Influencer** do projeto, para criar um personagem próprio de posts curtos. **Nada é gerado, enviado, posto em
@@ -770,7 +806,8 @@ pasta-mãe em `[importacao] raizes`: o estúdio lista cada subpasta que tiver `s
   revisões e aprovações da etapa 1 continuam como estavam. Na primeira abertura com a etapa 3, a migração `0003`
   (tarefas e análises) **só acrescenta tabelas**, com o backup `studio-v2-…` antes; nada existente é alterado. A
   migração `0004` (anotações de sons) também **só acrescenta tabelas**, com o backup `studio-v3-…` antes. A migração
-  `0037` (módulo Influencer: fichas, movimentos e rascunhos de post) também **só acrescenta tabelas**.
+  `0037` (módulo Influencer: fichas, movimentos e rascunhos de post) também **só acrescenta tabelas**, assim como a
+  `0038` (edição profissional: planos, trilhas e MP4 editados).
 - A etapa 3 grava, por projeto, o vídeo enviado ou baixado em `projects\<id>\source\` e os frames de cada análise
   em `projects\<id>\analysis\<tarefa>\frames\`. Envios e downloads em andamento ficam em `data\alterlife\tmp\`
   e são apagados ao terminar; o áudio extraído para a análise é apagado ao gravar.
