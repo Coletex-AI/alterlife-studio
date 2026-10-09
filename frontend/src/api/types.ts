@@ -1973,6 +1973,11 @@ export interface PackageCheck {
 
 // ------------------------------------------------------------------ fila do Flow pela extensão (complemento etapa 5)
 
+export interface FlowAccount {
+  indice: number;
+  email_mascarado: string | null;
+}
+
 export interface BridgeLink {
   id: string;
   label: string;
@@ -1982,6 +1987,7 @@ export interface BridgeLink {
   online: boolean;
   flow_open: boolean | null;
   flow_project?: string | null;
+  conta_flow?: FlowAccount | null;
   extension_version: string | null;
 }
 
@@ -2241,6 +2247,7 @@ export interface FlowSeen {
   cost_credits: number | null;
   cost_text: string | null;
   flow_project: string | null;
+  conta_flow?: FlowAccount | null;
   message: string | null;
 }
 
@@ -2260,6 +2267,7 @@ export interface AssetResultView {
 
 export interface AssetAttemptView {
   id: string;
+  conta_flow?: FlowAccount | null;
   number: number;
   state: string;
   state_label: string;
@@ -2280,6 +2288,7 @@ export interface AssetAttemptView {
 
 export interface AssetRunItemView {
   id: string;
+  conta_flow?: FlowAccount | null;
   item_code: string;
   file_prefix: string;
   label: string;
@@ -2334,6 +2343,8 @@ export interface AssetRunView {
   flow_seen: FlowSeen | null;
   flow_seen_at: string | null;
   flow_project: string | null;
+  conta_flow?: FlowAccount | null;
+  human_wait?: string | null;
   revision: number;
   items: AssetRunItemView[];
   created_at: string;

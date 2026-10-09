@@ -33,6 +33,27 @@
   const textOf = (el) => String(typeof el.innerText === "string" ? el.innerText : el.textContent || "");
   const semQuery = (u) => String(u || "").split(/[?#]/)[0];
   const idDoArquivo = (u) => (String(u || "").match(/\/(?:image|video)\/([0-9a-f-]{8,})/i) || [])[1] || null;
+
+  function contaFlow() {
+    if (location.hostname !== "flow.google.com") return null;
+    const indice = Number((location.pathname.match(/^\/u\/(\d+)\//) || [])[1] || 0);
+    // Só elementos de identidade visíveis; nunca confundir e-mail no prompt com a conta.
+    const nos = Array.from(document.querySelectorAll("button[aria-label], [role='button'][aria-label], a[href*='accounts.google.com'], [role='menu']"))
+      .filter(visivel);
+    const texto = nos.map((el) => `${el.getAttribute("aria-label") || ""} ${textOf(el)}`).join(" ");
+    const email = texto.match(/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/i)?.[0];
+    return { indice, email_mascarado: email ? `${email[0]}***@${email.split("@")[1]}` : null };
+  }
+
+  async function caixaComEspera() {
+    let box = caixa();
+    for (let n = 1; !box && n <= 3; n++) {
+      console.info(`[AlterLife] caixa da grade: nova tentativa ${n}/3 após 400 ms`);
+      await sleep(400);
+      box = caixa();
+    }
+    return box;
+  }
   /**
    * Identidade de um bloco da grade, só para COMPARAR (abrir e baixar usam o endereço real). O mesmo recurso aparece
    * como /image/<uuid> (miniatura, pôster do vídeo) ou /video/<uuid>: os dois viram “flow-content.google:<uuid>”. Outro
@@ -354,9 +375,9 @@
    * Veo Lite 8 s não muda o gatilho.
    */
   async function lerConfiguracoes(fresco = false) {
-    const box = caixa();
+    const box = await caixaComEspera();
     const agente = agenteLigado(box);
-    if (!box) return { ok: true, agent_on: agente, settings: null, cost_credits: null, cost_text: null, message: "não achei a caixa da grade (Agente ligado?)" };
+    if (!box) return { ok: false, grade_ausente: true, agent_on: agente, settings: null, cost_credits: null, cost_text: null, error: "não achei a caixa da grade (Agente ligado?)" };
     const gatilho = box.querySelector(S.settingsTrigger);
     if (!gatilho) throw new Error("não achei o “Gatilho de configurações” na caixa da grade");
     let lido = lerTexto(textOf(gatilho));
@@ -460,7 +481,7 @@
           !Number.isInteger(desejado.duration_s) || desejado.duration_s < 1 || desejado.duration_s > 30 || desejado.count !== 1))) {
       throw new Error("parâmetros de configuração ausentes ou inválidos; nada foi enviado");
     }
-    const box = caixa();
+    const box = await caixaComEspera();
     if (!box) return { ok: false, error: "não achei a caixa da grade (Agente ligado?)" };
     if (agenteLigado(box) !== false) return { ok: false, error: "o Agente está ligado ou não foi confirmado: não ajustei a caixa" };
     const vazia = () => caixa() && !norm(textOf(editor(caixa()))) && anexos(caixa()).length === 0;
@@ -728,40 +749,46 @@
     }
   }
 
-  /**
-   * Janela de direitos de imagem (1º envio de cada imagem numa conta nova, 08/10/2026). Conta só diálogo à vista com um
-   * botão de concordar E texto sobre direitos (o menu do gatilho também é um diálogo).
-   */
+  // Coletex autorizou o aceite na .30. Só diálogos visíveis com texto de direitos; nunca Cancelar.
+  const direitosPendentes = new WeakSet();
   function dialogosDeDireitos() {
     const achados = [];
     for (const d of Array.from(document.querySelectorAll(S.rightsDialog)).filter(visivel)) {
-      const botao = Array.from(d.querySelectorAll("button, [role='button']")).find((b) => S.rightsAgree.test(rotulo(b)));
       const texto = norm(textOf(d));
-      if (botao && S.rightsText.test(texto)) achados.push({ botao, texto });
+      if (!S.rightsText.test(texto)) continue;
+      const botao = Array.from(d.querySelectorAll("button, [role='button']")).find(
+        b => visivel(b) && !b.disabled && b.getAttribute("aria-disabled") !== "true" && S.rightsAgree.test(rotulo(b)),
+      );
+      achados.push({ elemento: d, botao, texto });
     }
     return achados;
   }
   function pedidoDeDireitos() {
-    const [d] = dialogosDeDireitos();
-    return d ? { pedindo: true, texto: d.texto.slice(0, 200) } : { pedindo: false };
+    const ds = dialogosDeDireitos();
+    return {
+      pedindo: ds.length > 0,
+      espera_humano: ds.some(d => !d.botao || direitosPendentes.has(d.elemento)),
+      ...(ds.length ? { texto: ds[0].texto.slice(0, 200) } : {}),
+    };
   }
-  /**
-   * Concorda sozinha com a declaração de direitos. Coletex autorizou em 08/10/2026 (“quando essa janela aparecer,
-   * clique em concordo automaticamente”): as imagens enviadas são as referências do próprio projeto. O Flow empilha
-   * uma janela por imagem enviada; clica em cada uma até não sobrar nenhuma. Devolve quantas aceitou.
-   */
-  async function concordarComDireitos(limite = 12) {
+  async function concordarComDireitos() {
     let n = 0;
-    while (n < limite) {
+    while (true) {
       const [d] = dialogosDeDireitos();
-      if (!d) break;
-      clicar(d.botao, "concordar com a declaração de direitos (autorizado por Coletex)");
+      if (!d) return n;
+      const presente = () => dialogosDeDireitos().some(atual => atual.elemento === d.elemento);
+      let fechou = false;
+      if (d.botao && !direitosPendentes.has(d.elemento)) {
+        clicar(d.botao, "concordar com a declaração de direitos (autorizado por Coletex)");
+        console.info("[AlterLife] concordei com a janela de direitos de imagem (autorização de Coletex)");
+        fechou = await esperar(() => !presente(), 3000, 100);
+      }
+      if (!fechou) {
+        direitosPendentes.add(d.elemento);
+        while (presente()) await sleep(250);
+      }
       n += 1;
-      await esperar(() => !d.botao.isConnected || !visivel(d.botao), 3000, 100);
     }
-    if (n) console.info(`[AlterLife] concordei com ${n} janela(s) de direitos de imagem (autorização de Coletex)`);
-    if (dialogosDeDireitos().length) throw new Error("a janela de direitos de imagem continua aberta depois de concordar");
-    return n;
   }
 
   const METODOS = [
@@ -799,6 +826,14 @@
           r = await subir(file, ref, mais1);
         } catch (e) {
           r = String(e?.message || e);
+        }
+        // Concorda após cada subida; se a janela persistir, mantém a mesma subida em espera.
+        const aceitas = await concordarComDireitos();
+        direitos += aceitas;
+        if (aceitas && await esperar(mais1, 20000, 250)) {
+          metodo = `${nome} (após aceite dos direitos)`;
+          ok = true;
+          break;
         }
         if (r === "anexou") {
           metodo = nome;
@@ -901,10 +936,14 @@
       if (!metodo) await fecharSeletor();
     }
     if (!metodo) {
+      await concordarComDireitos();
       const blob = await (await fetch(ref.dataUrl)).blob();
       const file = new File([blob], ref.name, { type: blob.type || "image/jpeg" });
       const r = await soltarNaCaixa(file, cheio, alvo());
-      if (r !== "anexou") throw new Error(`não consegui pôr a imagem no espaço “${nome}”: ${r}`);
+      const aceitas = await concordarComDireitos();
+      if (r !== "anexou" && !(aceitas && await esperar(cheio, 20000, 250))) {
+        throw new Error(`não consegui pôr a imagem no espaço “${nome}”: ${r}`);
+      }
       metodo = `soltar no espaço ${nome}`;
     }
     // A subida termina quando a imagem do espaço carrega: só então o próximo quadro.
@@ -1115,8 +1154,8 @@
   }
 
   async function preparar({ text, refs }) {
-    await concordarComDireitos(); // janelas de direitos que ficaram abertas de antes cobrem a caixa
-    const box = caixa();
+    await concordarComDireitos();
+    const box = await caixaComEspera();
     if (!box) throw new Error("não achei a caixa da grade (o Agente está ligado?)");
     if (agenteLigado(box)) throw new Error("o Agente está ligado: desligue para usar o modo direto");
     const ed = editor(box);
@@ -1558,12 +1597,19 @@
   chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (sender.id !== chrome.runtime.id) return;
     const responder = (p) => {
-      Promise.resolve().then(p).then(sendResponse).catch((e) => sendResponse({ ok: false, error: String(e?.message || e) }));
+      Promise.resolve().then(async () => {
+        if (["AL_DIR_PREPARE", "AL_DIR_RESET", "AL_DIR_SETTINGS", "AL_DIR_ADJUST", "AL_DIR_SEND"].includes(message.type)) {
+          await concordarComDireitos();
+          if (message.type === "AL_DIR_RESET" && !location.pathname.includes("/edit/")) await caixaComEspera();
+        }
+        return p();
+      }).then((r) => sendResponse({ ...r, conta_flow: contaFlow() }))
+        .catch((e) => sendResponse({ ok: false, error: String(e?.message || e), conta_flow: contaFlow() }));
       return true;
     };
     switch (message?.type) {
       case "AL_DIR_STATE":
-        sendResponse(estado());
+        sendResponse({ ...estado(), conta_flow: contaFlow() });
         return;
       case "AL_DIR_SETTINGS":
         return responder(() => lerConfiguracoes(!!message.fresh));
@@ -1580,21 +1626,23 @@
       case "AL_DIR_SEND":
         return responder(() => enviar(message));
       case "AL_DIR_CHECK_ATTACHED":
-        sendResponse(conferirAnexos(message));
+        sendResponse({ ...conferirAnexos(message), conta_flow: contaFlow() });
         return;
       case "AL_DIR_RESULTS":
-        sendResponse(resultados(message));
+        sendResponse({ ...resultados(message), conta_flow: contaFlow() });
         return;
       case "AL_DIR_DETAILS":
         return responder(() => detalhes(message));
       case "AL_DIR_BACK":
         return responder(() => voltar());
       case "AL_DIR_RIGHTS":
-        if (message.concordar) return responder(async () => ({ ok: true, concordadas: await concordarComDireitos() }));
-        sendResponse({ ok: true, ...pedidoDeDireitos() });
+        if (message.concordar) return responder(async () => ({
+          ok: true, concordadas: await concordarComDireitos(), ...pedidoDeDireitos(),
+        }));
+        sendResponse({ ok: true, ...pedidoDeDireitos(), conta_flow: contaFlow() });
         return;
       case "AL_DIR_UNSENT":
-        sendResponse(intacto(message));
+        sendResponse({ ...intacto(message), conta_flow: contaFlow() });
         return;
       case "AL_DIR_CLEAR":
         return responder(async () => ({ ok: true, limpeza: await limparCaixa(message.text, message.refs) }));

@@ -3,7 +3,7 @@
 | Pasta | O que é |
 | --- | --- |
 | [`original/ELTON-FLOW-v1.5.3/`](original/ELTON-FLOW-v1.5.3/) | Cópia **intacta** da ELTON FLOW 1.5.3, de [Elton Machado](https://www.youtube.com/@eltonmachadoIA), como veio no pacote do usuário (`integracao-flow-1.5.3-para-claude.zip`). Os SHA-256 de cada arquivo estão em [`original/ELTON-FLOW-v1.5.3.sha256`](original/ELTON-FLOW-v1.5.3.sha256) e o `.gitattributes` guarda os bytes como estão. Não é a pasta "v2" do usuário (aquela é a versão 1.3.4). |
-| [`alterlife-flow/`](alterlife-flow/) | **AlterLife Flow 1.5.3-alterlife.26**: versão própria do estúdio, num lugar separado, que fala com o estúdio. É a que se instala para usar a fila e a inspeção da tela. |
+| [`alterlife-flow/`](alterlife-flow/) | **AlterLife Flow 1.5.3-alterlife.32**: versão própria do estúdio, num lugar separado, que fala com o estúdio. É a que se instala para usar a fila e a inspeção da tela. |
 
 **Navegador:** por enquanto, o caminho é a extensão no **Microsoft Edge**, onde a conta do Flow já está logada.
 - **CDP fora:** o Google recusa o login no perfil separado do Chrome que o modo CDP pede.
@@ -13,7 +13,40 @@
   - o vínculo, o batimento e a inspeção funcionam.
 - **Não conferido:** o Flow real.
 
+### .32 — conta, direitos de imagem e grade
+
+- Cada leitura direta, envio e relatório de resultado informa `conta_flow`: `indice` vem de `/u/N/` (sem `/u/`, conta 0);
+  `email_mascarado` vem da identidade visível na página, se houver, como `n***@gmail.com`. Não abre o menu da conta nem
+  lê cookies/senhas; não transmite o endereço completo. O índice é local à sessão do navegador, não um identificador
+  permanente da pessoa. Na página antiga de `labs.google`, sem índice explícito, a conta fica desconhecida.
+- O Estúdio guarda a conta na fila, no item e na tentativa usando os JSON existentes (sem migração). Na vez global,
+  mudar só a conta também conta como mudar de projeto: sem **seguir no projeto aberto** (`allow_copy`), pausa e informa
+  as contas esperada/aberta; com essa autorização, segue na conta aberta e sobe o que falta nela. Mídias registradas em
+  outra conta não são consideradas presentes nessa conta.
+- **Aceite automático autorizado por Coletex desde a .30:** ao começar o item e após cada subida, a extensão clica
+  em **Concordo** em cada janela empilhada. Só aceita diálogo visível com texto sobre direitos e botão de concordar
+  utilizável; **nunca clica em Cancelar** nem aceita outros diálogos.
+- A espera humana é **reserva**: se não achar botão utilizável ou a janela continuar aberta **3 s após concordar**,
+  a Fila do Flow, o topo e o painel mostram **“espera humano: aceite de direitos de imagem na conta N”**. Não repete
+  o clique nesse diálogo. A espera segura a vez global e a tentativa; quando o diálogo some, continua a mesma
+  operação e confere o anexo antes de outra subida. Não desfaz pausa/parada manual solicitada no Estúdio.
+- Caixa da grade ainda ausente: leitura inicial e até **3 novas tentativas**, com **400 ms** antes de cada uma.
+  Cada tentativa aparece no console da aba (`[AlterLife] caixa da grade: nova tentativa N/3`); após a terceira,
+  informa a falha. O ajuste não reinicia esse contador depois de uma leitura sem grade.
+
+### Coletex: recarregar a .32
+
+**Só quando Claude disser, com o Flow parado e sem envio/resultado pendente. Não recarregar durante a espera humana.**
+
+1. Claude deve primeiro disponibilizar esta versão no caminho já instalado da extensão e no Estúdio.
+2. No Edge, abra `edge://extensions` e clique em **Recarregar** no cartão **AlterLife Flow**.
+3. Recarregue a aba do Flow (F5) e abra o painel lateral. Confira **1.5.3-alterlife.32**.
+4. Confira a conta e o projeto no topo/Fila do Flow antes de iniciar. O vínculo existente deve permanecer.
+5. O aviso de direitos é aceito automaticamente conforme a autorização de Coletex. Se persistir ou faltar botão,
+   resolva a janela à mão no Flow; a operação retoma sozinha quando ela some. Não peça outro envio.
+
 ### Edge, passo a passo (instalar ou atualizar)
+**A atualização abaixo também depende do aviso de Claude e do Flow parado.**
 1. Feche e abra de novo o estúdio (`scripts\start.ps1`), para ele ter a versão nova.
 2. No Edge, abra `edge://extensions`.
 3. **Se a AlterLife Flow já está lá:** clique em **Recarregar** (↻) no cartão dela e pule para o passo 6.
@@ -76,6 +109,7 @@ Para desfazer, use **Desvincular** no estúdio (ou no painel). Se o vínculo for
 novo sozinho: clique em **Conectar ao Estúdio** e autorize de novo.
 
 ## Atualizar
+**Não executar enquanto Claude não liberar a atualização e o Flow não estiver parado.**
 
 1. Atualize a cópia do estúdio como de costume (`baixar-ou-atualizar.bat`).
 2. Em `chrome://extensions` (ou `edge://extensions`), clique em **Recarregar** (↻) na AlterLife Flow.

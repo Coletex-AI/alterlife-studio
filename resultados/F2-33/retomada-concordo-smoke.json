@@ -1,0 +1,18 @@
+{
+  "port": 60081,
+  "account": {
+    "indice": 3,
+    "email_mascarado": "n***@gmail.com"
+  },
+  "stacked_start_agreements": 3,
+  "upload_agreements": 3,
+  "persistent_dialog_clicks": 1,
+  "cancel_clicks": 0,
+  "generations": 0,
+  "uploads": 3,
+  "human_wait": "espera humano: aceite de direitos de imagem na conta 3",
+  "resumed": "running",
+  "attempts": 1,
+  "no_human_wait_when_auto_closed": true,
+  "frames_upload_verified": true
+}

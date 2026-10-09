@@ -21,6 +21,7 @@
   const estado = {
     estudio: "http://127.0.0.1:8742", token: null, conectado: false, ocupado: false, timer: null,
     pedido: null, timerPedido: null,
+    conta_flow: null,
   };
 
   // ── registro e situação ─────────────────────────────────────────────────────────────────────────────────
@@ -407,12 +408,35 @@
   }
 
   async function naAba(aba, mensagem) {
+    let monitor = null;
+    let monitorando = false;
+    const acompanhar = async () => {
+      if (monitorando) return;
+      monitorando = true;
+      try {
+        await batimento({ aba, projeto: U.projetoDoFlow(aba.url), erro: null });
+      } catch (e) {
+        registrar(`Não consegui atualizar a espera humana: ${e.message}`, "aviso");
+      } finally {
+        monitorando = false;
+      }
+    };
     try {
+      if (["AL_DIR_PREPARE", "AL_DIR_RESET", "AL_DIR_SETTINGS", "AL_DIR_ADJUST", "AL_DIR_SEND"].includes(mensagem.type)) {
+        await acompanhar();
+        monitor = setInterval(acompanhar, 500);
+      }
       const r = await chrome.tabs.sendMessage(aba.id, mensagem);
       if (r === undefined) return { ok: false, error: "A aba do Flow não respondeu. Recarregue a aba (F5)." };
+      if ("conta_flow" in r) estado.conta_flow = r.conta_flow;
       return r;
     } catch (e) {
       return { ok: false, error: "A aba do Flow não respondeu. Recarregue a aba (F5) após atualizar a extensão." };
+    } finally {
+      if (monitor) {
+        clearInterval(monitor);
+        await acompanhar();
+      }
     }
   }
 
@@ -497,16 +521,22 @@
 
   async function batimento(flow) {
     let atToken = null;
+    let direitos = null;
     if (flow.aba) {
       try {
         const r = await naAba(flow.aba, { type: "AL_AT_TOKEN" });
         if (r && r.ok) atToken = r.token;
       } catch { /* não impede o heartbeat */ }
+      direitos = await naAba(flow.aba, { type: "AL_DIR_RIGHTS" });
+      if (!direitos.ok) throw new Error(direitos.error || "Não consegui ler o aviso de direitos.");
+      if (direitos.espera_humano) situacao(`espera humano: aceite de direitos de imagem na conta ${direitos.conta_flow?.indice ?? "?"}`, "aviso");
     }
     return chamar("/api/ponte/batimento", {
       json: {
         flow_open: !flow.erro,
         flow_project: flow.projeto || null,
+        conta_flow: direitos?.conta_flow || null,
+        direitos_imagem: !!direitos?.espera_humano,
         extension_version: VERSAO,
         at_token: atToken,
       },
@@ -572,7 +602,7 @@
 
   async function eventoPacote(tarefa, state, extra) {
     const r = await chamar(`/api/ponte/pacotes/tentativas/${tarefa.attempt_id}/eventos`, {
-      json: Object.assign({ state }, extra || {}),
+      json: Object.assign({ state, conta_flow: estado.conta_flow }, extra || {}),
     });
     if (!r.ok || r.abort) {
       const texto = `${tarefa.file_prefix}: ${r.message || "o estúdio mandou não seguir."}`;
@@ -614,6 +644,7 @@
    */
   async function lerOuAjustar(expected, flow, prefixo = "", fresco = true) {
     let r = await naAba(flow.aba, { type: "AL_DIR_SETTINGS", fresh: fresco });
+    if (r.grade_ausente) return r; // já esgotou as três novas tentativas; não reinicia o contador no ajuste
     if (expected && (!r.ok || !caixaConfere(r.settings, expected))) {
       const ajuste = await ajustarCaixa(expected, flow, prefixo);
       if (!ajuste.ok) return ajuste;
@@ -628,9 +659,10 @@
     const corpo = r.ok
       ? {
           settings_seen: r.settings, agent_on: r.agent_on, cost_credits: r.cost_credits,
+          conta_flow: r.conta_flow,
           cost_text: r.cost_text ? String(r.cost_text).slice(0, 200) : null, message: r.message || null,
         }  // prettier-ignore
-      : { message: ("Não consegui ler a caixa do Flow: " + (r.error || "")).slice(0, 500) };
+      : { conta_flow: r.conta_flow, message: ("Não consegui ler a caixa do Flow: " + (r.error || "")).slice(0, 500) };
     await chamar(`/api/ponte/pacotes/filas/${encodeURIComponent(pedido.probe_run_id)}/leitura`, { json: corpo });
     situacao(r.ok ? `Caixa do Flow lida (sem enviar): ${descreverConf(r)}.` : corpo.message, r.ok ? undefined : "aviso");
     mostrarTarefa(null);
@@ -878,7 +910,7 @@
   }
 
   async function relatar(tarefa, corpo) {
-    return chamar(`/api/ponte/pacotes/tentativas/${tarefa.attempt_id}/resultados`, { json: corpo });
+    return chamar(`/api/ponte/pacotes/tentativas/${tarefa.attempt_id}/resultados`, { json: { ...corpo, conta_flow: estado.conta_flow } });
   }
 
   /**

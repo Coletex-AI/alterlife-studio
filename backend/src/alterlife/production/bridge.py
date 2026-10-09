@@ -270,6 +270,22 @@ def heartbeat(db: Database, link_id: str, data: Heartbeat) -> None:
             "UPDATE bridge_links SET last_seen_at = ?, status_json = ? WHERE id = ?",
             (utc_now(), dumps(data.model_dump(mode="json", exclude={"at_token"})), link_id),
         )
+        # Espera ortogonal ao status: preserva a vez/tentativa e nunca desfaz pausa da pessoa.
+        runs = conn.execute(
+            "SELECT r.* FROM asset_runs r WHERE r.status IN ('turn', 'running') AND "
+            "NOT EXISTS (SELECT 1 FROM asset_attempts a JOIN asset_run_items i ON i.id = a.run_item_id "
+            "WHERE i.run_id = r.id AND a.state IN ('claimed', 'checking', 'attaching', 'ready_to_send', "
+            "'sending', 'sent', 'generating', 'retrieving', 'importing') "
+            "AND a.link_id IS NOT NULL AND a.link_id <> ?)", (link_id,),
+        ).fetchall()
+        for run in runs:
+            account = data.conta_flow.indice if data.conta_flow else "?"
+            reason = f"espera humano: aceite de direitos de imagem na conta {account}" if data.direitos_imagem else None
+            turn = json.loads(run["turn_json"] or "{}")
+            if turn.get("human_wait") != reason:
+                turn["human_wait"] = reason
+                conn.execute("UPDATE asset_runs SET turn_json = ?, revision = revision + 1, updated_at = ? WHERE id = ?",
+                             (dumps(turn), utc_now(), run["id"]))
 
 
 def touch(db: Database, link_id: str) -> None:
@@ -298,6 +314,7 @@ def status(db: Database, *, now: datetime | None = None) -> BridgeStatus:
                 id=row["id"], label=row["label"], origin=row["origin"], created_at=row["created_at"],
                 last_seen_at=seen, online=online, flow_open=state.get("flow_open") if seen else None,
                 flow_project=state.get("flow_project") if seen and state.get("flow_open") else None,
+                conta_flow=state.get("conta_flow"),
                 extension_version=state.get("extension_version"),
             )
         )  # fmt: skip

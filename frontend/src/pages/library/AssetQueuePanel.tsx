@@ -218,6 +218,7 @@ function AttemptDetails({ attempt, projectId }: { attempt: AssetAttemptView; pro
   const times = Object.entries(TIMINGS).filter(([k]) => attempt.timings?.[k]);
   return (
     <>
+      {attempt.conta_flow && <p className="small">Conta do Flow {attempt.conta_flow.indice}{attempt.conta_flow.email_mascarado ? ` · ${attempt.conta_flow.email_mascarado}` : ""}</p>}
       {attempt.attached?.length > 0 && (
         <div className="small" data-testid="asset-queue-attached">
           Anexos:
@@ -478,6 +479,7 @@ export function AssetQueuePanel({
                   {seen.settings?.mode === "Vídeo" ? `, ${seen.settings.resolution ?? "?"}, ${seen.settings.duration_s ?? "?"} s` : ""}, x{seen.settings?.count ?? "?"}, Agente {seen.agent_on ? "ligado" : seen.agent_on === false ? "desligado" : "?"} ·
                   custo indicado: <strong>{seen.cost_text ?? "não indicado"}</strong> por envio
                   {seen.flow_project ? <> · projeto <span className="mono">{seen.flow_project.slice(0, 8)}…</span></> : null}
+                  {seen.conta_flow && <> · conta {seen.conta_flow.indice}{seen.conta_flow.email_mascarado ? ` (${seen.conta_flow.email_mascarado})` : ""}</>}
                   {seen.message ? <div className="muted">{seen.message}</div> : null}
                   {differs.length > 0 && <div className="pipeline-warn">Não confere: {differs.join("; ")}. Ajuste no Flow e espere a nova leitura.</div>}
                 </>

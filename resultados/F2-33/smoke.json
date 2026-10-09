@@ -1,0 +1,23 @@
+{
+  "port": 60262,
+  "account": {
+    "indice": 3,
+    "email_mascarado": "n***@gmail.com"
+  },
+  "wait": "espera humano: aceite de direitos de imagem na conta 3",
+  "top_wait_fully_visible": true,
+  "viewport_width": 1366,
+  "resumed": "running",
+  "attempts": 1,
+  "legal_clicks": 0,
+  "uploads": 1,
+  "generations": 0,
+  "grade_retries": [
+    "[AlterLife] caixa da grade: nova tentativa 1/3 após 400 ms",
+    "[AlterLife] caixa da grade: nova tentativa 2/3 após 400 ms",
+    "[AlterLife] caixa da grade: nova tentativa 3/3 após 400 ms",
+    "[AlterLife] caixa da grade: nova tentativa 1/3 após 400 ms",
+    "[AlterLife] caixa da grade: nova tentativa 2/3 após 400 ms",
+    "[AlterLife] caixa da grade: nova tentativa 3/3 após 400 ms"
+  ]
+}

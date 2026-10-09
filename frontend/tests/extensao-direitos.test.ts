@@ -1,16 +1,14 @@
-// Janela de direitos de imagem do Flow (08/10/2026): no 1º envio de imagem de uma conta nova, o Flow pede para
-// concordar com a declaração de direitos sobre a imagem, uma janela por imagem. Coletex autorizou (08/10/2026) a
-// extensão a concordar sozinha (1.5.3-alterlife.30). A janela de configurações do gatilho, que também é um diálogo,
-// e diálogos com “Concordo” que não falam de direitos não contam: nesses ela não clica.
+// Aceite autorizado por Coletex: só espera humana se não houver botão utilizável ou o diálogo persistir após o clique.
 // @vitest-environment jsdom
+// @vitest-environment-options {"url":"https://flow.google.com/u/3/project/00000000-0000-0000-0000-000000000000"}
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const DIR = resolve(process.cwd(), "../extensao/alterlife-flow");
 const DIRETO = readFileSync(resolve(DIR, "direto.js"), "utf-8");
 const SELECTORS = readFileSync(resolve(DIR, "selectors.js"), "utf-8");
-const CODE = DIRETO.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+const CODE = DIRETO;
 
 type Listener = (m: unknown, s: { id: string }, r: (x: any) => void) => unknown;
 function load(): Listener {
@@ -34,14 +32,53 @@ let clicks = 0;
 beforeEach(() => {
   const rect = { left: 0, top: 0, right: 10, bottom: 10, width: 10, height: 10, x: 0, y: 0, toJSON() {} };
   Element.prototype.getBoundingClientRect = () => rect as DOMRect;
-  document.body.innerHTML = "<flow-base-prompt-box></flow-base-prompt-box>";
+  document.body.innerHTML = "<flow-base-prompt-box><flow-rich-text-editor><div contenteditable='true'></div></flow-rich-text-editor></flow-base-prompt-box>";
   clicks = 0;
 });
 afterEach(() => {
   Element.prototype.getBoundingClientRect = original;
+  vi.useRealTimers();
 });
 
 describe("janela de direitos de imagem", () => {
+  it("relata conta da URL e mascara só o e-mail visível da identidade, não o texto do prompt", async () => {
+    document.body.innerHTML += `<button aria-label="Conta do Google: Nome (nome.real@gmail.com)">N</button>
+      <flow-rich-text-editor>contato errada@example.com</flow-rich-text-editor>`;
+    const l = load();
+    const r = await call(l, { type: "AL_DIR_RIGHTS" });
+    expect(r.conta_flow).toEqual({ indice: 3, email_mascarado: "n***@gmail.com" });
+    document.querySelector("button")!.remove();
+    expect((await call(l, { type: "AL_DIR_STATE" })).conta_flow).toEqual({ indice: 3, email_mascarado: null });
+  });
+
+  it("espera a grade tardia até a terceira nova tentativa, sem enviar", async () => {
+    vi.useFakeTimers();
+    document.body.innerHTML = "";
+    let concluido = false;
+    const reset = call(load(), { type: "AL_DIR_RESET" }).then((r) => { concluido = true; return r; });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(concluido).toBe(false);
+    document.body.innerHTML = "<flow-base-prompt-box><flow-rich-text-editor><div contenteditable='true'></div></flow-rich-text-editor></flow-base-prompt-box>";
+    await vi.advanceTimersByTimeAsync(200);
+    expect((await reset).ok).toBe(true);
+    expect(clicks).toBe(0);
+  });
+
+  it("termina após três novas tentativas se a grade não aparecer", async () => {
+    vi.useFakeTimers();
+    document.body.innerHTML = "";
+    let concluido = false;
+    const leitura = call(load(), { type: "AL_DIR_SETTINGS" }).then((r) => { concluido = true; return r; });
+    await vi.advanceTimersByTimeAsync(1199);
+    expect(concluido).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    const r = await leitura;
+    expect(r.settings).toBeNull();
+    expect(r.ok).toBe(false);
+    expect(r.error).toContain("não achei a caixa da grade");
+    expect(clicks).toBe(0);
+  });
+
   it("reconhece a declaração em português; só a leitura não clica", async () => {
     overlay(`<p>Ao enviar, você confirma que tem os direitos necessários sobre esta imagem.</p>
       <button>Cancelar</button><button>Concordo</button>`);
@@ -52,32 +89,83 @@ describe("janela de direitos de imagem", () => {
     expect(clicks).toBe(0);
   });
 
-  it("concorda sozinha com cada janela empilhada (uma por imagem) e nunca clica em Cancelar", async () => {
-    const cancelados: string[] = [];
-    for (let i = 0; i < 4; i++) {
-      const c = overlay(`<h2>Direitos de uso desta imagem</h2><p>Confira se você tem os direitos necessários.</p>
-        <button class="cancelar">Cancelar</button><button class="ok">Concordo</button>`);
-      c.querySelector(".ok")!.addEventListener("click", () => {
-        clicks++;
-        c.remove();
-      });
-      c.querySelector(".cancelar")!.addEventListener("click", () => cancelados.push("x"));
-    }
-    const l = load();
-    const r = await call(l, { type: "AL_DIR_RIGHTS", concordar: true });
-    expect(r.ok).toBe(true);
-    expect(r.concordadas).toBe(4);
-    expect(clicks).toBe(4);
-    expect(cancelados).toHaveLength(0);
-    expect((await call(l, { type: "AL_DIR_RIGHTS" })).pedindo).toBe(false);
-  });
-
   it("não clica em Concordo de diálogo que não fala de direitos", async () => {
     const c = overlay(`<p>Atualizamos os termos do serviço.</p><button>Concordo</button>`);
     c.querySelector("button")!.addEventListener("click", () => clicks++);
     const r = await call(load(), { type: "AL_DIR_RIGHTS", concordar: true });
     expect(r.concordadas).toBe(0);
     expect(clicks).toBe(0);
+  });
+
+  it("concorda em cada janela empilhada ao começar o item, sem clicar em Cancelar", async () => {
+    for (let i = 0; i < 4; i++) {
+      const c = overlay(`<p>Confira os direitos necessários sobre esta imagem.</p>
+        <button>Cancelar</button><button>Concordo</button>`);
+      c.querySelector("button")!.addEventListener("click", () => { throw new Error("clicou em Cancelar"); });
+      c.querySelectorAll("button")[1]!.addEventListener("click", () => { clicks++; c.remove(); });
+    }
+    const l = load();
+    expect((await call(l, { type: "AL_DIR_RESET" })).ok).toBe(true);
+    expect(clicks).toBe(4);
+    expect((await call(l, { type: "AL_DIR_RIGHTS" })).pedindo).toBe(false);
+  });
+
+  it("continua sem espera humana quando o Concordo fecha o diálogo", async () => {
+    const c = overlay(`<p>Direitos necessários para enviar esta imagem.</p><button>Concordo</button>`);
+    c.querySelector("button")!.addEventListener("click", () => { clicks++; c.remove(); });
+    const l = load();
+    expect((await call(l, { type: "AL_DIR_RIGHTS" })).espera_humano).toBe(false);
+    expect((await call(l, { type: "AL_DIR_RESET" })).ok).toBe(true);
+    expect(clicks).toBe(1);
+    expect((await call(l, { type: "AL_DIR_RIGHTS" })).espera_humano).toBe(false);
+  });
+
+  it("se continuar aberta após concordar, espera e retoma a mesma chamada ao sumir", async () => {
+    vi.useFakeTimers();
+    const c = overlay(`<p>Direitos necessários para enviar esta imagem.</p><button>Concordo</button>`);
+    c.querySelector("button")!.addEventListener("click", () => clicks++);
+    const l = load();
+    let concluido = false;
+    const reset = call(l, { type: "AL_DIR_RESET" }).then((r) => { concluido = true; return r; });
+    await vi.advanceTimersByTimeAsync(2999);
+    expect(clicks).toBe(1);
+    expect((await call(l, { type: "AL_DIR_RIGHTS" })).espera_humano).toBe(false);
+    await vi.advanceTimersByTimeAsync(251);
+    expect(concluido).toBe(false);
+    expect((await call(l, { type: "AL_DIR_RIGHTS" })).espera_humano).toBe(true);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(clicks).toBe(1); // não repete clique num aceite que não fechou a janela
+    c.remove();
+    await vi.advanceTimersByTimeAsync(250);
+    expect((await reset).ok).toBe(true);
+    expect((await call(l, { type: "AL_DIR_RIGHTS" })).espera_humano).toBe(false);
+  });
+
+  it.each(["", "<button disabled>Concordo</button>"])("espera sem botão utilizável (%s), nunca usa Cancelar", async (botao) => {
+    vi.useFakeTimers();
+    const c = overlay(`<p>Direitos necessários para enviar esta imagem.</p><button>Cancelar</button>${botao}`);
+    c.querySelectorAll("button").forEach(b => b.addEventListener("click", () => clicks++));
+    const l = load();
+    let concluido = false;
+    const reset = call(l, { type: "AL_DIR_RESET" }).then((r) => { concluido = true; return r; });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(concluido).toBe(false);
+    expect(clicks).toBe(0);
+    expect((await call(l, { type: "AL_DIR_RIGHTS" })).espera_humano).toBe(true);
+    c.remove();
+    await vi.advanceTimersByTimeAsync(250);
+    expect((await reset).ok).toBe(true);
+  });
+
+  it("o pedido explícito de concordar também usa apenas o botão de aceite", async () => {
+    const c = overlay(`<p>Confira os direitos necessários sobre esta imagem.</p>
+      <button>Cancelar</button><button>I agree</button>`);
+    c.querySelectorAll("button")[1]!.addEventListener("click", () => { clicks++; c.remove(); });
+    const r = await call(load(), { type: "AL_DIR_RIGHTS", concordar: true });
+    expect(r.ok).toBe(true);
+    expect(r.concordadas).toBe(1);
+    expect(r.pedindo).toBe(false);
+    expect(clicks).toBe(1);
   });
 
   it("reconhece a versão em inglês", async () => {

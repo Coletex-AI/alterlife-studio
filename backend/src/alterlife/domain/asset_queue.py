@@ -17,6 +17,7 @@ from typing import Literal
 from pydantic import BaseModel, Field, model_validator
 
 from .flow_capabilities import video_cost, video_model
+from .flow_queue import FlowAccount
 
 AssetRunStatus = Literal["ready", "queued", "turn", "running", "paused", "stopped", "done"]
 AssetItemState = Literal["waiting", "retry", "skipped", "blocked", "finished"]
@@ -211,6 +212,7 @@ class AssetResultView(BaseModel):
 
 class AssetAttemptView(BaseModel):
     id: str
+    conta_flow: FlowAccount | None = None
     number: int
     state: str
     state_label: str
@@ -231,6 +233,7 @@ class AssetAttemptView(BaseModel):
 
 class AssetRunItemView(BaseModel):
     id: str
+    conta_flow: FlowAccount | None = None
     item_code: str
     file_prefix: str
     label: str
@@ -313,6 +316,8 @@ class AssetRunView(BaseModel):
     )
     flow_seen_at: str | None = None
     flow_project: str | None
+    conta_flow: FlowAccount | None = None
+    human_wait: str | None = None
     revision: int
     items: list[AssetRunItemView]
     created_at: str
@@ -417,6 +422,7 @@ class AssetBridgeTask(BaseModel):
     expected: FlowSettings
     required_flow_project: str | None
     flow_project: str | None = None
+    conta_flow: FlowAccount | None = None
     baseline: list[str] | None = Field(
         default=None, description="Blocos da grade antes do clique (já enviado)."
     )
@@ -448,6 +454,7 @@ class AssetProbe(BaseModel):
     """Leitura da caixa da grade, sem enviar nada."""
 
     settings_seen: dict | None = None
+    conta_flow: FlowAccount | None = None
     agent_on: bool | None = Field(default=None, description="O Agente estava ligado na caixa?")
     cost_credits: int | None = Field(
         default=None, ge=0, description="Créditos indicados pelo Flow antes do envio."
@@ -485,6 +492,7 @@ class AssetEvent(BaseModel):
     )
     attached: list[dict] | None = Field(default=None, max_length=10)
     flow_project: str | None = Field(default=None, max_length=80)
+    conta_flow: FlowAccount | None = None
     baseline: list[str] | None = Field(
         default=None, max_length=5000, description="Blocos da grade antes do clique."
     )
@@ -523,6 +531,7 @@ class AssetResultSeen(BaseModel):
 
 class AssetResultsReport(BaseModel):
     results: list[AssetResultSeen] = Field(max_length=8)
+    conta_flow: FlowAccount | None = None
     done: bool = Field(
         default=False, description="Todos os blocos novos carregados, sem progresso nem falha."
     )

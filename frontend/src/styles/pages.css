@@ -124,6 +124,10 @@
   white-space: nowrap;
   overflow: hidden;
 }
+.flow-status--human-wait {
+  max-width: 64ch;
+  color: var(--warning);
+}
 a.flow-status:hover {
   border-color: var(--accent-border);
   color: var(--text);

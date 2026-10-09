@@ -65,6 +65,11 @@ ROLE_LABELS: dict[str, str] = {"character": "personagem", "setting": "cenário",
 
 # ------------------------------------------------------------------ vínculo da extensão
 
+class FlowAccount(BaseModel):
+    indice: int = Field(ge=0)
+    email_mascarado: str | None = Field(default=None, max_length=200, pattern=r"^.\*\*\*@[^@\s]+$")
+
+
 
 class BridgeLinkView(BaseModel):
     id: str
@@ -77,6 +82,7 @@ class BridgeLinkView(BaseModel):
     flow_project: str | None = Field(
         default=None, description="Projeto do Flow aberto na extensão (último sinal)."
     )
+    conta_flow: FlowAccount | None = None
     extension_version: str | None
 
 
@@ -154,6 +160,8 @@ class Heartbeat(BaseModel):
 
     flow_open: bool
     flow_project: str | None = Field(default=None, max_length=80)
+    conta_flow: FlowAccount | None = None
+    direitos_imagem: bool = False
     extension_version: str = Field(max_length=40)
     at_token: str | None = Field(default=None, max_length=4096)  # CSRF token do Flow, capturado pela extensão
 

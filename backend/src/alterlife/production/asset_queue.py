@@ -273,6 +273,7 @@ def _attempt_view(conn: sqlite3.Connection, row: sqlite3.Row) -> AssetAttemptVie
         id=row["id"], number=row["number"], state=row["state"], state_label=ASSET_ATTEMPT_LABELS[row["state"]],
         may_have_spent=bool(row["may_have_spent"]), message=row["message"], stage=row["stage"],
         settings_seen=json.loads(row["settings_seen_json"]) if row["settings_seen_json"] else None,
+        conta_flow=json.loads(row["settings_seen_json"] or "{}").get("conta_flow"),
         attached=json.loads(row["attached_json"]) if row["attached_json"] else [],
         results=results, timings=timings, updated_at=row["updated_at"],
     )  # fmt: skip
@@ -482,6 +483,7 @@ def _run_view(conn: sqlite3.Connection, run: sqlite3.Row) -> AssetRunView:
             )
         items.append(AssetRunItemView(
             id=item["id"], item_code=item["item_code"], file_prefix=f"AL-{code}-{item['item_code']}",
+            conta_flow=(recovery or {}).get("conta_flow"),
             label=info["label"], entity_name=info["entity_name"], variant_name=info["variant_name"],
             entity_id=info["entity_id"], variant_id=info["variant_id"], block_id=info.get("block_id"),
             block_position=info.get("block_position"), references=info["references"], state=item["state"],
@@ -492,10 +494,11 @@ def _run_view(conn: sqlite3.Connection, run: sqlite3.Row) -> AssetRunView:
         ))  # fmt: skip
     return AssetRunView(
         id=run["id"], project_id=run["project_id"], export_id=run["export_id"], export_code=code,
-        source=run["source"], source_label=SOURCE_LABELS[run["source"]], status=run["status"], status_label=ASSET_RUN_LABELS[run["status"]], pause_reason=run["pause_reason"],
+        source=run["source"], source_label=SOURCE_LABELS[run["source"]], status=run["status"], status_label=_human_wait(run) or ASSET_RUN_LABELS[run["status"]], pause_reason=_human_wait(run) or run["pause_reason"],
         max_attempts=run["max_attempts"], expected=FlowSettings(**json.loads(run["expected_settings_json"])),
         flow_seen=json.loads(run["flow_seen_json"]) if run["flow_seen_json"] else None,
         flow_seen_at=run["flow_seen_at"], flow_project=run["flow_project"], revision=run["revision"], items=items,
+        conta_flow=_turn(run).get("conta_flow"), human_wait=_human_wait(run),
         created_at=run["created_at"], updated_at=run["updated_at"], turn=_turn_view(conn, run),
     )  # fmt: skip
 
@@ -531,6 +534,10 @@ def _turn(run: sqlite3.Row) -> dict:
     return json.loads(run["turn_json"]) if run["turn_json"] else {}
 
 
+def _human_wait(run: sqlite3.Row) -> str | None:
+    return _turn(run).get("human_wait") if run["status"] in ("running", "turn") else None
+
+
 def _waiting_runs(conn: sqlite3.Connection) -> list[sqlite3.Row]:
     """As filas aguardando a vez, na ordem de chegada (de todos os projetos)."""
     return conn.execute(
@@ -557,7 +564,7 @@ def _holder(conn: sqlite3.Connection) -> sqlite3.Row | None:
 
 def _turn_view(conn: sqlite3.Connection, run: sqlite3.Row) -> AssetTurnView | None:
     turn = _turn(run)
-    if not turn:
+    if not turn.get("requested_at"):
         return None
     position = total = None
     if run["status"] == "queued":
@@ -623,7 +630,10 @@ def _grant_turn(conn: sqlite3.Connection, now: str) -> None:
 def _begin(conn: sqlite3.Connection, run: sqlite3.Row, flow_project: str, seen: dict, now: str) -> str:
     """A fila começa (pode gastar) no projeto do Flow dado. Item que parou sem gasto possível (erro antes do envio,
     descartado, não aceito pelo Flow) volta à fila: iniciar de novo é tentar de novo, sem precisar de outra fila."""
-    conn.execute("UPDATE asset_runs SET flow_project = ? WHERE id = ?", (flow_project, run["id"]))
+    turn = _turn(_run_row(conn, run["id"]))
+    turn["conta_flow"] = seen.get("conta_flow")
+    conn.execute("UPDATE asset_runs SET flow_project = ?, turn_json = ? WHERE id = ?",
+                 (flow_project, dumps(turn), run["id"]))
     requeued = []
     for it in conn.execute(
         "SELECT * FROM asset_run_items WHERE run_id = ? AND state = 'finished' ORDER BY position", (run["id"],)
@@ -648,6 +658,8 @@ def _decide_turn(conn: sqlite3.Connection, run_id: str, now: str) -> None:
     """A leitura sem envio feita NA VEZ decide: começa, segue no projeto aberto (``allow_copy``) ou pausa com o
     motivo. Leitura sem configurações ou sem projeto do Flow aberto não decide (a extensão lê de novo)."""
     run = _run_row(conn, run_id)
+    if _human_wait(run):
+        return
     seen = json.loads(run["flow_seen_json"]) if run["flow_seen_json"] else {}
     open_project = seen.get("flow_project")
     if not seen.get("settings") or not open_project:
@@ -655,12 +667,16 @@ def _decide_turn(conn: sqlite3.Connection, run_id: str, now: str) -> None:
     turn = _turn(run)
     chosen = run["flow_project"] or turn.get("flow_project")
     code = _export_code(conn, run)
-    followed = open_project != chosen
+    chosen_account = turn.get("conta_flow")
+    open_account = seen.get("conta_flow")
+    account_changed = bool(chosen_account and open_account and chosen_account["indice"] != open_account["indice"])
+    followed = open_project != chosen or account_changed
     if followed and not turn.get("allow_copy"):
-        reason = (f"Na vez, a extensão estava no projeto do Flow {open_project}, não no escolhido ao iniciar "
-                  f"({chosen}): a conta ou o projeto do Flow mudou. Nada foi enviado. Abra o projeto {chosen} e "
-                  "inicie de novo, ou inicie com “seguir no projeto aberto” (as imagens que faltarem lá sobem de "
-                  "novo).")  # fmt: skip
+        reason = (f"Na vez, a extensão estava no projeto do Flow {open_project}, conta "
+                  f"{(open_account or {}).get('indice', '?')}, não no escolhido ao iniciar ({chosen}, conta "
+                  f"{(chosen_account or {}).get('indice', '?')}): a conta ou o projeto do Flow mudou. Nada foi enviado. "
+                  f"Abra o projeto {chosen} na conta escolhida e inicie de novo, ou inicie com “seguir no projeto aberto” "
+                  "(as imagens que faltarem lá sobem de novo).")
         _end_turn(conn, run, "paused", reason, "flow_project_changed", now)
         record_history(conn, run["project_id"], "asset_run_turn_refused", f"Fila do pacote {code}: {reason}", ACTOR,
                        subject_type="asset_run", subject_id=run_id, now=now)  # fmt: skip
@@ -681,6 +697,7 @@ def _decide_turn(conn: sqlite3.Connection, run_id: str, now: str) -> None:
     else:
         outcome = ("started", "Começou na vez, com a leitura feita na vez.")
     turn["outcome"] = {"code": outcome[0], "message": outcome[1], "at": now}
+    turn["conta_flow"] = seen.get("conta_flow")
     conn.execute("UPDATE asset_runs SET turn_json = ? WHERE id = ?", (dumps(turn), run_id))
     record_history(
         conn, run["project_id"], "asset_run_start",
@@ -700,7 +717,7 @@ def _turn_entry(conn: sqlite3.Connection, run: sqlite3.Row, position: int | None
     return FlowTurnEntry(
         run_id=run["id"], project_id=run["project_id"], project_name=name["name"] if name else run["project_id"],
         export_code=_export_code(conn, run), source=run["source"], source_label=SOURCE_LABELS[run["source"]],
-        status=run["status"], status_label=ASSET_RUN_LABELS[run["status"]], revision=run["revision"],
+        status=run["status"], status_label=_human_wait(run) or ASSET_RUN_LABELS[run["status"]], revision=run["revision"],
         position=position, requested_at=turn.get("requested_at"), requested_by=turn.get("requested_by"),
         requested_kind=turn.get("requested_kind"), granted_at=turn.get("granted_at"),
         flow_project=run["flow_project"] or turn.get("flow_project"), allow_copy=bool(turn.get("allow_copy")),
@@ -901,6 +918,12 @@ def run_action(
                 )
             chosen = data.flow_project.strip()
             request = _turn_request(actor, actor_kind, chosen, data.allow_copy, now)
+            chosen_account = _turn(run).get("conta_flow")
+            if chosen_account is None:
+                link = conn.execute("SELECT status_json FROM bridge_links WHERE revoked_at IS NULL "
+                                    "ORDER BY last_seen_at DESC LIMIT 1").fetchone()
+                chosen_account = json.loads(link["status_json"] or "{}").get("conta_flow") if link else None
+            request["conta_flow"] = chosen_account
             holder = _holder(conn)
             other = holder if holder is not None and holder["id"] != run_id else None
             ahead = _waiting_runs(conn)
@@ -1165,7 +1188,7 @@ def _task(conn: sqlite3.Connection, attempt: sqlite3.Row) -> AssetBridgeTask:
             return []
         return [
             KnownMedia(file_id=m.file_id, title=m.flow_title, origin=m.origin, preferred=m.preferred)
-            for m in media_group(conn, flow_project, sha)
+            for m in media_group(conn, flow_project, sha, _turn(run).get("conta_flow"))
         ]
 
     def copy_allowed(r: dict) -> bool:
@@ -1186,6 +1209,7 @@ def _task(conn: sqlite3.Connection, attempt: sqlite3.Row) -> AssetBridgeTask:
         ) for r in refs],
         expected=FlowSettings(**json.loads(run["expected_settings_json"])),
         required_flow_project=run["flow_project"], flow_project=attempt["flow_project"],
+        conta_flow=json.loads(attempt["settings_seen_json"] or "{}").get("conta_flow") or _turn(run).get("conta_flow"),
         # Procura sem reenvio: os candidatos antigos entram na linha de base enviada à extensão (também a anterior, que
         # compara o texto do endereço); a gravada na tentativa não muda.
         # Também os candidatos cujo download repetiu bytes antigos no limite (FQ1): a extensão não os espera de novo.
@@ -1255,7 +1279,7 @@ def record_flow_media(db: Database, link_id: str, attempt_id: str, seen: AssetMe
             raise InvalidOperation("Este anexo não é uma imagem desta tentativa.", code="reference_unknown")
         item, run = _item_run(conn, attempt)
         flow_project = run["flow_project"]
-        group = media_group(conn, flow_project, seen.sha256)
+        group = media_group(conn, flow_project, seen.sha256, _turn(run).get("conta_flow"))
         if seen.file_id in {
             m.file_id for m in group
         }:  # já conhecida: só confirma (inclui repetir o registro)
@@ -1436,6 +1460,8 @@ def next_action(db: Database, store: MediaStore, link_id: str) -> AssetNextActio
         if run_row is None:
             return AssetNextAction(action="wait", reason="Nenhuma fila de pacote aberta no estúdio.")
         run = _run_row(conn, run_row["id"])
+        if _human_wait(run):
+            return AssetNextAction(action="wait", reason=_human_wait(run))
         expected = FlowSettings(**json.loads(run["expected_settings_json"]))
         pending = conn.execute(
             "SELECT a.* FROM asset_attempts a JOIN asset_run_items i ON i.id = a.run_item_id WHERE i.run_id = ? AND "
@@ -1539,11 +1565,16 @@ def record_probe(db: Database, link_id: str, run_id: str, probe: AssetProbe) -> 
         seen = {
             "settings": probe.settings_seen, "agent_on": probe.agent_on, "cost_credits": probe.cost_credits,
             "cost_text": probe.cost_text, "flow_project": seen_project, "message": probe.message,
+            "conta_flow": probe.conta_flow.model_dump() if probe.conta_flow else None,
         }  # fmt: skip
         conn.execute(
             "UPDATE asset_runs SET flow_seen_json = ?, flow_seen_at = ?, updated_at = ? WHERE id = ?",
             (dumps(seen), now, now, run_id),
         )
+        if run["status"] in ("ready", "paused") and probe.conta_flow:
+            turn = _turn(run)
+            turn["conta_flow"] = probe.conta_flow.model_dump()
+            conn.execute("UPDATE asset_runs SET turn_json = ? WHERE id = ?", (dumps(turn), run_id))
         if run["status"] == "turn":
             _decide_turn(conn, run_id, now)
         return _run_view(conn, _run_row(conn, run["id"]))
@@ -1637,7 +1668,11 @@ def record_event(
         attempt = _attempt(conn, attempt_id, link_id)
         state = attempt["state"]
         item, run = _item_run(conn, attempt)
+        _record_account(conn, attempt, item, event.conta_flow)
         label = ASSET_ATTEMPT_LABELS.get(event.state, event.state)
+        if event.state == "sending" and (_human_wait(run) or run["status"] != "running"):
+            return AssetEventAnswer(ok=False, state=state, abort=True,
+                                    message=_human_wait(run) or "A fila não está em andamento. Não envie.")
         if state == event.state:
             return AssetEventAnswer(ok=True, state=state)
         if state in ASSET_FINAL or state not in ALLOWED_FROM[event.state]:
@@ -1664,7 +1699,9 @@ def record_event(
             conn.execute(
                 "UPDATE asset_attempts SET settings_seen_json = ? WHERE id = ?",
                 (dumps({**(event.settings_seen or {}), "agent_on": event.agent_on,
-                        "cost_credits": event.cost_credits}), attempt_id),
+                        "cost_credits": event.cost_credits,
+                        "conta_flow": event.conta_flow.model_dump() if event.conta_flow else
+                        json.loads(attempt["settings_seen_json"] or "{}").get("conta_flow")}), attempt_id),
             )  # fmt: skip
             if differences:
                 message = ("A caixa do Flow não confere: " + "; ".join(differences) + ". Ajuste no Flow (Gatilho de "
@@ -1679,7 +1716,7 @@ def record_event(
         if event.state == "ready_to_send":
             refs = json.loads(attempt["references_json"])
             accepted = {
-                r["index"]: {m.file_id for m in media_group(conn, run["flow_project"], r["sha256"])}
+                r["index"]: {m.file_id for m in media_group(conn, run["flow_project"], r["sha256"], _turn(run).get("conta_flow"))}
                 for r in refs
             }
             problems = attachment_problems(refs, event.attached or [], accepted)
@@ -1702,6 +1739,11 @@ def record_event(
             )
             return AssetEventAnswer(ok=True, state="ready_to_send")
         if event.state == "sending":
+            chosen_account = _turn(run).get("conta_flow")
+            if chosen_account and event.conta_flow and chosen_account["indice"] != event.conta_flow.indice:
+                message = "Conta do Flow diferente da escolhida. Nada foi enviado."
+                _finish(conn, attempt, "abandoned", message, now, pause=message)
+                return AssetEventAnswer(ok=False, state="abandoned", abort=True, message=message)
             if not event.flow_project or event.baseline is None:
                 return AssetEventAnswer(
                     ok=False, state=state, abort=True,
@@ -1718,7 +1760,7 @@ def record_event(
             # de novo pela conferência completa — não a lista do preparo. Troca de imagem ou de ordem não segue.
             refs = json.loads(attempt["references_json"])
             accepted = {
-                r["index"]: {m.file_id for m in media_group(conn, run["flow_project"], r["sha256"])}
+                r["index"]: {m.file_id for m in media_group(conn, run["flow_project"], r["sha256"], _turn(run).get("conta_flow"))}
                 for r in refs
             }
             problems = (
@@ -1927,6 +1969,16 @@ def _check_result(result, text: str, refs: int, attached_ids: list[str] | None) 
     return "confere"
 
 
+def _record_account(conn, attempt, item, account) -> None:
+    if account is not None:
+        settings = json.loads(attempt["settings_seen_json"] or "{}")
+        settings["conta_flow"] = account.model_dump()
+        recovery = json.loads(item["recovery_json"] or "{}")
+        recovery["conta_flow"] = account.model_dump()
+        conn.execute("UPDATE asset_attempts SET settings_seen_json = ? WHERE id = ?", (dumps(settings), attempt["id"]))
+        conn.execute("UPDATE asset_run_items SET recovery_json = ? WHERE id = ?", (dumps(recovery), item["id"]))
+
+
 def report_results(
     db: Database, link_id: str, attempt_id: str, report: AssetResultsReport
 ) -> AssetResultsDecision:
@@ -1938,6 +1990,7 @@ def report_results(
         attempt = _attempt(conn, attempt_id, link_id)
         state = attempt["state"]
         item, run = _item_run(conn, attempt)
+        _record_account(conn, attempt, item, report.conta_flow)
         search = _result_search(item, attempt_id)  # procura sem reenvio (candidatos antigos fora)
         excluded = _excluded_keys(item, attempt_id)
         options = [r for r in conn.execute(

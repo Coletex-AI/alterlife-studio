@@ -44,6 +44,7 @@ export function FlowConnection({ bridge, onChanged }: { bridge: BridgeStatus | n
               <span className={cx("badge", link.online ? "badge--approved" : "badge--draft")}>{link.online ? "conectada" : "desconectada"}</span>{" "}
               {link.label}
               {link.extension_version ? ` v${link.extension_version}` : ""} ·{" "}
+              {link.conta_flow && `conta ${link.conta_flow.indice}${link.conta_flow.email_mascarado ? ` (${link.conta_flow.email_mascarado})` : ""} · `}
               {link.flow_project ? (
                 <>
                   projeto do Flow <span className="mono">{link.flow_project}</span>
