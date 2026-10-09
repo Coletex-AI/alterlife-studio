@@ -212,8 +212,26 @@ async function request<T>(method: string, path: string, body?: unknown, rawBody?
 }
 
 const enc = encodeURIComponent;
+export interface EpisodeView {
+  revision: number;
+  stage: string;
+  completed: string[];
+  status: string;
+  waiting: { code: string; message: string; gate?: "quadros" | "videos" | "postar"; junctions?: { key: string; message: string }[]; blockers?: string[] } | null;
+  config: { ceiling: number; flow_project: string; model: string; allow_copy: boolean; required_lines: string[] } | null;
+  credits: { spent: number; read: number | null };
+  steps: { key: string; status: "feito" | "agora" | "espera" }[];
+  scenes: Record<string, { warnings?: string[]; frame?: string[]; video?: string[]; identity?: { result_id: string; url: string }[]; review?: { sheet: string; interval_s: number } }>;
+  redos: { scene: string; kind: string; reason: string; culprit: string; prompt_patch: string }[];
+}
+
 
 export const api = {
+  getEpisode: (id: string) => request<EpisodeView>("GET", `/api/projects/${enc(id)}/episode`),
+  configureEpisode: (id: string, body: { expected_revision: number; ceiling: number; flow_project: string; model: string; allow_copy: boolean; required_lines: string[] }) =>
+    request<EpisodeView>("PUT", `/api/projects/${enc(id)}/episode/config`, body),
+  decideEpisode: (id: string, expected_revision: number, gate: string, note: string, acknowledged_junctions: string[] = []) =>
+    request<EpisodeView>("POST", `/api/projects/${enc(id)}/episode/decision`, { expected_revision, gate, note, acknowledged_junctions }),
   diagnostics: () => request<Diagnostics>("GET", "/api/diagnostics"),
 
   listProjects: () => request<ProjectSummary[]>("GET", "/api/projects"),

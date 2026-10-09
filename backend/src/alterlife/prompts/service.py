@@ -17,6 +17,7 @@ import json
 import re
 import sqlite3
 import uuid
+from contextlib import nullcontext
 from dataclasses import dataclass, field, replace
 
 from ..authored.origin import project_origin
@@ -1170,12 +1171,14 @@ def update_prompt(
     expected_revision: int,
     patch: PromptFieldsPatch,
     actor: str = "revisor local",
+    *,
+    conn: sqlite3.Connection | None = None,
 ) -> PromptView:
     """Edita campos e produz nova revisão. As versões usadas continuam as mesmas da revisão anterior."""
     changes = patch.changed_fields()
     if not changes:
         raise InvalidOperation("Nenhuma alteração informada.")
-    with db.transaction() as conn:
+    with db.transaction() if conn is None else nullcontext(conn) as conn:
         prompt = _prompt_row(conn, prompt_id)
         fields, _, deps = _snapshot(_current_revision_row(conn, prompt))
         if prompt["revision"] != expected_revision:

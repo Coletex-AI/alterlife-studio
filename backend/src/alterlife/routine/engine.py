@@ -50,6 +50,7 @@ from ..production.review_target import ReviewRefusal, ReviewTask, select_review_
 from .client import ApiError, StudioApi
 from .frames import dense_review_material
 from .records import Execution, RoutineFiles, utc_now
+from .recovery import copy_request
 from .review import VIDEO, ReviewStop, materialize
 
 TOLERANCE_US = 40_000  # mesma tolerância da linha do tempo para clipe mais curto que o bloco
@@ -458,6 +459,9 @@ class SceneRoutine:
             raise RoutineStop("teto_creditos", f"{self.task.spent_credits} + {cost} passaria do teto {self.task.max_credits}",
                               spent=self.task.spent_credits, cost=cost, max=self.task.max_credits)  # fmt: skip
 
+    def _queue_source(self) -> str:
+        return "scene_video"
+
     def _queue_and_watch(self, report: dict) -> None:
         if not self.task.flow_project:
             raise RoutineStop("flow_project_ausente", "o modo completo exige o projeto do Flow esperado")
@@ -470,7 +474,7 @@ class SceneRoutine:
                 self._ceiling(expected["cost_credits"])
                 run = self.api.create_queue(self.task.project_id, {
                     "export_id": self.state["export_id"], "item_codes": [self.state["item_code"]], "max_attempts": 1,
-                    "expected": expected, "source": "scene_video"})  # fmt: skip
+                    "expected": expected, "source": self._queue_source()})  # fmt: skip
                 self._save(run_id=run["id"])
                 entry["result"] = "criada"
             else:
@@ -656,8 +660,10 @@ class SceneRoutine:
                 "imagem_nao_localizada", "cópias demais autorizadas nesta cena", run_id=run["id"]
             )
         with self.execution.step("recuperacao", wait="recuperacao", run_id=run["id"]) as entry:
-            self.api.item_action(run["id"], item["id"], {"action": "allow_copy", "expected_revision": run["revision"],
-                                                          "index": miss.get("index")})  # fmt: skip
+            body = copy_request(run, item)
+            if body is None:
+                raise RoutineStop("imagem_nao_localizada", "A fila não oferece allow_copy para esta imagem.")
+            self.api.item_action(run["id"], item["id"], body)
             self._save(copies=copies + 1)
             entry["result"] = f"cópia autorizada de {miss.get('entity_name')} (índice {miss.get('index')})"
         return "again"

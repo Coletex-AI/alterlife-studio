@@ -25,6 +25,8 @@ from .client import HttpClient, StudioApi
 from .engine import RoutineConfig, SceneTask, run_batch
 from .frames import dense_review_material
 from .records import RoutineFiles
+from .episode import EpisodeRoutine
+from .episode_state import STAGES
 
 
 def _positions(spec: str) -> list[int]:
@@ -97,9 +99,34 @@ def main(argv: list[str] | None = None) -> int:
     f.add_argument("--cena", required=True, help="código da cena, ex.: C09")
     f.add_argument("--saida", type=Path, required=True, help="pasta onde ficam a folha e a lista")
     f.add_argument("--ffmpeg", help="caminho do FFmpeg (padrão: o configurado no estúdio ou o do PATH)")
+    e = sub.add_parser("episodio", help="Esteira retomável do episódio; nunca aprova")
+    e.add_argument("projeto")
+    e.add_argument("acao", nargs="?", choices=["refazer"])
+    e.add_argument("cena", nargs="?")
+    e.add_argument("--ate", choices=STAGES, default="edicao")
+    e.add_argument("--motivo")
+    e.add_argument("--prompt-patch")
+    e.add_argument("--url", default=os.environ.get("ALTERLIFE_URL", "http://127.0.0.1:8799"))
+    e.add_argument("--agente", default=os.environ.get("ALTERLIFE_AGENTE"))
+    e.add_argument("--pasta", type=Path)
     args = parser.parse_args(argv)
     if args.cmd == "folha":
         return _sheet_cmd(args)
+    if args.cmd == "episodio":
+        api = StudioApi(HttpClient(args.url), agent=args.agente)
+        root = args.pasta or load_settings().projects_dir / args.projeto / "esteira"
+        if args.acao == "refazer":
+            if not args.cena or not args.motivo or not args.prompt_patch:
+                parser.error("refazer exige C09, --motivo e --prompt-patch")
+            state = api.get(f"/api/projects/{args.projeto}/episode")
+            out = api.post(f"/api/projects/{args.projeto}/episode/redo", {
+                "expected_revision": state["revision"], "scene": args.cena,
+                "reason": args.motivo, "prompt_patch": args.prompt_patch,
+            })
+        else:
+            out = EpisodeRoutine(api, args.projeto, root, RoutineConfig(ffmpeg=load_settings().ffmpeg_path)).run(args.ate)
+        print(json.dumps(out, ensure_ascii=False, indent=1))
+        return 3 if out.get("waiting") else 0
     if args.modo == "completo" and (args.teto is None or args.gasto is None or not args.flow_project):
         parser.error(
             "o modo completo exige --teto, --gasto e --flow-project (nada é presumido sobre créditos)"

@@ -1,5 +1,23 @@
 # STATUS — AlterLife Studio
 
+## F2-32 — esteira do episódio no ramo de entrega, sem integração — 09/10/2026
+
+- `codex/esteira-episodio`, base F2-29 `5be655d`, worktree normal isolado: CLI `episodio --ate` e `refazer`.
+- Oito etapas retomáveis, três paradas por decisão registrada (quadros A, vídeos, pronto para postar).
+  Estado/checkpoints e motivos/textos culpados no histórico SQLite do projeto; sem migração nem estado paralelo.
+- Produção ganha faixa Esteira, etapas/créditos, configuração do teto/conta, confirmação pendente e avisos.
+  Reusa fila/vez global/conferência, identidade F2-24, revisão densa 0,2 s, montagem e edição F2-27.
+- Prova descartável do roteiro ep. 5: 15 cenas × 8 s, três refações de quadro e uma de vídeo,
+  18 envios de imagem (dois candidatos) + 16 de vídeo, 192/200 créditos simulados, três paradas,
+  MP4 editado H.264/AAC 720×1280 com 120 s. CLI real reexecutada: mesmos 52 resultados e mesmo gasto.
+  Browser Edge headless 1600×1000: faixa real, oito etapas, quatro refações, zero erros de página.
+- `npm run check`: 48 arquivos / 432 testes, typecheck e build passaram. Backend: cenários de retomada,
+  refação, divergência, limite/troca de conta, cópia, teto, retorno ausente, fala e alteração do plano.
+- Evidências: `entrega-claude/frentes/codex-pesquisa/resultados/F2-32/`. Mídias e decisões sintéticas:
+  não prova qualidade artística, Flow real, cobrança real nem cadência de um episódio por dia.
+  Não usa banco real, portas protegidas, geração, merge ou push; pausa de geração permanece.
+  Skill externa do operador atualizada; integração/publicação continuam com a coordenação Claude.
+
 ## Rotina por cena v1 + folha densa + extensão 1.5.3.28 na main — 08/10/2026 (Claude Code)
 
 - **Extensão 1.5.3-alterlife.28** (`ee667ab`):

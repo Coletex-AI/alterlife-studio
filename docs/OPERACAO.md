@@ -611,6 +611,39 @@ volta o que você gerou. A fila automática de imagens pela extensão está na s
      conferência de identidade registrada, toda ok (`identidade_nao_conferida`). Quadro aprovado antes da F2-24 (sem a
      conferência) precisa de uma decisão nova com ela.
 
+### Esteira do episódio (F2-32)
+
+Com o roteiro autoral aprovado e as referências da Biblioteca prontas, registre na **Produção → Esteira**
+o teto de créditos e o projeto/conta do Flow. Execute `python -m alterlife.routine episodio <projeto> --ate edicao
+--url <instancia-autorizada> --agente <operador>`. `--ate` aceita `roteiro`, `objetos`, `quadros`, `identidade`,
+`videos`, `revisao`, `final` e `edicao`; repetir retoma o que existe, inclusive após fechar a CLI.
+
+As três paradas normais são **quadros A**, **vídeos** e **pronto para postar**. A primeira exige seleção e
+conferência de identidade por personagem, comparando começo e fim. A segunda exige seleção, folha densa de
+0,2 s, fala conferida e emendas explicitamente confirmadas na Montagem. A terceira exige os sete itens da
+Edição profissional F2-27. As decisões são registradas pelo humano/revisor no Estúdio; a esteira não aprova
+roteiro, patch, identidade, vídeo nem edição e não publica. Pendências anteriores do roteiro/Biblioteca são
+pré-condições, não aprovações automáticas.
+
+Refação dentro da parada em curso: `python -m alterlife.routine episodio <projeto> refazer C09
+--motivo "ouro antes da revelação" --prompt-patch "barra ainda preta no quadro A" --url <instancia-autorizada>`.
+O patch fica em rascunho: revise-o no Estúdio e retome. Só a cena indicada perde seus resultados atuais;
+O patch substitui `still` (quadro) ou `action` (vídeo), preservando os demais campos e o texto culpado no histórico;
+motivo, texto culpado e patch ficam no histórico, inclusive se o mesmo pedido for repetido.
+
+Estado e checkpoints vivem no histórico SQLite do projeto (`episode_checkpoint`), com revisão otimista,
+ids dos pacotes/filas/renderizações e decisões. Não há migração nem novo `ESTADO.json`. A pasta local guarda
+mídias de revisão e telemetria, não a fonte de verdade. Créditos somam tentativas que podem ter gasto;
+custo lido e teto aparecem na faixa. `confirm_spend` só sai com teto gravado e conferência da fila válida.
+
+Limite de imagens interrompe antes de reenviar: troque conta/projeto na faixa e autorize `allow_copy`.
+Troca com gasto possível não repete a geração. Referência ausente só recebe cópia com autorização;
+item que não voltou pede procura da mesma tentativa na Fila. Leitura divergente para com motivo.
+Toda folha de identidade mostra o aviso **estado inicial, não final**; a verificação é do revisor,
+não detecção automática. A CLI devolve o estado e código 3 para esperas; código 0 quando o recorte termina.
+Esta implementação não revoga a pausa vigente de geração: use somente instância/execução autorizadas.
+
+
 Arquivos em `data/alterlife/projects/<id>/flow/` (`exportacoes/` e `resultados/`); tudo entra no histórico.
 
 ### Produção: imagens automáticas no Flow (extensão AlterLife Flow)
