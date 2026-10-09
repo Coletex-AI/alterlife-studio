@@ -16,6 +16,7 @@ import { edgeSpeechNotes } from "../../lib/boundaries";
 import { formatDateTime, formatSeconds } from "../../lib/time";
 import type { Resource } from "../../lib/useResource";
 import { ClipEditPanel } from "./ClipEditPanel";
+import { ContinuationJunctions } from "./ContinuationJunctions";
 import { SegmentFinalPanel } from "./SegmentFinalPanel";
 
 function secs(us: number): string {
@@ -327,6 +328,10 @@ export function AssemblySection({ projectId, timeline }: { projectId: string; ti
           </tbody>
         </table>
       </div>
+
+      {data.clips.some((c) => c.continues_from) && (
+        <ContinuationJunctions projectId={projectId} timeline={data} disabled={busy !== null || !readCurrent} onChanged={() => void timeline.reload()} />
+      )}
 
       {(() => {
         const target = authored && editing ? data.clips.find((c) => c.block_id === editing) : undefined;

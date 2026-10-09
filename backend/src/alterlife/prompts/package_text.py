@@ -172,7 +172,12 @@ def empty_setting_lines(lines: Iterable[str], settings: Sequence[str]) -> list[s
 # ------------------------------------------------------------------ linha INPUTS
 
 
-def _pin_label(role: str, video_mode: str | None, frame: str | None) -> str:
+CONTINUATION_LABEL = "último quadro do vídeo da cena anterior (continua exatamente desta pose, sem corte)"
+
+
+def _pin_label(role: str, video_mode: str | None, frame: str | None, continuation: bool = False) -> str:
+    if continuation and role == "inicio" and video_mode:
+        return CONTINUATION_LABEL
     if video_mode == "Frames":
         return (
             "quadro inicial aprovado (como a cena começa)"
@@ -205,12 +210,14 @@ def attachment_labels(
     *,
     video_mode: str | None,
     frame: str | None,
+    continuation: bool = False,
 ) -> list[str]:
     """Papel de cada anexo, na ordem em que vai ao Flow: os quadros fixados primeiro, depois as imagens do elenco
-    (``ExportedReference``, já no limite do modelo)."""
+    (``ExportedReference``, já no limite do modelo). ``continuation``: o quadro inicial é o último quadro do vídeo da
+    cena anterior (F2-34)."""
     kinds = {c.entity_id: c.entity_kind for c in deps.cast}
     return [
-        *(_pin_label(role, video_mode, frame) for role in pin_roles),
+        *(_pin_label(role, video_mode, frame, continuation) for role in pin_roles),
         *(
             reference_label(
                 kinds.get(r.entity_id), r.entity_name, r.variant_name, support=r.use == "apoio_identidade"

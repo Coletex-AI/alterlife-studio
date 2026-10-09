@@ -485,3 +485,73 @@ def decide_script(
                 (now, project_id, latest.revision),
             )
         return script_view_in(conn, project_id)
+
+
+def insert_scene_after(
+    conn: sqlite3.Connection, project_id: str, after_key: str, scene: PlannedScene, *, actor: str, actor_kind: str,
+    note: str, now: str,
+) -> str:
+    """F2-34 (“continuar deste vídeo”): revisão nova do roteiro autoral = a aprovada mais nova com ``scene`` logo
+    depois de ``after_key``, proposta e decidida pelo mesmo pedido de quem pediu a cena (autor e decisor registrados,
+    com a nota), e materializada na mesma transação de quem chama. Nenhuma outra cena muda de conteúdo (as seguintes só
+    andam no tempo). Recusa se há revisão proposta esperando decisão (ela não é aprovada junto). Devolve a chave nova."""
+    from .materialize import materialize  # noqa: PLC0415 - materialize importa prompts (evita ciclo)
+
+    kind = "agent" if actor_kind == "agent" else "human"
+    if project_origin(conn, project_id) != "autoral":
+        raise _fail("Só a obra autoral cria cenas pelo roteiro autoral.", "project_not_authored")
+    rows = script_rows(conn, project_id)
+    revisions = [_revision(r) for r in rows]
+    latest = revisions[0] if revisions else None
+    if latest is not None and latest.status == "proposed":
+        raise _fail(
+            f"A revisão {latest.revision} do roteiro autoral está esperando decisão: decida-a antes (ela não é aprovada "
+            "junto com a cena de continuação).",
+            "authored_script_pending",
+        )
+    approved = next((r for r in revisions if r.status == "approved"), None)
+    if latest is None or approved is None:
+        raise _fail("O projeto ainda não tem roteiro autoral aprovado.", "authored_script_missing")
+    keys = [s.key for s in approved.scenes]
+    if after_key not in keys:
+        raise _fail(f"A cena {after_key} não está no roteiro autoral aprovado.", "scene_key_invalid")
+    at = keys.index(after_key) + 1
+    data = AuthoredScriptPropose(
+        expected_revision=latest.revision, story=approved.story,
+        scenes=[*approved.scenes[:at], scene, *approved.scenes[at:]], note=note,
+    )  # fmt: skip
+    bases = [latest] if latest.revision == approved.revision else [latest, approved]
+    scenes = validate_and_key(conn, project_id, data, bases)
+    entity_ids, variant_ids = cited_items(data.story, scenes)
+    sources = library_sources(load_library(conn, project_id), entity_ids, variant_ids)
+    revision = latest.revision + 1
+    conn.execute(
+        "INSERT INTO authored_scripts (project_id, revision, story_json, scenes_json, sources_json, author, "
+        "author_kind, note, created_at, status, decided_by, decided_kind, decided_at, decision_note) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'approved', ?, ?, ?, ?)",
+        (project_id, revision, dumps(data.story.model_dump()), dumps([s.model_dump() for s in scenes]),
+         dumps([s.model_dump() for s in sources]), actor, kind, note, now, actor, kind, now, note),
+    )  # fmt: skip
+    new_key = scenes[at].key or ""
+    total = sum(s.planned_duration_us for s in scenes)
+    for event, text in (
+        ("authored_script_proposed", f"Roteiro autoral: revisão {revision} proposta ({len(scenes)} cenas, "
+                                     f"{total / 1e6:.1f} s): cena {new_key} de continuação depois da {after_key}."),
+        ("authored_script_decided", f"Roteiro autoral: revisão {revision} aprovada ({note})."),
+    ):  # fmt: skip
+        record_history(
+            conn, project_id, event, text, actor, subject_type="authored_script", subject_id=project_id,
+            subject_revision=revision, details={"author_kind": kind, "continuation_of": after_key}, now=now,
+        )  # fmt: skip
+    previous = next((_revision(r) for r in rows if r["materialized_at"]), None)
+    current = _revision(
+        conn.execute(
+            "SELECT * FROM authored_scripts WHERE project_id = ? AND revision = ?", (project_id, revision)
+        ).fetchone()
+    )
+    materialize(conn, project_id, current, previous, actor=actor, actor_kind=kind, now=now)
+    conn.execute(
+        "UPDATE authored_scripts SET materialized_at = ? WHERE project_id = ? AND revision = ?",
+        (now, project_id, revision),
+    )
+    return new_key

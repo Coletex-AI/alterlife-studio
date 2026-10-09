@@ -17,7 +17,7 @@ const A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const B = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 const TAG: Record<string, string> = { [A]: "A", [B]: "B" };
 const N = 4;
-const READS = ["getProject", "pipeline", "promptsBoard", "narrative", "getLibrary", "listResults", "listFlowExports", "getTimeline", "listAssetExports", "flowOccurrences"];
+const READS = ["getProject", "pipeline", "promptsBoard", "narrative", "getLibrary", "listResults", "listFlowExports", "getTimeline", "listAssetExports", "flowOccurrences", "sceneContinuation"];
 
 const STAGES = ["leitura", "titulo", "biblioteca", "prompt", "aprovacao", "producao"].map((key) => ({
   key, label: key, status: "ok", summary: `Etapa ${key}`, details: [], warnings: [],
@@ -59,6 +59,7 @@ function dataFor(pid: string) {
     listResults: [{ id: `r-${low}1`, block_id: `${low}1`, frame: "inicio", status: "approved", sha256: "a".repeat(64), original_name: "quadro.png", stages: null, revision: 1 }],
     listFlowExports: [], getTimeline: { clips: [] }, listAssetExports: [],
     flowOccurrences: { project_id: pid, last: [], history: [] },
+    sceneContinuation: { continues_from: null, continued_by: [], chain: null },
     assetQueueCurrent: { id: `fila-${t}`, project_id: pid, status: "ready", status_label: `fila de ${t}`, items: [] },
     runPipeline: { run_id: `r${t}`, steps: [], skipped: [], message: `feito no ${t}` },
     createFlowExport: { id: `pk-${low}`, code: `pk${low}`, items: [] },
@@ -259,7 +260,7 @@ describe("P64 — trava comum das mutações (F215-P1)", () => {
     await waitFor(() => expect(main()!.disabled).toBe(false));
   });
 
-  it("5. falha da ação: libera a trava, pede a recarga (10 leituras) e mostra o erro só na cena de origem", async () => {
+  it("5. falha da ação: libera a trava, pede a recarga (todas as leituras) e mostra o erro só na cena de origem", async () => {
     const { ctl } = await open((name) => (name === "runPipeline" ? { fail: "falha sintética da ação" } : "auto"));
     const before = ctl.calls.length;
     await userEvent.setup().click(main()!);
@@ -304,7 +305,7 @@ describe("P64 — trava comum das mutações (F215-P1)", () => {
 });
 
 describe("P64 — desatualização calculada no render (F215-P2)", () => {
-  it("8. primeiro render depois da ação: título visível, marcado como atualizando; nenhum “Carregando…”; os mesmos 11 pedidos", async () => {
+  it("8. primeiro render depois da ação: título visível, marcado como atualizando; nenhum “Carregando…”; a ação e cada leitura uma vez", async () => {
     const log: Snap[] = [];
     const { ctl } = await open(auto, "a2", log);
     ctl.setPolicy((name) => (READS.includes(name) ? "hold" : "auto"));
@@ -317,7 +318,7 @@ describe("P64 — desatualização calculada no render (F215-P2)", () => {
     expect(after.every((s) => s.titulo && !s.carregando)).toBe(true);
     await ctl.releaseAll();
     await waitFor(() => expect(main()!.disabled).toBe(false));
-    expect(ctl.names(before)).toHaveLength(11);
+    expect(ctl.names(before).sort()).toEqual(["runPipeline", ...READS].sort());
     expect(log.slice(from).filter((s) => s.carregando)).toEqual([]);
   });
 

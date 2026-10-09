@@ -389,8 +389,10 @@ class SceneRoutine:
     def _frame_gate(self, item: dict, entry: dict) -> str:
         """F2-24: o vídeo só segue com o quadro fixado aprovado AGORA e com a identidade de cada personagem do elenco
         conferida (ok) na aprovação dele. Lê a folha de identidade do produto; nada é gravado nem enviado."""
-        roles = ("inicio",) if self.task.video_mode == "Elementos" else ("inicio", "fim")
         pins = {p["role"]: p for p in item.get("pinned_frames") or []}
+        continued = bool((pins.get("inicio") or {}).get("continuation"))  # F2-34: em Frames, o Fim é opcional
+        roles = ("inicio",) if self.task.video_mode == "Elementos" or (continued and "fim" not in pins) else (
+            "inicio", "fim")  # fmt: skip
         if missing := [FRAME_NAMES[r] for r in roles if r not in pins]:
             raise RoutineStop("quadro_a_nao_aprovado", f"o pacote não fixou {', '.join(missing)}: monte um pacote novo",
                               item_code=item["code"])  # fmt: skip

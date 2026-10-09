@@ -63,7 +63,7 @@ from ..media.compat import frame_file
 from ..media.probe import find_ffmpeg
 from ..narrative import story_synopsis
 from ..narrative.service import import_reading as import_narrative_reading
-from ..production import asset_queue
+from ..production import asset_queue, continuation
 from ..projects.service import get_workspace, list_projects
 from ..prompts.proposals import import_prompt_proposal, list_proposals
 from ..prompts.service import prompts_board
@@ -113,6 +113,8 @@ que o usuário revisa na interface do estúdio.
 - Publicação: get_publication_queue, get_publication e get_publication_draft leem; propose_publication_draft grava
   apenas rascunhos. Pronto para postar, postado (URL/data) e números manuais são exclusivamente do revisor HUMANO.
   Não existe ferramenta MCP para essas decisões. Nenhum envio ao TikTok.
+- Continuar deste vídeo (F2-34): get_continuations lê de onde cada cena continua, as correntes e as emendas (salto
+  medido). Continuar e escolher a emenda gravam aprovação: ficam na interface ou na instância de agente (REST).
 - {DATA_NOTE}
 """
 
@@ -1339,6 +1341,29 @@ def build_server(
             raise _fail(exc) from exc
         return out
 
+    @server.tool(
+        title="Ler as continuações (continuar deste vídeo)",
+        description=(
+            "Só leitura (F2-34). Cenas que continuam do último quadro nítido do vídeo da cena anterior: de onde cada "
+            "uma continua (resultado, instante e sha256 do quadro, os candidatos dos últimos 0,5 s com a nitidez e o "
+            "escolhido), se ainda vale, as correntes (“continua de C01 → C02 → C03”) e cada emenda na montagem (corte "
+            "seco ou fusão de 2 a 4 quadros, vizinhas ou não, vídeo de origem ainda o aprovado, salto medido entre o "
+            "último quadro de A e o primeiro de B, aviso se grande, sugestão de corte). Com block_id, só a cena. "
+            "Continuar e escolher a emenda gravam aprovação (quadro inicial e revisão do roteiro): ficam na interface "
+            "ou na instância de agente do estúdio (REST: POST /api/flow-results/{id}/continuation e PUT "
+            "/api/continuations/{id}/join, actor_kind = agent)."
+        ),
+        annotations=READ_ONLY,
+    )
+    def get_continuations(project_id: str, block_id: str | None = None) -> dict[str, Any]:
+        try:
+            if block_id:
+                scene = continuation.scene_continuation(db, store, project_id, block_id)
+                return {"scene": _dump(scene), "note": DATA_NOTE}
+            return {**_dump(continuation.list_continuations(db, store, project_id, settings)), "note": DATA_NOTE}
+        except DomainError as exc:
+            raise _fail(exc) from exc
+
     from .edicao_influencer import register_editing_and_influencer  # noqa: PLC0415 - usa os auxiliares daqui
 
     register_editing_and_influencer(server, settings, db, store)
@@ -1368,6 +1393,7 @@ TOOL_NAMES = (
     "check_segment",
     "get_scene_routine",
     "get_flow_turn",
+    "get_continuations",
     "get_job",
     "list_jobs",
     "propose_storyboard_patch",

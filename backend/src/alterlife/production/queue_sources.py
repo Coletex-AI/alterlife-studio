@@ -129,9 +129,11 @@ def _asset_source(db: Database, store: MediaStore, project_id: str, export_id: s
 
 
 def approved_frame(conn: sqlite3.Connection, block_id: str, which: str) -> sqlite3.Row | None:
-    """O quadro (início ou fim) APROVADO mais recente da cena: resultado de imagem de um pacote de quadro."""
+    """O quadro (início ou fim) APROVADO mais recente da cena: resultado de imagem de um pacote de quadro. A coluna
+    ``continuation_json`` traz a proveniência quando o quadro veio do “continuar deste vídeo” (F2-34)."""
     return conn.execute(
-        "SELECT r.*, e.code AS export_code, i.prompt_id, i.prompt_revision FROM generation_results r "
+        "SELECT r.*, e.code AS export_code, i.prompt_id, i.prompt_revision, "
+        "json_extract(e.manifest_json, '$.continuation') AS continuation_json FROM generation_results r "
         "JOIN flow_export_items i ON i.export_id = r.export_id AND i.item_code = r.item_code "
         "JOIN flow_exports e ON e.id = r.export_id "
         "WHERE i.block_id = ? AND e.frame = ? AND r.status = 'approved' AND r.media_kind = 'image' "
@@ -204,7 +206,12 @@ def _scene_source(db: Database, project_id: str, export_id: str, kind: str, vide
     with db.read() as conn:
         for item in export.items:
             problem = None
-            if export.superseded_by:
+            if export.continuation:
+                problem = (
+                    "Quadro de continuação: foi extraído do vídeo aprovado de outra cena (“continuar deste vídeo”) e já "
+                    "está aprovado. Não vai ao Flow: nada a gerar."
+                )
+            elif export.superseded_by:
                 problem = f"O pacote foi substituído pelo {export.superseded_by_code}: gere por ele."
             elif item.stale_reason:
                 problem = f"{_cap(item.stale_reason)}."
@@ -229,8 +236,12 @@ def _scene_source(db: Database, project_id: str, export_id: str, kind: str, vide
                     refs.append(SourceRef(
                         index=len(refs), entity_name=f"{FRAME_SLOTS[pin.role]} da cena {item.block_position:02d}",
                         variant_name=None,
-                        role_label=("Quadro inicial aprovado (referência principal)" if mode == "Elementos"
-                                    else f"{FRAME_SLOTS[pin.role]} (Frames)"),
+                        role_label=(
+                            "Último quadro do vídeo da cena anterior (continua desta pose, sem corte)"
+                            if pin.continuation and pin.role == "inicio"
+                            else "Quadro inicial aprovado (referência principal)" if mode == "Elementos"
+                            else f"{FRAME_SLOTS[pin.role]} (Frames)"
+                        ),
                         sha256=pin.sha256,
                         upload_name=_upload(f"quadro {pin.role} cena {item.block_position:02d}", pin.sha256, None),
                         result_id=pin.result_id, slot=pin.role if mode == "Frames" else None, pinned=True,

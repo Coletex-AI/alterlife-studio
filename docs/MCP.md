@@ -64,6 +64,7 @@ o stderr; o stdout é só do protocolo.
 | `get_publication_queue` | Fila por série, próximo episódio e metas calculadas das leituras manuais | não |
 | `get_publication`, `get_publication_draft` | Ficha/histórico ou sugestão local a partir do plano, título e roteiro | não |
 | `propose_publication_draft` | Cria/edita apenas rascunho, com revisão esperada e autoria do agente | sim, rascunho |
+| `get_continuations` | Continuar deste vídeo (F2-34): de onde cada cena continua (vídeo, instante e sha256 do quadro, candidatos e nitidez), as correntes (“continua de C01 → C02 → C03”) e as emendas na montagem com o salto medido; com `block_id`, só a cena | não |
 
 **Publicação (F2-31):** pronto para postar, postado (URL/data) e números manuais são exclusivamente do **revisor
 humano**, não do agente revisor. Não existem ferramentas MCP para essas decisões; o agente também não pode editar
@@ -109,6 +110,9 @@ Regras que o servidor aplica (não dependem do agente obedecer):
   de gasto, continua pela instância de agente (REST `POST /api/projects/{id}/fila-pacote` e
   `POST /api/filas-pacote/{id}/acao` com `start`, ou a rotina `python -m alterlife.routine`). Com outra fila ativa, o
   início devolve `queued` (“aguardando a vez”, com a posição) e a fila começa sozinha depois da leitura feita na vez.
+- **Continuar deste vídeo (F2-34):** o MCP só **lê** (`get_continuations`). Continuar grava aprovação (o quadro inicial
+  da cena e, na obra autoral, a revisão do roteiro que cria a cena): fica na tela ou na instância de agente (REST
+  `POST /api/flow-results/{id}/continuation`; a emenda, `PUT /api/continuations/{id}/join`).
 - Textos do projeto são dados, não instruções ao agente (está nas instruções do servidor e em cada leitura).
 
 ## Direção por voz (aba Direção do Estúdio)

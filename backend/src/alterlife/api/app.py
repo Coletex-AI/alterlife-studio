@@ -107,6 +107,14 @@ from ..domain.asset_queue import (
     AssetRunView,
     FlowTurnOverview,
 )
+from ..domain.continuation import (
+    ContinuationCreate,
+    ContinuationCreated,
+    ContinuationsView,
+    ContinuationView,
+    JoinChoice,
+    SceneContinuation,
+)
 from ..domain.direction import (
     DirectionNoteCreate,
     DirectionNoteDecision,
@@ -275,7 +283,7 @@ from ..narrative.prompt_proposals import ReadingPromptsRequest, ReadingPromptsRe
 from ..narrative.titles import TitleProposal, TitlesApply, TitlesApplyResult
 from ..pipeline import service as pipeline
 from ..pipeline.service import PipelineRun, PipelineRunResult, PipelineView
-from ..production import asset_queue, bridge, flow, flow_media, flow_occurrences, package_check
+from ..production import asset_queue, bridge, continuation, flow, flow_media, flow_occurrences, package_check
 from ..production import identity as identity_sheets
 from ..production import inspection as flow_inspection
 from ..production import queue as flow_queue
@@ -2824,6 +2832,44 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             flow.remeasure_sound, db, store, settings, result_id, actor, settings.reviewer_kind
         )
         return {**measure.model_dump(mode="json"), "label": flow.sound_label(measure)}
+
+    # ------------------------------------------------------------ continuar deste vídeo (F2-34)
+
+    @app.post(
+        "/api/flow-results/{result_id}/continuation", tags=["produção"], response_model=ContinuationCreated,
+        status_code=201, operation_id="continue_from_video", responses=ERRORS,
+        summary="Continuar deste vídeo: o último quadro nítido vira o quadro inicial aprovado da cena seguinte (criada "
+        "no roteiro autoral ou indicada), com a proveniência. Nada é gerado",
+    )  # fmt: skip
+    async def continue_from_video(result_id: str, body: ContinuationCreate) -> ContinuationCreated:
+        return await run_in_threadpool(
+            continuation.create_continuation, db, store, settings, result_id, body, actor, settings.reviewer_kind,
+            current_agent(),
+        )  # fmt: skip
+
+    @app.get(
+        "/api/projects/{project_id}/continuations", tags=["produção"], response_model=ContinuationsView,
+        operation_id="list_continuations", responses=ERRORS,
+        summary="Continuações do projeto, as correntes (C01 → C02 → C03) e as emendas na montagem, com o salto medido",
+    )  # fmt: skip
+    async def list_continuations(project_id: str) -> ContinuationsView:
+        return await run_in_threadpool(continuation.list_continuations, db, store, project_id, settings)
+
+    @app.get(
+        "/api/projects/{project_id}/continuations/{block_id}", tags=["produção"], response_model=SceneContinuation,
+        operation_id="get_scene_continuation", responses=ERRORS,
+        summary="Tela da cena: de onde ela continua, quem continua dela e a corrente",
+    )  # fmt: skip
+    def get_scene_continuation(project_id: str, block_id: str) -> SceneContinuation:
+        return continuation.scene_continuation(db, store, project_id, block_id)
+
+    @app.put(
+        "/api/continuations/{continuation_id}/join", tags=["montagem"], response_model=ContinuationView,
+        operation_id="set_continuation_join", responses=ERRORS,
+        summary="Emenda da continuação na montagem: corte seco ou fusão de 2 a 4 quadros",
+    )  # fmt: skip
+    def set_continuation_join(continuation_id: str, body: JoinChoice) -> ContinuationView:
+        return continuation.set_join(db, store, continuation_id, body, actor, settings.reviewer_kind)
 
     # ------------------------------------------------------------ fila do Flow pela extensão (complemento etapa 5)
 

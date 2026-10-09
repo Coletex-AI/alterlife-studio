@@ -67,6 +67,11 @@ class PinnedFrame(BaseModel):
     review: str | None = Field(
         default=None, description="Etapa da revisão ao montar (aprovado, provisório…), quando registrada."
     )
+    continuation: dict[str, Any] | None = Field(
+        default=None,
+        description="F2-34: o quadro é o último quadro nítido do vídeo de outra cena (cena, resultado, instante e "
+        "sha256 do vídeo de origem): o vídeo desta cena continua exatamente dele, sem corte.",
+    )
 
 
 class FlowExportItem(BaseModel):
@@ -170,6 +175,11 @@ class FlowExportView(BaseModel):
         default=None,
         description="pacote: escolhido ao montar; fila: pacotes anteriores, pelo modo das filas; filas_divergentes e "
         "sem_registro: pacotes anteriores sem modo único — sinalizados.",
+    )
+    continuation: dict[str, Any] | None = Field(
+        default=None,
+        description="F2-34: pacote de quadro registrado pelo “continuar deste vídeo” (o quadro foi extraído do vídeo "
+        "de outra cena): não vai ao Flow, nada a gerar.",
     )
 
 

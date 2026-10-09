@@ -9,7 +9,8 @@ Confere, pelo texto EXATO do zip (``prompts/<prefixo>.txt``, o mesmo que a fila 
   imagens escrita à mão; na imagem parada, sem texto de clipe);
 - a linha INPUTS do Estúdio contra os anexos do item (``inputs:ordem``) e base × variante na Identidade
   (``identidade:contradicao``);
-- o modo (Elementos/Frames) e a abertura de Elementos;
+- o modo (Elementos/Frames) e a abertura de Elementos (na continuação, F2-34, a abertura de continuação; em Frames o
+  Fim é opcional);
 - as imagens esperadas × anexadas (ids e SHA-256 do manifesto e dos arquivos do zip) e o limite do modelo;
 - a escolha das imagens do vídeo (cena com personagens indo só com o Quadro A sem escolha de ninguém é divergência); a
   duração que cabe (com a tolerância de 40 ms da linha do tempo); a aprovação ainda em dia; os avisos do pacote.
@@ -51,7 +52,14 @@ from ..prompts.package_text import (
 from ..prompts.service import cast_specs, prompt_snapshot, prompt_view_in, video_choice_origin
 from ..storage.database import Database
 from ..storage.media import MediaStore
-from .flow import ELEMENTS_FROM_START, PACKAGE_OPENINGS, _export_view, _mark_stale, flow_export_file
+from .flow import (
+    CONTINUATION_FROM_START,
+    ELEMENTS_FROM_START,
+    PACKAGE_OPENINGS,
+    _export_view,
+    _mark_stale,
+    flow_export_file,
+)
 from .returns import DURATION_TOLERANCE_US
 
 ESSENTIAL_HEADER = "Essencial nesta cena (não pode faltar nem mudar):"
@@ -133,7 +141,14 @@ def _text_entry(
     )
 
 
-def _mode_entry(text: str, video_mode: str | None, expected_mode: str | None) -> PackageCheckEntry:
+def _continued(item: FlowExportItem) -> bool:
+    """F2-34: o quadro inicial fixado é o último quadro do vídeo da cena anterior."""
+    return any(p.role == "inicio" and p.continuation for p in item.pinned_frames)
+
+
+def _mode_entry(
+    text: str, video_mode: str | None, expected_mode: str | None, continued: bool = False
+) -> PackageCheckEntry:
     label = "Modo do vídeo"
     if video_mode is None:
         return PackageCheckEntry(
@@ -146,7 +161,12 @@ def _mode_entry(text: str, video_mode: str | None, expected_mode: str | None) ->
             detail="O pacote foi montado em outro modo.",
         )  # fmt: skip
     opening = text.split("\n")[1] if "\n" in text else ""
-    if video_mode == "Elementos" and opening != ELEMENTS_FROM_START:
+    if continued and opening != CONTINUATION_FROM_START:
+        return PackageCheckEntry(
+            key="modo", label=label, status="diverge", expected=CONTINUATION_FROM_START, found=opening,
+            detail="Continuação sem a abertura “continua exatamente desta pose, sem corte” logo depois do título.",
+        )  # fmt: skip
+    if video_mode == "Elementos" and not continued and opening != ELEMENTS_FROM_START:
         return PackageCheckEntry(
             key="modo", label=label, status="diverge", expected=ELEMENTS_FROM_START, found=opening,
             detail="Elementos sem a abertura aprovada logo depois do título.",
@@ -272,6 +292,7 @@ def inputs_entry(
     key, label = "inputs:ordem", "Linha INPUTS × anexos"
     expected = inputs_line(attachment_labels(
         deps, [p.role for p in item.pinned_frames], item.reference_versions, video_mode=video_mode, frame=frame,
+        continuation=_continued(item),
     ))  # fmt: skip
     found = [x for x in lines if x.startswith(INPUTS_PREFIX)]
     if not found:
@@ -472,7 +493,7 @@ def check_item(
         expected=f"revisão {item.prompt_revision} aprovada", detail=item.stale_reason or "",
     ))  # fmt: skip
     if not still:
-        entries.append(_mode_entry(text, video_mode, expected_mode))
+        entries.append(_mode_entry(text, video_mode, expected_mode, _continued(item)))
     essentials = [c for i in essential_ids(deps) for c in deps.cast if c.entity_id == i]
     for n, (cast, line) in enumerate(zip(essentials, essential_lines(deps, fields), strict=True)):
         line = clean_block(line, still=still, settings=scene_settings(deps))
@@ -503,7 +524,10 @@ def check_item(
     if still:
         entries += _attached_entries(item, package_files)
     elif video_mode == "Frames":
-        entries += _frame_entries(item, ("inicio", "fim"), package_files, approved_frames)
+        # F2-34: na continuação, o Fim é opcional (só é conferido se o pacote o fixou)
+        roles = ("inicio",) if _continued(item) and not any(p.role == "fim" for p in item.pinned_frames) else (
+            "inicio", "fim")  # fmt: skip
+        entries += _frame_entries(item, roles, package_files, approved_frames)
         if item.reference_versions:
             entries.append(PackageCheckEntry(key="imagens:frames", label="Imagens do elenco em Frames",
                                              status="diverge", found=str(len(item.reference_versions)),

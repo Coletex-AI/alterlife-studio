@@ -54,6 +54,7 @@ from ..production.flow import _positions, _stale, approved_results
 from ..storage.media import MediaStore
 from . import decisions as block_decisions
 from . import edits as clip_edits
+from .joins import apply_joins
 
 AUTHORED_POLICY_LABELS = {
     "preserve": "áudio aprovado do próprio clipe (padrão da obra autoral)",
@@ -196,12 +197,18 @@ def _cut_junctions(clips: list[TimelineClip], keys: dict[str, str], known: set[s
 
 
 def _hash(
-    duration_us: int, script_revision: int | None, clips: list[TimelineClip], extra: list[list[Any]]
+    duration_us: int,
+    script_revision: int | None,
+    clips: list[TimelineClip],
+    extra: list[list[Any]],
+    joins: list[list[Any]] | None = None,
 ) -> str:
     data: list[Any] = ["autoral", duration_us, script_revision]
     for c, more in zip(clips, extra, strict=True):
         data.append([c.block_id, c.block_revision, c.timeline_start_us, c.timeline_end_us, c.result_id,
                      c.result_sha256, c.source_out_us, c.fill_mode, c.audio_policy, *more])  # fmt: skip
+    if joins:  # F2-34: só com continuação (o hash dos projetos sem continuação não muda)
+        data.append(joins)
     return hashlib.sha256(json.dumps(data, separators=(",", ":"), default=str).encode()).hexdigest()
 
 
@@ -609,6 +616,7 @@ def build_authored_timeline(
 
     # Sem corte, a duração é exatamente a planejada (como antes, mesmo com buraco de cobertura); cada corte a reduz.
     duration = planned_duration - (sum(c.planned_duration_us or 0 for c in clips) - montage_cursor)
+    joins = apply_joins(conn, project_id, clips, issues)  # F2-34: emendas de continuação, sem clarão
     junctions = _junctions(clips, keys, decided_at, revisions)
     junctions += _cut_junctions(clips, keys, {j.key for j in junctions})
     for j in junctions:
@@ -623,7 +631,7 @@ def build_authored_timeline(
         blockers.append(
             f"Falas: {approved_speech} de {len(ws.segments)} aprovadas (a aprovação do roteiro autoral as decide)."
         )
-    sha = _hash(duration, script.revision if script else None, clips, extra)
+    sha = _hash(duration, script.revision if script else None, clips, extra, joins)
     items, speech_sha = speech_items(clip_edits.montage_workspace(ws, clips))
     rows = conn.execute(
         "SELECT * FROM assembly_outputs WHERE project_id = ? ORDER BY created_at DESC", (project_id,)

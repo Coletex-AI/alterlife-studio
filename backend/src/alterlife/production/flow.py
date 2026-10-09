@@ -139,6 +139,14 @@ ELEMENTS_FROM_START = (
     "movem com naturalidade, conforme o roteiro abaixo. As outras imagens anexadas, se houver, são apoio de identidade."
 )
 
+# F2-34: a cena continua do último quadro nítido do vídeo da cena anterior (Elementos e Frames). Substitui a abertura
+# de Elementos, que diz o contrário (“não precisa começar idêntico”).
+CONTINUATION_FROM_START = (
+    "A primeira imagem anexada é o ÚLTIMO QUADRO do vídeo da cena anterior: este vídeo continua exatamente desta pose, "
+    "sem corte — as mesmas posições, enquadramento, cenário, luz e roupas, e o movimento (dos personagens e da câmera) "
+    "segue a partir daqui, conforme o roteiro abaixo. As outras imagens anexadas, se houver, são apoio de identidade."
+)
+
 
 def pin_frame(conn: sqlite3.Connection, block_id: str, which: str) -> PinnedFrame | None:
     """O quadro aprovado mais recente da cena, como versão fixada (com a tentativa da fila que o trouxe)."""
@@ -156,16 +164,22 @@ def pin_frame(conn: sqlite3.Connection, block_id: str, which: str) -> PinnedFram
         role=which, result_id=row["id"], sha256=row["sha256"], export_code=row["export_code"],
         item_code=row["item_code"], attempt_id=option["attempt_id"] if option else None,
         decided_at=row["decided_at"], decided_by=row["decided_by"], decision=row["status"], review=review,
+        continuation=json.loads(row["continuation_json"]) if row["continuation_json"] else None,
     )  # fmt: skip
 
 
-def elements_text(approved: str, deps, pairs) -> tuple[str, list[str]]:
-    """Texto do vídeo em Elementos a partir do texto APROVADO (D7): entra a abertura aprovada; das declarações
-    automáticas de apoio de identidade (“Imagem de apoio de X: a imagem anexada é…”) ficam só as das imagens que vão
-    anexadas. Todo o resto (identidade, aparência, cenário, objetos, ação, falas, câmera, estilo) fica como aprovado.
-    Devolve (texto, transformações registradas)."""
-    changes = ["Abertura de Elementos (aprovada em 04/10/2026) depois do título: o quadro inicial aprovado é a "
-               "referência principal."]  # fmt: skip
+def elements_text(approved: str, deps, pairs, *, continuation: bool = False) -> tuple[str, list[str]]:
+    """Texto do vídeo em Elementos a partir do texto APROVADO (D7): entra a abertura aprovada (na continuação, F2-34,
+    a abertura de continuação); das declarações automáticas de apoio de identidade (“Imagem de apoio de X: a imagem
+    anexada é…”) ficam só as das imagens que vão anexadas. Todo o resto (identidade, aparência, cenário, objetos, ação,
+    falas, câmera, estilo) fica como aprovado. Devolve (texto, transformações registradas)."""
+    changes = (
+        ["Abertura de continuação (F2-34) depois do título: o quadro inicial é o último quadro do vídeo da cena "
+         "anterior; o vídeo continua exatamente desta pose, sem corte."]
+        if continuation
+        else ["Abertura de Elementos (aprovada em 04/10/2026) depois do título: o quadro inicial aprovado é a "
+              "referência principal."]
+    )  # fmt: skip
     attached = support_lines(
         deps.model_copy(update={"flow_reference_ids": [r.reference_id for _, r in pairs]})
     )
@@ -178,7 +192,16 @@ def elements_text(approved: str, deps, pairs) -> tuple[str, list[str]]:
     for line in missing:
         changes.append(f"Acrescentada (a imagem vai anexada ao vídeo): “{line}”")
     title, _, rest = text.partition("\n")
-    return "\n".join([title, ELEMENTS_FROM_START, *missing, rest]), changes
+    return "\n".join([title, CONTINUATION_FROM_START if continuation else ELEMENTS_FROM_START, *missing, rest]), changes
+
+
+def continuation_text(text: str) -> tuple[str, list[str]]:
+    """Frames (F2-34): a abertura de continuação logo depois do título; o resto como aprovado."""
+    title, _, rest = text.partition("\n")
+    return "\n".join([title, CONTINUATION_FROM_START, rest]), [
+        "Abertura de continuação (F2-34) depois do título: o Início é o último quadro do vídeo da cena anterior; o "
+        "vídeo continua exatamente desta pose, sem corte."
+    ]
 
 
 def elements_warnings(prompt, pairs) -> list[str]:
@@ -207,17 +230,18 @@ def elements_warnings(prompt, pairs) -> list[str]:
     return warnings
 
 
-PACKAGE_OPENINGS = (ELEMENTS_FROM_START, FRAME_END_FROM_START)
+PACKAGE_OPENINGS = (ELEMENTS_FROM_START, FRAME_END_FROM_START, CONTINUATION_FROM_START)
 
 
 def item_text(
-    text: str, deps, pin_roles, refs, *, video_mode: str | None, frame: str | None, still: bool
+    text: str, deps, pin_roles, refs, *, video_mode: str | None, frame: str | None, still: bool,
+    continuation: bool = False,
 ) -> tuple[str, list[str], list[str]]:
     """Texto do item no pacote (F2-25): a linha INPUTS pela ordem real dos anexos (quadros fixados, depois as imagens
     do elenco que vão), sem numeração de imagens escrita à mão, sem as orações de cenário vazio na Identidade dos
     cenários e, na imagem parada, sem texto de clipe. Devolve (texto, transformações, avisos). A fila antiga e a
-    conferência usam a mesma função."""
-    labels = attachment_labels(deps, pin_roles, refs, video_mode=video_mode, frame=frame)
+    conferência usam a mesma função. ``continuation``: o quadro inicial fixado veio do vídeo da cena anterior (F2-34)."""
+    labels = attachment_labels(deps, pin_roles, refs, video_mode=video_mode, frame=frame, continuation=continuation)
     return with_inputs(text, labels, keep=PACKAGE_OPENINGS, still=still, settings=scene_settings(deps))
 
 
@@ -284,6 +308,7 @@ def _export_view(row: sqlite3.Row) -> FlowExportView:
         frame=row["frame"],
         video_mode=row["video_mode"],
         video_mode_origin=row["video_mode_origin"],
+        continuation=manifest.get("continuation"),
     )
 
 
@@ -417,6 +442,8 @@ def create_flow_export(
                     if pin is None:
                         if data.frame == "fim":
                             break  # quadro final sem inicial aprovado: segue como antes (com o aviso), sem fixar
+                        if which == "fim" and pins and pins[0].continuation:
+                            break  # F2-34: na continuação, o Fim é opcional (vem de um quadro final aprovado)
                         reason = (
                             f"Sem quadro {'inicial' if which == 'inicio' else 'final'} aprovado: gere e aprove na tela "
                             "da cena antes do pacote de vídeo"
@@ -620,11 +647,14 @@ def create_flow_export(
             frame_value if data.frame else (prompt.text if data.media_kind == "video" else prompt.image_text)
         )
         text_changes: list[str] = []
+        continued = bool(video_mode and pins and pins[0].role == "inicio" and pins[0].continuation)
         if video_mode == "Elementos":
-            text, text_changes = elements_text(text, prompt.dependencies, pairs)
+            text, text_changes = elements_text(text, prompt.dependencies, pairs, continuation=continued)
+        elif continued:
+            text, text_changes = continuation_text(text)
         text, inputs_changes, inputs_warnings = item_text(
             text, prompt.dependencies, [p.role for p in pins], refs, video_mode=video_mode, frame=data.frame,
-            still=data.media_kind == "image",
+            still=data.media_kind == "image", continuation=continued,
         )  # fmt: skip
         text_changes += inputs_changes
         warnings = [*warnings, *inputs_warnings]
@@ -752,6 +782,12 @@ def create_flow_export(
             *[
                 f"Quadro {'inicial' if p.role == 'inicio' else 'final'} fixado: resultado {p.result_id} "
                 f"(pacote {p.export_code}/{p.item_code}, sha256 {p.sha256[:12]}…, {p.review or p.decision})."
+                + (
+                    f" Continuação: último quadro nítido ({_seconds(p.continuation['frame_time_us'])}) do vídeo "
+                    f"{p.continuation['source_result_id']} da cena {p.continuation['source_position']:02d}."
+                    if p.continuation
+                    else ""
+                )
                 for p in item.pinned_frames
             ],
             *(
@@ -768,11 +804,13 @@ def create_flow_export(
                 ]
                 + [
                     (
-                        "  Início: quadro inicial aprovado"
+                        "  Início: " + ("último quadro do vídeo da cena anterior (continuação)" if p.continuation
+                                        else "quadro inicial aprovado")
                         if video_mode == "Frames" and p.role == "inicio"
                         else "  Fim: quadro final aprovado"
                         if video_mode == "Frames"
-                        else "  1. Quadro inicial aprovado (referência principal)"
+                        else "  1. " + ("Último quadro do vídeo da cena anterior (continua desta pose, sem corte)"
+                                        if p.continuation else "Quadro inicial aprovado (referência principal)")
                     )
                     + f" — referencias/{item.code}/0{n}-…"
                     for n, p in enumerate(item.pinned_frames)
@@ -930,8 +968,8 @@ def _mark_stale(conn: sqlite3.Connection, view: FlowExportView, contexts: dict |
                     f"(fixado: {pin.sha256[:10]}…; agora: {current}): monte um pacote novo"
                 )
                 break
-        if item.stale_reason:
-            continue
+        if item.stale_reason or view.continuation:
+            continue  # F2-34: o quadro de continuação vem do vídeo da cena anterior, não do texto do roteiro
         row = conn.execute("SELECT revision FROM prompts WHERE id = ?", (item.prompt_id,)).fetchone()
         if row is None:
             item.stale_reason = "o prompt não existe mais"
@@ -1009,7 +1047,8 @@ def _item(conn: sqlite3.Connection, export_id: str | None, item_code: str | None
     if not export_id or not item_code:
         return None
     return conn.execute(
-        "SELECT i.*, e.code AS export_code, e.media_kind AS export_kind, e.frame AS export_frame "
+        "SELECT i.*, e.code AS export_code, e.media_kind AS export_kind, e.frame AS export_frame, "
+        "json_extract(e.manifest_json, '$.continuation') IS NOT NULL AS export_continuation "
         "FROM flow_export_items i JOIN flow_exports e ON e.id = i.export_id WHERE i.export_id = ? AND i.item_code = ?",
         (export_id, item_code),
     ).fetchone()
@@ -1022,6 +1061,8 @@ def _stale(
         return None
     if item["block_id"] not in positions:
         return "O bloco deste item não existe mais (foi unido ou removido)."
+    if "export_continuation" in item.keys() and item["export_continuation"]:  # noqa: SIM118 - sqlite3.Row
+        return None  # F2-34: quadro extraído do vídeo da cena anterior; o roteiro desta cena não o desatualiza
     try:
         prompt = (
             prompt_view_in(conn, item["prompt_id"])

@@ -1354,6 +1354,20 @@ export interface PinnedFrame {
   decided_by?: string | null;
   decision: string;
   review?: string | null;
+  /** F2-34: o quadro é o último quadro nítido do vídeo de outra cena (o vídeo continua dele, sem corte). */
+  continuation?: ContinuationProvenance | null;
+}
+
+/** F2-34: proveniência do quadro de continuação (gravada no pacote do quadro). */
+export interface ContinuationProvenance {
+  source_block_id: string;
+  source_position: number;
+  source_title: string;
+  source_result_id: string;
+  source_sha256: string;
+  frame_time_us: number;
+  frame_sha256: string;
+  created_scene: boolean;
 }
 
 export type VideoMode = "Frames" | "Elementos";
@@ -1383,6 +1397,8 @@ export interface FlowExport {
   video_mode?: VideoMode | null;
   /** pacote: escolhido ao montar; fila: pacotes anteriores pelo modo das filas; os outros: sem modo, sinalizados. */
   video_mode_origin?: "pacote" | "fila" | "filas_divergentes" | "sem_registro" | null;
+  /** F2-34: pacote do quadro registrado pelo “continuar deste vídeo”: não vai ao Flow, nada a gerar. */
+  continuation?: ContinuationProvenance | null;
 }
 
 /** Sinopse da adaptação (04/10/2026): autoria, revisões, decisão e as versões exatas dos roteiros usados. */
@@ -1729,6 +1745,8 @@ export interface TimelineClip {
   edits?: ClipEdit[];
   /** Limites do painel (vazio sem vídeo utilizável). */
   edit_limits?: { frame_rate?: number; max_out_us?: number; default_out_us?: number; min_frames?: number; gain_min_db?: number; gain_max_db?: number };
+  /** F2-34: este clipe continua do anterior (último quadro do vídeo dele): corte seco ou fusão. */
+  continues_from?: ClipJoin | null;
 }
 
 export interface ClipEdit {
@@ -3956,4 +3974,131 @@ export interface PublicationQueue {
     incomplete: boolean;
     notes: string[];
   };
+}
+
+// ------------------------------------------------------------------ continuar deste vídeo (F2-34)
+
+export type JoinMode = "cut" | "dissolve";
+
+export interface JoinView {
+  mode: JoinMode;
+  frames: number | null;
+  /** “corte seco” ou “fusão de N quadros”. */
+  label: string;
+  actor?: string | null;
+  at?: string | null;
+}
+
+/** Como este clipe entra depois do anterior, quando continua dele. */
+export interface ClipJoin {
+  continuation_id: string;
+  from_block_id: string;
+  mode: JoinMode;
+  frames: number | null;
+  label: string;
+  /** O vídeo de A na montagem é o de onde o quadro saiu. */
+  exact: boolean;
+}
+
+export interface FrameCandidate {
+  time_us: number;
+  sharpness: number;
+  /** 0 = o último quadro do vídeo. */
+  frames_from_end: number;
+}
+
+export interface FrameSelection {
+  window_us: number;
+  method: string;
+  candidates: FrameCandidate[];
+  chosen_time_us: number;
+  chosen_sharpness: number;
+  chosen_frames_from_end: number;
+  last_time_us: number;
+}
+
+export interface ContinuationView {
+  id: string;
+  project_id: string;
+  block_id: string;
+  block_position: number | null;
+  block_title: string;
+  source_block_id: string;
+  source_position: number | null;
+  source_title: string;
+  source_result_id: string;
+  source_sha256: string;
+  /** O vídeo aprovado de A ainda é o de origem. */
+  source_current: boolean;
+  frame_result_id: string;
+  frame_sha256: string;
+  frame_time_us: number;
+  frame_url: string;
+  selection: FrameSelection;
+  created_scene: boolean;
+  /** O quadro ainda é o quadro inicial aprovado da cena. */
+  active: boolean;
+  inactive_reason?: string | null;
+  join: JoinView;
+  actor: string;
+  actor_kind: string;
+  created_at: string;
+}
+
+export interface ContinuationChain {
+  links: { block_id: string; position: number; code: string; title: string }[];
+  /** “continua de C01 → C02 → C03”. */
+  label: string;
+}
+
+export interface SceneContinuation {
+  continues_from: ContinuationView | null;
+  continued_by: ContinuationView[];
+  chain: ContinuationChain | null;
+}
+
+export interface JunctionMeasure {
+  /** Diferença média de pixels (0–1) entre o último quadro usado de A e o primeiro de B. */
+  jump: number | null;
+  level: "suave" | "visivel" | "grande" | "nao_medido";
+  a_time_us?: number | null;
+  b_time_us?: number | null;
+  reason?: string | null;
+}
+
+export interface ContinuationJunction {
+  continuation_id: string;
+  before_block_id: string;
+  after_block_id: string;
+  before_position: number;
+  after_position: number;
+  adjacent: boolean;
+  exact: boolean;
+  join: JoinView;
+  measure: JunctionMeasure;
+  warning?: string | null;
+  cut_hint?: string | null;
+}
+
+export interface ContinuationsView {
+  project_id: string;
+  continuations: ContinuationView[];
+  chains: ContinuationChain[];
+  junctions: ContinuationJunction[];
+}
+
+export interface ContinuationCreateBody {
+  expected_revision: number;
+  /** Cena que continua; vazio = cria a cena seguinte no roteiro autoral. */
+  target_block_id?: string | null;
+  /** A cena indicada já tem quadro inicial aprovado: trocar por este. */
+  replace?: boolean;
+  note?: string | null;
+}
+
+export interface ContinuationCreated {
+  continuation: ContinuationView;
+  chain: ContinuationChain | null;
+  message: string;
+  warnings: string[];
 }
