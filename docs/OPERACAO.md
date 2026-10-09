@@ -837,7 +837,10 @@ de cada revisão).
 5. **Propor pedido** não envia. Estados: **rascunho → aguardando confirmação → enviado → pronto/falhou**.
    **Executar simulado grátis** produz MP4 determinístico com fonte, imagem-mestra de cada influencer sobreposta
    e rótulo **SIMULADO**: não é face swap, não promete qualidade/identidade real.
-   Para Genjutsu, humano digita **exatamente o valor USD estimado** antes de confirmar e enviar.
+   Para Genjutsu, humano digita **exatamente o valor USD estimado** antes de confirmar e enviar; o pedido mostra
+   **confirmação humana: nome**. O simulado não tem confirmação de gasto: mostra **enviado pelo agente (simulado,
+   sem custo)** ou **enviado pela pessoa (simulado, sem custo)**. Registros anteriores a esta mudança, sem o tipo
+   gravado, mostram só “enviado por nome”.
    Instância de agente e cabeçalho `X-Alterlife-Agente` são recusados para gasto, orçamento e aprovação.
 6. Motor Genjutsu fica desativado sem `HIGGSFIELD_API_KEY`, exclusivamente no ambiente do backend, no formato
    **`ID:SECRET`** exigido pela [autenticação oficial](https://docs.higgsfield.ai/docs/authentication).
@@ -901,6 +904,33 @@ pasta autorizada (`[importacao] movimentos_mcp`) e cria rascunho de post; “só
   quando muda algo que ele usa, mesmo sem revisão nova dele: o cartão diz *"a revisão N foi aprovada, mas algo
   que ela usa mudou depois"*.
 - O nome gravado nas decisões é o do usuário do Windows; troque em `alterlife.toml` (`[revisor] nome`).
+
+### Para aprovar: caixa única de decisões (T38)
+
+**Para aprovar**, no menu principal, junta o que está parado esperando uma decisão, em todos os projetos. É
+**somente leitura**: cada linha diz o que é, projeto e episódio, desde quando, quem pediu e **quem decide**; **Abrir**
+leva à tela onde a decisão já é tomada. Abrir a caixa não grava nada (nem cria o banco do Laboratório). O filtro
+separa quem decide:
+
+- **Pessoa (Coletex):** decisão humana exigida pelo Estúdio;
+- **Revisor (Claude ou Coletex):** paradas da Esteira e Fila do Flow;
+- **Pessoa ou agente:** só o envio do **simulado** grátis do “Trocar a pessoa”.
+
+Fontes:
+
+- **Esteira:** a espera do último checkpoint (quadros A, vídeos, pronto para postar, ou outra parada com o motivo),
+  inclusive a edição que mudou depois do “pronto para postar”. Abre a Esteira.
+- **Publicação:** ficha em rascunho a marcar pronta; post sem URL; post dos últimos 30 dias sem leitura de números há
+  **3 dias** ou mais (sem leitura, conta a data do post).
+- **Agenda:** vagas planejadas para **hoje e amanhã** que ainda não estão “agendado”, e vaga agendada cuja hora passou
+  sem o post registrado. Vagas de depois de amanhã ficam só na agenda.
+- **Trocar a pessoa:** pedido aguardando confirmação (Genjutsu: só a pessoa confirma o gasto; simulado: pessoa ou
+  agente) e resultado pronto, ainda candidato, aguardando a conferência humana. Abre o Influencer do projeto.
+- **Fila do Flow:** fila pausada (com o motivo), criada e não iniciada (iniciar pede a confirmação de gasto), fila
+  esperando a pessoa (aceite de direitos de imagem na conta) e fila de cenas antiga pausada ou não iniciada.
+- **Laboratório:** o total de fichas dramáticas propostas e ainda não revisadas, com link para o acervo.
+
+REST: `GET /api/para-aprovar`. MCP: `get_inbox` (só leitura).
 
 ### Exportar
 

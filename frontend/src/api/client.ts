@@ -1,5 +1,6 @@
 // Cliente da API local. Erros do servidor chegam como { detail: { code, message, ... } }.
 import type { SwapConfig, SwapIntent, SwapOverview, SwapRequest } from "./swaps";
+import type { PendingDecisions } from "./caixa";
 import type {
   EstatisticasLaboratorio,
   EvidenciaDetalhe,
@@ -277,6 +278,8 @@ export const api = {
     request<PublicationView>("POST", `/api/projects/${enc(id)}/publicacao/leituras`, body),
   openPublicationFolder: (id: string) =>
     request<{ folder: string }>("POST", `/api/projects/${enc(id)}/publicacao/pasta`),
+  // Para aprovar (T38): só leitura; a decisão é na tela de cada item.
+  pendingDecisions: () => request<PendingDecisions>("GET", "/api/para-aprovar"),
   // Agenda da semana (T36-R1): vagas por dia; “agendado” = a pessoa agendou no TikTok Studio. Nada é enviado.
   publicationAgenda: () => request<PublicationAgenda>("GET", "/api/publicacao/agenda"),
   fillPublicationAgenda: () => request<PublicationAgenda>("POST", "/api/publicacao/agenda/preencher", {}),

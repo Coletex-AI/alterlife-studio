@@ -1,4 +1,4 @@
-import { FlaskConical, FolderOpen, Megaphone, Monitor, Moon, Plus, Settings, Sun, type LucideIcon } from "lucide-react";
+import { FlaskConical, FolderOpen, Inbox, Megaphone, Monitor, Moon, Plus, Settings, Sun, type LucideIcon } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { ConfirmProvider, ToastProvider } from "./components/feedback";
 import { FlowStatusIndicator } from "./components/FlowStatus";
@@ -20,6 +20,7 @@ import { PromptsPage } from "./pages/prompts/PromptsPage";
 import { QueuePage } from "./pages/queue/QueuePage";
 import { Workbench } from "./pages/Workbench";
 import { PublicationPage } from "./pages/publication/PublicationPage";
+import { InboxPage } from "./pages/inbox/InboxPage";
 import { NavigationProvider, NavLink, parseHash, paths, useNavigation, type Route } from "./navigation";
 
 // ------------------------------------------------------------------ tema
@@ -70,6 +71,7 @@ function Shell() {
       environment: "Ambiente",
       laboratory: "Laboratório",
       publication: "Publicação",
+      inbox: "Para aprovar",
       project: "Estúdio",
     };
     const areas = { estudio: "Estúdio", esteira: "Esteira", roteiro: "Roteiro", cena: "Cena", historia: "História", biblioteca: "Biblioteca", prompts: "Prompts", analise: "Análise", producao: "Produção", fila: "Fila do Flow", influencer: "Influencer", publicacao: "Publicação" } as const;
@@ -99,6 +101,10 @@ function Shell() {
           <NavLink to={paths.projects} className="topnav__link" current={route.page === "projects" || route.page === "project"}>
             <FolderOpen aria-hidden="true" size={16} strokeWidth={2} />
             Projetos
+          </NavLink>
+          <NavLink to={paths.inbox} className="topnav__link" current={route.page === "inbox"}>
+            <Inbox aria-hidden="true" size={16} strokeWidth={2} />
+            Para aprovar
           </NavLink>
           <NavLink to={paths.laboratory()} className="topnav__link" current={route.page === "laboratory"}>
             <FlaskConical aria-hidden="true" size={16} strokeWidth={2} />
@@ -188,6 +194,8 @@ function Shell() {
           />
         ) : route.page === "publication" ? (
           <PublicationPage key={route.projectId ?? "queue"} projectId={route.projectId} />
+        ) : route.page === "inbox" ? (
+          <InboxPage />
         ) : (
           <Projects onOpen={open} />
         )}

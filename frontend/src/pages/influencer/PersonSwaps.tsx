@@ -6,6 +6,14 @@ import { usd, type SwapConfig, type SwapIntent, type SwapPerson, type SwapReques
 import { Button, Callout, Section } from "../../components/ui";
 import { useResource } from "../../lib/useResource";
 
+/** Genjutsu: a confirmação de gasto é sempre humana. Simulado: só um envio grátis, de pessoa ou agente. */
+function sender(r: SwapRequest): string {
+  if (r.engine === "genjutsu") return `confirmação humana: ${r.confirmed_by ?? "pendente"}`;
+  if (!r.confirmed_by) return "simulado, sem custo: ainda não enviado";
+  const who = r.sent_kind === "agent" ? "pelo agente" : r.sent_kind === "human" ? "pela pessoa" : "por";
+  return `enviado ${who} ${r.confirmed_by} (simulado, sem custo)`;
+}
+
 function ResultCard({ request: r, act, busy, redo }: {
   request: SwapRequest; busy: boolean; act: (work: () => Promise<unknown>) => void; redo: (r: SwapRequest) => void;
 }) {
@@ -14,7 +22,7 @@ function ResultCard({ request: r, act, busy, redo }: {
   const paid = r.engine === "genjutsu";
   return <article className="influencer-post-card" data-testid="swap-request">
     <h3>{r.engine === "simulado" ? "SIMULADO · " : "Genjutsu · "}{r.state_label} · {usd(r.estimate_cents)}</h3>
-    <p>Post: {r.post_id} · Proposto por {r.author} · confirmação: {r.confirmed_by ?? "pendente"}</p>
+    <p>Post: {r.post_id} · Proposto por {r.author} · {sender(r)}</p>
     <p>Conferência: {r.review === "candidate" ? "candidato, não aprovado" : r.review === "approved" ? "aprovado por pessoa humana" : "refazer"}{r.reviewed_by && ` · ${r.reviewed_by}`}</p>
     {r.error && <p role="alert">{r.error}</p>}
     {(r.state === "awaiting_confirmation" || r.state === "sent") && <div className="field-row">

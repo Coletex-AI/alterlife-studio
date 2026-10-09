@@ -9,6 +9,8 @@ export interface SwapRequest {
   state: "draft" | "awaiting_confirmation" | "sent" | "ready" | "failed"; state_label: string;
   error: string | null; review: "candidate" | "approved" | "redo"; author: string;
   confirmed_by: string | null; reviewed_by: string | null; intent: SwapIntent;
+  /** Quem enviou (null: não enviado, ou registro antigo sem o tipo). Enviar o simulado não é confirmação de gasto. */
+  sent_kind: "human" | "agent" | null;
   people: { name: string; revision: number; replace: string; images: { asset_id: string; url: string; sha256: string }[] }[];
   video_url: string | null; sheet_url: string | null;
 }

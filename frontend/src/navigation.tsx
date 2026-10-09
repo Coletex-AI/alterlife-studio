@@ -15,6 +15,7 @@ export type Route =
   | { page: "new"; targetProjectId?: string; packageId?: string }
   | { page: "environment" }
   | { page: "publication"; projectId?: string }
+  | { page: "inbox" }
   | {
       page: "project";
       projectId: string;
@@ -128,6 +129,7 @@ export function parseHash(hash: string): Route {
       subview,
     };
   }
+  if (hash === "#/para-aprovar") return { page: "inbox" };
   const publicationQueue = /^#\/publicacao(?:\?(.*))?$/.exec(hash);
   if (publicationQueue) return { page: "publication", projectId: uuid(new URLSearchParams(publicationQueue[1] ?? "").get("projeto")) };
   const novo = /^#\/novo(?:\?(.*))?$/.exec(hash);
@@ -146,6 +148,8 @@ export function parseHash(hash: string): Route {
 export const paths = {
   projects: "#/",
   environment: "#/ambiente",
+  /** Para aprovar: o que espera decisão em todos os projetos (só leitura; “Abrir” leva à tela de cada decisão). */
+  inbox: "#/para-aprovar",
   publication: (id?: string) => `#/publicacao${id ? `?projeto=${id}` : ""}`,
   projectPublication: (id: string) => `#/projeto/${id}/publicacao`,
   /** Estúdio (revisar o vídeo); com o bloco, abre nele. */

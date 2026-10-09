@@ -95,7 +95,23 @@ def configure(db, project_id, data, actor):
         )
 
 
-def public(row):
+def sent_kind(conn, row):
+    """Quem enviou: "human", "agent" ou None (ainda não enviado, ou registro anterior sem o tipo gravado).
+
+    Enviar o simulado não é confirmação de gasto; só o motor pago exige pessoa (``send``)."""
+    if row["confirmed_by"] is None:
+        return None
+    event = conn.execute(
+        "SELECT details_json FROM history WHERE project_id=? AND event_kind='influencer_swap_sent' AND subject_id=? "
+        "ORDER BY id DESC LIMIT 1",
+        (row["project_id"], row["id"]),
+    ).fetchone()
+    details = json.loads(event[0]) if event else {}
+    # Registros antigos: o cabeçalho do agente (F2-24) entrou nos detalhes como "agent".
+    return details.get("actor_kind") or ("agent" if details.get("agent") else None)
+
+
+def public(conn, row):
     snapshot = json.loads(row["snapshot_json"])
     intent = json.loads(row["intent_json"])
     return {
@@ -120,6 +136,7 @@ def public(row):
         )
     } | {
         "state_label": LABELS[row["state"]],
+        "sent_kind": sent_kind(conn, row),
         "intent": intent,
         "people": [
             {
@@ -142,7 +159,7 @@ def public(row):
 
 def get(db, request_id):
     with db.read() as conn:
-        return public(row_of(conn, request_id))
+        return public(conn, row_of(conn, request_id))
 
 
 def overview(db, project_id):
@@ -151,6 +168,7 @@ def overview(db, project_id):
         rows = conn.execute(
             "SELECT * FROM influencer_swaps WHERE project_id=? ORDER BY created_at DESC", (project_id,)
         ).fetchall()
+        requests = [public(conn, r) for r in rows]
     key = os.environ.get("HIGGSFIELD_API_KEY", "")
     return {
         "config": config.model_dump(mode="json"),
@@ -163,7 +181,7 @@ def overview(db, project_id):
                 "paid": True,
             },
         ],
-        "requests": [public(r) for r in rows],
+        "requests": requests,
     }
 
 
@@ -279,7 +297,7 @@ def propose(db, store, settings, project_id, data: SwapPropose, actor, actor_kin
                 raise InvalidOperation(
                     "Chave de intenção já usada com outro pedido.", code="swap_idempotency"
                 )
-            return public(existing)
+            return public(conn, existing)
         config = config_in(conn, project_id)
         snapshot = _snapshot(conn, store, project_id, data)
         rate = config.rate_480 if data.resolution == "480p" else config.rate_720
@@ -311,7 +329,7 @@ def propose(db, store, settings, project_id, data: SwapPropose, actor, actor_kin
             actor,
             {"estimate_cents": estimate, "price_confirmed": config.price_confirmed},
         )
-        return public(row_of(conn, request_id))
+        return public(conn, row_of(conn, request_id))
 
 
 def send(db, store, settings, request_id, actor, actor_kind, amount=None):
@@ -320,7 +338,7 @@ def send(db, store, settings, request_id, actor, actor_kind, amount=None):
         if row["engine"] == "genjutsu" and actor_kind != "human":
             raise InvalidOperation("Agente pode propor, nunca confirmar gasto.", code="swap_human_only")
         if row["state"] in ("ready", "failed"):
-            return public(row)
+            return public(conn, row)
         if row["state"] == "awaiting_confirmation":
             data = SwapPropose.model_validate_json(row["intent_json"])
             _snapshot(conn, store, row["project_id"], data)
@@ -346,7 +364,7 @@ def send(db, store, settings, request_id, actor, actor_kind, amount=None):
                 "UPDATE influencer_swaps SET state='sent',reserved_cents=?,confirmed_by=?,updated_at=? WHERE id=?",
                 (row["estimate_cents"], actor, utc_now(), request_id),
             )
-            log(conn, row, "sent", actor, {"reserved_cents": row["estimate_cents"]})
+            log(conn, row, "sent", actor, {"reserved_cents": row["estimate_cents"], "actor_kind": actor_kind})
         elif row["state"] == "sent":
             log(conn, row, "resume_requested", actor)
         job, _ = enqueue_job_in(
@@ -358,7 +376,7 @@ def send(db, store, settings, request_id, actor, actor_kind, amount=None):
             params={"request_id": request_id},
         )
         conn.execute("UPDATE influencer_swaps SET job_id=? WHERE id=?", (job.id, request_id))
-        return public(row_of(conn, request_id))
+        return public(conn, row_of(conn, request_id))
 
 
 def folder_of(store, row):
@@ -370,7 +388,7 @@ def process(db, store, settings, request_id, transport=None):
     with db.read() as conn:
         row = dict(row_of(conn, request_id))
     if row["state"] != "sent":
-        return public(row)
+        return get(db, request_id)
     folder = folder_of(store, row)
     folder.mkdir(parents=True, exist_ok=True)
     data = json.loads(row["intent_json"])
