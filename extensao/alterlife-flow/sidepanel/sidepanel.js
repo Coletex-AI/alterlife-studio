@@ -529,14 +529,14 @@
       } catch { /* não impede o heartbeat */ }
       direitos = await naAba(flow.aba, { type: "AL_DIR_RIGHTS" });
       if (!direitos.ok) throw new Error(direitos.error || "Não consegui ler o aviso de direitos.");
-      if (direitos.pedindo) situacao(`espera humano: aceite de direitos de imagem na conta ${direitos.conta_flow?.indice ?? "?"}`, "aviso");
+      if (direitos.espera_humano) situacao(`espera humano: aceite de direitos de imagem na conta ${direitos.conta_flow?.indice ?? "?"}`, "aviso");
     }
     return chamar("/api/ponte/batimento", {
       json: {
         flow_open: !flow.erro,
         flow_project: flow.projeto || null,
         conta_flow: direitos?.conta_flow || null,
-        direitos_imagem: !!direitos?.pedindo,
+        direitos_imagem: !!direitos?.espera_humano,
         extension_version: VERSAO,
         at_token: atToken,
       },

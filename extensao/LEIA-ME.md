@@ -23,11 +23,13 @@
   mudar só a conta também conta como mudar de projeto: sem **seguir no projeto aberto** (`allow_copy`), pausa e informa
   as contas esperada/aberta; com essa autorização, segue na conta aberta e sobe o que falta nela. Mídias registradas em
   outra conta não são consideradas presentes nessa conta.
-- O diálogo legal é reconhecido por estrutura de diálogo, texto sobre direitos e botão de concordar. **A extensão
-  nunca clica em Concordo/Cancelar**, nem se receber um pedido antigo de aceite automático. A Fila do Flow, o topo e o
-  painel mostram **“espera humano: aceite de direitos de imagem na conta N”**. A espera segura a vez global e mantém
-  a tentativa; não é uma pausa manual. Quando o diálogo some, a mesma preparação continua e confere o anexo antes
-  de tentar outro método de subida. Fechar o diálogo não desfaz uma pausa/parada solicitada no Estúdio.
+- **Aceite automático autorizado por Coletex desde a .30:** ao começar o item e após cada subida, a extensão clica
+  em **Concordo** em cada janela empilhada. Só aceita diálogo visível com texto sobre direitos e botão de concordar
+  utilizável; **nunca clica em Cancelar** nem aceita outros diálogos.
+- A espera humana é **reserva**: se não achar botão utilizável ou a janela continuar aberta **3 s após concordar**,
+  a Fila do Flow, o topo e o painel mostram **“espera humano: aceite de direitos de imagem na conta N”**. Não repete
+  o clique nesse diálogo. A espera segura a vez global e a tentativa; quando o diálogo some, continua a mesma
+  operação e confere o anexo antes de outra subida. Não desfaz pausa/parada manual solicitada no Estúdio.
 - Caixa da grade ainda ausente: leitura inicial e até **3 novas tentativas**, com **400 ms** antes de cada uma.
   Cada tentativa aparece no console da aba (`[AlterLife] caixa da grade: nova tentativa N/3`); após a terceira,
   informa a falha. O ajuste não reinicia esse contador depois de uma leitura sem grade.
@@ -40,7 +42,8 @@
 2. No Edge, abra `edge://extensions` e clique em **Recarregar** no cartão **AlterLife Flow**.
 3. Recarregue a aba do Flow (F5) e abra o painel lateral. Confira **1.5.3-alterlife.32**.
 4. Confira a conta e o projeto no topo/Fila do Flow antes de iniciar. O vínculo existente deve permanecer.
-5. Se aparecer o aviso legal, leia-o e decida à mão no Flow. A extensão espera; não peça outro envio.
+5. O aviso de direitos é aceito automaticamente conforme a autorização de Coletex. Se persistir ou faltar botão,
+   resolva a janela à mão no Flow; a operação retoma sozinha quando ela some. Não peça outro envio.
 
 ### Edge, passo a passo (instalar ou atualizar)
 **A atualização abaixo também depende do aviso de Claude e do Flow parado.**

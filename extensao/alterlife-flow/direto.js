@@ -749,28 +749,46 @@
     }
   }
 
-  /**
-   * Janela de direitos de imagem (1º envio de cada imagem numa conta nova, 08/10/2026). Conta só diálogo à vista com um
-   * botão de concordar E texto sobre direitos (o menu do gatilho também é um diálogo).
-   */
+  // Coletex autorizou o aceite na .30. Só diálogos visíveis com texto de direitos; nunca Cancelar.
+  const direitosPendentes = new WeakSet();
   function dialogosDeDireitos() {
     const achados = [];
     for (const d of Array.from(document.querySelectorAll(S.rightsDialog)).filter(visivel)) {
-      const botao = Array.from(d.querySelectorAll("button, [role='button']")).find((b) => S.rightsAgree.test(rotulo(b)));
       const texto = norm(textOf(d));
-      if (botao && S.rightsText.test(texto)) achados.push({ botao, texto });
+      if (!S.rightsText.test(texto)) continue;
+      const botao = Array.from(d.querySelectorAll("button, [role='button']")).find(
+        b => visivel(b) && !b.disabled && b.getAttribute("aria-disabled") !== "true" && S.rightsAgree.test(rotulo(b)),
+      );
+      achados.push({ elemento: d, botao, texto });
     }
     return achados;
   }
   function pedidoDeDireitos() {
-    const [d] = dialogosDeDireitos();
-    return d ? { pedindo: true, texto: d.texto.slice(0, 200) } : { pedindo: false };
+    const ds = dialogosDeDireitos();
+    return {
+      pedindo: ds.length > 0,
+      espera_humano: ds.some(d => !d.botao || direitosPendentes.has(d.elemento)),
+      ...(ds.length ? { texto: ds[0].texto.slice(0, 200) } : {}),
+    };
   }
-  /** Declaração legal: só a pessoa pode aceitar. Mantém a mesma subida em espera, sem repetir o arquivo. */
-  async function esperarDireitos() {
-    const havia = pedidoDeDireitos().pedindo;
-    while (pedidoDeDireitos().pedindo) await sleep(250);
-    return havia ? 1 : 0;
+  async function concordarComDireitos() {
+    let n = 0;
+    while (true) {
+      const [d] = dialogosDeDireitos();
+      if (!d) return n;
+      const presente = () => dialogosDeDireitos().some(atual => atual.elemento === d.elemento);
+      let fechou = false;
+      if (d.botao && !direitosPendentes.has(d.elemento)) {
+        clicar(d.botao, "concordar com a declaração de direitos (autorizado por Coletex)");
+        console.info("[AlterLife] concordei com a janela de direitos de imagem (autorização de Coletex)");
+        fechou = await esperar(() => !presente(), 3000, 100);
+      }
+      if (!fechou) {
+        direitosPendentes.add(d.elemento);
+        while (presente()) await sleep(250);
+      }
+      n += 1;
+    }
   }
 
   const METODOS = [
@@ -798,7 +816,7 @@
     else {
       const blob = await (await fetch(ref.dataUrl)).blob();
       const file = new File([blob], ref.name, { type: blob.type || "image/jpeg" });
-      direitos += await esperarDireitos();
+      direitos += await concordarComDireitos();
       const tentativas = [];
       let ok = false;
       for (const [nome, subir] of METODOS) {
@@ -809,11 +827,11 @@
         } catch (e) {
           r = String(e?.message || e);
         }
-        // Nunca operar seletor ou repetir subida enquanto a declaração legal cobre a página.
-        const aceitas = await esperarDireitos();
+        // Concorda após cada subida; se a janela persistir, mantém a mesma subida em espera.
+        const aceitas = await concordarComDireitos();
         direitos += aceitas;
         if (aceitas && await esperar(mais1, 20000, 250)) {
-          metodo = `${nome} (após aceite humano dos direitos)`;
+          metodo = `${nome} (após aceite dos direitos)`;
           ok = true;
           break;
         }
@@ -900,10 +918,14 @@
       if (!metodo) await fecharSeletor();
     }
     if (!metodo) {
+      await concordarComDireitos();
       const blob = await (await fetch(ref.dataUrl)).blob();
       const file = new File([blob], ref.name, { type: blob.type || "image/jpeg" });
       const r = await soltarNaCaixa(file, cheio, alvo());
-      if (r !== "anexou") throw new Error(`não consegui pôr a imagem no espaço “${nome}”: ${r}`);
+      const aceitas = await concordarComDireitos();
+      if (r !== "anexou" && !(aceitas && await esperar(cheio, 20000, 250))) {
+        throw new Error(`não consegui pôr a imagem no espaço “${nome}”: ${r}`);
+      }
       metodo = `soltar no espaço ${nome}`;
     }
     // A subida termina quando a imagem do espaço carrega: só então o próximo quadro.
@@ -1114,7 +1136,7 @@
   }
 
   async function preparar({ text, refs }) {
-    await esperarDireitos();
+    await concordarComDireitos();
     const box = await caixaComEspera();
     if (!box) throw new Error("não achei a caixa da grade (o Agente está ligado?)");
     if (agenteLigado(box)) throw new Error("o Agente está ligado: desligue para usar o modo direto");
@@ -1559,7 +1581,7 @@
     const responder = (p) => {
       Promise.resolve().then(async () => {
         if (["AL_DIR_PREPARE", "AL_DIR_RESET", "AL_DIR_SETTINGS", "AL_DIR_ADJUST", "AL_DIR_SEND"].includes(message.type)) {
-          await esperarDireitos();
+          await concordarComDireitos();
           if (message.type === "AL_DIR_RESET" && !location.pathname.includes("/edit/")) await caixaComEspera();
         }
         return p();
@@ -1596,6 +1618,9 @@
       case "AL_DIR_BACK":
         return responder(() => voltar());
       case "AL_DIR_RIGHTS":
+        if (message.concordar) return responder(async () => ({
+          ok: true, concordadas: await concordarComDireitos(), ...pedidoDeDireitos(),
+        }));
         sendResponse({ ok: true, ...pedidoDeDireitos(), conta_flow: contaFlow() });
         return;
       case "AL_DIR_UNSENT":
