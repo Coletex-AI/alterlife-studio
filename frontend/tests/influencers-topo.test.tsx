@@ -54,15 +54,15 @@ const hubOf = (extra: Partial<InfluencerHub> = {}): InfluencerHub => ({
 }); // prettier-ignore
 
 const swap = (extra: Partial<SwapRequest> = {}): SwapRequest => ({
-  id: "req", post_id: "post", engine: "simulado", estimate_cents: 0, reserved_cents: 0, state: "awaiting_confirmation",
+  id: "req", post_id: "post", engine: "simulado", estimate_cents: 0, reserved_cents: 0, estimate_credits: 0, reserved_credits: 0,
+  segments: [], seams_us: [], state: "awaiting_confirmation",
   state_label: "aguardando confirmação", error: null, review: "candidate", author: "Coletex", confirmed_by: null, reviewed_by: null,
   sent_kind: null, intent: { id: "req", post_id: "post", motion_id: "m-1", motion_revision: 1, people: [], engine: "simulado",
   format: "source", duration: 5, resolution: "480p", keep_audio: false }, people: [], video_url: null, sheet_url: null, ...extra,
 }); // prettier-ignore
-// O backend pode listar um motor que o tipo do cliente ainda não conhece (ex.: o da F2-37): a tela não depende do tipo.
-const engines = (list: { id: string; enabled: boolean; paid: boolean }[]): SwapOverview => ({
-  config: { ceiling_cents: 0, rate_480: "0.318", rate_720: "0.681", price_confirmed: false }, reserved_cents: 0,
-  engines: list as SwapOverview["engines"], requests: [],
+const engines = (list: SwapOverview["engines"]): SwapOverview => ({
+  config: { ceiling_cents: 0, rate_480: "0.318", rate_720: "0.681", price_confirmed: false, flow_ceiling_credits: 0, flow_chunk_credits: 20,
+    flow_price_confirmed: false }, reserved_cents: 0, reserved_credits: 0, engines: list, requests: [],
 }); // prettier-ignore
 
 beforeEach(() => vi.restoreAllMocks());
