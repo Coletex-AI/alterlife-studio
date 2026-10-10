@@ -20,10 +20,12 @@ from pathlib import Path
 
 from .. import __version__
 from ..domain.asset_prompts import (
+    CHARACTER_SHEET_PROMPT,
     AssetExportCreate,
     AssetExportItem,
     AssetExportView,
     AssetImportResult,
+    AssetPreset,
     AssetPromptItem,
     AssetPromptsView,
     AssetSupportCandidate,
@@ -126,12 +128,14 @@ def _label(entity: EntityView, variant_name: str | None) -> str:
 
 
 def _generated_assets(conn: sqlite3.Connection, project_id: str) -> set[str]:
+    """Imagens geradas da aparência (fora as de texto fixo, como a ficha de 3 painéis: não são a imagem do item)."""
     found: set[str] = set()
     for row in conn.execute(
         "SELECT id, provenance_json FROM assets WHERE project_id = ? AND kind = 'reference_image'",
         (project_id,),
     ):
-        if json.loads(row["provenance_json"] or "{}").get("kind") == GENERATED_KIND:
+        provenance = json.loads(row["provenance_json"] or "{}")
+        if provenance.get("kind") == GENERATED_KIND and not provenance.get("preset"):
             found.add(row["id"])
     return found
 
@@ -348,6 +352,53 @@ def _latest_generated(
     return max(found, key=lambda r: r.created_at) if found else None
 
 
+def _preset_item(
+    entity: EntityView,
+    preset: AssetPreset,
+    entities: dict[str, EntityView],
+    generated: set[str],
+    support_ids: list[str] | None,
+    references: dict[str, ReferenceView],
+) -> AssetPromptItem:
+    """Texto fixo (ficha de 3 painéis): exatamente UMA imagem aprovada deste personagem vai anexada; o texto não usa a
+    direção de arte nem a descrição da Biblioteca, então vai igual em todo pacote."""
+    if entity.kind != "character":
+        raise InvalidOperation("A ficha de 3 painéis é só para personagem.", code="preset_not_character")
+    if not support_ids or len(support_ids) != 1:
+        raise InvalidOperation(
+            "A ficha de 3 painéis anexa exatamente uma imagem aprovada do personagem.", code="preset_support"
+        )
+    ref = references.get(support_ids[0])
+    if ref is None or ref.entity_id != entity.id:
+        raise InvalidOperation(
+            "A imagem da ficha de 3 painéis precisa ser deste personagem.", code="preset_support"
+        )
+    if not _approved(ref.review.state):
+        raise InvalidOperation(
+            "Imagem de apoio ainda não aprovada: aprove na Biblioteca antes de usar.",
+            code="support_not_approved",
+        )
+    return AssetPromptItem(
+        key=f"{entity.id}:{preset}",
+        preset=preset,
+        entity_id=entity.id,
+        entity_name=entity.name,
+        entity_kind=entity.kind,
+        entity_revision=entity.revision,
+        label=f"Ficha de 3 painéis: {entity.name}",
+        text=CHARACTER_SHEET_PROMPT,
+        support=[
+            _support_image(entity, None, entities, ref, generated).model_copy(
+                update={
+                    "role_label": f"Imagem aprovada de {entity.name}: a pessoa da ficha (rosto, corpo e roupa)."
+                }
+            )
+        ],
+        generated_count=0,
+        ready=True,
+    )
+
+
 def _item(
     entity: EntityView,
     variant_id: str | None,
@@ -357,7 +408,12 @@ def _item(
     support_ids: list[str] | None,
     references: dict[str, ReferenceView],
     prepare: set[tuple[str, str]] | None = None,
+    preset: AssetPreset | None = None,
 ) -> AssetPromptItem:
+    if preset is not None:
+        if variant_id:
+            raise InvalidOperation("A ficha de 3 painéis vale para o personagem todo.", code="preset_support")
+        return _preset_item(entity, preset, entities, generated, support_ids, references)
     variant = next((v for v in entity.variants if v.id == variant_id), None) if variant_id else None
     identity_only = bool(variant_id) and (entity.id, variant_id) in (prepare or set())
     if variant_id and variant is None:
@@ -551,7 +607,7 @@ class _Current:
             return "uma imagem de apoio saiu da Biblioteca"
         try:
             now = _item(entity, item.variant_id, self.entities, self.generated, art_direction, support,
-                        self.references, self.prepare)  # fmt: skip
+                        self.references, self.prepare, item.preset)  # fmt: skip
         except InvalidOperation as exc:
             return f"o item não sairia mais assim ({exc})"
         if now.text != item.text:
@@ -568,7 +624,7 @@ def _with_state(views: list[AssetExportView], current: _Current) -> list[AssetEx
     for view in views:  # mais novo primeiro
         for item in view.items:
             item.stale_reason = current.stale_reason(item, view.art_direction)
-            key = (item.entity_id, item.variant_id)
+            key = (item.entity_id, item.variant_id, item.preset)
             later = newest.get(key)
             if later is not None and later[1] == item.text and later[0] != view.code:
                 item.replaced_by = later[0]
@@ -584,7 +640,7 @@ def _supersede_older_assets(
 ) -> list[str]:
     """Pacote de imagens antigo cujos itens estão todos desatualizados ou no pacote novo (com o mesmo texto): fica
     marcado como substituído, para ninguém gerar por ele. Nada é apagado."""
-    carried = {(i.entity_id, i.variant_id): i.text for i in new.items}
+    carried = {(i.entity_id, i.variant_id, i.preset): i.text for i in new.items}
     marked: list[str] = []
     for row in conn.execute(
         "SELECT * FROM asset_exports WHERE project_id = ? AND id != ? AND superseded_by IS NULL",
@@ -592,7 +648,8 @@ def _supersede_older_assets(
     ).fetchall():
         old = _view(row)
         if old.items and all(
-            carried.get((i.entity_id, i.variant_id)) == i.text or current.stale_reason(i, old.art_direction)
+            carried.get((i.entity_id, i.variant_id, i.preset)) == i.text
+            or current.stale_reason(i, old.art_direction)
             for i in old.items
         ):
             conn.execute("UPDATE asset_exports SET superseded_by = ?, superseded_at = ? WHERE id = ?",
@@ -627,16 +684,16 @@ def create_asset_export(
         code = _new_code(conn)
         project = conn.execute("SELECT name FROM projects WHERE id = ?", (project_id,)).fetchone()
         prepare = _to_prepare(conn, project_id)
-    seen: set[tuple[str, str | None]] = set()
+    seen: set[tuple[str, str | None, str | None]] = set()
     items: list[AssetExportItem] = []
     files: dict[str, Path] = {}
     for n, wanted in enumerate(data.items, start=1):
         entity = entities.get(wanted.entity_id)
         if entity is None:
             raise InvalidOperation("Item da Biblioteca inexistente neste projeto.", code="unknown_entity")
-        if (wanted.entity_id, wanted.variant_id) in seen:
+        if (wanted.entity_id, wanted.variant_id, wanted.preset) in seen:
             raise InvalidOperation(f"“{entity.name}” aparece duas vezes no pedido.", code="duplicate_item")
-        seen.add((wanted.entity_id, wanted.variant_id))
+        seen.add((wanted.entity_id, wanted.variant_id, wanted.preset))
         prepared = _item(
             entity,
             wanted.variant_id,
@@ -646,6 +703,7 @@ def create_asset_export(
             wanted.support_reference_ids,
             references,
             prepare,
+            wanted.preset,
         )
         if not prepared.ready:
             raise InvalidOperation(
@@ -684,6 +742,7 @@ def create_asset_export(
                 text=prepared.text,
                 support=support,
                 warnings=prepared.warnings,
+                preset=prepared.preset,
             )
         )
     export_id = str(uuid.uuid4())
@@ -851,7 +910,8 @@ def import_asset_result(
         db, store, project_id, content, file_name, actor,
         provenance_extra={"kind": GENERATED_KIND, "asset_export": code, "item": item_code,
                           "attempt": int(attempt.group(1)) if attempt else None, "model": model,
-                          "model_source": "informado por quem gerou" if model else None},
+                          "model_source": "informado por quem gerou" if model else None,
+                          **({"preset": item.preset} if item.preset else {})},
     )  # fmt: skip
     existing = next(
         (r for r in entity.references if r.asset.id == uploaded.asset.id and r.variant_id == item.variant_id),

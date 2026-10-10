@@ -280,6 +280,7 @@ from ..editing.jobs import EditingHandlers
 from ..influencer import motions as influencer_motions
 from ..influencer import posts as influencer_posts
 from ..influencer import profiles as influencer_profiles
+from ..influencer.hub_api import register_influencer_hub_routes
 from ..influencer.swap_api import register_swap_routes
 from ..influencer.swaps import SwapHandlers
 from ..narrative.prompt_proposals import ReadingPromptsRequest, ReadingPromptsResult
@@ -541,6 +542,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.worker = worker
     register_publication_routes(app, settings, db, store)
     register_swap_routes(app, settings, db, store)
+    register_influencer_hub_routes(app, settings, db, store)
     register_inbox_routes(app, settings, db, store)
 
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=settings.allowed_hosts)

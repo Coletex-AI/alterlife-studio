@@ -200,6 +200,7 @@ A barra superior leva às telas; cada uma tem uma tarefa:
 | ↳ Análise | o que a análise automática encontrou, *Analisar de novo* e o relatório comparativo ([Análise](#página-análise-etapa-3)) |
 | ↳ Produção | pacote dos prompts aprovados para gerar no Flow, revisão dos arquivos gerados ([Produção](#produção-flow-assistido-etapa-5)), montagem ([Montagem](#montagem-linha-do-tempo-prévia-e-capcut-etapa-6)) e edição profissional para o TikTok ([Edição](#edição-profissional-f2-27)) |
 | ↳ Influencer | ficha do influencer ligada a um personagem, banco de movimentos e rascunhos de post, sem envio ([Influencer](#influencer-f2-26-mvp1)) |
+| **Influencers** | todos os influencers (de todos os projetos) com o estado, o banco de vídeos de movimento, **Criar influencer** guiado e **Novo vídeo** em 3 passos ([Área Influencers](#área-influencers-t40)) |
 | **Ambiente** | como o estúdio está rodando: servidor, pasta de dados e backup, FFmpeg, pastas de pacotes, revisor e as **ferramentas locais** (vTower, TVideo) |
 
 Os três botões ao lado de *Novo projeto* escolhem o tema: **escuro**, **claro** ou **seguir o sistema** (a escolha
@@ -861,6 +862,47 @@ de cada revisão).
 Arquivos de troca em `data/alterlife/projects/<id>/influencer/trocas/<pedido>/`; tabelas próprias
 `influencer_swap_config` e `influencer_swaps` (migração `0042_trocar_pessoa.sql`). Sem Wan Animate nesta etapa.
 Na pausa de gerações/gasto, use **somente simulado**: configurar chave não constitui autorização de uso pago.
+
+### Área Influencers (T40)
+
+**Influencers**, no menu principal, junta o que estava na 11ª aba de cada projeto. A aba **Influencer** do projeto
+continua no mesmo endereço (`#/projeto/<id>/influencer`), com a ficha completa, o banco, os rascunhos e **Trocar a pessoa**.
+Uso no computador. Regras da tela: todo botão desligado diz o porquê ao lado; todo estado vazio tem um botão para o
+próximo passo; nenhum pré-requisito fica escondido.
+
+- **Lista** (`#/influencers`): cada influencer com **Pronto para vídeos** (ficha aprovada em vigor, sem fontes alteradas)
+  ou **Ficha incompleta**, com o primeiro item que falta e **Completar a ficha**; o **banco de vídeos de movimento** de todos
+  os projetos (**Subir um vídeo** entra no banco do projeto dos influencers, com os direitos); e **Outros personagens que
+  podem virar influencer** (**Criar ficha**). Só lê: `GET /api/influencers`.
+- **Criar influencer** (`#/influencers/criar`), sobre a Biblioteca, a ficha e as aprovações que já existem (nenhum
+  cadastro paralelo). O passo atual sai do que está salvo: dá para sair (para a Fila do Flow) e voltar por **Completar a
+  ficha**.
+  1. **Nome e conceito** — faixa adulta, persona, nicho, traço absurdo-marca e 3 bordões: cria o personagem na Biblioteca
+     (a descrição vira o “Quem é”) e a ficha em rascunho.
+  2. **Imagem do personagem** — **Escolher a imagem…** (sobe para a Biblioteca, em rascunho) **ou** gerar no Flow pela
+     fila existente, **x1, uma imagem por vez**: **Aprovar a descrição** (o Flow gera pela descrição aprovada) →
+     **Preparar no Flow (1 imagem)** monta o pacote → **Gerar no Flow** abre a Fila do Flow com o item marcado (criar não
+     envia; só **Iniciar** envia). Volta “a conferir”: **Aprovar esta imagem**. Também vale **Importar a imagem gerada**.
+  3. **Ficha de 3 painéis** — pacote de 1 imagem com o **texto fixo** (`create a realistic character sheet of this person
+     using 3 panels against a studio background: full-body front view with no head, full-body back view with the head
+     visible, close-up shot of the face`), sem direção de arte, e a imagem aprovada anexada. As costas e o corpo ajudam a
+     acertar roupa e silhueta. No pacote, o item tem `preset: "ficha_3_paineis"`; só sai com exatamente uma imagem
+     aprovada do personagem e não conta como “imagem gerada” da aparência.
+  4. **Conferir e aprovar** — imagem e ficha lado a lado; marque **rosto**, **gênero** e **traço-marca** e descreva a
+     pessoa (rosto, cabelo, barba, pele, corpo). **Aprovar influencer** aprova o cadastro e a ficha gerada na Biblioteca,
+     grava a versão da ficha com a imagem principal e a ficha de 3 painéis (vista “corpo inteiro”) e aprova a ficha.
+- **Novo vídeo** (`#/influencers/novo-video`): **1 Quem** (só influencer pronto; o incompleto mostra o que falta e
+  **Completar a ficha**) · **2 Vídeo de movimento** (do banco ou **Subir vídeo**, que entra no banco com os direitos; o que
+  impede aparece com o ajuste ali mesmo: trecho, conferência visual e direitos) · **3 Motor e gerar** (os motores vêm do
+  backend de troca: um motor novo aparece sozinho; desligado diz o porquê). O rascunho de movimento guiado que a troca
+  exige é criado sozinho (`POST /api/projects/{id}/influencer-videos`; gancho = nome do vídeo, rótulo de IA = indicação
+  da ficha; mesma intenção = mesmo pedido; pedido recusado reaproveita o rascunho na próxima tentativa). **Teste grátis**
+  propõe e envia; motor **pago** só propõe e leva à confirmação humana do gasto em **Trocar a pessoa**.
+  Depois, **Conferir**: vídeo de movimento, resultado e folha lado a lado; comentário obrigatório para **Aprovar** ou
+  **Refazer**. **Agendar na Publicação** fica desligado com o porquê: a Publicação agenda hoje um MP4 por episódio.
+- **Jonny:** `python -m alterlife.influencer.importar jonny <imagem> [--projeto <id>] [--data-dir <pasta>]` cadastra o
+  personagem, a imagem de referência e a ficha **em rascunho** (nada aprovado; rodar de novo não duplica). Persona,
+  nicho, faixa adulta e bordões ficam para Coletex. Use `--data-dir` para ensaiar fora do banco configurado.
 
 
 ### Editar um episódio pelo MCP (agente, F2-28)

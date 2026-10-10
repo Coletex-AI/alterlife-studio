@@ -1,0 +1,384 @@
+// Novo vídeo do influencer (T40), em 3 passos: 1 Quem · 2 Vídeo de movimento (do banco, ou subir: entra no banco com
+// os direitos) · 3 Motor e gerar. Depois: Conferir (Aprovar ou Refazer, com comentário). O rascunho de movimento guiado
+// que o pedido exige é criado sozinho no backend; os motores vêm do backend de troca (quem chega lá aparece aqui), e as
+// regras, o custo e a confirmação de gasto continuam lá. Todo botão desligado diz o porquê ao lado.
+import { ArrowLeft, Check, Clapperboard, Download, Megaphone, Play, RefreshCw, Upload, UserRound } from "lucide-react";
+import { useEffect, useState } from "react";
+import { api, errorMessage, urls } from "../../api/client";
+import type { SwapRequest } from "../../api/swaps";
+import type { HubInfluencer, MotionView } from "../../api/types";
+import { Button, Callout, EmptyState, Stepper, cx } from "../../components/ui";
+import { formatSeconds } from "../../lib/time";
+import { useResource } from "../../lib/useResource";
+import { NavLink, paths } from "../../navigation";
+import { MotionEditor, MotionImport, MotionUsable } from "./MotionBank";
+import { LibraryImage } from "./shared";
+
+const STEPS = ["Quem", "Vídeo de movimento", "Motor e gerar"];
+/** Nome de cada motor na tela; motor novo do backend aparece com o próprio id até ganhar nome aqui. */
+const ENGINE_LABELS: Record<string, string> = {
+  simulado: "Teste grátis (simulado)",
+  genjutsu: "Genjutsu (pago, USD)",
+  flow_omni: "Flow Omni (créditos do Flow)",
+};
+const SECOND = 1_000_000;
+
+/** O que impede este vídeo de virar um pedido (as mesmas regras do banco e da troca, que continuam decidindo). */
+function motionProblems(m: MotionView): string[] {
+  const out = [...m.compat.blockers];
+  if (m.rights === "research_only") out.push("“Só pesquisa” nunca vira vídeo: troque os direitos ou use outro vídeo.");
+  if (m.rights === "own" && !m.performer.trim()) out.push("Registre quem aparece (adulto que autorizou).");
+  if (m.rights === "licensed" && !m.rights_note.trim()) out.push("Registre a licença.");
+  return out;
+}
+
+/** Duração do trecho que cada motor aceita: Flow Omni divide o trecho inteiro; os outros exigem 4 a 10 s. */
+function engineProblem(engine: string, trimUs: number): string | null {
+  if (trimUs < 4 * SECOND) return `O trecho tem ${formatSeconds(trimUs)} s: todo motor exige ao menos 4 s (ajuste no passo 2).`;
+  if (engine !== "flow_omni" && trimUs > 10 * SECOND) return `Este motor aceita trecho de 4 a 10 s (o seu tem ${formatSeconds(trimUs)} s): ajuste no passo 2.`;
+  return null;
+}
+
+function Why({ children }: { children: string }) {
+  return <span className="inf-why">{children}</span>;
+}
+
+function Who({ items, chosen, pick }: { items: HubInfluencer[]; chosen: HubInfluencer | null; pick: (i: HubInfluencer) => void }) {
+  if (items.length === 0)
+    return (
+      <EmptyState icon={UserRound} title="Nenhum influencer ainda"
+        actions={<NavLink to={paths.createInfluencer()} className="btn btn--primary btn--sm">Criar influencer</NavLink>}>
+        <p>Crie o primeiro influencer para fazer vídeos.</p>
+      </EmptyState>
+    ); // prettier-ignore
+  return (
+    <ul className="inf-picks" data-testid="video-who">
+      {items.map((i) => (
+        <li key={i.entity_id} className={cx("inf-pick", chosen?.entity_id === i.entity_id && "is-chosen", !i.ready && "is-blocked")}>
+          <button type="button" className="inf-pick__main" disabled={!i.ready} onClick={() => pick(i)} aria-pressed={chosen?.entity_id === i.entity_id}>
+            <span className="inf-pick__image"><LibraryImage asset={i.master} alt="" /></span>
+            <span className="inf-pick__text">
+              <strong>{i.entity_name}</strong>
+              {i.ready ? <span className="ws-badge ws-badge--ok">Pronto para vídeos</span> : <span className="ws-badge ws-badge--warn">Ficha incompleta</span>}
+              <span className="ws-meta-note">{i.project_name}</span>
+            </span>
+          </button>
+          {!i.ready && (
+            <span className="inf-pick__fix">
+              <Why>{`Ainda não pode fazer vídeos. Falta: ${i.missing[0] ?? "aprovar a ficha"}`}</Why>
+              <NavLink to={paths.createInfluencer({ projectId: i.project_id, entityId: i.entity_id })} className="btn btn--secondary btn--sm">
+                Completar a ficha de {i.entity_name}
+              </NavLink>
+            </span>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+} // prettier-ignore
+
+function Review({ request, motion, onRedo, onReviewed }: {
+  request: SwapRequest; motion: MotionView | null; onRedo: () => void; onReviewed: () => Promise<void>;
+}) {
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function decide(decision: "approved" | "redo") {
+    setBusy(true);
+    setError(null);
+    try {
+      await api.reviewPersonSwap(request.id, decision, note.trim());
+      if (decision === "redo") onRedo();
+      else await onReviewed();
+    } catch (failure) {
+      setError(errorMessage(failure));
+    } finally {
+      setBusy(false);
+    }
+  }
+  if (request.review === "approved")
+    return (
+      <section className="guided-step" data-testid="video-approved">
+        <h2 className="guided-step__title"><Check aria-hidden="true" size={18} /> Vídeo aprovado</h2>
+        <video className="inf-video" src={request.video_url!} controls preload="metadata" />
+        <div className="button-row">
+          <a className="btn btn--secondary" href={request.video_url!} download><Download aria-hidden="true" size={16} /> Baixar o vídeo aprovado</a>
+          <span className="inf-disabled">
+            <Button variant="primary" icon={Megaphone} disabled data-testid="video-schedule">Agendar na Publicação</Button>
+            <Why>Ainda não dá: a Publicação agenda hoje um MP4 por episódio; vídeo de influencer entra na agenda num próximo recorte.</Why>
+          </span>
+        </div>
+        <NavLink to={paths.influencers} className="btn btn--ghost">Voltar aos Influencers</NavLink>
+      </section>
+    ); // prettier-ignore
+  return (
+    <section className="guided-step" data-testid="video-review">
+      <h2 className="guided-step__title">Conferir</h2>
+      <p className="guided-step__lead">
+        Confira rosto, cabelo, corpo, roupa e o traço-marca em todos os quadros.
+        {request.engine === "simulado" && " Teste grátis: é uma sobreposição para conferir tempo e enquadramento, não uma troca de identidade."}
+      </p>
+      <div className="inf-compare">
+        {motion?.derived && (
+          <figure className="inf-ref"><video className="inf-video" src={urls.motionFile(motion.id, "trecho", motion.derived.revision)} controls muted preload="metadata" /><figcaption>Vídeo de movimento</figcaption></figure>
+        )}
+        <figure className="inf-ref"><video className="inf-video" src={request.video_url!} controls preload="metadata" data-testid="video-result" /><figcaption>Resultado</figcaption></figure>
+        <figure className="inf-ref inf-ref--wide"><img src={request.sheet_url!} alt="Folha do resultado, 1 quadro por segundo" /><figcaption>Folha de conferência · 1 quadro por segundo</figcaption></figure>
+      </div>
+      <label className="field">
+        <span className="field__label">Comentário (obrigatório para aprovar ou refazer; fica no histórico)</span>
+        <textarea rows={2} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} placeholder="ex.: rosto fiel, ombros certos" data-testid="review-note" />
+      </label>
+      <div className="button-row">
+        <Button variant="primary" icon={Check} disabled={busy || !note.trim()} onClick={() => void decide("approved")} data-testid="review-approve-video">Aprovar</Button>
+        <Button icon={RefreshCw} disabled={busy || !note.trim()} onClick={() => void decide("redo")}>Refazer</Button>
+        {!note.trim() && <Why>Escreva o comentário para decidir.</Why>}
+      </div>
+      {error && <Callout tone="error" role="alert"><p>{error}</p></Callout>}
+    </section>
+  );
+} // prettier-ignore
+
+export function NewInfluencerVideo({ projectId, entityId, motionId }: { projectId?: string; entityId?: string; motionId?: string }) {
+  const hub = useResource(() => api.influencerHub(), "influencer-hub:video");
+  const [who, setWho] = useState<string | null>(entityId ?? null);
+  const [motion, setMotion] = useState<string | null>(motionId ?? null);
+  const [step, setStep] = useState(entityId ? (motionId ? 2 : 1) : 0);
+  const [tab, setTab] = useState<"bank" | "upload">("bank");
+  const [engine, setEngine] = useState("simulado");
+  const [replace, setReplace] = useState("");
+  const [duration, setDuration] = useState<5 | 10>(5);
+  const [resolution, setResolution] = useState<"480p" | "720p">("480p");
+  const [keepAudio, setKeepAudio] = useState(false);
+  const [request, setRequest] = useState<SwapRequest | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const chosen = hub.data?.influencers.find((i) => i.entity_id === who) ?? null;
+  const project = chosen?.project_id ?? projectId ?? null;
+  const swaps = useResource(() => (project ? api.personSwaps(project) : Promise.resolve(null)), `video-engines:${project ?? ""}`);
+
+  // Gerando: acompanha o pedido enviado até ficar pronto ou falhar.
+  useEffect(() => {
+    if (request?.state !== "sent") return;
+    const timer = setInterval(() => void api.personSwap(request.id).then(setRequest).catch(() => undefined), 1500);
+    return () => clearInterval(timer);
+  }, [request?.id, request?.state]);
+
+  if (!hub.data) {
+    return (
+      <div className="page" role="status">
+        {hub.error ? <Callout tone="error" title="Não foi possível abrir o Novo vídeo." role="alert"><p>{errorMessage(hub.error)}</p></Callout> : <p className="page-loading">Carregando…</p>}
+      </div>
+    );
+  } // prettier-ignore
+  const motions = hub.data.motions.filter((m) => m.project_id === project);
+  const picked = motions.find((m) => m.id === motion) ?? null;
+  const problems = picked ? motionProblems(picked) : [];
+  const trim = picked ? picked.trim_end_us - picked.trim_start_us : 0;
+  const engines = swaps.data?.engines ?? [];
+  const current = engines.find((e) => e.id === engine);
+  const engineIssue = !current ? "Escolha o motor." : !current.enabled ? "Este motor está desligado (falta a configuração no servidor)." : engineProblem(engine, trim);
+  const goBlocked = [
+    ...(!replace.trim() ? ["Diga quem trocar no vídeo."] : []),
+    ...(engineIssue ? [engineIssue] : []),
+  ];
+  // Endereço com influencer ou vídeo que ainda não servem: abre no passo que falta, nunca adiante.
+  const at = !chosen?.ready ? 0 : step === 2 && (!picked || problems.length > 0) ? 1 : step;
+
+  async function generate() {
+    if (!chosen || !picked || !current) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const proposed = await api.createInfluencerVideo(chosen.project_id, {
+        id: crypto.randomUUID(), entity_id: chosen.entity_id, motion_id: picked.id, motion_revision: picked.revision, replace: replace.trim(),
+        engine, duration, resolution, keep_audio: keepAudio,
+      }); // prettier-ignore
+      setRequest(current.paid ? proposed : await api.sendPersonSwap(proposed.id, ""));
+    } catch (failure) {
+      setError(errorMessage(failure));
+    } finally {
+      setBusy(false);
+    }
+  }
+  const crumbs = (
+    <nav className="crumbs" aria-label="Caminho">
+      <NavLink to={paths.influencers}>Influencers</NavLink> › <span aria-current="page">Novo vídeo</span>
+    </nav>
+  );
+
+  if (request) {
+    return (
+      <div className="page inf-page">
+        {crumbs}
+        <header className="page-header"><div><h1>{chosen?.entity_name} · {picked?.title}</h1>
+          <p className="page-header__lead">{ENGINE_LABELS[request.engine] ?? request.engine} · {request.state_label}</p></div></header>
+        {request.state === "sent" ? (
+          <section className="guided-step" role="status" data-testid="video-generating">
+            <h2 className="guided-step__title">Gerando o vídeo de {chosen?.entity_name}…</h2>
+            <p className="guided-step__lead">Pode sair desta tela: o resultado fica em “Para aprovar” e na aba Influencer do projeto.</p>
+          </section>
+        ) : request.state === "awaiting_confirmation" ? (
+          <section className="guided-step" data-testid="video-confirm">
+            <h2 className="guided-step__title">Pedido proposto — falta confirmar o gasto</h2>
+            <p className="guided-step__lead">Este motor é pago. Nada foi enviado. A confirmação humana do valor fica em “Trocar a pessoa”, com o preço e o teto do projeto.</p>
+            <NavLink to={paths.influencer(chosen!.project_id)} className="btn btn--primary">Confirmar o gasto em Trocar a pessoa</NavLink>
+          </section>
+        ) : request.state === "failed" ? (
+          <Callout tone="error" title="O pedido falhou" role="alert">
+            <p>{request.error}</p>
+            <Button icon={RefreshCw} onClick={() => setRequest(null)}>Refazer como pedido novo</Button>
+          </Callout>
+        ) : (
+          <Review request={request} motion={picked} onRedo={() => { setRequest(null); setStep(2); }}
+            onReviewed={async () => setRequest(await api.personSwap(request.id))} />
+        )}
+      </div>
+    );
+  } // prettier-ignore
+
+  return (
+    <div className="page inf-page">
+      {crumbs}
+      <header className="page-header">
+        <div>
+          <h1>Novo vídeo do influencer</h1>
+          <p className="page-header__lead">Três passos. O rascunho de post é criado junto; nada é postado sozinho e o resultado volta para você conferir.</p>
+        </div>
+      </header>
+      <Stepper steps={STEPS} current={at} />
+      <div className="inf-wizard">
+        <div className="inf-wizard__main">
+          {at === 0 && (
+            <section className="guided-step" aria-label={STEPS[0]}>
+              <h2 className="guided-step__title">1. Quem</h2>
+              <Who items={hub.data.influencers} chosen={chosen} pick={(i) => {
+                setWho(i.entity_id);
+                setMotion((m) => (hub.data!.motions.some((x) => x.id === m && x.project_id === i.project_id) ? m : null));
+              }} />
+              <div className="button-row">
+                <Button variant="primary" disabled={!chosen?.ready} onClick={() => setStep(1)} data-testid="video-next-1">Continuar</Button>
+                {!chosen?.ready && <Why>Escolha um influencer pronto para vídeos.</Why>}
+              </div>
+            </section>
+          )}
+          {at === 1 && chosen && (
+            <section className="guided-step" aria-label={STEPS[1]}>
+              <h2 className="guided-step__title">2. Vídeo de movimento</h2>
+              <div className="inf-tabs" role="tablist">
+                <button type="button" role="tab" aria-selected={tab === "bank"} className={cx("inf-tab", tab === "bank" && "is-active")} onClick={() => setTab("bank")}>
+                  <Clapperboard aria-hidden="true" size={15} /> Do banco ({motions.length})
+                </button>
+                <button type="button" role="tab" aria-selected={tab === "upload"} className={cx("inf-tab", tab === "upload" && "is-active")} onClick={() => setTab("upload")} data-testid="video-tab-upload">
+                  <Upload aria-hidden="true" size={15} /> Subir vídeo
+                </button>
+              </div>
+              {tab === "bank" ? (
+                motions.length === 0 ? (
+                  <EmptyState icon={Clapperboard} title="Nenhum vídeo de movimento no banco"
+                    actions={<Button variant="primary" size="sm" icon={Upload} onClick={() => setTab("upload")}>Subir um vídeo</Button>}>
+                    <p>O vídeo que você subir entra no banco de “{chosen.project_name}”, com os direitos.</p>
+                  </EmptyState>
+                ) : (
+                  <ul className="inf-picks" data-testid="video-bank">
+                    {motions.map((m) => (
+                      <li key={m.id} className={cx("inf-pick", motion === m.id && "is-chosen")}>
+                        <button type="button" className="inf-pick__main" onClick={() => setMotion(m.id)} aria-pressed={motion === m.id}>
+                          <span className="inf-pick__image">
+                            {m.derived ? <img src={urls.motionFile(m.id, "miniatura", m.derived.revision)} alt="" /> : <span className="influencer-image--missing">sem trecho</span>}
+                          </span>
+                          <span className="inf-pick__text">
+                            <strong>{m.title}</strong>
+                            <span className="ws-meta-note">{formatSeconds(m.trim_end_us - m.trim_start_us)} s · {m.rights_label}</span>
+                            <MotionUsable motion={m} />
+                          </span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )
+              ) : (
+                <MotionImport projectId={chosen.project_id} onImported={async () => {
+                  const before = new Set(motions.map((m) => m.id));
+                  await hub.reload();
+                  const fresh = await api.influencerMotions(chosen.project_id);
+                  const added = fresh.find((m) => !before.has(m.id));
+                  if (added) setMotion(added.id);
+                  setTab("bank");
+                }} />
+              )}
+              {picked && problems.length > 0 && (
+                <div className="inf-fix" data-testid="video-motion-problems">
+                  <Callout tone="warning" title={`“${picked.title}” ainda não pode virar vídeo`}>
+                    <ul>{problems.map((p) => <li key={p}>{p}</li>)}</ul>
+                    <p>Ajuste aqui mesmo: trecho, conferência visual e direitos.</p>
+                  </Callout>
+                  <MotionEditor key={`${picked.id}:${picked.revision}`} motion={picked} onSaved={() => void hub.reload()} />
+                </div>
+              )}
+              <div className="button-row">
+                <Button icon={ArrowLeft} onClick={() => setStep(0)}>Voltar</Button>
+                <Button variant="primary" disabled={!picked || problems.length > 0} onClick={() => setStep(2)} data-testid="video-next-2">Continuar</Button>
+                {!picked ? <Why>Escolha um vídeo do banco ou suba um.</Why> : problems.length > 0 ? <Why>{`Falta: ${problems[0]}`}</Why> : null}
+              </div>
+            </section>
+          )}
+          {at === 2 && chosen && picked && (
+            <section className="guided-step" aria-label={STEPS[2]}>
+              <h2 className="guided-step__title">3. Motor e gerar</h2>
+              {!swaps.data ? (
+                <p role="status">{swaps.error ? errorMessage(swaps.error) : "Carregando motores…"}</p>
+              ) : (
+                <fieldset className="influencer-route" data-testid="video-engines">
+                  <legend className="field__label">Motor</legend>
+                  {engines.map((e) => (
+                    <label key={e.id} className={cx("influencer-rights__option", !e.enabled && "is-disabled")}>
+                      <input type="radio" name="engine" value={e.id} checked={engine === e.id} disabled={!e.enabled} onChange={() => setEngine(e.id)} />{" "}
+                      <strong>{ENGINE_LABELS[e.id] ?? e.id}</strong>
+                      {!e.enabled && <span className="field__hint"> — desligado: falta a configuração no servidor</span>}
+                      {e.enabled && e.paid && <span className="field__hint"> — pago: a confirmação humana do gasto vem antes de enviar</span>}
+                    </label>
+                  ))}
+                </fieldset>
+              )}
+              <label className="field">
+                <span className="field__label">Quem trocar no vídeo</span>
+                <input value={replace} maxLength={1000} onChange={(e) => setReplace(e.target.value)} placeholder="ex.: a pessoa dançando no centro" data-testid="video-replace" />
+              </label>
+              {engine !== "flow_omni" && (
+                <div className="field-row">
+                  <label className="field field--narrow"><span className="field__label">Duração</span>
+                    <select value={duration} onChange={(e) => setDuration(Number(e.target.value) as 5 | 10)}><option value={5}>5 s</option><option value={10}>10 s</option></select></label>
+                  <label className="field field--narrow"><span className="field__label">Resolução</span>
+                    <select value={resolution} onChange={(e) => setResolution(e.target.value as "480p" | "720p")}><option>480p</option><option>720p</option></select></label>
+                </div>
+              )}
+              <label className="influencer-check">
+                <input type="checkbox" checked={keepAudio} disabled={!picked.has_audio} onChange={(e) => setKeepAudio(e.target.checked)} /> Manter o áudio original
+                {!picked.has_audio && <span className="field__hint"> (o vídeo não tem áudio)</span>}
+              </label>
+              <div className="button-row">
+                <Button icon={ArrowLeft} onClick={() => setStep(1)}>Voltar</Button>
+                <Button variant="primary" icon={Play} disabled={busy || goBlocked.length > 0} onClick={() => void generate()} data-testid="video-generate">
+                  {current?.paid ? "Propor o pedido (não envia)" : "Gerar teste grátis"}
+                </Button>
+                {goBlocked.length > 0 && <Why>{`Falta: ${goBlocked.join(" ")}`}</Why>}
+              </div>
+              {error && <Callout tone="error" title="Pedido não feito" role="alert"><p>{error}</p></Callout>}
+            </section>
+          )}
+        </div>
+        <aside className="inf-summary" aria-label="Resumo">
+          <h2>Resumo</h2>
+          <dl>
+            <dt>Quem</dt><dd>{chosen?.entity_name ?? "—"}</dd>
+            <dt>Vídeo</dt><dd>{picked ? `${picked.title} · ${formatSeconds(trim)} s` : "—"}</dd>
+            <dt>Motor</dt><dd>{at === 2 ? (ENGINE_LABELS[engine] ?? engine) : "—"}</dd>
+          </dl>
+          <p className="ws-meta-note">Nada é postado sozinho. O resultado volta para você aprovar.</p>
+        </aside>
+      </div>
+    </div>
+  );
+} // prettier-ignore

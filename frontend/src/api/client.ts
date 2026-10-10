@@ -14,6 +14,9 @@ import type {
   MecanismoView,
   ReferenciaDetalhe,
   ReferenciaResumo,
+  InfluencerHub,
+  InfluencerVideoBody,
+  AssetPreset,
   PublicationDraft,
   PublicationView,
   PublicationQueue,
@@ -478,6 +481,11 @@ export const api = {
     postId
       ? request<InfluencerPostView>("PUT", `/api/projects/${enc(projectId)}/influencer-posts/${enc(postId)}`, body)
       : request<InfluencerPostView>("POST", `/api/projects/${enc(projectId)}/influencer-posts`, body),
+  // Área Influencers (T40): leitura de todos os projetos e o “Novo vídeo” (rascunho criado sozinho + pedido proposto).
+  influencerHub: () => request<InfluencerHub>("GET", "/api/influencers"),
+  createInfluencerVideo: (projectId: string, body: InfluencerVideoBody) =>
+    request<SwapRequest>("POST", `/api/projects/${enc(projectId)}/influencer-videos`, body),
+  personSwap: (id: string) => request<SwapRequest>("GET", `/api/influencer-swaps/${enc(id)}`),
   // Edição profissional (F2-27): plano por revisões, trilhas locais, MP4 editado e revisão de 7 itens. Nada é publicado.
   editing: (projectId: string) => request<EditingView>("GET", `/api/projects/${enc(projectId)}/editing`),
   editingDraft: (projectId: string, sourceId?: string) =>
@@ -640,7 +648,7 @@ export const api = {
     projectId: string,
     data: {
       art_direction: string;
-      items: { entity_id: string; variant_id?: string | null; support_reference_ids?: string[] | null }[];
+      items: { entity_id: string; variant_id?: string | null; support_reference_ids?: string[] | null; preset?: AssetPreset | null }[];
       requirements?: TaskRequirements | null;
     },
   ) => request<AssetExportView>("POST", `/api/projects/${enc(projectId)}/asset-exports`, data),

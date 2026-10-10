@@ -7,12 +7,22 @@ prefixo AL-<código>-R<nn>.
 
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from ..production.returns import ResultStages, TaskRequirements
 from .library import EntityKind
 
 MAX_SUPPORT_IMAGES = 3
+
+# Ficha de 3 painéis do influencer (T40): texto FIXO, sem paráfrase nem direção de arte. A imagem aprovada do
+# personagem vai anexada; as costas e o corpo inteiro ajudam o motor a acertar roupa e silhueta.
+AssetPreset = Literal["ficha_3_paineis"]
+CHARACTER_SHEET_PROMPT = (
+    "create a realistic character sheet of this person using 3 panels against a studio background: full-body front "
+    "view with no head, full-body back view with the head visible, close-up shot of the face"
+)
 
 
 class SupportImage(BaseModel):
@@ -36,7 +46,10 @@ class SupportImage(BaseModel):
 class AssetPromptItem(BaseModel):
     """Uma imagem a gerar: o item todo (aparência principal) ou uma aparência (variante)."""
 
-    key: str = Field(description="entity_id, ou entity_id:variant_id para uma aparência.")
+    key: str = Field(
+        description="entity_id, ou entity_id:variant_id para uma aparência (entity_id:preset para um texto fixo)."
+    )
+    preset: AssetPreset | None = Field(default=None, description="Texto fixo (ex.: ficha de 3 painéis).")
     entity_id: str
     entity_name: str
     entity_kind: EntityKind
@@ -92,6 +105,11 @@ class AssetExportRequestItem(BaseModel):
         max_length=MAX_SUPPORT_IMAGES,
         description="Imagens de apoio, na ordem; vazio = a sugestão do estúdio.",
     )
+    preset: AssetPreset | None = Field(
+        default=None,
+        description="ficha_3_paineis: texto fixo da ficha de 3 painéis, com UMA imagem aprovada do personagem como "
+        "apoio (obrigatória). Sem preset: o prompt sai da ficha aprovada.",
+    )
 
 
 class AssetExportCreate(BaseModel):
@@ -131,6 +149,7 @@ class AssetExportItem(BaseModel):
     text: str
     support: list[SupportImage]
     warnings: list[str] = Field(default_factory=list)
+    preset: AssetPreset | None = None
     stale_reason: str | None = Field(
         default=None,
         description="Calculado ao ler: o prompt deste item mudou depois do pacote (não use este item para gerar).",

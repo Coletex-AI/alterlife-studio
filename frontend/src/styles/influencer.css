@@ -353,3 +353,247 @@
   max-width: 100%;
   max-height: 400px;
 }
+
+/* ------------------------------------------------------------ área Influencers (T40): lista, criador e novo vídeo */
+.inf-page {
+  display: grid;
+  gap: var(--space-4);
+}
+.inf-actions,
+.inf-disabled {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+/* O porquê ao lado de todo botão desligado. */
+.inf-why {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+.inf-characters {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.inf-character {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-1);
+}
+.inf-character__image {
+  width: 48px;
+  height: 64px;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  background: var(--surface-3);
+}
+.inf-character__text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.inf-more > summary {
+  cursor: pointer;
+  margin-block: var(--space-2);
+  color: var(--text-muted);
+}
+.inf-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3) var(--space-4);
+  align-items: start;
+}
+.inf-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+.inf-option,
+.inf-pack {
+  display: grid;
+  align-content: start;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-1);
+}
+.inf-option h3,
+.inf-pack p {
+  margin: 0;
+}
+.inf-refs,
+.inf-compare {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: flex-start;
+}
+.inf-ref {
+  display: grid;
+  gap: 6px;
+  width: 220px;
+  margin: 0;
+}
+.inf-ref--wide {
+  width: min(100%, 560px);
+}
+.inf-ref > img,
+.inf-ref > video {
+  width: 100%;
+  max-height: 420px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-3);
+  object-fit: contain;
+}
+.inf-ref.is-approved > img {
+  border-color: var(--approved);
+}
+.inf-ref figcaption {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+.inf-video {
+  display: block;
+  max-width: 100%;
+  max-height: 420px;
+}
+.inf-wizard {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 280px;
+  gap: var(--space-5);
+  align-items: start;
+}
+.inf-summary {
+  position: sticky;
+  top: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-1);
+}
+.inf-summary h2 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-lg);
+}
+.inf-summary dl {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 6px var(--space-3);
+  margin: 0 0 var(--space-2);
+}
+.inf-summary dt {
+  color: var(--text-muted);
+}
+.inf-summary dd {
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.inf-picks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.inf-pick {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-1);
+}
+.inf-pick.is-chosen {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.inf-pick__main {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.inf-pick__main:disabled {
+  cursor: not-allowed;
+  opacity: 0.7;
+}
+.inf-pick__image {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 86px;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  background: var(--surface-3);
+}
+.inf-pick__image img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.inf-pick__text {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+  min-width: 0;
+}
+.inf-pick__fix {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+}
+.inf-tabs {
+  display: flex;
+  gap: var(--space-1);
+  border-bottom: 1px solid var(--border);
+}
+.inf-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  cursor: pointer;
+}
+.inf-tab.is-active {
+  border-bottom-color: var(--accent);
+  color: var(--text);
+  font-weight: 650;
+}
+.inf-fix {
+  display: grid;
+  gap: var(--space-3);
+}
+.inf-pack pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.inf-page .influencer-motion__info {
+  justify-items: start;
+}
