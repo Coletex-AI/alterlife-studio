@@ -5,11 +5,13 @@
  * vai direto ao estúdio pelo painel. Nada aqui fala com o estúdio nem guarda cookie ou senha.
  */
 
-chrome.runtime.onInstalled.addListener(() => {
-  chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
-});
-chrome.runtime.onStartup.addListener(() => {
-  chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
+// A abertura explícita pelo ícone usa o gesto que concede activeTab; abrir pela barra lateral não concede.
+const configurarPainel = () => chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: false }).catch(() => {});
+chrome.runtime.onInstalled.addListener(configurarPainel);
+chrome.runtime.onStartup.addListener(configurarPainel);
+configurarPainel();
+chrome.action.onClicked.addListener(tab => {
+  chrome.sidePanel.open({ tabId: tab.id }).catch(e => console.warn("[AlterLife] painel: " + e.message));
 });
 
 /** Injetada no MAIN world: chama o onSubmit/onClick do React do botão marcado (do original). */
@@ -352,6 +354,32 @@ async function entradaConfiavel(tabId, acao) {
   }
 }
 
+/** Só captura a aba Flow ativa solicitada; troca de aba/navegação durante a captura descarta o PNG. */
+async function capturarAba(msg) {
+  let mudou = false;
+  const ativou = info => { if (info.windowId === msg.windowId && info.tabId !== msg.tabId) mudou = true; };
+  const atualizou = (id, info) => { if (id === msg.tabId && (info.url || info.status === "loading")) mudou = true; };
+  chrome.tabs.onActivated.addListener(ativou);
+  chrome.tabs.onUpdated.addListener(atualizou);
+  try {
+    const antes = await chrome.tabs.get(msg.tabId);
+    if (!antes.active || antes.windowId !== msg.windowId || !/^https:\/\/(?:flow\.google\.com\/|labs\.google\/fx\/)/.test(antes.url || "")) {
+      throw new Error("a aba Flow solicitada não está ativa; sem captura");
+    }
+    const dataUrl = await chrome.tabs.captureVisibleTab(msg.windowId, { format: "png" });
+    const depois = await chrome.tabs.get(msg.tabId);
+    if (mudou || !depois.active || depois.url !== antes.url || depois.windowId !== antes.windowId) {
+      throw new Error("a aba mudou durante a captura; PNG descartado");
+    }
+    return { ok: true, dataUrl };
+  } catch (e) {
+    return { ok: false, error: String(e?.message || e) };
+  } finally {
+    chrome.tabs.onActivated.removeListener(ativou);
+    chrome.tabs.onUpdated.removeListener(atualizou);
+  }
+}
+
 // Caminho da 1.5.3, resolvido na origem da própria aba (flow.google.com ou labs.google). No endereço novo ainda não
 // foi conferido no Flow real.
 const MEDIA_REDIRECT_PATH = "/fx/api/trpc/media.getMediaUrlRedirect?name=";
@@ -428,11 +456,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return true;
   }
   if (msg?.type === "AL_CAPTURE_TAB") {
-    // Captura da aba visível (PNG). Pede a aba do Flow em primeiro plano na janela dela.
-    chrome.tabs
-      .captureVisibleTab(msg.windowId, { format: "png" })
-      .then((dataUrl) => sendResponse({ ok: true, dataUrl }))
-      .catch((e) => sendResponse({ ok: false, error: String(e?.message || e) }));
+    // activeTab já existe no manifesto; não pedir <all_urls> nem ativar outra aba.
+    capturarAba(msg).then(sendResponse);
     return true;
   }
   if (msg?.type === "REACT_FIBER_CLICK") {

@@ -1,0 +1,24 @@
+{
+  "fontes": ["inspecao-20261010-192935-f48060.json", "inspecao-20261010-193137-339105.json"],
+  "anexos": [
+    {"tag":"flow-image-ingredient-chip","caixa":{"x":291,"y":884,"largura":50,"altura":50},"visivel":true,"caminho":"div > flow-ingredient-bar > div > flow-ingredient-chip > flow-image-ingredient-chip","midias":[{"tag":"img","src":"https://flow-content.google/image/9d105825-f34b-4676-8e4a-e3d5a39e8757"}]},
+    {"tag":"flow-video-ingredient-chip","caixa":{"x":345,"y":884,"largura":50,"altura":50},"visivel":true,"caminho":"div > flow-ingredient-bar > div > flow-ingredient-chip > flow-video-ingredient-chip","midias":[{"tag":"img","src":"https://flow-content.google/image/247f46eb-23b9-4a16-961e-d0073f46b6e3"}]}
+  ],
+  "campo": {"tag":"div","classes":"ProseMirror","caixa":{"x":291,"y":950,"largura":564,"altura":20},"visivel":true,"caminho":"flow-base-prompt-box > div > flow-rich-text-editor > div > div","texto_tamanho":0},
+  "botoes": [
+    {"tag":"button","aria_pressed":"false","classes":"agent-mode-chip","caixa":{"x":325,"y":992,"largura":69,"altura":28},"visivel":true,"rotulo":"Agente","parece_enviar":false,"caminho":"flow-base-prompt-box > div > div > flow-agent-mode-toggle-chip > button"},
+    {"tag":"button","aria_label":"Gatilho de configurações","classes":"mdc-button mat-mdc-button-base settings-trigger-button mdc-button--unelevated mat-mdc-unelevated-button mat-unthemed flo","caixa":{"x":674,"y":990,"largura":153,"altura":32},"visivel":true,"rotulo":"Gatilho de configurações","icone":"crop_9_16","parece_enviar":false,"caminho":"flow-base-prompt-box > div > div > div > button"},
+    {"tag":"button","aria_label":"Adicionar elementos à caixa de comando","type":"button","aria_haspopup":"true","aria_expanded":"false","classes":"mdc-icon-button mat-mdc-icon-button mat-mdc-button-base mat-mdc-tooltip-trigger add-menu-trigger mat-unthemed","caixa":{"x":283,"y":990,"largura":32,"altura":32},"visivel":true,"rotulo":"Adicionar elementos à caixa de comando","icone":"add","parece_enviar":false,"caminho":"div > div > flow-add-menu > div > button"},
+    {"tag":"button","aria_label":"Iniciar geração","type":"submit","disabled":true,"classes":"mdc-icon-button mat-mdc-icon-button mat-mdc-button-base generate-icon-button mat-mdc-button-disabled mat-unthemed flow-i","caixa":{"x":831,"y":990,"largura":32,"altura":32},"visivel":true,"rotulo":"Iniciar geração","icone":"arrow_forward","parece_enviar":true,"caminho":"div > div > div > flow-generate-icon-button > button"}
+  ],
+  "arquivos": [],
+  "consentimento": {
+    "titulo": {"tag":"h2","texto":"Direitos de uso deste vídeo"},
+    "regiao": {"tag":"mat-dialog-container","id":"mat-mdc-dialog-0","role":"dialog","classes":"mat-mdc-dialog-container mdc-dialog cdk-dialog-container mat-mdc-dialog-container-with-actions mdc-dialog--open","caixa":{"x":300,"y":414,"largura":560,"altura":234},"visivel":true,"caminho":"body > div > div > div#cdk-overlay-4 > mat-dialog-container#mat-mdc-dialog-0"},
+    "botoes": [
+      {"tag":"button","classes":"mdc-button mat-mdc-button-base mat-mdc-button mat-unthemed flow-button-transparent flow-button-medium flow-button-no-tou","caixa":{"x":324,"y":599,"largura":75,"altura":34},"visivel":true,"rotulo":"Cancelar","parece_enviar":false,"caminho":"div > div > flow-upload-consent-dialog > mat-dialog-actions > button"},
+      {"tag":"button","classes":"mdc-button mat-mdc-button-base mat-mdc-button mat-unthemed flow-button-transparent flow-button-medium flow-button-no-tou","caixa":{"x":441,"y":599,"largura":299,"altura":34},"visivel":true,"rotulo":"Concordo, não mostrar essa mensagem de novo","parece_enviar":false,"caminho":"div > flow-upload-consent-dialog > mat-dialog-actions > div > button"},
+      {"tag":"button","classes":"mdc-button mat-mdc-button-base mat-mdc-button mat-unthemed flow-button-transparent flow-button-medium flow-button-no-tou","caixa":{"x":756,"y":599,"largura":80,"altura":34},"visivel":true,"rotulo":"Concordo","parece_enviar":false,"caminho":"div > flow-upload-consent-dialog > mat-dialog-actions > div > button"}
+    ]
+  }
+}
