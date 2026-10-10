@@ -1591,6 +1591,10 @@
     return { ok: false, error: "não consegui voltar do editor para a grade" };
   }
 
+  // F2-37 reutiliza a recuperação/download já existente; nenhuma API privada do Flow.
+  globalThis.ALDirectVideoSupport = { esperar, visivel, habilitado, selecionado, clicar, confiavel,
+    estado, resultados, detalhes, voltar, baixarVideo, textoSemIcone, fecharMenu };
+
   // ── mensagens ─────────────────────────────────────────────────────────────────────────────────────────────
 
   chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {

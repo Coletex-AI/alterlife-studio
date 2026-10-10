@@ -172,6 +172,11 @@ def _trocas(box: _Box, conn: sqlite3.Connection) -> None:
                     f"Trocar a pessoa: confirmar gasto de USD {row['estimate_cents'] / 100:.2f} (Genjutsu)", "pessoa",
                     "influencer", pid, since=row["created_at"], requested_by=author,
                     detail="Motor pago: só a pessoa confirma, digitando o valor estimado.")  # fmt: skip
+        elif row["engine"] == "flow_omni":
+            box.add("trocar_pessoa", f"{row['id']}:confirmar",
+                    f"Trocar a pessoa: confirmar {row['estimate_credits']} créditos (Flow Omni)", "pessoa",
+                    "influencer", pid, since=row["created_at"], requested_by=author,
+                    detail="Só a pessoa confirma; preço estimado por trecho, não confirmado.")  # fmt: skip
         else:
             box.add("trocar_pessoa", f"{row['id']}:enviar", "Trocar a pessoa: executar o simulado (sem custo)",
                     "pessoa_ou_agente", "influencer", pid, since=row["created_at"], requested_by=author,

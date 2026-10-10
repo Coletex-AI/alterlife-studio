@@ -1419,6 +1419,10 @@ def next_action(db: Database, store: MediaStore, link_id: str) -> AssetNextActio
     andamento: enviar) → sem ninguém na vez nem esperando, a leitura sem envio da fila pronta/pausada mais antiga."""
     now = utc_now()
     with db.transaction() as conn:
+        if conn.execute(
+            "SELECT 1 FROM influencer_swaps WHERE engine='flow_omni' AND state='sent' AND flow_link_id IS NOT NULL"
+        ).fetchone():
+            return AssetNextAction(action="wait", reason="Trocar a pessoa tem a vez do Flow; sem envio concorrente.")
         _grant_turn(conn, now)
     with db.read() as conn:
         run_row = conn.execute(

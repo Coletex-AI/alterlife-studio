@@ -788,7 +788,7 @@ e os efeitos sonoros sintetizados em `efeitos-v1/`). Pelo MCP, veja [Editar um e
 ### Influencer (F2-26, MVP1)
 
 Aba **Influencer** do projeto, para criar um personagem próprio de posts curtos. Fichas, banco e rascunhos não enviam
-nada; a seção **Trocar a pessoa (F2-35)** executa o motor simulado grátis ou, após confirmação humana, o Genjutsu.
+  nada; a seção **Trocar a pessoa** executa o simulado grátis, Genjutsu ou Flow Omni após confirmação humana de gasto.
 Nenhum resultado é aprovado ou publicado automaticamente. Uso no computador.
 
 - **Ficha:** liga-se a um **personagem da Biblioteca** (uma pessoa adulta fictícia com um traço absurdo-marca). Tem
@@ -801,9 +801,12 @@ Nenhum resultado é aprovado ou publicado automaticamente. Uso no computador.
   posts que a usam perdem *pronto*. Ficha nova aprovada **não troca o rosto do post sozinha**: o post mostra
   *Usar a revisão N*.
 - **Banco de movimentos:** importe um vídeo curto do computador (dança ou gesto) com a origem, quem aparece e os
-  direitos: **gravado por nós**, **licenciado** (com a licença) ou **só pesquisa** — este fica visível, mas **nunca vai
-  para um post** (o banco também recusa). O estúdio guarda o original (SHA-256), faz o trecho (3–10 s, sem áudio até
-  você marcar *Manter o áudio*), a miniatura e a folha de quadros (2 por segundo) com o FFmpeg, e mede duração e
+  direitos: **gravado por nós**, **licenciado** (com a licença), **referência de terceiro** (`third_party`) ou
+  **só pesquisa** — este fica visível, mas **nunca vai para post/troca** (o banco também recusa).
+  Referência de terceiro entra em post/troca sem aviso ou confirmação extra; registre link, autor e data em **Origem**.
+  O estúdio guarda o original (SHA-256), faz o corte inicial de até 10 s, sem áudio até marcar *Manter o áudio*,
+  a miniatura e a folha de quadros (2 por segundo) com FFmpeg. O corte escolhido pode ter 3–180 s; Flow o divide
+  automaticamente em partes de até 10 s, enquanto simulado/Genjutsu exigem 4–10 s. Mede duração e
   formato (precisa ser 9:16). *Corpo inteiro*, *uma pessoa* e *sem cortes* são conferidos por você; aparar de novo
   refaz os derivados e zera a conferência. Cada alteração é uma revisão.
 - **Rascunho de post:** escolha o influencer (só ficha aprovada), a rota (**imagem → vídeo** ou **movimento
@@ -815,17 +818,19 @@ Nenhum resultado é aprovado ou publicado automaticamente. Uso no computador.
 Arquivos dos movimentos em `data/alterlife/projects/<id>/influencer/movimentos/<movimento>/` (original e os derivados
 de cada revisão).
 
-#### Trocar a pessoa (F2-35, banco v42)
+#### Trocar a pessoa (F2-35/F2-37, banco v44)
 
 1. Crie um **rascunho de post de movimento guiado**. Na seção **Trocar a pessoa**, escolha esse post e o vídeo dele
-   no banco: somente **gravado por nós** (adulto identificado) ou **licenciado** (licença registrada). **Só pesquisa**
-   é recusado. Corte de **4 a 10 s** para a troca; o aparador já permite essa faixa. Cortes antigos de 3 s continuam
+   no banco: **gravado por nós** (adulto identificado), **licenciado** (licença registrada) ou **referência de terceiro**
+   (link/autor em Origem, sem aviso/confirmação extra). **Só pesquisa** é recusado. Simulado/Genjutsu: corte de **4 a 10 s**.
+   Flow Omni: **todo o trecho escolhido**, ao menos 4 s,
+   até o limite existente de 180 s do banco; dividido em partes de até 10 s. Cortes antigos de 3 s continuam
    válidos no percurso manual anterior, mas não entram na troca.
 2. O primeiro personagem é o influencer do post; pode adicionar mais dois, todos com **ficha aprovada em vigor**,
    sem fontes alteradas. Preencha **quem trocar** para cada um (ex.: “o homem de terno verde”).
    Imagem-mestra e vistas vêm da revisão aprovada; o limite do Genjutsu é **8 imagens no pedido inteiro**, não 8
    por pessoa. Se as três fichas somarem mais de oito, ajuste e aprove as fichas antes de propor.
-3. Formato **segue o vídeo** (banco guiado anterior usa 9:16), duração **5 ou 10 s**, resolução **480p/720p** e
+3. No simulado/Genjutsu, formato **segue o vídeo**, duração **5 ou 10 s**, resolução **480p/720p** e
    **manter áudio original**. Fonte maior é cortada; fonte menor segura o último quadro e completa áudio com silêncio.
    Isso não inventa movimento. Genjutsu segue a duração da fonte preparada e não possui opção nativa de áudio:
    o Estúdio recoloca o áudio original preparado, ou remove áudio do resultado.
@@ -858,9 +863,39 @@ de cada revisão).
    Aprovar candidato não publica e não marca “pronto para postar”. Histórico registra proposta, confirmação,
    reserva, retomada, resultado, falha e decisão com autoria.
 
-Arquivos de troca em `data/alterlife/projects/<id>/influencer/trocas/<pedido>/`; tabelas próprias
-`influencer_swap_config` e `influencer_swaps` (migração `0042_trocar_pessoa.sql`). Sem Wan Animate nesta etapa.
-Na pausa de gerações/gasto, use **somente simulado**: configurar chave não constitui autorização de uso pago.
+Arquivos de troca em `data/alterlife/projects/<id>/influencer/trocas/<pedido>/`; tabelas
+`influencer_swap_config`, `influencer_swaps` e, desde a **0044**, `influencer_swap_segments`.
+Na pausa de gerações/gasto, use **somente simulado**: chave ou confirmação de interface não ampliam autorização.
+
+##### Flow Omni pela extensão .33 (F2-37)
+
+- Motor **Flow · Omni 1.1 Flash** na mesma seção. Usa ficha aprovada em vigor: imagem-mestra e vistas, ordenadas.
+  Prompt congelado, montado de modelo fixo baseado no teste de Jonny: identidade **e corpo** da referência,
+  comprimento/formato das mangas, silhueta dos ombros e proporções dos braços **como na referência**, sem acrescentar
+  listras/ombros exagerados por frase fixa; final **“Keep everything else the same.”** Campos aprovados permanecem
+  literalmente em português, com a pontuação original; nenhum modelo traduz ou parafraseia. Pacote local não envia nem gasta.
+- **Configurar preço e teto**: teto Flow em créditos, separado de USD; padrão **zero**. Estimativa inicial
+  **número de trechos × 20 créditos**, editável e **não confirmada**. Pedido congela a estimativa;
+  novas tarifas só afetam novas intenções. Humano digita o total de créditos, não valor USD.
+  Antes do clique, a ponte recusa custo indicado acima do confirmado por trecho. Registros não auditam saldo/débito.
+- Trechos `segment-NNN/source.mp4`, `package.json` e `prompt.txt`, com hashes das fontes/referências. Do 2º em diante,
+  acrescenta `continuity.png`: candidato dos **últimos 2 s** do MP4 anterior, amostrados a cada 0,2 s;
+  OpenCV Haar frontal detecta rosto e a variância do Laplaciano **no rosto** mede nitidez (mínimo 25).
+  Escolhe o mais nítido; empate favorece o mais próximo do fim. Sem candidato elegível, para sem enviar o próximo.
+  Detector é heurístico: não certifica identidade, pessoa correta em multidão, perfil/oclusão ou fidelidade artística.
+- Extensão vinculada, mesma vez global: pacotes e trocas não enviam concorrentemente. Sobe MP4,
+  depois **uma imagem por vez**, lê anexos/ordem, escolhe Omni/720p/duração/×1 e cola exatamente o texto do pacote.
+  `sending` persistido **antes** do clique único: retomada só verifica, mesmo sem recibo.
+  Recusa de política é estado de trecho **refused**, pedido **falhou**, sem retry automático ou liberação de reserva.
+- Só recupera bloco novo com histórico do prompt inteiro e IDs dos anexos na mesma ordem; download pelo menu
+  **720p Tamanho original**. Estúdio mede tipo/resolução/duração do MP4 e costura com FFmpeg.
+  `seams.json` e cartão mostram emendas (10 s, 20 s…); são **cortes secos**, não promessa de costura invisível.
+  Áudio final é o da fonte escolhida, quando solicitado. Resultado permanece **candidato**.
+- Seletores de edição em `selectors.js`: **não conferidos**. Esta entrega só usou Flow JSDOM e HTTP local,
+  sem navegador, Flow real, banco real, créditos ou portas de produção.
+  [Inspeção para Coletex, em cinco passos](../extensao/LEIA-ME.md#coletex-inspeção-de-edição-depois-da-revisão-de-claude-5-passos).
+  Conferir inputs, compositor, IDs dos anexos, modelo, duração de resto inclusive fracionário, ×1,
+  crédito indicado, histórico e download na página real antes de autorizar geração.
 
 
 ### Editar um episódio pelo MCP (agente, F2-28)

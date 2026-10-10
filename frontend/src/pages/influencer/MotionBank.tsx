@@ -71,7 +71,7 @@ function MotionImport({ projectId, onImported }: { projectId: string; onImported
       <h3 id={`${formId}-title`}>Importar movimento</h3>
       <div className="field-row">
         <label className="field">
-          <span className="field__label">Vídeo (3–10 s; Trocar a pessoa exige 4–10 s, vertical, corpo inteiro)</span>
+          <span className="field__label">Vídeo (original até 180 s; Flow Omni corta em até 10 s, outros motores exigem 4–10 s)</span>
           <input type="file" accept="video/*" onChange={(e) => setFile(e.target.files?.[0] ?? null)} data-testid="motion-file" />
         </label>
         <label className="field">
@@ -91,17 +91,17 @@ function MotionImport({ projectId, onImported }: { projectId: string; onImported
         {RIGHTS_OPTIONS.map((o) => (
           <label key={o.value} className="influencer-rights__option">
             <input type="radio" name={`${formId}-rights`} value={o.value} checked={rights === o.value} onChange={() => setRights(o.value)} />{" "}
-            <strong>{o.label}</strong> <span className="field__hint">— {o.hint}</span>
+            <strong>{o.label}</strong> {o.hint && <span className="field__hint">— {o.hint}</span>}
           </label>
         ))}
       </fieldset>
       <div className="field-row">
         <label className="field">
-          <span className="field__label">Origem (onde, quando, link)</span>
+          <span className="field__label">{rights === "third_party" ? "Origem (link, autor, data)" : "Origem (onde, quando, link)"}</span>
           <input value={origin} maxLength={1000} onChange={(e) => setOrigin(e.target.value)} />
         </label>
         <label className="field">
-          <span className="field__label">Quem aparece (adulto que autorizou)</span>
+          <span className="field__label">{rights === "third_party" ? "Quem aparece" : "Quem aparece (adulto que autorizou)"}</span>
           <input value={performer} maxLength={300} onChange={(e) => setPerformer(e.target.value)} />
         </label>
         {rights === "licensed" && (
@@ -115,7 +115,7 @@ function MotionImport({ projectId, onImported }: { projectId: string; onImported
         <Button type="submit" variant="primary" icon={Upload} disabled={busy}>
           {busy ? "Preparando trecho, miniatura e folha…" : "Importar movimento"}
         </Button>
-        <span className="ws-meta-note">O áudio fica fora do trecho até você escolher mantê-lo (música pode não ter direito).</span>
+        {rights !== "third_party" && <span className="ws-meta-note">O áudio fica fora do trecho até você escolher mantê-lo (música pode não ter direito).</span>}
       </div>
       {error && (
         <p className="field-error" role="alert">
@@ -248,12 +248,12 @@ function MotionEditor({ motion, onSaved }: { motion: MotionView; onSaved: () => 
             <span className="field__label">Quem aparece</span>
             <input value={performer} maxLength={300} onChange={(e) => setPerformer(e.target.value)} />
           </label>
-          <label className="field">
+          {rights !== "third_party" && <label className="field">
             <span className="field__label">Licença</span>
             <input value={rightsNote} maxLength={1000} onChange={(e) => setRightsNote(e.target.value)} />
-          </label>
+          </label>}
           <label className="field">
-            <span className="field__label">Origem</span>
+            <span className="field__label">{rights === "third_party" ? "Origem (link, autor, data)" : "Origem"}</span>
             <input value={origin} maxLength={1000} onChange={(e) => setOrigin(e.target.value)} />
           </label>
         </div>
@@ -261,7 +261,7 @@ function MotionEditor({ motion, onSaved }: { motion: MotionView; onSaved: () => 
           <Button type="submit" variant="primary" size="sm" icon={Scissors} disabled={busy}>
             {busy ? "Refazendo o trecho…" : "Salvar (revisão nova)"}
           </Button>
-          <span className="ws-meta-note">Trocar a pessoa exige corte de 4 a 10 s. Cortes de 3 s anteriores continuam válidos para o pacote manual. Trecho ou áudio novos refazem derivados e zeram a conferência.</span>
+          <span className="ws-meta-note">Flow Omni usa o trecho inteiro (ao menos 4 s), dividido em partes de até 10 s. Simulado/Genjutsu: 4–10 s. Trecho ou áudio novos refazem derivados e zeram a conferência.</span>
         </div>
         {error && (
           <p className="field-error" role="alert">

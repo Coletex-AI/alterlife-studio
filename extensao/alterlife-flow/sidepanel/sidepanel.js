@@ -471,11 +471,6 @@
         observacao_erro: rede?.ok ? undefined : rede?.error,
       });
       relatorio.extensao = { versao: VERSAO, navegador: navigator.userAgent, projeto: flow.projeto };
-      if (String(relatorio.pagina?.endereco || "").includes("/edit/")) {
-        // No editor da mídia: o histórico e as opções do menu “Baixar mídia” (abre e fecha o menu; não baixa).
-        aviso("Lendo o histórico e as opções de “Baixar mídia” (abre e fecha o menu, não baixa)…");
-        relatorio.editor = await naAba(flow.aba, { type: "AL_DIR_EDITOR_DIAG" });
-      }
       let captura = null;
       const aba = await chrome.tabs.get(flow.aba.id);
       if (aba.active) {
@@ -560,6 +555,8 @@
       if (pacote.action === "probe") return await lerCaixa(pacote, flow);
       if (pacote.action === "send") return await enviarPacote(pacote.task, flow);
       if (pacote.action === "verify") return await procurarPacote(pacote.task, flow);
+      const troca = await chamar("/api/ponte/trocas/proxima", { json: {} });
+      if (troca.task) return await executarTroca(troca, flow);
       situacao("Conectada. " + (pacote.reason || "Esperando a fila de pacotes do estúdio."));
       mostrarTarefa(null);
     } catch (e) {
@@ -599,6 +596,73 @@
   const MAX_FALHAS_LEITURA = 3;
   const MAX_VOLTAS_GRADE = 3;
   const ESPERA_GRADE_MS = 3 * 60000;
+
+  /** F2-37: envio único autorizado; retomada apenas procura, nunca regenera. */
+  async function executarTroca(action, flow) {
+    const task = action.task;
+    const base = `/api/ponte/trocas/segmentos/${task.id}`;
+    const event = (json) => chamar(base + "/eventos", { json });
+    situacao(`Trocar a pessoa · trecho ${task.position + 1}: ${action.action}`);
+    if (task.flow_project && task.flow_project !== flow.projeto) {
+      situacao("Abra o projeto do Flow em que este trecho foi enviado; não reenviei.", "aviso");
+      return;
+    }
+    if (action.action === "send") {
+      try {
+        const files = [];
+        for (const ref of [task.source, ...task.references]) {
+          const bytes = await chamar(ref.url);
+          if (await U.sha256Hex(bytes) !== ref.sha256) throw new Error("Arquivo diferente do pacote.");
+          files.push({ ...ref, dataUrl: await paraDataUrl(bytes, ref.mime) });
+        }
+        const prepared = await naAba(flow.aba, { type: "AL_VIDEO_PREPARE", source: files[0],
+          refs: files.slice(1), text: task.text, duration_s: task.duration_s });
+        if (!prepared.ok) throw new Error(prepared.error || "Edição não preparada.");
+        const grant = await event({ state: "sending", ...prepared, flow_project: flow.projeto });
+        if (!grant.ok) throw new Error(grant.message || "Estúdio recusou envio.");
+        const sent = await naAba(flow.aba, { type: "AL_VIDEO_SEND", text: task.text,
+          duration_s: task.duration_s, attached: prepared.attached, cost_credits: prepared.settings.cost_credits });
+        // sending já persistido: erro/perda de resposta não abre nova autorização.
+        registrar(sent.ok ? "Clique único feito; procurando resultado." : "Envio incerto; procurando sem reenviar.", "aviso");
+        task.baseline = prepared.baseline;
+        task.attached = prepared.attached;
+      } catch (e) {
+        await event({ state: "error", message: e.message });
+        return;
+      }
+    }
+    await naAba(flow.aba, { type: "AL_DIR_BACK" });
+    const seen = await naAba(flow.aba, { type: "AL_DIR_RESULTS", baseline: task.baseline, media: "video" });
+    if (!seen.ok) return;
+    if (seen.falha) {
+      const policy = /pol[ií]tica|content.?policy|safety.?filter|generation.?rejected|recusad/i.test(seen.falha);
+      await event({ state: policy ? "refused" : "failed" });
+      registrar(policy ? "Recusa de política; nenhum retry." : "Flow falhou; nenhum retry.", "erro");
+      return;
+    }
+    const matching = [];
+    for (const key of seen.carregados || []) {
+      const detail = await detalhesDoBloco(flow, key, false, task.attached?.length);
+      if (!detail.ok || detail.midia !== "video") continue;
+      const normalized = (t) => String(t || "").replace(/\s+/g, " ").trim();
+      const ids = detail.history_ref_ids;
+      if (normalized(detail.history_text) === normalized(task.text) &&
+          ids?.length === task.attached?.length && ids.every((id, i) => id === task.attached[i].file_id)) {
+        matching.push({ key, detail });
+      }
+    }
+    if (matching.length !== 1) {
+      situacao(matching.length ? "Mais de um resultado correspondente; confira à mão." : "Esperando resultado correspondente; sem reenviar.", "aviso");
+      return;
+    }
+    const { key, detail } = matching[0];
+    const downloaded = await baixarVideoPeloMenu(flow, key);
+    if (!downloaded.ok) { registrar(downloaded.error || "Download não terminou.", "aviso"); return; }
+    await chamar(base + "/arquivo-baixado", { json: { path: downloaded.arquivo, key,
+      history_text: detail.history_text, history_ref_ids: detail.history_ref_ids } });
+    registrar("MP4 devolvido ao Estúdio; candidato, nunca aprovado sozinho.", "ok");
+  }
+
 
   async function eventoPacote(tarefa, state, extra) {
     const r = await chamar(`/api/ponte/pacotes/tentativas/${tarefa.attempt_id}/eventos`, {

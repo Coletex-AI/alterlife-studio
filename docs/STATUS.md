@@ -1,5 +1,39 @@
 # STATUS — AlterLife Studio
 
+## F2-37 — Retomada 1: revisão de Claude e decisão de Coletex — 10/10/2026 (não integrado)
+
+- Mesmo ramo/worktree, continuação de `084f30e`, sem subagentes. Corrigido teste de aparar: verifica impedimento
+  real do corte de 2 s, sem depender da redação do intervalo exibido.
+- Prompt genérico de roupa/corpo: preserva mangas, silhueta e proporções **da referência**, sem inventar listras
+  ou ombros; campos portugueses e pontuação mantidos, sem o ponto duplicado.
+- **0044 ampliada**: `third_party` / **Referência de terceiro** no CHECK, tabela reconstruída sem perder movimentos,
+  revisões/posts antigos e gatilhos de pesquisa recriados. Post/troca permitem terceiro sem aviso/confirmação extra.
+  Link/autor/data em **Origem** e histórico existente; sem importação por link (T40).
+- Interface: opção no importador/editor, sem exigência de licença/adulto autorizante para esse direito.
+  Confirmação de **gasto** permanece humana; “só pesquisa” permanece recusado por domínio e banco.
+- Migração com dados v43 passou; regressão de direitos passa para simulado/Flow sem licença ou performer.
+  **12 testes frontend**, typecheck/build e Ruff afetado passaram; smoke HTTP/worker/DOM temporário
+  com fonte `third_party`: 13 s → 10+3 s, continuidade, áudio, candidato, emenda em 10 s e recusa sem retry.
+- Evidências da retomada em `entrega-claude/frentes/codex-omp/resultados/F2-37/retomada-1-smoke/`.
+  Sem Flow/navegador/banco real, crédito, merge ou push; seletores da extensão continuam não conferidos.
+
+## F2-37 — Trocar a pessoa via Flow Omni — 10/10/2026 (ramo de entrega; não integrado)
+
+- Base `ff1dbb4`, ramo `codex/trocar-pessoa-flow`, worktree normal sem junções; coordenação Claude, sem subagentes.
+- Banco **0044**: preserva v43; engine `flow_omni`, teto/reserva em créditos separados de USD, trechos persistidos.
+- Influencer → Trocar a pessoa: pacote de referências aprovadas e prompt fixo, corte até 10 s,
+  quadro de continuidade nítido com rosto detectado, costura FFmpeg e emendas visíveis; resultado candidato.
+- AlterLife Flow **.33**: MP4 primeiro, imagens uma por vez, Omni/720p/duração/×1, prompt exato, clique único,
+  recuperação/download, crédito indicado e recusa sem retry. Inspeção completamente passiva, sem abrir menus.
+- **44 testes backend**, **5 frontend**, **38 extensão** (4 novos); typecheck/build e lint dos módulos afetados passam.
+  Kit Jonny usado somente para corte/pacote. Smoke HTTP/worker + painel/content scripts reais em JSDOM:
+  13 s → 10+3 s, quadro dos últimos 2 s, candidato H.264 com áudio e emenda em 10 s;
+  outro pedido recusado no primeiro trecho, um clique, reserva preservada, nenhum retry.
+- Sem navegador/Flow/banco real, gasto, portas 8742/8797/8799, start.ps1, merge ou push.
+  Limite visual: JSDOM não prova renderização Chromium nem aceitação de eventos pelo site real.
+  Seletores de edição **não conferidos**; inspeção pela pessoa após revisão de Claude ainda necessária.
+- Evidências: `entrega-claude/frentes/codex-omp/resultados/F2-37/`; instruções em Operação e LEIA-ME da extensão.
+
 ## F2-31 — Publicação e números manuais — 09/10/2026 (CodexOMP; ramo de entrega, não integrado)
 
 - Base `5be655d` (`claude/fila-global-flow`), worktree `worktrees/publicacao`, ramo `codex/publicacao`, sem junções.

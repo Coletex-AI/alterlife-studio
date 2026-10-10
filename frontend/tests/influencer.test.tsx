@@ -162,6 +162,30 @@ describe("aba Influencer", () => {
     expect(screen.getByTestId("motion-m-1")).toHaveTextContent("pode ir para post");
   });
 
+  it("referência de terceiro permite origem e post sem exigir licença ou aviso adicional", async () => {
+    const user = userEvent.setup();
+    mockPage();
+    vi.mocked(api.influencerMotions).mockResolvedValue([
+      motion({ rights: "third_party", rights_label: "referência de terceiro", performer: "", rights_note: "",
+        origin: "https://exemplo.invalid/video — Autor — 10/10/2026" }),
+      research,
+    ]);
+    renderApp(<InfluencerPage projectId={P} />);
+    const form = await screen.findByTestId("motion-import");
+    await user.click(within(form).getByRole("radio", { name: "Referência de terceiro" }));
+    expect(within(form).getByRole("textbox", { name: "Origem (link, autor, data)" })).toBeEnabled();
+    expect(within(form).queryByRole("textbox", { name: /Licença/ })).not.toBeInTheDocument();
+    expect(within(form).queryByText(/música pode não ter direito/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Novo rascunho" }));
+    const editor = screen.getByTestId("post-editor");
+    await user.selectOptions(within(editor).getByRole("combobox", { name: "Influencer" }), E);
+    await user.click(within(editor).getByRole("radio", { name: /Movimento guiado/ }));
+    const choices = screen.getByTestId("post-motions");
+    expect(within(choices).getByRole("radio", { name: /Giro do bigode/ })).toBeEnabled();
+    expect(within(choices).getByRole("radio", { name: /Reel de referência/ })).toBeDisabled();
+  });
+
   it("rascunho de movimento guiado: só pesquisa não é selecionável; salva com rótulo de IA e sem envio", async () => {
     const user = userEvent.setup();
     mockPage();

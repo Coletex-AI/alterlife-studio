@@ -93,3 +93,24 @@ globalThis.FLOW_DIRECT_SELECTORS = {
   // nunca clicados pela fila
   neverClick: /^(salvar|save|enviar m[ií]dia|upload|tentar novamente|try again|retry|apagar|excluir|delete|agente)/i,
 };
+
+// F2-37: edição Omni — NÃO CONFERIDOS na página real. Ausência/ambiguidade impede envio.
+globalThis.FLOW_VIDEO_EDIT_SELECTORS = {
+  status: "não conferidos",
+  box: "flow-edit-video-prompt-box, flow-video-edit-prompt-box",
+  editor: '[contenteditable="true"], textarea[placeholder="Describe how to edit this video…"]',
+  placeholder: /describe how to edit this video|descreva.*editar.*v[ií]deo/i,
+  upload: 'input[type="file"][accept*="video"], input[type="file"][accept*="mp4"]',
+  imageUpload: 'input[type="file"][accept*="image"]',
+  drop: "flow-base-prompt-box, flow-edit-video-prompt-box, flow-video-edit-prompt-box",
+  source: "flow-video-ingredient-chip, flow-source-video-chip",
+  reference: "flow-image-ingredient-chip",
+  media: "img, video",
+  settings: "button[aria-label='Gatilho de configurações']",
+  menu: ".cdk-overlay-pane [role='dialog'], .cdk-overlay-pane mat-menu-content, .cdk-overlay-pane .settings",
+  options: "button, [role='option'], [role='radio'], [role='tab'], mat-button-toggle",
+  model: "[role='combobox'], button[aria-haspopup='listbox']",
+  modelOptions: ".cdk-overlay-pane [role='option'], .cdk-overlay-pane [role='menuitem']",
+  generate: "flow-generate-icon-button button[aria-label='Iniciar geração']",
+  policy: /\bpol[ií]tica\b|content.?policy|safety.?filter|generation.?rejected|\brecusad/i,
+};

@@ -134,7 +134,7 @@ def make_derived(
 def compat_of(row: sqlite3.Row, derived: MotionDerived | None) -> MotionCompat:
     duration = row["trim_end_us"] - row["trim_start_us"]
     aspect = _ratio_label(row["width"], row["height"])
-    duration_ok = MIN_TRIM_US <= duration <= MAX_TRIM_US
+    duration_ok = MIN_TRIM_US <= duration <= MAX_ORIGINAL_US
     aspect_ok = bool(row["width"] and row["height"]) and (
         abs(row["width"] / row["height"] - VERTICAL_RATIO) / VERTICAL_RATIO <= RATIO_TOLERANCE
     )
@@ -150,7 +150,9 @@ def compat_of(row: sqlite3.Row, derived: MotionDerived | None) -> MotionCompat:
     if derived is None:
         blockers.append("O trecho não foi preparado (FFmpeg): ajuste o trecho para refazer.")
     if not duration_ok:
-        blockers.append(f"O trecho tem {duration / 1_000_000:.1f} s: precisa ter de 3 a 10 s.")
+        blockers.append(f"O trecho tem {duration / 1_000_000:.1f} s: precisa ter de 3 a 180 s.")
+    if duration > MAX_TRIM_US:
+        warnings.append("Trecho maior que 10 s: use Flow Omni em Trocar a pessoa; outros motores exigem corte até 10 s.")
     if not aspect_ok:
         blockers.append(f"O vídeo é {aspect}: precisa ser vertical 9:16.")
     full_body = row["check_full_body"]

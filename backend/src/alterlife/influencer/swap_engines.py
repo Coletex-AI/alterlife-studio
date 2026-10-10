@@ -190,4 +190,8 @@ class Genjutsu:
 
 
 def engine_for(name, settings, transport=None) -> Engine:
-    return Simulated(settings) if name == "simulado" else Genjutsu(transport)
+    if name == "simulado":
+        return Simulated(settings)
+    if name == "genjutsu":
+        return Genjutsu(transport)
+    raise InvalidOperation("Motor usa a fila da extensão, não o transporte HTTP.", code="swap_engine")

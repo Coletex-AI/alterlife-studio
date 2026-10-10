@@ -1,11 +1,14 @@
 """Rotas F2-35. Autor vem da instância/cabeçalho; confirmação nunca aceita agente."""
 
+from fastapi import Request
 from fastapi.responses import FileResponse
 
 from ..domain.errors import InvalidOperation
-from ..domain.swaps import SwapConfig, SwapConfirm, SwapPropose, SwapReview
+from ..domain.swaps import FlowSwapDelivery, FlowSwapEvent, SwapConfig, SwapConfirm, SwapPropose, SwapReview
+from ..production import bridge
+from ..production.asset_queue import read_browser_download
 from ..request_agent import current_agent
-from . import swaps
+from . import flow_omni, swaps
 
 
 def register_swap_routes(app, settings, db, store):
@@ -48,3 +51,26 @@ def register_swap_routes(app, settings, db, store):
     def swap_file(request_id: str, which: str):
         path = swaps.result_file(db, store, request_id, which)
         return FileResponse(path, headers={"Cache-Control": "no-store"})
+
+    def linked(request):
+        return bridge.authenticate(db, authorization=request.headers.get("authorization"), origin=request.headers.get("origin"))
+
+    @app.post("/api/ponte/trocas/proxima", tags=["ponte da extensão"])
+    def next_flow_swap(request: Request):
+        return flow_omni.next_action(db, store, linked(request))
+
+    @app.post("/api/ponte/trocas/segmentos/{segment_id}/files/{index}", tags=["ponte da extensão"])
+    def flow_swap_reference(segment_id: str, index: int, request: Request):
+        path, mime = flow_omni.reference_file(db, store, linked(request), segment_id, index)
+        return FileResponse(path, media_type=mime, headers={"Cache-Control": "no-store"})
+
+    @app.post("/api/ponte/trocas/segmentos/{segment_id}/eventos", tags=["ponte da extensão"])
+    def flow_swap_event(segment_id: str, body: FlowSwapEvent, request: Request):
+        return flow_omni.record_event(db, store, settings, linked(request), segment_id, body)
+
+    @app.post("/api/ponte/trocas/segmentos/{segment_id}/arquivo-baixado", tags=["ponte da extensão"])
+    def flow_swap_download(segment_id: str, body: FlowSwapDelivery, request: Request):
+        link = linked(request)
+        with db.read() as conn:
+            flow_omni.linked_segment(conn, link, segment_id)
+        return flow_omni.deliver(db, store, settings, link, segment_id, body, read_browser_download(body.path))
