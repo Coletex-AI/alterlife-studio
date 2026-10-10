@@ -2215,6 +2215,8 @@ export interface AssetExportItem {
   text: string;
   support: SupportImage[];
   warnings: string[];
+  /** Texto fixo (ex.: ficha de 3 painéis do influencer); vazio = o prompt sai da ficha aprovada. */
+  preset?: AssetPreset | null;
   /** O prompt deste item mudou depois do pacote: não gere por ele. */
   stale_reason?: string | null;
   /** Pacote mais novo que leva este item com o texto atual. */
@@ -3761,6 +3763,57 @@ export interface InfluencerPostBody {
   caption: string;
   ai_label: string;
   note?: string | null;
+}
+
+// ------------------------------------------------------------------ área Influencers (T40)
+
+export type AssetPreset = "ficha_3_paineis";
+
+export interface HubInfluencer {
+  project_id: string;
+  project_name: string;
+  entity_id: string;
+  entity_name: string;
+  niche: string;
+  signature_trait: string;
+  master: ImageAsset | null;
+  /** Ficha aprovada em vigor, sem fontes alteradas. */
+  ready: boolean;
+  profile_status: InfluencerStatus;
+  revision: number;
+  approved_revision: number | null;
+  /** O que falta para ficar pronto. */
+  missing: string[];
+  videos: number;
+  to_review: number;
+}
+
+export interface HubCharacter {
+  project_id: string;
+  project_name: string;
+  entity_id: string;
+  name: string;
+  image: ImageAsset | null;
+}
+
+export interface InfluencerHub {
+  influencers: HubInfluencer[];
+  characters: HubCharacter[];
+  motions: MotionView[];
+  projects: { id: string; name: string; influencers: number }[];
+  home_project_id: string | null;
+}
+
+export interface InfluencerVideoBody {
+  id: string;
+  entity_id: string;
+  motion_id: string;
+  motion_revision: number;
+  replace: string;
+  engine: string;
+  duration: 5 | 10;
+  resolution: "480p" | "720p";
+  keep_audio: boolean;
 }
 
 // ------------------------------------------------------------------ edição profissional (F2-27)

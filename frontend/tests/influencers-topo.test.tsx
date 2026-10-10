@@ -1,0 +1,223 @@
+// Área Influencers (T40): lista no topo, “Novo vídeo” em 3 passos e o criador guiado. Todo botão desligado diz o
+// porquê; nenhum pré-requisito escondido; os motores vêm do backend; o pago não envia sem a confirmação de gasto.
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { api } from "../src/api/client";
+import type { SwapOverview, SwapRequest } from "../src/api/swaps";
+import type {
+  AssetExportView,
+  EntityView,
+  HubInfluencer,
+  ImageAsset,
+  ImageResult,
+  InfluencerHub,
+  InfluencerProfileView,
+  MotionView,
+  ReferenceView,
+} from "../src/api/types";
+import { CreateInfluencer } from "../src/pages/influencer/CreateInfluencer";
+import { InfluencersHome } from "../src/pages/influencer/InfluencersHome";
+import { NewInfluencerVideo } from "../src/pages/influencer/NewInfluencerVideo";
+import { parseHash, paths } from "../src/navigation";
+import { renderApp } from "./render";
+
+const P = "11111111-1111-4111-8111-111111111111";
+const J = "22222222-2222-4222-8222-222222222222";
+const N = "33333333-3333-4333-8333-333333333333";
+
+const asset = (id: string): ImageAsset => ({
+  id, kind: "reference_image", file_name: `${id}.png`, mime_type: "image/png", sha256: id.repeat(8), size_bytes: 10,
+  width: 9, height: 16, availability: "available", created_at: "2026-10-10T10:00:00Z",
+}); // prettier-ignore
+
+const person = (extra: Partial<HubInfluencer>): HubInfluencer => ({
+  project_id: P, project_name: "Influencers", entity_id: J, entity_name: "Jonny", niche: "dança", signature_trait: "ombros gigantes",
+  master: asset("a1"), ready: true, profile_status: "approved", revision: 1, approved_revision: 1, missing: [], videos: 0, to_review: 0,
+  ...extra,
+}); // prettier-ignore
+
+const motion = (extra: Partial<MotionView> = {}): MotionView => ({
+  id: "m-1", project_id: P, title: "Dança dos ombros", kind: "danca", kind_label: "dança", original_name: "d.mp4",
+  original_sha256: "f".repeat(64), original_bytes: 1000, duration_us: 6_000_000, width: 1080, height: 1920, fps: "30",
+  has_audio: false, origin: "gravado", performer: "Ana", rights: "own", rights_label: "gravado por nós", rights_note: "",
+  keep_audio: false, trim_start_us: 0, trim_end_us: 6_000_000, checks: { full_body: true, single_person: true, no_cuts: true },
+  notes: "", derived: { revision: 1, trim_sha256: "e".repeat(64), trim_bytes: 5, trim_has_audio: false, sheet_frames: 12, sheet_fps: 2 },
+  compat: { trim_duration_us: 6_000_000, duration_ok: true, aspect_label: "9:16", aspect_ok: true, blockers: [], warnings: [], usable: true },
+  revision: 1, created_at: "2026-10-10T10:00:00Z", updated_at: "2026-10-10T10:00:00Z", ...extra,
+}); // prettier-ignore
+
+const nilo = person({ entity_id: N, entity_name: "Nilo", ready: false, profile_status: "draft", missing: ["Descreva o rosto.", "Escreva os 3 bordões (há 0)."] });
+const hubOf = (extra: Partial<InfluencerHub> = {}): InfluencerHub => ({
+  influencers: [person({}), nilo], characters: [], motions: [motion()], projects: [{ id: P, name: "Influencers", influencers: 2 }],
+  home_project_id: P, ...extra,
+}); // prettier-ignore
+
+const swap = (extra: Partial<SwapRequest> = {}): SwapRequest => ({
+  id: "req", post_id: "post", engine: "simulado", estimate_cents: 0, reserved_cents: 0, state: "awaiting_confirmation",
+  state_label: "aguardando confirmação", error: null, review: "candidate", author: "Coletex", confirmed_by: null, reviewed_by: null,
+  sent_kind: null, intent: { id: "req", post_id: "post", motion_id: "m-1", motion_revision: 1, people: [], engine: "simulado",
+  format: "source", duration: 5, resolution: "480p", keep_audio: false }, people: [], video_url: null, sheet_url: null, ...extra,
+}); // prettier-ignore
+// O backend pode listar um motor que o tipo do cliente ainda não conhece (ex.: o da F2-37): a tela não depende do tipo.
+const engines = (list: { id: string; enabled: boolean; paid: boolean }[]): SwapOverview => ({
+  config: { ceiling_cents: 0, rate_480: "0.318", rate_720: "0.681", price_confirmed: false }, reserved_cents: 0,
+  engines: list as SwapOverview["engines"], requests: [],
+}); // prettier-ignore
+
+beforeEach(() => vi.restoreAllMocks());
+
+describe("endereços", () => {
+  it("as rotas novas abrem com o que veio no endereço; a aba antiga do projeto continua no mesmo endereço", () => {
+    expect(parseHash(paths.influencers)).toEqual({ page: "influencers", view: "home", projectId: undefined, entityId: undefined, motionId: undefined });
+    expect(parseHash(paths.createInfluencer({ projectId: P, entityId: J }))).toMatchObject({ view: "create", projectId: P, entityId: J });
+    expect(parseHash(paths.influencerVideo({ projectId: P, entityId: J, motionId: N }))).toMatchObject({ view: "video", entityId: J, motionId: N });
+    expect(parseHash(`#/projeto/${P}/influencer/${J}`)).toMatchObject({ page: "project", area: "influencer", entityId: J });
+  });
+});
+
+describe("Influencers no topo", () => {
+  it("ficha incompleta mostra o que falta e o botão de completar; sem ninguém pronto o Novo vídeo diz o porquê", async () => {
+    vi.spyOn(api, "influencerHub").mockResolvedValue(hubOf({ influencers: [nilo], motions: [] }));
+    renderApp(<InfluencersHome />);
+    const card = await screen.findByTestId("hub-influencer");
+    expect(within(card).getByText("Ficha incompleta")).toBeInTheDocument();
+    expect(within(card).getByTestId("hub-missing")).toHaveTextContent("Falta: Descreva o rosto. (e mais 1)");
+    expect(within(card).getByRole("link", { name: "Completar a ficha" })).toHaveAttribute("href", paths.createInfluencer({ projectId: P, entityId: N }));
+    expect(screen.getByRole("button", { name: "Novo vídeo" })).toBeDisabled();
+    expect(screen.getByText("Falta um influencer pronto: crie um ou complete a ficha.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Subir um vídeo" })).toBeEnabled();
+  });
+});
+
+describe("Novo vídeo em 3 passos", () => {
+  async function toStep3(hub: InfluencerHub, overview: SwapOverview) {
+    vi.spyOn(api, "influencerHub").mockResolvedValue(hub);
+    vi.spyOn(api, "personSwaps").mockResolvedValue(overview);
+    renderApp(<NewInfluencerVideo />);
+    const user = userEvent.setup();
+    const who = await screen.findByTestId("video-who");
+    expect(within(who).getByRole("button", { name: /Nilo/ })).toBeDisabled();
+    expect(within(who).getByRole("link", { name: "Completar a ficha de Nilo" })).toBeInTheDocument();
+    expect(screen.getByTestId("video-next-1")).toBeDisabled();
+    await user.click(within(who).getByRole("button", { name: /Jonny/ }));
+    await user.click(screen.getByTestId("video-next-1"));
+    await user.click(await screen.findByRole("button", { name: /Dança dos ombros/ }));
+    await user.click(screen.getByTestId("video-next-2"));
+    return user;
+  }
+
+  it("vídeo impedido diz o porquê e oferece o ajuste no lugar; “só pesquisa” nunca segue", async () => {
+    vi.spyOn(api, "influencerHub").mockResolvedValue(hubOf({ motions: [motion({ rights: "research_only", rights_label: "só pesquisa",
+      compat: { ...motion().compat, usable: false, blockers: ["Só pesquisa: nunca vai para um post."] } })] })); // prettier-ignore
+    renderApp(<NewInfluencerVideo projectId={P} entityId={J} />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: /Dança dos ombros/ }));
+    expect(screen.getByTestId("video-next-2")).toBeDisabled();
+    expect(screen.getByTestId("video-motion-problems")).toHaveTextContent("“Só pesquisa” nunca vira vídeo");
+    expect(screen.getByTestId("motion-editor")).toBeInTheDocument();
+  });
+
+  it("motores vêm do backend (um novo aparece sozinho); desligado e trecho fora da faixa dizem o porquê; grátis gera e envia", async () => {
+    const hub = hubOf({ motions: [motion({ trim_end_us: 12_000_000 })] });
+    const user = await toStep3(hub, engines([
+      { id: "simulado", enabled: true, paid: false }, { id: "genjutsu", enabled: false, paid: true }, { id: "flow_omni", enabled: true, paid: true },
+    ])); // prettier-ignore
+    const box = await screen.findByTestId("video-engines");
+    expect(within(box).getByRole("radio", { name: /Genjutsu/ })).toBeDisabled();
+    expect(within(box).getByText(/desligado: falta a configuração/)).toBeInTheDocument();
+    expect(within(box).getByRole("radio", { name: /Flow Omni/ })).toBeEnabled();
+    const go = screen.getByTestId("video-generate");
+    expect(go).toBeDisabled();
+    expect(screen.getByText(/Diga quem trocar no vídeo\. Este motor aceita trecho de 4 a 10 s \(o seu tem 12/)).toBeInTheDocument();
+    await user.type(screen.getByTestId("video-replace"), "a pessoa no centro");
+    expect(go).toBeDisabled(); // 12 s no teste grátis
+    await user.click(within(box).getByRole("radio", { name: /Flow Omni/ }));
+    expect(go).toBeEnabled(); // Flow Omni divide o trecho inteiro
+    expect(go).toHaveTextContent("Propor o pedido (não envia)");
+  });
+
+  it("pago só propõe (sem enviar) e leva à confirmação humana; grátis propõe e envia", async () => {
+    const created = vi.spyOn(api, "createInfluencerVideo").mockResolvedValue(swap({ engine: "flow_omni" as SwapRequest["engine"] }));
+    const send = vi.spyOn(api, "sendPersonSwap").mockResolvedValue(swap({ state: "sent", state_label: "enviado" }));
+    const user = await toStep3(hubOf(), engines([{ id: "simulado", enabled: true, paid: false }, { id: "flow_omni", enabled: true, paid: true }]));
+    await user.type(await screen.findByTestId("video-replace"), "a pessoa no centro");
+    await user.click(screen.getByRole("radio", { name: /Flow Omni/ }));
+    await user.click(screen.getByTestId("video-generate"));
+    expect(await screen.findByTestId("video-confirm")).toHaveTextContent("Nada foi enviado");
+    expect(send).not.toHaveBeenCalled();
+    expect(created.mock.calls[0]![1]).toMatchObject({ entity_id: J, motion_id: "m-1", engine: "flow_omni", replace: "a pessoa no centro" });
+  });
+
+  it("conferir exige comentário; aprovado mostra “Agendar na Publicação” desligado com o porquê", async () => {
+    vi.spyOn(api, "createInfluencerVideo").mockResolvedValue(swap());
+    vi.spyOn(api, "sendPersonSwap").mockResolvedValue(swap({ state: "ready", state_label: "pronto", video_url: "/v", sheet_url: "/s" }));
+    const review = vi.spyOn(api, "reviewPersonSwap").mockResolvedValue(swap({ state: "ready", review: "approved", video_url: "/v", sheet_url: "/s" }));
+    vi.spyOn(api, "personSwap").mockResolvedValue(swap({ state: "ready", review: "approved", video_url: "/v", sheet_url: "/s" }));
+    const user = await toStep3(hubOf(), engines([{ id: "simulado", enabled: true, paid: false }]));
+    await user.type(await screen.findByTestId("video-replace"), "a pessoa");
+    await user.click(screen.getByTestId("video-generate"));
+    const approve = await screen.findByTestId("review-approve-video");
+    expect(approve).toBeDisabled();
+    expect(screen.getByText("Escreva o comentário para decidir.")).toBeInTheDocument();
+    await user.type(screen.getByTestId("review-note"), "rosto fiel");
+    await user.click(approve);
+    expect(review).toHaveBeenCalledWith("req", "approved", "rosto fiel");
+    expect(await screen.findByTestId("video-schedule")).toBeDisabled();
+    expect(screen.getByText(/a Publicação agenda hoje um MP4 por episódio/)).toBeInTheDocument();
+  });
+});
+
+describe("Criar influencer", () => {
+  const ref = (id: string, state: ReferenceView["review"]["state"], caption: string): ReferenceView => ({
+    id, entity_id: J, variant_id: null, caption, asset: asset(id), revision: 1, review: { state }, created_at: `2026-10-10T10:00:0${id.length}Z`, updated_at: "",
+  }); // prettier-ignore
+  const entity = (references: ReferenceView[]): EntityView => ({
+    id: J, project_id: P, kind: "character", name: "Jonny", identity_spec: "Homem adulto.", style_spec: "", notes: "", origin: "user",
+    revision: 1, review: { state: "approved" }, variants: [], references, blocks: [], created_at: "", updated_at: "",
+  }); // prettier-ignore
+  const sheetExport = { id: "x-sheet", code: "abc123", project_id: P, items: [{ code: "R01", entity_id: J, preset: "ficha_3_paineis", support: [], label: "Ficha", text: "t" }] } as unknown as AssetExportView;
+  const sheetResult = { id: "res", export_id: "x-sheet", reference_id: "r-sheet" } as ImageResult;
+  const profile = { project_id: P, entity_id: J, entity_name: "Jonny", current: { revision: 1, status: "draft", look: { master_reference_id: "r-main", views: [], variant_id: null },
+    fields: { adult_age: "uns 30", persona: "Dançarino.", niche: "dança", signature_trait: "ombros", catchphrases: ["a", "b", "c"], face: "", hair: "lilás", beard: "sem", skin: "clara", body: "largo",
+      handle: "", language: "pt", signature_dance: "", recurring_bit: "", limits: "", voice: "", voice_rights: "", disclosure: "IA" } },
+    shown: { revision: 1, status: "draft" }, approved: null, shown_needs_review: false, needs_review: false, changes: [], shown_changes: [], approval_blockers: [], revisions: [],
+    options: { entity_revision: 1, entity_state: "approved", entity_state_label: "", entity_decision_id: "d", identity_spec: "", variants: [],
+      references: [{ id: "r-main", revision: 1, state: "approved", decision_id: "d1" }, { id: "r-sheet", revision: 1, state: "approved", decision_id: "d2" }] },
+  } as unknown as InfluencerProfileView; // prettier-ignore
+
+  it("passo 1: gravar fica desligado com o que falta", async () => {
+    vi.spyOn(api, "influencerHub").mockResolvedValue(hubOf());
+    renderApp(<CreateInfluencer />);
+    const user = userEvent.setup();
+    const save = await screen.findByTestId("concept-save");
+    expect(save).toBeDisabled();
+    expect(screen.getByText(/Falta: nome, faixa adulta, quem é, nicho, traço absurdo-marca, 3 bordões\./)).toBeInTheDocument();
+    await user.type(screen.getByTestId("field-name"), "Jonny");
+    for (const [id, text] of [["field-age", "uns 30"], ["field-persona", "Dançarino."], ["field-niche", "dança"], ["field-trait", "ombros"], ["phrase-0", "a"], ["phrase-1", "b"], ["phrase-2", "c"]])
+      await user.type(screen.getByTestId(id!), text!);
+    expect(save).toBeEnabled();
+  });
+
+  it("passo 4: aprovar só com as três conferências e os campos; aprova a ficha gerada e grava mestra + ficha", async () => {
+    vi.spyOn(api, "getLibrary").mockResolvedValue({ project_id: P, entities: [entity([ref("r-main", "approved", "principal"), ref("r-sheet", "draft", "ficha")])], counts: {} as never, suggestions_available: false });
+    vi.spyOn(api, "influencerProfile").mockResolvedValue(profile);
+    vi.spyOn(api, "listAssetExports").mockResolvedValue([sheetExport]);
+    vi.spyOn(api, "listAssetResults").mockResolvedValue([sheetResult]);
+    const decide = vi.spyOn(api, "decide").mockResolvedValue({} as never);
+    const saved = vi.spyOn(api, "saveInfluencerProfile").mockResolvedValue({ ...profile, current: { ...profile.current!, revision: 2 } });
+    const approved = vi.spyOn(api, "decideInfluencerProfile").mockResolvedValue(profile);
+    renderApp(<CreateInfluencer projectId={P} entityId={J} />);
+    const user = userEvent.setup();
+    const go = await screen.findByTestId("review-approve");
+    expect(go).toBeDisabled();
+    expect(screen.getByText(/Falta: conferir rosto, conferir gênero, conferir traço-marca, rosto\./)).toBeInTheDocument();
+    for (const id of ["check-face", "check-gender", "check-trait"]) await user.click(screen.getByTestId(id));
+    expect(go).toBeDisabled();
+    await user.type(screen.getByTestId("field-face"), "monocelha");
+    await user.click(go);
+    await waitFor(() => expect(approved).toHaveBeenCalledWith(J, expect.objectContaining({ expected_revision: 2, decision: "approved" })));
+    expect(decide).toHaveBeenCalledWith(expect.objectContaining({ subject_type: "library_reference", subject_id: "r-sheet", decision: "approved" }));
+    expect(saved.mock.calls[0]![1].look).toEqual({ variant_id: null, master_reference_id: "r-main", views: [{ reference_id: "r-sheet", view: "corpo_inteiro" }] });
+  });
+});

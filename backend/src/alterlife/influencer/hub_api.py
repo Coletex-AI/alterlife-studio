@@ -1,0 +1,24 @@
+"""Rotas da área Influencers (T40). Autor vem da instância/cabeçalho, como nas rotas de troca."""
+
+from ..domain.influencer import InfluencerHub, InfluencerVideoCreate
+from ..request_agent import current_agent
+from . import hub
+
+
+def register_influencer_hub_routes(app, settings, db, store):
+    @app.get(
+        "/api/influencers", tags=["influencer"], response_model=InfluencerHub, operation_id="influencer_hub",
+        summary="Área Influencers: fichas, personagens sem ficha e vídeos de movimento de todos os projetos (só leitura)",
+    )  # fmt: skip
+    def influencer_hub() -> InfluencerHub:
+        return hub.hub(db, store)
+
+    @app.post(
+        "/api/projects/{project_id}/influencer-videos", tags=["influencer"], status_code=201,
+        operation_id="create_influencer_video",
+        summary="Novo vídeo: cria (ou reaproveita) o rascunho de movimento guiado e propõe o pedido de troca. Não envia",
+    )  # fmt: skip
+    def create_influencer_video(project_id: str, body: InfluencerVideoCreate) -> dict:
+        agent = current_agent()
+        actor, kind = (agent, "agent") if agent else (settings.reviewer_name, settings.reviewer_kind)
+        return hub.create_video(db, store, settings, project_id, body, actor, kind)

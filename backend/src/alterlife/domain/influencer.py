@@ -435,3 +435,71 @@ class PostView(BaseModel):
     created_at: str
     updated_at: str
     video_candidates: list[PostVideoCandidate] = Field(default_factory=list)
+
+
+# ---------------------------------------------------------------- área Influencers (T40)
+
+
+class HubInfluencer(BaseModel):
+    """Um influencer (personagem com ficha) em qualquer projeto, com o que falta para fazer vídeos."""
+
+    project_id: str
+    project_name: str
+    entity_id: str
+    entity_name: str
+    niche: str
+    signature_trait: str
+    master: ImageAsset | None
+    ready: bool = Field(description="Ficha aprovada em vigor, sem fontes alteradas: pode fazer vídeos.")
+    profile_status: ProfileStatus
+    revision: int
+    approved_revision: int | None
+    missing: list[str] = Field(description="O que falta para ficar pronto (vazio quando pronto).")
+    videos: int = Field(description="Pedidos de vídeo (trocar a pessoa) já feitos com este influencer.")
+    to_review: int = Field(description="Vídeos prontos esperando a conferência humana.")
+
+
+class HubCharacter(BaseModel):
+    """Personagem da Biblioteca sem ficha de influencer: pode virar influencer."""
+
+    project_id: str
+    project_name: str
+    entity_id: str
+    name: str
+    image: ImageAsset | None
+
+
+class HubProject(BaseModel):
+    id: str
+    name: str
+    influencers: int
+
+
+class InfluencerHub(BaseModel):
+    """Leitura da área Influencers: todos os projetos. Não grava nada."""
+
+    influencers: list[HubInfluencer]
+    characters: list[HubCharacter]
+    motions: list[MotionView] = Field(description="Banco de vídeos de movimento de todos os projetos.")
+    projects: list[HubProject]
+    home_project_id: str | None = Field(
+        description="Onde nasce um influencer novo: o projeto com mais fichas, ou um com “influencer” no nome."
+    )
+
+
+class InfluencerVideoCreate(BaseModel):
+    """Novo vídeo do influencer (3 passos): o rascunho de movimento guiado é criado (ou reaproveitado) sozinho e o
+    pedido de troca é proposto, sem enviar. O motor e as regras dele são do backend de troca."""
+
+    model_config = ConfigDict(extra="forbid")
+    id: str = Field(min_length=36, max_length=36, description="UUID da intenção (idempotente).")
+    entity_id: str = Field(min_length=1, max_length=64)
+    motion_id: str = Field(min_length=1, max_length=64)
+    motion_revision: int = Field(ge=1)
+    replace: str = Field(
+        min_length=1, max_length=1000, description="Quem trocar no vídeo (ex.: “a mulher de vestido”)."
+    )
+    engine: str = Field(min_length=1, max_length=40)
+    duration: Literal[5, 10] = 5
+    resolution: Literal["480p", "720p"] = "480p"
+    keep_audio: bool = False

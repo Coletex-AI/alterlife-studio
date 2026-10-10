@@ -16,6 +16,8 @@ export type Route =
   | { page: "environment" }
   | { page: "publication"; projectId?: string }
   | { page: "inbox" }
+  /** Área Influencers (T40): a lista, o criador guiado e o “Novo vídeo” em 3 passos. */
+  | { page: "influencers"; view: "home" | "create" | "video"; projectId?: string; entityId?: string; motionId?: string }
   | {
       page: "project";
       projectId: string;
@@ -129,6 +131,17 @@ export function parseHash(hash: string): Route {
       subview,
     };
   }
+  const influencers = /^#\/influencers(?:\/(criar|novo-video))?(?:\?(.*))?$/.exec(hash);
+  if (influencers) {
+    const params = new URLSearchParams(influencers[2] ?? "");
+    return {
+      page: "influencers",
+      view: influencers[1] === "criar" ? "create" : influencers[1] === "novo-video" ? "video" : "home",
+      projectId: uuid(params.get("projeto")),
+      entityId: uuid(params.get(influencers[1] === "criar" ? "personagem" : "influencer")),
+      motionId: uuid(params.get("movimento")),
+    };
+  }
   if (hash === "#/para-aprovar") return { page: "inbox" };
   const publicationQueue = /^#\/publicacao(?:\?(.*))?$/.exec(hash);
   if (publicationQueue) return { page: "publication", projectId: uuid(new URLSearchParams(publicationQueue[1] ?? "").get("projeto")) };
@@ -186,6 +199,25 @@ export const paths = {
   prompts: (id: string, blockId?: string | null) => `#/projeto/${id}/prompts${blockId ? `/${blockId}` : ""}`,
   /** Módulo Influencer: lista, ficha (com o personagem), banco de movimentos e rascunhos de post. */
   influencer: (id: string, entityId?: string | null) => `#/projeto/${id}/influencer${entityId ? `/${entityId}` : ""}`,
+  /** Área Influencers: lista de todos os projetos. */
+  influencers: "#/influencers",
+  /** Criar influencer (guiado); com o personagem, continua de onde parou (“Completar a ficha”). */
+  createInfluencer: (options: { projectId?: string; entityId?: string } = {}) => {
+    const params = new URLSearchParams();
+    if (options.projectId) params.set("projeto", options.projectId);
+    if (options.entityId) params.set("personagem", options.entityId);
+    const query = params.toString();
+    return `#/influencers/criar${query ? `?${query}` : ""}`;
+  },
+  /** Novo vídeo do influencer em 3 passos; com influencer (e movimento), já abre com eles escolhidos. */
+  influencerVideo: (options: { projectId?: string; entityId?: string; motionId?: string } = {}) => {
+    const params = new URLSearchParams();
+    if (options.projectId) params.set("projeto", options.projectId);
+    if (options.entityId) params.set("influencer", options.entityId);
+    if (options.motionId) params.set("movimento", options.motionId);
+    const query = params.toString();
+    return `#/influencers/novo-video${query ? `?${query}` : ""}`;
+  },
   newProject: (options: { targetProjectId?: string; packageId?: string } = {}) => {
     const params = new URLSearchParams();
     if (options.targetProjectId) params.set("destino", options.targetProjectId);

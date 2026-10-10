@@ -26,7 +26,7 @@ export function MotionUsable({ motion }: { motion: MotionView }) {
   );
 }
 
-function MotionImport({ projectId, onImported }: { projectId: string; onImported: () => Promise<void> }) {
+export function MotionImport({ projectId, onImported }: { projectId: string; onImported: () => Promise<void> }) {
   const notify = useToast();
   const formId = useId();
   const [file, setFile] = useState<File | null>(null);
@@ -126,7 +126,7 @@ function MotionImport({ projectId, onImported }: { projectId: string; onImported
   );
 }
 
-function MotionEditor({ motion, onSaved }: { motion: MotionView; onSaved: () => void }) {
+export function MotionEditor({ motion, onSaved }: { motion: MotionView; onSaved: () => void }) {
   const notify = useToast();
   const [start, setStart] = useState(formatSecondsInput(motion.trim_start_us));
   const [end, setEnd] = useState(formatSecondsInput(motion.trim_end_us));
