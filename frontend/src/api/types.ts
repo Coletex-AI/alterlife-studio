@@ -3495,7 +3495,7 @@ export type InfluencerStatus = "draft" | "approved" | "rejected";
 export type InfluencerSourceKind = "identidade" | "aparencia" | "imagem";
 export type InfluencerViewKind = "frente" | "tres_quartos" | "perfil" | "corpo_inteiro" | "outra";
 export type MotionKind = "danca" | "gesto";
-export type MotionRights = "own" | "licensed" | "research_only";
+export type MotionRights = "own" | "licensed" | "third_party" | "research_only";
 export type PostRoute = "image_to_video" | "guided_motion";
 
 export interface InfluencerFields {

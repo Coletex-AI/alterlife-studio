@@ -7,6 +7,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import uuid
 import zipfile
 
 import pytest
@@ -15,7 +16,8 @@ from fastapi.testclient import TestClient
 from alterlife.api.app import create_app
 from alterlife.domain.errors import ImportRejected, InvalidOperation, RevisionConflict
 from alterlife.domain.influencer import MotionPatch, PostWrite
-from alterlife.influencer import motions, posts
+from alterlife.domain.swaps import SwapPropose
+from alterlife.influencer import motions, posts, swaps
 from alterlife.storage.media import sha256_file
 from influencer_apoio import ACTOR, approved_influencer, audio_streams, make_clip
 from midia_sintetica import needs_ffmpeg
@@ -79,7 +81,7 @@ def test_aparar_refaz_derivados_e_zera_a_conferencia(db, store, settings, tmp_pa
         db, store, settings, checked, trim_start_us=2_000_000, trim_end_us=4_000_000, keep_audio=True
     )
     assert trimmed.revision == 3 and trimmed.derived.revision == 3 and trimmed.checks.full_body is None
-    assert not trimmed.compat.duration_ok and any("3 a 10 s" in b for b in trimmed.compat.blockers)
+    assert not trimmed.compat.duration_ok and not trimmed.compat.usable
     path, _ = motions.motion_file(db, store, motion.id, "trecho")
     assert path.name == "trecho-r3.mp4" and audio_streams(path) == 1
     assert (path.parent / "trecho-r1.mp4").is_file()  # o derivado anterior fica (histórico)
@@ -132,6 +134,42 @@ def test_so_pesquisa_fica_visivel_mas_nunca_vai_para_post(db, store, settings, t
     with pytest.raises(InvalidOperation) as caught:
         _guided(db, store, project_id, entity_id, revoked, post_id=post.id, expected=2)
     assert caught.value.code == "motion_research_only"
+
+
+@pytest.mark.parametrize("engine", ["simulado", "flow_omni"])
+def test_referencia_de_terceiro_entra_em_post_e_troca_sem_licenca(settings, db, store, tmp_path, engine):
+    project_id, entity_id, _ = approved_influencer(db, store)
+    client = TestClient(create_app(settings), base_url=BASE)
+    clip = make_clip(tmp_path / "terceiro.mp4", 6)
+    origin = "https://exemplo.invalid/video — Autor de teste — 10/10/2026"
+    response = client.post(
+        f"/api/projects/{project_id}/influencer-motions",
+        params={"titulo": "Dança de terceiro", "tipo": "danca", "direitos": "third_party", "origem": origin, "arquivo": clip.name},
+        content=clip.read_bytes(), headers={"Content-Type": "application/octet-stream"},
+    )
+    assert response.status_code == 201, response.text
+    imported = response.json()
+    assert imported["rights"] == "third_party" and imported["origin"] == origin
+    assert imported["rights_note"] == "" and imported["performer"] == ""
+    checked = client.patch(f"/api/influencer-motions/{imported['id']}", json={
+        "expected_revision": 1, "checks": {"full_body": True, "single_person": True, "no_cuts": True},
+    }).json()
+    assert checked["compat"]["usable"] and checked["compat"]["warnings"] == []
+    motion = motions.get_motion(db, imported["id"])
+    post = _guided(db, store, project_id, entity_id, motion, ai_label="Rótulo IA explícito do teste.")
+    assert post.ready and post.full_caption == "Desafio do bigode.\n\nRótulo IA explícito do teste."
+    proposal = swaps.propose(db, store, settings, project_id, SwapPropose(
+        id=str(uuid.uuid4()), post_id=post.id, motion_id=motion.id, motion_revision=motion.revision,
+        people=[{"entity_id": entity_id, "profile_revision": 1, "replace": "a pessoa que dança"}], engine=engine,
+    ), "Agente de teste", "agent")
+    assert proposal["state"] == "awaiting_confirmation" and proposal["review"] == "candidate"
+    with db.read() as conn:
+        revisions = conn.execute("SELECT revision,snapshot_json FROM influencer_motion_revisions WHERE motion_id=? ORDER BY revision", (motion.id,)).fetchall()
+        assert [(row["revision"], json.loads(row["snapshot_json"])["origin"]) for row in revisions] == [(1, origin), (2, origin)]
+    changed = _patch(db, store, settings, motion, rights="research_only")
+    with pytest.raises(InvalidOperation) as error:
+        _guided(db, store, project_id, entity_id, changed)
+    assert error.value.code == "motion_research_only"
 
 
 def test_api_importa_posta_e_baixa_pacote_rastreavel(settings, db, store, tmp_path):

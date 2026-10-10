@@ -69,11 +69,12 @@ it("vídeo só pesquisa e corte menor que 4 s não são oferecidos", async () =>
   vi.spyOn(api, "personSwaps").mockResolvedValue(overview([]));
   const post = (id: string, motion_id: string) => ({ id, motion_id, route: "guided_motion", title: id } as InfluencerPostView);
   const motion = (id: string, rights: string, seconds: number) => ({ id, rights, trim_start_us: 0, trim_end_us: seconds * 1e6 } as MotionView);
-  render([post("pesquisa", "research"), post("curto", "short"), post("válido", "own")], [motion("research", "research_only", 6), motion("short", "own", 3.9), motion("own", "own", 4)]);
+  render([post("pesquisa", "research"), post("curto", "short"), post("válido", "own"), post("terceiro", "third")], [motion("research", "research_only", 6), motion("short", "own", 3.9), motion("own", "own", 4), motion("third", "third_party", 6)]);
   const selector = await screen.findByRole("combobox", { name: "Post e vídeo do banco de movimentos" });
   expect(within(selector).queryByRole("option", { name: /pesquisa/ })).not.toBeInTheDocument();
   expect(within(selector).queryByRole("option", { name: /curto/ })).not.toBeInTheDocument();
   expect(within(selector).getByRole("option", { name: /válido/ })).toBeInTheDocument();
+  expect(within(selector).getByRole("option", { name: "terceiro ·" })).toBeInTheDocument();
 });
 
 it("Flow confirma em créditos, nunca em centavos USD; valor exato é obrigatório", async () => {

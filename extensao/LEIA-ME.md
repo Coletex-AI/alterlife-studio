@@ -122,6 +122,9 @@ sem input, a confirmação do arquivo escolhido é humana, não inferida dos MB 
 - A extensão sobe o MP4 de origem e, só após conferir cada anexo, as imagens aprovadas na ordem do pacote.
   Do 2º trecho em diante, acrescenta o quadro de continuidade escolhido pelo Estúdio no resultado anterior.
   Configura Omni 1.1 Flash, 720p, duração exata do trecho e ×1; cola o prompt sem paráfrase.
+  Na retomada 1, o prompt mantém campos da ficha em português e pontuação original; a diretiva genérica de roupa/corpo
+  não acrescenta listras/ombros. Banco aceita **Referência de terceiro** em post/troca, com link/autor/data em Origem,
+  sem aviso/confirmação extra de direitos; confirmação humana de **gasto** continua obrigatória.
 - Faz um único clique de geração por autorização persistida. Reinício/recibo perdido só procura o resultado;
   recusa de política termina o pedido sem retry. Confere histórico/anexos, baixa pelo menu 720p e devolve o MP4.
   Créditos registrados são o valor **indicado na caixa do Flow**, não auditoria de saldo/débito.

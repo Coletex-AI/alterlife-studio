@@ -115,7 +115,7 @@ export function PersonSwaps({ projectId, posts, motions, influencers, reloadPost
         <label className="field"><span>Post e vídeo do banco de movimentos</span><select value={draft?.post_id ?? ""} onChange={e => selectPost(e.target.value)}>
           <option value="">— escolha um post guiado</option>{eligible.map(p => <option key={p.id} value={p.id}>{p.title} · {p.motion_title}</option>)}
         </select></label>
-        {!eligible.length && <p>Crie um post guiado com vídeo gravado por nós ou licenciado e corte de ao menos 4 s. Só pesquisa é recusado.</p>}
+        {!eligible.length && <p>Crie um post guiado com vídeo gravado por nós, licenciado ou referência de terceiro e corte de ao menos 4 s. Só pesquisa é recusado.</p>}
         {draft && <>
           <p>Vídeo: {chosen?.title} · {chosen?.rights_label} · {chosen ? (chosen.trim_end_us - chosen.trim_start_us)/1e6 : "?"} s</p>
           <label className="field"><span>Formato</span><select value="source" disabled><option value="source">Segue o vídeo · {chosen?.compat.aspect_label ?? "9:16 padrão"}</option></select></label>

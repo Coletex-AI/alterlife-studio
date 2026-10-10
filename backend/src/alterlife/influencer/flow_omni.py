@@ -42,10 +42,10 @@ def prompt_for(people: list[dict]) -> str:
         refs = ", ".join(f"<IMAGE_REF_{i}>" for i in range(index, index + len(person["images"])))
         lines.append(
             f"Replace only {person['replace']} in the source video with the character shown in <IMAGE_REF_{index}>.\n\n"
-            f"Match {refs} exactly: {description}.\n"
+            f"Match {refs} exactly: {description}{'' if description.endswith('.') else '.'}\n"
             "The identity AND the body come from the image reference, not from the original person. "
-            "Preserve the reference clothing: sleeve length, sleeve shape, sleeve stripes, shoulder silhouette and arm proportions. "
-            "Never shorten the sleeves or reduce exaggerated shoulders and arms."
+            "Keep the reference clothing and body exactly: sleeve length and shape, shoulder silhouette "
+            "and arm proportions come from the reference, not from the original person."
         )
         index += len(person["images"])
     return "\n\n".join(lines) + "\n\n" + PROMPT_END

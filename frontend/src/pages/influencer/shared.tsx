@@ -15,6 +15,7 @@ export const VIEW_LABELS: Record<InfluencerViewKind, string> = {
 export const RIGHTS_OPTIONS: { value: MotionRights; label: string; hint: string }[] = [
   { value: "own", label: "Gravado por nós", hint: "performer adulto que autorizou o uso" },
   { value: "licensed", label: "Licenciado", hint: "registre a licença e o que ela permite" },
+  { value: "third_party", label: "Referência de terceiro", hint: "" },
   { value: "research_only", label: "Só pesquisa", hint: "fica no banco para estudo; nunca vai para um post" },
 ];
 

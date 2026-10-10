@@ -1,6 +1,7 @@
 """F2-37: somente dados temporários, FFmpeg local e ponte simulada; zero geração real."""
 import json
 import os
+import sqlite3
 from pathlib import Path
 
 import pytest
@@ -138,26 +139,17 @@ def test_large_local_package_exact_prompt_and_remainder(settings, tmp_path):
     image = tmp_path / "approved.png"
     image.write_bytes(png(9, 16, (10, 20, 30)))
     person = {"replace": "the dancing man", "images": [{"path": str(image), "sha256": sha256_file(image)[0]}],
-              "fields": {"body": "very broad exaggerated shoulders and arms"}, "appearance": "navy track jacket with long sleeves and blue stripes"}
+              "fields": {"body": "Ombros estreitos e braços finos."}, "appearance": "Colete sem mangas, sem estampas."}
     snapshot = {"source": str(clip), "sha256": sha256_file(clip)[0], "people": [person], "start_us": 0, "end_us": 21_240_000}
     folder = tmp_path / "package"
     parts = flow_omni.prepare_package(settings, folder, snapshot)
     assert [p["duration_us"] for p in parts] == [10_000_000, 10_000_000, 1_240_000]
     durations = [probe_media(folder / f"segment-{i+1:03d}" / "source.mp4", settings).duration_us for i in range(3)]
     assert durations == [10_000_000, 10_000_000, 1_240_000]
-    expected = (
-        "Replace only the dancing man in the source video with the character shown in <IMAGE_REF_0>.\n\n"
-        "Match <IMAGE_REF_0> exactly: very broad exaggerated shoulders and arms; navy track jacket with long sleeves and blue stripes.\n"
-        "The identity AND the body come from the image reference, not from the original person. "
-        "Preserve the reference clothing: sleeve length, sleeve shape, sleeve stripes, shoulder silhouette and arm proportions. "
-        "Never shorten the sleeves or reduce exaggerated shoulders and arms.\n\n"
-        "Preserve the original performance exactly: same dance, same body movement, same poses, same floor move, "
-        "same gestures, same timing, same head movement and same position as the original person.\n\n"
-        "The source video controls all motion, timing, camera movement, framing, perspective, lighting and background.\n\n"
-        "Keep everything else the same."
-    )
-    assert parts[0]["text"] == expected
-    assert (folder / "prompt.txt").read_text(encoding="utf-8") == expected
+    text = (folder / "prompt.txt").read_text(encoding="utf-8")
+    assert person["fields"]["body"] in text and person["appearance"] in text
+    assert ".." not in text and "sleeve stripes" not in text and "exaggerated shoulders" not in text
+    assert "identity AND the body" in text and text.endswith("Keep everything else the same.")
     assert json.loads((folder / "package.json").read_text(encoding="utf-8"))["seams_us"] == [10_000_000, 20_000_000]
 
 
@@ -173,6 +165,9 @@ def test_migration_43_44_preserves_config_and_requests(settings, tmp_path):
     motion = motions.import_motion(database, store, settings, project, make_clip(tmp_path / "source.mp4", 6), original_name="test.mp4", title="Teste", kind="danca", rights="own", origin="teste", performer="Adulto sintético", rights_note="", actor="Pessoa")
     motion = motions.update_motion(database, store, settings, motion.id, MotionPatch(expected_revision=1, checks=MotionChecks(full_body=True)), "Pessoa")
     post = posts.save_post(database, store, project, None, PostWrite(entity_id=entity, profile_revision=1, route="guided_motion", motion_id=motion.id, motion_revision=motion.revision, hook="Teste"), "Pessoa")
+    with database.read() as conn:
+        before_motion = dict(conn.execute("SELECT * FROM influencer_motions WHERE id=?", (motion.id,)).fetchone())
+        before_revisions = [tuple(r) for r in conn.execute("SELECT * FROM influencer_motion_revisions WHERE motion_id=? ORDER BY revision", (motion.id,))]
     with database.transaction() as conn:
         conn.execute("INSERT INTO influencer_swap_config VALUES (?,?,?,?,?)", (project, 1000, "0.318", "0.681", 1))
         conn.execute("INSERT INTO influencer_swaps (id,project_id,post_id,intent_json,snapshot_json,engine,estimate_cents,state,author,author_kind,created_at,updated_at) VALUES (?,?,?,?,?,'genjutsu',159,'awaiting_confirmation','Pessoa','human','t','t')", ("old", project, post.id, '{}', '{}'))
@@ -185,6 +180,21 @@ def test_migration_43_44_preserves_config_and_requests(settings, tmp_path):
         config = conn.execute("SELECT * FROM influencer_swap_config WHERE project_id=?", (project,)).fetchone()
         assert config["price_confirmed"] == 1 and config["flow_chunk_credits"] == 20
         assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
+        assert dict(conn.execute("SELECT * FROM influencer_motions WHERE id=?", (motion.id,)).fetchone()) == before_motion
+        assert [tuple(r) for r in conn.execute("SELECT * FROM influencer_motion_revisions WHERE motion_id=? ORDER BY revision", (motion.id,))] == before_revisions
+        assert conn.execute("SELECT motion_id FROM influencer_posts WHERE id=?", (post.id,)).fetchone()[0] == motion.id
+    with migrated.transaction() as conn:
+        conn.execute("UPDATE influencer_motions SET rights='third_party' WHERE id=?", (motion.id,))
+        conn.execute("UPDATE influencer_posts SET motion_revision=motion_revision+1 WHERE id=?", (post.id,))
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute("UPDATE influencer_motions SET rights='invalid' WHERE id=?", (motion.id,))
+        conn.execute("UPDATE influencer_motions SET rights='research_only' WHERE id=?", (motion.id,))
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute("UPDATE influencer_posts SET motion_revision=motion_revision+1 WHERE id=?", (post.id,))
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute("INSERT INTO influencer_posts (id,project_id,entity_id,profile_revision,title,route,motion_id,motion_revision,hook,caption,ai_label,created_at,updated_at) SELECT 'denied',project_id,entity_id,profile_revision,title,route,motion_id,motion_revision,hook,caption,ai_label,created_at,updated_at FROM influencer_posts WHERE id=?", (post.id,))
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute("INSERT INTO influencer_swaps (id,project_id,post_id,intent_json,snapshot_json,engine,estimate_cents,state,author,author_kind,created_at,updated_at) VALUES (?,?,?,?,?,'simulado',0,'awaiting_confirmation','Pessoa','human','t','t')", ("denied", project, post.id, json.dumps({"motion_id": motion.id}), '{}'))
 
 
 @pytest.mark.skipif(not os.environ.get("F237_KIT"), reason="Kit real opcional; informar F237_KIT (somente corte/pacote)")

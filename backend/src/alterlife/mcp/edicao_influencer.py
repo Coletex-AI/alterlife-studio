@@ -422,7 +422,7 @@ def register_editing_and_influencer(
     @server.tool(
         title="Listar movimentos",
         description=(
-            "Banco de movimentos (dança ou gesto) do projeto: direitos (own, licensed, research_only), trecho, "
+            "Banco de movimentos (dança ou gesto) do projeto: direitos (own, licensed, third_party, research_only), trecho, "
             "conferência visual, revisão e compat (usable e o que impede). “Só pesquisa” (research_only) nunca vai "
             "para um post."
         ),
@@ -443,8 +443,9 @@ def register_editing_and_influencer(
             "Importa um vídeo curto local (até 3 min; .mp4, .mov, .m4v, .webm, .mkv) para o banco de movimentos, a "
             "partir de path: caminho completo de um arquivo DENTRO de uma pasta autorizada por Coletex "
             "([importacao] movimentos_mcp); fora delas nada é lido. Declare os direitos como são: own (gravado por "
-            "nós; diga em performer quem aparece, adulto que autorizou), licensed (diga a licença em rights_note) ou "
-            "research_only (só pesquisa: guardado para estudo, nunca vai para post). origin: de onde veio. O original "
+            "nós; diga em performer quem aparece, adulto que autorizou), licensed (diga a licença em rights_note), "
+            "third_party (referência de terceiro; registre link e autor em origin) ou research_only (só estudo, nunca "
+            "vai para post). origin: de onde veio. O original "
             "é guardado com o hash, e o estúdio prepara trecho (até 10 s do começo), miniatura e folha. O movimento "
             "entra sem conferência visual: só a tela confere o corpo inteiro e ajusta o trecho."
         ),
@@ -456,8 +457,8 @@ def register_editing_and_influencer(
         path: Annotated[str, Field(min_length=1, max_length=1000)],
         title: Annotated[str, Field(min_length=1, max_length=120)],
         kind: Annotated[MotionKind, Field(description="danca ou gesto.")],
-        rights: Annotated[Rights, Field(description="own, licensed ou research_only.")],
-        origin: Annotated[str, Field(min_length=1, max_length=1000, description="De onde veio o vídeo.")],
+        rights: Annotated[Rights, Field(description="own, licensed, third_party ou research_only.")],
+        origin: Annotated[str, Field(min_length=1, max_length=1000, description="De onde veio o vídeo: link, autor e data.")],
         performer: Annotated[str, Field(max_length=300)] = "",
         rights_note: Annotated[str, Field(max_length=1000)] = "",
     ) -> dict[str, Any]:

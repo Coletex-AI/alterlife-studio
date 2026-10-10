@@ -60,7 +60,7 @@ o stderr; o stdout é só do protocolo.
 | `list_influencer_motions` | Banco de movimentos: direitos, trecho, conferência e o que impede o uso | não |
 | `import_influencer_motion` | Importa um vídeo local **de uma pasta autorizada** (`[importacao] movimentos_mcp`), com origem e direitos | sim, movimento |
 | `list_influencer_posts`, `create_influencer_post` | Rascunhos de post; criar exige ficha aprovada e, na rota guiada, movimento usável | sim, rascunho |
-| `list_person_swaps` | Pedidos de troca (F2-35), custo estimado USD, teto/reservas e motores disponíveis | não |
+| `list_person_swaps` | Pedidos de troca (F2-35/F2-37), estimativa USD/créditos, tetos/reservas separados e motores disponíveis | não |
 | `get_person_swap` | Estado e vídeo candidato de um pedido; imagens usadas e folha de 1 q/s | não |
 | `propose_person_swap` | Propõe troca no post guiado, com UUID imutável, até 3 influencers aprovados e quem trocar | sim, proposta; **nunca confirma gasto/envia** |
 | `get_flow_turn` | Vez global do Flow: a fila ativa agora (de qualquer projeto) e as que aguardam, com posição, projeto e quem pediu; com `run_id`, a situação e o desfecho da vez dessa fila | não |
@@ -86,7 +86,9 @@ O objeto `request` contém `id` (UUID criado uma vez por intenção), `post_id`,
 `people: [{entity_id, profile_revision, replace}]`, `engine` (`simulado`/`genjutsu`/`flow_omni`), `format: "source"`,
 `duration` (5/10 nos dois primeiros; `"source"` no Flow), `resolution` (`480p`/`720p`; Flow só `720p`) e `keep_audio`.
 O primeiro influencer/revisão e movimento devem ser os do post guiado. Até três pessoas, **1–8 imagens juntas**
-extraídas das fichas aprovadas; fonte própria/licenciada. Simulado/Genjutsu: 4–10 s. Flow: todo o corte escolhido,
+extraídas das fichas aprovadas; fonte própria, licenciada ou **referência de terceiro** (`third_party`), sem aviso/confirmação
+extra para este direito. Registre link/autor/data em `origin` ao importar; importação por link não faz parte desta entrega.
+Simulado/Genjutsu: 4–10 s. Flow: todo o corte escolhido,
 ao menos 4 s, até 180 s, dividido em partes de até 10 s. “Só pesquisa” é recusado.
 Flow congela pacote/prompt local; estimativa em **créditos**, teto independente de USD e continuidade somente após
 resultado do anterior. Sem quadro nítido com rosto detectado, para. Recusa de política não cria retry.
@@ -140,6 +142,8 @@ Regras que o servidor aplica (não dependem do agente obedecer):
   nenhuma): caminho relativo, fora das pastas ou que escapa por `..`/link é recusado sem ler nada. O movimento entra
   sem conferência visual; conferir o corpo inteiro e ajustar o trecho continuam na tela. **“Só pesquisa” nunca vai
   para post** (`motion_research_only`); ficha não aprovada também não (`post_profile_not_approved`). Nada é enviado.
+  Direitos aceitos: `own`, `licensed`, `third_party`, `research_only`. `third_party` registra link/autor/data em
+  `origin` e pode entrar em post/troca sem aviso ou confirmação de direitos adicional; gasto mantém a regra humana existente.
 - **Vez global do Flow (F2-29):** o MCP só **lê** a vez (`get_flow_turn`). Criar e iniciar a fila, com a confirmação
   de gasto, continua pela instância de agente (REST `POST /api/projects/{id}/fila-pacote` e
   `POST /api/filas-pacote/{id}/acao` com `start`, ou a rotina `python -m alterlife.routine`). Com outra fila ativa, o

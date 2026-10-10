@@ -20,7 +20,7 @@ ProfileStatus = Literal["draft", "approved", "rejected"]
 SourceKind = Literal["identidade", "aparencia", "imagem"]
 ViewKind = Literal["frente", "tres_quartos", "perfil", "corpo_inteiro", "outra"]
 MotionKind = Literal["danca", "gesto"]
-Rights = Literal["own", "licensed", "research_only"]
+Rights = Literal["own", "licensed", "third_party", "research_only"]
 Route = Literal["image_to_video", "guided_motion"]
 
 STATUS_LABELS: dict[str, str] = {"draft": "rascunho", "approved": "aprovada", "rejected": "recusada"}
@@ -41,6 +41,7 @@ VIEW_LABELS: dict[str, str] = {
 RIGHTS_LABELS: dict[str, str] = {
     "own": "gravado por nós",
     "licensed": "licenciado",
+    "third_party": "referência de terceiro",
     "research_only": "só pesquisa",
 }
 KIND_LABELS: dict[str, str] = {"danca": "dança", "gesto": "gesto"}
@@ -48,7 +49,7 @@ ROUTE_LABELS: dict[str, str] = {"image_to_video": "imagem → vídeo", "guided_m
 DEFAULT_DISCLOSURE = "Personagem virtual criado com IA."
 DEFAULT_AI_LABEL = "Conteúdo criado com IA · personagem virtual."
 
-# Compatibilidade básica do trecho (proposta, T2): 3–10 s, vertical 9:16, corpo inteiro visível.
+# Banco: corte de 3–180 s; importação inicia com até 10 s. Troca exige ao menos 4 s; só Flow aceita mais de 10 s.
 MIN_TRIM_US = 3_000_000
 MAX_TRIM_US = 10_000_000
 VERTICAL_RATIO = 9 / 16

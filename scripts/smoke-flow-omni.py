@@ -43,8 +43,9 @@ def run(portrait: Path, report: Path):
         store = MediaStore(settings.projects_dir)
         project, entity, _ = approved_influencer(db, store)
         clip = make_clip(root / "source.mp4", 13)
-        motion = motions.import_motion(db, store, settings, project, clip, original_name="source.mp4", title="Dança sintética de 13 s", kind="danca", rights="own", origin="FFmpeg testsrc2", performer="Adulto sintético", rights_note="", actor="Pessoa de teste")
+        motion = motions.import_motion(db, store, settings, project, clip, original_name="source.mp4", title="Dança sintética de 13 s", kind="danca", rights="third_party", origin="https://exemplo.invalid/f237 — Autor sintético — 10/10/2026", performer="", rights_note="", actor="Pessoa de teste")
         motion = motions.update_motion(db, store, settings, motion.id, MotionPatch(expected_revision=1, trim_end_us=13_000_000, checks=MotionChecks(full_body=True, single_person=True, no_cuts=True)), "Pessoa de teste")
+        assert motion.compat.usable and motion.compat.warnings == ["Trecho maior que 10 s: use Flow Omni em Trocar a pessoa; outros motores exigem corte até 10 s."]
         post = posts.save_post(db, store, project, None, PostWrite(entity_id=entity, profile_revision=1, route="guided_motion", motion_id=motion.id, motion_revision=motion.revision, hook="Teste"), "Pessoa de teste")
         downloads = []
         for index, seconds in enumerate((10, 3)):
