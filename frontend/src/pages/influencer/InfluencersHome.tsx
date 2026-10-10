@@ -181,7 +181,7 @@ export function InfluencersHome() {
       <Section
         icon={Clapperboard}
         title={`Vídeos de movimento (${view.motions.length})`}
-        hint="Uma pessoa dançando ou fazendo um gesto; o influencer entra no lugar dela. Só vídeo gravado por nós ou licenciado vira vídeo."
+        hint="Uma pessoa dançando ou fazendo um gesto; o influencer entra no lugar dela. Só vídeo gravado por nós, licenciado ou referência de terceiro vira vídeo."
         className="influencer-section"
         actions={
           home && view.motions.length > 0 ? (

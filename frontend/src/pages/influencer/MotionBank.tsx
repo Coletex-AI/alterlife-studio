@@ -279,7 +279,7 @@ export function MotionBank({ projectId, motions, reload }: { projectId: string; 
     <Section
       icon={Clapperboard}
       title="Banco de movimentos"
-      hint="Drivers próprios ou licenciados para a rota “movimento guiado”. O estúdio mede duração e formato; corpo inteiro, uma pessoa e cortes são conferidos por você."
+      hint="Drivers próprios, licenciados ou referência de terceiro para a rota “movimento guiado”. O estúdio mede duração e formato; corpo inteiro, uma pessoa e cortes são conferidos por você."
       className="influencer-section"
     >
       <MotionImport projectId={projectId} onImported={reload} />
