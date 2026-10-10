@@ -156,10 +156,11 @@ def test_novo_video_cria_o_rascunho_sozinho_e_propoe_sem_enviar(db, store, setti
         ACTOR,
     )  # fmt: skip
     for _ in range(2):
-        with pytest.raises(InvalidOperation, match="4 a 10 s"):
+        with pytest.raises(InvalidOperation) as refused:
             hub.create_video(
                 db, store, settings, project, body(motion_revision=short.revision), ACTOR, "human"
             )
+        assert refused.value.code == "swap_duration"
     assert len(posts()) == 2
 
 
