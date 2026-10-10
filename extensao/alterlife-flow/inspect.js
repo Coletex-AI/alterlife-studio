@@ -227,6 +227,26 @@
     return { titulos, regioes };
   }
 
+  function edicaoDeVideo() {
+    const S = globalThis.FLOW_VIDEO_EDIT_SELECTORS;
+    if (!S) return { seletores: "não conferidos" };
+    const campos = camposDeTexto().filter((c) => S.placeholder.test(c.placeholder || c.aria_label || ""));
+    return {
+      seletores: S.status,
+      campos,
+      compositores: lista(S.box, (el) => ({ ...atributos(el), caminho: caminho(el) })),
+      envio_video: entradasDeArquivo().filter((e) => /video|mp4/i.test(e.accept)),
+      anexos: lista(`${S.source}, ${S.reference}`, (el) => ({
+        ...atributos(el), caminho: caminho(el),
+        midias: Array.from(el.querySelectorAll(S.media)).map((m) => ({
+          tag: m.tagName.toLowerCase(), src: semQuery(m.currentSrc || m.src),
+        })),
+      })),
+      configuracoes: menusESeletores(),
+      controles: botoes().filter((b) => /omni|720p|\d+\s?s\b|[×x]1|configura|settings/i.test(b.rotulo || "")),
+    };
+  }
+
   chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (sender.id !== chrome.runtime.id || message?.type !== "AL_INSPECT") return;
     try {
@@ -251,6 +271,7 @@
           estrutura: estrutura(),
           conversa: conversa(),
           navegacao: navegacao(),
+          edicao_de_video: edicaoDeVideo(),
           rede: { carregadas: redeCarregada() },
           travas: [
             "nada foi clicado, focado, digitado, colado ou anexado",

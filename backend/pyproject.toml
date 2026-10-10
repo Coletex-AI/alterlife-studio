@@ -12,6 +12,7 @@ dependencies = [
   "uvicorn>=0.54,<0.55",
   "pydantic>=2.13,<3",
   "mcp>=2.2,<2.3",
+  "opencv-python-headless>=4.13,<5",
 ]
 
 [project.optional-dependencies]

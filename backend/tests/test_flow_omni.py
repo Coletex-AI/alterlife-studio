@@ -1,0 +1,204 @@
+"""F2-37: somente dados temporários, FFmpeg local e ponte simulada; zero geração real."""
+import json
+import os
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from alterlife.api.app import create_app
+from alterlife.domain.errors import InvalidOperation
+from alterlife.domain.swaps import FlowSwapEvent, SwapConfig
+from alterlife.influencer import flow_omni, swaps
+from alterlife.media.probe import probe_media
+from alterlife.production import asset_queue, bridge
+from alterlife.storage.database import Database, available_migrations
+from alterlife.storage.media import sha256_file
+from influencer_apoio import FFMPEG, make_clip
+from test_trocar_pessoa import context  # noqa: F401
+
+EXT = "chrome-extension://" + "a" * 32
+pytestmark = pytest.mark.skipif(not FFMPEG, reason="FFmpeg necessário")
+
+
+@pytest.mark.parametrize("start,end,expected", [
+    (0, 10_000_000, [(0, 10_000_000)]),
+    (1_000_000, 26_250_000, [(1_000_000, 10_000_000), (11_000_000, 10_000_000), (21_000_000, 5_250_000)]),
+    (0, 10_000_001, [(0, 10_000_000), (10_000_000, 1)]),
+])
+def test_cut_boundaries_no_loss_or_padding(start, end, expected):
+    assert flow_omni.cuts(start, end) == expected
+
+
+def test_continuity_rejects_hidden_or_blurred_faces_and_ranks_face_not_background():
+    candidates = [
+        {"time_us": 9_900_000, "face_visible": False, "sharpness": 5000},
+        {"time_us": 9_800_000, "face_visible": True, "sharpness": 10},
+        {"time_us": 9_200_000, "face_visible": True, "sharpness": 100},
+        {"time_us": 9_400_000, "face_visible": True, "sharpness": 100},
+    ]
+    assert flow_omni.choose_frame(candidates) == candidates[3]
+    with pytest.raises(InvalidOperation) as exc:
+        flow_omni.choose_frame(candidates[:2])
+    assert exc.value.code == "swap_continuity"
+
+
+def pair(db):
+    code = bridge.create_pairing_code(db).code
+    result = bridge.pair(db, code=code, origin=EXT, label="F2-37 simulado")
+    link = bridge.authenticate(db, authorization="Bearer " + result.token, origin=EXT)
+    return link, {"origin": EXT, "authorization": "Bearer " + result.token}
+
+
+def prepare(db, store, settings, context, credits=20):  # noqa: F811 - fixture compartilhada
+    project, _, _, _, intent = context
+    swaps.configure(db, project, SwapConfig(flow_ceiling_credits=credits), "Pessoa de teste")
+    data = intent("flow_omni")
+    proposal = swaps.propose(db, store, settings, project, data, "Agente de teste", "agent")
+    return data, proposal
+
+
+def grant(task, cost=20):
+    files = [task["source"], *task["references"]]
+    return FlowSwapEvent(state="sending", flow_project="11111111-2222-3333-4444-555555555555",
+        baseline=["https://flow-content.google/video/old"],
+        settings={"model": "Omni 1.1 Flash", "resolution": "720p", "duration_s": task["duration_s"], "count": 1, "cost_credits": cost},
+        attached=[{"position": i, "kind": "video" if i == 0 else "image", "loaded": True, "file_id": f"id-{i}", "sha256": ref["sha256"]} for i, ref in enumerate(files)])
+
+
+def test_agent_ceiling_idempotency_and_quote_does_not_become_usd(db, store, settings, context):  # noqa: F811
+    data, proposal = prepare(db, store, settings, context)
+    assert proposal["estimate_credits"] == 20 and proposal["estimate_cents"] == 0
+    assert proposal["intent"]["duration"] == "source" and proposal["intent"]["resolution"] == "720p"
+    assert swaps.propose(db, store, settings, proposal["project_id"], data, "Agente", "agent")["id"] == data.id
+    for kind, amount, code in [("agent", "20", "swap_human_only"), ("human", "0.20", "swap_confirmation")]:
+        with pytest.raises(InvalidOperation) as exc:
+            swaps.send(db, store, settings, data.id, "Autor", kind, amount)
+        assert exc.value.code == code
+    sent = swaps.send(db, store, settings, data.id, "Pessoa", "human", "20")
+    assert sent["reserved_credits"] == 20 and sent["reserved_cents"] == 0
+    second = context[-1]("flow_omni")
+    swaps.propose(db, store, settings, proposal["project_id"], second, "Agente", "agent")
+    with pytest.raises(InvalidOperation) as exc:
+        swaps.send(db, store, settings, second.id, "Pessoa", "human", "20")
+    assert exc.value.code == "swap_ceiling"
+    link, _ = pair(db)
+    task = flow_omni.next_action(db, store, link)["task"]
+    other_link, _ = pair(db)
+    assert flow_omni.next_action(db, store, other_link)["action"] == "wait"
+    assert asset_queue.next_action(db, store, link).action == "wait"
+    with pytest.raises(InvalidOperation) as exc:
+        flow_omni.record_event(db, store, settings, link, task["id"], grant(task, 21))
+    assert exc.value.code == "swap_ceiling"
+    flow_omni.record_event(db, store, settings, link, task["id"], grant(task))
+    assert flow_omni.next_action(db, store, link)["action"] == "verify"
+    with pytest.raises(InvalidOperation) as exc:
+        flow_omni.record_event(db, store, settings, link, task["id"], grant(task))
+    assert exc.value.code == "swap_idempotency"
+    assert swaps.get(db, data.id)["segments"][0]["cost_credits"] == 20
+
+
+def test_policy_refusal_is_terminal_never_approves_or_frees_spend(db, store, settings, context):  # noqa: F811
+    data, _ = prepare(db, store, settings, context)
+    swaps.send(db, store, settings, data.id, "Pessoa", "human", "20")
+    link, _ = pair(db)
+    task = flow_omni.next_action(db, store, link)["task"]
+    flow_omni.record_event(db, store, settings, link, task["id"], grant(task))
+    flow_omni.record_event(db, store, settings, link, task["id"], FlowSwapEvent(state="refused"))
+    result = swaps.get(db, data.id)
+    assert result["state"] == "failed" and result["segments"][0]["state"] == "refused"
+    assert result["review"] == "candidate" and result["reserved_credits"] == 20 and result["video_url"] is None
+    assert flow_omni.next_action(db, store, link)["action"] == "wait"
+    assert swaps.send(db, store, settings, data.id, "Pessoa", "human", "20")["state"] == "failed"
+
+
+def test_rest_receipt_candidate_and_duplicate_delivery(db, store, settings, context, tmp_path):  # noqa: F811
+    data, _ = prepare(db, store, settings, context)
+    client = TestClient(create_app(settings), base_url="http://127.0.0.1")
+    assert client.post(f"/api/influencer-swaps/{data.id}/send", json={"amount": "20"}).status_code == 200
+    _, headers = pair(db)
+    assert client.post("/api/ponte/trocas/proxima", headers={"origin": EXT}).status_code == 401
+    task = client.post("/api/ponte/trocas/proxima", headers=headers).json()["task"]
+    assert client.post(task["source"]["url"], headers=headers).content[4:8] == b"ftyp"
+    body = grant(task)
+    assert client.post(f"/api/ponte/trocas/segmentos/{task['id']}/eventos", headers=headers, json=body.model_dump()).status_code == 200
+    path = make_clip(tmp_path / "download.mp4", 6, size="404x720", audio=False)
+    receipt = {"path": str(path), "key": "https://flow-content.google/video/new", "history_text": task["text"], "history_ref_ids": [a["file_id"] for a in body.attached]}
+    url = f"/api/ponte/trocas/segmentos/{task['id']}/arquivo-baixado"
+    assert client.post(url, headers=headers, json=receipt).json() == {"ok": True, "created": True}
+    assert client.post(url, headers=headers, json=receipt).json() == {"ok": True, "created": False}
+    result = swaps.get(db, data.id)
+    assert result["state"] == "ready" and result["review"] == "candidate" and result["seams_us"] == []
+    assert abs(probe_media(swaps.result_file(db, store, data.id, "video"), settings).duration_us - 6_000_000) < 100_000
+
+
+def test_large_local_package_exact_prompt_and_remainder(settings, tmp_path):
+    from test_biblioteca import png
+    clip = make_clip(tmp_path / "source.mp4", 21.24)
+    image = tmp_path / "approved.png"
+    image.write_bytes(png(9, 16, (10, 20, 30)))
+    person = {"replace": "the dancing man", "images": [{"path": str(image), "sha256": sha256_file(image)[0]}],
+              "fields": {"body": "very broad exaggerated shoulders and arms"}, "appearance": "navy track jacket with long sleeves and blue stripes"}
+    snapshot = {"source": str(clip), "sha256": sha256_file(clip)[0], "people": [person], "start_us": 0, "end_us": 21_240_000}
+    folder = tmp_path / "package"
+    parts = flow_omni.prepare_package(settings, folder, snapshot)
+    assert [p["duration_us"] for p in parts] == [10_000_000, 10_000_000, 1_240_000]
+    durations = [probe_media(folder / f"segment-{i+1:03d}" / "source.mp4", settings).duration_us for i in range(3)]
+    assert durations == [10_000_000, 10_000_000, 1_240_000]
+    expected = (
+        "Replace only the dancing man in the source video with the character shown in <IMAGE_REF_0>.\n\n"
+        "Match <IMAGE_REF_0> exactly: very broad exaggerated shoulders and arms; navy track jacket with long sleeves and blue stripes.\n"
+        "The identity AND the body come from the image reference, not from the original person. "
+        "Preserve the reference clothing: sleeve length, sleeve shape, sleeve stripes, shoulder silhouette and arm proportions. "
+        "Never shorten the sleeves or reduce exaggerated shoulders and arms.\n\n"
+        "Preserve the original performance exactly: same dance, same body movement, same poses, same floor move, "
+        "same gestures, same timing, same head movement and same position as the original person.\n\n"
+        "The source video controls all motion, timing, camera movement, framing, perspective, lighting and background.\n\n"
+        "Keep everything else the same."
+    )
+    assert parts[0]["text"] == expected
+    assert (folder / "prompt.txt").read_text(encoding="utf-8") == expected
+    assert json.loads((folder / "package.json").read_text(encoding="utf-8"))["seams_us"] == [10_000_000, 20_000_000]
+
+
+def test_migration_43_44_preserves_config_and_requests(settings, tmp_path):
+    from alterlife.domain.influencer import MotionChecks, MotionPatch, PostWrite
+    from alterlife.influencer import motions, posts
+    from alterlife.storage.media import MediaStore
+    from influencer_apoio import approved_influencer
+    database = Database(tmp_path / "old.db", available_migrations()[:43])
+    database.migrate(tmp_path / "backups")
+    store = MediaStore(tmp_path / "projects")
+    project, entity, _ = approved_influencer(database, store)
+    motion = motions.import_motion(database, store, settings, project, make_clip(tmp_path / "source.mp4", 6), original_name="test.mp4", title="Teste", kind="danca", rights="own", origin="teste", performer="Adulto sintético", rights_note="", actor="Pessoa")
+    motion = motions.update_motion(database, store, settings, motion.id, MotionPatch(expected_revision=1, checks=MotionChecks(full_body=True)), "Pessoa")
+    post = posts.save_post(database, store, project, None, PostWrite(entity_id=entity, profile_revision=1, route="guided_motion", motion_id=motion.id, motion_revision=motion.revision, hook="Teste"), "Pessoa")
+    with database.transaction() as conn:
+        conn.execute("INSERT INTO influencer_swap_config VALUES (?,?,?,?,?)", (project, 1000, "0.318", "0.681", 1))
+        conn.execute("INSERT INTO influencer_swaps (id,project_id,post_id,intent_json,snapshot_json,engine,estimate_cents,state,author,author_kind,created_at,updated_at) VALUES (?,?,?,?,?,'genjutsu',159,'awaiting_confirmation','Pessoa','human','t','t')", ("old", project, post.id, '{}', '{}'))
+    migrated = Database(database.path)
+    report = migrated.migrate(tmp_path / "backups")
+    assert (report.from_version, report.to_version) == (43, 44) and report.backup_path.is_file()
+    with migrated.read() as conn:
+        old = conn.execute("SELECT * FROM influencer_swaps WHERE id='old'").fetchone()
+        assert old["estimate_cents"] == 159 and old["estimate_credits"] == 0
+        config = conn.execute("SELECT * FROM influencer_swap_config WHERE project_id=?", (project,)).fetchone()
+        assert config["price_confirmed"] == 1 and config["flow_chunk_credits"] == 20
+        assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
+
+
+@pytest.mark.skipif(not os.environ.get("F237_KIT"), reason="Kit real opcional; informar F237_KIT (somente corte/pacote)")
+def test_real_jonny_kit_only_cut_and_package(settings, tmp_path):
+    kit = Path(os.environ["F237_KIT"])
+    source, image = kit / "1-video-danca-10s.mp4", kit / "2-jonny-ficha.png"
+    text = (kit / "3-prompt.txt").read_text(encoding="utf-8")
+    description = text.split("Match <IMAGE_REF_0> exactly: ", 1)[1].split("\n\n", 1)[0].rstrip(".")
+    description = description.replace("navy track jacket with blue stripes on the sleeves", "navy track jacket with full-length long sleeves and blue stripes on the sleeves")
+    snapshot = {"source": str(source), "sha256": sha256_file(source)[0], "start_us": 0, "end_us": probe_media(source, settings).duration_us,
+                "people": [{"replace": "the dancing man", "fields": {}, "appearance": description, "images": [{"path": str(image), "sha256": sha256_file(image)[0]}]}]}
+    package = flow_omni.prepare_package(settings, tmp_path / "kit-package", snapshot)
+    assert package[0]["text"].endswith("Keep everything else the same.")
+    assert "full-length long sleeves" in package[0]["text"] and "identity AND the body" in package[0]["text"]
+    assert sum(p["duration_us"] for p in package) == snapshot["end_us"]
+    assert all(p["duration_us"] <= 10_000_000 for p in package)
+    assert package[0]["references"][0]["sha256"] == sha256_file(image)[0]

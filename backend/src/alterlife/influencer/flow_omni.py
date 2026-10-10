@@ -1,0 +1,319 @@
+"""F2-37. Arquivos locais, extensão vinculada e submissão única por trecho; nunca fala com o Flow."""
+from __future__ import annotations
+
+import json
+import math
+import shutil
+import uuid
+from pathlib import Path
+
+import cv2
+
+from ..domain.errors import DomainError, InvalidOperation, NotFound
+from ..media.probe import probe_media
+from ..production.asset_queue import _holder, media_identity
+from ..production.flow import MAX_RESULT_BYTES
+from ..storage.database import dumps, utc_now
+from ..storage.media import sha256_file
+from .motions import _ffmpeg
+
+CHUNK_US = 10_000_000
+# Modelo fixo derivado de 3-prompt.txt; campos aprovados são inseridos, nunca parafraseados por modelo.
+PROMPT_END = (
+    "Preserve the original performance exactly: same dance, same body movement, same poses, same floor move, "
+    "same gestures, same timing, same head movement and same position as the original person.\n\n"
+    "The source video controls all motion, timing, camera movement, framing, perspective, lighting and background.\n\n"
+    "Keep everything else the same."
+)
+
+
+def cuts(start_us: int, end_us: int) -> list[tuple[int, int]]:
+    if not 0 <= start_us < end_us:
+        raise InvalidOperation("Intervalo de corte inválido.", code="swap_duration")
+    return [(start, min(CHUNK_US, end_us - start)) for start in range(start_us, end_us, CHUNK_US)]
+
+
+def prompt_for(people: list[dict]) -> str:
+    lines, index = [], 0
+    for person in people:
+        fields = person["fields"]
+        description = "; ".join(str(fields[k]) for k in ("face", "hair", "beard", "skin", "body", "signature_trait") if fields.get(k))
+        description = "; ".join(part for part in (description, person["appearance"]) if part)
+        refs = ", ".join(f"<IMAGE_REF_{i}>" for i in range(index, index + len(person["images"])))
+        lines.append(
+            f"Replace only {person['replace']} in the source video with the character shown in <IMAGE_REF_{index}>.\n\n"
+            f"Match {refs} exactly: {description}.\n"
+            "The identity AND the body come from the image reference, not from the original person. "
+            "Preserve the reference clothing: sleeve length, sleeve shape, sleeve stripes, shoulder silhouette and arm proportions. "
+            "Never shorten the sleeves or reduce exaggerated shoulders and arms."
+        )
+        index += len(person["images"])
+    return "\n\n".join(lines) + "\n\n" + PROMPT_END
+
+
+def _file(path: Path) -> dict:
+    digest, size = sha256_file(path)
+    suffix = path.suffix.lower()
+    return {"name": path.name, "sha256": digest, "bytes": size,
+            "mime": {".mp4": "video/mp4", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp"}[suffix]}
+
+
+def prepare_package(settings, folder: Path, snapshot: dict) -> list[dict]:
+    folder.mkdir(parents=True, exist_ok=True)
+    source = Path(snapshot["source"])
+    if sha256_file(source)[0] != snapshot["sha256"]:
+        raise InvalidOperation("Fonte alterada.", code="swap_source")
+    refs = []
+    for person in snapshot["people"]:
+        for image in person["images"]:
+            original = Path(image["path"])
+            if sha256_file(original)[0] != image["sha256"]:
+                raise InvalidOperation("Imagem aprovada alterada.", code="swap_image")
+            target = folder / f"image-{len(refs) + 1}{original.suffix.lower()}"
+            shutil.copyfile(original, target)
+            refs.append(_file(target))
+    text = prompt_for(snapshot["people"])
+    (folder / "prompt.txt").write_text(text, encoding="utf-8")
+    packages = []
+    for position, (start, duration) in enumerate(cuts(snapshot["start_us"], snapshot["end_us"])):
+        segment = folder / f"segment-{position + 1:03d}"
+        segment.mkdir(exist_ok=True)
+        _ffmpeg(settings, ["-ss", str(start / 1e6), "-i", str(source), "-t", str(duration / 1e6),
+                           "-map", "0:v:0", "-an", "-vf", "scale=-2:720", "-r", "25", "-c:v", "libx264",
+                           "-preset", "veryfast", "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(segment / "source.mp4")])
+        package = {"position": position, "start_us": start, "duration_us": duration, "duration_s": duration / 1e6,
+                   "text": text, "source": _file(segment / "source.mp4"), "references": refs, "continuity": None}
+        (segment / "package.json").write_text(dumps(package), encoding="utf-8")
+        packages.append(package)
+    manifest = {"format": "dramatika.flow_video_edit/1", "model": "Omni 1.1 Flash", "resolution": "720p", "count": 1,
+                "source_sha256": snapshot["sha256"], "segments": packages,
+                "seams_us": [p["start_us"] - snapshot["start_us"] for p in packages[1:]], "price": "não confirmado"}
+    (folder / "package.json").write_text(dumps(manifest), encoding="utf-8")
+    return packages
+
+
+def insert_segments(conn, request_id, packages):
+    for package in packages:
+        conn.execute("INSERT INTO influencer_swap_segments (id,request_id,position,start_us,duration_us,state,package_json) VALUES (?,?,?,?,?,?,?)",
+                     (str(uuid.uuid4()), request_id, package["position"], package["start_us"], package["duration_us"],
+                      "waiting" if package["position"] else "ready", dumps(package)))
+
+
+def choose_frame(candidates: list[dict]) -> dict:
+    usable = [c for c in candidates if c["face_visible"] and c["sharpness"] >= 25.0]
+    if not usable:
+        raise InvalidOperation("Nenhum quadro nítido com rosto visível no fim do trecho; não enviei o próximo.", code="swap_continuity")
+    # Nitidez do ROSTO, depois tempo mais próximo da emenda; fundo detalhado não vence rosto borrado.
+    return max(usable, key=lambda c: (c["sharpness"], c["time_us"]))
+
+
+def continuity_frame(settings, video: Path, folder: Path) -> dict:
+    measured = probe_media(video, settings)
+    detector = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
+    candidates = []
+    for time_us in range(max(0, measured.duration_us - 2_000_000), measured.duration_us - 40_000, 200_000):
+        path = folder / f"frame-{time_us}.png"
+        _ffmpeg(settings, ["-ss", str(time_us / 1e6), "-i", str(video), "-frames:v", "1", str(path)])
+        frame = cv2.imread(str(path))
+        if frame is None:
+            continue
+        gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+        faces = detector.detectMultiScale(gray, scaleFactor=1.1, minNeighbors=5, minSize=(32, 32))
+        sharpness = max((float(cv2.Laplacian(gray[y:y+h, x:x+w], cv2.CV_64F).var()) for x, y, w, h in faces), default=0.0)
+        candidates.append({"time_us": time_us, "face_visible": len(faces) > 0, "sharpness": sharpness, "path": str(path)})
+    selected = choose_frame(candidates)
+    target = folder / "continuity.png"
+    shutil.copyfile(selected["path"], target)
+    record = {k: selected[k] for k in ("time_us", "face_visible", "sharpness")}
+    record.update(_file(target))
+    record["detector"] = "OpenCV Haar frontal; heuristic, human identity review required"
+    (folder / "continuity.json").write_text(dumps({"selected": record, "candidates": candidates}), encoding="utf-8")
+    return record
+
+
+def _segment_folder(folder, position):
+    return folder / f"segment-{position + 1:03d}"
+
+
+def advance(db, store, settings, request_id):
+    from . import swaps
+    try:
+        # Serialize local advance and delivery with the existing write transaction.
+        with db.transaction() as conn:
+            row = swaps.row_of(conn, request_id)
+            if row["state"] != "sent":
+                return swaps.public(conn, row)
+            folder = swaps.folder_of(store, row)
+            segments = conn.execute("SELECT * FROM influencer_swap_segments WHERE request_id=? ORDER BY position", (request_id,)).fetchall()
+            pending = next((s for s in segments if s["state"] != "done"), None)
+            if pending:
+                if pending["state"] == "waiting":
+                    previous = segments[pending["position"] - 1]
+                    previous_folder = _segment_folder(folder, previous["position"])
+                    record = continuity_frame(settings, previous_folder / "result.mp4", previous_folder)
+                    package = json.loads(pending["package_json"])
+                    package["continuity"] = record
+                    package["references"].append(record)
+                    segment_folder = _segment_folder(folder, pending["position"])
+                    shutil.copyfile(previous_folder / "continuity.png", segment_folder / "continuity.png")
+                    package["text"] = package["text"].removesuffix("Keep everything else the same.") + (
+                        f"Use <IMAGE_REF_{len(package['references']) - 1}> as the previous edited segment's continuity reference; "
+                        "retain its face, body, sleeves and silhouette while the source video controls motion.\n\nKeep everything else the same."
+                    )
+                    (segment_folder / "package.json").write_text(dumps(package), encoding="utf-8")
+                    conn.execute("UPDATE influencer_swap_segments SET state='ready',package_json=? WHERE id=?", (dumps(package), pending["id"]))
+                    swaps.log(conn, row, "continuity_selected", row["confirmed_by"], {"position": pending["position"], **record})
+                return swaps.public(conn, swaps.row_of(conn, request_id))
+            concat = folder / "concat.txt"
+            concat.write_text("\n".join(f"file 'segment-{s['position'] + 1:03d}/result.mp4'" for s in segments), encoding="utf-8")
+            _ffmpeg(settings, ["-f", "concat", "-safe", "1", "-i", str(concat), "-an", "-c:v", "libx264", "-preset", "veryfast",
+                               "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(folder / "joined.mp4")])
+            snapshot, intent = json.loads(row["snapshot_json"]), json.loads(row["intent_json"])
+            duration = (snapshot["end_us"] - snapshot["start_us"]) / 1e6
+            audio = (["-ss", str(snapshot["start_us"] / 1e6), "-i", snapshot["source"], "-map", "0:v:0", "-map", "1:a:0", "-c:a", "aac"]
+                     if intent["keep_audio"] else ["-map", "0:v:0", "-an"])
+            _ffmpeg(settings, ["-i", str(folder / "joined.mp4"), *audio, "-c:v", "copy", "-t", str(duration), "-movflags", "+faststart", str(folder / "video.mp4")])
+            if abs(probe_media(folder / "video.mp4", settings).duration_us - round(duration * 1e6)) > 200_000:
+                raise InvalidOperation("Costura alterou a duração.", code="swap_result")
+            _ffmpeg(settings, ["-i", str(folder / "video.mp4"), "-vf", f"fps=1,scale=180:-2,tile=5x{math.ceil(duration / 5)}", "-frames:v", "1", str(folder / "sheet.jpg")])
+            seams = [s["start_us"] - snapshot["start_us"] for s in segments[1:]]
+            (folder / "seams.json").write_text(dumps({"seams_us": seams, "method": "FFmpeg concat; hard cuts, not seamless"}), encoding="utf-8")
+            conn.execute("UPDATE influencer_swaps SET state='ready',error=NULL,updated_at=? WHERE id=?", (utc_now(), request_id))
+            swaps.log(conn, row, "ready_candidate", row["confirmed_by"], {"seams_us": seams, "cost_credits": sum(s["cost_credits"] or 0 for s in segments)})
+    except Exception as exc:
+        message = exc.message if isinstance(exc, DomainError) else "Falha local no corte, continuidade ou costura; nenhum reenvio."
+        with db.transaction() as conn:
+            row = swaps.row_of(conn, request_id)
+            conn.execute("UPDATE influencer_swaps SET state='failed',error=?,updated_at=? WHERE id=?", (message, utc_now(), request_id))
+            swaps.log(conn, row, "failed", row["confirmed_by"], {"message": message})
+    return swaps.get(db, request_id)
+
+
+def next_action(db, store, link_id):
+    with db.transaction() as conn:
+        holder = conn.execute(
+            "SELECT * FROM influencer_swaps WHERE engine='flow_omni' AND state='sent' AND flow_link_id IS NOT NULL ORDER BY created_at,id LIMIT 1"
+        ).fetchone()
+        if holder is None and _holder(conn) is not None:
+            return {"action": "wait", "reason": "Fila de pacotes tem a vez."}
+        row = holder or conn.execute("SELECT * FROM influencer_swaps WHERE engine='flow_omni' AND state='sent' ORDER BY created_at,id LIMIT 1").fetchone()
+        if row is None:
+            return {"action": "wait"}
+        if row["flow_link_id"] not in (None, link_id):
+            return {"action": "wait", "reason": "Outra extensão tem a vez desta troca."}
+        conn.execute("UPDATE influencer_swaps SET flow_link_id=? WHERE id=?", (link_id, row["id"]))
+        segment = conn.execute("SELECT * FROM influencer_swap_segments WHERE request_id=? AND state<>'done' ORDER BY position LIMIT 1", (row["id"],)).fetchone()
+        if segment is None or segment["state"] == "waiting":
+            return {"action": "wait", "reason": "Preparando continuidade ou costura local."}
+        package = json.loads(segment["package_json"])
+        def reference(ref, index):
+            return {**ref, "url": f"/api/ponte/trocas/segmentos/{segment['id']}/files/{index}"}
+        task = {"id": segment["id"], "request_id": row["id"], "position": segment["position"], "text": package["text"],
+                "duration_s": package["duration_s"], "source": reference(package["source"], 0),
+                "references": [reference(ref, i + 1) for i, ref in enumerate(package["references"])],
+                "baseline": json.loads(segment["baseline_json"] or "[]"), "attached": json.loads(segment["attached_json"] or "[]"),
+                "flow_project": segment["flow_project"]}
+        return {"action": "verify" if segment["state"] == "sending" else "send", "task": task}
+
+
+def linked_segment(conn, link_id, segment_id):
+    segment = conn.execute("SELECT * FROM influencer_swap_segments WHERE id=?", (segment_id,)).fetchone()
+    if segment is None:
+        raise NotFound("Trecho não encontrado.")
+    from . import swaps
+    row = swaps.row_of(conn, segment["request_id"])
+    if row["flow_link_id"] != link_id:
+        raise InvalidOperation("Trecho vinculado a outra extensão.", code="swap_link")
+    if row["state"] != "sent" and segment["state"] != "done":
+        raise InvalidOperation("Pedido não está enviado.", code="swap_state")
+    return row, segment
+
+
+def reference_file(db, store, link_id, segment_id, index):
+    from . import swaps
+    with db.read() as conn:
+        row, segment = linked_segment(conn, link_id, segment_id)
+        package = json.loads(segment["package_json"])
+        refs = [package["source"], *package["references"]]
+        if not 0 <= index < len(refs):
+            raise NotFound("Arquivo não encontrado.")
+        ref = refs[index]
+        folder = swaps.folder_of(store, row)
+        path = (_segment_folder(folder, segment["position"]) if index == 0 or ref["name"] == "continuity.png" else folder) / ref["name"]
+        if sha256_file(path)[0] != ref["sha256"]:
+            raise InvalidOperation("Arquivo mudou depois do pacote.", code="swap_source")
+        return path, ref["mime"]
+
+
+def record_event(db, store, settings, link_id, segment_id, body):
+    from . import swaps
+    with db.transaction() as conn:
+        row, segment = linked_segment(conn, link_id, segment_id)
+        state = body.state
+        if state == "sending":
+            if segment["state"] != "ready":
+                raise InvalidOperation("Submissão já autorizada: só procurar, nunca reenviar.", code="swap_idempotency")
+            # Ficha/direitos/arquivos conferidos de novo imediatamente antes de gasto.
+            from ..domain.swaps import SwapPropose
+            swaps._snapshot(conn, store, row["project_id"], SwapPropose.model_validate_json(row["intent_json"]))
+            package = json.loads(segment["package_json"])
+            expected = {"model": "Omni 1.1 Flash", "resolution": "720p", "duration_s": package["duration_s"], "count": 1}
+            if any(body.settings.get(k) != value for k, value in expected.items()) or not body.flow_project:
+                raise InvalidOperation("Configurações do Flow não conferem.", code="swap_settings")
+            refs = [package["source"], *package["references"]]
+            if len(body.attached) != len(refs) or any(a.get("position") != i or a.get("sha256") != ref["sha256"] or
+                a.get("kind") != ("video" if i == 0 else "image") or not a.get("file_id") or not a.get("loaded")
+                for i, (a, ref) in enumerate(zip(body.attached, refs, strict=True))):
+                raise InvalidOperation("Anexos não conferem com o pacote.", code="swap_images")
+            cost = body.settings.get("cost_credits")
+            allowance = row["estimate_credits"] // conn.execute("SELECT COUNT(*) FROM influencer_swap_segments WHERE request_id=?", (row["id"],)).fetchone()[0]
+            if not isinstance(cost, int) or isinstance(cost, bool) or not 0 <= cost <= allowance:
+                raise InvalidOperation("Créditos observados excedem a estimativa confirmada; nada enviado.", code="swap_ceiling")
+            conn.execute("UPDATE influencer_swap_segments SET state='sending',baseline_json=?,attached_json=?,flow_project=?,cost_credits=? WHERE id=?",
+                         (dumps(body.baseline), dumps(body.attached), body.flow_project, cost, segment_id))
+            swaps.log(conn, row, "flow_sending", row["confirmed_by"], {"segment": segment_id, "cost_credits": cost, "source": "quoted in Flow UI, not audited balance"})
+        elif state in ("refused", "failed") or state == "error" and segment["state"] == "ready":
+            conn.execute("UPDATE influencer_swap_segments SET state=? WHERE id=?", ("refused" if state == "refused" else "failed", segment_id))
+            message = "Recusa de política no Flow; sem retry automático." if state == "refused" else "Falha na edição; confira a tela/seletores antes de uma nova intenção."
+            conn.execute("UPDATE influencer_swaps SET state='failed',error=?,updated_at=? WHERE id=?", (message, utc_now(), row["id"]))
+            swaps.log(conn, row, "flow_" + state, row["confirmed_by"])
+        # Error after sending remains ambiguous and holds the global turn; next returns verify only.
+        return {"ok": True}
+
+
+def deliver(db, store, settings, link_id, segment_id, body, raw):
+    from . import swaps
+    if len(raw) > MAX_RESULT_BYTES or len(raw) < 12 or raw[4:8] != b"ftyp":
+        raise InvalidOperation("Resultado precisa ser MP4 dentro do limite.", code="swap_result")
+    with db.transaction() as conn:
+        row, segment = linked_segment(conn, link_id, segment_id)
+        package = json.loads(segment["package_json"])
+        attached = json.loads(segment["attached_json"] or "[]")
+        if " ".join(body.history_text.split()) != " ".join(package["text"].split()) or body.history_ref_ids != [a["file_id"] for a in attached]:
+            raise InvalidOperation("Histórico não pertence a este trecho.", code="swap_result")
+        if media_identity(body.key) in {media_identity(k) for k in json.loads(segment["baseline_json"] or "[]")} or not body.key:
+            raise InvalidOperation("Resultado já existia antes do envio.", code="swap_result")
+        if segment["state"] == "done":
+            import hashlib
+            if segment["result_key"] != body.key or segment["result_sha256"] != hashlib.sha256(raw).hexdigest():
+                raise InvalidOperation("Entrega repetida com outro resultado.", code="swap_idempotency")
+            return {"ok": True, "created": False}
+        if segment["state"] != "sending":
+            raise InvalidOperation("Trecho não autorizado.", code="swap_state")
+        previous = conn.execute("SELECT result_key FROM influencer_swap_segments WHERE flow_project=? AND result_key IS NOT NULL AND id<>?", (segment["flow_project"], segment_id)).fetchall()
+        if any(media_identity(p["result_key"]) == media_identity(body.key) for p in previous):
+            raise InvalidOperation("Resultado já recebido por outro trecho.", code="swap_result")
+        target = _segment_folder(swaps.folder_of(store, row), segment["position"]) / "received.mp4"
+        target.write_bytes(raw)
+        measured = probe_media(target, settings)
+        if measured.height != 720 or abs(measured.duration_us - segment["duration_us"]) > 200_000:
+            raise InvalidOperation("Resolução/duração do MP4 não conferem.", code="swap_result")
+        result = target.with_name("result.mp4")
+        # Normalize streams for deterministic concat, preserve the exact segment length (no padded motion).
+        _ffmpeg(settings, ["-i", str(target), "-an", "-r", "25", "-t", str(segment["duration_us"] / 1e6),
+                           "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p", str(result)])
+        digest = sha256_file(target)[0]
+        conn.execute("UPDATE influencer_swap_segments SET state='done',result_key=?,result_sha256=? WHERE id=?", (body.key, digest, segment_id))
+        swaps.log(conn, row, "flow_delivered", row["confirmed_by"], {"segment": segment_id, "sha256": digest})
+    advance(db, store, settings, row["id"])
+    return {"ok": True, "created": True}

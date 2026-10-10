@@ -400,7 +400,7 @@ API local do AlterLife Studio (etapa 1: revisar o piloto; etapa 2: biblioteca e 
   de estar aprovado), a aprovação do prompt fica desatualizada. Prompts que não dependem da mudança não mudam.
 * Propostas de agente são só dados: ficam pendentes, nunca aprovam nem substituem texto sem aceite humano.
 * Mídia, frames e imagens são servidos por ID. O navegador nunca envia caminhos de arquivo.
-* Trocar a pessoa: simulado local ou Genjutsu opcional, com confirmação humana de gasto e resultado candidato.
+* Trocar a pessoa: simulado local, Genjutsu opcional ou Flow Omni pela extensão, com confirmação humana de gasto e resultado candidato.
 """
 
 

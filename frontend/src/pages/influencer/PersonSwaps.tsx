@@ -6,9 +6,9 @@ import { usd, type SwapConfig, type SwapIntent, type SwapPerson, type SwapReques
 import { Button, Callout, Section } from "../../components/ui";
 import { useResource } from "../../lib/useResource";
 
-/** Genjutsu: a confirmação de gasto é sempre humana. Simulado: só um envio grátis, de pessoa ou agente. */
+/** Motores pagos: confirmação humana. Simulado: envio grátis por pessoa ou agente. */
 function sender(r: SwapRequest): string {
-  if (r.engine === "genjutsu") return `confirmação humana: ${r.confirmed_by ?? "pendente"}`;
+  if (r.engine !== "simulado") return `confirmação humana: ${r.confirmed_by ?? "pendente"}`;
   if (!r.confirmed_by) return "simulado, sem custo: ainda não enviado";
   const who = r.sent_kind === "agent" ? "pelo agente" : r.sent_kind === "human" ? "pela pessoa" : "por";
   return `enviado ${who} ${r.confirmed_by} (simulado, sem custo)`;
@@ -19,20 +19,28 @@ function ResultCard({ request: r, act, busy, redo }: {
 }) {
   const [amount, setAmount] = useState("");
   const [note, setNote] = useState("");
-  const paid = r.engine === "genjutsu";
+  const paid = r.engine !== "simulado";
+  const flow = r.engine === "flow_omni";
+  const expectedAmount = flow ? r.estimate_credits : r.estimate_cents / 100;
   return <article className="influencer-post-card" data-testid="swap-request">
-    <h3>{r.engine === "simulado" ? "SIMULADO · " : "Genjutsu · "}{r.state_label} · {usd(r.estimate_cents)}</h3>
+    <h3>{r.engine === "simulado" ? "SIMULADO" : flow ? "Flow · Omni 1.1 Flash" : "Genjutsu"} · {r.state_label} · {flow ? `${r.estimate_credits} créditos estimados` : usd(r.estimate_cents)}</h3>
     <p>Post: {r.post_id} · Proposto por {r.author} · {sender(r)}</p>
     <p>Conferência: {r.review === "candidate" ? "candidato, não aprovado" : r.review === "approved" ? "aprovado por pessoa humana" : "refazer"}{r.reviewed_by && ` · ${r.reviewed_by}`}</p>
     {r.error && <p role="alert">{r.error}</p>}
     {(r.state === "awaiting_confirmation" || r.state === "sent") && <div className="field-row">
-      {paid && r.state === "awaiting_confirmation" && <label className="field"><span>Digite o valor em USD para confirmar gasto</span>
-        <input value={amount} onChange={e => setAmount(e.target.value)} placeholder={(r.estimate_cents / 100).toFixed(2)} inputMode="decimal" autoComplete="off" />
+      {paid && r.state === "awaiting_confirmation" && <label className="field"><span>{flow ? "Digite os créditos para confirmar gasto" : "Digite o valor em USD para confirmar gasto"}</span>
+        <input value={amount} onChange={e => setAmount(e.target.value)} placeholder={flow ? String(expectedAmount) : expectedAmount.toFixed(2)} inputMode="decimal" autoComplete="off" />
       </label>}
-      <Button disabled={busy || (paid && r.state === "awaiting_confirmation" && (amount.trim() === "" || Number(amount) !== r.estimate_cents / 100))}
+      <Button disabled={busy || (paid && r.state === "awaiting_confirmation" && (amount.trim() === "" || Number(amount) !== expectedAmount))}
         onClick={() => act(() => api.sendPersonSwap(r.id, amount))}>
         {r.state === "sent" ? "Retomar pedido (mesma intenção)" : paid ? "Confirmar gasto e enviar" : "Executar simulado grátis"}
       </Button>
+    </div>}
+    {flow && <div>
+      <p>{r.segments.length} trecho(s) de até 10 s · 720p · ×1 · emendas: {r.seams_us.length ? r.seams_us.map(t => `${t / 1e6} s`).join(", ") : "nenhuma"}.</p>
+      {r.segments.map(s => <p key={s.id}>Trecho {s.position + 1}: {s.duration_us / 1e6} s · {s.state} · créditos indicados no Flow: {s.cost_credits ?? "não observados"}
+        {s.continuity && ` · continuidade do anterior em ${s.continuity.time_us / 1e6} s (nitidez ${s.continuity.sharpness.toFixed(1)}, detector heurístico)`}</p>)}
+      <p>Não confirma saldo/débito. Confira rosto, mangas, ombros e emendas; nenhum retry após recusa de política.</p>
     </div>}
     {r.state === "ready" && <>
       <div className="influencer-compare">
@@ -67,7 +75,9 @@ export function PersonSwaps({ projectId, posts, motions, influencers, reloadPost
   const options = influencers.filter(i => i.status === "approved" && !i.needs_review);
   const chosen = draft && motions.find(m => m.id === draft.motion_id);
   const eligible = posts.filter(p => p.route === "guided_motion" && motions.some(m => m.id === p.motion_id && m.rights !== "research_only" && m.trim_end_us - m.trim_start_us >= 4_000_000));
-  const price = view && draft ? (draft.engine === "simulado" ? 0 : Math.ceil(Number(draft.resolution === "480p" ? view.config.rate_480 : view.config.rate_720) * draft.duration * 100 - 1e-9)) : 0;
+  const flowDraft = draft?.engine === "flow_omni";
+  const chunks = chosen ? Math.ceil((chosen.trim_end_us - chosen.trim_start_us) / 10_000_000) : 0;
+  const price = view && draft ? (draft.engine === "simulado" ? 0 : flowDraft ? chunks * view.config.flow_chunk_credits : Math.ceil(Number(draft.resolution === "480p" ? view.config.rate_480 : view.config.rate_720) * Number(draft.duration) * 100 - 1e-9)) : 0;
   async function act(work: () => Promise<unknown>) {
     setBusy(true); setError(null);
     try { await work(); await resource.reload(); await reloadPosts(); }
@@ -86,22 +96,26 @@ export function PersonSwaps({ projectId, posts, motions, influencers, reloadPost
     if (draft) setDraft({ ...draft, people: draft.people.map((p, i) => i === index ? { ...p, ...patch } : p) });
   }
   return <Section title="Trocar a pessoa" icon={Repeat2}>
-    <p>Vídeo do banco → nosso influencer, por etapas. Genjutsu exige confirmação humana; MCP só propõe. Nenhuma aprovação ou publicação automática.</p>
+    <p>Vídeo do banco → nosso influencer. Flow Omni edita em trechos de até 10 s, com continuidade e costura local. Motores pagos exigem confirmação humana; MCP só propõe. Nenhuma aprovação ou publicação automática.</p>
     {error && <Callout tone="error" title="Pedido não concluído" role="alert"><p>{error}</p></Callout>}
     {!view ? <p role="status">{resource.error ? errorMessage(resource.error) : "Carregando motores…"}</p> : <>
-      <p>Custo estimado: <strong>{usd(price)}</strong> · Teto: {usd(view.config.ceiling_cents)} · Reservado: {usd(view.reserved_cents)} · Preço {view.config.price_confirmed ? "confirmado por pessoa humana" : "não confirmado"}</p>
-      <details><summary>Configurar preço e teto por projeto (USD)</summary>
+      <p>Custo estimado: <strong>{flowDraft ? `${price} créditos` : usd(price)}</strong> · Teto USD: {usd(view.config.ceiling_cents)} · Reservado USD: {usd(view.reserved_cents)}</p>
+      <p>Flow: teto {view.config.flow_ceiling_credits} créditos · reservado {view.reserved_credits} · {view.config.flow_chunk_credits} créditos/trecho · preço {view.config.flow_price_confirmed ? "conferido pela pessoa" : "não confirmado"}</p>
+      <details><summary>Configurar preço e teto por projeto (USD e créditos Flow)</summary>
         <form onSubmit={e => { e.preventDefault(); void act(() => api.configurePersonSwaps(projectId, config ?? view.config)); }}>
           <label className="field"><span>Teto (centavos USD)</span><input type="number" min="0" step="1" value={(config ?? view.config).ceiling_cents} onChange={e => setConfig({ ...(config ?? view.config), ceiling_cents: Number(e.target.value) })} /></label>
           {(["rate_480", "rate_720"] as const).map(key => <label className="field" key={key}><span>Preço USD/s · {key === "rate_480" ? "480p" : "720p"}</span><input type="number" min="0" step="0.000001" value={(config ?? view.config)[key]} onChange={e => setConfig({ ...(config ?? view.config), [key]: e.target.value })} /></label>)}
           <label><input type="checkbox" checked={(config ?? view.config).price_confirmed} onChange={e => setConfig({ ...(config ?? view.config), price_confirmed: e.target.checked })} /> Coletex conferiu o preço</label>{" "}<Button type="submit" disabled={busy}>Salvar orçamento</Button>
+          <label className="field"><span>Teto Flow (créditos)</span><input type="number" min="0" step="1" value={(config ?? view.config).flow_ceiling_credits} onChange={e => setConfig({ ...(config ?? view.config), flow_ceiling_credits: Number(e.target.value) })} /></label>
+          <label className="field"><span>Estimativa Flow por trecho (créditos, não confirmado)</span><input type="number" min="0" step="1" value={(config ?? view.config).flow_chunk_credits} onChange={e => setConfig({ ...(config ?? view.config), flow_chunk_credits: Number(e.target.value) })} /></label>
+          <label><input type="checkbox" checked={(config ?? view.config).flow_price_confirmed} onChange={e => setConfig({ ...(config ?? view.config), flow_price_confirmed: e.target.checked })} /> Coletex conferiu a tarifa Flow</label>
         </form>
       </details>
       <form onSubmit={e => { e.preventDefault(); if (draft) void act(async () => { await api.proposePersonSwap(projectId, draft); setDraft(null); }); }}>
         <label className="field"><span>Post e vídeo do banco de movimentos</span><select value={draft?.post_id ?? ""} onChange={e => selectPost(e.target.value)}>
           <option value="">— escolha um post guiado</option>{eligible.map(p => <option key={p.id} value={p.id}>{p.title} · {p.motion_title}</option>)}
         </select></label>
-        {!eligible.length && <p>Crie um post guiado com vídeo gravado por nós ou licenciado e corte de 4 a 10 s. Só pesquisa é recusado.</p>}
+        {!eligible.length && <p>Crie um post guiado com vídeo gravado por nós ou licenciado e corte de ao menos 4 s. Só pesquisa é recusado.</p>}
         {draft && <>
           <p>Vídeo: {chosen?.title} · {chosen?.rights_label} · {chosen ? (chosen.trim_end_us - chosen.trim_start_us)/1e6 : "?"} s</p>
           <label className="field"><span>Formato</span><select value="source" disabled><option value="source">Segue o vídeo · {chosen?.compat.aspect_label ?? "9:16 padrão"}</option></select></label>
@@ -115,14 +129,19 @@ export function PersonSwaps({ projectId, posts, motions, influencers, reloadPost
           <p>Imagem-mestra + vistas da revisão aprovada, máximo 8 imagens no pedido inteiro.</p>
           <Button disabled={draft.people.length >= 3} onClick={() => setDraft({ ...draft, people: [...draft.people, { entity_id: "", profile_revision: 1, replace: "" }] })}>Adicionar personagem (até 3)</Button>
           <div className="field-row">
-            <label className="field"><span>Motor</span><select value={draft.engine} onChange={e => setDraft({ ...draft, engine: e.target.value as SwapIntent["engine"] })}>{view.engines.map(engine => <option key={engine.id} value={engine.id} disabled={!engine.enabled}>{engine.id}{engine.enabled ? engine.paid ? " · pago" : " · grátis" : " · desativado, sem chave"}</option>)}</select></label>
-            <label className="field"><span>Duração</span><select value={draft.duration} onChange={e => setDraft({ ...draft, duration: Number(e.target.value) as 5 | 10 })}><option value="5">5 s</option><option value="10">10 s</option></select></label>
-            <label className="field"><span>Resolução</span><select value={draft.resolution} onChange={e => setDraft({ ...draft, resolution: e.target.value as SwapIntent["resolution"] })}><option>480p</option><option>720p</option></select></label>
+            <label className="field"><span>Motor</span><select value={draft.engine} onChange={e => {
+              const engine = e.target.value as SwapIntent["engine"];
+              setDraft({ ...draft, engine, duration: engine === "flow_omni" ? "source" : 5, resolution: engine === "flow_omni" ? "720p" : "480p" });
+            }}>{view.engines.map(engine => <option key={engine.id} value={engine.id} disabled={!engine.enabled}>{engine.id === "flow_omni" ? "Flow · Omni 1.1 Flash" : engine.id}{engine.enabled ? engine.paid ? " · pago" : " · grátis" : " · desativado, sem chave"}</option>)}</select></label>
+            {flowDraft ? <p>Duração: todo o trecho escolhido · {chunks} parte(s), até 10 s cada · 720p · ×1</p> : <>
+              <label className="field"><span>Duração</span><select value={draft.duration} onChange={e => setDraft({ ...draft, duration: Number(e.target.value) as 5 | 10 })}><option value="5">5 s</option><option value="10">10 s</option></select></label>
+              <label className="field"><span>Resolução</span><select value={draft.resolution} onChange={e => setDraft({ ...draft, resolution: e.target.value as SwapIntent["resolution"] })}><option>480p</option><option>720p</option></select></label>
+            </>}
           </div>
           <label><input type="checkbox" checked={draft.keep_audio} disabled={!chosen?.has_audio} onChange={e => setDraft({ ...draft, keep_audio: e.target.checked })} /> Manter áudio original</label>
-          <p>Se a duração pedida exceder o corte, segura o último quadro e completa o áudio com silêncio. Não inventa movimento.</p>
-          <p>Estimativa: <strong>{usd(price)}</strong> · {view.config.price_confirmed ? "preço confirmado" : "preço não confirmado"}</p>
-          <Button type="submit" disabled={busy}>Propor pedido (não envia)</Button>
+          <p>{flowDraft ? "A partir do 2º trecho: quadro nítido com rosto detectado nos últimos 2 s do resultado anterior. Sem quadro elegível, para sem enviar o próximo. Costura com cortes secos, emendas registradas." : "Se a duração pedida exceder o corte, segura o último quadro e completa o áudio com silêncio. Não inventa movimento."}</p>
+          <p>Estimativa: <strong>{flowDraft ? `${price} créditos (${chunks} × ${view.config.flow_chunk_credits})` : usd(price)}</strong> · {(flowDraft ? view.config.flow_price_confirmed : view.config.price_confirmed) ? "preço conferido" : "preço não confirmado"}</p>
+          <Button type="submit" disabled={busy || (!flowDraft && !!chosen && chosen.trim_end_us - chosen.trim_start_us > 10_000_000)}>Propor pedido (não envia)</Button>
         </>}
       </form>
       {view.requests.map(r => <ResultCard key={r.id} request={r} busy={busy} act={work => void act(work)} redo={r => setDraft({ ...r.intent, id: crypto.randomUUID() })} />)}

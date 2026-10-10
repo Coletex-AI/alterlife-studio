@@ -81,12 +81,15 @@ uma ficha pronta/postada para retirar a decisão humana. A API recusa a instânc
 contra um cliente que omita deliberadamente o cabeçalho e use a instância humana. Nunca expor essa instância como
 endpoint de agentes ou serviço público.
 
-**Trocar a pessoa (F2-35):** `propose_person_swap(project_id, agent, request)` deixa o pedido **aguardando confirmação**.
+**Trocar a pessoa (F2-35/F2-37):** `propose_person_swap(project_id, agent, request)` deixa o pedido **aguardando confirmação**.
 O objeto `request` contém `id` (UUID criado uma vez por intenção), `post_id`, `motion_id`, `motion_revision`,
-`people: [{entity_id, profile_revision, replace}]`, `engine` (`simulado`/`genjutsu`), `format: "source"`,
-`duration` (5/10), `resolution` (`480p`/`720p`) e `keep_audio` (booleano).
+`people: [{entity_id, profile_revision, replace}]`, `engine` (`simulado`/`genjutsu`/`flow_omni`), `format: "source"`,
+`duration` (5/10 nos dois primeiros; `"source"` no Flow), `resolution` (`480p`/`720p`; Flow só `720p`) e `keep_audio`.
 O primeiro influencer/revisão e movimento devem ser os do post guiado. Até três pessoas, **1–8 imagens juntas**
-extraídas das fichas aprovadas; fonte do banco com 4–10 s e direitos próprios/licenciados. “Só pesquisa” é recusado.
+extraídas das fichas aprovadas; fonte própria/licenciada. Simulado/Genjutsu: 4–10 s. Flow: todo o corte escolhido,
+ao menos 4 s, até 180 s, dividido em partes de até 10 s. “Só pesquisa” é recusado.
+Flow congela pacote/prompt local; estimativa em **créditos**, teto independente de USD e continuidade somente após
+resultado do anterior. Sem quadro nítido com rosto detectado, para. Recusa de política não cria retry.
 Repetir UUID com os mesmos campos retorna a proposta existente; UUID com campos diferentes é recusado.
 Use `list_person_swaps(project_id)` e `get_person_swap(request_id)` para acompanhar. **Não existe ferramenta
 MCP de confirmar, enviar ou aprovar troca**, nem de alterar preço/teto. Pessoa humana confirma o valor na interface;

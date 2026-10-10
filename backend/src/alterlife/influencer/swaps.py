@@ -74,16 +74,20 @@ def configure(db, project_id, data, actor):
         ).fetchone()[0]
         if data.ceiling_cents < reserved:
             raise InvalidOperation("O teto não pode ser menor que o valor já reservado.", code="swap_ceiling")
+        credits = conn.execute(
+            "SELECT COALESCE(SUM(reserved_credits),0) FROM influencer_swaps WHERE project_id=?", (project_id,)
+        ).fetchone()[0]
+        if data.flow_ceiling_credits < credits:
+            raise InvalidOperation("O teto de créditos não pode ser menor que o reservado.", code="swap_ceiling")
         conn.execute(
-            "INSERT INTO influencer_swap_config VALUES (?,?,?,?,?) ON CONFLICT(project_id) DO UPDATE SET "
-            "ceiling_cents=excluded.ceiling_cents,rate_480=excluded.rate_480,rate_720=excluded.rate_720,price_confirmed=excluded.price_confirmed",
-            (
-                project_id,
-                data.ceiling_cents,
-                str(data.rate_480),
-                str(data.rate_720),
-                int(data.price_confirmed),
-            ),
+            "INSERT INTO influencer_swap_config (project_id,ceiling_cents,rate_480,rate_720,price_confirmed,"
+            "flow_ceiling_credits,flow_chunk_credits,flow_price_confirmed) VALUES (?,?,?,?,?,?,?,?) "
+            "ON CONFLICT(project_id) DO UPDATE SET ceiling_cents=excluded.ceiling_cents,"
+            "rate_480=excluded.rate_480,rate_720=excluded.rate_720,price_confirmed=excluded.price_confirmed,"
+            "flow_ceiling_credits=excluded.flow_ceiling_credits,flow_chunk_credits=excluded.flow_chunk_credits,"
+            "flow_price_confirmed=excluded.flow_price_confirmed",
+            (project_id, data.ceiling_cents, str(data.rate_480), str(data.rate_720), int(data.price_confirmed),
+             data.flow_ceiling_credits, data.flow_chunk_credits, int(data.flow_price_confirmed)),
         )
         record_history(
             conn,
@@ -123,6 +127,8 @@ def public(conn, row):
             "engine",
             "estimate_cents",
             "reserved_cents",
+            "estimate_credits",
+            "reserved_credits",
             "state",
             "error",
             "review",
@@ -138,6 +144,12 @@ def public(conn, row):
         "state_label": LABELS[row["state"]],
         "sent_kind": sent_kind(conn, row),
         "intent": intent,
+        "segments": [
+            {**{k: s[k] for k in ("id", "position", "start_us", "duration_us", "state", "cost_credits")},
+             "continuity": json.loads(s["package_json"]).get("continuity")}
+            for s in conn.execute("SELECT * FROM influencer_swap_segments WHERE request_id=? ORDER BY position", (row["id"],))
+        ],
+        "seams_us": list(range(10_000_000, snapshot["end_us"] - snapshot["start_us"], 10_000_000)) if row["engine"] == "flow_omni" else [],
         "people": [
             {
                 **{k: p[k] for k in ("entity_id", "name", "revision", "replace")},
@@ -173,6 +185,7 @@ def overview(db, project_id):
     return {
         "config": config.model_dump(mode="json"),
         "reserved_cents": sum(r["reserved_cents"] for r in rows),
+        "reserved_credits": sum(r["reserved_credits"] for r in rows),
         "engines": [
             {"id": "simulado", "enabled": True, "paid": False},
             {
@@ -180,6 +193,7 @@ def overview(db, project_id):
                 "enabled": bool(key and ":" in key and not any(c.isspace() for c in key)),
                 "paid": True,
             },
+            {"id": "flow_omni", "enabled": True, "paid": True},
         ],
         "requests": requests,
     }
@@ -207,8 +221,9 @@ def _snapshot(conn, store, project_id, data):
         raise InvalidOperation("O movimento mudou; atualize o post e releia.", code="swap_stale")
     if motion["rights"] == "research_only":
         raise InvalidOperation("Só pesquisa nunca entra em troca.", code="motion_research_only")
-    if not 4_000_000 <= motion["trim_end_us"] - motion["trim_start_us"] <= 10_000_000:
-        raise InvalidOperation("Troca exige trecho de 4 a 10 s.", code="swap_duration")
+    span = motion["trim_end_us"] - motion["trim_start_us"]
+    if span < 4_000_000 or (data.engine != "flow_omni" and span > 10_000_000):
+        raise InvalidOperation("Troca exige ao menos 4 s; simulado/Genjutsu aceitam até 10 s.", code="swap_duration")
     if (
         motion["rights"] == "licensed"
         and not motion["rights_note"].strip()
@@ -262,6 +277,9 @@ def _snapshot(conn, store, project_id, data):
                 "revision": revision.revision,
                 "replace": person.replace,
                 "images": images,
+                "fields": revision.fields.model_dump(mode="json"),
+                "appearance": (lib.variants[revision.look.variant_id]["variant_spec"]
+                               if revision.look.variant_id else entity["identity_spec"]),
             }
         )
     if not 1 <= len(all_images) <= 8:
@@ -301,11 +319,16 @@ def propose(db, store, settings, project_id, data: SwapPropose, actor, actor_kin
         config = config_in(conn, project_id)
         snapshot = _snapshot(conn, store, project_id, data)
         rate = config.rate_480 if data.resolution == "480p" else config.rate_720
-        estimate = engine_for(data.engine, settings).estimate(data.duration, rate)
+        if data.engine == "flow_omni":
+            from . import flow_omni
+            packages = flow_omni.prepare_package(settings, folder_of(store, {"project_id": project_id, "id": request_id}), snapshot)
+            estimate, credits = 0, len(packages) * config.flow_chunk_credits
+        else:
+            estimate, credits = engine_for(data.engine, settings).estimate(data.duration, rate), 0
         now = utc_now()
         conn.execute(
-            "INSERT INTO influencer_swaps (id,project_id,post_id,intent_json,snapshot_json,engine,estimate_cents,state,author,author_kind,created_at,updated_at) "
-            "VALUES (?,?,?,?,?,?,?,'draft',?,?,?,?)",
+            "INSERT INTO influencer_swaps (id,project_id,post_id,intent_json,snapshot_json,engine,estimate_cents,estimate_credits,state,author,author_kind,created_at,updated_at) "
+            "VALUES (?,?,?,?,?,?,?,?,'draft',?,?,?,?)",
             (
                 request_id,
                 project_id,
@@ -314,12 +337,15 @@ def propose(db, store, settings, project_id, data: SwapPropose, actor, actor_kin
                 dumps(snapshot),
                 data.engine,
                 estimate,
+                credits,
                 actor,
                 actor_kind,
                 now,
                 now,
             ),
         )
+        if data.engine == "flow_omni":
+            flow_omni.insert_segments(conn, request_id, packages)
         log(conn, row_of(conn, request_id), "draft", actor)
         conn.execute("UPDATE influencer_swaps SET state='awaiting_confirmation' WHERE id=?", (request_id,))
         log(
@@ -335,7 +361,7 @@ def propose(db, store, settings, project_id, data: SwapPropose, actor, actor_kin
 def send(db, store, settings, request_id, actor, actor_kind, amount=None):
     with db.transaction() as conn:
         row = row_of(conn, request_id)
-        if row["engine"] == "genjutsu" and actor_kind != "human":
+        if row["engine"] != "simulado" and actor_kind != "human":
             raise InvalidOperation("Agente pode propor, nunca confirmar gasto.", code="swap_human_only")
         if row["state"] in ("ready", "failed"):
             return public(conn, row)
@@ -360,6 +386,22 @@ def send(db, store, settings, request_id, actor, actor_kind, amount=None):
                 ).fetchone()[0]
                 if reserved + row["estimate_cents"] > config.ceiling_cents:
                     raise InvalidOperation("O pedido ultrapassa o teto do projeto.", code="swap_ceiling")
+            elif row["engine"] == "flow_omni":
+                try:
+                    value = Decimal(amount or "")
+                    valid = value.is_finite() and value == row["estimate_credits"]
+                except InvalidDecimal:
+                    valid = False
+                if not valid:
+                    raise InvalidOperation("Digite exatamente os créditos estimados.", code="swap_confirmation")
+                config = config_in(conn, row["project_id"])
+                reserved = conn.execute(
+                    "SELECT COALESCE(SUM(reserved_credits),0) FROM influencer_swaps WHERE project_id=?",
+                    (row["project_id"],),
+                ).fetchone()[0]
+                if reserved + row["estimate_credits"] > config.flow_ceiling_credits:
+                    raise InvalidOperation("O pedido ultrapassa o teto de créditos.", code="swap_ceiling")
+                conn.execute("UPDATE influencer_swaps SET reserved_credits=? WHERE id=?", (row["estimate_credits"], request_id))
             conn.execute(
                 "UPDATE influencer_swaps SET state='sent',reserved_cents=?,confirmed_by=?,updated_at=? WHERE id=?",
                 (row["estimate_cents"], actor, utc_now(), request_id),
@@ -389,6 +431,9 @@ def process(db, store, settings, request_id, transport=None):
         row = dict(row_of(conn, request_id))
     if row["state"] != "sent":
         return get(db, request_id)
+    if row["engine"] == "flow_omni":
+        from . import flow_omni
+        return flow_omni.advance(db, store, settings, request_id)
     folder = folder_of(store, row)
     folder.mkdir(parents=True, exist_ok=True)
     data = json.loads(row["intent_json"])

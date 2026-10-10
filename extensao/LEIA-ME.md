@@ -3,7 +3,7 @@
 | Pasta | O que é |
 | --- | --- |
 | [`original/ELTON-FLOW-v1.5.3/`](original/ELTON-FLOW-v1.5.3/) | Cópia **intacta** da ELTON FLOW 1.5.3, de [Elton Machado](https://www.youtube.com/@eltonmachadoIA), como veio no pacote do usuário (`integracao-flow-1.5.3-para-claude.zip`). Os SHA-256 de cada arquivo estão em [`original/ELTON-FLOW-v1.5.3.sha256`](original/ELTON-FLOW-v1.5.3.sha256) e o `.gitattributes` guarda os bytes como estão. Não é a pasta "v2" do usuário (aquela é a versão 1.3.4). |
-| [`alterlife-flow/`](alterlife-flow/) | **AlterLife Flow 1.5.3-alterlife.32**: versão própria do estúdio, num lugar separado, que fala com o estúdio. É a que se instala para usar a fila e a inspeção da tela. |
+| [`alterlife-flow/`](alterlife-flow/) | **AlterLife Flow 1.5.3-alterlife.33**: versão própria do estúdio, num lugar separado, que fala com o estúdio. Fila, inspeção passiva e edição de vídeo Omni (seletores de edição ainda não conferidos). |
 | [`dramatika-tiktok/`](dramatika-tiktok/) | **Assistente TikTok Studio 0.1.1**: extensão MV3 separada, para **Chrome e Edge**, para inspecionar e preencher o envio. Coletex faz o clique final. Não altera nem substitui a AlterLife Flow. |
 
 ## Assistente TikTok Studio — F2-36
@@ -113,6 +113,47 @@ sem input, a confirmação do arquivo escolhido é humana, não inferida dos MB 
   - o estúdio aceita a origem do Edge;
   - o vínculo, o batimento e a inspeção funcionam.
 - **Não conferido:** o Flow real.
+
+
+### .33 — Trocar a pessoa pelo Omni (F2-37)
+
+- **Projeto → Influencer → Trocar a pessoa → Flow · Omni 1.1 Flash**. A pessoa configura o teto em créditos,
+  confere a estimativa e digita os créditos exatos antes de enviar. MCP só propõe; nenhuma geração autorizada por esta entrega.
+- A extensão sobe o MP4 de origem e, só após conferir cada anexo, as imagens aprovadas na ordem do pacote.
+  Do 2º trecho em diante, acrescenta o quadro de continuidade escolhido pelo Estúdio no resultado anterior.
+  Configura Omni 1.1 Flash, 720p, duração exata do trecho e ×1; cola o prompt sem paráfrase.
+- Faz um único clique de geração por autorização persistida. Reinício/recibo perdido só procura o resultado;
+  recusa de política termina o pedido sem retry. Confere histórico/anexos, baixa pelo menu 720p e devolve o MP4.
+  Créditos registrados são o valor **indicado na caixa do Flow**, não auditoria de saldo/débito.
+- `FLOW_VIDEO_EDIT_SELECTORS` em `selectors.js`: **não conferidos** no Flow real. Upload, compositor,
+  IDs/ordem das referências, menu/modelo, duração (inclusive resto fracionário), ×1, custo e histórico precisam de inspeção.
+  Ausência, ambiguidade ou diferença de prompt impede envio; não tenta contornar a página.
+- **Inspecionar é inteiramente passivo na .33**: o painel não abre mais o menu Baixar mídia no editor.
+  Registra compositor de edição, “Describe how to edit this video…”, input MP4, anexos e controles já expostos,
+  além da captura existente. Não clicar em nada no Flow; menus devem estar abertos pela pessoa antes.
+
+#### Coletex: inspeção de edição, depois da revisão de Claude (5 passos)
+
+1. Atualize/recarregue a extensão disponibilizada e confira **1.5.3-alterlife.33**; desligue **Escutar fila**.
+2. No Flow, abra um projeto da conta correta, com o **Agente desligado**.
+3. À mão, envie um MP4 de até 10 s (ou abra o vídeo do teste); entre na edição até aparecer
+   **“Describe how to edit this video…”**. Anexe a ficha e uma imagem de continuidade, uma de cada vez.
+4. Abra à mão o **Gatilho de configurações** para expor modelo, 720p, duração e ×1. **Não clique em Gerar.**
+5. Abra o painel da AlterLife Flow → **Inspecionar a tela do Flow (não envia)**. Entregue JSON e captura ao Claude.
+   Pode repetir com o menu de modelos aberto; a extensão não abre menus durante a inspeção.
+
+#### Verificação sem Flow e sem navegador
+
+Na raiz, com dependências backend/frontend e FFmpeg com libx264 no PATH:
+
+- `node --test scripts/tests/flow-video-edit.test.cjs`: Flow JSDOM, uploads sequenciais, prompt intacto,
+  crédito lido sem concatenar ×2/20, recusa de prompt/anexo divergente e inspeção sem cliques.
+- No backend, `python -m pytest tests/test_flow_omni.py tests/test_trocar_pessoa.py -q`.
+  `F237_KIT=<pasta kit-teste-jonny>` habilita o teste opcional que **só corta/prepara pacote** com os inputs reais.
+- `backend\.venv\Scripts\python scripts\smoke-flow-omni.py --portrait <retrato de teste local> --report <pasta>`:
+  app/worker reais, banco temporário, porta livre excluindo 8742/8797/8799, painel/content scripts reais em JSDOM,
+  provedor simulado. Retrato apenas na saída local fictícia para exercitar detector; nada enviado a serviço.
+  Prova 13 s → 10+3 s → continuidade → costura candidata com áudio, e recusa sem retry.
 
 ### .32 — conta, direitos de imagem e grade
 

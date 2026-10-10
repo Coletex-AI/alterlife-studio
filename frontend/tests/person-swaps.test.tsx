@@ -9,6 +9,7 @@ import { renderApp } from "./render";
 
 const request: SwapRequest = {
   id: "intent", post_id: "post", engine: "genjutsu", estimate_cents: 159, reserved_cents: 0,
+  estimate_credits: 0, reserved_credits: 0, segments: [], seams_us: [],
   state: "awaiting_confirmation", state_label: "aguardando confirmação", error: null, review: "candidate",
   author: "Agente MCP", confirmed_by: null, reviewed_by: null, sent_kind: null,
   intent: { id: "intent", post_id: "post", motion_id: "motion", motion_revision: 1, people: [], engine: "genjutsu", format: "source", duration: 5, resolution: "480p", keep_audio: false },
@@ -16,8 +17,8 @@ const request: SwapRequest = {
   video_url: null, sheet_url: null,
 };
 const overview = (requests: SwapRequest[] = [request]): SwapOverview => ({
-  config: { ceiling_cents: 1000, rate_480: "0.318", rate_720: "0.681", price_confirmed: false },
-  reserved_cents: 0, engines: [{ id: "simulado", enabled: true, paid: false }, { id: "genjutsu", enabled: false, paid: true }], requests,
+  config: { ceiling_cents: 1000, rate_480: "0.318", rate_720: "0.681", price_confirmed: false, flow_ceiling_credits: 60, flow_chunk_credits: 20, flow_price_confirmed: false },
+  reserved_cents: 0, reserved_credits: 0, engines: [{ id: "simulado", enabled: true, paid: false }, { id: "genjutsu", enabled: false, paid: true }, { id: "flow_omni", enabled: true, paid: true }], requests,
 });
 afterEach(() => vi.restoreAllMocks());
 const render = (posts: InfluencerPostView[] = [], motions: MotionView[] = []) => renderApp(<PersonSwaps projectId="project" posts={posts} motions={motions} influencers={[]} reloadPosts={async () => {}} />);
@@ -73,4 +74,27 @@ it("vídeo só pesquisa e corte menor que 4 s não são oferecidos", async () =>
   expect(within(selector).queryByRole("option", { name: /pesquisa/ })).not.toBeInTheDocument();
   expect(within(selector).queryByRole("option", { name: /curto/ })).not.toBeInTheDocument();
   expect(within(selector).getByRole("option", { name: /válido/ })).toBeInTheDocument();
+});
+
+it("Flow confirma em créditos, nunca em centavos USD; valor exato é obrigatório", async () => {
+  vi.spyOn(api, "personSwaps").mockResolvedValue(overview([{
+    ...request, engine: "flow_omni", estimate_cents: 0, estimate_credits: 40,
+    intent: { ...request.intent, engine: "flow_omni", duration: "source", resolution: "720p" },
+    segments: [
+      { id: "s1", position: 0, start_us: 0, duration_us: 10_000_000, state: "ready", cost_credits: null, continuity: null },
+      { id: "s2", position: 1, start_us: 10_000_000, duration_us: 3_000_000, state: "waiting", cost_credits: null, continuity: null },
+    ],
+    seams_us: [10_000_000],
+  }]));
+  render();
+  const user = userEvent.setup();
+  const button = await screen.findByRole("button", { name: "Confirmar gasto e enviar" });
+  const amount = screen.getByRole("textbox", { name: "Digite os créditos para confirmar gasto" });
+  expect(button).toBeDisabled();
+  await user.type(amount, "0.40");
+  expect(button).toBeDisabled();
+  await user.clear(amount); await user.type(amount, "39");
+  expect(button).toBeDisabled();
+  await user.clear(amount); await user.type(amount, "40");
+  expect(button).toBeEnabled();
 });
