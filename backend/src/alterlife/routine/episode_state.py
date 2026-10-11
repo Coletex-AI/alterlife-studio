@@ -15,7 +15,7 @@ from ..storage.database import Database
 from ..storage.history import record_history
 from ..storage.media import MediaStore
 
-STAGES = ("roteiro", "objetos", "quadros", "identidade", "videos", "revisao", "final", "edicao")
+STAGES = ("preparo", "roteiro", "objetos", "quadros", "identidade", "videos", "revisao", "final", "edicao")
 GATES = {"quadros": "Aprovação dos quadros A", "videos": "Aprovação dos vídeos", "postar": "Pronto para postar"}
 EVENT = "episode_checkpoint"
 
@@ -35,7 +35,7 @@ class EpisodeConfig(Strict):
 
 class Checkpoint(Strict):
     expected_revision: int = Field(ge=0)
-    stage: Literal["roteiro", "objetos", "quadros", "identidade", "videos", "revisao", "final", "edicao"]
+    stage: Literal["preparo", "roteiro", "objetos", "quadros", "identidade", "videos", "revisao", "final", "edicao"]
     completed: list[str] = Field(default_factory=list)
     waiting: dict | None = None
     scenes: dict[str, Any] = Field(default_factory=dict)

@@ -121,6 +121,11 @@ class StudioApi:
     def post(self, path: str, body: Any, ok: tuple[int, ...] = (200,)) -> Any:
         return self._call("POST", path, body, ok).json()
 
+    def new_episode(self, series: str, episode: int, source_project_id: str, script: dict) -> dict:
+        return self.post("/api/episodes/new", {
+            "series": series, "episode": episode, "source_project_id": source_project_id, "script": script,
+        })
+
     # leitura
     def pipeline(self, project_id: str) -> dict:
         return self.get(f"/api/projects/{project_id}/pipeline")

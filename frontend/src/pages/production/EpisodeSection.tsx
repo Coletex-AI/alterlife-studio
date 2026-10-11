@@ -3,6 +3,7 @@ import { api, errorMessage } from "../../api/client";
 import { Button, Callout, Section } from "../../components/ui";
 import { DIRECTOR_LABELS, EPISODE_STAGE_LABELS, EPISODE_STEP_STATES } from "../../lib/labels";
 import { useResource } from "../../lib/useResource";
+import { NavLink, paths } from "../../navigation";
 
 const GATES = { quadros: "Confirmar aprovação dos quadros A", videos: "Confirmar aprovação dos vídeos", postar: "Confirmar pronto para postar" };
 
@@ -50,7 +51,7 @@ export function EpisodeSection({ projectId }: { projectId: string }) {
     } finally { setBusy(false); }
   }
   const state = resource.data;
-  return <Section title="Esteira" hint="Do roteiro aprovado ao MP4 editado. A execução nunca aprova e nada é publicado.">
+  return <Section title="Esteira" hint="Do preparo ao MP4 editado. O roteiro espera sua decisão; nada é publicado.">
     {Boolean(error || resource.error) && <Callout tone="error" title="Esteira parada" role="alert"><p>{error ?? errorMessage(resource.error)}</p></Callout>}
     {!state ? <p role="status">Carregando esteira…</p> : <>
       <ol className="episode-steps" aria-label="Etapas da esteira">
@@ -65,6 +66,7 @@ export function EpisodeSection({ projectId }: { projectId: string }) {
         <Button disabled={busy || !flow.trim() || ceiling === "" || !Number.isInteger(Number(ceiling)) || Number(ceiling) < state.credits.spent} onClick={() => void act(false)}>Registrar teto no projeto</Button>
       </details>
       {state.waiting && <Callout tone="warning" title="Espera decisão" role="status"><p>{state.waiting.message}</p>
+        {state.waiting.code === "roteiro_nao_aprovado" && <NavLink to={paths.script(projectId)} className="btn btn--primary">Abrir roteiro</NavLink>}
         {state.waiting.gate === "videos" && <p>Também confira a fala e as emendas na Montagem abaixo; bloqueios dessa revisão impedem a confirmação.</p>}
         {state.waiting.gate && <>
           <p>Revise os resultados abaixo; a confirmação só vale com as aprovações e identidades registradas. No final, confira os sete itens da edição.</p>

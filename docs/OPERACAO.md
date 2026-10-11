@@ -475,8 +475,9 @@ antes as outras alterações do bloco). Abrir não muda nada; só **Salvar limit
 ### Biblioteca (etapa 2)
 
 A página **Biblioteca** guarda **quem e o que aparece no vídeo**: personagens, cenários e objetos da adaptação.
-Tudo nasce em **rascunho** e só vale depois da sua aprovação, sempre sobre a revisão exata. **Salvar não é
-aprovar.**
+Cadastros novos nascem em **rascunho** e só valem depois da aprovação, sempre sobre a revisão exata.
+**Salvar não é aprovar.** No **Novo episódio**, a cópia idêntica conferida por hash pode herdar a aprovação
+anterior (regra F2-38 abaixo); item alterado ou sem hash conferido continua em rascunho.
 
 **Por onde começar** — dois caminhos separados:
 
@@ -646,11 +647,94 @@ volta o que você gerou. A fila automática de imagens pela extensão está na s
      conferência de identidade registrada, toda ok (`identidade_nao_conferida`). Quadro aprovado antes da F2-24 (sem a
      conferência) precisa de uma decisão nova com ela.
 
+### Novo episódio da série (F2-38: preparo, etapa 0)
+
+Na página **Projetos** ou no cabeçalho de um projeto, clique em **Novo episódio**. Escolha o **Episódio anterior**,
+preencha **Série** e **Número do novo episódio**, cole o arquivo em **Roteiro do episódio** ou clique em
+**Escolher roteiro.json**. Clique em **Preparar episódio** e, depois, em **Abrir roteiro** para ler a proposta e decidir.
+Sem episódio anterior, o formulário indica **Novo projeto** para começar a série.
+
+O mesmo serviço é usado pela tela, CLI e MCP: **`POST /api/episodes/new`**, corpo
+`{series, episode, source_project_id, script}`. A CLI envia o conteúdo do arquivo em `script`:
+
+```powershell
+python -m alterlife.routine episodio novo --serie "A Herança do Seu Abacaxi" --ep 7 --de "<id-do-ep-6>" --roteiro roteiro.json --url http://127.0.0.1:<porta-autorizada> --agente "<operador>"
+```
+
+O preparo cria um projeto único por série/número, usa a cópia existente da Biblioteca (`/library/copy`), propõe o
+roteiro pelo serviço autoral e cria a ficha de Publicação **em rascunho**, com cinco tags iniciais editáveis.
+A Esteira termina o **preparo** e fica em **aprovar roteiro**. Não materializa cenas, não gera imagens/vídeos,
+não chama Flow, não aprova roteiro, produção ou Publicação. Sucesso do preparo retorna código 0, mesmo esperando
+a aprovação; erro da CLI retorna 2. A continuação normal da Esteira mantém código 3 nas esperas.
+
+**Herança da Biblioteca:** somente a cópia com bytes conferidos na origem **e** no destino, iguais ao SHA-256
+registrado, herda a aprovação vigente, anotada como **“herdada do &lt;projeto&gt; (mesmo arquivo)”**, tipo agente.
+Referências não aprovadas, hash ausente/divergente e item renomeado ficam em rascunho. Cadastro/aparência sem imagem
+conferida também ficam em rascunho; um arquivo divergente impede a herança do cadastro/aparência a que pertence.
+Cada item mantém sua própria decisão: uma referência em rascunho não é aprovada só porque o cadastro está
+aprovado. As imagens herdadas são cópias físicas independentes. Nada mais recebe aprovação automática.
+
+**Retomar:** envie o **mesmo** comando/arquivo, inclusive após fechar a CLI. Cada item copiado, proposta e ficha
+é gravado junto com seu `episode_checkpoint`; uma interrupção desfaz só o passo incompleto. O que já terminou
+não é repetido. Outro arquivo/projeto anterior para o mesmo número é recusado: abra o projeto existente em
+**Roteiro** para revisar a história, em vez de criar um segundo episódio.
+
+#### Formato de roteiro.json
+
+É o corpo de `propose_authored_script`: `expected_revision` **0**, `story`, `scenes`, `sources_read` e `note`
+opcional. Não inclua `project_id` nem `agent` no arquivo. Use IDs da **Biblioteca do episódio anterior** em
+`entity_id`, `variant_id`, `speaker_entity_id` e `acting`; o preparo troca todos pelos IDs das cópias.
+`sources_read` vem de `current_sources` de **`get_authored_script(<anterior>)`** (ou
+`GET /api/projects/<anterior>/authored-script`). Mantenha revisão, estado e decisão como lidos; leitura velha
+é recusada antes de criar o projeto. O serviço lê as cópias e registra suas fontes exatas na proposta nova.
+
+Cenas/falas novas usam `key: null`, sem `derived_from`. Tempos são inteiros em **microssegundos**:
+`8_000_000` = 8 s (no JSON, escreva `8000000`). Cada cena tem 1–20 s; 1–60 cenas, soma até 180 s.
+Falas ficam dentro da cena, com personagem no elenco ou `speaker_label` para narrador; objetos em `props` (até 6),
+cenário em `setting`, aparência opcional em `variant_id`. `where`, `what`, `starts`, `ends`, `acting`, `objects`
+e `camera` documentam a direção; a continuação da Esteira exige os campos essenciais antes da produção.
+
+**Exemplo real, C01 do ep. 6**, transcrito de `producao/heranca-seu-abacaxi/ep06/scripts/03-propor-roteiro-longo.py`
+e dos IDs/fontes do registro histórico do episódio. É um recorte de uma cena, não o roteiro inteiro nem uma
+aprovação para produção. Antes de usar, substitua `sources_read` pela leitura atual da Biblioteca escolhida:
+
+```json
+{
+  "expected_revision": 0,
+  "story": {
+    "title": "O segredo da Dona Ameixa",
+    "cast": [{"entity_id": "ee9cf904-bb8b-47a8-9adb-4706f964b3ec", "variant_id": null}]
+  },
+  "scenes": [{
+    "key": null,
+    "title": "C01 — A chave secreta diante do espelho",
+    "planned_duration_us": 8000000,
+    "where": "hall centro livre",
+    "what": "Dona Ameixa sozinha no hall exibe a chave preta antiga na palma aberta colada à lente com olhar enigmático diante do espelho da mansão.",
+    "starts": "No quadro A (0,0 s), Dona Ameixa já está com a mão direita estendida para a câmera exibindo na palma aberta uma chave preta antiga que reluz em primeiro plano, queixo erguido e olhar penetrante por cima dos óculos dourados diante do espelho da mansão.",
+    "ends": "Termina: Dona Ameixa sustentando o olhar enigmático com a chave em riste.",
+    "acting": [{"entity_id": "ee9cf904-bb8b-47a8-9adb-4706f964b3ec", "visible": "Dona Ameixa em primeiro plano exibindo a chave preta antiga na palma da mão estendida", "emotion": "soberba, enigmática e desafiadora"}],
+    "objects": "Chave preta antiga de ferro fosco com relevo esculpido repousando na palma da governanta.",
+    "camera": "Plano médio fechado no peito e na chave (cintura para cima), câmera fixa; luz quente do espelho dourado.",
+    "cast": [{"entity_id": "ee9cf904-bb8b-47a8-9adb-4706f964b3ec", "variant_id": null}],
+    "setting": {"entity_id": "bd33ac4d-6c72-4198-9a07-407dd51cd894", "variant_id": "d1b4552f-cd65-4bf0-b2f8-9a7b05cb5b1b"},
+    "props": [{"entity_id": "18ecef05-a9ce-4a6e-a1d6-8ddd3d55b11a", "variant_id": null}],
+    "lines": [{"key": null, "speaker_entity_id": "ee9cf904-bb8b-47a8-9adb-4706f964b3ec", "text": "Seu Abacaxi pensa que manda, mas o cofre oculto é meu!", "start_us": 300000, "end_us": 4200000}]
+  }],
+  "sources_read": [
+    {"kind": "identidade", "ref_id": "ee9cf904-bb8b-47a8-9adb-4706f964b3ec", "revision": 1, "state": "approved", "decision_id": "c0846ff9-a2f7-46b8-b653-2079f3ea6b44"},
+    {"kind": "identidade", "ref_id": "bd33ac4d-6c72-4198-9a07-407dd51cd894", "revision": 1, "state": "approved", "decision_id": "c7164e31-3767-48c3-932a-e9672a69d5db"},
+    {"kind": "aparencia", "ref_id": "d1b4552f-cd65-4bf0-b2f8-9a7b05cb5b1b", "revision": 1, "state": "approved", "decision_id": "7d3c448a-ddf4-4aa3-9d3f-dd94ec39e6d8"},
+    {"kind": "identidade", "ref_id": "18ecef05-a9ce-4a6e-a1d6-8ddd3d55b11a", "revision": 1, "state": "approved", "decision_id": "4ce33fb2-9a1f-4a70-bd06-c9fc57b2bc29"}
+  ]
+}
+```
+
 ### Esteira do episódio (F2-32)
 
 Com o roteiro autoral aprovado e as referências da Biblioteca prontas, registre na **Produção → Esteira**
 o teto de créditos e o projeto/conta do Flow. Execute `python -m alterlife.routine episodio <projeto> --ate edicao
---url <instancia-autorizada> --agente <operador>`. `--ate` aceita `roteiro`, `objetos`, `quadros`, `identidade`,
+--url <instancia-autorizada> --agente <operador>`. `--ate` aceita `preparo`, `roteiro`, `objetos`, `quadros`, `identidade`,
 `videos`, `revisao`, `final` e `edicao`; repetir retoma o que existe, inclusive após fechar a CLI.
 Toda imagem no Flow é **×1** (quadro A, objeto e referência), por decisão de Coletex em 09/10/2026.
 O único candidato aprovado segue; rejeitado fica sem `selected_frame` e exige `refazer Cxx --motivo …
