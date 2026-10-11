@@ -12,6 +12,8 @@
   Jonny presente e rota de importar por link registrada pelo OpenAPI nas duas; nenhuma importação externa executada.
 - **54/54** testes Node Flow; smoke HTTP/worker/FFmpeg + JSDOM passou (13 s, 10+3, áudio, emenda em 10 s, candidato;
   recusa sem retry). TikTok no Edge headless passou, sem erro de página e sem clique de publicação pela extensão.
+- Backend completo, uma execução: **1375 passed, 2 skipped, 1 xfailed**, 0 falha, 21 min; skips de kit opcional e
+  privilégio de symlink Windows; xfail já documentado do Proactor CPython/Windows.
 - `npm run check` executado uma vez: typecheck passou, testes apontaram 10 falhas nos dois fixtures antigos.
   Após ajuste apenas dos fixtures, **48/48** testes desses dois arquivos passaram; build isolado passou.
   Os demais 56 arquivos / 475 testes já tinham passado no check original; suíte completa não foi repetida.
