@@ -156,7 +156,7 @@ sem input, a confirmação do arquivo escolhido é humana, não inferida dos MB 
 
 #### Coletex: inspeção de edição, depois da revisão de Claude (5 passos)
 
-1. Recarregue a **1.5.3-alterlife.35** no Edge, abra o painel e desligue **Escutar fila**.
+1. Recarregue a **1.5.3-alterlife.35** no Edge **e a aba do Flow (F5)** para atualizar o script da página; desligue **Escutar fila**.
 2. Deixe o projeto correto com **Agente desligado**, MP4 e ficha já anexados na caixa normal.
 3. Clique uma vez em **Ler configurações do Flow (não envia)**. Não precisa abrir menu à mão nem esperar 10 s.
 4. Aguarde **Configurações salvas no Estúdio**: menus abertos/lidos/fechados automaticamente; nenhum envio.

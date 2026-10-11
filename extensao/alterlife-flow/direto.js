@@ -498,7 +498,12 @@
             inferirModo();
             if (inspecao) {
               const seletor = seletorDeModelo(menu);
-              if (seletor) {
+              const abreLista = seletor && !seletor.matches("[role='option'], [role='radio'], [role='menuitem'], mat-option") &&
+                (seletor.matches("[role='combobox'], mat-select") || /^(true|listbox|menu)$/.test(seletor.getAttribute("aria-haspopup") || ""));
+              if (seletor && !abreLista) {
+                inspecao.modelos = { opcoes: [], custo: [], erro: "não confirmei que o controle abre uma lista; preservei as opções" };
+              }
+              if (abreLista) {
                 const anteriores = new Set(document.querySelectorAll(".cdk-overlay-pane"));
                 clicar(seletor, "abrir a lista de modelos (só leitura)");
                 const lista = await esperar(() => Array.from(document.querySelectorAll(".cdk-overlay-pane"))

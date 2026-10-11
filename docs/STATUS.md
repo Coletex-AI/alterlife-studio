@@ -10,9 +10,11 @@
   abre somente gatilho/lista de modelos e fecha com Escape, sem selecionar opção, aceitar direitos ou gerar.
 - Salva texto/papel/estados das opções, estrutura plana de nós de custo e conclusão do leitor no
   contrato existente de inspeções (`relatorio.configuracoes_flow`), inclusive falhas. Prompt/anexos preservados.
-- **61 testes da extensão passaram, 0 falharam**; 7 novos casos de leitura ativa/fechamento/salvamento.
+- **62 testes da extensão passaram, 0 falharam**; 8 novos casos de leitura ativa/fechamento/salvamento.
   Smoke do botão real em JSDOM + HTTP/SQLite temporários passou, porta **58984**:
   1 abertura do gatilho, 1 da lista, custo 20 da frase, 0 opções/gerações/uploads, JSON persistido/listado.
+  Contrato frontend do modo direto passou **35/35**. Guarda adicional exige controle de abrir lista:
+  nome de modelo em opção não autoriza clique; smoke normal/ambíguo teve 0 opções/gerações e fechou os menus.
 - Evidências: `entrega-claude/frentes/codex-omp/resultados/F2-37/retomada-3-smoke/`.
   Nenhum backend/migração alterado; sem Flow/navegador/banco real, créditos, portas protegidas,
   `start.ps1`, merge ou push. Compatibilidade visual do menu real ainda depende do clique de Coletex na .35.

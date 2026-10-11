@@ -102,3 +102,18 @@ for (const failed of [false, true]) {
     } finally { s.dom.window.close(); panel.window.close(); }
   });
 }
+
+test('nome de modelo numa opção não é confundido com o controle de abrir lista', async () => {
+  const s = surface();
+  try {
+    const trigger = s.dom.window.document.querySelector('[aria-label="Gatilho de configurações"]');
+    trigger.addEventListener('click', () => {
+      const model = s.dom.window.document.querySelector('.cdk-overlay-pane [aria-haspopup]');
+      model.removeAttribute('aria-haspopup'); model.setAttribute('role', 'option');
+    });
+    const r = await read(s);
+    assert.equal(r.inspecao.fechado, true); assert.equal(s.modelOpens, 0);
+    assert.match(r.inspecao.modelos.erro, /não confirmei/);
+    assert.equal(s.optionClicks.length, 0); assert.equal(s.generated.length, 0);
+  } finally { s.dom.window.close(); }
+});
