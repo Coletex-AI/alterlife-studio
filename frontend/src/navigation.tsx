@@ -17,6 +17,8 @@ export type Route =
   | { page: "flow" }
   | { page: "publication"; projectId?: string }
   | { page: "inbox" }
+  /** Personagens novos (G01): candidatos do Colab e do Gemini para aprovar. */
+  | { page: "candidates" }
   | { page: "library" | "episode" }
   /** Área Influencers (T40): a lista, o criador guiado e o “Novo vídeo” em 3 passos. */
   | { page: "influencers"; view: "home" | "create" | "video"; projectId?: string; entityId?: string; motionId?: string }
@@ -152,6 +154,7 @@ export function parseHash(hash: string): Route {
     };
   }
   if (hash === "#/para-aprovar") return { page: "inbox" };
+  if (hash === "#/personagens-novos") return { page: "candidates" };
   const publicationQueue = /^#\/publicacao(?:\?(.*))?$/.exec(hash);
   if (publicationQueue) return { page: "publication", projectId: uuid(new URLSearchParams(publicationQueue[1] ?? "").get("projeto")) };
   const novo = /^#\/novo(?:\?(.*))?$/.exec(hash);
@@ -177,6 +180,8 @@ export const paths = {
   flow: "#/flow",
   /** Para aprovar: o que espera decisão em todos os projetos (só leitura; “Abrir” leva à tela de cada decisão). */
   inbox: "#/para-aprovar",
+  /** Personagens novos: candidatos do Colab e do Gemini; aprovados viram item da Biblioteca, base para o Flow. */
+  candidates: "#/personagens-novos",
   publication: (id?: string) => `#/publicacao${id ? `?projeto=${id}` : ""}`,
   projectPublication: (id: string) => `#/projeto/${id}/publicacao`,
   /** Estúdio (revisar o vídeo); com o bloco, abre nele. */

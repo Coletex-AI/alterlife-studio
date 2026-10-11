@@ -17,6 +17,7 @@ import "./styles/laboratory.css";
 import "./styles/influencer.css";
 import "./styles/publication.css";
 import "./styles/inbox.css";
+import "./styles/candidates.css";
 import "./styles/go-to.css";
 import "./styles/flow.css";
 import "./styles/now-actions.css";

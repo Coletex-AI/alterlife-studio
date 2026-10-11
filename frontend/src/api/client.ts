@@ -3,6 +3,7 @@ import type { SwapConfig, SwapIntent, SwapOverview, SwapQuote, SwapRequest } fro
 import type { PendingDecisions } from "./caixa";
 import type { EpisodeTiming, TimingAverage } from "./timing";
 import type { AgentRequest } from "./agentRequests";
+import type { Candidate, CandidateSubmission } from "./candidates";
 import type { RestartStarted, ServicesView } from "./servicos";
 import type {
   EstatisticasLaboratorio,
@@ -286,6 +287,14 @@ export const api = {
   decideTestArchive: (id: string, expected_revision: number, decision: "approved" | "rejected") =>
     request("POST", `/api/library/test-archive/${enc(id)}/decision`, { expected_revision, decision }),
   restoreTestArchive: (id: string) => request("POST", `/api/library/test-archive/${enc(id)}/restore`, {}),
+  // Personagens novos (G01): candidatos do Colab/Gemini; aprovar, recusar e pedir variação só pela pessoa.
+  candidates: () => request<{ candidates: Candidate[] }>("GET", "/api/candidatos"),
+  submitCandidates: (file: File) =>
+    request<{ results: CandidateSubmission[] }>("POST", "/api/candidatos", undefined, { raw: file, contentType: "application/json" }),
+  approveCandidate: (id: string, project_id: string) => request<Candidate>("POST", `/api/candidatos/${enc(id)}/aprovar`, { project_id }),
+  rejectCandidate: (id: string, reason: string) => request<Candidate>("POST", `/api/candidatos/${enc(id)}/recusar`, { reason }),
+  requestCandidateVariation: (id: string, comment: string) =>
+    request<Candidate>("POST", `/api/candidatos/${enc(id)}/variacao`, { comment }),
   personaPackage: (entityId: string, objectIds: string[] = []) => {
     const query = new URLSearchParams(objectIds.map((id) => ["object_id", id]));
     return request<Blob>("GET", `/api/library/entities/${enc(entityId)}/persona?${query.toString()}`, undefined, undefined, "blob");
