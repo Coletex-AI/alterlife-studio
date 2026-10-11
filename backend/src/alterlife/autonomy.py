@@ -15,7 +15,8 @@ from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
-from .domain.assembly import BlockDecisionIn
+from .config import Settings
+from .domain.assembly import BlockDecisionIn, ClipEditIn, TimelineView
 from .domain.dramatic_profile import ProfileDecision
 from .domain.errors import DomainError, InvalidOperation, NotFound, RevisionConflict
 from .domain.models import Decision
@@ -28,6 +29,7 @@ from .storage.database import Database, dumps, utc_now
 from .storage.history import record_history
 from .storage.media import MediaStore
 from .storyboard.queries import project_row
+from .timeline import edit_service
 from .timeline import service as timeline
 
 DecisionType = Literal['ficha_textual', 'prompt_cena', 'montagem', 'publicacao_preenchimento']
@@ -38,6 +40,9 @@ TYPES = {
     'publicacao_preenchimento': 'Preenchimento da publicação em rascunho',
 }
 NEVER = ['creditos', 'teto', 'flow_envio', 'tiktok_publicar', 'mp4_final', 'identidade_personagem', 'arquivamento', 'exclusao']
+# Corte/volume por cena: autorizado pela delegação 'montagem'; auditado à parte porque se desfaz na Montagem.
+CLIP_EDIT = 'montagem_corte'
+LABELS = {**TYPES, CLIP_EDIT: 'Corte e volume por cena (montagem)'}
 
 
 class DelegationDenied(DomainError):
@@ -256,6 +261,33 @@ def decide(db: Database, store: MediaStore, body: AgentDecision, agent: str) -> 
     raise failure
 
 
+def decide_clip_edit(db: Database, store: MediaStore, settings: Settings, project_id: str, delegation_id: str,
+                     block_id: str, data: ClipEditIn, agent: str) -> TimelineView:
+    """Corte/volume do agente: mesma delegação de montagem, conferida na transação que grava o ajuste."""
+    agent = clean_agent(agent) or ''
+    body = AgentDecision(project_id=project_id, delegation_id=delegation_id, decision_type='montagem',
+                         subject_id=block_id, note=data.note or 'Corte e volume por cena.')
+    audited = body.model_copy(update={'decision_type': CLIP_EDIT})
+
+    def inside(conn) -> None:
+        _authorize(conn, body, agent)
+        _target(conn, body)
+        _audit(conn, audited, agent, 'approved', body.note)
+
+    try:
+        if not agent:
+            raise DelegationDenied('Identifique o agente.')
+        with db.read() as conn:  # recusa cedo, sem medir; a conferência que vale é a de inside()
+            project_row(conn, project_id)
+            _authorize(conn, body, agent)
+        return edit_service.edit_clip(db, store, settings, project_id, block_id, data, agent, 'agent', inside=inside)
+    except DomainError as exc:
+        with db.transaction() as conn:
+            if conn.execute('SELECT 1 FROM projects WHERE id = ?', (project_id,)).fetchone():
+                _audit(conn, audited, agent, 'refused', exc.message)
+        raise
+
+
 def undo(db: Database, key: str, actor: str) -> dict:
     with db.transaction() as conn:
         row = conn.execute('SELECT * FROM agent_decisions WHERE id = ?', (key,)).fetchone()
@@ -265,6 +297,8 @@ def undo(db: Database, key: str, actor: str) -> dict:
             return dict(row)
         if row['outcome'] not in ('approved', 'rejected'):
             raise InvalidOperation('Este registro não alterou o estado.')
+        if row['decision_type'] == CLIP_EDIT:
+            raise InvalidOperation('Corte e volume do agente se desfazem na Montagem (voltar ao padrão).', code='undo_in_assembly')
         body = AgentDecision(project_id=row['project_id'], delegation_id=row['delegation_id'], decision_type=row['decision_type'], subject_id=row['subject_id'], note='Desfazer')
         target = _target(conn, body)
         current = _snapshot(conn, target)
@@ -311,13 +345,13 @@ def daily(db: Database, day: str | None = None) -> dict:
             "FROM agent_decisions a JOIN projects p ON p.id = a.project_id "
             "LEFT JOIN library_entities e ON a.decision_type = 'ficha_textual' AND e.id = a.subject_id "
             "LEFT JOIN prompts q ON a.decision_type = 'prompt_cena' AND q.id = a.subject_id "
-            "LEFT JOIN storyboard_blocks b ON b.id = CASE WHEN a.decision_type = 'montagem' THEN a.subject_id ELSE q.block_id END "
+            "LEFT JOIN storyboard_blocks b ON b.id = CASE WHEN a.decision_type IN ('montagem', 'montagem_corte') THEN a.subject_id ELSE q.block_id END "
             "WHERE a.created_at >= ? AND a.created_at < ? ORDER BY a.created_at DESC, a.rowid DESC",
             (_iso(start), _iso(start + timedelta(days=1))),
         )]
     for row in rows:
         row.pop('before_json')
         row.pop('after_json')
-        row['decision_label'] = TYPES.get(row['decision_type'], row['decision_type'])
+        row['decision_label'] = LABELS.get(row['decision_type'], row['decision_type'])
     return {'day': date.isoformat(), 'timezone': 'America/Sao_Paulo', 'items': rows,
             'counts': {kind: sum(r['outcome'] == kind for r in rows) for kind in ('approved', 'rejected', 'refused', 'left_for_human')}}

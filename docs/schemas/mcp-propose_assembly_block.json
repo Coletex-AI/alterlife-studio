@@ -74,6 +74,18 @@
     },
     "request": {
       "$ref": "#/$defs/BlockDecisionIn"
+    },
+    "delegation_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Delegation Id"
     }
   },
   "required": [

@@ -66,7 +66,7 @@ def test_agente_edita_pelo_mcp_ate_a_conferencia_e_so_o_revisor_marca_pronto(
     c = lambda name, **args: call(settings, db, store, name, args)  # noqa: E731
 
     first = ok(c("get_edit_plan", project_id=pid))
-    assert first["plan"] is None and len(first["sources"]) == 1 and "revisor" in first["reviewer"]
+    assert first["plan"] is None and len(first["sources"]) == 1
     draft = ok(c("get_edit_draft", project_id=pid))
     assert [f["texto"] for f in draft["plan"]["falas"]] == ["Mãe, segura a caixa.", "Ninguém vai saber.",
                                                             "A caixa é da mãe!"]  # fmt: skip

@@ -2,7 +2,7 @@
 
 Primeiros itens da Biblioteca num projeto vazio, sem frames: só com descrição (notes obrigatório) ou com imagens que
 Coletex enviou (list_library_uploads + get_reference_image). O item fica em rascunho até a decisão na Biblioteca;
-nenhuma ferramenta aprova. Roteiro autoral lido e proposto pelo MCP; a decisão é da interface."""
+nenhuma ferramenta aprova sem delegação. Roteiro autoral lido e proposto pelo MCP; a decisão é da interface."""
 
 from __future__ import annotations
 
@@ -47,7 +47,7 @@ def _item(project_id, **extra):
             "identity_spec": "Moça framboesa de olhos grandes.", **extra}  # fmt: skip
 
 
-def test_lista_de_ferramentas_sem_aprovacao(server) -> None:
+def test_lista_de_ferramentas_do_plano_autoral(server) -> None:
     async def go():
         async with Client(server) as client:
             return await client.list_tools()
@@ -60,7 +60,6 @@ def test_lista_de_ferramentas_sem_aprovacao(server) -> None:
         "list_library_uploads",
         "get_reference_image",
     } <= names
-    assert not [n for n in names if "approve" in n or "decide" in n or "aprovar" in n]
 
 
 def test_primeiro_personagem_so_com_descricao_no_projeto_vazio(server, db, store) -> None:

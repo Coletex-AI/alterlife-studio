@@ -8,11 +8,15 @@
     riscos confirmados com nota; supera o vigente e grava;
   - ``restore`` (também “sem corte e 0 dB”): confere autoria, obra autoral, bloco, ajuste-base e concorrência; não lê o
     arquivo, não chama o FFmpeg e não exige resultado utilizável.
+- ``inside`` (opcional) roda na mesma transação, logo antes de gravar: a autonomia confere a delegação ali, sem
+  segurar o lock durante a medição.
 """
 
 from __future__ import annotations
 
 import hashlib
+import sqlite3
+from collections.abc import Callable
 from pathlib import Path
 
 from ..authored.origin import project_origin
@@ -175,7 +179,7 @@ def check_clip_edit(
 
 
 def _restore(db: Database, store: MediaStore, project_id: str, block_id: str, data: ClipEditIn, actor: str,
-             kind: str) -> TimelineView:  # fmt: skip
+             kind: str, inside: Callable[[sqlite3.Connection], None] | None) -> TimelineView:  # fmt: skip
     ws = get_workspace(db, store, project_id)
     now = utc_now()
     with db.transaction() as conn:
@@ -194,6 +198,8 @@ def _restore(db: Database, store: MediaStore, project_id: str, block_id: str, da
             raise InvalidOperation(
                 "Esta cena já está no padrão: não há ajuste para desfazer.", code="no_change"
             )
+        if inside is not None:
+            inside(conn)
         edits.record_edit(
             conn, project_id=project_id, block_id=block_id, action="restore", norm=None, note=data.note,
             acknowledged=[], measure=None, actor=actor, actor_kind=kind, now=now, base_edit_id=current["id"],
@@ -216,13 +222,14 @@ def edit_clip(
     data: ClipEditIn,
     actor: str,
     actor_kind: str,
+    inside: Callable[[sqlite3.Connection], None] | None = None,
 ) -> TimelineView:
     if not actor.strip():
         raise InvalidOperation("Ajustes da montagem precisam identificar quem decidiu.")
     kind = "agent" if actor_kind == "agent" else "human"
     neutral = data.source_in_us is None and data.source_out_us is None and data.gain_db == 0
     if data.action == "restore" or neutral:
-        return _restore(db, store, project_id, block_id, data, actor, kind)
+        return _restore(db, store, project_id, block_id, data, actor, kind, inside)
 
     # ---- set: fora da transação, o arquivo e a medição
     _, state = _read(db, store, project_id, block_id)
@@ -275,6 +282,8 @@ def edit_clip(
             raise InvalidOperation(
                 "Esta proposta não tem riscos a confirmar.", code="risks_not_confirmed", risks=[]
             )
+        if inside is not None:
+            inside(conn)
         edits.record_edit(
             conn, project_id=project_id, block_id=block_id, action="set", norm=norm, note=data.note,
             acknowledged=keys, measure=measure, actor=actor, actor_kind=kind, now=now,

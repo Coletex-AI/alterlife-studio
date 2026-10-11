@@ -129,6 +129,18 @@
     },
     "request": {
       "$ref": "#/$defs/ClipEditIn"
+    },
+    "delegation_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Delegation Id"
     }
   },
   "required": [

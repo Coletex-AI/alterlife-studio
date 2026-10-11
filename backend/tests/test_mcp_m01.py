@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import json
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -37,9 +38,19 @@ def mundo(settings, db, store, tmp_path):
     return client, e, b, a, z
 
 
+def _delegar(client, project_id, agent=AGENT, types=("montagem",)):
+    r = client.post("/api/autonomia", json={
+        "project_id": project_id, "scope_kind": "project", "agent": agent, "decision_types": list(types),
+        "expires_at": (datetime.now(UTC) + timedelta(hours=1)).isoformat(),
+    })  # fmt: skip
+    assert r.status_code == 201, r.text
+    return r.json()["id"]
+
+
 def test_jornada_mcp_corte_previa_aprovacao_humana_final(settings, db, store, tmp_path):
     client, e, b, _a, _z = mundo(settings, db, store, tmp_path)
     worker = Worker(db, AssemblyHandlers(db, store, settings).as_dict(), lease_s=60)
+    delegation = _delegar(client, e.project_id)
 
     async def go():
         async with Client(build_server(settings, db, store)) as mcp:
@@ -89,14 +100,16 @@ def test_jornada_mcp_corte_previa_aprovacao_humana_final(settings, db, store, tm
             }
             edited = ok(
                 await call(
-                    "propose_clip_edit", project_id=e.project_id, block_id=bid, agent=AGENT, request=edit
+                    "propose_clip_edit", project_id=e.project_id, block_id=bid, agent=AGENT, request=edit,
+                    delegation_id=delegation,
                 )
             )
             first = next(c for c in edited["clips"] if c["block_id"] == bid)
             assert first["edit"]["actor_kind"] == "agent" and first["gain_db"] == -3
             assert "[revision_conflict]" in err(
                 await call(
-                    "propose_clip_edit", project_id=e.project_id, block_id=bid, agent=AGENT, request=edit
+                    "propose_clip_edit", project_id=e.project_id, block_id=bid, agent=AGENT, request=edit,
+                    delegation_id=delegation,
                 )
             )
             for kind in ("fill_freeze", "speech_checked"):
@@ -107,6 +120,7 @@ def test_jornada_mcp_corte_previa_aprovacao_humana_final(settings, db, store, tm
                         project_id=e.project_id,
                         block_id=b["c02"]["id"],
                         agent=AGENT,
+                        delegation_id=delegation,
                         request={
                             "kind": kind,
                             "note": "Ouvido no ensaio local.",
@@ -185,6 +199,51 @@ def test_jornada_mcp_corte_previa_aprovacao_humana_final(settings, db, store, tm
             assert out["measured"]["video_us"] == pytest.approx(6_800_000, abs=100_000)
 
     asyncio.run(go())
+
+
+def test_decisao_de_montagem_pelo_mcp_exige_delegacao_de_montagem(settings, db, store, tmp_path):
+    client, e, b, _a, _z = mundo(settings, db, store, tmp_path)
+    pid, bid = e.project_id, b["c01"]["id"]
+    revoked = _delegar(client, pid)
+    assert client.post(f"/api/autonomia/{revoked}/revogar").status_code == 200
+    denied = {
+        "sem delegação": None,
+        "outro tipo": _delegar(client, pid, types=("prompt_cena",)),
+        "outro agente": _delegar(client, pid, agent="Outro agente"),
+        "revogada": revoked,
+    }
+
+    async def go():
+        async with Client(build_server(settings, db, store)) as mcp:
+            t = ok(await mcp.call_tool("get_assembly", {"project_id": pid}))["timeline"]
+            check = ok(await mcp.call_tool("check_clip_edit", {"project_id": pid, "block_id": bid, "gain_db": -3}))["check"]
+            edit = {"gain_db": -3, "expected_timeline_sha256": check["timeline_sha256"],
+                    "expected_proposal_sha256": check["proposal_sha256"], "base_edit_id": check["base_edit_id"],
+                    "acknowledged_risks": [r["key"] for r in check["risks"]], "note": "Ganho conferido."}  # fmt: skip
+            block = {"kind": "speech_checked", "note": "Ouvido.", "expected_timeline_sha256": t["timeline_sha256"]}
+            for why, key in denied.items():
+                extra = {"delegation_id": key} if key else {}
+                for tool, request in (("propose_clip_edit", edit), ("propose_assembly_block", block)):
+                    args = {"project_id": pid, "block_id": bid, "agent": AGENT, "request": request, **extra}
+                    assert "[delegation_denied]" in err(await mcp.call_tool(tool, args)), (why, tool)
+            after = ok(await mcp.call_tool("get_assembly", {"project_id": pid}))["timeline"]
+            assert after["timeline_sha256"] == t["timeline_sha256"]
+            assert next(c for c in after["clips"] if c["block_id"] == bid)["edit"] is None
+            # Com a delegação certa, o mesmo ajuste grava; o resumo do dia separa recusas e o corte do agente.
+            granted = _delegar(client, pid)
+            done = ok(await mcp.call_tool("propose_clip_edit", {"project_id": pid, "block_id": bid, "agent": AGENT,
+                                                               "request": edit, "delegation_id": granted}))  # fmt: skip
+            assert next(c for c in done["clips"] if c["block_id"] == bid)["edit"]["actor_kind"] == "agent"
+
+    asyncio.run(go())
+    summary = client.get("/api/autonomia/resumo").json()
+    kinds = [(i["decision_type"], i["outcome"]) for i in summary["items"]]
+    assert kinds.count(("montagem_corte", "approved")) == 1
+    assert summary["counts"]["refused"] == 6  # duas ferramentas × três delegações existentes recusadas
+    cut = next(i for i in summary["items"] if i["outcome"] == "approved")
+    undo = client.post(f"/api/autonomia/decisoes/{cut['id']}/desfazer")
+    assert undo.status_code == 422 and undo.json()["detail"]["code"] == "undo_in_assembly", undo.text
+
 
 
 def test_resultado_quadros_proposta_sem_decisao_e_evidencia_local(settings, db, store, tmp_path):

@@ -102,14 +102,14 @@ class EpisodeProvider:
         assert r.json()["state"] == "done", r.text
 
 
-def setup_episode(settings, db, store, tmp_path, count=2):
+def setup_episode(settings, db, store, tmp_path, count=2, agent=None):
     e = elenco(db, store, projeto_vazio(db, "Episódio descartável F2-32"))
     _com_imagens(db, store, e)
     propor(db, e, [cena(e, f"Cena {i + 1}", 4, [("Oi, mãe!", 0.5, 1.5)]) for i in range(count)])
     decidir(db, e.project_id)
     client = TestClient(create_app(settings), base_url="http://127.0.0.1:8812")
     prepare_prompts(client, db, e.project_id)
-    return finish_setup(client, settings, db, store, tmp_path, e.project_id)
+    return finish_setup(client, settings, db, store, tmp_path, e.project_id, agent)
 
 
 def prepare_prompts(client, db, project):
@@ -122,7 +122,7 @@ def prepare_prompts(client, db, project):
         record_prompt_decision(db, prompt.id, prompt.revision, Decision.APPROVED, "Revisor do ensaio")
 
 
-def finish_setup(client, settings, db, store, tmp_path, project):
+def finish_setup(client, settings, db, store, tmp_path, project, agent=None):
     ext = FakeExtension(client)
     assert ext.pair(client.post("/api/flow-ponte/codigo").json()["code"]).status_code == 201
     ext.beat()
@@ -131,7 +131,8 @@ def finish_setup(client, settings, db, store, tmp_path, project):
     url = f"/api/projects/{project}/episode"
     r = client.put(url + "/config", json={"expected_revision": 0, "ceiling": 200, "flow_project": FLOW_PROJECT, "allow_copy": True})
     assert r.status_code == 200, r.text
-    api = StudioApi(client, agent="Operador simulado")
+    # P36/P45: confirmar envio (gasto) nunca é delegável; a esteira que envia é operada por Coletex.
+    api = StudioApi(client, agent=agent)
     def run(until="edicao"):
         return EpisodeRoutine(api, project, tmp_path / "esteira", FAST, sleep=provider, monotonic=provider.monotonic).run(until)
     return client, provider, run, project
@@ -228,6 +229,14 @@ def test_leitura_divergente_para_antes_de_gastar(settings, db, store, tmp_path):
     assert state["waiting"]["code"] == "leitura_divergente", state["waiting"]
     assert provider.images == provider.videos == 0
     assert state["credits"]["spent"] == 0
+
+
+@needs_ffmpeg
+def test_esteira_como_agente_para_antes_de_confirmar_envio(settings, db, store, tmp_path):
+    client, provider, run, project = setup_episode(settings, db, store, tmp_path, 1, agent="Operador simulado")
+    state = run()
+    assert state["waiting"]["code"] == "delegation_denied", state["waiting"]
+    assert provider.images == provider.videos == 0 and state["credits"]["spent"] == 0
 
 
 @needs_ffmpeg

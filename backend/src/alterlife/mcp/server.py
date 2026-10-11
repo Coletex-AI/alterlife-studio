@@ -106,10 +106,10 @@ do escopo, tipos e validade autorizados pela pessoa. Sem delegação válida, pr
   uncertainty_notes.
 - Sons anotados (riso, música...) são separados das falas: não os escreva dentro do texto das falas.
 - Montagem: get_assembly lê estado, cortes/volume, conflitos, snapshot e saídas. check_clip_edit confere sem gravar.
-  propose_assembly_block e propose_clip_edit registram escolhas editoriais como agente, pelos serviços REST.
-  start_assembly_preview pede prévia local; start_assembly_final_mp4 exporta só após marcação final HUMANA atual.
-  Não há ferramenta para marcar final. get_job acompanha; get_assembly devolve saídas e validade. Decisão por bloco
-  como aprovação delegada usa decide_with_delegation com delegação de montagem.
+  propose_assembly_block e propose_clip_edit gravam escolhas de cena e corte/volume só com delegation_id válido
+  de montagem (o mesmo de decide_with_delegation); sem delegação, recusam e nada é gravado. Prévia e leitura são
+  livres. start_assembly_preview pede prévia local; start_assembly_final_mp4 exporta só após marcação final HUMANA
+  atual. Não há ferramenta para marcar final. get_job acompanha; get_assembly devolve saídas e validade.
 - Resultados do Flow: list_flow_results lê projeto/cena/fila exata; get_flow_result_frame entrega imagem/quadro
   local com proveniência e referências de identidade. propose_flow_result_review exige quadros recebidos nesta
   sessão e grava só parecer aceitar/refazer: nunca aprova, rejeita ou envia. create_flow_package e
@@ -784,8 +784,8 @@ def build_server(
             "Obra autoral: confere um corte de entrada/saída (µs, arredondados a quadros de 30 fps) e/ou um ganho (dB, "
             "passos de 0,5, de −24 a +12) para uma cena, SEM GRAVAR. Mede o trecho (pico de amostra — não é true peak "
             "— e som por energia, que não reconhece fala) e devolve limites, teto do ganho para aumento, riscos que "
-            "exigiriam confirmação com nota, avisos e a impressão da proposta. propose_clip_edit grava pelos mesmos "
-            "serviços da interface; a REST recusa corte/volume de agente."
+            "exigiriam confirmação com nota, avisos e a impressão da proposta. propose_clip_edit grava com delegação "
+            "de montagem; a REST recusa corte/volume de agente."
         ),
         annotations=READ_ONLY,
     )

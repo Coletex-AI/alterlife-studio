@@ -63,7 +63,9 @@ export function AutonomyPanel({ onChange }: { onChange: () => Promise<void> }) {
       <ul>{approved.map(item => <li key={item.id} style={{ margin: "12px 0" }}>
         <strong>{item.decision_label} · {item.subject_label}</strong> · {item.project_name} · {item.agent} · {formatDateTime(item.created_at)}<br />
         {item.summary} <small>Delegação: {item.delegation_id}</small><br />
-        {item.undone_at ? <span>Desfeito por {item.undone_by}, {formatDateTime(item.undone_at)}</span> : <Button size="sm" disabled={busy || !human} onClick={() => void mutate(() => api.undoAgentDecision(item.id))}>Desfazer</Button>}
+        {item.undone_at ? <span>Desfeito por {item.undone_by}, {formatDateTime(item.undone_at)}</span>
+          : item.decision_type === "montagem_corte" ? <span className="muted">Corte e volume se desfazem na Montagem (voltar ao padrão).</span>
+          : <Button size="sm" disabled={busy || !human} onClick={() => void mutate(() => api.undoAgentDecision(item.id))}>Desfazer</Button>}
       </li>)}</ul>
     </Section>
     <Section title="Resumo diário do agente" hint={summary.data ? `${summary.data.day} · Brasília` : undefined}>

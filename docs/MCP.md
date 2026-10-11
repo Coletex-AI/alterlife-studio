@@ -92,7 +92,7 @@ CLI, tela e MCP usam a mesma rota `POST /api/episodes/new`. Prévias, MP4 final 
 
 Ao conectar, consulte `list_agent_requests`: abertos primeiro, depois em andamento e encerrados. Use
 `claim_agent_request(request_id, agent)`, leia a Biblioteca (`list_references`) e a ficha; veja imagens com
-`get_reference_image`. Siga `skills/dramatika/ficha-influencer-automatica/SKILL.md`. Proponha com
+`get_reference_image`. Siga `docs/metodo-execucao-e-skills/skills/ficha-influencer-automatica/SKILL.md`. Proponha com
 `propose_influencer_profile` e conclua com `complete_agent_request(request_id, result_ref="entity_id:revision", agent)`.
 Só quem pegou pode concluir, com rascunho do alvo posterior ao pedido (revisão monotônica distingue gravações no
 mesmo milissegundo). Pedido de aparência também exige a imagem pedida entre as fontes do rascunho. A conclusão não aprova identidade.
@@ -183,8 +183,8 @@ nunca aprova: candidato entra pendente, reenvio idêntico não duplica e a decis
 | `get_job`, `list_jobs` | Estado de tarefas (download, análise, transcrição); responde na hora | não |
 | `get_assembly` | Linha do tempo, origem do áudio, decisões/ajustes com autoria e validade, conflitos, snapshots, saídas e elegibilidade do MP4 final | não |
 | `check_clip_edit`, `check_segment` | Conferem corte/volume ou trecho sem gravar | não |
-| `propose_assembly_block` | Escolha editorial por cena com hash esperado; mesmos serviços REST; não aprova resultado nem marca final | sim, decisão editorial do agente |
-| `propose_clip_edit` | Grava ou restaura corte/volume com hash, revisão e riscos conferidos; não marca final | sim, ajuste do agente |
+| `propose_assembly_block` | Escolha editorial por cena com hash esperado e `delegation_id` válido de montagem; sem delegação, recusa (`delegation_denied`); auditada como `decide_with_delegation`; não aprova resultado nem marca final | sim, decisão delegada do agente |
+| `propose_clip_edit` | Grava ou restaura corte/volume com hash, revisão, riscos conferidos e `delegation_id` válido de montagem; sem delegação, recusa; desfaz-se na Montagem; não marca final | sim, ajuste delegado do agente |
 | `start_assembly_preview` | Solicita prévia MP4 local, inteira ou trecho, com áudio/normalização escolhidos | tarefa no Estúdio |
 | `start_assembly_final_mp4` | Solicita MP4 final local do snapshot atual já marcado final **pela pessoa** | tarefa no Estúdio |
 | `get_episode_timing` | `project_id`: limites por etapa, parcelas comprovadas, lacunas e evidências; união sem somar cenas paralelas | não |
@@ -320,11 +320,14 @@ O agente trabalha do roteiro aprovado ao MP4 por MCP, **com os checkpoints human
    O parecer fica no histórico e em `list_flow_results[].proposals`, com `current`; **não altera status,
    revisão, aprovação, rejeição, substituição nem fila**. Refazer aqui significa recomendar, nunca gerar.
    A pessoa decide o uso do resultado no Estúdio.
-4. `get_assembly`; `propose_assembly_block(project_id, block_id, agent, request)` usa
+4. `get_assembly`; `propose_assembly_block(project_id, block_id, agent, request, delegation_id)` usa
    `{kind, expected_timeline_sha256, value_us?, note?}` (freeze, preto, som não é fala após X, fala conferida).
-   Para corte/volume: `check_clip_edit` devolve `check`; `propose_clip_edit(..., request)` usa o mesmo contrato
-   REST `ClipEditIn`: impressão da proposta, hash da montagem, `base_edit_id`, riscos e nota.
-   `action:"restore"` desfaz pelo mesmo serviço. Escolhas registram `actor_kind="agent"`.
+   Para corte/volume: `check_clip_edit` devolve `check`; `propose_clip_edit(..., request, delegation_id)` usa o mesmo
+   contrato REST `ClipEditIn`: impressão da proposta, hash da montagem, `base_edit_id`, riscos e nota.
+   `action:"restore"` desfaz pelo mesmo serviço. As duas exigem delegação válida de Coletex do tipo `montagem`
+   (agente, projeto/episódio, prazo), conferida na mesma transação que grava; sem ela, `delegation_denied` e nada
+   é gravado. Escolhas registram `actor_kind="agent"` e entram no resumo diário; prévia e leitura não exigem
+   delegação; o MP4 final continua exigindo a marcação final humana.
 5. `start_assembly_preview(project_id, agent, request={audio_mode, block_ids?, normalize_audio?})`;
    na obra autoral use `audio_mode:"adaptation"`. `get_job(job_id)` acompanha;
    `get_assembly` devolve `outputs` com nome do arquivo, SHA, validade e medidas.

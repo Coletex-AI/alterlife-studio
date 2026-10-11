@@ -1,4 +1,4 @@
-"""M01: montagem e revisão local de resultados; serviços REST, sem aprovação ou envio."""
+"""M01: montagem e revisão local de resultados; decisões de cena/corte só com delegação de montagem (P36/P45)."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ from typing import Annotated, Any, Literal
 from mcp.server.mcpserver import Image, MCPServer
 from pydantic import Field
 
+from .. import autonomy
 from ..config import Settings
 from ..domain.assembly import BlockDecisionIn, ClipEditIn, FinalExportRequest, PreviewRequest
 from ..domain.asset_prompts import AssetExportCreate
@@ -20,10 +21,19 @@ from ..media.probe import find_ffmpeg, probe_media
 from ..production import asset_queue, continuation_media, flow, identity, video_review
 from ..storage.database import Database
 from ..storage.media import MediaStore
-from ..timeline import edit_service, final_export, outputs
+from ..timeline import final_export, outputs
 from ..timeline import service as timeline
 from .edicao_influencer import REQUEST, AgentName
 from .server import DATA_NOTE, MAX_FRAME_BYTES, PROPOSE, READ_ONLY, _actor, _dump, _fail
+
+
+def _delegated(delegation_id: str | None) -> str:
+    if not delegation_id:
+        raise _fail(autonomy.DelegationDenied(
+            "Decisão de montagem exige delegação válida de Coletex (tipo montagem; veja get_my_delegations). "
+            "Sem ela, nada foi gravado: deixe a escolha para Coletex na Montagem."
+        ))
+    return delegation_id
 
 
 def register_montagem_flow(server: MCPServer, settings: Settings, db: Database, store: MediaStore) -> None:
@@ -31,32 +41,40 @@ def register_montagem_flow(server: MCPServer, settings: Settings, db: Database, 
     viewed: dict[str, dict[str, Any]] = {}
 
     @server.tool(
-        title="Propor decisão por cena",
+        title="Decidir cena com delegação",
         annotations=PROPOSE,
-        description="Registra decisão editorial na montagem com actor_kind=agent. Mesmos conflitos/hash da REST. Não aprova resultado nem marca final.",
+        description="Grava decisão editorial por cena (actor_kind=agent) só com delegação válida de montagem; sem ela, recusa. Mesmos conflitos/hash da REST e auditoria de decide_with_delegation (Coletex pode desfazer). Não aprova resultado nem marca final.",
     )
     def propose_assembly_block(
-        project_id: str, block_id: str, agent: AgentName, request: BlockDecisionIn
+        project_id: str, block_id: str, agent: AgentName, request: BlockDecisionIn,
+        delegation_id: str | None = None,
     ) -> dict[str, Any]:
         try:
-            return _dump(
-                timeline.decide_block(db, store, project_id, block_id, request, _actor(agent), "agent")
+            body = autonomy.AgentDecision(
+                project_id=project_id, delegation_id=_delegated(delegation_id), decision_type="montagem",
+                subject_id=block_id, payload=request.model_dump(exclude={"note"}),
+                note=request.note or "Decisão de montagem por cena.",
             )
+            result = autonomy.decide(db, store, body, agent)
         except DomainError as exc:
             raise _fail(exc) from exc
+        result.pop("before_json", None)
+        result.pop("after_json", None)
+        return {"decision": result, "timeline": _dump(timeline.get_timeline(db, store, project_id))}
 
     @server.tool(
-        title="Propor corte e volume",
+        title="Gravar corte e volume com delegação",
         annotations=PROPOSE,
-        description="Grava set/restore do corte e ganho por cena como agente. Em set exige a impressão de check_clip_edit, riscos confirmados e revisão atual. Não marca final.",
+        description="Grava set/restore do corte e ganho por cena como agente, só com delegação válida de montagem; sem ela, recusa. Em set exige a impressão de check_clip_edit, riscos confirmados e revisão atual. Desfaz-se na Montagem. Não marca final.",
     )
     def propose_clip_edit(
-        project_id: str, block_id: str, agent: AgentName, request: ClipEditIn
+        project_id: str, block_id: str, agent: AgentName, request: ClipEditIn,
+        delegation_id: str | None = None,
     ) -> dict[str, Any]:
         try:
             return _dump(
-                edit_service.edit_clip(
-                    db, store, settings, project_id, block_id, request, _actor(agent), "agent"
+                autonomy.decide_clip_edit(
+                    db, store, settings, project_id, _delegated(delegation_id), block_id, request, agent
                 )
             )
         except DomainError as exc:
