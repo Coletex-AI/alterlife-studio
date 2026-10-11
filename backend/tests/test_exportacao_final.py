@@ -624,3 +624,46 @@ def test_mesmo_pedido_reaproveita_e_pedido_diferente_espera_na_fila(
     assert _job(db, first["job_id"]).error_code == "stale_snapshot"  # confere o snapshot quando roda
     assert _job(db, second["job_id"]).status == "succeeded"
     assert len(_mp4s(db, e.project_id)) == 1
+
+
+def test_limpeza_opcional_nao_sobrescreve_mp4_anterior(client, db, store, worker, tmp_path):
+    import hashlib
+    import json
+
+    e, _ = _pronta(client, db, store, tmp_path)
+    first_clip = linha(client, e.project_id)["clips"][0]
+    updated = client.put(f"/api/flow-results/{first_clip['result_id']}/receipt",
+                         json={"model": "Veo 3.1 Fast", "audio_origin": "modelo", "audio_treatment": "nativo"})
+    assert updated.status_code == 200, updated.text
+    _marcar(client, e.project_id)
+    snapshot = linha(client, e.project_id)["snapshots"]["adaptation"]
+    paths, hashes, jobs_created = [], [], []
+    for enabled in (True, False):
+        response = client.post(f"/api/projects/{e.project_id}/assembly/final-mp4",
+                               json={"expected_snapshot_sha256": snapshot, "clean_veo_audio": enabled})
+        assert response.status_code == 202, response.text
+        job_id = response.json()["job_id"]
+        jobs_created.append(job_id)
+        assert worker.run_once() == job_id
+        job = _job(db, job_id)
+        assert job.status == "succeeded", job.error_detail
+        row = next(row for row in _mp4s(db, e.project_id) if row["job_id"] == job_id)
+        manifest = json.loads(row["manifest_json"])
+        cleanup = manifest["audio_cleanup"]
+        assert cleanup["requested"] is enabled
+        assert cleanup["speech_intervals_us"] == (
+            {first_clip["result_id"]: [[500000, 1500000]]} if enabled else {}
+        )
+        path = store.project_dir(e.project_id) / row["relative_path"]
+        paths.append(path)
+        hashes.append(hashlib.sha256(path.read_bytes()).hexdigest())
+    assert jobs_created[0] != jobs_created[1] and paths[0] != paths[1]
+    assert hashes[0] != hashes[1]
+    assert [hashlib.sha256(path.read_bytes()).hexdigest() for path in paths] == hashes
+    # O recibo determina quais falas recebem limpeza: mudar a proveniência invalida a saída anterior.
+    changed = client.put(f"/api/flow-results/{first_clip['result_id']}/receipt",
+                         json={"model": "Omni 1.1 Flash", "audio_origin": "modelo"})
+    assert changed.status_code == 200, changed.text
+    timeline = linha(client, e.project_id)
+    assert timeline["snapshots"]["adaptation"] != snapshot
+    assert all(not output["current"] for output in timeline["outputs"] if output["kind"] == "final_mp4")

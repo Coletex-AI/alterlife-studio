@@ -1,5 +1,28 @@
 # STATUS — AlterLife Studio
 
+## P30 + P28 — Limpeza de falas VEO e figura do cartaz — 11/10/2026 (entregue no ramo, não integrado)
+
+- Ramo `codex/chiado-e-cartaz`, base `b078dea` (`claude/integracao-1110b`, INT10), worktree `worktrees/chiado-e-cartaz`.
+- MP4 final inteiro/trecho: `clean_veo_audio=true`, checkbox desktop e registro `audio_cleanup` na saída.
+  Passa-alta 80 Hz + afftdn só nos intervalos de fala do roteiro, em resultados com recibo VEO e áudio do modelo;
+  outros intervalos contornam os filtros. Música/efeitos separados não recebem limpeza; sons embutidos na fala
+  podem mudar (não há separação de fontes). Desligado gera arquivo/tarefa distintos, sem sobrescrever o anterior.
+  Modelo/origem do recibo entram no snapshot: mudança invalida marcação/saída.
+- Três vídeos reais da cópia medidos, SHA-256 preservados, seis WAVs antes/depois. Dois sem recibo de modelo,
+  terceiro Omni 1.1 Flash: **não comprova diagnóstico VEO**. Nenhum recibo VEO encontrado na cópia; não inferir
+  pelo modelo sugerido ou pelo nome. Medidas/espectro não substituem aceite auditivo nem identificam a causa.
+- P28 é o cartaz de procurada dentro da cena, não capa da Publicação (evidência de 02/10).
+  Caminho existente da Biblioteca comprovado por pacote ZIP: imagem da variante escolhida/aprovada, mesmos bytes,
+  referência e hash; apoio não aprovado recusado. Regressão reforçada para não substituir pela imagem principal.
+  Proposta de encerrar o defeito de entrada/exportação; fidelidade artística de vídeo/cartaz existente não certificada.
+- `npm run check`: TypeScript, 68 arquivos/589 testes e build aprovados. Backend: grupos de 128, 53, 19 e 3 testes
+  aprovados (sobrepostos; não somar). Ruff aprovado. FFmpeg Chocolatey usado: o da miniconda não tem libx264.
+- Smoke de API/worker/FFmpeg em banco temporário: MP4s 720×1280, 30 fps, H.264 High, AAC 48 kHz, 7 s,
+  faststart, com/sem limpeza; hashes/arquivos distintos. Chromium 1440×1000: opção marcada, desligamento enviado,
+  saída correspondente visível, zero erros de página. Portas 8796/8797 ocupadas foram preservadas; smoke próprio
+  usou porta efêmera em dados temporários. Sem portas protegidas, banco real, Flow, gasto, start.ps1, merge ou push.
+- Relatório e propostas de encerramento: `entrega-claude/frentes/codex-dev2/resultados/P30-P28-CHIADO-E-CARTAZ/`.
+
 ## U05 — Página inicial O que fazer agora — 11/10/2026 (entregue para revisão, não integrado)
 
 - Ramo `codex/inicio-agora`, base `48072e2` (`claude/integracao-1110b`, INT10), worktree `worktrees/inicio-agora`.

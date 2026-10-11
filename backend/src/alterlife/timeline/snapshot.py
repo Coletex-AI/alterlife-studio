@@ -26,7 +26,7 @@ def _result_rows(conn: sqlite3.Connection, ids: list[str]) -> dict[str, sqlite3.
         return {}
     marks = ",".join("?" for _ in ids)
     rows = conn.execute(
-        f"SELECT id, revision, sha256, status, decided_at, decided_by, review_json FROM generation_results "  # noqa: S608
+        f"SELECT id, revision, sha256, status, decided_at, decided_by, review_json, receipt_json FROM generation_results "  # noqa: S608
         f"WHERE id IN ({marks})",
         ids,
     ).fetchall()
@@ -79,6 +79,11 @@ def assembly_snapshot(
                 "decided_at": row["decided_at"], "decided_by": row["decided_by"], "review_mode": _review_mode(row),
             },
         }  # fmt: skip
+        if row is not None and row["receipt_json"]:
+            receipt = json.loads(row["receipt_json"])
+            block["audio_cleanup_source"] = {
+                "model": receipt.get("model"), "audio_origin": receipt.get("audio_origin")
+            }
         if (
             c.edit is not None
         ):  # montagem fina (R-MF-6): só quando há ajuste aplicado; sem ajuste, o documento de antes

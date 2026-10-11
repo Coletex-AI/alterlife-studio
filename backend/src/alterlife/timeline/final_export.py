@@ -41,6 +41,7 @@ from ..domain.assembly import (
 )
 from ..domain.errors import InvalidOperation, ToolFailed
 from ..domain.jobs import JobView
+from ..exports.audio_cleanup import CLEANUP_FILTER, cleanup_key, speech_cleanup_plan
 from ..exports.ffmpeg import final_size, loudness_key, render_montage, upscaled_results, verify_final
 from ..jobs import service as jobs
 from ..jobs.worker import Step, StepContext
@@ -87,9 +88,9 @@ def _final_path(store: MediaStore, project_id: str, frozen: dict[str, Any]) -> P
     segment = frozen.get("segment")
     if segment:
         first, last = segment["block_positions"][0], segment["block_positions"][-1]
-        name = f"mp4-final-trecho-{first:02d}-{last:02d}-720p-{frozen['snapshot_sha256'][:12]}.mp4"
+        name = f"mp4-final-trecho-{first:02d}-{last:02d}-720p-{frozen['snapshot_sha256'][:12]}-{frozen['render_key']}.mp4"
         return _folder(store, project_id) / name
-    return _folder(store, project_id) / f"mp4-final-720p-{frozen['snapshot_sha256'][:12]}.mp4"
+    return _folder(store, project_id) / f"mp4-final-720p-{frozen['snapshot_sha256'][:12]}-{frozen['render_key']}.mp4"
 
 
 def montage_mode(timeline: TimelineView, audio_mode: str) -> str:
@@ -134,11 +135,15 @@ def start_final_export(
         kind=KIND_RENDER_FINAL,
         project_id=project_id,
         input_revision=None,
-        idempotency_key=f"final:{project_id}:{snapshot}:{PROFILE}:{mode}:{loudness_key(request.normalize_audio)}",
+        idempotency_key=(
+            f"final:{project_id}:{snapshot}:{PROFILE}:{mode}:{loudness_key(request.normalize_audio)}"
+            f":{cleanup_key(request.clean_veo_audio)}"
+        ),
         params={
             "project_id": project_id, "snapshot_sha256": snapshot, "audio_mode": mode, "profile": PROFILE,
             "final_id": eligibility.final_id, "actor": actor, "actor_kind": "agent" if actor_kind == "agent" else "human",
             "normalize_audio": request.normalize_audio,
+            "clean_veo_audio": request.clean_veo_audio,
         },
     )  # fmt: skip
     return PreviewStarted(job_id=job.id, reused=not created)
@@ -273,6 +278,7 @@ def final_steps(db: Database, store: MediaStore, settings: Settings, job: JobVie
     snapshot = job.params["snapshot_sha256"]
     audio_mode = job.params.get("audio_mode") or "original"
     normalize_audio = job.params.get("normalize_audio", True)
+    clean_veo_audio = job.params.get("clean_veo_audio", True)
     segment_final_id = job.params.get("segment_final_id")  # F2-20: MP4 do final de um trecho
 
     def prepare(ctx: StepContext) -> dict[str, Any]:
@@ -318,6 +324,11 @@ def final_steps(db: Database, store: MediaStore, settings: Settings, job: JobVie
         files = clip_files(db, store, view)
         frozen_files = approved_files(files, doc)  # F2-I1: antes de congelar, o arquivo aprovado (mesmo hash)
         with db.read() as conn:
+            cleanup = (
+                speech_cleanup_plan(conn, view, montage_mode(view, audio_mode),
+                                    speech_offset_us=segment["start_us"] if segment else 0)
+                if clean_veo_audio else {}
+            )
             marks = ",".join("?" for _ in files) or "''"
             dims = {
                 r["id"]: (r["width"], r["height"])
@@ -358,6 +369,9 @@ def final_steps(db: Database, store: MediaStore, settings: Settings, job: JobVie
             "audio_mode": audio_mode,
             "profile": PROFILE,
             "size": list(size),
+            "speech_cleanup": cleanup,
+            "clean_veo_audio": clean_veo_audio,
+            "render_key": f"{loudness_key(normalize_audio)}-{cleanup_key(clean_veo_audio)}",
             "upscaled": upscaled_results(dims, size),
             "provisional_blocks": provisional_blocks(doc),
             "decisions": sorted(d for b in doc["blocks"] for d in b["decisions"]),
@@ -413,6 +427,7 @@ def final_steps(db: Database, store: MediaStore, settings: Settings, job: JobVie
                 cancel=ctx.cancelled, audio_mode=montage_mode(timeline, frozen["audio_mode"]), profile="final",
                 on_progress=report, source_offset_us=frozen.get("source_offset_us") or 0,
                 silence_after_us=frozen.get("silence_after_us"), normalize_audio=normalize_audio,
+                speech_cleanup=frozen["speech_cleanup"],
             )  # fmt: skip
             changed = _files_changed(frozen)
             if changed:
@@ -522,6 +537,11 @@ def final_steps(db: Database, store: MediaStore, settings: Settings, job: JobVie
             "final_id": frozen.get("final_id"),
             "checks": check,
             "loudness": rendered.get("loudness"),
+            "audio_cleanup": {
+                "requested": frozen["clean_veo_audio"], "filter": CLEANUP_FILTER,
+                "speech_intervals_us": frozen["speech_cleanup"],
+                "scope": "falas pelo roteiro; modelo e origem do áudio confirmados no recibo",
+            },
             "changed_during_render": changed,
             "warnings": [REDONE_NOTE] if rendered.get("redone") else [],
         }

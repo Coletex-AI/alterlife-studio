@@ -796,10 +796,11 @@ export const api = {
     request<ClipEditCheck>("POST", `/api/projects/${enc(projectId)}/timeline/blocks/${enc(blockId)}/edit/check`, proposal),
   editTimelineClip: (projectId: string, blockId: string, body: ClipEditBody) =>
     request<TimelineView>("POST", `/api/projects/${enc(projectId)}/timeline/blocks/${enc(blockId)}/edit`, body),
-  startFinalExport: (projectId: string, snapshotSha: string, audioMode?: PreviewAudioMode) =>
+  startFinalExport: (projectId: string, snapshotSha: string, audioMode?: PreviewAudioMode, cleanVeoAudio = true) =>
     request<{ job_id: string; reused: boolean }>("POST", `/api/projects/${enc(projectId)}/assembly/final-mp4`, {
       expected_snapshot_sha256: snapshotSha,
       ...(audioMode ? { audio_mode: audioMode } : {}),
+      clean_veo_audio: cleanVeoAudio,
     }),
   checkSegmentFinal: (projectId: string, body: SegmentFinalRequest) =>
     request<SegmentFinalCheck>("POST", `/api/projects/${enc(projectId)}/assembly/segment-final/check`, body),
@@ -807,10 +808,11 @@ export const api = {
     projectId: string,
     body: SegmentFinalRequest & { expected_timeline_sha256: string; acknowledged_silenced_speech: string[]; note?: string },
   ) => request<AssemblyOutput>("POST", `/api/projects/${enc(projectId)}/assembly/segment-final`, body),
-  startSegmentFinalExport: (projectId: string, finalId: string, snapshotSha: string) =>
+  startSegmentFinalExport: (projectId: string, finalId: string, snapshotSha: string, cleanVeoAudio = true) =>
     request<{ job_id: string; reused: boolean }>("POST", `/api/projects/${enc(projectId)}/assembly/segment-final-mp4`, {
       final_id: finalId,
       expected_snapshot_sha256: snapshotSha,
+      clean_veo_audio: cleanVeoAudio,
     }),
   remeasureSound: (resultId: string) =>
     request<{ status: SoundMeasureStatus; end_us: number | null; label: string }>("POST", `/api/flow-results/${enc(resultId)}/measure-sound`),

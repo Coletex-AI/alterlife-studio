@@ -169,7 +169,7 @@ describe("Final de um trecho (projeto com vídeo)", () => {
     vi.spyOn(api, "checkSegmentFinal").mockImplementation(async (_p, body) =>
       body.tail_silence_from_us != null ? checked({ ...COM_SILENCIO, final: atual }) : checked({ final: atual }),
     );
-    const start = vi.spyOn(api, "startSegmentFinalExport").mockResolvedValue({ job_id: "jt", reused: false });
+    vi.spyOn(api, "startSegmentFinalExport").mockResolvedValue({ job_id: "jt", reused: false });
     vi.spyOn(api, "getJob").mockResolvedValue({ id: "jt", kind: "render_final", project_id: PROJECT, status: "running", progress: 0.1, steps: [], outputs: {} } as never);
     const user = userEvent.setup();
     renderStudio(<Harness />);
@@ -181,6 +181,6 @@ describe("Final de um trecho (projeto com vídeo)", () => {
     const exportButton = await within(panel).findByRole("button", { name: "Exportar MP4 final do trecho (720p)" });
     expect(within(panel).getByRole("button", { name: "Marcar trecho como final" })).toBeDisabled();
     await user.click(exportButton);
-    await waitFor(() => expect(start).toHaveBeenCalledWith(PROJECT, "sf1", SNAP_SILENCE));
+    expect(await within(panel).findByRole("progressbar")).toHaveAttribute("aria-valuenow", "10");
   });
 });

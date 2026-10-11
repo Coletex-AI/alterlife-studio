@@ -39,6 +39,7 @@ from typing import Any, Literal
 from ..domain.assembly import USABLE_STATUSES, TimelineView
 from ..domain.errors import ToolFailed
 from ..jobs.process import run_process
+from .audio_cleanup import speech_cleanup_graph
 
 FPS = 30
 MAX_HEIGHT = 960
@@ -144,6 +145,7 @@ def montage_args(
     audio_filter: str | None = None,
     audio_only: bool = False,
     audio_file: Path | None = None,
+    speech_cleanup: dict[str, list[list[int]]] | None = None,
 ) -> list[str]:
     """Argumentos do FFmpeg (sem shell). ``clip_files``: arquivo de cada resultado usado, pelo id.
 
@@ -220,11 +222,21 @@ def montage_args(
                 )
                 # Ganho do ajuste: só quando tem efeito (áudio preservado) e é diferente de 0 dB.
                 gain = f",volume={clip.gain_db:.1f}dB" if clip.gain_applied and clip.gain_db else ""
-                audio_chains.append(
-                    f"[{index}:a:0]{trim},asetpts=PTS-STARTPTS,aresample=48000,"
-                    f"aformat=channel_layouts=stereo{gain},adelay=delays={delay}:all=1[g{index}]"
-                )
-                chains.append(audio_chains[-1])
+                spans = (speech_cleanup or {}).get(clip.result_id or "")
+                base = f"[{index}:a:0]{trim},asetpts=PTS-STARTPTS,aresample=48000,aformat=channel_layouts=stereo"
+                if spans:
+                    raw = f"[raw{index}]"
+                    audio_chains.append(f"{base}{raw}")
+                    cleanup_chains, cleaned = speech_cleanup_graph(
+                        raw, spans, clip.source_out_us - clip.source_in_us, f"dn{index}"
+                    )
+                    audio_chains.extend(cleanup_chains)
+                    base = cleaned
+                    suffix = f"anull{gain},adelay=delays={delay}:all=1[g{index}]"
+                else:
+                    suffix = f"{gain},adelay=delays={delay}:all=1[g{index}]"
+                audio_chains.append(f"{base}{suffix}")
+                chains.extend(audio_chains[-(len(cleanup_chains) + 2):] if spans else audio_chains[-1:])
                 generated_audio.append(f"[g{index}]")
         join = clip.continues_from
         dissolves.append(
@@ -444,6 +456,7 @@ def render_montage(
     silence_after_us: int | None = None,
     on_progress: Callable[[float], None] | None = None,
     normalize_audio: bool = True,
+    speech_cleanup: dict[str, list[list[int]]] | None = None,
 ) -> dict[str, Any]:
     """Monta o arquivo e devolve o registro do volume (``loudness``): alvo, se foi aplicado (e por quê, se não),
     modo do ``loudnorm``, limitador usado e medidas antes (1ª passada, mistura) e depois (``ebur128`` no arquivo).
@@ -460,7 +473,8 @@ def render_montage(
         "note": None, "before": None, "after": None, "on_target": False,
     }  # fmt: skip
     sound = dict(
-        audio_mode=audio_mode, source_offset_us=source_offset_us, profile=profile, silence_after_us=silence_after_us
+        audio_mode=audio_mode, source_offset_us=source_offset_us, profile=profile, silence_after_us=silence_after_us,
+        speech_cleanup=speech_cleanup,
     )
     audio_file = out.with_name(out.name + ".som.m4a")
     audio_file.unlink(missing_ok=True)
