@@ -1,5 +1,13 @@
 # STATUS — AlterLife Studio
 
+## A01 — Atendente de pedidos ao agente — 11/10/2026 (entregue para revisão, não integrado)
+
+- Ramo `claude/atendente` sobre `85e490d` (INT9, banco v47), sem migração nem mudança de backend/telas.
+- `scripts/atendente/` atende sozinho os pedidos da F2-43 (ficha e aparência) com o Gemini do pool pelo OMP;
+  `scripts/ligar-atendente.ps1` liga junto da 8799. Detalhes em `docs/MCP.md` (Atendente automático).
+- Testes `backend/tests/test_atendente.py` (modelo simulado, MCP em processo); ensaio 8797/8796 sobre cópia.
+  Evidências: `entrega-claude/frentes/claude-omp2/resultados/A01/`.
+
 ## F2-41 — Tempo por etapa — 11/10/2026 (entregue para revisão, não integrado)
 
 - Ramo `codex/tempo-por-etapa`, worktree `worktrees/tempo-por-etapa`, com merge existente `9dca3c8` de `df705d0`.

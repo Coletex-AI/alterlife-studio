@@ -41,6 +41,16 @@ Ao conectar, consulte `list_agent_requests`: abertos primeiro, depois em andamen
 Só quem pegou pode concluir, com rascunho do alvo posterior ao pedido (revisão monotônica distingue gravações no
 mesmo milissegundo). Pedido de aparência também exige a imagem pedida entre as fontes do rascunho. Nunca aprovar.
 
+**Atendente automático (A01).** `scripts\ligar-atendente.ps1` (chamado pelo script que liga a 8799) deixa
+`scripts/atendente/atendente.py` atendendo esses pedidos sozinho: a cada 30 s lê `GET /api/agent-requests` da
+instância do agente; para cada pedido aberto lê ficha, Biblioteca e imagem por este MCP (stdio), pede os campos ao
+modelo pelo OMP não interativo (padrão `google-antigravity/gemini-3.8-flash`, o pool gratuito; `-Modelo
+anthropic/claude-opus-5-5` como alternativa; o modelo só devolve JSON, sem ferramentas) e, com a proposta validada,
+pega, propõe em rascunho e conclui. Erro antes de pegar deixa o pedido aberto (nova tentativa em 1, 2, 4… até 15 min);
+falha depois de pegar é retomada pelo próprio atendente no ciclo seguinte. Fica preservado o que Coletex escreveu
+(pedido de ficha) e o conceito já proposto (pedido de aparência); voz sem registro vira “sem fala”. Um atendente por
+pasta de dados (trava `logs\atendente.lock`; ligar de novo troca o anterior). Registro: `<dados>\logs\atendente.log`.
+
 ## Ferramentas
 
 | Ferramenta | Faz | Grava? |
