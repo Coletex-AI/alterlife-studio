@@ -102,10 +102,14 @@ que o usuário revisa na interface do estúdio.
 - Separe observação (o que se vê/ouve) de inferência (narrative_inference) e registre dúvidas em
   uncertainty_notes.
 - Sons anotados (riso, música...) são separados das falas: não os escreva dentro do texto das falas.
-- Montagem: get_assembly só lê (linha do tempo, medições, decisões, cortes e volume por cena, snapshot e saídas).
-  check_clip_edit confere um corte/volume proposto sem gravar (mede o trecho; riscos e impressão da proposta).
-  Decidir por bloco, gravar ou desfazer corte/volume, marcar final e exportar ficam na interface ou na instância de
-  agente do estúdio (REST, actor_kind = agent); aqui não há ferramenta para isso.
+- Montagem: get_assembly lê estado, cortes/volume, conflitos, snapshot e saídas. check_clip_edit confere sem gravar.
+  propose_assembly_block e propose_clip_edit registram escolhas editoriais como agente, pelos serviços REST.
+  start_assembly_preview pede prévia local; start_assembly_final_mp4 exporta só após marcação final HUMANA atual.
+  Não há ferramenta para marcar final. get_job acompanha; get_assembly devolve saídas e validade.
+- Resultados do Flow: list_flow_results lê projeto/cena/fila exata; get_flow_result_frame entrega imagem/quadro
+  local com proveniência e referências de identidade. propose_flow_result_review exige quadros recebidos nesta
+  sessão e grava só parecer aceitar/refazer: nunca aprova, rejeita ou envia. create_flow_package e
+  create_flow_asset_package montam ZIPs locais pelos serviços REST; fila/início/gasto continuam fora do MCP.
 - Ficha dramática: leia get_character_profiles e envie em sources_read as current_sources como vieram (revisão,
   estado e decisão). Se uma fonte mudar antes de gravar, mesmo só de estado, nada é gravado: releia e proponha.
 - Edição profissional (MP4 para o TikTok, a partir do MP4 final): get_edit_plan e get_edit_draft leem;
@@ -698,7 +702,7 @@ def build_server(
             ),
         }
 
-    # ------------------------------------------------------------------ montagem (Fase 2; só leitura)
+    # ------------------------------------------------------------------ leitura da montagem
 
     @server.tool(
         title="Ler montagem",
@@ -720,11 +724,9 @@ def build_server(
             "timeline": _dump(timeline),
             "export": _dump(eligibility),
             "limits": (
-                "Este MCP não renderiza a montagem, não decide e não marca final. Decidir por bloco, gravar ou desfazer "
-                "corte e volume por cena, marcar final (do projeto ou de um trecho), exportar o MP4 final e medir de novo "
-                "exigem a "
-                "interface ou a instância de agente do estúdio (REST, actor_kind = agent); check_clip_edit e "
-                "check_segment só conferem."
+                "Escolhas editoriais e render local são disponíveis pelo MCP. Marcar final é da pessoa na "
+                "Montagem; start_assembly_final_mp4 exige essa marcação humana atual. Não aprova resultados "
+                "nem envia ao Flow."
             ),
             "note": DATA_NOTE,
         }
@@ -775,8 +777,8 @@ def build_server(
             "Obra autoral: confere um corte de entrada/saída (µs, arredondados a quadros de 30 fps) e/ou um ganho (dB, "
             "passos de 0,5, de −24 a +12) para uma cena, SEM GRAVAR. Mede o trecho (pico de amostra — não é true peak "
             "— e som por energia, que não reconhece fala) e devolve limites, teto do ganho para aumento, riscos que "
-            "exigiriam confirmação com nota, avisos e a impressão da proposta. Gravar fica na interface ou na "
-            "instância de agente (REST)."
+            "exigiriam confirmação com nota, avisos e a impressão da proposta. propose_clip_edit grava pelos mesmos "
+            "serviços da interface e da instância de agente (REST)."
         ),
         annotations=READ_ONLY,
     )
@@ -800,9 +802,8 @@ def build_server(
         return {
             "check": _dump(check),
             "limits": (
-                "Só confere: não grava, não renderiza e não aprova. Para gravar, a interface ou a instância de agente "
-                "(REST, actor_kind = agent) mandam o proposal_sha256 desta conferência, com os riscos confirmados e "
-                "nota quando houver."
+                "Só confere: não grava, não renderiza e não aprova. propose_clip_edit manda o proposal_sha256 "
+                "desta conferência, com os riscos confirmados e nota quando houver."
             ),
             "note": DATA_NOTE,
         }
@@ -1554,6 +1555,9 @@ def build_server(
     from .agent_requests import register_agent_requests
 
     register_agent_requests(server, db)
+    from .montagem_flow import register_montagem_flow
+
+    register_montagem_flow(server, settings, db, store)
     close_tool_inputs(server)  # por último: fecha também as ferramentas do pacote de personagem
     return server
 
@@ -1580,6 +1584,15 @@ TOOL_NAMES = (
     "get_frame",
     "list_direction_notes",
     "get_assembly",
+    "propose_assembly_block",
+    "propose_clip_edit",
+    "start_assembly_preview",
+    "start_assembly_final_mp4",
+    "list_flow_results",
+    "get_flow_result_frame",
+    "propose_flow_result_review",
+    "create_flow_package",
+    "create_flow_asset_package",
     "check_clip_edit",
     "check_segment",
     "get_scene_routine",

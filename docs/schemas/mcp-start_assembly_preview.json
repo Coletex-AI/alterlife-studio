@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "PreviewRequest": {
+      "additionalProperties": false,
+      "description": "Opções da prévia. Sem corpo: vídeo inteiro com o áudio original (o comportamento de sempre).",
+      "properties": {
+        "audio_mode": {
+          "default": "original",
+          "description": "original: áudio original inteiro + áudio gerado só onde a pessoa liberou. adaptation: nenhum áudio original; entra o áudio de cada vídeo gerado aprovado; bloco sem esse áudio fica em silêncio.",
+          "enum": [
+            "original",
+            "adaptation"
+          ],
+          "title": "Audio Mode",
+          "type": "string"
+        },
+        "block_ids": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 500,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Trecho: blocos vizinhos, sem buraco; omitido = vídeo inteiro.",
+          "title": "Block Ids"
+        },
+        "normalize_audio": {
+          "default": true,
+          "description": "Volume padronizado (F2-23): loudnorm em duas passadas, alvo −14 LUFS, pico verdadeiro ≤ −1,0 dBTP. false = o som sai sem mexer no volume.",
+          "title": "Normalize Audio",
+          "type": "boolean"
+        }
+      },
+      "title": "PreviewRequest",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "project_id": {
+      "title": "Project Id",
+      "type": "string"
+    },
+    "agent": {
+      "description": "Seu nome, ex.: Gemini (operador).",
+      "maxLength": 80,
+      "minLength": 1,
+      "title": "Agent",
+      "type": "string"
+    },
+    "request": {
+      "$ref": "#/$defs/PreviewRequest"
+    }
+  },
+  "required": [
+    "project_id",
+    "agent",
+    "request"
+  ],
+  "title": "start_assembly_previewArguments",
+  "type": "object"
+}

@@ -1,8 +1,4 @@
-"""Fase 2, Tarefa 8: MCP de leitura da montagem e rotas que registram quem fez e o tipo (pessoa ou agente delegado).
-
-O MCP só lê (Contrato 6): linha do tempo, conflitos, medições, decisões, snapshot e saídas com a validade e o rótulo
-de origem. Decidir por bloco, marcar final, exportar e medir de novo exigem a interface ou a instância de agente
-(REST, ``actor_kind = agent``); nenhuma ferramenta MCP faz isso."""
+"""MCP da montagem: leitura, escolhas editoriais e render local; marcação final continua humana."""
 
 from __future__ import annotations
 
@@ -17,7 +13,7 @@ from mcp import Client
 from alterlife.api.app import create_app
 from alterlife.domain.assembly import AUTHORED_AUDIO_LABEL
 from alterlife.jobs import service as jobs
-from alterlife.mcp.server import TOOL_NAMES, build_server
+from alterlife.mcp.server import build_server
 from midia_sintetica import needs_ffmpeg
 from montagem_autoral_apoio import blocos, clipe, decidir_bloco, importar, linha, obra
 from obra_autoral_apoio import cena
@@ -81,22 +77,6 @@ def test_get_assembly_le_linha_do_tempo_medicoes_decisoes_e_saidas_com_rotulos(
     assert all(d["actor_kind"] == "agent" for d in second["decisions"])
     assert timeline["snapshots"]["adaptation"] and timeline["final"]["final_kind"] == "marcacao_nova"
     assert data["export"]["ok"] is True
-    assert "não renderiza" in data["limits"]
-
-
-def test_mcp_nao_tem_ferramenta_que_renderiza_decide_ou_marca_final(agent_settings, db, store) -> None:
-    server = build_server(agent_settings, db=db, store=store)
-
-    async def go():
-        async with Client(server) as mcp:
-            return await mcp.list_tools()
-
-    tools = {t.name: t for t in asyncio.run(go()).tools}
-    assert set(tools) == set(TOOL_NAMES) and "get_assembly" in tools
-    assert tools["get_assembly"].annotations.read_only_hint is True
-    forbidden = ("render", "decide", "final", "export_final", "mp4", "measure", "approve", "mark", "preview")
-    edicao = {"export_review_package", "start_edit_render", "get_edit_render"}  # F2-28: MP4 editado, não a montagem
-    assert [n for n in tools if n not in edicao and any(w in n for w in forbidden)] == []
 
 
 def test_rotas_de_decisao_e_exportacao_registram_quem_e_o_tipo(client, db, store, tmp_path) -> None:

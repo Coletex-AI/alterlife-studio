@@ -31,8 +31,8 @@ Não enviar campos de aprovação nem caminhos externos no plano de edição. Os
 
 O estúdio (a janela do servidor web) não precisa estar aberto para as ferramentas que leem/gravam diretamente
 no banco. **`prepare_new_episode` exige a instância HTTP aberta na porta configurada** (`ALTERLIFE_PORT`):
-CLI, tela e MCP usam a mesma rota `POST /api/episodes/new`. O **MP4 editado** (`start_edit_render`) só põe
-a tarefa na fila, e quem a executa é o estúdio aberto. Logs do MCP vão para stderr; stdout é só do protocolo.
+CLI, tela e MCP usam a mesma rota `POST /api/episodes/new`. Prévias, MP4 final da montagem e **MP4 editado**
+(`start_edit_render`) só põem tarefas na fila: o Estúdio aberto executa. Logs vão para stderr; stdout é do protocolo.
 
 Ao conectar, consulte `list_agent_requests`: abertos primeiro, depois em andamento e encerrados. Use
 `claim_agent_request(request_id, agent)`, leia a Biblioteca (`list_references`) e a ficha; veja imagens com
@@ -78,6 +78,12 @@ depois do pedido (só completa os vazios) e nunca aprova; aprovar continua no pa
 | `get_frame` | A imagem de um frame (ou de uma referência) com a proveniência | não |
 | `list_direction_notes` | Só as instruções que **você confirmou** na aba Direção | não |
 | `get_job`, `list_jobs` | Estado de tarefas (download, análise, transcrição); responde na hora | não |
+| `get_assembly` | Linha do tempo, origem do áudio, decisões/ajustes com autoria e validade, conflitos, snapshots, saídas e elegibilidade do MP4 final | não |
+| `check_clip_edit`, `check_segment` | Conferem corte/volume ou trecho sem gravar | não |
+| `propose_assembly_block` | Escolha editorial por cena com hash esperado; mesmos serviços REST; não aprova resultado nem marca final | sim, decisão editorial do agente |
+| `propose_clip_edit` | Grava ou restaura corte/volume com hash, revisão e riscos conferidos; não marca final | sim, ajuste do agente |
+| `start_assembly_preview` | Solicita prévia MP4 local, inteira ou trecho, com áudio/normalização escolhidos | tarefa no Estúdio |
+| `start_assembly_final_mp4` | Solicita MP4 final local do snapshot atual já marcado final **pela pessoa** | tarefa no Estúdio |
 | `get_episode_timing` | `project_id`: limites por etapa, parcelas comprovadas, lacunas e evidências; união sem somar cenas paralelas | não |
 | `get_episode_timing_average` | Média do tempo observado dos últimos até cinco episódios postados, com amostra e episódios sem intervalo válido | não |
 | `propose_storyboard_patch` | Nova revisão de um bloco **em rascunho** (título, visual, leitura, incertezas) | sim, rascunho |
@@ -111,6 +117,11 @@ depois do pedido (só completa os vazios) e nunca aprova; aprovar continua no pa
 | `propose_person_swap` | Propõe troca no post guiado, com UUID imutável, até 3 influencers aprovados e quem trocar | sim, proposta; **nunca confirma gasto/envia** |
 | `get_flow_turn` | Vez global do Flow: a fila ativa agora (de qualquer projeto) e as que aguardam, com posição, projeto e quem pediu; com `run_id`, a situação e o desfecho da vez dessa fila | não |
 | `list_flow_packages` | Pacotes de cena do Flow, pacotes de imagens da Biblioteca e filas de pacote do projeto (ids para `check_flow_export` e `get_flow_turn(run_id)`) | não |
+| `list_flow_results` | `project_id`, `block_id?`, `run_id?`: vídeos/imagens de cena e imagens da Biblioteca, verificação técnica/audiovisual, propostas e opções das tentativas | não |
+| `get_flow_result_frame` | `result_id`, `time_us?`, `source?`: imagem gerada ou quadro de vídeo local, com proveniência, hash/revisão e referências | só material temporário de leitura |
+| `propose_flow_result_review` | Parecer aceitar/refazer com revisão esperada e quadros recebidos nesta sessão; nunca muda aprovação nem envia | sim, parecer no histórico |
+| `create_flow_package` | ZIP de cenas pelo mesmo serviço `flow/exports`, com prompts/referências aprovados | arquivo local; sem fila/envio/gasto |
+| `create_flow_asset_package` | ZIP de imagens da Biblioteca pelo mesmo serviço `asset-exports` | arquivo local; sem fila/envio/gasto |
 | `get_episode_pipeline` | Esteira do episódio (mesma vista de `GET /api/projects/{id}/episode`): etapa, o que espera e de quem, decisões, teto e gasto possível | não |
 | `get_publication_queue` | Fila por série, próximo episódio e metas calculadas das leituras manuais | não |
 | `get_publication`, `get_publication_draft` | Ficha/histórico ou sugestão local a partir do plano, título e roteiro | não |
@@ -180,6 +191,47 @@ humana), `revisor` (Claude ou Coletex) ou `pessoa_ou_agente` (só o envio do sim
 O operador usa a caixa para saber o que espera Coletex e **não insiste** nem contorna um item de `pessoa`; `open`
 indica a tela onde a decisão é tomada. `action` (revisão exata), `waits_for` e `blockers` servem aos botões
 Aprovar/Recusar da interface; não são convite para o agente decidir.
+
+## Montagem e resultados locais pelo MCP (M01)
+
+O agente trabalha do roteiro aprovado ao MP4 por MCP, **com os checkpoints humanos preservados**:
+
+1. `get_authored_script`, `list_flow_packages`, `list_flow_results(project_id, block_id?, run_id?)`.
+   `results` são de cena (`source="scene"`); `asset_results`, da Biblioteca (`source="library"`).
+   Com fila, só resultados ligados às **opções daquela tentativa**, não todos do mesmo pacote.
+   `run.items[].attempts[].results` inclui opções ainda não importadas; estas não têm arquivo para conferir.
+2. Receber `get_flow_result_frame(result_id, time_us=0, source="scene")`. Vídeo aceita µs de 0 até antes
+   do fim; imagem só 0. Retorna `ImageContent` e texto JSON com `evidence_id`, resultado/revisão/SHA,
+   instante e SHA do quadro. A extração usa os bytes locais conferidos, não URL nem navegador do Flow.
+   A folha de identidade acompanha imagens de cena; referências da Biblioteca podem ser vistas com
+   `get_frame(asset_id)`, a partir de `list_references`/`get_library_entity`.
+3. `propose_flow_result_review(result_id, agent, source, request)`:
+   `request={expected_revision, recommendation:"accept"|"redo", rationale, frames_viewed:[evidence_id]}`.
+   Na Biblioteca a revisão é `reference_revision`. Evidência de outra sessão/resultado/revisão recusa.
+   O parecer fica no histórico e em `list_flow_results[].proposals`, com `current`; **não altera status,
+   revisão, aprovação, rejeição, substituição nem fila**. Refazer aqui significa recomendar, nunca gerar.
+   A pessoa decide o uso do resultado no Estúdio.
+4. `get_assembly`; `propose_assembly_block(project_id, block_id, agent, request)` usa
+   `{kind, expected_timeline_sha256, value_us?, note?}` (freeze, preto, som não é fala após X, fala conferida).
+   Para corte/volume: `check_clip_edit` devolve `check`; `propose_clip_edit(..., request)` usa o mesmo contrato
+   REST `ClipEditIn`: impressão da proposta, hash da montagem, `base_edit_id`, riscos e nota.
+   `action:"restore"` desfaz pelo mesmo serviço. Escolhas registram `actor_kind="agent"`.
+5. `start_assembly_preview(project_id, agent, request={audio_mode, block_ids?, normalize_audio?})`;
+   na obra autoral use `audio_mode:"adaptation"`. `get_job(job_id)` acompanha;
+   `get_assembly` devolve `outputs` com nome do arquivo, SHA, validade e medidas.
+6. **Pessoa marca final na Montagem**, após rever a prévia e confirmar as emendas. Não há ferramenta MCP
+   para marcar final. Então `start_assembly_final_mp4(project_id, agent,
+   request={expected_snapshot_sha256, audio_mode?, normalize_audio?})`.
+   Sem marcação humana atual, com bloqueios ou snapshot desatualizado, nada é exportado.
+   Acompanhe `get_job` e releia `get_assembly`; arquivo disponível pela rota local
+   `GET /api/assembly-outputs/{output_id}/file`. Aprovação para publicação continua humana.
+
+Pacotes também são locais: `create_flow_package(project_id, agent, request)` aceita `FlowExportCreate`
+(cenas, imagem/quadro ou vídeo em Frames/Elementos); `create_flow_asset_package` aceita `AssetExportCreate`
+(`art_direction`, `items`, exigências opcionais). Mesmas validações e ZIPs da REST; **nenhuma fila é criada
+ou iniciada**. Os nove schemas `mcp-*.json` destas ferramentas são exportados por
+`python -m alterlife.mcp.export_schemas`. Os planos históricos de montagem somente-leitura registram
+a regra anterior a M01, não o contrato atual.
 
 Regras que o servidor aplica (não dependem do agente obedecer):
 

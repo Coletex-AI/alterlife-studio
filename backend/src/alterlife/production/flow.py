@@ -37,6 +37,7 @@ from ..domain.production import (
     ResultAssign,
     ResultDecision,
     ResultImported,
+    ResultReviewProposal,
     SkippedBlock,
 )
 from ..domain.timecode import format_seconds_ptbr
@@ -1261,6 +1262,66 @@ def get_result(db: Database, result_id: str) -> GenerationResultView:
     with db.read() as conn:
         row = _row(conn, result_id)
         return _result_view(conn, row, _positions(conn, row["project_id"]))
+
+
+def _review_result(conn: sqlite3.Connection, result_id: str, source: str) -> dict[str, Any]:
+    if source == "scene":
+        return dict(_row(conn, result_id))
+    if source != "library":
+        raise InvalidOperation("Origem de resultado inválida.", code="invalid_source")
+    row = conn.execute(
+        "SELECT r.project_id, a.sha256, lr.revision FROM asset_results r "
+        "LEFT JOIN library_references lr ON lr.id = r.reference_id JOIN assets a ON a.id = r.asset_id WHERE r.id = ?",
+        (result_id,),
+    ).fetchone()
+    if row is None:
+        raise NotFound("Resultado da Biblioteca não encontrado.", result_id=result_id)
+    return dict(row)
+
+
+def propose_result_review(
+    db: Database, result_id: str, data: ResultReviewProposal, actor: str, evidence: list[dict[str, Any]],
+    *, source: str = "scene",
+) -> dict[str, Any]:
+    """Parecer imutável no histórico; nunca altera status/revisão, aprovação ou fila."""
+    with db.transaction() as conn:
+        row = _review_result(conn, result_id, source)
+        if row["revision"] != data.expected_revision:
+            raise RevisionConflict("O resultado mudou; releia antes de propor.", current_revision=row["revision"])
+        if not evidence or any(
+            e["result_id"] != result_id or e.get("source") != source or e["result_revision"] != row["revision"]
+            or e["result_sha256"] != row["sha256"] for e in evidence
+        ):
+            raise InvalidOperation("Os quadros recebidos não são da revisão atual.", code="stale_evidence")
+        now = utc_now()
+        proposal = {
+            "result_id": result_id, "result_revision": row["revision"], "result_sha256": row["sha256"],
+            "source": source,
+            "recommendation": data.recommendation, "rationale": data.rationale,
+            "frames_viewed": evidence, "actor": actor, "actor_kind": "agent", "created_at": now,
+        }
+        record_history(
+            conn, row["project_id"], "generation_result_review_proposed",
+            f"Parecer do agente: {'aceitar' if data.recommendation == 'accept' else 'refazer'}; sem decisão ou envio.",
+            actor, subject_type="generation_result" if source == "scene" else "asset_result",
+            subject_id=result_id, subject_revision=row["revision"],
+            details=proposal, now=now,
+        )
+    return {**proposal, "note": "Só proposta: a pessoa decide. Nada aprovado, rejeitado ou enviado."}
+
+
+def result_review_proposals(db: Database, result_id: str, *, source: str = "scene") -> list[dict[str, Any]]:
+    with db.read() as conn:
+        result = _review_result(conn, result_id, source)
+        rows = conn.execute(
+            "SELECT details_json FROM history WHERE subject_id = ? "
+            "AND event_kind = 'generation_result_review_proposed' ORDER BY id DESC", (result_id,),
+        ).fetchall()
+    return [
+        {**(p := json.loads(r["details_json"])),
+         "current": p["result_revision"] == result["revision"] and p["result_sha256"] == result["sha256"]}
+        for r in rows
+    ]
 
 
 def _video_type(data: bytes) -> tuple[str, str] | None:

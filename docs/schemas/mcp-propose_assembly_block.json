@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "BlockDecisionIn": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "fill_freeze",
+            "fill_black",
+            "not_speech_after",
+            "speech_checked"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "value_us": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Só em not_speech_after: µs relativos ao início do clipe (0 a duração do clipe).",
+          "title": "Value Us"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Note"
+        },
+        "expected_timeline_sha256": {
+          "maxLength": 64,
+          "minLength": 64,
+          "title": "Expected Timeline Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "expected_timeline_sha256"
+      ],
+      "title": "BlockDecisionIn",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "project_id": {
+      "title": "Project Id",
+      "type": "string"
+    },
+    "block_id": {
+      "title": "Block Id",
+      "type": "string"
+    },
+    "agent": {
+      "description": "Seu nome, ex.: Gemini (operador).",
+      "maxLength": 80,
+      "minLength": 1,
+      "title": "Agent",
+      "type": "string"
+    },
+    "request": {
+      "$ref": "#/$defs/BlockDecisionIn"
+    }
+  },
+  "required": [
+    "project_id",
+    "block_id",
+    "agent",
+    "request"
+  ],
+  "title": "propose_assembly_blockArguments",
+  "type": "object"
+}
