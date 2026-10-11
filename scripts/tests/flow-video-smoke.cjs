@@ -36,6 +36,8 @@ function load(name, endName, deps) {
       const action = await chamar('/api/ponte/trocas/proxima', { json: {} });
       if (action.task) {
         current = action.task;
+        // A duração indicada pelo Flow é a do MP4-fonte do trecho, não uma opção ajustável.
+        s.sourceDuration = current.duration_s;
         await executarTroca(action, { aba: { id: 1 }, projeto: '11111111-2222-3333-4444-555555555555' });
       }
       const r = await fetch(config.url + `/api/influencer-swaps/${config.request_id}`);

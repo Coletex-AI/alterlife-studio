@@ -125,8 +125,9 @@ sem input, a confirmação do arquivo escolhido é humana, não inferida dos MB 
   Confirma cada mídia pelo **tipo do chip e id**: vídeo também tem miniatura `img` `/image/<id>`; a tela pode mostrar
   imagens antes do vídeo. O recibo conserva a ordem lógica do pacote, não a posição visual.
   Do 2º trecho em diante, acrescenta o quadro de continuidade escolhido pelo Estúdio no resultado anterior.
-  Escolha/leitura de modelo, 720p, duração exata e ×1 reutilizam `direto.js`; nenhuma configuração paralela.
-  Preserva o formato existente e cola o prompt literalmente; opção de duração ausente bloqueia, sem arredondar.
+  Escolha/leitura de modelo, 720p e ×1 reutilizam `direto.js`; nenhuma configuração paralela.
+  Na edição, duração vem **somente do gatilho**, conferida contra o pacote; ausente ou diferente bloqueia,
+  sem procurar opção de duração, ajustar ou arredondar. Preserva o formato e cola o prompt literalmente.
   Na retomada 1, o prompt mantém campos da ficha em português e pontuação original; a diretiva genérica de roupa/corpo
   não acrescenta listras/ombros. Banco aceita **Referência de terceiro** em post/troca, com link/autor/data em Origem,
   sem aviso/confirmação extra de direitos; confirmação humana de **gasto** continua obrigatória.
@@ -135,9 +136,12 @@ sem input, a confirmação do arquivo escolhido é humana, não inferida dos MB 
   Créditos registrados são o valor **indicado na caixa do Flow**, não auditoria de saldo/débito.
 - Direitos de imagem **e vídeo**: no `flow-upload-consent-dialog`, prefere **“Concordo, não mostrar essa mensagem
   de novo”**; se não existir, **“Concordo”**. Nunca Cancelar. Botão indisponível ou janela persistente mantém espera humana.
-- `FLOW_VIDEO_EDIT_SELECTORS`: compositor, tipos de anexo, adicionar, gerar e consentimento conferidos nos JSONs
-  `inspecao-20261010-192935-f48060` e `-193137-339105`. **Menu e automação não conferidos**:
-  durações disponíveis (sobretudo restos/fracionários), custo, histórico e download ainda exigem conferência humana.
+- `FLOW_VIDEO_EDIT_SELECTORS`: compositor/anexos/consentimento conferidos nos JSONs de 10/10.
+  Menu e lista conferidos em `inspecao-20261011-011235-be1621` e `-021951-2b62f5`: toggles
+  `button[role=radio][aria-checked]` dentro de `mat-button-toggle`, família **Omni 1.1 Flash**,
+  720p, ×1, duração **10 s no gatilho**, custo **20 créditos** no link próprio; sem grupo de duração.
+  Classe `mat-button-toggle-checked` e `aria-pressed` também são reconhecidas.
+  Automação, histórico/download e durações restantes/fracionárias ainda não exercitados no Flow real.
   Ausência, ambiguidade ou diferença de prompt/anexos/custo impede envio, sem retry.
 - **Inspecionar continua passivo**: observa a rede por 10 s e só então lê DOM e captura. A pessoa pode reabrir
   um menu nesse intervalo: clicar no painel o fecha. Registra a caixa normal, anexos tipados, botão de adicionar
@@ -147,8 +151,9 @@ sem input, a confirmação do arquivo escolhido é humana, não inferida dos MB 
   A concessão/captura no Edge real ainda precisa ser conferida; erro continua registrado, sem pedir permissão ampla.
 - **Ler configurações do Flow (não envia)** é uma leitura **ativa limitada**, separada de Inspecionar:
   abre o gatilho e, se existir, a lista de modelos usando **`AL_DIR_SETTINGS` fresco**, o mesmo leitor do envio.
-  Registra texto/papel/`aria-checked`/`aria-selected`/`aria-pressed` de cada opção, estrutura plana dos nós
-  do custo (índice/pai/filhos) e conclusão de `lerConfiguracoes`. Fecha **somente com Escape**.
+  Registra texto interno do botão da família e lista de modelos, papéis/estados/classes de cada opção,
+  estrutura plana dos nós do custo (índice/pai/filhos) e conclusão de `lerConfiguracoes`.
+  Fecha com **Escape, fundo ou próprio gatilho**, conferindo menu e lista fechados; só então indica leitura completa.
   Salva no contrato existente `/api/ponte/inspecoes`, em `relatorio.configuracoes_flow`; falhas também ficam registradas.
   Não clica em opção, em direitos ou em Gerar; não modifica prompt/anexos. Bloqueado enquanto a fila trabalha.
   O aviso histórico externo do arquivo do Estúdio descreve inspeção passiva; nesta leitura, as ações autorizadas
@@ -170,7 +175,10 @@ Na raiz, com dependências backend/frontend e FFmpeg com libx264 no PATH:
 - `node --test scripts/tests/flow-video-edit.test.cjs`: Flow JSDOM, uploads sequenciais, prompt intacto,
   crédito lido sem concatenar ×2/20, recusa de prompt/anexo divergente e inspeção sem cliques.
 - `node --test scripts/tests/flow-settings-inspection.test.cjs`: leitura automática, opções/estados/nós do custo,
-  fechamento com Escape, preservação de comando/anexos, ausência de escolha/envio e salvamento do diagnóstico.
+  fechamento/preservação de comando/anexos, ausência de escolha/envio e salvamento do diagnóstico.
+- `node --test scripts/tests/flow-settings-real.test.cjs`: DOM do menu real, estados checked/classe/pressed,
+  Omni completo até antes do clique, duração pelo gatilho (inclusive fracionária), divergência bloqueada,
+  modelo/custo frescos e Escape sem efeito com fechamento por fundo/gatilho ou leitura incompleta.
 - No backend, `python -m pytest tests/test_flow_omni.py tests/test_trocar_pessoa.py -q`.
   `F237_KIT=<pasta kit-teste-jonny>` habilita o teste opcional que **só corta/prepara pacote** com os inputs reais.
 - `backend\.venv\Scripts\python scripts\smoke-flow-omni.py --portrait <retrato de teste local> --report <pasta>`:

@@ -1087,8 +1087,9 @@ Na pausa de gerações/gasto, use **somente simulado**: chave ou confirmação d
   Detector é heurístico: não certifica identidade, pessoa correta em multidão, perfil/oclusão ou fidelidade artística.
 - Extensão vinculada, mesma vez global: pacotes e trocas não enviam concorrentemente. Na **caixa normal**,
   sobe MP4 e depois **uma imagem por vez**, pelo caminho existente **Adicionar elementos → Enviar mídia**.
-  Confirma tipo/id de cada anexo, não a posição: imagens podem aparecer antes do vídeo; miniatura de vídeo é `img`.
-  Reutiliza `direto.js` para Omni/720p/duração/×1, preserva o formato e cola exatamente o texto do pacote.
+  Confirma tipo/id de cada anexo, não a posição: a inspeção de 11/10 mostra vídeo primeiro; a tela pode reordená-los.
+  Reutiliza `direto.js` para Omni/720p/×1; duração lida do gatilho deve coincidir com o pacote.
+  Não procura nem seleciona opção de duração no menu de edição. Preserva o formato e cola exatamente o texto do pacote.
   No diálogo de direitos do Flow, prefere **Concordo, não mostrar essa mensagem de novo**; senão **Concordo**; nunca Cancelar.
   `sending` persistido **antes** do clique único: retomada só verifica, mesmo sem recibo.
   Recusa de política é estado de trecho **refused**, pedido **falhou**, sem retry automático ou liberação de reserva.
@@ -1098,17 +1099,20 @@ Na pausa de gerações/gasto, use **somente simulado**: chave ou confirmação d
   do MP4 e costura com FFmpeg.
   `seams.json` e cartão mostram emendas (10 s, 20 s…); são **cortes secos**, não promessa de costura invisível.
   Áudio final é o da fonte escolhida, quando solicitado. Resultado permanece **candidato**.
-- Compositor/anexos/consentimento ajustados às inspeções reais feitas **por Coletex** em 10/10, sem abrir Flow nesta entrega.
-  **Menu e automação ainda não conferidos**: modelo, durações restantes/fracionárias, ×1, custo indicado,
-  histórico e download. Duração ausente bloqueia; não inventa/seleciona outro tempo.
+- Compositor/anexos/consentimento e menu/lista conferidos nas inspeções de 10–11/10 feitas **por Coletex**,
+  sem abrir Flow nesta entrega. Leitura real da .35: Vídeo, Elementos, 9:16, ×1, Omni 1.1 Flash,
+  720p, 10 s pelo gatilho e 20 créditos no link próprio; toggles `button[role=radio][aria-checked]`.
+  **Automação ainda não conferida no Flow real**, incluindo restos/fracionários, histórico e download.
+  Duração do gatilho ausente/diferente bloqueia; nunca ajusta ou arredonda.
   [Leitura para Coletex, em cinco passos](../extensao/LEIA-ME.md#coletex-inspeção-de-edição-depois-da-revisão-de-claude-5-passos):
   no painel, **Ler configurações do Flow (não envia)** abre gatilho/lista de modelos pelo leitor fresco
-  `AL_DIR_SETTINGS`, registra opções/papéis/estados, estrutura dos nós do custo e conclusão, e fecha com Escape.
+  `AL_DIR_SETTINGS`, registra texto interno da família/lista, opções/papéis/estados/classes, nós do custo e conclusão.
+  Fecha com Escape, clique no fundo ou próprio gatilho; leitura completa exige conferir menu e lista fechados.
   JSON em `relatorio.configuracoes_flow`, no destino existente de inspeções; erro também é salvo.
   Não escolhe opções, não aceita direitos, não toca no prompt/anexos nem envia; fila deve estar parada.
   **Inspecionar** permanece passivo, com captura vinculada à aba Flow ativa; mudança de aba descarta o PNG.
-  Verificação da .35: simulador JSDOM e HTTP/SQLite/inspeções temporários, sem navegador, banco real ou créditos.
-  **Somente extensão .35, testes e documentação; backend/migração inalterados.**
+  Verificação r4: 73 testes da extensão e smoke Omni/painel em JSDOM; nenhum clique de geração no smoke.
+  Sem prova visual no Edge/Flow real. Manifesto permanece .35; backend/migração inalterados.
 
 ### Área Influencers (T40)
 

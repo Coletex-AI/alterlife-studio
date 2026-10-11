@@ -7,15 +7,18 @@ const ROOT = path.resolve(__dirname, '../..');
 const worker = fs.readFileSync(path.join(ROOT, 'extensao/alterlife-flow/background/service-worker.js'), 'utf8');
 const captureSource = worker.slice(worker.indexOf('function armarCapturaDeArquivo('), worker.indexOf('function lerEstadoDoEditor('));
 
+const realSettings = fs.readFileSync(path.join(__dirname, 'flow-settings-real-fragment.html'), 'utf8');
 function surface({ sourceBytes = Buffer.from('video'), referenceBytes = Buffer.from('image'), refuse = false,
   mutatePrompt = false, consent = 'preferred', rightsOn = ['video', 'image'], acceptGeneration = true,
-  durations = [3, 8, 10], modelSelector = true, keepMenus = false } = {}) {
+  durations = [3, 8, 10], modelSelector = true, keepMenus = false, realMenu = false,
+  sourceDuration = 10, initialSettings = {}, toggleState = 'checked', closeFallback = false, closeVia = 'trigger' } = {}) {
   const dom = new JSDOM('<body></body>', { url: 'https://flow.google.com/project/11111111-2222-3333-4444-555555555555', runScripts: 'outside-only', pretendToBeVisual: true });
   const w = dom.window;
   const listeners = [], uploads = [], generated = [], rightsClicks = [], optionClicks = [];
   let uploadActive = false, sequence = 0, sourceId, referenceIds = [], consentDismissed = false;
-  // Menu não capturado: opções deliberadamente SIMULADAS, persistentes entre abertura e leitura final.
-  const config = { model: 'Veo 3.1 Lite', resolution: '1080p', duration: 8, count: 2 };
+  // Menu/lista reconstruídos dos recortes públicos das inspeções; eventos e menu legado são simulados.
+  const config = { model: realMenu ? 'Omni 1.1 Flash' : 'Veo 3.1 Lite',
+    resolution: realMenu ? '720p' : '1080p', duration: realMenu ? sourceDuration : 8, count: realMenu ? 1 : 2, ...initialSettings };
   const uuid = () => `aaaaaaaa-bbbb-cccc-dddd-${String(++sequence).padStart(12, '0')}`;
   const rect = () => ({ x: 0, y: 0, left: 0, top: 0, width: 100, height: 50, right: 100, bottom: 50 });
   w.HTMLElement.prototype.getBoundingClientRect = rect;
@@ -53,7 +56,11 @@ function surface({ sourceBytes = Buffer.from('video'), referenceBytes = Buffer.f
     const img = w.document.createElement(record.midias[0].tag);
     img.src = record.midias[0].src.replace(/[^/]+$/, id);
     img.alt = type === 'video' ? 'Imagem do elemento de vídeo' : 'Imagem do elemento';
-    loaded(img); control.append(img); el.append(control); wrapper.append(el); return wrapper;
+    loaded(img); control.append(img);
+    if (realMenu && type === 'video') {
+      const icon = w.document.createElement('mat-icon'); icon.textContent = 'videocam'; control.append(icon);
+    }
+    el.append(control); wrapper.append(el); return wrapper;
   }
   function rights(type, finish) {
     if (!consent || consentDismissed || !rightsOn.includes(type)) return finish();
@@ -90,10 +97,11 @@ function surface({ sourceBytes = Buffer.from('video'), referenceBytes = Buffer.f
         uploads.push({ name: file.name, count: input.files.length, type });
         rights(type, () => setTimeout(() => {
           const id = uuid();
-          if (type === 'video') sourceId = id; else referenceIds.push(id);
+          if (type === 'video') { sourceId = id; config.duration = api.sourceDuration; api.refreshSettings(); }
+          else referenceIds.push(id);
           const bar = w.document.querySelector('flow-ingredient-bar > div');
-          // Como na inspeção: imagens antes do vídeo, independentemente da ordem da subida.
-          bar.insertBefore(chip(id, type), type === 'image' ? bar.querySelector('flow-video-ingredient-chip')?.parentElement || null : null);
+          // Primeiras inspeções agrupavam imagens antes; a quarta mostra vídeo primeiro. Exercitar ambos.
+          bar.insertBefore(chip(id, type), !realMenu && type === 'image' ? bar.querySelector('flow-video-ingredient-chip')?.parentElement || null : null);
           uploadActive = false; input.remove();
         }, 5));
       });
@@ -101,13 +109,73 @@ function surface({ sourceBytes = Buffer.from('video'), referenceBytes = Buffer.f
     });
     w.document.body.append(pane);
   }
+  const label = el => { const copy = el.cloneNode(true); copy.querySelectorAll('mat-icon').forEach(i => i.remove()); return copy.textContent.trim(); };
+  function realMenuContent(overlay, summary) {
+    const template = w.document.createElement('template'); template.innerHTML = realSettings;
+    const content = template.content.querySelector('#cdk-overlay-1');
+    overlay.id = content.id; overlay.append(...content.childNodes);
+    const menu = overlay.querySelector('flow-prompt-box-settings');
+    menu.querySelector('.duration-info').textContent = `Duração com base no elemento · ${config.duration}s`;
+    const values = ['Vídeo', 'Elementos', '9:16', config.resolution, `x${config.count}`];
+    [...menu.querySelectorAll('mat-button-toggle-group')].forEach((group, index) => {
+      const buttons = [...group.querySelectorAll('button')];
+      buttons.forEach(b => b.parentElement.setAttribute('role', 'presentation'));
+      const mark = selected => buttons.forEach(b => {
+        b.parentElement.classList.toggle('mat-button-toggle-checked', toggleState === 'class' && b === selected);
+        if (toggleState === 'pressed') b.setAttribute('aria-pressed', b === selected ? 'true' : 'false');
+        if (toggleState === 'checked') b.setAttribute('aria-checked', b === selected ? 'true' : 'false');
+        else b.removeAttribute('aria-checked');
+      });
+      mark(buttons.find(b => label(b) === values[index]));
+      buttons.forEach(b => b.addEventListener('click', () => {
+        optionClicks.push(label(b)); mark(b);
+        if (index === 3) config.resolution = label(b);
+        if (index === 4) config.count = Number(label(b).slice(1));
+        summary();
+      }));
+    });
+    const family = menu.querySelector('[aria-label="Selecionar família de modelos"]');
+    family.querySelector('span').textContent = config.model;
+    if (!modelSelector) family.remove();
+    family.addEventListener('click', () => {
+      api.modelOpens++;
+      // Papéis e nomes conferidos na leitura .35; classe selected representa a marca observada, sem HTML bruto.
+      const list = w.document.createElement('div'); list.className = 'cdk-overlay-pane';
+      list.innerHTML = '<div role="menu"></div>';
+      for (const name of ['Omni 1.1 Flash', 'Veo 3.1 - Lite', 'Veo 3.1 - Fast', 'Veo 3.1 - Quality']) {
+        const b = w.document.createElement('button'); b.setAttribute('role', 'menuitem'); b.textContent = name;
+        b.classList.toggle('selected', name.replace(' - ', ' ') === config.model);
+        b.addEventListener('click', () => { optionClicks.push(name); config.model = name.replace(' - ', ' '); family.querySelector('span').textContent = name; list.remove(); });
+        list.firstChild.append(b);
+      }
+      w.document.body.append(list);
+    });
+    menu.querySelector('a.credit-cost-link').textContent = `${api.cost} créditos`;
+    if (api.otherCost) menu.querySelector('flow-credit-cost-label > span').append(` ${api.otherCost} créditos`);
+  }
   function settings(trigger) {
     const summary = () => { trigger.textContent = `Vídeo · ${config.resolution} · ${config.duration}s · crop_9_16 · x${config.count}`; };
+    api.refreshSettings = summary;
     summary();
     trigger.addEventListener('click', () => {
       api.menuOpens++;
-      if (w.document.querySelector('.cdk-overlay-pane')) return;
+      if (w.document.querySelector('.cdk-overlay-pane')) {
+        if (closeFallback && closeVia === 'trigger') {
+          api.triggerCloses++;
+          w.document.querySelectorAll('.cdk-overlay-pane, .cdk-overlay-backdrop').forEach(el => el.remove());
+        }
+        return;
+      }
       const overlay = w.document.createElement('div'); overlay.className = 'cdk-overlay-pane';
+      if (realMenu) {
+        realMenuContent(overlay, summary);
+        if (closeFallback && closeVia === 'backdrop') {
+          const backdrop = w.document.createElement('div'); backdrop.className = 'cdk-overlay-backdrop';
+          backdrop.addEventListener('click', () => { api.backdropCloses++; w.document.querySelectorAll('.cdk-overlay-pane, .cdk-overlay-backdrop').forEach(el => el.remove()); });
+          w.document.body.append(backdrop);
+        }
+        w.document.body.append(overlay); return;
+      }
       const menu = w.document.createElement('div'); menu.setAttribute('role', 'dialog');
       const group = (labels, selected, changed = () => {}) => {
         const buttons = labels.map(text => { const b = w.document.createElement('button'); b.setAttribute('role', 'radio'); b.textContent = text; b.setAttribute('aria-checked', text === selected ? 'true' : 'false'); menu.append(b); return b; });
@@ -188,7 +256,8 @@ function surface({ sourceBytes = Buffer.from('video'), referenceBytes = Buffer.f
     return { ok: true };
   } } };
   const api = {
-    dom, uploads, generated, rightsClicks, optionClicks, menuOpens: 0, modelOpens: 0, escapes: 0, downloaded: false, cost: 20,
+    dom, uploads, generated, rightsClicks, optionClicks, sourceDuration, triggerCloses: 0, backdropCloses: 0,
+    menuOpens: 0, modelOpens: 0, escapes: 0, downloaded: false, cost: 20,
     message: async m => new Promise(resolve => { let handled = false; for (const fn of listeners) {
       const result = fn(m, { id: 'fixture' }, answer => { handled = true; resolve(answer); });
       if (result === true) { handled = true; break; }
