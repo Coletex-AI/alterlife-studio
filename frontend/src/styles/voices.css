@@ -1,0 +1,191 @@
+/* Biblioteca de vozes (V05) e a voz do personagem na Biblioteca. */
+.voice-engines {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+}
+.voice-engines > div {
+  display: grid;
+  grid-template-columns: minmax(160px, 220px) minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: start;
+}
+.voice-engines dt {
+  font-weight: 600;
+}
+.voice-engines dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+}
+.voice-state {
+  color: var(--text-muted);
+}
+.voice-state--on {
+  color: var(--success);
+}
+.voice-warn {
+  color: var(--warning);
+}
+.voice-agent__current {
+  display: block;
+  font-weight: 400;
+}
+.voice-cap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.voice-cap__input {
+  width: 9em;
+}
+.voice-cap label {
+  font-size: var(--text-sm);
+}
+.voice-add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.voice-form {
+  margin-top: var(--space-4);
+  max-width: 720px;
+}
+.voice-form__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 0 var(--space-3);
+  align-items: end;
+}
+.voice-eleven {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+.voice-eleven__item {
+  display: flex;
+  gap: var(--space-2);
+  align-items: baseline;
+}
+.voice-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.voice-card {
+  display: grid;
+  gap: var(--space-2);
+  align-content: start;
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-1);
+}
+.voice-card__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.voice-card__name {
+  margin: 0;
+  font-size: var(--text-lg);
+}
+.voice-card__facts {
+  margin: 0;
+  color: var(--text-muted);
+}
+.voice-card__audio,
+.voice-takes audio,
+.character-voice audio {
+  width: 100%;
+  height: 36px;
+}
+/* Origem · licença numa linha de texto que quebra: a licença (ex.: a do plano grátis do ElevenLabs) não pode sumir. */
+.voice-card__origin {
+  margin: 0;
+  color: var(--text-subtle);
+}
+.voice-card__actions {
+  display: flex;
+  gap: var(--space-2);
+}
+.voice-engine {
+  padding: 1px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-3);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+.voice-engine--chatterbox-local {
+  background: var(--accent-soft);
+}
+.voice-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.voice-tags li {
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-xs);
+}
+.voice-test {
+  display: grid;
+  gap: var(--space-3);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border);
+}
+.voice-test__control {
+  display: grid;
+  gap: 2px;
+  margin-bottom: var(--space-2);
+  font-size: var(--text-sm);
+}
+.voice-takes {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.voice-takes li {
+  display: grid;
+  gap: 2px;
+}
+.character-voice {
+  display: grid;
+  gap: 4px;
+  margin-top: var(--space-2);
+  font-size: var(--text-sm);
+}
+.character-voice__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.ws-speech__voice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: 4px;
+}
+.ws-speech__voice audio {
+  width: min(320px, 100%);
+  height: 36px;
+}

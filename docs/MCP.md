@@ -171,6 +171,8 @@ nunca aprova: candidato entra pendente, reenvio idêntico não duplica e a decis
 | `get_tiktok_studio_fill` | O que se preenche no TikTok Studio para a vaga: arquivo congelado, descrição, rótulo de IA, data e hora, capa | não |
 | `get_continuations` | Continuar deste vídeo (F2-34): de onde cada cena continua (vídeo, instante e sha256 do quadro, candidatos e nitidez), as correntes (“continua de C01 → C02 → C03”) e as emendas na montagem com o salto medido; com `block_id`, só a cena | não |
 | `get_inbox` | Para aprovar (T38, T42): tudo o que espera decisão, em todos os projetos — fichas de influencer em rascunho e as fontes da Biblioteca que apontam, paradas da Esteira, fichas de publicação em rascunho, vagas de hoje e amanhã não agendadas, post sem URL ou sem leitura, Trocar a pessoa, Fila do Flow, fichas propostas do Laboratório — com projeto/episódio, desde quando, quem pediu e quem decide; mais `decided_today` (decisões de hoje) | não |
+| `list_voices` | Biblioteca de vozes (V05), de todos os projetos: nome, gênero, idade aparente, tom, idioma, etiquetas, motor (`chatterbox-local`, `elevenlabs`, `edge`), origem e licença; com `project_id`, a voz e a proposta pendente de cada personagem | não |
+| `propose_character_voice` | Propõe uma voz da biblioteca para um personagem, com o motivo; fica pendente até a pessoa aceitar ou recusar no cartão do personagem na Biblioteca. Não liga voz nem gera áudio | sim, proposta pendente |
 
 **Tempo por etapa (F2-41):** as consultas abrem SQLite com `mode=ro` e não migram nem criam registros.
 `seconds=null` significa **não medido**, não zero. As cinco parcelas são agente, espera do Flow,
