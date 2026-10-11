@@ -29,6 +29,10 @@
 .voice-warn {
   color: var(--warning);
 }
+.voice-agent__current {
+  display: block;
+  font-weight: 400;
+}
 .voice-cap {
   display: flex;
   flex-wrap: wrap;
@@ -106,12 +110,10 @@
   width: 100%;
   height: 36px;
 }
+/* Origem · licença numa linha de texto que quebra: a licença (ex.: a do plano grátis do ElevenLabs) não pode sumir. */
 .voice-card__origin {
   margin: 0;
-  overflow: hidden;
   color: var(--text-subtle);
-  white-space: nowrap;
-  text-overflow: ellipsis;
 }
 .voice-card__actions {
   display: flex;

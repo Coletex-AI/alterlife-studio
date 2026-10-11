@@ -68,7 +68,7 @@ class FakeHttp:
                 ]}).encode())  # fmt: skip
             if url.endswith("/v1/user/subscription"):
                 return HttpResult(200, {}, json.dumps({"character_count": 120, "character_limit": 30000,
-                                                       "tier": "starter"}).encode())  # fmt: skip
+                                                       "tier": "free"}).encode())  # fmt: skip
             if "/v1/text-to-speech/" in url:
                 return HttpResult(200, {"content-type": "audio/mpeg"}, b"ID3eleven")
         if url.startswith("https://prev/"):
@@ -162,7 +162,7 @@ def test_chatterbox_take_saves_audio_hash_and_reproducible_params(client, fake, 
 
 def test_elevenlabs_key_never_stored_and_monthly_cap_enforced(client, fake, settings):
     state = client.get("/api/voices/engines").json()["elevenlabs"]
-    assert state["configured"] is False and state["monthly_cap"] == 0
+    assert state["configured"] is False and state["monthly_cap"] == 2000
     assert client.get("/api/voices/elevenlabs/account-voices").json()["detail"]["code"] == "elevenlabs_not_configured"
 
     (settings.data_dir / "segredos").mkdir(parents=True)
@@ -174,8 +174,10 @@ def test_elevenlabs_key_never_stored_and_monthly_cap_enforced(client, fake, sett
     assert len(imported["imported"]) == 1 and imported["skipped"][0]["reason"] == "não está na conta"
     beatriz = next(v for v in client.get("/api/voices").json() if v["engine"] == "elevenlabs")
     assert beatriz["has_sample"] and client.get(f"/api/voices/{beatriz['id']}/sample").content == b"ID3preview"
+    assert beatriz["license"] == "Plano grátis do ElevenLabs: uso comercial exige plano pago e atribuição."
 
     tts_calls = lambda: [c for c in fake.calls if "/text-to-speech/" in c[1]]  # noqa: E731
+    client.put("/api/voices/settings", json={"elevenlabs_monthly_cap": 0})
     off = client.post(f"/api/voices/{beatriz['id']}/takes", json={"text": "Olá"})
     assert off.json()["detail"]["code"] == "elevenlabs_cap_off" and tts_calls() == []
     client.put("/api/voices/settings", json={"elevenlabs_monthly_cap": 10})

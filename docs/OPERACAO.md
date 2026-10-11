@@ -1755,8 +1755,14 @@ aparente, tom, idioma, etiquetas, amostra (player; nada toca sozinho), motor e o
   serviço escuta só 127.0.0.1 (porta `[vozes] porta_motor`, padrão 8793), usa a GPU quando houver e a CPU se não houver,
   e baixa os pesos (~3,2 GB) na primeira geração. Não toca no ELTON-VOICE original nem no `backend\.venv`.
 - **ElevenLabs.** Chave em `ELEVENLABS_API_KEY` ou `<dados>\segredos\elevenlabs.key`; nunca no banco, log ou
-  resposta. Sem chave: “não configurado”. Teto mensal de caracteres (padrão 0 = desligado): o Estúdio recusa a
-  geração que passaria do teto, antes de chamar a API. Mostra o consumo da conta e o do Estúdio no mês.
+  resposta. Sem chave: “não configurado”. Teto mensal de caracteres (padrão 2.000, autorizado por Coletex; 0 desliga):
+  o Estúdio recusa a geração que passaria do teto, antes de chamar a API. Mostra o consumo da conta e o do Estúdio no
+  mês. No plano grátis, as vozes importadas trazem a licença “Plano grátis do ElevenLabs: uso comercial exige plano
+  pago e atribuição.” (o plano grátis não tem clonagem instantânea: só vozes prontas).
+- **Voz dos agentes.** Seção da página Vozes com Gemini e Claude: voz atual, seletor com as vozes pt-BR do navegador
+  (naturais do Edge primeiro), Ouvir e Usar esta. É a mesma preferência do “Falar com o agente” (`lib/agentVoices`,
+  P37): trocar num lugar muda no outro. As vozes da biblioteca não entram aí: a conversa fala na hora, e o Chatterbox
+  leva ~2,5–3 s por frase curta mesmo com o modelo carregado.
 - **Adicionar voz.** Enviar WAV (2–60 s, com origem e licença/consentimento obrigatórias); importar as vozes do
   ELTON-VOICE (os WAVs são copiados para `<dados>\vozes\referencias\<sha256>.wav`; origem registra a autorização de
   Coletex de 11/10/2026); vozes naturais do Edge; vozes da conta ElevenLabs (lista e importa; a prévia vira amostra).

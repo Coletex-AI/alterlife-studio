@@ -7,6 +7,7 @@ import type { ElevenAccountVoice, Voice, VoiceControl, VoiceEngines } from "../.
 import { useToast } from "../../components/feedback";
 import { Button, Callout, Section } from "../../components/ui";
 import { useResource } from "../../lib/useResource";
+import { AgentVoices } from "./AgentVoices";
 
 export function VoicesPage() {
   const voices = useResource(() => api.voices(), "vozes");
@@ -28,6 +29,7 @@ export function VoicesPage() {
       </div>
       {!!engines.error && <Callout tone="error">{errorMessage(engines.error)}</Callout>}
       {engines.data && <EnginesPanel engines={engines.data} onChanged={reload} />}
+      <AgentVoices />
       {engines.data && <AddVoice engines={engines.data} onChanged={reload} />}
       {!!voices.error && <Callout tone="error">{errorMessage(voices.error)}</Callout>}
       {voices.loading && !voices.data && <p className="page-loading" role="status">Carregando vozes…</p>}
@@ -108,7 +110,7 @@ function EnginesPanel({ engines, onChanged }: { engines: VoiceEngines; onChanged
               }}
             >
               <label>
-                Teto mensal (caracteres; 0 = desligado){" "}
+                Teto mensal (caracteres; 0 = desligado; padrão 2.000){" "}
                 <input className="mono voice-cap__input" type="number" min={0} step={100} value={cap} onChange={(e) => setCap(e.target.value)} />
               </label>
               <Button size="sm" type="submit" disabled={busy}>

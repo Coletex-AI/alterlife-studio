@@ -34,6 +34,9 @@ MAX_REFERENCE_BYTES = 20 * 1024 * 1024
 MIN_REFERENCE_S, MAX_REFERENCE_S = 2.0, 60.0
 MAX_TEXT = 1000
 ELTON_AUTHORIZATION = "uso autorizado por Coletex em 11/10/2026"
+# Teto mensal de caracteres do ElevenLabs quando a pessoa ainda não mudou (autorizado por Coletex em 11/10/2026).
+DEFAULT_ELEVENLABS_CAP = 2000
+FREE_PLAN_LICENSE = "Plano grátis do ElevenLabs: uso comercial exige plano pago e atribuição."
 DEFAULT_ELTON_DIR = Path.home() / "Downloads" / "ELTON-VOICE-WINDOWS" / "ELTON-VOICE" / "vozes"
 EDGE_NATURAL = (
     ("Francisca", "pt-BR-FranciscaNeural", "feminina", "adulta"),
@@ -385,6 +388,8 @@ def import_edge(db: Database, actor: str) -> dict:
 
 def import_elevenlabs(db: Database, settings: Settings, voice_ids: list[str], actor: str) -> dict:
     available = {v["voice_id"]: v for v in engines.eleven_voices(settings)}
+    tier = (engines.eleven_subscription(settings).get("tier") or "").lower()
+    license_ = FREE_PLAN_LICENSE if tier == "free" else "Conforme o plano e os termos da conta ElevenLabs"
     imported, skipped = [], []
     for voice_id in voice_ids:
         info = available.get(voice_id)
@@ -409,7 +414,7 @@ def import_elevenlabs(db: Database, settings: Settings, voice_ids: list[str], ac
         with db.transaction() as conn:
             new_id = _insert_voice(
                 conn, meta, "elevenlabs", f"Conta ElevenLabs de Coletex ({info['category'] or 'voz'})",
-                "Conforme o plano e os termos da conta ElevenLabs", actor, engine_ref=voice_id, sample_path=sample,
+                license_, actor, engine_ref=voice_id, sample_path=sample,
             )
         imported.append({"id": new_id, "name": meta.name})
     return {"imported": imported, "skipped": skipped}
@@ -483,7 +488,7 @@ def generate_take(db: Database, settings: Settings, voice_id: str, body: TakeReq
         voice = _voice_row(conn, voice_id)
         engine = voice["engine"]
         if engine == "elevenlabs":
-            cap = int(get_setting(conn, "elevenlabs_monthly_cap", "0") or 0)
+            cap = int(get_setting(conn, "elevenlabs_monthly_cap", str(DEFAULT_ELEVENLABS_CAP)))
             used = month_usage(conn)
             if cap <= 0:
                 raise InvalidOperation(
@@ -537,7 +542,7 @@ def generate_take(db: Database, settings: Settings, voice_id: str, body: TakeReq
 
 def engines_view(db: Database, settings: Settings) -> dict:
     with db.read() as conn:
-        cap = int(get_setting(conn, "elevenlabs_monthly_cap", "0") or 0)
+        cap = int(get_setting(conn, "elevenlabs_monthly_cap", str(DEFAULT_ELEVENLABS_CAP)))
         used = month_usage(conn)
     source = engines.key_source(settings)
     account, account_error = None, None
