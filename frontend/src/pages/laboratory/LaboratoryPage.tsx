@@ -55,18 +55,6 @@ const EMPTY_IDEA_FORM: ExercicioReutilizacaoIn = {
     { numero: 3, tempo_estimado_s: 8, titulo: "Desfecho e Consequência", descricao: "Resolução do dilema e novo equilíbrio.", personagens: ["Mentora", "Aprendiz", "Cliente"] },
   ],
 };
-const TITULOS_TRADUZIDOS: Record<string, string> = {
-  ref_filhas_diferentes: "Criou as duas filhas de formas diferentes",
-  "He raised both daughters differently": "Criou as duas filhas de formas diferentes",
-  notion_7641024509318794529: "Ela cortou o caule... agora é tarde demais (Parte 2)",
-  notion_7661665930287631649: "O fio mortal entre duas irmãs (Parte 1)",
-  notion_7644219107704917281: "Ela cortou a corda (Parte 2)",
-  notion_7640877126903696673: "O drama do caule (Parte 1)",
-  notion_7636070664792804641: "Morango: Renascimento (Parte 1)",
-  notion_7659752467072044310: "Amor ou dinheiro?",
-};
-
-
 
 export function LaboratoryPage({ refCode, mechanismName, ideaId, subview: initialSubview }: Props) {
   const { navigate } = useNavigation();
@@ -720,7 +708,7 @@ export function LaboratoryPage({ refCode, mechanismName, ideaId, subview: initia
                     >
                       <div className="lab-ref-card__header">
                         <div className="lab-ref-card__title-group">
-                          <h4 className="lab-ref-card__title">{(r.codigo && TITULOS_TRADUZIDOS[r.codigo]) || TITULOS_TRADUZIDOS[r.titulo] || r.titulo}</h4>
+                          <h4 className="lab-ref-card__title">{r.titulo}</h4>
                           <span className="lab-ref-card__code">{r.codigo}</span>
                         </div>
                         {r.estado === "analise_disponivel" ? (
@@ -762,7 +750,7 @@ export function LaboratoryPage({ refCode, mechanismName, ideaId, subview: initia
                 <header className="lab-detail-header">
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "12px" }}>
                     <div className="lab-detail-title-group">
-                      <h2 className="lab-detail-title">{(selectedRef.codigo && TITULOS_TRADUZIDOS[selectedRef.codigo]) || TITULOS_TRADUZIDOS[selectedRef.titulo] || selectedRef.titulo}</h2>
+                      <h2 className="lab-detail-title">{selectedRef.titulo}</h2>
                       <span className="lab-detail-code">{selectedRef.codigo}</span>
                     </div>
                     {selectedRef.estado === "analise_disponivel" ? (
