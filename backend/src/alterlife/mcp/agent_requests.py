@@ -23,7 +23,10 @@ def register_agent_requests(server, db):
             raise _fail(exc) from exc
 
     @server.tool(title="Concluir pedido com rascunho", annotations=PROPOSE,
-                 description="Só quem pegou conclui. result_ref = entity_id:revision de propose_influencer_profile; exige rascunho do alvo posterior ao pedido. Nunca aprova.")
+                 description="Só quem pegou conclui. Ficha: result_ref = entity_id:revision de propose_influencer_profile, "
+                             "rascunho do alvo posterior ao pedido. episode_script: result_ref = project_id:script_revision "
+                             "de prepare_new_episode, episódio novo da série (alvo), preparado depois do pedido e com o "
+                             "roteiro ainda proposto. Nunca aprova.")
     def complete_agent_request(request_id: str, result_ref: str,
                                agent: Annotated[str, Field(min_length=1, max_length=80)]) -> dict[str, Any]:
         try:

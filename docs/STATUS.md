@@ -125,6 +125,17 @@
 - Relatório/cinco prints: `entrega-claude/frentes/codex-dev2/resultados/U04/`.
   Sem acesso ao banco/Flow real, portas 8742/8799, `start.ps1`, T42/U02, merge ou push.
 
+## A02 — Novo episódio sem arquivo: roteiro pedido ao agente — 11/10/2026 (entregue para revisão, não integrado)
+
+- Ramo `claude/roteiro-pelo-agente` sobre `85e490d`; sem migração (usa a 0047 da F2-43).
+- Pedido `episode_script`: alvo = série, `source_project_id` = episódio anterior da mesma série, base = maior episódio
+  conhecido. Concluir exige roteiro **proposto** de preparo concluído desta série, número maior que a base e projeto
+  criado depois do pedido; nunca aprova. MCP reaproveita `prepare_new_episode`; skill
+  `estudio/skills-dramatika/roteiro-episodio-pelo-agente`.
+- Tela: **Novo episódio** mostra **Pedir roteiro ao agente** (ideia opcional) e estados; o .json fica em **Tenho um
+  roteiro pronto (avançado)**.
+- Verificação e prints: `entrega-claude/frentes/claude-omp3/resultados/A02/`. Banco temporário, porta 8871; sem banco
+  real, Flow, geração, 8742/8799, merge ou push.
 
 ## F2-41 — Tempo por etapa — 11/10/2026 (entregue para revisão, não integrado)
 

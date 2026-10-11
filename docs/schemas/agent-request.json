@@ -6,12 +6,14 @@
       "default": "influencer_profile",
       "enum": [
         "influencer_profile",
-        "influencer_appearance"
+        "influencer_appearance",
+        "episode_script"
       ],
       "title": "Type",
       "type": "string"
     },
     "target_id": {
+      "description": "Personagem da ficha; no roteiro de episódio, o nome da série.",
       "minLength": 1,
       "title": "Target Id",
       "type": "string"
@@ -33,6 +35,19 @@
       ],
       "default": null,
       "title": "Reference Id"
+    },
+    "source_project_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Só no roteiro de episódio: o episódio anterior.",
+      "title": "Source Project Id"
     }
   },
   "required": [

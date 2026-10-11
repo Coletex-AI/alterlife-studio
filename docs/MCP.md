@@ -50,6 +50,10 @@ pega, propõe em rascunho e conclui. Erro antes de pegar deixa o pedido aberto (
 falha depois de pegar é retomada pelo próprio atendente no ciclo seguinte. Fica preservado o que Coletex escreveu
 (pedido de ficha) e o conceito já proposto (pedido de aparência); voz sem registro vira “sem fala”. Um atendente por
 pasta de dados (trava `logs\atendente.lock`; ligar de novo troca o anterior). Registro: `<dados>\logs\atendente.log`.
+Pedido `episode_script` (A02): o alvo é o nome da série e a instrução traz o número, o episódio anterior e a ideia.
+Siga `estudio/skills-dramatika/roteiro-episodio-pelo-agente/SKILL.md`, prepare com `prepare_new_episode` e conclua
+com `result_ref="project_id:revision"` do roteiro ainda **proposto** de um episódio novo da série, preparado depois
+do pedido.
 
 ## Ferramentas
 
@@ -91,7 +95,7 @@ pasta de dados (trava `logs\atendente.lock`; ligar de novo troca o anterior). Re
 | `propose_influencer_profile` | Revisão nova da ficha de influencer **em rascunho**; você aprova ou recusa na aba Influencer | sim, rascunho |
 | `list_agent_requests` | Pedidos ao agente; filtro opcional `target_id`, abertos primeiro | não |
 | `claim_agent_request` | Pega pedido aberto com autoria e horário; disputa não sobrescreve o responsável | sim, andamento |
-| `complete_agent_request` | Conclui com `result_ref="entity_id:revision"` de rascunho novo do alvo; nunca aprova | sim, resultado do pedido |
+| `complete_agent_request` | Conclui com `result_ref="entity_id:revision"` (ficha) ou `"project_id:revision"` (roteiro de episódio) de proposta nova do alvo; nunca aprova | sim, resultado do pedido |
 | `list_influencer_motions` | Banco de movimentos: direitos, trecho, conferência e o que impede o uso | não |
 | `import_influencer_motion` | Importa um vídeo local **de uma pasta autorizada** (`[importacao] movimentos_mcp`), com origem e direitos | sim, movimento |
 | `list_influencer_posts`, `create_influencer_post` | Rascunhos de post; criar exige ficha aprovada e, na rota guiada, movimento usável | sim, rascunho |

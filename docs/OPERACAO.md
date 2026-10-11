@@ -135,8 +135,9 @@ Método do executor: [auditoria P63 e quatro skills](metodo-execucao-e-skills/AU
 - Se a consulta da Publicação falhar, os cartões permanecem disponíveis e são agrupados pelo nome;
   **Tentar de novo** consulta novamente a Publicação.
 - Cada série tem **Novo episódio**: abre o preparo da F2-38 com o último episódio da ordem numérica pré-selecionado.
-  Se ele tem ficha de Publicação, a série e o próximo número já vêm preenchidos. A pessoa escolhe o roteiro;
-  abrir o fluxo não cria projeto, aprova roteiro ou gera mídia.
+  Se ele tem ficha de Publicação, a série e o próximo número já vêm preenchidos. O caminho principal é **Pedir roteiro
+  ao agente** (A02); o arquivo fica em **Tenho um roteiro pronto (avançado)**. Abrir o fluxo não cria projeto, aprova
+  roteiro ou gera mídia.
 - **Biblioteca**, no topo, abre a Biblioteca do projeto atual. Fora de um projeto, abre a escolha do projeto.
 - O selo **Flow conectado/desconectado** é um link em todas as telas: abre a fila do projeto atual;
   fora de um projeto, lista os projetos com fila. Abrir não cria nem inicia fila.
@@ -867,12 +868,23 @@ volta o que você gerou. A fila automática de imagens pela extensão está na s
 ### Novo episódio da série (F2-38: preparo, etapa 0)
 
 Em **Séries**, clique em **Novo episódio**, ou use **+ Criar → Novo episódio de série** no topo.
-Escolha a série e confira o **Episódio anterior**, **Série** e **Número do novo episódio**.
-Peça ao agente que escreve a história o arquivo de roteiro do novo episódio, com cenas, falas, tempos e personagens.
-Use **Escolher arquivo de roteiro**, ou **Colar o conteúdo do arquivo em vez de escolher**.
-O arquivo continua obrigatório: o backend exige o roteiro para preparar as cenas; nenhuma regra do backend foi alterada.
-Clique em **Preparar episódio** e, depois, **Abrir roteiro** para ler a proposta e decidir.
-**Cancelar** fecha o formulário sem preparar outro episódio. Sem episódio anterior, o formulário indica **Novo projeto**.
+Escolha a série e confira **Episódio anterior** e **Série**. Caminho principal: escreva a **Ideia do episódio** em
+uma linha (pode ficar vazia) e clique em **Pedir roteiro ao agente**. Caminho avançado: abra **Tenho um roteiro
+pronto (avançado)**, preencha **Número do novo episódio** e use **Escolher arquivo de roteiro**, ou
+**Colar o conteúdo do arquivo em vez de escolher**. Clique em **Preparar episódio** e, depois, em **Abrir roteiro**
+para ler a proposta e decidir. **Cancelar** fecha o formulário sem preparar outro episódio.
+Sem episódio anterior, o formulário indica **Novo projeto** para começar a série.
+
+**Roteiro pedido ao agente (A02).** O pedido `episode_script` (base de pedidos da F2-43) tem a **série** como alvo e
+o episódio anterior em `source_project_id`; o anterior com ficha de Publicação precisa ser da mesma série. A base do
+pedido é o maior número de episódio conhecido da série (Publicação ou preparo); a instrução pede o seguinte. A tela
+consulta a cada 2 s e mostra **aguardando o agente**, **o agente está escrevendo**, **roteiro proposto: conferir e
+aprovar** (botão **Conferir e aprovar** abre o Roteiro do episódio novo) ou **cancelado**; pedido ativo oferece
+**Cancelar pedido**. Um agente conectado ao MCP atende seguindo
+`estudio/skills-dramatika/roteiro-episodio-pelo-agente/SKILL.md` e prepara pelo mesmo `prepare_new_episode`.
+Concluir exige `result_ref = project_id:revisão` de um roteiro **proposto** (nunca aprovado ou recusado), de um
+preparo concluído desta série, com número maior que a base e projeto criado depois do pedido. Sem agente atendendo,
+o pedido fica aguardando; responder nunca aprova.
 
 O mesmo serviço é usado pela tela, CLI e MCP: **`POST /api/episodes/new`**, corpo
 `{series, episode, source_project_id, script}`. A CLI envia o conteúdo do arquivo em `script`:

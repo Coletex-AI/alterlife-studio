@@ -5,6 +5,7 @@ import { Button, Callout, Section } from "../../components/ui";
 import { NavLink, paths, useNavigation } from "../../navigation";
 import { useResource } from "../../lib/useResource";
 import { groupProjects } from "../../lib/projectSeries";
+import { AgentScriptRequest } from "./AgentScriptRequest";
 
 export function NewEpisode({ sourceProjectId, initialOpen = false, onCancel }: { sourceProjectId?: string; initialOpen?: boolean; onCancel?: () => void }) {
   const { navigate } = useNavigation();
@@ -65,6 +66,9 @@ export function NewEpisode({ sourceProjectId, initialOpen = false, onCancel }: {
         </select></label>}
         <label className="field">Episódio anterior<select aria-label="Episódio anterior" value={previous} disabled={busy} onChange={e => void choose(e.target.value)}><option value="">Escolha o projeto anterior</option>{projects.data.map(project => <option key={project.id} value={project.id}>{project.name}</option>)}</select></label>
         <label className="field">Série<input aria-label="Série" value={series} maxLength={100} disabled={busy} onChange={e => setSeries(e.target.value)} /></label>
+        <AgentScriptRequest series={series} sourceProjectId={previous} disabled={busy} />
+        <details>
+          <summary>Tenho um roteiro pronto (avançado)</summary>
         <label className="field">Número do novo episódio<input aria-label="Número do novo episódio" type="number" min={1} max={9999} value={episode} disabled={busy} onChange={e => setEpisode(e.target.value)} /></label>
         <p>O arquivo de roteiro é necessário para preparar as cenas. Peça ao agente que escreve a história o arquivo do novo episódio, com as cenas, falas, tempos e personagens da Biblioteca do episódio anterior. Depois, escolha esse arquivo abaixo.</p>
         <label className="field">Escolher arquivo de roteiro<input aria-label="Escolher arquivo de roteiro" type="file" accept=".json,application/json" disabled={busy} onChange={async e => {
@@ -79,6 +83,7 @@ export function NewEpisode({ sourceProjectId, initialOpen = false, onCancel }: {
         {result && <Callout tone="success" title="Episódio preparado — falta aprovar o roteiro" role="status"><p>A Publicação está em rascunho. Clique em Abrir roteiro para ler a proposta e decidir.</p><Button variant="primary" onClick={() => void navigate(paths.script(result))}>Abrir roteiro</Button></Callout>}
         <Button variant="primary" disabled={busy || !previous || !series.trim() || !Number.isInteger(Number(episode)) || Number(episode) < 1 || Number(episode) > 9999 || !text.trim()} onClick={() => void prepare()}>{busy ? "Preparando episódio…" : "Preparar episódio"}</Button>
         {!text.trim() && <p className="field__hint">Falta escolher o arquivo de roteiro para preparar o episódio.</p>}
+        </details>
       </>}
     </Section>}
   </div>;
