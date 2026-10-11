@@ -4,7 +4,7 @@
 // pago (T43): o passo 3 mostra o valor calculado pelo backend e um único “Confirmar e enviar”; o backend confere o valor,
 // recusa agente e, se o teto do projeto não cobre, autoriza o valor só para este pedido. Depois, a tela acompanha o pedido
 // até “pronto para conferir”. Todo botão desligado diz o porquê ao lado.
-import { ArrowLeft, Check, Clapperboard, Download, Megaphone, Play, RefreshCw, Upload, UserRound } from "lucide-react";
+import { ArrowLeft, Check, Clapperboard, Download, Megaphone, Play, RefreshCw, Search, Upload, UserRound } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api, errorMessage, urls } from "../../api/client";
 import { usd, type SwapRequest } from "../../api/swaps";
@@ -14,7 +14,8 @@ import { useFlowStatus } from "../../lib/useFlowStatus";
 import { formatSeconds } from "../../lib/time";
 import { useResource } from "../../lib/useResource";
 import { NavLink, paths } from "../../navigation";
-import { MotionEditor, MotionImport, MotionUsable } from "./MotionBank";
+import { MotionEditor, MotionImport } from "./MotionBank";
+import { MotionGallery, PexelsSearchPanel } from "./MotionGallery";
 import { CropVertical } from "./MotionLink";
 import { LibraryImage } from "./shared";
 
@@ -198,7 +199,7 @@ export function NewInfluencerVideo({ projectId, entityId, motionId }: { projectI
   const [who, setWho] = useState<string | null>(entityId ?? null);
   const [motion, setMotion] = useState<string | null>(motionId ?? null);
   const [step, setStep] = useState(entityId ? (motionId ? 2 : 1) : 0);
-  const [tab, setTab] = useState<"bank" | "upload">("bank");
+  const [tab, setTab] = useState<"bank" | "search" | "upload">("bank");
   const [engine, setEngine] = useState("simulado");
   const [replace, setReplace] = useState("");
   const [duration, setDuration] = useState<5 | 10>(5);
@@ -366,34 +367,30 @@ export function NewInfluencerVideo({ projectId, entityId, motionId }: { projectI
                 <button type="button" role="tab" aria-selected={tab === "bank"} className={cx("inf-tab", tab === "bank" && "is-active")} onClick={() => setTab("bank")}>
                   <Clapperboard aria-hidden="true" size={15} /> Do banco ({motions.length})
                 </button>
+                <button type="button" role="tab" aria-selected={tab === "search"} className={cx("inf-tab", tab === "search" && "is-active")} onClick={() => setTab("search")} data-testid="video-tab-search">
+                  <Search aria-hidden="true" size={15} /> Buscar vídeos
+                </button>
                 <button type="button" role="tab" aria-selected={tab === "upload"} className={cx("inf-tab", tab === "upload" && "is-active")} onClick={() => setTab("upload")} data-testid="video-tab-upload">
-                  <Upload aria-hidden="true" size={15} /> Subir vídeo
+                  <Upload aria-hidden="true" size={15} /> Colar link ou subir
                 </button>
               </div>
               {tab === "bank" ? (
-                motions.length === 0 ? (
-                  <EmptyState icon={Clapperboard} title="Nenhum vídeo de movimento no banco"
-                    actions={<Button variant="primary" size="sm" icon={Upload} onClick={() => setTab("upload")}>Subir um vídeo</Button>}>
-                    <p>O vídeo que você subir entra no banco de “{chosen.project_name}”, com os direitos.</p>
-                  </EmptyState>
-                ) : (
-                  <ul className="inf-picks" data-testid="video-bank">
-                    {motions.map((m) => (
-                      <li key={m.id} className={cx("inf-pick", motion === m.id && "is-chosen")}>
-                        <button type="button" className="inf-pick__main" onClick={() => setMotion(m.id)} aria-pressed={motion === m.id}>
-                          <span className="inf-pick__image">
-                            {m.derived ? <img src={urls.motionFile(m.id, "miniatura", m.derived.revision)} alt="" /> : <span className="influencer-image--missing">sem trecho</span>}
-                          </span>
-                          <span className="inf-pick__text">
-                            <strong>{m.title}</strong>
-                            <span className="ws-meta-note">{formatSeconds(m.trim_end_us - m.trim_start_us)} s · {m.rights_label}</span>
-                            <MotionUsable motion={m} />
-                          </span>
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                )
+                <>
+                  <MotionGallery projectId={chosen.project_id} motions={motions} chosen={motion} onChanged={() => hub.reload()}
+                    onUse={(m) => setMotion(m.id)} />
+                  {motions.length === 0 && (
+                    <EmptyState icon={Clapperboard} title="Nenhum vídeo de movimento no banco"
+                      actions={<Button variant="primary" size="sm" icon={Upload} onClick={() => setTab("upload")}>Subir um vídeo</Button>}>
+                      <p>Importe o conjunto Fenaky acima, busque no Pexels ou suba um vídeo: entra no banco de “{chosen.project_name}”, com os direitos.</p>
+                    </EmptyState>
+                  )}
+                </>
+              ) : tab === "search" ? (
+                <PexelsSearchPanel projectId={chosen.project_id} onImported={async (made) => {
+                  await hub.reload();
+                  setMotion(made.id);
+                  setTab("bank");
+                }} />
               ) : (
                 <MotionImport projectId={chosen.project_id} onImported={async () => {
                   const before = new Set(motions.map((m) => m.id));

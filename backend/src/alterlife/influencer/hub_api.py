@@ -1,8 +1,19 @@
 """Rotas da área Influencers (T40). Autor vem da instância/cabeçalho, como nas rotas de troca."""
 
-from ..domain.influencer import InfluencerHub, InfluencerVideoCreate, MotionLinkImport, MotionView
+from fastapi.concurrency import run_in_threadpool
+
+from ..domain.influencer import (
+    FenakyImportResult,
+    InfluencerHub,
+    InfluencerVideoCreate,
+    MotionLinkImport,
+    MotionReference,
+    MotionView,
+    PexelsImport,
+    PexelsSearch,
+)
 from ..request_agent import current_agent
-from . import hub, motion_link
+from . import hub, motion_link, referencias
 
 
 def register_influencer_hub_routes(app, settings, db, store):
@@ -42,3 +53,45 @@ def register_influencer_hub_routes(app, settings, db, store):
         return motion_link.vertical_copy(
             db, store, settings, motion_id, current_agent() or settings.reviewer_name
         )
+
+    @app.get(
+        "/api/projects/{project_id}/influencer-motions/references", tags=["influencer"],
+        response_model=list[MotionReference], operation_id="influencer_motion_references",
+        summary="Origem e receita dos vídeos do banco que vieram de um conjunto (Fenaky) ou de uma busca (Pexels)",
+    )  # fmt: skip
+    def influencer_motion_references(project_id: str) -> list[MotionReference]:
+        return referencias.list_references(db, store, project_id)
+
+    @app.post(
+        "/api/projects/{project_id}/influencer-motions/fenaky", tags=["influencer"],
+        response_model=FenakyImportResult, operation_id="import_influencer_motions_fenaky",
+        summary="Importa o conjunto Fenaky (vídeos + receitas) para o banco; rodar de novo não duplica",
+    )  # fmt: skip
+    async def import_influencer_motions_fenaky(project_id: str) -> FenakyImportResult:
+        return await run_in_threadpool(
+            referencias.import_fenaky,
+            db,
+            store,
+            settings,
+            project_id,
+            current_agent() or settings.reviewer_name,
+        )
+
+    @app.get(
+        "/api/influencer-motions/pexels", tags=["influencer"], response_model=PexelsSearch,
+        operation_id="search_influencer_motions_pexels",
+        summary="Busca vídeos verticais no Pexels (chave em segredos/pexels.key); sem chave, diz onde pôr",
+    )  # fmt: skip
+    def search_influencer_motions_pexels(q: str = "", page: int = 1) -> PexelsSearch:
+        return referencias.search_pexels(settings, q, page)
+
+    @app.post(
+        "/api/projects/{project_id}/influencer-motions/pexels", tags=["influencer"], response_model=MotionView,
+        status_code=201, operation_id="import_influencer_motion_pexels",
+        summary="Baixa o vídeo do Pexels e o guarda no banco como licenciado (licença Pexels)",
+    )  # fmt: skip
+    async def import_influencer_motion_pexels(project_id: str, body: PexelsImport) -> MotionView:
+        return await run_in_threadpool(
+            referencias.import_pexels, db, store, settings, project_id, body,
+            current_agent() or settings.reviewer_name,
+        )  # fmt: skip

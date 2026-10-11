@@ -150,6 +150,9 @@ import type {
   MotionImportParams,
   MotionPatchBody,
   MotionView,
+  MotionReference,
+  FenakyImportResult,
+  PexelsSearch,
   VideoMode,
   FrameSlot,
   QueueSource,
@@ -534,6 +537,16 @@ export const api = {
     request<MotionView>("POST", `/api/projects/${enc(projectId)}/influencer-motions/link`, body),
   /** Corte 9:16 pelo centro: movimento novo, vertical; o original continua no banco. */
   cropInfluencerMotionVertical: (motionId: string) => request<MotionView>("POST", `/api/influencer-motions/${enc(motionId)}/vertical`),
+  /** Origem e receita dos vídeos do banco que vieram do conjunto Fenaky ou do Pexels. */
+  influencerMotionReferences: (projectId: string) =>
+    request<MotionReference[]>("GET", `/api/projects/${enc(projectId)}/influencer-motions/references`),
+  /** Importa o conjunto Fenaky (vídeos + receitas); rodar de novo não duplica. */
+  importFenakyMotions: (projectId: string) => request<FenakyImportResult>("POST", `/api/projects/${enc(projectId)}/influencer-motions/fenaky`),
+  /** Busca no Pexels; sem chave, devolve `configured: false` e onde pôr a chave. */
+  searchPexelsMotions: (query: string, page = 1) =>
+    request<PexelsSearch>("GET", `/api/influencer-motions/pexels?${new URLSearchParams({ q: query, page: String(page) }).toString()}`),
+  importPexelsMotion: (projectId: string, body: { video_id: number; kind: MotionKind }) =>
+    request<MotionView>("POST", `/api/projects/${enc(projectId)}/influencer-motions/pexels`, body),
   updateInfluencerMotion: (motionId: string, body: MotionPatchBody) =>
     request<MotionView>("PATCH", `/api/influencer-motions/${enc(motionId)}`, body),
   influencerPosts: (projectId: string) => request<InfluencerPostView[]>("GET", `/api/projects/${enc(projectId)}/influencer-posts`),

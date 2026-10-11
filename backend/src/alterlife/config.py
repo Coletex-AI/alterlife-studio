@@ -20,6 +20,8 @@ LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
 # Pasta das inspeções do Flow de quem já usava o estúdio antes de ela ir para os dados (a instalação de Coletex).
 # Só é usada se já existir: uma instalação nova grava em data_dir/inspecao-flow e nada cria ao lado do repositório.
 BESIDE_REPO_INSPECTION_DIR = REPO_ROOT.parent / "pesquisa" / "inspecao-flow"
+# Conjunto Fenaky de vídeos de referência (playback + receitas), baixado ao lado do repositório.
+BESIDE_REPO_FENAKY_DIR = REPO_ROOT.parent / "producao" / "referencias-fenaky"
 
 
 def default_tool_search_dirs() -> tuple[Path, ...]:
@@ -83,6 +85,8 @@ class Settings:
     workspace_root_override: Path | None = None
     # Pastas de onde um agente pode importar movimentos do Influencer pelo MCP (caminho local). Vazio = nenhuma.
     motion_roots: tuple[Path, ...] = ()
+    # Pasta do conjunto Fenaky (recipes.json + videos/playback). None = nenhuma (testes).
+    fenaky_dir: Path | None = None
     @property
     def inspection_dir(self) -> Path:
         return self.inspection_dir_override or self.data_dir / "inspecao-flow"
@@ -262,5 +266,7 @@ def load_settings(env: Mapping[str, str] | None = None, config_file: Path | None
         laboratory_db_override=lab_db_override,
         workspace_root_override=ws_override,
         motion_roots=tuple(_resolve(text, REPO_ROOT) for text in motion_texts),
+        fenaky_dir=_resolve(env.get("ALTERLIFE_FENAKY_DIR") or imports.get("fenaky") or str(BESIDE_REPO_FENAKY_DIR),
+                            REPO_ROOT),  # fmt: skip
     )
     return settings

@@ -389,8 +389,10 @@ PROPOSAL_BODY = {
 }
 _SIMPLE_NAME = re.compile(r"^[A-Za-z0-9_-][A-Za-z0-9._-]{0,100}$")
 UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
+# Pexels: só a prévia (capa e vídeo) dos resultados da busca do banco de movimentos vem de fora.
 CSP = (
-    "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; "
+    "default-src 'self'; img-src 'self' data: blob: https://images.pexels.com; "
+    "media-src 'self' blob: https://videos.pexels.com https://player.vimeo.com; style-src 'self' 'unsafe-inline'; "
     "script-src 'self'; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; "
     "frame-ancestors 'none'; form-action 'self'"
 )
