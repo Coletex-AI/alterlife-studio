@@ -40,6 +40,7 @@ from ..domain.library import (
     EntityBlocksUpdate,
     EntityCreate,
     EntityKind,
+    EntityPatch,
     ReferenceAttach,
     VariantCreate,
 )
@@ -56,7 +57,9 @@ from ..library.service import (
     add_entity_variant,
     attach_reference,
     create_entity,
+    get_entity,
     library_view,
+    propose_entity_edit,
     set_entity_blocks,
     upload_reference_image,
 )
@@ -90,7 +93,9 @@ que o usuário revisa na interface do estúdio.
 
 - Ao conectar, leia list_agent_requests (abertos primeiro). Pegue com claim_agent_request, leia a Biblioteca
   e as imagens, proponha em rascunho e conclua com complete_agent_request (result_ref = "alvo:revisão").
-  Pedidos não são aprovações. Siga a skill ficha-influencer-automatica; nunca aprove.
+  Pedidos não são aprovações. Siga a skill ficha-influencer-automatica; nunca aprove. Pedido entity_from_image
+  (“Enviar imagem e preencher”): get_library_entity, get_reference_image da imagem pedida e
+  propose_library_entity_edit com images_viewed; result_ref = "item:revisão" que ela devolve.
 - Tempos são inteiros em microssegundos (µs).
 - Para descrever o visual de um bloco (observed_visual), primeiro veja frames do bloco com get_frame e informe
   os ids em frames_viewed. Não descreva imagem que você não recebeu.
@@ -1251,6 +1256,83 @@ def build_server(
         }
 
     @server.tool(
+        title="Ler item da Biblioteca",
+        description=(
+            "Um item da Biblioteca pelo id (alvo dos pedidos ao agente): projeto, tipo, nome, identidade, estilo, "
+            "notas, revisão e estado, aparências e imagens (com asset.id para get_reference_image)."
+        ),
+        annotations=READ_ONLY,
+    )
+    def get_library_entity(entity_id: str) -> dict[str, Any]:
+        try:
+            return {**_dump(get_entity(db, store, entity_id)), "note": DATA_NOTE}
+        except DomainError as exc:
+            raise _fail(exc) from exc
+
+    @server.tool(
+        title="Propor edição de item da Biblioteca (rascunho)",
+        description=(
+            "Revisão nova do texto de um item que já existe (nome, identidade, estilo, notas; só as chaves enviadas) "
+            "e, opcional, uma aparência pelo nome (cria ou troca o “o que muda”). expected_revision = revision lida "
+            "em get_library_entity; se mudou, nada é gravado. images_viewed: asset ids das imagens do item que você "
+            "recebeu por get_reference_image nesta sessão e usou (ficam na nota). Tudo fica em rascunho: uma "
+            "aprovação anterior fica desatualizada e o usuário decide na Biblioteca. Não troca o tipo nem aprova."
+        ),
+        annotations=PROPOSE,
+    )
+    def propose_library_entity_edit(
+        entity_id: str,
+        agent: Annotated[str, Field(min_length=1, max_length=80, description="Seu nome, ex.: Claude Code.")],
+        expected_revision: Annotated[int, Field(ge=1)],
+        name: Annotated[str | None, Field(min_length=1, max_length=120)] = None,
+        identity_spec: Annotated[str | None, Field(max_length=4000)] = None,
+        style_spec: Annotated[str | None, Field(max_length=4000)] = None,
+        notes: Annotated[str | None, Field(max_length=4000)] = None,
+        appearance_name: Annotated[str | None, Field(min_length=1, max_length=120)] = None,
+        appearance_spec: Annotated[str, Field(max_length=4000)] = "",
+        images_viewed: Annotated[list[str], Field(max_length=6)] = [],  # noqa: B006 - o SDK do MCP lê o padrão do esquema
+        rationale: Annotated[str, Field(max_length=1000, description="De onde veio a proposta.")] = "",
+    ) -> dict[str, Any]:
+        actor = _actor(agent)
+        try:
+            entity = get_entity(db, store, entity_id)
+        except DomainError as exc:
+            raise _fail(exc) from exc
+        own_assets = {r.asset.id for r in entity.references}
+        seen = []
+        for asset_id in images_viewed:
+            received = session.images_viewed.get(asset_id)
+            if received is None:
+                raise ToolError(f"[image_not_received] A imagem {asset_id} não foi recebida por get_reference_image nesta sessão.")
+            if asset_id not in own_assets:
+                raise ToolError(f"[image_other_item] A imagem {asset_id} não é deste item.")
+            seen.append(f"“{received['name']}” sha {received['sha256'][:10]}")
+        patch_fields = {k: v for k, v in (("name", name), ("identity_spec", identity_spec), ("style_spec", style_spec),
+                                          ("notes", notes)) if v is not None}  # fmt: skip
+        try:
+            patch = EntityPatch.model_validate(patch_fields)
+            appearance = (VariantCreate(name=appearance_name, variant_spec=appearance_spec)
+                          if appearance_name else None)  # fmt: skip
+        except ValidationError as exc:
+            first = exc.errors()[0]
+            raise ToolError(f"[invalid_document] {'.'.join(str(p) for p in first.get('loc', ()))}: {first.get('msg')}") from exc
+        note = (f"Proposta de {agent} via MCP (rascunho; nada aprovado)."
+                + (f" Imagens vistas: {', '.join(seen)}." if seen else " Sem imagem vista.")
+                + (f" {' '.join(rationale.split())}" if rationale.strip() else ""))[:1000]  # fmt: skip
+        try:
+            view, revision = propose_entity_edit(
+                db, store, entity_id, expected_revision, patch, appearance, actor, note
+            )
+        except DomainError as exc:
+            raise _fail(exc) from exc
+        log.info("biblioteca: %s editado por %s (rev. %d)", view.name, actor, revision)
+        return {
+            "entity_id": entity_id, "revision": revision, "state": view.review.state.value,
+            "variants": [{"id": v.id, "name": v.name, "revision": v.revision} for v in view.variants],
+            "result": "Rascunho gravado: nada foi aprovado. O usuário confere e aprova na Biblioteca.",
+        }  # fmt: skip
+
+    @server.tool(
         title="Propor ficha dramática",
         description=(
             "Propõe uma revisão nova da ficha dramática de um personagem (entity_id de get_character_profiles). "
@@ -1355,6 +1437,54 @@ def build_server(
         return {"state": state, "last_execution": files.latest_execution(block_id), "note": DATA_NOTE}
 
     @server.tool(
+        title="Ler a esteira do episódio",
+        description=(
+            "Só leitura, a mesma vista de GET /api/projects/{id}/episode: etapa atual, etapas feitas, o que espera "
+            "(e de quem), decisões registradas, teto e gasto possível em créditos. Use para saber o próximo passo de "
+            "um episódio. Configurar o teto, registrar etapa e decidir ficam na tela ou na instância de agente (REST)."
+        ),
+        annotations=READ_ONLY,
+    )
+    def get_episode_pipeline(project_id: str) -> dict[str, Any]:
+        from ..routine import episode_state  # noqa: PLC0415
+
+        try:
+            return {**episode_state.view(db, store, project_id), "note": DATA_NOTE}
+        except DomainError as exc:
+            raise _fail(exc) from exc
+
+    @server.tool(
+        title="Listar pacotes e filas do Flow do projeto",
+        description=(
+            "Só leitura: os pacotes de cena do Flow (exports: id, código, tipo, quando; o id vai em check_flow_export), "
+            "os pacotes de imagens da Biblioteca (asset_exports: id, código, quando, substituído por) e as filas de "
+            "pacote (mais novas primeiro: id, pacote, origem, situação; o id vai em get_flow_turn(run_id)). Montar "
+            "pacote, criar e iniciar fila ficam na instância de agente (REST)."
+        ),
+        annotations=READ_ONLY,
+    )
+    def list_flow_packages(project_id: str) -> dict[str, Any]:
+        from ..library import asset_prompts  # noqa: PLC0415
+        from ..production import flow  # noqa: PLC0415
+
+        try:
+            get_workspace(db, store, project_id)
+            exports = flow.list_flow_exports(db, project_id)
+            asset_exports = asset_prompts.list_asset_exports(db, store, project_id)
+            runs = asset_queue.list_runs(db, project_id)
+        except DomainError as exc:
+            raise _fail(exc) from exc
+        return {
+            "exports": [{"id": e.id, "code": e.code, "media_kind": e.media_kind, "created_at": e.created_at} for e in exports],
+            "asset_exports": [{"id": e.id, "code": e.code, "created_at": e.created_at,
+                               "superseded_by_code": e.superseded_by_code} for e in asset_exports],  # fmt: skip
+            "runs": [{"id": r.id, "export_id": r.export_id, "export_code": r.export_code, "source": r.source,
+                      "status": r.status, "status_label": r.status_label, "flow_project": r.flow_project}
+                     for r in runs],  # fmt: skip
+            "note": DATA_NOTE,
+        }
+
+    @server.tool(
         title="Ler a vez global do Flow",
         description=(
             "Só leitura. Uma fila do Flow ativa por vez, entre todos os projetos (a extensão é uma só). Devolve a fila "
@@ -1454,12 +1584,16 @@ TOOL_NAMES = (
     "check_segment",
     "get_scene_routine",
     "get_flow_turn",
+    "list_flow_packages",
+    "get_episode_pipeline",
     "get_continuations",
     "get_job",
     "list_jobs",
     "propose_storyboard_patch",
     "propose_prompt_revision",
     "propose_library_item",
+    "get_library_entity",
+    "propose_library_entity_edit",
     "propose_narrative_reading",
     "propose_character_profile",
     "propose_story_synopsis",

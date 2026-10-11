@@ -6,7 +6,8 @@
       "default": "influencer_profile",
       "enum": [
         "influencer_profile",
-        "influencer_appearance"
+        "influencer_appearance",
+        "entity_from_image"
       ],
       "title": "Type",
       "type": "string"

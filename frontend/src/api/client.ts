@@ -488,6 +488,9 @@ export const api = {
   createAgentRequest: (body: { target_id: string; type?: AgentRequest["type"]; instruction?: string; reference_id?: string }) =>
     request<AgentRequest>("POST", "/api/agent-requests", body),
   cancelAgentRequest: (requestId: string) => request<AgentRequest>("POST", `/api/agent-requests/${enc(requestId)}/cancel`),
+  /** P12: imagem já carregada vira item em rascunho com pedido ao agente para preencher os campos. */
+  createEntityFromImage: (projectId: string, body: { asset_id: string; kind: EntityKind; instruction?: string }) =>
+    request<{ entity: EntityView; request: AgentRequest }>("POST", `/api/projects/${enc(projectId)}/library/from-image`, body),
   influencerProfile: (entityId: string) => request<InfluencerProfileView>("GET", `/api/library/entities/${enc(entityId)}/influencer`),
   saveInfluencerProfile: (entityId: string, body: InfluencerProfileSaveBody) =>
     request<InfluencerProfileView>("POST", `/api/library/entities/${enc(entityId)}/influencer`, body),

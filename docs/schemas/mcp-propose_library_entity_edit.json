@@ -1,0 +1,118 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "entity_id": {
+      "title": "Entity Id",
+      "type": "string"
+    },
+    "agent": {
+      "description": "Seu nome, ex.: Claude Code.",
+      "maxLength": 80,
+      "minLength": 1,
+      "title": "Agent",
+      "type": "string"
+    },
+    "expected_revision": {
+      "minimum": 1,
+      "title": "Expected Revision",
+      "type": "integer"
+    },
+    "name": {
+      "anyOf": [
+        {
+          "maxLength": 120,
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Name"
+    },
+    "identity_spec": {
+      "anyOf": [
+        {
+          "maxLength": 4000,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Identity Spec"
+    },
+    "style_spec": {
+      "anyOf": [
+        {
+          "maxLength": 4000,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Style Spec"
+    },
+    "notes": {
+      "anyOf": [
+        {
+          "maxLength": 4000,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Notes"
+    },
+    "appearance_name": {
+      "anyOf": [
+        {
+          "maxLength": 120,
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Appearance Name"
+    },
+    "appearance_spec": {
+      "default": "",
+      "maxLength": 4000,
+      "title": "Appearance Spec",
+      "type": "string"
+    },
+    "images_viewed": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 6,
+      "title": "Images Viewed",
+      "type": "array"
+    },
+    "rationale": {
+      "default": "",
+      "description": "De onde veio a proposta.",
+      "maxLength": 1000,
+      "title": "Rationale",
+      "type": "string"
+    }
+  },
+  "required": [
+    "entity_id",
+    "agent",
+    "expected_revision"
+  ],
+  "title": "propose_library_entity_editArguments",
+  "type": "object"
+}
