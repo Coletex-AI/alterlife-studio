@@ -170,3 +170,27 @@ export const PROMPT_FIELDS: { id: PromptField; label: string; hint: string; requ
 ];
 
 export const PROMPT_FIELD_LABELS: Record<string, string> = Object.fromEntries(PROMPT_FIELDS.map((f) => [f.id, f.label]));
+
+// Glossário do diretor: as chaves técnicas continuam apenas nos contratos da API.
+export const EPISODE_STAGE_LABELS: Record<string, string> = {
+  roteiro: "Roteiro",
+  objetos: "Objetos",
+  quadros: "Imagens",
+  identidade: "Identidade",
+  videos: "Vídeos",
+  revisao: "Revisão",
+  final: "Montagem",
+  edicao: "Edição",
+};
+
+export const EPISODE_STEP_STATES = {
+  feito: "concluído",
+  agora: "agora",
+  espera: "aguardando",
+} as const;
+
+export const DIRECTOR_LABELS = {
+  allow_copy: "Subir de novo as imagens sem gerar outra vez",
+  motion_bank: "Vídeos de movimento",
+  agent_proposal: "o agente só propõe; você decide",
+} as const;

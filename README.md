@@ -19,10 +19,25 @@ os requisitos aprovados para as próximas etapas, em
 [`docs/planejamento/continuidade-2026-10-01.md`](docs/planejamento/continuidade-2026-10-01.md); a direção
 visual, em [`docs/design/direcao-visual.md`](docs/design/direcao-visual.md).
 
+## Navegação por tarefa
+
+- Topo: **Séries · Influencers · Para aprovar · Publicação · Laboratório**. Séries abre a lista atual de
+  projetos; o agrupamento por série é um recorte separado.
+- **+ Criar** reúne os caminhos existentes: novo vídeo do influencer, criar influencer, ideia nova no
+  Laboratório e adaptar um vídeo (assistente de novo projeto). O menu não inicia geração ao ser aberto.
+- **Ajustes**, com engrenagem, abre o diagnóstico antes chamado Ambiente. O chip **Flow** mostra a conexão;
+  conta, projeto, fila e motivos de atenção aparecem na dica ao passar o mouse. Dentro de um projeto,
+  clicar no chip continua abrindo sua fila.
+- Na Produção, as etapas usam nomes legíveis (Revisão, Edição) e estados como “aguardando”. A opção para
+  subir imagens novamente mantém o contrato `allow_copy`, sem pedir outra geração.
+- Estados vazios de Influencer, Publicação e Laboratório oferecem uma ação para começar ou resolver
+  o que falta, sem gravar só por abrir a tela.
+
+
 ## O que a etapa 1 faz
 
-- Telas separadas por tarefa: **Projetos** (escolher ou começar), **Novo projeto** (assistente em etapas),
-  **Estúdio** (revisar) e **Ambiente** (diagnóstico). Tema escuro ou claro.
+- Telas separadas por tarefa: **Séries** (lista de projetos), **Novo projeto** (assistente em etapas),
+  **Estúdio** (revisar) e **Ajustes** (diagnóstico). Tema escuro ou claro.
 - Importa o pacote do piloto (`pacote/piloto`) copiando para o estúdio ou vinculando somente leitura.
   Caminhos que escapam da pasta são recusados; mídia ausente vira diagnóstico; reimportar não duplica.
 - Mostra o vídeo, a linha do tempo, os **35 frames observados**, os **12 blocos editoriais aproximados** e
@@ -77,7 +92,7 @@ visual, em [`docs/design/direcao-visual.md`](docs/design/direcao-visual.md).
   uma **proposta para comparar**, sem mudar nada no Estúdio. A página **Análise** mostra limites, frames, pontos
   de atenção com *Ir ao trecho* e a **comparação com a referência do projeto**, incluindo os pontos de inspeção
   conhecidos do piloto (limite 02/03 em 16,5 s e o riso perto de 16 s).
-- **Ambiente › Ferramentas locais**: onde estão o vTower e o TVideo, a função e a assinatura encontradas, o que cada
+- **Ajustes › Ferramentas locais**: onde estão o vTower e o TVideo, a função e a assinatura encontradas, o que cada
   uma aceita (o vTower recebe o arquivo final e um `cookiefile` vazio, para nunca usar o arquivo padrão de cookies
   dele; o TVideo atual escolhe o próprio modelo e não oferece tempos por palavra), versões, modelos Whisper no
   computador e a GPU como detecção. As ferramentas rodam no ambiente delas e nunca são modificadas.
@@ -124,7 +139,7 @@ Depois de instalar, abra um terminal novo. Para iniciar:
 1. Dê duplo clique em **`scripts\iniciar.cmd`**
    (ou, no PowerShell: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\start.ps1`).
 2. Na primeira vez o script cria `backend\.venv`, instala as dependências travadas e compila a interface.
-3. O navegador abre em **http://127.0.0.1:8742**. Em **Projetos**, clique em **Importar o piloto** e siga o
+3. O navegador abre em **http://127.0.0.1:8742**. Em **Séries**, clique em **Importar o piloto** e siga o
    assistente (origem → como importar → confirmar). No fim, **Abrir estúdio**.
 4. Para encerrar, use **Ctrl+C** na janela do script.
 
@@ -172,7 +187,7 @@ npm run check            # typecheck + testes (o Vitest mostra o total em "Tests
 # Quantos e quais: npx playwright test --list. Cobrem, entre outros: o fluxo da etapa 1 (começa com o estúdio vazio)
 # e a recusa de caminho externo; Biblioteca e Prompts (etapa 2), no piloto e num projeto novo; o ajuste de limites
 # com o vídeo (compara o quadro exibido com os do arquivo pelo ffprobe, quando ele está instalado); vídeo do
-# computador, link, reanálise do piloto, relatório comparativo, sons e ferramentas no Ambiente (etapa 3; precisam do
+# computador, link, reanálise do piloto, relatório comparativo, sons e ferramentas em Ajustes (etapa 3; precisam do
 # FFmpeg no PATH); direção por voz com o microfone falso do Chromium (etapa 4); pacote para o Flow e revisão de
 # resultados, com imagens feitas pelo próprio teste (etapa 5); prévia MP4 e pacote CapCut conferido (etapa 6;
 # precisa do FFmpeg). O vTower e o TVideo são SIMULADOS (pastas falsas na pasta temporária do teste): suas
