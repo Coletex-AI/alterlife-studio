@@ -56,7 +56,14 @@ class SwapConfig(BaseModel):
 
 class SwapConfirm(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    amount: str = Field(max_length=30, description="Valor USD digitado, ex.: 1.59; não é um booleano.")
+    amount: str = Field(
+        max_length=30,
+        description="Valor confirmado pela pessoa: USD (ex.: 1.59) ou créditos do Flow (ex.: 20); não é um booleano.",
+    )
+    request_ceiling: bool = Field(
+        default=False,
+        description="Se o teto do projeto não cobre, autoriza este valor como teto só deste pedido (o do projeto não muda).",
+    )
 
 
 class SwapReview(BaseModel):

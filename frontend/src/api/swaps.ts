@@ -7,6 +7,10 @@ export interface SwapIntent {
 export interface SwapRequest {
   id: string; post_id: string; engine: SwapEngine; estimate_cents: number; reserved_cents: number;
   estimate_credits: number; reserved_credits: number;
+  /** Teto só deste pedido (créditos do Flow ou centavos USD), gravado no envio quando o do projeto não cobria. */
+  request_ceiling: number | null;
+  /** Pedido do Flow enviado: na fila (nenhuma extensão pegou), enviando ao Flow, gerando. null fora de “enviado”. */
+  flow_stage: "queued" | "sending" | "generating" | null;
   segments: { id: string; position: number; start_us: number; duration_us: number; state: string; cost_credits: number | null; continuity: { time_us: number; sharpness: number } | null }[];
   seams_us: number[];
   state: "draft" | "awaiting_confirmation" | "sent" | "ready" | "failed"; state_label: string;
@@ -25,5 +29,12 @@ export interface SwapOverview {
   config: SwapConfig; reserved_cents: number; reserved_credits: number;
   engines: { id: SwapEngine; enabled: boolean; paid: boolean }[];
   requests: SwapRequest[];
+}
+/** Preço calculado pelo backend antes de propor; é o número que a pessoa confirma no envio. */
+export interface SwapQuote {
+  engine: SwapEngine; model: string; estimate_cents: number; estimate_credits: number; duration_s: number;
+  resolution: "480p" | "720p"; segments: number;
+  /** false: o clique autoriza este valor como teto só deste pedido; o do projeto não muda. */
+  project_covers: boolean;
 }
 export const usd = (cents: number) => `USD ${(cents / 100).toFixed(2)}`;

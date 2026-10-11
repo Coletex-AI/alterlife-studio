@@ -1,13 +1,16 @@
 // Novo vídeo do influencer (T40), em 3 passos: 1 Quem · 2 Vídeo de movimento (do banco, ou subir: entra no banco com
 // os direitos) · 3 Motor e gerar. Depois: Conferir (Aprovar ou Refazer, com comentário). O rascunho de movimento guiado
-// que o pedido exige é criado sozinho no backend; os motores vêm do backend de troca (quem chega lá aparece aqui), e as
-// regras, o custo e a confirmação de gasto continuam lá. Todo botão desligado diz o porquê ao lado.
+// que o pedido exige é criado sozinho no backend; os motores vêm do backend de troca (quem chega lá aparece aqui). Motor
+// pago (T43): o passo 3 mostra o valor calculado pelo backend e um único “Confirmar e enviar”; o backend confere o valor,
+// recusa agente e, se o teto do projeto não cobre, autoriza o valor só para este pedido. Depois, a tela acompanha o pedido
+// até “pronto para conferir”. Todo botão desligado diz o porquê ao lado.
 import { ArrowLeft, Check, Clapperboard, Download, Megaphone, Play, RefreshCw, Upload, UserRound } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api, errorMessage, urls } from "../../api/client";
-import type { SwapRequest } from "../../api/swaps";
+import { usd, type SwapRequest } from "../../api/swaps";
 import type { HubInfluencer, MotionView } from "../../api/types";
 import { Button, Callout, EmptyState, Stepper, cx } from "../../components/ui";
+import { useFlowStatus } from "../../lib/useFlowStatus";
 import { formatSeconds } from "../../lib/time";
 import { useResource } from "../../lib/useResource";
 import { NavLink, paths } from "../../navigation";
@@ -23,6 +26,56 @@ const ENGINE_LABELS: Record<string, string> = {
   flow_omni: "Flow Omni (créditos do Flow)",
 };
 const SECOND = 1_000_000;
+/** O preço de um pedido pago, sempre o calculado pelo backend (cotação antes de propor, ou o próprio pedido). */
+interface Price {
+  engine: string;
+  model: string;
+  cents: number;
+  credits: number;
+  seconds: number;
+  resolution: string;
+}
+const MODELS: Record<string, string> = { flow_omni: "Omni 1.1 Flash", genjutsu: "Genjutsu" };
+const FLOW_TRACK = ["na fila", "enviando ao Flow", "gerando", "pronto para conferir"];
+const FLOW_STAGE = { queued: 0, sending: 1, generating: 2 } as const;
+
+const cost = (p: Price) => (p.engine === "flow_omni" ? `${p.credits} créditos` : usd(p.cents));
+/** O valor que a pessoa confirma, no formato que o backend compara (créditos inteiros ou USD com 2 casas). */
+const amountOf = (p: Price) => (p.engine === "flow_omni" ? String(p.credits) : (p.cents / 100).toFixed(2));
+function priceLine(p: Price): string {
+  const what = p.engine === "flow_omni" ? `${p.credits} créditos do Flow` : usd(p.cents);
+  return `Custa ${what} (${String(Math.round(p.seconds * 100) / 100).replace(".", ",")} s · ${p.model} · ${p.resolution})`;
+}
+function priceOf(r: SwapRequest): Price {
+  const flow = r.engine === "flow_omni";
+  const seconds = flow ? r.segments.reduce((sum, s) => sum + s.duration_us, 0) / SECOND : Number(r.intent.duration);
+  return { engine: r.engine, model: MODELS[r.engine] ?? r.engine, cents: r.estimate_cents, credits: r.estimate_credits, seconds, resolution: r.intent.resolution };
+}
+
+/** Pedido do Flow confirmado: na fila → enviando ao Flow → gerando → pronto para conferir. A página Flow tem a conexão,
+ *  a autorização da extensão e as filas; os trechos deste pedido ficam em Trocar a pessoa. */
+function FlowTrack({ request, projectId }: { request: SwapRequest; projectId: string }) {
+  const { bridge, online } = useFlowStatus(null);
+  const at = request.state === "ready" ? 3 : FLOW_STAGE[request.flow_stage ?? "queued"];
+  return (
+    <section className="guided-step" role="status" data-testid="video-track">
+      <Stepper steps={FLOW_TRACK} current={at} />
+      <p className="ws-meta-note">
+        {cost(priceOf(request))} confirmados por {request.confirmed_by}
+        {request.request_ceiling !== null && " · teto só deste pedido; o teto do projeto não mudou"}
+        {" · "}<NavLink to={paths.flow}>Abrir a fila do Flow</NavLink>
+        {" · "}<NavLink to={paths.influencer(projectId)}>Trechos em Trocar a pessoa</NavLink>
+      </p>
+      {request.state === "sent" && <p className="guided-step__lead">Pode sair desta tela: o resultado fica em “Para aprovar” e na aba Influencer do projeto.</p>}
+      {request.state === "sent" && bridge && !online && (
+        <Callout tone="warning" title="A extensão do Flow está desconectada" testId="video-extension-off">
+          <p>O pedido espera na fila e só segue quando a extensão estiver conectada.</p>
+          <NavLink to={paths.flow} className="btn btn--primary btn--sm">Conectar a extensão</NavLink>
+        </Callout>
+      )}
+    </section>
+  );
+} // prettier-ignore
 
 /** O que impede este vídeo de virar um pedido (as mesmas regras do banco e da troca, que continuam decidindo). */
 function motionProblems(m: MotionView): string[] {
@@ -158,6 +211,14 @@ export function NewInfluencerVideo({ projectId, entityId, motionId }: { projectI
   const chosen = hub.data?.influencers.find((i) => i.entity_id === who) ?? null;
   const project = chosen?.project_id ?? projectId ?? null;
   const swaps = useResource(() => (project ? api.personSwaps(project) : Promise.resolve(null)), `video-engines:${project ?? ""}`);
+  // Motor pago no passo 3: o valor vem do backend (o mesmo cálculo do pedido), nunca de uma conta feita aqui.
+  const paidEngine = !!swaps.data?.engines.some((e) => e.id === engine && e.enabled && e.paid);
+  const motionRevision = hub.data?.motions.find((m) => m.id === motion)?.revision;
+  const quoteKey = project && motion && paidEngine && step === 2 ? `${project}:${motion}:${motionRevision}:${engine}:${duration}:${resolution}` : null;
+  const quote = useResource(
+    () => (quoteKey ? api.personSwapQuote(project!, { motion_id: motion!, engine, duration, resolution }) : Promise.resolve(null)),
+    `video-quote:${quoteKey ?? ""}`,
+  ); // prettier-ignore
 
   // Gerando: acompanha o pedido enviado até ficar pronto ou falhar.
   useEffect(() => {
@@ -187,8 +248,13 @@ export function NewInfluencerVideo({ projectId, entityId, motionId }: { projectI
   // Endereço com influencer ou vídeo que ainda não servem: abre no passo que falta, nunca adiante.
   const at = !chosen?.ready ? 0 : step === 2 && (!picked || problems.length > 0) ? 1 : step;
 
+  // Só o valor cotado para as escolhas atuais vale para o botão (nunca o de uma escolha anterior).
+  const price = quote.confirmed && quote.data ? { ...quote.data, cents: quote.data.estimate_cents, credits: quote.data.estimate_credits, seconds: quote.data.duration_s } : null;
+
+  /** Pago: um clique propõe e envia com o valor mostrado; o backend confere o valor, recusa agente e, se o teto do
+   *  projeto não cobre, autoriza o valor só para este pedido. Grátis: propõe e envia. */
   async function generate() {
-    if (!chosen || !picked || !current) return;
+    if (!chosen || !picked || !current || (current.paid && !price)) return;
     setBusy(true);
     setError(null);
     try {
@@ -196,7 +262,20 @@ export function NewInfluencerVideo({ projectId, entityId, motionId }: { projectI
         id: crypto.randomUUID(), entity_id: chosen.entity_id, motion_id: picked.id, motion_revision: picked.revision, replace: replace.trim(),
         engine, duration, resolution, keep_audio: keepAudio,
       }); // prettier-ignore
-      setRequest(current.paid ? proposed : await api.sendPersonSwap(proposed.id, ""));
+      setRequest(proposed);
+      setRequest(current.paid ? await api.sendPersonSwap(proposed.id, amountOf(price!), true) : await api.sendPersonSwap(proposed.id, ""));
+    } catch (failure) {
+      setError(errorMessage(failure));
+    } finally {
+      setBusy(false);
+    }
+  }
+  /** Pedido proposto e ainda não enviado (ex.: o valor mudou entre a cotação e o pedido): confirma o valor do pedido. */
+  async function confirm(r: SwapRequest) {
+    setBusy(true);
+    setError(null);
+    try {
+      setRequest(r.engine === "simulado" ? await api.sendPersonSwap(r.id, "") : await api.sendPersonSwap(r.id, amountOf(priceOf(r)), true));
     } catch (failure) {
       setError(errorMessage(failure));
     } finally {
@@ -210,21 +289,37 @@ export function NewInfluencerVideo({ projectId, entityId, motionId }: { projectI
   );
 
   if (request) {
+    const requestProject = chosen?.project_id ?? project!;
     return (
       <div className="page inf-page">
         {crumbs}
         <header className="page-header"><div><h1>{chosen?.entity_name} · {picked?.title}</h1>
           <p className="page-header__lead">{ENGINE_LABELS[request.engine] ?? request.engine} · {request.state_label}</p></div></header>
-        {request.state === "sent" ? (
+        {request.engine === "flow_omni" && (request.state === "sent" || (request.state === "ready" && request.review === "candidate")) && (
+          <FlowTrack request={request} projectId={requestProject} />
+        )}
+        {request.state === "sent" && request.engine === "flow_omni" ? null : request.state === "sent" ? (
           <section className="guided-step" role="status" data-testid="video-generating">
             <h2 className="guided-step__title">Gerando o vídeo de {chosen?.entity_name}…</h2>
             <p className="guided-step__lead">Pode sair desta tela: o resultado fica em “Para aprovar” e na aba Influencer do projeto.</p>
           </section>
         ) : request.state === "awaiting_confirmation" ? (
           <section className="guided-step" data-testid="video-confirm">
-            <h2 className="guided-step__title">Pedido proposto — falta confirmar o gasto</h2>
-            <p className="guided-step__lead">Este motor é pago. Nada foi enviado. A confirmação humana do valor fica em “Trocar a pessoa”, com o preço e o teto do projeto.</p>
-            <NavLink to={paths.influencer(chosen!.project_id)} className="btn btn--primary">Confirmar o gasto em Trocar a pessoa</NavLink>
+            <h2 className="guided-step__title">Falta confirmar o gasto</h2>
+            {request.engine === "simulado" ? (
+              <p className="guided-step__lead">Teste grátis, sem custo. Nada foi enviado.</p>
+            ) : (
+              <Callout tone="info" title={priceLine(priceOf(request))} testId="video-confirm-price">
+                <p>Nada foi enviado. O clique registra a sua confirmação deste valor e põe o pedido na fila. Se o teto do projeto não cobrir, o valor vale como teto só deste pedido.</p>
+              </Callout>
+            )}
+            <div className="button-row">
+              <Button variant="primary" icon={Play} disabled={busy} onClick={() => void confirm(request)} data-testid="video-confirm-send">
+                {request.engine === "simulado" ? "Gerar teste grátis" : `Confirmar e enviar (${cost(priceOf(request))})`}
+              </Button>
+              <NavLink to={paths.influencer(requestProject)} className="btn btn--ghost">Ver os detalhes em Trocar a pessoa</NavLink>
+            </div>
+            {error && <Callout tone="error" title="Não foi enviado" role="alert"><p>{error}</p></Callout>}
           </section>
         ) : request.state === "failed" ? (
           <Callout tone="error" title="O pedido falhou" role="alert">
@@ -339,7 +434,7 @@ export function NewInfluencerVideo({ projectId, entityId, motionId }: { projectI
                       <input type="radio" name="engine" value={e.id} checked={engine === e.id} disabled={!e.enabled} onChange={() => setEngine(e.id)} />{" "}
                       <strong>{ENGINE_LABELS[e.id] ?? e.id}</strong>
                       {!e.enabled && <span className="field__hint"> — desligado: falta a configuração no servidor</span>}
-                      {e.enabled && e.paid && <span className="field__hint"> — pago: a confirmação humana do gasto vem antes de enviar</span>}
+                      {e.enabled && e.paid && <span className="field__hint"> — pago: mostra o valor e só envia com o seu clique</span>}
                     </label>
                   ))}
                 </fieldset>
@@ -360,12 +455,22 @@ export function NewInfluencerVideo({ projectId, entityId, motionId }: { projectI
                 <input type="checkbox" checked={keepAudio} disabled={!picked.has_audio} onChange={(e) => setKeepAudio(e.target.checked)} /> Manter o áudio original
                 {!picked.has_audio && <span className="field__hint"> (o vídeo não tem áudio)</span>}
               </label>
+              {current?.paid && (
+                price ? (
+                  <Callout tone="info" title={priceLine(price)} testId="video-cost">
+                    <p>O clique registra a sua confirmação deste valor e põe o pedido na fila da extensão. Nada é enviado antes.
+                      {price.project_covers ? " Cabe no teto do projeto." : ` O teto do projeto não cobre: o clique autoriza ${cost(price)} só para este pedido; o teto do projeto não muda.`}</p>
+                  </Callout>
+                ) : (
+                  <p role="status" data-testid="video-cost">{quote.error ? `Não foi possível calcular o valor: ${errorMessage(quote.error)}` : "Calculando o valor…"}</p>
+                )
+              )}
               <div className="button-row">
                 <Button icon={ArrowLeft} onClick={() => setStep(1)}>Voltar</Button>
-                <Button variant="primary" icon={Play} disabled={busy || goBlocked.length > 0} onClick={() => void generate()} data-testid="video-generate">
-                  {current?.paid ? "Propor o pedido (não envia)" : "Gerar teste grátis"}
+                <Button variant="primary" icon={Play} disabled={busy || goBlocked.length > 0 || (!!current?.paid && !price)} onClick={() => void generate()} data-testid="video-generate">
+                  {!current?.paid ? "Gerar teste grátis" : price ? `Confirmar e enviar (${cost(price)})` : "Confirmar e enviar"}
                 </Button>
-                {goBlocked.length > 0 && <Why>{`Falta: ${goBlocked.join(" ")}`}</Why>}
+                {goBlocked.length > 0 ? <Why>{`Falta: ${goBlocked.join(" ")}`}</Why> : current?.paid && !price ? <Why>Falta o valor calculado.</Why> : null}
               </div>
               {error && <Callout tone="error" title="Pedido não feito" role="alert"><p>{error}</p></Callout>}
             </section>

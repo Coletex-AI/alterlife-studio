@@ -1,5 +1,7 @@
 """Rotas F2-35. Autor vem da instância/cabeçalho; confirmação nunca aceita agente."""
 
+from typing import Literal
+
 from fastapi import Request
 from fastapi.responses import FileResponse
 
@@ -35,13 +37,26 @@ def register_swap_routes(app, settings, db, store):
     def propose_swap(project_id: str, body: SwapPropose):
         return swaps.propose(db, store, settings, project_id, body, *identity())
 
+    @app.get("/api/projects/{project_id}/influencer-swaps/quote", tags=["influencer"])
+    def quote_swap(
+        project_id: str,
+        motion_id: str,
+        engine: Literal["simulado", "genjutsu", "flow_omni"],
+        duration: int = 5,
+        resolution: Literal["480p", "720p"] = "480p",
+    ):
+        """Preço calculado pelo backend antes de propor (só lê); é o número que a pessoa confirma no envio."""
+        return swaps.quote(db, settings, project_id, motion_id, engine, duration, resolution)
+
     @app.get("/api/influencer-swaps/{request_id}", tags=["influencer"])
     def get_swap(request_id: str):
         return swaps.get(db, request_id)
 
     @app.post("/api/influencer-swaps/{request_id}/send", tags=["influencer"])
     def send_swap(request_id: str, body: SwapConfirm):
-        return swaps.send(db, store, settings, request_id, *identity(), amount=body.amount)
+        actor, kind = identity()
+        ceiling = body.request_ceiling
+        return swaps.send(db, store, settings, request_id, actor, kind, amount=body.amount, request_ceiling=ceiling)
 
     @app.post("/api/influencer-swaps/{request_id}/review", tags=["influencer"])
     def review_swap(request_id: str, body: SwapReview):
