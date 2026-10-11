@@ -1,12 +1,12 @@
 // “Para aprovar” (T38, T42): o que espera decisão, num lugar só. Itens com `action` (ficha de influencer e as fontes
 // da Biblioteca que ela aponta) são decididos na própria linha, pelas rotas que já existem; os outros abrem a tela.
-export type PendingSource = "influencer" | "esteira" | "publicacao" | "agenda" | "trocar_pessoa" | "fila_flow" | "laboratorio";
+export type PendingSource = "influencer" | "esteira" | "publicacao" | "agenda" | "trocar_pessoa" | "fila_flow" | "laboratorio" | "arquivo_teste";
 export type PendingDecider = "pessoa" | "revisor" | "pessoa_ou_agente";
-export type PendingOpen = "esteira" | "publicacao" | "influencer" | "fila" | "laboratorio";
+export type PendingOpen = "esteira" | "publicacao" | "influencer" | "fila" | "laboratorio" | "biblioteca";
 
 /** Decisão na linha: `biblioteca` = POST /api/approvals; `ficha_influencer` = POST …/influencer/decision. */
 export interface PendingAction {
-  kind: "biblioteca" | "ficha_influencer";
+  kind: "biblioteca" | "ficha_influencer" | "arquivo_teste";
   subject_type: "library_entity" | "library_variant" | "library_reference" | null;
   subject_id: string;
   revision: number;

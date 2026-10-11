@@ -277,6 +277,14 @@ export interface PersonaImportResult {
 
 
 export const api = {
+  testArchive: (projectId?: string) => request<{
+    candidates: { entity_id: string; project_id: string; project_name: string; name: string; revision: number; reason: string }[];
+    archived: { id: string; name: string; project_id: string; project_name: string; decided_at: string }[];
+  }>("GET", `/api/library/test-archive${projectId ? `?project_id=${enc(projectId)}` : ""}`),
+  proposeTestArchive: (items: { entity_id: string; revision: number }[]) => request("POST", "/api/library/test-archive", { items }),
+  decideTestArchive: (id: string, expected_revision: number, decision: "approved" | "rejected") =>
+    request("POST", `/api/library/test-archive/${enc(id)}/decision`, { expected_revision, decision }),
+  restoreTestArchive: (id: string) => request("POST", `/api/library/test-archive/${enc(id)}/restore`, {}),
   personaPackage: (entityId: string, objectIds: string[] = []) => {
     const query = new URLSearchParams(objectIds.map((id) => ["object_id", id]));
     return request<Blob>("GET", `/api/library/entities/${enc(entityId)}/persona?${query.toString()}`, undefined, undefined, "blob");
