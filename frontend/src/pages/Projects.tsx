@@ -9,6 +9,7 @@ import { isAuthoredProject, nextStep } from "../lib/nextStep";
 import { groupProjects } from "../lib/projectSeries";
 import { formatDateTime, formatSeconds } from "../lib/time";
 import { useResource } from "../lib/useResource";
+import { NewEpisode } from "./newProject/NewEpisode";
 
 interface Props {
   onOpen: (projectId: string) => void;
@@ -46,6 +47,7 @@ export function Projects({ onOpen }: Props) {
           <p className="page-header__lead">Episódios por série, projetos avulsos e ensaios separados. Continue de onde parou.</p>
         </div>
       </header>
+      <NewEpisode />
 
       {pending.length > 0 && (
         <section className="tasks" aria-labelledby="tasks-title">

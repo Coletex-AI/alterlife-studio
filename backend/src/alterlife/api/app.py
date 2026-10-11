@@ -302,6 +302,7 @@ from ..request_agent import AgentHeaderMiddleware, current_agent
 from ..review import sets as review_sets
 from ..review.sets import ReviewSetApprove, ReviewSetResult, ReviewSetView
 from ..routine import episode_state
+from ..routine.preparation import NewEpisode, prepare_episode
 from ..storage.database import Database
 from ..storage.media import MediaStore
 from ..storyboard.service import (
@@ -615,7 +616,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return JSONResponse(status_code=exc.http_status, content={"detail": jsonable_encoder(exc.to_dict())})
 
     @app.exception_handler(RequestValidationError)
-    async def validation_error(_: Request, exc: RequestValidationError) -> JSONResponse:
+    async def validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:
         # MF-I4: o valor recebido pode ser NaN/infinito (JSON aceita), e o JSON da resposta não: vira texto.
         errors = jsonable_encoder(
             exc.errors(), custom_encoder={Exception: str, float: lambda v: v if math.isfinite(v) else str(v)}
@@ -623,6 +624,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         first = errors[0] if errors else {}
         where = ".".join(str(p) for p in first.get("loc", [])[1:])
         message = str(first.get("msg", "Dados inválidos.")).removeprefix("Value error, ")
+        if request.url.path == "/api/episodes/new":
+            message = "Confira a série, o número, o episódio anterior e o roteiro.json. O arquivo precisa ter a história e as cenas com seus tempos e personagens. Clique em Escolher roteiro.json para enviar o arquivo corrigido."
+            where = ""
         return JSONResponse(
             status_code=422,
             content={
@@ -1779,6 +1783,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     def get_origins(project_id: str) -> list[OriginView]:
         return copying.origins(db, project_id)
+
+    @app.post("/api/episodes/new", tags=["esteira"], operation_id="prepare_new_episode", responses=ERRORS)
+    def new_episode(body: NewEpisode) -> dict:
+        agent = current_agent()
+        return prepare_episode(db, store, body, agent or actor, "agent" if agent else settings.reviewer_kind)
 
     @app.get("/api/projects/{project_id}/episode", tags=["esteira"])
     def get_episode(project_id: str) -> dict:

@@ -255,9 +255,17 @@ export interface EpisodeView {
   scenes: Record<string, { warnings?: string[]; frame?: string[]; video?: string[]; identity?: { result_id: string; url: string }[]; review?: { sheet: string; interval_s: number } }>;
   redos: { scene: string; kind: string; reason: string; culprit: string; prompt_patch: string }[];
 }
+export interface NewEpisodeResult {
+  project_id: string;
+  episode: EpisodeView;
+  script_revision: number;
+}
+
 
 
 export const api = {
+  newEpisode: (body: { series: string; episode: number; source_project_id: string; script: AuthoredScriptProposeBody }) =>
+    request<NewEpisodeResult>("POST", "/api/episodes/new", body),
   personSwaps: (projectId: string) => request<SwapOverview>("GET", `/api/projects/${enc(projectId)}/influencer-swaps`),
   configurePersonSwaps: (projectId: string, body: SwapConfig) => request<SwapOverview>("PUT", `/api/projects/${enc(projectId)}/influencer-swaps/config`, body),
   proposePersonSwap: (projectId: string, body: SwapIntent) => request<SwapRequest>("POST", `/api/projects/${enc(projectId)}/influencer-swaps`, body),

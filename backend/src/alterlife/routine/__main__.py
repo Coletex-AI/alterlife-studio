@@ -21,12 +21,12 @@ from pathlib import Path
 
 from ..analysis.visual import _ffprobe_for
 from ..config import load_settings
-from .client import HttpClient, StudioApi
+from .client import ApiError, HttpClient, StudioApi
 from .engine import RoutineConfig, SceneTask, run_batch
-from .frames import dense_review_material
-from .records import RoutineFiles
 from .episode import EpisodeRoutine
 from .episode_state import STAGES
+from .frames import dense_review_material
+from .records import RoutineFiles
 
 
 def _positions(spec: str) -> list[int]:
@@ -109,11 +109,26 @@ def main(argv: list[str] | None = None) -> int:
     e.add_argument("--url", default=os.environ.get("ALTERLIFE_URL", "http://127.0.0.1:8799"))
     e.add_argument("--agente", default=os.environ.get("ALTERLIFE_AGENTE"))
     e.add_argument("--pasta", type=Path)
+    e.add_argument("--serie")
+    e.add_argument("--ep", type=int)
+    e.add_argument("--de", dest="anterior")
+    e.add_argument("--roteiro", type=Path)
     args = parser.parse_args(argv)
     if args.cmd == "folha":
         return _sheet_cmd(args)
     if args.cmd == "episodio":
         api = StudioApi(HttpClient(args.url), agent=args.agente)
+        if args.projeto == "novo":
+            if not args.serie or args.ep is None or not args.anterior or not args.roteiro:
+                parser.error("episodio novo exige --serie, --ep, --de e --roteiro")
+            try:
+                script = json.loads(args.roteiro.read_text(encoding="utf-8-sig"))
+                out = api.new_episode(args.serie, args.ep, args.anterior, script)
+            except (OSError, ValueError, ApiError) as exc:
+                print(f"Não foi possível preparar o episódio: {exc}", file=sys.stderr)
+                return 2
+            print(json.dumps(out, ensure_ascii=False, indent=1))
+            return 0
         root = args.pasta or load_settings().projects_dir / args.projeto / "esteira"
         if args.acao == "refazer":
             if not args.cena or not args.motivo or not args.prompt_patch:

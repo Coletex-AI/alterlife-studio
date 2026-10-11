@@ -41,6 +41,7 @@ import { ProjectNav } from "../components/ProjectNav";
 import { NavLink, paths, replaceHash, useLeaveGuard, useNavigation } from "../navigation";
 import { formatDateTime, formatRange, formatSeconds } from "../lib/time";
 import { useResource } from "../lib/useResource";
+import { NewEpisode } from "./newProject/NewEpisode";
 
 type Tab = "storyboard" | "transcricao" | "sons" | "direcao" | "historico";
 
@@ -150,6 +151,7 @@ function AuthoredStudio({ workspace }: { workspace: Workspace }) {
           </p>
         </div>
       </header>
+      <NewEpisode sourceProjectId={id} />
       <ProjectNav projectId={id} area="estudio" authored={true} overview={overview.data} />
       <Callout tone="info" title="As cenas vêm do Roteiro autoral aprovado.">
         <p>
@@ -216,6 +218,7 @@ function EmptyProject({ workspace }: { workspace: Workspace }) {
           </p>
         </div>
       </header>
+      <NewEpisode sourceProjectId={workspace.project.id} />
       <ProjectNav projectId={workspace.project.id} area="estudio" authored={isAuthoredProject(workspace.project)} overview={overview.data} />
       <EmptyState
         icon={Download}
@@ -254,6 +257,7 @@ function UnanalyzedProject({ workspace, reload }: { workspace: Workspace; reload
           <p className="page-header__lead">O vídeo está no projeto; os blocos, as falas e os frames vêm da análise.</p>
         </div>
       </header>
+      <NewEpisode sourceProjectId={workspace.project.id} />
       <ProjectNav projectId={workspace.project.id} area="estudio" authored={false} analysis={{ running: !!job && (job.status === "queued" || job.status === "running") }} />
       {job && job.status !== "succeeded" ? (
         <JobProgress jobId={job.id} initial={job} title="Análise do vídeo" onSettled={() => void reload()} />
@@ -584,6 +588,7 @@ function ReviewScreen({ workspace, initialBlockId, initialTimeUs, reloading, rel
           <ProjectNav projectId={project.id} area="estudio" authored={isAuthoredProject(project)} blockId={selected?.id} overview={overview.data} />
         </div>
       </header>
+      <NewEpisode sourceProjectId={project.id} />
 
       {notes.length > 0 && (
         <details className="provenance">
