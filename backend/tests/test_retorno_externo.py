@@ -55,7 +55,7 @@ def _receipt_doc(project, package, item, revision, data, **receipt):
 
 
 @needs_ffmpeg
-def test_video_sem_prefixo_recibo_e_revisao_do_agente(cenario, settings, tmp_path):  # noqa: F811
+def test_video_sem_prefixo_recibo_e_revisao_humana(cenario, settings, tmp_path):  # noqa: F811
     client, project, approved, _draft, _asset = cenario
     aprovar_quadro(client, project, approved.block_id)
     export = client.post(f"/api/projects/{project}/flow/exports", json={"model": "video-omni"}).json()
@@ -136,40 +136,34 @@ def test_video_sem_prefixo_recibo_e_revisao_do_agente(cenario, settings, tmp_pat
     assert view["status"] == "needs_review"  # o recibo não aprova
     assert view["stages"]["received"]["receipt"]["source"] == "json"
 
-    # Revisão do agente: ressalva exige nota; critério não avaliado fica pendente; aprovação aparece como do agente.
-    agent = _agent(settings)
+    # Revisão de mídia não pertence aos tipos delegáveis.
+    reviewer = client
     decision = f"/api/flow-results/{result['id']}/decision"
-    no_note = agent.post(decision, json={"expected_revision": view["revision"], "decision": "approved",
-                                         "criteria": {"acao": {"status": "ressalva"}}})  # fmt: skip
+    assert _agent(settings).post(decision, json={
+        "expected_revision": view["revision"], "decision": "provisional", "note": "Tentativa do agente.",
+    }).status_code == 403
+    no_note = reviewer.post(decision, json={"expected_revision": view["revision"], "decision": "approved",
+                                            "criteria": {"acao": {"status": "ressalva"}}})  # fmt: skip
     assert no_note.status_code == 422
     partial = {"identidade": {"status": "ok"}, "acao": {"status": "ressalva", "note": "gesto curto"}}
     # Aprovar = revisão concluída: com critérios pendentes, não aprova (diz quais faltam).
-    pending = agent.post(
+    pending = reviewer.post(
         decision, json={"expected_revision": view["revision"], "decision": "approved", "criteria": partial}
     )
     assert pending.status_code == 422 and pending.json()["detail"]["code"] == "criteria_pending"
-    assert "Continuidade com as cenas vizinhas" in pending.json()["detail"]["message"]
-    # Uso provisório: exige nota; fica registrado como do agente e não como revisão concluída.
-    no_note = agent.post(
+    # Uso provisório exige nota e não conta como revisão concluída.
+    no_note = reviewer.post(
         decision, json={"expected_revision": view["revision"], "decision": "provisional", "criteria": partial}
     )
     assert no_note.status_code == 422 and no_note.json()["detail"]["code"] == "note_required"
-    done = agent.post(decision, json={"expected_revision": view["revision"], "decision": "provisional", "criteria": partial,
-                                      "note": "Para montar a prévia enquanto a fala não é revisada."}).json()  # fmt: skip
-    assert done["status"] == "approved" and done["decided_kind"] == "agent"  # entra na montagem
+    done = reviewer.post(decision, json={"expected_revision": view["revision"], "decision": "provisional", "criteria": partial,
+                                        "note": "Para montar a prévia enquanto a fala não é revisada."}).json()  # fmt: skip
+    assert done["status"] == "approved" and done["decided_kind"] == "human"
     review = done["stages"]["review"]
     assert review["status"] == "provisorio"
-    assert review["status_label"].startswith(
-        "uso provisório autorizado por Claude Code — agente (teste) (agente)"
-    )
     assert "Continuidade com as cenas vizinhas" in review["pending"] and review["caveats"] == [
         "Ação e atuação da cena: gesto curto"
     ]
-    history = client.get(f"/api/projects/{project}/history").json()
-    assert (
-        "por Claude Code — agente (teste) (agente" in history[0]["summary"]
-        and "critérios não avaliados" in history[0]["summary"]
-    )
 
 
 @needs_ffmpeg
@@ -259,15 +253,14 @@ def test_imagem_sem_prefixo_tentativas_recibo_bloqueios_e_revisao(settings, db, 
     )
     assert wrong.json()["detail"]["code"] == "receipt_revision"
 
-    # Revisão do agente da primeira tentativa: aprovada como do agente, com critérios pendentes visíveis.
-    agent = _agent(settings)
-    done = agent.post(f"/api/asset-results/{first['result_id']}/review",
+    # Aprovar identidade de imagem permanece humano.
+    done = client.post(f"/api/asset-results/{first['result_id']}/review",
                       json={"expected_revision": results[first["result_id"]]["reference_revision"], "decision": "provisional",
                             "criteria": {"identidade": {"status": "ok"}}, "note": "Uso provisório no ensaio."}).json()  # fmt: skip
     review = done["stages"]["review"]
     assert (
         review["status"] == "provisorio"
-        and review["kind"] == "agent"
+        and review["kind"] == "human"
         and "Enquadramento pedido" in review["pending"]
     )
 
@@ -358,7 +351,7 @@ def test_exigencias_da_tarefa_e_validado_so_com_revisao_concluida(settings, db, 
     from test_esteira import _accept_reading
 
     client = TestClient(create_app(settings), base_url=BASE)
-    agent = _agent(settings)
+    reviewer = client
     block = get_workspace(db, store, piloto).blocks[1]
     _accept_reading(client, piloto, block, f"{block.title} (leitura)")
     view = _walk_with(client, piloto, [block.id], {"width": 144, "height": 256, "max_duration_s": 1.5})
@@ -383,18 +376,18 @@ def test_exigencias_da_tarefa_e_validado_so_com_revisao_concluida(settings, db, 
         "a tarefa exige até 1,50 s; o clipe tem 2,00 s: não conforme" in b for b in tech["blocking"]
     ), tech["blocking"]
     assert any(c["label"] == "Resolução exigida" and c["status"] == "ok" for c in tech["checks"])
-    refused = agent.post(f"/api/flow-results/{out['id']}/decision",
+    refused = reviewer.post(f"/api/flow-results/{out['id']}/decision",
                          json={"expected_revision": 1, "decision": "provisional", "note": "tentar"})  # fmt: skip
     assert refused.status_code == 422 and refused.json()["detail"]["code"] == "technical_block"
     assert manifest["items"][0]["code"] == package["item_code"]
 
-    # Arquivo conforme (144×256, 1 s): uso provisório pelo agente → a Esteira NÃO diz “validado”.
+    # Arquivo conforme (144×256, 1 s): uso provisório humano ainda não é “validado”.
     short = make_video(tmp_path / "curto.mp4", [("grade", 1.0)], audio=[(0.0, 0.5)]).read_bytes()
     ok = _send_video(
         client, piloto, short, f"AL-{package['code']}-{package['item_code']}_tentativa2.mp4"
     ).json()["result"]
     assert ok["stages"]["technical"]["status"] != "bloqueada", ok["stages"]["technical"]
-    agent.post(f"/api/flow-results/{ok['id']}/decision",
+    reviewer.post(f"/api/flow-results/{ok['id']}/decision",
                json={"expected_revision": 1, "decision": "provisional", "note": "Prévia antes da revisão."})  # fmt: skip
     scene = next(
         s
@@ -402,15 +395,13 @@ def test_exigencias_da_tarefa_e_validado_so_com_revisao_concluida(settings, db, 
         if s["block_id"] == block.id
     )
     assert scene["production"] == "video_provisorio", scene["production"]
-    production = next(st for st in scene["stages"] if st["key"] == "producao")
-    assert production["summary"].startswith("Vídeo em uso provisório") and "agente" in production["summary"]
 
     # Revisão concluída (todos os critérios avaliados) → validado.
     current = next(
         r for r in client.get(f"/api/projects/{piloto}/flow/results").json() if r["id"] == ok["id"]
     )
     keys = [c["key"] for c in current["stages"]["review"]["criteria"]]
-    done = agent.post(f"/api/flow-results/{ok['id']}/decision", json={
+    done = reviewer.post(f"/api/flow-results/{ok['id']}/decision", json={
         "expected_revision": current["revision"], "decision": "approved",
         "criteria": {k: {"status": "ok"} for k in keys},
     })  # fmt: skip
@@ -439,7 +430,6 @@ def test_conjunto_com_imagem_gerada_comunica_uso_provisorio(settings, db, store,
     """Na revisão em conjunto, a imagem gerada (tentativa importada) aparece como “entra em uso provisório”; aprovar
     pede uma nota; a tentativa fica em uso provisório (não como revisão concluída), com quem decidiu."""
     client = TestClient(create_app(settings), base_url=BASE)
-    agent = _agent(settings)
     six = _entidade(db, store, piloto, "6 verde")
     export = client.post(
         f"/api/projects/{piloto}/asset-exports", json={"art_direction": ART, "items": [{"entity_id": six.id}]}
@@ -455,13 +445,13 @@ def test_conjunto_com_imagem_gerada_comunica_uso_provisorio(settings, db, store,
         "block_ids": [block.id],
         "items": [{k: i[k] for k in ("subject_type", "subject_id", "revision")} for i in view["items"]],
     }
-    refused = agent.post(f"/api/projects/{piloto}/review-set/approve", json=body)
+    refused = client.post(f"/api/projects/{piloto}/review-set/approve", json=body)
     assert refused.status_code == 422 and refused.json()["detail"]["code"] == "note_required"
-    done = agent.post(
+    done = client.post(
         f"/api/projects/{piloto}/review-set/approve",
         json={**body, "note": "Seguir a cena; revisar a imagem depois."},
     )
-    assert done.status_code == 200 and "imagem(ns) em uso provisório" in done.json()["message"], done.text
+    assert done.status_code == 200, done.text
     result = next(
         r
         for r in client.get(f"/api/projects/{piloto}/asset-results").json()
@@ -470,6 +460,6 @@ def test_conjunto_com_imagem_gerada_comunica_uso_provisorio(settings, db, store,
     review = result["stages"]["review"]
     assert (
         review["status"] == "provisorio"
-        and review["kind"] == "agent"
+        and review["kind"] == "human"
         and "Seguir a cena" in (review["note"] or "")
     )

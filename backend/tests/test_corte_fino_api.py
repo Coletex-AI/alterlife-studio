@@ -274,17 +274,15 @@ def test_sem_corte_e_zero_db_equivale_ao_padrao(client, db, store, tmp_path) -> 
     assert clip_de(t, bid)["edits"][0]["action"] == "restore"
 
 
-def test_autoria_e_tipo_do_agente_gravados(settings, db, store, tmp_path) -> None:
+def test_agente_confere_mas_nao_grava_corte_sem_tipo_delegavel(client, settings, db, store, tmp_path) -> None:
     agente = TestClient(create_app(replace(settings, reviewer_name="Claude Code — agente (teste)",
                                            reviewer_kind="agent")), base_url=BASE)  # fmt: skip
-    pid, bid, _ = _uma(agente, db, store, tmp_path)
+    pid, bid, _ = _uma(client, db, store, tmp_path)
+    antes = linha(client, pid)
     c = conferir(agente, pid, bid, 0, 5 * S)
-    t = gravar(agente, pid, bid, c, i=0, o=5 * S)
-    edit = clip_de(t, bid)["edit"]
-    assert edit["actor"] == "Claude Code — agente (teste)" and edit["actor_kind"] == "agent"
-    with db.read() as conn:
-        h = conn.execute("SELECT actor FROM history WHERE event_kind = 'timeline_clip_edited'").fetchone()
-    assert h[0] == "Claude Code — agente (teste)"
+    gravar(agente, pid, bid, c, i=0, o=5 * S, status=403)
+    assert linha(client, pid)["timeline_sha256"] == antes["timeline_sha256"]
+    assert clip_de(linha(client, pid), bid)["edits"] == []
 
 
 def test_projeto_com_video_recusa_ajuste(client, db, store, piloto) -> None:  # noqa: F811

@@ -53,6 +53,7 @@ from ..analysis.jobs import Handlers, enqueue_analysis, enqueue_url_import
 from ..config import REPO_ROOT, Settings, load_settings
 from ..publicacao.api import register_publication_routes
 from ..caixa.api import register_inbox_routes
+from ..autonomy_api import register_routes as register_autonomy_routes
 from ..library.test_archive import register_routes as register_test_archive_routes
 from ..library import candidates as library_candidates
 from ..voices import routes as voice_routes
@@ -411,10 +412,11 @@ API local do AlterLife Studio (etapa 1: revisar o piloto; etapa 2: biblioteca e 
 
 * Tempos em **microssegundos** (inteiros).
 * Toda edição informa a revisão esperada; se o item mudou, a resposta é **409** e nada é gravado.
-* Aprovações são decisões humanas sobre uma **revisão exata**; editar depois deixa a aprovação desatualizada.
+* Aprovações valem para uma **revisão exata**; editar depois deixa a aprovação desatualizada.
 * Um prompt guarda as versões exatas do bloco, do elenco e das imagens que usou; se algo delas muda (ou deixa
   de estar aprovado), a aprovação do prompt fica desatualizada. Prompts que não dependem da mudança não mudam.
-* Propostas de agente são só dados: ficam pendentes, nunca aprovam nem substituem texto sem aceite humano.
+* Propostas de agente são dados. Aprovação autônoma só em `/api/autonomia/decidir`, com delegação humana válida
+  para ficha textual, prompt de cena, montagem por bloco ou preenchimento de publicação em rascunho.
 * Mídia, frames e imagens são servidos por ID. O navegador nunca envia caminhos de arquivo.
 * Trocar a pessoa: simulado local, Genjutsu opcional ou Flow Omni pela extensão, com confirmação humana de gasto e resultado candidato.
 """
@@ -561,6 +563,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     register_influencer_hub_routes(app, settings, db, store)
     register_persona_routes(app, settings, db, store)
     register_inbox_routes(app, settings, db, store)
+    register_autonomy_routes(app, settings, db, store)
     register_request_routes(app, settings, db, store)
     register_test_archive_routes(app, settings, db)
     library_candidates.register_routes(app, settings, db, store)

@@ -1,4 +1,4 @@
-"""Gravação de decisões humanas (registros imutáveis) e o evento correspondente no histórico."""
+"""Decisões imutáveis; autoria humana ou de agente delegado é registrada na inserção."""
 
 from __future__ import annotations
 
@@ -28,23 +28,22 @@ def insert_decision(
     note: str | None,
     summary: str,
     now: str,
+    delegation_id: str | None = None,
 ) -> str:
     decision_id = str(uuid.uuid4())
-    conn.execute(
+    sql = (
         "INSERT INTO approvals (id, project_id, subject_type, subject_id, subject_revision, decision, "
-        "actor_kind, actor_name, note, created_at) VALUES (?, ?, ?, ?, ?, ?, 'human', ?, ?, ?)",
-        (
-            decision_id,
-            project_id,
-            subject_type,
-            subject_id,
-            subject_revision,
-            decision.value,
-            actor,
-            note,
-            now,
-        ),
+        "actor_kind, actor_name, note, created_at, approved_by_kind, delegation_id) "
+        "VALUES (?, ?, ?, ?, ?, ?, 'human', ?, ?, ?, 'agent', ?)"
+        if delegation_id else
+        "INSERT INTO approvals (id, project_id, subject_type, subject_id, subject_revision, decision, "
+        "actor_kind, actor_name, note, created_at) VALUES (?, ?, ?, ?, ?, ?, 'human', ?, ?, ?)"
     )
+    conn.execute(sql, (
+        decision_id, project_id, subject_type, subject_id, subject_revision, decision.value, actor, note, now,
+    ) + ((delegation_id,) if delegation_id else ()))
+    if delegation_id:
+        conn.execute("INSERT INTO decision_actor_kinds (decision_id, actor_kind) VALUES (?, 'agent')", (decision_id,))
     record_history(
         conn,
         project_id,

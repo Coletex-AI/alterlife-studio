@@ -36,13 +36,29 @@ REASONS: dict[str, str] = {
 }
 
 
-def load_decisions(conn: sqlite3.Connection, project_id: str) -> dict[str, list[sqlite3.Row]]:
+def load_decisions(conn: sqlite3.Connection, project_id: str) -> dict[str, list[dict]]:
     rows = conn.execute(
         "SELECT * FROM timeline_block_decisions WHERE project_id = ? ORDER BY created_at, rowid",
         (project_id,),
     ).fetchall()
-    out: dict[str, list[sqlite3.Row]] = {}
-    for row in rows:
+    has_undos = conn.execute("SELECT 1 FROM sqlite_master WHERE name = 'agent_timeline_undos'").fetchone()
+    undone = {r[0] for r in conn.execute(
+        "SELECT u.decision_id FROM agent_timeline_undos u JOIN timeline_block_decisions d ON d.id = u.decision_id WHERE d.project_id = ?",
+        (project_id,),
+    )} if has_undos else set()
+    out: dict[str, list[dict]] = {}
+    latest: dict[tuple[str, str], dict] = {}
+    for stored in rows:
+        if stored["id"] in undone:
+            continue
+        row = dict(stored)
+        if undone:
+            # Só o efeito é retirado; não modifica o registro imutável nem seu superseded_at físico.
+            family = (row["block_id"], FAMILIES[row["kind"]])
+            if family in latest:
+                latest[family]["superseded_at"] = row["created_at"]
+            row["superseded_at"] = None
+            latest[family] = row
         out.setdefault(row["block_id"], []).append(row)
     return out
 

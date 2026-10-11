@@ -1496,6 +1496,8 @@ def record_prompt_decision(
     decision: Decision,
     human_actor: str,
     note: str | None = None,
+    *,
+    delegation_id: str | None = None,
 ) -> PromptDecision:
     """Aprovar exige o bloco, o elenco e as imagens usados aprovados, nas versões registradas."""
     actor = (human_actor or "").strip()
@@ -1531,6 +1533,7 @@ def record_prompt_decision(
                 note=note,
                 summary=decision_summary(what, subject_revision, decision, actor, feminine=False),
                 now=now,
+                delegation_id=delegation_id,
             )
             conn.execute("UPDATE projects SET updated_at = ? WHERE id = ?", (now, prompt["project_id"]))
         view = prompt_view_in(conn, prompt_id)

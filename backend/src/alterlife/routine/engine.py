@@ -3,7 +3,7 @@
 Cada etapa consulta o estado antes de agir (retomada sem reenvio) e grava o id do efeito logo depois dele:
 0. ``escolha_padrao`` — em Elementos, cena SEM escolha das imagens do vídeo, roteiro aprovado e escolha padrão
    disponível: aplica a escolha padrão (``POST /api/prompts/{id}/video-references/default``, modelo da tarefa) e aprova
-   SÓ a revisão nova, pelo conjunto (o serviço e o ator da aprovação dos textos pela Esteira, ``aprovar_conjunto``).
+   SÓ a revisão nova por ``autonomia/decidir``, exigindo delegação válida de prompt para o agente identificado.
    Uma escolha existente (de pessoa, mesmo “só o Quadro A”, ou da regra) nunca é trocada; o motivo fica no passo;
 1. ``pacote`` — usa o pacote de vídeo atual da cena (no modo pedido) ou monta um pela Esteira (``exportar``) ou, se o
    atual é de outro modo, pela exportação direta; qualquer outra pendência da Esteira é exceção (``esteira_pendente``).
@@ -26,7 +26,7 @@ Cada etapa consulta o estado antes de agir (retomada sem reenvio) e grava o id d
    ``not_located`` → exceção (ou ``allow_copy`` se a chamada permitir); falha/recusa → exceção (nada segue sozinho,
    nem com "Não houve cobrança");
 7. ``resultado`` — alvo exato da tentativa (R1d) e material de revisão; desfecho ``revisao_pendente``.
-A rotina só aprova a revisão da escolha padrão que ela mesma criou; não rejeita nem decide uso provisório."""
+A rotina só aprova a revisão da escolha padrão que criou, com delegação explícita; não confirma gasto."""
 
 from __future__ import annotations
 
@@ -236,13 +236,21 @@ class SceneRoutine:
                 "(instância de agente, 8799)")  # fmt: skip
 
     def _approve(self, prompt: dict) -> None:
-        """Aprova só o roteiro na revisão exata (pelo conjunto, como a Esteira aprova os textos), com o ator da instância."""
-        body = {"block_ids": [self.task.block_id],
-                "items": [{"subject_type": "prompt", "subject_id": prompt["id"], "revision": prompt["revision"]}]}  # fmt: skip
+        """Aprova a revisão exata pela autonomia; a validação final do escopo é do serviço."""
         why = None
         try:
-            out = self.api.approve_review_set(self.task.project_id, body)
-            why = "; ".join(out.get("failed") or []) or None
+            granted = next((d for d in self.api.delegations()["delegations"]
+                            if d["active"] and d["project_id"] == self.task.project_id
+                            and "prompt_cena" in d["decision_types"]), None)
+            if granted is None:
+                why = "sem delegação válida de prompt para este agente e projeto"
+            else:
+                self.api.decide_delegated({
+                    "delegation_id": granted["id"], "project_id": self.task.project_id,
+                    "decision_type": "prompt_cena", "subject_id": prompt["id"], "action": "approved",
+                    "payload": {"expected_revision": prompt["revision"]},
+                    "note": "Revisão da escolha padrão criada pela rotina.",
+                })
         except ApiError as err:
             why = err.message
         if why:

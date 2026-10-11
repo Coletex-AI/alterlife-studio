@@ -186,8 +186,11 @@ class StudioApi:
     def apply_default_video_references(self, prompt_id: str, body: dict) -> dict:
         return self.post(f"/api/prompts/{prompt_id}/video-references/default", body)
 
-    def approve_review_set(self, project_id: str, body: dict) -> dict:
-        return self.post(f"/api/projects/{project_id}/review-set/approve", body)
+    def delegations(self) -> dict:
+        return self.get("/api/autonomia")
+
+    def decide_delegated(self, body: dict) -> dict:
+        return self.post("/api/autonomia/decidir", body)
 
     def create_export(self, project_id: str, body: dict) -> dict:
         return self.post(f"/api/projects/{project_id}/flow/exports", body, ok=(201,))

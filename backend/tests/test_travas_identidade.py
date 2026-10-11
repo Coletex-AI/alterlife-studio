@@ -4,8 +4,8 @@
 1. Trava no envio: item de vídeo com o quadro anexado que deixou de estar aprovado não vai ao Flow — nem a fila é
    criada, nem a retomada inicia, nem o item é enviado (``start_frame_not_approved``); a rotina para
    (``quadro_a_nao_aprovado``).
-2. Trava na reaprovação: rejeitado por um agente não é aprovado por outro agente (nem por agente sem o cabeçalho
-   ``X-Alterlife-Agente``); o próprio autor reconsidera; uma pessoa desfaz só com nota.
+2. Rejeição histórica de agente: nenhum agente pode aprovar identidade, nem o autor da rejeição;
+   uma pessoa desfaz só com nota.
 3. Conferência de identidade: aprovar um quadro exige ok/falha + nota de CADA personagem do elenco; a folha mostra a
    referência aprovada de cada um ao lado do quadro; a rotina não cria fila de vídeo sem ela.
 """
@@ -19,7 +19,9 @@ import sqlite3
 from fastapi.testclient import TestClient
 
 from alterlife.api.app import create_app
+from alterlife.domain.production import ResultDecision
 from alterlife.library.images import inspect_image
+from alterlife.production import flow
 from alterlife.routine.client import StudioApi
 from alterlife.routine.engine import SceneRoutine
 from alterlife.routine.records import RoutineFiles
@@ -138,38 +140,28 @@ def test_fila_em_andamento_bloqueia_o_item_sem_enviar(settings, db, store, pilot
 # ------------------------------------------------------------------ 2. trava na reaprovação
 
 
-def test_agente_nao_desfaz_rejeicao_de_outro_agente_e_o_autor_reconsidera(settings, db, store, piloto):
+def test_nenhum_agente_desfaz_rejeicao_historica_de_identidade(settings, db, store, piloto):
     client, _ext, prompt = _cena(settings, db, store, piloto)
     agent = _agente(settings)
     frame = _quadro_importado(client, piloto, prompt.block_id)
-    rejected = _decidir(agent, piloto, frame["id"], "rejected", headers=CLAUDE, note="Limão amarelo")
-    assert rejected.status_code == 200, rejected.text
-    review = rejected.json()["stages"]["review"]
-    assert review["agent"] == "Claude" and "agente: Claude" in review["status_label"]
+    flow.decide_result(db, frame["id"],
+                       ResultDecision(expected_revision=frame["revision"], decision="rejected", note="Limão amarelo"),
+                       "Claude (histórico)", actor_kind="agent", agent="Claude")
     identity = identidade_ok(agent, frame["id"])
-    for headers, who in ((GEMINI, "do agente GeminiOMP"), ({}, "agente não identificado")):
-        refused = _decidir(agent, piloto, frame["id"], "provisional", headers=headers, note="parece bom",
-                           identity=identity)  # fmt: skip
-        detail = refused.json()["detail"]
-        assert refused.status_code == 422 and detail["code"] == "rejection_locked", detail
-        assert who in detail["message"] and "Claude" in detail["message"]
-    assert _resultado(client, piloto, frame["id"])["status"] == "rejected"
-    again = _decidir(agent, piloto, frame["id"], "provisional", headers=CLAUDE, note="reconsiderado pelo autor",
-                     identity=identity)  # fmt: skip
-    assert again.status_code == 200 and again.json()["status"] == "approved", again.text
-    kinds = {kind: details for kind, _summary, details in _historico(db, frame["id"])}
-    assert kinds["generation_result_rejected"]["agent"] == "Claude"
-    assert kinds["generation_result_approved"]["agent"] == "Claude"
+    for headers in (CLAUDE, GEMINI, {}):
+        refused = _decidir(agent, piloto, frame["id"], "provisional", headers=headers,
+                           note="reconsiderado", identity=identity)
+        assert refused.status_code == 403
+        assert _resultado(client, piloto, frame["id"])["status"] == "rejected"
 
 
 def test_pessoa_desfaz_a_rejeicao_do_agente_so_com_nota(settings, db, store, piloto):
     client, _ext, prompt = _cena(settings, db, store, piloto)
-    agent = _agente(settings)
+    # Registro legado, anterior à exigência de delegação explícita.
     frame = _quadro_importado(client, piloto, prompt.block_id)
-    assert (
-        _decidir(agent, piloto, frame["id"], "rejected", headers=CLAUDE, note="Limão amarelo").status_code
-        == 200
-    )
+    flow.decide_result(db, frame["id"],
+                       ResultDecision(expected_revision=frame["revision"], decision="rejected", note="Limão amarelo"),
+                       "Claude (histórico)", actor_kind="agent", agent="Claude")
     identity = identidade_ok(client, frame["id"])
     no_note = _decidir(client, piloto, frame["id"], "approved", criteria=IMAGE_CRITERIA_OK, identity=identity)
     assert no_note.status_code == 422, no_note.text
@@ -177,8 +169,8 @@ def test_pessoa_desfaz_a_rejeicao_do_agente_so_com_nota(settings, db, store, pil
     ok = _decidir(client, piloto, frame["id"], "approved", criteria=IMAGE_CRITERIA_OK, identity=identity,
                   note="Limão está verde na referência e aqui; a rejeição foi engano de luz")  # fmt: skip
     assert ok.status_code == 200 and ok.json()["status"] == "approved", ok.text
-    _kind, summary, details = _historico(db, frame["id"])[-1]
-    assert "desfazendo a rejeição de" in summary and details["overrides_rejection_by"]["agent"] == "Claude"
+    _kind, _summary, details = _historico(db, frame["id"])[-1]
+    assert details["overrides_rejection_by"]["agent"] == "Claude"
 
 
 # ------------------------------------------------------------------ 3. conferência de identidade

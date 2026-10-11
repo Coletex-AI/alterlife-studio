@@ -837,10 +837,13 @@ volta o que você gerou. A fila automática de imagens pela extensão está na s
      pessoas…, cenário vazio.”). No texto da CENA (quadro, imagem e vídeo) essas orações saem da Identidade do cenário
      (no roteiro gerado e, para roteiros antigos, no pacote, com a transformação listada); na imagem do item da
      Biblioteca elas continuam. Se sobrar alguma, a conferência dá `identidade:cenario-vazio` = `diverge`.
-7. **Rotina por cena** (`python -m alterlife.routine`, instância de agente 8799). Em Elementos, numa cena sem escolha
+7. **Rotina por cena** (`python -m alterlife.routine`). Em Elementos, numa cena sem escolha
    das imagens do vídeo, com o roteiro aprovado e escolha padrão disponível, aplica a escolha padrão (modelo da tarefa)
-   e aprova só essa revisão, como agente, pelo conjunto; nunca troca uma escolha existente. A fila só é criada com a
-   conferência acima em `ok` e com as linhas pedidas em `--linha` presentes no texto exato; senão, exceção com os itens
+   e aprova só essa revisão por `autonomia/decidir`, com delegação válida de `prompt_cena` para o agente identificado;
+   sem delegação, fica em rascunho para revisão humana. Nunca troca uma escolha existente.
+   Agente não confirma início/reenvio com gasto; essa decisão permanece humana.
+   A fila só é criada com a conferência acima em `ok` e as linhas de `--linha` presentes no texto exato;
+   senão, exceção com os itens
    `falta`/`diverge`. Cena que ainda espera o Quadro A: a rotina monta o pacote do quadro pela Esteira, se faltar
    (nada é gerado), e o confere pela mesma conferência antes da fila do quadro — `conferencia_quadro_divergente` ou,
    conferido, `quadro_a_pendente` (a rotina não cria a fila do quadro).
@@ -855,12 +858,12 @@ volta o que você gerou. A fila automática de imagens pela extensão está na s
    - **Trava no envio:** item de vídeo cujo quadro anexado não está aprovado **agora** (rejeitado, substituído, de
      volta à revisão ou outro aprovado depois) não vai ao Flow: a fila não é criada, não inicia nem retoma, e o item é
      bloqueado antes do envio — código `start_frame_not_approved` (no item da fila: `blocked_code`). Nada é enviado.
-   - **Trava na reaprovação:** resultado rejeitado só volta a ser aprovado pelo **próprio autor** da rejeição ou por
-     uma **pessoa, com nota** (`rejection_override_note_required` sem nota). Outro agente é recusado
-     (`rejection_locked`). Na instância de agente (8799), revisor e operador têm o mesmo nome: cada pedido diz qual
-     agente é pelo cabeçalho **`X-Alterlife-Agente`** (ex.: `Claude`, `GeminiOMP`), gravado na decisão e no histórico;
-     sem o cabeçalho, o pedido é de **agente não identificado** e também não desfaz rejeição de outro. A rotina envia o
-     agente com `--agente` (ou `ALTERLIFE_AGENTE`).
+   - **Reaprovação de identidade:** decisões novas de imagem/resultado são humanas; nenhum agente reconsidera
+     identidade, nem o autor de uma rejeição histórica. Uma pessoa pode desfazer a rejeição com nota
+     (`rejection_override_note_required` sem nota). O nome de agente no histórico antigo permanece preservado.
+     `X-Alterlife-Agente`, `--agente` ou `ALTERLIFE_AGENTE` identificam a execução; não concedem autonomia.
+     Delegações de baixo risco são escolhidas em **Para aprovar → Autonomia do agente**, com escopo e validade;
+     consulte [MCP.md](MCP.md#autonomia-por-tarefa-p36p45-migração-0050) para a lista fechada e os limites.
    - **Rotina:** antes de criar a fila de vídeo, exige o quadro aprovado agora (`quadro_a_nao_aprovado`) e a
      conferência de identidade registrada, toda ok (`identidade_nao_conferida`). Quadro aprovado antes da F2-24 (sem a
      conferência) precisa de uma decisão nova com ela.
