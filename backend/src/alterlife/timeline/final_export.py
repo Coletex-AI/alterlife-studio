@@ -346,9 +346,9 @@ def final_steps(db: Database, store: MediaStore, settings: Settings, job: JobVie
             "timeline": frozen_timeline.model_dump(mode="json"),
             "view": view.model_copy(update=slim).model_dump(mode="json") if segment else None,
             "segment": segment,
-            "source_offset_us": segment["start_us"] if segment else 0,
+            "source_offset_us": segment["audio_start_us"] if segment else 0,
             "silence_after_us": (
-                segment["tail_silence_from_us"] - segment["start_us"]
+                segment["tail_silence_from_us"] - segment["audio_start_us"]
                 if segment and segment["tail_silence_from_us"] is not None
                 else None
             ),

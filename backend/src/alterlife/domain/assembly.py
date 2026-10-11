@@ -509,8 +509,8 @@ class SegmentFinalCheckRequest(BaseModel):
         default=None,
         ge=0,
         description="Só no modo original: silencia o áudio original deste instante (tempo do vídeo original, dentro "
-        "do último bloco) até o fim do trecho. A fala que começa aí fica fora deste trecho (o começo do trecho "
-        "seguinte ainda não a recupera).",
+        "do último bloco) até o fim do trecho. Com essa marcação atual, as falas silenciadas são recuperadas em "
+        "pré-rolo no trecho imediatamente seguinte, no modo original.",
     )
 
 
@@ -533,6 +533,10 @@ class SegmentFinalCheck(BaseModel):
     start_us: int = Field(description="Início do trecho no tempo do vídeo original.")
     end_us: int
     duration_us: int
+    audio_start_us: int = Field(description="Início do original, incluindo as falas recuperadas do trecho anterior.")
+    pre_roll_us: int = Field(description="Áudio sobre preto antes da primeira imagem; blocos mantêm a sincronização.")
+    recovery: dict[str, Any] | None = Field(description="Marcação anterior atual que autoriza o pré-rolo.")
+    recovered_speech: list[SpeechItem] = Field(description="Falas silenciadas no trecho anterior e recuperadas aqui.")
     audio_mode: PreviewAudioMode
     tail_silence_from_us: int | None
     suggested_tail_silence_from_us: int | None = Field(

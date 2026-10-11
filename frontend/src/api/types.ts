@@ -1882,6 +1882,10 @@ export interface AssemblyOutput {
     end_us: number;
     block_ids: string[];
     block_positions: number[];
+    audio_start_us?: number;
+    pre_roll_us?: number;
+    recovery?: SegmentFinalCheck["recovery"];
+    recovered_speech?: { id: string; text: string; start_us: number; end_us: number }[];
     tail_silence_from_us?: number | null;
     silenced_speech?: { id: string; text: string; start_us: number; end_us: number }[];
     note?: string | null;
@@ -1928,6 +1932,10 @@ export interface SegmentFinalCheck {
   start_us: number;
   end_us: number;
   duration_us: number;
+  audio_start_us: number;
+  pre_roll_us: number;
+  recovery: { previous_final_id: string; audio_start_us: number; speech_ids: string[] } | null;
+  recovered_speech: SpeechItem[];
   audio_mode: PreviewAudioMode;
   tail_silence_from_us: number | null;
   suggested_tail_silence_from_us: number | null;

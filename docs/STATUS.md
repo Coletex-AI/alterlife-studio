@@ -1,5 +1,23 @@
 # STATUS — AlterLife Studio
 
+## V03 — Pré-rolo do trecho seguinte (P20) — 11/10/2026 (entregue para revisão, não integrado)
+
+- Ramo `codex/pre-rolo`, base `feaa3dc` (`claude/extracao-validada`), worktree `worktrees/pre-rolo`.
+- A marcação atual do trecho imediatamente anterior, no modo original e com silêncio confirmado, autoriza
+  recuperar todas as falas silenciadas: áudio original sobre preto antes da primeira imagem. Sem marcação atual,
+  o corte real no começo continua bloqueando. Modo adaptação e final do projeto inteiro não mudam.
+- `plan_segment` desloca os blocos apenas na vista de render; o snapshot inclui as falas recuperadas e a marcação
+  anterior. `final_export.prepare` congela o início do original e o silêncio do fim no relógio deslocado.
+- Painel do trecho, contrato REST/MCP e instruções mostram pré-rolo, falas recuperadas e duração da entrega.
+- Novela 08→09 em cópia privada: “Você acha que o rei vai gostar de mim?” (57,19–60,19 s), borda 57,82 s:
+  0,63 s recuperado antes da imagem; entrega 09 passa de 4,405 para 5,035 s. O excesso de 2,37 s após a borda
+  não é o pré-rolo: é a porção da fala que já ficava no bloco 09.
+- Prova end-to-end: marcação 08, conferência/marcação 09 e tarefa MP4 final com FFmpeg/ffprobe. A cópia V01
+  não traz os visuais da adaptação: somente no ensaio, frames da fonte substituem esses insumos ausentes.
+- Relatório, WAV/MP4 antes/depois e números dos testes:
+  `entrega-claude/frentes/codex-dev2/resultados/V03/RELATORIO.md`.
+- Sem banco real, 8742/8799, Flow, geração, merge ou push.
+
 ## V01 — Final de um trecho: fala que passa a borda por menos de 0,1 s — 11/10/2026 (entregue para revisão, não integrado)
 
 - Ramo `claude/extracao-validada`, base `b078dea` (`claude/integracao-1110b`), worktree `worktrees/extracao-validada`.
@@ -8,7 +26,7 @@
 - `timeline/segment_final.py`: a mesma regra dos avisos da montagem (`SMALL_CROSSING_US`, 0,1 s). Fala que fica menos
   de 0,1 s num trecho e o resto fora é do trecho vizinho: não conta, não pede silêncio, não bloqueia o começo.
   A partir de 0,1 s nada muda: continua `speech_cut_start`/`speech_cut_end` e o silêncio do fim.
-- Continua o limite da F2-20: fala que atravessa de verdade não é recuperada no começo do trecho seguinte (pré-rolo).
+- Esse limite observado na V01 foi corrigido pela V03 acima (pré-rolo condicionado à marcação anterior atual).
 - Teste `test_fala_que_passa_a_borda_por_menos_de_0_1_s_fica_no_trecho_seguinte` (falha na base, passa no ramo).
 - Relatório: `entrega-claude/frentes/claude-omp4/resultados/V01/RELATORIO.md`. Sem banco real, Flow, portas protegidas,
   `start.ps1`, merge na main ou push.
@@ -371,7 +389,7 @@ Banco **v35 → v36** (migração 0036, `start.ps1` aberto por Coletex, backup a
 - **F2-20:**
   - final de um trecho contíguo de blocos, com marcação, snapshot e MP4 em 720p;
   - silêncio opcional do áudio original a partir da fala que atravessa o fim do trecho, com motivo e confirmação. A
-    fala fica fora deste trecho; o começo do trecho seguinte ainda não a recupera;
+    fala ficava fora e não era recuperada no seguinte; a V03 acima resolve com pré-rolo e marcação anterior atual;
   - MCP `check_segment` só de leitura;
   - a 0036 reconstrói `assembly_outputs` para aceitar `segment_final` e `segment_final_mp4`, com as linhas antigas
     intactas.
