@@ -364,7 +364,9 @@
       ...Array.from(el.childNodes).filter(n => n.nodeType === 3).map(n => n.textContent),
       el.getAttribute("aria-label") || "",
     ]);
-    const custos = [...new Set(textos.map(t => String(t).trim().match(/^(\d+)\s*cr[ée]ditos?$/i))
+    // Um nó de texto por vez: “20 créditos” sozinho ou no fim da frase (“A geração vai usar 20 créditos”).
+    // Nunca juntar nós vizinhos (“x2” + “20 créditos” viraria 220).
+    const custos = [...new Set(textos.map(t => String(t).trim().match(/(?:^|\s)(\d+)\s*cr[ée]ditos?\.?$/i))
       .filter(Boolean).map(m => Number(m[1])))];
     if (custos.length > 1) throw new Error("créditos ambíguos; nada foi enviado");
     return custos.length ? [`${custos[0]} créditos`, String(custos[0])] : [];
