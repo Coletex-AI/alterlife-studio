@@ -10,6 +10,8 @@
 - V04 acrescenta evidência acústica por fala ao pacote narrativo, sem diarização ou migração.
 - Laboratório: número busca somente `r.id`, texto somente `r.codigo`, nunca `f.id`.
   Regressão com ids/código numérico colidentes falhou antes e passou depois; API da cópia retorna ref. 17 / ficha 37.
+  `salvar_ficha_proposta` relê pelo `ref_id` já resolvido, preservando propostas com código numérico.
+  Regressão adicional falhou antes/passou depois; serviço real em SQLite sintético retornou a mesma ficha salva.
 - **Importar pasta** aceita `antigravity.character-candidate/1` com pacote.json e PNGs por nome.
   Backend converte para G01: Gemini / **gerador de imagem do Antigravity**, manifesto original preservado,
   licença ausente explicitada e referências externas só textuais. Reenvio sem duplicação; aprovação só humana.

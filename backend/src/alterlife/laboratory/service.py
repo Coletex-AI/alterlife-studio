@@ -920,7 +920,7 @@ def salvar_ficha_proposta(conn: sqlite3.Connection, proposta: FichaPropostaIn) -
     )
     conn.commit()
 
-    ficha_gravada = obter_ficha_referencia(conn, cod_ref)
+    ficha_gravada = obter_ficha_referencia(conn, ref_id)
     if not ficha_gravada:
         raise RuntimeError("Falha ao recuperar ficha gravada.")
     return ficha_gravada

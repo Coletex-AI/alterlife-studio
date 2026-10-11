@@ -639,3 +639,21 @@ def test_ficha_por_referencia_nao_confunde_id_da_ficha_ou_codigo_numerico(app_cl
         assert (answer.json()["referencia_id"], answer.json()["id"]) == (ref_id, ficha_id)
     # Existe ficha 37, mas não referência 37: não é um alias para buscar pela ficha.
     assert app_client.get("/api/laboratorio/referencias/37/ficha").status_code == 404
+
+
+def test_proposta_por_codigo_numerico_devolve_a_ficha_da_referencia_salva(app_client, isolated_settings):
+    # O importador conhece ref_id; não pode reler um código numérico como se fosse esse id.
+    with get_connection(isolated_settings.laboratory_db_override) as conn:
+        conn.execute(
+            "INSERT INTO referencias (id, codigo, titulo, origem_notion, estado, criado_em, atualizado_em) "
+            "VALUES (9999, '123456789013', 'Referência sintética INT12', 'teste', 'so_link', '', '')",
+        )
+        conn.commit()
+    response = app_client.post("/api/laboratorio/fichas/proposta", json={
+        "codigo_referencia": "123456789013", "titulo_ficha": "Proposta por código numérico",
+    })
+    assert response.status_code == 201, response.text
+    assert response.json()["referencia_id"] == 9999
+    saved = app_client.get("/api/laboratorio/referencias/9999/ficha").json()
+    assert saved["id"] == response.json()["id"] and saved["titulo_ficha"] == "Proposta por código numérico"
+    assert saved["estado_revisao"] == "ficha proposta (estudo Gemini)"
