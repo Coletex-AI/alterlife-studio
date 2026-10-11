@@ -15,6 +15,9 @@ import { RequirementsFields, toRequirements, type RequirementsDraft } from "../.
 import { AppearanceDecisions, ChoiceBox, ImageAttempt, PRODUCTION, ResultImport, STATUS, answerLabel, areaLink, pad, ready, type Answers } from "./shared";
 import { ProjectCrumbs, ProjectNav } from "../../components/ProjectNav";
 import { Button, Callout, cx } from "../../components/ui";
+import { CurrentWork } from "../../components/CurrentWork";
+import { pendingStage, sceneReady } from "../../lib/pipelineFocus";
+import { goTo } from "../prompts/guide";
 import { formatDateTime, formatRange } from "../../lib/time";
 import { useResource } from "../../lib/useResource";
 import { NavLink, paths } from "../../navigation";
@@ -160,7 +163,6 @@ export function PipelinePage({ projectId }: { projectId: string }) {
   const runs = useResource(() => api.pipelineRuns(projectId), `${projectId}:esteira-runs:${version}`);
   const [answers, setAnswers] = useState<Answers>({});
   const [unselected, setUnselected] = useState<Set<string>>(new Set());
-  const [showAll, setShowAll] = useState(false);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<PipelineRunResult | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -216,7 +218,19 @@ export function PipelinePage({ projectId }: { projectId: string }) {
   const project = workspace.data.project;
   // Obra autoral: não há leitura a aceitar; a cena travada na origem (fonte alterada) aparece com o motivo.
   const authored = project.origin_kind === "autoral";
-  const shown = showAll || authored ? data.scenes : read;
+  const completed = data.scenes.filter(sceneReady);
+  const pending = data.scenes.filter((scene) => !sceneReady(scene));
+  const stageGroups = new Map<string, { label: string; scenes: PipelineScene[] }>();
+  for (const scene of pending) {
+    const stage = pendingStage(scene);
+    const key = stage?.key ?? "producao";
+    let group = stageGroups.get(key);
+    if (!group) {
+      group = { label: stage?.label ?? "Produção", scenes: [] };
+      stageGroups.set(key, group);
+    }
+    group.scenes.push(scene);
+  }
   const groups = new Map<string, PipelineScene[]>();
   for (const s of batch) groups.set(s.next!.label, [...(groups.get(s.next!.label) ?? []), s]);
   const count = (k: PipelineScene["production"]) => data.scenes.filter((s) => s.production === k).length;
@@ -276,6 +290,23 @@ export function PipelinePage({ projectId }: { projectId: string }) {
     }
   }
 
+  const renderScene = (scene: PipelineScene) => (
+    <SceneCard
+      key={scene.block_id}
+      projectId={projectId}
+      scene={scene}
+      selected={!unselected.has(scene.block_id)}
+      onSelect={(on) => setUnselected((current) => {
+        const next = new Set(current);
+        if (on) next.delete(scene.block_id);
+        else next.add(scene.block_id);
+        return next;
+      })}
+      answers={answers}
+      onAnswer={(key, value, note) => answer(scene.block_id, key, value, note)}
+    />
+  );
+
   return (
     <div className="page pipeline-page">
       <ProjectCrumbs projectId={projectId} authored={authored} name={workspace.data.project.name} page="Esteira" />
@@ -294,7 +325,20 @@ export function PipelinePage({ projectId }: { projectId: string }) {
         </p>
       </header>
       <ProjectNav projectId={projectId} area="esteira" authored={authored} />
+      <CurrentWork projectId={projectId} pipeline={data} error={pipeline.error} afterScenes={
+        <NavLink to={paths.production(projectId)} className="btn btn--primary">Conferir montagem</NavLink>
+      } />
+      <nav className="work-anchors" aria-label="Etapas da Esteira">
+        {[...stageGroups].map(([key, group]) => <Button key={key} size="sm" onClick={() => goTo(`pipeline-stage-${key}`)}>
+          {group.label} · {group.scenes.length}
+        </Button>)}
+        <Button size="sm" onClick={() => goTo("pipeline-batch")}>Lote</Button>
+        <Button size="sm" onClick={() => goTo("pipeline-images")}>Imagens e importação</Button>
+        <Button size="sm" onClick={() => goTo("pipeline-history")}>Histórico</Button>
+      </nav>
 
+      <details className="card work-fold">
+        <summary>Origem e adaptação</summary>
       {project.derived_from_project_id ? (
         <p className="small card" data-testid="pipeline-derived">
           <GitFork aria-hidden="true" size={15} /> Adaptação derivada de “{project.derived_from_name ?? "projeto de origem"}”: mídia e frames por vínculo, leitura copiada; o
@@ -323,8 +367,9 @@ export function PipelinePage({ projectId }: { projectId: string }) {
       )}
 
       {data.adaptation && <AdaptationPanel projectId={projectId} onChanged={async () => setVersion((v) => v + 1)} />}
+      </details>
 
-      <section className="card pipeline-batch" data-testid="pipeline-batch" aria-labelledby="pipeline-batch-title">
+      <section id="pipeline-batch" className="card pipeline-batch" data-testid="pipeline-batch" aria-labelledby="pipeline-batch-title">
         <h2 id="pipeline-batch-title">
           <ListChecks aria-hidden="true" size={18} /> Próximo lote ({batch.length} cena(s))
         </h2>
@@ -411,35 +456,17 @@ export function PipelinePage({ projectId }: { projectId: string }) {
         )}
       </section>
 
-      {!authored && (
-        <div className="button-row small">
-          <label className="check">
-            <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} /> Mostrar também as {data.scenes.length - read.length} cenas sem
-            leitura aceita
-          </label>
-        </div>
-      )}
-      <ol className="pipeline-scenes">
-        {shown.map((s) => (
-          <SceneCard
-            key={s.block_id}
-            projectId={projectId}
-            scene={s}
-            selected={!unselected.has(s.block_id)}
-            onSelect={(on) =>
-              setUnselected((current) => {
-                const next = new Set(current);
-                if (on) next.delete(s.block_id);
-                else next.add(s.block_id);
-                return next;
-              })
-            }
-            answers={answers}
-            onAnswer={(key, value, note) => answer(s.block_id, key, value, note)}
-          />
-        ))}
-      </ol>
+      {[...stageGroups].map(([key, group]) => <section key={key} id={`pipeline-stage-${key}`} className="pipeline-stage-group" aria-label={group.label}>
+        <h2>{group.label} · {group.scenes.length} cena(s) com pendências</h2>
+        <ol className="pipeline-scenes">{group.scenes.map(renderScene)}</ol>
+      </section>)}
+      {completed.length > 0 && <details className="card work-fold" data-testid="pipeline-completed">
+        <summary>{completed.length} cenas prontas</summary>
+        <ol className="pipeline-scenes">{completed.map(renderScene)}</ol>
+      </details>}
 
+      <details className="card work-fold" id="pipeline-images">
+        <summary>Imagens, decisões e importação de resultados</summary>
       {(data.appearance_decisions ?? []).length > 0 && (
         <AppearanceDecisions projectId={projectId} items={data.appearance_decisions!} onChanged={() => setVersion((v) => v + 1)} />
       )}
@@ -495,6 +522,10 @@ export function PipelinePage({ projectId }: { projectId: string }) {
           <ResultImport projectId={projectId} data={data} onChanged={() => setVersion((v) => v + 1)} />
         </section>
       )}
+      </details>
+
+      <details className="card work-fold" id="pipeline-history">
+        <summary>Execuções anteriores</summary>
 
       {(runs.data ?? []).length > 0 && (
         <details className="card small" data-testid="pipeline-runs">
@@ -510,6 +541,7 @@ export function PipelinePage({ projectId }: { projectId: string }) {
           </ul>
         </details>
       )}
+      </details>
     </div>
   );
 }

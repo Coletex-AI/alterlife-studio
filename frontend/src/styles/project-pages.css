@@ -1522,6 +1522,47 @@
 }
 
 /* Esteira por cena: etapas em linha, bloqueio, próxima ação e escolhas na própria cena. */
+.current-work {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+  border-left: 3px solid var(--accent);
+  margin: var(--space-3) 0;
+}
+.current-work > h2,
+.current-work > p {
+  margin: 0;
+}
+.current-work > h2 { font-size: var(--text-lg); }
+.current-work__scene { color: var(--text-muted); }
+.current-work__action { font-weight: 650; }
+.work-anchors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: var(--space-3) 0;
+}
+.work-fold {
+  margin: var(--space-3) 0;
+  scroll-margin-top: var(--space-4);
+}
+.work-fold > summary {
+  cursor: pointer;
+  font-weight: 650;
+}
+.work-fold[open] > summary { margin-bottom: var(--space-3); }
+.work-scenes {
+  display: grid;
+  gap: var(--space-2);
+  list-style: none;
+  padding: 0;
+}
+.work-scenes > li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.pipeline-stage-group { scroll-margin-top: var(--space-4); }
 .pipeline-scenes {
   display: grid;
   gap: var(--space-3);

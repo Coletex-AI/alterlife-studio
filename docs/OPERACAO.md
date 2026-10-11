@@ -39,6 +39,24 @@ TVideo, vTower e extensão), veja primeiro [`INSTALACAO.md`](INSTALACAO.md).
 - Se a consulta da Publicação falhar, os cartões permanecem disponíveis e são agrupados pelo nome;
   **Tentar de novo** consulta novamente a Publicação. Não há botão **Novo episódio** neste recorte.
 
+## Pendências de Produção e Esteira (UX R6)
+
+- As duas páginas começam por **O que falta agora**: a primeira ação disponível abre a cena correspondente.
+  Uma espera externa não toma o lugar de uma decisão local disponível. Falha de consulta aparece como erro, não como conclusão.
+- Cenas com vídeo validado, todas as etapas concluídas e nenhuma ação ou bloqueio ficam em **cenas prontas**,
+  recolhidas. Pacote exportado, vídeo provisório ou etapa reaberta continuam nas pendências.
+- Na Produção, os atalhos abrem e levam a Etapas do episódio, Pacotes, Fila, Resultados, Montagem ou Edição.
+  Essas seções começam recolhidas; nenhum controle foi removido. Depois das cenas prontas, a ação aponta para
+  Montagem; se já há montagem final atual, aponta para Edição.
+- Resultados de cenas prontas ficam recolhidos. Uma nova tentativa aguardando revisão, um aprovado desatualizado
+  ou provisório volta à lista principal. Tentativas rejeitadas/substituídas ficam no histórico expansível de cada cena.
+  Nos pacotes antigos, a lista de itens começa recolhida; avisos de substituição permanecem visíveis.
+- Na Esteira, as cenas pendentes são agrupadas pela próxima etapa, com atalhos para cada grupo e para o lote.
+  Origem/adaptação, imagens/importação e execuções anteriores ficam disponíveis em recolhíveis. Escolhas e
+  limites do lote continuam os mesmos; abrir uma seção não executa nem envia nada.
+- Os atalhos são internos à página: os endereços existentes não mudam. Para ver uma cena pronta ou um resultado
+  antigo, expanda o respectivo resumo.
+
 ## 1. Baixar e atualizar o projeto
 
 O **`baixar-ou-atualizar.bat`**, na raiz do repositório, baixa o projeto na primeira vez e depois o atualiza,
