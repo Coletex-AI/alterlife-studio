@@ -1,6 +1,7 @@
 // Cliente da API local. Erros do servidor chegam como { detail: { code, message, ... } }.
 import type { SwapConfig, SwapIntent, SwapOverview, SwapQuote, SwapRequest } from "./swaps";
 import type { PendingDecisions } from "./caixa";
+import type { AutonomyView, AgentDailySummary, Delegation, DelegationGrant } from "./autonomy";
 import type { EpisodeTiming, TimingAverage } from "./timing";
 import type { AgentRequest } from "./agentRequests";
 import type { RestartStarted, ServicesView } from "./servicos";
@@ -331,6 +332,11 @@ export const api = {
     request<{ folder: string }>("POST", `/api/projects/${enc(id)}/publicacao/pasta`),
   // Para aprovar (T38, T42): lista; a decisão usa as rotas de cada item (decide, decideInfluencerProfile).
   pendingDecisions: () => request<PendingDecisions>("GET", "/api/para-aprovar"),
+  autonomy: () => request<AutonomyView>("GET", "/api/autonomia"),
+  grantDelegation: (body: DelegationGrant) => request<Delegation>("POST", "/api/autonomia", body),
+  revokeDelegation: (id: string) => request<Delegation>("POST", `/api/autonomia/${enc(id)}/revogar`, {}),
+  agentDailySummary: () => request<AgentDailySummary>("GET", "/api/autonomia/resumo"),
+  undoAgentDecision: (id: string) => request("POST", `/api/autonomia/decisoes/${enc(id)}/desfazer`, {}),
   // Agenda da semana (T36-R1): vagas por dia; “agendado” = a pessoa agendou no TikTok Studio. Nada é enviado.
   publicationAgenda: () => request<PublicationAgenda>("GET", "/api/publicacao/agenda"),
   fillPublicationAgenda: () => request<PublicationAgenda>("POST", "/api/publicacao/agenda/preencher", {}),

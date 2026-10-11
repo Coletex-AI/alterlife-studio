@@ -21,6 +21,5 @@ def register_inbox(server: MCPServer, settings: Settings, db: Database, store: M
         "pediu e quem decide (pessoa, revisor, ou pessoa ou agente só no simulado). Nada é decidido por aqui; item de "
         "“pessoa” não se insiste nem se contorna. " + DATA_NOTE,
     )
-    # Nome sem “decision”/“approv”: os testes de contrato recusam ferramenta MCP com esses termos (nenhuma decide).
     def get_inbox() -> dict[str, Any]:
         return _dump(service.pending(db, store, settings))

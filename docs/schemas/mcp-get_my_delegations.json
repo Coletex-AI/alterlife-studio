@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "agent": {
+      "title": "Agent",
+      "type": "string"
+    }
+  },
+  "required": [
+    "agent"
+  ],
+  "title": "get_my_delegationsArguments",
+  "type": "object"
+}

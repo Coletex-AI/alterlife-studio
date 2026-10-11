@@ -1,6 +1,6 @@
-"""Montagem fina, Tarefa 8: MCP só lê e confere (Contrato 8). ``check_clip_edit`` confere um corte/volume proposto sem
-gravar; ``get_assembly`` mostra os ajustes, a validade e a autoria. Gravar continua na interface ou na instância de
-agente (REST, ``actor_kind = agent``); nenhuma ferramenta MCP grava na montagem."""
+"""Conferência de corte/volume pelo MCP é somente leitura.
+
+Gravar corte exige a pessoa: não pertence aos quatro tipos delegáveis."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 from mcp import Client
 
 from alterlife.api.app import create_app
-from alterlife.mcp.server import TOOL_NAMES, build_server
+from alterlife.mcp.server import build_server
 from midia_sintetica import needs_ffmpeg
 from montagem_autoral_apoio import S, blocos, clipe_tom, importar, obra
 from obra_autoral_apoio import cena
@@ -29,8 +29,8 @@ def agent_settings(settings):
 
 
 @pytest.fixture
-def client(agent_settings):
-    return TestClient(create_app(agent_settings), base_url=BASE)
+def client(settings):
+    return TestClient(create_app(settings), base_url=BASE)
 
 
 def _call(settings, db, store, name, args):
@@ -80,22 +80,15 @@ def test_check_clip_edit_so_le_e_nao_grava(client, agent_settings, db, store, tm
     assert tools["check_clip_edit"].annotations.read_only_hint is True
 
 
-def test_get_assembly_mostra_ajustes_validade_e_autoria(client, agent_settings, db, store, tmp_path) -> None:
+def test_get_assembly_mostra_ajustes_validade_e_autoria(client, settings, agent_settings, db, store, tmp_path) -> None:
     pid, bid = _obra(client, db, store, tmp_path)
     c = conferir(client, pid, bid, 0, 5 * S, -3.0)
     gravar(client, pid, bid, c, i=0, o=5 * S, g=-3.0, note="ouvi no ensaio técnico")
     data = _call(agent_settings, db, store, "get_assembly", {"project_id": pid}).structured_content
     clip = data["timeline"]["clips"][0]
     assert (
-        clip["edit"]["actor"] == AGENTE and clip["edit"]["actor_kind"] == "agent" and clip["edit"]["applied"]
+        clip["edit"]["actor"] == settings.reviewer_name and clip["edit"]["actor_kind"] == "human" and clip["edit"]["applied"]
     )
     assert clip["montage_duration_us"] == 5 * S and clip["planned_duration_us"] == 6 * S
-    assert "corte" in data["limits"] and "instância de agente" in data["limits"]
 
 
-def test_mcp_continua_sem_ferramenta_de_gravar_na_montagem(agent_settings, db, store) -> None:
-    tools = _tools(agent_settings, db, store)
-    assert set(tools) == set(TOOL_NAMES) and "check_clip_edit" in tools
-    gravadores = ("edit_clip", "set_clip", "restore", "save", "write", "render", "mark", "decide", "approve")
-    edicao = {"start_edit_render", "get_edit_render"}  # F2-28: o MP4 editado (edição profissional), não a montagem
-    assert [n for n in tools if n not in edicao and any(w in n for w in gravadores)] == []

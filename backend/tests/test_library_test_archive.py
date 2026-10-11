@@ -107,6 +107,6 @@ def test_agente_pode_propor_mas_nao_confirmar_ou_restaurar(db, store, settings, 
     app = create_app(replace(settings, reviewer_kind="agent" if agent_instance else "human"))
     with TestClient(app, base_url="http://127.0.0.1") as client:
         answer = client.post(f"/api/library/test-archive/{archive['id']}/decision", json={"expected_revision": 1, "decision": "approved"}, headers=header)
-        assert answer.status_code == 422 and answer.json()["detail"]["code"] == "archive_human_required"
-        assert client.post(f"/api/library/test-archive/{archive['id']}/restore", headers=header).status_code == 422
+        assert answer.status_code == 403
+        assert client.post(f"/api/library/test-archive/{archive['id']}/restore", headers=header).status_code == 403
     assert service.get_entity(db, store, item.id).name == "Juca"

@@ -182,7 +182,7 @@ def test_rest_quote_and_agent_cannot_use_one_click(db, store, settings, context)
     assert client.get(url, params={"motion_id": motion.id, "engine": "genjutsu", "duration": 7}).status_code == 422
     body = {"amount": "20", "request_ceiling": True}
     response = client.post(f"/api/influencer-swaps/{data.id}/send", json=body, headers={"X-Alterlife-Agente": "MCP"})
-    assert response.status_code == 422 and response.json()["detail"]["code"] == "swap_human_only"
+    assert response.status_code == 403
     assert swaps.get(db, data.id)["state"] == "awaiting_confirmation"
     sent = client.post(f"/api/influencer-swaps/{data.id}/send", json=body).json()
     assert sent["state"] == "sent" and sent["request_ceiling"] == 20

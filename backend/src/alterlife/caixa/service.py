@@ -145,7 +145,7 @@ def _decided_today(
     start = datetime.combine(moment.date(), time(0), BRASILIA).astimezone(UTC)
     rows = conn.execute(
         "SELECT * FROM history WHERE created_at >= ? AND (event_kind = 'decision_recorded' OR event_kind LIKE "
-        "'%\\_decided' ESCAPE '\\') ORDER BY id DESC LIMIT ?",
+        "'%\\_decided' ESCAPE '\\') AND event_kind != 'agent_autonomy_decided' ORDER BY id DESC LIMIT ?",
         (start.isoformat(timespec="milliseconds").replace("+00:00", "Z"), DECIDED_TODAY_LIMIT),
     ).fetchall()
     out: list[DecidedToday] = []

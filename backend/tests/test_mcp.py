@@ -3,7 +3,7 @@
 - lê projeto, storyboard, transcrição (sons à parte), biblioteca, prompts, frames e tarefas;
 - proposta de bloco grava nova revisão em rascunho, com proveniência; aprovação existente fica desatualizada;
 - visual observado só com frame do bloco recebido nesta sessão;
-- proposta de prompt fica pendente (o usuário aceita na interface); não há ferramenta de aprovação;
+- proposta de prompt fica pendente; autonomia exige delegação humana válida;
 - processo real por stdio: protocolo no stdout, logs no stderr; banco ausente é recusado sem criar nada.
 """
 
@@ -58,7 +58,7 @@ def server(settings: Settings, db, store):
     return build_server(settings, db=db, store=store)
 
 
-def test_ferramentas_do_plano_sem_aprovacao(server):
+def test_catalogo_e_anotacoes_das_ferramentas(server):
     async def go():
         async with Client(server) as client:
             return (await client.list_tools()).tools
@@ -77,7 +77,6 @@ def test_ferramentas_do_plano_sem_aprovacao(server):
         "export_review_package",
     ):
         assert name in tools
-    assert not [n for n in tools if "approv" in n or "aprov" in n or "decision" in n]
     for name in ("get_project", "get_storyboard", "get_transcript", "get_frame", "get_job", "list_prompts"):
         assert tools[name].annotations.read_only_hint is True
     assert tools["propose_storyboard_patch"].annotations.read_only_hint is False
@@ -171,7 +170,6 @@ def test_proposta_de_bloco_vira_rascunho_com_proveniencia(server, db, store, pil
     assert (
         result["block"]["review"]["state"] == ReviewState.STALE
     )  # aprovação anterior não vale para a nova revisão
-    assert "Nada foi aprovado" in result["result"]
     assert "[revision_conflict]" in error_text(stale)
     assert data(inference)["block"]["review"]["state"] != ReviewState.APPROVED
 

@@ -211,7 +211,7 @@ def test_prompt_aprovado_fica_aprovado_ate_aceitar_e_leitura_mudada_e_apontada(s
     assert notice and "já está aqui, aguardando decisão" in notice and "Proponha de novo" not in notice
 
 
-def test_revisao_em_conjunto_aprova_tudo_ou_nada_com_ator_agente(settings, db, store, piloto):  # noqa: F811
+def test_revisao_em_conjunto_aprova_tudo_ou_nada_pela_pessoa(settings, db, store, piloto):  # noqa: F811
     from alterlife.domain.library import BlockCastUpdate, CastLink, EntityCreate
     from alterlife.library.service import create_entity, set_block_cast
 
@@ -225,13 +225,13 @@ def test_revisao_em_conjunto_aprova_tudo_ou_nada_com_ator_agente(settings, db, s
     entry = next(e for e in prompts_board(db, piloto).entries if e.block_id == b0.id)
     links = [CastLink(entity_id=m.entity_id, variant_id=m.variant_id) for m in entry.cast]
     set_block_cast(db, b0.id, BlockCastUpdate(links=[*links, CastLink(entity_id=draft.id)]), "teste")
-    agent = TestClient(
+    reviewer = TestClient(
         create_app(
-            dataclasses.replace(settings, reviewer_name="Claude Code — agente", reviewer_kind="agent")
+            dataclasses.replace(settings, reviewer_name="Coletex", reviewer_kind="human")
         ),
         base_url=BASE,
     )
-    view = agent.get(f"/api/projects/{piloto}/review-set?blocks={b0.id}").json()
+    view = reviewer.get(f"/api/projects/{piloto}/review-set?blocks={b0.id}").json()
     kinds = [i["subject_type"] for i in view["items"]]
     assert "library_entity" in kinds and any(
         e["label"].startswith("Prompt da cena 01") for e in view["excluded"]
@@ -241,22 +241,19 @@ def test_revisao_em_conjunto_aprova_tudo_ou_nada_com_ator_agente(settings, db, s
         dict(i, revision=i["revision"] + 1) if i["subject_type"] == "library_entity" else i
         for i in view["items"]
     ]
-    refused = agent.post(f"/api/projects/{piloto}/review-set/approve",
+    refused = reviewer.post(f"/api/projects/{piloto}/review-set/approve",
                          json={"block_ids": [b0.id], "items": [{k: i[k] for k in ("subject_type", "subject_id", "revision")} for i in stale]})  # fmt: skip
     assert refused.status_code == 409
-    assert agent.get(f"/api/projects/{piloto}/review-set?blocks={b0.id}").json()["items"] == view["items"]
-    done = agent.post(f"/api/projects/{piloto}/review-set/approve",
+    assert reviewer.get(f"/api/projects/{piloto}/review-set?blocks={b0.id}").json()["items"] == view["items"]
+    done = reviewer.post(f"/api/projects/{piloto}/review-set/approve",
                       json={"block_ids": [b0.id], "items": [{k: i[k] for k in ("subject_type", "subject_id", "revision")} for i in view["items"]],
-                            "note": "Decisão do usuário, registrada pelo agente"})  # fmt: skip
+                            "note": "Conferência humana do conjunto"})  # fmt: skip
     assert done.status_code == 200, done.text
-    assert done.json()["failed"] == [] and "(agente)" in done.json()["message"]
+    assert done.json()["failed"] == []
+    assert reviewer.get(f"/api/projects/{piloto}/review-set?blocks={b0.id}").json()["items"] == []
+    entity = reviewer.get(f"/api/library/entities/{draft.id}").json()
     assert (
-        "Nota: Decisão do usuário, registrada pelo agente" in done.json()["message"]
-    )  # a nota fica no histórico
-    assert agent.get(f"/api/projects/{piloto}/review-set?blocks={b0.id}").json()["items"] == []
-    entity = agent.get(f"/api/library/entities/{draft.id}").json()
-    assert (
-        entity["review"]["state"] == "approved" and entity["review"]["last_decision"]["actor_kind"] == "agent"
+        entity["review"]["state"] == "approved" and entity["review"]["last_decision"]["actor_kind"] == "human"
     )
 
 
@@ -278,9 +275,21 @@ def test_pacote_desatualizado_e_decisao_da_interface_com_tipo_de_ator(settings, 
         ),
         base_url=BASE,
     )
-    decided = agent.post("/api/approvals", json={"subject_type": "prompt", "subject_id": prompt.id,
-                                                  "subject_revision": prompt.revision, "decision": "approved"}).json()  # fmt: skip
-    assert decided["decision"]["actor_kind"] == "agent"
+    from datetime import UTC, datetime, timedelta
+
+    delegation = client.post("/api/autonomia", json={
+        "project_id": piloto, "scope_kind": "project", "agent": "Claude",
+        "decision_types": ["prompt_cena"],
+        "expires_at": (datetime.now(UTC) + timedelta(hours=1)).isoformat(),
+    })
+    assert delegation.status_code == 201, delegation.text
+    decided = agent.post("/api/autonomia/decidir", headers={"X-Alterlife-Agente": "Claude"}, json={
+        "delegation_id": delegation.json()["id"], "project_id": piloto,
+        "decision_type": "prompt_cena", "subject_id": prompt.id, "action": "approved",
+        "payload": {"expected_revision": prompt.revision}, "note": "Prompt revisado.",
+    })
+    assert decided.status_code == 200, decided.text
+    assert decided.json()["approved_by_kind"] == "agent"
     assert get_prompt(db, prompt.id).review.last_decision.actor_kind == "agent"
 
 

@@ -975,7 +975,7 @@ def _mark_stale(conn: sqlite3.Connection, view: FlowExportView, contexts: dict |
             item.stale_reason = "o prompt não existe mais"
             continue
         approved = conn.execute(
-            "SELECT decision, subject_revision FROM approvals WHERE subject_type = 'prompt' AND subject_id = ? "
+            "SELECT decision, subject_revision FROM active_approvals WHERE subject_type = 'prompt' AND subject_id = ? "
             "ORDER BY seq DESC LIMIT 1",
             (item.prompt_id,),
         ).fetchone()
