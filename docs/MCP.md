@@ -88,6 +88,17 @@ em Para aprovar. Aprovar escolhe o projeto e cria o item com as vistas como imag
 Pedir variação cria o pedido `candidate_variation` (alvo = id do candidato, com o comentário); o agente envia o pacote
 novo com `variacao_de` e conclui com `result_ref` = id do candidato novo.
 
+**Pasta Antigravity (INT12).** **Importar pasta** recebe a pasta de **um personagem**, com `pacote.json`
+(`antigravity.character-candidate/1`) e os PNGs citados por nome em `vistas[].arquivo`. O navegador envia somente
+esses PNGs em `files` (base64) junto do manifesto para a mesma `POST /api/candidatos`; um agente local pode montar
+esse mesmo JSON. O servidor converte para G01: `origem=gemini`, `modelo="gerador de imagem do Antigravity"`,
+descrição → identidade, prompts por vista e alegria/raiva/susto → `expressao-*`. Não aceita caminhos de disco
+no lugar de nomes PNG, nem lê as referências de estilo do computador. As referências permanecem como texto,
+sem afirmar que suas imagens foram anexadas; licença ausente fica explicitamente **não informada**, a conferir.
+O manifesto original (referências, tentativas, observações e status) permanece na proveniência. O status externo
+nunca aprova: candidato entra pendente, reenvio idêntico não duplica e a decisão continua exclusivamente humana.
+
+
 ## Ferramentas
 
 | Ferramenta | Faz | Grava? |

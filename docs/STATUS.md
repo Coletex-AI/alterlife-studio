@@ -1,5 +1,29 @@
 # STATUS — AlterLife Studio
 
+## INT12 — Cinco entregas e duas correções, sem aplicação — 11/10/2026
+
+- Base INT11 `4219234` (v49); ramo `claude/integracao-1110d`, worktree `worktrees/integracao-1110d`.
+- Merges `--no-ff`, em ordem: M01 `3d0d27c`, V03 `c452ebf`, V04 `c0707de`, P37 `6e446f8`, G01 `a13ded6`.
+  Preservadas as seções anteriores; pré-rolo V03 e limpeza de fala P30 permanecem juntos no render final.
+- G01: Personagens novos, candidatos pendentes Colab/Gemini, comparação, aprovação humana para a Biblioteca,
+  pedido de variação e proveniência. Migração `0050_personagens_novos.sql`; banco final **v50**.
+- V04 acrescenta evidência acústica por fala ao pacote narrativo, sem diarização ou migração.
+- Laboratório: número busca somente `r.id`, texto somente `r.codigo`, nunca `f.id`.
+  Regressão com ids/código numérico colidentes falhou antes e passou depois; API da cópia retorna ref. 17 / ficha 37.
+- **Importar pasta** aceita `antigravity.character-candidate/1` com pacote.json e PNGs por nome.
+  Backend converte para G01: Gemini / **gerador de imagem do Antigravity**, manifesto original preservado,
+  licença ausente explicitada e referências externas só textuais. Reenvio sem duplicação; aprovação só humana.
+- Kit `pesquisa/integracao-1110d/`: v49 → v50, candidatos vazios e atendente A01 religado.
+  Ensaio isolado **19851/19852**, 19 projetos/171 respostas, **36 checks** aprovados;
+  linhas, arquivos, workspaces, APIs, Laboratório e backup v49 preservados. Serviços próprios encerrados.
+- Edge desktop headless e mudo: pasta sintética importada com 8 vistas, reenvio, recusa de aprovação pelo agente,
+  aprovação humana ensaiada e Biblioteca/proveniência, painel P37 silenciado; zero erros JS, sem modelo/microfone.
+- Frontend completo: **72 arquivos / 614 testes**, typecheck e build aprovados. Extensão: **80 testes** aprovados.
+  Resultado do backend completo, commit final e conferências para Claude em
+  `entrega-claude/frentes/codex-dev2/resultados/INT12/RELATORIO.md`.
+- Entregue somente no ramo/kit; Claude revisa e aplica. Sem banco real, 8742/8799, start.ps1, Flow,
+  geração, gasto, aplicação na main ou push.
+
 ## INT11 — Oito entregas reunidas, sem aplicação — 11/10/2026
 
 - Base `b078dea` (INT10), ramo `claude/integracao-1110c`, worktree `worktrees/integracao-1110c`.

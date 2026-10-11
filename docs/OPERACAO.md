@@ -1790,3 +1790,27 @@ o microfone de Coletex. A configuração base do Playwright aplica esses dois li
 a voz, registre a chamada de `speechSynthesis.speak` com o nome escolhido, sem executar a reprodução
 nativa; inventários simulados de vozes devem ficar separados das vozes realmente retornadas pelo Edge.
 
+## 13. Personagens novos e pasta Antigravity (G01 / INT12)
+
+No topo, **Personagens novos** recebe candidatos do Colab e do Gemini antes de escolher o projeto.
+Arraste/escolha o pacote JSON G01 ou C06; para o Antigravity, clique em **Importar pasta** e selecione
+a pasta de **um personagem**, contendo `pacote.json` (`antigravity.character-candidate/1`) e os PNGs
+nomeados nas vistas. Não selecione a pasta pai com vários personagens. Arquivo citado ausente ou
+caminho fora da pasta é recusado; limites: 20 MiB por imagem, 96 MiB por pacote com base64.
+
+A importação preserva nome, estilo, descrição, prompts e manifesto original; origem **Gemini**,
+modelo **gerador de imagem do Antigravity**. Referências de estilo externas aparecem como texto,
+não como imagens carregadas; seed ou licença ausentes não são inventadas. Confira os termos antes
+de usar. Alegria, raiva e susto aparecem como expressões; reenvio do mesmo pacote não duplica.
+
+Compare as vistas; **Aprovar** pede o projeto e cria item/imagens aprovados na Biblioteca.
+**Recusar** e **Pedir variação** também são decisões humanas. O agente apenas envia candidatos;
+nenhuma importação gera mídia, envia ao Flow ou aprova sozinha. Pedir variação abre `candidate_variation`
+para o agente responsável, não para o atendente A01 de fichas/aparência.
+
+**Laboratório (INT12):** `/api/laboratorio/referencias/{id_ou_codigo}/ficha` busca número somente
+como id da **referência**, nunca id da ficha; texto busca o código da referência.
+No caso E03, `/referencias/17/ficha` devolve a ficha **37 da referência 17**, não a ficha 17 da 55.
+Não altera fichas ou aprovações; revisões antigas feitas pelo caminho defeituoso precisam ser conferidas
+separadamente pela coordenação, sem assumir que este ajuste reavaliou conteúdo.
+
