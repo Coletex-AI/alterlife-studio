@@ -41,6 +41,14 @@ Ao conectar, consulte `list_agent_requests`: abertos primeiro, depois em andamen
 Só quem pegou pode concluir, com rascunho do alvo posterior ao pedido (revisão monotônica distingue gravações no
 mesmo milissegundo). Pedido de aparência também exige a imagem pedida entre as fontes do rascunho. Nunca aprovar.
 
+Pedidos `episode_script`: alvo é a série, não um personagem. Leia os episódios e a Biblioteca,
+siga `roteiro-episodio-pelo-agente`, prepare com `prepare_new_episode` e conclua com
+`result_ref="project_id:script_revision"`. Só um episódio novo dessa série, preparado depois do pedido,
+com roteiro **proposto**, pode concluir; roteiro aprovado ou episódio anterior são recusados.
+O atendente A01 filtra ficha/aparência; pedidos de roteiro ficam para o agente de roteiro.
+O painel **Falar com o agente** (P37) também cria esses pedidos, sem aprovação ou geração de mídia.
+
+
 **Atendente automático (A01).** `scripts\ligar-atendente.ps1` (chamado pelo `scripts\ligar-tudo.ps1`, que liga a 8799) deixa
 `scripts/atendente/atendente.py` atendendo esses pedidos sozinho: a cada 30 s lê `GET /api/agent-requests` da
 instância do agente; para cada pedido aberto lê ficha, Biblioteca e imagem por este MCP (stdio), pede os campos ao

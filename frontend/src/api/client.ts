@@ -277,6 +277,14 @@ export interface PersonaImportResult {
 
 
 
+export interface VoiceTurn {
+  said: string;
+  answer: string;
+  agent: "gemini" | "claude";
+  request_id: string | null;
+  area: string;
+}
+
 export const api = {
   testArchive: (projectId?: string) => request<{
     candidates: { entity_id: string; project_id: string; project_name: string; name: string; revision: number; reason: string }[];
@@ -286,6 +294,10 @@ export const api = {
   decideTestArchive: (id: string, expected_revision: number, decision: "approved" | "rejected") =>
     request("POST", `/api/library/test-archive/${enc(id)}/decision`, { expected_revision, decision }),
   restoreTestArchive: (id: string) => request("POST", `/api/library/test-archive/${enc(id)}/restore`, {}),
+  voiceHistory: (projectId: string) => request<VoiceTurn[]>("GET", `/api/projects/${enc(projectId)}/voice-conversation`),
+  voiceConverse: (projectId: string, audio: Blob, place: Record<string, string>) =>
+    request<VoiceTurn>("POST", `/api/projects/${enc(projectId)}/voice-conversation?${new URLSearchParams(place)}`,
+      undefined, { raw: audio, contentType: audio.type || "audio/webm" }),
   personaPackage: (entityId: string, objectIds: string[] = []) => {
     const query = new URLSearchParams(objectIds.map((id) => ["object_id", id]));
     return request<Blob>("GET", `/api/library/entities/${enc(entityId)}/persona?${query.toString()}`, undefined, undefined, "blob");

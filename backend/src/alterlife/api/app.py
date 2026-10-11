@@ -286,6 +286,7 @@ from ..influencer import profiles as influencer_profiles
 from ..influencer.hub_api import register_influencer_hub_routes
 from ..agent_requests import register_request_routes
 from ..servicos import register_service_routes
+from ..voice_conversation import MAX_AUDIO_BYTES, register_voice_routes
 from ..influencer.persona import MAX_PACKAGE_BYTES as MAX_PERSONA_PACKAGE_BYTES
 from ..influencer.persona_api import IMPORT_PATH_SUFFIX as PERSONA_IMPORT_SUFFIX, register_persona_routes
 from ..influencer.swap_api import register_swap_routes
@@ -558,6 +559,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     register_request_routes(app, settings, db, store)
     register_test_archive_routes(app, settings, db)
     register_service_routes(app, settings, db)
+    register_voice_routes(app, settings, db)
 
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=settings.allowed_hosts)
     app.add_middleware(AgentHeaderMiddleware)  # F2-24: o agente de cada pedido (X-Alterlife-Agente)
@@ -612,6 +614,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 limit = editing.MAX_TRACK_BYTES
             elif request.url.path.endswith(PERSONA_IMPORT_SUFFIX):
                 limit = MAX_PERSONA_PACKAGE_BYTES
+            elif request.url.path.endswith("/voice-conversation"):
+                limit = MAX_AUDIO_BYTES
             else:
                 limit = MAX_JSON_BODY_BYTES
             if length is not None and length.isdigit() and int(length) > limit:

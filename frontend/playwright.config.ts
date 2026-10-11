@@ -21,6 +21,8 @@ export default defineConfig({
   workers: 1,
   reporter: [["list"]],
   use: {
+    headless: true,
+    launchOptions: { args: ["--mute-audio"] },
     baseURL: `http://127.0.0.1:${port}`,
     viewport: { width: 1366, height: 768 },
     screenshot: "only-on-failure",

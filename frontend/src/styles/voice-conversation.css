@@ -1,0 +1,18 @@
+.voice-trigger { align-self: center; margin-right: 24px; white-space: nowrap; }
+.voice-panel { position: fixed; z-index: 100; top: 64px; bottom: 16px; right: 16px; width: 420px; display: flex; flex-direction: column; gap: 12px; padding: 20px; background: var(--surface-1); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius-sm); box-shadow: 0 16px 48px rgb(0 0 0 / 35%); }
+.voice-panel__header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.voice-panel__header h2 { margin: 0; font-size: 20px; }
+.voice-panel p { margin: 0; line-height: 1.5; }
+.voice-panel label { display: flex; align-items: center; gap: 12px; }
+.voice-panel select { flex: 1; min-width: 0; }
+.voice-panel__conversation { flex: 1; min-height: 80px; overflow-y: auto; }
+.voice-turn { padding: 12px 0; border-bottom: 1px solid var(--border); }
+.voice-turn p { margin-bottom: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.voice-hold { min-height: 48px; user-select: none; touch-action: none; }
+.voice-hold.is-recording { background: var(--danger); }
+.voice-panel small { color: var(--text-muted); }
+.voice-panel__notice { color: var(--text-muted); font-size: 13px; }
+@media (min-width: 721px) {
+  .studio-top-tools { display: flex; position: sticky; top: 0; z-index: 60; background: var(--surface-1); border-bottom: 1px solid var(--border); }
+  .studio-top-tools .go-to { flex: 1; position: relative; border-bottom: 0; }
+}

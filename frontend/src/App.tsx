@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ConfirmProvider, ToastProvider } from "./components/feedback";
 import { FlowStatusIndicator } from "./components/FlowStatus";
 import { GoTo } from "./components/GoTo";
+import { VoiceConversation } from "./components/VoiceConversation";
 import { FlowAuthorizationBanner } from "./components/FlowAuthorizationBanner";
 import { useFlowStatus } from "./lib/useFlowStatus";
 import { FlowPage } from "./pages/FlowPage";
@@ -144,7 +145,10 @@ function Shell() {
         Pular para o conteúdo
       </a>
       <ShowDestination />
-      <GoTo projectId={route.page === "project" ? route.projectId : undefined} />
+      <div className="studio-top-tools">
+        <GoTo projectId={route.page === "project" ? route.projectId : undefined} />
+        <VoiceConversation route={route} />
+      </div>
       <header className="topbar">
         <NavLink to={paths.projects} className="brand">
           {/* Identidade Dramatika Studio (aprovada em 04/10/2026): o símbolo separado; nome e slogan como texto real. */}

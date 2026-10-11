@@ -1742,3 +1742,51 @@ Não abre o TikTok real nem usa o perfil de Coletex.
 O smoke usa a agenda e a rota de arquivo do backend integrado, sem registrar rotas em memória.
 Evidências em `resultados/F2-36/retomada-2/{chrome,edge}/`; histórico preservado.
 
+## 12. Falar com o agente (P37)
+
+No topo, ao lado de **Ir para…**, abra **Falar com o agente**. Abra antes um projeto, episódio,
+cena ou ficha. Escolha **Gemini (pool gratuito)** ou **Claude (conta já conectada)**; Gemini é o padrão.
+O Estúdio usa `scripts/atendente/modelo.py`, os mesmos modelos do atendente A01, sem criar conta ou API paga.
+Claude exige a autenticação já existente; o painel não troca contas nem promete cota ilimitada.
+
+**Segure para falar e solte para enviar.** Também funciona segurando Espaço ou Enter no botão.
+Permita o microfone no Chrome/Edge. Cada fala tem até 60 segundos; fechar o painel ou trocar de tela
+interrompe a captura. Ao soltar, o áudio vai apenas ao servidor local: FFmpeg lê o formato do navegador
+e o Whisper do TVideo, o mesmo da análise de vídeo, transcreve em português, com modelos já instalados
+e em modo offline. Nenhum áudio é enviado ao modelo; apenas texto e contexto do projeto.
+
+A conversa mostra sua fala e a resposta. A leitura prefere as vozes naturais pt-BR disponíveis
+no navegador: **Microsoft Francisca Online (Natural)**, **Microsoft Antonio Online (Natural)**
+e **Thalita (Natural)**. Em **Voz**, escolha pelo nome; **Ouvir exemplo** demonstra a seleção.
+Gemini e Claude recebem vozes diferentes quando há mais de uma voz natural disponível.
+A escolha de cada agente fica lembrada neste navegador, inclusive ao recarregar o Estúdio.
+Sem voz natural, o painel usa a melhor pt-BR disponível e avisa; sem pt-BR, avisa que não pode ler.
+Uma escolha temporariamente ausente não é apagada: volta quando o navegador oferecer a voz.
+As vozes Online dependem da oferta e conexão do navegador e podem enviar o texto da leitura ao
+serviço de voz da Microsoft; isso não muda a transcrição local do áudio nem cria API paga.
+**Silenciar** para a leitura e desativa o exemplo; **Ouvir resposta** repete o texto com a voz
+do agente que respondeu, sem chamar o modelo. Whisper/TVideo ou modelo indisponível mostra o erro,
+sem inventar transcrição/resposta.
+
+O contexto vem do banco em leitura: projeto, publicação/episódio, história, Biblioteca, cena e
+suas falas, ficha e imagem abertas. Texto não salvo na tela não entra no contexto.
+Pedidos de ficha, aparência e roteiro criam `agent_requests` (`influencer_profile`,
+`influencer_appearance`, `episode_script`), nunca aprovam, geram mídia, gastam ou enviam ao Flow.
+Aparência exige imagem aprovada do personagem; roteiro exige episódio de uma série na Publicação.
+O limite existente da instrução de um pedido é 1.000 caracteres: uma ação maior pede para dividir a fala,
+em vez de cortar suas palavras. Perguntas preservam a transcrição inteira.
+O pedido entra aberto; **Para aprovar** recebe a proposta quando o agente responsável responder.
+O atendente automático A01 atende ficha/aparência; roteiro continua com o agente de roteiro via
+fila MCP e `prepare_new_episode`. Concluir roteiro exige episódio novo com roteiro proposto, não aprovado.
+
+Histórico por projeto: os últimos **12 turnos**, inclusive ao trocar de modelo ou recarregar.
+Guardado em `history`, evento `voice_conversation`; a poda apaga somente turnos antigos desse evento,
+sem alterar os outros registros do projeto. Áudio temporário é removido após a transcrição.
+Sem migração nova. API local: `GET/POST /api/projects/{id}/voice-conversation`; POST recebe áudio
+binário e parâmetros `agent`, `area`, `block_id`, `entity_id`, `reference_id`. Limite: 8 MiB/60 s.
+
+Ensaios de navegador devem ser **headless e mudos** (`--mute-audio`), sem abrir janelas nem usar
+o microfone de Coletex. A configuração base do Playwright aplica esses dois limites. Para provar
+a voz, registre a chamada de `speechSynthesis.speak` com o nome escolhido, sem executar a reprodução
+nativa; inventários simulados de vozes devem ficar separados das vozes realmente retornadas pelo Edge.
+
