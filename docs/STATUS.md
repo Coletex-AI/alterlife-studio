@@ -7,19 +7,21 @@
 - Extensão AlterLife Flow **1.5.3.34**; Colar link usa o vTower/cookies dele e o corte 9:16 cria cópia sem apagar o original.
 - Correção de contrato nos dois testes frontend do modo direto: custo no nó filho `N créditos`, como a leitura .34;
   removidas asserções de redação incidental da recusa/cache, mantidas as de preservação e ausência de envio.
-- Ensaio em cópia nova do banco real (`mode=ro` na origem), 8797/8796: PARTE1/backup v44 e PARTE2 **29/29**.
-  Sem alteração de linhas, arquivos, workspaces/APIs ou backups automáticos; Jonny presente nas duas instâncias.
-  Rota de importar por link registrada pelo OpenAPI; nenhuma importação externa executada.
+- Ensaio em cópia nova do banco real (`mode=ro` na origem), 8797/8796: PARTE1/backup v44 e PARTE2 **30/30**.
+  Sem alteração de linhas, arquivos, workspaces/APIs ou backups automáticos; Laboratório igual ao retrato.
+  Jonny presente e rota de importar por link registrada pelo OpenAPI nas duas; nenhuma importação externa executada.
 - **54/54** testes Node Flow; smoke HTTP/worker/FFmpeg + JSDOM passou (13 s, 10+3, áudio, emenda em 10 s, candidato;
   recusa sem retry). TikTok no Edge headless passou, sem erro de página e sem clique de publicação pela extensão.
 - `npm run check` executado uma vez: typecheck passou, testes apontaram 10 falhas nos dois fixtures antigos.
   Após ajuste apenas dos fixtures, **48/48** testes desses dois arquivos passaram; build isolado passou.
   Os demais 56 arquivos / 475 testes já tinham passado no check original; suíte completa não foi repetida.
+- Smoke T40 HTTP/ASGI, SQLite temporário, runner real + vTower simulado local/FFmpeg: importação **201** como
+  `third_party`; corte **201**, 320×180 → 100×180, original preservado integralmente; nenhuma rede externa.
 - Guia: `entrega-claude/INTEGRAR-7-RODADA-QUANDO-COLETEX-VOLTAR.md`; evidências em
   `entrega-claude/frentes/codex-pesquisa/resultados/INT7/` e `pesquisa/integracao-1010e/ensaio/`.
 - A aplicação real e o carregamento .34 no navegador de Coletex continuam pendentes da execução acompanhada do guia.
 
-## F2-37 — Retomada 2: edição Omni ajustada às inspeções Edge (.34; em revisão, não integrado)
+## F2-37 — Retomada 2: edição Omni ajustada às inspeções Edge (.34; aceita por Claude, preparada na INT7; main pendente)
 
 - Base **06ef7a9 / banco v44**, INT6 aplicada segundo Coletex; novo ramo `codex/flow-omni-tela-real`,
   worktree normal `worktrees/flow-omni-tela-real`, coordenação Claude, sem subagentes.
