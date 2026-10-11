@@ -109,6 +109,7 @@ test('painel não marca completa se Escape e gatilho não fecharem os menus', as
     const deps = { $: id => panel.window.document.getElementById(id), estado: { token: 'local', ocupado: false },
       abaDoFlow: async () => ({ aba: { id: 1, url: s.dom.window.location.href }, projeto: 'temporary' }), naAba: (_tab, m) => s.message(m),
       VERSAO: '.35', navigator: { userAgent: 'JSDOM' }, registrar: () => {},
+      trabalhoLocalAtivo: () => false, atualizacao: { recarregando: false }, trabalhoTerminou: () => {},
       chamar: async (_url, { json }) => { report = json; return { report_file: 'temporary.json' }; } };
     const start = source.indexOf('  async function lerConfiguracoesFlow('), end = source.indexOf('  function desconectar(', start);
     const inspect = new Function(...Object.keys(deps), source.slice(start, end) + ';return lerConfiguracoesFlow;')(...Object.values(deps));

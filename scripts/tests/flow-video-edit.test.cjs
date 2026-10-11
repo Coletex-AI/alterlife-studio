@@ -135,6 +135,7 @@ test('painel espera a janela de rede para registrar o menu reaberto pela pessoa,
     const deps = {
       $: id => panel.window.document.getElementById(id), estado: { token: 'temporary', ocupado: false },
       registrar: () => {}, abaDoFlow: async () => ({ aba: { id: 1 }, projeto: 'test' }),
+      trabalhoLocalAtivo: () => false, atualizacao: { recarregando: false }, trabalhoTerminou: () => {},
       naAba: (_tab, msg) => s.message(msg), VERSAO: 'test', navigator: { userAgent: 'simulated' },
       chrome: { runtime: { sendMessage: async () => {
         // A pessoa reabre o gatilho e escolhe o modelo DURANTE os 10 s; a inspeção não faz esses cliques.
