@@ -83,6 +83,13 @@
 - `[servidor] porta_agente` (padrão 8799). `reiniciar-estudio.ps1` passa a usar o `ligar-tudo.ps1`.
 - Testes `backend/tests/test_servicos.py` e `test_ligar_tudo.py`; `frontend/tests/servicos.test.tsx`.
   Evidências: `entrega-claude/frentes/claude-omp2/resultados/A03/`.
+## V02 — Auditoria do MCP (P62) e imagem → campos (P12) — 11/10/2026 (entregue para revisão, não integrado)
+
+- Ramo `claude/mcp-e-imagem` sobre `2e60583` (`claude/integracao-1110b`), sem migração (banco v47).
+- P12: Biblioteca **Enviar imagem e preencher** → item em rascunho + pedido `entity_from_image`; atendente A01
+  preenche nome, descrição física, traços, roupa e papel pela imagem; nunca aprova. Ver `docs/MCP.md`.
+- P62: MCP ganhou `get_library_entity`, `propose_library_entity_edit`, `list_flow_packages` e `get_episode_pipeline`.
+  Auditoria e lista priorizada do que falta: `entrega-claude/frentes/claude-omp5/resultados/V02/`.
 
 ## U03 — Encontrar fichas, publicação e progresso — 11/10/2026 (entregue para revisão, não integrado)
 

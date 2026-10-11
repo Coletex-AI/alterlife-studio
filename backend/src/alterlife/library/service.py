@@ -21,6 +21,7 @@ from ..authored.origin import ensure_not_authored
 from ..domain.errors import InvalidOperation, NotFound, RevisionConflict
 from ..domain.library import (
     KIND_LABELS,
+    MAX_NAME_CHARS,
     BlockCast,
     BlockCastUpdate,
     EntityBlocksUpdate,
@@ -464,6 +465,30 @@ def create_entity(
         return _entity_view_in(conn, store, entity_id)
 
 
+def _edit_entity(conn, row, changes: dict, *, actor: str, note: str | None, now: str) -> int | None:
+    """Grava a revisão nova do item se algo mudou; devolve a revisão (None se nada mudou)."""
+    current = _entity_state(row)
+    new = dict(current)
+    new.update({k: (v.value if isinstance(v, EntityKind) else v) for k, v in changes.items()})
+    changed = [f for f in ENTITY_FIELDS if new[f] != current[f]]
+    if not changed:
+        return None
+    revision = _write_entity(conn, row, new, change_kind="edited", changed=changed, actor=actor, note=note, now=now)
+    record_history(
+        conn,
+        row["project_id"],
+        "library_entity_updated",
+        f"{_entity_label(row)} editado: {_labels(changed)}.",
+        actor,
+        subject_type=SubjectType.LIBRARY_ENTITY.value,
+        subject_id=row["id"],
+        subject_revision=revision,
+        details={"changed": changed},
+        now=now,
+    )
+    return revision
+
+
 def update_entity(
     db: Database,
     store: MediaStore,
@@ -477,32 +502,64 @@ def update_entity(
         raise InvalidOperation("Nenhuma alteração informada.")
     with db.transaction() as conn:
         row = _entity_row(conn, entity_id)
-        label = _entity_label(row)
-        _check_expected(row, expected_revision, label)
-        current = _entity_state(row)
-        new = dict(current)
-        new.update({k: (v.value if isinstance(v, EntityKind) else v) for k, v in changes.items()})
-        changed = [f for f in ENTITY_FIELDS if new[f] != current[f]]
-        if not changed:
-            return _entity_view_in(conn, store, entity_id)
+        _check_expected(row, expected_revision, _entity_label(row))
         now = utc_now()
-        revision = _write_entity(
-            conn, row, new, change_kind="edited", changed=changed, actor=actor, note=None, now=now
-        )
-        record_history(
-            conn,
-            row["project_id"],
-            "library_entity_updated",
-            f"{label} editado: {_labels(changed)}.",
-            actor,
-            subject_type=SubjectType.LIBRARY_ENTITY.value,
-            subject_id=entity_id,
-            subject_revision=revision,
-            details={"changed": changed},
-            now=now,
-        )
-        _touch_project(conn, row["project_id"], now)
+        if _edit_entity(conn, row, changes, actor=actor, note=None, now=now) is not None:
+            _touch_project(conn, row["project_id"], now)
         return _entity_view_in(conn, store, entity_id)
+
+
+def propose_entity_edit(
+    db: Database,
+    store: MediaStore,
+    entity_id: str,
+    expected_revision: int,
+    patch: EntityPatch,
+    appearance: VariantCreate | None,
+    actor: str,
+    note: str,
+) -> tuple[EntityView, int]:
+    """Proposta do agente (MCP): edita o texto do item e cria ou edita uma aparência pelo nome, numa transação.
+    Tudo fica em rascunho (aprovação anterior fica desatualizada); revisão lida mudou → conflito, nada gravado.
+    Devolve a vista e a revisão do item depois da proposta."""
+    changes = patch.changed_fields()
+    if "kind" in changes:
+        raise InvalidOperation("A proposta não troca o tipo do item.", code="kind_change")
+    if not changes and appearance is None:
+        raise InvalidOperation("Nenhuma alteração informada.")
+    with db.transaction() as conn:
+        row = _entity_row(conn, entity_id)
+        _check_expected(row, expected_revision, _entity_label(row))
+        now = utc_now()
+        revision = _edit_entity(conn, row, changes, actor=actor, note=note, now=now)
+        variant_changed = False
+        if appearance is not None:
+            wanted = appearance.name.strip().casefold()
+            existing = next((v for v in conn.execute(
+                "SELECT * FROM library_variants WHERE entity_id = ? AND deleted = 0", (entity_id,)
+            ) if v["name"].strip().casefold() == wanted), None)  # fmt: skip
+            if existing is None:
+                _insert_variant(conn, _entity_row(conn, entity_id), appearance, actor=actor, origin=LibraryOrigin.USER,
+                                base_state=ReviewState.DRAFT, now=now, revision_note=note)  # fmt: skip
+                variant_changed = True
+            else:
+                current = _variant_state(existing)
+                new = {**current, "variant_spec": appearance.variant_spec, "notes": appearance.notes or current["notes"]}
+                changed = [f for f in VARIANT_FIELDS if new[f] != current[f]]
+                if changed:
+                    variant_revision = _write_variant(conn, existing, new, change_kind="edited", changed=changed,
+                                                      actor=actor, note=note, now=now)  # fmt: skip
+                    record_history(
+                        conn, row["project_id"], "library_variant_updated",
+                        f"{_variant_label(existing, row)} editada: {_labels(changed)}.", actor,
+                        subject_type=SubjectType.LIBRARY_VARIANT.value, subject_id=existing["id"],
+                        subject_revision=variant_revision, details={"changed": changed}, now=now,
+                    )  # fmt: skip
+                    variant_changed = True
+        if revision is None and not variant_changed:
+            raise InvalidOperation("A proposta é igual ao que já está gravado.", code="nothing_changed")
+        _touch_project(conn, row["project_id"], now)
+        return _entity_view_in(conn, store, entity_id), revision or row["revision"]
 
 
 def delete_entity(db: Database, entity_id: str, expected_revision: int, actor: str = "revisor local") -> None:
@@ -822,6 +879,65 @@ def _reference_asset(
     return asset
 
 
+def _insert_reference(
+    conn: sqlite3.Connection, store: MediaStore, entity: sqlite3.Row, data: ReferenceAttach, *, actor: str,
+    revision_note: str | None, now: str,
+) -> str:
+    asset = _reference_asset(conn, store, data.asset_id, entity["project_id"])
+    entity_id = entity["id"]
+    variant = _variant_of(conn, data.variant_id, entity_id)
+    duplicate = conn.execute(
+        "SELECT 1 FROM library_references WHERE entity_id = ? AND deleted = 0 AND asset_id = ? "
+        "AND variant_id IS ?",
+        (entity_id, asset["id"], variant["id"] if variant else None),
+    ).fetchone()
+    if duplicate:
+        raise InvalidOperation("Esta imagem já está ligada a este item.", code="reference_exists")
+    reference_id = str(uuid.uuid4())
+    conn.execute(
+        "INSERT INTO library_references (id, project_id, entity_id, variant_id, asset_id, caption, base_state, "
+        "revision, deleted, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?)",
+        (
+            reference_id,
+            entity["project_id"],
+            entity_id,
+            variant["id"] if variant else None,
+            asset["id"],
+            data.caption,
+            ReviewState.DRAFT.value,
+            now,
+            now,
+        ),
+    )
+    state = {
+        "entity_id": entity_id,
+        "variant_id": variant["id"] if variant else None,
+        "asset_id": asset["id"],
+        "sha256": asset["sha256"],
+        "caption": data.caption,
+        "deleted": False,
+    }
+    conn.execute(
+        "INSERT INTO library_reference_revisions (reference_id, revision, change_kind, changed_fields_json, "
+        "snapshot_json, actor, note, created_at) VALUES (?, 1, 'attached', ?, ?, ?, ?, ?)",
+        (reference_id, dumps(list(REFERENCE_FIELDS)), dumps(state), actor, revision_note, now),
+    )
+    where = f" (variante “{variant['name']}”)" if variant else ""
+    record_history(
+        conn,
+        entity["project_id"],
+        "library_reference_attached",
+        f"Imagem ligada a “{entity['name']}”{where}.",
+        actor,
+        subject_type=SubjectType.LIBRARY_REFERENCE.value,
+        subject_id=reference_id,
+        subject_revision=1,
+        details={"asset_id": asset["id"], "sha256": asset["sha256"]},
+        now=now,
+    )
+    return reference_id
+
+
 def attach_reference(
     db: Database, store: MediaStore, entity_id: str, data: ReferenceAttach, actor: str = "revisor local",
     *, revision_note: str | None = None,
@@ -829,61 +945,37 @@ def attach_reference(
     """attach_reference do plano: liga uma imagem carregada ao item (ou a uma variante), em rascunho."""
     with db.transaction() as conn:
         entity = _entity_row(conn, entity_id)
-        asset = _reference_asset(conn, store, data.asset_id, entity["project_id"])
-        variant = _variant_of(conn, data.variant_id, entity_id)
-        duplicate = conn.execute(
-            "SELECT 1 FROM library_references WHERE entity_id = ? AND deleted = 0 AND asset_id = ? "
-            "AND variant_id IS ?",
-            (entity_id, asset["id"], variant["id"] if variant else None),
-        ).fetchone()
-        if duplicate:
-            raise InvalidOperation("Esta imagem já está ligada a este item.", code="reference_exists")
-        reference_id = str(uuid.uuid4())
         now = utc_now()
-        conn.execute(
-            "INSERT INTO library_references (id, project_id, entity_id, variant_id, asset_id, caption, base_state, "
-            "revision, deleted, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?)",
-            (
-                reference_id,
-                entity["project_id"],
-                entity_id,
-                variant["id"] if variant else None,
-                asset["id"],
-                data.caption,
-                ReviewState.DRAFT.value,
-                now,
-                now,
-            ),
-        )
-        state = {
-            "entity_id": entity_id,
-            "variant_id": variant["id"] if variant else None,
-            "asset_id": asset["id"],
-            "sha256": asset["sha256"],
-            "caption": data.caption,
-            "deleted": False,
-        }
-        conn.execute(
-            "INSERT INTO library_reference_revisions (reference_id, revision, change_kind, changed_fields_json, "
-            "snapshot_json, actor, note, created_at) VALUES (?, 1, 'attached', ?, ?, ?, ?, ?)",
-            (reference_id, dumps(list(REFERENCE_FIELDS)), dumps(state), actor, revision_note, now),
-        )
-        where = f" (variante “{variant['name']}”)" if variant else ""
-        record_history(
-            conn,
-            entity["project_id"],
-            "library_reference_attached",
-            f"Imagem ligada a “{entity['name']}”{where}.",
-            actor,
-            subject_type=SubjectType.LIBRARY_REFERENCE.value,
-            subject_id=reference_id,
-            subject_revision=1,
-            details={"asset_id": asset["id"], "sha256": asset["sha256"]},
-            now=now,
+        reference_id = _insert_reference(
+            conn, store, entity, data, actor=actor, revision_note=revision_note, now=now
         )
         _touch_project(conn, entity["project_id"], now)
         data_view = load_library(conn, entity["project_id"])
         return reference_view(data_view, store, data_view.references[reference_id])
+
+
+def create_entity_with_image(
+    conn: sqlite3.Connection, store: MediaStore, project_id: str, kind: EntityKind, asset_id: str, actor: str
+) -> tuple[str, str]:
+    """Item novo em rascunho com uma imagem enviada, na transação de quem chama (P12: o agente preenche depois).
+    O nome provisório vem do arquivo; nada é aprovado."""
+    project_row(conn, project_id)
+    asset = _reference_asset(conn, store, asset_id, project_id)
+    original = json.loads(asset["provenance_json"] or "{}").get("original_name") or "imagem"
+    name = f"{KIND_LABELS[kind]} da imagem {os.path.splitext(original)[0]}"[:MAX_NAME_CHARS].strip()
+    now = utc_now()
+    entity_id = _insert_entity(
+        conn, project_id, EntityCreate(kind=kind, name=name), actor=actor, origin=LibraryOrigin.USER,
+        suggestion_key=None, base_state=ReviewState.DRAFT, now=now,
+        revision_note="criado por “Enviar imagem e preencher”; o agente preenche os campos",
+    )  # fmt: skip
+    entity = _entity_row(conn, entity_id)
+    reference_id = _insert_reference(
+        conn, store, entity, ReferenceAttach(asset_id=asset_id, caption="Imagem enviada para preencher o cadastro"),
+        actor=actor, revision_note=None, now=now,
+    )  # fmt: skip
+    _touch_project(conn, project_id, now)
+    return entity_id, reference_id
 
 
 def update_reference(

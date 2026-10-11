@@ -55,6 +55,15 @@ Siga `estudio/skills-dramatika/roteiro-episodio-pelo-agente/SKILL.md`, prepare c
 com `result_ref="project_id:revision"` do roteiro ainda **proposto** de um episódio novo da série, preparado depois
 do pedido.
 
+**Enviar imagem e preencher (P12).** Na Biblioteca, a pessoa escolhe o tipo e envia uma imagem:
+`POST /api/projects/{id}/library/from-image` (`{asset_id, kind}`, imagem já carregada) cria, numa transação, o item em
+rascunho com a imagem e o pedido `entity_from_image`. O agente (ou o atendente) lê com `get_library_entity` e
+`get_reference_image` e propõe com `propose_library_entity_edit`: nome sugerido, identidade (descrição física +
+traços marcantes), notas (“Papel sugerido: …”) e a aparência “Roupa da imagem”; conclui com
+`result_ref="entity_id:revision"`. Concluir exige revisão do cadastro gravada por quem pegou, depois do pedido, e não
+aprovada. O atendente só descreve o que a imagem mostra, recusa descrição de menor, não troca o que Coletex escreveu
+depois do pedido (só completa os vazios) e nunca aprova; aprovar continua no passo Conferir do item.
+
 ## Ferramentas
 
 | Ferramenta | Faz | Grava? |
@@ -63,6 +72,8 @@ do pedido.
 | `get_storyboard` | Blocos com revisão, estado, falas e frames candidatos | não |
 | `get_transcript` | Falas e, à parte, os sons anotados (nunca dentro das falas) | não |
 | `list_references` | Biblioteca: personagens, cenários, objetos, variantes, imagens | não |
+| `get_library_entity` | Um item da Biblioteca pelo id (alvo dos pedidos): texto, revisão, estado, aparências e imagens | não |
+| `propose_library_entity_edit` | Revisão nova do texto de um item existente (só as chaves enviadas) e, opcional, uma aparência pelo nome; `expected_revision` lida, `images_viewed` recebidas nesta sessão. Aprovação anterior fica desatualizada | sim, rascunho |
 | `get_persona_package` | Pacote portátil `.persona.zip` em `package_base64`, com objetos opcionais de `object_ids`; usa GET da Biblioteca, sem caminhos locais | não |
 | `propose_persona_import` | `project_id`, `package_base64`, `agent`; confere ZIP/hashes pela mesma rota da tela/CLI e não duplica. Pelo MCP todos os itens ficam em rascunho, mesmo com assinatura local válida | sim, importação propositiva |
 | `get_character_profiles` | Ficha dramática de cada personagem: mostrada, mais nova, estado, autoria, fontes gravadas, o que mudou e `current_sources` | não |
@@ -103,6 +114,8 @@ do pedido.
 | `get_person_swap` | Estado e vídeo candidato de um pedido; imagens usadas e folha de 1 q/s | não |
 | `propose_person_swap` | Propõe troca no post guiado, com UUID imutável, até 3 influencers aprovados e quem trocar | sim, proposta; **nunca confirma gasto/envia** |
 | `get_flow_turn` | Vez global do Flow: a fila ativa agora (de qualquer projeto) e as que aguardam, com posição, projeto e quem pediu; com `run_id`, a situação e o desfecho da vez dessa fila | não |
+| `list_flow_packages` | Pacotes de cena do Flow, pacotes de imagens da Biblioteca e filas de pacote do projeto (ids para `check_flow_export` e `get_flow_turn(run_id)`) | não |
+| `get_episode_pipeline` | Esteira do episódio (mesma vista de `GET /api/projects/{id}/episode`): etapa, o que espera e de quem, decisões, teto e gasto possível | não |
 | `get_publication_queue` | Fila por série, próximo episódio e metas calculadas das leituras manuais | não |
 | `get_publication`, `get_publication_draft` | Ficha/histórico ou sugestão local a partir do plano, título e roteiro | não |
 | `propose_publication_draft` | Cria/edita apenas rascunho, com revisão esperada e autoria do agente | sim, rascunho |

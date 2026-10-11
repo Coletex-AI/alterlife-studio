@@ -555,7 +555,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     register_influencer_hub_routes(app, settings, db, store)
     register_persona_routes(app, settings, db, store)
     register_inbox_routes(app, settings, db, store)
-    register_request_routes(app, settings, db)
+    register_request_routes(app, settings, db, store)
     register_test_archive_routes(app, settings, db)
     register_service_routes(app, settings, db)
 

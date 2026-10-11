@@ -26,7 +26,8 @@ def register_agent_requests(server, db):
                  description="Só quem pegou conclui. Ficha: result_ref = entity_id:revision de propose_influencer_profile, "
                              "rascunho do alvo posterior ao pedido. episode_script: result_ref = project_id:script_revision "
                              "de prepare_new_episode, episódio novo da série (alvo), preparado depois do pedido e com o "
-                             "roteiro ainda proposto. Nunca aprova.")
+                             "roteiro ainda proposto. entity_from_image: result_ref = entity_id:revision de "
+                             "propose_library_entity_edit, gravada por você depois do pedido. Nunca aprova.")
     def complete_agent_request(request_id: str, result_ref: str,
                                agent: Annotated[str, Field(min_length=1, max_length=80)]) -> dict[str, Any]:
         try:

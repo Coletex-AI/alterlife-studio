@@ -15,6 +15,7 @@ import { isAuthoredProject } from "../../lib/nextStep";
 import { NavLink, paths, useLeaveGuard, useNavigation, type EntityKindParam, type LibraryStep } from "../../navigation";
 import { AssetPackSection } from "./AssetPackSection";
 import { EntityFlow } from "./EntityFlow";
+import { ImageFillChoice, ImageFillStatus } from "./ImageFill";
 import { PersonaExport, PersonaImport } from "./PersonaPackage";
 import { coverOf, nextStep, pad } from "./model";
 import { KIND_ICONS, PilotExample } from "./parts";
@@ -116,16 +117,19 @@ export function LibraryPage({ projectId, entityId, newKind, step, referenceId, b
             </NavLink>
           </Callout>
         ) : (
-          <EntityFlow
-            key={entity?.id ?? `novo-${newKind}`}
-            workspace={ws}
-            entity={entity}
-            newKind={newKind ?? "character"}
-            step={entity ? (step ?? "quem") : "quem"}
-            example={suggestions.data?.example ?? null}
-            mark={mark}
-            onChanged={reload}
-          />
+          <>
+            {entity && <ImageFillStatus key={entity.id} entityId={entity.id} onProposed={reload} />}
+            <EntityFlow
+              key={entity?.id ?? `novo-${newKind}`}
+              workspace={ws}
+              entity={entity}
+              newKind={newKind ?? "character"}
+              step={entity ? (step ?? "quem") : "quem"}
+              example={suggestions.data?.example ?? null}
+              mark={mark}
+              onChanged={reload}
+            />
+          </>
         )
       ) : (
         <LibraryHome workspace={ws} library={library.data} suggestions={suggestions.data} onChanged={reload} />
@@ -206,6 +210,7 @@ function LibraryHome({
               </div>
             </div>
           </div>
+          <ImageFillChoice projectId={projectId} onCreated={onChanged} />
           {pilot && (
             <div className="start-choice">
               <span className="start-choice__icon" aria-hidden="true">
