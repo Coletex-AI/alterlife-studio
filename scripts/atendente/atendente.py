@@ -305,7 +305,7 @@ class Atendente:
     def elegiveis(self, pedidos: list[dict]) -> list[dict]:
         agora = self.relogio()
         return [p for p in pedidos
-                if p["type"] in ("influencer_profile", "influencer_appearance")
+                if p["type"] in ("influencer_profile", "influencer_appearance", "entity_from_image")
                 and (p["state"] == "aberto" or (p["state"] == "em_andamento" and p["claimed_by"] == self.ator))
                 and self.falhas.get(p["id"], (0, 0.0))[1] <= agora]  # fmt: skip
 
