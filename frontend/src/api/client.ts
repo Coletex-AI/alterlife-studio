@@ -3,6 +3,7 @@ import type { SwapConfig, SwapIntent, SwapOverview, SwapQuote, SwapRequest } fro
 import type { PendingDecisions } from "./caixa";
 import type { EpisodeTiming, TimingAverage } from "./timing";
 import type { AgentRequest } from "./agentRequests";
+import type { RestartStarted, ServicesView } from "./servicos";
 import type {
   EstatisticasLaboratorio,
   EvidenciaDetalhe,
@@ -313,6 +314,8 @@ export const api = {
   decideEpisode: (id: string, expected_revision: number, gate: string, note: string, acknowledged_junctions: string[] = []) =>
     request<EpisodeView>("POST", `/api/projects/${enc(id)}/episode/decision`, { expected_revision, gate, note, acknowledged_junctions }),
   diagnostics: () => request<Diagnostics>("GET", "/api/diagnostics"),
+  services: () => request<ServicesView>("GET", "/api/servicos"),
+  restartServices: () => request<RestartStarted>("POST", "/api/servicos/religar"),
   publicationQueue: () => request<PublicationQueue>("GET", "/api/publicacao"),
   publication: (id: string) => request<PublicationView>("GET", `/api/projects/${enc(id)}/publicacao`),
   publicationDraft: (id: string) => request<PublicationSuggestion>("GET", `/api/projects/${enc(id)}/publicacao/draft`),

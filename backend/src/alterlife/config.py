@@ -15,6 +15,7 @@ from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_PORT = 8742
+DEFAULT_AGENT_PORT = 8799
 LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
 # Pasta das inspeções do Flow de quem já usava o estúdio antes de ela ir para os dados (a instalação de Coletex).
 # Só é usada se já existir: uma instalação nova grava em data_dir/inspecao-flow e nada cria ao lado do repositório.
@@ -47,6 +48,10 @@ class Settings:
     frontend_dist: Path
     host: str = "127.0.0.1"
     port: int = DEFAULT_PORT
+    # Portas dos serviços (painel Serviços e ligar-tudo.ps1): a do estúdio é a configurada, mesmo quando esta
+    # instância roda com --port (a do agente); a do agente vem de [servidor] porta_agente.
+    studio_port: int = DEFAULT_PORT
+    agent_port: int = DEFAULT_AGENT_PORT
     ffmpeg_path: str | None = None
     ffmpeg_timeout_s: int = 900
     max_import_file_bytes: int = 100 * 1024 * 1024
@@ -228,6 +233,8 @@ def load_settings(env: Mapping[str, str] | None = None, config_file: Path | None
         frontend_dist=frontend_dist,
         host=env.get("ALTERLIFE_HOST") or server.get("host") or "127.0.0.1",
         port=int(env.get("ALTERLIFE_PORT") or server.get("porta") or DEFAULT_PORT),
+        studio_port=int(env.get("ALTERLIFE_PORT") or server.get("porta") or DEFAULT_PORT),
+        agent_port=int(env.get("ALTERLIFE_AGENT_PORT") or server.get("porta_agente") or DEFAULT_AGENT_PORT),
         ffmpeg_path=str(ffmpeg) if ffmpeg else None,
         ffmpeg_timeout_s=int(tools.get("tempo_limite_ffmpeg_s", 900)),
         max_import_file_bytes=int(max_mb * 1024 * 1024),

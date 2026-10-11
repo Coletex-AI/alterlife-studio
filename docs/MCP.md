@@ -41,7 +41,7 @@ Ao conectar, consulte `list_agent_requests`: abertos primeiro, depois em andamen
 Só quem pegou pode concluir, com rascunho do alvo posterior ao pedido (revisão monotônica distingue gravações no
 mesmo milissegundo). Pedido de aparência também exige a imagem pedida entre as fontes do rascunho. Nunca aprovar.
 
-**Atendente automático (A01).** `scripts\ligar-atendente.ps1` (chamado pelo script que liga a 8799) deixa
+**Atendente automático (A01).** `scripts\ligar-atendente.ps1` (chamado pelo `scripts\ligar-tudo.ps1`, que liga a 8799) deixa
 `scripts/atendente/atendente.py` atendendo esses pedidos sozinho: a cada 30 s lê `GET /api/agent-requests` da
 instância do agente; para cada pedido aberto lê ficha, Biblioteca e imagem por este MCP (stdio), pede os campos ao
 modelo pelo OMP não interativo (padrão `google-antigravity/gemini-3.8-flash`, o pool gratuito; `-Modelo
