@@ -19,6 +19,7 @@ import { ProjectCrumbs, ProjectNav } from "../../components/ProjectNav";
 import { Button, Callout, cx } from "../../components/ui";
 import { formatDateTime, formatRange } from "../../lib/time";
 import { useResource } from "../../lib/useResource";
+import { isAuthoredProject } from "../../lib/nextStep";
 import { paths } from "../../navigation";
 import { AnalysisPackageSection } from "./AnalysisPackageSection";
 import { ContextChanges, defaultContextChoice } from "./ContextChanges";
@@ -502,7 +503,7 @@ export function StoryPage({ projectId }: { projectId: string }) {
 
   return (
     <div className="page story-page">
-      <ProjectCrumbs projectId={projectId} name={ws.project.name} page="História" />
+      <ProjectCrumbs projectId={projectId} authored={isAuthoredProject(ws.project)} name={ws.project.name} page="História" />
       <header className="page-header">
         <div>
           <h1>História</h1>
@@ -515,7 +516,7 @@ export function StoryPage({ projectId }: { projectId: string }) {
           {view.coverage.com_leitura} de {view.coverage.blocos} blocos lidos · {waitingText(view, pending.length)} · {view.coverage.sem_leitura} sem leitura
         </p>
       </header>
-      <ProjectNav projectId={projectId} area="historia" />
+      <ProjectNav projectId={projectId} area="historia" authored={isAuthoredProject(ws.project)} />
 
       <Callout tone="info" title="Como pedir a leitura ao Claude">
         <p>

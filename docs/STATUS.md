@@ -1,5 +1,20 @@
 # STATUS — AlterLife Studio
 
+## UX R3/R4 — Séries e episódio em cinco etapas — 10/10/2026 (não integrado)
+
+- Base `f8a0819`, ramo `codex/ux-series-episodio`, worktree `worktrees/ux-series-episodio`; coordenação Claude, sem subagentes.
+- A tela inicial reúne episódios pela série da Publicação; sem ficha, reconhece `<série> — Ep. N`.
+  A ficha prevalece sobre o nome e os episódios ficam em ordem numérica. Avulsos ficam separados; ensaios/testes identificados pelo nome ficam recolhidos.
+- Cartões autorais e vazios abrem Roteiro; vídeo abre Estúdio. `#/series` é alias de `#/`, sem mudar os endereços das páginas.
+- Autoral: Roteiro, Elenco e cenários, Cenas, Montagem, Publicação. Esteira, Prompts, Análise, Fila do Flow e História ficam em Ferramentas técnicas.
+  Vídeo: Estúdio, História e Análise na linha principal; demais ferramentas continuam acessíveis no recolhível.
+  Abrir diretamente uma ferramenta revela o recolhível e mantém a indicação da página ativa.
+- `npm run check`: typecheck, 59 arquivos/530 testes e build aprovados. Build independente também aprovado.
+  Smoke Chromium do build em 1440 × 900, com dez projetos temporários: sete prints, nenhuma escrita, erro de console/página ou overflow horizontal.
+- Sem botão Novo episódio (F2-38), backend, migração, dados reais, portas 8742/8799, Flow, merge ou push.
+  `App.tsx`, `lib/labels.ts`, `FlowStatus.tsx` e `EpisodeSection.tsx` preservados; topo e logotipo inicial aguardam R2.
+- Evidências: `entrega-claude/frentes/codex-dev2/resultados/UX-R3-R4/`.
+
 ## F2-37 — Retomada 1: revisão de Claude e decisão de Coletex — 10/10/2026 (não integrado)
 
 - Mesmo ramo/worktree, continuação de `084f30e`, sem subagentes. Corrigido teste de aparar: verifica impedimento

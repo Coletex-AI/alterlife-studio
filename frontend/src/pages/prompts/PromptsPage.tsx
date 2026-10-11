@@ -23,6 +23,7 @@ import { approvedBy, ReviewCard, ReviewMeter, StatusBadge } from "../../componen
 import { Button, Callout, cx, EmptyState, Kbd } from "../../components/ui";
 import { useDirtySet, useReportDirty, type MarkDirty } from "../../lib/dirty";
 import { PROMPT_FIELDS } from "../../lib/labels";
+import { isAuthoredProject } from "../../lib/nextStep";
 import { formatRange, formatSeconds } from "../../lib/time";
 import { useResource } from "../../lib/useResource";
 import { NavLink, paths, useLeaveGuard, useNavigation } from "../../navigation";
@@ -99,8 +100,8 @@ export function PromptsPage({ projectId, blockId }: Props) {
   return (
     <div className="page page--prompts">
       <header className="project-head">
-        <ProjectCrumbs projectId={projectId} name={ws.project.name} page="Prompts" />
-        <ProjectNav projectId={projectId} area="prompts" blockId={entry?.block_id} overview={overview.data} />
+        <ProjectCrumbs projectId={projectId} authored={isAuthoredProject(ws.project)} name={ws.project.name} page="Prompts" />
+        <ProjectNav projectId={projectId} area="prompts" authored={isAuthoredProject(ws.project)} blockId={entry?.block_id} overview={overview.data} />
       </header>
 
       <div className="page-header">

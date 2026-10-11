@@ -12,6 +12,7 @@ import { Button, Callout, EmptyState, cx } from "../../components/ui";
 import { paths, replaceHash, useNavigation } from "../../navigation";
 import { formatDateTime } from "../../lib/time";
 import { useResource } from "../../lib/useResource";
+import { isAuthoredProject } from "../../lib/nextStep";
 import { ReportSection } from "./ReportSection";
 import { RunDetail } from "./RunDetail";
 
@@ -56,7 +57,7 @@ export function AnalysisPage({ projectId, runId }: Props) {
   const ws = workspace.data;
   return (
     <div className="page analysis-page">
-      <ProjectCrumbs projectId={projectId} name={ws.project.name} page="Análise" />
+      <ProjectCrumbs projectId={projectId} authored={isAuthoredProject(ws.project)} name={ws.project.name} page="Análise" />
       <header className="page-header">
         <div>
           <h1>Análise do vídeo</h1>
@@ -66,7 +67,7 @@ export function AnalysisPage({ projectId, runId }: Props) {
           </p>
         </div>
       </header>
-      <ProjectNav projectId={projectId} area="analise" analysis={{ running: !!latestJob && isActive(latestJob), attention: list[0]?.counts.attention }} />
+      <ProjectNav projectId={projectId} area="analise" authored={isAuthoredProject(ws.project)} analysis={{ running: !!latestJob && isActive(latestJob), attention: list[0]?.counts.attention }} />
 
       {showJob && (
         <JobProgress

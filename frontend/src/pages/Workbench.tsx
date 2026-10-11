@@ -36,6 +36,7 @@ import { SoundAnnotations } from "../components/SoundAnnotations";
 import { TranscriptEditor } from "../components/TranscriptEditor";
 import { Button, Callout, cx, EmptyState, Kbd } from "../components/ui";
 import { VideoReview } from "../components/VideoReview";
+import { isAuthoredProject } from "../lib/nextStep";
 import { ProjectNav } from "../components/ProjectNav";
 import { NavLink, paths, replaceHash, useLeaveGuard, useNavigation } from "../navigation";
 import { formatDateTime, formatRange, formatSeconds } from "../lib/time";
@@ -149,7 +150,7 @@ function AuthoredStudio({ workspace }: { workspace: Workspace }) {
           </p>
         </div>
       </header>
-      <ProjectNav projectId={id} area="estudio" overview={overview.data} />
+      <ProjectNav projectId={id} area="estudio" authored={true} overview={overview.data} />
       <Callout tone="info" title="As cenas vêm do Roteiro autoral aprovado.">
         <p>
           Não há vídeo para tocar. Para mudar uma cena, uma fala, a ordem ou a duração, ou para dividir e unir cenas, proponha uma revisão no Roteiro
@@ -215,7 +216,7 @@ function EmptyProject({ workspace }: { workspace: Workspace }) {
           </p>
         </div>
       </header>
-      <ProjectNav projectId={workspace.project.id} area="estudio" overview={overview.data} />
+      <ProjectNav projectId={workspace.project.id} area="estudio" authored={isAuthoredProject(workspace.project)} overview={overview.data} />
       <EmptyState
         icon={Download}
         title="Projeto vazio."
@@ -253,7 +254,7 @@ function UnanalyzedProject({ workspace, reload }: { workspace: Workspace; reload
           <p className="page-header__lead">O vídeo está no projeto; os blocos, as falas e os frames vêm da análise.</p>
         </div>
       </header>
-      <ProjectNav projectId={workspace.project.id} area="estudio" analysis={{ running: !!job && (job.status === "queued" || job.status === "running") }} />
+      <ProjectNav projectId={workspace.project.id} area="estudio" authored={false} analysis={{ running: !!job && (job.status === "queued" || job.status === "running") }} />
       {job && job.status !== "succeeded" ? (
         <JobProgress jobId={job.id} initial={job} title="Análise do vídeo" onSettled={() => void reload()} />
       ) : jobs.loading && !jobs.data ? (
@@ -580,7 +581,7 @@ function ReviewScreen({ workspace, initialBlockId, initialTimeUs, reloading, rel
           <ExportMenu projectId={project.id} dirty={dirty} />
         </div>
         <div className="studio-head__nav">
-          <ProjectNav projectId={project.id} area="estudio" blockId={selected?.id} overview={overview.data} />
+          <ProjectNav projectId={project.id} area="estudio" authored={isAuthoredProject(project)} blockId={selected?.id} overview={overview.data} />
         </div>
       </header>
 

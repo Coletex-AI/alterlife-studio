@@ -278,7 +278,7 @@ export function PipelinePage({ projectId }: { projectId: string }) {
 
   return (
     <div className="page pipeline-page">
-      <ProjectCrumbs projectId={projectId} name={workspace.data.project.name} page="Esteira" />
+      <ProjectCrumbs projectId={projectId} authored={authored} name={workspace.data.project.name} page="Esteira" />
       <header className="page-header">
         <div>
           <h1>Esteira</h1>
@@ -293,7 +293,7 @@ export function PipelinePage({ projectId }: { projectId: string }) {
           pacote(s) pronto(s) para gerar · {count("video_validado")} vídeo(s) validado(s) · {data.scenes.filter((s) => s.next).length} com próxima ação
         </p>
       </header>
-      <ProjectNav projectId={projectId} area="esteira" />
+      <ProjectNav projectId={projectId} area="esteira" authored={authored} />
 
       {project.derived_from_project_id ? (
         <p className="small card" data-testid="pipeline-derived">

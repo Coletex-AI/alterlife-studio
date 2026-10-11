@@ -107,7 +107,7 @@ export function ScriptOverviewPage({ projectId, splitKey }: { projectId: string;
 
   return (
     <div className="page ws" data-testid="script-overview">
-      <ProjectCrumbs projectId={projectId} name={ws.data?.project.name ?? "…"} page="Roteiro" />
+      <ProjectCrumbs projectId={projectId} authored={authored} name={ws.data?.project.name ?? "…"} page="Roteiro" />
       <header className="ws-header">
         <div>
           <p className="ws-header__eyebrow">
@@ -116,7 +116,7 @@ export function ScriptOverviewPage({ projectId, splitKey }: { projectId: string;
           <h1 className="ws-header__title">Visão Geral do Roteiro{pipeline.data ? ` (${pipeline.data.scenes.length} cenas)` : ""}</h1>
         </div>
       </header>
-      <ProjectNav projectId={projectId} area="roteiro" />
+      {ws.data && <ProjectNav projectId={projectId} area="roteiro" authored={authored} />}
 
       {ws.data && authored && <AuthoredScript projectId={projectId} splitKey={splitKey} onMaterialized={() => setVersion((v) => v + 1)} />}
       {origin === "vazio" ? null : failure ? (

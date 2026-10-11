@@ -6,6 +6,7 @@ import { api, errorMessage } from "../../api/client";
 import { ProjectCrumbs, ProjectNav } from "../../components/ProjectNav";
 import { Callout } from "../../components/ui";
 import { useResource } from "../../lib/useResource";
+import { isAuthoredProject } from "../../lib/nextStep";
 import { AssemblySection } from "./AssemblySection";
 import { EditingSection } from "./EditingSection";
 import { EpisodeSection } from "./EpisodeSection";
@@ -41,7 +42,7 @@ export function ProductionPage({ projectId }: { projectId: string }) {
   const ws = workspace.data;
   return (
     <div className="page production-page">
-      <ProjectCrumbs projectId={projectId} name={ws.project.name} page="Produção" />
+      <ProjectCrumbs projectId={projectId} authored={isAuthoredProject(ws.project)} name={ws.project.name} page="Produção" />
       <header className="page-header">
         <div>
           <h1>Produção</h1>
@@ -51,7 +52,7 @@ export function ProductionPage({ projectId }: { projectId: string }) {
           </p>
         </div>
       </header>
-      <ProjectNav projectId={projectId} area="producao" />
+      <ProjectNav projectId={projectId} area="producao" authored={isAuthoredProject(ws.project)} />
       <EpisodeSection projectId={projectId} />
       <FlowExportSection projectId={projectId} exports={exports} onCreated={() => void exports.reload()} />
       <FlowQueueSection projectId={projectId} workspace={ws} onResults={onQueueResults} />

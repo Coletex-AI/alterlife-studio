@@ -6,6 +6,7 @@ import { useConfirm, useToast } from "../../components/feedback";
 import { ProjectNav } from "../../components/ProjectNav";
 import { Button, Callout, Section, cx } from "../../components/ui";
 import { useResource } from "../../lib/useResource";
+import { isAuthoredProject } from "../../lib/nextStep";
 import { NavLink, paths, useLeaveGuard, useNavigation } from "../../navigation";
 
 const STATUS = { rascunho: "Rascunho", pronto_para_postar: "Pronto para postar", postado: "Postado" };
@@ -24,12 +25,13 @@ export function PublicationPage({ projectId }: { projectId?: string }) {
   const projects = useResource(api.listProjects, "publication-projects");
   const { navigate } = useNavigation();
   const post = queue.data?.series.flatMap((s) => s.episodes).find((p) => p.project_id === projectId) ?? null;
+  const project = projects.data?.find((item) => item.id === projectId);
   const [candidate, setCandidate] = useState("");
   const existing = new Set(queue.data?.series.flatMap((s) => s.episodes.map((p) => p.project_id)) ?? []);
 
   return <div className="page publication-page">
     <header className="page-header"><div><h1>Publicação</h1><p className="page-header__lead">Um episódio por dia, na ordem da série. Prepare a ficha, agende no TikTok Studio e registre os números. Nada é enviado pelo Estúdio.</p></div><Button disabled={queue.loading || agenda.loading} onClick={() => void reloadAll()}>Atualizar fila</Button></header>
-    {projectId && <ProjectNav projectId={projectId} area="publicacao" />}
+    {project && <ProjectNav projectId={project.id} area="publicacao" authored={isAuthoredProject(project)} />}
     {queue.error ? <Callout tone="error" role="alert">{errorMessage(queue.error)}</Callout> : !queue.data ? <p role="status">Carregando publicação…</p> : <>
       <WeekAgenda agenda={agenda.data} error={agenda.error} projectId={projectId} onChanged={reloadAll} />
       <Section title="Meta da conta" hint="Leituras manuais; vídeos com mais de 1 minuto. Não é confirmação de elegibilidade.">

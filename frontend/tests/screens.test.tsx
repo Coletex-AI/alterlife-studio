@@ -254,9 +254,8 @@ describe("tela de projetos", () => {
     expect(within(card).getByRole("heading", { name: "Projeto de teste" })).toBeInTheDocument();
     expect(within(card).getByRole("img", { name: "0 de 3 blocos aprovados" })).toBeInTheDocument();
     expect(within(card).getByRole("img", { name: "0 de 4 falas aprovadas" })).toBeInTheDocument();
-    expect(card).toHaveTextContent("Próximo passo: Revisar 3 blocos pendentes");
-    await userEvent.setup().click(within(card).getByRole("button", { name: "Abrir estúdio" }));
-    expect(onOpen).toHaveBeenCalledWith(PROJECT);
+    await userEvent.setup().click(within(card).getByRole("link", { name: "Abrir estúdio" }));
+    expect(window.location.hash).toBe(`#/projeto/${PROJECT}`);
   });
 });
 
