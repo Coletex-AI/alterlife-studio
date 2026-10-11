@@ -1484,6 +1484,7 @@ Copie `alterlife.example.toml` para `alterlife.toml` (na raiz) e ajuste. Também
 | `ALTERLIFE_CONFIG` | caminho de outro arquivo de configuração |
 | `ALTERLIFE_INSPECTION_DIR` | pasta das inspeções da tela do Flow. Sem ela: `pesquisa\inspecao-flow\` ao lado do repositório, **se essa pasta já existir**; senão `inspecao-flow\` dentro da pasta de dados |
 | `ALTERLIFE_MOTION_ROOTS` | pastas de onde o agente pode importar movimentos do Influencer pelo MCP, separadas por `;` (o mesmo que `[importacao] movimentos_mcp`; vazio = nenhuma) |
+| `ALTERLIFE_FENAKY_DIR` | pasta do conjunto Fenaky (`recipes.json` + `videos\playback`) que a galeria do banco de movimentos importa (o mesmo que `[importacao] fenaky`; sem ela: `producao\referencias-fenaky` ao lado do repositório). A busca do Pexels lê a chave de `<dados>\segredos\pexels.key` |
 
 Etapa 3, no `alterlife.toml` (todas opcionais; o exemplo comentado está em `alterlife.example.toml`):
 

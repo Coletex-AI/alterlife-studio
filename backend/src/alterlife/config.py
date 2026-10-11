@@ -20,6 +20,8 @@ LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
 # Pasta das inspeções do Flow de quem já usava o estúdio antes de ela ir para os dados (a instalação de Coletex).
 # Só é usada se já existir: uma instalação nova grava em data_dir/inspecao-flow e nada cria ao lado do repositório.
 BESIDE_REPO_INSPECTION_DIR = REPO_ROOT.parent / "pesquisa" / "inspecao-flow"
+# Conjunto Fenaky de vídeos de referência (playback + receitas), baixado ao lado do repositório.
+BESIDE_REPO_FENAKY_DIR = REPO_ROOT.parent / "producao" / "referencias-fenaky"
 
 
 def default_tool_search_dirs() -> tuple[Path, ...]:
@@ -87,6 +89,8 @@ class Settings:
     # (só lida: o estúdio copia os WAVs). None = ~/Downloads/ELTON-VOICE-WINDOWS/ELTON-VOICE/vozes.
     voice_engine_port: int = 8793
     elton_voices_dir: Path | None = None
+    # Pasta do conjunto Fenaky (recipes.json + videos/playback). None = nenhuma (testes).
+    fenaky_dir: Path | None = None
 
     @property
     def voices_dir(self) -> Path:
@@ -279,5 +283,7 @@ def load_settings(env: Mapping[str, str] | None = None, config_file: Path | None
         motion_roots=tuple(_resolve(text, REPO_ROOT) for text in motion_texts),
         voice_engine_port=int(env.get("ALTERLIFE_VOICE_ENGINE_PORT") or voices.get("porta_motor") or 8793),
         elton_voices_dir=_resolve(elton_text, REPO_ROOT) if elton_text else None,
+        fenaky_dir=_resolve(env.get("ALTERLIFE_FENAKY_DIR") or imports.get("fenaky") or str(BESIDE_REPO_FENAKY_DIR),
+                            REPO_ROOT),  # fmt: skip
     )
     return settings

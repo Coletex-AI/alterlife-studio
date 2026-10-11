@@ -3731,6 +3731,57 @@ export interface MotionView {
   updated_at: string;
 }
 
+/** Receita do vídeo de referência (conjunto Fenaky). */
+export interface MotionRecipe {
+  titulo: string;
+  categoria: string;
+  formato: string;
+  pessoas_min: number | null;
+  pessoas_max: number | null;
+  papeis: { papel: string; acao: string }[];
+  prompt_visivel: string;
+}
+
+export interface MotionReference {
+  motion_id: string;
+  source: "fenaky" | "pexels";
+  keys: string[];
+  page_url: string | null;
+  author: string | null;
+  /** O conjunto Fenaky tem vídeos idênticos com receitas diferentes: o vídeo entra uma vez, com todas. */
+  recipes: MotionRecipe[];
+}
+
+export interface FenakyImportResult {
+  folder: string;
+  total: number;
+  imported: number;
+  linked: number;
+  already: number;
+  failed: string[];
+}
+
+export interface PexelsVideo {
+  id: number;
+  page_url: string;
+  title: string;
+  author: string;
+  duration_s: number;
+  width: number;
+  height: number;
+  image: string;
+  preview_url: string | null;
+}
+
+export interface PexelsSearch {
+  configured: boolean;
+  key_path: string;
+  query: string;
+  page: number;
+  total: number;
+  videos: PexelsVideo[];
+}
+
 export interface MotionImportParams {
   title: string;
   kind: MotionKind;
