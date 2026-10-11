@@ -13,6 +13,7 @@ import { useMutationGuard } from "../../lib/mutationGuard";
 import { formatDateTime, formatSeconds } from "../../lib/time";
 import { useResource, type Resource } from "../../lib/useResource";
 import { IdentityCompare, identityBody, identityMissing, useIdentitySheet, type IdentityDraft } from "./IdentityCompare";
+import { VideoReviewPanel } from "./VideoReviewPanel";
 
 const REFERENCE_MODE: Record<string, string> = {
   completo: "com referências de identidade (todos os personagens)",
@@ -535,6 +536,7 @@ export function ResultCard({ result, exports, onChanged, compact = false }: { re
           <p className="small muted">Vídeo ainda não conferido (o FFmpeg faltou); o estúdio confere de novo ao aprovar.</p>
         )}
         {result.decision_note && <p className="small">Nota: {result.decision_note}</p>}
+        {result.media_kind === "video" && result.media_check !== "invalid" && <VideoReviewPanel targetId={result.id} />}
         {result.stages && (
           <ResultStagesPanel
             stages={result.stages}

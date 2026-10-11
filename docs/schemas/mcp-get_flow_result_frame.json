@@ -16,7 +16,8 @@
       "default": "scene",
       "enum": [
         "scene",
-        "library"
+        "library",
+        "assembly"
       ],
       "title": "Source",
       "type": "string"

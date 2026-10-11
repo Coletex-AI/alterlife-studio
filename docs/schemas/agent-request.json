@@ -7,7 +7,8 @@
       "enum": [
         "influencer_profile",
         "influencer_appearance",
-        "entity_from_image"
+        "entity_from_image",
+        "video_review"
       ],
       "title": "Type",
       "type": "string"
@@ -34,6 +35,15 @@
       ],
       "default": null,
       "title": "Reference Id"
+    },
+    "source": {
+      "default": "scene",
+      "enum": [
+        "scene",
+        "assembly"
+      ],
+      "title": "Source",
+      "type": "string"
     }
   },
   "required": [

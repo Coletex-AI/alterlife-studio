@@ -9,7 +9,8 @@ Por enquanto, Claude continua conduzindo a pesquisa, o roteiro e a implementaç�
 
 **Estado:**
 - registro iniciado;
-- **nenhuma skill criada, instalada ou validada**;
+- P56 versiona a skill do atendente em `skills/dramatika/ficha-influencer-automatica/SKILL.md`;
+  integração exercitada em cópia com modelo simulado; capacidade do Gemini medida separadamente, não aprovação automática;
 - galeria na interface: etapa futura, sem implementação.
 
 “Treinamento” aqui quer dizer instruções, exemplos, exercícios e revisão dos resultados. Não é ajuste de pesos do
@@ -21,7 +22,7 @@ modelo. Ter uma skill não prova qualidade e não concede ferramenta nem autoriz
 |---|---|
 | `docs/metodo-execucao-e-skills/` (esta pasta, versionada no repositório) | Registros por projeto, exercícios e procedimentos candidatos, em texto |
 | `pesquisa/` (pasta de trabalho **fora** do repositório, sem versão) | Artefatos pesados: cópias de dados, capturas, scripts de ensaio, transcrições. Os registros apontam para ela pelo caminho, sem copiar |
-| `skills/dramatika/<nome>/SKILL.md` (futuro, na raiz do repositório) | Fonte canônica de cada skill validada, com só as referências, exemplos e scripts necessários. **Não criado** |
+| `skills/dramatika/<nome>/SKILL.md` (raiz do repositório) | Fonte canônica; P56 inclui `ficha-influencer-automatica` (atendente de fichas e parecer de vídeo). Não concede autorização nem prova capacidade do modelo |
 | Instalação no Antigravity (futuro) | Adaptador separado do método. Antes, conferir o mecanismo e o formato que o Antigravity realmente suporta, sem presumir que as pastas do Codex ou do Claude Code servem |
 
 **Por que aqui, e não em `pesquisa/metodo-execucao-e-skills/`:** o plano de 05/10 pedia a pasta central “no
