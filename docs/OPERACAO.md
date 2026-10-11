@@ -1027,6 +1027,24 @@ ou esticada. Cada bloco usa o resultado que você aprovou, nos tempos do bloco.
   *Conferir pacote* lê um zip de volta e diz se ainda bate com o projeto.
 - **Marcar como final:** só com todos os blocos cobertos, sem conflito e com **todas as falas aprovadas**. Fica no
   histórico.
+- **Limpar chiado nas falas VEO (P30):** opção ligada por padrão em **Exportar MP4 final**, inteiro ou trecho.
+  API: `clean_veo_audio` (booleano, padrão `true`). Só entra resultado cujo recibo informa modelo VEO e
+  `audio_origin=modelo`, com áudio liberado e tempos de fala no roteiro. Modelo sugerido pelo pacote, nome do
+  arquivo ou som detectado por energia não comprovam que foi VEO. Sem esses insumos, a saída informa
+  **nenhuma fala elegível; áudio sem limpeza**.
+  O FFmpeg recorta os intervalos de fala e aplica `highpass=f=80,afftdn=nr=10:nf=-40:gs=5` antes da mistura
+  e da normalização de volume; os outros intervalos contornam o filtro. Áudio original, música e efeitos em
+  trilhas separadas não recebem essa limpeza. **Não separa fontes**: música/efeitos embutidos na mesma fala
+  podem mudar. Confira antes/depois e desligue se houver perda de voz ou ambiente desejado.
+  Manifesto/API guardam `audio_cleanup` com pedido, filtro e intervalos relativos ao trecho usado do clipe.
+  Mudar modelo/origem no recibo invalida o snapshot; ligado/desligado são tarefas e arquivos diferentes, sem
+  sobrescrever uma entrega anterior. As prévias e o pacote CapCut não recebem este tratamento.
+
+**Cartaz com figura da personagem (P28):** na evidência de 02/10, é o objeto diegético da cena (cartaz de procurada),
+não a capa da Publicação. No pacote de imagens da Biblioteca, escolha a imagem **aprovada da aparência retratada**
+como apoio do objeto. O pacote oficial leva essa imagem, referência, variante e SHA-256; apoio não aprovado é recusado.
+Esse vínculo não certifica a fidelidade de um cartaz já gerado nem altera vídeos existentes. Conferência artística do
+resultado continua necessária; não há geração automática ou gasto ao exportar.
 
 Arquivos em `data/alterlife/projects/<id>/montagem/` (`previas/` e `capcut/`).
 

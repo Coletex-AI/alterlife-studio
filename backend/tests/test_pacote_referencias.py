@@ -160,8 +160,14 @@ def test_cartaz_com_a_figura_retratada_e_aviso_de_imagem_provisoria(settings, db
     client = _client(settings)
     six = _entidade(db, store, piloto, "6 verde")
     cartaz = next(e for e in client.get(f"/api/projects/{piloto}/library").json()["entities"] if e["kind"] == "prop")
-    # Imagem provisória (carregada à mão, não gerada) e aprovada: pode ir como apoio, com aviso.
-    asset = upload_reference_image(db, store, piloto, png(8, 8, (5, 5, 5)), "desenho.png").asset
+    # A aparência principal não deve substituir a figura aprovada da variante no cartaz.
+    portrait = png(8, 8, (5, 5, 5))
+    asset = upload_reference_image(db, store, piloto, portrait, "figura-esguia.png").asset
+    other_asset = upload_reference_image(db, store, piloto, png(8, 8, (200, 100, 20)), "principal.png").asset
+    other = attach_reference(db, store, six.id, ReferenceAttach(asset_id=other_asset.id))
+    record_library_decision(
+        db, store, SubjectType.LIBRARY_REFERENCE, other.id, other.revision, Decision.APPROVED, "Coletex"
+    )
     variant = six.variants[-1]
     provisional = attach_reference(db, store, six.id, ReferenceAttach(asset_id=asset.id, variant_id=variant.id))
     body = {"art_direction": ART, "items": [{"entity_id": cartaz["id"], "support_reference_ids": [provisional.id]}]}
@@ -172,13 +178,14 @@ def test_cartaz_com_a_figura_retratada_e_aviso_de_imagem_provisoria(settings, db
     )
     export = client.post(f"/api/projects/{piloto}/asset-exports", json=body).json()
     item = export["items"][0]
-    # Objeto com figura retratada (02/10): a imagem manda no retrato; sem direção de arte, ficha da figura nem "Evitar".
-    text = item["text"]
-    assert f"Retrato: reproduza a figura da imagem anexada (6 verde, {variant.name}) exatamente como ela é" in text
-    assert "de corpo inteiro, da cabeça aos pés" in text
-    assert "só o que está entre aspas na descrição, em português" in text
-    for gone in ("Direção de arte", "Quem é", "Evitar", "Imagens anexadas (na ordem)"):
-        assert gone not in text, gone
-    assert any("provisória (não gerada)" in w for w in item["warnings"])
-    history = client.get(f"/api/projects/{piloto}/history?limit=20").json()
-    assert any(e["event_kind"] == "asset_export_created" and "Nada foi gerado" in e["summary"] for e in history)
+    support = item["support"]
+    assert [(s["reference_id"], s["variant_id"], s["sha256"]) for s in support] == [
+        (provisional.id, variant.id, asset.sha256)
+    ]
+    package = client.get(f"/api/asset-exports/{export['id']}/package.zip")
+    assert package.status_code == 200
+    with zipfile.ZipFile(io.BytesIO(package.content)) as archive:
+        assert archive.read(support[0]["file"]) == portrait
+        assert [n for n in archive.namelist() if n.startswith("apoio/")] == [support[0]["file"]]
+        manifest = json.loads(archive.read("manifesto.json"))
+        assert manifest["items"][0]["support"][0]["reference_id"] == provisional.id

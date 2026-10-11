@@ -82,6 +82,7 @@ export function SegmentFinalPanel({
   const [refused, setRefused] = useState<Scoped<string> | null>(null);
   const [job, setJob] = useState<Scoped<string> | null>(null);
   const [busy, setBusy] = useState(false);
+  const [cleanVeoAudio, setCleanVeoAudio] = useState(true);
   // O que está na tela AGORA, para conferir depois de um diálogo (o closure do clique é da escolha de antes). `blocked`
   // é a trava de agora: `disabled` vindo de fora (outra ação da Montagem) ou um envio deste painel ainda em curso.
   const sending = useRef(false);
@@ -198,7 +199,7 @@ export function SegmentFinalPanel({
     setBusy(true);
     setRefused(null);
     try {
-      const started = await api.startSegmentFinalExport(projectId, mark.id, mark.snapshot_sha256);
+      const started = await api.startSegmentFinalExport(projectId, mark.id, mark.snapshot_sha256, cleanVeoAudio);
       setJob({ key: sentContext, value: started.job_id });
     } catch (failure) {
       if (failure instanceof ApiError && REFUSED_CODES[failure.code]) setRefused({ key: sentContext, value: failure.message });
@@ -261,6 +262,10 @@ export function SegmentFinalPanel({
           {mark.segment?.note ? ` · motivo: ${mark.segment.note}` : ""}
         </p>
       )}
+      <label className="small">
+        <input type="checkbox" checked={cleanVeoAudio} disabled={disabled || busy || jobId !== null} onChange={(event) => setCleanVeoAudio(event.target.checked)} /> Limpar chiado nas falas VEO do trecho
+      </label>
+      <p className="small muted">Recibo VEO com áudio do modelo e tempos de fala necessários. Sem limpeza em trilhas separadas; sons embutidos na fala podem mudar.</p>
       <div className="button-row">
         <Button icon={Flag} disabled={disabled || busy || !check || !check.ok || markIsNow || needsNote} onClick={() => void markFinal()}>
           Marcar trecho como final
@@ -304,6 +309,7 @@ export function SegmentFinalPanel({
               conferido: {mp4.checks.width}×{mp4.checks.height}, {(mp4.checks.fps ?? "").replace("/1", "")} fps{mp4.checks.faststart ? ", pronto para tocar enquanto baixa" : ""}
             </p>
           )}
+          {mp4.audio_cleanup && <p className="muted">Limpeza VEO: {!mp4.audio_cleanup.requested ? "desligada neste arquivo" : Object.keys(mp4.audio_cleanup.speech_intervals_us).length ? `${Object.keys(mp4.audio_cleanup.speech_intervals_us).length} clipe(s) com falas filtradas` : "nenhuma fala elegível; áudio sem limpeza"}.</p>}
           {mp4.file_state && mp4.file_state !== "ok" ? (
             <p className="result-card__warn">
               {mp4.file_state === "ausente" ? "Arquivo ausente" : mp4.file_state === "alterado" ? "Arquivo alterado (os bytes não são os registrados)" : "Arquivo ilegível"}: não é oferecido.

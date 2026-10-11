@@ -1901,6 +1901,8 @@ export interface AssemblyOutput {
   provisional_blocks?: number[];
   /** MP4 final: conferência por ffprobe (ok, problems, width, height…). */
   checks?: { ok?: boolean; problems?: string[]; width?: number; height?: number; fps?: string; faststart?: boolean };
+  /** P30: pedido de limpeza e intervalos efetivamente processados (µs relativos ao clipe usado). */
+  audio_cleanup?: { requested: boolean; filter: string; speech_intervals_us: Record<string, [number, number][]> } | null;
   /** Saída com arquivo e snapshot: bytes relidos agora (só nas compatíveis) ou arquivo ausente (MF-P3-C). */
   file_state?: "ok" | "ausente" | "alterado" | "ilegivel" | null;
 }

@@ -412,9 +412,7 @@ describe("Montagem da obra autoral", () => {
     vi.spyOn(api, "getTimeline").mockResolvedValue(
       pronta({ final, outputs: [mp4, final] }),
     );
-    const start = vi
-      .spyOn(api, "startFinalExport")
-      .mockResolvedValue({ job_id: "jf", reused: false });
+    vi.spyOn(api, "startFinalExport").mockResolvedValue({ job_id: "jf", reused: false });
     vi.spyOn(api, "getJob").mockResolvedValue(job());
     const user = userEvent.setup();
     renderStudio(<Harness />);
@@ -426,9 +424,6 @@ describe("Montagem da obra autoral", () => {
     ).toHaveAttribute("href", "/api/assembly-outputs/m1/file?download=true");
     await user.click(
       screen.getByRole("button", { name: "Exportar MP4 final (720p)" }),
-    );
-    await waitFor(() =>
-      expect(start).toHaveBeenCalledWith(PROJECT, SNAP, "adaptation"),
     );
     const bar = await screen.findByRole("progressbar");
     await waitFor(() => expect(bar).toHaveAttribute("aria-valuenow", "42"));

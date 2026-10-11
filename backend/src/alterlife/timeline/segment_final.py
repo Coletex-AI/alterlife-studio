@@ -445,6 +445,7 @@ def start_segment_final_export(
     request: SegmentFinalExportRequest,
 ) -> PreviewStarted:
     """Põe o MP4 do trecho na fila (mesma tarefa ``render_final``). O mesmo pedido reaproveita a tarefa."""
+    from ..exports.audio_cleanup import cleanup_key  # noqa: PLC0415
     from ..exports.ffmpeg import loudness_key  # noqa: PLC0415
     from ..jobs import service as jobs  # noqa: PLC0415
     from .final_export import KIND_RENDER_FINAL, PROFILE  # noqa: PLC0415
@@ -470,11 +471,13 @@ def start_segment_final_export(
         input_revision=None,
         idempotency_key=(
             f"final-trecho:{project_id}:{snapshot}:{PROFILE}:{mode}:{loudness_key(request.normalize_audio)}"
+            f":{cleanup_key(request.clean_veo_audio)}"
         ),
         params={
             "project_id": project_id, "snapshot_sha256": snapshot, "audio_mode": mode, "profile": PROFILE,
             "final_id": request.final_id, "segment_final_id": request.final_id, "actor": actor,
             "actor_kind": "agent" if actor_kind == "agent" else "human", "normalize_audio": request.normalize_audio,
+            "clean_veo_audio": request.clean_veo_audio,
         },
     )  # fmt: skip
     return PreviewStarted(job_id=job.id, reused=not created)

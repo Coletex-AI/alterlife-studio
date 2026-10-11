@@ -368,6 +368,9 @@ class AssemblyOutputView(BaseModel):
         "motivo), modo do loudnorm (linear/dynamic), limitador usado e medidas antes (mistura) e depois (arquivo). "
         "None = saída anterior à F2-23.",
     )
+    audio_cleanup: dict[str, Any] | None = Field(
+        default=None, description="P30: limpeza solicitada e intervalos de fala realmente filtrados; None = saída antiga."
+    )
     file_state: FileState | None = Field(
         default=None,
         description="Saída com arquivo e snapshot: ok/alterado/ilegivel (bytes relidos agora, só nas compatíveis) ou "
@@ -452,6 +455,11 @@ NORMALIZE_AUDIO_DESCRIPTION = (
     "false = o som sai sem mexer no volume."
 )
 
+CLEAN_VEO_DESCRIPTION = (
+    "Limpar chiado nas falas VEO identificadas por recibo (modelo VEO, áudio gerado pelo modelo), "
+    "nos intervalos do roteiro; não altera trilhas externas. false = sem limpeza."
+)
+
 
 class FinalExportRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -459,6 +467,7 @@ class FinalExportRequest(BaseModel):
     expected_snapshot_sha256: str = Field(min_length=64, max_length=64)
     audio_mode: PreviewAudioMode | None = None
     normalize_audio: bool = Field(default=True, description=NORMALIZE_AUDIO_DESCRIPTION)
+    clean_veo_audio: bool = Field(default=True, description=CLEAN_VEO_DESCRIPTION)
 
 
 class PreviewRequest(BaseModel):
@@ -559,6 +568,7 @@ class SegmentFinalExportRequest(BaseModel):
     final_id: str = Field(min_length=1, max_length=64, description="A marcação do trecho que libera o MP4.")
     expected_snapshot_sha256: str = Field(min_length=64, max_length=64)
     normalize_audio: bool = Field(default=True, description=NORMALIZE_AUDIO_DESCRIPTION)
+    clean_veo_audio: bool = Field(default=True, description=CLEAN_VEO_DESCRIPTION)
 
 
 # ---------------------------------------------------------------- bloqueio conforme o modo de áudio (C12)

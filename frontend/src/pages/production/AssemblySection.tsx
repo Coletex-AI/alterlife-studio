@@ -52,6 +52,7 @@ export function AssemblySection({ projectId, timeline }: { projectId: string; ti
   const [check, setCheck] = useState<PackageCheck | null>(null);
   const checkInput = useRef<HTMLInputElement>(null);
   const [audioMode, setAudioMode] = useState<PreviewAudioMode>("original");
+  const [cleanVeoAudio, setCleanVeoAudio] = useState(true);
   const [fromBlock, setFromBlock] = useState<string>("");
   const [toBlock, setToBlock] = useState<string>("");
   const [finalJobId, setFinalJobId] = useState<string | null>(null);
@@ -212,7 +213,7 @@ export function AssemblySection({ projectId, timeline }: { projectId: string; ti
     setError(null);
     setRefused(null);
     try {
-      const started = await api.startFinalExport(projectId, snapshot, exportMode);
+      const started = await api.startFinalExport(projectId, snapshot, exportMode, cleanVeoAudio);
       setFinalJobId(started.job_id);
     } catch (failure) {
       if (failure instanceof ApiError && REFUSED_CODES.has(failure.code)) setRefused(failure.message);
@@ -633,6 +634,10 @@ export function AssemblySection({ projectId, timeline }: { projectId: string; ti
       <p className="small muted">
         Sai da marcação de final atual, com os insumos congelados no pedido, e é conferido (tamanho, 30 fps, H.264 e AAC, duração) antes de entrar no histórico. Nada é gerado por modelo.
       </p>
+      <label className="small">
+        <input type="checkbox" checked={cleanVeoAudio} disabled={busy !== null || finalJobId !== null} onChange={(event) => setCleanVeoAudio(event.target.checked)} /> Limpar chiado nas falas VEO
+      </label>
+      <p className="small muted">Somente VEO com origem do áudio confirmada no recibo, nos tempos das falas do roteiro. Música e efeitos em trilhas separadas não recebem limpeza. Sons embutidos na mesma fala podem mudar; confira a escuta. Sem recibo ou tempos de fala, o clipe não recebe limpeza.</p>
       {finalReady ? (
         <div className="button-row">
           <Button variant="primary" icon={Video} disabled={busy !== null || finalJobId !== null} onClick={() => void startExport()}>
@@ -687,6 +692,7 @@ export function AssemblySection({ projectId, timeline }: { projectId: string; ti
               conferido: {mp4.checks.width}×{mp4.checks.height}, {(mp4.checks.fps ?? "").replace("/1", "")} fps{mp4.checks.faststart ? ", pronto para tocar enquanto baixa" : ""}
             </p>
           )}
+          {mp4.audio_cleanup && <p className="muted">Limpeza VEO: {!mp4.audio_cleanup.requested ? "desligada neste arquivo" : Object.keys(mp4.audio_cleanup.speech_intervals_us).length ? `${Object.keys(mp4.audio_cleanup.speech_intervals_us).length} clipe(s) com falas filtradas` : "nenhuma fala elegível; áudio sem limpeza"}.</p>}
           {(mp4.provisional_blocks ?? []).length > 0 && (
             <p className="result-card__warn">uso provisório: bloco(s) {(mp4.provisional_blocks ?? []).map(pad).join(", ")} (revisão audiovisual não concluída)</p>
           )}
