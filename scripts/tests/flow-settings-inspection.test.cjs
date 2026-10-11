@@ -1,9 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
-const { JSDOM } = require('../../frontend/node_modules/jsdom');
-const { surface, ROOT } = require('./flow-video-surface.cjs');
+const { surface } = require('./flow-video-surface.cjs');
+const { panel } = require('./flow-atualizacao-surface.cjs');
 const read = s => s.message({ type: 'AL_DIR_SETTINGS', fresh: true, inspect: true });
 
 function populated(s) {
@@ -82,25 +80,16 @@ test('leitura ativa não aceita direitos de mídia pendentes', async () => {
 for (const failed of [false, true]) {
   test(`botão real do painel salva ${failed ? 'falha com evidência' : 'menu e conclusão'} no contrato de inspeção existente`, async () => {
     const s = surface(); if (failed) s.otherCost = 30;
-    const panel = new JSDOM(fs.readFileSync(path.join(ROOT, 'extensao/alterlife-flow/sidepanel/sidepanel.html'), 'utf8'));
+    const p = await panel({ operation: msg => s.message(msg) });
     try {
-      const reports = [], state = { token: 'local', ocupado: false };
-      const source = fs.readFileSync(path.join(ROOT, 'extensao/alterlife-flow/sidepanel/sidepanel.js'), 'utf8');
-      const deps = { $: id => panel.window.document.getElementById(id), estado: state,
-        abaDoFlow: async () => ({ aba: { id: 1, url: s.dom.window.location.href }, projeto: 'test' }),
-        naAba: (_tab, msg) => s.message(msg), VERSAO: '1.5.3-alterlife.35', navigator: { userAgent: 'JSDOM' }, registrar: () => {},
-        chamar: async (url, { json }) => { assert.equal(url, '/api/ponte/inspecoes'); reports.push(json); return { report_file: 'temporary.json' }; },
-      };
-      const start = source.indexOf('  async function lerConfiguracoesFlow('), end = source.indexOf('  function desconectar(', start);
-      const inspect = new Function(...Object.keys(deps), source.slice(start, end) + ';return lerConfiguracoesFlow;')(...Object.values(deps));
-      const done = new Promise((resolve, reject) => panel.window.document.getElementById('ler-configuracoes').addEventListener('click', () => inspect().then(resolve, reject), { once: true }));
-      panel.window.document.getElementById('ler-configuracoes').click(); await done;
+      await p.click('ler-configuracoes');
+      const reports = p.requests.filter(r => r.route === '/api/ponte/inspecoes').map(r => JSON.parse(r.body));
       assert.equal(reports.length, 1); assert.equal(reports[0].configuracoes_flow.conclusao.ok, !failed);
       assert.equal(reports[0].configuracoes_flow.fechado, true);
       assert.ok(reports[0].configuracoes_flow.menu.opcoes.some(o => o.texto === '10s'));
-      assert.equal(state.ocupado, false); assert.equal(panel.window.document.getElementById('ler-configuracoes').disabled, false);
+      assert.equal(p.dom.window.document.getElementById('ler-configuracoes').disabled, false);
       assert.equal(s.optionClicks.length, 0); assert.equal(s.generated.length, 0); assert.equal(s.uploads.length, 0);
-    } finally { s.dom.window.close(); panel.window.close(); }
+    } finally { s.dom.window.close(); p.close(); }
   });
 }
 

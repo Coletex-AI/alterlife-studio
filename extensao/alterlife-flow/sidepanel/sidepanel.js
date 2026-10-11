@@ -16,6 +16,8 @@
   const INTERVALO_MS = 3000;
   const PROCURA_MS = 5000;
   const PEDIDO_MS = 2000;
+  const VERSAO_INSTALADA = chrome.runtime.getManifest().version;
+  const ATUALIZACAO_MS = 180000;
 
   const $ = (id) => document.getElementById(id);
   const estado = {
@@ -23,6 +25,96 @@
     pedido: null, timerPedido: null,
     conta_flow: null,
   };
+  const atualizacao = {
+    pendente: null, manual: false, consultando: false, recarregando: false, bloqueada: false, timer: null,
+  };
+
+  // ── atualização da extensão descompactada ────────────────────────────────────────────────────────────────
+
+  function avisoAtualizacao(texto, tipo) {
+    const el = $("atualizacao-situacao");
+    el.textContent = texto;
+    el.className = "situacao" + (tipo ? " " + tipo : "");
+    el.hidden = !texto;
+  }
+
+  function versaoMaisNova(disco, instalada) {
+    const a = disco.split(".").map(Number), b = instalada.split(".").map(Number);
+    for (let i = 0; i < Math.max(a.length, b.length); i++) {
+      if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) > (b[i] || 0);
+    }
+    return false;
+  }
+
+  function trabalhoLocalAtivo() {
+    return estado.ocupado || $("inspecionar").disabled || $("ler-configuracoes").disabled;
+  }
+
+  function agendarAtualizacao() {
+    clearTimeout(atualizacao.timer);
+    atualizacao.timer = setTimeout(() => verificarAtualizacao(), atualizacao.pendente ? INTERVALO_MS : ATUALIZACAO_MS);
+  }
+
+  async function restaurarAtualizacao() {
+    const { atualizacaoExtensao: aviso } = await chrome.storage.local.get(["atualizacaoExtensao"]);
+    if (aviso) {
+      if (aviso.alvo === VERSAO_INSTALADA && aviso.estado === "tentada") {
+        avisoAtualizacao(`Atualizada para ${VERSAO_INSTALADA}`, "ok");
+        await chrome.storage.local.remove(["atualizacaoExtensao"]);
+      } else {
+        atualizacao.bloqueada = true;
+        avisoAtualizacao(`Não foi possível atualizar para ${aviso.alvo}: após recarregar, a extensão continua em ` +
+          `${VERSAO_INSTALADA}. Atualização automática parada; confira a pasta carregada.`, "erro");
+        await chrome.storage.local.set({ atualizacaoExtensao: { ...aviso, estado: "bloqueada" } });
+      }
+    }
+    agendarAtualizacao();
+  }
+
+  async function verificarAtualizacao(manual = false) {
+    if (atualizacao.consultando || atualizacao.recarregando) return;
+    if (atualizacao.bloqueada && !manual && !atualizacao.manual) return;
+    if (!estado.token && !manual && !atualizacao.manual) return;
+    atualizacao.consultando = true;
+    if (manual) atualizacao.manual = true;
+    try {
+      const disco = estado.token
+        ? await chamar("/api/ponte/extensao/versao")
+        : { version: VERSAO_INSTALADA, fila_ativa: false };
+      if (!atualizacao.manual && !versaoMaisNova(disco.version, VERSAO_INSTALADA)) {
+        atualizacao.pendente = null;
+        return;
+      }
+      atualizacao.pendente = disco.version;
+      if (trabalhoLocalAtivo() || disco.fila_ativa) {
+        avisoAtualizacao(versaoMaisNova(disco.version, VERSAO_INSTALADA)
+          ? `Nova versão ${disco.version} pronta; recarrega ao terminar`
+          : "Recarregar extensão solicitado; recarrega ao terminar", "aviso");
+        return;
+      }
+      // Trava síncrona antes de persistir: nenhuma rodada/inspeção pode começar durante o await.
+      atualizacao.recarregando = true;
+      await chrome.storage.local.set({
+        atualizacaoExtensao: { de: VERSAO_INSTALADA, alvo: disco.version, estado: "tentada" },
+      });
+      avisoAtualizacao(`Recarregando extensão para ${disco.version}…`, "aviso");
+      chrome.runtime.reload();
+    } catch (e) {
+      if (atualizacao.recarregando) {
+        atualizacao.bloqueada = true;
+        atualizacao.manual = false;
+      }
+      atualizacao.recarregando = false;
+      avisoAtualizacao("Não consegui recarregar a extensão: " + e.message, "erro");
+    } finally {
+      atualizacao.consultando = false;
+      if (!atualizacao.recarregando) agendarAtualizacao();
+    }
+  }
+
+  function trabalhoTerminou() {
+    if (atualizacao.pendente) void verificarAtualizacao();
+  }
 
   // ── registro e situação ─────────────────────────────────────────────────────────────────────────────────
 
@@ -108,7 +200,7 @@
     }
     let resposta;
     try {
-      resposta = await fetch(estado.estudio + caminho, { method: "POST", headers, body, credentials: "omit" });
+      resposta = await fetch(estado.estudio + caminho, { method: "POST", headers, body, credentials: "omit", cache: "no-store" });
     } catch (e) {
       throw new ErroEstudio("O estúdio não respondeu em " + estado.estudio + ". Ele está aberto?", 0);
     }
@@ -454,11 +546,11 @@
       registrar(texto, tipo);
     };
     if (!estado.token) return aviso("Conecte a extensão ao estúdio antes de inspecionar.", "erro");
-    if (estado.ocupado) return aviso("A fila está trabalhando agora; inspecione com a fila parada.", "erro");
-    const flow = await abaDoFlow();
-    if (flow.erro) return aviso(flow.erro, "erro");
+    if (estado.ocupado || trabalhoLocalAtivo() || atualizacao.recarregando) return aviso("A extensão está trabalhando agora; inspecione quando terminar.", "erro");
     $("inspecionar").disabled = true;
     try {
+      const flow = await abaDoFlow();
+      if (flow.erro) return aviso(flow.erro, "erro");
       aviso("Inspeção em 10 s: abra à mão o menu que quer registrar; não gere nem envie mídia.");
       const rede = await chrome.runtime.sendMessage({ type: "AL_INSPECT_NETWORK", tabId: flow.aba.id, ms: 10000 });
       // Clicar no painel fecha os menus do Flow. Ler só no fim permite à pessoa reabri-los durante a espera.
@@ -496,20 +588,21 @@
       aviso("Inspeção não concluída: " + e.message, "erro");
     } finally {
       $("inspecionar").disabled = false;
+      trabalhoTerminou();
     }
   }
 
   async function lerConfiguracoesFlow() {
     const el = $("inspecao-situacao");
-    if (!estado.token || estado.ocupado || $("inspecionar").disabled) {
+    if (!estado.token || trabalhoLocalAtivo() || atualizacao.recarregando) {
       el.textContent = "Conecte ao Estúdio e pare a fila/inspeção antes de ler configurações.";
       return;
     }
-    const flow = await abaDoFlow();
-    if (flow.erro) { el.textContent = flow.erro; return; }
     estado.ocupado = true;
     $("ler-configuracoes").disabled = $("inspecionar").disabled = true;
     try {
+      const flow = await abaDoFlow();
+      if (flow.erro) { el.textContent = flow.erro; return; }
       el.textContent = "Abrindo e lendo configurações/modelos; nenhuma opção será selecionada.";
       const leitura = await naAba(flow.aba, { type: "AL_DIR_SETTINGS", fresh: true, inspect: true });
       // Diagnóstico de falha também precisa ficar salvo: menu ausente/custo ambíguo é evidência útil.
@@ -531,6 +624,7 @@
     } finally {
       estado.ocupado = false;
       $("ler-configuracoes").disabled = $("inspecionar").disabled = false;
+      trabalhoTerminou();
     }
   }
 
@@ -574,7 +668,10 @@
   }
 
   async function rodada() {
-    if (!estado.conectado || estado.ocupado) return;
+    if (!estado.conectado || estado.ocupado || trabalhoLocalAtivo() || atualizacao.recarregando) {
+      agendar(INTERVALO_MS);
+      return;
+    }
     estado.ocupado = true;
     try {
       const flow = await abaDoFlow();
@@ -600,6 +697,7 @@
     } finally {
       estado.ocupado = false;
       agendar(INTERVALO_MS);
+      trabalhoTerminou();
     }
   }
 
@@ -1212,6 +1310,7 @@
   // ── inicialização e eventos ─────────────────────────────────────────────────────────────────────────────
 
   $("versao").textContent = "v" + VERSAO;
+  $("recarregar-extensao")?.addEventListener("click", () => verificarAtualizacao(true));
   $("conectar-estudio")?.addEventListener("click", () => pedirVinculo());
   $("inspecionar")?.addEventListener("click", () => inspecionar());
   $("ler-configuracoes")?.addEventListener("click", () => lerConfiguracoesFlow());
@@ -1251,6 +1350,7 @@
   async function ligarEscutaSePreferida() {
     const { escuta } = await chrome.storage.local.get(["escuta"]);
     if (escuta !== false && estado.token) ligarEscuta();
+    void verificarAtualizacao();
   }
 
   $("conectar")?.addEventListener("change", (e) => {
@@ -1276,5 +1376,9 @@
   });
 
   carregarContas();
-  carregarVinculo();
+  restaurarAtualizacao().then(carregarVinculo).catch((e) => {
+    atualizacao.bloqueada = true;
+    avisoAtualizacao("Não consegui ler o aviso de atualização: " + e.message, "erro");
+    carregarVinculo();
+  });
 })();
