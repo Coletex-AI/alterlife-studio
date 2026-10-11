@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "ResultReviewProposal": {
+      "additionalProperties": false,
+      "description": "Parecer do agente, sem transição do estado de aprovação nem reenvio.",
+      "properties": {
+        "expected_revision": {
+          "minimum": 1,
+          "title": "Expected Revision",
+          "type": "integer"
+        },
+        "recommendation": {
+          "enum": [
+            "accept",
+            "redo"
+          ],
+          "title": "Recommendation",
+          "type": "string"
+        },
+        "rationale": {
+          "maxLength": 1000,
+          "minLength": 1,
+          "title": "Rationale",
+          "type": "string"
+        },
+        "frames_viewed": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 30,
+          "minItems": 1,
+          "title": "Frames Viewed",
+          "type": "array"
+        }
+      },
+      "required": [
+        "expected_revision",
+        "recommendation",
+        "rationale",
+        "frames_viewed"
+      ],
+      "title": "ResultReviewProposal",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "result_id": {
+      "title": "Result Id",
+      "type": "string"
+    },
+    "agent": {
+      "description": "Seu nome, ex.: Gemini (operador).",
+      "maxLength": 80,
+      "minLength": 1,
+      "title": "Agent",
+      "type": "string"
+    },
+    "request": {
+      "$ref": "#/$defs/ResultReviewProposal"
+    },
+    "source": {
+      "default": "scene",
+      "enum": [
+        "scene",
+        "library"
+      ],
+      "title": "Source",
+      "type": "string"
+    }
+  },
+  "required": [
+    "result_id",
+    "agent",
+    "request"
+  ],
+  "title": "propose_flow_result_reviewArguments",
+  "type": "object"
+}

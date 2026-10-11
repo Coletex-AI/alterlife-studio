@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "FinalExportRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "expected_snapshot_sha256": {
+          "maxLength": 64,
+          "minLength": 64,
+          "title": "Expected Snapshot Sha256",
+          "type": "string"
+        },
+        "audio_mode": {
+          "anyOf": [
+            {
+              "enum": [
+                "original",
+                "adaptation"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Audio Mode"
+        },
+        "normalize_audio": {
+          "default": true,
+          "description": "Volume padronizado (F2-23): loudnorm em duas passadas, alvo −14 LUFS, pico verdadeiro ≤ −1,0 dBTP. false = o som sai sem mexer no volume.",
+          "title": "Normalize Audio",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "expected_snapshot_sha256"
+      ],
+      "title": "FinalExportRequest",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "project_id": {
+      "title": "Project Id",
+      "type": "string"
+    },
+    "agent": {
+      "description": "Seu nome, ex.: Gemini (operador).",
+      "maxLength": 80,
+      "minLength": 1,
+      "title": "Agent",
+      "type": "string"
+    },
+    "request": {
+      "$ref": "#/$defs/FinalExportRequest"
+    }
+  },
+  "required": [
+    "project_id",
+    "agent",
+    "request"
+  ],
+  "title": "start_assembly_final_mp4Arguments",
+  "type": "object"
+}

@@ -349,6 +349,16 @@ class ResultAssign(BaseModel):
     item_code: str = Field(min_length=1, max_length=10)
 
 
+class ResultReviewProposal(BaseModel):
+    """Parecer do agente, sem transição do estado de aprovação nem reenvio."""
+
+    model_config = ConfigDict(extra="forbid")
+    expected_revision: int = Field(ge=1)
+    recommendation: Literal["accept", "redo"]
+    rationale: str = Field(min_length=1, max_length=1000)
+    frames_viewed: list[str] = Field(min_length=1, max_length=30)
+
+
 class ResultDecision(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

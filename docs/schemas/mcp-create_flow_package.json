@@ -1,0 +1,196 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "FlowExportCreate": {
+      "additionalProperties": false,
+      "properties": {
+        "media_kind": {
+          "default": "video",
+          "enum": [
+            "image",
+            "video"
+          ],
+          "title": "Media Kind",
+          "type": "string"
+        },
+        "block_ids": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Só estes blocos; vazio = todos os aprovados.",
+          "title": "Block Ids"
+        },
+        "model": {
+          "anyOf": [
+            {
+              "maxLength": 40,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Modelo/modalidade do Flow (ex.: video-omni); define quantas imagens vão. Vazio = não informado.",
+          "title": "Model"
+        },
+        "mode": {
+          "default": "reconstruction",
+          "description": "reconstruction: refaz o vídeo original (o frame original vai como guia de enquadramento). adaptation: história nova com assets próprios — sem frame nem recortes do vídeo original no pacote.",
+          "enum": [
+            "reconstruction",
+            "adaptation"
+          ],
+          "title": "Mode",
+          "type": "string"
+        },
+        "requirements": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TaskRequirements"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Exigências do arquivo nesta tarefa (resolução exata, duração máxima), quando o executor as tem. Vão no manifesto e no prompts.txt; o resultado fora delas fica não conforme. Vazio = nada exigido."
+        },
+        "duration_strategies": {
+          "additionalProperties": {
+            "enum": [
+              "adaptar",
+              "dividir"
+            ],
+            "type": "string"
+          },
+          "description": "Bloco → estratégia confirmada agora para a duração planejada diferente da cena (adaptar o ritmo ou dividir). Sem decisão, a exportação dessa cena é recusada.",
+          "title": "Duration Strategies",
+          "type": "object"
+        },
+        "frame": {
+          "anyOf": [
+            {
+              "enum": [
+                "inicio",
+                "fim"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Só imagem: o QUADRO inicial (ou final) da cena, como imagem parada, a partir do prompt aprovado (o instante de “Começa:”/“Termina:” e o enquadramento). O aprovado vai como Início/Fim do vídeo em Frames.",
+          "title": "Frame"
+        },
+        "video_mode": {
+          "anyOf": [
+            {
+              "enum": [
+                "Frames",
+                "Elementos"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Só vídeo: Elementos (padrão: o quadro inicial aprovado é a referência principal) ou Frames (quadro inicial E final aprovados como Início e Fim).",
+          "title": "Video Mode"
+        }
+      },
+      "title": "FlowExportCreate",
+      "type": "object"
+    },
+    "TaskRequirements": {
+      "additionalProperties": false,
+      "description": "Exigências do ARQUIVO definidas na tarefa (no pacote), quando o executor as tem (ex.: um workflow que só entrega\n720×1280 e até 10 s). Sem exigência gravada, nada é exigido: o estúdio não impõe valores a todos os projetos nem\ninventa exigências para pacotes antigos.",
+      "properties": {
+        "width": {
+          "anyOf": [
+            {
+              "maximum": 8192,
+              "minimum": 16,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Largura exata exigida (px).",
+          "title": "Width"
+        },
+        "height": {
+          "anyOf": [
+            {
+              "maximum": 8192,
+              "minimum": 16,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Altura exata exigida (px).",
+          "title": "Height"
+        },
+        "max_duration_s": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "maximum": 600,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Duração máxima exigida (vídeo).",
+          "title": "Max Duration S"
+        }
+      },
+      "title": "TaskRequirements",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "project_id": {
+      "title": "Project Id",
+      "type": "string"
+    },
+    "agent": {
+      "description": "Seu nome, ex.: Gemini (operador).",
+      "maxLength": 80,
+      "minLength": 1,
+      "title": "Agent",
+      "type": "string"
+    },
+    "request": {
+      "$ref": "#/$defs/FlowExportCreate"
+    }
+  },
+  "required": [
+    "project_id",
+    "agent",
+    "request"
+  ],
+  "title": "create_flow_packageArguments",
+  "type": "object"
+}

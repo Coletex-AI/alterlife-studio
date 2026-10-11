@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "result_id": {
+      "title": "Result Id",
+      "type": "string"
+    },
+    "time_us": {
+      "default": 0,
+      "minimum": 0,
+      "title": "Time Us",
+      "type": "integer"
+    },
+    "source": {
+      "default": "scene",
+      "enum": [
+        "scene",
+        "library"
+      ],
+      "title": "Source",
+      "type": "string"
+    }
+  },
+  "required": [
+    "result_id"
+  ],
+  "title": "get_flow_result_frameArguments",
+  "type": "object"
+}

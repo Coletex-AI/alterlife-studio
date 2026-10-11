@@ -1,0 +1,177 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "AssetExportCreate": {
+      "additionalProperties": false,
+      "properties": {
+        "art_direction": {
+          "maxLength": 2000,
+          "minLength": 10,
+          "title": "Art Direction",
+          "type": "string"
+        },
+        "items": {
+          "items": {
+            "$ref": "#/$defs/AssetExportRequestItem"
+          },
+          "maxItems": 20,
+          "minItems": 1,
+          "title": "Items",
+          "type": "array"
+        },
+        "requirements": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TaskRequirements"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Resolução exata exigida das imagens nesta tarefa, quando o executor a tem. Vazio = nada exigido."
+        }
+      },
+      "required": [
+        "art_direction",
+        "items"
+      ],
+      "title": "AssetExportCreate",
+      "type": "object"
+    },
+    "AssetExportRequestItem": {
+      "additionalProperties": false,
+      "properties": {
+        "entity_id": {
+          "title": "Entity Id",
+          "type": "string"
+        },
+        "variant_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Variant Id"
+        },
+        "support_reference_ids": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 3,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Imagens de apoio, na ordem; vazio = a sugestão do estúdio.",
+          "title": "Support Reference Ids"
+        },
+        "preset": {
+          "anyOf": [
+            {
+              "const": "ficha_3_paineis",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "ficha_3_paineis: texto fixo da ficha de 3 painéis, com UMA imagem aprovada do personagem como apoio (obrigatória). Sem preset: o prompt sai da ficha aprovada.",
+          "title": "Preset"
+        }
+      },
+      "required": [
+        "entity_id"
+      ],
+      "title": "AssetExportRequestItem",
+      "type": "object"
+    },
+    "TaskRequirements": {
+      "additionalProperties": false,
+      "description": "Exigências do ARQUIVO definidas na tarefa (no pacote), quando o executor as tem (ex.: um workflow que só entrega\n720×1280 e até 10 s). Sem exigência gravada, nada é exigido: o estúdio não impõe valores a todos os projetos nem\ninventa exigências para pacotes antigos.",
+      "properties": {
+        "width": {
+          "anyOf": [
+            {
+              "maximum": 8192,
+              "minimum": 16,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Largura exata exigida (px).",
+          "title": "Width"
+        },
+        "height": {
+          "anyOf": [
+            {
+              "maximum": 8192,
+              "minimum": 16,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Altura exata exigida (px).",
+          "title": "Height"
+        },
+        "max_duration_s": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "maximum": 600,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Duração máxima exigida (vídeo).",
+          "title": "Max Duration S"
+        }
+      },
+      "title": "TaskRequirements",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "project_id": {
+      "title": "Project Id",
+      "type": "string"
+    },
+    "agent": {
+      "description": "Seu nome, ex.: Gemini (operador).",
+      "maxLength": 80,
+      "minLength": 1,
+      "title": "Agent",
+      "type": "string"
+    },
+    "request": {
+      "$ref": "#/$defs/AssetExportCreate"
+    }
+  },
+  "required": [
+    "project_id",
+    "agent",
+    "request"
+  ],
+  "title": "create_flow_asset_packageArguments",
+  "type": "object"
+}
