@@ -15,6 +15,7 @@ from alterlife.influencer import posts, profiles
 from alterlife.library.service import (
     add_entity_variant,
     create_entity,
+    detach_reference,
     record_library_decision,
     update_entity,
 )
@@ -59,9 +60,9 @@ def test_ficha_so_aprova_com_biblioteca_aprovada_e_campos_essenciais(db, store):
     with db.read() as conn:
         rev = conn.execute("SELECT revision FROM library_references WHERE id = ?", (master,)).fetchone()[0]
     record_library_decision(db, store, SubjectType.LIBRARY_REFERENCE, master, rev, Decision.APPROVED, ACTOR)
-    # A revisão 1 gravou os estados antigos: não aprova; grava-se uma nova, completa, e essa aprova.
-    stale = profiles.profile_view(db, store, entity_id)
-    assert stale.needs_review and any(c.kind == "estado" for c in stale.changes)
+    # Cadastro e imagem aprovados na mesma revisão não invalidam a revisão 1 (T42): só falta o que é dela.
+    same = profiles.profile_view(db, store, entity_id)
+    assert not same.needs_review and same.approval_blockers == ["Escreva os 3 bordões (há 1)."]
     save(db, store, entity_id, {"master_reference_id": master})
     approved = decide(db, store, entity_id, 2)
     assert (
@@ -81,11 +82,90 @@ def test_leitura_antiga_da_biblioteca_nao_grava(db, store):
     project_id, entity_id = character(db, store)
     master = reference(db, store, project_id, entity_id, "frente", (200, 40, 40))
     read = profiles.profile_view(db, store, entity_id).options  # o que a tela leu
-    approve_entity(db, store, entity_id)  # muda o estado do cadastro depois da leitura
+    update_entity(
+        db, store, entity_id, read.entity_revision, EntityPatch(identity_spec="Outro bigode."), ACTOR
+    )
     with pytest.raises(InvalidOperation) as caught:
         save(db, store, entity_id, {"master_reference_id": master}, read=read)
     assert caught.value.code == "profile_sources_changed"
     assert profiles.profile_view(db, store, entity_id).current is None
+
+
+def _draft_with_pending_sources(db, store):  # noqa: ANN001
+    """Ficha completa em rascunho apontando cadastro e imagem ainda sem aprovação (o caso do Jonny, 11/10)."""
+    project_id, entity_id = character(db, store)
+    master = reference(db, store, project_id, entity_id, "frente", (200, 40, 40), approve=False)
+    view = save(db, store, entity_id, {"master_reference_id": master})
+    assert all(s.state != "approved" for s in view.current.sources)
+    return project_id, entity_id, master
+
+
+def _approve_reference(db, store, ref_id: str, decision: Decision = Decision.APPROVED) -> None:  # noqa: ANN001
+    with db.read() as conn:
+        rev = conn.execute("SELECT revision FROM library_references WHERE id = ?", (ref_id,)).fetchone()[0]
+    record_library_decision(db, store, SubjectType.LIBRARY_REFERENCE, ref_id, rev, decision, ACTOR)
+
+
+def test_fonte_aprovada_na_mesma_revisao_nao_invalida_a_ficha(db, store):
+    """T42: aprovar o cadastro e a imagem que a ficha já aponta (rascunho → aprovada, mesma revisão) não pede
+    revisão nova: a mesma revisão da ficha fica aprovável e é aprovada."""
+    _, entity_id, master = _draft_with_pending_sources(db, store)
+    blocked = profiles.profile_view(db, store, entity_id)
+    assert any("sem aprovação na Biblioteca" in b for b in blocked.approval_blockers)
+
+    approve_entity(db, store, entity_id)
+    _approve_reference(db, store, master)
+    view = profiles.profile_view(db, store, entity_id)
+    assert view.current.revision == 1 and not view.needs_review and view.changes == []
+    assert view.approval_blockers == []
+    approved = decide(db, store, entity_id, 1)
+    assert approved.shown.revision == 1 and approved.shown.status == "approved"
+    assert not approved.shown_needs_review
+
+
+def test_recusa_revisao_nova_e_exclusao_da_fonte_continuam_invalidando(db, store):
+    # Recusa (mesma revisão): conta como mudança e a aprovação é recusada.
+    _, entity_id, master = _draft_with_pending_sources(db, store)
+    approve_entity(db, store, entity_id)
+    _approve_reference(db, store, master, Decision.REJECTED)
+    view = profiles.profile_view(db, store, entity_id)
+    assert view.needs_review and [c.ref_id for c in view.changes] == [master]
+    with pytest.raises(InvalidOperation) as caught:
+        decide(db, store, entity_id, 1)
+    assert caught.value.code == "profile_sources_changed"
+
+    # Revisão nova do cadastro, mesmo aprovada depois: invalida.
+    _, entity_id, master = _draft_with_pending_sources(db, store)
+    _approve_reference(db, store, master)
+    entity_rev = profiles.profile_view(db, store, entity_id).options.entity_revision
+    update_entity(db, store, entity_id, entity_rev, EntityPatch(identity_spec="Outro bigode."), ACTOR)
+    approve_entity(db, store, entity_id)
+    view = profiles.profile_view(db, store, entity_id)
+    assert [c.kind for c in view.changes] == ["revisao"]
+    with pytest.raises(InvalidOperation) as caught:
+        decide(db, store, entity_id, 1)
+    assert caught.value.code == "profile_sources_changed"
+
+    # Imagem retirada da Biblioteca: invalida.
+    _, entity_id, master = _draft_with_pending_sources(db, store)
+    approve_entity(db, store, entity_id)
+    with db.read() as conn:
+        rev = conn.execute("SELECT revision FROM library_references WHERE id = ?", (master,)).fetchone()[0]
+    detach_reference(db, master, rev, ACTOR)
+    assert [c.kind for c in profiles.profile_view(db, store, entity_id).changes] == ["retirado"]
+
+
+def test_aprovada_e_depois_retirada_na_ficha_aprovada_volta_a_pedir_revisao(db, store):
+    """Aprovar a fonte na mesma revisão não esconde decisões seguintes: retirar a aprovação da imagem depois que a
+    ficha foi aprovada deixa a ficha aprovada “precisa de revisão”."""
+    _, entity_id, master = _draft_with_pending_sources(db, store)
+    approve_entity(db, store, entity_id)
+    _approve_reference(db, store, master)
+    decide(db, store, entity_id, 1)
+    _approve_reference(db, store, master, Decision.REVOKED)
+    view = profiles.profile_view(db, store, entity_id)
+    assert view.shown.status == "approved" and view.shown_needs_review
+    assert [c.ref_id for c in view.shown_changes] == [master]
 
 
 def test_mestra_e_vistas_sao_da_aparencia_escolhida(db, store):

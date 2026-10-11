@@ -1,5 +1,5 @@
 """Ficha do influencer: ler (com as opções da Biblioteca de agora e o que mudou), gravar uma revisão nova em
-rascunho (conferindo o que a tela leu) e decidir (aprovar exige fontes iguais às gravadas, todas aprovadas, e os
+rascunho (conferindo o que a tela leu) e decidir (aprovar exige fontes nas revisões gravadas, todas aprovadas, e os
 campos essenciais). Só grava em ``influencer_profiles`` e no histórico: a Biblioteca não muda."""
 
 from __future__ import annotations
@@ -31,6 +31,9 @@ from ..storage.history import record_history
 from ..storage.media import MediaStore
 
 KIND_ORDER = {"identidade": 0, "aparencia": 1, "imagem": 2}
+# Estados sem decisão em vigor: se a fonte sai de um deles para “aprovada” na MESMA revisão, a ficha apontava
+# exatamente o conteúdo que acabou de ser aprovado e continua valendo (T42).
+UNDECIDED = frozenset({"draft", "needs_review", "stale"})
 
 
 def character_row(conn: sqlite3.Connection, entity_id: str) -> sqlite3.Row:
@@ -98,10 +101,17 @@ def _state_text(source: ProfileSource) -> str:
     return STATE_LABELS.get(source.state, source.state) if source.state else "estado não registrado"
 
 
+def approved_in_place(old: ProfileSource, new: ProfileSource) -> bool:
+    """A fonte só passou de pendente para aprovada, sem mudar de revisão: não invalida a ficha."""
+    return new.revision == old.revision and new.state == "approved" and old.state in UNDECIDED
+
+
 def changes_since(
     recorded: list[ProfileSource], available: dict[tuple[str, str], ProfileSource]
 ) -> list[ProfileChange]:
-    """Fontes gravadas que mudaram: outra revisão, outro estado, decisão refeita, ou retirada da Biblioteca."""
+    """Fontes gravadas que mudaram: outra revisão, outro estado, decisão refeita, ou retirada da Biblioteca. Uma fonte
+    pendente que foi aprovada na mesma revisão não conta (``approved_in_place``); recusa, retirada de aprovação e nova
+    decisão sobre fonte já decidida contam."""
     out: list[tuple[tuple[int, str], ProfileChange]] = []
     for old in recorded:
         new = available.get((old.kind, old.ref_id))
@@ -123,6 +133,8 @@ def changes_since(
                 kind="revisao", current_revision=new.revision, **base,
                 message=f"{label}: na revisão {new.revision} (a ficha usou a {old.revision}).",
             )))  # fmt: skip
+        elif approved_in_place(old, new):
+            continue
         elif new.state != old.state:
             out.append((order, ProfileChange(
                 kind="estado", current_revision=new.revision, **base,
@@ -153,9 +165,8 @@ def _rows(conn: sqlite3.Connection, entity_id: str) -> list[sqlite3.Row]:
     ).fetchall()
 
 
-def approval_blockers(revision: ProfileRevision, changes: list[ProfileChange]) -> list[str]:
-    """O que impede aprovar esta revisão: campos essenciais, aparência travada e fontes (todas aprovadas, sem
-    mudança desde a gravação)."""
+def content_blockers(revision: ProfileRevision) -> list[str]:
+    """O que falta na própria revisão (campos essenciais, voz, imagem-mestra): só se resolve gravando outra."""
     f, look = revision.fields, revision.look
     out: list[str] = []
     required = (
@@ -178,13 +189,23 @@ def approval_blockers(revision: ProfileRevision, changes: list[ProfileChange]) -
         )
     if not look.master_reference_id:
         out.append("Escolha a imagem-mestra.")
+    return out
+
+
+def approval_blockers(
+    revision: ProfileRevision, changes: list[ProfileChange], available: dict[tuple[str, str], ProfileSource]
+) -> list[str]:
+    """O que impede aprovar esta revisão: o que falta nela e as fontes (sem mudança desde a gravação e todas
+    aprovadas AGORA: a gravada pode ter sido aprovada depois, na mesma revisão)."""
+    out = content_blockers(revision)
     if changes:
         out.append(
             "As fontes mudaram depois desta revisão: grave uma revisão nova com as fontes atuais. "
             + " ".join(c.message for c in changes[:4])
         )
         return out
-    for source in revision.sources:
+    for recorded in revision.sources:
+        source = available.get((recorded.kind, recorded.ref_id), recorded)
         if source.state != "approved":
             out.append(
                 f"{source.label}: sem aprovação na Biblioteca (rev. {source.revision}: {_state_text(source)})."
@@ -234,7 +255,7 @@ def view_in(
     shown_changes = (
         changes if shown is current else (changes_since(shown.sources, available) if shown else [])
     )
-    blockers = approval_blockers(current, changes) if current and current.status == "draft" else []
+    blockers = approval_blockers(current, changes, available) if current and current.status == "draft" else []
     return InfluencerProfileView(
         project_id=entity["project_id"], entity_id=entity["id"], entity_name=entity["name"], current=current,
         approved=approved, shown=shown, changes=changes, needs_review=bool(changes), shown_changes=shown_changes,
@@ -363,13 +384,14 @@ def decide_profile(
             )
         lib = load_library(conn, entity["project_id"])
         if data.decision == "approved":
-            changes = changes_since(latest.sources, available_sources(lib, entity))
+            available = available_sources(lib, entity)
+            changes = changes_since(latest.sources, available)
             if changes:
                 raise _sources_changed(
                     changes, "As fontes mudaram depois desta revisão: grave uma revisão nova com as fontes atuais "
                     "antes de aprovar.",
                 )  # fmt: skip
-            blockers = approval_blockers(latest, changes)
+            blockers = approval_blockers(latest, changes, available)
             if blockers:
                 raise InvalidOperation(
                     "A ficha ainda não pode ser aprovada: " + " ".join(blockers),
