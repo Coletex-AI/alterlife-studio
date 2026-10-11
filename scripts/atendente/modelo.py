@@ -58,7 +58,7 @@ class ModeloOmp:
                 anexos.append("@" + nome)
             cmd = [*comando_omp(), "-p", "--model", self.nome, "--thinking", self.esforco, "--no-tools", "--no-session",
                    "--no-skills", "--no-rules", "--no-extensions", "--no-title", "--no-lsp", "--system-prompt", sistema,
-                   *anexos, "Devolva só o JSON da ficha."]  # fmt: skip
+                   *anexos, "Devolva só o JSON solicitado."]  # fmt: skip
             try:
                 feito = subprocess.run(cmd, cwd=pasta, capture_output=True, timeout=self.tempo_limite_s,  # noqa: S603 - lista montada aqui, sem shell
                                        stdin=subprocess.DEVNULL, check=False)  # fmt: skip

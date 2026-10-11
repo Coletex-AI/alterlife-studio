@@ -1,7 +1,7 @@
 export type AgentRequestState = "aberto" | "em_andamento" | "respondido" | "cancelado";
 export interface AgentRequest {
   id: string;
-  type: "influencer_profile" | "influencer_appearance";
+  type: "influencer_profile" | "influencer_appearance" | "episode_script";
   target_id: string;
   instruction: string;
   state: AgentRequestState;

@@ -1,5 +1,27 @@
 # STATUS — AlterLife Studio
 
+## P37 — Conversa por voz no Estúdio — 11/10/2026 (entregue para revisão, não integrado)
+
+- Ramo `codex/voz-agente`, base `main b078dea`, worktree `worktrees/voz-agente`.
+- **Falar com o agente** fixo ao lado de **Ir para…**; painel com Gemini gratuito padrão, Claude alternativo,
+  segurar/soltar por ponteiro ou teclado, conversa textual, voz pt-BR do navegador e silenciar.
+- Transcrição pelo Whisper/TVideo local já usado na análise, offline; áudio temporário não vai ao modelo.
+  A01 `scripts/atendente/modelo.py` reutilizado, sem ferramentas/sessão, sem API paga nova.
+- Contexto do banco só em leitura: projeto/episódio, cena e falas, Biblioteca/ficha/imagem abertas.
+  Ações criam somente pedidos de ficha, aparência ou `episode_script`; nunca aprovam, gastam ou enviam ao Flow.
+- `episode_script` ausente nesta base: contrato da entrega A02 reutilizado sem merge, com conclusão só por
+  roteiro proposto de episódio novo. A01 mantém ficha/aparência; agente de roteiro usa a fila MCP.
+- Histórico: últimos 12 turnos por projeto em `history`; outros eventos preservados. Sem migração nova.
+- Edge desktop, cópias de banco sintético em **18937** (simulado) e **18938** (única pergunta real).
+  Gemini identificou projeto e personagem; leitura **Microsoft Daniel, pt-BR, local** observada até o fim.
+  Segurar → início da resposta falada **14,158 s**; soltar → início **7,615 s**; até o fim **23,001 s**.
+- Verificação: 27 testes backend de voz/pedidos/A01; 11 de voz repetidos após ajuste do limite de instrução.
+  TypeScript, 69 arquivos/593 testes frontend e build aprovados; Ruff dos módulos alterados de voz/pedidos/A01.
+  Smoke HTTP com transcrição simulada de 1.279 caracteres: pergunta inteira preservada, ação longa recusada
+  pelo limite de instrução existente, zero pedidos. Topo rolado confirmado em y=0; prints não criaram POST.
+- Banco real, microfone de Coletex, 8742/8799, Flow, geração, aprovação, merge e push não usados.
+- Evidências: `entrega-claude/frentes/codex-dev2/resultados/P37/`. Operação em `OPERACAO.md`, seção 12.
+
 ## U05 — Página inicial O que fazer agora — 11/10/2026 (entregue para revisão, não integrado)
 
 - Ramo `codex/inicio-agora`, base `48072e2` (`claude/integracao-1110b`, INT10), worktree `worktrees/inicio-agora`.

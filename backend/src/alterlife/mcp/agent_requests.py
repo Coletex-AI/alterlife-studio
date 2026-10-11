@@ -22,8 +22,8 @@ def register_agent_requests(server, db):
         except DomainError as exc:
             raise _fail(exc) from exc
 
-    @server.tool(title="Concluir pedido com rascunho", annotations=PROPOSE,
-                 description="Só quem pegou conclui. result_ref = entity_id:revision de propose_influencer_profile; exige rascunho do alvo posterior ao pedido. Nunca aprova.")
+    @server.tool(title="Concluir pedido com proposta", annotations=PROPOSE,
+                 description="Só quem pegou conclui. Ficha/aparência: result_ref = entity_id:revision de propose_influencer_profile, rascunho novo. Roteiro: project_id:script_revision de prepare_new_episode, episódio novo da série, com roteiro proposto depois do pedido. Nunca aprova.")
     def complete_agent_request(request_id: str, result_ref: str,
                                agent: Annotated[str, Field(min_length=1, max_length=80)]) -> dict[str, Any]:
         try:

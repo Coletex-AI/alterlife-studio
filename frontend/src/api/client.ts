@@ -276,7 +276,19 @@ export interface PersonaImportResult {
 
 
 
+export interface VoiceTurn {
+  said: string;
+  answer: string;
+  agent: "gemini" | "claude";
+  request_id: string | null;
+  area: string;
+}
+
 export const api = {
+  voiceHistory: (projectId: string) => request<VoiceTurn[]>("GET", `/api/projects/${enc(projectId)}/voice-conversation`),
+  voiceConverse: (projectId: string, audio: Blob, place: Record<string, string>) =>
+    request<VoiceTurn>("POST", `/api/projects/${enc(projectId)}/voice-conversation?${new URLSearchParams(place)}`,
+      undefined, { raw: audio, contentType: audio.type || "audio/webm" }),
   personaPackage: (entityId: string, objectIds: string[] = []) => {
     const query = new URLSearchParams(objectIds.map((id) => ["object_id", id]));
     return request<Blob>("GET", `/api/library/entities/${enc(entityId)}/persona?${query.toString()}`, undefined, undefined, "blob");
@@ -486,7 +498,7 @@ export const api = {
   // Influencer (F2-26, MVP1): ficha, banco de movimentos e rascunho de post. Nada é enviado nem posto em fila.
   influencers: (projectId: string) => request<InfluencerListView>("GET", `/api/projects/${enc(projectId)}/influencers`),
   agentRequests: (targetId: string) => request<AgentRequest[]>("GET", `/api/agent-requests?target_id=${enc(targetId)}`),
-  createAgentRequest: (body: { target_id: string; type?: AgentRequest["type"]; instruction?: string; reference_id?: string }) =>
+  createAgentRequest: (body: { target_id: string; type?: AgentRequest["type"]; instruction?: string; reference_id?: string; source_project_id?: string }) =>
     request<AgentRequest>("POST", "/api/agent-requests", body),
   cancelAgentRequest: (requestId: string) => request<AgentRequest>("POST", `/api/agent-requests/${enc(requestId)}/cancel`),
   influencerProfile: (entityId: string) => request<InfluencerProfileView>("GET", `/api/library/entities/${enc(entityId)}/influencer`),

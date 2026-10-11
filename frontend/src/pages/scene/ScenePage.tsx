@@ -271,7 +271,7 @@ export function ScenePage({ projectId, blockId }: { projectId: string; blockId?:
 
   return (
     <MutationGuardContext.Provider value={guard}>
-    <div className="page ws scene-page">
+    <div className="page ws scene-page" data-voice-project={projectId} data-voice-block={scene.block_id}>
       <ProjectCrumbs projectId={projectId} authored={authored} name={ws.data.project.name} page="Roteiro" pageTo={paths.script(projectId)} current={`Cena ${pad(scene.position)}`} />
       <header className="ws-header">
         <div style={{ minWidth: 0 }}>

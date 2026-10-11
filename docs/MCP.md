@@ -41,6 +41,14 @@ Ao conectar, consulte `list_agent_requests`: abertos primeiro, depois em andamen
 Só quem pegou pode concluir, com rascunho do alvo posterior ao pedido (revisão monotônica distingue gravações no
 mesmo milissegundo). Pedido de aparência também exige a imagem pedida entre as fontes do rascunho. Nunca aprovar.
 
+Pedidos `episode_script`: alvo é a série, não um personagem. Leia os episódios e a Biblioteca,
+siga `roteiro-episodio-pelo-agente`, prepare com `prepare_new_episode` e conclua com
+`result_ref="project_id:script_revision"`. Só um episódio novo dessa série, preparado depois do pedido,
+com roteiro **proposto**, pode concluir; roteiro aprovado ou episódio anterior são recusados.
+O atendente A01 filtra ficha/aparência; pedidos de roteiro ficam para o agente de roteiro.
+O painel **Falar com o agente** (P37) também cria esses pedidos, sem aprovação ou geração de mídia.
+
+
 **Atendente automático (A01).** `scripts\ligar-atendente.ps1` (chamado pelo script que liga a 8799) deixa
 `scripts/atendente/atendente.py` atendendo esses pedidos sozinho: a cada 30 s lê `GET /api/agent-requests` da
 instância do agente; para cada pedido aberto lê ficha, Biblioteca e imagem por este MCP (stdio), pede os campos ao
@@ -91,7 +99,7 @@ pasta de dados (trava `logs\atendente.lock`; ligar de novo troca o anterior). Re
 | `propose_influencer_profile` | Revisão nova da ficha de influencer **em rascunho**; você aprova ou recusa na aba Influencer | sim, rascunho |
 | `list_agent_requests` | Pedidos ao agente; filtro opcional `target_id`, abertos primeiro | não |
 | `claim_agent_request` | Pega pedido aberto com autoria e horário; disputa não sobrescreve o responsável | sim, andamento |
-| `complete_agent_request` | Conclui com `result_ref="entity_id:revision"` de rascunho novo do alvo; nunca aprova | sim, resultado do pedido |
+| `complete_agent_request` | Ficha: `entity_id:revision` de rascunho novo. Roteiro: `project_id:script_revision` de episódio novo da série com roteiro proposto; nunca aprova | sim, resultado do pedido |
 | `list_influencer_motions` | Banco de movimentos: direitos, trecho, conferência e o que impede o uso | não |
 | `import_influencer_motion` | Importa um vídeo local **de uma pasta autorizada** (`[importacao] movimentos_mcp`), com origem e direitos | sim, movimento |
 | `list_influencer_posts`, `create_influencer_post` | Rascunhos de post; criar exige ficha aprovada e, na rota guiada, movimento usável | sim, rascunho |

@@ -508,7 +508,7 @@ function ReviewScreen({ workspace, initialBlockId, initialTimeUs, reloading, rel
     .join(" · ");
 
   return (
-    <div className="studio">
+    <div className="studio" data-voice-project={project.id} data-voice-block={selected?.id}>
       <header className="studio-head">
         <div className="studio-head__main">
           <Breadcrumbs name={project.name} />
