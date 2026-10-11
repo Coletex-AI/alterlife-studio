@@ -1,21 +1,25 @@
 """Agregador “Para aprovar” sobre os registros que já existem. Só lê: nenhuma rota de decisão nova, nada gravado.
 
-Fontes: paradas da Esteira (checkpoint do histórico), Publicação e vagas da agenda, “Trocar a pessoa”, Fila do Flow e
-fichas propostas do Laboratório (banco próprio, aberto só para leitura).
+Fontes: fichas de influencer em rascunho e as fontes da Biblioteca que elas apontam (com a ação de decidir na linha,
+pelas rotas que já existem), paradas da Esteira (checkpoint do histórico), Publicação e vagas da agenda, “Trocar a
+pessoa”, Fila do Flow e fichas propostas do Laboratório (banco próprio, aberto só para leitura). Mais as decisões de
+hoje, lidas do histórico, para a pessoa saber no que clicou.
 """
 
 from __future__ import annotations
 
 import json
 import sqlite3
-from datetime import date, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 
 from ..config import Settings
-from ..domain.caixa import DECIDER_LABELS, PendingDecisions, PendingItem
+from ..domain.caixa import DECIDER_LABELS, DecidedToday, PendingAction, PendingDecisions, PendingItem
 from ..domain.errors import DomainError
+from ..influencer import profiles
 from ..influencer.swaps import sent_kind
 from ..laboratory.service import obter_estatisticas
+from ..library.queries import LibraryData, image_available, load_library
 from ..production.queue_sources import SOURCE_LABELS
 from ..publicacao.service import BRASILIA
 from ..routine import episode_state
@@ -32,7 +36,14 @@ OPEN_LABELS = {
     "fila": "Fila do Flow",
     "laboratorio": "Laboratório · Acervo",
 }
-SOURCE_ORDER = ("esteira", "publicacao", "agenda", "trocar_pessoa", "fila_flow", "laboratorio")
+SOURCE_ORDER = ("influencer", "esteira", "publicacao", "agenda", "trocar_pessoa", "fila_flow", "laboratorio")
+# Fonte da ficha → (tipo de decisão na Biblioteca, palavra do título).
+SOURCE_SUBJECTS = {
+    "identidade": ("library_entity", "Cadastro"),
+    "aparencia": ("library_variant", "Aparência"),
+    "imagem": ("library_reference", "Imagem"),
+}
+DECIDED_TODAY_LIMIT = 50
 
 
 def _day(iso: str) -> date:
@@ -60,13 +71,113 @@ class _Box:
         }
 
     def add(self, source: str, key: str, title: str, decider: str, open_: str, project_id: str | None = None,
-            **extra) -> None:  # fmt: skip
+            open_label: str | None = None, **extra) -> None:  # fmt: skip
         self.items.append(PendingItem(
             key=f"{source}:{key}", source=source, title=title, decider=decider, decider_label=DECIDER_LABELS[decider],
-            open=open_, open_label=OPEN_LABELS[open_], project_id=project_id,
+            open=open_, open_label=open_label or OPEN_LABELS[open_], project_id=project_id,
             project_name=self.projects.get(project_id) if project_id else None,
             episode=self.episodes.get(project_id) if project_id else None, **extra,
         ))  # fmt: skip
+
+
+def _thumbnail(store: MediaStore, lib: LibraryData, reference_id: str | None) -> str | None:
+    ref = lib.references.get(reference_id) if reference_id else None
+    asset = lib.assets.get(ref["asset_id"]) if ref is not None else None
+    if asset is None or image_available(store, asset).value != "available":
+        return None
+    return asset["id"]
+
+
+def _influencer(box: _Box, conn: sqlite3.Connection, store: MediaStore) -> None:
+    """Fichas de influencer em rascunho: primeiro as fontes ainda sem decisão (cadastro, aparência, imagens), depois
+    a ficha, que espera por elas. Nomes claros e a revisão exata a decidir."""
+    rows = conn.execute(
+        "SELECT e.* FROM influencer_profiles p JOIN library_entities e ON e.id = p.entity_id AND e.deleted = 0 "
+        "WHERE p.status = 'draft' AND p.revision = "
+        "(SELECT MAX(revision) FROM influencer_profiles q WHERE q.entity_id = p.entity_id) ORDER BY p.created_at"
+    ).fetchall()
+    libraries: dict[str, LibraryData] = {}
+    for entity in rows:
+        pid, name = entity["project_id"], entity["name"]
+        if pid not in libraries:
+            libraries[pid] = load_library(conn, pid)
+        lib = libraries[pid]
+        view = profiles.view_in(conn, store, entity, lib)
+        current = view.current
+        available = profiles.available_sources(lib, entity)
+        look = current.look
+        roles = {v.reference_id: profiles.view_label(v.view) for v in look.views}
+        if look.master_reference_id:
+            roles[look.master_reference_id] = "imagem-mestra"
+        common = {"since": current.created_at, "entity_id": entity["id"], "open_label": f"Ficha de {name}",
+                  "requested_by": _who(current.author, current.author_kind)}  # fmt: skip
+        waits: list[str] = []
+        for recorded in current.sources:
+            now = available.get((recorded.kind, recorded.ref_id))
+            if now is None or now.state not in profiles.UNDECIDED:
+                continue
+            subject_type, word = SOURCE_SUBJECTS[recorded.kind]
+            key = f"{entity['id']}:{recorded.kind}:{recorded.ref_id}"
+            detail = now.label + (f" · {roles[recorded.ref_id]} da ficha" if recorded.ref_id in roles else "")
+            box.add("influencer", key, f"{word} de {name}", "pessoa", "influencer", pid, detail=detail,
+                    thumbnail_asset_id=_thumbnail(store, lib, recorded.ref_id) if recorded.kind == "imagem" else None,
+                    action=PendingAction(kind="biblioteca", subject_type=subject_type, subject_id=recorded.ref_id,
+                                         revision=now.revision), **common)  # fmt: skip
+            waits.append(f"influencer:{key}")
+        blockers = profiles.content_blockers(current)
+        if view.changes:
+            blockers.append(
+                "As fontes mudaram depois desta revisão: abra a ficha e grave uma revisão nova. "
+                + " ".join(c.message for c in view.changes[:4])
+            )
+        box.add("influencer", f"{entity['id']}:ficha", f"Ficha de {name}", "pessoa", "influencer", pid,
+                detail=f"Ficha de influencer, revisão {current.revision}.", waits_for=waits, blockers=blockers,
+                thumbnail_asset_id=_thumbnail(store, lib, look.master_reference_id),
+                action=PendingAction(kind="ficha_influencer", subject_id=entity["id"], revision=current.revision),
+                **common)  # fmt: skip
+
+
+def _decided_today(
+    conn: sqlite3.Connection, projects: dict[str, str], moment: datetime
+) -> list[DecidedToday]:
+    """Decisões gravadas hoje (Brasília), da mais nova para a mais antiga, com o nome claro do que foi decidido."""
+    start = datetime.combine(moment.date(), time(0), BRASILIA).astimezone(UTC)
+    rows = conn.execute(
+        "SELECT * FROM history WHERE created_at >= ? AND (event_kind = 'decision_recorded' OR event_kind LIKE "
+        "'%\\_decided' ESCAPE '\\') ORDER BY id DESC LIMIT ?",
+        (start.isoformat(timespec="milliseconds").replace("+00:00", "Z"), DECIDED_TODAY_LIMIT),
+    ).fetchall()
+    out: list[DecidedToday] = []
+    for row in rows:
+        kind, subject = row["subject_type"], row["subject_id"]
+        title, decision = row["summary"], None
+        if row["event_kind"] == "decision_recorded":
+            decision = json.loads(row["details_json"] or "{}").get("decision")
+        entity = None
+        if kind == "library_entity" or kind == "influencer_profile":
+            entity = conn.execute("SELECT name FROM library_entities WHERE id = ?", (subject,)).fetchone()
+        elif kind in ("library_reference", "library_variant"):
+            table = "library_references" if kind == "library_reference" else "library_variants"
+            entity = conn.execute(
+                f"SELECT e.name FROM {table} x JOIN library_entities e ON e.id = x.entity_id WHERE x.id = ?",  # noqa: S608
+                (subject,),
+            ).fetchone()
+        if kind == "influencer_profile":
+            status = conn.execute(
+                "SELECT status FROM influencer_profiles WHERE entity_id = ? AND revision = ?",
+                (subject, row["subject_revision"]),
+            ).fetchone()
+            decision = status["status"] if status and status["status"] in ("approved", "rejected") else None
+        if entity is not None:
+            word = {"library_entity": "Cadastro", "library_reference": "Imagem", "library_variant": "Aparência",
+                    "influencer_profile": "Ficha"}[kind]  # fmt: skip
+            title = f"{word} de {entity['name']}"
+        out.append(DecidedToday(
+            at=row["created_at"], title=title, summary=row["summary"],
+            decision=decision if decision in ("approved", "rejected", "revoked") else None, actor=row["actor"],
+            project_id=row["project_id"], project_name=projects.get(row["project_id"]),
+        ))  # fmt: skip
+    return out
 
 
 def _esteira(box: _Box, db: Database, store: MediaStore, conn: sqlite3.Connection, notes: list[str]) -> None:
@@ -243,17 +354,24 @@ def pending(
     notes: list[str] = []
     with db.read() as conn:
         box = _Box(conn)
+        _influencer(box, conn, store)
         _esteira(box, db, store, conn, notes)
         _publicacao(box, conn, moment)
         _agenda(box, conn, moment)
         _trocas(box, conn)
         _fila(box, conn)
+        decided = _decided_today(conn, box.projects, moment)
     _laboratorio(box, settings.laboratory_db_path, notes)
     order = {name: i for i, name in enumerate(SOURCE_ORDER)}
-    items = sorted(box.items, key=lambda item: (order[item.source], item.since or ""))
+    # Sort estável: os itens de influencer mantêm a ordem em que entraram (fontes antes da ficha que espera por elas).
+    items = sorted(
+        box.items,
+        key=lambda item: (order[item.source], "" if item.source == "influencer" else item.since or ""),
+    )
     by_decider: dict[str, int] = {}
     for item in items:
         by_decider[item.decider] = by_decider.get(item.decider, 0) + 1
     return PendingDecisions(
-        today=moment.date(), total=len(items), by_decider=by_decider, items=items, notes=notes
-    )
+        today=moment.date(), total=len(items), by_decider=by_decider, items=items, notes=notes,
+        decided_today=decided,
+    )  # fmt: skip

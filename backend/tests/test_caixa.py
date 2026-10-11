@@ -6,7 +6,7 @@ import asyncio
 import hashlib
 import sqlite3
 import time
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -26,7 +26,7 @@ from alterlife.publicacao.importing import import_folder
 from alterlife.publicacao.service import BRASILIA
 from alterlife.routine import episode_state
 from alterlife.storage.database import Database
-from influencer_apoio import FFMPEG
+from influencer_apoio import FFMPEG, character, reference, save
 from test_trocar_pessoa import context  # noqa: F401 - fixture do “Trocar a pessoa” (F2-35)
 
 NOW = datetime(2026, 10, 11, 10, 0, tzinfo=BRASILIA)
@@ -239,3 +239,59 @@ def test_trocar_pessoa_confirmacao_e_conferencia_quem_decide(db, store, settings
     assert check.decider == "pessoa" and "Enviado por GeminiOMP (agente)." in check.detail
     swaps.review(db, free.id, "approved", "Rosto conferido.", "Coletex", "human")
     assert f"trocar_pessoa:{free.id}:conferir" not in _items(db, store, settings)
+
+
+def test_ficha_de_influencer_e_fontes_aprovam_na_linha_em_ordem_e_ficam_em_aprovado_hoje(db, store, settings):
+    """T42 (caso do Jonny): cadastro e imagem pendentes aparecem com nome claro e a ação exata, antes da ficha que
+    espera por eles; aprovados pela rota que a tela usa, saem da lista e entram em “Aprovado hoje”."""
+    project_id, entity_id = character(db, store, "Jonny")
+    master = reference(db, store, project_id, entity_id, "frente", (200, 40, 40), approve=False)
+    save(db, store, entity_id, {"master_reference_id": master})
+    now = datetime.now(BRASILIA)
+    box = caixa.pending(db, store, settings, now=now)
+    mine = [i for i in box.items if i.source == "influencer"]
+    assert [i.title for i in mine] == ["Cadastro de Jonny", "Imagem de Jonny", "Ficha de Jonny"]
+    cadastro, imagem, ficha = mine
+    assert ficha.waits_for == [cadastro.key, imagem.key] and ficha.blockers == []
+    assert imagem.thumbnail_asset_id and ficha.thumbnail_asset_id == imagem.thumbnail_asset_id
+    assert "imagem-mestra" in imagem.detail and ficha.entity_id == entity_id and ficha.decider == "pessoa"
+    assert (imagem.action.subject_type, imagem.action.subject_id) == ("library_reference", master)
+    assert (ficha.action.kind, ficha.action.revision) == ("ficha_influencer", 1)
+    assert box.decided_today == []
+
+    client = TestClient(create_app(settings), base_url="http://127.0.0.1")
+    for item in (cadastro, imagem):
+        response = client.post("/api/approvals", json={
+            "subject_type": item.action.subject_type, "subject_id": item.action.subject_id,
+            "subject_revision": item.action.revision, "decision": "approved",
+        })  # fmt: skip
+        assert response.status_code == 200, response.text
+    after = [i for i in caixa.pending(db, store, settings, now=now).items if i.source == "influencer"]
+    # A mesma revisão 1 da ficha continua aprovável (regra 1): nada a esperar, nada a regravar.
+    assert [(i.title, i.waits_for, i.blockers, i.action.revision) for i in after] == [
+        ("Ficha de Jonny", [], [], 1)
+    ]
+    response = client.post(
+        f"/api/library/entities/{entity_id}/influencer/decision",
+        json={"expected_revision": 1, "decision": "approved"},
+    )
+    assert response.status_code == 200, response.text
+
+    done = caixa.pending(db, store, settings, now=now)
+    assert not [i for i in done.items if i.source == "influencer"]
+    assert [(d.title, d.decision) for d in done.decided_today] == [
+        ("Ficha de Jonny", "approved"), ("Imagem de Jonny", "approved"), ("Cadastro de Jonny", "approved"),
+    ]  # fmt: skip
+    assert done.decided_today[0].project_name == "Influencer — teste"
+    # “Hoje” é o dia de Brasília: amanhã a lista começa vazia.
+    tomorrow = datetime.combine(now.date() + timedelta(days=1), datetime.min.time(), BRASILIA)
+    assert caixa.pending(db, store, settings, now=tomorrow).decided_today == []
+
+
+def test_ficha_incompleta_mostra_o_que_falta_na_propria_linha(db, store, settings):
+    project_id, entity_id = character(db, store, "Jonny")
+    master = reference(db, store, project_id, entity_id, "frente", (200, 40, 40))
+    save(db, store, entity_id, {"master_reference_id": master}, fields={"adult_age": "30 anos"})
+    items = [i for i in caixa.pending(db, store, settings, now=NOW).items if i.source == "influencer"]
+    assert [i.title for i in items] == ["Cadastro de Jonny", "Ficha de Jonny"]  # a imagem já está aprovada
+    assert "Escreva quem é o influencer (persona)." in items[-1].blockers

@@ -4,6 +4,7 @@ import { ConfirmProvider, ToastProvider } from "./components/feedback";
 import { FlowStatusIndicator } from "./components/FlowStatus";
 import { GoTo } from "./components/GoTo";
 import { cx } from "./components/ui";
+import { usePendingTotal } from "./lib/pendingCount";
 import { useTheme, type ThemeChoice } from "./lib/theme";
 import { AnalysisPage } from "./pages/analysis/AnalysisPage";
 import { PipelinePage } from "./pages/pipeline/PipelinePage";
@@ -101,6 +102,7 @@ function CreateMenu() {
 function Shell() {
   const [route, setRoute] = useState<Route>(() => parseHash(window.location.hash));
   const { navigate } = useNavigation();
+  const pendingTotal = usePendingTotal(route);
 
   useEffect(() => {
     const onHash = () => setRoute(parseHash(window.location.hash));
@@ -162,7 +164,15 @@ function Shell() {
           </NavLink>
           <NavLink to={paths.inbox} className="topnav__link" current={route.page === "inbox"}>
             <Inbox aria-hidden="true" size={16} strokeWidth={2} />
-            Para aprovar
+            {pendingTotal === null ? (
+              "Para aprovar"
+            ) : pendingTotal === 0 ? (
+              "Nada para aprovar"
+            ) : (
+              <>
+                Para aprovar <span className="topnav__count">({pendingTotal})</span>
+              </>
+            )}
           </NavLink>
           <NavLink to={paths.publication()} className="topnav__link" current={route.page === "publication"}>
             <Megaphone aria-hidden="true" size={16} strokeWidth={2} />

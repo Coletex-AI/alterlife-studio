@@ -1255,12 +1255,27 @@ pasta autorizada (`[importacao] movimentos_mcp`) e cria rascunho de post; “só
   que ela usa mudou depois"*.
 - O nome gravado nas decisões é o do usuário do Windows; troque em `alterlife.toml` (`[revisor] nome`).
 
-### Para aprovar: caixa única de decisões (T38)
+### Para aprovar: caixa única de decisões (T38, T42)
 
-**Para aprovar**, no menu principal, junta o que está parado esperando uma decisão, em todos os projetos. É
-**somente leitura**: cada linha diz o que é, projeto e episódio, desde quando, quem pediu e **quem decide**; **Abrir**
-leva à tela onde a decisão já é tomada. Abrir a caixa não grava nada (nem cria o banco do Laboratório). O filtro
-separa quem decide:
+**Para aprovar**, no menu principal, junta o que está parado esperando uma decisão, em todos os projetos. O topo de
+todas as páginas mostra o contador **Para aprovar (N)** (ou **Nada para aprovar**), que leva direto à lista e é relido
+a cada troca de página. Cada linha diz o que é, projeto e episódio, desde quando, quem pediu e **quem decide**.
+
+- **Ficha de influencer e as fontes dela** (“Cadastro de Jonny”, “Aparência de Jonny”, “Imagem de Jonny”, “Ficha de
+  Jonny”): **Aprovar** e **Recusar** na própria linha, com miniatura quando há imagem. As fontes sem decisão vêm antes
+  da ficha, e a ficha mostra “Aprove antes: …” até elas serem aprovadas; o que falta na própria ficha (campos,
+  imagem-mestra, fontes trocadas) aparece na linha, com **Abrir ficha**. Recusar pede confirmação. Depois de decidir,
+  um aviso diz o que foi aprovado ou recusado e o item sai da lista. A tela usa as rotas de decisão que já existem,
+  com a revisão exata lida na caixa.
+- **Demais itens:** **Abrir** leva à tela onde a decisão é tomada (valor de gasto, URL, agenda, Esteira, Fila etc.).
+- **Aprovado hoje:** o que foi aprovado, recusado ou teve a aprovação retirada hoje (Brasília), aqui ou em outra tela,
+  com hora, nome claro, projeto e quem decidiu.
+
+Aprovar o cadastro, a aparência ou a imagem que a ficha já aponta (rascunho → aprovada **na mesma revisão**) não
+invalida a ficha: a mesma revisão continua aprovável. Revisão nova da fonte, recusa, retirada da aprovação ou exclusão
+continuam pedindo uma revisão nova da ficha.
+
+Abrir a caixa não grava nada (nem cria o banco do Laboratório). O filtro separa quem decide:
 
 - **Pessoa (Coletex):** decisão humana exigida pelo Estúdio;
 - **Revisor (Claude ou Coletex):** paradas da Esteira e Fila do Flow;
@@ -1268,6 +1283,8 @@ separa quem decide:
 
 Fontes:
 
+- **Influencer:** fichas de influencer em rascunho (revisão mais nova) e as fontes da Biblioteca que elas apontam,
+  ainda sem decisão. Itens da Biblioteca que nenhuma ficha aponta não entram.
 - **Esteira:** a espera do último checkpoint (quadros A, vídeos, pronto para postar, ou outra parada com o motivo),
   inclusive a edição que mudou depois do “pronto para postar”. Abre a Esteira.
 - **Publicação:** ficha em rascunho a marcar pronta; post sem URL; post dos últimos 30 dias sem leitura de números há
@@ -1280,7 +1297,7 @@ Fontes:
   esperando a pessoa (aceite de direitos de imagem na conta) e fila de cenas antiga pausada ou não iniciada.
 - **Laboratório:** o total de fichas dramáticas propostas e ainda não revisadas, com link para o acervo.
 
-REST: `GET /api/para-aprovar`. MCP: `get_inbox` (só leitura).
+REST: `GET /api/para-aprovar`. MCP: `get_inbox` (só leitura; a decisão na linha é da interface).
 
 ### Exportar
 

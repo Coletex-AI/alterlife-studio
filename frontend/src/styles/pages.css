@@ -94,6 +94,11 @@
   color: var(--text);
   box-shadow: inset 0 -2px 0 var(--accent);
 }
+/* Contador “Para aprovar (N)” (T42): o número se destaca, sem virar alarme. */
+.topnav__count {
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
 .topbar__end {
   display: flex;
   align-items: center;

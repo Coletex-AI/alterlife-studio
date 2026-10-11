@@ -1,7 +1,16 @@
-// “Para aprovar” (T38): o que espera decisão, num lugar só. Somente leitura; a decisão é na tela de cada item.
-export type PendingSource = "esteira" | "publicacao" | "agenda" | "trocar_pessoa" | "fila_flow" | "laboratorio";
+// “Para aprovar” (T38, T42): o que espera decisão, num lugar só. Itens com `action` (ficha de influencer e as fontes
+// da Biblioteca que ela aponta) são decididos na própria linha, pelas rotas que já existem; os outros abrem a tela.
+export type PendingSource = "influencer" | "esteira" | "publicacao" | "agenda" | "trocar_pessoa" | "fila_flow" | "laboratorio";
 export type PendingDecider = "pessoa" | "revisor" | "pessoa_ou_agente";
 export type PendingOpen = "esteira" | "publicacao" | "influencer" | "fila" | "laboratorio";
+
+/** Decisão na linha: `biblioteca` = POST /api/approvals; `ficha_influencer` = POST …/influencer/decision. */
+export interface PendingAction {
+  kind: "biblioteca" | "ficha_influencer";
+  subject_type: "library_entity" | "library_variant" | "library_reference" | null;
+  subject_id: string;
+  revision: number;
+}
 
 export interface PendingItem {
   key: string;
@@ -18,6 +27,23 @@ export interface PendingItem {
   open: PendingOpen;
   open_label: string;
   count: number | null;
+  entity_id: string | null;
+  thumbnail_asset_id: string | null;
+  action: PendingAction | null;
+  /** Itens (key) a aprovar antes deste (ex.: a imagem antes da ficha). */
+  waits_for: string[];
+  /** O que falta e só se resolve na tela do item. */
+  blockers: string[];
+}
+
+export interface DecidedToday {
+  at: string;
+  title: string;
+  summary: string;
+  decision: "approved" | "rejected" | "revoked" | null;
+  actor: string;
+  project_id: string;
+  project_name: string | null;
 }
 
 export interface PendingDecisions {
@@ -26,4 +52,5 @@ export interface PendingDecisions {
   by_decider: Partial<Record<PendingDecider, number>>;
   items: PendingItem[];
   notes: string[];
+  decided_today: DecidedToday[];
 }

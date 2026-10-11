@@ -1,8 +1,10 @@
-import { CheckCheck, Inbox } from "lucide-react";
-import { useState } from "react";
-import { api, errorMessage } from "../../api/client";
-import type { PendingDecider, PendingItem } from "../../api/caixa";
+import { Check, CheckCheck, History, Inbox, X } from "lucide-react";
+import { useEffect, useState } from "react";
+import { api, errorMessage, urls } from "../../api/client";
+import type { DecidedToday, PendingDecider, PendingItem } from "../../api/caixa";
+import { useConfirm, useToast } from "../../components/feedback";
 import { Button, Callout, EmptyState, Section, cx } from "../../components/ui";
+import { announcePendingTotal } from "../../lib/pendingCount";
 import { formatDateTime } from "../../lib/time";
 import { useResource } from "../../lib/useResource";
 import { NavLink, paths } from "../../navigation";
@@ -14,29 +16,85 @@ const DECIDERS: { id: PendingDecider | "todos"; label: string }[] = [
   { id: "pessoa_ou_agente", label: "Pessoa ou agente" },
 ];
 
-/** A tela que já existe para a decisão; a caixa não decide nada. */
+const VERDICTS: Record<NonNullable<DecidedToday["decision"]> | "outra", string> = {
+  approved: "Aprovado",
+  rejected: "Recusado",
+  revoked: "Aprovação retirada",
+  outra: "Decidido",
+};
+
+/** A tela que já existe para a decisão (itens sem ação na linha, ou para completar o que falta). */
 function target(item: PendingItem): string {
   const id = item.project_id ?? "";
   switch (item.open) {
     case "esteira": return paths.pipeline(id);
     case "publicacao": return paths.projectPublication(id);
-    case "influencer": return paths.influencer(id);
+    case "influencer": return paths.influencer(id, item.entity_id);
     case "fila": return paths.queue(id);
     case "laboratorio": return paths.laboratory({ subview: "acervo" });
   }
 }
 
+function hourMinute(iso: string): string {
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime()) ? iso : date.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+}
+
+function list(names: string[]): string {
+  return names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} e ${names[names.length - 1]}`;
+}
+
 export function InboxPage() {
   const resource = useResource(api.pendingDecisions, "pending-decisions");
+  const notify = useToast();
+  const confirm = useConfirm();
   const [filter, setFilter] = useState<PendingDecider | "todos">("todos");
+  const [busy, setBusy] = useState<string | null>(null);
   const data = resource.data;
   const items = data?.items.filter((item) => filter === "todos" || item.decider === filter) ?? [];
+  const titles = new Map(data?.items.map((item) => [item.key, item.title]));
+
+  // O contador do topo mostra o total que esta página acabou de ler (inclusive depois de aprovar na linha).
+  useEffect(() => {
+    if (data) announcePendingTotal(data.total);
+  }, [data]);
+
+  async function decide(item: PendingItem, decision: "approved" | "rejected") {
+    const action = item.action;
+    if (!action) return;
+    const where = item.project_name ? ` (${item.project_name})` : "";
+    if (decision === "rejected") {
+      const ok = await confirm({
+        title: `Recusar ${item.title}?`,
+        body: action.kind === "ficha_influencer"
+          ? `A revisão ${action.revision} da ficha fica recusada. Para usar o influencer, corrija e grave uma revisão nova na ficha.`
+          : "A ficha que usa este item deixa de poder ser aprovada até ele ser trocado ou refeito.",
+        confirmLabel: "Recusar",
+        tone: "danger",
+      });
+      if (!ok) return;
+    }
+    setBusy(item.key);
+    try {
+      if (action.kind === "biblioteca" && action.subject_type) {
+        await api.decide({ subject_type: action.subject_type, subject_id: action.subject_id, subject_revision: action.revision, decision });
+      } else {
+        await api.decideInfluencerProfile(action.subject_id, { expected_revision: action.revision, decision });
+      }
+      notify(`${decision === "approved" ? "Aprovado" : "Recusado"}: ${item.title}${where}.`);
+    } catch (failure) {
+      notify(`Não foi possível ${decision === "approved" ? "aprovar" : "recusar"} ${item.title}: ${errorMessage(failure)}`, "error");
+    } finally {
+      setBusy(null);
+    }
+    await resource.reload();
+  }
 
   return <div className="page inbox-page">
     <header className="page-header">
       <div>
         <h1>Para aprovar</h1>
-        <p className="page-header__lead">O que está parado esperando uma decisão, em todos os projetos. Só leitura: “Abrir” leva à tela onde a decisão já é tomada.</p>
+        <p className="page-header__lead">O que está parado esperando uma decisão, em todos os projetos. Fichas, cadastros e imagens se aprovam aqui mesmo; o resto abre a tela da decisão.</p>
       </div>
       <Button disabled={resource.loading} onClick={() => void resource.reload()}>Atualizar</Button>
     </header>
@@ -52,19 +110,62 @@ export function InboxPage() {
       </div>
       <Section icon={Inbox} title={`Esperando decisão (${items.length})`} hint="Pessoa = Coletex (decisão humana). Revisor = Claude ou Coletex. Pessoa ou agente: só o envio do simulado grátis.">
         {items.length === 0 ? (
-          <EmptyState icon={CheckCheck} title="Nada esperando decisão">{filter === "todos" ? "Nenhuma parada, ficha, vaga, troca, fila ou ficha do Laboratório pendente." : "Nada pendente para quem decide neste filtro."}</EmptyState>
+          <EmptyState icon={CheckCheck} title="Nada esperando decisão">{filter === "todos" ? "Nenhuma ficha, imagem, parada, vaga, troca, fila ou ficha do Laboratório pendente." : "Nada pendente para quem decide neste filtro."}</EmptyState>
         ) : (
           <table className="inbox-table">
-            <thead><tr><th scope="col">O que é</th><th scope="col">Projeto e episódio</th><th scope="col">Desde</th><th scope="col">Quem pediu</th><th scope="col">Quem decide</th><th scope="col"><span className="sr-only">Abrir</span></th></tr></thead>
-            <tbody>{items.map((item) => <tr key={item.key} data-testid="inbox-item">
-              <td><strong>{item.title}</strong>{item.detail && <p className="inbox-detail">{item.detail}</p>}</td>
-              <td>{item.project_name ?? "—"}{item.episode && <small className="inbox-episode">{item.episode}</small>}</td>
-              <td className="inbox-nowrap">{item.since ? formatDateTime(item.since) : "—"}</td>
-              <td>{item.requested_by ?? "—"}</td>
-              <td><span className={cx("inbox-decider", `inbox-decider--${item.decider}`)}>{item.decider_label}</span></td>
-              <td><NavLink to={target(item)} className="btn btn--sm" title={item.open_label}>Abrir<span className="sr-only"> {item.open_label}</span></NavLink></td>
-            </tr>)}</tbody>
+            <thead><tr><th scope="col">O que é</th><th scope="col">Projeto e episódio</th><th scope="col">Desde</th><th scope="col">Quem pediu</th><th scope="col">Quem decide</th><th scope="col"><span className="sr-only">Decidir ou abrir</span></th></tr></thead>
+            <tbody>{items.map((item) => {
+              const before = item.waits_for.map((key) => titles.get(key)).filter((title): title is string => !!title);
+              const ready = before.length === 0 && item.blockers.length === 0;
+              const why = before.length > 0 ? `Aprove antes: ${list(before)}.` : item.blockers.length > 0 ? "Falta completar a ficha (veja abaixo do nome)." : undefined;
+              return <tr key={item.key} data-testid="inbox-item" aria-busy={busy === item.key || undefined}>
+                <td>
+                  <div className="inbox-what">
+                    {item.thumbnail_asset_id ? <img className="inbox-thumb" src={urls.asset(item.thumbnail_asset_id)} alt="" width={44} height={44} loading="lazy" /> : null}
+                    <div>
+                      <strong>{item.title}</strong>
+                      {item.detail && <p className="inbox-detail">{item.detail}</p>}
+                      {before.length > 0 && <p className="inbox-order" data-testid="inbox-order">Aprove antes: {list(before)}.</p>}
+                      {item.blockers.length > 0 && <ul className="inbox-blockers" aria-label="Falta na ficha">{item.blockers.map((b) => <li key={b}>{b}</li>)}</ul>}
+                    </div>
+                  </div>
+                </td>
+                <td>{item.project_name ?? "—"}{item.episode && <small className="inbox-episode">{item.episode}</small>}</td>
+                <td className="inbox-nowrap">{item.since ? formatDateTime(item.since) : "—"}</td>
+                <td>{item.requested_by ?? "—"}</td>
+                <td><span className={cx("inbox-decider", `inbox-decider--${item.decider}`)}>{item.decider_label}</span></td>
+                <td>
+                  {item.action ? (
+                    <div className="inbox-actions">
+                      <Button size="sm" variant="approve" icon={Check} aria-label={`Aprovar ${item.title}`} disabled={busy !== null || !ready} title={why} onClick={() => void decide(item, "approved")}>
+                        Aprovar
+                      </Button>
+                      <Button size="sm" variant="ghost" icon={X} aria-label={`Recusar ${item.title}`} disabled={busy !== null} onClick={() => void decide(item, "rejected")}>
+                        Recusar
+                      </Button>
+                      {item.action.kind === "ficha_influencer" && <NavLink to={target(item)} className="btn btn--sm btn--ghost" title={`Abrir a ficha completa: ${item.title}`}>Abrir ficha</NavLink>}
+                    </div>
+                  ) : (
+                    <NavLink to={target(item)} className="btn btn--sm" title={item.open_label}>Abrir<span className="sr-only"> {item.open_label}</span></NavLink>
+                  )}
+                </td>
+              </tr>;
+            })}</tbody>
           </table>
+        )}
+      </Section>
+      <Section icon={History} title={`Aprovado hoje (${data.decided_today.length})`} hint="Tudo o que foi aprovado, recusado ou retirado hoje, aqui ou em outra tela, do mais novo para o mais antigo.">
+        {data.decided_today.length === 0 ? (
+          <p className="inbox-today-empty">Nada decidido hoje.</p>
+        ) : (
+          <ol className="inbox-today">{data.decided_today.map((entry, index) => (
+            <li key={`${entry.at}:${index}`} data-testid="decided-today" title={entry.summary}>
+              <time dateTime={entry.at} className="inbox-nowrap">{hourMinute(entry.at)}</time>
+              <span className={cx("inbox-verdict", `inbox-verdict--${entry.decision ?? "outra"}`)}>{VERDICTS[entry.decision ?? "outra"]}</span>
+              <strong>{entry.title}</strong>
+              <span className="inbox-today-meta">{entry.project_name ?? "—"} · por {entry.actor}</span>
+            </li>
+          ))}</ol>
         )}
       </Section>
       {data.notes.length > 0 && <ul className="inbox-notes">{data.notes.map((note) => <li key={note}>{note}</li>)}</ul>}

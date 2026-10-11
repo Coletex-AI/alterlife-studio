@@ -97,7 +97,7 @@ mesmo milissegundo). Pedido de aparência também exige a imagem pedida entre as
 | `fill_publication_agenda` | Fichas prontas sem vaga ganham os dias livres, 1 por dia, na hora sugerida | sim, vagas planejadas |
 | `get_tiktok_studio_fill` | O que se preenche no TikTok Studio para a vaga: arquivo congelado, descrição, rótulo de IA, data e hora, capa | não |
 | `get_continuations` | Continuar deste vídeo (F2-34): de onde cada cena continua (vídeo, instante e sha256 do quadro, candidatos e nitidez), as correntes (“continua de C01 → C02 → C03”) e as emendas na montagem com o salto medido; com `block_id`, só a cena | não |
-| `get_inbox` | Para aprovar (T38): tudo o que espera decisão, em todos os projetos — paradas da Esteira, fichas em rascunho, vagas de hoje e amanhã não agendadas, post sem URL ou sem leitura, Trocar a pessoa, Fila do Flow, fichas propostas do Laboratório — com projeto/episódio, desde quando, quem pediu e quem decide | não |
+| `get_inbox` | Para aprovar (T38, T42): tudo o que espera decisão, em todos os projetos — fichas de influencer em rascunho e as fontes da Biblioteca que apontam, paradas da Esteira, fichas de publicação em rascunho, vagas de hoje e amanhã não agendadas, post sem URL ou sem leitura, Trocar a pessoa, Fila do Flow, fichas propostas do Laboratório — com projeto/episódio, desde quando, quem pediu e quem decide; mais `decided_today` (decisões de hoje) | não |
 
 **Tempo por etapa (F2-41):** as consultas abrem SQLite com `mode=ro` e não migram nem criam registros.
 `seconds=null` significa **não medido**, não zero. As cinco parcelas são agente, espera do Flow,
@@ -152,10 +152,11 @@ Refazer exige nova intenção e nova confirmação; recuperação de recibo perd
 Studio”) é só da pessoa, assim como replanejar ou cancelar uma vaga agendada; não há ferramenta MCP para isso.
 Nada é enviado ao TikTok.
 
-**Para aprovar (T38):** `get_inbox` é só leitura. `decider` diz quem decide: `pessoa` (Coletex, decisão
+**Para aprovar (T38, T42):** `get_inbox` é só leitura. `decider` diz quem decide: `pessoa` (Coletex, decisão
 humana), `revisor` (Claude ou Coletex) ou `pessoa_ou_agente` (só o envio do simulado grátis do “Trocar a pessoa”).
 O operador usa a caixa para saber o que espera Coletex e **não insiste** nem contorna um item de `pessoa`; `open`
-indica a tela onde a decisão é tomada.
+indica a tela onde a decisão é tomada. `action` (revisão exata), `waits_for` e `blockers` servem aos botões
+Aprovar/Recusar da interface; não são convite para o agente decidir.
 
 Regras que o servidor aplica (não dependem do agente obedecer):
 
