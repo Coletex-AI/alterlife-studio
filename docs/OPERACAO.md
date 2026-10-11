@@ -876,7 +876,7 @@ Arquivos de troca em `data/alterlife/projects/<id>/influencer/trocas/<pedido>/`;
 `influencer_swap_config`, `influencer_swaps` e, desde a **0044**, `influencer_swap_segments`.
 Na pausa de gerações/gasto, use **somente simulado**: chave ou confirmação de interface não ampliam autorização.
 
-##### Flow Omni pela extensão .34 (F2-37, tela real do Edge)
+##### Flow Omni pela extensão .35 (F2-37, tela real e leitura automática do menu)
 
 - Motor **Flow · Omni 1.1 Flash** na mesma seção. Usa ficha aprovada em vigor: imagem-mestra e vistas, ordenadas.
   Prompt congelado, montado de modelo fixo baseado no teste de Jonny: identidade **e corpo** da referência,
@@ -908,11 +908,14 @@ Na pausa de gerações/gasto, use **somente simulado**: chave ou confirmação d
 - Compositor/anexos/consentimento ajustados às inspeções reais feitas **por Coletex** em 10/10, sem abrir Flow nesta entrega.
   **Menu e automação ainda não conferidos**: modelo, durações restantes/fracionárias, ×1, custo indicado,
   histórico e download. Duração ausente bloqueia; não inventa/seleciona outro tempo.
-  [Inspeção para Coletex, em cinco passos](../extensao/LEIA-ME.md#coletex-inspeção-de-edição-depois-da-revisão-de-claude-5-passos):
-  abrir painel pelo ícone (`activeTab` existente); após clicar Inspecionar, reabrir menu nos 10 s de espera.
-  Captura vinculada à aba Flow ativa, descartada se a aba/navegação mudar; erro permanece no relatório.
-  Verificação desta retomada: Flow JSDOM + HTTP/worker/FFmpeg com dados temporários, sem navegador,
-  banco real, créditos ou portas de produção. **Somente extensão .34, testes e documentação; backend/migração inalterados.**
+  [Leitura para Coletex, em cinco passos](../extensao/LEIA-ME.md#coletex-inspeção-de-edição-depois-da-revisão-de-claude-5-passos):
+  no painel, **Ler configurações do Flow (não envia)** abre gatilho/lista de modelos pelo leitor fresco
+  `AL_DIR_SETTINGS`, registra opções/papéis/estados, estrutura dos nós do custo e conclusão, e fecha com Escape.
+  JSON em `relatorio.configuracoes_flow`, no destino existente de inspeções; erro também é salvo.
+  Não escolhe opções, não aceita direitos, não toca no prompt/anexos nem envia; fila deve estar parada.
+  **Inspecionar** permanece passivo, com captura vinculada à aba Flow ativa; mudança de aba descarta o PNG.
+  Verificação da .35: simulador JSDOM e HTTP/SQLite/inspeções temporários, sem navegador, banco real ou créditos.
+  **Somente extensão .35, testes e documentação; backend/migração inalterados.**
 
 ### Área Influencers (T40)
 

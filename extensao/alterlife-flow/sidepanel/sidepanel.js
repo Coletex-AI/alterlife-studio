@@ -499,6 +499,41 @@
     }
   }
 
+  async function lerConfiguracoesFlow() {
+    const el = $("inspecao-situacao");
+    if (!estado.token || estado.ocupado || $("inspecionar").disabled) {
+      el.textContent = "Conecte ao Estúdio e pare a fila/inspeção antes de ler configurações.";
+      return;
+    }
+    const flow = await abaDoFlow();
+    if (flow.erro) { el.textContent = flow.erro; return; }
+    estado.ocupado = true;
+    $("ler-configuracoes").disabled = $("inspecionar").disabled = true;
+    try {
+      el.textContent = "Abrindo e lendo configurações/modelos; nenhuma opção será selecionada.";
+      const leitura = await naAba(flow.aba, { type: "AL_DIR_SETTINGS", fresh: true, inspect: true });
+      // Diagnóstico de falha também precisa ficar salvo: menu ausente/custo ambíguo é evidência útil.
+      const { inspecao, conta_flow, ...conclusao } = leitura;
+      const relatorio = {
+        pagina: { endereco: flow.aba.url.split(/[?#]/)[0] },
+        extensao: { versao: VERSAO, navegador: navigator.userAgent, projeto: flow.projeto },
+        configuracoes_flow: { ...(inspecao || {}), conclusao },
+        travas: ["Leitura ativa autorizada: abre somente gatilho/lista de modelos e fecha com Escape.",
+          "Nenhuma opção, aceite de direitos, prompt, anexo ou geração alterado."],
+      };
+      const salvo = await chamar("/api/ponte/inspecoes", { json: relatorio });
+      el.textContent = `Configurações salvas no Estúdio: ${salvo.report_file}. ` +
+        (leitura.ok && inspecao?.fechado ? "Menus fechados; nada enviado." : "Leitura incompleta; veja o diagnóstico salvo.");
+      registrar(el.textContent, leitura.ok && inspecao?.fechado ? "ok" : "aviso");
+    } catch (e) {
+      el.textContent = "Não consegui salvar as configurações: " + e.message;
+      registrar(el.textContent, "erro");
+    } finally {
+      estado.ocupado = false;
+      $("ler-configuracoes").disabled = $("inspecionar").disabled = false;
+    }
+  }
+
   // ── fila ────────────────────────────────────────────────────────────────────────────────────────────────
 
   function desconectar() {
@@ -1179,6 +1214,7 @@
   $("versao").textContent = "v" + VERSAO;
   $("conectar-estudio")?.addEventListener("click", () => pedirVinculo());
   $("inspecionar")?.addEventListener("click", () => inspecionar());
+  $("ler-configuracoes")?.addEventListener("click", () => lerConfiguracoesFlow());
   $("cancelar-pedido")?.addEventListener("click", () => encerrarPedido("Pedido de vínculo cancelado.", "aviso"));
   $("vincular")?.addEventListener("click", vincular);
   $("verificar-conexao")?.addEventListener("click", async () => {
