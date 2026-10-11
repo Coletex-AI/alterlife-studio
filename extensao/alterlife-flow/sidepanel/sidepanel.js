@@ -741,11 +741,12 @@
       return;
     }
     if (action.action === "send") {
+      let autorizado = false;
       try {
         const files = [];
         for (const ref of [task.source, ...task.references]) {
           const bytes = await chamar(ref.url);
-          if (await U.sha256Hex(bytes) !== ref.sha256) throw new Error("Arquivo diferente do pacote.");
+          if (await U.sha256Hex(bytes) !== ref.sha256) throw new Error(`Antes do Flow (baixar o pacote do Estúdio): ${ref.name} difere do pacote.`);
           files.push({ ...ref, dataUrl: await paraDataUrl(bytes, ref.mime) });
         }
         const prepared = await naAba(flow.aba, { type: "AL_VIDEO_PREPARE", source: files[0],
@@ -753,6 +754,7 @@
         if (!prepared.ok) throw new Error(prepared.error || "Edição não preparada.");
         const grant = await event({ state: "sending", ...prepared, flow_project: flow.projeto });
         if (!grant.ok) throw new Error(grant.message || "Estúdio recusou envio.");
+        autorizado = true;
         const sent = await naAba(flow.aba, { type: "AL_VIDEO_SEND", text: task.text,
           duration_s: task.duration_s, attached: prepared.attached, cost_credits: prepared.settings.cost_credits });
         // sending já persistido: erro/perda de resposta não abre nova autorização.
@@ -760,6 +762,9 @@
         task.baseline = prepared.baseline;
         task.attached = prepared.attached;
       } catch (e) {
+        // Antes da autorização: nada foi clicado, o Estúdio registra o passo e libera a reserva (T44). Depois dela, o
+        // Estúdio ignora o erro (o trecho continua “enviando”) e a próxima volta só procura, nunca reenvia.
+        registrar(autorizado ? `Envio incerto: ${e.message}` : `Trecho ${task.position + 1} não enviado: ${e.message}`, "erro");
         await event({ state: "error", message: e.message });
         return;
       }

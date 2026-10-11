@@ -31,6 +31,22 @@
   antigos; o aviso existente de erro de comunicação continua orientando esse passo.
 
 
+## Trocar a pessoa (Omni): subida esperada, mídia reaproveitada e passo no erro — T44 (11/10/2026)
+
+**Situação:** testado só com o Flow simulado (DOM). **Não observado no Flow real.** Integrador aumenta a versão.
+
+- **Causa do envio real que falhou (11/10, pedido `4ad545e2`):** a subida do MP4 vira uma linha “source” girando no
+  seletor; a extensão pegava essa linha antes de terminar, clicava em “Incluir no comando” ainda desligado e desistia.
+  Nada foi enviado nem gasto.
+- **Agora:** a linha só é incluída com a miniatura carregada e sem o círculo de progresso; “Incluir no comando” só é
+  clicado ligado. Espera até **5 min** por arquivo; passou disso, para e diz o motivo.
+- **Reaproveitamento:** o arquivo sobe com o começo do sha256 no nome (`source-caa313b6b0cc.mp4`). Antes de subir, a
+  extensão procura esse nome no projeto do Flow (o vídeo aparece sem `.mp4`) e, se achar, inclui a mídia que já está lá.
+  Mídias subidas antes desta versão (ex.: “source”, “1-video-danca-10s”) não têm o hash no nome e não são reaproveitadas.
+- **Erro com passo:** “Passo N de M (…)”: conferir a grade vazia, anexar o vídeo-fonte, anexar cada referência,
+  ajustar Omni 1.1 Flash/720p/duração/×1, colar o comando. O Estúdio guarda a frase, libera a reserva de créditos e
+  oferece **Tentar de novo** (mesmo pedido, um clique, só pessoa) quando a falha foi antes do clique de envio.
+
 ## Assistente TikTok Studio — F2-36
 
 **Situação:** inspeção real 2 recebida no Chrome após upload. `selectors.js` **`real-1`** usa os contêineres

@@ -8,15 +8,15 @@ import { ArrowLeft, Check, Clapperboard, Download, Megaphone, Play, RefreshCw, U
 import { useEffect, useState } from "react";
 import { api, errorMessage, urls } from "../../api/client";
 import { usd, type SwapRequest } from "../../api/swaps";
-import type { HubInfluencer, MotionView } from "../../api/types";
+import type { HubInfluencer, MotionChecks, MotionRights, MotionView } from "../../api/types";
 import { Button, Callout, EmptyState, Stepper, cx } from "../../components/ui";
 import { useFlowStatus } from "../../lib/useFlowStatus";
-import { formatSeconds } from "../../lib/time";
+import { formatSeconds, formatSecondsInput, parseTimeToUs } from "../../lib/time";
 import { useResource } from "../../lib/useResource";
 import { NavLink, paths } from "../../navigation";
-import { MotionEditor, MotionImport, MotionUsable } from "./MotionBank";
+import { MotionImport, MotionUsable } from "./MotionBank";
 import { CropVertical } from "./MotionLink";
-import { LibraryImage } from "./shared";
+import { LibraryImage, RIGHTS_OPTIONS } from "./shared";
 
 const STEPS = ["Quem", "Vídeo de movimento", "Motor e gerar"];
 /** Nome de cada motor na tela; motor novo do backend aparece com o próprio id até ganhar nome aqui. */
@@ -96,6 +96,110 @@ function engineProblem(engine: string, trimUs: number): string | null {
 function Why({ children }: { children: string }) {
   return <span className="inf-why">{children}</span>;
 }
+
+const LOOKS: { key: keyof MotionChecks; label: string }[] = [
+  { key: "full_body", label: "Aparece o corpo inteiro, da cabeça aos pés" },
+  { key: "single_person", label: "Só uma pessoa dançando" },
+  { key: "no_cuts", label: "Sem cortes no meio" },
+];
+
+/** T44: uma conferência só, na própria tela — trecho, o que se vê e direitos já preenchidos — e um clique para usar o
+ *  vídeo. Grava tudo de uma vez (as mesmas regras do banco continuam decidindo) e segue para o passo 3. */
+function MotionConfirm({ motion, problems, onConfirmed }: {
+  motion: MotionView; problems: string[]; onConfirmed: (next: MotionView) => Promise<void>;
+}) {
+  const [start, setStart] = useState(formatSecondsInput(motion.trim_start_us));
+  const [end, setEnd] = useState(formatSecondsInput(motion.trim_end_us));
+  // Não conferido ainda vem marcado: o clique em “Confere” é a conferência da pessoa.
+  const [checks, setChecks] = useState<MotionChecks>({
+    full_body: motion.checks.full_body ?? true, single_person: motion.checks.single_person ?? true, no_cuts: motion.checks.no_cuts ?? true,
+  }); // prettier-ignore
+  const [rights, setRights] = useState<MotionRights>(motion.rights);
+  const [performer, setPerformer] = useState(motion.performer);
+  const [license, setLicense] = useState(motion.rights_note);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const startUs = parseTimeToUs(start);
+  const endUs = parseTimeToUs(end);
+  const missing = startUs === null || endUs === null || endUs <= startUs ? "Diga o início e o fim do trecho em segundos (ex.: 1,5)."
+    : !checks.full_body ? "O vídeo precisa mostrar o corpo inteiro: escolha outro vídeo ou outro trecho."
+    : rights === "research_only" ? "“Só pesquisa” nunca vira vídeo: escolha outro direito ou outro vídeo."
+    : rights === "own" && !performer.trim() ? "Diga quem aparece (adulto que autorizou)."
+    : rights === "licensed" && !license.trim() ? "Diga qual é a licença."
+    : null; // prettier-ignore
+
+  async function confirm() {
+    if (missing) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const next = await api.updateInfluencerMotion(motion.id, {
+        expected_revision: motion.revision, trim_start_us: startUs!, trim_end_us: endUs!, checks, rights,
+        performer, rights_note: license, note: "Conferido no Novo vídeo (trecho, imagem e direitos de uma vez).",
+      }); // prettier-ignore
+      await onConfirmed(next);
+    } catch (failure) {
+      setError(errorMessage(failure));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="inf-fix" data-testid="video-motion-problems" aria-label="Conferir o vídeo">
+      <h3 className="guided-step__title">Confira “{motion.title}” uma vez</h3>
+      <p className="guided-step__lead">Já deixamos tudo preenchido. Olhe o trecho e, se estiver certo, clique em “Confere”.</p>
+      {motion.derived && (
+        <video className="influencer-motion__video" src={urls.motionFile(motion.id, "trecho", motion.derived.revision)} controls loop muted preload="metadata"
+          aria-label={`Trecho de ${motion.title}`} />
+      )}
+      <ol className="inf-confirm">
+        <li>
+          <strong>Trecho</strong>
+          <div className="field-row">
+            <label className="field field--narrow"><span className="field__label">Começa em (s)</span>
+              <input value={start} onChange={(e) => setStart(e.target.value)} inputMode="decimal" data-testid="confirm-start" /></label>
+            <label className="field field--narrow"><span className="field__label">Termina em (s)</span>
+              <input value={end} onChange={(e) => setEnd(e.target.value)} inputMode="decimal" data-testid="confirm-end" /></label>
+          </div>
+        </li>
+        <li>
+          <strong>O que se vê</strong>
+          {LOOKS.map((c) => (
+            <label key={c.key} className="influencer-check">
+              <input type="checkbox" checked={!!checks[c.key]} onChange={(e) => setChecks({ ...checks, [c.key]: e.target.checked })} /> {c.label}
+            </label>
+          ))}
+        </li>
+        <li>
+          <strong>Direitos</strong>
+          <div className="field-row">
+            <label className="field field--narrow"><span className="field__label">De quem é o vídeo</span>
+              <select value={rights} onChange={(e) => setRights(e.target.value as MotionRights)}>
+                {RIGHTS_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+              </select></label>
+            {rights === "own" && <label className="field"><span className="field__label">Quem aparece</span>
+              <input value={performer} maxLength={300} onChange={(e) => setPerformer(e.target.value)} /></label>}
+            {rights === "licensed" && <label className="field"><span className="field__label">Licença</span>
+              <input value={license} maxLength={1000} onChange={(e) => setLicense(e.target.value)} /></label>}
+          </div>
+        </li>
+      </ol>
+      {!motion.compat.aspect_ok && (
+        <Callout tone="warning" title={`O vídeo é ${motion.compat.aspect_label}; precisa ser em pé (9:16)`}>
+          <CropVertical motion={motion} onCropped={onConfirmed} />
+        </Callout>
+      )}
+      <div className="button-row">
+        <Button variant="primary" icon={Check} disabled={busy || !!missing} onClick={() => void confirm()} data-testid="video-motion-confirm">
+          Confere: usar este vídeo
+        </Button>
+        {missing ? <Why>{missing}</Why> : problems.length > 0 && <Why>{`Antes: ${problems[0]}`}</Why>}
+      </div>
+      {error && <Callout tone="error" title="Não deu para usar este vídeo" role="alert"><p>{error}</p></Callout>}
+    </section>
+  );
+} // prettier-ignore
 
 function Who({ items, chosen, pick }: { items: HubInfluencer[]; chosen: HubInfluencer | null; pick: (i: HubInfluencer) => void }) {
   if (items.length === 0)
@@ -282,6 +386,18 @@ export function NewInfluencerVideo({ projectId, entityId, motionId }: { projectI
       setBusy(false);
     }
   }
+  /** Falhou antes do envio ao Flow: o mesmo pedido volta à fila com um clique (mesmo valor, reserva refeita). */
+  async function retry(r: SwapRequest) {
+    setBusy(true);
+    setError(null);
+    try {
+      setRequest(await api.retryPersonSwap(r.id, amountOf(priceOf(r))));
+    } catch (failure) {
+      setError(errorMessage(failure));
+    } finally {
+      setBusy(false);
+    }
+  }
   const crumbs = (
     <nav className="crumbs" aria-label="Caminho">
       <NavLink to={paths.influencers}>Influencers</NavLink> › <span aria-current="page">Novo vídeo</span>
@@ -322,9 +438,17 @@ export function NewInfluencerVideo({ projectId, entityId, motionId }: { projectI
             {error && <Callout tone="error" title="Não foi enviado" role="alert"><p>{error}</p></Callout>}
           </section>
         ) : request.state === "failed" ? (
-          <Callout tone="error" title="O pedido falhou" role="alert">
+          <Callout tone="error" title={request.retryable ? "Não chegou a ser enviado ao Flow" : "O pedido falhou"} role="alert" testId="video-failed">
             <p>{request.error}</p>
-            <Button icon={RefreshCw} onClick={() => setRequest(null)}>Refazer como pedido novo</Button>
+            <div className="button-row">
+              {request.retryable && (
+                <Button variant="primary" icon={RefreshCw} disabled={busy} onClick={() => void retry(request)} data-testid="video-retry">
+                  {`Tentar de novo (${cost(priceOf(request))})`}
+                </Button>
+              )}
+              <Button icon={RefreshCw} onClick={() => setRequest(null)}>Refazer como pedido novo</Button>
+            </div>
+            {error && <p className="field-error">{error}</p>}
           </Callout>
         ) : (
           <Review request={request} motion={picked} onRedo={() => { setRequest(null); setStep(2); }}
@@ -405,19 +529,18 @@ export function NewInfluencerVideo({ projectId, entityId, motionId }: { projectI
                 }} />
               )}
               {picked && problems.length > 0 && (
-                <div className="inf-fix" data-testid="video-motion-problems">
-                  <Callout tone="warning" title={`“${picked.title}” ainda não pode virar vídeo`}>
-                    <ul>{problems.map((p) => <li key={p}>{p}</li>)}</ul>
-                    <p>Ajuste aqui mesmo: trecho, conferência visual e direitos{picked.compat.aspect_ok ? "" : "; vídeo deitado vira 9:16 pelo centro"}.</p>
-                    <CropVertical motion={picked} onCropped={async (made) => { await hub.reload(); setMotion(made.id); }} />
-                  </Callout>
-                  <MotionEditor key={`${picked.id}:${picked.revision}`} motion={picked} onSaved={() => void hub.reload()} />
-                </div>
+                <MotionConfirm key={`${picked.id}:${picked.revision}`} motion={picked} problems={problems} onConfirmed={async (next) => {
+                  await hub.reload();
+                  setMotion(next.id);
+                  if (next.compat.usable && motionProblems(next).length === 0) setStep(2);
+                }} />
               )}
               <div className="button-row">
                 <Button icon={ArrowLeft} onClick={() => setStep(0)}>Voltar</Button>
-                <Button variant="primary" disabled={!picked || problems.length > 0} onClick={() => setStep(2)} data-testid="video-next-2">Continuar</Button>
-                {!picked ? <Why>Escolha um vídeo do banco ou suba um.</Why> : problems.length > 0 ? <Why>{`Falta: ${problems[0]}`}</Why> : null}
+                {!(picked && problems.length > 0) && (
+                  <Button variant="primary" disabled={!picked} onClick={() => setStep(2)} data-testid="video-next-2">Continuar</Button>
+                )}
+                {!picked && <Why>Escolha um vídeo do banco ou suba um.</Why>}
               </div>
             </section>
           )}

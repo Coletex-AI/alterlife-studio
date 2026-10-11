@@ -94,9 +94,13 @@ test('clique sem recibo não permite segunda tentativa mesmo com prompt intacto'
   } finally { s.dom.window.close(); }
 });
 
-test('duração indisponível não é substituída por 10 s e não gera', async () => {
+test('duração indisponível não é substituída por 10 s e não gera; o erro diz o passo', async () => {
   const s = surface();
-  try { assert.equal((await s.message({ ...packet(), duration_s: 9 })).ok, false); assert.equal(s.generated.length, 0); assert.equal(s.uploads.length, 3); }
+  try {
+    const prepared = await s.message({ ...packet(), duration_s: 9 });
+    assert.equal(prepared.ok, false); assert.match(prepared.error, /^Passo 5 de 6 \(ajustar Omni 1\.1 Flash/);
+    assert.equal(s.generated.length, 0); assert.equal(s.uploads.length, 3);
+  }
   finally { s.dom.window.close(); }
 });
 
@@ -105,8 +109,34 @@ test('comando preexistente é preservado, sem subir mídia ou gerar', async () =
   try {
     const ed = s.dom.window.document.querySelector('.ProseMirror'); ed.textContent = 'Comando de Coletex';
     const before = s.dom.window.document.body.innerHTML;
-    assert.equal((await s.message(packet())).ok, false);
+    const prepared = await s.message(packet());
+    assert.equal(prepared.ok, false); assert.match(prepared.error, /^Passo 1 de 6 \(conferir a grade vazia\): abra a grade vazia/);
     assert.equal(s.dom.window.document.body.innerHTML, before); assert.equal(s.uploads.length, 0); assert.equal(s.generated.length, 0);
+  } finally { s.dom.window.close(); }
+});
+
+// T44, envio real de 11/10/2026: a subida do vídeo virou a linha “source” girando no seletor; a extensão escolhia a linha
+// ainda girando, clicava em “Incluir no comando” desligado e desistia. Aqui a subida do vídeo dura 4 s.
+test('subida lenta no seletor: espera a linha terminar e só então inclui; vídeo aparece sem a extensão', async () => {
+  const s = surface({ pickerRows: true, uploadMs: { video: 4000, image: 300 } });
+  try {
+    const prepared = await s.message(packet());
+    assert.equal(prepared.ok, true, prepared.error);
+    assert.deepEqual(s.uploads.map(u => u.name), ['source.mp4', 'sheet.png', 'continuity.png']);
+    assert.deepEqual(Array.from(prepared.attached, a => [a.kind, a.como]), [['video', 'enviada'], ['image', 'enviada'], ['image', 'enviada']]);
+    assert.equal((await s.message(send(prepared))).ok, true); assert.equal(s.generated.length, 1);
+  } finally { s.dom.window.close(); }
+});
+
+test('mídia já no projeto do Flow com o mesmo nome (hash no nome) é reaproveitada, sem nova subida', async () => {
+  const named = () => ({ ...packet(), source: { ...packet().source, name: 'source-caa313b6b0cc.mp4' } });
+  const s = surface({ pickerRows: true, library: [{ title: 'source-caa313b6b0cc', type: 'video' }, { title: 'source', type: 'video' }] });
+  try {
+    const prepared = await s.message(named());
+    assert.equal(prepared.ok, true, prepared.error);
+    assert.deepEqual(s.uploads.map(u => u.name), ['sheet.png', 'continuity.png']);
+    assert.deepEqual(Array.from(prepared.attached, a => a.como), ['reaproveitada', 'enviada', 'enviada']);
+    assert.ok(s.rowClicks.includes('source-caa313b6b0cc') && !s.rowClicks.includes('source'));
   } finally { s.dom.window.close(); }
 });
 

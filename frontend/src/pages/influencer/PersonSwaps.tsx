@@ -56,6 +56,8 @@ function ResultCard({ request: r, act, busy, redo }: {
       <Button disabled={busy || !note.trim()} onClick={() => act(() => api.reviewPersonSwap(r.id, "approved", note))}>Aprovar candidato</Button>{" "}
       <Button disabled={busy || !note.trim()} onClick={() => act(async () => { await api.reviewPersonSwap(r.id, "redo", note); redo(r); })}>Refazer</Button>
     </>}
+    {r.state === "failed" && r.retryable && <Button variant="primary" disabled={busy}
+      onClick={() => act(() => api.retryPersonSwap(r.id, String(r.estimate_credits)))}>{`Tentar de novo (${r.estimate_credits} créditos)`}</Button>}{" "}
     {r.state === "failed" && <Button disabled={busy} onClick={() => redo(r)}>Refazer como nova intenção</Button>}
   </article>;
 }

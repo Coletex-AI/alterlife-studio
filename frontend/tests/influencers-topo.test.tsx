@@ -56,7 +56,7 @@ const hubOf = (extra: Partial<InfluencerHub> = {}): InfluencerHub => ({
 
 const swap = (extra: Partial<SwapRequest> = {}): SwapRequest => ({
   id: "req", post_id: "post", engine: "simulado", estimate_cents: 0, reserved_cents: 0, estimate_credits: 0, reserved_credits: 0,
-  request_ceiling: null, flow_stage: null,
+  request_ceiling: null, flow_stage: null, retryable: false,
   segments: [], seams_us: [], state: "awaiting_confirmation",
   state_label: "aguardando confirmação", error: null, review: "candidate", author: "Coletex", confirmed_by: null, reviewed_by: null,
   sent_kind: null, intent: { id: "req", post_id: "post", motion_id: "m-1", motion_revision: 1, people: [], engine: "simulado",
@@ -127,15 +127,41 @@ describe("Novo vídeo em 3 passos", () => {
     return user;
   }
 
-  it("vídeo impedido diz o porquê e oferece o ajuste no lugar; “só pesquisa” nunca segue", async () => {
+  it("vídeo impedido diz o porquê na própria conferência; “só pesquisa” nunca segue", async () => {
     vi.spyOn(api, "influencerHub").mockResolvedValue(hubOf({ motions: [motion({ rights: "research_only", rights_label: "só pesquisa",
       compat: { ...motion().compat, usable: false, blockers: ["Só pesquisa: nunca vai para um post."] } })] })); // prettier-ignore
+    const save = vi.spyOn(api, "updateInfluencerMotion");
     renderApp(<NewInfluencerVideo projectId={P} entityId={J} />);
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: /Dança dos ombros/ }));
-    expect(screen.getByTestId("video-next-2")).toBeDisabled();
+    expect(screen.queryByTestId("video-next-2")).not.toBeInTheDocument();
     expect(screen.getByTestId("video-motion-problems")).toHaveTextContent("“Só pesquisa” nunca vira vídeo");
-    expect(screen.getByTestId("motion-editor")).toBeInTheDocument();
+    expect(screen.getByTestId("video-motion-confirm")).toBeDisabled();
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it("T44: vídeo ainda não conferido abre uma conferência única já preenchida; um clique grava tudo e vai ao passo 3", async () => {
+    const unchecked = motion({ rights: "licensed", rights_label: "licenciado", rights_note: "Licença Pexels", performer: "",
+      checks: { full_body: null, single_person: null, no_cuts: null },
+      compat: { ...motion().compat, usable: false, blockers: ["Confira se o corpo inteiro aparece no trecho (cabeça aos pés)."] } }); // prettier-ignore
+    const confirmed = motion({ rights: "licensed", rights_label: "licenciado", rights_note: "Licença Pexels", performer: "", revision: 2 });
+    vi.spyOn(api, "influencerHub").mockResolvedValueOnce(hubOf({ motions: [unchecked] })).mockResolvedValue(hubOf({ motions: [confirmed] }));
+    vi.spyOn(api, "personSwaps").mockResolvedValue(FLOW_ENGINES);
+    const save = vi.spyOn(api, "updateInfluencerMotion").mockResolvedValue(confirmed);
+    renderApp(<NewInfluencerVideo projectId={P} entityId={J} />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: /Dança dos ombros/ }));
+    const box = screen.getByTestId("video-motion-problems");
+    for (const label of ["Aparece o corpo inteiro, da cabeça aos pés", "Só uma pessoa dançando", "Sem cortes no meio"]) {
+      expect(within(box).getByRole("checkbox", { name: label })).toBeChecked();
+    }
+    expect(within(box).getByRole("combobox")).toHaveValue("licensed");
+    expect(within(box).getByDisplayValue("Licença Pexels")).toBeInTheDocument();
+    await user.click(within(box).getByTestId("video-motion-confirm"));
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(save.mock.calls[0]![1]).toMatchObject({ expected_revision: 1, trim_start_us: 0, trim_end_us: 6_000_000, rights: "licensed",
+      rights_note: "Licença Pexels", checks: { full_body: true, single_person: true, no_cuts: true } }); // prettier-ignore
+    expect(await screen.findByTestId("video-engines")).toBeInTheDocument();
   });
 
   it("motores vêm do backend (um novo aparece sozinho); desligado e trecho fora da faixa dizem o porquê; grátis gera e envia", async () => {
@@ -230,6 +256,27 @@ describe("Novo vídeo em 3 passos", () => {
     expect(within(card).getByRole("link", { name: "Ver os detalhes em Trocar a pessoa" })).toHaveAttribute("href", paths.influencer(P));
     await user.click(within(card).getByTestId("video-confirm-send"));
     expect(send).toHaveBeenLastCalledWith("req", "40", true);
+    expect(await screen.findByTestId("video-track")).toBeInTheDocument();
+  });
+
+  it("T44: falhou antes do envio ao Flow: mostra o passo e “Tentar de novo” reenvia o mesmo pedido com um clique", async () => {
+    vi.spyOn(api, "personSwapQuote").mockResolvedValue(flowQuote());
+    vi.spyOn(api, "createInfluencerVideo").mockResolvedValue(flowSwap());
+    const step = "Falhou antes do envio ao Flow; nenhum crédito gasto e a reserva foi liberada. Passo 2 de 4 (anexar o vídeo-fonte source-caa313b6b0cc.mp4): …";
+    vi.spyOn(api, "sendPersonSwap").mockResolvedValue(flowSwap({ state: "failed", state_label: "falhou", error: step, retryable: true, confirmed_by: "Coletex" }));
+    const queued = flowSwap({ state: "sent", state_label: "enviado", flow_stage: "queued", confirmed_by: "Coletex", reserved_credits: 20 });
+    const retry = vi.spyOn(api, "retryPersonSwap").mockResolvedValue(queued);
+    vi.spyOn(api, "personSwap").mockResolvedValue(queued);
+    vi.spyOn(api, "bridgeStatus").mockResolvedValue(bridge(true));
+    const user = await toStep3(hubOf(), FLOW_ENGINES);
+    await user.type(await screen.findByTestId("video-replace"), "a pessoa");
+    await user.click(screen.getByRole("radio", { name: /Flow Omni/ }));
+    await waitFor(() => expect(screen.getByTestId("video-generate")).toBeEnabled());
+    await user.click(screen.getByTestId("video-generate"));
+    const failed = await screen.findByTestId("video-failed");
+    expect(failed).toHaveTextContent("Passo 2 de 4 (anexar o vídeo-fonte");
+    await user.click(within(failed).getByTestId("video-retry"));
+    expect(retry).toHaveBeenCalledWith("req", "20");
     expect(await screen.findByTestId("video-track")).toBeInTheDocument();
   });
 
