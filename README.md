@@ -4,8 +4,14 @@
 de um roteiro próprio. Você dirige, revisa e aprova; o estúdio guarda tudo com histórico. (Os nomes internos — pasta
 `alterlife-studio`, pacote `alterlife`, `alterlife.toml` — continuam os mesmos.)
 
-**Instalar num computador novo:** [`docs/INSTALACAO.md`](docs/INSTALACAO.md) (perfil completo e perfil básico de
-diagnóstico, dependências, TVideo, vTower e extensão).
+**Instalar num computador novo:** [`docs/INSTALACAO.md`](docs/INSTALACAO.md) (perfil completo, dependências,
+TVideo, vTower e extensão). Para clone vazio sem inicializador/serviços de produção, use
+[instalação manual isolada, §4.1](docs/INSTALACAO.md#41-instalação-manual-isolada-sem-startps1).
+O [passo a passo de cinco linhas do GitHub privado](docs/INSTALACAO-GITHUB-PRIVADO.md) fica com o dono:
+destino, publicação e contas não foram criados nem certificados nesta entrega.
+
+**Método e skills do executor (P63):** [inventário INT9/INT10 e limites](docs/metodo-execucao-e-skills/AUDITORIA-INT9-INT10.md).
+Propostas não são aprovações; skills em disco não comprovam executor externo instalado.
 
 **Etapa atual: 6 entregue na nuvem — montagem (linha do tempo com o áudio original inteiro, prévia MP4 e pacote
 para montar no CapCut à mão). A etapa 5 trouxe o Flow assistido (pacote com os prompts aprovados e revisão dos

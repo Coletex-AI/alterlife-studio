@@ -7,10 +7,14 @@ Direção de Coletex em 05/10/2026 (`entrega-claude/PLANO-METODO-SKILLS-E-EXECUT
 
 Por enquanto, Claude continua conduzindo a pesquisa, o roteiro e a implementação.
 
-**Estado:**
-- registro iniciado;
-- **nenhuma skill criada, instalada ou validada**;
-- galeria na interface: etapa futura, sem implementação.
+**Estado em 11/10/2026 (P63, base INT10 `b078dea`):**
+- registros históricos preservados;
+- 12 skills externas inventariadas em [AUDITORIA-INT9-INT10.md](AUDITORIA-INT9-INT10.md), com trechos obsoletos marcados;
+- quatro skills do executor versionadas nesta pasta: [pedidos](skills/atender-pedidos/SKILL.md),
+  [ficha](skills/ficha-influencer-automatica/SKILL.md), [troca Flow](skills/trocar-pessoa-flow/SKILL.md) e
+  [atualizador](skills/atualizar-estudio/SKILL.md);
+- galeria na interface e instalação/avaliação ampla no Antigravity **não comprovadas**; não confundir
+  instrução entregue com executor certificado. A auditoria propõe encerramento explícito desse limite.
 
 “Treinamento” aqui quer dizer instruções, exemplos, exercícios e revisão dos resultados. Não é ajuste de pesos do
 modelo. Ter uma skill não prova qualidade e não concede ferramenta nem autorização.
@@ -21,8 +25,9 @@ modelo. Ter uma skill não prova qualidade e não concede ferramenta nem autoriz
 |---|---|
 | `docs/metodo-execucao-e-skills/` (esta pasta, versionada no repositório) | Registros por projeto, exercícios e procedimentos candidatos, em texto |
 | `pesquisa/` (pasta de trabalho **fora** do repositório, sem versão) | Artefatos pesados: cópias de dados, capturas, scripts de ensaio, transcrições. Os registros apontam para ela pelo caminho, sem copiar |
-| `skills/dramatika/<nome>/SKILL.md` (futuro, na raiz do repositório) | Fonte canônica de cada skill validada, com só as referências, exemplos e scripts necessários. **Não criado** |
-| Instalação no Antigravity (futuro) | Adaptador separado do método. Antes, conferir o mecanismo e o formato que o Antigravity realmente suporta, sem presumir que as pastas do Codex ou do Claude Code servem |
+| `estudio/skills-dramatika/<nome>/SKILL.md` (fora do Git do app) | Coleção compartilhada existente; preservada em leitura nesta rodada, com inventário e obsolescências na auditoria |
+| `docs/metodo-execucao-e-skills/skills/<nome>/SKILL.md` | Fonte versionada das quatro skills do executor entregues em P63; não instala automaticamente no cliente |
+| Instalação no Antigravity (não comprovada) | Adaptador separado do método; não presumir formato suportado nem instalação porque o arquivo existe |
 
 **Por que aqui, e não em `pesquisa/metodo-execucao-e-skills/`:** o plano de 05/10 pedia a pasta central “no
 repositório”. A `pesquisa/` de hoje fica fora do Git, e o registro precisa de histórico de versões para comparar
