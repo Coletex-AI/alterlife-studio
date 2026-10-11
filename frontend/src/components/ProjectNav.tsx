@@ -1,6 +1,6 @@
-// Navegação entre as páginas de um projeto: Estúdio (revisar o vídeo), Biblioteca, Prompts, Análise e Produção.
-// Os contadores vêm do resumo leve da adaptação; o nome do projeto continua visível em todas.
-import { BookOpenText, ChevronRight, Clapperboard, Factory, FileText, Library, ListChecks, LoaderCircle, RotateCcw, Rows3, ScanSearch, Send, Sparkles, SquarePlay, UserRoundCheck, type LucideIcon } from "lucide-react";
+// Etapas do episódio autoral e revisão do vídeo; ferramentas secundárias ficam recolhidas.
+// Os contadores vêm do resumo leve da adaptação.
+import { BookOpenText, ChevronRight, Clapperboard, Factory, FileText, Library, ListChecks, LoaderCircle, RotateCcw, Rows3, ScanSearch, Send, Sparkles, SquarePlay, type LucideIcon } from "lucide-react";
 import type { AdaptationOverview } from "../api/types";
 import { NavLink, paths, type ProjectArea } from "../navigation";
 import { cx } from "./ui";
@@ -8,6 +8,7 @@ import { cx } from "./ui";
 interface Props {
   projectId: string;
   area: ProjectArea;
+  authored: boolean;
   /** Cena escolhida: passa entre Estúdio e Prompts. */
   blockId?: string | null;
   overview?: AdaptationOverview | null;
@@ -29,16 +30,16 @@ interface Item {
   attention?: number;
 }
 
-export function ProjectNav({ projectId, area, blockId, overview, analysis }: Props) {
+export function ProjectNav({ projectId, area, authored, blockId, overview, analysis }: Props) {
   const items: Item[] = [
     { area: "estudio", label: "Estúdio", hint: "revisar o vídeo, os blocos e as falas", Icon: Clapperboard, to: paths.project(projectId, blockId) },
     { area: "esteira", label: "Esteira", hint: "cada cena da leitura ao pacote: o que trava e o próximo passo", Icon: ListChecks, to: paths.pipeline(projectId) },
     { area: "roteiro", label: "Roteiro", hint: "visão geral do roteiro: todas as cenas, a situação de cada uma e o que falta", Icon: Rows3, to: paths.script(projectId) },
-    { area: "cena", label: "Cena", hint: "uma cena por vez: roteiro de produção, elenco, referências, falas e o próximo passo", Icon: SquarePlay, to: paths.scene(projectId, blockId) },
+    { area: "cena", label: "Cenas", hint: "uma cena por vez: roteiro de produção, elenco, referências, falas e o próximo passo", Icon: SquarePlay, to: paths.scene(projectId, blockId) },
     { area: "historia", label: "História", hint: "a leitura do vídeo: contexto e o que acontece em cada bloco", Icon: BookOpenText, to: paths.story(projectId) },
     {
       area: "biblioteca",
-      label: "Biblioteca",
+      label: authored ? "Elenco e cenários" : "Biblioteca",
       hint: "personagens, cenários e objetos",
       Icon: Library,
       to: paths.library(projectId),
@@ -66,7 +67,7 @@ export function ProjectNav({ projectId, area, blockId, overview, analysis }: Pro
     },
     {
       area: "producao",
-      label: "Produção",
+      label: authored ? "Montagem" : "Produção",
       hint: "pacote para gerar no Flow, resultados para revisar e montagem",
       Icon: Factory,
       to: paths.production(projectId),
@@ -79,13 +80,6 @@ export function ProjectNav({ projectId, area, blockId, overview, analysis }: Pro
       to: paths.queue(projectId),
     },
     {
-      area: "influencer",
-      label: "Influencer",
-      hint: "fichas dos influencers, banco de movimentos e rascunhos de post (nada é enviado)",
-      Icon: UserRoundCheck,
-      to: paths.influencer(projectId),
-    },
-    {
       area: "publicacao",
       label: "Publicação",
       hint: "fila de episódios, legenda, arquivo e números manuais (nenhum envio)",
@@ -93,14 +87,33 @@ export function ProjectNav({ projectId, area, blockId, overview, analysis }: Pro
       to: paths.projectPublication(projectId),
     },
   ];
+  const primaryAreas: ProjectArea[] = authored
+    ? ["roteiro", "biblioteca", "cena", "producao", "publicacao"]
+    : ["estudio", "historia", "analise"];
+  const primary = primaryAreas.map((key) => items.find((item) => item.area === key)!);
+  const technical = authored
+    ? ["esteira", "prompts", "analise", "fila", "historia"].map((key) => items.find((item) => item.area === key)!)
+    : items.filter((item) => !primaryAreas.includes(item.area));
+  const renderLink = (item: Item) => (
+    <ProjectNavLink key={item.area} item={item} current={item.area === area} />
+  );
   return (
     <nav className="project-nav" aria-label="Páginas do projeto">
-      {items.map((item) => (
+      <div className="project-nav__primary">{primary.map(renderLink)}</div>
+      <details key={`${projectId}:${area}`} className="project-nav__technical" open={technical.some((item) => item.area === area)}>
+        <summary>Ferramentas técnicas</summary>
+        <div className="project-nav__tools">{technical.map(renderLink)}</div>
+      </details>
+    </nav>
+  );
+}
+
+function ProjectNavLink({ item, current }: { item: Item; current: boolean }) {
+  return (
         <NavLink
-          key={item.area}
           to={item.to}
-          className={cx("project-nav__link", item.area === area && "is-current")}
-          current={item.area === area}
+          className={cx("project-nav__link", current && "is-current")}
+          current={current}
           title={`${item.label}: ${item.hint}`}
         >
           <item.Icon aria-hidden="true" size={16} strokeWidth={2} />
@@ -137,18 +150,16 @@ export function ProjectNav({ projectId, area, blockId, overview, analysis }: Pro
             )
           )}
         </NavLink>
-      ))}
-    </nav>
   );
 }
 
-/** Caminho "Projetos › projeto › página" das páginas Biblioteca e Prompts. */
-export function ProjectCrumbs({ projectId, name, page, pageTo, current }: { projectId: string; name: string; page: string; pageTo?: string; current?: string }) {
+/** Caminho de volta ao projeto: autoral entra no Roteiro; vídeo entra no Estúdio. */
+export function ProjectCrumbs({ projectId, authored, name, page, pageTo, current }: { projectId: string; authored: boolean; name: string; page: string; pageTo?: string; current?: string }) {
   return (
     <nav className="crumbs" aria-label="Você está em">
-      <NavLink to={paths.projects}>Projetos</NavLink>
+      <NavLink to={paths.series}>Séries</NavLink>
       <ChevronRight aria-hidden="true" size={14} strokeWidth={2} />
-      <NavLink to={paths.project(projectId)}>{name}</NavLink>
+      <NavLink to={authored ? paths.script(projectId) : paths.project(projectId)}>{name}</NavLink>
       <ChevronRight aria-hidden="true" size={14} strokeWidth={2} />
       {current ? (
         <>

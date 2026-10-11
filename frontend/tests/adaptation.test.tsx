@@ -125,6 +125,7 @@ describe("páginas do projeto: endereços", () => {
     renderApp(<Workbench projectId={PROJECT} initialBlockId="b2" />);
     const nav = await screen.findByRole("navigation", { name: "Páginas do projeto" });
     expect(within(nav).getByRole("link", { name: /^Estúdio/ })).toHaveAttribute("aria-current", "page");
+    await userEvent.setup().click(within(nav).getByText("Ferramentas técnicas"));
     expect(await within(nav).findByRole("link", { name: "Biblioteca 1 pendente" })).toHaveAttribute("href", `#/projeto/${PROJECT}/biblioteca`);
     // A cena aberta passa para os Prompts.
     expect(within(nav).getByRole("link", { name: /^Prompts/ })).toHaveAttribute("href", `#/projeto/${PROJECT}/prompts/b2`);

@@ -5,6 +5,7 @@ import { api, errorMessage } from "../../api/client";
 import { ProjectCrumbs, ProjectNav } from "../../components/ProjectNav";
 import { Button, Callout, EmptyState, Section, cx } from "../../components/ui";
 import { useResource } from "../../lib/useResource";
+import { isAuthoredProject } from "../../lib/nextStep";
 import { NavLink, paths, useNavigation } from "../../navigation";
 import { InfluencerProfile } from "./InfluencerProfile";
 import { MotionBank } from "./MotionBank";
@@ -17,6 +18,7 @@ export function InfluencerPage({ projectId, entityId }: { projectId: string; ent
   const list = useResource(() => api.influencers(projectId), `${projectId}:influencers:${entityId ?? ""}`);
   const motions = useResource(() => api.influencerMotions(projectId), `${projectId}:influencer-motions`);
   const posts = useResource(() => api.influencerPosts(projectId), `${projectId}:influencer-posts`);
+  const workspace = useResource(() => api.getProject(projectId), `${projectId}:influencer-workspace`);
   const [candidate, setCandidate] = useState("");
 
   if (!list.data) {
@@ -40,6 +42,7 @@ export function InfluencerPage({ projectId, entityId }: { projectId: string; ent
     <div className="page page--library influencer-page">
       <ProjectCrumbs
         projectId={projectId}
+        authored={workspace.data ? isAuthoredProject(workspace.data.project) : false}
         name={view.project_name}
         page="Influencer"
         pageTo={paths.influencer(projectId)}
@@ -58,7 +61,7 @@ export function InfluencerPage({ projectId, entityId }: { projectId: string; ent
           {motions.data?.length === 1 ? "" : "s"} · {posts.data?.length ?? "…"} rascunho{posts.data?.length === 1 ? "" : "s"}
         </p>
       </header>
-      <ProjectNav projectId={projectId} area="influencer" />
+      {workspace.data && <ProjectNav projectId={projectId} area="influencer" authored={isAuthoredProject(workspace.data.project)} />}
 
       {entityId ? (
         <InfluencerProfile key={entityId} projectId={projectId} entityId={entityId} />

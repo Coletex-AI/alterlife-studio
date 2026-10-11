@@ -296,6 +296,29 @@ a.flow-status:hover {
 }
 
 /* ------------------------------------------------------------ projetos */
+.project-groups {
+  display: grid;
+  gap: var(--space-6);
+}
+.project-group > h2,
+.project-group > summary {
+  margin: 0 0 var(--space-3);
+  font-size: var(--text-lg);
+  font-weight: 650;
+}
+.project-group__count {
+  margin-left: var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  font-weight: 400;
+}
+.project-group--trials {
+  border-top: 1px solid var(--border);
+  padding-top: var(--space-4);
+}
+.project-group--trials > summary {
+  cursor: pointer;
+}
 .project-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 500px), 1fr));

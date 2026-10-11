@@ -7,8 +7,15 @@ export interface NextStep {
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
+export function isAuthoredProject(project: ProjectSummary): boolean {
+  return project.origin_kind ? project.origin_kind !== "video" : !project.has_media;
+}
+
 /** O que falta fazer no projeto, na ordem do fluxo de revisão. */
 export function nextStep(project: ProjectSummary): NextStep {
+  if (isAuthoredProject(project)) {
+    return { text: project.block_count === 0 ? "Escrever o roteiro" : "Continuar o roteiro e as cenas", done: false };
+  }
   if (!project.has_media && project.block_count === 0) {
     return { text: "Importar um pacote neste projeto", done: false };
   }

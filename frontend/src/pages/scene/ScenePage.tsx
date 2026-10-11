@@ -272,7 +272,7 @@ export function ScenePage({ projectId, blockId }: { projectId: string; blockId?:
   return (
     <MutationGuardContext.Provider value={guard}>
     <div className="page ws scene-page">
-      <ProjectCrumbs projectId={projectId} name={ws.data.project.name} page="Roteiro" pageTo={paths.script(projectId)} current={`Cena ${pad(scene.position)}`} />
+      <ProjectCrumbs projectId={projectId} authored={authored} name={ws.data.project.name} page="Roteiro" pageTo={paths.script(projectId)} current={`Cena ${pad(scene.position)}`} />
       <header className="ws-header">
         <div style={{ minWidth: 0 }}>
           <p className="ws-header__eyebrow">
@@ -310,7 +310,7 @@ export function ScenePage({ projectId, blockId }: { projectId: string; blockId?:
           </button>
         </nav>
       </header>
-      <ProjectNav projectId={projectId} area="cena" blockId={scene.block_id} />
+      <ProjectNav projectId={projectId} area="cena" authored={authored} blockId={scene.block_id} />
       {principalFailure ? (
         <Callout tone="warning" testId="scene-stale-error" title="Dados desatualizados: não foi possível atualizar a cena." role="alert">
           <p>{errorMessage(principalFailure)} O que aparece é a revisão anterior; as ações ficam indisponíveis até atualizar.</p>

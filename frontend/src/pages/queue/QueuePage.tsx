@@ -12,6 +12,7 @@ import { Callout } from "../../components/ui";
 import { queueOpen, useFlowStatus } from "../../lib/useFlowStatus";
 import { formatDateTime } from "../../lib/time";
 import { useResource } from "../../lib/useResource";
+import { isAuthoredProject } from "../../lib/nextStep";
 import { NavLink, paths } from "../../navigation";
 import { AssetQueuePanel } from "../library/AssetQueuePanel";
 
@@ -60,7 +61,7 @@ export function QueuePage({ projectId, packId, itemCodes }: { projectId: string;
   const chosenPack = packId ? [...(exports.data ?? []), ...(sceneExports.data ?? [])].find((e) => e.id === packId) : null;
   return (
     <div className="page queue-page">
-      <ProjectCrumbs projectId={projectId} name={workspace.data.project.name} page="Fila do Flow" />
+      <ProjectCrumbs projectId={projectId} authored={isAuthoredProject(workspace.data.project)} name={workspace.data.project.name} page="Fila do Flow" />
       <header className="page-header">
         <div>
           <h1>Fila do Flow</h1>
@@ -72,7 +73,7 @@ export function QueuePage({ projectId, packId, itemCodes }: { projectId: string;
           </p>
         </div>
       </header>
-      <ProjectNav projectId={projectId} area="fila" />
+      <ProjectNav projectId={projectId} area="fila" authored={isAuthoredProject(workspace.data.project)} />
       <FlowConnection bridge={status.bridge} onChanged={() => void status.reload()} />
       <FlowTurnPanel projectId={projectId} onChanged={() => void status.reload()} />
       {chosenPack && queueOpen(current) && current!.export_id !== chosenPack.id && (

@@ -11,6 +11,7 @@ import { Button, Callout, cx } from "../../components/ui";
 import { useDirtySet } from "../../lib/dirty";
 import { ENTITY_KIND_ORDER, ENTITY_KINDS } from "../../lib/labels";
 import { useResource } from "../../lib/useResource";
+import { isAuthoredProject } from "../../lib/nextStep";
 import { NavLink, paths, useLeaveGuard, useNavigation, type EntityKindParam, type LibraryStep } from "../../navigation";
 import { AssetPackSection } from "./AssetPackSection";
 import { EntityFlow } from "./EntityFlow";
@@ -67,12 +68,13 @@ export function LibraryPage({ projectId, entityId, newKind, step, backBlockId }:
       <header className="project-head">
         <ProjectCrumbs
           projectId={projectId}
+          authored={isAuthoredProject(ws.project)}
           name={ws.project.name}
           page="Biblioteca"
           pageTo={paths.library(projectId)}
           current={flowOpen ? (entity?.name ?? (newKind ? newTitle(newKind) : "Item")) : undefined}
         />
-        <ProjectNav projectId={projectId} area="biblioteca" overview={overview.data} />
+        <ProjectNav projectId={projectId} area="biblioteca" authored={isAuthoredProject(ws.project)} overview={overview.data} />
       </header>
 
       {backBlockId && (

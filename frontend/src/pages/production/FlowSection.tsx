@@ -216,6 +216,8 @@ export function FlowExportSection({ projectId, exports, onCreated }: { projectId
                   tudo foi para o pacote novo). Fica só no histórico.
                 </p>
               )}
+              <details className="work-fold" open={!item.superseded_by}>
+                <summary>{item.items.length} item(ns) do pacote</summary>
               <ul className="small flow-export__items">
                 {item.items.map((i) => (
                   <li key={i.code}>
@@ -281,6 +283,7 @@ export function FlowExportSection({ projectId, exports, onCreated }: { projectId
                   </ul>
                 </details>
               )}
+              </details>
             </li>
           ))}
         </ul>
@@ -295,9 +298,10 @@ interface ResultsProps {
   exports: FlowExport[];
   results: Resource<GenerationResult[]>;
   onChanged: () => void;
+  completedSceneIds?: ReadonlySet<string>;
 }
 
-export function FlowResultsSection({ projectId, workspace, exports, results, onChanged }: ResultsProps) {
+export function FlowResultsSection({ projectId, workspace, exports, results, onChanged, completedSceneIds }: ResultsProps) {
   const notify = useToast();
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
@@ -332,6 +336,38 @@ export function FlowResultsSection({ projectId, workspace, exports, results, onC
   const blockOrder = workspace.blocks.map((b) => b.id).filter((id) => groups.has(id));
   const orphanBlocks = [...groups.keys()].filter((k) => k && !blockOrder.includes(k));
   const ordered = [...(groups.has("") ? [""] : []), ...blockOrder, ...orphanBlocks];
+  const renderGroup = (key: string) => {
+    const items = groups.get(key) ?? [];
+    const live = items.filter((r) => r.status === "needs_review" || r.status === "approved");
+    const history = items.filter((result) => result.status === "rejected" || result.status === "superseded");
+    const renderResult = (result: GenerationResult) => (
+      <ResultCard key={`${result.id}:${result.revision}:${result.stale}`} result={result} exports={exports} onChanged={onChanged} />
+    );
+    const block = workspace.blocks.find((b) => b.id === key);
+    return (
+      <section key={key || "sem-item"} className="result-group" aria-label={block ? `Bloco ${block.position}` : "Sem item"} data-testid="result-group">
+        <h4 className="subhead">
+          {key === "" ? "Sem item: escolha a qual bloco cada arquivo pertence" : block ? `Bloco ${String(block.position).padStart(2, "0")} · ${block.title}` : "Bloco que não existe mais"}
+        </h4>
+        {key !== "" && live.length > 1 && (
+          <Callout tone="warning">
+            <p>Há {live.length} arquivos para este bloco. Escolha qual aprovar; os outros podem ser rejeitados e continuam na lista.</p>
+          </Callout>
+        )}
+        <ul className="result-list">
+          {live.map(renderResult)}
+        </ul>
+        {history.length > 0 && <details className="work-fold result-history">
+          <summary>{history.length} tentativa(s) anterior(es)</summary>
+          <ul className="result-list">{history.map(renderResult)}</ul>
+        </details>}
+      </section>
+    );
+  };
+  // Uma tentativa nova, desatualizada ou provisória volta à vista mesmo antes da releitura da Esteira.
+  const completed = new Set(ordered.filter((key) => completedSceneIds?.has(key) && !(groups.get(key) ?? []).some((result) =>
+    (result.status === "needs_review" || result.status === "approved") && (result.status === "needs_review" || result.stale || result.stages?.review.status === "provisorio"),
+  )));
 
   return (
     <Section icon={FileUp} title="2. Resultados gerados" hint="Importe os arquivos que você gerou. Cada um espera a sua revisão; rejeitados continuam na lista.">
@@ -365,28 +401,13 @@ export function FlowResultsSection({ projectId, workspace, exports, results, onC
       {list.length === 0 ? (
         <p className="small muted">Nenhum resultado importado.</p>
       ) : (
-        ordered.map((key) => {
-          const items = groups.get(key) ?? [];
-          const live = items.filter((r) => r.status === "needs_review" || r.status === "approved");
-          const block = workspace.blocks.find((b) => b.id === key);
-          return (
-            <section key={key || "sem-item"} className="result-group" aria-label={block ? `Bloco ${block.position}` : "Sem item"} data-testid="result-group">
-              <h4 className="subhead">
-                {key === "" ? "Sem item: escolha a qual bloco cada arquivo pertence" : block ? `Bloco ${String(block.position).padStart(2, "0")} · ${block.title}` : "Bloco que não existe mais"}
-              </h4>
-              {key !== "" && live.length > 1 && (
-                <Callout tone="warning">
-                  <p>Há {live.length} arquivos para este bloco. Escolha qual aprovar; os outros podem ser rejeitados e continuam na lista.</p>
-                </Callout>
-              )}
-              <ul className="result-list">
-                {items.map((result) => (
-                  <ResultCard key={`${result.id}:${result.revision}:${result.stale}`} result={result} exports={exports} onChanged={onChanged} />
-                ))}
-              </ul>
-            </section>
-          );
-        })
+        <>
+          {ordered.filter((key) => !completed.has(key)).map(renderGroup)}
+          {completed.size > 0 && <details className="work-fold" data-testid="results-completed">
+            <summary>{completed.size} cenas prontas</summary>
+            {[...completed].map(renderGroup)}
+          </details>}
+        </>
       )}
     </Section>
   );

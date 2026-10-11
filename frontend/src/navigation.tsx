@@ -55,6 +55,7 @@ function uuid(value: string | null | undefined): string | undefined {
 }
 
 export function parseHash(hash: string): Route {
+  if (hash === "#/" || hash === "#/series") return { page: "projects" };
   const studio = new RegExp(`^#/projeto/(${UUID})(?:\\?(.*))?$`).exec(hash);
   if (studio?.[1]) {
     const params = new URLSearchParams(studio[2] ?? "");
@@ -160,6 +161,7 @@ export function parseHash(hash: string): Route {
 
 export const paths = {
   projects: "#/",
+  series: "#/series",
   environment: "#/ambiente",
   /** Para aprovar: o que espera decisão em todos os projetos (só leitura; “Abrir” leva à tela de cada decisão). */
   inbox: "#/para-aprovar",

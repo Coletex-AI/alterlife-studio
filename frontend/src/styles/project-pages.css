@@ -7,8 +7,7 @@
   gap: var(--space-3);
 }
 .project-nav {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
   gap: var(--space-2);
   padding: 4px;
   border: 1px solid var(--border);
@@ -16,6 +15,24 @@
   background: var(--surface-1);
   width: fit-content;
   max-width: 100%;
+}
+.project-nav__primary,
+.project-nav__tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.project-nav__technical {
+  border-top: 1px solid var(--border);
+}
+.project-nav__technical > summary {
+  padding: 8px 12px;
+  cursor: pointer;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+.project-nav__tools {
+  padding: 0 4px 4px;
 }
 .project-nav__link {
   display: inline-flex;
@@ -1505,6 +1522,47 @@
 }
 
 /* Esteira por cena: etapas em linha, bloqueio, próxima ação e escolhas na própria cena. */
+.current-work {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+  border-left: 3px solid var(--accent);
+  margin: var(--space-3) 0;
+}
+.current-work > h2,
+.current-work > p {
+  margin: 0;
+}
+.current-work > h2 { font-size: var(--text-lg); }
+.current-work__scene { color: var(--text-muted); }
+.current-work__action { font-weight: 650; }
+.work-anchors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: var(--space-3) 0;
+}
+.work-fold {
+  margin: var(--space-3) 0;
+  scroll-margin-top: var(--space-4);
+}
+.work-fold > summary {
+  cursor: pointer;
+  font-weight: 650;
+}
+.work-fold[open] > summary { margin-bottom: var(--space-3); }
+.work-scenes {
+  display: grid;
+  gap: var(--space-2);
+  list-style: none;
+  padding: 0;
+}
+.work-scenes > li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.pipeline-stage-group { scroll-margin-top: var(--space-4); }
 .pipeline-scenes {
   display: grid;
   gap: var(--space-3);

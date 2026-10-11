@@ -5,7 +5,8 @@ import { JobProgress, isActive } from "../components/JobProgress";
 import { NavLink, paths } from "../navigation";
 import { ReviewMeter } from "../components/ReviewStatus";
 import { Button, Callout } from "../components/ui";
-import { nextStep } from "../lib/nextStep";
+import { isAuthoredProject, nextStep } from "../lib/nextStep";
+import { groupProjects } from "../lib/projectSeries";
 import { formatDateTime, formatSeconds } from "../lib/time";
 import { useResource } from "../lib/useResource";
 
@@ -17,7 +18,9 @@ export function Projects({ onOpen }: Props) {
   const projects = useResource(() => api.listProjects(), "projects");
   const packages = useResource(() => api.listPackages(), "packages");
   const jobs = useResource(() => api.listJobs({ limit: 20 }), "tarefas");
+  const publication = useResource(() => api.publicationQueue(), "projects:publication");
   const list = projects.data ?? [];
+  const groups = groupProjects(list, publication.data);
   // Tarefas para acompanhar: em andamento ou interrompidas/falhas recentes que ainda não viraram projeto.
   const pending = (jobs.data ?? []).filter(
     (job) => isActive(job) || ((job.status === "interrupted" || job.status === "failed") && !job.outputs.project_id),
@@ -39,8 +42,8 @@ export function Projects({ onOpen }: Props) {
       </section>
       <header className="page-header">
         <div>
-          <h1>Projetos</h1>
-          <p className="page-header__lead">Escolha um projeto para revisar ou comece um novo.</p>
+          <h1>Séries</h1>
+          <p className="page-header__lead">Episódios por série, projetos avulsos e ensaios separados. Continue de onde parou.</p>
         </div>
       </header>
 
@@ -83,11 +86,28 @@ export function Projects({ onOpen }: Props) {
       ) : list.length === 0 ? (
         <Welcome packages={packages.data ?? []} />
       ) : (
-        <ul className="project-grid">
-          {list.map((project) => (
-            <ProjectCard key={project.id} project={project} onOpen={onOpen} running={runningByProject.get(project.id)} />
+        <div className="project-groups">
+          {!!publication.error && (
+            <Callout tone="warning" title="Não foi possível consultar as séries da Publicação.">
+              <p>{errorMessage(publication.error)} Os projetos continuam disponíveis, agrupados pelo nome.</p>
+              <Button size="sm" icon={RefreshCw} onClick={() => void publication.reload()}>Tentar de novo</Button>
+            </Callout>
+          )}
+          {groups.series.map((group) => (
+            <section className="project-group" key={group.name} aria-label={group.name}>
+              <h2>{group.name} <span className="project-group__count">{group.projects.length} episódio(s)</span></h2>
+              <ProjectCards projects={group.projects} runningByProject={runningByProject} />
+            </section>
           ))}
-        </ul>
+          <section className="project-group" aria-labelledby="singles-title">
+            <h2 id="singles-title">Avulsos <span className="project-group__count">{groups.singles.length}</span></h2>
+            {groups.singles.length ? <ProjectCards projects={groups.singles} runningByProject={runningByProject} /> : <p className="muted">Nenhum projeto avulso.</p>}
+          </section>
+          <details className="project-group project-group--trials">
+            <summary>Ensaios e testes <span className="project-group__count">{groups.trials.length}</span></summary>
+            {groups.trials.length ? <ProjectCards projects={groups.trials} runningByProject={runningByProject} /> : <p className="muted">Nenhum ensaio ou teste.</p>}
+          </details>
+        </div>
       )}
     </div>
   );
@@ -160,8 +180,15 @@ function Welcome({ packages }: { packages: PackageView[] }) {
   );
 }
 
-function ProjectCard({ project, onOpen, running }: { project: ProjectSummary; onOpen: (id: string) => void; running?: JobView }) {
+function ProjectCards({ projects, runningByProject }: { projects: ProjectSummary[]; runningByProject: Map<string, JobView> }) {
+  return <ul className="project-grid">{projects.map((project) => (
+    <ProjectCard key={project.id} project={project} running={runningByProject.get(project.id)} />
+  ))}</ul>;
+}
+
+function ProjectCard({ project, running }: { project: ProjectSummary; running?: JobView }) {
   const step = nextStep(project);
+  const authored = isAuthoredProject(project);
   const meta = [
     project.duration_us ? `${formatSeconds(project.duration_us, 1)} s` : "sem mídia",
     project.aspect_ratio,
@@ -177,17 +204,17 @@ function ProjectCard({ project, onOpen, running }: { project: ProjectSummary; on
         )}
       </div>
       <div className="project-card__body">
-        <h2 className="project-card__title">{project.name}</h2>
+        <h3 className="project-card__title">{project.name}</h3>
         <p className="project-card__meta">
           {meta} · atualizado em {formatDateTime(project.updated_at)}
         </p>
-        {project.block_count > 0 && (
+        {!authored && project.block_count > 0 && (
           <div className="project-card__progress">
             <span className="project-card__label">Storyboard</span>
             <ReviewMeter counts={project.storyboard_counts} total={project.block_count} itemLabel="blocos" />
           </div>
         )}
-        {project.segment_count > 0 && (
+        {!authored && project.segment_count > 0 && (
           <div className="project-card__progress">
             <span className="project-card__label">Transcrição</span>
             <ReviewMeter counts={project.transcript_counts} total={project.segment_count} itemLabel="falas" feminine />
@@ -211,9 +238,10 @@ function ProjectCard({ project, onOpen, running }: { project: ProjectSummary; on
           </span>
         </p>
         <div className="project-card__actions">
-          <Button variant="primary" icon={Clapperboard} onClick={() => onOpen(project.id)}>
-            Abrir estúdio
-          </Button>
+          <NavLink to={authored ? paths.script(project.id) : paths.project(project.id)} className="btn btn--primary">
+            <Clapperboard aria-hidden="true" size={16} strokeWidth={2} />
+            {authored ? "Abrir roteiro" : "Abrir estúdio"}
+          </NavLink>
         </div>
       </div>
     </li>
