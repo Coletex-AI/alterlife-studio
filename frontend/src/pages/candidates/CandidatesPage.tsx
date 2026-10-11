@@ -5,6 +5,7 @@ import { Check, FileJson, GitCompare, RefreshCw, Sparkles, Upload, Wand2, X } fr
 import { useMemo, useRef, useState, type DragEvent } from "react";
 import { api, errorMessage } from "../../api/client";
 import type { Candidate, CandidateKind, CandidateOrigin, CandidateState } from "../../api/candidates";
+import { antigravityFolder } from "../../api/candidates";
 import { useToast } from "../../components/feedback";
 import { Button, Callout, EmptyState, cx } from "../../components/ui";
 import { formatDateTime } from "../../lib/time";
@@ -45,6 +46,7 @@ export function CandidatesPage() {
   const [busy, setBusy] = useState(false);
   const [dragging, setDragging] = useState(false);
   const input = useRef<HTMLInputElement>(null);
+  const folderInput = useRef<HTMLInputElement>(null);
 
   const all = useMemo(() => resource.data?.candidates ?? [], [resource.data]);
   const styles = useMemo(() => [...new Set(all.map((c) => c.style))].sort((a, b) => a.localeCompare(b, "pt-BR")), [all]);
@@ -72,6 +74,17 @@ export function CandidatesPage() {
     } finally {
       setBusy(false);
       await resource.reload();
+    }
+  }
+
+  async function importFolder(files: FileList) {
+    setBusy(true);
+    try {
+      await send([await antigravityFolder(files)]);
+    } catch (error) {
+      notify(`Pasta recusada: ${errorMessage(error)}`, "error");
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -131,10 +144,14 @@ export function CandidatesPage() {
         <FileJson aria-hidden="true" size={22} />
         <div>
           <strong>Arraste aqui o pacote de candidatos (.json)</strong>
-          <p>O mesmo arquivo que o Colab baixa ou que o Gemini gera. Agentes também enviam direto; aprovar continua sendo só seu.</p>
+          <p>Pacote JSON do Colab/Gemini ou “Importar pasta” para pacote.json + PNGs do Antigravity. Aprovar continua sendo só seu.</p>
         </div>
         <Button icon={Upload} disabled={busy} onClick={() => input.current?.click()}>Escolher arquivo</Button>
         <input ref={input} type="file" accept="application/json,.json" multiple hidden onChange={(e) => { if (e.target.files) void send(e.target.files); e.target.value = ""; }} />
+        <Button icon={Upload} disabled={busy} onClick={() => folderInput.current?.click()}>Importar pasta</Button>
+        <input ref={folderInput} type="file" {...{ webkitdirectory: "", directory: "" }} multiple hidden
+          aria-label="Pasta Antigravity"
+          onChange={(e) => { if (e.target.files) void importFolder(e.target.files); e.target.value = ""; }} />
       </div>
 
       <div className="cand-filters">

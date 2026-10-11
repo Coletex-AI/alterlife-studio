@@ -53,6 +53,7 @@ from .images import inspect_image
 
 SCHEMA_C06 = "c06.library-candidate/1"
 SCHEMA = "dramatika.candidatos/1"
+SCHEMA_ANTIGRAVITY = "antigravity.character-candidate/1"
 PATH = "/api/candidatos"
 MAX_PACKAGE_BYTES = 96 * 1024 * 1024
 MAX_IMAGE_BYTES = 20 * 1024 * 1024
@@ -289,16 +290,51 @@ def _parse_candidate(schema: str, c: dict, files: dict) -> _Parsed:
     return parsed
 
 
+def _antigravity_candidate(bundle: dict) -> dict:
+    """Converte o manifesto da pasta sem ler caminhos do computador nem inventar direitos."""
+    views = bundle.get("vistas")
+    if not isinstance(views, list) or not views:
+        raise _fail("O pacote Antigravity precisa de vistas.")
+    normalized = []
+    for view in views:
+        if not isinstance(view, dict):
+            raise _fail("Cada vista deve ser um objeto.")
+        name = view.get("arquivo")
+        if not isinstance(name, str) or "/" in name or "\\" in name or not name.lower().endswith(".png"):
+            raise _fail("Antigravity: cada arquivo deve ser um nome PNG da mesma pasta.")
+        slug = view_slug(view.get("vista"))
+        if slug in ("alegria", "raiva", "susto"):
+            slug = "expressao-" + slug
+        normalized.append({**view, "vista": slug})
+    references = bundle.get("referencias")
+    if not isinstance(references, list) or any(not isinstance(ref, str) for ref in references):
+        raise _fail("Antigravity: referencias deve ser uma lista de textos.")
+    original = {k: v for k, v in bundle.items() if k != "files"}
+    return {
+        "id": _text(bundle.get("id"), bundle.get("nome")),
+        "origem": "gemini", "tipo": bundle.get("tipo", "personagem"),
+        "modelo": "gerador de imagem do Antigravity",
+        "nome": bundle.get("nome"), "estilo": bundle.get("estilo"),
+        "identidade": bundle.get("descricao"), "prompt": bundle.get("prompt"),
+        "licenca": _text(bundle.get("licenca"), "Não informada no pacote Antigravity; conferir termos antes de usar"),
+        "referencia": {"descricao": "; ".join(references) or "Não informada no pacote Antigravity"},
+        "vistas": normalized, "antigravity": original,
+        "variacao_de": bundle.get("variacao_de"), "projeto_id": bundle.get("projeto_id"),
+    }
+
+
 def parse_package(raw: bytes) -> list[_Parsed]:
     try:
         bundle = json.loads(raw.decode("utf-8-sig"))
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise _fail("O pacote deve ser um arquivo JSON (UTF-8).") from exc
-    if not isinstance(bundle, dict) or bundle.get("schema") not in (SCHEMA_C06, SCHEMA):
-        raise _fail(f"Pacote desconhecido: o campo “schema” deve ser {SCHEMA} (ou {SCHEMA_C06}).")
+    if not isinstance(bundle, dict) or bundle.get("schema") not in (SCHEMA_C06, SCHEMA, SCHEMA_ANTIGRAVITY):
+        raise _fail(f"Pacote desconhecido: use {SCHEMA}, {SCHEMA_C06} ou {SCHEMA_ANTIGRAVITY}.")
     files = bundle.get("files")
     if not isinstance(files, dict):
         raise _fail("O pacote não traz as imagens em “files”.")
+    if bundle["schema"] == SCHEMA_ANTIGRAVITY:
+        return [_parse_candidate(SCHEMA_ANTIGRAVITY, _antigravity_candidate(bundle), files)]
     items = bundle.get("candidates") if "candidates" in bundle else [bundle.get("candidate")]
     if not isinstance(items, list) or not items:
         raise _fail("O pacote não traz nenhum candidato.")
@@ -561,7 +597,7 @@ def register_routes(app, settings, db: Database, store: MediaStore) -> None:
 
     @app.post(PATH, tags=["biblioteca"], status_code=201, operation_id="submit_candidates")
     async def submission(request: Request) -> dict:
-        """Pacote JSON (dramatika.candidatos/1 ou c06.library-candidate/1). Agente identificado pelo cabeçalho."""
+        """Pacote JSON G01/C06 ou manifesto Antigravity com PNGs em files; agente identificado pelo cabeçalho."""
         agent = current_agent()
         kind = "agent" if agent or settings.reviewer_kind != "human" else "human"
         return {"results": submit(db, root, await request.body(), agent or settings.reviewer_name, kind)}

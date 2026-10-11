@@ -144,3 +144,56 @@ def test_variacao_cria_pedido_e_o_agente_conclui_com_o_candidato_novo(client, db
     assert agent_requests.complete_request(db, request["id"], new["id"], "GeminiOMP")["state"] == "respondido"
     rejected = client.post(f"/api/candidatos/{cid}/recusar", json={"reason": "fica a variação"}).json()
     assert (rejected["state"], rejected["decision_note"]) == ("rejected", "fica a variação")
+
+
+def antigravity_package():
+    views = [
+        {"vista": view, "arquivo": f"{i:02}-{view}.png", "prompt": f"Lontrinha vista {view}",
+         "tentativas": 2 if view == "perfil" else 1, "observacao": "fixture, não é geração"}
+        for i, view in enumerate(("frente", "tres-quartos", "perfil", "costas", "close", "alegria", "raiva", "susto"), 1)
+    ]
+    return {
+        "schema": "antigravity.character-candidate/1", "origem": "gemini-antigravity",
+        "tipo": "personagem", "estilo": "desenho infantil 3D pastel", "nome": "Lontrinha Pastel",
+        "descricao": "Lontra fictícia de casaco amarelo", "referencias": ["referencias/dino1.jpg"],
+        "vistas": views, "status": "candidato; aprovação de Coletex pendente",
+        "files": {v["arquivo"]: b64(png(color=(10 + i, 20, 30))) for i, v in enumerate(views)},
+    }
+
+
+def test_antigravity_pendente_reenvio_e_aprovacao_preservam_identidade_vistas_e_proveniencia(client, db, store):
+    package = antigravity_package()
+    response = send(client, package)
+    assert response.status_code == 201, response.text
+    candidate = response.json()["results"][0]["candidate"]
+    assert (candidate["origin"], candidate["model"], candidate["state"]) == (
+        "gemini", "gerador de imagem do Antigravity", "pending",
+    )
+    assert candidate["identity_spec"] == package["descricao"]
+    assert candidate["license"].startswith("Não informada") and candidate["reference"]["url"] is None
+    assert candidate["reference"]["descricao"] == "referencias/dino1.jpg"
+    assert [v["view"] for v in candidate["views"]] == [
+        "frente", "tres-quartos", "perfil", "costas", "close", "expressao-alegria", "expressao-raiva", "expressao-susto",
+    ]
+    with db.read() as conn:
+        row = conn.execute("SELECT provenance_json FROM library_candidates WHERE id = ?", (candidate["id"],)).fetchone()
+        original = json.loads(row[0])["candidate"]["antigravity"]
+    assert original["vistas"][2]["tentativas"] == 2
+    assert original["status"] == package["status"] and "files" not in original
+    repeated = send(client, package).json()["results"][0]
+    assert repeated["created"] is False and repeated["candidate"]["id"] == candidate["id"]
+    project = create_project(db, ProjectCreate(name="Ensaio Antigravity")).id
+    approved = client.post(f"/api/candidatos/{candidate['id']}/aprovar", json={"project_id": project})
+    assert approved.status_code == 200, approved.text
+    entity = service.get_entity(db, store, approved.json()["entity_id"])
+    assert entity.review.state == "approved" and all(r.review.state == "approved" for r in entity.references)
+    assert "gerador de imagem do Antigravity" in entity.notes and "Não informada" in entity.notes
+
+
+@pytest.mark.parametrize("file", ["ausente.png", "../01-frente.png", r"C:\imagem.png"])
+def test_antigravity_arquivo_ausente_ou_caminho_nao_grava_candidato(client, file):
+    package = antigravity_package()
+    package["vistas"][0]["arquivo"] = file
+    response = send(client, package)
+    assert response.status_code == 422 and response.json()["detail"]["code"] == "candidate_invalid"
+    assert client.get("/api/candidatos").json()["candidates"] == []

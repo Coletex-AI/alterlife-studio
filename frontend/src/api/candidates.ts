@@ -52,3 +52,38 @@ export interface CandidateSubmission {
   created: boolean;
   candidate: Candidate;
 }
+
+// O navegador lê somente os PNGs nomeados pelo manifesto; o backend converte e valida o candidato.
+export async function antigravityFolder(files: FileList | File[]): Promise<File> {
+  const list = [...files];
+  const manifests = list.filter((file) => file.name === "pacote.json");
+  const manifest = manifests[0];
+  if (manifests.length !== 1 || !manifest) throw new Error("Selecione a pasta de um personagem, com um único pacote.json.");
+  const bundle = JSON.parse((await manifest.text()).replace(/^\uFEFF/, ""));
+  if (bundle?.schema !== "antigravity.character-candidate/1" || !Array.isArray(bundle.vistas)) {
+    throw new Error("pacote.json deve usar antigravity.character-candidate/1 e trazer vistas.");
+  }
+  const parent = manifest.webkitRelativePath.slice(0, -manifest.name.length);
+  const images: Record<string, string> = {};
+  let size = manifest.size;
+  for (const view of bundle.vistas) {
+    const name = view?.arquivo;
+    if (typeof name !== "string" || /[/\\]/.test(name) || !/\.png$/i.test(name)) {
+      throw new Error("Cada vista deve citar um PNG pelo nome, na mesma pasta de pacote.json.");
+    }
+    if (name in images) continue;
+    const image = list.find((file) => (file.webkitRelativePath || file.name) === parent + name);
+    if (!image) throw new Error(`Falta o arquivo ${name} na pasta selecionada.`);
+    size += Math.ceil(image.size / 3) * 4;
+    if (image.size > 20 * 1024 * 1024 || size > 96 * 1024 * 1024) {
+      throw new Error("Limite: 20 MB por PNG e 96 MB para o pacote com imagens.");
+    }
+    images[name] = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error(`Não foi possível ler ${name}.`));
+      reader.onload = () => resolve(String(reader.result).slice(String(reader.result).indexOf(",") + 1));
+      reader.readAsDataURL(image);
+    });
+  }
+  return new File([JSON.stringify({ ...bundle, files: images })], "antigravity.json", { type: "application/json" });
+}

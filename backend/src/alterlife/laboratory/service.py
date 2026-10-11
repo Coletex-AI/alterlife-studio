@@ -700,12 +700,16 @@ def obter_referencia(conn: sqlite3.Connection, id_ou_codigo: int | str) -> Refer
     )
 
 def obter_ficha_referencia(conn: sqlite3.Connection, id_ou_codigo: int | str) -> FichaDramaticaView | None:
-    query = """
+    # A rota recebe strings: números identificam referências, nunca fichas ou códigos numéricos.
+    numeric = isinstance(id_ou_codigo, int) or str(id_ou_codigo).isdecimal()
+    column = "r.id" if numeric else "r.codigo"
+    value = int(id_ou_codigo) if numeric else str(id_ou_codigo)
+    query = f"""
         SELECT f.* FROM fichas_dramaticas f
         JOIN referencias r ON r.id = f.referencia_id
-        WHERE r.id = ? OR r.codigo = ? OR f.id = ? OR f.codigo_referencia = ?
+        WHERE {column} = ?
     """
-    row = conn.execute(query, (id_ou_codigo, str(id_ou_codigo), id_ou_codigo, str(id_ou_codigo))).fetchone()
+    row = conn.execute(query, (value,)).fetchone()
     if not row:
         return None
 

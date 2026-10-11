@@ -613,3 +613,29 @@ def test_exportar_e_semear_catalog_seed_hermetico(temp_lab_db: Path, tmp_path: P
             assert "gancho_2s_detalhe" in f
             assert "tipo_gancho" in f
             assert "texto_na_tela" in f
+
+
+def test_ficha_por_referencia_nao_confunde_id_da_ficha_ou_codigo_numerico(app_client, isolated_settings):
+    with get_connection(isolated_settings.laboratory_db_override) as conn:
+        template = dict(conn.execute("SELECT * FROM fichas_dramaticas ORDER BY id LIMIT 1").fetchone())
+        conn.execute("DELETE FROM fichas_dramaticas")
+        conn.execute("DELETE FROM referencias")
+        for ref_id, code in ((17, "ref-int12-17"), (55, "17")):
+            conn.execute(
+                "INSERT INTO referencias (id, codigo, titulo, origem_notion, estado, criado_em, atualizado_em) "
+                "VALUES (?, ?, 'Referência sintética INT12', 'teste', 'analise_disponivel', '', '')",
+                (ref_id, code),
+            )
+        for ficha_id, ref_id, code in ((17, 55, "17"), (37, 17, "ref-int12-17")):
+            ficha = {**template, "id": ficha_id, "referencia_id": ref_id, "codigo_referencia": code}
+            conn.execute(
+                f"INSERT INTO fichas_dramaticas ({', '.join(ficha)}) VALUES ({', '.join('?' for _ in ficha)})",
+                tuple(ficha.values()),
+            )
+        conn.commit()
+    for key, ref_id, ficha_id in (("17", 17, 37), ("55", 55, 17), ("ref-int12-17", 17, 37)):
+        answer = app_client.get(f"/api/laboratorio/referencias/{key}/ficha")
+        assert answer.status_code == 200, answer.text
+        assert (answer.json()["referencia_id"], answer.json()["id"]) == (ref_id, ficha_id)
+    # Existe ficha 37, mas não referência 37: não é um alias para buscar pela ficha.
+    assert app_client.get("/api/laboratorio/referencias/37/ficha").status_code == 404
