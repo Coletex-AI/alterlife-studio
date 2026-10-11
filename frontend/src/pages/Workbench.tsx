@@ -12,12 +12,10 @@ import {
   History as HistoryIcon,
   Info,
   Keyboard,
-  ListChecks,
   RefreshCw,
   ScanSearch,
   Scissors,
   TriangleAlert,
-  X,
   type LucideIcon,
 } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
@@ -45,15 +43,6 @@ import { NewEpisode } from "./newProject/NewEpisode";
 
 type Tab = "storyboard" | "transcricao" | "sons" | "direcao" | "historico";
 
-const GUIDE_KEY = "alterlife.guia-estudio";
-
-function readGuideHidden(): boolean {
-  try {
-    return window.localStorage.getItem(GUIDE_KEY) === "oculto";
-  } catch {
-    return false;
-  }
-}
 
 interface Props {
   projectId: string;
@@ -337,42 +326,6 @@ function ExportMenu({ projectId, dirty }: { projectId: string; dirty: boolean })
   );
 }
 
-// ------------------------------------------------------------------ guia rápido
-
-function QuickGuide() {
-  const [hidden, setHidden] = useState(readGuideHidden);
-  if (hidden) return null;
-  const hide = () => {
-    setHidden(true);
-    try {
-      window.localStorage.setItem(GUIDE_KEY, "oculto");
-    } catch {
-      // sem persistência: volta a aparecer na próxima abertura
-    }
-  };
-  return (
-    <section className="guide" aria-label="Como revisar">
-      <ListChecks className="guide__icon" aria-hidden="true" size={18} strokeWidth={2} />
-      <ol className="guide__steps">
-        <li>
-          <strong>Escolha</strong> um bloco na lista ou na linha do tempo
-        </li>
-        <li>
-          <strong>Assista e ajuste</strong>; salve
-        </li>
-        <li>
-          <strong>Aprove</strong> e siga para o próximo pendente
-        </li>
-        <li>
-          <strong>Repita nas falas</strong> e aprove o conjunto
-        </li>
-      </ol>
-      <button type="button" className="guide__close" onClick={hide} aria-label="Ocultar o guia" title="Ocultar o guia">
-        <X aria-hidden="true" size={16} strokeWidth={2} />
-      </button>
-    </section>
-  );
-}
 
 // ------------------------------------------------------------------ revisão
 
@@ -626,7 +579,6 @@ function ReviewScreen({ workspace, initialBlockId, initialTimeUs, reloading, rel
         </aside>
 
         <main className="studio-main">
-          <QuickGuide />
           <Timeline workspace={workspace} selectedBlockId={selected?.id ?? null} onSelectBlock={(id) => void selectBlock(id)} />
           <div className="tabs" role="tablist" aria-label="Áreas de revisão" onKeyDown={onTabKey}>
             {tabs.map((item) => (

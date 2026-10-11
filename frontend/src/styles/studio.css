@@ -107,72 +107,6 @@
   margin: 0;
 }
 
-.guide {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  padding: 8px 8px 8px 14px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--surface-1);
-}
-.guide__icon {
-  flex: none;
-  color: var(--accent);
-}
-.guide__steps {
-  display: flex;
-  flex: 1;
-  flex-wrap: wrap;
-  gap: 6px 22px;
-  margin: 0;
-  padding: 0;
-  color: var(--text-muted);
-  font-size: var(--text-sm);
-  list-style: none;
-  counter-reset: guia;
-}
-.guide__steps li {
-  position: relative;
-  padding-left: 26px;
-  counter-increment: guia;
-}
-.guide__steps li::before {
-  content: counter(guia);
-  position: absolute;
-  top: 1px;
-  left: 0;
-  display: grid;
-  place-items: center;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: var(--accent-soft);
-  color: var(--accent);
-  font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: 700;
-}
-.guide__steps strong {
-  color: var(--text);
-}
-.guide__close {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--text-muted);
-  cursor: pointer;
-}
-.guide__close:hover {
-  background: var(--surface-3);
-  color: var(--text);
-}
 
 /* ------------------------------------------------------------ linha do tempo */
 .timeline {
@@ -1759,9 +1693,6 @@
   }
   .studio-head__actions {
     grid-row: 3;
-  }
-  .guide {
-    align-items: flex-start;
   }
   .timeline {
     padding: 10px 10px 12px;
