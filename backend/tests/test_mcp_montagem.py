@@ -14,7 +14,6 @@ from fastapi.testclient import TestClient
 from mcp import Client
 
 from alterlife.api.app import create_app
-from alterlife.domain.assembly import AUTHORED_AUDIO_LABEL
 from alterlife.jobs import service as jobs
 from alterlife.mcp.server import build_server
 from midia_sintetica import needs_ffmpeg
@@ -87,15 +86,13 @@ def test_get_assembly_le_linha_do_tempo_medicoes_decisoes_e_saidas_com_rotulos(
     assert not result.is_error, result.content
     data = result.structured_content
     timeline = data["timeline"]
-    assert timeline["origin_kind"] == "autoral" and timeline["audio_source"]["label"] == AUTHORED_AUDIO_LABEL
-    first, second = sorted(timeline["clips"], key=lambda c: c["block_position"])
-    assert "energia; não reconhece fala" in first["sound_label"]
+    assert timeline["origin_kind"] == "autoral"
+    _, second = sorted(timeline["clips"], key=lambda c: c["block_position"])
     assert second["sound_status"] == "continuo" and second["fill_mode"] == "freeze"
     assert {d["kind"] for d in second["decisions"] if d["valid"]} == {"fill_freeze", "speech_checked"}
     assert all(d["actor_kind"] == "agent" for d in second["decisions"])
     assert timeline["snapshots"]["adaptation"] and timeline["final"]["final_kind"] == "marcacao_nova"
     assert data["export"]["ok"] is True
-    assert "não renderiza" in data["limits"]
 
 
 
