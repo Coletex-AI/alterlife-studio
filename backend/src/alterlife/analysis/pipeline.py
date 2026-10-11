@@ -21,10 +21,20 @@ from ..jobs.worker import Step, StepContext, StepUnavailable
 from ..media.compat import media_file
 from ..media.probe import find_ffmpeg, find_ffprobe, probe_media
 from ..projects.service import get_workspace
-from . import audio, boundaries, compare, frames, points, store, visual
+from . import audio, boundaries, compare, frames, points, store, visual, voice
 
 if TYPE_CHECKING:
     from .jobs import Handlers
+
+
+def _with_voice(wav_path: str | None, segments: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Acrescenta às medidas de cada fala a evidência de voz (altura, fração vozeada, energia) do WAV da análise."""
+    if not wav_path or not segments:
+        return segments
+    measures = voice.measure_segments(Path(wav_path), segments)
+    return [
+        {**s, "quality": {**(s.get("quality") or {}), **m}} for s, m in zip(segments, measures, strict=True)
+    ]
 
 
 def analysis_steps(handlers: Handlers, job: JobView, *, from_register: bool) -> list[Step]:
@@ -127,10 +137,19 @@ def analysis_steps(handlers: Handlers, job: JobView, *, from_register: bool) -> 
                 "available": bool(ws.segments),
                 "profile": profile,
                 "reason": None if ws.segments else "O projeto não tinha falas para manter.",
-                "segments": [
-                    {"start_us": s.start_us, "end_us": s.end_us, "text": s.text, "words": None, "quality": {}}
-                    for s in ws.segments
-                ],
+                "segments": _with_voice(
+                    prep["wav_path"],
+                    [
+                        {
+                            "start_us": s.start_us,
+                            "end_us": s.end_us,
+                            "text": s.text,
+                            "words": None,
+                            "quality": {},
+                        }
+                        for s in ws.segments
+                    ],
+                ),
                 "language": ws.project.language,
                 "method": {"tool": "falas atuais do projeto", "function": "", "model": None},
                 "words_available": False,
@@ -162,16 +181,19 @@ def analysis_steps(handlers: Handlers, job: JobView, *, from_register: bool) -> 
         return {
             "available": True,
             "profile": profile,
-            "segments": [
-                {
-                    "start_us": s.start_us,
-                    "end_us": s.end_us,
-                    "text": s.text,
-                    "words": s.words,
-                    "quality": s.quality,
-                }
-                for s in result.segments
-            ],
+            "segments": _with_voice(
+                prep["wav_path"],
+                [
+                    {
+                        "start_us": s.start_us,
+                        "end_us": s.end_us,
+                        "text": s.text,
+                        "words": s.words,
+                        "quality": s.quality,
+                    }
+                    for s in result.segments
+                ],
+            ),
             "language": result.language,
             "language_source": "informado" if params.speech_language else "detectado pela ferramenta",
             "words_available": result.words_available,
