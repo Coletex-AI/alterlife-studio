@@ -60,6 +60,23 @@ TVideo, vTower e extensão), veja primeiro [`INSTALACAO.md`](INSTALACAO.md).
 - Os atalhos são internos à página: os endereços existentes não mudam. Para ver uma cena pronta ou um resultado
   antigo, expanda o respectivo resumo.
 
+## Tempo por etapa (F2-41)
+
+- Na **Esteira**, o painel **Tempo por etapa** mostra Preparo, Roteiro, Biblioteca, Quadros A, Vídeos,
+  Montagem e Publicação. As barras separam agente, espera do Flow, recuperação/refação, espera até
+  decisão humana e testes; o trecho hachurado fica **não medido**.
+- **Limites e evidências** mostra primeiro/último registros e suas fontes, não início/fim presumidos
+  do trabalho. Sem intervalo explícito, a parcela não vira zero nem estimativa.
+- **Mais tempo medido** destaca a maior união das parcelas atribuíveis. É comparação parcial,
+  não prova do gargalo nem de lentidão do modelo. Rotina local não é tempo do agente; espera por
+  decisão humana inclui noite, não mede trabalho ativo. Pausa da fila antes do envio não é tempo do Flow.
+- O total termina na publicação registrada ou, sem conclusão válida, no último registro disponível,
+  nunca no relógio atual. Etapas podem se sobrepor: não some suas barras para obter o total.
+- Na **Publicação**, a média dos últimos até cinco episódios postados aparece quando existe intervalo
+  válido, com tamanho da amostra e faltas. Sem dados, a linha não aparece. Ela mede tempo decorrido,
+  não comprova a meta de um episódio por dia.
+- **Atualizar tempos** só consulta registros existentes; não gera, importa, aprova ou grava.
+
 ## 1. Baixar e atualizar o projeto
 
 O **`baixar-ou-atualizar.bat`**, na raiz do repositório, baixa o projeto na primeira vez e depois o atualiza,

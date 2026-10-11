@@ -1414,8 +1414,10 @@ def build_server(
 
     register_inbox(server, settings, db, store)
     from .persona import register_persona_tools
+    from .timing import register_timing
 
     register_persona_tools(server, settings)
+    register_timing(server, db, store)
     close_tool_inputs(server)  # por último: fecha também as ferramentas do pacote de personagem
     return server
 
@@ -1424,6 +1426,8 @@ TOOL_NAMES = (
     "check_flow_export",
     "get_persona_package",
     "propose_persona_import",
+    "get_episode_timing",
+    "get_episode_timing_average",
     "get_authored_script",
     "propose_authored_script",
     "prepare_new_episode",

@@ -32,6 +32,7 @@ beforeEach(() => {
   vi.restoreAllMocks();
   current = structuredClone(post); other = [];
   vi.spyOn(api, "publicationQueue").mockImplementation(async () => queue());
+  vi.spyOn(api, "episodeTimingAverage").mockResolvedValue({ count: 0, window: 5, mean_elapsed_seconds: null, episode_ids: [], missing_episode_ids: [], note: "Sem episódios medidos." });
   week = { today: days[0], days: days.map((day) => ({ day, slots: [], posts: [], covered: false })), streak_days: 0, streak_last_day: null, covered_until: null, missing_days: 7, ready_without_slot: 0, warnings: [] };
   vi.spyOn(api, "publicationAgenda").mockImplementation(async () => week);
   vi.spyOn(api, "reviewer").mockResolvedValue({ name: "Coletex", kind: "human" });
