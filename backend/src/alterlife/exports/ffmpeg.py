@@ -141,6 +141,7 @@ def montage_args(
     source_offset_us: int = 0,
     profile: Profile = "preview",
     silence_after_us: int | None = None,
+    pre_roll_us: int = 0,
     progress_file: Path | None = None,
     audio_filter: str | None = None,
     audio_only: bool = False,
@@ -179,11 +180,19 @@ def montage_args(
 
     cursor = 0
     for clip in sorted(timeline.clips, key=lambda c: c.timeline_start_us):
-        if clip.timeline_start_us > cursor:
-            blank(clip.timeline_start_us - cursor, FILL_COLOR)
-        length = clip.timeline_end_us - clip.timeline_start_us
-        cursor = clip.timeline_end_us
         path = clip_files.get(clip.result_id or "")
+        # O áudio começa antes; a imagem usa o primeiro quadro sem adiantar o movimento nem o som do clipe.
+        lead = (
+            pre_roll_us
+            if cursor == 0 and clip.timeline_start_us == pre_roll_us
+            and clip.status in USABLE_STATUSES and path is not None
+            else 0
+        )
+        if clip.timeline_start_us > cursor and not lead:
+            blank(clip.timeline_start_us - cursor, FILL_COLOR)
+        length = clip.timeline_end_us - clip.timeline_start_us + lead
+        head = f"tpad=start_mode=clone:start_duration={_sec(lead)}," if lead else ""
+        cursor = clip.timeline_end_us
         if clip.status not in USABLE_STATUSES or path is None:
             blank(length, MISSING_COLOR)
             continue
@@ -198,7 +207,7 @@ def montage_args(
                 # exatamente num quadro —, no mesmo intervalo do áudio; sem preenchimento (a cena dura o trecho).
                 chains.append(
                     f"[{index}:v]{fit},trim=start={_sec(clip.source_in_us)}:end={_sec(clip.source_out_us)},"
-                    f"setpts=PTS-STARTPTS,trim=duration={_sec(length)}[v{index}]"
+                    f"setpts=PTS-STARTPTS,{head}trim=duration={_sec(length)}[v{index}]"
                 )
             else:
                 pad = _sec(clip.fill_us + 100_000)
@@ -210,7 +219,7 @@ def montage_args(
                 )
                 chains.append(
                     f"[{index}:v]trim=end={_sec(clip.source_out_us)},setpts=PTS-STARTPTS,{fit},"
-                    f"{tpad},trim=duration={_sec(length)}[v{index}]"
+                    f"{tpad},{head}trim=duration={_sec(length)}[v{index}]"
                 )
             wanted = clip.audio_policy in ("generated", "preserve") if audio_mode == "original" else True
             if wanted and clip.has_generated_audio:
@@ -454,6 +463,7 @@ def render_montage(
     source_offset_us: int = 0,
     profile: Profile = "preview",
     silence_after_us: int | None = None,
+    pre_roll_us: int = 0,
     on_progress: Callable[[float], None] | None = None,
     normalize_audio: bool = True,
     speech_cleanup: dict[str, list[list[int]]] | None = None,
@@ -475,6 +485,7 @@ def render_montage(
     sound = dict(
         audio_mode=audio_mode, source_offset_us=source_offset_us, profile=profile, silence_after_us=silence_after_us,
         speech_cleanup=speech_cleanup,
+        pre_roll_us=pre_roll_us,
     )
     audio_file = out.with_name(out.name + ".som.m4a")
     audio_file.unlink(missing_ok=True)

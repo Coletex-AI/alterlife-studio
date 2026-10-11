@@ -1,8 +1,8 @@
 // F2-20: final de um trecho (projeto com vídeo), ao lado da prévia do trecho. Usa os mesmos blocos e o mesmo modo de
 // áudio escolhidos para a prévia. Confere só o trecho (blocos dele sem conflito, falas ouvidas nele aprovadas, no modo
 // de áudio escolhido); a fala que continua depois do fim pode ficar FORA DESTE TRECHO com o original em silêncio a
-// partir do começo dela — com as falas que ficam fora confirmadas e o motivo. O começo do trecho seguinte ainda não a
-// recupera (pré-rolo não implementado). A marcação libera o MP4 do trecho em 720p. O final do projeto inteiro não muda.
+// partir do começo dela — com as falas que ficam fora confirmadas e o motivo. Com essa marcação atual, o trecho
+// seguinte recupera as falas em pré-rolo sobre o primeiro quadro congelado. O final do projeto inteiro não muda.
 //
 // Identidade (revisão Codex, P2): toda conferência, escolha de silêncio, motivo, erro e tarefa pertence a uma escolha
 // (projeto, blocos, modo; a conferência também ao silêncio pedido e à linha do tempo). O que é de outra escolha nunca é
@@ -152,8 +152,8 @@ export function SegmentFinalPanel({
       title: `Marcar o trecho (${range(sent.block_positions)}) como final?`,
       body:
         sentTail != null
-          ? `Os blocos do trecho têm cena aprovada e as falas ouvidas nele estão revisadas. O áudio original fica em silêncio a partir de ${secs(sentTail)}; ${sent.silenced_speech.length} fala(s) ficam fora deste trecho (o começo do trecho seguinte ainda não as recupera). Fica registrado com o motivo.`
-          : "Os blocos do trecho têm cena aprovada e as falas ouvidas nele estão revisadas. Fica registrado no histórico. O final do projeto inteiro não muda.",
+          ? `Os blocos do trecho têm cena aprovada e as falas ouvidas nele estão revisadas. O áudio original fica em silêncio a partir de ${secs(sentTail)}; ${sent.silenced_speech.length} fala(s) ficam para o trecho imediatamente seguinte, que as recupera em pré-rolo no modo original enquanto esta marcação estiver atual. Fica registrado com o motivo.`
+          : `Os blocos do trecho têm cena aprovada e as falas ouvidas nele estão revisadas.${sent.pre_roll_us > 0 ? ` Inclui ${secs(sent.pre_roll_us)} de pré-rolo do original com o primeiro quadro do primeiro bloco congelado, recuperando ${sent.recovered_speech.length} fala(s) do trecho anterior.` : ""} Fica registrado no histórico. O final do projeto inteiro não muda.`,
       confirmLabel: "Marcar trecho como final",
       tone: "approve",
     });
@@ -217,12 +217,20 @@ export function SegmentFinalPanel({
           ? `${range(check.block_positions)} · ${secs(check.start_us)}–${secs(check.end_us)} (${secs(check.duration_us)}) · falas do trecho aprovadas ${check.speech.approved} de ${check.speech.total}`
           : "Conferindo o trecho…"}
       </p>
+      {check && check.pre_roll_us > 0 && (
+        <div data-testid="segment-final-preroll">
+          <p>Pré-rolo: {secs(check.pre_roll_us)} do áudio original a partir de {secs(check.audio_start_us)}, com o primeiro quadro do primeiro bloco congelado. A sincronização dos blocos não muda.</p>
+          <ul>{check.recovered_speech.map((s) => (
+            <li key={s.id}>Recuperada do trecho anterior: “{s.text}” ({secs(s.start_us)}–{secs(s.end_us)})</li>
+          ))}</ul>
+        </div>
+      )}
       {audioMode === "original" && choice.suggested != null && (
         <div data-testid="segment-final-silence">
           <label className="field field--inline">
             <input type="checkbox" checked={choice.silence} onChange={(e) => updateChoice({ touched: true, silence: e.target.checked })} />
             <span>
-              Silenciar o áudio original a partir de {secs(choice.suggested)} (a fala que atravessa o fim fica fora deste trecho; o começo do trecho seguinte ainda não a recupera)
+              Silenciar o áudio original a partir de {secs(choice.suggested)} (a fala fica para o trecho imediatamente seguinte, recuperada em pré-rolo no modo original com esta marcação atual)
             </span>
           </label>
           {tail != null && (

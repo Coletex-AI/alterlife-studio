@@ -9,9 +9,9 @@ outros e nenhuma consulta do final inteiro os vê.
 - **Fala que atravessa a borda (modo original):** o áudio original é cortado nas bordas do trecho. Fala que começa
   antes do trecho é bloqueio (sairia cortada no começo). Fala que continua depois do fim também, a não ser que a
   marcação silencie o original a partir de um instante do último bloco (``tail_silence_from_us``): a fala que começa
-  ali fica **fora deste trecho**. O começo do trecho seguinte ainda não a recupera (pré-rolo não implementado: começar
-  no bloco seguinte a corta no começo). Passar a borda por menos de 0,1 s é ajuste fino dos tempos, a mesma regra dos
-  avisos da montagem (``SMALL_CROSSING_US``): a fala é do trecho onde está quase toda e não bloqueia nenhum dos dois.
+  ali fica **fora deste trecho**. Com essa marcação atual, o trecho imediatamente seguinte recupera as falas
+  silenciadas em pré-rolo do original, com o primeiro quadro do primeiro bloco congelado, sem mudar a sincronização.
+  Passar a borda por menos de 0,1 s é ajuste fino (``SMALL_CROSSING_US``): não bloqueia nenhum dos dois.
   O silêncio exige confirmar quais falas ficam fora e um motivo; quem marca, o motivo e o instante ficam na marcação
   (manifesto + histórico) e no snapshot do trecho, e o MP4 aplica o mesmo silêncio. É uma decisão do corte da parte,
   não do bloco: o final do projeto inteiro continua tocando a fala.
@@ -81,6 +81,8 @@ class SegmentPlan:
     silenced: list[SpeechItem]
     crossing_start: list[SpeechItem]
     crossing_end: list[SpeechItem]
+    recovery: dict[str, Any] | None = None
+    recovered: list[SpeechItem] = field(default_factory=list)
     blockers: list[str] = field(default_factory=list)
     codes: list[str] = field(default_factory=list)
 
@@ -91,6 +93,46 @@ class SegmentPlan:
     @property
     def block_positions(self) -> list[int]:
         return [c.block_position for c in self.clips]
+
+    @property
+    def audio_start_us(self) -> int:
+        return self.recovery["audio_start_us"] if self.recovery else self.start_us
+
+    @property
+    def pre_roll_us(self) -> int:
+        return self.start_us - self.audio_start_us
+
+
+def _previous_recovery(
+    clips: list[TimelineClip], outputs: list[AssemblyOutputView], start: int, mode: str
+) -> dict[str, Any] | None:
+    """Só a marcação mais recente do vizinho imediato autoriza repetir o áudio antes da imagem."""
+    if mode != "original":
+        return None
+    previous = next((c for c in clips if c.timeline_end_us == start), None)
+    if previous is None:
+        return None
+    for output in outputs:  # mais recente primeiro; uma marcação desatualizada não revive a anterior
+        segment = output.segment or {}
+        ids = segment.get("block_ids") or []
+        if output.kind != SEGMENT_FINAL or not ids or ids[-1] != previous.block_id:
+            continue
+        speech = segment.get("silenced_speech") or []
+        if (
+            not output.current or output.audio_mode != "original" or segment.get("end_us") != start
+            or segment.get("tail_silence_from_us") is None or not speech
+        ):
+            return None
+        audio_start = min(s["start_us"] for s in speech)
+        if audio_start >= start:
+            return None
+        return {
+            "previous_final_id": output.id,
+            "audio_start_us": audio_start,
+            "speech_ids": sorted(s["id"] for s in speech),
+        }
+    return None
+
 
 
 def _require_video(timeline: TimelineView) -> None:
@@ -141,7 +183,20 @@ def plan_segment(
     clips = sorted((c for c in timeline.clips if c.block_id in wanted), key=lambda c: c.timeline_start_us)
     start, end = segment["start_us"], segment["end_us"]
     last = clips[-1]
-    touching = [s for s in timeline.speech_items if _heard_in(s, start, end, SMALL_CROSSING_US)]
+    recovery = _previous_recovery(timeline.clips, timeline.outputs, start, audio_mode)
+    recovered_ids = set(recovery["speech_ids"]) if recovery else set()
+    recovered = [s for s in timeline.speech_items if s.id in recovered_ids]
+    audio_start = recovery["audio_start_us"] if recovery else start
+    touching = [s for s in timeline.speech_items if _heard_in(s, audio_start, end, SMALL_CROSSING_US)]
+    if recovery:
+        pre_roll = start - audio_start
+        view = view.model_copy(update={
+            "duration_us": view.duration_us + pre_roll,
+            "clips": [c.model_copy(update={
+                "timeline_start_us": c.timeline_start_us + pre_roll,
+                "timeline_end_us": c.timeline_end_us + pre_roll,
+            }) for c in view.clips],
+        })
     original = audio_mode == "original"
     tail = tail_silence_from_us
     if tail is not None:
@@ -164,7 +219,7 @@ def plan_segment(
             )
     silenced = [s for s in touching if tail is not None and s.start_us >= tail]
     audible = [s for s in touching if s not in silenced]
-    crossing_start = [s for s in audible if start - s.start_us >= SMALL_CROSSING_US] if original else []
+    crossing_start = [s for s in audible if audio_start - s.start_us >= SMALL_CROSSING_US] if original else []
     crossing_end = [s for s in audible if s.end_us - end >= SMALL_CROSSING_US] if original else []
     suggested = (
         _suggest_tail(touching, [s for s in touching if s.end_us - end >= SMALL_CROSSING_US], last)
@@ -200,14 +255,14 @@ def plan_segment(
         codes.append("speech_not_approved")
     for s in crossing_start:
         blockers.append(
-            f"A fala “{s.text}” ({_s(s.start_us)}–{_s(s.end_us)}) começa {_s(start - s.start_us)} antes do trecho: "
+            f"A fala “{s.text}” ({_s(s.start_us)}–{_s(s.end_us)}) começa {_s(audio_start - s.start_us)} antes do áudio: "
             "com o áudio original, sairia cortada no começo. Comece o trecho num bloco sem fala atravessando."
         )
         codes.append("speech_cut_start")
     for s in crossing_end:
         way = (
-            f"silencie o original a partir de {_s(suggested)} (a fala fica fora deste trecho; o começo do trecho "
-            "seguinte ainda não a recupera) ou "
+            f"silencie o original a partir de {_s(suggested)} (a marcação atual permite recuperar a fala em pré-rolo "
+            "no trecho imediatamente seguinte, no modo original) ou "
             "escolha outro fim."
             if suggested is not None
             else "escolha outro fim (o começo dela não está no último bloco do trecho)."
@@ -221,6 +276,7 @@ def plan_segment(
         clips=clips, view=view, start_us=start, end_us=end, audio_mode=audio_mode, tail_silence_from_us=tail,
         suggested_tail_silence_from_us=suggested, audible=audible, approved=approved, silenced=silenced,
         crossing_start=crossing_start, crossing_end=crossing_end, blockers=blockers, codes=codes,
+        recovery=recovery, recovered=recovered,
     )  # fmt: skip
 
 
@@ -229,7 +285,7 @@ def plan_snapshot(conn: sqlite3.Connection, ws: Workspace, plan: SegmentPlan) ->
 
     return segment_snapshot(
         conn, ws, clips=plan.clips, start_us=plan.start_us, end_us=plan.end_us, audio_mode=plan.audio_mode,
-        tail_silence_from_us=plan.tail_silence_from_us,
+        tail_silence_from_us=plan.tail_silence_from_us, recovery=plan.recovery,
     )  # fmt: skip
 
 
@@ -247,17 +303,22 @@ def current_segment_snapshots(
 ) -> dict[str, dict[str, str]]:
     """Snapshot de agora de cada saída de trecho (pelo id), no modo dela. Trecho que não existe mais (bloco unido,
     removido ou fora de ordem) não tem snapshot: a saída fica desatualizada."""
+    from .service import output_view  # noqa: PLC0415
     from .snapshot import segment_snapshot  # noqa: PLC0415
 
     ordered = sorted(clips, key=lambda c: c.timeline_start_us)
     index = {c.block_id: n for n, c in enumerate(ordered)}
     cache: dict[tuple[Any, ...], str | None] = {}
     found: dict[str, dict[str, str]] = {}
-    for row in rows:
-        if row["kind"] not in SEGMENT_KINDS:
-            continue
+    marks: dict[str, AssemblyOutputView] = {}
+    rank = {row["id"]: n for n, row in enumerate(rows)}
+    segment_rows = [row for row in rows if row["kind"] in SEGMENT_KINDS]
+    # Os pais terminam antes do começo do filho: avaliar em ordem temporal evita recursão/ciclos.
+    for row in sorted(segment_rows, key=lambda r: (json.loads(r["manifest_json"]).get("segment") or {}).get("start_us", 0)):
         block_ids, mode, tail = mark_params(json.loads(row["manifest_json"]))
-        key = (tuple(block_ids), mode, tail)
+        chosen_start = ordered[index[block_ids[0]]].timeline_start_us if block_ids and block_ids[0] in index else 0
+        recovery = _previous_recovery(ordered, sorted(marks.values(), key=lambda o: rank[o.id]), chosen_start, mode)
+        key = (tuple(block_ids), mode, tail, json.dumps(recovery, sort_keys=True))
         if key not in cache:
             picked = [index.get(b) for b in block_ids]
             chosen = [ordered[i] for i in picked if i is not None]
@@ -270,12 +331,14 @@ def current_segment_snapshots(
             cache[key] = (
                 segment_snapshot(
                     conn, ws, clips=chosen, start_us=chosen[0].timeline_start_us, end_us=chosen[-1].timeline_end_us,
-                    audio_mode=mode, tail_silence_from_us=tail,
+                    audio_mode=mode, tail_silence_from_us=tail, recovery=recovery,
                 )[0]
                 if valid
                 else None
             )  # fmt: skip
         found[row["id"]] = {mode: cache[key]} if cache[key] else {}
+        if row["kind"] == SEGMENT_FINAL:
+            marks[row["id"]] = output_view(row, "", current_snapshots=found[row["id"]])
     return found
 
 
@@ -290,6 +353,10 @@ def segment_doc(plan: SegmentPlan, note: str | None = None) -> dict[str, Any]:
         "block_positions": plan.block_positions,
         "start_us": plan.start_us,
         "end_us": plan.end_us,
+        "audio_start_us": plan.audio_start_us,
+        "pre_roll_us": plan.pre_roll_us,
+        "recovery": plan.recovery,
+        "recovered_speech": _speech_doc(plan.recovered),
         "tail_silence_from_us": plan.tail_silence_from_us,
         "silenced_speech": _speech_doc(plan.silenced),
         "note": note,
@@ -318,7 +385,9 @@ def check_segment_final(
     )
     return SegmentFinalCheck(
         ok=not plan.blockers, block_ids=plan.block_ids, block_positions=plan.block_positions,
-        start_us=plan.start_us, end_us=plan.end_us, duration_us=plan.end_us - plan.start_us,
+        start_us=plan.start_us, end_us=plan.end_us, duration_us=plan.end_us - plan.audio_start_us,
+        audio_start_us=plan.audio_start_us, pre_roll_us=plan.pre_roll_us, recovery=plan.recovery,
+        recovered_speech=plan.recovered,
         audio_mode=plan.audio_mode, tail_silence_from_us=plan.tail_silence_from_us,
         suggested_tail_silence_from_us=plan.suggested_tail_silence_from_us,
         speech={"total": len(plan.audible), "approved": plan.approved}, silenced_speech=plan.silenced,

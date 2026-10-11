@@ -6,8 +6,8 @@ emenda 01|02; as falas de 01–02 vão até 14,56 s e a próxima começa em 16,5
 - L1: a completude vale só para o trecho (conflitos dos blocos dele, falas ouvidas nele); o final do projeto inteiro
   não muda; o snapshot do trecho só muda com o trecho; o MP4 sai em 720p com o trecho identificado e é entregue por
   cópia conferida.
-- L2: fala que continua depois do fim bloqueia até o silêncio do original a partir do começo dela, com as falas que
-  ficam fora confirmadas e o motivo; o MP4 aplica o silêncio. Fala que começa antes do trecho bloqueia."""
+- L2: fala que continua depois do fim bloqueia até o silêncio confirmado; a marcação atual autoriza recuperá-la
+  no trecho imediatamente seguinte, como pré-rolo do original antes da imagem. Sem a marcação, o começo bloqueia."""
 
 from __future__ import annotations
 
@@ -340,3 +340,163 @@ def test_mp4_do_trecho_em_720p_com_silencio_no_fim_e_entrega_conferida(
     assert _pico_db(path, 4.3, 1.1) < -80  # silêncio a partir de 4,2 s até o fim
     got = client.get(f"/api/assembly-outputs/{out['id']}/file")
     assert got.status_code == 200 and hashlib.sha256(got.content).hexdigest() == out["sha256"]
+
+
+def test_pre_rolo_exige_marcacao_atual_do_vizinho_e_aprovacao_das_falas(
+    client, db, store, piloto  # noqa: F811
+) -> None:
+    _cenas(client, db, store, piloto, 1, 2)
+    _aprovar_falas(db, store, piloto, 16_500_000, skip=(CRUZA,))
+    crossing = _fala(db, store, piloto, CRUZA)
+    first, second = _ids(db, store, piloto, 1), _ids(db, store, piloto, 2)
+    assert "speech_cut_start" in _conferir(client, piloto, second)["codes"]
+    parent = _marcar(
+        client, piloto, first, tail_silence_from_us=CRUZA, acknowledged_silenced_speech=[crossing.id],
+        note="fala inteira na parte seguinte",
+    )
+    unapproved = _conferir(client, piloto, second)
+    assert unapproved["pre_roll_us"] == 1_300_000 and unapproved["codes"] == ["speech_not_approved"]
+    assert unapproved["speech"] == {"total": 4, "approved": 3}
+    record_decision(db, SubjectType.TRANSCRIPT_SEGMENT, crossing.id, crossing.revision, Decision.APPROVED, "Coletex")
+    # Aprovar a fala muda o snapshot que guardava a exclusão: renovar a autorização do trecho anterior.
+    assert "speech_cut_start" in _conferir(client, piloto, second)["codes"]
+    parent = _marcar(
+        client, piloto, first, tail_silence_from_us=CRUZA, acknowledged_silenced_speech=[crossing.id],
+        note="fala revisada inteira na parte seguinte",
+    )
+    check = _conferir(client, piloto, second)
+    assert check["ok"] and check["crossing_start"] == []
+    assert check["audio_start_us"] == CRUZA and check["pre_roll_us"] == 1_300_000
+    assert check["duration_us"] == 12_300_000
+    assert check["recovery"]["previous_final_id"] == parent["id"]
+    assert [s["id"] for s in check["recovered_speech"]] == [crossing.id]
+    child = _marcar(client, piloto, second)
+    assert _saida(client, piloto, child["id"])["current"]
+    assert segment_final.segment_export_eligibility(db, store, piloto, child["id"]).ok
+    adaptation = _conferir(client, piloto, second, audio_mode="adaptation")
+    assert adaptation["pre_roll_us"] == 0 and adaptation["recovered_speech"] == []
+    # Revogar a fala recuperada invalida a autorização anterior e o final que dependia dela.
+    record_decision(db, SubjectType.TRANSCRIPT_SEGMENT, crossing.id, crossing.revision, Decision.REVOKED, "Coletex")
+    stale = _conferir(client, piloto, second)
+    assert stale["pre_roll_us"] == 0 and set(stale["codes"]) == {"speech_cut_start", "speech_not_approved"}
+    assert not _saida(client, piloto, child["id"])["current"]
+    assert segment_final.segment_export_eligibility(db, store, piloto, child["id"]).code == "stale_snapshot"
+
+
+def test_pre_rolo_recupera_tambem_fala_inteira_silenciada_antes_da_borda(
+    client, db, store, piloto  # noqa: F811
+) -> None:
+    _cenas(client, db, store, piloto, 1, 2)
+    ws = get_workspace(db, store, piloto)
+    other = min(ws.segments, key=lambda s: s.start_us)
+    update_segment(db, other.id, other.revision, SegmentPatch(start_us=4_300_000, end_us=5_200_000), "Coletex")
+    _aprovar_falas(db, store, piloto, 16_500_000)
+    first, second = _ids(db, store, piloto, 1), _ids(db, store, piloto, 2)
+    crossing = _fala(db, store, piloto, CRUZA)
+    _marcar(
+        client, piloto, first, tail_silence_from_us=CRUZA,
+        acknowledged_silenced_speech=[crossing.id, other.id], note="duas falas na parte seguinte",
+    )
+    check = _conferir(client, piloto, second)
+    assert check["ok"]
+    assert {s["id"] for s in check["recovered_speech"]} == {crossing.id, other.id}
+    assert check["speech"] == {"total": 5, "approved": 5}
+
+
+@needs_ffmpeg
+@pytest.mark.parametrize("first_media", ["image", "video"])
+def test_mp4_recupera_inicio_da_fala_e_mantem_imagem_sincronizada(
+    client, db, store, settings, piloto, tmp_path, first_media  # noqa: F811
+) -> None:
+    import subprocess
+
+    from midia_sintetica import FFPROBE, make_video
+    from test_previa_autoral import _pico_db
+
+    _cenas(client, db, store, piloto, 1)
+    if first_media == "image":
+        _cenas(client, db, store, piloto, 2)
+    else:
+        video = make_video(tmp_path / "primeiro.mp4", [("cinza", 1), ("cores", 10)])
+        _approve_results(client, db, store, piloto, {2: video.read_bytes()})
+    _aprovar_falas(db, store, piloto, 16_500_000)
+    first, second = _ids(db, store, piloto, 1), _ids(db, store, piloto, 2)
+    crossing = _fala(db, store, piloto, CRUZA)
+    _marcar(
+        client, piloto, first, tail_silence_from_us=CRUZA,
+        acknowledged_silenced_speech=[crossing.id], note="fala inteira na próxima parte",
+    )
+    mark = _marcar(client, piloto, second)
+    started = client.post(
+        f"/api/projects/{piloto}/assembly/segment-final-mp4",
+        json={"final_id": mark["id"], "expected_snapshot_sha256": mark["snapshot_sha256"], "normalize_audio": False},
+    )
+    assert started.status_code == 202, started.text
+    worker = Worker(db, AssemblyHandlers(db, store, settings).as_dict(), lease_s=60, poll_s=0.1)
+    assert worker.run_once() == started.json()["job_id"]
+    job = jobs.get_job(db, started.json()["job_id"])
+    assert job.status == "succeeded", (job.error_code, job.error_detail)
+    out = next(o for o in linha(client, piloto)["outputs"] if o["kind"] == "segment_final_mp4")
+    assert out["current"] and out["checks"]["ok"]
+    assert abs(out["measured"]["video_us"] - 12_300_000) <= 34_000
+    with db.read() as conn:
+        relative = conn.execute("SELECT relative_path FROM assembly_outputs WHERE id = ?", (out["id"],)).fetchone()[0]
+    path = store.project_dir(piloto) / relative
+    assert _pico_db(path, 0.1, 0.9) > -50  # início recuperado, antes do movimento do primeiro bloco
+    ffmpeg = str(FFPROBE).replace("ffprobe", "ffmpeg")
+    def pixel(at):
+        run = subprocess.run(
+            [ffmpeg, "-v", "error", "-ss", str(at), "-i", str(path), "-frames:v", "1",
+             "-vf", "scale=1:1", "-pix_fmt", "rgb24", "-f", "rawvideo", "-"],
+            capture_output=True, check=True,
+        )
+        return tuple(run.stdout)
+    initial, after = pixel(0.3), pixel(1.5)
+    assert max(initial) > 100  # imagem da cena, não preto, desde o pré-rolo
+    assert max(abs(a - b) for a, b in zip(initial, after, strict=True)) <= 3
+    if first_media == "video":
+        assert max(abs(a - b) for a, b in zip(initial, pixel(2.6), strict=True)) > 20  # movimento só depois
+
+
+@needs_ffmpeg
+def test_pre_rolo_em_cadeia_desloca_silencio_do_fim_e_snapshots(
+    client, db, store, settings, piloto  # noqa: F811
+) -> None:
+    from test_previa_autoral import _pico_db
+
+    speech = _fala(db, store, piloto, 16_560_000)
+    update_segment(db, speech.id, speech.revision, SegmentPatch(start_us=16_200_000), "Coletex")
+    _cenas(client, db, store, piloto, 1, 2, 3, 4)
+    _aprovar_falas(db, store, piloto, 70 * S)
+    first, second = _ids(db, store, piloto, 1), _ids(db, store, piloto, 2)
+    crossing = _fala(db, store, piloto, CRUZA)
+    _marcar(
+        client, piloto, first, tail_silence_from_us=CRUZA,
+        acknowledged_silenced_speech=[crossing.id], note="fala na parte 2",
+    )
+    mark = _marcar(
+        client, piloto, second, tail_silence_from_us=16_200_000,
+        acknowledged_silenced_speech=[speech.id], note="fala na parte 3",
+    )
+    third = _ids(db, store, piloto, 3, 4)
+    check = _conferir(client, piloto, third)
+    assert check["ok"] and check["pre_roll_us"] == 300_000
+    assert check["recovery"]["previous_final_id"] == mark["id"]
+    child = _marcar(client, piloto, third)
+    assert _saida(client, piloto, child["id"])["current"]
+    started = client.post(
+        f"/api/projects/{piloto}/assembly/segment-final-mp4",
+        json={"final_id": mark["id"], "expected_snapshot_sha256": mark["snapshot_sha256"]},
+    )
+    assert started.status_code == 202, started.text
+    worker = Worker(db, AssemblyHandlers(db, store, settings).as_dict(), lease_s=60, poll_s=0.1)
+    assert worker.run_once() == started.json()["job_id"]
+    job = jobs.get_job(db, started.json()["job_id"])
+    assert job.status == "succeeded", (job.error_code, job.error_detail)
+    out = next(o for o in linha(client, piloto)["outputs"] if o["kind"] == "segment_final_mp4")
+    with db.read() as conn:
+        relative = conn.execute("SELECT relative_path FROM assembly_outputs WHERE id = ?", (out["id"],)).fetchone()[0]
+    path = store.project_dir(piloto) / relative
+    assert _pico_db(path, 0.1, 0.9) > -50
+    assert _pico_db(path, 12.05, 0.2) < -80  # 16,2 − 4,2: silêncio deslocado pelo pré-rolo
+    assert _saida(client, piloto, child["id"])["current"]  # MP4 do pai não altera a dependência

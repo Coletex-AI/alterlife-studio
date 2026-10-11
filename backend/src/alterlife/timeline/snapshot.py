@@ -143,19 +143,24 @@ def segment_snapshot(
     end_us: int,
     audio_mode: str,
     tail_silence_from_us: int | None,
+    recovery: dict[str, Any] | None = None,
 ) -> tuple[str, dict[str, Any]]:
-    """F2-20: snapshot do final de um trecho. O mesmo documento do projeto inteiro, só com os blocos do trecho (tempos
-    do vídeo original), as falas que tocam o trecho e o trecho em si (limites e silêncio no fim). Mudança fora do
-    trecho não o desatualiza; mudança dentro, sim."""
+    """Snapshot do trecho: blocos no tempo original, falas ouvidas (incluindo o pré-rolo), limites e silêncio.
+    A recuperação referencia a marcação anterior atual; sua perda desatualiza o filho. Sem pré-rolo, mantém o
+    documento anterior. Mudanças fora do trecho e da autorização anterior não o desatualizam."""
+    audio_start = recovery["audio_start_us"] if recovery else start_us
     _, doc = assembly_snapshot(
-        conn, ws, clips=clips, duration_us=end_us - start_us, origin_kind="video", script_revision=None,
+        conn, ws, clips=clips, duration_us=end_us - audio_start, origin_kind="video", script_revision=None,
         junction_keys=[], audio_mode=audio_mode,
     )  # fmt: skip
-    doc["speech"] = [s for s in doc["speech"] if s["start_us"] < end_us and s["end_us"] > start_us]
+    doc["speech"] = [s for s in doc["speech"] if s["start_us"] < end_us and s["end_us"] > audio_start]
     doc["segment"] = {
         "block_ids": [c.block_id for c in sorted(clips, key=lambda c: c.timeline_start_us)],
         "start_us": start_us,
         "end_us": end_us,
         "tail_silence_from_us": tail_silence_from_us,
     }
+    if recovery:
+        doc["segment"]["recovery"] = recovery
+        doc["segment"]["pre_roll_visual"] = "first_frame"
     return digest(doc), doc
