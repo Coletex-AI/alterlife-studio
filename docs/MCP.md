@@ -1,8 +1,9 @@
 # Agentes pelo MCP e direção por voz (etapa 4)
 
 O estúdio tem um servidor MCP local (SDK oficial `mcp` 2.2, transporte stdio). Um agente CLI (Claude Code, Codex,
-Claude Desktop...) conecta-se a ele para **ler** o projeto e **propor** mudanças. O agente nunca aprova: não existe
-ferramenta de aprovação, e tudo o que ele grava vira rascunho que você revisa na interface.
+Claude Desktop...) conecta-se a ele para **ler** o projeto e **propor** mudanças. Não existe ferramenta de
+aprovação: o que ele propõe espera revisão na interface. No preparo do episódio, a Biblioteca idêntica
+conferida por hash pode herdar sua decisão anterior; roteiro e Publicação continuam pendentes.
 
 ## Conectar
 
@@ -20,9 +21,10 @@ ferramenta de aprovação, e tudo o que ele grava vira rascunho que você revisa
 4. Codex e Claude Desktop: o `mcp-config.ps1` imprime o trecho de `config.toml` / `claude_desktop_config.json`.
    **Não testados nesta entrega.**
 
-O estúdio (a janela do servidor web) não precisa estar aberto: o MCP lê o mesmo banco. A exceção é o **MP4 editado**
-(`start_edit_render`): a ferramenta só põe a tarefa na fila, e quem a executa é o estúdio aberto. Logs do MCP vão para
-o stderr; o stdout é só do protocolo.
+O estúdio (a janela do servidor web) não precisa estar aberto para as ferramentas que leem/gravam diretamente
+no banco. **`prepare_new_episode` exige a instância HTTP aberta na porta configurada** (`ALTERLIFE_PORT`):
+CLI, tela e MCP usam a mesma rota `POST /api/episodes/new`. O **MP4 editado** (`start_edit_render`) só põe
+a tarefa na fila, e quem a executa é o estúdio aberto. Logs do MCP vão para stderr; stdout é só do protocolo.
 
 ## Ferramentas
 
@@ -44,6 +46,7 @@ o stderr; o stdout é só do protocolo.
 | `propose_story_synopsis` | Revisão nova da sinopse a partir dos roteiros de produção atuais, **proposta** | sim, proposta |
 | `get_authored_script` | Roteiro autoral (projeto sem vídeo): `origin_kind`, revisões, a aprovada, o que mudou nas fontes e `current_sources` | não |
 | `propose_authored_script` | Revisão nova do roteiro autoral, **proposta**: cenas, falas, elenco, cenário, objetos; você aprova ou recusa na página Roteiro | sim, proposta |
+| `prepare_new_episode` | `series`, `episode`, `source_project_id`, `script`, `agent`: cria/retoma por série + número, Biblioteca conferida por hash, roteiro proposto e Publicação em rascunho; para em aprovar roteiro | sim; só a Biblioteca idêntica herda aprovação |
 | `list_library_uploads` | Imagens que você enviou ao projeto e que ainda não estão em nenhum item | não |
 | `get_reference_image` | Uma dessas imagens; só as recebidas por aqui servem de evidência num projeto sem vídeo | não |
 | `propose_library_item` | Item da Biblioteca **em rascunho**: com frames e blocos (projeto com vídeo); com imagens enviadas ou só descrição (projeto sem vídeo) | sim, rascunho |

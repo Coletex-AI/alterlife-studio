@@ -163,6 +163,8 @@ class EpisodeRoutine:
 
     def run(self, until: str = "edicao") -> dict:
         try:
+            if self.state["stage"] == "preparo":
+                self.preparo()
             # A aprovação do roteiro pode ter mudado mesmo depois de um checkpoint concluído.
             self.roteiro()
             if self.state["effects"].get("edit_render"):
@@ -199,6 +201,10 @@ class EpisodeRoutine:
         except (OSError, subprocess.SubprocessError) as exc:
             self.stop("material_indisponivel", f"Material local indisponível: {exc}; corrija e retome a mesma etapa.")
         return self.state
+
+    def preparo(self) -> None:
+        if self.state["effects"].get("preparation") and "preparo" not in self.state["completed"]:
+            raise RoutineStop("preparo_incompleto", "No projeto, clique em Novo episódio e envie o mesmo roteiro para continuar o preparo.")
 
     def roteiro(self) -> None:
         view = self.api.get(self.path + "/authored-script")

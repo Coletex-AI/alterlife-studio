@@ -810,6 +810,22 @@ def build_server(
             raise _fail(exc) from exc
 
     @server.tool(
+        title="Preparar novo episódio",
+        description="Cria ou retoma um episódio pela chave série + número. Copia a Biblioteca; só arquivo idêntico conferido por SHA-256 herda aprovação. script é o corpo de propose_authored_script, com IDs do episódio anterior, expected_revision 0 e keys null. Para em aprovar roteiro; não gera nem publica. Usa POST /api/episodes/new da instância configurada.",
+        annotations=PROPOSE,
+    )
+    def prepare_new_episode(
+        series: str, episode: int, source_project_id: str, script: dict[str, Any],
+        agent: Annotated[str, Field(min_length=1, max_length=80)],
+    ) -> dict[str, Any]:
+        from ..routine.client import ApiError, HttpClient, StudioApi  # noqa: PLC0415
+
+        try:
+            return StudioApi(HttpClient(f"http://127.0.0.1:{settings.port}"), agent=agent).new_episode(series, episode, source_project_id, script)
+        except (ApiError, OSError, ValueError) as exc:
+            raise ToolError(f"Não foi possível preparar o episódio: {exc}") from exc
+
+    @server.tool(
         title="Propor roteiro autoral",
         description=(
             "Propõe uma revisão nova do roteiro autoral (projeto sem vídeo). story: {title, logline, synopsis, cast}. "
@@ -1388,6 +1404,7 @@ def build_server(
 TOOL_NAMES = (
     "get_authored_script",
     "propose_authored_script",
+    "prepare_new_episode",
     "list_library_uploads",
     "get_reference_image",
     "list_projects",
