@@ -10,6 +10,9 @@
 - Planos externos `producao/edicao/ep01..06/PLANO-EP*.json` incompatíveis por `nome`, `fonte`, `musica.arquivo`;
   arquivos reais preservados. Nenhum `producao/**/roteiro*.json` encontrado; não declarar validação inexistente.
 - Contrato e operação em [PROPOSTAS-E-ORCAMENTO-DE-FALA.md](PROPOSTAS-E-ORCAMENTO-DE-FALA.md).
+- Interface: 525 testes, tipos/build, Ruff afetado e smoke desktop/API/MCP temporários passaram.
+- Suíte backend ampla: 1352 passaram; três fixtures de migração ajustadas sem shim no produto.
+  Falha não relacionada em `test_processo_orfao.py`: decodificação de `tasklist` deixou stdout nulo; suíte ampla não verde.
 - Evidências e verificações em `entrega-claude/frentes/codex-colab-h3/resultados/F2-39/`.
   Banco/serviço temporários apenas; sem geração, Flow, créditos, portas reais ou alterações nas frentes protegidas.
 
