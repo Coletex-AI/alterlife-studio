@@ -1,7 +1,7 @@
 /**
- * Seletores do Flow. Base: selectors.js da ELTON FLOW 1.5.3 (Elton Machado). Acrescentados os seletores dos
- * anexos de referência — AINDA NÃO CONFERIDOS NO FLOW REAL (roteiro Windows, passo de inspeção). Se o Flow mudar,
- * é aqui que se ajusta. A extensão nunca envia se não conseguir confirmar os anexos com estes seletores.
+ * Seletores do Flow. Base: selectors.js da ELTON FLOW 1.5.3 (Elton Machado).
+ * Os comentários identificam inspeções reais e pontos ainda não conferidos. Se o Flow mudar, ajustar aqui.
+ * A extensão nunca envia sem confirmar prompt, anexos e configuração.
  */
 globalThis.FLOW_BATCH_DEFAULT_SELECTORS = {
   promptInput: [
@@ -36,7 +36,7 @@ globalThis.FLOW_BATCH_DEFAULT_SELECTORS = {
  * aria-label em português; não usar classes Angular geradas nem posição fixa.
  */
 globalThis.FLOW_DIRECT_SELECTORS = {
-  // real: caixa da grade (não a do Agente, não a de edição)
+  // real: caixa da grade, inclusive vídeo anexado para editar (não Agente/editor de imagem)
   promptBox: "flow-base-prompt-box",
   agentBox: "flow-creative-agent-prompt-box",
   editBox: "flow-edit-image-prompt-box",
@@ -48,15 +48,19 @@ globalThis.FLOW_DIRECT_SELECTORS = {
   pickerDetail: "flow-add-menu-detail-pane",
   includeText: /^incluir no comando$/i,
   chip: "flow-image-ingredient-chip",
+  // real (inspeção Edge 10/10/2026): ambos usam img /image/<id>; o tipo vem do componente, não da URL/posição.
+  videoChip: "flow-video-ingredient-chip",
+  mediaChip: "flow-image-ingredient-chip, flow-video-ingredient-chip",
   settingsTrigger: "button[aria-label='Gatilho de configurações']",
   generateButton: "flow-generate-icon-button button[aria-label='Iniciar geração']",
   // real (investigação): apagar o comando e os anexos da caixa — só depois de envio não aceito
   clearButton: "button[aria-label='Apagar comando']",
   // a conferir: botão “Agente” na caixa (ligado/desligado)
   agentToggle: /^agente$/i,
-  // Direitos de imagem: Coletex autorizou Concordo na .30. Exige diálogo + texto de direitos;
-  // botão ausente/inutilizável ou diálogo persistente depois do clique fica em espera humana.
-  rightsDialog: "[role='dialog'], [role='alertdialog'], mat-dialog-container",
+  // real (inspeção Edge 10/10/2026): preferir o aceite persistente; nunca Cancelar.
+  // Botão ausente/inutilizável ou diálogo persistente fica em espera humana.
+  rightsDialog: "flow-upload-consent-dialog, [role='dialog'], [role='alertdialog'], mat-dialog-container",
+  rightsAgreePreferred: /^concordo,\s*n[ãa]o mostrar essa mensagem de novo$/i,
   rightsAgree: /^(eu )?(concordo|aceito)$|^(i )?(agree|accept)$/i,
   rightsText: /direitos|rights/i,
   // real: grade e editor da mídia
@@ -94,23 +98,15 @@ globalThis.FLOW_DIRECT_SELECTORS = {
   neverClick: /^(salvar|save|enviar m[ií]dia|upload|tentar novamente|try again|retry|apagar|excluir|delete|agente)/i,
 };
 
-// F2-37: edição Omni — NÃO CONFERIDOS na página real. Ausência/ambiguidade impede envio.
+// F2-37 retomada 2: compositor/anexos conferidos nas inspeções Edge -192935 e -193137 (10/10/2026).
+// Menu de configurações, envio automático e histórico/download desta edição ainda não conferidos no Flow real.
 globalThis.FLOW_VIDEO_EDIT_SELECTORS = {
-  status: "não conferidos",
-  box: "flow-edit-video-prompt-box, flow-video-edit-prompt-box",
-  editor: '[contenteditable="true"], textarea[placeholder="Describe how to edit this video…"]',
-  placeholder: /describe how to edit this video|descreva.*editar.*v[ií]deo/i,
-  upload: 'input[type="file"][accept*="video"], input[type="file"][accept*="mp4"]',
-  imageUpload: 'input[type="file"][accept*="image"]',
-  drop: "flow-base-prompt-box, flow-edit-video-prompt-box, flow-video-edit-prompt-box",
-  source: "flow-video-ingredient-chip, flow-source-video-chip",
-  reference: "flow-image-ingredient-chip",
-  media: "img, video",
-  settings: "button[aria-label='Gatilho de configurações']",
-  menu: ".cdk-overlay-pane [role='dialog'], .cdk-overlay-pane mat-menu-content, .cdk-overlay-pane .settings",
-  options: "button, [role='option'], [role='radio'], [role='tab'], mat-button-toggle",
-  model: "[role='combobox'], button[aria-haspopup='listbox']",
-  modelOptions: ".cdk-overlay-pane [role='option'], .cdk-overlay-pane [role='menuitem']",
-  generate: "flow-generate-icon-button button[aria-label='Iniciar geração']",
-  policy: /\bpol[ií]tica\b|content.?policy|safety.?filter|generation.?rejected|\brecusad/i,
+  status: "compositor e anexos conferidos; menu e automação não conferidos",
+  box: globalThis.FLOW_DIRECT_SELECTORS.promptBox,
+  editor: globalThis.FLOW_DIRECT_SELECTORS.editor,
+  source: globalThis.FLOW_DIRECT_SELECTORS.videoChip,
+  reference: globalThis.FLOW_DIRECT_SELECTORS.chip,
+  media: "img",
+  add: globalThis.FLOW_DIRECT_SELECTORS.addButton,
+  generate: globalThis.FLOW_DIRECT_SELECTORS.generateButton,
 };

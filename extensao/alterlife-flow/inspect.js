@@ -230,14 +230,18 @@
   function edicaoDeVideo() {
     const S = globalThis.FLOW_VIDEO_EDIT_SELECTORS;
     if (!S) return { seletores: "não conferidos" };
-    const campos = camposDeTexto().filter((c) => S.placeholder.test(c.placeholder || c.aria_label || ""));
+    const campos = lista(`${S.box} ${S.editor}`, el => ({
+      ...atributos(el), caminho: caminho(el), texto_tamanho: textoDe(el).length,
+    }));
     return {
       seletores: S.status,
       campos,
       compositores: lista(S.box, (el) => ({ ...atributos(el), caminho: caminho(el) })),
       envio_video: entradasDeArquivo().filter((e) => /video|mp4/i.test(e.accept)),
+      adicionar: lista(S.add, el => ({ ...atributos(el), caminho: caminho(el) })),
       anexos: lista(`${S.source}, ${S.reference}`, (el) => ({
         ...atributos(el), caminho: caminho(el),
+        tipo: el.matches(S.source) ? "video" : "image",
         midias: Array.from(el.querySelectorAll(S.media)).map((m) => ({
           tag: m.tagName.toLowerCase(), src: semQuery(m.currentSrc || m.src),
         })),

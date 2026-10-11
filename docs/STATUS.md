@@ -1,6 +1,28 @@
 # STATUS — AlterLife Studio
 
-## F2-37 — Retomada 1: revisão de Claude e decisão de Coletex — 10/10/2026 (não integrado)
+## F2-37 — Retomada 2: edição Omni ajustada às inspeções Edge (.34; em revisão, não integrado)
+
+- Base **06ef7a9 / banco v44**, INT6 aplicada segundo Coletex; novo ramo `codex/flow-omni-tela-real`,
+  worktree normal `worktrees/flow-omni-tela-real`, coordenação Claude, sem subagentes.
+- Caixa normal ProseMirror, sem compositor separado/input MP4 permanente; subida capturada existente
+  de `direto.js`, uma mídia por vez. Vídeo identificado pelo componente, mesmo com miniatura IMG `/image/<id>`.
+  Anexos/recibo vinculados por tipo/id, não posição visual; referências conservam a ordem do pacote.
+- Modelo/duração/resolução/quantidade compartilham o configurador/leitor de `direto.js`; prompt literal,
+  custo lido novamente antes do clique, latch de envio único inclusive sem recibo, sem retry.
+- Imagem/vídeo preferem **Concordo, não mostrar essa mensagem de novo**, senão **Concordo**; nunca Cancelar.
+- Inspeção passiva lê DOM/captura ao fim dos 10 s, permitindo reabrir à mão o menu que fecha ao clicar no painel.
+  Ícone abre explicitamente o painel usando `activeTab` existente; PNG vinculado à aba, descartado se ela mudar.
+- **54 testes da extensão passaram, 0 falharam** (`node --test scripts/tests/*.test.cjs`).
+  Smoke HTTP/worker/FFmpeg + JSDOM em porta efêmera **62012**, SQLite/mídias temporários:
+  13 s → 10+3, continuidade, áudio, candidato, emenda em 10 s; recusa com um clique e sem retry.
+- **Nenhum backend/migração/frontend de produto alterado**. Extensão .34 + testes/documentação.
+  Recortes JSON reais (sem conta/recaptcha) em `scripts/tests/flow-video-inspection-fragments.json`;
+  evidências em `entrega-claude/frentes/codex-omp/resultados/F2-37/retomada-2-smoke/`.
+- Limite: JSDOM/Chrome API simulada não provam renderização nem concessão de captura no Edge real.
+  Menu/durações restantes (inclusive fracionárias), custo, automação, histórico/download precisam de conferência
+  humana após revisão. Sem Flow real, navegador, crédito, banco real, portas protegidas, merge ou push.
+
+## F2-37 — Retomada 1: revisão de Claude e decisão de Coletex — 10/10/2026 (integrado pela INT6; registro da entrega)
 
 - Mesmo ramo/worktree, continuação de `084f30e`, sem subagentes. Corrigido teste de aparar: verifica impedimento
   real do corte de 2 s, sem depender da redação do intervalo exibido.
@@ -17,7 +39,7 @@
 - Evidências da retomada em `entrega-claude/frentes/codex-omp/resultados/F2-37/retomada-1-smoke/`.
   Sem Flow/navegador/banco real, crédito, merge ou push; seletores da extensão continuam não conferidos.
 
-## F2-37 — Trocar a pessoa via Flow Omni — 10/10/2026 (ramo de entrega; não integrado)
+## F2-37 — Trocar a pessoa via Flow Omni — 10/10/2026 (integrado pela INT6; registro da entrega)
 
 - Base `ff1dbb4`, ramo `codex/trocar-pessoa-flow`, worktree normal sem junções; coordenação Claude, sem subagentes.
 - Banco **0044**: preserva v43; engine `flow_omni`, teto/reserva em créditos separados de USD, trechos persistidos.

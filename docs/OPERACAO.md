@@ -868,7 +868,7 @@ Arquivos de troca em `data/alterlife/projects/<id>/influencer/trocas/<pedido>/`;
 `influencer_swap_config`, `influencer_swaps` e, desde a **0044**, `influencer_swap_segments`.
 Na pausa de gerações/gasto, use **somente simulado**: chave ou confirmação de interface não ampliam autorização.
 
-##### Flow Omni pela extensão .33 (F2-37)
+##### Flow Omni pela extensão .34 (F2-37, tela real do Edge)
 
 - Motor **Flow · Omni 1.1 Flash** na mesma seção. Usa ficha aprovada em vigor: imagem-mestra e vistas, ordenadas.
   Prompt congelado, montado de modelo fixo baseado no teste de Jonny: identidade **e corpo** da referência,
@@ -884,19 +884,27 @@ Na pausa de gerações/gasto, use **somente simulado**: chave ou confirmação d
   OpenCV Haar frontal detecta rosto e a variância do Laplaciano **no rosto** mede nitidez (mínimo 25).
   Escolhe o mais nítido; empate favorece o mais próximo do fim. Sem candidato elegível, para sem enviar o próximo.
   Detector é heurístico: não certifica identidade, pessoa correta em multidão, perfil/oclusão ou fidelidade artística.
-- Extensão vinculada, mesma vez global: pacotes e trocas não enviam concorrentemente. Sobe MP4,
-  depois **uma imagem por vez**, lê anexos/ordem, escolhe Omni/720p/duração/×1 e cola exatamente o texto do pacote.
+- Extensão vinculada, mesma vez global: pacotes e trocas não enviam concorrentemente. Na **caixa normal**,
+  sobe MP4 e depois **uma imagem por vez**, pelo caminho existente **Adicionar elementos → Enviar mídia**.
+  Confirma tipo/id de cada anexo, não a posição: imagens podem aparecer antes do vídeo; miniatura de vídeo é `img`.
+  Reutiliza `direto.js` para Omni/720p/duração/×1, preserva o formato e cola exatamente o texto do pacote.
+  No diálogo de direitos do Flow, prefere **Concordo, não mostrar essa mensagem de novo**; senão **Concordo**; nunca Cancelar.
   `sending` persistido **antes** do clique único: retomada só verifica, mesmo sem recibo.
   Recusa de política é estado de trecho **refused**, pedido **falhou**, sem retry automático ou liberação de reserva.
-- Só recupera bloco novo com histórico do prompt inteiro e IDs dos anexos na mesma ordem; download pelo menu
-  **720p Tamanho original**. Estúdio mede tipo/resolução/duração do MP4 e costura com FFmpeg.
+- Só recupera bloco novo com histórico do prompt inteiro e **todos os IDs**, sem duplicados/estranhos.
+  A página pode agrupá-los por tipo: após conferir a correspondência exata, a extensão normaliza o recibo
+  à ordem lógica do pacote. Download pelo menu **720p Tamanho original**; Estúdio mede tipo/resolução/duração
+  do MP4 e costura com FFmpeg.
   `seams.json` e cartão mostram emendas (10 s, 20 s…); são **cortes secos**, não promessa de costura invisível.
   Áudio final é o da fonte escolhida, quando solicitado. Resultado permanece **candidato**.
-- Seletores de edição em `selectors.js`: **não conferidos**. Esta entrega só usou Flow JSDOM e HTTP local,
-  sem navegador, Flow real, banco real, créditos ou portas de produção.
-  [Inspeção para Coletex, em cinco passos](../extensao/LEIA-ME.md#coletex-inspeção-de-edição-depois-da-revisão-de-claude-5-passos).
-  Conferir inputs, compositor, IDs dos anexos, modelo, duração de resto inclusive fracionário, ×1,
-  crédito indicado, histórico e download na página real antes de autorizar geração.
+- Compositor/anexos/consentimento ajustados às inspeções reais feitas **por Coletex** em 10/10, sem abrir Flow nesta entrega.
+  **Menu e automação ainda não conferidos**: modelo, durações restantes/fracionárias, ×1, custo indicado,
+  histórico e download. Duração ausente bloqueia; não inventa/seleciona outro tempo.
+  [Inspeção para Coletex, em cinco passos](../extensao/LEIA-ME.md#coletex-inspeção-de-edição-depois-da-revisão-de-claude-5-passos):
+  abrir painel pelo ícone (`activeTab` existente); após clicar Inspecionar, reabrir menu nos 10 s de espera.
+  Captura vinculada à aba Flow ativa, descartada se a aba/navegação mudar; erro permanece no relatório.
+  Verificação desta retomada: Flow JSDOM + HTTP/worker/FFmpeg com dados temporários, sem navegador,
+  banco real, créditos ou portas de produção. **Somente extensão .34, testes e documentação; backend/migração inalterados.**
 
 ### Área Influencers (T40)
 

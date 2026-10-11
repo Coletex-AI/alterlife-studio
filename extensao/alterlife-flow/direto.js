@@ -221,7 +221,7 @@
   // Anexos na caixa: os chips e, em Frames, os espaços preenchidos — sem contar duas vezes (o espaço cheio É um chip).
   const anexos = (box) => {
     if (!box) return [];
-    const lista = Array.from(box.querySelectorAll(S.chip));
+    const lista = Array.from(box.querySelectorAll(S.mediaChip));
     for (const q of quadros(box)) if (!lista.some((c) => c === q || c.contains(q) || q.contains(c))) lista.push(q);
     return lista;
   };
@@ -273,6 +273,15 @@
     return anexos(box).map((el, posicao) => {
       const img = el.querySelector("img");
       return { posicao, slot: funcao(el), file_id: idDoArquivo(img && (img.currentSrc || img.src)), carregado: anexoCarregado(el) };
+    });
+  }
+
+  /** Edição de vídeo: a miniatura é IMG também no vídeo; identidade pelo id e tipo do chip, nunca pela posição. */
+  function lerMidias() {
+    return anexos(caixa()).map(el => {
+      const img = el.querySelector("img");
+      return { kind: el.matches(S.videoChip) ? "video" : "image",
+        file_id: idDoArquivo(img && (img.currentSrc || img.src)), loaded: anexoCarregado(el) };
     });
   }
 
@@ -350,6 +359,17 @@
     };
   }
 
+  function lerCusto(raiz) {
+    const textos = [raiz, ...raiz.querySelectorAll("*")].flatMap(el => [
+      ...Array.from(el.childNodes).filter(n => n.nodeType === 3).map(n => n.textContent),
+      el.getAttribute("aria-label") || "",
+    ]);
+    const custos = [...new Set(textos.map(t => String(t).trim().match(/^(\d+)\s*cr[ée]ditos?$/i))
+      .filter(Boolean).map(m => Number(m[1])))];
+    if (custos.length > 1) throw new Error("créditos ambíguos; nada foi enviado");
+    return custos.length ? [`${custos[0]} créditos`, String(custos[0])] : [];
+  }
+
   // Leituras feitas pelo menu do gatilho. Reaproveitadas enquanto o gatilho mostrar o mesmo (modelo, ícone do
   // formato, quantidade), com os mesmos anexos na caixa e o Agente igual: o menu não abre a cada leitura.
   const leituras = new Map();
@@ -381,7 +401,7 @@
     const gatilho = box.querySelector(S.settingsTrigger);
     if (!gatilho) throw new Error("não achei o “Gatilho de configurações” na caixa da grade");
     let lido = lerTexto(textOf(gatilho));
-    let custo = norm(textOf(box)).match(S.credits) || [];
+    let custo = lerCusto(box);
     let fonte = "gatilho";
     const chave = [norm(textOf(gatilho)), anexos(box).length, agente].join("|");
     const completo = () => lido.mode && lido.aspect && lido.count && lido.model && custo.length &&
@@ -429,7 +449,8 @@
                 }
               : {}),
           };
-          custo = norm(textOf(menu)).match(S.credits) || custo;
+          const custoDoMenu = lerCusto(menu);
+          custo = custoDoMenu.length ? custoDoMenu : custo;
           fonte = "gatilho e menu";
           inferirModo();
           if (!(await fecharGatilho(gatilho, menu))) aviso = "o menu do gatilho de configurações ficou aberto; feche à mão";
@@ -473,23 +494,31 @@
    * pela entrada confiável, depois do aceite do estúdio. Não afirma nada: a leitura seguinte (nova) é que confere.
    */
   let ajustandoConfiguracoes = false;
-  async function ajustarConfiguracoes(desejado) {
+  async function ajustarConfiguracoes(desejado, midiasEsperadas = null) {
+    const edicao = midiasEsperadas !== null;
     if (ajustandoConfiguracoes) throw new Error("já estou ajustando as configurações; nada foi enviado");
-    if (!desejado || !["Imagem", "Vídeo"].includes(desejado.mode) || !ASPECTS.includes(desejado.aspect) ||
+    if (!desejado || !["Imagem", "Vídeo"].includes(desejado.mode) || (!edicao && !ASPECTS.includes(desejado.aspect)) ||
         !Number.isInteger(desejado.count) || desejado.count < 1 || desejado.count > 4 || !reDoModelo(desejado.model) ||
-        (desejado.mode === "Vídeo" && (!["Frames", "Elementos"].includes(desejado.video_mode) || desejado.resolution !== "720p" ||
+        (edicao && (desejado.mode !== "Vídeo" || !Array.isArray(midiasEsperadas) || midiasEsperadas.filter(a => a.kind === "video").length !== 1)) ||
+        (desejado.mode === "Vídeo" && ((!edicao && !["Frames", "Elementos"].includes(desejado.video_mode)) || desejado.resolution !== "720p" ||
           !Number.isInteger(desejado.duration_s) || desejado.duration_s < 1 || desejado.duration_s > 30 || desejado.count !== 1))) {
       throw new Error("parâmetros de configuração ausentes ou inválidos; nada foi enviado");
     }
     const box = await caixaComEspera();
     if (!box) return { ok: false, error: "não achei a caixa da grade (Agente ligado?)" };
     if (agenteLigado(box) !== false) return { ok: false, error: "o Agente está ligado ou não foi confirmado: não ajustei a caixa" };
-    const vazia = () => caixa() && !norm(textOf(editor(caixa()))) && anexos(caixa()).length === 0;
-    if (!vazia()) throw new Error("a caixa não está vazia: preservei o comando e os anexos; nada foi enviado");
+    const permitida = () => {
+      if (!caixa() || norm(textOf(editor(caixa())))) return false;
+      if (!edicao) return anexos(caixa()).length === 0;
+      const atuais = lerMidias();
+      return atuais.length === midiasEsperadas.length && atuais.every(a => a.loaded && a.file_id &&
+        midiasEsperadas.some(e => e.kind === a.kind && e.file_id === a.file_id));
+    };
+    if (!permitida()) throw new Error("a caixa mudou: preservei o comando e os anexos; nada foi enviado");
     const gatilho = box.querySelector(S.settingsTrigger);
     if (!gatilho) return { ok: false, error: "não achei o “Gatilho de configurações” na caixa da grade" };
     const abrir = async () => {
-      if (!vazia() || agenteLigado(caixa()) !== false) throw new Error("a caixa ou o Agente mudou durante o ajuste; nada foi enviado");
+      if (!permitida() || agenteLigado(caixa()) !== false) throw new Error("a caixa ou o Agente mudou durante o ajuste; nada foi enviado");
       const aberto = menuDoGatilho();
       if (aberto) return aberto;
       clicar(caixa().querySelector(S.settingsTrigger), "abrir o gatilho de configurações (ajustar a caixa)");
@@ -498,9 +527,11 @@
     const video = desejado.mode === "Vídeo";
     const passos = [];
     const alvos = [
-      ["modo", video ? /v[íi]deo/ : /imagem/],
-      ...(video ? [["Frames/Elementos", desejado.video_mode === "Elementos" ? /elementos/ : /frames/]] : []),
-      ["formato", new RegExp(desejado.aspect || "9:16")],
+      ...(!edicao ? [
+        ["modo", video ? /v[íi]deo/ : /imagem/],
+        ...(video ? [["Frames/Elementos", desejado.video_mode === "Elementos" ? /elementos/ : /frames/]] : []),
+        ["formato", new RegExp(desejado.aspect || "9:16")],
+      ] : []),
       ["modelo", null],
       ...(video ? [["resolução", /720p/], ["duração", new RegExp(`${Number(desejado.duration_s)}\\s?s`)]] : []),
       ["quantidade", new RegExp(`x${Number(desejado.count) || 1}`)],
@@ -731,14 +762,20 @@
         entrada.dispatchEvent(new Event("input", { bubbles: true }));
         entrada.dispatchEvent(new Event("change", { bubbles: true }));
       }
-      // Sobe: o anexo entra sozinho, ou aparece a linha com o nome exato, ou exatamente UMA linha nova.
-      const achado = await esperar(() => {
-        if (mais1()) return { anexou: true };
+      // Mesmo arquivo, sem nova subida: aceitar o diálogo antes de esperar o anexo/linha.
+      const fim = Date.now() + 90000;
+      let achado = null;
+      while (Date.now() < fim) {
+        await concordarComDireitos();
+        if (mais1()) { achado = { anexou: true }; break; }
         const porNome = opcaoPorNome(seletor, ref.name);
-        if (porNome) return { opcao: porNome };
-        const novas = opcoes(seletor).filter((o) => !vistas.has(chaveOpcao(o)));
-        return novas.length === 1 && novas[0].querySelector("img")?.complete ? { opcao: novas[0] } : null;
-      }, 90000, 400);
+        const novas = opcoes(seletor).filter(o => !vistas.has(chaveOpcao(o)));
+        if (porNome || (novas.length === 1 && novas[0].querySelector("img")?.complete)) {
+          achado = { opcao: porNome || novas[0] };
+          break;
+        }
+        await sleep(400);
+      }
       if (!achado) return `o arquivo foi entregue (${tipo}), mas não apareceu no seletor`;
       if (achado.opcao) await incluirOpcao(achado.opcao, ref, mais1);
       return "anexou";
@@ -753,12 +790,13 @@
   const direitosPendentes = new WeakSet();
   function dialogosDeDireitos() {
     const achados = [];
-    for (const d of Array.from(document.querySelectorAll(S.rightsDialog)).filter(visivel)) {
+    for (const d of folhas(Array.from(document.querySelectorAll(S.rightsDialog)).filter(visivel))) {
       const texto = norm(textOf(d));
       if (!S.rightsText.test(texto)) continue;
-      const botao = Array.from(d.querySelectorAll("button, [role='button']")).find(
-        b => visivel(b) && !b.disabled && b.getAttribute("aria-disabled") !== "true" && S.rightsAgree.test(rotulo(b)),
-      );
+      const botoes = Array.from(d.querySelectorAll("button, [role='button']")).filter(visivel);
+      const escolhido = botoes.find(b => S.rightsAgreePreferred.test(rotulo(b))) ||
+        botoes.find(b => S.rightsAgree.test(rotulo(b)));
+      const botao = habilitado(escolhido) ? escolhido : null;
       achados.push({ elemento: d, botao, texto });
     }
     return achados;
@@ -780,7 +818,7 @@
       let fechou = false;
       if (d.botao && !direitosPendentes.has(d.elemento)) {
         clicar(d.botao, "concordar com a declaração de direitos (autorizado por Coletex)");
-        console.info("[AlterLife] concordei com a janela de direitos de imagem (autorização de Coletex)");
+        console.info("[AlterLife] concordei com a janela de direitos da mídia (autorização de Coletex)");
         fechou = await esperar(() => !presente(), 3000, 100);
       }
       if (!fechou) {
@@ -803,8 +841,9 @@
    * com a entrada capturada; cada método é conferido (+1 anexo, ou o nome exato no seletor) antes do seguinte. No fim:
    * exatamente +1 anexo e a imagem do anexo carregada. Subir não gasta crédito; nada aqui clica em “Iniciar geração”.
    */
-  async function anexar(ref, { semBuscaPorNome = false } = {}) {
-    const antes = anexos(caixa()).length;
+  async function anexar(ref, { semBuscaPorNome = false, tipo = "image", apenasEnvioCapturado = false } = {}) {
+    const originais = lerMidias();
+    const antes = originais.length;
     const mais1 = () => anexos(caixa()).length === antes + 1;
     let metodo = "já no projeto (nome exato)";
     let subiu = false;
@@ -815,11 +854,12 @@
     if (doProjeto) await incluirOpcao(doProjeto, ref, mais1);
     else {
       const blob = await (await fetch(ref.dataUrl)).blob();
+      if (tipo === "video" ? blob.type !== "video/mp4" : !blob.type.startsWith("image/")) throw new Error("tipo da mídia não confere");
       const file = new File([blob], ref.name, { type: blob.type || "image/jpeg" });
       direitos += await concordarComDireitos();
       const tentativas = [];
       let ok = false;
-      for (const [nome, subir] of METODOS) {
+      for (const [nome, subir] of apenasEnvioCapturado ? METODOS.slice(-1) : METODOS) {
         if (anexos(caixa()).length !== antes) throw new Error("a caixa mudou durante a subida (anexo a mais): confira à mão");
         let r;
         try {
@@ -867,12 +907,21 @@
         }
         tentativas.push(`${nome}: ${r}`);
       }
-      if (!ok) throw new Error(`não consegui subir a imagem de apoio ${ref.name} — ${tentativas.join("; ")}.`);
+      if (!ok) throw new Error(`não consegui subir a mídia ${ref.name} — ${tentativas.join("; ")}.`);
       subiu = true;
     }
     await sleep(300);
     if (anexos(caixa()).length !== antes + 1) throw new Error("entrou mais de um anexo de uma vez");
-    const chip = anexos(caixa())[antes];
+    const novas = anexos(caixa()).filter(chip => {
+      const img = chip.querySelector("img");
+      const id = idDoArquivo(img && (img.currentSrc || img.src));
+      return !originais.some(a => a.file_id === id);
+    });
+    if (novas.length !== 1 || (novas[0].matches(S.videoChip) ? "video" : "image") !== tipo ||
+        !originais.every(a => lerMidias().some(atual => atual.kind === a.kind && atual.file_id === a.file_id))) {
+      throw new Error("a mídia anexada não confere por tipo/id; nada foi enviado");
+    }
+    const chip = novas[0];
     if (!(await esperar(() => anexoCarregado(chip), 90000, 250))) throw new Error(`a imagem do anexo ${ref.name} não carregou`);
     await fecharSeletor();
     const img = chip.querySelector("img");
@@ -1448,7 +1497,8 @@
     copia.querySelectorAll("button, mat-icon, .material-icons, .google-symbols").forEach((b) => b.remove());
     const texto = String(copia.textContent || "");
     const lerRefs = () => Array.from(passo.querySelectorAll("img"))
-      .filter((i) => !i.closest(S.historyPrompt) && i.getBoundingClientRect().width < 80 && !/v[íi]deo/i.test(i.alt || ""))
+      .filter((i) => !i.closest(S.historyPrompt) && i.getBoundingClientRect().width < 80 &&
+        (!/v[íi]deo/i.test(i.alt || "") || i.closest(S.videoChip) || /^imagem do elemento de v[íi]deo$/i.test(i.alt || "")))
       .map((i) => idDoArquivo(i.currentSrc || i.src));
     // O texto chega antes dos chips de Início/Fim. Esperar a quantidade pedida evita um falso “0 anexos”.
     if (Number.isInteger(expectedRefs) && expectedRefs > 0) {
@@ -1591,9 +1641,10 @@
     return { ok: false, error: "não consegui voltar do editor para a grade" };
   }
 
-  // F2-37 reutiliza a recuperação/download já existente; nenhuma API privada do Flow.
+  // F2-37 compartilha subida capturada, configuração e recuperação/download; nenhuma API privada do Flow.
   globalThis.ALDirectVideoSupport = { esperar, visivel, habilitado, selecionado, clicar, confiavel,
-    estado, resultados, detalhes, voltar, baixarVideo, textoSemIcone, fecharMenu };
+    estado, resultados, detalhes, voltar, baixarVideo, textoSemIcone, fecharMenu,
+    anexar, lerMidias, ajustarConfiguracoes, lerConfiguracoes, concordarComDireitos };
 
   // ── mensagens ─────────────────────────────────────────────────────────────────────────────────────────────
 
