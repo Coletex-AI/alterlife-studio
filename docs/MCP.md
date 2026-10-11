@@ -2,8 +2,8 @@
 
 O estúdio tem um servidor MCP local (SDK oficial `mcp` 2.2, transporte stdio). Um agente CLI (Claude Code, Codex,
 Claude Desktop...) conecta-se a ele para **ler** o projeto e **propor** mudanças. Não existe ferramenta de
-aprovação: o que ele propõe espera revisão na interface. No preparo do episódio, a Biblioteca idêntica
-conferida por hash pode herdar sua decisão anterior; roteiro e Publicação continuam pendentes.
+aprovação: o que ele propõe espera revisão na interface. No preparo do episódio e na importação de `.persona.zip`,
+somente arquivos idênticos conferidos por hash podem herdar decisão anterior; itens novos ficam em rascunho.
 
 ## Conectar
 
@@ -34,6 +34,8 @@ a tarefa na fila, e quem a executa é o estúdio aberto. Logs do MCP vão para s
 | `get_storyboard` | Blocos com revisão, estado, falas e frames candidatos | não |
 | `get_transcript` | Falas e, à parte, os sons anotados (nunca dentro das falas) | não |
 | `list_references` | Biblioteca: personagens, cenários, objetos, variantes, imagens | não |
+| `get_persona_package` | Pacote portátil `.persona.zip` em `package_base64`, com objetos opcionais de `object_ids`; usa GET da Biblioteca, sem caminhos locais | não |
+| `propose_persona_import` | `project_id`, `package_base64`, `agent`; confere ZIP/hashes pela mesma rota da tela/CLI e não duplica. Só herda aprovação anterior idêntica; não oferece decisão | sim, importação propositiva |
 | `get_character_profiles` | Ficha dramática de cada personagem: mostrada, mais nova, estado, autoria, fontes gravadas, o que mudou e `current_sources` | não |
 | `get_story_synopsis` | Sinopse da adaptação: revisões, estado, trechos → cenas e se os roteiros usados mudaram | não |
 | `list_prompts` | Prompts por bloco (revisão atual) e propostas pendentes | não |
@@ -76,6 +78,13 @@ a tarefa na fila, e quem a executa é o estúdio aberto. Logs do MCP vão para s
 | `get_tiktok_studio_fill` | O que se preenche no TikTok Studio para a vaga: arquivo congelado, descrição, rótulo de IA, data e hora, capa | não |
 | `get_continuations` | Continuar deste vídeo (F2-34): de onde cada cena continua (vídeo, instante e sha256 do quadro, candidatos e nitidez), as correntes (“continua de C01 → C02 → C03”) e as emendas na montagem com o salto medido; com `block_id`, só a cena | não |
 | `get_inbox` | Para aprovar (T38): tudo o que espera decisão, em todos os projetos — paradas da Esteira, fichas em rascunho, vagas de hoje e amanhã não agendadas, post sem URL ou sem leitura, Trocar a pessoa, Fila do Flow, fichas propostas do Laboratório — com projeto/episódio, desde quando, quem pediu e quem decide | não |
+
+**Pacote portátil (F2-40):** as duas ferramentas usam HTTP do Estúdio aberto em `127.0.0.1:<porta configurada>`.
+O ZIP vai em base64 (não lê arquivo arbitrário no computador do usuário). `persona.json`, `persona.sha256`,
+`visual/` e eventual `audio/` têm o formato em [`OPERACAO.md`](OPERACAO.md#pacote-portátil-de-personagem-personazip-f2-40).
+Herança segue F2-38: só arquivo conferido, aprovação vigente e cadastro/ficha não alterados; nota
+**“herdada do pacote &lt;nome&gt; (mesmo arquivo)”**. Ficha nova, conta omitida, fonte mudada ou hash sem conferência
+deixam rascunho. MCP não decide, não gera, não envia. Hash não autentica o autor: importar só origem confiável.
 
 **Publicação (F2-31):** pronto para postar, postado (URL/data) e números manuais são exclusivamente do **revisor
 humano**, não do agente revisor. Não existem ferramentas MCP para essas decisões; o agente também não pode editar

@@ -48,19 +48,20 @@ class HttpClient:
         self.base_url = base_url.rstrip("/")
         self.timeout = timeout
 
-    def _open(self, method: str, url: str, json_body: Any = None, headers: dict[str, str] | None = None):
-        data = None if json_body is None else json.dumps(json_body).encode("utf-8")
+    def _open(self, method: str, url: str, json_body: Any = None, headers: dict[str, str] | None = None,
+              content: bytes | None = None):
+        data = content if content is not None else (None if json_body is None else json.dumps(json_body).encode("utf-8"))
         req = urllib.request.Request(self.base_url + url, data=data, method=method)  # noqa: S310 - base validada
-        if data is not None:
+        if json_body is not None:
             req.add_header("Content-Type", "application/json")
         for key, value in (headers or {}).items():
             req.add_header(key, value)
         return urllib.request.urlopen(req, timeout=self.timeout)  # noqa: S310 - só 127.0.0.1/localhost
 
     def request(self, method: str, url: str, json: Any = None, headers: dict[str, str] | None = None,  # noqa: A002
-                **_: Any) -> HttpResponse:  # fmt: skip
+                content: bytes | None = None, **_: Any) -> HttpResponse:  # fmt: skip
         try:
-            with self._open(method, url, json, headers) as resp:
+            with self._open(method, url, json, headers, content) as resp:
                 return HttpResponse(resp.status, resp.read())
         except urllib.error.HTTPError as exc:
             return HttpResponse(exc.code, exc.read())

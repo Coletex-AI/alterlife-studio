@@ -1398,10 +1398,15 @@ def build_server(
     from .caixa import register_inbox
 
     register_inbox(server, settings, db, store)
+    from .persona import register_persona_tools
+
+    register_persona_tools(server, settings)
     return server
 
 
 TOOL_NAMES = (
+    "get_persona_package",
+    "propose_persona_import",
     "get_authored_script",
     "propose_authored_script",
     "prepare_new_episode",

@@ -442,8 +442,8 @@ antes as outras alterações do bloco). Abrir não muda nada; só **Salvar limit
 
 A página **Biblioteca** guarda **quem e o que aparece no vídeo**: personagens, cenários e objetos da adaptação.
 Cadastros novos nascem em **rascunho** e só valem depois da aprovação, sempre sobre a revisão exata.
-**Salvar não é aprovar.** No **Novo episódio**, a cópia idêntica conferida por hash pode herdar a aprovação
-anterior (regra F2-38 abaixo); item alterado ou sem hash conferido continua em rascunho.
+**Salvar não é aprovar.** No **Novo episódio** e no **pacote portátil de personagem**, somente cópia idêntica
+conferida por hash pode herdar aprovação anterior (F2-38/F2-40); item alterado ou sem conferência fica em rascunho.
 
 **Por onde começar** — dois caminhos separados:
 
@@ -478,6 +478,64 @@ passos opcionais e *Voltar*; a situação ao lado diz *Alterações não salvas*
 
 Mudar identidade, estilo, nome, uma aparência, uma imagem ou as cenas de um item **aprovado** avisa antes de
 salvar: o item volta a precisar de aprovação e os **prompts aprovados que o usam ficam desatualizados**.
+
+### Pacote portátil de personagem (.persona.zip, F2-40)
+
+**Baixar:** abra **Projetos → projeto → Biblioteca**. No cartão do personagem, clique em **Baixar pacote do
+personagem**, marque os **Objetos para levar junto** (opcional) e clique em **Baixar .persona.zip**. O mesmo botão
+está no cartão em **Influencers**. Os objetos são escolhidos explicitamente: a Biblioteca não possui vínculo
+“objeto deste personagem”, e a rotina não inventa esse vínculo nem leva todos os objetos de outro episódio.
+
+**Importar:** no projeto de destino (inclusive vazio), abra **Biblioteca → Importar pacote de personagem →
+Escolher .persona.zip → Importar neste projeto**. Depois, **Abrir personagem na Biblioteca** para conferir.
+Pacote recusado não cria cadastro; substitua o arquivo pelo pacote baixado novamente. Repetir no mesmo projeto
+devolve o personagem já importado, mesmo que o ZIP tenha sido recomprimido; não reaplica aprovações sobre edições
+locais nem duplica objetos, imagens ou ficha.
+
+CLI no ambiente do backend, com o Estúdio aberto na porta autorizada:
+
+```powershell
+python -m alterlife.influencer.exportar pacote <personagem-id> --objeto <objeto-id> --saida Jonny.persona.zip --url http://127.0.0.1:<porta>
+python -m alterlife.influencer.importar pacote Jonny.persona.zip --projeto <destino-id> --url http://127.0.0.1:<porta>
+```
+
+`--objeto` pode ser repetido ou omitido. Importação de pacote não aceita `--data-dir`: usa a **mesma rota HTTP**
+da tela e do MCP, `POST /api/projects/{id}/library/persona-imports`, corpo ZIP bruto. Exportação:
+`GET /api/library/entities/{id}/persona?object_id=<id>` (parâmetro repetível).
+
+**Formato aberto `alterlife.persona/1`:**
+
+- `persona.json`: `schema_version`, `name`, `origin` (nome do projeto de origem), `character`, `objects`,
+  `influencer` e `audio` (estes dois podem ser `null`).
+- Cada cadastro tem `key` local ao pacote, `data` (`kind`, `name`, `identity_spec`, `style_spec`, `notes`),
+  `origin`, `state`, `unchanged`, `variants` e `references`.
+- Variante: `key`, `data` (`name`, `variant_spec`, `notes`), `origin`, `state`, `unchanged`.
+- Referência: `key`, `variant_key` (ou `null`), `caption`, `state`, `file`.
+- `file`: `path` relativo em `visual/` ou `audio/`, `sha256` (64 hexadecimais), `bytes`, `verified`.
+  Imagens: PNG/JPEG/WebP; os bytes originais não são recodificados.
+- `influencer`: `fields` da ficha (sem conta: `handle` vazio), `look` com chaves do pacote (variante, mestra,
+  vistas), `state`, `unchanged`, `sources_current`. Leva a revisão mais recente, não o histórico de autores/contas.
+- `audio`: `file`, `origin`, `state`. Uma amostra anexada ao personagem em pacote importado é preservada na
+  reexportação. A ficha atual guarda descrição/preset da voz, não uma gravação; descrição não cria amostra, e
+  gravação de **Direção** não é presumida como voz do personagem.
+- `persona.sha256`: SHA-256 dos bytes de `persona.json`; arquivos não declarados, ausentes, duplicados,
+  caminhos inseguros e divergência de hash recusam o pacote inteiro. Limite: 100 MB somando arquivos, 25 MB por
+  mídia e 2 MB de JSON. Voz é reconhecida pelo FFprobe local; não há TTS, transcrição ou geração.
+
+**Estados:** só aprovação vigente com arquivo conferido na exportação e importação pode ser herdada, com
+**“herdada do pacote &lt;nome&gt; (mesmo arquivo)”**, tipo agente. O cadastro precisa de imagens e todas conferidas;
+a aparência precisa das suas imagens conferidas. Uma imagem em rascunho continua em rascunho, mesmo quando o
+cadastro era aprovado. Cadastro/aparência sem imagem, rejeitado/desatualizado e item alterado ficam em rascunho.
+Ficha de influencer só herda se não mudou e todas as fontes escolhidas continuam aprovadas; remover conta ou
+dado privado do texto torna a ficha alterada e ela fica em rascunho. Voz alterada/sem conferência também fica em
+rascunho. Nenhuma aprovação nova é criada por vontade do MCP: ele **propõe a importação**, sem parâmetro de decisão.
+
+**Privacidade e confiança:** o pacote não leva caminhos absolutos de armazenamento, raízes de importação,
+contas, `handle`, emails, autores/decisores, cookies, tokens de serviços ou histórico bruto. Caminhos absolutos,
+emails e identificadores `@` encontrados nos textos são omitidos; não coloque segredos nos campos criativos.
+Hashes detectam corrupção/adulteração que diverge do cadastro; **não são assinatura de autenticidade**.
+Quem reescrever os arquivos, o JSON e todos os hashes produz outro pacote: só importe pacotes de origem confiável.
+A migração `0045` acrescenta os registros idempotentes e a amostra de voz; não altera tabelas da Esteira.
 
 ### Prompts (etapa 2)
 
