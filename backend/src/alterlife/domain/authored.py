@@ -13,6 +13,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from .speech_budget import SpeechBudget
+
 MIN_SCENE_US = 1_000_000
 MAX_SCENE_US = 20_000_000
 MAX_TOTAL_US = 180_000_000
@@ -143,7 +145,7 @@ SourceKind = Literal["identidade", "aparencia"]
 class AuthoredSourceRef(BaseModel):
     """Uma fonte como quem escreveu a leu (envie as `current_sources` como vieram)."""
 
-    model_config = ConfigDict(extra="ignore")
+    model_config = ConfigDict(extra="forbid")
 
     kind: SourceKind
     ref_id: str = Field(min_length=1, max_length=200)
@@ -152,6 +154,8 @@ class AuthoredSourceRef(BaseModel):
         default=None, max_length=40, description="Estado lido. Sem ele, a leitura não vale."
     )
     decision_id: str | None = Field(default=None, max_length=200)
+    label: str | None = None
+    state_label: str | None = None
 
 
 class AuthoredSource(BaseModel):
@@ -216,6 +220,9 @@ OriginKind = Literal["video", "autoral", "vazio"]
 
 class AuthoredScriptView(BaseModel):
     project_id: str
+    project_revision: int = 1
+    speech_rate: float = 2.5
+    speech_budgets: list[SpeechBudget] = Field(default_factory=list)
     origin_kind: OriginKind
     current: AuthoredScriptRevision | None = Field(
         description="A revisão mais nova (proposta, aprovada ou recusada)."

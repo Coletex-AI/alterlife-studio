@@ -36,7 +36,7 @@ def register_swaps(server, settings, db, store):
         annotations=PROPOSE,
         description="Propõe troca num post guiado (simulado, genjutsu ou flow_omni). Flow corta em até 10 s, continuidade e costura locais; preço não confirmado. UUID idempotente; até 3 influencers, até 8 imagens aprovadas. Nunca confirma gasto nem envia.",
     )
-    def propose_person_swap(project_id: str, agent: str, request: dict[str, Any]) -> dict[str, Any]:
+    def propose_person_swap(project_id: str, agent: str, request: SwapPropose) -> dict[str, Any]:
         actor = _actor(agent)
         try:
             data = SwapPropose.model_validate(request)

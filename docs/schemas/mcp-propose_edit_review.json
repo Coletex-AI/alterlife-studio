@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "ReviewItemIn": {
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "maximum": 7,
+          "minimum": 1,
+          "title": "Key",
+          "type": "integer"
+        },
+        "ok": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "true = ✔, false = ✘, null = ainda não conferido.",
+          "title": "Ok"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Note"
+        }
+      },
+      "required": [
+        "key"
+      ],
+      "title": "ReviewItemIn",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "render_id": {
+      "title": "Render Id",
+      "type": "string"
+    },
+    "agent": {
+      "description": "Seu nome, ex.: Gemini (operador).",
+      "maxLength": 80,
+      "minLength": 1,
+      "title": "Agent",
+      "type": "string"
+    },
+    "items": {
+      "items": {
+        "$ref": "#/$defs/ReviewItemIn"
+      },
+      "maxItems": 7,
+      "minItems": 1,
+      "title": "Items",
+      "type": "array"
+    },
+    "note": {
+      "anyOf": [
+        {
+          "maxLength": 1000,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Note"
+    }
+  },
+  "required": [
+    "render_id",
+    "agent",
+    "items"
+  ],
+  "title": "propose_edit_reviewArguments",
+  "type": "object"
+}

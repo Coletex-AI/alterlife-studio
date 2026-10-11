@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "ReviewItemIn": {
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "maximum": 7,
+          "minimum": 1,
+          "title": "Key",
+          "type": "integer"
+        },
+        "ok": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "true = ✔, false = ✘, null = ainda não conferido.",
+          "title": "Ok"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Note"
+        }
+      },
+      "required": [
+        "key"
+      ],
+      "title": "ReviewItemIn",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "items": {
+      "items": {
+        "$ref": "#/$defs/ReviewItemIn"
+      },
+      "maxItems": 7,
+      "title": "Items",
+      "type": "array"
+    },
+    "ready": {
+      "default": false,
+      "description": "Marcar como pronto para postar (exige os 7 itens ✔).",
+      "title": "Ready",
+      "type": "boolean"
+    },
+    "note": {
+      "anyOf": [
+        {
+          "maxLength": 1000,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Note"
+    }
+  },
+  "required": [
+    "items"
+  ],
+  "title": "EditReviewIn",
+  "type": "object"
+}

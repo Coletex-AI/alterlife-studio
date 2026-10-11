@@ -42,14 +42,15 @@ FIELDS = {
 }
 
 
-def character(db, store, name: str = "Zeca Bigode") -> tuple[str, str]:  # noqa: ANN001
-    project = create_project(db, ProjectCreate(name="Influencer — teste"), ACTOR)
+def character(db, store, name: str = "Zeca Bigode", *, project_id: str | None = None) -> tuple[str, str]:  # noqa: ANN001
+    if project_id is None:
+        project_id = create_project(db, ProjectCreate(name="Influencer — teste"), ACTOR).id
     entity = create_entity(
-        db, store, project.id,
+        db, store, project_id,
         EntityCreate(kind=EntityKind.CHARACTER, name=name, identity_spec="Homem adulto de bigode gigante."),
         ACTOR,
     )  # fmt: skip
-    return project.id, entity.id
+    return project_id, entity.id
 
 
 def approve_entity(db, store, entity_id: str) -> None:  # noqa: ANN001
@@ -103,9 +104,9 @@ def decide(db, store, entity_id: str, revision: int, decision: str = "approved")
     )
 
 
-def approved_influencer(db, store) -> tuple[str, str, dict]:  # noqa: ANN001
+def approved_influencer(db, store, *, project_id: str | None = None) -> tuple[str, str, dict]:  # noqa: ANN001
     """Projeto, personagem e as imagens (mestra, perfil, corpo), tudo aprovado, com a ficha aprovada (rev. 1)."""
-    project_id, entity_id = character(db, store)
+    project_id, entity_id = character(db, store, project_id=project_id)
     approve_entity(db, store, entity_id)
     refs = {
         "mestra": reference(db, store, project_id, entity_id, "frente", (200, 40, 40)),

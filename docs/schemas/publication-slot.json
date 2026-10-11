@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Planejar (ou replanejar) a vaga da ficha: data e hora de Brasília. Revisão 0 cria.",
+  "properties": {
+    "expected_revision": {
+      "minimum": 0,
+      "title": "Expected Revision",
+      "type": "integer"
+    },
+    "planned_date": {
+      "format": "date",
+      "title": "Planned Date",
+      "type": "string"
+    },
+    "planned_time": {
+      "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d$",
+      "title": "Planned Time",
+      "type": "string"
+    }
+  },
+  "required": [
+    "expected_revision",
+    "planned_date",
+    "planned_time"
+  ],
+  "title": "SlotPlan",
+  "type": "object"
+}

@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { api, ApiError } from "../src/api/client";
 import type { PackageView } from "../src/api/types";
 import { App } from "../src/App";
+import { paths } from "../src/navigation";
 import { Environment } from "../src/pages/Environment";
 import { NewProject } from "../src/pages/NewProject";
 import { Projects } from "../src/pages/Projects";
@@ -367,11 +368,11 @@ describe("app", () => {
     render(<App />);
     await screen.findAllByRole("option");
     await user.type(screen.getByLabelText("Título"), " editado");
-    await user.click(screen.getByRole("link", { name: "Ambiente" }));
+    await user.click(screen.getAllByRole("link").find(link => link.getAttribute("href") === paths.environment)!);
     await answerDialog(user, "Continuar editando");
     // Continua no estúdio (o endereço guarda o bloco aberto).
     expect(window.location.hash).toBe(`#/projeto/${PROJECT}?bloco=b1`);
-    await user.click(screen.getByRole("link", { name: "Ambiente" }));
+    await user.click(screen.getAllByRole("link").find(link => link.getAttribute("href") === paths.environment)!);
     await answerDialog(user, "Descartar e sair");
     await waitFor(() => expect(window.location.hash).toBe("#/ambiente"));
   });

@@ -1,0 +1,107 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "expected_revision": {
+      "default": 0,
+      "description": "0 = post novo.",
+      "minimum": 0,
+      "title": "Expected Revision",
+      "type": "integer"
+    },
+    "entity_id": {
+      "maxLength": 64,
+      "minLength": 1,
+      "title": "Entity Id",
+      "type": "string"
+    },
+    "profile_revision": {
+      "description": "Revisão aprovada da ficha que o post usa.",
+      "minimum": 1,
+      "title": "Profile Revision",
+      "type": "integer"
+    },
+    "title": {
+      "default": "",
+      "maxLength": 120,
+      "title": "Title",
+      "type": "string"
+    },
+    "route": {
+      "enum": [
+        "image_to_video",
+        "guided_motion"
+      ],
+      "title": "Route",
+      "type": "string"
+    },
+    "motion_id": {
+      "anyOf": [
+        {
+          "maxLength": 64,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Motion Id"
+    },
+    "motion_revision": {
+      "anyOf": [
+        {
+          "minimum": 1,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Motion Revision"
+    },
+    "hook": {
+      "description": "O que aparece nos 0–2 s.",
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Hook",
+      "type": "string"
+    },
+    "caption": {
+      "default": "",
+      "maxLength": 2000,
+      "title": "Caption",
+      "type": "string"
+    },
+    "ai_label": {
+      "default": "Conteúdo criado com IA · personagem virtual.",
+      "description": "Rótulo de IA.",
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Ai Label",
+      "type": "string"
+    },
+    "note": {
+      "anyOf": [
+        {
+          "maxLength": 1000,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Note"
+    }
+  },
+  "required": [
+    "entity_id",
+    "profile_revision",
+    "route",
+    "hook"
+  ],
+  "title": "PostWrite",
+  "type": "object"
+}

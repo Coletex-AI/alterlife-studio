@@ -183,7 +183,7 @@ class FlowExportView(BaseModel):
     )
 
 
-CheckStatus = Literal["ok", "falta", "diverge"]
+CheckStatus = Literal["ok", "falta", "diverge", "impedimento"]
 
 
 class PackageCheckEntry(BaseModel):
@@ -203,7 +203,7 @@ class PackageItemCheck(BaseModel):
     block_position: int
     prompt_id: str
     prompt_revision: int
-    status: CheckStatus = Field(description="O pior dos itens: diverge > falta > ok.")
+    status: CheckStatus = Field(description="O pior dos itens: impedimento > diverge > falta > ok.")
     entries: list[PackageCheckEntry]
     warnings: list[str] = Field(
         default_factory=list, description="Avisos do pacote para este item, como estão no manifesto."

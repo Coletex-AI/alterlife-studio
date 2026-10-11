@@ -2,8 +2,16 @@
 
 O estúdio tem um servidor MCP local (SDK oficial `mcp` 2.2, transporte stdio). Um agente CLI (Claude Code, Codex,
 Claude Desktop...) conecta-se a ele para **ler** o projeto e **propor** mudanças. Não existe ferramenta de
-aprovação: o que ele propõe espera revisão na interface. No preparo do episódio, a Biblioteca idêntica
-conferida por hash pode herdar sua decisão anterior; roteiro e Publicação continuam pendentes.
+aprovação: o que ele propõe espera revisão na interface. No preparo do episódio, arquivos idênticos conferidos
+por hash podem herdar decisão anterior. Importação de `.persona.zip` **pelo MCP sempre fica em rascunho**.
+
+## Contratos estritos e orçamento de fala (F2-39)
+
+As entradas MCP recusam argumentos desconhecidos, inclusive objetos aninhados, e nomeiam a chave no erro.
+Não enviar campos de aprovação nem caminhos externos no plano de edição. Os JSON Schemas publicados estão em
+[`schemas/`](schemas/); o [catálogo e a regra de fala](PROPOSTAS-E-ORCAMENTO-DE-FALA.md) explicam regeneração e migração.
+`check_flow_export(export_id, item_code?, video_mode?)` devolve a mesma conferência de
+`GET /api/flow-exports/{id}/check`, sem gravar, exportar ou enviar: fala acima do orçamento gera `impedimento`.
 
 ## Conectar
 
@@ -34,6 +42,8 @@ a tarefa na fila, e quem a executa é o estúdio aberto. Logs do MCP vão para s
 | `get_storyboard` | Blocos com revisão, estado, falas e frames candidatos | não |
 | `get_transcript` | Falas e, à parte, os sons anotados (nunca dentro das falas) | não |
 | `list_references` | Biblioteca: personagens, cenários, objetos, variantes, imagens | não |
+| `get_persona_package` | Pacote portátil `.persona.zip` em `package_base64`, com objetos opcionais de `object_ids`; usa GET da Biblioteca, sem caminhos locais | não |
+| `propose_persona_import` | `project_id`, `package_base64`, `agent`; confere ZIP/hashes pela mesma rota da tela/CLI e não duplica. Pelo MCP todos os itens ficam em rascunho, mesmo com assinatura local válida | sim, importação propositiva |
 | `get_character_profiles` | Ficha dramática de cada personagem: mostrada, mais nova, estado, autoria, fontes gravadas, o que mudou e `current_sources` | não |
 | `get_story_synopsis` | Sinopse da adaptação: revisões, estado, trechos → cenas e se os roteiros usados mudaram | não |
 | `list_prompts` | Prompts por bloco (revisão atual) e propostas pendentes | não |
@@ -76,6 +86,21 @@ a tarefa na fila, e quem a executa é o estúdio aberto. Logs do MCP vão para s
 | `get_tiktok_studio_fill` | O que se preenche no TikTok Studio para a vaga: arquivo congelado, descrição, rótulo de IA, data e hora, capa | não |
 | `get_continuations` | Continuar deste vídeo (F2-34): de onde cada cena continua (vídeo, instante e sha256 do quadro, candidatos e nitidez), as correntes (“continua de C01 → C02 → C03”) e as emendas na montagem com o salto medido; com `block_id`, só a cena | não |
 | `get_inbox` | Para aprovar (T38): tudo o que espera decisão, em todos os projetos — paradas da Esteira, fichas em rascunho, vagas de hoje e amanhã não agendadas, post sem URL ou sem leitura, Trocar a pessoa, Fila do Flow, fichas propostas do Laboratório — com projeto/episódio, desde quando, quem pediu e quem decide | não |
+
+**Pacote portátil (F2-40):** as duas ferramentas usam HTTP do Estúdio aberto em `127.0.0.1:<porta configurada>`.
+O ZIP vai em base64 (não lê arquivo arbitrário no computador do usuário). `persona.json`, `persona.sha256`,
+`persona.hmac-sha256`, `visual/` e eventual `audio/` têm o formato em
+[`OPERACAO.md`](OPERACAO.md#pacote-portátil-de-personagem-personazip-f2-40).
+A exportação assina o manifesto com HMAC-SHA256 e chave privada na pasta de dados; instâncias com os mesmos
+dados usam a mesma chave. Ela nunca entra no ZIP, resposta da API/MCP ou log.
+**Pelo MCP, instância de agente ou pedido identificado como agente, todos os itens ficam em rascunho**, inclusive
+cadastros, variantes, imagens, objetos, ficha e voz, mesmo quando a assinatura confere. Nota: **“importação por
+agente: aprovações não herdadas”**. Não existe parâmetro para liberar herança ou decidir.
+Só importação **humana** de pacote com assinatura válida **desta instalação** pode herdar, seguindo também a
+conferência dos arquivos e das fontes F2-38, com **“herdada do pacote &lt;nome&gt; (mesmo arquivo)”**.
+Pacote sem assinatura, de outra instalação ou com HMAC inválido chega em rascunho com **“pacote de outra origem:
+aprovações não herdadas”**. Hashes recalculados e estados declarados pelo agente não substituem a assinatura.
+Reimportação é idempotente e nunca eleva uma importação pendente para aprovada. Nada é gerado ou enviado.
 
 **Publicação (F2-31):** pronto para postar, postado (URL/data) e números manuais são exclusivamente do **revisor
 humano**, não do agente revisor. Não existem ferramentas MCP para essas decisões; o agente também não pode editar
@@ -139,7 +164,7 @@ Regras que o servidor aplica (não dependem do agente obedecer):
   `agent`; o plano lido muda antes de gravar → conflito, nada gravado. Os limites da skill valem (zoom ≤ 0,16, tremor
   ≤ 14 e ≤ 0,6 s). **“Pronto para postar” é decisão do revisor** (Claude, na instância de agente do estúdio, ou você,
   na tela): o MCP não tem esse parâmetro, o serviço recusa `ready` de quem não é revisor (`reviewer_decision`) e um MP4
-  já marcado como pronto não muda pela conferência do agente. Argumento a mais (ex.: `ready`) é ignorado pelo SDK.
+  já marcado como pronto não muda pela conferência do agente. Argumento a mais (ex.: `ready`) é recusado e nomeado.
 - **Influencer (F2-28):** a ficha proposta fica em rascunho (aprovar e recusar só na tela). Movimento só entra de um
   arquivo **dentro** de uma pasta autorizada (`[importacao] movimentos_mcp` ou `ALTERLIFE_MOTION_ROOTS`; vazio =
   nenhuma): caminho relativo, fora das pastas ou que escapa por `..`/link é recusado sem ler nada. O movimento entra

@@ -31,6 +31,7 @@ import {
   formatSecondsInput,
   parseTimeToUs,
 } from "../../lib/time";
+import { speechBudget } from "../../lib/speechBudget";
 import {
   S,
   emptyScene,
@@ -49,6 +50,7 @@ interface Props {
   /** Cena a dividir, quando o Estúdio manda para cá (“Dividir no Roteiro autoral”). */
   splitKey?: string;
   onMaterialized?: () => void;
+  onSpeechRateSaved?: () => void;
 }
 
 const STATUS_TONE: Record<string, string> = {
@@ -252,7 +254,7 @@ function MergePanel({
   );
 }
 
-export function AuthoredScript({ projectId, splitKey, onMaterialized }: Props) {
+export function AuthoredScript({ projectId, splitKey, onMaterialized, onSpeechRateSaved }: Props) {
   const [view, setView] = useState<AuthoredScriptView | null>(null);
   const [entities, setEntities] = useState<EntityView[]>([]);
   const [story, setStory] = useState<AuthoredStory>(emptyStory());
@@ -275,6 +277,8 @@ export function AuthoredScript({ projectId, splitKey, onMaterialized }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState("");
+  const [rateInput, setRateInput] = useState("2.5");
+  const [savingRate, setSavingRate] = useState(false);
   const [dirty, setDirty] = useState(false);
 
   useEffect(() => {
@@ -283,6 +287,7 @@ export function AuthoredScript({ projectId, splitKey, onMaterialized }: Props) {
       .then(([script, library]) => {
         if (!alive) return;
         setView(script);
+        setRateInput(String(script.speech_rate));
         setEntities(library.entities);
         const draft = fromRevision(script);
         setStory(draft.story);
@@ -454,6 +459,19 @@ export function AuthoredScript({ projectId, splitKey, onMaterialized }: Props) {
       setBusy(false);
     }
   }
+  async function saveRate() {
+    if (!view) return;
+    setSavingRate(true);
+    try {
+      const project = await api.updateProject(projectId, view.project_revision, { speech_rate: Number(rateInput) });
+      setView(current => current ? { ...current, project_revision: project.revision, speech_rate: project.speech_rate } : current);
+      onSpeechRateSaved?.();
+    } catch (failure) {
+      setError(errorMessage(failure));
+    } finally {
+      setSavingRate(false);
+    }
+  }
 
   if (!view) {
     return error ? (
@@ -537,6 +555,14 @@ export function AuthoredScript({ projectId, splitKey, onMaterialized }: Props) {
           )}
         </span>
       </h2>
+      <div className="authored-scene__tools">
+        <label className="field">
+          <span>Ritmo estimado de fala (palavras/s)</span>
+          <input type="number" min="0.01" max="10" step="0.01" value={rateInput} onChange={e => setRateInput(e.target.value)} />
+        </label>
+        <Button disabled={savingRate || !Number.isFinite(Number(rateInput)) || Number(rateInput) <= 0 || Number(rateInput) > 10} onClick={() => void saveRate()}>Salvar ritmo do projeto</Button>
+        <p className="ws-hint">Estimativa editorial; não mede o áudio. O aviso não impede editar ou aprovar o roteiro.</p>
+      </div>
       <p className="ws-hint">
         Esta obra não tem vídeo de origem: a história, as cenas, as falas e os
         itens de cada cena vêm daqui. Aprovar cria ou atualiza as cenas, as
@@ -627,6 +653,7 @@ export function AuthoredScript({ projectId, splitKey, onMaterialized }: Props) {
       <ol className="authored-scenes">
         {scenes.map((scene, index) => {
           const expanded = open === index;
+          const budgetWarning = speechBudget(scene, view.speech_rate, index + 1);
           const marked =
             crossing?.scene === index
               ? new Set(crossing.lines)
@@ -680,6 +707,7 @@ export function AuthoredScript({ projectId, splitKey, onMaterialized }: Props) {
                   />
                 </span>
               </div>
+              {budgetWarning && <Callout tone="warning" title="Encurte as falas" testId="speech-budget-warning"><p>{budgetWarning}</p></Callout>}
               {expanded && (
                 <div className="authored-scene__body">
                   <label className="field">

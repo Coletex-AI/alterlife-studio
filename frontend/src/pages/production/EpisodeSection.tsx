@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, errorMessage } from "../../api/client";
 import { Button, Callout, Section } from "../../components/ui";
+import { DIRECTOR_LABELS, EPISODE_STAGE_LABELS, EPISODE_STEP_STATES } from "../../lib/labels";
 import { useResource } from "../../lib/useResource";
 import { NavLink, paths } from "../../navigation";
 
@@ -54,14 +55,14 @@ export function EpisodeSection({ projectId }: { projectId: string }) {
     {Boolean(error || resource.error) && <Callout tone="error" title="Esteira parada" role="alert"><p>{error ?? errorMessage(resource.error)}</p></Callout>}
     {!state ? <p role="status">Carregando esteira…</p> : <>
       <ol className="episode-steps" aria-label="Etapas da esteira">
-        {state.steps.map(step => <li key={step.key} aria-current={step.status === "agora" ? "step" : undefined}><strong>{step.key}</strong> · {step.status}</li>)}
+        {state.steps.map(step => <li key={step.key} aria-current={step.status === "agora" ? "step" : undefined}><strong>{EPISODE_STAGE_LABELS[step.key] ?? step.key}</strong> · {EPISODE_STEP_STATES[step.status]}</li>)}
       </ol>
       <p>Créditos: <strong>{state.credits.spent} / {state.config?.ceiling ?? "teto não registrado"}</strong> · custo lido: {state.credits.read ?? "não lido"}. Gasto inclui tentativas incertas.</p>
       {state.status === "pronto_para_postar" && <Callout tone="success" title="Pronto para postar"><p>MP4 editado conferido; a esteira não publica.</p></Callout>}
       <details open={!state.config}><summary>Teto e conta/projeto do Flow</summary>
         <label>Teto de créditos do episódio<input aria-label="Teto de créditos do episódio" type="number" min={state.credits.spent} step="1" value={ceiling} onChange={e => setCeiling(e.target.value)} /></label>
         <label>Projeto do Flow do episódio<input aria-label="Projeto do Flow do episódio" value={flow} onChange={e => setFlow(e.target.value)} /></label>
-        <label><input type="checkbox" checked={copy} onChange={e => setCopy(e.target.checked)} /> Autorizar reenvio de mídias com allow_copy (sem repetir geração)</label>
+        <label><input type="checkbox" checked={copy} onChange={e => setCopy(e.target.checked)} /> {DIRECTOR_LABELS.allow_copy}</label>
         <Button disabled={busy || !flow.trim() || ceiling === "" || !Number.isInteger(Number(ceiling)) || Number(ceiling) < state.credits.spent} onClick={() => void act(false)}>Registrar teto no projeto</Button>
       </details>
       {state.waiting && <Callout tone="warning" title="Espera decisão" role="status"><p>{state.waiting.message}</p>

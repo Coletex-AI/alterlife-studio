@@ -3,7 +3,9 @@ import { useEffect, useState } from "react";
 import { api, errorMessage } from "../../api/client";
 import type { InfluencerPostView, InfluencerSummary, MotionView } from "../../api/types";
 import { usd, type SwapConfig, type SwapIntent, type SwapPerson, type SwapRequest } from "../../api/swaps";
-import { Button, Callout, Section } from "../../components/ui";
+import { Button, Callout, EmptyState, Section } from "../../components/ui";
+import { DIRECTOR_LABELS } from "../../lib/labels";
+import { NavLink, paths } from "../../navigation";
 import { useResource } from "../../lib/useResource";
 
 /** Motores pagos: confirmação humana. Simulado: envio grátis por pessoa ou agente. */
@@ -96,7 +98,7 @@ export function PersonSwaps({ projectId, posts, motions, influencers, reloadPost
     if (draft) setDraft({ ...draft, people: draft.people.map((p, i) => i === index ? { ...p, ...patch } : p) });
   }
   return <Section title="Trocar a pessoa" icon={Repeat2}>
-    <p>Vídeo do banco → nosso influencer. Flow Omni edita em trechos de até 10 s, com continuidade e costura local. Motores pagos exigem confirmação humana; MCP só propõe. Nenhuma aprovação ou publicação automática.</p>
+    <p>Vídeo de movimento → nosso influencer. Flow Omni edita em trechos de até 10 s, com continuidade e costura local. Motores pagos exigem confirmação humana; {DIRECTOR_LABELS.agent_proposal}. Nenhuma aprovação ou publicação automática.</p>
     {error && <Callout tone="error" title="Pedido não concluído" role="alert"><p>{error}</p></Callout>}
     {!view ? <p role="status">{resource.error ? errorMessage(resource.error) : "Carregando motores…"}</p> : <>
       <p>Custo estimado: <strong>{flowDraft ? `${price} créditos` : usd(price)}</strong> · Teto USD: {usd(view.config.ceiling_cents)} · Reservado USD: {usd(view.reserved_cents)}</p>
@@ -111,11 +113,14 @@ export function PersonSwaps({ projectId, posts, motions, influencers, reloadPost
           <label><input type="checkbox" checked={(config ?? view.config).flow_price_confirmed} onChange={e => setConfig({ ...(config ?? view.config), flow_price_confirmed: e.target.checked })} /> Coletex conferiu a tarifa Flow</label>
         </form>
       </details>
+      {!eligible.length ? <EmptyState icon={Repeat2} title="Falta um vídeo de movimento para começar"
+        actions={<NavLink to={paths.influencerVideo({ projectId })} className="btn btn--primary btn--sm">Novo vídeo do influencer</NavLink>}>
+        <p>Escolha o influencer e um vídeo no assistente. Ele prepara o rascunho necessário; vídeos só para pesquisa não podem ser usados.</p>
+      </EmptyState> :
       <form onSubmit={e => { e.preventDefault(); if (draft) void act(async () => { await api.proposePersonSwap(projectId, draft); setDraft(null); }); }}>
         <label className="field"><span>Post e vídeo do banco de movimentos</span><select value={draft?.post_id ?? ""} onChange={e => selectPost(e.target.value)}>
-          <option value="">— escolha um post guiado</option>{eligible.map(p => <option key={p.id} value={p.id}>{p.title} · {p.motion_title}</option>)}
+          <option value="">— escolha um vídeo de movimento</option>{eligible.map(p => <option key={p.id} value={p.id}>{p.title} · {p.motion_title}</option>)}
         </select></label>
-        {!eligible.length && <p>Crie um post guiado com vídeo gravado por nós, licenciado ou referência de terceiro e corte de ao menos 4 s. Só pesquisa é recusado.</p>}
         {draft && <>
           <p>Vídeo: {chosen?.title} · {chosen?.rights_label} · {chosen ? (chosen.trim_end_us - chosen.trim_start_us)/1e6 : "?"} s</p>
           <label className="field"><span>Formato</span><select value="source" disabled><option value="source">Segue o vídeo · {chosen?.compat.aspect_label ?? "9:16 padrão"}</option></select></label>
@@ -143,7 +148,7 @@ export function PersonSwaps({ projectId, posts, motions, influencers, reloadPost
           <p>Estimativa: <strong>{flowDraft ? `${price} créditos (${chunks} × ${view.config.flow_chunk_credits})` : usd(price)}</strong> · {(flowDraft ? view.config.flow_price_confirmed : view.config.price_confirmed) ? "preço conferido" : "preço não confirmado"}</p>
           <Button type="submit" disabled={busy || (!flowDraft && !!chosen && chosen.trim_end_us - chosen.trim_start_us > 10_000_000)}>Propor pedido (não envia)</Button>
         </>}
-      </form>
+      </form>}
       {view.requests.map(r => <ResultCard key={r.id} request={r} busy={busy} act={work => void act(work)} redo={r => setDraft({ ...r.intent, id: crypto.randomUUID() })} />)}
     </>}
   </Section>;

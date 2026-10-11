@@ -202,7 +202,7 @@ interface RawBody {
   headers?: Record<string, string>;
 }
 
-async function request<T>(method: string, path: string, body?: unknown, rawBody?: RawBody): Promise<T> {
+async function request<T>(method: string, path: string, body?: unknown, rawBody?: RawBody, format?: "blob"): Promise<T> {
   let response: Response;
   const headers: Record<string, string> = { Accept: "application/json" };
   let payload: BodyInit | undefined;
@@ -223,6 +223,7 @@ async function request<T>(method: string, path: string, body?: unknown, rawBody?
   if (response.status === 204) {
     return undefined as T;
   }
+  if (response.ok && format === "blob") return (await response.blob()) as T;
   let data: unknown = null;
   const text = await response.text();
   if (text) {
@@ -261,9 +262,26 @@ export interface NewEpisodeResult {
   script_revision: number;
 }
 
+export interface PersonaImportResult {
+  project_id: string;
+  entity_id: string;
+  object_ids: string[];
+  package_sha256: string;
+  created: boolean;
+  message: string;
+}
+
 
 
 export const api = {
+  personaPackage: (entityId: string, objectIds: string[] = []) => {
+    const query = new URLSearchParams(objectIds.map((id) => ["object_id", id]));
+    return request<Blob>("GET", `/api/library/entities/${enc(entityId)}/persona?${query.toString()}`, undefined, undefined, "blob");
+  },
+  importPersonaPackage: (projectId: string, file: File) =>
+    request<PersonaImportResult>("POST", `/api/projects/${enc(projectId)}/library/persona-imports`, undefined, {
+      raw: file, contentType: "application/zip",
+    }),
   newEpisode: (body: { series: string; episode: number; source_project_id: string; script: AuthoredScriptProposeBody }) =>
     request<NewEpisodeResult>("POST", "/api/episodes/new", body),
   personSwaps: (projectId: string) => request<SwapOverview>("GET", `/api/projects/${enc(projectId)}/influencer-swaps`),
@@ -306,7 +324,7 @@ export const api = {
   createProject: (data: { name: string; language: string; aspect_ratio: string }) =>
     request<ProjectSummary>("POST", "/api/projects", data),
   getProject: (projectId: string) => request<Workspace>("GET", `/api/projects/${encodeURIComponent(projectId)}`),
-  updateProject: (projectId: string, expectedRevision: number, patch: { name?: string }) =>
+  updateProject: (projectId: string, expectedRevision: number, patch: { name?: string; speech_rate?: number }) =>
     request<ProjectSummary>("PATCH", `/api/projects/${encodeURIComponent(projectId)}`, {
       expected_revision: expectedRevision,
       patch,

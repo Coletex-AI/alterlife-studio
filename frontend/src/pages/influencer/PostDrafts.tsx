@@ -6,8 +6,8 @@ import { useEffect, useId, useState, type FormEvent } from "react";
 import { api, errorMessage, urls } from "../../api/client";
 import type { InfluencerPostView, InfluencerProfileView, InfluencerSummary, MotionView, PostRoute } from "../../api/types";
 import { useToast } from "../../components/feedback";
-import { Button, Section, cx } from "../../components/ui";
-import { useLeaveGuard } from "../../navigation";
+import { Button, EmptyState, Section, cx } from "../../components/ui";
+import { NavLink, paths, useLeaveGuard } from "../../navigation";
 import { MotionUsable } from "./MotionBank";
 import { DEFAULT_AI_LABEL, LibraryImage, VIEW_LABELS } from "./shared";
 
@@ -133,7 +133,10 @@ function PostEditor({
           <input value={draft.title} maxLength={120} onChange={(e) => setDraft({ ...draft, title: e.target.value })} placeholder="usa o gancho se ficar vazio" />
         </label>
       </div>
-      {choosable.length === 0 && <p className="ws-hint">Nenhum influencer com ficha aprovada: aprove uma ficha primeiro.</p>}
+      {choosable.length === 0 && <EmptyState icon={Megaphone} title="Falta uma ficha aprovada"
+        actions={<NavLink to={paths.createInfluencer({ projectId, entityId: influencers[0]?.entity_id })} className="btn btn--secondary btn--sm">Preparar a ficha do influencer</NavLink>}>
+        <p>Complete e confira a ficha antes de preparar um post.</p>
+      </EmptyState>}
       {summary && draft.profileRevision !== null && summary.approved_revision !== null && summary.approved_revision !== draft.profileRevision && (
         <p className="ws-refs__warning" role="status" data-testid="post-profile-older">
           Este post usa a revisão {draft.profileRevision} da ficha; a aprovada agora é a {summary.approved_revision}. O rosto não muda sozinho.{" "}
@@ -158,7 +161,10 @@ function PostEditor({
       {draft.route === "guided_motion" && (
         <fieldset className="influencer-route" data-testid="post-motions">
           <legend className="field__label">Movimento</legend>
-          {motions.length === 0 && <p className="ws-hint">O banco de movimentos está vazio.</p>}
+          {motions.length === 0 && <EmptyState icon={Megaphone} title="Nenhum vídeo de movimento ainda"
+            actions={<NavLink to={paths.influencerVideo({ projectId, entityId: draft.entityId || undefined })} className="btn btn--secondary btn--sm">Escolher um vídeo de movimento</NavLink>}>
+            <p>No assistente, você pode subir um vídeo ou escolher um do banco.</p>
+          </EmptyState>}
           {motions.map((m) => {
             const kept = post?.motion_id === m.id && draft.motionId === m.id;
             const blocked = !m.compat.usable && !kept;
@@ -272,9 +278,9 @@ export function PostDrafts({
     <Section
       icon={Megaphone}
       title="Rascunhos de post"
-      hint="Cada post usa a revisão aprovada exata da ficha e, na rota guiada, a revisão exata do movimento. Se algo muda, o post perde “pronto” e mostra o porquê."
+      hint="Cada post usa a versão aprovada da ficha e do vídeo de movimento. Se algo muda, o post deixa de estar pronto e mostra o porquê."
       actions={
-        editing === null && (
+        editing === null && posts.length > 0 && (
           <Button size="sm" icon={Plus} onClick={() => setEditing("new")}>
             Novo rascunho
           </Button>
@@ -296,9 +302,10 @@ export function PostDrafts({
         />
       )}
       {posts.length === 0 ? (
-        <p className="ws-hint" data-testid="posts-empty">
-          Nenhum rascunho de post ainda.
-        </p>
+        editing === null && <EmptyState icon={Megaphone} title="Nenhum rascunho de post ainda"
+          actions={<Button variant="primary" size="sm" icon={Plus} onClick={() => setEditing("new")}>Novo rascunho</Button>}>
+          <p>Prepare o gancho e a legenda de um post antes de conferir e publicar.</p>
+        </EmptyState>
       ) : (
         <ul className="influencer-posts" data-testid="posts">
           {posts.map((p) => (

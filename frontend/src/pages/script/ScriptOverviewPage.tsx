@@ -118,7 +118,7 @@ export function ScriptOverviewPage({ projectId, splitKey }: { projectId: string;
       </header>
       {ws.data && <ProjectNav projectId={projectId} area="roteiro" authored={authored} />}
 
-      {ws.data && authored && <AuthoredScript projectId={projectId} splitKey={splitKey} onMaterialized={() => setVersion((v) => v + 1)} />}
+      {ws.data && authored && <AuthoredScript projectId={projectId} splitKey={splitKey} onMaterialized={() => setVersion((v) => v + 1)} onSpeechRateSaved={() => { void ws.reload(); void board.reload(); }} />}
       {origin === "vazio" ? null : failure ? (
         <Callout tone="error" title="Não foi possível abrir o roteiro." role="alert">
           <p>{errorMessage(failure)}</p>
@@ -221,6 +221,7 @@ export function ScriptOverviewPage({ projectId, splitKey }: { projectId: string;
                       <td>
                         <span className={cx("ws-badge", `ws-badge--${PRODUCTION_TONE[scene.production]}`)}>{PRODUCTION[scene.production]}</span>
                         {(scene.next || scene.blocker) && <span className="ws-table__sub">{scene.next ? `Próximo passo: ${scene.next.label}` : scene.blocker}</span>}
+                        {entry?.prompt?.speech_budget?.message && <span className="ws-table__sub" data-testid="speech-budget-warning">{entry.prompt.speech_budget.message}</span>}
                         {lastIssues.map((o) => (
                           <span key={o.attempt_id} className="ws-table__sub" data-testid="script-row-flow">
                             <span className={cx("ws-badge", `ws-badge--${occurrenceTone(o)}`)}>Flow</span> última tentativa · {o.operation_label}: {o.state_label}

@@ -1,0 +1,334 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "InfluencerFields": {
+      "additionalProperties": false,
+      "description": "Persona, pessoa e voz. A pessoa (rosto, cabelo, barba, pele, corpo, traço-marca) descreve o que conferir em\ncada resultado; a aparência que vai à geração continua sendo a da Biblioteca (identidade + imagens aprovadas).",
+      "properties": {
+        "handle": {
+          "default": "",
+          "description": "@ do perfil (ex.: @bigode.do.zeca).",
+          "maxLength": 60,
+          "title": "Handle",
+          "type": "string"
+        },
+        "adult_age": {
+          "default": "",
+          "description": "Faixa adulta declarada (ex.: “uns 35 anos”).",
+          "maxLength": 60,
+          "title": "Adult Age",
+          "type": "string"
+        },
+        "persona": {
+          "default": "",
+          "description": "Quem é e a personalidade em poucos traços.",
+          "maxLength": 1500,
+          "title": "Persona",
+          "type": "string"
+        },
+        "niche": {
+          "default": "",
+          "maxLength": 200,
+          "title": "Niche",
+          "type": "string"
+        },
+        "language": {
+          "default": "português do Brasil",
+          "description": "Idioma e sotaque.",
+          "maxLength": 100,
+          "title": "Language",
+          "type": "string"
+        },
+        "catchphrases": {
+          "description": "Até 3 bordões em PT-BR.",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 3,
+          "title": "Catchphrases",
+          "type": "array"
+        },
+        "signature_dance": {
+          "default": "",
+          "description": "Dança-assinatura.",
+          "maxLength": 1000,
+          "title": "Signature Dance",
+          "type": "string"
+        },
+        "recurring_bit": {
+          "default": "",
+          "description": "A “coisa maluca” recorrente.",
+          "maxLength": 1000,
+          "title": "Recurring Bit",
+          "type": "string"
+        },
+        "limits": {
+          "default": "",
+          "description": "O que o personagem nunca faz.",
+          "maxLength": 1000,
+          "title": "Limits",
+          "type": "string"
+        },
+        "face": {
+          "default": "",
+          "maxLength": 600,
+          "title": "Face",
+          "type": "string"
+        },
+        "hair": {
+          "default": "",
+          "maxLength": 600,
+          "title": "Hair",
+          "type": "string"
+        },
+        "beard": {
+          "default": "",
+          "description": "Barba ou bigode (ou “sem”).",
+          "maxLength": 600,
+          "title": "Beard",
+          "type": "string"
+        },
+        "skin": {
+          "default": "",
+          "maxLength": 600,
+          "title": "Skin",
+          "type": "string"
+        },
+        "body": {
+          "default": "",
+          "maxLength": 600,
+          "title": "Body",
+          "type": "string"
+        },
+        "signature_trait": {
+          "default": "",
+          "description": "Traço absurdo-marca, reconhecível em meio segundo.",
+          "maxLength": 600,
+          "title": "Signature Trait",
+          "type": "string"
+        },
+        "voice": {
+          "default": "",
+          "description": "Voz (opcional): descrição ou preset.",
+          "maxLength": 600,
+          "title": "Voice",
+          "type": "string"
+        },
+        "voice_rights": {
+          "default": "",
+          "description": "Origem e consentimento da voz.",
+          "maxLength": 600,
+          "title": "Voice Rights",
+          "type": "string"
+        },
+        "disclosure": {
+          "default": "Personagem virtual criado com IA.",
+          "description": "Indicação de ficção/IA.",
+          "maxLength": 300,
+          "title": "Disclosure",
+          "type": "string"
+        }
+      },
+      "title": "InfluencerFields",
+      "type": "object"
+    },
+    "InfluencerLook": {
+      "additionalProperties": false,
+      "description": "A aparência travada: a variante da Biblioteca (None = aparência principal), a imagem-mestra e as vistas.",
+      "properties": {
+        "variant_id": {
+          "anyOf": [
+            {
+              "maxLength": 64,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Variant Id"
+        },
+        "master_reference_id": {
+          "anyOf": [
+            {
+              "maxLength": 64,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Master Reference Id"
+        },
+        "views": {
+          "items": {
+            "$ref": "#/$defs/LookView"
+          },
+          "maxItems": 8,
+          "title": "Views",
+          "type": "array"
+        }
+      },
+      "title": "InfluencerLook",
+      "type": "object"
+    },
+    "LookView": {
+      "additionalProperties": false,
+      "properties": {
+        "reference_id": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Reference Id",
+          "type": "string"
+        },
+        "view": {
+          "enum": [
+            "frente",
+            "tres_quartos",
+            "perfil",
+            "corpo_inteiro",
+            "outra"
+          ],
+          "title": "View",
+          "type": "string"
+        }
+      },
+      "required": [
+        "reference_id",
+        "view"
+      ],
+      "title": "LookView",
+      "type": "object"
+    },
+    "SourceRef": {
+      "additionalProperties": false,
+      "description": "Uma fonte como a tela a leu (tipo, id, revisão, estado, decisão). Envie as opções como vieram.",
+      "properties": {
+        "kind": {
+          "enum": [
+            "identidade",
+            "aparencia",
+            "imagem"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "ref_id": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Ref Id",
+          "type": "string"
+        },
+        "revision": {
+          "minimum": 1,
+          "title": "Revision",
+          "type": "integer"
+        },
+        "state": {
+          "anyOf": [
+            {
+              "maxLength": 40,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "State"
+        },
+        "decision_id": {
+          "anyOf": [
+            {
+              "maxLength": 64,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Decision Id"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Label"
+        },
+        "state_label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "State Label"
+        }
+      },
+      "required": [
+        "kind",
+        "ref_id",
+        "revision"
+      ],
+      "title": "SourceRef",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "expected_revision": {
+      "description": "Revisão mais nova da ficha que a tela leu (0 = sem ficha).",
+      "minimum": 0,
+      "title": "Expected Revision",
+      "type": "integer"
+    },
+    "fields": {
+      "$ref": "#/$defs/InfluencerFields"
+    },
+    "look": {
+      "$ref": "#/$defs/InfluencerLook"
+    },
+    "sources_read": {
+      "description": "As opções (identidade, aparências, imagens) como a tela as leu.",
+      "items": {
+        "$ref": "#/$defs/SourceRef"
+      },
+      "maxItems": 200,
+      "title": "Sources Read",
+      "type": "array"
+    },
+    "note": {
+      "anyOf": [
+        {
+          "maxLength": 1000,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Note"
+    }
+  },
+  "required": [
+    "expected_revision",
+    "fields",
+    "look",
+    "sources_read"
+  ],
+  "title": "ProfileSave",
+  "type": "object"
+}

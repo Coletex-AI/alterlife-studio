@@ -37,7 +37,10 @@ TVideo, vTower e extensão), veja primeiro [`INSTALACAO.md`](INSTALACAO.md).
 - No vídeo, a linha principal mantém **Estúdio · História · Análise**; as demais páginas ficam nas ferramentas.
   Ao entrar por um endereço técnico, o recolhível abre para mostrar a página ativa. Nas etapas principais, começa fechado.
 - Se a consulta da Publicação falhar, os cartões permanecem disponíveis e são agrupados pelo nome;
-  **Tentar de novo** consulta novamente a Publicação. Não há botão **Novo episódio** neste recorte.
+  **Tentar de novo** consulta novamente a Publicação.
+- Cada série tem **Novo episódio**: abre o preparo da F2-38 com o último episódio da ordem numérica pré-selecionado.
+  Se ele tem ficha de Publicação, a série e o próximo número já vêm preenchidos. A pessoa escolhe o roteiro;
+  abrir o fluxo não cria projeto, aprova roteiro ou gera mídia.
 
 ## Pendências de Produção e Esteira (UX R6)
 
@@ -476,8 +479,8 @@ antes as outras alterações do bloco). Abrir não muda nada; só **Salvar limit
 
 A página **Biblioteca** guarda **quem e o que aparece no vídeo**: personagens, cenários e objetos da adaptação.
 Cadastros novos nascem em **rascunho** e só valem depois da aprovação, sempre sobre a revisão exata.
-**Salvar não é aprovar.** No **Novo episódio**, a cópia idêntica conferida por hash pode herdar a aprovação
-anterior (regra F2-38 abaixo); item alterado ou sem hash conferido continua em rascunho.
+**Salvar não é aprovar.** No **Novo episódio**, cópia idêntica conferida por hash pode herdar aprovação anterior
+(F2-38). No **pacote portátil**, exige também assinatura desta instalação e importação humana (F2-40 abaixo).
 
 **Por onde começar** — dois caminhos separados:
 
@@ -512,6 +515,77 @@ passos opcionais e *Voltar*; a situação ao lado diz *Alterações não salvas*
 
 Mudar identidade, estilo, nome, uma aparência, uma imagem ou as cenas de um item **aprovado** avisa antes de
 salvar: o item volta a precisar de aprovação e os **prompts aprovados que o usam ficam desatualizados**.
+
+### Pacote portátil de personagem (.persona.zip, F2-40)
+
+**Baixar:** abra **Projetos → projeto → Biblioteca**. No cartão do personagem, clique em **Baixar pacote do
+personagem**, marque os **Objetos para levar junto** (opcional) e clique em **Baixar .persona.zip**. O mesmo botão
+está no cartão em **Influencers**. Os objetos são escolhidos explicitamente: a Biblioteca não possui vínculo
+“objeto deste personagem”, e a rotina não inventa esse vínculo nem leva todos os objetos de outro episódio.
+
+**Importar:** no projeto de destino (inclusive vazio), abra **Biblioteca → Importar pacote de personagem →
+Escolher .persona.zip → Importar neste projeto**. Depois, **Abrir personagem na Biblioteca** para conferir.
+Pacote recusado não cria cadastro; substitua o arquivo pelo pacote baixado novamente. Repetir no mesmo projeto
+devolve o personagem já importado, mesmo que o ZIP tenha sido recomprimido; não reaplica aprovações sobre edições
+locais nem duplica objetos, imagens ou ficha.
+
+CLI no ambiente do backend, com o Estúdio aberto na porta autorizada:
+
+```powershell
+python -m alterlife.influencer.exportar pacote <personagem-id> --objeto <objeto-id> --saida Jonny.persona.zip --url http://127.0.0.1:<porta>
+python -m alterlife.influencer.importar pacote Jonny.persona.zip --projeto <destino-id> --url http://127.0.0.1:<porta>
+```
+
+`--objeto` pode ser repetido ou omitido. Importação de pacote não aceita `--data-dir`: usa a **mesma rota HTTP**
+da tela e do MCP, `POST /api/projects/{id}/library/persona-imports`, corpo ZIP bruto. Exportação:
+`GET /api/library/entities/{id}/persona?object_id=<id>` (parâmetro repetível).
+
+**Formato aberto `alterlife.persona/1`:**
+
+- `persona.json`: `schema_version`, `name`, `origin` (nome do projeto de origem), `character`, `objects`,
+  `influencer` e `audio` (estes dois podem ser `null`).
+- Cada cadastro tem `key` local ao pacote, `data` (`kind`, `name`, `identity_spec`, `style_spec`, `notes`),
+  `origin`, `state`, `unchanged`, `variants` e `references`.
+- Variante: `key`, `data` (`name`, `variant_spec`, `notes`), `origin`, `state`, `unchanged`.
+- Referência: `key`, `variant_key` (ou `null`), `caption`, `state`, `file`.
+- `file`: `path` relativo em `visual/` ou `audio/`, `sha256` (64 hexadecimais), `bytes`, `verified`.
+  Imagens: PNG/JPEG/WebP; os bytes originais não são recodificados.
+- `influencer`: `fields` da ficha (sem conta: `handle` vazio), `look` com chaves do pacote (variante, mestra,
+  vistas), `state`, `unchanged`, `sources_current`. Leva a revisão mais recente, não o histórico de autores/contas.
+- `audio`: `file`, `origin`, `state`. Uma amostra anexada ao personagem em pacote importado é preservada na
+  reexportação. A ficha atual guarda descrição/preset da voz, não uma gravação; descrição não cria amostra, e
+  gravação de **Direção** não é presumida como voz do personagem.
+- `persona.sha256`: SHA-256 dos bytes de `persona.json`; arquivos não declarados, ausentes, duplicados,
+  caminhos inseguros e divergência de hash recusam o pacote inteiro. Limite: 100 MB somando arquivos, 25 MB por
+  mídia e 2 MB de JSON. Voz é reconhecida pelo FFprobe local; não há TTS, transcrição ou geração.
+- `persona.hmac-sha256`: HMAC-SHA256 dos bytes de `persona.json`, que incluem os hashes das mídias, estados e
+  cadastros. A exportação assina com segredo privado de 32 bytes em `persona-hmac.key`, na **pasta de dados do
+  Estúdio**, criado na primeira exportação. A criação é atômica; instâncias que compartilham os mesmos dados
+  compartilham a mesma chave, independentemente da porta. A chave não entra no ZIP, na API ou nos logs.
+
+**Estados:** herança só é permitida quando a assinatura local confere **e** a importação ocorre na instância
+**humana**, sem identificação de agente. Além disso, a aprovação precisa ser vigente, com arquivo conferido na
+exportação e importação. Nota: **“herdada do pacote &lt;nome&gt; (mesmo arquivo)”**, tipo agente (herança registrada,
+não aprovação nova). O cadastro precisa de imagens e todas conferidas;
+a aparência precisa das suas imagens conferidas. Uma imagem em rascunho continua em rascunho, mesmo quando o
+cadastro era aprovado. Cadastro/aparência sem imagem, rejeitado/desatualizado e item alterado ficam em rascunho.
+Ficha de influencer só herda se não mudou e todas as fontes escolhidas continuam aprovadas; remover conta ou
+dado privado do texto torna a ficha alterada e ela fica em rascunho. Voz alterada/sem conferência também fica em
+rascunho. Pelo **MCP**, por instância de **agente** ou por pedido identificado com `X-Alterlife-Agente`,
+**tudo fica em rascunho**, mesmo se a assinatura local for válida: nota **“importação por agente: aprovações não
+herdadas”**. Pacote sem assinatura, de outra instalação ou com HMAC inválido também chega **todo em rascunho**,
+com nota **“pacote de outra origem: aprovações não herdadas”**. Isso vale para cadastros, variantes, imagens,
+objetos, ficha de influencer e voz. O motivo fica na nota da revisão inicial, da ficha e no histórico/resultado.
+Reimportar não eleva estados: um pacote já importado em rascunho continua assim até a decisão na tela.
+
+**Privacidade e confiança:** o pacote não leva caminhos absolutos de armazenamento, raízes de importação,
+contas, `handle`, emails, autores/decisores, cookies, tokens de serviços ou histórico bruto. Caminhos absolutos,
+emails e identificadores `@` encontrados nos textos são omitidos; não coloque segredos nos campos criativos.
+Hashes continuam verificando a integridade; recalcular hashes e declarar `"state": "approved"` não autoriza
+herança. Sem HMAC válido desta instalação, o pacote é importado para revisão, não aprovado. Alteração/incompletude
+que não confere com os hashes ainda recusa o ZIP inteiro. Importar não cria nem troca a chave; restaure-a pelo
+backup da pasta de dados se precisar preservar a confiança em pacotes anteriores.
+A migração `0046` (renumerada na INT8; a 0045 é o orçamento de fala) acrescenta os registros idempotentes e a amostra de voz; não altera tabelas da Esteira.
 
 ### Prompts (etapa 2)
 
@@ -899,8 +973,9 @@ a montagem e as aprovações não mudam; **nada é publicado** (só Coletex publ
   **Pronto para postar** só com os 7 ✔; *Voltar para revisão* desfaz.
 
 Para o agente: `GET /api/projects/{id}/editing/draft`, `PUT /api/projects/{id}/editing/plan` (os mesmos campos do
-PLANO do `editor_pro.py`; um PLANO antigo pode ser enviado como está — `fonte`, `nome` e `musica.arquivo` são
-ignorados: a fonte é `fonte_id` e a trilha, `musica.trilha_id`), `POST /api/projects/{id}/editing/renders` e
+PLANO do `editor_pro.py`, convertidos para IDs do Estúdio: `fonte_id` e `musica.trilha_id`).
+`fonte`, `nome`, `musica.arquivo` e outros campos desconhecidos são recusados, não descartados; veja
+[contratos estritos](PROPOSTAS-E-ORCAMENTO-DE-FALA.md). Rotas: `POST /api/projects/{id}/editing/renders` e
 `POST /api/edit-renders/{id}/review`. Arquivos em `data/alterlife/projects/<id>/edicao/` (`trilhas/`, `geradas/<tarefa>/`
 e os efeitos sonoros sintetizados em `efeitos-v1/`). Pelo MCP, veja [Editar um episódio pelo MCP](#editar-um-episódio-pelo-mcp-agente-f2-28).
 
@@ -994,7 +1069,7 @@ Arquivos de troca em `data/alterlife/projects/<id>/influencer/trocas/<pedido>/`;
 `influencer_swap_config`, `influencer_swaps` e, desde a **0044**, `influencer_swap_segments`.
 Na pausa de gerações/gasto, use **somente simulado**: chave ou confirmação de interface não ampliam autorização.
 
-##### Flow Omni pela extensão .33 (F2-37)
+##### Flow Omni pela extensão .35 (F2-37, tela real e leitura automática do menu)
 
 - Motor **Flow · Omni 1.1 Flash** na mesma seção. Usa ficha aprovada em vigor: imagem-mestra e vistas, ordenadas.
   Prompt congelado, montado de modelo fixo baseado no teste de Jonny: identidade **e corpo** da referência,
@@ -1010,19 +1085,30 @@ Na pausa de gerações/gasto, use **somente simulado**: chave ou confirmação d
   OpenCV Haar frontal detecta rosto e a variância do Laplaciano **no rosto** mede nitidez (mínimo 25).
   Escolhe o mais nítido; empate favorece o mais próximo do fim. Sem candidato elegível, para sem enviar o próximo.
   Detector é heurístico: não certifica identidade, pessoa correta em multidão, perfil/oclusão ou fidelidade artística.
-- Extensão vinculada, mesma vez global: pacotes e trocas não enviam concorrentemente. Sobe MP4,
-  depois **uma imagem por vez**, lê anexos/ordem, escolhe Omni/720p/duração/×1 e cola exatamente o texto do pacote.
+- Extensão vinculada, mesma vez global: pacotes e trocas não enviam concorrentemente. Na **caixa normal**,
+  sobe MP4 e depois **uma imagem por vez**, pelo caminho existente **Adicionar elementos → Enviar mídia**.
+  Confirma tipo/id de cada anexo, não a posição: imagens podem aparecer antes do vídeo; miniatura de vídeo é `img`.
+  Reutiliza `direto.js` para Omni/720p/duração/×1, preserva o formato e cola exatamente o texto do pacote.
+  No diálogo de direitos do Flow, prefere **Concordo, não mostrar essa mensagem de novo**; senão **Concordo**; nunca Cancelar.
   `sending` persistido **antes** do clique único: retomada só verifica, mesmo sem recibo.
   Recusa de política é estado de trecho **refused**, pedido **falhou**, sem retry automático ou liberação de reserva.
-- Só recupera bloco novo com histórico do prompt inteiro e IDs dos anexos na mesma ordem; download pelo menu
-  **720p Tamanho original**. Estúdio mede tipo/resolução/duração do MP4 e costura com FFmpeg.
+- Só recupera bloco novo com histórico do prompt inteiro e **todos os IDs**, sem duplicados/estranhos.
+  A página pode agrupá-los por tipo: após conferir a correspondência exata, a extensão normaliza o recibo
+  à ordem lógica do pacote. Download pelo menu **720p Tamanho original**; Estúdio mede tipo/resolução/duração
+  do MP4 e costura com FFmpeg.
   `seams.json` e cartão mostram emendas (10 s, 20 s…); são **cortes secos**, não promessa de costura invisível.
   Áudio final é o da fonte escolhida, quando solicitado. Resultado permanece **candidato**.
-- Seletores de edição em `selectors.js`: **não conferidos**. Esta entrega só usou Flow JSDOM e HTTP local,
-  sem navegador, Flow real, banco real, créditos ou portas de produção.
-  [Inspeção para Coletex, em cinco passos](../extensao/LEIA-ME.md#coletex-inspeção-de-edição-depois-da-revisão-de-claude-5-passos).
-  Conferir inputs, compositor, IDs dos anexos, modelo, duração de resto inclusive fracionário, ×1,
-  crédito indicado, histórico e download na página real antes de autorizar geração.
+- Compositor/anexos/consentimento ajustados às inspeções reais feitas **por Coletex** em 10/10, sem abrir Flow nesta entrega.
+  **Menu e automação ainda não conferidos**: modelo, durações restantes/fracionárias, ×1, custo indicado,
+  histórico e download. Duração ausente bloqueia; não inventa/seleciona outro tempo.
+  [Leitura para Coletex, em cinco passos](../extensao/LEIA-ME.md#coletex-inspeção-de-edição-depois-da-revisão-de-claude-5-passos):
+  no painel, **Ler configurações do Flow (não envia)** abre gatilho/lista de modelos pelo leitor fresco
+  `AL_DIR_SETTINGS`, registra opções/papéis/estados, estrutura dos nós do custo e conclusão, e fecha com Escape.
+  JSON em `relatorio.configuracoes_flow`, no destino existente de inspeções; erro também é salvo.
+  Não escolhe opções, não aceita direitos, não toca no prompt/anexos nem envia; fila deve estar parada.
+  **Inspecionar** permanece passivo, com captura vinculada à aba Flow ativa; mudança de aba descarta o PNG.
+  Verificação da .35: simulador JSDOM e HTTP/SQLite/inspeções temporários, sem navegador, banco real ou créditos.
+  **Somente extensão .35, testes e documentação; backend/migração inalterados.**
 
 ### Área Influencers (T40)
 

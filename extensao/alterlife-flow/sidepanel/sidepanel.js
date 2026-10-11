@@ -459,12 +459,12 @@
     if (flow.erro) return aviso(flow.erro, "erro");
     $("inspecionar").disabled = true;
     try {
-      aviso("Lendo a tela do Flow (só leitura, não envia)…");
+      aviso("Inspeção em 10 s: abra à mão o menu que quer registrar; não gere nem envie mídia.");
+      const rede = await chrome.runtime.sendMessage({ type: "AL_INSPECT_NETWORK", tabId: flow.aba.id, ms: 10000 });
+      // Clicar no painel fecha os menus do Flow. Ler só no fim permite à pessoa reabri-los durante a espera.
       const leitura = await naAba(flow.aba, { type: "AL_INSPECT" });
       if (!leitura?.ok) throw new Error(leitura?.error || "a aba do Flow não respondeu; recarregue a aba (F5)");
       const relatorio = leitura.relatorio;
-      aviso("Anotando método e caminho das chamadas de rede por 10 s (não mexa na aba)…");
-      const rede = await chrome.runtime.sendMessage({ type: "AL_INSPECT_NETWORK", tabId: flow.aba.id, ms: 10000 });
       relatorio.rede = Object.assign({}, relatorio.rede, {
         observadas: rede?.ok ? rede.observadas : [],
         janela_ms: rede?.janela_ms,
@@ -474,7 +474,7 @@
       let captura = null;
       const aba = await chrome.tabs.get(flow.aba.id);
       if (aba.active) {
-        const c = await chrome.runtime.sendMessage({ type: "AL_CAPTURE_TAB", windowId: aba.windowId });
+        const c = await chrome.runtime.sendMessage({ type: "AL_CAPTURE_TAB", tabId: aba.id, windowId: aba.windowId });
         if (c?.ok) captura = c.dataUrl;
         else
           relatorio.captura_erro =
@@ -496,6 +496,41 @@
       aviso("Inspeção não concluída: " + e.message, "erro");
     } finally {
       $("inspecionar").disabled = false;
+    }
+  }
+
+  async function lerConfiguracoesFlow() {
+    const el = $("inspecao-situacao");
+    if (!estado.token || estado.ocupado || $("inspecionar").disabled) {
+      el.textContent = "Conecte ao Estúdio e pare a fila/inspeção antes de ler configurações.";
+      return;
+    }
+    const flow = await abaDoFlow();
+    if (flow.erro) { el.textContent = flow.erro; return; }
+    estado.ocupado = true;
+    $("ler-configuracoes").disabled = $("inspecionar").disabled = true;
+    try {
+      el.textContent = "Abrindo e lendo configurações/modelos; nenhuma opção será selecionada.";
+      const leitura = await naAba(flow.aba, { type: "AL_DIR_SETTINGS", fresh: true, inspect: true });
+      // Diagnóstico de falha também precisa ficar salvo: menu ausente/custo ambíguo é evidência útil.
+      const { inspecao, conta_flow, ...conclusao } = leitura;
+      const relatorio = {
+        pagina: { endereco: flow.aba.url.split(/[?#]/)[0] },
+        extensao: { versao: VERSAO, navegador: navigator.userAgent, projeto: flow.projeto },
+        configuracoes_flow: { ...(inspecao || {}), conclusao },
+        travas: ["Leitura ativa autorizada: abre somente gatilho/lista de modelos e fecha com Escape.",
+          "Nenhuma opção, aceite de direitos, prompt, anexo ou geração alterado."],
+      };
+      const salvo = await chamar("/api/ponte/inspecoes", { json: relatorio });
+      el.textContent = `Configurações salvas no Estúdio: ${salvo.report_file}. ` +
+        (leitura.ok && inspecao?.fechado ? "Menus fechados; nada enviado." : "Leitura incompleta; veja o diagnóstico salvo.");
+      registrar(el.textContent, leitura.ok && inspecao?.fechado ? "ok" : "aviso");
+    } catch (e) {
+      el.textContent = "Não consegui salvar as configurações: " + e.message;
+      registrar(el.textContent, "erro");
+    } finally {
+      estado.ocupado = false;
+      $("ler-configuracoes").disabled = $("inspecionar").disabled = false;
     }
   }
 
@@ -646,9 +681,11 @@
       if (!detail.ok || detail.midia !== "video") continue;
       const normalized = (t) => String(t || "").replace(/\s+/g, " ").trim();
       const ids = detail.history_ref_ids;
-      if (normalized(detail.history_text) === normalized(task.text) &&
-          ids?.length === task.attached?.length && ids.every((id, i) => id === task.attached[i].file_id)) {
-        matching.push({ key, detail });
+      const expected = (task.attached || []).map(a => a.file_id);
+      if (normalized(detail.history_text) === normalized(task.text) && ids?.length === expected.length &&
+          new Set(ids).size === expected.length && expected.every(id => ids.includes(id))) {
+        // A página agrupa imagem/vídeo; só depois de conferir todos os ids, normalizar à ordem lógica do pacote.
+        matching.push({ key, detail: { ...detail, history_ref_ids: expected } });
       }
     }
     if (matching.length !== 1) {
@@ -1177,6 +1214,7 @@
   $("versao").textContent = "v" + VERSAO;
   $("conectar-estudio")?.addEventListener("click", () => pedirVinculo());
   $("inspecionar")?.addEventListener("click", () => inspecionar());
+  $("ler-configuracoes")?.addEventListener("click", () => lerConfiguracoesFlow());
   $("cancelar-pedido")?.addEventListener("click", () => encerrarPedido("Pedido de vínculo cancelado.", "aviso"));
   $("vincular")?.addEventListener("click", vincular);
   $("verificar-conexao")?.addEventListener("click", async () => {

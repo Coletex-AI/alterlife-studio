@@ -161,7 +161,15 @@ def test_migration_43_44_preserves_config_and_requests(settings, tmp_path):
     database = Database(tmp_path / "old.db", available_migrations()[:43])
     database.migrate(tmp_path / "backups")
     store = MediaStore(tmp_path / "projects")
-    project, entity, _ = approved_influencer(database, store)
+    # Sem serviços atuais de criação sobre schema histórico: a fixture semeia um projeto v43.
+    project_id = "11111111-1111-4111-8111-111111111111"
+    with database.transaction() as conn:
+        conn.execute(
+            "INSERT INTO projects (id,name,language,aspect_ratio,revision,storyboard_revision,"
+            "transcript_revision,created_at,updated_at) VALUES (?,?,'pt-BR','9:16',1,0,0,'t','t')",
+            (project_id, "Projeto v43 preservado"),
+        )
+    project, entity, _ = approved_influencer(database, store, project_id=project_id)
     motion = motions.import_motion(database, store, settings, project, make_clip(tmp_path / "source.mp4", 6), original_name="test.mp4", title="Teste", kind="danca", rights="own", origin="teste", performer="Adulto sintético", rights_note="", actor="Pessoa")
     motion = motions.update_motion(database, store, settings, motion.id, MotionPatch(expected_revision=1, checks=MotionChecks(full_body=True)), "Pessoa")
     post = posts.save_post(database, store, project, None, PostWrite(entity_id=entity, profile_revision=1, route="guided_motion", motion_id=motion.id, motion_revision=motion.revision, hook="Teste"), "Pessoa")
@@ -171,7 +179,7 @@ def test_migration_43_44_preserves_config_and_requests(settings, tmp_path):
     with database.transaction() as conn:
         conn.execute("INSERT INTO influencer_swap_config VALUES (?,?,?,?,?)", (project, 1000, "0.318", "0.681", 1))
         conn.execute("INSERT INTO influencer_swaps (id,project_id,post_id,intent_json,snapshot_json,engine,estimate_cents,state,author,author_kind,created_at,updated_at) VALUES (?,?,?,?,?,'genjutsu',159,'awaiting_confirmation','Pessoa','human','t','t')", ("old", project, post.id, '{}', '{}'))
-    migrated = Database(database.path)
+    migrated = Database(database.path, available_migrations()[:44])
     report = migrated.migrate(tmp_path / "backups")
     assert (report.from_version, report.to_version) == (43, 44) and report.backup_path.is_file()
     with migrated.read() as conn:

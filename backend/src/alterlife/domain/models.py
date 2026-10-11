@@ -131,6 +131,7 @@ class ProjectCreate(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     language: str = Field(default="pt-BR", max_length=35, description="Código BCP 47, ex.: en, pt-BR.")
     aspect_ratio: str = Field(default="9:16", description="Proporção largura:altura, ex.: 9:16.")
+    speech_rate: float = Field(default=2.5, gt=0, le=10, multiple_of=0.01, allow_inf_nan=False)
 
     @field_validator("name")
     @classmethod
@@ -154,6 +155,7 @@ class ProjectPatch(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=120)
     language: str | None = Field(default=None, max_length=35)
     aspect_ratio: str | None = None
+    speech_rate: float | None = Field(default=None, gt=0, le=10, multiple_of=0.01, allow_inf_nan=False)
 
     @field_validator("name")
     @classmethod
@@ -303,6 +305,7 @@ class ProjectSummary(BaseModel):
     language: str
     aspect_ratio: str
     revision: int
+    speech_rate: float = 2.5
     storyboard_revision: int
     transcript_revision: int
     created_at: str

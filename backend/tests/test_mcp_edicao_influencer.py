@@ -122,8 +122,7 @@ def test_agente_edita_pelo_mcp_ate_a_conferencia_e_so_o_revisor_marca_pronto(
     assert "cta_final" not in tirar["plan"] and tirar["revision"] == 3
     # Limite da skill: zoom acima de 0,16 é recusado e nada é gravado.
     forte = {"batidas": [{"t": 1.0, "tipo": "zoom", "forca": 0.3}]}
-    assert "[invalid_plan]" in err(c("propose_edit_plan", project_id=pid, agent=AGENTE, expected_revision=3,
-                                     changes=forte))  # fmt: skip
+    assert c("propose_edit_plan", project_id=pid, agent=AGENTE, expected_revision=3, changes=forte).is_error
     view = ok(c("get_edit_plan", project_id=pid))
     assert [r["revision"] for r in view["revisions"]] == [3, 2, 1]
     assert {(r["actor"], r["actor_kind"]) for r in view["revisions"]} == {(ATOR, "agent")}

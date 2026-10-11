@@ -3,7 +3,7 @@
 | Pasta | O que é |
 | --- | --- |
 | [`original/ELTON-FLOW-v1.5.3/`](original/ELTON-FLOW-v1.5.3/) | Cópia **intacta** da ELTON FLOW 1.5.3, de [Elton Machado](https://www.youtube.com/@eltonmachadoIA), como veio no pacote do usuário (`integracao-flow-1.5.3-para-claude.zip`). Os SHA-256 de cada arquivo estão em [`original/ELTON-FLOW-v1.5.3.sha256`](original/ELTON-FLOW-v1.5.3.sha256) e o `.gitattributes` guarda os bytes como estão. Não é a pasta "v2" do usuário (aquela é a versão 1.3.4). |
-| [`alterlife-flow/`](alterlife-flow/) | **AlterLife Flow 1.5.3-alterlife.33**: versão própria do estúdio, num lugar separado, que fala com o estúdio. Fila, inspeção passiva e edição de vídeo Omni (seletores de edição ainda não conferidos). |
+| [`alterlife-flow/`](alterlife-flow/) | **AlterLife Flow 1.5.3-alterlife.35**: fila, inspeção passiva, edição Omni na caixa normal e leitura automática de configurações/modelos sem selecionar opções nem enviar. |
 | [`dramatika-tiktok/`](dramatika-tiktok/) | **Assistente TikTok Studio 0.1.1**: extensão MV3 separada, para **Chrome e Edge**, para inspecionar e preencher o envio. Coletex faz o clique final. Não altera nem substitui a AlterLife Flow. |
 
 ## Assistente TikTok Studio — F2-36
@@ -115,35 +115,53 @@ sem input, a confirmação do arquivo escolhido é humana, não inferida dos MB 
 - **Não conferido:** o Flow real.
 
 
-### .33 — Trocar a pessoa pelo Omni (F2-37)
+### .35 — Trocar a pessoa pelo Omni e ler o menu automaticamente (F2-37 retomada 3)
 
 - **Projeto → Influencer → Trocar a pessoa → Flow · Omni 1.1 Flash**. A pessoa configura o teto em créditos,
   confere a estimativa e digita os créditos exatos antes de enviar. MCP só propõe; nenhuma geração autorizada por esta entrega.
-- A extensão sobe o MP4 de origem e, só após conferir cada anexo, as imagens aprovadas na ordem do pacote.
+- Na **caixa normal** (`flow-base-prompt-box` / editor ProseMirror, “O que você quer criar?”), sobe o MP4
+  e depois **uma imagem por vez**, na ordem do pacote. Usa o caminho existente de **Adicionar elementos →
+  Enviar mídia**, com captura da entrada criada pelo Flow; não precisa de input visível nem abre o seletor do Windows.
+  Confirma cada mídia pelo **tipo do chip e id**: vídeo também tem miniatura `img` `/image/<id>`; a tela pode mostrar
+  imagens antes do vídeo. O recibo conserva a ordem lógica do pacote, não a posição visual.
   Do 2º trecho em diante, acrescenta o quadro de continuidade escolhido pelo Estúdio no resultado anterior.
-  Configura Omni 1.1 Flash, 720p, duração exata do trecho e ×1; cola o prompt sem paráfrase.
+  Escolha/leitura de modelo, 720p, duração exata e ×1 reutilizam `direto.js`; nenhuma configuração paralela.
+  Preserva o formato existente e cola o prompt literalmente; opção de duração ausente bloqueia, sem arredondar.
   Na retomada 1, o prompt mantém campos da ficha em português e pontuação original; a diretiva genérica de roupa/corpo
   não acrescenta listras/ombros. Banco aceita **Referência de terceiro** em post/troca, com link/autor/data em Origem,
   sem aviso/confirmação extra de direitos; confirmação humana de **gasto** continua obrigatória.
 - Faz um único clique de geração por autorização persistida. Reinício/recibo perdido só procura o resultado;
   recusa de política termina o pedido sem retry. Confere histórico/anexos, baixa pelo menu 720p e devolve o MP4.
   Créditos registrados são o valor **indicado na caixa do Flow**, não auditoria de saldo/débito.
-- `FLOW_VIDEO_EDIT_SELECTORS` em `selectors.js`: **não conferidos** no Flow real. Upload, compositor,
-  IDs/ordem das referências, menu/modelo, duração (inclusive resto fracionário), ×1, custo e histórico precisam de inspeção.
-  Ausência, ambiguidade ou diferença de prompt impede envio; não tenta contornar a página.
-- **Inspecionar é inteiramente passivo na .33**: o painel não abre mais o menu Baixar mídia no editor.
-  Registra compositor de edição, “Describe how to edit this video…”, input MP4, anexos e controles já expostos,
-  além da captura existente. Não clicar em nada no Flow; menus devem estar abertos pela pessoa antes.
+- Direitos de imagem **e vídeo**: no `flow-upload-consent-dialog`, prefere **“Concordo, não mostrar essa mensagem
+  de novo”**; se não existir, **“Concordo”**. Nunca Cancelar. Botão indisponível ou janela persistente mantém espera humana.
+- `FLOW_VIDEO_EDIT_SELECTORS`: compositor, tipos de anexo, adicionar, gerar e consentimento conferidos nos JSONs
+  `inspecao-20261010-192935-f48060` e `-193137-339105`. **Menu e automação não conferidos**:
+  durações disponíveis (sobretudo restos/fracionários), custo, histórico e download ainda exigem conferência humana.
+  Ausência, ambiguidade ou diferença de prompt/anexos/custo impede envio, sem retry.
+- **Inspecionar continua passivo**: observa a rede por 10 s e só então lê DOM e captura. A pessoa pode reabrir
+  um menu nesse intervalo: clicar no painel o fecha. Registra a caixa normal, anexos tipados, botão de adicionar
+  e controles já expostos; não abre menus, não toca no comando e não chama geração.
+  Abra o painel **pelo ícone da extensão com o Flow ativo** para conceder `activeTab`. Sem `<all_urls>`:
+  captura vinculada à aba/janela pedida; navegação ou troca de aba durante a captura descarta o PNG.
+  A concessão/captura no Edge real ainda precisa ser conferida; erro continua registrado, sem pedir permissão ampla.
+- **Ler configurações do Flow (não envia)** é uma leitura **ativa limitada**, separada de Inspecionar:
+  abre o gatilho e, se existir, a lista de modelos usando **`AL_DIR_SETTINGS` fresco**, o mesmo leitor do envio.
+  Registra texto/papel/`aria-checked`/`aria-selected`/`aria-pressed` de cada opção, estrutura plana dos nós
+  do custo (índice/pai/filhos) e conclusão de `lerConfiguracoes`. Fecha **somente com Escape**.
+  Salva no contrato existente `/api/ponte/inspecoes`, em `relatorio.configuracoes_flow`; falhas também ficam registradas.
+  Não clica em opção, em direitos ou em Gerar; não modifica prompt/anexos. Bloqueado enquanto a fila trabalha.
+  O aviso histórico externo do arquivo do Estúdio descreve inspeção passiva; nesta leitura, as ações autorizadas
+  e efetivas estão explicitadas em `relatorio.travas` e `relatorio.configuracoes_flow.acoes`.
 
 #### Coletex: inspeção de edição, depois da revisão de Claude (5 passos)
 
-1. Atualize/recarregue a extensão disponibilizada e confira **1.5.3-alterlife.33**; desligue **Escutar fila**.
-2. No Flow, abra um projeto da conta correta, com o **Agente desligado**.
-3. À mão, envie um MP4 de até 10 s (ou abra o vídeo do teste); entre na edição até aparecer
-   **“Describe how to edit this video…”**. Anexe a ficha e uma imagem de continuidade, uma de cada vez.
-4. Abra à mão o **Gatilho de configurações** para expor modelo, 720p, duração e ×1. **Não clique em Gerar.**
-5. Abra o painel da AlterLife Flow → **Inspecionar a tela do Flow (não envia)**. Entregue JSON e captura ao Claude.
-   Pode repetir com o menu de modelos aberto; a extensão não abre menus durante a inspeção.
+1. Recarregue a **1.5.3-alterlife.35** no Edge **e a aba do Flow (F5)** para atualizar o script da página; desligue **Escutar fila**.
+2. Deixe o projeto correto com **Agente desligado**, MP4 e ficha já anexados na caixa normal.
+3. Clique uma vez em **Ler configurações do Flow (não envia)**. Não precisa abrir menu à mão nem esperar 10 s.
+4. Aguarde **Configurações salvas no Estúdio**: menus abertos/lidos/fechados automaticamente; nenhum envio.
+5. Entregue o JSON salvo ao Claude. Se a leitura estiver incompleta, envie mesmo assim: contém o diagnóstico.
+   **Inspecionar a tela** continua disponível para captura/passivo, inclusive diálogo de direitos já aberto.
 
 #### Verificação sem Flow e sem navegador
 
@@ -151,6 +169,8 @@ Na raiz, com dependências backend/frontend e FFmpeg com libx264 no PATH:
 
 - `node --test scripts/tests/flow-video-edit.test.cjs`: Flow JSDOM, uploads sequenciais, prompt intacto,
   crédito lido sem concatenar ×2/20, recusa de prompt/anexo divergente e inspeção sem cliques.
+- `node --test scripts/tests/flow-settings-inspection.test.cjs`: leitura automática, opções/estados/nós do custo,
+  fechamento com Escape, preservação de comando/anexos, ausência de escolha/envio e salvamento do diagnóstico.
 - No backend, `python -m pytest tests/test_flow_omni.py tests/test_trocar_pessoa.py -q`.
   `F237_KIT=<pasta kit-teste-jonny>` habilita o teste opcional que **só corta/prepara pacote** com os inputs reais.
 - `backend\.venv\Scripts\python scripts\smoke-flow-omni.py --portrait <retrato de teste local> --report <pasta>`:

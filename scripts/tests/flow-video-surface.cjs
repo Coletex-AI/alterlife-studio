@@ -1,14 +1,21 @@
-// Flow SIMULADO em JSDOM; sem Chromium/CDP, rede Google ou periféricos do usuário.
+// Flow SIMULADO em JSDOM; recortes JSON reais, sem Chromium/CDP, Google ou periféricos.
 const fs = require('node:fs');
 const path = require('node:path');
 const { JSDOM } = require('../../frontend/node_modules/jsdom');
+const fragments = require('./flow-video-inspection-fragments.json');
 const ROOT = path.resolve(__dirname, '../..');
+const worker = fs.readFileSync(path.join(ROOT, 'extensao/alterlife-flow/background/service-worker.js'), 'utf8');
+const captureSource = worker.slice(worker.indexOf('function armarCapturaDeArquivo('), worker.indexOf('function lerEstadoDoEditor('));
 
-function surface({ sourceBytes = Buffer.from('video'), referenceBytes = Buffer.from('image'), refuse = false, mutatePrompt = false } = {}) {
+function surface({ sourceBytes = Buffer.from('video'), referenceBytes = Buffer.from('image'), refuse = false,
+  mutatePrompt = false, consent = 'preferred', rightsOn = ['video', 'image'], acceptGeneration = true,
+  durations = [3, 8, 10], modelSelector = true, keepMenus = false } = {}) {
   const dom = new JSDOM('<body></body>', { url: 'https://flow.google.com/project/11111111-2222-3333-4444-555555555555', runScripts: 'outside-only', pretendToBeVisual: true });
   const w = dom.window;
-  const listeners = [], uploads = [], generated = [];
-  let uploadActive = false, current, sequence = 0, sourceId, referenceIds = [];
+  const listeners = [], uploads = [], generated = [], rightsClicks = [], optionClicks = [];
+  let uploadActive = false, sequence = 0, sourceId, referenceIds = [], consentDismissed = false;
+  // Menu não capturado: opções deliberadamente SIMULADAS, persistentes entre abertura e leitura final.
+  const config = { model: 'Veo 3.1 Lite', resolution: '1080p', duration: 8, count: 2 };
   const uuid = () => `aaaaaaaa-bbbb-cccc-dddd-${String(++sequence).padStart(12, '0')}`;
   const rect = () => ({ x: 0, y: 0, left: 0, top: 0, width: 100, height: 50, right: 100, bottom: 50 });
   w.HTMLElement.prototype.getBoundingClientRect = rect;
@@ -26,50 +33,121 @@ function surface({ sourceBytes = Buffer.from('video'), referenceBytes = Buffer.f
   w.ClipboardEvent = w.DragEvent = TransferEvent;
   Object.defineProperty(w.HTMLInputElement.prototype, 'files', { configurable: true, get() { return this._files || []; }, set(value) { this._files = value; } });
   const loaded = img => { Object.defineProperties(img, { complete: { value: true }, naturalWidth: { value: 720 }, naturalHeight: { value: 1280 } }); };
-  const chip = (id, type) => {
-    const el = w.document.createElement(type === 'video' ? 'flow-video-ingredient-chip' : 'flow-image-ingredient-chip');
-    const img = w.document.createElement('img'); img.src = `https://flow-content.google/${type}/${id}`; loaded(img); el.append(img); return el;
-  };
-  function imageInput(box) {
-    const input = w.document.createElement('input'); input.type = 'file'; input.accept = 'image/*'; box.append(input);
-    input.addEventListener('change', () => {
-      if (uploadActive) throw new Error('Uploads concorrentes!');
-      uploadActive = true;
-      const file = input.files[0]; uploads.push({ name: file.name, count: input.files.length });
-      setTimeout(() => { const id = uuid(); referenceIds.push(id); box.append(chip(id, 'image')); uploadActive = false; }, 5);
-    });
+  function element(record) {
+    const el = w.document.createElement(record.tag);
+    for (const key of ['aria_label', 'aria_pressed', 'aria_haspopup', 'aria_expanded', 'role', 'type', 'id']) {
+      if (record[key] !== undefined) el.setAttribute(key.replaceAll('_', '-'), record[key]);
+    }
+    if (record.classes) el.className = record.classes;
+    if (record.disabled) el.disabled = true;
+    if (record.rotulo && !record.aria_label) el.textContent = record.rotulo;
+    if (record.icone) { const icon = w.document.createElement('mat-icon'); icon.textContent = record.icone; el.append(icon); }
+    return el;
   }
-  function settings(box) {
-    const trigger = w.document.createElement('button'); trigger.setAttribute('aria-label', 'Gatilho de configurações'); box.append(trigger);
+  const button = label => element(fragments.botoes.find(b => b.aria_label === label || b.rotulo === label));
+  function chip(id, type) {
+    const record = fragments.anexos.find(a => a.tag === `flow-${type}-ingredient-chip`);
+    const wrapper = w.document.createElement('flow-ingredient-chip');
+    const el = element(record), control = w.document.createElement('button');
+    control.className = 'chip-container'; control.setAttribute('aria-label', 'Elemento');
+    const img = w.document.createElement(record.midias[0].tag);
+    img.src = record.midias[0].src.replace(/[^/]+$/, id);
+    img.alt = type === 'video' ? 'Imagem do elemento de vídeo' : 'Imagem do elemento';
+    loaded(img); control.append(img); el.append(control); wrapper.append(el); return wrapper;
+  }
+  function rights(type, finish) {
+    if (!consent || consentDismissed || !rightsOn.includes(type)) return finish();
+    const region = element(fragments.consentimento.regiao);
+    const dialog = w.document.createElement('flow-upload-consent-dialog');
+    const title = w.document.createElement(fragments.consentimento.titulo.tag);
+    title.textContent = fragments.consentimento.titulo.texto;
+    const actions = w.document.createElement('mat-dialog-actions'), group = w.document.createElement('div');
+    dialog.append(title, actions); region.append(dialog);
+    for (const record of fragments.consentimento.botoes) {
+      if (consent === 'agree' && record.rotulo.includes('não mostrar')) continue;
+      const b = element(record); b.textContent = record.rotulo;
+      (record.rotulo === 'Cancelar' ? actions : group).append(b);
+      b.addEventListener('click', () => {
+        rightsClicks.push({ type, text: record.rotulo });
+        region.remove();
+        if (record.rotulo === 'Cancelar') { uploadActive = false; return; }
+        if (record.rotulo.includes('não mostrar')) consentDismissed = true;
+        finish();
+      });
+    }
+    actions.append(group); w.document.body.append(region);
+  }
+  function picker() {
+    if (w.document.querySelector('flow-add-menu-popover-content')) return;
+    const pane = w.document.createElement('flow-add-menu-popover-content');
+    pane.innerHTML = '<input aria-label="Pesquisar recursos"><button>Enviar mídia</button>';
+    pane.querySelector('button').addEventListener('click', () => {
+      const input = w.document.createElement('input'); input.type = 'file'; input.accept = 'image/*,video/mp4';
+      input.addEventListener('change', () => {
+        if (uploadActive) throw new Error('Uploads concorrentes!');
+        uploadActive = true;
+        const file = input.files[0], type = file.type === 'video/mp4' ? 'video' : 'image';
+        uploads.push({ name: file.name, count: input.files.length, type });
+        rights(type, () => setTimeout(() => {
+          const id = uuid();
+          if (type === 'video') sourceId = id; else referenceIds.push(id);
+          const bar = w.document.querySelector('flow-ingredient-bar > div');
+          // Como na inspeção: imagens antes do vídeo, independentemente da ordem da subida.
+          bar.insertBefore(chip(id, type), type === 'image' ? bar.querySelector('flow-video-ingredient-chip')?.parentElement || null : null);
+          uploadActive = false; input.remove();
+        }, 5));
+      });
+      input.click(); // A implementação REAL da captura intercepta o input criado só agora; nenhuma janela nativa.
+    });
+    w.document.body.append(pane);
+  }
+  function settings(trigger) {
+    const summary = () => { trigger.textContent = `Vídeo · ${config.resolution} · ${config.duration}s · crop_9_16 · x${config.count}`; };
+    summary();
     trigger.addEventListener('click', () => {
+      api.menuOpens++;
       if (w.document.querySelector('.cdk-overlay-pane')) return;
       const overlay = w.document.createElement('div'); overlay.className = 'cdk-overlay-pane';
       const menu = w.document.createElement('div'); menu.setAttribute('role', 'dialog');
-      for (const group of [['Omni 1.1 Flash', 'Veo 3.1 Lite'], ['720p', '1080p'], [`${current.duration_s} s`, '8 s'], ['×1', '×2']]) {
-        const buttons = group.map((text, i) => { const b = w.document.createElement('button'); b.textContent = text; b.setAttribute('aria-selected', i === 1 ? 'true' : 'false'); menu.append(b); return b; });
-        buttons.forEach(b => b.addEventListener('click', () => buttons.forEach(other => other.setAttribute('aria-selected', other === b ? 'true' : 'false'))));
-      }
-      menu.append('20 créditos'); overlay.append(menu); w.document.body.append(overlay);
+      const group = (labels, selected, changed = () => {}) => {
+        const buttons = labels.map(text => { const b = w.document.createElement('button'); b.setAttribute('role', 'radio'); b.textContent = text; b.setAttribute('aria-checked', text === selected ? 'true' : 'false'); menu.append(b); return b; });
+        buttons.forEach(b => b.addEventListener('click', () => { optionClicks.push(b.textContent); buttons.forEach(other => other.setAttribute('aria-checked', other === b ? 'true' : 'false')); changed(b.textContent); summary(); }));
+      };
+      group(['Imagem', 'Vídeo'], 'Vídeo'); group(['Frames', 'Elementos'], 'Elementos'); group(['16:9', '9:16'], '9:16');
+      const model = w.document.createElement('button'); model.setAttribute('aria-haspopup', 'listbox'); model.textContent = config.model; if (modelSelector) menu.append(model);
+      model.addEventListener('click', () => {
+        api.modelOpens++;
+        const list = w.document.createElement('div'); list.className = 'cdk-overlay-pane';
+        for (const name of ['Omni 1.1 Flash', 'Veo 3.1 Lite']) {
+          const option = w.document.createElement('button'); option.setAttribute('role', 'option'); option.setAttribute('aria-selected', name === config.model ? 'true' : 'false'); option.textContent = name;
+          option.addEventListener('click', () => { optionClicks.push(name); config.model = name; model.textContent = name; list.remove(); }); list.append(option);
+        }
+        w.document.body.append(list);
+      });
+      group(['720p', '1080p'], config.resolution, text => { config.resolution = text; });
+      group(durations.map(n => `${n}s`), `${config.duration}s`, text => { config.duration = parseInt(text); });
+      group(['x1', 'x2'], `x${config.count}`, text => { config.count = parseInt(text.slice(1)); });
+      const quote = w.document.createElement('div'); quote.className = 'cost'; quote.innerHTML = '<span>x2</span>';
+      quote.append(`A geração vai usar ${api.cost} créditos.`);
+      if (api.otherCost) quote.append(` ${api.otherCost} créditos`);
+      menu.append(quote); overlay.append(menu); w.document.body.append(overlay);
     });
   }
-  w.document.addEventListener('keydown', e => { if (e.key === 'Escape') w.document.querySelector('.cdk-overlay-pane')?.remove(); });
-  function editorForSource() {
-    const box = w.document.createElement('flow-edit-video-prompt-box');
-    box.append(chip(sourceId, 'video'));
-    const ed = w.document.createElement('div'); ed.setAttribute('contenteditable', 'true'); ed.setAttribute('aria-label', 'Describe how to edit this video…'); box.append(ed);
-    ed.addEventListener('paste', e => { e.preventDefault(); ed.textContent = e.clipboardData.getData('text/plain') + (mutatePrompt ? ' changed' : ''); });
-    imageInput(box); settings(box);
-    const submit = w.document.createElement('flow-generate-icon-button'); submit.innerHTML = '<button aria-label="Iniciar geração"></button>'; box.append(submit);
-    w.document.body.append(box);
-  }
+  w.document.addEventListener('keydown', e => { if (e.key === 'Escape') {
+    api.escapes++;
+    if (!keepMenus) w.document.querySelectorAll('.cdk-overlay-pane, flow-add-menu-popover-content').forEach(el => el.remove());
+  } });
   function grade() {
-    w.document.body.innerHTML = '<flow-base-prompt-box><flow-rich-text-editor><div contenteditable="true"></div></flow-rich-text-editor></flow-base-prompt-box>';
-    const input = w.document.createElement('input'); input.type = 'file'; input.accept = 'video/mp4'; w.document.body.append(input);
-    input.addEventListener('change', () => {
-      if (uploadActive) throw new Error('Uploads concorrentes!');
-      sourceId = uuid(); referenceIds = []; uploads.push({ name: input.files[0].name, count: input.files.length });
-      editorForSource();
-    });
+    sourceId = undefined; referenceIds = [];
+    w.document.body.innerHTML = '<flow-base-prompt-box><div><div><flow-ingredient-bar><div></div></flow-ingredient-bar></div><flow-rich-text-editor><div></div></flow-rich-text-editor><div><flow-add-menu><div></div></flow-add-menu><flow-agent-mode-toggle-chip></flow-agent-mode-toggle-chip><div><flow-generate-icon-button></flow-generate-icon-button></div></div></div></flow-base-prompt-box>';
+    const box = w.document.querySelector('flow-base-prompt-box'), ed = element(fragments.campo);
+    ed.setAttribute('contenteditable', 'true'); ed.innerHTML = '<p data-placeholder="O que você quer criar?"><br></p>';
+    box.querySelector('flow-rich-text-editor > div').append(ed);
+    box.querySelector('flow-agent-mode-toggle-chip').append(button('Agente'));
+    const add = button('Adicionar elementos à caixa de comando'); box.querySelector('flow-add-menu > div').append(add); add.addEventListener('click', picker);
+    const trigger = button('Gatilho de configurações'); box.querySelector('flow-generate-icon-button').before(trigger); settings(trigger);
+    const submit = button('Iniciar geração'); box.querySelector('flow-generate-icon-button').append(submit);
+    ed.addEventListener('paste', e => { e.preventDefault(); ed.textContent = e.clipboardData.getData('text/plain') + (mutatePrompt ? ' changed' : ''); submit.disabled = false; submit.classList.remove('mat-mdc-button-disabled'); });
     for (const result of generated) {
       const tile = w.document.createElement('flow-video-tile');
       if (result.refused) { tile.textContent = 'Recusado por política'; w.document.body.append(tile); continue; }
@@ -83,7 +161,7 @@ function surface({ sourceBytes = Buffer.from('video'), referenceBytes = Buffer.f
     const step = w.document.querySelector('flow-editor-history-step-video');
     step.querySelector('flow-expandable-prompt').textContent = result.text;
     const thumb = w.document.createElement('img'); thumb.alt = 'Miniatura do vídeo'; thumb.src = result.key; loaded(thumb); step.append(thumb);
-    for (const id of result.ids) { const img = w.document.createElement('img'); img.src = `https://flow-content.google/image/${id}`; img.getBoundingClientRect = () => ({ ...rect(), width: 50 }); loaded(img); step.append(img); }
+    for (const id of result.ids) { const c = chip(id, id === result.sourceId ? 'video' : 'image'); c.querySelector('img').getBoundingClientRect = () => ({ ...rect(), width: 50 }); step.append(c); }
     const video = w.document.createElement('video'); video.src = result.key; Object.defineProperties(video, { readyState: { value: 2 }, videoWidth: { value: 404 }, videoHeight: { value: 720 } }); w.document.querySelector('flow-editor-page').append(video);
     w.document.querySelector('[aria-label="Baixar mídia"]').addEventListener('click', () => {
       const menu = w.document.createElement('div'); menu.className = 'cdk-overlay-pane'; menu.innerHTML = '<button role="menuitem">720p Tamanho original</button>';
@@ -92,27 +170,29 @@ function surface({ sourceBytes = Buffer.from('video'), referenceBytes = Buffer.f
   }
   w.addEventListener('popstate', grade);
   w.fetch = async url => {
+    if (!String(url).startsWith('data:')) throw new Error('A superfície não permite rede.');
     const mime = String(url).includes('video/mp4') ? 'video/mp4' : 'image/png';
     return { blob: async () => new w.Blob([mime === 'video/mp4' ? sourceBytes : referenceBytes], { type: mime }) };
   };
+  w.eval(captureSource);
   w.chrome = { runtime: { id: 'fixture', onMessage: { addListener: fn => listeners.push(fn) }, sendMessage: async m => {
+    if (m.type === 'AL_ARM_FILE_CAPTURE') return w.armarCapturaDeArquivo(m.ms);
+    if (m.type === 'AL_DISARM_FILE_CAPTURE') { w.__alterlifeCaptura?.desarmar(); return { ok: true }; }
     if (m.type === 'AL_TRUSTED_INPUT') {
       if (m.tipo !== 'clique') throw new Error('Envio deve ser clique único.');
-      const text = w.document.querySelector('flow-edit-video-prompt-box [contenteditable]').textContent;
-      generated.push({ id: uuid(), key: `https://flow-content.google/video/${uuid()}`, text, ids: [sourceId, ...referenceIds], refused: refuse });
-      grade(); return { ok: true };
+      const text = w.document.querySelector('flow-rich-text-editor [contenteditable]').textContent;
+      generated.push({ id: uuid(), key: `https://flow-content.google/video/${uuid()}`, text, sourceId, ids: [...referenceIds, sourceId], refused: refuse });
+      if (acceptGeneration) grade();
+      return { ok: acceptGeneration };
     }
     return { ok: true };
   } } };
   const api = {
-    dom, uploads, generated, downloaded: false,
-    message: async m => {
-      if (m.type === 'AL_VIDEO_PREPARE') current = m;
-      return new Promise(resolve => { let handled = false; for (const fn of listeners) {
-        const result = fn(m, { id: 'fixture' }, answer => { handled = true; resolve(answer); });
-        if (result === true) { handled = true; break; }
-      } if (!handled) resolve({ ok: false, error: 'Mensagem sem handler' }); });
-    },
+    dom, uploads, generated, rightsClicks, optionClicks, menuOpens: 0, modelOpens: 0, escapes: 0, downloaded: false, cost: 20,
+    message: async m => new Promise(resolve => { let handled = false; for (const fn of listeners) {
+      const result = fn(m, { id: 'fixture' }, answer => { handled = true; resolve(answer); });
+      if (result === true) { handled = true; break; }
+    } if (!handled) resolve({ ok: false, error: 'Mensagem sem handler' }); }),
   };
   grade();
   for (const file of ['selectors.js', 'direto.js', 'video-edit.js', 'inspect.js']) w.eval(fs.readFileSync(path.join(ROOT, 'extensao/alterlife-flow', file), 'utf8'));

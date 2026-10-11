@@ -342,6 +342,7 @@ describe("Interface da aba Laboratório", () => {
       language: "pt-BR",
       aspect_ratio: "9:16",
       revision: 1,
+      speech_rate: 2.5,
       storyboard_revision: 0,
       transcript_revision: 0,
       created_at: "2026-10-07T00:00:00Z",
@@ -358,6 +359,7 @@ describe("Interface da aba Laboratório", () => {
     });
     const mockView: AuthoredScriptView = {
       project_id: "proj-novo-123",
+      project_revision: 1, speech_rate: 2.5, speech_budgets: [],
       origin_kind: "vazio",
       current: null,
       approved: null,
@@ -435,6 +437,7 @@ describe("Interface da aba Laboratório", () => {
       language: "pt-BR",
       aspect_ratio: "9:16",
       revision: 1,
+      speech_rate: 2.5,
       storyboard_revision: 0,
       transcript_revision: 0,
       created_at: "2026-10-07T00:00:00Z",
@@ -452,6 +455,7 @@ describe("Interface da aba Laboratório", () => {
 
     const mockView: AuthoredScriptView = {
       project_id: "proj-persistido-456",
+      project_revision: 1, speech_rate: 2.5, speech_budgets: [],
       origin_kind: "vazio",
       current: null,
       approved: null,
@@ -508,6 +512,7 @@ describe("Interface da aba Laboratório", () => {
         language: "pt-BR",
         aspect_ratio: "9:16",
         revision: 1,
+        speech_rate: 2.5,
         storyboard_revision: 0,
         transcript_revision: 0,
         created_at: "2026-10-07T00:00:00Z",
@@ -552,6 +557,7 @@ describe("Interface da aba Laboratório", () => {
     // Conclui a operação
     resolveApply({
       project_id: "proj-compativel-789",
+      project_revision: 1, speech_rate: 2.5, speech_budgets: [],
       origin_kind: "autoral",
       current: null,
       approved: null,

@@ -1,5 +1,81 @@
 # STATUS — AlterLife Studio
 
+## INT8 — telas novas, Novo episódio, orçamento de fala, pacote de personagem e extensão .35 — 10/10/2026
+
+- `claude/integracao-1010f` sobre a INT7 (`9196429`): UX R2/R5 `08b625a`, R3/R4/R6 `77596e2`, R7 `de829ae`, F2-38 `2749f4b`
+  (+ botão Novo episódio por série), F2-39 `1d5942a` + `65fb95d`, F2-40 `d053dab` e F2-37 r3 `2485f03` (.35).
+- Migrações: `0045_orcamento_de_fala` e `0046_persona` (renumerada na integração; as duas entregas usavam 0045).
+  O MCP fecha as entradas (`extra=forbid`) depois de registrar também as ferramentas do pacote de personagem.
+- Verificação: backend 1434 passaram, 2 skips, 1 xfail; `npm run check` aprovado; extensão 62/62 + 111 testes de
+  contrato. Ensaio em cópia (8797/8796): 44 → 46 com uma cópia automática `studio-v44-*`, PARTE2 34/34.
+- Integração terminada por Claude Terminal depois que a cota do Codex acabou no meio da rodada.
+
+## F2-37 — Retomada 3: ler configurações automaticamente (.35; entregue para revisão, não integrado)
+
+- Base **9196429 / banco v44**, INT7 aplicada e .34 recarregada conforme Coletex; ramo
+  `codex/flow-ler-menu`, worktree normal `worktrees/flow-ler-menu`, coordenação Claude, sem subagentes.
+- Terceira inspeção `inspecao-20261011-010941-342350.json`/PNG lida: anexos na caixa normal,
+  gatilho sem modelo/créditos e menu novamente ausente. Não repetidas tentativas manuais no Flow.
+- Botão **Ler configurações do Flow (não envia)**: mesmo `AL_DIR_SETTINGS` fresco do envio real,
+  abre somente gatilho/lista de modelos e fecha com Escape, sem selecionar opção, aceitar direitos ou gerar.
+- Salva texto/papel/estados das opções, estrutura plana de nós de custo e conclusão do leitor no
+  contrato existente de inspeções (`relatorio.configuracoes_flow`), inclusive falhas. Prompt/anexos preservados.
+- **62 testes da extensão passaram, 0 falharam**; 8 novos casos de leitura ativa/fechamento/salvamento.
+  Smoke do botão real em JSDOM + HTTP/SQLite temporários passou, porta **58984**:
+  1 abertura do gatilho, 1 da lista, custo 20 da frase, 0 opções/gerações/uploads, JSON persistido/listado.
+  Contrato frontend do modo direto passou **35/35**. Guarda adicional exige controle de abrir lista:
+  nome de modelo em opção não autoriza clique; smoke normal/ambíguo teve 0 opções/gerações e fechou os menus.
+- Evidências: `entrega-claude/frentes/codex-omp/resultados/F2-37/retomada-3-smoke/`.
+  Nenhum backend/migração alterado; sem Flow/navegador/banco real, créditos, portas protegidas,
+  `start.ps1`, merge ou push. Compatibilidade visual do menu real ainda depende do clique de Coletex na .35.
+- O aviso externo histórico do arquivo de inspeção é passivo; o relatório desta leitura identifica
+  explicitamente os cliques limitados de abrir menus em `travas`/`configuracoes_flow.acoes`.
+
+## INT7 — tela real Flow .34 + importar por link vTower — 10/10/2026 (ramo de integração; main não avançada)
+
+- `claude/integracao-1010e`, base `06ef7a9`: F2-37 r2 `5f838d5`, depois T40 r1 `f8a0819`; merges sem conflito textual.
+- Banco permanece **v44**, sem migração, tabela/coluna nova ou alteração dos locks/dependências.
+- Extensão AlterLife Flow **1.5.3.34**; Colar link usa o vTower/cookies dele e o corte 9:16 cria cópia sem apagar o original.
+- Correção de contrato nos dois testes frontend do modo direto: custo no nó filho `N créditos`, como a leitura .34;
+  removidas asserções de redação incidental da recusa/cache, mantidas as de preservação e ausência de envio.
+- Ensaio em cópia nova do banco real (`mode=ro` na origem), 8797/8796: PARTE1/backup v44 e PARTE2 **30/30**.
+  Sem alteração de linhas, arquivos, workspaces/APIs ou backups automáticos; Laboratório igual ao retrato.
+  Jonny presente e rota de importar por link registrada pelo OpenAPI nas duas; nenhuma importação externa executada.
+- **54/54** testes Node Flow; smoke HTTP/worker/FFmpeg + JSDOM passou (13 s, 10+3, áudio, emenda em 10 s, candidato;
+  recusa sem retry). TikTok no Edge headless passou, sem erro de página e sem clique de publicação pela extensão.
+- Backend completo, uma execução: **1375 passed, 2 skipped, 1 xfailed**, 0 falha, 21 min; skips de kit opcional e
+  privilégio de symlink Windows; xfail já documentado do Proactor CPython/Windows.
+- `npm run check` executado uma vez: typecheck passou, testes apontaram 10 falhas nos dois fixtures antigos.
+  Após ajuste apenas dos fixtures, **48/48** testes desses dois arquivos passaram; build isolado passou.
+  Os demais 56 arquivos / 475 testes já tinham passado no check original; suíte completa não foi repetida.
+- Smoke T40 HTTP/ASGI, SQLite temporário, runner real + vTower simulado local/FFmpeg: importação **201** como
+  `third_party`; corte **201**, 320×180 → 100×180, original preservado integralmente; nenhuma rede externa.
+- Guia: `entrega-claude/INTEGRAR-7-RODADA-QUANDO-COLETEX-VOLTAR.md`; evidências em
+  `entrega-claude/frentes/codex-pesquisa/resultados/INT7/` e `pesquisa/integracao-1010e/ensaio/`.
+- A aplicação real e o carregamento .34 no navegador de Coletex continuam pendentes da execução acompanhada do guia.
+
+## F2-37 — Retomada 2: edição Omni ajustada às inspeções Edge (.34; aceita por Claude, preparada na INT7; main pendente)
+
+- Base **06ef7a9 / banco v44**, INT6 aplicada segundo Coletex; novo ramo `codex/flow-omni-tela-real`,
+  worktree normal `worktrees/flow-omni-tela-real`, coordenação Claude, sem subagentes.
+- Caixa normal ProseMirror, sem compositor separado/input MP4 permanente; subida capturada existente
+  de `direto.js`, uma mídia por vez. Vídeo identificado pelo componente, mesmo com miniatura IMG `/image/<id>`.
+  Anexos/recibo vinculados por tipo/id, não posição visual; referências conservam a ordem do pacote.
+- Modelo/duração/resolução/quantidade compartilham o configurador/leitor de `direto.js`; prompt literal,
+  custo lido novamente antes do clique, latch de envio único inclusive sem recibo, sem retry.
+- Imagem/vídeo preferem **Concordo, não mostrar essa mensagem de novo**, senão **Concordo**; nunca Cancelar.
+- Inspeção passiva lê DOM/captura ao fim dos 10 s, permitindo reabrir à mão o menu que fecha ao clicar no painel.
+  Ícone abre explicitamente o painel usando `activeTab` existente; PNG vinculado à aba, descartado se ela mudar.
+- **54 testes da extensão passaram, 0 falharam** (`node --test scripts/tests/*.test.cjs`).
+  Smoke HTTP/worker/FFmpeg + JSDOM em porta efêmera **62012**, SQLite/mídias temporários:
+  13 s → 10+3, continuidade, áudio, candidato, emenda em 10 s; recusa com um clique e sem retry.
+- **Nenhum backend/migração/frontend de produto alterado**. Extensão .34 + testes/documentação.
+  Recortes JSON reais (sem conta/recaptcha) em `scripts/tests/flow-video-inspection-fragments.json`;
+  evidências em `entrega-claude/frentes/codex-omp/resultados/F2-37/retomada-2-smoke/`.
+- Limite: JSDOM/Chrome API simulada não provam renderização nem concessão de captura no Edge real.
+  Menu/durações restantes (inclusive fracionárias), custo, automação, histórico/download precisam de conferência
+  humana após revisão. Sem Flow real, navegador, crédito, banco real, portas protegidas, merge ou push.
+
 ## UX R6 — Produção e Esteira focadas nas pendências (não integrado)
 
 - Base `05e9909`, ramo `codex/ux-paginas-curtas`, worktree `worktrees/ux-paginas-curtas`; continuação de R3/R4, sem subagentes.
@@ -32,7 +108,33 @@
   `App.tsx`, `lib/labels.ts`, `FlowStatus.tsx` e `EpisodeSection.tsx` preservados; topo e logotipo inicial aguardam R2.
 - Evidências: `entrega-claude/frentes/codex-dev2/resultados/UX-R3-R4/`.
 
-## F2-37 — Retomada 1: revisão de Claude e decisão de Coletex — 10/10/2026 (não integrado)
+## F2-39 — Retomada 1: tasklist no Windows (correção isolada; não integrado)
+
+- Ramo `codex/tasklist-utf8`, base `1d5942a`; worktree próprio, sem alteração no ramo INT8.
+- `tasklist` textual ocorre só em `test_processo_orfao.py`, não no produto: leitura com `encoding="oem"` e
+  `errors="replace"`. Stdout ausente gera erro explícito, nunca TypeError nem falso “processo encerrado”.
+- Teste de encerramento do filho executado **5 vezes seguidas no Windows: 5 passaram**; Ruff do teste passou.
+- Smoke real: PID atual encontrado, PID inexistente ausente; byte `0x80` decodificado em OEM sem falha.
+- Sem banco/portas reais, Flow, geração, subagentes, merge ou push; só processos temporários do próprio teste.
+
+## F2-39 — Orçamento de fala e propostas estritas (ramo de entrega; não integrado)
+
+- Base `f8a0819`, ramo `codex/orcamento-de-fala`; sem subagentes, merge ou push.
+- Estimativa pura por cena; taxa persistida por projeto (padrão 2,5 palavras/s), aviso sem bloquear edição/aprovação.
+- Conferência de pacote REST/MCP: excesso vira `impedimento`, com a mesma mensagem portuguesa.
+- Entradas MCP e fontes aninhadas recusam chaves desconhecidas nomeadas; 69 JSON Schemas publicados em `docs/schemas`.
+- Calibração offline ep. 1–6: 78 cenas, zero acima de 2,5 ou 3,0; maior taxa 1,875. Não distingue empiricamente as duas taxas.
+- Planos externos `producao/edicao/ep01..06/PLANO-EP*.json` incompatíveis por `nome`, `fonte`, `musica.arquivo`;
+  arquivos reais preservados. Nenhum `producao/**/roteiro*.json` encontrado; não declarar validação inexistente.
+- Contrato e operação em [PROPOSTAS-E-ORCAMENTO-DE-FALA.md](PROPOSTAS-E-ORCAMENTO-DE-FALA.md).
+- Interface: 525 testes, tipos/build, Ruff afetado e smoke desktop/API/MCP temporários passaram.
+- Suíte backend ampla: 1352 passaram; três fixtures de migração ajustadas sem shim no produto.
+  Falha não relacionada em `test_processo_orfao.py`: decodificação de `tasklist` deixou stdout nulo; suíte ampla não verde.
+- Evidências e verificações em `entrega-claude/frentes/codex-colab-h3/resultados/F2-39/`.
+  Banco/serviço temporários apenas; sem geração, Flow, créditos, portas reais ou alterações nas frentes protegidas.
+
+## F2-37 — Retomada 1: revisão de Claude e decisão de Coletex — 10/10/2026 (integrado pela INT6; registro da entrega)
+
 
 - Mesmo ramo/worktree, continuação de `084f30e`, sem subagentes. Corrigido teste de aparar: verifica impedimento
   real do corte de 2 s, sem depender da redação do intervalo exibido.
@@ -49,7 +151,7 @@
 - Evidências da retomada em `entrega-claude/frentes/codex-omp/resultados/F2-37/retomada-1-smoke/`.
   Sem Flow/navegador/banco real, crédito, merge ou push; seletores da extensão continuam não conferidos.
 
-## F2-37 — Trocar a pessoa via Flow Omni — 10/10/2026 (ramo de entrega; não integrado)
+## F2-37 — Trocar a pessoa via Flow Omni — 10/10/2026 (integrado pela INT6; registro da entrega)
 
 - Base `ff1dbb4`, ramo `codex/trocar-pessoa-flow`, worktree normal sem junções; coordenação Claude, sem subagentes.
 - Banco **0044**: preserva v43; engine `flow_omni`, teto/reserva em créditos separados de USD, trechos persistidos.

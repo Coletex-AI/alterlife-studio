@@ -10,6 +10,7 @@ import { formatSeconds } from "../../lib/time";
 import { useResource } from "../../lib/useResource";
 import { NavLink, paths } from "../../navigation";
 import { MotionImport, MotionUsable } from "./MotionBank";
+import { PersonaExport } from "../library/PersonaPackage";
 import { LibraryImage } from "./shared";
 
 function InfluencerCard({ item }: { item: HubInfluencer }) {
@@ -54,6 +55,7 @@ function InfluencerCard({ item }: { item: HubInfluencer }) {
             Abrir a ficha completa
           </NavLink>
         </div>
+        <PersonaExport projectId={item.project_id} entityId={item.entity_id} name={item.entity_name} />
       </div>
     </li>
   );

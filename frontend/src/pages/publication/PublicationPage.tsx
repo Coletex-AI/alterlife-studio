@@ -1,10 +1,10 @@
 import { CalendarDays, Copy, FolderOpen, Megaphone } from "lucide-react";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api, errorMessage } from "../../api/client";
 import type { PublicationAgenda, PublicationDraft, PublicationReadingBody, PublicationSuggestion, PublicationView } from "../../api/types";
 import { useConfirm, useToast } from "../../components/feedback";
 import { ProjectNav } from "../../components/ProjectNav";
-import { Button, Callout, Section, cx } from "../../components/ui";
+import { Button, Callout, EmptyState, Section, cx } from "../../components/ui";
 import { useResource } from "../../lib/useResource";
 import { isAuthoredProject } from "../../lib/nextStep";
 import { NavLink, paths, useLeaveGuard, useNavigation } from "../../navigation";
@@ -28,6 +28,9 @@ export function PublicationPage({ projectId }: { projectId?: string }) {
   const project = projects.data?.find((item) => item.id === projectId);
   const [candidate, setCandidate] = useState("");
   const existing = new Set(queue.data?.series.flatMap((s) => s.episodes.map((p) => p.project_id)) ?? []);
+  const available = projects.data?.filter((p) => !existing.has(p.id)) ?? [];
+  const firstSeries = queue.data?.series.find(series => series.episodes.length > 0);
+  const nextProjectId = firstSeries?.next_project_id ?? firstSeries?.episodes[0]?.project_id;
 
   return <div className="page publication-page">
     <header className="page-header"><div><h1>Publicação</h1><p className="page-header__lead">Um episódio por dia, na ordem da série. Prepare a ficha, agende no TikTok Studio e registre os números. Nada é enviado pelo Estúdio.</p></div><Button disabled={queue.loading || agenda.loading} onClick={() => void reloadAll()}>Atualizar fila</Button></header>
@@ -43,7 +46,12 @@ export function PublicationPage({ projectId }: { projectId?: string }) {
       </Section>
       <div className="publication-layout">
         <aside aria-label="Fila por série">
-          {queue.data.series.length === 0 && <p>Nenhuma ficha. Escolha um projeto abaixo ou importe a fila existente.</p>}
+          {queue.data.series.length === 0 && <EmptyState icon={Megaphone} title="Nenhum post preparado ainda"
+            actions={available.length > 0
+              ? <Button variant="primary" size="sm" onClick={() => document.getElementById("publication-project")?.focus()}>Escolher um projeto</Button>
+              : <NavLink to={paths.newProject()} className="btn btn--primary btn--sm">Criar um projeto</NavLink>}>
+            <p>Prepare o primeiro post a partir de um projeto. O Estúdio não publica sozinho.</p>
+          </EmptyState>}
           {queue.data.series.map((series) => <Section key={series.series} title={series.series} icon={Megaphone}>
             <ol className="publication-queue">{series.episodes.map((episode) => <li key={episode.project_id} className={cx(series.next_project_id === episode.project_id && "publication-next")}>
               {series.next_project_id === episode.project_id && <strong>Próximo a postar · </strong>}
@@ -52,13 +60,16 @@ export function PublicationPage({ projectId }: { projectId?: string }) {
             </li>)}</ol>
           </Section>)}
           <Section title="Ficha para outro projeto">
-            <label className="field"><span className="field__label">Projeto sem ficha</span><select value={candidate} onChange={(e) => setCandidate(e.target.value)}><option value="">Escolha…</option>{projects.data?.filter((p) => !existing.has(p.id)).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+            <label className="field"><span className="field__label">Projeto sem ficha</span><select id="publication-project" value={candidate} onChange={(e) => setCandidate(e.target.value)}><option value="">Escolha…</option>{available.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
             {!!projects.error && <p role="alert">{errorMessage(projects.error)}</p>}
             <Button disabled={!candidate} onClick={() => void navigate(paths.publication(candidate))}>Preparar rascunho</Button>
           </Section>
         </aside>
         <main aria-label="Ficha de publicação">
-          {!projectId ? <Section title="Escolha um episódio"><p>A fila mostra o próximo, os arquivos, a legenda e o histórico, sem abrir o TikTok.</p></Section> : post ?
+          {!projectId ? nextProjectId && <EmptyState icon={Megaphone} title="Escolha um episódio"
+            actions={<NavLink to={paths.publication(nextProjectId)} className="btn btn--primary btn--sm">Abrir o próximo post</NavLink>}>
+            <p>Confira o arquivo, a legenda e o histórico antes de postar.</p>
+          </EmptyState> : post ?
             <PublicationEditor key={`${post.project_id}:${post.revision}`} projectId={projectId} post={post} human={reviewer.data?.kind === "human" && reviewer.confirmed} onSaved={reloadAll} /> :
             <NewPublication key={projectId} projectId={projectId} human={reviewer.data?.kind === "human" && reviewer.confirmed} onSaved={reloadAll} />}
         </main>
@@ -254,6 +265,7 @@ function ReadingPanel({ post, human, onSaved, onDirty }: { post: PublicationView
   const [values, setValues] = useState<Record<string, string>>({ reading_date: dateToday() });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const readingForm = useRef<HTMLFormElement>(null);
   const dirty = METRICS.some(([key]) => !!values[key]);
   useEffect(() => { onDirty(dirty); }, [dirty, onDirty]);
   async function submit(event: FormEvent) {
@@ -265,12 +277,15 @@ function ReadingPanel({ post, human, onSaved, onDirty }: { post: PublicationView
   }
   return <Section title="Números manuais · TikTok Studio" hint="Views e interações são contadores acumulados do post. Campos em branco são desconhecidos, não zero. Leituras novas nunca apagam as anteriores.">
     {error && <Callout tone="error" role="alert">{error}</Callout>}
-    {human && <form onSubmit={submit}><fieldset disabled={busy} className="publication-fields">
+    {human && <form ref={readingForm} onSubmit={submit}><fieldset disabled={busy} className="publication-fields">
       <label className="field"><span className="field__label">Data da leitura</span><input required type="date" max={dateToday()} value={values.reading_date} onChange={(e) => setValues({ ...values, reading_date: e.target.value })} /></label>
       <div className="publication-metrics">{METRICS.map(([key, label, max]) => <label className="field" key={key}><span className="field__label">{label}</span><input type="number" required={key === "views"} min={0} max={max ?? undefined} step={key.endsWith("pct") || key === "average_seconds" ? "0.1" : "1"} value={values[key] ?? ""} onChange={(e) => setValues({ ...values, [key]: e.target.value })} /></label>)}</div>
       <Button type="submit" variant="primary">Guardar leitura</Button>
     </fieldset></form>}
     <h3>Histórico das leituras</h3>
-    {post.readings.length === 0 ? <p>Sem leituras.</p> : <div className="publication-history"><table><thead><tr><th>Data</th>{METRICS.map(([key, label]) => <th key={key}>{label}</th>)}<th>Registrado por</th></tr></thead><tbody>{post.readings.map((reading) => <tr key={reading.id}><td>{reading.reading_date}</td>{METRICS.map(([key]) => <td key={key}>{number(reading[key])}</td>)}<td>{reading.actor}</td></tr>)}</tbody></table></div>}
+    {post.readings.length === 0 ? <EmptyState icon={CalendarDays} title="Nenhum número registrado ainda"
+      actions={<Button size="sm" disabled={!human || busy} onClick={() => readingForm.current?.querySelector<HTMLInputElement>('input[type="number"]')?.focus()}>Registrar números do post</Button>}>
+      <p>{human ? "Anote os números depois de publicar. Campos em branco continuam desconhecidos." : "Somente o revisor humano pode registrar os números."}</p>
+    </EmptyState> : <div className="publication-history"><table><thead><tr><th>Data</th>{METRICS.map(([key, label]) => <th key={key}>{label}</th>)}<th>Registrado por</th></tr></thead><tbody>{post.readings.map((reading) => <tr key={reading.id}><td>{reading.reading_date}</td>{METRICS.map(([key]) => <td key={key}>{number(reading[key])}</td>)}<td>{reading.actor}</td></tr>)}</tbody></table></div>}
   </Section>;
 }
