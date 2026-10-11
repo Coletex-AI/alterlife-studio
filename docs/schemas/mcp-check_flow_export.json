@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "export_id": {
+      "title": "Export Id",
+      "type": "string"
+    },
+    "item_code": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Item Code"
+    },
+    "video_mode": {
+      "anyOf": [
+        {
+          "enum": [
+            "Elementos",
+            "Frames"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Video Mode"
+    }
+  },
+  "required": [
+    "export_id"
+  ],
+  "title": "check_flow_exportArguments",
+  "type": "object"
+}

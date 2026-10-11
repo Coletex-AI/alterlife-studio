@@ -1,5 +1,18 @@
 # STATUS — AlterLife Studio
 
+## F2-39 — Orçamento de fala e propostas estritas (ramo de entrega; não integrado)
+
+- Base `f8a0819`, ramo `codex/orcamento-de-fala`; sem subagentes, merge ou push.
+- Estimativa pura por cena; taxa persistida por projeto (padrão 2,5 palavras/s), aviso sem bloquear edição/aprovação.
+- Conferência de pacote REST/MCP: excesso vira `impedimento`, com a mesma mensagem portuguesa.
+- Entradas MCP e fontes aninhadas recusam chaves desconhecidas nomeadas; 69 JSON Schemas publicados em `docs/schemas`.
+- Calibração offline ep. 1–6: 78 cenas, zero acima de 2,5 ou 3,0; maior taxa 1,875. Não distingue empiricamente as duas taxas.
+- Planos externos `producao/edicao/ep01..06/PLANO-EP*.json` incompatíveis por `nome`, `fonte`, `musica.arquivo`;
+  arquivos reais preservados. Nenhum `producao/**/roteiro*.json` encontrado; não declarar validação inexistente.
+- Contrato e operação em [PROPOSTAS-E-ORCAMENTO-DE-FALA.md](PROPOSTAS-E-ORCAMENTO-DE-FALA.md).
+- Evidências e verificações em `entrega-claude/frentes/codex-colab-h3/resultados/F2-39/`.
+  Banco/serviço temporários apenas; sem geração, Flow, créditos, portas reais ou alterações nas frentes protegidas.
+
 ## F2-37 — Retomada 1: revisão de Claude e decisão de Coletex — 10/10/2026 (não integrado)
 
 - Mesmo ramo/worktree, continuação de `084f30e`, sem subagentes. Corrigido teste de aparar: verifica impedimento

@@ -59,6 +59,7 @@ from ..domain.prompts import (
     VideoReferencesUpdate,
 )
 from ..domain.revisions import check_item_decision, check_revision, derive_item_review, is_repeated_decision
+from ..domain.speech_budget import production_lines, speech_budget
 from ..library.ages import age_conflict
 from ..library.appearance_refs import SHORT as APPEARANCE_SHORT
 from ..library.appearance_refs import load_decisions as load_appearance_decisions
@@ -787,6 +788,8 @@ def _view(ctx: _Context, prompt: sqlite3.Row, rev_row: sqlite3.Row, pending: int
         block_id=prompt["block_id"],
         revision=prompt["revision"],
         fields=fields,
+        speech_budget=speech_budget(production_lines(fields.dialogue), fields.planned_duration_us,
+                                    ctx.project["speech_rate"], deps.block_position),
         text=text,
         image_text=assemble_for(
             fields, deps, mode="image", essentials=essential_lines(deps, fields), notes=support_lines(deps)

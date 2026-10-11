@@ -298,7 +298,7 @@ export const api = {
   createProject: (data: { name: string; language: string; aspect_ratio: string }) =>
     request<ProjectSummary>("POST", "/api/projects", data),
   getProject: (projectId: string) => request<Workspace>("GET", `/api/projects/${encodeURIComponent(projectId)}`),
-  updateProject: (projectId: string, expectedRevision: number, patch: { name?: string }) =>
+  updateProject: (projectId: string, expectedRevision: number, patch: { name?: string; speech_rate?: number }) =>
     request<ProjectSummary>("PATCH", `/api/projects/${encodeURIComponent(projectId)}`, {
       expected_revision: expectedRevision,
       patch,

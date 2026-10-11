@@ -1,0 +1,161 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "PromptFieldsPatch": {
+      "additionalProperties": false,
+      "description": "Campos alterados. Omitido = não muda; null é recusado; texto vazio limpa o campo.",
+      "properties": {
+        "identity": {
+          "maxLength": 8000,
+          "title": "Identity",
+          "type": "string"
+        },
+        "style": {
+          "maxLength": 8000,
+          "title": "Style",
+          "type": "string"
+        },
+        "composition": {
+          "maxLength": 8000,
+          "title": "Composition",
+          "type": "string"
+        },
+        "action": {
+          "maxLength": 8000,
+          "title": "Action",
+          "type": "string"
+        },
+        "still": {
+          "maxLength": 8000,
+          "title": "Still",
+          "type": "string"
+        },
+        "camera": {
+          "maxLength": 8000,
+          "title": "Camera",
+          "type": "string"
+        },
+        "dialogue": {
+          "maxLength": 8000,
+          "title": "Dialogue",
+          "type": "string"
+        },
+        "continuity": {
+          "maxLength": 8000,
+          "title": "Continuity",
+          "type": "string"
+        },
+        "negatives": {
+          "maxLength": 8000,
+          "title": "Negatives",
+          "type": "string"
+        },
+        "planned_duration_us": {
+          "maximum": 600000000,
+          "minimum": 100000,
+          "title": "Planned Duration Us",
+          "type": "integer"
+        }
+      },
+      "title": "PromptFieldsPatch",
+      "type": "object"
+    },
+    "ProposalItemIn": {
+      "additionalProperties": false,
+      "properties": {
+        "prompt_id": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Prompt Id",
+          "type": "string"
+        },
+        "base_revision": {
+          "description": "Revisão do prompt que o agente leu.",
+          "minimum": 1,
+          "title": "Base Revision",
+          "type": "integer"
+        },
+        "fields": {
+          "$ref": "#/$defs/PromptFieldsPatch"
+        },
+        "rationale": {
+          "anyOf": [
+            {
+              "maxLength": 4000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rationale"
+        }
+      },
+      "required": [
+        "prompt_id",
+        "base_revision",
+        "fields"
+      ],
+      "title": "ProposalItemIn",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Arquivo de proposta devolvido pelo agente. Só dados: nada nele é executado nem aprova algo.",
+  "properties": {
+    "format": {
+      "const": "alterlife.prompt_proposal/1",
+      "title": "Format",
+      "type": "string"
+    },
+    "project_id": {
+      "maxLength": 64,
+      "minLength": 1,
+      "title": "Project Id",
+      "type": "string"
+    },
+    "agent": {
+      "anyOf": [
+        {
+          "maxLength": 200,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Agent"
+    },
+    "notes": {
+      "anyOf": [
+        {
+          "maxLength": 4000,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Notes"
+    },
+    "proposals": {
+      "items": {
+        "$ref": "#/$defs/ProposalItemIn"
+      },
+      "maxItems": 500,
+      "minItems": 1,
+      "title": "Proposals",
+      "type": "array"
+    }
+  },
+  "required": [
+    "format",
+    "project_id",
+    "proposals"
+  ],
+  "title": "ProposalFileIn",
+  "type": "object"
+}

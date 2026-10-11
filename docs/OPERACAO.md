@@ -781,8 +781,9 @@ a montagem e as aprovações não mudam; **nada é publicado** (só Coletex publ
   **Pronto para postar** só com os 7 ✔; *Voltar para revisão* desfaz.
 
 Para o agente: `GET /api/projects/{id}/editing/draft`, `PUT /api/projects/{id}/editing/plan` (os mesmos campos do
-PLANO do `editor_pro.py`; um PLANO antigo pode ser enviado como está — `fonte`, `nome` e `musica.arquivo` são
-ignorados: a fonte é `fonte_id` e a trilha, `musica.trilha_id`), `POST /api/projects/{id}/editing/renders` e
+PLANO do `editor_pro.py`, convertidos para IDs do Estúdio: `fonte_id` e `musica.trilha_id`).
+`fonte`, `nome`, `musica.arquivo` e outros campos desconhecidos são recusados, não descartados; veja
+[contratos estritos](PROPOSTAS-E-ORCAMENTO-DE-FALA.md). Rotas: `POST /api/projects/{id}/editing/renders` e
 `POST /api/edit-renders/{id}/review`. Arquivos em `data/alterlife/projects/<id>/edicao/` (`trilhas/`, `geradas/<tarefa>/`
 e os efeitos sonoros sintetizados em `efeitos-v1/`). Pelo MCP, veja [Editar um episódio pelo MCP](#editar-um-episódio-pelo-mcp-agente-f2-28).
 

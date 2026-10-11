@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "project_id": {
+      "title": "Project Id",
+      "type": "string"
+    },
+    "block_id": {
+      "title": "Block Id",
+      "type": "string"
+    },
+    "source_in_us": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Entrada no clipe, em µs (omitido = 0).",
+      "title": "Source In Us"
+    },
+    "source_out_us": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Saída no clipe, em µs (omitido = o fim usado).",
+      "title": "Source Out Us"
+    },
+    "gain_db": {
+      "default": 0.0,
+      "description": "Ganho em dB, múltiplo de 0,5 (0 = neutro).",
+      "title": "Gain Db",
+      "type": "number"
+    }
+  },
+  "required": [
+    "project_id",
+    "block_id"
+  ],
+  "title": "check_clip_editArguments",
+  "type": "object"
+}

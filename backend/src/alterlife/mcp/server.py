@@ -20,7 +20,7 @@ import json
 import logging
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from mcp.server.mcpserver import Image, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
@@ -32,8 +32,8 @@ from ..analysis import sounds as sounds_service
 from ..authored import script as authored_script
 from ..config import Settings
 from ..direction import service as direction
-from ..domain.authored import AuthoredScriptPropose
-from ..domain.dramatic_profile import ProfilePropose
+from ..domain.authored import AuthoredScriptPropose, AuthoredSourceRef, AuthoredStory, PlannedScene
+from ..domain.dramatic_profile import ProfileFields, ProfileFieldSource, ProfilePropose, ProfileSourceRef
 from ..domain.errors import DomainError, InvalidOperation
 from ..domain.library import (
     EntityBlockLink,
@@ -44,8 +44,9 @@ from ..domain.library import (
     VariantCreate,
 )
 from ..domain.models import BlockPatch
-from ..domain.narrative import NarrativeReadingDoc
-from ..domain.prompts import PROPOSAL_FORMAT
+from ..domain.narrative import BlockReading, NarrativeReadingDoc, StoryContext
+from ..domain.prompts import PROPOSAL_FORMAT, PromptFieldsPatch
+from ..domain.story_synopsis import SynopsisExcerpt
 from ..exports.storyboard import export_names, review_package_bytes
 from ..jobs import service as jobs_service
 from ..jobs.process import run_process
@@ -63,7 +64,7 @@ from ..media.compat import frame_file
 from ..media.probe import find_ffmpeg
 from ..narrative import story_synopsis
 from ..narrative.service import import_reading as import_narrative_reading
-from ..production import asset_queue, continuation
+from ..production import asset_queue, continuation, package_check
 from ..projects.service import get_workspace, list_projects
 from ..prompts.proposals import import_prompt_proposal, list_proposals
 from ..prompts.service import prompts_board
@@ -73,6 +74,7 @@ from ..storyboard.service import update_block
 from ..timeline import outputs as assembly_outputs
 from ..timeline import segment_final
 from ..timeline import service as timeline_service
+from .inputs import LibraryEvidence, close_tool_inputs
 
 log = logging.getLogger("alterlife.mcp")
 
@@ -204,6 +206,17 @@ def build_server(
     store = store or MediaStore(settings.projects_dir)
     session = Session()
     server = MCPServer(name="alterlife-studio", version=__version__, instructions=INSTRUCTIONS)
+    @server.tool(
+        title="Conferir pacote exportado",
+        description="Confere texto/anexos e orçamento de fala do pacote. Só leitura; estouro vira impedimento, com a mensagem do Roteiro. Não gera, não envia nem muda aprovações.",
+        annotations=READ_ONLY,
+    )
+    def check_flow_export(export_id: str, item_code: str | None = None, video_mode: Literal["Elementos", "Frames"] | None = None) -> dict[str, Any]:
+        try:
+            return _dump(package_check.check_flow_export(db, store, export_id, item_code, video_mode))
+        except DomainError as exc:
+            raise _fail(exc) from exc
+
 
     # ------------------------------------------------------------------ leitura
 
@@ -601,8 +614,8 @@ def build_server(
     def propose_narrative_reading(
         project_id: str,
         agent: Annotated[str, Field(min_length=1, max_length=80, description="Seu nome, ex.: Claude Code.")],
-        blocks: list[dict[str, Any]] | None = None,
-        context: dict[str, Any] | None = None,
+        blocks: list[BlockReading] | None = None,
+        context: StoryContext | None = None,
         notes: Annotated[str | None, Field(max_length=2000)] = None,
     ) -> dict[str, Any]:
         try:
@@ -645,7 +658,7 @@ def build_server(
         project_id: str,
         prompt_id: str,
         base_revision: Annotated[int, Field(ge=1)],
-        fields: dict[str, Any],
+        fields: PromptFieldsPatch,
         agent: Annotated[str, Field(min_length=1, max_length=80, description="Seu nome, ex.: Claude Code.")],
         rationale: Annotated[str | None, Field(max_length=4000)] = None,
     ) -> dict[str, Any]:
@@ -658,7 +671,7 @@ def build_server(
                 {
                     "prompt_id": prompt_id,
                     "base_revision": base_revision,
-                    "fields": fields,
+                    "fields": fields.changed_fields(),
                     "rationale": rationale,
                 }
             ],
@@ -828,9 +841,9 @@ def build_server(
         project_id: str,
         agent: Annotated[str, Field(min_length=1, max_length=80, description="Seu nome, ex.: Claude Code.")],
         expected_revision: Annotated[int, Field(ge=0)],
-        story: dict[str, Any],
-        scenes: list[dict[str, Any]],
-        sources_read: list[dict[str, Any]],
+        story: AuthoredStory,
+        scenes: list[PlannedScene],
+        sources_read: list[AuthoredSourceRef],
         note: Annotated[str | None, Field(max_length=1000)] = None,
     ) -> dict[str, Any]:
         try:
@@ -851,6 +864,7 @@ def build_server(
             "revision": current.revision,
             "status": current.status,
             "total_us": current.total_us,
+            "speech_budgets": [_dump(budget) for budget in view.speech_budgets],
             "scenes": [
                 {"key": s.key, "title": s.title, "planned_duration_us": s.planned_duration_us,
                  "lines": [line.key for line in s.lines]}
@@ -876,7 +890,7 @@ def build_server(
         expected_revision: Annotated[int, Field(ge=0)],
         logline: Annotated[str, Field(min_length=1, max_length=600)],
         synopsis: Annotated[str, Field(min_length=1, max_length=6000)],
-        source_map: list[dict[str, Any]] | None = None,
+        source_map: list[SynopsisExcerpt] | None = None,
         note: Annotated[str | None, Field(max_length=1000)] = None,
     ) -> dict[str, Any]:
         from ..domain.story_synopsis import SynopsisPropose  # noqa: PLC0415
@@ -981,7 +995,7 @@ def build_server(
         ],
         agent: Annotated[str, Field(min_length=1, max_length=80, description="Seu nome, ex.: Claude Code.")],
         evidence: Annotated[
-            list[dict[str, Any]],
+            list[LibraryEvidence],
             Field(
                 max_length=6,
                 description=(
@@ -1006,6 +1020,7 @@ def build_server(
         appearance_spec: Annotated[str, Field(max_length=4000)] = "",
         notes: Annotated[str, Field(max_length=4000, description="Dúvidas e o que é inferência.")] = "",
     ) -> dict[str, Any]:
+        evidence = [item.model_dump(exclude_none=True) for item in evidence]
         actor = _actor(agent)
         try:
             entity_kind = EntityKind(kind)
@@ -1234,9 +1249,9 @@ def build_server(
         entity_id: str,
         agent: Annotated[str, Field(min_length=1, max_length=80, description="Seu nome, ex.: Claude Code.")],
         expected_revision: Annotated[int, Field(ge=0)],
-        fields: dict[str, Any],
-        sources_read: list[dict[str, Any]],
-        field_sources: list[dict[str, Any]] | None = None,
+        fields: ProfileFields,
+        sources_read: list[ProfileSourceRef],
+        field_sources: list[ProfileFieldSource] | None = None,
         note: Annotated[str | None, Field(max_length=1000)] = None,
     ) -> dict[str, Any]:
         try:
@@ -1382,10 +1397,12 @@ def build_server(
     from .caixa import register_inbox
 
     register_inbox(server, settings, db, store)
+    close_tool_inputs(server)
     return server
 
 
 TOOL_NAMES = (
+    "check_flow_export",
     "get_authored_script",
     "propose_authored_script",
     "list_library_uploads",

@@ -1,0 +1,112 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "PromptFieldsPatch": {
+      "additionalProperties": false,
+      "description": "Campos alterados. Omitido = não muda; null é recusado; texto vazio limpa o campo.",
+      "properties": {
+        "identity": {
+          "maxLength": 8000,
+          "title": "Identity",
+          "type": "string"
+        },
+        "style": {
+          "maxLength": 8000,
+          "title": "Style",
+          "type": "string"
+        },
+        "composition": {
+          "maxLength": 8000,
+          "title": "Composition",
+          "type": "string"
+        },
+        "action": {
+          "maxLength": 8000,
+          "title": "Action",
+          "type": "string"
+        },
+        "still": {
+          "maxLength": 8000,
+          "title": "Still",
+          "type": "string"
+        },
+        "camera": {
+          "maxLength": 8000,
+          "title": "Camera",
+          "type": "string"
+        },
+        "dialogue": {
+          "maxLength": 8000,
+          "title": "Dialogue",
+          "type": "string"
+        },
+        "continuity": {
+          "maxLength": 8000,
+          "title": "Continuity",
+          "type": "string"
+        },
+        "negatives": {
+          "maxLength": 8000,
+          "title": "Negatives",
+          "type": "string"
+        },
+        "planned_duration_us": {
+          "maximum": 600000000,
+          "minimum": 100000,
+          "title": "Planned Duration Us",
+          "type": "integer"
+        }
+      },
+      "title": "PromptFieldsPatch",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "project_id": {
+      "title": "Project Id",
+      "type": "string"
+    },
+    "prompt_id": {
+      "title": "Prompt Id",
+      "type": "string"
+    },
+    "base_revision": {
+      "minimum": 1,
+      "title": "Base Revision",
+      "type": "integer"
+    },
+    "fields": {
+      "$ref": "#/$defs/PromptFieldsPatch"
+    },
+    "agent": {
+      "description": "Seu nome, ex.: Claude Code.",
+      "maxLength": 80,
+      "minLength": 1,
+      "title": "Agent",
+      "type": "string"
+    },
+    "rationale": {
+      "anyOf": [
+        {
+          "maxLength": 4000,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Rationale"
+    }
+  },
+  "required": [
+    "project_id",
+    "prompt_id",
+    "base_revision",
+    "fields",
+    "agent"
+  ],
+  "title": "propose_prompt_revisionArguments",
+  "type": "object"
+}

@@ -4,6 +4,14 @@ O estúdio tem um servidor MCP local (SDK oficial `mcp` 2.2, transporte stdio). 
 Claude Desktop...) conecta-se a ele para **ler** o projeto e **propor** mudanças. O agente nunca aprova: não existe
 ferramenta de aprovação, e tudo o que ele grava vira rascunho que você revisa na interface.
 
+## Contratos estritos e orçamento de fala (F2-39)
+
+As entradas MCP recusam argumentos desconhecidos, inclusive objetos aninhados, e nomeiam a chave no erro.
+Não enviar campos de aprovação nem caminhos externos no plano de edição. Os JSON Schemas publicados estão em
+[`schemas/`](schemas/); o [catálogo e a regra de fala](PROPOSTAS-E-ORCAMENTO-DE-FALA.md) explicam regeneração e migração.
+`check_flow_export(export_id, item_code?, video_mode?)` devolve a mesma conferência de
+`GET /api/flow-exports/{id}/check`, sem gravar, exportar ou enviar: fala acima do orçamento gera `impedimento`.
+
 ## Conectar
 
 1. Abra o estúdio uma vez (`scripts\start.ps1`): isso cria `backend\.venv` e prepara o banco. O MCP **não** migra o
@@ -136,7 +144,7 @@ Regras que o servidor aplica (não dependem do agente obedecer):
   `agent`; o plano lido muda antes de gravar → conflito, nada gravado. Os limites da skill valem (zoom ≤ 0,16, tremor
   ≤ 14 e ≤ 0,6 s). **“Pronto para postar” é decisão do revisor** (Claude, na instância de agente do estúdio, ou você,
   na tela): o MCP não tem esse parâmetro, o serviço recusa `ready` de quem não é revisor (`reviewer_decision`) e um MP4
-  já marcado como pronto não muda pela conferência do agente. Argumento a mais (ex.: `ready`) é ignorado pelo SDK.
+  já marcado como pronto não muda pela conferência do agente. Argumento a mais (ex.: `ready`) é recusado e nomeado.
 - **Influencer (F2-28):** a ficha proposta fica em rascunho (aprovar e recusar só na tela). Movimento só entra de um
   arquivo **dentro** de uma pasta autorizada (`[importacao] movimentos_mcp` ou `ALTERLIFE_MOTION_ROOTS`; vazio =
   nenhuma): caminho relativo, fora das pastas ou que escapa por `..`/link é recusado sem ler nada. O movimento entra

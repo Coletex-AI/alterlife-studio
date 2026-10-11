@@ -58,7 +58,7 @@ def register_publication(server: MCPServer, db: Database, store: MediaStore) -> 
         project_id: str,
         agent: Annotated[str, Field(min_length=1, max_length=80)],
         expected_revision: Annotated[int, Field(ge=0)],
-        draft: dict[str, Any],
+        draft: PublicationDraft,
     ) -> dict[str, Any]:
         try:
             body = DraftSave(

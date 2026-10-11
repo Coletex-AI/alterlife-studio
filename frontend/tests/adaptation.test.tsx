@@ -353,6 +353,7 @@ function prompt(extra: Partial<PromptView> = {}): PromptView {
     project_id: PROJECT,
     block_id: "b1",
     revision: 2,
+    speech_budget: null,
     fields: {
       identity: "Rosinha: menina de 8 anos.",
       style: "2D.",

@@ -1,0 +1,623 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "Beat": {
+      "additionalProperties": false,
+      "properties": {
+        "t": {
+          "maximum": 3600,
+          "minimum": 0,
+          "title": "T",
+          "type": "number"
+        },
+        "tipo": {
+          "enum": [
+            "zoom",
+            "zoom_lento",
+            "tremor",
+            "flash"
+          ],
+          "title": "Tipo",
+          "type": "string"
+        },
+        "dur": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "maximum": 10,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Dur"
+        },
+        "forca": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "maximum": 14.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Forca"
+        },
+        "sfx": {
+          "anyOf": [
+            {
+              "enum": [
+                "whoosh",
+                "impacto",
+                "pop",
+                "brilho",
+                "boing",
+                "riser"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sfx"
+        },
+        "sfx_db": {
+          "anyOf": [
+            {
+              "maximum": 0,
+              "minimum": -40,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sfx Db"
+        }
+      },
+      "required": [
+        "t",
+        "tipo"
+      ],
+      "title": "Beat",
+      "type": "object"
+    },
+    "CallToAction": {
+      "additionalProperties": false,
+      "properties": {
+        "texto": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Texto",
+          "type": "string"
+        },
+        "inicio": {
+          "maximum": 3600,
+          "minimum": 0,
+          "title": "Inicio",
+          "type": "number"
+        }
+      },
+      "required": [
+        "texto",
+        "inicio"
+      ],
+      "title": "CallToAction",
+      "type": "object"
+    },
+    "Color": {
+      "additionalProperties": false,
+      "properties": {
+        "contraste": {
+          "default": 1.06,
+          "maximum": 2,
+          "minimum": 0.5,
+          "title": "Contraste",
+          "type": "number"
+        },
+        "saturacao": {
+          "default": 1.12,
+          "maximum": 3,
+          "minimum": 0,
+          "title": "Saturacao",
+          "type": "number"
+        },
+        "vinheta": {
+          "default": true,
+          "title": "Vinheta",
+          "type": "boolean"
+        }
+      },
+      "title": "Color",
+      "type": "object"
+    },
+    "Cut": {
+      "additionalProperties": false,
+      "properties": {
+        "t": {
+          "maximum": 3600,
+          "minimum": 0,
+          "title": "T",
+          "type": "number"
+        },
+        "tipo": {
+          "default": "flash",
+          "enum": [
+            "flash",
+            "corte"
+          ],
+          "title": "Tipo",
+          "type": "string"
+        },
+        "sfx_db": {
+          "default": -8,
+          "maximum": 0,
+          "minimum": -40,
+          "title": "Sfx Db",
+          "type": "number"
+        }
+      },
+      "required": [
+        "t"
+      ],
+      "title": "Cut",
+      "type": "object"
+    },
+    "EditPlanChanges": {
+      "additionalProperties": false,
+      "properties": {
+        "fonte_id": {
+          "anyOf": [
+            {
+              "maxLength": 80,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Fonte Id"
+        },
+        "tempo": {
+          "anyOf": [
+            {
+              "enum": [
+                "edicao",
+                "master"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Tempo"
+        },
+        "corte_inicio_s": {
+          "anyOf": [
+            {
+              "maximum": 30,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Corte Inicio S"
+        },
+        "duracao_s": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "maximum": 600,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Duracao S"
+        },
+        "falas": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/Speech"
+              },
+              "maxItems": 400,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Falas"
+        },
+        "destaques": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 30,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Destaques"
+        },
+        "gancho": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Hook"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "cta_final": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CallToAction"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "nomes": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/NameTag"
+              },
+              "maxItems": 20,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Nomes"
+        },
+        "cortes": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/Cut"
+              },
+              "maxItems": 100,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cortes"
+        },
+        "batidas": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/Beat"
+              },
+              "maxItems": 200,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Batidas"
+        },
+        "musica": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Music"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "cor": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Color"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "barra_progresso": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Barra Progresso"
+        },
+        "loudness": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Loudness"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "title": "EditPlanChanges",
+      "type": "object"
+    },
+    "Hook": {
+      "additionalProperties": false,
+      "properties": {
+        "texto": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Texto",
+          "type": "string"
+        },
+        "fim": {
+          "default": 2.0,
+          "exclusiveMinimum": 0,
+          "maximum": 4,
+          "title": "Fim",
+          "type": "number"
+        }
+      },
+      "required": [
+        "texto"
+      ],
+      "title": "Hook",
+      "type": "object"
+    },
+    "Loudness": {
+      "additionalProperties": false,
+      "properties": {
+        "alvo": {
+          "default": -14,
+          "maximum": -8,
+          "minimum": -24,
+          "title": "Alvo",
+          "type": "number"
+        },
+        "pico": {
+          "default": -1.5,
+          "maximum": -0.5,
+          "minimum": -6,
+          "title": "Pico",
+          "type": "number"
+        }
+      },
+      "title": "Loudness",
+      "type": "object"
+    },
+    "Music": {
+      "additionalProperties": false,
+      "properties": {
+        "trilha_id": {
+          "anyOf": [
+            {
+              "maxLength": 80,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Trilha do projeto; vazio = sem música.",
+          "title": "Trilha Id"
+        },
+        "ganho_db": {
+          "default": -4,
+          "maximum": 0,
+          "minimum": -20,
+          "title": "Ganho Db",
+          "type": "number"
+        },
+        "silencios": {
+          "items": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "type": "array"
+          },
+          "maxItems": 20,
+          "title": "Silencios",
+          "type": "array"
+        },
+        "riser_ate": {
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 20,
+          "title": "Riser Ate",
+          "type": "array"
+        }
+      },
+      "title": "Music",
+      "type": "object"
+    },
+    "NameTag": {
+      "additionalProperties": false,
+      "properties": {
+        "t": {
+          "maximum": 3600,
+          "minimum": 0,
+          "title": "T",
+          "type": "number"
+        },
+        "nome": {
+          "maxLength": 60,
+          "minLength": 1,
+          "title": "Nome",
+          "type": "string"
+        },
+        "papel": {
+          "anyOf": [
+            {
+              "maxLength": 80,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Papel"
+        },
+        "lado": {
+          "anyOf": [
+            {
+              "enum": [
+                "esquerda",
+                "direita"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Lado de quem é (padrão: esquerda).",
+          "title": "Lado"
+        },
+        "dur": {
+          "default": 2.6,
+          "exclusiveMinimum": 0,
+          "maximum": 10,
+          "title": "Dur",
+          "type": "number"
+        }
+      },
+      "required": [
+        "t",
+        "nome"
+      ],
+      "title": "NameTag",
+      "type": "object"
+    },
+    "Speech": {
+      "additionalProperties": false,
+      "properties": {
+        "inicio": {
+          "maximum": 3600,
+          "minimum": 0,
+          "title": "Inicio",
+          "type": "number"
+        },
+        "fim": {
+          "exclusiveMinimum": 0,
+          "maximum": 3600,
+          "title": "Fim",
+          "type": "number"
+        },
+        "texto": {
+          "maxLength": 600,
+          "minLength": 1,
+          "title": "Texto",
+          "type": "string"
+        },
+        "alto": {
+          "default": false,
+          "description": "Sobe a legenda para o terço superior (não cobre a prova).",
+          "title": "Alto",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "inicio",
+        "fim",
+        "texto"
+      ],
+      "title": "Speech",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "project_id": {
+      "title": "Project Id",
+      "type": "string"
+    },
+    "agent": {
+      "description": "Seu nome, ex.: Gemini (operador).",
+      "maxLength": 80,
+      "minLength": 1,
+      "title": "Agent",
+      "type": "string"
+    },
+    "expected_revision": {
+      "minimum": 0,
+      "title": "Expected Revision",
+      "type": "integer"
+    },
+    "changes": {
+      "$ref": "#/$defs/EditPlanChanges"
+    },
+    "note": {
+      "anyOf": [
+        {
+          "maxLength": 1000,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Note"
+    }
+  },
+  "required": [
+    "project_id",
+    "agent",
+    "expected_revision",
+    "changes"
+  ],
+  "title": "propose_edit_planArguments",
+  "type": "object"
+}

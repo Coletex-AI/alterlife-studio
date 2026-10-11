@@ -1,0 +1,430 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "ActingNote": {
+      "additionalProperties": false,
+      "properties": {
+        "entity_id": {
+          "maxLength": 80,
+          "minLength": 1,
+          "title": "Entity Id",
+          "type": "string"
+        },
+        "visible": {
+          "default": "",
+          "description": "O que se vê na atuação.",
+          "maxLength": 600,
+          "title": "Visible",
+          "type": "string"
+        },
+        "emotion": {
+          "default": "",
+          "description": "Emoção a transmitir pelo que se vê.",
+          "maxLength": 200,
+          "title": "Emotion",
+          "type": "string"
+        }
+      },
+      "required": [
+        "entity_id"
+      ],
+      "title": "ActingNote",
+      "type": "object"
+    },
+    "AuthoredSourceRef": {
+      "additionalProperties": false,
+      "description": "Uma fonte como quem escreveu a leu (envie as `current_sources` como vieram).",
+      "properties": {
+        "kind": {
+          "enum": [
+            "identidade",
+            "aparencia"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "ref_id": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Ref Id",
+          "type": "string"
+        },
+        "revision": {
+          "minimum": 1,
+          "title": "Revision",
+          "type": "integer"
+        },
+        "state": {
+          "anyOf": [
+            {
+              "maxLength": 40,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Estado lido. Sem ele, a leitura não vale.",
+          "title": "State"
+        },
+        "decision_id": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Decision Id"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Label"
+        },
+        "state_label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "State Label"
+        }
+      },
+      "required": [
+        "kind",
+        "ref_id",
+        "revision"
+      ],
+      "title": "AuthoredSourceRef",
+      "type": "object"
+    },
+    "AuthoredStory": {
+      "additionalProperties": false,
+      "properties": {
+        "title": {
+          "maxLength": 160,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        },
+        "logline": {
+          "default": "",
+          "maxLength": 600,
+          "title": "Logline",
+          "type": "string"
+        },
+        "synopsis": {
+          "default": "",
+          "maxLength": 6000,
+          "title": "Synopsis",
+          "type": "string"
+        },
+        "cast": {
+          "items": {
+            "$ref": "#/$defs/ItemRef"
+          },
+          "maxItems": 20,
+          "title": "Cast",
+          "type": "array"
+        }
+      },
+      "required": [
+        "title"
+      ],
+      "title": "AuthoredStory",
+      "type": "object"
+    },
+    "ItemRef": {
+      "additionalProperties": false,
+      "description": "Um item da Biblioteca citado pela cena, com a aparência (variante) opcional.",
+      "properties": {
+        "entity_id": {
+          "maxLength": 80,
+          "minLength": 1,
+          "title": "Entity Id",
+          "type": "string"
+        },
+        "variant_id": {
+          "anyOf": [
+            {
+              "maxLength": 80,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Variant Id"
+        }
+      },
+      "required": [
+        "entity_id"
+      ],
+      "title": "ItemRef",
+      "type": "object"
+    },
+    "PlannedLine": {
+      "additionalProperties": false,
+      "description": "Fala planejada. Tempos relativos ao início da cena. `key` null = fala nova (o estúdio dá a chave).",
+      "properties": {
+        "key": {
+          "anyOf": [
+            {
+              "maxLength": 12,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Key"
+        },
+        "speaker_entity_id": {
+          "anyOf": [
+            {
+              "maxLength": 80,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Speaker Entity Id"
+        },
+        "speaker_label": {
+          "anyOf": [
+            {
+              "maxLength": 80,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Rótulo livre (voz, narrador…) quando não é um personagem.",
+          "title": "Speaker Label"
+        },
+        "text": {
+          "maxLength": 600,
+          "minLength": 1,
+          "title": "Text",
+          "type": "string"
+        },
+        "start_us": {
+          "minimum": 0,
+          "title": "Start Us",
+          "type": "integer"
+        },
+        "end_us": {
+          "exclusiveMinimum": 0,
+          "title": "End Us",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "text",
+        "start_us",
+        "end_us"
+      ],
+      "title": "PlannedLine",
+      "type": "object"
+    },
+    "PlannedScene": {
+      "additionalProperties": false,
+      "description": "Cena planejada. `key` null = cena nova (o estúdio dá a chave, nunca reaproveitada).",
+      "properties": {
+        "key": {
+          "anyOf": [
+            {
+              "maxLength": 12,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Key"
+        },
+        "title": {
+          "maxLength": 160,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        },
+        "planned_duration_us": {
+          "maximum": 20000000,
+          "minimum": 1000000,
+          "title": "Planned Duration Us",
+          "type": "integer"
+        },
+        "where": {
+          "default": "",
+          "maxLength": 600,
+          "title": "Where",
+          "type": "string"
+        },
+        "what": {
+          "default": "",
+          "maxLength": 1500,
+          "title": "What",
+          "type": "string"
+        },
+        "starts": {
+          "default": "",
+          "maxLength": 600,
+          "title": "Starts",
+          "type": "string"
+        },
+        "ends": {
+          "default": "",
+          "maxLength": 600,
+          "title": "Ends",
+          "type": "string"
+        },
+        "acting": {
+          "items": {
+            "$ref": "#/$defs/ActingNote"
+          },
+          "maxItems": 12,
+          "title": "Acting",
+          "type": "array"
+        },
+        "objects": {
+          "default": "",
+          "maxLength": 600,
+          "title": "Objects",
+          "type": "string"
+        },
+        "camera": {
+          "default": "",
+          "maxLength": 600,
+          "title": "Camera",
+          "type": "string"
+        },
+        "cast": {
+          "description": "Personagens da cena.",
+          "items": {
+            "$ref": "#/$defs/ItemRef"
+          },
+          "maxItems": 12,
+          "title": "Cast",
+          "type": "array"
+        },
+        "setting": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ItemRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Cenário da cena (0 ou 1)."
+        },
+        "props": {
+          "description": "Objetos da cena.",
+          "items": {
+            "$ref": "#/$defs/ItemRef"
+          },
+          "maxItems": 6,
+          "title": "Props",
+          "type": "array"
+        },
+        "derived_from": {
+          "description": "Chaves da revisão anterior de onde a cena veio.",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 4,
+          "title": "Derived From",
+          "type": "array"
+        },
+        "lines": {
+          "items": {
+            "$ref": "#/$defs/PlannedLine"
+          },
+          "maxItems": 40,
+          "title": "Lines",
+          "type": "array"
+        }
+      },
+      "required": [
+        "title",
+        "planned_duration_us"
+      ],
+      "title": "PlannedScene",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "expected_revision": {
+      "description": "Revisão mais nova do roteiro (0 = ainda não existe).",
+      "minimum": 0,
+      "title": "Expected Revision",
+      "type": "integer"
+    },
+    "story": {
+      "$ref": "#/$defs/AuthoredStory"
+    },
+    "scenes": {
+      "items": {
+        "$ref": "#/$defs/PlannedScene"
+      },
+      "maxItems": 60,
+      "minItems": 1,
+      "title": "Scenes",
+      "type": "array"
+    },
+    "sources_read": {
+      "items": {
+        "$ref": "#/$defs/AuthoredSourceRef"
+      },
+      "maxItems": 400,
+      "title": "Sources Read",
+      "type": "array"
+    },
+    "note": {
+      "anyOf": [
+        {
+          "maxLength": 1000,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Note"
+    }
+  },
+  "required": [
+    "expected_revision",
+    "story",
+    "scenes"
+  ],
+  "title": "AuthoredScriptPropose",
+  "type": "object"
+}

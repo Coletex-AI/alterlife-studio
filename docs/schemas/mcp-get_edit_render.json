@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "render_id": {
+      "title": "Render Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "render_id"
+  ],
+  "title": "get_edit_renderArguments",
+  "type": "object"
+}

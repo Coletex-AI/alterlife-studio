@@ -258,7 +258,7 @@ def test_proposta_de_prompt_fica_pendente(server, db, store, piloto, prompts):  
     pending = list_proposals(db, piloto, status="pending")
     assert len(pending) == 1 and pending[0].agent == "Codex (teste) (MCP)"
     bad = run(call(server, "propose_prompt_revision", {**args, "fields": {"aprovado": True}}))
-    assert "[invalid_proposal]" in error_text(bad)
+    assert bad.is_error
     listed = data(run(call(server, "list_prompts", {"project_id": piloto})))
     assert len(listed["pending"]) == 1
 

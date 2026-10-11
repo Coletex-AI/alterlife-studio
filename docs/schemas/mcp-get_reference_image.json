@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "asset_id": {
+      "title": "Asset Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "asset_id"
+  ],
+  "title": "get_reference_imageArguments",
+  "type": "object"
+}

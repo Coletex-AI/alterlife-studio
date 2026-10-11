@@ -18,15 +18,25 @@ from mcp.types import ToolAnnotations
 from pydantic import Field, ValidationError
 
 from ..config import Settings
-from ..domain.editing import EditPlan, EditPlanSave, EditRenderRequest, EditReviewIn
+from ..domain.editing import EditPlan, EditPlanSave, EditRenderRequest, EditReviewIn, ReviewItemIn
 from ..domain.errors import DomainError, NotFound
-from ..domain.influencer import MotionKind, PostWrite, ProfileSave, Rights, Route
+from ..domain.influencer import (
+    InfluencerFields,
+    InfluencerLook,
+    MotionKind,
+    PostWrite,
+    ProfileSave,
+    Rights,
+    Route,
+    SourceRef,
+)
 from ..editing import service as editing
 from ..influencer import motions as influencer_motions
 from ..influencer import posts as influencer_posts
 from ..influencer import profiles as influencer_profiles
 from ..storage.database import Database
 from ..storage.media import MediaStore
+from .inputs import EditPlanChanges
 from .server import DATA_NOTE, PROPOSE, READ_ONLY, _actor, _dump, _fail
 
 AgentName = Annotated[
@@ -207,9 +217,10 @@ def register_editing_and_influencer(
         project_id: str,
         agent: AgentName,
         expected_revision: Annotated[int, Field(ge=0)],
-        changes: dict[str, Any],
+        changes: EditPlanChanges,
         note: Annotated[str | None, Field(max_length=1000)] = None,
     ) -> dict[str, Any]:
+        changes = changes.model_dump(mode="json", exclude_unset=True)
         if not changes:
             raise ToolError("[no_changes] Nenhuma chave do plano foi enviada.")
         try:
@@ -316,7 +327,7 @@ def register_editing_and_influencer(
     def propose_edit_review(
         render_id: str,
         agent: AgentName,
-        items: Annotated[list[dict[str, Any]], Field(min_length=1, max_length=7)],
+        items: Annotated[list[ReviewItemIn], Field(min_length=1, max_length=7)],
         note: Annotated[str | None, Field(max_length=1000)] = None,
     ) -> dict[str, Any]:
         try:
@@ -394,9 +405,9 @@ def register_editing_and_influencer(
         entity_id: str,
         agent: AgentName,
         expected_revision: Annotated[int, Field(ge=0)],
-        fields: dict[str, Any],
-        look: dict[str, Any],
-        sources_read: list[dict[str, Any]],
+        fields: InfluencerFields,
+        look: InfluencerLook,
+        sources_read: list[SourceRef],
         note: Annotated[str | None, Field(max_length=1000)] = None,
     ) -> dict[str, Any]:
         try:

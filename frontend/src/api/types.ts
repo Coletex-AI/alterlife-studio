@@ -62,6 +62,7 @@ export interface ProjectSummary {
   language: string;
   aspect_ratio: string;
   revision: number;
+  speech_rate: number;
   storyboard_revision: number;
   transcript_revision: number;
   created_at: string;
@@ -623,6 +624,7 @@ export interface PromptView {
   block_id: string;
   revision: number;
   fields: PromptFields;
+  speech_budget: SpeechBudget | null;
   /** Texto para vídeo (com as falas pt-BR). */
   text: string;
   /** Texto para imagem: sem câmera nem falas. */
@@ -3257,8 +3259,20 @@ export interface AuthoredScriptRevision {
   materialized_at?: string | null;
 }
 
+export interface SpeechBudget {
+  scene: number;
+  words: number;
+  duration_us: number;
+  max_words: number;
+  excess_words: number;
+  message: string | null;
+}
+
 export interface AuthoredScriptView {
   project_id: string;
+  project_revision: number;
+  speech_rate: number;
+  speech_budgets: SpeechBudget[];
   origin_kind: OriginKind;
   current: AuthoredScriptRevision | null;
   approved: AuthoredScriptRevision | null;

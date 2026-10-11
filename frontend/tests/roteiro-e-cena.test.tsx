@@ -9,7 +9,7 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../src/api/client";
-import type { FlowOccurrence, FlowOccurrencesView, NarrativeView, PipelineScene, PipelineView, PromptView, PromptsBoard } from "../src/api/types";
+import type { AuthoredScriptView, FlowOccurrence, FlowOccurrencesView, NarrativeView, PipelineScene, PipelineView, PromptView, PromptsBoard, Workspace } from "../src/api/types";
 import { ScenePage } from "../src/pages/scene/ScenePage";
 import { ScriptOverviewPage } from "../src/pages/script/ScriptOverviewPage";
 import { workspace } from "./fixtures";
@@ -112,6 +112,40 @@ function setup({ entries = [entry(1), entry(4), entry(7)], occurrences = OCCURRE
 beforeEach(() => sessionStorage.clear());
 
 describe("Visão Geral do Roteiro", () => {
+  it("salvar ritmo mantém o rascunho enquanto o projeto recarrega e depois", async () => {
+    const user = userEvent.setup();
+    setup();
+    const ws = workspace();
+    ws.project.origin_kind = "vazio";
+    let finishRead!: (value: Workspace) => void;
+    const pendingRead = new Promise<Workspace>(resolve => { finishRead = resolve; });
+    vi.mocked(api.getProject).mockResolvedValueOnce(ws).mockReturnValue(pendingRead);
+    const current = {
+      revision: 1, story: { title: "Ensaio", logline: "", synopsis: "", cast: [] }, total_us: 8_000_000,
+      scenes: [{ key: "c01", title: "Narrador", planned_duration_us: 8_000_000, where: "", what: "Fala", starts: "", ends: "", acting: [], objects: "", camera: "Plano médio.", cast: [], setting: null, props: [], derived_from: [],
+        lines: [{key:"f01", speaker_entity_id:null, speaker_label:"Narrador", text:"Texto salvo.", start_us:0, end_us:7_000_000}] }],
+      sources: [], status: "proposed", status_label: "proposta", author: "Teste", author_kind: "agent",
+      note: null, created_at: "", decided_by: null, decided_kind: null, decided_at: null, decision_note: null, materialized_at: null,
+    } as const;
+    vi.spyOn(api, "authoredScript").mockResolvedValue({
+      project_id: PROJECT, project_revision: 1, speech_rate: 2.5, speech_budgets: [], origin_kind: "vazio",
+      current, shown: current, approved: null, changes: [], needs_review: false, shown_changes: [], shown_needs_review: false, current_sources: [], revisions: [current],
+    } as unknown as AuthoredScriptView);
+    vi.spyOn(api, "updateProject").mockResolvedValue({ ...ws.project, revision: 2, speech_rate: 3 });
+    renderApp(<ScriptOverviewPage projectId={PROJECT} />);
+    await user.click(await screen.findByRole("button", { name: /^Cena c01 ·/ }));
+    await user.clear(screen.getByRole("textbox", { name: "Texto da fala" }));
+    await user.type(screen.getByRole("textbox", { name: "Texto da fala" }), "Rascunho ainda não enviado.");
+    await user.clear(screen.getByRole("spinbutton", { name: "Ritmo estimado de fala (palavras/s)" }));
+    await user.type(screen.getByRole("spinbutton", { name: "Ritmo estimado de fala (palavras/s)" }), "3");
+    await user.click(screen.getByRole("button", { name: "Salvar ritmo do projeto" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Salvar ritmo do projeto" })).toBeEnabled());
+    expect(screen.getByRole("textbox", { name: "Texto da fala" })).toHaveValue("Rascunho ainda não enviado.");
+    finishRead({ ...ws, project: { ...ws.project, revision: 2, speech_rate: 3 } });
+    await waitFor(() => expect(screen.getByRole("textbox", { name: "Texto da fala" })).toHaveValue("Rascunho ainda não enviado."));
+    expect(screen.getByRole("button", { name: "Propor esta revisão" })).toBeEnabled();
+  });
+
   it("título e elenco da adaptação com o original identificado; situação da Esteira; uma cena em dois filtros", async () => {
     const user = userEvent.setup();
     setup();

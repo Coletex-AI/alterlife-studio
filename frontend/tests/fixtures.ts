@@ -93,6 +93,7 @@ export function workspace(overrides: Partial<Workspace> = {}): Workspace {
       language: "en",
       aspect_ratio: "9:16",
       revision: 1,
+      speech_rate: 2.5,
       storyboard_revision: 1,
       transcript_revision: 1,
       created_at: "2026-10-01T12:00:00.000Z",

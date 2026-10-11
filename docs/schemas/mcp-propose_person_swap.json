@@ -1,0 +1,133 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "SwapPerson": {
+      "additionalProperties": false,
+      "properties": {
+        "entity_id": {
+          "title": "Entity Id",
+          "type": "string"
+        },
+        "profile_revision": {
+          "minimum": 1,
+          "title": "Profile Revision",
+          "type": "integer"
+        },
+        "replace": {
+          "maxLength": 1000,
+          "minLength": 1,
+          "title": "Replace",
+          "type": "string"
+        }
+      },
+      "required": [
+        "entity_id",
+        "profile_revision",
+        "replace"
+      ],
+      "title": "SwapPerson",
+      "type": "object"
+    },
+    "SwapPropose": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "description": "UUID da intenção; repetir não cria outro pedido.",
+          "title": "Id",
+          "type": "string"
+        },
+        "post_id": {
+          "title": "Post Id",
+          "type": "string"
+        },
+        "motion_id": {
+          "title": "Motion Id",
+          "type": "string"
+        },
+        "motion_revision": {
+          "minimum": 1,
+          "title": "Motion Revision",
+          "type": "integer"
+        },
+        "people": {
+          "items": {
+            "$ref": "#/$defs/SwapPerson"
+          },
+          "maxItems": 3,
+          "minItems": 1,
+          "title": "People",
+          "type": "array"
+        },
+        "engine": {
+          "default": "simulado",
+          "enum": [
+            "simulado",
+            "genjutsu",
+            "flow_omni"
+          ],
+          "title": "Engine",
+          "type": "string"
+        },
+        "format": {
+          "const": "source",
+          "default": "source",
+          "title": "Format",
+          "type": "string"
+        },
+        "duration": {
+          "default": 5,
+          "enum": [
+            5,
+            10,
+            "source"
+          ],
+          "title": "Duration"
+        },
+        "resolution": {
+          "default": "480p",
+          "enum": [
+            "480p",
+            "720p"
+          ],
+          "title": "Resolution",
+          "type": "string"
+        },
+        "keep_audio": {
+          "default": false,
+          "title": "Keep Audio",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "post_id",
+        "motion_id",
+        "motion_revision",
+        "people"
+      ],
+      "title": "SwapPropose",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "project_id": {
+      "title": "Project Id",
+      "type": "string"
+    },
+    "agent": {
+      "title": "Agent",
+      "type": "string"
+    },
+    "request": {
+      "$ref": "#/$defs/SwapPropose"
+    }
+  },
+  "required": [
+    "project_id",
+    "agent",
+    "request"
+  ],
+  "title": "propose_person_swapArguments",
+  "type": "object"
+}

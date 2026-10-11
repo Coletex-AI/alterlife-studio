@@ -1,0 +1,712 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "BlockReading": {
+      "additionalProperties": false,
+      "properties": {
+        "block_id": {
+          "title": "Block Id",
+          "type": "string"
+        },
+        "title": {
+          "description": "Título descritivo (não a primeira fala).",
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        },
+        "setting_name": {
+          "anyOf": [
+            {
+              "maxLength": 120,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Nome curto do cenário (ex.: “sala da casa”).",
+          "title": "Setting Name"
+        },
+        "setting_appearance_label": {
+          "anyOf": [
+            {
+              "maxLength": 80,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Aparência do cenário nesta cena (ex.: “noite de chuva”).",
+          "title": "Setting Appearance Label"
+        },
+        "setting": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Claim"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "characters": {
+          "items": {
+            "$ref": "#/$defs/CharacterInBlock"
+          },
+          "maxItems": 12,
+          "title": "Characters",
+          "type": "array"
+        },
+        "objects": {
+          "items": {
+            "$ref": "#/$defs/NamedClaim"
+          },
+          "maxItems": 12,
+          "title": "Objects",
+          "type": "array"
+        },
+        "action": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Claim"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "initial_state": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Claim"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "final_state": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Claim"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "dialogue": {
+          "items": {
+            "$ref": "#/$defs/DialogueLink"
+          },
+          "maxItems": 40,
+          "title": "Dialogue",
+          "type": "array"
+        },
+        "narrative_function": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Claim"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Papel do bloco na história."
+        },
+        "atmosphere": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Claim"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Atmosfera da cena (não é a emoção de um personagem)."
+        },
+        "audience_effect": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Claim"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Efeito pretendido no público."
+        },
+        "uncertainties": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 12,
+          "title": "Uncertainties",
+          "type": "array"
+        }
+      },
+      "required": [
+        "block_id",
+        "title"
+      ],
+      "title": "BlockReading",
+      "type": "object"
+    },
+    "CharacterInBlock": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "description": "Nome dito no vídeo ou descritivo (ex.: “mulher de rosa”).",
+          "maxLength": 120,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "appearance_label": {
+          "anyOf": [
+            {
+              "maxLength": 80,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Nome curto da aparência neste bloco (ex.: “bebê”, “moça”). Mesmo rótulo = mesma aparência.",
+          "title": "Appearance Label"
+        },
+        "appearance": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Claim"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Como aparece neste bloco (roupa, forma, idade)."
+        },
+        "emotion": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Claim"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Emoção sugerida e intensidade, em palavras."
+        },
+        "intention": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Claim"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Objetivo/intenção neste bloco."
+        },
+        "behavior": {
+          "description": "Gesto, olhar, postura, expressão, voz.",
+          "items": {
+            "$ref": "#/$defs/Claim"
+          },
+          "maxItems": 12,
+          "title": "Behavior",
+          "type": "array"
+        },
+        "change": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Claim"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Mudança emocional do início ao fim do bloco."
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "CharacterInBlock",
+      "type": "object"
+    },
+    "Claim": {
+      "additionalProperties": false,
+      "properties": {
+        "text": {
+          "maxLength": 2000,
+          "minLength": 1,
+          "title": "Text",
+          "type": "string"
+        },
+        "basis": {
+          "enum": [
+            "observado",
+            "dito",
+            "inferido",
+            "proposto"
+          ],
+          "title": "Basis",
+          "type": "string"
+        },
+        "confidence": {
+          "default": "media",
+          "enum": [
+            "alta",
+            "media",
+            "baixa"
+          ],
+          "title": "Confidence",
+          "type": "string"
+        },
+        "evidence": {
+          "$ref": "#/$defs/Evidence"
+        }
+      },
+      "required": [
+        "text",
+        "basis"
+      ],
+      "title": "Claim",
+      "type": "object"
+    },
+    "DialogueLink": {
+      "additionalProperties": false,
+      "properties": {
+        "segment_id": {
+          "title": "Segment Id",
+          "type": "string"
+        },
+        "speaker": {
+          "anyOf": [
+            {
+              "maxLength": 120,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Quem fala; vazio = não identificado.",
+          "title": "Speaker"
+        },
+        "basis": {
+          "default": "inferido",
+          "enum": [
+            "observado",
+            "dito",
+            "inferido",
+            "proposto"
+          ],
+          "title": "Basis",
+          "type": "string"
+        },
+        "confidence": {
+          "default": "media",
+          "enum": [
+            "alta",
+            "media",
+            "baixa"
+          ],
+          "title": "Confidence",
+          "type": "string"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Note"
+        }
+      },
+      "required": [
+        "segment_id"
+      ],
+      "title": "DialogueLink",
+      "type": "object"
+    },
+    "Evidence": {
+      "additionalProperties": false,
+      "properties": {
+        "frame_ids": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 20,
+          "title": "Frame Ids",
+          "type": "array"
+        },
+        "segment_ids": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 40,
+          "title": "Segment Ids",
+          "type": "array"
+        }
+      },
+      "title": "Evidence",
+      "type": "object"
+    },
+    "NamedClaim": {
+      "additionalProperties": false,
+      "description": "Afirmação sobre algo que pode virar item da Biblioteca (objeto): com nome curto, se houver.",
+      "properties": {
+        "text": {
+          "maxLength": 2000,
+          "minLength": 1,
+          "title": "Text",
+          "type": "string"
+        },
+        "basis": {
+          "enum": [
+            "observado",
+            "dito",
+            "inferido",
+            "proposto"
+          ],
+          "title": "Basis",
+          "type": "string"
+        },
+        "confidence": {
+          "default": "media",
+          "enum": [
+            "alta",
+            "media",
+            "baixa"
+          ],
+          "title": "Confidence",
+          "type": "string"
+        },
+        "evidence": {
+          "$ref": "#/$defs/Evidence"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "maxLength": 120,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Nome curto do objeto (ex.: “vassoura”).",
+          "title": "Name"
+        }
+      },
+      "required": [
+        "text",
+        "basis"
+      ],
+      "title": "NamedClaim",
+      "type": "object"
+    },
+    "SkippedBlock": {
+      "additionalProperties": false,
+      "description": "Bloco do pacote que o agente não leu, com o motivo (cobertura explícita; nada inventado).",
+      "properties": {
+        "block_id": {
+          "title": "Block Id",
+          "type": "string"
+        },
+        "reason": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "block_id",
+        "reason"
+      ],
+      "title": "SkippedBlock",
+      "type": "object"
+    },
+    "StoryCharacter": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "maxLength": 120,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "description": {
+          "description": "Papel na história (narrativo).",
+          "maxLength": 2000,
+          "minLength": 1,
+          "title": "Description",
+          "type": "string"
+        },
+        "basis": {
+          "default": "inferido",
+          "enum": [
+            "observado",
+            "dito",
+            "inferido",
+            "proposto"
+          ],
+          "title": "Basis",
+          "type": "string"
+        },
+        "identity": {
+          "anyOf": [
+            {
+              "maxLength": 2000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Traços visuais permanentes (vão para a ficha). Nada de emoção ou roupa de uma cena.",
+          "title": "Identity"
+        }
+      },
+      "required": [
+        "name",
+        "description"
+      ],
+      "title": "StoryCharacter",
+      "type": "object"
+    },
+    "StoryContext": {
+      "additionalProperties": false,
+      "description": "Contexto da história inteira.\n\nNuma proposta, campo ausente/vazio = NÃO INFORMADO (o contexto aceito fica como está); remover exige pedido\nexplícito em ``remove`` / ``remove_characters``. No contexto aceito, ``remove`` fica sempre vazio.",
+      "properties": {
+        "synopsis": {
+          "anyOf": [
+            {
+              "maxLength": 4000,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Synopsis"
+        },
+        "premise": {
+          "anyOf": [
+            {
+              "maxLength": 2000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Premise"
+        },
+        "conflict": {
+          "anyOf": [
+            {
+              "maxLength": 2000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Conflict"
+        },
+        "structure": {
+          "anyOf": [
+            {
+              "maxLength": 2000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Só se o vídeo tiver: não forçar atos, moral ou virada.",
+          "title": "Structure"
+        },
+        "characters": {
+          "items": {
+            "$ref": "#/$defs/StoryCharacter"
+          },
+          "maxItems": 30,
+          "title": "Characters",
+          "type": "array"
+        },
+        "main_events": {
+          "items": {
+            "$ref": "#/$defs/Claim"
+          },
+          "maxItems": 30,
+          "title": "Main Events",
+          "type": "array"
+        },
+        "uncertainties": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 20,
+          "title": "Uncertainties",
+          "type": "array"
+        },
+        "remove": {
+          "description": "Campos que a leitura propõe APAGAR do contexto aceito. Ausente = não informado (mantém).",
+          "items": {
+            "enum": [
+              "synopsis",
+              "premise",
+              "conflict",
+              "structure",
+              "characters",
+              "main_events",
+              "uncertainties"
+            ],
+            "type": "string"
+          },
+          "maxItems": 7,
+          "title": "Remove",
+          "type": "array"
+        },
+        "remove_characters": {
+          "description": "Personagens (pelo nome) que a leitura propõe tirar do contexto aceito.",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 30,
+          "title": "Remove Characters",
+          "type": "array"
+        }
+      },
+      "title": "StoryContext",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "O documento que o agente envia (MCP) ou que volta em arquivo JSON.",
+  "properties": {
+    "format": {
+      "const": "alterlife.narrative-reading/1",
+      "default": "alterlife.narrative-reading/1",
+      "title": "Format",
+      "type": "string"
+    },
+    "project_id": {
+      "title": "Project Id",
+      "type": "string"
+    },
+    "agent": {
+      "maxLength": 80,
+      "minLength": 1,
+      "title": "Agent",
+      "type": "string"
+    },
+    "context": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/StoryContext"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "blocks": {
+      "items": {
+        "$ref": "#/$defs/BlockReading"
+      },
+      "maxItems": 500,
+      "title": "Blocks",
+      "type": "array"
+    },
+    "notes": {
+      "anyOf": [
+        {
+          "maxLength": 2000,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Notes"
+    },
+    "base_proposal_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Leitura aceita que esta corrige (nova revisão).",
+      "title": "Base Proposal Id"
+    },
+    "package_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Pacote de análise (sem MCP) que esta resposta responde.",
+      "title": "Package Id"
+    },
+    "skipped_blocks": {
+      "description": "Blocos do pacote não lidos, com o motivo.",
+      "items": {
+        "$ref": "#/$defs/SkippedBlock"
+      },
+      "maxItems": 500,
+      "title": "Skipped Blocks",
+      "type": "array"
+    }
+  },
+  "required": [
+    "project_id",
+    "agent"
+  ],
+  "title": "NarrativeReadingDoc",
+  "type": "object"
+}
