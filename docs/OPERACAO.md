@@ -442,8 +442,8 @@ antes as outras alterações do bloco). Abrir não muda nada; só **Salvar limit
 
 A página **Biblioteca** guarda **quem e o que aparece no vídeo**: personagens, cenários e objetos da adaptação.
 Cadastros novos nascem em **rascunho** e só valem depois da aprovação, sempre sobre a revisão exata.
-**Salvar não é aprovar.** No **Novo episódio** e no **pacote portátil de personagem**, somente cópia idêntica
-conferida por hash pode herdar aprovação anterior (F2-38/F2-40); item alterado ou sem conferência fica em rascunho.
+**Salvar não é aprovar.** No **Novo episódio**, cópia idêntica conferida por hash pode herdar aprovação anterior
+(F2-38). No **pacote portátil**, exige também assinatura desta instalação e importação humana (F2-40 abaixo).
 
 **Por onde começar** — dois caminhos separados:
 
@@ -521,20 +521,33 @@ da tela e do MCP, `POST /api/projects/{id}/library/persona-imports`, corpo ZIP b
 - `persona.sha256`: SHA-256 dos bytes de `persona.json`; arquivos não declarados, ausentes, duplicados,
   caminhos inseguros e divergência de hash recusam o pacote inteiro. Limite: 100 MB somando arquivos, 25 MB por
   mídia e 2 MB de JSON. Voz é reconhecida pelo FFprobe local; não há TTS, transcrição ou geração.
+- `persona.hmac-sha256`: HMAC-SHA256 dos bytes de `persona.json`, que incluem os hashes das mídias, estados e
+  cadastros. A exportação assina com segredo privado de 32 bytes em `persona-hmac.key`, na **pasta de dados do
+  Estúdio**, criado na primeira exportação. A criação é atômica; instâncias que compartilham os mesmos dados
+  compartilham a mesma chave, independentemente da porta. A chave não entra no ZIP, na API ou nos logs.
 
-**Estados:** só aprovação vigente com arquivo conferido na exportação e importação pode ser herdada, com
-**“herdada do pacote &lt;nome&gt; (mesmo arquivo)”**, tipo agente. O cadastro precisa de imagens e todas conferidas;
+**Estados:** herança só é permitida quando a assinatura local confere **e** a importação ocorre na instância
+**humana**, sem identificação de agente. Além disso, a aprovação precisa ser vigente, com arquivo conferido na
+exportação e importação. Nota: **“herdada do pacote &lt;nome&gt; (mesmo arquivo)”**, tipo agente (herança registrada,
+não aprovação nova). O cadastro precisa de imagens e todas conferidas;
 a aparência precisa das suas imagens conferidas. Uma imagem em rascunho continua em rascunho, mesmo quando o
 cadastro era aprovado. Cadastro/aparência sem imagem, rejeitado/desatualizado e item alterado ficam em rascunho.
 Ficha de influencer só herda se não mudou e todas as fontes escolhidas continuam aprovadas; remover conta ou
 dado privado do texto torna a ficha alterada e ela fica em rascunho. Voz alterada/sem conferência também fica em
-rascunho. Nenhuma aprovação nova é criada por vontade do MCP: ele **propõe a importação**, sem parâmetro de decisão.
+rascunho. Pelo **MCP**, por instância de **agente** ou por pedido identificado com `X-Alterlife-Agente`,
+**tudo fica em rascunho**, mesmo se a assinatura local for válida: nota **“importação por agente: aprovações não
+herdadas”**. Pacote sem assinatura, de outra instalação ou com HMAC inválido também chega **todo em rascunho**,
+com nota **“pacote de outra origem: aprovações não herdadas”**. Isso vale para cadastros, variantes, imagens,
+objetos, ficha de influencer e voz. O motivo fica na nota da revisão inicial, da ficha e no histórico/resultado.
+Reimportar não eleva estados: um pacote já importado em rascunho continua assim até a decisão na tela.
 
 **Privacidade e confiança:** o pacote não leva caminhos absolutos de armazenamento, raízes de importação,
 contas, `handle`, emails, autores/decisores, cookies, tokens de serviços ou histórico bruto. Caminhos absolutos,
 emails e identificadores `@` encontrados nos textos são omitidos; não coloque segredos nos campos criativos.
-Hashes detectam corrupção/adulteração que diverge do cadastro; **não são assinatura de autenticidade**.
-Quem reescrever os arquivos, o JSON e todos os hashes produz outro pacote: só importe pacotes de origem confiável.
+Hashes continuam verificando a integridade; recalcular hashes e declarar `"state": "approved"` não autoriza
+herança. Sem HMAC válido desta instalação, o pacote é importado para revisão, não aprovado. Alteração/incompletude
+que não confere com os hashes ainda recusa o ZIP inteiro. Importar não cria nem troca a chave; restaure-a pelo
+backup da pasta de dados se precisar preservar a confiança em pacotes anteriores.
 A migração `0045` acrescenta os registros idempotentes e a amostra de voz; não altera tabelas da Esteira.
 
 ### Prompts (etapa 2)

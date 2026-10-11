@@ -83,13 +83,17 @@ def repack(files):
     return out.getvalue()
 
 
-def change_manifest(data, mutate):
+def change_manifest(data, mutate, resign_dir=None):
     files = unpack(data)
     document = json.loads(files["persona.json"])
     mutate(document)
     raw = json.dumps(document, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
     files["persona.json"] = raw
     files["persona.sha256"] = hashlib.sha256(raw).hexdigest().encode()
+    if resign_dir is not None:
+        from alterlife.influencer.persona_signing import SIGNATURE_FILE, sign
+
+        files[SIGNATURE_FILE] = sign(resign_dir, raw)
     return repack(files)
 
 
@@ -104,7 +108,8 @@ def test_jonny_roundtrip_hashes_states_objects_profile_audio_and_idempotence(db,
     destination = create_project(db, ProjectCreate(name="Destino novo"), ACTOR).id
     package, name = persona.export_package(db, store, entity_id, [prop_id])
     assert name == "Jonny.persona.zip"
-    document, files, _ = persona.read_package(package, settings)
+    document, files, _, signed_here = persona.read_package(package, settings)
+    assert signed_here
     assert document.character.state == "approved"
     result = persona.import_package(db, store, settings, destination, package, ACTOR, "human")
     assert signature(get_entity(db, store, entity_id)) == signature(get_entity(db, store, result.entity_id))
@@ -121,7 +126,7 @@ def test_jonny_roundtrip_hashes_states_objects_profile_audio_and_idempotence(db,
             path = store.project_dir(destination) / f"library/{ref.asset.sha256}.png"
             assert hashlib.sha256(path.read_bytes()).hexdigest() == ref.asset.sha256
     reexport, _ = persona.export_package(db, store, result.entity_id, result.object_ids)
-    again, again_files, _ = persona.read_package(reexport, settings)
+    again, again_files, _, _ = persona.read_package(reexport, settings)
     assert again.audio.file == document.audio.file and again.audio.state == document.audio.state
     assert again_files[again.audio.file.path] == files[document.audio.file.path]
     counts = count_rows(db, destination)
@@ -179,7 +184,8 @@ def test_unverified_or_changed_items_stay_draft(db, store, settings, unverified)
                 ref["file"]["verified"] = False
         else:
             document["influencer"]["sources_current"] = False
-    result = persona.import_package(db, store, settings, destination, change_manifest(package, mutate), ACTOR, "agent")
+    result = persona.import_package(db, store, settings, destination,
+        change_manifest(package, mutate, settings.data_dir), ACTOR, "human")
     entity = get_entity(db, store, result.entity_id)
     if unverified in {"entity", "file"}:
         assert entity.review.state == "draft"
@@ -259,7 +265,7 @@ def test_source_hash_missing_downgrades_but_mismatch_refuses_export(db, store, s
         ref = get_entity(persona._PackageDatabase(db, conn), store, entity_id).references[0]
         conn.execute("UPDATE assets SET sha256 = NULL WHERE id = ?", (ref.asset.id,))
     package, _ = persona.export_package(db, store, entity_id)
-    document, _, _ = persona.read_package(package, settings)
+    document, _, _, _ = persona.read_package(package, settings)
     assert document.character.references[0].file.verified is False
     destination = create_project(db, ProjectCreate(name="Destino"), ACTOR).id
     result = persona.import_package(db, store, settings, destination, package, ACTOR, "human")
@@ -279,10 +285,10 @@ def test_account_handle_redaction_makes_changed_profile_draft(db, store, setting
     decide(db, store, entity_id, updated.current.revision)
     package, _ = persona.export_package(db, store, entity_id)
     assert b"conta.privada" not in unpack(package)["persona.json"]
-    document, _, _ = persona.read_package(package, settings)
+    document, _, _, _ = persona.read_package(package, settings)
     assert document.influencer.fields.handle == "" and document.influencer.unchanged is False
     destination = create_project(db, ProjectCreate(name="Destino"), ACTOR).id
-    result = persona.import_package(db, store, settings, destination, package, ACTOR, "agent")
+    result = persona.import_package(db, store, settings, destination, package, ACTOR, "human")
     assert get_entity(db, store, result.entity_id).review.state == "approved"
     assert profiles.profile_view(db, store, result.entity_id).current.status == "draft"
 
@@ -292,7 +298,7 @@ def test_private_audio_origin_does_not_inherit_approval(db, store, settings):
     with db.transaction() as conn:
         conn.execute("UPDATE persona_audio SET origin = ? WHERE entity_id = ?", (r"C:\Users\Pessoa\voz.wav", entity_id))
     package, _ = persona.export_package(db, store, entity_id)
-    document, _, _ = persona.read_package(package, settings)
+    document, _, _, _ = persona.read_package(package, settings)
     assert document.audio.file.verified is False
     destination = create_project(db, ProjectCreate(name="Destino"), ACTOR).id
     result = persona.import_package(db, store, settings, destination, package, ACTOR, "human")

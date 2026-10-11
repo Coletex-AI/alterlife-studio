@@ -76,7 +76,7 @@ export function PersonaImport({ projectId, onImported }: { projectId: string; on
   return <div className="persona-package">
     <Button icon={Upload} size="sm" disabled={busy} aria-expanded={open} onClick={() => setOpen(!open)}>Importar pacote de personagem</Button>
     {open && <div className="ws-panel">
-      <p>Escolha o pacote baixado na Biblioteca ou no cartão do Influencer. As imagens e a voz são conferidas; o que não herdou aprovação chega em rascunho. Importar de novo não duplica.</p>
+      <p>Escolha o pacote baixado na Biblioteca ou no cartão do Influencer. Só pacote assinado por este Estúdio e importado pela pessoa pode herdar aprovações. Pelo agente ou de outra origem, tudo chega em rascunho. Importar de novo não duplica.</p>
       <label>Escolher .persona.zip <input type="file" accept=".persona.zip,.zip,application/zip" disabled={busy} onChange={(event) => { setFile(event.target.files?.[0] ?? null); setError(null); setResult(null); }} /></label>
       {error && <Callout tone="error" title="Não foi possível importar o personagem." role="alert"><p>{error}</p></Callout>}
       <Button size="sm" variant="primary" disabled={busy} onClick={() => void submit()}>{busy ? "Conferindo e importando…" : "Importar neste projeto"}</Button>

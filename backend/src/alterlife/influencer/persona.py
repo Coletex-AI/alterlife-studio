@@ -29,14 +29,17 @@ from ..library.service import (
     upload_reference_image,
 )
 from ..projects.service import _linked_roots, project_row, resolve_file
+from ..request_agent import current_agent
 from ..storage.database import Database, dumps, utc_now
 from ..storage.history import record_history
 from ..storage.media import normalize_relative_path, safe_join
 from . import profiles
+from .persona_signing import SIGNATURE_FILE, sign, verified
 
 MAX_PACKAGE_BYTES = 100 * 1024 * 1024
 MAX_MANIFEST_BYTES = 2 * 1024 * 1024
 AUDIO_SUFFIXES = {".wav", ".mp3", ".ogg", ".m4a", ".webm", ".flac"}
+UNTRUSTED_NOTE = "pacote de outra origem: aprovações não herdadas"
 # Não transportamos os campos de conta, autores/decisores, armazenamento ou histórico bruto.
 _PRIVATE_TEXT = re.compile(r"(?:[A-Za-z]:[\\/]|\\\\|(?<!\w)/)[^\n\"<>]*|[\w.+-]+@[\w.-]+|(?<!\w)@[\w.]+")
 
@@ -67,11 +70,12 @@ def _reject(reason: str):
     return InvalidOperation(f"Pacote recusado: {reason} Nada foi importado. Baixe o pacote novamente e clique em Importar pacote de personagem.", code="persona_invalid")
 
 
-def _zip(manifest: dict, files: dict[str, bytes]) -> bytes:
+def _zip(manifest: dict, files: dict[str, bytes], data_dir: Path) -> bytes:
     raw = _canonical(manifest)
     out = io.BytesIO()
     with zipfile.ZipFile(out, "w", compression=zipfile.ZIP_STORED) as archive:
-        for name, content in {"persona.json": raw, "persona.sha256": _hash(raw).encode("ascii"), **files}.items():
+        for name, content in {"persona.json": raw, "persona.sha256": _hash(raw).encode("ascii"),
+                              SIGNATURE_FILE: sign(data_dir, raw), **files}.items():
             archive.writestr(zipfile.ZipInfo(name, (1980, 1, 1, 0, 0, 0)), content)
     data = out.getvalue()
     if len(data) > MAX_PACKAGE_BYTES:
@@ -175,7 +179,7 @@ def export_package(db, store, entity_id: str, object_ids: list[str] | None = Non
                     "influencer": profile, "audio": audio}
         Persona.model_validate(manifest)
         filename = re.sub(r"[^\w-]+", "-", manifest["name"]).strip("-") or "personagem"
-        return _zip(manifest, files), f"{filename}.persona.zip"
+        return _zip(manifest, files, db.path.parent), f"{filename}.persona.zip"
 
 
 def _unique_pairs(pairs):
@@ -187,7 +191,7 @@ def _unique_pairs(pairs):
     return result
 
 
-def read_package(data: bytes, settings) -> tuple[Persona, dict[str, bytes], str]:
+def read_package(data: bytes, settings) -> tuple[Persona, dict[str, bytes], str, bool]:
     if len(data) > MAX_PACKAGE_BYTES:
         raise _reject("o arquivo tem mais de 100 MB.")
     try:
@@ -248,6 +252,8 @@ def read_package(data: bytes, settings) -> tuple[Persona, dict[str, bytes], str]
                     raise ValueError("a amostra de voz não está em audio/ ou tem formato desconhecido")
                 records.append(persona.audio.file)
             expected = {"persona.json", "persona.sha256", *(r.path for r in records)}
+            if SIGNATURE_FILE in names:
+                expected.add(SIGNATURE_FILE)
             if set(names) != expected:
                 raise ValueError("há arquivos ausentes ou arquivos fora do cadastro")
             files = {}
@@ -266,7 +272,9 @@ def read_package(data: bytes, settings) -> tuple[Persona, dict[str, bytes], str]
                     path = Path(temporary) / Path(persona.audio.file.path).name
                     path.write_bytes(files[persona.audio.file.path])
                     _probe_audio(settings, path)
-            return persona, files, _hash(_canonical(document))
+            signature = (archive.read(SIGNATURE_FILE) if SIGNATURE_FILE in names
+                         and archive.getinfo(SIGNATURE_FILE).file_size == 64 else None)
+            return persona, files, _hash(_canonical(document)), verified(settings.data_dir, raw, signature)
     except (ValueError, KeyError, UnicodeError, ValidationError, zipfile.BadZipFile, RuntimeError, OSError, InvalidOperation, ImportRejected) as exc:
         raise _reject("o arquivo está incompleto, foi alterado ou não é um .persona.zip válido.") from exc
 
@@ -288,8 +296,11 @@ class _PackageDatabase(Database):
 
 
 def import_package(db, store, settings, project_id: str, data: bytes, actor: str, actor_kind: str) -> PersonaImportResult:
-    persona, files, digest = read_package(data, settings)
-    note = f"herdada do pacote {persona.name} (mesmo arquivo)"
+    persona, files, digest, signed_here = read_package(data, settings)
+    human_import = actor_kind == "human" and settings.reviewer_kind == "human" and not current_agent()
+    can_inherit = signed_here and human_import
+    note = (f"herdada do pacote {persona.name} (mesmo arquivo)" if can_inherit else
+            "importação por agente: aprovações não herdadas" if signed_here else UNTRUSTED_NOTE)
     with db.transaction() as conn:
         project_row(conn, project_id)
         prior = conn.execute("SELECT * FROM persona_imports WHERE project_id = ? AND package_sha256 = ?", (project_id, digest)).fetchone()
@@ -300,11 +311,12 @@ def import_package(db, store, settings, project_id: str, data: bytes, actor: str
         tx = _PackageDatabase(db, conn)
         variants, refs, imported = {}, {}, []
         now = utc_now()
+        revision_note = None if can_inherit else note
         for source in [persona.character, *persona.objects]:
-            entity = create_entity(tx, store, project_id, source.data, actor)
+            entity = create_entity(tx, store, project_id, source.data, actor, revision_note=revision_note)
             conn.execute("UPDATE library_entities SET origin = ? WHERE id = ?", (source.origin, entity.id))
             for variant in source.variants:
-                item = add_entity_variant(tx, store, entity.id, variant.data, actor)
+                item = add_entity_variant(tx, store, entity.id, variant.data, actor, revision_note=revision_note)
                 variants[variant.key] = item.id
                 conn.execute("UPDATE library_variants SET origin = ? WHERE id = ?", (variant.origin, item.id))
             for ref in source.references:
@@ -313,10 +325,10 @@ def import_package(db, store, settings, project_id: str, data: bytes, actor: str
                 if _hash(resolve_file(store, stored, _linked_roots(conn, project_id)).read_bytes()) != ref.file.sha256:
                     raise _reject("uma imagem já guardada neste projeto foi alterada.")
                 item = attach_reference(tx, store, entity.id, ReferenceAttach(asset_id=asset.id,
-                    variant_id=variants.get(ref.variant_key), caption=ref.caption), actor)
+                    variant_id=variants.get(ref.variant_key), caption=ref.caption), actor, revision_note=revision_note)
                 refs[ref.key] = item.id
             copied = get_entity(tx, store, entity.id)
-            if source.unchanged:
+            if can_inherit and source.unchanged:
                 inherit_verified(conn, copied, source.state == "approved",
                     {variants[v.key] for v in source.variants if v.state == "approved" and v.unchanged},
                     {refs[r.key] for r in source.references if r.state == "approved"},
@@ -337,8 +349,8 @@ def import_package(db, store, settings, project_id: str, data: bytes, actor: str
             sources = [current[key] for key in profiles.look_keys(entity_id, new_look)]
             view = profiles.save_profile(tx, store, entity_id, ProfileSave(expected_revision=0,
                 fields=profile.fields, look=new_look, sources_read=[s.model_dump() for s in sources],
-                note=f"Importada do pacote {persona.name}; conferir antes de mudar ou usar."), actor, actor_kind)
-            if profile.state == "approved" and profile.unchanged and profile.sources_current and sources and all(s.state == "approved" for s in sources) and not view.approval_blockers:
+                note=(f"Importada do pacote {persona.name}; conferir antes de mudar ou usar." if can_inherit else note)), actor, actor_kind)
+            if can_inherit and profile.state == "approved" and profile.unchanged and profile.sources_current and sources and all(s.state == "approved" for s in sources) and not view.approval_blockers:
                 conn.execute("UPDATE influencer_profiles SET status = 'approved', decided_by = ?, decided_kind = 'agent', decided_at = ?, decision_note = ? WHERE entity_id = ? AND revision = 1", (actor, now, note, entity_id))
         if persona.audio:
             audio = persona.audio
@@ -347,11 +359,12 @@ def import_package(db, store, settings, project_id: str, data: bytes, actor: str
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(files[audio.file.path])
             conn.execute("INSERT INTO persona_audio VALUES (?, ?, ?, ?, ?, ?)", (entity_id, relative,
-                audio.file.sha256, audio.file.bytes, audio.origin, "approved" if audio.state == "approved" and audio.file.verified else "draft"))
+                audio.file.sha256, audio.file.bytes, audio.origin, "approved" if can_inherit and audio.state == "approved" and audio.file.verified else "draft"))
         result = PersonaImportResult(project_id=project_id, entity_id=entity_id, object_ids=imported[1:],
-            package_sha256=digest, created=True, message="Personagem importado. Abra o cartão na Biblioteca para conferir; o que não herdou aprovação está em rascunho.")
+            package_sha256=digest, created=True, message="Personagem importado. Abra o cartão na Biblioteca para conferir; "
+            + ("o que não herdou aprovação está em rascunho." if can_inherit else f"Tudo está em rascunho: {note}."))
         conn.execute("INSERT INTO persona_imports VALUES (?, ?, ?, ?, ?)", (project_id, digest, entity_id, dumps(result.model_dump()), now))
-        record_history(conn, project_id, "persona_imported", f"Pacote {persona.name} importado; só aprovação anterior de arquivos conferidos foi herdada.", actor,
+        record_history(conn, project_id, "persona_imported", f"Pacote {persona.name} importado: {note}.", actor,
             subject_type="library_entity", subject_id=entity_id, subject_revision=1,
             details={"package_sha256": digest, "origin": persona.origin, "items": imported,
                      "audio": bool(persona.audio), "inheritance_note": note}, now=now)

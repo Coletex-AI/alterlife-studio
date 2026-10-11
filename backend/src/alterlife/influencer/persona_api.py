@@ -25,7 +25,7 @@ def register_persona_routes(app, settings, db, store):
 
     @app.post("/api/projects/{project_id}/library/persona-imports", tags=["biblioteca"],
               operation_id="import_persona_package", response_model=PersonaImportResult,
-              summary="Importar pacote conferido; só herda aprovação anterior de arquivo idêntico")
+              summary="Importar pacote; herança exige assinatura local válida e instância humana, sem agente")
     async def import_persona_package(project_id: str, request: Request):
         body = bytearray()
         async for chunk in request.stream():

@@ -2,8 +2,8 @@
 
 O estúdio tem um servidor MCP local (SDK oficial `mcp` 2.2, transporte stdio). Um agente CLI (Claude Code, Codex,
 Claude Desktop...) conecta-se a ele para **ler** o projeto e **propor** mudanças. Não existe ferramenta de
-aprovação: o que ele propõe espera revisão na interface. No preparo do episódio e na importação de `.persona.zip`,
-somente arquivos idênticos conferidos por hash podem herdar decisão anterior; itens novos ficam em rascunho.
+aprovação: o que ele propõe espera revisão na interface. No preparo do episódio, arquivos idênticos conferidos
+por hash podem herdar decisão anterior. Importação de `.persona.zip` **pelo MCP sempre fica em rascunho**.
 
 ## Conectar
 
@@ -35,7 +35,7 @@ a tarefa na fila, e quem a executa é o estúdio aberto. Logs do MCP vão para s
 | `get_transcript` | Falas e, à parte, os sons anotados (nunca dentro das falas) | não |
 | `list_references` | Biblioteca: personagens, cenários, objetos, variantes, imagens | não |
 | `get_persona_package` | Pacote portátil `.persona.zip` em `package_base64`, com objetos opcionais de `object_ids`; usa GET da Biblioteca, sem caminhos locais | não |
-| `propose_persona_import` | `project_id`, `package_base64`, `agent`; confere ZIP/hashes pela mesma rota da tela/CLI e não duplica. Só herda aprovação anterior idêntica; não oferece decisão | sim, importação propositiva |
+| `propose_persona_import` | `project_id`, `package_base64`, `agent`; confere ZIP/hashes pela mesma rota da tela/CLI e não duplica. Pelo MCP todos os itens ficam em rascunho, mesmo com assinatura local válida | sim, importação propositiva |
 | `get_character_profiles` | Ficha dramática de cada personagem: mostrada, mais nova, estado, autoria, fontes gravadas, o que mudou e `current_sources` | não |
 | `get_story_synopsis` | Sinopse da adaptação: revisões, estado, trechos → cenas e se os roteiros usados mudaram | não |
 | `list_prompts` | Prompts por bloco (revisão atual) e propostas pendentes | não |
@@ -81,10 +81,18 @@ a tarefa na fila, e quem a executa é o estúdio aberto. Logs do MCP vão para s
 
 **Pacote portátil (F2-40):** as duas ferramentas usam HTTP do Estúdio aberto em `127.0.0.1:<porta configurada>`.
 O ZIP vai em base64 (não lê arquivo arbitrário no computador do usuário). `persona.json`, `persona.sha256`,
-`visual/` e eventual `audio/` têm o formato em [`OPERACAO.md`](OPERACAO.md#pacote-portátil-de-personagem-personazip-f2-40).
-Herança segue F2-38: só arquivo conferido, aprovação vigente e cadastro/ficha não alterados; nota
-**“herdada do pacote &lt;nome&gt; (mesmo arquivo)”**. Ficha nova, conta omitida, fonte mudada ou hash sem conferência
-deixam rascunho. MCP não decide, não gera, não envia. Hash não autentica o autor: importar só origem confiável.
+`persona.hmac-sha256`, `visual/` e eventual `audio/` têm o formato em
+[`OPERACAO.md`](OPERACAO.md#pacote-portátil-de-personagem-personazip-f2-40).
+A exportação assina o manifesto com HMAC-SHA256 e chave privada na pasta de dados; instâncias com os mesmos
+dados usam a mesma chave. Ela nunca entra no ZIP, resposta da API/MCP ou log.
+**Pelo MCP, instância de agente ou pedido identificado como agente, todos os itens ficam em rascunho**, inclusive
+cadastros, variantes, imagens, objetos, ficha e voz, mesmo quando a assinatura confere. Nota: **“importação por
+agente: aprovações não herdadas”**. Não existe parâmetro para liberar herança ou decidir.
+Só importação **humana** de pacote com assinatura válida **desta instalação** pode herdar, seguindo também a
+conferência dos arquivos e das fontes F2-38, com **“herdada do pacote &lt;nome&gt; (mesmo arquivo)”**.
+Pacote sem assinatura, de outra instalação ou com HMAC inválido chega em rascunho com **“pacote de outra origem:
+aprovações não herdadas”**. Hashes recalculados e estados declarados pelo agente não substituem a assinatura.
+Reimportação é idempotente e nunca eleva uma importação pendente para aprovada. Nada é gerado ou enviado.
 
 **Publicação (F2-31):** pronto para postar, postado (URL/data) e números manuais são exclusivamente do **revisor
 humano**, não do agente revisor. Não existem ferramentas MCP para essas decisões; o agente também não pode editar

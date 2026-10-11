@@ -389,6 +389,7 @@ def _insert_entity(
     suggestion_key: str | None,
     base_state: ReviewState,
     now: str,
+    revision_note: str | None = None,
 ) -> str:
     entity_id = str(uuid.uuid4())
     conn.execute(
@@ -418,7 +419,7 @@ def _insert_entity(
         "notes": data.notes,
         "deleted": False,
     }
-    note = "sugestão do piloto" if origin == LibraryOrigin.PILOT_SUGGESTION else None
+    note = revision_note if revision_note is not None else ("sugestão do piloto" if origin == LibraryOrigin.PILOT_SUGGESTION else None)
     conn.execute(
         "INSERT INTO library_entity_revisions (entity_id, revision, change_kind, changed_fields_json, "
         "snapshot_json, actor, note, created_at) VALUES (?, 1, 'created', ?, ?, ?, ?, ?)",
@@ -429,7 +430,7 @@ def _insert_entity(
         conn,
         project_id,
         "library_entity_created",
-        f"{label} criado na biblioteca" + (" (sugestão do piloto, em rascunho)." if note else "."),
+        f"{label} criado na biblioteca" + (" (sugestão do piloto, em rascunho)." if origin == LibraryOrigin.PILOT_SUGGESTION else "."),
         actor,
         subject_type=SubjectType.LIBRARY_ENTITY.value,
         subject_id=entity_id,
@@ -441,7 +442,8 @@ def _insert_entity(
 
 
 def create_entity(
-    db: Database, store: MediaStore, project_id: str, data: EntityCreate, actor: str = "revisor local"
+    db: Database, store: MediaStore, project_id: str, data: EntityCreate, actor: str = "revisor local",
+    *, revision_note: str | None = None,
 ) -> EntityView:
     """create_entity do plano: cria um personagem, cenário ou objeto em rascunho (revisão 1)."""
     with db.transaction() as conn:
@@ -456,6 +458,7 @@ def create_entity(
             suggestion_key=None,
             base_state=ReviewState.DRAFT,
             now=now,
+            revision_note=revision_note,
         )
         _touch_project(conn, project_id, now)
         return _entity_view_in(conn, store, entity_id)
@@ -551,6 +554,7 @@ def _insert_variant(
     origin: LibraryOrigin,
     base_state: ReviewState,
     now: str,
+    revision_note: str | None = None,
 ) -> str:
     variant_id = str(uuid.uuid4())
     conn.execute(
@@ -584,7 +588,7 @@ def _insert_variant(
             dumps(list(VARIANT_FIELDS)),
             dumps(state),
             actor,
-            "sugestão do piloto" if origin == LibraryOrigin.PILOT_SUGGESTION else None,
+            revision_note if revision_note is not None else ("sugestão do piloto" if origin == LibraryOrigin.PILOT_SUGGESTION else None),
             now,
         ),
     )
@@ -618,7 +622,8 @@ def _variant_name_taken(
 
 
 def add_entity_variant(
-    db: Database, store: MediaStore, entity_id: str, data: VariantCreate, actor: str = "revisor local"
+    db: Database, store: MediaStore, entity_id: str, data: VariantCreate, actor: str = "revisor local",
+    *, revision_note: str | None = None,
 ) -> VariantView:
     """add_entity_variant do plano: o mesmo item ganha uma variante (ex.: outro figurino), em rascunho."""
     with db.transaction() as conn:
@@ -629,7 +634,8 @@ def add_entity_variant(
             )
         now = utc_now()
         variant_id = _insert_variant(
-            conn, entity, data, actor=actor, origin=LibraryOrigin.USER, base_state=ReviewState.DRAFT, now=now
+            conn, entity, data, actor=actor, origin=LibraryOrigin.USER, base_state=ReviewState.DRAFT, now=now,
+            revision_note=revision_note,
         )
         _touch_project(conn, entity["project_id"], now)
         data_view = load_library(conn, entity["project_id"])
@@ -817,7 +823,8 @@ def _reference_asset(
 
 
 def attach_reference(
-    db: Database, store: MediaStore, entity_id: str, data: ReferenceAttach, actor: str = "revisor local"
+    db: Database, store: MediaStore, entity_id: str, data: ReferenceAttach, actor: str = "revisor local",
+    *, revision_note: str | None = None,
 ) -> ReferenceView:
     """attach_reference do plano: liga uma imagem carregada ao item (ou a uma variante), em rascunho."""
     with db.transaction() as conn:
@@ -858,8 +865,8 @@ def attach_reference(
         }
         conn.execute(
             "INSERT INTO library_reference_revisions (reference_id, revision, change_kind, changed_fields_json, "
-            "snapshot_json, actor, note, created_at) VALUES (?, 1, 'attached', ?, ?, ?, NULL, ?)",
-            (reference_id, dumps(list(REFERENCE_FIELDS)), dumps(state), actor, now),
+            "snapshot_json, actor, note, created_at) VALUES (?, 1, 'attached', ?, ?, ?, ?, ?)",
+            (reference_id, dumps(list(REFERENCE_FIELDS)), dumps(state), actor, revision_note, now),
         )
         where = f" (variante “{variant['name']}”)" if variant else ""
         record_history(

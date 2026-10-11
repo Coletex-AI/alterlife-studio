@@ -24,7 +24,7 @@ def register_persona_tools(server, settings):
         return {"filename": "personagem.persona.zip", "package_base64": base64.b64encode(data).decode("ascii")}
 
     @server.tool(title="Propor importação de personagem", annotations=PROPOSE,
-                 description="Importa ZIP base64 em um projeto pela mesma rota da Biblioteca; confere todos os hashes e não duplica. Só herda aprovação anterior de arquivos idênticos; demais itens ficam em rascunho. Não aprova ficha nova, não gera e não envia. Abra o cartão da Biblioteca para conferir.")
+                 description="Importa ZIP base64 em um projeto pela mesma rota da Biblioteca; confere hashes e não duplica. Pelo MCP tudo chega em rascunho, mesmo se o pacote tiver assinatura local válida: agente não aprova nem herda aprovação. Abra o cartão da Biblioteca para conferir.")
     def propose_persona_import(project_id: str, package_base64: Annotated[str, Field(max_length=4 * ((MAX_PACKAGE_BYTES + 2) // 3))],
                                agent: Annotated[str, Field(min_length=1, max_length=80)]) -> dict[str, Any]:
         try:
