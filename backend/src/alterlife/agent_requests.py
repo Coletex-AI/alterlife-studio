@@ -335,6 +335,14 @@ def _check_entity_result(conn, row, result_ref: str) -> None:
         raise InvalidOperation("Concluir exige cadastro em rascunho, não aprovado.", code="request_result_invalid")
 
 
+def _check_variation_result(conn, row, result_ref: str) -> None:
+    """Variação de candidato (Personagens novos): o candidato novo cita o pedido e chegou depois dele."""
+    new = conn.execute("SELECT variation_of, created_at FROM library_candidates WHERE id = ?", (result_ref,)).fetchone()
+    if new is None or new["variation_of"] != row["target_id"] or _when(new["created_at"]) < _when(row["created_at"]):
+        raise InvalidOperation("Concluir exige o id do candidato novo, enviado depois do pedido com variacao_de do alvo.",
+                               code="request_result_invalid")
+
+
 def complete_request(db: Database, request_id: str, result_ref: str, actor: str) -> dict:
     with db.transaction() as conn:
         row = _get(conn, request_id)
@@ -344,6 +352,8 @@ def complete_request(db: Database, request_id: str, result_ref: str, actor: str)
             _check_episode_script(conn, row, result_ref)
         elif row["type"] == "entity_from_image":
             _check_entity_result(conn, row, result_ref)
+        elif row["type"] == "candidate_variation":
+            _check_variation_result(conn, row, result_ref)
         else:
             entity_id, separator, revision = result_ref.rpartition(":")
             if not separator or entity_id != row["target_id"] or not revision.isdigit():

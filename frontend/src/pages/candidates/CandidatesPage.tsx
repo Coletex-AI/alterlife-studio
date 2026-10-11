@@ -1,0 +1,347 @@
+// Personagens novos (G01): candidatos do Colab e do Gemini (imagem de referência + prompt) para a pessoa decidir.
+// Aprovar cria o item na Biblioteca do projeto escolhido, com as vistas como imagens, tudo já aprovado (base para o
+// Flow). Recusar e pedir variação também são só da pessoa; agentes apenas enviam pacotes.
+import { Check, FileJson, GitCompare, RefreshCw, Sparkles, Upload, Wand2, X } from "lucide-react";
+import { useMemo, useRef, useState, type DragEvent } from "react";
+import { api, errorMessage } from "../../api/client";
+import type { Candidate, CandidateKind, CandidateOrigin, CandidateState } from "../../api/candidates";
+import { useToast } from "../../components/feedback";
+import { Button, Callout, EmptyState, cx } from "../../components/ui";
+import { formatDateTime } from "../../lib/time";
+import { useResource } from "../../lib/useResource";
+import { NavLink, paths } from "../../navigation";
+
+const STATES: { id: CandidateState; label: string }[] = [
+  { id: "pending", label: "Para decidir" },
+  { id: "variation", label: "Variação pedida" },
+  { id: "approved", label: "Aprovados" },
+  { id: "rejected", label: "Recusados" },
+];
+const KINDS: { id: CandidateKind | "todos"; label: string }[] = [
+  { id: "todos", label: "Todos" },
+  { id: "character", label: "Elenco" },
+  { id: "setting", label: "Cenários" },
+  { id: "prop", label: "Objetos" },
+];
+const ORIGINS: { id: CandidateOrigin | "todas"; label: string }[] = [
+  { id: "todas", label: "Todas" },
+  { id: "colab", label: "Colab" },
+  { id: "gemini", label: "Gemini" },
+];
+const MAX_COMPARE = 4;
+
+type Panel = { id: string; kind: "aprovar" | "recusar" | "variacao" } | null;
+
+export function CandidatesPage() {
+  const resource = useResource(api.candidates, "candidates");
+  const projects = useResource(api.listProjects, "projects");
+  const notify = useToast();
+  const [state, setState] = useState<CandidateState>("pending");
+  const [kind, setKind] = useState<CandidateKind | "todos">("todos");
+  const [origin, setOrigin] = useState<CandidateOrigin | "todas">("todas");
+  const [style, setStyle] = useState("todos");
+  const [compare, setCompare] = useState<string[]>([]);
+  const [panel, setPanel] = useState<Panel>(null);
+  const [busy, setBusy] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+
+  const all = useMemo(() => resource.data?.candidates ?? [], [resource.data]);
+  const styles = useMemo(() => [...new Set(all.map((c) => c.style))].sort((a, b) => a.localeCompare(b, "pt-BR")), [all]);
+  const shown = all.filter(
+    (c) => c.state === state && (kind === "todos" || c.kind === kind) && (origin === "todas" || c.origin === origin) && (style === "todos" || c.style === style),
+  );
+  const compared = compare.map((id) => all.find((c) => c.id === id)).filter((c): c is Candidate => !!c);
+
+  async function send(files: FileList | File[]) {
+    const list = [...files];
+    if (!list.length) return;
+    setBusy(true);
+    let created = 0;
+    let repeated = 0;
+    try {
+      for (const file of list) {
+        const { results } = await api.submitCandidates(file);
+        for (const r of results) r.created ? created++ : repeated++;
+      }
+      const again = repeated ? `${repeated === 1 ? "1 já estava aqui" : `${repeated} já estavam aqui`} (nada duplicado)` : "";
+      notify(created ? `${created === 1 ? "1 candidato novo" : `${created} candidatos novos`}${again ? `; ${again}` : ""}.` : `Pacote já recebido antes: ${again}.`, "success");
+      setState("pending");
+    } catch (error) {
+      notify(`Pacote recusado: ${errorMessage(error)}`, "error");
+    } finally {
+      setBusy(false);
+      await resource.reload();
+    }
+  }
+
+  function onDrop(event: DragEvent) {
+    event.preventDefault();
+    setDragging(false);
+    void send(event.dataTransfer.files);
+  }
+
+  function toggleCompare(id: string) {
+    setCompare((current) => (current.includes(id) ? current.filter((x) => x !== id) : current.length >= MAX_COMPARE ? current : [...current, id]));
+  }
+
+  async function act(run: () => Promise<Candidate>, done: string) {
+    setBusy(true);
+    try {
+      const result = await run();
+      notify(done.replace("{nome}", result.name), "success");
+      setPanel(null);
+      setCompare((current) => current.filter((id) => id !== result.id));
+    } catch (error) {
+      notify(errorMessage(error), "error");
+    } finally {
+      setBusy(false);
+      await resource.reload();
+    }
+  }
+
+  return (
+    <div className="page candidates-page">
+      <header className="page-header">
+        <div>
+          <h1>Personagens novos</h1>
+          <p className="page-header__lead">
+            Personagens, cenários e objetos criados no Colab ou no Gemini a partir de uma imagem de referência e um prompt. Aprove os que servem: viram item da Biblioteca, já aprovados como base para o Flow.
+          </p>
+        </div>
+        <Button icon={RefreshCw} disabled={resource.loading} onClick={() => void resource.reload()}>Atualizar</Button>
+      </header>
+
+      <div className="cand-stats" role="group" aria-label="Situação">
+        {STATES.map((s) => (
+          <button key={s.id} type="button" className={cx("cand-stat", `cand-stat--${s.id}`, state === s.id && "is-active")} aria-pressed={state === s.id} onClick={() => setState(s.id)}>
+            <strong>{all.filter((c) => c.state === s.id).length}</strong>
+            <span>{s.label}</span>
+          </button>
+        ))}
+      </div>
+
+      <div
+        className={cx("cand-drop", dragging && "is-dragging")}
+        onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={onDrop}
+        data-testid="cand-drop"
+      >
+        <FileJson aria-hidden="true" size={22} />
+        <div>
+          <strong>Arraste aqui o pacote de candidatos (.json)</strong>
+          <p>O mesmo arquivo que o Colab baixa ou que o Gemini gera. Agentes também enviam direto; aprovar continua sendo só seu.</p>
+        </div>
+        <Button icon={Upload} disabled={busy} onClick={() => input.current?.click()}>Escolher arquivo</Button>
+        <input ref={input} type="file" accept="application/json,.json" multiple hidden onChange={(e) => { if (e.target.files) void send(e.target.files); e.target.value = ""; }} />
+      </div>
+
+      <div className="cand-filters">
+        <div className="cand-tabs" role="group" aria-label="Tipo">
+          {KINDS.map((k) => (
+            <button key={k.id} type="button" className={cx("cand-tab", kind === k.id && "is-active")} aria-pressed={kind === k.id} onClick={() => setKind(k.id)}>{k.label}</button>
+          ))}
+        </div>
+        <div className="cand-tabs" role="group" aria-label="Origem">
+          {ORIGINS.map((o) => (
+            <button key={o.id} type="button" className={cx("cand-tab", origin === o.id && "is-active")} aria-pressed={origin === o.id} onClick={() => setOrigin(o.id)}>{o.label}</button>
+          ))}
+        </div>
+        <label className="cand-style">
+          Estilo
+          <select value={style} onChange={(e) => setStyle(e.target.value)}>
+            <option value="todos">Todos os estilos</option>
+            {styles.map((s) => <option key={s} value={s}>{s}</option>)}
+          </select>
+        </label>
+        {compare.length > 0 && (
+          <span className="cand-compare-count">
+            <GitCompare aria-hidden="true" size={16} /> Comparando {compare.length} de {MAX_COMPARE}
+            <Button size="sm" variant="ghost" icon={X} onClick={() => setCompare([])}>Limpar</Button>
+          </span>
+        )}
+      </div>
+
+      {resource.error ? <Callout tone="error" title="Não foi possível ler os candidatos." role="alert"><p>{errorMessage(resource.error)}</p></Callout> : null}
+
+      {compared.length >= 2 && <Comparison candidates={compared} onRemove={toggleCompare} />}
+
+      {!resource.data ? (
+        resource.error ? null : <p role="status">Carregando…</p>
+      ) : shown.length === 0 ? (
+        <EmptyState icon={Sparkles} title={state === "pending" ? "Nenhum candidato para decidir" : "Nada nesta situação"}>
+          {state === "pending" ? "Quando o Colab ou o Gemini mandarem um pacote, os candidatos aparecem aqui e em Para aprovar." : "Mude a situação ou os filtros acima."}
+        </EmptyState>
+      ) : (
+        <div className="cand-grid">
+          {shown.map((c) => (
+            <CandidateCard
+              key={c.id}
+              candidate={c}
+              comparing={compare.includes(c.id)}
+              compareFull={compare.length >= MAX_COMPARE}
+              onCompare={() => toggleCompare(c.id)}
+              panel={panel?.id === c.id ? panel.kind : null}
+              onPanel={(k) => setPanel(k ? { id: c.id, kind: k } : null)}
+              busy={busy}
+              projects={projects.data ?? []}
+              onApprove={(projectId) => act(() => api.approveCandidate(c.id, projectId), "{nome} aprovado: já está na Biblioteca, pronto para o Flow.")}
+              onReject={(reason) => act(() => api.rejectCandidate(c.id, reason), "{nome} recusado.")}
+              onVariation={(comment) => act(() => api.requestCandidateVariation(c.id, comment), "Pedido de variação de {nome} enviado ao agente.")}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function CandidateCard({
+  candidate: c, comparing, compareFull, onCompare, panel, onPanel, busy, projects, onApprove, onReject, onVariation,
+}: {
+  candidate: Candidate;
+  comparing: boolean;
+  compareFull: boolean;
+  onCompare: () => void;
+  panel: "aprovar" | "recusar" | "variacao" | null;
+  onPanel: (kind: "aprovar" | "recusar" | "variacao" | null) => void;
+  busy: boolean;
+  projects: { id: string; name: string }[];
+  onApprove: (projectId: string) => void;
+  onReject: (reason: string) => void;
+  onVariation: (comment: string) => void;
+}) {
+  const [projectId, setProjectId] = useState(c.suggested_project_id ?? "");
+  const [text, setText] = useState("");
+  const open = c.state === "pending" || c.state === "variation";
+  const chosen = projectId || projects[0]?.id || "";
+  return (
+    <article className={cx("cand-card", comparing && "is-comparing")} data-testid="cand-card" aria-label={c.name}>
+      <header className="cand-card__head">
+        <div>
+          <h2>{c.name}</h2>
+          <p className="cand-card__meta">
+            <span className={cx("cand-pill", `cand-pill--${c.origin}`)}>{c.origin_label}</span>
+            <span className="cand-pill">{c.kind_label}</span>
+            <span className="cand-pill cand-pill--style">{c.style}</span>
+          </p>
+        </div>
+        {c.state === "approved" && <span className="cand-seal cand-seal--approved"><Check aria-hidden="true" size={14} /> Aprovado</span>}
+        {c.state === "rejected" && <span className="cand-seal cand-seal--rejected">Recusado</span>}
+        {c.state === "variation" && <span className="cand-seal cand-seal--variation">Variação pedida</span>}
+      </header>
+
+      <div className="cand-views" style={{ gridTemplateColumns: `repeat(${Math.min(c.views.length, 4)}, minmax(0, 1fr))` }}>
+        {c.views.map((v) => (
+          <figure key={v.view} className="cand-view">
+            <a href={v.url} target="_blank" rel="noreferrer"><img src={v.url} alt={`${c.name}: ${v.label}`} loading="lazy" width={v.width} height={v.height} /></a>
+            <figcaption>{v.label}{v.seed !== null ? <small> · seed {v.seed}</small> : null}</figcaption>
+          </figure>
+        ))}
+      </div>
+
+      <dl className="cand-facts">
+        <div><dt>Modelo</dt><dd>{c.model}{c.lora ? ` + LoRA ${c.lora}` : ""}</dd></div>
+        <div><dt>Licença</dt><dd>{c.license}</dd></div>
+        <div><dt>Seed</dt><dd>{c.seed ?? "não informada"}</dd></div>
+        <div className="cand-facts__ref">
+          <dt>Referência</dt>
+          <dd>
+            {c.reference.url ? <img src={c.reference.url} alt="Imagem de referência usada" width={40} height={40} /> : null}
+            <span>{c.reference.descricao || c.reference.arquivo || "enviada"}{c.reference.sha256 ? <small> · {c.reference.sha256.slice(0, 12)}</small> : null}</span>
+          </dd>
+        </div>
+      </dl>
+      <details className="cand-prompt">
+        <summary>Prompt e identidade</summary>
+        <p><strong>Prompt:</strong> {c.prompt}</p>
+        <p><strong>Identidade:</strong> {c.identity_spec}</p>
+        <p className="cand-muted">Enviado por {c.submitted_by} ({c.submitted_kind === "agent" ? "agente" : "pessoa"}) em {formatDateTime(c.created_at)} · {c.external_id}</p>
+      </details>
+      {c.decision_note && <p className="cand-note">{c.state === "variation" ? "Pedido: " : "Motivo: "}{c.decision_note}</p>}
+      {c.state === "approved" && c.project_id && c.entity_id && (
+        <NavLink to={paths.libraryItem(c.project_id, c.entity_id)} className="btn btn--sm">Abrir na Biblioteca</NavLink>
+      )}
+
+      {open && (
+        <footer className="cand-actions">
+          <label className="cand-check">
+            <input type="checkbox" checked={comparing} disabled={!comparing && compareFull} onChange={onCompare} /> Comparar
+          </label>
+          <Button size="sm" variant="ghost" icon={Wand2} onClick={() => { setText(""); onPanel(panel === "variacao" ? null : "variacao"); }}>Pedir variação</Button>
+          <Button size="sm" variant="danger" icon={X} onClick={() => { setText(""); onPanel(panel === "recusar" ? null : "recusar"); }}>Recusar</Button>
+          <Button size="sm" variant="approve" icon={Check} onClick={() => onPanel(panel === "aprovar" ? null : "aprovar")}>Aprovar</Button>
+        </footer>
+      )}
+
+      {panel === "aprovar" && (
+        <form className="cand-panel" onSubmit={(e) => { e.preventDefault(); if (chosen) onApprove(chosen); }}>
+          <label>
+            Biblioteca de qual projeto?
+            <select value={chosen} onChange={(e) => setProjectId(e.target.value)} required>
+              {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select>
+          </label>
+          <p className="cand-muted">Vira {c.kind_label.toLowerCase()} aprovado com {c.views.length} imagens aprovadas. Proveniência e licença ficam nas notas do item.</p>
+          <div className="cand-panel__actions">
+            <Button size="sm" variant="ghost" onClick={() => onPanel(null)}>Cancelar</Button>
+            <Button size="sm" variant="approve" type="submit" disabled={busy || !chosen}>Confirmar aprovação</Button>
+          </div>
+        </form>
+      )}
+      {panel === "recusar" && (
+        <form className="cand-panel" onSubmit={(e) => { e.preventDefault(); onReject(text.trim()); }}>
+          <label>
+            Motivo (opcional)
+            <textarea rows={2} maxLength={500} value={text} onChange={(e) => setText(e.target.value)} />
+          </label>
+          <div className="cand-panel__actions">
+            <Button size="sm" variant="ghost" onClick={() => onPanel(null)}>Cancelar</Button>
+            <Button size="sm" variant="danger" type="submit" disabled={busy}>Confirmar recusa</Button>
+          </div>
+        </form>
+      )}
+      {panel === "variacao" && (
+        <form className="cand-panel" onSubmit={(e) => { e.preventDefault(); if (text.trim()) onVariation(text.trim()); }}>
+          <label>
+            O que mudar? (vai para o agente)
+            <textarea rows={2} maxLength={1000} required value={text} onChange={(e) => setText(e.target.value)} placeholder="Ex.: mesmo dino, olhos maiores e traço mais grosso" />
+          </label>
+          <div className="cand-panel__actions">
+            <Button size="sm" variant="ghost" onClick={() => onPanel(null)}>Cancelar</Button>
+            <Button size="sm" variant="primary" type="submit" disabled={busy || !text.trim()}>Enviar pedido</Button>
+          </div>
+        </form>
+      )}
+    </article>
+  );
+}
+
+/** Uma linha por candidato e uma coluna por vista: a mesma vista fica alinhada entre os candidatos. */
+function Comparison({ candidates, onRemove }: { candidates: Candidate[]; onRemove: (id: string) => void }) {
+  const columns: { view: string; label: string }[] = [];
+  for (const c of candidates) for (const v of c.views) if (!columns.some((r) => r.view === v.view)) columns.push({ view: v.view, label: v.label });
+  return (
+    <section className="cand-compare" aria-label="Comparação lado a lado">
+      <div className="cand-compare__grid" style={{ gridTemplateColumns: `12rem repeat(${columns.length}, minmax(0, 11rem))` }}>
+        <span />
+        {columns.map((col) => <span key={col.view} className="cand-compare__label">{col.label}</span>)}
+        {candidates.map((c) => (
+          <div key={c.id} className="cand-compare__row" style={{ display: "contents" }}>
+            <div className="cand-compare__head">
+              <strong>{c.name}</strong>
+              <small>{c.origin_label} · {c.style}</small>
+              <small>{c.model}</small>
+              <Button size="sm" variant="ghost" icon={X} onClick={() => onRemove(c.id)}>Tirar</Button>
+            </div>
+            {columns.map((col) => {
+              const v = c.views.find((x) => x.view === col.view);
+              return v ? <img key={col.view} src={v.url} alt={`${c.name}: ${col.label}`} loading="lazy" /> : <span key={col.view} className="cand-compare__missing">sem esta vista</span>;
+            })}
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}

@@ -9,12 +9,12 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-Source = Literal["influencer", "esteira", "publicacao", "agenda", "trocar_pessoa", "fila_flow", "laboratorio", "arquivo_teste"]
+Source = Literal["influencer", "personagens_novos", "esteira", "publicacao", "agenda", "trocar_pessoa", "fila_flow", "laboratorio", "arquivo_teste"]
 # pessoa = Coletex (decisão humana exigida pelo Estúdio); revisor = Claude ou Coletex (instância de revisor/agente pela
 # REST, sem MCP); pessoa_ou_agente = só o envio do simulado grátis do “Trocar a pessoa”.
 Decider = Literal["pessoa", "revisor", "pessoa_ou_agente"]
 # Tela que já existe para a decisão; a interface monta o endereço (o servidor não conhece as rotas da tela).
-OpenTarget = Literal["esteira", "publicacao", "influencer", "fila", "laboratorio", "biblioteca"]
+OpenTarget = Literal["esteira", "publicacao", "influencer", "fila", "laboratorio", "biblioteca", "personagens"]
 
 DECIDER_LABELS: dict[str, str] = {
     "pessoa": "Pessoa (Coletex)",

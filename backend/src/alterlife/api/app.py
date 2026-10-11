@@ -54,6 +54,7 @@ from ..config import REPO_ROOT, Settings, load_settings
 from ..publicacao.api import register_publication_routes
 from ..caixa.api import register_inbox_routes
 from ..library.test_archive import register_routes as register_test_archive_routes
+from ..library import candidates as library_candidates
 from ..direction import service as direction
 from ..direction.jobs import VoiceHandlers
 from ..authored import script as authored_script
@@ -558,6 +559,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     register_inbox_routes(app, settings, db, store)
     register_request_routes(app, settings, db, store)
     register_test_archive_routes(app, settings, db)
+    library_candidates.register_routes(app, settings, db, store)
     register_service_routes(app, settings, db)
     register_voice_routes(app, settings, db)
 
@@ -616,6 +618,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 limit = MAX_PERSONA_PACKAGE_BYTES
             elif request.url.path.endswith("/voice-conversation"):
                 limit = MAX_AUDIO_BYTES
+            elif request.url.path == library_candidates.PATH:
+                limit = library_candidates.MAX_PACKAGE_BYTES
             else:
                 limit = MAX_JSON_BODY_BYTES
             if length is not None and length.isdigit() and int(length) > limit:

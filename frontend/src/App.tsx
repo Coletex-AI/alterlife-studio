@@ -1,4 +1,4 @@
-import { ChevronDown, FlaskConical, FolderOpen, Inbox, Library, Link2, Megaphone, Monitor, Moon, Plus, Settings, Sun, UserRound, type LucideIcon } from "lucide-react";
+import { ChevronDown, FlaskConical, FolderOpen, Inbox, Library, Link2, Megaphone, Monitor, Moon, Plus, Settings, Sparkles, Sun, UserRound, type LucideIcon } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ConfirmProvider, ToastProvider } from "./components/feedback";
 import { FlowStatusIndicator } from "./components/FlowStatus";
@@ -28,6 +28,7 @@ import { QueuePage } from "./pages/queue/QueuePage";
 import { Workbench } from "./pages/Workbench";
 import { PublicationPage } from "./pages/publication/PublicationPage";
 import { InboxPage } from "./pages/inbox/InboxPage";
+import { CandidatesPage } from "./pages/candidates/CandidatesPage";
 import { InfluencersHome } from "./pages/influencer/InfluencersHome";
 import { CreateInfluencer } from "./pages/influencer/CreateInfluencer";
 import { NewInfluencerVideo } from "./pages/influencer/NewInfluencerVideo";
@@ -127,6 +128,7 @@ function Shell() {
       publication: "Publicação",
       influencers: "Influencers",
       inbox: "Para aprovar",
+      candidates: "Personagens novos",
       project: "Estúdio",
       library: "Biblioteca",
       episode: "Novo episódio de série",
@@ -172,6 +174,10 @@ function Shell() {
           <NavLink to={currentProjectId ? paths.library(currentProjectId) : paths.libraryProjects} className="topnav__link" current={route.page === "library" || (route.page === "project" && route.area === "biblioteca")}>
             <Library aria-hidden="true" size={16} strokeWidth={2} />
             Biblioteca
+          </NavLink>
+          <NavLink to={paths.candidates} className="topnav__link" current={route.page === "candidates"}>
+            <Sparkles aria-hidden="true" size={16} strokeWidth={2} />
+            Personagens novos
           </NavLink>
           <NavLink to={paths.inbox} className="topnav__link" current={route.page === "inbox"}>
             <Inbox aria-hidden="true" size={16} strokeWidth={2} />
@@ -286,6 +292,8 @@ function Shell() {
           <PublicationPage key={route.projectId ?? "queue"} projectId={route.projectId} />
         ) : route.page === "inbox" ? (
           <InboxPage />
+        ) : route.page === "candidates" ? (
+          <CandidatesPage />
         ) : route.page === "library" ? (
           <ProjectDirectory key={route.page} destination={route.page} />
         ) : route.page === "episode" ? (

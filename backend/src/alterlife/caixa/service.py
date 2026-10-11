@@ -16,9 +16,11 @@ from pathlib import Path
 from ..config import Settings
 from ..domain.caixa import DECIDER_LABELS, DecidedToday, PendingAction, PendingDecisions, PendingItem
 from ..domain.errors import DomainError
+from ..domain.library import KIND_LABELS, EntityKind
 from ..influencer import profiles
 from ..influencer.swaps import sent_kind
 from ..laboratory.service import obter_estatisticas
+from ..library.candidates import provenance_line
 from ..library.queries import LibraryData, image_available, load_library
 from ..production.queue_sources import SOURCE_LABELS
 from ..publicacao.service import BRASILIA
@@ -36,8 +38,9 @@ OPEN_LABELS = {
     "fila": "Fila do Flow",
     "laboratorio": "Laboratório · Acervo",
     "biblioteca": "Biblioteca · Itens de teste",
+    "personagens": "Personagens novos",
 }
-SOURCE_ORDER = ("influencer", "esteira", "publicacao", "agenda", "trocar_pessoa", "fila_flow", "laboratorio", "arquivo_teste")
+SOURCE_ORDER = ("influencer", "personagens_novos", "esteira", "publicacao", "agenda", "trocar_pessoa", "fila_flow", "laboratorio", "arquivo_teste")
 # Fonte da ficha → (tipo de decisão na Biblioteca, palavra do título).
 SOURCE_SUBJECTS = {
     "identidade": ("library_entity", "Cadastro"),
@@ -369,6 +372,12 @@ def pending(
                     row["project_id"], since=row["created_at"], requested_by=row["requested_by"],
                     detail=row["reason"] + " Arquivar é reversível; nada será apagado.",
                     action=PendingAction(kind="arquivo_teste", subject_id=row["id"], revision=row["expected_revision"]))
+        for row in conn.execute("SELECT * FROM library_candidates WHERE state = 'pending' ORDER BY created_at, id"):
+            views = len(json.loads(row["views_json"]))
+            box.add("personagens_novos", row["id"], f"{KIND_LABELS[EntityKind(row['kind'])]} novo: {row['name']}",
+                    "pessoa", "personagens", row["suggested_project_id"], since=row["created_at"],
+                    requested_by=_who(row["submitted_by"], row["submitted_kind"]),
+                    detail=f"{provenance_line(row)}. {views} vistas, estilo {row['style']}. Aprovar, recusar ou pedir variação em Personagens novos.")  # fmt: skip
         decided = _decided_today(conn, box.projects, moment)
     _laboratorio(box, settings.laboratory_db_path, notes)
     order = {name: i for i, name in enumerate(SOURCE_ORDER)}

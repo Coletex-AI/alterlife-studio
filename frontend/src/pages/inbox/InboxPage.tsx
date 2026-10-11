@@ -33,6 +33,7 @@ function target(item: PendingItem): string {
     case "fila": return paths.queue(id);
     case "laboratorio": return paths.laboratory({ subview: "acervo" });
     case "biblioteca": return paths.library(id);
+    case "personagens": return paths.candidates;
   }
 }
 

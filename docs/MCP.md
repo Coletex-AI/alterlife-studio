@@ -72,6 +72,22 @@ traços marcantes), notas (“Papel sugerido: …”) e a aparência “Roupa da
 aprovada. O atendente só descreve o que a imagem mostra, recusa descrição de menor, não troca o que Coletex escreveu
 depois do pedido (só completa os vazios) e nunca aprova; aprovar continua no passo Conferir do item.
 
+**Personagens novos (G01).** Candidatos de personagem, cenário ou objeto feitos no Colab ou no Gemini (imagem de
+referência + prompt) entram por `POST /api/candidatos` com o pacote JSON (até 96 MB), sem comando manual; a página
+**Personagens novos** (topo) também aceita arrastar o arquivo. Agente envia com o cabeçalho `X-Alterlife-Agente`;
+aprovar, recusar e pedir variação são só da pessoa (`candidate_human_required` para agente). Formato
+`dramatika.candidatos/1` = o do C06 (`c06.library-candidate/1`, aceito como está: origem Colab, personagem) mais, no
+`candidate`: `origem` (`colab`|`gemini`), `tipo` (personagem|cenário|objeto), `estilo` (texto livre), `modelo`/`model`,
+`lora`, `seed` (obrigatória no Colab, também por vista), `prompt`, `licenca`/`license` (obrigatória, uma linha),
+`referencia` (`{arquivo, descricao, sha256}`; `arquivo` dentro de `files`), `nome`, `identidade`, `projeto_id`
+(sugestão), `variacao_de` e `vistas`/`views` (`{vista, arquivo, sha256?, seed?, prompt?}`: frente, tres-quartos,
+perfil, costas, corpo-inteiro, close, `expressao-<nome>`…). Vários candidatos: `candidates: [...]`. `files` traz as
+imagens em base64 (PNG/JPEG/WebP; SHA-256 conferido quando informado). Reenvio igual não duplica. Pendentes aparecem
+em Para aprovar. Aprovar escolhe o projeto e cria o item com as vistas como imagens, item e imagens **aprovados**
+(base para os prompts e a Fila do Flow), com a proveniência e a licença do modelo nas notas e na origem de cada imagem.
+Pedir variação cria o pedido `candidate_variation` (alvo = id do candidato, com o comentário); o agente envia o pacote
+novo com `variacao_de` e conclui com `result_ref` = id do candidato novo.
+
 ## Ferramentas
 
 | Ferramenta | Faz | Grava? |
