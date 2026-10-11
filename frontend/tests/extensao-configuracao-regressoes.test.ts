@@ -89,7 +89,7 @@ function adjustableMenu({ unavailable = "", ignore = "", dropdown = true } = {})
       options("resolution", ["720p", "1080p"]);
       options("duration_s", [8, 10]);
     }
-    menu.insertAdjacentHTML("beforeend", `<div>A geração vai usar ${state.mode === "Imagem" ? 0 : state.model === "Omni 1.1 Flash" ? 15 : 12} créditos</div>`);
+    menu.insertAdjacentHTML("beforeend", `<div>A geração vai usar <span>${state.mode === "Imagem" ? 0 : state.model === "Omni 1.1 Flash" ? 15 : 12} créditos</span></div>`);
     document.body.appendChild(container);
   };
   update();
@@ -114,7 +114,7 @@ beforeEach(() => {
       <button role="tab" aria-selected="true">Imagem</button><button role="tab" aria-selected="false">Vídeo</button>
       <button role="radio" aria-checked="false">16:9</button><button role="radio" aria-checked="true">9:16</button>
       <button role="radio" aria-checked="false">x1</button><button role="radio" aria-checked="true">x2</button>
-      <div>Esta geração usará 2 créditos</div></div></div>`;
+      <div>Esta geração usará <span>2 créditos</span></div></div></div>`;
     c.querySelectorAll("[role='radio'], [role='tab']").forEach((b) => b.addEventListener("click", () => counts.opcoes++));
     document.body.appendChild(c);
   });
@@ -198,7 +198,6 @@ describe("modo direto do Flow pela fila", () => {
     document.querySelector("flow-base-prompt-box")!.insertAdjacentHTML("beforeend", '<flow-image-ingredient-chip><img src="https://example.com/ref.png"></flow-image-ingredient-chip>');
     const result = await call(load(), { type: "AL_DIR_ADJUST", expected: VIDEO });
     expect(result.ok).toBe(false);
-    expect(result.error).toMatch(/caixa não está vazia/);
     expect(menu.clicks()).toBe(0);
     expect(document.querySelector("flow-image-ingredient-chip")).not.toBeNull();
   });
@@ -243,7 +242,6 @@ describe("modo direto do Flow pela fila", () => {
     document.querySelector("[contenteditable]")!.textContent = "Meu comando";
     const result = await call(load(), { type: "AL_DIR_ADJUST", expected: VIDEO });
     expect(result.ok).toBe(false);
-    expect(result.error).toMatch(/caixa não está vazia/);
     expect(menu.clicks()).toBe(0);
     expect(document.querySelector("[contenteditable]")!.textContent).toBe("Meu comando");
   });

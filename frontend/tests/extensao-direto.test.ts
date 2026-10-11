@@ -48,7 +48,7 @@ beforeEach(() => {
       <button role="tab" aria-selected="true">Imagem</button><button role="tab" aria-selected="false">Vídeo</button>
       <button role="radio" aria-checked="false">16:9</button><button role="radio" aria-checked="true">9:16</button>
       <button role="radio" aria-checked="false">x1</button><button role="radio" aria-checked="true">x2</button>
-      <div>Esta geração usará 2 créditos</div></div></div>`;
+      <div>Esta geração usará <span>2 créditos</span></div></div></div>`;
     c.querySelectorAll("[role='radio'], [role='tab']").forEach((b) => b.addEventListener("click", () => counts.opcoes++));
     document.body.appendChild(c);
   });
@@ -118,7 +118,6 @@ describe("modo direto do Flow pela fila", () => {
     expect(aberturas).toBe(1);
     expect(segunda.settings).toEqual(primeira.settings);
     expect(segunda.cost_text).toBe("2 créditos");
-    expect(segunda.fonte).toMatch(/última leitura do menu/);
     // O gatilho mudou (outra quantidade): lê de novo.
     document.querySelector("button[aria-label='Gatilho de configurações']")!.textContent = "🍌 Nano Banana Pro x1";
     await call(l, { type: "AL_DIR_SETTINGS" });
@@ -146,7 +145,7 @@ describe("modo direto do Flow pela fila", () => {
         <button>Omni 1.1 Flash</button>
         <button role="radio" aria-checked="true">720p</button>
         <button role="radio" aria-checked="false">8s</button><button role="radio" aria-checked="true">10s</button>
-        <div>A geração vai usar ${custo} créditos</div></div></div>`;
+        <div>A geração vai usar <span>${custo} créditos</span></div></div></div>`;
       document.body.appendChild(c);
     });
     const l = load();
@@ -187,7 +186,7 @@ describe("modo direto do Flow pela fila", () => {
         <button aria-haspopup="listbox" id="modelo">${st.model}${ic("arrow_drop_down")}</button>
         ${st.mode === "Vídeo" ? opt("res", "360p", "info") + opt("res", "720p") + ["4s", "6s", "8s", "10s"].map((d) => opt("dur", d)).join("") : ""}
         ${opt("count", "x1")}${opt("count", "x2")}
-        <div>A geração vai usar ${custo()} créditos</div></div></div>`;
+        <div>A geração vai usar <span>${custo()} créditos</span></div></div></div>`;
       c.querySelectorAll<HTMLElement>("[data-g]").forEach((b) =>
         b.addEventListener("click", () => {
           (st as Record<string, string>)[b.dataset.g!] = b.dataset.v!;

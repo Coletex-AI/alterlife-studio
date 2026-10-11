@@ -1,5 +1,24 @@
 # STATUS — AlterLife Studio
 
+## INT7 — tela real Flow .34 + importar por link vTower — 10/10/2026 (ramo de integração; main não avançada)
+
+- `claude/integracao-1010e`, base `06ef7a9`: F2-37 r2 `5f838d5`, depois T40 r1 `f8a0819`; merges sem conflito textual.
+- Banco permanece **v44**, sem migração, tabela/coluna nova ou alteração dos locks/dependências.
+- Extensão AlterLife Flow **1.5.3.34**; Colar link usa o vTower/cookies dele e o corte 9:16 cria cópia sem apagar o original.
+- Correção de contrato nos dois testes frontend do modo direto: custo no nó filho `N créditos`, como a leitura .34;
+  removidas asserções de redação incidental da recusa/cache, mantidas as de preservação e ausência de envio.
+- Ensaio em cópia nova do banco real (`mode=ro` na origem), 8797/8796: PARTE1/backup v44 e PARTE2 **29/29**.
+  Sem alteração de linhas, arquivos, workspaces/APIs ou backups automáticos; Jonny presente nas duas instâncias.
+  Rota de importar por link registrada pelo OpenAPI; nenhuma importação externa executada.
+- **54/54** testes Node Flow; smoke HTTP/worker/FFmpeg + JSDOM passou (13 s, 10+3, áudio, emenda em 10 s, candidato;
+  recusa sem retry). TikTok no Edge headless passou, sem erro de página e sem clique de publicação pela extensão.
+- `npm run check` executado uma vez: typecheck passou, testes apontaram 10 falhas nos dois fixtures antigos.
+  Após ajuste apenas dos fixtures, **48/48** testes desses dois arquivos passaram; build isolado passou.
+  Os demais 56 arquivos / 475 testes já tinham passado no check original; suíte completa não foi repetida.
+- Guia: `entrega-claude/INTEGRAR-7-RODADA-QUANDO-COLETEX-VOLTAR.md`; evidências em
+  `entrega-claude/frentes/codex-pesquisa/resultados/INT7/` e `pesquisa/integracao-1010e/ensaio/`.
+- A aplicação real e o carregamento .34 no navegador de Coletex continuam pendentes da execução acompanhada do guia.
+
 ## F2-37 — Retomada 2: edição Omni ajustada às inspeções Edge (.34; em revisão, não integrado)
 
 - Base **06ef7a9 / banco v44**, INT6 aplicada segundo Coletex; novo ramo `codex/flow-omni-tela-real`,
