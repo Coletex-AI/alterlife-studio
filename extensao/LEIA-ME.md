@@ -290,14 +290,15 @@ e a cópia intacta do original fica em `original/`, conferida por hash.
 3. Clique em **Carregar sem compactação** (Edge: **Carregar descompactada**) e escolha a pasta
    `...\alterlife-studio\extensao\alterlife-flow` (a que o script mostrou).
 4. Se a ELTON FLOW original estiver instalada, **desative-a** enquanto usa a fila: as duas agem na mesma página do Flow.
-5. Abra o estúdio (`scripts\start.ps1`) e vá em **Produção → Imagens automáticas no Flow**.
+5. Abra o estúdio e vá em **Flow** no menu superior (`#/flow`), fora de qualquer projeto.
 6. Clique no ícone da AlterLife Flow para abrir o painel lateral e clique em **Conectar ao Estúdio** (o endereço
    padrão é `http://127.0.0.1:8742`; para mudar, abra **Configurações manuais**). O painel mostra um **código de
    conferência** de 4 letras e o **ID desta extensão**.
-7. No estúdio aparece "Uma extensão pediu vínculo com o estúdio", com o mesmo código e o ID da extensão. Confira os
-   dois (o ID também aparece em `chrome://extensions`) e clique em **Autorizar esta extensão**. Se não foi você que
-   pediu, ou o código não bate, clique em **Recusar**. Nada se vincula sem esse clique.
-   Outra forma: **Vincular extensão** no estúdio mostra um código de uso único; digite-o no painel em
+7. O pedido aparece sozinho na página **Flow** e na faixa superior de qualquer página, com o mesmo código.
+   Confira o código (e o ID da extensão no quadro, também disponível em `chrome://extensions`).
+   Clique em **Autorizar** na faixa ou **Autorizar esta extensão** no quadro. Se não foi você que pediu,
+   clique em **Recusar** na página Flow. Nada se vincula sem esse clique.
+   Outra forma: **Vincular por código** na página Flow mostra um código de uso único; digite-o no painel em
    **Configurações manuais → Vincular com código**.
 8. Abra **um** projeto do Flow (`flow.google.com/project/...`; o endereço antigo `labs.google/fx/tools/flow/project/...` também é aceito) na sua conta. Se a aba já estava aberta antes
    de instalar, recarregue-a (F5).
@@ -451,7 +452,7 @@ desligado** (não a conversa do Agente). A versão anterior (modo Agente, `agent
   não confere com a fila, ela escolhe no menu o que a fila pede e lê de novo. Mudar o menu não gasta; nunca salva;
 - deixe a caixa vazia (sem texto nem anexos) e sem geração em andamento na grade.
 
-**No estúdio, página “Fila do Flow” do projeto** (ou “Gerar no Flow” no cartão do pacote, na Biblioteca, ou no item do elenco, na tela da cena; o indicador no topo também leva lá):
+**No estúdio, página “Fila do Flow” do projeto** (ou “Gerar no Flow” no cartão do pacote, na Biblioteca, ou no item do elenco, na tela da cena; o selo do topo abre a página global **Flow**, com links para as filas):
 1. Escolha o pacote e os itens.
 2. Informe o esperado (modelo, formato, quantidade) e os envios por item.
 3. **Criar fila** (não envia).

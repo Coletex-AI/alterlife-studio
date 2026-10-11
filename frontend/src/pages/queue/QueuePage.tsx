@@ -9,7 +9,7 @@ import { FlowConnection } from "../../components/FlowConnection";
 import { FlowTurnPanel } from "../../components/FlowTurnPanel";
 import { ProjectCrumbs, ProjectNav } from "../../components/ProjectNav";
 import { Callout } from "../../components/ui";
-import { queueOpen, useFlowStatus } from "../../lib/useFlowStatus";
+import { queueOpen, type FlowStatus } from "../../lib/useFlowStatus";
 import { formatDateTime } from "../../lib/time";
 import { useResource } from "../../lib/useResource";
 import { isAuthoredProject } from "../../lib/nextStep";
@@ -28,7 +28,7 @@ function PastRun({ run }: { run: AssetRunView }) {
   );
 }
 
-export function QueuePage({ projectId, packId, itemCodes }: { projectId: string; packId?: string; itemCodes?: string[] }) {
+export function QueuePage({ projectId, packId, itemCodes, status }: { projectId: string; packId?: string; itemCodes?: string[]; status: FlowStatus }) {
   const [version, setVersion] = useState(0);
   const workspace = useResource(() => api.getProject(projectId), `${projectId}:fila`);
   const exports = useResource(() => api.listAssetExports(projectId), `${projectId}:fila-pacotes:${version}`);
@@ -36,7 +36,6 @@ export function QueuePage({ projectId, packId, itemCodes }: { projectId: string;
   const results = useResource(() => api.listResults(projectId), `${projectId}:fila-resultados:${version}`);
   const capabilities = useResource(() => api.flowCapabilities(), "flow-capabilities");
   const runs = useResource(() => api.assetQueueList(projectId), `${projectId}:fila-historico:${version}`);
-  const status = useFlowStatus(projectId);
   // Cenas com quadro inicial aprovado: em Frames, só elas vão ao vídeo.
   const framesReady = useMemo(
     () => new Set((results.data ?? []).filter((r) => r.frame === "inicio" && r.status === "approved" && r.block_id).map((r) => r.block_id as string)),

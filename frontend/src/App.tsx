@@ -1,7 +1,10 @@
-import { ChevronDown, FlaskConical, FolderOpen, Inbox, Megaphone, Monitor, Moon, Plus, Settings, Sun, UserRound, type LucideIcon } from "lucide-react";
+import { ChevronDown, FlaskConical, FolderOpen, Inbox, Link2, Megaphone, Monitor, Moon, Plus, Settings, Sun, UserRound, type LucideIcon } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ConfirmProvider, ToastProvider } from "./components/feedback";
 import { FlowStatusIndicator } from "./components/FlowStatus";
+import { FlowAuthorizationBanner } from "./components/FlowAuthorizationBanner";
+import { useFlowStatus } from "./lib/useFlowStatus";
+import { FlowPage } from "./pages/FlowPage";
 import { cx } from "./components/ui";
 import { useTheme, type ThemeChoice } from "./lib/theme";
 import { AnalysisPage } from "./pages/analysis/AnalysisPage";
@@ -97,6 +100,8 @@ function CreateMenu() {
 function Shell() {
   const [route, setRoute] = useState<Route>(() => parseHash(window.location.hash));
   const { navigate } = useNavigation();
+  const projectId = route.page === "project" ? route.projectId : null;
+  const flow = useFlowStatus(projectId);
 
   useEffect(() => {
     const onHash = () => setRoute(parseHash(window.location.hash));
@@ -109,6 +114,7 @@ function Shell() {
       projects: "Séries",
       new: "Novo projeto",
       environment: "Ajustes",
+      flow: "Flow",
       laboratory: "Laboratório",
       publication: "Publicação",
       influencers: "Influencers",
@@ -155,13 +161,17 @@ function Shell() {
             <Megaphone aria-hidden="true" size={16} strokeWidth={2} />
             Publicação
           </NavLink>
+          <NavLink to={paths.flow} className="topnav__link" current={route.page === "flow"}>
+            <Link2 aria-hidden="true" size={16} strokeWidth={2} />
+            Flow
+          </NavLink>
           <NavLink to={paths.laboratory()} className="topnav__link" current={route.page === "laboratory"}>
             <FlaskConical aria-hidden="true" size={16} strokeWidth={2} />
             Laboratório
           </NavLink>
         </nav>
         <div className="topbar__end">
-          <FlowStatusIndicator projectId={route.page === "project" ? route.projectId : null} />
+          <FlowStatusIndicator projectId={projectId} status={flow} />
           <CreateMenu />
           <NavLink to={paths.environment} className="topnav__link" current={route.page === "environment"}>
             <Settings aria-hidden="true" size={16} strokeWidth={2} />
@@ -170,6 +180,7 @@ function Shell() {
           <ThemeToggle />
         </div>
       </header>
+      <FlowAuthorizationBanner bridge={flow.bridge} onChanged={() => void flow.reload()} />
       <div id="conteudo" className="app-content" tabIndex={-1}>
         {route.page === "project" ? (
           route.area === "biblioteca" ? (
@@ -197,6 +208,7 @@ function Shell() {
             <QueuePage
               key={`${route.projectId}:${route.packId ?? ""}:${(route.itemCodes ?? []).join(",")}`}
               projectId={route.projectId}
+              status={flow}
               packId={route.packId}
               itemCodes={route.itemCodes}
             />
@@ -218,6 +230,8 @@ function Shell() {
           />
         ) : route.page === "environment" ? (
           <Environment />
+        ) : route.page === "flow" ? (
+          <FlowPage bridge={flow.bridge} onChanged={() => void flow.reload()} />
         ) : route.page === "laboratory" ? (
           <LaboratoryPage
             key={`${route.refCode ?? ""}:${route.mechanismName ?? ""}:${route.ideaId ?? ""}:${route.subview ?? ""}`}

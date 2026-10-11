@@ -1,5 +1,4 @@
-// Conexão com o Flow (página da fila): a extensão vinculada (online, versão, último sinal, projeto do Flow aberto),
-// pedidos de vínculo para autorizar e o vínculo por código. As mesmas ações da Produção, num lugar só da fila.
+// Conexão compartilhada pela página global Flow e pela fila do projeto.
 import { Link2, Unlink } from "lucide-react";
 import { useState } from "react";
 import { api, errorMessage } from "../api/client";
@@ -63,7 +62,7 @@ export function FlowConnection({ bridge, onChanged }: { bridge: BridgeStatus | n
         </ul>
       )}
       {(bridge?.requests ?? []).map((pedido) => (
-        <Callout key={pedido.id} tone="warning" title="Uma extensão pediu vínculo com o estúdio" testId="flow-connection-request">
+        <Callout key={pedido.id} tone="warning" title="A extensão do Flow pede autorização" role="alert" testId="flow-connection-request">
           <p>
             Só autorize se foi você que clicou em <strong>Conectar ao Estúdio</strong> no painel da AlterLife Flow e se o painel mostra o código{" "}
             <strong className="mono queue-code">{pedido.check_code}</strong>.

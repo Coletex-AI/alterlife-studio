@@ -55,6 +55,7 @@ import type {
   ReviewerIdentity,
   AssetExportView,
   FlowTurnOverview,
+  FlowDashboard,
   AssetImportResult,
   AssetPromptsView,
   CriteriaBody,
@@ -738,6 +739,7 @@ export const api = {
   ) => request<AssetRunView>("POST", `/api/filas-pacote/${enc(runId)}/acao`, data),
   /** Vez global do Flow (todos os projetos): a fila ativa agora e as que aguardam. */
   flowTurn: () => request<FlowTurnOverview>("GET", "/api/flow-vez"),
+  flowDashboard: () => request<FlowDashboard>("GET", "/api/flow-painel"),
   assetQueueItemAction: (
     runId: string,
     itemId: string,

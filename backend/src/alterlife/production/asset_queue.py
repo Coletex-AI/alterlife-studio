@@ -71,6 +71,8 @@ from ..domain.asset_queue import (
     AssetRunView,
     AssetTurnOutcome,
     AssetTurnView,
+    FlowDashboard,
+    FlowDashboardEntry,
     FlowSettings,
     FlowTurnEntry,
     FlowTurnOverview,
@@ -738,6 +740,33 @@ def turn_overview(db: Database) -> FlowTurnOverview:
             active=_turn_entry(conn, holder, None) if holder is not None else None, active_note=note,
             waiting=[_turn_entry(conn, r, n) for n, r in enumerate(_waiting_runs(conn), start=1)],
         )  # fmt: skip
+
+
+def flow_dashboard(db: Database) -> FlowDashboard:
+    """Painel global somente leitura: inclui prontas/pausadas, fora da vez global."""
+    with db.read() as conn:
+        positions = {run["id"]: n for n, run in enumerate(_waiting_runs(conn), start=1)}
+        runs = conn.execute(
+            "SELECT * FROM asset_runs WHERE status IN ('ready', 'queued', 'turn', 'running', 'paused') "
+            "ORDER BY CASE status WHEN 'running' THEN 0 WHEN 'turn' THEN 1 WHEN 'queued' THEN 2 "
+            "WHEN 'paused' THEN 3 ELSE 4 END, turn_requested_at, created_at, id"
+        ).fetchall()
+        queues = [
+            FlowDashboardEntry(**_turn_entry(conn, run, positions.get(run["id"])).model_dump(),
+                               pause_reason=_human_wait(run) or run["pause_reason"])
+            for run in runs
+        ]
+        accounts = conn.execute(
+            "WITH observations(account) AS ("
+            "SELECT json_extract(status_json, '$.conta_flow') FROM bridge_links UNION ALL "
+            "SELECT json_extract(turn_json, '$.conta_flow') FROM asset_runs UNION ALL "
+            "SELECT json_extract(settings_seen_json, '$.conta_flow') FROM asset_attempts UNION ALL "
+            "SELECT json_extract(recovery_json, '$.conta_flow') FROM asset_run_items"
+            ") SELECT DISTINCT json_extract(account, '$.indice') AS indice, "
+            "json_extract(account, '$.email_mascarado') AS email_mascarado FROM observations "
+            "WHERE json_extract(account, '$.indice') IS NOT NULL ORDER BY indice, email_mascarado"
+        ).fetchall()
+        return FlowDashboard(queues=queues, accounts=[dict(row) for row in accounts])
 
 
 # ------------------------------------------------------------------ ações da pessoa

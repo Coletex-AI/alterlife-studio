@@ -2402,6 +2402,12 @@ export interface FlowTurnOverview {
   waiting: FlowTurnEntry[];
 }
 
+/** Painel global: inclui filas prontas/pausadas e contas de todo o histórico. */
+export interface FlowDashboard {
+  queues: (FlowTurnEntry & { pause_reason: string | null })[];
+  accounts: FlowAccount[];
+}
+
 /** Inspeção da tela do Flow (só leitura) recebida da extensão e gravada em arquivo. */
 export interface FlowInspection {
   id: string;

@@ -14,6 +14,7 @@ export type Route =
   | { page: "projects" }
   | { page: "new"; targetProjectId?: string; packageId?: string }
   | { page: "environment" }
+  | { page: "flow" }
   | { page: "publication"; projectId?: string }
   | { page: "inbox" }
   /** Área Influencers (T40): a lista, o criador guiado e o “Novo vídeo” em 3 passos. */
@@ -56,6 +57,7 @@ function uuid(value: string | null | undefined): string | undefined {
 
 export function parseHash(hash: string): Route {
   if (hash === "#/" || hash === "#/series") return { page: "projects" };
+  if (hash === "#/flow") return { page: "flow" };
   const studio = new RegExp(`^#/projeto/(${UUID})(?:\\?(.*))?$`).exec(hash);
   if (studio?.[1]) {
     const params = new URLSearchParams(studio[2] ?? "");
@@ -163,6 +165,7 @@ export const paths = {
   projects: "#/",
   series: "#/series",
   environment: "#/ambiente",
+  flow: "#/flow",
   /** Para aprovar: o que espera decisão em todos os projetos (só leitura; “Abrir” leva à tela de cada decisão). */
   inbox: "#/para-aprovar",
   publication: (id?: string) => `#/publicacao${id ? `?projeto=${id}` : ""}`,

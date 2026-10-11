@@ -23,6 +23,25 @@ TVideo, vTower e extensão), veja primeiro [`INSTALACAO.md`](INSTALACAO.md).
 > Nenhum download real nem transcrição real foi feito daqui; os reais foram feitos por você.
 > Roteiro de validação: [STATUS](STATUS.md#roteiro-de-validação-no-windows-etapa-3).
 
+## Flow: conexão fora de projeto (U04)
+
+- Abra **Flow** no menu superior (`#/flow`). O selo **Flow conectado/desconectado** também abre essa página,
+  mesmo dentro de um projeto; a fila de cada projeto continua no seu endereço próprio.
+- O quadro **Conexão com o Flow** mostra os vínculos, disponibilidade, versão, último sinal, conta e projeto aberto.
+  Um pedido novo aparece automaticamente, em até cerca de **5 segundos** com o servidor respondendo.
+- Em qualquer página aparece a faixa **A extensão do Flow pede autorização (código XXXX) → Autorizar**.
+  Confira o código com o painel da extensão e autorize ali mesmo. Na página Flow também há **Recusar**;
+  **Vincular por código** gera um código de uso único para as configurações manuais do painel.
+- As consultas automáticas são apenas **GET**: `/api/flow-ponte` no shell (compartilhado com o quadro da fila)
+  e `/api/flow-painel` enquanto a página Flow está aberta. Autorizar, recusar, desvincular e gerar código
+  continuam sendo ações explícitas. Nenhuma consulta inicia fila, gera mídia ou chama o Google Flow.
+- **Contas conhecidas** reúne observações dos vínculos e de todo o histórico das filas, sem o limite de vinte
+  filas recentes por projeto. Mostra só índice e email mascarado; não consulta login nem saldo do Google.
+- **Filas de todos os projetos** inclui em andamento, na vez, aguardando, pausadas e prontas, com posição de espera
+  e motivo da pausa quando disponíveis. Clique no projeto/pacote para abrir a fila dele.
+  A página não contém controles de iniciar/pausar filas.
+
+
 ## Séries e etapas do episódio (UX R3/R4)
 
 - A página inicial (`#/`, também `#/series`) reúne os projetos por série. A série e o número do episódio da ficha

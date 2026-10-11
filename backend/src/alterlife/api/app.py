@@ -107,6 +107,7 @@ from ..domain.asset_queue import (
     AssetRunAction,
     AssetRunCreate,
     AssetRunView,
+    FlowDashboard,
     FlowTurnOverview,
 )
 from ..domain.continuation import (
@@ -2983,6 +2984,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )  # fmt: skip
     def flow_turn() -> FlowTurnOverview:
         return asset_queue.turn_overview(db)
+
+    @app.get(
+        "/api/flow-painel", tags=["fila de pacotes"], response_model=FlowDashboard, operation_id="flow_dashboard",
+        summary="Todas as filas abertas e contas conhecidas do Flow, somente leitura",
+    )  # fmt: skip
+    def flow_dashboard() -> FlowDashboard:
+        return asset_queue.flow_dashboard(db)
 
     @app.post(
         "/api/filas-pacote/{run_id}/acao", tags=["fila de pacotes"], response_model=AssetRunView,
