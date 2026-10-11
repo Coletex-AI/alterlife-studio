@@ -638,8 +638,8 @@ export const api = {
     request<AdaptationRole>("POST", `/api/projects/${enc(projectId)}/adaptation/roles`, body),
   setGlossary: (projectId: string, entries: { original: string; replacement: string; note: string }[]) =>
     request<AdaptationView["glossary"]>("PUT", `/api/projects/${enc(projectId)}/adaptation/glossary`, { entries }),
-  libraryCatalog: (excludeProjectId: string) =>
-    request<CatalogItem[]>("GET", `/api/library/catalog?exclude=${enc(excludeProjectId)}`),
+  libraryCatalog: (excludeProjectId?: string) =>
+    request<CatalogItem[]>("GET", `/api/library/catalog${excludeProjectId ? `?exclude=${enc(excludeProjectId)}` : ""}`),
   runPipeline: (projectId: string, body: PipelineRunBody) =>
     request<PipelineRunResult>("POST", `/api/projects/${enc(projectId)}/pipeline/run`, body),
   pipelineRuns: (projectId: string) => request<PipelineRunEntry[]>("GET", `/api/projects/${enc(projectId)}/pipeline/runs`),
