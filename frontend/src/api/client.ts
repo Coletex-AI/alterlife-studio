@@ -3,7 +3,7 @@ import type { SwapConfig, SwapIntent, SwapOverview, SwapQuote, SwapRequest } fro
 import type { PendingDecisions } from "./caixa";
 import type { EpisodeTiming, TimingAverage } from "./timing";
 import type { AgentRequest } from "./agentRequests";
-import type { Candidate, CandidateSubmission } from "./candidates";
+import type { Candidate, CandidateSubmission, GeminiSheet, GeminiSheetCreate } from "./candidates";
 import type { RestartStarted, ServicesView } from "./servicos";
 import type {
   EstatisticasLaboratorio,
@@ -307,6 +307,12 @@ export const api = {
   rejectCandidate: (id: string, reason: string) => request<Candidate>("POST", `/api/candidatos/${enc(id)}/recusar`, { reason }),
   requestCandidateVariation: (id: string, comment: string) =>
     request<Candidate>("POST", `/api/candidatos/${enc(id)}/variacao`, { comment }),
+  // X01: fila do Gemini web (a extensão gera uma imagem por vez no gemini.google.com).
+  geminiSheets: () => request<{ sheets: GeminiSheet[]; pause_seconds: number }>("GET", "/api/gemini-web/fichas"),
+  createGeminiSheet: (body: GeminiSheetCreate) => request<GeminiSheet>("POST", "/api/gemini-web/fichas", body),
+  cancelGeminiSheet: (id: string) => request<GeminiSheet>("POST", `/api/gemini-web/fichas/${enc(id)}/cancelar`),
+  geminiVariation: (candidate_id: string, comment: string) =>
+    request<GeminiSheet>("POST", "/api/gemini-web/variacoes", { candidate_id, comment }),
   personaPackage: (entityId: string, objectIds: string[] = []) => {
     const query = new URLSearchParams(objectIds.map((id) => ["object_id", id]));
     return request<Blob>("GET", `/api/library/entities/${enc(entityId)}/persona?${query.toString()}`, undefined, undefined, "blob");

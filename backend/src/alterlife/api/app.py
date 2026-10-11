@@ -55,6 +55,7 @@ from ..publicacao.api import register_publication_routes
 from ..caixa.api import register_inbox_routes
 from ..library.test_archive import register_routes as register_test_archive_routes
 from ..library import candidates as library_candidates
+from ..library import gemini_web
 from ..direction import service as direction
 from ..direction.jobs import VoiceHandlers
 from ..authored import script as authored_script
@@ -370,6 +371,7 @@ _BRIDGE_PREFIX = "/api/ponte/"
 _BRIDGE_FILE_PATH = re.compile(r"^/api/ponte/tentativas/[^/]+/arquivos$")
 _BRIDGE_CAPTURE_PATH = re.compile(r"^/api/ponte/inspecoes/[^/]+/captura$")
 _BRIDGE_ASSET_FILE_PATH = re.compile(r"^/api/ponte/pacotes/tentativas/[^/]+/arquivos$")
+_BRIDGE_GEMINI_RESULT_PATH = re.compile(r"^/api/ponte/gemini/pedidos/[^/]+/resultado$")
 _VOICE_UPLOAD_PATH = re.compile(r"^/api/projects/[^/]+/direction-notes/voice$")
 _MOTION_UPLOAD_PATH = re.compile(r"^/api/projects/[^/]+/influencer-motions$")
 _TRACK_UPLOAD_PATH = re.compile(r"^/api/projects/[^/]+/editing/tracks$")
@@ -618,6 +620,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 limit = MAX_PERSONA_PACKAGE_BYTES
             elif request.url.path.endswith("/voice-conversation"):
                 limit = MAX_AUDIO_BYTES
+            elif request.url.path == gemini_web.SHEETS_PATH:
+                limit = gemini_web.MAX_SHEET_BODY_BYTES
+            elif _BRIDGE_GEMINI_RESULT_PATH.match(request.url.path):
+                limit = gemini_web.MAX_IMAGE_BYTES + 64 * 1024
             elif request.url.path == library_candidates.PATH:
                 limit = library_candidates.MAX_PACKAGE_BYTES
             else:
@@ -3073,6 +3079,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             active = conn.execute(
                 "SELECT 1 FROM asset_runs WHERE status IN ('turn', 'running') "
                 "UNION ALL SELECT 1 FROM flow_runs WHERE status = 'running' "
+                "UNION ALL SELECT 1 FROM gemini_web_requests WHERE state = 'sending' "
                 "UNION ALL SELECT 1 FROM asset_attempts WHERE state IN "
                 "('sending', 'sent', 'generating', 'retrieving', 'importing') "
                 "UNION ALL SELECT 1 FROM flow_attempts WHERE state IN "
@@ -3081,6 +3088,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return JSONResponse(
             {"version": version, "fila_ativa": active is not None}, headers={"Cache-Control": "no-store"}
         )
+
+    gemini_web.register_routes(app, settings, db, linked)
 
     @app.post(
         "/api/ponte/vincular", tags=["ponte da extensão"], response_model=PairResult, status_code=201,

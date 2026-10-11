@@ -47,7 +47,7 @@
   }
 
   function trabalhoLocalAtivo() {
-    return estado.ocupado || $("inspecionar").disabled || $("ler-configuracoes").disabled;
+    return estado.ocupado || $("inspecionar").disabled || $("ler-configuracoes").disabled || $("inspecionar-gemini").disabled;
   }
 
   function agendarAtualizacao() {
@@ -677,6 +677,12 @@
       const flow = await abaDoFlow();
       atualizarFlowBadge(flow);
       await batimento(flow);
+      // Gemini Imagens (X01): um pedido por vez, sem depender do Flow. Estúdio sem a rota (404): segue só o Flow.
+      const pedidoGemini = await chamar("/api/ponte/gemini/proxima", { json: {} }).catch((e) => {
+        if (e.status === 404) return { action: "wait" };
+        throw e;
+      });
+      if (pedidoGemini.action === "send") return await gemini.executar(pedidoGemini.task);
       if (flow.erro) {
         situacao("Esperando o Flow: " + flow.erro, "aviso");
         return;
@@ -1375,7 +1381,29 @@
     salvarContas();
   });
 
+  // Gemini Imagens (X01): mesma ordem de contas e chave “revezar” do Flow; esgotadas à parte.
+  const gemini = self.ALGemini.criarGemini({
+    chamar, registrar, contas, versao: VERSAO, espera, storage: chrome.storage.local, tabs: chrome.tabs, runtime: chrome.runtime,
+  });
+  $("inspecionar-gemini")?.addEventListener("click", async () => {
+    const el = $("gemini-situacao");
+    if (!estado.token) return void (el.textContent = "Conecte a extensão ao estúdio antes de inspecionar.");
+    if (trabalhoLocalAtivo() || atualizacao.recarregando) return void (el.textContent = "A extensão está trabalhando agora; inspecione quando terminar.");
+    $("inspecionar-gemini").disabled = true;
+    try {
+      const salvo = await gemini.inspecionar();
+      el.textContent = `Inspeção do Gemini salva no Estúdio: ${salvo.report_file}. Nada foi clicado nem enviado.`;
+      registrar(el.textContent, "ok");
+    } catch (e) {
+      el.textContent = "Inspeção do Gemini: " + e.message;
+      registrar(el.textContent, "erro");
+    } finally {
+      $("inspecionar-gemini").disabled = false;
+    }
+  });
+
   carregarContas();
+  gemini.carregar();
   restaurarAtualizacao().then(carregarVinculo).catch((e) => {
     atualizacao.bloqueada = true;
     avisoAtualizacao("Não consegui ler o aviso de atualização: " + e.message, "erro");

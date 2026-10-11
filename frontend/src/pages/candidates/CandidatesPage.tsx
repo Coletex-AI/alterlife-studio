@@ -1,8 +1,8 @@
 // Personagens novos (G01): candidatos do Colab e do Gemini (imagem de referência + prompt) para a pessoa decidir.
 // Aprovar cria o item na Biblioteca do projeto escolhido, com as vistas como imagens, tudo já aprovado (base para o
 // Flow). Recusar e pedir variação também são só da pessoa; agentes apenas enviam pacotes.
-import { Check, FileJson, GitCompare, RefreshCw, Sparkles, Upload, Wand2, X } from "lucide-react";
-import { useMemo, useRef, useState, type DragEvent } from "react";
+import { Check, FileJson, GitCompare, ImagePlus, RefreshCw, Sparkles, Upload, Wand2, X } from "lucide-react";
+import { useCallback, useMemo, useRef, useState, type DragEvent } from "react";
 import { api, errorMessage } from "../../api/client";
 import type { Candidate, CandidateKind, CandidateOrigin, CandidateState } from "../../api/candidates";
 import { antigravityFolder } from "../../api/candidates";
@@ -11,6 +11,7 @@ import { Button, Callout, EmptyState, cx } from "../../components/ui";
 import { formatDateTime } from "../../lib/time";
 import { useResource } from "../../lib/useResource";
 import { NavLink, paths } from "../../navigation";
+import { GeminiSheetForm, GeminiSheetQueue } from "./GeminiSheets";
 
 const STATES: { id: CandidateState; label: string }[] = [
   { id: "pending", label: "Para decidir" },
@@ -28,6 +29,7 @@ const ORIGINS: { id: CandidateOrigin | "todas"; label: string }[] = [
   { id: "todas", label: "Todas" },
   { id: "colab", label: "Colab" },
   { id: "gemini", label: "Gemini" },
+  { id: "gemini-web", label: "Gemini web" },
 ];
 const MAX_COMPARE = 4;
 
@@ -47,6 +49,10 @@ export function CandidatesPage() {
   const [dragging, setDragging] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const folderInput = useRef<HTMLInputElement>(null);
+  const [geminiForm, setGeminiForm] = useState(false);
+  const [queueKey, setQueueKey] = useState(0);
+  const reloadCandidates = resource.reload;
+  const onSheetFinished = useCallback(() => void reloadCandidates(), [reloadCandidates]);
 
   const all = useMemo(() => resource.data?.candidates ?? [], [resource.data]);
   const styles = useMemo(() => [...new Set(all.map((c) => c.style))].sort((a, b) => a.localeCompare(b, "pt-BR")), [all]);
@@ -122,8 +128,14 @@ export function CandidatesPage() {
             Personagens, cenários e objetos criados no Colab ou no Gemini a partir de uma imagem de referência e um prompt. Aprove os que servem: viram item da Biblioteca, já aprovados como base para o Flow.
           </p>
         </div>
-        <Button icon={RefreshCw} disabled={resource.loading} onClick={() => void resource.reload()}>Atualizar</Button>
+        <div className="cand-head-actions">
+          <Button icon={ImagePlus} variant="primary" aria-expanded={geminiForm} onClick={() => setGeminiForm((v) => !v)}>Gerar ficha pelo Gemini</Button>
+          <Button icon={RefreshCw} disabled={resource.loading} onClick={() => { void resource.reload(); setQueueKey((k) => k + 1); }}>Atualizar</Button>
+        </div>
       </header>
+
+      {geminiForm && <GeminiSheetForm onCancel={() => setGeminiForm(false)} onDone={() => { setGeminiForm(false); setQueueKey((k) => k + 1); }} />}
+      <GeminiSheetQueue refreshKey={queueKey} onFinished={onSheetFinished} />
 
       <div className="cand-stats" role="group" aria-label="Situação">
         {STATES.map((s) => (
@@ -206,6 +218,11 @@ export function CandidatesPage() {
               onApprove={(projectId) => act(() => api.approveCandidate(c.id, projectId), "{nome} aprovado: já está na Biblioteca, pronto para o Flow.")}
               onReject={(reason) => act(() => api.rejectCandidate(c.id, reason), "{nome} recusado.")}
               onVariation={(comment) => act(() => api.requestCandidateVariation(c.id, comment), "Pedido de variação de {nome} enviado ao agente.")}
+              onGeminiVariation={(comment) => act(async () => {
+                await api.geminiVariation(c.id, comment);
+                setQueueKey((k) => k + 1);
+                return c;
+              }, "Variação de {nome} na fila do Gemini web: 8 vistas, uma por vez.")}
             />
           ))}
         </div>
@@ -215,7 +232,7 @@ export function CandidatesPage() {
 }
 
 function CandidateCard({
-  candidate: c, comparing, compareFull, onCompare, panel, onPanel, busy, projects, onApprove, onReject, onVariation,
+  candidate: c, comparing, compareFull, onCompare, panel, onPanel, busy, projects, onApprove, onReject, onVariation, onGeminiVariation,
 }: {
   candidate: Candidate;
   comparing: boolean;
@@ -228,6 +245,7 @@ function CandidateCard({
   onApprove: (projectId: string) => void;
   onReject: (reason: string) => void;
   onVariation: (comment: string) => void;
+  onGeminiVariation: (comment: string) => void;
 }) {
   const [projectId, setProjectId] = useState(c.suggested_project_id ?? "");
   const [text, setText] = useState("");
@@ -322,12 +340,13 @@ function CandidateCard({
       {panel === "variacao" && (
         <form className="cand-panel" onSubmit={(e) => { e.preventDefault(); if (text.trim()) onVariation(text.trim()); }}>
           <label>
-            O que mudar? (vai para o agente)
+            O que mudar?
             <textarea rows={2} maxLength={1000} required value={text} onChange={(e) => setText(e.target.value)} placeholder="Ex.: mesmo dino, olhos maiores e traço mais grosso" />
           </label>
           <div className="cand-panel__actions">
             <Button size="sm" variant="ghost" onClick={() => onPanel(null)}>Cancelar</Button>
-            <Button size="sm" variant="primary" type="submit" disabled={busy || !text.trim()}>Enviar pedido</Button>
+            <Button size="sm" variant="secondary" disabled={busy || !text.trim()} onClick={() => { if (text.trim()) onGeminiVariation(text.trim()); }}>Gerar pelo Gemini web</Button>
+            <Button size="sm" variant="primary" type="submit" disabled={busy || !text.trim()}>Enviar ao agente</Button>
           </div>
         </form>
       )}

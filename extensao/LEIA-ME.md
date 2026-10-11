@@ -3,7 +3,7 @@
 | Pasta | O que é |
 | --- | --- |
 | [`original/ELTON-FLOW-v1.5.3/`](original/ELTON-FLOW-v1.5.3/) | Cópia **intacta** da ELTON FLOW 1.5.3, de [Elton Machado](https://www.youtube.com/@eltonmachadoIA), como veio no pacote do usuário (`integracao-flow-1.5.3-para-claude.zip`). Os SHA-256 de cada arquivo estão em [`original/ELTON-FLOW-v1.5.3.sha256`](original/ELTON-FLOW-v1.5.3.sha256) e o `.gitattributes` guarda os bytes como estão. Não é a pasta "v2" do usuário (aquela é a versão 1.3.4). |
-| [`alterlife-flow/`](alterlife-flow/) | **AlterLife Flow 1.5.3-alterlife.36**: fila, recarga sozinha quando livre (F2-42), inspeção passiva, edição Omni na caixa normal e leitura automática de configurações/modelos sem selecionar opções nem enviar. |
+| [`alterlife-flow/`](alterlife-flow/) | **AlterLife Flow 1.5.3-alterlife.37**: fila, recarga sozinha quando livre (F2-42), inspeção passiva, edição Omni na caixa normal, leitura automática de configurações/modelos sem selecionar opções nem enviar e **Gemini Imagens** (X01: fichas pelo gemini.google.com, uma imagem por vez). |
 | [`dramatika-tiktok/`](dramatika-tiktok/) | **Assistente TikTok Studio 0.1.1**: extensão MV3 separada, para **Chrome e Edge**, para inspecionar e preencher o envio. Coletex faz o clique final. Não altera nem substitui a AlterLife Flow. |
 
 ## Recarregar automaticamente a AlterLife Flow — F2-42
@@ -139,6 +139,24 @@ sem input, a confirmação do arquivo escolhido é humana, não inferida dos MB 
   - o vínculo, o batimento e a inspeção funcionam.
 - **Não conferido:** o Flow real.
 
+
+### .37 — Gemini Imagens (X01)
+
+- Módulo novo na mesma extensão: `gemini.js` (content script de `gemini.google.com`) e `sidepanel/gemini.js`.
+  Host novo: `gemini.google.com` e `*.googleusercontent.com` (a imagem gerada só sai para a sessão do navegador).
+- O Estúdio monta a fila: **Personagens novos → Gerar ficha pelo Gemini** (descrição + referência → 8 vistas) ou
+  **Variação pelo Gemini** num candidato. A frente sai primeiro; as outras levam a imagem da frente anexada.
+- Com a escuta ligada, o painel pega **um pedido por vez** (`/api/ponte/gemini/proxima`), abre conversa nova em
+  `gemini.google.com/u/N/app` na aba do Gemini (cria uma em segundo plano se não houver), cola a referência no campo,
+  cola o prompt, confere o texto e envia com a entrada confiável (faixa de depuração, como no Flow). Espera a imagem
+  nova, baixa (tamanho cheio primeiro) e devolve os bytes com SHA-256, conta, tempo e modo. Estúdio confere hash e
+  dimensões; com as 8 vistas, o lote vira candidato de origem **gemini-web**. Ritmo: o Estúdio impõe **40 s**
+  entre pedidos. Limite de geração: o pedido volta à fila sem gastar tentativa e a próxima conta da ordem (0–4,
+  mesma chave “revezar” do Flow) assume. Erro: até 3 tentativas por vista; depois o lote para.
+- **Inspecionar a tela do Gemini (não envia)** lê campo, botões, modo, imagens das respostas e sinal de limite, e
+  salva em `pesquisa/inspecao-flow/` pelo contrato existente. Não clica nem digita.
+- **Não conferido no Gemini logado:** botão de enviar, onde a imagem aparece, download em tamanho cheio, texto do
+  limite e aceitação do anexo colado. A leitura headless sem login (11/10) só confirmou campo, menu de envio e seletor de modo.
 
 ### .35 — Trocar a pessoa pelo Omni e ler o menu automaticamente (F2-37 retomada 3)
 

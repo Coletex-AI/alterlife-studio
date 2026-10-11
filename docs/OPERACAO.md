@@ -1808,6 +1808,21 @@ Compare as vistas; **Aprovar** pede o projeto e cria item/imagens aprovados na B
 nenhuma importação gera mídia, envia ao Flow ou aprova sozinha. Pedir variação abre `candidate_variation`
 para o agente responsável, não para o atendente A01 de fichas/aparência.
 
+### Gerar ficha pelo Gemini web (X01, banco v51)
+
+**Gerar ficha pelo Gemini** (topo da página) pede nome, tipo, estilo, descrição e uma imagem de referência
+e põe **8 pedidos** na fila: frente, 3/4, perfil, costas, close, alegria, raiva e susto. A frente sai com a
+referência; as outras só saem depois e levam a **frente** anexada. Em **Pedir variação**, o botão
+**Gerar pelo Gemini web** faz o mesmo a partir da frente do candidato (ele fica em “Variação pedida”).
+
+A extensão AlterLife Flow (**.37**, escuta ligada) faz **uma imagem por vez** no `gemini.google.com` do
+navegador: conversa nova em `/u/N/app`, cola a referência e o prompt, envia pela entrada confiável e baixa a
+imagem. O Estúdio confere SHA-256 e dimensões, guarda conta e tempo e impõe **40 s** entre pedidos. Limite de
+geração devolve o pedido à fila sem gastar tentativa e a extensão passa à próxima conta (0–4, mesma ordem do
+Flow); erro conta tentativa (até 3 por vista, depois o lote para). Com as 8 vistas, o lote vira candidato de
+origem **Gemini web** em Para decidir; aprovar continua só da pessoa. A fila aparece no topo da página, com
+**Cancelar o que falta**. Não gasta crédito do Flow.
+
 **Laboratório (INT12):** `/api/laboratorio/referencias/{id_ou_codigo}/ficha` busca número somente
 como id da **referência**, nunca id da ficha; texto busca o código da referência.
 No caso E03, `/referencias/17/ficha` devolve a ficha **37 da referência 17**, não a ficha 17 da 55.

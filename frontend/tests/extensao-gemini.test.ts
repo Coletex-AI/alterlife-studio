@@ -1,0 +1,271 @@
+// Gemini Imagens (X01): content script gemini.js num Gemini simulado (jsdom) e o módulo do painel com a aba, o
+// service worker e o estúdio simulados. Nada aqui fala com o Google.
+// O content script espera a página com pausas reais (como no navegador); a página simulada responde em 150 ms.
+// @vitest-environment jsdom
+// @vitest-environment-options {"url": "https://gemini.google.com/u/2/app"}
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { resolve } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+const DIR = resolve(process.cwd(), "../extensao/alterlife-flow");
+const UTIL = readFileSync(resolve(DIR, "sidepanel/util.js"), "utf-8");
+const CONTENT = readFileSync(resolve(DIR, "gemini.js"), "utf-8");
+const require = createRequire(import.meta.url);
+const U = require("../../extensao/alterlife-flow/sidepanel/util.js") as {
+  contaDoGemini: (url: string) => number | null;
+  enderecoGemini: (conta: number) => string;
+  limiteGemini: (texto: string) => boolean;
+  enderecosTamanhoCheio: (src: string) => string[];
+  sha256Hex: (b: ArrayBuffer) => Promise<string>;
+};
+const { criarGemini } = require("../../extensao/alterlife-flow/sidepanel/gemini.js") as {
+  criarGemini: (deps: object) => { executar: (task: object) => Promise<void>; contaDaVez: () => number };
+};
+
+type Json = Record<string, unknown>;
+type Resposta = Json & { ok: boolean; error?: string; relatorio?: Json & { botao_enviar: { icone: string } } };
+type Listener = (m: unknown, s: { id: string }, r: (x: Resposta) => void) => unknown;
+// O jsdom não tem DataTransfer nem ClipboardEvent: o teste põe substitutos mínimos no escopo global.
+const G = globalThis as unknown as Record<string, unknown>;
+class FakeDataTransfer {
+  d: Record<string, string> = {};
+  files: File[] = [];
+  items = { add: (f: File) => this.files.push(f) };
+  setData(k: string, v: string) { this.d[k] = v; }
+  getData(k: string) { return this.d[k] ?? ""; }
+} // prettier-ignore
+class FakeClipboardEvent extends Event {
+  clipboardData: FakeDataTransfer;
+  constructor(t: string, init: EventInit & { clipboardData: FakeDataTransfer }) { super(t, init); this.clipboardData = init.clipboardData; }
+} // prettier-ignore
+class FakeDragEvent extends Event {
+  dataTransfer: FakeDataTransfer;
+  constructor(t: string, init: EventInit & { dataTransfer: FakeDataTransfer }) { super(t, init); this.dataTransfer = init.dataTransfer; }
+} // prettier-ignore
+
+const GERADA = "https://lh3.googleusercontent.com/gg/AbC123=s1024-rj";
+const ENVIAR = "button[aria-label='Enviar mensagem']";
+
+/** Gemini simulado: colar arquivo mostra o anexo, colar texto escreve, o clique no enviar responde. */
+function gemini(resposta: "imagem" | "limite" | "texto", { aceitaAnexo = true } = {}) {
+  document.body.innerHTML = `
+    <chat-window><model-response><img src="https://lh3.googleusercontent.com/gg/antiga=s1024"></model-response></chat-window>
+    <input-area-v2><div class="text-input-field">
+      <rich-textarea><div class="ql-editor" contenteditable="true" role="textbox"></div></rich-textarea>
+      <div class="previews"></div>
+      <button aria-label="Enviar mensagem" aria-disabled="true"><mat-icon fonticon="send"></mat-icon></button>
+    </div></input-area-v2>
+    <button data-test-id="bard-mode-menu-button">Rápido</button>`;
+  const ed = document.querySelector<HTMLElement>(".ql-editor")!;
+  const enviar = document.querySelector<HTMLButtonElement>(ENVIAR)!;
+  const s = { cliques: 0, anexos: 0, enviado: "" };
+  ed.addEventListener("paste", (e) => {
+    const dt = (e as unknown as FakeClipboardEvent).clipboardData; // o evento é o substituto instalado no beforeEach
+    if (dt.files.length) {
+      if (!aceitaAnexo) return;
+      s.anexos++;
+      document.querySelector(".previews")!.innerHTML += `<uploader-file-preview><img src="blob:https://gemini.google.com/x${s.anexos}"></uploader-file-preview>`;
+    } else ed.textContent = dt.getData("text/plain");
+    enviar.setAttribute("aria-disabled", ed.textContent ? "false" : "true");
+  });
+  enviar.addEventListener("click", () => {
+    s.cliques++;
+    s.enviado = ed.textContent || "";
+    ed.textContent = "";
+    const r = document.createElement("model-response");
+    r.innerHTML = `<button aria-label="Parar resposta"><mat-icon fonticon="stop"></mat-icon></button>`;
+    document.querySelector("chat-window")!.appendChild(r);
+    setTimeout(() => {
+      r.innerHTML = resposta === "imagem" ? `Aqui está.<single-image><img src="${GERADA}"></single-image>`
+        : resposta === "limite" ? "Posso criar mais imagens quando seu limite for redefinido. Tente amanhã."
+        : "Não posso criar essa imagem.";
+    }, 150);
+  });
+  return s;
+}
+
+function carregar() {
+  delete G.__alterlifeGemini;
+  new Function("module", UTIL)(undefined);
+  let listener: Listener | null = null;
+  const chrome = {
+    runtime: {
+      id: "ext",
+      onMessage: { addListener: (fn: Listener) => (listener = fn) },
+      // Entrada confiável: o service worker clica no ponto pedido (aqui, no botão de enviar).
+      sendMessage: async (m: { type: string }) => {
+        if (m.type !== "AL_TRUSTED_INPUT") return { ok: false };
+        document.querySelector<HTMLButtonElement>(ENVIAR)!.click();
+        return { ok: true, anexou: true };
+      },
+    },
+  };
+  new Function("chrome", CONTENT)(chrome);
+  return (m: unknown) => new Promise<Resposta>((done) => listener!(m, { id: "ext" }, done));
+}
+
+const REF = { name: "referencia.png", mime: "image/png", sha256: "a".repeat(64), data_base64: btoa("PNGDATA") };
+const PEDIDO = { type: "AL_GEMINI_GERAR", prompt: "Gere uma imagem   da lontra", refs: [REF], sem_imagem_ms: 300, anexo_ms: 1000 };
+
+describe("gemini.js no Gemini simulado", { timeout: 20000 }, () => {
+  const original = { DataTransfer: G.DataTransfer, ClipboardEvent: G.ClipboardEvent, DragEvent: G.DragEvent };
+  const rects = { b: Element.prototype.getBoundingClientRect, c: Element.prototype.getClientRects };
+  beforeEach(() => {
+    Object.assign(G, { DataTransfer: FakeDataTransfer, ClipboardEvent: FakeClipboardEvent, DragEvent: FakeDragEvent });
+    const rect = { left: 0, top: 0, right: 300, bottom: 300, width: 300, height: 300, x: 0, y: 0, toJSON() {} } as DOMRect;
+    Element.prototype.getBoundingClientRect = () => rect;
+    Element.prototype.getClientRects = () => [rect] as unknown as DOMRectList; // basta ter um retângulo
+    Object.defineProperty(HTMLImageElement.prototype, "naturalWidth", { configurable: true, get: () => 1024 });
+    Object.defineProperty(HTMLImageElement.prototype, "naturalHeight", { configurable: true, get: () => 1024 });
+  });
+  afterEach(() => {
+    Object.assign(G, original);
+    Element.prototype.getBoundingClientRect = rects.b;
+    Element.prototype.getClientRects = rects.c;
+  });
+
+  it("anexa a referência, cola o prompt, envia uma vez e devolve só a imagem NOVA com conta e modo", async () => {
+    const s = gemini("imagem");
+    const r = await carregar()(PEDIDO);
+    expect(r).toMatchObject({ ok: true, src: GERADA, conta: 2, modo: "Rápido", anexo: "colou" });
+    expect(s).toMatchObject({ cliques: 1, anexos: 1, enviado: "Gere uma imagem   da lontra" });
+  });
+
+  it("limite de geração: avisa o limite (sem imagem) para o painel trocar de conta", async () => {
+    const s = gemini("limite");
+    expect(await carregar()(PEDIDO)).toMatchObject({ ok: false, limite: true, conta: 2 });
+    expect(s.cliques).toBe(1);
+  });
+
+  it("resposta só em texto: falha com o texto do Gemini, sem novo envio", async () => {
+    const s = gemini("texto");
+    const r = await carregar()(PEDIDO);
+    expect(r).toMatchObject({ ok: false, etapa: "resposta", enviado: true });
+    expect(r.error).toContain("Não posso criar");
+    expect(s.cliques).toBe(1);
+  });
+
+  it("anexo que não aparece na caixa: não envia", async () => {
+    const s = gemini("imagem", { aceitaAnexo: false });
+    expect(await carregar()(PEDIDO)).toMatchObject({ ok: false, etapa: "anexo" });
+    expect(s.cliques).toBe(0);
+  });
+
+  it("caixa já com texto (não é conversa nova): recusa sem tocar em nada", async () => {
+    const s = gemini("imagem");
+    document.querySelector(".ql-editor")!.textContent = "rascunho da pessoa";
+    expect(await carregar()(PEDIDO)).toMatchObject({ ok: false, etapa: "campo" });
+    expect(s).toMatchObject({ cliques: 0, anexos: 0 });
+    expect(document.querySelector(".ql-editor")!.textContent).toBe("rascunho da pessoa");
+  });
+
+  it("inspeção só lê: campo, botão de enviar, modo e imagens das respostas, sem cliques", async () => {
+    const s = gemini("imagem");
+    const r = await carregar()({ type: "AL_GEMINI_INSPECT" });
+    expect(r.relatorio).toMatchObject({ conta: 2, modo: "Rápido", respostas: 1, imagens_geradas: 1, sinal_de_limite: false });
+    expect(r.relatorio!.botao_enviar.icone).toBe("send");
+    expect(s.cliques).toBe(0);
+  });
+});
+
+describe("util do Gemini", () => {
+  it("conta pelo endereço, conversa nova por conta e limite em pt/en sem confundir recusa", () => {
+    expect(U.contaDoGemini("https://gemini.google.com/app")).toBe(0);
+    expect(U.contaDoGemini("https://gemini.google.com/u/3/app/abc")).toBe(3);
+    expect(U.contaDoGemini("https://flow.google.com/u/3/")).toBeNull();
+    expect(U.enderecoGemini(1)).toBe("https://gemini.google.com/u/1/app");
+    expect(U.limiteGemini("I can create more images as soon as your limit resets")).toBe(true);
+    expect(U.limiteGemini("Você atingiu o limite de geração de imagens por hoje")).toBe(true);
+    expect(U.limiteGemini("Não posso criar imagens de pessoas reais")).toBe(false);
+  });
+
+  it("tamanho cheio primeiro no googleusercontent; outros endereços ficam como estão", () => {
+    expect(U.enderecosTamanhoCheio(GERADA)).toEqual([
+      "https://lh3.googleusercontent.com/gg/AbC123=s0", "https://lh3.googleusercontent.com/gg/AbC123=s2048", GERADA,
+    ]);
+    expect(U.enderecosTamanhoCheio("blob:https://gemini.google.com/x")).toEqual(["blob:https://gemini.google.com/x"]);
+  });
+});
+
+describe("painel: um pedido do estúdio", () => {
+  const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]);
+  const TASK = { id: "p1", name: "Lontrinha", label: "Frente", attempt: 1, prompt: "x", references: [REF] };
+  type Opts = { json?: Json; cabecalhos?: Record<string, string>; url?: string };
+
+  /** Aba, service worker e estúdio simulados. `abre` diz que conta o Google abre ao pedir /u/N/ (logada ou não). */
+  function montar(respostaAba: (conta: number) => Json, { ordem = [0, 1, 2], abre = (c: number) => c } = {}) {
+    const chamadas: { url: string; opts: Opts }[] = [];
+    const navegou: string[] = [];
+    let url = "https://gemini.google.com/u/0/app";
+    const storage: Json = {};
+    const g = criarGemini({
+      chamar: async (u: string, opts: Opts) => {
+        chamadas.push({ url: u, opts });
+        return u.endsWith("/resultado") ? { width: 1024, height: 1024, sha256: "f".repeat(64), candidate_id: null } : { state: "queued" };
+      },
+      registrar: () => {},
+      contas: { revezar: true, ordem },
+      versao: "teste",
+      espera: async () => {},
+      storage: { get: async () => storage, set: async (o: Json) => Object.assign(storage, o) },
+      tabs: {
+        query: async () => [{ id: 7, url }],
+        update: async (_id: number, o: { url: string }) => {
+          navegou.push(o.url);
+          url = U.enderecoGemini(abre(U.contaDoGemini(o.url)!));
+        },
+        create: async () => ({ id: 7 }),
+        get: async () => ({ id: 7, url, status: "complete" }),
+        sendMessage: async (_id: number, m: { type: string }) =>
+          m.type === "AL_GEMINI_PING" ? { ok: true, campo: true } : respostaAba(U.contaDoGemini(url)!),
+      },
+      runtime: {
+        sendMessage: async (m: Opts & { type: string }) => {
+          chamadas.push({ url: "sw:" + m.type, opts: m });
+          return { ok: true, dataUrl: "data:image/png;base64," + btoa(String.fromCharCode(...PNG)), como_baixou: "googleusercontent =s0" };
+        },
+      },
+    });
+    return { g, chamadas, navegou, falhas: () => chamadas.filter((c) => c.url.endsWith("/falha")).map((c) => c.opts.json) };
+  }
+
+  it("imagem: baixa pelo service worker e entrega os bytes com SHA-256, conta e modo", async () => {
+    const { g, chamadas, navegou } = montar((conta) => ({ ok: true, src: GERADA, conta, modo: "Rápido", anexo: "colou" }));
+    await g.executar(TASK);
+    expect(navegou).toEqual(["https://gemini.google.com/u/0/app"]);
+    expect(chamadas.find((c) => c.url === "sw:AL_GEMINI_FETCH")!.opts.url).toBe(GERADA);
+    const entrega = chamadas.find((c) => c.url.endsWith("/resultado"))!;
+    expect(entrega.url).toBe("/api/ponte/gemini/pedidos/p1/resultado");
+    expect(entrega.opts.cabecalhos!["x-sha256"]).toBe(await U.sha256Hex(PNG.buffer));
+    expect(entrega.opts.cabecalhos!["x-conta"]).toBe("0");
+    expect(decodeURIComponent(entrega.opts.cabecalhos!["x-modo"] ?? "")).toBe("Rápido");
+  });
+
+  it("limite: avisa o estúdio (sem gastar tentativa) e o próximo pedido vai pela conta seguinte", async () => {
+    const { g, chamadas, navegou, falhas } = montar((conta) => (conta === 0 ? { ok: false, limite: true, conta, texto: "limite" } : { ok: true, src: GERADA, conta }));
+    await g.executar(TASK);
+    expect(falhas()).toEqual([expect.objectContaining({ kind: "limite", account: 0 })]);
+    expect(chamadas.some((c) => c.url.endsWith("/resultado"))).toBe(false);
+    await g.executar(TASK);
+    expect(navegou).toEqual(["https://gemini.google.com/u/0/app", "https://gemini.google.com/u/1/app"]);
+    expect(chamadas.find((c) => c.url.endsWith("/resultado"))!.opts.cabecalhos!["x-conta"]).toBe("1");
+  });
+
+  it("conta da lista que não está logada (o Google abre outra): não envia nela e passa à seguinte", async () => {
+    const { g, chamadas, navegou, falhas } = montar((conta) => ({ ok: true, src: GERADA, conta }), { ordem: [1, 2], abre: (c) => (c === 1 ? 0 : c) });
+    await g.executar(TASK);
+    expect(falhas()).toEqual([expect.objectContaining({ kind: "limite", account: 1 })]);
+    expect(chamadas.some((c) => c.url.endsWith("/resultado"))).toBe(false);
+    expect(g.contaDaVez()).toBe(2);
+    await g.executar(TASK);
+    expect(navegou.at(-1)).toBe("https://gemini.google.com/u/2/app");
+    expect(chamadas.find((c) => c.url.endsWith("/resultado"))!.opts.cabecalhos!["x-conta"]).toBe("2");
+  });
+
+  it("erro na aba: falha comum (conta como tentativa) com etapa e mensagem", async () => {
+    const { g, falhas } = montar(() => ({ ok: false, etapa: "anexo", error: "a referência 1 não apareceu" }));
+    await g.executar(TASK);
+    expect(falhas()).toEqual([expect.objectContaining({ kind: "erro", message: "anexo: a referência 1 não apareceu" })]);
+  });
+});

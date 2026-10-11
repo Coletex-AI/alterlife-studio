@@ -1,7 +1,48 @@
 // Personagens novos (G01): candidato do Colab ou do Gemini, como o servidor devolve (GET /api/candidatos).
 export type CandidateState = "pending" | "variation" | "approved" | "rejected";
 export type CandidateKind = "character" | "setting" | "prop";
-export type CandidateOrigin = "colab" | "gemini";
+export type CandidateOrigin = "colab" | "gemini" | "gemini-web";
+
+/** X01: lote “Gerar ficha pelo Gemini” (8 vistas, uma por vez pela extensão no gemini.google.com). */
+export type GeminiSheetState = "queued" | "done" | "failed" | "cancelled";
+export interface GeminiSheetRequest {
+  id: string;
+  view: string;
+  label: string;
+  state: "queued" | "sending" | "done" | "failed" | "cancelled";
+  attempts: number;
+  account: number | null;
+  duration_ms: number | null;
+  sha256: string | null;
+  width: number | null;
+  height: number | null;
+  last_error: string | null;
+}
+export interface GeminiSheet {
+  id: string;
+  name: string;
+  kind: CandidateKind;
+  style: string;
+  description: string;
+  state: GeminiSheetState;
+  variation_of: string | null;
+  candidate_id: string | null;
+  created_at: string;
+  finished_at: string | null;
+  message: string | null;
+  requested_by: string;
+  requests: GeminiSheetRequest[];
+}
+export interface GeminiSheetCreate {
+  name: string;
+  kind: CandidateKind;
+  style: string;
+  description: string;
+  reference_base64: string;
+  reference_note: string;
+  /** Só estas vistas (a frente sempre entra). Sem o campo: as 8 do plano. */
+  views?: string[];
+}
 
 export interface CandidateView {
   view: string;
