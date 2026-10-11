@@ -1,5 +1,14 @@
 # STATUS — AlterLife Studio
 
+## F2-39 — Retomada 1: tasklist no Windows (correção isolada; não integrado)
+
+- Ramo `codex/tasklist-utf8`, base `1d5942a`; worktree próprio, sem alteração no ramo INT8.
+- `tasklist` textual ocorre só em `test_processo_orfao.py`, não no produto: leitura com `encoding="oem"` e
+  `errors="replace"`. Stdout ausente gera erro explícito, nunca TypeError nem falso “processo encerrado”.
+- Teste de encerramento do filho executado **5 vezes seguidas no Windows: 5 passaram**; Ruff do teste passou.
+- Smoke real: PID atual encontrado, PID inexistente ausente; byte `0x80` decodificado em OEM sem falha.
+- Sem banco/portas reais, Flow, geração, subagentes, merge ou push; só processos temporários do próprio teste.
+
 ## F2-39 — Orçamento de fala e propostas estritas (ramo de entrega; não integrado)
 
 - Base `f8a0819`, ramo `codex/orcamento-de-fala`; sem subagentes, merge ou push.
