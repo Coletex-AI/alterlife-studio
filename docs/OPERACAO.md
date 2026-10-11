@@ -264,6 +264,28 @@ Versões, origens e o perfil completo (TVideo, vTower, extensão): [`INSTALACAO.
   `baixar-ou-atualizar.bat` oferece abri-lo no fim. Ele recompila a interface se algum arquivo dela mudou e
   roda `npm ci` se o `package-lock.json` mudou. Os dados em `data\alterlife` são mantidos.
 
+### Ligar tudo num clique (estúdio, instância do agente e atendente)
+
+- `scripts\ligar-tudo.ps1` liga o que estiver parado, nesta ordem: o estúdio (8742) pelo `start.ps1 -SemNavegador`
+  numa janela própria minimizada, esperando `/api/health` responder (até 10 min: a primeira vez instala e compila);
+  a instância do agente (8799: mesmo banco e configuração, revisor "Claude Code — agente (delegação de Coletex)",
+  tipo agente, registros em `data\alterlife\logs\agente-8799*.log`); o atendente de pedidos
+  (`ligar-atendente.ps1`). O que já está no ar não é religado nem duplicado; um `start.ps1` desta cópia ainda
+  preparando a porta também não é aberto de novo. Porta ocupada por outro programa: avisa e não mexe nela. No fim,
+  uma linha (também gravada em `data\alterlife\logs\ligar-tudo.log`), por exemplo
+  `Estúdio 8742: no ar · Agente 8799: no ar · Atendente: no ar`. Código de saída 0 só com tudo no ar.
+- Portas: `[servidor] porta` e `porta_agente` do `alterlife.toml` (8742 e 8799 sem elas), ou `-PortaEstudio`/`-PortaAgente`.
+  `-SemAgente`, `-SemAtendente`, `-AbrirNavegador`.
+- **Atalho**: `scripts\criar-atalho.ps1` cria "Dramatika Studio" na Área de Trabalho (roda o `ligar-tudo` e abre o
+  navegador; se algo ficar parado, a janela espera um Enter). `scripts\criar-atalho.ps1 -Inicializacao` cria o item
+  de inicialização do Windows (`shell:startup`, janela minimizada, sem navegador): depois de uma queda de energia,
+  tudo volta ao entrar na conta. Para tirar, apague o atalho.
+- **Ajustes › Serviços** mostra estúdio, instância do agente, atendente (PID vivo e último registro) e extensão
+  (último sinal). No que estiver parado, **Religar** roda o `ligar-tudo.ps1` (registro em
+  `data\alterlife\logs\religar.log`). Só funciona para pessoa, na instância do estúdio, em 127.0.0.1; na instância
+  do agente o botão fica desligado. A extensão não é religada daqui: abra o navegador com ela.
+- `scripts\reiniciar-estudio.ps1` (parar e religar, para integrações com migração) usa o mesmo `ligar-tudo.ps1`.
+
 ## 4. Usar
 
 ### Telas
@@ -282,7 +304,7 @@ A barra superior leva às telas; cada uma tem uma tarefa:
 | ↳ Produção | pacote dos prompts aprovados para gerar no Flow, revisão dos arquivos gerados ([Produção](#produção-flow-assistido-etapa-5)), montagem ([Montagem](#montagem-linha-do-tempo-prévia-e-capcut-etapa-6)) e edição profissional para o TikTok ([Edição](#edição-profissional-f2-27)) |
 | ↳ Influencer | ficha do influencer ligada a um personagem, banco de movimentos e rascunhos de post, sem envio ([Influencer](#influencer-f2-26-mvp1)) |
 | **Influencers** | todos os influencers (de todos os projetos) com o estado, o banco de vídeos de movimento, **Criar influencer** guiado e **Novo vídeo** em 3 passos ([Área Influencers](#área-influencers-t40)) |
-| **Ambiente** | como o estúdio está rodando: servidor, pasta de dados e backup, FFmpeg, pastas de pacotes, revisor e as **ferramentas locais** (vTower, TVideo) |
+| **Ambiente** (Ajustes) | como o estúdio está rodando: **Serviços** (estúdio, agente, atendente, extensão, com *Religar*; [Ligar tudo](#ligar-tudo-num-clique-estúdio-instância-do-agente-e-atendente)), servidor, pasta de dados e backup, FFmpeg, pastas de pacotes, revisor e as **ferramentas locais** (vTower, TVideo) |
 
 Os três botões ao lado de *Novo projeto* escolhem o tema: **escuro**, **claro** ou **seguir o sistema** (a escolha
 fica guardada neste navegador). Se houver alteração não salva, sair da tela pede confirmação.

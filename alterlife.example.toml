@@ -9,6 +9,8 @@
 # 127.0.0.1 = só este computador. Não troque sem motivo: o estúdio não tem login.
 host = "127.0.0.1"
 porta = 8742
+# Instância do agente (mesmo banco, revisor agente), ligada por scripts\ligar-tudo.ps1 e vista em Ajustes › Serviços.
+porta_agente = 8799
 
 [dados]
 # Banco SQLite, cópias de mídia e backups. Se a Área de Trabalho for sincronizada pelo OneDrive,

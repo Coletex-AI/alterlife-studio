@@ -1,5 +1,17 @@
 # STATUS — AlterLife Studio
 
+## A03 — Ligar tudo num clique — 11/10/2026 (entregue para revisão, não integrado)
+
+- Ramo `claude/ligar-tudo` sobre `claude/integracao-1110b` (INT10), sem migração.
+- `scripts/ligar-tudo.ps1`: 8742 pelo `start.ps1` (janela minimizada) → espera → 8799 (ambiente do
+  `instancia-agente-8799.ps1`) → atendente. Só liga o que está parado; não duplica um `start.ps1` ainda subindo;
+  porta de outro programa ou de um estúdio de **outra pasta de dados** não recebe nada. Uma linha de resumo no fim.
+- `scripts/criar-atalho.ps1` (Área de Trabalho; `-Inicializacao` para o início do Windows, **não instalado**).
+- Ajustes › **Serviços** (`GET /api/servicos`, `POST /api/servicos/religar`: só pessoa, só 127.0.0.1).
+- `[servidor] porta_agente` (padrão 8799). `reiniciar-estudio.ps1` passa a usar o `ligar-tudo.ps1`.
+- Testes `backend/tests/test_servicos.py` e `test_ligar_tudo.py`; `frontend/tests/servicos.test.tsx`.
+  Evidências: `entrega-claude/frentes/claude-omp2/resultados/A03/`.
+
 ## U03 — Encontrar fichas, publicação e progresso — 11/10/2026 (entregue para revisão, não integrado)
 
 - Ramo `codex/onde-se-perde`, base `85e490d` (INT9), worktree `worktrees/onde-se-perde`.

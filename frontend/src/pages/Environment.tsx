@@ -1,8 +1,10 @@
-import { CircleCheck, Cpu, Database, Film, FolderSearch, RefreshCw, Server, ShieldCheck, TriangleAlert, Wrench, type LucideIcon } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { Bot, CircleCheck, Cpu, Database, Film, FolderSearch, Inbox, Puzzle, RefreshCw, RotateCcw, Server, ShieldCheck, TriangleAlert, Wrench, type LucideIcon } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
 import { api, errorMessage } from "../api/client";
+import type { ServiceKey, ServiceState } from "../api/servicos";
 import type { ProfileModel, ToolReport } from "../api/types";
 import { megabytes } from "../lib/analysis";
+import { formatDateTime } from "../lib/time";
 import { FlowTurnPanel } from "../components/FlowTurnPanel";
 import { Button, Callout, cx } from "../components/ui";
 import { useResource } from "../lib/useResource";
@@ -205,6 +207,97 @@ function LocalTools() {
   );
 }
 
+const SERVICE_ICON: Record<ServiceKey, LucideIcon> = { estudio: Server, agente: Bot, atendente: Inbox, extensao: Puzzle };
+const SERVICE_STATE: Record<ServiceState["state"], { ok: boolean; text: string }> = {
+  no_ar: { ok: true, text: "No ar" },
+  parado: { ok: false, text: "Parado" },
+  ocupada: { ok: false, text: "Porta ocupada" },
+};
+const serviceStatus = (s: ServiceState) => (s.key === "extensao" && s.state === "parado" ? { ok: false, text: "Sem sinal" } : SERVICE_STATE[s.state]);
+const SIGNAL_LABEL: Partial<Record<ServiceKey, string>> = { atendente: "Último registro", extensao: "Último sinal" };
+
+/** Estúdio, instância do agente, atendente e extensão. "Religar" roda o ligar-tudo.ps1, que liga só o que está parado. */
+function Services() {
+  const services = useResource(() => api.services(), "servicos");
+  const [asking, setAsking] = useState(false);
+  const [failure, setFailure] = useState<unknown>(null);
+  const data = services.data;
+  const restarting = asking || Boolean(data?.restart_running);
+  const { reload } = services;
+
+  useEffect(() => {
+    const timer = window.setInterval(() => void reload(), restarting ? 3000 : 15000);
+    return () => window.clearInterval(timer);
+  }, [reload, restarting]);
+
+  const restart = async () => {
+    setAsking(true);
+    setFailure(null);
+    try {
+      await api.restartServices();
+    } catch (error) {
+      setFailure(error);
+    } finally {
+      setAsking(false);
+      void reload();
+    }
+  };
+
+  const stopped = data?.services.some((s) => s.restartable && s.state === "parado") ?? false;
+  return (
+    <section className="env-section" aria-labelledby="services-title">
+      <header className="env-section__header">
+        <h2 id="services-title">Serviços</h2>
+        <Button size="sm" icon={RefreshCw} disabled={services.loading} onClick={() => void reload()}>
+          Verificar os serviços
+        </Button>
+      </header>
+      <p className="muted">
+        O que precisa estar ligado para o estúdio trabalhar sozinho. O atalho “Dramatika Studio” liga tudo o que estiver parado.
+      </p>
+      {services.error && !data ? (
+        <Callout tone="error" title="Não foi possível verificar os serviços." role="alert">
+          <p>{errorMessage(services.error)}</p>
+        </Callout>
+      ) : null}
+      {failure ? (
+        <Callout tone="error" title="O Religar não começou." role="alert">
+          <p>{errorMessage(failure)}</p>
+        </Callout>
+      ) : null}
+      {restarting && <p role="status">Religando o que está parado… o estúdio pode levar alguns minutos na primeira vez.</p>}
+      {data && stopped && !data.can_restart && data.restart_note && <p className="muted">{data.restart_note}</p>}
+      {!data && services.loading && <p role="status">Verificando os serviços…</p>}
+      {data && (
+        <div className="env-grid">
+          {data.services.map((service) => (
+            <EnvCard key={service.key} icon={SERVICE_ICON[service.key]} title={service.label} status={serviceStatus(service)}>
+              <p>{service.detail}</p>
+              {SIGNAL_LABEL[service.key] && (
+                <p className="muted">
+                  {SIGNAL_LABEL[service.key]}: {service.last_signal ? formatDateTime(service.last_signal) : "nenhum"}
+                </p>
+              )}
+              {service.restartable && service.state === "parado" && (
+                <Button
+                  size="sm"
+                  variant="primary"
+                  icon={RotateCcw}
+                  disabled={!data.can_restart || restarting}
+                  title={data.can_restart ? undefined : (data.restart_note ?? undefined)}
+                  onClick={() => void restart()}
+                >
+                  Religar
+                </Button>
+              )}
+            </EnvCard>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
 export function Environment() {
   const diagnostics = useResource(() => api.diagnostics(), "diagnostics");
   const data = diagnostics.data;
@@ -227,6 +320,7 @@ export function Environment() {
           <p>{errorMessage(diagnostics.error)}</p>
         </Callout>
       ) : null}
+      <Services />
 
       <FlowTurnPanel />
 

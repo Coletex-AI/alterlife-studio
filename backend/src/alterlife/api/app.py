@@ -283,6 +283,7 @@ from ..influencer import posts as influencer_posts
 from ..influencer import profiles as influencer_profiles
 from ..influencer.hub_api import register_influencer_hub_routes
 from ..agent_requests import register_request_routes
+from ..servicos import register_service_routes
 from ..influencer.persona import MAX_PACKAGE_BYTES as MAX_PERSONA_PACKAGE_BYTES
 from ..influencer.persona_api import IMPORT_PATH_SUFFIX as PERSONA_IMPORT_SUFFIX, register_persona_routes
 from ..influencer.swap_api import register_swap_routes
@@ -553,6 +554,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     register_persona_routes(app, settings, db, store)
     register_inbox_routes(app, settings, db, store)
     register_request_routes(app, settings, db)
+    register_service_routes(app, settings, db)
 
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=settings.allowed_hosts)
     app.add_middleware(AgentHeaderMiddleware)  # F2-24: o agente de cada pedido (X-Alterlife-Agente)
