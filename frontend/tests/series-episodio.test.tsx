@@ -45,6 +45,33 @@ describe("séries", () => {
     expect(screen.getAllByTestId("project-card")).toHaveLength(3);
   });
 
+  it("Novo episódio de cada série pré-seleciona o último pela ordem da Publicação, não pelo nome ou atualização", async () => {
+    const early = project(1, "Herança — Ep. 99", { updated_at: "2026-10-10T20:00:00Z" });
+    const latest = project(2, "Herança — Ep. 1", { updated_at: "2026-10-09T20:00:00Z" });
+    const other = project(3, "Família — Ep. 4");
+    const posts = [post(early, "Herança", 2), post(latest, "Herança", 10), post(other, "Família", 4)];
+    vi.spyOn(api, "listProjects").mockResolvedValue([latest, other, early]);
+    vi.spyOn(api, "publication").mockImplementation(async (id) => posts.find((p) => p.project_id === id)!);
+    vi.mocked(api.publicationQueue).mockResolvedValue({
+      ...queue, series: [
+        { series: "Herança", next_project_id: early.id, episodes: posts.slice(0, 2) },
+        { series: "Família", next_project_id: other.id, episodes: posts.slice(2) },
+      ],
+    });
+    renderApp(<Projects onOpen={vi.fn()} />);
+    const user = userEvent.setup();
+    const heritage = await screen.findByRole("region", { name: "Herança" });
+    await user.click(within(heritage).getByRole("button", { name: "Novo episódio" }));
+    await waitFor(() => expect(within(heritage).getByLabelText("Episódio anterior")).toHaveValue(latest.id));
+    expect(within(heritage).getByLabelText("Série")).toHaveValue("Herança");
+    expect(within(heritage).getByLabelText("Número do novo episódio")).toHaveValue(11);
+    const family = screen.getByRole("region", { name: "Família" });
+    await user.click(within(family).getByRole("button", { name: "Novo episódio" }));
+    await waitFor(() => expect(within(family).getByLabelText("Episódio anterior")).toHaveValue(other.id));
+    expect(within(family).getByLabelText("Número do novo episódio")).toHaveValue(5);
+    expect(within(heritage).getByLabelText("Episódio anterior")).toHaveValue(latest.id);
+  });
+
   it("avulsos abrem por origem; ensaios só aparecem ao expandir", async () => {
     const authored = project(1, "História original", { origin_kind: "autoral", has_media: false });
     const video = project(2, "Referência filmada", { origin_kind: "video" });

@@ -37,7 +37,10 @@ TVideo, vTower e extensão), veja primeiro [`INSTALACAO.md`](INSTALACAO.md).
 - No vídeo, a linha principal mantém **Estúdio · História · Análise**; as demais páginas ficam nas ferramentas.
   Ao entrar por um endereço técnico, o recolhível abre para mostrar a página ativa. Nas etapas principais, começa fechado.
 - Se a consulta da Publicação falhar, os cartões permanecem disponíveis e são agrupados pelo nome;
-  **Tentar de novo** consulta novamente a Publicação. Não há botão **Novo episódio** neste recorte.
+  **Tentar de novo** consulta novamente a Publicação.
+- Cada série tem **Novo episódio**: abre o preparo da F2-38 com o último episódio da ordem numérica pré-selecionado.
+  Se ele tem ficha de Publicação, a série e o próximo número já vêm preenchidos. A pessoa escolhe o roteiro;
+  abrir o fluxo não cria projeto, aprova roteiro ou gera mídia.
 
 ## Pendências de Produção e Esteira (UX R6)
 

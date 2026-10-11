@@ -98,6 +98,7 @@ export function Projects({ onOpen }: Props) {
           {groups.series.map((group) => (
             <section className="project-group" key={group.name} aria-label={group.name}>
               <h2>{group.name} <span className="project-group__count">{group.projects.length} episódio(s)</span></h2>
+              <NewEpisode sourceProjectId={group.projects.at(-1)?.id} />
               <ProjectCards projects={group.projects} runningByProject={runningByProject} />
             </section>
           ))}
