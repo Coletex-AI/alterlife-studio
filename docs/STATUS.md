@@ -1,5 +1,15 @@
 # STATUS — AlterLife Studio
 
+## INT8 — telas novas, Novo episódio, orçamento de fala, pacote de personagem e extensão .35 — 10/10/2026
+
+- `claude/integracao-1010f` sobre a INT7 (`9196429`): UX R2/R5 `08b625a`, R3/R4/R6 `77596e2`, R7 `de829ae`, F2-38 `2749f4b`
+  (+ botão Novo episódio por série), F2-39 `1d5942a` + `65fb95d`, F2-40 `d053dab` e F2-37 r3 `2485f03` (.35).
+- Migrações: `0045_orcamento_de_fala` e `0046_persona` (renumerada na integração; as duas entregas usavam 0045).
+  O MCP fecha as entradas (`extra=forbid`) depois de registrar também as ferramentas do pacote de personagem.
+- Verificação: backend 1434 passaram, 2 skips, 1 xfail; `npm run check` aprovado; extensão 62/62 + 111 testes de
+  contrato. Ensaio em cópia (8797/8796): 44 → 46 com uma cópia automática `studio-v44-*`, PARTE2 34/34.
+- Integração terminada por Claude Terminal depois que a cota do Codex acabou no meio da rodada.
+
 ## F2-37 — Retomada 3: ler configurações automaticamente (.35; entregue para revisão, não integrado)
 
 - Base **9196429 / banco v44**, INT7 aplicada e .34 recarregada conforme Coletex; ramo
