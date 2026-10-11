@@ -52,6 +52,9 @@ globalThis.FLOW_DIRECT_SELECTORS = {
   videoChip: "flow-video-ingredient-chip",
   mediaChip: "flow-image-ingredient-chip, flow-video-ingredient-chip",
   settingsTrigger: "button[aria-label='Gatilho de configurações']",
+  // real (4ª inspeção, 11/10/2026): duração vem do gatilho quando há vídeo-fonte, não de uma opção do menu.
+  settingsPanel: "flow-prompt-box-settings",
+  modelFamily: "button[aria-label='Selecionar família de modelos']",
   generateButton: "flow-generate-icon-button button[aria-label='Iniciar geração']",
   // real (investigação): apagar o comando e os anexos da caixa — só depois de envio não aceito
   clearButton: "button[aria-label='Apagar comando']",
@@ -99,9 +102,9 @@ globalThis.FLOW_DIRECT_SELECTORS = {
 };
 
 // F2-37 retomada 2: compositor/anexos conferidos nas inspeções Edge -192935 e -193137 (10/10/2026).
-// Menu de configurações, envio automático e histórico/download desta edição ainda não conferidos no Flow real.
+// Menu/grupos/família/custo/lista conferidos nas inspeções -011235 e -021951 (11/10/2026); automação não conferida.
 globalThis.FLOW_VIDEO_EDIT_SELECTORS = {
-  status: "compositor e anexos conferidos; menu e automação não conferidos",
+  status: "compositor, anexos, menu e lista de modelos conferidos; automação não conferida",
   box: globalThis.FLOW_DIRECT_SELECTORS.promptBox,
   editor: globalThis.FLOW_DIRECT_SELECTORS.editor,
   source: globalThis.FLOW_DIRECT_SELECTORS.videoChip,

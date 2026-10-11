@@ -82,8 +82,8 @@
   const folhas = (els) => els.filter((el) => !els.some((o) => o !== el && el.contains(o)));
   const selecionado = (el) =>
     ["aria-pressed", "aria-checked", "aria-selected"].some((a) => el.getAttribute(a) === "true") ||
-    /\b(selected|checked|active|mat-mdc-button-toggle-checked|mdc-segmented-button--selected|mat-mdc-radio-checked)\b/.test(
-      String(el.className || "") + " " + String(el.parentElement?.className || ""),
+    /\b(selected|checked|active|mat-button-toggle-checked|mat-mdc-button-toggle-checked|mdc-segmented-button--selected|mat-mdc-radio-checked)\b/.test(
+      String(el.className || "") + " " + String(el.closest("mat-button-toggle")?.className || el.parentElement?.className || ""),
     );
 
   async function esperar(fn, ms = 8000, passo = 150) {
@@ -354,7 +354,7 @@
       count: Number((t.match(/\bx([1-4])\b/i) || [])[1]) || null,
       model: video ? video[1] : modelo ? modelo.replace(/\s+/g, " ").replace(/nano banana/i, "Nano Banana").replace(/lite/i, "Lite").replace(/pro/i, "Pro") : null,
       resolution: (t.match(/\b(360p|720p|1080p)\b/i) || [])[1] || null,
-      duration_s: Number((t.match(/\b(\d{1,2})\s?s\b/) || [])[1]) || null,
+      duration_s: Number(((t.match(/\b(\d{1,2}(?:[.,]\d+)?)\s?s\b/) || [])[1] || "").replace(",", ".")) || null,
       video_mode: (t.match(/\b(frames|elementos)\b/i) || [])[1] ? (/frames/i.test(t) && !/elementos/i.test(t) ? "Frames" : /elementos/i.test(t) && !/frames/i.test(t) ? "Elementos" : null) : null,
     };
   }
@@ -379,15 +379,16 @@
 
   /** O menu do gatilho, aberto à vista. */
   const menuDoGatilho = () =>
+    Array.from(document.querySelectorAll(S.settingsPanel)).find(visivel) ||
     Array.from(document.querySelectorAll(".cdk-overlay-pane [role='dialog'], .cdk-overlay-pane mat-menu-content, .cdk-overlay-pane .settings, .cdk-overlay-pane"))
       .find((m) => visivel(m) && /(16:9|9:16)/.test(textOf(m))) || null;
 
   /** Fecha o menu do gatilho e confere que fechou: Esc/fundo; se continuar aberto, o próprio gatilho (alterna). */
-  async function fecharGatilho(gatilho, menu) {
-    const fechado = () => !menu.isConnected || !visivel(menu);
+  async function fecharGatilho(gatilho, menu, lista = null) {
+    const fechado = () => !menuDoGatilho() && [menu, lista].every(el => !el || !el.isConnected || !visivel(el));
     fecharMenu();
     if (await esperar(fechado, 1500, 100)) return true;
-    clicar(gatilho, "fechar o gatilho de configurações");
+    if (gatilho && visivel(gatilho)) clicar(gatilho, "fechar o gatilho de configurações");
     return !!(await esperar(fechado, 1500, 100));
   }
 
@@ -395,9 +396,10 @@
   function registrarMenu(raiz) {
     const opcoes = Array.from(raiz.querySelectorAll("button, [role='option'], [role='radio'], [role='tab'], [role='menuitem'], mat-option, mat-button-toggle"))
       .filter(visivel).map(el => ({
-        tag: el.tagName.toLowerCase(), texto: textoSemIcone(el), papel: el.getAttribute("role"),
-        aria_checked: el.getAttribute("aria-checked"), aria_selected: el.getAttribute("aria-selected"),
+        tag: el.tagName.toLowerCase(), texto: textoSemIcone(el), texto_interno: textOf(el), papel: el.getAttribute("role"),
+        aria_label: el.getAttribute("aria-label"), aria_checked: el.getAttribute("aria-checked"), aria_selected: el.getAttribute("aria-selected"),
         aria_pressed: el.getAttribute("aria-pressed"), selecionado: selecionado(el), desabilitado: !habilitado(el),
+        classes: String(el.className || ""), classes_toggle: String(el.closest("mat-button-toggle")?.className || ""),
       }));
     // Estrutura plana: índices pai/filho preservam nós de texto vizinhos sem exceder a profundidade do Estúdio.
     const custo = [];
@@ -431,17 +433,20 @@
    */
   async function lerConfiguracoes(fresco = false, registrar = false) {
     const inspecao = registrar ? { menu: null, modelos: null, fechado: false,
-      acoes: "Somente abrir gatilho/lista de modelos e fechar com Escape; nenhuma opção, direito ou geração clicada." } : null;
-    const comInspecao = r => inspecao ? { ...r, inspecao } : r;
-    let menuAberto = null;
+      acoes: "Somente abrir gatilho/lista; fechar com Escape, fundo ou gatilho, conferindo fechado; nenhuma opção, direito ou geração clicada." } : null;
+    let resultado;
+    const comInspecao = r => (resultado = inspecao ? { ...r, inspecao } : r);
+    let menuAberto = null, listaAberta = null, gatilhoLido = null;
     try {
       const box = await caixaComEspera();
       const agente = agenteLigado(box);
+      gatilhoLido = box?.querySelector(S.settingsTrigger) || null;
       if (!box) return comInspecao({ ok: false, grade_ausente: true, agent_on: agente, settings: null, cost_credits: null, cost_text: null, error: "não achei a caixa da grade (Agente ligado?)" });
       const gatilho = box.querySelector(S.settingsTrigger);
       if (!gatilho) throw new Error("não achei o “Gatilho de configurações” na caixa da grade");
       let lido = lerTexto(textOf(gatilho));
       let custo = lerCusto(box);
+      const edicao = anexos(box).some(el => el.matches(S.videoChip));
       let fonte = "gatilho";
       const chave = [norm(textOf(gatilho)), anexos(box).length, agente].join("|");
       const completo = () => lido.mode && lido.aspect && lido.count && lido.model && custo.length &&
@@ -475,6 +480,8 @@
             const formato = marcado(/16:9|4:3|1:1|3:4|9:16/);
             const qtd = marcado(/x[1-4]/);
             const doMenu = lerTexto(textOf(menu));
+            const familia = seletorDeModelo(menu);
+            const modeloAtual = familia ? lerTexto(textoSemIcone(familia)).model : doMenu.model;
             const modo2 = marcado(/frames|elementos/);
             const resolucao = botoes.find((b) => /(360p|720p|1080p)/i.test(textoSemIcone(b)) && selecionado(b));
             const duracao = marcado(/\d{1,2}\s?s/);
@@ -483,12 +490,13 @@
               mode: modoLido,
               aspect: formato ? (textoSemIcone(formato).match(/(16:9|4:3|1:1|3:4|9:16)$/) || [])[1] : lido.aspect,
               count: qtd ? Number((textoSemIcone(qtd).match(/x([1-4])$/i) || [])[1]) : lido.count,
-              model: lido.model || doMenu.model,
+              model: familia ? modeloAtual : lido.model || modeloAtual,
               ...(modoLido === "Vídeo"
                 ? {
                     video_mode: modo2 ? (/frames$/i.test(textoSemIcone(modo2)) ? "Frames" : "Elementos") : lido.video_mode,
                     resolution: resolucao ? (textoSemIcone(resolucao).match(/(360p|720p|1080p)/i) || [])[1] : lido.resolution,
-                    duration_s: duracao ? Number(textoSemIcone(duracao).match(/(\d{1,2})\s?s$/i)[1]) : lido.duration_s,
+                    duration_s: edicao ? lerTexto(textOf(gatilho)).duration_s :
+                      duracao ? Number(textoSemIcone(duracao).match(/(\d{1,2})\s?s$/i)[1]) : lido.duration_s,
                   }
                 : {}),
             };
@@ -510,6 +518,7 @@
                   .find(el => !anteriores.has(el) && visivel(el) && el.querySelector("[role='option'], [role='menuitem'], mat-option")) ||
                   (menu.querySelector("[role='listbox']") || null), 3000);
                 inspecao.modelos = lista ? registrarMenu(lista) : { opcoes: [], custo: [], erro: "a lista de modelos não abriu" };
+                listaAberta = lista;
                 escaparMenu();
                 await esperar(() => !lista || !lista.isConnected || !visivel(lista), 1500, 100);
               }
@@ -537,9 +546,17 @@
       return comInspecao({ ok: false, error: String(e?.message || e) });
     } finally {
       if (inspecao) {
-        escaparMenu();
-        inspecao.fechado = !!(await esperar(() => !menuDoGatilho() &&
-          (!menuAberto || !menuAberto.isConnected || !visivel(menuAberto)), 1500, 100));
+        inspecao.fechado = await fecharGatilho(gatilhoLido, menuAberto, listaAberta);
+        inspecao.completa = !!(resultado?.ok && !resultado.message && inspecao.menu &&
+          inspecao.modelos && !inspecao.modelos.erro && inspecao.fechado && resultado.settings?.model &&
+          resultado.settings.mode && resultado.settings.aspect && resultado.settings.count &&
+          typeof resultado.agent_on === "boolean" && Number.isInteger(resultado.cost_credits) &&
+          (resultado.settings.mode !== "Vídeo" ||
+            (resultado.settings.video_mode && resultado.settings.resolution && resultado.settings.duration_s)));
+        if (!inspecao.fechado && resultado) {
+          resultado.ok = false;
+          resultado.message = "o menu ou a lista de modelos ficou aberto; leitura incompleta";
+        }
       }
     }
   }
@@ -556,13 +573,14 @@
   const reDoModelo = (nome) => (MODELOS.find(([, n]) => n === nome) || [])[0] || null;
   /** O seletor de modelo do menu: o elemento que mostra o nome de um modelo conhecido e abre a lista. */
   const seletorDeModelo = (menu) =>
+    Array.from(menu.querySelectorAll(S.modelFamily)).find(visivel) ||
     folhas(Array.from(menu.querySelectorAll("button, [role='combobox'], [aria-haspopup], mat-select")).filter(visivel))
       .find((el) => MODELOS.some(([re]) => re.test(textoSemIcone(el)))) || null;
 
   /**
    * Ajusta a caixa ao que a fila pede, escolhendo no menu do gatilho: modo, Frames/Elementos, formato, modelo,
-   * resolução, duração e quantidade. Mudar o menu não gera nem gasta; só “Iniciar geração” gasta, e esse continua só
-   * pela entrada confiável, depois do aceite do estúdio. Não afirma nada: a leitura seguinte (nova) é que confere.
+   * resolução e quantidade; duração só sem vídeo-fonte. Na edição, confere a duração do gatilho sem ajustá-la.
+   * Mudar o menu não gera nem gasta; só “Iniciar geração” gasta, pela entrada confiável após aceite do estúdio.
    */
   let ajustandoConfiguracoes = false;
   async function ajustarConfiguracoes(desejado, midiasEsperadas = null) {
@@ -572,7 +590,8 @@
         !Number.isInteger(desejado.count) || desejado.count < 1 || desejado.count > 4 || !reDoModelo(desejado.model) ||
         (edicao && (desejado.mode !== "Vídeo" || !Array.isArray(midiasEsperadas) || midiasEsperadas.filter(a => a.kind === "video").length !== 1)) ||
         (desejado.mode === "Vídeo" && ((!edicao && !["Frames", "Elementos"].includes(desejado.video_mode)) || desejado.resolution !== "720p" ||
-          !Number.isInteger(desejado.duration_s) || desejado.duration_s < 1 || desejado.duration_s > 30 || desejado.count !== 1))) {
+          (edicao ? !Number.isFinite(desejado.duration_s) : !Number.isInteger(desejado.duration_s)) ||
+          desejado.duration_s <= 0 || desejado.duration_s > 30 || desejado.count !== 1))) {
       throw new Error("parâmetros de configuração ausentes ou inválidos; nada foi enviado");
     }
     const box = await caixaComEspera();
@@ -588,8 +607,15 @@
     if (!permitida()) throw new Error("a caixa mudou: preservei o comando e os anexos; nada foi enviado");
     const gatilho = box.querySelector(S.settingsTrigger);
     if (!gatilho) return { ok: false, error: "não achei o “Gatilho de configurações” na caixa da grade" };
+    const conferirDuracaoFonte = () => {
+      if (edicao && lerTexto(textOf(gatilho)).duration_s !== desejado.duration_s) {
+        throw new Error("duração do vídeo-fonte no gatilho difere do pacote; não ajustei nem enviei");
+      }
+    };
+    conferirDuracaoFonte();
     const abrir = async () => {
       if (!permitida() || agenteLigado(caixa()) !== false) throw new Error("a caixa ou o Agente mudou durante o ajuste; nada foi enviado");
+      conferirDuracaoFonte();
       const aberto = menuDoGatilho();
       if (aberto) return aberto;
       clicar(caixa().querySelector(S.settingsTrigger), "abrir o gatilho de configurações (ajustar a caixa)");
@@ -604,7 +630,7 @@
         ["formato", new RegExp(desejado.aspect || "9:16")],
       ] : []),
       ["modelo", null],
-      ...(video ? [["resolução", /720p/], ["duração", new RegExp(`${Number(desejado.duration_s)}\\s?s`)]] : []),
+      ...(video ? [["resolução", /720p/], ...(!edicao ? [["duração", new RegExp(`${Number(desejado.duration_s)}\\s?s`)]] : [])] : []),
       ["quantidade", new RegExp(`x${Number(desejado.count) || 1}`)],
     ];
     ajustandoConfiguracoes = true;
@@ -640,6 +666,7 @@
         await sleep(200);
       }
       leituras.clear();
+      conferirDuracaoFonte();
       const menu = menuDoGatilho();
       if (menu && !(await fecharGatilho(caixa().querySelector(S.settingsTrigger), menu))) throw new Error("o menu do gatilho ficou aberto");
       return { ok: true, passos };

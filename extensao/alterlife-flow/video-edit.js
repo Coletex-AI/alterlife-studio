@@ -20,7 +20,7 @@
         actual.some(a => !a.loaded || !a.file_id) || expected.filter(a => a.kind === "video").length !== 1) {
       throw new Error("Anexos ausentes, duplicados ou ilegíveis; nada enviado.");
     }
-    // O Flow mostra imagens antes do vídeo. O recibo segue a ordem do pacote, vinculada pelos ids e tipos lidos.
+    // O Flow pode agrupar ou ordenar os tipos. O recibo segue o pacote, vinculado pelos ids e tipos lidos.
     return expected.map((e, position) => {
       const found = actual.find(a => a.file_id === e.file_id && a.kind === e.kind);
       if (!found) throw new Error("Anexos mudaram por tipo/id; nada enviado.");
@@ -30,9 +30,10 @@
   async function settings(duration) {
     const read = await D.lerConfiguracoes(true);
     const value = read.settings;
+    if (value?.duration_s !== duration) throw new Error("Duração do vídeo-fonte no gatilho difere do pacote; nada enviado.");
     if (!read.ok || read.message || read.agent_on !== false || value?.mode !== "Vídeo" ||
         value.model !== "Omni 1.1 Flash" || value.resolution !== "720p" ||
-        value.duration_s !== duration || value.count !== 1 || !Number.isInteger(read.cost_credits) || read.cost_credits < 0) {
+        value.count !== 1 || !Number.isInteger(read.cost_credits) || read.cost_credits < 0) {
       throw new Error("Não confirmei Omni 1.1 Flash, 720p, duração, ×1 e créditos; nada enviado.");
     }
     return { model: value.model, resolution: value.resolution, duration_s: value.duration_s,

@@ -518,13 +518,13 @@
         pagina: { endereco: flow.aba.url.split(/[?#]/)[0] },
         extensao: { versao: VERSAO, navegador: navigator.userAgent, projeto: flow.projeto },
         configuracoes_flow: { ...(inspecao || {}), conclusao },
-        travas: ["Leitura ativa autorizada: abre somente gatilho/lista de modelos e fecha com Escape.",
+        travas: ["Leitura ativa autorizada: abre somente gatilho/lista e fecha com Escape, fundo ou gatilho, conferindo fechado.",
           "Nenhuma opção, aceite de direitos, prompt, anexo ou geração alterado."],
       };
       const salvo = await chamar("/api/ponte/inspecoes", { json: relatorio });
       el.textContent = `Configurações salvas no Estúdio: ${salvo.report_file}. ` +
-        (leitura.ok && inspecao?.fechado ? "Menus fechados; nada enviado." : "Leitura incompleta; veja o diagnóstico salvo.");
-      registrar(el.textContent, leitura.ok && inspecao?.fechado ? "ok" : "aviso");
+        (leitura.ok && inspecao?.completa ? "Leitura completa, menus fechados; nada enviado." : "Leitura incompleta; veja o diagnóstico salvo.");
+      registrar(el.textContent, leitura.ok && inspecao?.completa ? "ok" : "aviso");
     } catch (e) {
       el.textContent = "Não consegui salvar as configurações: " + e.message;
       registrar(el.textContent, "erro");

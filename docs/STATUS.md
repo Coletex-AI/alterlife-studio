@@ -20,6 +20,23 @@
 - `App.tsx`, `lib/labels.ts`, orçamento de fala e `start.ps1` preservados; sem escrita no banco real,
   Flow, geração, portas 8742/8799, merge na main ou push.
 
+## F2-37 — Retomada 4: menu real e fechamento confirmado — 11/10/2026 (entregue para revisão, não integrado)
+
+- Continuação em `codex/flow-ler-menu`, sobre `df705d0` conforme encaminhamento; alterações da sessão anterior preservadas.
+- Leitura real .35 `inspecao-20261011-021951-2b62f5`: Omni 1.1 Flash, Elementos, 9:16, 720p, ×1,
+  10 s no gatilho e 20 créditos. Menu/lista conferidos; geração/histórico/download reais não exercitados.
+- Duração do vídeo-fonte só conferida no gatilho, nunca procurada/ajustada no menu. Ausente/diferente bloqueia.
+- Estado dos toggles por `aria-checked`, `aria-pressed` ou classe do `mat-button-toggle`; modelo pelo texto da família.
+  Diagnóstico inclui texto interno/classes e quatro `menuitem` de modelos, sem assinaturas/URLs privadas.
+- Escape sem efeito: usa fechamento existente por fundo/gatilho, confere menu e lista; só então `completa: true`.
+  Persistência de menu deixa leitura incompleta no painel. Alteração de `sidepanel.js` limitada a diagnóstico/status.
+- **73/73 testes da extensão passaram**. Smoke JSDOM: ajustes Omni/720p/×1, prompt literal, vídeo primeiro,
+  botão de geração habilitado sem clique; leitura completa pelo botão do painel após fechamento por gatilho/fundo.
+  Fonte 8 s/pacote 10 s bloqueada antes do ajuste. **0 gerações** nos três cenários.
+- Evidências: `entrega-claude/frentes/codex-omp/resultados/F2-37-R4/`.
+  Sem prova visual no Edge; sem Flow/banco real, portas protegidas, `start.ps1`, merge ou push.
+  Manifesto permanece .35; numeração na integração por Claude.
+
 ## INT8 — telas novas, Novo episódio, orçamento de fala, pacote de personagem e extensão .35 — 10/10/2026
 
 - `claude/integracao-1010f` sobre a INT7 (`9196429`): UX R2/R5 `08b625a`, R3/R4/R6 `77596e2`, R7 `de829ae`, F2-38 `2749f4b`

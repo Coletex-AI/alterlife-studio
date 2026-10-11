@@ -59,10 +59,11 @@ test('custo ambíguo preserva diagnóstico dos nós e fecha menu mesmo com falha
   } finally { s.dom.window.close(); }
 });
 
-test('Escape que não fecha é registrado sem clique em fundo, opção ou geração', async () => {
+test('menu que permanece aberto é leitura incompleta, nunca permite opção ou geração', async () => {
   const s = surface({ keepMenus: true });
   try {
     const r = await read(s); assert.equal(r.inspecao.fechado, false);
+    assert.equal(r.ok, false); assert.equal(r.inspecao.completa, false);
     assert.equal(s.optionClicks.length, 0); assert.equal(s.generated.length, 0);
   } finally { s.dom.window.close(); }
 });
