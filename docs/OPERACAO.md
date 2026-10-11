@@ -23,6 +23,25 @@ TVideo, vTower e extensão), veja primeiro [`INSTALACAO.md`](INSTALACAO.md).
 > Nenhum download real nem transcrição real foi feito daqui; os reais foram feitos por você.
 > Roteiro de validação: [STATUS](STATUS.md#roteiro-de-validação-no-windows-etapa-3).
 
+## Ir para…: achar no Estúdio (U02)
+
+- A caixa **Ir para…** fica no topo de todas as páginas; no computador, continua visível ao rolar. Clique nela ou
+  use **Ctrl+K** (também **⌘K**). Digite um nome ou área, use **↑/↓** para escolher e **Enter** para abrir.
+  **Esc** fecha; com o atalho, devolve o foco à tela anterior. Também é possível clicar no resultado.
+- A busca ignora acentos e maiúsculas: `jonny ficha`, `imagem jonny`, `ep 4`, `fila`, `aprovar` e `biblioteca`.
+  Cada resultado mostra o caminho, por exemplo **Influencers › Jonny › Ficha**. O número `4` não corresponde a `40`.
+- O índice reúne páginas/áreas, projetos, séries e episódios (com os dados da Publicação e o agrupamento existente),
+  fichas/cadastros/imagens dos influencers, entidades/aparências da Biblioteca e filas do Flow.
+  **Imagens** abre o passo de imagens da entidade, não um arquivo individual; **Série** abre a lista de Séries.
+- Sem texto, aparecem **Para aprovar**, **Novo episódio**, **Influencers**, **Fila do Flow** e **Publicação**.
+  **Novo episódio** leva à página Séries, onde está o botão de preparo já existente. **Fila do Flow** abre a fila
+  do projeto atual; fora de um projeto, mostra os destinos de fila para escolher.
+- O índice é atualizado a cada abertura, com cinco GET existentes (`/api/projects`, `/api/publicacao`,
+  `/api/influencers`, `/api/library/catalog` e `/api/flow-vez`); digitar não faz novas requisições.
+  Falhas parciais identificam a fonte indisponível e preservam os demais resultados. Fechar e abrir atualiza a consulta.
+- Abrir respeita a confirmação de alterações não salvas. A busca não aprova, não cria projetos/episódios,
+  não envia nada ao Flow e não muda o contador nem a página **Para aprovar**.
+
 ## Séries e etapas do episódio (UX R3/R4)
 
 - A página inicial (`#/`, também `#/series`) reúne os projetos por série. A série e o número do episódio da ficha

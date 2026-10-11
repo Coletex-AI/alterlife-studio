@@ -2,6 +2,7 @@ import { ChevronDown, FlaskConical, FolderOpen, Inbox, Megaphone, Monitor, Moon,
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ConfirmProvider, ToastProvider } from "./components/feedback";
 import { FlowStatusIndicator } from "./components/FlowStatus";
+import { GoTo } from "./components/GoTo";
 import { cx } from "./components/ui";
 import { useTheme, type ThemeChoice } from "./lib/theme";
 import { AnalysisPage } from "./pages/analysis/AnalysisPage";
@@ -127,6 +128,7 @@ function Shell() {
       <a className="skip-link" href="#conteudo">
         Pular para o conteúdo
       </a>
+      <GoTo projectId={route.page === "project" ? route.projectId : undefined} />
       <header className="topbar">
         <NavLink to={paths.projects} className="brand">
           {/* Identidade Dramatika Studio (aprovada em 04/10/2026): o símbolo separado; nome e slogan como texto real. */}
