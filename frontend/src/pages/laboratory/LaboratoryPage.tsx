@@ -629,10 +629,10 @@ export function LaboratoryPage({ refCode, mechanismName, ideaId, subview: initia
                     width: "100%",
                     padding: "6px 8px 6px 28px",
                     borderRadius: "var(--radius-sm)",
-                    border: "1px solid var(--border-default)",
+                    border: "1px solid var(--border)",
                     fontSize: "12px",
-                    background: "var(--bg-surface)",
-                    color: "var(--text-primary)",
+                    background: "var(--surface-1)",
+                    color: "var(--text)",
                   }}
                 />
               </div>
@@ -679,9 +679,9 @@ export function LaboratoryPage({ refCode, mechanismName, ideaId, subview: initia
                     fontSize: "11px",
                     padding: "2px 6px",
                     borderRadius: "var(--radius-sm)",
-                    border: "1px solid var(--border-default)",
-                    background: "var(--bg-surface)",
-                    color: "var(--text-primary)",
+                    border: "1px solid var(--border)",
+                    background: "var(--surface-1)",
+                    color: "var(--text)",
                     maxWidth: "200px",
                   }}
                 >
@@ -718,14 +718,16 @@ export function LaboratoryPage({ refCode, mechanismName, ideaId, subview: initia
                       onClick={() => setSelectedCode(r.codigo)}
                     >
                       <div className="lab-ref-card__header">
-                        <span className="lab-ref-card__code">{r.codigo}</span>
+                        <div className="lab-ref-card__title-group">
+                          <h4 className="lab-ref-card__title">{r.titulo}</h4>
+                          <span className="lab-ref-card__code">{r.codigo}</span>
+                        </div>
                         {r.estado === "analise_disponivel" ? (
                           <span className="lab-badge lab-badge--evidence">Evidências</span>
                         ) : (
                           <span className="lab-badge lab-badge--link">Só link</span>
                         )}
                       </div>
-                      <h4 className="lab-ref-card__title">{r.titulo}</h4>
                       <div className="lab-ref-card__footer">
                         <span>{r.origem_notion}</span>
                         {r.tem_ficha && (
@@ -734,7 +736,7 @@ export function LaboratoryPage({ refCode, mechanismName, ideaId, subview: initia
                           </span>
                         )}
                         {r.tipo_gancho && r.tipo_gancho !== "pendente" && (
-                          <span className="lab-badge" style={{ background: "rgba(234, 88, 12, 0.15)", color: "#ea580c" }}>
+                          <span className="lab-badge lab-badge--gancho">
                             {r.tipo_gancho}
                           </span>
                         )}
@@ -761,9 +763,9 @@ export function LaboratoryPage({ refCode, mechanismName, ideaId, subview: initia
               <div>
                 <header className="lab-detail-header">
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "12px" }}>
-                    <div>
-                      <span className="lab-ref-card__code" style={{ fontSize: "12px" }}>{selectedRef.codigo}</span>
+                    <div className="lab-detail-title-group">
                       <h2 className="lab-detail-title">{selectedRef.titulo}</h2>
+                      <span className="lab-detail-code">{selectedRef.codigo}</span>
                     </div>
                     {selectedRef.estado === "analise_disponivel" ? (
                       <span className="lab-badge lab-badge--evidence" style={{ fontSize: "12px", padding: "3px 8px" }}>
@@ -937,11 +939,11 @@ export function LaboratoryPage({ refCode, mechanismName, ideaId, subview: initia
                               marginBottom: "16px",
                               padding: "12px 14px",
                               borderRadius: "var(--radius-md)",
-                              background: "linear-gradient(135deg, rgba(234, 88, 12, 0.08), rgba(245, 158, 11, 0.04))",
-                              border: "1px solid rgba(234, 88, 12, 0.3)",
+                              background: "var(--accent-soft)",
+                              border: "1px solid var(--accent-border)",
                             }}>
                               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
-                                <h4 style={{ margin: 0, fontSize: "13px", fontWeight: 700, color: "#ea580c", display: "flex", alignItems: "center", gap: "6px" }}>
+                                <h4 style={{ margin: 0, fontSize: "13px", fontWeight: 700, color: "var(--accent)", display: "flex", alignItems: "center", gap: "6px" }}>
                                   <Sparkles size={14} /> Análise dos 2 Primeiros Segundos (Ganchos & Retenção)
                                 </h4>
                                 <div style={{ display: "flex", gap: "6px" }}>
@@ -953,7 +955,7 @@ export function LaboratoryPage({ refCode, mechanismName, ideaId, subview: initia
                                   </span>
                                 </div>
                               </div>
-                              <p style={{ margin: "0 0 6px 0", fontSize: "12px", lineHeight: 1.5, color: "var(--text-primary)" }}>
+                              <p style={{ margin: "0 0 6px 0", fontSize: "12px", lineHeight: 1.5, color: "var(--text)" }}>
                                 <strong>Visto e ouvido (0 a 2s):</strong> {ficha.gancho_2s_detalhe || "pendente"}
                               </p>
                               {ficha.origem_arquivo && (
@@ -1028,9 +1030,9 @@ export function LaboratoryPage({ refCode, mechanismName, ideaId, subview: initia
                                 <p className="lab-structure-step__desc">{ficha.escalada_desc}</p>
                               </div>
 
-                              <div className="lab-structure-step" style={{ borderLeftColor: "#9333ea" }}>
+                              <div className="lab-structure-step" style={{ borderLeftColor: "var(--draft)" }}>
                                 <div className="lab-structure-step__title">
-                                  <span style={{ color: "#9333ea" }}>4. Virada Principal ({ficha.virada_tempo})</span>
+                                  <span style={{ color: "var(--draft)" }}>4. Virada Principal ({ficha.virada_tempo})</span>
                                   <span style={{ fontSize: "11px", color: "var(--text-muted)" }}>{ficha.virada_base}</span>
                                 </div>
                                 <p className="lab-structure-step__desc">{ficha.virada_desc}</p>
@@ -1060,13 +1062,13 @@ export function LaboratoryPage({ refCode, mechanismName, ideaId, subview: initia
                                         justifyContent: "space-between",
                                         alignItems: "center",
                                         padding: "8px 12px",
-                                        background: "var(--bg-surface)",
-                                        border: "1px solid var(--border-default)",
+                                        background: "var(--surface-1)",
+                                        border: "1px solid var(--border)",
                                         borderRadius: "var(--radius-sm)",
                                       }}
                                     >
                                       <div>
-                                        <strong style={{ fontSize: "13px", color: "var(--text-primary)" }}>
+                                        <strong style={{ fontSize: "13px", color: "var(--text)" }}>
                                           {String(m.nome || m.mecanismo || `Mecanismo ${idx + 1}`)}
                                         </strong>
                                         <p style={{ margin: "2px 0 0 0", fontSize: "11px", color: "var(--text-muted)" }}>
@@ -1203,9 +1205,9 @@ export function LaboratoryPage({ refCode, mechanismName, ideaId, subview: initia
                 style={{
                   padding: "6px 10px",
                   borderRadius: "var(--radius-sm)",
-                  border: "1px solid var(--border-default)",
-                  background: "var(--bg-surface)",
-                  color: "var(--text-primary)",
+                  border: "1px solid var(--border)",
+                  background: "var(--surface-1)",
+                  color: "var(--text)",
                   fontSize: "13px",
                 }}
               >
@@ -1235,9 +1237,9 @@ export function LaboratoryPage({ refCode, mechanismName, ideaId, subview: initia
                 style={{
                   padding: "7px 10px",
                   borderRadius: "var(--radius-sm)",
-                  border: "1px solid var(--border-default)",
-                  background: "var(--bg-surface)",
-                  color: "var(--text-primary)",
+                  border: "1px solid var(--border)",
+                  background: "var(--surface-1)",
+                  color: "var(--text)",
                   fontSize: "13px",
                   fontWeight: 600,
                 }}
@@ -1257,9 +1259,9 @@ export function LaboratoryPage({ refCode, mechanismName, ideaId, subview: initia
                 style={{
                   padding: "8px 10px",
                   borderRadius: "var(--radius-sm)",
-                  border: "1px solid var(--border-default)",
-                  background: "var(--bg-surface)",
-                  color: "var(--text-primary)",
+                  border: "1px solid var(--border)",
+                  background: "var(--surface-1)",
+                  color: "var(--text)",
                   fontSize: "13px",
                   lineHeight: "1.4",
                 }}
@@ -1279,9 +1281,9 @@ export function LaboratoryPage({ refCode, mechanismName, ideaId, subview: initia
                 style={{
                   padding: "6px 10px",
                   borderRadius: "var(--radius-sm)",
-                  border: "1px solid var(--border-default)",
-                  background: "var(--bg-surface)",
-                  color: "var(--text-primary)",
+                  border: "1px solid var(--border)",
+                  background: "var(--surface-1)",
+                  color: "var(--text)",
                   fontSize: "13px",
                 }}
               />
@@ -1303,9 +1305,9 @@ export function LaboratoryPage({ refCode, mechanismName, ideaId, subview: initia
                 style={{
                   padding: "6px 10px",
                   borderRadius: "var(--radius-sm)",
-                  border: "1px solid var(--border-default)",
-                  background: "var(--bg-surface)",
-                  color: "var(--text-primary)",
+                  border: "1px solid var(--border)",
+                  background: "var(--surface-1)",
+                  color: "var(--text)",
                   fontSize: "13px",
                 }}
               />
@@ -1489,7 +1491,7 @@ export function LaboratoryPage({ refCode, mechanismName, ideaId, subview: initia
                       </span>
                     </div>
 
-                    <span style={{ fontSize: "11px", color: "var(--primary-color, #2563eb)", fontWeight: 600 }}>
+                    <span style={{ fontSize: "11px", color: "var(--accent)", fontWeight: 600 }}>
                       {item.mecanismo_nome.split("/")[0]?.trim() || item.mecanismo_nome}
                     </span>
 
@@ -1576,7 +1578,7 @@ export function LaboratoryPage({ refCode, mechanismName, ideaId, subview: initia
                 </pre>
 
                 {/* Handoff para Projeto Existente */}
-                <div style={{ marginTop: "12px", padding: "12px", background: "var(--bg-surface-subtle)", borderRadius: "var(--radius-sm)", border: "1px solid var(--border-subtle)", display: "grid", gap: "8px" }}>
+                <div style={{ marginTop: "12px", padding: "12px", background: "var(--surface-2)", borderRadius: "var(--radius-sm)", border: "1px solid var(--border)", display: "grid", gap: "8px" }}>
                   <h4 style={{ fontSize: "12px", fontWeight: 700, margin: 0 }}>
                     Transferir como Proposta de Roteiro para Projeto Existente:
                   </h4>
@@ -1586,7 +1588,7 @@ export function LaboratoryPage({ refCode, mechanismName, ideaId, subview: initia
                         value={targetProjectId}
                         disabled={isTransferring}
                         onChange={(e) => setTargetProjectId(e.target.value)}
-                        style={{ flex: 1, padding: "6px 8px", fontSize: "12px", borderRadius: "var(--radius-sm)", border: "1px solid var(--border-default)", background: "var(--bg-surface)", color: "var(--text-primary)" }}
+                        style={{ flex: 1, padding: "6px 8px", fontSize: "12px", borderRadius: "var(--radius-sm)", border: "1px solid var(--border)", background: "var(--surface-1)", color: "var(--text)" }}
                       >
                         {projectsList.map((p) => (
                           <option key={p.id} value={p.id}>{p.name} ({p.origin_kind})</option>
