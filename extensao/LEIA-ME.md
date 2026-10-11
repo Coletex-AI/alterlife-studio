@@ -6,6 +6,31 @@
 | [`alterlife-flow/`](alterlife-flow/) | **AlterLife Flow 1.5.3-alterlife.35**: fila, inspeção passiva, edição Omni na caixa normal e leitura automática de configurações/modelos sem selecionar opções nem enviar. |
 | [`dramatika-tiktok/`](dramatika-tiktok/) | **Assistente TikTok Studio 0.1.1**: extensão MV3 separada, para **Chrome e Edge**, para inspecionar e preencher o envio. Coletex faz o clique final. Não altera nem substitui a AlterLife Flow. |
 
+## Recarregar automaticamente a AlterLife Flow — F2-42
+
+- Depois da integração, faça **uma recarga inicial** da extensão para carregar este mecanismo. A extensão antiga
+  não possui o verificador. O integrador continua responsável por aumentar `manifest.json.version`; arquivos
+  alterados sem uma versão numérica maior não disparam atualização automática.
+- Com o painel aberto e vinculado, ele consulta o Estúdio ao conectar e a cada **3 minutos**. Com atualização
+  pendente, verifica a liberação a cada **3 segundos** e ao terminar uma operação local.
+- `POST /api/ponte/extensao/versao` exige o token e a mesma origem do vínculo. É **somente leitura**:
+  relê `extensao/alterlife-flow/manifest.json` em cada chamada, sem cache, e informa `version` e `fila_ativa`.
+  O método segue as demais rotas da ponte: no Chrome exercitado, GET da extensão omitiu Origin e foi recusado;
+  POST preserva a autenticação existente, sem relaxar a conferência da origem.
+- Versões são comparadas por componentes numéricos, não por texto nem por `version_name`. Não faz downgrade.
+  Fila em curso (inclusive entre itens), envio sem resultado confirmado, inspeção e leitura impedem o reload.
+  A escuta ociosa não impede. O painel mostra **“Nova versão X pronta; recarrega ao terminar”**.
+- Antes de chamar `chrome.runtime.reload()`, salva `atualizacaoExtensao` em `chrome.storage.local`. O Chrome relê
+  os arquivos da pasta **carregada sem compactação**. Ao reabrir o painel, mostra **“Atualizada para X”** uma vez
+  e consome o aviso. O vínculo e a preferência de escuta são preservados.
+- Se o reload não carregar exatamente a versão esperada, mostra erro e mantém o bloqueio automático mesmo após
+  reabrir o painel. Confira se Chrome e Estúdio usam a mesma pasta. **Recarregar extensão** permite uma tentativa
+  manual explícita, com as mesmas travas de trabalho; uma solicitação durante trabalho espera a liberação.
+- O verificador está no painel, não no service worker: **fechar o painel suspende a consulta**. Não recarrega a
+  aba do Flow, não reenvia tarefas nem inicia geração. Abas já abertas podem exigir F5 para substituir scripts
+  antigos; o aviso existente de erro de comunicação continua orientando esse passo.
+
+
 ## Assistente TikTok Studio — F2-36
 
 **Situação:** inspeção real 2 recebida no Chrome após upload. `selectors.js` **`real-1`** usa os contêineres

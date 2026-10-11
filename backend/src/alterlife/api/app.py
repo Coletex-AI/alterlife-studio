@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import json
 import math
 import mimetypes
 import platform
@@ -49,7 +50,7 @@ from ..analysis import report as analysis_report
 from ..analysis import sounds as sounds_service
 from ..analysis import store as analysis_store
 from ..analysis.jobs import Handlers, enqueue_analysis, enqueue_url_import
-from ..config import Settings, load_settings
+from ..config import REPO_ROOT, Settings, load_settings
 from ..publicacao.api import register_publication_routes
 from ..caixa.api import register_inbox_routes
 from ..direction import service as direction
@@ -3030,6 +3031,31 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def linked(request: Request) -> str:
         return bridge.authenticate(
             db, authorization=request.headers.get("authorization"), origin=request.headers.get("origin")
+        )
+
+    # POST como o restante da ponte: Chrome não envia Origin neste GET de extensão com host_permission.
+    # A operação continua estritamente de leitura; linked() não toca o vínculo nem o batimento.
+    @app.post(
+        "/api/ponte/extensao/versao", tags=["ponte da extensão"], operation_id="bridge_extension_version",
+        responses=ERRORS, summary="Versão da extensão em disco e trava de fila, sem alterar dados",
+    )  # fmt: skip
+    def bridge_extension_version(request: Request) -> JSONResponse:
+        linked(request)
+        manifest = REPO_ROOT / "extensao" / "alterlife-flow" / "manifest.json"
+        version = json.loads(manifest.read_text(encoding="utf-8"))["version"]
+        # A escuta ociosa não é trabalho. Uma fila em curso continua ativa entre dois itens,
+        # e um envio sem resultado confirmado continua ativo mesmo após pausar a fila.
+        with db.read() as conn:
+            active = conn.execute(
+                "SELECT 1 FROM asset_runs WHERE status IN ('turn', 'running') "
+                "UNION ALL SELECT 1 FROM flow_runs WHERE status = 'running' "
+                "UNION ALL SELECT 1 FROM asset_attempts WHERE state IN "
+                "('sending', 'sent', 'generating', 'retrieving', 'importing') "
+                "UNION ALL SELECT 1 FROM flow_attempts WHERE state IN "
+                "('sending', 'sent', 'generating', 'retrieving', 'importing') LIMIT 1"
+            ).fetchone()
+        return JSONResponse(
+            {"version": version, "fila_ativa": active is not None}, headers={"Cache-Control": "no-store"}
         )
 
     @app.post(
