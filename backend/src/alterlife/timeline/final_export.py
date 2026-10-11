@@ -413,6 +413,7 @@ def final_steps(db: Database, store: MediaStore, settings: Settings, job: JobVie
                 cancel=ctx.cancelled, audio_mode=montage_mode(timeline, frozen["audio_mode"]), profile="final",
                 on_progress=report, source_offset_us=frozen.get("source_offset_us") or 0,
                 silence_after_us=frozen.get("silence_after_us"), normalize_audio=normalize_audio,
+                pre_roll_us=(frozen.get("segment") or {}).get("pre_roll_us", 0),
             )  # fmt: skip
             changed = _files_changed(frozen)
             if changed:

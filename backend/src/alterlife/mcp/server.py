@@ -734,7 +734,7 @@ def build_server(
             "sugestão de silêncio do original no fim (tail_silence_from_us, dentro do último bloco: a fala que começa "
             "ali fica fora DESTE trecho; com essa marcação atual, o trecho imediatamente seguinte a recupera em "
             "pré-rolo no modo original), as falas recuperadas do trecho anterior, o início do áudio e a duração do "
-            "pré-rolo sobre preto antes da primeira imagem, as falas que ficam fora com o silêncio, o snapshot "
+            "pré-rolo com o primeiro quadro do primeiro bloco congelado, as falas que ficam fora com o silêncio, o snapshot "
             "do trecho e a marcação e o MP4 deste trecho, se houver. Marcar e "
             "exportar ficam na interface ou na instância de agente (REST), com as falas que ficam fora confirmadas e "
             "o motivo."

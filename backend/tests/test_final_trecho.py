@@ -404,15 +404,21 @@ def test_pre_rolo_recupera_tambem_fala_inteira_silenciada_antes_da_borda(
 
 
 @needs_ffmpeg
+@pytest.mark.parametrize("first_media", ["image", "video"])
 def test_mp4_recupera_inicio_da_fala_e_mantem_imagem_sincronizada(
-    client, db, store, settings, piloto  # noqa: F811
+    client, db, store, settings, piloto, tmp_path, first_media  # noqa: F811
 ) -> None:
     import subprocess
 
-    from midia_sintetica import FFPROBE
+    from midia_sintetica import FFPROBE, make_video
     from test_previa_autoral import _pico_db
 
-    _cenas(client, db, store, piloto, 1, 2)
+    _cenas(client, db, store, piloto, 1)
+    if first_media == "image":
+        _cenas(client, db, store, piloto, 2)
+    else:
+        video = make_video(tmp_path / "primeiro.mp4", [("cinza", 1), ("cores", 10)])
+        _approve_results(client, db, store, piloto, {2: video.read_bytes()})
     _aprovar_falas(db, store, piloto, 16_500_000)
     first, second = _ids(db, store, piloto, 1), _ids(db, store, piloto, 2)
     crossing = _fala(db, store, piloto, CRUZA)
@@ -436,7 +442,7 @@ def test_mp4_recupera_inicio_da_fala_e_mantem_imagem_sincronizada(
     with db.read() as conn:
         relative = conn.execute("SELECT relative_path FROM assembly_outputs WHERE id = ?", (out["id"],)).fetchone()[0]
     path = store.project_dir(piloto) / relative
-    assert _pico_db(path, 0.1, 0.9) > -50  # início recuperado, antes da primeira imagem
+    assert _pico_db(path, 0.1, 0.9) > -50  # início recuperado, antes do movimento do primeiro bloco
     ffmpeg = str(FFPROBE).replace("ffprobe", "ffmpeg")
     def pixel(at):
         run = subprocess.run(
@@ -445,8 +451,11 @@ def test_mp4_recupera_inicio_da_fala_e_mantem_imagem_sincronizada(
             capture_output=True, check=True,
         )
         return tuple(run.stdout)
-    assert max(pixel(0.5)) <= 3  # preto durante o pré-rolo
-    assert pixel(1.5)[2] > 100  # cena aprovada depois, não antecipada para cobrir a fala
+    initial, after = pixel(0.3), pixel(1.5)
+    assert max(initial) > 100  # imagem da cena, não preto, desde o pré-rolo
+    assert max(abs(a - b) for a, b in zip(initial, after, strict=True)) <= 3
+    if first_media == "video":
+        assert max(abs(a - b) for a, b in zip(initial, pixel(2.6), strict=True)) > 20  # movimento só depois
 
 
 @needs_ffmpeg

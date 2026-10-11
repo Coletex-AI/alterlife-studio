@@ -157,4 +157,5 @@ def segment_snapshot(
     }
     if recovery:
         doc["segment"]["recovery"] = recovery
+        doc["segment"]["pre_roll_visual"] = "first_frame"
     return digest(doc), doc

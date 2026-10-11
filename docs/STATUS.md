@@ -4,7 +4,7 @@
 
 - Ramo `codex/pre-rolo`, base `feaa3dc` (`claude/extracao-validada`), worktree `worktrees/pre-rolo`.
 - A marcação atual do trecho imediatamente anterior, no modo original e com silêncio confirmado, autoriza
-  recuperar todas as falas silenciadas: áudio original sobre preto antes da primeira imagem. Sem marcação atual,
+  recuperar todas as falas silenciadas: áudio original com o primeiro quadro do primeiro bloco congelado. Sem marcação atual,
   o corte real no começo continua bloqueando. Modo adaptação e final do projeto inteiro não mudam.
 - `plan_segment` desloca os blocos apenas na vista de render; o snapshot inclui as falas recuperadas e a marcação
   anterior. `final_export.prepare` congela o início do original e o silêncio do fim no relógio deslocado.
@@ -17,6 +17,10 @@
 - Relatório, WAV/MP4 antes/depois e números dos testes:
   `entrega-claude/frentes/codex-dev2/resultados/V03/RELATORIO.md`.
 - Sem banco real, 8742/8799, Flow, geração, merge ou push.
+- Correção 1: retirado o preto do pré-rolo para preservar o gancho visual desde 0 s; duração e áudio inalterados.
+  O snapshot registra `pre_roll_visual=first_frame`, sem reaproveitar finais anteriores sobre preto.
+  Teste de render em imagem e vídeo: 2 passaram; no caso 09, pixel em 0,30 s = (103, 65, 49), igual ao primeiro
+  quadro da cena. Só `depois-09.mp4` refeito dos insumos congelados; medidas atualizadas, restante da prova preservado.
 
 ## V01 — Final de um trecho: fala que passa a borda por menos de 0,1 s — 11/10/2026 (entregue para revisão, não integrado)
 

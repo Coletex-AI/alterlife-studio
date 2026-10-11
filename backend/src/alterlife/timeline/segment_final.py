@@ -10,7 +10,7 @@ outros e nenhuma consulta do final inteiro os vê.
   antes do trecho é bloqueio (sairia cortada no começo). Fala que continua depois do fim também, a não ser que a
   marcação silencie o original a partir de um instante do último bloco (``tail_silence_from_us``): a fala que começa
   ali fica **fora deste trecho**. Com essa marcação atual, o trecho imediatamente seguinte recupera as falas
-  silenciadas em pré-rolo do original, sobre preto antes da primeira imagem, sem mudar a sincronização dos blocos.
+  silenciadas em pré-rolo do original, com o primeiro quadro do primeiro bloco congelado, sem mudar a sincronização.
   Passar a borda por menos de 0,1 s é ajuste fino (``SMALL_CROSSING_US``): não bloqueia nenhum dos dois.
   O silêncio exige confirmar quais falas ficam fora e um motivo; quem marca, o motivo e o instante ficam na marcação
   (manifesto + histórico) e no snapshot do trecho, e o MP4 aplica o mesmo silêncio. É uma decisão do corte da parte,
