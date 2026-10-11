@@ -52,7 +52,8 @@ function priceOf(r: SwapRequest): Price {
   return { engine: r.engine, model: MODELS[r.engine] ?? r.engine, cents: r.estimate_cents, credits: r.estimate_credits, seconds, resolution: r.intent.resolution };
 }
 
-/** Pedido do Flow confirmado: na fila → enviando ao Flow → gerando → pronto para conferir, com a fila e a extensão. */
+/** Pedido do Flow confirmado: na fila → enviando ao Flow → gerando → pronto para conferir. A página Flow tem a conexão,
+ *  a autorização da extensão e as filas; os trechos deste pedido ficam em Trocar a pessoa. */
 function FlowTrack({ request, projectId }: { request: SwapRequest; projectId: string }) {
   const { bridge, online } = useFlowStatus(null);
   const at = request.state === "ready" ? 3 : FLOW_STAGE[request.flow_stage ?? "queued"];
@@ -62,13 +63,14 @@ function FlowTrack({ request, projectId }: { request: SwapRequest; projectId: st
       <p className="ws-meta-note">
         {cost(priceOf(request))} confirmados por {request.confirmed_by}
         {request.request_ceiling !== null && " · teto só deste pedido; o teto do projeto não mudou"}
-        {" · "}<NavLink to={paths.queue(projectId)}>Abrir a fila do Flow</NavLink>
+        {" · "}<NavLink to={paths.flow}>Abrir a fila do Flow</NavLink>
+        {" · "}<NavLink to={paths.influencer(projectId)}>Trechos em Trocar a pessoa</NavLink>
       </p>
       {request.state === "sent" && <p className="guided-step__lead">Pode sair desta tela: o resultado fica em “Para aprovar” e na aba Influencer do projeto.</p>}
       {request.state === "sent" && bridge && !online && (
         <Callout tone="warning" title="A extensão do Flow está desconectada" testId="video-extension-off">
           <p>O pedido espera na fila e só segue quando a extensão estiver conectada.</p>
-          <NavLink to={paths.queue(projectId)} className="btn btn--primary btn--sm">Conectar a extensão</NavLink>
+          <NavLink to={paths.flow} className="btn btn--primary btn--sm">Conectar a extensão</NavLink>
         </Callout>
       )}
     </section>

@@ -1256,8 +1256,9 @@ próximo passo; nenhum pré-requisito fica escondido.
   confirmação humana desse valor, autoriza-o como teto só deste pedido quando o do projeto não cobre e põe o pedido na
   fila da extensão; nada é enviado antes. Agente nunca confirma. Se o valor do pedido sair diferente do mostrado,
   nada é enviado e o cartão mostra o valor do pedido para confirmar. Flow: a tela acompanha **na fila → enviando ao
-  Flow → gerando → pronto para conferir**, com **Abrir a fila do Flow**; extensão desconectada mostra o aviso e
-  **Conectar a extensão**. **Trocar a pessoa** continua com os detalhes (orçamento, trechos), sem ser passagem obrigatória.
+  Flow → gerando → pronto para conferir**, com **Abrir a fila do Flow** (página Flow, `#/flow`) e **Trechos em Trocar a
+  pessoa**; extensão desconectada mostra o aviso e **Conectar a extensão** (página Flow). **Trocar a pessoa** continua
+  com os detalhes (orçamento, trechos), sem ser passagem obrigatória.
   Depois, **Conferir**: vídeo de movimento, resultado e folha lado a lado; comentário obrigatório para **Aprovar** ou
   **Refazer**. **Agendar na Publicação** fica desligado com o porquê: a Publicação agenda hoje um MP4 por episódio.
 - **Jonny:** `python -m alterlife.influencer.importar jonny <imagem> [--projeto <id>] [--data-dir <pasta>]` cadastra o

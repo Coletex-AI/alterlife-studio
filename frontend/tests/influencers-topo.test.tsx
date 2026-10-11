@@ -182,9 +182,10 @@ describe("Novo vídeo em 3 passos", () => {
     expect(created.mock.calls[0]![1]).toMatchObject({ entity_id: J, motion_id: "m-1", engine: "flow_omni", replace: "a pessoa no centro" });
     expect(currentStage()).toHaveTextContent("na fila");
     expect(track).toHaveTextContent("20 créditos confirmados por Coletex · teto só deste pedido; o teto do projeto não mudou");
-    expect(within(track).getByRole("link", { name: "Abrir a fila do Flow" })).toHaveAttribute("href", paths.queue(P));
+    expect(within(track).getByRole("link", { name: "Abrir a fila do Flow" })).toHaveAttribute("href", paths.flow);
+    expect(within(track).getByRole("link", { name: "Trechos em Trocar a pessoa" })).toHaveAttribute("href", paths.influencer(P));
     const off = await screen.findByTestId("video-extension-off");
-    expect(within(off).getByRole("link", { name: "Conectar a extensão" })).toHaveAttribute("href", paths.queue(P));
+    expect(within(off).getByRole("link", { name: "Conectar a extensão" })).toHaveAttribute("href", paths.flow);
   });
 
   it("o envio anda de “enviando ao Flow” a “gerando” e “pronto para conferir”; extensão conectada não mostra aviso", async () => {
