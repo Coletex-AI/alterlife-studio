@@ -2,6 +2,7 @@ import { api, errorMessage } from "../api/client";
 import { Button, Callout } from "../components/ui";
 import { useResource } from "../lib/useResource";
 import { NavLink, paths } from "../navigation";
+import { TestArchive } from "./library/TestArchive";
 
 /** Entrada global: escolher o projeto sem enviar nem criar filas. */
 export function ProjectDirectory({ destination }: { destination: "library" | "flow" }) {
@@ -17,6 +18,7 @@ export function ProjectDirectory({ destination }: { destination: "library" | "fl
       <h1>{flow ? "Fila do Flow" : "Biblioteca"}</h1>
       <p className="page-header__lead">{flow ? "Escolha um projeto com fila para acompanhar o andamento e conferir os resultados. Nada é enviado ao abrir." : "Escolha um projeto para ver seus personagens, cenários, objetos e imagens."}</p>
     </div></header>
+    {!flow && <TestArchive />}
     {projects.error ? <Callout tone="error" role="alert"><p>{errorMessage(projects.error)}</p><Button onClick={() => void projects.reload()}>Tentar de novo</Button></Callout>
       : !projects.data ? <p role="status">Carregando projetos…</p>
       : projects.data.length === 0 ? <Callout title={flow ? "Nenhum projeto com fila do Flow." : "Ainda não há projetos."}>

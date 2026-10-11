@@ -9,12 +9,12 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-Source = Literal["influencer", "esteira", "publicacao", "agenda", "trocar_pessoa", "fila_flow", "laboratorio"]
+Source = Literal["influencer", "esteira", "publicacao", "agenda", "trocar_pessoa", "fila_flow", "laboratorio", "arquivo_teste"]
 # pessoa = Coletex (decisão humana exigida pelo Estúdio); revisor = Claude ou Coletex (instância de revisor/agente pela
 # REST, sem MCP); pessoa_ou_agente = só o envio do simulado grátis do “Trocar a pessoa”.
 Decider = Literal["pessoa", "revisor", "pessoa_ou_agente"]
 # Tela que já existe para a decisão; a interface monta o endereço (o servidor não conhece as rotas da tela).
-OpenTarget = Literal["esteira", "publicacao", "influencer", "fila", "laboratorio"]
+OpenTarget = Literal["esteira", "publicacao", "influencer", "fila", "laboratorio", "biblioteca"]
 
 DECIDER_LABELS: dict[str, str] = {
     "pessoa": "Pessoa (Coletex)",
@@ -30,8 +30,8 @@ class Strict(BaseModel):
 class PendingAction(Strict):
     """Decisão na própria linha: a tela chama a rota que já existe com a revisão exata lida aqui."""
 
-    kind: Literal["biblioteca", "ficha_influencer"] = Field(
-        description="biblioteca = POST /api/approvals; ficha_influencer = POST .../influencer/decision."
+    kind: Literal["biblioteca", "ficha_influencer", "arquivo_teste"] = Field(
+        description="Decisão de Biblioteca, ficha de influencer ou proposta reversível de arquivamento."
     )
     subject_type: Literal["library_entity", "library_variant", "library_reference"] | None = None
     subject_id: str = Field(description="Item da Biblioteca, ou o personagem (ficha de influencer).")

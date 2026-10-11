@@ -28,6 +28,37 @@ Método do executor: [auditoria P63 e quatro skills](metodo-execucao-e-skills/AU
 > Nenhum download real nem transcrição real foi feito daqui; os reais foram feitos por você.
 > Roteiro de validação: [STATUS](STATUS.md#roteiro-de-validação-no-windows-etapa-3).
 
+## Arquivar itens de teste na Biblioteca (P47)
+
+- Na Biblioteca global ou na Biblioteca de um projeto, clique em **Arquivar itens de teste**.
+  A lista usa nomes de teste/ensaio (inclusive Juca) apenas como indício; não decide que o item é descartável.
+- Itens com vínculos de elenco, adaptação, mapeamento narrativo, cópias de origem, roteiro autoral,
+  publicação, ficha de influencer ou pedido ativo ao assistente ficam fora. A conferência é conservadora,
+  inclusive para registros históricos, e é repetida no momento da confirmação.
+- Marque somente os candidatos desejados e clique em **Propor arquivamento**. Nada sai da Biblioteca ainda.
+  Em **Para aprovar**, a pessoa escolhe **Aprovar** e **Confirmar arquivamento**, ou **Recusar**.
+  Instâncias de agente e pedidos identificados com `X-Alterlife-Agente` não podem confirmar nem restaurar.
+- O arquivamento usa a visibilidade lógica existente: imagens, variantes, revisões, decisões e arquivos
+  permanecem intactos. Em **Arquivar itens de teste → Arquivados**, **Restaurar** devolve o mesmo item.
+  Não é a ação antiga de remoção: não retira vínculos nem invalida revisões.
+- Se o item mudar ou passar a ter uso depois da proposta, o aceite é bloqueado sem arquivar.
+  Recuse a proposta antiga, liste de novo e confira antes de enviar uma proposta nova.
+
+## Abrir e atualizar sem um agente (P34)
+
+- O percurso existente de instalação/atualização é da pessoa: `baixar-ou-atualizar.bat` por duplo clique;
+  após atualizar, `scripts/iniciar.cmd` abre a aplicação. Não exige sessão de agente.
+- Na instalação de Coletex, o atualizador local `pesquisa/atualizador/atualizar-estudio.ps1 -Integracao
+  integracao-1110a` aplica o kit aceito da INT9 com backup, avanço e conferência. Esse comando é referência
+  histórica, não instrução para reaplicar uma integração antiga. Só usar o kit vigente aceito pela coordenação.
+  O script controla instâncias e `main`; não é um atualizador portátil de colaboradores.
+- O **ligar tudo**, atalho e painel Serviços pertencem à A03, em outra frente. Esta entrega não os duplica
+  nem os declara integrados. A proposta de fechamento da P34 está no relatório da P47/P34: autonomia local
+  existente comprovada; abrir todos os serviços num clique depende do aceite/aplicação da A03.
+- A atualização remota com a conta de um colaborador continua não certificada. O ensaio desta entrega
+  executou o `.bat` real contra um remoto local temporário e comprovou avanço e preservação dos dados;
+  não conectou ao GitHub nem executou `start.ps1`, atualizador real ou serviços de produção.
+
 ## O que fazer agora (U05)
 
 - Ao abrir a página inicial, antes das Séries, veja até cinco cartões: autorização da extensão, conexão do Flow,

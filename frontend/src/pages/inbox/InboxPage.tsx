@@ -32,6 +32,7 @@ function target(item: PendingItem): string {
     case "influencer": return paths.influencer(id, item.entity_id);
     case "fila": return paths.queue(id);
     case "laboratorio": return paths.laboratory({ subview: "acervo" });
+    case "biblioteca": return paths.library(id);
   }
 }
 
@@ -63,20 +64,25 @@ export function InboxPage() {
     const action = item.action;
     if (!action) return;
     const where = item.project_name ? ` (${item.project_name})` : "";
-    if (decision === "rejected") {
+    if (action.kind === "arquivo_teste" || decision === "rejected") {
+      const archive = action.kind === "arquivo_teste";
       const ok = await confirm({
-        title: `Recusar ${item.title}?`,
-        body: action.kind === "ficha_influencer"
-          ? `A revisão ${action.revision} da ficha fica recusada. Para usar o influencer, corrija e grave uma revisão nova na ficha.`
-          : "A ficha que usa este item deixa de poder ser aprovada até ele ser trocado ou refeito.",
-        confirmLabel: "Recusar",
-        tone: "danger",
+        title: `${decision === "approved" ? "Confirmar" : "Recusar"} ${item.title}?`,
+        body: archive
+          ? `Revisão ${action.revision}. ${item.detail ?? ""} Restaurar estará disponível na Biblioteca.`
+          : action.kind === "ficha_influencer"
+            ? `A revisão ${action.revision} da ficha fica recusada. Para usar o influencer, corrija e grave uma revisão nova na ficha.`
+            : "A ficha que usa este item deixa de poder ser aprovada até ele ser trocado ou refeito.",
+        confirmLabel: archive && decision === "approved" ? "Confirmar arquivamento" : "Recusar",
+        tone: decision === "rejected" ? "danger" : undefined,
       });
       if (!ok) return;
     }
     setBusy(item.key);
     try {
-      if (action.kind === "biblioteca" && action.subject_type) {
+      if (action.kind === "arquivo_teste") {
+        await api.decideTestArchive(action.subject_id, action.revision, decision);
+      } else if (action.kind === "biblioteca" && action.subject_type) {
         await api.decide({ subject_type: action.subject_type, subject_id: action.subject_id, subject_revision: action.revision, decision });
       } else {
         await api.decideInfluencerProfile(action.subject_id, { expected_revision: action.revision, decision });

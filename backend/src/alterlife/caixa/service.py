@@ -35,8 +35,9 @@ OPEN_LABELS = {
     "influencer": "Influencer · Trocar a pessoa",
     "fila": "Fila do Flow",
     "laboratorio": "Laboratório · Acervo",
+    "biblioteca": "Biblioteca · Itens de teste",
 }
-SOURCE_ORDER = ("influencer", "esteira", "publicacao", "agenda", "trocar_pessoa", "fila_flow", "laboratorio")
+SOURCE_ORDER = ("influencer", "esteira", "publicacao", "agenda", "trocar_pessoa", "fila_flow", "laboratorio", "arquivo_teste")
 # Fonte da ficha → (tipo de decisão na Biblioteca, palavra do título).
 SOURCE_SUBJECTS = {
     "identidade": ("library_entity", "Cadastro"),
@@ -360,6 +361,14 @@ def pending(
         _agenda(box, conn, moment)
         _trocas(box, conn)
         _fila(box, conn)
+        for row in conn.execute(
+            "SELECT a.*, e.name, e.project_id FROM library_test_archives a "
+            "JOIN library_entities e ON e.id = a.entity_id WHERE a.state = 'pending' ORDER BY a.created_at, a.id"
+        ):
+            box.add("arquivo_teste", row["id"], f"Arquivar item de teste: {row['name']}", "pessoa", "biblioteca",
+                    row["project_id"], since=row["created_at"], requested_by=row["requested_by"],
+                    detail=row["reason"] + " Arquivar é reversível; nada será apagado.",
+                    action=PendingAction(kind="arquivo_teste", subject_id=row["id"], revision=row["expected_revision"]))
         decided = _decided_today(conn, box.projects, moment)
     _laboratorio(box, settings.laboratory_db_path, notes)
     order = {name: i for i, name in enumerate(SOURCE_ORDER)}

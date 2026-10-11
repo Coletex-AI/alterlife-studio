@@ -18,6 +18,7 @@ import { EntityFlow } from "./EntityFlow";
 import { PersonaExport, PersonaImport } from "./PersonaPackage";
 import { coverOf, nextStep, pad } from "./model";
 import { KIND_ICONS, PilotExample } from "./parts";
+import { TestArchive } from "./TestArchive";
 
 interface Props {
   projectId: string;
@@ -178,6 +179,7 @@ function LibraryHome({
           </p>
         )}
       </div>
+      <TestArchive projectId={projectId} onChanged={onChanged} />
 
       <section className={cx("library-start", entities.length > 0 && "library-start--compact")} aria-labelledby="library-start-title">
         <h2 id="library-start-title" className="library-start__title">

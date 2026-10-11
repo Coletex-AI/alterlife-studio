@@ -22,6 +22,27 @@
   saída correspondente visível, zero erros de página. Portas 8796/8797 ocupadas foram preservadas; smoke próprio
   usou porta efêmera em dados temporários. Sem portas protegidas, banco real, Flow, gasto, start.ps1, merge ou push.
 - Relatório e propostas de encerramento: `entrega-claude/frentes/codex-dev2/resultados/P30-P28-CHIADO-E-CARTAZ/`.
+## P47/P34 — Limpeza reversível e autonomia — 11/10/2026 (entregue para revisão, não integrado)
+
+- Ramo `codex/limpeza-teste`, worktree `worktrees/limpeza-teste`, base `b078dea`
+  (`claude/integracao-1110b`, INT10). Migração **0048_library_test_archive.sql**.
+- **Arquivar itens de teste** na Biblioteca global e por projeto: candidatos conservadores sem uso;
+  proposta sem ocultar; pessoa confirma em **Para aprovar**; **Restaurar** mantém revisões, mídia e decisões.
+  Agentes não confirmam nem restauram. Revisão alterada/uso novo bloqueia confirmação.
+- Cópia da INT9 consultada em `mode=ro`: somente **Juca**, id `0464c0a5-3e03-4694-9765-cd8f5e5a0765`,
+  projeto **Piloto 7647297738756967710**, revisão 1. Nenhum item da cópia ou do banco real arquivado.
+- P34: atualizador local e `.bat` existentes são acionáveis pela pessoa, sem sessão de agente.
+  Proposta de **no principal** para autonomia local já existente; atalho/todos os serviços aguardam
+  aceite/aplicação da A03. Não certificada distribuição remota com credenciais de colaborador.
+  Nenhum segundo atualizador ou botão que aplique kit não aceito foi criado.
+- `npm run check`: TypeScript, **68 arquivos / 589 testes**, build aprovados.
+  Backend P47/Biblioteca/caixa: **53 passaram**; atualizador existente: **6 passaram**.
+  FFmpeg com libx264 somente em PATH temporário; encoder do sistema não alterado.
+- Smoke desktop Chromium 1440×900 na **8937**, FastAPI e SQLite temporários: listar/propor/cancelar/confirmar/
+  arquivar/restaurar; dados idênticos após restauração, zero erros JS/HTTP. Quatro capturas.
+  Smoke do `.bat` real em remoto/checkout temporários: saída 0, avanço e dados preservados.
+- Relatório: `entrega-claude/frentes/codex-dev3/resultados/P47-P34-LIMPEZA-E-AUTONOMIA/`.
+  Banco real, portas protegidas, `start.ps1`, Flow, geração, main e push não utilizados.
 
 ## U05 — Página inicial O que fazer agora — 11/10/2026 (entregue para revisão, não integrado)
 
