@@ -3759,6 +3759,8 @@ export interface FenakyImportResult {
   linked: number;
   already: number;
   failed: string[];
+  /** Receitas sem original em alta conferido: o vídeo veio da cópia leve (videos/playback). */
+  playback: string[];
 }
 
 export interface PexelsVideo {

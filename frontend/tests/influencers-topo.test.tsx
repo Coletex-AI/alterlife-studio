@@ -147,7 +147,7 @@ describe("Novo vídeo em 3 passos", () => {
     expect(screen.getByTestId("motion-editor")).toBeInTheDocument();
   });
 
-  it("galeria: filtra por pessoas e formato; a prévia mostra duração, formato, origem, receita e o aviso de 360 px", async () => {
+  it("galeria: filtra por pessoas e formato; a prévia mostra duração, formato, origem, receita e o aviso com a resolução real", async () => {
     const fenaky = motion({ id: "m-2", title: "Troca de look", width: 360, height: 640, duration_us: 15_000_000, rights: "licensed",
       rights_label: "licenciado", origin: "Fenaky · 001-0", rights_note: "Fenaky, autorização de reuso do criador relatada por Coletex em 11/10/2026" }); // prettier-ignore
     const wide = motion({ id: "m-3", title: "Corrida", compat: { ...motion().compat, aspect_label: "16:9", aspect_ok: false } });
@@ -161,7 +161,8 @@ describe("Novo vídeo em 3 passos", () => {
     const user = userEvent.setup();
     const grid = await screen.findByTestId("ref-grid");
     await waitFor(() => expect(within(grid).getByText(/Moda e transição/)).toBeInTheDocument());
-    expect(within(grid).getByText(/360 px: referência de movimento e ideia/)).toBeInTheDocument();
+    expect(within(grid).getByText("360×640 px: referência de movimento e ideia, não material final.")).toBeInTheDocument();
+    expect(within(grid).getAllByText(/referência de movimento e ideia/)).toHaveLength(1);
     await user.selectOptions(screen.getByTestId("ref-filter-people"), "2");
     expect(within(grid).getAllByRole("listitem")).toHaveLength(1);
     await user.selectOptions(screen.getByTestId("ref-filter-people"), "");

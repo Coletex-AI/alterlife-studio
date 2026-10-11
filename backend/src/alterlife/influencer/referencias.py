@@ -1,8 +1,9 @@
 """Galeria de vídeos de referência do banco de movimentos (M02).
 
-- Conjunto Fenaky: lê `recipes.json` e `videos/playback/<id>.mp4` da pasta e importa cada vídeo pelo caminho de sempre
-  (original, SHA-256, trecho, miniatura, folha), com origem e licença numa linha. Rodar de novo não duplica: o vídeo
-  cujo SHA-256 já está no banco do projeto é pulado (e ganha a receita, se ainda não tiver).
+- Conjunto Fenaky: lê `recipes.json` e prefere o original em alta de `videos/originais/` (listado e com SHA-256 em
+  `manifesto-originais.json`); sem ele, cai para a cópia leve `videos/playback/<id>.mp4`. Importa cada vídeo pelo
+  caminho de sempre (original, SHA-256, trecho, miniatura, folha), com origem e licença numa linha. Rodar de novo não
+  duplica: o vídeo cujo SHA-256 já está no banco do projeto é pulado (e ganha a receita, se ainda não tiver).
 - Pexels: busca com a chave de `<dados>/segredos/pexels.key` (nunca devolvida nem registrada); importar baixa o arquivo
   vertical escolhido e entra como licenciado (licença Pexels).
 - A ligação vídeo ↔ origem/receita fica em `referencia.json`, na pasta do movimento (sem mudar o banco); a
@@ -43,6 +44,7 @@ PEXELS_LICENSE = "Licença Pexels: uso gratuito, atribuição opcional (https://
 PEXELS_API = "https://api.pexels.com/videos"
 PEXELS_PER_PAGE = 24
 PEXELS_MEDIA_HOSTS = ("pexels.com", "vimeo.com", "vimeocdn.com")
+ORIGINALS_MANIFEST = Path("videos") / "originais" / "manifesto-originais.json"
 _fenaky_lock = threading.Lock()
 
 
@@ -113,6 +115,35 @@ def _kind_of(category: str) -> MotionKind:
     return "danca" if "danca" in category else "gesto"
 
 
+def _originals(folder: Path) -> dict[str, tuple[Path, str]]:
+    """id → (arquivo em alta, SHA-256 do manifesto); inclui as substituições registradas no manifesto."""
+    path = folder / ORIGINALS_MANIFEST
+    if not path.is_file():
+        return {}
+    data = json.loads(path.read_text(encoding="utf-8"))
+    root = folder.resolve()
+    out: dict[str, tuple[Path, str]] = {}
+    for item in [*data.get("itens", []), *data.get("substituicoes", [])]:
+        file = (folder / item["arquivo"]).resolve()
+        if file.is_relative_to(root):
+            out[str(item["id"])] = (file, item["sha256"])
+    return out
+
+
+def _fenaky_video(
+    folder: Path, key: str, originals: dict[str, tuple[Path, str]]
+) -> tuple[Path, str, bool] | None:
+    """(arquivo, SHA-256, veio do playback). O original só vale se o arquivo bater com o SHA-256 do manifesto."""
+    if key in originals:
+        path, expected = originals[key]
+        if path.is_file():
+            digest, _ = sha256_file(path)
+            if digest == expected:
+                return path, digest, False
+    path = folder / "videos" / "playback" / f"{key}.mp4"
+    return (path, sha256_file(path)[0], True) if path.is_file() else None
+
+
 def import_fenaky(
     db: Database, store: MediaStore, settings: Settings, project_id: str, actor: str
 ) -> FenakyImportResult:
@@ -126,17 +157,21 @@ def import_fenaky(
     with db.read() as conn:
         project_row(conn, project_id)
     recipes = json.loads((folder / "recipes.json").read_text(encoding="utf-8"))
+    originals = _originals(folder)
     imported = linked = already = 0
     failed: list[str] = []
+    playback: list[str] = []
     with _fenaky_lock:
         for raw in recipes:
             key = str(raw["id"])
-            video = folder / "videos" / "playback" / f"{key}.mp4"
-            if not video.is_file():
-                failed.append(f"{key}: vídeo não encontrado em videos/playback")
+            found = _fenaky_video(folder, key, originals)
+            if found is None:
+                failed.append(f"{key}: vídeo não encontrado em videos/originais nem em videos/playback")
                 continue
+            video, digest, from_playback = found
+            if from_playback:
+                playback.append(key)
             recipe = recipe_of(raw)
-            digest, _ = sha256_file(video)
             existing = _motion_by_sha(db, project_id, digest)
             if existing:
                 if _link_recipe(store, project_id, existing, key, recipe):
@@ -162,6 +197,7 @@ def import_fenaky(
         linked=linked,
         already=already,
         failed=failed,
+        playback=playback,
     )
 
 

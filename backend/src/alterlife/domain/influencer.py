@@ -553,6 +553,10 @@ class FenakyImportResult(BaseModel):
     linked: int = Field(description="Receitas ligadas a um vídeo idêntico que já estava no banco.")
     already: int = Field(description="Receitas que já estavam ligadas (rodar de novo).")
     failed: list[str]
+    playback: list[str] = Field(
+        default_factory=list,
+        description="Receitas sem original em alta conferido: o vídeo veio de videos/playback.",
+    )
 
 
 class PexelsVideo(BaseModel):

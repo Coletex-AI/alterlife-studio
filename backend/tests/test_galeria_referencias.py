@@ -13,6 +13,7 @@ import pytest
 from alterlife.domain.errors import ImportRejected
 from alterlife.domain.influencer import PexelsImport
 from alterlife.influencer import motions, referencias
+from alterlife.storage.media import sha256_file
 from influencer_apoio import ACTOR, FFMPEG, character, make_clip
 
 pytestmark = pytest.mark.skipif(not FFMPEG, reason="FFmpeg necessário")
@@ -55,7 +56,8 @@ def test_fenaky_importa_com_receita_e_licenca_e_nao_duplica(db, store, settings,
 
     first = referencias.import_fenaky(db, store, conf, project, ACTOR)
     assert (first.total, first.imported, first.linked, first.already) == (4, 1, 2, 0)
-    assert first.failed == ["003-0: vídeo não encontrado em videos/playback"]
+    assert first.failed == ["003-0: vídeo não encontrado em videos/originais nem em videos/playback"]
+    assert first.playback == ["001-0", "002-0", "004-0"]  # sem manifesto de originais
 
     again = referencias.import_fenaky(db, store, conf, project, ACTOR)
     assert (again.imported, again.linked, again.already) == (0, 0, 3)
@@ -81,6 +83,38 @@ def test_fenaky_importa_com_receita_e_licenca_e_nao_duplica(db, store, settings,
     assert not wide.compat.aspect_ok and any("9:16" in b for b in wide.compat.blockers)
     assert wide.trim_end_us - wide.trim_start_us == 10_000_000
     assert not any("licen" in b.lower() for b in wide.compat.blockers)
+
+
+def test_fenaky_prefere_original_conferido_e_cai_para_playback(db, store, settings, fenaky):
+    project, _ = character(db, store)
+    originais = fenaky / "videos" / "originais"
+    alta = make_clip(originais / "001-0.mp4", 4, size="288x512", audio=False)
+    make_clip(
+        originais / "002-0.mp4", 3, audio=False
+    )  # SHA-256 diferente do manifesto: não vale como original
+    leve = make_clip(originais / "003-0-copia-leve.mp4", 3, audio=False)
+    sha = {p: sha256_file(p)[0] for p in (alta, leve)}
+    manifesto = {
+        "itens": [
+            {"id": "001-0", "arquivo": "videos/originais/001-0.mp4", "sha256": sha[alta]},
+            {"id": "002-0", "arquivo": "videos/originais/002-0.mp4", "sha256": "0" * 64},
+            {"id": "004-0", "arquivo": "../fora.mp4", "sha256": "0" * 64},  # fora da pasta: ignorado
+        ],
+        "faltando": ["003-0"],
+        "substituicoes": [
+            {"id": "003-0", "arquivo": "videos/originais/003-0-copia-leve.mp4", "sha256": sha[leve]}
+        ],
+    }
+    (originais / "manifesto-originais.json").write_text(json.dumps(manifesto), encoding="utf-8")
+
+    result = referencias.import_fenaky(db, store, replace(settings, fenaky_dir=fenaky), project, ACTOR)
+    assert (result.imported, result.linked, result.failed) == (3, 1, [])
+    assert result.playback == ["002-0", "004-0"]
+    by_origin = {m.origin: m for m in motions.list_motions(db, project)}
+    assert by_origin["Fenaky · 001-0"].original_sha256 == sha[alta]
+    assert (by_origin["Fenaky · 001-0"].width, by_origin["Fenaky · 001-0"].height) == (288, 512)
+    assert by_origin["Fenaky · 003-0"].original_sha256 == sha[leve]
+    assert by_origin["Fenaky · 002-0"].original_sha256 == sha256_file(fenaky / "videos/playback/002-0.mp4")[0]
 
 
 def test_fenaky_sem_pasta_diz_onde_configurar(db, store, settings, tmp_path):

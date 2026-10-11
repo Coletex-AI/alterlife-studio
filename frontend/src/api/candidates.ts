@@ -1,7 +1,7 @@
-// Personagens novos (G01): candidato do Colab ou do Gemini, como o servidor devolve (GET /api/candidatos).
+// Personagens novos (G01): candidato do Colab, Gemini ou Fenaky, como o servidor devolve (GET /api/candidatos).
 export type CandidateState = "pending" | "variation" | "approved" | "rejected";
 export type CandidateKind = "character" | "setting" | "prop";
-export type CandidateOrigin = "colab" | "gemini";
+export type CandidateOrigin = "colab" | "gemini" | "fenaky";
 
 export interface CandidateView {
   view: string;

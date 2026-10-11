@@ -1,4 +1,4 @@
-// Personagens novos (G01): candidatos do Colab e do Gemini (imagem de referência + prompt) para a pessoa decidir.
+// Personagens novos (G01): candidatos do Colab, Gemini e Fenaky para a pessoa decidir.
 // Aprovar cria o item na Biblioteca do projeto escolhido, com as vistas como imagens, tudo já aprovado (base para o
 // Flow). Recusar e pedir variação também são só da pessoa; agentes apenas enviam pacotes.
 import { Check, FileJson, GitCompare, RefreshCw, Sparkles, Upload, Wand2, X } from "lucide-react";
@@ -28,6 +28,7 @@ const ORIGINS: { id: CandidateOrigin | "todas"; label: string }[] = [
   { id: "todas", label: "Todas" },
   { id: "colab", label: "Colab" },
   { id: "gemini", label: "Gemini" },
+  { id: "fenaky", label: "Fenaky" },
 ];
 const MAX_COMPARE = 4;
 
@@ -119,7 +120,7 @@ export function CandidatesPage() {
         <div>
           <h1>Personagens novos</h1>
           <p className="page-header__lead">
-            Personagens, cenários e objetos criados no Colab ou no Gemini a partir de uma imagem de referência e um prompt. Aprove os que servem: viram item da Biblioteca, já aprovados como base para o Flow.
+            Personagens, cenários e objetos criados no Colab ou no Gemini, ou reutilizados do Fenaky com proveniência. Aprove os que servem: viram item da Biblioteca, já aprovados como base para o Flow.
           </p>
         </div>
         <Button icon={RefreshCw} disabled={resource.loading} onClick={() => void resource.reload()}>Atualizar</Button>
@@ -144,7 +145,7 @@ export function CandidatesPage() {
         <FileJson aria-hidden="true" size={22} />
         <div>
           <strong>Arraste aqui o pacote de candidatos (.json)</strong>
-          <p>Pacote JSON do Colab/Gemini ou “Importar pasta” para pacote.json + PNGs do Antigravity. Aprovar continua sendo só seu.</p>
+          <p>Pacote JSON do Colab, Gemini ou Fenaky, ou “Importar pasta” para pacote.json + PNGs do Antigravity. Aprovar continua sendo só seu.</p>
         </div>
         <Button icon={Upload} disabled={busy} onClick={() => input.current?.click()}>Escolher arquivo</Button>
         <input ref={input} type="file" accept="application/json,.json" multiple hidden onChange={(e) => { if (e.target.files) void send(e.target.files); e.target.value = ""; }} />
@@ -188,7 +189,7 @@ export function CandidatesPage() {
         resource.error ? null : <p role="status">Carregando…</p>
       ) : shown.length === 0 ? (
         <EmptyState icon={Sparkles} title={state === "pending" ? "Nenhum candidato para decidir" : "Nada nesta situação"}>
-          {state === "pending" ? "Quando o Colab ou o Gemini mandarem um pacote, os candidatos aparecem aqui e em Para aprovar." : "Mude a situação ou os filtros acima."}
+          {state === "pending" ? "Quando chegar um pacote do Colab, Gemini ou Fenaky, os candidatos aparecem aqui e em Para aprovar." : "Mude a situação ou os filtros acima."}
         </EmptyState>
       ) : (
         <div className="cand-grid">

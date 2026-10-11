@@ -28,7 +28,6 @@ const CATEGORY_LABELS: Record<string, string> = {
 };
 const DURATIONS = { ate5: "até 5 s", de6a10: "6 a 10 s", mais10: "mais de 10 s" } as const;
 const PEOPLE = { "1": "1 pessoa", "2": "2 pessoas", "3": "3 ou mais" } as const;
-const LOW_RES = "360 px: referência de movimento e ideia, não material final.";
 
 const categoryLabel = (c: string) => CATEGORY_LABELS[c] ?? c;
 function durationBucket(us: number): keyof typeof DURATIONS {
@@ -41,6 +40,8 @@ function peopleOf(m: MotionView, recipes: MotionRecipe[]): (keyof typeof PEOPLE)
   return counts.flatMap((n) => (n === null ? [] : [n >= 3 ? "3" : (String(n) as "1" | "2")]));
 }
 const lowRes = (m: MotionView) => !!m.width && !!m.height && Math.min(m.width, m.height) <= 360;
+/** Aviso de baixa resolução com a resolução real do vídeo (largura×altura). */
+const lowResNote = (m: MotionView) => `${m.width}×${m.height} px: referência de movimento e ideia, não material final.`;
 
 /** Janela da prévia grande; Esc ou o X fecham. */
 function PreviewDialog({ title, onClose, children, testId }: { title: string; onClose: () => void; children: ReactNode; testId: string }) {
@@ -111,7 +112,7 @@ export function FenakyImport({ projectId, has, onImported }: { projectId: string
     try {
       const r = await api.importFenakyMotions(projectId);
       setFailed(r.failed);
-      notify(`Conjunto Fenaky: ${r.imported} novo(s), ${r.linked} receita(s) ligada(s) a vídeo idêntico, ${r.already} já no banco${r.failed.length ? `, ${r.failed.length} com problema` : ""}.`, r.failed.length ? "info" : "success");
+      notify(`Conjunto Fenaky: ${r.imported} novo(s), ${r.linked} receita(s) ligada(s) a vídeo idêntico, ${r.already} já no banco${r.playback.length ? `, ${r.playback.length} pela cópia leve (sem original em alta)` : ""}${r.failed.length ? `, ${r.failed.length} com problema` : ""}.`, r.failed.length ? "info" : "success");
       await onImported();
     } catch (failure) {
       setError(errorMessage(failure));
@@ -191,7 +192,7 @@ export function MotionGallery({ projectId, motions, chosen, onUse, onChanged, us
                 <strong>{m.title}</strong>
                 <span className="ws-meta-note">{formatSeconds(m.duration_us, 1)} s · {m.compat.aspect_label} · {labels}</span>
                 <MotionUsable motion={m} />
-                {lowRes(m) && <span className="ref-lowres">{LOW_RES}</span>}
+                {lowRes(m) && <span className="ref-lowres">{lowResNote(m)}</span>}
               </HoverTile>
             );
           })}
@@ -209,7 +210,7 @@ export function MotionGallery({ projectId, motions, chosen, onUse, onChanged, us
                 <span>Trecho <strong>{formatSeconds(current.compat.trim_duration_us, 1)} s</strong></span>
               </p>
               <p className="ws-meta-note" data-testid="ref-origin">{[current.origin, `${current.rights_label}${current.rights_note ? `: ${current.rights_note}` : ""}`].filter(Boolean).join(" · ")}</p>
-              {lowRes(current) && <p className="ref-lowres">{LOW_RES}</p>}
+              {lowRes(current) && <p className="ref-lowres">{lowResNote(current)}</p>}
               <MotionUsable motion={current} />
               {current.compat.blockers.length > 0 && (
                 <ul className="influencer-reasons" aria-label="O que falta">{current.compat.blockers.map((b) => <li key={b}>{b}</li>)}</ul>

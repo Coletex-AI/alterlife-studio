@@ -32,7 +32,8 @@ tamanho_maximo_video_mb = 4096
 movimentos_mcp = [
   # '~\Desktop\Dramatika\movimentos',
 ]
-# Conjunto Fenaky (recipes.json + videos/playback) para a galeria do banco de movimentos. Vazio = a pasta
+# Conjunto Fenaky (recipes.json + videos/originais; videos/playback na falta do original) para a galeria do
+# banco de movimentos. Vazio = a pasta
 # producao\referencias-fenaky ao lado do repositório. A chave do Pexels (busca) fica em <dados>\segredos\pexels.key.
 # fenaky = 'C:\Dramatika\producao\referencias-fenaky'
 

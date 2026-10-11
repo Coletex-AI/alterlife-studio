@@ -20,7 +20,7 @@ LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
 # Pasta das inspeções do Flow de quem já usava o estúdio antes de ela ir para os dados (a instalação de Coletex).
 # Só é usada se já existir: uma instalação nova grava em data_dir/inspecao-flow e nada cria ao lado do repositório.
 BESIDE_REPO_INSPECTION_DIR = REPO_ROOT.parent / "pesquisa" / "inspecao-flow"
-# Conjunto Fenaky de vídeos de referência (playback + receitas), baixado ao lado do repositório.
+# Conjunto Fenaky de vídeos de referência (originais em alta, playback e receitas), baixado ao lado do repositório.
 BESIDE_REPO_FENAKY_DIR = REPO_ROOT.parent / "producao" / "referencias-fenaky"
 
 
@@ -89,7 +89,7 @@ class Settings:
     # (só lida: o estúdio copia os WAVs). None = ~/Downloads/ELTON-VOICE-WINDOWS/ELTON-VOICE/vozes.
     voice_engine_port: int = 8793
     elton_voices_dir: Path | None = None
-    # Pasta do conjunto Fenaky (recipes.json + videos/playback). None = nenhuma (testes).
+    # Pasta do conjunto Fenaky (recipes.json + videos/originais ou videos/playback). None = nenhuma (testes).
     fenaky_dir: Path | None = None
 
     @property

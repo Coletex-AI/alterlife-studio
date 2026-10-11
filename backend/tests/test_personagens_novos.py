@@ -115,6 +115,37 @@ def test_pacote_gemini_de_outro_estilo_aceita_vistas_livres_e_referencia(client)
     assert item["reference"]["descricao"] == "dino1.jpg" and client.get(item["reference"]["url"]).status_code == 200
 
 
+def test_fenaky_sem_seed_preserva_origem_e_atributos_na_aprovacao(client, db, store):
+    license_ = "Fenaky, autorização de reuso do criador relatada por Coletex em 11/10/2026"
+    package = gemini_package(
+        id="fenaky-reuso-01", origem="fenaky", tipo="personagem", nome="Personagem Fenaky",
+        modelo="Modelo não publicado; recorte sem geração", licenca=license_,
+        atributos={"hair": "Bob geométrico"}, seed=None,
+    )
+    response = send(client, package)
+    assert response.status_code == 201, response.text
+    candidate = response.json()["results"][0]["candidate"]
+    assert candidate["origin"] == "fenaky" and candidate["seed"] is None
+    with db.read() as conn:
+        saved = json.loads(conn.execute(
+            "SELECT provenance_json FROM library_candidates WHERE id = ?", (candidate["id"],)
+        ).fetchone()[0])
+    assert saved["candidate"]["atributos"] == {"hair": "Bob geométrico"}
+    project = create_project(db, ProjectCreate(name="Curadoria Fenaky")).id
+    refused = client.post(f"/api/candidatos/{candidate['id']}/aprovar", json={"project_id": project}, headers=AGENT)
+    assert refused.status_code == 422 and refused.json()["detail"]["code"] == "candidate_human_required"
+    approved = client.post(f"/api/candidatos/{candidate['id']}/aprovar", json={"project_id": project})
+    assert approved.status_code == 200, approved.text
+    entity = service.get_entity(db, store, approved.json()["entity_id"])
+    assert license_ in entity.notes and "Fenaky" in entity.notes
+    with db.read() as conn:
+        origins = [json.loads(r["provenance_json"]) for r in conn.execute(
+            "SELECT a.provenance_json FROM assets a JOIN library_references r ON r.asset_id = a.id "
+            "WHERE r.entity_id = ?", (entity.id,)
+        )]
+    assert all(o["candidato"]["origem"] == "fenaky" for o in origins)
+
+
 @pytest.mark.parametrize("change,message", [
     (lambda p: p["candidate"].pop("license"), "licença"),
     (lambda p: p["candidate"].update(seed=None) or [v.update(seed=None) for v in p["candidate"]["views"]], "seed"),
