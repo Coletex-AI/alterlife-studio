@@ -3,7 +3,7 @@
 | Pasta | O que é |
 | --- | --- |
 | [`original/ELTON-FLOW-v1.5.3/`](original/ELTON-FLOW-v1.5.3/) | Cópia **intacta** da ELTON FLOW 1.5.3, de [Elton Machado](https://www.youtube.com/@eltonmachadoIA), como veio no pacote do usuário (`integracao-flow-1.5.3-para-claude.zip`). Os SHA-256 de cada arquivo estão em [`original/ELTON-FLOW-v1.5.3.sha256`](original/ELTON-FLOW-v1.5.3.sha256) e o `.gitattributes` guarda os bytes como estão. Não é a pasta "v2" do usuário (aquela é a versão 1.3.4). |
-| [`alterlife-flow/`](alterlife-flow/) | **AlterLife Flow 1.5.3-alterlife.34**: versão própria do estúdio. Fila, inspeção passiva e edição Omni na caixa normal, ajustadas às inspeções Edge de 10/10; automação ainda depende de conferência no Flow real. |
+| [`alterlife-flow/`](alterlife-flow/) | **AlterLife Flow 1.5.3-alterlife.35**: fila, inspeção passiva, edição Omni na caixa normal e leitura automática de configurações/modelos sem selecionar opções nem enviar. |
 | [`dramatika-tiktok/`](dramatika-tiktok/) | **Assistente TikTok Studio 0.1.1**: extensão MV3 separada, para **Chrome e Edge**, para inspecionar e preencher o envio. Coletex faz o clique final. Não altera nem substitui a AlterLife Flow. |
 
 ## Assistente TikTok Studio — F2-36
@@ -115,7 +115,7 @@ sem input, a confirmação do arquivo escolhido é humana, não inferida dos MB 
 - **Não conferido:** o Flow real.
 
 
-### .34 — Trocar a pessoa pelo Omni, tela real do Edge (F2-37 retomada 2)
+### .35 — Trocar a pessoa pelo Omni e ler o menu automaticamente (F2-37 retomada 3)
 
 - **Projeto → Influencer → Trocar a pessoa → Flow · Omni 1.1 Flash**. A pessoa configura o teto em créditos,
   confere a estimativa e digita os créditos exatos antes de enviar. MCP só propõe; nenhuma geração autorizada por esta entrega.
@@ -145,17 +145,23 @@ sem input, a confirmação do arquivo escolhido é humana, não inferida dos MB 
   Abra o painel **pelo ícone da extensão com o Flow ativo** para conceder `activeTab`. Sem `<all_urls>`:
   captura vinculada à aba/janela pedida; navegação ou troca de aba durante a captura descarta o PNG.
   A concessão/captura no Edge real ainda precisa ser conferida; erro continua registrado, sem pedir permissão ampla.
+- **Ler configurações do Flow (não envia)** é uma leitura **ativa limitada**, separada de Inspecionar:
+  abre o gatilho e, se existir, a lista de modelos usando **`AL_DIR_SETTINGS` fresco**, o mesmo leitor do envio.
+  Registra texto/papel/`aria-checked`/`aria-selected`/`aria-pressed` de cada opção, estrutura plana dos nós
+  do custo (índice/pai/filhos) e conclusão de `lerConfiguracoes`. Fecha **somente com Escape**.
+  Salva no contrato existente `/api/ponte/inspecoes`, em `relatorio.configuracoes_flow`; falhas também ficam registradas.
+  Não clica em opção, em direitos ou em Gerar; não modifica prompt/anexos. Bloqueado enquanto a fila trabalha.
+  O aviso histórico externo do arquivo do Estúdio descreve inspeção passiva; nesta leitura, as ações autorizadas
+  e efetivas estão explicitadas em `relatorio.travas` e `relatorio.configuracoes_flow.acoes`.
 
 #### Coletex: inspeção de edição, depois da revisão de Claude (5 passos)
 
-1. Recarregue a **1.5.3-alterlife.34** no Edge, abra o painel pelo **ícone** com o Flow ativo e desligue **Escutar fila**.
-2. Abra um projeto da conta correta, **Agente desligado**, e envie à mão um MP4 de até 10 s na **caixa normal**.
-3. Se quiser registrar direitos, deixe o diálogo aberto e clique **Inspecionar**; depois faça o aceite à mão
-   e anexe ficha/continuidade, uma imagem por vez. Não procure uma caixa “Describe how to edit this video…”.
-4. Com os anexos, clique **Inspecionar** no painel; durante os **10 s**, abra à mão **Gatilho de configurações**
-   (ou a lista de modelos). Deixe aberto até a gravação. **Não clique em Iniciar geração.**
-5. Entregue os JSONs e PNGs ao Claude; se a captura falhar, mande também o erro registrado e um print manual.
-   Repetições de inspeção não geram nem gastam; geração só depois de revisão/autorização.
+1. Recarregue a **1.5.3-alterlife.35** no Edge **e a aba do Flow (F5)** para atualizar o script da página; desligue **Escutar fila**.
+2. Deixe o projeto correto com **Agente desligado**, MP4 e ficha já anexados na caixa normal.
+3. Clique uma vez em **Ler configurações do Flow (não envia)**. Não precisa abrir menu à mão nem esperar 10 s.
+4. Aguarde **Configurações salvas no Estúdio**: menus abertos/lidos/fechados automaticamente; nenhum envio.
+5. Entregue o JSON salvo ao Claude. Se a leitura estiver incompleta, envie mesmo assim: contém o diagnóstico.
+   **Inspecionar a tela** continua disponível para captura/passivo, inclusive diálogo de direitos já aberto.
 
 #### Verificação sem Flow e sem navegador
 
@@ -163,6 +169,8 @@ Na raiz, com dependências backend/frontend e FFmpeg com libx264 no PATH:
 
 - `node --test scripts/tests/flow-video-edit.test.cjs`: Flow JSDOM, uploads sequenciais, prompt intacto,
   crédito lido sem concatenar ×2/20, recusa de prompt/anexo divergente e inspeção sem cliques.
+- `node --test scripts/tests/flow-settings-inspection.test.cjs`: leitura automática, opções/estados/nós do custo,
+  fechamento com Escape, preservação de comando/anexos, ausência de escolha/envio e salvamento do diagnóstico.
 - No backend, `python -m pytest tests/test_flow_omni.py tests/test_trocar_pessoa.py -q`.
   `F237_KIT=<pasta kit-teste-jonny>` habilita o teste opcional que **só corta/prepara pacote** com os inputs reais.
 - `backend\.venv\Scripts\python scripts\smoke-flow-omni.py --portrait <retrato de teste local> --report <pasta>`:

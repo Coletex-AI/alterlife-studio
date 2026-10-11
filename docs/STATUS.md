@@ -1,5 +1,26 @@
 # STATUS — AlterLife Studio
 
+## F2-37 — Retomada 3: ler configurações automaticamente (.35; entregue para revisão, não integrado)
+
+- Base **9196429 / banco v44**, INT7 aplicada e .34 recarregada conforme Coletex; ramo
+  `codex/flow-ler-menu`, worktree normal `worktrees/flow-ler-menu`, coordenação Claude, sem subagentes.
+- Terceira inspeção `inspecao-20261011-010941-342350.json`/PNG lida: anexos na caixa normal,
+  gatilho sem modelo/créditos e menu novamente ausente. Não repetidas tentativas manuais no Flow.
+- Botão **Ler configurações do Flow (não envia)**: mesmo `AL_DIR_SETTINGS` fresco do envio real,
+  abre somente gatilho/lista de modelos e fecha com Escape, sem selecionar opção, aceitar direitos ou gerar.
+- Salva texto/papel/estados das opções, estrutura plana de nós de custo e conclusão do leitor no
+  contrato existente de inspeções (`relatorio.configuracoes_flow`), inclusive falhas. Prompt/anexos preservados.
+- **62 testes da extensão passaram, 0 falharam**; 8 novos casos de leitura ativa/fechamento/salvamento.
+  Smoke do botão real em JSDOM + HTTP/SQLite temporários passou, porta **58984**:
+  1 abertura do gatilho, 1 da lista, custo 20 da frase, 0 opções/gerações/uploads, JSON persistido/listado.
+  Contrato frontend do modo direto passou **35/35**. Guarda adicional exige controle de abrir lista:
+  nome de modelo em opção não autoriza clique; smoke normal/ambíguo teve 0 opções/gerações e fechou os menus.
+- Evidências: `entrega-claude/frentes/codex-omp/resultados/F2-37/retomada-3-smoke/`.
+  Nenhum backend/migração alterado; sem Flow/navegador/banco real, créditos, portas protegidas,
+  `start.ps1`, merge ou push. Compatibilidade visual do menu real ainda depende do clique de Coletex na .35.
+- O aviso externo histórico do arquivo de inspeção é passivo; o relatório desta leitura identifica
+  explicitamente os cliques limitados de abrir menus em `travas`/`configuracoes_flow.acoes`.
+
 ## INT7 — tela real Flow .34 + importar por link vTower — 10/10/2026 (ramo de integração; main não avançada)
 
 - `claude/integracao-1010e`, base `06ef7a9`: F2-37 r2 `5f838d5`, depois T40 r1 `f8a0819`; merges sem conflito textual.

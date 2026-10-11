@@ -9,10 +9,10 @@ const captureSource = worker.slice(worker.indexOf('function armarCapturaDeArquiv
 
 function surface({ sourceBytes = Buffer.from('video'), referenceBytes = Buffer.from('image'), refuse = false,
   mutatePrompt = false, consent = 'preferred', rightsOn = ['video', 'image'], acceptGeneration = true,
-  durations = [3, 8, 10] } = {}) {
+  durations = [3, 8, 10], modelSelector = true, keepMenus = false } = {}) {
   const dom = new JSDOM('<body></body>', { url: 'https://flow.google.com/project/11111111-2222-3333-4444-555555555555', runScripts: 'outside-only', pretendToBeVisual: true });
   const w = dom.window;
-  const listeners = [], uploads = [], generated = [], rightsClicks = [];
+  const listeners = [], uploads = [], generated = [], rightsClicks = [], optionClicks = [];
   let uploadActive = false, sequence = 0, sourceId, referenceIds = [], consentDismissed = false;
   // Menu não capturado: opções deliberadamente SIMULADAS, persistentes entre abertura e leitura final.
   const config = { model: 'Veo 3.1 Lite', resolution: '1080p', duration: 8, count: 2 };
@@ -105,30 +105,38 @@ function surface({ sourceBytes = Buffer.from('video'), referenceBytes = Buffer.f
     const summary = () => { trigger.textContent = `Vídeo · ${config.resolution} · ${config.duration}s · crop_9_16 · x${config.count}`; };
     summary();
     trigger.addEventListener('click', () => {
+      api.menuOpens++;
       if (w.document.querySelector('.cdk-overlay-pane')) return;
       const overlay = w.document.createElement('div'); overlay.className = 'cdk-overlay-pane';
       const menu = w.document.createElement('div'); menu.setAttribute('role', 'dialog');
       const group = (labels, selected, changed = () => {}) => {
-        const buttons = labels.map(text => { const b = w.document.createElement('button'); b.textContent = text; b.setAttribute('aria-selected', text === selected ? 'true' : 'false'); menu.append(b); return b; });
-        buttons.forEach(b => b.addEventListener('click', () => { buttons.forEach(other => other.setAttribute('aria-selected', other === b ? 'true' : 'false')); changed(b.textContent); summary(); }));
+        const buttons = labels.map(text => { const b = w.document.createElement('button'); b.setAttribute('role', 'radio'); b.textContent = text; b.setAttribute('aria-checked', text === selected ? 'true' : 'false'); menu.append(b); return b; });
+        buttons.forEach(b => b.addEventListener('click', () => { optionClicks.push(b.textContent); buttons.forEach(other => other.setAttribute('aria-checked', other === b ? 'true' : 'false')); changed(b.textContent); summary(); }));
       };
       group(['Imagem', 'Vídeo'], 'Vídeo'); group(['Frames', 'Elementos'], 'Elementos'); group(['16:9', '9:16'], '9:16');
-      const model = w.document.createElement('button'); model.setAttribute('aria-haspopup', 'listbox'); model.textContent = config.model; menu.append(model);
+      const model = w.document.createElement('button'); model.setAttribute('aria-haspopup', 'listbox'); model.textContent = config.model; if (modelSelector) menu.append(model);
       model.addEventListener('click', () => {
+        api.modelOpens++;
         const list = w.document.createElement('div'); list.className = 'cdk-overlay-pane';
         for (const name of ['Omni 1.1 Flash', 'Veo 3.1 Lite']) {
-          const option = w.document.createElement('button'); option.setAttribute('role', 'option'); option.textContent = name;
-          option.addEventListener('click', () => { config.model = name; model.textContent = name; list.remove(); }); list.append(option);
+          const option = w.document.createElement('button'); option.setAttribute('role', 'option'); option.setAttribute('aria-selected', name === config.model ? 'true' : 'false'); option.textContent = name;
+          option.addEventListener('click', () => { optionClicks.push(name); config.model = name; model.textContent = name; list.remove(); }); list.append(option);
         }
         w.document.body.append(list);
       });
       group(['720p', '1080p'], config.resolution, text => { config.resolution = text; });
       group(durations.map(n => `${n}s`), `${config.duration}s`, text => { config.duration = parseInt(text); });
       group(['x1', 'x2'], `x${config.count}`, text => { config.count = parseInt(text.slice(1)); });
-      menu.append(`${api.cost} créditos`); overlay.append(menu); w.document.body.append(overlay);
+      const quote = w.document.createElement('div'); quote.className = 'cost'; quote.innerHTML = '<span>x2</span>';
+      quote.append(`A geração vai usar ${api.cost} créditos.`);
+      if (api.otherCost) quote.append(` ${api.otherCost} créditos`);
+      menu.append(quote); overlay.append(menu); w.document.body.append(overlay);
     });
   }
-  w.document.addEventListener('keydown', e => { if (e.key === 'Escape') w.document.querySelectorAll('.cdk-overlay-pane, flow-add-menu-popover-content').forEach(el => el.remove()); });
+  w.document.addEventListener('keydown', e => { if (e.key === 'Escape') {
+    api.escapes++;
+    if (!keepMenus) w.document.querySelectorAll('.cdk-overlay-pane, flow-add-menu-popover-content').forEach(el => el.remove());
+  } });
   function grade() {
     sourceId = undefined; referenceIds = [];
     w.document.body.innerHTML = '<flow-base-prompt-box><div><div><flow-ingredient-bar><div></div></flow-ingredient-bar></div><flow-rich-text-editor><div></div></flow-rich-text-editor><div><flow-add-menu><div></div></flow-add-menu><flow-agent-mode-toggle-chip></flow-agent-mode-toggle-chip><div><flow-generate-icon-button></flow-generate-icon-button></div></div></div></flow-base-prompt-box>';
@@ -180,7 +188,7 @@ function surface({ sourceBytes = Buffer.from('video'), referenceBytes = Buffer.f
     return { ok: true };
   } } };
   const api = {
-    dom, uploads, generated, rightsClicks, downloaded: false, cost: 20,
+    dom, uploads, generated, rightsClicks, optionClicks, menuOpens: 0, modelOpens: 0, escapes: 0, downloaded: false, cost: 20,
     message: async m => new Promise(resolve => { let handled = false; for (const fn of listeners) {
       const result = fn(m, { id: 'fixture' }, answer => { handled = true; resolve(answer); });
       if (result === true) { handled = true; break; }

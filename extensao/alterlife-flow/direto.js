@@ -391,88 +391,157 @@
     return !!(await esperar(fechado, 1500, 100));
   }
 
+  // Diagnóstico do MESMO leitor do envio: só dados públicos do menu, sem HTML, data-*, prompt ou credenciais.
+  function registrarMenu(raiz) {
+    const opcoes = Array.from(raiz.querySelectorAll("button, [role='option'], [role='radio'], [role='tab'], [role='menuitem'], mat-option, mat-button-toggle"))
+      .filter(visivel).map(el => ({
+        tag: el.tagName.toLowerCase(), texto: textoSemIcone(el), papel: el.getAttribute("role"),
+        aria_checked: el.getAttribute("aria-checked"), aria_selected: el.getAttribute("aria-selected"),
+        aria_pressed: el.getAttribute("aria-pressed"), selecionado: selecionado(el), desabilitado: !habilitado(el),
+      }));
+    // Estrutura plana: índices pai/filho preservam nós de texto vizinhos sem exceder a profundidade do Estúdio.
+    const custo = [];
+    const nos = new Map();
+    const incluir = el => {
+      if (!el || el === raiz.parentElement) return null;
+      if (nos.has(el)) return nos.get(el);
+      const pai = el === raiz ? null : incluir(el.parentElement);
+      const indice = custo.length;
+      nos.set(el, indice);
+      custo.push({ indice, pai, tag: el.tagName.toLowerCase(), papel: el.getAttribute("role"),
+        aria_label: el.getAttribute("aria-label"),
+        filhos: Array.from(el.childNodes).map(n => n.nodeType === 3
+          ? { tipo: "texto", texto: n.textContent } : { tipo: "elemento", tag: n.nodeName.toLowerCase() }) });
+      return indice;
+    };
+    for (const el of [raiz, ...raiz.querySelectorAll("*")]) {
+      if (visivel(el) && /cr[ée]ditos?/i.test([...el.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join(" ") +
+          " " + (el.getAttribute("aria-label") || ""))) incluir(el);
+    }
+    return { opcoes, custo };
+  }
+  function escaparMenu() {
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", keyCode: 27, bubbles: true }));
+  }
+
   /**
    * Lê a caixa (modo, modelo, formato, quantidade, Agente, custo). `fresco`: na conferência final de um VÍDEO (pago),
    * abre o menu de novo em vez de reaproveitar a última leitura — o gatilho não mostra o modelo, e trocar Omni 8 s por
    * Veo Lite 8 s não muda o gatilho.
    */
-  async function lerConfiguracoes(fresco = false) {
-    const box = await caixaComEspera();
-    const agente = agenteLigado(box);
-    if (!box) return { ok: false, grade_ausente: true, agent_on: agente, settings: null, cost_credits: null, cost_text: null, error: "não achei a caixa da grade (Agente ligado?)" };
-    const gatilho = box.querySelector(S.settingsTrigger);
-    if (!gatilho) throw new Error("não achei o “Gatilho de configurações” na caixa da grade");
-    let lido = lerTexto(textOf(gatilho));
-    let custo = lerCusto(box);
-    let fonte = "gatilho";
-    const chave = [norm(textOf(gatilho)), anexos(box).length, agente].join("|");
-    const completo = () => lido.mode && lido.aspect && lido.count && lido.model && custo.length &&
-      (lido.mode !== "Vídeo" || (lido.video_mode && lido.resolution && lido.duration_s));
-    // Nano Banana só gera imagem: o modo vem do modelo quando não dá para ler a aba marcada.
-    const inferirModo = () => {
-      if (!lido.mode && /nano banana/i.test(lido.model || "")) {
-        lido.mode = "Imagem";
-        fonte += " (modo pelo modelo)";
-      }
-    };
-    inferirModo();
-    let aviso = null;
-    if (fresco || !completo()) {
-      const guardada = fresco ? null : leituras.get(chave);
-      if (guardada && Date.now() - guardada.em < LEITURA_VALE_MS) {
-        lido = Object.assign({}, guardada.lido);
-        custo = guardada.custo;
-        fonte = "última leitura do menu (o gatilho não mudou)";
-      } else {
-        // Abre o menu do gatilho só para LER (modo, formato, quantidade, modelo, custo) e fecha conferindo.
-        clicar(gatilho, "abrir o gatilho de configurações (só leitura)");
-        const menu = await esperar(menuDoGatilho, 4000);
-        if (menu) {
-          const botoes = opcoesDoMenu(menu);
-          const marcado = (re) => botoes.find((b) => opcaoE(b, re) && selecionado(b));
-          const modo = marcado(/imagem|v[íi]deo/);
-          const formato = marcado(/16:9|4:3|1:1|3:4|9:16/);
-          const qtd = marcado(/x[1-4]/);
-          const doMenu = lerTexto(textOf(menu));
-          const modo2 = marcado(/frames|elementos/);
-          const resolucao = botoes.find((b) => /(360p|720p|1080p)/i.test(textoSemIcone(b)) && selecionado(b));
-          const duracao = marcado(/\d{1,2}\s?s/);
-          const modoLido = modo ? (/imagem/i.test(textoSemIcone(modo)) ? "Imagem" : "Vídeo") : lido.mode;
-          lido = {
-            mode: modoLido,
-            aspect: formato ? (textoSemIcone(formato).match(/(16:9|4:3|1:1|3:4|9:16)$/) || [])[1] : lido.aspect,
-            count: qtd ? Number((textoSemIcone(qtd).match(/x([1-4])$/i) || [])[1]) : lido.count,
-            model: lido.model || doMenu.model,
-            ...(modoLido === "Vídeo"
-              ? {
-                  video_mode: modo2 ? (/frames$/i.test(textoSemIcone(modo2)) ? "Frames" : "Elementos") : lido.video_mode,
-                  resolution: resolucao ? (textoSemIcone(resolucao).match(/(360p|720p|1080p)/i) || [])[1] : lido.resolution,
-                  duration_s: duracao ? Number(textoSemIcone(duracao).match(/(\d{1,2})\s?s$/i)[1]) : lido.duration_s,
-                }
-              : {}),
-          };
-          const custoDoMenu = lerCusto(menu);
-          custo = custoDoMenu.length ? custoDoMenu : custo;
-          fonte = "gatilho e menu";
-          inferirModo();
-          if (!(await fecharGatilho(gatilho, menu))) aviso = "o menu do gatilho de configurações ficou aberto; feche à mão";
-          leituras.set(chave, { lido: Object.assign({}, lido), custo, em: Date.now() });
+  async function lerConfiguracoes(fresco = false, registrar = false) {
+    const inspecao = registrar ? { menu: null, modelos: null, fechado: false,
+      acoes: "Somente abrir gatilho/lista de modelos e fechar com Escape; nenhuma opção, direito ou geração clicada." } : null;
+    const comInspecao = r => inspecao ? { ...r, inspecao } : r;
+    let menuAberto = null;
+    try {
+      const box = await caixaComEspera();
+      const agente = agenteLigado(box);
+      if (!box) return comInspecao({ ok: false, grade_ausente: true, agent_on: agente, settings: null, cost_credits: null, cost_text: null, error: "não achei a caixa da grade (Agente ligado?)" });
+      const gatilho = box.querySelector(S.settingsTrigger);
+      if (!gatilho) throw new Error("não achei o “Gatilho de configurações” na caixa da grade");
+      let lido = lerTexto(textOf(gatilho));
+      let custo = lerCusto(box);
+      let fonte = "gatilho";
+      const chave = [norm(textOf(gatilho)), anexos(box).length, agente].join("|");
+      const completo = () => lido.mode && lido.aspect && lido.count && lido.model && custo.length &&
+        (lido.mode !== "Vídeo" || (lido.video_mode && lido.resolution && lido.duration_s));
+      // Nano Banana só gera imagem: o modo vem do modelo quando não dá para ler a aba marcada.
+      const inferirModo = () => {
+        if (!lido.mode && /nano banana/i.test(lido.model || "")) {
+          lido.mode = "Imagem";
+          fonte += " (modo pelo modelo)";
+        }
+      };
+      inferirModo();
+      let aviso = null;
+      if (fresco || !completo()) {
+        const guardada = fresco ? null : leituras.get(chave);
+        if (guardada && Date.now() - guardada.em < LEITURA_VALE_MS) {
+          lido = Object.assign({}, guardada.lido);
+          custo = guardada.custo;
+          fonte = "última leitura do menu (o gatilho não mudou)";
         } else {
-          fecharMenu();
-          aviso = "o menu do gatilho de configurações não abriu";
+          // Abre o menu do gatilho só para LER (modo, formato, quantidade, modelo, custo) e fecha conferindo.
+          const existente = menuDoGatilho();
+          if (!existente) clicar(gatilho, "abrir o gatilho de configurações (só leitura)");
+          const menu = existente || await esperar(menuDoGatilho, 4000);
+          menuAberto = menu;
+          if (menu) {
+            if (inspecao) inspecao.menu = registrarMenu(menu);
+            const botoes = opcoesDoMenu(menu);
+            const marcado = (re) => botoes.find((b) => opcaoE(b, re) && selecionado(b));
+            const modo = marcado(/imagem|v[íi]deo/);
+            const formato = marcado(/16:9|4:3|1:1|3:4|9:16/);
+            const qtd = marcado(/x[1-4]/);
+            const doMenu = lerTexto(textOf(menu));
+            const modo2 = marcado(/frames|elementos/);
+            const resolucao = botoes.find((b) => /(360p|720p|1080p)/i.test(textoSemIcone(b)) && selecionado(b));
+            const duracao = marcado(/\d{1,2}\s?s/);
+            const modoLido = modo ? (/imagem/i.test(textoSemIcone(modo)) ? "Imagem" : "Vídeo") : lido.mode;
+            lido = {
+              mode: modoLido,
+              aspect: formato ? (textoSemIcone(formato).match(/(16:9|4:3|1:1|3:4|9:16)$/) || [])[1] : lido.aspect,
+              count: qtd ? Number((textoSemIcone(qtd).match(/x([1-4])$/i) || [])[1]) : lido.count,
+              model: lido.model || doMenu.model,
+              ...(modoLido === "Vídeo"
+                ? {
+                    video_mode: modo2 ? (/frames$/i.test(textoSemIcone(modo2)) ? "Frames" : "Elementos") : lido.video_mode,
+                    resolution: resolucao ? (textoSemIcone(resolucao).match(/(360p|720p|1080p)/i) || [])[1] : lido.resolution,
+                    duration_s: duracao ? Number(textoSemIcone(duracao).match(/(\d{1,2})\s?s$/i)[1]) : lido.duration_s,
+                  }
+                : {}),
+            };
+            const custoDoMenu = lerCusto(menu);
+            custo = custoDoMenu.length ? custoDoMenu : custo;
+            fonte = "gatilho e menu";
+            inferirModo();
+            if (inspecao) {
+              const seletor = seletorDeModelo(menu);
+              const abreLista = seletor && !seletor.matches("[role='option'], [role='radio'], [role='menuitem'], mat-option") &&
+                (seletor.matches("[role='combobox'], mat-select") || /^(true|listbox|menu)$/.test(seletor.getAttribute("aria-haspopup") || ""));
+              if (seletor && !abreLista) {
+                inspecao.modelos = { opcoes: [], custo: [], erro: "não confirmei que o controle abre uma lista; preservei as opções" };
+              }
+              if (abreLista) {
+                const anteriores = new Set(document.querySelectorAll(".cdk-overlay-pane"));
+                clicar(seletor, "abrir a lista de modelos (só leitura)");
+                const lista = await esperar(() => Array.from(document.querySelectorAll(".cdk-overlay-pane"))
+                  .find(el => !anteriores.has(el) && visivel(el) && el.querySelector("[role='option'], [role='menuitem'], mat-option")) ||
+                  (menu.querySelector("[role='listbox']") || null), 3000);
+                inspecao.modelos = lista ? registrarMenu(lista) : { opcoes: [], custo: [], erro: "a lista de modelos não abriu" };
+                escaparMenu();
+                await esperar(() => !lista || !lista.isConnected || !visivel(lista), 1500, 100);
+              }
+            }
+            if (!inspecao && !(await fecharGatilho(gatilho, menu))) aviso = "o menu do gatilho de configurações ficou aberto; feche à mão";
+            leituras.set(chave, { lido: Object.assign({}, lido), custo, em: Date.now() });
+          } else {
+            if (!inspecao) fecharMenu();
+            aviso = "o menu do gatilho de configurações não abriu";
+          }
         }
       }
+      if (lido.mode !== "Vídeo") {
+        delete lido.video_mode;
+        delete lido.resolution;
+        delete lido.duration_s;
+      }
+      return comInspecao({
+        ok: true, settings: lido, agent_on: agente, fonte, message: aviso,
+        cost_credits: custo.length ? Number(custo[1]) : null,
+        cost_text: custo.length ? custo[0] : null,
+      });
+    } catch (e) {
+      if (!inspecao) throw e;
+      return comInspecao({ ok: false, error: String(e?.message || e) });
+    } finally {
+      if (inspecao) {
+        escaparMenu();
+        inspecao.fechado = !!(await esperar(() => !menuDoGatilho() &&
+          (!menuAberto || !menuAberto.isConnected || !visivel(menuAberto)), 1500, 100));
+      }
     }
-    if (lido.mode !== "Vídeo") {
-      delete lido.video_mode;
-      delete lido.resolution;
-      delete lido.duration_s;
-    }
-    return {
-      ok: true, settings: lido, agent_on: agente, fonte, message: aviso,
-      cost_credits: custo.length ? Number(custo[1]) : null,
-      cost_text: custo.length ? custo[0] : null,
-    };
   }
 
   /** As opções visíveis do menu do gatilho (abas, toggles, rádios), só as mais internas. */
@@ -1654,7 +1723,7 @@
     if (sender.id !== chrome.runtime.id) return;
     const responder = (p) => {
       Promise.resolve().then(async () => {
-        if (["AL_DIR_PREPARE", "AL_DIR_RESET", "AL_DIR_SETTINGS", "AL_DIR_ADJUST", "AL_DIR_SEND"].includes(message.type)) {
+        if (["AL_DIR_PREPARE", "AL_DIR_RESET", "AL_DIR_SETTINGS", "AL_DIR_ADJUST", "AL_DIR_SEND"].includes(message.type) && !message.inspect) {
           await concordarComDireitos();
           if (message.type === "AL_DIR_RESET" && !location.pathname.includes("/edit/")) await caixaComEspera();
         }
@@ -1668,7 +1737,7 @@
         sendResponse({ ...estado(), conta_flow: contaFlow() });
         return;
       case "AL_DIR_SETTINGS":
-        return responder(() => lerConfiguracoes(!!message.fresh));
+        return responder(() => lerConfiguracoes(!!message.fresh || !!message.inspect, !!message.inspect));
       case "AL_DIR_DOWNLOAD_VIDEO":
         return responder(() => baixarVideo(message));
       case "AL_DIR_EDITOR_DIAG":
