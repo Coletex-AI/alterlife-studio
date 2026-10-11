@@ -10,6 +10,13 @@
 - “Quem é” informa preenchimento pelo agente e conferência/aprovação por Coletex.
 - Aplicação reservada ao Claude após revisão. Kit em `pesquisa/integracao-1110c/`; o launcher 8799 religa A01.
   A03 não substitui `start.ps1` real nesta rodada. Sem main/push, dados reais, portas protegidas ou Flow.
+- Ensaio do kit em cópia privada, portas 8785/8784: v47 → v49, 35 checks aprovados; backup prévio,
+  linhas/arquivos/workspaces/APIs/laboratório preservados, ambos os tipos no OpenAPI e A01 religado pelo kit.
+- Edge desktop + REST TCP + MCP real: pedidos de imagem/roteiro pela tela, conclusão inválida recusada,
+  propostas concluídas (`draft`/`proposed`, nunca aprovadas), zero erros JS; sem modelo ou Flow.
+  Pedido antigo sintético do código v47 preservado após v48/v49, teto NULL, FK íntegra e migração idempotente.
+- Frontend completo: 70 arquivos / 604 testes, typecheck e build; extensão Node: 80 passaram.
+  Resultado do backend completo e demais evidências em `entrega-claude/frentes/codex-omp/resultados/INT11/`.
 
 ## P30 + P28 — Limpeza de falas VEO e figura do cartaz — 11/10/2026 (entregue no ramo, não integrado)
 
