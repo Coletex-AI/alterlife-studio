@@ -17,7 +17,7 @@ export type Route =
   | { page: "flow" }
   | { page: "publication"; projectId?: string }
   | { page: "inbox" }
-  | { page: "library" | "episode" }
+  | { page: "library" | "episode" | "voices" }
   /** Área Influencers (T40): a lista, o criador guiado e o “Novo vídeo” em 3 passos. */
   | { page: "influencers"; view: "home" | "create" | "video"; projectId?: string; entityId?: string; motionId?: string }
   | {
@@ -61,6 +61,7 @@ function uuid(value: string | null | undefined): string | undefined {
 export function parseHash(hash: string): Route {
   if (hash === "#/" || hash === "#/series") return { page: "projects" };
   if (hash === "#/biblioteca") return { page: "library" };
+  if (hash === "#/vozes") return { page: "voices" };
   if (hash === "#/flow") return { page: "flow" };
   if (hash === "#/series/novo-episodio") return { page: "episode" };
   const studio = new RegExp(`^#/projeto/(${UUID})(?:\\?(.*))?$`).exec(hash);
@@ -171,6 +172,8 @@ export const paths = {
   projects: "#/",
   series: "#/series",
   libraryProjects: "#/biblioteca",
+  /** Biblioteca de vozes (todas as vozes, de todos os projetos). */
+  voices: "#/vozes",
   flowProjects: "#/flow",
   newEpisode: "#/series/novo-episodio",
   environment: "#/ambiente",

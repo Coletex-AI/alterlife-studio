@@ -54,6 +54,8 @@ from ..config import REPO_ROOT, Settings, load_settings
 from ..publicacao.api import register_publication_routes
 from ..caixa.api import register_inbox_routes
 from ..library.test_archive import register_routes as register_test_archive_routes
+from ..voices import routes as voice_routes
+from ..voices.service import MAX_REFERENCE_BYTES as MAX_VOICE_REFERENCE_BYTES
 from ..direction import service as direction
 from ..direction.jobs import VoiceHandlers
 from ..authored import script as authored_script
@@ -557,6 +559,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     register_inbox_routes(app, settings, db, store)
     register_request_routes(app, settings, db, store)
     register_test_archive_routes(app, settings, db)
+    voice_routes.register_routes(app, settings, db)
     register_service_routes(app, settings, db)
 
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=settings.allowed_hosts)
@@ -608,6 +611,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 limit = direction.MAX_VOICE_BYTES + 64 * 1024
             elif _MOTION_UPLOAD_PATH.match(request.url.path):
                 limit = influencer_motions.MAX_MOTION_BYTES
+            elif request.url.path == voice_routes.UPLOAD_PATH:
+                limit = MAX_VOICE_REFERENCE_BYTES + 64 * 1024
             elif _TRACK_UPLOAD_PATH.match(request.url.path):
                 limit = editing.MAX_TRACK_BYTES
             elif request.url.path.endswith(PERSONA_IMPORT_SUFFIX):

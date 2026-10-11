@@ -20,6 +20,8 @@ import { PersonaExport, PersonaImport } from "./PersonaPackage";
 import { coverOf, nextStep, pad } from "./model";
 import { KIND_ICONS, PilotExample } from "./parts";
 import { TestArchive } from "./TestArchive";
+import { CharacterVoice } from "./CharacterVoice";
+import type { CharacterVoice as CharacterVoiceView, Voice } from "../../api/vozes";
 
 interface Props {
   projectId: string;
@@ -166,6 +168,11 @@ function LibraryHome({
   const pilot = !!suggestions?.example || (suggestions?.items.length ?? 0) > 0;
   const shown = filter === "all" ? entities : entities.filter((e) => e.kind === filter);
   const approved = entities.filter((e) => nextStep(e, hasScenes).done).length;
+  const voices = useResource(() => api.voices(), "vozes");
+  const characterVoices = useResource(() => api.characterVoices(projectId), `${projectId}:vozes-personagens`);
+  const reloadVoices = async () => {
+    await Promise.all([voices.reload(), characterVoices.reload()]);
+  };
 
   return (
     <>
@@ -275,7 +282,15 @@ function LibraryHome({
           ) : (
             <ul className="entity-cards">
               {shown.map((entity) => (
-                <EntityCard key={entity.id} entity={entity} projectId={projectId} hasScenes={hasScenes} />
+                <EntityCard
+                  key={entity.id}
+                  entity={entity}
+                  projectId={projectId}
+                  hasScenes={hasScenes}
+                  voice={characterVoices.data?.find((c) => c.entity_id === entity.id)}
+                  voices={voices.data ?? []}
+                  onVoiceChanged={reloadVoices}
+                />
               ))}
             </ul>
           )}
@@ -293,7 +308,14 @@ function LibraryHome({
   );
 }
 
-function EntityCard({ entity, projectId, hasScenes }: { entity: EntityView; projectId: string; hasScenes: boolean }) {
+function EntityCard({ entity, projectId, hasScenes, voice, voices, onVoiceChanged }: {
+  entity: EntityView;
+  projectId: string;
+  hasScenes: boolean;
+  voice: CharacterVoiceView | undefined;
+  voices: Voice[];
+  onVoiceChanged: () => Promise<void>;
+}) {
   const { navigate } = useNavigation();
   const Icon = KIND_ICONS[entity.kind];
   const cover = coverOf(entity);
@@ -366,6 +388,7 @@ function EntityCard({ entity, projectId, hasScenes }: { entity: EntityView; proj
             {next.label}
           </Button>
         </div>
+        {entity.kind === "character" && voice && <CharacterVoice name={entity.name} current={voice} voices={voices} onChanged={onVoiceChanged} />}
         {entity.kind === "character" && <PersonaExport projectId={projectId} entityId={entity.id} name={entity.name} />}
       </div>
     </li>

@@ -131,6 +131,8 @@ que o usuário revisa na interface do estúdio.
   medido). Continuar e escolher a emenda gravam aprovação: ficam na interface ou na instância de agente (REST).
 - Para aprovar: get_inbox lê, num lugar só, o que espera decisão e quem decide (pessoa = Coletex;
   revisor = Claude ou Coletex). Só leitura: decida na tela/rota de cada item; o que é da pessoa, não insista.
+- Vozes: list_voices lê a biblioteca de vozes (e, com project_id, a voz de cada personagem); propose_character_voice
+  propõe a voz de um personagem com o motivo, e a pessoa aceita ou recusa na Biblioteca. Gerar áudio não é daqui.
 - {DATA_NOTE}
 """
 
@@ -1554,6 +1556,9 @@ def build_server(
     from .agent_requests import register_agent_requests
 
     register_agent_requests(server, db)
+    from .vozes import register_voice_tools
+
+    register_voice_tools(server, db)
     close_tool_inputs(server)  # por último: fecha também as ferramentas do pacote de personagem
     return server
 
@@ -1627,4 +1632,6 @@ TOOL_NAMES = (
     "fill_publication_agenda",
     "get_tiktok_studio_fill",
     "get_inbox",
+    "list_voices",
+    "propose_character_voice",
 )

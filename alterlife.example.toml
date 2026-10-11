@@ -68,3 +68,10 @@ tempo_limite_transcricao_s = 3600
 [revisor]
 # Nome gravado nas aprovações. Vazio = usuário do sistema operacional.
 nome = ""
+
+[vozes]
+# Porta do serviço local de voz (Chatterbox + Edge), só 127.0.0.1. Instalação: scripts\vozes\instalar-motor-voz.ps1.
+# porta_motor = 8793
+# Pasta das vozes do ELTON-VOICE (só lida; o estúdio copia os WAVs). Padrão: Downloads\ELTON-VOICE-WINDOWS\ELTON-VOICE\vozes
+# pasta_elton = ""
+# ElevenLabs: a chave vem de ELEVENLABS_API_KEY ou de <dados>\segredos\elevenlabs.key — nunca deste arquivo.

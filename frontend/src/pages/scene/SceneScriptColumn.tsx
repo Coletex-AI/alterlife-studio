@@ -2,12 +2,44 @@
 // leitura do original sob demanda, inclusive o JSON), Atuação e expressão por personagem, Falas e áudio. O texto vem do
 // roteiro de produção aprovado (o que vai para a geração); a divisão em blocos só acontece quando o texto já tem essa
 // forma — senão ele aparece inteiro, como está.
-import { BookOpenText, Drama, MessageSquareText, Search } from "lucide-react";
+import { BookOpenText, Drama, MessageSquareText, Search, Wand2 } from "lucide-react";
+import { useState } from "react";
+import { api, errorMessage, urls } from "../../api/client";
 import type { NarrativeBlockEntry, NarrativeClaim, PromptView } from "../../api/types";
+import type { VoiceTake } from "../../api/vozes";
 import { StatusBadge } from "../../components/ReviewStatus";
+import { Button } from "../../components/ui";
 import { formatRange, formatSeconds } from "../../lib/time";
 import { NavLink, paths } from "../../navigation";
 import { parseAction, parseDialogue } from "./scriptText";
+
+/** “Gerar esta fala” com a voz que o personagem tem na Biblioteca (V05). O áudio fica salvo; nada toca sozinho. */
+function SpeakLine({ projectId, speaker, text, lineRef }: { projectId: string; speaker: string; text: string; lineRef: string }) {
+  const [busy, setBusy] = useState(false);
+  const [take, setTake] = useState<VoiceTake | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  async function speak() {
+    setBusy(true);
+    setError(null);
+    try {
+      setTake(await api.speakLine(projectId, speaker, text, lineRef));
+    } catch (failure) {
+      setError(errorMessage(failure));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <span className="ws-speech__voice">
+      <Button size="sm" variant="ghost" icon={Wand2} disabled={busy} onClick={() => void speak()}>
+        {busy ? "Gerando…" : "Gerar esta fala"}
+      </Button>
+      {take && <audio controls preload="none" src={urls.voiceTake(take.id)} aria-label={`Fala gerada: ${take.text}`} />}
+      {take && <span className="small muted">voz {take.voice_name}</span>}
+      {error && <span className="small" role="alert">{error}</span>}
+    </span>
+  );
+}
 
 const BASIS: Record<NarrativeClaim["basis"], string> = { observado: "visto", dito: "dito", inferido: "inferido", proposto: "proposto" };
 
@@ -279,6 +311,7 @@ export function SceneScriptColumn({
                 <div key={`${d.speaker}-${i}`} className="ws-speech">
                   <strong>{d.speaker}</strong>: “{d.text}” {d.time && <span className="ws-speech__time">{d.time}</span>}
                   {d.note && <span className="ws-speech__note">Nota: {d.note}</span>}
+                  <SpeakLine projectId={projectId} speaker={d.speaker} text={d.text} lineRef={`${blockId}:${i + 1}`} />
                 </div>
               ))}
               {dialogue.notices.map((n) => (

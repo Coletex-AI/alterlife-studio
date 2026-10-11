@@ -1742,3 +1742,28 @@ Não abre o TikTok real nem usa o perfil de Coletex.
 O smoke usa a agenda e a rota de arquivo do backend integrado, sem registrar rotas em memória.
 Evidências em `resultados/F2-36/retomada-2/{chrome,edge}/`; histórico preservado.
 
+
+## 12. Biblioteca de vozes (V05)
+
+**Vozes** (ao lado de Biblioteca no topo) guarda as vozes de todos os projetos. Cada cartão traz nome, gênero, idade
+aparente, tom, idioma, etiquetas, amostra (player; nada toca sozinho), motor e origem · licença.
+
+- **Motores.** `chatterbox-local` (clonagem a partir de um WAV) e `edge` (vozes naturais da Microsoft, online e sem
+  chave) rodam no serviço local `scripts/vozes/servico_voz.py`, num venv isolado em `<dados>\motores\voz`, instalado
+  por `scripts\vozes\instalar-motor-voz.ps1 -PastaDados <dados>` (torch 2.7.1 cu128 para RTX 50xx; `-PythonBase`
+  reaproveita um Python que já tem esse torch; `-SemGpu` instala o de CPU). Ligar/Desligar fica em Vozes › Motores; o
+  serviço escuta só 127.0.0.1 (porta `[vozes] porta_motor`, padrão 8793), usa a GPU quando houver e a CPU se não houver,
+  e baixa os pesos (~3,2 GB) na primeira geração. Não toca no ELTON-VOICE original nem no `backend\.venv`.
+- **ElevenLabs.** Chave em `ELEVENLABS_API_KEY` ou `<dados>\segredos\elevenlabs.key`; nunca no banco, log ou
+  resposta. Sem chave: “não configurado”. Teto mensal de caracteres (padrão 0 = desligado): o Estúdio recusa a
+  geração que passaria do teto, antes de chamar a API. Mostra o consumo da conta e o do Estúdio no mês.
+- **Adicionar voz.** Enviar WAV (2–60 s, com origem e licença/consentimento obrigatórias); importar as vozes do
+  ELTON-VOICE (os WAVs são copiados para `<dados>\vozes\referencias\<sha256>.wav`; origem registra a autorização de
+  Coletex de 11/10/2026); vozes naturais do Edge; vozes da conta ElevenLabs (lista e importa; a prévia vira amostra).
+- **Testar.** Frase + ajustes do motor (Chatterbox: intensidade da emoção e aderência; Edge: velocidade e tom;
+  ElevenLabs: estabilidade, estilo, fidelidade) → Gerar. Cada áudio fica em `<dados>\vozes\falas\` com motor,
+  parâmetros (inclusive a semente do Chatterbox) e SHA-256.
+- **Personagem.** No cartão do personagem na Biblioteca, “Voz” escolhe da biblioteca (só a pessoa). O agente propõe
+  pelo MCP (`propose_character_voice`) e a pessoa aceita ou recusa no mesmo cartão. As falas do roteiro autoral
+  ficam com a voz do personagem (`GET /api/projects/{id}/voice-lines`), e a Cena tem “Gerar esta fala” por fala.
+  A geração das falas de um episódio inteiro ainda não existe.

@@ -4,6 +4,7 @@ import type { PendingDecisions } from "./caixa";
 import type { EpisodeTiming, TimingAverage } from "./timing";
 import type { AgentRequest } from "./agentRequests";
 import type { RestartStarted, ServicesView } from "./servicos";
+import type { CharacterVoice, ElevenAccountVoice, Voice, VoiceEngines, VoiceImportResult, VoiceMetaInput, VoiceTake } from "./vozes";
 import type {
   EstatisticasLaboratorio,
   EvidenciaDetalhe,
@@ -278,6 +279,28 @@ export interface PersonaImportResult {
 
 
 export const api = {
+  voices: () => request<Voice[]>("GET", "/api/voices"),
+  voiceEngines: () => request<VoiceEngines>("GET", "/api/voices/engines"),
+  startVoiceEngine: () => request<VoiceEngines["local"]>("POST", "/api/voices/engines/local/start", {}),
+  stopVoiceEngine: () => request<VoiceEngines["local"]>("POST", "/api/voices/engines/local/stop", {}),
+  setElevenLabsCap: (cap: number) => request("PUT", "/api/voices/settings", { elevenlabs_monthly_cap: cap }),
+  uploadVoiceReference: (file: File, meta: VoiceMetaInput) =>
+    request<Voice>("POST", `/api/voices/reference?${new URLSearchParams({ ...meta })}`, undefined, { raw: file, contentType: "audio/wav", fileName: file.name }),
+  importEltonVoices: () => request<VoiceImportResult>("POST", "/api/voices/import/elton", {}),
+  importEdgeVoices: () => request<VoiceImportResult>("POST", "/api/voices/import/edge", {}),
+  elevenAccountVoices: () => request<ElevenAccountVoice[]>("GET", "/api/voices/elevenlabs/account-voices"),
+  importElevenVoices: (voiceIds: string[]) => request<VoiceImportResult>("POST", "/api/voices/import/elevenlabs", { voice_ids: voiceIds }),
+  updateVoice: (id: string, patch: Partial<Omit<Voice, "tags">> & { tags?: string[] }) => request<Voice>("PATCH", `/api/voices/${enc(id)}`, patch),
+  voiceTakes: (id: string) => request<VoiceTake[]>("GET", `/api/voices/${enc(id)}/takes`),
+  generateVoiceTake: (id: string, text: string, params: Record<string, number>) =>
+    request<VoiceTake>("POST", `/api/voices/${enc(id)}/takes`, { text, params }),
+  characterVoices: (projectId: string) => request<CharacterVoice[]>("GET", `/api/projects/${enc(projectId)}/character-voices`),
+  setCharacterVoice: (entityId: string, voiceId: string | null) =>
+    request<CharacterVoice>("PUT", `/api/library/entities/${enc(entityId)}/voice`, { voice_id: voiceId }),
+  decideVoiceProposal: (id: string, decision: "approved" | "rejected") =>
+    request<CharacterVoice>("POST", `/api/voices/proposals/${enc(id)}/decision`, { decision }),
+  speakLine: (projectId: string, speaker: string, text: string, lineRef: string) =>
+    request<VoiceTake>("POST", `/api/projects/${enc(projectId)}/voice-lines/speak`, { speaker, text, line_ref: lineRef }),
   testArchive: (projectId?: string) => request<{
     candidates: { entity_id: string; project_id: string; project_name: string; name: string; revision: number; reason: string }[];
     archived: { id: string; name: string; project_id: string; project_name: string; decided_at: string }[];
@@ -983,6 +1006,8 @@ export const urls = {
   assemblyOutput: (outputId: string, download = false) =>
     `/api/assembly-outputs/${encodeURIComponent(outputId)}/file${download ? "?download=true" : ""}`,
   directionAudio: (noteId: string) => `/api/direction-notes/${encodeURIComponent(noteId)}/audio`,
+  voiceSample: (voiceId: string) => `/api/voices/${encodeURIComponent(voiceId)}/sample`,
+  voiceTake: (takeId: string) => `/api/voices/takes/${encodeURIComponent(takeId)}/audio`,
   /** Arquivo do movimento; `revision` só muda o endereço para o navegador não reaproveitar o derivado anterior. */
   motionFile: (motionId: string, which: "original" | "trecho" | "miniatura" | "folha", revision?: number) =>
     `/api/influencer-motions/${encodeURIComponent(motionId)}/files/${which}${revision ? `?r=${revision}` : ""}`,
