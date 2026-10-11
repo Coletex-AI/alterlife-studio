@@ -86,7 +86,7 @@ function CreateMenu() {
         <NavLink to={paths.influencerVideo()}>Novo vídeo do influencer</NavLink>
         <NavLink to={paths.createInfluencer()}>Criar influencer</NavLink>
         <NavLink to={paths.laboratory({ subview: "oficina" })}>Ideia nova no Laboratório</NavLink>
-        <NavLink to={paths.newProject()}>Adaptar um vídeo</NavLink>
+        <NavLink to={paths.newProject()}>Novo projeto (história ou adaptação)</NavLink>
       </nav>
     </details>
   );
