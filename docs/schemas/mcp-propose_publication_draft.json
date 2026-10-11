@@ -1,0 +1,97 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "PublicationDraft": {
+      "additionalProperties": false,
+      "properties": {
+        "series": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Series",
+          "type": "string"
+        },
+        "episode": {
+          "maximum": 9999,
+          "minimum": 1,
+          "title": "Episode",
+          "type": "integer"
+        },
+        "hook": {
+          "default": "",
+          "maxLength": 500,
+          "title": "Hook",
+          "type": "string"
+        },
+        "caption": {
+          "default": "",
+          "maxLength": 4000,
+          "title": "Caption",
+          "type": "string"
+        },
+        "tags": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 5,
+          "minItems": 5,
+          "title": "Tags",
+          "type": "array"
+        },
+        "suggested_time": {
+          "default": "11:00",
+          "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d$",
+          "title": "Suggested Time",
+          "type": "string"
+        },
+        "cover": {
+          "default": "",
+          "maxLength": 2000,
+          "title": "Cover",
+          "type": "string"
+        },
+        "cover_seconds": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Cover Seconds",
+          "type": "number"
+        }
+      },
+      "required": [
+        "series",
+        "episode",
+        "tags"
+      ],
+      "title": "PublicationDraft",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "project_id": {
+      "title": "Project Id",
+      "type": "string"
+    },
+    "agent": {
+      "maxLength": 80,
+      "minLength": 1,
+      "title": "Agent",
+      "type": "string"
+    },
+    "expected_revision": {
+      "minimum": 0,
+      "title": "Expected Revision",
+      "type": "integer"
+    },
+    "draft": {
+      "$ref": "#/$defs/PublicationDraft"
+    }
+  },
+  "required": [
+    "project_id",
+    "agent",
+    "expected_revision",
+    "draft"
+  ],
+  "title": "propose_publication_draftArguments",
+  "type": "object"
+}

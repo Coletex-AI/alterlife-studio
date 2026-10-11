@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "project_id": {
+      "title": "Project Id",
+      "type": "string"
+    },
+    "agent": {
+      "description": "Seu nome, ex.: Gemini (operador).",
+      "maxLength": 80,
+      "minLength": 1,
+      "title": "Agent",
+      "type": "string"
+    },
+    "path": {
+      "maxLength": 1000,
+      "minLength": 1,
+      "title": "Path",
+      "type": "string"
+    },
+    "title": {
+      "maxLength": 120,
+      "minLength": 1,
+      "title": "Title",
+      "type": "string"
+    },
+    "kind": {
+      "description": "danca ou gesto.",
+      "enum": [
+        "danca",
+        "gesto"
+      ],
+      "title": "Kind",
+      "type": "string"
+    },
+    "rights": {
+      "description": "own, licensed, third_party ou research_only.",
+      "enum": [
+        "own",
+        "licensed",
+        "third_party",
+        "research_only"
+      ],
+      "title": "Rights",
+      "type": "string"
+    },
+    "origin": {
+      "description": "De onde veio o vídeo: link, autor e data.",
+      "maxLength": 1000,
+      "minLength": 1,
+      "title": "Origin",
+      "type": "string"
+    },
+    "performer": {
+      "default": "",
+      "maxLength": 300,
+      "title": "Performer",
+      "type": "string"
+    },
+    "rights_note": {
+      "default": "",
+      "maxLength": 1000,
+      "title": "Rights Note",
+      "type": "string"
+    }
+  },
+  "required": [
+    "project_id",
+    "agent",
+    "path",
+    "title",
+    "kind",
+    "rights",
+    "origin"
+  ],
+  "title": "import_influencer_motionArguments",
+  "type": "object"
+}

@@ -80,10 +80,13 @@ def context(db, store, settings, tmp_path):
 def test_migration_41_42_preserves_data(tmp_path):
     db = Database(tmp_path / "migration.db", available_migrations()[:41])
     db.migrate(tmp_path / "backups")
-    from alterlife.domain.models import ProjectCreate
-    from alterlife.projects.service import create_project
-
-    create_project(db, ProjectCreate(name="Preservado"), "Teste")
+    # Seed v41 direto; create_project atual exige o schema atual.
+    with db.transaction() as conn:
+        conn.execute(
+            "INSERT INTO projects (id,name,language,aspect_ratio,revision,storyboard_revision,"
+            "transcript_revision,created_at,updated_at) VALUES (?,'Preservado','pt-BR','9:16',1,0,0,'t','t')",
+            ("11111111-1111-4111-8111-111111111111",),
+        )
     db = Database(db.path, available_migrations()[:42])  # só a 0042; a sequência v41 → v43 está em test_publicacao_agenda
     report = db.migrate(tmp_path / "backups")
     assert (report.from_version, report.to_version) == (41, 42)

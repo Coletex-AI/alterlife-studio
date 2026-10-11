@@ -80,6 +80,7 @@ function revision(
 function view(extra: Partial<AuthoredScriptView> = {}): AuthoredScriptView {
   const current = extra.current === undefined ? revision() : extra.current;
   return {
+    project_revision: 1, speech_rate: 2.5, speech_budgets: [],
     project_id: PROJECT, origin_kind: "vazio", current, approved: null, shown: current, changes: [], needs_review: false,
     shown_changes: [], shown_needs_review: false, current_sources: sources, revisions: current ? [current] : [], ...extra,
   }; // prettier-ignore
@@ -228,6 +229,25 @@ describe("regras do rascunho", () => {
 });
 
 describe("Roteiro autoral", () => {
+  it("estouro de fala avisa sem bloquear edição e desaparece ao encurtar", async () => {
+    const user = userEvent.setup();
+    const long = scene("c01", "Fala longa", 8, [[Array.from({ length: 24 }, (_, i) => `palavra${i}`).join(" "), 0, 7]]);
+    vi.spyOn(api, "authoredScript").mockResolvedValue(view({ current: revision({ scenes: [long], total_us: 8 * S }), speech_rate: 2.5, project_revision: 1 }));
+    renderApp(<AuthoredScript projectId={PROJECT} />);
+    await screen.findByTestId("speech-budget-warning");
+    expect(screen.getByRole("button", { name: /Aprovar a revisão/ })).toBeEnabled();
+    await user.click(screen.getByRole("button", { name: /^Cena c01 ·/ }));
+    const text = screen.getByRole("textbox", { name: "Texto da fala" });
+    await user.clear(text);
+    await user.type(text, "Uma fala curta.");
+    expect(screen.queryByTestId("speech-budget-warning")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Propor esta revisão" })).toBeEnabled();
+    await user.clear(text);
+    await user.type(text, Array.from({ length: 21 }, (_, i) => `palavra${i}`).join(" "));
+    expect(screen.getByTestId("speech-budget-warning")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Propor esta revisão" })).toBeEnabled();
+  });
+
   it("confere duração e fala fora da cena antes de enviar", async () => {
     const user = userEvent.setup();
     vi.spyOn(api, "authoredScript").mockResolvedValue(view({ current: null }));

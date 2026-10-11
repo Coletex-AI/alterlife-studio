@@ -77,6 +77,31 @@
   `App.tsx`, `lib/labels.ts`, `FlowStatus.tsx` e `EpisodeSection.tsx` preservados; topo e logotipo inicial aguardam R2.
 - Evidências: `entrega-claude/frentes/codex-dev2/resultados/UX-R3-R4/`.
 
+## F2-39 — Retomada 1: tasklist no Windows (correção isolada; não integrado)
+
+- Ramo `codex/tasklist-utf8`, base `1d5942a`; worktree próprio, sem alteração no ramo INT8.
+- `tasklist` textual ocorre só em `test_processo_orfao.py`, não no produto: leitura com `encoding="oem"` e
+  `errors="replace"`. Stdout ausente gera erro explícito, nunca TypeError nem falso “processo encerrado”.
+- Teste de encerramento do filho executado **5 vezes seguidas no Windows: 5 passaram**; Ruff do teste passou.
+- Smoke real: PID atual encontrado, PID inexistente ausente; byte `0x80` decodificado em OEM sem falha.
+- Sem banco/portas reais, Flow, geração, subagentes, merge ou push; só processos temporários do próprio teste.
+
+## F2-39 — Orçamento de fala e propostas estritas (ramo de entrega; não integrado)
+
+- Base `f8a0819`, ramo `codex/orcamento-de-fala`; sem subagentes, merge ou push.
+- Estimativa pura por cena; taxa persistida por projeto (padrão 2,5 palavras/s), aviso sem bloquear edição/aprovação.
+- Conferência de pacote REST/MCP: excesso vira `impedimento`, com a mesma mensagem portuguesa.
+- Entradas MCP e fontes aninhadas recusam chaves desconhecidas nomeadas; 69 JSON Schemas publicados em `docs/schemas`.
+- Calibração offline ep. 1–6: 78 cenas, zero acima de 2,5 ou 3,0; maior taxa 1,875. Não distingue empiricamente as duas taxas.
+- Planos externos `producao/edicao/ep01..06/PLANO-EP*.json` incompatíveis por `nome`, `fonte`, `musica.arquivo`;
+  arquivos reais preservados. Nenhum `producao/**/roteiro*.json` encontrado; não declarar validação inexistente.
+- Contrato e operação em [PROPOSTAS-E-ORCAMENTO-DE-FALA.md](PROPOSTAS-E-ORCAMENTO-DE-FALA.md).
+- Interface: 525 testes, tipos/build, Ruff afetado e smoke desktop/API/MCP temporários passaram.
+- Suíte backend ampla: 1352 passaram; três fixtures de migração ajustadas sem shim no produto.
+  Falha não relacionada em `test_processo_orfao.py`: decodificação de `tasklist` deixou stdout nulo; suíte ampla não verde.
+- Evidências e verificações em `entrega-claude/frentes/codex-colab-h3/resultados/F2-39/`.
+  Banco/serviço temporários apenas; sem geração, Flow, créditos, portas reais ou alterações nas frentes protegidas.
+
 ## F2-37 — Retomada 1: revisão de Claude e decisão de Coletex — 10/10/2026 (integrado pela INT6; registro da entrega)
 
 

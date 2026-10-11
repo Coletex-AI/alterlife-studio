@@ -89,18 +89,17 @@ def test_texto_do_plano_nao_abre_comando_do_ass_nem_quebra_a_linha() -> None:
 
 
 def test_tempo_master_desloca_falas_batidas_cortes_nomes_musica_e_chamada_pelo_corte() -> None:
-    plano_editor_pro = {  # PLANO do editor_pro.py como está: fonte, nome e musica.arquivo são ignorados
-        "nome": "EP02-edicao-pro", "fonte": "C:/qualquer/master.mp4", "tempo": "master", "corte_inicio_s": 0.5,
+    plano_editor_pro = {
+        "tempo": "master", "corte_inicio_s": 0.5,
         "duracao_s": 9.5, "falas": [{"inicio": 0.2, "fim": 1.5, "texto": "Oi."}, {"inicio": 3.0, "fim": 4.0,
         "texto": "Tchau.", "alto": True}], "gancho": {"texto": "Gancho", "fim": 2.0},
         "cta_final": {"texto": "Amanhã!", "inicio": 8.5}, "nomes": [{"t": 2.5, "nome": "LIMÃO"}],
         "cortes": [{"t": 6.0, "tipo": "flash"}], "batidas": [{"t": 1.0, "tipo": "zoom", "dur": 0.9, "forca": 0.12,
         "sfx": "impacto", "sfx_db": -12}],
-        "musica": {"arquivo": "C:/x.wav", "ganho_db": -4, "silencios": [[5.0, 0.5]], "riser_ate": [5.4]},
+        "musica": {"ganho_db": -4, "silencios": [[5.0, 0.5]], "riser_ate": [5.4]},
     }  # fmt: skip
     plan = EditPlan.model_validate(plano_editor_pro)
     dumped = plan.model_dump(mode="json", exclude_none=True)
-    assert "fonte" not in dumped and "nome" not in dumped and "arquivo" not in dumped["musica"]
     p = to_edit_time(dumped)
     assert p["tempo"] == "edicao"
     assert [(f["inicio"], f["fim"]) for f in p["falas"]] == [(0, 1.0), (2.5, 3.5)]  # início nunca negativo

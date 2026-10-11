@@ -14,6 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from .library import CastMember, EntityKind
 from .models import ReviewInfo, ReviewState, _clean_text, _omissible, _reject_null
+from .speech_budget import SpeechBudget
 
 TEXT_FIELDS = (
     "identity", "style", "composition", "action", "still", "camera", "dialogue", "continuity", "negatives",
@@ -331,6 +332,7 @@ class PromptView(BaseModel):
     block_id: str
     revision: int
     fields: PromptFields
+    speech_budget: SpeechBudget | None = None
     text: str = Field(
         description="Texto final para vídeo, montado a partir dos campos (para copiar ou exportar)."
     )

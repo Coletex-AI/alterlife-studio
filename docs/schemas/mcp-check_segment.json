@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "project_id": {
+      "title": "Project Id",
+      "type": "string"
+    },
+    "block_ids": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 500,
+      "minItems": 1,
+      "title": "Block Ids",
+      "type": "array"
+    },
+    "audio_mode": {
+      "default": "original",
+      "description": "original (padrão) ou adaptation.",
+      "title": "Audio Mode",
+      "type": "string"
+    },
+    "tail_silence_from_us": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Silêncio do original a partir deste instante (µs do original).",
+      "title": "Tail Silence From Us"
+    }
+  },
+  "required": [
+    "project_id",
+    "block_ids"
+  ],
+  "title": "check_segmentArguments",
+  "type": "object"
+}

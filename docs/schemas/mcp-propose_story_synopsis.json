@@ -1,0 +1,98 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "SynopsisExcerpt": {
+      "additionalProperties": false,
+      "properties": {
+        "excerpt": {
+          "maxLength": 400,
+          "minLength": 1,
+          "title": "Excerpt",
+          "type": "string"
+        },
+        "positions": {
+          "description": "Cenas que sustentam o trecho.",
+          "items": {
+            "type": "integer"
+          },
+          "maxItems": 60,
+          "title": "Positions",
+          "type": "array"
+        }
+      },
+      "required": [
+        "excerpt"
+      ],
+      "title": "SynopsisExcerpt",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "project_id": {
+      "title": "Project Id",
+      "type": "string"
+    },
+    "agent": {
+      "description": "Seu nome, ex.: Claude Code.",
+      "maxLength": 80,
+      "minLength": 1,
+      "title": "Agent",
+      "type": "string"
+    },
+    "expected_revision": {
+      "minimum": 0,
+      "title": "Expected Revision",
+      "type": "integer"
+    },
+    "logline": {
+      "maxLength": 600,
+      "minLength": 1,
+      "title": "Logline",
+      "type": "string"
+    },
+    "synopsis": {
+      "maxLength": 6000,
+      "minLength": 1,
+      "title": "Synopsis",
+      "type": "string"
+    },
+    "source_map": {
+      "anyOf": [
+        {
+          "items": {
+            "$ref": "#/$defs/SynopsisExcerpt"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Source Map"
+    },
+    "note": {
+      "anyOf": [
+        {
+          "maxLength": 1000,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Note"
+    }
+  },
+  "required": [
+    "project_id",
+    "agent",
+    "expected_revision",
+    "logline",
+    "synopsis"
+  ],
+  "title": "propose_story_synopsisArguments",
+  "type": "object"
+}

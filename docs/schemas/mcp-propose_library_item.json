@@ -1,0 +1,181 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "LibraryEvidence": {
+      "additionalProperties": false,
+      "properties": {
+        "frame_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Frame Id"
+        },
+        "reference_asset_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reference Asset Id"
+        },
+        "caption": {
+          "minLength": 1,
+          "title": "Caption",
+          "type": "string"
+        },
+        "region": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Region"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "caption"
+      ],
+      "title": "LibraryEvidence",
+      "type": "object"
+    },
+    "Region": {
+      "additionalProperties": false,
+      "properties": {
+        "x": {
+          "minimum": 0,
+          "title": "X",
+          "type": "integer"
+        },
+        "y": {
+          "minimum": 0,
+          "title": "Y",
+          "type": "integer"
+        },
+        "width": {
+          "minimum": 32,
+          "title": "Width",
+          "type": "integer"
+        },
+        "height": {
+          "minimum": 32,
+          "title": "Height",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "width",
+        "height"
+      ],
+      "title": "Region",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "project_id": {
+      "title": "Project Id",
+      "type": "string"
+    },
+    "kind": {
+      "description": "character, setting ou prop.",
+      "title": "Kind",
+      "type": "string"
+    },
+    "name": {
+      "maxLength": 120,
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+    },
+    "identity_spec": {
+      "description": "O que define o item.",
+      "maxLength": 4000,
+      "minLength": 1,
+      "title": "Identity Spec",
+      "type": "string"
+    },
+    "agent": {
+      "description": "Seu nome, ex.: Claude Code.",
+      "maxLength": 80,
+      "minLength": 1,
+      "title": "Agent",
+      "type": "string"
+    },
+    "evidence": {
+      "default": [],
+      "description": "Projeto com vídeo: lista (1 a 6) de {frame_id, caption, region?}; region = {x, y, width, height} em pixels do frame, para recortar só este item. Projeto sem vídeo (vazio ou obra autoral): {reference_asset_id, caption} de imagens que Coletex enviou e que você recebeu por get_reference_image nesta sessão, ou nenhuma (item só com descrição: diga em notes de onde ela veio). caption diz o que a imagem mostra.",
+      "items": {
+        "$ref": "#/$defs/LibraryEvidence"
+      },
+      "maxItems": 6,
+      "title": "Evidence",
+      "type": "array"
+    },
+    "block_ids": {
+      "default": [],
+      "description": "Blocos onde aparece (obrigatório em projeto com vídeo). Projeto vazio: nenhum. Obra autoral: os itens de cada cena vêm do Roteiro autoral (não informe).",
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 200,
+      "title": "Block Ids",
+      "type": "array"
+    },
+    "style_spec": {
+      "default": "",
+      "maxLength": 4000,
+      "title": "Style Spec",
+      "type": "string"
+    },
+    "appearance_name": {
+      "anyOf": [
+        {
+          "maxLength": 120,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Appearance Name"
+    },
+    "appearance_spec": {
+      "default": "",
+      "maxLength": 4000,
+      "title": "Appearance Spec",
+      "type": "string"
+    },
+    "notes": {
+      "default": "",
+      "description": "Dúvidas e o que é inferência.",
+      "maxLength": 4000,
+      "title": "Notes",
+      "type": "string"
+    }
+  },
+  "required": [
+    "project_id",
+    "kind",
+    "name",
+    "identity_spec",
+    "agent"
+  ],
+  "title": "propose_library_itemArguments",
+  "type": "object"
+}

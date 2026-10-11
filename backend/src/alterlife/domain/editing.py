@@ -4,8 +4,8 @@ Os campos do plano são os mesmos do ``producao/edicao/editor_pro.py`` (gancho, 
 ``nomes``, ``cortes``, ``batidas``, ``musica`` com silêncios e subida, ``cor``, ``barra_progresso``, ``loudness``,
 ``tempo: master`` e ``corte_inicio_s``). Duas diferenças, de propósito: a fonte é a saída MP4 final do projeto
 (``fonte_id``) e a trilha é um arquivo local do projeto (``musica.trilha_id``) — o Estúdio nunca abre um caminho
-vindo de fora. Um PLANO do ``editor_pro.py`` pode ser colado como está: ``fonte``, ``nome`` e ``musica.arquivo`` são
-ignorados.
+vindo de fora. Um plano externo precisa converter ``fonte``/``nome`` e ``musica.arquivo`` para os IDs do Estúdio
+antes de ser proposto; campos desconhecidos são recusados.
 
 Limites da skill (seção 2) valem na gravação: zoom ≤ 0,16 de força; tremor ≤ 14 e ≤ 0,6 s.
 """
@@ -28,7 +28,6 @@ MAX_SHAKE = 14.0
 MAX_SHAKE_S = 0.6
 LUFS_RANGE = (-15.0, -13.0)  # item 5 da revisão (skill, seção 6)
 MAX_PEAK_DBTP = -1.0
-IGNORED_FIELDS = ("fonte", "nome")  # do editor_pro.py: o Estúdio usa a saída do projeto e nomeia o arquivo
 
 REVIEW_ITEMS: tuple[tuple[int, str, str], ...] = (
     (1, "0–2 s", "O gancho está legível, não cobre o rosto do absurdo, e algo já se move no quadro 0."),
@@ -161,12 +160,6 @@ class Music(_Strict):
     silencios: list[tuple[float, float]] = Field(default_factory=list, max_length=20)
     riser_ate: list[float] = Field(default_factory=list, max_length=20)
 
-    @model_validator(mode="before")
-    @classmethod
-    def _ignore_path(cls, data: Any) -> Any:
-        if isinstance(data, dict) and "arquivo" in data:
-            data = {k: v for k, v in data.items() if k != "arquivo"}
-        return data
 
     @field_validator("silencios")
     @classmethod
@@ -215,12 +208,6 @@ class EditPlan(_Strict):
     barra_progresso: bool = True
     loudness: Loudness = Field(default_factory=Loudness)
 
-    @model_validator(mode="before")
-    @classmethod
-    def _ignore_external(cls, data: Any) -> Any:
-        if isinstance(data, dict):
-            data = {k: v for k, v in data.items() if k not in IGNORED_FIELDS}
-        return data
 
     @field_validator("destaques")
     @classmethod

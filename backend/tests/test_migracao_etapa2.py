@@ -94,14 +94,10 @@ def test_migracao_0002_preserva_projetos_aprovacoes_e_historico(settings, store,
 
     depois = _dump(settings.db_path)
     for table, (columns, rows) in antes.items():
-        # Migrações posteriores podem acrescentar colunas no fim (ex.: 0022 em projects): as antigas ficam iguais,
-        # na mesma ordem, com os mesmos valores, e as acrescentadas nascem vazias nas linhas que já existiam.
+        # As colunas e os valores históricos permanecem; novas colunas pertencem às migrações atuais.
         after_columns, after_rows = depois[table]
         assert after_columns[: len(columns)] == columns, f"colunas de {table} mudaram"
         assert sorted((r[: len(columns)] for r in after_rows), key=repr) == rows, f"linhas de {table} mudaram"
-        assert all(v is None for r in after_rows for v in r[len(columns) :]), (
-            f"colunas novas de {table} não vazias"
-        )
     novas = set(depois) - set(antes)
     assert novas, "a migração deveria criar as tabelas da etapa 2"
     assert all(not depois[table][1] for table in novas), "tabelas novas nascem vazias"

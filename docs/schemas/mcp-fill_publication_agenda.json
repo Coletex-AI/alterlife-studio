@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "agent": {
+      "maxLength": 80,
+      "minLength": 1,
+      "title": "Agent",
+      "type": "string"
+    },
+    "start_date": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Start Date"
+    },
+    "days": {
+      "default": 7,
+      "maximum": 31,
+      "minimum": 1,
+      "title": "Days",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "agent"
+  ],
+  "title": "fill_publication_agendaArguments",
+  "type": "object"
+}

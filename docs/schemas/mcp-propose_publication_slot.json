@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "project_id": {
+      "title": "Project Id",
+      "type": "string"
+    },
+    "agent": {
+      "maxLength": 80,
+      "minLength": 1,
+      "title": "Agent",
+      "type": "string"
+    },
+    "expected_revision": {
+      "minimum": 0,
+      "title": "Expected Revision",
+      "type": "integer"
+    },
+    "planned_date": {
+      "title": "Planned Date",
+      "type": "string"
+    },
+    "planned_time": {
+      "title": "Planned Time",
+      "type": "string"
+    }
+  },
+  "required": [
+    "project_id",
+    "agent",
+    "expected_revision",
+    "planned_date",
+    "planned_time"
+  ],
+  "title": "propose_publication_slotArguments",
+  "type": "object"
+}

@@ -34,6 +34,7 @@ from ..domain.production import (
     PackageItemCheck,
 )
 from ..domain.prompts import FIELD_LABELS, PromptDependencies, PromptFields, VideoReferenceChoice
+from ..domain.speech_budget import DEFAULT_SPEECH_RATE, production_lines, speech_budget
 from ..domain.timecode import format_seconds_ptbr
 from ..prompts.flow_refs import default_video_choice, essential_ids, essential_lines, video_selection
 from ..prompts.package_text import (
@@ -66,7 +67,7 @@ ESSENTIAL_HEADER = "Essencial nesta cena (não pode faltar nem mudar):"
 DIRECTION_FIELDS = ("action", "camera", "continuity", "dialogue")
 _LABEL_LINES = tuple(FIELD_LABELS.values())
 _FRAME_FILES = {"inicio": "quadro-inicial-aprovado", "fim": "quadro-final-aprovado"}
-_RANK = {"ok": 0, "falta": 1, "diverge": 2}
+_RANK = {"ok": 0, "falta": 1, "diverge": 2, "impedimento": 3}
 
 
 def _worst(statuses) -> CheckStatus:
@@ -474,6 +475,7 @@ def check_item(
     media_kind: str = "video",
     frame: str | None = None,
     specs: dict[str, tuple[str, str | None]] | None = None,
+    speech_rate: float = DEFAULT_SPEECH_RATE,
 ) -> PackageItemCheck:
     """Confere um item do pacote (vídeo, imagem ou quadro). Puro: recebe o texto exato do zip, os SHA-256 dos arquivos
     do zip, a revisão aprovada do roteiro (campos, dependências e as descrições base/variante do elenco) e os quadros
@@ -546,6 +548,14 @@ def check_item(
         entries.append(_choice_entry(choice, characters, defaults))
     if not still:
         entries.append(duration_entry(item.duration_fit))
+        budget = speech_budget(production_lines(fields.dialogue), fields.planned_duration_us,
+                               speech_rate, item.block_position)
+        entries.append(PackageCheckEntry(
+            key="orcamento_fala", label="Falas cabem na cena",
+            status="impedimento" if budget.excess_words else "ok",
+            expected=f"até {budget.max_words} palavras", found=f"{budget.words} palavras",
+            detail=budget.message or "Falas dentro da estimativa editorial.",
+        ))
     return PackageItemCheck(
         item_code=item.code, file_prefix=item.file_prefix, block_position=item.block_position,
         prompt_id=item.prompt_id, prompt_revision=item.prompt_revision,
@@ -569,6 +579,7 @@ def check_flow_export(
         if row is None:
             raise NotFound("Exportação não encontrada.", export_id=export_id)
         view = _mark_stale(conn, _export_view(row))
+        speech_rate = conn.execute("SELECT speech_rate FROM projects WHERE id = ?", (view.project_id,)).fetchone()[0]
         items = [i for i in view.items if item_code is None or i.code == item_code]
         if not items:
             raise NotFound("Item não encontrado neste pacote.", code="item_not_found", item_code=item_code)
@@ -630,7 +641,7 @@ def check_flow_export(
             package_text=texts.get(f"prompts/{item.file_prefix}.txt"), recorded_text_sha=sha,
             package_files=files, fields=fields, deps=deps, approved_frames=frames, choice=choice,
             superseded_by=(newer["code"] if newer else view.superseded_by), media_kind=view.media_kind,
-            frame=view.frame, specs=specs,
+            frame=view.frame, specs=specs, speech_rate=speech_rate,
         )
         for item, fields, deps, frames, sha, choice, specs in evidence
     ]  # fmt: skip

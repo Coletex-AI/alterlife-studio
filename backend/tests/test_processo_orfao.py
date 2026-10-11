@@ -24,7 +24,15 @@ PYTHON = getattr(sys, "_base_executable", sys.executable)
 
 
 def _alive(pid: int) -> bool:
-    out = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/NH"], capture_output=True, text=True).stdout
+    out = subprocess.run(
+        ["tasklist", "/FI", f"PID eq {pid}", "/NH"],
+        capture_output=True,
+        text=True,
+        encoding="oem",
+        errors="replace",
+    ).stdout
+    if out is None:
+        raise RuntimeError("tasklist não devolveu stdout; não é possível conferir se o processo acabou.")
     return str(pid) in out
 
 

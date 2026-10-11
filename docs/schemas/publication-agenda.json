@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Preencher dias livres com as fichas prontas sem vaga, 1 por dia, na ordem série/episódio.",
+  "properties": {
+    "start_date": {
+      "anyOf": [
+        {
+          "format": "date",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Start Date"
+    },
+    "days": {
+      "default": 7,
+      "maximum": 31,
+      "minimum": 1,
+      "title": "Days",
+      "type": "integer"
+    }
+  },
+  "title": "AgendaFill",
+  "type": "object"
+}

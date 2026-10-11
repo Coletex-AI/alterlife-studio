@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "frame_id": {
+      "title": "Frame Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "frame_id"
+  ],
+  "title": "get_frameArguments",
+  "type": "object"
+}

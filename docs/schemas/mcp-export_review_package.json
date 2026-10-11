@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "project_id": {
+      "title": "Project Id",
+      "type": "string"
+    },
+    "include_media": {
+      "default": false,
+      "title": "Include Media",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "project_id"
+  ],
+  "title": "export_review_packageArguments",
+  "type": "object"
+}

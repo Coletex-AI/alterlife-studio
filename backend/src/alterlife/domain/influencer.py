@@ -131,13 +131,15 @@ class InfluencerLook(BaseModel):
 class SourceRef(BaseModel):
     """Uma fonte como a tela a leu (tipo, id, revisão, estado, decisão). Envie as opções como vieram."""
 
-    model_config = ConfigDict(extra="ignore")
+    model_config = ConfigDict(extra="forbid")
 
     kind: SourceKind
     ref_id: str = Field(min_length=1, max_length=64)
     revision: int = Field(ge=1)
     state: str | None = Field(default=None, max_length=40)
     decision_id: str | None = Field(default=None, max_length=64)
+    label: str | None = None
+    state_label: str | None = None
 
 
 class ProfileSource(BaseModel):

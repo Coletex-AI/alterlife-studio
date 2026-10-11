@@ -73,9 +73,9 @@ class ProfileFieldSource(BaseModel):
 
 class ProfileSourceRef(BaseModel):
     """Uma fonte como quem escreveu a leu: tipo, id, revisão, estado e a decisão que o produziu. Envie as
-    current_sources como vieram (rótulo e posição são ignorados)."""
+    current_sources como vieram (rótulos/posição são metadados conhecidos, não versões de fontes)."""
 
-    model_config = ConfigDict(extra="ignore")
+    model_config = ConfigDict(extra="forbid")
 
     kind: SourceKind
     ref_id: str = Field(min_length=1, max_length=200)
@@ -84,6 +84,9 @@ class ProfileSourceRef(BaseModel):
         default=None, max_length=40, description="Estado lido. Sem ele, a leitura não vale."
     )
     decision_id: str | None = Field(default=None, max_length=200)
+    label: str | None = None
+    position: int | None = None
+    state_label: str | None = None
 
 
 class ProfileSource(BaseModel):

@@ -1,0 +1,255 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "ProfileFieldSource": {
+      "additionalProperties": false,
+      "properties": {
+        "field": {
+          "enum": [
+            "role",
+            "wants",
+            "fear_secret",
+            "contradiction",
+            "voice",
+            "relationships",
+            "visual_note"
+          ],
+          "title": "Field",
+          "type": "string"
+        },
+        "positions": {
+          "description": "Cenas que sustentam o campo.",
+          "items": {
+            "type": "integer"
+          },
+          "maxItems": 60,
+          "title": "Positions",
+          "type": "array"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "maxLength": 400,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Note"
+        }
+      },
+      "required": [
+        "field"
+      ],
+      "title": "ProfileFieldSource",
+      "type": "object"
+    },
+    "ProfileFields": {
+      "additionalProperties": false,
+      "properties": {
+        "role": {
+          "description": "Função na história.",
+          "maxLength": 600,
+          "minLength": 1,
+          "title": "Role",
+          "type": "string"
+        },
+        "wants": {
+          "default": "",
+          "description": "O que quer.",
+          "maxLength": 1000,
+          "title": "Wants",
+          "type": "string"
+        },
+        "fear_secret": {
+          "default": "",
+          "description": "Medo ou segredo.",
+          "maxLength": 1000,
+          "title": "Fear Secret",
+          "type": "string"
+        },
+        "contradiction": {
+          "default": "",
+          "maxLength": 1000,
+          "title": "Contradiction",
+          "type": "string"
+        },
+        "voice": {
+          "default": "",
+          "description": "Voz e jeito de falar.",
+          "maxLength": 1000,
+          "title": "Voice",
+          "type": "string"
+        },
+        "relationships": {
+          "default": "",
+          "description": "Quem precisa de quem, quem atrapalha quem.",
+          "maxLength": 1000,
+          "title": "Relationships",
+          "type": "string"
+        },
+        "visual_note": {
+          "default": "",
+          "description": "Como o visual comunica. Cita a identidade e as aparências aprovadas; não as reescreve.",
+          "maxLength": 1000,
+          "title": "Visual Note",
+          "type": "string"
+        }
+      },
+      "required": [
+        "role"
+      ],
+      "title": "ProfileFields",
+      "type": "object"
+    },
+    "ProfileSourceRef": {
+      "additionalProperties": false,
+      "description": "Uma fonte como quem escreveu a leu: tipo, id, revisão, estado e a decisão que o produziu. Envie as\ncurrent_sources como vieram (rótulos/posição são metadados conhecidos, não versões de fontes).",
+      "properties": {
+        "kind": {
+          "enum": [
+            "identidade",
+            "aparencia",
+            "roteiro",
+            "papel",
+            "sinopse"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "ref_id": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Ref Id",
+          "type": "string"
+        },
+        "revision": {
+          "minimum": 1,
+          "title": "Revision",
+          "type": "integer"
+        },
+        "state": {
+          "anyOf": [
+            {
+              "maxLength": 40,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Estado lido. Sem ele, a leitura não vale.",
+          "title": "State"
+        },
+        "decision_id": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Decision Id"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Label"
+        },
+        "position": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Position"
+        },
+        "state_label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "State Label"
+        }
+      },
+      "required": [
+        "kind",
+        "ref_id",
+        "revision"
+      ],
+      "title": "ProfileSourceRef",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "expected_revision": {
+      "description": "Revisão mais nova da ficha (0 = ainda não existe).",
+      "minimum": 0,
+      "title": "Expected Revision",
+      "type": "integer"
+    },
+    "fields": {
+      "$ref": "#/$defs/ProfileFields"
+    },
+    "sources_read": {
+      "description": "As versões das fontes que você leu (current_sources da leitura). Se alguma mudou depois, nada é gravado e as mudanças voltam no erro.",
+      "items": {
+        "$ref": "#/$defs/ProfileSourceRef"
+      },
+      "maxItems": 400,
+      "title": "Sources Read",
+      "type": "array"
+    },
+    "field_sources": {
+      "items": {
+        "$ref": "#/$defs/ProfileFieldSource"
+      },
+      "maxItems": 40,
+      "title": "Field Sources",
+      "type": "array"
+    },
+    "note": {
+      "anyOf": [
+        {
+          "maxLength": 1000,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Note"
+    }
+  },
+  "required": [
+    "expected_revision",
+    "fields",
+    "sources_read"
+  ],
+  "title": "ProfilePropose",
+  "type": "object"
+}

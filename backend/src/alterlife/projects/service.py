@@ -53,6 +53,7 @@ def _summary(conn: sqlite3.Connection, row: sqlite3.Row) -> ProjectSummary:
         name=row["name"],
         language=row["language"],
         aspect_ratio=row["aspect_ratio"],
+        speech_rate=row["speech_rate"] if "speech_rate" in keys else 2.5,
         revision=row["revision"],
         storyboard_revision=row["storyboard_revision"],
         transcript_revision=row["transcript_revision"],
@@ -90,8 +91,8 @@ def create_project(db: Database, data: ProjectCreate, actor: str = "revisor loca
     with db.transaction() as conn:
         conn.execute(
             "INSERT INTO projects (id, name, language, aspect_ratio, revision, storyboard_revision, "
-            "transcript_revision, created_at, updated_at) VALUES (?, ?, ?, ?, 1, 0, 0, ?, ?)",
-            (project_id, data.name, data.language, data.aspect_ratio, now, now),
+            "transcript_revision, created_at, updated_at, speech_rate) VALUES (?, ?, ?, ?, 1, 0, 0, ?, ?, ?)",
+            (project_id, data.name, data.language, data.aspect_ratio, now, now, data.speech_rate),
         )
         record_history(conn, project_id, "project_created", f"Projeto “{data.name}” criado.", actor, now=now)
         return _summary(conn, project_row(conn, project_id))
@@ -119,7 +120,7 @@ def update_project(
             f"UPDATE projects SET {assignments}, revision = revision + 1, updated_at = ? WHERE id = ?",  # noqa: S608
             (*changed.values(), now, project_id),
         )
-        labels = {"name": "nome", "language": "idioma", "aspect_ratio": "proporção"}
+        labels = {"name": "nome", "language": "idioma", "aspect_ratio": "proporção", "speech_rate": "ritmo de fala"}
         record_history(
             conn,
             project_id,

@@ -27,6 +27,7 @@ from ..domain.authored import (
 from ..domain.dramatic_profile import STATE_LABELS
 from ..domain.errors import InvalidOperation, NotFound, RevisionConflict
 from ..domain.models import ReviewInfo
+from ..domain.speech_budget import speech_budget
 from ..library.queries import LibraryData, load_library
 from ..storage.database import Database, dumps, utc_now
 from ..storage.history import record_history
@@ -172,7 +173,7 @@ def script_rows(conn: sqlite3.Connection, project_id: str) -> list[sqlite3.Row]:
 
 
 def script_view_in(conn: sqlite3.Connection, project_id: str) -> AuthoredScriptView:
-    project_row(conn, project_id)
+    project = project_row(conn, project_id)
     revisions = [_revision(r) for r in script_rows(conn, project_id)]
     current = revisions[0] if revisions else None
     approved = next((r for r in revisions if r.status == "approved"), None)
@@ -190,6 +191,10 @@ def script_view_in(conn: sqlite3.Connection, project_id: str) -> AuthoredScriptV
     shown_changes, shown_updates = check(shown)
     approved_changes, approved_updates = check(approved)
     return AuthoredScriptView(
+        project_revision=project["revision"], speech_rate=project["speech_rate"],
+        speech_budgets=[speech_budget((line.text for line in scene.lines), scene.planned_duration_us,
+                                     project["speech_rate"], index)
+                        for index, scene in enumerate(shown.scenes, 1)] if shown else [],
         project_id=project_id, origin_kind=project_origin(conn, project_id), current=current, approved=approved,
         shown=shown, changes=changes, needs_review=bool(changes), approval_updates=updates,
         shown_changes=shown_changes, shown_needs_review=bool(shown_changes), shown_approval_updates=shown_updates,
