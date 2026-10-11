@@ -349,14 +349,26 @@ class ResultAssign(BaseModel):
     item_code: str = Field(min_length=1, max_length=10)
 
 
+class VideoReviewFinding(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    time_us: int = Field(ge=0)
+    frame_id: str = Field(min_length=1)
+    category: Literal["identidade/rosto", "gênero", "roupa", "continuidade", "cenário", "gancho 0–2 s", "boca/fala", "artefato"]
+    confidence: float = Field(ge=0, le=1)
+    observation: str = Field(min_length=1, max_length=500)
+
+
 class ResultReviewProposal(BaseModel):
     """Parecer do agente, sem transição do estado de aprovação nem reenvio."""
 
     model_config = ConfigDict(extra="forbid")
     expected_revision: int = Field(ge=1)
-    recommendation: Literal["accept", "redo"]
+    recommendation: Literal["accept", "redo", "advisory"] = "advisory"
     rationale: str = Field(min_length=1, max_length=1000)
-    frames_viewed: list[str] = Field(min_length=1, max_length=30)
+    frames_viewed: list[str] = Field(min_length=1)
+    findings: list[VideoReviewFinding] = Field(default_factory=list, max_length=12)
+    limitations: list[str] = Field(default_factory=list, max_length=20)
+    request_id: str | None = None
 
 
 class ResultDecision(BaseModel):

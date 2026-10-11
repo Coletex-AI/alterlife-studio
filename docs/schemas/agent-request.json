@@ -8,7 +8,8 @@
         "influencer_profile",
         "influencer_appearance",
         "episode_script",
-        "entity_from_image"
+        "entity_from_image",
+        "video_review"
       ],
       "title": "Type",
       "type": "string"
@@ -49,6 +50,15 @@
       "default": null,
       "description": "Só no roteiro de episódio: o episódio anterior.",
       "title": "Source Project Id"
+    },
+    "source": {
+      "default": "scene",
+      "enum": [
+        "scene",
+        "assembly"
+      ],
+      "title": "Source",
+      "type": "string"
     }
   },
   "required": [

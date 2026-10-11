@@ -36,7 +36,7 @@ CLI, tela e MCP usam a mesma rota `POST /api/episodes/new`. Prévias, MP4 final 
 
 Ao conectar, consulte `list_agent_requests`: abertos primeiro, depois em andamento e encerrados. Use
 `claim_agent_request(request_id, agent)`, leia a Biblioteca (`list_references`) e a ficha; veja imagens com
-`get_reference_image`. Siga `estudio/skills-dramatika/ficha-influencer-automatica/SKILL.md`. Proponha com
+`get_reference_image`. Siga `skills/dramatika/ficha-influencer-automatica/SKILL.md`. Proponha com
 `propose_influencer_profile` e conclua com `complete_agent_request(request_id, result_ref="entity_id:revision", agent)`.
 Só quem pegou pode concluir, com rascunho do alvo posterior ao pedido (revisão monotônica distingue gravações no
 mesmo milissegundo). Pedido de aparência também exige a imagem pedida entre as fontes do rascunho. Nunca aprovar.
@@ -147,7 +147,7 @@ nunca aprova: candidato entra pendente, reenvio idêntico não duplica e a decis
 | `propose_influencer_profile` | Revisão nova da ficha de influencer **em rascunho**; você aprova ou recusa na aba Influencer | sim, rascunho |
 | `list_agent_requests` | Pedidos ao agente; filtro opcional `target_id`, abertos primeiro | não |
 | `claim_agent_request` | Pega pedido aberto com autoria e horário; disputa não sobrescreve o responsável | sim, andamento |
-| `complete_agent_request` | Conclui com `result_ref="entity_id:revision"` (ficha) ou `"project_id:revision"` (roteiro de episódio) de proposta nova do alvo; nunca aprova | sim, resultado do pedido |
+| `complete_agent_request` | Conclui com `result_ref="entity_id:revision"` (ficha) ou `"project_id:revision"` (roteiro de episódio) de proposta nova do alvo; em `video_review`, `proposal_id` do parecer vinculado ao pedido/autor/bytes; nunca aprova | sim, resultado do pedido |
 | `list_influencer_motions` | Banco de movimentos: direitos, trecho, conferência e o que impede o uso | não |
 | `import_influencer_motion` | Importa um vídeo local **de uma pasta autorizada** (`[importacao] movimentos_mcp`), com origem e direitos | sim, movimento |
 | `list_influencer_posts`, `create_influencer_post` | Rascunhos de post; criar exige ficha aprovada e, na rota guiada, movimento usável | sim, rascunho |
@@ -156,9 +156,9 @@ nunca aprova: candidato entra pendente, reenvio idêntico não duplica e a decis
 | `propose_person_swap` | Propõe troca no post guiado, com UUID imutável, até 3 influencers aprovados e quem trocar | sim, proposta; **nunca confirma gasto/envia** |
 | `get_flow_turn` | Vez global do Flow: a fila ativa agora (de qualquer projeto) e as que aguardam, com posição, projeto e quem pediu; com `run_id`, a situação e o desfecho da vez dessa fila | não |
 | `list_flow_packages` | Pacotes de cena do Flow, pacotes de imagens da Biblioteca e filas de pacote do projeto (ids para `check_flow_export` e `get_flow_turn(run_id)`) | não |
-| `list_flow_results` | `project_id`, `block_id?`, `run_id?`: vídeos/imagens de cena e imagens da Biblioteca, verificação técnica/audiovisual, propostas e opções das tentativas | não |
-| `get_flow_result_frame` | `result_id`, `time_us?`, `source?`: imagem gerada ou quadro de vídeo local, com proveniência, hash/revisão e referências | só material temporário de leitura |
-| `propose_flow_result_review` | Parecer aceitar/refazer com revisão esperada e quadros recebidos nesta sessão; nunca muda aprovação nem envia | sim, parecer no histórico |
+| `list_flow_results` | `project_id`, `block_id?`, `run_id?`, `review_target_id?`, `review_source?`, `transcribe?`: resultados, MP4s locais da montagem e contexto do vídeo (texto exato do pacote e transcrição local opcional) | não |
+| `get_flow_result_frame` | `result_id`, `time_us?`, `source:"scene"|"library"|"assembly"`: imagem ou quadro dos bytes locais conferidos, com proveniência, hash/revisão e referências | só material temporário de leitura |
+| `propose_flow_result_review` | Parecer verificável com revisão esperada e quadros recebidos nesta sessão; nunca muda aprovação nem envia | sim, parecer no histórico |
 | `create_flow_package` | ZIP de cenas pelo mesmo serviço `flow/exports`, com prompts/referências aprovados | arquivo local; sem fila/envio/gasto |
 | `create_flow_asset_package` | ZIP de imagens da Biblioteca pelo mesmo serviço `asset-exports` | arquivo local; sem fila/envio/gasto |
 | `get_episode_pipeline` | Esteira do episódio (mesma vista de `GET /api/projects/{id}/episode`): etapa, o que espera e de quem, decisões, teto e gasto possível | não |
@@ -239,6 +239,7 @@ O agente trabalha do roteiro aprovado ao MP4 por MCP, **com os checkpoints human
 
 1. `get_authored_script`, `list_flow_packages`, `list_flow_results(project_id, block_id?, run_id?)`.
    `results` são de cena (`source="scene"`); `asset_results`, da Biblioteca (`source="library"`).
+   `assembly_results` são MP4s locais de prévia/final/segmento (`source="assembly"`, revisão imutável 1).
    Com fila, só resultados ligados às **opções daquela tentativa**, não todos do mesmo pacote.
    `run.items[].attempts[].results` inclui opções ainda não importadas; estas não têm arquivo para conferir.
 2. Receber `get_flow_result_frame(result_id, time_us=0, source="scene")`. Vídeo aceita µs de 0 até antes
@@ -247,7 +248,10 @@ O agente trabalha do roteiro aprovado ao MP4 por MCP, **com os checkpoints human
    A folha de identidade acompanha imagens de cena; referências da Biblioteca podem ser vistas com
    `get_frame(asset_id)`, a partir de `list_references`/`get_library_entity`.
 3. `propose_flow_result_review(result_id, agent, source, request)`:
-   `request={expected_revision, recommendation:"accept"|"redo", rationale, frames_viewed:[evidence_id]}`.
+   `request={expected_revision, recommendation:"advisory", rationale, frames_viewed:[evidence_id],
+   findings:[{time_us,frame_id,category,confidence,observation}], limitations:[...], request_id?}`.
+   Máximo 12 apontamentos; `frame_id` e `time_us` precisam corresponder à evidência recebida.
+   Os pareceres M01 `accept`/`redo` continuam apenas recomendações; pedido P56 exige `advisory`.
    Na Biblioteca a revisão é `reference_revision`. Evidência de outra sessão/resultado/revisão recusa.
    O parecer fica no histórico e em `list_flow_results[].proposals`, com `current`; **não altera status,
    revisão, aprovação, rejeição, substituição nem fila**. Refazer aqui significa recomendar, nunca gerar.
@@ -273,6 +277,50 @@ Pacotes também são locais: `create_flow_package(project_id, agent, request)` a
 ou iniciada**. Os nove schemas `mcp-*.json` destas ferramentas são exportados por
 `python -m alterlife.mcp.export_schemas`. Os planos históricos de montagem somente-leitura registram
 a regra anterior a M01, não o contrato atual.
+
+## Parecer de vídeo, sem trava (P56)
+
+No resultado e na Montagem, **Pedir avaliação do agente** cria
+`POST /api/agent-requests {type:"video_review",target_id,source:"scene"|"assembly"}`.
+Para uma **cena montada**, faça a prévia local só da cena e peça avaliação desse MP4:
+o agente vê os cortes/som renderizados, não confunde o original do Flow com a montagem.
+Prévia completa e MP4 final usam o mesmo contrato. O pedido fixa projeto, revisão e SHA;
+pedido ativo repetido não duplica. Cancelar não altera a mídia.
+
+O A01 lê `list_flow_results(project_id,review_target_id,review_source,transcribe:true)`,
+recebe quadros com `get_flow_result_frame` a cada **200.000 µs**, em lotes de 20 com
+dois quadros de sobreposição, e compara as referências **aprovadas** de `list_references`.
+Em cena, usa os personagens/variantes da folha de identidade do pacote; na montagem,
+as referências aprovadas do projeto. `review_context.expected_scene` é o texto planejado
+da revisão exportada: **não é transcrição**. A fala vem do arquivo conferido, pelo TVideo
+local/offline; sem ferramenta/modelo local ou áudio, registra a indisponibilidade e não
+avalia boca/fala. Transcrição não prova sincronia audiovisual nem substitui escuta.
+
+O Gemini do pool gratuito devolve JSON, sem ferramentas nem sessão persistida. O A01
+valida tudo antes de pegar o pedido; grava por `propose_flow_result_review`, com
+`request_id`, e conclui `complete_agent_request(result_ref=proposal_id)`. Evidência,
+cancelamento, autor ou bytes divergentes recusam a gravação/conclusão. Retomada de
+parecer já gravado para o mesmo pedido não chama o modelo nem duplica o histórico.
+O OMP instalado aplica ao Antigravity o limite conservador de **cinco imagens**;
+o adaptador reúne anexos numerosos em até cinco folhas numeradas, com todas as
+células mapeadas à lista de imagens/evidências. Não muda provedor, modelo ou conta.
+São miniaturas: detalhes pequenos exigem conferência humana no quadro completo.
+Em `video_review`, o modelo real deve ser `google-antigravity/gemini-*`: configurar
+outro modelo deixa o pedido aberto com erro, sem chamá-lo nem trocar a escolha
+silenciosamente. Os modelos de ensaio permanecem simulados.
+
+Categorias: identidade/rosto, gênero (caracterização explícita, não inferência sobre
+pessoas reais), roupa, continuidade, cenário, gancho 0–2 s, boca/fala e artefato.
+Cada apontamento mostra segundo, quadro clicável, observação e confiança declarada
+(**não calibrada**). A tela só mostra confiança **≥ 0,90**; o parecer bruto é preservado.
+Lista realmente vazia mostra “Não vi problema nos quadros avaliados”; lista apenas
+filtrada não faz essa afirmação. Amostragem de 0,2 s pode perder defeitos mais breves.
+Parecer antigo fica marcado, sem oferecer um quadro de bytes diferentes.
+
+Leitura da tela: `GET /api/video-reviews/{id}?source=...` e
+`GET /api/video-reviews/{id}/frame?source=...&time_us=...&revision=...&sha256=...`.
+**Nada aprovado, rejeitado, refeito, gerado, enviado ou publicado; a pessoa decide.**
+
 
 Regras que o servidor aplica (não dependem do agente obedecer):
 

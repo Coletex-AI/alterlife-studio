@@ -2,7 +2,7 @@
 import type { SwapConfig, SwapIntent, SwapOverview, SwapQuote, SwapRequest } from "./swaps";
 import type { PendingDecisions } from "./caixa";
 import type { EpisodeTiming, TimingAverage } from "./timing";
-import type { AgentRequest } from "./agentRequests";
+import type { AgentRequest, VideoReview } from "./agentRequests";
 import type { Candidate, CandidateSubmission } from "./candidates";
 import type { RestartStarted, ServicesView } from "./servicos";
 import type { CharacterVoice, ElevenAccountVoice, Voice, VoiceEngines, VoiceImportResult, VoiceMetaInput, VoiceTake } from "./vozes";
@@ -549,9 +549,11 @@ export const api = {
   // Influencer (F2-26, MVP1): ficha, banco de movimentos e rascunho de post. Nada é enviado nem posto em fila.
   influencers: (projectId: string) => request<InfluencerListView>("GET", `/api/projects/${enc(projectId)}/influencers`),
   agentRequests: (targetId: string) => request<AgentRequest[]>("GET", `/api/agent-requests?target_id=${enc(targetId)}`),
-  createAgentRequest: (body: { target_id: string; type?: AgentRequest["type"]; instruction?: string; reference_id?: string; source_project_id?: string }) =>
+  createAgentRequest: (body: { target_id: string; type?: AgentRequest["type"]; instruction?: string; reference_id?: string; source_project_id?: string; source?: "scene" | "assembly" }) =>
     request<AgentRequest>("POST", "/api/agent-requests", body),
   cancelAgentRequest: (requestId: string) => request<AgentRequest>("POST", `/api/agent-requests/${enc(requestId)}/cancel`),
+  videoReviews: (targetId: string, source: "scene" | "assembly") =>
+    request<VideoReview[]>("GET", `/api/video-reviews/${enc(targetId)}?source=${source}`),
   /** P12: imagem já carregada vira item em rascunho com pedido ao agente para preencher os campos. */
   createEntityFromImage: (projectId: string, body: { asset_id: string; kind: EntityKind; instruction?: string }) =>
     request<{ entity: EntityView; request: AgentRequest }>("POST", `/api/projects/${enc(projectId)}/library/from-image`, body),

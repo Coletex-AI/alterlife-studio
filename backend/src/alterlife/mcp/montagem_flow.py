@@ -13,11 +13,11 @@ from ..config import Settings
 from ..domain.assembly import BlockDecisionIn, ClipEditIn, FinalExportRequest, PreviewRequest
 from ..domain.asset_prompts import AssetExportCreate
 from ..domain.errors import DomainError, InvalidOperation
-from ..domain.production import FlowExportCreate, ResultReviewProposal
+from ..domain.production import FlowExportCreate, IdentityCharacter, ResultReviewProposal
 from ..library import asset_prompts
 from ..media.compat import frame_file
-from ..media.probe import find_ffmpeg
-from ..production import asset_queue, continuation_media, flow, identity
+from ..media.probe import find_ffmpeg, probe_media
+from ..production import asset_queue, continuation_media, flow, identity, video_review
 from ..storage.database import Database
 from ..storage.media import MediaStore
 from ..timeline import edit_service, final_export, outputs
@@ -105,7 +105,9 @@ def register_montagem_flow(server: MCPServer, settings: Settings, db: Database, 
         description="Resultados locais de projeto, cena ou fila exata, com revisão técnica/audiovisual e propostas. Fila traz tentativas/opções, inclusive não recuperadas. Não consulta o Flow.",
     )
     def list_flow_results(
-        project_id: str, block_id: str | None = None, run_id: str | None = None
+        project_id: str, block_id: str | None = None, run_id: str | None = None,
+        review_target_id: str | None = None, review_source: Literal["scene", "assembly"] = "scene",
+        transcribe: bool = False,
     ) -> dict[str, Any]:
         try:
             results = flow.list_results(db, project_id)
@@ -123,6 +125,11 @@ def register_montagem_flow(server: MCPServer, settings: Settings, db: Database, 
                 ids = {r.result_id for i in run.items for a in i.attempts for r in a.results if r.result_id}
                 results = [r for r in results if r.id in ids]
                 images = [r for r in images if r.id in ids]
+            review_context = None
+            if review_target_id:
+                review_context = video_review.context(settings, db, store, review_target_id, review_source, transcribe=transcribe)
+                if review_context["project_id"] != project_id:
+                    raise InvalidOperation("Vídeo de outro projeto.", code="wrong_project")
             return {
                 "results": [
                     {**_dump(r), "source": "scene", "proposals": flow.result_review_proposals(db, r.id)}
@@ -137,6 +144,13 @@ def register_montagem_flow(server: MCPServer, settings: Settings, db: Database, 
                     for r in images
                 ],
                 "run": _dump(run) if run else None,
+                "assembly_results": [
+                    {**_dump(o), "source": "assembly", "revision": 1,
+                     "proposals": flow.result_review_proposals(db, o.id, source="assembly")}
+                    for o in timeline.get_timeline(db, store, project_id).outputs
+                    if not block_id and not run_id and o.kind in ("preview", "final_mp4", "segment_final_mp4") and o.sha256
+                ],
+                "review_context": review_context,
                 "note": DATA_NOTE,
             }
         except DomainError as exc:
@@ -151,7 +165,7 @@ def register_montagem_flow(server: MCPServer, settings: Settings, db: Database, 
     def get_flow_result_frame(
         result_id: str,
         time_us: Annotated[int, Field(ge=0)] = 0,
-        source: Literal["scene", "library"] = "scene",
+        source: Literal["scene", "library", "assembly"] = "scene",
     ) -> list[Any]:
         try:
             if source == "scene":
@@ -160,6 +174,24 @@ def register_montagem_flow(server: MCPServer, settings: Settings, db: Database, 
                 revision, sha, size = result.revision, result.sha256, result.size_bytes
                 media_kind, duration_us = result.media_kind, result.duration_us
                 sheet = _dump(identity.identity_sheet(db, result_id))
+                if media_kind == "video":
+                    # A folha da UI só exige conferência de identidade para imagens; vídeo também precisa do elenco.
+                    with db.read() as conn:
+                        item = flow._item(conn, result.export_id, result.item_code)
+                        exported = identity._export_item(conn, result.export_id, result.item_code)
+                        sheet["characters"] = [
+                            _dump(IdentityCharacter(entity_id=c.entity_id, entity_name=c.entity_name,
+                                  variant_name=c.variant_name, references=identity.references_for(conn, c, exported)))
+                            for c in identity.characters_of(conn, item)
+                        ]
+            elif source == "assembly":
+                with db.read() as conn:
+                    row = flow._review_result(conn, result_id, source)
+                path, mime, _ = outputs.output_file(db, store, result_id)
+                revision, sha, size = 1, row["sha256"], row["size_bytes"]
+                media_kind, duration_us = "video", probe_media(path, settings).duration_us
+                sheet = {"references": [], "note": "Referências aprovadas: list_references do projeto."}
+                result = timeline.output_view(row)
             else:
                 result = asset_prompts.get_asset_result(db, store, result_id)
                 if result.reference_revision is None:
@@ -223,15 +255,15 @@ def register_montagem_flow(server: MCPServer, settings: Settings, db: Database, 
             raise _fail(exc) from exc
 
     @server.tool(
-        title="Propor aceitar ou refazer resultado",
+        title="Propor parecer sobre resultado",
         annotations=PROPOSE,
-        description="Registra parecer com evidência de quadros recebidos nesta sessão e revisão esperada. Só proposta no histórico: não aprova/rejeita, não substitui resultado nem envia/refaz no Flow.",
+        description="Parecer verificável (P56: advisory, apontamentos com segundo/quadro/categoria/confiança). Exige quadros desta sessão. Não aprova, rejeita, refaz nem envia.",
     )
     def propose_flow_result_review(
         result_id: str,
         agent: AgentName,
         request: ResultReviewProposal,
-        source: Literal["scene", "library"] = "scene",
+        source: Literal["scene", "library", "assembly"] = "scene",
     ) -> dict[str, Any]:
         try:
             evidence = []

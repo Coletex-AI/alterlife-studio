@@ -18,6 +18,7 @@ import type { Resource } from "../../lib/useResource";
 import { ClipEditPanel } from "./ClipEditPanel";
 import { ContinuationJunctions } from "./ContinuationJunctions";
 import { SegmentFinalPanel } from "./SegmentFinalPanel";
+import { VideoReviewPanel } from "./VideoReviewPanel";
 
 function secs(us: number): string {
   return `${formatSeconds(us, 1)} s`;
@@ -465,6 +466,7 @@ export function AssemblySection({ projectId, timeline }: { projectId: string; ti
             <a className="link-button" href={urls.assemblyOutput(preview.id, true)} download>
               <Download aria-hidden="true" size={14} /> Baixar prévia
             </a>
+            <VideoReviewPanel targetId={preview.id} source="assembly" />
           </div>
         </div>
       )}
@@ -705,6 +707,7 @@ export function AssemblySection({ projectId, timeline }: { projectId: string; ti
               <Download aria-hidden="true" size={14} /> Baixar MP4 final
             </a>
           )}
+          <VideoReviewPanel targetId={mp4.id} source="assembly" />
         </div>
       )}
 

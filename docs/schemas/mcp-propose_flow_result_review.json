@@ -11,9 +11,11 @@
           "type": "integer"
         },
         "recommendation": {
+          "default": "advisory",
           "enum": [
             "accept",
-            "redo"
+            "redo",
+            "advisory"
           ],
           "title": "Recommendation",
           "type": "string"
@@ -28,19 +30,95 @@
           "items": {
             "type": "string"
           },
-          "maxItems": 30,
           "minItems": 1,
           "title": "Frames Viewed",
           "type": "array"
+        },
+        "findings": {
+          "items": {
+            "$ref": "#/$defs/VideoReviewFinding"
+          },
+          "maxItems": 12,
+          "title": "Findings",
+          "type": "array"
+        },
+        "limitations": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 20,
+          "title": "Limitations",
+          "type": "array"
+        },
+        "request_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Request Id"
         }
       },
       "required": [
         "expected_revision",
-        "recommendation",
         "rationale",
         "frames_viewed"
       ],
       "title": "ResultReviewProposal",
+      "type": "object"
+    },
+    "VideoReviewFinding": {
+      "additionalProperties": false,
+      "properties": {
+        "time_us": {
+          "minimum": 0,
+          "title": "Time Us",
+          "type": "integer"
+        },
+        "frame_id": {
+          "minLength": 1,
+          "title": "Frame Id",
+          "type": "string"
+        },
+        "category": {
+          "enum": [
+            "identidade/rosto",
+            "gênero",
+            "roupa",
+            "continuidade",
+            "cenário",
+            "gancho 0–2 s",
+            "boca/fala",
+            "artefato"
+          ],
+          "title": "Category",
+          "type": "string"
+        },
+        "confidence": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Confidence",
+          "type": "number"
+        },
+        "observation": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Observation",
+          "type": "string"
+        }
+      },
+      "required": [
+        "time_us",
+        "frame_id",
+        "category",
+        "confidence",
+        "observation"
+      ],
+      "title": "VideoReviewFinding",
       "type": "object"
     }
   },
@@ -64,7 +142,8 @@
       "default": "scene",
       "enum": [
         "scene",
-        "library"
+        "library",
+        "assembly"
       ],
       "title": "Source",
       "type": "string"

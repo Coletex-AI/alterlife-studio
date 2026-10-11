@@ -16,11 +16,12 @@ from .storage.database import Database, utc_now
 
 class RequestCreate(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-    type: Literal["influencer_profile", "influencer_appearance", "episode_script", "entity_from_image"] = "influencer_profile"
+    type: Literal["influencer_profile", "influencer_appearance", "episode_script", "entity_from_image", "video_review"] = "influencer_profile"
     target_id: str = Field(min_length=1, description="Item da Biblioteca; no roteiro de episódio, o nome da série.")
     instruction: str = Field(default="", max_length=1000)
     reference_id: str | None = None
     source_project_id: str | None = Field(default=None, description="Só no roteiro de episódio: o episódio anterior.")
+    source: Literal["scene", "assembly"] = "scene"
 
 
 def _series(value: str) -> str:
@@ -254,6 +255,24 @@ def create_request(db: Database, data: RequestCreate, actor: str) -> dict:
             raise InvalidOperation("Episódio anterior só cabe no pedido de roteiro.", code="request_source_invalid")
         if data.type == "entity_from_image":
             return _create_from_image(conn, data, actor)
+        if data.type == "video_review":
+            from .production.flow import _review_result
+
+            target = _review_result(conn, data.target_id, data.source)
+            if data.reference_id is not None or (data.source == "scene" and target["media_kind"] != "video"):
+                raise InvalidOperation("Escolha um vídeo para avaliar.", code="review_video_required")
+            active = conn.execute(
+                "SELECT * FROM agent_requests WHERE type = 'video_review' AND target_id = ? "
+                "AND source = ? AND state IN ('aberto', 'em_andamento')", (data.target_id, data.source),
+            ).fetchone()
+            if active:
+                return dict(active)
+            request = _insert(conn, data, "Avalie o vídeo com quadros a cada 0,2 s, fala transcrita e referências "
+                              "aprovadas. Parecer verificável; a pessoa decide. Nunca aprove, rejeite, refaça ou envie.",
+                              actor, target["revision"])
+            conn.execute("UPDATE agent_requests SET project_id = ?, source = ?, baseline_sha256 = ? WHERE id = ?",
+                         (target["project_id"], data.source, target["sha256"], request["id"]))
+            return dict(_get(conn, request["id"]))
         character_row(conn, data.target_id)
         if data.type == "influencer_appearance":
             ref = conn.execute(
@@ -348,6 +367,24 @@ def complete_request(db: Database, request_id: str, result_ref: str, actor: str)
         row = _get(conn, request_id)
         if row["state"] != "em_andamento" or row["claimed_by"] != actor:
             raise InvalidOperation("Só quem pegou um pedido em andamento pode concluir.", code="request_state_conflict")
+        if row["type"] == "video_review":
+            from .production.flow import _review_result
+
+            proposal = conn.execute(
+                "SELECT * FROM history WHERE id = ? AND event_kind = 'generation_result_review_proposed'",
+                (result_ref,),
+            ).fetchone()
+            details = json.loads(proposal["details_json"]) if proposal else {}
+            target = _review_result(conn, row["target_id"], row["source"])
+            if (details.get("request_id") != request_id or details.get("actor") != actor
+                    or details.get("result_id") != row["target_id"] or details.get("source") != row["source"]
+                    or details.get("result_sha256") != target["sha256"]
+                    or details.get("result_revision") != target["revision"]):
+                raise InvalidOperation("Concluir exige o parecer deste pedido e vídeo, gravado por quem pegou.",
+                                       code="request_result_invalid")
+            conn.execute("UPDATE agent_requests SET state = 'respondido', result_ref = ?, finished_at = ? WHERE id = ?",
+                         (result_ref, utc_now(), request_id))
+            return dict(_get(conn, request_id))
         if row["type"] == "episode_script":
             _check_episode_script(conn, row, result_ref)
         elif row["type"] == "entity_from_image":
@@ -403,3 +440,19 @@ def register_request_routes(app, settings, db, store):
               operation_id="create_entity_from_image")
     def post_entity_from_image(project_id: str, body: EntityFromImage) -> dict:
         return create_entity_from_image(db, store, project_id, body, current_agent() or settings.reviewer_name)
+
+    @app.get("/api/video-reviews/{target_id}", tags=["agent-requests"], operation_id="get_video_reviews")
+    def get_video_reviews(target_id: str, source: Literal["scene", "assembly"] = "scene") -> list[dict]:
+        from .production.flow import result_review_proposals
+
+        return result_review_proposals(db, target_id, source=source)
+
+    @app.get("/api/video-reviews/{target_id}/frame", tags=["agent-requests"], operation_id="get_video_review_frame")
+    def get_video_review_frame(target_id: str, time_us: int, revision: int, sha256: str,
+                               source: Literal["scene", "assembly"] = "scene"):
+        from fastapi.responses import Response
+
+        from .production.video_review import frame
+
+        return Response(frame(settings, db, store, target_id, source, time_us, revision, sha256), media_type="image/png",
+                        headers={"Cache-Control": "no-store"})
