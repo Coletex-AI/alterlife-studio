@@ -50,6 +50,8 @@ a tarefa na fila, e quem a executa é o estúdio aberto. Logs do MCP vão para s
 | `get_frame` | A imagem de um frame (ou de uma referência) com a proveniência | não |
 | `list_direction_notes` | Só as instruções que **você confirmou** na aba Direção | não |
 | `get_job`, `list_jobs` | Estado de tarefas (download, análise, transcrição); responde na hora | não |
+| `get_episode_timing` | `project_id`: limites por etapa, parcelas comprovadas, lacunas e evidências; união sem somar cenas paralelas | não |
+| `get_episode_timing_average` | Média do tempo observado dos últimos até cinco episódios postados, com amostra e episódios sem intervalo válido | não |
 | `propose_storyboard_patch` | Nova revisão de um bloco **em rascunho** (título, visual, leitura, incertezas) | sim, rascunho |
 | `propose_prompt_revision` | Proposta **pendente** para um prompt; você aceita campo a campo na aba Prompts | sim, pendente |
 | `propose_character_profile` | Revisão nova da ficha dramática, **proposta**; você aprova ou recusa na Biblioteca (passo Conferir) | sim, proposta |
@@ -86,6 +88,14 @@ a tarefa na fila, e quem a executa é o estúdio aberto. Logs do MCP vão para s
 | `get_tiktok_studio_fill` | O que se preenche no TikTok Studio para a vaga: arquivo congelado, descrição, rótulo de IA, data e hora, capa | não |
 | `get_continuations` | Continuar deste vídeo (F2-34): de onde cada cena continua (vídeo, instante e sha256 do quadro, candidatos e nitidez), as correntes (“continua de C01 → C02 → C03”) e as emendas na montagem com o salto medido; com `block_id`, só a cena | não |
 | `get_inbox` | Para aprovar (T38): tudo o que espera decisão, em todos os projetos — paradas da Esteira, fichas em rascunho, vagas de hoje e amanhã não agendadas, post sem URL ou sem leitura, Trocar a pessoa, Fila do Flow, fichas propostas do Laboratório — com projeto/episódio, desde quando, quem pediu e quem decide | não |
+
+**Tempo por etapa (F2-41):** as consultas abrem SQLite com `mode=ro` e não migram nem criam registros.
+`seconds=null` significa **não medido**, não zero. As cinco parcelas são agente, espera do Flow,
+recuperação/refação, espera até decisão humana e testes. Rotina local não comprova tempo do modelo;
+aprovação inclui noite/espera, não trabalho humano ativo. Parcelas concorrentes sem separação segura
+ficam não medidas. A etapa destacada tem mais tempo **medido**, não necessariamente o gargalo real.
+As rotas equivalentes são `GET /api/projects/{project_id}/episode/timing` e
+`GET /api/episodes/timing/average`. A média informa quantos episódios têm dados; não prova cadência diária.
 
 **Pacote portátil (F2-40):** as duas ferramentas usam HTTP do Estúdio aberto em `127.0.0.1:<porta configurada>`.
 O ZIP vai em base64 (não lê arquivo arbitrário no computador do usuário). `persona.json`, `persona.sha256`,

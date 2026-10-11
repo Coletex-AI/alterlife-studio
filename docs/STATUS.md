@@ -1,5 +1,25 @@
 # STATUS — AlterLife Studio
 
+## F2-41 — Tempo por etapa — 11/10/2026 (entregue para revisão, não integrado)
+
+- Ramo `codex/tempo-por-etapa`, worktree `worktrees/tempo-por-etapa`, com merge existente `9dca3c8` de `df705d0`.
+- Cálculo de leitura com SQLite `mode=ro`, sem migração: Preparo, Roteiro, Biblioteca, Quadros A, Vídeos,
+  Montagem e Publicação; agente, Flow, recuperação/refação, espera até decisão humana e testes.
+- Lacunas/autoria desconhecida e concorrência entre parcelas não são estimadas. Rotina local não mede modelo;
+  espera humana inclui noite. União de intervalos evita somar cenas paralelas.
+- API GET e MCP de episódio/média; painel na Esteira com evidências e destaque por mais tempo medido;
+  Publicação mostra média dos últimos até cinco postados com amostra explícita, sem provar cadência diária.
+- Retomada preservou calibração, smokes e prints: oito projetos (eps. 1–6 e dois pilotos), zero checkpoints
+  no retrato; apenas Ep. 1 postado, média parcial 14,9 h. Agente/humano/testes não medidos no retrato.
+- Backend tocado: **73 passaram**. `npm run check`: TypeScript, **63 arquivos/549 testes** e build aprovados.
+  Ruff dos cinco arquivos novos passou; avisos de lint do bloco geral de imports e dois SIM105 em `api/app.py`
+  fora da F2-41 permanecem. Avisos JSDOM scrollTo e bundle grande não fatais.
+- Evidências e tabela: `entrega-claude/frentes/codex-dev2/resultados/F2-41/RELATORIO.md`.
+  Smokes existentes: GET 200/POST 405, MCP stdio e banco temporário inalterado; desktop 1440×900 sem
+  escrita/erro/overflow. Nenhuma medição, calibração ou captura foi refeita nesta retomada.
+- `App.tsx`, `lib/labels.ts`, orçamento de fala e `start.ps1` preservados; sem escrita no banco real,
+  Flow, geração, portas 8742/8799, merge na main ou push.
+
 ## INT8 — telas novas, Novo episódio, orçamento de fala, pacote de personagem e extensão .35 — 10/10/2026
 
 - `claude/integracao-1010f` sobre a INT7 (`9196429`): UX R2/R5 `08b625a`, R3/R4/R6 `77596e2`, R7 `de829ae`, F2-38 `2749f4b`

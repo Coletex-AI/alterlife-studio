@@ -74,3 +74,11 @@ export function formatSecondsInput(us: number): string {
 export function roundToMs(us: number): number {
   return Math.round(us / 1000) * 1000;
 }
+
+/** Tempo decorrido observado em segundos; null não vira zero. */
+export function formatObservedHours(seconds: number | null): string {
+  if (seconds === null) return "não medido";
+  const value = seconds / 3600;
+  if (seconds > 0 && value < 0.01) return "<0,01 h";
+  return `${value.toLocaleString("pt-BR", { maximumFractionDigits: 2 })} h`;
+}

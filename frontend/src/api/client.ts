@@ -1,6 +1,7 @@
 // Cliente da API local. Erros do servidor chegam como { detail: { code, message, ... } }.
 import type { SwapConfig, SwapIntent, SwapOverview, SwapRequest } from "./swaps";
 import type { PendingDecisions } from "./caixa";
+import type { EpisodeTiming, TimingAverage } from "./timing";
 import type {
   EstatisticasLaboratorio,
   EvidenciaDetalhe,
@@ -282,6 +283,8 @@ export const api = {
     request<PersonaImportResult>("POST", `/api/projects/${enc(projectId)}/library/persona-imports`, undefined, {
       raw: file, contentType: "application/zip",
     }),
+  episodeTiming: (id: string) => request<EpisodeTiming>("GET", `/api/projects/${enc(id)}/episode/timing`),
+  episodeTimingAverage: () => request<TimingAverage>("GET", "/api/episodes/timing/average"),
   newEpisode: (body: { series: string; episode: number; source_project_id: string; script: AuthoredScriptProposeBody }) =>
     request<NewEpisodeResult>("POST", "/api/episodes/new", body),
   personSwaps: (projectId: string) => request<SwapOverview>("GET", `/api/projects/${enc(projectId)}/influencer-swaps`),

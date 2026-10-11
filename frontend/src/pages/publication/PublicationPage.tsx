@@ -8,6 +8,7 @@ import { Button, Callout, EmptyState, Section, cx } from "../../components/ui";
 import { useResource } from "../../lib/useResource";
 import { isAuthoredProject } from "../../lib/nextStep";
 import { NavLink, paths, useLeaveGuard, useNavigation } from "../../navigation";
+import { formatObservedHours as hours } from "../../lib/time";
 
 const STATUS = { rascunho: "Rascunho", pronto_para_postar: "Pronto para postar", postado: "Postado" };
 const number = (value: number | null | undefined) => value == null ? "não informado" : value.toLocaleString("pt-BR");
@@ -20,7 +21,8 @@ const dayMonth = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 export function PublicationPage({ projectId }: { projectId?: string }) {
   const queue = useResource(api.publicationQueue, "publication-queue");
   const agenda = useResource(api.publicationAgenda, "publication-agenda");
-  const reloadAll = async () => { await Promise.all([queue.reload(), agenda.reload()]); };
+  const timing = useResource(api.episodeTimingAverage, "publication-timing-average");
+  const reloadAll = async () => { await Promise.all([queue.reload(), agenda.reload(), timing.reload()]); };
   const reviewer = useResource(api.reviewer, "publication-reviewer");
   const projects = useResource(api.listProjects, "publication-projects");
   const { navigate } = useNavigation();
@@ -35,6 +37,8 @@ export function PublicationPage({ projectId }: { projectId?: string }) {
   return <div className="page publication-page">
     <header className="page-header"><div><h1>Publicação</h1><p className="page-header__lead">Um episódio por dia, na ordem da série. Prepare a ficha, agende no TikTok Studio e registre os números. Nada é enviado pelo Estúdio.</p></div><Button disabled={queue.loading || agenda.loading} onClick={() => void reloadAll()}>Atualizar fila</Button></header>
     {project && <ProjectNav projectId={project.id} area="publicacao" authored={isAuthoredProject(project)} />}
+    {timing.data?.mean_elapsed_seconds != null && <p data-testid="publication-timing-average">média dos últimos 5 episódios: {hours(timing.data.mean_elapsed_seconds)} <span className="small muted">· {timing.data.count} com dados · tempo decorrido observado até publicação, não esforço ativo{timing.data.missing_episode_ids.length > 0 ? ` · ${timing.data.missing_episode_ids.length} não medido(s)` : ""}</span></p>}
+    {!!timing.error && <Callout tone="error" role="alert">Tempo por etapa: {errorMessage(timing.error)}</Callout>}
     {queue.error ? <Callout tone="error" role="alert">{errorMessage(queue.error)}</Callout> : !queue.data ? <p role="status">Carregando publicação…</p> : <>
       <WeekAgenda agenda={agenda.data} error={agenda.error} projectId={projectId} onChanged={reloadAll} />
       <Section title="Meta da conta" hint="Leituras manuais; vídeos com mais de 1 minuto. Não é confirmação de elegibilidade.">

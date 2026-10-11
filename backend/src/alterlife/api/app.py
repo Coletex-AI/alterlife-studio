@@ -305,6 +305,7 @@ from ..review import sets as review_sets
 from ..review.sets import ReviewSetApprove, ReviewSetResult, ReviewSetView
 from ..routine import episode_state
 from ..routine.preparation import NewEpisode, prepare_episode
+from ..routine.timing_api import register_timing_routes
 from ..storage.database import Database
 from ..storage.media import MediaStore
 from ..storyboard.service import (
@@ -544,6 +545,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.migration = migration
     app.state.worker = worker
     register_publication_routes(app, settings, db, store)
+    register_timing_routes(app, db, store)
     register_swap_routes(app, settings, db, store)
     register_influencer_hub_routes(app, settings, db, store)
     register_persona_routes(app, settings, db, store)

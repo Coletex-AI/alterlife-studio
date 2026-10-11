@@ -1999,3 +1999,28 @@
   background: var(--approved-soft);
   color: var(--approved);
 }
+
+/* Tempo observado: lacunas nunca recebem a cor de um ator. */
+#pipeline-timing { scroll-margin-top: 16px; }
+.timing-total { display: grid; gap: 6px; margin-bottom: 12px; }
+.timing-total p { margin: 0; }
+.timing-legend { display: flex; gap: 14px; flex-wrap: wrap; padding: 0; list-style: none; }
+.timing-legend li { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+.timing-legend i { width: 12px; height: 12px; border-radius: 2px; }
+.timing-stages { list-style: none; padding: 0; display: grid; gap: 12px; }
+.timing-stage { padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-md); }
+.timing-stage--slowest { border-color: var(--accent); }
+.timing-stage__head { display: flex; justify-content: space-between; gap: 12px; }
+.timing-bar { display: flex; height: 16px; margin: 8px 0; overflow: hidden; border-radius: 4px; background: var(--border); }
+.timing-part { display: block; min-width: 0; }
+.timing-part--agente { background: #8ca6e8; }
+.timing-part--provedor { background: #74b8ae; }
+.timing-part--recuperacao { background: #c899e2; }
+.timing-part--humano { background: #e4b474; }
+.timing-part--testes { background: #d78491; }
+.timing-part--unknown { background: repeating-linear-gradient(45deg, #5a5753, #5a5753 4px, #76716c 4px, #76716c 8px); }
+.timing-part--empty { width: 100%; font-size: 11px; text-align: center; line-height: 16px; color: white; }
+.timing-values { display: flex; gap: 4px 14px; flex-wrap: wrap; font-size: 11px; margin-bottom: 6px; }
+.timing-stage details { font-size: 12px; }
+.timing-stage summary { cursor: pointer; color: var(--muted); }
+.timing-stage code { overflow-wrap: anywhere; }

@@ -22,6 +22,7 @@ import { formatDateTime, formatRange } from "../../lib/time";
 import { useResource } from "../../lib/useResource";
 import { NavLink, paths } from "../../navigation";
 import { AdaptationPanel } from "./AdaptationPanel";
+import { TimingPanel } from "./TimingPanel";
 
 function SceneCard({
   projectId,
@@ -335,7 +336,9 @@ export function PipelinePage({ projectId }: { projectId: string }) {
         <Button size="sm" onClick={() => goTo("pipeline-batch")}>Lote</Button>
         <Button size="sm" onClick={() => goTo("pipeline-images")}>Imagens e importação</Button>
         <Button size="sm" onClick={() => goTo("pipeline-history")}>Histórico</Button>
+        <Button size="sm" onClick={() => goTo("pipeline-timing")}>Tempo por etapa</Button>
       </nav>
+      <div id="pipeline-timing"><TimingPanel projectId={projectId} version={version} /></div>
 
       <details className="card work-fold">
         <summary>Origem e adaptação</summary>
