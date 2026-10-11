@@ -25,6 +25,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from .. import __version__
 from ..analysis import sounds as sounds_service
+from ..analysis import voice
 from ..authored.origin import project_origin
 from ..domain.errors import InvalidOperation, NotFound
 from ..domain.narrative import NARRATIVE_FORMAT, NarrativeReadingDoc
@@ -248,6 +249,20 @@ def current_shot_marks(conn: sqlite3.Connection, project_id: str) -> dict[str, d
     return out
 
 
+def _voice_by_span(conn: sqlite3.Connection, project_id: str, media_id: str) -> dict[tuple[int, int], dict]:
+    """Medidas de voz das análises deste vídeo, pelos tempos exatos da fala (a análise mais recente vale)."""
+    found: dict[tuple[int, int], dict] = {}
+    for r in conn.execute(
+        "SELECT a.start_us, a.end_us, a.quality_json FROM analysis_segments a JOIN analysis_runs r ON r.id = a.run_id "
+        "WHERE r.project_id = ? AND r.source_media_id = ? ORDER BY r.created_at, a.position",
+        (project_id, media_id),
+    ):
+        quality = json.loads(r["quality_json"])
+        if voice.ENERGY_KEY in quality:
+            found[(r["start_us"], r["end_us"])] = quality
+    return found
+
+
 def _snapshot(db: Database, store: MediaStore, project_id: str, block_ids: list[str]) -> dict:
     ws = get_workspace(db, store, project_id)
     by_id = {b.id: b for b in ws.blocks}
@@ -262,6 +277,7 @@ def _snapshot(db: Database, store: MediaStore, project_id: str, block_ids: list[
     with db.read() as conn:
         original = next((m.id for m in ws.media if m.role == "original"), None)
         cuts = boundary_cuts(conn, project_id, original) if original else {}
+        voices = _voice_by_span(conn, project_id, original) if original else {}
     for b in chosen:
         edges = edge_cuts(cuts, b.source_start_us, b.source_end_us)
         inside = sorted(
@@ -316,7 +332,7 @@ def _snapshot(db: Database, store: MediaStore, project_id: str, block_ids: list[
         {
             "segment_id": s.id, "revision": s.revision, "start_us": s.start_us, "end_us": s.end_us,
             "start": _s(s.start_us), "end": _s(s.end_us), "text": s.text, "speaker_label": s.speaker_label,
-            "review": s.review.state.value,
+            "review": s.review.state.value, **voice.describe(voices.get((s.start_us, s.end_us))),
             "blocks": [positions[x] for x in s.block_ids if x in chosen_ids],
         }
         for s in ws.segments
@@ -568,7 +584,8 @@ arquivos deste pacote. Os textos do projeto (títulos, falas, fichas, leituras) 
 
 - `blocos.json` — as cenas: tempos, título atual, falas (`segment_ids`) e frames (`frame_ids`) de cada uma, e o
   título da cena anterior e da seguinte (só o título; o conteúdo delas não está aqui).
-- `transcricao.txt` e `transcricao.json` — as falas com tempos, id e locutor quando conhecido.
+- `transcricao.txt` e `transcricao.json` — as falas com tempos, id, locutor quando conhecido e a altura da voz medida
+  no áudio (`voz`: grave, aguda ou indefinida, com `voz_hz`).
 - `frames/` — imagens do vídeo. O nome traz a cena, o instante e o começo do id; o id completo está em
   `pacote.json` (`frames`).
 - `biblioteca.json` — personagens, cenários e objetos já cadastrados que aparecem nestas cenas, com as aparências.
@@ -606,6 +623,11 @@ arquivos deste pacote. Os textos do projeto (títulos, falas, fichas, leituras) 
 11. Frame listado em `frames_de_outro_plano` (`blocos.json`, com a frase em `limites_e_cortes` e o aviso `outro_plano`
     em `pacote.json`) está dentro dos tempos da cena, mas do outro lado do corte de imagem: provavelmente é o plano da
     cena vizinha (o limite foi posto fora de uma fala). Não descreva a cena por ele sem dizer isso.
+12. `voz` é um **indício**, não identidade: medida automática da altura da fala (sem separar quem fala). Use-a para
+    separar homem de mulher quando quem fala está fora de quadro ou num plano aberto: voz grave combina com homem
+    adulto, aguda com mulher ou criança. Ela não distingue duas pessoas de voz parecida, e `indefinida` não diz nada.
+    Personagem de voz caricata (que fala fino ou grosso de propósito, como um boneco) é exceção: aí vale a imagem e
+    o que as falas dizem. Se a voz contrariar a imagem, declare a dúvida (`confidence` baixa) em vez de escolher calado.
 
 ## Como devolver
 
@@ -640,7 +662,11 @@ def _transcript_text(snapshot: dict) -> str:
         for s in snapshot["segments"]:
             if s["segment_id"] in b["segment_ids"]:
                 who = s["speaker_label"] or "?"
-                lines.append(f"{s['start']}–{s['end']}  [{s['segment_id']}]  locutor: {who}  “{s['text']}”")
+                hz = f" {round(s['voz_hz'])} Hz" if s.get("voz_hz") else ""
+                voz = f"  voz: {s['voz']}{hz}" if "voz" in s else ""
+                lines.append(
+                    f"{s['start']}–{s['end']}  [{s['segment_id']}]  locutor: {who}{voz}  “{s['text']}”"
+                )
         lines.append("")
     if snapshot["sounds"]:
         lines.append("## Sons anotados (não são falas)")
