@@ -15,6 +15,7 @@ import { isAuthoredProject } from "../../lib/nextStep";
 import { NavLink, paths, useLeaveGuard, useNavigation, type EntityKindParam, type LibraryStep } from "../../navigation";
 import { AssetPackSection } from "./AssetPackSection";
 import { EntityFlow } from "./EntityFlow";
+import { PersonaExport, PersonaImport } from "./PersonaPackage";
 import { coverOf, nextStep, pad } from "./model";
 import { KIND_ICONS, PilotExample } from "./parts";
 
@@ -75,6 +76,7 @@ export function LibraryPage({ projectId, entityId, newKind, step, backBlockId }:
           current={flowOpen ? (entity?.name ?? (newKind ? newTitle(newKind) : "Item")) : undefined}
         />
         <ProjectNav projectId={projectId} area="biblioteca" authored={isAuthoredProject(ws.project)} overview={overview.data} />
+        <PersonaImport key={projectId} projectId={projectId} onImported={reload} />
       </header>
 
       {backBlockId && (
@@ -347,6 +349,7 @@ function EntityCard({ entity, projectId, hasScenes }: { entity: EntityView; proj
             {next.label}
           </Button>
         </div>
+        {entity.kind === "character" && <PersonaExport projectId={projectId} entityId={entity.id} name={entity.name} />}
       </div>
     </li>
   );

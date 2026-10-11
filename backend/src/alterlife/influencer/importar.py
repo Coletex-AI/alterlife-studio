@@ -25,9 +25,12 @@ from ..domain.library import EntityCreate, ReferenceAttach
 from ..domain.models import ProjectCreate
 from ..library.service import attach_reference, create_entity, library_view, upload_reference_image
 from ..projects.service import create_project
+from ..routine.client import ApiError
 from ..storage.database import Database
 from ..storage.media import MediaStore
 from .hub import hub
+from .persona import MAX_PACKAGE_BYTES
+from .persona_client import import_via_http, local_client
 from .profiles import profile_view, save_profile
 
 
@@ -134,11 +137,24 @@ def main() -> int:
     parser = argparse.ArgumentParser(
         description="Cadastra um influencer conhecido (Biblioteca + ficha em rascunho)."
     )
-    parser.add_argument("preset", choices=sorted(PRESETS))
-    parser.add_argument("image", type=Path, help="Imagem de referência (PNG, JPEG ou WebP).")
+    parser.add_argument("preset", choices=[*sorted(PRESETS), "pacote"])
+    parser.add_argument("image", type=Path, help="Imagem de referência ou arquivo .persona.zip.")
     parser.add_argument("--projeto", help="ID do projeto; omitido usa o projeto da área Influencers.")
     parser.add_argument("--data-dir", type=Path, help="Banco de destino; omitido usa a configuração local.")
+    parser.add_argument("--url", help="Endereço local do Estúdio aberto (para pacote).")
     args = parser.parse_args()
+    if args.preset == "pacote":
+        if not args.projeto or args.data_dir:
+            parser.error("Para pacote, informe --projeto e --url; não use --data-dir. A importação usa o Estúdio aberto.")
+        try:
+            if args.image.stat().st_size > MAX_PACKAGE_BYTES:
+                parser.exit(1, "O pacote passa de 100 MB. Baixe um pacote menor.\n")
+            result = import_via_http(local_client(args.url or f"http://127.0.0.1:{load_settings().port}"),
+                                     args.projeto, args.image.read_bytes())
+        except (ApiError, OSError, ValueError) as exc:
+            parser.exit(1, f"Importação recusada: {exc}\n")
+        print(result.model_dump_json(indent=2))
+        return 0
     settings = load_settings().with_overrides(data_dir=args.data_dir.resolve() if args.data_dir else None)
     try:
         db = Database(settings.db_path)

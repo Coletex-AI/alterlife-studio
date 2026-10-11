@@ -21,7 +21,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from ..domain.errors import InvalidOperation
 from ..domain.library import EntityCreate, EntityView, ReferenceAttach, VariantCreate
-from ..domain.models import Decision, SubjectType
+from ..library.inheritance import inherit_verified
 from ..library.service import (
     add_entity_variant,
     attach_reference,
@@ -31,7 +31,6 @@ from ..library.service import (
     library_view,
 )
 from ..projects.service import resolve_file
-from ..storage.approvals import insert_decision
 from ..storage.database import Database, dumps, utc_now
 from ..storage.history import record_history
 from ..storage.media import MediaStore
@@ -287,19 +286,8 @@ def _inherit(conn, source, copied, variants, refs_log, actor, now) -> None:
     )
     if not entity_same:
         return
-    decisions = []
-    if source.review.state.value == "approved" and refs_log and all(r["copy_id"] in verified for r in refs_log):
-        decisions.append((SubjectType.LIBRARY_ENTITY, copied))
-    for original in source.variants:
-        variant = next(v for v in copied.variants if v.id == variants[original.id])
-        refs = [r for r in copied.references if r.variant_id == variant.id]
-        if original.review.state.value == "approved" and refs and all(r.id in verified for r in refs):
-            decisions.append((SubjectType.LIBRARY_VARIANT, variant))
-    decisions.extend((SubjectType.LIBRARY_REFERENCE, r) for r in copied.references if r.id in eligible)
-    for subject_type, item in decisions:
-        decision_id = insert_decision(
-            conn, project_id=copied.project_id, subject_type=subject_type.value, subject_id=item.id,
-            subject_revision=item.revision, decision=Decision.APPROVED, actor=actor, note=note,
-            summary=f"“{item.id}”: aprovação {note}.", now=now,
-        )
-        conn.execute("INSERT INTO decision_actor_kinds (decision_id, actor_kind) VALUES (?, 'agent')", (decision_id,))
+    inherit_verified(
+        conn, copied, source.review.state.value == "approved",
+        {variants[v.id] for v in source.variants if v.review.state.value == "approved"},
+        eligible, verified, note, actor, now,
+    )
