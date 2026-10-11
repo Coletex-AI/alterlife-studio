@@ -1,6 +1,5 @@
-// Área Influencers (T40): todos os influencers (de todos os projetos) com o estado — “Pronto para vídeos” ou “Ficha
-// incompleta → Completar a ficha” —, o banco de vídeos de movimento e os personagens que podem virar influencer. Só lê;
-// cada ação leva ao criador guiado, ao “Novo vídeo” ou à ficha completa na aba antiga do projeto (mesmo endereço).
+// Área Influencers: todos os projetos, fichas, movimentos e personagens que podem virar influencer.
+// A ação principal abre a ficha existente, sem passar pelo assistente de criação.
 import { Clapperboard, Plus, Upload, UserRound, UserRoundPlus } from "lucide-react";
 import { useState } from "react";
 import { api, errorMessage, urls } from "../../api/client";
@@ -42,17 +41,8 @@ function InfluencerCard({ item }: { item: HubInfluencer }) {
           </p>
         )}
         <div className="button-row">
-          {item.ready ? (
-            <NavLink to={paths.influencerVideo({ projectId: item.project_id, entityId: item.entity_id })} className="btn btn--primary btn--sm">
-              <Plus aria-hidden="true" size={14} /> Novo vídeo
-            </NavLink>
-          ) : (
-            <NavLink to={paths.createInfluencer({ projectId: item.project_id, entityId: item.entity_id })} className="btn btn--primary btn--sm">
-              Completar a ficha
-            </NavLink>
-          )}
-          <NavLink to={paths.influencer(item.project_id, item.entity_id)} className="btn btn--ghost btn--sm">
-            Abrir a ficha completa
+          <NavLink to={paths.influencer(item.project_id, item.entity_id)} className="btn btn--primary btn--sm">
+            Ver ficha
           </NavLink>
         </div>
         <PersonaExport projectId={item.project_id} entityId={item.entity_id} name={item.entity_name} />

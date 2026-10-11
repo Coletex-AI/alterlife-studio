@@ -70,7 +70,7 @@ describe("Produção e Esteira: pendências antes do histórico", () => {
     expect(within(completed).getAllByTestId("pipeline-scene")).toHaveLength(9);
     const prompt = await screen.findByRole("region", { name: "Prompt" });
     expect(within(prompt).getByTestId("pipeline-scene-title")).toHaveTextContent(scenes[2]!.title);
-    await userEvent.setup().click(within(screen.getByRole("navigation", { name: "Etapas da Esteira" })).getByRole("button", { name: /^Prompt/ }));
+    await userEvent.setup().click(within(screen.getByRole("navigation", { name: "Etapas do episódio" })).getByRole("button", { name: /^Prompt/ }));
     expect(window.location.hash).toBe("");
     await userEvent.setup().click(completed.querySelector("summary")!);
     expect(completed).toHaveAttribute("open");

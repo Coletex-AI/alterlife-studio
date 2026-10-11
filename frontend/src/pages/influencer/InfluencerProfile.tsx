@@ -163,6 +163,7 @@ export function InfluencerProfile({ projectId, entityId }: { projectId: string; 
   if (!view) return <p className="page-loading">Carregando a ficha…</p>;
 
   const { current, shown, options } = view;
+  const approvalReason = busy ? "Aguarde a operação em andamento." : dirty ? "Grave as alterações antes de aprovar a ficha." : view.approval_blockers.join(" ");
   const refs = options.references.filter((r) => (r.variant_id ?? null) === (look.variant_id ?? null));
   const byId = new Map(options.references.map((r) => [r.id, r]));
   const pickView = (ref: InfluencerReferenceOption, kind: InfluencerViewKind | "") => {
@@ -180,6 +181,9 @@ export function InfluencerProfile({ projectId, entityId }: { projectId: string; 
           <UserRoundCheck aria-hidden="true" size={18} /> {view.entity_name}
         </h2>
         <ProfileBadge view={view} />
+        <NavLink to={paths.libraryImage(projectId, entityId, look.master_reference_id)} className="btn btn--secondary btn--sm">
+          Ver imagem na Biblioteca
+        </NavLink>
       </header>
       <AgentProfileRequest entityId={entityId} onProposed={() => {
         if (dirty) {
@@ -228,6 +232,7 @@ export function InfluencerProfile({ projectId, entityId }: { projectId: string; 
               variant="approve"
               size="sm"
               disabled={busy || view.approval_blockers.length > 0 || dirty}
+              aria-describedby={approvalReason ? `${titleId}-approval-reason` : undefined}
               onClick={() =>
                 void run(
                   () => api.decideInfluencerProfile(entityId, { expected_revision: current.revision, decision: "approved", note: decisionNote.trim() || null }),
@@ -235,8 +240,9 @@ export function InfluencerProfile({ projectId, entityId }: { projectId: string; 
                 )
               }
             >
-              Aprovar a revisão {current.revision}
+              Aprovar ficha (revisão {current.revision})
             </Button>
+            {approvalReason && <span id={`${titleId}-approval-reason`} className="field__hint">{approvalReason}</span>}
             <Button
               variant="ghost"
               size="sm"

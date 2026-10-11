@@ -1,5 +1,22 @@
 # STATUS — AlterLife Studio
 
+## U03 — Encontrar fichas, publicação e progresso — 11/10/2026 (entregue para revisão, não integrado)
+
+- Ramo `codex/onde-se-perde`, base `85e490d` (INT9), worktree `worktrees/onde-se-perde`.
+- Publicação mantém **Registrar como postado no TikTok** visível; rascunho explica o bloqueio e oferece atalho.
+- Influencers usa **Ver ficha** para abrir o personagem existente; aprovação mostra motivo ao lado;
+  **Ver imagem na Biblioteca** posiciona a imagem-mestra para conferir e aprovar.
+- Biblioteca no topo e nome completo da aba; selo Flow sempre clicável com destino contextual; **Mais ferramentas**.
+- **+ Criar → Novo episódio de série**, escolha da série e **Cancelar**. Roteiro obrigatório conforme contrato existente,
+  explicado como arquivo entregue pelo agente, sem alterar backend.
+- **Abrir episódio** no card; **Tempo e progresso** na visão geral abre **Tempo por etapa** já posicionado.
+- Smoke desktop 1440×900 com API real e dados sintéticos temporários: navegação dos sete itens,
+  zero mutações HTTP durante o percurso e zero erros de página; cinco pares antes/depois e três capturas extras.
+- `npm run check` aprovado: TypeScript, **65 arquivos / 560 testes** e build; avisos não fatais de JSDOM/scrollTo e bundle grande preservados.
+- Evidências: `entrega-claude/frentes/codex-dev3/resultados/U03/`.
+- T42/Para aprovar e U02/Ir para… preservados; mudanças no topo localizadas em `App.tsx`.
+  Sem banco real, Flow real, geração, portas protegidas, `start.ps1`, merge na main ou push.
+
 ## F2-41 — Tempo por etapa — 11/10/2026 (entregue para revisão, não integrado)
 
 - Ramo `codex/tempo-por-etapa`, worktree `worktrees/tempo-por-etapa`, com merge existente `9dca3c8` de `df705d0`.

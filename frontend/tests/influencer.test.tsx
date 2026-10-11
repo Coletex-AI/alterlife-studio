@@ -118,7 +118,8 @@ describe("ficha do influencer", () => {
     ]);
     // Pendência impede aprovar, com o motivo visível.
     expect(await screen.findByTestId("influencer-profile-blockers")).toHaveTextContent("Escreva os 3 bordões");
-    expect(screen.getByRole("button", { name: "Aprovar a revisão 1" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Aprovar ficha (revisão 1)" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Aprovar ficha (revisão 1)" })).toHaveAccessibleDescription("Escreva os 3 bordões (há 1).");
   });
 
   it("mostra o que mudou na Biblioteca e não oferece aprovar a revisão antiga", async () => {

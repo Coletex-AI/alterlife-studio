@@ -33,13 +33,13 @@ interface Item {
 export function ProjectNav({ projectId, area, authored, blockId, overview, analysis }: Props) {
   const items: Item[] = [
     { area: "estudio", label: "Estúdio", hint: "revisar o vídeo, os blocos e as falas", Icon: Clapperboard, to: paths.project(projectId, blockId) },
-    { area: "esteira", label: "Esteira", hint: "cada cena da leitura ao pacote: o que trava e o próximo passo", Icon: ListChecks, to: paths.pipeline(projectId) },
+    { area: "esteira", label: "Progresso por cena", hint: "cada cena da leitura ao pacote: o que trava e o próximo passo", Icon: ListChecks, to: paths.pipeline(projectId) },
     { area: "roteiro", label: "Roteiro", hint: "visão geral do roteiro: todas as cenas, a situação de cada uma e o que falta", Icon: Rows3, to: paths.script(projectId) },
     { area: "cena", label: "Cenas", hint: "uma cena por vez: roteiro de produção, elenco, referências, falas e o próximo passo", Icon: SquarePlay, to: paths.scene(projectId, blockId) },
     { area: "historia", label: "História", hint: "a leitura do vídeo: contexto e o que acontece em cada bloco", Icon: BookOpenText, to: paths.story(projectId) },
     {
       area: "biblioteca",
-      label: authored ? "Elenco e cenários" : "Biblioteca",
+      label: authored ? "Biblioteca (elenco e cenários)" : "Biblioteca",
       hint: "personagens, cenários e objetos",
       Icon: Library,
       to: paths.library(projectId),
@@ -101,7 +101,7 @@ export function ProjectNav({ projectId, area, authored, blockId, overview, analy
     <nav className="project-nav" aria-label="Páginas do projeto">
       <div className="project-nav__primary">{primary.map(renderLink)}</div>
       <details key={`${projectId}:${area}`} className="project-nav__technical" open={technical.some((item) => item.area === area)}>
-        <summary>Ferramentas técnicas</summary>
+        <summary>Mais ferramentas</summary>
         <div className="project-nav__tools">{technical.map(renderLink)}</div>
       </details>
     </nav>

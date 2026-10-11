@@ -225,7 +225,7 @@ export function ReferenceCard({ entity, reference, onChanged }: { entity: Entity
 
   const available = reference.asset.availability === "available";
   return (
-    <li className={cx("reference", `reference--${reference.review.state}`)}>
+    <li id={`library-image-${reference.id}`} tabIndex={-1} className={cx("reference", `reference--${reference.review.state}`)}>
       <div className="reference__image">
         {available ? (
           <img src={urls.asset(reference.asset.id)} alt={reference.caption || `Referência de ${entity.name}`} loading="lazy" />

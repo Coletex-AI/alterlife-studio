@@ -29,11 +29,11 @@ TVideo, vTower e extensão), veja primeiro [`INSTALACAO.md`](INSTALACAO.md).
   de Publicação prevalecem; sem ficha, o nome `<série> — Ep. N` identifica a série e a ordem dos episódios.
   Projetos sem esses dados ficam em **Avulsos**. Nomes com “ensaio”, “teste” ou “Piloto” seguido de um identificador
   numérico longo ficam em **Ensaios e testes**, recolhido. Esse agrupamento não altera nem arquiva projetos.
-- O cartão de uma obra autoral ou de um projeto vazio abre o **Roteiro**; o de um vídeo abre o **Estúdio**.
-  O próximo passo do autoral não é calculado pelas aprovações de storyboard/transcrição do vídeo.
-- No autoral, a linha principal é **Roteiro · Elenco e cenários · Cenas · Montagem · Publicação**.
-  Elenco e cenários usa a página Biblioteca; Montagem usa Produção, nos mesmos endereços de antes.
-  **Ferramentas técnicas** contém Esteira, Prompts, Análise, Fila do Flow e História.
+- O cartão de uma obra autoral ou de um projeto vazio oferece **Abrir episódio** e abre a visão geral do roteiro;
+  o de um vídeo abre o **Estúdio**. O próximo passo do autoral não usa as aprovações de storyboard/transcrição do vídeo.
+- No autoral, a linha principal é **Roteiro · Biblioteca (elenco e cenários) · Cenas · Montagem · Publicação**.
+  Biblioteca mantém seu endereço; Montagem usa Produção. **Mais ferramentas** contém **Progresso por cena**
+  (antiga Esteira), Prompts, Análise, Fila do Flow e História.
 - No vídeo, a linha principal mantém **Estúdio · História · Análise**; as demais páginas ficam nas ferramentas.
   Ao entrar por um endereço técnico, o recolhível abre para mostrar a página ativa. Nas etapas principais, começa fechado.
 - Se a consulta da Publicação falhar, os cartões permanecem disponíveis e são agrupados pelo nome;
@@ -41,6 +41,13 @@ TVideo, vTower e extensão), veja primeiro [`INSTALACAO.md`](INSTALACAO.md).
 - Cada série tem **Novo episódio**: abre o preparo da F2-38 com o último episódio da ordem numérica pré-selecionado.
   Se ele tem ficha de Publicação, a série e o próximo número já vêm preenchidos. A pessoa escolhe o roteiro;
   abrir o fluxo não cria projeto, aprova roteiro ou gera mídia.
+- **Biblioteca**, no topo, abre a Biblioteca do projeto atual. Fora de um projeto, abre a escolha do projeto.
+- O selo **Flow conectado/desconectado** é um link em todas as telas: abre a fila do projeto atual;
+  fora de um projeto, lista os projetos com fila. Abrir não cria nem inicia fila.
+- **+ Criar → Novo episódio de série** abre a escolha da série. **Cancelar** sai sem preparar outro episódio.
+- Na ficha da Publicação, **Registrar como postado no TikTok** permanece visível mesmo no rascunho.
+  Desabilitado, explica o que falta e oferece o atalho para a Montagem, salvar a ficha ou marcar **Pronto para postar**.
+  A pergunta é **Já postou no TikTok?**; registrar não envia nada ao TikTok.
 
 ## Pendências de Produção e Esteira (UX R6)
 
@@ -62,7 +69,8 @@ TVideo, vTower e extensão), veja primeiro [`INSTALACAO.md`](INSTALACAO.md).
 
 ## Tempo por etapa (F2-41)
 
-- Na **Esteira**, o painel **Tempo por etapa** mostra Preparo, Roteiro, Biblioteca, Quadros A, Vídeos,
+- Na visão geral do episódio, o card **Tempo e progresso → Ver Tempo por etapa** abre o painel já posicionado.
+  Em **Mais ferramentas → Progresso por cena**, o painel **Tempo por etapa** mostra Preparo, Roteiro, Biblioteca, Quadros A, Vídeos,
   Montagem e Publicação. As barras separam agente, espera do Flow, recuperação/refação, espera até
   decisão humana e testes; o trecho hachurado fica **não medido**.
 - **Limites e evidências** mostra primeiro/último registros e suas fontes, não início/fim presumidos
@@ -740,10 +748,13 @@ volta o que você gerou. A fila automática de imagens pela extensão está na s
 
 ### Novo episódio da série (F2-38: preparo, etapa 0)
 
-Na página **Projetos** ou no cabeçalho de um projeto, clique em **Novo episódio**. Escolha o **Episódio anterior**,
-preencha **Série** e **Número do novo episódio**, cole o arquivo em **Roteiro do episódio** ou clique em
-**Escolher roteiro.json**. Clique em **Preparar episódio** e, depois, em **Abrir roteiro** para ler a proposta e decidir.
-Sem episódio anterior, o formulário indica **Novo projeto** para começar a série.
+Em **Séries**, clique em **Novo episódio**, ou use **+ Criar → Novo episódio de série** no topo.
+Escolha a série e confira o **Episódio anterior**, **Série** e **Número do novo episódio**.
+Peça ao agente que escreve a história o arquivo de roteiro do novo episódio, com cenas, falas, tempos e personagens.
+Use **Escolher arquivo de roteiro**, ou **Colar o conteúdo do arquivo em vez de escolher**.
+O arquivo continua obrigatório: o backend exige o roteiro para preparar as cenas; nenhuma regra do backend foi alterada.
+Clique em **Preparar episódio** e, depois, **Abrir roteiro** para ler a proposta e decidir.
+**Cancelar** fecha o formulário sem preparar outro episódio. Sem episódio anterior, o formulário indica **Novo projeto**.
 
 O mesmo serviço é usado pela tela, CLI e MCP: **`POST /api/episodes/new`**, corpo
 `{series, episode, source_project_id, script}`. A CLI envia o conteúdo do arquivo em `script`:
@@ -1139,12 +1150,15 @@ Uso no computador. Regras da tela: todo botão desligado diz o porquê ao lado; 
 próximo passo; nenhum pré-requisito fica escondido.
 
 - **Lista** (`#/influencers`): cada influencer com **Pronto para vídeos** (ficha aprovada em vigor, sem fontes alteradas)
-  ou **Ficha incompleta**, com o primeiro item que falta e **Completar a ficha**; o **banco de vídeos de movimento** de todos
+  ou **Ficha incompleta**, com o primeiro item que falta e um único botão principal, **Ver ficha**, que abre a ficha daquele personagem; o **banco de vídeos de movimento** de todos
   os projetos (**Subir um vídeo** entra no banco do projeto dos influencers, com os direitos); e **Outros personagens que
   podem virar influencer** (**Criar ficha**). Só lê: `GET /api/influencers`.
+  Na ficha, **Aprovar ficha (revisão N)** explica o motivo ao lado quando está desabilitado.
+  **Ver imagem na Biblioteca** abre a imagem-mestra com foco e rolagem, pronta para conferir e aprovar;
+  sem imagem-mestra escolhida, abre o passo de imagens daquele personagem.
 - **Criar influencer** (`#/influencers/criar`), sobre a Biblioteca, a ficha e as aprovações que já existem (nenhum
-  cadastro paralelo). O passo atual sai do que está salvo: dá para sair (para a Fila do Flow) e voltar por **Completar a
-  ficha**.
+  cadastro paralelo). O passo atual sai do que está salvo: voltar ao mesmo endereço retoma a criação.
+  A lista abre a ficha existente, não um assistente novo.
   1. **Nome e conceito** — somente nome e ideia em uma linha (opcional). **Preencher automaticamente** cria o
      personagem e um pedido ao agente, sem ficha vazia nem aprovação. Campos manuais ficam em **Preencher à mão
      (opcional)**; não são pré-requisito para continuar.
