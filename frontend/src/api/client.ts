@@ -485,7 +485,7 @@ export const api = {
   // Influencer (F2-26, MVP1): ficha, banco de movimentos e rascunho de post. Nada é enviado nem posto em fila.
   influencers: (projectId: string) => request<InfluencerListView>("GET", `/api/projects/${enc(projectId)}/influencers`),
   agentRequests: (targetId: string) => request<AgentRequest[]>("GET", `/api/agent-requests?target_id=${enc(targetId)}`),
-  createAgentRequest: (body: { target_id: string; type?: AgentRequest["type"]; instruction?: string; reference_id?: string }) =>
+  createAgentRequest: (body: { target_id: string; type?: AgentRequest["type"]; instruction?: string; reference_id?: string; source_project_id?: string }) =>
     request<AgentRequest>("POST", "/api/agent-requests", body),
   cancelAgentRequest: (requestId: string) => request<AgentRequest>("POST", `/api/agent-requests/${enc(requestId)}/cancel`),
   influencerProfile: (entityId: string) => request<InfluencerProfileView>("GET", `/api/library/entities/${enc(entityId)}/influencer`),

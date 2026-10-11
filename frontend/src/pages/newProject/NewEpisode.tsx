@@ -4,6 +4,7 @@ import type { AuthoredScriptProposeBody } from "../../api/types";
 import { Button, Callout, Section } from "../../components/ui";
 import { NavLink, paths, useNavigation } from "../../navigation";
 import { useResource } from "../../lib/useResource";
+import { AgentScriptRequest } from "./AgentScriptRequest";
 
 export function NewEpisode({ sourceProjectId }: { sourceProjectId?: string }) {
   const { navigate } = useNavigation();
@@ -55,6 +56,9 @@ export function NewEpisode({ sourceProjectId }: { sourceProjectId?: string }) {
       {projects.loading ? <p role="status">Carregando episódios anteriores…</p> : projects.error ? <Callout tone="error" role="alert"><p>Não consegui carregar os projetos. Clique em Tentar de novo.</p><Button onClick={() => void projects.reload()}>Tentar de novo</Button></Callout> : !projects.data?.length ? <Callout title="Ainda não há episódio anterior."><p>Clique em Novo projeto para começar a série. Depois, volte aqui para preparar o próximo episódio.</p><NavLink to={paths.newProject()} className="btn btn--primary">Novo projeto</NavLink></Callout> : <>
         <label className="field">Episódio anterior<select aria-label="Episódio anterior" value={previous} disabled={busy} onChange={e => void choose(e.target.value)}><option value="">Escolha o projeto anterior</option>{projects.data.map(project => <option key={project.id} value={project.id}>{project.name}</option>)}</select></label>
         <label className="field">Série<input aria-label="Série" value={series} maxLength={100} disabled={busy} onChange={e => setSeries(e.target.value)} /></label>
+        <AgentScriptRequest series={series} sourceProjectId={previous} disabled={busy} />
+        <details>
+          <summary>Tenho um roteiro pronto (avançado)</summary>
         <label className="field">Número do novo episódio<input aria-label="Número do novo episódio" type="number" min={1} max={9999} value={episode} disabled={busy} onChange={e => setEpisode(e.target.value)} /></label>
         <label className="field">Escolher roteiro.json<input aria-label="Escolher roteiro.json" type="file" accept=".json,application/json" disabled={busy} onChange={async e => {
           const file = e.target.files?.[0];
@@ -67,6 +71,7 @@ export function NewEpisode({ sourceProjectId }: { sourceProjectId?: string }) {
         {error && <Callout tone="error" title="O episódio ainda não foi preparado" role="alert"><p>{error}</p></Callout>}
         {result && <Callout tone="success" title="Episódio preparado — falta aprovar o roteiro" role="status"><p>A Publicação está em rascunho. Clique em Abrir roteiro para ler a proposta e decidir.</p><Button variant="primary" onClick={() => void navigate(paths.script(result))}>Abrir roteiro</Button></Callout>}
         <Button variant="primary" disabled={busy || !previous || !series.trim() || !Number.isInteger(Number(episode)) || Number(episode) < 1 || Number(episode) > 9999 || !text.trim()} onClick={() => void prepare()}>{busy ? "Preparando episódio…" : "Preparar episódio"}</Button>
+        </details>
       </>}
     </Section>}
   </div>;
