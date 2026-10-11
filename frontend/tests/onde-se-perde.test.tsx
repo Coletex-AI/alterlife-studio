@@ -28,17 +28,14 @@ it("a entrada global do Flow exclui projetos sem fila, mas a Biblioteca os mant�
   expect(screen.getByRole("heading", { name: "Com fila" })).toBeVisible();
 });
 
-it.each([true, false])("o selo continua navegável com extensão conectada=%s e respeita o projeto", async online => {
-  vi.spyOn(api, "bridgeStatus").mockResolvedValue({ links: [{ id: "ponte", online }], requests: [], available: online } as unknown as BridgeStatus);
-  vi.spyOn(api, "assetQueueCurrent").mockResolvedValue(run);
-  const { unmount } = renderApp(<FlowStatusIndicator projectId={P} />);
+it.each([true, false])("o selo continua navegável com extensão conectada=%s e leva à página Flow (INT10: U04 prevalece)", async online => {
+  const bridge = { links: [{ id: "ponte", online }], requests: [], available: online } as unknown as BridgeStatus;
+  const status = { bridge, run, online: online ? bridge.links[0]! : null, reload: async () => {} };
+  const { unmount } = renderApp(<FlowStatusIndicator projectId={P} status={status} />);
   await screen.findByText(online ? "Flow conectado" : "Flow desconectado");
   await userEvent.setup().click(screen.getByRole("link"));
-  expect(window.location.hash).toBe(`#/projeto/${P}/fila`);
-  unmount();
-  renderApp(<FlowStatusIndicator />);
-  await userEvent.setup().click(screen.getByRole("link"));
   expect(window.location.hash).toBe("#/flow");
+  unmount();
 });
 
 it("escolher uma série usa a ordem registrada, não o nome; a última escolha prevalece", async () => {

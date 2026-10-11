@@ -25,6 +25,23 @@
 - Testes `backend/tests/test_atendente.py` (modelo simulado, MCP em processo); ensaio 8797/8796 sobre cópia.
   Evidências: `entrega-claude/frentes/claude-omp2/resultados/A01/`.
 
+## U04 — Página própria Flow — 11/10/2026 (entregue para revisão, não integrado)
+
+- Ramo `codex/pagina-flow`, worktree `worktrees/pagina-flow`, base `main` em `85e490d`.
+- `#/flow` no topo: conexão, versão/sinal/conta/projeto, autorização/recusa, código, contas observadas e todas as
+  filas abertas (inclui prontas e pausadas). GET `/api/flow-painel` sem migração e sem limite de histórico recente.
+- Polling GET a cada 5 s; estado da ponte compartilhado no shell, selo e quadro da fila. Faixa global autoriza
+  sem sair da página. Selo sempre abre `#/flow`; esse destino prevalece sobre a alteração paralela da U03.
+- `npm run check`: TypeScript, **65 arquivos / 559 testes**, build. Seis testes frontend novos, um teste antigo
+  do destino do selo removido. Backend: regressão de fila antiga além das últimas 20 e contas do histórico passou.
+- Smoke Edge 1440×900 com API/banco temporários: pedido novo sem F5 nas duas páginas, faixa em Séries,
+  autorização/coleta do token, recusa, código e navegação para fila. Zero erros JS; escritas só de vínculo.
+- F2-42: sete testes existentes passaram; smoke de `chrome.storage.local` simulado preservou token, endereço e
+  contas na recarga .35 → .36. Causa do incidente R6UD não comprovada; extensão e manifesto não alterados.
+- Relatório/cinco prints: `entrega-claude/frentes/codex-dev2/resultados/U04/`.
+  Sem acesso ao banco/Flow real, portas 8742/8799, `start.ps1`, T42/U02, merge ou push.
+
+
 ## F2-41 — Tempo por etapa — 11/10/2026 (entregue para revisão, não integrado)
 
 - Ramo `codex/tempo-por-etapa`, worktree `worktrees/tempo-por-etapa`, com merge existente `9dca3c8` de `df705d0`.

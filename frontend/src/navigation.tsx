@@ -14,9 +14,10 @@ export type Route =
   | { page: "projects" }
   | { page: "new"; targetProjectId?: string; packageId?: string }
   | { page: "environment" }
+  | { page: "flow" }
   | { page: "publication"; projectId?: string }
   | { page: "inbox" }
-  | { page: "library" | "flow" | "episode" }
+  | { page: "library" | "episode" }
   /** Área Influencers (T40): a lista, o criador guiado e o “Novo vídeo” em 3 passos. */
   | { page: "influencers"; view: "home" | "create" | "video"; projectId?: string; entityId?: string; motionId?: string }
   | {
@@ -173,6 +174,7 @@ export const paths = {
   flowProjects: "#/flow",
   newEpisode: "#/series/novo-episodio",
   environment: "#/ambiente",
+  flow: "#/flow",
   /** Para aprovar: o que espera decisão em todos os projetos (só leitura; “Abrir” leva à tela de cada decisão). */
   inbox: "#/para-aprovar",
   publication: (id?: string) => `#/publicacao${id ? `?projeto=${id}` : ""}`,

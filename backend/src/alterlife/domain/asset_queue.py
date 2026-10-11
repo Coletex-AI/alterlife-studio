@@ -355,6 +355,17 @@ class FlowTurnOverview(BaseModel):
     waiting: list[FlowTurnEntry]
 
 
+class FlowDashboardEntry(FlowTurnEntry):
+    pause_reason: str | None = None
+
+
+class FlowDashboard(BaseModel):
+    """Todas as filas abertas e contas observadas, sem limitar ao histórico recente de um projeto."""
+
+    queues: list[FlowDashboardEntry]
+    accounts: list[FlowAccount]
+
+
 class KnownMedia(BaseModel):
     """Mídia do mesmo conteúdo já no projeto do Flow (id lido num anexo ou num resultado)."""
 

@@ -1,10 +1,8 @@
-// A fila do Flow num lugar próprio: rota com pacote e itens escolhidos (“Gerar no Flow”), indicador fixo da conexão no
-// topo (conectado ou não, projeto do Flow, fila em andamento) e o painel abrindo com o pacote já escolhido.
+// Rota da fila com pacote e itens escolhidos (“Gerar no Flow”) e painel com o pacote já escolhido.
 import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { api } from "../src/api/client";
-import type { AssetExportView, AssetRunView, BridgeStatus } from "../src/api/types";
-import { FlowStatusIndicator } from "../src/components/FlowStatus";
+import type { AssetExportView, BridgeStatus } from "../src/api/types";
 import { parseHash, paths } from "../src/navigation";
 import { AssetQueuePanel } from "../src/pages/library/AssetQueuePanel";
 import { renderApp } from "./render";
@@ -18,15 +16,6 @@ const PACK = { id: PACK_ID, code: "2ba76e", items: [item("R02"), item("R03"), it
 const link = (online: boolean, flow_project: string | null = null) =>
   ({ id: "l", label: "AlterLife Flow", origin: "chrome-extension://x", created_at: "", last_seen_at: "", online, flow_open: online, flow_project, extension_version: "1.5.3-alterlife.7" }) as BridgeStatus["links"][number];
 const bridge = (links: BridgeStatus["links"]) => ({ links, requests: [], available: true, flow_open: links.some((l) => l.online) }) as BridgeStatus;
-const RUNNING = {
-  id: "r1", project_id: PROJECT, export_id: PACK_ID, export_code: "2ba76e", status: "running", status_label: "em andamento", pause_reason: null,
-  max_attempts: 1, expected: { aspect: "9:16", count: 1, model: "Nano Banana Pro" }, flow_seen: null, flow_seen_at: null, flow_project: FLOW,
-  revision: 2, created_at: "", updated_at: "",
-  items: [{ id: "i1", item_code: "R02", file_prefix: "AL-2ba76e-R02", label: "Alba", entity_name: "Alba", variant_name: "Moça", references: 1,
-            state: "waiting", status_label: "gerando", blocked_reason: null, actions: ["verify"],
-            attempts: [{ id: "a1", number: 1, state: "generating", state_label: "gerando", may_have_spent: true, message: null, stage: null,
-                         settings_seen: null, attached: [], results: [], timings: {}, updated_at: "" }] }],
-} as unknown as AssetRunView;
 
 describe("fila do Flow num lugar próprio", () => {
   it("rota da fila com pacote e itens; itens fora do padrão são ignorados", () => {
@@ -37,14 +26,6 @@ describe("fila do Flow num lugar próprio", () => {
     expect(parseHash(`#/projeto/${PROJECT}/fila`)).toEqual({ page: "project", projectId: PROJECT, area: "fila", packId: undefined, itemCodes: undefined });
   });
 
-  it("o indicador leva à fila e preserva o projeto conectado no detalhe", async () => {
-    vi.spyOn(api, "bridgeStatus").mockResolvedValue(bridge([link(true, FLOW)]));
-    vi.spyOn(api, "assetQueueCurrent").mockResolvedValue(RUNNING);
-    renderApp(<FlowStatusIndicator projectId={PROJECT} />);
-    const indicator = await screen.findByTestId("flow-status");
-    await waitFor(() => expect(indicator.closest("a")?.title).toContain(FLOW.slice(0, 8)));
-    expect(indicator.closest("a")).toHaveAttribute("href", paths.queue(PROJECT));
-  });
 
   it("“Gerar no Flow” abre o painel com o pacote e os itens escolhidos (o desatualizado fica de fora); criar não envia", async () => {
     vi.spyOn(api, "assetQueueCurrent").mockResolvedValue(null);

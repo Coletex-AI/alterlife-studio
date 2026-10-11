@@ -1,8 +1,11 @@
-import { ChevronDown, FlaskConical, FolderOpen, Inbox, Library, Megaphone, Monitor, Moon, Plus, Settings, Sun, UserRound, type LucideIcon } from "lucide-react";
+import { ChevronDown, FlaskConical, FolderOpen, Inbox, Library, Link2, Megaphone, Monitor, Moon, Plus, Settings, Sun, UserRound, type LucideIcon } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ConfirmProvider, ToastProvider } from "./components/feedback";
 import { FlowStatusIndicator } from "./components/FlowStatus";
 import { GoTo } from "./components/GoTo";
+import { FlowAuthorizationBanner } from "./components/FlowAuthorizationBanner";
+import { useFlowStatus } from "./lib/useFlowStatus";
+import { FlowPage } from "./pages/FlowPage";
 import { cx } from "./components/ui";
 import { usePendingTotal } from "./lib/pendingCount";
 import { useTheme, type ThemeChoice } from "./lib/theme";
@@ -103,6 +106,8 @@ function Shell() {
   const [route, setRoute] = useState<Route>(() => parseHash(window.location.hash));
   const { navigate } = useNavigation();
   const pendingTotal = usePendingTotal(route);
+  const projectId = route.page === "project" ? route.projectId : null;
+  const flow = useFlowStatus(projectId);
 
   useEffect(() => {
     const onHash = () => setRoute(parseHash(window.location.hash));
@@ -115,13 +120,13 @@ function Shell() {
       projects: "Séries",
       new: "Novo projeto",
       environment: "Ajustes",
+      flow: "Flow",
       laboratory: "Laboratório",
       publication: "Publicação",
       influencers: "Influencers",
       inbox: "Para aprovar",
       project: "Estúdio",
       library: "Biblioteca",
-      flow: "Fila do Flow",
       episode: "Novo episódio de série",
     };
     const areas = { estudio: "Estúdio", esteira: "Progresso por cena", roteiro: "Roteiro", cena: "Cena", historia: "História", biblioteca: "Biblioteca", prompts: "Prompts", analise: "Análise", producao: "Produção", fila: "Fila do Flow", influencer: "Influencer", publicacao: "Publicação" } as const;
@@ -178,13 +183,17 @@ function Shell() {
             <Megaphone aria-hidden="true" size={16} strokeWidth={2} />
             Publicação
           </NavLink>
+          <NavLink to={paths.flow} className="topnav__link" current={route.page === "flow"}>
+            <Link2 aria-hidden="true" size={16} strokeWidth={2} />
+            Flow
+          </NavLink>
           <NavLink to={paths.laboratory()} className="topnav__link" current={route.page === "laboratory"}>
             <FlaskConical aria-hidden="true" size={16} strokeWidth={2} />
             Laboratório
           </NavLink>
         </nav>
         <div className="topbar__end">
-          <FlowStatusIndicator projectId={currentProjectId} />
+          <FlowStatusIndicator projectId={currentProjectId} status={flow} />
           <CreateMenu />
           <NavLink to={paths.environment} className="topnav__link" current={route.page === "environment"}>
             <Settings aria-hidden="true" size={16} strokeWidth={2} />
@@ -193,6 +202,7 @@ function Shell() {
           <ThemeToggle />
         </div>
       </header>
+      <FlowAuthorizationBanner bridge={flow.bridge} onChanged={() => void flow.reload()} />
       <div id="conteudo" className="app-content" tabIndex={-1}>
         {route.page === "project" ? (
           route.area === "biblioteca" ? (
@@ -221,6 +231,7 @@ function Shell() {
             <QueuePage
               key={`${route.projectId}:${route.packId ?? ""}:${(route.itemCodes ?? []).join(",")}`}
               projectId={route.projectId}
+              status={flow}
               packId={route.packId}
               itemCodes={route.itemCodes}
             />
@@ -242,6 +253,8 @@ function Shell() {
           />
         ) : route.page === "environment" ? (
           <Environment />
+        ) : route.page === "flow" ? (
+          <FlowPage bridge={flow.bridge} onChanged={() => void flow.reload()} />
         ) : route.page === "laboratory" ? (
           <LaboratoryPage
             key={`${route.refCode ?? ""}:${route.mechanismName ?? ""}:${route.ideaId ?? ""}:${route.subview ?? ""}`}
@@ -267,7 +280,7 @@ function Shell() {
           <PublicationPage key={route.projectId ?? "queue"} projectId={route.projectId} />
         ) : route.page === "inbox" ? (
           <InboxPage />
-        ) : route.page === "library" || route.page === "flow" ? (
+        ) : route.page === "library" ? (
           <ProjectDirectory key={route.page} destination={route.page} />
         ) : route.page === "episode" ? (
           <div className="page page--narrow"><h1>Novo episódio de série</h1><NewEpisode initialOpen onCancel={() => void navigate(paths.series)} /></div>

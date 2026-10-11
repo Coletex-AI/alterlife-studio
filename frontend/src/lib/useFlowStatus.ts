@@ -16,7 +16,7 @@ export interface FlowStatus {
 
 export function useFlowStatus(projectId?: string | null, pollMs = POLL_MS): FlowStatus {
   const [bridge, setBridge] = useState<BridgeStatus | null>(null);
-  const [run, setRun] = useState<AssetRunView | null>(null);
+  const [current, setCurrent] = useState<{ projectId: string | null | undefined; run: AssetRunView | null }>({ projectId, run: null });
   // Só a resposta do último pedido grava (P64, contrato F2-15 C3): sem isso, a fila de um projeto anterior chegando por
   // último aparecia no indicador do topo do projeto atual.
   const sequence = useRef(0);
@@ -28,15 +28,15 @@ export function useFlowStatus(projectId?: string | null, pollMs = POLL_MS): Flow
     ]);
     if (ticket !== sequence.current) return;
     if (status) setBridge(status);
-    setRun(current);
+    setCurrent({ projectId, run: current });
   }, [projectId]);
   useEffect(() => {
     void reload();
     const timer = window.setInterval(() => void reload(), pollMs);
-    return () => window.clearInterval(timer);
+    return () => { window.clearInterval(timer); sequence.current++; };
   }, [reload, pollMs]);
   const online = (bridge?.links ?? []).find((l) => l.online) ?? null;
-  return { bridge, run, online, reload };
+  return { bridge, run: current.projectId === projectId ? current.run : null, online, reload };
 }
 
 /** A fila está aberta (pronta, aguardando a vez, na vez, em andamento ou pausada)? */

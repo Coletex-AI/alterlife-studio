@@ -1,0 +1,22 @@
+.flow-authorization {
+  padding: 14px 24px;
+  border-bottom: 2px solid var(--stale-border);
+  background: var(--warning-soft);
+}
+.flow-authorization__request {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.flow-authorization p { margin: 6px 0 0; }
+.flow-page .card + .card { margin-top: 16px; }
+.flow-page [data-testid="flow-connection-request"] {
+  margin: 16px 0;
+  border-width: 2px;
+}
+.flow-queues { list-style: none; padding: 0; margin: 0; }
+.flow-queues li { padding: 12px 0; border-bottom: 1px solid var(--border); }
+.flow-queues li:last-child { border-bottom: 0; }
+.flow-queues .badge { margin-left: 12px; }
+.flow-queues p { margin: 6px 0 0; }

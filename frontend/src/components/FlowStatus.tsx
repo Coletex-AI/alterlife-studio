@@ -1,10 +1,11 @@
-// Indicador fixo da conexão; abre a fila do projeto ou a lista global de projetos com fila. Só lê.
+// Indicador fixo da conexão com o Flow, no topo do Estúdio: extensão conectada ou não, projeto do Flow aberto e a fila
+// do projeto (em andamento, pausada…). Sempre leva à página global Flow. Só lê; não envia nada.
 import { NavLink, paths } from "../navigation";
-import { queueActiveItem, queueOpen, useFlowStatus } from "../lib/useFlowStatus";
+import { queueActiveItem, queueOpen, type FlowStatus } from "../lib/useFlowStatus";
 import { cx } from "./ui";
 
-export function FlowStatusIndicator({ projectId }: { projectId?: string | null }) {
-  const { bridge, run, online } = useFlowStatus(projectId);
+export function FlowStatusIndicator({ projectId, status }: { projectId?: string | null; status: FlowStatus }) {
+  const { bridge, run, online } = status;
   const linked = (bridge?.links ?? []).length > 0;
   const state = run?.human_wait ? "warn" : online ? "ok" : linked ? "warn" : "off";
   const connection = online ? "Flow conectado" : "Flow desconectado";
@@ -21,18 +22,18 @@ export function FlowStatusIndicator({ projectId }: { projectId?: string | null }
     online?.conta_flow ? `conta ${online.conta_flow.indice} ${online.conta_flow.email_mascarado ?? ""}` : null,
     run?.human_wait,
     queue ?? (projectId ? "nenhuma fila aberta neste projeto" : null),
-    projectId ? "Clique para abrir a fila do Flow deste projeto." : "Clique para escolher um projeto com fila do Flow.",
+    "Clique para abrir conexão, contas e filas na página Flow.",
   ]
     .filter(Boolean)
     .join(" · ");
   const body = (
     <>
       <span className={cx("flow-status__dot", `flow-status__dot--${state}`)} aria-hidden="true" />
-      <span>{run?.human_wait ? "Flow · ação necessária" : connection}</span>
+      <span>{run?.human_wait ? "Flow · ação necessária" : online ? "Flow conectado" : "Flow desconectado"}</span>
     </>
   );
   return (
-    <NavLink to={projectId ? paths.queue(projectId) : paths.flowProjects} className={cx("flow-status", run?.human_wait && "flow-status--human-wait")} title={title}>
+    <NavLink to={paths.flow} className={cx("flow-status", run?.human_wait && "flow-status--human-wait")} title={title}>
       <span data-testid="flow-status" className="flow-status__inner" aria-label={title}>
         {body}
       </span>
