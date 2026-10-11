@@ -22,7 +22,7 @@ function renderNow(publication = queue, projects: ProjectSummary[] = [project]) 
 }
 beforeEach(() => {
   vi.spyOn(api, "bridgeStatus").mockResolvedValue(online);
-  vi.spyOn(api, "pendingDecisions").mockResolvedValue({ today: "2026-10-11", total: 0, items: [], by_decider: {}, notes: [] });
+  vi.spyOn(api, "pendingDecisions").mockResolvedValue({ today: "2026-10-11", total: 0, items: [], by_decider: {}, notes: [], decided_today: [] });
   vi.spyOn(api, "influencerHub").mockResolvedValue(hub);
   vi.spyOn(api, "getEpisode").mockResolvedValue(episode);
   vi.spyOn(api, "agentRequests").mockResolvedValue([]);
@@ -47,7 +47,7 @@ describe("O que fazer agora", () => {
     expect(within(card).getByRole("link", { name: "Como conectar" })).toHaveAttribute("href", paths.queue(project.id));
   });
   it("reúne as decisões pendentes no destino existente", async () => {
-    vi.mocked(api.pendingDecisions).mockResolvedValue({ today: "2026-10-11", total: 3, items: [], by_decider: {}, notes: [] });
+    vi.mocked(api.pendingDecisions).mockResolvedValue({ today: "2026-10-11", total: 3, items: [], by_decider: {}, notes: [], decided_today: [] });
     renderNow();
     const card = (await screen.findByRole("heading", { name: "3 coisas para aprovar" })).closest("li")!;
     expect(within(card).getByRole("link", { name: "Para aprovar" })).toHaveAttribute("href", paths.inbox);
@@ -97,7 +97,7 @@ describe("O que fazer agora", () => {
   });
   it("limita a cinco e mantém conexão e decisões antes dos episódios e sugestões", async () => {
     vi.mocked(api.bridgeStatus).mockResolvedValue({ ...online, links: [] });
-    vi.mocked(api.pendingDecisions).mockResolvedValue({ today: "2026-10-11", total: 2, items: [], by_decider: {}, notes: [] });
+    vi.mocked(api.pendingDecisions).mockResolvedValue({ today: "2026-10-11", total: 2, items: [], by_decider: {}, notes: [], decided_today: [] });
     vi.mocked(api.getEpisode).mockResolvedValue({ ...episode, waiting: { code: "pause", message: "parado" } });
     vi.mocked(api.influencerHub).mockResolvedValue({ ...hub, influencers: [influencer] });
     renderNow(queue, [project, ...[2, 3, 4, 5].map(n => ({ ...project, id: String(n), name: `Herança — Ep. ${n}` }))]);
@@ -120,7 +120,7 @@ describe("O que fazer agora", () => {
   });
   it("falha parcial nunca diz Tudo em dia e preserva decisões confirmadas", async () => {
     vi.mocked(api.bridgeStatus).mockRejectedValue(new Error("indisponível"));
-    vi.mocked(api.pendingDecisions).mockResolvedValue({ today: "2026-10-11", total: 1, items: [], by_decider: {}, notes: [] });
+    vi.mocked(api.pendingDecisions).mockResolvedValue({ today: "2026-10-11", total: 1, items: [], by_decider: {}, notes: [], decided_today: [] });
     renderNow();
     expect(await screen.findByRole("heading", { name: "1 coisa para aprovar" })).toBeInTheDocument();
     expect(screen.getByText(/Não foi possível conferir tudo/)).toBeInTheDocument();
