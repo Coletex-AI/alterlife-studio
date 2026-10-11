@@ -1,5 +1,16 @@
 # STATUS — AlterLife Studio
 
+## INT11 — Oito entregas reunidas, sem aplicação — 11/10/2026
+
+- Base `b078dea` (INT10), ramo `claude/integracao-1110c`, worktree `worktrees/integracao-1110c`.
+- Ordem: P65/P63, P30/P28, P47/P34, V01, T43, A03, A02, V02; merges `--no-ff`.
+- Pedidos preservam `episode_script` e `entity_from_image`, suas validações e conclusão somente em proposta/rascunho.
+- Colisão de 0048: T43 criada às 12:58 permanece `0048_teto_por_pedido.sql`; P47, criada às 13:10,
+  passa a `0049_library_test_archive.sql`. Banco final v49; pedidos antigos têm `request_ceiling = NULL`.
+- “Quem é” informa preenchimento pelo agente e conferência/aprovação por Coletex.
+- Aplicação reservada ao Claude após revisão. Kit em `pesquisa/integracao-1110c/`; o launcher 8799 religa A01.
+  A03 não substitui `start.ps1` real nesta rodada. Sem main/push, dados reais, portas protegidas ou Flow.
+
 ## P30 + P28 — Limpeza de falas VEO e figura do cartaz — 11/10/2026 (entregue no ramo, não integrado)
 
 - Ramo `codex/chiado-e-cartaz`, base `b078dea` (`claude/integracao-1110b`, INT10), worktree `worktrees/chiado-e-cartaz`.
@@ -25,7 +36,7 @@
 ## P47/P34 — Limpeza reversível e autonomia — 11/10/2026 (entregue para revisão, não integrado)
 
 - Ramo `codex/limpeza-teste`, worktree `worktrees/limpeza-teste`, base `b078dea`
-  (`claude/integracao-1110b`, INT10). Migração **0048_library_test_archive.sql**.
+  (`claude/integracao-1110b`, INT10). Migração **0049_library_test_archive.sql** (renumerada na INT11; a T43 mantém 0048).
 - **Arquivar itens de teste** na Biblioteca global e por projeto: candidatos conservadores sem uso;
   proposta sem ocultar; pessoa confirma em **Para aprovar**; **Restaurar** mantém revisões, mídia e decisões.
   Agentes não confirmam nem restauram. Revisão alterada/uso novo bloqueia confirmação.

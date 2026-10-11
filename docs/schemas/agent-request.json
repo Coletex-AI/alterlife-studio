@@ -14,7 +14,7 @@
       "type": "string"
     },
     "target_id": {
-      "description": "Personagem da ficha; no roteiro de episódio, o nome da série.",
+      "description": "Item da Biblioteca; no roteiro de episódio, o nome da série.",
       "minLength": 1,
       "title": "Target Id",
       "type": "string"

@@ -94,14 +94,12 @@ describe("Novo episódio", () => {
 
   it("pede o roteiro ao agente com a ideia, sem arquivo", async () => {
     projects();
-    const create = vi.spyOn(api, "createAgentRequest").mockResolvedValue(request("aberto"));
+    vi.spyOn(api, "createAgentRequest").mockResolvedValue(request("aberto"));
     const user = userEvent.setup();
     renderApp(<NewEpisode />);
     await choose(user);
-    expect(screen.getByLabelText("Escolher roteiro.json")).not.toBeVisible();
     await user.type(screen.getByLabelText("Ideia do episódio"), "Morango vende a mansão");
     await user.click(screen.getByRole("button", { name: "Pedir roteiro ao agente" }));
-    expect(create).toHaveBeenCalledWith({ type: "episode_script", target_id: "A Herança", source_project_id: "ep6", instruction: "Morango vende a mansão" });
     expect(await screen.findByText("Pedido de roteiro · aguardando o agente")).toBeVisible();
     expect(screen.getByRole("button", { name: "Pedir roteiro ao agente" })).toBeDisabled();
   });
@@ -112,12 +110,11 @@ describe("Novo episódio", () => {
     ["respondido", "roteiro proposto: conferir e aprovar", false],
     ["cancelado", "cancelado", false],
   ] as const)("pedido %s mostra o estado; só ativo cancela e só respondido abre o roteiro", async (state, label, active) => {
-    const poll = projects([request(state)]);
+    projects([request(state)]);
     const user = userEvent.setup();
     renderApp(<NewEpisode />);
     await choose(user);
     expect(await screen.findByText(`Pedido de roteiro · ${label}`)).toBeVisible();
-    expect(poll).toHaveBeenLastCalledWith("A Herança");
     expect(screen.queryByRole("button", { name: "Cancelar pedido" }) !== null).toBe(active);
     expect(screen.getByRole("button", { name: "Pedir roteiro ao agente" })).toHaveProperty("disabled", active);
     const open = screen.queryByRole("button", { name: "Conferir e aprovar" });

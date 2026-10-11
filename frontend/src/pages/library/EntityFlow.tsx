@@ -263,7 +263,7 @@ function WhoStep({
     >
       <h2 className="guided-step__title">1. {STEP_LABELS.quem}</h2>
       <p className="guided-step__lead">
-        O que define {text.the} e precisa ser igual em todas as cenas. Escreva com as suas palavras; nada é preenchido sozinho.
+        O que define {text.the} e precisa ser igual em todas as cenas. O agente preenche os campos; Coletex confere e aprova.
       </p>
       {!entity && (
         <fieldset className="kind-choice">
