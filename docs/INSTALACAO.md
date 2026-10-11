@@ -3,9 +3,9 @@
 Guia para quem vai instalar o estúdio do zero, num computador que nunca o teve. O passo a passo de uso, a
 configuração e os problemas comuns estão em [`OPERACAO.md`](OPERACAO.md).
 
-> **Situação deste guia:** escrito a partir do código e dos scripts. **O ensaio num Windows limpo ainda não foi
-> feito** (seção 9). As versões indicadas são a recomendação para esse ensaio, não uma combinação já certificada. O
-> que for confirmado no ensaio será registrado aqui.
+> **Situação deste guia:** o perfil básico foi instalado num clone novo da INT10 no Windows de desenvolvimento
+> (Python 3.13.12, Node 24.14.1), sem copiar dados. Isso não certifica outro computador, ferramentas externas,
+> contas ou distribuição privada. O roteiro isolado abaixo não usa o inicializador nem serviços de produção.
 
 Os nomes internos continuam `alterlife` (pasta `alterlife-studio`, arquivo `alterlife.toml`, extensão "AlterLife
 Flow"); o produto é o **Dramatika Studio**.
@@ -72,6 +72,62 @@ Evite deixar os dados numa pasta sincronizada pelo OneDrive (seção 6).
 
 Os dados ficam em `data\alterlife\` dentro da cópia, criados vazios na primeira execução.
 
+### 4.1 Instalação manual isolada (sem `start.ps1`)
+
+Use este caminho para ensaiar o repositório com dados vazios, sem piloto, Flow, atendente ou contas.
+Os comandos são para **PowerShell**, a partir da raiz do clone. Não use `iniciar.cmd`: ele chama o
+inicializador normal. Não copie `alterlife.toml`, bancos, mídia ou ambientes de outra instalação.
+
+```powershell
+git clone --single-branch --branch claude/integracao-1110b <origem-autorizada> dramatika-ensaio
+Set-Location dramatika-ensaio
+python -m venv backend\.venv
+& .\backend\.venv\Scripts\python.exe -m pip install --require-hashes -r backend\requirements.lock
+if ($LASTEXITCODE -ne 0) { throw 'Falha ao instalar o backend; não prossiga.' }
+Push-Location frontend
+npm.cmd ci
+if ($LASTEXITCODE -ne 0) { throw 'Falha no npm ci; não prossiga.' }
+npm.cmd run build
+if ($LASTEXITCODE -ne 0) { throw 'Falha no build; não prossiga.' }
+Pop-Location
+$env:PYTHONPATH = Join-Path $PWD 'backend\src'
+$env:PYTHONUTF8 = '1'
+$env:ALTERLIFE_DATA_DIR = Join-Path $PWD 'data\ensaio-vazio'
+$env:ALTERLIFE_INSPECTION_DIR = Join-Path $env:ALTERLIFE_DATA_DIR 'inspecao-flow'
+$env:ALTERLIFE_LABORATORY_DB = Join-Path $env:ALTERLIFE_DATA_DIR 'laboratorio.sqlite3'
+$env:ALTERLIFE_WORKSPACE_ROOT = "$PWD"
+Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue |
+  Where-Object { $_.LocalPort -in 8797,8796 }
+```
+
+**Se aparecer um serviço em 8797/8796, não o pare nem execute o smoke contra ele:** pertence a outro
+ensaio e não prova instalação limpa. Aguarde liberação pelo dono. Não troque silenciosamente as portas.
+Antes da primeira execução, `data\ensaio-vazio` não deve existir. As variáveis devem ser iguais nas duas
+janelas; repita o bloco de variáveis na segunda, aberta na mesma raiz do clone.
+
+```powershell
+# Primeira janela: instância humana de ensaio; manter aberta.
+$env:ALTERLIFE_REVIEWER_KIND = 'human'
+& .\backend\.venv\Scripts\python.exe -m alterlife --host 127.0.0.1 --port 8797
+# Segunda janela: instância agente, nos mesmos dados temporários; manter aberta.
+$env:ALTERLIFE_REVIEWER_KIND = 'agent'
+$env:ALTERLIFE_REVIEWER = 'executor-ensaio'
+& .\backend\.venv\Scripts\python.exe -m alterlife --host 127.0.0.1 --port 8796
+```
+
+Não é necessário `pip install -e`: `PYTHONPATH` fornece o código; só o lock instala dependências.
+As duas instâncias servem a interface compilada, sem Vite e sem inicialização automática do atendente.
+Abra `http://127.0.0.1:8797`: crie um projeto vazio, abra a Biblioteca e cadastre um adulto fictício
+em rascunho; recarregue para conferir persistência. Abra Flow e a fila: sem extensão vinculada e sem envio.
+Para provar a criação da fila local, aprove **somente o cadastro sintético desse ensaio** na instância humana,
+monte o pacote da Biblioteca e crie sua fila ×1. Ela deve ficar **pronta (nada enviado)**, com zero tentativas
+e resultados. Não clique em **Iniciar** ou **Ler caixa**, não conecte extensão e não use cadastro/dados reais.
+Em `8796/api/reviewer`, confira o tipo agente e a mesma pasta de dados em `/api/diagnostics`.
+Registre respostas, capturas, revisões e versão do clone. Encerre **somente estes processos** com Ctrl+C.
+
+Escopo dessa prova: abertura, projeto, Biblioteca e criação local da fila sem envio. Iniciar geração,
+transcrever, importar por link, instalar ferramentas e certificar o Google Flow são provas distintas.
+
 ## 5. Completar a instalação
 
 ### 5.1 FFmpeg
@@ -85,8 +141,8 @@ código-fonte correspondente. Instalando da fonte oficial, essa obrigação fica
 
 ### 5.2 TVideo (transcrição)
 
-O TVideo é de Coletex e vem com a entrega completa como **cópia limpa** do código, sem ambiente virtual, caches,
-configurações pessoais ou modelos.
+O TVideo é de Coletex e **não está neste clone**. A entrega completa precisa fornecer separadamente uma
+cópia limpa do código, sem ambiente virtual, caches, configurações pessoais ou modelos.
 
 1. Coloque a pasta com o nome `Tvideo` na sua Área de Trabalho (o estúdio procura lá sozinho) ou em outro lugar,
    informando `[ferramentas] tvideo` no `alterlife.toml`.
@@ -101,8 +157,8 @@ configurações pessoais ou modelos.
 
 ### 5.3 vTower (importar por link público)
 
-O vTower é de Coletex e vem com a entrega completa como **cópia limpa** do código, sem ambiente virtual, banco,
-arquivos baixados ou a pasta de cookies dele.
+O vTower é de Coletex e **não está neste clone**. A entrega completa precisa fornecer separadamente uma
+cópia limpa do código, sem ambiente virtual, banco, arquivos baixados ou cookies.
 
 1. Coloque a pasta com o nome `vtower` na sua Área de Trabalho ou informe `[ferramentas] vtower`.
 2. Dentro dela: `py -3.14 -m venv .venv` e `.venv\Scripts\python -m pip install -e .` (instala o `yt-dlp` e as

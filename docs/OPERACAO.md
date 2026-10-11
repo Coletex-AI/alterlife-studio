@@ -4,6 +4,11 @@ Guia prático para baixar, atualizar, instalar, usar, configurar e diagnosticar 
 Linux/macOS funcionam igual com `scripts/start.sh`. Para instalar num computador novo (perfis, dependências,
 TVideo, vTower e extensão), veja primeiro [`INSTALACAO.md`](INSTALACAO.md).
 
+Ensaio P65 com clone e dados novos: [instalação manual isolada](INSTALACAO.md#41-instalação-manual-isolada-sem-startps1),
+sem inicializador normal, Flow ou serviços de produção. Use apenas instâncias autorizadas; se 8797/8796 estiverem
+ocupadas por outra frente, não pare nem opere o banco alheio para declarar instalação limpa.
+Método do executor: [auditoria P63 e quatro skills](metodo-execucao-e-skills/AUDITORIA-INT9-INT10.md).
+
 > O que foi validado onde: tudo abaixo foi executado na nuvem (Linux, Python 3.11–3.14, Node 22,
 > Chromium 141, PowerShell 7.4 para o `start.ps1` e para a parte PowerShell do `baixar-ou-atualizar.bat`).
 > Você já rodou no seu Windows a etapa 1, o refino visual e as correções (o vídeo HEVC tocou no seu
