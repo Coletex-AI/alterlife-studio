@@ -9,11 +9,11 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api, errorMessage } from "../../api/client";
 import type { BlockPromptEntry, NarrativeBlockEntry, StorySynopsisView } from "../../api/types";
 import { ProjectCrumbs, ProjectNav } from "../../components/ProjectNav";
-import { Callout, cx } from "../../components/ui";
+import { Callout, Section, cx } from "../../components/ui";
 import { formatSeconds } from "../../lib/time";
 import { gate } from "../../lib/afterFirst";
 import { useResource } from "../../lib/useResource";
-import { paths, useNavigation } from "../../navigation";
+import { NavLink, paths, useNavigation } from "../../navigation";
 import { PRODUCTION, pad } from "../pipeline/shared";
 import { FILTERS, OPERATION_ORDER, PRODUCTION_TONE, castOf, durationUs, flowOf, matches, occurrenceTone, sequencesOf, settingOf, type FilterKey, type SceneSequence } from "./sceneInfo";
 import { AuthoredScript } from "./AuthoredScript";
@@ -117,6 +117,10 @@ export function ScriptOverviewPage({ projectId, splitKey }: { projectId: string;
         </div>
       </header>
       {ws.data && <ProjectNav projectId={projectId} area="roteiro" authored={authored} />}
+      <Section title="Tempo e progresso" className="card"
+        actions={<NavLink to={paths.pipeline(projectId, "tempo")} className="btn btn--secondary btn--sm">Ver Tempo por etapa</NavLink>}>
+        <p>Acompanhe o que já foi feito e o tempo registrado em cada etapa.</p>
+      </Section>
 
       {ws.data && authored && <AuthoredScript projectId={projectId} splitKey={splitKey} onMaterialized={() => setVersion((v) => v + 1)} onSpeechRateSaved={() => { void ws.reload(); void board.reload(); }} />}
       {origin === "vazio" ? null : failure ? (

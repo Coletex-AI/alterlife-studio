@@ -1,7 +1,7 @@
 // Página da Biblioteca do projeto: começa nos cartões (com o próximo passo de cada item) e abre o percurso
 // guiado de um item. Usa a mesma API da etapa 2; o percurso só apresenta os dados que já existem.
 import { ArrowLeft, ArrowRight, Box, ImageOff, MapPin, Plus, RefreshCw, RotateCcw, Sparkles, User } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api, errorMessage, urls } from "../../api/client";
 import type { AdaptationOverview, EntityKind, EntityView, LibraryView, PilotSuggestionsView, SuggestionView, Workspace } from "../../api/types";
 import { useToast } from "../../components/feedback";
@@ -24,17 +24,27 @@ interface Props {
   entityId?: string;
   newKind?: EntityKindParam;
   step?: LibraryStep;
+  referenceId?: string;
   /** Veio de uma cena em Prompts: mostra o caminho de volta. */
   backBlockId?: string;
 }
 
-export function LibraryPage({ projectId, entityId, newKind, step, backBlockId }: Props) {
+export function LibraryPage({ projectId, entityId, newKind, step, referenceId, backBlockId }: Props) {
   const workspace = useResource(() => api.getProject(projectId), projectId);
   const library = useResource(() => api.getLibrary(projectId), `${projectId}:biblioteca`);
   const suggestions = useResource(() => api.pilotSuggestions(projectId), `${projectId}:sugestoes`);
   const overview = useResource<AdaptationOverview>(() => api.adaptationOverview(projectId), `${projectId}:resumo`);
   const { dirty, mark } = useDirtySet(() => undefined);
   useLeaveGuard(dirty);
+  useEffect(() => {
+    if (step !== "imagens" || !referenceId || !library.data || !workspace.data) return;
+    const frame = requestAnimationFrame(() => {
+      const image = document.getElementById(`library-image-${referenceId}`);
+      image?.focus({ preventScroll: true });
+      image?.scrollIntoView({ block: "center" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [step, referenceId, library.data, workspace.data]);
 
   const reload = async () => {
     await Promise.all([library.reload(), suggestions.reload(), overview.reload()]);

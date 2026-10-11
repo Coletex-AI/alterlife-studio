@@ -120,8 +120,8 @@ describe("etapas por tipo de projeto", () => {
     })).toEqual(["roteiro", "biblioteca", "cena", "producao", "publicacao"]);
     expect(nav.querySelector("details")).not.toHaveAttribute("open");
     const user = userEvent.setup();
-    await user.click(within(nav).getByText("Ferramentas técnicas"));
-    await user.click(within(nav).getByRole("link", { name: /^Esteira/ }));
+    await user.click(nav.querySelector("summary")!);
+    await user.click(within(nav).getByRole("link", { name: /^Progresso por cena/ }));
     expect(window.location.hash).toBe(paths.pipeline(P));
     expect(nav.querySelector('a[href="' + paths.project(P) + '"]')).toBeNull();
   });
@@ -134,7 +134,7 @@ describe("etapas por tipo de projeto", () => {
       const route = parseHash(link.hash);
       return route.page === "project" ? route.area : route.page;
     })).toEqual(["estudio", "historia", "analise"]);
-    await userEvent.setup().click(within(nav).getByText("Ferramentas técnicas"));
+    await userEvent.setup().click(nav.querySelector("summary")!);
     expect(within(nav).getByRole("link", { name: /^Prompts/ })).toHaveAttribute("href", paths.prompts(P, P));
   });
 

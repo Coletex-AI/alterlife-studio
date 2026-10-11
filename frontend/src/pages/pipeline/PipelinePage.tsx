@@ -156,7 +156,7 @@ function SceneCard({
   );
 }
 
-export function PipelinePage({ projectId }: { projectId: string }) {
+export function PipelinePage({ projectId, initialPanel }: { projectId: string; initialPanel?: "tempo" }) {
   const notify = useToast();
   const workspace = useResource(() => api.getProject(projectId), `${projectId}:esteira-ws`);
   const [version, setVersion] = useState(0);
@@ -174,6 +174,11 @@ export function PipelinePage({ projectId }: { projectId: string }) {
   const [requirements, setRequirements] = useState<RequirementsDraft>({ width: "", height: "", maxSeconds: "" });
   const [deriving, setDeriving] = useState<string | null>(null);
   const data = pipeline.data;
+  useEffect(() => {
+    if (initialPanel !== "tempo" || !data || !workspace.data) return;
+    const frame = requestAnimationFrame(() => document.getElementById("pipeline-timing")?.scrollIntoView({ block: "start" }));
+    return () => cancelAnimationFrame(frame);
+  }, [initialPanel, data, workspace.data]);
 
   // Campo com sugestão (ex.: Estilo já aprovado em outras cenas) começa preenchido; a pessoa pode editar.
   useEffect(() => {
@@ -205,7 +210,7 @@ export function PipelinePage({ projectId }: { projectId: string }) {
     return (
       <div className="page" role="status">
         {workspace.error || pipeline.error ? (
-          <Callout tone="error" title="Não foi possível abrir a esteira." role="alert">
+          <Callout tone="error" title="Não foi possível abrir o progresso por cena." role="alert">
             <p>{errorMessage(workspace.error ?? pipeline.error)}</p>
           </Callout>
         ) : (
@@ -310,10 +315,10 @@ export function PipelinePage({ projectId }: { projectId: string }) {
 
   return (
     <div className="page pipeline-page">
-      <ProjectCrumbs projectId={projectId} authored={authored} name={workspace.data.project.name} page="Esteira" />
+      <ProjectCrumbs projectId={projectId} authored={authored} name={workspace.data.project.name} page="Progresso por cena" />
       <header className="page-header">
         <div>
-          <h1>Esteira</h1>
+          <h1>Progresso por cena</h1>
           <p className="page-header__lead">
             {authored ? "Cada cena do roteiro autoral aprovado ao pacote para o Flow" : "Cada cena da leitura aceita ao pacote para o Flow"}: o estado de cada
             etapa, o que trava agora e a próxima ação. O lote executa só o que já tem decisão, pelos mecanismos de sempre, e mostra antes o que vai aplicar.
@@ -329,7 +334,7 @@ export function PipelinePage({ projectId }: { projectId: string }) {
       <CurrentWork projectId={projectId} pipeline={data} error={pipeline.error} afterScenes={
         <NavLink to={paths.production(projectId)} className="btn btn--primary">Conferir montagem</NavLink>
       } />
-      <nav className="work-anchors" aria-label="Etapas da Esteira">
+      <nav className="work-anchors" aria-label="Etapas do episódio">
         {[...stageGroups].map(([key, group]) => <Button key={key} size="sm" onClick={() => goTo(`pipeline-stage-${key}`)}>
           {group.label} · {group.scenes.length}
         </Button>)}

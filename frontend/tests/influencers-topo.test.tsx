@@ -77,13 +77,14 @@ describe("endereços", () => {
 });
 
 describe("Influencers no topo", () => {
-  it("ficha incompleta mostra o que falta e o botão de completar; sem ninguém pronto o Novo vídeo diz o porquê", async () => {
+  it("ficha incompleta abre o personagem existente; sem ninguém pronto o Novo vídeo diz o porquê", async () => {
     vi.spyOn(api, "influencerHub").mockResolvedValue(hubOf({ influencers: [nilo], motions: [] }));
     renderApp(<InfluencersHome />);
     const card = await screen.findByTestId("hub-influencer");
     expect(within(card).getByText("Ficha incompleta")).toBeInTheDocument();
     expect(within(card).getByTestId("hub-missing")).toHaveTextContent("Falta: Descreva o rosto. (e mais 1)");
-    expect(within(card).getByRole("link", { name: "Completar a ficha" })).toHaveAttribute("href", paths.createInfluencer({ projectId: P, entityId: N }));
+    await userEvent.setup().click(within(card).getByRole("link", { name: "Ver ficha" }));
+    expect(parseHash(window.location.hash)).toMatchObject({ page: "project", area: "influencer", projectId: P, entityId: N });
     expect(screen.getByRole("button", { name: "Novo vídeo" })).toBeDisabled();
     expect(screen.getByText("Falta um influencer pronto: crie um ou complete a ficha.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Subir um vídeo" })).toBeEnabled();

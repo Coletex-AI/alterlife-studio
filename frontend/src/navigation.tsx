@@ -16,6 +16,7 @@ export type Route =
   | { page: "environment" }
   | { page: "publication"; projectId?: string }
   | { page: "inbox" }
+  | { page: "library" | "flow" | "episode" }
   /** Área Influencers (T40): a lista, o criador guiado e o “Novo vídeo” em 3 passos. */
   | { page: "influencers"; view: "home" | "create" | "video"; projectId?: string; entityId?: string; motionId?: string }
   | {
@@ -32,6 +33,8 @@ export type Route =
       entityId?: string;
       newKind?: EntityKindParam;
       step?: LibraryStep;
+      referenceId?: string;
+      panel?: "tempo";
       /** Biblioteca aberta a partir de uma cena em Prompts: o bloco para onde voltar. */
       backBlockId?: string;
       /** Roteiro autoral: cena a dividir (vinda do Estúdio da obra autoral). */
@@ -56,6 +59,9 @@ function uuid(value: string | null | undefined): string | undefined {
 
 export function parseHash(hash: string): Route {
   if (hash === "#/" || hash === "#/series") return { page: "projects" };
+  if (hash === "#/biblioteca") return { page: "library" };
+  if (hash === "#/flow") return { page: "flow" };
+  if (hash === "#/series/novo-episodio") return { page: "episode" };
   const studio = new RegExp(`^#/projeto/(${UUID})(?:\\?(.*))?$`).exec(hash);
   if (studio?.[1]) {
     const params = new URLSearchParams(studio[2] ?? "");
@@ -73,8 +79,8 @@ export function parseHash(hash: string): Route {
     const params = new URLSearchParams(analysis[2] ?? "");
     return { page: "project", projectId: analysis[1], area: "analise", runId: uuid(params.get("execucao")) };
   }
-  const pipeline = new RegExp(`^#/projeto/(${UUID})/esteira$`).exec(hash);
-  if (pipeline?.[1]) return { page: "project", projectId: pipeline[1], area: "esteira" };
+  const pipeline = new RegExp(`^#/projeto/(${UUID})/esteira(?:\\?(.*))?$`).exec(hash);
+  if (pipeline?.[1]) return { page: "project", projectId: pipeline[1], area: "esteira", panel: new URLSearchParams(pipeline[2] ?? "").get("painel") === "tempo" ? "tempo" : undefined };
   const script = new RegExp(`^#/projeto/(${UUID})/roteiro(?:\\?(.*))?$`).exec(hash);
   if (script?.[1]) {
     const split = new URLSearchParams(script[2] ?? "").get("dividir");
@@ -108,6 +114,7 @@ export function parseHash(hash: string): Route {
       newKind: library[2] === "novo" ? (KINDS.find((k) => k === kind) ?? "character") : undefined,
       step: (LIBRARY_STEPS as readonly string[]).includes(step ?? "") ? (step as LibraryStep) : undefined,
       backBlockId: /^[\w-]{1,64}$/.test(params.get("voltar") ?? "") ? (params.get("voltar") as string) : undefined,
+      referenceId: uuid(params.get("imagem")),
     };
   }
   const scene = new RegExp(`^#/projeto/(${UUID})/cena(?:/(${UUID}))?$`).exec(hash);
@@ -162,6 +169,9 @@ export function parseHash(hash: string): Route {
 export const paths = {
   projects: "#/",
   series: "#/series",
+  libraryProjects: "#/biblioteca",
+  flowProjects: "#/flow",
+  newEpisode: "#/series/novo-episodio",
   environment: "#/ambiente",
   /** Para aprovar: o que espera decisão em todos os projetos (só leitura; “Abrir” leva à tela de cada decisão). */
   inbox: "#/para-aprovar",
@@ -174,7 +184,7 @@ export const paths = {
     `#/projeto/${id}?${blockId ? `bloco=${blockId}&` : ""}t=${Math.max(0, Math.round(timeUs))}`,
   analysis: (id: string, runId?: string | null) => `#/projeto/${id}/analise${runId ? `?execucao=${runId}` : ""}`,
   story: (id: string) => `#/projeto/${id}/historia`,
-  pipeline: (id: string) => `#/projeto/${id}/esteira`,
+  pipeline: (id: string, panel?: "tempo") => `#/projeto/${id}/esteira${panel ? "?painel=tempo" : ""}`,
   /** Visão Geral do Roteiro: todas as cenas numa tabela, com filtros, para abrir a Área de Trabalho de uma cena. */
   script: (id: string, splitKey?: string) => `#/projeto/${id}/roteiro${splitKey ? `?dividir=${splitKey}` : ""}`,
   /** Tela da cena: roteiro de produção, elenco e referências, falas e o próximo passo de UMA cena. */
@@ -197,13 +207,15 @@ export const paths = {
     const query = params.toString();
     return `#/projeto/${id}/biblioteca/${entityId}${query ? `?${query}` : ""}`;
   },
+  libraryImage: (id: string, entityId: string, referenceId?: string | null) =>
+    `#/projeto/${id}/biblioteca/${entityId}?passo=imagens${referenceId ? `&imagem=${referenceId}` : ""}`,
   libraryNew: (id: string, kind: EntityKindParam = "character") => `#/projeto/${id}/biblioteca/novo?tipo=${kind}`,
   prompts: (id: string, blockId?: string | null) => `#/projeto/${id}/prompts${blockId ? `/${blockId}` : ""}`,
   /** Módulo Influencer: lista, ficha (com o personagem), banco de movimentos e rascunhos de post. */
   influencer: (id: string, entityId?: string | null) => `#/projeto/${id}/influencer${entityId ? `/${entityId}` : ""}`,
   /** Área Influencers: lista de todos os projetos. */
   influencers: "#/influencers",
-  /** Criar influencer (guiado); com o personagem, continua de onde parou (“Completar a ficha”). */
+  /** Criar influencer (guiado); com o personagem, retoma a criação pelo mesmo endereço. */
   createInfluencer: (options: { projectId?: string; entityId?: string } = {}) => {
     const params = new URLSearchParams();
     if (options.projectId) params.set("projeto", options.projectId);

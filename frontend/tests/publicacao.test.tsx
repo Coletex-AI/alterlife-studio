@@ -64,13 +64,13 @@ it("não aprova edição não salva e exige confirmação humana antes de pronto
   renderApp(<PublicationPage projectId={P} />);
   await screen.findByDisplayValue("Morango tentou se vingar.");
   await user.type(screen.getByRole("textbox", { name: "Legenda" }), " Coletex revisou.");
-  expect(screen.getByRole("button", { name: "Pronto para postar (humano)" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Pronto para postar" })).toBeDisabled();
   await user.click(screen.getByRole("button", { name: "Salvar rascunho" }));
-  await waitFor(() => expect(screen.getByRole("button", { name: "Pronto para postar (humano)" })).toBeEnabled());
-  await user.click(screen.getByRole("button", { name: "Pronto para postar (humano)" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Pronto para postar" })).toBeEnabled());
+  await user.click(screen.getByRole("button", { name: "Pronto para postar" }));
   expect(approve).not.toHaveBeenCalled();
   await answerDialog(user, "Conferido por mim");
-  await screen.findByRole("heading", { name: "Já publicou manualmente?" });
+  await waitFor(() => expect(screen.getByRole("button", { name: "Registrar como postado no TikTok" })).toBeEnabled());
   expect(screen.getByRole("textbox", { name: "Legenda" })).toHaveValue("Morango tentou se vingar. Coletex revisou.");
 });
 
@@ -80,8 +80,8 @@ it("não oferece decisão/postagem nem leituras no modo agente, preserva ficha p
   renderApp(<PublicationPage projectId={P} />);
   expect(await screen.findByText(/Modo agente\/leitura/)).toBeInTheDocument();
   expect(screen.getByRole("textbox", { name: "Legenda" })).toBeDisabled();
-  expect(screen.queryByRole("button", { name: /Pronto para postar \(humano\)/ })).not.toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: /Registrar como postado/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Pronto para postar" })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Registrar como postado no TikTok" })).toBeDisabled();
   expect(screen.queryByRole("button", { name: "Salvar rascunho (retira pronto)" })).not.toBeInTheDocument();
 });
 
@@ -94,7 +94,7 @@ it("mantém o formulário e informa erro quando a postagem falha", async () => {
   await user.type(screen.getByRole("textbox", { name: "URL do post" }), "https://www.tiktok.com/@teste/video/123");
   const dateInput = screen.getByLabelText("Data e hora do post (Brasília)");
   await user.type(dateInput, "2026-10-08T11:01");
-  await user.click(screen.getByRole("button", { name: "Registrar como postado (humano)" }));
+  await user.click(screen.getByRole("button", { name: "Registrar como postado no TikTok" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("O MP4 mudou.");
   expect(screen.getByRole("textbox", { name: "URL do post" })).toHaveValue("https://www.tiktok.com/@teste/video/123");
   expect(screen.queryByRole("button", { name: "Guardar leitura" })).not.toBeInTheDocument();
@@ -128,10 +128,10 @@ it("não descarta números ainda digitados ao corrigir o registro do post", asyn
   await user.type(screen.getByRole("spinbutton", { name: "Views" }), "900");
   await user.clear(screen.getByRole("textbox", { name: "URL do post" }));
   await user.type(screen.getByRole("textbox", { name: "URL do post" }), "https://www.tiktok.com/@teste/video/456");
-  expect(screen.getByRole("button", { name: "Salvar registro" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Registrar como postado no TikTok" })).toBeDisabled();
   expect(screen.getByRole("spinbutton", { name: "Views" })).toHaveValue(900);
   await user.clear(screen.getByRole("spinbutton", { name: "Views" }));
-  expect(screen.getByRole("button", { name: "Salvar registro" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "Registrar como postado no TikTok" })).toBeEnabled();
 });
 
 it("mostra os 7 dias, a sequência e os avisos, e preenche a semana com vagas planejadas", async () => {
@@ -174,7 +174,7 @@ it("agendado só depois da confirmação humana e trava a ficha; o agente não m
   const { unmount } = renderApp(<PublicationPage projectId={P} />);
   const slotForm = await screen.findByRole("form", { name: "Vaga na agenda" });
   expect(within(slotForm).getByText(/Planejado · 11\/10 às 11:00 · planejado por GeminiOMP \(agente\)/)).toBeInTheDocument();
-  await user.click(within(slotForm).getByRole("button", { name: "Agendei no TikTok Studio (humano)" }));
+  await user.click(within(slotForm).getByRole("button", { name: "Agendei no TikTok Studio" }));
   expect(schedule).not.toHaveBeenCalled();
   await answerDialog(user, "Agendei no TikTok Studio");
   expect(schedule).toHaveBeenCalledWith(P, 1);
@@ -190,4 +190,17 @@ it("agendado só depois da confirmação humana e trava a ficha; o agente não m
   expect(within(agentForm).getByRole("button", { name: "Cancelar a vaga" })).toBeDisabled();
   expect(within(agentForm).getByLabelText("Data da vaga (Brasília)")).toBeDisabled();
   expect(within(agentForm).queryByRole("button", { name: /Agendei/ })).not.toBeInTheDocument();
+});
+
+it("em rascunho impede registrar e oferece o atalho correto para cada pendência", async () => {
+  current = { ...post, file: null };
+  const { unmount } = renderApp(<PublicationPage projectId={P} />);
+  expect(await screen.findByRole("button", { name: "Registrar como postado no TikTok" })).toBeDisabled();
+  expect(screen.getByRole("link", { name: "Conferir montagem" })).toHaveAttribute("href", `#/projeto/${P}/producao`);
+  unmount();
+  current = structuredClone(post);
+  renderApp(<PublicationPage projectId={P} />);
+  await screen.findByRole("button", { name: "Ir a Pronto para postar" });
+  await userEvent.setup().click(screen.getByRole("button", { name: "Ir a Pronto para postar" }));
+  expect(screen.getByRole("button", { name: "Pronto para postar" })).toHaveFocus();
 });

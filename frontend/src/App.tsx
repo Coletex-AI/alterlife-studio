@@ -1,4 +1,4 @@
-import { ChevronDown, FlaskConical, FolderOpen, Inbox, Megaphone, Monitor, Moon, Plus, Settings, Sun, UserRound, type LucideIcon } from "lucide-react";
+import { ChevronDown, FlaskConical, FolderOpen, Inbox, Library, Megaphone, Monitor, Moon, Plus, Settings, Sun, UserRound, type LucideIcon } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ConfirmProvider, ToastProvider } from "./components/feedback";
 import { FlowStatusIndicator } from "./components/FlowStatus";
@@ -25,6 +25,8 @@ import { InboxPage } from "./pages/inbox/InboxPage";
 import { InfluencersHome } from "./pages/influencer/InfluencersHome";
 import { CreateInfluencer } from "./pages/influencer/CreateInfluencer";
 import { NewInfluencerVideo } from "./pages/influencer/NewInfluencerVideo";
+import { ProjectDirectory } from "./pages/ProjectDirectory";
+import { NewEpisode } from "./pages/newProject/NewEpisode";
 import { NavigationProvider, NavLink, parseHash, paths, useNavigation, type Route } from "./navigation";
 
 // ------------------------------------------------------------------ tema
@@ -85,6 +87,7 @@ function CreateMenu() {
       </summary>
       <nav className="create-menu__list" aria-label="Criar">
         <NavLink to={paths.influencerVideo()}>Novo vídeo do influencer</NavLink>
+        <NavLink to={paths.newEpisode}>Novo episódio de série</NavLink>
         <NavLink to={paths.createInfluencer()}>Criar influencer</NavLink>
         <NavLink to={paths.laboratory({ subview: "oficina" })}>Ideia nova no Laboratório</NavLink>
         <NavLink to={paths.newProject()}>Novo projeto (história ou adaptação)</NavLink>
@@ -115,13 +118,17 @@ function Shell() {
       influencers: "Influencers",
       inbox: "Para aprovar",
       project: "Estúdio",
+      library: "Biblioteca",
+      flow: "Fila do Flow",
+      episode: "Novo episódio de série",
     };
-    const areas = { estudio: "Estúdio", esteira: "Esteira", roteiro: "Roteiro", cena: "Cena", historia: "História", biblioteca: "Biblioteca", prompts: "Prompts", analise: "Análise", producao: "Produção", fila: "Fila do Flow", influencer: "Influencer", publicacao: "Publicação" } as const;
+    const areas = { estudio: "Estúdio", esteira: "Progresso por cena", roteiro: "Roteiro", cena: "Cena", historia: "História", biblioteca: "Biblioteca", prompts: "Prompts", analise: "Análise", producao: "Produção", fila: "Fila do Flow", influencer: "Influencer", publicacao: "Publicação" } as const;
     document.title = `${route.page === "project" ? areas[route.area] : titles[route.page]} · Dramatika Studio`;
     window.scrollTo(0, 0);
   }, [route]);
 
   const open = useCallback((projectId: string) => void navigate(paths.project(projectId)), [navigate]);
+  const currentProjectId = "projectId" in route ? route.projectId : undefined;
 
   return (
     <div className={cx("app", route.page === "project" && "app--studio")}>
@@ -149,6 +156,10 @@ function Shell() {
             <UserRound aria-hidden="true" size={16} strokeWidth={2} />
             Influencers
           </NavLink>
+          <NavLink to={currentProjectId ? paths.library(currentProjectId) : paths.libraryProjects} className="topnav__link" current={route.page === "library" || (route.page === "project" && route.area === "biblioteca")}>
+            <Library aria-hidden="true" size={16} strokeWidth={2} />
+            Biblioteca
+          </NavLink>
           <NavLink to={paths.inbox} className="topnav__link" current={route.page === "inbox"}>
             <Inbox aria-hidden="true" size={16} strokeWidth={2} />
             Para aprovar
@@ -163,7 +174,7 @@ function Shell() {
           </NavLink>
         </nav>
         <div className="topbar__end">
-          <FlowStatusIndicator projectId={route.page === "project" ? route.projectId : null} />
+          <FlowStatusIndicator projectId={currentProjectId} />
           <CreateMenu />
           <NavLink to={paths.environment} className="topnav__link" current={route.page === "environment"}>
             <Settings aria-hidden="true" size={16} strokeWidth={2} />
@@ -181,10 +192,11 @@ function Shell() {
               entityId={route.entityId}
               newKind={route.newKind}
               step={route.step}
+              referenceId={route.referenceId}
               backBlockId={route.backBlockId}
             />
           ) : route.area === "esteira" ? (
-            <PipelinePage key={route.projectId} projectId={route.projectId} />
+            <PipelinePage key={`${route.projectId}:${route.panel ?? ""}`} projectId={route.projectId} initialPanel={route.panel} />
           ) : route.area === "roteiro" ? (
             <ScriptOverviewPage key={route.projectId} projectId={route.projectId} splitKey={route.splitKey} />
           ) : route.area === "cena" ? (
@@ -245,6 +257,10 @@ function Shell() {
           <PublicationPage key={route.projectId ?? "queue"} projectId={route.projectId} />
         ) : route.page === "inbox" ? (
           <InboxPage />
+        ) : route.page === "library" || route.page === "flow" ? (
+          <ProjectDirectory key={route.page} destination={route.page} />
+        ) : route.page === "episode" ? (
+          <div className="page page--narrow"><h1>Novo episódio de série</h1><NewEpisode initialOpen onCancel={() => void navigate(paths.series)} /></div>
         ) : (
           <Projects onOpen={open} />
         )}

@@ -243,7 +243,7 @@ function ProjectCard({ project, running }: { project: ProjectSummary; running?: 
         <div className="project-card__actions">
           <NavLink to={authored ? paths.script(project.id) : paths.project(project.id)} className="btn btn--primary">
             <Clapperboard aria-hidden="true" size={16} strokeWidth={2} />
-            {authored ? "Abrir roteiro" : "Abrir estúdio"}
+            {authored ? "Abrir episódio" : "Abrir estúdio"}
           </NavLink>
         </div>
       </div>

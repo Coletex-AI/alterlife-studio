@@ -67,7 +67,7 @@ function Who({ items, chosen, pick }: { items: HubInfluencer[]; chosen: HubInflu
           {!i.ready && (
             <span className="inf-pick__fix">
               <Why>{`Ainda não pode fazer vídeos. Falta: ${i.missing[0] ?? "aprovar a ficha"}`}</Why>
-              <NavLink to={paths.createInfluencer({ projectId: i.project_id, entityId: i.entity_id })} className="btn btn--secondary btn--sm">
+              <NavLink to={paths.influencer(i.project_id, i.entity_id)} className="btn btn--secondary btn--sm">
                 Completar a ficha de {i.entity_name}
               </NavLink>
             </span>

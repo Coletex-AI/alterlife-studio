@@ -53,7 +53,7 @@ export function InfluencerPage({ projectId, entityId }: { projectId: string; ent
           <h1>Influencer</h1>
           <p className="page-header__lead">
             Uma pessoa adulta fictícia, com um traço absurdo-marca, ligada a um personagem da Biblioteca. Aqui ficam a ficha, o banco de
-            movimentos e os rascunhos de post. “Trocar a pessoa” produz candidatos; gasto pago exige confirmação humana.
+            movimentos e os rascunhos de post. “Trocar a pessoa” produz candidatos; gasto pago exige sua confirmação.
           </p>
         </div>
         <p className="library-summary mono" data-testid="influencer-summary">

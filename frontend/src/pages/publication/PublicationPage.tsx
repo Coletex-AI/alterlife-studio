@@ -160,7 +160,7 @@ function SlotPanel({ post, human, onSaved }: { post: PublicationView; human: boo
         <label className="field"><span className="field__label">Hora da vaga (Brasília)</span><input required type="time" value={time} onChange={(e) => setTime(e.target.value)} /></label></div>
       <div className="publication-actions">
         <Button type="submit" disabled={!day || !time || unchanged}>{slot ? "Replanejar a vaga" : "Planejar a vaga"}</Button>
-        {human && slot?.state === "planejado" && <Button variant="approve" disabled={post.status !== "pronto_para_postar"} onClick={() => void schedule()}>Agendei no TikTok Studio (humano)</Button>}
+        {human && slot?.state === "planejado" && <Button variant="approve" disabled={post.status !== "pronto_para_postar"} onClick={() => void schedule()}>Agendei no TikTok Studio</Button>}
         {slot && <Button variant="ghost" onClick={() => void cancel()}>Cancelar a vaga</Button>}
       </div>
       {human && slot?.state === "planejado" && post.status !== "pronto_para_postar" && <p className="field__hint">Marque a ficha como pronta para postar antes de agendar.</p>}
@@ -210,7 +210,7 @@ function PublicationEditor({ projectId, post, suggestion, human, onSaved }: { pr
     void run(() => api.savePublication(projectId, revision, { ...draft, tags: next }), "Rascunho salvo. Editar uma ficha pronta retira a aprovação.");
   }
   async function ready() {
-    if (await confirm({ title: "Marcar pronto para postar?", body: "Confirme que ouviu e revisou o MP4, o gancho, a legenda, as 5 tags e a capa. Esta decisão é humana e não publica nada.", confirmLabel: "Conferido por mim", tone: "approve" }))
+    if (await confirm({ title: "Marcar pronto para postar?", body: "Confirme que ouviu e revisou o MP4, o gancho, a legenda, as 5 tags e a capa. Esta decisão é sua e não publica nada.", confirmLabel: "Conferido por mim", tone: "approve" }))
       await run(() => api.readyPublication(projectId, revision), "Pronto para postar. Nenhum envio foi feito.");
   }
   function posted(event: FormEvent) {
@@ -219,9 +219,9 @@ function PublicationEditor({ projectId, post, suggestion, human, onSaved }: { pr
   }
   const field = <K extends keyof PublicationDraft>(key: K, value: PublicationDraft[K]) => setDraft({ ...draft, [key]: value });
   return <>
-    <Section title={post ? `Ep. ${post.draft.episode} · ${post.project_name}` : "Novo rascunho automático"} hint={post ? `${STATUS[post.status]} · revisão ${revision} · ${post.actor} (${post.actor_kind === "human" ? "humano" : "agente"})` : "Sugestão local; nenhum uso de IA paga."}>
+    <Section title={post ? `Ep. ${post.draft.episode} · ${post.project_name}` : "Novo rascunho automático"} hint={post ? `${STATUS[post.status]} · revisão ${revision} · ${post.actor}${post.actor_kind === "agent" ? " (agente)" : ""}` : "Sugestão local; nenhum uso de IA paga."}>
       {error && <Callout tone="error" role="alert">{error}</Callout>}
-      {!human && <Callout>Modo agente/leitura: apenas rascunhos editáveis. Pronto, postado e números são do humano.</Callout>}
+      {!human && <Callout>Modo agente/leitura: apenas rascunhos editáveis. Só o revisor registra aprovações, postagem e números.</Callout>}
       {suggestion?.notes.map((note, i) => <p key={i} className="field__hint">{note}</p>)}
       {post?.warnings.map((warning, i) => <Callout key={i} tone="warning">{warning}</Callout>)}
       <div className="publication-file"><strong>Arquivo para postar · {file?.kind === "edicao_pro" ? "Edição pro" : "MP4 final"}</strong><p className="mono">{file?.path ?? "MP4 ainda não disponível"}</p>
@@ -236,21 +236,31 @@ function PublicationEditor({ projectId, post, suggestion, human, onSaved }: { pr
           <label className="field"><span className="field__label">5 tags (separadas por espaço)</span><input value={tags} onChange={(e) => setTags(e.target.value)} /></label>
           <div className="field-row"><label className="field"><span className="field__label">Horário sugerido (Brasília)</span><input required type="time" value={draft.suggested_time} onChange={(e) => field("suggested_time", e.target.value)} /></label><label className="field"><span className="field__label">Tempo do quadro da capa (s)</span><input required type="number" min={0} step="0.1" value={draft.cover_seconds} onChange={(e) => field("cover_seconds", Number(e.target.value))} /></label></div>
           <label className="field"><span className="field__label">Capa sugerida</span><textarea rows={2} maxLength={2000} value={draft.cover} onChange={(e) => field("cover", e.target.value)} /></label>
-          {!locked && <Button type="submit" variant="primary">Salvar rascunho{post?.status === "pronto_para_postar" ? " (retira pronto)" : ""}</Button>}
+          {!locked && <Button id="publication-save" type="submit" variant="primary">Salvar rascunho{post?.status === "pronto_para_postar" ? " (retira pronto)" : ""}</Button>}
         </fieldset>
       </form>
       <div className="publication-actions"><Button icon={Copy} onClick={() => void copy(draft.caption)}>Copiar legenda</Button><Button icon={Copy} onClick={() => void copy(tags)}>Copiar tags</Button>
-        {human && post?.status === "rascunho" && <Button variant="approve" disabled={busy || dirty || !file?.available} onClick={() => void ready()}>Pronto para postar (humano)</Button>}
+        {human && post?.status === "rascunho" && <Button id="publication-ready" variant="approve" disabled={busy || dirty || !file?.available} onClick={() => void ready()}>Pronto para postar</Button>}
       </div>
+      {(!human || !post || post.status === "rascunho") && <div className="publication-post">
+        <h3>Já postou no TikTok?</h3>
+        <Button disabled variant="primary" aria-describedby="publication-register-why">Registrar como postado no TikTok</Button>
+        <p id="publication-register-why" className="field__hint">
+          {!human ? "Só o revisor pode registrar a postagem." : !post ? "Falta salvar o rascunho da ficha." : !file?.available ? "Falta o vídeo final e a conferência da ficha." : dirty ? "Falta salvar as alterações da ficha." : "Falta conferir o vídeo e marcar a ficha como pronta para postar."}
+        </p>
+        {human && (!post || dirty) ? <Button size="sm" onClick={() => document.getElementById("publication-save")?.focus()}>Ir a Salvar rascunho</Button>
+          : human && !file?.available ? <NavLink to={paths.production(projectId)} className="btn btn--secondary btn--sm">Conferir montagem</NavLink>
+          : human && <Button size="sm" onClick={() => document.getElementById("publication-ready")?.focus()}>Ir a Pronto para postar</Button>}
+      </div>}
       {dirty && <p className="field__hint">Salve as alterações antes de marcar pronto.</p>}
       {post?.ready_by && <p>Conferido por {post.ready_by}{post.ready_at ? ` · ${postTime(post.ready_at)} (Brasília)` : ""}.</p>}
       {post?.posted_at && <p>Postado em {postTime(post.posted_at)} (Brasília) · {post.posted_url ? <a href={post.posted_url} target="_blank" rel="noreferrer">Abrir post no TikTok</a> : "URL ainda não informada"}</p>}
       {post && <SlotPanel key={post.slot?.revision ?? 0} post={post} human={human} onSaved={onSaved} />}
       {human && post && post.status !== "rascunho" && <form onSubmit={posted} className="publication-post">
-        <h3>{post.status === "postado" ? "Completar/corrigir registro" : "Já publicou manualmente?"}</h3>
+        <h3>{post.status === "postado" ? "Completar/corrigir registro" : "Já postou no TikTok?"}</h3>
         <fieldset disabled={busy} className="publication-fields"><label className="field"><span className="field__label">URL do post</span><input required type="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://www.tiktok.com/@conta/video/…" /></label>
           <label className="field"><span className="field__label">Data e hora do post (Brasília)</span><input required type="datetime-local" value={postedAt} onChange={(e) => setPostedAt(e.target.value)} /></label>
-          <Button type="submit" disabled={dirty || readingDirty} variant="primary">{post.status === "postado" ? "Salvar registro" : "Registrar como postado (humano)"}</Button>
+          <Button type="submit" disabled={dirty || readingDirty} variant="primary">Registrar como postado no TikTok</Button>
         </fieldset>
         {readingDirty && <p className="field__hint">Guarde a leitura pendente antes de corrigir o registro do post.</p>}
       </form>}
