@@ -1,6 +1,6 @@
 // Criar influencer (T40), guiado em 4 passos, sobre o que já existe — personagem e imagens na Biblioteca, ficha de
 // influencer e aprovações humanas; nenhum cadastro paralelo:
-//   1. Nome e conceito (traço absurdo-marca, nicho, bordões) → personagem na Biblioteca + ficha em rascunho;
+//   1. Nome e ideia opcional → personagem na Biblioteca + pedido ao agente (só proposta);
 //   2. Imagem do personagem: subir, ou gerar no Flow pela fila existente (x1, uma imagem por vez) → aprovar;
 //   3. Ficha de 3 painéis pela fila do Flow, com o texto FIXO do pacote e a imagem aprovada anexada;
 //   4. Conferência humana (rosto, gênero, traço-marca) e Aprovar.
@@ -13,6 +13,7 @@ import { useToast } from "../../components/feedback";
 import { Button, Callout, Stepper, cx } from "../../components/ui";
 import { useResource } from "../../lib/useResource";
 import { NavLink, paths, useNavigation } from "../../navigation";
+import { AgentProfileRequest } from "./AgentProfileRequest";
 
 const STEPS = ["Nome e conceito", "Imagem do personagem", "Ficha de 3 painéis", "Conferir e aprovar"];
 /** Direção de arte do pacote da imagem do personagem (a ficha de 3 painéis usa só o texto fixo). */
@@ -137,36 +138,33 @@ function ConceptStep({ entity, projectId, onCreated }: {
 }) {
   const hub = useResource(() => api.influencerHub(), "influencer-hub:create");
   const [name, setName] = useState(entity?.name ?? "");
-  const [look, setLook] = useState("");
-  const [project, setProject] = useState(projectId ?? "");
+  const [idea, setIdea] = useState("");
   const [fields, setFields] = useState<InfluencerFields>(EMPTY);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const target = project || hub.data?.home_project_id || "";
-  const missing = [
-    ...(!name.trim() ? ["nome"] : []),
-    ...[[fields.adult_age, "faixa adulta"], [fields.persona, "quem é"], [fields.niche, "nicho"], [fields.signature_trait, "traço absurdo-marca"]]
-      .filter(([v]) => !v!.trim()).map(([, l]) => l!),
-    ...(fields.catchphrases.filter((p) => p.trim()).length < 3 ? ["3 bordões"] : []),
-  ]; // prettier-ignore
+  const target = projectId || hub.data?.home_project_id || "";
+  const missing = !name.trim() ? ["nome"] : [];
 
-  async function submit(event: FormEvent) {
+  async function submit(event: FormEvent, automatic = true) {
     event.preventDefault();
     setBusy(true);
     setError(null);
     try {
       const where = target || (await api.createProject({ name: "Influencers", language: "pt-BR", aspect_ratio: "9:16" })).id;
-      const identity = `${fields.persona.trim()} Traço absurdo-marca: ${fields.signature_trait.trim()}. Pessoa adulta (${fields.adult_age.trim()}).`;
-      const created = entity ?? (await api.createEntity(where, { kind: "character", name: name.trim(), identity_spec: identity, style_spec: look.trim() }));
-      const view = await api.influencerProfile(created.id);
-      const o = view.options;
-      await api.saveInfluencerProfile(created.id, {
-        expected_revision: view.current?.revision ?? 0,
-        fields: { ...fields, catchphrases: fields.catchphrases.filter((p) => p.trim()) },
-        look: { variant_id: null, master_reference_id: null, views: [] },
-        sources_read: [{ kind: "identidade", ref_id: created.id, revision: o.entity_revision, state: o.entity_state || null, decision_id: o.entity_decision_id }],
-        note: "Criada no criador de influencer (passo 1).",
-      });
+      const created = entity ?? (await api.createEntity(where, { kind: "character", name: name.trim(), identity_spec: idea.trim() }));
+      if (automatic) {
+        await api.createAgentRequest({ target_id: created.id, instruction: idea.trim() });
+      } else {
+        const view = await api.influencerProfile(created.id);
+        const o = view.options;
+        await api.saveInfluencerProfile(created.id, {
+          expected_revision: view.current?.revision ?? 0,
+          fields: { ...fields, catchphrases: fields.catchphrases.filter((p) => p.trim()) },
+          look: { variant_id: null, master_reference_id: null, views: [] },
+          sources_read: [{ kind: "identidade", ref_id: created.id, revision: o.entity_revision, state: o.entity_state || null, decision_id: o.entity_decision_id }],
+          note: "Preenchida à mão no criador de influencer (passo 1).",
+        });
+      }
       onCreated(where, created.id);
     } catch (failure) {
       setError(errorMessage(failure));
@@ -177,33 +175,23 @@ function ConceptStep({ entity, projectId, onCreated }: {
   return (
     <form className="guided-step" onSubmit={(e) => void submit(e)} aria-label={STEPS[0]} data-testid="step-concept">
       <h2 className="guided-step__title">1. {STEPS[0]}</h2>
-      <p className="guided-step__lead">Uma pessoa adulta fictícia com um traço absurdo que se reconhece em meio segundo. Nada é gerado aqui.</p>
+      <p className="guided-step__lead">Diga o nome; o agente propõe a ficha e você confere e aprova. Nada é gerado aqui.</p>
       <div className="inf-fields">
         {entity ? (
           <p className="ws-meta-note">Personagem da Biblioteca: <strong>{entity.name}</strong></p>
         ) : (
           <Text label="Nome" value={name} onChange={setName} testId="field-name" />
         )}
-        {!entity && hub.data && hub.data.projects.length > 0 && (
-          <label className="field">
-            <span className="field__label">Fica no projeto</span>
-            <select value={target} onChange={(e) => setProject(e.target.value)} data-testid="field-project">
-              {!hub.data.home_project_id && <option value="">Novo projeto “Influencers”</option>}
-              {hub.data.projects.map((p) => (
-                <option key={p.id} value={p.id}>{p.name}{p.influencers ? ` · ${p.influencers} influencer(s)` : ""}</option>
-              ))}
-            </select>
-          </label>
-        )}
-        {!entity && (
-          <Text label="Como aparece (para gerar a imagem, opcional)" area value={look} onChange={setLook}
-            hint="Rosto, cabelo, roupa. Vai no pedido de imagem do Flow junto do conceito." testId="field-look" />
-        )}
+        <Text label="Ideia em uma linha (opcional)" value={idea} onChange={setIdea} testId="field-idea" />
       </div>
-      <ConceptFields fields={fields} set={(patch) => setFields({ ...fields, ...patch })} />
+      <details>
+        <summary>Preencher à mão (opcional)</summary>
+        <ConceptFields fields={fields} set={(patch) => setFields({ ...fields, ...patch })} />
+        <Button disabled={busy || missing.length > 0} onClick={(e) => void submit(e, false)}>Gravar e continuar à mão</Button>
+      </details>
       <div className="button-row">
         <Button type="submit" variant="primary" disabled={busy || missing.length > 0} data-testid="concept-save">
-          {busy ? "Gravando…" : "Gravar e continuar"}
+          {busy ? "Pedindo…" : "Preencher automaticamente"}
         </Button>
         {missing.length > 0 && <Why>Falta: {missing.join(", ")}.</Why>}
       </div>
@@ -226,6 +214,8 @@ export function CreateInfluencer({ projectId, entityId }: { projectId?: string; 
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState<InfluencerFields | null>(null);
   const [checks, setChecks] = useState({ face: false, gender: false, trait: false });
+  const [requested, setRequested] = useState(false);
+  const [requestRefresh, setRequestRefresh] = useState(0);
 
   async function reloadAll() {
     await Promise.all([library.reload(), profile.reload(), exports.reload(), results.reload()]);
@@ -296,7 +286,7 @@ export function CreateInfluencer({ projectId, entityId }: { projectId?: string; 
   const mainPack = open(isMain);
   const sheetPack = open((x) => isSheet(x) && x.items[0]?.support[0]?.reference_id === master?.id);
   const done = view.shown?.status === "approved" && !view.shown_needs_review;
-  const auto = !view.current ? 0 : !master ? 1 : !sheet ? 2 : 3;
+  const auto = !view.current && !requested ? 0 : !master ? 1 : !sheet ? 2 : 3;
   const step = back ?? auto;
   const fields = draft ?? { ...EMPTY, ...(view.current?.fields ?? {}) };
   const setFields = (patch: Partial<InfluencerFields>) => setDraft({ ...fields, ...patch });
@@ -340,6 +330,9 @@ export function CreateInfluencer({ projectId, entityId }: { projectId?: string; 
       </header>
       <Stepper steps={STEPS} current={done ? STEPS.length : step} />
       {error && <Callout tone="error" title="Não deu certo" role="alert"><p>{error}</p></Callout>}
+      <AgentProfileRequest entityId={entity.id} showButton={false} refreshKey={requestRefresh}
+        onProposed={() => void profile.reload()}
+        onRequests={(requests) => setRequested(requests.some((r) => r.type === "influencer_profile"))} />
 
       {done && back === null ? (
         <section className="guided-step" data-testid="step-done">
@@ -356,7 +349,7 @@ export function CreateInfluencer({ projectId, entityId }: { projectId?: string; 
           </div>
         </section>
       ) : step === 0 ? (
-        <ConceptStep entity={entity} projectId={projectId} onCreated={() => void reloadAll()} />
+        <ConceptStep entity={entity} projectId={projectId} onCreated={() => { setRequested(true); setRequestRefresh((n) => n + 1); void reloadAll(); }} />
       ) : step === 1 ? (
         <section className="guided-step" aria-label={STEPS[1]} data-testid="step-image">
           <h2 className="guided-step__title">2. {STEPS[1]}</h2>
@@ -368,7 +361,11 @@ export function CreateInfluencer({ projectId, entityId }: { projectId?: string; 
                   {!approved(r) && r.review.state !== "rejected" && (
                     <span className="button-row">
                       <Button size="sm" variant="primary" icon={Check} disabled={busy} data-testid="image-approve"
-                        onClick={() => void act(() => decide("library_reference", r.id, r.revision, "approved", "Imagem do personagem conferida no criador de influencer."), "Imagem aprovada.")}>Aprovar esta imagem</Button>
+                        onClick={() => void act(async () => {
+                          await decide("library_reference", r.id, r.revision, "approved", "Imagem do personagem conferida no criador de influencer.");
+                          await api.createAgentRequest({ target_id: entity.id, type: "influencer_appearance", reference_id: r.id });
+                          setRequestRefresh((n) => n + 1);
+                        }, "Imagem aprovada. Aparência pedida ao agente.")}>Aprovar esta imagem</Button>
                       <Button size="sm" icon={X} disabled={busy} onClick={() => void act(() => decide("library_reference", r.id, r.revision, "rejected", "Recusada no criador de influencer."))}>Recusar</Button>
                     </span>
                   )}

@@ -34,6 +34,13 @@ no banco. **`prepare_new_episode` exige a instância HTTP aberta na porta config
 CLI, tela e MCP usam a mesma rota `POST /api/episodes/new`. O **MP4 editado** (`start_edit_render`) só põe
 a tarefa na fila, e quem a executa é o estúdio aberto. Logs do MCP vão para stderr; stdout é só do protocolo.
 
+Ao conectar, consulte `list_agent_requests`: abertos primeiro, depois em andamento e encerrados. Use
+`claim_agent_request(request_id, agent)`, leia a Biblioteca (`list_references`) e a ficha; veja imagens com
+`get_reference_image`. Siga `estudio/skills-dramatika/ficha-influencer-automatica/SKILL.md`. Proponha com
+`propose_influencer_profile` e conclua com `complete_agent_request(request_id, result_ref="entity_id:revision", agent)`.
+Só quem pegou pode concluir, com rascunho do alvo posterior ao pedido (revisão monotônica distingue gravações no
+mesmo milissegundo). Pedido de aparência também exige a imagem pedida entre as fontes do rascunho. Nunca aprovar.
+
 ## Ferramentas
 
 | Ferramenta | Faz | Grava? |
@@ -70,6 +77,9 @@ a tarefa na fila, e quem a executa é o estúdio aberto. Logs do MCP vão para s
 | `propose_edit_review` | Conferência dos 7 itens (✔/✘/nota) com o nome do agente; **não marca “pronto para postar”** | sim, conferência |
 | `list_influencers`, `get_influencer_profile` | Influencers do projeto; ficha com revisões, opções da Biblioteca e `current_sources` | não |
 | `propose_influencer_profile` | Revisão nova da ficha de influencer **em rascunho**; você aprova ou recusa na aba Influencer | sim, rascunho |
+| `list_agent_requests` | Pedidos ao agente; filtro opcional `target_id`, abertos primeiro | não |
+| `claim_agent_request` | Pega pedido aberto com autoria e horário; disputa não sobrescreve o responsável | sim, andamento |
+| `complete_agent_request` | Conclui com `result_ref="entity_id:revision"` de rascunho novo do alvo; nunca aprova | sim, resultado do pedido |
 | `list_influencer_motions` | Banco de movimentos: direitos, trecho, conferência e o que impede o uso | não |
 | `import_influencer_motion` | Importa um vídeo local **de uma pasta autorizada** (`[importacao] movimentos_mcp`), com origem e direitos | sim, movimento |
 | `list_influencer_posts`, `create_influencer_post` | Rascunhos de post; criar exige ficha aprovada e, na rota guiada, movimento usável | sim, rascunho |

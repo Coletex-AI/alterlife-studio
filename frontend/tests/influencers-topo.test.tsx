@@ -186,21 +186,24 @@ describe("Criar influencer", () => {
       references: [{ id: "r-main", revision: 1, state: "approved", decision_id: "d1" }, { id: "r-sheet", revision: 1, state: "approved", decision_id: "d2" }] },
   } as unknown as InfluencerProfileView; // prettier-ignore
 
-  it("passo 1: gravar fica desligado com o que falta", async () => {
+  it("passo 1: nome basta para pedir a ficha sem digitar os campos", async () => {
     vi.spyOn(api, "influencerHub").mockResolvedValue(hubOf());
+    vi.spyOn(api, "createEntity").mockResolvedValue(entity([]));
+    vi.spyOn(api, "createAgentRequest").mockResolvedValue({ id: "request" } as never);
+    const saveProfile = vi.spyOn(api, "saveInfluencerProfile");
     renderApp(<CreateInfluencer />);
     const user = userEvent.setup();
-    const save = await screen.findByTestId("concept-save");
+    const save = await screen.findByRole("button", { name: "Preencher automaticamente" });
     expect(save).toBeDisabled();
-    expect(screen.getByText(/Falta: nome, faixa adulta, quem é, nicho, traço absurdo-marca, 3 bordões\./)).toBeInTheDocument();
     await user.type(screen.getByTestId("field-name"), "Jonny");
-    for (const [id, text] of [["field-age", "uns 30"], ["field-persona", "Dançarino."], ["field-niche", "dança"], ["field-trait", "ombros"], ["phrase-0", "a"], ["phrase-1", "b"], ["phrase-2", "c"]])
-      await user.type(screen.getByTestId(id!), text!);
-    expect(save).toBeEnabled();
+    await user.click(save);
+    await waitFor(() => expect(api.createAgentRequest).toHaveBeenCalledWith({ target_id: J, instruction: "" }));
+    expect(saveProfile).not.toHaveBeenCalled();
   });
 
   it("passo 4: aprovar só com as três conferências e os campos; aprova a ficha gerada e grava mestra + ficha", async () => {
     vi.spyOn(api, "getLibrary").mockResolvedValue({ project_id: P, entities: [entity([ref("r-main", "approved", "principal"), ref("r-sheet", "draft", "ficha")])], counts: {} as never, suggestions_available: false });
+    vi.spyOn(api, "agentRequests").mockResolvedValue([]);
     vi.spyOn(api, "influencerProfile").mockResolvedValue(profile);
     vi.spyOn(api, "listAssetExports").mockResolvedValue([sheetExport]);
     vi.spyOn(api, "listAssetResults").mockResolvedValue([sheetResult]);
