@@ -113,6 +113,40 @@ def test_policy_refusal_is_terminal_never_approves_or_frees_spend(db, store, set
     assert swaps.send(db, store, settings, data.id, "Pessoa", "human", "20")["state"] == "failed"
 
 
+def test_failure_before_send_keeps_step_frees_reserve_and_retries_with_one_click(db, store, settings, context):  # noqa: F811
+    """T44: o erro da extensão antes do clique chega à tela com o passo; a reserva volta; “Tentar de novo” reusa o pedido
+    só por pessoa e com o mesmo valor; depois do clique de envio não há nova tentativa."""
+    data, _ = prepare(db, store, settings, context)
+    swaps.send(db, store, settings, data.id, "Pessoa", "human", "20")
+    link, _ = pair(db)
+    task = flow_omni.next_action(db, store, link)["task"]
+    assert task["source"]["name"] == f"source-{task['source']['sha256'][:12]}.mp4"
+    step = "Passo 2 de 5 (subir o vídeo-fonte): a mídia ainda estava subindo no Flow."
+    flow_omni.record_event(db, store, settings, link, task["id"], FlowSwapEvent(state="error", message=step))
+    failed = swaps.get(db, data.id)
+    assert failed["state"] == "failed" and failed["retryable"] and failed["reserved_credits"] == 0
+    assert step in failed["error"] and "nenhum crédito gasto" in failed["error"]
+    for kind, amount, code in [("agent", "20", "swap_human_only"), ("human", "19", "swap_confirmation")]:
+        with pytest.raises(InvalidOperation) as exc:
+            swaps.retry(db, store, data.id, "Autor", kind, amount)
+        assert exc.value.code == code
+    client = TestClient(create_app(settings), base_url="http://127.0.0.1")
+    again = client.post(f"/api/influencer-swaps/{data.id}/retry", json={"amount": "20"}).json()
+    assert again["state"] == "sent" and again["reserved_credits"] == 20 and again["error"] is None and not again["retryable"]
+    other, _ = pair(db)
+    retried = flow_omni.next_action(db, store, other)["task"]
+    assert retried["id"] == task["id"] and retried["source"] == task["source"]
+    flow_omni.record_event(db, store, settings, other, task["id"], grant(retried))
+    shown = "o Flow mostrou falha no resultado: “Falha na geração”; nenhum retry."
+    flow_omni.record_event(db, store, settings, other, task["id"], FlowSwapEvent(state="failed", message=shown))
+    spent = swaps.get(db, data.id)
+    assert spent["state"] == "failed" and not spent["retryable"] and spent["reserved_credits"] == 20
+    assert shown in spent["error"]  # T44 correção 1: o mesmo texto do Monitor da extensão
+    with pytest.raises(InvalidOperation) as exc:
+        swaps.retry(db, store, data.id, "Pessoa", "human", "20")
+    assert exc.value.code == "swap_state"
+
+
 def test_one_click_human_value_and_ceiling_only_for_this_request(db, store, settings, context):  # noqa: F811
     """T43: o “Confirmar e enviar” do Novo vídeo. Teto do projeto 0 (o padrão): o valor confirmado vira teto só deste
     pedido; agente nunca confirma; valor diferente do calculado não envia; o teto do projeto não muda."""

@@ -11,6 +11,8 @@ export interface SwapRequest {
   request_ceiling: number | null;
   /** Pedido do Flow enviado: na fila (nenhuma extensão pegou), enviando ao Flow, gerando. null fora de “enviado”. */
   flow_stage: "queued" | "sending" | "generating" | null;
+  /** Flow: falhou antes do clique de envio (nenhum crédito gasto); “Tentar de novo” reusa o pedido. */
+  retryable: boolean;
   segments: { id: string; position: number; start_us: number; duration_us: number; state: string; cost_credits: number | null; continuity: { time_us: number; sharpness: number } | null }[];
   seams_us: number[];
   state: "draft" | "awaiting_confirmation" | "sent" | "ready" | "failed"; state_label: string;

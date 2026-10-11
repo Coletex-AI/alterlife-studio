@@ -24,7 +24,7 @@
     return expected.map((e, position) => {
       const found = actual.find(a => a.file_id === e.file_id && a.kind === e.kind);
       if (!found) throw new Error("Anexos mudaram por tipo/id; nada enviado.");
-      return { ...found, position, sha256: e.sha256 };
+      return { ...found, position, sha256: e.sha256, ...(e.como ? { como: e.como } : {}) };
     });
   }
   async function settings(duration) {
@@ -39,34 +39,60 @@
     return { model: value.model, resolution: value.resolution, duration_s: value.duration_s,
       count: value.count, cost_credits: read.cost_credits };
   }
+  /** T44 correção 1: cada passo vai ao painel (Monitor, com horário) enquanto acontece; falha sem resposta não para. */
+  const aviso = (texto) => { try { Promise.resolve(chrome.runtime.sendMessage({ type: "AL_VIDEO_PASSO", texto })).catch(() => {}); } catch { /* painel fechado */ } };
+  /** T44: todo erro diz em que passo parou; o painel e o Estúdio mostram esta frase. */
+  async function passo(n, total, nome, fn) {
+    const rotulo = `Passo ${n} de ${total} (${nome})`;
+    aviso(`${rotulo}: começou`);
+    try {
+      const resultado = await fn();
+      aviso(`${rotulo}: ok`);
+      return resultado;
+    } catch (e) {
+      throw new Error(`${rotulo}: ${String(e?.message || e)}`);
+    }
+  }
   async function prepare(m) {
     envioDisponivel = false;
     if (!m.source || !Array.isArray(m.refs) || !m.text || !(m.duration_s > 0 && m.duration_s <= 10)) throw new Error("Pacote inválido.");
-    const state = D.estado();
-    if (!state.caixa || state.texto_tamanho || state.anexos || state.agente_ligado !== false) {
-      throw new Error("Abra a grade vazia, Agente desligado; preservei o comando e os anexos existentes.");
-    }
-    await D.concordarComDireitos();
+    const files = [m.source, ...m.refs];
+    const total = files.length + 3;
+    await passo(1, total, "conferir a grade vazia", async () => {
+      const state = D.estado();
+      if (!state.caixa || state.texto_tamanho || state.anexos || state.agente_ligado !== false) {
+        throw new Error("abra a grade vazia, Agente desligado; preservei o comando e os anexos existentes.");
+      }
+      await D.concordarComDireitos();
+    });
     const confirmed = [];
-    for (const [position, ref] of [m.source, ...m.refs].entries()) {
-      if (D.lerMidias().length !== position) throw new Error("Anexos mudaram durante a subida.");
+    for (const [position, ref] of files.entries()) {
       const kind = position === 0 ? "video" : "image";
-      const uploaded = await D.anexar(ref, { semBuscaPorNome: true, tipo: kind, apenasEnvioCapturado: true });
-      confirmed.push({ kind, file_id: uploaded.file_id, sha256: ref.sha256 });
-      attachments(confirmed);
+      const nome = position === 0 ? `anexar o vídeo-fonte ${ref.name}` : `anexar a referência ${position} ${ref.name}`;
+      await passo(position + 2, total, nome, async () => {
+        if (D.lerMidias().length !== position) throw new Error("anexos mudaram durante a subida.");
+        // O nome leva o hash do conteúdo: já no projeto do Flow, reaproveita (esperando a subida acabar); senão, sobe.
+        const uploaded = await D.anexar(ref, { tipo: kind, apenasEnvioCapturado: true, aviso: (t) => aviso(`Passo ${position + 2} de ${total}: ${t}`) });
+        confirmed.push({ kind, file_id: uploaded.file_id, sha256: ref.sha256, como: uploaded.subiu ? "enviada" : "reaproveitada" });
+        attachments(confirmed);
+      });
     }
-    const adjusted = await D.ajustarConfiguracoes({ mode: "Vídeo", model: "Omni 1.1 Flash",
-      resolution: "720p", duration_s: m.duration_s, count: 1 }, confirmed);
-    if (!adjusted.ok) throw new Error(adjusted.error || "Configuração indisponível.");
-    const configured = await settings(m.duration_s);
-    const ed = editor();
-    if (plain(ed)) throw new Error("Campo já contém texto; preservei o comando.");
-    ed.focus();
-    const dt = new DataTransfer();
-    dt.setData("text/plain", m.text);
-    ed.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
-    if (!await D.esperar(() => plain(ed).replace(/\r\n/g, "\n") === m.text, 3000)) throw new Error("Prompt diferente do pacote; nada enviado.");
-    const attached = attachments(confirmed);
+    const configured = await passo(total - 1, total, "ajustar Omni 1.1 Flash, 720p, duração e ×1", async () => {
+      const adjusted = await D.ajustarConfiguracoes({ mode: "Vídeo", model: "Omni 1.1 Flash",
+        resolution: "720p", duration_s: m.duration_s, count: 1 }, confirmed);
+      if (!adjusted.ok) throw new Error(adjusted.error || "configuração indisponível.");
+      return settings(m.duration_s);
+    });
+    const attached = await passo(total, total, "colar o comando", async () => {
+      const ed = editor();
+      if (plain(ed)) throw new Error("campo já contém texto; preservei o comando.");
+      ed.focus();
+      const dt = new DataTransfer();
+      dt.setData("text/plain", m.text);
+      ed.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
+      if (!await D.esperar(() => plain(ed).replace(/\r\n/g, "\n") === m.text, 3000)) throw new Error("prompt diferente do pacote; nada enviado.");
+      return attachments(confirmed);
+    });
     envioDisponivel = true;
     return { ok: true, settings: configured, attached, baseline: D.estado().blocos };
   }
@@ -80,12 +106,15 @@
     // A leitura do menu é assíncrona; reler texto/anexos imediatamente antes do único clique.
     if (plain(editor()).replace(/\r\n/g, "\n") !== m.text) throw new Error("Prompt mudou durante a conferência.");
     attachments(m.attached);
+    aviso("Conferência final ok: texto, anexos e créditos iguais ao autorizado; clicando uma vez em “Iniciar geração”");
     const result = await D.confiavel("clique", unique(S.generate, box()), "enviar");
     return { ok: true, uncertain: !result.ok };
   }
   chrome.runtime.onMessage.addListener((m, sender, response) => {
     if (sender.id !== chrome.runtime.id || !["AL_VIDEO_PREPARE", "AL_VIDEO_SEND"].includes(m?.type)) return;
-    (m.type === "AL_VIDEO_PREPARE" ? prepare(m) : send(m)).then(response).catch(e => response({ ok: false, error: String(e.message) }));
+    const run = m.type === "AL_VIDEO_PREPARE" ? prepare(m)
+      : send(m).catch(e => { throw new Error(`Conferência final antes do clique único: ${e.message}`); });
+    run.then(response).catch(e => response({ ok: false, error: String(e.message) }));
     return true;
   });
 })();

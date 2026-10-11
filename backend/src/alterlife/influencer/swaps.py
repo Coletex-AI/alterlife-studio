@@ -163,6 +163,8 @@ def public(conn, row):
         "sent_kind": sent_kind(conn, row),
         "intent": intent,
         "flow_stage": _flow_stage(row, segments),
+        # Falhou antes do clique de envio ao Flow: “Tentar de novo” reaproveita o pedido (T44).
+        "retryable": _failed_before_send(conn, row),
         "segments": [
             {**{k: s[k] for k in ("id", "position", "start_us", "duration_us", "state", "cost_credits")},
              "continuity": json.loads(s["package_json"]).get("continuity")}
@@ -481,6 +483,45 @@ def send(db, store, settings, request_id, actor, actor_kind, amount=None, reques
             params={"request_id": request_id},
         )
         conn.execute("UPDATE influencer_swaps SET job_id=? WHERE id=?", (job.id, request_id))
+        return public(conn, row_of(conn, request_id))
+
+
+def _failed_before_send(conn, row):
+    from . import flow_omni
+
+    return flow_omni.failed_before_send(conn, row)
+
+
+def retry(db, store, request_id, actor, actor_kind, amount):
+    """“Tentar de novo” (T44): pedido do Flow que falhou ANTES do clique de envio volta à fila com o mesmo pacote.
+    Só pessoa, confirmando de novo o mesmo valor; a reserva volta e o teto é conferido como no envio."""
+    from . import flow_omni
+
+    if actor_kind != "human":
+        raise InvalidOperation("Agente pode propor, nunca confirmar gasto.", code="swap_human_only")
+    with db.transaction() as conn:
+        row = row_of(conn, request_id)
+        if not flow_omni.failed_before_send(conn, row):
+            raise InvalidOperation(
+                "Só pedido do Flow que falhou antes do envio pode tentar de novo; faça um pedido novo.", code="swap_state"
+            )
+        try:
+            valid = Decimal(amount or "") == Decimal(row["estimate_credits"])
+        except InvalidDecimal:
+            valid = False
+        if not valid:
+            raise InvalidOperation("Digite exatamente os créditos estimados.", code="swap_confirmation")
+        _snapshot(conn, store, row["project_id"], SwapPropose.model_validate_json(row["intent_json"]))
+        if row["request_ceiling"] is None:
+            config = config_in(conn, row["project_id"])
+            if _project_reserved(conn, row["project_id"], "reserved_credits") - row["reserved_credits"] + row["estimate_credits"] > config.flow_ceiling_credits:
+                raise InvalidOperation("O pedido ultrapassa o teto de créditos.", code="swap_ceiling")
+        conn.execute("UPDATE influencer_swap_segments SET state='ready' WHERE request_id=? AND state='failed'", (request_id,))
+        conn.execute(
+            "UPDATE influencer_swaps SET state='sent',error=NULL,reserved_credits=?,flow_link_id=NULL,updated_at=? WHERE id=?",
+            (row["estimate_credits"], utc_now(), request_id),
+        )
+        log(conn, row, "retry", actor, {"confirmed_amount": str(amount), "previous_error": row["error"]})
         return public(conn, row_of(conn, request_id))
 
 

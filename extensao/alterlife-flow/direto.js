@@ -722,12 +722,25 @@
     return semQuery(img && (img.currentSrc || img.src)) + "|" + norm(textOf(o));
   };
 
-  /** Linha do seletor cujo título traz o nome exato do arquivo (o nome inclui o hash do conteúdo). */
+  /**
+   * Linha do seletor cujo título traz o nome exato do arquivo (o nome inclui o hash do conteúdo). O Flow mostra o vídeo
+   * sem a extensão (“source.mp4” vira “source”, inspeção de 11/10/2026); a imagem mantém. Vale o nome ou o nome sem ela.
+   */
   function opcaoPorNome(raiz, nome) {
     const alvo = norm(nome).toLowerCase();
-    const achadas = opcoes(raiz).filter((o) => norm(textOf(o)).toLowerCase().split(" ").includes(alvo));
+    const semExtensao = alvo.replace(/\.[a-z0-9]{2,4}$/, "");
+    const achadas = opcoes(raiz).filter((o) => norm(textOf(o)).toLowerCase().split(" ").some((t) => t === alvo || t === semExtensao));
     return achadas.length === 1 ? achadas[0] : null;
   }
+
+  // T44: a subida no Flow mostra a linha com um círculo girando antes da miniatura. Só a linha com miniatura carregada e
+  // sem indicador de progresso pode ser incluída; antes disso “Incluir no comando” fica desligado.
+  const ESPERA_SUBIDA_MS = 5 * 60000;
+  const linhaPronta = (o) => {
+    const img = o.querySelector("img"), video = o.querySelector("video");
+    const miniatura = (!!img && img.complete && img.naturalWidth > 0) || (!!video && video.readyState >= 2);
+    return miniatura && !o.querySelector("[role='progressbar'], mat-progress-spinner, mat-spinner, mat-progress-bar, .mat-mdc-progress-spinner");
+  };
 
   /** Abre o seletor de recursos (+) e devolve o painel e a busca. */
   async function abrirSeletor() {
@@ -747,26 +760,38 @@
     await esperar(() => !document.querySelector(S.pickerContent), 3000);
   }
 
-  /** Procura o recurso pelo nome exato no seletor. Achou: devolve a linha (seletor aberto). Não: fecha o seletor. */
+  // T44 correção 1: quem anexa pode receber cada etapa da subida (o painel mostra no Monitor, com horário).
+  let avisoSubida = null;
+  const avisar = (texto) => { try { avisoSubida?.(texto); } catch { /* aviso nunca interrompe a subida */ } };
+
+  /** Procura o recurso pelo nome exato no seletor. Achou: espera terminar de subir e devolve a linha (seletor aberto). */
   async function acharPorNome(ref, ms) {
     const { seletor, busca } = await abrirSeletor();
-    escrever(busca, ref.name);
+    // O Flow mostra o vídeo sem a extensão; a busca pelo nome sem ela acha os dois (imagem mantém “.png”).
+    escrever(busca, String(ref.name || "").replace(/\.[a-z0-9]{2,4}$/i, ""));
     const opcao = await esperar(() => opcaoPorNome(seletor, ref.name), ms);
-    if (opcao) return opcao;
+    if (opcao) {
+      if (!linhaPronta(opcao)) avisar(`${ref.name} já está no projeto do Flow, ainda subindo; esperando terminar`);
+      const pronta = await esperar(() => { const o = opcaoPorNome(seletor, ref.name); return o && linhaPronta(o) ? o : null; }, ESPERA_SUBIDA_MS, 500);
+      if (pronta) { avisar(`${ref.name} já está no projeto do Flow: reaproveitando, sem subir de novo`); return pronta; }
+      throw new Error(`${ref.name} está no projeto do Flow, mas não terminou de subir em ${ESPERA_SUBIDA_MS / 60000} min`);
+    }
     escrever(busca, "");
     await fecharSeletor();
     return null;
   }
 
-  /** Seleciona a linha; se o clique não anexou, “Incluir no comando”. Confere +1 anexo. */
+  /** Seleciona a linha; se o clique não anexou, “Incluir no comando” — só quando ligado (a subida acabou). Confere +1. */
   async function incluirOpcao(opcao, ref, mais1) {
     clicar(opcao, "selecionar o recurso");
     if (await esperar(mais1, 2500)) return;
-    const incluir = await esperar(() => {
+    const botao = () => {
       const painel = document.querySelector(S.pickerDetail);
       return painel && Array.from(painel.querySelectorAll("button")).find((b) => S.includeText.test(norm(textOf(b))));
-    }, 5000);
-    if (!incluir) throw new Error(`selecionei ${ref.name}, mas não apareceu “Incluir no comando”`);
+    };
+    if (!(await esperar(botao, 5000))) throw new Error(`selecionei ${ref.name}, mas não apareceu “Incluir no comando”`);
+    const incluir = await esperar(() => { const b = botao(); return b && habilitado(b) ? b : null; }, ESPERA_SUBIDA_MS, 500);
+    if (!incluir) throw new Error(`“Incluir no comando” continuou desligado para ${ref.name} (a mídia não terminou de subir)`);
     clicar(incluir, "incluir no comando");
     if (!(await esperar(mais1, 8000))) throw new Error(`o anexo ${ref.name} não entrou na caixa (+1 anexo não confirmado)`);
   }
@@ -860,21 +885,29 @@
         entrada.dispatchEvent(new Event("input", { bubbles: true }));
         entrada.dispatchEvent(new Event("change", { bubbles: true }));
       }
-      // Mesmo arquivo, sem nova subida: aceitar o diálogo antes de esperar o anexo/linha.
-      const fim = Date.now() + 90000;
-      let achado = null;
+      // Mesmo arquivo, sem nova subida: aceitar o diálogo antes de esperar o anexo/linha. T44: a linha nova aparece
+      // girando; só segue com ela pronta (miniatura carregada), nunca durante a subida.
+      const fim = Date.now() + ESPERA_SUBIDA_MS;
+      let achado = null, vista = false;
       while (Date.now() < fim) {
         await concordarComDireitos();
         if (mais1()) { achado = { anexou: true }; break; }
         const porNome = opcaoPorNome(seletor, ref.name);
         const novas = opcoes(seletor).filter(o => !vistas.has(chaveOpcao(o)));
-        if (porNome || (novas.length === 1 && novas[0].querySelector("img")?.complete)) {
-          achado = { opcao: porNome || novas[0] };
+        const candidata = porNome || (novas.length === 1 ? novas[0] : null);
+        if (candidata && !vista && !linhaPronta(candidata)) avisar(`${ref.name} apareceu no seletor, ainda subindo; esperando terminar`);
+        vista ||= !!candidata;
+        if (candidata && linhaPronta(candidata)) {
+          avisar(`${ref.name} terminou de subir; incluindo no comando`);
+          achado = { opcao: candidata };
           break;
         }
         await sleep(400);
       }
-      if (!achado) return `o arquivo foi entregue (${tipo}), mas não apareceu no seletor`;
+      if (!achado) {
+        return vista ? `o arquivo apareceu no seletor, mas não terminou de subir em ${ESPERA_SUBIDA_MS / 60000} min`
+          : `o arquivo foi entregue (${tipo}), mas não apareceu no seletor`;
+      }
       if (achado.opcao) await incluirOpcao(achado.opcao, ref, mais1);
       return "anexou";
     } finally {
@@ -939,7 +972,15 @@
    * com a entrada capturada; cada método é conferido (+1 anexo, ou o nome exato no seletor) antes do seguinte. No fim:
    * exatamente +1 anexo e a imagem do anexo carregada. Subir não gasta crédito; nada aqui clica em “Iniciar geração”.
    */
-  async function anexar(ref, { semBuscaPorNome = false, tipo = "image", apenasEnvioCapturado = false } = {}) {
+  async function anexar(ref, config = {}) {
+    avisoSubida = config.aviso || null;
+    try {
+      return await anexarUm(ref, config);
+    } finally {
+      avisoSubida = null;
+    }
+  }
+  async function anexarUm(ref, { semBuscaPorNome = false, tipo = "image", apenasEnvioCapturado = false } = {}) {
     const originais = lerMidias();
     const antes = originais.length;
     const mais1 = () => anexos(caixa()).length === antes + 1;
@@ -955,6 +996,7 @@
       if (tipo === "video" ? blob.type !== "video/mp4" : !blob.type.startsWith("image/")) throw new Error("tipo da mídia não confere");
       const file = new File([blob], ref.name, { type: blob.type || "image/jpeg" });
       direitos += await concordarComDireitos();
+      avisar(`${ref.name} não está no projeto do Flow: subindo por “Enviar mídia”`);
       const tentativas = [];
       let ok = false;
       for (const [nome, subir] of apenasEnvioCapturado ? METODOS.slice(-1) : METODOS) {

@@ -58,6 +58,11 @@ def register_swap_routes(app, settings, db, store):
         ceiling = body.request_ceiling
         return swaps.send(db, store, settings, request_id, actor, kind, amount=body.amount, request_ceiling=ceiling)
 
+    @app.post("/api/influencer-swaps/{request_id}/retry", tags=["influencer"])
+    def retry_swap(request_id: str, body: SwapConfirm):
+        """Pedido do Flow que falhou antes do envio: volta à fila com o mesmo pacote, com um clique da pessoa."""
+        return swaps.retry(db, store, request_id, *identity(), amount=body.amount)
+
     @app.post("/api/influencer-swaps/{request_id}/review", tags=["influencer"])
     def review_swap(request_id: str, body: SwapReview):
         return swaps.review(db, request_id, body.decision, body.note, *identity())

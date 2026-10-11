@@ -355,6 +355,8 @@ export const api = {
   /** requestCeiling: se o teto do projeto não cobre, autoriza o valor como teto só deste pedido (o clique do Novo vídeo). */
   sendPersonSwap: (id: string, amount: string, requestCeiling = false) =>
     request<SwapRequest>("POST", `/api/influencer-swaps/${enc(id)}/send`, { amount, request_ceiling: requestCeiling }),
+  /** Pedido do Flow que falhou antes do envio: volta à fila com o mesmo pacote (o mesmo valor confirmado de novo). */
+  retryPersonSwap: (id: string, amount: string) => request<SwapRequest>("POST", `/api/influencer-swaps/${enc(id)}/retry`, { amount }),
   reviewPersonSwap: (id: string, decision: "approved" | "redo", note: string) => request<SwapRequest>("POST", `/api/influencer-swaps/${enc(id)}/review`, { decision, note }),
   getEpisode: (id: string) => request<EpisodeView>("GET", `/api/projects/${enc(id)}/episode`),
   configureEpisode: (id: string, body: { expected_revision: number; ceiling: number; flow_project: string; model: string; allow_copy: boolean; required_lines: string[] }) =>

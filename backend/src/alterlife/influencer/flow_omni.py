@@ -58,6 +58,31 @@ def _file(path: Path) -> dict:
             "mime": {".mp4": "video/mp4", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp"}[suffix]}
 
 
+def flow_name(ref: dict) -> str:
+    """Nome com que o arquivo sobe ao Flow: o início do sha256 vai no nome (T44). O Flow mostra o vídeo sem a extensão;
+    a extensão procura este nome antes de subir e reaproveita a mídia já no projeto em vez de subir outra cópia."""
+    path = Path(ref["name"])
+    return f"{path.stem}-{ref['sha256'][:12]}{path.suffix}"
+
+
+def spent_credits(conn, request_id) -> int:
+    """Créditos de trechos que chegaram ao clique de envio (``cost_credits`` só é gravado em ``sending``)."""
+    return conn.execute(
+        "SELECT COALESCE(SUM(cost_credits),0) FROM influencer_swap_segments WHERE request_id=?", (request_id,)
+    ).fetchone()[0]
+
+
+def failed_before_send(conn, row) -> bool:
+    """Pedido do Flow que falhou num trecho antes do clique de envio: nenhum crédito desse trecho foi gasto."""
+    if row["engine"] != "flow_omni" or row["state"] != "failed":
+        return False
+    failed = conn.execute(
+        "SELECT cost_credits FROM influencer_swap_segments WHERE request_id=? AND state='failed'", (row["id"],)
+    ).fetchall()
+    return len(failed) == 1 and failed[0]["cost_credits"] is None
+
+
+
 def prepare_package(settings, folder: Path, snapshot: dict) -> list[dict]:
     folder.mkdir(parents=True, exist_ok=True)
     source = Path(snapshot["source"])
@@ -207,7 +232,8 @@ def next_action(db, store, link_id):
             return {"action": "wait", "reason": "Preparando continuidade ou costura local."}
         package = json.loads(segment["package_json"])
         def reference(ref, index):
-            return {**ref, "url": f"/api/ponte/trocas/segmentos/{segment['id']}/files/{index}"}
+            # O arquivo local continua com o nome do pacote; ao Flow vai o nome com o hash.
+            return {**ref, "name": flow_name(ref), "url": f"/api/ponte/trocas/segmentos/{segment['id']}/files/{index}"}
         task = {"id": segment["id"], "request_id": row["id"], "position": segment["position"], "text": package["text"],
                 "duration_s": package["duration_s"], "source": reference(package["source"], 0),
                 "references": [reference(ref, i + 1) for i, ref in enumerate(package["references"])],
@@ -274,9 +300,18 @@ def record_event(db, store, settings, link_id, segment_id, body):
             swaps.log(conn, row, "flow_sending", row["confirmed_by"], {"segment": segment_id, "cost_credits": cost, "source": "quoted in Flow UI, not audited balance"})
         elif state in ("refused", "failed") or state == "error" and segment["state"] == "ready":
             conn.execute("UPDATE influencer_swap_segments SET state=? WHERE id=?", ("refused" if state == "refused" else "failed", segment_id))
-            message = "Recusa de política no Flow; sem retry automático." if state == "refused" else "Falha na edição; confira a tela/seletores antes de uma nova intenção."
+            detail = " ".join(body.message.split())[:600]
+            if state == "error":
+                # Nada foi enviado: a reserva volta a ser só o que trechos anteriores já gastaram (T44).
+                message = "Falhou antes do envio ao Flow; nenhum crédito gasto e a reserva foi liberada. " + (detail or "A extensão não disse o passo.")
+                conn.execute("UPDATE influencer_swaps SET reserved_credits=? WHERE id=?", (spent_credits(conn, row["id"]), row["id"]))
+            elif state == "refused":
+                message = "Recusa de política no Flow; sem retry automático." + (f" {detail}" if detail else "")
+            else:
+                # O texto da extensão é o mesmo do Monitor dela (T44 correção 1); sem texto, a frase genérica antiga.
+                message = "Falha no Flow depois do envio; sem retry. " + (detail or "Confira a tela antes de uma nova intenção.")
             conn.execute("UPDATE influencer_swaps SET state='failed',error=?,updated_at=? WHERE id=?", (message, utc_now(), row["id"]))
-            swaps.log(conn, row, "flow_" + state, row["confirmed_by"])
+            swaps.log(conn, row, "flow_" + state, row["confirmed_by"], {"segment": segment_id, "message": detail} if detail else None)
         # Error after sending remains ambiguous and holds the global turn; next returns verify only.
         return {"ok": True}
 

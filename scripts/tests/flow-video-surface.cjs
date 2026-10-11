@@ -11,7 +11,10 @@ const realSettings = fs.readFileSync(path.join(__dirname, 'flow-settings-real-fr
 function surface({ sourceBytes = Buffer.from('video'), referenceBytes = Buffer.from('image'), refuse = false,
   mutatePrompt = false, consent = 'preferred', rightsOn = ['video', 'image'], acceptGeneration = true,
   durations = [3, 8, 10], modelSelector = true, keepMenus = false, realMenu = false,
-  sourceDuration = 10, initialSettings = {}, toggleState = 'checked', closeFallback = false, closeVia = 'trigger' } = {}) {
+  sourceDuration = 10, initialSettings = {}, toggleState = 'checked', closeFallback = false, closeVia = 'trigger',
+  // T44: como o Flow real (prints de 11/10/2026): a subida vira uma linha do seletor, girando, com “Incluir no
+  // comando” desligado até terminar; o vídeo aparece sem a extensão. `library`: mídias já no projeto do Flow.
+  pickerRows = false, uploadMs = { video: 5, image: 5 }, library = [] } = {}) {
   const dom = new JSDOM('<body></body>', { url: 'https://flow.google.com/project/11111111-2222-3333-4444-555555555555', runScripts: 'outside-only', pretendToBeVisual: true });
   const w = dom.window;
   const listeners = [], uploads = [], generated = [], rightsClicks = [], optionClicks = [];
@@ -84,10 +87,42 @@ function surface({ sourceBytes = Buffer.from('video'), referenceBytes = Buffer.f
     }
     actions.append(group); w.document.body.append(region);
   }
+  const media = library.map(m => ({ ...m, id: uuid(), ready: true }));
+  function attach(id, type) {
+    if (type === 'video') { sourceId = id; config.duration = api.sourceDuration; api.refreshSettings(); }
+    else referenceIds.push(id);
+    const bar = w.document.querySelector('flow-ingredient-bar > div');
+    // Primeiras inspeções agrupavam imagens antes; a quarta mostra vídeo primeiro. Exercitar ambos.
+    bar.insertBefore(chip(id, type), !realMenu && type === 'image' ? bar.querySelector('flow-video-ingredient-chip')?.parentElement || null : null);
+  }
+  function rows(pane) {
+    const list = pane.querySelector('.rows'), term = pane.querySelector('input').value.toLowerCase();
+    list.replaceChildren();
+    for (const m of media.filter(x => x.title.toLowerCase().includes(term))) {
+      const row = w.document.createElement('button'); row.setAttribute('role', 'option');
+      const img = w.document.createElement('img');
+      // Linha girando: <img> sem miniatura (complete=true, naturalWidth=0) e o círculo de progresso.
+      if (m.ready) { img.src = `https://flow-content.google/${m.type}/${m.id}`; loaded(img); }
+      else { const spin = w.document.createElement('mat-progress-spinner'); spin.setAttribute('role', 'progressbar'); row.append(spin); }
+      row.append(img, `${m.title} ${m.type === 'video' ? 'Vídeo' : 'Imagem'}`);
+      row.addEventListener('click', () => {
+        api.rowClicks.push(m.title);
+        pane.querySelector('flow-add-menu-detail-pane')?.remove();
+        const detail = w.document.createElement('flow-add-menu-detail-pane'), include = w.document.createElement('button');
+        include.textContent = 'Incluir no comando'; include.disabled = !m.ready;
+        include.addEventListener('click', () => { if (!include.disabled) attach(m.id, m.type); });
+        m.refresh = () => { include.disabled = !m.ready; };
+        detail.append(include); pane.append(detail);
+      });
+      list.append(row);
+    }
+  }
   function picker() {
     if (w.document.querySelector('flow-add-menu-popover-content')) return;
     const pane = w.document.createElement('flow-add-menu-popover-content');
-    pane.innerHTML = '<input aria-label="Pesquisar recursos"><button>Enviar mídia</button>';
+    pane.innerHTML = '<input aria-label="Pesquisar recursos"><button>Enviar mídia</button><div class="rows"></div>';
+    pane.querySelector('input').addEventListener('input', () => rows(pane));
+    if (pickerRows) rows(pane);
     pane.querySelector('button').addEventListener('click', () => {
       const input = w.document.createElement('input'); input.type = 'file'; input.accept = 'image/*,video/mp4';
       input.addEventListener('change', () => {
@@ -95,15 +130,21 @@ function surface({ sourceBytes = Buffer.from('video'), referenceBytes = Buffer.f
         uploadActive = true;
         const file = input.files[0], type = file.type === 'video/mp4' ? 'video' : 'image';
         uploads.push({ name: file.name, count: input.files.length, type });
-        rights(type, () => setTimeout(() => {
-          const id = uuid();
-          if (type === 'video') { sourceId = id; config.duration = api.sourceDuration; api.refreshSettings(); }
-          else referenceIds.push(id);
-          const bar = w.document.querySelector('flow-ingredient-bar > div');
-          // Primeiras inspeções agrupavam imagens antes; a quarta mostra vídeo primeiro. Exercitar ambos.
-          bar.insertBefore(chip(id, type), !realMenu && type === 'image' ? bar.querySelector('flow-video-ingredient-chip')?.parentElement || null : null);
-          uploadActive = false; input.remove();
-        }, 5));
+        rights(type, () => {
+          if (!pickerRows) {
+            setTimeout(() => { attach(uuid(), type); uploadActive = false; input.remove(); }, 5);
+            return;
+          }
+          const m = { title: type === 'video' ? file.name.replace(/\.mp4$/, '') : file.name, type, id: uuid(), ready: false };
+          media.unshift(m);
+          const open = w.document.querySelector('flow-add-menu-popover-content');
+          if (open) rows(open);
+          setTimeout(() => {
+            m.ready = true; uploadActive = false; input.remove(); m.refresh?.();
+            const now = w.document.querySelector('flow-add-menu-popover-content');
+            if (now) { const detail = now.querySelector('flow-add-menu-detail-pane'); rows(now); if (detail) now.append(detail); }
+          }, uploadMs[type]);
+        });
       });
       input.click(); // A implementação REAL da captura intercepta o input criado só agora; nenhuma janela nativa.
     });
@@ -257,7 +298,7 @@ function surface({ sourceBytes = Buffer.from('video'), referenceBytes = Buffer.f
   } } };
   const api = {
     dom, uploads, generated, rightsClicks, optionClicks, sourceDuration, triggerCloses: 0, backdropCloses: 0,
-    menuOpens: 0, modelOpens: 0, escapes: 0, downloaded: false, cost: 20,
+    menuOpens: 0, modelOpens: 0, escapes: 0, downloaded: false, cost: 20, rowClicks: [],
     message: async m => new Promise(resolve => { let handled = false; for (const fn of listeners) {
       const result = fn(m, { id: 'fixture' }, answer => { handled = true; resolve(answer); });
       if (result === true) { handled = true; break; }
