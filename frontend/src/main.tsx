@@ -19,6 +19,7 @@ import "./styles/publication.css";
 import "./styles/inbox.css";
 import "./styles/go-to.css";
 import "./styles/flow.css";
+import "./styles/now-actions.css";
 
 // Aplica o tema antes do primeiro desenho, para não piscar o tema errado.
 applyTheme(readThemeChoice());

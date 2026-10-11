@@ -1,0 +1,13 @@
+.now-actions { padding: var(--space-5); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface-1); }
+.now-actions__header { display: flex; justify-content: space-between; align-items: start; gap: var(--space-4); margin-bottom: var(--space-4); }
+.now-actions__header h1 { margin: 0 0 var(--space-2); font-size: 26px; }
+.now-actions__header p, .now-card p { margin: 0; color: var(--text-muted); }
+.now-actions__cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
+.now-card { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4); background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-md); }
+.now-card h2 { font-size: 17px; line-height: 1.4; margin: 0; }
+.now-card p, .now-card__steps { font-size: var(--text-sm); line-height: 1.5; }
+.now-card__steps { padding-left: 20px; margin: 0; color: var(--text-muted); }
+.now-card__actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: auto; }
+.now-actions__clear { color: var(--success); font-weight: 700; }
+.show-destination { outline: 4px solid var(--accent) !important; outline-offset: 5px; box-shadow: 0 0 0 9px var(--surface-1) !important; }
+.show-destination-message { position: fixed; z-index: 100; bottom: 24px; left: 50%; transform: translateX(-50%); max-width: 600px; padding: var(--space-4); border: 1px solid var(--accent); border-radius: var(--radius-md); background: var(--surface-1); color: var(--text); box-shadow: var(--shadow-md); }

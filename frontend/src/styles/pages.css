@@ -452,70 +452,10 @@ a.flow-status:hover {
   margin: 0 0 var(--space-5);
   color: var(--text-muted);
 }
-.welcome__package {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  margin: calc(-1 * var(--space-2)) 0 var(--space-5);
-  padding: 8px 10px;
-  border-radius: var(--radius-sm);
-  background: var(--surface-2);
-  font-size: var(--text-sm);
-}
-.welcome__package > svg {
-  flex: none;
-  margin-top: 2px;
-  color: var(--accent);
-}
 .welcome__actions {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
-}
-.flow-steps {
-  display: grid;
-  gap: var(--space-3);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.flow-step {
-  display: grid;
-  grid-template-columns: 40px auto minmax(0, 1fr);
-  column-gap: 12px;
-  row-gap: 2px;
-  padding: 14px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--surface-2);
-}
-.flow-step__icon {
-  display: grid;
-  grid-column: 1;
-  grid-row: 1 / span 2;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 10px;
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-.flow-step__n {
-  grid-column: 2;
-  grid-row: 1;
-  color: var(--accent);
-  font-family: var(--font-mono);
-  font-weight: 700;
-}
-.flow-step > strong {
-  grid-column: 3;
-  grid-row: 1;
-}
-.flow-step > span:last-child {
-  grid-column: 2 / -1;
-  grid-row: 2;
-  color: var(--text-muted);
-  font-size: var(--text-sm);
 }
 
 /* ------------------------------------------------------------ assistente (novo projeto) */

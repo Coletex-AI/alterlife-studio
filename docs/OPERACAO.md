@@ -23,6 +23,28 @@ TVideo, vTower e extensão), veja primeiro [`INSTALACAO.md`](INSTALACAO.md).
 > Nenhum download real nem transcrição real foi feito daqui; os reais foram feitos por você.
 > Roteiro de validação: [STATUS](STATUS.md#roteiro-de-validação-no-windows-etapa-3).
 
+## O que fazer agora (U05)
+
+- Ao abrir a página inicial, antes das Séries, veja até cinco cartões: autorização da extensão, conexão do Flow,
+  decisões pendentes, episódios parados, publicação pronta e fichas prontas para o primeiro vídeo.
+  Uma resposta do assistente a uma ficha ainda não aprovada também oferece **Ver ficha**.
+- Cada cartão explica o motivo e abre a página existente. **Mostrar onde** abre o mesmo destino, leva você ao
+  botão real e o destaca por cinco segundos; não clica, autoriza, aprova, prepara episódios nem gera vídeos.
+  Se o botão estiver bloqueado, o destaque avisa que ainda faltam informações.
+- **Como conectar** mostra três passos: abrir a extensão, pedir a conexão e conferir/autorizar o código.
+  Só autorize um pedido que você iniciou, com o mesmo código exibido na extensão.
+- Sem ações pendentes, aparece **Tudo em dia** e a sugestão de um novo episódio; sem projetos, **Novo projeto**.
+  Uma consulta indisponível nunca é apresentada como **Tudo em dia**. **Atualizar** consulta os mesmos GET.
+- O roteiro ainda não aprovado abre diretamente em **Roteiro**. Outras esperas do episódio abrem **Montagem**,
+  onde já ficam as etapas e confirmações. Um episódio postado não reaparece como parada ou publicação pendente.
+- Nesta base, a página global de conexão da U04 ainda não está integrada: conexão/autorização abrem a
+  **Fila do Flow** de um projeto existente. Sem projetos, abrem a escolha atual em `#/flow`;
+  é preciso criar um projeto antes de alcançar a conexão por esse caminho. A U04 poderá substituir esse destino.
+- Usa somente as consultas já existentes de projetos, Publicação, Para aprovar, Influencers, ponte do Flow,
+  episódios e pedidos de ficha. Não altera a página/contador de Para aprovar nem reimplementa ações de outras frentes.
+- O tutorial antigo da página inicial e o guia genérico **Como revisar** foram retirados. As explicações próprias
+  dos formulários e o auxílio de atalhos de teclado continuam disponíveis.
+
 ## Ir para…: achar no Estúdio (U02)
 
 - A caixa **Ir para…** fica no topo de todas as páginas; no computador, continua visível ao rolar. Clique nela ou

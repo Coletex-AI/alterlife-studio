@@ -1,5 +1,22 @@
 # STATUS — AlterLife Studio
 
+## U05 — Página inicial O que fazer agora — 11/10/2026 (entregue para revisão, não integrado)
+
+- Ramo `codex/inicio-agora`, base `48072e2` (`claude/integracao-1110b`, INT10), worktree `worktrees/inicio-agora`.
+- Até cinco cartões por urgência, com frase, motivo, destino existente e **Mostrar onde**.
+  Conexão em três passos, aprovações agrupadas, parada real do episódio, publicação pronta, primeiro vídeo e resposta de ficha.
+- Sem pendências: **Tudo em dia** e próxima sugestão; consultas incompletas não fingem conclusão.
+- Destaque por cinco segundos no botão real, após carregar a página; nenhuma ação de alteração é executada.
+- Tutorial inicial e guia genérico de revisão removidos; U02/U03 preservadas. Backend e outras frentes inalterados.
+- U04 não integrada nesta base: conexão/autorização usam a fila de um projeto; sem projetos, a escolha atual `#/flow`.
+  Página e contador Para aprovar existentes reutilizados; roteiro pendente abre diretamente na proposta existente.
+- Smoke Chromium desktop 1440×900 com FastAPI e SQLite temporários: seis tipos principais, Tudo em dia e
+  sete destaques reais; zero erros de página, falhas HTTP ou mutações durante o percurso. Dez capturas.
+- `npm run check`: TypeScript, **67 arquivos / 579 testes**, build aprovados. Verificação final dos destinos:
+  TypeScript e **3 arquivos / 42 testes** aprovados. Avisos anteriores de scrollTo/JSDOM e bundle grande preservados.
+- Evidências: `entrega-claude/frentes/codex-dev3/resultados/U05/`. Sem banco real, Flow real, portas protegidas,
+  `start.ps1`, merge na main ou push.
+
 ## U03 — Encontrar fichas, publicação e progresso — 11/10/2026 (entregue para revisão, não integrado)
 
 - Ramo `codex/onde-se-perde`, base `85e490d` (INT9), worktree `worktrees/onde-se-perde`.

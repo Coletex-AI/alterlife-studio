@@ -207,20 +207,6 @@ describe("estados do estúdio", () => {
     expect(screen.queryByRole("link", { name: /Storyboard \(JSON\)/ })).not.toBeInTheDocument();
   });
 
-  it("guia rápido pode ser ocultado e continua oculto", async () => {
-    const user = userEvent.setup();
-    vi.spyOn(api, "diagnostics").mockResolvedValue(diagnostics());
-    vi.spyOn(api, "getProject").mockResolvedValue(workspace());
-    const { unmount } = renderWorkbench();
-    await screen.findAllByRole("option");
-    expect(screen.getByRole("region", { name: "Como revisar" })).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Ocultar o guia" }));
-    expect(screen.queryByRole("region", { name: "Como revisar" })).not.toBeInTheDocument();
-    unmount();
-    renderWorkbench();
-    await screen.findAllByRole("option");
-    expect(screen.queryByRole("region", { name: "Como revisar" })).not.toBeInTheDocument();
-  });
 
   it("linha do tempo tem legenda explicando cores e listras", async () => {
     vi.spyOn(api, "diagnostics").mockResolvedValue(diagnostics());
@@ -235,16 +221,6 @@ describe("estados do estúdio", () => {
 });
 
 describe("tela de projetos", () => {
-  it("sem projetos, mostra o piloto encontrado e um único caminho para começar", async () => {
-    vi.spyOn(api, "listProjects").mockResolvedValue([]);
-    vi.spyOn(api, "listPackages").mockResolvedValue([pilotPackage()]);
-    renderApp(<Projects onOpen={vi.fn()} />);
-    expect(await screen.findByRole("heading", { name: "Comece pelo piloto" })).toBeInTheDocument();
-    expect(await screen.findByText("69,4 s · 12 blocos · 31 falas · 35 frames")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Importar o piloto" })).toHaveAttribute("href", "#/novo?pacote=pkg1");
-    const steps = screen.getAllByRole("listitem").map((item) => item.textContent);
-    expect(steps.join(" | ")).toMatch(/Importar.*Revisar.*Aprovar e exportar/);
-  });
 
   it("cada projeto mostra capa, progresso e o próximo passo", async () => {
     const onOpen = vi.fn();

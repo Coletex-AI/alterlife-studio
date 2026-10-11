@@ -1,7 +1,8 @@
-import { ArrowRight, BadgeCheck, CircleCheck, Clapperboard, Film, LoaderCircle, Package, RefreshCw } from "lucide-react";
+import { ArrowRight, CircleCheck, Clapperboard, Film, LoaderCircle, RefreshCw } from "lucide-react";
 import { api, errorMessage, urls } from "../api/client";
 import type { JobView, PackageView, ProjectSummary } from "../api/types";
 import { JobProgress, isActive } from "../components/JobProgress";
+import { NowActions } from "../components/NowActions";
 import { NavLink, paths } from "../navigation";
 import { ReviewMeter } from "../components/ReviewStatus";
 import { Button, Callout } from "../components/ui";
@@ -32,6 +33,7 @@ export function Projects({ onOpen }: Props) {
 
   return (
     <div className="page">
+      <NowActions projects={projects} publication={publication} />
       <section className="brand-hero" aria-label="Dramatika Studio">
         <img
           src="/dramatika-marca-240.png"
@@ -116,71 +118,21 @@ export function Projects({ onOpen }: Props) {
   );
 }
 
-function packageSummary(pkg: PackageView): string {
-  return [
-    pkg.duration_us ? `${formatSeconds(pkg.duration_us, 1)} s` : null,
-    pkg.scene_count != null ? `${pkg.scene_count} blocos` : null,
-    pkg.segment_count != null ? `${pkg.segment_count} falas` : null,
-    pkg.frame_count != null ? `${pkg.frame_count} frames` : null,
-  ]
-    .filter(Boolean)
-    .join(" · ");
-}
 
 function Welcome({ packages }: { packages: PackageView[] }) {
   const pilot = packages.find((pkg) => pkg.readable && pkg.imported_projects.length === 0) ?? packages[0];
-  return (
-    <section className="welcome" aria-labelledby="welcome-title">
-      <div className="welcome__intro">
-        <h2 id="welcome-title">Comece pelo piloto</h2>
-        <p>
-          Nenhum projeto ainda. O pacote do piloto já está na pasta do estúdio: em três passos você revisa os
-          blocos e as falas do vídeo de referência. Também dá para começar por um vídeo do computador ou por um link
-          público, em “Novo projeto”.
-        </p>
-        {pilot?.readable && (
-          <p className="welcome__package">
-            <Package aria-hidden="true" size={16} strokeWidth={2} />
-            <span>
-              Pacote encontrado: <span className="mono">{packageSummary(pilot)}</span>
-            </span>
-          </p>
-        )}
-        <div className="welcome__actions">
-          <NavLink to={paths.newProject({ packageId: pilot?.package_id })} className="btn btn--primary">
-            <ArrowRight aria-hidden="true" size={16} strokeWidth={2} />
-            <span>{pilot ? "Importar o piloto" : "Começar um projeto"}</span>
-          </NavLink>
-        </div>
+  return <section className="welcome" aria-labelledby="welcome-title">
+    <div className="welcome__intro">
+      <h2 id="welcome-title">Comece sua história</h2>
+      <p>Você ainda não tem projetos. {pilot ? "Abra o piloto para conferir suas cenas e falas, ou comece com um vídeo do computador ou um link público." : "Comece sua história, traga um vídeo do computador ou use um link público."}</p>
+      <div className="welcome__actions">
+        <NavLink to={paths.newProject({ packageId: pilot?.package_id })} className="btn btn--primary">
+          <ArrowRight aria-hidden="true" size={16} strokeWidth={2} />
+          <span>{pilot ? "Importar o piloto" : "Começar um projeto"}</span>
+        </NavLink>
       </div>
-      <ol className="flow-steps">
-        <li className="flow-step">
-          <span className="flow-step__icon" aria-hidden="true">
-            <Package size={20} strokeWidth={1.75} />
-          </span>
-          <span className="flow-step__n">1</span>
-          <strong>Importar</strong>
-          <span>Traga o pacote: vídeo, frames observados, blocos e falas automáticas.</span>
-        </li>
-        <li className="flow-step">
-          <span className="flow-step__icon" aria-hidden="true">
-            <Film size={20} strokeWidth={1.75} />
-          </span>
-          <span className="flow-step__n">2</span>
-          <strong>Revisar</strong>
-          <span>Assista, ajuste os limites dos blocos, corrija as falas e escolha os frames.</span>
-        </li>
-        <li className="flow-step">
-          <span className="flow-step__icon" aria-hidden="true">
-            <BadgeCheck size={20} strokeWidth={1.75} />
-          </span>
-          <span className="flow-step__n">3</span>
-          <strong>Aprovar e exportar</strong>
-          <span>Cada aprovação vale para a revisão exata. Exporte JSON, Markdown, SRT ou o pacote.</span>
-        </li>
-      </ol>
-    </section>
-  );
+    </div>
+  </section>;
 }
 
 function ProjectCards({ projects, runningByProject }: { projects: ProjectSummary[]; runningByProject: Map<string, JobView> }) {

@@ -6,6 +6,7 @@ import { GoTo } from "./components/GoTo";
 import { FlowAuthorizationBanner } from "./components/FlowAuthorizationBanner";
 import { useFlowStatus } from "./lib/useFlowStatus";
 import { FlowPage } from "./pages/FlowPage";
+import { ShowDestination } from "./components/ShowDestination";
 import { cx } from "./components/ui";
 import { usePendingTotal } from "./lib/pendingCount";
 import { useTheme, type ThemeChoice } from "./lib/theme";
@@ -142,6 +143,7 @@ function Shell() {
       <a className="skip-link" href="#conteudo">
         Pular para o conteúdo
       </a>
+      <ShowDestination />
       <GoTo projectId={route.page === "project" ? route.projectId : undefined} />
       <header className="topbar">
         <NavLink to={paths.projects} className="brand">
