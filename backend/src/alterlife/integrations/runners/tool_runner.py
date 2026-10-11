@@ -8,6 +8,9 @@ Uso: <python da ferramenta> -B -X utf8 tool_runner.py pedido.json resposta.json
 - ``call``: confere a assinatura, chama a função só com parâmetros reconhecidos e grava o resultado normalizado.
   Caminhos viram ``pathlib.Path`` quando a anotação do parâmetro pede ``Path`` (ex.: o ``destino: Path`` do vTower);
   sem anotação, seguem como texto. ``destino`` é o ARQUIVO final; ``pasta``/``output_dir`` são pastas.
+- ``capture_info`` (vTower com ``ydl_factory``): o mesmo download, pelo yt-dlp da ferramenta e com as opções dela, mas
+  por ``extract_info(url, download=True)``; os dados públicos do vídeo (título, autor/canal, data, link) voltam em
+  ``info``. Uma passada só pela rede.
 """
 
 from __future__ import annotations
@@ -83,8 +86,37 @@ ROLES = {
     "model": ("model", "modelo", "model_name", "model_size", "modelo_whisper"),
     "language": ("language", "idioma", "lang"),
     "word_timestamps": ("word_timestamps", "palavras", "words"),
+    # vTower: fábrica do yt-dlp (só usada com ``capture_info``, para trazer título, autor e data do vídeo).
+    "ydl_factory": ("ydl_factory",),
 }
 PATH_ROLES = ("audio", "dest_file", "dest_dir", "cookies")
+# Dados públicos do vídeo guardados na origem do movimento (nada de formatos, cabeçalhos ou cookies).
+INFO_KEYS = (
+    "id", "title", "uploader", "uploader_id", "uploader_url", "channel", "channel_url", "creator", "upload_date",
+    "timestamp", "webpage_url", "extractor_key", "duration", "width", "height",
+)  # fmt: skip
+
+
+def capturing_factory(store):
+    """``ydl_factory`` para o ``baixar`` da ferramenta: o yt-dlp DELA, com as opções que ela montou, guardando o info."""
+    import yt_dlp
+
+    @contextlib.contextmanager
+    def factory(opts):
+        with yt_dlp.YoutubeDL(opts) as ydl:
+
+            class Capture:
+                def download(self, urls):
+                    for url in urls:
+                        info = ydl.extract_info(url, download=True) or {}
+                        store.update(
+                            {k: info[k] for k in INFO_KEYS if isinstance(info.get(k), (str, int, float))}
+                        )
+                    return 0
+
+            yield Capture()
+
+    return factory
 
 
 def versions():
@@ -405,6 +437,9 @@ def main():
                     if role in PATH_ROLES and wants_path(info["annotations"].get(name)):
                         value = pathlib.Path(value)
                     kwargs[name] = value
+                captured = {}
+                if request.get("capture_info") and "ydl_factory" in roles:
+                    kwargs[roles["ydl_factory"]] = capturing_factory(captured)
                 response["argument_types"] = {name: type(value).__name__ for name, value in kwargs.items()}
                 if request.get("chdir"):
                     os.makedirs(request["chdir"], exist_ok=True)
@@ -414,6 +449,8 @@ def main():
                 response["call_seconds"] = time.time() - call_started
                 response["used_parameters"] = sorted(kwargs)
                 response["result"] = plain(result)
+                if captured:
+                    response["info"] = captured
                 response["ok"] = True
     except BaseException as exc:  # noqa: BLE001 - tudo volta como erro descrito
         response["error"] = {

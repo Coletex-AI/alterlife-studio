@@ -142,6 +142,7 @@ import type {
   InfluencerPostView,
   InfluencerProfileSaveBody,
   InfluencerProfileView,
+  MotionKind,
   MotionImportParams,
   MotionPatchBody,
   MotionView,
@@ -474,6 +475,11 @@ export const api = {
       contentType: "application/octet-stream",
     });
   },
+  /** Link público: o vTower baixa (com os cookies dele) e o vídeo entra como referência de terceiro. */
+  importInfluencerMotionLink: (projectId: string, body: { url: string; title: string; kind: MotionKind }) =>
+    request<MotionView>("POST", `/api/projects/${enc(projectId)}/influencer-motions/link`, body),
+  /** Corte 9:16 pelo centro: movimento novo, vertical; o original continua no banco. */
+  cropInfluencerMotionVertical: (motionId: string) => request<MotionView>("POST", `/api/influencer-motions/${enc(motionId)}/vertical`),
   updateInfluencerMotion: (motionId: string, body: MotionPatchBody) =>
     request<MotionView>("PATCH", `/api/influencer-motions/${enc(motionId)}`, body),
   influencerPosts: (projectId: string) => request<InfluencerPostView[]>("GET", `/api/projects/${enc(projectId)}/influencer-posts`),

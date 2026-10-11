@@ -9,6 +9,7 @@ import { useToast } from "../../components/feedback";
 import { Button, Section, cx } from "../../components/ui";
 import { formatSeconds, formatSecondsInput, parseTimeToUs } from "../../lib/time";
 import { RIGHTS_OPTIONS } from "./shared";
+import { CropVertical, MotionLinkImport } from "./MotionLink";
 
 const CHECKS: { key: keyof MotionChecks; label: string }[] = [
   { key: "full_body", label: "Corpo inteiro visível (cabeça aos pés)" },
@@ -67,8 +68,10 @@ export function MotionImport({ projectId, onImported }: { projectId: string; onI
   }
 
   return (
+    <>
+    <MotionLinkImport projectId={projectId} onImported={onImported} />
     <form className="influencer-import" onSubmit={(e) => void submit(e)} aria-labelledby={`${formId}-title`} data-testid="motion-import">
-      <h3 id={`${formId}-title`}>Importar movimento</h3>
+      <h3 id={`${formId}-title`}>Ou subir arquivo</h3>
       <div className="field-row">
         <label className="field">
           <span className="field__label">Vídeo (original até 180 s; Flow Omni corta em até 10 s, outros motores exigem 4–10 s)</span>
@@ -123,6 +126,7 @@ export function MotionImport({ projectId, onImported }: { projectId: string; onI
         </p>
       )}
     </form>
+    </>
   );
 }
 
@@ -313,6 +317,7 @@ export function MotionBank({ projectId, motions, reload }: { projectId: string; 
                       ))}
                     </ul>
                   )}
+                  <CropVertical motion={m} onCropped={() => reload()} />
                   {m.compat.warnings.length > 0 && (
                     <ul className="influencer-reasons influencer-reasons--warn" aria-label="Avisos">
                       {m.compat.warnings.map((w) => (

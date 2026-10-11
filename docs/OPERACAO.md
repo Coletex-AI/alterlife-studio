@@ -805,6 +805,14 @@ Nenhum resultado é aprovado ou publicado automaticamente. Uso no computador.
   direitos: **gravado por nós**, **licenciado** (com a licença), **referência de terceiro** (`third_party`) ou
   **só pesquisa** — este fica visível, mas **nunca vai para post/troca** (o banco também recusa).
   Referência de terceiro entra em post/troca sem aviso ou confirmação extra; registre link, autor e data em **Origem**.
+  **Colar link** (YouTube, TikTok, Instagram), acima de “Ou subir arquivo”, no banco e no passo 2 do Novo vídeo: o
+  backend chama `vtower.downloader.baixar` no Python do próprio vTower (subprocesso, como o link de projeto), **com os
+  cookies do vTower** — o estúdio não passa `cookiefile`, não lê nem copia o arquivo (o link de projeto continua sem
+  cookies). O vídeo entra como **referência de terceiro**, com link, autor/canal, data e título na Origem (lidos pelo
+  yt-dlp do vTower na mesma passada), e segue o caminho de sempre (original, SHA-256, trecho, miniatura, folha).
+  `POST /api/projects/{id}/influencer-motions/link`. Vídeo que não é 9:16 mostra **Cortar em 9:16 (centro)**: cria um
+  movimento novo, vertical, pelo FFmpeg (mesmo trecho; conferência visual de novo); o original fica no banco, intacto
+  (`POST /api/influencer-motions/{id}/vertical`).
   O estúdio guarda o original (SHA-256), faz o corte inicial de até 10 s, sem áudio até marcar *Manter o áudio*,
   a miniatura e a folha de quadros (2 por segundo) com FFmpeg. O corte escolhido pode ter 3–180 s; Flow o divide
   automaticamente em partes de até 10 s, enquanto simulado/Genjutsu exigem 4–10 s. Mede duração e

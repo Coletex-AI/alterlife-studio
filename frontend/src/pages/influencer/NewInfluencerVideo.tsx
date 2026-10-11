@@ -12,6 +12,7 @@ import { formatSeconds } from "../../lib/time";
 import { useResource } from "../../lib/useResource";
 import { NavLink, paths } from "../../navigation";
 import { MotionEditor, MotionImport, MotionUsable } from "./MotionBank";
+import { CropVertical } from "./MotionLink";
 import { LibraryImage } from "./shared";
 
 const STEPS = ["Quem", "Vídeo de movimento", "Motor e gerar"];
@@ -312,7 +313,8 @@ export function NewInfluencerVideo({ projectId, entityId, motionId }: { projectI
                 <div className="inf-fix" data-testid="video-motion-problems">
                   <Callout tone="warning" title={`“${picked.title}” ainda não pode virar vídeo`}>
                     <ul>{problems.map((p) => <li key={p}>{p}</li>)}</ul>
-                    <p>Ajuste aqui mesmo: trecho, conferência visual e direitos.</p>
+                    <p>Ajuste aqui mesmo: trecho, conferência visual e direitos{picked.compat.aspect_ok ? "" : "; vídeo deitado vira 9:16 pelo centro"}.</p>
+                    <CropVertical motion={picked} onCropped={async (made) => { await hub.reload(); setMotion(made.id); }} />
                   </Callout>
                   <MotionEditor key={`${picked.id}:${picked.revision}`} motion={picked} onSaved={() => void hub.reload()} />
                 </div>
