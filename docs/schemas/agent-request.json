@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "type": {
+      "default": "influencer_profile",
+      "enum": [
+        "influencer_profile",
+        "influencer_appearance"
+      ],
+      "title": "Type",
+      "type": "string"
+    },
+    "target_id": {
+      "minLength": 1,
+      "title": "Target Id",
+      "type": "string"
+    },
+    "instruction": {
+      "default": "",
+      "maxLength": 1000,
+      "title": "Instruction",
+      "type": "string"
+    },
+    "reference_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Reference Id"
+    }
+  },
+  "required": [
+    "target_id"
+  ],
+  "title": "RequestCreate",
+  "type": "object"
+}

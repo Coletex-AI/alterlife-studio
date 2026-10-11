@@ -37,6 +37,15 @@
   Sem prova visual no Edge; sem Flow/banco real, portas protegidas, `start.ps1`, merge ou push.
   Manifesto permanece .35; numeração na integração por Claude.
 
+## F2-43 — Ficha preenchida pelo agente — 11/10/2026 (entregue para revisão, não integrado)
+
+- Ramo `codex/ficha-automatica`, base `df705d0`; migração `0047_agent_requests` (banco v47).
+- Criador: só nome/ideia opcional; ficha: botão de preenchimento automático. Andamento e cancelamento visíveis,
+  atualização a cada 2 s; imagem aprovada no passo 2 abre pedido de aparência automaticamente.
+- MCP: listar, pegar e concluir pedido com rascunho posterior do alvo. Nenhuma aprovação automática nem modelo embutido.
+- Skill em `estudio/skills-dramatika/ficha-influencer-automatica/` (fora do repositório de código).
+- Verificação e prints desktop em dados temporários: `entrega-claude/frentes/codex-dev2/resultados/F2-43/`.
+
 ## INT8 — telas novas, Novo episódio, orçamento de fala, pacote de personagem e extensão .35 — 10/10/2026
 
 - `claude/integracao-1010f` sobre a INT7 (`9196429`): UX R2/R5 `08b625a`, R3/R4/R6 `77596e2`, R7 `de829ae`, F2-38 `2749f4b`

@@ -2,6 +2,7 @@
 import type { SwapConfig, SwapIntent, SwapOverview, SwapRequest } from "./swaps";
 import type { PendingDecisions } from "./caixa";
 import type { EpisodeTiming, TimingAverage } from "./timing";
+import type { AgentRequest } from "./agentRequests";
 import type {
   EstatisticasLaboratorio,
   EvidenciaDetalhe,
@@ -483,6 +484,10 @@ export const api = {
     request<DramaticProfileView>("POST", `/api/library/entities/${enc(entityId)}/dramatic-profile/decision`, body),
   // Influencer (F2-26, MVP1): ficha, banco de movimentos e rascunho de post. Nada é enviado nem posto em fila.
   influencers: (projectId: string) => request<InfluencerListView>("GET", `/api/projects/${enc(projectId)}/influencers`),
+  agentRequests: (targetId: string) => request<AgentRequest[]>("GET", `/api/agent-requests?target_id=${enc(targetId)}`),
+  createAgentRequest: (body: { target_id: string; type?: AgentRequest["type"]; instruction?: string; reference_id?: string }) =>
+    request<AgentRequest>("POST", "/api/agent-requests", body),
+  cancelAgentRequest: (requestId: string) => request<AgentRequest>("POST", `/api/agent-requests/${enc(requestId)}/cancel`),
   influencerProfile: (entityId: string) => request<InfluencerProfileView>("GET", `/api/library/entities/${enc(entityId)}/influencer`),
   saveInfluencerProfile: (entityId: string, body: InfluencerProfileSaveBody) =>
     request<InfluencerProfileView>("POST", `/api/library/entities/${enc(entityId)}/influencer`, body),

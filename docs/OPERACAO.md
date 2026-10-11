@@ -1145,20 +1145,27 @@ próximo passo; nenhum pré-requisito fica escondido.
 - **Criar influencer** (`#/influencers/criar`), sobre a Biblioteca, a ficha e as aprovações que já existem (nenhum
   cadastro paralelo). O passo atual sai do que está salvo: dá para sair (para a Fila do Flow) e voltar por **Completar a
   ficha**.
-  1. **Nome e conceito** — faixa adulta, persona, nicho, traço absurdo-marca e 3 bordões: cria o personagem na Biblioteca
-     (a descrição vira o “Quem é”) e a ficha em rascunho.
+  1. **Nome e conceito** — somente nome e ideia em uma linha (opcional). **Preencher automaticamente** cria o
+     personagem e um pedido ao agente, sem ficha vazia nem aprovação. Campos manuais ficam em **Preencher à mão
+     (opcional)**; não são pré-requisito para continuar.
   2. **Imagem do personagem** — **Escolher a imagem…** (sobe para a Biblioteca, em rascunho) **ou** gerar no Flow pela
      fila existente, **x1, uma imagem por vez**: **Aprovar a descrição** (o Flow gera pela descrição aprovada) →
      **Preparar no Flow (1 imagem)** monta o pacote → **Gerar no Flow** abre a Fila do Flow com o item marcado (criar não
      envia; só **Iniciar** envia). Volta “a conferir”: **Aprovar esta imagem**. Também vale **Importar a imagem gerada**.
+     Ao aprovar a imagem neste passo, abre automaticamente outro pedido para rosto, cabelo, barba, pele e corpo.
   3. **Ficha de 3 painéis** — pacote de 1 imagem com o **texto fixo** (`create a realistic character sheet of this person
      using 3 panels against a studio background: full-body front view with no head, full-body back view with the head
      visible, close-up shot of the face`), sem direção de arte, e a imagem aprovada anexada. As costas e o corpo ajudam a
      acertar roupa e silhueta. No pacote, o item tem `preset: "ficha_3_paineis"`; só sai com exatamente uma imagem
      aprovada do personagem e não conta como “imagem gerada” da aparência.
-  4. **Conferir e aprovar** — imagem e ficha lado a lado; marque **rosto**, **gênero** e **traço-marca** e descreva a
-     pessoa (rosto, cabelo, barba, pele, corpo). **Aprovar influencer** aprova o cadastro e a ficha gerada na Biblioteca,
-     grava a versão da ficha com a imagem principal e a ficha de 3 painéis (vista “corpo inteiro”) e aprova a ficha.
+  4. **Conferir e aprovar** — imagem e ficha lado a lado; marque **rosto**, **gênero** e **traço-marca** e confira a
+     proposta do agente (campos continuam editáveis). **Aprovar influencer** aprova o cadastro e a ficha gerada na
+     Biblioteca, grava a ficha com a imagem principal e a ficha de 3 painéis e aprova a ficha — só neste clique humano.
+- **Pedido ao agente (F2-43)** aparece no criador e na ficha: **aguardando**, **em andamento**, **ficha proposta,
+  confira e aprove**, ou **cancelado**. Pedidos ativos oferecem **Cancelar pedido**. A ficha também oferece
+  **Preencher automaticamente**; a tela consulta o andamento a cada 2 s e relê a proposta sem apagar edição manual.
+  O Estúdio não possui modelo próprio nem inicia Claude/Gemini: um agente conectado consulta o MCP e atende o pedido.
+  Sem agente atendendo, permanece aguardando. Responder nunca aprova; as exigências de aprovação continuam valendo.
 - **Novo vídeo** (`#/influencers/novo-video`): **1 Quem** (só influencer pronto; o incompleto mostra o que falta e
   **Completar a ficha**) · **2 Vídeo de movimento** (do banco ou **Subir vídeo**, que entra no banco com os direitos; o que
   impede aparece com o ajuste ali mesmo: trecho, conferência visual e direitos) · **3 Motor e gerar** (os motores vêm do
@@ -1169,8 +1176,8 @@ próximo passo; nenhum pré-requisito fica escondido.
   Depois, **Conferir**: vídeo de movimento, resultado e folha lado a lado; comentário obrigatório para **Aprovar** ou
   **Refazer**. **Agendar na Publicação** fica desligado com o porquê: a Publicação agenda hoje um MP4 por episódio.
 - **Jonny:** `python -m alterlife.influencer.importar jonny <imagem> [--projeto <id>] [--data-dir <pasta>]` cadastra o
-  personagem, a imagem de referência e a ficha **em rascunho** (nada aprovado; rodar de novo não duplica). Persona,
-  nicho, faixa adulta e bordões ficam para Coletex. Use `--data-dir` para ensaiar fora do banco configurado.
+  personagem, a imagem de referência e a ficha **em rascunho** (nada aprovado; rodar de novo não duplica).
+  Para completar persona, nicho, faixa adulta e bordões, use **Preencher automaticamente** na ficha.
 
 
 ### Editar um episódio pelo MCP (agente, F2-28)

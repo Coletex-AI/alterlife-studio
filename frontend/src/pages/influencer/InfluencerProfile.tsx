@@ -17,6 +17,7 @@ import { Button, Callout, cx } from "../../components/ui";
 import { formatDateTime } from "../../lib/time";
 import { NavLink, paths, useLeaveGuard } from "../../navigation";
 import { LibraryImage, ProfileBadge, VIEW_LABELS, who } from "./shared";
+import { AgentProfileRequest } from "./AgentProfileRequest";
 
 type TextKey = Exclude<keyof InfluencerFields, "catchphrases">;
 
@@ -180,6 +181,13 @@ export function InfluencerProfile({ projectId, entityId }: { projectId: string; 
         </h2>
         <ProfileBadge view={view} />
       </header>
+      <AgentProfileRequest entityId={entityId} onProposed={() => {
+        if (dirty) {
+          void api.influencerProfile(entityId).then(setView).catch((failure: unknown) => setError(errorMessage(failure)));
+        } else {
+          void load();
+        }
+      }} />
 
       {view.shown_needs_review && shown && (
         <div className="ws-refs__warning" role="alert" data-testid="influencer-profile-changes">

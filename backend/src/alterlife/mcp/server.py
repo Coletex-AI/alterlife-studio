@@ -88,6 +88,9 @@ Você pode ler projetos, storyboard, transcrição, sons anotados, biblioteca de
 tarefas, e pode PROPOR mudanças. Você não aprova nada: não há ferramenta para isso. Toda proposta vira rascunho
 que o usuário revisa na interface do estúdio.
 
+- Ao conectar, leia list_agent_requests (abertos primeiro). Pegue com claim_agent_request, leia a Biblioteca
+  e as imagens, proponha em rascunho e conclua com complete_agent_request (result_ref = "alvo:revisão").
+  Pedidos não são aprovações. Siga a skill ficha-influencer-automatica; nunca aprove.
 - Tempos são inteiros em microssegundos (µs).
 - Para descrever o visual de um bloco (observed_visual), primeiro veja frames do bloco com get_frame e informe
   os ids em frames_viewed. Não descreva imagem que você não recebeu.
@@ -1418,6 +1421,9 @@ def build_server(
 
     register_persona_tools(server, settings)
     register_timing(server, db, store)
+    from .agent_requests import register_agent_requests
+
+    register_agent_requests(server, db)
     close_tool_inputs(server)  # por último: fecha também as ferramentas do pacote de personagem
     return server
 
@@ -1468,6 +1474,9 @@ TOOL_NAMES = (
     "list_influencers",
     "get_influencer_profile",
     "propose_influencer_profile",
+    "list_agent_requests",
+    "claim_agent_request",
+    "complete_agent_request",
     "list_influencer_motions",
     "import_influencer_motion",
     "list_influencer_posts",

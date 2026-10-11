@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from ..agent_requests import RequestCreate
 from ..config import Settings
 from ..domain.authored import AuthoredScriptPropose
 from ..domain.dramatic_profile import ProfilePropose
@@ -24,6 +25,7 @@ def main() -> None:
     target.mkdir(parents=True, exist_ok=True)
     models = {
         "authored-script": AuthoredScriptPropose,
+        "agent-request": RequestCreate,
         "prompt-proposal": ProposalFileIn,
         "narrative-reading": NarrativeReadingDoc,
         "character-profile": ProfilePropose,
