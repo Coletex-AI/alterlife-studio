@@ -476,8 +476,9 @@ def test_script_de_apoio_usa_so_sintaxe_do_python_38_e_biblioteca_padrao() -> No
         for alias in node.names
     }
     assert "alterlife" not in imported
-    # torch e ctranslate2 só são importados se já estiverem instalados no ambiente da ferramenta (detecção de GPU).
-    assert imported <= set(sys.stdlib_module_names) | {"__future__", "torch", "ctranslate2"}
+    # torch e ctranslate2 só são importados se já estiverem instalados no ambiente da ferramenta (detecção de GPU);
+    # yt_dlp, o da própria ferramenta, só no ``capture_info`` (vídeo de movimento por link).
+    assert imported <= set(sys.stdlib_module_names) | {"__future__", "torch", "ctranslate2", "yt_dlp"}
 
 
 # ------------------------------------------------------------------ TVideo com o contrato REAL (revisão de 7509e66)

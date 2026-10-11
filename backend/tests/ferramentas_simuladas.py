@@ -120,7 +120,11 @@ def baixar(url: str, destino: Path, formato: str = FORMATO_PADRAO,
     if "lento" in url:
         time.sleep(30)
     produzido = destino.parent / (destino.stem + ".webm")
-    if FONTE:
+    if ydl_factory is not None:
+        # Como o real: o yt-dlp (aqui, o simulado da pasta da ferramenta) grava em outtmpl.
+        with ydl_factory(opts) as ydl:
+            ydl.download([url])
+    elif FONTE:
         shutil.copyfile(FONTE, produzido)
     else:
         produzido.write_bytes(b"conteudo-de-teste")
@@ -131,14 +135,53 @@ def baixar(url: str, destino: Path, formato: str = FORMATO_PADRAO,
 '''
 
 
+YT_DLP_FAKE = '''
+"""yt-dlp SIMULADO (pasta da ferramenta de teste): “baixa” copiando um vídeo local; extract_info devolve dados fixos."""
+import shutil
+
+FONTE = __FONTE__
+TITULO = __TITULO__
+
+
+class YoutubeDL:
+    def __init__(self, opts):
+        self.opts = opts
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def extract_info(self, url, download=True):
+        if download:
+            alvo = self.opts["outtmpl"].replace("%(ext)s", "webm")
+            if FONTE:
+                shutil.copyfile(FONTE, alvo)
+            else:
+                open(alvo, "wb").write(b"conteudo-de-teste")
+        return {"id": "abc123", "title": TITULO, "uploader": "Canal de Teste", "upload_date": "20261009",
+                "webpage_url": url, "formats": [{"url": "https://cdn.exemplo/segredo"}], "http_headers": {"Cookie": "x"}}
+
+    def download(self, urls):
+        for url in urls:
+            self.extract_info(url, download=True)
+        return 0
+'''
+
+
 def fake_vtower(root: Path, source: Path | None = None, title: str = "Vídeo de teste") -> Path:
-    """vTower SIMULADO com o contrato real (ver ``VTOWER_REAL_CONTRACT``); ``source`` é o vídeo "baixado"."""
+    """vTower SIMULADO com o contrato real (ver ``VTOWER_REAL_CONTRACT``); ``source`` é o vídeo "baixado". Traz também
+    um yt-dlp simulado na pasta (o ``ydl_factory`` do estúdio usa o yt-dlp da ferramenta)."""
     (root / "vtower").mkdir(parents=True, exist_ok=True)
     (root / "vtower" / "__init__.py").write_text("")
-    code = VTOWER_REAL_CONTRACT.replace("__FONTE__", repr(str(source)) if source else "None").replace(
-        "__TITULO__", repr(title)
-    )
+    (root / "yt_dlp").mkdir(parents=True, exist_ok=True)
+    fonte, titulo = repr(str(source)) if source else "None", repr(title)
+    code = VTOWER_REAL_CONTRACT.replace("__FONTE__", fonte).replace("__TITULO__", titulo)
     (root / "vtower" / "downloader.py").write_text(code, encoding="utf-8")
+    (root / "yt_dlp" / "__init__.py").write_text(
+        YT_DLP_FAKE.replace("__FONTE__", fonte).replace("__TITULO__", titulo), encoding="utf-8"
+    )
     return root
 
 

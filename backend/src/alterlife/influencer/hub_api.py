@@ -1,8 +1,8 @@
 """Rotas da área Influencers (T40). Autor vem da instância/cabeçalho, como nas rotas de troca."""
 
-from ..domain.influencer import InfluencerHub, InfluencerVideoCreate
+from ..domain.influencer import InfluencerHub, InfluencerVideoCreate, MotionLinkImport, MotionView
 from ..request_agent import current_agent
-from . import hub
+from . import hub, motion_link
 
 
 def register_influencer_hub_routes(app, settings, db, store):
@@ -22,3 +22,23 @@ def register_influencer_hub_routes(app, settings, db, store):
         agent = current_agent()
         actor, kind = (agent, "agent") if agent else (settings.reviewer_name, settings.reviewer_kind)
         return hub.create_video(db, store, settings, project_id, body, actor, kind)
+
+    @app.post(
+        "/api/projects/{project_id}/influencer-motions/link", tags=["influencer"], response_model=MotionView,
+        status_code=201, operation_id="import_influencer_motion_link",
+        summary="Vídeo de movimento por link: o vTower baixa (com os cookies dele); entra como referência de terceiro",
+    )  # fmt: skip
+    def import_influencer_motion_link(project_id: str, body: MotionLinkImport) -> MotionView:
+        return motion_link.import_from_link(
+            db, store, settings, project_id, body, current_agent() or settings.reviewer_name
+        )
+
+    @app.post(
+        "/api/influencer-motions/{motion_id}/vertical", tags=["influencer"], response_model=MotionView,
+        status_code=201, operation_id="crop_influencer_motion_vertical",
+        summary="Cortar em 9:16 pelo centro: cria um movimento novo, vertical; o original continua no banco",
+    )  # fmt: skip
+    def crop_influencer_motion_vertical(motion_id: str) -> MotionView:
+        return motion_link.vertical_copy(
+            db, store, settings, motion_id, current_agent() or settings.reviewer_name
+        )

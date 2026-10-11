@@ -597,3 +597,13 @@
 .inf-page .influencer-motion__info {
   justify-items: start;
 }
+/* Vídeo de movimento por link e corte 9:16 (T40-R1). */
+.influencer-import--link {
+  margin-bottom: var(--space-3);
+}
+.influencer-crop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}

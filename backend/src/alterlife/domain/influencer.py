@@ -503,3 +503,13 @@ class InfluencerVideoCreate(BaseModel):
     duration: Literal[5, 10] = 5
     resolution: Literal["480p", "720p"] = "480p"
     keep_audio: bool = False
+
+
+class MotionLinkImport(BaseModel):
+    """Vídeo de movimento por link público (YouTube, TikTok, Instagram…): o vTower baixa; entra como referência de
+    terceiro, com link, autor/canal e data na origem."""
+
+    model_config = ConfigDict(extra="forbid")
+    url: str = Field(min_length=8, max_length=2000)
+    title: str = Field(default="", max_length=120, description="Vazio = o título do vídeo.")
+    kind: MotionKind = "danca"

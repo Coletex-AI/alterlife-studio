@@ -44,6 +44,9 @@ EMPTY_COOKIES = (
     "# AlterLife Studio: arquivo vazio de propósito. Nenhum cookie guardado é enviado ao baixar.\n"
 )
 NO_COOKIES_TEXT = "nenhum: o estúdio passou um arquivo de cookies vazio (cookiefile); o arquivo padrão do vTower não é usado"
+VTOWER_COOKIES_TEXT = (
+    "os do próprio vTower (o estúdio não passou cookiefile, não leu nem copiou o arquivo dele)"
+)
 FOLDER_NAMES = {"vtower": ("vtower", "vTower", "VTower"), "tvideo": ("Tvideo", "TVideo", "tvideo")}
 
 _BLOCKED = re.compile(
@@ -703,33 +706,51 @@ def _metadata(value: Any) -> dict[str, Any]:
 def run_vtower_download(
     settings: Settings, url: str, destination: Path, *, cancel: Callable[[], bool] | None = None
 ) -> DownloadResult:
-    """Baixa um link público pelo vTower para ``destination``. Login, bloqueio e rede viram mensagens claras."""
-    location, module, function = _require(settings, "vtower")
-    destination.mkdir(parents=True, exist_ok=True)
-    before = {p.name for p in destination.iterdir()}
-    started = time.time()
+    """Baixa um link público pelo vTower para ``destination``, SEM cookies (projeto novo a partir de link)."""
     with tempfile.TemporaryDirectory(prefix="alterlife-sem-cookies-") as private:
         # Contrato real: ``destino: Path`` = arquivo final; ``cookiefile`` explícito (vazio) desliga o arquivo padrão.
         no_cookies = Path(private) / "sem-cookies.txt"
         no_cookies.write_text(EMPTY_COOKIES, encoding="utf-8")
-        response = _run_runner(
-            location,
-            {
-                "action": "call",
-                "module": module,
-                "function": function,
-                "needed": ["url", ["dest_file", "dest_dir"], "cookies"],
-                "values": {
-                    "url": url,
-                    "dest_file": str(destination / DOWNLOAD_FILE_NAME),
-                    "dest_dir": str(destination),
-                    "cookies": str(no_cookies),
-                },
-                "chdir": str(destination),
-            },
-            timeout_s=settings.download_timeout_s,
-            cancel=cancel,
-        )
+        return _vtower_call(settings, url, destination, cookies=no_cookies, cancel=cancel)
+
+
+def run_vtower_motion_download(
+    settings: Settings, url: str, destination: Path, *, cancel: Callable[[], bool] | None = None
+) -> DownloadResult:
+    """Vídeo de movimento de terceiro (decisão de Coletex, 10/10/2026): o vTower baixa como baixa sozinho, com o
+    arquivo de cookies DELE (o estúdio não passa ``cookiefile``, não lê nem copia o arquivo). Traz título, autor/canal e
+    data pelo ``ydl_factory`` do vTower, na mesma passada pela rede."""
+    return _vtower_call(settings, url, destination, cookies=None, cancel=cancel)
+
+
+def _vtower_call(
+    settings: Settings,
+    url: str,
+    destination: Path,
+    *,
+    cookies: Path | None,
+    cancel: Callable[[], bool] | None,
+) -> DownloadResult:
+    """Login, bloqueio e rede viram mensagens claras. ``cookies`` None = os do próprio vTower (não lidos aqui)."""
+    location, module, function = _require(settings, "vtower")
+    destination.mkdir(parents=True, exist_ok=True)
+    before = {p.name for p in destination.iterdir()}
+    started = time.time()
+    values: dict[str, Any] = {
+        "url": url,
+        "dest_file": str(destination / DOWNLOAD_FILE_NAME),
+        "dest_dir": str(destination),
+    }
+    needed: list[Any] = ["url", ["dest_file", "dest_dir"]]
+    if cookies is not None:
+        values["cookies"], needed = str(cookies), [*needed, "cookies"]
+    response = _run_runner(
+        location,
+        {"action": "call", "module": module, "function": function, "needed": needed, "values": values,
+         "chdir": str(destination), "capture_info": cookies is None},
+        timeout_s=settings.download_timeout_s,
+        cancel=cancel,
+    )  # fmt: skip
     _signature_problem("vtower", response, module, function)
     if not response.get("ok"):
         error = response.get("error") or {}
@@ -737,8 +758,14 @@ def run_vtower_download(
         detail = (error.get("message") or "").strip()[:600]
         if _BLOCKED.search(text):
             raise ToolFailed(
-                "A plataforma pede login, cookies ou recusou o acesso a este link. O estúdio não contorna isso nem "
-                f"usa cookies: baixe o vídeo por conta própria e importe o arquivo. Detalhe: {detail}",
+                (
+                    "A plataforma pede login, cookies ou recusou o acesso a este link. O estúdio não contorna isso nem "
+                    "usa cookies: baixe o vídeo por conta própria e importe o arquivo."
+                    if cookies is not None
+                    else "A plataforma pediu login ou recusou o acesso mesmo com os cookies do vTower: atualize os "
+                    "cookies no vTower ou baixe o vídeo e suba o arquivo."
+                )
+                + f" Detalhe: {detail}",
                 code="download_blocked",
                 tool="vtower",
             )
@@ -779,7 +806,7 @@ def run_vtower_download(
         )
     return DownloadResult(
         path=path,
-        metadata=_metadata(result),
+        metadata={**_metadata(result), **(response.get("info") or {})},
         tool={
             "tool": "vTower",
             "module": module,
@@ -788,7 +815,7 @@ def run_vtower_download(
             "versions": response.get("versions") or {},
             "used_parameters": response.get("used_parameters") or [],
             "argument_types": response.get("argument_types") or {},
-            "cookies": NO_COOKIES_TEXT,
+            "cookies": NO_COOKIES_TEXT if cookies is not None else VTOWER_COOKIES_TEXT,
         },
         elapsed_s=time.time() - started,
     )
