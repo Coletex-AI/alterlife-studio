@@ -1,5 +1,24 @@
 # STATUS — AlterLife Studio
 
+## INT13 — Cinco entregas e três ajustes, sem aplicação — 11/10/2026
+
+- Base INT12 `7322302` (v50); ramo `claude/integracao-1110e`, worktree `worktrees/integracao-1110e`.
+- Merges `--no-ff`, em ordem: V05 `8f5404d`, M02 `befe1f5`, P56 `5722c14`, P36/P45 `c38a442`.
+  A 0050 trazida pela V05 é idêntica byte a byte à da main.
+- Migrações renumeradas: P56 `0048_video_review` → **0052**; P36/P45 `0050_agent_delegations` → **0053**;
+  F02 `0051_candidatos_fenaky` → **0054**. Com a 0051 de vozes, banco final **v54**.
+- M02: a importação Fenaky prefere o original de `videos/originais/` conferido pelo SHA-256 do
+  `manifesto-originais.json` e cai para `videos/playback/` só sem ele (resultado traz `playback`). O aviso de baixa
+  resolução mostra a resolução real do vídeo (ex.: `600×338 px`).
+- Personagens novos aceitam origem `fenaky` (patch F02). Os 42 pacotes `free-*` (59–100), que traziam os atributos
+  padrão do Zico, ficaram com atributos “não informado”; valores anteriores registrados no relatório INT13.
+- Atendente: a junção perdeu `video_review` no filtro de pedidos elegíveis; restaurado.
+- Pendente da coordenação: M01 grava escolhas de montagem pelo MCP como agente sem delegação, enquanto P36/P45
+  recusa o mesmo pela REST; 10 testes de P36/P45 já falham no próprio ramo (`c38a442`). Detalhes em
+  `entrega-claude/frentes/claude-omp4/resultados/INT13/RELATORIO-INT13.md`.
+- Entregue somente no ramo/kit `pesquisa/integracao-1110e/`; Claude revisa e aplica. Sem banco real, 8742/8799,
+  start.ps1, Flow, geração, gasto, aplicação na main ou push.
+
 ## INT12 — Cinco entregas e duas correções, sem aplicação — 11/10/2026
 
 - Base INT11 `4219234` (v49); ramo `claude/integracao-1110d`, worktree `worktrees/integracao-1110d`.

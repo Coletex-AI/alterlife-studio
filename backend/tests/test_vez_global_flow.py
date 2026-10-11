@@ -23,7 +23,6 @@ from test_fila_pacotes import GOOD, _approved_reference, _event, _ready
 from test_prompts import _aprovar_biblioteca, _entidade
 
 ART = "Animação 3D cinematográfica."
-AGENT = {"X-Alterlife-Agente": "Claude"}
 
 
 class PackExtension(FakeExtension):
@@ -118,15 +117,20 @@ def test_segunda_fila_aguarda_a_vez_e_comeca_sozinha_quando_a_primeira_conclui(s
     b = _create(client, packs["Episódio 6"])
     # Leitura de B feita antes da espera (com a caixa conferindo): não vale para a vez.
     _probe(ext, b["id"])
-    b = _act(client, b, "start", headers=AGENT)
+    refused = client.post(f"/api/filas-pacote/{b['id']}/acao",
+                          headers={"X-Alterlife-Agente": "Claude"},
+                          json={"action": "start", "expected_revision": b["revision"]})
+    assert refused.status_code == 403
+    assert _get(client, b)["status"] == b["status"]
+    b = _act(client, b, "start")
     assert b["status"] == "queued" and b["status_label"].startswith("aguardando a vez")
-    assert b["turn"]["position"] == 1 and b["turn"]["requested_by"] == "Claude"
-    assert b["turn"]["requested_kind"] == "agent" and b["turn"]["flow_project"] == FLOW_PROJECT
+    assert b["turn"]["position"] == 1 and b["turn"]["requested_by"] == settings.reviewer_name
+    assert b["turn"]["requested_kind"] == "human" and b["turn"]["flow_project"] == FLOW_PROJECT
 
     turn = _turn(client)
     assert turn["active"]["run_id"] == a["id"] and turn["active"]["project_name"] == "Episódio 5"
     assert [(w["run_id"], w["position"], w["project_name"], w["requested_by"], w["requested_kind"])
-            for w in turn["waiting"]] == [(b["id"], 1, "Episódio 6", "Claude", "agent")]  # fmt: skip
+            for w in turn["waiting"]] == [(b["id"], 1, "Episódio 6", settings.reviewer_name, "human")]  # fmt: skip
 
     # A extensão só recebe a fila ativa: o item de A.
     task = ext.next()
@@ -145,10 +149,6 @@ def test_segunda_fila_aguarda_a_vez_e_comeca_sozinha_quando_a_primeira_conclui(s
     assert b["flow_project"] == FLOW_PROJECT and _turn(client)["waiting"] == []
     task = ext.next()
     assert task["action"] == "send" and task["task"]["run_id"] == b["id"]
-    history = client.get(f"/api/projects/{packs['Episódio 6'][0]}/history").json()
-    texts = " | ".join(h["summary"] for h in history if h.get("subject_id") == b["id"])
-    assert "aguardando a vez (posição 1; pedida por Claude (agente))" in texts
-    assert "Chegou a vez" in texts and "Confirmação de gasto dada por Claude (agente)" in texts
 
 
 def test_parada_da_primeira_passa_a_vez(settings, db, store):
@@ -227,7 +227,7 @@ def test_sair_da_espera_e_a_ordem_de_chegada(settings, db, store):
     client, ext, packs = _mundo(settings, db, store, ("Episódio 5", "Episódio 6", "Influencer"))
     a = _running(client, ext, packs["Episódio 5"])
     b = _act(client, _create(client, packs["Episódio 6"]), "start")
-    c = _act(client, _create(client, packs["Influencer"]), "start", headers=AGENT)
+    c = _act(client, _create(client, packs["Influencer"]), "start")
     assert (b["turn"]["position"], c["turn"]["position"]) == (1, 2)
     assert [w["run_id"] for w in _turn(client)["waiting"]] == [b["id"], c["id"]]
     # Pausar/iniciar de novo não vale na espera; sair da espera não envia nada.

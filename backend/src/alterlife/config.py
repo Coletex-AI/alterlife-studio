@@ -20,6 +20,8 @@ LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
 # Pasta das inspeções do Flow de quem já usava o estúdio antes de ela ir para os dados (a instalação de Coletex).
 # Só é usada se já existir: uma instalação nova grava em data_dir/inspecao-flow e nada cria ao lado do repositório.
 BESIDE_REPO_INSPECTION_DIR = REPO_ROOT.parent / "pesquisa" / "inspecao-flow"
+# Conjunto Fenaky de vídeos de referência (originais em alta, playback e receitas), baixado ao lado do repositório.
+BESIDE_REPO_FENAKY_DIR = REPO_ROOT.parent / "producao" / "referencias-fenaky"
 
 
 def default_tool_search_dirs() -> tuple[Path, ...]:
@@ -83,6 +85,21 @@ class Settings:
     workspace_root_override: Path | None = None
     # Pastas de onde um agente pode importar movimentos do Influencer pelo MCP (caminho local). Vazio = nenhuma.
     motion_roots: tuple[Path, ...] = ()
+    # Biblioteca de vozes (V05): porta do serviço local de voz (só 127.0.0.1) e a pasta das vozes do ELTON-VOICE
+    # (só lida: o estúdio copia os WAVs). None = ~/Downloads/ELTON-VOICE-WINDOWS/ELTON-VOICE/vozes.
+    voice_engine_port: int = 8793
+    elton_voices_dir: Path | None = None
+    # Pasta do conjunto Fenaky (recipes.json + videos/originais ou videos/playback). None = nenhuma (testes).
+    fenaky_dir: Path | None = None
+
+    @property
+    def voices_dir(self) -> Path:
+        return self.data_dir / "vozes"
+
+    @property
+    def voice_engine_dir(self) -> Path:
+        return self.data_dir / "motores" / "voz"
+
     @property
     def inspection_dir(self) -> Path:
         return self.inspection_dir_override or self.data_dir / "inspecao-flow"
@@ -227,6 +244,8 @@ def load_settings(env: Mapping[str, str] | None = None, config_file: Path | None
     ws_toml = data.get("workspace", {}).get("raiz") or data.get("workspace_root")
     ws_text = ws_env or ws_toml
     ws_override = _resolve(str(ws_text), REPO_ROOT) if ws_text else None
+    voices = data.get("vozes", {})
+    elton_text = env.get("ALTERLIFE_ELTON_VOICES_DIR") or voices.get("pasta_elton")
     settings = Settings(
         data_dir=data_dir,
         import_roots=import_roots,
@@ -262,5 +281,9 @@ def load_settings(env: Mapping[str, str] | None = None, config_file: Path | None
         laboratory_db_override=lab_db_override,
         workspace_root_override=ws_override,
         motion_roots=tuple(_resolve(text, REPO_ROOT) for text in motion_texts),
+        voice_engine_port=int(env.get("ALTERLIFE_VOICE_ENGINE_PORT") or voices.get("porta_motor") or 8793),
+        elton_voices_dir=_resolve(elton_text, REPO_ROOT) if elton_text else None,
+        fenaky_dir=_resolve(env.get("ALTERLIFE_FENAKY_DIR") or imports.get("fenaky") or str(BESIDE_REPO_FENAKY_DIR),
+                            REPO_ROOT),  # fmt: skip
     )
     return settings

@@ -607,3 +607,199 @@
   align-items: center;
   gap: var(--space-2);
 }
+/* Galeria de vídeos de referência (M02): capa → prévia muda no hover → prévia grande com a receita. */
+.ref-gallery {
+  display: grid;
+  gap: var(--space-3);
+}
+.ref-fenaky {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.ref-filters {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) auto;
+  align-items: end;
+  gap: var(--space-3);
+}
+.ref-filters .field {
+  min-width: 0;
+}
+.ref-filters__count {
+  align-self: center;
+}
+.ref-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ref-tile {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-1);
+  overflow: hidden;
+  transition: border-color 120ms ease-out;
+}
+.ref-tile:hover {
+  border-color: var(--border-strong);
+}
+.ref-tile.is-chosen {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.ref-tile__main {
+  display: grid;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.ref-tile__media {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 9 / 16;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+.ref-tile__media img,
+.ref-tile__media video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.ref-tile__chosen {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--bg);
+  font-size: 12px;
+  font-weight: 650;
+}
+.ref-tile__text {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+  padding: var(--space-2);
+  min-width: 0;
+}
+.ref-tile__text strong {
+  overflow-wrap: anywhere;
+}
+.ref-lowres {
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 1.3;
+}
+.ref-dialog {
+  position: fixed;
+  inset: 0;
+  /* Acima da barra “Ir para…” (z-index 60), como o modal do Laboratório. */
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  padding: var(--space-4);
+  background: rgba(0, 0, 0, 0.6);
+}
+.ref-dialog__box {
+  display: grid;
+  gap: var(--space-3);
+  width: min(980px, 100%);
+  max-height: calc(100vh - 2 * var(--space-4));
+  overflow: auto;
+  padding: var(--space-4);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface-1);
+}
+.ref-dialog__box:focus {
+  outline: none;
+}
+.ref-dialog__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.ref-dialog__head h3 {
+  margin: 0;
+}
+.ref-dialog__body {
+  display: grid;
+  grid-template-columns: minmax(0, 360px) minmax(0, 1fr);
+  gap: var(--space-4);
+  align-items: start;
+}
+.ref-dialog__video {
+  position: sticky;
+  top: 0;
+  width: 100%;
+  max-height: 70vh;
+  border-radius: var(--radius-sm);
+  background: #000;
+}
+.ref-dialog__info {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.ref-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin: 0;
+}
+.ref-recipe {
+  display: grid;
+  gap: var(--space-2);
+  width: 100%;
+  padding: var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+.ref-recipe h4,
+.ref-recipe h5 {
+  margin: 0;
+}
+.ref-recipe dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 4px var(--space-3);
+  margin: 0;
+}
+.ref-recipe dt {
+  color: var(--text-muted);
+}
+.ref-recipe dd {
+  margin: 0;
+}
+.ref-recipe__prompt {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.ref-more > summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.ref-more[open] > summary {
+  margin-bottom: var(--space-3);
+}

@@ -1,4 +1,4 @@
-import { ChevronDown, FlaskConical, FolderOpen, Inbox, Library, Link2, Megaphone, Monitor, Moon, Plus, Settings, Sparkles, Sun, UserRound, type LucideIcon } from "lucide-react";
+import { AudioLines, ChevronDown, FlaskConical, FolderOpen, Inbox, Library, Link2, Megaphone, Monitor, Moon, Plus, Settings, Sparkles, Sun, UserRound, type LucideIcon } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ConfirmProvider, ToastProvider } from "./components/feedback";
 import { FlowStatusIndicator } from "./components/FlowStatus";
@@ -33,6 +33,7 @@ import { InfluencersHome } from "./pages/influencer/InfluencersHome";
 import { CreateInfluencer } from "./pages/influencer/CreateInfluencer";
 import { NewInfluencerVideo } from "./pages/influencer/NewInfluencerVideo";
 import { ProjectDirectory } from "./pages/ProjectDirectory";
+import { VoicesPage } from "./pages/voices/VoicesPage";
 import { NewEpisode } from "./pages/newProject/NewEpisode";
 import { NavigationProvider, NavLink, parseHash, paths, useNavigation, type Route } from "./navigation";
 
@@ -131,6 +132,7 @@ function Shell() {
       candidates: "Personagens novos",
       project: "Estúdio",
       library: "Biblioteca",
+      voices: "Vozes",
       episode: "Novo episódio de série",
     };
     const areas = { estudio: "Estúdio", esteira: "Progresso por cena", roteiro: "Roteiro", cena: "Cena", historia: "História", biblioteca: "Biblioteca", prompts: "Prompts", analise: "Análise", producao: "Produção", fila: "Fila do Flow", influencer: "Influencer", publicacao: "Publicação" } as const;
@@ -178,6 +180,10 @@ function Shell() {
           <NavLink to={paths.candidates} className="topnav__link" current={route.page === "candidates"}>
             <Sparkles aria-hidden="true" size={16} strokeWidth={2} />
             Personagens novos
+          </NavLink>
+          <NavLink to={paths.voices} className="topnav__link" current={route.page === "voices"}>
+            <AudioLines aria-hidden="true" size={16} strokeWidth={2} />
+            Vozes
           </NavLink>
           <NavLink to={paths.inbox} className="topnav__link" current={route.page === "inbox"}>
             <Inbox aria-hidden="true" size={16} strokeWidth={2} />
@@ -296,6 +302,8 @@ function Shell() {
           <CandidatesPage />
         ) : route.page === "library" ? (
           <ProjectDirectory key={route.page} destination={route.page} />
+        ) : route.page === "voices" ? (
+          <VoicesPage />
         ) : route.page === "episode" ? (
           <div className="page page--narrow"><h1>Novo episódio de série</h1><NewEpisode initialOpen onCancel={() => void navigate(paths.series)} /></div>
         ) : (

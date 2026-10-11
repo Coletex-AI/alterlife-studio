@@ -1,7 +1,7 @@
-// Personagens novos (G01): candidato do Colab ou do Gemini, como o servidor devolve (GET /api/candidatos).
+// Personagens novos (G01): candidato do Colab, Gemini ou Fenaky, como o servidor devolve (GET /api/candidatos).
 export type CandidateState = "pending" | "variation" | "approved" | "rejected";
 export type CandidateKind = "character" | "setting" | "prop";
-export type CandidateOrigin = "colab" | "gemini" | "gemini-web";
+export type CandidateOrigin = "colab" | "gemini" | "fenaky" | "gemini-web";
 
 /** X01: lote “Gerar ficha pelo Gemini” (8 vistas, uma por vez pela extensão no gemini.google.com). */
 export type GeminiSheetState = "queued" | "done" | "failed" | "cancelled";

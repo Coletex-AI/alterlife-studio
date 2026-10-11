@@ -1,7 +1,7 @@
 // Área Influencers (T40): lista no topo, “Novo vídeo” em 3 passos e o criador guiado. Todo botão desligado diz o
 // porquê; nenhum pré-requisito escondido; os motores vêm do backend; o pago não envia sem a confirmação de gasto.
 import { screen, waitFor, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
+import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../src/api/client";
 import type { SwapOverview, SwapQuote, SwapRequest } from "../src/api/swaps";
@@ -84,7 +84,16 @@ const bridge = (online: boolean): BridgeStatus => ({
 const FLOW_ENGINES = engines([{ id: "simulado", enabled: true, paid: false }, { id: "flow_omni", enabled: true, paid: true }]);
 const currentStage = () => screen.getByTestId("video-track").querySelector('[aria-current="step"]');
 
-beforeEach(() => vi.restoreAllMocks());
+beforeEach(() => {
+  vi.restoreAllMocks();
+  vi.spyOn(api, "influencerMotionReferences").mockResolvedValue([]);
+});
+
+/** Galeria do passo 2: o clique abre a prévia; “Usar este vídeo” escolhe. */
+async function useMotion(user: UserEvent, title: RegExp) {
+  await user.click(await screen.findByRole("button", { name: title }));
+  await user.click(within(screen.getByTestId("ref-preview")).getByTestId("ref-use"));
+}
 
 describe("endereços", () => {
   it("as rotas novas abrem com o que veio no endereço; a aba antiga do projeto continua no mesmo endereço", () => {
@@ -122,7 +131,7 @@ describe("Novo vídeo em 3 passos", () => {
     expect(screen.getByTestId("video-next-1")).toBeDisabled();
     await user.click(within(who).getByRole("button", { name: /Jonny/ }));
     await user.click(screen.getByTestId("video-next-1"));
-    await user.click(await screen.findByRole("button", { name: /Dança dos ombros/ }));
+    await useMotion(user, /Dança dos ombros/);
     await user.click(screen.getByTestId("video-next-2"));
     return user;
   }
@@ -132,10 +141,48 @@ describe("Novo vídeo em 3 passos", () => {
       compat: { ...motion().compat, usable: false, blockers: ["Só pesquisa: nunca vai para um post."] } })] })); // prettier-ignore
     renderApp(<NewInfluencerVideo projectId={P} entityId={J} />);
     const user = userEvent.setup();
-    await user.click(await screen.findByRole("button", { name: /Dança dos ombros/ }));
+    await useMotion(user, /Dança dos ombros/);
     expect(screen.getByTestId("video-next-2")).toBeDisabled();
     expect(screen.getByTestId("video-motion-problems")).toHaveTextContent("“Só pesquisa” nunca vira vídeo");
     expect(screen.getByTestId("motion-editor")).toBeInTheDocument();
+  });
+
+  it("galeria: filtra por pessoas e formato; a prévia mostra duração, formato, origem, receita e o aviso com a resolução real", async () => {
+    const fenaky = motion({ id: "m-2", title: "Troca de look", width: 360, height: 640, duration_us: 15_000_000, rights: "licensed",
+      rights_label: "licenciado", origin: "Fenaky · 001-0", rights_note: "Fenaky, autorização de reuso do criador relatada por Coletex em 11/10/2026" }); // prettier-ignore
+    const wide = motion({ id: "m-3", title: "Corrida", compat: { ...motion().compat, aspect_label: "16:9", aspect_ok: false } });
+    vi.spyOn(api, "influencerHub").mockResolvedValue(hubOf({ motions: [motion(), fenaky, wide] }));
+    vi.spyOn(api, "influencerMotionReferences").mockResolvedValue([{
+      motion_id: "m-2", source: "fenaky", keys: ["fenaky:001-0"], page_url: null, author: null,
+      recipes: [{ titulo: "Troca de look com o ventilador", categoria: "moda-transicao", formato: "9:16", pessoas_min: 2, pessoas_max: 2,
+        papeis: [{ papel: "Personagem principal", acao: "deitado no tapete" }], prompt_visivel: "Vista de cima: @Imagem1 deitado" }],
+    }]); // prettier-ignore
+    renderApp(<NewInfluencerVideo projectId={P} entityId={J} />);
+    const user = userEvent.setup();
+    const grid = await screen.findByTestId("ref-grid");
+    await waitFor(() => expect(within(grid).getByText(/Moda e transição/)).toBeInTheDocument());
+    expect(within(grid).getByText("360×640 px: referência de movimento e ideia, não material final.")).toBeInTheDocument();
+    expect(within(grid).getAllByText(/referência de movimento e ideia/)).toHaveLength(1);
+    await user.selectOptions(screen.getByTestId("ref-filter-people"), "2");
+    expect(within(grid).getAllByRole("listitem")).toHaveLength(1);
+    await user.selectOptions(screen.getByTestId("ref-filter-people"), "");
+    await user.selectOptions(screen.getByTestId("ref-filter-format"), "16:9");
+    expect(within(grid).getByRole("button", { name: /Corrida/ })).toBeInTheDocument();
+    expect(within(grid).getAllByRole("listitem")).toHaveLength(1);
+    await user.selectOptions(screen.getByTestId("ref-filter-format"), "");
+    await user.click(within(grid).getByRole("button", { name: /Troca de look/ }));
+    const preview = screen.getByTestId("ref-preview");
+    expect(preview).toHaveTextContent("Duração 15,0 s");
+    expect(preview).toHaveTextContent("Formato 9:16 (360×640)");
+    expect(within(preview).getByTestId("ref-origin")).toHaveTextContent("Fenaky · 001-0 · licenciado: Fenaky, autorização de reuso");
+    const recipe = within(preview).getByTestId("ref-recipe");
+    expect(recipe).toHaveTextContent("Troca de look com o ventilador");
+    expect(recipe).toHaveTextContent("Personagem principaldeitado no tapete");
+    expect(recipe).toHaveTextContent("Vista de cima: @Imagem1 deitado");
+    await user.click(within(preview).getByTestId("ref-use"));
+    expect(screen.queryByTestId("ref-preview")).not.toBeInTheDocument();
+    expect(within(grid).getByRole("button", { name: /Troca de look/ }).closest("li")).toHaveClass("is-chosen");
+    expect(screen.getByTestId("video-next-2")).toBeEnabled();
   });
 
   it("motores vêm do backend (um novo aparece sozinho); desligado e trecho fora da faixa dizem o porquê; grátis gera e envia", async () => {

@@ -837,10 +837,13 @@ volta o que você gerou. A fila automática de imagens pela extensão está na s
      pessoas…, cenário vazio.”). No texto da CENA (quadro, imagem e vídeo) essas orações saem da Identidade do cenário
      (no roteiro gerado e, para roteiros antigos, no pacote, com a transformação listada); na imagem do item da
      Biblioteca elas continuam. Se sobrar alguma, a conferência dá `identidade:cenario-vazio` = `diverge`.
-7. **Rotina por cena** (`python -m alterlife.routine`, instância de agente 8799). Em Elementos, numa cena sem escolha
+7. **Rotina por cena** (`python -m alterlife.routine`). Em Elementos, numa cena sem escolha
    das imagens do vídeo, com o roteiro aprovado e escolha padrão disponível, aplica a escolha padrão (modelo da tarefa)
-   e aprova só essa revisão, como agente, pelo conjunto; nunca troca uma escolha existente. A fila só é criada com a
-   conferência acima em `ok` e com as linhas pedidas em `--linha` presentes no texto exato; senão, exceção com os itens
+   e aprova só essa revisão por `autonomia/decidir`, com delegação válida de `prompt_cena` para o agente identificado;
+   sem delegação, fica em rascunho para revisão humana. Nunca troca uma escolha existente.
+   Agente não confirma início/reenvio com gasto; essa decisão permanece humana.
+   A fila só é criada com a conferência acima em `ok` e as linhas de `--linha` presentes no texto exato;
+   senão, exceção com os itens
    `falta`/`diverge`. Cena que ainda espera o Quadro A: a rotina monta o pacote do quadro pela Esteira, se faltar
    (nada é gerado), e o confere pela mesma conferência antes da fila do quadro — `conferencia_quadro_divergente` ou,
    conferido, `quadro_a_pendente` (a rotina não cria a fila do quadro).
@@ -855,12 +858,12 @@ volta o que você gerou. A fila automática de imagens pela extensão está na s
    - **Trava no envio:** item de vídeo cujo quadro anexado não está aprovado **agora** (rejeitado, substituído, de
      volta à revisão ou outro aprovado depois) não vai ao Flow: a fila não é criada, não inicia nem retoma, e o item é
      bloqueado antes do envio — código `start_frame_not_approved` (no item da fila: `blocked_code`). Nada é enviado.
-   - **Trava na reaprovação:** resultado rejeitado só volta a ser aprovado pelo **próprio autor** da rejeição ou por
-     uma **pessoa, com nota** (`rejection_override_note_required` sem nota). Outro agente é recusado
-     (`rejection_locked`). Na instância de agente (8799), revisor e operador têm o mesmo nome: cada pedido diz qual
-     agente é pelo cabeçalho **`X-Alterlife-Agente`** (ex.: `Claude`, `GeminiOMP`), gravado na decisão e no histórico;
-     sem o cabeçalho, o pedido é de **agente não identificado** e também não desfaz rejeição de outro. A rotina envia o
-     agente com `--agente` (ou `ALTERLIFE_AGENTE`).
+   - **Reaprovação de identidade:** decisões novas de imagem/resultado são humanas; nenhum agente reconsidera
+     identidade, nem o autor de uma rejeição histórica. Uma pessoa pode desfazer a rejeição com nota
+     (`rejection_override_note_required` sem nota). O nome de agente no histórico antigo permanece preservado.
+     `X-Alterlife-Agente`, `--agente` ou `ALTERLIFE_AGENTE` identificam a execução; não concedem autonomia.
+     Delegações de baixo risco são escolhidas em **Para aprovar → Autonomia do agente**, com escopo e validade;
+     consulte [MCP.md](MCP.md#autonomia-por-tarefa-p36p45-migração-0050) para a lista fechada e os limites.
    - **Rotina:** antes de criar a fila de vídeo, exige o quadro aprovado agora (`quadro_a_nao_aprovado`) e a
      conferência de identidade registrada, toda ok (`identidade_nao_conferida`). Quadro aprovado antes da F2-24 (sem a
      conferência) precisa de uma decisão nova com ela.
@@ -1484,6 +1487,7 @@ Copie `alterlife.example.toml` para `alterlife.toml` (na raiz) e ajuste. Também
 | `ALTERLIFE_CONFIG` | caminho de outro arquivo de configuração |
 | `ALTERLIFE_INSPECTION_DIR` | pasta das inspeções da tela do Flow. Sem ela: `pesquisa\inspecao-flow\` ao lado do repositório, **se essa pasta já existir**; senão `inspecao-flow\` dentro da pasta de dados |
 | `ALTERLIFE_MOTION_ROOTS` | pastas de onde o agente pode importar movimentos do Influencer pelo MCP, separadas por `;` (o mesmo que `[importacao] movimentos_mcp`; vazio = nenhuma) |
+| `ALTERLIFE_FENAKY_DIR` | pasta do conjunto Fenaky (`recipes.json` + `videos\originais` com `manifesto-originais.json`; sem original conferido, `videos\playback`) que a galeria do banco de movimentos importa (o mesmo que `[importacao] fenaky`; sem ela: `producao\referencias-fenaky` ao lado do repositório). A busca do Pexels lê a chave de `<dados>\segredos\pexels.key` |
 
 Etapa 3, no `alterlife.toml` (todas opcionais; o exemplo comentado está em `alterlife.example.toml`):
 
@@ -1829,3 +1833,33 @@ No caso E03, `/referencias/17/ficha` devolve a ficha **37 da referência 17**, n
 Não altera fichas ou aprovações; revisões antigas feitas pelo caminho defeituoso precisam ser conferidas
 separadamente pela coordenação, sem assumir que este ajuste reavaliou conteúdo.
 
+## 14. Biblioteca de vozes (V05)
+
+**Vozes** (ao lado de Biblioteca no topo) guarda as vozes de todos os projetos. Cada cartão traz nome, gênero, idade
+aparente, tom, idioma, etiquetas, amostra (player; nada toca sozinho), motor e origem · licença.
+
+- **Motores.** `chatterbox-local` (clonagem a partir de um WAV) e `edge` (vozes naturais da Microsoft, online e sem
+  chave) rodam no serviço local `scripts/vozes/servico_voz.py`, num venv isolado em `<dados>\motores\voz`, instalado
+  por `scripts\vozes\instalar-motor-voz.ps1 -PastaDados <dados>` (torch 2.7.1 cu128 para RTX 50xx; `-PythonBase`
+  reaproveita um Python que já tem esse torch; `-SemGpu` instala o de CPU). Ligar/Desligar fica em Vozes › Motores; o
+  serviço escuta só 127.0.0.1 (porta `[vozes] porta_motor`, padrão 8793), usa a GPU quando houver e a CPU se não houver,
+  e baixa os pesos (~3,2 GB) na primeira geração. Não toca no ELTON-VOICE original nem no `backend\.venv`.
+- **ElevenLabs.** Chave em `ELEVENLABS_API_KEY` ou `<dados>\segredos\elevenlabs.key`; nunca no banco, log ou
+  resposta. Sem chave: “não configurado”. Teto mensal de caracteres (padrão 2.000, autorizado por Coletex; 0 desliga):
+  o Estúdio recusa a geração que passaria do teto, antes de chamar a API. Mostra o consumo da conta e o do Estúdio no
+  mês. No plano grátis, as vozes importadas trazem a licença “Plano grátis do ElevenLabs: uso comercial exige plano
+  pago e atribuição.” (o plano grátis não tem clonagem instantânea: só vozes prontas).
+- **Voz dos agentes.** Seção da página Vozes com Gemini e Claude: voz atual, seletor com as vozes pt-BR do navegador
+  (naturais do Edge primeiro), Ouvir e Usar esta. É a mesma preferência do “Falar com o agente” (`lib/agentVoices`,
+  P37): trocar num lugar muda no outro. As vozes da biblioteca não entram aí: a conversa fala na hora, e o Chatterbox
+  leva ~2,5–3 s por frase curta mesmo com o modelo carregado.
+- **Adicionar voz.** Enviar WAV (2–60 s, com origem e licença/consentimento obrigatórias); importar as vozes do
+  ELTON-VOICE (os WAVs são copiados para `<dados>\vozes\referencias\<sha256>.wav`; origem registra a autorização de
+  Coletex de 11/10/2026); vozes naturais do Edge; vozes da conta ElevenLabs (lista e importa; a prévia vira amostra).
+- **Testar.** Frase + ajustes do motor (Chatterbox: intensidade da emoção e aderência; Edge: velocidade e tom;
+  ElevenLabs: estabilidade, estilo, fidelidade) → Gerar. Cada áudio fica em `<dados>\vozes\falas\` com motor,
+  parâmetros (inclusive a semente do Chatterbox) e SHA-256.
+- **Personagem.** No cartão do personagem na Biblioteca, “Voz” escolhe da biblioteca (só a pessoa). O agente propõe
+  pelo MCP (`propose_character_voice`) e a pessoa aceita ou recusa no mesmo cartão. As falas do roteiro autoral
+  ficam com a voz do personagem (`GET /api/projects/{id}/voice-lines`), e a Cena tem “Gerar esta fala” por fala.
+  A geração das falas de um episódio inteiro ainda não existe.

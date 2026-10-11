@@ -1,0 +1,40 @@
+"""F02: ampliar origem preserva decisões, imagens, elos de variação e deduplicação."""
+import sqlite3
+from pathlib import Path
+
+import pytest
+
+from alterlife.storage.database import Database, available_migrations
+
+
+def test_v53_para_v54_preserva_candidatos_e_variacoes(tmp_path: Path):
+    path = tmp_path / "studio.sqlite3"
+    migrations = available_migrations()
+    Database(path, migrations=migrations[:53]).migrate(tmp_path / "backups")
+    with sqlite3.connect(path) as conn:
+        conn.execute("PRAGMA foreign_keys = ON")
+        fields = ("id,external_id,content_sha256,origin,kind,style,name,identity_spec,style_spec,model,"
+                  "prompt,license,reference_json,views_json,provenance_json,state,submitted_by,submitted_kind,created_at")
+        values = ("parent", "external", "hash", "gemini", "character", "estilo", "nome", "identidade", "aparência",
+                  "modelo", "prompt", "licença", "{}", '[{"file":"frente.png"}]', '{"atributos":{"hair":"bob"}}',
+                  "variation", "Agente", "agent", "t")
+        conn.execute(f"INSERT INTO library_candidates ({fields}) VALUES ({','.join('?' for _ in values)})", values)
+        child = ("child", "external2", "hash2", *values[3:])
+        conn.execute(f"INSERT INTO library_candidates ({fields}) VALUES ({','.join('?' for _ in child)})", child)
+        conn.execute("UPDATE library_candidates SET variation_of='parent', state='rejected', decided_by='Pessoa', "
+                     "decided_at='t2', decision_note='Recusado' WHERE id='child'")
+        before = conn.execute("SELECT * FROM library_candidates ORDER BY id").fetchall()
+    report = Database(path, migrations=migrations[:54]).migrate(tmp_path / "backups")
+    assert report.applied == ["0054_candidatos_fenaky.sql"] and report.backup_path.is_file()
+    with sqlite3.connect(path) as conn:
+        conn.execute("PRAGMA foreign_keys = ON")
+        assert conn.execute("SELECT * FROM library_candidates ORDER BY id").fetchall() == before
+        assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
+        conn.execute("UPDATE library_candidates SET origin='fenaky' WHERE id='child'")
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute("UPDATE library_candidates SET origin='desconhecida' WHERE id='child'")
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute("UPDATE library_candidates SET variation_of='ausente' WHERE id='child'")
+        with pytest.raises(sqlite3.IntegrityError):
+            duplicate = ("duplicate", *values[1:])
+            conn.execute(f"INSERT INTO library_candidates ({fields}) VALUES ({','.join('?' for _ in duplicate)})", duplicate)

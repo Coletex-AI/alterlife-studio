@@ -15,6 +15,9 @@ Por enquanto, Claude continua conduzindo a pesquisa, o roteiro e a implementaç�
   [atualizador](skills/atualizar-estudio/SKILL.md);
 - galeria na interface e instalação/avaliação ampla no Antigravity **não comprovadas**; não confundir
   instrução entregue com executor certificado. A auditoria propõe encerramento explícito desse limite.
+- P56 (INT13) trouxe outra cópia da skill do atendente, com o contrato de `video_review`, em
+  `skills/dramatika/ficha-influencer-automatica/SKILL.md`; integração exercitada em cópia com modelo simulado;
+  capacidade do Gemini medida separadamente, não aprovação automática. As duas cópias ainda não foram unificadas.
 
 “Treinamento” aqui quer dizer instruções, exemplos, exercícios e revisão dos resultados. Não é ajuste de pesos do
 modelo. Ter uma skill não prova qualidade e não concede ferramenta nem autorização.
@@ -28,6 +31,7 @@ modelo. Ter uma skill não prova qualidade e não concede ferramenta nem autoriz
 | `estudio/skills-dramatika/<nome>/SKILL.md` (fora do Git do app) | Coleção compartilhada existente; preservada em leitura nesta rodada, com inventário e obsolescências na auditoria |
 | `docs/metodo-execucao-e-skills/skills/<nome>/SKILL.md` | Fonte versionada das quatro skills do executor entregues em P63; não instala automaticamente no cliente |
 | Instalação no Antigravity (não comprovada) | Adaptador separado do método; não presumir formato suportado nem instalação porque o arquivo existe |
+| `skills/dramatika/<nome>/SKILL.md` (raiz do repositório, P56) | Cópia da `ficha-influencer-automatica` com o parecer de vídeo (`video_review`); unificar com a versão acima. Não concede autorização nem prova capacidade do modelo |
 
 **Por que aqui, e não em `pesquisa/metodo-execucao-e-skills/`:** o plano de 05/10 pedia a pasta central “no
 repositório”. A `pesquisa/` de hoje fica fora do Git, e o registro precisa de histórico de versões para comparar

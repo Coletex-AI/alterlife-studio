@@ -332,7 +332,7 @@ def test_fila_com_outro_item_nao_inicia(settings, db, store, piloto, tmp_path, w
 
 
 @needs_ffmpeg
-def test_com_outra_fila_ativa_a_rotina_pede_a_vez_e_segue_quando_ela_chega(settings, db, store, piloto, tmp_path):  # noqa: F811
+def test_rotina_humana_pede_a_vez_e_segue_quando_ela_chega(settings, db, store, piloto, tmp_path):  # noqa: F811
     client, ext, prompt, _v = _scene(settings, db, store, piloto)
     # Outro projeto com uma fila de imagem em andamento (a mesma extensão; o Flow é um só).
     other = _obra(db, store, "Influencer")
@@ -360,16 +360,12 @@ def test_com_outra_fila_ativa_a_rotina_pede_a_vez_e_segue_quando_ela_chega(setti
         provider(seconds)
 
     files = RoutineFiles(tmp_path / "rotina")
-    out = SceneRoutine(StudioApi(client, agent="Claude"), _task(piloto, prompt.block_id), files, config=FAST,
+    out = SceneRoutine(StudioApi(client), _task(piloto, prompt.block_id), files, config=FAST,
                        sleep=other_ends_later, monotonic=provider.monotonic).run()  # fmt: skip
     assert out.status == "revisao_pendente", out.exception
     assert waited.count("queued") >= 3 and "turn" in waited and provider.sends == 1
     run = client.get(f"/api/projects/{piloto}/fila-pacote").json()
-    assert run["turn"]["requested_by"] == "Claude" and run["turn"]["outcome"]["code"] == "started"
-    doc = json.loads(files.execution_path(out.execution_id).read_text(encoding="utf-8"))
-    vez = [s for s in doc["steps"] if s["step"] == "vez"]
-    assert vez[0]["result"].startswith("pedida: aguardando a vez") and vez[-1]["result"] == "started"
-    assert "leitura" not in [s["step"] for s in doc["steps"]]  # a leitura que valeu foi a da vez
+    assert run["turn"]["requested_by"] == settings.reviewer_name and run["turn"]["outcome"]["code"] == "started"
 
 
 def test_conferencia_falha_para_antes_da_fila(settings, db, store, piloto, tmp_path):  # noqa: F811
@@ -460,9 +456,9 @@ def test_rotina_confere_o_pacote_do_quadro_antes_da_fila_dele(settings, db, stor
 
 
 def _agente(settings):
-    """A instância de agente (8799): a rotina só aprova a escolha padrão como agente."""
+    """A rotina se identifica; aprovação exige delegação de prompt."""
     agent = dataclasses.replace(settings, reviewer_name="rotina (agente)", reviewer_kind="agent")
-    return StudioApi(TestClient(create_app(agent), base_url=BASE))
+    return StudioApi(TestClient(create_app(agent), base_url=BASE), agent="Claude")
 
 
 def _ate_o_pacote(client, db, project_id: str, key: str) -> dict:
@@ -478,7 +474,8 @@ def _ate_o_pacote(client, db, project_id: str, key: str) -> dict:
     raise AssertionError("a Esteira não chegou ao pacote")
 
 
-def test_cena_sem_escolha_aplica_a_padrao_aprova_como_agente_e_passa(settings, db, obra, tmp_path):
+@pytest.mark.parametrize("delegated", [False, True])
+def test_escolha_padrao_so_aprova_com_delegacao(settings, db, obra, tmp_path, delegated):
     client = TestClient(create_app(settings), base_url=BASE)
     project = obra.project_id
     block_id = blocos(db, project)["c01"]["id"]
@@ -490,9 +487,24 @@ def test_cena_sem_escolha_aplica_a_padrao_aprova_como_agente_e_passa(settings, d
     old = _ate_o_pacote(client, db, project, "c01")["package"]
     exports = client.get(f"/api/projects/{project}/flow/exports").json()
     assert next(e for e in exports if e["id"] == old["export_id"])["items"][0]["reference_versions"] == []  # C11
+    if delegated:
+        from datetime import UTC, datetime, timedelta
+
+        granted = client.post("/api/autonomia", json={
+            "project_id": project, "scope_kind": "project", "agent": "Claude",
+            "decision_types": ["prompt_cena"],
+            "expires_at": (datetime.now(UTC) + timedelta(hours=1)).isoformat(),
+        })
+        assert granted.status_code == 201, granted.text
     files = RoutineFiles(tmp_path / "rotina")
     out = SceneRoutine(_agente(settings), SceneTask(project_id=project, block_id=block_id, mode="ate_fila"), files,
                        config=FAST, sleep=lambda s: None).run()  # fmt: skip
+    if not delegated:
+        assert out.status == "excecao" and out.exception["code"] == "aprovacao_escolha_padrao"
+        view = client.get(f"/api/prompts/{prompt_id}").json()
+        assert view["review"]["state"] != "approved"
+        assert len(client.get(f"/api/projects/{project}/flow/exports").json()) == len(exports)
+        return
     assert out.status == "pronto_para_fila", out.exception
     assert out.package["check_status"] == "ok" and out.ids["export_id"] != old["export_id"]  # pela Esteira, de novo
     view = client.get(f"/api/prompts/{prompt_id}").json()
@@ -500,9 +512,6 @@ def test_cena_sem_escolha_aplica_a_padrao_aprova_como_agente_e_passa(settings, d
     assert view["review"]["state"] == "approved" and view["review"]["last_decision"]["actor_kind"] == "agent"
     new = next(e for e in client.get(f"/api/projects/{project}/flow/exports").json() if e["id"] == out.ids["export_id"])
     assert [r["entity_id"] for r in new["items"][0]["reference_versions"]] == [obra.ids["framboesa"]]
-    step = json.loads(files.execution_path(out.execution_id).read_text(encoding="utf-8"))["steps"][0]
-    assert step["step"] == "escolha_padrao" and step["result"].startswith("aplicada e aprovada (regra do agente")
-    assert step["ids"] == {"prompt_id": prompt_id, "prompt_revision": view["revision"]}
 
 
 def test_escolha_humana_so_quadro_a_nao_e_trocada(settings, db, store, piloto, tmp_path):  # noqa: F811

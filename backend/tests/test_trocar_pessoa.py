@@ -335,13 +335,13 @@ def test_rest_agent_cannot_confirm_paid_or_change_budget(db, store, settings, co
     )  # sem lifespan: não inicia worker/rede
     headers = {"X-Alterlife-Agente": "MCP"}
     response = client.post(f"/api/influencer-swaps/{data.id}/send", json={"amount": "1.59"}, headers=headers)
-    assert response.status_code == 422 and response.json()["detail"]["code"] == "swap_human_only"
+    assert response.status_code == 403
     assert swaps.get(db, data.id)["state"] == "awaiting_confirmation"
     assert "NEVER-LEAK-SECRET" not in response.text
     response = client.put(
         f"/api/projects/{project}/influencer-swaps/config", json={"ceiling_cents": 10000}, headers=headers
     )
-    assert response.status_code == 422
+    assert response.status_code == 403
     assert swaps.overview(db, project)["config"]["ceiling_cents"] == 1000
 
 

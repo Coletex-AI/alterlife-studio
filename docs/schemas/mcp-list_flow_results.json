@@ -29,6 +29,32 @@
       ],
       "default": null,
       "title": "Run Id"
+    },
+    "review_target_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Review Target Id"
+    },
+    "review_source": {
+      "default": "scene",
+      "enum": [
+        "scene",
+        "assembly"
+      ],
+      "title": "Review Source",
+      "type": "string"
+    },
+    "transcribe": {
+      "default": false,
+      "title": "Transcribe",
+      "type": "boolean"
     }
   },
   "required": [

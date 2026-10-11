@@ -53,12 +53,19 @@ _DECISIONS = {
 }
 
 
+def approval_source(conn: sqlite3.Connection) -> str:
+    """Aprovações efetivas; histórico físico continua imutável. Bancos anteriores à 0050 não têm desfazer."""
+    return "active_approvals" if conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'view' AND name = 'active_approvals'"
+    ).fetchone() else "approvals"
+
+
 def _decisions_sql(conn: sqlite3.Connection, by: str) -> str:
     """Decisões com o tipo real do ator (agente/usuário). Sem registro (decisão antiga ou banco antes da 0016): "not_recorded"."""
     has_kinds = conn.execute(
         "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'decision_actor_kinds'"
     ).fetchone()
-    return _DECISIONS[(by, has_kinds is not None)]
+    return _DECISIONS[(by, has_kinds is not None)].replace("FROM approvals ", f"FROM {approval_source(conn)} ")
 
 
 def decisions_by_subject(

@@ -1,10 +1,12 @@
 // Cliente da API local. Erros do servidor chegam como { detail: { code, message, ... } }.
 import type { SwapConfig, SwapIntent, SwapOverview, SwapQuote, SwapRequest } from "./swaps";
 import type { PendingDecisions } from "./caixa";
+import type { AutonomyView, AgentDailySummary, Delegation, DelegationGrant } from "./autonomy";
 import type { EpisodeTiming, TimingAverage } from "./timing";
-import type { AgentRequest } from "./agentRequests";
+import type { AgentRequest, VideoReview } from "./agentRequests";
 import type { Candidate, CandidateSubmission, GeminiSheet, GeminiSheetCreate } from "./candidates";
 import type { RestartStarted, ServicesView } from "./servicos";
+import type { CharacterVoice, ElevenAccountVoice, Voice, VoiceEngines, VoiceImportResult, VoiceMetaInput, VoiceTake } from "./vozes";
 import type {
   EstatisticasLaboratorio,
   EvidenciaDetalhe,
@@ -151,6 +153,9 @@ import type {
   MotionImportParams,
   MotionPatchBody,
   MotionView,
+  MotionReference,
+  FenakyImportResult,
+  PexelsSearch,
   VideoMode,
   FrameSlot,
   QueueSource,
@@ -287,6 +292,28 @@ export interface VoiceTurn {
 }
 
 export const api = {
+  voices: () => request<Voice[]>("GET", "/api/voices"),
+  voiceEngines: () => request<VoiceEngines>("GET", "/api/voices/engines"),
+  startVoiceEngine: () => request<VoiceEngines["local"]>("POST", "/api/voices/engines/local/start", {}),
+  stopVoiceEngine: () => request<VoiceEngines["local"]>("POST", "/api/voices/engines/local/stop", {}),
+  setElevenLabsCap: (cap: number) => request("PUT", "/api/voices/settings", { elevenlabs_monthly_cap: cap }),
+  uploadVoiceReference: (file: File, meta: VoiceMetaInput) =>
+    request<Voice>("POST", `/api/voices/reference?${new URLSearchParams({ ...meta })}`, undefined, { raw: file, contentType: "audio/wav", fileName: file.name }),
+  importEltonVoices: () => request<VoiceImportResult>("POST", "/api/voices/import/elton", {}),
+  importEdgeVoices: () => request<VoiceImportResult>("POST", "/api/voices/import/edge", {}),
+  elevenAccountVoices: () => request<ElevenAccountVoice[]>("GET", "/api/voices/elevenlabs/account-voices"),
+  importElevenVoices: (voiceIds: string[]) => request<VoiceImportResult>("POST", "/api/voices/import/elevenlabs", { voice_ids: voiceIds }),
+  updateVoice: (id: string, patch: Partial<Omit<Voice, "tags">> & { tags?: string[] }) => request<Voice>("PATCH", `/api/voices/${enc(id)}`, patch),
+  voiceTakes: (id: string) => request<VoiceTake[]>("GET", `/api/voices/${enc(id)}/takes`),
+  generateVoiceTake: (id: string, text: string, params: Record<string, number>) =>
+    request<VoiceTake>("POST", `/api/voices/${enc(id)}/takes`, { text, params }),
+  characterVoices: (projectId: string) => request<CharacterVoice[]>("GET", `/api/projects/${enc(projectId)}/character-voices`),
+  setCharacterVoice: (entityId: string, voiceId: string | null) =>
+    request<CharacterVoice>("PUT", `/api/library/entities/${enc(entityId)}/voice`, { voice_id: voiceId }),
+  decideVoiceProposal: (id: string, decision: "approved" | "rejected") =>
+    request<CharacterVoice>("POST", `/api/voices/proposals/${enc(id)}/decision`, { decision }),
+  speakLine: (projectId: string, speaker: string, text: string, lineRef: string) =>
+    request<VoiceTake>("POST", `/api/projects/${enc(projectId)}/voice-lines/speak`, { speaker, text, line_ref: lineRef }),
   testArchive: (projectId?: string) => request<{
     candidates: { entity_id: string; project_id: string; project_name: string; name: string; revision: number; reason: string }[];
     archived: { id: string; name: string; project_id: string; project_name: string; decided_at: string }[];
@@ -358,6 +385,11 @@ export const api = {
     request<{ folder: string }>("POST", `/api/projects/${enc(id)}/publicacao/pasta`),
   // Para aprovar (T38, T42): lista; a decisão usa as rotas de cada item (decide, decideInfluencerProfile).
   pendingDecisions: () => request<PendingDecisions>("GET", "/api/para-aprovar"),
+  autonomy: () => request<AutonomyView>("GET", "/api/autonomia"),
+  grantDelegation: (body: DelegationGrant) => request<Delegation>("POST", "/api/autonomia", body),
+  revokeDelegation: (id: string) => request<Delegation>("POST", `/api/autonomia/${enc(id)}/revogar`, {}),
+  agentDailySummary: () => request<AgentDailySummary>("GET", "/api/autonomia/resumo"),
+  undoAgentDecision: (id: string) => request("POST", `/api/autonomia/decisoes/${enc(id)}/desfazer`, {}),
   // Agenda da semana (T36-R1): vagas por dia; “agendado” = a pessoa agendou no TikTok Studio. Nada é enviado.
   publicationAgenda: () => request<PublicationAgenda>("GET", "/api/publicacao/agenda"),
   fillPublicationAgenda: () => request<PublicationAgenda>("POST", "/api/publicacao/agenda/preencher", {}),
@@ -529,9 +561,11 @@ export const api = {
   // Influencer (F2-26, MVP1): ficha, banco de movimentos e rascunho de post. Nada é enviado nem posto em fila.
   influencers: (projectId: string) => request<InfluencerListView>("GET", `/api/projects/${enc(projectId)}/influencers`),
   agentRequests: (targetId: string) => request<AgentRequest[]>("GET", `/api/agent-requests?target_id=${enc(targetId)}`),
-  createAgentRequest: (body: { target_id: string; type?: AgentRequest["type"]; instruction?: string; reference_id?: string; source_project_id?: string }) =>
+  createAgentRequest: (body: { target_id: string; type?: AgentRequest["type"]; instruction?: string; reference_id?: string; source_project_id?: string; source?: "scene" | "assembly" }) =>
     request<AgentRequest>("POST", "/api/agent-requests", body),
   cancelAgentRequest: (requestId: string) => request<AgentRequest>("POST", `/api/agent-requests/${enc(requestId)}/cancel`),
+  videoReviews: (targetId: string, source: "scene" | "assembly") =>
+    request<VideoReview[]>("GET", `/api/video-reviews/${enc(targetId)}?source=${source}`),
   /** P12: imagem já carregada vira item em rascunho com pedido ao agente para preencher os campos. */
   createEntityFromImage: (projectId: string, body: { asset_id: string; kind: EntityKind; instruction?: string }) =>
     request<{ entity: EntityView; request: AgentRequest }>("POST", `/api/projects/${enc(projectId)}/library/from-image`, body),
@@ -561,6 +595,16 @@ export const api = {
     request<MotionView>("POST", `/api/projects/${enc(projectId)}/influencer-motions/link`, body),
   /** Corte 9:16 pelo centro: movimento novo, vertical; o original continua no banco. */
   cropInfluencerMotionVertical: (motionId: string) => request<MotionView>("POST", `/api/influencer-motions/${enc(motionId)}/vertical`),
+  /** Origem e receita dos vídeos do banco que vieram do conjunto Fenaky ou do Pexels. */
+  influencerMotionReferences: (projectId: string) =>
+    request<MotionReference[]>("GET", `/api/projects/${enc(projectId)}/influencer-motions/references`),
+  /** Importa o conjunto Fenaky (vídeos + receitas); rodar de novo não duplica. */
+  importFenakyMotions: (projectId: string) => request<FenakyImportResult>("POST", `/api/projects/${enc(projectId)}/influencer-motions/fenaky`),
+  /** Busca no Pexels; sem chave, devolve `configured: false` e onde pôr a chave. */
+  searchPexelsMotions: (query: string, page = 1) =>
+    request<PexelsSearch>("GET", `/api/influencer-motions/pexels?${new URLSearchParams({ q: query, page: String(page) }).toString()}`),
+  importPexelsMotion: (projectId: string, body: { video_id: number; kind: MotionKind }) =>
+    request<MotionView>("POST", `/api/projects/${enc(projectId)}/influencer-motions/pexels`, body),
   updateInfluencerMotion: (motionId: string, body: MotionPatchBody) =>
     request<MotionView>("PATCH", `/api/influencer-motions/${enc(motionId)}`, body),
   influencerPosts: (projectId: string) => request<InfluencerPostView[]>("GET", `/api/projects/${enc(projectId)}/influencer-posts`),
@@ -1010,6 +1054,8 @@ export const urls = {
   assemblyOutput: (outputId: string, download = false) =>
     `/api/assembly-outputs/${encodeURIComponent(outputId)}/file${download ? "?download=true" : ""}`,
   directionAudio: (noteId: string) => `/api/direction-notes/${encodeURIComponent(noteId)}/audio`,
+  voiceSample: (voiceId: string) => `/api/voices/${encodeURIComponent(voiceId)}/sample`,
+  voiceTake: (takeId: string) => `/api/voices/takes/${encodeURIComponent(takeId)}/audio`,
   /** Arquivo do movimento; `revision` só muda o endereço para o navegador não reaproveitar o derivado anterior. */
   motionFile: (motionId: string, which: "original" | "trecho" | "miniatura" | "folha", revision?: number) =>
     `/api/influencer-motions/${encodeURIComponent(motionId)}/files/${which}${revision ? `?r=${revision}` : ""}`,

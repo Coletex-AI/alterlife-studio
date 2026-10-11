@@ -8,6 +8,7 @@ import { announcePendingTotal } from "../../lib/pendingCount";
 import { formatDateTime } from "../../lib/time";
 import { useResource } from "../../lib/useResource";
 import { NavLink, paths } from "../../navigation";
+import { AutonomyPanel } from "./AutonomyPanel";
 
 const DECIDERS: { id: PendingDecider | "todos"; label: string }[] = [
   { id: "todos", label: "Todos" },
@@ -106,6 +107,7 @@ export function InboxPage() {
       <Button disabled={resource.loading} onClick={() => void resource.reload()}>Atualizar</Button>
     </header>
     {resource.error ? <Callout tone="error" title="Não foi possível ler a caixa." role="alert"><p>{errorMessage(resource.error)}</p></Callout> : null}
+    <AutonomyPanel onChange={resource.reload} />
     {!data ? (resource.error ? null : <p role="status">Carregando…</p>) : <>
       <div className="inbox-filters" role="group" aria-label="Quem decide">
         {DECIDERS.map(({ id, label }) => {

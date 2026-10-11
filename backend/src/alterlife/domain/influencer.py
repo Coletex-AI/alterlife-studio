@@ -515,3 +515,74 @@ class MotionLinkImport(BaseModel):
     url: str = Field(min_length=8, max_length=2000)
     title: str = Field(default="", max_length=120, description="Vazio = o título do vídeo.")
     kind: MotionKind = "danca"
+
+
+class RecipeRole(BaseModel):
+    papel: str
+    acao: str
+
+
+class MotionRecipe(BaseModel):
+    """Receita do vídeo de referência (conjunto Fenaky): o que se vê e quem faz o quê."""
+
+    titulo: str
+    categoria: str
+    formato: str
+    pessoas_min: int | None = None
+    pessoas_max: int | None = None
+    papeis: list[RecipeRole] = Field(default_factory=list)
+    prompt_visivel: str = ""
+
+
+class MotionReference(BaseModel):
+    """De onde veio o vídeo do banco (conjunto importado ou busca), com a receita quando houver."""
+
+    motion_id: str
+    source: Literal["fenaky", "pexels"]
+    keys: list[str]
+    page_url: str | None = None
+    author: str | None = None
+    # O conjunto Fenaky tem vídeos idênticos com receitas diferentes: o vídeo entra uma vez, com todas.
+    recipes: list[MotionRecipe] = Field(default_factory=list)
+
+
+class FenakyImportResult(BaseModel):
+    folder: str
+    total: int
+    imported: int = Field(description="Vídeos novos no banco (cada um com a sua receita).")
+    linked: int = Field(description="Receitas ligadas a um vídeo idêntico que já estava no banco.")
+    already: int = Field(description="Receitas que já estavam ligadas (rodar de novo).")
+    failed: list[str]
+    playback: list[str] = Field(
+        default_factory=list,
+        description="Receitas sem original em alta conferido: o vídeo veio de videos/playback.",
+    )
+
+
+class PexelsVideo(BaseModel):
+    id: int
+    page_url: str
+    title: str
+    author: str
+    duration_s: int
+    width: int
+    height: int
+    image: str
+    preview_url: str | None
+
+
+class PexelsSearch(BaseModel):
+    """Sem chave: `configured` falso e nada é buscado; `key_path` diz onde pôr a chave."""
+
+    configured: bool
+    key_path: str
+    query: str
+    page: int
+    total: int
+    videos: list[PexelsVideo]
+
+
+class PexelsImport(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    video_id: int = Field(ge=1)
+    kind: MotionKind = "danca"

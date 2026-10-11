@@ -3,7 +3,7 @@
 Mesmas regras do resto do servidor: camada fina sobre os serviços; o agente se identifica (``agent``) e o que ele
 grava fica com o nome dele no histórico. Ele pode gravar revisões do plano de edição, pedir o MP4 editado (a tarefa
 roda no estúdio aberto, como as outras), registrar a conferência dos 7 itens e criar rascunhos do Influencer.
-Não pode: marcar ou desfazer “pronto para postar” (revisor: Claude ou Coletex), decidir ficha de influencer, alterar
+Não pode: marcar ou desfazer “pronto para postar” (decisão humana), decidir ficha de influencer, alterar
 ou conferir movimento, nem enviar nada. Movimento só entra de uma pasta autorizada (``[importacao] movimentos_mcp``).
 """
 
@@ -45,8 +45,7 @@ AgentName = Annotated[
 REQUEST = ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 RENDER_FILES = ("video", "folha", "folha-inicio", "legendas")
 REVIEWER_NOTE = (
-    "Marcar “pronto para postar” é do revisor (Claude ou Coletex), na tela Edição ou na instância de agente do "
-    "estúdio; aqui não há ferramenta para isso."
+    "Marcar “pronto para postar” é decisão humana na tela Edição; a delegação do agente nunca libera isso."
 )
 
 

@@ -976,7 +976,7 @@ def _mark_stale(conn: sqlite3.Connection, view: FlowExportView, contexts: dict |
             item.stale_reason = "o prompt não existe mais"
             continue
         approved = conn.execute(
-            "SELECT decision, subject_revision FROM approvals WHERE subject_type = 'prompt' AND subject_id = ? "
+            "SELECT decision, subject_revision FROM active_approvals WHERE subject_type = 'prompt' AND subject_id = ? "
             "ORDER BY seq DESC LIMIT 1",
             (item.prompt_id,),
         ).fetchone()
@@ -1267,6 +1267,13 @@ def get_result(db: Database, result_id: str) -> GenerationResultView:
 def _review_result(conn: sqlite3.Connection, result_id: str, source: str) -> dict[str, Any]:
     if source == "scene":
         return dict(_row(conn, result_id))
+    if source == "assembly":
+        row = conn.execute("SELECT * FROM assembly_outputs WHERE id = ?", (result_id,)).fetchone()
+        if row is None:
+            raise NotFound("Montagem não encontrada.", output_id=result_id)
+        if row["kind"] not in ("preview", "final_mp4", "segment_final_mp4") or not row["sha256"]:
+            raise InvalidOperation("Escolha uma montagem com MP4.", code="review_video_required")
+        return {**dict(row), "revision": 1}
     if source != "library":
         raise InvalidOperation("Origem de resultado inválida.", code="invalid_source")
     row = conn.execute(
@@ -1293,32 +1300,52 @@ def propose_result_review(
             or e["result_sha256"] != row["sha256"] for e in evidence
         ):
             raise InvalidOperation("Os quadros recebidos não são da revisão atual.", code="stale_evidence")
+        by_id = {e["evidence_id"]: e for e in evidence}
+        if any(f.frame_id not in by_id or by_id[f.frame_id]["time_us"] != f.time_us for f in data.findings):
+            raise InvalidOperation("Apontamento precisa citar o quadro e segundo recebidos.", code="frame_not_received")
+        if data.request_id:
+            request = conn.execute("SELECT * FROM agent_requests WHERE id = ?", (data.request_id,)).fetchone()
+            if (request is None or request["type"] != "video_review" or request["state"] != "em_andamento"
+                    or request["claimed_by"] != actor or request["target_id"] != result_id
+                    or request["source"] != source or request["baseline_revision"] != row["revision"]
+                    or request["baseline_sha256"] != row["sha256"] or data.recommendation != "advisory"):
+                raise InvalidOperation("Pedido não corresponde a este parecer ou foi cancelado.", code="request_result_invalid")
+            existing = conn.execute(
+                "SELECT id, details_json FROM history WHERE event_kind = 'generation_result_review_proposed' "
+                "AND json_extract(details_json, '$.request_id') = ?", (data.request_id,),
+            ).fetchone()
+            if existing:
+                return {**json.loads(existing["details_json"]), "proposal_id": str(existing["id"])}
         now = utc_now()
         proposal = {
             "result_id": result_id, "result_revision": row["revision"], "result_sha256": row["sha256"],
             "source": source,
             "recommendation": data.recommendation, "rationale": data.rationale,
+            "findings": [f.model_dump(mode="json") for f in data.findings],
+            "limitations": data.limitations, "request_id": data.request_id,
             "frames_viewed": evidence, "actor": actor, "actor_kind": "agent", "created_at": now,
         }
         record_history(
             conn, row["project_id"], "generation_result_review_proposed",
-            f"Parecer do agente: {'aceitar' if data.recommendation == 'accept' else 'refazer'}; sem decisão ou envio.",
-            actor, subject_type="generation_result" if source == "scene" else "asset_result",
+            "Parecer do agente; sem decisão ou envio.",
+            actor, subject_type={"scene": "generation_result", "library": "asset_result", "assembly": "assembly_output"}[source],
             subject_id=result_id, subject_revision=row["revision"],
             details=proposal, now=now,
         )
-    return {**proposal, "note": "Só proposta: a pessoa decide. Nada aprovado, rejeitado ou enviado."}
+        proposal_id = str(conn.execute("SELECT last_insert_rowid()").fetchone()[0])
+    return {**proposal, "proposal_id": proposal_id, "note": "Só parecer: a pessoa decide. Nada aprovado, rejeitado, refeito ou enviado."}
 
 
 def result_review_proposals(db: Database, result_id: str, *, source: str = "scene") -> list[dict[str, Any]]:
     with db.read() as conn:
         result = _review_result(conn, result_id, source)
         rows = conn.execute(
-            "SELECT details_json FROM history WHERE subject_id = ? "
+            "SELECT id, details_json FROM history WHERE subject_id = ? "
             "AND event_kind = 'generation_result_review_proposed' ORDER BY id DESC", (result_id,),
         ).fetchall()
     return [
         {**(p := json.loads(r["details_json"])),
+         "proposal_id": str(r["id"]),
          "current": p["result_revision"] == result["revision"] and p["result_sha256"] == result["sha256"]}
         for r in rows
     ]

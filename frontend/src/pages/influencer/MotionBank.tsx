@@ -10,7 +10,9 @@ import { Button, EmptyState, Section, cx } from "../../components/ui";
 import { DIRECTOR_LABELS } from "../../lib/labels";
 import { formatSeconds, formatSecondsInput, parseTimeToUs } from "../../lib/time";
 import { RIGHTS_OPTIONS } from "./shared";
+import { MotionGallery, PexelsSearchPanel } from "./MotionGallery";
 import { CropVertical, MotionLinkImport } from "./MotionLink";
+import { paths, useNavigation } from "../../navigation";
 
 const CHECKS: { key: keyof MotionChecks; label: string }[] = [
   { key: "full_body", label: "Corpo inteiro visível (cabeça aos pés)" },
@@ -280,6 +282,7 @@ export function MotionEditor({ motion, onSaved }: { motion: MotionView; onSaved:
 
 export function MotionBank({ projectId, motions, reload }: { projectId: string; motions: MotionView[]; reload: () => Promise<void> }) {
   const [open, setOpen] = useState<string | null>(null);
+  const { navigate } = useNavigation();
   const importForm = useRef<HTMLDivElement>(null);
   return (
     <Section
@@ -288,6 +291,12 @@ export function MotionBank({ projectId, motions, reload }: { projectId: string; 
       hint="Vídeos próprios, licenciados ou de referência. O Estúdio mede duração e formato; você confere corpo inteiro, uma pessoa e ausência de cortes."
       className="influencer-section"
     >
+      <MotionGallery projectId={projectId} motions={motions} onChanged={reload} useLabel="Usar no Novo vídeo"
+        onUse={(m) => void navigate(paths.influencerVideo({ projectId, motionId: m.id }))} />
+      <details className="ref-more">
+        <summary>Buscar vídeos (Pexels)</summary>
+        <PexelsSearchPanel projectId={projectId} onImported={reload} />
+      </details>
       <div ref={importForm}><MotionImport projectId={projectId} onImported={reload} /></div>
       {motions.length === 0 ? (
         <EmptyState icon={Clapperboard} title="Nenhum vídeo de movimento ainda"

@@ -66,7 +66,7 @@ KINDS = {
     "cenario": EntityKind.SETTING, "setting": EntityKind.SETTING,
     "objeto": EntityKind.PROP, "prop": EntityKind.PROP,
 }  # fmt: skip
-ORIGIN_LABELS = {"colab": "Colab", "gemini": "Gemini", "gemini-web": "Gemini web"}
+ORIGIN_LABELS = {"colab": "Colab", "gemini": "Gemini", "fenaky": "Fenaky", "gemini-web": "Gemini web"}
 VIEW_ORDER = ("frente", "tres-quartos", "perfil", "costas", "corpo-inteiro", "close")
 VIEW_LABELS = {
     "frente": "Frente", "tres-quartos": "3/4", "perfil": "Perfil", "costas": "Costas",
@@ -205,7 +205,7 @@ def _parse_candidate(schema: str, c: dict, files: dict) -> _Parsed:
     sheet = c.get("sheet") if isinstance(c.get("sheet"), dict) else {}
     origin = _plain(_text(c.get("origem"), "colab" if schema == SCHEMA_C06 else ""))
     if origin not in ORIGIN_LABELS:
-        raise _fail("Origem deve ser “colab”, “gemini” ou “gemini-web”.")
+        raise _fail("Origem deve ser “colab”, “gemini”, “fenaky” ou “gemini-web”.")
     kind = KINDS.get(_plain(_text(c.get("tipo"), "personagem")))
     if kind is None:
         raise _fail("Tipo deve ser personagem, cenário ou objeto.")
