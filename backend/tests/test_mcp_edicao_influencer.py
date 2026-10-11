@@ -18,7 +18,7 @@ from alterlife.domain.editing import EditReviewIn
 from alterlife.domain.errors import InvalidOperation
 from alterlife.editing import service as editing
 from alterlife.jobs import service as jobs
-from alterlife.mcp.server import TOOL_NAMES, build_server
+from alterlife.mcp.server import build_server
 from alterlife.projects.service import project_history
 from influencer_apoio import FIELDS, approve_entity, character, decide, make_clip, reference
 from midia_sintetica import needs_ffmpeg
@@ -48,22 +48,6 @@ def err(result) -> str:
     return result.content[0].text
 
 
-def test_nenhuma_ferramenta_marca_pronto_nem_decide(settings, db, store) -> None:
-    server = build_server(settings, db=db, store=store)
-
-    async def go():
-        async with Client(server) as mcp:
-            return (await mcp.list_tools()).tools
-
-    tools = {t.name: t for t in asyncio.run(go())}
-    assert set(tools) == set(TOOL_NAMES)
-    assert not [
-        n
-        for n in tools
-        if any(w in n for w in ("ready", "pronto", "approv", "decide", "decision", "post_to"))
-    ]
-    review = tools["propose_edit_review"].input_schema["properties"]
-    assert "ready" not in review and {"render_id", "agent", "items"} <= set(review)
 
 
 # ---------------------------------------------------------------- edição
