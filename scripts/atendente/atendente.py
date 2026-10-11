@@ -617,7 +617,7 @@ def cliente_mcp(data_dir: Path) -> Callable[[], AbstractAsyncContextManager[Any]
 
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(
-        description="Atendente de pedidos ao agente (ficha de influencer, só rascunho)."
+        description="Atendente de fichas em rascunho e video_review como parecer, sem aprovação."
     )
     p.add_argument(
         "--url",
@@ -627,7 +627,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument(
         "--modelo",
         default=os.environ.get("ATENDENTE_MODELO", "google-antigravity/gemini-3.8-flash"),
-        help="modelo do OMP; alternativa: anthropic/claude-opus-5-5",
+        help="modelo do OMP; video_review exige google-antigravity/gemini-* (pool); Claude só nos outros pedidos",
     )
     p.add_argument("--esforco", default=os.environ.get("ATENDENTE_ESFORCO", "medium"))
     p.add_argument(
