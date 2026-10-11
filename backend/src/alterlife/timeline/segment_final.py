@@ -10,9 +10,11 @@ outros e nenhuma consulta do final inteiro os vê.
   antes do trecho é bloqueio (sairia cortada no começo). Fala que continua depois do fim também, a não ser que a
   marcação silencie o original a partir de um instante do último bloco (``tail_silence_from_us``): a fala que começa
   ali fica **fora deste trecho**. O começo do trecho seguinte ainda não a recupera (pré-rolo não implementado: começar
-  no bloco seguinte a corta no começo). O silêncio exige confirmar quais falas ficam fora e um motivo; quem marca,
-  o motivo e o instante ficam na marcação (manifesto + histórico) e no snapshot do trecho, e o MP4 aplica o mesmo
-  silêncio. É uma decisão do corte da parte, não do bloco: o final do projeto inteiro continua tocando a fala.
+  no bloco seguinte a corta no começo). Passar a borda por menos de 0,1 s é ajuste fino dos tempos, a mesma regra dos
+  avisos da montagem (``SMALL_CROSSING_US``): a fala é do trecho onde está quase toda e não bloqueia nenhum dos dois.
+  O silêncio exige confirmar quais falas ficam fora e um motivo; quem marca, o motivo e o instante ficam na marcação
+  (manifesto + histórico) e no snapshot do trecho, e o MP4 aplica o mesmo silêncio. É uma decisão do corte da parte,
+  não do bloco: o final do projeto inteiro continua tocando a fala.
 - **Snapshot do trecho:** o documento do projeto inteiro só com os blocos do trecho, as falas que tocam o trecho e os
   limites/silêncio. Mudança dentro do trecho o desatualiza; fora, não.
 - **MP4:** a mesma tarefa ``render_final`` (cinco passos, insumos congelados, conferência por ffprobe, cópia
@@ -45,6 +47,7 @@ from ..domain.timecode import format_seconds_ptbr
 from ..projects.service import get_workspace
 from ..storage.database import Database
 from ..storage.media import MediaStore
+from ..storyboard.speech import overlap
 
 SEGMENT_FINAL = "segment_final"
 SEGMENT_FINAL_MP4 = "segment_final_mp4"
@@ -103,6 +106,13 @@ def _cut_by(items: list[SpeechItem], instant: int) -> list[SpeechItem]:
     return [s for s in items if s.start_us < instant < s.end_us]
 
 
+def _heard_in(s: SpeechItem, start: int, end: int, small_us: int) -> bool:
+    """A fala é deste trecho: está toda nele ou fica nele por ``small_us`` ou mais. Menos que isso, com o resto fora,
+    é ajuste fino dos tempos: ela é do trecho vizinho, onde está quase toda."""
+    inside = overlap(s.start_us, s.end_us, start, end)
+    return inside > 0 and (inside >= small_us or inside == s.end_us - s.start_us)
+
+
 def _suggest_tail(touching: list[SpeechItem], crossing: list[SpeechItem], last: TimelineClip) -> int | None:
     """Onde o silêncio deixa as falas que atravessam o fim inteiramente fora deste trecho, sem cortar outra."""
     if not crossing:
@@ -122,6 +132,7 @@ def plan_segment(
 ) -> SegmentPlan:
     """Confere o trecho (vizinhos, sem buraco), o silêncio pedido e o que bloqueia o final DESTE trecho."""
     from .outputs import preview_segment  # noqa: PLC0415 - outputs importa deste módulo
+    from .service import SMALL_CROSSING_US  # noqa: PLC0415
 
     _require_video(timeline)
     view, segment, silent = preview_segment(timeline, block_ids, audio_mode)
@@ -130,7 +141,7 @@ def plan_segment(
     clips = sorted((c for c in timeline.clips if c.block_id in wanted), key=lambda c: c.timeline_start_us)
     start, end = segment["start_us"], segment["end_us"]
     last = clips[-1]
-    touching = [s for s in timeline.speech_items if s.start_us < end and s.end_us > start]
+    touching = [s for s in timeline.speech_items if _heard_in(s, start, end, SMALL_CROSSING_US)]
     original = audio_mode == "original"
     tail = tail_silence_from_us
     if tail is not None:
@@ -153,10 +164,12 @@ def plan_segment(
             )
     silenced = [s for s in touching if tail is not None and s.start_us >= tail]
     audible = [s for s in touching if s not in silenced]
-    crossing_start = [s for s in audible if s.start_us < start] if original else []
-    crossing_end = [s for s in audible if s.end_us > end] if original else []
+    crossing_start = [s for s in audible if start - s.start_us >= SMALL_CROSSING_US] if original else []
+    crossing_end = [s for s in audible if s.end_us - end >= SMALL_CROSSING_US] if original else []
     suggested = (
-        _suggest_tail(touching, [s for s in touching if s.end_us > end], last) if original else None
+        _suggest_tail(touching, [s for s in touching if s.end_us - end >= SMALL_CROSSING_US], last)
+        if original
+        else None
     )
     approved_ids = {s.id for s in ws.segments if s.review.state == ReviewState.APPROVED}
     approved = sum(1 for s in audible if s.id in approved_ids)

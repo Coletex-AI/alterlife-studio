@@ -19,12 +19,12 @@ import pytest
 from fastapi.testclient import TestClient
 
 from alterlife.api.app import create_app
-from alterlife.domain.models import Decision, SubjectType
+from alterlife.domain.models import Decision, SegmentPatch, SubjectType
 from alterlife.jobs import service as jobs
 from alterlife.jobs.worker import Worker
 from alterlife.mcp.server import build_server
 from alterlife.projects.service import get_workspace
-from alterlife.storyboard.service import record_decision
+from alterlife.storyboard.service import record_decision, update_segment
 from alterlife.timeline import outputs as assembly
 from alterlife.timeline import segment_final
 from alterlife.timeline.jobs import AssemblyHandlers
@@ -184,6 +184,28 @@ def test_fala_que_comeca_antes_do_trecho_bloqueia(client, db, store, piloto) -> 
     assert check["codes"] == ["speech_cut_start"] and "cortada no começo" in check["blockers"][0]
     adaptation = _conferir(client, piloto, _ids(db, store, piloto, 2), audio_mode="adaptation")
     assert "speech_cut_start" not in adaptation["codes"]  # sem áudio original, a borda não corta fala
+
+
+def test_fala_que_passa_a_borda_por_menos_de_0_1_s_fica_no_trecho_seguinte(client, db, store, piloto) -> None:  # noqa: F811
+    """V01: “That's a lot of serum…” começando 0,05 s antes do bloco 03 (16,50 s) é ajuste fino dos tempos, como na
+    montagem: toca no trecho 03 sem bloquear o começo, e o trecho 01–02 não a conta nem pede silêncio no fim. A partir
+    de 0,1 s volta a ser fala que atravessa a borda."""
+    seg = _fala(db, store, piloto, 16_560_000)
+    update_segment(db, seg.id, seg.revision, SegmentPatch(start_us=16_450_000), "Coletex")
+    _cenas(client, db, store, piloto, 1, 2, 3)
+    _aprovar_falas(db, store, piloto, 21_500_000)
+    antes = _conferir(client, piloto, _ids(db, store, piloto, 1, 2))
+    assert antes["ok"] and antes["speech"] == {"total": 6, "approved": 6} and antes["crossing_end"] == []
+    assert antes["suggested_tail_silence_from_us"] is None
+    depois = _conferir(client, piloto, _ids(db, store, piloto, 3))
+    assert "speech_cut_start" not in depois["codes"] and depois["crossing_start"] == []
+    assert depois["speech"]["total"] == 2  # ela e “Mind your own business.” (que atravessa o fim do 03)
+
+    seg = _fala(db, store, piloto, 16_450_000)
+    update_segment(db, seg.id, seg.revision, SegmentPatch(start_us=16_400_000), "Coletex")
+    _aprovar_falas(db, store, piloto, 21_500_000)
+    assert [s["id"] for s in _conferir(client, piloto, _ids(db, store, piloto, 3))["crossing_start"]] == [seg.id]
+    assert [s["id"] for s in _conferir(client, piloto, _ids(db, store, piloto, 1, 2))["crossing_end"]] == [seg.id]
 
 
 # ---------------------------------------------------------------- modo de áudio (revisão Codex, P3) e MCP (P1)

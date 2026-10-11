@@ -43,6 +43,18 @@
   Smoke do `.bat` real em remoto/checkout temporários: saída 0, avanço e dados preservados.
 - Relatório: `entrega-claude/frentes/codex-dev3/resultados/P47-P34-LIMPEZA-E-AUTONOMIA/`.
   Banco real, portas protegidas, `start.ps1`, Flow, geração, main e push não utilizados.
+## V01 — Final de um trecho: fala que passa a borda por menos de 0,1 s — 11/10/2026 (entregue para revisão, não integrado)
+
+- Ramo `claude/extracao-validada`, base `b078dea` (`claude/integracao-1110b`), worktree `worktrees/extracao-validada`.
+- Achado na validação V01 (cópia, novela adaptada): “Anda logo.” começa 0,05 s antes do bloco 07 e “Ninguém jamais viu o
+  novo rei.” 0,045 s antes do 08; o final dos trechos 07 e 08 bloqueava por cortes de menos de um quadro e meio.
+- `timeline/segment_final.py`: a mesma regra dos avisos da montagem (`SMALL_CROSSING_US`, 0,1 s). Fala que fica menos
+  de 0,1 s num trecho e o resto fora é do trecho vizinho: não conta, não pede silêncio, não bloqueia o começo.
+  A partir de 0,1 s nada muda: continua `speech_cut_start`/`speech_cut_end` e o silêncio do fim.
+- Continua o limite da F2-20: fala que atravessa de verdade não é recuperada no começo do trecho seguinte (pré-rolo).
+- Teste `test_fala_que_passa_a_borda_por_menos_de_0_1_s_fica_no_trecho_seguinte` (falha na base, passa no ramo).
+- Relatório: `entrega-claude/frentes/claude-omp4/resultados/V01/RELATORIO.md`. Sem banco real, Flow, portas protegidas,
+  `start.ps1`, merge na main ou push.
 
 ## U05 — Página inicial O que fazer agora — 11/10/2026 (entregue para revisão, não integrado)
 
