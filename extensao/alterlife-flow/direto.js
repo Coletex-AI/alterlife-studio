@@ -760,6 +760,10 @@
     await esperar(() => !document.querySelector(S.pickerContent), 3000);
   }
 
+  // T44 correção 1: quem anexa pode receber cada etapa da subida (o painel mostra no Monitor, com horário).
+  let avisoSubida = null;
+  const avisar = (texto) => { try { avisoSubida?.(texto); } catch { /* aviso nunca interrompe a subida */ } };
+
   /** Procura o recurso pelo nome exato no seletor. Achou: espera terminar de subir e devolve a linha (seletor aberto). */
   async function acharPorNome(ref, ms) {
     const { seletor, busca } = await abrirSeletor();
@@ -767,8 +771,9 @@
     escrever(busca, String(ref.name || "").replace(/\.[a-z0-9]{2,4}$/i, ""));
     const opcao = await esperar(() => opcaoPorNome(seletor, ref.name), ms);
     if (opcao) {
+      if (!linhaPronta(opcao)) avisar(`${ref.name} já está no projeto do Flow, ainda subindo; esperando terminar`);
       const pronta = await esperar(() => { const o = opcaoPorNome(seletor, ref.name); return o && linhaPronta(o) ? o : null; }, ESPERA_SUBIDA_MS, 500);
-      if (pronta) return pronta;
+      if (pronta) { avisar(`${ref.name} já está no projeto do Flow: reaproveitando, sem subir de novo`); return pronta; }
       throw new Error(`${ref.name} está no projeto do Flow, mas não terminou de subir em ${ESPERA_SUBIDA_MS / 60000} min`);
     }
     escrever(busca, "");
@@ -890,8 +895,10 @@
         const porNome = opcaoPorNome(seletor, ref.name);
         const novas = opcoes(seletor).filter(o => !vistas.has(chaveOpcao(o)));
         const candidata = porNome || (novas.length === 1 ? novas[0] : null);
+        if (candidata && !vista && !linhaPronta(candidata)) avisar(`${ref.name} apareceu no seletor, ainda subindo; esperando terminar`);
         vista ||= !!candidata;
         if (candidata && linhaPronta(candidata)) {
+          avisar(`${ref.name} terminou de subir; incluindo no comando`);
           achado = { opcao: candidata };
           break;
         }
@@ -965,7 +972,15 @@
    * com a entrada capturada; cada método é conferido (+1 anexo, ou o nome exato no seletor) antes do seguinte. No fim:
    * exatamente +1 anexo e a imagem do anexo carregada. Subir não gasta crédito; nada aqui clica em “Iniciar geração”.
    */
-  async function anexar(ref, { semBuscaPorNome = false, tipo = "image", apenasEnvioCapturado = false } = {}) {
+  async function anexar(ref, config = {}) {
+    avisoSubida = config.aviso || null;
+    try {
+      return await anexarUm(ref, config);
+    } finally {
+      avisoSubida = null;
+    }
+  }
+  async function anexarUm(ref, { semBuscaPorNome = false, tipo = "image", apenasEnvioCapturado = false } = {}) {
     const originais = lerMidias();
     const antes = originais.length;
     const mais1 = () => anexos(caixa()).length === antes + 1;
@@ -981,6 +996,7 @@
       if (tipo === "video" ? blob.type !== "video/mp4" : !blob.type.startsWith("image/")) throw new Error("tipo da mídia não confere");
       const file = new File([blob], ref.name, { type: blob.type || "image/jpeg" });
       direitos += await concordarComDireitos();
+      avisar(`${ref.name} não está no projeto do Flow: subindo por “Enviar mídia”`);
       const tentativas = [];
       let ok = false;
       for (const [nome, subir] of apenasEnvioCapturado ? METODOS.slice(-1) : METODOS) {

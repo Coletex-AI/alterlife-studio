@@ -39,12 +39,18 @@
     return { model: value.model, resolution: value.resolution, duration_s: value.duration_s,
       count: value.count, cost_credits: read.cost_credits };
   }
+  /** T44 correção 1: cada passo vai ao painel (Monitor, com horário) enquanto acontece; falha sem resposta não para. */
+  const aviso = (texto) => { try { Promise.resolve(chrome.runtime.sendMessage({ type: "AL_VIDEO_PASSO", texto })).catch(() => {}); } catch { /* painel fechado */ } };
   /** T44: todo erro diz em que passo parou; o painel e o Estúdio mostram esta frase. */
   async function passo(n, total, nome, fn) {
+    const rotulo = `Passo ${n} de ${total} (${nome})`;
+    aviso(`${rotulo}: começou`);
     try {
-      return await fn();
+      const resultado = await fn();
+      aviso(`${rotulo}: ok`);
+      return resultado;
     } catch (e) {
-      throw new Error(`Passo ${n} de ${total} (${nome}): ${String(e?.message || e)}`);
+      throw new Error(`${rotulo}: ${String(e?.message || e)}`);
     }
   }
   async function prepare(m) {
@@ -66,7 +72,7 @@
       await passo(position + 2, total, nome, async () => {
         if (D.lerMidias().length !== position) throw new Error("anexos mudaram durante a subida.");
         // O nome leva o hash do conteúdo: já no projeto do Flow, reaproveita (esperando a subida acabar); senão, sobe.
-        const uploaded = await D.anexar(ref, { tipo: kind, apenasEnvioCapturado: true });
+        const uploaded = await D.anexar(ref, { tipo: kind, apenasEnvioCapturado: true, aviso: (t) => aviso(`Passo ${position + 2} de ${total}: ${t}`) });
         confirmed.push({ kind, file_id: uploaded.file_id, sha256: ref.sha256, como: uploaded.subiu ? "enviada" : "reaproveitada" });
         attachments(confirmed);
       });
@@ -100,6 +106,7 @@
     // A leitura do menu é assíncrona; reler texto/anexos imediatamente antes do único clique.
     if (plain(editor()).replace(/\r\n/g, "\n") !== m.text) throw new Error("Prompt mudou durante a conferência.");
     attachments(m.attached);
+    aviso("Conferência final ok: texto, anexos e créditos iguais ao autorizado; clicando uma vez em “Iniciar geração”");
     const result = await D.confiavel("clique", unique(S.generate, box()), "enviar");
     return { ok: true, uncertain: !result.ok };
   }

@@ -46,6 +46,9 @@
 - **Erro com passo:** “Passo N de M (…)”: conferir a grade vazia, anexar o vídeo-fonte, anexar cada referência,
   ajustar Omni 1.1 Flash/720p/duração/×1, colar o comando. O Estúdio guarda a frase, libera a reserva de créditos e
   oferece **Tentar de novo** (mesmo pedido, um clique, só pessoa) quando a falha foi antes do clique de envio.
+- **Monitor (correção 1):** cada passo da troca aparece no “Console do Monitor” com horário (“Trocar a pessoa · trecho N:
+  …”): pedido recebido, pacote conferido, cada passo na aba do Flow e cada etapa da subida, caixa pronta, autorização,
+  clique único, falha/recusa e download. O erro sai no Monitor e no Estúdio com o mesmo texto.
 
 ## Assistente TikTok Studio — F2-36
 

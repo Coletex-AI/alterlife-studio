@@ -137,9 +137,11 @@ def test_failure_before_send_keeps_step_frees_reserve_and_retries_with_one_click
     retried = flow_omni.next_action(db, store, other)["task"]
     assert retried["id"] == task["id"] and retried["source"] == task["source"]
     flow_omni.record_event(db, store, settings, other, task["id"], grant(retried))
-    flow_omni.record_event(db, store, settings, other, task["id"], FlowSwapEvent(state="failed"))
+    shown = "o Flow mostrou falha no resultado: “Falha na geração”; nenhum retry."
+    flow_omni.record_event(db, store, settings, other, task["id"], FlowSwapEvent(state="failed", message=shown))
     spent = swaps.get(db, data.id)
     assert spent["state"] == "failed" and not spent["retryable"] and spent["reserved_credits"] == 20
+    assert shown in spent["error"]  # T44 correção 1: o mesmo texto do Monitor da extensão
     with pytest.raises(InvalidOperation) as exc:
         swaps.retry(db, store, data.id, "Pessoa", "human", "20")
     assert exc.value.code == "swap_state"

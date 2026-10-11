@@ -730,11 +730,13 @@
   const MAX_VOLTAS_GRADE = 3;
   const ESPERA_GRADE_MS = 3 * 60000;
 
-  /** F2-37: envio único autorizado; retomada apenas procura, nunca regenera. */
+  /** F2-37: envio único autorizado; retomada apenas procura, nunca regenera. T44 correção 1: cada passo do envio e
+   *  cada erro vão ao Monitor (com horário); o erro vai ao Estúdio com o mesmo texto. */
   async function executarTroca(action, flow) {
     const task = action.task;
     const base = `/api/ponte/trocas/segmentos/${task.id}`;
     const event = (json) => chamar(base + "/eventos", { json });
+    const monitor = (texto, tipo) => registrar(`Trocar a pessoa · trecho ${task.position + 1}: ${texto}`, tipo);
     situacao(`Trocar a pessoa · trecho ${task.position + 1}: ${action.action}`);
     if (task.flow_project && task.flow_project !== flow.projeto) {
       situacao("Abra o projeto do Flow em que este trecho foi enviado; não reenviei.", "aviso");
@@ -742,40 +744,54 @@
     }
     if (action.action === "send") {
       let autorizado = false;
+      // Passos que acontecem na aba do Flow (video-edit.js) chegam aqui enquanto acontecem.
+      const ouvir = (m, sender) => {
+        if (sender?.id === chrome.runtime.id && m?.type === "AL_VIDEO_PASSO") monitor(m.texto);
+      };
+      chrome.runtime.onMessage.addListener(ouvir);
       try {
+        monitor(`pedido recebido do Estúdio; projeto do Flow ${flow.projeto || "?"}`);
         const files = [];
         for (const ref of [task.source, ...task.references]) {
           const bytes = await chamar(ref.url);
           if (await U.sha256Hex(bytes) !== ref.sha256) throw new Error(`Antes do Flow (baixar o pacote do Estúdio): ${ref.name} difere do pacote.`);
           files.push({ ...ref, dataUrl: await paraDataUrl(bytes, ref.mime) });
         }
+        monitor(`pacote baixado do Estúdio e conferido (sha256): ${files.map((f) => f.name).join(", ")}`);
         const prepared = await naAba(flow.aba, { type: "AL_VIDEO_PREPARE", source: files[0],
           refs: files.slice(1), text: task.text, duration_s: task.duration_s });
-        if (!prepared.ok) throw new Error(prepared.error || "Edição não preparada.");
+        if (!prepared.ok) throw new Error(prepared.error || "Edição não preparada (a aba do Flow não respondeu).");
+        const s = prepared.settings;
+        monitor(`caixa pronta: ${prepared.attached.map((a) => `${a.kind === "video" ? "vídeo" : "imagem"} ${a.como || "anexada"}`).join(", ")}; ` +
+          `${s.model}, ${s.resolution}, ${s.duration_s} s, ×${s.count}, ${s.cost_credits} créditos. Pedindo a autorização do Estúdio.`, "ok");
         const grant = await event({ state: "sending", ...prepared, flow_project: flow.projeto });
-        if (!grant.ok) throw new Error(grant.message || "Estúdio recusou envio.");
+        if (!grant.ok) throw new Error(`Estúdio recusou o envio: ${grant.message || "sem motivo"}`);
         autorizado = true;
+        monitor("Estúdio autorizou; conferência final e clique único");
         const sent = await naAba(flow.aba, { type: "AL_VIDEO_SEND", text: task.text,
           duration_s: task.duration_s, attached: prepared.attached, cost_credits: prepared.settings.cost_credits });
         // sending já persistido: erro/perda de resposta não abre nova autorização.
-        registrar(sent.ok ? "Clique único feito; procurando resultado." : "Envio incerto; procurando sem reenviar.", "aviso");
+        monitor(sent.ok ? "clique único feito; procurando resultado." : `envio incerto (${sent.error || "sem resposta"}); procurando sem reenviar.`, sent.ok ? "ok" : "aviso");
         task.baseline = prepared.baseline;
         task.attached = prepared.attached;
       } catch (e) {
         // Antes da autorização: nada foi clicado, o Estúdio registra o passo e libera a reserva (T44). Depois dela, o
         // Estúdio ignora o erro (o trecho continua “enviando”) e a próxima volta só procura, nunca reenvia.
-        registrar(autorizado ? `Envio incerto: ${e.message}` : `Trecho ${task.position + 1} não enviado: ${e.message}`, "erro");
+        monitor(autorizado ? `envio incerto: ${e.message}` : `não enviado: ${e.message}`, "erro");
         await event({ state: "error", message: e.message });
         return;
+      } finally {
+        chrome.runtime.onMessage.removeListener(ouvir);
       }
     }
     await naAba(flow.aba, { type: "AL_DIR_BACK" });
     const seen = await naAba(flow.aba, { type: "AL_DIR_RESULTS", baseline: task.baseline, media: "video" });
-    if (!seen.ok) return;
+    if (!seen.ok) { monitor(`não consegui ler a grade do Flow: ${seen.error || "sem resposta"}; tento de novo na próxima volta`, "aviso"); return; }
     if (seen.falha) {
       const policy = /pol[ií]tica|content.?policy|safety.?filter|generation.?rejected|recusad/i.test(seen.falha);
-      await event({ state: policy ? "refused" : "failed" });
-      registrar(policy ? "Recusa de política; nenhum retry." : "Flow falhou; nenhum retry.", "erro");
+      const texto = `${policy ? "recusa de política" : "o Flow mostrou falha no resultado"}: “${seen.falha}”; nenhum retry.`;
+      monitor(texto, "erro");
+      await event({ state: policy ? "refused" : "failed", message: texto });
       return;
     }
     const matching = [];
@@ -797,10 +813,10 @@
     }
     const { key, detail } = matching[0];
     const downloaded = await baixarVideoPeloMenu(flow, key);
-    if (!downloaded.ok) { registrar(downloaded.error || "Download não terminou.", "aviso"); return; }
+    if (!downloaded.ok) { monitor(downloaded.error || "Download não terminou.", "aviso"); return; }
     await chamar(base + "/arquivo-baixado", { json: { path: downloaded.arquivo, key,
       history_text: detail.history_text, history_ref_ids: detail.history_ref_ids } });
-    registrar("MP4 devolvido ao Estúdio; candidato, nunca aprovado sozinho.", "ok");
+    monitor("MP4 devolvido ao Estúdio; candidato, nunca aprovado sozinho.", "ok");
   }
 
 

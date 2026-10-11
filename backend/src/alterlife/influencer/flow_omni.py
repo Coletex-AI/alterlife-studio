@@ -306,9 +306,10 @@ def record_event(db, store, settings, link_id, segment_id, body):
                 message = "Falhou antes do envio ao Flow; nenhum crédito gasto e a reserva foi liberada. " + (detail or "A extensão não disse o passo.")
                 conn.execute("UPDATE influencer_swaps SET reserved_credits=? WHERE id=?", (spent_credits(conn, row["id"]), row["id"]))
             elif state == "refused":
-                message = "Recusa de política no Flow; sem retry automático."
+                message = "Recusa de política no Flow; sem retry automático." + (f" {detail}" if detail else "")
             else:
-                message = "Falha na edição; confira a tela/seletores antes de uma nova intenção."
+                # O texto da extensão é o mesmo do Monitor dela (T44 correção 1); sem texto, a frase genérica antiga.
+                message = "Falha no Flow depois do envio; sem retry. " + (detail or "Confira a tela antes de uma nova intenção.")
             conn.execute("UPDATE influencer_swaps SET state='failed',error=?,updated_at=? WHERE id=?", (message, utc_now(), row["id"]))
             swaps.log(conn, row, "flow_" + state, row["confirmed_by"], {"segment": segment_id, "message": detail} if detail else None)
         # Error after sending remains ambiguous and holds the global turn; next returns verify only.
