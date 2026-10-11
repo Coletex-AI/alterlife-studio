@@ -2,11 +2,12 @@
 // 3–10 s, miniatura e folha de quadros. “Só pesquisa” fica visível, mas nunca vai para um post. Não é scraper: o
 // arquivo é escolhido no computador e enviado ao estúdio local.
 import { Clapperboard, Scissors, Upload } from "lucide-react";
-import { useId, useState, type FormEvent } from "react";
+import { useId, useRef, useState, type FormEvent } from "react";
 import { api, errorMessage, urls } from "../../api/client";
 import type { MotionChecks, MotionKind, MotionRights, MotionView } from "../../api/types";
 import { useToast } from "../../components/feedback";
-import { Button, Section, cx } from "../../components/ui";
+import { Button, EmptyState, Section, cx } from "../../components/ui";
+import { DIRECTOR_LABELS } from "../../lib/labels";
 import { formatSeconds, formatSecondsInput, parseTimeToUs } from "../../lib/time";
 import { RIGHTS_OPTIONS } from "./shared";
 import { CropVertical, MotionLinkImport } from "./MotionLink";
@@ -279,18 +280,20 @@ export function MotionEditor({ motion, onSaved }: { motion: MotionView; onSaved:
 
 export function MotionBank({ projectId, motions, reload }: { projectId: string; motions: MotionView[]; reload: () => Promise<void> }) {
   const [open, setOpen] = useState<string | null>(null);
+  const importForm = useRef<HTMLDivElement>(null);
   return (
     <Section
       icon={Clapperboard}
-      title="Banco de movimentos"
-      hint="Drivers próprios, licenciados ou referência de terceiro para a rota “movimento guiado”. O estúdio mede duração e formato; corpo inteiro, uma pessoa e cortes são conferidos por você."
+      title={DIRECTOR_LABELS.motion_bank}
+      hint="Vídeos próprios, licenciados ou de referência. O Estúdio mede duração e formato; você confere corpo inteiro, uma pessoa e ausência de cortes."
       className="influencer-section"
     >
-      <MotionImport projectId={projectId} onImported={reload} />
+      <div ref={importForm}><MotionImport projectId={projectId} onImported={reload} /></div>
       {motions.length === 0 ? (
-        <p className="ws-hint" data-testid="motions-empty">
-          Nenhum movimento ainda.
-        </p>
+        <EmptyState icon={Clapperboard} title="Nenhum vídeo de movimento ainda"
+          actions={<Button size="sm" icon={Upload} onClick={() => importForm.current?.querySelector<HTMLInputElement>('input[type="file"]')?.focus()}>Escolher um vídeo</Button>}>
+          <p>Suba um vídeo de dança ou gesto para usar nos próximos vídeos do influencer.</p>
+        </EmptyState>
       ) : (
         <ul className="influencer-motions" data-testid="motions">
           {motions.map((m) => (

@@ -110,7 +110,7 @@ test("importar o piloto pelo assistente, revisar, aprovar, desatualizar e persis
 
   // 7. Sair com alteração pendente pede confirmação (e cancelar mantém a edição).
   await panel.getByLabel("Título").fill("Título provisório");
-  await page.getByRole("navigation", { name: "Principal" }).getByRole("link", { name: "Ambiente" }).click();
+  await page.getByRole("banner").locator('a[href="#/ambiente"]').click();
   const leave = page.getByRole("dialog", { name: "Sair sem salvar?" });
   await expect(leave).toBeVisible();
   await leave.getByRole("button", { name: "Continuar editando" }).click();
@@ -183,11 +183,11 @@ test("importar o piloto pelo assistente, revisar, aprovar, desatualizar e persis
   await page.getByRole("tab", { name: /Transcrição/ }).click();
   await audit(page, "transcrição (claro)");
   await shot(page, "14-transcricao-claro");
-  await page.getByRole("navigation", { name: "Principal" }).getByRole("link", { name: "Projetos" }).click();
+  await page.getByRole("navigation", { name: "Principal" }).locator('a[href="#/"]').click();
   await expect(page.getByTestId("project-card")).toContainText("Próximo passo:");
   await audit(page, "projetos (claro)");
   await shot(page, "15-projetos-claro");
-  await page.getByRole("navigation", { name: "Principal" }).getByRole("link", { name: "Ambiente" }).click();
+  await page.getByRole("banner").locator('a[href="#/ambiente"]').click();
   await expect(page.getByRole("region", { name: "FFmpeg" })).toBeVisible();
   await audit(page, "ambiente (claro)");
   await shot(page, "16-ambiente-claro");
@@ -196,7 +196,7 @@ test("importar o piloto pelo assistente, revisar, aprovar, desatualizar e persis
   await shot(page, "17-ambiente-escuro");
 
   // 15. Tamanhos: desktop, notebook e celular (consulta).
-  await page.getByRole("navigation", { name: "Principal" }).getByRole("link", { name: "Projetos" }).click();
+  await page.getByRole("navigation", { name: "Principal" }).locator('a[href="#/"]').click();
   await page.getByRole("button", { name: "Abrir estúdio" }).click();
   await expect(blocks(page)).toHaveCount(12);
   await page.setViewportSize({ width: 1920, height: 1080 });

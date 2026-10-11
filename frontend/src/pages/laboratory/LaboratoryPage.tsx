@@ -66,6 +66,7 @@ export function LaboratoryPage({ refCode, mechanismName, ideaId, subview: initia
 
   // Filtros e busca do Acervo
   const [search, setSearch] = useState("");
+  const referenceSearch = useRef<HTMLInputElement>(null);
   const [filterMode, setFilterMode] = useState<"todos" | "analise_disponivel" | "com_ficha" | "so_link">("todos");
   const [hookFilter, setHookFilter] = useState<string>("todos");
   const [selectedCode, setSelectedCode] = useState<string>(refCode ?? "ref_filhas_diferentes");
@@ -98,6 +99,12 @@ export function LaboratoryPage({ refCode, mechanismName, ideaId, subview: initia
   }));
   const [editingIdeaId, setEditingIdeaId] = useState<number | null>(ideaId ?? null);
   const [savingIdea, setSavingIdea] = useState(false);
+  const ideaTitle = useRef<HTMLInputElement>(null);
+
+  function focusIdea() {
+    setCurrentSubview("oficina");
+    window.requestAnimationFrame(() => ideaTitle.current?.focus());
+  }
 
   // Carregamento de ideia por URL (P1)
   const [loadingIdeaUrl, setLoadingIdeaUrl] = useState(false);
@@ -613,6 +620,7 @@ export function LaboratoryPage({ refCode, mechanismName, ideaId, subview: initia
               <div style={{ position: "relative" }}>
                 <Search size={14} style={{ position: "absolute", left: 8, top: 10, color: "var(--text-muted)" }} />
                 <input
+                  ref={referenceSearch}
                   type="text"
                   placeholder="Buscar referência por título ou código..."
                   value={search}
@@ -692,8 +700,11 @@ export function LaboratoryPage({ refCode, mechanismName, ideaId, subview: initia
             {loadingRefs ? (
               <p style={{ fontSize: "12px", color: "var(--text-muted)", padding: "12px 0" }}>Carregando referências...</p>
             ) : references.length === 0 ? (
-              <EmptyState icon={Search} title="Nenhuma referência encontrada">
-                Ajuste os filtros ou a busca.
+              <EmptyState icon={Search} title="Nenhuma referência encontrada"
+                actions={search || filterMode !== "todos" || hookFilter !== "todos"
+                  ? <Button size="sm" onClick={() => { setSearch(""); setFilterMode("todos"); setHookFilter("todos"); }}>Limpar filtros</Button>
+                  : <Button size="sm" icon={Plus} onClick={focusIdea}>Escrever uma ideia</Button>}>
+                {search || filterMode !== "todos" || hookFilter !== "todos" ? "Limpe os filtros para ver o acervo." : "O acervo está vazio. Você pode começar pela sua própria ideia."}
               </EmptyState>
             ) : (
               <div className="lab-ref-list">
@@ -740,8 +751,11 @@ export function LaboratoryPage({ refCode, mechanismName, ideaId, subview: initia
             {loadingDetail ? (
               <p style={{ fontSize: "12px", color: "var(--text-muted)", padding: "20px" }}>Carregando detalhes da referência...</p>
             ) : !selectedRef ? (
-              <EmptyState icon={FileSearch} title="Selecione uma referência">
-                Escolha uma referência à esquerda para inspecionar seus quadros, transcrição e ficha dramática.
+              <EmptyState icon={FileSearch} title="Selecione uma referência"
+                actions={references[0]
+                  ? <Button size="sm" onClick={() => referenceSearch.current?.focus()}>Buscar uma referência</Button>
+                  : <Button size="sm" icon={Plus} onClick={focusIdea}>Escrever uma ideia</Button>}>
+                Escolha uma referência para ver seus quadros, transcrição e ficha dramática.
               </EmptyState>
             ) : (
               <div>
@@ -902,8 +916,9 @@ export function LaboratoryPage({ refCode, mechanismName, ideaId, subview: initia
                     {detailTab === "ficha" && (
                       <div>
                         {!ficha ? (
-                          <EmptyState icon={FileText} title="Sem ficha dramática associada">
-                            Esta referência possui material de análise, mas a ficha dramática ainda não foi gerada ou cadastrada.
+                          <EmptyState icon={FileText} title="Sem ficha dramática associada"
+                            actions={<Button size="sm" onClick={() => setDetailTab("evidencias")}>Ver evidências</Button>}>
+                            Confira os quadros e a transcrição disponíveis desta referência.
                           </EmptyState>
                         ) : (
                           <div>
@@ -1097,6 +1112,11 @@ export function LaboratoryPage({ refCode, mechanismName, ideaId, subview: initia
 
           {loadingMechanisms ? (
             <p style={{ fontSize: "12px", color: "var(--text-muted)" }}>Carregando mecanismos...</p>
+          ) : mechanisms.length === 0 ? (
+            <EmptyState icon={BookOpen} title="Nenhum mecanismo disponível"
+              actions={<Button size="sm" onClick={() => setCurrentSubview("acervo")}>Explorar referências</Button>}>
+              Estude as referências para encontrar ideias de conflito e virada.
+            </EmptyState>
           ) : (
             <div className="lab-mechanisms-grid">
               {mechanisms.map((m) => (
@@ -1206,6 +1226,7 @@ export function LaboratoryPage({ refCode, mechanismName, ideaId, subview: initia
               <label htmlFor="lab-title-input">Título da Ideia Autoral:</label>
               <input
                 id="lab-title-input"
+                ref={ideaTitle}
                 type="text"
                 disabled={loadingIdeaUrl}
                 placeholder="Ex.: A Prova de Honra na Marcenaria"
@@ -1453,8 +1474,9 @@ export function LaboratoryPage({ refCode, mechanismName, ideaId, subview: initia
             </p>
 
             {ideas.length === 0 ? (
-              <EmptyState icon={BookOpen} title="Nenhuma ideia gravada ainda">
-                Preencha a oficina ao lado e clique em salvar.
+              <EmptyState icon={BookOpen} title="Nenhuma ideia escrita ainda"
+                actions={<Button variant="primary" size="sm" icon={Plus} onClick={focusIdea}>Escrever uma ideia</Button>}>
+                Comece pelo título e pela premissa no formulário. Só será gravada quando você salvar.
               </EmptyState>
             ) : (
               <div style={{ display: "grid", gap: "10px", maxHeight: "640px", overflowY: "auto" }}>

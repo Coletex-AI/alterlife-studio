@@ -1,6 +1,5 @@
 // Indicador fixo da conexão com o Flow, no topo do Estúdio: extensão conectada ou não, projeto do Flow aberto e a fila
 // do projeto (em andamento, pausada…). Dentro de um projeto, leva à página da fila. Só lê; não envia nada.
-import { Link2Off, PlugZap, Send } from "lucide-react";
 import { NavLink, paths } from "../navigation";
 import { queueActiveItem, queueOpen, useFlowStatus } from "../lib/useFlowStatus";
 import { cx } from "./ui";
@@ -21,28 +20,16 @@ export function FlowStatusIndicator({ projectId }: { projectId?: string | null }
     online ? `Extensão AlterLife Flow conectada${online.extension_version ? ` (v${online.extension_version})` : ""}` : connection,
     project,
     online?.conta_flow ? `conta ${online.conta_flow.indice} ${online.conta_flow.email_mascarado ?? ""}` : null,
+    run?.human_wait,
     queue ?? (projectId ? "nenhuma fila aberta neste projeto" : null),
     projectId ? "Clique para abrir a fila do Flow deste projeto." : "Abra um projeto para ver a fila dele.",
   ]
     .filter(Boolean)
     .join(" · ");
-  const body = run?.human_wait ? (
-    <>
-      <span className="flow-status__dot flow-status__dot--warn" aria-hidden="true" />
-      <span className="flow-status__text">{run.human_wait}</span>
-    </>
-  ) : (
+  const body = (
     <>
       <span className={cx("flow-status__dot", `flow-status__dot--${state}`)} aria-hidden="true" />
-      {state === "off" ? <Link2Off aria-hidden="true" size={14} /> : <PlugZap aria-hidden="true" size={14} />}
-      <span className="flow-status__text">{connection}</span>
-      {online?.conta_flow && <span className="flow-status__extra">conta {online.conta_flow.indice}{online.conta_flow.email_mascarado ? ` (${online.conta_flow.email_mascarado})` : ""}</span>}
-      {project && <span className="flow-status__extra mono">{online?.flow_project ? online.flow_project.slice(0, 8) : "sem projeto"}</span>}
-      {queue && (
-        <span className={cx("flow-status__queue", run!.status === "running" && "is-running", run!.status === "paused" && "is-paused", (run!.status === "queued" || run!.status === "turn") && "is-waiting")}>
-          <Send aria-hidden="true" size={12} /> {queue}
-        </span>
-      )}
+      <span>{run?.human_wait ? "Flow · ação necessária" : online ? "Flow" : linked ? "Flow desconectado" : "Flow sem extensão"}</span>
     </>
   );
   return projectId ? (

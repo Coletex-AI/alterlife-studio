@@ -1,5 +1,5 @@
-import { FlaskConical, FolderOpen, Inbox, Megaphone, Monitor, Moon, Plus, Settings, Sun, UserRound, type LucideIcon } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { ChevronDown, FlaskConical, FolderOpen, Inbox, Megaphone, Monitor, Moon, Plus, Settings, Sun, UserRound, type LucideIcon } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ConfirmProvider, ToastProvider } from "./components/feedback";
 import { FlowStatusIndicator } from "./components/FlowStatus";
 import { cx } from "./components/ui";
@@ -55,6 +55,43 @@ function ThemeToggle() {
   );
 }
 
+function CreateMenu() {
+  const menu = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    const close = () => { if (menu.current) menu.current.open = false; };
+    const outside = (event: PointerEvent) => {
+      if (event.target instanceof Node && !menu.current?.contains(event.target)) close();
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && menu.current?.open) {
+        close();
+        menu.current.querySelector("summary")?.focus();
+      }
+    };
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("keydown", escape);
+    window.addEventListener("hashchange", close);
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("keydown", escape);
+      window.removeEventListener("hashchange", close);
+    };
+  }, []);
+  return (
+    <details className="create-menu" ref={menu}>
+      <summary className="btn btn--primary btn--sm" role="button" aria-label="Criar">
+        <Plus aria-hidden="true" size={14} /> Criar <ChevronDown aria-hidden="true" size={14} />
+      </summary>
+      <nav className="create-menu__list" aria-label="Criar">
+        <NavLink to={paths.influencerVideo()}>Novo vídeo do influencer</NavLink>
+        <NavLink to={paths.createInfluencer()}>Criar influencer</NavLink>
+        <NavLink to={paths.laboratory({ subview: "oficina" })}>Ideia nova no Laboratório</NavLink>
+        <NavLink to={paths.newProject()}>Adaptar um vídeo</NavLink>
+      </nav>
+    </details>
+  );
+}
+
 // ------------------------------------------------------------------ app
 
 function Shell() {
@@ -69,9 +106,9 @@ function Shell() {
 
   useEffect(() => {
     const titles: Record<Route["page"], string> = {
-      projects: "Projetos",
+      projects: "Séries",
       new: "Novo projeto",
-      environment: "Ambiente",
+      environment: "Ajustes",
       laboratory: "Laboratório",
       publication: "Publicação",
       influencers: "Influencers",
@@ -104,7 +141,7 @@ function Shell() {
         <nav className="topnav" aria-label="Principal">
           <NavLink to={paths.projects} className="topnav__link" current={route.page === "projects" || route.page === "project"}>
             <FolderOpen aria-hidden="true" size={16} strokeWidth={2} />
-            Projetos
+            Séries
           </NavLink>
           <NavLink to={paths.influencers} className="topnav__link" current={route.page === "influencers"}>
             <UserRound aria-hidden="true" size={16} strokeWidth={2} />
@@ -114,34 +151,23 @@ function Shell() {
             <Inbox aria-hidden="true" size={16} strokeWidth={2} />
             Para aprovar
           </NavLink>
-          <NavLink to={paths.laboratory()} className="topnav__link" current={route.page === "laboratory"}>
-            <FlaskConical aria-hidden="true" size={16} strokeWidth={2} />
-            Laboratório
-          </NavLink>
           <NavLink to={paths.publication()} className="topnav__link" current={route.page === "publication"}>
             <Megaphone aria-hidden="true" size={16} strokeWidth={2} />
             Publicação
           </NavLink>
-          <NavLink to={paths.environment} className="topnav__link" current={route.page === "environment"}>
-            <Settings aria-hidden="true" size={16} strokeWidth={2} />
-            Ambiente
+          <NavLink to={paths.laboratory()} className="topnav__link" current={route.page === "laboratory"}>
+            <FlaskConical aria-hidden="true" size={16} strokeWidth={2} />
+            Laboratório
           </NavLink>
         </nav>
         <div className="topbar__end">
           <FlowStatusIndicator projectId={route.page === "project" ? route.projectId : null} />
-          <span
-            className="stage-pill"
-            title="Nesta etapa o estúdio junta os resultados aprovados sobre o áudio original numa linha do tempo, monta a prévia MP4 e o pacote para o CapCut; não gera mídia, não abre o Flow nem o CapCut e não gasta créditos."
-          >
-            Etapa 6 · montagem
-          </span>
+          <CreateMenu />
+          <NavLink to={paths.environment} className="topnav__link" current={route.page === "environment"}>
+            <Settings aria-hidden="true" size={16} strokeWidth={2} />
+            Ajustes
+          </NavLink>
           <ThemeToggle />
-          {route.page !== "new" && (
-            <NavLink to={paths.newProject()} className="btn btn--primary btn--sm topbar__new">
-              <Plus aria-hidden="true" size={14} strokeWidth={2.25} />
-              <span>Novo projeto</span>
-            </NavLink>
-          )}
         </div>
       </header>
       <div id="conteudo" className="app-content" tabIndex={-1}>

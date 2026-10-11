@@ -37,25 +37,12 @@ describe("fila do Flow num lugar próprio", () => {
     expect(parseHash(`#/projeto/${PROJECT}/fila`)).toEqual({ page: "project", projectId: PROJECT, area: "fila", packId: undefined, itemCodes: undefined });
   });
 
-  it("indicador do topo: sem extensão, desconectada e conectada com projeto e fila em andamento (leva à fila)", async () => {
-    const status = vi.spyOn(api, "bridgeStatus").mockResolvedValue(bridge([]));
-    const current = vi.spyOn(api, "assetQueueCurrent").mockResolvedValue(null);
-    const first = renderApp(<FlowStatusIndicator projectId={PROJECT} />);
-    expect(await screen.findByText("sem extensão vinculada")).toBeInTheDocument();
-    first.unmount();
-
-    status.mockResolvedValue(bridge([link(false)]));
-    const second = renderApp(<FlowStatusIndicator projectId={PROJECT} />);
-    expect(await screen.findByText("extensão desconectada")).toBeInTheDocument();
-    second.unmount();
-
-    status.mockResolvedValue(bridge([link(true, FLOW)]));
-    current.mockResolvedValue(RUNNING);
+  it("o indicador leva à fila e preserva o projeto conectado no detalhe", async () => {
+    vi.spyOn(api, "bridgeStatus").mockResolvedValue(bridge([link(true, FLOW)]));
+    vi.spyOn(api, "assetQueueCurrent").mockResolvedValue(RUNNING);
     renderApp(<FlowStatusIndicator projectId={PROJECT} />);
     const indicator = await screen.findByTestId("flow-status");
-    await waitFor(() => expect(indicator).toHaveTextContent("Flow conectado"));
-    expect(indicator).toHaveTextContent("5a878cfb");
-    expect(indicator).toHaveTextContent("fila em andamento · R02 gerando");
+    await waitFor(() => expect(indicator.closest("a")?.title).toContain(FLOW.slice(0, 8)));
     expect(indicator.closest("a")).toHaveAttribute("href", paths.queue(PROJECT));
   });
 
