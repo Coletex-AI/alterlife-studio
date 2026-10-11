@@ -113,6 +113,82 @@ def test_policy_refusal_is_terminal_never_approves_or_frees_spend(db, store, set
     assert swaps.send(db, store, settings, data.id, "Pessoa", "human", "20")["state"] == "failed"
 
 
+def test_one_click_human_value_and_ceiling_only_for_this_request(db, store, settings, context):  # noqa: F811
+    """T43: o “Confirmar e enviar” do Novo vídeo. Teto do projeto 0 (o padrão): o valor confirmado vira teto só deste
+    pedido; agente nunca confirma; valor diferente do calculado não envia; o teto do projeto não muda."""
+    project, _, motion, _, intent = context
+    quote = swaps.quote(db, settings, project, motion.id, "flow_omni", 5, "480p")
+    assert quote | {"duration_s": round(quote["duration_s"])} == {
+        "engine": "flow_omni", "model": "Omni 1.1 Flash", "estimate_cents": 0, "estimate_credits": 20, "duration_s": 6,
+        "resolution": "720p", "segments": 1, "project_covers": False,
+    }
+    data = intent("flow_omni")
+    proposal = swaps.propose(db, store, settings, project, data, "Agente", "agent")
+    assert proposal["estimate_credits"] == quote["estimate_credits"]  # o número mostrado é o que o pedido grava
+    for kind, amount, ceiling, code in [
+        ("agent", "20", True, "swap_human_only"),
+        ("human", "19", True, "swap_confirmation"),
+        ("human", "20", False, "swap_ceiling"),
+    ]:
+        with pytest.raises(InvalidOperation) as exc:
+            swaps.send(db, store, settings, data.id, "Autor", kind, amount, request_ceiling=ceiling)
+        assert exc.value.code == code
+        assert swaps.get(db, data.id)["state"] == "awaiting_confirmation"
+    sent = swaps.send(db, store, settings, data.id, "Coletex", "human", "20", request_ceiling=True)
+    assert (sent["state"], sent["confirmed_by"], sent["request_ceiling"], sent["reserved_credits"]) == ("sent", "Coletex", 20, 20)
+    assert sent["job_id"] and sent["flow_stage"] == "queued"
+    with db.read() as conn:
+        details = json.loads(conn.execute(
+            "SELECT details_json FROM history WHERE event_kind='influencer_swap_sent' AND subject_id=?", (data.id,)
+        ).fetchone()[0])  # fmt: skip
+    assert details | {"reserved_cents": 0} == {"reserved_cents": 0, "actor_kind": "human", "confirmed_amount": "20", "request_ceiling": 20}
+    view = swaps.overview(db, project)
+    assert view["config"]["flow_ceiling_credits"] == 0 and view["reserved_credits"] == 0
+    # Salvar o orçamento do projeto continua livre: o teto só deste pedido não conta contra o do projeto.
+    swaps.configure(db, project, SwapConfig(flow_ceiling_credits=0, ceiling_cents=5), "Coletex")
+    # Teto do projeto que cobre: o mesmo clique não cria teto próprio; a reserva conta no projeto.
+    swaps.configure(db, project, SwapConfig(flow_ceiling_credits=20), "Coletex")
+    second = intent("flow_omni")
+    assert swaps.quote(db, settings, project, motion.id, "flow_omni", 5, "480p")["project_covers"] is True
+    swaps.propose(db, store, settings, project, second, "Coletex", "human")
+    covered = swaps.send(db, store, settings, second.id, "Coletex", "human", "20", request_ceiling=True)
+    assert covered["request_ceiling"] is None and swaps.overview(db, project)["reserved_credits"] == 20
+    with pytest.raises(InvalidOperation) as exc:
+        swaps.configure(db, project, SwapConfig(flow_ceiling_credits=19), "Coletex")
+    assert exc.value.code == "swap_ceiling"
+
+
+def test_flow_stage_follows_the_extension(db, store, settings, context):  # noqa: F811
+    data, _ = prepare(db, store, settings, context)
+    assert swaps.get(db, data.id)["flow_stage"] is None
+    assert swaps.send(db, store, settings, data.id, "Pessoa", "human", "20")["flow_stage"] == "queued"
+    link, _ = pair(db)
+    task = flow_omni.next_action(db, store, link)["task"]
+    assert swaps.get(db, data.id)["flow_stage"] == "sending"
+    flow_omni.record_event(db, store, settings, link, task["id"], grant(task))
+    assert swaps.get(db, data.id)["flow_stage"] == "generating"
+
+
+def test_rest_quote_and_agent_cannot_use_one_click(db, store, settings, context):  # noqa: F811
+    project, _, motion, _, intent = context
+    data = intent("flow_omni")
+    swaps.propose(db, store, settings, project, data, "Agente", "agent")
+    client = TestClient(create_app(settings), base_url="http://127.0.0.1")
+    url = f"/api/projects/{project}/influencer-swaps/quote"
+    quote = client.get(url, params={"motion_id": motion.id, "engine": "flow_omni"})
+    assert quote.status_code == 200 and quote.json()["estimate_credits"] == 20
+    genjutsu = client.get(url, params={"motion_id": motion.id, "engine": "genjutsu", "duration": 10, "resolution": "720p"})
+    assert genjutsu.json()["estimate_cents"] == 681 and genjutsu.json()["model"] == "Genjutsu"
+    assert client.get(url, params={"motion_id": motion.id, "engine": "genjutsu", "duration": 7}).status_code == 422
+    body = {"amount": "20", "request_ceiling": True}
+    response = client.post(f"/api/influencer-swaps/{data.id}/send", json=body, headers={"X-Alterlife-Agente": "MCP"})
+    assert response.status_code == 422 and response.json()["detail"]["code"] == "swap_human_only"
+    assert swaps.get(db, data.id)["state"] == "awaiting_confirmation"
+    sent = client.post(f"/api/influencer-swaps/{data.id}/send", json=body).json()
+    assert sent["state"] == "sent" and sent["request_ceiling"] == 20
+
+
+
 def test_rest_receipt_candidate_and_duplicate_delivery(db, store, settings, context, tmp_path):  # noqa: F811
     data, _ = prepare(db, store, settings, context)
     client = TestClient(create_app(settings), base_url="http://127.0.0.1")

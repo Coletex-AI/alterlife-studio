@@ -11,7 +11,7 @@ const request: SwapRequest = {
   id: "intent", post_id: "post", engine: "genjutsu", estimate_cents: 159, reserved_cents: 0,
   estimate_credits: 0, reserved_credits: 0, segments: [], seams_us: [],
   state: "awaiting_confirmation", state_label: "aguardando confirmação", error: null, review: "candidate",
-  author: "Agente MCP", confirmed_by: null, reviewed_by: null, sent_kind: null,
+  author: "Agente MCP", confirmed_by: null, reviewed_by: null, sent_kind: null, request_ceiling: null, flow_stage: null,
   intent: { id: "intent", post_id: "post", motion_id: "motion", motion_revision: 1, people: [], engine: "genjutsu", format: "source", duration: 5, resolution: "480p", keep_audio: false },
   people: [{ name: "Zeca", revision: 1, replace: "o homem", images: [{ asset_id: "asset", url: "/image", sha256: "hash" }] }],
   video_url: null, sheet_url: null,

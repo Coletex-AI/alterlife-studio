@@ -4,9 +4,10 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../src/api/client";
-import type { SwapOverview, SwapRequest } from "../src/api/swaps";
+import type { SwapOverview, SwapQuote, SwapRequest } from "../src/api/swaps";
 import type {
   AssetExportView,
+  BridgeStatus,
   EntityView,
   HubInfluencer,
   ImageAsset,
@@ -55,6 +56,7 @@ const hubOf = (extra: Partial<InfluencerHub> = {}): InfluencerHub => ({
 
 const swap = (extra: Partial<SwapRequest> = {}): SwapRequest => ({
   id: "req", post_id: "post", engine: "simulado", estimate_cents: 0, reserved_cents: 0, estimate_credits: 0, reserved_credits: 0,
+  request_ceiling: null, flow_stage: null,
   segments: [], seams_us: [], state: "awaiting_confirmation",
   state_label: "aguardando confirmação", error: null, review: "candidate", author: "Coletex", confirmed_by: null, reviewed_by: null,
   sent_kind: null, intent: { id: "req", post_id: "post", motion_id: "m-1", motion_revision: 1, people: [], engine: "simulado",
@@ -64,6 +66,23 @@ const engines = (list: SwapOverview["engines"]): SwapOverview => ({
   config: { ceiling_cents: 0, rate_480: "0.318", rate_720: "0.681", price_confirmed: false, flow_ceiling_credits: 0, flow_chunk_credits: 20,
     flow_price_confirmed: false }, reserved_cents: 0, reserved_credits: 0, engines: list, requests: [],
 }); // prettier-ignore
+const segment = (position: number): SwapRequest["segments"][number] => ({
+  id: `s${position}`, position, start_us: position * 10_000_000, duration_us: 10_000_000, state: "ready", cost_credits: null, continuity: null,
+}); // prettier-ignore
+const flowSwap = (extra: Partial<SwapRequest> = {}): SwapRequest => swap({
+  engine: "flow_omni", estimate_credits: 20, segments: [segment(0)],
+  intent: { ...swap().intent, engine: "flow_omni", duration: "source", resolution: "720p" }, ...extra,
+}); // prettier-ignore
+const flowQuote = (extra: Partial<SwapQuote> = {}): SwapQuote => ({
+  engine: "flow_omni", model: "Omni 1.1 Flash", estimate_cents: 0, estimate_credits: 20, duration_s: 10, resolution: "720p", segments: 1,
+  project_covers: false, ...extra,
+}); // prettier-ignore
+const bridge = (online: boolean): BridgeStatus => ({
+  links: [{ id: "l1", label: "Chrome", origin: "chrome-extension://x", created_at: "", last_seen_at: null, online, flow_open: online, extension_version: null }],
+  requests: [], available: true, flow_open: online,
+}); // prettier-ignore
+const FLOW_ENGINES = engines([{ id: "simulado", enabled: true, paid: false }, { id: "flow_omni", enabled: true, paid: true }]);
+const currentStage = () => screen.getByTestId("video-track").querySelector('[aria-current="step"]');
 
 beforeEach(() => vi.restoreAllMocks());
 
@@ -133,21 +152,100 @@ describe("Novo vídeo em 3 passos", () => {
     expect(screen.getByText(/Diga quem trocar no vídeo\. Este motor aceita trecho de 4 a 10 s \(o seu tem 12/)).toBeInTheDocument();
     await user.type(screen.getByTestId("video-replace"), "a pessoa no centro");
     expect(go).toBeDisabled(); // 12 s no teste grátis
+    vi.spyOn(api, "personSwapQuote").mockResolvedValue(flowQuote({ estimate_credits: 40, duration_s: 12, segments: 2 }));
     await user.click(within(box).getByRole("radio", { name: /Flow Omni/ }));
-    expect(go).toBeEnabled(); // Flow Omni divide o trecho inteiro
-    expect(go).toHaveTextContent("Propor o pedido (não envia)");
+    await waitFor(() => expect(go).toBeEnabled()); // Flow Omni divide o trecho inteiro
+    expect(go).toHaveTextContent("Confirmar e enviar (40 créditos)");
   });
 
-  it("pago só propõe (sem enviar) e leva à confirmação humana; grátis propõe e envia", async () => {
-    const created = vi.spyOn(api, "createInfluencerVideo").mockResolvedValue(swap({ engine: "flow_omni" as SwapRequest["engine"] }));
-    const send = vi.spyOn(api, "sendPersonSwap").mockResolvedValue(swap({ state: "sent", state_label: "enviado" }));
-    const user = await toStep3(hubOf(), engines([{ id: "simulado", enabled: true, paid: false }, { id: "flow_omni", enabled: true, paid: true }]));
+  it("pago: o valor vem do backend; um único clique confirma, autoriza o teto só deste pedido e acompanha a fila", async () => {
+    const quote = vi.spyOn(api, "personSwapQuote").mockResolvedValue(flowQuote());
+    const created = vi.spyOn(api, "createInfluencerVideo").mockResolvedValue(flowSwap());
+    const sent = flowSwap({ state: "sent", state_label: "enviado", flow_stage: "queued", confirmed_by: "Coletex", request_ceiling: 20, reserved_credits: 20 });
+    const send = vi.spyOn(api, "sendPersonSwap").mockResolvedValue(sent);
+    vi.spyOn(api, "personSwap").mockResolvedValue(sent);
+    vi.spyOn(api, "bridgeStatus").mockResolvedValue(bridge(false));
+    const user = await toStep3(hubOf(), FLOW_ENGINES);
     await user.type(await screen.findByTestId("video-replace"), "a pessoa no centro");
     await user.click(screen.getByRole("radio", { name: /Flow Omni/ }));
-    await user.click(screen.getByTestId("video-generate"));
-    expect(await screen.findByTestId("video-confirm")).toHaveTextContent("Nada foi enviado");
+    await waitFor(() => expect(screen.getByTestId("video-cost")).toHaveTextContent("Custa 20 créditos do Flow (10 s · Omni 1.1 Flash · 720p)"));
+    expect(screen.getByTestId("video-cost")).toHaveTextContent("O teto do projeto não cobre: o clique autoriza 20 créditos só para este pedido");
+    expect(quote).toHaveBeenLastCalledWith(P, { motion_id: "m-1", engine: "flow_omni", duration: 5, resolution: "480p" });
+    const go = screen.getByTestId("video-generate");
+    expect(go).toHaveTextContent("Confirmar e enviar (20 créditos)");
+    expect(created).not.toHaveBeenCalled();
     expect(send).not.toHaveBeenCalled();
+    await user.click(go);
+    const track = await screen.findByTestId("video-track");
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledWith("req", "20", true);
     expect(created.mock.calls[0]![1]).toMatchObject({ entity_id: J, motion_id: "m-1", engine: "flow_omni", replace: "a pessoa no centro" });
+    expect(currentStage()).toHaveTextContent("na fila");
+    expect(track).toHaveTextContent("20 créditos confirmados por Coletex · teto só deste pedido; o teto do projeto não mudou");
+    expect(within(track).getByRole("link", { name: "Abrir a fila do Flow" })).toHaveAttribute("href", paths.queue(P));
+    const off = await screen.findByTestId("video-extension-off");
+    expect(within(off).getByRole("link", { name: "Conectar a extensão" })).toHaveAttribute("href", paths.queue(P));
+  });
+
+  it("o envio anda de “enviando ao Flow” a “gerando” e “pronto para conferir”; extensão conectada não mostra aviso", async () => {
+    vi.spyOn(api, "personSwapQuote").mockResolvedValue(flowQuote({ project_covers: true }));
+    vi.spyOn(api, "createInfluencerVideo").mockResolvedValue(flowSwap());
+    const sent = (extra: Partial<SwapRequest>) => flowSwap({ state: "sent", state_label: "enviado", confirmed_by: "Coletex", ...extra });
+    vi.spyOn(api, "sendPersonSwap").mockResolvedValue(sent({ flow_stage: "sending" }));
+    vi.spyOn(api, "personSwap")
+      .mockResolvedValueOnce(sent({ flow_stage: "generating" }))
+      .mockResolvedValue(flowSwap({ state: "ready", state_label: "pronto", confirmed_by: "Coletex", video_url: "/v", sheet_url: "/s" }));
+    vi.spyOn(api, "bridgeStatus").mockResolvedValue(bridge(true));
+    const user = await toStep3(hubOf(), FLOW_ENGINES);
+    await user.type(await screen.findByTestId("video-replace"), "a pessoa");
+    await user.click(screen.getByRole("radio", { name: /Flow Omni/ }));
+    await waitFor(() => expect(screen.getByTestId("video-cost")).toHaveTextContent("Cabe no teto do projeto."));
+    await user.click(screen.getByTestId("video-generate"));
+    await screen.findByTestId("video-track");
+    expect(currentStage()).toHaveTextContent("enviando ao Flow");
+    await waitFor(() => expect(currentStage()).toHaveTextContent("gerando"), { timeout: 4000 });
+    await waitFor(() => expect(currentStage()).toHaveTextContent("pronto para conferir"), { timeout: 4000 });
+    expect(screen.getByTestId("video-review")).toBeInTheDocument();
+    expect(screen.queryByTestId("video-extension-off")).not.toBeInTheDocument();
+  });
+
+  it("valor mudou entre a cotação e o pedido: nada é enviado; o cartão mostra o valor do pedido e confirma esse", async () => {
+    vi.spyOn(api, "personSwapQuote").mockResolvedValue(flowQuote());
+    vi.spyOn(api, "createInfluencerVideo").mockResolvedValue(flowSwap({ estimate_credits: 40, segments: [segment(0), segment(1)] }));
+    const send = vi.spyOn(api, "sendPersonSwap")
+      .mockRejectedValueOnce(new Error("Digite exatamente os créditos estimados."))
+      .mockResolvedValue(flowSwap({ state: "sent", state_label: "enviado", flow_stage: "queued", confirmed_by: "Coletex" }));
+    vi.spyOn(api, "personSwap").mockResolvedValue(flowSwap({ state: "sent", state_label: "enviado", flow_stage: "queued", confirmed_by: "Coletex" }));
+    vi.spyOn(api, "bridgeStatus").mockResolvedValue(bridge(true));
+    const user = await toStep3(hubOf(), FLOW_ENGINES);
+    await user.type(await screen.findByTestId("video-replace"), "a pessoa");
+    await user.click(screen.getByRole("radio", { name: /Flow Omni/ }));
+    await waitFor(() => expect(screen.getByTestId("video-generate")).toBeEnabled());
+    await user.click(screen.getByTestId("video-generate"));
+    const card = await screen.findByTestId("video-confirm");
+    expect(send).toHaveBeenLastCalledWith("req", "20", true);
+    expect(within(card).getByTestId("video-confirm-price")).toHaveTextContent("Custa 40 créditos do Flow (20 s · Omni 1.1 Flash · 720p)");
+    expect(within(card).getByRole("alert")).toHaveTextContent("Digite exatamente os créditos estimados.");
+    expect(within(card).getByRole("link", { name: "Ver os detalhes em Trocar a pessoa" })).toHaveAttribute("href", paths.influencer(P));
+    await user.click(within(card).getByTestId("video-confirm-send"));
+    expect(send).toHaveBeenLastCalledWith("req", "40", true);
+    expect(await screen.findByTestId("video-track")).toBeInTheDocument();
+  });
+
+  it("grátis propõe e envia sem valor nem teto", async () => {
+    const created = vi.spyOn(api, "createInfluencerVideo").mockResolvedValue(swap());
+    const send = vi.spyOn(api, "sendPersonSwap").mockResolvedValue(swap({ state: "sent", state_label: "enviado" }));
+    vi.spyOn(api, "personSwap").mockResolvedValue(swap({ state: "sent", state_label: "enviado" }));
+    const quote = vi.spyOn(api, "personSwapQuote");
+    const user = await toStep3(hubOf(), FLOW_ENGINES);
+    await user.type(await screen.findByTestId("video-replace"), "a pessoa no centro");
+    expect(screen.queryByTestId("video-cost")).not.toBeInTheDocument();
+    await user.click(screen.getByTestId("video-generate"));
+    expect(await screen.findByTestId("video-generating")).toBeInTheDocument();
+    expect(send).toHaveBeenCalledWith("req", "");
+    expect(created).toHaveBeenCalledTimes(1);
+    expect(quote).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("video-track")).not.toBeInTheDocument();
   });
 
   it("conferir exige comentário; aprovado mostra “Agendar na Publicação” desligado com o porquê", async () => {

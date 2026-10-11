@@ -1137,6 +1137,11 @@ de cada revisão).
    sem custo)** ou **enviado pela pessoa (simulado, sem custo)**. Registros anteriores a esta mudança, sem o tipo
    gravado, mostram só “enviado por nome”.
    Instância de agente e cabeçalho `X-Alterlife-Agente` são recusados para gasto, orçamento e aprovação.
+   **Teto só deste pedido (T43, banco v48):** o **Confirmar e enviar** do Novo vídeo manda `request_ceiling: true` junto
+   do valor confirmado. Se o teto do projeto não cobre, o backend grava o valor confirmado como teto **só deste pedido**
+   (`request_ceiling`, na unidade do motor) e envia; o teto do projeto não muda e essa reserva não conta contra ele.
+   Sem o campo (este cartão de Trocar a pessoa), o teto do projeto continua recusando como antes. A cotação
+   `GET /api/projects/{id}/influencer-swaps/quote` (só lê) usa o mesmo cálculo que o pedido grava.
 6. Motor Genjutsu fica desativado sem `HIGGSFIELD_API_KEY`, exclusivamente no ambiente do backend, no formato
    **`ID:SECRET`** exigido pela [autenticação oficial](https://docs.higgsfield.ai/docs/authentication).
    Nunca ponha chave no banco, no prompt ou no navegador. O adaptador usa
@@ -1246,7 +1251,13 @@ próximo passo; nenhum pré-requisito fica escondido.
   backend de troca: um motor novo aparece sozinho; desligado diz o porquê). O rascunho de movimento guiado que a troca
   exige é criado sozinho (`POST /api/projects/{id}/influencer-videos`; gancho = nome do vídeo, rótulo de IA = indicação
   da ficha; mesma intenção = mesmo pedido; pedido recusado reaproveita o rascunho na próxima tentativa). **Teste grátis**
-  propõe e envia; motor **pago** só propõe e leva à confirmação humana do gasto em **Trocar a pessoa**.
+  propõe e envia. Motor **pago** (T43): o passo 3 mostra o valor calculado pelo backend — ex.: “Custa 20 créditos do Flow
+  (10 s · Omni 1.1 Flash · 720p)” — e um único botão **Confirmar e enviar (20 créditos)**. O clique registra a
+  confirmação humana desse valor, autoriza-o como teto só deste pedido quando o do projeto não cobre e põe o pedido na
+  fila da extensão; nada é enviado antes. Agente nunca confirma. Se o valor do pedido sair diferente do mostrado,
+  nada é enviado e o cartão mostra o valor do pedido para confirmar. Flow: a tela acompanha **na fila → enviando ao
+  Flow → gerando → pronto para conferir**, com **Abrir a fila do Flow**; extensão desconectada mostra o aviso e
+  **Conectar a extensão**. **Trocar a pessoa** continua com os detalhes (orçamento, trechos), sem ser passagem obrigatória.
   Depois, **Conferir**: vídeo de movimento, resultado e folha lado a lado; comentário obrigatório para **Aprovar** ou
   **Refazer**. **Agendar na Publicação** fica desligado com o porquê: a Publicação agenda hoje um MP4 por episódio.
 - **Jonny:** `python -m alterlife.influencer.importar jonny <imagem> [--projeto <id>] [--data-dir <pasta>]` cadastra o
@@ -1332,7 +1343,7 @@ Fontes:
   **3 dias** ou mais (sem leitura, conta a data do post).
 - **Agenda:** vagas planejadas para **hoje e amanhã** que ainda não estão “agendado”, e vaga agendada cuja hora passou
   sem o post registrado. Vagas de depois de amanhã ficam só na agenda.
-- **Trocar a pessoa:** pedido aguardando confirmação (Genjutsu: só a pessoa confirma o gasto; simulado: pessoa ou
+- **Trocar a pessoa:** pedido aguardando confirmação (motor pago: só a pessoa confirma o gasto; simulado: pessoa ou
   agente) e resultado pronto, ainda candidato, aguardando a conferência humana. Abre o Influencer do projeto.
 - **Fila do Flow:** fila pausada (com o motivo), criada e não iniciada (iniciar pede a confirmação de gasto), fila
   esperando a pessoa (aceite de direitos de imagem na conta) e fila de cenas antiga pausada ou não iniciada.

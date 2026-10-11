@@ -26,7 +26,7 @@ function ResultCard({ request: r, act, busy, redo }: {
   const expectedAmount = flow ? r.estimate_credits : r.estimate_cents / 100;
   return <article className="influencer-post-card" data-testid="swap-request">
     <h3>{r.engine === "simulado" ? "SIMULADO" : flow ? "Flow · Omni 1.1 Flash" : "Genjutsu"} · {r.state_label} · {flow ? `${r.estimate_credits} créditos estimados` : usd(r.estimate_cents)}</h3>
-    <p>Post: {r.post_id} · Proposto por {r.author} · {sender(r)}</p>
+    <p>Post: {r.post_id} · Proposto por {r.author} · {sender(r)}{r.request_ceiling !== null && ` · teto só deste pedido: ${flow ? `${r.request_ceiling} créditos` : usd(r.request_ceiling)} (fora do teto do projeto)`}</p>
     <p>Conferência: {r.review === "candidate" ? "candidato, não aprovado" : r.review === "approved" ? "aprovado por pessoa humana" : "refazer"}{r.reviewed_by && ` · ${r.reviewed_by}`}</p>
     {r.error && <p role="alert">{r.error}</p>}
     {(r.state === "awaiting_confirmation" || r.state === "sent") && <div className="field-row">
