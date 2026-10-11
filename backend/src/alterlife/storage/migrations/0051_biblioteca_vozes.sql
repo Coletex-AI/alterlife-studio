@@ -68,9 +68,8 @@ CREATE TABLE character_voice_proposals (
 );
 CREATE UNIQUE INDEX character_voice_proposals_pending ON character_voice_proposals(entity_id) WHERE state = 'pending';
 
--- Ajustes da biblioteca de vozes (teto mensal de caracteres do ElevenLabs; 0 = desligado).
+-- Ajustes da biblioteca de vozes (teto mensal de caracteres do ElevenLabs). Nasce vazia: sem linha, teto 0 = desligado.
 CREATE TABLE voice_settings (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL
 );
-INSERT INTO voice_settings (key, value) VALUES ('elevenlabs_monthly_cap', '0');

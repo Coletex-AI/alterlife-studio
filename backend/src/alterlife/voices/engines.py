@@ -26,7 +26,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ..config import REPO_ROOT, Settings
-from ..domain.errors import ToolFailed, ToolUnavailable
+from ..domain.errors import InvalidOperation, ToolFailed, ToolUnavailable
 
 SERVICE_SCRIPT = REPO_ROOT / "scripts" / "vozes" / "servico_voz.py"
 ELEVEN_BASE = "https://api.elevenlabs.io"
@@ -194,7 +194,7 @@ def _eleven(settings: Settings, method: str, path: str, payload: dict | None = N
             accept: str = "application/json", timeout: float = 60) -> HttpResult:
     key = elevenlabs_key(settings)
     if not key:
-        raise ToolUnavailable("ElevenLabs não configurado: falta a chave.", code="elevenlabs_not_configured")
+        raise InvalidOperation("ElevenLabs não configurado: falta a chave.", code="elevenlabs_not_configured")
     headers = {"xi-api-key": key, "Accept": accept}
     body = None
     if payload is not None:
