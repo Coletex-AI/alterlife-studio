@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { api } from "../src/api/client";
 import { VoiceConversation } from "../src/components/VoiceConversation";
@@ -11,7 +11,7 @@ const media = { getTracks: () => [{ stop: stopTrack }] } as unknown as MediaStre
 beforeEach(() => {
   vi.spyOn(api, "voiceHistory").mockResolvedValue([]);
   vi.spyOn(api, "voiceConverse");
-  vi.stubGlobal("speechSynthesis", { cancel: vi.fn(), getVoices: () => [], speak: vi.fn() });
+  vi.stubGlobal("speechSynthesis", { cancel: vi.fn(), getVoices: () => [], speak: vi.fn(), addEventListener: vi.fn(), removeEventListener: vi.fn() });
   vi.stubGlobal("MediaRecorder", class {});
 });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); stopTrack.mockClear(); });
@@ -79,4 +79,33 @@ it("perder foco com ponteiro capturado não envia antes de soltar", async () => 
   fireEvent.pointerUp(hold);
   expect(recordingState).toBe("inactive");
   expect(stopTrack).toHaveBeenCalledOnce();
+});
+
+it("vozes que chegam depois permitem escolhas distintas e lembradas ao reabrir", async () => {
+  const events = new EventTarget();
+  let voices: SpeechSynthesisVoice[] = [];
+  vi.stubGlobal("speechSynthesis", {
+    cancel: vi.fn(), speak: vi.fn(), getVoices: () => voices,
+    addEventListener: events.addEventListener.bind(events), removeEventListener: events.removeEventListener.bind(events),
+  });
+  const ui = render(<VoiceConversation route={route} />);
+  fireEvent.click(screen.getByRole("button", { name: "Falar com o agente" }));
+  expect(screen.getByRole("combobox", { name: "Voz" })).toBeDisabled();
+  const names = { francisca: "Microsoft Francisca Online (Natural)", antonio: "Microsoft Antonio Online (Natural)", thalita: "Thalita (Natural)" };
+  voices = Object.values(names).map(name => ({
+    name, lang: "pt-BR", localService: false, default: false, voiceURI: name,
+  }));
+  act(() => events.dispatchEvent(new Event("voiceschanged")));
+  const select = screen.getByRole("combobox", { name: "Voz" });
+  expect(select).toHaveValue(names.francisca);
+  fireEvent.change(select, { target: { value: names.thalita } });
+  fireEvent.change(screen.getByRole("combobox", { name: "Agente" }), { target: { value: "claude" } });
+  expect(select).toHaveValue(names.antonio);
+  fireEvent.change(select, { target: { value: names.francisca } });
+  ui.unmount();
+  render(<VoiceConversation route={route} />);
+  fireEvent.click(screen.getByRole("button", { name: "Falar com o agente" }));
+  expect(screen.getByRole("combobox", { name: "Voz" })).toHaveValue(names.thalita);
+  fireEvent.change(screen.getByRole("combobox", { name: "Agente" }), { target: { value: "claude" } });
+  expect(screen.getByRole("combobox", { name: "Voz" })).toHaveValue(names.francisca);
 });

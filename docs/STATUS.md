@@ -22,6 +22,23 @@
 - Banco real, microfone de Coletex, 8742/8799, Flow, geração, aprovação, merge e push não usados.
 - Evidências: `entrega-claude/frentes/codex-dev2/resultados/P37/`. Operação em `OPERACAO.md`, seção 12.
 
+### P37 — Correção 1: vozes e ensaio silencioso
+
+- Seletor **Voz** pelo nome e **Ouvir exemplo**. Prioridade para Francisca Online (Natural),
+  Antonio Online (Natural) e Thalita (Natural), se o navegador as expuser em pt-BR.
+  Padrões distintos para Gemini/Claude quando possível; preferência por agente lembrada no navegador.
+- Sem natural, fallback pt-BR com aviso. A voz atual é resolvida quando a resposta chega;
+  preferências sobrevivem a recarga e a listas de vozes que chegam depois.
+- Edge **155.0.4283.45**, headless e `--mute-audio`: inventário real retornou somente
+  **Microsoft Daniel - Portuguese (Brazil)** e **Microsoft Maria - Portuguese (Brazil)**, ambas locais.
+  Seleção das três naturais validada com inventário simulado, não com reprodução acústica.
+- Smoke na cópia sintética em **18937**, modelo/transcrição simulados; `speechSynthesis.speak`
+  interceptado e gravado por nome, sem reprodução nativa, janela ou microfone de Coletex.
+  Configuração base do Playwright agora fixa headless e mudo. Nenhuma nova chamada real ao modelo.
+- TypeScript, build, 10 testes específicos e **70 arquivos / 599 testes frontend** aprovados.
+  Ensaios encerrados: **zero listeners em 18937/18938**. Sem alterações de backend ou banco real.
+- Prints, inventário e eventos em `resultados/P37/correcao-1/`; seção **Correção 1** no relatório P37.
+
 ## U05 — Página inicial O que fazer agora — 11/10/2026 (entregue para revisão, não integrado)
 
 - Ramo `codex/inicio-agora`, base `48072e2` (`claude/integracao-1110b`, INT10), worktree `worktrees/inicio-agora`.

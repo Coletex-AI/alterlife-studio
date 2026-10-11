@@ -1655,10 +1655,18 @@ interrompe a captura. Ao soltar, o áudio vai apenas ao servidor local: FFmpeg l
 e o Whisper do TVideo, o mesmo da análise de vídeo, transcreve em português, com modelos já instalados
 e em modo offline. Nenhum áudio é enviado ao modelo; apenas texto e contexto do projeto.
 
-A conversa mostra sua fala e a resposta. A resposta é lida pela voz pt-BR do navegador, preferindo
-uma voz local. **Silenciar** para a leitura; **Ouvir resposta** repete um texto sem chamar o modelo.
-Se o computador não oferecer voz pt-BR, a disponibilidade da leitura depende das vozes do navegador.
-Whisper/TVideo ou modelo indisponível mostra o erro, sem inventar transcrição/resposta.
+A conversa mostra sua fala e a resposta. A leitura prefere as vozes naturais pt-BR disponíveis
+no navegador: **Microsoft Francisca Online (Natural)**, **Microsoft Antonio Online (Natural)**
+e **Thalita (Natural)**. Em **Voz**, escolha pelo nome; **Ouvir exemplo** demonstra a seleção.
+Gemini e Claude recebem vozes diferentes quando há mais de uma voz natural disponível.
+A escolha de cada agente fica lembrada neste navegador, inclusive ao recarregar o Estúdio.
+Sem voz natural, o painel usa a melhor pt-BR disponível e avisa; sem pt-BR, avisa que não pode ler.
+Uma escolha temporariamente ausente não é apagada: volta quando o navegador oferecer a voz.
+As vozes Online dependem da oferta e conexão do navegador e podem enviar o texto da leitura ao
+serviço de voz da Microsoft; isso não muda a transcrição local do áudio nem cria API paga.
+**Silenciar** para a leitura e desativa o exemplo; **Ouvir resposta** repete o texto com a voz
+do agente que respondeu, sem chamar o modelo. Whisper/TVideo ou modelo indisponível mostra o erro,
+sem inventar transcrição/resposta.
 
 O contexto vem do banco em leitura: projeto, publicação/episódio, história, Biblioteca, cena e
 suas falas, ficha e imagem abertas. Texto não salvo na tela não entra no contexto.
@@ -1676,4 +1684,9 @@ Guardado em `history`, evento `voice_conversation`; a poda apaga somente turnos 
 sem alterar os outros registros do projeto. Áudio temporário é removido após a transcrição.
 Sem migração nova. API local: `GET/POST /api/projects/{id}/voice-conversation`; POST recebe áudio
 binário e parâmetros `agent`, `area`, `block_id`, `entity_id`, `reference_id`. Limite: 8 MiB/60 s.
+
+Ensaios de navegador devem ser **headless e mudos** (`--mute-audio`), sem abrir janelas nem usar
+o microfone de Coletex. A configuração base do Playwright aplica esses dois limites. Para provar
+a voz, registre a chamada de `speechSynthesis.speak` com o nome escolhido, sem executar a reprodução
+nativa; inventários simulados de vozes devem ficar separados das vozes realmente retornadas pelo Edge.
 

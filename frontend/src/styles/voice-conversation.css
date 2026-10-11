@@ -11,6 +11,7 @@
 .voice-hold { min-height: 48px; user-select: none; touch-action: none; }
 .voice-hold.is-recording { background: var(--danger); }
 .voice-panel small { color: var(--text-muted); }
+.voice-panel__notice { color: var(--text-muted); font-size: 13px; }
 @media (min-width: 721px) {
   .studio-top-tools { display: flex; position: sticky; top: 0; z-index: 60; background: var(--surface-1); border-bottom: 1px solid var(--border); }
   .studio-top-tools .go-to { flex: 1; position: relative; border-bottom: 0; }
