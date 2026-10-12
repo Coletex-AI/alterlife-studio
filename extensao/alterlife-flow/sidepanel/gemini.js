@@ -81,6 +81,25 @@
       return { erro: "a página do Gemini abriu, mas sem o campo de texto (a conta está logada?)" };
     }
 
+    /** O F5 que Coletex fazia à mão: recarrega a aba, espera o campo voltar e pede a imagem da última resposta. */
+    async function colherDepoisDeRecarregar(abaId, prompt) {
+      try {
+        await tabs.reload(abaId);
+      } catch (e) {
+        return { ok: false, error: "não consegui recarregar a aba: " + String(e?.message || e) };
+      }
+      await espera(1500);
+      const pronta = await esperarAba(abaId, (a) => a.status === "complete", 45000);
+      if (!pronta) return { ok: false, error: "a aba não terminou de recarregar em 45 s" };
+      for (let i = 0; i < 40; i++) {
+        const ping = await tabs.sendMessage(abaId, { type: "AL_GEMINI_PING" }).catch(() => null);
+        if (ping && ping.ok) break;
+        await espera(500);
+      }
+      return tabs.sendMessage(abaId, { type: "AL_GEMINI_COLHER", prompt, ms: 60000 })
+        .catch((e) => ({ ok: false, error: "a aba não respondeu depois de recarregar: " + String(e?.message || e) }));
+    }
+
     async function falha(task, json) {
       registrarPasso({ t: new Date().toISOString(), passo: json.kind === "limite" ? "limite da conta" : "falha",
         detalhe: json.message, ok: false });
@@ -133,12 +152,27 @@
       const preparado = await chamar(`/api/ponte/gemini/pedidos/${encodeURIComponent(task.id)}/preparar`, {
         json: { recover_identity: recuperar },
       });
-      const r = await tabs.sendMessage(conversa.aba.id, {
+      let r = await tabs.sendMessage(conversa.aba.id, {
         type: "AL_GEMINI_GERAR", prompt: preparado.prompt, refs: preparado.references, prazo_ms: 300000,
         id: task.id,
         modelo: task.model, nivel: task.level_label, proporcao: task.aspect, refazer_pro: !!task.redo_pro,
       })
         .catch((e) => ({ ok: false, etapa: "aba", error: "a aba do Gemini não respondeu: " + String(e?.message || e) }));
+      if (r && !r.ok && (r.travou || r.etapa === "aba")) {
+        // Imagem presa em "gerando" (só aparecia com F5) ou a aba recarregou no meio: recarrega a conversa e colhe a
+        // imagem pronta da última resposta, se a última mensagem for este prompt. Nunca gera de novo por aqui.
+        for (const p of r.passos || []) registrarPasso(p);
+        registrarPasso({ t: new Date().toISOString(), passo: "recarregando a conversa para colher a imagem", detalhe: r.error });
+        const colhida = await colherDepoisDeRecarregar(conversa.aba.id, preparado.prompt);
+        if (colhida.ok) {
+          registrarPasso({ t: new Date().toISOString(), passo: "imagem colhida depois de recarregar", detalhe: `${colhida.largura_exibida}×${colhida.altura_exibida}` });
+          r = { ...colhida, modelo_lido: r.modelo_lido, nivel_lido: r.nivel_lido, proporcao_lida: r.proporcao_lida,
+            modo: r.modelo_lido || colhida.modo, refeito_pro: false, passos: [] };
+        } else {
+          registrarPasso({ t: new Date().toISOString(), passo: "não colhi a imagem", ok: false, detalhe: colhida.error });
+          r = { ...r, passos: [], error: `${r.error} | depois de recarregar: ${colhida.error}` };
+        }
+      }
       const contaUsada = Number.isInteger(r?.conta) ? r.conta : conta;
       for (const p of r?.passos || []) registrarPasso(p);
       const abaAtual = await tabs.get(conversa.aba.id).catch(() => null);

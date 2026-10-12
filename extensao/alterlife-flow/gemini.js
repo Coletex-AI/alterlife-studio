@@ -448,6 +448,7 @@
     // Resposta terminada (sem botão parar) e sem imagem por este tempo: o Gemini recusou ou só respondeu em texto.
     // 90 s (era 20 s): Coletex, 12/10 — a imagem às vezes demora e a extensão desistia e abria conversa nova cedo demais.
     const semImagemMs = Number(msg.sem_imagem_ms) || 90000;
+    const travadoMs = Number(msg.travado_ms) || 120000;
     let ed = await esperar(campo, 20000);
     if (!ed) return { ok: false, etapa: "campo", error: "não achei o campo de texto do Gemini (a conta está logada?)" };
     if (ed.textContent.trim() || anexosNaCaixa() > 0) {
@@ -515,11 +516,43 @@
           return { ok: false, etapa: "resposta", enviado: true, conta: conta(), error: "o Gemini respondeu sem imagem: " + texto.slice(0, 300), tempo_ms: Date.now() - inicio };
         }
       } else semImagemDesde = null;
+      if (respostas().length > respostasAntes && Date.now() - inicio > travadoMs) {
+        // Coletex, 12/10: o cartão fica "gerando" para sempre e a imagem só aparece com F5. O painel recarrega a
+        // conversa e colhe a imagem pronta (AL_GEMINI_COLHER), sem gerar de novo.
+        return { ok: false, travou: true, etapa: "resposta", enviado: true, conta: conta(), ...leitura,
+          error: `a imagem não apareceu em ${Math.round(travadoMs / 1000)} s; vou recarregar a conversa`, tempo_ms: Date.now() - inicio };
+      }
       if (Date.now() - inicio > prazo) {
         return { ok: false, etapa: "resposta", enviado: true, conta: conta(), error: `nenhuma imagem em ${Math.round(prazo / 1000)} s`, tempo_ms: Date.now() - inicio };
       }
       await sleep(1000);
     }
+  }
+
+  /**
+   * Depois do F5 (manual ou do painel): a imagem da última resposta, só se a última mensagem enviada for este prompt.
+   * Nunca gera nada. Espera a página desenhar a imagem por até ``ms``.
+   */
+  async function colher(prompt, ms) {
+    const cabeca = comparavel(prompt).slice(0, 80);
+    const perguntas = [...document.querySelectorAll("user-query")];
+    const ultima = perguntas[perguntas.length - 1];
+    if (!ultima) return { ok: false, error: "não achei as mensagens da conversa (user-query)" };
+    if (!comparavel(textoDe(ultima)).includes(cabeca.slice(0, 60))) {
+      return { ok: false, error: "a última mensagem da conversa não é o prompt deste pedido; não colho imagem de outro" };
+    }
+    const img = await esperar(() => {
+      ultimaParaAVista();
+      const resposta = respostas().slice(-1)[0];
+      const dela = resposta ? imagensGeradas().filter((i) => resposta.contains(i)) : [];
+      return dela[dela.length - 1] || null;
+    }, ms, 1000);
+    if (!img) return { ok: false, error: `a última resposta não mostrou imagem em ${Math.round(ms / 1000)} s depois de recarregar` };
+    const src = await srcEstavel(img);
+    const r = { ok: true, src, largura_exibida: img.naturalWidth, altura_exibida: img.naturalHeight, conta: conta(),
+      modo: modo(), colhida: true };
+    if (/^blob:|^data:/.test(src)) Object.assign(r, await bytesDaPagina(src));
+    return r;
   }
 
   /** Rola até o fim da última resposta (depois de um F5 a página abre no topo e a imagem nova fica fora da vista). */
@@ -671,6 +704,11 @@
       if (!src) responder({ ok: false, error: "não achei a imagem gerada na conversa" });
       else if (/^blob:|^data:/.test(src)) bytesDaPagina(src).then((b) => responder({ ok: true, src, ...b }), (e) => responder({ ok: false, error: String(e?.message || e) }));
       else responder({ ok: true, src });
+      return true;
+    }
+    if (msg?.type === "AL_GEMINI_COLHER") {
+      colher(String(msg.prompt || ""), Number(msg.ms) || 60000)
+        .then(responder, (e) => responder({ ok: false, error: String(e?.message || e) }));
       return true;
     }
     if (msg?.type === "AL_GEMINI_GERAR") {
