@@ -1,5 +1,20 @@
 # STATUS — AlterLife Studio
 
+## P65 — Instalação limpa e smoke TCP, entrega isolada — 12/10/2026
+
+- Ramo `codex/p65-instalacao`, base `main` **1ff9cc7**; sem merge, push ou criação de destino remoto.
+- Clone Git local, venv novo, lock Python com hashes, `npm ci` (115 pacotes), build (2045 módulos) e `pip check`
+  concluídos no Windows 10, Python 3.13.12, Node 24.14.1. Caches de downloads usados, ambientes não copiados.
+- Equivalente manual documentado: servidor real em **127.0.0.1:8795**, dados/inspeções/Laboratório/workspace
+  próprios, sem `alterlife.toml` copiado ou inicialização de atendente/instância agente.
+- HTTP: início **200**, projetos inicialmente **[]**, criação sintética **201** e persistência. Edge **155.0.4283.45**
+  headless/mudo abriu **24 páginas** sem exceções JavaScript. Montagem/Edição produziram três **422 `no_media`**
+  esperados para projeto sem vídeo; não esconder essas respostas nem classificá-las como dependência quebrada.
+- `INSTALACAO.md` troca branch histórica por `main`, duas portas por uma instância em 8795, atualiza nomes
+  de telas/compatibilidade Node e inclui smoke PowerShell/Edge e encerramento. README/Operação apontam para o roteiro.
+- Evidências e tempos: `entrega-claude/frentes/codex-dev3/resultados/P65/`. O ensaio usa computador com
+  pré-requisitos existentes: não certifica Windows do zero, perfil completo, TVideo/vTower, contas ou GitHub privado.
+
 ## T62 — Originais Fenaky no lugar das cópias leves, entrega isolada — 12/10/2026
 
 - Ramo `claude/t62-fenaky-originais` a partir da `main` **ea19974**; sem migração, sem merge e sem push.

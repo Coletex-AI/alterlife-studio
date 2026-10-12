@@ -4,9 +4,10 @@ Guia prático para baixar, atualizar, instalar, usar, configurar e diagnosticar 
 Linux/macOS funcionam igual com `scripts/start.sh`. Para instalar num computador novo (perfis, dependências,
 TVideo, vTower e extensão), veja primeiro [`INSTALACAO.md`](INSTALACAO.md).
 
-Ensaio P65 com clone e dados novos: [instalação manual isolada](INSTALACAO.md#41-instalação-manual-isolada-sem-startps1),
-sem inicializador normal, Flow ou serviços de produção. Use apenas instâncias autorizadas; se 8797/8796 estiverem
-ocupadas por outra frente, não pare nem opere o banco alheio para declarar instalação limpa.
+Ensaio P65 com clone local da `main` e dados novos: [instalação manual isolada](INSTALACAO.md#41-instalação-manual-isolada-sem-startps1)
+e [smoke TCP para colaboradores](INSTALACAO.md#42-smoke-tcp-e-páginas-para-colaboradores), sem inicializador normal,
+Flow ou serviços de produção. Use somente a porta autorizada **8795**; se estiver ocupada por outra frente,
+não pare nem opere o serviço/banco alheio para declarar instalação limpa. GitHub privado fica com o dono.
 Método do executor: [auditoria P63 e quatro skills](metodo-execucao-e-skills/AUDITORIA-INT9-INT10.md).
 
 > O que foi validado onde: tudo abaixo foi executado na nuvem (Linux, Python 3.11–3.14, Node 22,
