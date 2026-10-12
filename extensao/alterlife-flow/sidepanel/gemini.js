@@ -173,9 +173,20 @@
         registrarPasso({ t: new Date().toISOString(), passo: "baixando imagem em tamanho cheio" });
         imagem = await bytesDaImagem(r);
       } catch (e) {
-        await falha(task, { kind: "erro", message: "baixar: " + e.message, account: contaUsada, duration_ms: Date.now() - inicio });
-        registrar(`Gemini: ${rotulo}: não consegui baixar a imagem (${e.message})`, "erro");
-        return;
+        // A imagem já foi gerada: falha de download NUNCA gera de novo (X02 c1). Uma nova tentativa só de download,
+        // com o endereço atual da imagem na conversa; se falhar, o pedido para com a conversa guardada.
+        registrarPasso({ t: new Date().toISOString(), passo: "download falhou; tentando de novo só o download", ok: false, detalhe: e.message.slice(0, 300) });
+        await espera(4000);
+        const atual = await tabs.sendMessage(conversa.aba.id, { type: "AL_GEMINI_ULTIMA_IMAGEM" }).catch(() => null);
+        try {
+          if (!atual || !atual.ok) throw new Error((atual && atual.error) || "a aba do Gemini não respondeu");
+          imagem = await bytesDaImagem({ ...atual, como_baixou: atual.como_baixou && atual.como_baixou + " (2ª tentativa)" });
+        } catch (e2) {
+          const message = `baixar: ${e.message} | 2ª tentativa: ${e2.message}`.slice(0, 1000);
+          await falha(task, { kind: "download", message, account: contaUsada, conversation_url: conversaUrl, duration_ms: Date.now() - inicio });
+          registrar(`Gemini: ${rotulo}: a imagem foi gerada, mas não consegui baixá-la. Não vou gerar de novo; ela está na conversa (${message})`, "erro");
+          return;
+        }
       }
       const blob = await (await fetch(imagem.dataUrl)).blob();
       const sha = await U.sha256Hex(await blob.arrayBuffer());

@@ -161,9 +161,21 @@
     return [...new Set([base + "=s0", base + "=s2048", s])];
   }
 
+  /** Host + primeiro trecho do caminho + sufixo de tamanho, sem o id longo da imagem (para registros de falha). */
+  function resumoEndereco(url) {
+    try {
+      const u = new URL(String(url || ""));
+      const trecho = u.pathname.split("/").filter(Boolean)[0] || "";
+      const sufixo = /=[a-z0-9-]*$/i.exec(u.pathname + u.search);
+      return `${u.protocol === "blob:" ? "blob:" : ""}${u.hostname}/${trecho}${sufixo ? sufixo[0] : ""}`;
+    } catch (e) {
+      return String(url || "").slice(0, 40);
+    }
+  }
+
   const api = { PORTA_PADRAO, ENDERECOS_FLOW, projetoDoFlow, validarEstudio, normalizarTexto, novasDoPedido, estavel, extensaoDe, sha256Hex,
     contaDoFlow, limiteDeUso, proximaConta, enderecoDaConta, lerOrdemDeContas, VALIDADE_LIMITE_MS,
-    ENDERECOS_GEMINI, contaDoGemini, enderecoGemini, conversaDoGemini, limiteGemini, recusaGemini, enderecosTamanhoCheio };
+    ENDERECOS_GEMINI, contaDoGemini, enderecoGemini, conversaDoGemini, limiteGemini, recusaGemini, enderecosTamanhoCheio, resumoEndereco };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.ALUtil = api;
 })(typeof self !== "undefined" ? self : this);

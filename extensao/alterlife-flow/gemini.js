@@ -464,9 +464,14 @@
     for (;;) {
       const novas = imagensGeradas().filter((i) => !base.has(i.currentSrc || i.getAttribute("src")));
       if (novas.length) {
-        await sleep(800);
+        // O Gemini pode trocar o endereço da imagem logo depois de exibi-la: espera o src ficar estável (até 6 s).
         const img = novas[novas.length - 1];
-        const src = img.currentSrc || img.getAttribute("src");
+        let src = img.currentSrc || img.getAttribute("src");
+        for (let estavelDesde = Date.now(), limite = Date.now() + 6000; Date.now() < limite && Date.now() - estavelDesde < 1500;) {
+          await sleep(300);
+          const agora = img.currentSrc || img.getAttribute("src");
+          if (agora !== src) { src = agora; estavelDesde = Date.now(); }
+        }
         const r = { ok: true, src, largura_exibida: img.naturalWidth, altura_exibida: img.naturalHeight, conta: conta(),
           modo: lido.modelo || modo(), ...leitura, anexo: como.join(",") || null, tempo_ms: Date.now() - inicio };
         if (/^blob:|^data:/.test(src)) Object.assign(r, await bytesDaPagina(src));
@@ -552,6 +557,15 @@
     if (msg?.type === "AL_GEMINI_INSPECT") {
       responder({ ok: true, relatorio: inspecionar() });
       return;
+    }
+    if (msg?.type === "AL_GEMINI_ULTIMA_IMAGEM") {
+      // Nova tentativa de download (X02 c1): o endereço atual da última imagem gerada, sem gerar outra.
+      const img = imagensGeradas().slice(-1)[0];
+      const src = img ? img.currentSrc || img.getAttribute("src") : null;
+      if (!src) responder({ ok: false, error: "não achei a imagem gerada na conversa" });
+      else if (/^blob:|^data:/.test(src)) bytesDaPagina(src).then((b) => responder({ ok: true, src, ...b }), (e) => responder({ ok: false, error: String(e?.message || e) }));
+      else responder({ ok: true, src });
+      return true;
     }
     if (msg?.type === "AL_GEMINI_GERAR") {
       gerar(msg).then(responder, (e) => responder({ ok: false, etapa: "erro", error: String(e?.message || e) }));

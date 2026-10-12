@@ -346,7 +346,7 @@ export const api = {
   geminiSheets: () => request<{ sheets: GeminiSheet[]; pause_seconds: number }>("GET", "/api/gemini-web/fichas"),
   createGeminiSheet: (body: GeminiSheetCreate) => request<GeminiSheet>("POST", "/api/gemini-web/fichas", body),
   previewGeminiSheet: (body: { kind: GeminiSheetCreate["kind"]; style: string; description: string; has_reference: boolean }) =>
-    request<{ requests: { view: string; label: string; prompt: string }[] }>("POST", "/api/gemini-web/fichas/preview", body),
+    request<{ requests: { view: string; label: string; prompt: string; problems: string[] }[] }>("POST", "/api/gemini-web/fichas/preview", body),
   reviseGeminiPrompt: (id: string, prompt: string, recover_identity: boolean) =>
     request<GeminiSheet>("PUT", `/api/gemini-web/pedidos/${enc(id)}/prompt`, { prompt, recover_identity }),
   cancelGeminiSheet: (id: string) => request<GeminiSheet>("POST", `/api/gemini-web/fichas/${enc(id)}/cancelar`),

@@ -12,7 +12,7 @@
     "128": "icons/icon-128.png"
   },
   "permissions": ["storage", "sidePanel", "scripting", "activeTab", "debugger", "downloads"],
-  "host_permissions": ["https://flow.google.com/*", "https://labs.google/fx/*", "https://flow-content.google/*", "https://gemini.google.com/*", "https://*.googleusercontent.com/*", "http://127.0.0.1/*", "http://localhost/*"],
+  "host_permissions": ["https://flow.google.com/*", "https://labs.google/fx/*", "https://flow-content.google/*", "https://gemini.google.com/*", "https://*.googleusercontent.com/*", "https://*.usercontent.google.com/*", "http://127.0.0.1/*", "http://localhost/*"],
   "action": {
     "default_title": "AlterLife Flow · Studio Bridge",
     "default_icon": {

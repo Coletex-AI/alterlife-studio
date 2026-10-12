@@ -112,6 +112,8 @@
 .gem-view form { display: flex; flex-direction: column; gap: var(--space-2); }
 .gem-view textarea { width: 100%; box-sizing: border-box; }
 .gem-view--refused { border-color: var(--rejected-border); }
+.gem-view--review { border-color: var(--rejected-border); }
+.gem-review img { max-height: 160px; max-width: 100%; border-radius: 6px; display: block; margin: 4px 0; }
 .gem-view--sending { border-color: var(--accent-border); background: var(--accent-soft); }
 .gem-view--done { border-color: var(--approved-border); }
 .gem-view--done small { color: var(--approved); }

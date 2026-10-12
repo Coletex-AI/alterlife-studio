@@ -15,7 +15,9 @@ def register_gemini_image_tools(server, settings, db):
 
     @server.tool(title="Pedir imagem ao Gemini", annotations=PROPOSE,
                  description="Cria uma ficha no Gemini web: descrição e referência externa de estilo opcional; "
-                             "frente primeiro, demais vistas na mesma conversa do personagem sem reanexar. "
+                             "frente primeiro (9:16); depois, na mesma conversa, uma folha 16:9 com frente, 3/4, perfil e costas que o "
+                             "Estúdio recorta, o close e as expressões. Vistas avulsas ('tres-quartos', 'perfil', "
+                             "'costas') só se a folha falhar. Todo texto passa pelo pré-voo antes de ir para a fila. "
                              "A extensão Gemini executa uma imagem por vez com pausa de ritmo humano; "
                              "o lote completo entra em Personagens novos para a pessoa aprovar. "
                              "Modelo: '3.8 Flash' (padrão), '3.1 Pro' ou '3.5 Flash Lite'; nível: min, medio ou max "

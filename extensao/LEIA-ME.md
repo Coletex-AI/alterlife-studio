@@ -197,14 +197,16 @@ sem input, a confirmação do arquivo escolhido é humana, não inferida dos MB 
 ### .37 — Gemini Imagens (X01)
 
 - Módulo novo na mesma extensão: `gemini.js` (content script de `gemini.google.com`) e `sidepanel/gemini.js`.
-  Host novo: `gemini.google.com` e `*.googleusercontent.com` (a imagem gerada só sai para a sessão do navegador).
-- O Estúdio monta a fila: **Personagens novos → Gerar ficha pelo Gemini** (descrição + referência → 8 vistas) ou
+  Hosts: `gemini.google.com`, `*.googleusercontent.com` e `*.usercontent.google.com` (a imagem gerada só sai
+  para a sessão do navegador; o download pode ser redirecionado para o segundo domínio).
+- O Estúdio monta a fila: **Personagens novos → Gerar ficha pelo Gemini** (descrição + referência → frente, folha 16:9 recortada, close e expressões) ou
   **Variação pelo Gemini** num candidato. A frente sai primeiro; as outras levam a imagem da frente anexada.
 - Com a escuta ligada, o painel pega **um pedido por vez** (`/api/ponte/gemini/proxima`), abre conversa nova em
   `gemini.google.com/u/N/app` na aba do Gemini (cria uma em segundo plano se não houver), cola a referência no campo,
   cola o prompt, confere o texto e envia com a entrada confiável (faixa de depuração, como no Flow). Espera a imagem
   nova, baixa (tamanho cheio primeiro) e devolve os bytes com SHA-256, conta, tempo e modo. Estúdio confere hash e
-  dimensões; com as 8 vistas, o lote vira candidato de origem **gemini-web**. Ritmo: o Estúdio impõe **40 s**
+  dimensões; download que falha tenta só o download de novo (endereço atual da imagem) e, se falhar, para o pedido
+  sem gerar outra imagem; o registro mostra host e caminho de cada tentativa. Com todos os pedidos, o lote vira candidato de origem **gemini-web**. Ritmo: o Estúdio impõe **40 s**
   entre pedidos. Limite de geração: o pedido volta à fila sem gastar tentativa e a próxima conta da ordem (0–4,
   mesma chave “revezar” do Flow) assume. Erro: até 3 tentativas por vista; depois o lote para.
 - **Inspecionar a tela do Gemini (não envia)** lê campo, botões, modo, imagens das respostas e sinal de limite, e

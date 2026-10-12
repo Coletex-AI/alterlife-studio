@@ -3,13 +3,14 @@ export type CandidateState = "pending" | "variation" | "approved" | "rejected" |
 export type CandidateKind = "character" | "setting" | "prop";
 export type CandidateOrigin = "colab" | "gemini" | "fenaky" | "gemini-web";
 
-/** X01: lote “Gerar ficha pelo Gemini” (8 vistas, uma por vez pela extensão no gemini.google.com). */
+/** X01/X02: lote “Gerar ficha pelo Gemini” (frente, folha 16:9 recortada, close e expressões; uma por vez). */
 export type GeminiSheetState = "queued" | "done" | "failed" | "cancelled";
 export interface GeminiSheetRequest {
   id: string;
   view: string;
   label: string;
-  state: "queued" | "sending" | "done" | "failed" | "cancelled" | "refused";
+  /** review: parado para Coletex conferir (download falhou, folha sem 4 figuras, vista igual à frente duas vezes). */
+  state: "queued" | "sending" | "done" | "failed" | "cancelled" | "refused" | "review";
   attempts: number;
   account: number | null;
   duration_ms: number | null;
@@ -19,7 +20,10 @@ export interface GeminiSheetRequest {
   last_error: string | null;
   prompt: string;
   refusal_text: string | null;
-  prompt_history: { prompt: string; refusal_text: string | null; at: string }[];
+  prompt_history: { prompt: string; refusal_text: string | null; at: string; motivo?: string }[];
+  image_url: string | null;
+  /** Semelhança de pose com a frente (0–1); a partir de 0,12 a vista é “repetida”. */
+  pose_similarity: number | null;
 }
 export interface GeminiSheet {
   id: string;

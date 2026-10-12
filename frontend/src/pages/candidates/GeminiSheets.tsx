@@ -10,6 +10,7 @@ import { useResource } from "../../lib/useResource";
 const MAX_REFERENCE_BYTES = 20 * 1024 * 1024;
 const STATE_LABEL: Record<GeminiSheet["requests"][number]["state"], string> = {
   queued: "na fila", sending: "gerando", done: "pronta", failed: "falhou", cancelled: "cancelada", refused: "recusado: revisar o texto",
+  review: "parado: conferir",
 };
 const SHEET_LABEL: Record<GeminiSheet["state"], string> = {
   queued: "Na fila", done: "Pronta: veja em Para decidir", failed: "Parou", cancelled: "Cancelada",
@@ -32,7 +33,7 @@ export function GeminiSheetForm({ onDone, onCancel }: { onDone: () => void; onCa
   const [description, setDescription] = useState("");
   const [reference, setReference] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
-  const [preview, setPreview] = useState<{ key: string; requests: { view: string; label: string; prompt: string }[] } | null>(null);
+  const [preview, setPreview] = useState<{ key: string; requests: { view: string; label: string; prompt: string; problems: string[] }[] } | null>(null);
   const [previewError, setPreviewError] = useState("");
   const previewKey = JSON.stringify([kind, style.trim(), description.trim(), !!reference]);
   useEffect(() => {
@@ -69,8 +70,9 @@ export function GeminiSheetForm({ onDone, onCancel }: { onDone: () => void; onCa
   return (
     <form className="cand-panel gem-form" onSubmit={submit} aria-label="Gerar ficha pelo Gemini">
       <p className="cand-muted">
-        Oito vistas (frente, 3/4, perfil, costas, close e três expressões), uma por vez, pela extensão no seu Gemini web.
-        A referência de estilo é opcional. As outras vistas seguem na mesma conversa, sem reanexar. Deixe a escuta da extensão ligada.
+        A frente (9:16) e, na mesma conversa, uma folha 16:9 com frente, 3/4, perfil e costas, que o Estúdio recorta
+        sozinho; depois o close e três expressões. Uma imagem por vez, pela extensão no seu Gemini web. A referência de
+        estilo é opcional. Deixe a escuta da extensão ligada.
       </p>
       <div className="gem-form__row">
         <label>Nome<input required maxLength={120} value={name} onChange={(e) => setName(e.target.value)} placeholder="Lontrinha Pastel" /></label>
@@ -97,12 +99,13 @@ export function GeminiSheetForm({ onDone, onCancel }: { onDone: () => void; onCa
         <h3>Texto que será enviado ao Gemini</h3>
         {preview.requests.map((r) => <details key={r.view} open={r.view === "frente"}>
           <summary>{r.label}</summary><p>{r.prompt}</p>
+          {r.problems.length > 0 && <p role="alert">Não pode sair assim: {r.problems.join("; ")}.</p>}
         </details>)}
       </section>}
       {previewError && <p role="alert">{previewError}</p>}
       <div className="cand-panel__actions">
         <Button size="sm" variant="ghost" onClick={onCancel}>Cancelar</Button>
-        <Button size="sm" variant="primary" type="submit" icon={ImagePlus} disabled={busy || preview?.key !== previewKey}>Pôr as 8 vistas na fila</Button>
+        <Button size="sm" variant="primary" type="submit" icon={ImagePlus} disabled={busy || preview?.key !== previewKey || preview.requests.some((r) => r.problems.length > 0)}>Pôr a ficha na fila</Button>
       </div>
     </form>
   );
@@ -166,6 +169,11 @@ export function GeminiSheetQueue({ refreshKey, onFinished }: { refreshKey: numbe
                   {r.state === "done" && r.duration_ms ? ` · ${Math.round(r.duration_ms / 1000)} s` : ""}
                   {r.attempts > 1 ? ` · ${r.attempts} tentativas` : ""}
                 </small>
+                {r.state === "review" && <div className="gem-review" role="alert">
+                  <p>{r.last_error}</p>
+                  {r.image_url && <a href={r.image_url} target="_blank" rel="noreferrer"><img src={r.image_url} alt={`Imagem recebida: ${r.label}`} /></a>}
+                  <p className="cand-muted">Nada foi gerado de novo. Revise o texto abaixo para pedir outra vez, ou cancele.</p>
+                </div>}
                 <RequestPrompt request={r} onSaved={reload} />
               </li>
             ))}
@@ -183,7 +191,7 @@ function RequestPrompt({ request: r, onSaved }: { request: GeminiSheet["requests
   const [recover, setRecover] = useState(false);
   const [busy, setBusy] = useState(false);
   useEffect(() => setPrompt(r.prompt), [r.prompt]);
-  const editable = r.state === "queued" || r.state === "refused";
+  const editable = r.state === "queued" || r.state === "refused" || r.state === "review";
   async function save(event: FormEvent) {
     event.preventDefault();
     setBusy(true);
@@ -197,18 +205,18 @@ function RequestPrompt({ request: r, onSaved }: { request: GeminiSheet["requests
       setBusy(false);
     }
   }
-  return <details open={r.state === "refused"}>
+  return <details open={r.state === "refused" || r.state === "review"}>
     <summary>Prompt final · {r.label}</summary>
     {r.refusal_text && <p role="alert">Resposta do Gemini: {r.refusal_text}</p>}
     {editable ? <form onSubmit={save}>
       <label>Prompt de {r.label}<textarea aria-label={`Prompt de ${r.label}`} rows={5} maxLength={6000} value={prompt} onChange={(e) => setPrompt(e.target.value)} required /></label>
       <label><input type="checkbox" checked={recover} onChange={(e) => setRecover(e.target.checked)} />Reanexar a frente para recuperar a identidade</label>
       <Button size="sm" type="submit" disabled={busy || !prompt.trim() || (r.state === "refused" && prompt.trim() === r.prompt.trim())}>
-        {r.state === "refused" ? "Reenviar texto revisado" : "Salvar texto"}
+        {r.state === "refused" ? "Reenviar texto revisado" : r.state === "review" ? "Pedir de novo com este texto" : "Salvar texto"}
       </Button>
     </form> : <p>{r.prompt}</p>}
     {r.prompt_history.length > 0 && <details><summary>Textos anteriores</summary>
-      {r.prompt_history.map((h, i) => <div key={i}><p>{h.prompt}</p>{h.refusal_text && <p>{h.refusal_text}</p>}</div>)}
+      {r.prompt_history.map((h, i) => <div key={i}><p>{h.prompt}</p>{h.motivo && <p>{h.motivo}</p>}{h.refusal_text && <p>{h.refusal_text}</p>}</div>)}
     </details>}
   </details>;
 }

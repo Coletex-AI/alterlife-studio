@@ -29,7 +29,7 @@ from ..production import bridge
 from ..request_agent import current_agent
 from ..storage.database import Database, utc_now
 from ..storage.media import check_uuid, safe_join
-from . import candidates
+from . import candidates, prevoo, vistas
 from .images import inspect_image
 
 SHEETS_PATH = "/api/gemini-web/fichas"
@@ -53,11 +53,20 @@ FRONT_REF = (
     "A imagem anexada mostra só o ESTILO visual desejado (tipo de render 3D, materiais, luz); "
     "o {kind} é outro."
 )
-SAME_AS_FRONT = "Este é o {kind}; mantenha-o idêntico. A imagem anexada é a sua frente."
-# Ordem e texto das vistas do plano do Antigravity (8 por personagem). (vista, descrição, proporção no botão
-# “Proporção” do Gemini: 9:16 para corpo inteiro, 1:1 para close e expressões.)
+# Recuperação com a frente anexada: ela só segura a identidade. "Mantenha idêntico" + imagem anexada fazia o Gemini
+# repetir a pose (3/4 igual à frente, 12/10); por isso a âncora diz que a pose pedida é outra.
+SAME_AS_FRONT = (
+    "A imagem anexada é a frente deste {kind}, só para manter a identidade; a pose e o ângulo pedidos a seguir são "
+    "outros."
+)
+# (vista, descrição, proporção no botão “Proporção” do Gemini). A proporção vale pelo BOTÃO; escrever no texto não
+# muda o formato (teste de Coletex, 12/10).
 VIEWS: tuple[tuple[str, str, str], ...] = (
     ("frente", "corpo inteiro, de frente, pose neutra", "9:16"),
+    # Padrão das vistas de corpo (X02 c2): uma folha 16:9 com 4 vistas, recortada pelo Estúdio. Testada por Coletex
+    # em 12/10: 3/4, perfil e costas de verdade, mesma identidade e escala.
+    ("folha", "folha de personagem com 4 vistas: frente, três-quartos, perfil e costas", "16:9"),
+    # Vistas avulsas: só se a folha falhar (pedido explícito em ``views``).
     ("tres-quartos", "corpo inteiro, girado 45 graus (vista 3/4)", "9:16"),
     ("perfil", "corpo inteiro, de lado (perfil, 90 graus)", "9:16"),
     ("costas", "corpo inteiro, de costas", "9:16"),
@@ -65,8 +74,42 @@ VIEWS: tuple[tuple[str, str, str], ...] = (
     ("expressao-alegria", "busto, expressão de alegria", "1:1"),
     ("expressao-raiva", "busto, expressão de raiva", "1:1"),
     ("expressao-susto", "busto, expressão de susto", "1:1"),
-    ("sheet", "prancha de personagem com frente, perfil, costas e expressões", "16:9"),
 )
+DEFAULT_VIEWS = ("frente", "folha", "close", "expressao-alegria", "expressao-raiva", "expressao-susto")
+BODY_VIEWS = ("tres-quartos", "perfil", "costas")
+# Texto das vistas seguintes, na mesma conversa: o ÂNGULO primeiro, com o que muda no corpo; nada de "exatamente"
+# nem de repetir a descrição inteira (ela já está na conversa).
+FOLLOW_UP = {
+    "folha": (
+        "Agora faça uma folha de personagem deste mesmo {word}: 4 vistas lado a lado, na mesma escala, separadas por "
+        "espaço branco — frente, três-quartos (rosto e corpo virados para a direita da imagem), perfil completo (só um "
+        "olho visível) e costas (sem rosto). Corpo inteiro em todas, fundo branco liso, mesma roupa, cores e acessórios."
+    ),
+    "tres-quartos": (
+        "Agora mostre este mesmo {word} girado 45° para a esquerda: vemos mais o lado direito do rosto e do corpo, o "
+        "ombro esquerdo fica atrás e os pés apontam na diagonal. A pose tem de ser diferente da imagem anterior. "
+        "Corpo inteiro, mesmo rosto, roupa, cores e acessórios, fundo branco liso."
+    ),
+    "perfil": (
+        "Agora mostre este mesmo {word} de lado, em perfil completo (90°): só um olho visível, nariz e queixo em "
+        "silhueta. A pose tem de ser diferente da imagem anterior. Corpo inteiro, mesmo rosto, roupa, cores e "
+        "acessórios, fundo branco liso."
+    ),
+    "costas": (
+        "Agora mostre este mesmo {word} de costas: o rosto não aparece; vemos o cabelo e as costas da roupa. Corpo "
+        "inteiro, mesma roupa, cores e acessórios, fundo branco liso."
+    ),
+    "close": (
+        "Agora um close deste mesmo {word}: busto e rosto, de frente. Mesmo rosto, cabelo, cores e acessórios, fundo "
+        "branco liso."
+    ),
+}
+EXPRESSION_FOLLOW_UP = (
+    "Agora um close deste mesmo {word} com expressão de {expressao}: boca, olhos e sobrancelhas mudam claramente. "
+    "Mesmo rosto, cabelo, cores e acessórios, fundo branco liso."
+)
+# Segunda chance de uma vista avulsa que saiu igual à frente (no máximo 1): ângulo ainda mais forte.
+STRONGER_ANGLE = "A imagem anterior saiu quase igual à frente; gire o corpo muito mais, sem repetir aquela pose."
 ASPECT_WORDS = {"9:16": "vertical 9:16", "1:1": "quadrado 1:1", "16:9": "horizontal 16:9"}
 # Seletor de modelo do Gemini logado (telas de Coletex, 11/10/2026) e nível de detalhe. Padrão da ficha: 3.8 Flash Máx.
 LEVELS = {"min": "Mín.", "medio": "Médio", "max": "Máx."}
@@ -90,11 +133,7 @@ def _parse_time(text: str) -> datetime:
 
 def visual_style(style: str) -> str:
     """Retira notas de produção, preservando qualificadores visuais como '(vinil fosco)'."""
-    style = re.sub(
-        r"[\(\[]\s*(?:elenco|ficha|lote|interno|nota interna|produção|producao)\b[^\)\]]*[\)\]]",
-        "", style, flags=re.IGNORECASE,
-    )
-    return " ".join(style.split()).strip(" .;,")
+    return prevoo.limpar_estilo(style)
 
 
 def view_prompt(kind: str, style: str, description: str, view: str, *, has_reference: bool = False) -> str:
@@ -109,12 +148,16 @@ def view_prompt(kind: str, style: str, description: str, view: str, *, has_refer
         ]
         if has_reference:
             parts.append(FRONT_REF.format(kind=word))
-    else:
-        parts = [
-            f"Agora o MESMO {word}, idêntico (rosto, cores, roupa, proporções e acessórios), visto assim: {text}.",
-            f"Mude só o ângulo ou a expressão pedida, com o mesmo fundo e luz. Formato {ASPECT_WORDS[aspect]}.",
-        ]
-    return " ".join(parts)
+        return " ".join(parts)
+    if view.startswith("expressao-"):
+        return EXPRESSION_FOLLOW_UP.format(word=word, expressao=view.removeprefix("expressao-").replace("-", " "))
+    return FOLLOW_UP[view].format(word=word)
+
+
+def _reference_role(view: str, has_reference: bool) -> prevoo.Referencia:
+    if view == "frente":
+        return "estilo" if has_reference else "nenhuma"
+    return "mesmo-personagem"
 
 
 # ---------------------------------------------------------------- pedidos da tela
@@ -180,7 +223,18 @@ def _insert_sheet(
     known = [v for v, _t, _a in VIEWS]
     if views is not None and (not set(views) <= set(known) or "frente" not in views):
         raise _fail(f"Vistas devem incluir a frente e vir de: {', '.join(known)}.")
-    chosen = [(v, a) for v, _t, a in VIEWS if (v != "sheet" if views is None else v in views)]
+    wanted = DEFAULT_VIEWS if views is None else views
+    chosen = [(v, a) for v, _t, a in VIEWS if v in wanted]
+    prompts = []
+    for view, aspect in chosen:
+        text = (f"Edite a imagem deste {KIND_WORDS[kind]}: {adjustment}. Mantenha o restante igual, com o mesmo fundo "
+                "e luz." if adjustment else
+                view_prompt(kind, style, description, view, has_reference=reference is not None))  # fmt: skip
+        # Pré-voo na origem: nada entra na fila com nota interna, contradição ou proporção divergente.
+        prompts.append(prevoo.validar(
+            text, referencia="mesmo-personagem" if adjustment else _reference_role(view, reference is not None),
+            proporcao=aspect, vista=view,
+        ))  # fmt: skip
     if project_id is not None:
         try:
             project_id = check_uuid(project_id)
@@ -207,14 +261,11 @@ def _insert_sheet(
                  conversation["conversation_url"] if conversation else None,
                  conversation["conversation_images"] if conversation else 0),
             )  # fmt: skip
-            for position, (view, aspect) in enumerate(chosen):
+            for position, ((view, aspect), prompt) in enumerate(zip(chosen, prompts, strict=True)):
                 conn.execute(
                     "INSERT INTO gemini_web_requests (id, sheet_id, position, view, prompt, uses_front, model, level, "
                     "aspect) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                    (str(uuid.uuid4()), sheet_id, position, view,
-                     f"Edite a imagem deste {KIND_WORDS[kind]}: {adjustment}. Mantenha o restante idêntico, "
-                     "com o mesmo fundo e luz." if adjustment else
-                     view_prompt(kind, style, description, view, has_reference=reference is not None),
+                    (str(uuid.uuid4()), sheet_id, position, view, prompt,
                      0 if view == "frente" else 1, model, level, aspect),
                 )  # fmt: skip
             return _sheet_view(conn, _sheet_row(conn, sheet_id))
@@ -300,7 +351,8 @@ def _sheet_view(conn: sqlite3.Connection, sheet: sqlite3.Row) -> dict[str, Any]:
         "conversation_url": sheet["conversation_url"], "conversation_images": sheet["conversation_images"],
         "requests": [
             {"id": r["id"], "view": r["view"], "label": candidates.view_label(r["view"]),
-             "state": "refused" if r["policy_refusal"] else r["state"], "prompt": r["prompt"],
+             "state": "refused" if r["policy_refusal"] else "review" if r["needs_review"] else r["state"],
+             "prompt": r["prompt"], "pose_similarity": r["pose_similarity"],
              "refusal_text": r["refusal_text"], "prompt_history": json.loads(r["prompt_history_json"]),
              "conversation_url": r["conversation_url"],
              "attempts": r["attempts"], "account": r["account"], "duration_ms": r["duration_ms"],
@@ -409,6 +461,8 @@ def _task_content(conn: sqlite3.Connection, root: Path, sheet: sqlite3.Row, row:
     prompt = row["prompt"]
     if recover and anchor not in prompt:
         prompt = f"{anchor} {prompt}"
+    prevoo.validar(prompt, referencia="mesmo-personagem" if references and identity_ref else
+                   _reference_role(row["view"], bool(references)), proporcao=row["aspect"], vista=row["view"])  # fmt: skip
     return {"prompt": prompt, "references": references, "conversation_url": url}
 
 
@@ -504,8 +558,10 @@ def revise_prompt(db: Database, request_id: str, data: PromptRevision) -> dict[s
         row = conn.execute("SELECT * FROM gemini_web_requests WHERE id = ?", (request_id,)).fetchone()
         if row is None:
             raise NotFound("Pedido do Gemini não encontrado.", request_id=request_id)
-        if row["state"] != "queued" and not row["policy_refusal"]:
-            raise _fail("Só pedidos na fila ou recusados podem ser revisados.")
+        if row["state"] != "queued" and not row["policy_refusal"] and not row["needs_review"]:
+            raise _fail("Só pedidos na fila, recusados ou parados para conferência podem ser revisados.")
+        prevoo.validar(data.prompt, referencia=_reference_role(row["view"], True), proporcao=row["aspect"],
+                       vista=row["view"])
         history = json.loads(row["prompt_history_json"])
         refused = [h["prompt"] for h in history if h.get("refusal_text")]
         if row["policy_refusal"]:
@@ -515,7 +571,7 @@ def revise_prompt(db: Database, request_id: str, data: PromptRevision) -> dict[s
         history.append({"prompt": row["prompt"], "refusal_text": row["refusal_text"], "at": utc_now()})
         conn.execute(
             "UPDATE gemini_web_requests SET prompt = ?, prompt_history_json = ?, recover_identity = ?, "
-            "state = 'queued', policy_refusal = 0, attempts = 0, link_id = NULL, finished_at = NULL, "
+            "state = 'queued', policy_refusal = 0, needs_review = 0, attempts = 0, link_id = NULL, finished_at = NULL, "
             "last_error = NULL WHERE id = ?",
             (data.prompt, json.dumps(history, ensure_ascii=False), int(data.recover_identity), request_id),
         )
@@ -553,7 +609,7 @@ def record_step(db: Database, link_id: str, request_id: str, data: Step) -> None
 
 class Failure(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    kind: Literal["limite", "erro", "recusa"]
+    kind: Literal["limite", "erro", "recusa", "download"]
     message: str = Field(default="", max_length=20000)
     account: int | None = Field(default=None, ge=0, le=9)
     conversation_url: str | None = None
@@ -581,6 +637,9 @@ def report_failure(db: Database, link_id: str, request_id: str, data: Failure) -
                 "UPDATE gemini_web_requests SET state = 'queued', attempts = attempts - 1, link_id = NULL, "
                 "last_error = ? WHERE id = ?", (f"limite de uso na conta {data.account}: {data.message}"[:500], request_id),
             )  # fmt: skip
+        elif data.kind == "download":
+            _park(conn, row, "imagem gerada, mas não baixada; ela está na conversa (nada foi gerado de novo): "
+                  + data.message)
         elif data.kind == "recusa":
             conn.execute(
                 "UPDATE gemini_web_requests SET state = 'failed', policy_refusal = 1, refusal_text = ?, "
@@ -603,7 +662,56 @@ def report_failure(db: Database, link_id: str, request_id: str, data: Failure) -
                 "WHERE conversation_key = ?", (sheet["conversation_key"],),
             )
         state = conn.execute("SELECT state FROM gemini_web_requests WHERE id = ?", (request_id,)).fetchone()["state"]
-        return {"state": "refused" if data.kind == "recusa" else state}
+        return {"state": "refused" if data.kind == "recusa" else "review" if data.kind == "download" else state}
+
+
+def _park(conn: sqlite3.Connection, row: sqlite3.Row, message: str, result_file: str | None = None,
+          similarity: float | None = None) -> None:
+    """Para o pedido para Coletex conferir, com a imagem recebida (se houver) visível. Não volta à fila sozinho."""
+    conn.execute(
+        "UPDATE gemini_web_requests SET state = 'failed', needs_review = 1, last_error = ?, finished_at = ?, "
+        "result_file = COALESCE(?, result_file), pose_similarity = COALESCE(?, pose_similarity) WHERE id = ?",
+        (message[:1000], utc_now(), result_file, similarity, row["id"]),
+    )
+    conn.execute(
+        "UPDATE gemini_web_requests SET state = 'cancelled' WHERE sheet_id = ? AND state = 'queued'", (row["sheet_id"],)
+    )
+    conn.execute(
+        "UPDATE gemini_web_sheets SET state = 'failed', finished_at = ?, message = ? WHERE id = ?",
+        (utc_now(), f"parado para conferir — {candidates.view_label(row['view'])}: {message}"[:500], row["sheet_id"]),
+    )
+
+
+def _front_bytes(root: Path, conn: sqlite3.Connection, sheet_id: str) -> bytes | None:
+    front = conn.execute(
+        "SELECT result_file FROM gemini_web_requests WHERE sheet_id = ? AND view = 'frente' AND state = 'done'",
+        (sheet_id,),
+    ).fetchone()
+    return safe_join(root / sheet_id, front["result_file"]).read_bytes() if front and front["result_file"] else None
+
+
+def _check_view(root: Path, conn: sqlite3.Connection, row: sqlite3.Row, body: bytes) -> tuple[str | None, float | None,
+                                                                                           list[vistas.Recorte]]:  # fmt: skip
+    """Trava das vistas (X02 c2). Devolve (motivo para parar, semelhança com a frente, recortes da folha)."""
+    front = _front_bytes(root, conn, row["sheet_id"])
+    if row["view"] == "folha":
+        try:
+            crops = vistas.recortar_folha(body)
+        except ValueError as exc:
+            return f"folha: {exc}", None, []
+        worst = 0.0
+        for crop in crops[1:]:
+            for base in [crops[0].png] + ([front] if front else []):
+                repeated, fraction = vistas.vista_repetida(base, crop.png)
+                worst = max(worst, fraction)
+                if repeated:
+                    return (f"folha: a vista {candidates.view_label(crop.vista)} saiu igual à frente "
+                            f"(semelhança {fraction:.2f})", fraction, crops)  # fmt: skip
+        return None, worst, crops
+    if row["view"] in BODY_VIEWS and front is not None:
+        repeated, fraction = vistas.vista_repetida(front, body)
+        return ("vista repetida" if repeated else None), fraction, []
+    return None, None, []
 
 
 def _header(request: Request, name: str) -> str:
@@ -648,9 +756,19 @@ def store_result(db: Database, root: Path, candidates_root: Path, link_id: str, 
             f"A imagem recebida é igual à da vista {duplicate['view']}; o pedido volta à fila.",
             "gemini_web_duplicate",
         )
+    if not vistas.proporcao_confere(row["aspect"], info.width, info.height):
+        # Pediu 16:9 e veio 9:16 (ou o contrário): a imagem não serve; conta como tentativa.
+        message = f"proporção errada: pediu {row['aspect']}, veio {info.width}×{info.height}"
+        report_failure(db, link_id, request_id, Failure(kind="erro", message=message, account=account,
+                                                         duration_ms=duration))  # fmt: skip
+        raise _fail(f"{message}; o pedido volta à fila.", "gemini_web_wrong_aspect")
     name = f"{row['position'] + 1:02d}-{row['view']}{info.extension}"
     (root / row["sheet_id"]).mkdir(parents=True, exist_ok=True)
     (root / row["sheet_id"] / name).write_bytes(body)
+    with db.read() as conn:
+        problem, similarity, crops = _check_view(root, conn, row, body)
+    for crop in crops:
+        (root / row["sheet_id"] / f"{row['position'] + 1:02d}-folha-{crop.vista}.png").write_bytes(crop.png)
     with db.transaction() as conn:
         row = _sending(conn, request_id, link_id)
         sheet = _sheet_row(conn, row["sheet_id"])
@@ -660,13 +778,34 @@ def store_result(db: Database, root: Path, candidates_root: Path, link_id: str, 
             (url, count, sheet["conversation_key"]),
         )
         conn.execute("UPDATE gemini_web_requests SET conversation_url = ? WHERE id = ?", (url, request_id))
+        if problem is not None:
+            retry = problem == "vista repetida" and STRONGER_ANGLE not in row["prompt"]
+            if retry:
+                # Uma segunda chance, com o ângulo mais forte, na mesma conversa (a imagem recusada fica guardada).
+                history = json.loads(row["prompt_history_json"])
+                history.append({"prompt": row["prompt"], "refusal_text": None, "at": utc_now(),
+                                "motivo": f"vista repetida (semelhança {similarity:.2f}); arquivo {name}"})
+                conn.execute(
+                    "UPDATE gemini_web_requests SET state = 'queued', link_id = NULL, finished_at = ?, prompt = ?, "
+                    "prompt_history_json = ?, pose_similarity = ?, last_error = ? WHERE id = ?",
+                    (utc_now(), f"{STRONGER_ANGLE} {row['prompt']}", json.dumps(history, ensure_ascii=False),
+                     similarity, f"vista repetida (semelhança {similarity:.2f}); pedindo de novo com o ângulo mais forte",
+                     request_id),
+                )  # fmt: skip
+                return {"state": "retry", "sha256": digest, "width": info.width, "height": info.height,
+                        "candidate_id": None, "message": "vista igual à frente; vou pedir de novo com o ângulo mais forte"}  # fmt: skip
+            if problem == "vista repetida":
+                problem = f"a vista saiu igual à frente duas vezes (semelhança {similarity:.2f})"
+            _park(conn, row, problem, result_file=name, similarity=similarity)
+            return {"state": "review", "sha256": digest, "width": info.width, "height": info.height,
+                    "candidate_id": None, "message": f"parado para Coletex conferir: {problem}"}  # fmt: skip
         conn.execute(
             "UPDATE gemini_web_requests SET state = 'done', account = ?, duration_ms = ?, finished_at = ?, "
             "result_file = ?, result_sha256 = ?, width = ?, height = ?, how = ?, mode_label = ?, level_seen = ?, "
-            "aspect_seen = ?, last_error = NULL WHERE id = ?",
+            "aspect_seen = ?, last_error = NULL, pose_similarity = ? WHERE id = ?",
             (account, duration, utc_now(), name, digest, info.width, info.height, _header(request, "x-como")[:200] or None,
              _header(request, "x-modo")[:200] or None, _header(request, "x-nivel")[:40] or None,
-             _header(request, "x-proporcao")[:20] or None, request_id),
+             _header(request, "x-proporcao")[:20] or None, similarity, request_id),
         )  # fmt: skip
         open_count = conn.execute(
             "SELECT COUNT(*) AS n FROM gemini_web_requests WHERE sheet_id = ? AND state != 'done'",
@@ -704,6 +843,14 @@ def _finish_sheet(db: Database, root: Path, candidates_root: Path, sheet_id: str
                 "sha256": r["result_sha256"],
             }
         )
+        if r["view"] == "folha":
+            # As vistas de corpo saem dos recortes da folha (a frente fica a 9:16 gerada antes, em tamanho maior).
+            for vista in vistas.VISTAS_DA_FOLHA[1:]:
+                crop = f"{r['position'] + 1:02d}-folha-{vista}.png"
+                data = (folder / crop).read_bytes()
+                files[crop] = base64.b64encode(data).decode()
+                views.append({"vista": vista, "arquivo": crop, "prompt": f"recorte da folha ({r['result_file']})",
+                              "sha256": hashlib.sha256(data).hexdigest()})  # fmt: skip
         trail.append({"vista": r["view"], "conta": r["account"], "tempo_ms": r["duration_ms"], "tentativas": r["attempts"],
                       "como": r["how"], "pedido": {"modelo": r["model"], "nivel": LEVELS[r["level"]],
                                                    "proporcao": r["aspect"]},
@@ -763,9 +910,11 @@ def register_routes(app, settings, db: Database, linked) -> None:
     def preview(body: PromptPreview) -> dict:
         return {"requests": [
             {"view": v, "label": candidates.view_label(v),
-             "prompt": view_prompt(body.kind, body.style, body.description, v,
-                                   has_reference=body.has_reference)}
-            for v, _text, _aspect in VIEWS if v != "sheet"
+             "prompt": (text := view_prompt(body.kind, body.style, body.description, v,
+                                            has_reference=body.has_reference)),
+             "problems": prevoo.problemas(text, referencia=_reference_role(v, body.has_reference),
+                                          proporcao=aspect, vista=v)}
+            for v, _text, aspect in VIEWS if v in DEFAULT_VIEWS
         ]}
 
     @app.put("/api/gemini-web/pedidos/{request_id}/prompt", tags=["biblioteca"],

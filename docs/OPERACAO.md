@@ -1829,9 +1829,33 @@ não pode retirar envio de outro remetente nem candidato aprovado, recusado ou c
 
 **Gerar ficha pelo Gemini** pede nome, tipo, estilo, descrição e uma referência externa de estilo **opcional**.
 Mostra os **prompts finais antes de pôr na fila**, já sem notas internas de elenco/ficha/lote.
-Cria oito pedidos: frente, 3/4, perfil, costas, close, alegria, raiva e susto. A frente com referência externa
-explica que a imagem define apenas render, materiais e luz; sem referência, não menciona anexo.
-As demais vistas pedem **o mesmo personagem idêntico**, na conversa guardada na ficha, sem reanexar.
+Cria seis pedidos: frente (9:16), **folha 16:9** (frente, 3/4, perfil e costas lado a lado), close, alegria,
+raiva e susto. A frente com referência externa explica que a imagem define apenas render, materiais e luz; sem
+referência, não menciona anexo. As demais vistas seguem na conversa guardada na ficha, sem reanexar, com o
+**ângulo pedido primeiro** ("Agora mostre este mesmo personagem…") e sem "exatamente" nem a descrição repetida.
+
+**Por que a folha (X02 c2, 12/10):** vistas avulsas com a frente anexada saíam iguais à frente; pedidas na
+mesma conversa giravam só ~20°. A folha 16:9, testada por Coletex, deu 3/4, perfil e costas de verdade. A
+proporção vale pelo **botão Proporção**: escrever "16:9" no texto não muda o formato. O Estúdio recorta a folha
+pelas faixas brancas entre as figuras; o candidato recebe a folha inteira e os recortes 3/4, perfil e costas.
+Vistas avulsas (`views` com `tres-quartos`, `perfil`, `costas`) ficam como reserva.
+
+**Travas ao receber cada imagem:**
+- proporção diferente da pedida (pediu 16:9, veio 9:16) → volta à fila contando tentativa;
+- folha sem exatamente 4 figuras, ou com um recorte igual à frente → **parado: conferir**;
+- vista avulsa igual à frente (semelhança de pose ≥ 0,12; a 3/4 repetida mediu 0,29, a de 20° 0,23, os recortes
+  da folha ≤ 0,05) → pede **uma vez** de novo com o ângulo mais forte; na segunda, **parado: conferir**;
+- download que falha depois de gerar → a extensão tenta **só o download** mais uma vez, com o endereço atual da
+  imagem; se falhar, **parado: conferir** com a conversa guardada. **Falha de download nunca gera de novo.**
+
+"Parado: conferir" mostra a imagem recebida e o motivo; Coletex revisa o texto e escolhe **Pedir de novo com
+este texto**, ou cancela.
+
+**Pré-voo (X02 c1):** todo prompt passa por `library/prevoo.py` ao criar a ficha, ao preparar o envio e ao
+revisar o texto. Recusa nota interna (datas dd/mm, "elenco", siglas de tarefa, caminhos, nomes de arquivo),
+marcador não preenchido, "personagem original/sem copiar" com a referência do mesmo personagem, "exatamente"
+com a frente anexada numa vista e proporção escrita diferente da do botão. A prévia mostra o problema e não
+deixa pôr na fila. O estilo é limpo também ao **gravar** candidatos (`limpar_estilo`), não só ao enviar.
 
 Em **Pedir variação** de candidato Gemini web, **Editar na conversa do Gemini** envia só o ajuste,
 não um novo lote de oito vistas. O resultado vira candidato novo de uma vista, ligado ao original por
@@ -1841,9 +1865,10 @@ da conversa, para identificar qual imagem editar. Candidatos importados começam
 A extensão AlterLife Flow (**.45**, escuta ligada) faz uma imagem por vez no `gemini.google.com`.
 Guarda a URL `/u/N/app/<id>` na ficha; continua nela mesmo após reabrir o painel ou trocar a aba.
 Contexto novo só para outro personagem, conversa que falhou ou após **12 imagens**; então a frente
-recupera a identidade com “Este é o personagem; mantenha-o idêntico”.
+recupera a identidade com “A imagem anexada é a frente deste personagem, só para manter a identidade; a pose
+e o ângulo pedidos a seguir são outros”.
 Modo **Imagens** pelo **+ → Criar imagem**, modelo e nível no seletor
-(padrão **3.8 Flash + Máx.**), proporção no botão **Proporção** (9:16 corpo inteiro; 1:1 close/expressões).
+(padrão **3.8 Flash + Máx.**), proporção no botão **Proporção** (9:16 frente; 16:9 folha; 1:1 close/expressões).
 Anexa a referência por **+ → Enviar arquivos**; colar e soltar são reservas. Sem confirmação do modo,
 modelo, nível ou proporção, não envia. Não escolhe estilo pronto. Confere o prompt, envia pela entrada
 confiável e baixa a imagem. O Estúdio confere SHA-256 e dimensões e guarda conta, tempo e escolhas pedidas/lidas.
@@ -1855,7 +1880,7 @@ Recusa por política **não** é erro retentável: guarda a resposta, cancela as
 O backend rejeita texto já recusado, mesmo com espaços diferentes; o histórico preserva prompt e resposta.
 Pedidos ainda na fila também permitem **Salvar texto** e **Reanexar a frente para recuperar a identidade**.
 O texto efetivo de recuperação é persistido antes do envio e fica no candidato, por vista.
-Com as 8 vistas, o lote vira candidato de origem **Gemini web** em Para decidir; aprovar continua só da
+Com todos os pedidos prontos, o lote vira candidato de origem **Gemini web** em Para decidir; aprovar continua só da
 pessoa. A fila aparece no topo da página, com **Cancelar o que falta**. Não gasta crédito do Flow.
 
 Na página **Flow**, cada vínculo tem **Papel** (Flow/vídeos, Gemini/imagens ou os dois) e **Nome**.
@@ -1865,9 +1890,10 @@ envio por vez. Mudar papel não cancela trabalho já reservado. Vínculos existe
 
 Qualquer agente pode pedir por MCP (`request_gemini_image`) e acompanhar (`get_gemini_image_result`).
 Também há `POST /api/gemini-web/fichas` e `GET /api/gemini-web/fichas/{id}`. Modelo e nível são selecionáveis
-no pedido API/MCP; `views: ["frente", "sheet"]` acrescenta uma prancha horizontal **16:9**, usando a frente.
-Sem `views`, continuam as oito vistas. **0056** cria a fila; **0057** a trilha; **0059** acrescenta conversa,
-contagem, recusa, histórico e recuperação explícita, preservando lotes existentes.
+no pedido API/MCP; `views` escolhe entre `frente` (sempre), `folha`, `tres-quartos`, `perfil`, `costas`,
+`close` e `expressao-*`. Sem `views`: frente, folha, close e três expressões. **0056** cria a fila; **0057** a trilha; **0059** acrescenta conversa,
+contagem, recusa, histórico, recuperação explícita, `needs_review` e `pose_similarity`, preservando lotes
+existentes.
 X02 foi exercitado com Gemini simulado, interface compilada, painel real da extensão e banco temporário,
 headless e mudo. Não houve prova real, envio ao Google, Flow ou gasto; prova logada cabe a Claude e Coletex.
 

@@ -9,3 +9,7 @@ ALTER TABLE gemini_web_requests ADD COLUMN prompt_history_json TEXT NOT NULL DEF
 CREATE INDEX gemini_web_conversation ON gemini_web_sheets (conversation_key);
 ALTER TABLE gemini_web_requests ADD COLUMN recover_identity INTEGER NOT NULL DEFAULT 0 CHECK (recover_identity IN (0, 1));
 ALTER TABLE gemini_web_requests ADD COLUMN conversation_url TEXT;
+-- X02 c1/c2: pedido parado para Coletex conferir (download falhou depois de gerar, folha sem 4 figuras, vista igual à
+-- frente pela segunda vez). Nunca volta à fila sozinho: gerar de novo é decisão dele.
+ALTER TABLE gemini_web_requests ADD COLUMN needs_review INTEGER NOT NULL DEFAULT 0 CHECK (needs_review IN (0, 1));
+ALTER TABLE gemini_web_requests ADD COLUMN pose_similarity REAL;

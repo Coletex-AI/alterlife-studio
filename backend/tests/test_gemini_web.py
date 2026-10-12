@@ -17,7 +17,26 @@ from test_fila_flow import BASE, FakeExtension
 from test_personagens_novos import gemini_package, send
 
 REF = png(color=(9, 9, 9))
-VIEWS = [v for v, _t, _a in gemini_web.VIEWS if v != "sheet"]
+VIEWS = list(gemini_web.DEFAULT_VIEWS)
+
+
+def folha_png(seed: int = 0) -> bytes:
+    """Folha 16:9 sintética: 4 figuras de textura própria (não se parecem entre si) separadas por fundo branco."""
+    import cv2
+    import numpy as np
+
+    rng = np.random.default_rng(seed)
+    img = np.full((180, 320, 3), 255, np.uint8)
+    for n, x in enumerate((20, 100, 180, 260)):
+        img[20:170, x:x + 40] = rng.integers(0, 200, (150, 40, 3), dtype=np.uint8)
+        img[20 + n * 10:40 + n * 10, x:x + 40] = 0
+    return cv2.imencode(".png", img)[1].tobytes()
+
+
+def image_for(task, i: int = 0) -> bytes:
+    """Imagem no formato pedido no botão Proporção (o Estúdio confere a proporção recebida)."""
+    color = (10 + i, 20, 30 + (i * 7) % 200)
+    return {"9:16": png(9, 16, color), "1:1": png(8, 8, color)}.get(task["aspect"]) or folha_png(i)
 
 
 @pytest.fixture
@@ -69,7 +88,7 @@ def test_ficha_oito_vistas_serializadas_na_mesma_conversa_sem_reanexar(setup):
     done = deliver(ext, first["task"], front).json()
     assert (done["state"], done["width"], done["height"]) == ("done", 8, 14)
     second = nxt(ext)["task"]
-    assert second["view"] == "tres-quartos" and second["sheet_id"] == made["id"]
+    assert second["view"] == "folha" and second["aspect"] == "16:9" and second["sheet_id"] == made["id"]
     assert second["references"] == []
     assert second["conversation_url"] == f"https://gemini.google.com/u/0/app/{made['id']}"
 
@@ -79,7 +98,8 @@ def test_lote_completo_entra_em_personagens_novos_com_origem_gemini_web(setup):
     made = sheet(client)
     result = None
     for i in range(len(VIEWS)):
-        result = deliver(ext, nxt(ext)["task"], png(8, 8, (10 + i, 20, 30)), account=i % 2).json()
+        task = nxt(ext)["task"]
+        result = deliver(ext, task, image_for(task, i), account=i % 2).json()
     assert result["candidate_id"]
     candidate = client.get(f"/api/candidatos/{result['candidate_id']}").json()
     assert (candidate["origin"], candidate["origin_label"], candidate["state"]) == (
@@ -94,7 +114,9 @@ def test_lote_completo_entra_em_personagens_novos_com_origem_gemini_web(setup):
         "costas",
         "close",
     ]
-    assert len(candidate["views"]) == 8 and "Rápido" in candidate["model"]
+    # 6 pedidos (frente, folha, close, 3 expressões) + 3 vistas de corpo recortadas da folha.
+    assert len(candidate["views"]) == 9 and "Rápido" in candidate["model"]
+    assert {"folha", "tres-quartos", "perfil", "costas"} <= {v["view"] for v in candidate["views"]}
     assert candidate["reference"]["sha256"] == hashlib.sha256(REF).hexdigest()
     listed = client.get(gemini_web.SHEETS_PATH).json()["sheets"][0]
     assert (
@@ -123,7 +145,7 @@ def test_hash_divergente_ou_imagem_repetida_nao_entra(setup):
     client, ext = setup
     sheet(client)
     task = nxt(ext)["task"]
-    image = png(8, 8, (1, 2, 3))
+    image = png(9, 16, (1, 2, 3))
     assert deliver(ext, task, image, sha="0" * 64).status_code == 422
     assert deliver(ext, task, image).status_code == 200
     again = nxt(ext)["task"]
@@ -150,7 +172,7 @@ def test_pausa_entre_pedidos_e_so_a_extensao_vinculada(setup, monkeypatch):
     client, ext = setup
     sheet(client)
     assert client.post("/api/ponte/gemini/proxima", json={}).status_code in (401, 403)
-    deliver(ext, nxt(ext)["task"], png(8, 8, (5, 5, 5)))
+    deliver(ext, nxt(ext)["task"], png(9, 16, (5, 5, 5)))
     monkeypatch.setattr(gemini_web, "PAUSE_SECONDS", 40)
     waiting = nxt(ext)
     assert (
@@ -172,14 +194,14 @@ def test_variacao_pela_fila_usa_a_frente_do_candidato_e_so_a_pessoa_pede(setup, 
     assert client.get(f"/api/candidatos/{cid}").json()["state"] == "variation"
     task = nxt(ext)["task"]
     assert task["references"][0]["sha256"] == front["sha256"] and "mais redondo" in task["prompt"]
-    result = deliver(ext, task, png(8, 8, (90, 1, 1))).json()
+    result = deliver(ext, task, png(9, 16, (90, 1, 1))).json()
     new = client.get(f"/api/candidatos/{result['candidate_id']}").json()
     assert new["variation_of"] == cid and new["origin"] == "gemini-web"
 
 
 def test_modelo_nivel_proporcao_e_passos_preservados_no_resultado(setup):
     client, ext = setup
-    made = sheet(client, views=["frente", "close", "sheet"], model="3.1 Pro", level="medio")
+    made = sheet(client, views=["frente", "close", "folha"], model="3.1 Pro", level="medio")
     task = nxt(ext)["task"]
     assert (task["model"], task["level_label"], task["aspect"]) == ("3.1 Pro", "Médio", "9:16")
     step = {"t": "2026-10-11T20:00:00Z", "passo": "seletor lido", "ok": True, "account": 2}
@@ -196,12 +218,12 @@ def test_modelo_nivel_proporcao_e_passos_preservados_no_resultado(setup):
     assert result["seen"] == {"model": "3.1 Pro", "level": "Médio", "aspect": "9:16"}
     assert result["steps"][0]["attempt"] == 1 and result["steps"][0]["passo"] == "seletor lido"
     assert client.get(result["image_url"]).content == image
+    panorama = nxt(ext)["task"]
+    assert panorama["view"] == "folha" and panorama["aspect"] == "16:9"
+    assert client.get(f"{gemini_web.SHEETS_PATH}/{made['id']}/imagens/{panorama['id']}").status_code == 404
+    deliver(ext, panorama, folha_png(3))
     close = nxt(ext)["task"]
     assert close["view"] == "close" and close["aspect"] == "1:1"
-    deliver(ext, close, png(10, 10, (1, 2, 6)))
-    panorama = nxt(ext)["task"]
-    assert panorama["view"] == "sheet" and panorama["aspect"] == "16:9"
-    assert client.get(f"{gemini_web.SHEETS_PATH}/{made['id']}/imagens/{panorama['id']}").status_code == 404
 
 
 def test_passo_so_do_dono_preserva_erros_entre_tentativas(setup):
@@ -312,13 +334,15 @@ def test_prompts_visuais_sem_notas_e_sem_contradizer_identidade(setup):
         task = nxt(ext)["task"]
         assert task["view"] == view and task["references"] == []
         assert task["conversation_url"] == f"https://gemini.google.com/u/0/app/{made['id']}"
-        assert "MESMO personagem" in task["prompt"]
+        assert "mesmo personagem" in task["prompt"] and task["prompt"].startswith("Agora")
+        assert "exatamente" not in task["prompt"] and "Maracujá" not in task["prompt"]
         assert "ESTILO visual" not in task["prompt"] and "aprovad" not in task["prompt"]
         assert "original" not in task["prompt"] and "personagem é outro" not in task["prompt"]
         prompts.append(task["prompt"])
-        result = deliver(ext, task, png(8, 14, (i, 30, 40))).json()
+        result = deliver(ext, task, image_for(task, i)).json()
     candidate = client.get(f"/api/candidatos/{result['candidate_id']}").json()
-    assert [v["prompt"] for v in candidate["views"]] == prompts
+    asked = [v["prompt"] for v in candidate["views"] if not v["prompt"].startswith("recorte da folha")]
+    assert sorted(asked) == sorted(prompts)
     assert candidate["prompt"] == front["prompt"]
     no_ref = sheet(client, reference_base64=None, views=["frente"])
     task = nxt(ext)["task"]
@@ -354,7 +378,7 @@ def test_recusa_para_fila_preserva_resposta_e_so_reenvia_texto_revisado(setup):
     deliver(ext, resumed, png(8, 14, (24, 25, 26)))
     last = nxt(ext)["task"]
     assert last["view"] == "close"
-    result = deliver(ext, last, png(8, 14, (27, 28, 29))).json()
+    result = deliver(ext, last, png(8, 8, (27, 28, 29))).json()
     candidate = client.get(f"/api/candidatos/{result['candidate_id']}").json()
     assert candidate["views"][1]["prompt"] == revised
     saved = client.get(f"{gemini_web.SHEETS_PATH}/{made['id']}").json()
@@ -414,7 +438,7 @@ def test_recuperacao_de_identidade_e_falha_preservam_prompt_efetivo(setup):
     task = nxt(ext)["task"]
     prepared = ext.post(f"gemini/pedidos/{task['id']}/preparar", {"recover_identity": True}).json()
     assert prepared["references"][0]["sha256"] == hashlib.sha256(image).hexdigest()
-    assert "Este é o personagem; mantenha-o idêntico" in prepared["prompt"]
+    assert "só para manter a identidade" in prepared["prompt"] and "idêntic" not in prepared["prompt"]
     saved = client.get(f"{gemini_web.SHEETS_PATH}/{made['id']}").json()
     assert saved["requests"][1]["prompt"] == prepared["prompt"]
     fail(ext, task, "erro")
@@ -464,4 +488,4 @@ def test_reanexar_frente_por_revisao_explicita_sem_abandonar_conversa(setup):
     task = nxt(ext)["task"]
     assert task["conversation_url"] == f"https://gemini.google.com/u/0/app/{made['id']}"
     assert task["references"][0]["sha256"] == hashlib.sha256(front_image).hexdigest()
-    assert task["prompt"].startswith("Este é o personagem; mantenha-o idêntico.")
+    assert task["prompt"].startswith("A imagem anexada é a frente deste personagem, só para manter a identidade")

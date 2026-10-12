@@ -19,6 +19,7 @@ const U = require("../../extensao/alterlife-flow/sidepanel/util.js") as {
   conversaDoGemini: (url: string) => string | null;
   recusaGemini: (texto: string) => boolean;
   enderecosTamanhoCheio: (src: string) => string[];
+  resumoEndereco: (url: string) => string;
   sha256Hex: (b: ArrayBuffer) => Promise<string>;
 };
 const { criarGemini } = require("../../extensao/alterlife-flow/sidepanel/gemini.js") as {
@@ -273,6 +274,9 @@ describe("util do Gemini", () => {
       "https://lh3.googleusercontent.com/gg/AbC123=s0", "https://lh3.googleusercontent.com/gg/AbC123=s2048", GERADA,
     ]);
     expect(U.enderecosTamanhoCheio("blob:https://gemini.google.com/x")).toEqual(["blob:https://gemini.google.com/x"]);
+    // Registro de falha de download: host + 1º trecho + sufixo, sem o id longo da imagem.
+    expect(U.resumoEndereco("https://lh3.googleusercontent.com/gg-dl/AbCdEf123456789=s1024-rj")).toBe("lh3.googleusercontent.com/gg-dl=s1024-rj");
+    expect(U.resumoEndereco("https://work.fife.usercontent.google.com/rd-gg-dl/XyZ=s0")).toBe("work.fife.usercontent.google.com/rd-gg-dl=s0");
   });
 });
 
@@ -282,7 +286,7 @@ describe("painel: um pedido do estúdio", () => {
   type Opts = { json?: Json; cabecalhos?: Record<string, string>; url?: string };
 
   /** Aba, service worker e estúdio simulados. `abre` diz que conta o Google abre ao pedir /u/N/ (logada ou não). */
-  function montar(respostaAba: (conta: number) => Json, { ordem = [0, 1, 2], abre = (c: number) => c, paginaInicial = "https://gemini.google.com/u/0/app", storageInicial = {} as Json, falhaPassos = false, conversaPerdida = false } = {}) {
+  function montar(respostaAba: (conta: number) => Json, { ordem = [0, 1, 2], abre = (c: number) => c, paginaInicial = "https://gemini.google.com/u/0/app", storageInicial = {} as Json, falhaPassos = false, conversaPerdida = false, baixa = (_n: number): Json => ({ ok: true }) } = {}) {
     const chamadas: { url: string; opts: Opts }[] = [];
     const navegou: string[] = [];
     let url = paginaInicial;
@@ -312,6 +316,7 @@ describe("painel: um pedido do estúdio", () => {
         get: async () => ({ id: 7, url, status: "complete" }),
         sendMessage: async (_id: number, m: { type: string }) => {
           if (m.type === "AL_GEMINI_PING") return { ok: true, campo: true };
+          if (m.type === "AL_GEMINI_ULTIMA_IMAGEM") return { ok: true, src: GERADA + "-atual" };
           envios++;
           if (!U.conversaDoGemini(url)) url += "/personagem";
           return respostaAba(U.contaDoGemini(url)!);
@@ -320,6 +325,8 @@ describe("painel: um pedido do estúdio", () => {
       runtime: {
         sendMessage: async (m: Opts & { type: string }) => {
           chamadas.push({ url: "sw:" + m.type, opts: m });
+          const sw = baixa(chamadas.filter((c) => c.url === "sw:AL_GEMINI_FETCH").length);
+          if (!sw.ok) return sw;
           return { ok: true, dataUrl: "data:image/png;base64," + btoa(String.fromCharCode(...PNG)), como_baixou: "googleusercontent =s0" };
         },
       },
@@ -337,6 +344,27 @@ describe("painel: um pedido do estúdio", () => {
     expect(entrega.opts.cabecalhos!["x-sha256"]).toBe(await U.sha256Hex(PNG.buffer));
     expect(entrega.opts.cabecalhos!["x-conta"]).toBe("0");
     expect(decodeURIComponent(entrega.opts.cabecalhos!["x-modo"] ?? "")).toBe("Rápido");
+  });
+
+  it("download que falha tenta de novo SÓ o download, com o endereço atual da imagem, sem gerar outra", async () => {
+    const { g, chamadas, envios, falhas } = montar((conta) => ({ ok: true, src: GERADA, conta }),
+      { baixa: (n) => (n === 1 ? { ok: false, error: "não consegui baixar (lh3.googleusercontent.com/gg=s0: Failed to fetch)" } : { ok: true }) });
+    await g.executar(TASK);
+    const baixadas = chamadas.filter((c) => c.url === "sw:AL_GEMINI_FETCH").map((c) => c.opts.url);
+    expect(baixadas).toEqual([GERADA, GERADA + "-atual"]);
+    expect(envios()).toBe(1);
+    expect(falhas()).toEqual([]);
+    expect(chamadas.some((c) => c.url.endsWith("/resultado"))).toBe(true);
+  });
+
+  it("download que falha duas vezes para o pedido (kind download) com a conversa, sem reenviar o prompt", async () => {
+    const { g, chamadas, envios, falhas } = montar((conta) => ({ ok: true, src: GERADA, conta }),
+      { baixa: () => ({ ok: false, error: "Failed to fetch" }) });
+    await g.executar(TASK);
+    expect(envios()).toBe(1);
+    expect(falhas()).toEqual([expect.objectContaining({ kind: "download", conversation_url: "https://gemini.google.com/u/0/app/personagem" })]);
+    expect(String(falhas()[0]!.message)).toContain("2ª tentativa");
+    expect(chamadas.some((c) => c.url.endsWith("/resultado"))).toBe(false);
   });
 
   it("limite: avisa o estúdio (sem gastar tentativa) e o próximo pedido vai pela conta seguinte", async () => {
