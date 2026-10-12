@@ -149,11 +149,11 @@ describe("Influencers no topo", () => {
     expect(await tag("Esperando você")).toHaveAttribute("aria-selected", "true");
     const row = screen.getAllByTestId("requested-video").filter(r => !r.closest("[hidden]"));
     expect(row.map(r => r.dataset.requestId)).toEqual(["ready"]);
-    expect(within(row[0]!).getByRole("link", { name: "Decidir em Para aprovar" })).toHaveAttribute("href", "#/para-aprovar");
+    expect(within(row[0]!).getByRole("link", { name: "Decidir em Para aprovar" })).toHaveAttribute("href", "#/para-aprovar?pedido=ready&voltar=%23%2Finfluencers");
     expect(within(row[0]!).queryByRole("button", { name: "Conferir" })).toBeNull();
     await user.click(await tag("Envio a confirmar"));
     const pay = screen.getAllByTestId("requested-video").filter(r => !r.closest("[hidden]"));
-    expect(within(pay[0]!).getByRole("link", { name: "Confirmar em Para aprovar" })).toHaveAttribute("href", "#/para-aprovar");
+    expect(within(pay[0]!).getByRole("link", { name: "Confirmar em Para aprovar" })).toHaveAttribute("href", "#/para-aprovar?pedido=pay&voltar=%23%2Finfluencers");
     expect(review).not.toHaveBeenCalled();
   });
 

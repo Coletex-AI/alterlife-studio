@@ -264,6 +264,16 @@ describe("ficha com cabeçalho e abas (UX-S4)", () => {
       projects: [{ id: P, name: "Influencer — teste", influencers: 1 }], requests, home_project_id: P }); // prettier-ignore
   }
 
+  it("rascunho sem confirmação preparada volta ao assistente, sem abrir decisões alheias", async () => {
+    mockSheet(profileOf(), [request("55555555-5555-4555-8555-555555555555", { state: "draft" })]);
+    window.location.hash = paths.influencer(P, E);
+    renderApp(<InfluencerPage projectId={P} entityId={E} />);
+    const todo = await screen.findByTestId("influencer-todo");
+    await waitFor(() => expect(within(todo).getByRole("link", { name: "Conferir o rascunho" }))
+      .toHaveAttribute("href", `#/influencers/novo-video?projeto=${P}&influencer=${E}&movimento=m-1`));
+    expect(within(todo).queryByRole("link", { name: "Confirmar em Para aprovar" })).not.toBeInTheDocument();
+  });
+
   it("caso de 12/10: rascunho no cabeçalho leva ao Aprovar da ficha; depois de aprovar, o cabeçalho diz ✓ aprovada", async () => {
     const user = userEvent.setup();
     const old = revision({ revision: 4, status: "approved", status_label: "aprovada" });

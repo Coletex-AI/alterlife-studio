@@ -55,7 +55,7 @@ const GROUPS: { id: Exclude<VideoGroup, "movimentos">; label: string; anchor: st
 
 const when = (iso: string) => new Date(iso).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
-function VideoRow({ request: r, title, projectName, open }: { request: HubSwapRequest; title: string; projectName?: string; open: () => void }) {
+function VideoRow({ request: r, title, projectName, open, returnTo }: { request: HubSwapRequest; title: string; projectName?: string; open: () => void; returnTo: string }) {
   const newVideo = paths.influencerVideo({ projectId: r.project_id, entityId: r.intent.people[0]?.entity_id, motionId: r.intent.motion_id });
   const spent = r.segments.reduce((sum, s) => sum + (s.state === "done" ? s.cost_credits ?? 0 : 0), 0);
   // Coletex, 12/10: “precisa ter alguma descrição para saber de qual vídeo é”: título, miniatura e horário do pedido.
@@ -70,8 +70,8 @@ function VideoRow({ request: r, title, projectName, open }: { request: HubSwapRe
     </div>
     <div className="video-row__action">
       {/* Decidir (aprovar/refazer, confirmar gasto) só em Para aprovar — o único lugar das decisões (Coletex, 12/10). */}
-      {r.state === "ready" && r.review === "candidate" ? <NavLink className="btn btn--primary btn--sm" to={paths.inbox} data-testid="decide-in-inbox">Decidir em Para aprovar</NavLink>
-        : r.state === "awaiting_confirmation" ? <NavLink className="btn btn--sm" to={paths.inbox} data-testid="decide-in-inbox">Confirmar em Para aprovar</NavLink>
+      {r.state === "ready" && r.review === "candidate" ? <NavLink className="btn btn--primary btn--sm" to={paths.inboxRequest(r.id, returnTo)} data-testid="decide-in-inbox">Decidir em Para aprovar</NavLink>
+        : r.state === "awaiting_confirmation" ? <NavLink className="btn btn--sm" to={paths.inboxRequest(r.id, returnTo)} data-testid="decide-in-inbox">Confirmar em Para aprovar</NavLink>
         : r.state === "draft" ? <NavLink className="btn btn--secondary btn--sm" to={newVideo}>Conferir e confirmar o pedido</NavLink>
         : r.state === "sent" ? <NavLink className="btn btn--secondary btn--sm" to={paths.flow}>Ver no Flow</NavLink>
         : r.state === "failed" || r.review === "redo" ? <Button size="sm" onClick={open}>Ver o problema</Button>
@@ -128,9 +128,10 @@ function VideoPanel({ request: r, title, projectName, reload, close }: {
 }
 
 /** Lista compacta dos vídeos pedidos com etiquetas; `movements` acrescenta a etiqueta da galeria de movimentos. */
-export function VideoList({ requests, names, motions, reload, movements }: {
+export function VideoList({ requests, names, motions, reload, movements, returnTo = paths.influencers }: {
   requests: HubSwapRequest[]; names?: Map<string, string>; motions?: { id: string; title: string }[]; reload: () => Promise<void>;
   movements?: { count: number; panel: ReactNode };
+  returnTo?: string;
 }) {
   const titles = new Map((motions ?? []).map(m => [m.id, m.title]));
   const groups = GROUPS.map(g => ({ ...g, rows: requests.filter(g.match) }));
@@ -162,7 +163,7 @@ export function VideoList({ requests, names, motions, reload, movements }: {
     </div>
     {groups.map(g => <div key={g.id} role="tabpanel" id={`${g.anchor}-lista`} aria-labelledby={g.anchor} hidden={active !== g.id} data-reveal={`videos:${g.id}`}>
       {g.rows.length ? <ul className="video-rows">
-        {g.rows.map(r => <VideoRow key={r.id} request={r} title={titleOf(r)} projectName={names?.get(r.project_id)} open={() => setOpenId(r.id)} />)}
+        {g.rows.map(r => <VideoRow key={r.id} request={r} title={titleOf(r)} projectName={names?.get(r.project_id)} open={() => setOpenId(r.id)} returnTo={returnTo} />)}
       </ul> : <p className="video-list__empty">{g.empty}</p>}
     </div>)}
     {movements && <div role="tabpanel" id="videos-movimentos-lista" aria-labelledby="videos-movimentos" hidden={active !== "movimentos"} data-reveal="videos:movimentos">
