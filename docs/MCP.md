@@ -334,6 +334,10 @@ O agente trabalha do roteiro aprovado ao MP4 por MCP, **com os checkpoints human
    `request={expected_revision, recommendation:"advisory", rationale, frames_viewed:[evidence_id],
    findings:[{time_us,frame_id,category,confidence,observation}], limitations:[...], request_id?}`.
    Máximo 12 apontamentos; `frame_id` e `time_us` precisam corresponder à evidência recebida.
+   Convenção do texto (R03, não validada pelo servidor): `observation` começa pelo rótulo local de falha
+   (`F-ID-DRIFT`, `F-STATE-DRIFT`, `F-ARTIFACT`…, lista na skill `ficha-influencer-automatica`) e segue
+   “esperado → observado → alcance”; causa provável e dúvida sem defeito visto vão em `limitations`. O atendente
+   A01 move para `limitations` (“não confirmado”) o apontamento do modelo sem rótulo conhecido.
    Os pareceres M01 `accept`/`redo` continuam apenas recomendações; pedido P56 exige `advisory`.
    Na Biblioteca a revisão é `reference_revision`. Evidência de outra sessão/resultado/revisão recusa.
    O parecer fica no histórico e em `list_flow_results[].proposals`, com `current`; **não altera status,

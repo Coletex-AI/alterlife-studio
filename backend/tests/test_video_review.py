@@ -22,8 +22,9 @@ pytestmark = needs_ffmpeg
 class Reviewer:
     nome = "modelo-simulado"
 
-    def __init__(self, before=None, invalid=False):
-        self.before, self.invalid = before, invalid
+    def __init__(self, before=None, invalid=False,
+                 observation="F-ARTIFACT: sem faixa na referência → faixa vermelha → só neste quadro"):
+        self.before, self.invalid, self.observation = before, invalid, observation
 
     def responder_imagens(self, sistema, contexto, imagens):
         data = json.loads(contexto)
@@ -32,7 +33,7 @@ class Reviewer:
         frame = next(i for i in data["imagens"] if i["tipo"] == "quadro")
         return json.dumps({"findings": [{"frame_id": "inventado" if self.invalid else frame["evidence_id"],
             "time_us": frame["time_us"], "category": "artefato", "confidence": 0.95,
-            "observation": "Faixa vermelha no quadro."}], "limitations": []})
+            "observation": self.observation}], "limitations": []})
 
 
 def pedir(db, target):
@@ -62,6 +63,7 @@ def test_conclusao_exige_parecer_do_pedido_e_mesmo_autor(settings, db, store, tm
     pedir(db, z["id"])
     assert rodar(novo(settings, db, store, Reviewer()), db) == 2
     reviews = flow.result_review_proposals(db, a["id"])
+    assert reviews[0]["findings"][0]["observation"].startswith("F-ARTIFACT:")
     result = requests.list_requests(db, a["id"])[0]
     assert result["state"] == "respondido"
     assert result["result_ref"] == reviews[0]["proposal_id"]
@@ -71,6 +73,16 @@ def test_conclusao_exige_parecer_do_pedido_e_mesmo_autor(settings, db, store, tm
     with pytest.raises(InvalidOperation):
         requests.complete_request(db, new["id"], result["result_ref"], "Outro agente")
     assert requests.list_requests(db, a["id"])[0]["state"] == "em_andamento"
+
+
+@pytest.mark.parametrize("observation", ["Faixa vermelha no quadro.", "F-INVENTADO: faixa vermelha no quadro."])
+def test_apontamento_sem_rotulo_de_falha_conhecido_vira_limitacao(settings, db, store, tmp_path, observation):
+    _, _, _, a, _ = mundo(settings, db, store, tmp_path)
+    pedir(db, a["id"])
+    assert rodar(novo(settings, db, store, Reviewer(observation=observation)), db) == 1
+    review = flow.result_review_proposals(db, a["id"])[0]
+    assert review["findings"] == []
+    assert any("não confirmado" in t and observation in t for t in review["limitations"])
 
 
 def test_mcp_rejeita_instante_divergente_do_quadro(settings, db, store, tmp_path):
