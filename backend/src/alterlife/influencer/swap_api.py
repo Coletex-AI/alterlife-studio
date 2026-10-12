@@ -61,7 +61,9 @@ def register_swap_routes(app, settings, db, store):
     @app.post("/api/influencer-swaps/{request_id}/retry", tags=["influencer"])
     def retry_swap(request_id: str, body: SwapConfirm):
         """Pedido do Flow que falhou antes do envio: volta à fila com o mesmo pacote, com um clique da pessoa."""
-        return swaps.retry(db, store, request_id, *identity(), amount=body.amount)
+        retried = swaps.retry(db, store, request_id, *identity(), amount=body.amount)
+        # Parado entre trechos: prepara já a continuidade do próximo (Coletex, 12/10: "Tentar de novo" e nada no Flow).
+        return flow_omni.advance(db, store, settings, request_id) if retried["engine"] == "flow_omni" else retried
 
     @app.post("/api/influencer-swaps/{request_id}/review", tags=["influencer"])
     def review_swap(request_id: str, body: SwapReview):
@@ -77,7 +79,9 @@ def register_swap_routes(app, settings, db, store):
 
     @app.post("/api/ponte/trocas/proxima", tags=["ponte da extensão"])
     def next_flow_swap(request: Request):
-        return flow_omni.next_action(db, store, linked(request))
+        link = linked(request)
+        flow_omni.advance_waiting(db, store, settings)  # trecho esperando com o anterior pronto não fica parado
+        return flow_omni.next_action(db, store, link)
 
     @app.post("/api/ponte/trocas/segmentos/{segment_id}/files/{index}", tags=["ponte da extensão"])
     def flow_swap_reference(segment_id: str, index: int, request: Request):

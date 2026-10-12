@@ -229,6 +229,19 @@ def advance(db, store, settings, request_id):
     return swaps.get(db, request_id)
 
 
+def advance_waiting(db, store, settings) -> None:
+    """Pedidos enviados com o próximo trecho esperando e o anterior pronto: prepara a continuidade (ex.: depois de
+    “Tentar de novo” ou de o Estúdio reiniciar no meio). Só o avanço local; nada vai ao Flow por aqui."""
+    with db.read() as conn:
+        ids = [r["id"] for r in conn.execute(
+            "SELECT DISTINCT w.id FROM influencer_swaps w JOIN influencer_swap_segments s ON s.request_id=w.id "
+            "WHERE w.engine='flow_omni' AND w.state='sent' AND s.state='waiting' AND s.position > 0 AND EXISTS ("
+            "  SELECT 1 FROM influencer_swap_segments p WHERE p.request_id=w.id AND p.position=s.position-1 AND p.state='done')"
+        )]  # fmt: skip
+    for request_id in ids:
+        advance(db, store, settings, request_id)
+
+
 def next_action(db, store, link_id):
     with db.transaction() as conn:
         refusal = bridge.role_refusal(conn, link_id, "flow")
