@@ -463,6 +463,16 @@
   line-height: 1.4;
 }
 
+/* Cenas da ficha: intervalo "120,25–130,75 s" cabe sem quebrar. */
+.lab-transcript-seg--cena {
+  grid-template-columns: 112px 1fr;
+}
+
+.lab-transcript-time--sem-tempo {
+  color: var(--stale);
+  background: var(--stale-soft);
+}
+
 /* ------------------------------------------------------------------ Ficha Dramática */
 
 .lab-epist-grid {

@@ -22,6 +22,8 @@ class ReferenciaResumo(BaseModel):
     tem_analise: bool = False
     tem_ficha: bool = False
     estado_ficha: str | None = None
+    # Texto de `origem_sessao` da ficha (ex.: "ClaudeOMP5 E07"); None quando a referência não tem ficha.
+    origem_ficha: str | None = None
     tipo_gancho: str | None = None
     criado_em: str
 
@@ -44,6 +46,10 @@ class ReferenciaDetalhe(BaseModel):
     tipo_gancho: str | None = None
     criado_em: str
     atualizado_em: str
+
+class OrigemFicha(BaseModel):
+    origem: str
+    total: int
 
 class EstatisticasLaboratorio(BaseModel):
     model_config = ConfigDict(extra="ignore")

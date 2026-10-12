@@ -19,6 +19,7 @@ import type {
   MaterialLeituraRequest,
   MaterialLeituraResponse,
   MecanismoView,
+  OrigemFicha,
   ReferenciaDetalhe,
   ReferenciaResumo,
   InfluencerHub,
@@ -969,10 +970,12 @@ export const api = {
     uploadVideo(file, options, onProgress, signal),
   // ------------------------------------------------------------------ Laboratório Narrativo
   getLaboratoryStats: () => request<EstatisticasLaboratorio>("GET", "/api/laboratorio/estatisticas"),
-  listLaboratoryReferences: (params?: { estado?: string; com_ficha?: boolean; tipo_gancho?: string; busca?: string; limite?: number; offset?: number }) => {
+  listLaboratoryReferences: (params?: { estado?: string; com_ficha?: boolean; origem_ficha?: string; tipo_gancho?: string; busca?: string; limite?: number; offset?: number }) => {
     const qs = new URLSearchParams();
     if (params?.estado) qs.set("estado", params.estado);
     if (params?.com_ficha !== undefined) qs.set("com_ficha", String(params.com_ficha));
+    // "" é uma origem válida: fichas gravadas sem origem registrada.
+    if (params?.origem_ficha !== undefined) qs.set("origem_ficha", params.origem_ficha);
     if (params?.tipo_gancho) qs.set("tipo_gancho", params.tipo_gancho);
     if (params?.busca) qs.set("busca", params.busca);
     if (params?.limite) qs.set("limite", String(params.limite));
@@ -980,6 +983,7 @@ export const api = {
     const q = qs.toString();
     return request<ReferenciaResumo[]>("GET", `/api/laboratorio/referencias${q ? `?${q}` : ""}`);
   },
+  listLaboratoryFichaOrigins: () => request<OrigemFicha[]>("GET", "/api/laboratorio/fichas/origens"),
   getLaboratoryReference: (idOrCode: string | number) =>
     request<ReferenciaDetalhe>("GET", `/api/laboratorio/referencias/${enc(String(idOrCode))}`),
   getLaboratoryEvidence: (idOrCode: string | number) =>

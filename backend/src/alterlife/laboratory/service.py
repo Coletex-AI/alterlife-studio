@@ -32,6 +32,7 @@ from .models import (
     FichaDramaticaView,
     FichaPropostaIn,
     MecanismoView,
+    OrigemFicha,
     QuadroAmostrado,
     ReferenciaDetalhe,
     ReferenciaResumo,
@@ -602,6 +603,7 @@ def listar_referencias(
     conn: sqlite3.Connection,
     estado: str | None = None,
     com_ficha: bool | None = None,
+    origem_ficha: str | None = None,
     tipo_gancho: str | None = None,
     busca: str | None = None,
     limite: int = 400,
@@ -612,6 +614,7 @@ def listar_referencias(
                r.metricas_publicas, r.criado_em,
                (f.id IS NOT NULL) AS tem_ficha,
                f.estado_revisao AS estado_ficha,
+               f.origem_sessao AS origem_ficha,
                f.tipo_gancho AS tipo_gancho
         FROM referencias r
         LEFT JOIN fichas_dramaticas f ON f.referencia_id = r.id
@@ -627,6 +630,11 @@ def listar_referencias(
         query += " AND f.id IS NOT NULL"
     elif com_ficha is False:
         query += " AND f.id IS NULL"
+
+    # Texto exato de `origem_sessao` gravado com a ficha; "" seleciona as fichas sem origem registrada.
+    if origem_ficha is not None:
+        query += " AND f.id IS NOT NULL AND COALESCE(f.origem_sessao, '') = ?"
+        params.append(origem_ficha)
 
     if tipo_gancho and tipo_gancho.strip() and tipo_gancho.strip().lower() != "todos":
         query += " AND LOWER(f.tipo_gancho) = LOWER(?)"
@@ -658,11 +666,19 @@ def listar_referencias(
                 tem_analise=(r["estado"] == "analise_disponivel"),
                 tem_ficha=bool(r["tem_ficha"]),
                 estado_ficha=r["estado_ficha"],
+                origem_ficha=r["origem_ficha"] if r["tem_ficha"] else None,
                 tipo_gancho=r["tipo_gancho"] if "tipo_gancho" in r.keys() else None,
                 criado_em=r["criado_em"],
             )
         )
     return out
+
+
+def listar_origens_ficha(conn: sqlite3.Connection) -> list[OrigemFicha]:
+    rows = conn.execute(
+        "SELECT COALESCE(origem_sessao, '') AS origem, COUNT(*) AS total FROM fichas_dramaticas GROUP BY 1 ORDER BY 1"
+    ).fetchall()
+    return [OrigemFicha(origem=r["origem"], total=r["total"]) for r in rows]
 
 
 def obter_referencia(conn: sqlite3.Connection, id_ou_codigo: int | str) -> ReferenciaDetalhe | None:

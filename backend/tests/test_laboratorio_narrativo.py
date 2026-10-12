@@ -201,6 +201,21 @@ def test_filtro_referencias_por_estado_e_busca(app_client: TestClient) -> None:
     assert any("daughters" in r["titulo"].lower() for r in busca_data)
 
 
+def test_filtro_por_origem_da_ficha_inclui_origem_vazia(app_client: TestClient) -> None:
+    origens = {o["origem"]: o["total"] for o in app_client.get("/api/laboratorio/fichas/origens").json()}
+    com_ficha = app_client.get("/api/laboratorio/referencias?com_ficha=true").json()
+    assert sum(origens.values()) == len(com_ficha)
+    assert "" in origens and len(origens) > 1  # o seed tem fichas sem origem e com origem
+    for origem, total in origens.items():
+        refs = app_client.get("/api/laboratorio/referencias", params={"origem_ficha": origem}).json()
+        assert len(refs) == total
+        assert all(r["tem_ficha"] and r["origem_ficha"] == origem for r in refs)
+    # Sem ficha: nenhuma origem; filtro de origem junto de "sem ficha" não devolve nada.
+    sem_ficha = app_client.get("/api/laboratorio/referencias?com_ficha=false").json()
+    assert sem_ficha and all(not r["tem_ficha"] and r["origem_ficha"] is None for r in sem_ficha)
+    assert app_client.get("/api/laboratorio/referencias", params={"com_ficha": "false", "origem_ficha": ""}).json() == []
+
+
 def test_localizacao_especifica_evidencias_e_tempos_honestos(app_client: TestClient) -> None:
     """Garante que 'He raised both daughters differently' vincula apenas suas próprias evidências
     e não fabrica segundos a partir de índices como q001."""

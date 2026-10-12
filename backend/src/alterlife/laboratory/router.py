@@ -45,6 +45,7 @@ from .models import (
     MaterialLeituraRequest,
     MaterialLeituraResponse,
     MecanismoView,
+    OrigemFicha,
     ReferenciaDetalhe,
     ReferenciaResumo,
 )
@@ -60,6 +61,7 @@ from .service import (
     is_path_contained,
     listar_exercicios,
     listar_mecanismos,
+    listar_origens_ficha,
     listar_referencias,
     localizar_evidencias_referencia,
     obter_estatisticas,
@@ -96,6 +98,7 @@ def api_listar_referencias(
     db_path: Annotated[Path, Depends(get_db_path)],
     estado: str | None = Query(None, description="Filtrar por estado: so_link, analise_disponivel, ficha_revisada"),
     com_ficha: bool | None = Query(None, description="Filtrar por presença de ficha dramática"),
+    origem_ficha: str | None = Query(None, description="Texto exato da origem da ficha (origem_sessao); vazio = sem origem"),
     tipo_gancho: str | None = Query(None, description="Filtrar por tipo de gancho"),
     busca: str | None = Query(None, description="Busca textual por título, código ou origem"),
     limite: int = Query(400, ge=1, le=1000),
@@ -106,11 +109,18 @@ def api_listar_referencias(
             conn,
             estado=estado,
             com_ficha=com_ficha,
+            origem_ficha=origem_ficha,
             tipo_gancho=tipo_gancho,
             busca=busca,
             limite=limite,
             offset=offset,
         )
+
+
+@router.get("/fichas/origens", response_model=list[OrigemFicha])
+def api_listar_origens_ficha(db_path: Annotated[Path, Depends(get_db_path)]) -> list[OrigemFicha]:
+    with get_connection(db_path) as conn:
+        return listar_origens_ficha(conn)
 
 
 @router.get("/referencias/{id_ou_codigo}", response_model=ReferenciaDetalhe)
