@@ -681,7 +681,24 @@
     });
   }
 
+  // Um painel por navegador atende as filas (Coletex, 12/10: com o painel aberto em duas janelas, os dois pegaram a
+  // mesma troca e subiram o vídeo duas vezes ao mesmo tempo, e a subida travou). O cadeado do navegador (Web Locks)
+  // fica com o primeiro painel enquanto ele estiver aberto; os outros esperam na fila do cadeado e assumem sozinhos.
+  let donoDaFila = typeof navigator.locks?.request !== "function"; // sem Web Locks (testes): segue como antes
+  if (!donoDaFila) {
+    navigator.locks.request("alterlife-fila-do-navegador", () => {
+      donoDaFila = true;
+      registrar("Este painel atende as filas deste navegador.", "ok");
+      return new Promise(() => {}); // segura o cadeado até o painel fechar
+    }).catch(() => {});
+  }
+
   async function rodada() {
+    if (!donoDaFila) {
+      situacao("Outro painel desta extensão já atende as filas neste navegador; este só observa. Feche os painéis repetidos.", "aviso");
+      agendar(INTERVALO_MS);
+      return;
+    }
     if (!estado.conectado || estado.ocupado || trabalhoLocalAtivo() || atualizacao.recarregando) {
       agendar(INTERVALO_MS);
       return;
