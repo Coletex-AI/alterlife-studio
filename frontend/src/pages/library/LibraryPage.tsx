@@ -1,8 +1,9 @@
-// Página da Biblioteca do projeto: começa nos cartões (com o próximo passo de cada item) e abre o percurso
-// guiado de um item. Usa a mesma API da etapa 2; o percurso só apresenta os dados que já existem.
-import { ArrowLeft, ArrowRight, Box, ImageOff, MapPin, Plus, RefreshCw, RotateCcw, Sparkles, User } from "lucide-react";
+// Página da Biblioteca do projeto: começa nos itens que já existem (busca, filtro por tipo e as pendências de cada
+// um); cadastrar e importar ficam em “Adicionar”. Abre o percurso guiado de um item. Usa a mesma API da etapa 2.
+import { ArrowLeft, ArrowRight, Box, FileUp, ImageOff, Inbox, MapPin, Plus, RefreshCw, RotateCcw, Search, Sparkles, Upload, User, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api, errorMessage, urls } from "../../api/client";
+import type { PendingItem } from "../../api/caixa";
 import type { AdaptationOverview, EntityKind, EntityView, LibraryView, PilotSuggestionsView, SuggestionView, Workspace } from "../../api/types";
 import { useToast } from "../../components/feedback";
 import { ProjectCrumbs, ProjectNav } from "../../components/ProjectNav";
@@ -11,9 +12,11 @@ import { Button, Callout, cx } from "../../components/ui";
 import { ImagePreview } from "../../components/ImageViewer";
 import { useDirtySet } from "../../lib/dirty";
 import { ENTITY_KIND_ORDER, ENTITY_KINDS } from "../../lib/labels";
+import { normalizeSearch } from "../../lib/goTo";
 import { useResource } from "../../lib/useResource";
 import { isAuthoredProject } from "../../lib/nextStep";
 import { NavLink, paths, useLeaveGuard, useNavigation, type EntityKindParam, type LibraryStep } from "../../navigation";
+import { showDestination } from "../../components/ShowDestination";
 import { AssetPackSection } from "./AssetPackSection";
 import { EntityFlow } from "./EntityFlow";
 import { ImageFillChoice, ImageFillStatus } from "./ImageFill";
@@ -91,7 +94,6 @@ export function LibraryPage({ projectId, entityId, newKind, step, referenceId, b
           current={flowOpen ? (entity?.name ?? (newKind ? newTitle(newKind) : "Item")) : undefined}
         />
         <ProjectNav projectId={projectId} area="biblioteca" authored={isAuthoredProject(ws.project)} overview={overview.data} />
-        <PersonaImport key={projectId} projectId={projectId} onImported={reload} />
       </header>
 
       {backBlockId && (
@@ -148,6 +150,7 @@ function newTitle(kind: EntityKindParam): string {
 // ------------------------------------------------------------------ início da biblioteca
 
 type Filter = "all" | EntityKind;
+const FILTER_LABELS: Record<Filter, string> = { all: "Todos", character: "Elenco", setting: "Cenários", prop: "Objetos" };
 
 function LibraryHome({
   workspace,
@@ -163,17 +166,129 @@ function LibraryHome({
   const { navigate } = useNavigation();
   const projectId = workspace.project.id;
   const [filter, setFilter] = useState<Filter>("all");
+  const [query, setQuery] = useState("");
+  const [adding, setAdding] = useState(false);
   const [exampleOpen, setExampleOpen] = useState(false);
   const entities = library.entities;
+  const empty = entities.length === 0;
   const hasScenes = workspace.blocks.length > 0;
   const pilot = !!suggestions?.example || (suggestions?.items.length ?? 0) > 0;
-  const shown = filter === "all" ? entities : entities.filter((e) => e.kind === filter);
+  const q = normalizeSearch(query);
+  const searched = q ? entities.filter((e) => [e.name, ...e.variants.map((v) => v.name)].some((name) => normalizeSearch(name).includes(q))) : entities;
+  const shown = filter === "all" ? searched : searched.filter((e) => e.kind === filter);
   const approved = entities.filter((e) => nextStep(e, hasScenes).done).length;
   const voices = useResource(() => api.voices(), "vozes");
   const characterVoices = useResource(() => api.characterVoices(projectId), `${projectId}:vozes-personagens`);
+  // O que já está em Para aprovar, por item: o cartão aponta para lá, filtrado pelo item.
+  const pending = useResource(() => api.pendingDecisions(), `${projectId}:biblioteca-pendencias`);
+  const waiting = new Map<string, PendingItem[]>();
+  for (const item of pending.data?.items ?? []) {
+    if (item.entity_id) waiting.set(item.entity_id, [...(waiting.get(item.entity_id) ?? []), item]);
+  }
   const reloadVoices = async () => {
     await Promise.all([voices.reload(), characterVoices.reload()]);
   };
+  const changed = async () => {
+    await Promise.all([onChanged(), pending.reload()]);
+  };
+
+  const choices = (
+    <section
+      id="library-add"
+      className={cx("library-start", !empty && "library-start--compact")}
+      aria-labelledby="library-start-title"
+      data-testid="library-add"
+    >
+      <div className="library-start__head">
+        <h2 id="library-start-title" className="library-start__title">
+          {empty ? "Por onde começar" : "Adicionar à Biblioteca"}
+        </h2>
+        {!empty && (
+          <Button variant="ghost" size="sm" icon={X} onClick={() => setAdding(false)}>
+            Fechar
+          </Button>
+        )}
+      </div>
+      <div className="library-start__choices">
+        <div className="start-choice">
+          <span className="start-choice__icon" aria-hidden="true">
+            <User size={20} strokeWidth={1.75} />
+          </span>
+          <div className="start-choice__body">
+            <strong>Criar meu personagem</strong>
+            <span>Do zero, com as suas palavras e imagens. Uma aparência basta; outras são opcionais.</span>
+            <div className="start-choice__actions">
+              <Button variant="primary" icon={Plus} onClick={() => void navigate(paths.libraryNew(projectId, "character"))}>
+                Criar meu personagem
+              </Button>
+              <Button variant="ghost" size="sm" icon={MapPin} onClick={() => void navigate(paths.libraryNew(projectId, "setting"))}>
+                Novo cenário
+              </Button>
+              <Button variant="ghost" size="sm" icon={Box} onClick={() => void navigate(paths.libraryNew(projectId, "prop"))}>
+                Novo objeto
+              </Button>
+            </div>
+          </div>
+        </div>
+        <ImageFillChoice projectId={projectId} onCreated={onChanged} />
+        <div className="start-choice">
+          <span className="start-choice__icon" aria-hidden="true">
+            <Upload size={20} strokeWidth={1.75} />
+          </span>
+          <div className="start-choice__body">
+            <strong>Trazer um personagem pronto</strong>
+            <span>O pacote .persona.zip baixado na Biblioteca ou no cartão do Influencer de outro projeto.</span>
+            <PersonaImport key={projectId} projectId={projectId} onImported={changed} />
+          </div>
+        </div>
+        {!empty && (
+          <div className="start-choice">
+            <span className="start-choice__icon" aria-hidden="true">
+              <FileUp size={20} strokeWidth={1.75} />
+            </span>
+            <div className="start-choice__body">
+              <strong>Importar imagens geradas no Flow</strong>
+              <span>Cada arquivo entra no item certo pelo prefixo do pacote, em rascunho, para você conferir.</span>
+              <div className="start-choice__actions">
+                <Button
+                  size="sm"
+                  onClick={() => showDestination(window.location.hash, { selector: '[data-testid="asset-pack"] label[for^="asset-import-"]' })}
+                >
+                  Abrir os pacotes de imagens
+                </Button>
+              </div>
+            </div>
+          </div>
+        )}
+        {pilot && (
+          <div className="start-choice">
+            <span className="start-choice__icon" aria-hidden="true">
+              <Sparkles size={20} strokeWidth={1.75} />
+            </span>
+            <div className="start-choice__body">
+              <strong>Usar o exemplo do piloto</strong>
+              <span>Veja como os personagens e objetos do piloto foram descritos e acrescente só o que quiser, como rascunho.</span>
+              <div className="start-choice__actions">
+                <Button aria-expanded={exampleOpen} aria-controls="pilot-panel" onClick={() => setExampleOpen(!exampleOpen)}>
+                  {exampleOpen ? "Fechar o exemplo" : "Ver o exemplo do piloto"}
+                </Button>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+      {empty && (
+        <ol className="library-howto" aria-label="Como funciona o cadastro">
+          <li>Quem é</li>
+          <li>Como aparece</li>
+          <li>Imagens de referência (opcional)</li>
+          <li>Onde aparece</li>
+          <li>Conferir e aprovar</li>
+          <li>Depois: preparar os prompts</li>
+        </ol>
+      )}
+    </section>
+  );
 
   return (
     <>
@@ -181,103 +296,70 @@ function LibraryHome({
         <div>
           <h1>Biblioteca</h1>
           <p className="page-header__lead">
-            Quem e o que aparece no seu vídeo. Cadastre cada personagem, cenário ou objeto, diga em que cenas aparece e aprove;
-            depois prepare os prompts de cada cena.
+            Quem e o que aparece no seu vídeo: personagens, cenários e objetos, com as imagens e o que falta aprovar em cada um.
           </p>
         </div>
-        {entities.length > 0 && (
-          <p className="library-summary mono" aria-label="Situação da biblioteca">
-            {entities.length} {entities.length === 1 ? "item" : "itens"} · {approved} pronto(s) para os prompts
-          </p>
-        )}
-      </div>
-      <TestArchive projectId={projectId} onChanged={onChanged} />
-
-      <section className={cx("library-start", entities.length > 0 && "library-start--compact")} aria-labelledby="library-start-title">
-        <h2 id="library-start-title" className="library-start__title">
-          {entities.length === 0 ? "Por onde começar" : "Cadastrar mais"}
-        </h2>
-        <div className="library-start__choices">
-          <div className="start-choice">
-            <span className="start-choice__icon" aria-hidden="true">
-              <User size={20} strokeWidth={1.75} />
-            </span>
-            <div className="start-choice__body">
-              <strong>Criar meu personagem</strong>
-              <span>Do zero, com as suas palavras e imagens. Uma aparência basta; outras são opcionais.</span>
-              <div className="start-choice__actions">
-                <Button variant="primary" icon={Plus} onClick={() => void navigate(paths.libraryNew(projectId, "character"))}>
-                  Criar meu personagem
-                </Button>
-                <Button variant="ghost" size="sm" icon={MapPin} onClick={() => void navigate(paths.libraryNew(projectId, "setting"))}>
-                  Novo cenário
-                </Button>
-                <Button variant="ghost" size="sm" icon={Box} onClick={() => void navigate(paths.libraryNew(projectId, "prop"))}>
-                  Novo objeto
-                </Button>
-              </div>
-            </div>
-          </div>
-          <ImageFillChoice projectId={projectId} onCreated={onChanged} />
-          {pilot && (
-            <div className="start-choice">
-              <span className="start-choice__icon" aria-hidden="true">
-                <Sparkles size={20} strokeWidth={1.75} />
-              </span>
-              <div className="start-choice__body">
-                <strong>Usar o exemplo do piloto</strong>
-                <span>Veja como os personagens e objetos do piloto foram descritos e acrescente só o que quiser, como rascunho.</span>
-                <div className="start-choice__actions">
-                  <Button aria-expanded={exampleOpen} aria-controls="pilot-panel" onClick={() => setExampleOpen(!exampleOpen)}>
-                    {exampleOpen ? "Fechar o exemplo" : "Ver o exemplo do piloto"}
-                  </Button>
-                </div>
-              </div>
-            </div>
+        <div className="library-head__side">
+          {!empty && (
+            <p className="library-summary mono" aria-label="Situação da biblioteca">
+              {entities.length} {entities.length === 1 ? "item" : "itens"} · {approved} pronto(s) para os prompts
+            </p>
           )}
+          <div className="library-head__actions">
+            {!empty && (
+              <Button variant="primary" icon={Plus} aria-expanded={adding} aria-controls="library-add" onClick={() => setAdding(!adding)}>
+                Adicionar
+              </Button>
+            )}
+            <details className="library-more">
+              <summary className="btn btn--ghost btn--sm">Mais ações</summary>
+              <div className="library-more__panel">
+                <TestArchive projectId={projectId} onChanged={onChanged} />
+              </div>
+            </details>
+          </div>
         </div>
-        {entities.length === 0 && (
-          <ol className="library-howto" aria-label="Como funciona o cadastro">
-            <li>Quem é</li>
-            <li>Como aparece</li>
-            <li>Imagens de referência (opcional)</li>
-            <li>Onde aparece</li>
-            <li>Conferir e aprovar</li>
-            <li>Depois: preparar os prompts</li>
-          </ol>
-        )}
-      </section>
+      </div>
 
+      {(empty || adding) && choices}
       {pilot && exampleOpen && suggestions && <PilotPanel projectId={projectId} suggestions={suggestions} onApplied={onChanged} />}
 
-      {entities.length > 0 && (
+      {!empty && (
         <section className="library-items" aria-labelledby="library-items-title">
-          <div className="library-items__head">
-            <h2 id="library-items-title">Itens cadastrados</h2>
+          <h2 id="library-items-title" className="sr-only">Itens cadastrados</h2>
+          <div className="library-toolbar" role="search">
+            <label className="library-search">
+              <Search aria-hidden="true" size={16} strokeWidth={2} />
+              <span className="sr-only">Buscar item</span>
+              <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Buscar por nome ou aparência" autoComplete="off" />
+            </label>
             <div className="filter-group" role="group" aria-label="Filtrar por tipo">
-              {(["all", ...ENTITY_KIND_ORDER] as Filter[]).map((option) => {
-                const count = option === "all" ? entities.length : entities.filter((e) => e.kind === option).length;
-                return (
-                  <button
-                    key={option}
-                    type="button"
-                    className={cx("filter-group__btn", filter === option && "is-active")}
-                    aria-pressed={filter === option}
-                    onClick={() => setFilter(option)}
-                  >
-                    {option === "all" ? "Todos" : ENTITY_KINDS[option].plural} <span className="mono">{count}</span>
-                  </button>
-                );
-              })}
+              {(["all", ...ENTITY_KIND_ORDER] as Filter[]).map((option) => (
+                <button
+                  key={option}
+                  type="button"
+                  className={cx("filter-group__btn", filter === option && "is-active")}
+                  aria-pressed={filter === option}
+                  onClick={() => setFilter(option)}
+                >
+                  {FILTER_LABELS[option]} <span className="mono">{option === "all" ? searched.length : searched.filter((e) => e.kind === option).length}</span>
+                </button>
+              ))}
             </div>
           </div>
           {shown.length === 0 ? (
             <p className="muted">
-              Nenhum {filter === "all" ? "item" : ENTITY_KINDS[filter].label.toLowerCase()} cadastrado ainda.{" "}
-              {filter !== "all" && (
-                <button type="button" className="link-button" onClick={() => void navigate(paths.libraryNew(projectId, filter))}>
-                  Cadastrar {filter === "character" ? "um personagem" : filter === "setting" ? "um cenário" : "um objeto"}
+              {q ? `Nenhum item com “${query.trim()}”${filter === "all" ? "" : " neste filtro"}. ` : `Nenhum ${ENTITY_KINDS[filter as EntityKind].label.toLowerCase()} cadastrado ainda. `}
+              {q ? (
+                <button type="button" className="link-button" onClick={() => setQuery("")}>
+                  Limpar busca
                 </button>
+              ) : (
+                filter !== "all" && (
+                  <button type="button" className="link-button" onClick={() => void navigate(paths.libraryNew(projectId, filter))}>
+                    Cadastrar {filter === "character" ? "um personagem" : filter === "setting" ? "um cenário" : "um objeto"}
+                  </button>
+                )
               )}
             </p>
           ) : (
@@ -288,6 +370,7 @@ function LibraryHome({
                   entity={entity}
                   projectId={projectId}
                   hasScenes={hasScenes}
+                  waiting={waiting.get(entity.id) ?? []}
                   voice={characterVoices.data?.find((c) => c.entity_id === entity.id)}
                   voices={voices.data ?? []}
                   onVoiceChanged={reloadVoices}
@@ -298,21 +381,29 @@ function LibraryHome({
         </section>
       )}
 
-      {entities.length > 0 && (
-        <AssetPackSection
-          projectId={projectId}
-          version={entities.map((e) => `${e.id}:${e.revision}:${e.references.map((r) => `${r.id}:${r.review.state}`).join(",")}`).join("|")}
-          onImported={onChanged}
-        />
+      {!empty && (
+        <details className="library-flow-pack">
+          <summary>
+            <strong>Imagens de referência para gerar no Flow</strong>
+            <span className="muted small"> · montar o pacote, gerar fora e importar o resultado</span>
+          </summary>
+          <AssetPackSection
+            projectId={projectId}
+            version={entities.map((e) => `${e.id}:${e.revision}:${e.references.map((r) => `${r.id}:${r.review.state}`).join(",")}`).join("|")}
+            onImported={changed}
+          />
+        </details>
       )}
     </>
   );
 }
 
-function EntityCard({ entity, projectId, hasScenes, voice, voices, onVoiceChanged }: {
+function EntityCard({ entity, projectId, hasScenes, waiting, voice, voices, onVoiceChanged }: {
   entity: EntityView;
   projectId: string;
   hasScenes: boolean;
+  /** Pendências deste item em Para aprovar (hoje: as fontes de uma ficha de influencer em rascunho). */
+  waiting: PendingItem[];
   voice: CharacterVoiceView | undefined;
   voices: Voice[];
   onVoiceChanged: () => Promise<void>;
@@ -322,14 +413,29 @@ function EntityCard({ entity, projectId, hasScenes, voice, voices, onVoiceChange
   const cover = coverOf(entity);
   const next = nextStep(entity, hasScenes);
   const open = (state: string) => state !== "approved" && state !== "rejected";
-  const pendingVariants = entity.variants.filter((v) => open(v.review.state)).length;
-  const pendingImages = entity.references.filter((r) => open(r.review.state)).length;
+  // O que está em Para aprovar aparece só lá (com link); o resto continua como “Falta aprovar” no próprio item.
+  const inBox = new Set(waiting.map((item) => item.action?.subject_id));
+  const pendingVariants = entity.variants.filter((v) => open(v.review.state) && !inBox.has(v.id)).length;
+  const pendingImages = entity.references.filter((r) => open(r.review.state) && !inBox.has(r.id)).length;
   const pendingText = [
     pendingVariants ? `${pendingVariants} ${pendingVariants === 1 ? "aparência" : "aparências"}` : null,
     pendingImages ? `${pendingImages} ${pendingImages === 1 ? "imagem" : "imagens"}` : null,
   ]
     .filter(Boolean)
     .join(", ");
+  const boxImages = waiting.filter((item) => item.action?.subject_type === "library_reference").length;
+  const boxVariants = waiting.filter((item) => item.action?.subject_type === "library_variant").length;
+  const boxEntity = waiting.some((item) => item.action?.subject_type === "library_entity");
+  const boxProfile = waiting.some((item) => item.action?.kind === "ficha_influencer");
+  const boxOther = waiting.length - boxImages - boxVariants - (boxEntity ? 1 : 0) - (boxProfile ? 1 : 0);
+  const boxParts = [
+    boxImages ? `${boxImages} ${boxImages === 1 ? "imagem" : "imagens"}` : null,
+    boxVariants ? `${boxVariants} ${boxVariants === 1 ? "aparência" : "aparências"}` : null,
+    boxEntity ? "o cadastro" : null,
+    boxProfile ? "a ficha" : null,
+    boxOther > 0 ? `${boxOther} ${boxOther === 1 ? "outra decisão" : "outras decisões"}` : null,
+  ].filter((part): part is string => !!part);
+  const boxText = `${boxParts.length < 2 ? boxParts.join("") : `${boxParts.slice(0, -1).join(", ")} e ${boxParts.at(-1)}`} ${waiting.every((item) => item.decider === "pessoa") ? "esperando você" : "esperando decisão"}`;
   return (
     <li className={cx("entity-card", `entity-card--${entity.review.state}`)} data-testid={`entity-card-${entity.name}`}>
       <div className="entity-card__image">
@@ -376,7 +482,19 @@ function EntityCard({ entity, projectId, hasScenes, voice, voices, onVoiceChange
           · {entity.references.length === 0 ? "sem imagem" : `${entity.references.length} ${entity.references.length === 1 ? "imagem" : "imagens"}`} ·{" "}
           {entity.blocks.length === 0 ? "nenhuma cena" : `cenas ${entity.blocks.map((b) => pad(b.position)).join(", ")}`}
         </p>
-        {pendingText && <p className="entity-card__pending">Falta aprovar: {pendingText}</p>}
+        {waiting.length > 0 && (
+          <p className="entity-card__waiting-row" data-testid="entity-waiting">
+            <NavLink to={paths.inboxItem(entity.id)} className="entity-card__waiting" title="Abrir Para aprovar só com as pendências deste item">
+              <Inbox aria-hidden="true" size={14} strokeWidth={2} />
+              {boxText}
+            </NavLink>
+          </p>
+        )}
+        {pendingText && (
+          <p className="entity-card__pending">
+            Falta aprovar: <NavLink to={paths.libraryItem(projectId, entity.id, "conferir")}>{pendingText}</NavLink>
+          </p>
+        )}
         <div className="entity-card__next">
           <span className="muted small">Próximo passo:</span>
           <Button

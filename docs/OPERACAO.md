@@ -31,7 +31,7 @@ Método do executor: [auditoria P63 e quatro skills](metodo-execucao-e-skills/AU
 
 ## Arquivar itens de teste na Biblioteca (P47)
 
-- Na Biblioteca global ou na Biblioteca de um projeto, clique em **Arquivar itens de teste**.
+- Na Biblioteca global ou na Biblioteca de um projeto, abra **Mais ações → Arquivar itens de teste**.
   A lista usa nomes de teste/ensaio (inclusive Juca) apenas como indício; não decide que o item é descartável.
 - Itens com vínculos de elenco, adaptação, mapeamento narrativo, cópias de origem, roteiro autoral,
   publicação, ficha de influencer ou pedido ativo ao assistente ficam fora. A conferência é conservadora,
@@ -91,7 +91,7 @@ Método do executor: [auditoria P63 e quatro skills](metodo-execucao-e-skills/AU
   Cada resultado mostra o caminho, por exemplo **Influencers › Jonny › Ficha**. O número `4` não corresponde a `40`.
 - O índice reúne páginas/áreas, projetos, séries e episódios (com os dados da Publicação e o agrupamento existente),
   fichas/cadastros/imagens dos influencers, entidades/aparências da Biblioteca e filas do Flow.
-  **Imagens** abre o passo de imagens da entidade, não um arquivo individual; **Série** abre a lista de Séries.
+  **Imagens** abre o passo de imagens da entidade, não um arquivo individual; **Série** abre os episódios daquela série.
 - Sem texto, aparecem **Para aprovar**, **Novo episódio**, **Influencers**, **Fila do Flow** e **Publicação**.
   **Novo episódio** leva à página Séries, onde está o botão de preparo já existente. **Fila do Flow** abre a fila
   do projeto atual; fora de um projeto, mostra os destinos de fila para escolher.
@@ -120,12 +120,24 @@ Método do executor: [auditoria P63 e quatro skills](metodo-execucao-e-skills/AU
   A página não contém controles de iniciar/pausar filas.
 
 
-## Séries e etapas do episódio (UX R3/R4)
+## Séries com capas e etapas do episódio (UX-S9 / UX R3/R4)
 
-- A página inicial (`#/`, também `#/series`) reúne os projetos por série. A série e o número do episódio da ficha
-  de Publicação prevalecem; sem ficha, o nome `<série> — Ep. N` identifica a série e a ordem dos episódios.
-  Projetos sem esses dados ficam em **Avulsos**. Nomes com “ensaio”, “teste” ou “Piloto” seguido de um identificador
-  numérico longo ficam em **Ensaios e testes**, recolhido. Esse agrupamento não altera nem arquiva projetos.
+- A página inicial (`#/`, também `#/series`) mostra **um cartão por série**, com capa, número de episódios,
+  quantos têm arquivo de vídeo disponível e último episódio. **O que fazer agora** continua no topo.
+  A série e o número da ficha de Publicação prevalecem; sem ficha, o nome `<série> — Ep. N` identifica a série e a ordem.
+- Clique na capa para abrir `#/series?serie=…`: episódios em miniaturas, estados **roteiro · cenas · pronto · postado**
+  e **Próximo passo** em cada um. O endereço aceita recarga; **Voltar para Séries** retorna à lista.
+- A capa usa `cover_frame_id` quando disponível; sem quadro, lê o MP4 final existente no instante `cover_seconds`
+  da ficha de Publicação. O vídeo fica pausado e mudo, sem controles ou reprodução automática. Nenhuma mídia é gerada.
+  Na série, prevalece o episódio com final disponível cuja ficha foi atualizada mais recentemente; sem final, o quadro
+  do projeto atualizado mais recentemente. Arquivo/quadro indisponível ou incompatível mostra **Sem capa**.
+- **Com vídeo** não conta vídeo de origem nem arquivo ausente. Falha da Publicação mostra **vídeos não conferidos**,
+  em vez de afirmar zero. Os endereços e contratos existentes de API/MCP não mudam.
+- **Influencer — candidatos** fica fora desta lista: seu destino é **Influencers**.
+  Pilotos comuns e projetos sem série ficam em **Avulsos**. Nomes com “ensaio”, “teste” ou “Piloto” seguido de
+  identificador numérico longo ficam em **Arquivo**, recolhido. **Restaurar** devolve aos Avulsos; **Arquivar** recolhe
+  novamente. A escolha persiste **só neste navegador** (`alterlife.series.archive`), sem apagar ou alterar o projeto
+  no banco e sem sincronização entre computadores.
 - O cartão de uma obra autoral ou de um projeto vazio oferece **Abrir episódio** e abre a visão geral do roteiro;
   o de um vídeo abre o **Estúdio**. O próximo passo do autoral não usa as aprovações de storyboard/transcrição do vídeo.
 - No autoral, a linha principal é **Roteiro · Biblioteca (elenco e cenários) · Cenas · Montagem · Publicação**.
@@ -373,7 +385,7 @@ A barra superior leva às telas; cada uma tem uma tarefa:
 
 | Tela | Para quê |
 |---|---|
-| **Projetos** | escolher um projeto (capa, progresso e próximo passo de cada um) ou começar o primeiro |
+| **Séries / Início** | escolher uma série pela capa, abrir seus episódios com próximo passo; avulsos e arquivo reversível |
 | **Novo projeto** | assistente em etapas: pacote, **vídeo do computador**, **link público** ou projeto vazio |
 | **Projeto** | cinco páginas, com os botões **Estúdio · Biblioteca · Prompts · Análise · Produção** abaixo do nome do projeto (abre pelo botão *Abrir estúdio*) |
 | ↳ Estúdio | revisar e aprovar o vídeo: abas Storyboard, Transcrição, Sons ([fora das falas](#sons-fora-das-falas-aba-sons-do-estúdio)) e Histórico |
@@ -627,6 +639,23 @@ Cadastros novos nascem em **rascunho** e só valem depois da aprovação, sempre
 **Salvar não é aprovar.** No **Novo episódio**, cópia idêntica conferida por hash pode herdar aprovação anterior
 (F2-38). No **pacote portátil**, exige também assinatura desta instalação e importação humana (F2-40 abaixo).
 
+**Biblioteca geral (`#/biblioteca`, UX-S8):** busca por nome de projeto ou de item, com filtros
+**Todos · Séries · Avulsos · Testes** e lista compacta com capa. Ao achar pelo item, a linha informa
+**Tem: …**. Testes ficam recolhidos na lista completa; a busca e o filtro Testes os mostram sem apagar nada.
+O nome do projeto e **Abrir Biblioteca** levam à Biblioteca daquele projeto.
+
+**No projeto, itens existentes primeiro:** busca por nome ou aparência e filtros
+**Todos · Elenco · Cenários · Objetos**. **Adicionar** reúne cadastro, envio de imagem para preencher,
+importação de pacote de personagem e acesso à importação de imagens geradas. Em projeto vazio,
+os caminhos de cadastro aparecem diretamente. O exemplo do piloto continua opcional.
+
+Cada cartão informa suas pendências; **“2 imagens esperando você”** abre **Para aprovar** só com
+as decisões daquele item (`#/para-aprovar?item=<id>`). Nessa lista, **Voltar para o item na Biblioteca**
+retorna ao passo Imagens e **Mostrar tudo o que espera decisão** remove o filtro. Partes ainda não
+listadas na caixa continuam acessíveis por **Falta aprovar** no próprio item.
+O pacote de imagens do Flow fica recolhido depois dos itens; **Abrir os pacotes de imagens** abre
+e destaca a importação via `ShowDestination`, sem importar nem gerar automaticamente.
+
 **Por onde começar** — dois caminhos separados:
 
 - **Criar meu personagem** (ou *Novo cenário*, *Novo objeto*): do zero, com as suas palavras e imagens.
@@ -655,8 +684,8 @@ passos opcionais e *Voltar*; a situação ao lado diz *Alterações não salvas*
    aprovação de cada parte: o cadastro, cada aparência e cada imagem. No fim, **Preparar os prompts**. O histórico e
    *Remover da biblioteca…* ficam em *Histórico e opções avançadas*.
 
-**Itens cadastrados** — cartões com imagem, estado, aparências, imagens e cenas, *"Falta aprovar: …"* e o
-**Próximo passo** de cada item; filtros *Todos · Personagens · Cenários · Objetos*.
+**Itens cadastrados** — cartões com imagem, estado, aparências, imagens e cenas, pendências em
+**Para aprovar**, *"Falta aprovar: …"* e o **Próximo passo** de cada item.
 
 Mudar identidade, estilo, nome, uma aparência, uma imagem ou as cenas de um item **aprovado** avisa antes de
 salvar: o item volta a precisar de aprovação e os **prompts aprovados que o usam ficam desatualizados**.
@@ -668,8 +697,9 @@ personagem**, marque os **Objetos para levar junto** (opcional) e clique em **Ba
 está no cartão em **Influencers**. Os objetos são escolhidos explicitamente: a Biblioteca não possui vínculo
 “objeto deste personagem”, e a rotina não inventa esse vínculo nem leva todos os objetos de outro episódio.
 
-**Importar:** no projeto de destino (inclusive vazio), abra **Biblioteca → Importar pacote de personagem →
-Escolher .persona.zip → Importar neste projeto**. Depois, **Abrir personagem na Biblioteca** para conferir.
+**Importar:** no projeto de destino, abra **Biblioteca → Adicionar → Importar pacote de personagem →
+Escolher .persona.zip → Importar neste projeto** (no projeto vazio, a importação já aparece).
+Depois, **Abrir personagem na Biblioteca** para conferir.
 Pacote recusado não cria cadastro; substitua o arquivo pelo pacote baixado novamente. Repetir no mesmo projeto
 devolve o personagem já importado, mesmo que o ZIP tenha sido recomprimido; não reaplica aprovações sobre edições
 locais nem duplica objetos, imagens ou ficha.
@@ -863,7 +893,7 @@ volta o que você gerou. A fila automática de imagens pela extensão está na s
      identidade, nem o autor de uma rejeição histórica. Uma pessoa pode desfazer a rejeição com nota
      (`rejection_override_note_required` sem nota). O nome de agente no histórico antigo permanece preservado.
      `X-Alterlife-Agente`, `--agente` ou `ALTERLIFE_AGENTE` identificam a execução; não concedem autonomia.
-     Delegações de baixo risco são escolhidas em **Para aprovar → Autonomia do agente**, com escopo e validade;
+     Delegações de baixo risco são escolhidas em **Para aprovar → Ferramentas do agente → Autonomia do agente**, com escopo e validade;
      consulte [MCP.md](MCP.md#autonomia-por-tarefa-p36p45-migração-0050) para a lista fechada e os limites.
    - **Rotina:** antes de criar a fila de vídeo, exige o quadro aprovado agora (`quadro_a_nao_aprovado`) e a
      conferência de identidade registrada, toda ok (`identidade_nao_conferida`). Quadro aprovado antes da F2-24 (sem a
@@ -1424,40 +1454,58 @@ pasta autorizada (`[importacao] movimentos_mcp`) e cria rascunho de post; “só
   que ela usa mudou depois"*.
 - O nome gravado nas decisões é o do usuário do Windows; troque em `alterlife.toml` (`[revisor] nome`).
 
-### Para aprovar: caixa única e aprovação em lote (T38, T42, U08)
+### Para aprovar: caixa única, busca, grupos e aprovação em lote (T38, T42, U08, UX-S1)
 
 **Para aprovar**, no menu principal, junta o que está parado esperando uma decisão, em todos os projetos. O topo de
 todas as páginas mostra o contador **Para aprovar (N)** (ou **Nada para aprovar**), que leva direto à lista e é relido
-a cada troca de página. Cada cartão diz o que é, projeto e episódio, desde quando, quem pediu e **quem decide**.
+a cada troca de página. O endereço continua `#/para-aprovar`.
 
-- **Biblioteca e fichas de influencer:** referências são agrupadas pelo item e tipo, por exemplo
-  **Jonny — 5 referências novas**, com miniaturas de 200 × 200 px que abrem o visualizador ao clicar.
-  Cadastro, aparência e ficha ficam separados: aprovar referências nunca aprova a ficha por arrasto.
-  As fontes sem decisão vêm antes da ficha, que mostra **Aprove antes: …**; campos ausentes, imagem-mestra e
-  fontes trocadas continuam bloqueando a ficha, com **Abrir ficha** para completar.
-- **Aprovar as 5:** percorra as miniaturas e descrições do grupo e marque **Conferi os 5 itens disponíveis
-  para aprovar**. A confirmação só libera depois que todos os cartões elegíveis foram apresentados na janela
-  e suas imagens carregaram. Itens bloqueados não entram; o botão informa o número elegível.
-  O lote chama sequencialmente as rotas individuais existentes com as revisões exatas conferidas.
-  Referência nova ou revisão nova recebida durante o lote não entra nele. Atualização que muda o conjunto
-  exige nova conferência. Cada aprovação mantém seu registro individual; falhas aparecem no cartão com o
-  motivo, sem desfazer as demais. Não existe rota de aprovação em lote nem permissão nova para agente.
+- **Primeira tela:** título, **Buscar por nome** (personagem, projeto ou episódio; sem diferenciar maiúsculas nem
+  acentos), **Projeto**, **Quem decide** e as etiquetas por tipo com contagem: **Vídeos · Referências · Fichas ·
+  Personagens · Episódios · Outros**. Clicar numa etiqueta filtra; clicar de novo volta a **Todos**. As contagens
+  seguem a busca e o projeto escolhidos. **Limpar filtros** volta tudo ao começo.
+- **Tipos:** Vídeos = resultado de “Trocar a pessoa” pronto para conferir; Referências = imagens da Biblioteca;
+  Fichas = ficha de influencer, cadastro, aparência e fichas do Laboratório; Personagens = candidatos de
+  Personagens novos; Episódios = Esteira, Publicação e agenda; Outros = confirmar gasto, simulado, Fila do Flow e
+  arquivamento de teste. O tipo vem da origem e da ação registradas, nunca do título.
+- **Grupos:** o mesmo personagem/objeto (`entity_id`) e o mesmo tipo ficam juntos, por exemplo
+  **Jonny — 5 referências novas**; as pendências de publicação do mesmo projeto formam o grupo do episódio. Item sem
+  vínculo (candidato, simulado, fila) fica sozinho; não se agrupa pelo título. Cada grupo aparece recolhido numa linha
+  com miniaturas, tipo, projeto, quem decide e data; **Ver** abre o grupo com imagens de 240 × 240 px que ampliam ao
+  clicar. Resultado com um grupo só (ex.: a busca achou o Jonny) já abre. São **10 grupos por página**
+  (**Anterior** · **Página X de Y** · **Próxima**); mudar busca, tipo, projeto ou quem decide volta à página 1.
+- **Ficha e fontes:** cadastro, aparência e ficha nunca entram no lote das referências. As fontes sem decisão vêm antes
+  da ficha, que mostra **Aprove antes: …**; campos ausentes, imagem-mestra e fontes trocadas continuam bloqueando a
+  ficha, com **Abrir ficha** para completar.
+- **Aprovar as N selecionadas:** no grupo aberto, cada item da Biblioteca pronto para aprovar tem **Selecionar**,
+  liberado só depois que o cartão apareceu inteiro na janela e a imagem carregou. **Selecionar todas as conferidas (N)**
+  marca de uma vez as que já foram vistas. **Aprovar as N selecionadas** pede confirmação
+  (“São 5 referências de Jonny, conferidas na tela…”) e chama sequencialmente as rotas individuais existentes com as
+  revisões exatas conferidas. Referência nova recebida durante o lote não entra; revisão nova desmarca só aquele item,
+  que precisa ser visto de novo. Cada aprovação fica registrada separadamente no histórico; falhas aparecem no cartão
+  com o motivo, sem desfazer as demais. Não existe rota de aprovação em lote nem permissão nova para agente.
 - **Aprovar/Recusar individual:** continua disponível. Com o cartão ou um botão dele focado por **Tab**,
   **A** aprova e **R** pede confirmação de recusa. Os atalhos não atuam em campos de formulário, diálogos,
   combinações Ctrl/Alt/Meta ou repetição de tecla. Arquivar item de teste mantém sua confirmação específica.
-- **Candidatos:** **Conferir candidato** abre identidade, estilo, proveniência/licença e todas as vistas
-  dentro da caixa. Escolha a Biblioteca de destino e confirme a ficha e as vistas carregadas/apresentadas;
+- **Candidatos:** abrir o grupo mostra identidade, estilo, proveniência/licença e todas as vistas grandes.
+  Escolha a Biblioteca de destino e confirme a ficha e as vistas carregadas/apresentadas;
   **Aprovar candidato e N vistas** usa a rota humana existente, com decisões individuais do cadastro e de
   cada referência no histórico. **Recusar** pede confirmação. A página de Personagens novos não foi alterada.
 - **Demais itens:** **Abrir** leva à tela onde a decisão é tomada (valor de gasto, URL, agenda, Esteira, Fila etc.).
-- **Aprovado hoje:** o que foi aprovado, recusado ou teve a aprovação retirada hoje (Brasília), aqui ou em outra tela,
-  com hora, nome claro, projeto e quem decidiu.
+- **← Voltar para Para aprovar:** ao sair daqui para uma ficha, item ou tela da decisão, o alto da página mostra esse
+  botão; ele volta com a mesma busca, filtros, página e grupos abertos, já no grupo de onde a pessoa saiu. Ir para
+  outro lugar esquece a origem. Nada vai para o endereço: rotas e atalhos dos agentes continuam iguais.
+- **Histórico de hoje** (recolhido, abaixo da lista): o que foi aprovado, recusado ou teve a aprovação retirada hoje
+  (Brasília), aqui ou em outra tela, com hora, nome claro, projeto e quem decidiu.
+- **Ferramentas do agente** (recolhido, no fim): **Pedir avaliação do agente** e **Autonomia do agente**, iguais a
+  antes. O link de erro da autonomia (`#agent-delegation`) e o atalho **Mostrar onde** do Início abrem o que estiver
+  recolhido; o atalho de **N coisas para aprovar** destaca o primeiro grupo.
 
 Aprovar o cadastro, a aparência ou a imagem que a ficha já aponta (rascunho → aprovada **na mesma revisão**) não
 invalida a ficha: a mesma revisão continua aprovável. Revisão nova da fonte, recusa, retirada da aprovação ou exclusão
 continuam pedindo uma revisão nova da ficha.
 
-Abrir a caixa não grava nada (nem cria o banco do Laboratório). O filtro separa quem decide:
+Abrir a caixa não grava nada (nem cria o banco do Laboratório). **Quem decide** separa:
 
 - **Pessoa (Coletex):** decisão humana exigida pelo Estúdio;
 - **Revisor (Claude ou Coletex):** paradas da Esteira e Fila do Flow;
@@ -1787,19 +1835,23 @@ Não abre o TikTok real nem usa o perfil de Coletex.
 O smoke usa a agenda e a rota de arquivo do backend integrado, sem registrar rotas em memória.
 Evidências em `resultados/F2-36/retomada-2/{chrome,edge}/`; histórico preservado.
 
-## 12. Falar com o agente (P37)
+## 12. Conversar com o agente em todo o Estúdio (P37 / A01)
 
-No topo, ao lado de **Ir para…**, abra **Falar com o agente**. Abra antes um projeto, episódio,
-cena ou ficha. O padrão da conversa é Gemini; configure modelo e reservas em **Ajustes → Agentes e cotas**.
+No topo, ao lado de **Ir para…**, abra **Conversar com o agente**. Funciona também sem projeto:
+Séries, Influencers, Para aprovar, Personagens novos e demais páginas. Configure modelo e reservas em
+**Ajustes → Agentes e cotas**.
 Voz, atendente A01 e parecer de vídeo usam `alterlife.agents.router` e o adaptador OMP não interativo
 `alterlife.agents.omp`, sem criar conta ou API paga. A reserva muda o modelo somente por limite de cota;
 o OMP continua gerenciando as contas de cada serviço. Não há promessa de cota ilimitada.
+
+**Texto:** digite em **Mensagem** e pressione Enter ou **Enviar**. Não precisa de microfone nem Whisper.
+A resposta aparece no painel e usa a mesma leitura por voz; **Silenciar** mantém a conversa só em texto.
 
 **Segure para falar e solte para enviar.** Também funciona segurando Espaço ou Enter no botão.
 Permita o microfone no Chrome/Edge. Cada fala tem até 60 segundos; fechar o painel ou trocar de tela
 interrompe a captura. Ao soltar, o áudio vai apenas ao servidor local: FFmpeg lê o formato do navegador
 e o Whisper do TVideo, o mesmo da análise de vídeo, transcreve em português, com modelos já instalados
-e em modo offline. Nenhum áudio é enviado ao modelo; apenas texto e contexto do projeto.
+e em modo offline. Nenhum áudio é enviado ao modelo; apenas texto e contexto da página.
 
 A conversa mostra sua fala e a resposta. A leitura prefere as vozes naturais pt-BR disponíveis
 no navegador: **Microsoft Francisca Online (Natural)**, **Microsoft Antonio Online (Natural)**
@@ -1815,23 +1867,37 @@ serviço de voz da Microsoft; isso não muda a transcrição local do áudio nem
 do agente que respondeu, sem chamar o modelo. Whisper/TVideo ou modelo indisponível mostra o erro,
 sem inventar transcrição/resposta.
 
-O contexto vem do banco em leitura: projeto, publicação/episódio, história, Biblioteca, cena e
-suas falas, ficha e imagem abertas. Texto não salvo na tela não entra no contexto.
+O contexto inclui a rota, texto visível, campos da página (inclusive não salvos; senhas são excluídas),
+e dados do banco em leitura: projetos, pedidos, candidatos, fichas, galeria, publicação, história,
+cena e suas falas, conforme a área aberta. Conteúdo visível tem limite de 12.000 caracteres.
+O contexto não entrega os pixels das imagens ao modelo: não é uma inspeção visual.
 Pedidos de ficha, aparência e roteiro criam `agent_requests` (`influencer_profile`,
 `influencer_appearance`, `episode_script`), nunca aprovam, geram mídia, gastam ou enviam ao Flow.
 Aparência exige imagem aprovada do personagem; roteiro exige episódio de uma série na Publicação.
-O limite existente da instrução de um pedido é 1.000 caracteres: uma ação maior pede para dividir a fala,
-em vez de cortar suas palavras. Perguntas preservam a transcrição inteira.
+O limite existente da instrução de um pedido é 1.000 caracteres; texto de conversa aceita até 4.000.
 O pedido entra aberto; **Para aprovar** recebe a proposta quando o agente responsável responder.
 O atendente automático A01 atende ficha/aparência; roteiro continua com o agente de roteiro via
 fila MCP e `prepare_new_episode`. Concluir roteiro exige episódio novo com roteiro proposto, não aprovado.
 
-Histórico por projeto: os últimos **12 turnos**, inclusive ao trocar de modelo ou recarregar.
-Guardado em `history`, evento `voice_conversation`; a poda apaga somente turnos antigos desse evento,
-sem alterar os outros registros do projeto. Áudio temporário é removido após a transcrição.
-Histórico de voz usa a estrutura existente; o roteador acrescenta a migração 0058 descrita abaixo.
-API local: `GET/POST /api/projects/{id}/voice-conversation`; POST recebe áudio
-binário e parâmetros `area`, `block_id`, `entity_id`, `reference_id`. Limite: 8 MiB/60 s.
+Uma **troca preparada** fica em `awaiting_confirmation`, sem reserva nem envio. O link **Conferir troca
+preparada** abre o módulo Influencer do projeto, com a conferência existente; o pedido também fica em
+**Orçamento e pedido avançado**. Não abre outro assistente nem cria um segundo pedido.
+Uma **ficha Gemini preparada** mostra os prompts existentes, sem criar ficha, candidato ou fila.
+O botão **Criar ficha Gemini e iniciar fila** exige confirmação humana explícita: só então usa a rota
+existente de criação. Cancelar não gera imagens. Respeite a pausa operacional de novas gerações.
+Aprovar, gastar, alterar identidade e excluir retornam “falta o seu clique” e um link; não são
+executados pela conversa.
+
+Histórico por página/rota: os últimos **12 turnos**, inclusive após recarregar ou trocar de modelo.
+A migração **0062_page_conversation.sql** cria `page_conversation`; conteúdo visível não muda a chave.
+Os turnos por projeto também ficam no evento `history.voice_conversation`, limitado aos últimos 12,
+sem alterar os outros registros. Os turnos anteriores à A01 continuam acessíveis pela API por projeto.
+Áudio temporário é removido após a transcrição.
+API global: `GET /api/voice-conversation` consulta por `project_id` opcional, `page`, `area` e `route`;
+`POST /api/voice-conversation/text` recebe `{text, place}`; `POST /api/voice-conversation` recebe
+`{audio_base64, place}`. `place` identifica página/rota e pode incluir projeto, cena, ficha ou referência.
+API por projeto **preservada**: `GET/POST /api/projects/{id}/voice-conversation`; POST recebe áudio
+binário e parâmetros `area`, `block_id`, `entity_id`, `reference_id`. Limite de áudio: 8 MiB/60 s.
 
 Ensaios de navegador devem ser **headless e mudos** (`--mute-audio`), sem abrir janelas nem usar
 o microfone de Coletex. A configuração base do Playwright aplica esses dois limites. Para provar
@@ -1841,7 +1907,16 @@ nativa; inventários simulados de vozes devem ficar separados das vozes realment
 ## 13. Personagens novos e pasta Antigravity (G01 / INT12)
 
 No topo, **Personagens novos** recebe candidatos do Colab e do Gemini antes de escolher o projeto.
-Arraste/escolha o pacote JSON G01 ou C06; para o Antigravity, clique em **Importar pasta** e selecione
+A página abre em **Para decidir (N)**: cartões com capa e vistas pequenas, **12 por página**, com **Anterior/Próxima**,
+busca pelo nome, tipo e **Mais filtros** (origem e estilo). **Conferir** abre as vistas grandes, a licença e as
+decisões (Aprovar, Recusar, Pedir variação, Refazer só esta vista, Retirar o que enviei); modelo, seed, referência,
+prompts e remetente ficam em **Detalhes de origem**. **Em andamento** reúne a fila do Gemini web e as variações
+pedidas; **Histórico** separa Aprovados, Recusados e Retirados. Marque **Comparar** em até 4 cartões, em qualquer página.
+Endereços: `#/personagens-novos?candidato={id}` abre a aba, a página e a conferência do candidato (é o destino do
+**Abrir** em Para aprovar); `?aba=decidir|andamento|historico` abre a aba. Atalhos internos (`ShowDestination`) com
+`#candidate-{id}` ou `#gemini-sheet-{id}` trocam a aba/página antes de destacar.
+
+Para importar, clique em **Importar** no cabeçalho e arraste/escolha o pacote JSON G01 ou C06; para o Antigravity, clique em **Importar pasta** e selecione
 a pasta de **um personagem**, contendo `pacote.json` (`antigravity.character-candidate/1`) e os PNGs
 nomeados nas vistas. Não selecione a pasta pai com vários personagens. Arquivo citado ausente ou
 caminho fora da pasta é recusado; limites: 20 MiB por imagem, 96 MiB por pacote com base64.
@@ -1858,7 +1933,7 @@ envio ainda pendente; nenhuma importação gera mídia, envia ao Flow ou aprova 
 
 **Retirar o que enviei (U06):** o botão aparece só para o mesmo nome e tipo de remetente, em candidato
 `pending`. Motivo obrigatório (1–500 caracteres, sem espaços vazios); o candidato, pacote e imagens ficam
-em **Retirados (histórico)**, com autor, horário e motivo. Não é recusa e não desfaz decisões ou variações.
+em **Histórico › Retirados**, com autor, horário e motivo. Não é recusa e não desfaz decisões ou variações.
 Agente usa `POST /api/candidatos/{id}/retirar`, corpo `{"reason":"motivo"}`, com sua identidade habitual
 em `X-Alterlife-Agente`, exatamente o `submitted_by` do envio. A API confere nome **e** tipo na transação;
 não pode retirar envio de outro remetente nem candidato aprovado, recusado ou com variação pedida.
@@ -1946,7 +2021,10 @@ O backend rejeita texto já recusado, mesmo com espaços diferentes; o históric
 Pedidos ainda na fila também permitem **Salvar texto** e **Reanexar a frente para recuperar a identidade**.
 O texto efetivo de recuperação é persistido antes do envio e fica no candidato, por vista.
 Com todos os pedidos prontos, o lote vira candidato de origem **Gemini web** em Para decidir; aprovar continua só da
-pessoa. A fila aparece no topo da página, com **Cancelar o que falta**. Não gasta crédito do Flow.
+pessoa. A fila fica em **Em andamento**, um resumo por personagem ("Jonny · 3 de 3 prontas") com **Ver candidato** e
+**Cancelar o que falta**; contas, tempos, tentativas e prompts abrem ao clicar no nome. Recusa do Gemini, vista parada
+para conferir e lote que parou aparecem em qualquer aba, na faixa **Gemini web** acima das abas, com **Revisar**.
+Não gasta crédito do Flow.
 
 Na página **Flow**, cada vínculo tem **Papel** (Flow/vídeos, Gemini/imagens ou os dois) e **Nome**.
 Navegador, contas e atividade aparecem no vínculo e na descrição do indicador do topo. As filas são
@@ -2149,8 +2227,8 @@ C04: recusado por **75/144 quadros inválidos**. ROI manual e limites do método
 - **Galeria:** prévia, filtros e **Recortar em pé** para os formatos não verticais. **Usar no Novo vídeo** abre
   o assistente com projeto e movimento preenchidos, sem enviar. Orçamento/pedido avançado do projeto fica recolhido
   e não repete os resultados; criar o primeiro rascunho continua acessível mesmo com a seção vazia escondida.
-- **Agente** no topo abre **Para aprovar**: selecione **Projeto do vídeo** para expor **Pedir avaliação
-  do agente**, ou use **Autonomia do agente** para delegar decisões e prazo. Parecer não aprova, refaz
+- **Agente** no topo abre **Para aprovar**; em **Ferramentas do agente** (recolhido, no fim), selecione **Projeto do
+  vídeo** para expor **Pedir avaliação do agente**, ou use **Autonomia do agente** para delegar decisões e prazo. Parecer não aprova, refaz
   ou gera mídia. Cenas continuam disponíveis se a montagem não puder ser lida; esse erro fica explícito.
   O avaliador atual aceita cena e montagem, não resultado de troca de pessoa.
 - Erros e requisitos nas jornadas alteradas apontam para ficha, cadastro, galeria, candidato, voz ou

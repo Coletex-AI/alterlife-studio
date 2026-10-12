@@ -2,6 +2,7 @@ import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { renderApp as render } from "./render";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { api } from "../src/api/client";
+import type { VoiceTurn } from "../src/api/client";
 import { VoiceConversation } from "../src/components/VoiceConversation";
 import { ConfirmProvider, ToastProvider } from "../src/components/feedback";
 import { NavigationProvider } from "../src/navigation";
@@ -25,7 +26,7 @@ it("soltar antes da permissão encerra o microfone sem enviar áudio", async () 
   const permission = new Promise<MediaStream>(resolve => { allow = resolve; });
   Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { getUserMedia: () => permission } });
   render(<VoiceConversation route={route} />);
-  fireEvent.click(screen.getByRole("button", { name: "Falar com o agente" }));
+  fireEvent.click(screen.getByRole("button", { name: "Conversar com o agente" }));
   const hold = screen.getByRole("button", { name: "Segurar para falar" });
   fireEvent.keyDown(hold, { key: " " });
   fireEvent.keyUp(hold, { key: " " });
@@ -39,7 +40,7 @@ it("trocar de projeto durante a permissão não envia fala ao projeto anterior",
   let allow!: (media: MediaStream) => void;
   Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { getUserMedia: () => new Promise<MediaStream>(resolve => { allow = resolve; }) } });
   const ui = render(<VoiceConversation route={route} />);
-  fireEvent.click(screen.getByRole("button", { name: "Falar com o agente" }));
+  fireEvent.click(screen.getByRole("button", { name: "Conversar com o agente" }));
   fireEvent.keyDown(screen.getByRole("button", { name: "Segurar para falar" }), { key: " " });
   ui.rerender(<ToastProvider><ConfirmProvider><NavigationProvider><VoiceConversation route={{ ...route, projectId: "other-project" }} /></NavigationProvider></ConfirmProvider></ToastProvider>);
   allow(media);
@@ -52,7 +53,7 @@ it("permissão negada permite tentar novamente sem criar conversa", async () => 
   const getUserMedia = vi.fn(() => Promise.reject(new DOMException("denied", "NotAllowedError")));
   Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { getUserMedia } });
   render(<VoiceConversation route={route} />);
-  fireEvent.click(screen.getByRole("button", { name: "Falar com o agente" }));
+  fireEvent.click(screen.getByRole("button", { name: "Conversar com o agente" }));
   fireEvent.keyDown(screen.getByRole("button", { name: "Segurar para falar" }), { key: " " });
   await screen.findByRole("alert");
   fireEvent.keyDown(screen.getByRole("button", { name: "Segurar para falar" }), { key: " " });
@@ -71,7 +72,7 @@ it("perder foco com ponteiro capturado não envia antes de soltar", async () => 
   });
   Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { getUserMedia: () => Promise.resolve(media) } });
   render(<VoiceConversation route={route} />);
-  fireEvent.click(screen.getByRole("button", { name: "Falar com o agente" }));
+  fireEvent.click(screen.getByRole("button", { name: "Conversar com o agente" }));
   const hold = screen.getByRole("button", { name: "Segurar para falar" });
   Object.defineProperty(hold, "setPointerCapture", { value: () => {} });
   fireEvent.pointerDown(hold, { button: 0 });
@@ -93,7 +94,7 @@ it("vozes que chegam depois permitem escolher e lembrar a voz ao reabrir", async
     addEventListener: events.addEventListener.bind(events), removeEventListener: events.removeEventListener.bind(events),
   });
   const ui = render(<VoiceConversation route={route} />);
-  fireEvent.click(screen.getByRole("button", { name: "Falar com o agente" }));
+  fireEvent.click(screen.getByRole("button", { name: "Conversar com o agente" }));
   expect(screen.getByRole("combobox", { name: "Voz" })).toBeDisabled();
   const names = { francisca: "Microsoft Francisca Online (Natural)", antonio: "Microsoft Antonio Online (Natural)", thalita: "Thalita (Natural)" };
   voices = Object.values(names).map(name => ({
@@ -104,6 +105,67 @@ it("vozes que chegam depois permitem escolher e lembrar a voz ao reabrir", async
   fireEvent.change(select, { target: { value: names.thalita } });
   ui.unmount();
   render(<VoiceConversation route={route} />);
-  fireEvent.click(screen.getByRole("button", { name: "Falar com o agente" }));
+  fireEvent.click(screen.getByRole("button", { name: "Conversar com o agente" }));
   expect(screen.getByRole("combobox", { name: "Voz" })).toHaveValue(names.thalita);
+});
+
+it.each<Route>([{ page: "projects" }, { page: "inbox" }, { page: "candidates" }, { page: "influencers", view: "home" }])("texto funciona sem projeto: $page, sem microfone e silenciado", async route => {
+  const getUserMedia = vi.fn();
+  Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { getUserMedia } });
+  vi.spyOn(api, "voiceText").mockResolvedValue({
+    said: "O que está aberto?", answer: "Falta o seu clique em Para aprovar.", agent: "gemini",
+    request_id: null, area: route.page, links: [{ label: "Para aprovar", url: "#/para-aprovar" }],
+  });
+  render(<VoiceConversation route={route} />);
+  fireEvent.click(screen.getByRole("button", { name: "Conversar com o agente" }));
+  await waitFor(() => expect(api.voiceHistory).toHaveBeenCalled());
+  fireEvent.click(screen.getByRole("button", { name: "Silenciar" }));
+  fireEvent.change(screen.getByRole("textbox", { name: "Mensagem" }), { target: { value: "O que está aberto?" } });
+  fireEvent.submit(screen.getByRole("textbox", { name: "Mensagem" }).closest("form")!);
+  expect(await screen.findByText("Falta o seu clique em Para aprovar.")).toBeVisible();
+  expect(screen.getByRole("link", { name: "Para aprovar" })).toHaveAttribute("href", "#/para-aprovar");
+  expect(getUserMedia).not.toHaveBeenCalled();
+  expect(speechSynthesis.speak).not.toHaveBeenCalled();
+});
+
+it("resposta atrasada não aparece na página nova e o histórico da página anterior volta", async () => {
+  const { promise, resolve: finish } = Promise.withResolvers<VoiceTurn>();
+  const turn = { said: "Pergunta anterior", answer: "Histórico da página inicial", agent: "gemini" as const, request_id: null, area: "projects" };
+  vi.mocked(api.voiceHistory).mockImplementation(async place => place.page === "projects" ? [turn] : []);
+  vi.spyOn(api, "voiceText").mockReturnValue(promise);
+  const ui = render(<VoiceConversation route={{ page: "projects" }} />);
+  fireEvent.click(screen.getByRole("button", { name: "Conversar com o agente" }));
+  await screen.findByText(turn.answer);
+  fireEvent.change(screen.getByRole("textbox", { name: "Mensagem" }), { target: { value: "Demorada" } });
+  fireEvent.submit(screen.getByRole("textbox", { name: "Mensagem" }).closest("form")!);
+  ui.rerender(<ToastProvider><ConfirmProvider><NavigationProvider><VoiceConversation route={{ page: "inbox" }} /></NavigationProvider></ConfirmProvider></ToastProvider>);
+  await act(async () => finish({ ...turn, answer: "Resposta atrasada" }));
+  expect(screen.queryByText("Resposta atrasada")).not.toBeInTheDocument();
+  expect(screen.queryByText(turn.answer)).not.toBeInTheDocument();
+  ui.rerender(<ToastProvider><ConfirmProvider><NavigationProvider><VoiceConversation route={{ page: "projects" }} /></NavigationProvider></ConfirmProvider></ToastProvider>);
+  expect(await screen.findByText(turn.answer)).toBeVisible();
+});
+
+it("preparar ficha não inicia fila e cancelar a confirmação não gera imagens", async () => {
+  const create = vi.spyOn(api, "createGeminiSheet");
+  vi.spyOn(api, "voiceText").mockResolvedValue({
+    said: "Prepare lontra", answer: "Ficha preparada", agent: "gemini", request_id: null, area: "candidates",
+    prepared: { type: "ficha_gemini", fields: { name: "Lontra", kind: "character", style: "3D", description: "Casaco amarelo" },
+      requests: [{ view: "frente", label: "Frente", prompt: "Lontra de frente", problems: [] }] },
+  });
+  render(<VoiceConversation route={{ page: "candidates" }} />);
+  fireEvent.click(screen.getByRole("button", { name: "Conversar com o agente" }));
+  await waitFor(() => expect(api.voiceHistory).toHaveBeenCalled());
+  fireEvent.click(screen.getByRole("button", { name: "Silenciar" }));
+  fireEvent.change(screen.getByRole("textbox", { name: "Mensagem" }), { target: { value: "Prepare lontra" } });
+  fireEvent.submit(screen.getByRole("textbox", { name: "Mensagem" }).closest("form")!);
+  await screen.findByText("Ficha preparada");
+  expect(create).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText("Ficha preparada: Lontra"));
+  fireEvent.click(screen.getByRole("button", { name: "Criar ficha Gemini e iniciar fila" }));
+  await screen.findByRole("button", { name: "Criar ficha e iniciar fila" });
+  expect(create).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+  expect(create).not.toHaveBeenCalled();
+  await waitFor(() => expect(screen.getByRole("textbox", { name: "Mensagem" })).toBeEnabled());
 });

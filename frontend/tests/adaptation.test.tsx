@@ -3,6 +3,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { api, ApiError } from "../src/api/client";
+import type { PendingDecisions, PendingItem } from "../src/api/caixa";
 import type {
   AdaptationOverview,
   CastMember,
@@ -203,6 +204,66 @@ describe("biblioteca: início", () => {
     await user.click(within(screen.getByTestId("entity-card-Caneca azul")).getByRole("button", { name: /próximo passo: Descrever quem é/ }));
     expect(window.location.hash).toBe(`#/projeto/${PROJECT}/biblioteca/${prop.id}?passo=quem`);
   });
+
+  it("itens primeiro: busca por nome ou aparência e filtro Elenco; cadastrar e importar só em Adicionar", async () => {
+    const user = userEvent.setup();
+    const prop = entity({ id: "33333333-3333-4333-8333-333333333333", kind: "prop", name: "Caneca azul" });
+    const verao = { id: "v-verao", entity_id: ENTITY, name: "Roupa de verão", variant_spec: "", notes: "", origin: "user", revision: 1, review: review("approved"), created_at: NOW, updated_at: NOW } as const;
+    mockLibrary([entity({ variants: [verao] }), prop]);
+    renderApp(<LibraryPage projectId={PROJECT} />);
+    await screen.findByTestId("entity-card-Rosinha");
+    expect(screen.queryByRole("button", { name: "Criar meu personagem" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Importar pacote de personagem" })).not.toBeInTheDocument();
+
+    const search = screen.getByRole("searchbox", { name: "Buscar item" });
+    await user.type(search, "verao");
+    expect(screen.getByTestId("entity-card-Rosinha")).toBeInTheDocument();
+    expect(screen.queryByTestId("entity-card-Caneca azul")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Objetos/ })).toHaveTextContent("Objetos 0");
+    await user.clear(search);
+    await user.type(search, "xícara");
+    expect(screen.getByText(/Nenhum item com “xícara”/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Limpar busca" }));
+    await user.click(screen.getByRole("button", { name: /^Elenco/ }));
+    expect(screen.getByTestId("entity-card-Rosinha")).toBeInTheDocument();
+    expect(screen.queryByTestId("entity-card-Caneca azul")).not.toBeInTheDocument();
+
+    const add = screen.getByRole("button", { name: "Adicionar" });
+    await user.click(add);
+    expect(add).toHaveAttribute("aria-expanded", "true");
+    const panel = screen.getByRole("region", { name: "Adicionar à Biblioteca" });
+    expect(within(panel).getByRole("button", { name: "Criar meu personagem" })).toBeInTheDocument();
+    expect(within(panel).getByRole("button", { name: "Importar pacote de personagem" })).toBeInTheDocument();
+    expect(within(panel).getByLabelText("Enviar imagem e preencher")).toBeInTheDocument();
+    await user.click(within(panel).getByRole("button", { name: "Novo objeto" }));
+    expect(window.location.hash).toBe(paths.libraryNew(PROJECT, "prop"));
+  });
+
+  it("cada item diz o que espera em Para aprovar e leva à lista filtrada; o resto continua em “Falta aprovar”", async () => {
+    const asset = { id: "a1", kind: "reference_image", file_name: "f.png", mime_type: "image/png", sha256: "x", size_bytes: 1, availability: "available", created_at: NOW } as const;
+    const ref = (id: string) => ({ id, entity_id: ENTITY, caption: id, asset: { ...asset, id: `asset-${id}` }, revision: 1, review: review("needs_review"), created_at: NOW, updated_at: NOW });
+    const variant = { id: "v1", entity_id: ENTITY, name: "Gala", variant_spec: "", notes: "", origin: "user", revision: 1, review: review(), created_at: NOW, updated_at: NOW } as const;
+    mockLibrary([entity({ name: "Jonny", references: [ref("r1"), ref("r2"), ref("r3")], variants: [variant] }), entity({ id: "44444444-4444-4444-8444-444444444444", name: "Nilo" })]);
+    const pending = (subject_id: string, kind: "biblioteca" | "ficha_influencer", subject_type: NonNullable<PendingItem["action"]>["subject_type"]): PendingItem => ({
+      key: `influencer:${subject_id}`, source: "influencer", title: "Imagem de Jonny", detail: null, project_id: PROJECT, project_name: "Influencers", episode: null,
+      since: NOW, requested_by: null, decider: "pessoa", decider_label: "Pessoa (Coletex)", open: "influencer", open_label: "Ficha de Jonny", count: null,
+      entity_id: ENTITY, entity_name: "Jonny", thumbnail_asset_id: null, action: { kind, subject_type, subject_id, revision: 1 }, waits_for: [], blockers: [],
+    });
+    const box: PendingDecisions = {
+      today: "2026-10-12", total: 3, by_decider: { pessoa: 3 }, notes: [], decided_today: [],
+      items: [pending("r1", "biblioteca", "library_reference"), pending("r2", "biblioteca", "library_reference"), pending(ENTITY, "ficha_influencer", null)],
+    };
+    vi.spyOn(api, "pendingDecisions").mockResolvedValue(box);
+    renderApp(<LibraryPage projectId={PROJECT} />);
+    const card = await screen.findByTestId("entity-card-Jonny");
+    const waiting = await within(card).findByTestId("entity-waiting");
+    expect(waiting).toHaveTextContent("2 imagens e a ficha esperando você");
+    expect(within(waiting).getByRole("link")).toHaveAttribute("href", `#/para-aprovar?item=${ENTITY}`);
+    // r3 e a aparência não estão em Para aprovar: aprovar continua no próprio item.
+    expect(within(card).getByText(/Falta aprovar:/)).toHaveTextContent("Falta aprovar: 1 aparência, 1 imagem");
+    expect(within(card).getByRole("link", { name: "1 aparência, 1 imagem" })).toHaveAttribute("href", paths.libraryItem(PROJECT, ENTITY, "conferir"));
+    expect(within(screen.getByTestId("entity-card-Nilo")).queryByTestId("entity-waiting")).not.toBeInTheDocument();
+  });
 });
 
 describe("biblioteca: percurso de um item", () => {
@@ -232,6 +293,7 @@ describe("biblioteca: percurso de um item", () => {
     const decide = vi.spyOn(api, "decide");
     renderApp(<LibraryPage projectId={PROJECT} entityId={ENTITY} step="quem" />);
     const name = await screen.findByRole("textbox", { name: "Nome" });
+    await waitFor(() => expect(name).toHaveValue("Rosinha"));
     await user.clear(name);
     await user.type(name, "Rosa");
     await user.click(screen.getByRole("button", { name: "Salvar e continuar" }));

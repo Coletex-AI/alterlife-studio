@@ -107,6 +107,84 @@
   color: var(--text-muted);
   font-size: var(--text-sm);
 }
+.library-head__side {
+  display: grid;
+  justify-items: end;
+  gap: var(--space-2);
+}
+.library-head__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+/* “Mais ações”: ações raras (arquivar itens de teste) num painel que abre por cima, sem empurrar a lista. */
+.library-more {
+  position: relative;
+}
+.library-more > summary {
+  list-style: none;
+  cursor: pointer;
+}
+.library-more > summary::-webkit-details-marker {
+  display: none;
+}
+.library-more__panel {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 20;
+  display: grid;
+  gap: var(--space-3);
+  width: min(560px, 90vw);
+  max-height: 70vh;
+  overflow: auto;
+  padding: var(--space-4);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface-1);
+  box-shadow: var(--shadow-2);
+}
+.library-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.library-search {
+  position: relative;
+  flex: 1 1 280px;
+  max-width: 440px;
+}
+.library-search > svg {
+  position: absolute;
+  top: 50%;
+  left: 11px;
+  color: var(--text-subtle);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+.library-search input {
+  padding-left: 34px;
+}
+.library-start__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.library-flow-pack {
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border);
+}
+.library-flow-pack > summary {
+  cursor: pointer;
+}
+.library-flow-pack[open] > summary {
+  margin-bottom: var(--space-4);
+}
 .library-start {
   display: grid;
   gap: var(--space-3);
@@ -187,17 +265,6 @@
 .library-items {
   display: grid;
   gap: var(--space-3);
-}
-.library-items__head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-}
-.library-items__head h2 {
-  margin: 0;
-  font-size: var(--text-lg);
 }
 .filter-group {
   display: inline-flex;
@@ -337,6 +404,118 @@
 }
 .entity-card__pending {
   color: var(--stale);
+}
+.entity-card__pending a {
+  color: inherit;
+}
+.entity-card__waiting-row {
+  margin: 0;
+}
+.entity-card__waiting {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 6px;
+  padding: 2px 9px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: var(--text-xs);
+  font-weight: 650;
+  text-decoration: none;
+}
+.entity-card__waiting:hover {
+  text-decoration: underline;
+}
+
+/* ------------------------------------------------------------ biblioteca geral: lista compacta com capa */
+.library-dir__group > h2,
+.library-dir__group > summary {
+  margin: 0 0 var(--space-3);
+  font-size: var(--text-lg);
+  font-weight: 650;
+}
+.library-dir__group--trials {
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border);
+}
+.library-dir__group--trials > summary {
+  cursor: pointer;
+}
+.library-dir__list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr));
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.library-dir__row {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px 8px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-1);
+  transition: border-color var(--dur-fast) var(--ease-out);
+}
+.library-dir__row:hover {
+  border-color: var(--border-strong);
+}
+.library-dir__cover {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 64px;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  background: var(--surface-3);
+  color: var(--text-subtle);
+}
+.library-dir__cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.library-dir__body {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.library-dir__name {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: 650;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.library-dir__name a {
+  color: var(--text);
+  text-decoration: none;
+}
+.library-dir__name a:hover {
+  text-decoration: underline;
+}
+.library-dir__meta,
+.library-dir__hits {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+.library-dir__hits {
+  color: var(--accent);
+  font-weight: 650;
+}
+.library-dir__empty {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+  color: var(--text-muted);
+}
+.library-dir__empty p {
+  margin: 0;
 }
 .entity-card__origin {
   padding: 0 6px;

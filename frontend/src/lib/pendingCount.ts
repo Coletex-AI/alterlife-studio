@@ -1,25 +1,32 @@
-// Contador “Para aprovar (N)” do topo (T42). Relê a caixa a cada troca de página; a página “Para aprovar” anuncia o
-// total que acabou de ler (inclusive depois de aprovar na linha), sem um segundo pedido.
+// Contador do topo: decisões exclusivas da pessoa em destaque, sem esconder o total.
+// A página e as ações anunciam a leitura completa, sem um segundo pedido.
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api/client";
+import type { PendingDecisions } from "../api/caixa";
 
 const EVENT = "dramatika:para-aprovar";
 
-/** Anuncia o total lido agora (a página “Para aprovar” chama ao carregar e ao recarregar). */
-export function announcePendingTotal(total: number): void {
-  window.dispatchEvent(new CustomEvent<number>(EVENT, { detail: total }));
+interface PendingCounts { person: number; total: number }
+type PendingSnapshot = Pick<PendingDecisions, "total" | "by_decider">;
+
+function counts(data: PendingSnapshot): PendingCounts {
+  return { person: data.by_decider?.pessoa ?? 0, total: data.total };
 }
 
-/** Total de itens esperando decisão; `null` enquanto não houve leitura (ou se a primeira falhou). Relê quando
- * `route` muda (o App passa a rota atual: um objeto novo a cada navegação). */
-export function usePendingTotal(route: unknown): number | null {
-  const [total, setTotal] = useState<number | null>(null);
+/** Anuncia a leitura mais recente, inclusive depois de decidir em outra página. */
+export function announcePendingCounts(data: PendingSnapshot): void {
+  window.dispatchEvent(new CustomEvent<PendingCounts>(EVENT, { detail: counts(data) }));
+}
+
+/** `null` antes da primeira leitura. Relê ao navegar; falha mantém a última leitura completa. */
+export function usePendingCounts(route: unknown): PendingCounts | null {
+  const [value, setValue] = useState<PendingCounts | null>(null);
   const ticket = useRef(0);
 
   useEffect(() => {
     const onAnnounce = (event: Event) => {
       ticket.current++; // a leitura anunciada é a mais nova: descarta resposta atrasada de pedido anterior
-      setTotal((event as CustomEvent<number>).detail);
+      setValue((event as CustomEvent<PendingCounts>).detail);
     };
     window.addEventListener(EVENT, onAnnounce);
     return () => window.removeEventListener(EVENT, onAnnounce);
@@ -28,10 +35,10 @@ export function usePendingTotal(route: unknown): number | null {
   useEffect(() => {
     const mine = ++ticket.current;
     api.pendingDecisions().then(
-      (data) => { if (mine === ticket.current) setTotal(data.total); },
+      (data) => { if (mine === ticket.current) setValue(counts(data)); },
       () => undefined, // sem leitura nova o contador mantém o último valor; a página mostra o erro
     );
   }, [route]);
 
-  return total;
+  return value;
 }

@@ -288,6 +288,18 @@ export interface PersonaImportResult {
 
 
 
+export interface ConversationPlace {
+  page: string;
+  area: string;
+  route: string;
+  url: string;
+  project_id?: string;
+  block_id?: string;
+  entity_id?: string;
+  reference_id?: string;
+  visible?: string;
+}
+
 export interface VoiceTurn {
   said: string;
   answer: string;
@@ -295,6 +307,12 @@ export interface VoiceTurn {
   model?: string;
   request_id: string | null;
   area: string;
+  links?: { label: string; url: string }[];
+  prepared?: { type: "troca"; id: string } | {
+    type: "ficha_gemini";
+    fields: GeminiSheetCreate;
+    requests: { view: string; label: string; prompt: string; problems: string[] }[];
+  } | null;
 }
 
 export const api = {
@@ -332,10 +350,19 @@ export const api = {
   decideTestArchive: (id: string, expected_revision: number, decision: "approved" | "rejected") =>
     request("POST", `/api/library/test-archive/${enc(id)}/decision`, { expected_revision, decision }),
   restoreTestArchive: (id: string) => request("POST", `/api/library/test-archive/${enc(id)}/restore`, {}),
-  voiceHistory: (projectId: string) => request<VoiceTurn[]>("GET", `/api/projects/${enc(projectId)}/voice-conversation`),
-  voiceConverse: (projectId: string, audio: Blob, place: Record<string, string>) =>
-    request<VoiceTurn>("POST", `/api/projects/${enc(projectId)}/voice-conversation?${new URLSearchParams(place)}`,
-      undefined, { raw: audio, contentType: audio.type || "audio/webm" }),
+  voiceHistory: (place: ConversationPlace) => request<VoiceTurn[]>("GET", `/api/voice-conversation?${new URLSearchParams({
+    page: place.page, area: place.area, route: place.route, ...(place.project_id ? { project_id: place.project_id } : {}),
+  })}`),
+  voiceConverse: async (audio: Blob, place: ConversationPlace) => {
+    const { promise, resolve, reject } = Promise.withResolvers<string>();
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).slice(String(reader.result).indexOf(",") + 1));
+    reader.onerror = () => reject(new Error("Não consegui ler a gravação."));
+    reader.readAsDataURL(audio);
+    const audio_base64 = await promise;
+    return request<VoiceTurn>("POST", "/api/voice-conversation", { place, audio_base64 });
+  },
+  voiceText: (text: string, place: ConversationPlace) => request<VoiceTurn>("POST", "/api/voice-conversation/text", { text, place }),
   // Personagens novos (G01): candidatos do Colab/Gemini; aprovar, recusar e pedir variação só pela pessoa.
   candidates: () => request<{ candidates: Candidate[] }>("GET", "/api/candidatos"),
   getCandidate: (id: string) => request<Candidate>("GET", `/api/candidatos/${enc(id)}`),

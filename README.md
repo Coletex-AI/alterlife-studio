@@ -28,8 +28,11 @@ visual, em [`docs/design/direcao-visual.md`](docs/design/direcao-visual.md).
 
 ## Navegação por tarefa
 
-- Topo: **Séries · Influencers · Para aprovar · Publicação · Laboratório**. Séries abre a lista atual de
-  projetos; o agrupamento por série é um recorte separado.
+- Topo: **Séries · Influencers · Para aprovar · Biblioteca · Publicação** + **Mais** (Personagens novos,
+  Vozes, Flow, Laboratório e Agente/Autonomia). O atalho de autonomia destaca a seção existente em Para aprovar.
+  O contador mostra **N suas · total no total**: “suas” inclui somente `by_decider.pessoa` do mesmo
+  `GET /api/para-aprovar`, não as decisões do revisor ou pessoa/agente. Ficha de influencer marca Influencers;
+  Biblioteca e Publicação do projeto marcam suas próprias áreas. Endereços antigos são preservados.
 - **+ Criar** reúne os caminhos existentes: novo vídeo do influencer, criar influencer, ideia nova no
   Laboratório e adaptar um vídeo (assistente de novo projeto). O menu não inicia geração ao ser aberto.
 - **Ajustes**, com engrenagem, abre o diagnóstico antes chamado Ambiente. O chip **Flow** mostra a conexão;
@@ -39,6 +42,13 @@ visual, em [`docs/design/direcao-visual.md`](docs/design/direcao-visual.md).
   subir imagens novamente mantém o contrato `allow_copy`, sem pedir outra geração.
 - Estados vazios de Influencer, Publicação e Laboratório oferecem uma ação para começar ou resolver
   o que falta, sem gravar só por abrir a tela.
+- **Influencers** abre na lista de vídeos com etiquetas e contagem (Para conferir · Precisa confirmar envio ·
+  Em andamento · Com problema · Aprovados · Movimentos para novos vídeos). Cada linha tem um botão; “Conferir”
+  abre um painel com resultado × original e Aprovar/Refazer, sem pedir gasto; confirmar o envio é outra etiqueta.
+- A **ficha do influencer** mostra foto, nome, status da ficha (“rev. N · aprovada” ou “rascunho” com Aprovar) e
+  “Novo vídeo com …”, em abas: Visão geral · Vídeos · Ficha e referências · Posts · Mais (Roteiro, Cenas, Montagem
+  e trocas avançadas). `?aba=videos|ficha|posts|mais` abre a aba; os atalhos “mostrar onde” abrem a aba e a
+  etiqueta do item antes de destacá-lo.
 
 
 ## O que a etapa 1 faz

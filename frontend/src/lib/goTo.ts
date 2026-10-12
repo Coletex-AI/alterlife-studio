@@ -70,7 +70,7 @@ export function buildGoToIndex(projects: ProjectSummary[], publication: Publicat
   const groups = groupProjects(projects, publication);
   const trails = new Map<string, string>();
   for (const group of groups.series) {
-    results.push(entry(`series:${group.name}`, group.name, `Séries › ${group.name}`, paths.series, "série episódios"));
+    results.push(entry(`series:${group.name}`, group.name, `Séries › ${group.name}`, paths.seriesDetail(group.name), "série episódios"));
     for (const project of group.projects) trails.set(project.id, `Séries › ${group.name} › ${project.name}`);
   }
   const posts = new Map((publication?.series ?? []).flatMap(group => group.episodes.map(post => [post.project_id, post] as const)));

@@ -14,6 +14,74 @@
   em **78 arquivos**; Novo vídeo **21/21**. Typecheck/build/lint e lock CPU conferidos.
   Evidências e relatório em `entrega-claude/frentes/codex-dev4/resultados/T65/`.
 - Sem banco real, portas reais, gasto, nova geração de provedor, merge ou push. Não integrado nem aplicado.
+## UX-S8 — Biblioteca: busca e itens existentes primeiro, entrega isolada — 12/10/2026
+
+- Ramo `claude/ux-s8-biblioteca`, worktree `worktrees/ux-s8-biblioteca`. Trabalho `0fbb6c8`
+  renomeado para commit limpo `b1442f6`; main `8141ecf` mesclada localmente em `a01fed2`, sem conflitos.
+- Biblioteca geral: busca de projeto/item, filtros Séries · Avulsos · Testes, lista compacta com capa.
+  Biblioteca do projeto: busca de nome/aparência, filtros Elenco · Cenários · Objetos, itens primeiro;
+  cadastro/importação em Adicionar e arquivamento em Mais ações.
+- Pendências por item levam a `#/para-aprovar?item=<id>`; URLs antigas, Ctrl+K e ShowDestination
+  preservados. Catálogo ganha apenas `cover_asset_id` opcional; nenhuma rota HTTP ou ferramenta MCP removida.
+- Após a mesclagem, fixture atualizada para `PendingItem.entity_name`. Typecheck/build aprovados;
+  frontend **673/673 em 79 arquivos**, recorte Biblioteca/caixa/atalhos **53/53** (incluído no total).
+  Backend Biblioteca/adaptação/caixa/lote **58/58**, MCP **12/12**. FFmpeg do Chocolatey usado após
+  falha de preparação com `libx264` ausente no FFmpeg do Conda; produto não alterado para contornar o ambiente.
+- Edge headless/mudo, 1440×900, porta própria **18688**, cópia anterior em `%TEMP%/ux-s8-dados`;
+  workers/lifespan desligados. **26 verificações**, **10 prints finais**, **0 erros JS**, **0 overflow horizontal**.
+  Jonny a **512 px** do topo; geral **1333 px**, projeto **1934 px** com Adicionar fechado.
+- Prints antes e depois, JSON e relatório em `entrega-claude/frentes/claude-omp5/resultados/UX-S8/`.
+  Antes preservado da rodada ClaudeOMP, não recapturado. Servidor isolado encerrado.
+- Sem acesso ao banco real, uso das portas 8742/8799, gasto, integração na main ou push nesta continuação.
+  Sem geração/importação/aprovação real, transporte MCP externo, suíte backend completa ou validação móvel.
+## UX-S9 — Séries com capas, entrega isolada — 12/10/2026
+
+- Ramo `codex/ux-s9-series`, worktree `worktrees/ux-s9-series`; base atualizada com `main` INT19 `8141ecf`.
+  Sem integração na main, push, banco real, portas 8742/8799, geração ou gasto.
+- Início: um cartão por série, contagem de episódios/vídeos disponíveis e último episódio. Capa abre
+  `#/series?serie=…`, com miniaturas, roteiro/cenas/pronto/postado e próximo passo; rotas antigas preservadas.
+- Capas usam quadro existente ou quadro pausado/mudo do MP4 final, no tempo da Publicação, sem gerar imagens.
+  Vídeo de origem/arquivo ausente não conta como final; falha da Publicação não vira zero vídeos.
+- Influencer fora de Séries; pilotos e projetos soltos em Avulsos; testes no Arquivo recolhido e reversível.
+  Organização salva somente no navegador; nenhum projeto é apagado ou alterado no banco.
+- Edge 155 headless/mudo, 1440×900, nos dois temas, em cópia de snapshot congelado INT19:
+  19 projetos, 9 episódios, 4 arquivos de vídeo disponíveis. Capa do final aos 68 s conferida;
+  série recarregável, 9 miniaturas/próximos passos, volta, restauração persistente/rearquivamento e rotas antigas exercitados.
+- Verificação final: **670/670 testes em 78 arquivos**, typecheck e build aprovados. Regressões da capa sem
+  `cover_frame_id`, precedência da Publicação e Arquivo persistente; teste de edição aguarda hidratação antes de digitar.
+  Avisos observados: `scrollTo` não implementado no jsdom e bundle acima de 500 kB.
+- Evidências em `entrega-claude/frentes/codex-dev2/resultados/UX-S9/`: prints antes/depois da INT19 na mesma cópia.
+  Um quadro vinculado está ausente no snapshot e responde 404; depois mostra Sem capa. Arquivos externos não copiados.
+  Nenhum erro JavaScript ou acesso externo/escrita do navegador observado. MCP end-to-end e serviços reais não exercitados.
+## A01 — Conversa global por texto/voz, entregue no ramo, não integrada — 12/10/2026
+
+- Continuação de `c6e8582`, ramo `codex/a01-conversa-global`, worktree `worktrees/a01-conversa-global`.
+  `main` `8141ecf` incorporada por `a3b45ed`; migração A01 renumerada para **0062** em `a324266`,
+  preservando 0060 X03 e 0061 T60/V06. Nenhum merge na main nem push.
+- Conversa disponível sem projeto, com Enter/Enviar, rota e conteúdo visível; histórico de 12 turnos por página.
+  Modelo/voz e contratos MCP existentes preservados; nenhuma alteração própria na navegação do `App.tsx`.
+- Pedido ao agente fica aberto; troca fica em `awaiting_confirmation`, sem reserva ou envio, com link para
+  a conferência existente. Ficha Gemini mostra prompts sem fila; criar a ficha exige confirmação humana.
+  Aprovar, gastar, identidade e excluir retornam link e “falta o seu clique”.
+- API por projeto preservada, inclusive áudio binário, `operation_id` e histórico anterior à A01.
+  Regressão comprovada antes (404) e depois (teste aprovado). Rotas globais adicionadas, não substituem as antigas.
+- Backend focado **72/72**; frontend **675/675 em 78 arquivos**, com `--maxWorkers=2 --testTimeout=15000`;
+  conversa **11/11**, typecheck/build e ruff (`--select F`) aprovados. Rodada frontend padrão anterior:
+  **674 passaram / 1 timeout de 5 s** em fala longa de `obra-autoral`, sem alterar esse teste.
+- Tentativa de suíte backend completa encerrada pelo limite do comando (**1.200 s**), depois do progresso de 60%;
+  sem resumo final, não considerada aprovada. Limpeza final do teste Gemini: **1/1**, mantendo a invariante
+  de não criar fila/candidato e retirando asserts de cópia de campos/prompts.
+- Edge headless/mudo, build real: **25 turnos / 14 rotas / 2 temas / 19 prints**; histórico restaurado e
+  recarregado, Enter, cancelamento da ficha e link da troca exercitados; **0 erros JS, 0 áudio, 0 microfone**.
+  “Antes” usa cópia imutável de `8141ecf`; não usa alterações de navegação em andamento no checkout principal.
+- Dados sintéticos v61 copiados para v62, backup automático; **104 tabelas / 22 linhas** fora das alterações
+  esperadas idênticas; 1 pedido aberto, 1 troca aguardando confirmação, **0 reservas/jobs/fichas Gemini/pedidos de imagem/candidatos**.
+  Só portas próprias 8826/8827, já encerradas; scaffolds removidos. Nada no banco real ou em 8742/8799.
+- Smoke usa substituto determinístico de modelo/transcrição, com conexões de saída bloqueadas: **0 chamadas de
+  provedor**. Não valida entendimento do modelo real, gravação/transcrição real, reprodução de voz, geração ou envio.
+- MCP real por stdio na cópia: **84 ferramentas**, projeto sintético e pedido A01 aberto lidos pelo protocolo;
+  nenhum claim, proposta, decisão ou provedor chamado. Evidência adicional em `smoke-mcp.json`.
+- Evidências e relatório em `entrega-claude/frentes/codex-omp/resultados/A01/`; operação em `docs/OPERACAO.md` §12.
 
 ## INT19 — T60 + U08 + L20 + V06, montada e ensaiada, não aplicada — 12/10/2026
 
@@ -34,6 +102,19 @@
   Servidores próprios 19901/19902 encerrados; nenhuma operação nas portas reais.
 - Relatório, XMLs, JSONs e diagnóstico em `entrega-claude/frentes/codex-pesquisa/resultados/INT19/`.
   Sem banco real, gasto, geração por provedor, merge na main, push ou aplicação.
+## UX-S5 — Personagens novos: decidir primeiro — 12/10/2026
+
+- Base **d20244c** (INT18); ramo `claude/ux-s5-candidatos`, worktree `worktrees/ux-s5-candidatos`. Só frontend e docs;
+  API, MCP, rotas antigas e `data-testid` (`cand-card`, `cand-drop`, `candidate-{id}`) preservados.
+- Abas **Para decidir · Em andamento · Histórico** (Aprovados, Recusados, Retirados). Cartões com capa e vistas
+  pequenas, 12 por página com Anterior/Próxima, busca pelo nome; **Conferir** abre as vistas grandes e as decisões de
+  antes (inclusive Refazer só esta vista e Retirar). Importação atrás de **Importar**; proveniência em Detalhes de origem.
+- Fila do Gemini resumida por personagem em Em andamento; recusa, vista parada e lote que parou ficam na faixa
+  **Gemini web** em qualquer aba. `?candidato={id}` e `?aba=` novos; Para aprovar → Abrir leva à conferência do item;
+  `ShowDestination` pede à página para revelar aba/página antes de destacar (`useRevealDestination`).
+- Verificação: frontend **78 arquivos / 672 testes**, typecheck e build aprovados (9 testes novos). Smoke Edge
+  headless/mudo na porta 19951 com cópia de dados: **29/29**; página de 31.974 px (35,5 telas) para 1.392 px (1,55).
+  Relatório: `entrega-claude/frentes/claude-omp4/resultados/UX-S5/`.
 
 ## X03 — Identidade por vista e refação isolada — 12/10/2026
 

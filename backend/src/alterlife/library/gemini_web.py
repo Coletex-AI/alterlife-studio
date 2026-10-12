@@ -1017,6 +1017,17 @@ def _finish_sheet(db: Database, root: Path, candidates_root: Path, sheet_id: str
         )
     return candidate_id
 
+def preview_prompts(body: PromptPreview) -> dict:
+    return {"requests": [
+        {"view": v, "label": candidates.view_label(v),
+         "prompt": (text := view_prompt(body.kind, body.style, body.description, v,
+                                        has_reference=body.has_reference)),
+         "problems": prevoo.problemas(text, referencia=_reference_role(v, body.has_reference),
+                                      proporcao=aspect, vista=v)}
+        for v, _text, aspect in VIEWS if v in DEFAULT_VIEWS
+    ]}
+
+
 
 # ---------------------------------------------------------------- rotas
 
@@ -1037,14 +1048,7 @@ def register_routes(app, settings, db: Database, linked) -> None:
 
     @app.post(SHEETS_PATH + "/preview", tags=["biblioteca"], operation_id="gemini_web_preview")
     def preview(body: PromptPreview) -> dict:
-        return {"requests": [
-            {"view": v, "label": candidates.view_label(v),
-             "prompt": (text := view_prompt(body.kind, body.style, body.description, v,
-                                            has_reference=body.has_reference)),
-             "problems": prevoo.problemas(text, referencia=_reference_role(v, body.has_reference),
-                                          proporcao=aspect, vista=v)}
-            for v, _text, aspect in VIEWS if v in DEFAULT_VIEWS
-        ]}
+        return preview_prompts(body)
 
     @app.put("/api/gemini-web/pedidos/{request_id}/prompt", tags=["biblioteca"],
              operation_id="gemini_web_prompt_revision")

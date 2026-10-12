@@ -8,7 +8,7 @@ Gasto, publicação efetiva, decisões finais e identidade nunca são delegados.
 
 ## Autonomia por tarefa (P36/P45, migração 0050)
 
-Em **Para aprovar → Autonomia do agente**, a pessoa escolhe projeto ou episódio atual, agente, tipos e
+Em **Para aprovar → Ferramentas do agente → Autonomia do agente**, a pessoa escolhe projeto ou episódio atual, agente, tipos e
 validade. O registro guarda quem delegou e quando. **Revogar** impede novas decisões imediatamente após
 retornar; decisões já concluídas continuam visíveis e podem ser desfeitas individualmente.
 
@@ -102,7 +102,9 @@ siga `roteiro-episodio-pelo-agente`, prepare com `prepare_new_episode` e conclua
 `result_ref="project_id:script_revision"`. Só um episódio novo dessa série, preparado depois do pedido,
 com roteiro **proposto**, pode concluir; roteiro aprovado ou episódio anterior são recusados.
 O atendente A01 filtra ficha/aparência; pedidos de roteiro ficam para o agente de roteiro.
-O painel **Falar com o agente** (P37) também cria esses pedidos, sem aprovação ou geração de mídia.
+O painel **Conversar com o agente** (P37 / conversa global A01) também cria esses pedidos, por texto ou voz
+em qualquer página, sem aprovação ou geração de mídia. Usa os mesmos `agent_requests` e contratos MCP.
+Trocas e prompts Gemini podem ser preparados; envio e criação da fila de imagens exigem clique humano.
 
 
 **Atendente automático (A01).** `scripts\ligar-atendente.ps1` (chamado pelo `scripts\ligar-tudo.ps1`, que liga a 8799) deixa
@@ -130,7 +132,7 @@ depois do pedido (só completa os vazios) e nunca aprova; aprovar continua no pa
 
 **Personagens novos (G01/F02).** Candidatos de personagem, cenário ou objeto feitos no Colab ou no Gemini (imagem de
 referência + prompt), ou reutilizados do Fenaky, entram por `POST /api/candidatos` com o pacote JSON (até 96 MB), sem comando manual; a página
-**Personagens novos** (topo) também aceita arrastar o arquivo. Agente envia com o cabeçalho `X-Alterlife-Agente`;
+**Personagens novos** (topo, botão **Importar**) também aceita arrastar o arquivo. Agente envia com o cabeçalho `X-Alterlife-Agente`;
 aprovar, recusar e pedir variação são só da pessoa (`candidate_human_required` para agente). Formato
 `dramatika.candidatos/1` = o do C06 (`c06.library-candidate/1`, aceito como está: origem Colab, personagem) mais, no
 `candidate`: `origem` (`colab`|`gemini`|`fenaky`), `tipo` (personagem|cenário|objeto), `estilo` (texto livre), `modelo`/`model`,

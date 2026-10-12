@@ -9,17 +9,23 @@ export type ProjectArea = "estudio" | "esteira" | "roteiro" | "cena" | "historia
 export type EntityKindParam = "character" | "setting" | "prop";
 export const LIBRARY_STEPS = ["quem", "aparencia", "imagens", "cenas", "conferir"] as const;
 export type LibraryStep = (typeof LIBRARY_STEPS)[number];
+/** Abas da ficha do influencer (UX-S4): `?aba=` no endereço da ficha; sem ela, a Visão geral. */
+export const INFLUENCER_TABS = ["geral", "videos", "ficha", "posts", "mais"] as const;
+export type InfluencerTab = (typeof INFLUENCER_TABS)[number];
+export type CandidatesTab = "decidir" | "andamento" | "historico";
+const CANDIDATE_TABS: CandidatesTab[] = ["decidir", "andamento", "historico"];
 
 export type Route =
-  | { page: "projects" }
+  | { page: "projects"; seriesName?: string }
   | { page: "new"; targetProjectId?: string; packageId?: string }
   | { page: "environment" }
   | { page: "agents" }
   | { page: "flow" }
   | { page: "publication"; projectId?: string }
-  | { page: "inbox" }
-  /** Personagens novos (G01): candidatos do Colab e do Gemini para aprovar. */
-  | { page: "candidates" }
+  /** Para aprovar; com `entityId`, só as pendências daquele item da Biblioteca (ex.: as imagens do Jonny). */
+  | { page: "inbox"; entityId?: string }
+  /** Personagens novos (G01): candidatos do Colab e do Gemini para aprovar; `?aba=` e `?candidato=` abrem a aba e o item. */
+  | { page: "candidates"; tab?: CandidatesTab; candidateId?: string }
   | { page: "library" | "episode" | "voices" }
   /** Área Influencers (T40): a lista, o criador guiado e o “Novo vídeo” em 3 passos. */
   | { page: "influencers"; view: "home" | "create" | "video"; projectId?: string; entityId?: string; motionId?: string }
@@ -46,6 +52,8 @@ export type Route =
       /** Fila do Flow: pacote de imagens e itens já escolhidos (“Gerar no Flow”). */
       packId?: string;
       itemCodes?: string[];
+      /** Ficha do influencer: aba aberta. */
+      tab?: InfluencerTab;
     }
   | {
       page: "laboratory";
@@ -62,7 +70,11 @@ function uuid(value: string | null | undefined): string | undefined {
 }
 
 export function parseHash(hash: string): Route {
-  if (hash === "#/" || hash === "#/series") return { page: "projects" };
+  const seriesRoute = /^#\/(?:series)?(?:\?(.*))?$/.exec(hash);
+  if (seriesRoute) {
+    const name = new URLSearchParams(seriesRoute[1] ?? "").get("serie")?.trim();
+    return name ? { page: "projects", seriesName: name } : { page: "projects" };
+  }
   if (hash === "#/biblioteca") return { page: "library" };
   if (hash === "#/vozes") return { page: "voices" };
   if (hash === "#/flow") return { page: "flow" };
@@ -126,8 +138,12 @@ export function parseHash(hash: string): Route {
   if (scene?.[1]) return { page: "project", projectId: scene[1], area: "cena", blockId: scene[2] };
   const prompts = new RegExp(`^#/projeto/(${UUID})/prompts(?:/(${UUID}))?$`).exec(hash);
   if (prompts?.[1]) return { page: "project", projectId: prompts[1], area: "prompts", blockId: prompts[2] };
-  const influencer = new RegExp(`^#/projeto/(${UUID})/influencer(?:/(${UUID}))?$`).exec(hash);
-  if (influencer?.[1]) return { page: "project", projectId: influencer[1], area: "influencer", entityId: influencer[2] };
+  const influencer = new RegExp(`^#/projeto/(${UUID})/influencer(?:/(${UUID}))?(?:\\?(.*))?$`).exec(hash);
+  if (influencer?.[1]) {
+    const tab = new URLSearchParams(influencer[3] ?? "").get("aba");
+    return { page: "project", projectId: influencer[1], area: "influencer", entityId: influencer[2],
+      tab: influencer[2] && (INFLUENCER_TABS as readonly string[]).includes(tab ?? "") ? (tab as InfluencerTab) : undefined };
+  }
   if (hash === "#/ambiente") return { page: "environment" };
   if (hash === "#/ambiente/agentes") return { page: "agents" };
   const lab = new RegExp(`^#/laboratorio(?:\\?(.*))?$`).exec(hash);
@@ -156,8 +172,21 @@ export function parseHash(hash: string): Route {
       motionId: uuid(params.get("movimento")),
     };
   }
-  if (hash === "#/para-aprovar") return { page: "inbox" };
-  if (hash === "#/personagens-novos") return { page: "candidates" };
+  const inbox = /^#\/para-aprovar(?:\?(.*))?$/.exec(hash);
+  if (inbox) {
+    const entityId = uuid(new URLSearchParams(inbox[1] ?? "").get("item"));
+    return entityId ? { page: "inbox", entityId } : { page: "inbox" };
+  }
+  const candidates = /^#\/personagens-novos(?:\?(.*))?$/.exec(hash);
+  if (candidates) {
+    const params = new URLSearchParams(candidates[1] ?? "");
+    const tab = params.get("aba");
+    return {
+      page: "candidates",
+      tab: CANDIDATE_TABS.find((known) => known === tab),
+      candidateId: uuid(params.get("candidato")),
+    };
+  }
   const publicationQueue = /^#\/publicacao(?:\?(.*))?$/.exec(hash);
   if (publicationQueue) return { page: "publication", projectId: uuid(new URLSearchParams(publicationQueue[1] ?? "").get("projeto")) };
   const novo = /^#\/novo(?:\?(.*))?$/.exec(hash);
@@ -176,6 +205,7 @@ export function parseHash(hash: string): Route {
 export const paths = {
   projects: "#/",
   series: "#/series",
+  seriesDetail: (name: string) => `#/series?${new URLSearchParams({ serie: name })}`,
   libraryProjects: "#/biblioteca",
   /** Biblioteca de vozes (todas as vozes, de todos os projetos). */
   voices: "#/vozes",
@@ -186,8 +216,13 @@ export const paths = {
   flow: "#/flow",
   /** Para aprovar: pendências agrupadas; decisões humanas individuais ou em lote conferido, pelas rotas existentes. */
   inbox: "#/para-aprovar",
+  /** Para aprovar filtrado: só o que espera decisão de um item da Biblioteca. */
+  inboxItem: (entityId: string) => `#/para-aprovar?item=${entityId}`,
   /** Personagens novos: candidatos do Colab e do Gemini; aprovados viram item da Biblioteca, base para o Flow. */
   candidates: "#/personagens-novos",
+  /** Um candidato: abre a aba da situação dele, a página em que está e a conferência. */
+  candidate: (id: string) => `#/personagens-novos?candidato=${id}`,
+  candidatesTab: (tab: CandidatesTab) => `#/personagens-novos?aba=${tab}`,
   publication: (id?: string) => `#/publicacao${id ? `?projeto=${id}` : ""}`,
   projectPublication: (id: string) => `#/projeto/${id}/publicacao`,
   /** Estúdio (revisar o vídeo); com o bloco, abre nele. */
@@ -225,7 +260,8 @@ export const paths = {
   libraryNew: (id: string, kind: EntityKindParam = "character") => `#/projeto/${id}/biblioteca/novo?tipo=${kind}`,
   prompts: (id: string, blockId?: string | null) => `#/projeto/${id}/prompts${blockId ? `/${blockId}` : ""}`,
   /** Módulo Influencer: lista, ficha (com o personagem), banco de movimentos e rascunhos de post. */
-  influencer: (id: string, entityId?: string | null) => `#/projeto/${id}/influencer${entityId ? `/${entityId}` : ""}`,
+  influencer: (id: string, entityId?: string | null, tab?: InfluencerTab) =>
+    `#/projeto/${id}/influencer${entityId ? `/${entityId}${tab ? `?aba=${tab}` : ""}` : ""}`,
   /** Área Influencers: lista de todos os projetos. */
   influencers: "#/influencers",
   /** Criar influencer (guiado); com o personagem, retoma a criação pelo mesmo endereço. */

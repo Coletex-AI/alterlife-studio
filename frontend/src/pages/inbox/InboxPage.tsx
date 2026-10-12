@@ -1,18 +1,19 @@
-import { CheckCheck, History, Inbox } from "lucide-react";
+import { CheckCheck, History, Inbox, Search, Wrench } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { api, errorMessage } from "../../api/client";
 import type { DecidedToday, PendingDecider, PendingItem } from "../../api/caixa";
 import { useConfirm, useToast } from "../../components/feedback";
 import { Button, Callout, EmptyState, Section, cx } from "../../components/ui";
-import { announcePendingTotal } from "../../lib/pendingCount";
+import { announcePendingCounts } from "../../lib/pendingCount";
+import { forgetInbox, leaveInbox, returnView } from "../../lib/returnToInbox";
 import { useResource } from "../../lib/useResource";
 import { NavLink, paths } from "../../navigation";
 import { AutonomyPanel } from "./AutonomyPanel";
 import { VideoReviewPanel } from "../production/VideoReviewPanel";
-import { groupPending, PendingGroup } from "./PendingGroup";
+import { EMPTY_VIEW, filterItems, groupPending, GROUPS_PER_PAGE, KINDS, kindOf, NO_PROJECT, type InboxView, type PendingKind } from "./grouping";
+import { PendingGroup } from "./PendingGroup";
 
-const DECIDERS: { id: PendingDecider | "todos"; label: string }[] = [
-  { id: "todos", label: "Todos" },
+const DECIDERS: { id: PendingDecider; label: string }[] = [
   { id: "pessoa", label: "Pessoa" },
   { id: "revisor", label: "Revisor" },
   { id: "pessoa_ou_agente", label: "Pessoa ou agente" },
@@ -35,7 +36,8 @@ function target(item: PendingItem): string {
     case "fila": return paths.queue(id);
     case "laboratorio": return paths.laboratory({ subview: "acervo" });
     case "biblioteca": return paths.library(id);
-    case "personagens": return paths.candidates;
+    // A chave do item é "personagens_novos:<id do candidato>": abre a conferência dele, não o topo da página.
+    case "personagens": return item.source === "personagens_novos" ? paths.candidate(item.key.slice(item.source.length + 1)) : paths.candidates;
   }
 }
 
@@ -44,23 +46,72 @@ function hourMinute(iso: string): string {
   return Number.isNaN(date.getTime()) ? iso : date.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
 }
 
-
-export function InboxPage() {
+/** `entityId`: só as pendências de um item da Biblioteca (link “2 imagens esperando você” do cartão do item). */
+export function InboxPage({ entityId }: { entityId?: string } = {}) {
   const resource = useResource(api.pendingDecisions, "pending-decisions");
   const notify = useToast();
   const confirm = useConfirm();
-  const [filter, setFilter] = useState<PendingDecider | "todos">("todos");
+  // Voltando de uma ficha ou item aberto daqui, a lista volta como estava (busca, filtros, página, grupos abertos).
+  const [view, setView] = useState<InboxView>(() => returnView() ?? EMPTY_VIEW);
+  const returning = useRef(view.open.at(-1) ?? null);
   const [busy, setBusy] = useState<string | null>(null);
   const deciding = useRef(false);
+  const list = useRef<HTMLDivElement>(null);
   const [failures, setFailures] = useState<Record<string, string>>({});
   const data = resource.data;
-  const items = data?.items.filter((item) => filter === "todos" || item.decider === filter) ?? [];
+  const scoped = entityId ? (data?.items.filter((item) => item.entity_id === entityId) ?? []) : (data?.items ?? []);
+  const itemProject = scoped.find((item) => item.project_id)?.project_id;
   const titles = new Map(data?.items.map((item) => [item.key, item.title]));
+  const filtered = filterItems(scoped, view);
+  const counts = new Map<PendingKind, number>();
+  for (const item of filtered) counts.set(kindOf(item), (counts.get(kindOf(item)) ?? 0) + 1);
+  const shown = view.kind === "todos" ? filtered : filtered.filter(item => kindOf(item) === view.kind);
+  const groups = groupPending(shown);
+  const pages = Math.max(1, Math.ceil(groups.length / GROUPS_PER_PAGE));
+  const page = Math.min(view.page, pages - 1);
+  const visible = groups.slice(page * GROUPS_PER_PAGE, (page + 1) * GROUPS_PER_PAGE);
+  const projects = new Map<string, string>();
+  for (const item of data?.items ?? []) if (item.project_id) projects.set(item.project_id, item.project_name ?? item.project_id);
+  const withoutProject = data?.items.some(item => !item.project_id) ?? false;
+  const filtering = view.search.trim() !== "" || view.project !== "" || view.kind !== "todos" || view.decider !== "todos";
+  const only = groups.length === 1 ? groups[0]!.key : null;
+  const change = (patch: Partial<InboxView>) => setView(current => ({ ...current, page: 0, ...patch }));
 
-  // O contador do topo mostra o total que esta página acabou de ler (inclusive depois de aprovar na linha).
+  useEffect(() => forgetInbox(), []);
+
+  // O contador acompanha os dois números desta leitura, inclusive depois de aprovar na linha.
   useEffect(() => {
-    if (data) announcePendingTotal(data.total);
+    if (data) announcePendingCounts(data);
   }, [data]);
+
+  // Um só grupo no resultado (ex.: a busca achou o Jonny): já abre, com as imagens grandes.
+  useEffect(() => {
+    if (only) setView(current => current.open.includes(only) ? current : { ...current, open: [...current.open, only] });
+  }, [only]);
+  // Vindo do cartão de um item da Biblioteca (?item=): os grupos daquele item já abrem.
+  const itemGroups = entityId ? groups.map(group => group.key).join("|") : "";
+  useEffect(() => {
+    if (!itemGroups) return;
+    const keys = itemGroups.split("|");
+    setView(current => keys.every(key => current.open.includes(key)) ? current : { ...current, open: [...new Set([...current.open, ...keys])] });
+  }, [itemGroups]);
+
+  // Ao voltar, leva a pessoa ao grupo em que ela estava.
+  useEffect(() => {
+    const key = returning.current;
+    if (!data || !key) return;
+    returning.current = null;
+    [...document.querySelectorAll<HTMLElement>("[data-group]")].find(element => element.dataset.group === key)?.scrollIntoView?.({ block: "start" });
+  }, [data]);
+
+  function toggle(key: string) {
+    setView(current => ({ ...current, open: current.open.includes(key) ? current.open.filter(k => k !== key) : [...current.open, key] }));
+  }
+
+  function goToPage(next: number) {
+    setView(current => ({ ...current, page: next }));
+    list.current?.scrollIntoView?.({ block: "start" });
+  }
 
   async function record(item: PendingItem, decision: "approved" | "rejected") {
     const action = item.action;
@@ -137,34 +188,85 @@ export function InboxPage() {
     const card = element.closest("[data-testid=inbox-item]");
     const button = card?.querySelector<HTMLButtonElement>(`button[aria-label^="${key === "a" ? "Aprovar" : "Recusar"} "]`);
     if (button && !button.disabled) { event.preventDefault(); button.click(); }
+  }} onClickCapture={event => {
+    // Saindo para uma ficha, item ou tela da decisão: o destino mostra “Voltar para Para aprovar”.
+    const href = (event.target as HTMLElement).closest("a")?.getAttribute("href");
+    if (href?.startsWith("#/") && href !== paths.inbox) leaveInbox(href, { ...view, page });
   }}>
     <header className="page-header">
       <div>
         <h1>Para aprovar</h1>
-        <p className="page-header__lead">O que está parado esperando uma decisão, em todos os projetos. Fichas, cadastros e imagens se aprovam aqui mesmo; o resto abre a tela da decisão.</p>
+        <p className="page-header__lead">{data ? `${data.total} ${data.total === 1 ? "decisão esperando" : "decisões esperando"}, em todos os projetos. Abra um grupo para ver as imagens grandes.` : "O que está parado esperando uma decisão, em todos os projetos."}</p>
       </div>
       <Button disabled={resource.loading || busy !== null} onClick={() => void resource.reload()}>Atualizar</Button>
     </header>
     {resource.error ? <Callout tone="error" title="Não foi possível ler a caixa." role="alert"><p>{errorMessage(resource.error)}</p></Callout> : null}
-    <EvaluationPicker />
-    <AutonomyPanel onChange={resource.reload} />
     {!data ? (resource.error ? null : <p role="status">Carregando…</p>) : <>
-      <div className="inbox-filters" role="group" aria-label="Quem decide">
-        {DECIDERS.map(({ id, label }) => {
-          const count = id === "todos" ? data.total : data.by_decider[id] ?? 0;
-          return <button key={id} type="button" className={cx("inbox-filter", filter === id && "is-active")} aria-pressed={filter === id} onClick={() => setFilter(id)}>
-            {label} <strong>{count}</strong>
-          </button>;
-        })}
+      {entityId && (
+        <Callout title={`Só as pendências de um item da Biblioteca (${scoped.length})`} role="status">
+          <p data-testid="inbox-item-filter">
+            <NavLink to={paths.inbox} className="btn btn--secondary btn--sm">Mostrar tudo o que espera decisão</NavLink>{" "}
+            {itemProject && <NavLink to={paths.libraryItem(itemProject, entityId, "imagens")} className="btn btn--ghost btn--sm">Voltar para o item na Biblioteca</NavLink>}
+          </p>
+        </Callout>
+      )}
+      <div className="inbox-toolbar" role="search" aria-label="Procurar em Para aprovar">
+        <label className="inbox-search">
+          <Search aria-hidden="true" size={16} strokeWidth={2} />
+          <span className="sr-only">Buscar por nome</span>
+          <input type="search" value={view.search} placeholder="Buscar por nome: personagem, projeto, episódio…" onChange={event => change({ search: event.target.value })} />
+        </label>
+        <label className="inbox-field">
+          <span>Projeto</span>
+          <select value={view.project} onChange={event => change({ project: event.target.value })}>
+            <option value="">Todos os projetos</option>
+            {[...projects].sort((a, b) => a[1].localeCompare(b[1], "pt-BR")).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+            {withoutProject && <option value={NO_PROJECT}>Sem projeto</option>}
+          </select>
+        </label>
+        <label className="inbox-field">
+          <span>Quem decide</span>
+          <select value={view.decider} onChange={event => change({ decider: event.target.value as InboxView["decider"] })}>
+            <option value="todos">Todos ({data.total})</option>
+            {DECIDERS.map(({ id, label }) => <option key={id} value={id}>{label} ({data.by_decider[id] ?? 0})</option>)}
+          </select>
+        </label>
+        {filtering && <Button size="sm" variant="ghost" onClick={() => setView(current => ({ ...EMPTY_VIEW, open: current.open }))}>Limpar filtros</Button>}
       </div>
-      <Section icon={Inbox} title={`Esperando decisão (${items.length})`} hint="Pessoa = Coletex (decisão humana). Na lista, foque um item com Tab: A aprova, R recusa com confirmação. Agente não aprova.">
-        {items.length === 0 ? (
-          <EmptyState icon={CheckCheck} title="Nada esperando decisão">{filter === "todos" ? "Nenhuma ficha, imagem, parada, vaga, troca, fila ou ficha do Laboratório pendente." : "Nada pendente para quem decide neste filtro."}</EmptyState>
-        ) : (
-          <div className="inbox-groups">{groupPending(items).map(group => <PendingGroup key={group[0]!.key} items={group} titles={titles} busy={busy !== null} failures={failures} decide={decide} approve={approveBatch} target={target} reload={resource.reload} />)}</div>
-        )}
-      </Section>
-      <Section icon={History} title={`Aprovado hoje (${data.decided_today.length})`} hint="Tudo o que foi aprovado, recusado ou retirado hoje, aqui ou em outra tela, do mais novo para o mais antigo.">
+      <div className="inbox-kinds" role="group" aria-label="Tipo">
+        <button type="button" className={cx("inbox-filter", view.kind === "todos" && "is-active")} aria-pressed={view.kind === "todos"} onClick={() => change({ kind: "todos" })}>
+          Todos <strong>{filtered.length}</strong>
+        </button>
+        {KINDS.map(({ id, label }) => <button key={id} type="button" className={cx("inbox-filter", `inbox-filter--${id}`, view.kind === id && "is-active")} aria-pressed={view.kind === id}
+          disabled={!counts.get(id) && view.kind !== id} onClick={() => change({ kind: view.kind === id ? "todos" : id })}>
+          {label} <strong>{counts.get(id) ?? 0}</strong>
+        </button>)}
+      </div>
+      <div ref={list} className="inbox-list">
+        {data.total === 0 ? (
+          <EmptyState icon={CheckCheck} title="Nada esperando decisão">Nenhuma ficha, imagem, parada, vaga, troca, fila ou ficha do Laboratório pendente.</EmptyState>
+        ) : groups.length === 0 ? (
+          <EmptyState icon={Inbox} title="Nada com estes filtros" actions={<Button size="sm" onClick={() => setView(current => ({ ...EMPTY_VIEW, open: current.open }))}>Limpar filtros</Button>}>
+            {view.search.trim() ? `Nenhuma decisão com “${view.search.trim()}” no nome, no projeto ou no episódio.` : "Troque o tipo, o projeto ou quem decide."}
+          </EmptyState>
+        ) : <>
+          <p className="inbox-summary" role="status">
+            {shown.length} {shown.length === 1 ? "decisão" : "decisões"} em {groups.length} {groups.length === 1 ? "grupo" : "grupos"}
+            {pages > 1 && ` · grupos ${page * GROUPS_PER_PAGE + 1}–${page * GROUPS_PER_PAGE + visible.length}`}
+            <span className="inbox-summary__hint"> · Foque um item com Tab: A aprova, R recusa com confirmação. Agente não aprova.</span>
+          </p>
+          <div className="inbox-groups">{visible.map(group => <PendingGroup key={group.key} group={group} open={view.open.includes(group.key)} onToggle={() => toggle(group.key)}
+            titles={titles} busy={busy !== null} failures={failures} decide={decide} approve={approveBatch} target={target} reload={resource.reload} />)}</div>
+          {pages > 1 && <nav className="inbox-pages" aria-label="Páginas de grupos">
+            <Button size="sm" disabled={page === 0} onClick={() => goToPage(page - 1)}>Anterior</Button>
+            <span>Página {page + 1} de {pages}</span>
+            <Button size="sm" disabled={page >= pages - 1} onClick={() => goToPage(page + 1)}>Próxima</Button>
+          </nav>}
+        </>}
+      </div>
+      <details className="card work-fold inbox-fold" data-testid="inbox-history">
+        <summary><History aria-hidden="true" size={16} strokeWidth={2} /> Histórico de hoje <span className="inbox-fold__count">{data.decided_today.length}</span></summary>
+        <p className="section__hint">Tudo o que foi aprovado, recusado ou retirado hoje, aqui ou em outra tela, do mais novo para o mais antigo.</p>
         {data.decided_today.length === 0 ? (
           <p className="inbox-today-empty">Nada decidido hoje.</p>
         ) : (
@@ -177,9 +279,14 @@ export function InboxPage() {
             </li>
           ))}</ol>
         )}
-      </Section>
-      {data.notes.length > 0 && <ul className="inbox-notes">{data.notes.map((note) => <li key={note}>{note}</li>)}</ul>}
+      </details>
     </>}
+    <details className="card work-fold inbox-fold" data-testid="inbox-agent-tools">
+      <summary><Wrench aria-hidden="true" size={16} strokeWidth={2} /> Ferramentas do agente <span className="muted">Pedir avaliação · Autonomia do agente</span></summary>
+      <EvaluationPicker />
+      <AutonomyPanel onChange={resource.reload} />
+    </details>
+    {data && data.notes.length > 0 && <ul className="inbox-notes">{data.notes.map((note) => <li key={note}>{note}</li>)}</ul>}
   </div>;
 }
 

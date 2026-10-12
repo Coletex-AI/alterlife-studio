@@ -7,7 +7,6 @@ import { App } from "../src/App";
 import { paths } from "../src/navigation";
 import { Environment } from "../src/pages/Environment";
 import { NewProject } from "../src/pages/NewProject";
-import { Projects } from "../src/pages/Projects";
 import { Workbench } from "../src/pages/Workbench";
 import { diagnostics, media, workspace } from "./fixtures";
 import { answerDialog, renderApp } from "./render";
@@ -220,21 +219,6 @@ describe("estados do estúdio", () => {
   });
 });
 
-describe("tela de projetos", () => {
-
-  it("cada projeto mostra capa, progresso e o próximo passo", async () => {
-    const onOpen = vi.fn();
-    vi.spyOn(api, "listProjects").mockResolvedValue([workspace().project]);
-    vi.spyOn(api, "listPackages").mockResolvedValue([pilotPackage()]);
-    renderApp(<Projects onOpen={onOpen} />);
-    const card = await screen.findByTestId("project-card");
-    expect(within(card).getByRole("heading", { name: "Projeto de teste" })).toBeInTheDocument();
-    expect(within(card).getByRole("img", { name: "0 de 3 blocos aprovados" })).toBeInTheDocument();
-    expect(within(card).getByRole("img", { name: "0 de 4 falas aprovadas" })).toBeInTheDocument();
-    await userEvent.setup().click(within(card).getByRole("link", { name: "Abrir estúdio" }));
-    expect(window.location.hash).toBe(`#/projeto/${PROJECT}`);
-  });
-});
 
 describe("assistente de novo projeto", () => {
   it("importa o pacote em etapas: origem, modo, confirmação e pronto", async () => {

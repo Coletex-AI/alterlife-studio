@@ -2,8 +2,8 @@
 // Biblioteca. A aparência NÃO é copiada: a ficha aponta a aparência (variante), a imagem-mestra e as vistas
 // aprovadas da Biblioteca, e o servidor guarda a revisão/estado de cada uma. Gravar cria uma revisão em rascunho;
 // aprovar exige as fontes iguais e aprovadas e os campos essenciais. Nada é gerado nem enviado.
-import { ArrowLeft, ExternalLink, TriangleAlert, UserRoundCheck } from "lucide-react";
-import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
+import { CircleCheck, ExternalLink, TriangleAlert, UserRoundCheck } from "lucide-react";
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { api, ApiError, errorMessage, urls } from "../../api/client";
 import type {
   InfluencerFields,
@@ -71,7 +71,8 @@ const EMPTY: InfluencerFields = {
 const EMPTY_LOOK: InfluencerLook = { variant_id: null, master_reference_id: null, views: [] };
 const VIEW_CHOICES: InfluencerViewKind[] = ["frente", "tres_quartos", "perfil", "corpo_inteiro", "outra"];
 
-export function InfluencerProfile({ projectId, entityId }: { projectId: string; entityId: string }) {
+/** `onView`: a página acompanha a ficha lida/gravada (o cabeçalho mostra o status sem pedir de novo ao servidor). */
+export function InfluencerProfile({ projectId, entityId, onView }: { projectId: string; entityId: string; onView?: (view: InfluencerProfileView) => void }) {
   const notify = useToast();
   const titleId = useId();
   const [view, setView] = useState<InfluencerProfileView | null>(null);
@@ -107,6 +108,11 @@ export function InfluencerProfile({ projectId, entityId }: { projectId: string; 
   useEffect(() => {
     void load();
   }, [load]);
+  const reportView = useRef(onView);
+  reportView.current = onView;
+  useEffect(() => {
+    if (view) reportView.current?.(view);
+  }, [view]);
 
   const draftFields: InfluencerFields = { ...fields, catchphrases: lines.map((l) => l.trim()).filter(Boolean) };
   // Mesma ordem de chaves (o rascunho parte da revisão lida): a comparação por JSON basta.
@@ -181,11 +187,8 @@ export function InfluencerProfile({ projectId, entityId }: { projectId: string; 
   return (
     <section className="card influencer-profile" aria-labelledby={titleId} data-testid="influencer-profile">
       <header className="influencer-profile__head">
-        <NavLink to={paths.influencer(projectId)} className="btn btn--ghost btn--sm">
-          <ArrowLeft aria-hidden="true" size={14} /> Influencers
-        </NavLink>
         <h2 id={titleId}>
-          <UserRoundCheck aria-hidden="true" size={18} /> {view.entity_name}
+          <UserRoundCheck aria-hidden="true" size={18} /> Ficha de {view.entity_name}
         </h2>
         <ProfileBadge view={view} />
         <NavLink to={paths.libraryImage(projectId, entityId, look.master_reference_id)} className="btn btn--secondary btn--sm">
@@ -213,6 +216,13 @@ export function InfluencerProfile({ projectId, entityId }: { projectId: string; 
         </div>
       )}
 
+      {current?.status === "approved" && (
+        <p className="influencer-approved" data-testid="influencer-profile-approved">
+          <CircleCheck aria-hidden="true" size={16} /> Revisão {current.revision} aprovada
+          {current.decided_by ? ` por ${who(current.decided_by, current.decided_kind)}` : ""}
+          {current.decided_at ? ` em ${formatDateTime(current.decided_at)}` : ""}. Os posts e vídeos novos usam esta revisão.
+        </p>
+      )}
       {current?.status === "draft" && (
         <div className="ws-inset influencer-decide" data-testid="influencer-profile-decide">
           <p className="ws-meta-note">
