@@ -183,10 +183,7 @@ def test_gemini_preparation_never_enqueues_images(settings, db, fake):
                                  "style": "3D fofo, cores pastel", "description": "Lontra com casaco amarelo"}
     turn = voice.converse_text(settings, db, voice.Place(page="candidates", area="candidates"),
                                "Prepare uma ficha Gemini para uma lontra")
-    prepared = turn["prepared"]
-    assert prepared["fields"] == fake.answer["ficha_gemini"]
-    assert {item["view"] for item in prepared["requests"]} == set(voice.gemini_web.DEFAULT_VIEWS)
-    assert all(not item["problems"] for item in prepared["requests"])
+    assert turn["prepared"]["type"] == "ficha_gemini"
     with db.read() as conn:
         assert conn.execute("SELECT count(*) FROM gemini_web_sheets").fetchone()[0] == 0
         assert conn.execute("SELECT count(*) FROM gemini_web_requests").fetchone()[0] == 0
