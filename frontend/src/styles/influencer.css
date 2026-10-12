@@ -817,3 +817,294 @@
 .ref-more[open] > summary {
   margin-bottom: var(--space-3);
 }
+
+/* ------------------------------------------------------------ UX-S3/S4: lista de vídeos, painel e ficha com abas */
+.video-list {
+  display: grid;
+  gap: var(--space-3);
+}
+.video-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.video-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px 6px 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  color: var(--text-muted);
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+.video-tag:hover {
+  color: var(--text);
+}
+.video-tag.is-active {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--text);
+}
+.video-tag__count {
+  min-width: 24px;
+  padding: 0 7px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-3);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  line-height: 22px;
+  text-align: center;
+}
+.video-tag.is-active .video-tag__count {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.video-tag--alert .video-tag__count {
+  background: var(--rejected-soft);
+  color: var(--rejected);
+}
+.video-tags__refresh {
+  margin-left: auto;
+}
+.video-rows {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+.video-row {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 10px var(--space-3);
+  background: var(--surface-1);
+}
+.video-row + .video-row {
+  border-top: 1px solid var(--border);
+}
+.video-row__thumb {
+  width: 40px;
+  aspect-ratio: 9 / 16;
+  border-radius: var(--radius-sm);
+  background: var(--surface-3);
+  object-fit: cover;
+}
+.video-row__text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.video-row__text strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.video-row__meta {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+.video-list__empty {
+  margin: 0;
+  padding: var(--space-3) 0;
+  color: var(--text-muted);
+}
+.dialog.video-panel {
+  width: min(1240px, calc(100vw - 48px));
+  max-height: calc(100vh - 48px);
+}
+.video-panel__body {
+  display: grid;
+  gap: var(--space-3);
+  padding: 18px 22px 20px;
+}
+.video-panel__head {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.video-panel__title {
+  margin: 0;
+  font-size: var(--text-lg);
+}
+.video-panel__problem {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+}
+.video-panel .influencer-post-card {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.video-panel .influencer-post-card video {
+  height: min(560px, calc(100vh - 430px));
+}
+.swap-review__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.swap-review__status {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+.inf-people {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 460px), 1fr));
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.inf-person {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--draft);
+  border-radius: var(--radius-sm);
+  background: var(--surface-1);
+}
+.inf-person--ready {
+  border-left-color: var(--approved);
+}
+.inf-person__image {
+  width: 48px;
+  height: 64px;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+}
+.inf-person__image > .image-preview,
+.inf-person__image img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.inf-person__text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.inf-person__meta {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+.inf-sheet {
+  display: grid;
+  gap: var(--space-4);
+}
+.inf-sheet__head {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-4);
+}
+.inf-sheet__photo {
+  width: 96px;
+  height: 128px;
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  background: var(--surface-3);
+}
+.inf-sheet__photo > .image-preview,
+.inf-sheet__photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.inf-sheet__who {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.inf-sheet__who h1 {
+  margin: 0;
+}
+.inf-sheet__meta {
+  margin: 0;
+  color: var(--text-muted);
+}
+.inf-sheet__status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+}
+.inf-sheet__status .ws-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  font-size: var(--text-sm);
+  font-weight: 700;
+}
+.inf-todo {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.inf-todo > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: 10px var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-1);
+}
+.inf-facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 6px var(--space-4);
+  margin: 0;
+}
+.inf-facts dt {
+  color: var(--text-muted);
+  font-weight: 650;
+}
+.inf-facts dd {
+  margin: 0;
+}
+.influencer-approved {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 10px var(--space-3);
+  border: 1px solid var(--approved-border);
+  border-radius: var(--radius-sm);
+  background: var(--approved-soft);
+  color: var(--text);
+}
+.influencer-approved svg {
+  color: var(--approved);
+}
+.inf-sheet__panel {
+  display: grid;
+  gap: var(--space-4);
+}
+.inf-sheet__panel[hidden] {
+  display: none;
+}

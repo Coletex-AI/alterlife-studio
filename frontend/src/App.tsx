@@ -168,11 +168,11 @@ function Shell() {
           </span>
         </NavLink>
         <nav className="topnav" aria-label="Principal">
-          <NavLink to={paths.projects} className="topnav__link" current={route.page === "projects" || route.page === "project"}>
+          <NavLink to={paths.projects} className="topnav__link" current={route.page === "projects" || (route.page === "project" && route.area !== "influencer")}>
             <FolderOpen aria-hidden="true" size={16} strokeWidth={2} />
             Séries
           </NavLink>
-          <NavLink to={paths.influencers} className="topnav__link" current={route.page === "influencers"}>
+          <NavLink to={paths.influencers} className="topnav__link" current={route.page === "influencers" || (route.page === "project" && route.area === "influencer")}>
             <UserRound aria-hidden="true" size={16} strokeWidth={2} />
             Influencers
           </NavLink>
@@ -262,7 +262,7 @@ function Shell() {
               itemCodes={route.itemCodes}
             />
           ) : route.area === "influencer" ? (
-            <InfluencerPage key={route.projectId} projectId={route.projectId} entityId={route.entityId} />
+            <InfluencerPage key={route.projectId} projectId={route.projectId} entityId={route.entityId} tab={route.tab} />
           ) : route.area === "prompts" ? (
             <PromptsPage key={route.projectId} projectId={route.projectId} blockId={route.blockId} />
           ) : route.area === "publicacao" ? (

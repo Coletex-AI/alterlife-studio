@@ -9,6 +9,9 @@ export type ProjectArea = "estudio" | "esteira" | "roteiro" | "cena" | "historia
 export type EntityKindParam = "character" | "setting" | "prop";
 export const LIBRARY_STEPS = ["quem", "aparencia", "imagens", "cenas", "conferir"] as const;
 export type LibraryStep = (typeof LIBRARY_STEPS)[number];
+/** Abas da ficha do influencer (UX-S4): `?aba=` no endereço da ficha; sem ela, a Visão geral. */
+export const INFLUENCER_TABS = ["geral", "videos", "ficha", "posts", "mais"] as const;
+export type InfluencerTab = (typeof INFLUENCER_TABS)[number];
 
 export type Route =
   | { page: "projects" }
@@ -46,6 +49,8 @@ export type Route =
       /** Fila do Flow: pacote de imagens e itens já escolhidos (“Gerar no Flow”). */
       packId?: string;
       itemCodes?: string[];
+      /** Ficha do influencer: aba aberta. */
+      tab?: InfluencerTab;
     }
   | {
       page: "laboratory";
@@ -126,8 +131,12 @@ export function parseHash(hash: string): Route {
   if (scene?.[1]) return { page: "project", projectId: scene[1], area: "cena", blockId: scene[2] };
   const prompts = new RegExp(`^#/projeto/(${UUID})/prompts(?:/(${UUID}))?$`).exec(hash);
   if (prompts?.[1]) return { page: "project", projectId: prompts[1], area: "prompts", blockId: prompts[2] };
-  const influencer = new RegExp(`^#/projeto/(${UUID})/influencer(?:/(${UUID}))?$`).exec(hash);
-  if (influencer?.[1]) return { page: "project", projectId: influencer[1], area: "influencer", entityId: influencer[2] };
+  const influencer = new RegExp(`^#/projeto/(${UUID})/influencer(?:/(${UUID}))?(?:\\?(.*))?$`).exec(hash);
+  if (influencer?.[1]) {
+    const tab = new URLSearchParams(influencer[3] ?? "").get("aba");
+    return { page: "project", projectId: influencer[1], area: "influencer", entityId: influencer[2],
+      tab: influencer[2] && (INFLUENCER_TABS as readonly string[]).includes(tab ?? "") ? (tab as InfluencerTab) : undefined };
+  }
   if (hash === "#/ambiente") return { page: "environment" };
   if (hash === "#/ambiente/agentes") return { page: "agents" };
   const lab = new RegExp(`^#/laboratorio(?:\\?(.*))?$`).exec(hash);
@@ -225,7 +234,8 @@ export const paths = {
   libraryNew: (id: string, kind: EntityKindParam = "character") => `#/projeto/${id}/biblioteca/novo?tipo=${kind}`,
   prompts: (id: string, blockId?: string | null) => `#/projeto/${id}/prompts${blockId ? `/${blockId}` : ""}`,
   /** Módulo Influencer: lista, ficha (com o personagem), banco de movimentos e rascunhos de post. */
-  influencer: (id: string, entityId?: string | null) => `#/projeto/${id}/influencer${entityId ? `/${entityId}` : ""}`,
+  influencer: (id: string, entityId?: string | null, tab?: InfluencerTab) =>
+    `#/projeto/${id}/influencer${entityId ? `/${entityId}${tab ? `?aba=${tab}` : ""}` : ""}`,
   /** Área Influencers: lista de todos os projetos. */
   influencers: "#/influencers",
   /** Criar influencer (guiado); com o personagem, retoma a criação pelo mesmo endereço. */

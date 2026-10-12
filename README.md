@@ -39,6 +39,13 @@ visual, em [`docs/design/direcao-visual.md`](docs/design/direcao-visual.md).
   subir imagens novamente mantém o contrato `allow_copy`, sem pedir outra geração.
 - Estados vazios de Influencer, Publicação e Laboratório oferecem uma ação para começar ou resolver
   o que falta, sem gravar só por abrir a tela.
+- **Influencers** abre na lista de vídeos com etiquetas e contagem (Para conferir · Precisa confirmar envio ·
+  Em andamento · Com problema · Aprovados · Movimentos para novos vídeos). Cada linha tem um botão; “Conferir”
+  abre um painel com resultado × original e Aprovar/Refazer, sem pedir gasto; confirmar o envio é outra etiqueta.
+- A **ficha do influencer** mostra foto, nome, status da ficha (“rev. N · aprovada” ou “rascunho” com Aprovar) e
+  “Novo vídeo com …”, em abas: Visão geral · Vídeos · Ficha e referências · Posts · Mais (Roteiro, Cenas, Montagem
+  e trocas avançadas). `?aba=videos|ficha|posts|mais` abre a aba; os atalhos “mostrar onde” abrem a aba e a
+  etiqueta do item antes de destacá-lo.
 
 
 ## O que a etapa 1 faz
