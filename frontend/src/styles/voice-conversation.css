@@ -12,6 +12,9 @@
 .voice-hold.is-recording { background: var(--danger); }
 .voice-panel small { color: var(--text-muted); }
 .voice-panel__notice { color: var(--text-muted); font-size: 13px; }
+.voice-panel__text { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+.voice-panel__text label { grid-column: 1 / -1; }
+.voice-panel__text input { min-width: 0; }
 @media (min-width: 721px) {
   .studio-top-tools { display: flex; position: sticky; top: 0; z-index: 60; background: var(--surface-1); border-bottom: 1px solid var(--border); }
   .studio-top-tools .go-to { flex: 1; position: relative; border-bottom: 0; }
