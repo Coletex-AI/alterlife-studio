@@ -65,9 +65,12 @@ export function hasFinalVideo(post?: PublicationView): boolean {
 
 export function seriesCover(group: ProjectGroup, posts: Map<string, PublicationView>): ProjectSummary | undefined {
   const covered = group.projects.filter(project => project.cover_frame_id);
-  const finals = covered.filter(project => hasFinalVideo(posts.get(project.id)));
-  return (finals.length ? finals : covered).reduce<ProjectSummary | undefined>((latest, project) =>
-    !latest || project.updated_at > latest.updated_at ? project : latest, undefined);
+  const finals = group.projects.filter(project => hasFinalVideo(posts.get(project.id)));
+  return (finals.length ? finals : covered).reduce<ProjectSummary | undefined>((latest, project) => {
+    const timestamp = finals.length ? posts.get(project.id)!.updated_at : project.updated_at;
+    const previous = latest && (finals.length ? posts.get(latest.id)!.updated_at : latest.updated_at);
+    return !previous || timestamp > previous ? project : latest;
+  }, undefined);
 }
 
 export function episodeProgress(project: ProjectSummary, post?: PublicationView) {

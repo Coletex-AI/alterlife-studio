@@ -232,6 +232,7 @@ describe("biblioteca: percurso de um item", () => {
     const decide = vi.spyOn(api, "decide");
     renderApp(<LibraryPage projectId={PROJECT} entityId={ENTITY} step="quem" />);
     const name = await screen.findByRole("textbox", { name: "Nome" });
+    await waitFor(() => expect(name).toHaveValue("Rosinha"));
     await user.clear(name);
     await user.type(name, "Rosa");
     await user.click(screen.getByRole("button", { name: "Salvar e continuar" }));

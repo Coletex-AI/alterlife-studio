@@ -174,23 +174,59 @@ function Welcome({ packages }: { packages: PackageView[] }) {
   </section>;
 }
 
-function Cover({ project }: { project?: ProjectSummary }) {
+function Cover({ project, post }: { project?: ProjectSummary; post?: PublicationView }) {
   const [failed, setFailed] = useState(false);
   useEffect(() => setFailed(false), [project?.cover_frame_id]);
   return <div className="series-cover" aria-hidden="true">
     {project?.cover_frame_id && !failed
       ? <img src={urls.asset(project.cover_frame_id)} alt="" loading="lazy" onError={() => setFailed(true)} />
-      : <><Film size={28} strokeWidth={1.5} /><span>Sem capa</span></>}
+      : project && post && hasFinalVideo(post)
+        ? <FinalCover key={`${project.id}:${post.revision}:${post.file?.path}`} projectId={project.id} post={post} />
+        : <><Film size={28} strokeWidth={1.5} /><span>Sem capa</span></>}
   </div>;
+}
+
+function FinalCover({ projectId, post }: { projectId: string; post: PublicationView }) {
+  const [failed, setFailed] = useState(false);
+  const [ready, setReady] = useState(false);
+  const file = post.file!;
+  const source = useResource(async () => {
+    const name = file.path.split(/[\\/]/).at(-1);
+    if (file.kind === "edicao_pro") {
+      const editing = await api.editing(projectId);
+      const render = editing.renders.find(item => item.file_ok && item.file_name === name && (!file.sha256 || item.sha256 === file.sha256));
+      if (render) return urls.editRenderFile(render.id, "video");
+    } else {
+      const timeline = await api.getTimeline(projectId);
+      const output = timeline.outputs.find(item => (item.kind === "final_mp4" || item.kind === "segment_final_mp4") && item.file_name === name && (!file.sha256 || item.sha256 === file.sha256));
+      if (output) return urls.assemblyOutput(output.id);
+    }
+    // Finais importados prontos têm uma URL própria; nenhum caminho local vai para o navegador.
+    return post.status === "pronto_para_postar"
+      ? `/api/projects/${encodeURIComponent(projectId)}/publicacao/arquivo?expected_revision=${post.revision}`
+      : null;
+  }, `${projectId}:cover:${post.revision}`);
+  if (failed || source.error || (!source.loading && !source.data)) return <><Film size={28} strokeWidth={1.5} /><span>Sem capa</span></>;
+  return <>
+    {!ready && <span>Carregando capa…</span>}
+    {source.data && <video src={source.data} preload="metadata" muted playsInline tabIndex={-1} disablePictureInPicture
+      style={{ visibility: ready ? "visible" : "hidden" }}
+      onLoadedMetadata={event => {
+        const video = event.currentTarget;
+        video.currentTime = Math.min(Math.max(0.001, post.draft.cover_seconds), Math.max(0.001, video.duration - 0.05));
+      }}
+      onSeeked={() => setReady(true)} onError={() => setFailed(true)} />}
+  </>;
 }
 
 function SeriesCard({ group, posts, publicationKnown }: { group: ProjectGroup; posts: Map<string, PublicationView>; publicationKnown: boolean }) {
   const latest = group.projects.at(-1)!;
   const latestPost = posts.get(latest.id);
   const number = latestPost?.draft.episode ?? /^.+?\s+—\s+Ep\.\s*(\d+)\b/i.exec(latest.name)?.[1];
+  const cover = seriesCover(group, posts);
   return <li data-testid="series-card">
     <NavLink to={paths.seriesDetail(group.name)} className="series-card">
-      <Cover project={seriesCover(group, posts)} />
+      <Cover project={cover} post={cover && posts.get(cover.id)} />
       <div className="series-card__body">
         <h2>{group.name}</h2>
         <p>{group.projects.length} episódios · {publicationKnown ? `${group.projects.filter(project => hasFinalVideo(posts.get(project.id))).length} com vídeo` : "vídeos não conferidos"}</p>
@@ -218,7 +254,7 @@ function ProjectCard({ project, running, post, onArchive, onRestore }: {
   const authored = isAuthoredProject(project);
   return <li className="episode-card" data-testid="project-card">
     <NavLink to={authored ? paths.script(project.id) : paths.project(project.id)} className="episode-card__open">
-      <Cover project={project} />
+      <Cover project={project} post={post} />
       <h3>{project.name}</h3>
       <span className={`episode-status episode-status--${step.status}`}>{step.status}</span>
       <span className="episode-card__destination"><Clapperboard aria-hidden="true" size={16} />{authored ? "Abrir episódio" : "Abrir estúdio"}</span>

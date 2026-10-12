@@ -6,6 +6,7 @@ import type { ProjectSummary, PublicationQueue, PublicationView } from "../src/a
 import { ProjectCrumbs, ProjectNav } from "../src/components/ProjectNav";
 import { Projects } from "../src/pages/Projects";
 import { parseHash, paths } from "../src/navigation";
+import { seriesCover } from "../src/lib/projectSeries";
 import { workspace } from "./fixtures";
 import { renderApp } from "./render";
 
@@ -34,6 +35,19 @@ beforeEach(() => {
 });
 
 describe("séries com capas", () => {
+  it("um final sem cover_frame_id continua sendo a capa; sem final usa o quadro mais recente", () => {
+    const old = project(1, "Família — Ep. 1", { cover_frame_id: "old", updated_at: "2026-10-01T12:00:00Z" });
+    const final = project(2, "Família — Ep. 2", { cover_frame_id: null });
+    const source = project(3, "Família — Ep. 3", { cover_frame_id: "source", updated_at: "2026-10-03T12:00:00Z", has_media: true });
+    const publication = post(final, "Família", 2);
+    publication.file = { path: "final.mp4", kind: "final", sha256: "final", available: true, duration_seconds: 10 };
+    const group = { name: "Família", projects: [old, final, source] };
+    expect(seriesCover(group, new Map([[final.id, publication]]))?.id).toBe(final.id);
+    publication.file.available = false;
+    expect(seriesCover(group, new Map([[final.id, publication]]))?.id).toBe(source.id);
+    expect(seriesCover({ ...group, projects: [final] }, new Map())).toBeUndefined();
+  });
+
   it("a Publicação prevalece sobre o nome; um cartão abre episódios em ordem numérica sem duplicar", async () => {
     const named = project(1, "Herança — Ep. 10 — Segredo");
     const early = project(2, "Herança — Ep. 2 — Volta");
@@ -73,19 +87,21 @@ describe("séries com capas", () => {
 
   it("não confunde vídeo de origem com final; capa do final mais recente e estados levam ao próximo passo", async () => {
     const projects = [
-      project(1, "Família — Ep. 1", { cover_frame_id: "old-cover", updated_at: "2026-10-01T12:00:00Z" }),
+      project(1, "Família — Ep. 1", { cover_frame_id: "old-cover", updated_at: "2026-10-10T12:00:00Z" }),
       project(2, "Família — Ep. 2", { cover_frame_id: "final-cover", updated_at: "2026-10-02T12:00:00Z" }),
       project(3, "Família — Ep. 3", { cover_frame_id: "source-cover", updated_at: "2026-10-03T12:00:00Z", has_media: true }),
       project(4, "Família — Ep. 4", { origin_kind: "autoral", has_media: false, block_count: 2 }),
       project(5, "Família — Ep. 5", { origin_kind: "vazio", has_media: false, block_count: 0 }),
     ];
     const posts = projects.map((project, index) => post(project, "Família", index + 1));
-    posts[0].status = "postado";
-    posts[1].status = "pronto_para_postar";
-    posts[0].file = posts[1].file = { path: "final.mp4", kind: "final", sha256: "final", available: true, duration_seconds: 10 };
-    posts[2].file = { ...posts[1].file, available: false };
+    // Editar um episódio antigo não o torna o final mais recente.
+    posts[0]!.updated_at = "2026-10-01T12:00:00Z";
+    posts[0]!.status = "postado";
+    posts[1]!.status = "pronto_para_postar";
+    posts[0]!.file = posts[1]!.file = { path: "final.mp4", kind: "final", sha256: "final", available: true, duration_seconds: 10 };
+    posts[2]!.file = { ...posts[1]!.file, available: false };
     vi.spyOn(api, "listProjects").mockResolvedValue(projects);
-    vi.mocked(api.publicationQueue).mockResolvedValue({ ...queue, series: [{ series: "Família", next_project_id: projects[1].id, episodes: posts }] });
+    vi.mocked(api.publicationQueue).mockResolvedValue({ ...queue, series: [{ series: "Família", next_project_id: projects[1]!.id, episodes: posts }] });
     renderApp(<Projects onOpen={vi.fn()} />);
     const card = await screen.findByTestId("series-card");
     await waitFor(() => expect(card).toHaveTextContent("5 episódios · 2 com vídeo"));
@@ -93,9 +109,9 @@ describe("séries com capas", () => {
     await userEvent.setup().click(within(card).getByRole("link"));
     const cards = await screen.findAllByTestId("project-card");
     expect(cards.map(card => card.querySelector(".episode-status")?.textContent)).toEqual(["postado", "pronto", "roteiro", "cenas", "roteiro"]);
-    expect(within(cards[0]).getByRole("link", { name: /Próximo passo/ })).toHaveAttribute("href", paths.projectPublication(projects[0].id));
-    expect(within(cards[1]).getByRole("link", { name: /Postar o episódio/ })).toHaveAttribute("href", paths.projectPublication(projects[1].id));
-    expect(within(cards[4]).getByRole("link", { name: /Escrever o roteiro/ })).toHaveAttribute("href", paths.script(projects[4].id));
+    expect(within(cards[0]!).getByRole("link", { name: /Próximo passo/ })).toHaveAttribute("href", paths.projectPublication(projects[0]!.id));
+    expect(within(cards[1]!).getByRole("link", { name: /Postar o episódio/ })).toHaveAttribute("href", paths.projectPublication(projects[1]!.id));
+    expect(within(cards[4]!).getByRole("link", { name: /Escrever o roteiro/ })).toHaveAttribute("href", paths.script(projects[4]!.id));
   });
 
   it("Influencer fica fora; pilotos comuns ficam avulsos; Arquivo restaura e rearquiva sem apagar, persistindo por navegador", async () => {

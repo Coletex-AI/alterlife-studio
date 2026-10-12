@@ -354,6 +354,7 @@ a.flow-status:hover {
   border-color: var(--border-strong);
 }
 .series-cover {
+  position: relative;
   display: grid;
   place-content: center;
   justify-items: center;
@@ -365,10 +366,13 @@ a.flow-status:hover {
   color: var(--text-subtle);
   font-size: var(--text-sm);
 }
-.series-cover img {
+.series-cover img,
+.series-cover video {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
 }
 .series-card__body {
   display: grid;
