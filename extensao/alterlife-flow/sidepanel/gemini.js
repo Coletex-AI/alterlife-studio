@@ -1,8 +1,9 @@
 /**
  * Gemini Imagens (X01), lado do painel: um pedido da fila do estúdio por vez, na aba do gemini.google.com.
  *
- * 1. abre conversa nova na conta da vez (gemini.google.com/u/N/app) na aba do Gemini (cria uma, sem trazer à frente);
- * 2. manda o pedido ao content script (gemini.js): anexa a referência, cola o prompt, envia e espera a imagem;
+ * 1. retoma a URL guardada na ficha (inclusive em outra aba/retomada do painel); contexto novo só para outro
+ *    personagem, falha ou renovação após 12 imagens, decidida pela fila;
+ * 2. manda uma mensagem ao content script: referência só na frente ou recuperação, prompt conferido e envio;
  * 3. baixa a imagem (blob da página ou googleusercontent pelo service worker, tamanho cheio primeiro) e devolve os
  *    bytes ao estúdio com SHA-256, conta, tempo e como baixou; o estúdio confere hash e dimensões.
  * Limite de uso: avisa o estúdio (o pedido volta sem gastar tentativa), marca a conta e passa à próxima da ordem
@@ -12,8 +13,9 @@
   const U = typeof module !== "undefined" && module.exports ? require("./util.js") : root.ALUtil;
 
   function criarGemini({ chamar, registrar, contas, versao, espera, storage, tabs, runtime }) {
-    const memoria = { conta: null, esgotadas: {}, abaId: null };
+    const memoria = { conta: null, esgotadas: {}, abaId: null, recusas: {} };
     let ativo = null;
+    let recusaPendente = null;
     let passosPendentes = Promise.resolve();
     const vistos = new Set();
     function registrarPasso(p) {
@@ -38,7 +40,7 @@
       const { contasGemini } = await storage.get(["contasGemini"]);
       Object.assign(memoria, contasGemini || {});
     }
-    const salvar = () => storage.set({ contasGemini: { conta: memoria.conta, esgotadas: memoria.esgotadas, abaId: memoria.abaId } });
+    const salvar = () => storage.set({ contasGemini: { conta: memoria.conta, esgotadas: memoria.esgotadas, abaId: memoria.abaId, recusas: memoria.recusas } });
 
     function contaDaVez() {
       const ordem = contas.ordem.length ? contas.ordem : [0];
@@ -56,18 +58,21 @@
       return null;
     }
 
-    /** Aba do Gemini já aberta (a última usada, se existir) ou uma nova em segundo plano, já na conversa nova. */
-    async function abrirConversa(conta) {
-      const url = U.enderecoGemini(conta);
+    /** Retoma a conversa da ficha sem navegar de novo quando já está aberta. Nunca traz a aba à frente. */
+    async function abrirConversa(conta, conversaUrl) {
+      const url = conversaUrl || U.enderecoGemini(conta);
       const abertas = await tabs.query({ url: U.ENDERECOS_GEMINI });
-      let aba = abertas.find((a) => a.id === memoria.abaId) || abertas[0];
-      if (aba) await tabs.update(aba.id, { url });
-      else aba = await tabs.create({ url, active: false });
+      let aba = abertas.find((a) => conversaUrl && U.conversaDoGemini(a.url) === conversaUrl) ||
+        abertas.find((a) => a.id === memoria.abaId) || abertas[0];
+      if (aba) {
+        if (!conversaUrl || U.conversaDoGemini(aba.url) !== conversaUrl) await tabs.update(aba.id, { url });
+      } else aba = await tabs.create({ url, active: false });
       memoria.abaId = aba.id;
       await salvar();
       const pronta = await esperarAba(aba.id, (a) => a.status === "complete" && U.contaDoGemini(a.url) !== null, 45000);
       if (!pronta) return { erro: "a aba do Gemini não abriu em 45 s" };
       if (U.contaDoGemini(pronta.url) !== conta) return { erro: `a conta ${conta} não está logada neste navegador`, conta_ausente: true };
+      if (conversaUrl && U.conversaDoGemini(pronta.url) !== conversaUrl) return { erro: "a conversa guardada não abriu" };
       for (let i = 0; i < 40; i++) {
         const ping = await tabs.sendMessage(pronta.id, { type: "AL_GEMINI_PING" }).catch(() => null);
         if (ping && ping.ok && ping.campo) return { aba: pronta };
@@ -102,12 +107,19 @@
 
     /** Executa UM pedido. Sempre termina com resultado ou falha avisada ao estúdio (o pedido não fica preso). */
     async function executarPedido(task) {
-      const conta = contaDaVez();
+      const conta = task.conversation_url !== null && task.conversation_url !== undefined
+        ? U.contaDoGemini(task.conversation_url) : contaDaVez();
       const rotulo = `${task.name} · ${task.label} (tentativa ${task.attempt}, conta ${conta})`;
       registrar(`Gemini: ${rotulo}…`);
       const inicio = Date.now();
-      registrarPasso({ t: new Date().toISOString(), passo: "abrindo conversa nova", detalhe: rotulo });
-      const conversa = await abrirConversa(conta);
+      registrarPasso({ t: new Date().toISOString(), passo: task.conversation_url ? "retomando conversa do personagem" : "abrindo conversa nova", detalhe: rotulo });
+      let conversa = await abrirConversa(conta, task.conversation_url);
+      let recuperar = false;
+      if (conversa.erro && task.conversation_url && !conversa.conta_ausente) {
+        registrarPasso({ t: new Date().toISOString(), passo: "conversa falhou; recuperando pela frente", detalhe: conversa.erro });
+        conversa = await abrirConversa(conta);
+        recuperar = true;
+      }
       if (conversa.erro) {
         if (conversa.conta_ausente) {
           await falha(task, { kind: "limite", message: conversa.erro, account: conta });
@@ -118,14 +130,28 @@
         registrar(`Gemini: ${rotulo}: ${conversa.erro}`, "erro");
         return;
       }
+      const preparado = await chamar(`/api/ponte/gemini/pedidos/${encodeURIComponent(task.id)}/preparar`, {
+        json: { recover_identity: recuperar },
+      });
       const r = await tabs.sendMessage(conversa.aba.id, {
-        type: "AL_GEMINI_GERAR", prompt: task.prompt, refs: task.references, prazo_ms: 300000,
+        type: "AL_GEMINI_GERAR", prompt: preparado.prompt, refs: preparado.references, prazo_ms: 300000,
         id: task.id,
         modelo: task.model, nivel: task.level_label, proporcao: task.aspect,
       })
         .catch((e) => ({ ok: false, etapa: "aba", error: "a aba do Gemini não respondeu: " + String(e?.message || e) }));
       const contaUsada = Number.isInteger(r?.conta) ? r.conta : conta;
       for (const p of r?.passos || []) registrarPasso(p);
+      const abaAtual = await tabs.get(conversa.aba.id).catch(() => null);
+      const conversaUrl = U.conversaDoGemini(r?.conversation_url) || U.conversaDoGemini(abaAtual?.url);
+      if (r?.recusa) {
+        recusaPendente = { kind: "recusa", message: r.texto || "", account: contaUsada,
+          duration_ms: Date.now() - inicio, conversation_url: conversaUrl };
+        memoria.recusas[task.id] = { prompt: preparado.prompt, failure: recusaPendente };
+        await salvar();
+        await falha(task, recusaPendente);
+        registrar(`Gemini: ${rotulo}: recusado: revisar o texto. O mesmo prompt não será repetido.`, "erro");
+        return;
+      }
       await passosPendentes;
       if (r && r.limite) {
         await falha(task, { kind: "limite", message: r.texto || "", account: contaUsada, duration_ms: Date.now() - inicio });
@@ -136,6 +162,10 @@
         const msg = `${r?.etapa || "?"}: ${r?.error || "sem resposta"}`;
         await falha(task, { kind: "erro", message: msg.slice(0, 500), account: contaUsada, duration_ms: Date.now() - inicio });
         registrar(`Gemini: ${rotulo}: ${msg}`, "erro");
+        return;
+      }
+      if (!conversaUrl) {
+        await falha(task, { kind: "erro", message: "a imagem chegou sem URL da conversa; não perdi o vínculo silenciosamente", account: contaUsada });
         return;
       }
       let imagem;
@@ -160,6 +190,7 @@
           "x-modo": encodeURIComponent(String(r.modo || "").slice(0, 200)),
           "x-nivel": encodeURIComponent(String(r.nivel_lido || "")),
           "x-proporcao": encodeURIComponent(String(r.proporcao_lida || "")),
+          "x-conversa": encodeURIComponent(conversaUrl),
         },
       });  // prettier-ignore
       memoria.conta = contaUsada;
@@ -171,14 +202,21 @@
 
     async function executar(task) {
       ativo = task;
+      recusaPendente = null;
       vistos.clear();
       passosPendentes = Promise.resolve();
       try {
+        const recusado = memoria.recusas[task.id];
+        if (recusado && U.normalizarTexto(recusado.prompt) === U.normalizarTexto(task.prompt)) {
+          recusaPendente = recusado.failure;
+          await falha(task, recusaPendente);
+          return;
+        }
         await executarPedido(task);
       } catch (e) {
         const message = String(e?.message || e);
         registrar(`Gemini: ${task.name} · ${task.label}: ${message}`, "erro");
-        await falha(task, { kind: "erro", message: message.slice(0, 500), account: contaDaVez() });
+        await falha(task, recusaPendente || { kind: "erro", message: message.slice(0, 500), account: contaDaVez() });
       } finally {
         await passosPendentes.catch((e) => registrar(`Gemini: não consegui salvar passos: ${e.message}`, "erro"));
         ativo = null;

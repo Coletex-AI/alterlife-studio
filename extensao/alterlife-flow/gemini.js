@@ -1,9 +1,9 @@
 /**
  * AlterLife · Gemini Imagens (X01): content script de gemini.google.com.
  *
- * Um pedido por vez, mandado pelo painel: conversa nova já aberta pelo painel → modo Imagens (menu “+” › Criar
- * imagem) → modelo e nível no seletor (3.5 Flash Lite / 3.8 Flash / 3.1 Pro; Mín./Médio/Máx.) → botão “Proporção” →
- * anexa a referência pelo menu “+” › Enviar arquivos (reserva: colar, depois soltar) → cola o prompt → confere o texto
+ * Um pedido por vez, mandado pelo painel: conversa do personagem → modo Imagens (menu “+” › Criar imagem) →
+ * modelo e nível no seletor → Proporção → referência externa na frente ou recuperação explícita de identidade →
+ * cola o prompt → confere o texto
  * → envio com entrada confiável (faixa de depuração, como no Flow) → espera a imagem NOVA (fora da linha de base), o
  * aviso de limite ou a resposta sem imagem → devolve o endereço/bytes da imagem, o que leu na tela e cada passo com
  * horário (o painel mostra ao vivo e o estúdio guarda).
@@ -416,8 +416,9 @@
     }
     if (r.ok) passo("imagem nova encontrada", `${r.largura_exibida}×${r.altura_exibida}`);
     else if (r.limite) passo("limite de uso da conta", r.texto, false);
+    else if (r.recusa) passo("recusado: revisar o texto", r.texto, false);
     else passo(`falhou: ${r.etapa}`, r.error, false);
-    return { ...r, passos: trilha };
+    return { ...r, conversation_url: U.conversaDoGemini(location.origin + location.pathname), passos: trilha };
   }
 
   async function executarPedido(msg) {
@@ -427,9 +428,9 @@
     let ed = await esperar(campo, 20000);
     if (!ed) return { ok: false, etapa: "campo", error: "não achei o campo de texto do Gemini (a conta está logada?)" };
     if (ed.textContent.trim() || anexosNaCaixa() > 0) {
-      return { ok: false, etapa: "campo", error: "a caixa do Gemini já tem texto ou anexo; o pedido precisa de conversa nova" };
+      return { ok: false, etapa: "campo", error: "a caixa do Gemini já tem texto ou anexo; não vou alterar o rascunho" };
     }
-    passo("conversa nova, caixa vazia");
+    passo("caixa vazia, pronta para mensagem");
     const imagem = await entrarModoImagem();
     if (!imagem.ok) return { ok: false, etapa: "modo Imagens", error: imagem.detalhe };
     const lido = await escolherModeloENivel(msg.modelo, msg.nivel);
@@ -474,6 +475,9 @@
       const texto = textoDaUltima();
       if (respostas().length > respostasAntes && U.limiteGemini(texto)) {
         return { ok: false, limite: true, conta: conta(), texto: texto.slice(0, 300), tempo_ms: Date.now() - inicio };
+      }
+      if (respostas().length > respostasAntes && !botaoParar() && U.recusaGemini(texto)) {
+        return { ok: false, recusa: true, enviado: true, conta: conta(), texto: texto.slice(0, 20000), tempo_ms: Date.now() - inicio };
       }
       if (respostas().length > respostasAntes && !botaoParar() && texto) {
         semImagemDesde = semImagemDesde || Date.now();

@@ -1825,15 +1825,24 @@ Agente usa `POST /api/candidatos/{id}/retirar`, corpo `{"reason":"motivo"}`, com
 em `X-Alterlife-Agente`, exatamente o `submitted_by` do envio. A API confere nome **e** tipo na transação;
 não pode retirar envio de outro remetente nem candidato aprovado, recusado ou com variação pedida.
 
-### Gerar ficha pelo Gemini web (X01 Correção 1, banco v56)
+### Gerar ficha pelo Gemini web (X02, banco v59)
 
-**Gerar ficha pelo Gemini** (topo da página) pede nome, tipo, estilo, descrição e uma imagem de referência
-e põe **8 pedidos** na fila: frente, 3/4, perfil, costas, close, alegria, raiva e susto. A frente sai com a
-referência; as outras só saem depois e levam a **frente** anexada. Em **Pedir variação**, o botão
-**Gerar pelo Gemini web** faz o mesmo a partir da frente do candidato (ele fica em “Variação pedida”).
+**Gerar ficha pelo Gemini** pede nome, tipo, estilo, descrição e uma referência externa de estilo **opcional**.
+Mostra os **prompts finais antes de pôr na fila**, já sem notas internas de elenco/ficha/lote.
+Cria oito pedidos: frente, 3/4, perfil, costas, close, alegria, raiva e susto. A frente com referência externa
+explica que a imagem define apenas render, materiais e luz; sem referência, não menciona anexo.
+As demais vistas pedem **o mesmo personagem idêntico**, na conversa guardada na ficha, sem reanexar.
 
-A extensão AlterLife Flow (**.38**, escuta ligada) faz **uma imagem por vez** no `gemini.google.com` do
-navegador: conversa nova em `/u/N/app`, modo **Imagens** pelo **+ → Criar imagem**, modelo e nível no seletor
+Em **Pedir variação** de candidato Gemini web, **Editar na conversa do Gemini** envia só o ajuste,
+não um novo lote de oito vistas. O resultado vira candidato novo de uma vista, ligado ao original por
+`variation_of`; nenhuma aprovação é herdada. A frente é reanexada quando não é o último resultado
+da conversa, para identificar qual imagem editar. Candidatos importados começam a conversa na primeira edição.
+
+A extensão AlterLife Flow (**.45**, escuta ligada) faz uma imagem por vez no `gemini.google.com`.
+Guarda a URL `/u/N/app/<id>` na ficha; continua nela mesmo após reabrir o painel ou trocar a aba.
+Contexto novo só para outro personagem, conversa que falhou ou após **12 imagens**; então a frente
+recupera a identidade com “Este é o personagem; mantenha-o idêntico”.
+Modo **Imagens** pelo **+ → Criar imagem**, modelo e nível no seletor
 (padrão **3.8 Flash + Máx.**), proporção no botão **Proporção** (9:16 corpo inteiro; 1:1 close/expressões).
 Anexa a referência por **+ → Enviar arquivos**; colar e soltar são reservas. Sem confirmação do modo,
 modelo, nível ou proporção, não envia. Não escolhe estilo pronto. Confere o prompt, envia pela entrada
@@ -1841,6 +1850,11 @@ confiável e baixa a imagem. O Estúdio confere SHA-256 e dimensões e guarda co
 O **Monitor** mostra passos e erros com horário; a trilha também fica no pedido (`steps`, por tentativa).
 O Estúdio impõe **40 s** entre pedidos. Limite de geração devolve o pedido à fila sem gastar tentativa e
 a extensão passa à próxima conta (0–4, mesma ordem do Flow); erro conta tentativa (até 3 por vista).
+Recusa por política **não** é erro retentável: guarda a resposta, cancela as vistas restantes e marca
+**recusado: revisar o texto**. Abra o prompt do pedido, ajuste e escolha **Reenviar texto revisado**.
+O backend rejeita texto já recusado, mesmo com espaços diferentes; o histórico preserva prompt e resposta.
+Pedidos ainda na fila também permitem **Salvar texto** e **Reanexar a frente para recuperar a identidade**.
+O texto efetivo de recuperação é persistido antes do envio e fica no candidato, por vista.
 Com as 8 vistas, o lote vira candidato de origem **Gemini web** em Para decidir; aprovar continua só da
 pessoa. A fila aparece no topo da página, com **Cancelar o que falta**. Não gasta crédito do Flow.
 
@@ -1852,8 +1866,10 @@ envio por vez. Mudar papel não cancela trabalho já reservado. Vínculos existe
 Qualquer agente pode pedir por MCP (`request_gemini_image`) e acompanhar (`get_gemini_image_result`).
 Também há `POST /api/gemini-web/fichas` e `GET /api/gemini-web/fichas/{id}`. Modelo e nível são selecionáveis
 no pedido API/MCP; `views: ["frente", "sheet"]` acrescenta uma prancha horizontal **16:9**, usando a frente.
-Sem `views`, continuam as 8 vistas. Na INT16, **0056** cria a fila; **0057** acrescenta apenas a trilha.
-Prova no Gemini logado continua pendente; esta correção foi exercitada somente com DOM e dados simulados.
+Sem `views`, continuam as oito vistas. **0056** cria a fila; **0057** a trilha; **0059** acrescenta conversa,
+contagem, recusa, histórico e recuperação explícita, preservando lotes existentes.
+X02 foi exercitado com Gemini simulado, interface compilada, painel real da extensão e banco temporário,
+headless e mudo. Não houve prova real, envio ao Google, Flow ou gasto; prova logada cabe a Claude e Coletex.
 
 **Laboratório (INT12):** `/api/laboratorio/referencias/{id_ou_codigo}/ficha` busca número somente
 como id da **referência**, nunca id da ficha; texto busca o código da referência.

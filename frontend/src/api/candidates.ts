@@ -9,7 +9,7 @@ export interface GeminiSheetRequest {
   id: string;
   view: string;
   label: string;
-  state: "queued" | "sending" | "done" | "failed" | "cancelled";
+  state: "queued" | "sending" | "done" | "failed" | "cancelled" | "refused";
   attempts: number;
   account: number | null;
   duration_ms: number | null;
@@ -17,6 +17,9 @@ export interface GeminiSheetRequest {
   width: number | null;
   height: number | null;
   last_error: string | null;
+  prompt: string;
+  refusal_text: string | null;
+  prompt_history: { prompt: string; refusal_text: string | null; at: string }[];
 }
 export interface GeminiSheet {
   id: string;
@@ -31,6 +34,8 @@ export interface GeminiSheet {
   finished_at: string | null;
   message: string | null;
   requested_by: string;
+  conversation_url: string | null;
+  conversation_images: number;
   requests: GeminiSheetRequest[];
 }
 export interface GeminiSheetCreate {
@@ -38,8 +43,8 @@ export interface GeminiSheetCreate {
   kind: CandidateKind;
   style: string;
   description: string;
-  reference_base64: string;
-  reference_note: string;
+  reference_base64?: string | null;
+  reference_note?: string;
   /** Só estas vistas (a frente sempre entra). Sem o campo: as 8 do plano. */
   views?: string[];
 }

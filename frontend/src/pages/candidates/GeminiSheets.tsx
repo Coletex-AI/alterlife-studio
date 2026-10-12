@@ -1,5 +1,4 @@
-// X01: “Gerar ficha pelo Gemini” — descrição + referência viram 8 pedidos (frente primeiro; as outras vistas levam a
-// frente anexada). A extensão faz um por vez no gemini.google.com da pessoa; o lote pronto vira candidato gemini-web.
+// X02: uma conversa por personagem. Referência externa só na frente; vistas seguintes por continuação.
 import { Ban, ImagePlus, Sparkles } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { api, errorMessage } from "../../api/client";
@@ -10,7 +9,7 @@ import { useResource } from "../../lib/useResource";
 
 const MAX_REFERENCE_BYTES = 20 * 1024 * 1024;
 const STATE_LABEL: Record<GeminiSheet["requests"][number]["state"], string> = {
-  queued: "na fila", sending: "gerando", done: "pronta", failed: "falhou", cancelled: "cancelada",
+  queued: "na fila", sending: "gerando", done: "pronta", failed: "falhou", cancelled: "cancelada", refused: "recusado: revisar o texto",
 };
 const SHEET_LABEL: Record<GeminiSheet["state"], string> = {
   queued: "Na fila", done: "Pronta: veja em Para decidir", failed: "Parou", cancelled: "Cancelada",
@@ -33,16 +32,30 @@ export function GeminiSheetForm({ onDone, onCancel }: { onDone: () => void; onCa
   const [description, setDescription] = useState("");
   const [reference, setReference] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
+  const [preview, setPreview] = useState<{ key: string; requests: { view: string; label: string; prompt: string }[] } | null>(null);
+  const [previewError, setPreviewError] = useState("");
+  const previewKey = JSON.stringify([kind, style.trim(), description.trim(), !!reference]);
+  useEffect(() => {
+    let alive = true;
+    setPreviewError("");
+    if (!style.trim() || !description.trim()) { setPreview(null); return; }
+    const timer = window.setTimeout(() => {
+      void api.previewGeminiSheet({ kind, style: style.trim(), description: description.trim(), has_reference: !!reference })
+        .then((data) => { if (alive) setPreview({ key: previewKey, requests: data.requests }); })
+        .catch((error) => { if (alive) setPreviewError(errorMessage(error)); });
+    }, 250);
+    return () => { alive = false; window.clearTimeout(timer); };
+  }, [kind, style, description, reference, previewKey]);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (!reference) return;
-    if (reference.size > MAX_REFERENCE_BYTES) return notify("A referência passa de 20 MB.", "error");
+    if (preview?.key !== previewKey) return;
+    if (reference && reference.size > MAX_REFERENCE_BYTES) return notify("A referência passa de 20 MB.", "error");
     setBusy(true);
     try {
       const sheet = await api.createGeminiSheet({
         name: name.trim(), kind, style: style.trim(), description: description.trim(),
-        reference_base64: await readBase64(reference), reference_note: reference.name,
+        reference_base64: reference ? await readBase64(reference) : null, reference_note: reference?.name ?? "",
       });
       notify(`${sheet.name}: ${sheet.requests.length} vistas na fila do Gemini. A extensão faz uma por vez.`, "success");
       onDone();
@@ -56,8 +69,8 @@ export function GeminiSheetForm({ onDone, onCancel }: { onDone: () => void; onCa
   return (
     <form className="cand-panel gem-form" onSubmit={submit} aria-label="Gerar ficha pelo Gemini">
       <p className="cand-muted">
-        Oito vistas (frente, 3/4, perfil, costas, close e três expressões), uma por vez, pela extensão no seu Gemini web
-        (sem crédito). A frente usa a sua referência; as outras usam a frente. Deixe a escuta da extensão ligada.
+        Oito vistas (frente, 3/4, perfil, costas, close e três expressões), uma por vez, pela extensão no seu Gemini web.
+        A referência de estilo é opcional. As outras vistas seguem na mesma conversa, sem reanexar. Deixe a escuta da extensão ligada.
       </p>
       <div className="gem-form__row">
         <label>Nome<input required maxLength={120} value={name} onChange={(e) => setName(e.target.value)} placeholder="Lontrinha Pastel" /></label>
@@ -77,12 +90,19 @@ export function GeminiSheetForm({ onDone, onCancel }: { onDone: () => void; onCa
           placeholder="Filhote de lontra antropomórfico, olhos grandes castanhos, casaco de capuz amarelo-manteiga…" />
       </label>
       <label>
-        Imagem de referência (PNG, JPEG ou WebP)
-        <input type="file" required accept="image/png,image/jpeg,image/webp" onChange={(e) => setReference(e.target.files?.[0] ?? null)} />
+        Referência externa de estilo (opcional: PNG, JPEG ou WebP)
+        <input type="file" accept="image/png,image/jpeg,image/webp" onChange={(e) => setReference(e.target.files?.[0] ?? null)} />
       </label>
+      {preview?.key === previewKey && <section aria-label="Prompts finais">
+        <h3>Texto que será enviado ao Gemini</h3>
+        {preview.requests.map((r) => <details key={r.view} open={r.view === "frente"}>
+          <summary>{r.label}</summary><p>{r.prompt}</p>
+        </details>)}
+      </section>}
+      {previewError && <p role="alert">{previewError}</p>}
       <div className="cand-panel__actions">
         <Button size="sm" variant="ghost" onClick={onCancel}>Cancelar</Button>
-        <Button size="sm" variant="primary" type="submit" icon={ImagePlus} disabled={busy || !reference}>Pôr as 8 vistas na fila</Button>
+        <Button size="sm" variant="primary" type="submit" icon={ImagePlus} disabled={busy || preview?.key !== previewKey}>Pôr as 8 vistas na fila</Button>
       </div>
     </form>
   );
@@ -135,6 +155,7 @@ export function GeminiSheetQueue({ refreshKey, onFinished }: { refreshKey: numbe
             <span className={cx("cand-pill", `gem-state--${sheet.state}`)}>{SHEET_LABEL[sheet.state]}</span>
             {sheet.state === "queued" && <Button size="sm" variant="ghost" icon={Ban} onClick={() => void cancel(sheet)}>Cancelar o que falta</Button>}
           </header>
+          {sheet.conversation_url && <a href={sheet.conversation_url} target="_blank" rel="noreferrer">Conversa deste personagem · {sheet.conversation_images} imagens</a>}
           <ol className="gem-views">
             {sheet.requests.map((r) => (
               <li key={r.id} className={cx("gem-view", `gem-view--${r.state}`)} title={r.last_error ?? undefined}>
@@ -145,6 +166,7 @@ export function GeminiSheetQueue({ refreshKey, onFinished }: { refreshKey: numbe
                   {r.state === "done" && r.duration_ms ? ` · ${Math.round(r.duration_ms / 1000)} s` : ""}
                   {r.attempts > 1 ? ` · ${r.attempts} tentativas` : ""}
                 </small>
+                <RequestPrompt request={r} onSaved={reload} />
               </li>
             ))}
           </ol>
@@ -153,4 +175,40 @@ export function GeminiSheetQueue({ refreshKey, onFinished }: { refreshKey: numbe
       ))}
     </section>
   );
+}
+
+function RequestPrompt({ request: r, onSaved }: { request: GeminiSheet["requests"][number]; onSaved: () => Promise<unknown> }) {
+  const notify = useToast();
+  const [prompt, setPrompt] = useState(r.prompt);
+  const [recover, setRecover] = useState(false);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => setPrompt(r.prompt), [r.prompt]);
+  const editable = r.state === "queued" || r.state === "refused";
+  async function save(event: FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    try {
+      await api.reviseGeminiPrompt(r.id, prompt.trim(), recover);
+      await onSaved();
+      notify("Texto revisado na fila do Gemini.", "success");
+    } catch (error) {
+      notify(errorMessage(error), "error");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return <details open={r.state === "refused"}>
+    <summary>Prompt final · {r.label}</summary>
+    {r.refusal_text && <p role="alert">Resposta do Gemini: {r.refusal_text}</p>}
+    {editable ? <form onSubmit={save}>
+      <label>Prompt de {r.label}<textarea aria-label={`Prompt de ${r.label}`} rows={5} maxLength={6000} value={prompt} onChange={(e) => setPrompt(e.target.value)} required /></label>
+      <label><input type="checkbox" checked={recover} onChange={(e) => setRecover(e.target.checked)} />Reanexar a frente para recuperar a identidade</label>
+      <Button size="sm" type="submit" disabled={busy || !prompt.trim() || (r.state === "refused" && prompt.trim() === r.prompt.trim())}>
+        {r.state === "refused" ? "Reenviar texto revisado" : "Salvar texto"}
+      </Button>
+    </form> : <p>{r.prompt}</p>}
+    {r.prompt_history.length > 0 && <details><summary>Textos anteriores</summary>
+      {r.prompt_history.map((h, i) => <div key={i}><p>{h.prompt}</p>{h.refusal_text && <p>{h.refusal_text}</p>}</div>)}
+    </details>}
+  </details>;
 }

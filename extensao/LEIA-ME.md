@@ -3,8 +3,23 @@
 | Pasta | O que é |
 | --- | --- |
 | [`original/ELTON-FLOW-v1.5.3/`](original/ELTON-FLOW-v1.5.3/) | Cópia **intacta** da ELTON FLOW 1.5.3, de [Elton Machado](https://www.youtube.com/@eltonmachadoIA), como veio no pacote do usuário (`integracao-flow-1.5.3-para-claude.zip`). Os SHA-256 de cada arquivo estão em [`original/ELTON-FLOW-v1.5.3.sha256`](original/ELTON-FLOW-v1.5.3.sha256) e o `.gitattributes` guarda os bytes como estão. Não é a pasta "v2" do usuário (aquela é a versão 1.3.4). |
-| [`alterlife-flow/`](alterlife-flow/) | **AlterLife Flow 1.5.3-alterlife.43**: fila, recarga sozinha quando livre (F2-42), inspeção passiva, edição Omni, correções T45–T51 preservadas e **Gemini Imagens** (X01 Correção 1: Imagens/Flash/Máx./Proporção, anexo por +, Monitor por passo e papéis por vínculo). |
+| [`alterlife-flow/`](alterlife-flow/) | **AlterLife Flow 1.5.3-alterlife.45**: fila, recarga quando livre, inspeção passiva e edição Omni preservadas; Gemini com correções T52, prompts visuais, uma conversa por personagem, edição por continuação e recusa sem repetição (X02). |
 | [`dramatika-tiktok/`](dramatika-tiktok/) | **Assistente TikTok Studio 0.1.1**: extensão MV3 separada, para **Chrome e Edge**, para inspecionar e preencher o envio. Coletex faz o clique final. Não altera nem substitui a AlterLife Flow. |
+
+## .45 — Gemini: conversa do personagem e revisão do prompt (X02)
+
+- A ficha guarda `/u/N/app/<id>`. As próximas vistas são mensagens nessa conversa, sem reanexar a frente.
+  Outro personagem, conversa que falhou ou 12 imagens exigem contexto novo; a frente recupera a identidade.
+- Referência externa na primeira vista define somente render, materiais e luz. Sem referência, o prompt não
+  menciona anexo. Notas internas de elenco/ficha/lote são retiradas do estilo; qualificadores visuais são mantidos.
+- Personagens novos mostra o texto final antes de pôr na fila, em cada pedido e em cada vista do candidato.
+  **Pedir variação** de Gemini web envia o ajuste na conversa; cria um candidato novo ligado ao original.
+  A frente é anexada se não for o último resultado da conversa, identificando qual imagem editar.
+- Recusa por política guarda a resposta e para o lote: **recusado: revisar o texto**. Sem repetição automática.
+  A pessoa edita o texto e escolhe **Reenviar texto revisado**. O texto recusado permanece no histórico.
+  **Reanexar a frente para recuperar a identidade** pode ser marcado explicitamente.
+- Banco **0059**, extensão **.45**. Exercitado com Gemini simulado e Estúdio em dados temporários,
+  navegador headless e mudo. Não é prova no Gemini logado; essa conferência fica com Claude e Coletex.
 
 ## Recarregar automaticamente a AlterLife Flow — F2-42
 
