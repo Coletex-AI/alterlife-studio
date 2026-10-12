@@ -1,7 +1,7 @@
 """Agregador “Para aprovar” sobre os registros que já existem. Só lê: nenhuma rota de decisão nova, nada gravado.
 
-Fontes: fichas de influencer em rascunho e as fontes da Biblioteca que elas apontam (com a ação de decidir na linha,
-pelas rotas que já existem), paradas da Esteira (checkpoint do histórico), Publicação e vagas da agenda, “Trocar a
+Fontes: Biblioteca pendente (mesmo sem ficha) e fichas de influencer em rascunho, sem duplicar as fontes que elas
+apontam; decisões pelas rotas individuais existentes. Paradas da Esteira (checkpoint do histórico), Publicação e vagas da agenda, “Trocar a
 pessoa”, Fila do Flow e fichas propostas do Laboratório (banco próprio, aberto só para leitura). Mais as decisões de
 hoje, lidas do histórico, para a pessoa saber no que clicou.
 """
@@ -17,6 +17,7 @@ from ..config import Settings
 from ..domain.caixa import DECIDER_LABELS, DecidedToday, PendingAction, PendingDecisions, PendingItem
 from ..domain.errors import DomainError
 from ..domain.library import KIND_LABELS, EntityKind
+from ..domain.models import SubjectType
 from ..influencer import profiles
 from ..influencer.swaps import sent_kind
 from ..laboratory.service import obter_estatisticas
@@ -40,7 +41,7 @@ OPEN_LABELS = {
     "biblioteca": "Biblioteca · Itens de teste",
     "personagens": "Personagens novos",
 }
-SOURCE_ORDER = ("influencer", "personagens_novos", "esteira", "publicacao", "agenda", "trocar_pessoa", "fila_flow", "laboratorio", "arquivo_teste")
+SOURCE_ORDER = ("biblioteca", "influencer", "personagens_novos", "esteira", "publicacao", "agenda", "trocar_pessoa", "fila_flow", "laboratorio", "arquivo_teste")
 # Fonte da ficha → (tipo de decisão na Biblioteca, palavra do título).
 SOURCE_SUBJECTS = {
     "identidade": ("library_entity", "Cadastro"),
@@ -113,7 +114,7 @@ def _influencer(box: _Box, conn: sqlite3.Connection, store: MediaStore) -> None:
         roles = {v.reference_id: profiles.view_label(v.view) for v in look.views}
         if look.master_reference_id:
             roles[look.master_reference_id] = "imagem-mestra"
-        common = {"since": current.created_at, "entity_id": entity["id"], "open_label": f"Ficha de {name}",
+        common = {"since": current.created_at, "entity_id": entity["id"], "entity_name": name, "open_label": f"Ficha de {name}",
                   "requested_by": _who(current.author, current.author_kind)}  # fmt: skip
         waits: list[str] = []
         for recorded in current.sources:
@@ -139,6 +140,31 @@ def _influencer(box: _Box, conn: sqlite3.Connection, store: MediaStore) -> None:
                 thumbnail_asset_id=_thumbnail(store, lib, look.master_reference_id),
                 action=PendingAction(kind="ficha_influencer", subject_id=entity["id"], revision=current.revision),
                 **common)  # fmt: skip
+
+def _biblioteca(box: _Box, conn: sqlite3.Connection, store: MediaStore) -> None:
+    """Inclui fontes pendentes mesmo sem ficha em rascunho; não duplica as fontes já listadas da ficha."""
+    listed = {(i.action.subject_type, i.action.subject_id) for i in box.items if i.action}
+    for pid in box.projects:
+        lib = load_library(conn, pid)
+        for subject, rows, word in (
+            (SubjectType.LIBRARY_ENTITY, lib.entities, "Cadastro"),
+            (SubjectType.LIBRARY_VARIANT, lib.variants, "Aparência"),
+            (SubjectType.LIBRARY_REFERENCE, lib.references, "Imagem"),
+        ):
+            for row in rows.values():
+                if (subject.value, row["id"]) in listed or lib.review(subject, row).state not in profiles.UNDECIDED:
+                    continue
+                entity = row if subject == SubjectType.LIBRARY_ENTITY else lib.entities[row["entity_id"]]
+                detail = (row["identity_spec"] if subject == SubjectType.LIBRARY_ENTITY
+                          else row["variant_spec"] if subject == SubjectType.LIBRARY_VARIANT else row["caption"])
+                thumbnail = _thumbnail(store, lib, row["id"]) if subject == SubjectType.LIBRARY_REFERENCE else None
+                blockers = ["O arquivo da imagem não está disponível."] if subject == SubjectType.LIBRARY_REFERENCE and not thumbnail else []
+                box.add("biblioteca", f"{subject.value}:{row['id']}", f"{word} de {entity['name']}",
+                        "pessoa", "biblioteca", pid, entity_id=entity["id"], entity_name=entity["name"],
+                        detail=detail, since=row["created_at"], thumbnail_asset_id=thumbnail, blockers=blockers,
+                        action=PendingAction(kind="biblioteca", subject_type=subject.value,
+                                             subject_id=row["id"], revision=row["revision"]))
+
 
 
 def _decided_today(
@@ -359,6 +385,7 @@ def pending(
     with db.read() as conn:
         box = _Box(conn)
         _influencer(box, conn, store)
+        _biblioteca(box, conn, store)
         _esteira(box, db, store, conn, notes)
         _publicacao(box, conn, moment)
         _agenda(box, conn, moment)
@@ -377,7 +404,7 @@ def pending(
             box.add("personagens_novos", row["id"], f"{KIND_LABELS[EntityKind(row['kind'])]} novo: {row['name']}",
                     "pessoa", "personagens", row["suggested_project_id"], since=row["created_at"],
                     requested_by=_who(row["submitted_by"], row["submitted_kind"]),
-                    detail=f"{provenance_line(row)}. {views} vistas, estilo {row['style']}. Aprovar, recusar ou pedir variação em Personagens novos.")  # fmt: skip
+                    detail=f"{provenance_line(row)}. {views} vistas, estilo {row['style']}. Confira ficha e vistas para aprovar ou recusar aqui; pedir variação continua em Personagens novos.")  # fmt: skip
         decided = _decided_today(conn, box.projects, moment)
     _laboratorio(box, settings.laboratory_db_path, notes)
     order = {name: i for i, name in enumerate(SOURCE_ORDER)}
