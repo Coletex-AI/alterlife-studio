@@ -38,8 +38,10 @@ def prompt_for(people: list[dict]) -> str:
     lines, index = [], 0
     for person in people:
         fields = person["fields"]
-        description = "; ".join(str(fields[k]) for k in ("face", "hair", "beard", "skin", "body", "signature_trait") if fields.get(k))
-        description = "; ".join(part for part in (description, person["appearance"]) if part)
+        # Quem é (aparência: "Homem adulto…") e o corpo vêm PRIMEIRO (escadaria, 12/10: o Jonny saiu magrinho e com
+        # rosto feminino quando isso vinha no fim). Descrição positiva do personagem; nada de "não da pessoa original" (T47).
+        description = "; ".join(str(fields[k]) for k in ("body", "face", "hair", "beard", "skin", "signature_trait") if fields.get(k))
+        description = "; ".join(part for part in (person["appearance"], description) if part)
         refs = ", ".join(f"<IMAGE_REF_{i}>" for i in range(index, index + len(person["images"])))
         lines.append(
             f"Replace only {person['replace']} in the source video with the character shown in <IMAGE_REF_{index}>.\n\n"
@@ -193,13 +195,16 @@ def advance(db, store, settings, request_id):
                     record = continuity_frame(settings, previous_folder / "result.mp4", previous_folder)
                     package = json.loads(pending["package_json"])
                     package["continuity"] = record
-                    package["references"].append(record)
                     segment_folder = _segment_folder(folder, pending["position"])
                     shutil.copyfile(previous_folder / "continuity.png", segment_folder / "continuity.png")
-                    package["text"] = package["text"].removesuffix("Keep everything else the same.") + (
-                        f"Use <IMAGE_REF_{len(package['references']) - 1}> as the previous edited segment's continuity reference; "
-                        "retain its face, body, sleeves and silhouette while the source video controls motion.\n\nKeep everything else the same."
-                    )
+                    # Sem rosto de frente nítido, o quadro NÃO vai como referência (escadaria, 12/10: o 2º trecho puxou
+                    # um rosto feminino); a identidade fica só com as imagens aprovadas da ficha.
+                    if not record.get("sem_rosto"):
+                        package["references"].append(record)
+                        package["text"] = package["text"].removesuffix("Keep everything else the same.") + (
+                            f"Use <IMAGE_REF_{len(package['references']) - 1}> as the previous edited segment's continuity reference; "
+                            "retain its face, body, sleeves and silhouette while the source video controls motion.\n\nKeep everything else the same."
+                        )
                     (segment_folder / "package.json").write_text(dumps(package), encoding="utf-8")
                     conn.execute("UPDATE influencer_swap_segments SET state='ready',package_json=? WHERE id=?", (dumps(package), pending["id"]))
                     swaps.log(conn, row, "continuity_selected", row["confirmed_by"], {"position": pending["position"], **record})
