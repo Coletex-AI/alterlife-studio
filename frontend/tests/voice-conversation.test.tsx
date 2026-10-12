@@ -166,6 +166,10 @@ it("preparar ficha não inicia fila; o botão confirma a fala certa e mostra o a
   fireEvent.change(screen.getByRole("textbox", { name: "Mensagem" }), { target: { value: "Prepare lontra" } });
   fireEvent.submit(screen.getByRole("textbox", { name: "Mensagem" }).closest("form")!);
   await screen.findByText("Ficha preparada");
+  // Coletex, 12/10: "não consegui ver os dados porque fica escondido" — a ficha aparece aberta; só os prompts recolhem.
+  expect(screen.getByText("Casaco amarelo")).toBeVisible();
+  expect(screen.getByText("3D")).toBeVisible();
+  expect(screen.getByText("Lontra de frente")).not.toBeVisible();
   expect(confirmSheet).not.toHaveBeenCalled();
   expect(progress).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Criar ficha e iniciar fila" }));

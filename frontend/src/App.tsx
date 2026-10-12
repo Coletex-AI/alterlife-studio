@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { ConfirmProvider, ToastProvider } from "./components/feedback";
 import { FlowStatusIndicator } from "./components/FlowStatus";
 import { GoTo } from "./components/GoTo";
+import { NewVersionBanner } from "./components/NewVersionBanner";
 import { VoiceConversation } from "./components/VoiceConversation";
 import { FlowAuthorizationBanner } from "./components/FlowAuthorizationBanner";
 import { useFlowStatus } from "./lib/useFlowStatus";
@@ -177,6 +178,7 @@ function Shell() {
         Pular para o conteúdo
       </a>
       <ShowDestination />
+      <NewVersionBanner />
       <div className="studio-top-tools">
         <GoTo projectId={route.page === "project" ? route.projectId : undefined} />
         <VoiceConversation route={route} />
