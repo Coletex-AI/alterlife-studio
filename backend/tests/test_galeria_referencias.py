@@ -11,7 +11,7 @@ from urllib.error import URLError
 import pytest
 
 from alterlife.domain.errors import ImportRejected
-from alterlife.domain.influencer import PexelsImport
+from alterlife.domain.influencer import MotionChecks, MotionPatch, PexelsImport
 from alterlife.influencer import motions, referencias
 from alterlife.storage.media import sha256_file
 from influencer_apoio import ACTOR, FFMPEG, character, make_clip
@@ -115,6 +115,81 @@ def test_fenaky_prefere_original_conferido_e_cai_para_playback(db, store, settin
     assert (by_origin["Fenaky · 001-0"].width, by_origin["Fenaky · 001-0"].height) == (288, 512)
     assert by_origin["Fenaky · 003-0"].original_sha256 == sha[leve]
     assert by_origin["Fenaky · 002-0"].original_sha256 == sha256_file(fenaky / "videos/playback/002-0.mp4")[0]
+
+
+def _manifest(folder: Path, files: dict[str, Path]) -> None:
+    itens = [
+        {"id": k, "arquivo": p.relative_to(folder).as_posix(), "sha256": sha256_file(p)[0]}
+        for k, p in files.items()
+    ]
+    (folder / referencias.ORIGINALS_MANIFEST).write_text(json.dumps({"itens": itens}), encoding="utf-8")
+
+
+def test_fenaky_original_que_chega_depois_vira_revisao_do_mesmo_movimento(db, store, settings, fenaky):
+    """T62: o movimento que entrou pela cópia leve ganha o original numa revisão nova; nunca um segundo movimento."""
+    project, _ = character(db, store)
+    conf = replace(settings, fenaky_dir=fenaky)
+    referencias.import_fenaky(db, store, conf, project, ACTOR)  # sem originais: tudo pela cópia leve
+    by_origin = {m.origin: m for m in motions.list_motions(db, project)}
+    light, twin = (
+        by_origin["Fenaky · 001-0"],
+        by_origin["Fenaky · 002-0"],
+    )  # 002-0 e 004-0: a mesma cópia leve
+    checked = motions.update_motion(db, store, settings, light.id, MotionPatch(
+        expected_revision=1, trim_start_us=1_000_000, trim_end_us=3_000_000,
+        checks=MotionChecks(full_body=True, single_person=True),
+    ), ACTOR)  # fmt: skip
+    originais = fenaky / "videos" / "originais"
+    files = {
+        "001-0": make_clip(originais / "001-0.mp4", 4, size="288x512", audio=False),
+        "002-0": make_clip(
+            originais / "002-0.mp4", 9, size="512x288", audio=False
+        ),  # outro vídeo: 9 s ≠ 12 s
+        "004-0": make_clip(originais / "004-0.mp4", 12, size="384x216", audio=False),
+    }
+    _manifest(fenaky, files)
+
+    result = referencias.import_fenaky(db, store, conf, project, ACTOR)
+    assert (result.imported, result.upgraded, result.playback) == (0, ["001-0", "004-0"], [])
+    assert (
+        result.failed[0].startswith("002-0: original não substituiu a cópia leve")
+        and "não é o mesmo" in result.failed[0]
+    )
+    bank = {m.id: m for m in motions.list_motions(db, project)}
+    assert set(bank) == {light.id, twin.id}
+    upgraded = bank[light.id]
+    assert upgraded.original_sha256 == sha256_file(files["001-0"])[0] and (
+        upgraded.width,
+        upgraded.height,
+    ) == (288, 512)
+    assert upgraded.revision == checked.revision + 1 and upgraded.derived.revision == upgraded.revision
+    assert (upgraded.trim_start_us, upgraded.trim_end_us) == (1_000_000, 3_000_000)
+    assert (upgraded.checks.full_body, upgraded.checks.single_person, upgraded.checks.no_cuts) == (
+        True,
+        True,
+        None,
+    )
+    assert motions.motion_revisions(db, light.id)[0].change_kind == "original"
+    served, _ = motions.motion_file(db, store, light.id, "original")
+    assert sha256_file(served)[0] == upgraded.original_sha256
+    assert (
+        sha256_file(served.with_name("original.mp4"))[0] == light.original_sha256
+    )  # a cópia leve fica no histórico
+    # O gêmeo recusado no 002-0 recebe o original do 004-0, que é o mesmo vídeo.
+    assert bank[twin.id].original_sha256 == sha256_file(files["004-0"])[0] and bank[twin.id].revision == 2
+    refs = {r.motion_id: r.keys for r in referencias.list_references(db, store, project)}
+    assert refs[twin.id] == ["fenaky:002-0", "fenaky:004-0"]
+
+    again = referencias.import_fenaky(db, store, conf, project, ACTOR)
+    assert (again.imported, again.upgraded) == (0, [])
+    # Sem o manifesto, a cópia leve volta a ser o arquivo achado: a receita continua no movimento que já tem o original.
+    (fenaky / referencias.ORIGINALS_MANIFEST).unlink()
+    fallback = referencias.import_fenaky(db, store, conf, project, ACTOR)
+    assert (fallback.imported, fallback.upgraded) == (0, [])
+    assert {m.id: m.revision for m in motions.list_motions(db, project)} == {
+        light.id: upgraded.revision,
+        twin.id: 2,
+    }
 
 
 def test_fenaky_sem_pasta_diz_onde_configurar(db, store, settings, tmp_path):

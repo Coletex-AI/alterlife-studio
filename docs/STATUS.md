@@ -1,5 +1,17 @@
 # STATUS — AlterLife Studio
 
+## T62 — Originais Fenaky no lugar das cópias leves, entrega isolada — 12/10/2026
+
+- Ramo `claude/t62-fenaky-originais` a partir da `main` **ea19974**; sem migração, sem merge e sem push.
+- `scripts/fenaky_originais.py` copia (nunca move nem sobrescreve) `Downloads/fenaky-original-<id>.mp4` para
+  `videos/originais/<id>.mp4` quando a duração bate com a cópia leve (± 0,2 s) e regrava o
+  `manifesto-originais.json` (sha256, bytes, largura, altura, duração; origem anterior preservada; versão anterior
+  guardada ao lado). `--simular` só confere.
+- Importação Fenaky: movimento ainda com a cópia leve ganha revisão nova (`change_kind` `original`) com o original —
+  mesmo id, trecho e conferências; derivados refeitos; cópia leve fica na pasta. Receita já ligada ou gêmeo pela
+  mesma cópia leve nunca cria segundo movimento. Resultado traz `upgraded`. Posts presos à revisão anterior passam a
+  pedir a escolha da revisão nova, como em qualquer revisão de movimento.
+
 ## INT16 — U06 + X01 + R01, montagem sem aplicação
 
 - Base `main` **4215617**, ramo `claude/integracao-1110h`, worktree `worktrees/integracao-1110h`.
