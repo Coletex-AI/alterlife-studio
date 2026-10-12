@@ -4,6 +4,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../src/api/client";
+import type { PendingDecisions } from "../src/api/caixa";
 import type { SwapOverview, SwapQuote, SwapRequest } from "../src/api/swaps";
 import type {
   AssetExportView,
@@ -117,25 +118,54 @@ describe("Influencers no topo", () => {
     expect(screen.getByRole("button", { name: "Subir um vídeo" })).toBeEnabled();
   });
 
-  it("decisões precedem cadastros sem pedidos duplicados; aprovação sem nota retira a decisão", async () => {
+  it("etiquetas contam cada situação; conferir abre o painel sem gasto; aprovar tira o vídeo de Para conferir", async () => {
+    const user = userEvent.setup();
     const make = (id: string, patch: Partial<SwapRequest>) => ({
-      ...swap({ state: "ready", video_url: "/result.mp4", ...patch }), id, project_id: P, created_at: "", updated_at: "",
+      ...swap({ state: "ready", video_url: "/result.mp4", ...patch }), id, project_id: P, created_at: "2026-10-12T15:00:00Z", updated_at: "",
       intent: { ...swap().intent, people: [{ entity_id: J, profile_revision: 1, replace: "pessoa" }] },
     });
     const ready = make("ready", {});
-    const requests = [ready, make("progress", { state: "sent", flow_stage: "queued" }), make("failed", { state: "failed", retryable: true })];
+    const requests = [ready, make("progress", { state: "sent", flow_stage: "queued" }), make("failed", { state: "failed", retryable: true }),
+      { ...make("pay", { state: "awaiting_confirmation", video_url: null }), ...flowSwap({ state: "awaiting_confirmation" }), id: "pay", project_id: P, created_at: "2026-10-12T15:00:00Z", updated_at: "" }];
     vi.spyOn(api, "influencerHub").mockImplementation(async () => hubOf({ requests }));
-    vi.spyOn(api, "reviewPersonSwap").mockImplementation(async (_id, decision) => { ready.review = decision; return ready; });
+    const review = vi.spyOn(api, "reviewPersonSwap").mockImplementation(async (_id, decision) => { ready.review = decision; return ready; });
+    vi.spyOn(api, "pendingDecisions").mockResolvedValue({ total: 0 } as PendingDecisions);
     renderApp(<InfluencersHome />);
-    const approve = await screen.findByRole("button", { name: "Aprovar" });
-    const headings = screen.getAllByRole("heading").map(h => h.textContent);
-    expect(headings.indexOf("Para conferir agora (1)")).toBeLessThan(headings.indexOf("Influencers (2)"));
-    expect(document.querySelectorAll('[data-request-id="ready"]')).toHaveLength(1);
-    await userEvent.setup().click(approve);
-    await waitFor(() => expect(screen.queryByRole("heading", { name: /Para conferir agora/ })).not.toBeInTheDocument());
-    expect(document.querySelector('[data-request-id="ready"]')).toBeNull();
-    expect(screen.getByRole("heading", { name: "Em andamento (1)" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Com problema (1)" })).toBeInTheDocument();
+    const tag = (name: string) => screen.findByRole("tab", { name: new RegExp(`^${name}`) });
+    expect(await tag("Para conferir")).toHaveAccessibleName("Para conferir 1");
+    expect(await tag("Precisa confirmar envio")).toHaveAccessibleName("Precisa confirmar envio 1");
+    expect(await tag("Em andamento")).toHaveAccessibleName("Em andamento 1");
+    expect(await tag("Com problema")).toHaveAccessibleName("Com problema 1");
+    expect(await tag("Movimentos para novos vídeos")).toHaveAccessibleName("Movimentos para novos vídeos 1");
+    expect(await tag("Para conferir")).toHaveAttribute("aria-selected", "true");
+    // Lista compacta: só a linha da etiqueta aberta aparece, uma vez, com um botão; o painel ainda fechado.
+    const row = screen.getAllByTestId("requested-video").filter(r => !r.closest("[hidden]"));
+    expect(row.map(r => r.dataset.requestId)).toEqual(["ready"]);
+    expect(within(row[0]!).getAllByRole("button").map(b => b.textContent)).toEqual(["Conferir"]);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    await user.click(within(row[0]!).getByRole("button", { name: "Conferir" }));
+    const panel = await screen.findByRole("dialog");
+    expect(within(panel).getByTestId("swap-play-both")).toBeVisible();
+    expect(within(panel).queryByRole("textbox", { name: /confirmar gasto/ })).toBeNull(); // assistir não pede gasto
+    expect(within(panel).getByText("Dados do pedido").closest("details")!.open).toBe(false);
+    await user.click(within(panel).getByRole("button", { name: "Aprovar" }));
+    await waitFor(() => expect(review).toHaveBeenCalledWith("ready", "approved", ""));
+    expect(await tag("Para conferir")).toHaveAccessibleName("Para conferir 0");
+    expect(await tag("Aprovados")).toHaveAccessibleName("Aprovados 1");
+    expect(within(panel).getByText(/aprovado por pessoa humana/)).toBeInTheDocument();
+    await user.click(within(panel).getByRole("button", { name: "Fechar" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByText("Nenhum vídeo pronto esperando você.")).toBeVisible();
+
+    // Confirmar envio é outra etiqueta e outro painel: o gasto só sai com o valor digitado.
+    await user.click(await tag("Precisa confirmar envio"));
+    await user.click(screen.getByRole("button", { name: "Confirmar envio" }));
+    const send = await screen.findByRole("dialog");
+    expect(within(send).queryByTestId("swap-play-both")).toBeNull();
+    expect(within(send).getByRole("button", { name: "Confirmar gasto e enviar" })).toBeDisabled();
+    await user.type(within(send).getByRole("textbox", { name: "Digite os créditos para confirmar gasto" }), "20");
+    expect(within(send).getByRole("button", { name: "Confirmar gasto e enviar" })).toBeEnabled();
   });
 
   it("T60: a conferência mostra as emendas, avisa a sem rosto e pula para 1 s antes nos dois vídeos", async () => {
@@ -152,6 +182,7 @@ describe("Influencers no topo", () => {
     }; // prettier-ignore
     vi.spyOn(api, "influencerHub").mockResolvedValue(hubOf({ requests: [ready] }));
     renderApp(<InfluencersHome />);
+    await userEvent.setup().click(await screen.findByRole("button", { name: "Conferir" }));
     const items = await screen.findAllByTestId("swap-seam");
     expect(items.map((li) => li.textContent?.replace("Ver de 1 s antes", "").trim())).toEqual([
       "8,6 s · rosto de frente nítido",
@@ -165,16 +196,20 @@ describe("Influencers no topo", () => {
   });
 
   it("preserva o motivo técnico sem deixá-lo como explicação principal", async () => {
+    const user = userEvent.setup();
     const error = "Falha local no corte, continuidade ou costura; nenhum reenvio.";
     vi.spyOn(api, "influencerHub").mockResolvedValue(hubOf({ requests: [{
       ...swap({ state: "failed", error }), id: "failed", project_id: P, created_at: "", updated_at: "",
     }] }));
     renderApp(<InfluencersHome />);
+    // Sem nada para conferir ou confirmar, a lista abre no problema.
+    expect(await screen.findByRole("tab", { name: /^Com problema/ })).toHaveAttribute("aria-selected", "true");
+    await user.click(screen.getByRole("button", { name: "Ver o problema" }));
     const technical = await screen.findByText(error);
     const details = technical.closest("details")!;
     expect(details.open).toBe(false);
     expect(technical).not.toBeVisible();
-    await userEvent.setup().click(within(details).getByText("Detalhes do problema"));
+    await user.click(within(details).getByText("Detalhes do problema"));
     expect(technical).toBeVisible();
     expect(screen.getByRole("link", { name: "Fazer um novo" })).toBeVisible();
   });

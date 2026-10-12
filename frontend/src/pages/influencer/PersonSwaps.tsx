@@ -2,7 +2,7 @@ import { Pause, Play, Repeat2, SkipBack } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { api, errorMessage } from "../../api/client";
 import type { InfluencerPostView, InfluencerSummary, MotionView } from "../../api/types";
-import { usd, type SwapConfig, type SwapIntent, type SwapPerson, type SwapRequest, type SwapSeam } from "../../api/swaps";
+import { usd, type SwapConfig, type SwapEngine, type SwapIntent, type SwapPerson, type SwapRequest, type SwapSeam } from "../../api/swaps";
 import { Button, Callout, EmptyState, Section } from "../../components/ui";
 import { ImagePreview } from "../../components/ImageViewer";
 import { DIRECTOR_LABELS } from "../../lib/labels";
@@ -34,13 +34,35 @@ function sender(r: SwapRequest): string {
   return `enviado ${who} ${r.confirmed_by} (simulado, sem custo)`;
 }
 
-export function ResultCard({ request: r, act, busy, redo, originalUrl }: {
+const ENGINE_LABELS: Record<SwapEngine, string> = { simulado: "SIMULADO", flow_omni: "Flow · Omni 1.1 Flash", genjutsu: "Genjutsu" };
+
+function RequestData({ request: r }: { request: SwapRequest }) {
+  const flow = r.engine === "flow_omni";
+  return <details><summary>Dados do pedido</summary>
+    <p>{ENGINE_LABELS[r.engine]} · {r.state_label} · {flow ? `${r.estimate_credits} créditos estimados` : usd(r.estimate_cents)}</p>
+    <p>Post: {r.post_id} · Proposto por {r.author} · {sender(r)}{r.request_ceiling !== null && ` · teto só deste pedido: ${flow ? `${r.request_ceiling} créditos` : usd(r.request_ceiling)} (fora do teto do projeto)`}</p>
+    <p>{r.segments.length} trecho(s) · emendas: {r.seams_us.length ? r.seams_us.map(t => `${formatSeconds(t, 1)} s`).join(", ") : "nenhuma"}.</p>
+  </details>;
+}
+
+function Seams({ request: r, jump }: { request: SwapRequest; jump?: (fromUs: number) => void }) {
+  const seams = seamsOf(r);
+  if (!seams.length) return null;
+  return <div className="swap-seams" data-testid="swap-seams">
+    <p><strong>Emendas</strong> entre os trechos do Flow: confira cada uma; novos resultados usam crossfade de 6 quadros (0,24 s).</p>
+    <ul>{seams.map((s, i) => <li key={i} data-testid="swap-seam">
+      {formatSeconds(s.time_us, 1)} s · {s.sem_rosto ? <span className="ws-badge ws-badge--warn" role="note">{s.note}</span> : s.note}
+      {jump && <>{" "}<Button size="sm" icon={SkipBack} data-testid="swap-seam-jump"
+        onClick={() => jump(Math.max(0, s.time_us - 1_000_000))}>Ver de 1 s antes</Button></>}
+    </li>)}</ul>
+  </div>;
+}
+
+/** Conferir um vídeo pronto: assistir resultado × original e decidir. Não envia nem gasta nada. */
+export function ResultReview({ request: r, act, busy, redo, originalUrl }: {
   request: SwapRequest; busy: boolean; act: (work: () => Promise<unknown>) => void; redo: (r: SwapRequest) => void; originalUrl?: string;
 }) {
   const [note, setNote] = useState("");
-  const [amount, setAmount] = useState("");
-  const flow = r.engine === "flow_omni";
-  const expectedAmount = flow ? r.estimate_credits : r.estimate_cents / 100;
   // Coletex, 12/10: comparar resultado e original tocando juntos. O original começa no início do trecho trocado.
   const result = useRef<HTMLVideoElement>(null);
   const original = useRef<HTMLVideoElement>(null);
@@ -52,57 +74,58 @@ export function ResultCard({ request: r, act, busy, redo, originalUrl }: {
     b.currentTime = ((r.segments[0]?.start_us ?? 0) + fromUs) / 1e6;
     await Promise.allSettled([a.play(), b.play()]);
   }
-  const seams = seamsOf(r);
-  return <article className="influencer-post-card" data-testid="swap-request">
-    <h3>{r.engine === "simulado" ? "SIMULADO" : flow ? "Flow · Omni 1.1 Flash" : "Genjutsu"} · {r.state_label} · {flow ? `${r.estimate_credits} créditos estimados` : usd(r.estimate_cents)}</h3>
-    <details><summary>Dados do pedido</summary>
-      <p>Post: {r.post_id} · Proposto por {r.author} · {sender(r)}{r.request_ceiling !== null && ` · teto só deste pedido: ${flow ? `${r.request_ceiling} créditos` : usd(r.request_ceiling)} (fora do teto do projeto)`}</p>
-      <p>{r.segments.length} trecho(s) · emendas: {r.seams_us.length ? r.seams_us.map(t => `${formatSeconds(t, 1)} s`).join(", ") : "nenhuma"}.</p>
+  const candidate = r.review === "candidate";
+  return <article className="influencer-post-card swap-review" data-testid="swap-request">
+    <div className="swap-review__bar">
+      {candidate && <>
+        <Button variant="primary" disabled={busy} onClick={() => act(() => api.reviewPersonSwap(r.id, "approved", note))}>Aprovar</Button>
+        <Button disabled={busy} onClick={() => act(async () => { await api.reviewPersonSwap(r.id, "redo", note); redo(r); })}>Refazer</Button>
+      </>}
+      {originalUrl && <>
+        <Button icon={Play} onClick={() => void together("play")} data-testid="swap-play-both">Tocar os dois juntos</Button>
+        <Button icon={Pause} onClick={() => void together("pause")}>Pausar os dois</Button>
+      </>}
+      <span className="swap-review__status">Conferência: {candidate ? "candidato, não aprovado" : r.review === "approved" ? "aprovado por pessoa humana" : "refazer"}{r.reviewed_by && ` · ${r.reviewed_by}`}</span>
+    </div>
+    <div className="influencer-compare swap-video-compare">
+      <div><h4>Resultado</h4><video ref={result} src={r.video_url!} controls playsInline preload="metadata" />
+        <a href={r.video_url!} download>Baixar vídeo</a></div>
+      {originalUrl && <div><h4>Original</h4><video ref={original} src={originalUrl} controls playsInline preload="metadata" muted /></div>}
+    </div>
+    <Seams request={r} jump={originalUrl ? fromUs => void together("play", fromUs) : undefined} />
+    {candidate && <label className="field"><span>Nota da conferência humana (opcional)</span><input value={note} onChange={e => setNote(e.target.value)} maxLength={1000} /></label>}
+    {candidate && <p className="ws-meta-note">Confira rosto, cabelo, corpo, roupa e traço-marca. O simulado é uma sobreposição, não uma troca de identidade.</p>}
+    <RequestData request={r} />
+    <details><summary>Referências e quadros para comparar</summary>
+      {r.people.map((p, i) => <div key={i}><p>{p.name} · ficha rev. {p.revision}</p>
+        <div className="swap-images">{p.images.map(image => <ImagePreview key={image.asset_id} src={image.url} alt={`Referência aprovada de ${p.name}`} images={p.images.map((im, n) => ({ src: im.url, alt: `Referência aprovada de ${p.name}`, caption: `${p.name} · referência ${n + 1} · ficha rev. ${p.revision}` }))} />)}</div></div>)}
+      {r.sheet_url && <ImagePreview className="swap-sheet" src={r.sheet_url} alt="Folha do resultado, 1 quadro por segundo" caption={`Post ${r.post_id} · folha do resultado · ${r.engine}`} />}
     </details>
-    {seams.length > 0 && <div className="swap-seams" data-testid="swap-seams">
-      <p><strong>Emendas</strong> entre os trechos do Flow: confira cada uma; novos resultados usam crossfade de 6 quadros (0,24 s).</p>
-      <ul>{seams.map((s, i) => <li key={i} data-testid="swap-seam">
-        {formatSeconds(s.time_us, 1)} s · {s.sem_rosto ? <span className="ws-badge ws-badge--warn" role="note">{s.note}</span> : s.note}
-        {r.state === "ready" && originalUrl && <>{" "}<Button size="sm" icon={SkipBack} data-testid="swap-seam-jump"
-          onClick={() => void together("play", Math.max(0, s.time_us - 1_000_000))}>Ver de 1 s antes</Button></>}
-      </li>)}</ul>
-    </div>}
-    <p>Conferência: {r.review === "candidate" ? "candidato, não aprovado" : r.review === "approved" ? "aprovado por pessoa humana" : "refazer"}{r.reviewed_by && ` · ${r.reviewed_by}`}</p>
-    {r.state === "awaiting_confirmation" && <div className="field-row">
-      {r.engine !== "simulado" && <label className="field"><span>{flow ? "Digite os créditos para confirmar gasto" : "Digite o valor em USD para confirmar gasto"}</span>
+  </article>;
+}
+
+/** Confirmar o envio de um pedido proposto: é aqui, e só aqui, que um motor pago gasta (valor digitado). */
+export function SpendConfirm({ request: r, act, busy }: { request: SwapRequest; busy: boolean; act: (work: () => Promise<unknown>) => void }) {
+  const [amount, setAmount] = useState("");
+  const flow = r.engine === "flow_omni";
+  const paid = r.engine !== "simulado";
+  const expectedAmount = flow ? r.estimate_credits : r.estimate_cents / 100;
+  return <article className="influencer-post-card swap-send" data-testid="swap-request">
+    <p><strong>{ENGINE_LABELS[r.engine]}</strong> · {paid ? `estimativa: ${flow ? `${r.estimate_credits} créditos` : usd(r.estimate_cents)}` : "sem custo"}</p>
+    <p>{paid ? `Enviar tem custo (${flow ? "créditos do Flow" : "USD"}). Confira o valor e digite-o para confirmar.` : "O simulado não gasta nada: ele sobrepõe a ficha ao vídeo para testar o caminho."}</p>
+    <Seams request={r} />
+    <div className="field-row">
+      {paid && <label className="field"><span>{flow ? "Digite os créditos para confirmar gasto" : "Digite o valor em USD para confirmar gasto"}</span>
         <input value={amount} onChange={e => setAmount(e.target.value)} inputMode="decimal" autoComplete="off" />
       </label>}
-      <Button disabled={busy || (r.engine !== "simulado" && (amount.trim() === "" || Number(amount) !== expectedAmount))}
+      <Button variant="primary" disabled={busy || (paid && (amount.trim() === "" || Number(amount) !== expectedAmount))}
         // O valor digitado vale como teto só deste pedido quando o do projeto não cobre, igual ao Novo vídeo
         // (Coletex, 12/10: “O pedido ultrapassa o teto de créditos” com o teto do projeto em 0).
-        onClick={() => act(() => api.sendPersonSwap(r.id, amount, r.engine !== "simulado"))}>
-        {r.engine === "simulado" ? "Executar simulado grátis" : "Confirmar gasto e enviar"}
+        onClick={() => act(() => api.sendPersonSwap(r.id, amount, paid))}>
+        {paid ? "Confirmar gasto e enviar" : "Executar simulado grátis"}
       </Button>
-    </div>}
-    {r.state === "ready" && <>
-      {r.review === "candidate" && <div className="button-row">
-        <Button variant="primary" disabled={busy} onClick={() => act(() => api.reviewPersonSwap(r.id, "approved", note))}>Aprovar</Button>{" "}
-        <Button disabled={busy} onClick={() => act(async () => { await api.reviewPersonSwap(r.id, "redo", note); redo(r); })}>Refazer</Button>
-      </div>}
-      {originalUrl && <div className="button-row">
-        <Button icon={Play} onClick={() => void together("play")} data-testid="swap-play-both">Tocar os dois juntos</Button>{" "}
-        <Button icon={Pause} onClick={() => void together("pause")}>Pausar os dois</Button>
-      </div>}
-      <div className="influencer-compare swap-video-compare">
-        <div><h4>Resultado</h4><video ref={result} src={r.video_url!} controls playsInline preload="metadata" />
-          <a href={r.video_url!} download>Baixar vídeo</a></div>
-        {originalUrl && <div><h4>Original</h4><video ref={original} src={originalUrl} controls playsInline preload="metadata" muted /></div>}
-      </div>
-      <details><summary>Referências e quadros para comparar</summary>
-        {r.people.map((p, i) => <div key={i}><p>{p.name} · ficha rev. {p.revision}</p>
-          <div className="swap-images">{p.images.map(image => <ImagePreview key={image.asset_id} src={image.url} alt={`Referência aprovada de ${p.name}`} images={p.images.map((im, n) => ({ src: im.url, alt: `Referência aprovada de ${p.name}`, caption: `${p.name} · referência ${n + 1} · ficha rev. ${p.revision}` }))} />)}</div></div>)}
-        {r.sheet_url && <ImagePreview className="swap-sheet" src={r.sheet_url} alt="Folha do resultado, 1 quadro por segundo" caption={`Post ${r.post_id} · folha do resultado · ${r.engine}`} />}
-      </details>
-      {r.review === "candidate" && <>
-        <p>Confira rosto, cabelo, corpo, roupa e traço-marca. O simulado é uma sobreposição, não uma troca de identidade.</p>
-        <label className="field"><span>Nota da conferência humana (opcional)</span><input value={note} onChange={e => setNote(e.target.value)} maxLength={1000} /></label>
-      </>}
-    </>}
+    </div>
+    <RequestData request={r} />
   </article>;
 }
 

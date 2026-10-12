@@ -1,9 +1,10 @@
 // Aba Influencer (F2-26, MVP1): ficha ligada à Biblioteca (gravar envia a leitura; aprovar só sem pendências),
 // banco de movimentos (“só pesquisa” visível e impedido) e rascunho de post com rótulo de IA, sem envio.
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../src/api/client";
+import type { HubSwapRequest } from "../src/api/swaps";
 import type {
   ImageAsset,
   InfluencerFields,
@@ -13,6 +14,7 @@ import type {
   InfluencerRevision,
   MotionView,
 } from "../src/api/types";
+import { ShowDestination, showDestination } from "../src/components/ShowDestination";
 import { InfluencerPage } from "../src/pages/influencer/InfluencerPage";
 import { InfluencerProfile } from "../src/pages/influencer/InfluencerProfile";
 import { parseHash, paths } from "../src/navigation";
@@ -238,5 +240,75 @@ describe("aba Influencer", () => {
     expect(post).toHaveTextContent("rascunho com pendências");
     expect(post).toHaveTextContent("o rosto não muda sozinho");
     expect(within(post).queryByRole("link", { name: /Pacote de entrada/ })).not.toBeInTheDocument();
+  });
+});
+
+describe("ficha com cabeçalho e abas (UX-S4)", () => {
+  const request = (id: string, patch: Partial<HubSwapRequest>): HubSwapRequest => ({
+    id, post_id: "post", engine: "simulado", estimate_cents: 0, reserved_cents: 0, estimate_credits: 0, reserved_credits: 0, request_ceiling: null,
+    flow_stage: null, retryable: false, segments: [], seams_us: [], state: "ready", state_label: "pronto", error: null, review: "candidate",
+    author: "Coletex", confirmed_by: null, reviewed_by: null, sent_kind: null,
+    intent: { id, post_id: "post", motion_id: "m-1", motion_revision: 2, people: [{ entity_id: E, profile_revision: 1, replace: "pessoa" }],
+      engine: "simulado", format: "source", duration: 5, resolution: "480p", keep_audio: false },
+    people: [{ name: "Zeca Bigode", revision: 1, replace: "pessoa", images: [] }], video_url: "/r.mp4", sheet_url: null,
+    project_id: P, created_at: "2026-10-12T15:00:00Z", updated_at: "", ...patch,
+  }); // prettier-ignore
+  function mockSheet(profile: InfluencerProfileView, requests: HubSwapRequest[] = []) {
+    Element.prototype.scrollIntoView = vi.fn();
+    vi.spyOn(api, "influencers").mockResolvedValue(listOf());
+    vi.spyOn(api, "influencerMotions").mockResolvedValue([motion()]);
+    vi.spyOn(api, "influencerPosts").mockResolvedValue([]);
+    vi.spyOn(api, "agentRequests").mockResolvedValue([]);
+    vi.spyOn(api, "influencerProfile").mockResolvedValue(profile);
+    vi.spyOn(api, "influencerHub").mockResolvedValue({ influencers: [], characters: [], motions: [motion()],
+      projects: [{ id: P, name: "Influencer — teste", influencers: 1 }], requests, home_project_id: P }); // prettier-ignore
+  }
+
+  it("caso de 12/10: rascunho no cabeçalho leva ao Aprovar da ficha; depois de aprovar, o cabeçalho diz ✓ aprovada", async () => {
+    const user = userEvent.setup();
+    const old = revision({ revision: 4, status: "approved", status_label: "aprovada" });
+    const draft = revision({ revision: 5 });
+    mockSheet(profileOf({ current: draft, approved: old, shown: draft, revisions: [draft, old] }));
+    const done = revision({ revision: 5, status: "approved", status_label: "aprovada", decided_by: "Coletex", decided_kind: "human", decided_at: "2026-10-12T16:00:00Z" });
+    const decide = vi.spyOn(api, "decideInfluencerProfile").mockResolvedValue(profileOf({ current: done, approved: done, shown: done, revisions: [done, old] }));
+    window.location.hash = paths.influencer(P, E);
+    renderApp(<><ShowDestination /><InfluencerPage projectId={P} entityId={E} /></>);
+
+    const status = await screen.findByTestId("influencer-status");
+    await waitFor(() => expect(status).toHaveTextContent("rev. 5 · rascunho"));
+    expect(status).toHaveTextContent("em uso: rev. 4 aprovada");
+    expect(screen.getByRole("heading", { level: 1, name: "Zeca Bigode" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Novo vídeo com Zeca Bigode" })).toHaveAttribute("href", paths.influencerVideo({ projectId: P, entityId: E }));
+    expect(screen.getByRole("tab", { name: "Visão geral" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByTestId("influencer-todo")).toHaveTextContent("A ficha rev. 5 está em rascunho");
+    expect(screen.queryByRole("button", { name: "Aprovar ficha (revisão 5)" })).toBeNull(); // na aba Ficha, ainda fechada
+
+    await user.click(within(status).getByRole("button", { name: "Aprovar" }));
+    const approve = await screen.findByRole("button", { name: "Aprovar ficha (revisão 5)" });
+    expect(screen.getByRole("tab", { name: "Ficha e referências" })).toHaveAttribute("aria-selected", "true");
+    expect(approve).toHaveClass("show-destination");
+    expect(decide).not.toHaveBeenCalled(); // mostrar onde nunca decide por você
+
+    await user.click(approve);
+    await waitFor(() => expect(status).toHaveTextContent("rev. 5 · aprovada"));
+    expect(within(status).queryByRole("button", { name: "Aprovar" })).toBeNull();
+    expect(screen.getByTestId("influencer-profile-approved")).toHaveTextContent("Revisão 5 aprovada por Coletex");
+    expect(decide).toHaveBeenCalledWith(E, { expected_revision: 5, decision: "approved", note: null });
+  });
+
+  it("atalho para um vídeo abre a aba Vídeos e a etiqueta dele; ?aba= abre a aba pedida", async () => {
+    mockSheet(profileOf({ current: revision({ status: "approved" }), approved: revision({ status: "approved" }), shown: revision({ status: "approved" }) }),
+      [request("ok", {}), request("bad", { state: "failed", error: "falhou", video_url: null })]); // prettier-ignore
+    window.location.hash = paths.influencer(P, E);
+    renderApp(<><ShowDestination /><InfluencerPage projectId={P} entityId={E} /></>);
+    expect(await screen.findByRole("tab", { name: "Vídeos 2" })).toHaveAttribute("aria-selected", "false");
+    act(() => showDestination(window.location.hash, { selector: '[data-request-id="bad"]' }));
+    await waitFor(() => expect(document.querySelector('[data-request-id="bad"]')).toHaveClass("show-destination"));
+    expect(screen.getByRole("tab", { name: "Vídeos 2" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: /^Com problema/ })).toHaveAttribute("aria-selected", "true");
+    expect(document.querySelector('[data-request-id="bad"]')!.closest("[hidden]")).toBeNull();
+
+    expect(parseHash(paths.influencer(P, E, "posts"))).toMatchObject({ area: "influencer", entityId: E, tab: "posts" });
+    expect(parseHash(`#/projeto/${P}/influencer/${E}?aba=roteiro`)).toMatchObject({ entityId: E, tab: undefined });
   });
 });
