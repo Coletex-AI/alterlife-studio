@@ -341,7 +341,8 @@ def deliver(db, store, settings, link_id, segment_id, body, raw):
         target = _segment_folder(swaps.folder_of(store, row), segment["position"]) / "received.mp4"
         target.write_bytes(raw)
         measured = probe_media(target, settings)
-        if measured.height != 720 or abs(measured.duration_us - segment["duration_us"]) > 200_000:
+        # T51: 720p é o LADO MENOR (o Omni em 9:16 devolve 720×1280; 11/10 22:24 foi recusado por height != 720).
+        if min(measured.width, measured.height) != 720 or abs(measured.duration_us - segment["duration_us"]) > 200_000:
             raise InvalidOperation("Resolução/duração do MP4 não conferem.", code="swap_result")
         result = target.with_name("result.mp4")
         # Normalize streams for deterministic concat, preserve the exact segment length (no padded motion).

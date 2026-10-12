@@ -233,7 +233,7 @@ def test_rest_receipt_candidate_and_duplicate_delivery(db, store, settings, cont
     assert client.post(task["source"]["url"], headers=headers).content[4:8] == b"ftyp"
     body = grant(task)
     assert client.post(f"/api/ponte/trocas/segmentos/{task['id']}/eventos", headers=headers, json=body.model_dump()).status_code == 200
-    path = make_clip(tmp_path / "download.mp4", 6, size="404x720", audio=False)
+    path = make_clip(tmp_path / "download.mp4", 6, size="720x1280", audio=False)  # T51: 720p vertical real do Omni
     receipt = {"path": str(path), "key": "https://flow-content.google/video/new", "history_text": task["text"], "history_ref_ids": [a["file_id"] for a in body.attached]}
     url = f"/api/ponte/trocas/segmentos/{task['id']}/arquivo-baixado"
     assert client.post(url, headers=headers, json=receipt).json() == {"ok": True, "created": True}

@@ -728,6 +728,8 @@
   const ESPERA_VIDEO_MS = 15 * 60000;
   const MAX_FALHAS_LEITURA = 3;
   const MAX_VOLTAS_GRADE = 3;
+  /** T51: recusas do Estúdio por resultado (chave da mídia no Flow). */
+  const RECUSAS_RESULTADO = new Map();
   const ESPERA_GRADE_MS = 3 * 60000;
 
   /** F2-37: envio único autorizado; retomada apenas procura, nunca regenera. T44 correção 1: cada passo do envio e
@@ -812,10 +814,20 @@
       return;
     }
     const { key, detail } = matching[0];
+    // T51: o Estúdio recusou o MP4 e a extensão baixava de novo a cada volta (11/10 22:24). Depois de 3 recusas do
+    // mesmo resultado, para de baixar e avisa uma vez; recarregar o painel zera a contagem.
+    const recusas = RECUSAS_RESULTADO.get(key) || 0;
+    if (recusas >= 3) { situacao("O Estúdio recusou este resultado 3 vezes; parei de baixar. Confira no Estúdio.", "erro"); return; }
     const downloaded = await baixarVideoPeloMenu(flow, key);
     if (!downloaded.ok) { monitor(downloaded.error || "Download não terminou.", "aviso"); return; }
-    await chamar(base + "/arquivo-baixado", { json: { path: downloaded.arquivo, key,
-      history_text: detail.history_text, history_ref_ids: detail.history_ref_ids } });
+    try {
+      await chamar(base + "/arquivo-baixado", { json: { path: downloaded.arquivo, key,
+        history_text: detail.history_text, history_ref_ids: detail.history_ref_ids } });
+    } catch (e) {
+      RECUSAS_RESULTADO.set(key, recusas + 1);
+      monitor(`o Estúdio recusou o MP4 (${recusas + 1} de 3): ${e.message}`, "erro");
+      return;
+    }
     monitor("MP4 devolvido ao Estúdio; candidato, nunca aprovado sozinho.", "ok");
   }
 
