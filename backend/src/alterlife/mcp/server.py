@@ -802,12 +802,13 @@ def build_server(
         source_in_us: Annotated[int | None, Field(description="Entrada no clipe, em µs (omitido = 0).")] = None,
         source_out_us: Annotated[int | None, Field(description="Saída no clipe, em µs (omitido = o fim usado).")] = None,
         gain_db: Annotated[float, Field(description="Ganho em dB, múltiplo de 0,5 (0 = neutro).")] = 0.0,
+        audio_shift_us: Annotated[int, Field(description="Sincronia em µs; negativo adianta o áudio.")] = 0,
     ) -> dict[str, Any]:
         from ..domain.assembly import ClipEditProposal  # noqa: PLC0415
         from ..timeline import edit_service  # noqa: PLC0415
 
         try:
-            proposal = ClipEditProposal(source_in_us=source_in_us, source_out_us=source_out_us, gain_db=gain_db)
+            proposal = ClipEditProposal(source_in_us=source_in_us, source_out_us=source_out_us, gain_db=gain_db, audio_shift_us=audio_shift_us)
             check = edit_service.check_clip_edit(db, store, settings, project_id, block_id, proposal)
         except ValidationError as exc:
             raise ToolError(f"Proposta inválida: {exc.errors()[0].get('msg')}") from exc
