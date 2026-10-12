@@ -23,6 +23,12 @@ export interface SwapRequest {
   people: { name: string; revision: number; replace: string; images: { asset_id: string; url: string; sha256: string }[] }[];
   video_url: string | null; sheet_url: string | null;
 }
+/** Leitura global dos mesmos pedidos, ordenada pelo servidor. */
+export interface HubSwapRequest extends SwapRequest {
+  project_id: string;
+  created_at: string;
+  updated_at: string;
+}
 export interface SwapConfig {
   ceiling_cents: number; rate_480: string; rate_720: string; price_confirmed: boolean;
   flow_ceiling_credits: number; flow_chunk_credits: number; flow_price_confirmed: boolean;

@@ -228,3 +228,59 @@ def test_antigravity_arquivo_ausente_ou_caminho_nao_grava_candidato(client, file
     response = send(client, package)
     assert response.status_code == 422 and response.json()["detail"]["code"] == "candidate_invalid"
     assert client.get("/api/candidatos").json()["candidates"] == []
+
+
+@pytest.mark.parametrize("headers", [{}, AGENT], ids=["pessoa", "agente"])
+def test_remetente_retira_pendente_com_motivo_sem_apagar_pacote_ou_midia(client, db, store, settings, headers):
+    item = send(client, c06_package(), headers).json()["results"][0]["candidate"]
+    url = item["views"][0]["url"]
+    before = client.get(url).content
+    withdrawn = client.post(f"/api/candidatos/{item['id']}/retirar", json={"reason": " Duplicata do mesmo envio "}, headers=headers)
+    assert withdrawn.status_code == 200, withdrawn.text
+    result = withdrawn.json()
+    assert (result["state"], result["decided_by"], result["decision_note"]) == (
+        "withdrawn", item["submitted_by"], "Duplicata do mesmo envio"
+    )
+    assert result["decided_at"] and result["entity_id"] is None
+    assert client.get(url).content == before
+    assert client.get("/api/candidatos").json()["candidates"] == [result]
+    assert send(client, c06_package(), headers).json()["results"][0]["candidate"] == result
+    assert not [i for i in pending(db, store, settings).items if i.source == "personagens_novos"]
+    for action, body in (("recusar", {}), ("variacao", {"comment": "novo"})):
+        denied = client.post(f"/api/candidatos/{item['id']}/{action}", json=body)
+        assert denied.json()["detail"]["code"] == "candidate_decided"
+
+
+@pytest.mark.parametrize("wrong", [{}, {"X-Alterlife-Agente": "Outro"}, {"X-Alterlife-Agente": "Revisor de teste"}],
+                         ids=["pessoa", "outro-agente", "mesmo-nome-outro-tipo"])
+def test_retirada_nao_aceita_outro_remetente(client, wrong):
+    item = send(client, c06_package()).json()["results"][0]["candidate"]
+    denied = client.post(f"/api/candidatos/{item['id']}/retirar", json={"reason": "duplicado"}, headers=wrong)
+    assert denied.status_code == 422
+    assert denied.json()["detail"]["code"] == "candidate_sender_required"
+    assert client.get(f"/api/candidatos/{item['id']}").json() == item
+
+
+@pytest.mark.parametrize("state", ["approved", "rejected", "variation"])
+def test_retirada_nao_altera_candidato_decidido_ou_variacao(client, db, state):
+    item = send(client, c06_package(), {}).json()["results"][0]["candidate"]
+    cid = item["id"]
+    if state == "approved":
+        project = create_project(db, ProjectCreate(name="Preservar aprovado")).id
+        path, body = "aprovar", {"project_id": project}
+    elif state == "rejected":
+        path, body = "recusar", {"reason": "não serve"}
+    else:
+        path, body = "variacao", {"comment": "mais alto"}
+    decided = client.post(f"/api/candidatos/{cid}/{path}", json=body).json()
+    denied = client.post(f"/api/candidatos/{cid}/retirar", json={"reason": "duplicado"})
+    assert denied.json()["detail"]["code"] == "candidate_not_pending"
+    assert client.get(f"/api/candidatos/{cid}").json() == decided
+
+
+@pytest.mark.parametrize("reason", ["", "   ", "x" * 501])
+def test_retirada_exige_motivo_util(client, reason):
+    item = send(client, c06_package(), {}).json()["results"][0]["candidate"]
+    denied = client.post(f"/api/candidatos/{item['id']}/retirar", json={"reason": reason})
+    assert denied.status_code == 422
+    assert client.get(f"/api/candidatos/{item['id']}").json() == item

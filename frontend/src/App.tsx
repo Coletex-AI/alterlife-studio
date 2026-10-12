@@ -185,6 +185,10 @@ function Shell() {
             <AudioLines aria-hidden="true" size={16} strokeWidth={2} />
             Vozes
           </NavLink>
+          <NavLink to={paths.inbox} className="topnav__link" title="Avaliação de vídeos e delegação ao agente">
+            <Sparkles aria-hidden="true" size={16} strokeWidth={2} />
+            Agente
+          </NavLink>
           <NavLink to={paths.inbox} className="topnav__link" current={route.page === "inbox"}>
             <Inbox aria-hidden="true" size={16} strokeWidth={2} />
             {pendingTotal === null ? (

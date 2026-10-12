@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { api, errorMessage } from "../../api/client";
 import type { AgentRequest, VideoReview } from "../../api/agentRequests";
 import { Button, Callout } from "../../components/ui";
@@ -8,6 +8,7 @@ import { formatDateTime, formatSeconds } from "../../lib/time";
 const HIGH_CONFIDENCE = 0.9;
 
 export function VideoReviewPanel({ targetId, source = "scene" }: { targetId: string; source?: "scene" | "assembly" }) {
+  const actionId = useId();
   const [requests, setRequests] = useState<AgentRequest[]>([]);
   const [reviews, setReviews] = useState<VideoReview[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -45,12 +46,12 @@ export function VideoReviewPanel({ targetId, source = "scene" }: { targetId: str
   }
   return <section className="small" aria-label="Parecer do agente" data-testid="video-review-panel">
     <div className="button-row">
-      <Button size="sm" disabled={busy || !!active} onClick={() => void act()}>Pedir avaliação do agente</Button>
+      <Button id={actionId} size="sm" disabled={busy || !!active} onClick={() => void act()}>Pedir avaliação do agente</Button>
       {active && <><span role="status">{active.state === "aberto" ? "Aguardando atendente" : "Agente avaliando"}</span>
         <Button size="sm" variant="ghost" disabled={busy} onClick={() => void act(true)}>Cancelar avaliação</Button></>}
     </div>
     <p className="muted">Parecer, não trava. Você decide. Nada aprovado, rejeitado, refeito ou enviado.</p>
-    {error && <Callout tone="error" role="alert"><p>{error}</p></Callout>}
+    {error && <Callout tone="error" role="alert"><p>{error} — <a href={`#${actionId}`} onClick={e => { e.preventDefault(); setReload(n => n + 1); document.getElementById(actionId)?.focus(); }}>Atualizar o parecer aqui</a>. Depois, use “Pedir avaliação do agente” acima.</p></Callout>}
     {latest && <div>
       <p><strong>Parecer do agente</strong> · {formatDateTime(latest.created_at)} · {latest.actor}</p>
       {!latest.current && <p className="result-card__warn">Parecer de outra revisão/arquivo; não corresponde ao vídeo atual.</p>}

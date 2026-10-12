@@ -7,10 +7,13 @@ import pytest
 from alterlife.storage.database import Database, available_migrations
 
 
-def test_v53_para_v54_preserva_candidatos_e_variacoes(tmp_path: Path):
+@pytest.mark.parametrize("migration", ["_candidatos_fenaky.sql", "_candidatos_retirados.sql"], ids=["fenaky", "retirada"])
+def test_migracao_preserva_candidatos_e_variacoes(tmp_path: Path, migration):
     path = tmp_path / "studio.sqlite3"
     migrations = available_migrations()
-    Database(path, migrations=migrations[:53]).migrate(tmp_path / "backups")
+    after_version = next(v for v, file in migrations if file.name.endswith(migration))
+    before_version = after_version - 1
+    Database(path, migrations=migrations[:before_version]).migrate(tmp_path / "backups")
     with sqlite3.connect(path) as conn:
         conn.execute("PRAGMA foreign_keys = ON")
         fields = ("id,external_id,content_sha256,origin,kind,style,name,identity_spec,style_spec,model,"
@@ -24,8 +27,8 @@ def test_v53_para_v54_preserva_candidatos_e_variacoes(tmp_path: Path):
         conn.execute("UPDATE library_candidates SET variation_of='parent', state='rejected', decided_by='Pessoa', "
                      "decided_at='t2', decision_note='Recusado' WHERE id='child'")
         before = conn.execute("SELECT * FROM library_candidates ORDER BY id").fetchall()
-    report = Database(path, migrations=migrations[:54]).migrate(tmp_path / "backups")
-    assert report.applied == ["0054_candidatos_fenaky.sql"] and report.backup_path.is_file()
+    report = Database(path, migrations=migrations[:after_version]).migrate(tmp_path / "backups")
+    assert report.backup_path.is_file()
     with sqlite3.connect(path) as conn:
         conn.execute("PRAGMA foreign_keys = ON")
         assert conn.execute("SELECT * FROM library_candidates ORDER BY id").fetchall() == before

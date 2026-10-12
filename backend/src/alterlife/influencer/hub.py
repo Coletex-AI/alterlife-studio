@@ -54,13 +54,6 @@ def _first_image(store: MediaStore, lib: LibraryData, entity_id: str):
     return image_asset(store, lib.assets[refs[0]["asset_id"]]) if refs else None
 
 
-def _videos(conn: sqlite3.Connection, entity_id: str) -> tuple[int, int]:
-    row = conn.execute(
-        "SELECT COUNT(*), COALESCE(SUM(s.state = 'ready' AND s.review = 'candidate'), 0) FROM influencer_swaps s "
-        "JOIN influencer_posts p ON p.id = s.post_id WHERE p.entity_id = ?",
-        (entity_id,),
-    ).fetchone()
-    return int(row[0]), int(row[1])
 
 
 def hub(db: Database, store: MediaStore) -> InfluencerHub:
@@ -69,6 +62,13 @@ def hub(db: Database, store: MediaStore) -> InfluencerHub:
     projects: list[HubProject] = []
     motions = []
     with db.read() as conn:
+        requests = [swaps.public(conn, r) for r in conn.execute(
+            "SELECT * FROM influencer_swaps ORDER BY created_at DESC, id DESC"
+        ).fetchall()]
+        by_entity: dict[str, list[dict]] = {}
+        for request in requests:
+            for entity_id in {p["entity_id"] for p in request["intent"]["people"]}:
+                by_entity.setdefault(entity_id, []).append(request)
         for project in conn.execute(
             "SELECT id, name FROM projects ORDER BY name COLLATE NOCASE, id"
         ).fetchall():
@@ -98,14 +98,15 @@ def hub(db: Database, store: MediaStore) -> InfluencerHub:
                 assert shown is not None
                 master = lib.references.get(shown.look.master_reference_id or "")
                 missing = _missing(view)
-                videos, to_review = _videos(conn, entity["id"])
+                videos = by_entity.get(entity["id"], [])
                 influencers.append(HubInfluencer(
                     project_id=project["id"], project_name=project["name"], entity_id=entity["id"],
                     entity_name=entity["name"], niche=shown.fields.niche, signature_trait=shown.fields.signature_trait,
                     master=image_asset(store, lib.assets[master["asset_id"]]) if master else None,
                     ready=not missing, profile_status=(view.current or shown).status, revision=shown.revision,
                     approved_revision=view.approved.revision if view.approved else None, missing=missing,
-                    videos=videos, to_review=to_review,
+                    videos=len(videos),
+                    to_review=sum(r["state"] == "ready" and r["review"] == "candidate" for r in videos),
                 ))  # fmt: skip
             projects.append(HubProject(id=project["id"], name=project["name"], influencers=count))
             motions += [
@@ -123,6 +124,7 @@ def hub(db: Database, store: MediaStore) -> InfluencerHub:
         characters=characters,
         motions=motions,
         projects=projects,
+        requests=requests,
         home_project_id=home,
     )
 

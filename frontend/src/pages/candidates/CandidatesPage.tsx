@@ -1,6 +1,6 @@
 // Personagens novos (G01): candidatos do Colab, Gemini e Fenaky para a pessoa decidir.
 // Aprovar cria o item na Biblioteca do projeto escolhido, com as vistas como imagens, tudo já aprovado (base para o
-// Flow). Recusar e pedir variação também são só da pessoa; agentes apenas enviam pacotes.
+// Flow). Recusar e pedir variação são só da pessoa; o remetente pode retirar seu próprio envio pendente.
 import { Check, FileJson, GitCompare, RefreshCw, Sparkles, Upload, Wand2, X } from "lucide-react";
 import { useMemo, useRef, useState, type DragEvent } from "react";
 import { api, errorMessage } from "../../api/client";
@@ -8,6 +8,7 @@ import type { Candidate, CandidateKind, CandidateOrigin, CandidateState } from "
 import { antigravityFolder } from "../../api/candidates";
 import { useToast } from "../../components/feedback";
 import { Button, Callout, EmptyState, cx } from "../../components/ui";
+import { showDestination } from "../../components/ShowDestination";
 import { formatDateTime } from "../../lib/time";
 import { useResource } from "../../lib/useResource";
 import { NavLink, paths } from "../../navigation";
@@ -17,6 +18,7 @@ const STATES: { id: CandidateState; label: string }[] = [
   { id: "variation", label: "Variação pedida" },
   { id: "approved", label: "Aprovados" },
   { id: "rejected", label: "Recusados" },
+  { id: "withdrawn", label: "Retirados (histórico)" },
 ];
 const KINDS: { id: CandidateKind | "todos"; label: string }[] = [
   { id: "todos", label: "Todos" },
@@ -32,11 +34,13 @@ const ORIGINS: { id: CandidateOrigin | "todas"; label: string }[] = [
 ];
 const MAX_COMPARE = 4;
 
-type Panel = { id: string; kind: "aprovar" | "recusar" | "variacao" } | null;
+type PanelKind = "aprovar" | "recusar" | "variacao" | "retirar";
+type Panel = { id: string; kind: PanelKind } | null;
 
 export function CandidatesPage() {
   const resource = useResource(api.candidates, "candidates");
   const projects = useResource(api.listProjects, "projects");
+  const reviewer = useResource(api.reviewer, "candidate-reviewer");
   const notify = useToast();
   const [state, setState] = useState<CandidateState>("pending");
   const [kind, setKind] = useState<CandidateKind | "todos">("todos");
@@ -45,6 +49,7 @@ export function CandidatesPage() {
   const [compare, setCompare] = useState<string[]>([]);
   const [panel, setPanel] = useState<Panel>(null);
   const [busy, setBusy] = useState(false);
+  const [actionError, setActionError] = useState<{ id: string; message: string } | null>(null);
   const [dragging, setDragging] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const folderInput = useRef<HTMLInputElement>(null);
@@ -99,15 +104,16 @@ export function CandidatesPage() {
     setCompare((current) => (current.includes(id) ? current.filter((x) => x !== id) : current.length >= MAX_COMPARE ? current : [...current, id]));
   }
 
-  async function act(run: () => Promise<Candidate>, done: string) {
+  async function act(id: string, run: () => Promise<Candidate>, done: string) {
     setBusy(true);
+    setActionError(null);
     try {
       const result = await run();
       notify(done.replace("{nome}", result.name), "success");
       setPanel(null);
       setCompare((current) => current.filter((id) => id !== result.id));
     } catch (error) {
-      notify(errorMessage(error), "error");
+      setActionError({ id, message: errorMessage(error) });
     } finally {
       setBusy(false);
       await resource.reload();
@@ -125,6 +131,19 @@ export function CandidatesPage() {
         </div>
         <Button icon={RefreshCw} disabled={resource.loading} onClick={() => void resource.reload()}>Atualizar</Button>
       </header>
+      {actionError && <Callout tone="error" role="alert">
+        <p>{actionError.message} — <a href={`#candidate-${actionError.id}`} onClick={e => {
+          e.preventDefault();
+          const candidate = all.find(c => c.id === actionError.id);
+          if (candidate) {
+            setState(candidate.state);
+            setKind("todos");
+            setOrigin("todas");
+            setStyle("todos");
+          }
+          window.setTimeout(() => showDestination(paths.candidates, { selector: `#candidate-${actionError.id}` }), 0);
+        }}>Conferir este candidato</a>.</p>
+      </Callout>}
 
       <div className="cand-stats" role="group" aria-label="Situação">
         {STATES.map((s) => (
@@ -181,7 +200,7 @@ export function CandidatesPage() {
         )}
       </div>
 
-      {resource.error ? <Callout tone="error" title="Não foi possível ler os candidatos." role="alert"><p>{errorMessage(resource.error)}</p></Callout> : null}
+      {resource.error ? <Callout tone="error" title="Não foi possível ler os candidatos." role="alert"><p>{errorMessage(resource.error)} — <a href={paths.candidates} onClick={e => { e.preventDefault(); void resource.reload(); }}>Atualizar Personagens novos aqui</a>.</p></Callout> : null}
 
       {compared.length >= 2 && <Comparison candidates={compared} onRemove={toggleCompare} />}
 
@@ -204,9 +223,11 @@ export function CandidatesPage() {
               onPanel={(k) => setPanel(k ? { id: c.id, kind: k } : null)}
               busy={busy}
               projects={projects.data ?? []}
-              onApprove={(projectId) => act(() => api.approveCandidate(c.id, projectId), "{nome} aprovado: já está na Biblioteca, pronto para o Flow.")}
-              onReject={(reason) => act(() => api.rejectCandidate(c.id, reason), "{nome} recusado.")}
-              onVariation={(comment) => act(() => api.requestCandidateVariation(c.id, comment), "Pedido de variação de {nome} enviado ao agente.")}
+              onApprove={(projectId) => act(c.id, () => api.approveCandidate(c.id, projectId), "{nome} aprovado: já está na Biblioteca, pronto para o Flow.")}
+              onReject={(reason) => act(c.id, () => api.rejectCandidate(c.id, reason), "{nome} recusado.")}
+              onVariation={(comment) => act(c.id, () => api.requestCandidateVariation(c.id, comment), "Pedido de variação de {nome} enviado ao agente.")}
+              canWithdraw={c.state === "pending" && c.submitted_by === reviewer.data?.name && c.submitted_kind === reviewer.data?.kind}
+              onWithdraw={(reason) => act(c.id, () => api.withdrawCandidate(c.id, reason), "{nome} retirado pelo remetente. Preservado no histórico; não é recusa.")}
             />
           ))}
         </div>
@@ -216,26 +237,28 @@ export function CandidatesPage() {
 }
 
 function CandidateCard({
-  candidate: c, comparing, compareFull, onCompare, panel, onPanel, busy, projects, onApprove, onReject, onVariation,
+  candidate: c, comparing, compareFull, onCompare, panel, onPanel, busy, projects, onApprove, onReject, onVariation, canWithdraw, onWithdraw,
 }: {
   candidate: Candidate;
   comparing: boolean;
   compareFull: boolean;
   onCompare: () => void;
-  panel: "aprovar" | "recusar" | "variacao" | null;
-  onPanel: (kind: "aprovar" | "recusar" | "variacao" | null) => void;
+  panel: PanelKind | null;
+  onPanel: (kind: PanelKind | null) => void;
   busy: boolean;
   projects: { id: string; name: string }[];
   onApprove: (projectId: string) => void;
   onReject: (reason: string) => void;
   onVariation: (comment: string) => void;
+  canWithdraw: boolean;
+  onWithdraw: (reason: string) => void;
 }) {
   const [projectId, setProjectId] = useState(c.suggested_project_id ?? "");
   const [text, setText] = useState("");
   const open = c.state === "pending" || c.state === "variation";
   const chosen = projectId || projects[0]?.id || "";
   return (
-    <article className={cx("cand-card", comparing && "is-comparing")} data-testid="cand-card" aria-label={c.name}>
+    <article id={`candidate-${c.id}`} className={cx("cand-card", comparing && "is-comparing")} data-testid="cand-card" aria-label={c.name}>
       <header className="cand-card__head">
         <div>
           <h2>{c.name}</h2>
@@ -248,6 +271,7 @@ function CandidateCard({
         {c.state === "approved" && <span className="cand-seal cand-seal--approved"><Check aria-hidden="true" size={14} /> Aprovado</span>}
         {c.state === "rejected" && <span className="cand-seal cand-seal--rejected">Recusado</span>}
         {c.state === "variation" && <span className="cand-seal cand-seal--variation">Variação pedida</span>}
+        {c.state === "withdrawn" && <span className="cand-seal">Retirado pelo remetente · não é recusa</span>}
       </header>
 
       <div className="cand-views" style={{ gridTemplateColumns: `repeat(${Math.min(c.views.length, 4)}, minmax(0, 1fr))` }}>
@@ -277,6 +301,7 @@ function CandidateCard({
         <p><strong>Identidade:</strong> {c.identity_spec}</p>
         <p className="cand-muted">Enviado por {c.submitted_by} ({c.submitted_kind === "agent" ? "agente" : "pessoa"}) em {formatDateTime(c.created_at)} · {c.external_id}</p>
       </details>
+      {c.state === "withdrawn" && <p className="cand-muted">Retirado por {c.decided_by} em {c.decided_at && formatDateTime(c.decided_at)}. Pacote e imagens preservados.</p>}
       {c.decision_note && <p className="cand-note">{c.state === "variation" ? "Pedido: " : "Motivo: "}{c.decision_note}</p>}
       {c.state === "approved" && c.project_id && c.entity_id && (
         <NavLink to={paths.libraryItem(c.project_id, c.entity_id)} className="btn btn--sm">Abrir na Biblioteca</NavLink>
@@ -287,10 +312,20 @@ function CandidateCard({
           <label className="cand-check">
             <input type="checkbox" checked={comparing} disabled={!comparing && compareFull} onChange={onCompare} /> Comparar
           </label>
+          {canWithdraw && <Button size="sm" variant="ghost" onClick={() => { setText(""); onPanel(panel === "retirar" ? null : "retirar"); }}>Retirar o que enviei</Button>}
           <Button size="sm" variant="ghost" icon={Wand2} onClick={() => { setText(""); onPanel(panel === "variacao" ? null : "variacao"); }}>Pedir variação</Button>
           <Button size="sm" variant="danger" icon={X} onClick={() => { setText(""); onPanel(panel === "recusar" ? null : "recusar"); }}>Recusar</Button>
           <Button size="sm" variant="approve" icon={Check} onClick={() => onPanel(panel === "aprovar" ? null : "aprovar")}>Aprovar</Button>
         </footer>
+      )}
+
+      {panel === "retirar" && canWithdraw && (
+        <form className="cand-panel" onSubmit={e => { e.preventDefault(); if (text.trim()) onWithdraw(text.trim()); }}>
+          <label>Motivo da retirada<textarea required maxLength={500} rows={2} value={text} onChange={e => setText(e.target.value)} /></label>
+          <p>Fica no histórico. Não é recusa e não apaga o candidato.</p>
+          <Button size="sm" variant="ghost" onClick={() => onPanel(null)}>Cancelar</Button>
+          <Button size="sm" type="submit" disabled={busy || !text.trim()}>Confirmar retirada</Button>
+        </form>
       )}
 
       {panel === "aprovar" && (

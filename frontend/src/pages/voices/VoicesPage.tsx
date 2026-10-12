@@ -8,6 +8,8 @@ import { useToast } from "../../components/feedback";
 import { Button, Callout, Section } from "../../components/ui";
 import { useResource } from "../../lib/useResource";
 import { AgentVoices } from "./AgentVoices";
+import { CharacterVoice } from "../library/CharacterVoice";
+import { NavLink, paths } from "../../navigation";
 
 export function VoicesPage() {
   const voices = useResource(() => api.voices(), "vozes");
@@ -21,17 +23,17 @@ export function VoicesPage() {
         <div>
           <h1>Vozes</h1>
           <p className="page-header__lead">
-            Vozes para os personagens de todos os projetos. Ouça a amostra, teste uma frase e, na Biblioteca, escolha a voz de cada
-            personagem.
+            Vozes para os personagens de todos os projetos. Escolha personagem e voz abaixo; amostras só tocam quando você manda.
           </p>
         </div>
         {voices.data && <p className="library-summary mono">{voices.data.length} {voices.data.length === 1 ? "voz" : "vozes"}</p>}
       </div>
-      {!!engines.error && <Callout tone="error">{errorMessage(engines.error)}</Callout>}
+      <CharacterVoicePicker voices={voices.data ?? undefined} />
+      {!!engines.error && <Callout tone="error">{errorMessage(engines.error)} — <a href="#voices-engines" onClick={e => { e.preventDefault(); void engines.reload(); }}>Atualizar motores em Vozes</a>.</Callout>}
       {engines.data && <EnginesPanel engines={engines.data} onChanged={reload} />}
       <AgentVoices />
       {engines.data && <AddVoice engines={engines.data} onChanged={reload} />}
-      {!!voices.error && <Callout tone="error">{errorMessage(voices.error)}</Callout>}
+      {!!voices.error && <Callout tone="error">{errorMessage(voices.error)} — <a href="#voices-add" onClick={e => { e.preventDefault(); void voices.reload(); }}>Atualizar biblioteca de vozes</a>.</Callout>}
       {voices.loading && !voices.data && <p className="page-loading" role="status">Carregando vozes…</p>}
       {voices.data && voices.data.length === 0 && (
         <p className="muted">Nenhuma voz ainda. Importe as vozes do ELTON ou envie um WAV de referência.</p>
@@ -45,6 +47,31 @@ export function VoicesPage() {
       )}
     </div>
   );
+}
+
+function CharacterVoicePicker({ voices }: { voices: Voice[] | undefined }) {
+  const hub = useResource(api.influencerHub, "voices:characters");
+  const [entity, setEntity] = useState("");
+  const people = [
+    ...(hub.data?.influencers.map(p => ({ id: p.entity_id, name: p.entity_name, project: p.project_id, projectName: p.project_name })) ?? []),
+    ...(hub.data?.characters.map(p => ({ id: p.entity_id, name: p.name, project: p.project_id, projectName: p.project_name })) ?? []),
+  ];
+  const person = people.find(p => p.id === entity);
+  const current = useResource(() => person ? api.characterVoices(person.project) : Promise.resolve([]), `voices:character:${entity}`);
+  const selected = current.data?.find(v => v.entity_id === entity);
+  return <Section title="Escolher a voz de um personagem">
+    {!!hub.error && <Callout tone="error" role="alert">{errorMessage(hub.error)} — <NavLink to={paths.influencers}>Conferir personagens em Influencers</NavLink> · <Button onClick={() => void hub.reload()}>Tentar ler os personagens de novo</Button></Callout>}
+    <label className="field">Personagem
+      <select value={entity} onChange={e => setEntity(e.target.value)}>
+        <option value="">Escolha o personagem</option>
+        {people.map(p => <option key={p.id} value={p.id}>{p.name} · {p.projectName}</option>)}
+      </select>
+    </label>
+    {!!current.error && <Callout tone="error" role="alert">{errorMessage(current.error)} — <NavLink to={person ? paths.libraryItem(person.project, person.id) : paths.influencers}>Conferir cadastro do personagem</NavLink> · <Button onClick={() => void current.reload()}>Tentar ler a voz de novo</Button></Callout>}
+    {selected && person && <CharacterVoice key={person.id} name={person.name} current={selected} voices={voices ?? []} onChanged={current.reload} />}
+    {person && <NavLink to={paths.libraryItem(person.project, person.id)}>Abrir personagem na Biblioteca</NavLink>}
+    {voices?.length === 0 && <p>Falta uma voz: <a href="#voices-add" onClick={e => { e.preventDefault(); document.getElementById("voices-add")?.scrollIntoView({ block: "start" }); }}>Adicionar voz abaixo</a>.</p>}
+  </Section>;
 }
 
 function EnginesPanel({ engines, onChanged }: { engines: VoiceEngines; onChanged: () => Promise<void> }) {

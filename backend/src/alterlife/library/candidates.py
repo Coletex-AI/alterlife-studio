@@ -8,6 +8,7 @@ Regras:
   na origem de cada imagem;
 - o pacote do C06 (``c06.library-candidate/1``) entra como está; ``dramatika.candidatos/1`` acrescenta origem, estilo,
   tipo, LoRA, referência usada e vistas livres (frente, 3/4, perfil, costas, close, expressões...).
+- retirar é só do remetente (nome e tipo), apenas enquanto pendente, com motivo; registro e mídias permanecem.
 """
 
 from __future__ import annotations
@@ -471,9 +472,27 @@ class Variation(BaseModel):
     comment: str = Field(min_length=1, max_length=1000)
 
 
+class Withdraw(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    reason: str = Field(min_length=1, max_length=500)
+
+
+def withdraw(db: Database, candidate_id: str, data: Withdraw, actor: str, actor_kind: str) -> dict:
+    with db.transaction() as conn:
+        row = _row(conn, candidate_id)
+        if (row["submitted_by"], row["submitted_kind"]) != (actor, actor_kind):
+            raise InvalidOperation("Só quem enviou este candidato pode retirá-lo.", code="candidate_sender_required")
+        if row["state"] != "pending":
+            raise InvalidOperation("Só candidato pendente pode ser retirado; decisões e variações permanecem.", code="candidate_not_pending")
+        conn.execute(
+            "UPDATE library_candidates SET state = 'withdrawn', decided_by = ?, decided_at = ?, decision_note = ? "
+            "WHERE id = ?", (actor, utc_now(), data.reason, candidate_id),
+        )
+        return candidate_view(_row(conn, candidate_id))
+
 def _undecided(row: sqlite3.Row) -> None:
     if row["state"] not in OPEN_STATES:
-        raise InvalidOperation("Este candidato já foi aprovado ou recusado.", code="candidate_decided")
+        raise InvalidOperation("Este candidato já foi decidido ou retirado.", code="candidate_decided")
 
 
 def approve(db: Database, store: MediaStore, root: Path, candidate_id: str, data: Approve, actor: str) -> dict:
@@ -615,6 +634,12 @@ def register_routes(app, settings, db: Database, store: MediaStore) -> None:
         if name not in allowed:
             raise NotFound("Imagem do candidato não encontrada.")
         return FileResponse(safe_join(root / candidate_id, name), headers={"Cache-Control": "private, max-age=3600"})
+
+    @app.post(PATH + "/{candidate_id}/retirar", tags=["biblioteca"], operation_id="withdraw_candidate")
+    def withdrawal(candidate_id: str, body: Withdraw) -> dict:
+        agent = current_agent()
+        kind = "agent" if agent or settings.reviewer_kind != "human" else "human"
+        return withdraw(db, candidate_id, body, agent or settings.reviewer_name, kind)
 
     @app.post(PATH + "/{candidate_id}/aprovar", tags=["biblioteca"], operation_id="approve_candidate")
     def approval(candidate_id: str, body: Approve) -> dict:

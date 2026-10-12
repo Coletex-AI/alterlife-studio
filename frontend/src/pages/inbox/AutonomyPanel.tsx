@@ -2,8 +2,10 @@ import { useState } from "react";
 import { api, errorMessage } from "../../api/client";
 import type { AgentOutcome, DelegableType } from "../../api/autonomy";
 import { Button, Callout, Section } from "../../components/ui";
+import { showDestination } from "../../components/ShowDestination";
 import { formatDateTime } from "../../lib/time";
 import { useResource } from "../../lib/useResource";
+import { paths } from "../../navigation";
 
 const OUTCOMES: Record<AgentOutcome, string> = { approved: "Aprovado", rejected: "Recusado pelo agente", refused: "Tentativa bloqueada", left_for_human: "Deixado para Coletex" };
 
@@ -30,9 +32,9 @@ export function AutonomyPanel({ onChange }: { onChange: () => Promise<void> }) {
   }
 
   return <>
-    <Section title="Autonomia do agente" hint="Você escolhe agente, escopo, decisões e prazo. Revogar bloqueia novas decisões imediatamente; não desfaz as anteriores.">
-      {error && <Callout tone="error" role="alert">{error}</Callout>}
-      {permissions.error ? <Callout tone="error">{errorMessage(permissions.error)}</Callout> : null}
+    <Section title="Autonomia do agente" labelledBy="agent-delegation" hint="Você escolhe agente, escopo, decisões e prazo. Revogar bloqueia novas decisões imediatamente; não desfaz as anteriores.">
+      {error && <Callout tone="error" role="alert">{error} — <a href="#agent-delegation" onClick={e => { e.preventDefault(); showDestination(paths.inbox, { selector: "#agent-delegation" }); }}>Conferir os limites de delegação</a>.</Callout>}
+      {permissions.error ? <Callout tone="error">{errorMessage(permissions.error)} — <a href="#agent-delegation" onClick={e => { e.preventDefault(); void permissions.reload(); }}>Atualizar os limites aqui</a>.</Callout> : null}
       <p>Não delegável: créditos, teto, envio ao Flow, publicação no TikTok, MP4 final, identidade de personagem, arquivamento e exclusão.</p>
       <p className="muted">Ficha textual = ficha dramática da Biblioteca. Cadastro, aparência e imagem continuam com Coletex. Publicação = preencher rascunho, nunca marcar pronto ou postar.</p>
       {human && permissions.data && <form onSubmit={event => {
@@ -58,7 +60,7 @@ export function AutonomyPanel({ onChange }: { onChange: () => Promise<void> }) {
       </li>)}</ul>
     </Section>
     <Section title={`Aprovado pelo agente hoje (${approved.length})`} hint="Dia de Brasília. Desfazer restaura o estado anterior; mudança posterior impede sobrescrita.">
-      {summary.error ? <Callout tone="error">{errorMessage(summary.error)}</Callout> : null}
+      {summary.error ? <Callout tone="error">{errorMessage(summary.error)} — <a href="#agent-summary" onClick={e => { e.preventDefault(); void summary.reload(); }}>Atualizar o resumo do agente</a>.</Callout> : null}
       {!approved.length && <p>Nenhuma aprovação autônoma hoje.</p>}
       <ul>{approved.map(item => <li key={item.id} style={{ margin: "12px 0" }}>
         <strong>{item.decision_label} · {item.subject_label}</strong> · {item.project_name} · {item.agent} · {formatDateTime(item.created_at)}<br />
@@ -68,7 +70,7 @@ export function AutonomyPanel({ onChange }: { onChange: () => Promise<void> }) {
           : <Button size="sm" disabled={busy || !human} onClick={() => void mutate(() => api.undoAgentDecision(item.id))}>Desfazer</Button>}
       </li>)}</ul>
     </Section>
-    <Section title="Resumo diário do agente" hint={summary.data ? `${summary.data.day} · Brasília` : undefined}>
+    <Section title="Resumo diário do agente" labelledBy="agent-summary" hint={summary.data ? `${summary.data.day} · Brasília` : undefined}>
       {summary.data && <p>{summary.data.counts.approved} aprovados · {summary.data.counts.rejected} recusados · {summary.data.counts.refused} tentativas bloqueadas · {summary.data.counts.left_for_human} deixados para Coletex.</p>}
       <ul>{summary.data?.items.map(item => <li key={item.id} style={{ margin: "8px 0" }}><strong>{OUTCOMES[item.outcome]}</strong>: {item.decision_label} · {item.subject_label} · {item.project_name} · {item.agent} — {item.summary}
         {human && item.outcome === "rejected" && !item.undone_at && <Button size="sm" disabled={busy} onClick={() => void mutate(() => api.undoAgentDecision(item.id))}>Desfazer recusa</Button>}

@@ -5,7 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import type { DecidedToday, PendingDecisions, PendingItem } from "../src/api/caixa";
 import { api } from "../src/api/client";
-import type { DecisionResult, InfluencerProfileView } from "../src/api/types";
+import type { DecisionResult, GenerationResult, InfluencerProfileView, ProjectSummary } from "../src/api/types";
 import { App } from "../src/App";
 import { parseHash } from "../src/navigation";
 import { InboxPage } from "../src/pages/inbox/InboxPage";
@@ -164,4 +164,31 @@ it("sem pendências, o contador diz que não há nada para aprovar", async () =>
   vi.spyOn(api, "listPackages").mockResolvedValue([]);
   render(<App />);
   expect(await screen.findByRole("link", { name: "Nada para aprovar" })).toHaveAttribute("href", "#/para-aprovar");
+});
+
+it("montagem indisponível não esconde a ação de avaliar um vídeo de cena", async () => {
+  vi.spyOn(api, "pendingDecisions").mockResolvedValue(caixa([]));
+  vi.spyOn(api, "listProjects").mockResolvedValue([{ id: P, name: "Projeto sem montagem" } as ProjectSummary]);
+  const video: GenerationResult = {
+    id: "video-importado", project_id: P, media_kind: "video", original_name: "resultado-importado.mp4",
+    mime_type: "video/mp4", sha256: "a".repeat(64), size_bytes: 1024, duration_us: 5_000_000,
+    width: 720, height: 1280, has_audio: true, media_check: "ok", media_problem: null,
+    export_id: null, export_code: null, item_code: null, block_id: null, block_position: null,
+    prompt_id: null, prompt_revision: null, planned_duration_us: null, duration_delta_us: null,
+    association: "unassigned", association_note: null, status: "needs_review", status_label: "Para conferir",
+    stale: false, stale_reason: null, competing: 0, revision: 1,
+    decided_by: null, decided_at: null, decision_note: null, created_at: "2026-10-11T12:00:00Z",
+  };
+  vi.spyOn(api, "listResults").mockResolvedValue([video]);
+  vi.spyOn(api, "getTimeline").mockRejectedValue(new Error("Não há áudio original para a montagem"));
+  vi.spyOn(api, "agentRequests").mockResolvedValue([]);
+  vi.spyOn(api, "videoReviews").mockResolvedValue([]);
+  renderApp(<InboxPage />);
+  const user = userEvent.setup();
+  const project = screen.getByRole("combobox", { name: "Projeto do vídeo" });
+  await within(project).findByRole("option", { name: "Projeto sem montagem" });
+  await user.selectOptions(project, P);
+  expect(await screen.findByRole("heading", { name: /resultado-importado\.mp4/ })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Pedir avaliação do agente" })).toBeEnabled();
+  expect(await screen.findByRole("link", { name: "Conferir montagem no projeto" })).toHaveAttribute("href", `#/projeto/${P}/producao`);
 });

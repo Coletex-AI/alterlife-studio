@@ -31,7 +31,7 @@ export function ShowDestination() {
       element.classList.add("show-destination");
       element.scrollIntoView({ block: "center", behavior: "smooth" });
       if (!element.matches(":disabled")) element.focus({ preventScroll: true });
-      setMessage(element.matches(":disabled") ? "O botão destacado ainda precisa das informações desta página." : "Use o botão destacado para continuar.");
+      setMessage(element.matches(":disabled") ? "O controle destacado ainda precisa das informações desta página." : "Confira a área destacada para continuar.");
       expiry = window.setTimeout(() => { element.classList.remove("show-destination"); setMessage(""); setRequest(null); }, 5000);
     }
     const observer = new MutationObserver(find);
@@ -40,7 +40,7 @@ export function ShowDestination() {
     window.addEventListener("hashchange", changed);
     find();
     const deadline = window.setTimeout(() => {
-      if (!highlighted) { setMessage("O botão não está disponível agora. Confira as informações desta página."); setRequest(null); }
+      if (!highlighted) { setMessage("O destino não está disponível agora. Confira as informações desta página."); setRequest(null); }
     }, 15000);
     return () => {
       observer.disconnect(); window.removeEventListener("hashchange", changed);

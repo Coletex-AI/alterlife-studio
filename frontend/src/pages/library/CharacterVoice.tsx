@@ -1,9 +1,9 @@
 // Voz do personagem (V05): escolher da biblioteca de vozes; a proposta do agente espera a pessoa aceitar ou recusar.
-import { useState } from "react";
+import { useId, useState } from "react";
 import { api, errorMessage, urls } from "../../api/client";
 import type { CharacterVoice as CharacterVoiceView, Voice } from "../../api/vozes";
 import { useToast } from "../../components/feedback";
-import { Button } from "../../components/ui";
+import { Button, Callout } from "../../components/ui";
 import { NavLink, paths } from "../../navigation";
 
 export function CharacterVoice({ name, current, voices, onChanged }: {
@@ -14,15 +14,18 @@ export function CharacterVoice({ name, current, voices, onChanged }: {
 }) {
   const notify = useToast();
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const selectorId = useId();
 
   async function run(action: () => Promise<unknown>, done: string) {
     setBusy(true);
+    setError("");
     try {
       await action();
       notify(done);
       await onChanged();
     } catch (failure) {
-      notify(errorMessage(failure), "error");
+      setError(errorMessage(failure));
     } finally {
       setBusy(false);
     }
@@ -33,6 +36,7 @@ export function CharacterVoice({ name, current, voices, onChanged }: {
       <label className="character-voice__row">
         <strong>Voz</strong>
         <select
+          id={selectorId}
           aria-label={`Voz de ${name}`}
           disabled={busy || voices.length === 0}
           value={current.voice?.id ?? ""}
@@ -47,6 +51,7 @@ export function CharacterVoice({ name, current, voices, onChanged }: {
         </select>
         {voices.length === 0 && <NavLink to={paths.voices}>Abrir Vozes</NavLink>}
       </label>
+      {error && <Callout tone="error" role="alert">{error} — <a href={`#${selectorId}`} onClick={e => { e.preventDefault(); document.getElementById(selectorId)?.focus(); }}>Conferir a voz escolhida acima</a> ou <NavLink to={paths.voices}>abrir a biblioteca de vozes</NavLink>.</Callout>}
       {current.voice && voices.find((v) => v.id === current.voice!.id)?.has_sample && (
         <audio controls preload="none" src={urls.voiceSample(current.voice.id)} aria-label={`Amostra da voz de ${name}`} />
       )}

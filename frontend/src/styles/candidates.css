@@ -1,6 +1,6 @@
 /* Personagens novos (G01): cartões de candidatos com as vistas lado a lado, filtros e comparação. Desktop. */
 .candidates-page { max-width: 1600px; }
-.cand-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 10rem)); gap: var(--space-3); margin-bottom: var(--space-4); }
+.cand-stats { display: grid; grid-template-columns: repeat(5, minmax(0, 10rem)); gap: var(--space-3); margin-bottom: var(--space-4); }
 .cand-stat {
   display: flex; flex-direction: column; align-items: center; gap: 2px; padding: var(--space-3); border: 1px solid var(--border);
   border-radius: var(--radius-lg); background: var(--surface-1); color: var(--text-muted); font: inherit; font-size: var(--text-sm); cursor: pointer;
@@ -79,8 +79,8 @@
 .cand-muted { color: var(--text-muted); font-size: var(--text-xs); }
 .cand-note { margin: 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--surface-2); font-size: var(--text-sm); }
 
-.cand-actions { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-2); margin-top: auto; padding-top: var(--space-2); border-top: 1px solid var(--border); }
-.cand-check { display: inline-flex; align-items: center; gap: var(--space-1); margin-right: auto; font-size: var(--text-sm); cursor: pointer; }
+.cand-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-2); margin-top: auto; padding-top: var(--space-2); border-top: 1px solid var(--border); }
+.cand-check { display: inline-flex; flex-basis: 100%; align-items: center; gap: var(--space-1); font-size: var(--text-sm); cursor: pointer; }
 .cand-panel { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3); border-radius: var(--radius-md); background: var(--surface-2); font-size: var(--text-sm); }
 .cand-panel label { display: flex; flex-direction: column; gap: var(--space-1); font-weight: 600; }
 .cand-panel p { margin: 0; }
