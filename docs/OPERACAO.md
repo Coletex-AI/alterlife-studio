@@ -1804,7 +1804,16 @@ nativa; inventários simulados de vozes devem ficar separados das vozes realment
 ## 13. Personagens novos e pasta Antigravity (G01 / INT12)
 
 No topo, **Personagens novos** recebe candidatos do Colab e do Gemini antes de escolher o projeto.
-Arraste/escolha o pacote JSON G01 ou C06; para o Antigravity, clique em **Importar pasta** e selecione
+A página abre em **Para decidir (N)**: cartões com capa e vistas pequenas, **12 por página**, com **Anterior/Próxima**,
+busca pelo nome, tipo e **Mais filtros** (origem e estilo). **Conferir** abre as vistas grandes, a licença e as
+decisões (Aprovar, Recusar, Pedir variação, Refazer só esta vista, Retirar o que enviei); modelo, seed, referência,
+prompts e remetente ficam em **Detalhes de origem**. **Em andamento** reúne a fila do Gemini web e as variações
+pedidas; **Histórico** separa Aprovados, Recusados e Retirados. Marque **Comparar** em até 4 cartões, em qualquer página.
+Endereços: `#/personagens-novos?candidato={id}` abre a aba, a página e a conferência do candidato (é o destino do
+**Abrir** em Para aprovar); `?aba=decidir|andamento|historico` abre a aba. Atalhos internos (`ShowDestination`) com
+`#candidate-{id}` ou `#gemini-sheet-{id}` trocam a aba/página antes de destacar.
+
+Para importar, clique em **Importar** no cabeçalho e arraste/escolha o pacote JSON G01 ou C06; para o Antigravity, clique em **Importar pasta** e selecione
 a pasta de **um personagem**, contendo `pacote.json` (`antigravity.character-candidate/1`) e os PNGs
 nomeados nas vistas. Não selecione a pasta pai com vários personagens. Arquivo citado ausente ou
 caminho fora da pasta é recusado; limites: 20 MiB por imagem, 96 MiB por pacote com base64.
@@ -1821,7 +1830,7 @@ envio ainda pendente; nenhuma importação gera mídia, envia ao Flow ou aprova 
 
 **Retirar o que enviei (U06):** o botão aparece só para o mesmo nome e tipo de remetente, em candidato
 `pending`. Motivo obrigatório (1–500 caracteres, sem espaços vazios); o candidato, pacote e imagens ficam
-em **Retirados (histórico)**, com autor, horário e motivo. Não é recusa e não desfaz decisões ou variações.
+em **Histórico › Retirados**, com autor, horário e motivo. Não é recusa e não desfaz decisões ou variações.
 Agente usa `POST /api/candidatos/{id}/retirar`, corpo `{"reason":"motivo"}`, com sua identidade habitual
 em `X-Alterlife-Agente`, exatamente o `submitted_by` do envio. A API confere nome **e** tipo na transação;
 não pode retirar envio de outro remetente nem candidato aprovado, recusado ou com variação pedida.
@@ -1909,7 +1918,10 @@ O backend rejeita texto já recusado, mesmo com espaços diferentes; o históric
 Pedidos ainda na fila também permitem **Salvar texto** e **Reanexar a frente para recuperar a identidade**.
 O texto efetivo de recuperação é persistido antes do envio e fica no candidato, por vista.
 Com todos os pedidos prontos, o lote vira candidato de origem **Gemini web** em Para decidir; aprovar continua só da
-pessoa. A fila aparece no topo da página, com **Cancelar o que falta**. Não gasta crédito do Flow.
+pessoa. A fila fica em **Em andamento**, um resumo por personagem ("Jonny · 3 de 3 prontas") com **Ver candidato** e
+**Cancelar o que falta**; contas, tempos, tentativas e prompts abrem ao clicar no nome. Recusa do Gemini, vista parada
+para conferir e lote que parou aparecem em qualquer aba, na faixa **Gemini web** acima das abas, com **Revisar**.
+Não gasta crédito do Flow.
 
 Na página **Flow**, cada vínculo tem **Papel** (Flow/vídeos, Gemini/imagens ou os dois) e **Nome**.
 Navegador, contas e atividade aparecem no vínculo e na descrição do indicador do topo. As filas são

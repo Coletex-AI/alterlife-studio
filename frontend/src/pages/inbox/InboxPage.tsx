@@ -36,7 +36,8 @@ function target(item: PendingItem): string {
     case "fila": return paths.queue(id);
     case "laboratorio": return paths.laboratory({ subview: "acervo" });
     case "biblioteca": return paths.library(id);
-    case "personagens": return paths.candidates;
+    // A chave do item é "personagens_novos:<id do candidato>": abre a conferência dele, não o topo da página.
+    case "personagens": return item.source === "personagens_novos" ? paths.candidate(item.key.slice(item.source.length + 1)) : paths.candidates;
   }
 }
 

@@ -9,6 +9,8 @@ export type ProjectArea = "estudio" | "esteira" | "roteiro" | "cena" | "historia
 export type EntityKindParam = "character" | "setting" | "prop";
 export const LIBRARY_STEPS = ["quem", "aparencia", "imagens", "cenas", "conferir"] as const;
 export type LibraryStep = (typeof LIBRARY_STEPS)[number];
+export type CandidatesTab = "decidir" | "andamento" | "historico";
+const CANDIDATE_TABS: CandidatesTab[] = ["decidir", "andamento", "historico"];
 
 export type Route =
   | { page: "projects" }
@@ -18,8 +20,8 @@ export type Route =
   | { page: "flow" }
   | { page: "publication"; projectId?: string }
   | { page: "inbox" }
-  /** Personagens novos (G01): candidatos do Colab e do Gemini para aprovar. */
-  | { page: "candidates" }
+  /** Personagens novos (G01): candidatos do Colab e do Gemini para aprovar; `?aba=` e `?candidato=` abrem a aba e o item. */
+  | { page: "candidates"; tab?: CandidatesTab; candidateId?: string }
   | { page: "library" | "episode" | "voices" }
   /** Área Influencers (T40): a lista, o criador guiado e o “Novo vídeo” em 3 passos. */
   | { page: "influencers"; view: "home" | "create" | "video"; projectId?: string; entityId?: string; motionId?: string }
@@ -157,7 +159,16 @@ export function parseHash(hash: string): Route {
     };
   }
   if (hash === "#/para-aprovar") return { page: "inbox" };
-  if (hash === "#/personagens-novos") return { page: "candidates" };
+  const candidates = /^#\/personagens-novos(?:\?(.*))?$/.exec(hash);
+  if (candidates) {
+    const params = new URLSearchParams(candidates[1] ?? "");
+    const tab = params.get("aba");
+    return {
+      page: "candidates",
+      tab: CANDIDATE_TABS.find((known) => known === tab),
+      candidateId: uuid(params.get("candidato")),
+    };
+  }
   const publicationQueue = /^#\/publicacao(?:\?(.*))?$/.exec(hash);
   if (publicationQueue) return { page: "publication", projectId: uuid(new URLSearchParams(publicationQueue[1] ?? "").get("projeto")) };
   const novo = /^#\/novo(?:\?(.*))?$/.exec(hash);
@@ -188,6 +199,9 @@ export const paths = {
   inbox: "#/para-aprovar",
   /** Personagens novos: candidatos do Colab e do Gemini; aprovados viram item da Biblioteca, base para o Flow. */
   candidates: "#/personagens-novos",
+  /** Um candidato: abre a aba da situação dele, a página em que está e a conferência. */
+  candidate: (id: string) => `#/personagens-novos?candidato=${id}`,
+  candidatesTab: (tab: CandidatesTab) => `#/personagens-novos?aba=${tab}`,
   publication: (id?: string) => `#/publicacao${id ? `?projeto=${id}` : ""}`,
   projectPublication: (id: string) => `#/projeto/${id}/publicacao`,
   /** Estúdio (revisar o vídeo); com o bloco, abre nele. */

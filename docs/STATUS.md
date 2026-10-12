@@ -1,5 +1,19 @@
 # STATUS — AlterLife Studio
 
+## UX-S5 — Personagens novos: decidir primeiro — 12/10/2026
+
+- Base **d20244c** (INT18); ramo `claude/ux-s5-candidatos`, worktree `worktrees/ux-s5-candidatos`. Só frontend e docs;
+  API, MCP, rotas antigas e `data-testid` (`cand-card`, `cand-drop`, `candidate-{id}`) preservados.
+- Abas **Para decidir · Em andamento · Histórico** (Aprovados, Recusados, Retirados). Cartões com capa e vistas
+  pequenas, 12 por página com Anterior/Próxima, busca pelo nome; **Conferir** abre as vistas grandes e as decisões de
+  antes (inclusive Refazer só esta vista e Retirar). Importação atrás de **Importar**; proveniência em Detalhes de origem.
+- Fila do Gemini resumida por personagem em Em andamento; recusa, vista parada e lote que parou ficam na faixa
+  **Gemini web** em qualquer aba. `?candidato={id}` e `?aba=` novos; Para aprovar → Abrir leva à conferência do item;
+  `ShowDestination` pede à página para revelar aba/página antes de destacar (`useRevealDestination`).
+- Verificação: frontend **78 arquivos / 672 testes**, typecheck e build aprovados (9 testes novos). Smoke Edge
+  headless/mudo na porta 19951 com cópia de dados: **29/29**; página de 31.974 px (35,5 telas) para 1.392 px (1,55).
+  Relatório: `entrega-claude/frentes/claude-omp4/resultados/UX-S5/`.
+
 ## X03 — Identidade por vista e refação isolada — 12/10/2026
 
 - Base `main` **5f19af7**; ramo `codex/x03-identidade-vista`, worktree `worktrees/x03-identidade-vista`.

@@ -1,9 +1,21 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 export interface DestinationTarget { selector: string; text?: string; scopeText?: string }
 const EVENT = "dramatika:show-destination";
+const REVEAL = "dramatika:reveal-destination";
 export function showDestination(to: string, target: DestinationTarget) {
   window.dispatchEvent(new CustomEvent(EVENT, { detail: { to, target } }));
+}
+
+/** Páginas com abas ou paginação: quando o destino não está na tela, a página troca de aba/página para mostrá-lo. */
+export function useRevealDestination(reveal: (target: DestinationTarget) => void) {
+  const latest = useRef(reveal);
+  latest.current = reveal;
+  useEffect(() => {
+    const listener = (event: Event) => latest.current((event as CustomEvent<DestinationTarget>).detail);
+    window.addEventListener(REVEAL, listener);
+    return () => window.removeEventListener(REVEAL, listener);
+  }, []);
 }
 
 /** Espera a página real carregar; nunca clica, aprova ou envia pelo usuário. */
@@ -19,13 +31,18 @@ export function ShowDestination() {
     if (!request) return;
     let highlighted: HTMLElement | null = null;
     let expiry: number | undefined;
+    let revealed = false;
     function find() {
       if (window.location.hash !== request!.to || highlighted) return;
       const { target } = request!;
       const element = [...document.querySelectorAll<HTMLElement>(target.selector)].find(candidate =>
         (!target.text || candidate.textContent?.trim().startsWith(target.text)) &&
         (!target.scopeText || candidate.closest(".callout")?.textContent?.includes(target.scopeText)));
-      if (!element) return;
+      if (!element) {
+        // Uma vez por pedido: a página que tem abas/páginas mostra o destino; o observador acha quando renderizar.
+        if (!revealed) { revealed = true; window.dispatchEvent(new CustomEvent(REVEAL, { detail: target })); }
+        return;
+      }
       highlighted = element;
       for (let parent = element.parentElement; parent; parent = parent.parentElement) if (parent instanceof HTMLDetailsElement) parent.open = true;
       element.classList.add("show-destination");
