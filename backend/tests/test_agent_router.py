@@ -178,10 +178,10 @@ def test_voice_uses_persisted_choice_and_attributes_quota_reserve(settings, db, 
             raise ModeloFalhou("usage_limit_reached", quota=True)
         return '{"resposta":"O personagem é Ensaio.","pedido":null}'
     monkeypatch.setattr(ModeloOmp, "responder_imagens", respond)
-    turn = voice.converse(settings, db, pid, voice.Place(), b"simulado")
+    turn = voice.converse(settings, db, voice.Place(project_id=pid), b"simulado")
     assert turn["agent"] == "codex" and turn["model"] == router.CODEX and turn["request_id"] is None
     assert calls == [router.CLAUDE, router.CODEX]
-    assert voice.history(db, pid) == [turn]
+    assert voice.history(db, voice.Place(project_id=pid)) == [turn]
     with db.read() as conn:
         assert conn.execute("SELECT count(*) FROM approvals").fetchone()[0] == 0
         assert conn.execute("SELECT count(*) FROM agent_requests").fetchone()[0] == 0

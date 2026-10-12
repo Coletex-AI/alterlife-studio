@@ -39,6 +39,35 @@
 - Evidências em `entrega-claude/frentes/codex-dev2/resultados/UX-S9/`: prints antes/depois da INT19 na mesma cópia.
   Um quadro vinculado está ausente no snapshot e responde 404; depois mostra Sem capa. Arquivos externos não copiados.
   Nenhum erro JavaScript ou acesso externo/escrita do navegador observado. MCP end-to-end e serviços reais não exercitados.
+## A01 — Conversa global por texto/voz, entregue no ramo, não integrada — 12/10/2026
+
+- Continuação de `c6e8582`, ramo `codex/a01-conversa-global`, worktree `worktrees/a01-conversa-global`.
+  `main` `8141ecf` incorporada por `a3b45ed`; migração A01 renumerada para **0062** em `a324266`,
+  preservando 0060 X03 e 0061 T60/V06. Nenhum merge na main nem push.
+- Conversa disponível sem projeto, com Enter/Enviar, rota e conteúdo visível; histórico de 12 turnos por página.
+  Modelo/voz e contratos MCP existentes preservados; nenhuma alteração própria na navegação do `App.tsx`.
+- Pedido ao agente fica aberto; troca fica em `awaiting_confirmation`, sem reserva ou envio, com link para
+  a conferência existente. Ficha Gemini mostra prompts sem fila; criar a ficha exige confirmação humana.
+  Aprovar, gastar, identidade e excluir retornam link e “falta o seu clique”.
+- API por projeto preservada, inclusive áudio binário, `operation_id` e histórico anterior à A01.
+  Regressão comprovada antes (404) e depois (teste aprovado). Rotas globais adicionadas, não substituem as antigas.
+- Backend focado **72/72**; frontend **675/675 em 78 arquivos**, com `--maxWorkers=2 --testTimeout=15000`;
+  conversa **11/11**, typecheck/build e ruff (`--select F`) aprovados. Rodada frontend padrão anterior:
+  **674 passaram / 1 timeout de 5 s** em fala longa de `obra-autoral`, sem alterar esse teste.
+- Tentativa de suíte backend completa encerrada pelo limite do comando (**1.200 s**), depois do progresso de 60%;
+  sem resumo final, não considerada aprovada. Limpeza final do teste Gemini: **1/1**, mantendo a invariante
+  de não criar fila/candidato e retirando asserts de cópia de campos/prompts.
+- Edge headless/mudo, build real: **25 turnos / 14 rotas / 2 temas / 19 prints**; histórico restaurado e
+  recarregado, Enter, cancelamento da ficha e link da troca exercitados; **0 erros JS, 0 áudio, 0 microfone**.
+  “Antes” usa cópia imutável de `8141ecf`; não usa alterações de navegação em andamento no checkout principal.
+- Dados sintéticos v61 copiados para v62, backup automático; **104 tabelas / 22 linhas** fora das alterações
+  esperadas idênticas; 1 pedido aberto, 1 troca aguardando confirmação, **0 reservas/jobs/fichas Gemini/pedidos de imagem/candidatos**.
+  Só portas próprias 8826/8827, já encerradas; scaffolds removidos. Nada no banco real ou em 8742/8799.
+- Smoke usa substituto determinístico de modelo/transcrição, com conexões de saída bloqueadas: **0 chamadas de
+  provedor**. Não valida entendimento do modelo real, gravação/transcrição real, reprodução de voz, geração ou envio.
+- MCP real por stdio na cópia: **84 ferramentas**, projeto sintético e pedido A01 aberto lidos pelo protocolo;
+  nenhum claim, proposta, decisão ou provedor chamado. Evidência adicional em `smoke-mcp.json`.
+- Evidências e relatório em `entrega-claude/frentes/codex-omp/resultados/A01/`; operação em `docs/OPERACAO.md` §12.
 
 ## INT19 — T60 + U08 + L20 + V06, montada e ensaiada, não aplicada — 12/10/2026
 

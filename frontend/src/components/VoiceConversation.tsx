@@ -1,13 +1,25 @@
 import { Mic, Volume2, VolumeX, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { api, type VoiceTurn } from "../api/client";
+import { api, type ConversationPlace, type VoiceTurn } from "../api/client";
 import type { Route } from "../navigation";
 import { NavLink, paths } from "../navigation";
 import { selectAgentVoice, useAgentVoices, type VoiceAgent } from "../lib/agentVoices";
+import { useConfirm } from "./feedback";
 import "../styles/voice-conversation.css";
 
 export function VoiceConversation({ route }: { route: Route }) {
   const projectId = "projectId" in route ? route.projectId : undefined;
+  const routeKey = JSON.stringify(Object.fromEntries(Object.entries(route).sort(([a], [b]) => a.localeCompare(b))));
+  const place: ConversationPlace = {
+    page: route.page, area: route.page === "project" ? route.area : route.page,
+    project_id: projectId, route: routeKey, url: window.location.hash.startsWith("#/") ? window.location.hash : "#/",
+    ...("entityId" in route ? { entity_id: route.entityId } : {}),
+    ...(route.page === "project" ? { block_id: route.blockId, reference_id: route.referenceId } : {}),
+  };
+  const [text, setText] = useState("");
+  const input = useRef<HTMLInputElement>(null);
+  const confirm = useConfirm();
+  const [createdSheets, setCreatedSheets] = useState<Record<number, string>>({});
   const [open, setOpen] = useState(false);
   const [agent, setAgent] = useState<VoiceAgent>("gemini");
   const { voices, failed, names, choose, speak: readAloud, testVoices, stopSpeech, testing, notice } = useAgentVoices();
@@ -32,6 +44,64 @@ export function VoiceConversation({ route }: { route: Route }) {
   const holdButton = useRef<HTMLButtonElement>(null);
   const conversation = useRef<HTMLDivElement>(null);
 
+  function currentPlace(): ConversationPlace {
+    const content = document.getElementById("conteudo");
+    const visible = content ? Array.from(content.querySelectorAll<HTMLElement>("h1,h2,h3,p,li,td,th,label,a,button,img,input,textarea,select"))
+      .filter(node => !node.closest("[hidden],[aria-hidden='true']") && node.getClientRects().length > 0)
+      .map(node => {
+        if (node instanceof HTMLInputElement) return node.type === "password" ? "" : `${node.labels?.[0]?.textContent ?? node.name}: ${node.value}`;
+        if (node instanceof HTMLTextAreaElement || node instanceof HTMLSelectElement) return `${node.labels?.[0]?.textContent ?? node.name}: ${node.value}`;
+        if (node instanceof HTMLImageElement) return node.alt;
+        if (node instanceof HTMLAnchorElement) return `${node.innerText} (${node.getAttribute("href")})`;
+        return node.innerText;
+      }).filter(Boolean).join("\n").slice(0, 12000) : "";
+    const current = { ...place, visible };
+    const scene = document.querySelector<HTMLElement>("[data-voice-project][data-voice-block]");
+    if (scene && scene.dataset.voiceProject === projectId && scene.dataset.voiceBlock) current.block_id = scene.dataset.voiceBlock;
+    return current;
+  }
+
+  function receive(turn: VoiceTurn, version: number) {
+    if (version !== generation.current) return;
+    setTurns(prev => [...prev, turn].slice(-12));
+    const speaker = turn.agent === "claude" ? "claude" : "gemini";
+    setAgent(speaker); setBusy(false); setStatus("Resposta pronta."); speak(turn.answer, version, speaker);
+  }
+
+  async function sendText() {
+    if (busy || !text.trim()) return;
+    const version = generation.current;
+    setBusy(true); setError(""); setStatus("Esperando o agente…"); stopSpeech();
+    try {
+      const turn = await api.voiceText(text.trim(), currentPlace());
+      if (version !== generation.current) return;
+      setText(""); receive(turn, version);
+    } catch (err) {
+      if (version === generation.current) { setBusy(false); setStatus(""); setError(String((err as Error).message ?? err)); }
+    }
+  }
+  async function createSheet(turn: VoiceTurn, index: number) {
+    if (busy || turn.prepared?.type !== "ficha_gemini" || createdSheets[index]) return;
+    const version = generation.current;
+    setBusy(true);
+    const accepted = await confirm({
+      title: "Criar ficha Gemini e iniciar fila?",
+      body: "Os prompts preparados entrarão na fila da extensão para gerar imagens no Gemini. Não aprova o personagem nem muda a identidade existente.",
+      confirmLabel: "Criar ficha e iniciar fila",
+    });
+    if (version !== generation.current) return;
+    if (!accepted) { setBusy(false); return; }
+    try {
+      const sheet = await api.createGeminiSheet(turn.prepared.fields);
+      if (version !== generation.current) return;
+      setCreatedSheets(previous => ({ ...previous, [index]: sheet.id }));
+      setBusy(false); setStatus("Ficha criada na fila Gemini. Acompanhe em Personagens novos.");
+    } catch (err) {
+      if (version === generation.current) { setBusy(false); setError(String((err as Error).message ?? err)); }
+    }
+  }
+
+
   function stop() {
     hold.current = false;
     pointerHeld.current = false;
@@ -55,16 +125,16 @@ export function VoiceConversation({ route }: { route: Route }) {
     generation.current++;
     stop();
     stopSpeech();
-    setTurns([]); setBusy(false); setStatus(""); setError("");
-    if (!open || !projectId) return;
+    setTurns([]); setText(""); setCreatedSheets({}); setBusy(false); setStatus(""); setError("");
+    if (!open) return;
     const version = generation.current;
-    void api.voiceHistory(projectId).then(data => {
-      if (generation.current === version) setTurns(data);
+    void api.voiceHistory(place).then(data => {
+      if (generation.current === version) setTurns(previous => previous.length ? previous : data);
     }).catch(err => { if (generation.current === version) setError(String(err.message ?? err)); });
     return () => { generation.current++; hold.current = false; recorder.current?.state === "recording" && recorder.current.stop(); stream.current?.getTracks().forEach(track => track.stop()); window.clearTimeout(timer.current); stopSpeech(); };
-  }, [projectId, route, open]);
+  }, [routeKey, open]);
 
-  useEffect(() => { if (open) holdButton.current?.focus(); }, [open]);
+  useEffect(() => { if (open) input.current?.focus(); }, [open]);
   useEffect(() => { if (conversation.current) conversation.current.scrollTop = conversation.current.scrollHeight; }, [turns, status]);
 
   function speak(text: string, version: number, speaker: VoiceAgent = agent) {
@@ -76,7 +146,7 @@ export function VoiceConversation({ route }: { route: Route }) {
   }
 
   async function start() {
-    if (busy || hold.current || !projectId) return;
+    if (busy || hold.current) return;
     const version = generation.current;
     hold.current = true;
     setError(""); setBusy(true); setStatus("Abrindo o microfone…");
@@ -90,30 +160,15 @@ export function VoiceConversation({ route }: { route: Route }) {
       const rec = new MediaRecorder(media);
       recorder.current = rec;
       rec.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
-      const place: Record<string, string> = { area: route.page === "project" ? route.area : route.page };
-      if (route.page === "project") {
-        if (route.blockId) place.block_id = route.blockId;
-        if (route.entityId) place.entity_id = route.entityId;
-        if (route.referenceId) place.reference_id = route.referenceId;
-      } else if (route.page === "influencers" && route.entityId) place.entity_id = route.entityId;
-      // A seleção do Estúdio e a cena inicial podem não estar no hash.
-      const visibleScene = document.querySelector<HTMLElement>("[data-voice-project][data-voice-block]");
-      if (visibleScene?.dataset.voiceProject === projectId && visibleScene.dataset.voiceBlock) {
-        place.block_id = visibleScene.dataset.voiceBlock;
-      }
+      const location = currentPlace();
       rec.onstop = () => {
         media.getTracks().forEach(track => track.stop());
         if (version !== generation.current) return;
         setRecording(false); setStatus("Transcrevendo aqui e esperando o agente…");
-        void api.voiceConverse(projectId, new Blob(chunks, { type: rec.mimeType }), place).then(turn => {
-          if (version !== generation.current) return;
-          setTurns(prev => [...prev, turn].slice(-12));
-          const speaker = turn.agent === "claude" ? "claude" : "gemini";
-          setAgent(speaker);
-          setBusy(false); setStatus("Resposta pronta."); speak(turn.answer, version, speaker);
-        }).catch(err => { if (version === generation.current) { setBusy(false); setStatus(""); setError(String(err.message ?? err)); } });
+        void api.voiceConverse(new Blob(chunks, { type: rec.mimeType }), location).then(turn => receive(turn, version))
+          .catch(err => { if (version === generation.current) { setBusy(false); setStatus(""); setError(String(err.message ?? err)); } });
       };
-      rec.onerror = () => { stop(); if (version === generation.current) setError("A gravação falhou. Tente de novo."); };
+      rec.onerror = () => { generation.current++; stop(); setBusy(false); setStatus(""); setError("A gravação falhou. Tente de novo."); };
       rec.start(); setRecording(true); setStatus("Estou ouvindo. Solte para enviar.");
       timer.current = window.setTimeout(stop, 59_000);
     } catch (err) {
@@ -123,10 +178,10 @@ export function VoiceConversation({ route }: { route: Route }) {
   }
 
   return <>
-    <button ref={trigger} className="btn btn--sm voice-trigger" type="button" aria-expanded={open} aria-controls="voice-panel" onClick={() => open ? close() : setOpen(true)}><Mic size={16} aria-hidden="true" /> Falar com o agente</button>
+    <button ref={trigger} className="btn btn--sm voice-trigger" type="button" aria-expanded={open} aria-controls="voice-panel" onClick={() => open ? close() : setOpen(true)}><Mic size={16} aria-hidden="true" /> Conversar com o agente</button>
     {open && <aside ref={panel} id="voice-panel" className="voice-panel" role="dialog" aria-modal="false" aria-labelledby="voice-title" onKeyDown={event => { if (event.key === "Escape") { event.stopPropagation(); close(); } }}>
-      <header className="voice-panel__header"><h2 id="voice-title">Falar com o agente</h2><button type="button" className="btn btn--sm" aria-label="Fechar conversa" onClick={close}><X size={18} /></button></header>
-      <p>Fale sobre o que está aberto. O áudio é transcrito neste computador. Pedidos viram propostas; nada é aprovado ou enviado ao Flow.</p>
+      <header className="voice-panel__header"><h2 id="voice-title">Conversar com o agente</h2><button type="button" className="btn btn--sm" aria-label="Fechar conversa" onClick={close}><X size={18} /></button></header>
+      <p>Digite ou fale sobre a página aberta. Áudio transcrito neste computador. O agente prepara propostas; decisões e envios continuam com você.</p>
       <p>Modelo e reservas: <NavLink to={paths.agents}>Agentes e cotas em Ajustes</NavLink>.</p>
       <label>Voz <select value={voice?.name ?? ""} disabled={recording || testing || !voices.length} onChange={event => {
         stopSpeech(); choose(agent, event.target.value);
@@ -141,18 +196,33 @@ export function VoiceConversation({ route }: { route: Route }) {
       {!hasNaturalVoice && <p className="voice-panel__notice">{voice ? `Nenhuma voz natural pt-BR disponível neste navegador. Usando ${voice.name}.` : "Este navegador ainda não oferece uma voz pt-BR."}</p>}
       <button type="button" className="btn btn--sm" disabled={muted || busy || !voice} onClick={() => speak(`Olá, eu sou o ${agent === "gemini" ? "Gemini" : "Claude"}. Esta é a minha voz para conversar com você.`, generation.current)}>Ouvir exemplo</button>
       <button type="button" className="btn btn--sm" aria-pressed={muted} onClick={() => { silent.current = !muted; setMuted(!muted); if (!muted) { stopSpeech(); setStatus("Voz silenciada."); } }}>{muted ? <VolumeX size={16} /> : <Volume2 size={16} />}{muted ? "Ativar voz" : "Silenciar"}</button>
-      {!projectId && <p>Abra um projeto ou uma ficha para conversar.</p>}
       <div className="voice-panel__conversation" ref={conversation} role="log" aria-label="Conversa">
-        {turns.map((turn, index) => <div key={index} className="voice-turn"><p><strong>Você</strong><br />{turn.said}</p><p><strong>{turn.model ?? (turn.agent === "gemini" ? "Gemini" : turn.agent === "claude" ? "Claude" : "Codex")}</strong><br />{turn.answer}</p><button type="button" className="btn btn--sm" disabled={muted || recording} onClick={() => speak(turn.answer, generation.current, turn.agent === "claude" ? "claude" : "gemini")}>Ouvir resposta</button></div>)}
+        {turns.map((turn, index) => <div key={index} className="voice-turn">
+          <p><strong>Você</strong><br />{turn.said}</p>
+          <p><strong>{turn.model ?? (turn.agent === "gemini" ? "Gemini" : turn.agent === "claude" ? "Claude" : "Codex")}</strong><br />{turn.answer}</p>
+          {turn.links?.map(link => <p key={link.url}><NavLink to={link.url}>{link.label}</NavLink></p>)}
+          {turn.prepared?.type === "ficha_gemini" && <details><summary>Ficha preparada: {turn.prepared.fields.name}</summary>
+            <p>Estilo: {turn.prepared.fields.style}<br />Descrição: {turn.prepared.fields.description}</p>
+            {turn.prepared.requests.map(item => <section key={item.view}><h3>{item.label}</h3><p>{item.prompt}</p>{item.problems.map(problem => <p key={problem}>{problem}</p>)}</section>)}
+            <p>Criar a ficha inicia a fila de imagens; exige sua confirmação.</p>
+            <button type="button" className="btn btn--sm" disabled={busy || Boolean(createdSheets[index]) || turn.prepared.requests.some(item => item.problems.length > 0)} onClick={() => void createSheet(turn, index)}>{createdSheets[index] ? "Ficha criada" : "Criar ficha Gemini e iniciar fila"}</button>
+          </details>}
+          <button type="button" className="btn btn--sm" disabled={muted || recording} onClick={() => speak(turn.answer, generation.current, turn.agent === "claude" ? "claude" : "gemini")}>Ouvir resposta</button>
+        </div>)}
       </div>
-      <p role="status">{status || (turns.length ? "Segure para continuar a conversa." : "Segure o botão e fale. Solte para enviar.")}</p>
+      <form className="voice-panel__text" onSubmit={event => { event.preventDefault(); void sendText(); }}>
+        <label htmlFor="voice-text">Mensagem</label>
+        <input ref={input} id="voice-text" value={text} maxLength={4000} disabled={busy} placeholder="Digite sobre esta página…" onChange={event => setText(event.target.value)} />
+        <button type="submit" className="btn btn--primary" disabled={busy || !text.trim()}>Enviar</button>
+      </form>
+      <p role="status">{status || "Enter envia o texto. Para voz, segure o botão e solte para enviar."}</p>
       {error && <p role="alert">{error}</p>}
-      <button ref={holdButton} type="button" className={`btn btn--primary voice-hold${recording ? " is-recording" : ""}`} disabled={!projectId || (busy && !recording && !hold.current)}
+      <button ref={holdButton} type="button" className={`btn btn--primary voice-hold${recording ? " is-recording" : ""}`} disabled={busy && !recording && !hold.current}
         onPointerDown={event => { if (event.button !== 0) return; event.preventDefault(); pointerHeld.current = true; event.currentTarget.setPointerCapture(event.pointerId); void start(); }}
         onPointerUp={stop} onPointerCancel={stop} onLostPointerCapture={() => { if (hold.current) stop(); }} onBlur={() => { if (hold.current && !pointerHeld.current) stop(); }}
         onKeyDown={event => { if ((event.key === " " || event.key === "Enter") && !event.repeat) { event.preventDefault(); void start(); } }}
         onKeyUp={event => { if (event.key === " " || event.key === "Enter") { event.preventDefault(); stop(); } }}><Mic size={18} aria-hidden="true" />{recording ? "Solte para enviar" : busy ? "Esperando resposta…" : "Segurar para falar"}</button>
-      <small>Até 60 segundos por fala. Histórico: últimas 12 falas deste projeto.</small>
+      <small>Até 60 segundos por fala. Histórico: últimas 12 mensagens desta página.</small>
     </aside>}
   </>;
 }
