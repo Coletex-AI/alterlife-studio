@@ -1,5 +1,25 @@
 # STATUS — AlterLife Studio
 
+## INT19 — T60 + U08 + L20 + V06, montada e ensaiada, não aplicada — 12/10/2026
+
+- Base INT18 `d20244c` (inclui main `d3908f6`), ramo `claude/integracao-1210b`, worktree `worktrees/integracao-1210b`.
+- Merges `--no-ff` em ordem: T60 `f036e03`, U08 `b0b8f8e`, L20 `94d6f85`, V06 `623d279`.
+  Nenhum merge separado de `438e5cd`: a 0060 canônica da X03 foi preservada, sem duplicação de conteúdo.
+- V06 trazia `0060_lip_sync.sql`, colidindo com X03. SQL V06 incorporado integralmente ao fim da 0061 T60:
+  coluna `audio_shift_us` e trigger de imutabilidade; destino v61, nenhuma 0062. Extensão idêntica à INT18, **.51**.
+- Conflitos apenas aditivos em `docs/STATUS.md` (T60/L20); históricos de X03, P65, T62, T60 e L20 preservados.
+- Frontend completo **669/669 em 78 arquivos** tanto com um worker quanto com workers padrão; typecheck/build.
+  Extensão **88/88 Node**, **146/146 Vitest**. Timeout histórico de fala não reproduzido em seis rodadas controladas
+  com um/dois workers (360/360 execuções), sem aumentar timeout ou alterar testes; causa exata não isolada.
+- Kit `pesquisa/integracao-1210b/`, PARTE1/PARTE2, cópia nova de snapshot INT17; **v59 → v61**,
+  conferência estrita **50/50**, 108 tabelas / 21.065 linhas antigas e 2.807 arquivos preservados.
+  Backup próprio e único automático v59 conferidos; esquema/trigger V06 e valores T60 por movimento comparados.
+- Desktop Edge headless/mudo: caixa agrupada, lote inicialmente bloqueado, análise L20 disponível, V06 com primeiro
+  quadro e seleção de boca/rosto; sem envio, aprovação ou mutação. Atendente/modelos não iniciados.
+  Servidores próprios 19901/19902 encerrados; nenhuma operação nas portas reais.
+- Relatório, XMLs, JSONs e diagnóstico em `entrega-claude/frentes/codex-pesquisa/resultados/INT19/`.
+  Sem banco real, gasto, geração por provedor, merge na main, push ou aplicação.
+
 ## X03 — Identidade por vista e refação isolada — 12/10/2026
 
 - Base `main` **5f19af7**; ramo `codex/x03-identidade-vista`, worktree `worktrees/x03-identidade-vista`.
