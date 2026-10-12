@@ -266,14 +266,18 @@ export function PostDrafts({
   motions,
   posts,
   reload,
+  startNew = false,
+  onCloseNew,
 }: {
   projectId: string;
   influencers: InfluencerSummary[];
   motions: MotionView[];
   posts: InfluencerPostView[];
   reload: () => Promise<void>;
+  startNew?: boolean;
+  onCloseNew?: () => void;
 }) {
-  const [editing, setEditing] = useState<InfluencerPostView | "new" | null>(null);
+  const [editing, setEditing] = useState<InfluencerPostView | "new" | null>(startNew ? "new" : null);
   return (
     <Section
       icon={Megaphone}
@@ -297,6 +301,7 @@ export function PostDrafts({
           motions={motions}
           onDone={(saved) => {
             setEditing(null);
+            onCloseNew?.();
             if (saved) void reload();
           }}
         />
@@ -328,8 +333,8 @@ export function PostDrafts({
                   ))}
                 </ul>
               )}
-              {p.video_candidates?.map(candidate => <p key={candidate.request_id}>
-                <a href={candidate.video_url}>Vídeo candidato · {candidate.engine}</a> · {candidate.review === "approved" ? "aprovado por pessoa humana" : "sem aprovação"}
+              {p.video_candidates?.filter(candidate => candidate.review === "approved").map(candidate => <p key={candidate.request_id}>
+                <a href={candidate.video_url}>Vídeo aprovado · {candidate.engine}</a>
                 {" · "}<a href={candidate.sheet_url}>Folha 1 q/s</a>
               </p>)}
               <div className="button-row">

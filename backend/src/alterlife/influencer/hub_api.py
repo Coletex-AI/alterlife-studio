@@ -1,5 +1,6 @@
 """Rotas da área Influencers (T40). Autor vem da instância/cabeçalho, como nas rotas de troca."""
 
+from fastapi import Query
 from fastapi.concurrency import run_in_threadpool
 
 from ..domain.influencer import (
@@ -49,9 +50,9 @@ def register_influencer_hub_routes(app, settings, db, store):
         status_code=201, operation_id="crop_influencer_motion_vertical",
         summary="Cortar em 9:16 pelo centro: cria um movimento novo, vertical; o original continua no banco",
     )  # fmt: skip
-    def crop_influencer_motion_vertical(motion_id: str) -> MotionView:
+    def crop_influencer_motion_vertical(motion_id: str, center_x: float | None = Query(default=None, ge=0, le=1)) -> MotionView:
         return motion_link.vertical_copy(
-            db, store, settings, motion_id, current_agent() or settings.reviewer_name
+            db, store, settings, motion_id, current_agent() or settings.reviewer_name, center_x=center_x
         )
 
     @app.get(

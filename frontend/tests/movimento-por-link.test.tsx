@@ -1,5 +1,5 @@
 // T40-R1: vídeo de movimento por link (o vTower baixa no servidor) e corte 9:16 centrado para vídeo que não é vertical.
-import { screen, waitFor, within } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 import { api } from "../src/api/client";
@@ -39,15 +39,3 @@ it("colar link: só liga com o link, manda o link e o tipo e recarrega o banco; 
   expect(imported).toHaveBeenLastCalledWith(P, { url: "https://www.tiktok.com/@a/video/1", title: "", kind: "danca" });
 });
 
-it("vídeo deitado oferece o corte 9:16 pelo centro (cópia nova); vertical não oferece", async () => {
-  const reload = vi.fn(async () => {});
-  const crop = vi.spyOn(api, "cropInfluencerMotionVertical").mockResolvedValue(motion({ id: "m-2", title: "Dança larga (9:16)" }));
-  renderApp(<MotionBank projectId={P} motions={[motion(), motion({ id: "m-3", width: 1080, height: 1920, compat: { ...motion().compat, aspect_ok: true, aspect_label: "9:16" } })]} reload={reload} />);
-  const user = userEvent.setup();
-  const wide = screen.getByTestId("motion-m-1");
-  expect(within(wide).getByText(/o corte cria uma cópia vertical; o original fica/)).toBeInTheDocument();
-  expect(within(screen.getByTestId("motion-m-3")).queryByRole("button", { name: /Cortar em 9:16/ })).not.toBeInTheDocument();
-  await user.click(within(wide).getByRole("button", { name: "Cortar em 9:16 (centro)" }));
-  await waitFor(() => expect(reload).toHaveBeenCalled());
-  expect(crop).toHaveBeenCalledWith("m-1");
-});

@@ -1182,9 +1182,12 @@ Nenhum resultado é aprovado ou publicado automaticamente. Uso no computador.
   cookies do vTower** — o estúdio não passa `cookiefile`, não lê nem copia o arquivo (o link de projeto continua sem
   cookies). O vídeo entra como **referência de terceiro**, com link, autor/canal, data e título na Origem (lidos pelo
   yt-dlp do vTower na mesma passada), e segue o caminho de sempre (original, SHA-256, trecho, miniatura, folha).
-  `POST /api/projects/{id}/influencer-motions/link`. Vídeo que não é 9:16 mostra **Cortar em 9:16 (centro)**: cria um
-  movimento novo, vertical, pelo FFmpeg (mesmo trecho; conferência visual de novo); o original fica no banco, intacto
-  (`POST /api/influencer-motions/{id}/vertical`).
+  `POST /api/projects/{id}/influencer-motions/link`. Vídeo que não é 9:16 oferece **Recortar em pé**, inclusive na
+  prévia da galeria. Cria outro movimento 9:16, conservando o original, os direitos, o trecho escolhido e o áudio
+  (sem recodificação do áudio). Centro da pessoa por detector heurístico; sem detecção, usa o centro e registra o
+  limite na origem. **Ajustar o centro na pessoa** permite escolher a posição horizontal de 0 a 100%.
+  `POST /api/influencer-motions/{id}/vertical?center_x=0.8` fixa o centro em 80%; sem o parâmetro, detecta.
+  A cópia pede nova conferência do corpo: o recorte pode tirar cabeça ou pés.
   O estúdio guarda o original (SHA-256), faz o corte inicial de até 10 s, sem áudio até marcar *Manter o áudio*,
   a miniatura e a folha de quadros (2 por segundo) com FFmpeg. O corte escolhido pode ter 3–180 s; Flow o divide
   automaticamente em partes de até 10 s, enquanto simulado/Genjutsu exigem 4–10 s. Mede duração e
@@ -1841,10 +1844,13 @@ aparente, tom, idioma, etiquetas, amostra (player; nada toca sozinho), motor e o
   o Estúdio recusa a geração que passaria do teto, antes de chamar a API. Mostra o consumo da conta e o do Estúdio no
   mês. No plano grátis, as vozes importadas trazem a licença “Plano grátis do ElevenLabs: uso comercial exige plano
   pago e atribuição.” (o plano grátis não tem clonagem instantânea: só vozes prontas).
-- **Voz dos agentes.** Seção da página Vozes com Gemini e Claude: voz atual, seletor com as vozes pt-BR do navegador
-  (naturais do Edge primeiro), Ouvir e Usar esta. É a mesma preferência do “Falar com o agente” (`lib/agentVoices`,
-  P37): trocar num lugar muda no outro. As vozes da biblioteca não entram aí: a conversa fala na hora, e o Chatterbox
-  leva ~2,5–3 s por frase curta mesmo com o modelo carregado.
+- **Voz dos agentes.** Gemini e Claude usam a mesma preferência em Vozes e **Falar com o agente** (`lib/agentVoices`).
+  Escolher uma voz a testa com “Olá”, salvo quando silenciada. Erro de síntese ou ausência de início em 3 s marca
+  **não funcionou neste navegador**, persiste em `alterlife.voz.saude` no localStorage e tenta a próxima voz.
+  Funcionaram primeiro, depois não testadas (naturais priorizadas); falhas em **Não funcionam aqui**, recolhido.
+  **Testar as vozes** fala “Olá” em sequência, incluindo as falhas para reavaliá-las. **Silenciar** interrompe a
+  sequência/fallback e impede novas falas. Cancelar, fechar ou mudar de projeto não marca a voz como defeituosa.
+  São as vozes do navegador, não as referências clonadas da biblioteca.
 - **Adicionar voz.** Enviar WAV (2–60 s, com origem e licença/consentimento obrigatórias); importar as vozes do
   ELTON-VOICE (os WAVs são copiados para `<dados>\vozes\referencias\<sha256>.wav`; origem registra a autorização de
   Coletex de 11/10/2026); vozes naturais do Edge; vozes da conta ElevenLabs (lista e importa; a prévia vira amostra).
@@ -1859,17 +1865,22 @@ aparente, tom, idioma, etiquetas, amostra (player; nada toca sozinho), motor e o
 
 ## 15. Nada escondido: pedidos, galeria e agente (U06)
 
-- **Influencers:** cada cartão mostra o último vídeo pedido em que a pessoa participa; **Vídeos pedidos**
-  reúne os pedidos de troca de todos os projetos, do mais recente para o mais antigo. A ficha individual
-  mostra os mesmos pedidos e ações. “Vídeos pedidos” e “Galeria de vídeos” no cabeçalho levam às seções.
-- **Situação:** na fila, enviando, gerando, pronto para conferir ou falhou; outros estados também ficam
-  explícitos (aguardando confirmação, aprovado, refação pedida). Pedidos enviados atualizam a cada 3 s.
-- **Ação:** **Ver andamento**, **Conferir resultado** (abre vídeo, grade e conferência existentes) ou
-  **Tentar de novo (N créditos)**. Retry é confirmação humana do valor escrito no botão e restaura a
-  reserva no pedido existente; não significa gasto já ocorrido. Só falha antes do envio permite retry;
-  nos demais casos aparece **Preparar novo vídeo**. Abrir detalhes não envia nem gasta.
-- **Galeria:** prévia e filtros no topo Influencers; **Usar no Novo vídeo** abre o assistente com
-  projeto e movimento preenchidos. Nada é enviado por essa escolha.
+- **Decisões no topo**, em Influencers, no projeto e na ficha: **Para conferir agora (N)**, **Em andamento (N)**,
+  **Com problema (N)**; depois influencers, galeria/novo vídeo, rascunhos e **Outros personagens que podem virar
+  influencer**, recolhido. Seções vazias somem. Cada pedido fica em um grupo, sem duplicação nos cartões.
+- **Para conferir agora:** resultado e original em players grandes lado a lado quando couber; **Aprovar** e
+  **Refazer** já visíveis, sem abrir detalhes. Nota opcional nas duas decisões; só a pessoa decide.
+  `POST /api/influencer-swaps/{id}/review` aceita `{"decision":"approved"}` sem nota. Resultado candidato também
+  está em **Para aprovar** e sai da caixa e desta seção após aprovar. Vídeos aprovados ficam nos rascunhos.
+  Pedidos que ainda exigem confirmação do gasto também ficam no grupo de decisões; valor exato continua obrigatório.
+- **Em andamento:** situação em uma linha, link à página Flow e atualização a cada 3 s. `flow_stage` distingue
+  fila, envio, geração e `downloading` (preparo local depois de baixar os trechos).
+- **Com problema:** motivo e **Tentar de novo (N créditos)** se a falha foi antes do envio; nos demais casos,
+  **Fazer um novo**. Recusa de política nunca libera retry do mesmo pedido. A reserva e a confirmação humana
+  existentes continuam valendo; abrir/conferir não envia nem gasta.
+- **Galeria:** prévia, filtros e **Recortar em pé** para os formatos não verticais. **Usar no Novo vídeo** abre
+  o assistente com projeto e movimento preenchidos, sem enviar. Orçamento/pedido avançado do projeto fica recolhido
+  e não repete os resultados; criar o primeiro rascunho continua acessível mesmo com a seção vazia escondida.
 - **Agente** no topo abre **Para aprovar**: selecione **Projeto do vídeo** para expor **Pedir avaliação
   do agente**, ou use **Autonomia do agente** para delegar decisões e prazo. Parecer não aprova, refaz
   ou gera mídia. Cenas continuam disponíveis se a montagem não puder ser lida; esse erro fica explícito.

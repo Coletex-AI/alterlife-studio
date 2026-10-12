@@ -9,10 +9,8 @@ export function VoiceConversation({ route }: { route: Route }) {
   const projectId = "projectId" in route ? route.projectId : undefined;
   const [open, setOpen] = useState(false);
   const [agent, setAgent] = useState<VoiceAgent>("gemini");
-  const { voices, names, choose } = useAgentVoices();
+  const { voices, failed, names, choose, speak: readAloud, testVoices, stopSpeech, testing, notice } = useAgentVoices();
   const voice = selectAgentVoice(voices, names, agent);
-  const voiceChoices = useRef({ voices, names });
-  voiceChoices.current = { voices, names };
   const hasNaturalVoice = voices.some(available => /natural/i.test(available.name));
   const [muted, setMuted] = useState(false);
   const [turns, setTurns] = useState<VoiceTurn[]>([]);
@@ -45,7 +43,7 @@ export function VoiceConversation({ route }: { route: Route }) {
   function close() {
     generation.current++;
     stop();
-    window.speechSynthesis?.cancel();
+    stopSpeech();
     setBusy(false);
     setStatus("");
     setOpen(false);
@@ -55,14 +53,14 @@ export function VoiceConversation({ route }: { route: Route }) {
   useEffect(() => {
     generation.current++;
     stop();
-    window.speechSynthesis?.cancel();
+    stopSpeech();
     setTurns([]); setBusy(false); setStatus(""); setError("");
     if (!open || !projectId) return;
     const version = generation.current;
     void api.voiceHistory(projectId).then(data => {
       if (generation.current === version) setTurns(data);
     }).catch(err => { if (generation.current === version) setError(String(err.message ?? err)); });
-    return () => { generation.current++; hold.current = false; recorder.current?.state === "recording" && recorder.current.stop(); stream.current?.getTracks().forEach(track => track.stop()); window.clearTimeout(timer.current); window.speechSynthesis?.cancel(); };
+    return () => { generation.current++; hold.current = false; recorder.current?.state === "recording" && recorder.current.stop(); stream.current?.getTracks().forEach(track => track.stop()); window.clearTimeout(timer.current); stopSpeech(); };
   }, [projectId, route, open]);
 
   useEffect(() => { if (open) holdButton.current?.focus(); }, [open]);
@@ -71,16 +69,9 @@ export function VoiceConversation({ route }: { route: Route }) {
   function speak(text: string, version: number, speaker: VoiceAgent = agent) {
     if (silent.current) { setStatus("Resposta pronta. Voz silenciada."); return; }
     if (!("speechSynthesis" in window)) { setStatus("Resposta pronta. Este navegador não lê em voz alta."); return; }
-    const voice = selectAgentVoice(voiceChoices.current.voices, voiceChoices.current.names, speaker);
-    if (!voice) { setStatus("Este navegador ainda não oferece uma voz pt-BR."); return; }
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = "pt-BR";
-    utterance.voice = voice;
-    utterance.onstart = () => { if (generation.current === version) setStatus("O agente está falando."); };
-    utterance.onend = () => { if (generation.current === version) setStatus("Resposta lida. Pode falar de novo."); };
-    utterance.onerror = () => { if (generation.current === version && !silent.current) setError("Não consegui ler a resposta. Use Ouvir resposta para tentar de novo."); };
-    window.speechSynthesis.cancel();
-    window.speechSynthesis.speak(utterance);
+    void readAloud(text, speaker).then(() => {
+      if (generation.current === version && !silent.current) setStatus("Resposta em texto disponível. Pode falar de novo.");
+    });
   }
 
   async function start() {
@@ -88,7 +79,7 @@ export function VoiceConversation({ route }: { route: Route }) {
     const version = generation.current;
     hold.current = true;
     setError(""); setBusy(true); setStatus("Abrindo o microfone…");
-    window.speechSynthesis?.cancel();
+    stopSpeech();
     try {
       if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) throw new Error("Este navegador não grava áudio. Abra o Estúdio no Chrome ou Edge deste computador.");
       const media = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -134,13 +125,19 @@ export function VoiceConversation({ route }: { route: Route }) {
       <header className="voice-panel__header"><h2 id="voice-title">Falar com o agente</h2><button type="button" className="btn btn--sm" aria-label="Fechar conversa" onClick={close}><X size={18} /></button></header>
       <p>Fale sobre o que está aberto. O áudio é transcrito neste computador. Pedidos viram propostas; nada é aprovado ou enviado ao Flow.</p>
       <label>Agente <select value={agent} disabled={busy} onChange={event => setAgent(event.target.value as typeof agent)}><option value="gemini">Gemini (pool gratuito)</option><option value="claude">Claude (conta já conectada)</option></select></label>
-      <label>Voz <select value={voice?.name ?? ""} disabled={recording || !voices.length} onChange={event => { window.speechSynthesis?.cancel(); choose(agent, event.target.value); }}>
+      <label>Voz <select value={voice?.name ?? ""} disabled={recording || testing || !voices.length} onChange={event => {
+        stopSpeech(); choose(agent, event.target.value);
+        if (!silent.current) void readAloud("Olá", agent, voices.find(v => v.name === event.target.value));
+      }}>
         {!voices.length && <option value="">Sem voz pt-BR disponível</option>}
         {voices.map(available => <option key={available.name} value={available.name}>{available.name}</option>)}
       </select></label>
+      {failed.length > 0 && <details><summary>Não funcionam aqui ({failed.length})</summary>{failed.map(v => <p key={v.name}>{v.name} — não funcionou neste navegador</p>)}</details>}
+      <button type="button" className="btn btn--sm" disabled={muted || busy || recording || testing || (!voices.length && !failed.length)} onClick={() => void testVoices()}>Testar as vozes</button>
+      {notice && <p role="status">{notice}</p>}
       {!hasNaturalVoice && <p className="voice-panel__notice">{voice ? `Nenhuma voz natural pt-BR disponível neste navegador. Usando ${voice.name}.` : "Este navegador ainda não oferece uma voz pt-BR."}</p>}
       <button type="button" className="btn btn--sm" disabled={muted || busy || !voice} onClick={() => speak(`Olá, eu sou o ${agent === "gemini" ? "Gemini" : "Claude"}. Esta é a minha voz para conversar com você.`, generation.current)}>Ouvir exemplo</button>
-      <button type="button" className="btn btn--sm" aria-pressed={muted} onClick={() => { silent.current = !muted; setMuted(!muted); if (!muted) { window.speechSynthesis?.cancel(); setStatus("Voz silenciada."); } }}>{muted ? <VolumeX size={16} /> : <Volume2 size={16} />}{muted ? "Ativar voz" : "Silenciar"}</button>
+      <button type="button" className="btn btn--sm" aria-pressed={muted} onClick={() => { silent.current = !muted; setMuted(!muted); if (!muted) { stopSpeech(); setStatus("Voz silenciada."); } }}>{muted ? <VolumeX size={16} /> : <Volume2 size={16} />}{muted ? "Ativar voz" : "Silenciar"}</button>
       {!projectId && <p>Abra um projeto ou uma ficha para conversar.</p>}
       <div className="voice-panel__conversation" ref={conversation} role="log" aria-label="Conversa">
         {turns.map((turn, index) => <div key={index} className="voice-turn"><p><strong>Você</strong><br />{turn.said}</p><p><strong>{turn.agent === "gemini" ? "Gemini" : "Claude"}</strong><br />{turn.answer}</p><button type="button" className="btn btn--sm" disabled={muted || recording} onClick={() => speak(turn.answer, generation.current, turn.agent)}>Ouvir resposta</button></div>)}

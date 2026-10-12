@@ -237,7 +237,9 @@ def test_trocar_pessoa_confirmacao_e_conferencia_quem_decide(db, store, settings
     assert swaps.process(Database(db.path), store, settings, free.id)["state"] == "ready"
     check = _items(db, store, settings)[f"trocar_pessoa:{free.id}:conferir"]
     assert check.decider == "pessoa" and "Enviado por GeminiOMP (agente)." in check.detail
-    swaps.review(db, free.id, "approved", "Rosto conferido.", "Coletex", "human")
+    client = TestClient(create_app(settings), base_url="http://127.0.0.1")
+    response = client.post(f"/api/influencer-swaps/{free.id}/review", json={"decision": "approved"})
+    assert response.status_code == 200 and response.json()["review"] == "approved"
     assert f"trocar_pessoa:{free.id}:conferir" not in _items(db, store, settings)
 
 

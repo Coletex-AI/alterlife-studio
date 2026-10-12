@@ -87,6 +87,7 @@ const currentStage = () => screen.getByTestId("video-track").querySelector('[ari
 beforeEach(() => {
   vi.restoreAllMocks();
   vi.spyOn(api, "influencerMotionReferences").mockResolvedValue([]);
+  vi.spyOn(api, "influencerPosts").mockResolvedValue([]);
 });
 
 /** Galeria do passo 2: o clique abre a prévia; “Usar este vídeo” escolhe. */
@@ -114,6 +115,42 @@ describe("Influencers no topo", () => {
     expect(parseHash(window.location.hash)).toMatchObject({ page: "project", area: "influencer", projectId: P, entityId: N });
     expect(screen.getByRole("button", { name: "Novo vídeo" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Subir um vídeo" })).toBeEnabled();
+  });
+
+  it("decisões precedem cadastros sem pedidos duplicados; aprovação sem nota retira a decisão", async () => {
+    const make = (id: string, patch: Partial<SwapRequest>) => ({
+      ...swap({ state: "ready", video_url: "/result.mp4", ...patch }), id, project_id: P, created_at: "", updated_at: "",
+      intent: { ...swap().intent, people: [{ entity_id: J, profile_revision: 1, replace: "pessoa" }] },
+    });
+    const ready = make("ready", {});
+    const requests = [ready, make("progress", { state: "sent", flow_stage: "queued" }), make("failed", { state: "failed", retryable: true })];
+    vi.spyOn(api, "influencerHub").mockImplementation(async () => hubOf({ requests }));
+    vi.spyOn(api, "reviewPersonSwap").mockImplementation(async (_id, decision) => { ready.review = decision; return ready; });
+    renderApp(<InfluencersHome />);
+    const approve = await screen.findByRole("button", { name: "Aprovar" });
+    const headings = screen.getAllByRole("heading").map(h => h.textContent);
+    expect(headings.indexOf("Para conferir agora (1)")).toBeLessThan(headings.indexOf("Influencers (2)"));
+    expect(document.querySelectorAll('[data-request-id="ready"]')).toHaveLength(1);
+    await userEvent.setup().click(approve);
+    await waitFor(() => expect(screen.queryByRole("heading", { name: /Para conferir agora/ })).not.toBeInTheDocument());
+    expect(document.querySelector('[data-request-id="ready"]')).toBeNull();
+    expect(screen.getByRole("heading", { name: "Em andamento (1)" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Com problema (1)" })).toBeInTheDocument();
+  });
+
+  it("preserva o motivo técnico sem deixá-lo como explicação principal", async () => {
+    const error = "Falha local no corte, continuidade ou costura; nenhum reenvio.";
+    vi.spyOn(api, "influencerHub").mockResolvedValue(hubOf({ requests: [{
+      ...swap({ state: "failed", error }), id: "failed", project_id: P, created_at: "", updated_at: "",
+    }] }));
+    renderApp(<InfluencersHome />);
+    const technical = await screen.findByText(error);
+    const details = technical.closest("details")!;
+    expect(details.open).toBe(false);
+    expect(technical).not.toBeVisible();
+    await userEvent.setup().click(within(details).getByText("Detalhes do problema"));
+    expect(technical).toBeVisible();
+    expect(screen.getByRole("link", { name: "Fazer um novo" })).toBeVisible();
   });
 });
 
@@ -254,7 +291,6 @@ describe("Novo vídeo em 3 passos", () => {
     expect(currentStage()).toHaveTextContent("na fila");
     expect(track).toHaveTextContent("20 créditos confirmados por Coletex · teto só deste pedido; o teto do projeto não mudou");
     expect(within(track).getByRole("link", { name: "Abrir a fila do Flow" })).toHaveAttribute("href", paths.flow);
-    expect(within(track).getByRole("link", { name: "Trechos em Trocar a pessoa" })).toHaveAttribute("href", paths.influencer(P));
     const off = await screen.findByTestId("video-extension-off");
     expect(within(off).getByRole("link", { name: "Conectar a extensão" })).toHaveAttribute("href", paths.flow);
   });

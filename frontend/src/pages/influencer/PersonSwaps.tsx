@@ -1,5 +1,5 @@
 import { Repeat2 } from "lucide-react";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useState } from "react";
 import { api, errorMessage } from "../../api/client";
 import type { InfluencerPostView, InfluencerSummary, MotionView } from "../../api/types";
 import { usd, type SwapConfig, type SwapIntent, type SwapPerson, type SwapRequest } from "../../api/swaps";
@@ -16,50 +16,49 @@ function sender(r: SwapRequest): string {
   return `enviado ${who} ${r.confirmed_by} (simulado, sem custo)`;
 }
 
-export function ResultCard({ request: r, act, busy, redo }: {
-  request: SwapRequest; busy: boolean; act: (work: () => Promise<unknown>) => void; redo: (r: SwapRequest) => void;
+export function ResultCard({ request: r, act, busy, redo, originalUrl }: {
+  request: SwapRequest; busy: boolean; act: (work: () => Promise<unknown>) => void; redo: (r: SwapRequest) => void; originalUrl?: string;
 }) {
-  const [amount, setAmount] = useState("");
   const [note, setNote] = useState("");
-  const retryId = useId();
-  const paid = r.engine !== "simulado";
+  const [amount, setAmount] = useState("");
   const flow = r.engine === "flow_omni";
   const expectedAmount = flow ? r.estimate_credits : r.estimate_cents / 100;
   return <article className="influencer-post-card" data-testid="swap-request">
     <h3>{r.engine === "simulado" ? "SIMULADO" : flow ? "Flow · Omni 1.1 Flash" : "Genjutsu"} · {r.state_label} · {flow ? `${r.estimate_credits} créditos estimados` : usd(r.estimate_cents)}</h3>
-    <p>Post: {r.post_id} · Proposto por {r.author} · {sender(r)}{r.request_ceiling !== null && ` · teto só deste pedido: ${flow ? `${r.request_ceiling} créditos` : usd(r.request_ceiling)} (fora do teto do projeto)`}</p>
+    <details><summary>Dados do pedido</summary>
+      <p>Post: {r.post_id} · Proposto por {r.author} · {sender(r)}{r.request_ceiling !== null && ` · teto só deste pedido: ${flow ? `${r.request_ceiling} créditos` : usd(r.request_ceiling)} (fora do teto do projeto)`}</p>
+      <p>{r.segments.length} trecho(s) · emendas: {r.seams_us.length ? r.seams_us.map(t => `${t / 1e6} s`).join(", ") : "nenhuma"}. Confira também as emendas.</p>
+    </details>
     <p>Conferência: {r.review === "candidate" ? "candidato, não aprovado" : r.review === "approved" ? "aprovado por pessoa humana" : "refazer"}{r.reviewed_by && ` · ${r.reviewed_by}`}</p>
-    {r.error && <p role="alert">{r.error} — {r.retryable ? <a href={`#${retryId}`} onClick={e => { e.preventDefault(); document.getElementById(retryId)?.focus(); }}>Tentar de novo abaixo</a> : <NavLink to={paths.influencerVideo()}>Preparar novo vídeo</NavLink>}</p>}
-    {(r.state === "awaiting_confirmation" || r.state === "sent") && <div className="field-row">
-      {paid && r.state === "awaiting_confirmation" && <label className="field"><span>{flow ? "Digite os créditos para confirmar gasto" : "Digite o valor em USD para confirmar gasto"}</span>
-        <input value={amount} onChange={e => setAmount(e.target.value)} placeholder={flow ? String(expectedAmount) : expectedAmount.toFixed(2)} inputMode="decimal" autoComplete="off" />
+    {r.state === "awaiting_confirmation" && <div className="field-row">
+      {r.engine !== "simulado" && <label className="field"><span>{flow ? "Digite os créditos para confirmar gasto" : "Digite o valor em USD para confirmar gasto"}</span>
+        <input value={amount} onChange={e => setAmount(e.target.value)} inputMode="decimal" autoComplete="off" />
       </label>}
-      <Button disabled={busy || (paid && r.state === "awaiting_confirmation" && (amount.trim() === "" || Number(amount) !== expectedAmount))}
+      <Button disabled={busy || (r.engine !== "simulado" && (amount.trim() === "" || Number(amount) !== expectedAmount))}
         onClick={() => act(() => api.sendPersonSwap(r.id, amount))}>
-        {r.state === "sent" ? "Retomar pedido (mesma intenção)" : paid ? "Confirmar gasto e enviar" : "Executar simulado grátis"}
+        {r.engine === "simulado" ? "Executar simulado grátis" : "Confirmar gasto e enviar"}
       </Button>
     </div>}
-    {flow && <div>
-      <p>{r.segments.length} trecho(s) de até 10 s · 720p · ×1 · emendas: {r.seams_us.length ? r.seams_us.map(t => `${t / 1e6} s`).join(", ") : "nenhuma"}.</p>
-      {r.segments.map(s => <p key={s.id}>Trecho {s.position + 1}: {s.duration_us / 1e6} s · {s.state} · créditos indicados no Flow: {s.cost_credits ?? "não observados"}
-        {s.continuity && ` · continuidade do anterior em ${s.continuity.time_us / 1e6} s (nitidez ${s.continuity.sharpness.toFixed(1)}, detector heurístico)`}</p>)}
-      <p>Não confirma saldo/débito. Confira rosto, mangas, ombros e emendas; nenhum retry após recusa de política.</p>
-    </div>}
     {r.state === "ready" && <>
-      <div className="influencer-compare">
-        <div><h4>Identidade · imagens aprovadas da ficha</h4>{r.people.map((p, i) => <div key={i}><p>{p.name} · ficha rev. {p.revision} · trocar: {p.replace}</p>
-          <div className="swap-images">{p.images.map(image => <img key={image.asset_id} src={image.url} alt={`Referência aprovada de ${p.name}`} />)}</div></div>)}</div>
-        <div><h4>Resultado · folha de 1 quadro/s</h4><img className="swap-sheet" src={r.sheet_url!} alt="Folha do resultado, 1 quadro por segundo" />
-          <video src={r.video_url!} controls preload="metadata" /><a href={r.video_url!} download>Baixar vídeo candidato do post</a></div>
+      {r.review === "candidate" && <div className="button-row">
+        <Button variant="primary" disabled={busy} onClick={() => act(() => api.reviewPersonSwap(r.id, "approved", note))}>Aprovar</Button>{" "}
+        <Button disabled={busy} onClick={() => act(async () => { await api.reviewPersonSwap(r.id, "redo", note); redo(r); })}>Refazer</Button>
+      </div>}
+      <div className="influencer-compare swap-video-compare">
+        <div><h4>Resultado</h4><video src={r.video_url!} controls playsInline preload="metadata" />
+          <a href={r.video_url!} download>Baixar vídeo</a></div>
+        {originalUrl && <div><h4>Original</h4><video src={originalUrl} controls playsInline preload="metadata" /></div>}
       </div>
-      <p>Confira rosto, cabelo, corpo, roupa e traço-marca em todos os quadros. O simulado é uma sobreposição, não uma troca de identidade.</p>
-      <label className="field"><span>Nota da conferência humana</span><input value={note} onChange={e => setNote(e.target.value)} maxLength={1000} /></label>
-      <Button disabled={busy || !note.trim()} onClick={() => act(() => api.reviewPersonSwap(r.id, "approved", note))}>Aprovar candidato</Button>{" "}
-      <Button disabled={busy || !note.trim()} onClick={() => act(async () => { await api.reviewPersonSwap(r.id, "redo", note); redo(r); })}>Refazer</Button>
+      <details><summary>Referências e quadros para comparar</summary>
+        {r.people.map((p, i) => <div key={i}><p>{p.name} · ficha rev. {p.revision}</p>
+          <div className="swap-images">{p.images.map(image => <img key={image.asset_id} src={image.url} alt={`Referência aprovada de ${p.name}`} />)}</div></div>)}
+        {r.sheet_url && <img className="swap-sheet" src={r.sheet_url} alt="Folha do resultado, 1 quadro por segundo" />}
+      </details>
+      {r.review === "candidate" && <>
+        <p>Confira rosto, cabelo, corpo, roupa e traço-marca. O simulado é uma sobreposição, não uma troca de identidade.</p>
+        <label className="field"><span>Nota da conferência humana (opcional)</span><input value={note} onChange={e => setNote(e.target.value)} maxLength={1000} /></label>
+      </>}
     </>}
-    {r.state === "failed" && r.retryable && <Button id={retryId} variant="primary" disabled={busy}
-      onClick={() => act(() => api.retryPersonSwap(r.id, String(r.estimate_credits)))}>{`Tentar de novo (${r.estimate_credits} créditos)`}</Button>}{" "}
-    {r.state === "failed" && <Button disabled={busy} onClick={() => redo(r)}>Refazer como nova intenção</Button>}
   </article>;
 }
 
@@ -152,7 +151,6 @@ export function PersonSwaps({ projectId, posts, motions, influencers, reloadPost
           <Button type="submit" disabled={busy || (!flowDraft && !!chosen && chosen.trim_end_us - chosen.trim_start_us > 10_000_000)}>Propor pedido (não envia)</Button>
         </>}
       </form>}
-      {view.requests.map(r => <ResultCard key={r.id} request={r} busy={busy} act={work => void act(work)} redo={r => setDraft({ ...r.intent, id: crypto.randomUUID() })} />)}
     </>}
   </Section>;
 }

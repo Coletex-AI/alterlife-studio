@@ -6,6 +6,7 @@ sintético. Nada acessa a internet."""
 from __future__ import annotations
 
 import json
+import subprocess
 import sys
 from dataclasses import replace
 from pathlib import Path
@@ -96,25 +97,42 @@ def test_link_local_e_recusado_antes_do_vtower(db, store, link_settings, record)
     assert not record.exists()
 
 
-def test_horizontal_ganha_um_corte_9_16_centrado_e_o_original_fica(db, store, settings, tmp_path):
+@pytest.mark.parametrize("size,expected", [("320x180", (100, 180)), ("320x240", (134, 240)), ("240x320", (180, 320))])
+def test_horizontal_ganha_um_corte_9_16_centrado_e_o_original_fica(db, store, settings, tmp_path, size, expected):
     project, _ = character(db, store)
     wide = motions.import_motion(
-        db, store, settings, project, make_clip(tmp_path / "largo.mp4", 6, size="320x180"), original_name="largo.mp4",
+        db, store, settings, project, make_clip(tmp_path / "largo.mp4", 6, size=size), original_name="largo.mp4",
         title="Dança larga", kind="danca", rights="third_party", origin="Link: https://exemplo.com/v", performer="Canal",
         rights_note="", actor=ACTOR,
     )  # fmt: skip
+    from alterlife.domain.influencer import MotionPatch
+    wide = motions.update_motion(db, store, settings, wide.id, MotionPatch(expected_revision=wide.revision, keep_audio=True), ACTOR)
+    with db.read() as conn:
+        original, _ = motions.file_of(store, motions.motion_row(conn, wide.id), "original")
+    original_bytes = original.read_bytes()
     assert not wide.compat.aspect_ok and any("9:16" in b for b in wide.compat.blockers)
     tall = motion_link.vertical_copy(db, store, settings, wide.id, ACTOR)
-    assert (tall.width, tall.height) == (100, 180) and tall.compat.aspect_ok
+    assert (tall.width, tall.height) == expected and tall.compat.aspect_ok
     assert tall.rights == "third_party" and tall.performer == "Canal" and tall.title == "Dança larga (9:16)"
     assert (
-        "Corte 9:16 centrado (100×180 de 320×180)" in tall.origin and wide.original_sha256[:12] in tall.origin
+        f"Corte 9:16 centrado ({expected[0]}×{expected[1]} de {wide.width}×{wide.height})" in tall.origin and wide.original_sha256[:12] in tall.origin
     )
     assert (
         tall.checks.full_body is None
     )  # o corte pode tirar o corpo: a conferência visual é de novo da pessoa
     same = motions.get_motion(db, wide.id)
     assert (same.original_sha256, same.revision) == (wide.original_sha256, wide.revision)
+    assert same.model_dump() == wide.model_dump() and original.read_bytes() == original_bytes
+    assert tall.has_audio and tall.keep_audio and tall.derived.trim_has_audio
+    with db.read() as conn:
+        cropped, _ = motions.file_of(store, motions.motion_row(conn, tall.id), "original")
+    # Pacotes de áudio preservados sem recodificação, não apenas presença de uma faixa.
+    def audio_hashes(path):
+        from alterlife.media.probe import find_ffprobe
+        return subprocess.run([find_ffprobe(settings), "-v", "error", "-select_streams", "a", "-show_packets",
+                               "-show_data_hash", "sha256", "-show_entries", "packet=data_hash", "-of", "csv=p=0",
+                               str(path)], capture_output=True, check=True).stdout
+    assert audio_hashes(cropped) == audio_hashes(original)
     with pytest.raises(InvalidOperation, match="já é vertical"):
         motion_link.vertical_copy(db, store, settings, tall.id, ACTOR)
 
