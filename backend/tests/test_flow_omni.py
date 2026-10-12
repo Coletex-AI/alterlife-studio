@@ -42,6 +42,10 @@ def test_continuity_rejects_hidden_or_blurred_faces_and_ranks_face_not_backgroun
     with pytest.raises(InvalidOperation) as exc:
         flow_omni.choose_frame(candidates[:2])
     assert exc.value.code == "swap_continuity"
+    # 12/10 (escadaria): sem rosto de frente nítido, usa o quadro inteiro mais nítido e marca a emenda para conferir.
+    sem_rosto = [{**c, "frame_sharpness": float(n)} for n, c in enumerate(candidates[:2], start=1)]
+    escolhido = flow_omni.choose_frame(sem_rosto)
+    assert escolhido["time_us"] == 9_800_000 and escolhido["sem_rosto"] is True
 
 
 def pair(db):

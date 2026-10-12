@@ -80,7 +80,11 @@ def failed_before_send(conn, row) -> bool:
     failed = conn.execute(
         "SELECT cost_credits FROM influencer_swap_segments WHERE request_id=? AND state='failed'", (row["id"],)
     ).fetchall()
-    return len(failed) == 1 and failed[0]["cost_credits"] is None
+    if failed:
+        return len(failed) == 1 and failed[0]["cost_credits"] is None
+    # Parou no Estúdio entre trechos (continuidade/costura), com o próximo trecho ainda esperando: nada dele foi enviado.
+    states = [r["state"] for r in conn.execute("SELECT state FROM influencer_swap_segments WHERE request_id=?", (row["id"],))]
+    return "waiting" in states and "sending" not in states
 
 
 
@@ -127,10 +131,16 @@ def insert_segments(conn, request_id, packages):
 
 def choose_frame(candidates: list[dict]) -> dict:
     usable = [c for c in candidates if c["face_visible"] and c["sharpness"] >= 25.0]
-    if not usable:
-        raise InvalidOperation("Nenhum quadro nítido com rosto visível no fim do trecho; não enviei o próximo.", code="swap_continuity")
-    # Nitidez do ROSTO, depois tempo mais próximo da emenda; fundo detalhado não vence rosto borrado.
-    return max(usable, key=lambda c: (c["sharpness"], c["time_us"]))
+    if usable:
+        # Nitidez do ROSTO, depois tempo mais próximo da emenda; fundo detalhado não vence rosto borrado.
+        return max(usable, key=lambda c: (c["sharpness"], c["time_us"]))
+    # Sem rosto de frente nítido (Coletex, 12/10: Jonny de perfil e pequeno no fim do 1º trecho da escadaria): a
+    # identidade já vai pelas imagens aprovadas anexadas em todo trecho; a continuidade usa o quadro mais nítido e a
+    # emenda fica marcada para a conferência humana, em vez de parar a troca no meio.
+    frames = [c for c in candidates if c.get("frame_sharpness") is not None]
+    if not frames:
+        raise InvalidOperation("Nenhum quadro legível no fim do trecho; não enviei o próximo.", code="swap_continuity")
+    return {**max(frames, key=lambda c: (c["frame_sharpness"], c["time_us"])), "sem_rosto": True}
 
 
 def continuity_frame(settings, video: Path, folder: Path) -> dict:
@@ -146,11 +156,15 @@ def continuity_frame(settings, video: Path, folder: Path) -> dict:
         gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
         faces = detector.detectMultiScale(gray, scaleFactor=1.1, minNeighbors=5, minSize=(32, 32))
         sharpness = max((float(cv2.Laplacian(gray[y:y+h, x:x+w], cv2.CV_64F).var()) for x, y, w, h in faces), default=0.0)
-        candidates.append({"time_us": time_us, "face_visible": len(faces) > 0, "sharpness": sharpness, "path": str(path)})
+        candidates.append({"time_us": time_us, "face_visible": len(faces) > 0, "sharpness": sharpness, "path": str(path),
+                           "frame_sharpness": float(cv2.Laplacian(gray, cv2.CV_64F).var())})
     selected = choose_frame(candidates)
     target = folder / "continuity.png"
     shutil.copyfile(selected["path"], target)
     record = {k: selected[k] for k in ("time_us", "face_visible", "sharpness")}
+    if selected.get("sem_rosto"):
+        record["sem_rosto"] = True
+        record["aviso"] = "quadro de continuidade sem rosto de frente nítido; confira a emenda"
     record.update(_file(target))
     record["detector"] = "OpenCV Haar frontal; heuristic, human identity review required"
     (folder / "continuity.json").write_text(dumps({"selected": record, "candidates": candidates}), encoding="utf-8")
