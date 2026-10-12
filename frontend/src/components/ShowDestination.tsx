@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 export interface DestinationTarget { selector: string; text?: string; scopeText?: string }
 const EVENT = "dramatika:show-destination";
 const REVEAL = "dramatika:reveal";
+const REVEAL_DESTINATION = "dramatika:reveal-destination";
 export function showDestination(to: string, target: DestinationTarget) {
   window.dispatchEvent(new CustomEvent(EVENT, { detail: { to, target } }));
 }
@@ -37,6 +38,17 @@ function reveal(element: HTMLElement): boolean {
   return veiled;
 }
 
+/** Páginas com abas ou paginação: quando o destino não está na tela, a página troca de aba/página para mostrá-lo. */
+export function useRevealDestination(reveal: (target: DestinationTarget) => void) {
+  const latest = useRef(reveal);
+  latest.current = reveal;
+  useEffect(() => {
+    const listener = (event: Event) => latest.current((event as CustomEvent<DestinationTarget>).detail);
+    window.addEventListener(REVEAL_DESTINATION, listener);
+    return () => window.removeEventListener(REVEAL_DESTINATION, listener);
+  }, []);
+}
+
 /** Espera a página real carregar; nunca clica, aprova ou envia pelo usuário. */
 export function ShowDestination() {
   const [request, setRequest] = useState<{ to: string; target: DestinationTarget } | null>(null);
@@ -50,13 +62,18 @@ export function ShowDestination() {
     if (!request) return;
     let highlighted: HTMLElement | null = null;
     let expiry: number | undefined;
+    let revealed = false;
     function find() {
       if (window.location.hash !== request!.to || highlighted) return;
       const { target } = request!;
       const element = [...document.querySelectorAll<HTMLElement>(target.selector)].find(candidate =>
         (!target.text || candidate.textContent?.trim().startsWith(target.text)) &&
         (!target.scopeText || candidate.closest(".callout")?.textContent?.includes(target.scopeText)));
-      if (!element) return;
+      if (!element) {
+        // Uma vez por pedido: a página que tem abas/páginas mostra o destino; o observador acha quando renderizar.
+        if (!revealed) { revealed = true; window.dispatchEvent(new CustomEvent(REVEAL_DESTINATION, { detail: target })); }
+        return;
+      }
       // Aba ou filtro fechado: abre e espera a tela mostrar (o observador chama de novo).
       if (reveal(element)) return;
       highlighted = element;

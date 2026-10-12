@@ -130,7 +130,7 @@ depois do pedido (só completa os vazios) e nunca aprova; aprovar continua no pa
 
 **Personagens novos (G01/F02).** Candidatos de personagem, cenário ou objeto feitos no Colab ou no Gemini (imagem de
 referência + prompt), ou reutilizados do Fenaky, entram por `POST /api/candidatos` com o pacote JSON (até 96 MB), sem comando manual; a página
-**Personagens novos** (topo) também aceita arrastar o arquivo. Agente envia com o cabeçalho `X-Alterlife-Agente`;
+**Personagens novos** (topo, botão **Importar**) também aceita arrastar o arquivo. Agente envia com o cabeçalho `X-Alterlife-Agente`;
 aprovar, recusar e pedir variação são só da pessoa (`candidate_human_required` para agente). Formato
 `dramatika.candidatos/1` = o do C06 (`c06.library-candidate/1`, aceito como está: origem Colab, personagem) mais, no
 `candidate`: `origem` (`colab`|`gemini`|`fenaky`), `tipo` (personagem|cenário|objeto), `estilo` (texto livre), `modelo`/`model`,

@@ -1,5 +1,7 @@
 // X02: uma conversa por personagem. Referência externa só na frente; vistas seguintes por continuação.
-import { Ban, ImagePlus, Sparkles } from "lucide-react";
+// UX-S5: a fila aparece resumida por personagem ("Jonny · 3 de 3 prontas"); prompts, contas e tentativas abrem ao
+// clicar. Recusa do Gemini, vista parada para conferir e lote que parou ficam sempre visíveis, mesmo recolhidos.
+import { Ban, ChevronDown, ChevronRight, Eye, ImagePlus, Sparkles, TriangleAlert } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { api, errorMessage } from "../../api/client";
 import type { CandidateKind, GeminiSheet } from "../../api/candidates";
@@ -13,8 +15,66 @@ const STATE_LABEL: Record<GeminiSheet["requests"][number]["state"], string> = {
   review: "parado: conferir",
 };
 const SHEET_LABEL: Record<GeminiSheet["state"], string> = {
-  queued: "Na fila", done: "Pronta: veja em Para decidir", failed: "Parou", cancelled: "Cancelada",
+  queued: "Na fila", done: "Pronta", failed: "Parou", cancelled: "Cancelada",
 };
+type SheetRequest = GeminiSheet["requests"][number];
+
+/** O que pede a pessoa: texto recusado pelo Gemini ou vista parada para conferir (lote cancelado não pede mais nada). */
+export function interventions(sheet: GeminiSheet): SheetRequest[] {
+  return sheet.state === "cancelled" ? [] : sheet.requests.filter((r) => r.state === "refused" || r.state === "review");
+}
+
+/** Lotes na fila e os terminados nas últimas 24 h; relê a cada 10 s enquanto houver fila. Lida uma vez pela página. */
+export function useGeminiSheets(refreshKey: number, onFinished: () => void) {
+  const resource = useResource(api.geminiSheets, "gemini-sheets");
+  const sheets = resource.data?.sheets ?? [];
+  const queued = sheets.filter((s) => s.state === "queued");
+  const doneCount = sheets.filter((s) => s.state === "done").length;
+  const { reload } = resource;
+
+  useEffect(() => { void reload(); }, [refreshKey, reload]);
+  useEffect(() => {
+    if (!queued.length) return;
+    const timer = window.setInterval(() => void reload(), 10_000);
+    return () => window.clearInterval(timer);
+  }, [queued.length, reload]);
+  // Um lote que ficou pronto entrou como candidato: a lista de candidatos precisa reler.
+  const [seenDone, setSeenDone] = useState<number | null>(null);
+  useEffect(() => {
+    if (seenDone !== null && doneCount > seenDone) onFinished();
+    if (resource.data) setSeenDone(doneCount);
+  }, [doneCount, resource.data, seenDone, onFinished]);
+
+  return {
+    shown: sheets.filter((s) => s.state === "queued" || (s.finished_at && Date.now() - Date.parse(s.finished_at) < 86_400_000)),
+    pauseSeconds: resource.data?.pause_seconds ?? 40,
+    error: resource.error,
+    reload,
+  };
+}
+
+/** Faixa acima das abas: o que está gerando e o que precisa da pessoa, em qualquer aba. */
+export function GeminiStrip({ sheets, onOpen }: { sheets: GeminiSheet[]; onOpen: (id: string) => void }) {
+  const relevant = sheets.filter((s) => s.state === "queued" || s.state === "failed" || interventions(s).length > 0);
+  if (!relevant.length) return null;
+  return (
+    <section className="gem-strip" aria-label="Gemini web agora" data-testid="gemini-strip">
+      <span className="gem-strip__title"><Sparkles aria-hidden="true" size={15} /> Gemini web</span>
+      {relevant.map((sheet) => {
+        const needs = interventions(sheet);
+        const problem = needs.length > 0 || sheet.state === "failed";
+        return (
+          <span key={sheet.id} className={cx("gem-strip__item", problem && "is-problem")} role={problem ? "alert" : undefined}>
+            {problem && <TriangleAlert aria-hidden="true" size={14} />}
+            <strong>{sheet.name}</strong> · {sheet.requests.filter((r) => r.state === "done").length} de {sheet.requests.length} prontas
+            {needs.length > 0 ? ` · ${needs.map((r) => `${r.label}: ${STATE_LABEL[r.state]}`).join(" · ")}` : sheet.state === "failed" ? " · parou" : ""}
+            <Button size="sm" variant="ghost" aria-label={`${problem ? "Revisar" : "Acompanhar"} ${sheet.name}`} onClick={() => onOpen(sheet.id)}>{problem ? "Revisar" : "Acompanhar"}</Button>
+          </span>
+        );
+      })}
+    </section>
+  );
+}
 
 function readBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -111,30 +171,16 @@ export function GeminiSheetForm({ onDone, onCancel }: { onDone: () => void; onCa
   );
 }
 
-/** Lotes do Gemini em andamento e os últimos terminados, com a situação de cada vista. Atualiza a cada 10 s na fila. */
-export function GeminiSheetQueue({ refreshKey, onFinished }: { refreshKey: number; onFinished: () => void }) {
-  const resource = useResource(api.geminiSheets, "gemini-sheets");
+/** Um resumo por personagem; o detalhe (conversa, vistas, contas, tentativas e prompts) abre ao clicar. */
+export function GeminiSheetQueue({ sheets, pauseSeconds, open, onToggle, onChanged, onShowCandidate }: {
+  sheets: GeminiSheet[];
+  pauseSeconds: number;
+  open: ReadonlySet<string>;
+  onToggle: (id: string) => void;
+  onChanged: () => Promise<unknown>;
+  onShowCandidate: (id: string) => void;
+}) {
   const notify = useToast();
-  const sheets = resource.data?.sheets ?? [];
-  const queued = sheets.filter((s) => s.state === "queued");
-  const doneCount = sheets.filter((s) => s.state === "done").length;
-  const { reload } = resource;
-
-  useEffect(() => { void reload(); }, [refreshKey, reload]);
-  useEffect(() => {
-    if (!queued.length) return;
-    const timer = window.setInterval(() => void reload(), 10_000);
-    return () => window.clearInterval(timer);
-  }, [queued.length, reload]);
-  // Um lote que ficou pronto entrou como candidato: a lista de candidatos precisa reler.
-  const [seenDone, setSeenDone] = useState<number | null>(null);
-  useEffect(() => {
-    if (seenDone !== null && doneCount > seenDone) onFinished();
-    if (resource.data) setSeenDone(doneCount);
-  }, [doneCount, resource.data, seenDone, onFinished]);
-
-  const shown = sheets.filter((s) => s.state === "queued" || (s.finished_at && Date.now() - Date.parse(s.finished_at) < 86_400_000));
-  if (!shown.length) return null;
 
   async function cancel(sheet: GeminiSheet) {
     try {
@@ -143,44 +189,65 @@ export function GeminiSheetQueue({ refreshKey, onFinished }: { refreshKey: numbe
     } catch (error) {
       notify(errorMessage(error), "error");
     } finally {
-      await reload();
+      await onChanged();
     }
   }
 
   return (
     <section className="gem-queue" aria-label="Fila do Gemini web">
-      <h2><Sparkles aria-hidden="true" size={16} /> Fila do Gemini web <small>uma imagem por vez · pausa de {resource.data?.pause_seconds ?? 40} s entre pedidos</small></h2>
-      {shown.map((sheet) => (
-        <article key={sheet.id} className="gem-sheet" aria-label={sheet.name}>
-          <header>
-            <strong>{sheet.name}</strong>
-            {sheet.variation_of && <span className="cand-pill">variação</span>}
-            <span className={cx("cand-pill", `gem-state--${sheet.state}`)}>{SHEET_LABEL[sheet.state]}</span>
-            {sheet.state === "queued" && <Button size="sm" variant="ghost" icon={Ban} onClick={() => void cancel(sheet)}>Cancelar o que falta</Button>}
-          </header>
-          {sheet.conversation_url && <a href={sheet.conversation_url} target="_blank" rel="noreferrer">Conversa deste personagem · {sheet.conversation_images} imagens</a>}
-          <ol className="gem-views">
-            {sheet.requests.map((r) => (
-              <li key={r.id} className={cx("gem-view", `gem-view--${r.state}`)} title={r.last_error ?? undefined}>
-                <span>{r.label}</span>
-                <small>
-                  {STATE_LABEL[r.state]}
-                  {r.state === "done" && r.account !== null ? ` · conta ${r.account}` : ""}
-                  {r.state === "done" && r.duration_ms ? ` · ${Math.round(r.duration_ms / 1000)} s` : ""}
-                  {r.attempts > 1 ? ` · ${r.attempts} tentativas` : ""}
-                </small>
-                {r.state === "review" && <div className="gem-review" role="alert">
-                  <p>{r.last_error}</p>
-                  {r.image_url && <a href={r.image_url} target="_blank" rel="noreferrer"><img src={r.image_url} alt={`Imagem recebida: ${r.label}`} /></a>}
-                  <p className="cand-muted">A fila está parada; nenhuma nova tentativa será enviada automaticamente. Revise o texto abaixo para pedir outra vez, ou cancele.</p>
-                </div>}
-                <RequestPrompt request={r} onSaved={reload} />
-              </li>
+      <h2><Sparkles aria-hidden="true" size={16} /> Fila do Gemini web <small>uma imagem por vez · pausa de {pauseSeconds} s entre pedidos · últimas 24 h</small></h2>
+      {sheets.map((sheet) => {
+        const expanded = open.has(sheet.id);
+        const needs = interventions(sheet);
+        return (
+          <article key={sheet.id} id={`gemini-sheet-${sheet.id}`} className={cx("gem-sheet", expanded && "is-open")} aria-label={sheet.name}>
+            <header>
+              <button type="button" className="gem-sheet__toggle" aria-expanded={expanded} aria-controls={expanded ? `gemini-sheet-${sheet.id}-detalhe` : undefined} onClick={() => onToggle(sheet.id)}>
+                {expanded ? <ChevronDown aria-hidden="true" size={16} /> : <ChevronRight aria-hidden="true" size={16} />}
+                <strong>{sheet.name}</strong>
+                <span className="gem-sheet__progress">· {sheet.requests.filter((r) => r.state === "done").length} de {sheet.requests.length} prontas</span>
+              </button>
+              {sheet.variation_of && <span className="cand-pill">variação</span>}
+              <span className={cx("cand-pill", `gem-state--${sheet.state}`)}>{SHEET_LABEL[sheet.state]}</span>
+              <span className="gem-sheet__actions">
+                {sheet.state === "done" && sheet.candidate_id && <Button size="sm" variant="ghost" icon={Eye} onClick={() => onShowCandidate(sheet.candidate_id!)}>Ver candidato</Button>}
+                {sheet.state === "queued" && <Button size="sm" variant="ghost" icon={Ban} onClick={() => void cancel(sheet)}>Cancelar o que falta</Button>}
+              </span>
+            </header>
+            {needs.map((r) => (
+              <p key={r.id} className="gem-sheet__alert">
+                <TriangleAlert aria-hidden="true" size={14} />
+                <span><strong>{r.label}: {STATE_LABEL[r.state]}.</strong> {r.refusal_text ?? r.last_error ?? ""}</span>
+                {!expanded && <Button size="sm" variant="ghost" onClick={() => onToggle(sheet.id)}>Revisar o texto</Button>}
+              </p>
             ))}
-          </ol>
-          {sheet.message && <p className="cand-muted">{sheet.message}</p>}
-        </article>
-      ))}
+            {sheet.state === "failed" && sheet.message && <p className="gem-sheet__alert"><TriangleAlert aria-hidden="true" size={14} /><span>{sheet.message}</span></p>}
+            {expanded && <div id={`gemini-sheet-${sheet.id}-detalhe`} className="gem-sheet__detail">
+              {sheet.conversation_url && <a href={sheet.conversation_url} target="_blank" rel="noreferrer">Conversa deste personagem · {sheet.conversation_images} imagens</a>}
+              <ol className="gem-views">
+                {sheet.requests.map((r) => (
+                  <li key={r.id} className={cx("gem-view", `gem-view--${r.state}`)} title={r.last_error ?? undefined}>
+                    <span>{r.label}</span>
+                    <small>
+                      {STATE_LABEL[r.state]}
+                      {r.state === "done" && r.account !== null ? ` · conta ${r.account}` : ""}
+                      {r.state === "done" && r.duration_ms ? ` · ${Math.round(r.duration_ms / 1000)} s` : ""}
+                      {r.attempts > 1 ? ` · ${r.attempts} tentativas` : ""}
+                    </small>
+                    {r.state === "review" && <div className="gem-review">
+                      <p>{r.last_error}</p>
+                      {r.image_url && <a href={r.image_url} target="_blank" rel="noreferrer"><img src={r.image_url} alt={`Imagem recebida: ${r.label}`} /></a>}
+                      <p className="cand-muted">A fila está parada; nenhuma nova tentativa será enviada automaticamente. Revise o texto abaixo para pedir outra vez, ou cancele.</p>
+                    </div>}
+                    <RequestPrompt request={r} onSaved={onChanged} />
+                  </li>
+                ))}
+              </ol>
+              {sheet.state !== "failed" && sheet.message && <p className="cand-muted">{sheet.message}</p>}
+            </div>}
+          </article>
+        );
+      })}
     </section>
   );
 }
