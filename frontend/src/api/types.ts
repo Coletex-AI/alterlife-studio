@@ -3705,6 +3705,8 @@ export interface MotionChecks {
   full_body: boolean | null;
   single_person: boolean | null;
   no_cuts: boolean | null;
+  /** T60: pessoa anônima (não é figura pública); sem true o Flow Omni não aceita o movimento. */
+  anonymous_person: boolean | null;
 }
 
 export interface MotionView {

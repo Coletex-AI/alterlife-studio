@@ -4,7 +4,7 @@
 // pago (T43): o passo 3 mostra o valor calculado pelo backend e um único “Confirmar e enviar”; o backend confere o valor,
 // recusa agente e, se o teto do projeto não cobre, autoriza o valor só para este pedido. Depois, a tela acompanha o pedido
 // até “pronto para conferir”. Todo botão desligado diz o porquê ao lado.
-import { ArrowLeft, Check, Clapperboard, Download, Megaphone, Play, RefreshCw, Search, Upload, UserRound } from "lucide-react";
+import { ArrowLeft, Check, Clapperboard, Download, Megaphone, Play, RefreshCw, Search, Upload, UserCheck, UserRound } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api, errorMessage, urls } from "../../api/client";
 import { usd, type SwapRequest } from "../../api/swaps";
@@ -19,6 +19,7 @@ import { MotionImport } from "./MotionBank";
 import { MotionGallery, PexelsSearchPanel } from "./MotionGallery";
 import { CropVertical } from "./MotionLink";
 import { LibraryImage, RIGHTS_OPTIONS } from "./shared";
+import { seamsOf, seamView, type SeamView } from "./PersonSwaps";
 
 const STEPS = ["Quem", "Vídeo de movimento", "Motor e gerar"];
 /** Nome de cada motor na tela; motor novo do backend aparece com o próprio id até ganhar nome aqui. */
@@ -36,6 +37,8 @@ interface Price {
   credits: number;
   seconds: number;
   resolution: string;
+  /** Flow Omni: onde o pedido é cortado (µs desde o início do trecho) e o que se mediu em cada emenda. */
+  seams: SeamView[];
 }
 const MODELS: Record<string, string> = { flow_omni: "Omni 1.1 Flash", genjutsu: "Genjutsu" };
 const FLOW_TRACK = ["na fila", "enviando ao Flow", "gerando", "baixando e preparando", "pronto para conferir"];
@@ -48,10 +51,16 @@ function priceLine(p: Price): string {
   const what = p.engine === "flow_omni" ? `${p.credits} créditos do Flow` : usd(p.cents);
   return `Custa ${what} (${String(Math.round(p.seconds * 100) / 100).replace(".", ",")} s · ${p.model} · ${p.resolution})`;
 }
+/** “Emendas em 8,6 s (rosto de frente nítido) · 17,2 s (continuidade sem rosto…)”, ou null sem emenda. */
+function seamLine(seams: SeamView[]): string | null {
+  if (!seams.length) return null;
+  const parts = seams.map((s) => `${formatSeconds(s.time_us, 1)} s (${s.note})`);
+  return `${seams.length === 1 ? "Emenda em" : "Emendas em"} ${parts.join(" · ")}.`;
+}
 function priceOf(r: SwapRequest): Price {
   const flow = r.engine === "flow_omni";
   const seconds = flow ? r.segments.reduce((sum, s) => sum + s.duration_us, 0) / SECOND : Number(r.intent.duration);
-  return { engine: r.engine, model: MODELS[r.engine] ?? r.engine, cents: r.estimate_cents, credits: r.estimate_credits, seconds, resolution: r.intent.resolution };
+  return { engine: r.engine, model: MODELS[r.engine] ?? r.engine, cents: r.estimate_cents, credits: r.estimate_credits, seconds, resolution: r.intent.resolution, seams: seamsOf(r) };
 }
 
 /** Pedido do Flow confirmado: na fila → enviando ao Flow → gerando → pronto para conferir. A página Flow tem a conexão,
@@ -88,12 +97,44 @@ function motionProblems(m: MotionView): string[] {
   return out;
 }
 
-/** Duração do trecho que cada motor aceita: Flow Omni divide o trecho inteiro; os outros exigem 4 a 10 s. */
-function engineProblem(engine: string, trimUs: number): string | null {
+/** Duração do trecho que cada motor aceita: Flow Omni divide o trecho inteiro; os outros exigem 4 a 10 s. Flow Omni
+ *  também exige a conferência “pessoa anônima” (T60: o Flow recusou duas vezes um jogador real por “pessoas famosas”). */
+function engineProblem(engine: string, motion: MotionView): string | null {
+  const trimUs = motion.trim_end_us - motion.trim_start_us;
   if (trimUs < 4 * SECOND) return `O trecho tem ${formatSeconds(trimUs)} s: todo motor exige ao menos 4 s (ajuste no passo 2).`;
   if (engine !== "flow_omni" && trimUs > 10 * SECOND) return `Este motor aceita trecho de 4 a 10 s (o seu tem ${formatSeconds(trimUs)} s): ajuste no passo 2.`;
+  if (engine === "flow_omni" && motion.checks.anonymous_person === false) return "Figura pública no vídeo: o Flow Omni recusa trocar a pessoa. Escolha outro vídeo ou outro motor.";
+  if (engine === "flow_omni" && motion.checks.anonymous_person !== true) return "Confira se a pessoa do vídeo é anônima (não é figura pública): o Flow Omni recusa figura pública.";
   return null;
 }
+
+/** T60: a conferência “pessoa anônima” no próprio passo 3, para o Flow Omni aceitar o vídeo (grava no banco). */
+function PublicFigureCheck({ motion, onChecked }: { motion: MotionView; onChecked: () => Promise<void> }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function confirm() {
+    setBusy(true);
+    setError(null);
+    try {
+      await api.updateInfluencerMotion(motion.id, { expected_revision: motion.revision, checks: { anonymous_person: true },
+        note: "Conferido no Novo vídeo: pessoa anônima (não é figura pública)." }); // prettier-ignore
+      await onChecked();
+    } catch (failure) {
+      setError(errorMessage(failure));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Callout tone="warning" title="O Flow Omni recusa figura pública" testId="video-public-figure">
+      <p>Atleta de uniforme oficial, celebridade ou palco de evento real: o Flow recusa por “pessoas famosas”, mesmo com prompt neutro. Olhe o vídeo; se a pessoa for anônima, confirme.</p>
+      <Button size="sm" icon={UserCheck} disabled={busy} onClick={() => void confirm()} data-testid="video-anonymous-confirm">
+        Confere: pessoa anônima (não é figura pública)
+      </Button>
+      {error && <p className="field-error" role="alert">{error}</p>}
+    </Callout>
+  );
+} // prettier-ignore
 
 function Why({ children }: { children: string }) {
   return <span className="inf-why">{children}</span>;
@@ -112,9 +153,11 @@ function MotionConfirm({ motion, problems, onConfirmed }: {
 }) {
   const [start, setStart] = useState(formatSecondsInput(motion.trim_start_us));
   const [end, setEnd] = useState(formatSecondsInput(motion.trim_end_us));
-  // Não conferido ainda vem marcado: o clique em “Confere” é a conferência da pessoa.
+  // Não conferido ainda vem marcado: o clique em “Confere” é a conferência da pessoa. “Pessoa anônima” não vem marcada
+  // (T60): marcar sem olhar levaria o Flow a recusar e não vale para os outros motores; desmarcada fica “não conferido”.
   const [checks, setChecks] = useState<MotionChecks>({
     full_body: motion.checks.full_body ?? true, single_person: motion.checks.single_person ?? true, no_cuts: motion.checks.no_cuts ?? true,
+    anonymous_person: motion.checks.anonymous_person,
   }); // prettier-ignore
   const [rights, setRights] = useState<MotionRights>(motion.rights);
   const [performer, setPerformer] = useState(motion.performer);
@@ -172,6 +215,10 @@ function MotionConfirm({ motion, problems, onConfirmed }: {
               <input type="checkbox" checked={!!checks[c.key]} onChange={(e) => setChecks({ ...checks, [c.key]: e.target.checked })} /> {c.label}
             </label>
           ))}
+          <label className="influencer-check">
+            <input type="checkbox" checked={checks.anonymous_person === true} data-testid="confirm-anonymous"
+              onChange={(e) => setChecks({ ...checks, anonymous_person: e.target.checked ? true : null })} /> Pessoa anônima (não é figura pública) · o Flow Omni recusa figura pública
+          </label>
         </li>
         <li>
           <strong>Direitos</strong>
@@ -348,7 +395,7 @@ export function NewInfluencerVideo({ projectId, entityId, motionId }: { projectI
   const trim = picked ? picked.trim_end_us - picked.trim_start_us : 0;
   const engines = swaps.data?.engines ?? [];
   const current = engines.find((e) => e.id === engine);
-  const engineIssue = !current ? "Escolha o motor." : !current.enabled ? "Este motor está desligado (falta a configuração no servidor)." : engineProblem(engine, trim);
+  const engineIssue = !current ? "Escolha o motor." : !current.enabled ? "Este motor está desligado (falta a configuração no servidor)." : picked ? engineProblem(engine, picked) : "Escolha um vídeo.";
   const goBlocked = [
     ...(!replace.trim() ? ["Diga quem trocar no vídeo."] : []),
     ...(engineIssue ? [engineIssue] : []),
@@ -357,7 +404,8 @@ export function NewInfluencerVideo({ projectId, entityId, motionId }: { projectI
   const at = !chosen?.ready ? 0 : step === 2 && (!picked || problems.length > 0) ? 1 : step;
 
   // Só o valor cotado para as escolhas atuais vale para o botão (nunca o de uma escolha anterior).
-  const price = quote.confirmed && quote.data ? { ...quote.data, cents: quote.data.estimate_cents, credits: quote.data.estimate_credits, seconds: quote.data.duration_s } : null;
+  const price = quote.confirmed && quote.data ? { ...quote.data, cents: quote.data.estimate_cents, credits: quote.data.estimate_credits, seconds: quote.data.duration_s,
+    seams: quote.data.seams.map((s) => seamView(s.time_us, s)) } : null; // prettier-ignore
 
   /** Pago: um clique propõe e envia com o valor mostrado; o backend confere o valor, recusa agente e, se o teto do
    *  projeto não cobre, autoriza o valor só para este pedido. Grátis: propõe e envia. */
@@ -430,6 +478,7 @@ export function NewInfluencerVideo({ projectId, entityId, motionId }: { projectI
               <p className="guided-step__lead">Teste grátis, sem custo. Nada foi enviado.</p>
             ) : (
               <Callout tone="info" title={priceLine(priceOf(request))} testId="video-confirm-price">
+                {seamLine(priceOf(request).seams) && <p data-testid="video-seams">{seamLine(priceOf(request).seams)}</p>}
                 <p>Nada foi enviado. O clique registra a sua confirmação deste valor e põe o pedido na fila. Se o teto do projeto não cobrir, o valor vale como teto só deste pedido.</p>
               </Callout>
             )}
@@ -562,6 +611,9 @@ export function NewInfluencerVideo({ projectId, entityId, motionId }: { projectI
                   ))}
                 </fieldset>
               )}
+              {engine === "flow_omni" && picked.checks.anonymous_person !== true && (
+                <PublicFigureCheck key={`${picked.id}:${picked.revision}`} motion={picked} onChecked={() => hub.reload()} />
+              )}
               <label className="field">
                 <span className="field__label">Quem trocar no vídeo</span>
                 <input value={replace} maxLength={1000} onChange={(e) => setReplace(e.target.value)} placeholder="ex.: a pessoa dançando no centro" data-testid="video-replace" />
@@ -581,6 +633,7 @@ export function NewInfluencerVideo({ projectId, entityId, motionId }: { projectI
               {current?.paid && (
                 price ? (
                   <Callout tone="info" title={priceLine(price)} testId="video-cost">
+                    {seamLine(price.seams) && <p data-testid="video-seams">{seamLine(price.seams)}</p>}
                     <p>O clique registra a sua confirmação deste valor e põe o pedido na fila da extensão. Nada é enviado antes.
                       {price.project_covers ? " Cabe no teto do projeto." : ` O teto do projeto não cobre: o clique autoriza ${cost(price)} só para este pedido; o teto do projeto não muda.`}</p>
                   </Callout>

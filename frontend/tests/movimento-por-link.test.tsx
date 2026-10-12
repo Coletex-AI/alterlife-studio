@@ -13,7 +13,7 @@ const motion = (extra: Partial<MotionView> = {}): MotionView => ({
   original_sha256: "f".repeat(64), original_bytes: 10, duration_us: 6_000_000, width: 1920, height: 1080, fps: "30",
   has_audio: true, origin: "Link: https://www.youtube.com/watch?v=x", performer: "Canal", rights: "third_party",
   rights_label: "referência de terceiro", rights_note: "", keep_audio: false, trim_start_us: 0, trim_end_us: 6_000_000,
-  checks: { full_body: null, single_person: null, no_cuts: null }, notes: "", derived: null,
+  checks: { full_body: null, single_person: null, no_cuts: null, anonymous_person: null }, notes: "", derived: null,
   compat: { trim_duration_us: 6_000_000, duration_ok: true, aspect_label: "16:9", aspect_ok: false, blockers: ["O vídeo é 16:9: precisa ser vertical 9:16."], warnings: [], usable: false },
   revision: 1, created_at: "2026-10-10T10:00:00Z", updated_at: "2026-10-10T10:00:00Z", ...extra,
 }); // prettier-ignore

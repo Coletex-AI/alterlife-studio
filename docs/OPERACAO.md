@@ -1210,6 +1210,11 @@ de cada revisão).
    Flow Omni: **todo o trecho escolhido**, ao menos 4 s,
    até o limite existente de 180 s do banco; dividido em partes de até 10 s. Cortes antigos de 3 s continuam
    válidos no percurso manual anterior, mas não entram na troca.
+   **T60 (banco v61):** o Flow Omni exige a conferência **Pessoa anônima (não é figura pública)**; sem ela,
+   ou marcada como figura pública, o backend recusa o pedido e o Novo vídeo mostra o motivo. A conferência fica
+   no banco de movimentos e pode ser feita no próprio Novo vídeo. A migração **0061** usa a lista inicial T61:
+   84 anônimas, 16 riscos de figura pública/marca e 26 dúvidas, estas ainda não conferidas; novas importações
+   também ficam não conferidas. A classificação visual não comprova aceitação/recusa do provedor.
 2. O primeiro personagem é o influencer do post; pode adicionar mais dois, todos com **ficha aprovada em vigor**,
    sem fontes alteradas. Preencha **quem trocar** para cada um (ex.: “o homem de terno verde”).
    Imagem-mestra e vistas vêm da revisão aprovada; o limite do Genjutsu é **8 imagens no pedido inteiro**, não 8
@@ -1267,10 +1272,22 @@ Na pausa de gerações/gasto, use **somente simulado**: chave ou confirmação d
   **número de trechos × 20 créditos**, editável e **não confirmada**. Pedido congela a estimativa;
   novas tarifas só afetam novas intenções. Humano digita o total de créditos, não valor USD.
   Antes do clique, a ponte recusa custo indicado acima do confirmado por trecho. Registros não auditam saldo/débito.
+- **Emenda inteligente (T60):** o orçamento mostra os pontos antes da confirmação; pacote/pedido usam o mesmo plano.
+  Escolhe todas as emendas juntas no vídeo-fonte, a cada 0,2 s: prefere rosto frontal nítido nos 2 s anteriores,
+  depois no quadro imediatamente anterior à emenda, depois nitidez e pontos mais tardios. Trechos antes do último
+  ficam entre **7 e 10 s**; o último entre **4 e 10 s**. Exceção inevitável: cortes maiores que 10 e menores que
+  11 s não comportam 7 + 4; nesses casos todos ficam entre 4 e 10 s. Mantém o menor número de envios e o preço.
+  `emendas.json` registra medidas/candidatos; sem rosto elegível, a emenda fica marcada para revisão humana.
+- **Mínimo documentado:** **4 s é o piso conservador do Estúdio**, não um mínimo de edição certificado pelo Flow.
+  A [ajuda oficial de edição](https://support.google.com/flow/answer/16935718?hl=en) publica apenas **até 10 s**.
+  O [registro local de geração Omni](planejamento/fila-video-flow-proposta-2026-10-03.md#2-o-que-a-investigação-no-flow-real-mostrou-sobre-vídeo-entrega-claude-flow)
+  documenta geração de 4 s, não medição do mínimo de edição. Nenhum ensaio pago foi feito na T60; nenhum trecho,
+  inclusive o resto final, é enviado abaixo desse piso. Antes, o corte fixo podia deixar restos como 1,24 s.
 - Trechos `segment-NNN/source.mp4`, `package.json` e `prompt.txt`, com hashes das fontes/referências. Do 2º em diante,
   acrescenta `continuity.png`: candidato dos **últimos 2 s** do MP4 anterior, amostrados a cada 0,2 s;
   OpenCV Haar frontal detecta rosto e a variância do Laplaciano **no rosto** mede nitidez (mínimo 25).
-  Escolhe o mais nítido; empate favorece o mais próximo do fim. Sem candidato elegível, para sem enviar o próximo.
+  Escolhe o mais nítido; empate favorece o mais próximo do fim. Sem rosto frontal nítido, usa o quadro inteiro mais
+  nítido e marca **“continuidade sem rosto de frente; confira a emenda”**; sem quadro legível, para sem enviar o próximo.
   Detector é heurístico: não certifica identidade, pessoa correta em multidão, perfil/oclusão ou fidelidade artística.
 - Extensão vinculada, mesma vez global: pacotes e trocas não enviam concorrentemente. Na **caixa normal**,
   sobe MP4 e depois **uma imagem por vez**, pelo caminho existente **Adicionar elementos → Enviar mídia**.
@@ -1284,8 +1301,12 @@ Na pausa de gerações/gasto, use **somente simulado**: chave ou confirmação d
   A página pode agrupá-los por tipo: após conferir a correspondência exata, a extensão normaliza o recibo
   à ordem lógica do pacote. Download pelo menu **720p Tamanho original**; Estúdio mede tipo/resolução/duração
   do MP4 e costura com FFmpeg.
-  `seams.json` e cartão mostram emendas (10 s, 20 s…); são **cortes secos**, não promessa de costura invisível.
-  Áudio final é o da fonte escolhida, quando solicitado. Resultado permanece **candidato**.
+  `seams.json` e cartão mostram os pontos de emenda escolhidos. Novos resultados usam **crossfade de 6 quadros**
+  (0,24 s a 25 qps), centrado na emenda, com 3 quadros congelados por lado para compensar a sobreposição.
+  `format=yuv420p` precede o `xfade`; duração e posição dos quadros fora da janela são preservadas.
+  Não promete costura invisível nem corrige mudança de identidade. Resultados antigos não são recodificados.
+  **Ver de 1 s antes** pula e toca resultado e original juntos; o original inclui o deslocamento do início do corte.
+  Áudio final é o da fonte escolhida, quando solicitado, sem deslocamento pela emenda. Resultado permanece **candidato**.
 - Compositor/anexos/consentimento e menu/lista conferidos nas inspeções de 10–11/10 feitas **por Coletex**,
   sem abrir Flow nesta entrega. Leitura real da .35: Vídeo, Elementos, 9:16, ×1, Omni 1.1 Flash,
   720p, 10 s pelo gatilho e 20 créditos no link próprio; toggles `button[role=radio][aria-checked]`.
