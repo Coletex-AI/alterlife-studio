@@ -1838,7 +1838,9 @@ referência, não menciona anexo. As demais vistas seguem na conversa guardada n
 mesma conversa giravam só ~20°. A folha 16:9, testada por Coletex, deu 3/4, perfil e costas de verdade. A
 proporção vale pelo **botão Proporção**: escrever "16:9" no texto não muda o formato. O Estúdio recorta a folha
 pelas faixas brancas entre as figuras; o candidato recebe a folha inteira e os recortes 3/4, perfil e costas.
-Vistas avulsas (`views` com `tres-quartos`, `perfil`, `costas`) ficam como reserva.
+Vistas avulsas (`views` com `tres-quartos`, `perfil`, `costas`) ficam como reserva. A folha vai no modelo **3.1 Pro**, escolhido no seletor
+(Coletex comparou o "Refazer com o Pro" com o Flash: o Pro deu 3/4 com pose própria, perfil limpo e costas com
+detalhe); frente, close e expressões seguem no modelo pedido (padrão 3.8 Flash).
 
 **Travas ao receber cada imagem:**
 - proporção diferente da pedida (pediu 16:9, veio 9:16) → volta à fila contando tentativa;

@@ -114,6 +114,10 @@ ASPECT_WORDS = {"9:16": "vertical 9:16", "1:1": "quadrado 1:1", "16:9": "horizon
 # Seletor de modelo do Gemini logado (telas de Coletex, 11/10/2026) e nível de detalhe. Padrão da ficha: 3.8 Flash Máx.
 LEVELS = {"min": "Mín.", "medio": "Médio", "max": "Máx."}
 DEFAULT_MODEL = "3.8 Flash"
+# A folha é a imagem que mais importa (vira 3/4, perfil e costas): vai no Pro. Coletex comparou em 12/10 o
+# "Refazer com o Pro" com o Flash na mesma conversa e o Pro deu 3/4 com pose própria, perfil limpo e costas com
+# detalhe. O modelo é escolhido no seletor antes do envio (não depende do botão Refazer).
+SHEET_MODEL = "3.1 Pro"
 DEFAULT_LEVEL = "max"
 GeminiModel = Literal["3.8 Flash", "3.1 Pro", "3.5 Flash Lite"]
 GeminiLevel = Literal["min", "medio", "max"]
@@ -266,7 +270,7 @@ def _insert_sheet(
                     "INSERT INTO gemini_web_requests (id, sheet_id, position, view, prompt, uses_front, model, level, "
                     "aspect) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     (str(uuid.uuid4()), sheet_id, position, view, prompt,
-                     0 if view == "frente" else 1, model, level, aspect),
+                     0 if view == "frente" else 1, SHEET_MODEL if view == "folha" else model, level, aspect),
                 )  # fmt: skip
             return _sheet_view(conn, _sheet_row(conn, sheet_id))
     except BaseException:

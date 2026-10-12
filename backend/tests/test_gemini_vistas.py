@@ -128,6 +128,7 @@ def test_ficha_com_folha_real_vira_candidato_com_as_vistas_recortadas(setup):
     deliver(ext, nxt(ext)["task"], real("referencia1.jpg"))
     folha = nxt(ext)["task"]
     assert folha["view"] == "folha" and folha["aspect"] == "16:9" and folha["references"] == []
+    assert folha["model"] == gemini_web.SHEET_MODEL == "3.1 Pro"  # a folha vai no Pro; as outras no modelo pedido
     # Pedido 16:9 com a imagem 9:16 (rfolha): proporção errada, volta à fila contando tentativa.
     wrong = deliver(ext, folha, real("rfolha.jpg"))
     assert wrong.status_code == 422 and wrong.json()["detail"]["code"] == "gemini_web_wrong_aspect"
