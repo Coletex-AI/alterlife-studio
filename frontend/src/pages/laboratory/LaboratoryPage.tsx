@@ -28,6 +28,7 @@ import type {
   ExportarIdeiaAutoralOut,
   FichaDramaticaView,
   MecanismoView,
+  OrigemFicha,
   ProjectSummary,
   ReferenciaDetalhe,
   ReferenciaResumo,
@@ -35,6 +36,32 @@ import type {
 import { useToast } from "../../components/feedback";
 import { Button, Callout, cx, EmptyState } from "../../components/ui";
 import { paths, useLeaveGuard, useNavigation } from "../../navigation";
+
+// Papéis e cenas vêm de vários formatos de ficha (agente, Gemini, ClaudeOMP/Codex): leitura tolerante.
+type ItemFicha = Record<string, unknown>;
+const textoDe = (v: unknown): string => (typeof v === "string" ? v.trim() : typeof v === "number" ? String(v) : "");
+const segundos = (n: number) => n.toLocaleString("pt-BR", { maximumFractionDigits: 2 });
+
+/** Intervalo da cena, ou null quando a ficha gravou o tempo como nulo (ou não gravou). */
+function tempoDaCena(cena: ItemFicha): string | null {
+  const inicio = cena.inicio_s ?? cena.segundo;
+  if (typeof inicio !== "number") return null;
+  return typeof cena.fim_s === "number" ? `${segundos(inicio)}–${segundos(cena.fim_s)} s` : `${segundos(inicio)} s`;
+}
+
+function atributosDoPapel(papel: ItemFicha): Array<[string, string]> {
+  const fala = typeof papel.fala === "boolean" ? (papel.fala ? "sim" : "não") : "";
+  const pares: Array<[string, string]> = [
+    ["Função", textoDe(papel.funcao)],
+    ["Gênero", textoDe(papel.genero_personagem)],
+    ["Visual", textoDe(papel.identidade_visual) || textoDe(papel.descricao_visual)],
+    ["Emoções", textoDe(papel.emocoes)],
+    ["Fala", fala],
+  ];
+  return pares.filter(([, valor]) => valor);
+}
+
+const TODAS_ORIGENS = "__todas__";
 
 interface Props {
   refCode?: string;
@@ -67,8 +94,11 @@ export function LaboratoryPage({ refCode, mechanismName, ideaId, subview: initia
   // Filtros e busca do Acervo
   const [search, setSearch] = useState("");
   const referenceSearch = useRef<HTMLInputElement>(null);
-  const [filterMode, setFilterMode] = useState<"todos" | "analise_disponivel" | "com_ficha" | "so_link">("todos");
+  const [filterMode, setFilterMode] = useState<"todos" | "analise_disponivel" | "com_ficha" | "sem_ficha" | "so_link">("todos");
   const [hookFilter, setHookFilter] = useState<string>("todos");
+  // Origem da ficha (texto de origem_sessao); "" é uma origem real: ficha sem origem registrada.
+  const [originFilter, setOriginFilter] = useState<string>(TODAS_ORIGENS);
+  const [origins, setOrigins] = useState<OrigemFicha[]>([]);
   const [selectedCode, setSelectedCode] = useState<string>(refCode ?? "ref_filhas_diferentes");
   const [detailTab, setDetailTab] = useState<"evidencias" | "ficha">("evidencias");
 
@@ -141,6 +171,7 @@ export function LaboratoryPage({ refCode, mechanismName, ideaId, subview: initia
   // Carregamento de estatísticas honesto
   const [loadingStats, setLoadingStats] = useState(false);
   const [statsError, setStatsError] = useState<string | null>(null);
+  const [originsError, setOriginsError] = useState<string | null>(null);
 
   const refreshStats = useCallback(async () => {
     setLoadingStats(true);
@@ -153,6 +184,17 @@ export function LaboratoryPage({ refCode, mechanismName, ideaId, subview: initia
     } finally {
       setLoadingStats(false);
     }
+  }, []);
+
+  // Origens das fichas para o filtro; falha aparece ao lado do filtro, sem bloquear o acervo.
+  useEffect(() => {
+    let active = true;
+    api.listLaboratoryFichaOrigins()
+      .then((list) => { if (active) setOrigins(list); })
+      .catch((e) => { if (active) setOriginsError(errorMessage(e)); });
+    return () => {
+      active = false;
+    };
   }, []);
 
   // Efeito: Carrega ideia por URL se ideaId informado (P1)
@@ -195,11 +237,14 @@ export function LaboratoryPage({ refCode, mechanismName, ideaId, subview: initia
   const refreshReferences = useCallback(async () => {
     setLoadingRefs(true);
     try {
-      const params: { estado?: string; com_ficha?: boolean; tipo_gancho?: string; busca?: string } = {};
+      const params: { estado?: string; com_ficha?: boolean; origem_ficha?: string; tipo_gancho?: string; busca?: string } = {};
       if (filterMode === "analise_disponivel" || filterMode === "so_link") {
         params.estado = filterMode;
-      } else if (filterMode === "com_ficha") {
-        params.com_ficha = true;
+      } else if (filterMode === "com_ficha" || filterMode === "sem_ficha") {
+        params.com_ficha = filterMode === "com_ficha";
+      }
+      if (originFilter !== TODAS_ORIGENS) {
+        params.origem_ficha = originFilter;
       }
       if (hookFilter && hookFilter !== "todos") {
         params.tipo_gancho = hookFilter;
@@ -220,7 +265,7 @@ export function LaboratoryPage({ refCode, mechanismName, ideaId, subview: initia
     } finally {
       setLoadingRefs(false);
     }
-  }, [filterMode, hookFilter, search, selectedCode, toast]);
+  }, [filterMode, originFilter, hookFilter, search, selectedCode, toast]);
 
   // Carrega mecanismos
   const refreshMechanisms = useCallback(async () => {
@@ -662,6 +707,13 @@ export function LaboratoryPage({ refCode, mechanismName, ideaId, subview: initia
                 </button>
                 <button
                   type="button"
+                  className={cx("lab-chip", filterMode === "sem_ficha" && "is-active")}
+                  onClick={() => setFilterMode("sem_ficha")}
+                >
+                  Sem ficha ({stats ? stats.total_referencias - stats.ficha_proposta - stats.ficha_revisada : "—"})
+                </button>
+                <button
+                  type="button"
                   className={cx("lab-chip", filterMode === "so_link" && "is-active")}
                   onClick={() => setFilterMode("so_link")}
                 >
@@ -695,16 +747,45 @@ export function LaboratoryPage({ refCode, mechanismName, ideaId, subview: initia
                   <option value="outro">Outro</option>
                 </select>
               </div>
+
+              {/* Filtro por origem da ficha (texto gravado em origem_sessao) */}
+              <div style={{ display: "flex", alignItems: "center", gap: "6px", marginTop: "6px", fontSize: "11px" }}>
+                <label htmlFor="lab-origem-ficha" style={{ color: "var(--text-muted)" }}>Origem da ficha:</label>
+                <select
+                  id="lab-origem-ficha"
+                  value={originFilter}
+                  onChange={(e) => setOriginFilter(e.target.value)}
+                  style={{
+                    fontSize: "11px",
+                    padding: "2px 6px",
+                    borderRadius: "var(--radius-sm)",
+                    border: "1px solid var(--border)",
+                    background: "var(--surface-1)",
+                    color: "var(--text)",
+                    maxWidth: "200px",
+                  }}
+                >
+                  <option value={TODAS_ORIGENS}>Todas as origens</option>
+                  {origins.map((o) => (
+                    <option key={o.origem} value={o.origem}>
+                      {o.origem || "sem origem registrada"} ({o.total})
+                    </option>
+                  ))}
+                </select>
+                {originsError && (
+                  <span role="alert" style={{ color: "var(--stale)" }}>Origens indisponíveis: {originsError}</span>
+                )}
+              </div>
             </div>
 
             {loadingRefs ? (
               <p style={{ fontSize: "12px", color: "var(--text-muted)", padding: "12px 0" }}>Carregando referências...</p>
             ) : references.length === 0 ? (
               <EmptyState icon={Search} title="Nenhuma referência encontrada"
-                actions={search || filterMode !== "todos" || hookFilter !== "todos"
-                  ? <Button size="sm" onClick={() => { setSearch(""); setFilterMode("todos"); setHookFilter("todos"); }}>Limpar filtros</Button>
+                actions={search || filterMode !== "todos" || hookFilter !== "todos" || originFilter !== TODAS_ORIGENS
+                  ? <Button size="sm" onClick={() => { setSearch(""); setFilterMode("todos"); setHookFilter("todos"); setOriginFilter(TODAS_ORIGENS); }}>Limpar filtros</Button>
                   : <Button size="sm" icon={Plus} onClick={focusIdea}>Escrever uma ideia</Button>}>
-                {search || filterMode !== "todos" || hookFilter !== "todos" ? "Limpe os filtros para ver o acervo." : "O acervo está vazio. Você pode começar pela sua própria ideia."}
+                {search || filterMode !== "todos" || hookFilter !== "todos" || originFilter !== TODAS_ORIGENS ? "Limpe os filtros para ver o acervo." : "O acervo está vazio. Você pode começar pela sua própria ideia."}
               </EmptyState>
             ) : (
               <div className="lab-ref-list">
@@ -732,7 +813,7 @@ export function LaboratoryPage({ refCode, mechanismName, ideaId, subview: initia
                         <span>{r.origem_notion}</span>
                         {r.tem_ficha && (
                           <span className="lab-badge lab-badge--ficha-prop">
-                            {r.estado_ficha || "Ficha proposta"}
+                            {r.estado_ficha || "Ficha proposta"}{r.origem_ficha ? ` · ${r.origem_ficha}` : ""}
                           </span>
                         )}
                         {r.tipo_gancho && r.tipo_gancho !== "pendente" && (
@@ -796,7 +877,7 @@ export function LaboratoryPage({ refCode, mechanismName, ideaId, subview: initia
                 </header>
 
                 {/* Se a referência só tem link */}
-                {selectedRef.estado === "so_link" && (
+                {selectedRef.estado === "so_link" && !ficha && (
                   <Callout tone="info" title="Referência catalogada sem extração local">
                     <p style={{ margin: "0 0 6px 0", fontSize: "12px" }}>
                       Esta referência faz parte do catálogo Notion importado, mas não possui vídeo baixado, quadros extraídos ou transcrição ASR no disco.
@@ -807,10 +888,15 @@ export function LaboratoryPage({ refCode, mechanismName, ideaId, subview: initia
                   </Callout>
                 )}
 
-                {/* Se tem evidências disponíveis */}
-                {selectedRef.estado === "analise_disponivel" && (
+                {/* A ficha aparece sempre que existir; quadros e transcrição dependem do material de análise salvo */}
+                {(selectedRef.estado === "analise_disponivel" || ficha) && (
                   <div>
-                    {/* Abas internas: Evidências vs Ficha */}
+                    {selectedRef.estado !== "analise_disponivel" ? (
+                      <p style={{ margin: "0 0 10px 0", fontSize: "12px", color: "var(--text-muted)", display: "flex", alignItems: "center", gap: "6px" }}>
+                        <Info size={13} />
+                        Sem material de análise salvo; ficha feita a partir do vídeo baixado na hora.
+                      </p>
+                    ) : (
                     <nav className="lab-section-tabs" aria-label="Seções de detalhe">
                       <button
                         type="button"
@@ -827,9 +913,10 @@ export function LaboratoryPage({ refCode, mechanismName, ideaId, subview: initia
                         Ficha Dramática Proposta {ficha ? "(Disponível)" : "(Pendente)"}
                       </button>
                     </nav>
+                    )}
 
                     {/* Conteúdo da aba: EVIDÊNCIAS */}
-                    {detailTab === "evidencias" && (
+                    {selectedRef.estado === "analise_disponivel" && detailTab === "evidencias" && (
                       <div>
                         {evidence?.aviso_ambiguidade && (
                           <Callout tone="warning" title="Aviso de vinculação">
@@ -915,7 +1002,7 @@ export function LaboratoryPage({ refCode, mechanismName, ideaId, subview: initia
                     )}
 
                     {/* Conteúdo da aba: FICHA DRAMÁTICA */}
-                    {detailTab === "ficha" && (
+                    {(detailTab === "ficha" || selectedRef.estado !== "analise_disponivel") && (
                       <div>
                         {!ficha ? (
                           <EmptyState icon={FileText} title="Sem ficha dramática associada"
@@ -1046,6 +1133,62 @@ export function LaboratoryPage({ refCode, mechanismName, ideaId, subview: initia
                                 <p className="lab-structure-step__desc">{ficha.desfecho_desc}</p>
                               </div>
                             </div>
+
+                            {/* Papéis da obra */}
+                            <h4 style={{ fontSize: "12px", fontWeight: 700, color: "var(--text-secondary)", textTransform: "uppercase", margin: "16px 0 8px 0" }}>
+                              Papéis ({ficha.papeis_json?.length ?? 0})
+                            </h4>
+                            {ficha.papeis_json && ficha.papeis_json.length > 0 ? (
+                              <div className="lab-epist-grid">
+                                {ficha.papeis_json.map((papel, idx) => (
+                                  <div key={idx} className="lab-epist-card">
+                                    <strong style={{ fontSize: "13px", color: "var(--text)" }}>
+                                      {textoDe(papel.papel) || `Papel ${idx + 1}`}
+                                    </strong>
+                                    {atributosDoPapel(papel).map(([rotulo, valor]) => (
+                                      <p key={rotulo} className="lab-epist-card__text" style={{ margin: "4px 0 0 0" }}>
+                                        <strong>{rotulo}:</strong> {valor}
+                                      </p>
+                                    ))}
+                                  </div>
+                                ))}
+                              </div>
+                            ) : (
+                              <p style={{ fontSize: "12px", color: "var(--text-muted)" }}>Nenhum papel registrado nesta ficha.</p>
+                            )}
+
+                            {/* Cenas: tempo e o que acontece */}
+                            <h4 style={{ fontSize: "12px", fontWeight: 700, color: "var(--text-secondary)", textTransform: "uppercase", margin: "16px 0 8px 0" }}>
+                              Cenas ({ficha.cenas_json?.length ?? 0})
+                            </h4>
+                            {ficha.cenas_json && ficha.cenas_json.length > 0 ? (
+                              <div className="lab-transcript-box">
+                                {ficha.cenas_json.map((cena, idx) => {
+                                  const tempo = tempoDaCena(cena);
+                                  const detalhe = textoDe(cena.base) || textoDe(cena.segmentos_asr_texto);
+                                  return (
+                                    <div key={idx} className="lab-transcript-seg lab-transcript-seg--cena">
+                                      <span className={cx("lab-transcript-time", tempo === null && "lab-transcript-time--sem-tempo")}>
+                                        {tempo ?? "sem tempo"}
+                                      </span>
+                                      <span className="lab-transcript-text">
+                                        {textoDe(cena.texto) || textoDe(cena.titulo) || "Sem descrição registrada."}
+                                        {tempo === null && (
+                                          <span style={{ display: "block", fontSize: "11px", color: "var(--stale)" }}>
+                                            Sem tempo: {textoDe(cena.motivo_tempo_nulo) || textoDe(cena.motivo) || "motivo não registrado na ficha"}
+                                          </span>
+                                        )}
+                                        {detalhe && (
+                                          <span style={{ display: "block", fontSize: "11px", color: "var(--text-muted)" }}>{detalhe}</span>
+                                        )}
+                                      </span>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            ) : (
+                              <p style={{ fontSize: "12px", color: "var(--text-muted)" }}>Nenhuma cena registrada nesta ficha.</p>
+                            )}
 
                             {/* Mecanismos Identificados na Ficha */}
                             {ficha.mecanismos_json && ficha.mecanismos_json.length > 0 && (

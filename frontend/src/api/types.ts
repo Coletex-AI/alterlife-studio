@@ -3328,8 +3328,15 @@ export interface ReferenciaResumo {
   tem_analise: boolean;
   tem_ficha: boolean;
   estado_ficha?: string | null;
+  /** Texto de `origem_sessao` da ficha (ex.: "ClaudeOMP5 E07"); null sem ficha. */
+  origem_ficha?: string | null;
   tipo_gancho?: string | null;
   criado_em: string;
+}
+
+export interface OrigemFicha {
+  origem: string;
+  total: number;
 }
 
 export interface ReferenciaDetalhe extends ReferenciaResumo {

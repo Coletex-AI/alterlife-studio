@@ -659,4 +659,77 @@ describe("Interface da aba Laboratório", () => {
       );
     });
   });
+
+  it("mostra a ficha de referência só com link, com aviso, papéis e cenas (tempo nulo com motivo)", async () => {
+    const soLink: ReferenciaResumo = {
+      ...MOCK_REFS[0]!,
+      codigo: "notion_199",
+      estado: "so_link",
+      tem_analise: false,
+      origem_ficha: "ClaudeOMP4 E06",
+    };
+    vi.spyOn(api, "getLaboratoryStats").mockResolvedValue(MOCK_STATS);
+    vi.spyOn(api, "listLaboratoryFichaOrigins").mockResolvedValue([]);
+    vi.spyOn(api, "listLaboratoryReferences").mockResolvedValue([soLink]);
+    vi.spyOn(api, "getLaboratoryReference").mockResolvedValue({
+      ...soLink,
+      caminho_dados_analise: "",
+      dados_analise_json: {},
+      atualizado_em: "2026-10-07T00:00:00Z",
+    });
+    vi.spyOn(api, "getLaboratoryEvidence").mockRejectedValue(new Error("sem material"));
+    vi.spyOn(api, "getLaboratoryFicha").mockResolvedValue({
+      id: 9, referencia_id: 1, codigo_referencia: "notion_199", titulo_ficha: "Teste da sogra", genero: "Drama",
+      gancho_tempo: "0-2s", gancho_desc: "", gancho_base: "", conflito_desc: "", conflito_base: "",
+      escalada_tempo: "", escalada_desc: "", escalada_base: "", virada_tempo: "", virada_desc: "", virada_base: "",
+      desfecho_tempo: "", desfecho_desc: "", desfecho_base: "", desfecho_tipo: "outro",
+      papeis_json: [
+        { papel: "Sogra", funcao: "juíza", identidade_visual: "xale vermelho", emocoes: "desconfiança" },
+        { papel: "nora", descricao_visual: "uniforme azul", fala: false },
+      ],
+      mecanismos_json: [],
+      cenas_json: [
+        { inicio_s: 0, fim_s: 6.5, texto: "Sogra anuncia a prova", base: "dito (0-6s)" },
+        { inicio_s: null, fim_s: null, texto: "Resultado da prova", motivo_tempo_nulo: "virada não observada" },
+        { segundo: 14, texto: "Nora sai de casa" },
+      ],
+      observado_resumo: "", dito_resumo: "", inferido_resumo: "", lacunas: "",
+      estado_revisao: "ficha proposta (estudo Gemini)", revisado_por: "", revisado_em: "",
+    });
+
+    renderApp(<LaboratoryPage subview="acervo" refCode="notion_199" />);
+
+    expect(await screen.findByText("Sem material de análise salvo; ficha feita a partir do vídeo baixado na hora.")).toBeInTheDocument();
+    expect(screen.queryByText("Referência catalogada sem extração local")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Quadros & Transcrição/ })).not.toBeInTheDocument();
+    expect(screen.getByText("Papéis (2)")).toBeInTheDocument();
+    expect(screen.getByText("Sogra")).toBeInTheDocument();
+    expect(screen.getByText("uniforme azul")).toBeInTheDocument();
+    expect(screen.getByText("Cenas (3)")).toBeInTheDocument();
+    expect(screen.getByText("0–6,5 s")).toBeInTheDocument();
+    expect(screen.getByText("14 s")).toBeInTheDocument();
+    expect(screen.getByText("sem tempo")).toBeInTheDocument();
+    expect(screen.getByText("Sem tempo: virada não observada")).toBeInTheDocument();
+  });
+
+  it("filtra por sem ficha e por origem da ficha, inclusive a origem vazia", async () => {
+    vi.spyOn(api, "getLaboratoryStats").mockResolvedValue(MOCK_STATS);
+    vi.spyOn(api, "listLaboratoryFichaOrigins").mockResolvedValue([
+      { origem: "", total: 3 },
+      { origem: "ClaudeOMP5 E07", total: 19 },
+    ]);
+    const listSpy = vi.spyOn(api, "listLaboratoryReferences").mockResolvedValue(MOCK_REFS);
+
+    renderApp(<LaboratoryPage subview="acervo" />);
+
+    fireEvent.click(await screen.findByRole("button", { name: /Sem ficha \(304\)/ }));
+    await waitFor(() => expect(listSpy).toHaveBeenLastCalledWith(expect.objectContaining({ com_ficha: false })));
+
+    const origem = await screen.findByLabelText("Origem da ficha:");
+    await screen.findByRole("option", { name: "ClaudeOMP5 E07 (19)" });
+    fireEvent.change(origem, { target: { value: "ClaudeOMP5 E07" } });
+    await waitFor(() => expect(listSpy).toHaveBeenLastCalledWith(expect.objectContaining({ origem_ficha: "ClaudeOMP5 E07" })));
+    fireEvent.change(origem, { target: { value: "" } });
+    await waitFor(() => expect(listSpy).toHaveBeenLastCalledWith(expect.objectContaining({ origem_ficha: "" })));
+  });
 });

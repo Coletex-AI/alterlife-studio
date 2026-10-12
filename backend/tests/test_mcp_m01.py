@@ -138,7 +138,7 @@ def test_jornada_mcp_corte_previa_aprovacao_humana_final(settings, db, store, tm
             )
             assert worker.run_once() == preview["job_id"]
             job = ok(await call("get_job", job_id=preview["job_id"]))
-            assert job["status"] == "succeeded"
+            assert job["status"] == "succeeded", job["message"]
             t = await read()
             previews = [o for o in t["outputs"] if o["kind"] == "preview"]
             assert previews[0]["current"]

@@ -1818,6 +1818,13 @@ No caso E03, `/referencias/17/ficha` devolve a ficha **37 da referência 17**, n
 Não altera fichas ou aprovações; revisões antigas feitas pelo caminho defeituoso precisam ser conferidas
 separadamente pela coordenação, sem assumir que este ajuste reavaliou conteúdo.
 
+**Laboratório (E10):** a ficha aparece sempre que existe, com ou sem material de análise. Sem material, a página
+mostra só a ficha, com o aviso "sem material de análise salvo; ficha feita a partir do vídeo baixado na hora"
+(quadros e transcrição continuam exigindo material). A ficha mostra **papéis** e **cenas** (tempo e o que acontece);
+tempo nulo aparece como "sem tempo" com o motivo gravado na cena (`motivo_tempo_nulo`), ou "motivo não registrado".
+Filtros da lista: **Sem ficha** e **Origem da ficha** (texto exato de `origem_sessao`; vazio = sem origem).
+API: `GET /api/laboratorio/referencias?origem_ficha=<texto>` e `GET /api/laboratorio/fichas/origens`.
+
 ## 14. Biblioteca de vozes (V05)
 
 **Vozes** (ao lado de Biblioteca no topo) guarda as vozes de todos os projetos. Cada cartão traz nome, gênero, idade
