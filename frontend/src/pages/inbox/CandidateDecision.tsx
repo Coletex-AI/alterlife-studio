@@ -7,12 +7,11 @@ import { Button } from "../../components/ui";
 import { useResource } from "../../lib/useResource";
 import { NavLink, paths } from "../../navigation";
 
+/** O grupo aberto já é o pedido de conferir: ficha e vistas carregam direto, grandes. */
 export function CandidateDecision({ item, busy, reload }: { item: PendingItem; busy: boolean; reload: () => Promise<void> }) {
-  const [open, setOpen] = useState(false);
   return <>
-    <Button size="sm" disabled={busy} onClick={() => setOpen(value => !value)} aria-expanded={open}>Conferir candidato</Button>
     <NavLink to={paths.candidates} className="btn btn--sm btn--ghost">Abrir Personagens novos</NavLink>
-    {open && <CandidateReview key={item.key} item={item} busy={busy} reload={reload} />}
+    <CandidateReview key={item.key} item={item} busy={busy} reload={reload} />
   </>;
 }
 
@@ -70,7 +69,7 @@ function CandidateReview({ item, busy, reload }: { item: PendingItem; busy: bool
   return <div className="inbox-candidate-review" aria-busy={saving}>
     <p>{candidate.identity_spec}</p><p>{candidate.style_spec}</p>
     <p>{candidate.provenance_line} · Licença: {candidate.license}</p>
-    <div ref={gallery} className="inbox-grid">{images.map(image => <ImagePreview key={image.src} {...image} images={images} className="inbox-thumb" width={200} height={200} />)}</div>
+    <div ref={gallery} className="inbox-grid inbox-grid--views">{images.map(image => <ImagePreview key={image.src} {...image} images={images} className="inbox-thumb" width={240} height={240} />)}</div>
     <label className="field">Biblioteca de destino para {candidate.name}<select value={project} disabled={busy || saving} onChange={event => setProject(event.target.value)}><option value="">Escolha o projeto</option>{projects.data?.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
     {!!projects.error && <p role="alert">{errorMessage(projects.error)}</p>}
     <label><input type="checkbox" checked={checked && allSeen} disabled={busy || saving || !allSeen} onChange={event => setChecked(event.target.checked)} /> Conferi a ficha e as {images.length} vistas de {candidate.name}</label>

@@ -863,7 +863,7 @@ volta o que você gerou. A fila automática de imagens pela extensão está na s
      identidade, nem o autor de uma rejeição histórica. Uma pessoa pode desfazer a rejeição com nota
      (`rejection_override_note_required` sem nota). O nome de agente no histórico antigo permanece preservado.
      `X-Alterlife-Agente`, `--agente` ou `ALTERLIFE_AGENTE` identificam a execução; não concedem autonomia.
-     Delegações de baixo risco são escolhidas em **Para aprovar → Autonomia do agente**, com escopo e validade;
+     Delegações de baixo risco são escolhidas em **Para aprovar → Ferramentas do agente → Autonomia do agente**, com escopo e validade;
      consulte [MCP.md](MCP.md#autonomia-por-tarefa-p36p45-migração-0050) para a lista fechada e os limites.
    - **Rotina:** antes de criar a fila de vídeo, exige o quadro aprovado agora (`quadro_a_nao_aprovado`) e a
      conferência de identidade registrada, toda ok (`identidade_nao_conferida`). Quadro aprovado antes da F2-24 (sem a
@@ -1403,40 +1403,58 @@ pasta autorizada (`[importacao] movimentos_mcp`) e cria rascunho de post; “só
   que ela usa mudou depois"*.
 - O nome gravado nas decisões é o do usuário do Windows; troque em `alterlife.toml` (`[revisor] nome`).
 
-### Para aprovar: caixa única e aprovação em lote (T38, T42, U08)
+### Para aprovar: caixa única, busca, grupos e aprovação em lote (T38, T42, U08, UX-S1)
 
 **Para aprovar**, no menu principal, junta o que está parado esperando uma decisão, em todos os projetos. O topo de
 todas as páginas mostra o contador **Para aprovar (N)** (ou **Nada para aprovar**), que leva direto à lista e é relido
-a cada troca de página. Cada cartão diz o que é, projeto e episódio, desde quando, quem pediu e **quem decide**.
+a cada troca de página. O endereço continua `#/para-aprovar`.
 
-- **Biblioteca e fichas de influencer:** referências são agrupadas pelo item e tipo, por exemplo
-  **Jonny — 5 referências novas**, com miniaturas de 200 × 200 px que abrem o visualizador ao clicar.
-  Cadastro, aparência e ficha ficam separados: aprovar referências nunca aprova a ficha por arrasto.
-  As fontes sem decisão vêm antes da ficha, que mostra **Aprove antes: …**; campos ausentes, imagem-mestra e
-  fontes trocadas continuam bloqueando a ficha, com **Abrir ficha** para completar.
-- **Aprovar as 5:** percorra as miniaturas e descrições do grupo e marque **Conferi os 5 itens disponíveis
-  para aprovar**. A confirmação só libera depois que todos os cartões elegíveis foram apresentados na janela
-  e suas imagens carregaram. Itens bloqueados não entram; o botão informa o número elegível.
-  O lote chama sequencialmente as rotas individuais existentes com as revisões exatas conferidas.
-  Referência nova ou revisão nova recebida durante o lote não entra nele. Atualização que muda o conjunto
-  exige nova conferência. Cada aprovação mantém seu registro individual; falhas aparecem no cartão com o
-  motivo, sem desfazer as demais. Não existe rota de aprovação em lote nem permissão nova para agente.
+- **Primeira tela:** título, **Buscar por nome** (personagem, projeto ou episódio; sem diferenciar maiúsculas nem
+  acentos), **Projeto**, **Quem decide** e as etiquetas por tipo com contagem: **Vídeos · Referências · Fichas ·
+  Personagens · Episódios · Outros**. Clicar numa etiqueta filtra; clicar de novo volta a **Todos**. As contagens
+  seguem a busca e o projeto escolhidos. **Limpar filtros** volta tudo ao começo.
+- **Tipos:** Vídeos = resultado de “Trocar a pessoa” pronto para conferir; Referências = imagens da Biblioteca;
+  Fichas = ficha de influencer, cadastro, aparência e fichas do Laboratório; Personagens = candidatos de
+  Personagens novos; Episódios = Esteira, Publicação e agenda; Outros = confirmar gasto, simulado, Fila do Flow e
+  arquivamento de teste. O tipo vem da origem e da ação registradas, nunca do título.
+- **Grupos:** o mesmo personagem/objeto (`entity_id`) e o mesmo tipo ficam juntos, por exemplo
+  **Jonny — 5 referências novas**; as pendências de publicação do mesmo projeto formam o grupo do episódio. Item sem
+  vínculo (candidato, simulado, fila) fica sozinho; não se agrupa pelo título. Cada grupo aparece recolhido numa linha
+  com miniaturas, tipo, projeto, quem decide e data; **Ver** abre o grupo com imagens de 240 × 240 px que ampliam ao
+  clicar. Resultado com um grupo só (ex.: a busca achou o Jonny) já abre. São **10 grupos por página**
+  (**Anterior** · **Página X de Y** · **Próxima**); mudar busca, tipo, projeto ou quem decide volta à página 1.
+- **Ficha e fontes:** cadastro, aparência e ficha nunca entram no lote das referências. As fontes sem decisão vêm antes
+  da ficha, que mostra **Aprove antes: …**; campos ausentes, imagem-mestra e fontes trocadas continuam bloqueando a
+  ficha, com **Abrir ficha** para completar.
+- **Aprovar as N selecionadas:** no grupo aberto, cada item da Biblioteca pronto para aprovar tem **Selecionar**,
+  liberado só depois que o cartão apareceu inteiro na janela e a imagem carregou. **Selecionar todas as conferidas (N)**
+  marca de uma vez as que já foram vistas. **Aprovar as N selecionadas** pede confirmação
+  (“São 5 referências de Jonny, conferidas na tela…”) e chama sequencialmente as rotas individuais existentes com as
+  revisões exatas conferidas. Referência nova recebida durante o lote não entra; revisão nova desmarca só aquele item,
+  que precisa ser visto de novo. Cada aprovação fica registrada separadamente no histórico; falhas aparecem no cartão
+  com o motivo, sem desfazer as demais. Não existe rota de aprovação em lote nem permissão nova para agente.
 - **Aprovar/Recusar individual:** continua disponível. Com o cartão ou um botão dele focado por **Tab**,
   **A** aprova e **R** pede confirmação de recusa. Os atalhos não atuam em campos de formulário, diálogos,
   combinações Ctrl/Alt/Meta ou repetição de tecla. Arquivar item de teste mantém sua confirmação específica.
-- **Candidatos:** **Conferir candidato** abre identidade, estilo, proveniência/licença e todas as vistas
-  dentro da caixa. Escolha a Biblioteca de destino e confirme a ficha e as vistas carregadas/apresentadas;
+- **Candidatos:** abrir o grupo mostra identidade, estilo, proveniência/licença e todas as vistas grandes.
+  Escolha a Biblioteca de destino e confirme a ficha e as vistas carregadas/apresentadas;
   **Aprovar candidato e N vistas** usa a rota humana existente, com decisões individuais do cadastro e de
   cada referência no histórico. **Recusar** pede confirmação. A página de Personagens novos não foi alterada.
 - **Demais itens:** **Abrir** leva à tela onde a decisão é tomada (valor de gasto, URL, agenda, Esteira, Fila etc.).
-- **Aprovado hoje:** o que foi aprovado, recusado ou teve a aprovação retirada hoje (Brasília), aqui ou em outra tela,
-  com hora, nome claro, projeto e quem decidiu.
+- **← Voltar para Para aprovar:** ao sair daqui para uma ficha, item ou tela da decisão, o alto da página mostra esse
+  botão; ele volta com a mesma busca, filtros, página e grupos abertos, já no grupo de onde a pessoa saiu. Ir para
+  outro lugar esquece a origem. Nada vai para o endereço: rotas e atalhos dos agentes continuam iguais.
+- **Histórico de hoje** (recolhido, abaixo da lista): o que foi aprovado, recusado ou teve a aprovação retirada hoje
+  (Brasília), aqui ou em outra tela, com hora, nome claro, projeto e quem decidiu.
+- **Ferramentas do agente** (recolhido, no fim): **Pedir avaliação do agente** e **Autonomia do agente**, iguais a
+  antes. O link de erro da autonomia (`#agent-delegation`) e o atalho **Mostrar onde** do Início abrem o que estiver
+  recolhido; o atalho de **N coisas para aprovar** destaca o primeiro grupo.
 
 Aprovar o cadastro, a aparência ou a imagem que a ficha já aponta (rascunho → aprovada **na mesma revisão**) não
 invalida a ficha: a mesma revisão continua aprovável. Revisão nova da fonte, recusa, retirada da aprovação ou exclusão
 continuam pedindo uma revisão nova da ficha.
 
-Abrir a caixa não grava nada (nem cria o banco do Laboratório). O filtro separa quem decide:
+Abrir a caixa não grava nada (nem cria o banco do Laboratório). **Quem decide** separa:
 
 - **Pessoa (Coletex):** decisão humana exigida pelo Estúdio;
 - **Revisor (Claude ou Coletex):** paradas da Esteira e Fila do Flow;
@@ -2038,8 +2056,8 @@ fonético; a prévia precisa de revisão humana antes de qualquer aplicação em
 - **Galeria:** prévia, filtros e **Recortar em pé** para os formatos não verticais. **Usar no Novo vídeo** abre
   o assistente com projeto e movimento preenchidos, sem enviar. Orçamento/pedido avançado do projeto fica recolhido
   e não repete os resultados; criar o primeiro rascunho continua acessível mesmo com a seção vazia escondida.
-- **Agente** no topo abre **Para aprovar**: selecione **Projeto do vídeo** para expor **Pedir avaliação
-  do agente**, ou use **Autonomia do agente** para delegar decisões e prazo. Parecer não aprova, refaz
+- **Agente** no topo abre **Para aprovar**; em **Ferramentas do agente** (recolhido, no fim), selecione **Projeto do
+  vídeo** para expor **Pedir avaliação do agente**, ou use **Autonomia do agente** para delegar decisões e prazo. Parecer não aprova, refaz
   ou gera mídia. Cenas continuam disponíveis se a montagem não puder ser lida; esse erro fica explícito.
   O avaliador atual aceita cena e montagem, não resultado de troca de pessoa.
 - Erros e requisitos nas jornadas alteradas apontam para ficha, cadastro, galeria, candidato, voz ou

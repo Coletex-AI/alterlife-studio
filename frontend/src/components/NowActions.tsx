@@ -55,7 +55,7 @@ export function nowCards(snapshot: NowSnapshot, projects: ProjectSummary[], publ
   if (snapshot.pending && snapshot.pending.total > 0) cards.push({
     id: "approval", title: `${snapshot.pending.total} ${snapshot.pending.total === 1 ? "coisa para aprovar" : "coisas para aprovar"}`,
     reason: "Você pode conferir as decisões pendentes em um só lugar.", action: "Para aprovar", to: paths.inbox,
-    target: { selector: ".inbox-groups a.btn", text: "Abrir" },
+    target: { selector: ".inbox-group-toggle" },
   });
   const posts = publication?.series.flatMap(series => series.episodes) ?? [];
   const published = new Set(posts.filter(post => post.status === "postado").map(post => post.project_id));

@@ -31,58 +31,80 @@ function present(card: HTMLElement, loaded = true, ratio = 1) {
   act(() => { observed.get(card)?.([{ target: card, isIntersecting: true, intersectionRatio: ratio, boundingClientRect: card.getBoundingClientRect(), intersectionRect: card.getBoundingClientRect(), rootBounds: null, time: 0 }], {} as IntersectionObserver); });
 }
 
-it("não libera lote para imagem não carregada nem item nunca apresentado", async () => {
+const checks = () => screen.getAllByRole("checkbox", { name: /^Selecionar / });
+
+it("só deixa selecionar item apresentado inteiro, com imagem carregada", async () => {
   vi.spyOn(api, "pendingDecisions").mockResolvedValue(box([reference("frente"), reference("costas")]));
   renderApp(<InboxPage />);
   const cards = await screen.findAllByTestId("inbox-item");
-  const checkbox = screen.getByRole("checkbox", { name: /Conferi/ });
-  const approve = screen.getByRole("button", { name: "Aprovar as 2" });
+  const approve = screen.getByRole("button", { name: "Aprovar as selecionadas" });
   present(cards[0]!);
-  expect(checkbox).toBeDisabled();
+  expect(checks()[0]).toBeEnabled();
+  expect(checks()[1]).toBeDisabled();
   present(cards[1]!, false);
-  expect(checkbox).toBeDisabled();
+  expect(checks()[1]).toBeDisabled();
   present(cards[1]!, false, 0.1);
   present(cards[1]!, true, 0.1);
-  expect(checkbox).toBeDisabled();
+  expect(checks()[1]).toBeDisabled();
   present(cards[1]!);
-  expect(checkbox).toBeEnabled();
+  expect(checks()[1]).toBeEnabled();
   expect(approve).toBeDisabled();
-  await userEvent.click(checkbox);
-  expect(approve).toBeEnabled();
+  await userEvent.click(checks()[1]!);
+  expect(screen.getByRole("button", { name: "Aprovar 1 selecionada" })).toBeEnabled();
 });
 
-it("aprova snapshot conferido, mostra motivo por falha e não inclui item recebido durante lote", async () => {
+it("confirma antes de aprovar as selecionadas; cancelar não grava nada", async () => {
+  vi.spyOn(api, "pendingDecisions").mockResolvedValue(box([reference("frente"), reference("costas")]));
+  const decide = vi.spyOn(api, "decide").mockResolvedValue({} as DecisionResult);
+  renderApp(<InboxPage />);
+  const user = userEvent.setup();
+  (await screen.findAllByTestId("inbox-item")).forEach(card => present(card));
+  await user.click(screen.getByRole("button", { name: "Selecionar todas as conferidas (2)" }));
+  await user.click(screen.getByRole("button", { name: "Aprovar as 2 selecionadas" }));
+  expect(within(screen.getByRole("dialog")).getByText(/São 2 referências de Jonny/)).toBeInTheDocument();
+  await answerDialog(user, "Cancelar");
+  expect(decide).not.toHaveBeenCalled();
+  expect(screen.getByRole("button", { name: "Aprovar as 2 selecionadas" })).toBeEnabled();
+});
+
+it("aprova o snapshot selecionado, mostra motivo por falha e não inclui item recebido durante o lote", async () => {
   const refs = [reference("frente"), reference("perfil"), reference("costas")];
   let current = box(refs);
   vi.spyOn(api, "pendingDecisions").mockImplementation(async () => current);
-  vi.spyOn(api, "decide").mockImplementation(async body => {
+  const decide = vi.spyOn(api, "decide").mockImplementation(async body => {
     if (body.subject_id === "perfil") throw new Error("A imagem está na revisão 2.");
     current = box([...current.items.filter(item => item.action?.subject_id !== body.subject_id), ...(body.subject_id === "frente" ? [reference("close-novo")] : [])]);
     return {} as DecisionResult;
   });
   renderApp(<InboxPage />);
+  const user = userEvent.setup();
   const cards = await screen.findAllByTestId("inbox-item");
   cards.forEach(card => present(card));
-  await userEvent.click(screen.getByRole("checkbox", { name: /Conferi/ }));
-  await userEvent.click(screen.getByRole("button", { name: "Aprovar as 3" }));
+  await user.click(screen.getByRole("button", { name: "Selecionar todas as conferidas (3)" }));
+  await user.click(screen.getByRole("button", { name: "Aprovar as 3 selecionadas" }));
+  await answerDialog(user, "Aprovar as 3");
   await waitFor(() => expect(screen.getAllByTestId("inbox-item").map(card => card.querySelector("strong")?.textContent)).toEqual(["Imagem de Jonny perfil", "Imagem de Jonny close-novo"]));
+  expect(decide.mock.calls.map(([body]) => body.subject_id)).toEqual(["frente", "perfil", "costas"]);
   expect(within(screen.getAllByTestId("inbox-item")[0]!).getByRole("alert")).toHaveTextContent("A imagem está na revisão 2.");
   expect(within(screen.getAllByTestId("inbox-item")[1]!).queryByRole("alert")).not.toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Aprovar as 2" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Aprovar as selecionadas" })).toBeDisabled();
 });
 
-it("atualização com nova revisão invalida a confirmação humana anterior", async () => {
+it("nova revisão desmarca só o item que mudou e exige conferir de novo", async () => {
   let current = box([reference("frente"), reference("costas")]);
   vi.spyOn(api, "pendingDecisions").mockImplementation(async () => current);
   renderApp(<InboxPage />);
   (await screen.findAllByTestId("inbox-item")).forEach(card => present(card));
-  await userEvent.click(screen.getByRole("checkbox", { name: /Conferi/ }));
+  await userEvent.click(screen.getByRole("button", { name: "Selecionar todas as conferidas (2)" }));
   current = box([reference("frente", 2), reference("costas")]);
   await userEvent.click(screen.getByRole("button", { name: "Atualizar" }));
-  await waitFor(() => expect(screen.getByRole("checkbox", { name: /Conferi/ })).toBeDisabled());
-  screen.getAllByTestId("inbox-item").forEach(card => present(card));
-  expect(screen.getByRole("checkbox", { name: /Conferi/ })).not.toBeChecked();
-  expect(screen.getByRole("button", { name: "Aprovar as 2" })).toBeDisabled();
+  await waitFor(() => expect(checks()[0]).toBeDisabled());
+  expect(checks()[0]).not.toBeChecked();
+  expect(checks()[1]).toBeChecked();
+  expect(screen.getByRole("button", { name: "Aprovar 1 selecionada" })).toBeEnabled();
+  present(screen.getAllByTestId("inbox-item")[0]!);
+  expect(checks()[0]).toBeEnabled();
+  expect(checks()[0]).not.toBeChecked();
 });
 
 it("atalhos A/R atuam no item focado, R pede confirmação e não dispara dentro de formulário", async () => {
@@ -99,7 +121,6 @@ it("atalhos A/R atuam no item focado, R pede confirmação e não dispara dentro
   cards[1]!.focus();
   await user.keyboard("a");
   await waitFor(() => expect(decide).toHaveBeenCalledWith(expect.objectContaining({ subject_id: "costas", decision: "approved" })));
-  const input = screen.getByRole("checkbox", { name: /Conferi/ });
-  fireEvent.keyDown(input, { key: "a" });
+  fireEvent.keyDown(checks()[0]!, { key: "a" });
   expect(decide).toHaveBeenCalledTimes(1);
 });

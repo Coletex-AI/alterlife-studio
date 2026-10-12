@@ -8,7 +8,7 @@ Gasto, publicação efetiva, decisões finais e identidade nunca são delegados.
 
 ## Autonomia por tarefa (P36/P45, migração 0050)
 
-Em **Para aprovar → Autonomia do agente**, a pessoa escolhe projeto ou episódio atual, agente, tipos e
+Em **Para aprovar → Ferramentas do agente → Autonomia do agente**, a pessoa escolhe projeto ou episódio atual, agente, tipos e
 validade. O registro guarda quem delegou e quando. **Revogar** impede novas decisões imediatamente após
 retornar; decisões já concluídas continuam visíveis e podem ser desfeitas individualmente.
 
