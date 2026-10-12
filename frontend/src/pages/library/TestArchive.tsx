@@ -3,7 +3,7 @@ import { useState } from "react";
 import { api, errorMessage } from "../../api/client";
 import { useConfirm, useToast } from "../../components/feedback";
 import { Button, Callout, Section } from "../../components/ui";
-import { announcePendingTotal } from "../../lib/pendingCount";
+import { announcePendingCounts } from "../../lib/pendingCount";
 import { useResource } from "../../lib/useResource";
 import { NavLink, paths } from "../../navigation";
 
@@ -28,7 +28,7 @@ function ArchiveList({ projectId, onChanged }: { projectId?: string; onChanged?:
     setBusy(true);
     try {
       await api.proposeTestArchive(chosen.map(({ entity_id, revision }) => ({ entity_id, revision })));
-      announcePendingTotal((await api.pendingDecisions()).total);
+      announcePendingCounts(await api.pendingDecisions());
       notify("Proposta enviada para Para aprovar. Nenhum item foi arquivado ainda.");
       setSelected(new Set());
       await resource.reload();

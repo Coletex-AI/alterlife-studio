@@ -1,5 +1,5 @@
 import { AudioLines, ChevronDown, FlaskConical, FolderOpen, Inbox, Library, Link2, Megaphone, Monitor, Moon, Plus, Settings, Sparkles, Sun, UserRound, type LucideIcon } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { ConfirmProvider, ToastProvider } from "./components/feedback";
 import { FlowStatusIndicator } from "./components/FlowStatus";
 import { GoTo } from "./components/GoTo";
@@ -7,10 +7,10 @@ import { VoiceConversation } from "./components/VoiceConversation";
 import { FlowAuthorizationBanner } from "./components/FlowAuthorizationBanner";
 import { useFlowStatus } from "./lib/useFlowStatus";
 import { FlowPage } from "./pages/FlowPage";
-import { ShowDestination } from "./components/ShowDestination";
+import { ShowDestination, showDestination } from "./components/ShowDestination";
 import { BackToInbox } from "./components/BackToInbox";
 import { cx } from "./components/ui";
-import { usePendingTotal } from "./lib/pendingCount";
+import { usePendingCounts } from "./lib/pendingCount";
 import { useTheme, type ThemeChoice } from "./lib/theme";
 import { AnalysisPage } from "./pages/analysis/AnalysisPage";
 import { PipelinePage } from "./pages/pipeline/PipelinePage";
@@ -68,7 +68,7 @@ function ThemeToggle() {
   );
 }
 
-function CreateMenu() {
+function TopMenu({ label, primary = false, active = false, children }: { label: string; primary?: boolean; active?: boolean; children: ReactNode }) {
   const menu = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
     const close = () => { if (menu.current) menu.current.open = false; };
@@ -92,18 +92,43 @@ function CreateMenu() {
   }, []);
   return (
     <details className="create-menu" ref={menu}>
-      <summary className="btn btn--primary btn--sm" role="button" aria-label="Criar">
-        <Plus aria-hidden="true" size={14} /> Criar <ChevronDown aria-hidden="true" size={14} />
+      <summary className={primary ? "btn btn--primary btn--sm" : cx("topnav__link", active && "is-active")} role="button" aria-label={label}>
+        {primary && <Plus aria-hidden="true" size={14} />} {label} <ChevronDown aria-hidden="true" size={14} />
       </summary>
-      <nav className="create-menu__list" aria-label="Criar">
-        <NavLink to={paths.influencerVideo()}>Novo vídeo do influencer</NavLink>
-        <NavLink to={paths.newEpisode}>Novo episódio de série</NavLink>
-        <NavLink to={paths.createInfluencer()}>Criar influencer</NavLink>
-        <NavLink to={paths.laboratory({ subview: "oficina" })}>Ideia nova no Laboratório</NavLink>
-        <NavLink to={paths.newProject()}>Novo projeto (história ou adaptação)</NavLink>
+      <nav className="create-menu__list" aria-label={primary ? label : "Mais destinos"} onClick={event => {
+        if ((event.target as Element).closest("a") && menu.current) menu.current.open = false;
+      }}>
+        {children}
       </nav>
     </details>
   );
+}
+
+function CreateMenu() {
+  return <TopMenu label="Criar" primary>
+    <NavLink to={paths.influencerVideo()}>Novo vídeo do influencer</NavLink>
+    <NavLink to={paths.newEpisode}>Novo episódio de série</NavLink>
+    <NavLink to={paths.createInfluencer()}>Criar influencer</NavLink>
+    <NavLink to={paths.laboratory({ subview: "oficina" })}>Ideia nova no Laboratório</NavLink>
+    <NavLink to={paths.newProject()}>Novo projeto (história ou adaptação)</NavLink>
+  </TopMenu>;
+}
+
+function MoreMenu({ route }: { route: Route }) {
+  const { navigate } = useNavigation();
+  return <TopMenu label="Mais" active={["candidates", "voices", "flow", "laboratory"].includes(route.page)}>
+    <NavLink to={paths.candidates} current={route.page === "candidates"}><Sparkles aria-hidden="true" size={16} /> Personagens novos</NavLink>
+    <NavLink to={paths.voices} current={route.page === "voices"}><AudioLines aria-hidden="true" size={16} /> Vozes</NavLink>
+    <NavLink to={paths.flow} current={route.page === "flow"}><Link2 aria-hidden="true" size={16} /> Flow</NavLink>
+    <NavLink to={paths.laboratory()} current={route.page === "laboratory"}><FlaskConical aria-hidden="true" size={16} /> Laboratório</NavLink>
+    <a href={paths.inbox} onClick={event => {
+      if (event.ctrlKey || event.metaKey || event.shiftKey || event.button !== 0) return;
+      event.preventDefault();
+      void navigate(paths.inbox).then(() => {
+        if (window.location.hash === paths.inbox) showDestination(paths.inbox, { selector: "#agent-delegation" });
+      });
+    }}>Agente/Autonomia</a>
+  </TopMenu>;
 }
 
 // ------------------------------------------------------------------ app
@@ -111,7 +136,7 @@ function CreateMenu() {
 function Shell() {
   const [route, setRoute] = useState<Route>(() => parseHash(window.location.hash));
   const { navigate } = useNavigation();
-  const pendingTotal = usePendingTotal(route);
+  const pendingCounts = usePendingCounts(route);
   const projectId = route.page === "project" ? route.projectId : null;
   const flow = useFlowStatus(projectId);
 
@@ -168,7 +193,7 @@ function Shell() {
           </span>
         </NavLink>
         <nav className="topnav" aria-label="Principal">
-          <NavLink to={paths.projects} className="topnav__link" current={route.page === "projects" || (route.page === "project" && route.area !== "influencer")}>
+          <NavLink to={paths.projects} className="topnav__link" current={route.page === "projects" || route.page === "episode" || route.page === "new" || (route.page === "project" && !["influencer", "biblioteca", "publicacao"].includes(route.area))}>
             <FolderOpen aria-hidden="true" size={16} strokeWidth={2} />
             Séries
           </NavLink>
@@ -176,46 +201,21 @@ function Shell() {
             <UserRound aria-hidden="true" size={16} strokeWidth={2} />
             Influencers
           </NavLink>
+          <NavLink to={paths.inbox} className="topnav__link" current={route.page === "inbox"}>
+            <Inbox aria-hidden="true" size={16} strokeWidth={2} />
+            Para aprovar {pendingCounts !== null && (
+              <span className="topnav__count">(<strong>{pendingCounts.person} suas</strong> · {pendingCounts.total} no total)</span>
+            )}
+          </NavLink>
           <NavLink to={currentProjectId ? paths.library(currentProjectId) : paths.libraryProjects} className="topnav__link" current={route.page === "library" || (route.page === "project" && route.area === "biblioteca")}>
             <Library aria-hidden="true" size={16} strokeWidth={2} />
             Biblioteca
           </NavLink>
-          <NavLink to={paths.candidates} className="topnav__link" current={route.page === "candidates"}>
-            <Sparkles aria-hidden="true" size={16} strokeWidth={2} />
-            Personagens novos
-          </NavLink>
-          <NavLink to={paths.voices} className="topnav__link" current={route.page === "voices"}>
-            <AudioLines aria-hidden="true" size={16} strokeWidth={2} />
-            Vozes
-          </NavLink>
-          <NavLink to={paths.inbox} className="topnav__link" title="Avaliação de vídeos e delegação ao agente">
-            <Sparkles aria-hidden="true" size={16} strokeWidth={2} />
-            Agente
-          </NavLink>
-          <NavLink to={paths.inbox} className="topnav__link" current={route.page === "inbox"}>
-            <Inbox aria-hidden="true" size={16} strokeWidth={2} />
-            {pendingTotal === null ? (
-              "Para aprovar"
-            ) : pendingTotal === 0 ? (
-              "Nada para aprovar"
-            ) : (
-              <>
-                Para aprovar <span className="topnav__count">({pendingTotal})</span>
-              </>
-            )}
-          </NavLink>
-          <NavLink to={paths.publication()} className="topnav__link" current={route.page === "publication"}>
+          <NavLink to={paths.publication()} className="topnav__link" current={route.page === "publication" || (route.page === "project" && route.area === "publicacao")}>
             <Megaphone aria-hidden="true" size={16} strokeWidth={2} />
             Publicação
           </NavLink>
-          <NavLink to={paths.flow} className="topnav__link" current={route.page === "flow"}>
-            <Link2 aria-hidden="true" size={16} strokeWidth={2} />
-            Flow
-          </NavLink>
-          <NavLink to={paths.laboratory()} className="topnav__link" current={route.page === "laboratory"}>
-            <FlaskConical aria-hidden="true" size={16} strokeWidth={2} />
-            Laboratório
-          </NavLink>
+          <MoreMenu route={route} />
         </nav>
         <div className="topbar__end">
           <FlowStatusIndicator projectId={currentProjectId} status={flow} />

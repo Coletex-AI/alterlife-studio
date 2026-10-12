@@ -28,8 +28,11 @@ visual, em [`docs/design/direcao-visual.md`](docs/design/direcao-visual.md).
 
 ## Navegação por tarefa
 
-- Topo: **Séries · Influencers · Para aprovar · Publicação · Laboratório**. Séries abre a lista atual de
-  projetos; o agrupamento por série é um recorte separado.
+- Topo: **Séries · Influencers · Para aprovar · Biblioteca · Publicação** + **Mais** (Personagens novos,
+  Vozes, Flow, Laboratório e Agente/Autonomia). O atalho de autonomia destaca a seção existente em Para aprovar.
+  O contador mostra **N suas · total no total**: “suas” inclui somente `by_decider.pessoa` do mesmo
+  `GET /api/para-aprovar`, não as decisões do revisor ou pessoa/agente. Ficha de influencer marca Influencers;
+  Biblioteca e Publicação do projeto marcam suas próprias áreas. Endereços antigos são preservados.
 - **+ Criar** reúne os caminhos existentes: novo vídeo do influencer, criar influencer, ideia nova no
   Laboratório e adaptar um vídeo (assistente de novo projeto). O menu não inicia geração ao ser aberto.
 - **Ajustes**, com engrenagem, abre o diagnóstico antes chamado Ambiente. O chip **Flow** mostra a conexão;

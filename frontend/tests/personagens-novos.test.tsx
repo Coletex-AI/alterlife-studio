@@ -209,7 +209,7 @@ it("Para aprovar: “Abrir” de um personagem novo leva à conferência dele", 
     items: [{
       key: `personagens_novos:${id(5)}`, source: "personagens_novos", title: "Personagem novo: Personagem 5", detail: null, project_id: P,
       project_name: "Herança", episode: null, since: "2026-10-12T10:00:00Z", requested_by: null, decider: "pessoa", decider_label: "Pessoa (Coletex)",
-      open: "personagens", open_label: "Personagens novos", count: null, entity_id: null, thumbnail_asset_id: null, action: null, waits_for: [], blockers: [],
+      open: "personagens", open_label: "Personagens novos", count: null, entity_id: null, entity_name: null, thumbnail_asset_id: null, action: null, waits_for: [], blockers: [],
     }],
   });
   renderApp(<InboxPage />);

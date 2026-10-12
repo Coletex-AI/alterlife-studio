@@ -4,7 +4,7 @@ import { api, errorMessage } from "../../api/client";
 import type { DecidedToday, PendingDecider, PendingItem } from "../../api/caixa";
 import { useConfirm, useToast } from "../../components/feedback";
 import { Button, Callout, EmptyState, Section, cx } from "../../components/ui";
-import { announcePendingTotal } from "../../lib/pendingCount";
+import { announcePendingCounts } from "../../lib/pendingCount";
 import { forgetInbox, leaveInbox, returnView } from "../../lib/returnToInbox";
 import { useResource } from "../../lib/useResource";
 import { NavLink, paths } from "../../navigation";
@@ -76,9 +76,9 @@ export function InboxPage() {
 
   useEffect(() => forgetInbox(), []);
 
-  // O contador do topo mostra o total que esta página acabou de ler (inclusive depois de aprovar na linha).
+  // O contador acompanha os dois números desta leitura, inclusive depois de aprovar na linha.
   useEffect(() => {
-    if (data) announcePendingTotal(data.total);
+    if (data) announcePendingCounts(data);
   }, [data]);
 
   // Um só grupo no resultado (ex.: a busca achou o Jonny): já abre, com as imagens grandes.

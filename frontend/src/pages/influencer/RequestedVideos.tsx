@@ -7,7 +7,7 @@ import type { HubSwapRequest } from "../../api/swaps";
 import { useReveal } from "../../components/ShowDestination";
 import { Button, Callout, IconButton, cx } from "../../components/ui";
 import { NavLink, paths, useNavigation } from "../../navigation";
-import { announcePendingTotal } from "../../lib/pendingCount";
+import { announcePendingCounts } from "../../lib/pendingCount";
 import { ResultReview, SpendConfirm } from "./PersonSwaps";
 
 export function useVideoUpdates(requests: HubSwapRequest[] | undefined, reload: () => Promise<void>) {
@@ -93,7 +93,7 @@ function VideoPanel({ request: r, title, projectName, reload, close }: {
     try {
       await work(); await reload();
       // Uma falha de leitura do contador mantém o último total, como ao mudar de página.
-      void api.pendingDecisions().then(data => announcePendingTotal(data.total), () => undefined);
+      void api.pendingDecisions().then(data => announcePendingCounts(data), () => undefined);
     }
     catch (failure) { setError(errorMessage(failure)); }
     finally { setBusy(false); }
