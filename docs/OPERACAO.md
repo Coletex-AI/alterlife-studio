@@ -1424,18 +1424,31 @@ pasta autorizada (`[importacao] movimentos_mcp`) e cria rascunho de post; “só
   que ela usa mudou depois"*.
 - O nome gravado nas decisões é o do usuário do Windows; troque em `alterlife.toml` (`[revisor] nome`).
 
-### Para aprovar: caixa única de decisões (T38, T42)
+### Para aprovar: caixa única e aprovação em lote (T38, T42, U08)
 
 **Para aprovar**, no menu principal, junta o que está parado esperando uma decisão, em todos os projetos. O topo de
 todas as páginas mostra o contador **Para aprovar (N)** (ou **Nada para aprovar**), que leva direto à lista e é relido
-a cada troca de página. Cada linha diz o que é, projeto e episódio, desde quando, quem pediu e **quem decide**.
+a cada troca de página. Cada cartão diz o que é, projeto e episódio, desde quando, quem pediu e **quem decide**.
 
-- **Ficha de influencer e as fontes dela** (“Cadastro de Jonny”, “Aparência de Jonny”, “Imagem de Jonny”, “Ficha de
-  Jonny”): **Aprovar** e **Recusar** na própria linha, com miniatura quando há imagem. As fontes sem decisão vêm antes
-  da ficha, e a ficha mostra “Aprove antes: …” até elas serem aprovadas; o que falta na própria ficha (campos,
-  imagem-mestra, fontes trocadas) aparece na linha, com **Abrir ficha**. Recusar pede confirmação. Depois de decidir,
-  um aviso diz o que foi aprovado ou recusado e o item sai da lista. A tela usa as rotas de decisão que já existem,
-  com a revisão exata lida na caixa.
+- **Biblioteca e fichas de influencer:** referências são agrupadas pelo item e tipo, por exemplo
+  **Jonny — 5 referências novas**, com miniaturas de 200 × 200 px que abrem o visualizador ao clicar.
+  Cadastro, aparência e ficha ficam separados: aprovar referências nunca aprova a ficha por arrasto.
+  As fontes sem decisão vêm antes da ficha, que mostra **Aprove antes: …**; campos ausentes, imagem-mestra e
+  fontes trocadas continuam bloqueando a ficha, com **Abrir ficha** para completar.
+- **Aprovar as 5:** percorra as miniaturas e descrições do grupo e marque **Conferi os 5 itens disponíveis
+  para aprovar**. A confirmação só libera depois que todos os cartões elegíveis foram apresentados na janela
+  e suas imagens carregaram. Itens bloqueados não entram; o botão informa o número elegível.
+  O lote chama sequencialmente as rotas individuais existentes com as revisões exatas conferidas.
+  Referência nova ou revisão nova recebida durante o lote não entra nele. Atualização que muda o conjunto
+  exige nova conferência. Cada aprovação mantém seu registro individual; falhas aparecem no cartão com o
+  motivo, sem desfazer as demais. Não existe rota de aprovação em lote nem permissão nova para agente.
+- **Aprovar/Recusar individual:** continua disponível. Com o cartão ou um botão dele focado por **Tab**,
+  **A** aprova e **R** pede confirmação de recusa. Os atalhos não atuam em campos de formulário, diálogos,
+  combinações Ctrl/Alt/Meta ou repetição de tecla. Arquivar item de teste mantém sua confirmação específica.
+- **Candidatos:** **Conferir candidato** abre identidade, estilo, proveniência/licença e todas as vistas
+  dentro da caixa. Escolha a Biblioteca de destino e confirme a ficha e as vistas carregadas/apresentadas;
+  **Aprovar candidato e N vistas** usa a rota humana existente, com decisões individuais do cadastro e de
+  cada referência no histórico. **Recusar** pede confirmação. A página de Personagens novos não foi alterada.
 - **Demais itens:** **Abrir** leva à tela onde a decisão é tomada (valor de gasto, URL, agenda, Esteira, Fila etc.).
 - **Aprovado hoje:** o que foi aprovado, recusado ou teve a aprovação retirada hoje (Brasília), aqui ou em outra tela,
   com hora, nome claro, projeto e quem decidiu.
@@ -1452,8 +1465,11 @@ Abrir a caixa não grava nada (nem cria o banco do Laboratório). O filtro separ
 
 Fontes:
 
-- **Influencer:** fichas de influencer em rascunho (revisão mais nova) e as fontes da Biblioteca que elas apontam,
-  ainda sem decisão. Itens da Biblioteca que nenhuma ficha aponta não entram.
+- **Biblioteca:** cadastros, aparências e referências em rascunho, a revisar ou desatualizados, mesmo sem ficha
+  de influencer ou com a ficha já aprovada. Fontes listadas pela ficha não são duplicadas. Arquivos de imagem
+  indisponíveis ficam explícitos e não entram no lote.
+- **Influencer:** fichas de influencer em rascunho (revisão mais nova) e as fontes ainda sem decisão que elas apontam.
+- **Personagens novos:** candidatos pendentes, com conferência e decisão humana na própria caixa.
 - **Esteira:** a espera do último checkpoint (quadros A, vídeos, pronto para postar, ou outra parada com o motivo),
   inclusive a edição que mudou depois do “pronto para postar”. Abre a Esteira.
 - **Publicação:** ficha em rascunho a marcar pronta; post sem URL; post dos últimos 30 dias sem leitura de números há

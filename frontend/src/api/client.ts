@@ -336,6 +336,7 @@ export const api = {
       undefined, { raw: audio, contentType: audio.type || "audio/webm" }),
   // Personagens novos (G01): candidatos do Colab/Gemini; aprovar, recusar e pedir variação só pela pessoa.
   candidates: () => request<{ candidates: Candidate[] }>("GET", "/api/candidatos"),
+  getCandidate: (id: string) => request<Candidate>("GET", `/api/candidatos/${enc(id)}`),
   submitCandidates: (file: File) =>
     request<{ results: CandidateSubmission[] }>("POST", "/api/candidatos", undefined, { raw: file, contentType: "application/json" }),
   approveCandidate: (id: string, project_id: string) => request<Candidate>("POST", `/api/candidatos/${enc(id)}/aprovar`, { project_id }),
