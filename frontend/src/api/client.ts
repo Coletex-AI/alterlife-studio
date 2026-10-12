@@ -1,6 +1,7 @@
 import type { AgentAttempt, AgentConfiguration, AgentPool, AgentRoute } from "./agents";
 // Cliente da API local. Erros do servidor chegam como { detail: { code, message, ... } }.
 import type { SwapConfig, SwapIntent, SwapOverview, SwapQuote, SwapRequest } from "./swaps";
+import type { BodyCompatibility } from "./body";
 import type { PendingDecisions } from "./caixa";
 import type { AutonomyView, AgentDailySummary, Delegation, DelegationGrant } from "./autonomy";
 import type { EpisodeTiming, TimingAverage } from "./timing";
@@ -373,8 +374,10 @@ export const api = {
   configurePersonSwaps: (projectId: string, body: SwapConfig) => request<SwapOverview>("PUT", `/api/projects/${enc(projectId)}/influencer-swaps/config`, body),
   proposePersonSwap: (projectId: string, body: SwapIntent) => request<SwapRequest>("POST", `/api/projects/${enc(projectId)}/influencer-swaps`, body),
   /** Preço calculado pelo backend antes de propor (só lê). */
-  personSwapQuote: (projectId: string, q: { motion_id: string; engine: string; duration: 5 | 10; resolution: "480p" | "720p" }) =>
+  personSwapQuote: (projectId: string, q: { motion_id: string; engine: string; duration: 5 | 10; resolution: "480p" | "720p"; entity_id?: string }) =>
     request<SwapQuote>("GET", `/api/projects/${enc(projectId)}/influencer-swaps/quote?${new URLSearchParams({ ...q, duration: String(q.duration) })}`),
+  motionBody: (motionId: string, entityId: string) =>
+    request<BodyCompatibility>("GET", `/api/influencer-motions/${enc(motionId)}/body?entity_id=${enc(entityId)}`),
   /** requestCeiling: se o teto do projeto não cobre, autoriza o valor como teto só deste pedido (o clique do Novo vídeo). */
   sendPersonSwap: (id: string, amount: string, requestCeiling = false) =>
     request<SwapRequest>("POST", `/api/influencer-swaps/${enc(id)}/send`, { amount, request_ceiling: requestCeiling }),

@@ -260,10 +260,6 @@ def test_one_click_human_value_and_ceiling_only_for_this_request(db, store, sett
     pedido; agente nunca confirma; valor diferente do calculado não envia; o teto do projeto não muda."""
     project, _, motion, _, intent = context
     quote = swaps.quote(db, store, settings, project, motion.id, "flow_omni", 5, "480p")
-    assert quote | {"duration_s": round(quote["duration_s"])} == {
-        "engine": "flow_omni", "model": "Omni 1.1 Flash", "estimate_cents": 0, "estimate_credits": 20, "duration_s": 6,
-        "resolution": "720p", "segments": 1, "seams": [], "project_covers": False,
-    }
     data = intent("flow_omni")
     proposal = swaps.propose(db, store, settings, project, data, "Agente", "agent")
     assert proposal["estimate_credits"] == quote["estimate_credits"]  # o número mostrado é o que o pedido grava

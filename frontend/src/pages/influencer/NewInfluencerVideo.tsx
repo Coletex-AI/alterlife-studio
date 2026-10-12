@@ -21,6 +21,7 @@ import { CropVertical } from "./MotionLink";
 import { LibraryImage, RIGHTS_OPTIONS } from "./shared";
 import { seamsOf, seamView, type SeamView } from "./PersonSwaps";
 
+import { BodyNote, BodyReview } from "./BodyCompatibility";
 const STEPS = ["Quem", "Vídeo de movimento", "Motor e gerar"];
 /** Nome de cada motor na tela; motor novo do backend aparece com o próprio id até ganhar nome aqui. */
 const ENGINE_LABELS: Record<string, string> = {
@@ -334,6 +335,7 @@ function Review({ request, motion, onRedo, onReviewed }: {
         <figure className="inf-ref"><video className="inf-video" src={request.video_url!} controls preload="metadata" data-testid="video-result" /><figcaption>Resultado</figcaption></figure>
         <figure className="inf-ref inf-ref--wide"><ImagePreview src={request.sheet_url!} alt="Folha do resultado, 1 quadro por segundo" caption={`Post ${request.post_id} · folha do resultado · ${request.engine}`} /><figcaption>Folha de conferência · 1 quadro por segundo</figcaption></figure>
       </div>
+      <BodyReview notes={request.body_result} />
       <label className="field">
         <span className="field__label">Comentário (obrigatório para aprovar ou refazer; fica no histórico)</span>
         <textarea rows={2} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} placeholder="ex.: rosto fiel, ombros certos" data-testid="review-note" />
@@ -369,9 +371,9 @@ export function NewInfluencerVideo({ projectId, entityId, motionId }: { projectI
   // Motor pago no passo 3: o valor vem do backend (o mesmo cálculo do pedido), nunca de uma conta feita aqui.
   const paidEngine = !!swaps.data?.engines.some((e) => e.id === engine && e.enabled && e.paid);
   const motionRevision = hub.data?.motions.find((m) => m.id === motion)?.revision;
-  const quoteKey = project && motion && paidEngine && step === 2 ? `${project}:${motion}:${motionRevision}:${engine}:${duration}:${resolution}` : null;
+  const quoteKey = project && motion && paidEngine && step === 2 ? `${project}:${who}:${chosen?.revision}:${motion}:${motionRevision}:${engine}:${duration}:${resolution}` : null;
   const quote = useResource(
-    () => (quoteKey ? api.personSwapQuote(project!, { motion_id: motion!, engine, duration, resolution }) : Promise.resolve(null)),
+    () => (quoteKey ? api.personSwapQuote(project!, { motion_id: motion!, engine, duration, resolution, entity_id: who! }) : Promise.resolve(null)),
     `video-quote:${quoteKey ?? ""}`,
   ); // prettier-ignore
 
@@ -479,6 +481,7 @@ export function NewInfluencerVideo({ projectId, entityId, motionId }: { projectI
             ) : (
               <Callout tone="info" title={priceLine(priceOf(request))} testId="video-confirm-price">
                 {seamLine(priceOf(request).seams) && <p data-testid="video-seams">{seamLine(priceOf(request).seams)}</p>}
+                {request.body_compatibility?.map((note, i) => <p key={i}><BodyNote note={note} /></p>)}
                 <p>Nada foi enviado. O clique registra a sua confirmação deste valor e põe o pedido na fila. Se o teto do projeto não cobrir, o valor vale como teto só deste pedido.</p>
               </Callout>
             )}
@@ -552,7 +555,7 @@ export function NewInfluencerVideo({ projectId, entityId, motionId }: { projectI
               </div>
               {tab === "bank" ? (
                 <>
-                  <MotionGallery projectId={chosen.project_id} motions={motions} chosen={motion} onChanged={() => hub.reload()}
+                  <MotionGallery projectId={chosen.project_id} motions={motions} chosen={motion} influencer={chosen} onChanged={() => hub.reload()}
                     onUse={(m) => setMotion(m.id)} />
                   {motions.length === 0 && (
                     <EmptyState icon={Clapperboard} title="Nenhum vídeo de movimento no banco"
@@ -634,6 +637,8 @@ export function NewInfluencerVideo({ projectId, entityId, motionId }: { projectI
                 price ? (
                   <Callout tone="info" title={priceLine(price)} testId="video-cost">
                     {seamLine(price.seams) && <p data-testid="video-seams">{seamLine(price.seams)}</p>}
+                    {price.body_compatibility?.map((note, i) => <p key={i}><BodyNote note={note} /></p>)}
+                    <p className="ws-meta-note">Triagem corporal provisória; aviso, não bloqueio. Confira a identidade no resultado.</p>
                     <p>O clique registra a sua confirmação deste valor e põe o pedido na fila da extensão. Nada é enviado antes.
                       {price.project_covers ? " Cabe no teto do projeto." : ` O teto do projeto não cobre: o clique autoriza ${cost(price)} só para este pedido; o teto do projeto não muda.`}</p>
                   </Callout>

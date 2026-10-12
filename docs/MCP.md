@@ -320,6 +320,11 @@ A fronteira local de confiança é a mesma da Publicação: não exponha a inst�
 Nenhuma chave é argumento ou resposta MCP. Resultado continua candidato do post até conferência humana.
 Refazer exige nova intenção e nova confirmação; recuperação de recibo perdido usa a intenção anterior.
 
+**T65 — triagem corporal:** pedidos acrescentam `body_compatibility` (fonte) e `body_result` (resultado,
+quando medido), com `status` (`compativel`, `mais_magro`, `sem_medida`), proporção, cobertura e intervalos.
+São avisos provisórios, **não aprovação de identidade, permissão de envio nem impedimento novo**.
+Argumentos das ferramentas não mudam; gasto e decisão continuam humanos. Modelo indisponível não vira nota zero.
+
 **Agenda (T36-R1):** o agente só cria, replaneja ou cancela vagas **planejadas**. **Agendado** (“agendei no TikTok
 Studio”) é só da pessoa, assim como replanejar ou cancelar uma vaga agendada; não há ferramenta MCP para isso.
 Nada é enviado ao TikTok.

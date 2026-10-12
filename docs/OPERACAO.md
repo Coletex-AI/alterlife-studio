@@ -2232,3 +2232,50 @@ identidade do episódio e quadros do parecer do agente usam o mesmo visualizador
 - **Abrir em nova aba** continua disponível apenas como opção explícita dentro do visualizador.
 - Vídeos mantêm os players embutidos. Na galeria, a capa amplia a imagem; o nome/detalhes abrem a prévia
   de vídeo existente.
+
+## 18. Corpo compatível antes de gastar (T65)
+
+No **Novo vídeo → Vídeo de movimento**, cada trecho recebe triagem relativa ao influencer aprovado:
+**Corpo compatível**, **Pessoa mais magra** ou **Corpo não medido**. **Só compatíveis** esconde os dois
+últimos, mas limpar o filtro permite escolher qualquer movimento que já cumpra as regras de direitos e formato.
+Na galeria fora do assistente, escolha **Comparar o corpo com**. A nota também aparece no orçamento pago.
+Ela **não bloqueia envio, não aprova identidade e não substitui a conferência humana**.
+
+A medida é a mediana de **(ombros ÷ tronco) ÷ referência**, limite inclusivo **0,85**, mínimo **4 quadros
+válidos**. RT-DETR seleciona a maior pessoa do vídeo; ViTPose mede pontos COCO, com confiança ≥ 0,5 em
+orelhas/ombros/quadril e quadril/tronco ≥ 0,30. São 4 amostras/s (aproximadas à cadência do vídeo).
+Usa a vista aprovada `corpo_inteiro`, se existir; senão a mestra, procurando um tronco válido na prancha.
+Proporções absolutas ficam em `influencer/movimentos/<id>/corpo-r<revisão>.json` e
+`influencer/corpos/referencia-<sha>-r<revisão>.json`: outro influencer reaproveita a medição.
+Revisão, hash, trecho e versão do algoritmo invalidam o cache. Nenhuma migração de banco é necessária.
+
+Depois do resultado, a mesma medida usa **a referência congelada no pedido**, não uma ficha aprovada depois.
+A conferência do Novo vídeo indica sequências de **pelo menos 2 segundos consecutivos** abaixo do limite
+(por segundo, mediana dos quadros válidos). Segundo sem medida interrompe a sequência; nunca vira zero.
+`corpo-resultado.json` guarda as proporções; `body_result` no snapshot guarda a triagem.
+Pedidos antigos são medidos ao abrir o pedido pela API HTTP, contra a primeira imagem do snapshot se não
+guardavam ainda qual era a referência corporal. Aprovar/Refazer continuam humanos, com comentário.
+
+### Preparar o runtime local
+
+No diretório `backend`, com **uv** instalado:
+
+```powershell
+uv sync --frozen --extra body
+uv run --frozen --extra body python -m alterlife.influencer.body --prepare-models
+uv run --frozen --extra body python -m alterlife
+```
+
+O extra `body` usa PyTorch **CPU** pelo índice oficial do PyTorch e Transformers. O segundo comando
+baixa explicitamente RT-DETR e ViTPose, nas revisões travadas no módulo; os dois têm licença Apache-2.0.
+A medição no produto só lê os pesos locais: **não baixa modelos sozinha, não chama Flow nem serviço pago**.
+Sem runtime/pesos, vídeo/pose/referência mensurável, aparece **não medido**, com motivo; a geração não falha
+por isso. Após preparar os pesos, recarregar o pedido pode completar uma medição antes indisponível.
+Uma medição válida em cache não roda os modelos de novo.
+
+API aditiva: `GET /api/influencer-motions/{id}/body?entity_id=…`; o orçamento existente aceita `entity_id`
+opcional e devolve `body_compatibility`. Pedidos expõem `body_compatibility` e `body_result`; argumentos
+dos motores e do MCP, rotas existentes, confirmação de gasto e regras de aprovação não mudam.
+Limite provisório calibrado em escadaria/caminhonete, não garantia universal. Perspectiva, roupa, pessoas
+múltiplas e pouca cobertura ainda exigem olhar o vídeo; não há rastreamento de identidade entre quadros.
+

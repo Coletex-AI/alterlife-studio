@@ -25,6 +25,7 @@ from ..storage.database import dumps, utc_now
 from ..storage.history import record_history
 from ..storage.media import sha256_file
 from ..storyboard.queries import project_row
+from . import body
 from .motions import _ffmpeg, file_of, motion_row
 from .profiles import character_row, view_in
 from .swap_engines import Genjutsu, engine_for
@@ -164,6 +165,8 @@ def public(conn, row):
         "state_label": LABELS[row["state"]],
         "sent_kind": sent_kind(conn, row),
         "intent": intent,
+        "body_compatibility": snapshot.get("body_compatibility", []),
+        "body_result": snapshot.get("body_result", []),
         "flow_stage": _flow_stage(row, segments),
         # Falhou antes do clique de envio ao Flow: “Tentar de novo” reaproveita o pedido (T44).
         "retryable": _failed_before_send(conn, row),
@@ -302,6 +305,9 @@ def _snapshot(conn, store, project_id, data):
                 )
             images.append({"asset_id": asset["id"], "path": str(path), "sha256": asset["sha256"]})
         all_images += images
+        body_ref_id = next((v.reference_id for v in revision.look.views if v.view == "corpo_inteiro"),
+                           revision.look.master_reference_id)
+        body_image = images[ids.index(body_ref_id)]
         people.append(
             {
                 "entity_id": entity["id"],
@@ -309,6 +315,8 @@ def _snapshot(conn, store, project_id, data):
                 "revision": revision.revision,
                 "replace": person.replace,
                 "images": images,
+                "body_reference": {"path": body_image["path"], "sha256": body_image["sha256"],
+                                   "revision": revision.revision, "name": entity["name"]},
                 "fields": revision.fields.model_dump(mode="json"),
                 "appearance": (lib.variants[revision.look.variant_id]["variant_spec"]
                                if revision.look.variant_id else entity["identity_spec"]),
@@ -349,7 +357,7 @@ def price(settings, config, engine, duration, resolution, start_us, end_us):
     return engine_for(engine, settings).estimate(duration, rate), 0
 
 
-def quote(db, store, settings, project_id, motion_id, engine, duration, resolution):
+def quote(db, store, settings, project_id, motion_id, engine, duration, resolution, entity_id=None):
     """Preço do pedido antes de existir (só lê, não grava): a tela mostra este número no botão e a pessoa confirma
     exatamente ele em ``send``, que o compara com o que ``propose`` gravou. Flow Omni: também onde caem as emendas
     (o mesmo plano que ``propose`` usa para cortar), para a pessoa ver antes de confirmar."""
@@ -383,6 +391,7 @@ def quote(db, store, settings, project_id, motion_id, engine, duration, resoluti
         "seams": seams,
         # Falso: o clique de confirmação autoriza este valor como teto só deste pedido; o do projeto não muda.
         "project_covers": reserved + (credits if flow else cents) <= ceiling,
+        "body_compatibility": ([body.motion_compatibility(db, store, settings, motion_id, entity_id)] if entity_id else []),
     }
 
 
@@ -402,6 +411,9 @@ def propose(db, store, settings, project_id, data: SwapPropose, actor, actor_kin
             return public(conn, existing)
         config = config_in(conn, project_id)
         snapshot = _snapshot(conn, store, project_id, data)
+        snapshot["body_compatibility"] = [
+            body.motion_compatibility(db, store, settings, data.motion_id, p.entity_id) for p in data.people
+        ]
         if data.engine == "flow_omni":
             from . import flow_omni
             packages = flow_omni.prepare_package(settings, folder_of(store, {"project_id": project_id, "id": request_id}), snapshot)
@@ -705,6 +717,7 @@ def process(db, store, settings, request_id, transport=None):
             log(conn, row, "interrupted" if ambiguous else "failed", row["confirmed_by"])
         if ambiguous:
             raise InvalidOperation(message, code="swap_resume") from None
+    body.record_result(db, store, settings, request_id)
     return get(db, request_id)
 
 

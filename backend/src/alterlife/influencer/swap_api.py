@@ -10,7 +10,7 @@ from ..domain.swaps import FlowSwapDelivery, FlowSwapEvent, SwapConfig, SwapConf
 from ..production import bridge
 from ..production.asset_queue import read_browser_download
 from ..request_agent import current_agent
-from . import flow_omni, swaps
+from . import body, flow_omni, swaps
 
 
 def register_swap_routes(app, settings, db, store):
@@ -44,14 +44,20 @@ def register_swap_routes(app, settings, db, store):
         engine: Literal["simulado", "genjutsu", "flow_omni"],
         duration: int = 5,
         resolution: Literal["480p", "720p"] = "480p",
+        entity_id: str | None = None,
     ):
-        """Preço calculado pelo backend antes de propor (só lê); é o número que a pessoa confirma no envio. Flow Omni:
-        também as emendas escolhidas (rosto de frente no vídeo-fonte), as mesmas que o pedido vai usar."""
-        return swaps.quote(db, store, settings, project_id, motion_id, engine, duration, resolution)
+        """Preço e triagem corporal local antes de propor; sem envio. A triagem usa cache por revisão."""
+        return swaps.quote(db, store, settings, project_id, motion_id, engine, duration, resolution, entity_id)
 
     @app.get("/api/influencer-swaps/{request_id}", tags=["influencer"])
     def get_swap(request_id: str):
+        body.record_result(db, store, settings, request_id)
         return swaps.get(db, request_id)
+
+    @app.get("/api/influencer-motions/{motion_id}/body", tags=["influencer"])
+    def motion_body(motion_id: str, entity_id: str):
+        """Corpo do trecho relativo à referência aprovada; cálculo local cacheado, nunca bloqueio."""
+        return body.motion_compatibility(db, store, settings, motion_id, entity_id)
 
     @app.post("/api/influencer-swaps/{request_id}/send", tags=["influencer"])
     def send_swap(request_id: str, body: SwapConfirm):

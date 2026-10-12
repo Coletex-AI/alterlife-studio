@@ -1,3 +1,4 @@
+import type { BodyCompatibility } from "./body";
 export type SwapEngine = "simulado" | "genjutsu" | "flow_omni";
 export interface SwapPerson { entity_id: string; profile_revision: number; replace: string }
 export interface SwapIntent {
@@ -28,6 +29,8 @@ export interface SwapRequest {
   sent_kind: "human" | "agent" | null;
   people: { name: string; revision: number; replace: string; images: { asset_id: string; url: string; sha256: string }[] }[];
   video_url: string | null; sheet_url: string | null;
+  body_compatibility?: BodyCompatibility[];
+  body_result?: BodyCompatibility[];
 }
 /** Leitura global dos mesmos pedidos, ordenada pelo servidor. */
 export interface HubSwapRequest extends SwapRequest {
@@ -55,5 +58,6 @@ export interface SwapQuote {
   seams: SwapSeam[];
   /** false: o clique autoriza este valor como teto só deste pedido; o do projeto não muda. */
   project_covers: boolean;
+  body_compatibility?: BodyCompatibility[];
 }
 export const usd = (cents: number) => `USD ${(cents / 100).toFixed(2)}`;

@@ -14,6 +14,8 @@ import { useResource } from "../../lib/useResource";
 import { MotionUsable } from "./MotionBank";
 import { CropVertical } from "./MotionLink";
 
+import type { HubInfluencer } from "../../api/types";
+import { BodyNote, useBodyCompatibility } from "./BodyCompatibility";
 const CATEGORY_LABELS: Record<string, string> = {
   "acao-cinematica": "Ação cinematográfica",
   "animais-fofos": "Animais fofos",
@@ -134,8 +136,8 @@ export function FenakyImport({ projectId, has, onImported }: { projectId: string
   );
 } // prettier-ignore
 
-export function MotionGallery({ projectId, motions, chosen, onUse, onChanged, useLabel = "Usar este vídeo" }: {
-  projectId: string; motions: MotionView[]; chosen?: string | null; onUse: (m: MotionView) => void;
+export function MotionGallery({ projectId, motions, chosen, influencer, onUse, onChanged, useLabel = "Usar este vídeo" }: {
+  projectId: string; motions: MotionView[]; chosen?: string | null; influencer?: HubInfluencer; onUse: (m: MotionView) => void;
   onChanged: () => Promise<void>; useLabel?: string;
 }) {
   const refs = useResource(() => api.influencerMotionReferences(projectId), `motion-refs:${projectId}:${motions.map((m) => m.id).join(",")}`);
@@ -145,13 +147,20 @@ export function MotionGallery({ projectId, motions, chosen, onUse, onChanged, us
   const [format, setFormat] = useState("");
   const [people, setPeople] = useState("");
   const [open, setOpen] = useState<string | null>(null);
+  const [onlyCompatible, setOnlyCompatible] = useState(false);
+  const [bodyWho, setBodyWho] = useState("");
+  const hub = useResource(() => influencer ? Promise.resolve(null) : api.influencerHub(), `gallery-body-who:${projectId}:${influencer?.entity_id ?? ""}`);
+  const bodyInfluencers = hub.data?.influencers.filter(i => i.project_id === projectId && i.ready) ?? [];
+  const bodyInfluencer = influencer ?? bodyInfluencers.find(i => i.entity_id === bodyWho);
+  const bodies = useBodyCompatibility(motions, bodyInfluencer?.entity_id, bodyInfluencer?.revision);
   const recipesOf = (m: MotionView) => byMotion.get(m.id)?.recipes ?? [];
   const categoriesOf = (m: MotionView) => (recipesOf(m).length ? recipesOf(m).map((r) => r.categoria) : [m.kind]);
   const categories = [...new Set(motions.flatMap(categoriesOf))].sort((a, b) => categoryLabel(a).localeCompare(categoryLabel(b)));
   const formats = [...new Set(motions.map((m) => m.compat.aspect_label))].sort();
   const shown = motions.filter((m) =>
     (!category || categoriesOf(m).includes(category)) && (!duration || durationBucket(m.duration_us) === duration)
-    && (!format || m.compat.aspect_label === format) && (!people || peopleOf(m, recipesOf(m)).includes(people as keyof typeof PEOPLE)),
+    && (!format || m.compat.aspect_label === format) && (!people || peopleOf(m, recipesOf(m)).includes(people as keyof typeof PEOPLE))
+    && (!onlyCompatible || !bodyInfluencer || bodies[m.id]?.status === "compativel"),
   ); // prettier-ignore
   const fenaky = (refs.data ?? []).filter((r) => r.source === "fenaky").length;
   const current = motions.find((m) => m.id === open) ?? null;
@@ -169,18 +178,27 @@ export function MotionGallery({ projectId, motions, chosen, onUse, onChanged, us
   return (
     <div className="ref-gallery" data-testid="motion-gallery">
       <FenakyImport projectId={projectId} has={fenaky} onImported={onChanged} />
+      {!influencer && <label className="field field--narrow"><span className="field__label">Comparar o corpo com</span>
+        <select value={bodyWho} onChange={e => setBodyWho(e.target.value)} data-testid="ref-body-who">
+          <option value="">Escolha um influencer aprovado</option>
+          {bodyInfluencers.map(i => <option key={i.entity_id} value={i.entity_id}>{i.entity_name}</option>)}
+        </select></label>}
+      {bodyInfluencer && <p className="ws-meta-note">Triagem provisória do trecho escolhido, não aprovação de identidade. O Flow Omni tende a manter o corpo original. Aviso, não bloqueio.</p>}
       {motions.length > 0 && (
         <div className="field-row ref-filters" role="group" aria-label="Filtros">
           {select("Categoria", category, setCategory, categories.map((c) => [c, categoryLabel(c)]), "ref-filter-category")}
           {select("Duração", duration, setDuration, Object.entries(DURATIONS), "ref-filter-duration")}
           {select("Formato", format, setFormat, formats.map((f) => [f, f]), "ref-filter-format")}
           {select("Pessoas", people, setPeople, Object.entries(PEOPLE), "ref-filter-people")}
+          {bodyInfluencer && <label className="influencer-check">
+            <input type="checkbox" checked={onlyCompatible} onChange={e => setOnlyCompatible(e.target.checked)} data-testid="ref-filter-body" /> Só compatíveis
+          </label>}
           <span className="ws-meta-note ref-filters__count" role="status">{shown.length} de {motions.length}</span>
         </div>
       )}
       {motions.length > 0 && shown.length === 0 ? (
         <EmptyState icon={Search} title="Nenhum vídeo com esses filtros"
-          actions={<Button size="sm" onClick={() => { setCategory(""); setDuration(""); setFormat(""); setPeople(""); }}>Limpar filtros</Button>}>
+          actions={<Button size="sm" onClick={() => { setCategory(""); setDuration(""); setFormat(""); setPeople(""); setOnlyCompatible(false); }}>Limpar filtros</Button>}>
           <p>Troque ou limpe um filtro para ver os outros vídeos do banco.</p>
         </EmptyState>
       ) : (
@@ -194,6 +212,7 @@ export function MotionGallery({ projectId, motions, chosen, onUse, onChanged, us
                 <strong>{m.title}</strong>
                 <span className="ws-meta-note">{formatSeconds(m.duration_us, 1)} s · {m.compat.aspect_label} · {labels}</span>
                 <MotionUsable motion={m} />
+                {bodyInfluencer && <BodyNote note={bodies[m.id]} name={bodyInfluencer.entity_name} />}
                 {lowRes(m) && <span className="ref-lowres">{lowResNote(m)}</span>}
               </HoverTile>
             );
@@ -203,7 +222,7 @@ export function MotionGallery({ projectId, motions, chosen, onUse, onChanged, us
       {current && (
         <PreviewDialog title={current.title} onClose={() => setOpen(null)} testId="ref-preview">
           <div className="ref-dialog__body">
-            <video className="ref-dialog__video" src={urls.motionFile(current.id, "original")} controls playsInline preload="metadata"
+            <video className="ref-dialog__video" src={urls.motionFile(current.id, "original")} controls muted playsInline preload="metadata"
               poster={current.derived ? urls.motionFile(current.id, "miniatura", current.derived.revision) : undefined} data-testid="ref-preview-video" />
             <div className="ref-dialog__info">
               <p className="ref-facts">
@@ -214,6 +233,7 @@ export function MotionGallery({ projectId, motions, chosen, onUse, onChanged, us
               <p className="ws-meta-note" data-testid="ref-origin">{[current.origin, `${current.rights_label}${current.rights_note ? `: ${current.rights_note}` : ""}`].filter(Boolean).join(" · ")}</p>
               {lowRes(current) && <p className="ref-lowres">{lowResNote(current)}</p>}
               <MotionUsable motion={current} />
+              {bodyInfluencer && <BodyNote note={bodies[current.id]} name={bodyInfluencer.entity_name} />}
               {current.compat.blockers.length > 0 && (
                 <ul className="influencer-reasons" aria-label="O que falta">{current.compat.blockers.map((b) => <li key={b}>{b}</li>)}</ul>
               )}

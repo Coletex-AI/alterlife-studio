@@ -16,6 +16,9 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+# Triagem corporal T65: CPU local, pesos Apache-2.0 preparados explicitamente (docs/OPERACAO.md).
+body = ["torch>=2.6,<3", "transformers>=4.51,<5", "pillow>=11,<13"]
+
 # Modo opcional do Flow pelo Chrome via CDP (a extensão funciona sem ele). Instalação: scripts\start.ps1 -ComCDP
 # (usa requirements-cdp.lock). Conecta a um Chrome já aberto; não baixa navegador.
 cdp = [
@@ -28,6 +31,14 @@ dev = [
   "httpx2>=2.13,<3",
   "ruff>=0.16,<0.17",
 ]
+
+[tool.uv.sources]
+torch = { index = "pytorch-cpu" }
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/alterlife"]

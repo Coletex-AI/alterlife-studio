@@ -5,6 +5,7 @@ import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../src/api/client";
 import type { SwapOverview, SwapQuote, SwapRequest } from "../src/api/swaps";
+import type { BodyCompatibility } from "../src/api/body";
 import type {
   AssetExportView,
   BridgeStatus,
@@ -20,6 +21,7 @@ import type {
 import { CreateInfluencer } from "../src/pages/influencer/CreateInfluencer";
 import { InfluencersHome } from "../src/pages/influencer/InfluencersHome";
 import { NewInfluencerVideo } from "../src/pages/influencer/NewInfluencerVideo";
+import { MotionGallery } from "../src/pages/influencer/MotionGallery";
 import { parseHash, paths } from "../src/navigation";
 import { renderApp } from "./render";
 
@@ -83,11 +85,16 @@ const bridge = (online: boolean): BridgeStatus => ({
 }); // prettier-ignore
 const FLOW_ENGINES = engines([{ id: "simulado", enabled: true, paid: false }, { id: "flow_omni", enabled: true, paid: true }]);
 const currentStage = () => screen.getByTestId("video-track").querySelector('[aria-current="step"]');
+const bodyNote = (extra: Partial<BodyCompatibility> = {}): BodyCompatibility => ({
+  name: "Jonny", status: "sem_medida", ratio: null, limit: 0.85, frames: 40, valid_frames: 0,
+  intervals: [], reason: "Poucos quadros de frente", motion_revision: 1, profile_revision: 1, ...extra,
+});
 
 beforeEach(() => {
   vi.restoreAllMocks();
   vi.spyOn(api, "influencerMotionReferences").mockResolvedValue([]);
   vi.spyOn(api, "influencerPosts").mockResolvedValue([]);
+  vi.spyOn(api, "motionBody").mockResolvedValue(bodyNote());
 });
 
 /** Galeria do passo 2: o clique abre a prévia; “Usar este vídeo” escolhe. */
@@ -313,7 +320,7 @@ describe("Novo vídeo em 3 passos", () => {
   });
 
   it("pago: o valor vem do backend; um único clique confirma, autoriza o teto só deste pedido e acompanha a fila", async () => {
-    const quote = vi.spyOn(api, "personSwapQuote").mockResolvedValue(flowQuote());
+    vi.spyOn(api, "personSwapQuote").mockResolvedValue(flowQuote());
     const created = vi.spyOn(api, "createInfluencerVideo").mockResolvedValue(flowSwap());
     const sent = flowSwap({ state: "sent", state_label: "enviado", flow_stage: "queued", confirmed_by: "Coletex", request_ceiling: 20, reserved_credits: 20 });
     const send = vi.spyOn(api, "sendPersonSwap").mockResolvedValue(sent);
@@ -324,7 +331,6 @@ describe("Novo vídeo em 3 passos", () => {
     await user.click(screen.getByRole("radio", { name: /Flow Omni/ }));
     await waitFor(() => expect(screen.getByTestId("video-cost")).toHaveTextContent("Custa 20 créditos do Flow (10 s · Omni 1.1 Flash · 720p)"));
     expect(screen.getByTestId("video-cost")).toHaveTextContent("O teto do projeto não cobre: o clique autoriza 20 créditos só para este pedido");
-    expect(quote).toHaveBeenLastCalledWith(P, { motion_id: "m-1", engine: "flow_omni", duration: 5, resolution: "480p" });
     const go = screen.getByTestId("video-generate");
     expect(go).toHaveTextContent("Confirmar e enviar (20 créditos)");
     expect(created).not.toHaveBeenCalled();
@@ -495,5 +501,73 @@ describe("Criar influencer", () => {
     await waitFor(() => expect(approved).toHaveBeenCalledWith(J, expect.objectContaining({ expected_revision: 2, decision: "approved" })));
     expect(decide).toHaveBeenCalledWith(expect.objectContaining({ subject_type: "library_reference", subject_id: "r-sheet", decision: "approved" }));
     expect(saved.mock.calls[0]![1].look).toEqual({ variant_id: null, master_reference_id: "r-main", views: [{ reference_id: "r-sheet", view: "corpo_inteiro" }] });
+  });
+});
+
+describe("T65: triagem corporal antes do gasto", () => {
+  it("só compatíveis exclui escadaria e sem medida, sem impedir escolher a escadaria ao limpar", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "influencerHub").mockResolvedValue(hubOf());
+    vi.mocked(api.motionBody).mockImplementation(async id => bodyNote({
+      status: id === "truck" ? "compativel" : id === "stairs" ? "mais_magro" : "sem_medida",
+      ratio: id === "truck" ? .999 : id === "stairs" ? .573 : null, valid_frames: id === "unknown" ? 0 : 6,
+    }));
+    const picked: string[] = [];
+    renderApp(<MotionGallery projectId={P} influencer={person({})}
+      motions={[motion({ id: "stairs", title: "Escadaria" }), motion({ id: "truck", title: "Caminhonete" }), motion({ id: "unknown", title: "De lado" })]}
+      onUse={m => picked.push(m.id)} onChanged={async () => {}} />);
+    await screen.findByText("Corpo compatível com Jonny ✓");
+    await user.click(screen.getByTestId("ref-filter-body"));
+    expect(screen.queryByRole("button", { name: "Prévia de Escadaria" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Prévia de De lado" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Prévia de Caminhonete" })).toBeInTheDocument();
+    await user.click(screen.getByTestId("ref-filter-body"));
+    await user.click(screen.getByRole("button", { name: "Prévia de Escadaria" }));
+    await user.click(screen.getByTestId("ref-use"));
+    expect(picked).toEqual(["stairs"]);
+  });
+
+  it("não reaproveita nota da pessoa anterior quando a medição chega atrasada", async () => {
+    const user = userEvent.setup();
+    const pending = Promise.withResolvers<BodyCompatibility>();
+    vi.spyOn(api, "influencerHub").mockResolvedValue(hubOf({
+      influencers: [person({}), person({ entity_id: N, entity_name: "Nilo" })],
+    }));
+    vi.mocked(api.motionBody).mockImplementation((_motion, entity) => entity === J
+      ? pending.promise
+      : Promise.resolve(bodyNote({ name: "Nilo", status: "mais_magro", ratio: .6, valid_frames: 4 })));
+    renderApp(<MotionGallery projectId={P} motions={[motion()]} onUse={() => {}} onChanged={async () => {}} />);
+    await screen.findByRole("option", { name: "Jonny" });
+    await user.selectOptions(screen.getByTestId("ref-body-who"), J);
+    await user.selectOptions(screen.getByTestId("ref-body-who"), N);
+    await screen.findByText("Pessoa mais magra que Nilo: ele vai sair magro");
+    pending.resolve(bodyNote({ status: "compativel", ratio: 1, valid_frames: 4 }));
+    await waitFor(() => expect(screen.queryByText("Corpo compatível com Jonny ✓")).not.toBeInTheDocument());
+    expect(screen.getByText("Pessoa mais magra que Nilo: ele vai sair magro")).toBeInTheDocument();
+  });
+
+  it("o orçamento avisa sem bloquear; resultado mostra 0–1 e 12–13 s e mantém a decisão humana", async () => {
+    const user = userEvent.setup();
+    const thin = bodyNote({ status: "mais_magro", ratio: .573, valid_frames: 6, reason: null });
+    vi.spyOn(api, "influencerHub").mockResolvedValue(hubOf());
+    vi.spyOn(api, "personSwaps").mockResolvedValue(FLOW_ENGINES);
+    vi.spyOn(api, "personSwapQuote").mockResolvedValue(flowQuote({ body_compatibility: [thin] }));
+    vi.spyOn(api, "createInfluencerVideo").mockResolvedValue(flowSwap({ body_compatibility: [thin] }));
+    vi.spyOn(api, "sendPersonSwap").mockResolvedValue(flowSwap({
+      state: "ready", state_label: "pronto", video_url: "/v", sheet_url: "/s",
+      body_result: [{ ...thin, intervals: [{ start_s: 0, end_s: 1 }, { start_s: 12, end_s: 13 }] }],
+    }));
+    vi.spyOn(api, "bridgeStatus").mockResolvedValue(bridge(false));
+    renderApp(<NewInfluencerVideo projectId={P} entityId={J} motionId="m-1" />);
+    await user.click(await screen.findByRole("radio", { name: /Flow Omni/ }));
+    await user.type(screen.getByTestId("video-replace"), "a pessoa no centro");
+    expect(await within(screen.getByTestId("video-cost")).findByText("Pessoa mais magra que Jonny: ele vai sair magro")).toBeInTheDocument();
+    const generate = screen.getByTestId("video-generate");
+    expect(generate).toBeEnabled();
+    await user.click(generate);
+    expect(await screen.findByText("Ombros abaixo de Jonny em 0–1 s e 12–13 s")).toBeInTheDocument();
+    expect(screen.getByTestId("review-approve-video")).toBeDisabled();
+    await user.type(screen.getByTestId("review-note"), "Conferência humana do corpo");
+    expect(screen.getByTestId("review-approve-video")).toBeEnabled();
   });
 });

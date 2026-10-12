@@ -416,6 +416,8 @@ def advance(db, store, settings, request_id):
             row = swaps.row_of(conn, request_id)
             conn.execute("UPDATE influencer_swaps SET state='failed',error=?,updated_at=? WHERE id=?", (message, utc_now(), request_id))
             swaps.log(conn, row, "failed", row["confirmed_by"], {"message": message})
+    from . import body
+    body.record_result(db, store, settings, request_id)
     return swaps.get(db, request_id)
 
 
