@@ -1,7 +1,7 @@
-// T38/T42: caixa “Para aprovar”: itens que só abrem a tela da decisão, e fichas/cadastros/imagens que se aprovam na
-// própria linha, em ordem, com aviso do que foi aprovado, o contador do topo e “Aprovado hoje”.
+// T38/T42/UX-S1: caixa “Para aprovar”: grupos recolhidos que abrem com um clique, itens que só abrem a tela da decisão,
+// e fichas/cadastros/imagens que se aprovam na própria linha, em ordem, com aviso, contador do topo e “Histórico de hoje”.
 import { render, screen, waitFor, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
+import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import type { DecidedToday, PendingDecisions, PendingItem } from "../src/api/caixa";
 import { api } from "../src/api/client";
@@ -42,22 +42,32 @@ const approved = (title: string, at: string): DecidedToday => ({
   at, title, summary: `${title} aprovada por Coletex.`, decision: "approved", actor: "Coletex", project_id: P, project_name: "Influencers",
 });
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => { vi.restoreAllMocks(); sessionStorage.clear(); window.location.hash = ""; });
 
 const row = (name: string) => screen.getAllByTestId("inbox-item").find((r) => r.querySelector("strong")?.textContent === name)!;
+/** Abre todos os grupos recolhidos da página atual. */
+async function openGroups(user: UserEvent) {
+  for (const toggle of await screen.findAllByRole("button", { expanded: false })) await user.click(toggle);
+}
 
 it("cada item sem ação abre a tela da decisão e o filtro separa quem decide", async () => {
   vi.spyOn(api, "pendingDecisions").mockResolvedValue(box);
   renderApp(<InboxPage />);
   const user = userEvent.setup();
-  const rows = await screen.findAllByTestId("inbox-item");
+  // Esteira e vaga do mesmo projeto ficam num grupo do episódio; simulado e Laboratório, cada um no seu.
+  expect((await screen.findAllByTestId("inbox-group")).map(g => g.getAttribute("aria-label"))).toEqual([
+    "Herança 7 — 2 pendências do episódio", "Trocar a pessoa: executar o simulado (sem custo)", "41 fichas do Laboratório propostas, não revisadas",
+  ]);
+  expect(screen.queryByTestId("inbox-item")).not.toBeInTheDocument();
+  await openGroups(user);
+  const rows = screen.getAllByTestId("inbox-item");
   const hrefs = rows.map((r) => within(r).getByRole("link", { name: /Abrir/ }).getAttribute("href"));
   expect(hrefs).toEqual([`#/projeto/${P}/esteira`, `#/projeto/${P}/publicacao`, `#/projeto/${P}/influencer`, "#/laboratorio?aba=acervo"]);
   expect(rows[1]).toHaveTextContent("Ep. 7 · A Herança");
   expect(rows[0]).toHaveTextContent("Revisor (Claude ou Coletex)");
   expect(screen.queryByRole("button", { name: /^Aprovar/ })).not.toBeInTheDocument();
 
-  await user.click(screen.getByRole("button", { name: /Pessoa 2/ }));
+  await user.selectOptions(screen.getByRole("combobox", { name: "Quem decide" }), "pessoa");
   expect(screen.getAllByTestId("inbox-item")).toHaveLength(2);
   expect(screen.queryByText("Esteira: Aprovação dos quadros A")).not.toBeInTheDocument();
   expect(screen.queryByText(/executar o simulado/)).not.toBeInTheDocument();
@@ -84,7 +94,8 @@ it("aprova na linha em ordem: a ficha espera a imagem, o aviso diz o que foi apr
   });
   renderApp(<InboxPage />);
   const user = userEvent.setup();
-  await screen.findAllByTestId("inbox-item");
+  await screen.findAllByTestId("inbox-group");
+  await openGroups(user);
 
   // Pendente: nome claro, miniatura e a dependência à vista; a ficha ainda não aprova.
   const fichaRow = row("Ficha de Jonny");
@@ -106,7 +117,7 @@ it("aprova na linha em ordem: a ficha espera a imagem, o aviso diz o que foi apr
   expect(toastText()).toContain("Aprovado: Ficha de Jonny (Influencers).");
   const today = screen.getAllByTestId("decided-today");
   expect(today.map((li) => within(li).getByText(/de Jonny$/).textContent)).toEqual(["Ficha de Jonny", "Imagem de Jonny"]);
-  expect(screen.getByRole("heading", { name: /Aprovado hoje \(2\)/ })).toBeInTheDocument();
+  expect(screen.getByTestId("inbox-history").querySelector("summary")).toHaveTextContent("Histórico de hoje 2");
 });
 
 it("recusar pede confirmação; erro da rota aparece e o item continua", async () => {
@@ -154,6 +165,7 @@ it("o contador do topo aparece em qualquer página, leva à lista e acompanha a 
   expect(counter).toHaveAttribute("href", "#/para-aprovar");
 
   await user.click(counter);
+  await user.click(await screen.findByRole("button", { name: /Jonny — 1 referência nova/ }));
   await user.click(await screen.findByRole("button", { name: "Aprovar Imagem de Jonny" }));
   expect(await screen.findByRole("link", { name: "Para aprovar (1)" })).toHaveAttribute("aria-current", "page");
 });
@@ -185,10 +197,108 @@ it("montagem indisponível não esconde a ação de avaliar um vídeo de cena", 
   vi.spyOn(api, "videoReviews").mockResolvedValue([]);
   renderApp(<InboxPage />);
   const user = userEvent.setup();
+  // Pedir avaliação fica em “Ferramentas do agente”, recolhido no fim; um clique abre.
+  expect(screen.getByTestId("inbox-agent-tools")).not.toHaveAttribute("open");
+  await user.click(screen.getByText("Ferramentas do agente"));
   const project = screen.getByRole("combobox", { name: "Projeto do vídeo" });
   await within(project).findByRole("option", { name: "Projeto sem montagem" });
   await user.selectOptions(project, P);
   expect(await screen.findByRole("heading", { name: /resultado-importado\.mp4/ })).toBeVisible();
   expect(screen.getByRole("button", { name: "Pedir avaliação do agente" })).toBeEnabled();
   expect(await screen.findByRole("link", { name: "Conferir montagem no projeto" })).toHaveAttribute("href", `#/projeto/${P}/producao`);
+});
+
+// UX-S1: o caso real de 12/10, “Personagem novo: Jonny” no fim de uma fila longa.
+const P2 = "33333333-3333-3333-3333-333333333333";
+const jonnyRef = (i: number) => item({ key: `biblioteca:ref${i}`, source: "biblioteca", title: "Imagem de Jonny", detail: `vista ${i}`, project_name: "Influencers",
+  open: "biblioteca", entity_id: E, entity_name: "Jonny", thumbnail_asset_id: `asset-${i}`,
+  action: { kind: "biblioteca", subject_type: "library_reference", subject_id: `ref-${i}`, revision: 1 } });
+const candidate = (i: number, name: string) => item({ key: `personagens_novos:c${i}`, source: "personagens_novos", title: `Personagem novo: ${name}`,
+  project_id: null, project_name: null, open: "personagens", open_label: "Personagens novos" });
+const post = item({ key: `publicacao:${P2}:url`, source: "publicacao", title: "Post sem URL: completar o registro", project_id: P2,
+  project_name: "A Herança do Seu Abacaxi — Ep. 1", episode: "Ep. 1 · A Herança do Seu Abacaxi", open: "publicacao", open_label: "Publicação do projeto" });
+const longQueue = () => caixa([
+  ...[1, 2, 3, 4, 5].map(jonnyRef),
+  ...Array.from({ length: 30 }, (_, i) => candidate(i, `Figurante ${i + 1}`)),
+  post,
+  candidate(99, "Jonny"),
+]);
+const tags = () => within(screen.getByRole("group", { name: "Tipo" })).getAllByRole("button").map(b => b.textContent);
+const groupNames = () => screen.getAllByTestId("inbox-group").map(g => g.getAttribute("aria-label"));
+
+it("busca e etiquetas por tipo acham o personagem do fim da fila sem rolar", async () => {
+  vi.spyOn(api, "pendingDecisions").mockResolvedValue(longQueue());
+  renderApp(<InboxPage />);
+  const user = userEvent.setup();
+  await screen.findAllByTestId("inbox-group");
+  expect(tags()).toEqual(["Todos 37", "Vídeos 0", "Referências 5", "Fichas 0", "Personagens 31", "Episódios 1", "Outros 0"]);
+  expect(screen.getAllByTestId("inbox-group")).toHaveLength(10);
+  expect(screen.queryByRole("button", { name: /Personagem novo: Jonny/ })).not.toBeInTheDocument();
+
+  // Busca sem diferenciar maiúsculas: as 5 referências do Jonny num grupo e o candidato Jonny, nada mais.
+  await user.type(screen.getByRole("searchbox"), "jonny");
+  expect(groupNames()).toEqual(["Jonny — 5 referências novas", "Personagem novo: Jonny"]);
+  expect(tags()).toEqual(["Todos 6", "Vídeos 0", "Referências 5", "Fichas 0", "Personagens 1", "Episódios 0", "Outros 0"]);
+  expect(screen.queryByRole("navigation", { name: "Páginas de grupos" })).not.toBeInTheDocument();
+
+  // A etiqueta deixa um grupo só, que já abre com as 5 imagens.
+  await user.click(screen.getByRole("button", { name: "Referências 5" }));
+  const cards = screen.getAllByTestId("inbox-item");
+  expect(cards).toHaveLength(5);
+  expect(cards.map(card => card.querySelector("img")?.getAttribute("src"))).toEqual([1, 2, 3, 4, 5].map(i => `/api/assets/asset-${i}/content`));
+
+  // Sem acento também acha (Herança → heranca), pelo projeto ou episódio.
+  await user.click(screen.getByRole("button", { name: "Limpar filtros" }));
+  await user.type(screen.getByRole("searchbox"), "heranca");
+  expect(groupNames()).toEqual(["Post sem URL: completar o registro"]);
+  expect(within(screen.getByTestId("inbox-item")).getByRole("link", { name: /Abrir/ })).toHaveAttribute("href", `#/projeto/${P2}/publicacao`);
+
+  await user.clear(screen.getByRole("searchbox"));
+  await user.type(screen.getByRole("searchbox"), "ninguém");
+  expect(screen.getByText("Nada com estes filtros")).toBeInTheDocument();
+});
+
+it("10 grupos por página; filtrar volta à primeira página", async () => {
+  vi.spyOn(api, "pendingDecisions").mockResolvedValue(longQueue());
+  renderApp(<InboxPage />);
+  const user = userEvent.setup();
+  const pages = await screen.findByRole("navigation", { name: "Páginas de grupos" });
+  expect(pages).toHaveTextContent("Página 1 de 4");
+  expect(groupNames()[0]).toBe("Jonny — 5 referências novas");
+  await user.click(within(pages).getByRole("button", { name: "Próxima" }));
+  expect(pages).toHaveTextContent("Página 2 de 4");
+  expect(groupNames()).toEqual(Array.from({ length: 10 }, (_, i) => `Personagem novo: Figurante ${i + 10}`));
+  await user.click(screen.getByRole("button", { name: "Próxima" }));
+  await user.click(screen.getByRole("button", { name: "Próxima" }));
+  expect(groupNames()).toEqual(["Personagem novo: Figurante 30", "Post sem URL: completar o registro", "Personagem novo: Jonny"]);
+  expect(screen.getByRole("button", { name: "Próxima" })).toBeDisabled();
+
+  await user.selectOptions(screen.getByRole("combobox", { name: "Projeto" }), P2);
+  expect(groupNames()).toEqual(["Post sem URL: completar o registro"]);
+  await user.selectOptions(screen.getByRole("combobox", { name: "Projeto" }), "");
+  expect(screen.getByRole("navigation", { name: "Páginas de grupos" })).toHaveTextContent("Página 1 de 4");
+});
+
+it("na tela aberta daqui aparece “Voltar para Para aprovar”, que volta com a busca e o grupo abertos", async () => {
+  window.location.hash = "#/para-aprovar";
+  vi.spyOn(api, "pendingDecisions").mockResolvedValue(longQueue());
+  vi.spyOn(api, "listProjects").mockResolvedValue([]);
+  vi.spyOn(api, "listPackages").mockResolvedValue([]);
+  const user = userEvent.setup();
+  render(<App />);
+  await user.type(await screen.findByRole("searchbox"), "Herança");
+  await user.click(await screen.findByRole("link", { name: /^Abrir/ }));
+  await waitFor(() => expect(window.location.hash).toBe(`#/projeto/${P2}/publicacao`));
+
+  await user.click(await screen.findByRole("link", { name: "Voltar para Para aprovar" }));
+  expect(await screen.findByRole("searchbox")).toHaveValue("Herança");
+  expect(await screen.findByRole("button", { name: /Post sem URL/, expanded: true })).toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "Voltar para Para aprovar" })).not.toBeInTheDocument();
+
+  // Indo para outro lugar, o voltar some e a origem é esquecida.
+  await user.click(screen.getByRole("link", { name: /^Abrir/ }));
+  await screen.findByRole("link", { name: "Voltar para Para aprovar" });
+  await user.click(screen.getByRole("link", { name: "Séries" }));
+  await waitFor(() => expect(screen.queryByRole("link", { name: "Voltar para Para aprovar" })).not.toBeInTheDocument());
+  expect(sessionStorage.length).toBe(0);
 });

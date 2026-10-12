@@ -8,6 +8,7 @@ import { FlowAuthorizationBanner } from "./components/FlowAuthorizationBanner";
 import { useFlowStatus } from "./lib/useFlowStatus";
 import { FlowPage } from "./pages/FlowPage";
 import { ShowDestination } from "./components/ShowDestination";
+import { BackToInbox } from "./components/BackToInbox";
 import { cx } from "./components/ui";
 import { usePendingTotal } from "./lib/pendingCount";
 import { useTheme, type ThemeChoice } from "./lib/theme";
@@ -228,6 +229,7 @@ function Shell() {
       </header>
       <FlowAuthorizationBanner bridge={flow.bridge} onChanged={() => void flow.reload()} />
       <div id="conteudo" className="app-content" tabIndex={-1}>
+        <BackToInbox route={route} />
         {route.page === "project" ? (
           route.area === "biblioteca" ? (
             <LibraryPage
