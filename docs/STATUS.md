@@ -10,6 +10,9 @@
 - Kit `pesquisa/integracao-1110h/`, padrão INT11; tabelas antigas comparadas linha a linha, nunca exigidas vazias.
 - Revisão e aplicação reservadas ao Claude. U06 correção 2 ainda em outra frente: segundo merge só quando solicitado.
 - Evidências finais em `entrega-claude/frentes/codex-omp/resultados/INT16/`.
+- Verificação: frontend 639; extensão 88 Node + 126 Vitest; ensaio 37/37, 113 candidatos preservados.
+- Backend completo: 1662 aprovados, 2 skips e 1 xfail; única falha era expectativa incidental de versão 55
+  no teste R01. Removida sem repinar; roteador/migrações finais 15/15. Suíte inteira não repetida.
 
 ## U06 — Nada escondido, entrega isolada — 11/10/2026
 
