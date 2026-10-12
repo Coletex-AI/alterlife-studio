@@ -92,6 +92,8 @@ def assembly_snapshot(
                 "gain_tenths_db": round((c.edit.gain_db or 0) * 10), "gain_applied": c.gain_applied,
                 "acknowledged_risks": sorted(c.edit.acknowledged_risks),
             }  # fmt: skip
+            if c.edit.audio_shift_us:
+                block["edit"]["audio_shift_us"] = c.edit.audio_shift_us
         if c.continues_from is not None:  # F2-34: só com continuação; sem ela, o documento de antes
             block["continues_from"] = {
                 "id": c.continues_from.continuation_id, "from_block_id": c.continues_from.from_block_id,

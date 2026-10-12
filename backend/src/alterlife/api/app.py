@@ -59,6 +59,7 @@ from ..library.test_archive import register_routes as register_test_archive_rout
 from ..library import candidates as library_candidates
 from ..library import gemini_web
 from ..voices import routes as voice_routes
+from ..timeline import lip_sync as lip_sync_routes
 from ..voices.service import MAX_REFERENCE_BYTES as MAX_VOICE_REFERENCE_BYTES
 from ..direction import service as direction
 from ..direction.jobs import VoiceHandlers
@@ -575,6 +576,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     register_test_archive_routes(app, settings, db)
     library_candidates.register_routes(app, settings, db, store)
     voice_routes.register_routes(app, settings, db)
+    lip_sync_routes.register_routes(app, settings, db, store)
     register_service_routes(app, settings, db)
     register_voice_routes(app, settings, db)
     register_agent_routes(app, settings, db)

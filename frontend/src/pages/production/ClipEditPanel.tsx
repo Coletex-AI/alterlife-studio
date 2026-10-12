@@ -12,6 +12,7 @@ import { Button, Callout, cx } from "../../components/ui";
 import { dbText, frameOf, maxFrame, parseSecondsUs, secondsText, usOf } from "../../lib/frames";
 import { formatDateTime } from "../../lib/time";
 
+import { LipSyncPanel } from "./LipSyncPanel";
 const GAINS: number[] = Array.from({ length: 73 }, (_, i) => -24 + i * 0.5);
 const DEBOUNCE_MS = 300;
 
@@ -27,7 +28,7 @@ function vigente(clip: TimelineClip): ClipEdit | null {
 function describe(edit: ClipEdit): string {
   if (edit.action === "restore") return "volta ao padrão";
   const cut = edit.source_in_us !== null && edit.source_out_us !== null ? `corte ${secondsText(edit.source_in_us)}–${secondsText(edit.source_out_us)} s` : "sem corte";
-  return `${cut} · ganho ${dbText(edit.gain_db ?? 0)}`;
+  return `${cut} · ganho ${dbText(edit.gain_db ?? 0)} · sincronia ${(edit.audio_shift_us ?? 0) / 1000} ms`;
 }
 
 function status(edit: ClipEdit): { text: string; warn: boolean } {
@@ -54,6 +55,7 @@ export function ClipEditPanel({
   const [inText, setInText] = useState(applied?.source_in_us != null ? secondsText(applied.source_in_us) : "");
   const [outText, setOutText] = useState(applied?.source_out_us != null ? secondsText(applied.source_out_us) : "");
   const [gain, setGain] = useState<number>(applied?.gain_db ?? 0);
+  const [shiftUs, setShiftUs] = useState(applied?.audio_shift_us ?? 0);
   const [note, setNote] = useState("");
   const [check, setCheck] = useState<{ key: string; data: ClipEditCheck } | null>(null);
   const [checkError, setCheckError] = useState<string | null>(null);
@@ -71,7 +73,7 @@ export function ClipEditPanel({
   const inUs = inText.trim() ? parseSecondsUs(inText) : undefined;
   const outUs = outText.trim() ? parseSecondsUs(outText) : undefined;
   const localInvalid = inUs === null || outUs === null;
-  const neutral = inUs === undefined && outUs === undefined && gain === 0;
+  const neutral = inUs === undefined && outUs === undefined && gain === 0 && shiftUs === 0;
   // Impressão local da proposta: valores normalizados + insumos vistos. Muda → a conferência anterior não vale.
   const key = useMemo(
     () =>
@@ -79,13 +81,14 @@ export function ClipEditPanel({
         inUs === undefined || inUs === null ? null : frameOf(inUs),
         outUs === undefined || outUs === null ? null : frameOf(outUs),
         Math.round(gain * 10),
+        shiftUs,
         clip.block_id,
         clip.result_id,
         clip.result_sha256,
         timelineSha256,
         baseId,
       ]),
-    [inUs, outUs, gain, clip.block_id, clip.result_id, clip.result_sha256, timelineSha256, baseId],
+    [inUs, outUs, gain, shiftUs, clip.block_id, clip.result_id, clip.result_sha256, timelineSha256, baseId],
   );
   const keyRef = useRef(key);
   keyRef.current = key;
@@ -102,7 +105,7 @@ export function ClipEditPanel({
     if (!ok || localInvalid || neutral) return;
     const requested = key;
     const timer = window.setTimeout(() => {
-      const proposal = { gain_db: gain, ...(inUs !== undefined && inUs !== null ? { source_in_us: inUs } : {}), ...(outUs !== undefined && outUs !== null ? { source_out_us: outUs } : {}) };
+      const proposal = { gain_db: gain, audio_shift_us: shiftUs, ...(inUs !== undefined && inUs !== null ? { source_in_us: inUs } : {}), ...(outUs !== undefined && outUs !== null ? { source_out_us: outUs } : {}) };
       api
         .checkClipEdit(projectId, clip.block_id, proposal)
         .then((data) => {
@@ -132,6 +135,7 @@ export function ClipEditPanel({
     setInText(edit.source_in_us != null ? secondsText(edit.source_in_us) : "");
     setOutText(edit.source_out_us != null ? secondsText(edit.source_out_us) : "");
     setGain(edit.gain_db ?? 0);
+    setShiftUs(edit.audio_shift_us ?? 0);
     setMessage("Valores carregados: confira de novo antes de salvar (vale para o vídeo de agora).");
   }
 
@@ -192,6 +196,7 @@ export function ClipEditPanel({
     void send({
       action: "set",
       gain_db: gain,
+      audio_shift_us: shiftUs,
       ...(inUs !== undefined && inUs !== null ? { source_in_us: inUs } : {}),
       ...(outUs !== undefined && outUs !== null ? { source_out_us: outUs } : {}),
       ...(note.trim() ? { note: note.trim() } : {}),
@@ -234,6 +239,11 @@ export function ClipEditPanel({
           />
           <p className="small muted">Escuta no navegador: aproximação. A referência é a prévia da cena.</p>
         </div>
+      )}
+      {ok && clip.has_generated_audio && clip.audio_policy === "preserve" && (
+        <LipSyncPanel key={`${clip.block_id}:${timelineSha256}`} projectId={projectId} clip={clip} timelineSha256={timelineSha256}
+          disabled={saving || inText !== (applied?.source_in_us != null ? secondsText(applied.source_in_us) : "") || outText !== (applied?.source_out_us != null ? secondsText(applied.source_out_us) : "") || gain !== (applied?.gain_db ?? 0) || shiftUs !== (applied?.audio_shift_us ?? 0)}
+          onSaved={onSaved} />
       )}
       {ok && (
         <>

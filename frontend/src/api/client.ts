@@ -89,6 +89,7 @@ import type {
   ClipEditBody,
   ClipEditCheck,
   ClipEditProposal,
+  LipSyncMeasurement,
   SoundMeasureStatus,
   QueueRun,
   QueueTransport,
@@ -906,6 +907,12 @@ export const api = {
     request<ClipEditCheck>("POST", `/api/projects/${enc(projectId)}/timeline/blocks/${enc(blockId)}/edit/check`, proposal),
   editTimelineClip: (projectId: string, blockId: string, body: ClipEditBody) =>
     request<TimelineView>("POST", `/api/projects/${enc(projectId)}/timeline/blocks/${enc(blockId)}/edit`, body),
+  measureLipSync: (projectId: string, blockId: string, body: { mouth: number[]; anchor: number[]; expected_timeline_sha256: string }) =>
+    request<LipSyncMeasurement>("POST", `/api/projects/${enc(projectId)}/timeline/blocks/${enc(blockId)}/lip-sync`, body),
+  applyLipSync: (projectId: string, blockId: string, id: string, sha: string) =>
+    request<TimelineView>("POST", `/api/projects/${enc(projectId)}/timeline/blocks/${enc(blockId)}/lip-sync/${enc(id)}/apply`, { expected_timeline_sha256: sha }),
+  resetLipSync: (projectId: string, blockId: string, sha: string) =>
+    request<TimelineView>("POST", `/api/projects/${enc(projectId)}/timeline/blocks/${enc(blockId)}/lip-sync/reset`, { expected_timeline_sha256: sha }),
   startFinalExport: (projectId: string, snapshotSha: string, audioMode?: PreviewAudioMode, cleanVeoAudio = true) =>
     request<{ job_id: string; reused: boolean }>("POST", `/api/projects/${enc(projectId)}/assembly/final-mp4`, {
       expected_snapshot_sha256: snapshotSha,
@@ -1071,6 +1078,8 @@ export function uploadVideo(
 }
 
 export const urls = {
+  lipSyncFrame: (projectId: string, blockId: string) => `/api/projects/${enc(projectId)}/timeline/blocks/${enc(blockId)}/lip-sync/frame`,
+  lipSyncPreview: (projectId: string, blockId: string, id: string) => `/api/projects/${enc(projectId)}/timeline/blocks/${enc(blockId)}/lip-sync/${enc(id)}/preview`,
   media: (mediaId: string) => `/api/media/${encodeURIComponent(mediaId)}/content`,
   asset: (assetId: string) => `/api/assets/${encodeURIComponent(assetId)}/content`,
   analysisFrame: (frameId: string) => `/api/analysis-frames/${encodeURIComponent(frameId)}/content`,

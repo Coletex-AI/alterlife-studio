@@ -414,6 +414,8 @@ def build_authored_timeline(
               clip_edits.us_of(ev.norm.out_frame) if cut else None, gain_tenths, gain_applied]]
             if applied_view else []
         )  # fmt: skip
+        if applied_view and applied_view.audio_shift_us:
+            edit_extra.append(["audio_shift_us", applied_view.audio_shift_us])
         if ev.row is not None and ev.row["action"] == "set" and not ev.applied:
             issues.append(TimelineIssue(
                 kind="edit_not_applied", severity="info", block_id=block.id, block_position=block.position,

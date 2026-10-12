@@ -2102,6 +2102,35 @@ cortes, oclusão ou múltiplos falantes. Silêncios podem aumentar a correlaçã
 pode antecipar naturalmente o som. O valor é **estimativa pelo envelope**, não parecer
 fonético; a prévia precisa de revisão humana antes de qualquer aplicação em mídia real.
 
+### Medir e corrigir na Montagem (V06)
+
+Na obra autoral, abra **Produção → Montagem → Ajustar corte e volume** da cena.
+Com vídeo aprovado utilizável e **Usar o áudio do clipe**, aparece **Medir sincronia de boca**.
+Marque por arrasto a boca e a região estável do rosto no primeiro quadro; os campos em pixels
+permitem ajuste preciso e uso pelo teclado. Salve ou descarte rascunhos de corte/volume antes.
+
+O Estúdio usa o mesmo método da CLI V05, agora em `alterlife.timeline.lip_sync_measure`.
+Mostra atraso do áudio, correlação, resolução e um MP4 de prévia corrigida.
+Correlação **<0,5**, pico ambíguo, limite da busca, tracking inválido ou metades discordantes:
+**“não deu para medir”**, sem prévia, proposta ou Aplicar. Correlação alta isolada não basta.
+Depois de assistir/ouvir e marcar **Conferi a prévia corrigida**, **Aplicar** cria uma revisão
+do ajuste (`timeline_clip_edits.audio_shift_us`, migração 0060), mantendo corte, volume e fonte.
+Negativo adianta; positivo atrasa. A correção atua dentro do clipe, **antes do corte**;
+preenche silêncio e apara à duração da fonte, sem mover a imagem nem vazar áudio para outra cena.
+
+**Desfazer sincronia** grava outra revisão com deslocamento zero, preservando corte e volume.
+**Voltar ao padrão** desfaz todos os ajustes. O histórico e os bytes aprovados não são apagados.
+Mudança de montagem/resultado entre medir e aplicar recusa a aplicação; meça de novo.
+Prévia e MP4 final usam o deslocamento; o MP4 editado o recebe pela nova montagem.
+Saídas e marcações anteriores deixam de ser atuais pelo snapshot. No pacote CapCut, as fontes
+continuam intactas: `sincronia_audio_ms` em `tempos.csv` e o LEIA-ME instruem o ajuste manual.
+Agente pode medir, mas Aplicar/Desfazer pela REST são ações humanas.
+
+Prova V06 isolada: C02 **83,333 ms atrasado**, correlação **0,8155**; prévia corrigida
+**0 ms residual / 0,8116**. C01: **0,5377**, recusado por metades **−250/+750 ms**.
+C04: recusado por **75/144 quadros inválidos**. ROI manual e limites do método acima continuam válidos.
+
+
 ## 15. Nada escondido: pedidos, galeria e agente (U06)
 
 - **Decisões no topo**, em Influencers, no projeto e na ficha: **Para conferir agora (N)**, **Em andamento (N)**,
