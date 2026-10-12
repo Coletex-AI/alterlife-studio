@@ -997,6 +997,10 @@ export const api = {
     request<EvidenciaDetalhe>("GET", `/api/laboratorio/referencias/${enc(String(idOrCode))}/evidencias`),
   getLaboratoryFicha: (idOrCode: string | number) =>
     request<FichaDramaticaView>("GET", `/api/laboratorio/referencias/${enc(String(idOrCode))}/ficha`),
+  analyzeLaboratoryLink: (idOrCode: string | number) =>
+    request<JobView>("POST", `/api/laboratorio/referencias/${enc(String(idOrCode))}/analisar`),
+  getLaboratoryLinkAnalysis: (idOrCode: string | number) =>
+    request<JobView | null>("GET", `/api/laboratorio/referencias/${enc(String(idOrCode))}/analise`),
   listLaboratoryMechanisms: () => request<MecanismoView[]>("GET", "/api/laboratorio/mecanismos"),
   getLaboratoryMechanism: (idOrName: string | number) =>
     request<MecanismoView>("GET", `/api/laboratorio/mecanismos/${enc(String(idOrName))}`),

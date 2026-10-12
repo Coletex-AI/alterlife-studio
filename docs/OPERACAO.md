@@ -1975,6 +1975,44 @@ tempo nulo aparece como "sem tempo" com o motivo gravado na cena (`motivo_tempo_
 Filtros da lista: **Sem ficha** e **Origem da ficha** (texto exato de `origem_sessao`; vazio = sem origem).
 API: `GET /api/laboratorio/referencias?origem_ficha=<texto>` e `GET /api/laboratorio/fichas/origens`.
 
+### Analisar este link no Laboratório (L20)
+
+- Selecione uma referência **sem ficha** e clique em **Analisar este link**. Abrir a tela não dispara análise.
+  O progresso usa a fila durável já existente: download → quadros/Whisper → inspeção/síntese → proposta.
+  Recarga preserva o job. Cancelar e retomar usam os controles da tarefa; uma interrupção nunca repete rede sozinha.
+- Pré-requisitos: vTower configurado/detectado, `pesquisa/lab-baixar/baixar.py` no workspace com seus proxies
+  e cookies, FFmpeg/FFprobe e Python com `faster-whisper`. Configure `[ferramentas] laboratorio_python` se necessário.
+  `tvideo_modelo` escolhe o modelo Whisper já presente; execução CPU/int8 e offline, sem baixar modelo.
+  Ferramenta, extração ou ASR com erro interrompem o job, sem ficha fictícia.
+- Download reutiliza o baixador de pesquisa, o vTower e seus cookies/proxies. Sem navegador.
+  Uma chamada por proxy, no máximo três **somente por bloqueio/IP**. Post privado/apagado ou indisponível
+  definitivamente ganha de 403/429: negativa persistida em `<dados>/lab-downloads/<hash-da-url>/download-status.json`,
+  sem nova tentativa pelo botão **ou** por Retomar. Credenciais não aparecem nos resultados.
+- Quadros: primeiro quadro de cada intervalo de **0,2 s**, em resolução original. Segundos vêm do PTS do
+  quadro selecionado, relativos ao primeiro quadro; não de `índice × 0,2`. Duração vem do FFprobe.
+  ASR considera o início da faixa de áudio relativo ao vídeo; palavras/segmentos continuam sendo estimativas do Whisper.
+- O modelo recebe todos os quadros em lotes de folhas numeradas e a transcrição. A rota **Análise de link do
+  Laboratório**, em **Agentes**, começa no Codex da assinatura existente (OMP), sem API paga ou troca silenciosa.
+  Observações/OCR exigem IDs dos quadros daquele lote. A síntese seleciona IDs existentes, não escreve cenas novas.
+  Os segundos e as citações são montados pelo código. Gênero, função dos papéis e mecanismos são `[INFERENCE]`
+  com fontes; ASR não identifica aparência nem vira texto na tela. Trecho sem comprovação fica **não confirmado**.
+  Lacunas visuais vêm delimitadas pelo intervalo medido de cada lote. Desfecho é a última batida observada,
+  mesmo quando não há resolução da relação; não implica final fechado ou consequências posteriores.
+- Ficha sempre **proposta**, sem `revisado_por`/`revisado_em`. Ficha existente desabilita o botão e devolve 409
+  no servidor; uma proposta que surgir durante a análise também é preservada. Ficha e vínculo com material
+  são salvos na mesma transação. `POST /api/laboratorio/fichas/proposta` agora é **somente inserção** (409 se já existe),
+  não um caminho para substituir revisões antigas.
+- Material e proveniência ficam em `<dados>/leituras/link-<referência>-<job>/`: `quadros.json`, quadros,
+  `transcricao.json`, folhas, leituras visuais e `analise.json`. A ficha registra modelo, arquivo e SHA-256.
+  Acesso a imagens continua contido nas evidências da referência; nenhum acesso ao banco de outra instalação.
+- REST: `POST /api/laboratorio/referencias/{id_ou_codigo}/analisar` → 202/job;
+  `GET /api/laboratorio/referencias/{id_ou_codigo}/analise` → job do link/catálogo atual ou null; progresso em `GET /api/jobs/{id}`.
+  A rota de material local permanece uma operação separada, sem salvar ficha.
+
+**Limite de qualidade:** citação válida comprova o vínculo temporal, não a veracidade semântica do modelo.
+OCR em miniaturas e ASR podem errar. Quadros de 0,2 s não provam detalhes intermediários nem cortes exatos;
+cenas são batidas evidenciadas. Compare fontes antes de aceitar qualquer proposta; nenhuma aprovação é automática.
+
 ## 14. Biblioteca de vozes (V05)
 
 **Vozes** (ao lado de Biblioteca no topo) guarda as vozes de todos os projetos. Cada cartão traz nome, gênero, idade

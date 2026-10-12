@@ -13,6 +13,11 @@ const PLANNED: Record<string, { step: string; label: string }[]> = {
     { step: "register", label: "Registrar o vídeo no projeto" },
   ],
   analyze: [],
+  laboratory_link_analysis: [
+    { step: "lab_download", label: "Baixar pelo vTower + proxy" },
+    { step: "lab_material", label: "Quadros 0,2 s e Whisper local" },
+    { step: "lab_proposal", label: "Inspecionar evidências e salvar proposta" },
+  ],
   render_final: [
     { step: "prepare", label: "Conferir a marcação de final e congelar os insumos" },
     { step: "render", label: "Montar o MP4 final (720p, FFmpeg)" },
@@ -43,6 +48,7 @@ const ANALYSIS: { step: string; label: string }[] = [
 export const KIND_LABELS: Record<string, string> = {
   import_url: "Baixar o link e analisar",
   analyze: "Análise do vídeo",
+  laboratory_link_analysis: "Análise do link do Laboratório",
   render_preview: "Prévia da montagem",
   render_final: "MP4 final (720p)",
   render_edicao: "MP4 editado (TikTok)",
@@ -214,7 +220,9 @@ export function JobProgress({ jobId, initial, onSettled, onOpenProject, compact 
       {job.status === "failed" && (
         <Callout tone="error" title="A tarefa falhou." role="alert">
           <p>{job.error_detail}</p>
-          <p className="small">O que já estava pronto foi guardado: ao retomar, só o que falta roda de novo.</p>
+          <p className="small">{job.error_code === "laboratory_link_unavailable"
+            ? "Post apagado, privado ou indisponível definitivamente: não tentar novamente."
+            : "O que já estava pronto foi guardado: ao retomar, só o que falta roda de novo."}</p>
         </Callout>
       )}
       {job.status === "interrupted" && job.needs_confirmation && (
@@ -229,7 +237,7 @@ export function JobProgress({ jobId, initial, onSettled, onOpenProject, compact 
             Cancelar
           </Button>
         )}
-        {(job.status === "failed" || job.status === "cancelled" || job.status === "interrupted") && (
+        {job.error_code !== "laboratory_link_unavailable" && (job.status === "failed" || job.status === "cancelled" || job.status === "interrupted") && (
           <Button size="sm" icon={Play} disabled={busy} onClick={() => void act("retry")}>
             Retomar
           </Button>
