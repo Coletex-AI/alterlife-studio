@@ -2,18 +2,23 @@
 
 ## T65 — Corpo compatível no Novo vídeo, entrega isolada — 12/10/2026
 
-- Base `8141ecf`, ramo `codex/t65-corpo-compativel`, worktree `worktrees/t65-corpo-compativel-2`.
+- Implementação `163f09a`; main `f7d3209` (interface v62/conversa global) mesclada no ramo por `6a89d7a`.
+  Ramo `codex/t65-corpo-compativel`, worktree `worktrees/t65-corpo-compativel-2`; não integrado/aplicado.
 - Corpo por revisão/hash/trecho, cache absoluto reutilizável entre influencers; referência aprovada e
   congelada no pedido. RT-DETR/ViTPose locais Apache-2.0, extra `body` com PyTorch CPU; sem downloads implícitos.
 - Novo vídeo/galeria: etiquetas, cobertura, filtro Só compatíveis e nota no orçamento. Aviso não bloqueia.
 - Conferência: intervalos de 2 s consecutivos abaixo de 0,85; ausência de medida não vira zero nem falha de geração.
-- Cópias reais: escadaria fonte 0,59, resultado 0,65 com avisos 0–1 s / 12–13 s; caminhonete fonte 0,99,
-  resultado 1,03 sem aviso. Desktop headless/mudo, temas escuro/claro, API real, porta própria 8865.
-- Nenhuma migração; 0062/0063 não usadas. Influencers/ficha, `PersonSwaps.tsx` e `App.tsx` intocados.
-- Backend afetado: **82 passaram / 1 opcional ignorado**; T65 final **12/12**. Frontend completo **672/672**
-  em **78 arquivos**; Novo vídeo **21/21**. Typecheck/build/lint e lock CPU conferidos.
+- Continuação v62 em cópia do kit T65 anterior, sem reler banco/mídias reais nem repetir inferência:
+  escadaria fonte 0,59, resultado 0,65 com avisos 0–1 s / 12–13 s; caminhonete fonte 0,99,
+  resultado 1,03 sem aviso. Chromium headless/mudo, temas escuro/claro, build/API reais, porta própria 8866 encerrada.
+- T65 não exige migração; 0062 da A01 preservada, **0063 livre**. Sem edição própria em Influencers/ficha,
+  `PersonSwaps.tsx` ou `App.tsx`; alterações da main incorporadas pelo merge.
+- Backend da área **88 passaram / 1 opcional ignorado**; frontend completo **702/702 em 81 arquivos**.
+  Typecheck/build, ruff (`--select F`) e lock CPU aprovados. Cópia v61→v62, **0 jobs/envios/reservas**,
+  2 pedidos históricos e 5 caches intactos. Notas/filtro/orçamento/conferência exercitados nos 2 temas.
   Evidências e relatório em `entrega-claude/frentes/codex-dev4/resultados/T65/`.
-- Sem banco real, portas reais, gasto, nova geração de provedor, merge ou push. Não integrado nem aplicado.
+- Sem banco real, portas 8742/8799, gasto, nova geração de provedor, merge na main ou push.
+
 ## UX-S8 — Biblioteca: busca e itens existentes primeiro, entrega isolada — 12/10/2026
 
 - Ramo `claude/ux-s8-biblioteca`, worktree `worktrees/ux-s8-biblioteca`. Trabalho `0fbb6c8`
