@@ -204,8 +204,11 @@
     return [chip, ...chip.querySelectorAll("*")].some((el) => /url\(/.test(getComputedStyle(el).backgroundImage || ""));
   };
   /** Pronto para seguir: miniatura carregada, ou chip de VÍDEO sem indicador de progresso (o id é conferido à parte). */
+  // T48: o vídeo só vale com o id do arquivo já legível no chip (11/10 21:56: aceito cedo demais, a conferência seguinte
+  // achou o anexo "ilegível").
+  const idDoChip = (chip) => { const img = chip.querySelector("img, video"); return idDoArquivo(img && (img.currentSrc || img.src || img.poster)); };
   const anexoPronto = (chip) => anexoCarregado(chip) ||
-    (chip.matches(S.videoChip) && !chip.querySelector("[role='progressbar'], mat-progress-bar, mat-progress-spinner"));
+    (chip.matches(S.videoChip) && !!idDoChip(chip) && !chip.querySelector("[role='progressbar'], mat-progress-bar, mat-progress-spinner"));
   /** Para o Monitor: o começo do HTML do chip, quando ele não é reconhecido como carregado. */
   const resumoChip = (chip) => (chip?.outerHTML || "").replace(/\s+/g, " ").slice(0, 400);
   /**

@@ -10,7 +10,7 @@ const captureSource = worker.slice(worker.indexOf('function armarCapturaDeArquiv
 const realSettings = fs.readFileSync(path.join(__dirname, 'flow-settings-real-fragment.html'), 'utf8');
 function surface({ sourceBytes = Buffer.from('video'), referenceBytes = Buffer.from('image'), refuse = false,
   mutatePrompt = false, consent = 'preferred', rightsOn = ['video', 'image'], acceptGeneration = true,
-  durations = [3, 8, 10], modelSelector = true, keepMenus = false, realMenu = false, videoThumbNaoCarrega = false, innerTextNewline = false,
+  durations = [3, 8, 10], modelSelector = true, keepMenus = false, realMenu = false, videoThumbNaoCarrega = false, innerTextNewline = false, videoSrcAtraso = 0,
   sourceDuration = 10, initialSettings = {}, toggleState = 'checked', closeFallback = false, closeVia = 'trigger',
   // T44: como o Flow real (prints de 11/10/2026): a subida vira uma linha do seletor, girando, com “Incluir no
   // comando” desligado até terminar; o vídeo aparece sem a extensão. `library`: mídias já no projeto do Flow.
@@ -57,7 +57,9 @@ function surface({ sourceBytes = Buffer.from('video'), referenceBytes = Buffer.f
     const el = element(record), control = w.document.createElement('button');
     control.className = 'chip-container'; control.setAttribute('aria-label', 'Elemento');
     const img = w.document.createElement(record.midias[0].tag);
-    img.src = record.midias[0].src.replace(/[^/]+$/, id);
+    // T48: no Flow real o id do vídeo pode chegar ao chip depois que ele aparece.
+    const src = record.midias[0].src.replace(/[^/]+$/, id);
+    if (videoSrcAtraso && type === 'video') setTimeout(() => { img.src = src; }, videoSrcAtraso); else img.src = src;
     img.alt = type === 'video' ? 'Imagem do elemento de vídeo' : 'Imagem do elemento';
     // T45: no Flow real o chip de vídeo traz a <img> com o id, mas a miniatura não carrega (naturalWidth 0).
     if (!(videoThumbNaoCarrega && type === 'video')) loaded(img);

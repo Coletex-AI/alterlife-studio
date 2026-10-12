@@ -294,3 +294,13 @@ test('T46: caixa vazia com quebra de linha invisível (Edge real, 11/10 21:33) c
     assert.equal(s.generated.length, 1); assert.equal(s.generated[0].text, TEXT);
   } finally { s.dom.window.close(); }
 });
+
+test('T48: chip de vídeo cujo id chega depois (Flow real, 11/10 21:56) espera o id e envia', async () => {
+  const s = surface({ videoThumbNaoCarrega: true, innerTextNewline: true, videoSrcAtraso: 1500 });
+  try {
+    const prepared = await s.message(packet());
+    assert.equal(prepared.ok, true, prepared.error);
+    assert.equal((await s.message(send(prepared))).ok, true);
+    assert.equal(s.generated.length, 1);
+  } finally { s.dom.window.close(); }
+});
