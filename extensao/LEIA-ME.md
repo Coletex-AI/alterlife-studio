@@ -3,7 +3,7 @@
 | Pasta | O que é |
 | --- | --- |
 | [`original/ELTON-FLOW-v1.5.3/`](original/ELTON-FLOW-v1.5.3/) | Cópia **intacta** da ELTON FLOW 1.5.3, de [Elton Machado](https://www.youtube.com/@eltonmachadoIA), como veio no pacote do usuário (`integracao-flow-1.5.3-para-claude.zip`). Os SHA-256 de cada arquivo estão em [`original/ELTON-FLOW-v1.5.3.sha256`](original/ELTON-FLOW-v1.5.3.sha256) e o `.gitattributes` guarda os bytes como estão. Não é a pasta "v2" do usuário (aquela é a versão 1.3.4). |
-| [`alterlife-flow/`](alterlife-flow/) | **AlterLife Flow 1.5.3-alterlife.37**: fila, recarga sozinha quando livre (F2-42), inspeção passiva, edição Omni na caixa normal, leitura automática de configurações/modelos sem selecionar opções nem enviar e **Gemini Imagens** (X01: fichas pelo gemini.google.com, uma imagem por vez). |
+| [`alterlife-flow/`](alterlife-flow/) | **AlterLife Flow 1.5.3-alterlife.38**: fila, recarga sozinha quando livre (F2-42), inspeção passiva, edição Omni, leitura de configurações do Flow sem enviar e **Gemini Imagens** (X01 Correção 1: Imagens/Flash/Máx./Proporção, anexo por +, Monitor por passo e papéis por vínculo). |
 | [`dramatika-tiktok/`](dramatika-tiktok/) | **Assistente TikTok Studio 0.1.1**: extensão MV3 separada, para **Chrome e Edge**, para inspecionar e preencher o envio. Coletex faz o clique final. Não altera nem substitui a AlterLife Flow. |
 
 ## Recarregar automaticamente a AlterLife Flow — F2-42
@@ -139,6 +139,26 @@ sem input, a confirmação do arquivo escolhido é humana, não inferida dos MB 
   - o vínculo, o batimento e a inspeção funcionam.
 - **Não conferido:** o Flow real.
 
+
+### .38 — Gemini Imagens: Correção 1
+
+- Usa as telas g1–g3 de Coletex: **+ → Criar imagem**, modelo (3.5 Flash Lite / 3.8 Flash / 3.1 Pro) e
+  nível **Mín./Médio/Máx.**, botão **Proporção**. Padrão da ficha: **3.8 Flash + Máx.**.
+- A referência entra por **+ → Enviar arquivos**, sem abrir o seletor do sistema; colar e soltar são reservas.
+  A extensão confere anexo, prompt e seleções antes do clique único. Não clica em estilo pronto.
+- Cada passo e erro aparece no **Monitor**, com horário. A trilha fica também no Estúdio, por pedido/tentativa.
+  Resultado registra modelo, nível, proporção, conta, SHA-256 e tempo.
+- Página **Flow**: escolha por vínculo **Flow (vídeos)**, **Gemini (imagens)** ou **os dois**, e edite o nome.
+  O navegador é informado no vínculo/batimento. Edge e Chrome podem atender filas diferentes ao mesmo tempo;
+  cada fila continua um por vez. O topo e a página Flow descrevem navegador, papel, contas e atividade.
+- Gemini usa `/u/N/app` e não depende de uma aba do Flow. O pacote MV3 é o mesmo para Edge e Chrome.
+- Instalar no Chrome:
+  1. Abra `chrome://extensions`, ligue **Modo do desenvolvedor** e clique em **Carregar sem compactação**;
+     selecione `extensao/alterlife-flow` do checkout integrado.
+  2. Abra o painel pelo ícone, clique em **Conectar ao Estúdio**, confira/autorize o código na página **Flow**
+     e escolha o papel desse vínculo. Não copie o token do Edge: cada navegador deve ter seu próprio vínculo.
+- Testado headless em DOM simulado e com Estúdio/dados temporários. **Sem prova no Gemini logado**, conta real
+  ou créditos; não autoriza geração enquanto a pausa de Coletex estiver vigente.
 
 ### .37 — Gemini Imagens (X01)
 

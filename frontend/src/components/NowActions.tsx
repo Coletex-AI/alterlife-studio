@@ -47,7 +47,7 @@ export function nowCards(snapshot: NowSnapshot, projects: ProjectSummary[], publ
     reason: "Você só deve autorizar se pediu a conexão e vê o mesmo código na extensão.", action: "Autorizar", to: flowTo,
     target: flowTarget("Autorizar esta extensão", request.check_code),
   });
-  if (snapshot.bridge && !snapshot.bridge.links.some(link => link.online) && !snapshot.bridge.requests.length) cards.push({
+  if (snapshot.bridge && !snapshot.bridge.links.some(link => link.online && link.role !== "gemini") && !snapshot.bridge.requests.length) cards.push({
     id: "connection", title: "Flow desconectado", reason: "Você precisa conectar a extensão para acompanhar os vídeos no Estúdio.",
     action: "Como conectar", to: flowTo, target: flowTarget("Vincular por código"),
     steps: ["Abra a extensão AlterLife Flow no navegador.", "Clique em Conectar ao Estúdio.", "Confira o código e autorize no Estúdio."],

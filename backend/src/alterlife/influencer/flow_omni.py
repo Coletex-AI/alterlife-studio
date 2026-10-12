@@ -11,6 +11,7 @@ import cv2
 
 from ..domain.errors import DomainError, InvalidOperation, NotFound
 from ..media.probe import probe_media
+from ..production import bridge
 from ..production.asset_queue import _holder, media_identity
 from ..production.flow import MAX_RESULT_BYTES
 from ..storage.database import dumps, utc_now
@@ -191,6 +192,9 @@ def advance(db, store, settings, request_id):
 
 def next_action(db, store, link_id):
     with db.transaction() as conn:
+        refusal = bridge.role_refusal(conn, link_id, "flow")
+        if refusal is not None:
+            return {"action": "wait", "reason": refusal}
         holder = conn.execute(
             "SELECT * FROM influencer_swaps WHERE engine='flow_omni' AND state='sent' AND flow_link_id IS NOT NULL ORDER BY created_at,id LIMIT 1"
         ).fetchone()

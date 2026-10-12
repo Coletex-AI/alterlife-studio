@@ -169,6 +169,7 @@ from ..domain.flow_queue import (
     EventAnswer,
     Heartbeat,
     ItemAction,
+    LinkRoleUpdate,
     NextAction,
     PairAsk,
     PairCollect,
@@ -2965,6 +2966,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )  # fmt: skip
     def bridge_revoke(link_id: str) -> Response:
         bridge.revoke(db, link_id)
+        return Response(status_code=204)
+
+    @app.put(
+        "/api/flow-ponte/vinculos/{link_id}/papel", tags=["fila do flow"], status_code=204,
+        operation_id="bridge_link_role", responses=ERRORS,
+        summary="Papel do navegador: Flow (vídeos), Gemini (imagens) ou os dois; e o nome amigável",
+    )  # fmt: skip
+    def bridge_link_role(link_id: str, body: LinkRoleUpdate) -> Response:
+        bridge.set_role(db, link_id, body)
         return Response(status_code=204)
 
     @app.post(

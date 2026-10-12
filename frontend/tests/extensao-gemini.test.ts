@@ -47,8 +47,8 @@ class FakeDragEvent extends Event {
 const GERADA = "https://lh3.googleusercontent.com/gg/AbC123=s1024-rj";
 const ENVIAR = "button[aria-label='Enviar mensagem']";
 
-/** Gemini simulado: colar arquivo mostra o anexo, colar texto escreve, o clique no enviar responde. */
-function gemini(resposta: "imagem" | "limite" | "texto", { aceitaAnexo = true } = {}) {
+/** Telas g1–g3: menus +, modelo/nível e Proporção; upload pela entrada de arquivo, sem estilo pronto. */
+function gemini(resposta: "imagem" | "limite" | "texto", { aceitaAnexo = true, menuUpload = true, selecionaNivel = true, proporcaoNoBotao = true } = {}) {
   document.body.innerHTML = `
     <chat-window><model-response><img src="https://lh3.googleusercontent.com/gg/antiga=s1024"></model-response></chat-window>
     <input-area-v2><div class="text-input-field">
@@ -56,16 +56,65 @@ function gemini(resposta: "imagem" | "limite" | "texto", { aceitaAnexo = true } 
       <div class="previews"></div>
       <button aria-label="Enviar mensagem" aria-disabled="true"><mat-icon fonticon="send"></mat-icon></button>
     </div></input-area-v2>
-    <button data-test-id="bard-mode-menu-button">Rápido</button>`;
+    <button aria-label="Envio e ferramentas"><mat-icon fonticon="plus"></mat-icon></button>
+    <button data-test-id="bard-mode-menu-button">Flash</button>
+    <button id="proporcao">Proporção</button><button id="estilo">Cinematográfico</button>`;
   const ed = document.querySelector<HTMLElement>(".ql-editor")!;
   const enviar = document.querySelector<HTMLButtonElement>(ENVIAR)!;
-  const s = { cliques: 0, anexos: 0, enviado: "" };
+  const s = { cliques: 0, anexos: 0, enviado: "", modelo: "3.5 Flash Lite", nivel: "Mín.", proporcao: "1:1", estilos: 0, uploads: 0 };
+  const preview = () => {
+    if (!aceitaAnexo) return;
+    s.anexos++;
+    document.querySelector(".previews")!.innerHTML += `<uploader-file-preview><img src="blob:https://gemini.google.com/x${s.anexos}"></uploader-file-preview>`;
+  };
+  const fechar = () => document.querySelectorAll(".menu, .cdk-overlay-backdrop").forEach((el) => el.remove());
+  function menu(opcoes: string[], clicar: (texto: string) => void, marcados: string[] = []) {
+    fechar();
+    const overlay = document.createElement("div");
+    overlay.className = "menu";
+    for (const texto of opcoes) {
+      const b = document.createElement("button");
+      b.setAttribute("role", "menuitemradio");
+      b.setAttribute("aria-checked", String(marcados.includes(texto)));
+      b.textContent = texto;
+      b.onclick = () => { clicar(texto); fechar(); };
+      overlay.appendChild(b);
+    }
+    const fundo = document.createElement("div");
+    fundo.className = "cdk-overlay-backdrop";
+    fundo.onclick = fechar;
+    document.body.append(overlay, fundo);
+  }
+  document.querySelector<HTMLButtonElement>("#estilo")!.onclick = () => s.estilos++;
+  document.querySelector<HTMLButtonElement>("[aria-label='Envio e ferramentas']")!.onclick = () => {
+    menu(["Criar imagem", ...(menuUpload ? ["Enviar arquivos"] : []), "Criar vídeo"], (t) => {
+      if (t === "Criar imagem") ed.setAttribute("data-placeholder", "Descreva sua imagem");
+      if (t === "Enviar arquivos") {
+        s.uploads++;
+        const input = document.createElement("input");
+        input.type = "file";
+        // FakeDataTransfer fornece files como array; o DOM real usa FileList.
+        Object.defineProperty(input, "files", { writable: true, value: [] });
+        input.onchange = preview;
+        document.body.appendChild(input);
+        input.click();
+      }
+    });
+  };
+  document.querySelector<HTMLButtonElement>("[data-test-id='bard-mode-menu-button']")!.onclick = () =>
+    menu(["3.5 Flash Lite", "3.8 Flash", "3.1 Pro", "Mín.", "Médio", "Máx."], (t) => {
+      if (t.startsWith("3.")) s.modelo = t;
+      else if (selecionaNivel) s.nivel = t;
+    }, [s.modelo, s.nivel]);
+  document.querySelector<HTMLButtonElement>("#proporcao")!.onclick = () =>
+    menu(["1:1", "9:16", "3:4", "4:3", "16:9"], (t) => {
+      s.proporcao = t;
+      if (proporcaoNoBotao) document.querySelector("#proporcao")!.textContent = `Proporção ${t}`;
+    }, [s.proporcao]);
   ed.addEventListener("paste", (e) => {
     const dt = (e as unknown as FakeClipboardEvent).clipboardData; // o evento é o substituto instalado no beforeEach
     if (dt.files.length) {
-      if (!aceitaAnexo) return;
-      s.anexos++;
-      document.querySelector(".previews")!.innerHTML += `<uploader-file-preview><img src="blob:https://gemini.google.com/x${s.anexos}"></uploader-file-preview>`;
+      preview();
     } else ed.textContent = dt.getData("text/plain");
     enviar.setAttribute("aria-disabled", ed.textContent ? "false" : "true");
   });
@@ -106,7 +155,7 @@ function carregar() {
 }
 
 const REF = { name: "referencia.png", mime: "image/png", sha256: "a".repeat(64), data_base64: btoa("PNGDATA") };
-const PEDIDO = { type: "AL_GEMINI_GERAR", prompt: "Gere uma imagem   da lontra", refs: [REF], sem_imagem_ms: 300, anexo_ms: 1000 };
+const PEDIDO = { type: "AL_GEMINI_GERAR", prompt: "Gere uma imagem   da lontra", refs: [REF], modelo: "3.8 Flash", nivel: "Máx.", proporcao: "9:16", sem_imagem_ms: 300, anexo_ms: 1000 };
 
 describe("gemini.js no Gemini simulado", { timeout: 20000 }, () => {
   const original = { DataTransfer: G.DataTransfer, ClipboardEvent: G.ClipboardEvent, DragEvent: G.DragEvent };
@@ -125,11 +174,34 @@ describe("gemini.js no Gemini simulado", { timeout: 20000 }, () => {
     Element.prototype.getClientRects = rects.c;
   });
 
-  it("anexa a referência, cola o prompt, envia uma vez e devolve só a imagem NOVA com conta e modo", async () => {
+  it("seleciona Imagens/Flash/Máx./9:16, anexa pelo + e envia uma vez sem tocar em estilo", async () => {
     const s = gemini("imagem");
     const r = await carregar()(PEDIDO);
-    expect(r).toMatchObject({ ok: true, src: GERADA, conta: 2, modo: "Rápido", anexo: "colou" });
-    expect(s).toMatchObject({ cliques: 1, anexos: 1, enviado: "Gere uma imagem   da lontra" });
+    expect(r).toMatchObject({ ok: true, src: GERADA, conta: 2, modo: "3.8 Flash", nivel_lido: "Máx.", proporcao_lida: "9:16", anexo: "+ › Enviar arquivos" });
+    expect(s).toMatchObject({ cliques: 1, anexos: 1, uploads: 1, enviado: "Gere uma imagem   da lontra", modelo: "3.8 Flash", nivel: "Máx.", proporcao: "9:16", estilos: 0 });
+  });
+
+  it("confirma a proporção no menu quando o botão continua escrito só Proporção", async () => {
+    const s = gemini("imagem", { proporcaoNoBotao: false });
+    const r = await carregar()({ ...PEDIDO, modelo: "3.1 Pro", nivel: "Médio", proporcao: "16:9" });
+    expect(r).toMatchObject({ ok: true, modo: "3.1 Pro", nivel_lido: "Médio", proporcao_lida: "16:9" });
+    expect(s).toMatchObject({ cliques: 1, proporcao: "16:9", estilos: 0 });
+  });
+
+  it("não envia se o nível clicado não permanece selecionado; devolve o erro com horário", async () => {
+    const s = gemini("imagem", { selecionaNivel: false });
+    const r = await carregar()(PEDIDO);
+    expect(r).toMatchObject({ ok: false, etapa: "seletor" });
+    expect(s).toMatchObject({ cliques: 0, anexos: 0 });
+    const passos = r.passos as { t: string; ok: boolean; passo: string }[];
+    expect(passos.at(-1)).toMatchObject({ ok: false, passo: "falhou: seletor" });
+    expect(Number.isFinite(Date.parse(passos.at(-1)!.t))).toBe(true);
+  });
+
+  it("usa colar apenas como reserva quando Enviar arquivos não aparece", async () => {
+    const s = gemini("imagem", { menuUpload: false });
+    expect(await carregar()(PEDIDO)).toMatchObject({ ok: true, anexo: "colou" });
+    expect(s).toMatchObject({ cliques: 1, anexos: 1, uploads: 0 });
   });
 
   it("limite de geração: avisa o limite (sem imagem) para o painel trocar de conta", async () => {
@@ -163,7 +235,7 @@ describe("gemini.js no Gemini simulado", { timeout: 20000 }, () => {
   it("inspeção só lê: campo, botão de enviar, modo e imagens das respostas, sem cliques", async () => {
     const s = gemini("imagem");
     const r = await carregar()({ type: "AL_GEMINI_INSPECT" });
-    expect(r.relatorio).toMatchObject({ conta: 2, modo: "Rápido", respostas: 1, imagens_geradas: 1, sinal_de_limite: false });
+    expect(r.relatorio).toMatchObject({ conta: 2, modo: "Flash", respostas: 1, imagens_geradas: 1, sinal_de_limite: false });
     expect(r.relatorio!.botao_enviar.icone).toBe("send");
     expect(s.cliques).toBe(0);
   });

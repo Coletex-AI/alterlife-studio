@@ -70,6 +70,7 @@ import type {
   FlowExportMode,
   AudioPolicy,
   BridgeStatus,
+  LinkRole,
   PairingCode,
   PlaywrightStatus,
   PreflightItem,
@@ -838,6 +839,8 @@ export const api = {
     request<AssetRunView>("POST", `/api/filas-pacote/${enc(runId)}/itens/${enc(itemId)}/acao`, data),
   bridgePairingCode: () => request<PairingCode>("POST", "/api/flow-ponte/codigo"),
   bridgeRevoke: (linkId: string) => request<void>("DELETE", `/api/flow-ponte/vinculos/${enc(linkId)}`),
+  bridgeSetRole: (linkId: string, role: LinkRole, label?: string) =>
+    request<void>("PUT", `/api/flow-ponte/vinculos/${enc(linkId)}/papel`, { role, ...(label ? { label } : {}) }),
   bridgeApprove: (requestId: string) => request<unknown>("POST", `/api/flow-ponte/pedidos/${enc(requestId)}/autorizar`),
   bridgeDeny: (requestId: string) => request<void>("POST", `/api/flow-ponte/pedidos/${enc(requestId)}/recusar`),
   queuePreflight: (projectId: string, blockIds: string[]) =>

@@ -70,6 +70,9 @@ class FlowAccount(BaseModel):
     email_mascarado: str | None = Field(default=None, max_length=200, pattern=r"^.\*\*\*@[^@\s]+$")
 
 
+LinkRole = Literal["flow", "gemini", "both"]
+LINK_ROLE_LABELS: dict[str, str] = {"flow": "Flow (vídeos)", "gemini": "Gemini (imagens)", "both": "os dois"}
+
 
 class BridgeLinkView(BaseModel):
     id: str
@@ -84,6 +87,20 @@ class BridgeLinkView(BaseModel):
     )
     conta_flow: FlowAccount | None = None
     extension_version: str | None
+    role: LinkRole = Field(
+        default="both", description="Que fila este navegador atende: Flow (vídeos), Gemini (imagens) ou as duas."
+    )
+    browser: str | None = Field(default=None, description="Navegador informado pela extensão (Edge, Chrome).")
+    conta_gemini: int | None = Field(default=None, description="Conta do Gemini do último pedido deste vínculo.")
+    activity: str | None = Field(
+        default=None, description="O que este vínculo está fazendo agora (envio do Flow ou imagem do Gemini)."
+    )
+
+
+class LinkRoleUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    role: LinkRole
+    label: str | None = Field(default=None, min_length=1, max_length=80, description="Nome amigável do navegador.")
 
 
 class BridgeRequestView(BaseModel):
@@ -163,6 +180,7 @@ class Heartbeat(BaseModel):
     conta_flow: FlowAccount | None = None
     direitos_imagem: bool = False
     extension_version: str = Field(max_length=40)
+    navegador: str | None = Field(default=None, max_length=40, description="Edge, Chrome… (lido pela extensão).")
     at_token: str | None = Field(default=None, max_length=4096)  # CSRF token do Flow, capturado pela extensão
 
 

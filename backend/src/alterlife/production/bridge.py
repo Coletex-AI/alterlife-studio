@@ -28,12 +28,14 @@ from datetime import UTC, datetime, timedelta
 
 from ..domain.errors import NotFound, Unauthorized
 from ..domain.flow_queue import (
+    LINK_ROLE_LABELS,
     ONLINE_SECONDS,
     PAIRING_MINUTES,
     BridgeLinkView,
     BridgeRequestView,
     BridgeStatus,
     Heartbeat,
+    LinkRoleUpdate,
     PairCollected,
     PairingCode,
     PairPending,
@@ -270,6 +272,8 @@ def heartbeat(db: Database, link_id: str, data: Heartbeat) -> None:
             "UPDATE bridge_links SET last_seen_at = ?, status_json = ? WHERE id = ?",
             (utc_now(), dumps(data.model_dump(mode="json", exclude={"at_token"})), link_id),
         )
+        if role_refusal(conn, link_id, "flow") is not None:
+            return  # batimento do navegador Gemini não altera a espera humana do Flow
         # Espera ortogonal ao status: preserva a vez/tentativa e nunca desfaz pausa da pessoa.
         runs = conn.execute(
             "SELECT r.* FROM asset_runs r WHERE r.status IN ('turn', 'running') AND "
@@ -293,6 +297,65 @@ def touch(db: Database, link_id: str) -> None:
         conn.execute("UPDATE bridge_links SET last_seen_at = ? WHERE id = ?", (utc_now(), link_id))
 
 
+def role_refusal(conn: sqlite3.Connection, link_id: str, queue: str) -> str | None:
+    """Papel do vínculo (página Flow): só a fila do papel entrega trabalho. None = pode receber desta fila."""
+    row = conn.execute("SELECT role FROM bridge_links WHERE id = ?", (link_id,)).fetchone()
+    if row is None or row["role"] in (queue, "both"):
+        return None
+    return f"esperando: este navegador não está marcado para {LINK_ROLE_LABELS[queue]}"
+
+
+def set_role(db: Database, link_id: str, data: LinkRoleUpdate) -> None:
+    with db.transaction() as conn:
+        done = conn.execute(
+            "UPDATE bridge_links SET role = ?, label = COALESCE(?, label) WHERE id = ? AND revoked_at IS NULL",
+            (data.role, data.label, link_id),
+        ).rowcount
+    if not done:
+        raise NotFound("Vínculo não encontrado.", link_id=link_id)
+
+
+_FLOW_STEP = {
+    "claimed": "preparando o envio", "checking": "preparando o envio", "attaching": "anexando as referências",
+    "ready_to_send": "pronto para enviar", "sending": "enviando", "sent": "esperando o Flow gerar",
+    "generating": "esperando o Flow gerar", "retrieving": "baixando o resultado", "importing": "baixando o resultado",
+}  # fmt: skip
+_FLOW_QUERIES = (
+    "SELECT state FROM asset_attempts WHERE link_id = ? AND state IN (?, ?, ?, ?, ?, ?, ?, ?, ?) "
+    "ORDER BY updated_at DESC LIMIT 1",
+    "SELECT state FROM flow_attempts WHERE link_id = ? AND state IN (?, ?, ?, ?, ?, ?, ?, ?, ?) "
+    "ORDER BY updated_at DESC LIMIT 1",
+)
+
+
+def _activity(conn: sqlite3.Connection, link_id: str) -> str | None:
+    """O que este vínculo faz agora, lido das filas (Flow: pacotes, cenas, Trocar a pessoa; Gemini: imagens)."""
+    doing = []
+    for query in _FLOW_QUERIES:
+        row = conn.execute(query, (link_id, *_FLOW_STEP)).fetchone()
+        if row is not None:
+            doing.append(f"Flow: {_FLOW_STEP[row['state']]}")
+    if conn.execute(
+        "SELECT 1 FROM influencer_swaps WHERE engine = 'flow_omni' AND state = 'sent' AND flow_link_id = ?", (link_id,)
+    ).fetchone():
+        doing.append("Flow: Trocar a pessoa")
+    image = conn.execute(
+        "SELECT r.view, r.account, s.name FROM gemini_web_requests r JOIN gemini_web_sheets s ON s.id = r.sheet_id "
+        "WHERE r.state = 'sending' AND r.link_id = ?", (link_id,),
+    ).fetchone()  # fmt: skip
+    if image is not None:
+        doing.append(f"Gemini: gerando {image['view']} de {image['name']}")
+    return " · ".join(doing) or None
+
+
+def _gemini_account(conn: sqlite3.Connection, link_id: str) -> int | None:
+    row = conn.execute(
+        "SELECT account FROM gemini_web_requests WHERE link_id = ? AND account IS NOT NULL "
+        "ORDER BY COALESCE(started_at, finished_at) DESC LIMIT 1", (link_id,),
+    ).fetchone()
+    return row["account"] if row else None
+
+
 def status(db: Database, *, now: datetime | None = None) -> BridgeStatus:
     moment = now or datetime.now(UTC)
     with db.read() as conn:
@@ -302,27 +365,29 @@ def status(db: Database, *, now: datetime | None = None) -> BridgeStatus:
         pending = conn.execute(
             "SELECT * FROM bridge_requests WHERE approved_at IS NULL AND denied_at IS NULL ORDER BY created_at DESC"
         ).fetchall()
-    links = []
-    for row in rows:
-        if not is_extension_origin(row["origin"]):
-            continue  # o worker CDP interno não é uma extensão: tem o seu próprio status
-        seen = row["last_seen_at"]
-        online = seen is not None and (moment - _parse(seen)).total_seconds() <= ONLINE_SECONDS
-        state = json.loads(row["status_json"] or "{}")
-        links.append(
-            BridgeLinkView(
-                id=row["id"], label=row["label"], origin=row["origin"], created_at=row["created_at"],
-                last_seen_at=seen, online=online, flow_open=state.get("flow_open") if seen else None,
-                flow_project=state.get("flow_project") if seen and state.get("flow_open") else None,
-                conta_flow=state.get("conta_flow"),
-                extension_version=state.get("extension_version"),
-            )
-        )  # fmt: skip
+        links = []
+        for row in rows:
+            if not is_extension_origin(row["origin"]):
+                continue  # o worker CDP interno não é uma extensão: tem o seu próprio status
+            seen = row["last_seen_at"]
+            online = seen is not None and (moment - _parse(seen)).total_seconds() <= ONLINE_SECONDS
+            state = json.loads(row["status_json"] or "{}")
+            links.append(
+                BridgeLinkView(
+                    id=row["id"], label=row["label"], origin=row["origin"], created_at=row["created_at"],
+                    last_seen_at=seen, online=online, flow_open=state.get("flow_open") if seen else None,
+                    flow_project=state.get("flow_project") if seen and state.get("flow_open") else None,
+                    conta_flow=state.get("conta_flow"),
+                    extension_version=state.get("extension_version"),
+                    role=row["role"], browser=state.get("navegador"), activity=_activity(conn, row["id"]),
+                    conta_gemini=_gemini_account(conn, row["id"]),
+                )
+            )  # fmt: skip
     requests = [_request_view(r) for r in pending if _parse(r["expires_at"]) >= moment]
     available = any(link.online for link in links)
     return BridgeStatus(
         links=links, requests=requests, available=available,
-        flow_open=any(link.online and link.flow_open for link in links),
+        flow_open=any(link.online and link.flow_open and link.role in ("flow", "both") for link in links),
     )  # fmt: skip
 
 

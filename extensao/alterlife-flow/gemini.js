@@ -1,15 +1,18 @@
 /**
  * AlterLife · Gemini Imagens (X01): content script de gemini.google.com.
  *
- * Um pedido por vez, mandado pelo painel: conversa nova já aberta pelo painel → anexa a(s) referência(s) → cola o
- * prompt → confere o texto → envio com entrada confiável (faixa de depuração, como no Flow) → espera a imagem NOVA
- * (fora da linha de base), o aviso de limite ou a resposta sem imagem → devolve o endereço/bytes da imagem.
+ * Um pedido por vez, mandado pelo painel: conversa nova já aberta pelo painel → modo Imagens (menu “+” › Criar
+ * imagem) → modelo e nível no seletor (3.5 Flash Lite / 3.8 Flash / 3.1 Pro; Mín./Médio/Máx.) → botão “Proporção” →
+ * anexa a referência pelo menu “+” › Enviar arquivos (reserva: colar, depois soltar) → cola o prompt → confere o texto
+ * → envio com entrada confiável (faixa de depuração, como no Flow) → espera a imagem NOVA (fora da linha de base), o
+ * aviso de limite ou a resposta sem imagem → devolve o endereço/bytes da imagem, o que leu na tela e cada passo com
+ * horário (o painel mostra ao vivo e o estúdio guarda).
  *
- * Seletores conferidos na leitura headless (sem login) de 11/10/2026: campo `rich-textarea .ql-editor[role=textbox]`,
- * botão “Envio e ferramentas” (ícone plus) e seletor de modo `[data-test-id=bard-mode-menu-button]`. O botão de
- * enviar, a imagem gerada e o aviso de limite só aparecem logado: seguem o desenho público do Gemini web (single-image /
- * generated-image dentro de model-response; ícone send/arrow_upward) e ficam a confirmar pela inspeção logada.
- * Nunca clica em nada além de: anexar (menu de envio), enviar. Não lê cookies nem tokens.
+ * Seletores: leitura headless sem login (campo `rich-textarea .ql-editor`, “Envio e ferramentas”, seletor
+ * `[data-test-id=bard-mode-menu-button]`) e as telas do Gemini logado enviadas por Coletex em 11/10/2026 (menu “+”,
+ * etiqueta “Imagens”, caixa “Descreva sua imagem”, “Proporção”, seletor de modelo e nível). Nunca clica em estilo
+ * pronto. Clica só em: menu “+” e seus itens “Criar imagem”/“Enviar arquivos”, seletor de modelo, “Proporção”, enviar.
+ * Não lê cookies nem tokens.
  */
 (function () {
   if (globalThis.__alterlifeGemini) return;
@@ -31,6 +34,37 @@
     return i ? String(i.getAttribute("fonticon") || i.textContent || "").trim().toLowerCase() : "";
   };
   const rotulo = (b) => `${b.getAttribute("aria-label") || ""} ${b.getAttribute("mattooltip") || ""}`.trim();
+  const textoDe = (el) => String(el.innerText || el.textContent || "").replace(/\s+/g, " ").trim();
+
+  // Trilha do pedido em curso: cada passo com horário, ao vivo para o painel e devolvida no fim.
+  let trilha = [];
+  let pedidoId = null;
+  function passo(nome, detalhe, ok = true) {
+    const p = { t: new Date().toISOString(), passo: nome, ok, detalhe: detalhe ? String(detalhe).slice(0, 300) : null };
+    trilha.push(p);
+    const request_id = pedidoId;
+    Promise.resolve()
+      .then(() => chrome.runtime.sendMessage({ type: "AL_GEMINI_PASSO", request_id, ...p }))
+      .catch(() => {});
+    return p;
+  }
+
+  /** Itens visíveis de menus abertos (Angular Material/CDK). */
+  function itensDeMenu() {
+    const sel = "[role='menuitem'], [role='menuitemradio'], [role='menuitemcheckbox'], [role='option'], .mat-mdc-menu-item, mat-option, .cdk-overlay-pane button";
+    return [...document.querySelectorAll(sel)].filter((el, n, todos) => visivel(el) && todos.indexOf(el) === n);
+  }
+  const itemDeMenu = (re) => itensDeMenu().find((el) => re.test(textoDe(el))) || null;
+  const marcado = (el) =>
+    el.getAttribute("aria-checked") === "true" || el.getAttribute("aria-selected") === "true" ||
+    /\b(is-selected|selected|checked)\b/.test(String(el.className || "")) || ["check", "done"].includes(icone(el));
+  async function fecharMenu() {
+    if (!itensDeMenu().length) return;
+    const fundo = document.querySelector(".cdk-overlay-backdrop");
+    if (fundo) fundo.click();
+    else (document.activeElement || document.body).dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true }));
+    await esperar(() => !itensDeMenu().length, 1500, 100);
+  }
 
   function campo() {
     const sels = ["rich-textarea .ql-editor[contenteditable='true']", "div.ql-editor[contenteditable='true']",
@@ -96,9 +130,131 @@
   const U = globalThis.ALUtil; // sidepanel/util.js, carregado antes no manifesto
   const conta = () => U.contaDoGemini(location.href) ?? 0;
 
+  function botaoModo() {
+    return document.querySelector("[data-test-id='bard-mode-menu-button']");
+  }
+
   function modo() {
-    const b = document.querySelector("[data-test-id='bard-mode-menu-button']");
-    return b ? String(b.innerText || b.textContent || "").trim().slice(0, 60) : null;
+    const b = botaoModo();
+    return b ? textoDe(b).slice(0, 60) : null;
+  }
+
+  /** Botão “+” da caixa (“Envio e ferramentas”), não a etiqueta “Imagens”. */
+  function botaoMais() {
+    return [...document.querySelectorAll("button")].find((b) => visivel(b) && (
+      /envio e ferramentas|abrir menu de envio|enviar arquivos|upload|ferramentas|tools/i.test(rotulo(b)) ||
+      ["add", "plus", "add_2"].includes(icone(b)))) || null;  // prettier-ignore
+  }
+
+  function emModoImagem() {
+    const ed = campo();
+    const dica = ed ? `${ed.getAttribute("data-placeholder") || ""} ${ed.getAttribute("aria-label") || ""}` : "";
+    if (/descreva sua imagem|describe your image/i.test(dica)) return true;
+    return [...document.querySelectorAll("button, [role='button']")].some((b) => visivel(b) && /^(imagens|images)$/i.test(textoDe(b)));
+  }
+
+  async function entrarModoImagem() {
+    if (emModoImagem()) return passo("modo Imagens já ativo");
+    const mais = botaoMais();
+    if (!mais) return passo("modo Imagens", "não achei o botão +", false);
+    mais.click();
+    const item = await esperar(() => itemDeMenu(/^(criar imagem|create image)/i), 3000);
+    if (!item) {
+      await fecharMenu();
+      return passo("modo Imagens", "o menu + não mostrou “Criar imagem”", false);
+    }
+    item.click();
+    return (await esperar(emModoImagem, 5000))
+      ? passo("modo Imagens ativo (+ › Criar imagem)")
+      : passo("modo Imagens", "cliquei em “Criar imagem”, mas a etiqueta “Imagens” não apareceu", false);
+  }
+
+  const NIVEIS = { "Mín.": /^(m[ií]n\.?|minimal)(\s|$)/i, "Médio": /^(m[ée]dio|medium)(\s|$)/i, "Máx.": /^(m[áa]x\.?)(\s|$)/i };
+  const MODELO_RE = /^(\d+(?:\.\d+)?\s+(?:Flash Lite|Flash-Lite|Flash|Pro))\b/i;
+  const reModelo = (nome) => new RegExp("^" + nome.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+") + (/lite$/i.test(nome) ? "" : "(?!\\s*-?\\s*lite)"), "i");
+
+  async function abrirSeletor() {
+    const b = botaoModo();
+    if (!b) return null;
+    b.click();
+    return esperar(() => itemDeMenu(MODELO_RE), 3000);
+  }
+
+  /** O que o seletor mostra marcado (modelo e nível); fecha o menu. */
+  async function lerSeletor() {
+    if (!(await abrirSeletor())) {
+      await fecharMenu();
+      return { modelo: null, nivel: null };
+    }
+    const marcados = itensDeMenu().filter(marcado).map(textoDe);
+    const m = marcados.map((t) => t.match(MODELO_RE)).find(Boolean);
+    const nivel = Object.keys(NIVEIS).find((n) => marcados.some((t) => NIVEIS[n].test(t))) || null;
+    await fecharMenu();
+    return { modelo: m ? m[1] : null, nivel };
+  }
+
+  async function escolherNoSeletor(re, nome) {
+    if (!(await abrirSeletor())) {
+      await fecharMenu();
+      return passo(`seletor: ${nome}`, "o seletor de modelo não abriu", false);
+    }
+    const item = itemDeMenu(re);
+    if (!item) {
+      await fecharMenu();
+      return passo(`seletor: ${nome}`, `não achei “${nome}” no seletor`, false);
+    }
+    if (!marcado(item)) item.click();
+    await sleep(300);
+    await fecharMenu();
+    return passo(`seletor: ${nome}`);
+  }
+
+  async function escolherModeloENivel(modelo, nivel) {
+    const modeloEscolhido = modelo ? await escolherNoSeletor(reModelo(modelo), modelo) : null;
+    const nivelEscolhido = nivel && NIVEIS[nivel] ? await escolherNoSeletor(NIVEIS[nivel], nivel) : null;
+    const lido = await lerSeletor();
+    const confere = (!modelo || (modeloEscolhido?.ok && lido.modelo === modelo)) &&
+      (!nivel || (nivelEscolhido?.ok && lido.nivel === nivel));
+    passo("seletor lido", `modelo ${lido.modelo || "?"}, nível ${lido.nivel || "?"}`, confere);
+    return { ...lido, ok: confere };
+  }
+
+  function botaoProporcao() {
+    return [...document.querySelectorAll("button, [role='button']")].find((b) => visivel(b) &&
+      (/propor[cç][aã]o|aspect ratio/i.test(`${textoDe(b)} ${rotulo(b)}`))) || null;  // prettier-ignore
+  }
+  function lerProporcao() {
+    const b = botaoProporcao();
+    const m = b && `${textoDe(b)} ${rotulo(b)}`.match(/\b(\d+:\d+)\b/);
+    return m ? m[1] : null;
+  }
+
+  async function escolherProporcao(aspecto) {
+    const b = botaoProporcao();
+    if (!b) {
+      passo(`proporção ${aspecto}`, "não achei o botão Proporção; nada será enviado", false);
+      return null;
+    }
+    b.click();
+    const item = await esperar(() => itensDeMenu().find((el) => textoDe(el).split(" ")[0] === aspecto), 3000);
+    if (!item) {
+      await fecharMenu();
+      passo(`proporção ${aspecto}`, "a opção não apareceu no menu Proporção", false);
+      return null;
+    }
+    item.click();
+    await sleep(300);
+    await fecharMenu();
+    let lida = lerProporcao();
+    if (!lida) {
+      const atual = botaoProporcao();
+      atual?.click();
+      const selecionada = await esperar(() => itensDeMenu().find(marcado), 1500, 100);
+      lida = selecionada ? textoDe(selecionada).match(/\b(\d+:\d+)\b/)?.[1] || null : null;
+      await fecharMenu();
+    }
+    passo(`proporção ${aspecto}`, lida ? `seleção confirmada: ${lida}` : "não consegui confirmar a seleção", lida === aspecto);
+    return lida === aspecto ? lida : null;
   }
 
   function arquivoDe(ref, i) {
@@ -109,8 +265,70 @@
     return new File([bytes], `referencia-${i + 1}.${ext}`, { type: ref.mime || "image/png" });
   }
 
-  /** Anexa colando o arquivo no campo; se a caixa não mostrar o anexo, solta (drop) sobre ela. */
+  const dialogoAberto = () => [...document.querySelectorAll("mat-dialog-container, [role='dialog'], [role='alertdialog']")].some(visivel);
+
+  /** Caminho principal (tela g1): menu “+” › Enviar arquivos. O seletor de arquivos do sistema é interceptado: o clique
+   * na entrada de arquivo é cancelado e o arquivo é entregue a ela direto. */
+  async function anexarPeloMais(file, ms) {
+    const antes = anexosNaCaixa();
+    const dt = new DataTransfer();
+    dt.items.add(file);
+    let entregue = null;
+    const entregar = (input) => {
+      if (entregue) return;
+      try {
+        input.files = dt.files;
+      } catch {
+        return;
+      }
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+      entregue = input;
+    };
+    const pegar = (ev) => {
+      const t = ev.target;
+      if (t && t.tagName === "INPUT" && t.type === "file") {
+        ev.preventDefault();
+        entregar(t);
+      }
+    };
+    window.addEventListener("click", pegar, true);
+    try {
+      const mais = botaoMais();
+      if (!mais) return { erro: "não achei o botão +" };
+      mais.click();
+      const item = await esperar(() => itemDeMenu(/^(enviar arquivos|upload files|fazer upload)/i), 3000);
+      if (!item) {
+        await fecharMenu();
+        return { erro: "o menu + não mostrou “Enviar arquivos”" };
+      }
+      const ja = new Set(document.querySelectorAll("input[type='file']"));
+      item.click();
+      if (!entregue) {
+        const nova = [...document.querySelectorAll("input[type='file']")].find((i) => !ja.has(i));
+        if (nova) entregar(nova);
+      }
+      await esperar(() => entregue || dialogoAberto(), 1500, 100);
+      if (!entregue && dialogoAberto()) return { erro: "o Gemini abriu um aviso antes de enviar arquivos (aceite uma vez na aba, à mão)" };
+      if (!entregue) {
+        const todas = [...document.querySelectorAll("input[type='file']")];
+        const nova = todas.find((i) => !ja.has(i)) || todas[todas.length - 1];
+        if (nova) entregar(nova);
+      }
+      await fecharMenu();
+      if (!entregue) return { erro: "“Enviar arquivos” não expôs uma entrada de arquivo" };
+      if (await esperar(() => anexosNaCaixa() > antes, ms)) return { jeito: "+ › Enviar arquivos" };
+      return { erro: "o arquivo foi entregue a “Enviar arquivos”, mas o anexo não apareceu na caixa" };
+    } finally {
+      window.removeEventListener("click", pegar, true);
+    }
+  }
+
+  /** Menu “+” › Enviar arquivos; reserva: colar no campo; depois soltar (drop) sobre a caixa. */
   async function anexar(file, ms) {
+    const pelo = await anexarPeloMais(file, ms);
+    if (pelo.jeito) return pelo.jeito;
+    passo("anexo por + › Enviar arquivos", pelo.erro + "; tentando colar", false);
     const antes = anexosNaCaixa();
     const mais1 = () => anexosNaCaixa() > antes;
     const ed = campo();
@@ -119,6 +337,7 @@
     dt.items.add(file);
     ed.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
     if (await esperar(mais1, ms)) return "colou";
+    passo("anexo por colar", "o anexo não apareceu; tentando soltar", false);
     const area = areaDaCaixa() === document ? ed : areaDaCaixa();
     const dt2 = new DataTransfer();
     dt2.items.add(file);
@@ -151,25 +370,52 @@
     return chrome.runtime.sendMessage({ type: "AL_TRUSTED_INPUT", tipo: "clique", x: r.left + r.width / 2, y: r.top + r.height / 2 });
   }
 
+  /** Um pedido; toda saída (imagem, limite, erro ou exceção) leva a trilha de passos com horário. */
   async function gerar(msg) {
+    trilha = [];
+    pedidoId = msg.id;
+    passo("pedido recebido na aba", `conta ${conta()}`);
+    let r;
+    try {
+      r = await executarPedido(msg);
+    } catch (e) {
+      r = { ok: false, etapa: "erro", error: String(e?.message || e) };
+    }
+    if (r.ok) passo("imagem nova encontrada", `${r.largura_exibida}×${r.altura_exibida}`);
+    else if (r.limite) passo("limite de uso da conta", r.texto, false);
+    else passo(`falhou: ${r.etapa}`, r.error, false);
+    return { ...r, passos: trilha };
+  }
+
+  async function executarPedido(msg) {
     const prazo = Math.min(Number(msg.prazo_ms) || 300000, 15 * 60000);
     // Resposta terminada (sem botão parar) e sem imagem por este tempo: o Gemini recusou ou só respondeu em texto.
     const semImagemMs = Number(msg.sem_imagem_ms) || 20000;
-    const ed = await esperar(campo, 20000);
+    let ed = await esperar(campo, 20000);
     if (!ed) return { ok: false, etapa: "campo", error: "não achei o campo de texto do Gemini (a conta está logada?)" };
     if (ed.textContent.trim() || anexosNaCaixa() > 0) {
       return { ok: false, etapa: "campo", error: "a caixa do Gemini já tem texto ou anexo; o pedido precisa de conversa nova" };
     }
+    passo("conversa nova, caixa vazia");
+    const imagem = await entrarModoImagem();
+    if (!imagem.ok) return { ok: false, etapa: "modo Imagens", error: imagem.detalhe };
+    const lido = await escolherModeloENivel(msg.modelo, msg.nivel);
+    if (!lido.ok) return { ok: false, etapa: "seletor", error: "modelo ou nível não conferem com o pedido; nada enviado" };
+    const proporcao = msg.proporcao ? await escolherProporcao(msg.proporcao) : lerProporcao();
+    if (msg.proporcao && !proporcao) return { ok: false, etapa: "proporção", error: "não consegui confirmar a proporção pedida; nada enviado" };
+    ed = campo() || ed; // a caixa pode ser redesenhada ao entrar no modo Imagens
     const base = new Set(imagensGeradas().map((i) => i.currentSrc || i.getAttribute("src")));
     const respostasAntes = respostas().length;
     const como = [];
     for (const [i, ref] of (msg.refs || []).entries()) {
       const jeito = await anexar(arquivoDe(ref, i), Number(msg.anexo_ms) || 8000);
       if (!jeito) return { ok: false, etapa: "anexo", error: `a referência ${i + 1} não apareceu na caixa do Gemini` };
+      passo(`referência ${i + 1} anexada`, jeito);
       como.push(jeito);
     }
     if (!(await esperar(() => !anexoCarregando(), 60000))) return { ok: false, etapa: "anexo", error: "o anexo não terminou de subir em 60 s" };
     if (!(await escrever(ed, msg.prompt))) return { ok: false, etapa: "texto", error: "o texto colado não conferiu com o prompt" };
+    passo("prompt colado e conferido", `${msg.prompt.length} caracteres`);
     const enviar = await esperar(() => { const b = botaoEnviar(); return b && !desativado(b) ? b : null; }, 30000);
     if (!enviar) return { ok: false, etapa: "enviar", error: "o botão de enviar não ficou disponível" };
     const inicio = Date.now();
@@ -178,6 +424,8 @@
     // O envio só conta se a resposta começou (nova resposta, botão parar ou campo esvaziado).
     const saiu = await esperar(() => respostas().length > respostasAntes || botaoParar() || !textoDoCampo(ed), 20000);
     if (!saiu) return { ok: false, etapa: "enviar", enviado: false, error: "o Gemini não começou a responder em 20 s" };
+    passo("enviado; o Gemini começou a responder");
+    const leitura = { modelo_lido: lido.modelo, nivel_lido: lido.nivel, proporcao_lida: proporcao };
     let semImagemDesde = null;
     for (;;) {
       const novas = imagensGeradas().filter((i) => !base.has(i.currentSrc || i.getAttribute("src")));
@@ -186,7 +434,7 @@
         const img = novas[novas.length - 1];
         const src = img.currentSrc || img.getAttribute("src");
         const r = { ok: true, src, largura_exibida: img.naturalWidth, altura_exibida: img.naturalHeight, conta: conta(),
-          modo: modo(), anexo: como.join(",") || null, tempo_ms: Date.now() - inicio };
+          modo: lido.modelo || modo(), ...leitura, anexo: como.join(",") || null, tempo_ms: Date.now() - inicio };
         if (/^blob:|^data:/.test(src)) Object.assign(r, await bytesDaPagina(src));
         return r;
       }
@@ -232,6 +480,10 @@
       pagina: { endereco: location.origin + location.pathname, titulo: document.title },
       conta: conta(),
       modo: modo(),
+      modo_imagem: emModoImagem(),
+      botao_mais: botaoMais() ? desc(botaoMais()) : null,
+      botao_proporcao: botaoProporcao() ? desc(botaoProporcao()) : null,
+      menu_aberto: itensDeMenu().map((el) => ({ texto: textoDe(el).slice(0, 80), marcado: marcado(el) })).slice(0, 30),
       campo: campo() ? caminho(campo()) : null,
       botao_enviar: botaoEnviar() ? desc(botaoEnviar()) : null,
       botao_parar: botaoParar() ? desc(botaoParar()) : null,

@@ -118,10 +118,10 @@
 
   // ── registro e situação ─────────────────────────────────────────────────────────────────────────────────
 
-  function registrar(texto, tipo) {
+  function registrar(texto, tipo, instante) {
     const li = document.createElement("li");
     const hora = document.createElement("time");
-    hora.textContent = new Date().toLocaleTimeString("pt-BR");
+    hora.textContent = (instante ? new Date(instante) : new Date()).toLocaleTimeString("pt-BR");
     li.append(hora, document.createTextNode(texto));
     if (tipo === "erro") li.className = "erro";
     else if (tipo === "ok") li.className = "ok";
@@ -129,6 +129,8 @@
     $("registro").prepend(li);
     while ($("registro").children.length > 80) $("registro").lastChild.remove();
   }
+
+  const navegador = /Edg\//.test(navigator.userAgent) ? "Edge" : /Chrome\//.test(navigator.userAgent) ? "Chrome" : "Chromium";
 
   function situacao(texto, tipo) {
     const el = $("fila-situacao");
@@ -291,7 +293,7 @@
     estado.token = null;
     $("conectar-estudio").disabled = true;
     try {
-      const r = await chamar("/api/ponte/pedidos", { json: { label: "AlterLife Flow" } });
+      const r = await chamar("/api/ponte/pedidos", { json: { label: `${navegador} · AlterLife` } });
       estado.pedido = { id: r.request_id, secret: r.secret, check: r.check_code, expira: Date.parse(r.expires_at), estudio: validado.url };
       await chrome.storage.local.set({ estudio: validado.url, pedido: estado.pedido });
       desenharPedido();
@@ -353,7 +355,7 @@
     estado.token = null;
     $("vincular").disabled = true;
     try {
-      const r = await chamar("/api/ponte/vincular", { json: { code: codigo, label: "AlterLife Flow" } });
+      const r = await chamar("/api/ponte/vincular", { json: { code: codigo, label: `${navegador} · AlterLife` } });
       estado.token = r.token;
       await chrome.storage.local.set({ estudio: validado.url, token: r.token });
       $("codigo").value = "";
@@ -651,9 +653,14 @@
         const r = await naAba(flow.aba, { type: "AL_AT_TOKEN" });
         if (r && r.ok) atToken = r.token;
       } catch { /* não impede o heartbeat */ }
-      direitos = await naAba(flow.aba, { type: "AL_DIR_RIGHTS" });
-      if (!direitos.ok) throw new Error(direitos.error || "Não consegui ler o aviso de direitos.");
-      if (direitos.espera_humano) situacao(`espera humano: aceite de direitos de imagem na conta ${direitos.conta_flow?.indice ?? "?"}`, "aviso");
+      try {
+        direitos = await naAba(flow.aba, { type: "AL_DIR_RIGHTS" });
+        if (!direitos.ok) throw new Error(direitos.error || "Não consegui ler o aviso de direitos.");
+        if (direitos.espera_humano) situacao(`espera humano: aceite de direitos de imagem na conta ${direitos.conta_flow?.indice ?? "?"}`, "aviso");
+      } catch (e) {
+        registrar(`Flow: ${e.message}; a fila Gemini continua independente.`, "erro");
+        flow.erro = e.message;
+      }
     }
     return chamar("/api/ponte/batimento", {
       json: {
@@ -662,6 +669,7 @@
         conta_flow: direitos?.conta_flow || null,
         direitos_imagem: !!direitos?.espera_humano,
         extension_version: VERSAO,
+        navegador,
         at_token: atToken,
       },
     });

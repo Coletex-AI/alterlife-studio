@@ -13,6 +13,26 @@
 
   function criarGemini({ chamar, registrar, contas, versao, espera, storage, tabs, runtime }) {
     const memoria = { conta: null, esgotadas: {}, abaId: null };
+    let ativo = null;
+    let passosPendentes = Promise.resolve();
+    const vistos = new Set();
+    function registrarPasso(p) {
+      const chave = `${p.t}|${p.passo}`;
+      if (!ativo || vistos.has(chave)) return;
+      vistos.add(chave);
+      registrar(`Gemini: ${p.passo}${p.detalhe ? ": " + p.detalhe : ""}`, p.ok === false ? "erro" : undefined, p.t);
+      const id = ativo.id;
+      const json = { t: p.t, passo: p.passo, ok: p.ok !== false, detalhe: p.detalhe ? String(p.detalhe).slice(0, 300) : null, account: contaDaVez() };
+      passosPendentes = passosPendentes.then(() =>
+        chamar(`/api/ponte/gemini/pedidos/${encodeURIComponent(id)}/passos`, { json }));
+      // Mantém a rejeição para interromper o pedido, sem unhandled rejection enquanto a aba trabalha.
+      passosPendentes.catch(() => {});
+    }
+    runtime.onMessage?.addListener((msg, sender) => {
+      if (msg?.type === "AL_GEMINI_PASSO" && sender.id === runtime.id && sender.tab?.id === memoria.abaId && msg.request_id === ativo?.id) {
+        registrarPasso(msg);
+      }
+    });
 
     async function carregar() {
       const { contasGemini } = await storage.get(["contasGemini"]);
@@ -57,6 +77,9 @@
     }
 
     async function falha(task, json) {
+      registrarPasso({ t: new Date().toISOString(), passo: json.kind === "limite" ? "limite da conta" : "falha",
+        detalhe: json.message, ok: false });
+      await passosPendentes.catch((e) => registrar(`Gemini: não consegui salvar passos: ${e.message}`, "erro"));
       return chamar(`/api/ponte/gemini/pedidos/${encodeURIComponent(task.id)}/falha`, { json });
     }
 
@@ -78,11 +101,12 @@
     }
 
     /** Executa UM pedido. Sempre termina com resultado ou falha avisada ao estúdio (o pedido não fica preso). */
-    async function executar(task) {
+    async function executarPedido(task) {
       const conta = contaDaVez();
       const rotulo = `${task.name} · ${task.label} (tentativa ${task.attempt}, conta ${conta})`;
       registrar(`Gemini: ${rotulo}…`);
       const inicio = Date.now();
+      registrarPasso({ t: new Date().toISOString(), passo: "abrindo conversa nova", detalhe: rotulo });
       const conversa = await abrirConversa(conta);
       if (conversa.erro) {
         if (conversa.conta_ausente) {
@@ -94,9 +118,15 @@
         registrar(`Gemini: ${rotulo}: ${conversa.erro}`, "erro");
         return;
       }
-      const r = await tabs.sendMessage(conversa.aba.id, { type: "AL_GEMINI_GERAR", prompt: task.prompt, refs: task.references, prazo_ms: 300000 })
+      const r = await tabs.sendMessage(conversa.aba.id, {
+        type: "AL_GEMINI_GERAR", prompt: task.prompt, refs: task.references, prazo_ms: 300000,
+        id: task.id,
+        modelo: task.model, nivel: task.level_label, proporcao: task.aspect,
+      })
         .catch((e) => ({ ok: false, etapa: "aba", error: "a aba do Gemini não respondeu: " + String(e?.message || e) }));
       const contaUsada = Number.isInteger(r?.conta) ? r.conta : conta;
+      for (const p of r?.passos || []) registrarPasso(p);
+      await passosPendentes;
       if (r && r.limite) {
         await falha(task, { kind: "limite", message: r.texto || "", account: contaUsada, duration_ms: Date.now() - inicio });
         await trocarConta(contaUsada);
@@ -110,6 +140,7 @@
       }
       let imagem;
       try {
+        registrarPasso({ t: new Date().toISOString(), passo: "baixando imagem em tamanho cheio" });
         imagem = await bytesDaImagem(r);
       } catch (e) {
         await falha(task, { kind: "erro", message: "baixar: " + e.message, account: contaUsada, duration_ms: Date.now() - inicio });
@@ -119,12 +150,16 @@
       const blob = await (await fetch(imagem.dataUrl)).blob();
       const sha = await U.sha256Hex(await blob.arrayBuffer());
       const como = [imagem.como, r.anexo ? "anexo " + r.anexo : null].filter(Boolean).join("; ");
+      registrarPasso({ t: new Date().toISOString(), passo: "entregando bytes ao Estúdio", detalhe: `SHA-256 ${sha}` });
+      await passosPendentes;
       const entregue = await chamar(`/api/ponte/gemini/pedidos/${encodeURIComponent(task.id)}/resultado`, {
         corpo: blob,
         cabecalhos: {
           "content-type": "application/octet-stream", "x-sha256": sha, "x-conta": String(contaUsada),
           "x-duracao-ms": String(Date.now() - inicio), "x-como": encodeURIComponent(como.slice(0, 200)),
           "x-modo": encodeURIComponent(String(r.modo || "").slice(0, 200)),
+          "x-nivel": encodeURIComponent(String(r.nivel_lido || "")),
+          "x-proporcao": encodeURIComponent(String(r.proporcao_lida || "")),
         },
       });  // prettier-ignore
       memoria.conta = contaUsada;
@@ -132,6 +167,22 @@
       registrar(`Gemini: ${task.label} de ${task.name} chegou ao estúdio (${entregue.width}×${entregue.height}, ` +
         `SHA-256 ${entregue.sha256.slice(0, 12)}…, conta ${contaUsada}, ${Math.round((Date.now() - inicio) / 1000)} s)` +
         (entregue.candidate_id ? ". Ficha completa: veja em Personagens novos." : "."), "ok");  // prettier-ignore
+    }
+
+    async function executar(task) {
+      ativo = task;
+      vistos.clear();
+      passosPendentes = Promise.resolve();
+      try {
+        await executarPedido(task);
+      } catch (e) {
+        const message = String(e?.message || e);
+        registrar(`Gemini: ${task.name} · ${task.label}: ${message}`, "erro");
+        await falha(task, { kind: "erro", message: message.slice(0, 500), account: contaDaVez() });
+      } finally {
+        await passosPendentes.catch((e) => registrar(`Gemini: não consegui salvar passos: ${e.message}`, "erro"));
+        ativo = null;
+      }
     }
 
     /** Leitura só da tela do Gemini aberta: nada clicado, digitado ou enviado. Vai para pesquisa/inspecao-flow. */

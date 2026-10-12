@@ -9,7 +9,7 @@ const POLL_MS = 5000;
 export interface FlowStatus {
   bridge: BridgeStatus | null;
   run: AssetRunView | null;
-  /** A extensão vinculada que está online (a primeira), se houver. */
+  /** A primeira extensão online com papel Flow ou os dois, se houver. */
   online: BridgeStatus["links"][number] | null;
   reload: () => Promise<void>;
 }
@@ -35,7 +35,7 @@ export function useFlowStatus(projectId?: string | null, pollMs = POLL_MS): Flow
     const timer = window.setInterval(() => void reload(), pollMs);
     return () => { window.clearInterval(timer); sequence.current++; };
   }, [reload, pollMs]);
-  const online = (bridge?.links ?? []).find((l) => l.online) ?? null;
+  const online = (bridge?.links ?? []).find((l) => l.online && l.role !== "gemini") ?? null;
   return { bridge, run: current.projectId === projectId ? current.run : null, online, reload };
 }
 

@@ -24,11 +24,13 @@ from pathlib import Path
 from typing import Any, Literal
 from urllib.parse import unquote
 
-from fastapi import Request
+from fastapi import Request, Response
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from ..domain.errors import InvalidOperation, NotFound
 from ..domain.library import MAX_NAME_CHARS
+from ..production import bridge
 from ..request_agent import current_agent
 from ..storage.database import Database, utc_now
 from ..storage.media import check_uuid, safe_join
@@ -61,17 +63,26 @@ SAME_AS_FRONT = (
     "A imagem anexada é a vista de frente aprovada deste {kind}: mantenha exatamente o mesmo rosto, proporções, "
     "cores, roupa e acessórios. Mude só o ângulo ou a expressão pedida."
 )
-# Ordem e texto das vistas do plano do Antigravity (8 por personagem). (vista, descrição, quadrada?)
-VIEWS: tuple[tuple[str, str, bool], ...] = (
-    ("frente", "corpo inteiro, de frente, pose neutra", False),
-    ("tres-quartos", "corpo inteiro, girado 45 graus (vista 3/4)", False),
-    ("perfil", "corpo inteiro, de lado (perfil, 90 graus)", False),
-    ("costas", "corpo inteiro, de costas", False),
-    ("close", "busto e rosto, de frente", True),
-    ("expressao-alegria", "busto, expressão de alegria", True),
-    ("expressao-raiva", "busto, expressão de raiva", True),
-    ("expressao-susto", "busto, expressão de susto", True),
+# Ordem e texto das vistas do plano do Antigravity (8 por personagem). (vista, descrição, proporção no botão
+# “Proporção” do Gemini: 9:16 para corpo inteiro, 1:1 para close e expressões.)
+VIEWS: tuple[tuple[str, str, str], ...] = (
+    ("frente", "corpo inteiro, de frente, pose neutra", "9:16"),
+    ("tres-quartos", "corpo inteiro, girado 45 graus (vista 3/4)", "9:16"),
+    ("perfil", "corpo inteiro, de lado (perfil, 90 graus)", "9:16"),
+    ("costas", "corpo inteiro, de costas", "9:16"),
+    ("close", "busto e rosto, de frente", "1:1"),
+    ("expressao-alegria", "busto, expressão de alegria", "1:1"),
+    ("expressao-raiva", "busto, expressão de raiva", "1:1"),
+    ("expressao-susto", "busto, expressão de susto", "1:1"),
+    ("sheet", "prancha de personagem com frente, perfil, costas e expressões", "16:9"),
 )
+ASPECT_WORDS = {"9:16": "vertical 9:16", "1:1": "quadrado 1:1", "16:9": "horizontal 16:9"}
+# Seletor de modelo do Gemini logado (telas de Coletex, 11/10/2026) e nível de detalhe. Padrão da ficha: 3.8 Flash Máx.
+LEVELS = {"min": "Mín.", "medio": "Médio", "max": "Máx."}
+DEFAULT_MODEL = "3.8 Flash"
+DEFAULT_LEVEL = "max"
+GeminiModel = Literal["3.8 Flash", "3.1 Pro", "3.5 Flash Lite"]
+GeminiLevel = Literal["min", "medio", "max"]
 
 
 def _fail(message: str, code: str = "gemini_web_invalid") -> InvalidOperation:
@@ -87,11 +98,11 @@ def _parse_time(text: str) -> datetime:
 
 
 def view_prompt(kind: str, style: str, description: str, view: str) -> str:
-    """Prompt de uma vista: moldura fixa (gerar, não pesquisar), estilo, descrição e a vista pedida."""
-    text, square = next((t, s) for v, t, s in VIEWS if v == view)
+    """Prompt da vista: moldura fixa, estilo, descrição e proporção também selecionada na tela antes do envio."""
+    text, aspect = next((t, a) for v, t, a in VIEWS if v == view)
     word = KIND_WORDS[kind]
     parts = [
-        FRAME.format(formato="Formato quadrado 1:1." if square else "Formato vertical 9:16."),
+        FRAME.format(formato=f"Formato {ASPECT_WORDS[aspect]}."),
         f"Estilo: {style}.",
         f"{word.capitalize()}: {description}",
         f"Vista: {text}.",
@@ -120,6 +131,8 @@ class SheetCreate(BaseModel):
         default=None,
         description="Só estas vistas (a frente sempre entra; as outras dependem dela). Vazio: as 8 do plano.",
     )
+    model: GeminiModel = Field(default=DEFAULT_MODEL, description="Modelo no seletor do Gemini.")
+    level: GeminiLevel = Field(default=DEFAULT_LEVEL, description="Nível de detalhe: min, medio ou max.")
 
 
 class VariationCreate(BaseModel):
@@ -143,12 +156,13 @@ def _decode_reference(payload: str) -> bytes:
 def _insert_sheet(
     db: Database, root: Path, *, name: str, kind: str, style: str, description: str, reference: bytes,
     reference_note: str, variation_of: str | None, project_id: str | None, actor: str, views: list[str] | None = None,
+    model: str = DEFAULT_MODEL, level: str = DEFAULT_LEVEL,
 ) -> dict[str, Any]:  # fmt: skip
     info = inspect_image(reference)
-    known = [v for v, _t, _s in VIEWS]
+    known = [v for v, _t, _a in VIEWS]
     if views is not None and (not set(views) <= set(known) or "frente" not in views):
         raise _fail(f"Vistas devem incluir a frente e vir de: {', '.join(known)}.")
-    chosen = [v for v in known if views is None or v in views]
+    chosen = [(v, a) for v, _t, a in VIEWS if (v != "sheet" if views is None else v in views)]
     if project_id is not None:
         try:
             project_id = check_uuid(project_id)
@@ -169,12 +183,12 @@ def _insert_sheet(
                 (sheet_id, name, kind, style, description, ref_name, hashlib.sha256(reference).hexdigest(),
                  reference_note or None, variation_of, project_id, actor, now),
             )  # fmt: skip
-            for position, view in enumerate(chosen):
+            for position, (view, aspect) in enumerate(chosen):
                 conn.execute(
-                    "INSERT INTO gemini_web_requests (id, sheet_id, position, view, prompt, uses_front) "
-                    "VALUES (?, ?, ?, ?, ?, ?)",
+                    "INSERT INTO gemini_web_requests (id, sheet_id, position, view, prompt, uses_front, model, level, "
+                    "aspect) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     (str(uuid.uuid4()), sheet_id, position, view, view_prompt(kind, style, description, view),
-                     0 if view == "frente" else 1),
+                     0 if view == "frente" else 1, model, level, aspect),
                 )  # fmt: skip
             return _sheet_view(conn, _sheet_row(conn, sheet_id))
     except BaseException:
@@ -188,7 +202,7 @@ def create_sheet(db: Database, root: Path, data: SheetCreate, actor: str) -> dic
     return _insert_sheet(
         db, root, name=data.name, kind=data.kind, style=data.style, description=data.description,
         reference=_decode_reference(data.reference_base64), reference_note=data.reference_note, variation_of=None,
-        project_id=data.project_id, actor=actor, views=data.views,
+        project_id=data.project_id, actor=actor, views=data.views, model=data.model, level=data.level,
     )  # fmt: skip
 
 
@@ -253,7 +267,11 @@ def _sheet_view(conn: sqlite3.Connection, sheet: sqlite3.Row) -> dict[str, Any]:
         "requests": [
             {"id": r["id"], "view": r["view"], "label": candidates.view_label(r["view"]), "state": r["state"],
              "attempts": r["attempts"], "account": r["account"], "duration_ms": r["duration_ms"],
-             "sha256": r["result_sha256"], "width": r["width"], "height": r["height"], "last_error": r["last_error"]}
+             "sha256": r["result_sha256"], "width": r["width"], "height": r["height"], "last_error": r["last_error"],
+             "model": r["model"], "level": r["level"], "aspect": r["aspect"],
+             "seen": {"model": r["mode_label"], "level": r["level_seen"], "aspect": r["aspect_seen"]},
+             "image_url": f"{SHEETS_PATH}/{sheet['id']}/imagens/{r['id']}" if r["result_file"] else None,
+             "steps": json.loads(r["steps_json"])}
             for r in requests
         ],
     }  # fmt: skip
@@ -265,6 +283,21 @@ def list_sheets(db: Database, limit: int = 20) -> list[dict[str, Any]]:
             "SELECT * FROM gemini_web_sheets ORDER BY created_at DESC, id LIMIT ?", (limit,)
         ).fetchall()
         return [_sheet_view(conn, r) for r in rows]
+
+
+def get_sheet(db: Database, sheet_id: str) -> dict[str, Any]:
+    with db.read() as conn:
+        return _sheet_view(conn, _sheet_row(conn, sheet_id))
+
+
+def result_image(db: Database, root: Path, sheet_id: str, request_id: str) -> Path:
+    with db.read() as conn:
+        row = conn.execute(
+            "SELECT result_file FROM gemini_web_requests WHERE id = ? AND sheet_id = ?", (request_id, sheet_id)
+        ).fetchone()
+    if row is None or not row["result_file"]:
+        raise NotFound("Imagem do Gemini ainda não chegou.", request_id=request_id)
+    return safe_join(root / sheet_id, row["result_file"])
 
 
 # ---------------------------------------------------------------- extensão
@@ -310,9 +343,13 @@ def _reference(root: Path, sheet: sqlite3.Row, front: sqlite3.Row | None) -> dic
 
 
 def next_task(db: Database, root: Path, link_id: str) -> dict[str, Any]:
-    """Um pedido por vez: espera se outro está em envio ou se a pausa desde o último ainda não passou."""
+    """Um pedido por vez: espera se outro está em envio ou se a pausa desde o último ainda não passou. Só entrega ao
+    vínculo marcado para o Gemini (ou para os dois); a fila do Flow anda à parte, em outro navegador se quiser."""
     now = _now()
     with db.transaction() as conn:
+        refusal = bridge.role_refusal(conn, link_id, "gemini")
+        if refusal is not None:
+            return {"action": "wait", "reason": refusal, "retry_after_s": 30}
         _release_stale(conn, now)
         busy = conn.execute("SELECT view FROM gemini_web_requests WHERE state = 'sending'").fetchone()
         if busy is not None:
@@ -359,7 +396,9 @@ def next_task(db: Database, root: Path, link_id: str) -> dict[str, Any]:
             "action": "send",
             "task": {"id": row["id"], "sheet_id": sheet["id"], "name": sheet["name"], "view": row["view"],
                      "label": candidates.view_label(row["view"]), "position": row["position"],
-                     "attempt": row["attempts"] + 1, "prompt": row["prompt"], "references": [reference]},
+                     "attempt": row["attempts"] + 1, "prompt": row["prompt"], "references": [reference],
+                     "model": row["model"], "level": row["level"], "level_label": LEVELS[row["level"]],
+                     "aspect": row["aspect"]},
         }  # fmt: skip
 
 
@@ -370,6 +409,27 @@ def _sending(conn: sqlite3.Connection, request_id: str, link_id: str) -> sqlite3
     if row["state"] != "sending" or row["link_id"] != link_id:
         raise _fail("Este pedido não está em envio por esta extensão.", "gemini_web_not_sending")
     return row
+
+
+class Step(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    t: datetime
+    passo: str = Field(min_length=1, max_length=200)
+    ok: bool = True
+    detalhe: str | None = Field(default=None, max_length=300)
+    account: int | None = Field(default=None, ge=0, le=9)
+
+
+def record_step(db: Database, link_id: str, request_id: str, data: Step) -> None:
+    with db.transaction() as conn:
+        row = _sending(conn, request_id, link_id)
+        steps = json.loads(row["steps_json"])
+        steps.append({**data.model_dump(mode="json"), "attempt": row["attempts"]})
+        conn.execute(
+            "UPDATE gemini_web_requests SET steps_json = ?, account = COALESCE(?, account) WHERE id = ?",
+            (json.dumps(steps, ensure_ascii=False), data.account, request_id),
+        )
+        conn.execute("UPDATE bridge_links SET last_seen_at = ? WHERE id = ?", (utc_now(), link_id))
 
 
 class Failure(BaseModel):
@@ -442,10 +502,11 @@ def store_result(db: Database, root: Path, candidates_root: Path, link_id: str, 
         row = _sending(conn, request_id, link_id)
         conn.execute(
             "UPDATE gemini_web_requests SET state = 'done', account = ?, duration_ms = ?, finished_at = ?, "
-            "result_file = ?, result_sha256 = ?, width = ?, height = ?, how = ?, mode_label = ?, last_error = NULL "
-            "WHERE id = ?",
+            "result_file = ?, result_sha256 = ?, width = ?, height = ?, how = ?, mode_label = ?, level_seen = ?, "
+            "aspect_seen = ?, last_error = NULL WHERE id = ?",
             (account, duration, utc_now(), name, digest, info.width, info.height, _header(request, "x-como")[:200] or None,
-             _header(request, "x-modo")[:200] or None, request_id),
+             _header(request, "x-modo")[:200] or None, _header(request, "x-nivel")[:40] or None,
+             _header(request, "x-proporcao")[:20] or None, request_id),
         )  # fmt: skip
         open_count = conn.execute(
             "SELECT COUNT(*) AS n FROM gemini_web_requests WHERE sheet_id = ? AND state != 'done'",
@@ -484,8 +545,11 @@ def _finish_sheet(db: Database, root: Path, candidates_root: Path, sheet_id: str
             }
         )
         trail.append({"vista": r["view"], "conta": r["account"], "tempo_ms": r["duration_ms"], "tentativas": r["attempts"],
-                      "como": r["how"], "modo": r["mode_label"], "sha256": r["result_sha256"]})  # fmt: skip
-    modes = sorted({r["mode_label"] for r in rows if r["mode_label"]})
+                      "como": r["how"], "pedido": {"modelo": r["model"], "nivel": LEVELS[r["level"]],
+                                                   "proporcao": r["aspect"]},
+                      "lido": {"modelo": r["mode_label"], "nivel": r["level_seen"], "proporcao": r["aspect_seen"]},
+                      "sha256": r["result_sha256"]})  # fmt: skip
+    modes = sorted({f"{r['mode_label'] or r['model']} {r['level_seen'] or LEVELS[r['level']]}" for r in rows})
     candidate = {
         "id": f"gemini-web-{sheet_id}", "origem": "gemini-web", "tipo": sheet["kind"], "estilo": sheet["style"],
         "nome": sheet["name"], "identidade": sheet["description"], "prompt": sheet["description"],
@@ -538,6 +602,16 @@ def register_routes(app, settings, db: Database, linked) -> None:
         """Descrição + referência → 8 pedidos (frente primeiro). Não gasta crédito: o Gemini web é da conta pessoal."""
         return create_sheet(db, root, body, current_agent() or settings.reviewer_name)
 
+    @app.get(SHEETS_PATH + "/{sheet_id}", tags=["biblioteca"], operation_id="gemini_web_sheet")
+    def sheet_get(sheet_id: str) -> dict:
+        """Situação do pedido: cada vista com modelo, nível e proporção pedidos e lidos, e o endereço da imagem."""
+        return get_sheet(db, sheet_id)
+
+    @app.get(SHEETS_PATH + "/{sheet_id}/imagens/{request_id}", tags=["biblioteca"],
+             operation_id="gemini_web_sheet_image")  # fmt: skip
+    def sheet_image(sheet_id: str, request_id: str) -> FileResponse:
+        return FileResponse(result_image(db, root, sheet_id, request_id))
+
     @app.post(
         SHEETS_PATH + "/{sheet_id}/cancelar", tags=["biblioteca"], operation_id="gemini_web_sheet_cancel"
     )
@@ -552,6 +626,12 @@ def register_routes(app, settings, db: Database, linked) -> None:
     @app.post(BRIDGE_PREFIX + "/proxima", tags=["ponte da extensão"], operation_id="bridge_gemini_next")
     def bridge_next(request: Request) -> dict:
         return next_task(db, root, linked(request))
+
+    @app.post(BRIDGE_PREFIX + "/pedidos/{request_id}/passos", tags=["ponte da extensão"],
+              status_code=204, operation_id="bridge_gemini_step")  # fmt: skip
+    def bridge_step(request_id: str, body: Step, request: Request) -> Response:
+        record_step(db, linked(request), request_id, body)
+        return Response(status_code=204)
 
     @app.post(BRIDGE_PREFIX + "/pedidos/{request_id}/resultado", tags=["ponte da extensão"],
               operation_id="bridge_gemini_result")  # fmt: skip

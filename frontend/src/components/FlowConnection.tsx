@@ -2,7 +2,8 @@
 import { Link2, Unlink } from "lucide-react";
 import { useState } from "react";
 import { api, errorMessage } from "../api/client";
-import type { BridgeStatus, PairingCode } from "../api/types";
+import type { BridgeLink, BridgeStatus, LinkRole, PairingCode } from "../api/types";
+import { LINK_ROLE_LABELS } from "../api/types";
 import { formatDateTime } from "../lib/time";
 import { useToast } from "./feedback";
 import { Button, Callout, cx } from "./ui";
@@ -42,8 +43,10 @@ export function FlowConnection({ bridge, onChanged }: { bridge: BridgeStatus | n
             <li key={link.id} data-testid="flow-connection-link">
               <span className={cx("badge", link.online ? "badge--approved" : "badge--draft")}>{link.online ? "conectada" : "desconectada"}</span>{" "}
               {link.label}
+              {link.browser ? ` · ${link.browser}` : ""}
               {link.extension_version ? ` v${link.extension_version}` : ""} ·{" "}
               {link.conta_flow && `conta ${link.conta_flow.indice}${link.conta_flow.email_mascarado ? ` (${link.conta_flow.email_mascarado})` : ""} · `}
+              {link.conta_gemini != null && `Gemini conta ${link.conta_gemini} · `}
               {link.flow_project ? (
                 <>
                   projeto do Flow <span className="mono">{link.flow_project}</span>
@@ -57,6 +60,7 @@ export function FlowConnection({ bridge, onChanged }: { bridge: BridgeStatus | n
               <Button size="sm" variant="ghost" icon={Unlink} disabled={busy} onClick={() => void act(() => api.bridgeRevoke(link.id), "Vínculo removido.")}>
                 Desvincular
               </Button>
+              <LinkRoleRow link={link} busy={busy} act={act} />
             </li>
           ))}
         </ul>
@@ -97,5 +101,45 @@ export function FlowConnection({ bridge, onChanged }: { bridge: BridgeStatus | n
       </p>
       {error && <p className="field-error">{error}</p>}
     </section>
+  );
+}
+
+/** Papel do navegador (Edge e Chrome ao mesmo tempo): cada vínculo só recebe trabalho da fila marcada aqui. */
+function LinkRoleRow({ link, busy, act }: { link: BridgeLink; busy: boolean; act: (work: () => Promise<unknown>, done: string) => Promise<void> }) {
+  const role = link.role ?? "both";
+  const [name, setName] = useState(link.label);
+  const named = name.trim();
+  return (
+    <div className="flow-connection__role" data-testid="flow-connection-role">
+      <label>
+        Papel{" "}
+        <select
+          value={role}
+          disabled={busy}
+          aria-label={`Papel de ${link.label}`}
+          onChange={(event) => {
+            const next = event.target.value as LinkRole;
+            void act(() => api.bridgeSetRole(link.id, next), `${link.label}: ${LINK_ROLE_LABELS[next]}.`);
+          }}
+        >
+          {(Object.keys(LINK_ROLE_LABELS) as LinkRole[]).map((id) => (
+            <option key={id} value={id}>
+              {LINK_ROLE_LABELS[id]}
+            </option>
+          ))}
+        </select>
+      </label>{" "}
+      <label>
+        Nome{" "}
+        <input value={name} maxLength={80} disabled={busy} aria-label={`Nome de ${link.label}`} onChange={(event) => setName(event.target.value)} />
+      </label>{" "}
+      <Button size="sm" variant="ghost" disabled={busy || !named || named === link.label} onClick={() => void act(() => api.bridgeSetRole(link.id, role, named), "Nome salvo.")}>
+        Salvar nome
+      </Button>
+      <span className="small muted" data-testid="flow-connection-activity">
+        {" "}
+        · {link.activity ?? "parado"}
+      </span>
+    </div>
   );
 }
