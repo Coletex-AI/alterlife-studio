@@ -2114,7 +2114,7 @@ Mostra atraso do áudio, correlação, resolução e um MP4 de prévia corrigida
 Correlação **<0,5**, pico ambíguo, limite da busca, tracking inválido ou metades discordantes:
 **“não deu para medir”**, sem prévia, proposta ou Aplicar. Correlação alta isolada não basta.
 Depois de assistir/ouvir e marcar **Conferi a prévia corrigida**, **Aplicar** cria uma revisão
-do ajuste (`timeline_clip_edits.audio_shift_us`, migração 0060), mantendo corte, volume e fonte.
+do ajuste (`timeline_clip_edits.audio_shift_us`, migração 0061 junto à conferência T60), mantendo corte, volume e fonte.
 Negativo adianta; positivo atrasa. A correção atua dentro do clipe, **antes do corte**;
 preenche silêncio e apara à duração da fonte, sem mover a imagem nem vazar áudio para outra cena.
 
