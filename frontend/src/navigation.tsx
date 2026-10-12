@@ -11,7 +11,7 @@ export const LIBRARY_STEPS = ["quem", "aparencia", "imagens", "cenas", "conferir
 export type LibraryStep = (typeof LIBRARY_STEPS)[number];
 
 export type Route =
-  | { page: "projects" }
+  | { page: "projects"; seriesName?: string }
   | { page: "new"; targetProjectId?: string; packageId?: string }
   | { page: "environment" }
   | { page: "agents" }
@@ -62,7 +62,11 @@ function uuid(value: string | null | undefined): string | undefined {
 }
 
 export function parseHash(hash: string): Route {
-  if (hash === "#/" || hash === "#/series") return { page: "projects" };
+  const seriesRoute = /^#\/(?:series)?(?:\?(.*))?$/.exec(hash);
+  if (seriesRoute) {
+    const name = new URLSearchParams(seriesRoute[1] ?? "").get("serie")?.trim();
+    return name ? { page: "projects", seriesName: name } : { page: "projects" };
+  }
   if (hash === "#/biblioteca") return { page: "library" };
   if (hash === "#/vozes") return { page: "voices" };
   if (hash === "#/flow") return { page: "flow" };
@@ -176,6 +180,7 @@ export function parseHash(hash: string): Route {
 export const paths = {
   projects: "#/",
   series: "#/series",
+  seriesDetail: (name: string) => `#/series?${new URLSearchParams({ serie: name })}`,
   libraryProjects: "#/biblioteca",
   /** Biblioteca de vozes (todas as vozes, de todos os projetos). */
   voices: "#/vozes",

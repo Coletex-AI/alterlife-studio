@@ -26,76 +26,108 @@ function post(p: ProjectSummary, series: string, episode: number): PublicationVi
 }
 
 beforeEach(() => {
+  window.location.hash = "#/";
+  localStorage.removeItem("alterlife.series.archive");
   vi.spyOn(api, "listPackages").mockResolvedValue([]);
   vi.spyOn(api, "listJobs").mockResolvedValue([]);
   vi.spyOn(api, "publicationQueue").mockResolvedValue(queue);
 });
 
-describe("séries", () => {
-  it("a Publicação prevalece sobre o nome e reúne episódios em ordem numérica sem duplicar projetos", async () => {
+describe("séries com capas", () => {
+  it("a Publicação prevalece sobre o nome; um cartão abre episódios em ordem numérica sem duplicar", async () => {
     const named = project(1, "Herança — Ep. 10 — Segredo");
     const early = project(2, "Herança — Ep. 2 — Volta");
     const renamed = project(3, "Outra série — Ep. 99 — Teste");
     vi.spyOn(api, "listProjects").mockResolvedValue([named, renamed, early]);
     vi.mocked(api.publicationQueue).mockResolvedValue({ ...queue, series: [{ series: "Herança", next_project_id: renamed.id, episodes: [post(renamed, "Herança", 3)] }] });
     renderApp(<Projects onOpen={vi.fn()} />);
+    const card = await screen.findByTestId("series-card");
+    await waitFor(() => expect(screen.getAllByTestId("series-card")).toHaveLength(1));
+    expect(within(card).getByRole("heading", { name: "Herança" })).toBeInTheDocument();
+    expect(card).toHaveTextContent("3 episódios · 0 com vídeo");
+    expect(card).toHaveTextContent("Último: ep. 10");
+    expect(screen.queryByTestId("project-card")).not.toBeInTheDocument();
+    await userEvent.setup().click(within(card).getByRole("link"));
     const group = await screen.findByRole("region", { name: "Herança" });
-    await waitFor(() => expect(within(group).getAllByTestId("project-card").map((card) => within(card).getByRole("heading").textContent)).toEqual([early.name, renamed.name, named.name]));
-    expect(screen.queryByRole("region", { name: "Outra série" })).not.toBeInTheDocument();
-    expect(screen.getAllByTestId("project-card")).toHaveLength(3);
+    expect(within(group).getAllByTestId("project-card").map(card => within(card).getByRole("heading").textContent)).toEqual([early.name, renamed.name, named.name]);
   });
 
-  it("Novo episódio de cada série pré-seleciona o último pela ordem da Publicação, não pelo nome ou atualização", async () => {
+  it("Novo episódio usa o último da Publicação, não o nome ou a atualização; a série tem endereço recarregável", async () => {
     const early = project(1, "Herança — Ep. 99", { updated_at: "2026-10-10T20:00:00Z" });
     const latest = project(2, "Herança — Ep. 1", { updated_at: "2026-10-09T20:00:00Z" });
-    const other = project(3, "Família — Ep. 4");
-    const posts = [post(early, "Herança", 2), post(latest, "Herança", 10), post(other, "Família", 4)];
-    vi.spyOn(api, "listProjects").mockResolvedValue([latest, other, early]);
-    vi.spyOn(api, "publication").mockImplementation(async (id) => posts.find((p) => p.project_id === id)!);
-    vi.mocked(api.publicationQueue).mockResolvedValue({
-      ...queue, series: [
-        { series: "Herança", next_project_id: early.id, episodes: posts.slice(0, 2) },
-        { series: "Família", next_project_id: other.id, episodes: posts.slice(2) },
-      ],
-    });
+    const posts = [post(early, "Herança", 2), post(latest, "Herança", 10)];
+    vi.spyOn(api, "listProjects").mockResolvedValue([latest, early]);
+    vi.spyOn(api, "publication").mockImplementation(async id => posts.find(post => post.project_id === id)!);
+    vi.mocked(api.publicationQueue).mockResolvedValue({ ...queue, series: [{ series: "Herança", next_project_id: early.id, episodes: posts }] });
+    window.location.hash = paths.seriesDetail("Herança");
     renderApp(<Projects onOpen={vi.fn()} />);
+    const region = await screen.findByRole("region", { name: "Herança" });
     const user = userEvent.setup();
-    const heritage = await screen.findByRole("region", { name: "Herança" });
-    await user.click(within(heritage).getByRole("button", { name: "Novo episódio" }));
-    await waitFor(() => expect(within(heritage).getByLabelText("Episódio anterior")).toHaveValue(latest.id));
-    expect(within(heritage).getByLabelText("Série")).toHaveValue("Herança");
-    expect(within(heritage).getByLabelText("Número do novo episódio")).toHaveValue(11);
-    const family = screen.getByRole("region", { name: "Família" });
-    await user.click(within(family).getByRole("button", { name: "Novo episódio" }));
-    await waitFor(() => expect(within(family).getByLabelText("Episódio anterior")).toHaveValue(other.id));
-    expect(within(family).getByLabelText("Número do novo episódio")).toHaveValue(5);
-    expect(within(heritage).getByLabelText("Episódio anterior")).toHaveValue(latest.id);
+    await user.click(within(region).getByRole("button", { name: "Novo episódio" }));
+    await waitFor(() => expect(within(region).getByLabelText("Episódio anterior")).toHaveValue(latest.id));
+    expect(within(region).getByLabelText("Número do novo episódio")).toHaveValue(11);
+    await user.click(screen.getByRole("link", { name: "Voltar para Séries" }));
+    await screen.findByTestId("series-card");
+    expect(parseHash(window.location.hash)).toEqual({ page: "projects" });
   });
 
-  it("avulsos abrem por origem; ensaios só aparecem ao expandir", async () => {
-    const authored = project(1, "História original", { origin_kind: "autoral", has_media: false });
+  it("não confunde vídeo de origem com final; capa do final mais recente e estados levam ao próximo passo", async () => {
+    const projects = [
+      project(1, "Família — Ep. 1", { cover_frame_id: "old-cover", updated_at: "2026-10-01T12:00:00Z" }),
+      project(2, "Família — Ep. 2", { cover_frame_id: "final-cover", updated_at: "2026-10-02T12:00:00Z" }),
+      project(3, "Família — Ep. 3", { cover_frame_id: "source-cover", updated_at: "2026-10-03T12:00:00Z", has_media: true }),
+      project(4, "Família — Ep. 4", { origin_kind: "autoral", has_media: false, block_count: 2 }),
+      project(5, "Família — Ep. 5", { origin_kind: "vazio", has_media: false, block_count: 0 }),
+    ];
+    const posts = projects.map((project, index) => post(project, "Família", index + 1));
+    posts[0].status = "postado";
+    posts[1].status = "pronto_para_postar";
+    posts[0].file = posts[1].file = { path: "final.mp4", kind: "final", sha256: "final", available: true, duration_seconds: 10 };
+    posts[2].file = { ...posts[1].file, available: false };
+    vi.spyOn(api, "listProjects").mockResolvedValue(projects);
+    vi.mocked(api.publicationQueue).mockResolvedValue({ ...queue, series: [{ series: "Família", next_project_id: projects[1].id, episodes: posts }] });
+    renderApp(<Projects onOpen={vi.fn()} />);
+    const card = await screen.findByTestId("series-card");
+    await waitFor(() => expect(card).toHaveTextContent("5 episódios · 2 com vídeo"));
+    expect(card.querySelector("img")).toHaveAttribute("src", "/api/assets/final-cover/content");
+    await userEvent.setup().click(within(card).getByRole("link"));
+    const cards = await screen.findAllByTestId("project-card");
+    expect(cards.map(card => card.querySelector(".episode-status")?.textContent)).toEqual(["postado", "pronto", "roteiro", "cenas", "roteiro"]);
+    expect(within(cards[0]).getByRole("link", { name: /Próximo passo/ })).toHaveAttribute("href", paths.projectPublication(projects[0].id));
+    expect(within(cards[1]).getByRole("link", { name: /Postar o episódio/ })).toHaveAttribute("href", paths.projectPublication(projects[1].id));
+    expect(within(cards[4]).getByRole("link", { name: /Escrever o roteiro/ })).toHaveAttribute("href", paths.script(projects[4].id));
+  });
+
+  it("Influencer fica fora; pilotos comuns ficam avulsos; Arquivo restaura e rearquiva sem apagar, persistindo por navegador", async () => {
+    const authored = project(1, "Piloto curto", { origin_kind: "autoral", has_media: false });
     const video = project(2, "Referência filmada", { origin_kind: "video" });
     const trial = project(3, "Ensaio técnico");
-    const blank = project(4, "História a escrever", { origin_kind: "vazio", has_media: false, block_count: 0 });
-    vi.spyOn(api, "listProjects").mockResolvedValue([authored, video, trial, blank]);
-    renderApp(<Projects onOpen={vi.fn()} />);
+    const influencer = project(4, "Influencer — candidatos");
+    vi.spyOn(api, "listProjects").mockResolvedValue([authored, video, trial, influencer]);
+    const rendered = renderApp(<Projects onOpen={vi.fn()} />);
     const singles = await screen.findByRole("region", { name: /^Avulsos/ });
+    expect(screen.queryByRole("heading", { name: influencer.name })).not.toBeInTheDocument();
     const user = userEvent.setup();
-    const cardOf = (name: string) => within(singles).getByRole("heading", { name }).closest("li")!;
-    await user.click(within(cardOf(authored.name)).getByRole("link"));
-    expect(parseHash(window.location.hash)).toMatchObject({ projectId: authored.id, area: "roteiro" });
-    await user.click(within(cardOf(video.name)).getByRole("link"));
-    expect(parseHash(window.location.hash)).toMatchObject({ projectId: video.id, area: "estudio" });
-    await user.click(within(cardOf(blank.name)).getByRole("link"));
-    expect(parseHash(window.location.hash)).toMatchObject({ projectId: blank.id, area: "roteiro" });
-    const summary = screen.getByText("Ensaios e testes");
+    const authoredCard = within(singles).getByRole("heading", { name: authored.name }).closest("li")!;
+    expect(within(authoredCard).getByRole("link", { name: /Abrir episódio/ })).toHaveAttribute("href", paths.script(authored.id));
+    const videoCard = within(singles).getByRole("heading", { name: video.name }).closest("li")!;
+    expect(within(videoCard).getByRole("link", { name: /Abrir estúdio/ })).toHaveAttribute("href", paths.project(video.id));
+    const summary = screen.getByText("Arquivo");
     expect(summary.closest("details")).not.toHaveAttribute("open");
     await user.click(summary);
-    expect(summary.closest("details")).toHaveAttribute("open");
+    await user.click(screen.getByRole("button", { name: `Restaurar ${trial.name}` }));
+    expect(within(singles).getByRole("heading", { name: trial.name })).toBeInTheDocument();
+    rendered.unmount();
+    renderApp(<Projects onOpen={vi.fn()} />);
+    const reloadedSingles = await screen.findByRole("region", { name: /^Avulsos/ });
+    expect(within(reloadedSingles).getByRole("heading", { name: trial.name })).toBeInTheDocument();
+    await user.click(within(reloadedSingles).getByRole("button", { name: `Arquivar ${trial.name}` }));
+    expect(within(reloadedSingles).queryByRole("heading", { name: trial.name })).not.toBeInTheDocument();
+    await user.click(screen.getByText("Arquivo"));
     expect(screen.getByRole("heading", { name: trial.name })).toBeInTheDocument();
   });
 
-  it("falha da Publicação não oculta projetos; recuperar a consulta reagrupa sem recarregar a tela", async () => {
+  it("falha da Publicação preserva projetos e não afirma zero vídeos; recuperar reagrupa", async () => {
     const p = project(1, "Episódio renomeado");
     vi.spyOn(api, "listProjects").mockResolvedValue([p]);
     vi.mocked(api.publicationQueue).mockRejectedValueOnce(new Error("Consulta indisponível")).mockResolvedValue({ ...queue, series: [{ series: "Família", next_project_id: p.id, episodes: [post(p, "Família", 1)] }] });
@@ -103,8 +135,7 @@ describe("séries", () => {
     const singles = await screen.findByRole("region", { name: /^Avulsos/ });
     expect(within(singles).getByRole("heading", { name: p.name })).toBeInTheDocument();
     await userEvent.setup().click(await screen.findByRole("button", { name: "Tentar de novo" }));
-    const series = await screen.findByRole("region", { name: "Família" });
-    expect(within(series).getByRole("heading", { name: p.name })).toBeInTheDocument();
+    await screen.findByTestId("series-card");
     expect(within(singles).queryByRole("heading", { name: p.name })).not.toBeInTheDocument();
   });
 });

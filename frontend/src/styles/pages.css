@@ -324,6 +324,123 @@ a.flow-status:hover {
 .project-group--trials > summary {
   cursor: pointer;
 }
+.series-grid,
+.episode-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr));
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.series-card,
+.episode-card {
+  display: grid;
+  min-width: 0;
+  height: 100%;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface-1);
+  box-shadow: var(--shadow-1);
+}
+.series-card {
+  grid-template-rows: auto 1fr;
+  color: var(--text);
+  text-decoration: none;
+}
+.series-card:hover,
+.episode-card:focus-within {
+  border-color: var(--border-strong);
+}
+.series-cover {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  background: var(--surface-3);
+  color: var(--text-subtle);
+  font-size: var(--text-sm);
+}
+.series-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.series-card__body {
+  display: grid;
+  align-content: start;
+  gap: var(--space-2);
+  padding: var(--space-4);
+}
+.series-card h2,
+.series-card p,
+.episode-card h3 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.series-card h2,
+.episode-card h3 {
+  font-size: var(--text-md);
+}
+.series-card p,
+.episode-card__destination {
+  font-size: var(--text-sm);
+}
+.series-card__open,
+.episode-card__destination {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--accent);
+  font-weight: 650;
+}
+.series-back {
+  display: inline-block;
+  margin-bottom: var(--space-3);
+}
+.episode-card {
+  align-content: start;
+}
+.episode-card__open {
+  display: grid;
+  gap: var(--space-3);
+  color: var(--text);
+  text-decoration: none;
+}
+.episode-card h3,
+.episode-card__destination,
+.episode-status {
+  margin-inline: var(--space-4);
+}
+.episode-status {
+  justify-self: start;
+  padding: 3px 9px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+.episode-status--pronto,
+.episode-status--postado {
+  color: var(--text);
+  background: var(--surface-3);
+}
+.episode-card .next-step {
+  margin: var(--space-4);
+  font-size: var(--text-sm);
+  text-decoration: none;
+}
+.episode-card > .btn {
+  justify-self: start;
+  margin: 0 var(--space-4) var(--space-3);
+}
+.episode-card > .project-card__running {
+  margin: var(--space-3) var(--space-4) 0;
+}
 .project-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 500px), 1fr));
@@ -346,21 +463,6 @@ a.flow-status:hover {
 .project-card:hover {
   border-color: var(--border-strong);
 }
-.project-card__cover {
-  display: grid;
-  place-items: center;
-  width: 96px;
-  height: 170px;
-  overflow: hidden;
-  border-radius: var(--radius-md);
-  background: var(--surface-3);
-  color: var(--text-subtle);
-}
-.project-card__cover img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
 .project-card__body {
   display: grid;
   align-content: start;
@@ -371,32 +473,6 @@ a.flow-status:hover {
   margin: 0;
   font-size: var(--text-lg);
   overflow-wrap: anywhere;
-}
-.project-card__meta {
-  margin: -4px 0 0;
-  color: var(--text-muted);
-  font-size: var(--text-sm);
-}
-.project-card__progress {
-  display: grid;
-  grid-template-columns: 92px minmax(0, 1fr);
-  align-items: center;
-  gap: 10px;
-}
-.project-card__progress .meter-wrap {
-  grid-template-columns: minmax(80px, 1fr) auto;
-  align-items: center;
-  gap: 10px;
-}
-.project-card__label {
-  color: var(--text-muted);
-  font-size: var(--text-xs);
-  font-weight: 650;
-}
-.project-card__actions {
-  display: flex;
-  gap: var(--space-2);
-  margin-top: 2px;
 }
 .project-card--skeleton {
   height: 210px;
