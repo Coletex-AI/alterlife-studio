@@ -464,16 +464,17 @@
     for (;;) {
       const novas = imagensGeradas().filter((i) => !base.has(i.currentSrc || i.getAttribute("src")));
       if (novas.length) {
-        // O Gemini pode trocar o endereço da imagem logo depois de exibi-la: espera o src ficar estável (até 6 s).
-        const img = novas[novas.length - 1];
-        let src = img.currentSrc || img.getAttribute("src");
-        for (let estavelDesde = Date.now(), limite = Date.now() + 6000; Date.now() < limite && Date.now() - estavelDesde < 1500;) {
-          await sleep(300);
-          const agora = img.currentSrc || img.getAttribute("src");
-          if (agora !== src) { src = agora; estavelDesde = Date.now(); }
+        let img = novas[novas.length - 1];
+        let src = await srcEstavel(img);
+        let refeito = null;
+        if (msg.refazer_pro) {
+          // Folha (X02): o Pro só existe como “Refazer com o Pro” sobre um resultado; o do Pro é o que vale.
+          refeito = await refazerComPro(new Set([...base, src]), msg.proporcao, prazo);
+          if (refeito) { img = refeito; src = await srcEstavel(img); }
         }
         const r = { ok: true, src, largura_exibida: img.naturalWidth, altura_exibida: img.naturalHeight, conta: conta(),
-          modo: lido.modelo || modo(), ...leitura, anexo: como.join(",") || null, tempo_ms: Date.now() - inicio };
+          modo: refeito ? "Pro (Refazer com o Pro)" : lido.modelo || modo(), ...leitura, anexo: como.join(",") || null,
+          refeito_pro: !!refeito, tempo_ms: Date.now() - inicio };
         if (/^blob:|^data:/.test(src)) Object.assign(r, await bytesDaPagina(src));
         return r;
       }
@@ -492,6 +493,73 @@
       } else semImagemDesde = null;
       if (Date.now() - inicio > prazo) {
         return { ok: false, etapa: "resposta", enviado: true, conta: conta(), error: `nenhuma imagem em ${Math.round(prazo / 1000)} s`, tempo_ms: Date.now() - inicio };
+      }
+      await sleep(1000);
+    }
+  }
+
+  /** O Gemini pode trocar o endereço da imagem logo depois de exibi-la: espera o src ficar estável (até 6 s). */
+  async function srcEstavel(img) {
+    let src = img.currentSrc || img.getAttribute("src");
+    for (let estavelDesde = Date.now(), limite = Date.now() + 6000; Date.now() < limite && Date.now() - estavelDesde < 1500;) {
+      await sleep(300);
+      const agora = img.currentSrc || img.getAttribute("src");
+      if (agora !== src) { src = agora; estavelDesde = Date.now(); }
+    }
+    return src;
+  }
+
+  /** Botão “⋯” (mais opções) da última resposta. */
+  function botaoMaisDaUltima() {
+    const mais = (b) => visivel(b) && (["more_vert", "more_horiz"].includes(icone(b)) || /mais op[cç][oõ]es|more options|^mais$|^more$/i.test(rotulo(b)));
+    const ultima = respostas().slice(-1)[0];
+    const dentro = ultima ? [...ultima.querySelectorAll("button")].filter(mais) : [];
+    if (dentro.length) return dentro[dentro.length - 1];
+    const todos = [...document.querySelectorAll("button")].filter(mais);
+    return todos[todos.length - 1] || null;
+  }
+
+  /**
+   * ⋯ → “Refazer com o Pro” na última resposta (Coletex, 12/10: o Pro não gera do zero, só refaz um resultado).
+   * Antes, confere a proporção no botão (o refazer usa a que estiver marcada). Devolve a imagem nova do Pro ou null
+   * (opção ausente, limite ou sem imagem no prazo): nesse caso fica o resultado do Flash, com o motivo na trilha.
+   */
+  async function refazerComPro(conhecidas, proporcao, prazo) {
+    await fecharMenu();
+    if (proporcao && lerProporcao() !== proporcao && !(await escolherProporcao(proporcao))) {
+      passo("Refazer com o Pro", "não confirmei a proporção antes de refazer; fica o resultado do Flash", false);
+      return null;
+    }
+    const mais = botaoMaisDaUltima();
+    if (!mais) {
+      passo("Refazer com o Pro", "não achei o botão ⋯ da resposta; fica o resultado do Flash", false);
+      return null;
+    }
+    await cliqueConfiavel(mais);
+    const item = await esperar(() => itemDeMenu(/refazer com o pro|redo with pro|regenerate with pro/i), 3000);
+    if (!item) {
+      const vistos = itensDeMenu().map(textoDe).join(" | ").slice(0, 200);
+      await fecharMenu();
+      passo("Refazer com o Pro", `a opção não apareceu no menu (${vistos || "menu vazio"}); fica o resultado do Flash`, false);
+      return null;
+    }
+    const inicio = Date.now();
+    await cliqueConfiavel(item);
+    passo("Refazer com o Pro", "pedido; esperando a imagem do Pro");
+    for (;;) {
+      const novas = imagensGeradas().filter((i) => !conhecidas.has(i.currentSrc || i.getAttribute("src")));
+      if (novas.length) {
+        passo("Refazer com o Pro", `imagem do Pro em ${Math.round((Date.now() - inicio) / 1000)} s`);
+        return novas[novas.length - 1];
+      }
+      const texto = textoDaUltima();
+      if (U.limiteGemini(texto)) {
+        passo("Refazer com o Pro", "limite do Pro nesta conta; fica o resultado do Flash", false);
+        return null;
+      }
+      if (Date.now() - inicio > prazo) {
+        passo("Refazer com o Pro", `sem imagem em ${Math.round(prazo / 1000)} s; fica o resultado do Flash`, false);
+        return null;
       }
       await sleep(1000);
     }

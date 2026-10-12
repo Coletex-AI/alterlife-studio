@@ -1838,9 +1838,11 @@ referência, não menciona anexo. As demais vistas seguem na conversa guardada n
 mesma conversa giravam só ~20°. A folha 16:9, testada por Coletex, deu 3/4, perfil e costas de verdade. A
 proporção vale pelo **botão Proporção**: escrever "16:9" no texto não muda o formato. O Estúdio recorta a folha
 pelas faixas brancas entre as figuras; o candidato recebe a folha inteira e os recortes 3/4, perfil e costas.
-Vistas avulsas (`views` com `tres-quartos`, `perfil`, `costas`) ficam como reserva. A folha vai no modelo **3.1 Pro**, escolhido no seletor
-(Coletex comparou o "Refazer com o Pro" com o Flash: o Pro deu 3/4 com pose própria, perfil limpo e costas com
-detalhe); frente, close e expressões seguem no modelo pedido (padrão 3.8 Flash).
+Vistas avulsas (`views` com `tres-quartos`, `perfil`, `costas`) ficam como reserva. A folha sai no modelo pedido e, em seguida, a extensão faz
+**⋯ → Refazer com o Pro** na mesma resposta, depois de conferir a proporção no botão. O Pro não gera do zero no
+Gemini web, só refaz um resultado. Coletex comparou os dois: o Pro deu 3/4 com pose própria, perfil limpo e costas
+com detalhe. A folha do Pro é a que vale; se a opção faltar ou o Pro bater no limite, fica a original, com o motivo
+nos passos.
 
 **Travas ao receber cada imagem:**
 - proporção diferente da pedida (pediu 16:9, veio 9:16) → volta à fila contando tentativa;
