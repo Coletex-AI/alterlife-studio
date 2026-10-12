@@ -1,13 +1,30 @@
-import { Pause, Play, Repeat2 } from "lucide-react";
+import { Pause, Play, Repeat2, SkipBack } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { api, errorMessage } from "../../api/client";
 import type { InfluencerPostView, InfluencerSummary, MotionView } from "../../api/types";
-import { usd, type SwapConfig, type SwapIntent, type SwapPerson, type SwapRequest } from "../../api/swaps";
+import { usd, type SwapConfig, type SwapIntent, type SwapPerson, type SwapRequest, type SwapSeam } from "../../api/swaps";
 import { Button, Callout, EmptyState, Section } from "../../components/ui";
 import { ImagePreview } from "../../components/ImageViewer";
 import { DIRECTOR_LABELS } from "../../lib/labels";
 import { NavLink, paths } from "../../navigation";
 import { useResource } from "../../lib/useResource";
+import { formatSeconds } from "../../lib/time";
+
+export const SEM_ROSTO = "continuidade sem rosto de frente; confira a emenda";
+
+export interface SeamView { time_us: number; sem_rosto: boolean; note: string }
+/** O que a tela diz de uma emenda (µs desde o início do corte). Antes do envio vale a medida do vídeo-fonte (T60):
+ *  rosto de frente no quadro da emenda ou nos 2 s antes; depois, o quadro de continuidade de fato anexado ao trecho
+ *  seguinte decide o aviso. Pedido anterior à T60 não tem a medida da emenda. */
+export function seamView(time_us: number, seam: SwapSeam | null, continuity?: { sem_rosto?: boolean } | null): SeamView {
+  const sem_rosto = continuity ? !!continuity.sem_rosto : !!seam?.sem_rosto;
+  const note = sem_rosto ? SEM_ROSTO : continuity || seam?.face_at_seam ? "rosto de frente nítido"
+    : seam ? "rosto de frente nítido até 2 s antes" : "não medida (pedido anterior)";
+  return { time_us, sem_rosto, note };
+}
+export function seamsOf(r: SwapRequest): SeamView[] {
+  return r.segments.slice(1).map((s, i) => seamView(r.seams_us[i] ?? s.start_us - r.segments[0]!.start_us, s.seam, s.continuity));
+}
 
 /** Motores pagos: confirmação humana. Simulado: envio grátis por pessoa ou agente. */
 function sender(r: SwapRequest): string {
@@ -27,20 +44,29 @@ export function ResultCard({ request: r, act, busy, redo, originalUrl }: {
   // Coletex, 12/10: comparar resultado e original tocando juntos. O original começa no início do trecho trocado.
   const result = useRef<HTMLVideoElement>(null);
   const original = useRef<HTMLVideoElement>(null);
-  async function together(action: "play" | "pause") {
+  async function together(action: "play" | "pause", fromUs = 0) {
     const a = result.current, b = original.current;
     if (!a || !b) return;
     if (action === "pause") { a.pause(); b.pause(); return; }
-    a.currentTime = 0;
-    b.currentTime = (r.segments[0]?.start_us ?? 0) / 1e6;
+    a.currentTime = fromUs / 1e6;
+    b.currentTime = ((r.segments[0]?.start_us ?? 0) + fromUs) / 1e6;
     await Promise.allSettled([a.play(), b.play()]);
   }
+  const seams = seamsOf(r);
   return <article className="influencer-post-card" data-testid="swap-request">
     <h3>{r.engine === "simulado" ? "SIMULADO" : flow ? "Flow · Omni 1.1 Flash" : "Genjutsu"} · {r.state_label} · {flow ? `${r.estimate_credits} créditos estimados` : usd(r.estimate_cents)}</h3>
     <details><summary>Dados do pedido</summary>
       <p>Post: {r.post_id} · Proposto por {r.author} · {sender(r)}{r.request_ceiling !== null && ` · teto só deste pedido: ${flow ? `${r.request_ceiling} créditos` : usd(r.request_ceiling)} (fora do teto do projeto)`}</p>
-      <p>{r.segments.length} trecho(s) · emendas: {r.seams_us.length ? r.seams_us.map(t => `${t / 1e6} s`).join(", ") : "nenhuma"}. Confira também as emendas.</p>
+      <p>{r.segments.length} trecho(s) · emendas: {r.seams_us.length ? r.seams_us.map(t => `${formatSeconds(t, 1)} s`).join(", ") : "nenhuma"}.</p>
     </details>
+    {seams.length > 0 && <div className="swap-seams" data-testid="swap-seams">
+      <p><strong>Emendas</strong> entre os trechos do Flow: confira cada uma; novos resultados usam crossfade de 6 quadros (0,24 s).</p>
+      <ul>{seams.map((s, i) => <li key={i} data-testid="swap-seam">
+        {formatSeconds(s.time_us, 1)} s · {s.sem_rosto ? <span className="ws-badge ws-badge--warn" role="note">{s.note}</span> : s.note}
+        {r.state === "ready" && originalUrl && <>{" "}<Button size="sm" icon={SkipBack} data-testid="swap-seam-jump"
+          onClick={() => void together("play", Math.max(0, s.time_us - 1_000_000))}>Ver de 1 s antes</Button></>}
+      </li>)}</ul>
+    </div>}
     <p>Conferência: {r.review === "candidate" ? "candidato, não aprovado" : r.review === "approved" ? "aprovado por pessoa humana" : "refazer"}{r.reviewed_by && ` · ${r.reviewed_by}`}</p>
     {r.state === "awaiting_confirmation" && <div className="field-row">
       {r.engine !== "simulado" && <label className="field"><span>{flow ? "Digite os créditos para confirmar gasto" : "Digite o valor em USD para confirmar gasto"}</span>
@@ -164,7 +190,7 @@ export function PersonSwaps({ projectId, posts, motions, influencers, reloadPost
             </>}
           </div>
           <label><input type="checkbox" checked={draft.keep_audio} disabled={!chosen?.has_audio} onChange={e => setDraft({ ...draft, keep_audio: e.target.checked })} /> Manter áudio original</label>
-          <p>{flowDraft ? "A partir do 2º trecho: quadro nítido com rosto detectado nos últimos 2 s do resultado anterior. Sem quadro elegível, para sem enviar o próximo. Costura com cortes secos, emendas registradas." : "Se a duração pedida exceder o corte, segura o último quadro e completa o áudio com silêncio. Não inventa movimento."}</p>
+          <p>{flowDraft ? "Emendas entre 7 e 10 s quando a duração permite, no quadro com rosto de frente nítido no vídeo-fonte (trecho mínimo de 4 s); o pedido proposto mostra onde caíram. A partir do 2º trecho: quadro nítido com rosto dos últimos 2 s do resultado anterior; sem rosto de frente, segue com o quadro mais nítido e marca a emenda para conferir. Costura com crossfade de 6 quadros (0,24 s), sem encurtar o vídeo." : "Se a duração pedida exceder o corte, segura o último quadro e completa o áudio com silêncio. Não inventa movimento."}</p>
           <p>Estimativa: <strong>{flowDraft ? `${price} créditos (${chunks} × ${view.config.flow_chunk_credits})` : usd(price)}</strong> · {(flowDraft ? view.config.flow_price_confirmed : view.config.price_confirmed) ? "preço conferido" : "preço não confirmado"}</p>
           <Button type="submit" disabled={busy || (!flowDraft && !!chosen && chosen.trim_end_us - chosen.trim_start_us > 10_000_000)}>Propor pedido (não envia)</Button>
         </>}

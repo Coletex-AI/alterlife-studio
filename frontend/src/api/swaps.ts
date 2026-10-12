@@ -13,7 +13,13 @@ export interface SwapRequest {
   flow_stage: "queued" | "sending" | "generating" | "downloading" | null;
   /** Flow: falhou antes do clique de envio (nenhum crédito gasto); “Tentar de novo” reusa o pedido. */
   retryable: boolean;
-  segments: { id: string; position: number; start_us: number; duration_us: number; state: string; cost_credits: number | null; continuity: { time_us: number; sharpness: number } | null }[];
+  segments: {
+    id: string; position: number; start_us: number; duration_us: number; state: string; cost_credits: number | null;
+    /** Quadro do resultado anterior anexado como continuidade; sem_rosto: sem rosto de frente nítido. */
+    continuity: { time_us: number; sharpness: number; sem_rosto?: boolean } | null;
+    /** Emenda que abre este trecho, medida no vídeo-fonte (T60); null no 1º trecho e em pedidos anteriores à T60. */
+    seam: SwapSeam | null;
+  }[];
   seams_us: number[];
   state: "draft" | "awaiting_confirmation" | "sent" | "ready" | "failed"; state_label: string;
   error: string | null; review: "candidate" | "approved" | "redo"; author: string;
@@ -38,10 +44,15 @@ export interface SwapOverview {
   engines: { id: SwapEngine; enabled: boolean; paid: boolean }[];
   requests: SwapRequest[];
 }
+/** Emenda escolhida pelo Estúdio (µs desde o início do corte), medida no vídeo-fonte: face_at_seam = rosto de frente
+ *  nítido no quadro logo antes da emenda; sem_rosto = nenhum nos 2 s antes (a continuidade não vai achar rosto). */
+export interface SwapSeam { time_us: number; face_visible: boolean; sharpness: number; face_at_seam: boolean; sem_rosto: boolean }
 /** Preço calculado pelo backend antes de propor; é o número que a pessoa confirma no envio. */
 export interface SwapQuote {
   engine: SwapEngine; model: string; estimate_cents: number; estimate_credits: number; duration_s: number;
   resolution: "480p" | "720p"; segments: number;
+  /** Flow Omni: onde o pedido será cortado (o mesmo plano que o pedido usa). */
+  seams: SwapSeam[];
   /** false: o clique autoriza este valor como teto só deste pedido; o do projeto não muda. */
   project_covers: boolean;
 }

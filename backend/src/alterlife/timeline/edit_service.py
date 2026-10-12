@@ -105,6 +105,8 @@ def _assess(
         return None, problems, [], [], None
     peak = measure.peak_dbfs if measure else None
     problems += edits.gain_problems(norm.gain_tenths_db, peak, has_audio=state.has_audio, policy=state.policy)
+    if norm.audio_shift_us and (not state.has_audio or state.policy != "preserve"):
+        problems.append(("sync_not_applicable", "Sincronia exige o áudio do vídeo preservado nesta cena."))
     failed = edits.sound_measure_problem(
         norm, clip_us=inputs.clip_duration_us, sound_status=state.sound_status, measure=measure
     )
@@ -227,7 +229,7 @@ def edit_clip(
     if not actor.strip():
         raise InvalidOperation("Ajustes da montagem precisam identificar quem decidiu.")
     kind = "agent" if actor_kind == "agent" else "human"
-    neutral = data.source_in_us is None and data.source_out_us is None and data.gain_db == 0
+    neutral = data.source_in_us is None and data.source_out_us is None and data.gain_db == 0 and data.audio_shift_us == 0
     if data.action == "restore" or neutral:
         return _restore(db, store, project_id, block_id, data, actor, kind, inside)
 

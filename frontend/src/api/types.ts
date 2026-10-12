@@ -1761,6 +1761,7 @@ export interface ClipEdit {
   source_in_us: number | null;
   source_out_us: number | null;
   gain_db: number | null;
+  audio_shift_us?: number;
   note: string | null;
   acknowledged_risks: string[];
   actor: string;
@@ -1778,6 +1779,7 @@ export interface ClipEditProposal {
   source_in_us?: number;
   source_out_us?: number;
   gain_db: number;
+  audio_shift_us?: number;
 }
 
 export interface EditRisk {
@@ -1819,6 +1821,16 @@ export interface ClipEditBody extends ClipEditProposal {
   expected_timeline_sha256: string;
   base_edit_id: string | null;
   expected_proposal_sha256?: string;
+}
+
+export interface LipSyncMeasurement {
+  id: string;
+  measured: boolean;
+  message: string;
+  correlation: number | null;
+  audio_delay_ms: number | null;
+  correction_ms: number | null;
+  resolution_ms: number | null;
 }
 
 export type SoundMeasureStatus = "sem_trilha" | "nao_medido" | "muda" | "continuo" | "som_ate";
@@ -3705,6 +3717,8 @@ export interface MotionChecks {
   full_body: boolean | null;
   single_person: boolean | null;
   no_cuts: boolean | null;
+  /** T60: pessoa anônima (não é figura pública); sem true o Flow Omni não aceita o movimento. */
+  anonymous_person: boolean | null;
 }
 
 export interface MotionView {

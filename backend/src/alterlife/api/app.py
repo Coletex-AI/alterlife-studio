@@ -59,12 +59,14 @@ from ..library.test_archive import register_routes as register_test_archive_rout
 from ..library import candidates as library_candidates
 from ..library import gemini_web
 from ..voices import routes as voice_routes
+from ..timeline import lip_sync as lip_sync_routes
 from ..voices.service import MAX_REFERENCE_BYTES as MAX_VOICE_REFERENCE_BYTES
 from ..direction import service as direction
 from ..direction.jobs import VoiceHandlers
 from ..authored import script as authored_script
 from ..domain.authored import AuthoredScriptDecision, AuthoredScriptPropose, AuthoredScriptView
 from ..laboratory.router import router as laboratory_router
+from ..laboratory.jobs import LinkAnalysisHandlers, KIND as LABORATORY_LINK_KIND, check_download_allowed
 from ..domain.analysis import (
     AnalysisParams,
     AnalysisRunSummary,
@@ -468,9 +470,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     montage = AssemblyHandlers(db, store, settings)
     editing_jobs = EditingHandlers(db, store, settings)
     swap_jobs = SwapHandlers(db, store, settings)
+    laboratory_jobs = LinkAnalysisHandlers(db, settings, actor)
     worker = Worker(
         db,
-        {**handlers.as_dict(), **voice.as_dict(), **montage.as_dict(), **editing_jobs.as_dict(), **swap_jobs.as_dict()},
+        {**handlers.as_dict(), **voice.as_dict(), **montage.as_dict(), **editing_jobs.as_dict(), **swap_jobs.as_dict(),
+         **laboratory_jobs.as_dict()},
         lease_s=60,
         poll_s=1.0,
         housekeeping=montage.housekeeping,
@@ -572,6 +576,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     register_test_archive_routes(app, settings, db)
     library_candidates.register_routes(app, settings, db, store)
     voice_routes.register_routes(app, settings, db)
+    lip_sync_routes.register_routes(app, settings, db, store)
     register_service_routes(app, settings, db)
     register_voice_routes(app, settings, db)
     register_agent_routes(app, settings, db)
@@ -2397,6 +2402,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         responses=ERRORS,
     )
     def retry_job(job_id: str) -> JobView:
+        job = jobs_service.get_job(db, job_id)
+        if job.kind == LABORATORY_LINK_KIND:
+            check_download_allowed(settings, job.params["url"])
         return jobs_service.retry_job(db, job_id)
 
     @app.post(

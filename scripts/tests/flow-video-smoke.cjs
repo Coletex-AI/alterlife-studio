@@ -22,11 +22,21 @@ function load(name, endName, deps) {
     return r.headers.get('content-type')?.includes('application/json') ? r.json() : r.arrayBuffer();
   };
   const naAba = async (_tab, message) => { messages.push(message.type); return s.message(message); };
-  const chrome = { runtime: { sendMessage: async m => m.type === 'AL_DOWNLOAD_WAIT' ? { ok: s.downloaded, arquivo: config.downloads[current.position] } : { ok: true } } };
+  const listeners = new Set();
+  const chrome = { runtime: {
+    id: 'fixture',
+    onMessage: { addListener: fn => listeners.add(fn), removeListener: fn => listeners.delete(fn) },
+    sendMessage: async m => m.type === 'AL_DOWNLOAD_WAIT' ? { ok: s.downloaded, arquivo: config.downloads[current.position] } : { ok: true },
+  } };
+  const surfaceSend = s.dom.window.chrome.runtime.sendMessage;
+  s.dom.window.chrome.runtime.sendMessage = async m => {
+    for (const listener of listeners) listener(m, { id: chrome.runtime.id });
+    return surfaceSend(m);
+  };
   const detalhesDoBloco = load('detalhesDoBloco', 'relatar', { naAba });
   const baixarVideoPeloMenu = load('baixarVideoPeloMenu', 'baixarPacote', { chrome, naAba });
   const executarTroca = load('executarTroca', 'eventoPacote', {
-    chamar, naAba, detalhesDoBloco, baixarVideoPeloMenu,
+    chamar, naAba, detalhesDoBloco, baixarVideoPeloMenu, chrome, RECUSAS_RESULTADO: new Map(),
     situacao: () => {}, registrar: message => console.log(message),
     U: { sha256Hex: async bytes => crypto.createHash('sha256').update(Buffer.from(bytes)).digest('hex') },
     paraDataUrl: async (bytes, mime) => `data:${mime};base64,${Buffer.from(bytes).toString('base64')}`,
@@ -48,8 +58,10 @@ function load(name, endName, deps) {
         assert.equal(s.generated.length, config.refuse ? 1 : config.downloads.length);
         if (config.refuse) assert.equal(request.segments[0].state, 'refused');
         else {
-          assert.deepEqual(request.seams_us, [10_000_000]);
-          assert.ok(request.segments[1].continuity.time_us >= 8_000_000);
+          // T60: as emendas são as que o orçamento mostrou (config.seams_us), não um corte fixo em 10 s.
+          assert.deepEqual(request.seams_us, config.seams_us);
+          assert.ok(request.segments[1].continuity.time_us >= config.seams_us[0] - 2_000_000);
+          assert.deepEqual(request.segments[1].seam.time_us, config.seams_us[0]);
           assert.ok(messages.includes('AL_DIR_DOWNLOAD_VIDEO'));
         }
         const report = { request, generated: s.generated.map(g => ({ text: g.text, ids: g.ids, refused: g.refused })), uploads: s.uploads, messages, browser: 'none; JSDOM simulated Flow' };

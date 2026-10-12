@@ -61,11 +61,8 @@ class EstatisticasLaboratorio(BaseModel):
     ficha_revisada: int
     total_mecanismos: int
     total_exercicios: int
-    importacao_automatica_pendente: bool = True
-    mensagem_status: str = (
-        "307 referências catalogadas: 6 com material de análise, 3 com fichas propostas "
-        "(não revisadas por humano). Análise automática de novos links pendente neste recorte."
-    )
+    importacao_automatica_pendente: bool = False
+    mensagem_status: str = "Análise automática disponível por link; fichas propostas aguardam revisão humana."
 
 
 class SegmentoTranscricao(BaseModel):

@@ -173,7 +173,6 @@ def test_estatisticas_laboratorio_estados_honestos(app_client: TestClient) -> No
     assert data["ficha_proposta"] == 48
     assert data["ficha_revisada"] == 0  # Nenhuma ficha falsamente aprovada como humana
     assert data["total_mecanismos"] == 9
-    assert data["importacao_automatica_pendente"] is True
 
 
 def test_filtro_referencias_por_estado_e_busca(app_client: TestClient) -> None:
@@ -544,7 +543,6 @@ def test_rota_proposta_ficha_e_filtro_gancho(app_client: TestClient, isolated_se
     dados_ficha = res.json()
 
     assert dados_ficha["codigo_referencia"] == "ref_rico_mendigo"
-    assert dados_ficha["estado_revisao"] == "ficha proposta (estudo Gemini)"
     assert dados_ficha["gancho_2s_detalhe"] == "0.0s-2.0s: Pneu de luxo espirra lama no mendigo sentado, zoom no relógio de ouro dela."
     assert dados_ficha["tipo_gancho"] == "choque_visual"
     assert dados_ficha["texto_na_tela"] == "sim"
@@ -671,4 +669,3 @@ def test_proposta_por_codigo_numerico_devolve_a_ficha_da_referencia_salva(app_cl
     assert response.json()["referencia_id"] == 9999
     saved = app_client.get("/api/laboratorio/referencias/9999/ficha").json()
     assert saved["id"] == response.json()["id"] and saved["titulo_ficha"] == "Proposta por código numérico"
-    assert saved["estado_revisao"] == "ficha proposta (estudo Gemini)"

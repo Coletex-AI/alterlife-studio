@@ -89,6 +89,7 @@ import type {
   ClipEditBody,
   ClipEditCheck,
   ClipEditProposal,
+  LipSyncMeasurement,
   SoundMeasureStatus,
   QueueRun,
   QueueTransport,
@@ -363,6 +364,7 @@ export const api = {
   voiceText: (text: string, place: ConversationPlace) => request<VoiceTurn>("POST", "/api/voice-conversation/text", { text, place }),
   // Personagens novos (G01): candidatos do Colab/Gemini; aprovar, recusar e pedir variação só pela pessoa.
   candidates: () => request<{ candidates: Candidate[] }>("GET", "/api/candidatos"),
+  getCandidate: (id: string) => request<Candidate>("GET", `/api/candidatos/${enc(id)}`),
   submitCandidates: (file: File) =>
     request<{ results: CandidateSubmission[] }>("POST", "/api/candidatos", undefined, { raw: file, contentType: "application/json" }),
   approveCandidate: (id: string, project_id: string) => request<Candidate>("POST", `/api/candidatos/${enc(id)}/aprovar`, { project_id }),
@@ -380,6 +382,8 @@ export const api = {
   cancelGeminiSheet: (id: string) => request<GeminiSheet>("POST", `/api/gemini-web/fichas/${enc(id)}/cancelar`),
   geminiVariation: (candidate_id: string, comment: string) =>
     request<GeminiSheet>("POST", "/api/gemini-web/variacoes", { candidate_id, comment }),
+  geminiRedoView: (candidate_id: string, view: string) =>
+    request<GeminiSheet>("POST", "/api/gemini-web/refazer-vista", { candidate_id, view }),
   personaPackage: (entityId: string, objectIds: string[] = []) => {
     const query = new URLSearchParams(objectIds.map((id) => ["object_id", id]));
     return request<Blob>("GET", `/api/library/entities/${enc(entityId)}/persona?${query.toString()}`, undefined, undefined, "blob");
@@ -930,6 +934,12 @@ export const api = {
     request<ClipEditCheck>("POST", `/api/projects/${enc(projectId)}/timeline/blocks/${enc(blockId)}/edit/check`, proposal),
   editTimelineClip: (projectId: string, blockId: string, body: ClipEditBody) =>
     request<TimelineView>("POST", `/api/projects/${enc(projectId)}/timeline/blocks/${enc(blockId)}/edit`, body),
+  measureLipSync: (projectId: string, blockId: string, body: { mouth: number[]; anchor: number[]; expected_timeline_sha256: string }) =>
+    request<LipSyncMeasurement>("POST", `/api/projects/${enc(projectId)}/timeline/blocks/${enc(blockId)}/lip-sync`, body),
+  applyLipSync: (projectId: string, blockId: string, id: string, sha: string) =>
+    request<TimelineView>("POST", `/api/projects/${enc(projectId)}/timeline/blocks/${enc(blockId)}/lip-sync/${enc(id)}/apply`, { expected_timeline_sha256: sha }),
+  resetLipSync: (projectId: string, blockId: string, sha: string) =>
+    request<TimelineView>("POST", `/api/projects/${enc(projectId)}/timeline/blocks/${enc(blockId)}/lip-sync/reset`, { expected_timeline_sha256: sha }),
   startFinalExport: (projectId: string, snapshotSha: string, audioMode?: PreviewAudioMode, cleanVeoAudio = true) =>
     request<{ job_id: string; reused: boolean }>("POST", `/api/projects/${enc(projectId)}/assembly/final-mp4`, {
       expected_snapshot_sha256: snapshotSha,
@@ -1021,6 +1031,10 @@ export const api = {
     request<EvidenciaDetalhe>("GET", `/api/laboratorio/referencias/${enc(String(idOrCode))}/evidencias`),
   getLaboratoryFicha: (idOrCode: string | number) =>
     request<FichaDramaticaView>("GET", `/api/laboratorio/referencias/${enc(String(idOrCode))}/ficha`),
+  analyzeLaboratoryLink: (idOrCode: string | number) =>
+    request<JobView>("POST", `/api/laboratorio/referencias/${enc(String(idOrCode))}/analisar`),
+  getLaboratoryLinkAnalysis: (idOrCode: string | number) =>
+    request<JobView | null>("GET", `/api/laboratorio/referencias/${enc(String(idOrCode))}/analise`),
   listLaboratoryMechanisms: () => request<MecanismoView[]>("GET", "/api/laboratorio/mecanismos"),
   getLaboratoryMechanism: (idOrName: string | number) =>
     request<MecanismoView>("GET", `/api/laboratorio/mecanismos/${enc(String(idOrName))}`),
@@ -1091,6 +1105,8 @@ export function uploadVideo(
 }
 
 export const urls = {
+  lipSyncFrame: (projectId: string, blockId: string) => `/api/projects/${enc(projectId)}/timeline/blocks/${enc(blockId)}/lip-sync/frame`,
+  lipSyncPreview: (projectId: string, blockId: string, id: string) => `/api/projects/${enc(projectId)}/timeline/blocks/${enc(blockId)}/lip-sync/${enc(id)}/preview`,
   media: (mediaId: string) => `/api/media/${encodeURIComponent(mediaId)}/content`,
   asset: (assetId: string) => `/api/assets/${encodeURIComponent(assetId)}/content`,
   analysisFrame: (frameId: string) => `/api/analysis-frames/${encodeURIComponent(frameId)}/content`,
