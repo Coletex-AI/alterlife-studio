@@ -68,7 +68,7 @@ export function InfluencerPage({ projectId, entityId }: { projectId: string; ent
       </header>
       {workspace.data && <ProjectNav projectId={projectId} area="influencer" authored={isAuthoredProject(workspace.data.project)} />}
 
-      {videos.data && <RequestedVideos requests={videos.data.requests.filter(r => r.project_id === projectId && (!entityId || r.intent.people.some(p => p.entity_id === entityId)))} reload={async () => { await Promise.all([videos.reload(), posts.reload(), list.reload()]); }} />}
+      {videos.data && <RequestedVideos motions={videos.data.motions} requests={videos.data.requests.filter(r => r.project_id === projectId && (!entityId || r.intent.people.some(p => p.entity_id === entityId)))} reload={async () => { await Promise.all([videos.reload(), posts.reload(), list.reload()]); }} />}
       {!!videos.error && <Callout tone="error" role="alert">{errorMessage(videos.error)} — <NavLink to={paths.influencers}>Conferir vídeos em Influencers</NavLink> · <Button onClick={() => void videos.reload()}>Tentar ler os vídeos de novo</Button></Callout>}
 
       {entityId ? (

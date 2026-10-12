@@ -142,7 +142,7 @@ export function InfluencersHome() {
       </header>
       {!!hub.error && <Callout tone="error" role="alert">{errorMessage(hub.error)} — <NavLink to={paths.influencers}>Influencers</NavLink> · <Button onClick={() => void hub.reload()}>Atualizar vídeos e fichas</Button></Callout>}
 
-      <RequestedVideos requests={view.requests} names={names} reload={hub.reload} />
+      <RequestedVideos requests={view.requests} names={names} motions={view.motions} reload={hub.reload} />
 
       {view.influencers.length > 0 && <Section icon={UserRound} title={`Influencers (${view.influencers.length})`} className="influencer-section">
           <ul className="entity-cards" data-testid="hub-influencers">
