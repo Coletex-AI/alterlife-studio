@@ -16,11 +16,14 @@ const U = require("../../extensao/alterlife-flow/sidepanel/util.js") as {
   contaDoGemini: (url: string) => number | null;
   enderecoGemini: (conta: number) => string;
   limiteGemini: (texto: string) => boolean;
+  conversaDoGemini: (url: string) => string | null;
+  recusaGemini: (texto: string) => boolean;
   enderecosTamanhoCheio: (src: string) => string[];
+  resumoEndereco: (url: string) => string;
   sha256Hex: (b: ArrayBuffer) => Promise<string>;
 };
 const { criarGemini } = require("../../extensao/alterlife-flow/sidepanel/gemini.js") as {
-  criarGemini: (deps: object) => { executar: (task: object) => Promise<void>; contaDaVez: () => number };
+  criarGemini: (deps: object) => { carregar: () => Promise<void>; executar: (task: object) => Promise<void>; contaDaVez: () => number };
 };
 
 type Json = Record<string, unknown>;
@@ -46,9 +49,10 @@ class FakeDragEvent extends Event {
 
 const GERADA = "https://lh3.googleusercontent.com/gg/AbC123=s1024-rj";
 const ENVIAR = "button[aria-label='Enviar mensagem']";
+const RECUSA = "Não consigo gerar a imagem solicitada devido às políticas de fornecedores de conteúdo terceirizados.";
 
 /** Telas g1–g3: menus +, modelo/nível e Proporção; upload pela entrada de arquivo, sem estilo pronto. */
-function gemini(resposta: "imagem" | "limite" | "texto", { aceitaAnexo = true, menuUpload = true, selecionaNivel = true, proporcaoNoBotao = true } = {}) {
+function gemini(resposta: "imagem" | "limite" | "texto" | "recusa", { aceitaAnexo = true, menuUpload = true, selecionaNivel = true, proporcaoNoBotao = true } = {}) {
   document.body.innerHTML = `
     <chat-window><model-response><img src="https://lh3.googleusercontent.com/gg/antiga=s1024"></model-response></chat-window>
     <input-area-v2><div class="text-input-field">
@@ -122,13 +126,15 @@ function gemini(resposta: "imagem" | "limite" | "texto", { aceitaAnexo = true, m
     s.cliques++;
     s.enviado = ed.textContent || "";
     ed.textContent = "";
+    document.querySelector(".previews")!.innerHTML = "";
+    history.replaceState({}, "", "/u/2/app/personagem");
     const r = document.createElement("model-response");
     r.innerHTML = `<button aria-label="Parar resposta"><mat-icon fonticon="stop"></mat-icon></button>`;
     document.querySelector("chat-window")!.appendChild(r);
     setTimeout(() => {
-      r.innerHTML = resposta === "imagem" ? `Aqui está.<single-image><img src="${GERADA}"></single-image>`
+      r.innerHTML = resposta === "imagem" ? `Aqui está.<single-image><img src="${GERADA}${s.cliques > 1 ? '&n=' + s.cliques : ''}"></single-image>`
         : resposta === "limite" ? "Posso criar mais imagens quando seu limite for redefinido. Tente amanhã."
-        : "Não posso criar essa imagem.";
+        : resposta === "recusa" ? RECUSA : "Resposta apenas textual.";
     }, 150);
   });
   return s;
@@ -210,13 +216,24 @@ describe("gemini.js no Gemini simulado", { timeout: 20000 }, () => {
     expect(s.cliques).toBe(1);
   });
 
-  it("resposta só em texto: falha com o texto do Gemini, sem novo envio", async () => {
-    const s = gemini("texto");
+  it("recusa por política devolve o texto integral e não envia outra mensagem", async () => {
+    const s = gemini("recusa");
     const r = await carregar()(PEDIDO);
-    expect(r).toMatchObject({ ok: false, etapa: "resposta", enviado: true });
-    expect(r.error).toContain("Não posso criar");
+    expect(r).toMatchObject({ ok: false, recusa: true, enviado: true, texto: RECUSA });
     expect(s.cliques).toBe(1);
   });
+
+  it("envia vistas e ajuste na mesma conversa, sem anexos, ignorando imagens anteriores", async () => {
+    const s = gemini("imagem");
+    const send = carregar();
+    await send(PEDIDO);
+    const second = await send({ ...PEDIDO, refs: [], prompt: "Agora o MESMO personagem, visto de costas." });
+    expect(second).toMatchObject({ ok: true, src: GERADA + "&n=2", conversation_url: "https://gemini.google.com/u/2/app/personagem" });
+    const edited = await send({ ...PEDIDO, refs: [], prompt: "Deixe o nariz ainda maior." });
+    expect(edited).toMatchObject({ ok: true, src: GERADA + "&n=3", conversation_url: "https://gemini.google.com/u/2/app/personagem" });
+    expect(s).toMatchObject({ cliques: 3, anexos: 1, enviado: "Deixe o nariz ainda maior." });
+  });
+
 
   it("anexo que não aparece na caixa: não envia", async () => {
     const s = gemini("imagem", { aceitaAnexo: false });
@@ -257,6 +274,9 @@ describe("util do Gemini", () => {
       "https://lh3.googleusercontent.com/gg/AbC123=s0", "https://lh3.googleusercontent.com/gg/AbC123=s2048", GERADA,
     ]);
     expect(U.enderecosTamanhoCheio("blob:https://gemini.google.com/x")).toEqual(["blob:https://gemini.google.com/x"]);
+    // Registro de falha de download: host + 1º trecho + sufixo, sem o id longo da imagem.
+    expect(U.resumoEndereco("https://lh3.googleusercontent.com/gg-dl/AbCdEf123456789=s1024-rj")).toBe("lh3.googleusercontent.com/gg-dl=s1024-rj");
+    expect(U.resumoEndereco("https://work.fife.usercontent.google.com/rd-gg-dl/XyZ=s0")).toBe("work.fife.usercontent.google.com/rd-gg-dl=s0");
   });
 });
 
@@ -266,14 +286,17 @@ describe("painel: um pedido do estúdio", () => {
   type Opts = { json?: Json; cabecalhos?: Record<string, string>; url?: string };
 
   /** Aba, service worker e estúdio simulados. `abre` diz que conta o Google abre ao pedir /u/N/ (logada ou não). */
-  function montar(respostaAba: (conta: number) => Json, { ordem = [0, 1, 2], abre = (c: number) => c } = {}) {
+  function montar(respostaAba: (conta: number) => Json, { ordem = [0, 1, 2], abre = (c: number) => c, paginaInicial = "https://gemini.google.com/u/0/app", storageInicial = {} as Json, falhaPassos = false, conversaPerdida = false, baixa = (_n: number): Json => ({ ok: true }) } = {}) {
     const chamadas: { url: string; opts: Opts }[] = [];
     const navegou: string[] = [];
-    let url = "https://gemini.google.com/u/0/app";
-    const storage: Json = {};
+    let url = paginaInicial;
+    const storage: Json = storageInicial;
+    let envios = 0;
     const g = criarGemini({
       chamar: async (u: string, opts: Opts) => {
         chamadas.push({ url: u, opts });
+        if (falhaPassos && u.endsWith("/passos")) throw new Error("passos indisponíveis");
+        if (u.endsWith("/preparar")) return { prompt: "x", references: [REF] };
         return u.endsWith("/resultado") ? { width: 1024, height: 1024, sha256: "f".repeat(64), candidate_id: null } : { state: "queued" };
       },
       registrar: () => {},
@@ -285,21 +308,30 @@ describe("painel: um pedido do estúdio", () => {
         query: async () => [{ id: 7, url }],
         update: async (_id: number, o: { url: string }) => {
           navegou.push(o.url);
-          url = U.enderecoGemini(abre(U.contaDoGemini(o.url)!));
+          const contaPedida = U.contaDoGemini(o.url)!;
+          url = abre(contaPedida) === contaPedida ? o.url : U.enderecoGemini(abre(contaPedida));
+          if (conversaPerdida && U.conversaDoGemini(o.url)) url = U.enderecoGemini(contaPedida);
         },
-        create: async () => ({ id: 7 }),
+        create: async (o: { url: string }) => { url = o.url; return { id: 7 }; },
         get: async () => ({ id: 7, url, status: "complete" }),
-        sendMessage: async (_id: number, m: { type: string }) =>
-          m.type === "AL_GEMINI_PING" ? { ok: true, campo: true } : respostaAba(U.contaDoGemini(url)!),
+        sendMessage: async (_id: number, m: { type: string }) => {
+          if (m.type === "AL_GEMINI_PING") return { ok: true, campo: true };
+          if (m.type === "AL_GEMINI_ULTIMA_IMAGEM") return { ok: true, src: GERADA + "-atual" };
+          envios++;
+          if (!U.conversaDoGemini(url)) url += "/personagem";
+          return respostaAba(U.contaDoGemini(url)!);
+        },
       },
       runtime: {
         sendMessage: async (m: Opts & { type: string }) => {
           chamadas.push({ url: "sw:" + m.type, opts: m });
+          const sw = baixa(chamadas.filter((c) => c.url === "sw:AL_GEMINI_FETCH").length);
+          if (!sw.ok) return sw;
           return { ok: true, dataUrl: "data:image/png;base64," + btoa(String.fromCharCode(...PNG)), como_baixou: "googleusercontent =s0" };
         },
       },
     });
-    return { g, chamadas, navegou, falhas: () => chamadas.filter((c) => c.url.endsWith("/falha")).map((c) => c.opts.json) };
+    return { g, chamadas, navegou, storage, envios: () => envios, falhas: () => chamadas.filter((c) => c.url.endsWith("/falha")).map((c) => c.opts.json) };
   }
 
   it("imagem: baixa pelo service worker e entrega os bytes com SHA-256, conta e modo", async () => {
@@ -312,6 +344,27 @@ describe("painel: um pedido do estúdio", () => {
     expect(entrega.opts.cabecalhos!["x-sha256"]).toBe(await U.sha256Hex(PNG.buffer));
     expect(entrega.opts.cabecalhos!["x-conta"]).toBe("0");
     expect(decodeURIComponent(entrega.opts.cabecalhos!["x-modo"] ?? "")).toBe("Rápido");
+  });
+
+  it("download que falha tenta de novo SÓ o download, com o endereço atual da imagem, sem gerar outra", async () => {
+    const { g, chamadas, envios, falhas } = montar((conta) => ({ ok: true, src: GERADA, conta }),
+      { baixa: (n) => (n === 1 ? { ok: false, error: "não consegui baixar (lh3.googleusercontent.com/gg=s0: Failed to fetch)" } : { ok: true }) });
+    await g.executar(TASK);
+    const baixadas = chamadas.filter((c) => c.url === "sw:AL_GEMINI_FETCH").map((c) => c.opts.url);
+    expect(baixadas).toEqual([GERADA, GERADA + "-atual"]);
+    expect(envios()).toBe(1);
+    expect(falhas()).toEqual([]);
+    expect(chamadas.some((c) => c.url.endsWith("/resultado"))).toBe(true);
+  });
+
+  it("download que falha duas vezes para o pedido (kind download) com a conversa, sem reenviar o prompt", async () => {
+    const { g, chamadas, envios, falhas } = montar((conta) => ({ ok: true, src: GERADA, conta }),
+      { baixa: () => ({ ok: false, error: "Failed to fetch" }) });
+    await g.executar(TASK);
+    expect(envios()).toBe(1);
+    expect(falhas()).toEqual([expect.objectContaining({ kind: "download", conversation_url: "https://gemini.google.com/u/0/app/personagem" })]);
+    expect(String(falhas()[0]!.message)).toContain("2ª tentativa");
+    expect(chamadas.some((c) => c.url.endsWith("/resultado"))).toBe(false);
   });
 
   it("limite: avisa o estúdio (sem gastar tentativa) e o próximo pedido vai pela conta seguinte", async () => {
@@ -339,5 +392,40 @@ describe("painel: um pedido do estúdio", () => {
     const { g, falhas } = montar(() => ({ ok: false, etapa: "anexo", error: "a referência 1 não apareceu" }));
     await g.executar(TASK);
     expect(falhas()).toEqual([expect.objectContaining({ kind: "erro", message: "anexo: a referência 1 não apareceu" })]);
+  });
+
+  it("retoma vistas e edição sem navegar nem criar aba; outro personagem ganha contexto novo", async () => {
+    const conversa = "https://gemini.google.com/u/2/app/personagem";
+    const s = montar((conta) => ({ ok: true, src: GERADA, conta }), { paginaInicial: conversa });
+    await s.g.executar({ ...TASK, conversation_url: conversa, label: "Costas" });
+    await s.g.executar({ ...TASK, id: "ajuste", conversation_url: conversa, label: "Ajuste" });
+    expect(s.navegou).toEqual([]);
+    expect(s.envios()).toBe(2);
+    await s.g.executar({ ...TASK, id: "outro", conversation_url: null, name: "Outro personagem" });
+    expect(s.navegou).toEqual(["https://gemini.google.com/u/2/app"]);
+    expect(s.envios()).toBe(3);
+  });
+
+  it("conversa perdida abre contexto novo e prepara recuperação antes de enviar", async () => {
+    const s = montar((conta) => ({ ok: true, src: GERADA, conta }), { conversaPerdida: true });
+    await s.g.executar({ ...TASK, conversation_url: "https://gemini.google.com/u/2/app/perdida" });
+    expect(s.navegou).toEqual(["https://gemini.google.com/u/2/app/perdida", "https://gemini.google.com/u/2/app"]);
+    expect(s.chamadas.find((c) => c.url.endsWith("/preparar"))!.opts.json).toEqual({ recover_identity: true });
+    expect(s.envios()).toBe(1);
+    expect(s.falhas()).toEqual([]);
+    expect(decodeURIComponent(s.chamadas.find((c) => c.url.endsWith("/resultado"))!.opts.cabecalhos!["x-conversa"]!)).toBe("https://gemini.google.com/u/2/app/personagem");
+  });
+
+  it("recusa não vira erro retentável, mesmo com passos falhando e reinício do painel", async () => {
+    const s = montar((conta) => ({ ok: false, recusa: true, texto: RECUSA, conta }), { falhaPassos: true });
+    await s.g.executar(TASK);
+    expect(s.falhas()).toEqual([expect.objectContaining({ kind: "recusa", message: RECUSA })]);
+    expect(s.envios()).toBe(1);
+    const retomada = montar(() => { throw new Error("não pode reenviar"); }, { storageInicial: s.storage });
+    await retomada.g.carregar();
+    await retomada.g.executar(TASK);
+    expect(retomada.envios()).toBe(0);
+    expect(retomada.falhas()).toEqual([expect.objectContaining({ kind: "recusa", message: RECUSA })]);
+    expect(retomada.navegou).toEqual([]);
   });
 });

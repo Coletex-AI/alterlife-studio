@@ -403,7 +403,7 @@ async function baixarImagemGemini(src) {
     try {
       const resp = await fetch(url, { credentials: "include", cache: "no-store" });
       if (!resp.ok) {
-        tentativas.push(`${url.slice(-12)}: HTTP ${resp.status}`);
+        tentativas.push(`${self.ALUtil.resumoEndereco(url)}: HTTP ${resp.status} (final ${self.ALUtil.resumoEndereco(resp.url)})`);
         continue;
       }
       const blob = await resp.blob();
@@ -420,9 +420,12 @@ async function baixarImagemGemini(src) {
       for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
       const sufixo = /=[a-z0-9-]*$/i.exec(url);
       return { ok: true, dataUrl: "data:" + blob.type + ";base64," + btoa(bin), largura, altura,
-        como_baixou: "googleusercontent " + (sufixo ? sufixo[0] : "exibido"), tentativas };
+        como_baixou: "googleusercontent " + (sufixo ? sufixo[0] : "exibido") +
+          (resp.redirected ? " via " + self.ALUtil.resumoEndereco(resp.url) : ""), tentativas };
     } catch (e) {
-      tentativas.push(`${url.slice(-12)}: ${String((e && e.message) || e)}`);
+      // Registro com host e primeiro trecho do caminho (sem o id longo): mostra se a falha vem de um redirecionamento
+      // para outro domínio, de cookie ou de rede.
+      tentativas.push(`${self.ALUtil.resumoEndereco(url)}: ${String((e && e.message) || e)}`);
     }
   }
   return { ok: false, error: "não consegui baixar a imagem gerada (" + tentativas.join("; ") + ")" };

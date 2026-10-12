@@ -3,8 +3,23 @@
 | Pasta | O que é |
 | --- | --- |
 | [`original/ELTON-FLOW-v1.5.3/`](original/ELTON-FLOW-v1.5.3/) | Cópia **intacta** da ELTON FLOW 1.5.3, de [Elton Machado](https://www.youtube.com/@eltonmachadoIA), como veio no pacote do usuário (`integracao-flow-1.5.3-para-claude.zip`). Os SHA-256 de cada arquivo estão em [`original/ELTON-FLOW-v1.5.3.sha256`](original/ELTON-FLOW-v1.5.3.sha256) e o `.gitattributes` guarda os bytes como estão. Não é a pasta "v2" do usuário (aquela é a versão 1.3.4). |
-| [`alterlife-flow/`](alterlife-flow/) | **AlterLife Flow 1.5.3-alterlife.43**: fila, recarga sozinha quando livre (F2-42), inspeção passiva, edição Omni, correções T45–T51 preservadas e **Gemini Imagens** (X01 Correção 1: Imagens/Flash/Máx./Proporção, anexo por +, Monitor por passo e papéis por vínculo). |
+| [`alterlife-flow/`](alterlife-flow/) | **AlterLife Flow 1.5.3-alterlife.45**: fila, recarga quando livre, inspeção passiva e edição Omni preservadas; Gemini com correções T52, prompts visuais, uma conversa por personagem, edição por continuação e recusa sem repetição (X02). |
 | [`dramatika-tiktok/`](dramatika-tiktok/) | **Assistente TikTok Studio 0.1.1**: extensão MV3 separada, para **Chrome e Edge**, para inspecionar e preencher o envio. Coletex faz o clique final. Não altera nem substitui a AlterLife Flow. |
+
+## .45 — Gemini: conversa do personagem e revisão do prompt (X02)
+
+- A ficha guarda `/u/N/app/<id>`. As próximas vistas são mensagens nessa conversa, sem reanexar a frente.
+  Outro personagem, conversa que falhou ou 12 imagens exigem contexto novo; a frente recupera a identidade.
+- Referência externa na primeira vista define somente render, materiais e luz. Sem referência, o prompt não
+  menciona anexo. Notas internas de elenco/ficha/lote são retiradas do estilo; qualificadores visuais são mantidos.
+- Personagens novos mostra o texto final antes de pôr na fila, em cada pedido e em cada vista do candidato.
+  **Pedir variação** de Gemini web envia o ajuste na conversa; cria um candidato novo ligado ao original.
+  A frente é anexada se não for o último resultado da conversa, identificando qual imagem editar.
+- Recusa por política guarda a resposta e para o lote: **recusado: revisar o texto**. Sem repetição automática.
+  A pessoa edita o texto e escolhe **Reenviar texto revisado**. O texto recusado permanece no histórico.
+  **Reanexar a frente para recuperar a identidade** pode ser marcado explicitamente.
+- Banco **0059**, extensão **.45**. Exercitado com Gemini simulado e Estúdio em dados temporários,
+  navegador headless e mudo. Não é prova no Gemini logado; essa conferência fica com Claude e Coletex.
 
 ## Recarregar automaticamente a AlterLife Flow — F2-42
 
@@ -182,14 +197,16 @@ sem input, a confirmação do arquivo escolhido é humana, não inferida dos MB 
 ### .37 — Gemini Imagens (X01)
 
 - Módulo novo na mesma extensão: `gemini.js` (content script de `gemini.google.com`) e `sidepanel/gemini.js`.
-  Host novo: `gemini.google.com` e `*.googleusercontent.com` (a imagem gerada só sai para a sessão do navegador).
-- O Estúdio monta a fila: **Personagens novos → Gerar ficha pelo Gemini** (descrição + referência → 8 vistas) ou
+  Hosts: `gemini.google.com`, `*.googleusercontent.com` e `*.usercontent.google.com` (a imagem gerada só sai
+  para a sessão do navegador; o download pode ser redirecionado para o segundo domínio).
+- O Estúdio monta a fila: **Personagens novos → Gerar ficha pelo Gemini** (descrição + referência → frente, folha 16:9 recortada, close e expressões) ou
   **Variação pelo Gemini** num candidato. A frente sai primeiro; as outras levam a imagem da frente anexada.
 - Com a escuta ligada, o painel pega **um pedido por vez** (`/api/ponte/gemini/proxima`), abre conversa nova em
   `gemini.google.com/u/N/app` na aba do Gemini (cria uma em segundo plano se não houver), cola a referência no campo,
   cola o prompt, confere o texto e envia com a entrada confiável (faixa de depuração, como no Flow). Espera a imagem
   nova, baixa (tamanho cheio primeiro) e devolve os bytes com SHA-256, conta, tempo e modo. Estúdio confere hash e
-  dimensões; com as 8 vistas, o lote vira candidato de origem **gemini-web**. Ritmo: o Estúdio impõe **40 s**
+  dimensões; download que falha tenta só o download de novo (endereço atual da imagem) e, se falhar, para o pedido
+  sem gerar outra imagem; o registro mostra host e caminho de cada tentativa. Com todos os pedidos, o lote vira candidato de origem **gemini-web**. Ritmo: o Estúdio impõe **40 s**
   entre pedidos. Limite de geração: o pedido volta à fila sem gastar tentativa e a próxima conta da ordem (0–4,
   mesma chave “revezar” do Flow) assume. Erro: até 3 tentativas por vista; depois o lote para.
 - **Inspecionar a tela do Gemini (não envia)** lê campo, botões, modo, imagens das respostas e sinal de limite, e

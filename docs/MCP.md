@@ -149,17 +149,24 @@ Modelo/seed/prompt original não publicado deve ser declarado como desconhecido,
 `atributos` guarda os metadados do catálogo; nos 42 `free-*` (nº 59–100), que traziam o padrão do Zico, ficam
 “não informado” (INT13). A imagem prevalece na curadoria.
 
-**Imagens pelo Gemini web (X01).** Qualquer agente (Antigravity por MCP, ClaudeOMP, atendente) cria o pedido no
-Estúdio com `request_gemini_image` (ou `POST /api/gemini-web/fichas`): nome, estilo, descrição, referência em base64,
+**Imagens pelo Gemini web (X02).** Qualquer agente cria o pedido no
+Estúdio com `request_gemini_image` (ou `POST /api/gemini-web/fichas`): nome, estilo visual, descrição, referência em base64 opcional,
 `views` (a frente sempre entra; sem o campo, as 8 do plano), `model` (`3.8 Flash` padrão, `3.1 Pro`, `3.5 Flash Lite`)
 e `level` (`min`|`medio`|`max`, padrão `max`). A proporção sai da vista: 9:16 no corpo inteiro, 1:1 no close e nas
-expressões; `views: ["frente", "sheet"]` pede também uma prancha 16:9. A extensão .38 vinculada com o papel
-**Gemini (imagens)** ou **os dois** (página Flow) executa um pedido por vez na conta de Coletex, com 40 s entre
-pedidos. Confirma Imagens, modelo, nível e o botão Proporção antes de enviar; anexo por **+ → Enviar arquivos**.
+expressões; `views: ["frente", "sheet"]` pede também uma prancha 16:9. A extensão **.45** vinculada com o papel
+**Gemini (imagens)** ou **os dois** executa um pedido por vez, com 40 s entre pedidos.
+A referência externa define só o estilo da frente; outras vistas seguem na mesma conversa, sem anexo.
+Confirma Imagens, modelo, nível e Proporção antes de enviar; anexo por **+ → Enviar arquivos** quando necessário.
 `get_gemini_image_result` (ou `GET /api/gemini-web/fichas/{id}`) mostra cada vista com estado, conta, tempo,
-modelo/nível/proporção **pedidos** e **lidos na tela**, dimensões, SHA-256, `image_url` e `steps` (horário,
-passo, detalhe, sucesso/erro e tentativa). Com tudo pronto, `candidate_id` em Personagens novos; aprovar
-continua só da pessoa. Não consome créditos do Flow; a execução usa a conta pessoal do Gemini.
+modelo/nível/proporção pedidos e lidos, dimensões, SHA-256, `image_url`, `steps`, `prompt`,
+`refusal_text`, `prompt_history` e a ficha com `conversation_url`/`conversation_images`.
+Com tudo pronto, `candidate_id` em Personagens novos; aprovar continua só da pessoa.
+Não consome créditos do Flow; a execução usa a conta pessoal do Gemini.
+Conversa nova só para outro personagem, falha ou após 12 imagens. A frente recupera a identidade.
+Recusa para o lote sem repetir o texto. A pessoa revisa em `PUT /api/gemini-web/pedidos/{id}/prompt`
+(`prompt`, `recover_identity` opcional); textos já recusados não são reenviados.
+`POST /api/gemini-web/fichas/preview` mostra prompts sem criar pedido (`kind`, `style`, `description`, `has_reference`).
+`POST /api/gemini-web/variacoes` continua a conversa com o ajuste e cria candidato de uma vista ligado ao original.
 
 Os passos são registrados pela extensão em `POST /api/ponte/gemini/pedidos/{id}/passos`, autenticada e somente
 pelo vínculo dono do pedido em envio. A fila do Flow não bloqueia a do Gemini, nem o contrário. Papéis são
@@ -254,8 +261,8 @@ nunca aprova: candidato entra pendente, reenvio idêntico não duplica e a decis
 | `get_inbox` | Para aprovar (T38, T42): tudo o que espera decisão, em todos os projetos — fichas de influencer em rascunho e as fontes da Biblioteca que apontam, paradas da Esteira, fichas de publicação em rascunho, vagas de hoje e amanhã não agendadas, post sem URL ou sem leitura, Trocar a pessoa, Fila do Flow, fichas propostas do Laboratório — com projeto/episódio, desde quando, quem pediu e quem decide; mais `decided_today` (decisões de hoje) | não |
 | `list_voices` | Biblioteca de vozes (V05), de todos os projetos: nome, gênero, idade aparente, tom, idioma, etiquetas, motor (`chatterbox-local`, `elevenlabs`, `edge`), origem e licença; com `project_id`, a voz e a proposta pendente de cada personagem | não |
 | `propose_character_voice` | Propõe uma voz da biblioteca para um personagem, com o motivo; fica pendente até a pessoa aceitar ou recusar no cartão do personagem na Biblioteca. Não liga voz nem gera áudio | sim, proposta pendente |
-| `request_gemini_image` | Pede uma ficha ao Gemini web (X01): descrição + referência viram uma imagem por vista; modelo (3.8 Flash/3.1 Pro/3.5 Flash Lite) e nível (min/medio/max). A extensão de Coletex executa uma por vez e o lote vira candidato em Personagens novos | sim, pedido na fila |
-| `get_gemini_image_result` | Situação do pedido: vistas, tentativas, conta, tempo, modelo/nível/proporção pedidos e lidos, dimensões, SHA-256, `image_url` e `candidate_id` | não |
+| `request_gemini_image` | Pede ficha ao Gemini web (X02): descrição e referência externa de estilo opcional, frente primeiro e demais vistas na conversa do personagem. Modelo e nível selecionáveis; lote vira candidato | sim, pedido na fila |
+| `get_gemini_image_result` | Vistas, tentativas, conta, tempo, escolhas pedidas/lidas, dimensões, hash, imagens, prompt final, recusa e histórico; URL/contagem da conversa e candidato resultante | não |
 
 **Tempo por etapa (F2-41):** as consultas abrem SQLite com `mode=ro` e não migram nem criam registros.
 `seconds=null` significa **não medido**, não zero. As cinco parcelas são agente, espera do Flow,

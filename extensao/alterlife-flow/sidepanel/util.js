@@ -121,8 +121,7 @@
   }
 
   // ── Gemini Imagens (X01) ─────────────────────────────────────────────────────────────────────────────────
-  // gemini.google.com escolhe a conta pelo endereço como o Flow: /u/N/app (sem /u/ = conta 0). Cada pedido abre uma
-  // conversa nova na conta da vez; trocar de conta é só trocar o N.
+  // /u/N/app/<id> identifica a conversa do personagem. /app sem id inicia um contexto novo.
   const ENDERECOS_GEMINI = ["https://gemini.google.com/*"];
 
   /** Número da conta no endereço do Gemini (0 sem /u/), ou null fora do Gemini. */
@@ -134,6 +133,15 @@
   /** Conversa nova na conta pedida. */
   function enderecoGemini(conta) {
     return `https://gemini.google.com/u/${Number(conta) || 0}/app`;
+  }
+
+  function conversaDoGemini(url) {
+    const m = /^https:\/\/gemini\.google\.com\/(?:u\/(\d)\/)?app\/([A-Za-z0-9_-]+)\/?$/.exec(String(url || ""));
+    return m ? `https://gemini.google.com/u/${m[1] || 0}/app/${m[2]}` : null;
+  }
+
+  function recusaGemini(texto) {
+    return /pol[ií]ticas? (?:de|dos)|fornecedores de conte[uú]do|content polic|third.party content|(?:n[aã]o (?:posso|consigo|podemos)|cannot|can't|unable to).{0,100}(?:gerar|criar|generate|create).{0,60}(?:imagem|image)/i.test(String(texto || ""));
   }
 
   /** A resposta do Gemini é o limite de geração da conta (não é erro do pedido). */
@@ -153,9 +161,21 @@
     return [...new Set([base + "=s0", base + "=s2048", s])];
   }
 
+  /** Host + primeiro trecho do caminho + sufixo de tamanho, sem o id longo da imagem (para registros de falha). */
+  function resumoEndereco(url) {
+    try {
+      const u = new URL(String(url || ""));
+      const trecho = u.pathname.split("/").filter(Boolean)[0] || "";
+      const sufixo = /=[a-z0-9-]*$/i.exec(u.pathname + u.search);
+      return `${u.protocol === "blob:" ? "blob:" : ""}${u.hostname}/${trecho}${sufixo ? sufixo[0] : ""}`;
+    } catch (e) {
+      return String(url || "").slice(0, 40);
+    }
+  }
+
   const api = { PORTA_PADRAO, ENDERECOS_FLOW, projetoDoFlow, validarEstudio, normalizarTexto, novasDoPedido, estavel, extensaoDe, sha256Hex,
     contaDoFlow, limiteDeUso, proximaConta, enderecoDaConta, lerOrdemDeContas, VALIDADE_LIMITE_MS,
-    ENDERECOS_GEMINI, contaDoGemini, enderecoGemini, limiteGemini, enderecosTamanhoCheio };
+    ENDERECOS_GEMINI, contaDoGemini, enderecoGemini, conversaDoGemini, limiteGemini, recusaGemini, enderecosTamanhoCheio, resumoEndereco };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.ALUtil = api;
 })(typeof self !== "undefined" ? self : this);

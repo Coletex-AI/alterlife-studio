@@ -245,7 +245,7 @@ export function CandidatesPage() {
                 await api.geminiVariation(c.id, comment);
                 setQueueKey((k) => k + 1);
                 return c;
-              }, "Variação de {nome} na fila do Gemini web: 8 vistas, uma por vez.")}
+              }, "Ajuste de {nome} na conversa do Gemini: o resultado será um candidato novo ligado ao original.")}
             />
           ))}
         </div>
@@ -319,6 +319,7 @@ function CandidateCard({
         <summary>Prompt e identidade</summary>
         <p><strong>Prompt:</strong> {c.prompt}</p>
         <p><strong>Identidade:</strong> {c.identity_spec}</p>
+        {c.views.map((v) => <p key={v.view}><strong>{v.label}:</strong> {v.prompt}</p>)}
         <p className="cand-muted">Enviado por {c.submitted_by} ({c.submitted_kind === "agent" ? "agente" : "pessoa"}) em {formatDateTime(c.created_at)} · {c.external_id}</p>
       </details>
       {c.state === "withdrawn" && <p className="cand-muted">Retirado por {c.decided_by} em {c.decided_at && formatDateTime(c.decided_at)}. Pacote e imagens preservados.</p>}
@@ -376,15 +377,15 @@ function CandidateCard({
         </form>
       )}
       {panel === "variacao" && (
-        <form className="cand-panel" onSubmit={(e) => { e.preventDefault(); if (text.trim()) onVariation(text.trim()); }}>
+        <form className="cand-panel" onSubmit={(e) => { e.preventDefault(); if (text.trim()) (c.origin === "gemini-web" ? onGeminiVariation : onVariation)(text.trim()); }}>
           <label>
             O que mudar?
             <textarea rows={2} maxLength={1000} required value={text} onChange={(e) => setText(e.target.value)} placeholder="Ex.: mesmo dino, olhos maiores e traço mais grosso" />
           </label>
           <div className="cand-panel__actions">
             <Button size="sm" variant="ghost" onClick={() => onPanel(null)}>Cancelar</Button>
-            <Button size="sm" variant="secondary" disabled={busy || !text.trim()} onClick={() => { if (text.trim()) onGeminiVariation(text.trim()); }}>Gerar pelo Gemini web</Button>
-            <Button size="sm" variant="primary" type="submit" disabled={busy || !text.trim()}>Enviar ao agente</Button>
+            {c.origin !== "gemini-web" && <Button size="sm" variant="secondary" disabled={busy || !text.trim()} onClick={() => { if (text.trim()) onGeminiVariation(text.trim()); }}>Gerar pelo Gemini web</Button>}
+            <Button size="sm" variant="primary" type="submit" disabled={busy || !text.trim()}>{c.origin === "gemini-web" ? "Editar na conversa do Gemini" : "Enviar ao agente"}</Button>
           </div>
         </form>
       )}

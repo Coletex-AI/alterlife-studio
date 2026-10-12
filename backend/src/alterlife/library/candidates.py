@@ -51,6 +51,7 @@ from ..storage.media import MediaStore, check_uuid, safe_join
 from ..storyboard.queries import project_row
 from . import service
 from .images import inspect_image
+from .prevoo import limpar_estilo
 
 SCHEMA_C06 = "c06.library-candidate/1"
 SCHEMA = "dramatika.candidatos/1"
@@ -71,7 +72,7 @@ ORIGIN_LABELS = {"colab": "Colab", "gemini": "Gemini", "fenaky": "Fenaky", "gemi
 VIEW_ORDER = ("frente", "tres-quartos", "perfil", "costas", "corpo-inteiro", "close")
 VIEW_LABELS = {
     "frente": "Frente", "tres-quartos": "3/4", "perfil": "Perfil", "costas": "Costas",
-    "corpo-inteiro": "Corpo inteiro", "close": "Close",
+    "corpo-inteiro": "Corpo inteiro", "close": "Close", "folha": "Folha (4 vistas)",
 }  # fmt: skip
 VIEW_ALIASES = {"3-4": "tres-quartos", "34": "tres-quartos", "tres-quartos": "tres-quartos", "lado": "perfil"}
 VIEW_SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")
@@ -263,9 +264,10 @@ def _parse_candidate(schema: str, c: dict, files: dict) -> _Parsed:
     if not reference["descricao"] and reference_image is None and not reference["sha256"]:
         raise _fail("Falta a imagem de referência usada (arquivo, descrição ou SHA-256).")
 
-    style = _text(c.get("estilo"))
+    # Limpo na gravação (X02 c1): nota interna como "(elenco 02/10)" nunca chega ao banco nem a um prompt.
+    style = limpar_estilo(_text(c.get("estilo")))
     if not style:
-        style = _text(str(sheet.get("estilo") or "").split(",")[0]) or "Sem estilo informado"
+        style = limpar_estilo(_text(str(sheet.get("estilo") or "").split(",")[0])) or "Sem estilo informado"
     name = _text(c.get("nome"), sheet.get("nome"), external_id)[:MAX_NAME_CHARS].strip()
     identity = _text(c.get("identidade"), " ".join(_text(sheet.get(k)) for k in ("conceito", "traco_marca")), prompt)
     style_spec = _text(c.get("aparencia"), " ".join(_text(sheet.get(k)) for k in ("roupa", "estilo")), style)

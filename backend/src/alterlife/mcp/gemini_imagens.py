@@ -14,18 +14,20 @@ def register_gemini_image_tools(server, settings, db):
     root = settings.data_dir / "gemini-web"
 
     @server.tool(title="Pedir imagem ao Gemini", annotations=PROPOSE,
-                 description="Cria um pedido de ficha no Gemini web (gemini.google.com): descrição + imagem de "
-                             "referência em base64 viram uma imagem por vista (frente primeiro; as outras usam a "
-                             "frente). A extensão vinculada com o papel Gemini executa uma por vez, com pausa de "
-                             "ritmo humano, e o lote completo entra em Personagens novos para a pessoa aprovar. "
+                 description="Cria uma ficha no Gemini web: descrição e referência externa de estilo opcional; "
+                             "frente primeiro (9:16); depois, na mesma conversa, uma folha 16:9 com frente, 3/4, perfil e costas que o "
+                             "Estúdio recorta, o close e as expressões. Vistas avulsas ('tres-quartos', 'perfil', "
+                             "'costas') só se a folha falhar. Todo texto passa pelo pré-voo antes de ir para a fila. "
+                             "A extensão Gemini executa uma imagem por vez com pausa de ritmo humano; "
+                             "o lote completo entra em Personagens novos para a pessoa aprovar. "
                              "Modelo: '3.8 Flash' (padrão), '3.1 Pro' ou '3.5 Flash Lite'; nível: min, medio ou max "
                              "(padrão). Não gasta crédito. Acompanhe com get_gemini_image_result.")  # fmt: skip
     def request_gemini_image(
         name: Annotated[str, Field(min_length=1, max_length=120)],
         style: Annotated[str, Field(min_length=1, max_length=200)],
         description: Annotated[str, Field(min_length=1, max_length=2000)],
-        reference_base64: Annotated[str, Field(min_length=1)],
         agent: Annotated[str, Field(min_length=1, max_length=80)],
+        reference_base64: str | None = None,
         kind: str = "character",
         views: list[str] | None = None,
         model: str = gemini_web.DEFAULT_MODEL,

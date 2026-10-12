@@ -1,9 +1,9 @@
 /**
  * AlterLife · Gemini Imagens (X01): content script de gemini.google.com.
  *
- * Um pedido por vez, mandado pelo painel: conversa nova já aberta pelo painel → modo Imagens (menu “+” › Criar
- * imagem) → modelo e nível no seletor (3.5 Flash Lite / 3.8 Flash / 3.1 Pro; Mín./Médio/Máx.) → botão “Proporção” →
- * anexa a referência pelo menu “+” › Enviar arquivos (reserva: colar, depois soltar) → cola o prompt → confere o texto
+ * Um pedido por vez, mandado pelo painel: conversa do personagem → modo Imagens (menu “+” › Criar imagem) →
+ * modelo e nível no seletor → Proporção → referência externa na frente ou recuperação explícita de identidade →
+ * cola o prompt → confere o texto
  * → envio com entrada confiável (faixa de depuração, como no Flow) → espera a imagem NOVA (fora da linha de base), o
  * aviso de limite ou a resposta sem imagem → devolve o endereço/bytes da imagem, o que leu na tela e cada passo com
  * horário (o painel mostra ao vivo e o estúdio guarda).
@@ -416,8 +416,9 @@
     }
     if (r.ok) passo("imagem nova encontrada", `${r.largura_exibida}×${r.altura_exibida}`);
     else if (r.limite) passo("limite de uso da conta", r.texto, false);
+    else if (r.recusa) passo("recusado: revisar o texto", r.texto, false);
     else passo(`falhou: ${r.etapa}`, r.error, false);
-    return { ...r, passos: trilha };
+    return { ...r, conversation_url: U.conversaDoGemini(location.origin + location.pathname), passos: trilha };
   }
 
   async function executarPedido(msg) {
@@ -427,9 +428,9 @@
     let ed = await esperar(campo, 20000);
     if (!ed) return { ok: false, etapa: "campo", error: "não achei o campo de texto do Gemini (a conta está logada?)" };
     if (ed.textContent.trim() || anexosNaCaixa() > 0) {
-      return { ok: false, etapa: "campo", error: "a caixa do Gemini já tem texto ou anexo; o pedido precisa de conversa nova" };
+      return { ok: false, etapa: "campo", error: "a caixa do Gemini já tem texto ou anexo; não vou alterar o rascunho" };
     }
-    passo("conversa nova, caixa vazia");
+    passo("caixa vazia, pronta para mensagem");
     const imagem = await entrarModoImagem();
     if (!imagem.ok) return { ok: false, etapa: "modo Imagens", error: imagem.detalhe };
     const lido = await escolherModeloENivel(msg.modelo, msg.nivel);
@@ -463,9 +464,14 @@
     for (;;) {
       const novas = imagensGeradas().filter((i) => !base.has(i.currentSrc || i.getAttribute("src")));
       if (novas.length) {
-        await sleep(800);
+        // O Gemini pode trocar o endereço da imagem logo depois de exibi-la: espera o src ficar estável (até 6 s).
         const img = novas[novas.length - 1];
-        const src = img.currentSrc || img.getAttribute("src");
+        let src = img.currentSrc || img.getAttribute("src");
+        for (let estavelDesde = Date.now(), limite = Date.now() + 6000; Date.now() < limite && Date.now() - estavelDesde < 1500;) {
+          await sleep(300);
+          const agora = img.currentSrc || img.getAttribute("src");
+          if (agora !== src) { src = agora; estavelDesde = Date.now(); }
+        }
         const r = { ok: true, src, largura_exibida: img.naturalWidth, altura_exibida: img.naturalHeight, conta: conta(),
           modo: lido.modelo || modo(), ...leitura, anexo: como.join(",") || null, tempo_ms: Date.now() - inicio };
         if (/^blob:|^data:/.test(src)) Object.assign(r, await bytesDaPagina(src));
@@ -474,6 +480,9 @@
       const texto = textoDaUltima();
       if (respostas().length > respostasAntes && U.limiteGemini(texto)) {
         return { ok: false, limite: true, conta: conta(), texto: texto.slice(0, 300), tempo_ms: Date.now() - inicio };
+      }
+      if (respostas().length > respostasAntes && !botaoParar() && U.recusaGemini(texto)) {
+        return { ok: false, recusa: true, enviado: true, conta: conta(), texto: texto.slice(0, 20000), tempo_ms: Date.now() - inicio };
       }
       if (respostas().length > respostasAntes && !botaoParar() && texto) {
         semImagemDesde = semImagemDesde || Date.now();
@@ -548,6 +557,15 @@
     if (msg?.type === "AL_GEMINI_INSPECT") {
       responder({ ok: true, relatorio: inspecionar() });
       return;
+    }
+    if (msg?.type === "AL_GEMINI_ULTIMA_IMAGEM") {
+      // Nova tentativa de download (X02 c1): o endereço atual da última imagem gerada, sem gerar outra.
+      const img = imagensGeradas().slice(-1)[0];
+      const src = img ? img.currentSrc || img.getAttribute("src") : null;
+      if (!src) responder({ ok: false, error: "não achei a imagem gerada na conversa" });
+      else if (/^blob:|^data:/.test(src)) bytesDaPagina(src).then((b) => responder({ ok: true, src, ...b }), (e) => responder({ ok: false, error: String(e?.message || e) }));
+      else responder({ ok: true, src });
+      return true;
     }
     if (msg?.type === "AL_GEMINI_GERAR") {
       gerar(msg).then(responder, (e) => responder({ ok: false, etapa: "erro", error: String(e?.message || e) }));
