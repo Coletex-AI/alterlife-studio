@@ -191,10 +191,23 @@
   }
 
   const editor = (box) => box && box.querySelector(S.editor);
+  // T45: o chip de VÍDEO do Flow não mostra <img> (teste real de 11/10, 21:11: subiu, entrou na caixa e foi dado como
+  // “não carregou”). Vale imagem carregada, <video> com quadro/poster, <canvas> ou miniatura por background-image;
+  // indicador de progresso no chip continua contando como “ainda não”.
   const anexoCarregado = (chip) => {
+    if (chip.querySelector("[role='progressbar'], mat-progress-bar, mat-progress-spinner")) return false;
     const img = chip.querySelector("img");
-    return !!img && img.complete && img.naturalWidth > 0;
+    if (img && img.complete && img.naturalWidth > 0) return true;
+    const video = chip.querySelector("video");
+    if (video && (video.readyState >= 1 || !!video.poster)) return true;
+    if (chip.querySelector("canvas")) return true;
+    return [chip, ...chip.querySelectorAll("*")].some((el) => /url\(/.test(getComputedStyle(el).backgroundImage || ""));
   };
+  /** Pronto para seguir: miniatura carregada, ou chip de VÍDEO sem indicador de progresso (o id é conferido à parte). */
+  const anexoPronto = (chip) => anexoCarregado(chip) ||
+    (chip.matches(S.videoChip) && !chip.querySelector("[role='progressbar'], mat-progress-bar, mat-progress-spinner"));
+  /** Para o Monitor: o começo do HTML do chip, quando ele não é reconhecido como carregado. */
+  const resumoChip = (chip) => (chip?.outerHTML || "").replace(/\s+/g, " ").slice(0, 400);
   /**
    * Vídeo em Frames: os espaços “Início” e “Fim” na barra de ingredientes, PELA POSIÇÃO (o primeiro e o último em volta
    * do botão “Trocar o primeiro e o último frame”). Vazio é um botão com o rótulo; preenchido vira o chip “Elemento de
@@ -281,7 +294,7 @@
     return anexos(caixa()).map(el => {
       const img = el.querySelector("img");
       return { kind: el.matches(S.videoChip) ? "video" : "image",
-        file_id: idDoArquivo(img && (img.currentSrc || img.src)), loaded: anexoCarregado(el) };
+        file_id: idDoArquivo(img && (img.currentSrc || img.src)), loaded: anexoPronto(el) };
     });
   }
 
@@ -1062,7 +1075,12 @@
       throw new Error("a mídia anexada não confere por tipo/id; nada foi enviado");
     }
     const chip = novas[0];
-    if (!(await esperar(() => anexoCarregado(chip), 90000, 250))) throw new Error(`a imagem do anexo ${ref.name} não carregou`);
+    // Vídeo já conferido por tipo e id na caixa: sem indicador de progresso, a miniatura é só aparência (T45).
+    if (!(await esperar(() => anexoPronto(chip), 90000, 250))) {
+      avisar(`anexo ${ref.name} não reconhecido como carregado; HTML do chip: ${resumoChip(chip)}`);
+      throw new Error(`a miniatura do anexo ${ref.name} não carregou`);
+    }
+    if (!anexoCarregado(chip)) avisar(`${ref.name}: vídeo conferido por tipo e id na caixa, sem miniatura reconhecível; seguindo`);
     await fecharSeletor();
     const img = chip.querySelector("img");
     return { subiu, metodo, direitos, file_id: idDoArquivo(img && (img.currentSrc || img.src)) };

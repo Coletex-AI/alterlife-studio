@@ -273,3 +273,14 @@ for (const invalid of ['duplicate', 'foreign']) {
     } finally { s.dom.window.close(); }
   });
 }
+
+test('T45: chip de vídeo sem miniatura carregada (Flow real, 11/10) segue pelo tipo e id conferidos e envia', async () => {
+  const s = surface({ videoThumbNaoCarrega: true });
+  try {
+    const prepared = await s.message(packet());
+    assert.equal(prepared.ok, true, prepared.error);
+    assert.equal(prepared.attached[0].kind, 'video');
+    assert.equal((await s.message(send(prepared))).ok, true);
+    assert.equal(s.generated.length, 1);
+  } finally { s.dom.window.close(); }
+});
