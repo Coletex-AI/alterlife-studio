@@ -20,6 +20,8 @@
   do alvo ou alvo ocultado; aviso Flow uma vez por problema e novo aviso após recuperação ou mudança do erro.
 - Verificado no DOM local e no Edge headless/mudo com rede interceptada; não no Gemini/Flow logado.
   Ramo de revisão sem integração. O integrador atribui a próxima versão numérica antes de disponibilizar.
+- **Achado reservado à X03:** a divisão por sombra de `vistas.py` aceita três corpos como quatro vistas no
+  caso sintético da R04; o “perfil” vira chão (40×23). Não corrigido aqui por reserva explícita desse arquivo.
 
 ## .46–.48 — espera e recuperação da conversa
 
