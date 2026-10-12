@@ -1,5 +1,16 @@
 # STATUS — AlterLife Studio
 
+## INT16 — U06 + X01 + R01, montagem sem aplicação
+
+- Base `main` **4215617**, ramo `claude/integracao-1110h`, worktree `worktrees/integracao-1110h`.
+- Merges `--no-ff`: U06 **2930f20** (inclui 4741cf9 e sincronização com main), X01 **49fb01c**, R01 **e1d15ae**.
+- Migrações **0055** retirada U06, **0056** Gemini web, **0057** trilha Gemini, **0058** roteador. Banco **v54 → v58**.
+- Rebuild X01 preserva candidatos, elos de variação, `withdrawn` e motivo/remetente/data obrigatórios.
+- Extensão **1.5.3-alterlife.43**: Gemini web e correções T45–T51 da main, sem retrocesso.
+- Kit `pesquisa/integracao-1110h/`, padrão INT11; tabelas antigas comparadas linha a linha, nunca exigidas vazias.
+- Revisão e aplicação reservadas ao Claude. U06 correção 2 ainda em outra frente: segundo merge só quando solicitado.
+- Evidências finais em `entrega-claude/frentes/codex-omp/resultados/INT16/`.
+
 ## U06 — Nada escondido, entrega isolada — 11/10/2026
 
 - Base INT14 `2a03801`; ramo `codex/nada-escondido`, worktree `worktrees/nada-escondido`.

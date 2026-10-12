@@ -1788,7 +1788,7 @@ fila MCP e `prepare_new_episode`. Concluir roteiro exige episódio novo com rote
 Histórico por projeto: os últimos **12 turnos**, inclusive ao trocar de modelo ou recarregar.
 Guardado em `history`, evento `voice_conversation`; a poda apaga somente turnos antigos desse evento,
 sem alterar os outros registros do projeto. Áudio temporário é removido após a transcrição.
-Histórico de voz usa a estrutura existente; o roteador acrescenta a migração 0055 descrita abaixo.
+Histórico de voz usa a estrutura existente; o roteador acrescenta a migração 0058 descrita abaixo.
 API local: `GET/POST /api/projects/{id}/voice-conversation`; POST recebe áudio
 binário e parâmetros `area`, `block_id`, `entity_id`, `reference_id`. Limite: 8 MiB/60 s.
 
@@ -1849,7 +1849,7 @@ envio por vez. Mudar papel não cancela trabalho já reservado. Vínculos existe
 Qualquer agente pode pedir por MCP (`request_gemini_image`) e acompanhar (`get_gemini_image_result`).
 Também há `POST /api/gemini-web/fichas` e `GET /api/gemini-web/fichas/{id}`. Modelo e nível são selecionáveis
 no pedido API/MCP; `views: ["frente", "sheet"]` acrescenta uma prancha horizontal **16:9**, usando a frente.
-Sem `views`, continuam as 8 vistas. A migração **0055** permanece; **0056** acrescenta apenas a trilha.
+Sem `views`, continuam as 8 vistas. Na INT16, **0056** cria a fila; **0057** acrescenta apenas a trilha.
 Prova no Gemini logado continua pendente; esta correção foi exercitada somente com DOM e dados simulados.
 
 **Laboratório (INT12):** `/api/laboratorio/referencias/{id_ou_codigo}/ficha` busca número somente
@@ -1910,12 +1910,11 @@ aparente, tom, idioma, etiquetas, amostra (player; nada toca sozinho), motor e o
 - Erros e requisitos nas jornadas alteradas apontam para ficha, cadastro, galeria, candidato, voz ou
   montagem. **Conferir este candidato** revela a situação atual mesmo se os filtros tiverem mudado.
 
-**Integração com X01:** a retirada exige mudar o CHECK de `library_candidates`, daí
-`0055_candidatos_retirados.sql`. Ordem preparada e ensaiada só em memória: U06 **0055** primeiro;
-X01 `0055_gemini_web` → **0056**, preservando `withdrawn` **e sua restrição de motivo/remetente** no
-rebuild; X01 `0056_gemini_web_passos` → **0057**. Só renumerar X01 descarta o estado ou impede copiar
-linhas retiradas. Não aplicar ambos os rebuilds sem unir as restrições. Nenhuma integração/aplicação
-real foi feita nesta entrega.
+**Integração INT16 com X01:** U06 **0055**; X01 **0056/0057**. O rebuild da X01 preserva
+`withdrawn`, motivo obrigatório, identidade do remetente e as linhas/elos antigos. R01 fica em **0058**.
+Banco final **v58**. Extensão **.43** conserva T45–T51 da main e acrescenta Gemini web.
+Montagem isolada: aplicação reservada ao Claude; a correção 2 da U06 exige um segundo merge quando entregue.
+
 ## 16. Agentes e cotas (R01)
 
 Em **Ajustes → Agentes e cotas**, escolha o padrão e a ordem das reservas de cada tarefa:
@@ -1934,7 +1933,7 @@ portanto não pode ser escolhido para as quatro tarefas visuais. Claude/GPT comp
 exercitados pelo provedor `google-antigravity`, sem API paga separada.
 
 **Salvar escolha** persiste o padrão e as reservas no SQLite local. Só a instância humana pode
-alterar essa configuração. A migração **0055** parte da 0054; cria `agent_routes` e `agent_attempts`,
+alterar essa configuração. Na INT16, a migração **0058** cria `agent_routes` e `agent_attempts`,
 sem modificar projetos, propostas ou aprovações.
 
 Limite 429, `usage_limit_reached` ou `RESOURCE_EXHAUSTED` registra a tentativa e aguarda
