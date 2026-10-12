@@ -513,7 +513,10 @@
       if (respostas().length > respostasAntes && !botaoParar() && texto) {
         semImagemDesde = semImagemDesde || Date.now();
         if (Date.now() - semImagemDesde > semImagemMs) {
-          return { ok: false, etapa: "resposta", enviado: true, conta: conta(), error: "o Gemini respondeu sem imagem: " + texto.slice(0, 300), tempo_ms: Date.now() - inicio };
+          // travou: o texto pode dizer "aqui está" com a imagem presa em "gerando" (close do Maracujá, 12/10). O painel
+          // recarrega e colhe; se depois do F5 também não houver imagem, falha como antes.
+          return { ok: false, travou: true, etapa: "resposta", enviado: true, conta: conta(), ...leitura,
+            error: "o Gemini respondeu sem imagem: " + texto.slice(0, 300), tempo_ms: Date.now() - inicio };
         }
       } else semImagemDesde = null;
       if (respostas().length > respostasAntes && Date.now() - inicio > travadoMs) {
