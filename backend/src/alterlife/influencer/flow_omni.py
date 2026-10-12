@@ -42,10 +42,10 @@ def prompt_for(people: list[dict]) -> str:
         refs = ", ".join(f"<IMAGE_REF_{i}>" for i in range(index, index + len(person["images"])))
         lines.append(
             f"Replace only {person['replace']} in the source video with the character shown in <IMAGE_REF_{index}>.\n\n"
-            f"Match {refs} exactly: {description}{'' if description.endswith('.') else '.'}\n"
-            "The identity AND the body come from the image reference, not from the original person. "
-            "Keep the reference clothing and body exactly: sleeve length and shape, shoulder silhouette "
-            "and arm proportions come from the reference, not from the original person."
+            # T47 (11/10): sem frases de "identidade" — o Flow recusou por política o comando com "The identity AND
+            # the body come from the image reference, not from the original person"; o kit manual de 10/10, que passou,
+            # não tinha esse trecho. Roupa e corpo continuam descritos pelos campos aprovados.
+            f"Match {refs} exactly: {description}{'' if description.endswith('.') else '.'}"
         )
         index += len(person["images"])
     return "\n\n".join(lines) + "\n\n" + PROMPT_END
@@ -341,7 +341,8 @@ def deliver(db, store, settings, link_id, segment_id, body, raw):
         target = _segment_folder(swaps.folder_of(store, row), segment["position"]) / "received.mp4"
         target.write_bytes(raw)
         measured = probe_media(target, settings)
-        if measured.height != 720 or abs(measured.duration_us - segment["duration_us"]) > 200_000:
+        # T51: 720p é o LADO MENOR (o Omni em 9:16 devolve 720×1280; 11/10 22:24 foi recusado por height != 720).
+        if min(measured.width, measured.height) != 720 or abs(measured.duration_us - segment["duration_us"]) > 200_000:
             raise InvalidOperation("Resolução/duração do MP4 não conferem.", code="swap_result")
         result = target.with_name("result.mp4")
         # Normalize streams for deterministic concat, preserve the exact segment length (no padded motion).

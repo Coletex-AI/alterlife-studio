@@ -10,7 +10,7 @@ const captureSource = worker.slice(worker.indexOf('function armarCapturaDeArquiv
 const realSettings = fs.readFileSync(path.join(__dirname, 'flow-settings-real-fragment.html'), 'utf8');
 function surface({ sourceBytes = Buffer.from('video'), referenceBytes = Buffer.from('image'), refuse = false,
   mutatePrompt = false, consent = 'preferred', rightsOn = ['video', 'image'], acceptGeneration = true,
-  durations = [3, 8, 10], modelSelector = true, keepMenus = false, realMenu = false,
+  durations = [3, 8, 10], modelSelector = true, keepMenus = false, realMenu = false, videoThumbNaoCarrega = false, innerTextNewline = false, videoSrcAtraso = 0, videoComoVideo = false,
   sourceDuration = 10, initialSettings = {}, toggleState = 'checked', closeFallback = false, closeVia = 'trigger',
   // T44: como o Flow real (prints de 11/10/2026): a subida vira uma linha do seletor, girando, com “Incluir no
   // comando” desligado até terminar; o vídeo aparece sem a extensão. `library`: mídias já no projeto do Flow.
@@ -56,10 +56,15 @@ function surface({ sourceBytes = Buffer.from('video'), referenceBytes = Buffer.f
     const wrapper = w.document.createElement('flow-ingredient-chip');
     const el = element(record), control = w.document.createElement('button');
     control.className = 'chip-container'; control.setAttribute('aria-label', 'Elemento');
-    const img = w.document.createElement(record.midias[0].tag);
-    img.src = record.midias[0].src.replace(/[^/]+$/, id);
+    // T50: no Flow real (22:14) o chip de vídeo traz só <video src=".../video/<id>">, sem <img>.
+    const img = w.document.createElement(videoComoVideo && type === 'video' ? 'video' : record.midias[0].tag);
+    // T48: no Flow real o id do vídeo pode chegar ao chip depois que ele aparece.
+    const src = record.midias[0].src.replace(/[^/]+$/, id);
+    if (videoSrcAtraso && type === 'video') setTimeout(() => { img.src = src; }, videoSrcAtraso); else img.src = src;
     img.alt = type === 'video' ? 'Imagem do elemento de vídeo' : 'Imagem do elemento';
-    loaded(img); control.append(img);
+    // T45: no Flow real o chip de vídeo traz a <img> com o id, mas a miniatura não carrega (naturalWidth 0).
+    if (!(videoThumbNaoCarrega && type === 'video')) loaded(img);
+    control.append(img);
     if (realMenu && type === 'video') {
       const icon = w.document.createElement('mat-icon'); icon.textContent = 'videocam'; control.append(icon);
     }
@@ -252,6 +257,8 @@ function surface({ sourceBytes = Buffer.from('video'), referenceBytes = Buffer.f
     const box = w.document.querySelector('flow-base-prompt-box'), ed = element(fragments.campo);
     ed.setAttribute('contenteditable', 'true'); ed.innerHTML = '<p data-placeholder="O que você quer criar?"><br></p>';
     box.querySelector('flow-rich-text-editor > div').append(ed);
+    // T46: como o Edge real, o innerText do editor (vazio ou com texto) termina com uma quebra de linha.
+    if (innerTextNewline) Object.defineProperty(ed, 'innerText', { configurable: true, get: () => ed.textContent + '\n' });
     box.querySelector('flow-agent-mode-toggle-chip').append(button('Agente'));
     const add = button('Adicionar elementos à caixa de comando'); box.querySelector('flow-add-menu > div').append(add); add.addEventListener('click', picker);
     const trigger = button('Gatilho de configurações'); box.querySelector('flow-generate-icon-button').before(trigger); settings(trigger);

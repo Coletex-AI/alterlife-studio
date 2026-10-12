@@ -233,7 +233,7 @@ def test_rest_receipt_candidate_and_duplicate_delivery(db, store, settings, cont
     assert client.post(task["source"]["url"], headers=headers).content[4:8] == b"ftyp"
     body = grant(task)
     assert client.post(f"/api/ponte/trocas/segmentos/{task['id']}/eventos", headers=headers, json=body.model_dump()).status_code == 200
-    path = make_clip(tmp_path / "download.mp4", 6, size="404x720", audio=False)
+    path = make_clip(tmp_path / "download.mp4", 6, size="720x1280", audio=False)  # T51: 720p vertical real do Omni
     receipt = {"path": str(path), "key": "https://flow-content.google/video/new", "history_text": task["text"], "history_ref_ids": [a["file_id"] for a in body.attached]}
     url = f"/api/ponte/trocas/segmentos/{task['id']}/arquivo-baixado"
     assert client.post(url, headers=headers, json=receipt).json() == {"ok": True, "created": True}
@@ -259,7 +259,7 @@ def test_large_local_package_exact_prompt_and_remainder(settings, tmp_path):
     text = (folder / "prompt.txt").read_text(encoding="utf-8")
     assert person["fields"]["body"] in text and person["appearance"] in text
     assert ".." not in text and "sleeve stripes" not in text and "exaggerated shoulders" not in text
-    assert "identity AND the body" in text and text.endswith("Keep everything else the same.")
+    assert "identity" not in text and text.endswith("Keep everything else the same.")  # T47: sem frase de identidade (política do Flow)
     assert json.loads((folder / "package.json").read_text(encoding="utf-8"))["seams_us"] == [10_000_000, 20_000_000]
 
 
@@ -326,7 +326,7 @@ def test_real_jonny_kit_only_cut_and_package(settings, tmp_path):
                 "people": [{"replace": "the dancing man", "fields": {}, "appearance": description, "images": [{"path": str(image), "sha256": sha256_file(image)[0]}]}]}
     package = flow_omni.prepare_package(settings, tmp_path / "kit-package", snapshot)
     assert package[0]["text"].endswith("Keep everything else the same.")
-    assert "full-length long sleeves" in package[0]["text"] and "identity AND the body" in package[0]["text"]
+    assert "full-length long sleeves" in package[0]["text"] and "identity" not in package[0]["text"]
     assert sum(p["duration_us"] for p in package) == snapshot["end_us"]
     assert all(p["duration_us"] <= 10_000_000 for p in package)
     assert package[0]["references"][0]["sha256"] == sha256_file(image)[0]
