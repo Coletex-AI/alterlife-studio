@@ -550,8 +550,9 @@ def next_task(db: Database, root: Path, link_id: str) -> dict[str, Any]:
                     "retry_after_s": int(remaining) + 1,
                 }
         # Uma ficha fica no navegador que a começou (Coletex, 12/10: Edge e Chrome escutando, as vistas do Maracujá
-        # pularam de navegador e cada uma abriu conversa nova, perdendo a do personagem). Dono = o navegador da 1ª
-        # imagem pronta da ficha; outro só assume se o dono sumiu (sem batimento há OWNER_GONE_MINUTES).
+        # pularam de navegador e cada uma abriu conversa nova, perdendo a do personagem). Dono = o navegador da última
+        # imagem pronta da conversa (ficha e refações de vista); outro assume se ele sumiu ou deixou de atender Gemini.
+        # Uma transferência fica válida.
         gone = (now - timedelta(minutes=OWNER_GONE_MINUTES)).isoformat(timespec="milliseconds").replace("+00:00", "Z")
         row = conn.execute(
             "SELECT r.* FROM gemini_web_requests r JOIN gemini_web_sheets s ON s.id = r.sheet_id "
@@ -560,8 +561,9 @@ def next_task(db: Database, root: Path, link_id: str) -> dict[str, Any]:
             "AND NOT EXISTS ("
             "  SELECT 1 FROM bridge_links b WHERE b.id = (SELECT d.link_id FROM gemini_web_requests d "
             "    JOIN gemini_web_sheets ds ON ds.id = d.sheet_id "
-            "    WHERE ds.conversation_key = s.conversation_key AND d.state = 'done' AND d.link_id IS NOT NULL ORDER BY d.finished_at LIMIT 1) "
-            "  AND b.id != ? AND b.revoked_at IS NULL AND b.last_seen_at >= ?) "
+            "    WHERE ds.conversation_key = s.conversation_key AND d.state = 'done' AND d.link_id IS NOT NULL "
+            "    ORDER BY d.finished_at DESC, d.position DESC LIMIT 1) "
+            "  AND b.id != ? AND b.role IN ('gemini', 'both') AND b.revoked_at IS NULL AND b.last_seen_at >= ?) "
             "ORDER BY s.created_at, s.id, r.position LIMIT 1",
             (link_id, gone),
         ).fetchone()  # fmt: skip
