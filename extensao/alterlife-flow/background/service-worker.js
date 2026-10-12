@@ -13,6 +13,23 @@ const configurarPainel = () => chrome.sidePanel.setPanelBehavior({ openPanelOnAc
 chrome.runtime.onInstalled.addListener(configurarPainel);
 chrome.runtime.onStartup.addListener(configurarPainel);
 configurarPainel();
+
+// Depois da atualização automática, as abas já abertas do Flow e do Gemini ficam com o script antigo desligado e só
+// voltavam com F5 (Coletex, 12/10: "A aba do Flow não respondeu" a cada 3 s). Reinjeta os scripts do mundo isolado;
+// o do mundo MAIN (hijack_bypass) não depende da extensão e continua valendo na página.
+async function reconectarAbasAbertas() {
+  for (const cs of chrome.runtime.getManifest().content_scripts || []) {
+    if (cs.world === "MAIN") continue;
+    const abas = await chrome.tabs.query({ url: cs.matches }).catch(() => []);
+    for (const aba of abas) {
+      await chrome.scripting.executeScript({ target: { tabId: aba.id }, files: cs.js })
+        .catch((e) => console.warn(`[AlterLife] reconectar aba ${aba.id}: ${e.message}`));
+    }
+  }
+}
+chrome.runtime.onInstalled.addListener(({ reason }) => {
+  if (reason === "update") reconectarAbasAbertas();
+});
 chrome.action.onClicked.addListener(tab => {
   chrome.sidePanel.open({ tabId: tab.id }).catch(e => console.warn("[AlterLife] painel: " + e.message));
 });

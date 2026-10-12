@@ -658,8 +658,14 @@
         if (!direitos.ok) throw new Error(direitos.error || "Não consegui ler o aviso de direitos.");
         if (direitos.espera_humano) situacao(`espera humano: aceite de direitos de imagem na conta ${direitos.conta_flow?.indice ?? "?"}`, "aviso");
       } catch (e) {
-        registrar(`Flow: ${e.message}; a fila Gemini continua independente.`, "erro");
+        // Uma vez por problema (Coletex, 12/10: o mesmo aviso a cada 3 s enchia o console e escondia o Gemini).
+        if (estado.ultimoErroFlow !== e.message) registrar(`Flow: ${e.message}; a fila Gemini continua independente.`, "erro");
+        estado.ultimoErroFlow = e.message;
         flow.erro = e.message;
+      }
+      if (!flow.erro && estado.ultimoErroFlow) {
+        registrar("Flow: a aba voltou a responder.", "ok");
+        estado.ultimoErroFlow = null;
       }
     }
     return chamar("/api/ponte/batimento", {

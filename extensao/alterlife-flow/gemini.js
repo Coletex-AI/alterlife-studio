@@ -398,9 +398,31 @@
     return false;
   }
 
+  /**
+   * Clique por coordenada só depois de conferir o alvo (Coletex, 12/10: com o ⋯ fora da tela ou o menu ainda abrindo,
+   * o clique caiu em outro item e abriu a página “legal” do Google). Traz o elemento para a vista, espera parar de
+   * mexer e confere que o ponto do clique é o próprio elemento; se não for, não clica.
+   */
   async function cliqueConfiavel(el) {
-    const r = el.getBoundingClientRect();
-    return chrome.runtime.sendMessage({ type: "AL_TRUSTED_INPUT", tipo: "clique", x: r.left + r.width / 2, y: r.top + r.height / 2 });
+    if (!el || !el.isConnected) return { ok: false, error: "o alvo sumiu da página" };
+    if (typeof el.scrollIntoView === "function") el.scrollIntoView({ block: "center", inline: "center" });
+    let r = el.getBoundingClientRect();
+    for (let fim = Date.now() + 1500; Date.now() < fim;) {
+      await sleep(150);
+      const agora = el.getBoundingClientRect();
+      const parado = Math.abs(agora.left - r.left) < 1 && Math.abs(agora.top - r.top) < 1 && Math.abs(agora.width - r.width) < 1;
+      r = agora;
+      if (parado) break;
+    }
+    const x = r.left + r.width / 2;
+    const y = r.top + r.height / 2;
+    // Sem layout (testes em jsdom) não há como conferir o ponto; no navegador sempre há.
+    const semLayout = typeof document.elementFromPoint !== "function" || (!r.width && !r.height && !el.offsetParent);
+    const ponto = semLayout ? el : document.elementFromPoint(x, y);
+    if (!semLayout && (!r.width || !r.height || !ponto || !(ponto === el || el.contains(ponto)))) {
+      return { ok: false, error: `o ponto do clique não é o alvo (${textoDe(el).slice(0, 40) || "sem texto"}); não cliquei` };
+    }
+    return chrome.runtime.sendMessage({ type: "AL_TRUSTED_INPUT", tipo: "clique", x, y });
   }
 
   /** Um pedido; toda saída (imagem, limite, erro ou exceção) leva a trilha de passos com horário. */
@@ -424,7 +446,8 @@
   async function executarPedido(msg) {
     const prazo = Math.min(Number(msg.prazo_ms) || 300000, 15 * 60000);
     // Resposta terminada (sem botão parar) e sem imagem por este tempo: o Gemini recusou ou só respondeu em texto.
-    const semImagemMs = Number(msg.sem_imagem_ms) || 20000;
+    // 90 s (era 20 s): Coletex, 12/10 — a imagem às vezes demora e a extensão desistia e abria conversa nova cedo demais.
+    const semImagemMs = Number(msg.sem_imagem_ms) || 90000;
     let ed = await esperar(campo, 20000);
     if (!ed) return { ok: false, etapa: "campo", error: "não achei o campo de texto do Gemini (a conta está logada?)" };
     if (ed.textContent.trim() || anexosNaCaixa() > 0) {
@@ -456,12 +479,13 @@
     const clique = await cliqueConfiavel(enviar);
     if (!clique || !clique.ok) return { ok: false, etapa: "enviar", error: "entrada confiável falhou: " + ((clique && clique.error) || "sem resposta") };
     // O envio só conta se a resposta começou (nova resposta, botão parar ou campo esvaziado).
-    const saiu = await esperar(() => respostas().length > respostasAntes || botaoParar() || !textoDoCampo(ed), 20000);
-    if (!saiu) return { ok: false, etapa: "enviar", enviado: false, error: "o Gemini não começou a responder em 20 s" };
+    const saiu = await esperar(() => respostas().length > respostasAntes || botaoParar() || !textoDoCampo(ed), 60000);
+    if (!saiu) return { ok: false, etapa: "enviar", enviado: false, error: "o Gemini não começou a responder em 60 s" };
     passo("enviado; o Gemini começou a responder");
     const leitura = { modelo_lido: lido.modelo, nivel_lido: lido.nivel, proporcao_lida: proporcao };
     let semImagemDesde = null;
     for (;;) {
+      ultimaParaAVista();
       const novas = imagensGeradas().filter((i) => !base.has(i.currentSrc || i.getAttribute("src")));
       if (novas.length) {
         let img = novas[novas.length - 1];
@@ -498,6 +522,12 @@
     }
   }
 
+  /** Rola até o fim da última resposta (depois de um F5 a página abre no topo e a imagem nova fica fora da vista). */
+  function ultimaParaAVista() {
+    const ultima = respostas().slice(-1)[0];
+    if (ultima && typeof ultima.scrollIntoView === "function") ultima.scrollIntoView({ block: "end" });
+  }
+
   /** O Gemini pode trocar o endereço da imagem logo depois de exibi-la: espera o src ficar estável (até 6 s). */
   async function srcEstavel(img) {
     let src = img.currentSrc || img.getAttribute("src");
@@ -509,14 +539,12 @@
     return src;
   }
 
-  /** Botão “⋯” (mais opções) da última resposta. */
+  /** Botão “⋯” (mais opções) da última resposta. Só dentro dela: um ⋯ qualquer da página abre outro menu. */
   function botaoMaisDaUltima() {
     const mais = (b) => visivel(b) && (["more_vert", "more_horiz"].includes(icone(b)) || /mais op[cç][oõ]es|more options|^mais$|^more$/i.test(rotulo(b)));
     const ultima = respostas().slice(-1)[0];
     const dentro = ultima ? [...ultima.querySelectorAll("button")].filter(mais) : [];
-    if (dentro.length) return dentro[dentro.length - 1];
-    const todos = [...document.querySelectorAll("button")].filter(mais);
-    return todos[todos.length - 1] || null;
+    return dentro[dentro.length - 1] || null;
   }
 
   /**
@@ -535,7 +563,12 @@
       passo("Refazer com o Pro", "não achei o botão ⋯ da resposta; fica o resultado do Flash", false);
       return null;
     }
-    await cliqueConfiavel(mais);
+    ultimaParaAVista();
+    const abriu = await cliqueConfiavel(mais);
+    if (!abriu || !abriu.ok) {
+      passo("Refazer com o Pro", `não cliquei no ⋯: ${(abriu && abriu.error) || "sem resposta"}; fica o resultado do Flash`, false);
+      return null;
+    }
     const item = await esperar(() => itemDeMenu(/refazer com o pro|redo with pro|regenerate with pro/i), 3000);
     if (!item) {
       const vistos = itensDeMenu().map(textoDe).join(" | ").slice(0, 200);
@@ -544,7 +577,12 @@
       return null;
     }
     const inicio = Date.now();
-    await cliqueConfiavel(item);
+    const clicou = await cliqueConfiavel(item);
+    if (!clicou || !clicou.ok || !/refazer com o pro|redo with pro|regenerate with pro/i.test(textoDe(item))) {
+      await fecharMenu();
+      passo("Refazer com o Pro", `não cliquei na opção: ${(clicou && clicou.error) || "sem resposta"}; fica o resultado do Flash`, false);
+      return null;
+    }
     passo("Refazer com o Pro", "pedido; esperando a imagem do Pro");
     for (;;) {
       const novas = imagensGeradas().filter((i) => !conhecidas.has(i.currentSrc || i.getAttribute("src")));
