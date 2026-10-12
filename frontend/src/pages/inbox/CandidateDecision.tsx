@@ -10,7 +10,8 @@ import { NavLink, paths } from "../../navigation";
 /** O grupo aberto já é o pedido de conferir: ficha e vistas carregam direto, grandes. */
 export function CandidateDecision({ item, busy, reload }: { item: PendingItem; busy: boolean; reload: () => Promise<void> }) {
   return <>
-    <NavLink to={paths.candidates} className="btn btn--sm btn--ghost">Abrir Personagens novos</NavLink>
+    {/* Abre a conferência deste candidato em Personagens novos (UX-S5), não o topo da página. */}
+    <NavLink to={paths.candidate(item.key.slice(item.key.indexOf(":") + 1))} className="btn btn--sm btn--ghost">Abrir em Personagens novos</NavLink>
     <CandidateReview key={item.key} item={item} busy={busy} reload={reload} />
   </>;
 }

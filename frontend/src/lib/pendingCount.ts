@@ -10,7 +10,7 @@ interface PendingCounts { person: number; total: number }
 type PendingSnapshot = Pick<PendingDecisions, "total" | "by_decider">;
 
 function counts(data: PendingSnapshot): PendingCounts {
-  return { person: data.by_decider.pessoa ?? 0, total: data.total };
+  return { person: data.by_decider?.pessoa ?? 0, total: data.total };
 }
 
 /** Anuncia a leitura mais recente, inclusive depois de decidir em outra página. */
