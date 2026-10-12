@@ -53,6 +53,13 @@ SHEET_FPS = 2
 SHEET_COLUMNS = 6
 VIDEO_SUFFIXES = {".mp4", ".mov", ".m4v", ".webm", ".mkv"}
 FILES = {"original", "trecho", "miniatura", "folha"}
+CHECK_COLUMNS = (("full_body", "check_full_body"), ("single_person", "check_single_person"),
+                 ("no_cuts", "check_no_cuts"), ("anonymous_person", "check_anonymous_person"))  # fmt: skip
+PUBLIC_FIGURE_UNCHECKED = (
+    "Pessoa anônima? Ainda não conferido: o Flow Omni recusa trocar figura pública (atleta de uniforme oficial, "
+    "celebridade, palco de evento real)."
+)
+PUBLIC_FIGURE = "Figura pública no vídeo: o Flow Omni recusa trocar a pessoa."
 
 
 def _folder(motion_id: str) -> PurePosixPath:
@@ -168,6 +175,10 @@ def compat_of(row: sqlite3.Row, derived: MotionDerived | None) -> MotionCompat:
         warnings.append("Sem cortes? Ainda não conferido (a performance precisa ser contínua).")
     elif not row["check_no_cuts"]:
         warnings.append("O trecho tem corte: a performance precisa ser contínua.")
+    if row["check_anonymous_person"] is None:
+        warnings.append(PUBLIC_FIGURE_UNCHECKED)
+    elif not row["check_anonymous_person"]:
+        warnings.append(PUBLIC_FIGURE)
     return MotionCompat(
         trim_duration_us=duration, duration_ok=duration_ok, aspect_label=aspect, aspect_ok=aspect_ok,
         blockers=blockers, warnings=warnings, usable=not blockers,
@@ -188,8 +199,7 @@ def motion_view(row: sqlite3.Row) -> MotionView:
         origin=row["origin"], performer=row["performer"], rights=row["rights"], rights_label=RIGHTS_LABELS[row["rights"]],
         rights_note=row["rights_note"], keep_audio=bool(row["keep_audio"]), trim_start_us=row["trim_start_us"],
         trim_end_us=row["trim_end_us"],
-        checks=MotionChecks(full_body=_bool(row["check_full_body"]), single_person=_bool(row["check_single_person"]),
-                            no_cuts=_bool(row["check_no_cuts"])),
+        checks=MotionChecks(**{field: _bool(row[column]) for field, column in CHECK_COLUMNS}),
         notes=row["notes"], derived=derived, compat=compat_of(row, derived), revision=row["revision"],
         created_at=row["created_at"], updated_at=row["updated_at"],
     )  # fmt: skip
@@ -218,7 +228,7 @@ def get_motion(db: Database, motion_id: str) -> MotionView:
 
 _SNAPSHOT = (
     "title", "kind", "origin", "performer", "rights", "rights_note", "keep_audio", "trim_start_us", "trim_end_us",
-    "check_full_body", "check_single_person", "check_no_cuts", "notes", "derived_json",
+    "check_full_body", "check_single_person", "check_no_cuts", "check_anonymous_person", "notes", "derived_json",
 )  # fmt: skip
 
 
@@ -271,7 +281,8 @@ def import_motion(
     values = {
         "title": title[:120], "kind": kind, "origin": origin.strip(), "performer": performer.strip(), "rights": rights,
         "rights_note": rights_note.strip(), "keep_audio": 0, "trim_start_us": 0, "trim_end_us": end_us,
-        "check_full_body": None, "check_single_person": None, "check_no_cuts": None, "notes": "",
+        "check_full_body": None, "check_single_person": None, "check_no_cuts": None, "check_anonymous_person": None,
+        "notes": "",
         "derived_json": dumps(derived),
     }  # fmt: skip
     try:
@@ -339,8 +350,7 @@ def update_motion(
     if new["trim_end_us"] - new["trim_start_us"] < MIN_EDIT_US:
         raise InvalidOperation("O trecho precisa ter pelo menos 0,5 s.", code="motion_trim")
     if patch.checks is not None:
-        for field, column in (("full_body", "check_full_body"), ("single_person", "check_single_person"),
-                              ("no_cuts", "check_no_cuts")):  # fmt: skip
+        for field, column in CHECK_COLUMNS:
             if field in patch.checks.model_fields_set:
                 value = getattr(patch.checks, field)
                 new[column] = None if value is None else int(value)
@@ -362,8 +372,7 @@ def update_motion(
         ))  # fmt: skip
         # Conferência visual era do trecho anterior: o trecho novo volta a “não conferido”, salvo o que veio agora.
         sent_checks = patch.checks.model_fields_set if patch.checks is not None else set()
-        for field, column in (("full_body", "check_full_body"), ("single_person", "check_single_person"),
-                              ("no_cuts", "check_no_cuts")):  # fmt: skip
+        for field, column in CHECK_COLUMNS:
             if field not in sent_checks and new[column] is not None and column not in changed:
                 new[column] = None
                 changed.append(column)
@@ -376,11 +385,12 @@ def update_motion(
         conn.execute(
             "UPDATE influencer_motions SET title = ?, kind = ?, origin = ?, performer = ?, rights = ?, rights_note = ?, "
             "keep_audio = ?, trim_start_us = ?, trim_end_us = ?, check_full_body = ?, check_single_person = ?, "
-            "check_no_cuts = ?, notes = ?, derived_json = ?, revision = ?, updated_at = ? WHERE id = ?",
+            "check_no_cuts = ?, check_anonymous_person = ?, notes = ?, derived_json = ?, revision = ?, updated_at = ? "
+            "WHERE id = ?",
             (new["title"], new["kind"], new["origin"], new["performer"], new["rights"], new["rights_note"],
              new["keep_audio"], new["trim_start_us"], new["trim_end_us"], new["check_full_body"],
-             new["check_single_person"], new["check_no_cuts"], new["notes"], new["derived_json"], revision, now,
-             motion_id),
+             new["check_single_person"], new["check_no_cuts"], new["check_anonymous_person"], new["notes"],
+             new["derived_json"], revision, now, motion_id),
         )  # fmt: skip
         note = (patch.note or "").strip() or None
         _log(conn, motion_id, revision, "update", changed, _snapshot(new), actor, note, now)

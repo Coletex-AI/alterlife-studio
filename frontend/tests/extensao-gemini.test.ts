@@ -1,12 +1,12 @@
 // Gemini Imagens (X01): content script gemini.js num Gemini simulado (jsdom) e o módulo do painel com a aba, o
 // service worker e o estúdio simulados. Nada aqui fala com o Google.
-// O content script espera a página com pausas reais (como no navegador); a página simulada responde em 150 ms.
+// Relógio falso dirige as esperas do content script e da página simulada, sem atraso real.
 // @vitest-environment jsdom
 // @vitest-environment-options {"url": "https://gemini.google.com/u/2/app"}
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const DIR = resolve(process.cwd(), "../extensao/alterlife-flow");
 const UTIL = readFileSync(resolve(DIR, "sidepanel/util.js"), "utf-8");
@@ -52,7 +52,7 @@ const ENVIAR = "button[aria-label='Enviar mensagem']";
 const RECUSA = "Não consigo gerar a imagem solicitada devido às políticas de fornecedores de conteúdo terceirizados.";
 
 /** Telas g1–g3: menus +, modelo/nível e Proporção; upload pela entrada de arquivo, sem estilo pronto. */
-function gemini(resposta: "imagem" | "limite" | "texto" | "recusa", { aceitaAnexo = true, menuUpload = true, selecionaNivel = true, proporcaoNoBotao = true, refazPro = false } = {}) {
+function gemini(resposta: "imagem" | "limite" | "texto" | "recusa" | "travou", { aceitaAnexo = true, menuUpload = true, selecionaNivel = true, proporcaoNoBotao = true, refazPro = false, proMs = 150 } = {}) {
   document.body.innerHTML = `
     <chat-window><model-response><img src="https://lh3.googleusercontent.com/gg/antiga=s1024"></model-response></chat-window>
     <input-area-v2><div class="text-input-field">
@@ -129,13 +129,16 @@ function gemini(resposta: "imagem" | "limite" | "texto" | "recusa", { aceitaAnex
     ed.textContent = "";
     document.querySelector(".previews")!.innerHTML = "";
     history.replaceState({}, "", "/u/2/app/personagem");
+    const q = document.createElement("user-query");
+    q.textContent = s.enviado;
+    document.querySelector("chat-window")!.appendChild(q);
     const r = document.createElement("model-response");
     r.innerHTML = `<button aria-label="Parar resposta"><mat-icon fonticon="stop"></mat-icon></button>`;
     document.querySelector("chat-window")!.appendChild(r);
     setTimeout(() => {
       r.innerHTML = resposta === "imagem" ? `Aqui está.<single-image><img src="${GERADA}${s.cliques > 1 ? '&n=' + s.cliques : ''}"></single-image>`
         : resposta === "limite" ? "Posso criar mais imagens quando seu limite for redefinido. Tente amanhã."
-        : resposta === "recusa" ? RECUSA : "Resposta apenas textual.";
+        : resposta === "recusa" ? RECUSA : resposta === "travou" ? r.innerHTML : "Resposta apenas textual.";
       if (resposta === "imagem" && refazPro) {
         // Menu ⋯ da resposta (tela de Coletex, 12/10): “Refazer com o Pro” troca a imagem desta resposta.
         const mais = document.createElement("button");
@@ -146,7 +149,7 @@ function gemini(resposta: "imagem" | "limite" | "texto" | "recusa", { aceitaAnex
           if (t !== "Refazer com o Pro") return;
           s.refeitos++;
           s.proporcaoAoRefazer = s.proporcao;
-          setTimeout(() => { r.querySelector("img")!.setAttribute("src", `${GERADA}&pro=${s.refeitos}`); }, 150);
+          setTimeout(() => { r.querySelector("img")!.setAttribute("src", `${GERADA}&pro=${s.refeitos}`); }, proMs);
         });
         r.appendChild(mais);
       }
@@ -155,7 +158,7 @@ function gemini(resposta: "imagem" | "limite" | "texto" | "recusa", { aceitaAnex
   return s;
 }
 
-function carregar() {
+function carregar(avancarRelogio = true) {
   delete G.__alterlifeGemini;
   new Function("module", UTIL)(undefined);
   let listener: Listener | null = null;
@@ -174,7 +177,12 @@ function carregar() {
     },
   };
   new Function("chrome", CONTENT)(chrome);
-  return (m: unknown) => new Promise<Resposta>((done) => listener!(m, { id: "ext" }, done));
+  return async (m: unknown) => {
+    const { promise, resolve } = Promise.withResolvers<Resposta>();
+    listener!(m, { id: "ext" }, resolve);
+    if (avancarRelogio) await vi.runAllTimersAsync();
+    return promise;
+  };
 }
 
 const REF = { name: "referencia.png", mime: "image/png", sha256: "a".repeat(64), data_base64: btoa("PNGDATA") };
@@ -183,7 +191,9 @@ const PEDIDO = { type: "AL_GEMINI_GERAR", prompt: "Gere uma imagem   da lontra",
 describe("gemini.js no Gemini simulado", { timeout: 20000 }, () => {
   const original = { DataTransfer: G.DataTransfer, ClipboardEvent: G.ClipboardEvent, DragEvent: G.DragEvent };
   const rects = { b: Element.prototype.getBoundingClientRect, c: Element.prototype.getClientRects };
+  const pontoOriginal = document.elementFromPoint;
   beforeEach(() => {
+    vi.useFakeTimers();
     Object.assign(G, { DataTransfer: FakeDataTransfer, ClipboardEvent: FakeClipboardEvent, DragEvent: FakeDragEvent });
     const rect = { left: 0, top: 0, right: 300, bottom: 300, width: 300, height: 300, x: 0, y: 0, toJSON() {} } as DOMRect;
     Element.prototype.getBoundingClientRect = function (this: Element) {
@@ -193,8 +203,13 @@ describe("gemini.js no Gemini simulado", { timeout: 20000 }, () => {
     Element.prototype.getClientRects = () => [rect] as unknown as DOMRectList; // basta ter um retângulo
     Object.defineProperty(HTMLImageElement.prototype, "naturalWidth", { configurable: true, get: () => 1024 });
     Object.defineProperty(HTMLImageElement.prototype, "naturalHeight", { configurable: true, get: () => 1024 });
+    document.elementFromPoint = (x) =>
+      [...document.querySelectorAll<HTMLElement>("[data-x]")].find((el) => Number(el.dataset.x) + 150 === x) ??
+      document.querySelector(ENVIAR);
   });
   afterEach(() => {
+    vi.useRealTimers();
+    document.elementFromPoint = pontoOriginal;
     Object.assign(G, original);
     Element.prototype.getBoundingClientRect = rects.b;
     Element.prototype.getClientRects = rects.c;
@@ -291,6 +306,119 @@ describe("gemini.js no Gemini simulado", { timeout: 20000 }, () => {
     expect(r.relatorio).toMatchObject({ conta: 2, modo: "Flash", respostas: 1, imagens_geradas: 1, sinal_de_limite: false });
     expect(r.relatorio!.botao_enviar.icone).toBe("send");
     expect(s.cliques).toBe(0);
+  });
+  it.each([
+    ["prefixo igual, final diferente", "Crie o mesmo personagem em uma folha de quatro vistas, com fundo branco. De costas."],
+    ["prompt vazio", ""],
+  ])("colher recusa %s, mesmo com imagem pronta", async (_caso, prompt) => {
+    gemini("imagem");
+    const q = document.createElement("user-query");
+    q.textContent = "Crie o mesmo personagem em uma folha de quatro vistas, com fundo branco. De frente.";
+    document.querySelector("chat-window")!.prepend(q);
+    const r = await carregar()({ type: "AL_GEMINI_COLHER", prompt, ms: 100 });
+    expect(r.ok).toBe(false);
+  });
+
+  it("última user-query diferente não colhe", async () => {
+    gemini("imagem");
+    document.querySelector("chat-window")!.insertAdjacentHTML("afterbegin", "<user-query>Outro pedido</user-query>");
+    expect(await carregar()({ type: "AL_GEMINI_COLHER", prompt: PEDIDO.prompt })).toMatchObject({ ok: false });
+  });
+
+  it("query nova sem resposta não colhe a imagem da resposta anterior", async () => {
+    vi.useFakeTimers();
+    gemini("imagem");
+    const q = document.createElement("user-query");
+    q.textContent = PEDIDO.prompt;
+    document.querySelector("chat-window")!.appendChild(q);
+    const result = carregar(false)({ type: "AL_GEMINI_COLHER", prompt: PEDIDO.prompt, ms: 100 });
+    await vi.runAllTimersAsync();
+    expect(await result).toMatchObject({ ok: false });
+  });
+
+  it("query que muda enquanto a imagem estabiliza invalida a colheita", async () => {
+    vi.useFakeTimers();
+    gemini("imagem");
+    const chat = document.querySelector("chat-window")!;
+    chat.insertAdjacentHTML("afterbegin", `<user-query>${PEDIDO.prompt}</user-query>`);
+    const result = carregar(false)({ type: "AL_GEMINI_COLHER", prompt: PEDIDO.prompt, ms: 100 });
+    setTimeout(() => chat.insertAdjacentHTML("beforeend", "<user-query>Outro pedido</user-query><model-response></model-response>"), 300);
+    await vi.runAllTimersAsync();
+    expect(await result).toMatchObject({ ok: false });
+  });
+
+  it.each(["fora do alvo", "alvo sem retângulo depois de rolar"])("clique recusado: %s, sem enviar", async (caso) => {
+    vi.useFakeTimers();
+    const s = gemini("imagem");
+    if (caso === "fora do alvo") document.elementFromPoint = () => document.body;
+    else {
+      const enviar = document.querySelector<HTMLElement>(ENVIAR)!;
+      enviar.scrollIntoView = () => {
+        enviar.getBoundingClientRect = () => ({ left: 0, top: 0, width: 0, height: 0 }) as DOMRect;
+      };
+      document.elementFromPoint = () => enviar;
+    }
+    const result = carregar(false)(PEDIDO);
+    await vi.runAllTimersAsync();
+    expect(await result).toMatchObject({ ok: false, etapa: "enviar" });
+    expect(s.cliques).toBe(0);
+  });
+
+  it.each(["travou", "texto"] as const)("%s → painel recarrega → colhe e entrega bytes, sem reenviar", async (tipo) => {
+    vi.useFakeTimers();
+    const s = gemini(tipo);
+    let send = carregar(false);
+    const eventos: string[] = [];
+    const entregas: { corpo: Blob; cabecalhos: Record<string, string> }[] = [];
+    const g = criarGemini({
+      chamar: async (url: string, opts: { corpo: Blob; cabecalhos: Record<string, string> }) => {
+        if (url.endsWith("/preparar")) return { prompt: PEDIDO.prompt, references: [] };
+        if (url.endsWith("/resultado")) {
+          entregas.push(opts);
+          return { width: 1024, height: 1024, sha256: "f".repeat(64) };
+        }
+        if (url.endsWith("/falha")) throw new Error("recuperação não deveria falhar");
+        return {};
+      },
+      registrar: () => {}, contas: { ordem: [2] }, versao: "teste",
+      espera: (ms: number) => {
+        const { promise, resolve } = Promise.withResolvers<void>();
+        setTimeout(resolve, ms);
+        return promise;
+      },
+      storage: { get: async () => ({}), set: async () => {} },
+      tabs: {
+        query: async () => [{ id: 7, url: location.href }],
+        get: async () => ({ id: 7, url: location.href, status: "complete" }),
+        update: async () => {}, reload: async () => {
+          eventos.push("reload");
+          document.querySelector("model-response:last-child")!.innerHTML = `<img src="${GERADA}">`;
+          send = carregar(false);
+        },
+        sendMessage: async (_id: number, msg: Json) => {
+          eventos.push(String(msg.type));
+          return send(msg.type === "AL_GEMINI_GERAR" ? { ...msg, travado_ms: 2000, sem_imagem_ms: 300 } : msg);
+        },
+      },
+      runtime: { sendMessage: async () => ({ ok: true, dataUrl: "data:image/png;base64,iVBORwECAw==", como_baixou: "smoke" }) },
+    });
+    const result = g.executar({ id: "p1", name: "Lontra", label: "Frente", attempt: 1, model: PEDIDO.modelo, level_label: PEDIDO.nivel });
+    await vi.runAllTimersAsync();
+    await result;
+    expect(eventos).toEqual(["AL_GEMINI_PING", "AL_GEMINI_GERAR", "reload", "AL_GEMINI_PING", "AL_GEMINI_COLHER"]);
+    expect(s.cliques).toBe(1);
+    expect(entregas).toHaveLength(1);
+    expect([...new Uint8Array(await entregas[0]!.corpo.arrayBuffer())]).toEqual([137, 80, 78, 71, 1, 2, 3]);
+    expect(decodeURIComponent(entregas[0]!.cabecalhos["x-conversa"]!)).toBe("https://gemini.google.com/u/2/app/personagem");
+  });
+
+  it("Refazer com o Pro em andamento não sai como travou após o prazo do Flash", async () => {
+    vi.useFakeTimers();
+    const s = gemini("imagem", { refazPro: true, proMs: 5000 });
+    const result = carregar(false)({ ...PEDIDO, refazer_pro: true, travado_ms: 2000 });
+    await vi.runAllTimersAsync();
+    expect(await result).toMatchObject({ ok: true, src: GERADA + "&pro=1", refeito_pro: true });
+    expect(s).toMatchObject({ cliques: 1, refeitos: 1 });
   });
 });
 

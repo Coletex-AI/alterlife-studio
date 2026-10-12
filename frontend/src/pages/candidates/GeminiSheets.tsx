@@ -172,7 +172,7 @@ export function GeminiSheetQueue({ refreshKey, onFinished }: { refreshKey: numbe
                 {r.state === "review" && <div className="gem-review" role="alert">
                   <p>{r.last_error}</p>
                   {r.image_url && <a href={r.image_url} target="_blank" rel="noreferrer"><img src={r.image_url} alt={`Imagem recebida: ${r.label}`} /></a>}
-                  <p className="cand-muted">Nada foi gerado de novo. Revise o texto abaixo para pedir outra vez, ou cancele.</p>
+                  <p className="cand-muted">A fila está parada; nenhuma nova tentativa será enviada automaticamente. Revise o texto abaixo para pedir outra vez, ou cancele.</p>
                 </div>}
                 <RequestPrompt request={r} onSaved={reload} />
               </li>
@@ -215,6 +215,9 @@ function RequestPrompt({ request: r, onSaved }: { request: GeminiSheet["requests
         {r.state === "refused" ? "Reenviar texto revisado" : r.state === "review" ? "Pedir de novo com este texto" : "Salvar texto"}
       </Button>
     </form> : <p>{r.prompt}</p>}
+    {r.identity_scores && Object.keys(r.identity_scores).length > 0 && <p className="cand-muted">
+      Identidade com a frente (SIFT): {Object.entries(r.identity_scores).map(([view, score]) => `${view}: ${score === null ? "sem evidência suficiente" : score.toFixed(4)}`).join(" · ")}. Cor também conferida; não substitui a revisão humana.
+    </p>}
     {r.prompt_history.length > 0 && <details><summary>Textos anteriores</summary>
       {r.prompt_history.map((h, i) => <div key={i}><p>{h.prompt}</p>{h.motivo && <p>{h.motivo}</p>}{h.refusal_text && <p>{h.refusal_text}</p>}</div>)}
     </details>}

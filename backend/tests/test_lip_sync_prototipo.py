@@ -2,16 +2,10 @@
 
 from __future__ import annotations
 
-import importlib.util
-from pathlib import Path
-
 import numpy as np
 import pytest
 
-ARQUIVO = Path(__file__).resolve().parents[2] / "scripts" / "vozes" / "diagnosticar_lip_sync.py"
-_spec = importlib.util.spec_from_file_location("lip_sync_p59", ARQUIVO)
-script = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(script)
+from alterlife.timeline import lip_sync_measure as script
 
 
 @pytest.mark.parametrize("lag", [-6, 0, 6])

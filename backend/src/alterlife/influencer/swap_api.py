@@ -45,8 +45,9 @@ def register_swap_routes(app, settings, db, store):
         duration: int = 5,
         resolution: Literal["480p", "720p"] = "480p",
     ):
-        """Preço calculado pelo backend antes de propor (só lê); é o número que a pessoa confirma no envio."""
-        return swaps.quote(db, settings, project_id, motion_id, engine, duration, resolution)
+        """Preço calculado pelo backend antes de propor (só lê); é o número que a pessoa confirma no envio. Flow Omni:
+        também as emendas escolhidas (rosto de frente no vídeo-fonte), as mesmas que o pedido vai usar."""
+        return swaps.quote(db, store, settings, project_id, motion_id, engine, duration, resolution)
 
     @app.get("/api/influencer-swaps/{request_id}", tags=["influencer"])
     def get_swap(request_id: str):

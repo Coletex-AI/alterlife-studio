@@ -123,12 +123,13 @@ def approved_influencer(db, store, *, project_id: str | None = None) -> tuple[st
     return project_id, entity_id, refs
 
 
-def make_clip(path: Path, seconds: float, size: str = "144x256", audio: bool = True) -> Path:
-    """Vídeo sintético (grade de teste) com tom de áudio opcional."""
+def make_clip(path: Path, seconds: float, size: str = "144x256", audio: bool = True, pattern: str = "testsrc2") -> Path:
+    """Vídeo sintético (grade de teste, ou ``pattern="color"`` liso e preto) com tom de áudio opcional. A grade engana o
+    detector de rosto Haar em alguns quadros (T60); o liso nunca tem rosto."""
     assert FFMPEG is not None
     path.parent.mkdir(parents=True, exist_ok=True)
     args = [FFMPEG, "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i",
-            f"testsrc2=size={size}:rate=25:duration={seconds}"]  # fmt: skip
+            f"{pattern}=size={size}:rate=25:duration={seconds}"]  # fmt: skip
     if audio:
         args += [
             "-f",

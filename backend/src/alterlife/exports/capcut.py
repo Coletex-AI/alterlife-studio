@@ -88,8 +88,9 @@ def package_bytes(
     entries: list[dict[str, Any]] = []
     # Montagem fina: com algum ajuste vigente, duas colunas a mais (entrada no clip e ganho); sem ajuste, o de hoje.
     edited = any(c.edit is not None for c in timeline.clips)
+    synced = any(c.edit and c.edit.audio_shift_us for c in timeline.clips)
     header = "ordem;bloco;arquivo;inicio_s;fim_s;usar_do_clip_s;falta_imagem_s;audio_do_clip;situacao"
-    csv_lines = [header + (";entrada_do_clip_s;ganho_db" if edited else "")]
+    csv_lines = [header + (";entrada_do_clip_s;ganho_db" if edited else "") + (";sincronia_audio_ms" if synced else "")]
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as archive:
         order = 0
@@ -146,6 +147,7 @@ def package_bytes(
                         {
                             "edit_id": clip.edit.id,
                             "gain_tenths_db": round(clip.gain_db * 10) if clip.gain_applied else 0,
+                            "audio_shift_us": clip.edit.audio_shift_us if clip.audio_policy == "preserve" else 0,
                         }
                         if clip.edit is not None
                         else {}
@@ -172,6 +174,7 @@ def package_bytes(
                             if edited
                             else []
                         ),
+                        *([str((clip.edit.audio_shift_us if clip.edit and clip.audio_policy == "preserve" else 0) / 1000).replace(".", ",")] if synced else []),
                     ]
                 )
             )
@@ -205,6 +208,8 @@ def package_bytes(
             readme = _authored_readme(readme, format_seconds_ptbr(timeline.duration_us))
         if edited:
             readme = readme.replace("6. Confira:", EDITED_STEP + "6. Confira:", 1)
+        if synced:
+            readme += "\nSINCRONIA: em tempos.csv, sincronia_audio_ms desloca o áudio dentro do clipe ANTES do corte; negativo adianta, positivo atrasa. Separe o áudio, apare/preencha à duração do clipe e só depois faça o corte. As mídias do pacote continuam sendo as fontes sem alteração.\n"
         readme = readme.replace("\n", "\r\n")
         support = {
             "falas.srt": srt.encode("utf-8"),
@@ -380,6 +385,8 @@ def check_package(data: bytes | Path, timeline: TimelineView) -> PackageCheck:
             "gain_tenths_db", 0
         ):
             differences.append(f"{code}: o ganho do clip mudou.")
+        if usable and (clip.edit.audio_shift_us if clip.edit and clip.audio_policy == "preserve" else 0) != entry.get("audio_shift_us", 0):
+            differences.append(f"{code}: a sincronia do clip mudou.")
         if clip.audio_policy != entry.get("audio_policy"):
             differences.append(f"{code}: a decisão de áudio mudou.")
     missing_blocks = set(current) - {e.get("block_id") for e in packaged}

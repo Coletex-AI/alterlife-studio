@@ -41,7 +41,8 @@ def context(db, store, settings, tmp_path):
         settings,
         motion.id,
         MotionPatch(
-            expected_revision=1, checks=MotionChecks(full_body=True, single_person=True, no_cuts=True)
+            expected_revision=1,
+            checks=MotionChecks(full_body=True, single_person=True, no_cuts=True, anonymous_person=True),
         ),
         "Humano",
     )

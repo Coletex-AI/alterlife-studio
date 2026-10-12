@@ -35,14 +35,17 @@ TASKS = {
     "episode_script": "Roteiro do episódio",
     "video_review": "Parecer de vídeo",
     "voice_conversation": "Conversa por voz",
+    "laboratory_analysis": "Análise de link do Laboratório",
 }
-VISUAL_TASKS = {"influencer_profile", "influencer_appearance", "entity_from_image", "video_review"}
+VISUAL_TASKS = {"influencer_profile", "influencer_appearance", "entity_from_image", "video_review", "laboratory_analysis"}
 DEFAULTS = {
     task: ([GEMINI, CODEX, SHARED_OPUS, CLAUDE, SHARED_CLAUDE, SHARED_GPT] if task == "episode_script"
            else [GEMINI, CODEX] + ([SHARED_OPUS] if task == "video_review" else [])
            + [CLAUDE, SHARED_CLAUDE] + ([] if task in VISUAL_TASKS else [SHARED_GPT]))
     for task in TASKS
 }
+# L20: análise pelo Codex na assinatura existente; não abre canal de API pago nem muda de modelo sozinho.
+DEFAULTS["laboratory_analysis"] = [CODEX]
 PAUSE_SECONDS = 20
 
 

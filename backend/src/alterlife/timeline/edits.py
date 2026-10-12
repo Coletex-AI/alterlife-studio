@@ -70,6 +70,7 @@ class Norm:
     in_frame: int | None
     out_frame: int | None
     gain_tenths_db: int
+    audio_shift_us: int = 0
 
     @property
     def cut(self) -> bool:
@@ -81,7 +82,7 @@ class Norm:
 
     @property
     def neutral(self) -> bool:
-        return not self.cut and self.gain_tenths_db == 0
+        return not self.cut and self.gain_tenths_db == 0 and self.audio_shift_us == 0
 
     def in_us(self) -> int:
         return us_of(self.in_frame) if self.in_frame is not None else 0
@@ -123,7 +124,7 @@ def normalize(proposal: ClipEditProposal, clip_us: int, default_out_us: int) -> 
         problems.append("o ganho tem de ser múltiplo de 0,5 dB, de −24 a +12 dB")
     received_in, received_out = proposal.source_in_us, proposal.source_out_us
     if received_in is None and received_out is None:
-        return (Norm(None, None, tenths) if tenths is not None else None), problems
+        return (Norm(None, None, tenths, proposal.audio_shift_us) if tenths is not None else None), problems
     in_us = 0 if received_in is None else received_in
     out_us = default_out_us if received_out is None else received_out
     if in_us < 0:
@@ -144,7 +145,7 @@ def normalize(proposal: ClipEditProposal, clip_us: int, default_out_us: int) -> 
         )
     if problems:
         return None, problems
-    return Norm(in_frame, out_frame, tenths), []  # type: ignore[arg-type]
+    return Norm(in_frame, out_frame, tenths, proposal.audio_shift_us), []  # type: ignore[arg-type]
 
 
 def gain_ceiling_tenths(peak_dbfs: float | None) -> int | None:
@@ -288,6 +289,8 @@ def proposal_sha256(
             measure.head_sound_us, measure.tail_sound_us, measure.reason,
         ],
     }  # fmt: skip
+    if norm.audio_shift_us:
+        doc["audio_shift_us"] = norm.audio_shift_us
     raw = json.dumps(doc, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
@@ -349,7 +352,7 @@ def current_row(rows: Sequence[sqlite3.Row]) -> sqlite3.Row | None:
 
 
 def row_norm(row: sqlite3.Row) -> Norm:
-    return Norm(row["in_frame"], row["out_frame"], row["gain_tenths_db"] or 0)
+    return Norm(row["in_frame"], row["out_frame"], row["gain_tenths_db"] or 0, row["audio_shift_us"])
 
 
 def row_measure(row: sqlite3.Row) -> IntervalMeasure | None:
@@ -367,6 +370,7 @@ def edit_view(row: sqlite3.Row, *, applied: bool, reason: str | None) -> ClipEdi
         actor_kind=row["actor_kind"], created_at=row["created_at"], superseded_at=row["superseded_at"],
         applied=applied, not_applied_reason=reason, result_id=row["result_id"],
         result_revision=row["result_revision"],
+        audio_shift_us=norm.audio_shift_us,
     )  # fmt: skip
 
 
@@ -416,7 +420,7 @@ def record_edit(
         "INSERT INTO timeline_clip_edits (id, project_id, block_id, action, frame_rate, in_frame, out_frame, "
         "gain_tenths_db, note, acknowledged_risks_json, measure_json, actor, actor_kind, created_at, superseded_at, "
         "base_edit_id, result_id, result_revision, result_sha256, clip_duration_us, block_duration_us, "
-        "content_sha256, proposal_sha256) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "content_sha256, proposal_sha256, audio_shift_us) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (edit_id, project_id, block_id, action, FRAME_RATE,
          norm.in_frame if norm else None, norm.out_frame if norm else None,
          norm.gain_tenths_db if norm and action == "set" else None, (note or "").strip() or None,
@@ -424,6 +428,7 @@ def record_edit(
          measure.model_dump_json() if measure is not None else None, actor, actor_kind, now, base_edit_id,
          inputs.result_id if inputs else None, inputs.result_revision if inputs else None,
          inputs.result_sha256 if inputs else None, inputs.clip_duration_us if inputs else None,
-         inputs.block_duration_us if inputs else None, inputs.content_sha256 if inputs else None, proposal),
+         inputs.block_duration_us if inputs else None, inputs.content_sha256 if inputs else None, proposal,
+         norm.audio_shift_us if norm else 0),
     )  # fmt: skip
     return edit_id

@@ -1,16 +1,15 @@
-import { Check, CheckCheck, History, Inbox, X } from "lucide-react";
-import { useEffect, useState } from "react";
-import { api, errorMessage, urls } from "../../api/client";
+import { CheckCheck, History, Inbox } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { api, errorMessage } from "../../api/client";
 import type { DecidedToday, PendingDecider, PendingItem } from "../../api/caixa";
 import { useConfirm, useToast } from "../../components/feedback";
 import { Button, Callout, EmptyState, Section, cx } from "../../components/ui";
-import { ImagePreview } from "../../components/ImageViewer";
 import { announcePendingTotal } from "../../lib/pendingCount";
-import { formatDateTime } from "../../lib/time";
 import { useResource } from "../../lib/useResource";
 import { NavLink, paths } from "../../navigation";
 import { AutonomyPanel } from "./AutonomyPanel";
 import { VideoReviewPanel } from "../production/VideoReviewPanel";
+import { groupPending, PendingGroup } from "./PendingGroup";
 
 const DECIDERS: { id: PendingDecider | "todos"; label: string }[] = [
   { id: "todos", label: "Todos" },
@@ -45,9 +44,6 @@ function hourMinute(iso: string): string {
   return Number.isNaN(date.getTime()) ? iso : date.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
 }
 
-function list(names: string[]): string {
-  return names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} e ${names[names.length - 1]}`;
-}
 
 export function InboxPage() {
   const resource = useResource(api.pendingDecisions, "pending-decisions");
@@ -55,6 +51,8 @@ export function InboxPage() {
   const confirm = useConfirm();
   const [filter, setFilter] = useState<PendingDecider | "todos">("todos");
   const [busy, setBusy] = useState<string | null>(null);
+  const deciding = useRef(false);
+  const [failures, setFailures] = useState<Record<string, string>>({});
   const data = resource.data;
   const items = data?.items.filter((item) => filter === "todos" || item.decider === filter) ?? [];
   const titles = new Map(data?.items.map((item) => [item.key, item.title]));
@@ -64,9 +62,44 @@ export function InboxPage() {
     if (data) announcePendingTotal(data.total);
   }, [data]);
 
+  async function record(item: PendingItem, decision: "approved" | "rejected") {
+    const action = item.action;
+    if (!action || item.decider !== "pessoa") throw new Error("Só a pessoa decide estes itens.");
+    if (action.kind === "arquivo_teste") {
+      await api.decideTestArchive(action.subject_id, action.revision, decision);
+    } else if (action.kind === "biblioteca" && action.subject_type) {
+      await api.decide({ subject_type: action.subject_type, subject_id: action.subject_id, subject_revision: action.revision, decision });
+    } else {
+      await api.decideInfluencerProfile(action.subject_id, { expected_revision: action.revision, decision });
+    }
+  }
+
+  async function approveBatch(snapshot: PendingItem[]) {
+    if (deciding.current || snapshot.length === 0) return;
+    deciding.current = true;
+    setBusy(snapshot[0]!.key);
+    let approved = 0;
+    const errors: Record<string, string> = {};
+    try {
+      // O snapshot não é relido entre chamadas: item novo/revisão nova nunca entra no lote que a pessoa conferiu.
+      for (const item of snapshot) {
+        try { await record(item, "approved"); approved++; }
+        catch (failure) { errors[item.key] = `Não foi possível aprovar ${item.title}: ${errorMessage(failure)}`; }
+      }
+      setFailures(current => {
+        const next = { ...current };
+        for (const item of snapshot) delete next[item.key];
+        return { ...next, ...errors };
+      });
+      notify(`${approved} ${approved === 1 ? "item aprovado" : "itens aprovados"}. ${Object.keys(errors).length} falhas; decisões individuais preservadas.`, Object.keys(errors).length ? "error" : undefined);
+      await resource.reload();
+    } finally { deciding.current = false; setBusy(null); }
+  }
+
   async function decide(item: PendingItem, decision: "approved" | "rejected") {
     const action = item.action;
-    if (!action) return;
+    if (!action || deciding.current) return;
+    deciding.current = true;
     const where = item.project_name ? ` (${item.project_name})` : "";
     if (action.kind === "arquivo_teste" || decision === "rejected") {
       const archive = action.kind === "arquivo_teste";
@@ -80,33 +113,37 @@ export function InboxPage() {
         confirmLabel: archive && decision === "approved" ? "Confirmar arquivamento" : "Recusar",
         tone: decision === "rejected" ? "danger" : undefined,
       });
-      if (!ok) return;
+      if (!ok) { deciding.current = false; return; }
     }
     setBusy(item.key);
     try {
-      if (action.kind === "arquivo_teste") {
-        await api.decideTestArchive(action.subject_id, action.revision, decision);
-      } else if (action.kind === "biblioteca" && action.subject_type) {
-        await api.decide({ subject_type: action.subject_type, subject_id: action.subject_id, subject_revision: action.revision, decision });
-      } else {
-        await api.decideInfluencerProfile(action.subject_id, { expected_revision: action.revision, decision });
-      }
+      await record(item, decision);
+      setFailures(current => { const next = { ...current }; delete next[item.key]; return next; });
       notify(`${decision === "approved" ? "Aprovado" : "Recusado"}: ${item.title}${where}.`);
     } catch (failure) {
       notify(`Não foi possível ${decision === "approved" ? "aprovar" : "recusar"} ${item.title}: ${errorMessage(failure)}`, "error");
-    } finally {
-      setBusy(null);
+      setFailures(current => ({ ...current, [item.key]: `Não foi possível ${decision === "approved" ? "aprovar" : "recusar"} ${item.title}: ${errorMessage(failure)}` }));
     }
     await resource.reload();
+    deciding.current = false;
+    setBusy(null);
   }
 
-  return <div className="page inbox-page">
+  return <div className="page inbox-page" onKeyDown={event => {
+    const element = event.target as HTMLElement;
+    if (event.altKey || event.ctrlKey || event.metaKey || event.repeat || element.closest("input, select, textarea, [contenteditable], dialog, [role=dialog]")) return;
+    const key = event.key.toLowerCase();
+    if (key !== "a" && key !== "r") return;
+    const card = element.closest("[data-testid=inbox-item]");
+    const button = card?.querySelector<HTMLButtonElement>(`button[aria-label^="${key === "a" ? "Aprovar" : "Recusar"} "]`);
+    if (button && !button.disabled) { event.preventDefault(); button.click(); }
+  }}>
     <header className="page-header">
       <div>
         <h1>Para aprovar</h1>
         <p className="page-header__lead">O que está parado esperando uma decisão, em todos os projetos. Fichas, cadastros e imagens se aprovam aqui mesmo; o resto abre a tela da decisão.</p>
       </div>
-      <Button disabled={resource.loading} onClick={() => void resource.reload()}>Atualizar</Button>
+      <Button disabled={resource.loading || busy !== null} onClick={() => void resource.reload()}>Atualizar</Button>
     </header>
     {resource.error ? <Callout tone="error" title="Não foi possível ler a caixa." role="alert"><p>{errorMessage(resource.error)}</p></Callout> : null}
     <EvaluationPicker />
@@ -120,50 +157,11 @@ export function InboxPage() {
           </button>;
         })}
       </div>
-      <Section icon={Inbox} title={`Esperando decisão (${items.length})`} hint="Pessoa = Coletex (decisão humana). Revisor = Claude ou Coletex. Pessoa ou agente: só o envio do simulado grátis.">
+      <Section icon={Inbox} title={`Esperando decisão (${items.length})`} hint="Pessoa = Coletex (decisão humana). Na lista, foque um item com Tab: A aprova, R recusa com confirmação. Agente não aprova.">
         {items.length === 0 ? (
           <EmptyState icon={CheckCheck} title="Nada esperando decisão">{filter === "todos" ? "Nenhuma ficha, imagem, parada, vaga, troca, fila ou ficha do Laboratório pendente." : "Nada pendente para quem decide neste filtro."}</EmptyState>
         ) : (
-          <table className="inbox-table">
-            <thead><tr><th scope="col">O que é</th><th scope="col">Projeto e episódio</th><th scope="col">Desde</th><th scope="col">Quem pediu</th><th scope="col">Quem decide</th><th scope="col"><span className="sr-only">Decidir ou abrir</span></th></tr></thead>
-            <tbody>{items.map((item) => {
-              const before = item.waits_for.map((key) => titles.get(key)).filter((title): title is string => !!title);
-              const ready = before.length === 0 && item.blockers.length === 0;
-              const why = before.length > 0 ? `Aprove antes: ${list(before)}.` : item.blockers.length > 0 ? "Falta completar a ficha (veja abaixo do nome)." : undefined;
-              return <tr key={item.key} data-testid="inbox-item" aria-busy={busy === item.key || undefined}>
-                <td>
-                  <div className="inbox-what">
-                    {item.thumbnail_asset_id ? <ImagePreview className="inbox-thumb" src={urls.asset(item.thumbnail_asset_id)} alt={item.title} caption={`${item.title} · imagem pendente · ${item.project_name ?? "Para aprovar"}`} width={44} height={44} /> : null}
-                    <div>
-                      <strong>{item.title}</strong>
-                      {item.detail && <p className="inbox-detail">{item.detail}</p>}
-                      {before.length > 0 && <p className="inbox-order" data-testid="inbox-order">Aprove antes: {list(before)}.</p>}
-                      {item.blockers.length > 0 && <ul className="inbox-blockers" aria-label="Falta na ficha">{item.blockers.map((b) => <li key={b}>{b}</li>)}</ul>}
-                    </div>
-                  </div>
-                </td>
-                <td>{item.project_name ?? "—"}{item.episode && <small className="inbox-episode">{item.episode}</small>}</td>
-                <td className="inbox-nowrap">{item.since ? formatDateTime(item.since) : "—"}</td>
-                <td>{item.requested_by ?? "—"}</td>
-                <td><span className={cx("inbox-decider", `inbox-decider--${item.decider}`)}>{item.decider_label}</span></td>
-                <td>
-                  {item.action ? (
-                    <div className="inbox-actions">
-                      <Button size="sm" variant="approve" icon={Check} aria-label={`Aprovar ${item.title}`} disabled={busy !== null || !ready} title={why} onClick={() => void decide(item, "approved")}>
-                        Aprovar
-                      </Button>
-                      <Button size="sm" variant="ghost" icon={X} aria-label={`Recusar ${item.title}`} disabled={busy !== null} onClick={() => void decide(item, "rejected")}>
-                        Recusar
-                      </Button>
-                      {item.action.kind === "ficha_influencer" && <NavLink to={target(item)} className="btn btn--sm btn--ghost" title={`Abrir a ficha completa: ${item.title}`}>Abrir ficha</NavLink>}
-                    </div>
-                  ) : (
-                    <NavLink to={target(item)} className="btn btn--sm" title={item.open_label}>Abrir<span className="sr-only"> {item.open_label}</span></NavLink>
-                  )}
-                </td>
-              </tr>;
-            })}</tbody>
-          </table>
+          <div className="inbox-groups">{groupPending(items).map(group => <PendingGroup key={group[0]!.key} items={group} titles={titles} busy={busy !== null} failures={failures} decide={decide} approve={approveBatch} target={target} reload={resource.reload} />)}</div>
         )}
       </Section>
       <Section icon={History} title={`Aprovado hoje (${data.decided_today.length})`} hint="Tudo o que foi aprovado, recusado ou retirado hoje, aqui ou em outra tela, do mais novo para o mais antigo.">

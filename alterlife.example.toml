@@ -54,10 +54,16 @@ tempo_limite_ffmpeg_s = 900
 # TVideo: transcreve as falas com o Whisper que já está instalado nele.
 # tvideo = '~\Desktop\Tvideo'
 # tvideo_python = '~\Desktop\Tvideo\.venv\Scripts\python.exe'
+# Laboratório L20: Python com faster-whisper; só lê modelo já presente no cache local.
+# Vazio reutiliza o ambiente do extrator do Laboratório; não instala dependências/modelos.
+# laboratorio_python = 'C:\ambientes\lab\Scripts\python.exe'
+# A análise de links usa pesquisa/lab-baixar/baixar.py no workspace (cookies do vTower + proxies dele);
+# é distinta da importação pública acima, que passa cookiefile vazio.
 # Modelo do perfil "básico" e, opcional, do perfil "mais preciso". Precisam já estar baixados no TVideo.
 # Só valem se a função transcribe_audio do TVideo receber o modelo. O TVideo atual (transcribe_audio(audio_path,
 # language=None)) usa o modelo da própria configuração: aí o perfil básico é esse modelo e o preciso fica indisponível.
 tvideo_modelo = "base"
+# L20 também usa este nome no faster-whisper local, independentemente da assinatura do TVideo.
 # tvideo_modelo_preciso = "small"
 # O estúdio só chama o TVideo se achar o arquivo do modelo (na pasta do TVideo, em ~\.cache\whisper ou no cache do
 # Hugging Face): o openai-whisper baixaria sozinho um modelo ausente. Se os seus modelos estão em outra pasta:

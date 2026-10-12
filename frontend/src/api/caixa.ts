@@ -1,6 +1,6 @@
-// “Para aprovar” (T38, T42): o que espera decisão, num lugar só. Itens com `action` (ficha de influencer e as fontes
-// da Biblioteca que ela aponta) são decididos na própria linha, pelas rotas que já existem; os outros abrem a tela.
-export type PendingSource = "influencer" | "personagens_novos" | "esteira" | "publicacao" | "agenda" | "trocar_pessoa" | "fila_flow" | "laboratorio" | "arquivo_teste";
+// Para aprovar (T38/T42/U08): itens da Biblioteca e fichas são decididos pelas rotas individuais existentes.
+// Referências se agrupam por entity_id e tipo; candidatos são conferidos integralmente antes da decisão humana.
+export type PendingSource = "biblioteca" | "influencer" | "personagens_novos" | "esteira" | "publicacao" | "agenda" | "trocar_pessoa" | "fila_flow" | "laboratorio" | "arquivo_teste";
 export type PendingDecider = "pessoa" | "revisor" | "pessoa_ou_agente";
 export type PendingOpen = "esteira" | "publicacao" | "influencer" | "fila" | "laboratorio" | "biblioteca" | "personagens";
 
@@ -28,6 +28,7 @@ export interface PendingItem {
   open_label: string;
   count: number | null;
   entity_id: string | null;
+  entity_name: string | null;
   thumbnail_asset_id: string | null;
   action: PendingAction | null;
   /** Itens (key) a aprovar antes deste (ex.: a imagem antes da ficha). */

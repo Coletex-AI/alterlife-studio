@@ -416,10 +416,8 @@
     }
     const x = r.left + r.width / 2;
     const y = r.top + r.height / 2;
-    // Sem layout (testes em jsdom) não há como conferir o ponto; no navegador sempre há.
-    const semLayout = typeof document.elementFromPoint !== "function" || (!r.width && !r.height && !el.offsetParent);
-    const ponto = semLayout ? el : document.elementFromPoint(x, y);
-    if (!semLayout && (!r.width || !r.height || !ponto || !(ponto === el || el.contains(ponto)))) {
+    const ponto = typeof document.elementFromPoint === "function" ? document.elementFromPoint(x, y) : null;
+    if (!el.isConnected || !r.width || !r.height || !ponto || !(ponto === el || el.contains(ponto))) {
       return { ok: false, error: `o ponto do clique não é o alvo (${textoDe(el).slice(0, 40) || "sem texto"}); não cliquei` };
     }
     return chrome.runtime.sendMessage({ type: "AL_TRUSTED_INPUT", tipo: "clique", x, y });
@@ -537,24 +535,33 @@
    * Nunca gera nada. Espera a página desenhar a imagem por até ``ms``.
    */
   async function colher(prompt, ms) {
-    const cabeca = comparavel(prompt).slice(0, 80);
-    const perguntas = [...document.querySelectorAll("user-query")];
-    const ultima = perguntas[perguntas.length - 1];
-    if (!ultima) return { ok: false, error: "não achei as mensagens da conversa (user-query)" };
-    if (!comparavel(textoDe(ultima)).includes(cabeca.slice(0, 60))) {
-      return { ok: false, error: "a última mensagem da conversa não é o prompt deste pedido; não colho imagem de outro" };
-    }
+    const esperado = comparavel(prompt);
+    const ultima = [...document.querySelectorAll("user-query")].slice(-1)[0];
+    const confere = () => esperado && ultima?.isConnected &&
+      [...document.querySelectorAll("user-query")].slice(-1)[0] === ultima &&
+      comparavel(textoDe(ultima)) === esperado;
+    if (!confere()) return { ok: false, error: "a última mensagem da conversa não é o prompt deste pedido; não colho imagem de outro" };
+    let resposta;
     const img = await esperar(() => {
+      if (!confere()) return null;
       ultimaParaAVista();
-      const resposta = respostas().slice(-1)[0];
-      const dela = resposta ? imagensGeradas().filter((i) => resposta.contains(i)) : [];
+      resposta = respostas().slice(-1)[0];
+      // A última resposta ainda pode ser a do pedido anterior enquanto o novo cartão está sendo desenhado.
+      if (!resposta || !(ultima.compareDocumentPosition(resposta) & Node.DOCUMENT_POSITION_FOLLOWING)) return null;
+      const dela = imagensGeradas().filter((i) => resposta.contains(i));
       return dela[dela.length - 1] || null;
     }, ms, 1000);
     if (!img) return { ok: false, error: `a última resposta não mostrou imagem em ${Math.round(ms / 1000)} s depois de recarregar` };
     const src = await srcEstavel(img);
+    if (!confere() || resposta !== respostas().slice(-1)[0] || !resposta.contains(img)) {
+      return { ok: false, error: "a conversa mudou enquanto colhia a imagem; não colho imagem de outro" };
+    }
     const r = { ok: true, src, largura_exibida: img.naturalWidth, altura_exibida: img.naturalHeight, conta: conta(),
       modo: modo(), colhida: true };
     if (/^blob:|^data:/.test(src)) Object.assign(r, await bytesDaPagina(src));
+    if (!confere() || resposta !== respostas().slice(-1)[0] || !resposta.contains(img)) {
+      return { ok: false, error: "a conversa mudou enquanto baixava a imagem; não colho imagem de outro" };
+    }
     return r;
   }
 

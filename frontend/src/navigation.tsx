@@ -189,7 +189,7 @@ export const paths = {
   environment: "#/ambiente",
   agents: "#/ambiente/agentes",
   flow: "#/flow",
-  /** Para aprovar: o que espera decisão em todos os projetos (só leitura; “Abrir” leva à tela de cada decisão). */
+  /** Para aprovar: pendências agrupadas; decisões humanas individuais ou em lote conferido, pelas rotas existentes. */
   inbox: "#/para-aprovar",
   /** Personagens novos: candidatos do Colab e do Gemini; aprovados viram item da Biblioteca, base para o Flow. */
   candidates: "#/personagens-novos",

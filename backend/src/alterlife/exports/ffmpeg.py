@@ -39,6 +39,7 @@ from typing import Any, Literal
 from ..domain.assembly import USABLE_STATUSES, TimelineView
 from ..domain.errors import ToolFailed
 from ..jobs.process import run_process
+from ..media.audio_shift import audio_shift_filter
 from .audio_cleanup import speech_cleanup_graph
 
 FPS = 30
@@ -232,7 +233,9 @@ def montage_args(
                 # Ganho do ajuste: só quando tem efeito (áudio preservado) e é diferente de 0 dB.
                 gain = f",volume={clip.gain_db:.1f}dB" if clip.gain_applied and clip.gain_db else ""
                 spans = (speech_cleanup or {}).get(clip.result_id or "")
-                base = f"[{index}:a:0]{trim},asetpts=PTS-STARTPTS,aresample=48000,aformat=channel_layouts=stereo"
+                shift = clip.edit.audio_shift_us if clip.edit and clip.audio_policy == "preserve" else 0
+                sync = audio_shift_filter(shift, clip.clip_duration_us or clip.source_out_us)
+                base = f"[{index}:a:0]{sync}{trim},asetpts=PTS-STARTPTS,aresample=48000,aformat=channel_layouts=stereo"
                 if spans:
                     raw = f"[raw{index}]"
                     audio_chains.append(f"{base}{raw}")
