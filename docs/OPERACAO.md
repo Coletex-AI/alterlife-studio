@@ -31,7 +31,7 @@ Método do executor: [auditoria P63 e quatro skills](metodo-execucao-e-skills/AU
 
 ## Arquivar itens de teste na Biblioteca (P47)
 
-- Na Biblioteca global ou na Biblioteca de um projeto, clique em **Arquivar itens de teste**.
+- Na Biblioteca global ou na Biblioteca de um projeto, abra **Mais ações → Arquivar itens de teste**.
   A lista usa nomes de teste/ensaio (inclusive Juca) apenas como indício; não decide que o item é descartável.
 - Itens com vínculos de elenco, adaptação, mapeamento narrativo, cópias de origem, roteiro autoral,
   publicação, ficha de influencer ou pedido ativo ao assistente ficam fora. A conferência é conservadora,
@@ -627,6 +627,23 @@ Cadastros novos nascem em **rascunho** e só valem depois da aprovação, sempre
 **Salvar não é aprovar.** No **Novo episódio**, cópia idêntica conferida por hash pode herdar aprovação anterior
 (F2-38). No **pacote portátil**, exige também assinatura desta instalação e importação humana (F2-40 abaixo).
 
+**Biblioteca geral (`#/biblioteca`, UX-S8):** busca por nome de projeto ou de item, com filtros
+**Todos · Séries · Avulsos · Testes** e lista compacta com capa. Ao achar pelo item, a linha informa
+**Tem: …**. Testes ficam recolhidos na lista completa; a busca e o filtro Testes os mostram sem apagar nada.
+O nome do projeto e **Abrir Biblioteca** levam à Biblioteca daquele projeto.
+
+**No projeto, itens existentes primeiro:** busca por nome ou aparência e filtros
+**Todos · Elenco · Cenários · Objetos**. **Adicionar** reúne cadastro, envio de imagem para preencher,
+importação de pacote de personagem e acesso à importação de imagens geradas. Em projeto vazio,
+os caminhos de cadastro aparecem diretamente. O exemplo do piloto continua opcional.
+
+Cada cartão informa suas pendências; **“2 imagens esperando você”** abre **Para aprovar** só com
+as decisões daquele item (`#/para-aprovar?item=<id>`). Nessa lista, **Voltar para o item na Biblioteca**
+retorna ao passo Imagens e **Mostrar tudo o que espera decisão** remove o filtro. Partes ainda não
+listadas na caixa continuam acessíveis por **Falta aprovar** no próprio item.
+O pacote de imagens do Flow fica recolhido depois dos itens; **Abrir os pacotes de imagens** abre
+e destaca a importação via `ShowDestination`, sem importar nem gerar automaticamente.
+
 **Por onde começar** — dois caminhos separados:
 
 - **Criar meu personagem** (ou *Novo cenário*, *Novo objeto*): do zero, com as suas palavras e imagens.
@@ -655,8 +672,8 @@ passos opcionais e *Voltar*; a situação ao lado diz *Alterações não salvas*
    aprovação de cada parte: o cadastro, cada aparência e cada imagem. No fim, **Preparar os prompts**. O histórico e
    *Remover da biblioteca…* ficam em *Histórico e opções avançadas*.
 
-**Itens cadastrados** — cartões com imagem, estado, aparências, imagens e cenas, *"Falta aprovar: …"* e o
-**Próximo passo** de cada item; filtros *Todos · Personagens · Cenários · Objetos*.
+**Itens cadastrados** — cartões com imagem, estado, aparências, imagens e cenas, pendências em
+**Para aprovar**, *"Falta aprovar: …"* e o **Próximo passo** de cada item.
 
 Mudar identidade, estilo, nome, uma aparência, uma imagem ou as cenas de um item **aprovado** avisa antes de
 salvar: o item volta a precisar de aprovação e os **prompts aprovados que o usam ficam desatualizados**.
@@ -668,8 +685,9 @@ personagem**, marque os **Objetos para levar junto** (opcional) e clique em **Ba
 está no cartão em **Influencers**. Os objetos são escolhidos explicitamente: a Biblioteca não possui vínculo
 “objeto deste personagem”, e a rotina não inventa esse vínculo nem leva todos os objetos de outro episódio.
 
-**Importar:** no projeto de destino (inclusive vazio), abra **Biblioteca → Importar pacote de personagem →
-Escolher .persona.zip → Importar neste projeto**. Depois, **Abrir personagem na Biblioteca** para conferir.
+**Importar:** no projeto de destino, abra **Biblioteca → Adicionar → Importar pacote de personagem →
+Escolher .persona.zip → Importar neste projeto** (no projeto vazio, a importação já aparece).
+Depois, **Abrir personagem na Biblioteca** para conferir.
 Pacote recusado não cria cadastro; substitua o arquivo pelo pacote baixado novamente. Repetir no mesmo projeto
 devolve o personagem já importado, mesmo que o ZIP tenha sido recomprimido; não reaplica aprovações sobre edições
 locais nem duplica objetos, imagens ou ficha.

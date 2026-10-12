@@ -247,7 +247,7 @@ describe("biblioteca: início", () => {
     const pending = (subject_id: string, kind: "biblioteca" | "ficha_influencer", subject_type: NonNullable<PendingItem["action"]>["subject_type"]): PendingItem => ({
       key: `influencer:${subject_id}`, source: "influencer", title: "Imagem de Jonny", detail: null, project_id: PROJECT, project_name: "Influencers", episode: null,
       since: NOW, requested_by: null, decider: "pessoa", decider_label: "Pessoa (Coletex)", open: "influencer", open_label: "Ficha de Jonny", count: null,
-      entity_id: ENTITY, thumbnail_asset_id: null, action: { kind, subject_type, subject_id, revision: 1 }, waits_for: [], blockers: [],
+      entity_id: ENTITY, entity_name: "Jonny", thumbnail_asset_id: null, action: { kind, subject_type, subject_id, revision: 1 }, waits_for: [], blockers: [],
     });
     const box: PendingDecisions = {
       today: "2026-10-12", total: 3, by_decider: { pessoa: 3 }, notes: [], decided_today: [],
