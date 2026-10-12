@@ -36,7 +36,9 @@ export function ResultCard({ request: r, act, busy, redo, originalUrl }: {
         <input value={amount} onChange={e => setAmount(e.target.value)} inputMode="decimal" autoComplete="off" />
       </label>}
       <Button disabled={busy || (r.engine !== "simulado" && (amount.trim() === "" || Number(amount) !== expectedAmount))}
-        onClick={() => act(() => api.sendPersonSwap(r.id, amount))}>
+        // O valor digitado vale como teto só deste pedido quando o do projeto não cobre, igual ao Novo vídeo
+        // (Coletex, 12/10: “O pedido ultrapassa o teto de créditos” com o teto do projeto em 0).
+        onClick={() => act(() => api.sendPersonSwap(r.id, amount, r.engine !== "simulado"))}>
         {r.engine === "simulado" ? "Executar simulado grátis" : "Confirmar gasto e enviar"}
       </Button>
     </div>}
