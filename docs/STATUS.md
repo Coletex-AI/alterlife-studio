@@ -1,5 +1,27 @@
 # STATUS — AlterLife Studio
 
+## L20 — Analisar um link do Laboratório, entrega isolada — 12/10/2026
+
+- Ramo `codex/l20-analise-link`, base `main` **1ff9cc7**, worktree `worktrees/l20-analise-link`.
+  Sem banco real, portas 8742/8799, geração, gasto pago, merge ou push.
+- Botão **Analisar este link** com fila durável, progresso, cancelamento e recarga. vTower + proxy pelo
+  `pesquisa/lab-baixar/baixar.py` → quadros de origem a cada 0,2 s → Whisper local offline → Codex/OMP → proposta.
+- PTS reais por quadro e duração FFprobe; ASR alinhado ao início da faixa de áudio. Síntese seleciona evidências
+  existentes; citações são montadas pelo código. OCR/observações visuais separados do ASR; interpretação marcada.
+- Ficha sempre proposta, sem aprovação. Gravador agora somente insere, com transação de escrita e 409 se já existe
+  qualquer ficha. Corrida entre proponentes preserva a primeira. Post apagado/privado tem negativa persistente por URL;
+  nenhum giro de proxy ou retomada depois da negativa.
+- 64 testes backend tocados passaram; os dois casos de sobrescrita falharam antes e passaram depois.
+  Frontend Laboratório/progresso: 39 passes; typecheck/build aprovados. Suíte frontend: 650 passes e um timeout de
+  5 s em `obra-autoral.test.tsx` (sem alteração desse arquivo; não declarado como sucesso da suíte).
+- Três links reais do inventário E08 → três propostas isoladas: **305/335/361 quadros** e **24/25/19 segmentos**
+  Whisper. Comparação por sete campos com E08/E12; primeiro download recuperado manualmente pelo proxy já funcional.
+  Final aberto exercitado em resíntese separada, sem substituir a proposta inicial. Lacunas delimitadas por lote.
+  Cenas usam o campo `texto` existente; desktop mostra descrição/citações e selo compacto, sem ajuste móvel.
+- Edge headless/mudo, API e dados isolados: clique → 202 → fila, recarga preserva job, cancelamento e negativa privada
+  bloqueada com 422. Nenhuma geração ou envio da fixture. Evidências em
+  `entrega-claude/frentes/codex-omp/resultados/L20/`; operação em `OPERACAO.md`, seção L20.
+
 ## T62 — Originais Fenaky no lugar das cópias leves, entrega isolada — 12/10/2026
 
 - Ramo `claude/t62-fenaky-originais` a partir da `main` **ea19974**; sem migração, sem merge e sem push.

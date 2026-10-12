@@ -65,6 +65,7 @@ from ..direction.jobs import VoiceHandlers
 from ..authored import script as authored_script
 from ..domain.authored import AuthoredScriptDecision, AuthoredScriptPropose, AuthoredScriptView
 from ..laboratory.router import router as laboratory_router
+from ..laboratory.jobs import LinkAnalysisHandlers, KIND as LABORATORY_LINK_KIND, check_download_allowed
 from ..domain.analysis import (
     AnalysisParams,
     AnalysisRunSummary,
@@ -468,9 +469,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     montage = AssemblyHandlers(db, store, settings)
     editing_jobs = EditingHandlers(db, store, settings)
     swap_jobs = SwapHandlers(db, store, settings)
+    laboratory_jobs = LinkAnalysisHandlers(db, settings, actor)
     worker = Worker(
         db,
-        {**handlers.as_dict(), **voice.as_dict(), **montage.as_dict(), **editing_jobs.as_dict(), **swap_jobs.as_dict()},
+        {**handlers.as_dict(), **voice.as_dict(), **montage.as_dict(), **editing_jobs.as_dict(), **swap_jobs.as_dict(),
+         **laboratory_jobs.as_dict()},
         lease_s=60,
         poll_s=1.0,
         housekeeping=montage.housekeeping,
@@ -2397,6 +2400,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         responses=ERRORS,
     )
     def retry_job(job_id: str) -> JobView:
+        job = jobs_service.get_job(db, job_id)
+        if job.kind == LABORATORY_LINK_KIND:
+            check_download_allowed(settings, job.params["url"])
         return jobs_service.retry_job(db, job_id)
 
     @app.post(
