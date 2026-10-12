@@ -1,5 +1,5 @@
-import { Repeat2 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Pause, Play, Repeat2 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { api, errorMessage } from "../../api/client";
 import type { InfluencerPostView, InfluencerSummary, MotionView } from "../../api/types";
 import { usd, type SwapConfig, type SwapIntent, type SwapPerson, type SwapRequest } from "../../api/swaps";
@@ -24,6 +24,17 @@ export function ResultCard({ request: r, act, busy, redo, originalUrl }: {
   const [amount, setAmount] = useState("");
   const flow = r.engine === "flow_omni";
   const expectedAmount = flow ? r.estimate_credits : r.estimate_cents / 100;
+  // Coletex, 12/10: comparar resultado e original tocando juntos. O original começa no início do trecho trocado.
+  const result = useRef<HTMLVideoElement>(null);
+  const original = useRef<HTMLVideoElement>(null);
+  async function together(action: "play" | "pause") {
+    const a = result.current, b = original.current;
+    if (!a || !b) return;
+    if (action === "pause") { a.pause(); b.pause(); return; }
+    a.currentTime = 0;
+    b.currentTime = (r.segments[0]?.start_us ?? 0) / 1e6;
+    await Promise.allSettled([a.play(), b.play()]);
+  }
   return <article className="influencer-post-card" data-testid="swap-request">
     <h3>{r.engine === "simulado" ? "SIMULADO" : flow ? "Flow · Omni 1.1 Flash" : "Genjutsu"} · {r.state_label} · {flow ? `${r.estimate_credits} créditos estimados` : usd(r.estimate_cents)}</h3>
     <details><summary>Dados do pedido</summary>
@@ -47,10 +58,14 @@ export function ResultCard({ request: r, act, busy, redo, originalUrl }: {
         <Button variant="primary" disabled={busy} onClick={() => act(() => api.reviewPersonSwap(r.id, "approved", note))}>Aprovar</Button>{" "}
         <Button disabled={busy} onClick={() => act(async () => { await api.reviewPersonSwap(r.id, "redo", note); redo(r); })}>Refazer</Button>
       </div>}
+      {originalUrl && <div className="button-row">
+        <Button icon={Play} onClick={() => void together("play")} data-testid="swap-play-both">Tocar os dois juntos</Button>{" "}
+        <Button icon={Pause} onClick={() => void together("pause")}>Pausar os dois</Button>
+      </div>}
       <div className="influencer-compare swap-video-compare">
-        <div><h4>Resultado</h4><video src={r.video_url!} controls playsInline preload="metadata" />
+        <div><h4>Resultado</h4><video ref={result} src={r.video_url!} controls playsInline preload="metadata" />
           <a href={r.video_url!} download>Baixar vídeo</a></div>
-        {originalUrl && <div><h4>Original</h4><video src={originalUrl} controls playsInline preload="metadata" /></div>}
+        {originalUrl && <div><h4>Original</h4><video ref={original} src={originalUrl} controls playsInline preload="metadata" muted /></div>}
       </div>
       <details><summary>Referências e quadros para comparar</summary>
         {r.people.map((p, i) => <div key={i}><p>{p.name} · ficha rev. {p.revision}</p>
