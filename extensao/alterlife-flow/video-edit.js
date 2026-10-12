@@ -38,7 +38,10 @@
   async function settings(duration) {
     const read = await D.lerConfiguracoes(true);
     const value = read.settings;
-    if (value?.duration_s !== duration) throw new Error("Duração do vídeo-fonte no gatilho difere do pacote; nada enviado.");
+    // O Flow mostra a duração arredondada (“7s”); o pacote traz a exata (7,041667 s).
+    if (!(Number.isFinite(value?.duration_s) && Math.abs(value.duration_s - duration) <= 0.5)) {
+      throw new Error("Duração do vídeo-fonte no gatilho difere do pacote; nada enviado.");
+    }
     if (!read.ok || read.message || read.agent_on !== false || value?.mode !== "Vídeo" ||
         value.model !== "Omni 1.1 Flash" || value.resolution !== "720p" ||
         value.count !== 1 || !Number.isInteger(read.cost_credits) || read.cost_credits < 0) {

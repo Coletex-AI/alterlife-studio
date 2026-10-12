@@ -632,7 +632,8 @@
     const gatilho = box.querySelector(S.settingsTrigger);
     if (!gatilho) return { ok: false, error: "não achei o “Gatilho de configurações” na caixa da grade" };
     const conferirDuracaoFonte = () => {
-      if (edicao && lerTexto(textOf(gatilho)).duration_s !== desejado.duration_s) {
+      // O Flow mostra a duração arredondada (“7s”); o pacote traz a exata (7,041667 s). Coletex, 12/10: travou aqui.
+      if (edicao && !mesmaDuracao(lerTexto(textOf(gatilho)).duration_s, desejado.duration_s)) {
         throw new Error("duração do vídeo-fonte no gatilho difere do pacote; não ajustei nem enviei");
       }
     };
@@ -750,10 +751,16 @@
    * Linha do seletor cujo título traz o nome exato do arquivo (o nome inclui o hash do conteúdo). O Flow mostra o vídeo
    * sem a extensão (“source.mp4” vira “source”, inspeção de 11/10/2026); a imagem mantém. Vale o nome ou o nome sem ela.
    */
+  /** Duração lida no Flow (arredondada) × a do pacote: até meio segundo de diferença é a mesma. */
+  const mesmaDuracao = (lida, pacote) => Number.isFinite(lida) && Number.isFinite(pacote) && Math.abs(lida - pacote) <= 0.5;
+
   function opcaoPorNome(raiz, nome) {
     const alvo = norm(nome).toLowerCase();
     const semExtensao = alvo.replace(/\.[a-z0-9]{2,4}$/, "");
     const achadas = opcoes(raiz).filter((o) => norm(textOf(o)).toLowerCase().split(" ").some((t) => t === alvo || t === semExtensao));
+    // Com hash no nome (“source-20e727b275fe”), cópias de mesmo nome são o mesmo conteúdo: usa a primeira pronta.
+    // Antes, duas cópias davam “ambíguo” e a extensão subia uma terceira (Coletex, 12/10).
+    if (achadas.length > 1 && /-[0-9a-f]{12}$/.test(semExtensao)) return achadas.find(linhaPronta) || achadas[0];
     return achadas.length === 1 ? achadas[0] : null;
   }
 
