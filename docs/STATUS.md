@@ -23,6 +23,8 @@
   Só portas próprias 8826/8827, já encerradas; scaffolds removidos. Nada no banco real ou em 8742/8799.
 - Smoke usa substituto determinístico de modelo/transcrição, com conexões de saída bloqueadas: **0 chamadas de
   provedor**. Não valida entendimento do modelo real, gravação/transcrição real, reprodução de voz, geração ou envio.
+- MCP real por stdio na cópia: **84 ferramentas**, projeto sintético e pedido A01 aberto lidos pelo protocolo;
+  nenhum claim, proposta, decisão ou provedor chamado. Evidência adicional em `smoke-mcp.json`.
 - Evidências e relatório em `entrega-claude/frentes/codex-omp/resultados/A01/`; operação em `docs/OPERACAO.md` §12.
 
 ## INT19 — T60 + U08 + L20 + V06, montada e ensaiada, não aplicada — 12/10/2026
