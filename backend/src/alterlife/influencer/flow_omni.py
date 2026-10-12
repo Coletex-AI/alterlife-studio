@@ -42,10 +42,10 @@ def prompt_for(people: list[dict]) -> str:
         refs = ", ".join(f"<IMAGE_REF_{i}>" for i in range(index, index + len(person["images"])))
         lines.append(
             f"Replace only {person['replace']} in the source video with the character shown in <IMAGE_REF_{index}>.\n\n"
-            f"Match {refs} exactly: {description}{'' if description.endswith('.') else '.'}\n"
-            "The identity AND the body come from the image reference, not from the original person. "
-            "Keep the reference clothing and body exactly: sleeve length and shape, shoulder silhouette "
-            "and arm proportions come from the reference, not from the original person."
+            # T47 (11/10): sem frases de "identidade" — o Flow recusou por política o comando com "The identity AND
+            # the body come from the image reference, not from the original person"; o kit manual de 10/10, que passou,
+            # não tinha esse trecho. Roupa e corpo continuam descritos pelos campos aprovados.
+            f"Match {refs} exactly: {description}{'' if description.endswith('.') else '.'}"
         )
         index += len(person["images"])
     return "\n\n".join(lines) + "\n\n" + PROMPT_END
