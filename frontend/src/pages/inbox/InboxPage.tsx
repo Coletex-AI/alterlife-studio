@@ -46,7 +46,8 @@ function hourMinute(iso: string): string {
   return Number.isNaN(date.getTime()) ? iso : date.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
 }
 
-export function InboxPage() {
+/** `entityId`: só as pendências de um item da Biblioteca (link “2 imagens esperando você” do cartão do item). */
+export function InboxPage({ entityId }: { entityId?: string } = {}) {
   const resource = useResource(api.pendingDecisions, "pending-decisions");
   const notify = useToast();
   const confirm = useConfirm();
@@ -58,8 +59,10 @@ export function InboxPage() {
   const list = useRef<HTMLDivElement>(null);
   const [failures, setFailures] = useState<Record<string, string>>({});
   const data = resource.data;
+  const scoped = entityId ? (data?.items.filter((item) => item.entity_id === entityId) ?? []) : (data?.items ?? []);
+  const itemProject = scoped.find((item) => item.project_id)?.project_id;
   const titles = new Map(data?.items.map((item) => [item.key, item.title]));
-  const filtered = filterItems(data?.items ?? [], view);
+  const filtered = filterItems(scoped, view);
   const counts = new Map<PendingKind, number>();
   for (const item of filtered) counts.set(kindOf(item), (counts.get(kindOf(item)) ?? 0) + 1);
   const shown = view.kind === "todos" ? filtered : filtered.filter(item => kindOf(item) === view.kind);
@@ -85,6 +88,13 @@ export function InboxPage() {
   useEffect(() => {
     if (only) setView(current => current.open.includes(only) ? current : { ...current, open: [...current.open, only] });
   }, [only]);
+  // Vindo do cartão de um item da Biblioteca (?item=): os grupos daquele item já abrem.
+  const itemGroups = entityId ? groups.map(group => group.key).join("|") : "";
+  useEffect(() => {
+    if (!itemGroups) return;
+    const keys = itemGroups.split("|");
+    setView(current => keys.every(key => current.open.includes(key)) ? current : { ...current, open: [...new Set([...current.open, ...keys])] });
+  }, [itemGroups]);
 
   // Ao voltar, leva a pessoa ao grupo em que ela estava.
   useEffect(() => {
@@ -192,6 +202,14 @@ export function InboxPage() {
     </header>
     {resource.error ? <Callout tone="error" title="Não foi possível ler a caixa." role="alert"><p>{errorMessage(resource.error)}</p></Callout> : null}
     {!data ? (resource.error ? null : <p role="status">Carregando…</p>) : <>
+      {entityId && (
+        <Callout title={`Só as pendências de um item da Biblioteca (${scoped.length})`} role="status">
+          <p data-testid="inbox-item-filter">
+            <NavLink to={paths.inbox} className="btn btn--secondary btn--sm">Mostrar tudo o que espera decisão</NavLink>{" "}
+            {itemProject && <NavLink to={paths.libraryItem(itemProject, entityId, "imagens")} className="btn btn--ghost btn--sm">Voltar para o item na Biblioteca</NavLink>}
+          </p>
+        </Callout>
+      )}
       <div className="inbox-toolbar" role="search" aria-label="Procurar em Para aprovar">
         <label className="inbox-search">
           <Search aria-hidden="true" size={16} strokeWidth={2} />

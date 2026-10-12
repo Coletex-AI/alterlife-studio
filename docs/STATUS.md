@@ -1,5 +1,26 @@
 # STATUS — AlterLife Studio
 
+## UX-S8 — Biblioteca: busca e itens existentes primeiro, entrega isolada — 12/10/2026
+
+- Ramo `claude/ux-s8-biblioteca`, worktree `worktrees/ux-s8-biblioteca`. Trabalho `0fbb6c8`
+  renomeado para commit limpo `b1442f6`; main `8141ecf` mesclada localmente em `a01fed2`, sem conflitos.
+- Biblioteca geral: busca de projeto/item, filtros Séries · Avulsos · Testes, lista compacta com capa.
+  Biblioteca do projeto: busca de nome/aparência, filtros Elenco · Cenários · Objetos, itens primeiro;
+  cadastro/importação em Adicionar e arquivamento em Mais ações.
+- Pendências por item levam a `#/para-aprovar?item=<id>`; URLs antigas, Ctrl+K e ShowDestination
+  preservados. Catálogo ganha apenas `cover_asset_id` opcional; nenhuma rota HTTP ou ferramenta MCP removida.
+- Após a mesclagem, fixture atualizada para `PendingItem.entity_name`. Typecheck/build aprovados;
+  frontend **673/673 em 79 arquivos**, recorte Biblioteca/caixa/atalhos **53/53** (incluído no total).
+  Backend Biblioteca/adaptação/caixa/lote **58/58**, MCP **12/12**. FFmpeg do Chocolatey usado após
+  falha de preparação com `libx264` ausente no FFmpeg do Conda; produto não alterado para contornar o ambiente.
+- Edge headless/mudo, 1440×900, porta própria **18688**, cópia anterior em `%TEMP%/ux-s8-dados`;
+  workers/lifespan desligados. **26 verificações**, **10 prints finais**, **0 erros JS**, **0 overflow horizontal**.
+  Jonny a **512 px** do topo; geral **1333 px**, projeto **1934 px** com Adicionar fechado.
+- Prints antes e depois, JSON e relatório em `entrega-claude/frentes/claude-omp5/resultados/UX-S8/`.
+  Antes preservado da rodada ClaudeOMP, não recapturado. Servidor isolado encerrado.
+- Sem acesso ao banco real, uso das portas 8742/8799, gasto, integração na main ou push nesta continuação.
+  Sem geração/importação/aprovação real, transporte MCP externo, suíte backend completa ou validação móvel.
+
 ## INT19 — T60 + U08 + L20 + V06, montada e ensaiada, não aplicada — 12/10/2026
 
 - Base INT18 `d20244c` (inclui main `d3908f6`), ramo `claude/integracao-1210b`, worktree `worktrees/integracao-1210b`.

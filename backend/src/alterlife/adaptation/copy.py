@@ -20,7 +20,7 @@ from pathlib import Path
 from pydantic import BaseModel, ConfigDict, Field
 
 from ..domain.errors import InvalidOperation
-from ..domain.library import EntityCreate, EntityView, ReferenceAttach, VariantCreate
+from ..domain.library import EntityCreate, EntityView, ReferenceAttach, ReferenceView, VariantCreate
 from ..library.inheritance import inherit_verified
 from ..library.service import (
     add_entity_variant,
@@ -76,6 +76,17 @@ class CatalogItem(BaseModel):
     identity_spec: str
     variants: list[str]
     images: int = Field(description="Imagens aprovadas do item (todas as aparências).")
+    cover_asset_id: str | None = Field(
+        default=None, description="Imagem de capa do item: a primeira disponível e não recusada, aprovada primeiro."
+    )
+
+
+def _cover(references: list[ReferenceView]) -> str | None:
+    """Mesma regra da capa do cartão na Biblioteca (frontend `coverOf`)."""
+    available = [r for r in references if r.asset.availability == "available" and r.review.state != "rejected"]
+    approved = next((r for r in available if r.review.state == "approved"), None)
+    chosen = approved or (available[0] if available else None)
+    return chosen.asset.id if chosen else None
 
 
 def library_catalog(
@@ -93,6 +104,7 @@ def library_catalog(
                     project_id=p["id"], project_name=p["name"], entity_id=e.id, kind=e.kind.value, name=e.name,
                     state=e.review.state.value, identity_spec=e.identity_spec, variants=[v.name for v in e.variants],
                     images=sum(1 for r in e.references if r.review.state.value == "approved"),
+                    cover_asset_id=_cover(e.references),
                 )
             )  # fmt: skip
     return out

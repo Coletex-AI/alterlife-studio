@@ -4,7 +4,6 @@ import { expect, it, vi } from "vitest";
 import { api } from "../src/api/client";
 import type { AssetRunView, BridgeStatus, PublicationView } from "../src/api/types";
 import { FlowStatusIndicator } from "../src/components/FlowStatus";
-import { ProjectDirectory } from "../src/pages/ProjectDirectory";
 import { NewEpisode } from "../src/pages/newProject/NewEpisode";
 import { workspace } from "./fixtures";
 import { renderApp } from "./render";
@@ -12,21 +11,6 @@ import { renderApp } from "./render";
 const P = "11111111-1111-4111-8111-111111111111";
 const Q = "22222222-2222-4222-8222-222222222222";
 const run = { id: "fila", project_id: P, status: "ready", status_label: "pronta", items: [] } as unknown as AssetRunView;
-
-it("a entrada global do Flow exclui projetos sem fila, mas a Biblioteca os mantém", async () => {
-  vi.spyOn(api, "listProjects").mockResolvedValue([
-    { ...workspace().project, id: P, name: "Com fila" },
-    { ...workspace().project, id: Q, name: "Sem fila" },
-  ]);
-  vi.spyOn(api, "assetQueueCurrent").mockImplementation(async id => id === P ? run : null);
-  const { unmount } = renderApp(<ProjectDirectory destination="flow" />);
-  await screen.findByRole("heading", { name: "Com fila" });
-  expect(screen.queryByRole("heading", { name: "Sem fila" })).not.toBeInTheDocument();
-  unmount();
-  renderApp(<ProjectDirectory destination="library" />);
-  expect(await screen.findByRole("heading", { name: "Sem fila" })).toBeVisible();
-  expect(screen.getByRole("heading", { name: "Com fila" })).toBeVisible();
-});
 
 it.each([true, false])("o selo continua navegável com extensão conectada=%s e leva à página Flow (INT10: U04 prevalece)", async online => {
   const bridge = { links: [{ id: "ponte", online }], requests: [], available: online } as unknown as BridgeStatus;

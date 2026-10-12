@@ -46,7 +46,12 @@ export function groupPending(items: PendingItem[]): PendingGroupData[] {
     const group = groups.get(key);
     if (group) group.items.push(item); else groups.set(key, { key, kind, label: "", items: [item] });
   }
-  return [...groups.values()].map(group => ({ ...group, label: groupLabel(group) }));
+  // Mais recente primeiro (Coletex, 12/10: os cadastros de teste do piloto de 01/10 abriam a lista). Empate: ordem da API.
+  const latest = (group: Omit<PendingGroupData, "label">) => group.items.reduce((max, item) => ((item.since ?? "") > max ? (item.since ?? "") : max), "");
+  return [...groups.values()]
+    .map((group, index) => ({ group, index, at: latest(group) }))
+    .sort((a, b) => (a.at === b.at ? a.index - b.index : a.at < b.at ? 1 : -1))
+    .map(({ group }) => ({ ...group, label: groupLabel(group) }));
 }
 
 function groupLabel({ kind, items }: Omit<PendingGroupData, "label">): string {

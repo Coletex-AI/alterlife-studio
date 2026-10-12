@@ -34,7 +34,7 @@ import { CandidatesPage } from "./pages/candidates/CandidatesPage";
 import { InfluencersHome } from "./pages/influencer/InfluencersHome";
 import { CreateInfluencer } from "./pages/influencer/CreateInfluencer";
 import { NewInfluencerVideo } from "./pages/influencer/NewInfluencerVideo";
-import { ProjectDirectory } from "./pages/ProjectDirectory";
+import { LibraryDirectory } from "./pages/library/LibraryDirectory";
 import { VoicesPage } from "./pages/voices/VoicesPage";
 import { NewEpisode } from "./pages/newProject/NewEpisode";
 import { NavigationProvider, NavLink, parseHash, paths, useNavigation, type Route } from "./navigation";
@@ -307,11 +307,11 @@ function Shell() {
         ) : route.page === "publication" ? (
           <PublicationPage key={route.projectId ?? "queue"} projectId={route.projectId} />
         ) : route.page === "inbox" ? (
-          <InboxPage />
+          <InboxPage entityId={route.entityId} />
         ) : route.page === "candidates" ? (
           <CandidatesPage key={`${route.tab ?? ""}:${route.candidateId ?? ""}`} tab={route.tab} candidateId={route.candidateId} />
         ) : route.page === "library" ? (
-          <ProjectDirectory key={route.page} destination={route.page} />
+          <LibraryDirectory />
         ) : route.page === "voices" ? (
           <VoicesPage />
         ) : route.page === "episode" ? (
