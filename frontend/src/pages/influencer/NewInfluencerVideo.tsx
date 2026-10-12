@@ -37,8 +37,8 @@ interface Price {
   resolution: string;
 }
 const MODELS: Record<string, string> = { flow_omni: "Omni 1.1 Flash", genjutsu: "Genjutsu" };
-const FLOW_TRACK = ["na fila", "enviando ao Flow", "gerando", "pronto para conferir"];
-const FLOW_STAGE = { queued: 0, sending: 1, generating: 2 } as const;
+const FLOW_TRACK = ["na fila", "enviando ao Flow", "gerando", "baixando e preparando", "pronto para conferir"];
+const FLOW_STAGE = { queued: 0, sending: 1, generating: 2, downloading: 3 } as const;
 
 const cost = (p: Price) => (p.engine === "flow_omni" ? `${p.credits} créditos` : usd(p.cents));
 /** O valor que a pessoa confirma, no formato que o backend compara (créditos inteiros ou USD com 2 casas). */
@@ -57,7 +57,7 @@ function priceOf(r: SwapRequest): Price {
  *  a autorização da extensão e as filas; os trechos deste pedido ficam em Trocar a pessoa. */
 function FlowTrack({ request, projectId }: { request: SwapRequest; projectId: string }) {
   const { bridge, online } = useFlowStatus(null);
-  const at = request.state === "ready" ? 3 : FLOW_STAGE[request.flow_stage ?? "queued"];
+  const at = request.state === "ready" ? 4 : FLOW_STAGE[request.flow_stage ?? "queued"];
   return (
     <section className="guided-step" role="status" data-testid="video-track">
       <Stepper steps={FLOW_TRACK} current={at} />
@@ -65,7 +65,7 @@ function FlowTrack({ request, projectId }: { request: SwapRequest; projectId: st
         {cost(priceOf(request))} confirmados por {request.confirmed_by}
         {request.request_ceiling !== null && " · teto só deste pedido; o teto do projeto não mudou"}
         {" · "}<NavLink to={paths.flow}>Abrir a fila do Flow</NavLink>
-        {" · "}<NavLink to={paths.influencer(projectId)}>Trechos em Trocar a pessoa</NavLink>
+        {" · "}<NavLink to={paths.influencer(projectId)}>Conferir pedidos do projeto</NavLink>
       </p>
       {request.state === "sent" && <p className="guided-step__lead">Pode sair desta tela: o resultado fica em “Para aprovar” e na aba Influencer do projeto.</p>}
       {request.state === "sent" && bridge && !online && (
@@ -418,7 +418,7 @@ export function NewInfluencerVideo({ projectId, entityId, motionId }: { projectI
         {request.state === "sent" && request.engine === "flow_omni" ? null : request.state === "sent" ? (
           <section className="guided-step" role="status" data-testid="video-generating">
             <h2 className="guided-step__title">Gerando o vídeo de {chosen?.entity_name}…</h2>
-            <p className="guided-step__lead">Pode sair desta tela: acompanhe em <NavLink to={paths.influencers}>Influencers → Vídeos pedidos</NavLink> ou <NavLink to={paths.influencer(requestProject, who)}>na ficha do influencer</NavLink>.</p>
+            <p className="guided-step__lead">Pode sair desta tela: acompanhe em <NavLink to={paths.influencers}>Influencers → Em andamento</NavLink> ou <NavLink to={paths.influencer(requestProject, who)}>na ficha do influencer</NavLink>.</p>
           </section>
         ) : request.state === "awaiting_confirmation" ? (
           <section className="guided-step" data-testid="video-confirm">

@@ -603,8 +603,8 @@ export const api = {
   /** Link público: o vTower baixa (com os cookies dele) e o vídeo entra como referência de terceiro. */
   importInfluencerMotionLink: (projectId: string, body: { url: string; title: string; kind: MotionKind }) =>
     request<MotionView>("POST", `/api/projects/${enc(projectId)}/influencer-motions/link`, body),
-  /** Corte 9:16 pelo centro: movimento novo, vertical; o original continua no banco. */
-  cropInfluencerMotionVertical: (motionId: string) => request<MotionView>("POST", `/api/influencer-motions/${enc(motionId)}/vertical`),
+  /** Corte 9:16 na pessoa (heurístico ou centro horizontal indicado); original preservado. */
+  cropInfluencerMotionVertical: (motionId: string, centerX?: number) => request<MotionView>("POST", `/api/influencer-motions/${enc(motionId)}/vertical${centerX === undefined ? "" : `?center_x=${centerX}`}`),
   /** Origem e receita dos vídeos do banco que vieram do conjunto Fenaky ou do Pexels. */
   influencerMotionReferences: (projectId: string) =>
     request<MotionReference[]>("GET", `/api/projects/${enc(projectId)}/influencer-motions/references`),

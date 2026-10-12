@@ -4,17 +4,16 @@ import { Clapperboard, Plus, Upload, UserRound, UserRoundPlus } from "lucide-rea
 import { useState } from "react";
 import { api, errorMessage } from "../../api/client";
 import type { HubCharacter, HubInfluencer, InfluencerHub } from "../../api/types";
-import type { HubSwapRequest } from "../../api/swaps";
-import { Button, Callout, EmptyState, Section, cx } from "../../components/ui";
+import { Button, Callout, Section, cx } from "../../components/ui";
 import { useResource } from "../../lib/useResource";
 import { NavLink, paths, useNavigation } from "../../navigation";
 import { MotionImport } from "./MotionBank";
 import { MotionGallery } from "./MotionGallery";
-import { RequestedVideo, RequestedVideos, useVideoUpdates } from "./RequestedVideos";
+import { RequestedVideos, useVideoUpdates } from "./RequestedVideos";
 import { PersonaExport } from "../library/PersonaPackage";
 import { LibraryImage } from "./shared";
 
-function InfluencerCard({ item, latest, reload }: { item: HubInfluencer; latest?: HubSwapRequest; reload: () => Promise<void> }) {
+function InfluencerCard({ item }: { item: HubInfluencer }) {
   return (
     <li className={cx("entity-card", item.ready ? "entity-card--approved" : "entity-card--draft")} data-testid="hub-influencer" data-name={item.entity_name}>
       <span className="entity-card__image">
@@ -48,7 +47,6 @@ function InfluencerCard({ item, latest, reload }: { item: HubInfluencer; latest?
           </NavLink>
         </div>
         <PersonaExport projectId={item.project_id} entityId={item.entity_id} name={item.entity_name} />
-        {latest && <div><strong>Último vídeo pedido</strong><RequestedVideo request={latest} reload={reload} /></div>}
       </div>
     </li>
   );
@@ -70,6 +68,19 @@ function CharacterRow({ item }: { item: HubCharacter }) {
       </NavLink>
     </li>
   );
+}
+
+function GlobalPostDrafts({ projects }: { projects: InfluencerHub["projects"] }) {
+  const posts = useResource(async () => (await Promise.all(projects.map(async p =>
+    (await api.influencerPosts(p.id)).map(post => ({ ...post, project_name: p.name, project_id: p.id }))))).flat(),
+    `hub-posts:${projects.map(p => p.id).join(",")}`);
+  if (posts.error) return <Callout tone="error">{errorMessage(posts.error)} — <Button onClick={() => void posts.reload()}>Atualizar rascunhos</Button></Callout>;
+  if (!posts.data?.length) return null;
+  return <Section title={`Rascunhos de post (${posts.data.length})`}>
+    {posts.data.map(post => <div key={post.id}><p><strong>{post.title}</strong> · {post.project_name} · <NavLink to={paths.influencer(post.project_id)}>Abrir rascunho</NavLink></p>
+      {post.video_candidates?.filter(c => c.review === "approved").map(c => <p key={c.request_id}><a href={c.video_url}>Vídeo aprovado · {c.engine}</a></p>)}
+    </div>)}
+  </Section>;
 }
 
 export function InfluencersHome() {
@@ -109,8 +120,9 @@ export function InfluencersHome() {
           </p>
         </div>
         <div className="inf-actions">
-          <a href="#videos-pedidos" className="btn btn--secondary" onClick={e => { e.preventDefault(); document.getElementById("videos-pedidos")?.scrollIntoView({ block: "start" }); }}>Vídeos pedidos</a>
-          <a href="#galeria-videos" className="btn btn--secondary" onClick={e => { e.preventDefault(); document.getElementById("galeria-videos")?.scrollIntoView({ block: "start" }); }}>Galeria de vídeos</a>
+          {view.requests.some(r => r.state === "ready" && r.review === "candidate") && <a href="#videos-pedidos" className="btn btn--secondary" onClick={e => { e.preventDefault(); document.getElementById("videos-pedidos")?.scrollIntoView({ block: "start" }); }}>Para conferir agora</a>}
+          {view.motions.length > 0 && <a href="#galeria-videos" className="btn btn--secondary" onClick={e => { e.preventDefault(); document.getElementById("galeria-videos")?.scrollIntoView({ block: "start" }); }}>Galeria de vídeos</a>}
+          {home && view.motions.length === 0 && <Button icon={Upload} onClick={() => setUploading(true)}>Subir um vídeo</Button>}
           <NavLink to={paths.createInfluencer({ projectId: home ?? undefined })} className="btn btn--secondary">
             <UserRoundPlus aria-hidden="true" size={16} /> Criar influencer
           </NavLink>
@@ -130,31 +142,18 @@ export function InfluencersHome() {
       </header>
       {!!hub.error && <Callout tone="error" role="alert">{errorMessage(hub.error)} — <NavLink to={paths.influencers}>Influencers</NavLink> · <Button onClick={() => void hub.reload()}>Atualizar vídeos e fichas</Button></Callout>}
 
-      <Section icon={UserRound} title={`Influencers (${view.influencers.length})`} className="influencer-section">
-        {view.influencers.length === 0 ? (
-          <EmptyState
-            icon={UserRound}
-            title="Nenhum influencer ainda"
-            actions={
-              <NavLink to={paths.createInfluencer({ projectId: home ?? undefined })} className="btn btn--primary btn--sm">
-                <UserRoundPlus aria-hidden="true" size={14} /> Criar influencer
-              </NavLink>
-            }
-          >
-            <p>Em poucos passos: nome e conceito, a imagem do personagem, a ficha de 3 painéis e a sua conferência.</p>
-          </EmptyState>
-        ) : (
-          <ul className="entity-cards" data-testid="hub-influencers">
-            {view.influencers.map((i) => (
-              <InfluencerCard key={i.entity_id} item={i} latest={view.requests.find(r => r.intent.people.some(p => p.entity_id === i.entity_id))} reload={hub.reload} />
-            ))}
-          </ul>
-        )}
-      </Section>
-
       <RequestedVideos requests={view.requests} names={names} reload={hub.reload} />
 
-      <Section
+      {view.influencers.length > 0 && <Section icon={UserRound} title={`Influencers (${view.influencers.length})`} className="influencer-section">
+          <ul className="entity-cards" data-testid="hub-influencers">
+            {view.influencers.map((i) => (
+              <InfluencerCard key={i.entity_id} item={i} />
+            ))}
+          </ul>
+      </Section>}
+
+
+      {(view.motions.length > 0 || uploading) && <Section
         icon={Clapperboard}
         title={`Galeria de vídeos de movimento (${view.motions.length})`}
         hint="Uma pessoa dançando ou fazendo um gesto; o influencer entra no lugar dela. Só vídeo gravado por nós, licenciado ou referência de terceiro vira vídeo."
@@ -168,25 +167,6 @@ export function InfluencersHome() {
           ) : undefined
         }
       >
-        {view.motions.length === 0 && !uploading ? (
-          <EmptyState
-            icon={Clapperboard}
-            title="Nenhum vídeo de movimento ainda"
-            actions={
-              home ? (
-                <Button variant="primary" size="sm" icon={Upload} onClick={() => setUploading(true)}>
-                  Subir um vídeo
-                </Button>
-              ) : (
-                <NavLink to={paths.createInfluencer()} className="btn btn--primary btn--sm">
-                  Criar o primeiro influencer
-                </NavLink>
-              )
-            }
-          >
-            <p>{home ? `O vídeo entra no banco de “${names.get(home)}”, com os direitos.` : "O banco fica no projeto dos influencers: crie o primeiro influencer antes."}</p>
-          </EmptyState>
-        ) : null}
         {uploading && home && (
           <MotionImport
             projectId={home}
@@ -205,33 +185,15 @@ export function InfluencersHome() {
             </div>)}
           </div>
         )}
-      </Section>
+      </Section>}
+      <GlobalPostDrafts key={view.requests.map(r => `${r.id}:${r.review}`).join(",")} projects={view.projects} />
 
-      <Section icon={UserRoundPlus} title="Outros personagens que podem virar influencer" className="influencer-section">
-        {view.characters.length === 0 ? (
-          <p className="ws-hint">Todos os personagens da Biblioteca já têm ficha. Para um personagem novo, use “Criar influencer”.</p>
-        ) : (
-          <>
-            {near.length > 0 && (
-              <ul className="inf-characters" data-testid="hub-characters">
-                {near.map((c) => (
-                  <CharacterRow key={c.entity_id} item={c} />
-                ))}
-              </ul>
-            )}
-            {far.length > 0 && (
-              <details className="inf-more" open={near.length === 0}>
-                <summary>Personagens de outros projetos ({far.length})</summary>
-                <ul className="inf-characters">
-                  {far.map((c) => (
-                    <CharacterRow key={c.entity_id} item={c} />
-                  ))}
-                </ul>
-              </details>
-            )}
-          </>
-        )}
-      </Section>
+      {view.characters.length > 0 && <details className="inf-more">
+        <summary>Outros personagens que podem virar influencer ({view.characters.length})</summary>
+        <ul className="inf-characters" data-testid="hub-characters">
+          {[...near, ...far].map(c => <CharacterRow key={c.entity_id} item={c} />)}
+        </ul>
+      </details>}
     </div>
   );
 }

@@ -9,8 +9,8 @@ export interface SwapRequest {
   estimate_credits: number; reserved_credits: number;
   /** Teto só deste pedido (créditos do Flow ou centavos USD), gravado no envio quando o do projeto não cobria. */
   request_ceiling: number | null;
-  /** Pedido do Flow enviado: na fila (nenhuma extensão pegou), enviando ao Flow, gerando. null fora de “enviado”. */
-  flow_stage: "queued" | "sending" | "generating" | null;
+  /** Pedido enviado: fila, envio, geração ou preparo local após baixar os trechos. */
+  flow_stage: "queued" | "sending" | "generating" | "downloading" | null;
   /** Flow: falhou antes do clique de envio (nenhum crédito gasto); “Tentar de novo” reusa o pedido. */
   retryable: boolean;
   segments: { id: string; position: number; start_us: number; duration_us: number; state: string; cost_credits: number | null; continuity: { time_us: number; sharpness: number } | null }[];

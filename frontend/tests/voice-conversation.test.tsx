@@ -15,6 +15,7 @@ beforeEach(() => {
   vi.spyOn(api, "voiceHistory").mockResolvedValue([]);
   vi.spyOn(api, "voiceConverse");
   vi.stubGlobal("speechSynthesis", { cancel: vi.fn(), getVoices: () => [], speak: vi.fn(), addEventListener: vi.fn(), removeEventListener: vi.fn() });
+  vi.stubGlobal("SpeechSynthesisUtterance", class { lang = ""; voice: SpeechSynthesisVoice | null = null; onstart = null; onend = null; onerror = null; constructor(public text: string) {} });
   vi.stubGlobal("MediaRecorder", class {});
 });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); stopTrack.mockClear(); });

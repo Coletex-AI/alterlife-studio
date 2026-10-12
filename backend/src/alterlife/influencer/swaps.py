@@ -124,7 +124,9 @@ def _flow_stage(row, segments):
     if row["engine"] != "flow_omni" or row["state"] != "sent":
         return None
     pending = next((s for s in segments if s["state"] != "done"), None)
-    if pending is None or pending["state"] in ("sending", "waiting"):
+    if pending is None:
+        return "downloading"
+    if pending["state"] in ("sending", "waiting"):
         return "generating"
     return "sending" if row["flow_link_id"] else "queued"
 

@@ -3,16 +3,16 @@ import { Plus, UserRoundCheck } from "lucide-react";
 import { useState } from "react";
 import { api, errorMessage } from "../../api/client";
 import { ProjectCrumbs, ProjectNav } from "../../components/ProjectNav";
-import { Button, Callout, EmptyState, Section, cx } from "../../components/ui";
+import { Button, Callout, Section, cx } from "../../components/ui";
 import { useResource } from "../../lib/useResource";
 import { isAuthoredProject } from "../../lib/nextStep";
 import { NavLink, paths, useNavigation } from "../../navigation";
 import { InfluencerProfile } from "./InfluencerProfile";
 import { MotionBank } from "./MotionBank";
 import { PostDrafts } from "./PostDrafts";
-import { PersonSwaps } from "./PersonSwaps";
 import { LibraryImage } from "./shared";
 import { RequestedVideos, useVideoUpdates } from "./RequestedVideos";
+import { PersonSwaps } from "./PersonSwaps";
 
 export function InfluencerPage({ projectId, entityId }: { projectId: string; entityId?: string }) {
   const { navigate } = useNavigation();
@@ -23,6 +23,7 @@ export function InfluencerPage({ projectId, entityId }: { projectId: string; ent
   const videos = useResource(() => api.influencerHub(), `${projectId}:${entityId ?? ""}:requested-videos`);
   useVideoUpdates(videos.data?.requests, videos.reload);
   const [candidate, setCandidate] = useState("");
+  const [newPost, setNewPost] = useState(false);
 
   if (!list.data) {
     return (
@@ -63,33 +64,20 @@ export function InfluencerPage({ projectId, entityId }: { projectId: string; ent
           {view.influencers.length} influencer{view.influencers.length === 1 ? "" : "s"} · {motions.data?.length ?? "…"} movimento
           {motions.data?.length === 1 ? "" : "s"} · {posts.data?.length ?? "…"} rascunho{posts.data?.length === 1 ? "" : "s"}
         </p>
+        <NavLink className="btn btn--primary" to={paths.influencerVideo({ projectId, entityId })}>Novo vídeo</NavLink>
       </header>
       {workspace.data && <ProjectNav projectId={projectId} area="influencer" authored={isAuthoredProject(workspace.data.project)} />}
 
+      {videos.data && <RequestedVideos requests={videos.data.requests.filter(r => r.project_id === projectId && (!entityId || r.intent.people.some(p => p.entity_id === entityId)))} reload={async () => { await Promise.all([videos.reload(), posts.reload(), list.reload()]); }} />}
+      {!!videos.error && <Callout tone="error" role="alert">{errorMessage(videos.error)} — <NavLink to={paths.influencers}>Conferir vídeos em Influencers</NavLink> · <Button onClick={() => void videos.reload()}>Tentar ler os vídeos de novo</Button></Callout>}
+
       {entityId ? (
         <>
-          {videos.data && <RequestedVideos requests={videos.data.requests.filter(r => r.intent.people.some(p => p.entity_id === entityId))} reload={videos.reload} />}
-          {videos.error && <Callout tone="error" role="alert">{errorMessage(videos.error)} — <NavLink to={paths.influencers}>Conferir Vídeos pedidos em Influencers</NavLink> · <Button onClick={() => void videos.reload()}>Tentar ler os vídeos de novo</Button></Callout>}
           <InfluencerProfile key={entityId} projectId={projectId} entityId={entityId} />
         </>
       ) : (
         <>
-          <Section icon={UserRoundCheck} title="Influencers" className="influencer-section">
-            {view.influencers.length === 0 && view.candidates.length === 0 ? (
-              <EmptyState
-                icon={UserRoundCheck}
-                title="Nenhum personagem na Biblioteca"
-                actions={
-                  <NavLink to={paths.libraryNew(projectId, "character")} className="btn btn--primary btn--sm">
-                    <Plus aria-hidden="true" size={14} /> Cadastrar personagem
-                  </NavLink>
-                }
-              >
-                <p>O influencer nasce de um personagem da Biblioteca, com as imagens aprovadas dele.</p>
-              </EmptyState>
-            ) : (
-              <>
-                {view.influencers.length > 0 && (
+          {view.influencers.length > 0 && <Section icon={UserRoundCheck} title={`Influencers (${view.influencers.length})`} className="influencer-section">
                   <ul className="entity-cards" data-testid="influencer-list">
                     {view.influencers.map((i) => (
                       <li
@@ -118,8 +106,47 @@ export function InfluencerPage({ projectId, entityId }: { projectId: string; ent
                       </li>
                     ))}
                   </ul>
-                )}
-                {view.candidates.length > 0 && (
+          </Section>}
+        </>
+      )}
+
+          {motions.data?.length ? (
+            <MotionBank
+              projectId={projectId}
+              motions={motions.data}
+              reload={async () => {
+                await Promise.all([motions.reload(), posts.reload()]);
+              }}
+            />
+          ) : motions.error ? (
+            <Callout tone="error" title="Banco de movimentos indisponível." role="alert">
+              <p>{errorMessage(motions.error)} — <NavLink to={paths.influencers}>Abrir a galeria em Influencers</NavLink>.</p>
+            </Callout>
+          ) : null}
+          {!entityId && posts.data && motions.data && <details><summary>Orçamento e pedido avançado</summary>
+            <PersonSwaps projectId={projectId} posts={posts.data} motions={motions.data} influencers={view.influencers} reloadPosts={posts.reload} />
+          </details>}
+
+          {posts.data && !posts.data.some(p => !entityId || p.entity_id === entityId) && !newPost && <Button onClick={() => setNewPost(true)}>Novo rascunho</Button>}
+          {posts.data && (newPost || posts.data.some(p => !entityId || p.entity_id === entityId)) && motions.data ? (
+            <PostDrafts
+              key={newPost ? "new" : "posts"}
+              startNew={newPost}
+              onCloseNew={() => setNewPost(false)}
+              projectId={projectId}
+              influencers={view.influencers}
+              motions={motions.data}
+              posts={posts.data.filter(p => !entityId || p.entity_id === entityId)}
+              reload={async () => {
+                await Promise.all([posts.reload(), list.reload()]);
+              }}
+            />
+          ) : posts.error ? (
+            <Callout tone="error" title="Rascunhos de post indisponíveis." role="alert">
+              <p>{errorMessage(posts.error)} — <NavLink to={paths.influencers}>Conferir vídeos e fichas em Influencers</NavLink>.</p>
+            </Callout>
+          ) : null}
+                {!entityId && view.candidates.length > 0 && <details className="inf-more"><summary>Outros personagens que podem virar influencer ({view.candidates.length})</summary>
                   <div className="field-row" data-testid="influencer-create">
                     <label className="field">
                       <span className="field__label">Criar ficha para um personagem da Biblioteca</span>
@@ -143,44 +170,7 @@ export function InfluencerPage({ projectId, entityId }: { projectId: string; ent
                       Abrir ficha
                     </Button>
                   </div>
-                )}
-              </>
-            )}
-          </Section>
-
-          {motions.data ? (
-            <MotionBank
-              projectId={projectId}
-              motions={motions.data}
-              reload={async () => {
-                await Promise.all([motions.reload(), posts.reload()]);
-              }}
-            />
-          ) : motions.error ? (
-            <Callout tone="error" title="Banco de movimentos indisponível." role="alert">
-              <p>{errorMessage(motions.error)} — <NavLink to={paths.influencers}>Abrir a galeria em Influencers</NavLink>.</p>
-            </Callout>
-          ) : null}
-
-          {posts.data && motions.data ? (
-            <PostDrafts
-              projectId={projectId}
-              influencers={view.influencers}
-              motions={motions.data}
-              posts={posts.data}
-              reload={async () => {
-                await Promise.all([posts.reload(), list.reload()]);
-              }}
-            />
-          ) : posts.error ? (
-            <Callout tone="error" title="Rascunhos de post indisponíveis." role="alert">
-              <p>{errorMessage(posts.error)} — <NavLink to={paths.influencers}>Conferir vídeos e fichas em Influencers</NavLink>.</p>
-            </Callout>
-          ) : null}
-          {posts.data && motions.data && <PersonSwaps projectId={projectId} posts={posts.data} motions={motions.data}
-            influencers={view.influencers} reloadPosts={posts.reload} />}
-        </>
-      )}
+                </details>}
     </div>
   );
 }

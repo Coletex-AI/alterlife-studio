@@ -11,6 +11,7 @@ import { Button, Callout, EmptyState, IconButton, cx } from "../../components/ui
 import { formatSeconds } from "../../lib/time";
 import { useResource } from "../../lib/useResource";
 import { MotionUsable } from "./MotionBank";
+import { CropVertical } from "./MotionLink";
 
 const CATEGORY_LABELS: Record<string, string> = {
   "acao-cinematica": "Ação cinematográfica",
@@ -218,6 +219,7 @@ export function MotionGallery({ projectId, motions, chosen, onUse, onChanged, us
               {current.compat.warnings.length > 0 && (
                 <ul className="influencer-reasons influencer-reasons--warn" aria-label="Avisos">{current.compat.warnings.map((w) => <li key={w}>{w}</li>)}</ul>
               )}
+              <CropVertical motion={current} onCropped={async made => { await onChanged(); setFormat(""); setOpen(made.id); }} />
               <div className="button-row">
                 <Button variant="primary" icon={Check} onClick={() => { onUse(current); setOpen(null); }} data-testid="ref-use">{useLabel}</Button>
               </div>

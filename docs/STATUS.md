@@ -14,6 +14,22 @@
 - Backend completo: 1662 aprovados, 2 skips e 1 xfail; única falha era expectativa incidental de versão 55
   no teste R01. Removida sem repinar; roteador/migrações finais 15/15. Suíte inteira não repetida.
 
+## U06 — Correções 1 e 2, entrega isolada — 11/10/2026
+
+- `main` `4215617` incorporada a `codex/nada-escondido`, sem conflitos; preservadas T44–T51 da extensão e do Flow Omni.
+  Não integrada à main e sem push. A entrega original abaixo permanece como histórico.
+- Decisões antes de cadastro nas três entradas: Para conferir agora, Em andamento, Com problema, influencers,
+  galeria, rascunhos e outros personagens recolhidos. Seções vazias ocultas e pedidos sem duplicação.
+- Players de resultado/original grandes; Aprovar/Refazer à vista, nota opcional na UI e na API. Candidato entra na
+  caixa Para aprovar e sai após a decisão humana; aprovados continuam nos rascunhos.
+- Vozes: falha ou ausência de início em 3 s marca/persiste diagnóstico, tenta outra; vozes funcionais primeiro,
+  falhas recolhidas, teste sequencial e silenciamento/cancelamento respeitados.
+- Galeria oferece Recortar em pé: derivado 9:16, centro da pessoa heurístico ou manual; original e áudio preservados.
+  Sem detecção, o uso do centro é explicitado. Cópia requer nova conferência visual; nenhuma migração adicional.
+- Smoke em Edge headless/mudo com mídia lavfi e HTTP sintético nas três telas e nas duas entradas de voz.
+  API real em dados temporários: recorte fora do centro, simulado local, aprovação sem nota e retirada da caixa.
+  Limites preservados: sem banco real, 8742/8799, envio ao Flow ou gasto.
+
 ## U06 — Nada escondido, entrega isolada — 11/10/2026
 
 - Base INT14 `2a03801`; ramo `codex/nada-escondido`, worktree `worktrees/nada-escondido`.

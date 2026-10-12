@@ -1,9 +1,9 @@
 // Vídeo de movimento por link (YouTube, TikTok, Instagram…) e corte 9:16 centrado (T40, retomada 1). O estúdio pede ao
 // vTower que baixe (com os cookies dele); o vídeo entra no banco como referência de terceiro, com link, autor/canal e
-// data na origem. Vídeo que não é 9:16 ganha “Cortar em 9:16 (centro)”: um movimento novo, e o original fica no banco.
+// data na origem. “Recortar em pé” cria outro movimento 9:16 na pessoa (heurístico ou ajuste); o original fica.
 import { Crop, Link2 } from "lucide-react";
 import { useId, useState, type FormEvent } from "react";
-import { api, errorMessage } from "../../api/client";
+import { api, errorMessage, urls } from "../../api/client";
 import type { MotionKind, MotionView } from "../../api/types";
 import { useToast } from "../../components/feedback";
 import { Button } from "../../components/ui";
@@ -72,25 +72,33 @@ export function CropVertical({ motion, onCropped }: { motion: MotionView; onCrop
   const notify = useToast();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [center, setCenter] = useState<number | undefined>(undefined);
   if (motion.compat.aspect_ok) return null;
   return (
     <span className="influencer-crop" data-testid="motion-crop">
+      <details><summary>Ajustar o centro na pessoa</summary>
+        <video src={urls.motionFile(motion.id, "original")} controls muted preload="metadata" style={{ width: "100%", maxHeight: 260 }} />
+        <label className="field"><span>Posição da pessoa na largura: {Math.round((center ?? 0.5) * 100)}%</span>
+          <input type="range" min="0" max="1" step="0.01" value={center ?? 0.5} onChange={e => setCenter(Number(e.target.value))} />
+        </label>
+        <Button size="sm" onClick={() => setCenter(undefined)}>Usar detecção automática</Button>
+      </details>
       <Button size="sm" icon={Crop} disabled={busy || !motion.width || !motion.height}
         onClick={() => {
           setBusy(true);
           setError(null);
-          api.cropInfluencerMotionVertical(motion.id)
+          api.cropInfluencerMotionVertical(motion.id, center)
             .then(async (made) => {
-              notify(`“${made.title}” criado pelo centro do vídeo. O original continua no banco.`, "success");
+              notify(`“${made.title}” criado. Original e áudio preservados. ${made.origin.split(";").at(-1) ?? ""}`, "success");
               await onCropped(made);
             })
             .catch((failure) => setError(errorMessage(failure)))
             .finally(() => setBusy(false));
         }}>
-        {busy ? "Cortando…" : "Cortar em 9:16 (centro)"}
+        {busy ? "Recortando…" : "Recortar em pé"}
       </Button>
       <span className="inf-why">
-        {!motion.width || !motion.height ? "O formato não foi medido: não dá para cortar." : `O vídeo é ${motion.compat.aspect_label}: o corte cria uma cópia vertical; o original fica.`}
+        {!motion.width || !motion.height ? "O formato não foi medido: não dá para recortar." : `Vídeo ${motion.compat.aspect_label}: cópia 9:16 centrada na pessoa, com áudio. Detecção heurística; sem pessoa detectada, usa o centro. Ajuste se necessário e confira o corpo; o original fica intacto.`}
       </span>
       {error && <span className="field-error" role="alert">{error}</span>}
     </span>
