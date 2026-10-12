@@ -13,6 +13,7 @@ import sqlite3
 
 from pydantic import ValidationError
 
+from ..arquivo import archived_ids
 from ..config import Settings
 from ..domain.errors import InvalidOperation
 from ..domain.influencer import (
@@ -62,9 +63,14 @@ def hub(db: Database, store: MediaStore) -> InfluencerHub:
     projects: list[HubProject] = []
     motions = []
     with db.read() as conn:
+        # T67: o que a pessoa arquivou sai da página (nada é apagado; Mais → Arquivados devolve).
+        hidden_projects = archived_ids(conn, "projeto")
+        hidden_people = archived_ids(conn, "influencer")
+        hidden_motions = archived_ids(conn, "movimento")
+        hidden_requests = archived_ids(conn, "pedido_video")
         requests = [swaps.public(conn, r) for r in conn.execute(
             "SELECT * FROM influencer_swaps ORDER BY created_at DESC, id DESC"
-        ).fetchall()]
+        ).fetchall() if r["id"] not in hidden_requests and r["project_id"] not in hidden_projects]
         by_entity: dict[str, list[dict]] = {}
         for request in requests:
             for entity_id in {p["entity_id"] for p in request["intent"]["people"]}:
@@ -72,6 +78,8 @@ def hub(db: Database, store: MediaStore) -> InfluencerHub:
         for project in conn.execute(
             "SELECT id, name FROM projects ORDER BY name COLLATE NOCASE, id"
         ).fetchall():
+            if project["id"] in hidden_projects:
+                continue
             lib = load_library(conn, project["id"])
             with_profile = {
                 r["entity_id"]
@@ -86,6 +94,8 @@ def hub(db: Database, store: MediaStore) -> InfluencerHub:
                 key=lambda e: (e["name"].casefold(), e["created_at"]),
             )
             for entity in people:
+                if entity["id"] in hidden_people:
+                    continue
                 if entity["id"] not in with_profile:
                     characters.append(HubCharacter(
                         project_id=project["id"], project_name=project["name"], entity_id=entity["id"],
@@ -115,6 +125,7 @@ def hub(db: Database, store: MediaStore) -> InfluencerHub:
                     "SELECT * FROM influencer_motions WHERE project_id = ? ORDER BY updated_at DESC",
                     (project["id"],),
                 )
+                if r["id"] not in hidden_motions
             ]
     ranked = sorted((p for p in projects if p.influencers), key=lambda p: -p.influencers)
     named = next((p for p in projects if "influencer" in p.name.casefold()), None)

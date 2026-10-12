@@ -7,6 +7,7 @@ import sqlite3
 import uuid
 from pathlib import Path
 
+from ..arquivo import archived_ids
 from ..authored.origin import project_origin, timeline_duration_us
 from ..domain.errors import DomainError, InvalidOperation, RevisionConflict
 from ..domain.models import (
@@ -136,10 +137,12 @@ def update_project(
         return _summary(conn, project_row(conn, project_id))
 
 
-def list_projects(db: Database) -> list[ProjectSummary]:
+def list_projects(db: Database, *, include_archived: bool = False) -> list[ProjectSummary]:
+    """Projetos arquivados pela tela (T67) saem da lista; abrir pelo endereço continua funcionando."""
     with db.read() as conn:
         rows = conn.execute("SELECT * FROM projects ORDER BY updated_at DESC, created_at DESC").fetchall()
-        return [_summary(conn, row) for row in rows]
+        hidden = set() if include_archived else archived_ids(conn, "projeto")
+        return [_summary(conn, row) for row in rows if row["id"] not in hidden]
 
 
 def _linked_roots(conn: sqlite3.Connection, project_id: str) -> dict[str, str]:
