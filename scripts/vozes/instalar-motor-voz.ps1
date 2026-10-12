@@ -53,7 +53,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Falha ao instalar o chatterbox-tts.' }
 # Dependências do chatterbox-tts 0.1.7, menos torch (restrito acima) e gradio (só a demonstração web dele).
 & $Py -m pip install --disable-pip-version-check -c $Restricoes 'numpy<2' librosa==0.11.0 s3tokenizer `
     transformers==5.2.0 diffusers==0.29.0 'resemble-perth>=1.0.0' conformer==0.3.2 safetensors==0.5.3 `
-    spacy-pkuseg pykakasi==2.3.0 pyloudnorm omegaconf edge-tts
+    spacy-pkuseg pykakasi==2.3.0 pyloudnorm omegaconf edge-tts==7.2.8
 if ($LASTEXITCODE -ne 0) { throw 'Falha ao instalar as dependências do motor de voz.' }
 
 & $Py -c "import torch, chatterbox, edge_tts; print('torch', torch.__version__, 'cuda', torch.cuda.is_available())"

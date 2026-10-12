@@ -83,6 +83,17 @@ def chatterbox(body: dict) -> tuple[bytes, str, dict]:
 
 def edge(body: dict) -> tuple[bytes, str, dict]:
     import edge_tts  # noqa: PLC0415
+    import edge_tts.communicate as transport  # noqa: PLC0415
+    from edge_tts.constants import TRUSTED_CLIENT_TOKEN  # noqa: PLC0415
+
+    # edge-tts 7.2.8 ainda usa o host aposentado (403 desde 10/10/2026).
+    # O endpoint atual aceita o protocolo do cliente; sem trocar voz, token ou região.
+    # Remover esta adaptação junto da atualização do pin no instalador.
+    # Evidência: https://github.com/rany2/edge-tts/issues/490
+    transport.WSS_URL = (
+        "wss://api.msedgeservices.com/tts/cognitiveservices/websocket/v1"
+        f"?Ocp-Apim-Subscription-Key={TRUSTED_CLIENT_TOKEN}"
+    )
 
     async def run() -> bytes:
         communicate = edge_tts.Communicate(
