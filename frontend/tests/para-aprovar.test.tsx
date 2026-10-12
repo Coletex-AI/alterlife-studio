@@ -71,6 +71,19 @@ it("caixa vazia diz que nada espera decisão e que nada foi decidido hoje; a rot
   expect(parseHash("#/para-aprovar")).toEqual({ page: "inbox" });
 });
 
+it("vindo do cartão da Biblioteca (?item=), mostra só as pendências do item, conta só elas e volta para tudo ou para o item", async () => {
+  vi.spyOn(api, "pendingDecisions").mockResolvedValue({ ...box, total: 6, items: [...box.items, imagem, ficha] });
+  expect(parseHash(`#/para-aprovar?item=${E}`)).toEqual({ page: "inbox", entityId: E });
+  expect(parseHash("#/para-aprovar?item=qualquer")).toEqual({ page: "inbox" });
+  renderApp(<InboxPage entityId={E} />);
+  const rows = await screen.findAllByTestId("inbox-item");
+  expect(rows.map((r) => r.querySelector("strong")?.textContent)).toEqual(["Imagem de Jonny", "Ficha de Jonny"]);
+  expect(screen.getByRole("button", { name: /^Todos/ })).toHaveTextContent("Todos 2");
+  expect(screen.getByRole("button", { name: /^Revisor/ })).toHaveTextContent("Revisor 0");
+  expect(screen.getByRole("link", { name: "Mostrar tudo o que espera decisão" })).toHaveAttribute("href", "#/para-aprovar");
+  expect(screen.getByRole("link", { name: "Voltar para o item na Biblioteca" })).toHaveAttribute("href", `#/projeto/${P}/biblioteca/${E}?passo=imagens`);
+});
+
 it("aprova na linha em ordem: a ficha espera a imagem, o aviso diz o que foi aprovado e o item sai da lista", async () => {
   let current = caixa([imagem, ficha]);
   vi.spyOn(api, "pendingDecisions").mockImplementation(async () => current);

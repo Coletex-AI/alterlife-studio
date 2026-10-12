@@ -49,15 +49,18 @@ function list(names: string[]): string {
   return names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} e ${names[names.length - 1]}`;
 }
 
-export function InboxPage() {
+/** `entityId`: só as pendências de um item da Biblioteca (link “2 imagens esperando você” do cartão do item). */
+export function InboxPage({ entityId }: { entityId?: string } = {}) {
   const resource = useResource(api.pendingDecisions, "pending-decisions");
   const notify = useToast();
   const confirm = useConfirm();
   const [filter, setFilter] = useState<PendingDecider | "todos">("todos");
   const [busy, setBusy] = useState<string | null>(null);
   const data = resource.data;
-  const items = data?.items.filter((item) => filter === "todos" || item.decider === filter) ?? [];
+  const scoped = entityId ? (data?.items.filter((item) => item.entity_id === entityId) ?? []) : (data?.items ?? []);
+  const items = scoped.filter((item) => filter === "todos" || item.decider === filter);
   const titles = new Map(data?.items.map((item) => [item.key, item.title]));
+  const itemProject = scoped.find((item) => item.project_id)?.project_id;
 
   // O contador do topo mostra o total que esta página acabou de ler (inclusive depois de aprovar na linha).
   useEffect(() => {
@@ -112,9 +115,19 @@ export function InboxPage() {
     <EvaluationPicker />
     <AutonomyPanel onChange={resource.reload} />
     {!data ? (resource.error ? null : <p role="status">Carregando…</p>) : <>
+      {entityId && (
+        <Callout title={`Só as pendências de um item da Biblioteca (${scoped.length})`} role="status">
+          <p data-testid="inbox-item-filter">
+            <NavLink to={paths.inbox} className="btn btn--secondary btn--sm">Mostrar tudo o que espera decisão</NavLink>{" "}
+            {itemProject && <NavLink to={paths.libraryItem(itemProject, entityId, "imagens")} className="btn btn--ghost btn--sm">Voltar para o item na Biblioteca</NavLink>}
+          </p>
+        </Callout>
+      )}
       <div className="inbox-filters" role="group" aria-label="Quem decide">
         {DECIDERS.map(({ id, label }) => {
-          const count = id === "todos" ? data.total : data.by_decider[id] ?? 0;
+          const count = entityId
+            ? scoped.filter((item) => id === "todos" || item.decider === id).length
+            : id === "todos" ? data.total : data.by_decider[id] ?? 0;
           return <button key={id} type="button" className={cx("inbox-filter", filter === id && "is-active")} aria-pressed={filter === id} onClick={() => setFilter(id)}>
             {label} <strong>{count}</strong>
           </button>;
@@ -122,7 +135,7 @@ export function InboxPage() {
       </div>
       <Section icon={Inbox} title={`Esperando decisão (${items.length})`} hint="Pessoa = Coletex (decisão humana). Revisor = Claude ou Coletex. Pessoa ou agente: só o envio do simulado grátis.">
         {items.length === 0 ? (
-          <EmptyState icon={CheckCheck} title="Nada esperando decisão">{filter === "todos" ? "Nenhuma ficha, imagem, parada, vaga, troca, fila ou ficha do Laboratório pendente." : "Nada pendente para quem decide neste filtro."}</EmptyState>
+          <EmptyState icon={CheckCheck} title="Nada esperando decisão">{entityId ? "Nada deste item da Biblioteca espera decisão agora." : filter === "todos" ? "Nenhuma ficha, imagem, parada, vaga, troca, fila ou ficha do Laboratório pendente." : "Nada pendente para quem decide neste filtro."}</EmptyState>
         ) : (
           <table className="inbox-table">
             <thead><tr><th scope="col">O que é</th><th scope="col">Projeto e episódio</th><th scope="col">Desde</th><th scope="col">Quem pediu</th><th scope="col">Quem decide</th><th scope="col"><span className="sr-only">Decidir ou abrir</span></th></tr></thead>

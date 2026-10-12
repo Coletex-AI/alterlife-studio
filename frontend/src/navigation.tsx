@@ -17,7 +17,8 @@ export type Route =
   | { page: "agents" }
   | { page: "flow" }
   | { page: "publication"; projectId?: string }
-  | { page: "inbox" }
+  /** Para aprovar; com `entityId`, só as pendências daquele item da Biblioteca (ex.: as imagens do Jonny). */
+  | { page: "inbox"; entityId?: string }
   /** Personagens novos (G01): candidatos do Colab e do Gemini para aprovar. */
   | { page: "candidates" }
   | { page: "library" | "episode" | "voices" }
@@ -156,7 +157,11 @@ export function parseHash(hash: string): Route {
       motionId: uuid(params.get("movimento")),
     };
   }
-  if (hash === "#/para-aprovar") return { page: "inbox" };
+  const inbox = /^#\/para-aprovar(?:\?(.*))?$/.exec(hash);
+  if (inbox) {
+    const entityId = uuid(new URLSearchParams(inbox[1] ?? "").get("item"));
+    return entityId ? { page: "inbox", entityId } : { page: "inbox" };
+  }
   if (hash === "#/personagens-novos") return { page: "candidates" };
   const publicationQueue = /^#\/publicacao(?:\?(.*))?$/.exec(hash);
   if (publicationQueue) return { page: "publication", projectId: uuid(new URLSearchParams(publicationQueue[1] ?? "").get("projeto")) };
@@ -186,6 +191,8 @@ export const paths = {
   flow: "#/flow",
   /** Para aprovar: o que espera decisão em todos os projetos (só leitura; “Abrir” leva à tela de cada decisão). */
   inbox: "#/para-aprovar",
+  /** Para aprovar filtrado: só o que espera decisão de um item da Biblioteca. */
+  inboxItem: (entityId: string) => `#/para-aprovar?item=${entityId}`,
   /** Personagens novos: candidatos do Colab e do Gemini; aprovados viram item da Biblioteca, base para o Flow. */
   candidates: "#/personagens-novos",
   publication: (id?: string) => `#/publicacao${id ? `?projeto=${id}` : ""}`,

@@ -3025,6 +3025,8 @@ export interface CatalogItem {
   identity_spec: string;
   variants: string[];
   images: number;
+  /** Imagem de capa do item (a primeira disponível e não recusada, aprovada primeiro). */
+  cover_asset_id?: string | null;
 }
 
 export interface DeriveResult {
