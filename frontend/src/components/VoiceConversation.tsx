@@ -1,10 +1,10 @@
 import { Mic, Volume2, VolumeX, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { api, type ConversationPlace, type VoiceTurn } from "../api/client";
+import { ApiError, api, type ConversationPlace, type VoiceTurn } from "../api/client";
+import { SheetProgress } from "./VoiceSheetProgress";
 import type { Route } from "../navigation";
 import { NavLink, paths } from "../navigation";
 import { selectAgentVoice, useAgentVoices, type VoiceAgent } from "../lib/agentVoices";
-import { useConfirm } from "./feedback";
 import "../styles/voice-conversation.css";
 
 export function VoiceConversation({ route }: { route: Route }) {
@@ -18,7 +18,6 @@ export function VoiceConversation({ route }: { route: Route }) {
   };
   const [text, setText] = useState("");
   const input = useRef<HTMLInputElement>(null);
-  const confirm = useConfirm();
   const [createdSheets, setCreatedSheets] = useState<Record<number, string>>({});
   const [open, setOpen] = useState(false);
   const [agent, setAgent] = useState<VoiceAgent>("gemini");
@@ -61,9 +60,22 @@ export function VoiceConversation({ route }: { route: Route }) {
     return current;
   }
 
+  /** Falha do agente: a fala volta para a caixa (inclusive a transcrita do microfone) e o motivo aparece. */
+  function failWith(err: unknown, version: number) {
+    if (version !== generation.current) return;
+    setBusy(false); setStatus("");
+    const said = err instanceof ApiError && typeof err.details.said === "string" ? err.details.said : "";
+    const problems = err instanceof ApiError && Array.isArray(err.details.problems) ? ` Motivo: ${err.details.problems.join("; ")}.` : "";
+    if (said) setText(said);
+    setError(String((err as Error).message ?? err) + problems);
+  }
+
   function receive(turn: VoiceTurn, version: number) {
     if (version !== generation.current) return;
-    setTurns(prev => [...prev, turn].slice(-12));
+    // Confirmação por voz: a fala que preparou a ficha passa a mostrar o andamento, não o botão.
+    const created = turn.prepared?.type === "ficha_gemini_criada" ? turn.prepared : null;
+    setTurns(prev => [...prev.map(t => created && t.id === created.turn_id && t.prepared?.type === "ficha_gemini"
+      ? { ...t, prepared: { ...t.prepared, sheet_id: created.sheet_id } } : t), turn].slice(-12));
     const speaker = turn.agent === "claude" ? "claude" : "gemini";
     setAgent(speaker); setBusy(false); setStatus("Resposta pronta."); speak(turn.answer, version, speaker);
   }
@@ -77,29 +89,24 @@ export function VoiceConversation({ route }: { route: Route }) {
       if (version !== generation.current) return;
       setText(""); receive(turn, version);
     } catch (err) {
-      if (version === generation.current) { setBusy(false); setStatus(""); setError(String((err as Error).message ?? err)); }
+      failWith(err, version);
     }
   }
+  /** Botão da conversa: confirma a ficha que o agente preparou nesta fala (o servidor usa os campos gravados). */
   async function createSheet(turn: VoiceTurn, index: number) {
-    if (busy || turn.prepared?.type !== "ficha_gemini" || createdSheets[index]) return;
+    if (busy || turn.prepared?.type !== "ficha_gemini" || turn.prepared.sheet_id || createdSheets[index] || turn.id === undefined) return;
     const version = generation.current;
-    setBusy(true);
-    const accepted = await confirm({
-      title: "Criar ficha Gemini e iniciar fila?",
-      body: "Os prompts preparados entrarão na fila da extensão para gerar imagens no Gemini. Não aprova o personagem nem muda a identidade existente.",
-      confirmLabel: "Criar ficha e iniciar fila",
-    });
-    if (version !== generation.current) return;
-    if (!accepted) { setBusy(false); return; }
+    setBusy(true); setError("");
     try {
-      const sheet = await api.createGeminiSheet(turn.prepared.fields);
+      const sheet = await api.voiceConfirmSheet(turn.id, currentPlace());
       if (version !== generation.current) return;
       setCreatedSheets(previous => ({ ...previous, [index]: sheet.id }));
-      setBusy(false); setStatus("Ficha criada na fila Gemini. Acompanhe em Personagens novos.");
+      setBusy(false); setStatus(`Ficha de ${sheet.name} criada; as imagens entraram na fila do Gemini.`);
     } catch (err) {
       if (version === generation.current) { setBusy(false); setError(String((err as Error).message ?? err)); }
     }
   }
+
 
 
   function stop() {
@@ -166,7 +173,7 @@ export function VoiceConversation({ route }: { route: Route }) {
         if (version !== generation.current) return;
         setRecording(false); setStatus("Transcrevendo aqui e esperando o agente…");
         void api.voiceConverse(new Blob(chunks, { type: rec.mimeType }), location).then(turn => receive(turn, version))
-          .catch(err => { if (version === generation.current) { setBusy(false); setStatus(""); setError(String(err.message ?? err)); } });
+          .catch(err => failWith(err, version));
       };
       rec.onerror = () => { generation.current++; stop(); setBusy(false); setStatus(""); setError("A gravação falhou. Tente de novo."); };
       rec.start(); setRecording(true); setStatus("Estou ouvindo. Solte para enviar.");
@@ -201,12 +208,23 @@ export function VoiceConversation({ route }: { route: Route }) {
           <p><strong>Você</strong><br />{turn.said}</p>
           <p><strong>{turn.model ?? (turn.agent === "gemini" ? "Gemini" : turn.agent === "claude" ? "Claude" : "Codex")}</strong><br />{turn.answer}</p>
           {turn.links?.map(link => <p key={link.url}><NavLink to={link.url}>{link.label}</NavLink></p>)}
-          {turn.prepared?.type === "ficha_gemini" && <details><summary>Ficha preparada: {turn.prepared.fields.name}</summary>
-            <p>Estilo: {turn.prepared.fields.style}<br />Descrição: {turn.prepared.fields.description}</p>
-            {turn.prepared.requests.map(item => <section key={item.view}><h3>{item.label}</h3><p>{item.prompt}</p>{item.problems.map(problem => <p key={problem}>{problem}</p>)}</section>)}
-            <p>Criar a ficha inicia a fila de imagens; exige sua confirmação.</p>
-            <button type="button" className="btn btn--sm" disabled={busy || Boolean(createdSheets[index]) || turn.prepared.requests.some(item => item.problems.length > 0)} onClick={() => void createSheet(turn, index)}>{createdSheets[index] ? "Ficha criada" : "Criar ficha Gemini e iniciar fila"}</button>
-          </details>}
+          {turn.prepared?.type === "ficha_gemini" && (() => {
+            const prepared = turn.prepared;
+            const sheetId = prepared.sheet_id ?? createdSheets[index];
+            const blocked = prepared.requests.some(item => item.problems.length > 0);
+            return <section className="voice-sheet" aria-label={`Ficha preparada: ${prepared.fields.name}`}>
+              <p><strong>Ficha preparada: {prepared.fields.name}</strong><br />Estilo: {prepared.fields.style}<br />{prepared.fields.description}</p>
+              <details><summary>Prompts das {prepared.requests.length} imagens (detalhes)</summary>
+                {prepared.requests.map(item => <section key={item.view}><h3>{item.label}</h3><p>{item.prompt}</p>{item.problems.map(problem => <p key={problem}>{problem}</p>)}</section>)}
+              </details>
+              {sheetId ? <SheetProgress sheetId={sheetId} preparedBy={turn.model} />
+                : <><button type="button" className="btn btn--primary btn--sm" disabled={busy || blocked || turn.id === undefined} onClick={() => void createSheet(turn, index)}>Criar ficha e iniciar fila</button>
+                  <small> ou diga “pode criar”. Gemini não gasta créditos; o resultado vai para você conferir.</small></>}
+            </section>;
+          })()}
+          {turn.prepared?.type === "ficha_gemini_criada" && (turns.some(t => t.id === (turn.prepared as { turn_id: number }).turn_id)
+            ? <p className="ws-meta-note">Andamento na ficha preparada acima.</p>
+            : <SheetProgress sheetId={turn.prepared.sheet_id} preparedBy={turn.model} />)}
           <button type="button" className="btn btn--sm" disabled={muted || recording} onClick={() => speak(turn.answer, generation.current, turn.agent === "claude" ? "claude" : "gemini")}>Ouvir resposta</button>
         </div>)}
       </div>

@@ -301,6 +301,8 @@ export interface ConversationPlace {
 }
 
 export interface VoiceTurn {
+  /** Id da fala gravada (liga a ficha preparada à confirmação e ao acompanhamento). */
+  id?: number;
   said: string;
   answer: string;
   agent: "gemini" | "claude" | "codex";
@@ -312,7 +314,9 @@ export interface VoiceTurn {
     type: "ficha_gemini";
     fields: GeminiSheetCreate;
     requests: { view: string; label: string; prompt: string; problems: string[] }[];
-  } | null;
+    /** Preenchido quando a pessoa confirma (botão ou "pode criar"). */
+    sheet_id?: string | null;
+  } | { type: "ficha_gemini_criada"; sheet_id: string; name: string; turn_id: number } | null;
 }
 
 export const api = {
@@ -363,6 +367,8 @@ export const api = {
     return request<VoiceTurn>("POST", "/api/voice-conversation", { place, audio_base64 });
   },
   voiceText: (text: string, place: ConversationPlace) => request<VoiceTurn>("POST", "/api/voice-conversation/text", { text, place }),
+  voiceConfirmSheet: (turnId: number, place: ConversationPlace) =>
+    request<GeminiSheet>("POST", `/api/voice-conversation/ficha/${turnId}/confirmar`, place),
   // Personagens novos (G01): candidatos do Colab/Gemini; aprovar, recusar e pedir variação só pela pessoa.
   candidates: () => request<{ candidates: Candidate[] }>("GET", "/api/candidatos"),
   getCandidate: (id: string) => request<Candidate>("GET", `/api/candidatos/${enc(id)}`),
@@ -376,6 +382,7 @@ export const api = {
   // X01: fila do Gemini web (a extensão gera uma imagem por vez no gemini.google.com).
   geminiSheets: () => request<{ sheets: GeminiSheet[]; pause_seconds: number }>("GET", "/api/gemini-web/fichas"),
   createGeminiSheet: (body: GeminiSheetCreate) => request<GeminiSheet>("POST", "/api/gemini-web/fichas", body),
+  geminiSheet: (id: string) => request<GeminiSheet>("GET", `/api/gemini-web/fichas/${enc(id)}`),
   previewGeminiSheet: (body: { kind: GeminiSheetCreate["kind"]; style: string; description: string; has_reference: boolean }) =>
     request<{ requests: { view: string; label: string; prompt: string; problems: string[] }[] }>("POST", "/api/gemini-web/fichas/preview", body),
   reviseGeminiPrompt: (id: string, prompt: string, recover_identity: boolean) =>

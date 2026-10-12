@@ -472,14 +472,33 @@
     if (!(await esperar(() => !anexoCarregando(), 60000))) return { ok: false, etapa: "anexo", error: "o anexo não terminou de subir em 60 s" };
     if (!(await escrever(ed, msg.prompt))) return { ok: false, etapa: "texto", error: "o texto colado não conferiu com o prompt" };
     passo("prompt colado e conferido", `${msg.prompt.length} caracteres`);
+    // T68: com a aba escondida (atrás de outra aba) o Gemini não envia — as 4 tentativas lentas de 11–12/10 falharam
+    // aqui. Traz a aba para a frente só para o envio e devolve a aba anterior quando a resposta começa.
+    const trazida = document.visibilityState === "hidden";
+    if (trazida) {
+      passo("aba escondida atrás de outra; trazendo para a frente só para enviar");
+      const v = await chrome.runtime.sendMessage({ type: "AL_GEMINI_VISIVEL", mostrar: true }).catch((e) => ({ ok: false, error: String(e?.message || e) }));
+      if (!v || !v.ok) return { ok: false, etapa: "enviar", error: `não consegui mostrar a aba do Gemini: ${(v && v.error) || "sem resposta"}` };
+      if (!(await esperar(() => document.visibilityState === "visible", 5000))) {
+        passo("a aba continua escondida", "janela coberta por outra ou minimizada", false);
+      }
+      await sleep(800); // a página volta a desenhar antes de achar o botão
+      ed = campo() || ed;
+    }
+    const devolver = () => trazida && chrome.runtime.sendMessage({ type: "AL_GEMINI_VISIVEL", mostrar: false }).catch(() => {});
     const enviar = await esperar(() => { const b = botaoEnviar(); return b && !desativado(b) ? b : null; }, 30000);
-    if (!enviar) return { ok: false, etapa: "enviar", error: "o botão de enviar não ficou disponível" };
+    if (!enviar) { devolver(); return { ok: false, etapa: "enviar", error: "o botão de enviar não ficou disponível" }; }
     const inicio = Date.now();
     const clique = await cliqueConfiavel(enviar);
-    if (!clique || !clique.ok) return { ok: false, etapa: "enviar", error: "entrada confiável falhou: " + ((clique && clique.error) || "sem resposta") };
+    if (!clique || !clique.ok) { devolver(); return { ok: false, etapa: "enviar", error: "entrada confiável falhou: " + ((clique && clique.error) || "sem resposta") }; }
     // O envio só conta se a resposta começou (nova resposta, botão parar ou campo esvaziado).
-    const saiu = await esperar(() => respostas().length > respostasAntes || botaoParar() || !textoDoCampo(ed), 60000);
-    if (!saiu) return { ok: false, etapa: "enviar", enviado: false, error: "o Gemini não começou a responder em 60 s" };
+    const saiu = await esperar(() => respostas().length > respostasAntes || botaoParar() || !textoDoCampo(campo() || ed), 60000);
+    devolver();
+    if (!saiu) {
+      const b = botaoEnviar();
+      passo("sem início depois do clique", `aba ${document.visibilityState}; texto na caixa ${textoDoCampo(campo() || ed).length} caracteres; botão enviar ${b ? (desativado(b) ? "desativado" : "ativo") : "sumiu"}`, false);
+      return { ok: false, etapa: "enviar", enviado: false, error: "o Gemini não começou a responder em 60 s" };
+    }
     passo("enviado; o Gemini começou a responder");
     const leitura = { modelo_lido: lido.modelo, nivel_lido: lido.nivel, proporcao_lida: proporcao };
     let semImagemDesde = null;

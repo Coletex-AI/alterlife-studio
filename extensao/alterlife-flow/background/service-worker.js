@@ -341,6 +341,32 @@ function desarmarCapturaDeArquivo() {
  * Ações: "enter" (Enter no elemento com foco — o campo do comando) e "clique" (no ponto x,y da janela, em px CSS).
  * Usado só para enviar e para o botão de apagar a caixa; nada de RPC, token ou reCAPTCHA.
  */
+/** Aba que estava à frente antes de trazermos o Gemini, por janela (para devolver depois do envio). */
+const abaAnteriorPorJanela = new Map();
+
+async function alternarVisibilidade(tabId, mostrar) {
+  try {
+    const aba = await chrome.tabs.get(tabId);
+    const janela = await chrome.windows.get(aba.windowId);
+    if (mostrar) {
+      if (janela.state === "minimized") return { ok: false, error: "a janela do navegador com o Gemini está minimizada" };
+      if (!aba.active) {
+        const [frente] = await chrome.tabs.query({ windowId: aba.windowId, active: true });
+        if (frente && frente.id !== tabId) abaAnteriorPorJanela.set(aba.windowId, frente.id);
+        await chrome.tabs.update(tabId, { active: true });
+      }
+      return { ok: true, trouxe: !aba.active };
+    }
+    const anterior = abaAnteriorPorJanela.get(aba.windowId);
+    abaAnteriorPorJanela.delete(aba.windowId);
+    // Só devolve se o Gemini ainda é a aba da frente: se a pessoa trocou de aba nesse meio-tempo, não mexe.
+    if (anterior && aba.active) await chrome.tabs.update(anterior, { active: true }).catch(() => {});
+    return { ok: true, devolveu: Boolean(anterior && aba.active) };
+  } catch (e) {
+    return { ok: false, error: String(e?.message || e) };
+  }
+}
+
 async function entradaConfiavel(tabId, acao) {
   const alvo = { tabId };
   const mandar = (metodo, params) => chrome.debugger.sendCommand(alvo, metodo, params);
@@ -482,6 +508,17 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       return;
     }
     entradaConfiavel(tabId, { tipo: msg.tipo, x: msg.x, y: msg.y }).then(sendResponse);
+    return true;
+  }
+  if (msg?.type === "AL_GEMINI_VISIVEL") {
+    // T68: aba do Gemini escondida não envia (4 de 4 tentativas lentas falharam em 11–12/10). Na hora do envio a
+    // aba vem para a frente na própria janela; depois volta a aba que a pessoa estava usando, se ela não trocou.
+    const tabId = sender.tab?.id;
+    if (!tabId) {
+      sendResponse({ ok: false, error: "sem aba" });
+      return;
+    }
+    alternarVisibilidade(tabId, Boolean(msg.mostrar)).then(sendResponse);
     return true;
   }
   if (msg?.type === "AL_EDITOR_STATE") {
