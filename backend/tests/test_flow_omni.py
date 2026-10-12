@@ -67,6 +67,23 @@ def grant(task, cost=20):
         attached=[{"position": i, "kind": "video" if i == 0 else "image", "loaded": True, "file_id": f"id-{i}", "sha256": ref["sha256"]} for i, ref in enumerate(files)])
 
 
+@pytest.mark.parametrize(("lida", "aceita"), [(None, True), ("arredondada", True), ("1 s a mais", False)])
+def test_duracao_arredondada_do_flow_confere_com_o_pacote(db, store, settings, context, lida, aceita):  # noqa: F811
+    # 12/10: o Flow mostra “7s” para o vídeo de 7,041667 s e o Estúdio recusava “Configurações do Flow não conferem”.
+    data, _ = prepare(db, store, settings, context)
+    swaps.send(db, store, settings, data.id, "Pessoa", "human", "20")
+    link, _ = pair(db)
+    task = flow_omni.next_action(db, store, link)["task"]
+    event = grant(task)
+    exata = task["duration_s"]
+    event.settings["duration_s"] = exata if lida is None else round(exata) if lida == "arredondada" else exata + 1
+    if aceita:
+        flow_omni.record_event(db, store, settings, link, task["id"], event)
+    else:
+        with pytest.raises(InvalidOperation, match="Configurações do Flow não conferem"):
+            flow_omni.record_event(db, store, settings, link, task["id"], event)
+
+
 def test_agent_ceiling_idempotency_and_quote_does_not_become_usd(db, store, settings, context):  # noqa: F811
     data, proposal = prepare(db, store, settings, context)
     assert proposal["estimate_credits"] == 20 and proposal["estimate_cents"] == 0

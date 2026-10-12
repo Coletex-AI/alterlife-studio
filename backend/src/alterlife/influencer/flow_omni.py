@@ -287,8 +287,12 @@ def record_event(db, store, settings, link_id, segment_id, body):
             from ..domain.swaps import SwapPropose
             swaps._snapshot(conn, store, row["project_id"], SwapPropose.model_validate_json(row["intent_json"]))
             package = json.loads(segment["package_json"])
-            expected = {"model": "Omni 1.1 Flash", "resolution": "720p", "duration_s": package["duration_s"], "count": 1}
-            if any(body.settings.get(k) != value for k, value in expected.items()) or not body.flow_project:
+            expected = {"model": "Omni 1.1 Flash", "resolution": "720p", "count": 1}
+            # O Flow mostra a duração arredondada (“7s”) e o pacote traz a exata (7,041667 s): até 0,5 s é a mesma
+            # (Coletex, 12/10: a troca do Jonny no estádio parou aqui com tudo certo).
+            lida = body.settings.get("duration_s")
+            duracao_ok = isinstance(lida, (int, float)) and not isinstance(lida, bool) and abs(lida - package["duration_s"]) <= 0.5
+            if any(body.settings.get(k) != value for k, value in expected.items()) or not duracao_ok or not body.flow_project:
                 raise InvalidOperation("Configurações do Flow não conferem.", code="swap_settings")
             refs = [package["source"], *package["references"]]
             if len(body.attached) != len(refs) or any(a.get("position") != i or a.get("sha256") != ref["sha256"] or
