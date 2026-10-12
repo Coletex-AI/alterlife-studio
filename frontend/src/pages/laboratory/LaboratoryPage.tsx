@@ -42,6 +42,11 @@ type ItemFicha = Record<string, unknown>;
 const textoDe = (v: unknown): string => (typeof v === "string" ? v.trim() : typeof v === "number" ? String(v) : "");
 const segundos = (n: number) => n.toLocaleString("pt-BR", { maximumFractionDigits: 2 });
 
+function seloDaFicha(estado: string | null | undefined, origem: string | null | undefined): string {
+  const proposta = !estado || estado.toLowerCase().startsWith("ficha proposta");
+  return `${proposta ? "Ficha proposta" : estado} · ${origem?.trim() || "sem origem registrada"}`;
+}
+
 /** Intervalo da cena, ou null quando a ficha gravou o tempo como nulo (ou não gravou). */
 function tempoDaCena(cena: ItemFicha): string | null {
   const inicio = cena.inicio_s ?? cena.segundo;
@@ -813,7 +818,7 @@ export function LaboratoryPage({ refCode, mechanismName, ideaId, subview: initia
                         <span>{r.origem_notion}</span>
                         {r.tem_ficha && (
                           <span className="lab-badge lab-badge--ficha-prop">
-                            {r.estado_ficha || "Ficha proposta"}{r.origem_ficha ? ` · ${r.origem_ficha}` : ""}
+                            {seloDaFicha(r.estado_ficha, r.origem_ficha)}
                           </span>
                         )}
                         {r.tipo_gancho && r.tipo_gancho !== "pendente" && (
@@ -1016,7 +1021,7 @@ export function LaboratoryPage({ refCode, mechanismName, ideaId, subview: initia
                                 Esta análise foi produzida de forma sintética/assistida por IA a partir das evidências e transcrição. Nenhuma aprovação humana definitiva foi efetuada.
                               </p>
                               <span style={{ fontSize: "11px", color: "var(--text-muted)" }}>
-                                Gênero identificado: <strong>{ficha.genero}</strong> · Estado: <strong>{ficha.estado_revisao}</strong>
+                                Gênero identificado: <strong>{ficha.genero}</strong> · Estado: <strong>{seloDaFicha(ficha.estado_revisao, ficha.origem_sessao)}</strong>
                               </span>
                             </Callout>
 
@@ -1047,7 +1052,7 @@ export function LaboratoryPage({ refCode, mechanismName, ideaId, subview: initia
                               </p>
                               {ficha.origem_arquivo && (
                                 <div style={{ fontSize: "10px", color: "var(--text-muted)", marginTop: "4px" }}>
-                                  Origem do Estudo: Sessão <strong>{(ficha.origem_sessao || "—").toUpperCase()}</strong> · Arquivo: <code>{ficha.origem_arquivo}</code>
+                                  Origem da ficha: <strong>{ficha.origem_sessao || "sem origem registrada"}</strong> · Arquivo: <code>{ficha.origem_arquivo}</code>
                                   {ficha.origem_hash ? ` · SHA256: ${ficha.origem_hash.slice(0, 10)}...` : ""}
                                 </div>
                               )}

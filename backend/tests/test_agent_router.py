@@ -32,6 +32,7 @@ def test_task_choice_changes_persist_across_instances_without_changing_other_tas
     assert model.responder("system", "context", None) == '{"ok":true}'
     assert calls == [router.CLAUDE] and sleeps == []
     script, script_calls, _ = simulated(reopened, "episode_script", {router.CLAUDE: "roteiro"})
+    router.save_route(reopened, "episode_script", router.RouteSave(chain=[router.CLAUDE, router.GEMINI]))
     assert script.responder("system", "context", None) == "roteiro"
     fields, field_calls, _ = simulated(reopened, "entity_from_image", {router.GEMINI: "campos"})
     assert fields.responder("system", "context", None) == "campos"
@@ -83,6 +84,28 @@ def test_invalid_chains_and_text_only_visual_models_do_not_replace_saved_choice(
     assert router.chain_for(db, "video_review")[0] == router.GEMINI
     with pytest.raises(InvalidOperation):
         router.save_route(db, "unknown", router.RouteSave(chain=[router.GEMINI]))
+
+
+def test_shared_opus_only_analysis_reserve_and_quota_reaches_it_before_main_claude(db):
+    for task, chain in (
+        ("video_review", [router.SHARED_OPUS, router.CLAUDE]),
+        ("voice_conversation", [router.GEMINI, router.SHARED_OPUS]),
+    ):
+        before = router.chain_for(db, task)
+        with pytest.raises(InvalidOperation) as error:
+            router.save_route(db, task, router.RouteSave(chain=chain))
+        assert error.value.code == "agent_analysis_reserve_only"
+        assert router.chain_for(db, task) == before
+    model, calls, sleeps = simulated(db, "video_review", {
+        router.GEMINI: ModeloFalhou("429", quota=True),
+        router.CODEX: ModeloFalhou("429", quota=True),
+        router.SHARED_OPUS: "parecer independente",
+        router.CLAUDE: "não deve ser chamado",
+    })
+    assert model.responder_imagens("system", "context", [(b"image", "image/png")]) == "parecer independente"
+    assert calls == [router.GEMINI, router.CODEX, router.SHARED_OPUS]
+    assert sleeps == [router.PAUSE_SECONDS, router.PAUSE_SECONDS]
+    assert router.recent(db)[0]["model"] == router.SHARED_OPUS
 
 
 @pytest.mark.parametrize("error", ["HTTP 429", "usage_limit_reached", "RESOURCE_EXHAUSTED"])

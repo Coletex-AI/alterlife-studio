@@ -12,7 +12,7 @@ function RouteEditor({ route, models, onSaved }: { route: AgentRoute; models: Ag
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
-  const available = models.filter(model => !route.images || model.images);
+  const available = models.filter(model => (!route.images || model.images) && (!model.tasks || model.tasks.includes(route.task)));
   const label = (id: string) => models.find(model => model.id === id)?.label ?? id;
   const change = (next: string[]) => { setChain(next); setSaved(false); };
   const save = async () => {
@@ -25,7 +25,7 @@ function RouteEditor({ route, models, onSaved }: { route: AgentRoute; models: Ag
     <div className="env-card__body">
       <h2>{route.label}</h2>
       <label className="field"><span>Padrão</span><select aria-label={`Padrão: ${route.label}`} disabled={busy} value={chain[0]} onChange={event => change([event.target.value, ...chain.filter(id => id !== event.target.value)])}>
-        {available.map(model => <option key={model.id} value={model.id}>{model.label}</option>)}
+        {available.filter(model => !model.reserve_only).map(model => <option key={model.id} value={model.id}>{model.label}</option>)}
       </select></label>
       <h3>Cadeia de reserva</h3>
       <ol>{chain.map((id, index) => <li key={id}>

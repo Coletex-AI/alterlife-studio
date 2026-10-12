@@ -16,6 +16,7 @@ GEMINI = "google-antigravity/gemini-3.8-flash"
 CODEX = "openai-codex/gpt-6.1-sol"
 CLAUDE = "anthropic/claude-opus-5-5"
 SHARED_CLAUDE = "google-antigravity/claude-sonnet-4-6"
+SHARED_OPUS = "google-antigravity/claude-opus-4-6-thinking"
 SHARED_GPT = "google-antigravity/gpt-oss-120b"
 # Ambos shared comprovaram resposta JSON no pool (R01); GPT-OSS não recebe imagens.
 MODELS = {
@@ -23,6 +24,8 @@ MODELS = {
     CODEX: {"label": "Codex GPT 6.1 · Codex", "family": "codex", "images": True},
     CLAUDE: {"label": "Claude Opus 5.5 · Claude", "family": "claude", "images": True},
     SHARED_CLAUDE: {"label": "Claude Sonnet 4.6 · Google shared", "family": "claude", "images": True},
+    SHARED_OPUS: {"label": "Claude Opus 4.6 thinking · Google (reserva; cota semanal pequena)", "family": "claude", "images": True,
+                  "reserve_only": True, "tasks": ["episode_script", "video_review"]},
     SHARED_GPT: {"label": "GPT-OSS 120B · Google shared (texto)", "family": "codex", "images": False},
 }
 TASKS = {
@@ -35,8 +38,9 @@ TASKS = {
 }
 VISUAL_TASKS = {"influencer_profile", "influencer_appearance", "entity_from_image", "video_review"}
 DEFAULTS = {
-    task: ([CLAUDE, GEMINI, CODEX, SHARED_CLAUDE, SHARED_GPT] if task == "episode_script"
-           else [GEMINI, CODEX, CLAUDE, SHARED_CLAUDE] + ([] if task in VISUAL_TASKS else [SHARED_GPT]))
+    task: ([GEMINI, CODEX, SHARED_OPUS, CLAUDE, SHARED_CLAUDE, SHARED_GPT] if task == "episode_script"
+           else [GEMINI, CODEX] + ([SHARED_OPUS] if task == "video_review" else [])
+           + [CLAUDE, SHARED_CLAUDE] + ([] if task in VISUAL_TASKS else [SHARED_GPT]))
     for task in TASKS
 }
 PAUSE_SECONDS = 20
@@ -63,6 +67,8 @@ def chain_for(db: Database, task: str) -> list[str]:
 
 def save_route(db: Database, task: str, data: RouteSave) -> dict:
     chain_for(db, task)
+    if SHARED_OPUS in data.chain and (data.chain[0] == SHARED_OPUS or task not in MODELS[SHARED_OPUS]["tasks"]):
+        raise InvalidOperation("Opus compartilhado é somente reserva de análise, nunca padrão.", code="agent_analysis_reserve_only")
     if task in VISUAL_TASKS and any(not MODELS[m]["images"] for m in data.chain):
         raise InvalidOperation("Esta tarefa exige modelos que recebem imagens.", code="agent_images_required")
     with db.transaction() as conn:

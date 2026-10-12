@@ -5,7 +5,6 @@ import { useState } from "react";
 import { api, errorMessage } from "../../api/client";
 import type { HubCharacter, HubInfluencer, InfluencerHub } from "../../api/types";
 import { Button, Callout, Section, cx } from "../../components/ui";
-import { ImagePreview } from "../../components/ImageViewer";
 import { useResource } from "../../lib/useResource";
 import { NavLink, paths, useNavigation } from "../../navigation";
 import { MotionImport } from "./MotionBank";

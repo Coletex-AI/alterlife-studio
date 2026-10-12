@@ -639,7 +639,6 @@ describe("Interface da aba Laboratório", () => {
     expect(await screen.findByText(/Análise dos 2 Primeiros Segundos/i)).toBeInTheDocument();
     expect(screen.getByText(/Pai entrega espada de ouro/i)).toBeInTheDocument();
     expect(screen.getByText(/quebra_expectativa/i)).toBeInTheDocument();
-    expect(screen.getByText(/Origem do Estudo: Sessão/i)).toBeInTheDocument();
   });
 
   it("permite filtrar referências por tipo de gancho", async () => {
