@@ -47,7 +47,7 @@
   }
 
   function trabalhoLocalAtivo() {
-    return estado.ocupado || $("inspecionar").disabled || $("ler-configuracoes").disabled;
+    return estado.ocupado || $("inspecionar").disabled || $("ler-configuracoes").disabled || $("inspecionar-gemini").disabled;
   }
 
   function agendarAtualizacao() {
@@ -118,10 +118,10 @@
 
   // ── registro e situação ─────────────────────────────────────────────────────────────────────────────────
 
-  function registrar(texto, tipo) {
+  function registrar(texto, tipo, instante) {
     const li = document.createElement("li");
     const hora = document.createElement("time");
-    hora.textContent = new Date().toLocaleTimeString("pt-BR");
+    hora.textContent = (instante ? new Date(instante) : new Date()).toLocaleTimeString("pt-BR");
     li.append(hora, document.createTextNode(texto));
     if (tipo === "erro") li.className = "erro";
     else if (tipo === "ok") li.className = "ok";
@@ -129,6 +129,8 @@
     $("registro").prepend(li);
     while ($("registro").children.length > 80) $("registro").lastChild.remove();
   }
+
+  const navegador = /Edg\//.test(navigator.userAgent) ? "Edge" : /Chrome\//.test(navigator.userAgent) ? "Chrome" : "Chromium";
 
   function situacao(texto, tipo) {
     const el = $("fila-situacao");
@@ -291,7 +293,7 @@
     estado.token = null;
     $("conectar-estudio").disabled = true;
     try {
-      const r = await chamar("/api/ponte/pedidos", { json: { label: "AlterLife Flow" } });
+      const r = await chamar("/api/ponte/pedidos", { json: { label: `${navegador} · AlterLife` } });
       estado.pedido = { id: r.request_id, secret: r.secret, check: r.check_code, expira: Date.parse(r.expires_at), estudio: validado.url };
       await chrome.storage.local.set({ estudio: validado.url, pedido: estado.pedido });
       desenharPedido();
@@ -353,7 +355,7 @@
     estado.token = null;
     $("vincular").disabled = true;
     try {
-      const r = await chamar("/api/ponte/vincular", { json: { code: codigo, label: "AlterLife Flow" } });
+      const r = await chamar("/api/ponte/vincular", { json: { code: codigo, label: `${navegador} · AlterLife` } });
       estado.token = r.token;
       await chrome.storage.local.set({ estudio: validado.url, token: r.token });
       $("codigo").value = "";
@@ -651,9 +653,14 @@
         const r = await naAba(flow.aba, { type: "AL_AT_TOKEN" });
         if (r && r.ok) atToken = r.token;
       } catch { /* não impede o heartbeat */ }
-      direitos = await naAba(flow.aba, { type: "AL_DIR_RIGHTS" });
-      if (!direitos.ok) throw new Error(direitos.error || "Não consegui ler o aviso de direitos.");
-      if (direitos.espera_humano) situacao(`espera humano: aceite de direitos de imagem na conta ${direitos.conta_flow?.indice ?? "?"}`, "aviso");
+      try {
+        direitos = await naAba(flow.aba, { type: "AL_DIR_RIGHTS" });
+        if (!direitos.ok) throw new Error(direitos.error || "Não consegui ler o aviso de direitos.");
+        if (direitos.espera_humano) situacao(`espera humano: aceite de direitos de imagem na conta ${direitos.conta_flow?.indice ?? "?"}`, "aviso");
+      } catch (e) {
+        registrar(`Flow: ${e.message}; a fila Gemini continua independente.`, "erro");
+        flow.erro = e.message;
+      }
     }
     return chamar("/api/ponte/batimento", {
       json: {
@@ -662,6 +669,7 @@
         conta_flow: direitos?.conta_flow || null,
         direitos_imagem: !!direitos?.espera_humano,
         extension_version: VERSAO,
+        navegador,
         at_token: atToken,
       },
     });
@@ -677,6 +685,12 @@
       const flow = await abaDoFlow();
       atualizarFlowBadge(flow);
       await batimento(flow);
+      // Gemini Imagens (X01): um pedido por vez, sem depender do Flow. Estúdio sem a rota (404): segue só o Flow.
+      const pedidoGemini = await chamar("/api/ponte/gemini/proxima", { json: {} }).catch((e) => {
+        if (e.status === 404) return { action: "wait" };
+        throw e;
+      });
+      if (pedidoGemini.action === "send") return await gemini.executar(pedidoGemini.task);
       if (flow.erro) {
         situacao("Esperando o Flow: " + flow.erro, "aviso");
         return;
@@ -1408,7 +1422,29 @@
     salvarContas();
   });
 
+  // Gemini Imagens (X01): mesma ordem de contas e chave “revezar” do Flow; esgotadas à parte.
+  const gemini = self.ALGemini.criarGemini({
+    chamar, registrar, contas, versao: VERSAO, espera, storage: chrome.storage.local, tabs: chrome.tabs, runtime: chrome.runtime,
+  });
+  $("inspecionar-gemini")?.addEventListener("click", async () => {
+    const el = $("gemini-situacao");
+    if (!estado.token) return void (el.textContent = "Conecte a extensão ao estúdio antes de inspecionar.");
+    if (trabalhoLocalAtivo() || atualizacao.recarregando) return void (el.textContent = "A extensão está trabalhando agora; inspecione quando terminar.");
+    $("inspecionar-gemini").disabled = true;
+    try {
+      const salvo = await gemini.inspecionar();
+      el.textContent = `Inspeção do Gemini salva no Estúdio: ${salvo.report_file}. Nada foi clicado nem enviado.`;
+      registrar(el.textContent, "ok");
+    } catch (e) {
+      el.textContent = "Inspeção do Gemini: " + e.message;
+      registrar(el.textContent, "erro");
+    } finally {
+      $("inspecionar-gemini").disabled = false;
+    }
+  });
+
   carregarContas();
+  gemini.carregar();
   restaurarAtualizacao().then(carregarVinculo).catch((e) => {
     atualizacao.bloqueada = true;
     avisoAtualizacao("Não consegui ler o aviso de atualização: " + e.message, "erro");

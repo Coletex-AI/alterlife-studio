@@ -423,7 +423,7 @@ interface RunProps {
 /** Projetos do Flow que cada forma de envio vê agora (nunca a "primeira aba": a pessoa escolhe). */
 function projectsFor(transport: QueueTransport, bridge: BridgeStatus | null, pwStatus: PlaywrightStatus | null): string[] {
   if (transport === "cdp") return pwStatus?.open_projects ?? [];
-  const seen = (bridge?.links ?? []).filter((l) => l.online && l.flow_project).map((l) => l.flow_project as string);
+  const seen = (bridge?.links ?? []).filter((l) => l.online && l.role !== "gemini" && l.flow_project).map((l) => l.flow_project as string);
   return [...new Set(seen)];
 }
 

@@ -4,7 +4,7 @@ import type { PendingDecisions } from "./caixa";
 import type { AutonomyView, AgentDailySummary, Delegation, DelegationGrant } from "./autonomy";
 import type { EpisodeTiming, TimingAverage } from "./timing";
 import type { AgentRequest, VideoReview } from "./agentRequests";
-import type { Candidate, CandidateSubmission } from "./candidates";
+import type { Candidate, CandidateSubmission, GeminiSheet, GeminiSheetCreate } from "./candidates";
 import type { RestartStarted, ServicesView } from "./servicos";
 import type { CharacterVoice, ElevenAccountVoice, Voice, VoiceEngines, VoiceImportResult, VoiceMetaInput, VoiceTake } from "./vozes";
 import type {
@@ -70,6 +70,7 @@ import type {
   FlowExportMode,
   AudioPolicy,
   BridgeStatus,
+  LinkRole,
   PairingCode,
   PlaywrightStatus,
   PreflightItem,
@@ -335,6 +336,12 @@ export const api = {
   withdrawCandidate: (id: string, reason: string) => request<Candidate>("POST", `/api/candidatos/${enc(id)}/retirar`, { reason }),
   requestCandidateVariation: (id: string, comment: string) =>
     request<Candidate>("POST", `/api/candidatos/${enc(id)}/variacao`, { comment }),
+  // X01: fila do Gemini web (a extensão gera uma imagem por vez no gemini.google.com).
+  geminiSheets: () => request<{ sheets: GeminiSheet[]; pause_seconds: number }>("GET", "/api/gemini-web/fichas"),
+  createGeminiSheet: (body: GeminiSheetCreate) => request<GeminiSheet>("POST", "/api/gemini-web/fichas", body),
+  cancelGeminiSheet: (id: string) => request<GeminiSheet>("POST", `/api/gemini-web/fichas/${enc(id)}/cancelar`),
+  geminiVariation: (candidate_id: string, comment: string) =>
+    request<GeminiSheet>("POST", "/api/gemini-web/variacoes", { candidate_id, comment }),
   personaPackage: (entityId: string, objectIds: string[] = []) => {
     const query = new URLSearchParams(objectIds.map((id) => ["object_id", id]));
     return request<Blob>("GET", `/api/library/entities/${enc(entityId)}/persona?${query.toString()}`, undefined, undefined, "blob");
@@ -835,6 +842,8 @@ export const api = {
     request<AssetRunView>("POST", `/api/filas-pacote/${enc(runId)}/itens/${enc(itemId)}/acao`, data),
   bridgePairingCode: () => request<PairingCode>("POST", "/api/flow-ponte/codigo"),
   bridgeRevoke: (linkId: string) => request<void>("DELETE", `/api/flow-ponte/vinculos/${enc(linkId)}`),
+  bridgeSetRole: (linkId: string, role: LinkRole, label?: string) =>
+    request<void>("PUT", `/api/flow-ponte/vinculos/${enc(linkId)}/papel`, { role, ...(label ? { label } : {}) }),
   bridgeApprove: (requestId: string) => request<unknown>("POST", `/api/flow-ponte/pedidos/${enc(requestId)}/autorizar`),
   bridgeDeny: (requestId: string) => request<void>("POST", `/api/flow-ponte/pedidos/${enc(requestId)}/recusar`),
   queuePreflight: (projectId: string, blockIds: string[]) =>

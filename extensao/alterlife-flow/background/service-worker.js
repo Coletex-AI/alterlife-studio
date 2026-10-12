@@ -5,6 +5,9 @@
  * vai direto ao estúdio pelo painel. Nada aqui fala com o estúdio nem guarda cookie ou senha.
  */
 
+// Funções puras do painel (endereços do Gemini, X01), as mesmas testadas fora do navegador.
+importScripts("../sidepanel/util.js");
+
 // A abertura explícita pelo ícone usa o gesto que concede activeTab; abrir pela barra lateral não concede.
 const configurarPainel = () => chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: false }).catch(() => {});
 chrome.runtime.onInstalled.addListener(configurarPainel);
@@ -380,6 +383,51 @@ async function capturarAba(msg) {
   }
 }
 
+/**
+ * Gemini Imagens (X01): baixa a imagem gerada exibida na conversa. O lh3.googleusercontent.com não manda CORS para
+ * gemini.google.com, e o arquivo só sai para a sessão do navegador: a extensão (host_permission) busca com as
+ * credenciais do próprio navegador. Tenta o tamanho cheio antes do exibido e devolve as dimensões lidas dos bytes.
+ */
+async function baixarImagemGemini(src) {
+  let endereco;
+  try {
+    endereco = new URL(String(src || ""));
+  } catch (e) {
+    return { ok: false, error: "endereço inválido" };
+  }
+  if (endereco.protocol !== "https:" || !/(^|\.)googleusercontent\.com$/.test(endereco.hostname)) {
+    return { ok: false, error: "só baixo imagem gerada de https://*.googleusercontent.com/" };
+  }
+  const tentativas = [];
+  for (const url of self.ALUtil.enderecosTamanhoCheio(endereco.href)) {
+    try {
+      const resp = await fetch(url, { credentials: "include", cache: "no-store" });
+      if (!resp.ok) {
+        tentativas.push(`${url.slice(-12)}: HTTP ${resp.status}`);
+        continue;
+      }
+      const blob = await resp.blob();
+      if (!/^image\/(jpeg|png|webp)$/i.test(blob.type)) {
+        tentativas.push(`${url.slice(-12)}: tipo ${blob.type || "sem tipo"}`);
+        continue;
+      }
+      const bmp = await createImageBitmap(blob);
+      const largura = bmp.width;
+      const altura = bmp.height;
+      if (bmp.close) bmp.close();
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      let bin = "";
+      for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+      const sufixo = /=[a-z0-9-]*$/i.exec(url);
+      return { ok: true, dataUrl: "data:" + blob.type + ";base64," + btoa(bin), largura, altura,
+        como_baixou: "googleusercontent " + (sufixo ? sufixo[0] : "exibido"), tentativas };
+    } catch (e) {
+      tentativas.push(`${url.slice(-12)}: ${String((e && e.message) || e)}`);
+    }
+  }
+  return { ok: false, error: "não consegui baixar a imagem gerada (" + tentativas.join("; ") + ")" };
+}
+
 // Caminho da 1.5.3, resolvido na origem da própria aba (flow.google.com ou labs.google). No endereço novo ainda não
 // foi conferido no Flow real.
 const MEDIA_REDIRECT_PATH = "/fx/api/trpc/media.getMediaUrlRedirect?name=";
@@ -444,6 +492,10 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   }
   if (msg?.type === "AL_FETCH_SIGNED") {
     baixarAssinado(msg.url).then(sendResponse);
+    return true;
+  }
+  if (msg?.type === "AL_GEMINI_FETCH") {
+    baixarImagemGemini(msg.url).then(sendResponse);
     return true;
   }
   if (msg?.type === "AL_DOWNLOAD_ARM") {

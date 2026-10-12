@@ -156,6 +156,21 @@
         </div>
       </section>
 
+      <!-- Card: Gemini Imagens (X01) -->
+      <section class="card" aria-labelledby="t-gemini">
+        <div class="card__header">
+          <h2 id="t-gemini">Gemini Imagens</h2>
+          <span class="chip chip--neutral">Uma por vez</span>
+        </div>
+        <p class="ajuda">
+          Com a escuta ativa, os pedidos de imagem do estúdio (Personagens novos → Gerar ficha pelo Gemini) saem um por
+          vez numa aba do gemini.google.com, numa conversa nova, com pausa entre pedidos. Ao atingir o limite, troca de
+          conta pela mesma ordem acima. <strong>Não feche a aba do Gemini nem clique em Cancelar na faixa de depuração.</strong>
+        </p>
+        <button id="inspecionar-gemini" type="button" class="btn btn--secondary">Inspecionar a tela do Gemini (não envia)</button>
+        <p id="gemini-situacao" class="situacao"></p>
+      </section>
+
       <!-- Card: Monitor / Console -->
       <section class="card card--monitor" aria-labelledby="t-registro">
         <div class="card__header">
@@ -178,6 +193,7 @@
     </footer>
 
     <script src="util.js"></script>
+    <script src="gemini.js"></script>
     <script src="sidepanel.js"></script>
   </body>
 </html>

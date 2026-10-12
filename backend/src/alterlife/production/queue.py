@@ -67,7 +67,7 @@ from ..prompts.template import assemble_for
 from ..storage.database import Database, dumps, utc_now
 from ..storage.history import record_history
 from ..storage.media import MediaStore, UnsafePath
-from . import flow
+from . import bridge, flow
 
 ACTIVE_RUN = ("ready", "running", "paused")
 # Mídia criada até este tanto antes do envio ainda conta: o horário do envio vem do relógio do computador e o da
@@ -656,6 +656,9 @@ def next_action(db: Database, store: MediaStore, link_id: str) -> NextAction:
     """
     now = utc_now()
     with db.transaction() as conn:
+        refusal = bridge.role_refusal(conn, link_id, "flow")
+        if refusal is not None:
+            return NextAction(action="wait", reason=refusal)
         kind, seen_project = _consumer(conn, link_id)
         flying = conn.execute(
             "SELECT a.* FROM flow_attempts a JOIN flow_run_items i ON i.id = a.run_item_id "

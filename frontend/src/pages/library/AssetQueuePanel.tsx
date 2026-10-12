@@ -393,7 +393,7 @@ export function AssetQueuePanel({
   const videoModel = models.find((m) => modelKey(m.flow_label) === modelKey(expected.model)) ?? null;
   const cost = isVideo ? tableCost(capabilities, expected.model, expected.duration_s) : 0;
   const chosen = pack ? pack.items.filter((i) => codes.has(i.code) && !blockedReason(i)) : [];
-  const projects = Array.from(new Set((bridge?.links ?? []).filter((l) => l.online && l.flow_project).map((l) => l.flow_project as string)));
+  const projects = Array.from(new Set((bridge?.links ?? []).filter((l) => l.online && l.role !== "gemini" && l.flow_project).map((l) => l.flow_project as string)));
   const seen = run?.flow_seen ?? null;
   const differs = run ? seenDifferences(run.expected, seen) : [];
   // Outra fila (de qualquer projeto) ativa ou à frente: iniciar vira pedir a vez (a leitura desta fila virá na vez).

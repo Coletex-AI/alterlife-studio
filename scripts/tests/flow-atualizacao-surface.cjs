@@ -42,6 +42,7 @@ async function panel({ version = '1.5.3.35', disk = version, active = false, sav
       headers: { get: () => 'application/json' }, json: async () => body };
   };
   w.eval(fs.readFileSync(path.join(dir, 'util.js'), 'utf8'));
+  w.eval(fs.readFileSync(path.join(dir, 'gemini.js'), 'utf8'));
   w.eval(fs.readFileSync(path.join(dir, 'sidepanel.js'), 'utf8'));
   await flush();
   return {

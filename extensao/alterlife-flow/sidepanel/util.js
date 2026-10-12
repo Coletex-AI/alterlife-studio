@@ -120,8 +120,42 @@
       .join("");
   }
 
+  // ── Gemini Imagens (X01) ─────────────────────────────────────────────────────────────────────────────────
+  // gemini.google.com escolhe a conta pelo endereço como o Flow: /u/N/app (sem /u/ = conta 0). Cada pedido abre uma
+  // conversa nova na conta da vez; trocar de conta é só trocar o N.
+  const ENDERECOS_GEMINI = ["https://gemini.google.com/*"];
+
+  /** Número da conta no endereço do Gemini (0 sem /u/), ou null fora do Gemini. */
+  function contaDoGemini(url) {
+    const m = /^https:\/\/gemini\.google\.com(?:\/u\/(\d{1,2}))?(?:[/?#]|$)/.exec(String(url || ""));
+    return m ? Number(m[1] || 0) : null;
+  }
+
+  /** Conversa nova na conta pedida. */
+  function enderecoGemini(conta) {
+    return `https://gemini.google.com/u/${Number(conta) || 0}/app`;
+  }
+
+  /** A resposta do Gemini é o limite de geração da conta (não é erro do pedido). */
+  function limiteGemini(texto) {
+    return /limit resets|reached your (?:daily )?limit|generation limit|usage limit|limite (?:diário |de uso |de geração |de imagens )?(?:for|seja) (?:redefinido|renovado|reiniciado)|atingiu (?:o|seu) limite|chegou ao limite|limite de (?:uso|geração|imagens)/i.test(String(texto || ""));
+  }
+
+  /**
+   * Endereços para baixar a imagem gerada, do maior para o exibido: no lh3.googleusercontent.com o tamanho vem no
+   * sufixo “=s1024…”/“=w…-h…”; “=s0” pede o original e “=s2048” é o tamanho cheio usado por bibliotecas do Gemini web.
+   * A conferência das dimensões fica com quem baixa (o estúdio lê dos bytes).
+   */
+  function enderecosTamanhoCheio(src) {
+    const s = String(src || "");
+    if (!/^https:\/\/[a-z0-9.-]*googleusercontent\.com\//i.test(s)) return s ? [s] : [];
+    const base = s.replace(/=[a-z0-9-]*$/i, "");
+    return [...new Set([base + "=s0", base + "=s2048", s])];
+  }
+
   const api = { PORTA_PADRAO, ENDERECOS_FLOW, projetoDoFlow, validarEstudio, normalizarTexto, novasDoPedido, estavel, extensaoDe, sha256Hex,
-    contaDoFlow, limiteDeUso, proximaConta, enderecoDaConta, lerOrdemDeContas, VALIDADE_LIMITE_MS };
+    contaDoFlow, limiteDeUso, proximaConta, enderecoDaConta, lerOrdemDeContas, VALIDADE_LIMITE_MS,
+    ENDERECOS_GEMINI, contaDoGemini, enderecoGemini, limiteGemini, enderecosTamanhoCheio };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.ALUtil = api;
 })(typeof self !== "undefined" ? self : this);

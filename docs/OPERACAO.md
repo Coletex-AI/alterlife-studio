@@ -1819,6 +1819,36 @@ Agente usa `POST /api/candidatos/{id}/retirar`, corpo `{"reason":"motivo"}`, com
 em `X-Alterlife-Agente`, exatamente o `submitted_by` do envio. A API confere nome **e** tipo na transação;
 não pode retirar envio de outro remetente nem candidato aprovado, recusado ou com variação pedida.
 
+### Gerar ficha pelo Gemini web (X01 Correção 1, banco v56)
+
+**Gerar ficha pelo Gemini** (topo da página) pede nome, tipo, estilo, descrição e uma imagem de referência
+e põe **8 pedidos** na fila: frente, 3/4, perfil, costas, close, alegria, raiva e susto. A frente sai com a
+referência; as outras só saem depois e levam a **frente** anexada. Em **Pedir variação**, o botão
+**Gerar pelo Gemini web** faz o mesmo a partir da frente do candidato (ele fica em “Variação pedida”).
+
+A extensão AlterLife Flow (**.38**, escuta ligada) faz **uma imagem por vez** no `gemini.google.com` do
+navegador: conversa nova em `/u/N/app`, modo **Imagens** pelo **+ → Criar imagem**, modelo e nível no seletor
+(padrão **3.8 Flash + Máx.**), proporção no botão **Proporção** (9:16 corpo inteiro; 1:1 close/expressões).
+Anexa a referência por **+ → Enviar arquivos**; colar e soltar são reservas. Sem confirmação do modo,
+modelo, nível ou proporção, não envia. Não escolhe estilo pronto. Confere o prompt, envia pela entrada
+confiável e baixa a imagem. O Estúdio confere SHA-256 e dimensões e guarda conta, tempo e escolhas pedidas/lidas.
+O **Monitor** mostra passos e erros com horário; a trilha também fica no pedido (`steps`, por tentativa).
+O Estúdio impõe **40 s** entre pedidos. Limite de geração devolve o pedido à fila sem gastar tentativa e
+a extensão passa à próxima conta (0–4, mesma ordem do Flow); erro conta tentativa (até 3 por vista).
+Com as 8 vistas, o lote vira candidato de origem **Gemini web** em Para decidir; aprovar continua só da
+pessoa. A fila aparece no topo da página, com **Cancelar o que falta**. Não gasta crédito do Flow.
+
+Na página **Flow**, cada vínculo tem **Papel** (Flow/vídeos, Gemini/imagens ou os dois) e **Nome**.
+Navegador, contas e atividade aparecem no vínculo e na descrição do indicador do topo. As filas são
+independentes: um navegador pode atender o Flow enquanto outro atende o Gemini; cada fila conserva um
+envio por vez. Mudar papel não cancela trabalho já reservado. Vínculos existentes começam em **os dois**.
+
+Qualquer agente pode pedir por MCP (`request_gemini_image`) e acompanhar (`get_gemini_image_result`).
+Também há `POST /api/gemini-web/fichas` e `GET /api/gemini-web/fichas/{id}`. Modelo e nível são selecionáveis
+no pedido API/MCP; `views: ["frente", "sheet"]` acrescenta uma prancha horizontal **16:9**, usando a frente.
+Sem `views`, continuam as 8 vistas. A migração **0055** permanece; **0056** acrescenta apenas a trilha.
+Prova no Gemini logado continua pendente; esta correção foi exercitada somente com DOM e dados simulados.
+
 **Laboratório (INT12):** `/api/laboratorio/referencias/{id_ou_codigo}/ficha` busca número somente
 como id da **referência**, nunca id da ficha; texto busca o código da referência.
 No caso E03, `/referencias/17/ficha` devolve a ficha **37 da referência 17**, não a ficha 17 da 55.

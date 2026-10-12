@@ -141,6 +141,8 @@ do escopo, tipos e validade autorizados pela pessoa. Sem delegação válida, pr
   Coletex. O que é da pessoa não se contorna.
 - Vozes: list_voices lê a biblioteca de vozes (e, com project_id, a voz de cada personagem); propose_character_voice
   propõe a voz de um personagem com o motivo, e a pessoa aceita ou recusa na Biblioteca. Gerar áudio não é daqui.
+- Imagens pelo Gemini web: request_gemini_image pede uma ficha (descrição + referência; modelo e nível); a extensão
+  de Coletex gera uma por vez e o lote vira candidato em Personagens novos. get_gemini_image_result acompanha.
 - {DATA_NOTE}
 """
 
@@ -1571,6 +1573,9 @@ def build_server(
     from .vozes import register_voice_tools
 
     register_voice_tools(server, db)
+    from .gemini_imagens import register_gemini_image_tools
+
+    register_gemini_image_tools(server, settings, db)
     close_tool_inputs(server)  # por último: fecha também as ferramentas do pacote de personagem
     return server
 
@@ -1658,4 +1663,6 @@ TOOL_NAMES = (
     "get_inbox",
     "list_voices",
     "propose_character_voice",
+    "request_gemini_image",
+    "get_gemini_image_result",
 )

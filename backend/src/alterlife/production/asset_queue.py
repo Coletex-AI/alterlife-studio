@@ -87,6 +87,7 @@ from ..request_agent import current_agent
 from ..storage.database import Database, dumps, utc_now
 from ..storage.history import record_history
 from ..storage.media import MediaStore
+from . import bridge
 from .flow import MAX_RESULT_BYTES, import_result
 from .flow_media import mark_found, media_group, record_media, record_search
 from .queue import _consumer, _parse, _stale
@@ -1448,6 +1449,9 @@ def next_action(db: Database, store: MediaStore, link_id: str) -> AssetNextActio
     andamento: enviar) → sem ninguém na vez nem esperando, a leitura sem envio da fila pronta/pausada mais antiga."""
     now = utc_now()
     with db.transaction() as conn:
+        refusal = bridge.role_refusal(conn, link_id, "flow")
+        if refusal is not None:
+            return AssetNextAction(action="wait", reason=refusal)
         if conn.execute(
             "SELECT 1 FROM influencer_swaps WHERE engine='flow_omni' AND state='sent' AND flow_link_id IS NOT NULL"
         ).fetchone():

@@ -3,7 +3,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const source = fs.readFileSync(path.resolve(__dirname, '../../extensao/alterlife-flow/background/service-worker.js'), 'utf8');
+const swPath = path.resolve(__dirname, '../../extensao/alterlife-flow/background/service-worker.js');
+const source = fs.readFileSync(swPath, 'utf8');
 function fixture() {
   const event = () => { const callbacks = new Set(); return { addListener: fn => callbacks.add(fn), removeListener: fn => callbacks.delete(fn), emit: (...args) => { for (const fn of callbacks) fn(...args); } }; };
   const tabs = new Map([[1, { id: 1, windowId: 10, active: true, url: 'https://flow.google.com/project/test' }], [2, { id: 2, windowId: 20, active: true, url: 'https://example.invalid/private' }]]);
@@ -19,7 +20,11 @@ function fixture() {
       onCapture(); return `data:image/png;base64,tab-${active.id}`;
     } },
   };
-  vm.runInNewContext(source, { chrome, console, setTimeout, clearTimeout });
+  // O service worker carrega sidepanel/util.js por importScripts, como no navegador.
+  const context = vm.createContext({ chrome, console, setTimeout, clearTimeout });
+  context.self = context;
+  context.importScripts = (...files) => files.forEach(f => vm.runInContext(fs.readFileSync(path.resolve(path.dirname(swPath), f), 'utf8'), context));
+  vm.runInContext(source, context);
   return { tabs, chrome,
     gesture: id => { grants.add(id); chrome.action.onClicked.emit(tabs.get(id)); },
     duringCapture: fn => { onCapture = fn; },

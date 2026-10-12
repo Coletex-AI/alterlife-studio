@@ -2019,8 +2019,22 @@ export interface BridgeLink {
   flow_open: boolean | null;
   flow_project?: string | null;
   conta_flow?: FlowAccount | null;
+  conta_gemini?: number | null;
   extension_version: string | null;
+  /** Que fila este navegador atende (página Flow). */
+  role?: LinkRole;
+  /** Edge, Chrome… informado pela extensão. */
+  browser?: string | null;
+  /** O que está fazendo agora (envio do Flow / imagem do Gemini). */
+  activity?: string | null;
 }
+
+export type LinkRole = "flow" | "gemini" | "both";
+export const LINK_ROLE_LABELS: Record<LinkRole, string> = {
+  flow: "Flow (vídeos)",
+  gemini: "Gemini (imagens)",
+  both: "os dois",
+};
 
 export interface BridgeRequest {
   id: string;
