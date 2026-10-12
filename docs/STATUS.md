@@ -20,6 +20,32 @@
 - Relatório e evidências: `entrega-claude/frentes/codex-dev3/resultados/X03/`. Gemini logado e geração real
   não exercitados; nenhuma alteração retroativa nas fichas reais.
 
+## P65 — Instalação limpa e smoke TCP, entrega isolada — 12/10/2026
+
+- Ramo `codex/p65-instalacao`, base `main` **1ff9cc7**; sem merge, push ou criação de destino remoto.
+- Clone Git local, venv novo, lock Python com hashes, `npm ci` (115 pacotes), build (2045 módulos) e `pip check`
+  concluídos no Windows 10, Python 3.13.12, Node 24.14.1. Caches de downloads usados, ambientes não copiados.
+- Equivalente manual documentado: servidor real em **127.0.0.1:8795**, dados/inspeções/Laboratório/workspace
+  próprios, sem `alterlife.toml` copiado ou inicialização de atendente/instância agente.
+- HTTP: início **200**, projetos inicialmente **[]**, criação sintética **201** e persistência. Edge **155.0.4283.45**
+  headless/mudo abriu **24 páginas** sem exceções JavaScript. Montagem/Edição produziram três **422 `no_media`**
+  esperados para projeto sem vídeo; não esconder essas respostas nem classificá-las como dependência quebrada.
+- `INSTALACAO.md` troca branch histórica por `main`, duas portas por uma instância em 8795, atualiza nomes
+  de telas/compatibilidade Node e inclui smoke PowerShell/Edge e encerramento. README/Operação apontam para o roteiro.
+- Evidências e tempos: `entrega-claude/frentes/codex-dev3/resultados/P65/`. O ensaio usa computador com
+  pré-requisitos existentes: não certifica Windows do zero, perfil completo, TVideo/vTower, contas ou GitHub privado.
+
+## T62 — Originais Fenaky no lugar das cópias leves, entrega isolada — 12/10/2026
+
+- Ramo `claude/t62-fenaky-originais` a partir da `main` **ea19974**; sem migração, sem merge e sem push.
+- `scripts/fenaky_originais.py` copia (nunca move nem sobrescreve) `Downloads/fenaky-original-<id>.mp4` para
+  `videos/originais/<id>.mp4` quando a duração bate com a cópia leve (± 0,2 s) e regrava o
+  `manifesto-originais.json` (sha256, bytes, largura, altura, duração; origem anterior preservada; versão anterior
+  guardada ao lado). `--simular` só confere.
+- Importação Fenaky: movimento ainda com a cópia leve ganha revisão nova (`change_kind` `original`) com o original —
+  mesmo id, trecho e conferências; derivados refeitos; cópia leve fica na pasta. Receita já ligada ou gêmeo pela
+  mesma cópia leve nunca cria segundo movimento. Resultado traz `upgraded`. Posts presos à revisão anterior passam a
+  pedir a escolha da revisão nova, como em qualquer revisão de movimento.
 
 ## INT16 — U06 + X01 + R01, montagem sem aplicação
 

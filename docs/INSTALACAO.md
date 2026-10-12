@@ -3,9 +3,10 @@
 Guia para quem vai instalar o estúdio do zero, num computador que nunca o teve. O passo a passo de uso, a
 configuração e os problemas comuns estão em [`OPERACAO.md`](OPERACAO.md).
 
-> **Situação deste guia:** o perfil básico foi instalado num clone novo da INT10 no Windows de desenvolvimento
-> (Python 3.13.12, Node 24.14.1), sem copiar dados. Isso não certifica outro computador, ferramentas externas,
-> contas ou distribuição privada. O roteiro isolado abaixo não usa o inicializador nem serviços de produção.
+> **Situação deste guia:** o perfil básico foi instalado num clone local novo da `main` **1ff9cc7** no
+> Windows de desenvolvimento (Python 3.13.12, Node 24.14.1). HTTP TCP real em **8795** comprovou dados novos,
+> criação de projeto e abertura de 24 páginas no Edge headless/mudo. Isso não certifica Windows sem pré-requisitos,
+> perfil completo, ferramentas externas, contas ou GitHub privado. O roteiro isolado não inicia serviços de produção.
 
 Os nomes internos continuam `alterlife` (pasta `alterlife-studio`, arquivo `alterlife.toml`, extensão "AlterLife
 Flow"); o produto é o **Dramatika Studio**.
@@ -26,12 +27,12 @@ quiser, o MCP (seção 5). Assim, se algo falhar, fica claro em qual camada.
 |---|---|---|---|
 | Windows 10 ou 11 com Windows PowerShell 5.1 | sim | — | já vem no Windows |
 | Python | sim | **3.14** (o script aceita 3.11 a 3.14) | [python.org](https://www.python.org/downloads/windows/) (marque *Add python.exe to PATH*) ou `winget install Python.Python.3.14` |
-| Node.js | sim (compila a interface) | **24 LTS** (o script aceita 22.13 ou mais novo) | [nodejs.org](https://nodejs.org/) ou `winget install OpenJS.NodeJS.LTS` |
+| Node.js | sim (compila a interface) | **24 LTS** (compatíveis: 22.13–22.x, 24.x ou 26+) | [nodejs.org](https://nodejs.org/) ou `winget install OpenJS.NodeJS.LTS` |
 | Edge ou Chrome | sim | 116 ou mais novo; a extensão foi testada no Edge | já instalado |
 | Git para Windows, com o Git Credential Manager | para baixar e atualizar pelo `baixar-ou-atualizar.bat` | — | [git-scm.com](https://git-scm.com/download/win) ou `winget install --id Git.Git -e` |
 | FFmpeg (com o `ffprobe` na mesma pasta) | perfil completo | uma versão com os codificadores `libx264`, `aac`, `libvpx-vp9` e `libopus` | builds para Windows listados em [ffmpeg.org/download](https://ffmpeg.org/download.html) ou `winget install Gyan.FFmpeg` |
-| TVideo | perfil completo (transcrição) | a cópia que vem com a entrega | seção 5.2 |
-| vTower | perfil completo (importar por link) | a cópia que vem com a entrega | seção 5.3 |
+| TVideo | perfil completo (transcrição) | código fornecido separadamente pelo dono; não vem neste clone | seção 5.2 |
+| vTower | perfil completo (importar por link) | código fornecido separadamente pelo dono; não vem neste clone | seção 5.3 |
 | Extensão AlterLife Flow | perfil completo (fila de imagens no Flow) | a pasta `extensao\alterlife-flow` desta mesma cópia | seção 5.4 |
 | Cliente MCP (ex.: Claude Code) | opcional | — | instalação e conta **suas** (seção 5.5) |
 | CapCut | opcional (montagem final à mão) | — | instalação sua |
@@ -42,7 +43,7 @@ Os IDs do `winget` acima não foram conferidos contra o catálogo atual (o `Pyth
 **Python 3.15:** as dependências travadas do estúdio ainda não têm pacotes prontos para ele. Se só o 3.15 estiver
 instalado, o `start.ps1` para e pede o 3.14. As duas versões podem conviver; o script procura o 3.14 primeiro.
 
-**Node.js 20:** fora de suporte e abaixo do que as dependências da interface pedem. Use o 24 LTS (ou 22.13+).
+**Node.js 20, 23 e 25:** fora das versões aceitas pelo `package.json`. Use o 24 LTS (ou 22.13–22.x / 26+).
 
 **Para que serve o FFmpeg:** abrir e revisar projetos funciona sem ele. Ele é necessário para **analisar vídeo**
 (imagens, áudio, frames), gerar a **cópia de compatibilidade** quando o navegador não toca o vídeo, montar a
@@ -64,69 +65,151 @@ Evite deixar os dados numa pasta sincronizada pelo OneDrive (seção 6).
 1. Dê dois cliques em `scripts\iniciar.cmd`.
 2. Na primeira vez, o script cria `backend\.venv`, instala as dependências travadas com hash
    (`backend\requirements.lock`), roda `npm ci` e compila a interface. Só esse passo precisa de internet.
-3. O navegador abre em `http://127.0.0.1:8742`. A tela **Projetos** começa vazia; o piloto que vem junto
-   (`pacote\piloto`) aparece para importar.
-4. Abra **Ambiente**: ele mostra a pasta de dados, o FFmpeg e as ferramentas locais (por enquanto "não
-   encontradas", com o próximo passo de cada uma).
+3. O navegador abre em `http://127.0.0.1:8742`. A tela **Séries** começa sem projetos; em
+   **Criar → Novo projeto (história ou adaptação)**, o piloto (`pacote\piloto`) aparece para importar.
+4. Abra **Ajustes**: ele mostra a pasta de dados, o FFmpeg e as ferramentas locais. Ferramentas do perfil
+   completo podem aparecer como não encontradas; não impedem abrir o básico.
 5. Para encerrar, use **Ctrl+C** na janela do script.
 
 Os dados ficam em `data\alterlife\` dentro da cópia, criados vazios na primeira execução.
 
 ### 4.1 Instalação manual isolada (sem `start.ps1`)
 
-Use este caminho para ensaiar o repositório com dados vazios, sem piloto, Flow, atendente ou contas.
-Os comandos são para **PowerShell**, a partir da raiz do clone. Não use `iniciar.cmd`: ele chama o
-inicializador normal. Não copie `alterlife.toml`, bancos, mídia ou ambientes de outra instalação.
+Use este caminho para colaboradores conferirem um clone com dados novos, sem importar piloto, conectar Flow,
+iniciar atendente ou usar contas. É o equivalente manual documentado do servidor, não uma validação de `start.ps1`.
+Os comandos são para **PowerShell**, na pasta acima do clone. Não use `iniciar.cmd`, `ligar-tudo.ps1` ou
+botões **Religar** neste ensaio. Não copie `alterlife.toml`, bancos, mídia ou ambientes de outra instalação.
+
+Troque `<origem-local-autorizada>` pelo caminho do repositório local fornecido pelo dono. Nenhum destino remoto,
+conta ou publicação é criado. Use uma pasta de clone que ainda não exista, fora de pastas sincronizadas.
 
 ```powershell
-git clone --single-branch --branch claude/integracao-1110b <origem-autorizada> dramatika-ensaio
+git clone --no-hardlinks --single-branch --branch main "<origem-local-autorizada>" dramatika-ensaio
+if ($LASTEXITCODE -ne 0) { throw 'Falha no clone; não prossiga.' }
 Set-Location dramatika-ensaio
+git rev-parse HEAD # registre o commit; a prova P65 usou 1ff9cc75aeee284ba235e539009f7c3a7034b2cb
 python -m venv backend\.venv
+if ($LASTEXITCODE -ne 0) { throw 'Falha ao criar venv; não prossiga.' }
 & .\backend\.venv\Scripts\python.exe -m pip install --require-hashes -r backend\requirements.lock
 if ($LASTEXITCODE -ne 0) { throw 'Falha ao instalar o backend; não prossiga.' }
+& .\backend\.venv\Scripts\python.exe -m pip check
+if ($LASTEXITCODE -ne 0) { throw 'Dependências inconsistentes; não prossiga.' }
 Push-Location frontend
-npm.cmd ci
-if ($LASTEXITCODE -ne 0) { throw 'Falha no npm ci; não prossiga.' }
-npm.cmd run build
-if ($LASTEXITCODE -ne 0) { throw 'Falha no build; não prossiga.' }
-Pop-Location
+try {
+    npm.cmd ci
+    if ($LASTEXITCODE -ne 0) { throw 'Falha no npm ci; não prossiga.' }
+    npm.cmd run build
+    if ($LASTEXITCODE -ne 0) { throw 'Falha no build; não prossiga.' }
+} finally {
+    Pop-Location
+}
+```
+
+O aviso de chunk JavaScript maior que 500 kB não é falha de instalação; registre-o sem ocultar.
+Downloads de dependências podem aproveitar os caches de pip/npm; venv, `node_modules` e build são novos.
+Não é necessário `pip install -e`: `PYTHONPATH` fornece o código; só o lock instala dependências.
+
+Na primeira janela, ainda na raiz do clone:
+
+```powershell
 $env:PYTHONPATH = Join-Path $PWD 'backend\src'
 $env:PYTHONUTF8 = '1'
 $env:ALTERLIFE_DATA_DIR = Join-Path $PWD 'data\ensaio-vazio'
 $env:ALTERLIFE_INSPECTION_DIR = Join-Path $env:ALTERLIFE_DATA_DIR 'inspecao-flow'
 $env:ALTERLIFE_LABORATORY_DB = Join-Path $env:ALTERLIFE_DATA_DIR 'laboratorio.sqlite3'
 $env:ALTERLIFE_WORKSPACE_ROOT = "$PWD"
-Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue |
-  Where-Object { $_.LocalPort -in 8797,8796 }
+$env:ALTERLIFE_REVIEWER_KIND = 'human'
+if (Test-Path $env:ALTERLIFE_DATA_DIR) { throw 'A pasta de dados já existe; use outro clone novo.' }
+if (Test-Path 'alterlife.toml') { throw 'Não use configuração de outra instalação.' }
+if (Get-NetTCPConnection -State Listen -LocalPort 8795 -ErrorAction SilentlyContinue) {
+    throw '8795 ocupada; não pare nem use o serviço alheio.'
+}
+& .\backend\.venv\Scripts\python.exe -m alterlife --host 127.0.0.1 --port 8795
 ```
 
-**Se aparecer um serviço em 8797/8796, não o pare nem execute o smoke contra ele:** pertence a outro
-ensaio e não prova instalação limpa. Aguarde liberação pelo dono. Não troque silenciosamente as portas.
-Antes da primeira execução, `data\ensaio-vazio` não deve existir. As variáveis devem ser iguais nas duas
-janelas; repita o bloco de variáveis na segunda, aberta na mesma raiz do clone.
+Mantenha essa janela aberta. Uma única instância serve a interface compilada, sem Vite, atendente ou instância
+agente. Porta ocupada: aguarde liberação pelo dono; não troque silenciosamente a porta. A pasta de dados deve
+estar ausente **antes** de iniciar; banco SQLite e migrações são criados pela aplicação.
+
+### 4.2 Smoke TCP e páginas para colaboradores
+
+Abra outra janela PowerShell **na raiz do mesmo clone**. Não é necessário repetir as variáveis: esta janela
+é só cliente HTTP do servidor já isolado. Execute uma vez, antes de criar qualquer projeto:
 
 ```powershell
-# Primeira janela: instância humana de ensaio; manter aberta.
-$env:ALTERLIFE_REVIEWER_KIND = 'human'
-& .\backend\.venv\Scripts\python.exe -m alterlife --host 127.0.0.1 --port 8797
-# Segunda janela: instância agente, nos mesmos dados temporários; manter aberta.
-$env:ALTERLIFE_REVIEWER_KIND = 'agent'
-$env:ALTERLIFE_REVIEWER = 'executor-ensaio'
-& .\backend\.venv\Scripts\python.exe -m alterlife --host 127.0.0.1 --port 8796
+$base = 'http://127.0.0.1:8795'
+$initialPage = Invoke-WebRequest -UseBasicParsing "$base/"
+if ($initialPage.StatusCode -ne 200) { throw 'Página inicial indisponível.' }
+$projects = Invoke-RestMethod "$base/api/projects"
+if ($projects.Count -ne 0) { throw 'O ensaio não começou sem projetos.' }
+$diag = Invoke-RestMethod "$base/api/diagnostics"
+$expected = Join-Path $PWD 'data\ensaio-vazio'
+if ($diag.data_dir -ne $expected -or $diag.port -ne 8795 -or -not $diag.frontend_built) {
+    throw 'Servidor não pertence a esta instalação isolada.'
+}
+$project = Invoke-RestMethod -Method Post -Uri "$base/api/projects" -ContentType 'application/json; charset=utf-8' `
+    -Body '{"name":"P65 colaborador TCP","language":"pt-BR","aspect_ratio":"9:16"}'
+$persisted = Invoke-RestMethod "$base/api/projects"
+if ($persisted.Count -ne 1 -or $persisted[0].id -ne $project.id) { throw 'Projeto não persistiu.' }
+$project.id # registre junto dos tempos e do diagnóstico
 ```
 
-Não é necessário `pip install -e`: `PYTHONPATH` fornece o código; só o lock instala dependências.
-As duas instâncias servem a interface compilada, sem Vite e sem inicialização automática do atendente.
-Abra `http://127.0.0.1:8797`: crie um projeto vazio, abra a Biblioteca e cadastre um adulto fictício
-em rascunho; recarregue para conferir persistência. Abra Flow e a fila: sem extensão vinculada e sem envio.
-Para provar a criação da fila local, aprove **somente o cadastro sintético desse ensaio** na instância humana,
-monte o pacote da Biblioteca e crie sua fila ×1. Ela deve ficar **pronta (nada enviado)**, com zero tentativas
-e resultados. Não clique em **Iniciar** ou **Ler caixa**, não conecte extensão e não use cadastro/dados reais.
-Em `8796/api/reviewer`, confira o tipo agente e a mesma pasta de dados em `/api/diagnostics`.
-Registre respostas, capturas, revisões e versão do clone. Encerre **somente estes processos** com Ctrl+C.
+No navegador, abra `http://127.0.0.1:8795/#/`: o projeto deve aparecer. Confira **Influencers**, **Para aprovar**,
+**Publicação**, **Laboratório**, **Flow** e **Ajustes**; no projeto, **Roteiro**, **Biblioteca**, **Cenas**,
+**Prompts** e **Montagem**. Recarregue para conferir persistência. **Flow desconectado**, Biblioteca vazia,
+ausência de cenas/vídeo e ferramentas opcionais ausentes são estados esperados, não falhas de instalação.
+Montagem/Edição consultam `timeline`/`editing`; no projeto vazio respondem **422 `no_media`**.
+Isso não autoriza ignorar outros 4xx/5xx nem iniciar geração para fazer o smoke passar.
+O Laboratório sem banco anterior cria seu banco isolado e apresenta o catálogo distribuído no código;
+“dados novos” significa sem banco/projetos pessoais, não catálogo vazio.
 
-Escopo dessa prova: abertura, projeto, Biblioteca e criação local da fila sem envio. Iniciar geração,
-transcrever, importar por link, instalar ferramentas e certificar o Google Flow são provas distintas.
+Para conferir as páginas automaticamente com o Edge instalado, **headless e mudo**, use o Playwright já instalado
+pelo `npm ci` (não precisa baixar Chromium). Na mesma segunda janela, onde `$project` ainda está definido:
+
+```powershell
+$env:P65_PROJECT_ID = $project.id
+$previousOutputEncoding = $OutputEncoding
+$OutputEncoding = New-Object System.Text.UTF8Encoding # PowerShell 5.1: preservar acentos no stdin do Node
+Push-Location frontend
+try {
+@'
+const { chromium } = require("playwright");
+(async () => {
+  const browser = await chromium.launch({ channel: "msedge", headless: true, args: ["--mute-audio"] });
+  try {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+    const errors = [];
+    page.on("pageerror", e => errors.push(String(e)));
+    const id = process.env.P65_PROJECT_ID;
+    if (!/^[0-9a-f-]{36}$/i.test(id || "")) throw new Error("Execute primeiro o bloco HTTP, na mesma janela.");
+    const routes = [["#/", "Séries"], ["#/influencers", "Influencers"], ["#/para-aprovar", "Para aprovar"],
+      ["#/publicacao", "Publicação"], ["#/laboratorio", "Laboratório"], ["#/flow", "Flow"], ["#/ambiente", "Ajustes"],
+      [`#/projeto/${id}`, "Estúdio"], [`#/projeto/${id}/biblioteca`, "Biblioteca"], [`#/projeto/${id}/prompts`, "Prompts"]];
+    for (const [hash, title] of routes) {
+      await page.goto(`http://127.0.0.1:8795/${hash}`);
+      await page.waitForFunction(title => document.title === `${title} · Dramatika Studio`, title);
+      await page.locator("#conteudo h1, #conteudo h2").first().waitFor({ state: "visible" });
+      console.log(hash, await page.title());
+    }
+    if (errors.length) throw new Error(errors.join("\\n"));
+  } finally { await browser.close(); }
+})().catch(e => { console.error(e); process.exitCode = 1; });
+'@ | node.exe
+    if ($LASTEXITCODE -ne 0) { throw 'Falha no smoke headless.' }
+} finally {
+    Pop-Location
+    $OutputEncoding = $previousOutputEncoding
+    Remove-Item Env:P65_PROJECT_ID -ErrorAction SilentlyContinue
+}
+```
+
+Registre commit, versões, tempo por comando, respostas HTTP e capturas. Esse smoke prova abertura e persistência,
+não certifica as integrações. Não importe vídeo/piloto, aprove cadastro, crie cena, vincule extensão, clique
+**Iniciar**, **Ler caixa**, **Religar**, solicite agente ou envie algo ao provedor.
+Encerre **somente o servidor desse ensaio** com Ctrl+C na primeira janela; confira que 8795 deixou de escutar.
+Volte à pasta acima do clone e apague **somente o clone temporário que você criou**, incluindo os dados sintéticos,
+depois de salvar as evidências fora dele. Nunca aplique essa limpeza à instalação de uso.
+
 
 ## 5. Completar a instalação
 

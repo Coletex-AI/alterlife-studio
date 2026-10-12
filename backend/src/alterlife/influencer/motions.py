@@ -401,6 +401,81 @@ def update_motion(
         return motion_view(motion_row(conn, motion_id))
 
 
+def replace_original(
+    db: Database, store: MediaStore, settings: Settings, motion_id: str, file: Path, *, original_name: str,
+    tolerance_us: int, actor: str, note: str,
+) -> MotionView:  # fmt: skip
+    """Revisão nova com outro arquivo do MESMO vídeo (ex.: o original em alta no lugar da cópia leve). A duração
+    precisa bater (± ``tolerance_us``): o trecho e as conferências continuam valendo; só trecho, miniatura e folha são
+    refeitos a partir do arquivo novo. O original anterior fica na pasta (histórico)."""
+    with db.read() as conn:
+        row = motion_row(conn, motion_id)
+    probe = probe_media(file, settings)
+    if abs(probe.duration_us - row["duration_us"]) > tolerance_us:
+        raise InvalidOperation(
+            f"O arquivo novo tem {probe.duration_us / 1_000_000:.2f} s e o movimento "
+            f"{row['duration_us'] / 1_000_000:.2f} s: não é o mesmo vídeo. Nada foi gravado.",
+            code="motion_original_duration",
+        )
+    has_audio = bool(probe.audio_tracks)
+    if row["keep_audio"] and not has_audio:
+        raise InvalidOperation(
+            "O trecho usa o áudio e o arquivo novo não tem áudio. Nada foi gravado.", code="motion_no_audio"
+        )
+    # Até 0,2 s mais curto: o fim do trecho encosta no fim do vídeo novo; o resto do trecho fica igual.
+    trim_end = min(row["trim_end_us"], probe.duration_us)
+    if trim_end - row["trim_start_us"] < MIN_EDIT_US:
+        raise InvalidOperation("O trecho ficaria com menos de 0,5 s no arquivo novo. Nada foi gravado.",
+                               code="motion_trim")  # fmt: skip
+    revision = row["revision"] + 1
+    suffix = PurePosixPath(clean_original_name(original_name) or "").suffix.lower()
+    relative = _folder(motion_id) / f"original-r{revision}{suffix if suffix in VIDEO_SUFFIXES else '.mp4'}"
+    folder = store.project_dir(row["project_id"]) / _folder(motion_id)
+    target = store.project_dir(row["project_id"]) / relative
+    made = [target, *(folder / f"{n}-r{revision}.{e}" for n, e in (("trecho", "mp4"), ("miniatura", "jpg"),
+                                                                     ("folha", "jpg")))]  # fmt: skip
+    try:
+        shutil.copyfile(file, target)
+        digest, size = sha256_file(target)
+        derived = make_derived(settings, folder, target, revision, row["trim_start_us"], trim_end,
+                               bool(row["keep_audio"]))  # fmt: skip
+    except Exception:
+        for path in made:
+            path.unlink(missing_ok=True)
+        raise
+    new = {k: row[k] for k in _SNAPSHOT} | {"trim_end_us": trim_end, "derived_json": dumps(derived)}
+    changed = ["original", *(["trim_end_us"] if trim_end != row["trim_end_us"] else [])]
+    now = utc_now()
+    try:
+        with db.transaction() as conn:
+            current = motion_row(conn, motion_id)
+            if current["revision"] != row["revision"]:
+                raise RevisionConflict("O movimento mudou durante a troca do arquivo. Nada foi gravado.",
+                                       current_revision=current["revision"])  # fmt: skip
+            conn.execute(
+                "UPDATE influencer_motions SET original_relative_path = ?, original_name = ?, original_sha256 = ?, "
+                "original_bytes = ?, duration_us = ?, width = ?, height = ?, fps = ?, has_audio = ?, trim_end_us = ?, "
+                "derived_json = ?, revision = ?, updated_at = ? WHERE id = ?",
+                (str(relative), clean_original_name(original_name), digest, size, probe.duration_us, probe.width,
+                 probe.height, probe.fps, int(has_audio), trim_end, new["derived_json"], revision, now, motion_id),
+            )  # fmt: skip
+            snapshot = _snapshot(new) | {"original_relative_path": str(relative), "original_sha256": digest}
+            _log(conn, motion_id, revision, "original", changed, snapshot, actor, note, now)
+            record_history(
+                conn, row["project_id"], "influencer_motion_updated",
+                f"Movimento “{row['title']}”: revisão {revision} (arquivo original trocado: {probe.width}×{probe.height}, "
+                f"{probe.duration_us / 1_000_000:.2f} s; trecho e conferências mantidos).",
+                actor, subject_type="influencer_motion", subject_id=motion_id, subject_revision=revision,
+                details={"original_sha256_anterior": row["original_sha256"], "original_sha256": digest,
+                         "trim_sha256": derived["trim_sha256"]}, now=now,
+            )  # fmt: skip
+            return motion_view(motion_row(conn, motion_id))
+    except Exception:
+        for path in made:
+            path.unlink(missing_ok=True)
+        raise
+
+
 def motion_revisions(db: Database, motion_id: str) -> list[RevisionLog]:
     with db.read() as conn:
         motion_row(conn, motion_id)

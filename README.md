@@ -6,7 +6,8 @@ de um roteiro próprio. Você dirige, revisa e aprova; o estúdio guarda tudo co
 
 **Instalar num computador novo:** [`docs/INSTALACAO.md`](docs/INSTALACAO.md) (perfil completo, dependências,
 TVideo, vTower e extensão). Para clone vazio sem inicializador/serviços de produção, use
-[instalação manual isolada, §4.1](docs/INSTALACAO.md#41-instalação-manual-isolada-sem-startps1).
+[instalação manual isolada, §4.1](docs/INSTALACAO.md#41-instalação-manual-isolada-sem-startps1) e
+[smoke TCP para colaboradores, §4.2](docs/INSTALACAO.md#42-smoke-tcp-e-páginas-para-colaboradores), na porta 8795.
 O [passo a passo de cinco linhas do GitHub privado](docs/INSTALACAO-GITHUB-PRIVADO.md) fica com o dono:
 destino, publicação e contas não foram criados nem certificados nesta entrega.
 
@@ -136,7 +137,7 @@ Pré-requisitos (uma vez; versões, origens e o perfil completo em [`docs/INSTAL
 | Programa | Para quê | Instalação sugerida |
 |---|---|---|
 | Python 3.14 (o script aceita 3.11 a 3.14) | servidor local | `winget install Python.Python.3.14` |
-| Node.js 24 LTS (o script aceita 22.13+) | compilar a interface (só quando ela muda) | `winget install OpenJS.NodeJS.LTS` |
+| Node.js 24 LTS (compatíveis: 22.13–22.x, 24.x ou 26+) | compilar a interface (só quando ela muda) | `winget install OpenJS.NodeJS.LTS` |
 | FFmpeg | analisar vídeo, cópia de compatibilidade, prévia MP4 e pacote CapCut (abrir e revisar funcionam sem ele) | `winget install Gyan.FFmpeg` |
 | Chrome ou Edge | usar o estúdio | já instalado |
 

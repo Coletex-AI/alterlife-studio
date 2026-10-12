@@ -4,9 +4,10 @@ Guia prático para baixar, atualizar, instalar, usar, configurar e diagnosticar 
 Linux/macOS funcionam igual com `scripts/start.sh`. Para instalar num computador novo (perfis, dependências,
 TVideo, vTower e extensão), veja primeiro [`INSTALACAO.md`](INSTALACAO.md).
 
-Ensaio P65 com clone e dados novos: [instalação manual isolada](INSTALACAO.md#41-instalação-manual-isolada-sem-startps1),
-sem inicializador normal, Flow ou serviços de produção. Use apenas instâncias autorizadas; se 8797/8796 estiverem
-ocupadas por outra frente, não pare nem opere o banco alheio para declarar instalação limpa.
+Ensaio P65 com clone local da `main` e dados novos: [instalação manual isolada](INSTALACAO.md#41-instalação-manual-isolada-sem-startps1)
+e [smoke TCP para colaboradores](INSTALACAO.md#42-smoke-tcp-e-páginas-para-colaboradores), sem inicializador normal,
+Flow ou serviços de produção. Use somente a porta autorizada **8795**; se estiver ocupada por outra frente,
+não pare nem opere o serviço/banco alheio para declarar instalação limpa. GitHub privado fica com o dono.
 Método do executor: [auditoria P63 e quatro skills](metodo-execucao-e-skills/AUDITORIA-INT9-INT10.md).
 
 > O que foi validado onde: tudo abaixo foi executado na nuvem (Linux, Python 3.11–3.14, Node 22,
@@ -1490,7 +1491,7 @@ Copie `alterlife.example.toml` para `alterlife.toml` (na raiz) e ajuste. Também
 | `ALTERLIFE_CONFIG` | caminho de outro arquivo de configuração |
 | `ALTERLIFE_INSPECTION_DIR` | pasta das inspeções da tela do Flow. Sem ela: `pesquisa\inspecao-flow\` ao lado do repositório, **se essa pasta já existir**; senão `inspecao-flow\` dentro da pasta de dados |
 | `ALTERLIFE_MOTION_ROOTS` | pastas de onde o agente pode importar movimentos do Influencer pelo MCP, separadas por `;` (o mesmo que `[importacao] movimentos_mcp`; vazio = nenhuma) |
-| `ALTERLIFE_FENAKY_DIR` | pasta do conjunto Fenaky (`recipes.json` + `videos\originais` com `manifesto-originais.json`; sem original conferido, `videos\playback`) que a galeria do banco de movimentos importa (o mesmo que `[importacao] fenaky`; sem ela: `producao\referencias-fenaky` ao lado do repositório). A busca do Pexels lê a chave de `<dados>\segredos\pexels.key` |
+| `ALTERLIFE_FENAKY_DIR` | pasta do conjunto Fenaky (`recipes.json` + `videos\originais` com `manifesto-originais.json`; sem original conferido, `videos\playback`) que a galeria do banco de movimentos importa (o mesmo que `[importacao] fenaky`; sem ela: `producao\referencias-fenaky` ao lado do repositório). Originais baixados em `Downloads\fenaky-original-<id>.mp4` entram com `backend\.venv\Scripts\python scripts\fenaky_originais.py` (`--simular` só confere): copia o que bate com a cópia leve e grava o manifesto; depois, **Conferir conjunto Fenaky** troca a cópia leve pelo original no mesmo movimento (revisão nova). A busca do Pexels lê a chave de `<dados>\segredos\pexels.key` |
 
 Etapa 3, no `alterlife.toml` (todas opcionais; o exemplo comentado está em `alterlife.example.toml`):
 
@@ -1971,6 +1972,60 @@ aparente, tom, idioma, etiquetas, amostra (player; nada toca sozinho), motor e o
   e a pessoa aceita ou recusa no cartão. As falas do roteiro autoral ficam com a voz do personagem
   (`GET /api/projects/{id}/voice-lines`), e a Cena tem “Gerar esta fala” por fala.
   A geração das falas de um episódio inteiro ainda não existe.
+
+### Edge: catálogo e endpoint (P59, 12/10/2026)
+
+A Biblioteca oferece exatamente **Francisca** (`pt-BR-FranciscaNeural`), **Antonio**
+(`pt-BR-AntonioNeural`) e **Thalita** (`pt-BR-ThalitaMultilingualNeural`), todas `pt-BR`.
+O serviço usa `edge-tts==7.2.8`, fixado no instalador, com o endpoint atual
+`api.msedgeservices.com/tts/cognitiveservices/websocket/v1`; o endereço antigo
+`speech.platform.bing.com` devolveu 403 para as três, embora o catálogo ainda as liste.
+A troca ocorre no transporte de `servico_voz.edge`, não nos nomes, regiões ou áudios prontos.
+Não há troca de IP, chave paga, voz substituta nem tentativa adicional do Estúdio.
+Ao atualizar o pacote, revisar junto esse endereço:
+[incidente upstream #490](https://github.com/rany2/edge-tts/issues/490).
+
+Prova isolada: uma frase em cada voz, **3/3 MP3 válidos**, 24 kHz mono; depois **3/3 pela API
+da Biblioteca**, gravados com hash e decodificados com sinal audível. O seletor dos agentes
+é outro caminho (`speechSynthesis`): depende do inventário do navegador. No perfil Edge
+isolado observado, Daniel e Maria completaram a frase; nenhuma natural foi exposta.
+Não se deve confundir sucesso no serviço online com sucesso de uma voz no navegador.
+
+### Diagnóstico local de boca × áudio (protótipo P59)
+
+`scripts/vozes/diagnosticar_lip_sync.py` lê vídeo e áudio, sem banco nem Flow. Requer as
+dependências do backend (`numpy`, OpenCV) e FFmpeg/FFprobe. Escolha, no **primeiro quadro**,
+a ROI da boca e uma âncora estável do mesmo rosto. Para o C02 da Parte 1:
+
+```powershell
+python scripts/vozes/diagnosticar_lip_sync.py "<C02-AL-3df630-B02_tentativa1.mp4>" `
+  --mouth 170 550 95 60 --anchor 85 435 180 115 --output "<pasta-de-diagnostico>"
+```
+
+Saídas: `sinais.csv`, `boca-detectada.jpg` (ROI + máscara) e `diagnostico.json`.
+Mede a altura da cavidade escura rastreada contra o RMS mono por quadro, com suavização
+centrada de três quadros e correlação normalizada em sobreposição; sem circularizar sinais.
+`--audio <arquivo>` aceita áudio separado, começando em t=0 do vídeo.
+`--audio-offset-ms 250` é controle virtual: atrasa o envelope, sem modificar áudio.
+
+Convenção: `mouth_minus_audio_ms > 0` significa boca atrasada; atrasar áudio pelo mesmo
+valor. Valor negativo significa adiantar áudio. A proposta só aparece com pico ≥0,5,
+margem ≥0,05 frente a picos afastados ≥125 ms, fora do limite de busca, tracking válido
+em todos os quadros e deslocamentos das metades concordantes em até dois quadros.
+São necessários ≥48 quadros para comparar as metades. **Nada é aplicado automaticamente.**
+
+No C02 (6 s, 144 quadros a 24 fps): **−83,333 ms**, correlação **0,8155**, metades
+**−83,333/−83,333 ms**, resolução **41,667 ms**. Proposta: adiantar o áudio **dois quadros**.
+Prévia descartável com `atrim=start=0.083333333,asetpts=PTS-STARTPTS,apad,atrim=duration=6`
+e vídeo copiado deu pico residual **0 ms** (0,8168); controle +250 ms deu **−333,333 ms**.
+Para atraso positivo, usar `adelay` e aparar ao comprimento do vídeo. Sempre gerar outra
+prévia: antecipar corta o início do áudio; atrasar corta o fim.
+
+Limites: ROI manual, personagem cartoon com boca escura e vídeo de taxa fixa. Não é
+detector universal de rosto/fonemas; não resolve dublagem diferente, deriva temporal,
+cortes, oclusão ou múltiplos falantes. Silêncios podem aumentar a correlação, e a boca
+pode antecipar naturalmente o som. O valor é **estimativa pelo envelope**, não parecer
+fonético; a prévia precisa de revisão humana antes de qualquer aplicação em mídia real.
 
 ## 15. Nada escondido: pedidos, galeria e agente (U06)
 
