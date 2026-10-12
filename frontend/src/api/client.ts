@@ -353,6 +353,8 @@ export const api = {
   cancelGeminiSheet: (id: string) => request<GeminiSheet>("POST", `/api/gemini-web/fichas/${enc(id)}/cancelar`),
   geminiVariation: (candidate_id: string, comment: string) =>
     request<GeminiSheet>("POST", "/api/gemini-web/variacoes", { candidate_id, comment }),
+  geminiRedoView: (candidate_id: string, view: string) =>
+    request<GeminiSheet>("POST", "/api/gemini-web/refazer-vista", { candidate_id, view }),
   personaPackage: (entityId: string, objectIds: string[] = []) => {
     const query = new URLSearchParams(objectIds.map((id) => ["object_id", id]));
     return request<Blob>("GET", `/api/library/entities/${enc(entityId)}/persona?${query.toString()}`, undefined, undefined, "blob");

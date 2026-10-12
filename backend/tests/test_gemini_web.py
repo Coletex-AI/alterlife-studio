@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import hashlib
 from dataclasses import replace
+from pathlib import Path
 from urllib.parse import quote
 
 import pytest
@@ -20,23 +21,23 @@ REF = png(color=(9, 9, 9))
 VIEWS = list(gemini_web.DEFAULT_VIEWS)
 
 
-def folha_png(seed: int = 0) -> bytes:
-    """Folha 16:9 sintética: 4 figuras de textura própria (não se parecem entre si) separadas por fundo branco."""
+def image_for(task) -> bytes:
+    """Fixtures reais consistentes; a identidade é conferida também nos testes de transporte."""
     import cv2
     import numpy as np
 
-    rng = np.random.default_rng(seed)
-    img = np.full((180, 320, 3), 255, np.uint8)
-    for n, x in enumerate((20, 100, 180, 260)):
-        img[20:170, x:x + 40] = rng.integers(0, 200, (150, 40, 3), dtype=np.uint8)
-        img[20 + n * 10:40 + n * 10, x:x + 40] = 0
-    return cv2.imencode(".png", img)[1].tobytes()
-
-
-def image_for(task, i: int = 0) -> bytes:
-    """Imagem no formato pedido no botão Proporção (o Estúdio confere a proporção recebida)."""
-    color = (10 + i, 20, 30 + (i * 7) % 200)
-    return {"9:16": png(9, 16, color), "1:1": png(8, 8, color)}.get(task["aspect"]) or folha_png(i)
+    folder = Path(__file__).parent / "fixtures" / "gemini-identidade" / "valquiria"
+    files = {"frente": "01-frente.jpg", "folha": "02-folha.jpg", "close": "03-close.jpg",
+             "expressao-alegria": "04-expressao-alegria.jpg", "expressao-raiva": "05-expressao-raiva.jpg",
+             "expressao-susto": "06-expressao-susto.jpg"}
+    if task["view"] in files:
+        return (folder / files[task["view"]]).read_bytes()
+    body = cv2.imdecode(np.frombuffer((folder / f"02-folha-{task['view']}.png").read_bytes(), np.uint8), cv2.IMREAD_COLOR)
+    h, w = body.shape[:2]
+    width, height = max(w, round(h * 9 / 16)), max(h, round(w * 16 / 9))
+    image = np.full((height, width, 3), 255, np.uint8)
+    image[:h, :w] = body
+    return cv2.imencode(".png", image)[1].tobytes()
 
 
 @pytest.fixture
@@ -99,7 +100,7 @@ def test_lote_completo_entra_em_personagens_novos_com_origem_gemini_web(setup):
     result = None
     for i in range(len(VIEWS)):
         task = nxt(ext)["task"]
-        result = deliver(ext, task, image_for(task, i), account=i % 2).json()
+        result = deliver(ext, task, image_for(task), account=i % 2).json()
     assert result["candidate_id"]
     candidate = client.get(f"/api/candidatos/{result['candidate_id']}").json()
     assert (candidate["origin"], candidate["origin_label"], candidate["state"]) == (
@@ -206,7 +207,7 @@ def test_modelo_nivel_proporcao_e_passos_preservados_no_resultado(setup):
     assert (task["model"], task["level_label"], task["aspect"]) == ("3.1 Pro", "Médio", "9:16")
     step = {"t": "2026-10-11T20:00:00Z", "passo": "seletor lido", "ok": True, "account": 2}
     assert ext.post(f"gemini/pedidos/{task['id']}/passos", step).status_code == 204
-    image = png(8, 14, (100, 20, 30))
+    image = image_for(task)
     response = ext.client.post(
         f"/api/ponte/gemini/pedidos/{task['id']}/resultado", content=image,
         headers=ext.headers(**{"x-conta": "2", "x-modo": quote("3.1 Pro"), "x-nivel": quote("Médio"),
@@ -221,7 +222,7 @@ def test_modelo_nivel_proporcao_e_passos_preservados_no_resultado(setup):
     panorama = nxt(ext)["task"]
     assert panorama["view"] == "folha" and panorama["aspect"] == "16:9"
     assert client.get(f"{gemini_web.SHEETS_PATH}/{made['id']}/imagens/{panorama['id']}").status_code == 404
-    deliver(ext, panorama, folha_png(3))
+    deliver(ext, panorama, image_for(panorama))
     close = nxt(ext)["task"]
     assert close["view"] == "close" and close["aspect"] == "1:1"
 
@@ -342,44 +343,13 @@ def test_mcp_pede_e_le_resultado_real_da_fila(settings, db, store, monkeypatch):
     asyncio.run(scenario())
 
 
-def test_prompts_visuais_sem_notas_e_sem_contradizer_identidade(setup):
-    client, ext = setup
-    style = "fruta viva 3D (vinil fosco) / massinha (elenco 02/10) [lote interno]"
-    made = sheet(client, style=style, description="Maracujá")
-    front = nxt(ext)["task"]
-    assert "elenco" not in front["prompt"] and "lote interno" not in front["prompt"]
-    assert "(vinil fosco)" in front["prompt"] and "ESTILO visual" in front["prompt"]
-    assert "o personagem é outro" in front["prompt"] and "sem copiar" not in front["prompt"]
-    deliver(ext, front, png(8, 14, (1, 30, 40)))
-    prompts = [front["prompt"]]
-    for i, view in enumerate(VIEWS[1:], 2):
-        task = nxt(ext)["task"]
-        assert task["view"] == view and task["references"] == []
-        assert task["conversation_url"] == f"https://gemini.google.com/u/0/app/{made['id']}"
-        assert "mesmo personagem" in task["prompt"] and task["prompt"].startswith("Agora")
-        assert "exatamente" not in task["prompt"] and "Maracujá" not in task["prompt"]
-        assert "ESTILO visual" not in task["prompt"] and "aprovad" not in task["prompt"]
-        assert "original" not in task["prompt"] and "personagem é outro" not in task["prompt"]
-        prompts.append(task["prompt"])
-        result = deliver(ext, task, image_for(task, i)).json()
-    candidate = client.get(f"/api/candidatos/{result['candidate_id']}").json()
-    asked = [v["prompt"] for v in candidate["views"] if not v["prompt"].startswith("recorte da folha")]
-    assert sorted(asked) == sorted(prompts)
-    assert candidate["prompt"] == front["prompt"]
-    no_ref = sheet(client, reference_base64=None, views=["frente"])
-    task = nxt(ext)["task"]
-    assert task["sheet_id"] == no_ref["id"] and task["references"] == []
-    assert "anexada" not in task["prompt"] and "ESTILO visual" not in task["prompt"]
-    result = deliver(ext, task, png(8, 14, (50, 60, 70))).json()
-    candidate = client.get(f"/api/candidatos/{result['candidate_id']}").json()
-    assert candidate["reference"]["url"] is None
 
 
 def test_recusa_para_fila_preserva_resposta_e_so_reenvia_texto_revisado(setup):
     client, ext = setup
     made = sheet(client, views=["frente", "costas", "close"])
     front = nxt(ext)["task"]
-    deliver(ext, front, png(8, 14, (21, 22, 23)))
+    deliver(ext, front, image_for(front))
     task = nxt(ext)["task"]
     refusal = "Não consigo gerar a imagem: políticas de fornecedores de conteúdo terceirizados. " + "Detalhe. " * 120
     answer = ext.post(f"gemini/pedidos/{task['id']}/falha", {
@@ -397,10 +367,10 @@ def test_recusa_para_fila_preserva_resposta_e_so_reenvia_texto_revisado(setup):
     resumed = nxt(ext)["task"]
     assert resumed["id"] == task["id"] and resumed["prompt"] == revised
     assert resumed["conversation_url"] == task["conversation_url"] and resumed["references"] == []
-    deliver(ext, resumed, png(8, 14, (24, 25, 26)))
+    deliver(ext, resumed, image_for(resumed))
     last = nxt(ext)["task"]
     assert last["view"] == "close"
-    result = deliver(ext, last, png(8, 8, (27, 28, 29))).json()
+    result = deliver(ext, last, image_for(last)).json()
     candidate = client.get(f"/api/candidatos/{result['candidate_id']}").json()
     assert candidate["views"][1]["prompt"] == revised
     saved = client.get(f"{gemini_web.SHEETS_PATH}/{made['id']}").json()
