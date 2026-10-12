@@ -51,7 +51,7 @@ const motion = (extra: Partial<MotionView> = {}): MotionView => ({
 const nilo = person({ entity_id: N, entity_name: "Nilo", ready: false, profile_status: "draft", missing: ["Descreva o rosto.", "Escreva os 3 bordões (há 0)."] });
 const hubOf = (extra: Partial<InfluencerHub> = {}): InfluencerHub => ({
   influencers: [person({}), nilo], characters: [], motions: [motion()], projects: [{ id: P, name: "Influencers", influencers: 2 }],
-  home_project_id: P, ...extra,
+  home_project_id: P, requests: [], ...extra,
 }); // prettier-ignore
 
 const swap = (extra: Partial<SwapRequest> = {}): SwapRequest => ({
@@ -110,11 +110,9 @@ describe("Influencers no topo", () => {
     renderApp(<InfluencersHome />);
     const card = await screen.findByTestId("hub-influencer");
     expect(within(card).getByText("Ficha incompleta")).toBeInTheDocument();
-    expect(within(card).getByTestId("hub-missing")).toHaveTextContent("Falta: Descreva o rosto. (e mais 1)");
     await userEvent.setup().click(within(card).getByRole("link", { name: "Ver ficha" }));
     expect(parseHash(window.location.hash)).toMatchObject({ page: "project", area: "influencer", projectId: P, entityId: N });
     expect(screen.getByRole("button", { name: "Novo vídeo" })).toBeDisabled();
-    expect(screen.getByText("Falta um influencer pronto: crie um ou complete a ficha.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Subir um vídeo" })).toBeEnabled();
   });
 });
@@ -300,7 +298,6 @@ describe("Novo vídeo em 3 passos", () => {
     expect(send).toHaveBeenLastCalledWith("req", "20", true);
     expect(within(card).getByTestId("video-confirm-price")).toHaveTextContent("Custa 40 créditos do Flow (20 s · Omni 1.1 Flash · 720p)");
     expect(within(card).getByRole("alert")).toHaveTextContent("Digite exatamente os créditos estimados.");
-    expect(within(card).getByRole("link", { name: "Ver os detalhes em Trocar a pessoa" })).toHaveAttribute("href", paths.influencer(P));
     await user.click(within(card).getByTestId("video-confirm-send"));
     expect(send).toHaveBeenLastCalledWith("req", "40", true);
     expect(await screen.findByTestId("video-track")).toBeInTheDocument();

@@ -157,7 +157,7 @@ export function InfluencerProfile({ projectId, entityId }: { projectId: string; 
   if (loadError)
     return (
       <Callout tone="error" title="Não foi possível abrir a ficha." role="alert">
-        <p>{loadError}</p>
+        <p>{loadError} — <NavLink to={paths.libraryItem(projectId, entityId)}>Conferir cadastro na Biblioteca</NavLink>.</p>
       </Callout>
     );
   if (!view) return <p className="page-loading">Carregando a ficha…</p>;
@@ -219,6 +219,7 @@ export function InfluencerProfile({ projectId, entityId }: { projectId: string; 
                   <li key={b}>{b}</li>
                 ))}
               </ul>
+            <p><NavLink to={paths.libraryItem(projectId, entityId)}>Conferir cadastro e imagens na Biblioteca</NavLink>; complete os campos da ficha abaixo antes de gravar.</p>
             </div>
           ) : (
             <p className="ws-meta-note">Fontes conferidas e aprovadas na Biblioteca; campos essenciais preenchidos.</p>
@@ -262,7 +263,7 @@ export function InfluencerProfile({ projectId, entityId }: { projectId: string; 
       )}
       {error && (
         <p className="field-error" role="alert">
-          {error}
+          {error} — <NavLink to={paths.libraryItem(projectId, entityId)}>Conferir fontes na Biblioteca</NavLink> ou corrija os campos abaixo e grave a revisão.
         </p>
       )}
 
@@ -293,7 +294,7 @@ export function InfluencerProfile({ projectId, entityId }: { projectId: string; 
           </label>
           {refs.length === 0 ? (
             <p className="ws-hint" data-testid="influencer-look-empty">
-              Esta aparência ainda não tem imagens na Biblioteca.
+              Esta aparência ainda não tem imagens na Biblioteca. <NavLink to={paths.libraryItem(projectId, entityId, "imagens")}>Adicionar imagens</NavLink>.
             </p>
           ) : (
             <ul className="influencer-refs" data-testid="influencer-look-refs">

@@ -197,7 +197,7 @@ function MotionConfirm({ motion, problems, onConfirmed }: {
         </Button>
         {missing ? <Why>{missing}</Why> : problems.length > 0 && <Why>{`Antes: ${problems[0]}`}</Why>}
       </div>
-      {error && <Callout tone="error" title="Não deu para usar este vídeo" role="alert"><p>{error}</p></Callout>}
+      {error && <Callout tone="error" title="Não deu para usar este vídeo" role="alert"><p>{error} — <NavLink to={paths.influencers}>Escolher outro vídeo na galeria em Influencers</NavLink>.</p></Callout>}
     </section>
   );
 } // prettier-ignore
@@ -293,7 +293,7 @@ function Review({ request, motion, onRedo, onReviewed }: {
         <Button icon={RefreshCw} disabled={busy || !note.trim()} onClick={() => void decide("redo")}>Refazer</Button>
         {!note.trim() && <Why>Escreva o comentário para decidir.</Why>}
       </div>
-      {error && <Callout tone="error" role="alert"><p>{error}</p></Callout>}
+      {error && <Callout tone="error" role="alert"><p>{error} — <NavLink to={paths.influencers}>Conferir a galeria em Influencers</NavLink>.</p></Callout>}
     </section>
   );
 } // prettier-ignore
@@ -335,7 +335,7 @@ export function NewInfluencerVideo({ projectId, entityId, motionId }: { projectI
   if (!hub.data) {
     return (
       <div className="page" role="status">
-        {hub.error ? <Callout tone="error" title="Não foi possível abrir o Novo vídeo." role="alert"><p>{errorMessage(hub.error)}</p></Callout> : <p className="page-loading">Carregando…</p>}
+        {hub.error ? <Callout tone="error" title="Não foi possível abrir o Novo vídeo." role="alert"><p>{errorMessage(hub.error)} — <NavLink to={paths.influencers}>Voltar aos Influencers</NavLink>.</p></Callout> : <p className="page-loading">Carregando…</p>}
       </div>
     );
   } // prettier-ignore
@@ -418,7 +418,7 @@ export function NewInfluencerVideo({ projectId, entityId, motionId }: { projectI
         {request.state === "sent" && request.engine === "flow_omni" ? null : request.state === "sent" ? (
           <section className="guided-step" role="status" data-testid="video-generating">
             <h2 className="guided-step__title">Gerando o vídeo de {chosen?.entity_name}…</h2>
-            <p className="guided-step__lead">Pode sair desta tela: o resultado fica em “Para aprovar” e na aba Influencer do projeto.</p>
+            <p className="guided-step__lead">Pode sair desta tela: acompanhe em <NavLink to={paths.influencers}>Influencers → Vídeos pedidos</NavLink> ou <NavLink to={paths.influencer(requestProject, who)}>na ficha do influencer</NavLink>.</p>
           </section>
         ) : request.state === "awaiting_confirmation" ? (
           <section className="guided-step" data-testid="video-confirm">
@@ -434,13 +434,13 @@ export function NewInfluencerVideo({ projectId, entityId, motionId }: { projectI
               <Button variant="primary" icon={Play} disabled={busy} onClick={() => void confirm(request)} data-testid="video-confirm-send">
                 {request.engine === "simulado" ? "Gerar teste grátis" : `Confirmar e enviar (${cost(priceOf(request))})`}
               </Button>
-              <NavLink to={paths.influencer(requestProject)} className="btn btn--ghost">Ver os detalhes em Trocar a pessoa</NavLink>
+              <NavLink to={paths.influencer(requestProject, who)} className="btn btn--ghost">Ver pedido na ficha</NavLink>
             </div>
-            {error && <Callout tone="error" title="Não foi enviado" role="alert"><p>{error}</p></Callout>}
+            {error && <Callout tone="error" title="Não foi enviado" role="alert"><p>{error} — <NavLink to={paths.influencer(requestProject, who)}>Conferir pedido na ficha</NavLink>.</p></Callout>}
           </section>
         ) : request.state === "failed" ? (
           <Callout tone="error" title={request.retryable ? "Não chegou a ser enviado ao Flow" : "O pedido falhou"} role="alert" testId="video-failed">
-            <p>{request.error}</p>
+            <p>{request.error} — <NavLink to={paths.influencer(requestProject, who)}>Conferir pedido na ficha</NavLink>.</p>
             <div className="button-row">
               {request.retryable && (
                 <Button variant="primary" icon={RefreshCw} disabled={busy} onClick={() => void retry(request)} data-testid="video-retry">
@@ -449,7 +449,7 @@ export function NewInfluencerVideo({ projectId, entityId, motionId }: { projectI
               )}
               <Button icon={RefreshCw} onClick={() => setRequest(null)}>Refazer como pedido novo</Button>
             </div>
-            {error && <p className="field-error">{error}</p>}
+            {error && <p className="field-error">{error} — <NavLink to={paths.influencer(requestProject, who)}>Ver andamento na ficha</NavLink>.</p>}
           </Callout>
         ) : (
           <Review request={request} motion={picked} onRedo={() => { setRequest(null); setStep(2); }}
@@ -592,7 +592,7 @@ export function NewInfluencerVideo({ projectId, entityId, motionId }: { projectI
                 </Button>
                 {goBlocked.length > 0 ? <Why>{`Falta: ${goBlocked.join(" ")}`}</Why> : current?.paid && !price ? <Why>Falta o valor calculado.</Why> : null}
               </div>
-              {error && <Callout tone="error" title="Pedido não feito" role="alert"><p>{error}</p></Callout>}
+              {error && <Callout tone="error" title="Pedido não feito" role="alert"><p>{error} — <NavLink to={paths.influencer(chosen.project_id, chosen.entity_id)}>Conferir ficha e pedidos</NavLink> ou volte ao passo 2 para conferir o vídeo.</p></Callout>}
             </section>
           )}
         </div>

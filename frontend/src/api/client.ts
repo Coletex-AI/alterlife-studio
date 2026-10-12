@@ -332,6 +332,7 @@ export const api = {
     request<{ results: CandidateSubmission[] }>("POST", "/api/candidatos", undefined, { raw: file, contentType: "application/json" }),
   approveCandidate: (id: string, project_id: string) => request<Candidate>("POST", `/api/candidatos/${enc(id)}/aprovar`, { project_id }),
   rejectCandidate: (id: string, reason: string) => request<Candidate>("POST", `/api/candidatos/${enc(id)}/recusar`, { reason }),
+  withdrawCandidate: (id: string, reason: string) => request<Candidate>("POST", `/api/candidatos/${enc(id)}/retirar`, { reason }),
   requestCandidateVariation: (id: string, comment: string) =>
     request<Candidate>("POST", `/api/candidatos/${enc(id)}/variacao`, { comment }),
   personaPackage: (entityId: string, objectIds: string[] = []) => {

@@ -15,7 +15,7 @@ const project = { ...workspace().project, id: P, name: "Herança — Ep. 4 — A
 const catalog: CatalogItem[] = [{ project_id: P, project_name: project.name, entity_id: E, kind: "character", name: "Jónny", state: "draft", identity_spec: "", variants: ["Roupa de verão"], images: 0 }];
 const hub: InfluencerHub = {
   influencers: [{ project_id: P, project_name: project.name, entity_id: E, entity_name: "Jónny", niche: "Comédia", signature_trait: "", master: null, ready: false, profile_status: "draft", revision: 1, approved_revision: null, missing: [], videos: 0, to_review: 0 }],
-  characters: [], motions: [], projects: [], home_project_id: P,
+  characters: [], motions: [], projects: [], requests: [], home_project_id: P,
 };
 const publication: PublicationQueue = { series: [], goal: { start_date: "2026-10-01", end_date: "2026-10-30", followers: null, followers_date: null, followers_target: 10000, views_30_days: 0, views_target: 100000, incomplete: true, notes: [] } };
 

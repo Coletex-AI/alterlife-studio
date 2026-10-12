@@ -206,3 +206,25 @@ def test_cadastro_do_jonny_fica_em_rascunho_e_nao_duplica(db, store):
         e for e in library_view(db, store, first["project_id"]).entities if e.id == first["entity_id"]
     )
     assert entity.review.state != "approved" and all(r.review.state != "approved" for r in entity.references)
+
+
+@pytest.mark.skipif(not FFMPEG, reason="FFmpeg necessário")
+def test_pedidos_globais_incluem_outros_projetos_e_todos_os_participantes(db, store, settings, tmp_path):
+    from alterlife.influencer import swaps
+    from alterlife.domain.swaps import SwapPropose
+    from test_trocar_pessoa import context
+
+    project, first, _, _, intent = context.__wrapped__(db, store, settings, tmp_path)
+    _, second, _ = approved_influencer(db, store, project_id=project)
+    data = intent().model_dump(mode="json")
+    data["people"].append({"entity_id": second, "profile_revision": 1, "replace": "adulto à direita"})
+    request = swaps.propose(db, store, settings, project, SwapPropose.model_validate(data), ACTOR, "human")
+    foreign, foreign_entity, _, _, foreign_intent = context.__wrapped__(db, store, settings, tmp_path / "other")
+    other = swaps.propose(db, store, settings, foreign, foreign_intent(), ACTOR, "human")
+    with db.transaction() as conn:
+        conn.execute("UPDATE influencer_swaps SET created_at='2026-10-12T10:00:00Z',state='failed' WHERE id=?", (request["id"],))
+    view = hub.hub(db, store)
+    assert [r["id"] for r in view.requests] == [request["id"], other["id"]]
+    assert view.requests[0]["state"] == "failed"
+    assert {p["entity_id"] for p in view.requests[0]["intent"]["people"]} == {first, second}
+    assert {i.entity_id: i.videos for i in view.influencers} == {first: 1, second: 1, foreign_entity: 1}

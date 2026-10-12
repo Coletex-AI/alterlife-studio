@@ -1808,9 +1808,16 @@ não como imagens carregadas; seed ou licença ausentes não são inventadas. Co
 de usar. Alegria, raiva e susto aparecem como expressões; reenvio do mesmo pacote não duplica.
 
 Compare as vistas; **Aprovar** pede o projeto e cria item/imagens aprovados na Biblioteca.
-**Recusar** e **Pedir variação** também são decisões humanas. O agente apenas envia candidatos;
-nenhuma importação gera mídia, envia ao Flow ou aprova sozinha. Pedir variação abre `candidate_variation`
-para o agente responsável, não para o atendente A01 de fichas/aparência.
+**Recusar** e **Pedir variação** são decisões humanas. O agente pode enviar candidatos e retirar seu próprio
+envio ainda pendente; nenhuma importação gera mídia, envia ao Flow ou aprova sozinha. Pedir variação abre
+`candidate_variation` para o agente responsável, não para o atendente A01 de fichas/aparência.
+
+**Retirar o que enviei (U06):** o botão aparece só para o mesmo nome e tipo de remetente, em candidato
+`pending`. Motivo obrigatório (1–500 caracteres, sem espaços vazios); o candidato, pacote e imagens ficam
+em **Retirados (histórico)**, com autor, horário e motivo. Não é recusa e não desfaz decisões ou variações.
+Agente usa `POST /api/candidatos/{id}/retirar`, corpo `{"reason":"motivo"}`, com sua identidade habitual
+em `X-Alterlife-Agente`, exatamente o `submitted_by` do envio. A API confere nome **e** tipo na transação;
+não pode retirar envio de outro remetente nem candidato aprovado, recusado ou com variação pedida.
 
 **Laboratório (INT12):** `/api/laboratorio/referencias/{id_ou_codigo}/ficha` busca número somente
 como id da **referência**, nunca id da ficha; texto busca o código da referência.
@@ -1844,7 +1851,35 @@ aparente, tom, idioma, etiquetas, amostra (player; nada toca sozinho), motor e o
 - **Testar.** Frase + ajustes do motor (Chatterbox: intensidade da emoção e aderência; Edge: velocidade e tom;
   ElevenLabs: estabilidade, estilo, fidelidade) → Gerar. Cada áudio fica em `<dados>\vozes\falas\` com motor,
   parâmetros (inclusive a semente do Chatterbox) e SHA-256.
-- **Personagem.** No cartão do personagem na Biblioteca, “Voz” escolhe da biblioteca (só a pessoa). O agente propõe
-  pelo MCP (`propose_character_voice`) e a pessoa aceita ou recusa no mesmo cartão. As falas do roteiro autoral
-  ficam com a voz do personagem (`GET /api/projects/{id}/voice-lines`), e a Cena tem “Gerar esta fala” por fala.
+- **Personagem.** No topo **Vozes → Escolher a voz de um personagem**, escolha personagem e voz; a atribuição
+  também continua no cartão da Biblioteca (só a pessoa). O agente propõe pelo MCP (`propose_character_voice`)
+  e a pessoa aceita ou recusa no cartão. As falas do roteiro autoral ficam com a voz do personagem
+  (`GET /api/projects/{id}/voice-lines`), e a Cena tem “Gerar esta fala” por fala.
   A geração das falas de um episódio inteiro ainda não existe.
+
+## 15. Nada escondido: pedidos, galeria e agente (U06)
+
+- **Influencers:** cada cartão mostra o último vídeo pedido em que a pessoa participa; **Vídeos pedidos**
+  reúne os pedidos de troca de todos os projetos, do mais recente para o mais antigo. A ficha individual
+  mostra os mesmos pedidos e ações. “Vídeos pedidos” e “Galeria de vídeos” no cabeçalho levam às seções.
+- **Situação:** na fila, enviando, gerando, pronto para conferir ou falhou; outros estados também ficam
+  explícitos (aguardando confirmação, aprovado, refação pedida). Pedidos enviados atualizam a cada 3 s.
+- **Ação:** **Ver andamento**, **Conferir resultado** (abre vídeo, grade e conferência existentes) ou
+  **Tentar de novo (N créditos)**. Retry é confirmação humana do valor escrito no botão e restaura a
+  reserva no pedido existente; não significa gasto já ocorrido. Só falha antes do envio permite retry;
+  nos demais casos aparece **Preparar novo vídeo**. Abrir detalhes não envia nem gasta.
+- **Galeria:** prévia e filtros no topo Influencers; **Usar no Novo vídeo** abre o assistente com
+  projeto e movimento preenchidos. Nada é enviado por essa escolha.
+- **Agente** no topo abre **Para aprovar**: selecione **Projeto do vídeo** para expor **Pedir avaliação
+  do agente**, ou use **Autonomia do agente** para delegar decisões e prazo. Parecer não aprova, refaz
+  ou gera mídia. Cenas continuam disponíveis se a montagem não puder ser lida; esse erro fica explícito.
+  O avaliador atual aceita cena e montagem, não resultado de troca de pessoa.
+- Erros e requisitos nas jornadas alteradas apontam para ficha, cadastro, galeria, candidato, voz ou
+  montagem. **Conferir este candidato** revela a situação atual mesmo se os filtros tiverem mudado.
+
+**Integração com X01:** a retirada exige mudar o CHECK de `library_candidates`, daí
+`0055_candidatos_retirados.sql`. Ordem preparada e ensaiada só em memória: U06 **0055** primeiro;
+X01 `0055_gemini_web` → **0056**, preservando `withdrawn` **e sua restrição de motivo/remetente** no
+rebuild; X01 `0056_gemini_web_passos` → **0057**. Só renumerar X01 descarta o estado ou impede copiar
+linhas retiradas. Não aplicar ambos os rebuilds sem unir as restrições. Nenhuma integração/aplicação
+real foi feita nesta entrega.

@@ -12,7 +12,7 @@ import { renderApp } from "./render";
 
 const project = { ...workspace().project, name: "Herança — Ep. 7", origin_kind: "autoral" as const };
 const online: BridgeStatus = { available: true, flow_open: true, requests: [], links: [{ id: "link", label: "Teste", origin: "local", created_at: "2026-10-11", last_seen_at: null, online: true, flow_open: true, extension_version: null }] };
-const hub: InfluencerHub = { influencers: [], characters: [], motions: [], projects: [], home_project_id: null };
+const hub: InfluencerHub = { influencers: [], characters: [], motions: [], projects: [], requests: [], home_project_id: null };
 const influencer: HubInfluencer = { project_id: project.id, project_name: project.name, entity_id: "22222222-2222-4222-8222-222222222222", entity_name: "Jonny", niche: "dança", signature_trait: "sorriso", master: null, ready: true, profile_status: "approved", revision: 1, approved_revision: 1, missing: [], videos: 0, to_review: 0 };
 const episode: EpisodeView = { revision: 1, stage: "roteiro", completed: [], status: "em_andamento", waiting: null, config: null, credits: { spent: 0, read: null }, steps: [], scenes: {}, redos: [] };
 const queue: PublicationQueue = { series: [], goal: { start_date: "2026-10-01", end_date: "2026-10-30", followers: null, followers_date: null, followers_target: 10000, views_30_days: 0, views_target: 100000, incomplete: true, notes: [] } };

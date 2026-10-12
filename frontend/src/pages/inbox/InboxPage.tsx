@@ -9,6 +9,7 @@ import { formatDateTime } from "../../lib/time";
 import { useResource } from "../../lib/useResource";
 import { NavLink, paths } from "../../navigation";
 import { AutonomyPanel } from "./AutonomyPanel";
+import { VideoReviewPanel } from "../production/VideoReviewPanel";
 
 const DECIDERS: { id: PendingDecider | "todos"; label: string }[] = [
   { id: "todos", label: "Todos" },
@@ -107,6 +108,7 @@ export function InboxPage() {
       <Button disabled={resource.loading} onClick={() => void resource.reload()}>Atualizar</Button>
     </header>
     {resource.error ? <Callout tone="error" title="Não foi possível ler a caixa." role="alert"><p>{errorMessage(resource.error)}</p></Callout> : null}
+    <EvaluationPicker />
     <AutonomyPanel onChange={resource.reload} />
     {!data ? (resource.error ? null : <p role="status">Carregando…</p>) : <>
       <div className="inbox-filters" role="group" aria-label="Quem decide">
@@ -180,4 +182,36 @@ export function InboxPage() {
       {data.notes.length > 0 && <ul className="inbox-notes">{data.notes.map((note) => <li key={note}>{note}</li>)}</ul>}
     </>}
   </div>;
+}
+
+/** Um clique no topo e um no projeto: parecer à vista, sem abrir ferramentas recolhidas. */
+function EvaluationPicker() {
+  const projects = useResource(api.listProjects, "evaluation-projects");
+  const [project, setProject] = useState("");
+  // A falta de montagem/áudio original não pode esconder um resultado de cena importado.
+  const scenes = useResource(async () => project ? await api.listResults(project) : [], `evaluation-scenes:${project}`, project);
+  const assembly = useResource(async () => project ? await api.getTimeline(project) : null, `evaluation-assembly:${project}`, project);
+  const videos = [
+    ...(scenes.confirmed ? scenes.data?.filter(r => r.media_kind === "video" && r.media_check !== "invalid")
+      .map(r => ({ id: r.id, label: r.original_name ?? `Cena ${r.block_position ?? "sem associação"}`, source: "scene" as const })) ?? [] : []),
+    ...(assembly.confirmed ? assembly.data?.outputs.filter(o => o.complete && o.sha256 && ["preview", "final_mp4", "segment_final_mp4"].includes(o.kind))
+      .map(o => ({ id: o.id, label: o.label, source: "assembly" as const })) ?? [] : []),
+  ];
+  return <Section title="Pedir avaliação do agente" hint="Parecer de vídeos de cena e montagem; não aprova, não refaz e não gera mídia.">
+    <label className="field">Projeto do vídeo
+      <select value={project} onChange={e => setProject(e.target.value)}>
+        <option value="">Escolha o projeto</option>
+        {projects.data?.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+      </select>
+    </label>
+    {projects.error ? <Callout tone="error" role="alert">{errorMessage(projects.error)} — <a href={paths.inbox} onClick={e => { e.preventDefault(); void projects.reload(); }}>Atualizar projetos aqui</a>.</Callout> : null}
+    {scenes.error ? <Callout tone="error" role="alert">{errorMessage(scenes.error)} — <NavLink to={paths.production(project)}>Conferir resultados no projeto</NavLink> · <Button onClick={() => void scenes.reload()}>Atualizar vídeos de cena</Button></Callout> : null}
+    {assembly.error ? <Callout tone="error" role="alert">{errorMessage(assembly.error)} — <NavLink to={paths.production(project)}>Conferir montagem no projeto</NavLink> · <Button onClick={() => void assembly.reload()}>Atualizar montagem</Button></Callout> : null}
+    {project && (scenes.loading || assembly.loading) && <p role="status">Carregando vídeos…</p>}
+    {project && scenes.confirmed && (assembly.confirmed || !!assembly.error) && videos.length === 0 && <p>Nenhum vídeo de cena nesta lista. <NavLink to={paths.production(project)}>Importar resultado no projeto</NavLink>. Para troca de pessoa, <NavLink to={paths.influencers}>confira o resultado em Influencers</NavLink>; o avaliador atual não aceita esse tipo.</p>}
+    {videos.map(v => <article className="ws-inset" key={`${v.source}:${v.id}`}>
+      <h4>{v.label} · {v.source === "scene" ? "cena" : "montagem"}</h4>
+      <VideoReviewPanel targetId={v.id} source={v.source} />
+    </article>)}
+  </Section>;
 }

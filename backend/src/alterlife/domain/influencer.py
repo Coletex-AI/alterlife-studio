@@ -484,6 +484,7 @@ class InfluencerHub(BaseModel):
     characters: list[HubCharacter]
     motions: list[MotionView] = Field(description="Banco de vídeos de movimento de todos os projetos.")
     projects: list[HubProject]
+    requests: list[dict] = Field(description="Todos os pedidos de troca, mais recentes primeiro, em todos os projetos.")
     home_project_id: str | None = Field(
         description="Onde nasce um influencer novo: o projeto com mais fichas, ou um com “influencer” no nome."
     )

@@ -12,6 +12,7 @@ import { MotionBank } from "./MotionBank";
 import { PostDrafts } from "./PostDrafts";
 import { PersonSwaps } from "./PersonSwaps";
 import { LibraryImage } from "./shared";
+import { RequestedVideos, useVideoUpdates } from "./RequestedVideos";
 
 export function InfluencerPage({ projectId, entityId }: { projectId: string; entityId?: string }) {
   const { navigate } = useNavigation();
@@ -19,6 +20,8 @@ export function InfluencerPage({ projectId, entityId }: { projectId: string; ent
   const motions = useResource(() => api.influencerMotions(projectId), `${projectId}:influencer-motions`);
   const posts = useResource(() => api.influencerPosts(projectId), `${projectId}:influencer-posts`);
   const workspace = useResource(() => api.getProject(projectId), `${projectId}:influencer-workspace`);
+  const videos = useResource(() => api.influencerHub(), `${projectId}:${entityId ?? ""}:requested-videos`);
+  useVideoUpdates(videos.data?.requests, videos.reload);
   const [candidate, setCandidate] = useState("");
 
   if (!list.data) {
@@ -26,7 +29,7 @@ export function InfluencerPage({ projectId, entityId }: { projectId: string; ent
       <div className="page" role="status">
         {list.error ? (
           <Callout tone="error" title="Não foi possível abrir o Influencer." role="alert">
-            <p>{errorMessage(list.error)}</p>
+            <p>{errorMessage(list.error)} — <NavLink to={paths.influencers}>Escolher influencer no topo</NavLink>.</p>
           </Callout>
         ) : (
           <p className="page-loading">Carregando…</p>
@@ -64,7 +67,11 @@ export function InfluencerPage({ projectId, entityId }: { projectId: string; ent
       {workspace.data && <ProjectNav projectId={projectId} area="influencer" authored={isAuthoredProject(workspace.data.project)} />}
 
       {entityId ? (
-        <InfluencerProfile key={entityId} projectId={projectId} entityId={entityId} />
+        <>
+          {videos.data && <RequestedVideos requests={videos.data.requests.filter(r => r.intent.people.some(p => p.entity_id === entityId))} reload={videos.reload} />}
+          {videos.error && <Callout tone="error" role="alert">{errorMessage(videos.error)} — <NavLink to={paths.influencers}>Conferir Vídeos pedidos em Influencers</NavLink> · <Button onClick={() => void videos.reload()}>Tentar ler os vídeos de novo</Button></Callout>}
+          <InfluencerProfile key={entityId} projectId={projectId} entityId={entityId} />
+        </>
       ) : (
         <>
           <Section icon={UserRoundCheck} title="Influencers" className="influencer-section">
@@ -151,7 +158,7 @@ export function InfluencerPage({ projectId, entityId }: { projectId: string; ent
             />
           ) : motions.error ? (
             <Callout tone="error" title="Banco de movimentos indisponível." role="alert">
-              <p>{errorMessage(motions.error)}</p>
+              <p>{errorMessage(motions.error)} — <NavLink to={paths.influencers}>Abrir a galeria em Influencers</NavLink>.</p>
             </Callout>
           ) : null}
 
@@ -167,7 +174,7 @@ export function InfluencerPage({ projectId, entityId }: { projectId: string; ent
             />
           ) : posts.error ? (
             <Callout tone="error" title="Rascunhos de post indisponíveis." role="alert">
-              <p>{errorMessage(posts.error)}</p>
+              <p>{errorMessage(posts.error)} — <NavLink to={paths.influencers}>Conferir vídeos e fichas em Influencers</NavLink>.</p>
             </Callout>
           ) : null}
           {posts.data && motions.data && <PersonSwaps projectId={projectId} posts={posts.data} motions={motions.data}

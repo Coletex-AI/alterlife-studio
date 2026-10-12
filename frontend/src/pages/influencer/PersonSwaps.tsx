@@ -1,5 +1,5 @@
 import { Repeat2 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { api, errorMessage } from "../../api/client";
 import type { InfluencerPostView, InfluencerSummary, MotionView } from "../../api/types";
 import { usd, type SwapConfig, type SwapIntent, type SwapPerson, type SwapRequest } from "../../api/swaps";
@@ -16,11 +16,12 @@ function sender(r: SwapRequest): string {
   return `enviado ${who} ${r.confirmed_by} (simulado, sem custo)`;
 }
 
-function ResultCard({ request: r, act, busy, redo }: {
+export function ResultCard({ request: r, act, busy, redo }: {
   request: SwapRequest; busy: boolean; act: (work: () => Promise<unknown>) => void; redo: (r: SwapRequest) => void;
 }) {
   const [amount, setAmount] = useState("");
   const [note, setNote] = useState("");
+  const retryId = useId();
   const paid = r.engine !== "simulado";
   const flow = r.engine === "flow_omni";
   const expectedAmount = flow ? r.estimate_credits : r.estimate_cents / 100;
@@ -28,7 +29,7 @@ function ResultCard({ request: r, act, busy, redo }: {
     <h3>{r.engine === "simulado" ? "SIMULADO" : flow ? "Flow · Omni 1.1 Flash" : "Genjutsu"} · {r.state_label} · {flow ? `${r.estimate_credits} créditos estimados` : usd(r.estimate_cents)}</h3>
     <p>Post: {r.post_id} · Proposto por {r.author} · {sender(r)}{r.request_ceiling !== null && ` · teto só deste pedido: ${flow ? `${r.request_ceiling} créditos` : usd(r.request_ceiling)} (fora do teto do projeto)`}</p>
     <p>Conferência: {r.review === "candidate" ? "candidato, não aprovado" : r.review === "approved" ? "aprovado por pessoa humana" : "refazer"}{r.reviewed_by && ` · ${r.reviewed_by}`}</p>
-    {r.error && <p role="alert">{r.error}</p>}
+    {r.error && <p role="alert">{r.error} — {r.retryable ? <a href={`#${retryId}`} onClick={e => { e.preventDefault(); document.getElementById(retryId)?.focus(); }}>Tentar de novo abaixo</a> : <NavLink to={paths.influencerVideo()}>Preparar novo vídeo</NavLink>}</p>}
     {(r.state === "awaiting_confirmation" || r.state === "sent") && <div className="field-row">
       {paid && r.state === "awaiting_confirmation" && <label className="field"><span>{flow ? "Digite os créditos para confirmar gasto" : "Digite o valor em USD para confirmar gasto"}</span>
         <input value={amount} onChange={e => setAmount(e.target.value)} placeholder={flow ? String(expectedAmount) : expectedAmount.toFixed(2)} inputMode="decimal" autoComplete="off" />
@@ -56,7 +57,7 @@ function ResultCard({ request: r, act, busy, redo }: {
       <Button disabled={busy || !note.trim()} onClick={() => act(() => api.reviewPersonSwap(r.id, "approved", note))}>Aprovar candidato</Button>{" "}
       <Button disabled={busy || !note.trim()} onClick={() => act(async () => { await api.reviewPersonSwap(r.id, "redo", note); redo(r); })}>Refazer</Button>
     </>}
-    {r.state === "failed" && r.retryable && <Button variant="primary" disabled={busy}
+    {r.state === "failed" && r.retryable && <Button id={retryId} variant="primary" disabled={busy}
       onClick={() => act(() => api.retryPersonSwap(r.id, String(r.estimate_credits)))}>{`Tentar de novo (${r.estimate_credits} créditos)`}</Button>}{" "}
     {r.state === "failed" && <Button disabled={busy} onClick={() => redo(r)}>Refazer como nova intenção</Button>}
   </article>;
@@ -101,7 +102,7 @@ export function PersonSwaps({ projectId, posts, motions, influencers, reloadPost
   }
   return <Section title="Trocar a pessoa" icon={Repeat2}>
     <p>Vídeo de movimento → nosso influencer. Flow Omni edita em trechos de até 10 s, com continuidade e costura local. Motores pagos exigem confirmação humana; {DIRECTOR_LABELS.agent_proposal}. Nenhuma aprovação ou publicação automática.</p>
-    {error && <Callout tone="error" title="Pedido não concluído" role="alert"><p>{error}</p></Callout>}
+    {error && <Callout tone="error" title="Pedido não concluído" role="alert"><p>{error} — <NavLink to={paths.influencers}>Conferir vídeos pedidos e fichas em Influencers</NavLink>.</p></Callout>}
     {!view ? <p role="status">{resource.error ? errorMessage(resource.error) : "Carregando motores…"}</p> : <>
       <p>Custo estimado: <strong>{flowDraft ? `${price} créditos` : usd(price)}</strong> · Teto USD: {usd(view.config.ceiling_cents)} · Reservado USD: {usd(view.reserved_cents)}</p>
       <p>Flow: teto {view.config.flow_ceiling_credits} créditos · reservado {view.reserved_credits} · {view.config.flow_chunk_credits} créditos/trecho · preço {view.config.flow_price_confirmed ? "conferido pela pessoa" : "não confirmado"}</p>

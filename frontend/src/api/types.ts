@@ -1,5 +1,6 @@
 // Tipos espelhando os modelos do backend (backend/src/alterlife/domain/models.py e api/schemas.py).
 // Tempos são inteiros em microssegundos.
+import type { HubSwapRequest } from "./swaps";
 
 export type ReviewState = "draft" | "needs_review" | "approved" | "rejected" | "stale";
 export type Decision = "approved" | "rejected" | "revoked";
@@ -3884,6 +3885,7 @@ export interface InfluencerHub {
   characters: HubCharacter[];
   motions: MotionView[];
   projects: { id: string; name: string; influencers: number }[];
+  requests: HubSwapRequest[];
   home_project_id: string | null;
 }
 

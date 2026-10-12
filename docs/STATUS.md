@@ -1,5 +1,28 @@
 # STATUS — AlterLife Studio
 
+## U06 — Nada escondido, entrega isolada — 11/10/2026
+
+- Base INT14 `2a03801`; ramo `codex/nada-escondido`, worktree `worktrees/nada-escondido`.
+- Cartões de Influencers com último pedido/situação/ação; Vídeos pedidos global e ficha individual,
+  incluindo todos os participantes. Galeria com prévia e uso no Novo vídeo sem envio.
+- Vozes permite atribuir por personagem no topo. Acesso Agente expõe avaliação por projeto e delegação;
+  ausência de montagem não oculta cenas. Sem implementar avaliação de troca de pessoa.
+- Remetente humano/agente pode retirar seu próprio candidato pendente com motivo, preservando
+  candidato, mídia, histórico e deduplicação. Outros remetentes, decisões e variações são bloqueados.
+- Erros apontam a destinos acionáveis; link de candidato revela a situação mesmo com filtros diferentes.
+  Corrigido overflow desktop dos botões novos, que interceptava Aprovar no cartão vizinho.
+- Prova: Edge headless/mudo, cópia sintética, sete jornadas com ação visível em até dois cliques;
+  retry ficou na fila com reserva local, vídeo reproduzido mudo, aprovação/retirada/voz/pedido de parecer/
+  delegação exercitados. Enviando/Gerando conferidos por respostas HTTP sintéticas, não por provedor.
+- Check observado: 624 testes frontend; regressão de cena disponível sem montagem (8 testes no arquivo).
+  Backend: 70 casos aprovados nos XMLs consolidados, 1 skip do kit real de Jonny indisponível.
+  Os 22 erros/falhas iniciais por FFmpeg Conda sem x264 passaram com FFmpeg Chocolatey.
+- Migração 0055 inevitável (CHECK de estados). X01 também reconstrói candidatos: ordem de integração
+  preparada U06 0055, X01 0056/0057, mantendo withdrawn e sua restrição no rebuild X01. Ensaio em memória
+  preservou três candidatos, aceitou origem gemini-web e conferiu integridade/FKs; fontes X01 não alteradas.
+- Relatório e prints: `entrega-claude/frentes/codex-dev2/resultados/U06/`. Sem banco real, 8742/8799,
+  envio ao Flow, gasto, merge, push ou retirada das 13 duplicatas reais.
+
 ## INT13 — Cinco entregas e três ajustes, sem aplicação — 11/10/2026
 
 - Base INT12 `7322302` (v50); ramo `claude/integracao-1110e`, worktree `worktrees/integracao-1110e`.
