@@ -558,6 +558,11 @@ class FenakyImportResult(BaseModel):
         default_factory=list,
         description="Receitas sem original em alta conferido: o vídeo veio de videos/playback.",
     )
+    upgraded: list[str] = Field(
+        default_factory=list,
+        description="Receitas cujo movimento trocou a cópia leve pelo original (revisão nova do mesmo movimento, "
+        "com trecho e conferências).",
+    )
 
 
 class PexelsVideo(BaseModel):

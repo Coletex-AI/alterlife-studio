@@ -102,7 +102,7 @@ function RecipeBlock({ recipe, n, of }: { recipe: MotionRecipe; n: number; of: n
   );
 } // prettier-ignore
 
-/** Importa o conjunto Fenaky para o banco do projeto (85 vídeos + receitas); rodar de novo não duplica. */
+/** Importa o conjunto Fenaky para o banco do projeto (vídeos + receitas); rodar de novo não duplica e troca a cópia leve pelo original quando ele chega. */
 export function FenakyImport({ projectId, has, onImported }: { projectId: string; has: number; onImported: () => Promise<void> }) {
   const notify = useToast();
   const [busy, setBusy] = useState(false);
@@ -114,7 +114,7 @@ export function FenakyImport({ projectId, has, onImported }: { projectId: string
     try {
       const r = await api.importFenakyMotions(projectId);
       setFailed(r.failed);
-      notify(`Conjunto Fenaky: ${r.imported} novo(s), ${r.linked} receita(s) ligada(s) a vídeo idêntico, ${r.already} já no banco${r.playback.length ? `, ${r.playback.length} pela cópia leve (sem original em alta)` : ""}${r.failed.length ? `, ${r.failed.length} com problema` : ""}.`, r.failed.length ? "info" : "success");
+      notify(`Conjunto Fenaky: ${r.imported} novo(s), ${r.linked} receita(s) ligada(s) a vídeo idêntico, ${r.already} já no banco${r.upgraded.length ? `, ${r.upgraded.length} trocado(s) pelo original em alta` : ""}${r.playback.length ? `, ${r.playback.length} pela cópia leve (sem original em alta)` : ""}${r.failed.length ? `, ${r.failed.length} com problema` : ""}.`, r.failed.length ? "info" : "success");
       await onImported();
     } catch (failure) {
       setError(errorMessage(failure));

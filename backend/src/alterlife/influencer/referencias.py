@@ -1,9 +1,11 @@
 """Galeria de vídeos de referência do banco de movimentos (M02).
 
 - Conjunto Fenaky: lê `recipes.json` e prefere o original em alta de `videos/originais/` (listado e com SHA-256 em
-  `manifesto-originais.json`); sem ele, cai para a cópia leve `videos/playback/<id>.mp4`. Importa cada vídeo pelo
-  caminho de sempre (original, SHA-256, trecho, miniatura, folha), com origem e licença numa linha. Rodar de novo não
-  duplica: o vídeo cujo SHA-256 já está no banco do projeto é pulado (e ganha a receita, se ainda não tiver).
+  `manifesto-originais.json`, gravado por `scripts/fenaky_originais.py`); sem ele, cai para a cópia leve
+  `videos/playback/<id>.mp4`. Importa cada vídeo pelo caminho de sempre (original, SHA-256, trecho, miniatura, folha),
+  com origem e licença numa linha. Rodar de novo não duplica: o vídeo cujo SHA-256 já está no banco do projeto, ou
+  cuja receita já está ligada a um movimento, é pulado (e ganha a receita, se ainda não tiver). O movimento que entrou
+  pela cópia leve e agora tem original ganha revisão nova com o original (mesmo movimento, trecho e conferências).
 - Pexels: busca com a chave de `<dados>/segredos/pexels.key` (nunca devolvida nem registrada); importar baixa o arquivo
   vertical escolhido e entra como licenciado (licença Pexels).
 - A ligação vídeo ↔ origem/receita fica em `referencia.json`, na pasta do movimento (sem mudar o banco); a
@@ -36,7 +38,7 @@ from ..domain.influencer import (
 from ..storage.database import Database
 from ..storage.media import MediaStore, sha256_file
 from ..storyboard.queries import project_row
-from .motions import MAX_MOTION_BYTES, _folder, get_motion, import_motion
+from .motions import MAX_MOTION_BYTES, _folder, get_motion, import_motion, replace_original
 
 REFERENCE_FILE = "referencia.json"
 FENAKY_LICENSE = "Fenaky, autorização de reuso do criador relatada por Coletex em 11/10/2026"
@@ -45,6 +47,8 @@ PEXELS_API = "https://api.pexels.com/videos"
 PEXELS_PER_PAGE = 24
 PEXELS_MEDIA_HOSTS = ("pexels.com", "vimeo.com", "vimeocdn.com")
 ORIGINALS_MANIFEST = Path("videos") / "originais" / "manifesto-originais.json"
+# O original e a cópia leve são o mesmo vídeo quando a duração bate (± 0,2 s).
+ORIGINAL_DURATION_TOLERANCE_US = 200_000
 _fenaky_lock = threading.Lock()
 
 
@@ -140,14 +144,29 @@ def _fenaky_video(
             digest, _ = sha256_file(path)
             if digest == expected:
                 return path, digest, False
-    path = folder / "videos" / "playback" / f"{key}.mp4"
+    path = _playback(folder, key)
     return (path, sha256_file(path)[0], True) if path.is_file() else None
+
+
+def _playback(folder: Path, key: str) -> Path:
+    return folder / "videos" / "playback" / f"{key}.mp4"
+
+
+def _fenaky_keys(db: Database, store: MediaStore, project_id: str) -> dict[str, str]:
+    """id da receita → movimento a que ela já está ligada (referencia.json)."""
+    return {
+        k.removeprefix("fenaky:"): ref.motion_id
+        for ref in list_references(db, store, project_id)
+        for k in ref.keys
+        if k.startswith("fenaky:")
+    }
 
 
 def import_fenaky(
     db: Database, store: MediaStore, settings: Settings, project_id: str, actor: str
 ) -> FenakyImportResult:
-    """Importa os vídeos do conjunto Fenaky que ainda não estão no banco do projeto e liga cada receita ao seu vídeo."""
+    """Importa os vídeos do conjunto Fenaky que ainda não estão no banco do projeto e liga cada receita ao seu vídeo.
+    O movimento que ainda guarda a cópia leve ganha o original, quando há, numa revisão nova."""
     folder = settings.fenaky_dir
     if folder is None or not (folder / "recipes.json").is_file():
         raise NotFound(
@@ -161,7 +180,10 @@ def import_fenaky(
     imported = linked = already = 0
     failed: list[str] = []
     playback: list[str] = []
+    upgraded: list[str] = []
     with _fenaky_lock:
+        by_key = _fenaky_keys(db, store, project_id)
+        by_light: dict[str, str] = {}  # SHA-256 da cópia leve → movimento (gêmeos: mesma cópia leve)
         for raw in recipes:
             key = str(raw["id"])
             found = _fenaky_video(folder, key, originals)
@@ -171,25 +193,46 @@ def import_fenaky(
             video, digest, from_playback = found
             if from_playback:
                 playback.append(key)
+            light = _playback(folder, key)
+            light_sha = digest if from_playback else (sha256_file(light)[0] if light.is_file() else None)
             recipe = recipe_of(raw)
-            existing = _motion_by_sha(db, project_id, digest)
+            existing = (
+                _motion_by_sha(db, project_id, digest) or by_key.get(key)
+                or (light_sha and (by_light.get(light_sha) or _motion_by_sha(db, project_id, light_sha)))
+            )  # fmt: skip
+            # Ainda guarda a cópia leve e o arquivo achado é outro (o original): revisão nova, mesmo movimento.
+            if existing and digest != light_sha and get_motion(db, existing).original_sha256 == light_sha:
+                try:
+                    replace_original(
+                        db, store, settings, existing, video, original_name=video.name,
+                        tolerance_us=ORIGINAL_DURATION_TOLERANCE_US, actor=actor,
+                        note=f"Fenaky {key}: original em alta no lugar da cópia leve (videos/playback).",
+                    )  # fmt: skip
+                except (ImportRejected, InvalidOperation, ToolFailed) as exc:
+                    failed.append(f"{key}: original não substituiu a cópia leve: {exc}")
+                    continue
+                upgraded.append(key)
             if existing:
                 if _link_recipe(store, project_id, existing, key, recipe):
                     linked += 1
                 else:
                     already += 1
-                continue
-            try:
-                motion = import_motion(
-                    db, store, settings, project_id, video, original_name=video.name, title=recipe.titulo,
-                    kind=_kind_of(recipe.categoria), rights="licensed", origin=f"Fenaky · {key}", performer="",
-                    rights_note=FENAKY_LICENSE, actor=actor,
-                )  # fmt: skip
-            except (ImportRejected, InvalidOperation, ToolFailed) as exc:
-                failed.append(f"{key}: {exc}")
-                continue
-            _link_recipe(store, project_id, motion.id, key, recipe)
-            imported += 1
+            else:
+                try:
+                    motion = import_motion(
+                        db, store, settings, project_id, video, original_name=video.name, title=recipe.titulo,
+                        kind=_kind_of(recipe.categoria), rights="licensed", origin=f"Fenaky · {key}", performer="",
+                        rights_note=FENAKY_LICENSE, actor=actor,
+                    )  # fmt: skip
+                except (ImportRejected, InvalidOperation, ToolFailed) as exc:
+                    failed.append(f"{key}: {exc}")
+                    continue
+                existing = motion.id
+                _link_recipe(store, project_id, existing, key, recipe)
+                imported += 1
+            by_key[key] = existing
+            if light_sha:
+                by_light.setdefault(light_sha, existing)
     return FenakyImportResult(
         folder=str(folder),
         total=len(recipes),
@@ -198,6 +241,7 @@ def import_fenaky(
         already=already,
         failed=failed,
         playback=playback,
+        upgraded=upgraded,
     )
 
 

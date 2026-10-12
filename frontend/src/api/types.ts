@@ -3783,6 +3783,8 @@ export interface FenakyImportResult {
   failed: string[];
   /** Receitas sem original em alta conferido: o vídeo veio da cópia leve (videos/playback). */
   playback: string[];
+  /** Receitas cujo movimento trocou a cópia leve pelo original (revisão nova do mesmo movimento). */
+  upgraded: string[];
 }
 
 export interface PexelsVideo {
