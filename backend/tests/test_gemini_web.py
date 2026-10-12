@@ -243,6 +243,28 @@ def test_passo_so_do_dono_preserva_erros_entre_tentativas(setup):
     assert [(s["attempt"], s["ok"]) for s in saved] == [(1, False), (2, True)]
 
 
+def test_ficha_fica_no_navegador_que_comecou_ate_ele_sumir(setup, db):
+    # 12/10: Edge e Chrome escutando; as vistas do Maracujá pularam de navegador e perderam a conversa do personagem.
+    client, edge = setup
+    chrome = FakeExtension(client, origin="chrome-extension://" + "c" * 32)
+    chrome_id = chrome.pair(client.post("/api/flow-ponte/codigo").json()["code"]).json()["link_id"]
+    made = sheet(client, views=["frente", "close"])
+    front = nxt(edge)["task"]
+    assert deliver(edge, front, png(9, 16, (10, 20, 30))).status_code == 200
+    edge.beat()
+    chrome.beat()
+    waiting = nxt(chrome)
+    assert waiting["action"] == "wait" and "para este navegador" in waiting["reason"]
+    close = nxt(edge)
+    assert close["action"] == "send" and close["task"]["view"] == "close"
+    fail(edge, close["task"], "erro")
+    # O Edge some (sem batimento há mais de OWNER_GONE_MINUTES): o Chrome assume para a ficha não parar.
+    with db.transaction() as conn:
+        conn.execute("UPDATE bridge_links SET last_seen_at = '2026-01-01T00:00:00.000Z' WHERE id != ?", (chrome_id,))
+    taken = nxt(chrome)
+    assert taken["action"] == "send" and taken["task"]["sheet_id"] == made["id"]
+
+
 def test_papeis_filas_independentes_e_vez_global_entre_navegadores(settings, db, store, monkeypatch):
     from test_vez_global_flow import _mundo, _running
 

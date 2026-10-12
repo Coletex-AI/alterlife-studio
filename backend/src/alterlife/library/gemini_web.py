@@ -43,6 +43,7 @@ MAX_ATTEMPTS = 3
 PAUSE_SECONDS = 40
 # Pedido que a extensão pegou e não respondeu: volta à fila (conta como tentativa).
 STALE_MINUTES = 12
+OWNER_GONE_MINUTES = 3  # sem batimento por este tempo, o navegador dono da ficha é dado como fechado
 MAX_CONVERSATION_IMAGES = 12
 MODEL = "Gemini web (gemini.google.com)"
 LICENSE = "Termos de uso do Google Gemini; gerado na conta pessoal de Coletex pelo navegador"
@@ -498,16 +499,25 @@ def next_task(db: Database, root: Path, link_id: str) -> dict[str, Any]:
                     "reason": "pausa entre pedidos (ritmo humano)",
                     "retry_after_s": int(remaining) + 1,
                 }
+        # Uma ficha fica no navegador que a começou (Coletex, 12/10: Edge e Chrome escutando, as vistas do Maracujá
+        # pularam de navegador e cada uma abriu conversa nova, perdendo a do personagem). Dono = o navegador da 1ª
+        # imagem pronta da ficha; outro só assume se o dono sumiu (sem batimento há OWNER_GONE_MINUTES).
+        gone = (now - timedelta(minutes=OWNER_GONE_MINUTES)).isoformat(timespec="milliseconds").replace("+00:00", "Z")
         row = conn.execute(
             "SELECT r.* FROM gemini_web_requests r JOIN gemini_web_sheets s ON s.id = r.sheet_id "
             "WHERE r.state = 'queued' AND s.state = 'queued' AND (r.uses_front = 0 OR EXISTS ("
             "  SELECT 1 FROM gemini_web_requests f WHERE f.sheet_id = r.sheet_id AND f.view = 'frente' AND f.state = 'done')) "
-            "ORDER BY s.created_at, s.id, r.position LIMIT 1"
+            "AND NOT EXISTS ("
+            "  SELECT 1 FROM bridge_links b WHERE b.id = (SELECT d.link_id FROM gemini_web_requests d "
+            "    WHERE d.sheet_id = r.sheet_id AND d.state = 'done' AND d.link_id IS NOT NULL ORDER BY d.finished_at LIMIT 1) "
+            "  AND b.id != ? AND b.revoked_at IS NULL AND b.last_seen_at >= ?) "
+            "ORDER BY s.created_at, s.id, r.position LIMIT 1",
+            (link_id, gone),
         ).fetchone()  # fmt: skip
         if row is None:
             return {
                 "action": "wait",
-                "reason": "nenhum pedido de imagem do Gemini na fila",
+                "reason": "nenhum pedido de imagem do Gemini na fila para este navegador",
                 "retry_after_s": 30,
             }
         sheet = _sheet_row(conn, row["sheet_id"])
