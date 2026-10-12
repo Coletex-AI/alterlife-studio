@@ -284,3 +284,13 @@ test('T45: chip de vídeo sem miniatura carregada (Flow real, 11/10) segue pelo 
     assert.equal(s.generated.length, 1);
   } finally { s.dom.window.close(); }
 });
+
+test('T46: caixa vazia com quebra de linha invisível (Edge real, 11/10 21:33) cola o comando e envia', async () => {
+  const s = surface({ innerTextNewline: true, videoThumbNaoCarrega: true });
+  try {
+    const prepared = await s.message(packet());
+    assert.equal(prepared.ok, true, prepared.error);
+    assert.equal((await s.message(send(prepared))).ok, true);
+    assert.equal(s.generated.length, 1); assert.equal(s.generated[0].text, TEXT);
+  } finally { s.dom.window.close(); }
+});

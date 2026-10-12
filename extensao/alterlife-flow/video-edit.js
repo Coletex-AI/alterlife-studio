@@ -6,6 +6,10 @@
   const S = globalThis.FLOW_VIDEO_EDIT_SELECTORS;
   const D = globalThis.ALDirectVideoSupport;
   const plain = (el) => el?.innerText ?? el?.textContent ?? "";
+  // T46: a caixa vazia do Flow tem uma quebra de linha invisível no innerText (teste real 11/10 21:33: "campo já
+  // contém texto" com a caixa vazia). Compara sem \r e sem quebras finais; vazio = só espaços.
+  const semFinal = (s) => String(s).replace(/\r\n/g, "\n").replace(/\n+$/, "");
+  const texto = (el) => semFinal(plain(el));
   let envioDisponivel = false;
   function unique(selector, root = document) {
     const all = Array.from(root.querySelectorAll(selector)).filter(D.visivel);
@@ -85,12 +89,12 @@
     });
     const attached = await passo(total, total, "colar o comando", async () => {
       const ed = editor();
-      if (plain(ed)) throw new Error("campo já contém texto; preservei o comando.");
+      if (texto(ed).trim()) throw new Error("campo já contém texto; preservei o comando.");
       ed.focus();
       const dt = new DataTransfer();
       dt.setData("text/plain", m.text);
       ed.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
-      if (!await D.esperar(() => plain(ed).replace(/\r\n/g, "\n") === m.text, 3000)) throw new Error("prompt diferente do pacote; nada enviado.");
+      if (!await D.esperar(() => texto(ed) === semFinal(m.text), 3000)) throw new Error("prompt diferente do pacote; nada enviado.");
       return attachments(confirmed);
     });
     envioDisponivel = true;
@@ -99,12 +103,12 @@
   async function send(m) {
     if (!envioDisponivel) throw new Error("Envio já tentado ou preparo ausente; nenhum retry.");
     envioDisponivel = false;
-    if (plain(editor()).replace(/\r\n/g, "\n") !== m.text) throw new Error("Prompt mudou antes do envio.");
+    if (texto(editor()) !== semFinal(m.text)) throw new Error("Prompt mudou antes do envio.");
     attachments(m.attached);
     const configured = await settings(m.duration_s);
     if (configured.cost_credits !== m.cost_credits) throw new Error("Créditos mudaram; nada enviado.");
     // A leitura do menu é assíncrona; reler texto/anexos imediatamente antes do único clique.
-    if (plain(editor()).replace(/\r\n/g, "\n") !== m.text) throw new Error("Prompt mudou durante a conferência.");
+    if (texto(editor()) !== semFinal(m.text)) throw new Error("Prompt mudou durante a conferência.");
     attachments(m.attached);
     aviso("Conferência final ok: texto, anexos e créditos iguais ao autorizado; clicando uma vez em “Iniciar geração”");
     const result = await D.confiavel("clique", unique(S.generate, box()), "enviar");
