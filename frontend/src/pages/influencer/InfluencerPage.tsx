@@ -211,13 +211,14 @@ function InfluencerSheet(props: SharedProps & { entityId: string; tab?: Influenc
   const firstRow = (list: string) => () => showDestination(window.location.hash, { selector: `#${list} [data-testid="requested-video"]` });
   const todo: { id: string; text: string; action: ReactNode }[] = [];
   if (current?.status === "draft") todo.push({ id: "ficha", text: `A ficha rev. ${current.revision} está em rascunho, esperando sua aprovação.`,
-    action: <Button size="sm" variant="approve" onClick={() => showDestination(window.location.hash, DECIDE_TARGET)}>Conferir e aprovar</Button> });
+    // Decidir só em Para aprovar (Coletex, 12/10): o botão leva às pendências deste influencer lá.
+    action: <NavLink className="btn btn--sm btn--approve" to={entityId ? paths.inboxItem(entityId) : paths.inbox}>Aprovar em Para aprovar</NavLink> });
   else if (profile?.needs_review) todo.push({ id: "ficha", text: "A Biblioteca mudou depois da ficha aprovada: grave uma revisão nova.",
     action: <Button size="sm" onClick={() => setActive("ficha")}>Revisar a ficha</Button> });
   if (pending.review) todo.push({ id: "conferir", text: `${pending.review} vídeo${pending.review === 1 ? "" : "s"} pronto${pending.review === 1 ? "" : "s"} para conferir.`,
-    action: <Button size="sm" variant="primary" onClick={firstRow("videos-pedidos-lista")}>Ver vídeos</Button> });
+    action: <NavLink className="btn btn--primary btn--sm" to={paths.inbox}>Decidir em Para aprovar</NavLink> });
   if (pending.confirm) todo.push({ id: "confirmar", text: `${pending.confirm} pedido${pending.confirm === 1 ? "" : "s"} esperando a confirmação do envio.`,
-    action: <Button size="sm" onClick={firstRow("videos-confirmar-envio-lista")}>Ver pedidos</Button> });
+    action: <NavLink className="btn btn--sm" to={paths.inbox}>Confirmar em Para aprovar</NavLink> });
   if (pending.problem) todo.push({ id: "problema", text: `${pending.problem} vídeo${pending.problem === 1 ? "" : "s"} com problema.`,
     action: <Button size="sm" onClick={firstRow("videos-com-problema-lista")}>Ver problemas</Button> });
 

@@ -41,9 +41,9 @@ export type VideoGroup = "conferir" | "confirmar" | "andamento" | "problema" | "
 
 /** `anchor`: id estável da etiqueta (as três primeiras eram as âncoras das seções antigas). */
 const GROUPS: { id: Exclude<VideoGroup, "movimentos">; label: string; anchor: string; empty: string; match: (r: HubSwapRequest) => boolean }[] = [
-  { id: "conferir", label: "Para conferir", anchor: "videos-pedidos", empty: "Nenhum vídeo pronto esperando você.",
+  { id: "conferir", label: "Esperando você", anchor: "videos-pedidos", empty: "Nenhum vídeo pronto esperando você.",
     match: r => r.state === "ready" && r.review === "candidate" },
-  { id: "confirmar", label: "Precisa confirmar envio", anchor: "videos-confirmar-envio", empty: "Nenhum pedido esperando a confirmação do envio.",
+  { id: "confirmar", label: "Envio a confirmar", anchor: "videos-confirmar-envio", empty: "Nenhum pedido esperando a confirmação do envio.",
     match: r => r.state === "awaiting_confirmation" || r.state === "draft" },
   { id: "andamento", label: "Em andamento", anchor: "videos-em-andamento", empty: "Nenhum vídeo sendo feito agora.",
     match: r => r.state === "sent" },
@@ -69,8 +69,9 @@ function VideoRow({ request: r, title, projectName, open }: { request: HubSwapRe
       <span className="video-row__meta">{situation(r)}{spent > 0 && ` · ${spent} créditos já gastos`}</span>
     </div>
     <div className="video-row__action">
-      {r.state === "ready" && r.review === "candidate" ? <Button variant="primary" size="sm" onClick={open}>Conferir</Button>
-        : r.state === "awaiting_confirmation" ? <Button size="sm" onClick={open}>Confirmar envio</Button>
+      {/* Decidir (aprovar/refazer, confirmar gasto) só em Para aprovar — o único lugar das decisões (Coletex, 12/10). */}
+      {r.state === "ready" && r.review === "candidate" ? <NavLink className="btn btn--primary btn--sm" to={paths.inbox} data-testid="decide-in-inbox">Decidir em Para aprovar</NavLink>
+        : r.state === "awaiting_confirmation" ? <NavLink className="btn btn--sm" to={paths.inbox} data-testid="decide-in-inbox">Confirmar em Para aprovar</NavLink>
         : r.state === "draft" ? <NavLink className="btn btn--secondary btn--sm" to={newVideo}>Conferir e confirmar o pedido</NavLink>
         : r.state === "sent" ? <NavLink className="btn btn--secondary btn--sm" to={paths.flow}>Ver no Flow</NavLink>
         : r.state === "failed" || r.review === "redo" ? <Button size="sm" onClick={open}>Ver o problema</Button>

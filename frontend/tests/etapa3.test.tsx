@@ -363,7 +363,7 @@ describe("estúdio, projetos e ambiente na etapa 3", () => {
     vi.spyOn(api, "listJobs").mockResolvedValue([download]);
     vi.spyOn(api, "getJob").mockResolvedValue(download);
     renderApp(<Projects onOpen={() => undefined} />);
-    const tasks = await screen.findByRole("region", { name: "Tarefas em andamento" });
+    const tasks = await screen.findByRole("region", { name: "Importando agora" });
     expect(await within(tasks).findByTestId("job-progress")).toHaveTextContent("Baixar o link e analisar");
   });
 

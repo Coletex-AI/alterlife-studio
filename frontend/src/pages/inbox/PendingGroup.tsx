@@ -8,6 +8,7 @@ import { Button, cx } from "../../components/ui";
 import { formatDateTime } from "../../lib/time";
 import { NavLink } from "../../navigation";
 import { CandidateDecision } from "./CandidateDecision";
+import { SwapDecision } from "./SwapDecision";
 import { KINDS, type PendingGroupData, type PendingKind } from "./grouping";
 
 const KIND_ICONS: Record<PendingKind, LucideIcon> = {
@@ -103,7 +104,7 @@ export function PendingGroup({ group, open, onToggle, titles, busy, failures, de
         const why = before.length ? `Aprove antes: ${before.join(", ")}.` : item.blockers.join(" ");
         const key = fingerprint(item);
         const selectable = eligible.includes(item);
-        return <SeenCard key={key} item={item} wide={item.source === "personagens_novos"} onSeen={() => setSeen(current => current.has(key) ? current : new Set(current).add(key))}>
+        return <SeenCard key={key} item={item} wide={item.source === "personagens_novos" || /^trocar_pessoa:[^:]+:(conferir|confirmar)$/.test(item.key)} onSeen={() => setSeen(current => current.has(key) ? current : new Set(current).add(key))}>
           <strong>{item.title}</strong>
           {item.thumbnail_asset_id && <ImagePreview className="inbox-thumb" src={urls.asset(item.thumbnail_asset_id)} alt={item.title} caption={`${item.title} · ${item.detail ?? ""}`} width={240} height={240} />}
           {item.detail && <p className="inbox-detail">{item.detail}</p>}
@@ -118,7 +119,7 @@ export function PendingGroup({ group, open, onToggle, titles, busy, failures, de
               onChange={event => setSelected(current => { const next = new Set(current); if (event.target.checked) next.add(key); else next.delete(key); return next; })} />
             Selecionar
           </label>}
-          {item.source === "personagens_novos" ? <CandidateDecision item={item} busy={busy} reload={reload} /> : item.action ? <div className="inbox-actions">
+          {item.source === "personagens_novos" ? <CandidateDecision item={item} busy={busy} reload={reload} /> : /^trocar_pessoa:[^:]+:(conferir|confirmar)$/.test(item.key) ? <SwapDecision item={item} reload={reload} /> : item.action ? <div className="inbox-actions">
             <Button size="sm" variant="approve" icon={Check} aria-label={`Aprovar ${item.title}`} disabled={busy || !ready(item)} title={why || "A: aprovar este item"} onClick={() => void decide(item, "approved")}>Aprovar</Button>
             <Button size="sm" variant="ghost" icon={X} aria-label={`Recusar ${item.title}`} disabled={busy} title="R: recusar este item" onClick={() => void decide(item, "rejected")}>Recusar</Button>
             {item.action.kind === "ficha_influencer" && <NavLink to={target(item)} className="btn btn--sm btn--ghost">Abrir ficha</NavLink>}

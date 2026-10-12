@@ -3,7 +3,6 @@ import { ArrowRight, Clapperboard, Film, LoaderCircle, RefreshCw } from "lucide-
 import { api, errorMessage, urls } from "../api/client";
 import type { JobView, PackageView, ProjectSummary, PublicationView } from "../api/types";
 import { JobProgress, isActive } from "../components/JobProgress";
-import { NowActions } from "../components/NowActions";
 import { NavLink, parseHash, paths } from "../navigation";
 import { Button, Callout } from "../components/ui";
 import { isAuthoredProject } from "../lib/nextStep";
@@ -33,6 +32,7 @@ export function Projects({ onOpen }: Props) {
   const publication = useResource(() => api.publicationQueue(), "projects:publication");
   const [hash, setHash] = useState(window.location.hash);
   const [archive, setArchive] = useState(readArchive);
+  const [showFailed, setShowFailed] = useState(false);
   useEffect(() => {
     const changed = () => setHash(window.location.hash);
     window.addEventListener("hashchange", changed);
@@ -52,16 +52,20 @@ export function Projects({ onOpen }: Props) {
     try { localStorage.setItem(ARCHIVE_KEY, JSON.stringify(next)); } catch { /* Escolha em memória nesta aba. */ }
   }
   // Tarefas para acompanhar: em andamento ou interrompidas/falhas recentes que ainda não viraram projeto.
-  const pending = (jobs.data ?? []).filter(
-    (job) => isActive(job) || ((job.status === "interrupted" || job.status === "failed") && !job.outputs.project_id),
-  );
+  // Só as tarefas que viram projeto (importar vídeo/link, analisar) e estão rodando. Tarefas do Laboratório, trocas e
+  // renders vivem nas próprias páginas; falhas antigas viram uma linha só (Coletex, 12/10: "poluiu demais").
+  const SERIES_JOBS = new Set(["import_url", "import_file", "analyze"]);
+  const ofSeries = (jobs.data ?? []).filter((job) => SERIES_JOBS.has(job.kind));
+  const pending = ofSeries.filter((job) => isActive(job));
+  const failedImports = ofSeries.filter((job) => (job.status === "interrupted" || job.status === "failed") && !job.outputs.project_id);
   const runningByProject = new Map<string, JobView>(
     (jobs.data ?? []).filter((job) => isActive(job) && job.project_id).map((job) => [job.project_id!, job]),
   );
 
   return (
     <div className="page">
-      <NowActions projects={projects} publication={publication} />
+      {/* Foco por página (Coletex, 12/10): Séries mostra só séries. Decisões ficam em Para aprovar (número no topo);
+          postar fica em Publicação; o estado do Flow fica no selo do topo. */}
       <section className="brand-hero" aria-label="Dramatika Studio">
         <img
           src="/dramatika-marca-240.png"
@@ -80,13 +84,19 @@ export function Projects({ onOpen }: Props) {
       </header>
       {!seriesName && <NewEpisode />}
 
-      {pending.length > 0 && (
+      {failedImports.length > 0 && pending.length === 0 && (
+        <p className="ws-meta-note" data-testid="series-import-failures">
+          {failedImports.length === 1 ? "1 importação de vídeo não terminou" : `${failedImports.length} importações de vídeo não terminaram`}.{" "}
+          <button type="button" className="link-button" onClick={() => setShowFailed((v) => !v)}>{showFailed ? "Esconder" : "Ver"}</button>
+        </p>
+      )}
+      {(pending.length > 0 || (showFailed && failedImports.length > 0)) && (
         <section className="tasks" aria-labelledby="tasks-title">
           <h2 id="tasks-title" className="tasks__title">
-            Tarefas em andamento
+            Importando agora
           </h2>
           <div className="tasks__list">
-            {pending.map((job) => (
+            {[...pending, ...(showFailed ? failedImports : [])].map((job) => (
               <JobProgress
                 key={job.id}
                 jobId={job.id}
