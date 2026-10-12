@@ -8,6 +8,7 @@ import { formatDateTime } from "../lib/time";
 import { FlowTurnPanel } from "../components/FlowTurnPanel";
 import { Button, Callout, cx } from "../components/ui";
 import { useResource } from "../lib/useResource";
+import { NavLink, paths } from "../navigation";
 
 function EnvCard({
   icon: Icon,
@@ -320,6 +321,11 @@ export function Environment() {
           <p>{errorMessage(diagnostics.error)}</p>
         </Callout>
       ) : null}
+      <section className="env-section">
+        <h2>Agentes e cotas</h2>
+        <p>Padrões por tarefa, reservas automáticas e contas do OMP.</p>
+        <NavLink to={paths.agents} className="btn">Abrir Agentes e cotas</NavLink>
+      </section>
       <Services />
 
       <FlowTurnPanel />

@@ -20,7 +20,7 @@ def fake(monkeypatch):
     state = SimpleNamespace(answer={"resposta": "Este projeto tem o personagem Jonny.", "pedido": None})
     def respond(system, context, image):
         return json.dumps(state.answer)
-    monkeypatch.setattr(voice, "model_for", lambda agent: SimpleNamespace(responder=respond))
+    monkeypatch.setattr(voice, "model_for", lambda db, actor: SimpleNamespace(responder=respond, nome="google-antigravity/gemini-3.8-flash"))
     monkeypatch.setattr(voice, "transcribe", lambda settings, audio: "Quem está neste projeto?")
     return state
 
@@ -110,11 +110,10 @@ def test_model_failure_leaves_no_request(settings, db, store, fake, monkeypatch)
 def test_audio_route_and_persisted_history(settings, db, store, fake):
     pid, eid = character(db, store, "Jonny")
     with TestClient(create_app(settings), base_url="http://127.0.0.1") as client:
-        response = client.post(f"/api/projects/{pid}/voice-conversation?agent=claude&entity_id={eid}", content=b"fake")
+        response = client.post(f"/api/projects/{pid}/voice-conversation?entity_id={eid}", content=b"fake")
         assert response.status_code == 200
-        assert response.json()["agent"] == "claude"
+        assert response.json()["agent"] == "gemini"
         assert client.get(f"/api/projects/{pid}/voice-conversation").json() == [response.json()]
-        assert client.post(f"/api/projects/{pid}/voice-conversation?agent=paid-api", content=b"fake").status_code == 422
         assert client.post(f"/api/projects/{pid}/voice-conversation", content=b"x" * (voice.MAX_AUDIO_BYTES + 1)).status_code == 413
 
 

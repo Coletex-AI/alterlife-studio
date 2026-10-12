@@ -108,8 +108,8 @@ O painel **Falar com o agente** (P37) também cria esses pedidos, sem aprovaçã
 **Atendente automático (A01).** `scripts\ligar-atendente.ps1` (chamado pelo `scripts\ligar-tudo.ps1`, que liga a 8799) deixa
 `scripts/atendente/atendente.py` atendendo esses pedidos sozinho: a cada 30 s lê `GET /api/agent-requests` da
 instância do agente; para cada pedido aberto lê ficha, Biblioteca e imagem por este MCP (stdio), pede os campos ao
-modelo pelo OMP não interativo (padrão `google-antigravity/gemini-3.8-flash`, o pool gratuito; `-Modelo
-anthropic/claude-opus-5-5` como alternativa; o modelo só devolve JSON, sem ferramentas) e, com a proposta validada,
+modelo pelo OMP não interativo, com padrão e reservas por tarefa em **Ajustes → Agentes e cotas**
+(`alterlife.agents.router`; Gemini por padrão nos campos; o modelo só devolve JSON, sem ferramentas) e, com a proposta validada,
 pega, propõe em rascunho e conclui. Erro antes de pegar deixa o pedido aberto (nova tentativa em 1, 2, 4… até 15 min);
 falha depois de pegar é retomada pelo próprio atendente no ciclo seguinte. Fica preservado o que Coletex escreveu
 (pedido de ficha) e o conceito já proposto (pedido de aparência); voz sem registro vira “sem fala”. Um atendente por
@@ -363,18 +363,20 @@ da revisão exportada: **não é transcrição**. A fala vem do arquivo conferid
 local/offline; sem ferramenta/modelo local ou áudio, registra a indisponibilidade e não
 avalia boca/fala. Transcrição não prova sincronia audiovisual nem substitui escuta.
 
-O Gemini do pool gratuito devolve JSON, sem ferramentas nem sessão persistida. O A01
+O roteador usa Gemini do pool por padrão no parecer, com reservas configuradas em **Agentes e cotas**.
+O modelo devolve JSON, sem ferramentas nem sessão persistida. O A01
 valida tudo antes de pegar o pedido; grava por `propose_flow_result_review`, com
 `request_id`, e conclui `complete_agent_request(result_ref=proposal_id)`. Evidência,
 cancelamento, autor ou bytes divergentes recusam a gravação/conclusão. Retomada de
 parecer já gravado para o mesmo pedido não chama o modelo nem duplica o histórico.
 O OMP instalado aplica ao Antigravity o limite conservador de **cinco imagens**;
 o adaptador reúne anexos numerosos em até cinco folhas numeradas, com todas as
-células mapeadas à lista de imagens/evidências. Não muda provedor, modelo ou conta.
+células mapeadas à lista de imagens/evidências. Essa composição não muda a escolha do roteador.
 São miniaturas: detalhes pequenos exigem conferência humana no quadro completo.
-Em `video_review`, o modelo real deve ser `google-antigravity/gemini-*`: configurar
-outro modelo deixa o pedido aberto com erro, sem chamá-lo nem trocar a escolha
-silenciosamente. Os modelos de ensaio permanecem simulados.
+Em `video_review`, apenas modelos que aceitam imagens entram na cadeia. Limite de cota
+(429, `usage_limit_reached`, `RESOURCE_EXHAUSTED`) aguarda 20 s e tenta a próxima reserva uma vez,
+registrando a troca; modelos esgotados não reaparecem nos lotes do mesmo pedido. Outros erros param.
+GPT-OSS compartilhado é só texto, portanto fica fora do parecer. Ensaios de integração usam modelos simulados.
 
 Categorias: identidade/rosto, gênero (caracterização explícita, não inferência sobre
 pessoas reais), roupa, continuidade, cenário, gancho 0–2 s, boca/fala e artefato.

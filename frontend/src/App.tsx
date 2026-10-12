@@ -17,6 +17,7 @@ import { ScenePage } from "./pages/scene/ScenePage";
 import { ScriptOverviewPage } from "./pages/script/ScriptOverviewPage";
 import { StoryPage } from "./pages/story/StoryPage";
 import { Environment } from "./pages/Environment";
+import { AgentsPage } from "./pages/AgentsPage";
 import { LaboratoryPage } from "./pages/laboratory/LaboratoryPage";
 import { LibraryPage } from "./pages/library/LibraryPage";
 import { NewProject } from "./pages/NewProject";
@@ -124,6 +125,7 @@ function Shell() {
       projects: "Séries",
       new: "Novo projeto",
       environment: "Ajustes",
+      agents: "Agentes e cotas",
       flow: "Flow",
       laboratory: "Laboratório",
       publication: "Publicação",
@@ -213,7 +215,7 @@ function Shell() {
         <div className="topbar__end">
           <FlowStatusIndicator projectId={currentProjectId} status={flow} />
           <CreateMenu />
-          <NavLink to={paths.environment} className="topnav__link" current={route.page === "environment"}>
+          <NavLink to={paths.environment} className="topnav__link" current={route.page === "environment" || route.page === "agents"}>
             <Settings aria-hidden="true" size={16} strokeWidth={2} />
             Ajustes
           </NavLink>
@@ -271,6 +273,8 @@ function Shell() {
           />
         ) : route.page === "environment" ? (
           <Environment />
+        ) : route.page === "agents" ? (
+          <AgentsPage />
         ) : route.page === "flow" ? (
           <FlowPage bridge={flow.bridge} onChanged={() => void flow.reload()} />
         ) : route.page === "laboratory" ? (

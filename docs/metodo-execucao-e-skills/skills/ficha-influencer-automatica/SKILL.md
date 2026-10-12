@@ -33,7 +33,7 @@ Aprovar fonte antes pendente **na mesma revisão** não invalida a ficha só por
 
 O parecer não trava o percurso. “Não vi problema” vale só para quadros avaliados; amostragem de 0,2 s pode perder ocorrências mais curtas. Áudio exige revisão humana.
 
-Modelo real de `video_review`: somente `google-antigravity/gemini-*`, do pool gratuito. Outra configuração deixa o pedido aberto: não chamar modelo pago nem mudar conta/modelo silenciosamente. Ensaios de integração usam modelo simulado.
+Modelo real de `video_review`: roteador central `alterlife.agents.router`, Gemini do pool por padrão; padrão e reservas são definidos pela pessoa em **Ajustes → Agentes e cotas**. Somente modelos com imagens entram no parecer; GPT-OSS compartilhado é só texto. Limite de cota espera 20 s e tenta a próxima reserva, sem repetir modelo esgotado nos lotes do mesmo pedido; outra falha interrompe. Registre os modelos usados. Não criar conta/API paga nem mudar a cadeia fora dessa configuração. Ensaios de integração usam modelos simulados.
 
 ## Saída e limites
 

@@ -1749,9 +1749,10 @@ Evidências em `resultados/F2-36/retomada-2/{chrome,edge}/`; histórico preserva
 ## 12. Falar com o agente (P37)
 
 No topo, ao lado de **Ir para…**, abra **Falar com o agente**. Abra antes um projeto, episódio,
-cena ou ficha. Escolha **Gemini (pool gratuito)** ou **Claude (conta já conectada)**; Gemini é o padrão.
-O Estúdio usa `scripts/atendente/modelo.py`, os mesmos modelos do atendente A01, sem criar conta ou API paga.
-Claude exige a autenticação já existente; o painel não troca contas nem promete cota ilimitada.
+cena ou ficha. O padrão da conversa é Gemini; configure modelo e reservas em **Ajustes → Agentes e cotas**.
+Voz, atendente A01 e parecer de vídeo usam `alterlife.agents.router` e o adaptador OMP não interativo
+`alterlife.agents.omp`, sem criar conta ou API paga. A reserva muda o modelo somente por limite de cota;
+o OMP continua gerenciando as contas de cada serviço. Não há promessa de cota ilimitada.
 
 **Segure para falar e solte para enviar.** Também funciona segurando Espaço ou Enter no botão.
 Permita o microfone no Chrome/Edge. Cada fala tem até 60 segundos; fechar o painel ou trocar de tela
@@ -1763,7 +1764,8 @@ A conversa mostra sua fala e a resposta. A leitura prefere as vozes naturais pt-
 no navegador: **Microsoft Francisca Online (Natural)**, **Microsoft Antonio Online (Natural)**
 e **Thalita (Natural)**. Em **Voz**, escolha pelo nome; **Ouvir exemplo** demonstra a seleção.
 Gemini e Claude recebem vozes diferentes quando há mais de uma voz natural disponível.
-A escolha de cada agente fica lembrada neste navegador, inclusive ao recarregar o Estúdio.
+Codex usa o perfil de leitura do Gemini. A escolha de voz de cada perfil fica lembrada neste navegador,
+inclusive ao recarregar; o histórico informa o modelo que realmente respondeu.
 Sem voz natural, o painel usa a melhor pt-BR disponível e avisa; sem pt-BR, avisa que não pode ler.
 Uma escolha temporariamente ausente não é apagada: volta quando o navegador oferecer a voz.
 As vozes Online dependem da oferta e conexão do navegador e podem enviar o texto da leitura ao
@@ -1786,8 +1788,9 @@ fila MCP e `prepare_new_episode`. Concluir roteiro exige episódio novo com rote
 Histórico por projeto: os últimos **12 turnos**, inclusive ao trocar de modelo ou recarregar.
 Guardado em `history`, evento `voice_conversation`; a poda apaga somente turnos antigos desse evento,
 sem alterar os outros registros do projeto. Áudio temporário é removido após a transcrição.
-Sem migração nova. API local: `GET/POST /api/projects/{id}/voice-conversation`; POST recebe áudio
-binário e parâmetros `agent`, `area`, `block_id`, `entity_id`, `reference_id`. Limite: 8 MiB/60 s.
+Histórico de voz usa a estrutura existente; o roteador acrescenta a migração 0055 descrita abaixo.
+API local: `GET/POST /api/projects/{id}/voice-conversation`; POST recebe áudio
+binário e parâmetros `area`, `block_id`, `entity_id`, `reference_id`. Limite: 8 MiB/60 s.
 
 Ensaios de navegador devem ser **headless e mudos** (`--mute-audio`), sem abrir janelas nem usar
 o microfone de Coletex. A configuração base do Playwright aplica esses dois limites. Para provar
@@ -1848,3 +1851,60 @@ aparente, tom, idioma, etiquetas, amostra (player; nada toca sozinho), motor e o
   pelo MCP (`propose_character_voice`) e a pessoa aceita ou recusa no mesmo cartão. As falas do roteiro autoral
   ficam com a voz do personagem (`GET /api/projects/{id}/voice-lines`), e a Cena tem “Gerar esta fala” por fala.
   A geração das falas de um episódio inteiro ainda não existe.
+
+## 16. Agentes e cotas (R01)
+
+Em **Ajustes → Agentes e cotas**, escolha o padrão e a ordem das reservas de cada tarefa:
+
+| Tarefa | Padrão |
+| --- | --- |
+| Campos da ficha, aparência pela imagem, cadastro pela imagem | Gemini 3.8 Flash |
+| Roteiro do episódio | Claude Opus 5.5 |
+| Parecer de vídeo | Gemini 3.8 Flash |
+| Conversa por voz | Gemini 3.8 Flash |
+
+A cadeia inicial do Gemini é Gemini → Codex GPT 6.1 → Claude Opus 5.5 → Claude Sonnet 4.6
+do Antigravity. Roteiro começa com Claude, seguido por Gemini, Codex e Sonnet compartilhado.
+Conversa e roteiro também incluem GPT-OSS 120B compartilhado; ele aceita **somente texto**,
+portanto não pode ser escolhido para as quatro tarefas visuais. Claude/GPT compartilhados foram
+exercitados pelo provedor `google-antigravity`, sem API paga separada.
+
+**Salvar escolha** persiste o padrão e as reservas no SQLite local. Só a instância humana pode
+alterar essa configuração. A migração **0055** parte da 0054; cria `agent_routes` e `agent_attempts`,
+sem modificar projetos, propostas ou aprovações.
+
+Limite 429, `usage_limit_reached` ou `RESOURCE_EXHAUSTED` registra a tentativa e aguarda
+**20 segundos** antes de tentar a próxima reserva. Não volta ao início da cadeia nem repete
+um modelo já esgotado nos lotes do mesmo pedido. Cadeia esgotada termina com erro; erros de
+autenticação, formato ou serviço não autorizam troca. O retry interno de modelo do OMP é desativado
+para esta chamada; o rodízio interno de contas continua pertencendo ao OMP.
+Histórico mostra as últimas 30 tentativas com tarefa, pedido, autor, modelo, resultado e próximo modelo.
+As regras anteriores de proposta, revisão humana, gasto e Flow não mudam.
+
+O pool lê **`omp usage --json --redact --no-extensions`**, a mesma fonte da ponte OMP.
+Mostra conta mascarada, percentual restante por janela, volta e data da leitura de cada conta;
+dados desconhecidos não viram “0%”. Claude e GPT do Antigravity compartilham um balde, que não
+é somado duas vezes. A fonte pode estar em cache: confira a data da conta. O Estúdio consulta
+no máximo uma vez por minuto, e essa consulta não envia prompt a modelo.
+
+**Adicionar conta — dois passos**, no terminal:
+
+1. Execute `omp login google-antigravity` (Google/Gemini/shared), `omp login openai-codex`
+   (Codex) ou `omp login anthropic` (Claude). Autentique na página oficial aberta pelo OMP.
+2. Confira com `omp usage --json` e clique em **Atualizar cotas e histórico**.
+
+Nenhuma senha, token ou chave é inserida no Estúdio. Use contas próprias e respeite os termos.
+
+### Passagem de coordenação por cota — fora do produto
+
+`entrega-claude/frentes/conversar-auto.ts` prepara passagem da frente Codex apenas quando
+a última resposta da sessão contém `usage_limit_reached` e o controlador de origem terminou.
+Uso: `bun entrega-claude/frentes/conversar-auto.ts codex-omp "<raiz do worktree>" --watch`.
+Sem `--watch`, verifica uma vez. Não liga nem interrompe serviços/agentes.
+
+Escolhe uma frente ClaudeOMP comprovadamente livre e grava mensagem curta, ramo/HEAD,
+estado do worktree e patch em `controle/passagens-auto/` da origem. Solicita confirmação
+ao coordenador Claude e mantém `sent:false`; **não envia prompt sozinho**.
+Após confirmação, o coordenador confere novamente a disponibilidade e usa o lançador existente
+com sessão nova (`OMP_SESSION_MODE=new`), dry-run e `messageCount=0`, conforme a regra de sessões.
+

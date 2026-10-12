@@ -1,3 +1,4 @@
+import type { AgentAttempt, AgentConfiguration, AgentPool, AgentRoute } from "./agents";
 // Cliente da API local. Erros do servidor chegam como { detail: { code, message, ... } }.
 import type { SwapConfig, SwapIntent, SwapOverview, SwapQuote, SwapRequest } from "./swaps";
 import type { PendingDecisions } from "./caixa";
@@ -286,12 +287,17 @@ export interface PersonaImportResult {
 export interface VoiceTurn {
   said: string;
   answer: string;
-  agent: "gemini" | "claude";
+  agent: "gemini" | "claude" | "codex";
+  model?: string;
   request_id: string | null;
   area: string;
 }
 
 export const api = {
+  agentRoutes: () => request<AgentConfiguration>("GET", "/api/agents/routes"),
+  saveAgentRoute: (task: string, chain: string[]) => request<AgentRoute>("PUT", `/api/agents/routes/${enc(task)}`, { chain }),
+  agentHistory: () => request<AgentAttempt[]>("GET", "/api/agents/history"),
+  agentPool: () => request<AgentPool>("GET", "/api/agents/pool"),
   voices: () => request<Voice[]>("GET", "/api/voices"),
   voiceEngines: () => request<VoiceEngines>("GET", "/api/voices/engines"),
   startVoiceEngine: () => request<VoiceEngines["local"]>("POST", "/api/voices/engines/local/start", {}),

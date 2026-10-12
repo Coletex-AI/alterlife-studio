@@ -2,6 +2,7 @@ import { Mic, Volume2, VolumeX, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { api, type VoiceTurn } from "../api/client";
 import type { Route } from "../navigation";
+import { NavLink, paths } from "../navigation";
 import { selectAgentVoice, useAgentVoices, type VoiceAgent } from "../lib/agentVoices";
 import "../styles/voice-conversation.css";
 
@@ -98,7 +99,7 @@ export function VoiceConversation({ route }: { route: Route }) {
       const rec = new MediaRecorder(media);
       recorder.current = rec;
       rec.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
-      const place: Record<string, string> = { agent, area: route.page === "project" ? route.area : route.page };
+      const place: Record<string, string> = { area: route.page === "project" ? route.area : route.page };
       if (route.page === "project") {
         if (route.blockId) place.block_id = route.blockId;
         if (route.entityId) place.entity_id = route.entityId;
@@ -116,7 +117,9 @@ export function VoiceConversation({ route }: { route: Route }) {
         void api.voiceConverse(projectId, new Blob(chunks, { type: rec.mimeType }), place).then(turn => {
           if (version !== generation.current) return;
           setTurns(prev => [...prev, turn].slice(-12));
-          setBusy(false); setStatus("Resposta pronta."); speak(turn.answer, version);
+          const speaker = turn.agent === "claude" ? "claude" : "gemini";
+          setAgent(speaker);
+          setBusy(false); setStatus("Resposta pronta."); speak(turn.answer, version, speaker);
         }).catch(err => { if (version === generation.current) { setBusy(false); setStatus(""); setError(String(err.message ?? err)); } });
       };
       rec.onerror = () => { stop(); if (version === generation.current) setError("A gravação falhou. Tente de novo."); };
@@ -133,17 +136,17 @@ export function VoiceConversation({ route }: { route: Route }) {
     {open && <aside ref={panel} id="voice-panel" className="voice-panel" role="dialog" aria-modal="false" aria-labelledby="voice-title" onKeyDown={event => { if (event.key === "Escape") { event.stopPropagation(); close(); } }}>
       <header className="voice-panel__header"><h2 id="voice-title">Falar com o agente</h2><button type="button" className="btn btn--sm" aria-label="Fechar conversa" onClick={close}><X size={18} /></button></header>
       <p>Fale sobre o que está aberto. O áudio é transcrito neste computador. Pedidos viram propostas; nada é aprovado ou enviado ao Flow.</p>
-      <label>Agente <select value={agent} disabled={busy} onChange={event => setAgent(event.target.value as typeof agent)}><option value="gemini">Gemini (pool gratuito)</option><option value="claude">Claude (conta já conectada)</option></select></label>
+      <p>Modelo e reservas: <NavLink to={paths.agents}>Agentes e cotas em Ajustes</NavLink>.</p>
       <label>Voz <select value={voice?.name ?? ""} disabled={recording || !voices.length} onChange={event => { window.speechSynthesis?.cancel(); choose(agent, event.target.value); }}>
         {!voices.length && <option value="">Sem voz pt-BR disponível</option>}
         {voices.map(available => <option key={available.name} value={available.name}>{available.name}</option>)}
       </select></label>
       {!hasNaturalVoice && <p className="voice-panel__notice">{voice ? `Nenhuma voz natural pt-BR disponível neste navegador. Usando ${voice.name}.` : "Este navegador ainda não oferece uma voz pt-BR."}</p>}
-      <button type="button" className="btn btn--sm" disabled={muted || busy || !voice} onClick={() => speak(`Olá, eu sou o ${agent === "gemini" ? "Gemini" : "Claude"}. Esta é a minha voz para conversar com você.`, generation.current)}>Ouvir exemplo</button>
+      <button type="button" className="btn btn--sm" disabled={muted || busy || !voice} onClick={() => speak("Olá! Esta é a voz selecionada para conversar com você.", generation.current)}>Ouvir exemplo</button>
       <button type="button" className="btn btn--sm" aria-pressed={muted} onClick={() => { silent.current = !muted; setMuted(!muted); if (!muted) { window.speechSynthesis?.cancel(); setStatus("Voz silenciada."); } }}>{muted ? <VolumeX size={16} /> : <Volume2 size={16} />}{muted ? "Ativar voz" : "Silenciar"}</button>
       {!projectId && <p>Abra um projeto ou uma ficha para conversar.</p>}
       <div className="voice-panel__conversation" ref={conversation} role="log" aria-label="Conversa">
-        {turns.map((turn, index) => <div key={index} className="voice-turn"><p><strong>Você</strong><br />{turn.said}</p><p><strong>{turn.agent === "gemini" ? "Gemini" : "Claude"}</strong><br />{turn.answer}</p><button type="button" className="btn btn--sm" disabled={muted || recording} onClick={() => speak(turn.answer, generation.current, turn.agent)}>Ouvir resposta</button></div>)}
+        {turns.map((turn, index) => <div key={index} className="voice-turn"><p><strong>Você</strong><br />{turn.said}</p><p><strong>{turn.model ?? (turn.agent === "gemini" ? "Gemini" : turn.agent === "claude" ? "Claude" : "Codex")}</strong><br />{turn.answer}</p><button type="button" className="btn btn--sm" disabled={muted || recording} onClick={() => speak(turn.answer, generation.current, turn.agent === "claude" ? "claude" : "gemini")}>Ouvir resposta</button></div>)}
       </div>
       <p role="status">{status || (turns.length ? "Segure para continuar a conversa." : "Segure o botão e fale. Solte para enviar.")}</p>
       {error && <p role="alert">{error}</p>}

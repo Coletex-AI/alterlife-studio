@@ -1,7 +1,10 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { renderApp as render } from "./render";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { api } from "../src/api/client";
 import { VoiceConversation } from "../src/components/VoiceConversation";
+import { ConfirmProvider, ToastProvider } from "../src/components/feedback";
+import { NavigationProvider } from "../src/navigation";
 import type { Route } from "../src/navigation";
 
 const route: Route = { page: "project", projectId: "first-project", area: "estudio" };
@@ -37,7 +40,7 @@ it("trocar de projeto durante a permissão não envia fala ao projeto anterior",
   const ui = render(<VoiceConversation route={route} />);
   fireEvent.click(screen.getByRole("button", { name: "Falar com o agente" }));
   fireEvent.keyDown(screen.getByRole("button", { name: "Segurar para falar" }), { key: " " });
-  ui.rerender(<VoiceConversation route={{ ...route, projectId: "other-project" }} />);
+  ui.rerender(<ToastProvider><ConfirmProvider><NavigationProvider><VoiceConversation route={{ ...route, projectId: "other-project" }} /></NavigationProvider></ConfirmProvider></ToastProvider>);
   allow(media);
   await waitFor(() => expect(stopTrack).toHaveBeenCalledOnce());
   expect(api.voiceConverse).not.toHaveBeenCalled();
@@ -81,7 +84,7 @@ it("perder foco com ponteiro capturado não envia antes de soltar", async () => 
   expect(stopTrack).toHaveBeenCalledOnce();
 });
 
-it("vozes que chegam depois permitem escolhas distintas e lembradas ao reabrir", async () => {
+it("vozes que chegam depois permitem escolher e lembrar a voz ao reabrir", async () => {
   const events = new EventTarget();
   let voices: SpeechSynthesisVoice[] = [];
   vi.stubGlobal("speechSynthesis", {
@@ -97,15 +100,9 @@ it("vozes que chegam depois permitem escolhas distintas e lembradas ao reabrir",
   }));
   act(() => events.dispatchEvent(new Event("voiceschanged")));
   const select = screen.getByRole("combobox", { name: "Voz" });
-  expect(select).toHaveValue(names.francisca);
   fireEvent.change(select, { target: { value: names.thalita } });
-  fireEvent.change(screen.getByRole("combobox", { name: "Agente" }), { target: { value: "claude" } });
-  expect(select).toHaveValue(names.antonio);
-  fireEvent.change(select, { target: { value: names.francisca } });
   ui.unmount();
   render(<VoiceConversation route={route} />);
   fireEvent.click(screen.getByRole("button", { name: "Falar com o agente" }));
   expect(screen.getByRole("combobox", { name: "Voz" })).toHaveValue(names.thalita);
-  fireEvent.change(screen.getByRole("combobox", { name: "Agente" }), { target: { value: "claude" } });
-  expect(screen.getByRole("combobox", { name: "Voz" })).toHaveValue(names.francisca);
 });

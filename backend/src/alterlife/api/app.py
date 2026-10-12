@@ -51,6 +51,7 @@ from ..analysis import sounds as sounds_service
 from ..analysis import store as analysis_store
 from ..analysis.jobs import Handlers, enqueue_analysis, enqueue_url_import
 from ..config import REPO_ROOT, Settings, load_settings
+from ..agents.api import register_routes as register_agent_routes
 from ..publicacao.api import register_publication_routes
 from ..caixa.api import register_inbox_routes
 from ..autonomy_api import register_routes as register_autonomy_routes
@@ -570,6 +571,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     voice_routes.register_routes(app, settings, db)
     register_service_routes(app, settings, db)
     register_voice_routes(app, settings, db)
+    register_agent_routes(app, settings, db)
 
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=settings.allowed_hosts)
     app.add_middleware(AgentHeaderMiddleware)  # F2-24: o agente de cada pedido (X-Alterlife-Agente)

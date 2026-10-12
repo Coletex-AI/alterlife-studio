@@ -7,7 +7,7 @@
   Usa a mesma pasta de dados do estúdio (ALTERLIFE_DATA_DIR / alterlife.toml do ambiente que chama este script).
   Se já houver um atendente desta pasta de dados, ele é trocado pelo novo (código atualizado). Um só por vez: a trava
   fica em <dados>\logs\atendente.lock e o registro em <dados>\logs\atendente.log.
-  Modelo padrão: pool gratuito do Gemini pelo OMP. Alternativa: -Modelo anthropic/claude-opus-5-5.
+  Padrão e reservas por tarefa são configurados em Ajustes → Agentes e cotas.
 
 .EXAMPLE
   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\ligar-atendente.ps1
@@ -17,7 +17,6 @@
 [CmdletBinding()]
 param(
     [int]$Porta = 8799,
-    [string]$Modelo = '',
     [string]$Python = ''
 )
 
@@ -41,6 +40,5 @@ if (Test-Path $PidArquivo) {
 }
 
 $argumentos = @("`"$Script`"", '--url', "http://127.0.0.1:$Porta")
-if ($Modelo) { $argumentos += @('--modelo', $Modelo) }
 $p = Start-Process -FilePath $Python -ArgumentList $argumentos -WorkingDirectory $Raiz -WindowStyle Hidden -PassThru
 Write-Output "Atendente PID $($p.Id) para a porta $Porta; registro em $(Join-Path $Dados 'logs\atendente.log')"
